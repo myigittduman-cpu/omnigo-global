@@ -3,11 +3,11 @@
 .account-directory-tabs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-bottom:14px}
 .account-directory-tabs .btn{min-height:44px}
 .account-directory-tabs [aria-selected=true]{border-color:var(--gold);background:#c7aa7214;color:var(--gold)}
-.account-directory-filters{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:12px}
+.account-directory-filters{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr) auto;gap:12px;align-items:end}
 .account-directory-filters label{display:grid;gap:7px;font-size:13px}
 .account-directory-filters label[hidden]{display:none}
 .account-directory-filters :is(input,select){width:100%;min-width:0;min-height:44px;padding:10px}
-.account-directory-filters:has([data-directory-store-filter][hidden]){grid-template-columns:minmax(0,1fr)}
+.account-directory-filters:has([data-directory-store-filter][hidden]){grid-template-columns:minmax(0,1fr) auto}
 .account-directory-scroll{overflow:auto;max-width:100%;border:1px solid var(--control-border);border-radius:6px}
 .account-directory-table{width:100%;table-layout:fixed}
 .account-directory-table :is(th,td){overflow-wrap:anywhere;white-space:normal;padding:9px 10px}

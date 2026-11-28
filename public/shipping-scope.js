@@ -1,6 +1,7 @@
 import {turkeyCities} from './turkey-cities.js';
 import {html,t,text} from './i18n.js';
 import {esc} from './ui.js';
+import {bindSearchAction} from './search-input.js';
 
 export function shippingScopeFields(scope={mode:'',regionalCities:[]},{detailed=false}={}){
  const selected=scope.regionalCities;
@@ -19,7 +20,7 @@ export function shippingScopeFields(scope={mode:'',regionalCities:[]},{detailed=
   <details data-shipping-regional ${scope.mode==='regional'?'':'hidden'}>
    <summary>Bölgesel satış illeri · <span data-shipping-count>${selected.length}</span> il seçili</summary>
    ${detailed?html`<p class="form-help shipping-selected-cities" data-shipping-selected aria-live="polite"></p>`:''}
-   <label>İl ara<input type="search" data-shipping-search placeholder="İl adı yazın" autocomplete="off"></label>
+   <div class="submitted-search-controls"><label>İl ara<input type="search" data-shipping-search placeholder="İl adı yazın" autocomplete="off" results="0"></label><button class="btn" type="button" data-shipping-search-submit>Ara</button></div>
    <div class="shipping-city-choices">${turkeyCities.map(city=>html`<label data-shipping-city-row="${esc(city)}"><input type="checkbox" name="shippingCities" value="${esc(city)}" ${selected.includes(city)?'checked':''}><span>${esc(city)}</span></label>`).join('')}</div>
   </details>
  </fieldset>`;
@@ -51,12 +52,12 @@ export function bindShippingScope(form){
  };
  mode.addEventListener('change',refresh);
  cities.forEach(input=>input.addEventListener('change',refresh));
- host.querySelector('[data-shipping-search]').addEventListener('input',event=>{
-  const query=event.target.value.toLocaleLowerCase('tr');
+ bindSearchAction(host,{inputSelector:'[data-shipping-search]',buttonSelector:'[data-shipping-search-submit]',onSearch:value=>{
+  const query=value.toLocaleLowerCase('tr');
   host.querySelectorAll('[data-shipping-city-row]').forEach(row=>{
    row.hidden=!row.dataset.shippingCityRow.toLocaleLowerCase('tr').includes(query);
   });
- });
+ }});
  refresh();
  return {value(){
   if(!mode.value)throw new Error(t('Sevkiyat kapsamını seçin.'));

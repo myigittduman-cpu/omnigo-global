@@ -28,7 +28,7 @@ export function deliveryCityFilter(model){
  const label=partial?i18nText`${model.cities.length} şehir seçili`:deliveryCityLabel(model);
  return i18nHtml`<div class="delivery-city-filter"><span class="delivery-filter-label">Şehirler</span>
  <details data-city-filter ${model.cityFilterOpen?'open':''}><summary aria-label="Teslimat şehirlerini seç">${esc(label)}</summary>
- <form data-city-filter-form class="delivery-city-options">${national?i18nHtml`<label class="delivery-city-search"><span>Şehir ara</span><input type="search" data-city-search value="${esc(search)}" placeholder="Şehir adı yazın" autocomplete="off"></label>`:''}<fieldset><legend>Birden fazla şehir seçebilirsiniz.</legend>
+ <form data-city-filter-form class="delivery-city-options">${national?i18nHtml`<div class="submitted-search-controls"><label class="delivery-city-search"><span>Şehir ara</span><input type="search" data-city-search value="${esc(search)}" placeholder="Şehir adı yazın" autocomplete="off" results="0"></label><button type="button" class="btn" data-city-search-submit>Ara</button></div>`:''}<fieldset><legend>Birden fazla şehir seçebilirsiniz.</legend>
  ${availableDeliveryCities(model).map(city=>i18nHtml`<label data-city-option ${national&&!deliveryCityMatches(city,search)?'hidden':''}><input type="checkbox" name="cities" value="${esc(city)}" ${draft.includes(city)?'checked':''}><span>${esc(city)}</span></label>`).join('')}
  ${national?i18nHtml`<p data-city-search-empty ${availableDeliveryCities(model).some(city=>deliveryCityMatches(city,search))?'hidden':''}>Eşleşen şehir yok.</p>`:''}
  </fieldset><p class="delivery-city-error" role="alert">${model.cityFilterError?esc(i18nT('En az bir şehir seçin.')):''}</p>

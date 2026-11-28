@@ -14,10 +14,10 @@ export function bindAccountDirectory(root,state,{current,openChild,drafts,compan
   filters.elements.company.replaceChildren(new Option(company.name,String(company.id)));
   filters.elements.company.disabled=true;
  }
- let role='client',page=1,data=null,request=0,timer;
+ let role='client',page=1,data=null,request=0,appliedQuery='';
  const valid=()=>root.isConnected&&current();
  async function refresh(){
-  if(!valid())return;const sequence=++request,values=Object.fromEntries(new FormData(filters));status.textContent=t('Kullanıcılar yükleniyor…');
+  if(!valid())return;const sequence=++request,values={...Object.fromEntries(new FormData(filters)),q:appliedQuery};status.textContent=t('Kullanıcılar yükleniyor…');
   if(company&&role==='client')values.company=String(company.id);
   try{const result=await api('/admin/users?'+new URLSearchParams({...values,role,page,pageSize:3}));if(!valid()||sequence!==request)return;
    const nextTable=document.createElement('div');
@@ -39,7 +39,7 @@ export function bindAccountDirectory(root,state,{current,openChild,drafts,compan
  async function selectRole(next,{focus=false,reload=false}={}){
   if(!valid()||!tabs.some(tab=>tab.dataset.directoryTab===next))return;
   if(next===role){if(reload)await refresh();return;}
-  clearTimeout(timer);role=next;page=1;data=null;
+  role=next;page=1;data=null;
   for(const tab of tabs){
    const active=tab.dataset.directoryTab===role;
    tab.setAttribute('aria-selected',String(active));tab.tabIndex=active?0:-1;
@@ -59,7 +59,8 @@ export function bindAccountDirectory(root,state,{current,openChild,drafts,compan
  };
  const saved=async user=>{onUpdated();if(user&&user.id===state.user.id)await onAccountUpdated(user);};
  const create=bindInlineAccountCreation(root,{drafts,current:valid,fixedAccountType:company?'admin':null,onSaved:async accountType=>{onUpdated();await selectRole(accountType,{reload:true});}});
- filters.onsubmit=event=>event.preventDefault();filters.oninput=()=>{clearTimeout(timer);timer=setTimeout(()=>{page=1;void refresh();},250);};filters.onchange=()=>{clearTimeout(timer);page=1;void refresh();};
+ filters.onsubmit=event=>{event.preventDefault();if(!valid())return;appliedQuery=filters.elements.q.value.trim();page=1;void refresh();};
+ filters.onchange=()=>{page=1;void refresh();};
  root.onclick=event=>{const button=event.target.closest('button');if(!button||!valid())return;
   if(button.dataset.directoryTab){void selectRole(button.dataset.directoryTab);return;}
   if(button.hasAttribute('data-directory-create')){
@@ -70,9 +71,9 @@ export function bindAccountDirectory(root,state,{current,openChild,drafts,compan
   if(button.hasAttribute('data-directory-edit')&&user)void openChild(options=>openAccountDirectoryEditor(user,data.companies,{current,onSaved:saved,...options,onDone:async()=>{await refresh();await options?.onDone?.();}}),button,t('Kullanıcıyı düzenle')+' · '+user.name);
   if(button.hasAttribute('data-directory-goto')&&!button.disabled){const next=Number(button.dataset.directoryGoto);if(Number.isInteger(next)&&next>=1&&next<=data?.pageCount&&next!==page){page=next;void refresh();}}
  };
- const interval=setInterval(()=>{if(!current()){clearInterval(interval);clearTimeout(timer);return;}if(root.isConnected&&!root.hidden&&!root.querySelector('[data-directory-index]')?.hidden&&!document.hidden&&!root.contains(document.activeElement)&&document.querySelectorAll('dialog[open]').length===1)void refresh();},15000);
+ const interval=setInterval(()=>{if(!current()){clearInterval(interval);return;}if(root.isConnected&&!root.hidden&&!root.querySelector('[data-directory-index]')?.hidden&&!document.hidden&&!root.contains(document.activeElement)&&document.querySelectorAll('dialog[open]').length===1)void refresh();},15000);
  const dialog=root.closest('dialog');
- const dispose=()=>{clearInterval(interval);clearTimeout(timer);request++;dialog?.removeEventListener('close',dispose);};
+ const dispose=()=>{clearInterval(interval);request++;dialog?.removeEventListener('close',dispose);};
  dialog?.addEventListener('close',dispose,{once:true});void refresh();
  return dispose;
 }

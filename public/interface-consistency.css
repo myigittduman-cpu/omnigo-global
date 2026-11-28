@@ -3,6 +3,10 @@
 @import url('./management-compact.css');
 @import url('./web-update.css');
 :root{--detail-dialog-width:1180px;--detail-dialog-height:740px;--mobile-body-text:14px;--mobile-note-text:12px;--mobile-input-text:16px}
+.submitted-search-controls{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:end;min-width:0}
+.submitted-search-controls>label{display:grid;gap:6px;min-width:0;margin-bottom:0}
+.submitted-search-controls input{min-width:0;width:100%;min-height:44px}
+.submitted-search-controls>.btn{min-height:44px;flex-shrink:0}
 .content-state{box-sizing:border-box;display:grid;place-content:center;justify-items:center;gap:12px;min-block-size:180px;padding:24px 16px;color:var(--muted,#b0bdcc);font:400 13px/1.5 var(--corporate-font,'Segoe UI',Arial,sans-serif);text-align:center}
 .content-state p{margin:0;max-width:58ch;overflow-wrap:anywhere}
 .content-state-mark{width:64px;height:2px;border-radius:2px;background:#c7aa7260}

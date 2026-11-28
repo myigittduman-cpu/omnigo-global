@@ -3,6 +3,7 @@ import {paintContent} from './content-paint.js';
 import {pageSnapshot} from './workspace-page-cache.js';
 import {scrollTableStart} from './table-page-scroll.js';
 import {bindLiveSearch} from './live-search.js';
+import {bindSearchAction} from './search-input.js';
 import {validateDateInputs} from './date-inputs.js';
 import {openDocumentPrint} from './document-print.js';
 import {applyDeliveryScope,deliveryWorkspaceScope} from './delivery-scope.js';
@@ -84,7 +85,7 @@ export function bindDelivery(app,state){
   }catch(e){if(current())model.message=e.message;}finally{model.busy=false;paint();}
  }
  root.addEventListener('toggle',event=>{if(event.target.matches('[data-city-filter]')&&event.target.isConnected)model.cityFilterOpen=event.target.open;},true);
- root.addEventListener('input',event=>{if(event.target.matches('[data-city-search]')){model.citySearch=event.target.value;filterDeliveryCityOptions(event.target.closest('form'),model.citySearch);}});
+ bindSearchAction(root,{inputSelector:'[data-city-search]',buttonSelector:'[data-city-search-submit]',current,onSearch:(value,input)=>{model.citySearch=value;filterDeliveryCityOptions(input.closest('form'),value);}});
  root.addEventListener('submit',async event=>{
   if(!event.target.matches('[data-delivery-search],[data-city-filter-form]'))return;
   event.preventDefault();if(model.busy||!current())return;const values=new FormData(event.target);

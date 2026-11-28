@@ -51,12 +51,12 @@ export function bindFileCenter(app,state){
   </nav>
   <div class="file-center-toolbar">
    <form data-file-center-search role="search">
-    <input type="search" name="query" aria-label="Ürün ara" placeholder="Ürün adı, stok kodu veya barkod" autocomplete="off" maxlength="120">
+    <input type="search" name="query" aria-label="Ürün ara" placeholder="Ürün adı, stok kodu veya barkod" autocomplete="off" results="0" maxlength="120">
     <button type="submit" class="btn">Ara</button>
     <div class="file-center-filters">
      <select name="brand" aria-label="Marka filtresi"><option value="">Tüm markalar</option></select>
      <select name="sort" aria-label="Ürün sıralaması">
-      ${['sku','name_asc','name_desc'].map(value=>html`<option value="${value}">${t(inventorySortOptions[value])}</option>`).join('')}
+      ${['stable','sku','name_asc','name_desc'].map(value=>html`<option value="${value}">${t(inventorySortOptions[value])}</option>`).join('')}
      </select>
     </div>
    </form>

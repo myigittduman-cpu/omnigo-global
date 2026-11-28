@@ -105,6 +105,15 @@ test('Filtre ve form sıfırlamaları yalnızca ilgili listeyi etkiler; devre d�
  controller.disconnect();
 });
 
+test('Arama metni yazılırken tablo yüksekliği sabit kalır; yalnız gönderimde sıfırlanır',()=>{
+ const {root,controller}=screen(),page=orderList(root,570);
+ root.emit('click',page.button);
+ root.emit('input',element(page.scope,'input[type="search"]','input[name="query"]'));
+ assert.equal(page.frame.reservedSize,'570px');
+ root.emit('submit',element(page.scope,'form'));
+ assert.equal(page.frame.reservedSize,undefined);controller.disconnect();
+});
+
 test('Mobil adres çubuğunun yüksekliği ana listeyi etkilemez; pencereyi kapatma ve genişlik değişimi ölçüyü kaldırır',()=>{
  const {root,view,controller}=screen(),page=orderList(root,570);
  const dialog=element(page.scope,'dialog'),inner=orderList(dialog,250);

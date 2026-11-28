@@ -20,6 +20,9 @@ dialog#dialog.settings-dialog .settings-nav button:focus-visible{outline:2px sol
 .settings-account-link:hover,.settings-account-link:focus-visible{border-color:var(--settings-accent)}
 .settings-account-link>span{position:absolute;right:18px;top:50%;transform:translateY(-50%);font-size:24px;font-weight:400}
 .settings-activity-search{max-width:420px;margin-bottom:18px}
+.settings-activity-filter{display:flex;align-items:end;gap:12px;max-width:540px;margin-bottom:18px}
+.settings-activity-filter .settings-activity-search{flex:1;min-width:0;margin-bottom:0}
+.settings-activity-filter>.btn{flex-shrink:0;min-height:44px}
 .settings-activity-scroll{overflow-x:auto;max-width:100%;border:1px solid var(--settings-border);border-radius:6px}
 .settings-activity-table{width:100%;table-layout:fixed;min-width:0}
 .settings-activity-table :is(th,td){padding:12px;overflow-wrap:anywhere;white-space:normal;vertical-align:top}

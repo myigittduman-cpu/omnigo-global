@@ -7,6 +7,7 @@ import {loadPermissionDialog} from './customer-permission-dialog.js';
 import {customerNotificationSettings} from './customer-notifications.js';
 import {customerCitySettings} from './customer-city-settings.js';
 import {turkeyCities} from './turkey-cities.js';
+import {bindSearchAction} from './search-input.js';
 import {t,html,text} from './i18n.js';
 import {api} from './api.js';
 import {toast} from './ui.js';
@@ -303,7 +304,7 @@ export async function customerPermissions(state,onSave,{selectedUser='',companyI
    }
    updateStatus();
   });
-  form.addEventListener('input',event=>{if(event.target.hasAttribute('data-city-settings-search'))tabs.searchCities(event.target.value.toLocaleLowerCase('tr'));});
+  bindSearchAction(form,{inputSelector:'[data-city-settings-search]',buttonSelector:'[data-city-settings-search-submit]',current:()=>!busy&&current(),onSearch:value=>tabs.searchCities(value.toLocaleLowerCase('tr'))});
   form.addEventListener('click',event=>{
    if(busy)return;
    const button=event.target.closest('button');

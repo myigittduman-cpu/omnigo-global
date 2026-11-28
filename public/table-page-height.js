@@ -68,9 +68,6 @@ export function observePageHeights(root){
  function change(event){
   if(event.target.matches?.('select,input[type="search"],input[type="date"]'))resetFor(event.target);
  }
- function search(event){
-  if(event.target.matches?.('input[type="search"],input[name="query"],input[data-activity-query]'))resetFor(event.target);
- }
  const submit=event=>resetFor(event.target);
  const close=event=>{
   for(const entry of entries)if(event.target.contains(entry.scope))release(entry);
@@ -103,7 +100,6 @@ export function observePageHeights(root){
  root.addEventListener('click',click,true);
  root.addEventListener('submit',submit,true);
  root.addEventListener('change',change,true);
- root.addEventListener('input',search,true);
  root.addEventListener('close',close,true);
  view.addEventListener('resize',resize);
  return {
@@ -114,7 +110,6 @@ export function observePageHeights(root){
    root.removeEventListener('click',click,true);
    root.removeEventListener('submit',submit,true);
    root.removeEventListener('change',change,true);
-   root.removeEventListener('input',search,true);
    root.removeEventListener('close',close,true);
    view.removeEventListener('resize',resize);
   }

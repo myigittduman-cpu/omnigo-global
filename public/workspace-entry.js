@@ -9,7 +9,7 @@ export function companyIdentity(company){
 export function mountCompanyEntry(root,{companies,onSelect,onRefresh,onCreate,onLogout,onSecurity}){
  document.body.classList.add('workspace-entry-open');
  root.innerHTML=i18nHtml`<main class="workspace-entry"><div class="entry-orbits" aria-hidden="true"><i></i><i></i><i></i></div><header class="entry-top"><span>OMNIGO GLOBAL <b>YÖNETİCİ PORTALI</b></span><button type="button" class="entry-logout">Oturumu kapat ${icon('logout')}</button></header><section class="entry-content" aria-labelledby="entryTitle"><div class="entry-brand"><div class="entry-symbol" aria-hidden="true"><span class="entry-symbol-mark"><img src="assets/omnigo-logo.png" alt=""></span></div><p>OMNIGO GLOBAL</p><span>E-TİCARET DANIŞMANLIĞI</span></div><div class="entry-selection"><span class="entry-eyebrow">MARKALARINIZIN ÇALIŞMA ALANI</span><h1 id="entryTitle">Bugün hangi markayla çalışıyoruz?</h1><p>Devam etmek için bir mağaza seçin.</p><label class="entry-search"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="10" r="6"></circle><path d="m15 15 5 5"></path></svg><input type="search" placeholder="Mağaza adıyla ara…" aria-label="Mağaza ara" autocomplete="off"></label><div class="entry-clients" aria-label="Mağazalar"></div><p class="entry-status" role="status" aria-live="polite"></p><div class="entry-actions"><button type="button" class="text-btn" data-entry-refresh>Listeyi yenile</button><button type="button" class="text-btn" data-entry-create>${icon('plus')} Yeni müşteri kurulumu</button></div></div></section><footer class="entry-footer"><span>Her marka için ayrı çalışma alanı</span><a class="entry-security" href="/account-security.html">Hesap güvenliği</a><span>Omnigo Global · Yönetim</span></footer></main>`;
- const list=root.querySelector('.entry-clients'),status=root.querySelector('.entry-status');let busy=false;
+ const list=root.querySelector('.entry-clients'),status=root.querySelector('.entry-status');let busy=false,appliedQuery='';
  const matches=query=>companies.filter(company=>company.name.toLocaleLowerCase('tr-TR').includes(query.toLocaleLowerCase('tr-TR').trim()));
  function renderList(query=''){
   const found=matches(query);
@@ -17,7 +17,12 @@ export function mountCompanyEntry(root,{companies,onSelect,onRefresh,onCreate,on
   list.innerHTML=found.map(company=>i18nHtml`<button type="button" class="entry-client" data-entry-company="${Number(company.id)}"><span class="entry-client-logo${company.name.normalize('NFKD').replace(/\p{M}/gu,'').trim().toUpperCase()==='FIESTA ANKASTRE'?' entry-client-logo--fiesta':''}">${companyIdentity(company)}</span><span class="entry-client-name"><strong title="${esc(company.name)}">${esc(company.name)}</strong><small>Yönetim panelini aç</small></span><span class="entry-client-arrow">${icon('arrow')}</span></button>`).join('')||i18nHtml`<p class="entry-empty">${companies.length?i18nT('Bu adla eşleşen mağaza bulunamadı.'):i18nT('Henüz mağaza eklenmedi. Yeni mağaza oluşturarak başlayın.')}</p>`;
  }
  renderList();
- root.querySelector('input').oninput=event=>{if(!busy)renderList(event.target.value);};
+ const search=root.querySelector('.entry-search'),input=search.querySelector('input');
+ input.setAttribute('results','0');
+ const form=document.createElement('form');form.className=search.className;form.setAttribute('role','search');form.autocomplete='off';
+ form.append(...search.childNodes);search.replaceWith(form);
+ const searchButton=document.createElement('button');searchButton.type='submit';searchButton.className='btn';searchButton.textContent=i18nT('Ara');form.append(searchButton);
+ form.onsubmit=event=>{event.preventDefault();if(!busy){appliedQuery=input.value.trim();renderList(appliedQuery);}};
  list.onclick=async event=>{
   const button=event.target.closest('[data-entry-company]');if(!button||busy)return;
   busy=true;root.querySelectorAll('button,input').forEach(element=>element.disabled=true);button.classList.add('is-opening');list.setAttribute('aria-busy','true');status.textContent=i18nT('Çalışma alanı hazırlanıyor…');
@@ -27,7 +32,7 @@ export function mountCompanyEntry(root,{companies,onSelect,onRefresh,onCreate,on
  root.querySelector('[data-entry-refresh]').onclick=async()=>{
   if(busy)return;busy=true;status.classList.remove('is-error');status.textContent=i18nT('Mağaza listesi yenileniyor…');
   const controls=[...root.querySelectorAll('button,input')];controls.forEach(element=>element.disabled=true);list.setAttribute('aria-busy','true');
-  try{const updated=await onRefresh();if(!root.contains(list))return;if(Array.isArray(updated))companies=updated;renderList(root.querySelector('input').value);status.textContent='';}
+  try{const updated=await onRefresh();if(!root.contains(list))return;if(Array.isArray(updated))companies=updated;renderList(appliedQuery);status.textContent='';}
   catch(error){if(root.contains(list)){status.textContent=error.message;status.classList.add('is-error');}}
   finally{busy=false;controls.forEach(element=>element.disabled=false);list.removeAttribute('aria-busy');}
  };
@@ -35,7 +40,7 @@ export function mountCompanyEntry(root,{companies,onSelect,onRefresh,onCreate,on
   if(busy)return;
   try{await onCreate(updated=>{
    if(!root.contains(list)||!Array.isArray(updated))return;
-   companies=updated;renderList(root.querySelector('input').value);
+   companies=updated;renderList(appliedQuery);
   });}catch(error){if(root.contains(list)){status.textContent=error.message;status.classList.add('is-error');}}
  };
  root.querySelector('.entry-logout').onclick=onLogout;

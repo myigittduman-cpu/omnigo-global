@@ -15,8 +15,9 @@ export function accountDirectoryShell(){
   </div>
   <section id="directory-panel" role="tabpanel" aria-labelledby="directory-tab-client">
    <form class="account-directory-filters" data-directory-filters>
-    <label>Kullanıcı ara<input name="q" type="search" placeholder="Ad, kullanıcı adı veya e-posta" autocomplete="off"></label>
+    <label>Kullanıcı ara<input name="q" type="search" placeholder="Ad, kullanıcı adı veya e-posta" autocomplete="off" results="0"></label>
     <label data-directory-store-filter>Mağaza<select name="company"><option value="">Tüm mağazalar</option></select></label>
+    <button type="submit" class="btn">Ara</button>
    </form>
    <p data-directory-status role="status"></p>
    <div data-directory-list></div><div class="account-directory-pages" data-directory-pages></div>
