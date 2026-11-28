@@ -1,10 +1,11 @@
 <?php
 declare(strict_types=1);
 require dirname(__DIR__).'/bootstrap.php';
+require_once __DIR__.'/fixtures/dashboard-context.php';
 use Omnigo\{Database,Repository,IntegrationVault,N11Connection,N11ReadClient,N11ReturnClient,N11SyncAdapter,N11SalesMapper,SalesAnalytics,SyncQueue,SyncFailure,HttpError,ConnectionHealth};
 function check(bool $condition,string $message):void {if(!$condition)throw new RuntimeException($message);}
 function fails(callable $call,int $status):void {try{$call();}catch(SyncFailure|HttpError $error){check(($error instanceof SyncFailure?$error->httpStatus:$error->getCode())===$status,'Beklenen hata: '.$status);return;}throw new RuntimeException('İşlem reddedilmeliydi.');}
-$db=new Database(['dsn'=>'sqlite::memory:']);$db->pdo->exec(file_get_contents(__DIR__.'/schema.sqlite.sql'));
+$db=new Database(['dsn'=>'sqlite::memory:']);$db->pdo->exec(file_get_contents(__DIR__.'/schema.sqlite.sql'));prepareDashboardTestSchema($db);
 \Omnigo\DeliverySchema::install($db);\Omnigo\ShipmentSchema::install($db);
 $repo=new Repository($db);$company=$repo->createCompany('Satış test');$other=$repo->createCompany('Diğer firma');
 $db->run('INSERT INTO users(email,name,password,role) VALUES(?,?,?,?)',['admin@test.invalid','Test','unused','admin']);$admin=['id'=>$db->insertId(),'role'=>'admin'];
@@ -60,9 +61,9 @@ try {
  check(count($reference['orders'])===2&&(new \Omnigo\ReconciliationCompare($db,new \Omnigo\DeliveryCipher($path)))->inspect($company,'n11',$reference)['total']===0,'n11 tamamlanan kaynak mutabakatı');
  check(!$repo->records($other,'sales',$admin),'Firma izolasyonu');
  foreach(['admin','client'] as $role){
-   $dashboard=$repo->dashboard(['role'=>$role,'company_id'=>$company],$company,$month);
+   $dashboard=$repo->dashboard(dashboardTestActor($db,$role,$company),$company,$month);
    check($dashboard['sales'][0]['grossCents']===67981,'İki portal aynı satış kaydını kullanmalı');
-   $report=(new SalesAnalytics($db))->report(['role'=>$role,'company_id'=>$company],$company,'n11',$start->format('Y-m-d'),$start->modify('+1 day')->format('Y-m-d'));
+   $report=(new SalesAnalytics($db))->report(dashboardTestActor($db,$role,$company),$company,'n11',$start->format('Y-m-d'),$start->modify('+1 day')->format('Y-m-d'));
    check($report['available']&&$report['totals']['orders']===2&&$report['topProducts'][0]['netQuantity']===4,'Tarih filtresi ve TOP10 çalışmalı');
  }
  fails(fn()=>$repo->save($admin,$company,'sales',[...$sale,'version'=>$sale['version']],$sale['id']),409);

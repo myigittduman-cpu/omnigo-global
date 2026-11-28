@@ -29,10 +29,12 @@ try{$batch->syncReadOnly(1,$now+50);throw new RuntimeException('429 yutuldu');}c
 $old=['lastSuccessAt'=>gmdate('c',$now-120),'recentOrders'=>['historyNextAt'=>$now+780]];
 check($batch->dueAt($old)===$now-60,'Eski sağlıklı 15 dakikalık zamanlayıcı otomatik kısalır');
 foreach([['failure'=>['code'=>503]],['phase'=>'error'],['recentOrders'=>['historyNextAt'=>$now+780,'historyBackoff'=>true]]] as $failure){check($batch->dueAt(array_replace($old,$failure))===$now+780,'Gerçek hata beklemesi kısaltılmaz');}
-$fixed=new class implements FixedCadenceReadAdapter {public function nextDelay():int{return 60;}public function syncReadOnly(int $company,int $deadline):void{sleep(2);}};
+$fixed=new class implements FixedCadenceReadAdapter {public int $started=0,$finished=0;public function nextDelay():int{return 60;}public function syncReadOnly(int $company,int $deadline):void{$this->started=time();sleep(2);$this->finished=time();}};
 $db->run("INSERT INTO jobs(company_id,provider,next_run) VALUES(1,'n11',0)");$started=time();
 (new SyncQueue($db,['n11'=>$fixed]))->runOne($started,['n11']);$job=$db->one("SELECT * FROM jobs WHERE provider='n11'");
-check((int)$job['next_run']===$started+60&&$job['state']==='pending'&&(int)$job['attempts']===0,'Başarılı hızlı işin çalışma süresi her turda takvime eklenmez');
+check((int)$job['next_run']>=$started+60&&(int)$job['next_run']<=$fixed->started+60
+    &&(int)$job['next_run']<$fixed->finished+60&&$job['state']==='pending'&&(int)$job['attempts']===0,
+    'Kuyruğa erişim süresi toleranslıdır; başarılı işin çalışma süresi her turda takvime eklenmez');
 $normal=new class implements ScheduledReadAdapter {public function nextDelay():int{return 900;}public function syncReadOnly(int $company,int $deadline):void{}};
 $db->run("UPDATE jobs SET next_run=0 WHERE provider='n11'");$started=time();(new SyncQueue($db,['n11'=>$normal]))->runOne($started,['n11']);
 check((int)$db->one("SELECT next_run FROM jobs WHERE provider='n11'")['next_run']>=$started+900,'Diğer işlerin takvimi korunur');

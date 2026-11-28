@@ -5,7 +5,7 @@ namespace Omnigo;
 final class ReturnRequestList
 {
     public const PROVIDERS=['hepsiburada'=>'Hepsiburada','n11'=>'n11','idefix'=>'idefix','pazarama'=>'Pazarama','koctas'=>'Koçtaş','pttavm'=>'PTT AVM','trendyol'=>'Trendyol'];
-    public function __construct(private Database $db,private ?OrderDetails $details=null){}
+    public function __construct(private Database $db,private ?OrderDetails $details=null,private ?DeliveryCipher $deliveryCipher=null){}
     public function listing(array $user,int $company,array $query,bool $all=false,bool $includeCancellations=false): array
     {
         $permissions=new CustomerPermissions($this->db,$company);
@@ -119,7 +119,7 @@ final class ReturnRequestList
 
     private function cancellations(int $company): array
     {
-        return (new AttentionCancellations($this->db,new DeliveryCipher(dirname(__DIR__).'/storage/backup.key')))->requests($company);
+        return (new AttentionCancellations($this->db,$this->deliveryCipher??new DeliveryCipher(dirname(__DIR__).'/storage/backup.key')))->requests($company);
     }
     private function completed(int $company,string $provider): array
     {

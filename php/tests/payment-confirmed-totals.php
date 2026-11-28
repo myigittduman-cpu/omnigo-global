@@ -1,9 +1,10 @@
 <?php
 declare(strict_types=1);
 require dirname(__DIR__).'/bootstrap.php';
+require_once __DIR__.'/fixtures/dashboard-context.php';
 use Omnigo\{Database,Repository,PaymentCalendar,PaymentApproval,NotificationSchema,PushSchema};
 function check(bool $ok,string $message):void{if(!$ok)throw new RuntimeException($message);}
-$db=new Database(['dsn'=>'sqlite::memory:']);$db->pdo->exec(file_get_contents(__DIR__.'/schema.sqlite.sql'));NotificationSchema::migrate($db);PushSchema::install($db);
+$db=new Database(['dsn'=>'sqlite::memory:']);$db->pdo->exec(file_get_contents(__DIR__.'/schema.sqlite.sql'));prepareDashboardTestSchema($db);NotificationSchema::migrate($db);PushSchema::install($db);
 $repo=new Repository($db);$company=$repo->createCompany('Örnek A');$other=$repo->createCompany('Örnek B');
 $db->run("INSERT INTO users VALUES(1,'admin@example.test','Omnigo','x','admin',NULL),(2,'client@example.test','Müşteri','x','client',?)",[$company]);
 $admin=['id'=>1,'name'=>'Omnigo','role'=>'admin'];$client=['id'=>2,'name'=>'Müşteri','role'=>'client','company_id'=>$company];$approval=new PaymentApproval($db);

@@ -1,10 +1,11 @@
 <?php
 declare(strict_types=1);
 require dirname(__DIR__).'/bootstrap.php';
+require_once __DIR__.'/fixtures/dashboard-context.php';
 use Omnigo\{Database,Repository,PaymentCalendar,PaymentPolicy,Validation,HttpError,ReadOnlyAdapter,SyncQueue};
 function check(bool $ok,string $label):void{if(!$ok)throw new RuntimeException($label);}
 function rejects(callable $fn,int $status):void{try{$fn();}catch(HttpError $e){check($e->getCode()===$status,'HTTP kodu');return;}throw new RuntimeException('İşlem reddedilmeliydi.');}
-$db=new Database(['dsn'=>'sqlite::memory:']);$db->pdo->exec(file_get_contents(__DIR__.'/schema.sqlite.sql'));
+$db=new Database(['dsn'=>'sqlite::memory:']);$db->pdo->exec(file_get_contents(__DIR__.'/schema.sqlite.sql'));prepareDashboardTestSchema($db);
 \Omnigo\NotificationSchema::migrate($db);\Omnigo\PushSchema::install($db);
 $repo=new Repository($db);$company=$repo->createCompany('Örnek A');$other=$repo->createCompany('Örnek B');
 $db->run("INSERT INTO users VALUES(1,'admin@example.test','Yönetici','x','admin',NULL),(2,'client@example.test','Müşteri','x','client',?)",[$company]);

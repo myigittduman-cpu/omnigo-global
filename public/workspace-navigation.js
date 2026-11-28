@@ -11,6 +11,7 @@ import {isShipmentDocumentPage} from './shipment-document-pages.js';
 import {financeReportKeys,financeReportPages,isFinanceReportPage} from './finance-report-pages.js';
 import {workspaceMenuDefaultLabel,workspaceMenuLabelMarkup} from './workspace-menu-labels.js';
 import {workspaceMenuLayout} from './workspace-menu-layout.js';
+import {mountWorkspaceStoreSelector} from './workspace-store-selector.js';
 import {customerWorkspaceGroups} from './customer-workspace-standard.js';
 
 import {marketplaceStockGroupPages} from './marketplace-stock-pilot.js';
@@ -108,7 +109,7 @@ export function mountWorkspaceNavigation(app,names,state,{reuseStructure=false}=
  let holder=header.querySelector('.workspace-navigation-slot');
  if(!holder){holder=document.createElement('div');holder.className='workspace-navigation-slot';header.append(holder);}
  holder.classList.add('workspace-directory-slot');
- const company=header.querySelector('.workspace-company');
+ const company=state.user.role==='client'?header.querySelector('.workspace-company'):null;
  const anchor=[...topbar.childNodes].find(node=>node.nodeType===8&&node.textContent==='selected-customer')||document.createComment('selected-customer');
  if(!anchor.parentNode)topbar.insertBefore(anchor,topbar.querySelector('.top-actions'));
  const mobile=window.matchMedia(mobileMenuQuery);
@@ -132,5 +133,5 @@ export function mountWorkspaceNavigation(app,names,state,{reuseStructure=false}=
   placeCompany();
  };
  mountedNavigation.set(app,{holder,refresh});
- refresh();mountWorkspaceSiteLink(topbar);return refresh;
+ refresh();mountWorkspaceSiteLink(topbar);mountWorkspaceStoreSelector(app,state,{signal:navigationBinding.signal});return refresh;
 }

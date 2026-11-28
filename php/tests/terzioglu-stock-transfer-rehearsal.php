@@ -37,7 +37,8 @@ $plan = fn() => $preview->read($sku, 2, $countedAt, new DateTimeImmutable())['ca
 $before = $plan();
 verifyRehearsal($before['Hepsiburada']['action']==='no_change','Doğru adetteki kanal gönderim dışında kalmalı.');
 $requests = [];
-foreach (MarketplaceStockJob::CHANNELS as $channel=>$provider) {
+foreach (array_intersect_key(MarketplaceStockJob::CHANNELS,$fixture->inputs) as $channel=>$provider) {
+    verifyRehearsal(isset($before[$provider]),'Prova kanalı kendi simülasyon girdisiyle eşleşmeli.');
     $step = $before[$provider];
     if ($step['action'] !== 'would_send_latest') {
         continue;

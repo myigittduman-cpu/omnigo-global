@@ -5,7 +5,7 @@ use Omnigo\{Database,DeliveryCipher,DeliverySchema,OperationOrderDetails};
 function check(bool $value,string $label):void{if(!$value)throw new RuntimeException($label);}
 $db=new Database(['dsn'=>'sqlite::memory:']);$db->pdo->exec(file_get_contents(__DIR__.'/schema.sqlite.sql'));DeliverySchema::install($db);$db->run("INSERT INTO companies VALUES(1,'Bir'),(2,'İki')");$cipher=DeliveryCipher::withKey(str_repeat('e',32));
 $products=[['lineId'=>'line-a','title'=>'İade edilen ürün','sku'=>'A','quantity'=>2,'amountCents'=>20000],['lineId'=>'line-b','title'=>'Diğer ürün','sku'=>'B','quantity'=>1,'amountCents'=>50000]];
-foreach([1,2] as $company){$value=['externalId'=>'SAME:package','orderNumber'=>'SAME','buyerName'=>$company===1?'Doğru alıcı':'Başka mağaza','phone'=>'Özel','address'=>'Özel','city'=>'Ankara','district'=>'Merkez','details'=>['products'=>$products]];$db->run('INSERT INTO delivery_orders(company_id,provider,external_id,city,active,payload,source_hash,updated) VALUES(?,?,?,?,?,?,?,?)',[$company,'n11','SAME:package','Ankara',1,$cipher->seal($company,'order:n11:SAME:package',$value),'hash',gmdate('c')]);}
+foreach([1,2] as $company){$value=['provider'=>'n11','externalId'=>'SAME:package','orderNumber'=>'SAME','buyerName'=>$company===1?'Doğru alıcı':'Başka mağaza','phone'=>'Özel','address'=>'Özel','city'=>'Ankara','district'=>'Merkez','details'=>['products'=>$products]];$db->run('INSERT INTO delivery_orders(company_id,provider,external_id,city,active,payload,source_hash,updated) VALUES(?,?,?,?,?,?,?,?)',[$company,'n11','SAME:package','Ankara',1,$cipher->seal($company,'order:n11:SAME:package',$value),'hash',gmdate('c')]);}
 $claim=['id'=>'CLAIM','orderNumber'=>'SAME','lineId'=>'product-a','quantity'=>1,'amountCents'=>9000];
 $db->run("INSERT INTO records(company_id,kind,payload,updated) VALUES(1,'sync_n11',?,?)",[json_encode(['returnRequests'=>['items'=>[$claim]]]),gmdate('c')]);
 $db->run("INSERT INTO records(company_id,kind,payload,updated) VALUES(1,'order_n11',?,?)",[json_encode(['externalId'=>'SAME','products'=>[['productId'=>'product-a','lineId'=>'line-a']]]),gmdate('c')]);
@@ -16,7 +16,7 @@ $unknown=$resolver->enrich(1,0,['events'=>['return_updated'],'provider'=>'n11','
 $cancel=$resolver->enrich(1,1,['events'=>['cancelled'],'provider'=>'n11','orderNumber'=>'SAME']);check(count($cancel['products'])===2&&!str_contains(json_encode($cancel),'Özel'),'İptalde ürünler gösterilir; adres/telefon eklenmez');
 echo "İade satırı, kısmi adet, tutar ayrımı, firma sınırı ve bilinmeyen ürün doğrulandı.\n";
 
-$pazarama=['externalId'=>'pazarama-order','orderNumber'=>'PAZ-TEST','details'=>['products'=>[
+$pazarama=['provider'=>'Pazarama','externalId'=>'pazarama-order','orderNumber'=>'PAZ-TEST','details'=>['products'=>[
     ['lineId'=>'pazarama-line','quantity'=>1,'amountCents'=>1004900],
 ]]];
 $db->run('INSERT INTO delivery_orders(company_id,provider,external_id,city,active,payload,source_hash,updated) VALUES(?,?,?,?,?,?,?,?)',

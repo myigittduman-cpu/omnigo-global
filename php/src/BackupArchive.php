@@ -121,14 +121,7 @@ final class BackupArchive
             if (self::columns($target,$table)!==$data['tables'][$table]['columns']) throw new \RuntimeException('Hedef tablo sütunları uyumsuz.');
         }
         $target->transaction(function() use($target,$data,$targetTables) {
-            foreach($targetTables as $table) {
-                $rows=$target->all("SELECT * FROM `$table`".$target->lock());
-                $seededInstall=$table==='install_state'&&count($rows)===1&&(int)$rows[0]['id']===1;
-                $seededPreference=$table==='application_preferences'&&count($rows)===1&&$rows[0]['preference_key']==='operation_mail_enabled'&&(int)$rows[0]['version']===1;
-                if ($rows&&!$seededInstall&&!$seededPreference) throw new \RuntimeException('Hedef boş değil; mevcut verilerin üzerine yazılmadı.');
-            }
-            $target->run('DELETE FROM install_state');
-            if(in_array('application_preferences',$targetTables,true))$target->run('DELETE FROM application_preferences');
+            BackupRestoreTarget::prepare($target,$targetTables);
             foreach(array_keys($data['tables']) as $table) {
                 if (in_array($table,self::TRANSIENT,true)) continue;
                 $columns=self::columns($target,$table);

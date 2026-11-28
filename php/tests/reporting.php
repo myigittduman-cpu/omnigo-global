@@ -1,6 +1,7 @@
 <?php
 declare(strict_types=1);
 require dirname(__DIR__).'/bootstrap.php';
+require_once __DIR__.'/fixtures/dashboard-context.php';
 require_once __DIR__.'/fixtures/financial-visibility.php';
 use Omnigo\{Database,Repository,ReportingService,ReportPeriod,PaymentCalendar,ConnectionHealth,Validation,HttpError};
 function check(bool $ok,string $message):void{if(!$ok)throw new RuntimeException($message);}
@@ -8,8 +9,8 @@ function rejects(callable $fn,int $status):void{try{$fn();}catch(HttpError $e){c
 check(ReportPeriod::previous('2026-03-01','2026-03-31')===['2026-02-01','2026-02-28'],'Tam ay karşılaştırması');
 check(ReportPeriod::previous('2024-03-01','2024-03-30')===['2024-02-01','2024-02-29'],'Artık yıl');
 check(ReportPeriod::previous('2026-10-04','2026-10-09')===['2026-09-28','2026-10-03'],'Özel aralık eşit gün');
-$db=new Database(['dsn'=>'sqlite::memory:']);$db->pdo->exec(file_get_contents(__DIR__.'/schema.sqlite.sql'));
-$repo=new Repository($db);$company=$repo->createCompany('Birinci');$other=$repo->createCompany('İkinci');$admin=['role'=>'admin'];$client=['role'=>'client','company_id'=>$company];
+$db=new Database(['dsn'=>'sqlite::memory:']);$db->pdo->exec(file_get_contents(__DIR__.'/schema.sqlite.sql'));prepareDashboardTestSchema($db);
+$repo=new Repository($db);$company=$repo->createCompany('Birinci');$other=$repo->createCompany('İkinci');$admin=dashboardTestActor($db,'admin');$client=dashboardTestActor($db,'client',$company);
 $save=function($company,$kind,$payload)use($db){$db->run('INSERT INTO records(company_id,kind,payload,updated) VALUES(?,?,?,?)',[$company,$kind,json_encode($payload),gmdate('c')]);};
 $state=['startDate'=>'2026-09-01T00:00:00+03:00','watermark'=>'2026-10-09T10:30:00+03:00'];$save($company,'sync_koctas',$state);
 $order=fn($at,$amount)=>['createdAt'=>$at,'orders'=>1,'grossCents'=>$amount,'cancelCents'=>0,'returnCents'=>0,'products'=>[['sku'=>'=DANGER()','title'=>'Çamaşır makinesi','quantity'=>1,'netQuantity'=>1,'grossCents'=>$amount,'cancelCents'=>0,'returnCents'=>0,'netCents'=>$amount]]];

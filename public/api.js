@@ -7,6 +7,7 @@ import {confirmMutation} from './action-confirmation.js';
 import {reportSaveFeedback} from './save-feedback.js';
 import {marketplaceAccessCompany} from './marketplace-access-policy.js';
 import {managementGrant,clearManagementGrants} from './management-access-state.js';
+import {readApiResponse} from './api-response.js';
 let csrf='';
 let operatorToken='';
 export function setOperatorToken(value){if(operatorToken!==value){clearPageSnapshots();clearManagementGrants();}operatorToken=value;}
@@ -17,7 +18,7 @@ export async function upload(path,data,{signal}={}){
  if(!archive)await confirmMutation(path,'POST',data);
  const saveOwner=csrf,operatorOwner=operatorToken;
  const response=await fetch('/api'+path,{method:'POST',signal,credentials:'same-origin',headers:{'X-CSRF-Token':csrf,'X-Omnigo-Operator':operatorToken,...accessHeaders(path,'POST')},body:data});
- const result=await response.json().catch(()=>null);
+ const result=await readApiResponse(response,{fallback:'Dosya yüklenemedi.'});
  if(!response.ok||!result){const error=new Error(i18nT(result?.error)||i18nT('Dosya yüklenemedi.'));error.status=response.status;throw error;}
  if(!archive){
   clearPageSnapshots();
@@ -30,7 +31,7 @@ export async function api(path,method='GET',data,{confirmed=false,signal,accessR
  await restoreNativeSession();
  const saveOwner=csrf,operatorOwner=operatorToken;
  const response=await fetch('/api'+path,{method,signal,cache:'no-store',credentials:'same-origin',headers:{'Content-Type':'application/json','X-CSRF-Token':csrf,'X-Omnigo-Operator':operatorToken,...accessHeaders(path,method,data)},...(data?{body:JSON.stringify(data)}:{})});
- const result=await response.json();if(!response.ok){
+ const result=await readApiResponse(response);if(!response.ok){
   if(response.status===401&&path==='/me')await forgetNativeSession().catch(()=>{});
   const company=marketplaceAccessCompany(path,method,data),current=()=>saveOwner===csrf&&operatorOwner===operatorToken&&!signal?.aborted;
   if(response.status===423&&company!==null&&!accessRetried&&current()){

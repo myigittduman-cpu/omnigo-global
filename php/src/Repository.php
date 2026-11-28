@@ -5,7 +5,7 @@ namespace Omnigo;
 final class Repository
 {
     public const CHANNELS = ['Hepsiburada','n11','idefix','PTT AVM','Pazarama','Koçtaş','Teknosa','Trendyol'];
-    public function __construct(private Database $db,private ?UndeliveredSalesReader $salesProjection=null) {}
+    public function __construct(private Database $db,private ?UndeliveredSalesReader $salesProjection=null,private ?DeliveryCipher $deliveryCipher=null) {}
     public function createCompany(string $name,?array $marketplaces=null): int
     {
         $this->db->run('INSERT INTO companies(name) VALUES(?)', [$name]);
@@ -175,7 +175,7 @@ final class Repository
                 try{$result['marketplaceQuestionsPending']=$inbox->waitingCount($company);}
                 catch(\PDOException $error){error_log('Omnigo soru sayacı: '.get_class($error));}
             }
-            try{$result['marketplaceRequestsPending']=(new ReturnRequestList($this->db))->pendingCount($company);}
+            try{$result['marketplaceRequestsPending']=(new ReturnRequestList($this->db,null,$this->deliveryCipher))->pendingCount($company);}
             catch(\Throwable $error){error_log('Omnigo talep sayacı: '.get_class($error));}
         }
         return $result;

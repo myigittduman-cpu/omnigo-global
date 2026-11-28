@@ -1,11 +1,12 @@
 <?php
 declare(strict_types=1);
 require dirname(__DIR__).'/bootstrap.php';
+require_once __DIR__.'/fixtures/dashboard-context.php';
 use Omnigo\{Database,Repository};
 function check(bool $ok,string $label):void{if(!$ok)throw new RuntimeException($label);}
-$db=new Database(['dsn'=>'sqlite::memory:']);$db->pdo->exec(file_get_contents(__DIR__.'/schema.sqlite.sql'));
+$db=new Database(['dsn'=>'sqlite::memory:']);$db->pdo->exec(file_get_contents(__DIR__.'/schema.sqlite.sql'));prepareDashboardTestSchema($db);
 $repo=new Repository($db);$one=$repo->createCompany('A');$two=$repo->createCompany('B');
-$db->run("INSERT INTO users VALUES(1,'admin@example.invalid','Test','x','admin',NULL)");$admin=['id'=>1,'role'=>'admin'];$client=['role'=>'client','company_id'=>$one];
+$db->run("INSERT INTO users VALUES(1,'admin@example.invalid','Test','x','admin',NULL)");$admin=['id'=>1,'role'=>'admin'];$client=dashboardTestActor($db,'client',$one);
 $value=['title'=>'Yayımlanan rapor','month'=>'2026-10','content'=>'<script>test</script>','status'=>'published'];
 $published=$repo->save($admin,$one,'reports',$value,null);
 $repo->save($admin,$one,'reports',[...$value,'status'=>'draft','title'=>'Gizli taslak'],null);

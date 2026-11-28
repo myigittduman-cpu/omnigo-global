@@ -19,11 +19,7 @@ final class BackupRestore
         $file=null; $published=false;
         try {
             $target->transaction(function() use($target,$tables,$archive,$key,$storage,$stage,$digest,&$file,&$published) {
-                foreach ($tables as $name) {
-                    $rows=$target->all("SELECT * FROM `$name` LIMIT 2".$target->lock());
-                    if ($rows && !($name==='install_state' && count($rows)===1 && (int)$rows[0]['id']===1)) throw new \RuntimeException('Hedef boş değil; üzerine yazılmadı.');
-                }
-                $target->run('DELETE FROM install_state'); $table=null; $sql=null;
+                BackupRestoreTarget::prepare($target,$tables); $table=null; $sql=null;
                 BackupVerification::inspect($archive,$key,function($record) use($target,$tables,$stage,&$table,&$sql,&$file) {
                     switch ($record['type']) {
                         case 'manifest':

@@ -1,10 +1,11 @@
 <?php
 declare(strict_types=1);
 require dirname(__DIR__).'/bootstrap.php';
+require_once __DIR__.'/fixtures/dashboard-context.php';
 use Omnigo\{Database,Repository,MarketplaceSalesSummary,SalesAnalytics};
 function check(bool $ok,string $label):void{if(!$ok)throw new RuntimeException($label);}
-$db=new Database(['dsn'=>'sqlite::memory:']);$db->pdo->exec(file_get_contents(__DIR__.'/schema.sqlite.sql'));
-$repo=new Repository($db);$company=$repo->createCompany('Örnek');$other=$repo->createCompany('Diğer');$channels=$repo->records($company,'channels',['role'=>'admin']);
+$db=new Database(['dsn'=>'sqlite::memory:']);$db->pdo->exec(file_get_contents(__DIR__.'/schema.sqlite.sql'));prepareDashboardTestSchema($db);
+$repo=new Repository($db);$company=$repo->createCompany('Örnek');$other=$repo->createCompany('Diğer');$channels=$repo->records($company,'channels',dashboardTestActor($db,'admin'));
 $save=function(int $firm,string $kind,array $value)use($db){$db->run('INSERT INTO records(company_id,kind,payload,updated) VALUES(?,?,?,?)',[$firm,$kind,json_encode($value),gmdate('c')]);};
 $clock=new DateTimeImmutable('2026-10-11T16:00:00+03:00');
 $save($company,'sync_koctas',['startDate'=>'2026-08-01T00:00:00+03:00','watermark'=>$clock->format(DATE_ATOM)]);
@@ -27,10 +28,10 @@ check($by['idefix']['periods']['thirty']['partial']&&$by['idefix']['periods']['t
 check($by['idefix']['days'][0]['amountCents']===null,'Grafik bilinmeyen günleri boş bırakır');
 check($by['idefix']['refundsVerified']===false,'idefix iadeleri doğrulanmış sayılmaz');
 $month=MarketplaceSalesSummary::idefixSale($result,'2026-10');check($month['grossCents']===20000&&$month['refundsVerified']===false,'idefix aylık özet');
-$dashboard=$repo->dashboard(['role'=>'admin'],$company,'2026-10');check(count(array_filter($dashboard['sales'],fn($s)=>$s['channel']==='idefix'))===1&&!$dashboard['summary']['refundsVerified'],'Aylık kart idefix verisini bir kez dahil eder');
-$analytics=(new SalesAnalytics($db))->report(['role'=>'admin'],$company,'idefix','2026-10-01','2026-10-11');check($analytics['available']&&$analytics['totals']['grossCents']===20000&&!$analytics['refundsVerified'],'idefix ayrıntı raporu');
+$dashboard=$repo->dashboard(dashboardTestActor($db,'admin'),$company,'2026-10');check(count(array_filter($dashboard['sales'],fn($s)=>$s['channel']==='idefix'))===1&&!$dashboard['summary']['refundsVerified'],'Aylık kart idefix verisini bir kez dahil eder');
+$analytics=(new SalesAnalytics($db))->report(dashboardTestActor($db,'admin'),$company,'idefix','2026-10-01','2026-10-11');check($analytics['available']&&$analytics['totals']['grossCents']===20000&&!$analytics['refundsVerified'],'idefix ayrıntı raporu');
 $db->run("UPDATE records SET payload=? WHERE company_id=? AND kind='sync_idefix'",[json_encode(['startDate'=>'2026-10-01T00:00:00+03:00','watermark'=>'2026-10-10T20:59:59Z','ordersPublished'=>true]),$company]);
 $stale=$service->dashboard($company,$channels,'2026-10',$clock);$stale=array_column($stale['channels'],null,'channel')['idefix'];check(!$stale['periods']['today']['available'],'Dünkü aktarım bugünü sıfır göstermez');
 $inactive=array_map(fn($c)=>[...$c,'status'=>$c['name']==='idefix'?'inactive':$c['status']],$channels);$idefix=array_values(array_filter($inactive,fn($c)=>$c['name']==='idefix'))[0];
-$db->run('UPDATE records SET payload=? WHERE id=?',[json_encode($idefix),$idefix['id']]);$client=$repo->dashboard(['role'=>'client','company_id'=>$company],$company,'2026-10');check(!in_array('idefix',array_column($client['marketplaceSales']['channels'],'channel'),true),'Müşteriden pasif mağaza gizlenir');
+$db->run('UPDATE records SET payload=? WHERE id=?',[json_encode($idefix),$idefix['id']]);$client=$repo->dashboard(dashboardTestActor($db,'client',$company),$company,'2026-10');check(!in_array('idefix',array_column($client['marketplaceSales']['channels'],'channel'),true),'Müşteriden pasif mağaza gizlenir');
 echo "Satış özeti: zaman dilimi, eşit zaman karşılaştırması, kapsam, iadeler, adet ve firma yalıtımı geçti.\n";

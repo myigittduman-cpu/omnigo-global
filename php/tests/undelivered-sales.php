@@ -1,6 +1,7 @@
 <?php
 declare(strict_types=1);
 require dirname(__DIR__).'/bootstrap.php';
+require_once __DIR__.'/fixtures/dashboard-context.php';
 require_once __DIR__.'/fixtures/financial-visibility.php';
 use Omnigo\{Database,Repository,DeliverySchema,RecentOrderSchema,DeliveryCipher,UndeliveredSales,UndeliveredSalesReader,MarketplaceSalesSummary,SalesAnalytics,SalesCalendar};
 function check(bool $ok,string $message):void{if(!$ok)throw new RuntimeException($message);}
@@ -33,7 +34,7 @@ $withoutId=$line;unset($withoutId['lineId']);$bySku=[...$order,'products'=>[$wit
 check(UndeliveredSales::apply('n11',$bySku,$packages)['cancelCents']===2029900,'Tekil SKU ile eski n11/Koçtaş satırı eşleşir');
 $ambiguous=[...$order,'grossCents'=>4059800,'products'=>[$withoutId,$withoutId]];check(UndeliveredSales::apply('n11',$ambiguous,$packages)===$ambiguous,'Tekrarlanan SKU tahmin edilmez');
 
-$db=new Database(['dsn'=>'sqlite::memory:']);$db->pdo->exec(file_get_contents(__DIR__.'/schema.sqlite.sql'));DeliverySchema::install($db);RecentOrderSchema::install($db);
+$db=new Database(['dsn'=>'sqlite::memory:']);$db->pdo->exec(file_get_contents(__DIR__.'/schema.sqlite.sql'));prepareDashboardTestSchema($db);DeliverySchema::install($db);RecentOrderSchema::install($db);
 $repo=new Repository($db);$one=$repo->createCompany('Vizyona',array_keys(MarketplaceSalesSummary::PROVIDERS));$two=$repo->createCompany('Dokunulmayacak müşteri',array_keys(MarketplaceSalesSummary::PROVIDERS));$cipher=DeliveryCipher::withKey(str_repeat('u',32));
 $reader=new UndeliveredSalesReader($db,$cipher,[$one]);$repo=new Repository($db,$reader);
 $save=function(int $company,string $kind,array $value)use($db){$db->run('INSERT INTO records(company_id,kind,payload,updated) VALUES(?,?,?,?)',[$company,$kind,json_encode($value),gmdate('c')]);};
@@ -48,18 +49,18 @@ foreach([$one,$two] as $company)foreach(MarketplaceSalesSummary::PROVIDERS as $l
  $db->run('INSERT INTO delivery_orders(company_id,provider,external_id,city,active,payload,source_hash,updated) VALUES(?,?,?,?,?,?,?,?)',[$company,$label,'ONE','İzmir',0,$cipher->seal($company,'order:'.$label.':ONE',$value),'hash',gmdate('c')]);
 }
 $before=[$db->all('SELECT * FROM records'),$db->all('SELECT * FROM recent_orders'),$db->all('SELECT * FROM delivery_orders')];
-$channels=$repo->records($one,'channels',['role'=>'admin']);$summary=(new MarketplaceSalesSummary($db,$reader))->dashboard($one,$channels,'2026-10',$clock);
+$channels=$repo->records($one,'channels',dashboardTestActor($db,'admin'));$summary=(new MarketplaceSalesSummary($db,$reader))->dashboard($one,$channels,'2026-10',$clock);
 foreach($summary['channels'] as $item)if($item['available']){
  check($item['periods']['month']['amountCents']===0&&$item['periods']['month']['cancelCents']===2029900,$item['channel'].' dönem özeti');
- $report=(new SalesAnalytics($db,$reader))->report(['role'=>'admin'],$one,$item['channel'],'2026-10-01','2026-10-24');
+ $report=(new SalesAnalytics($db,$reader))->report(dashboardTestActor($db,'admin'),$one,$item['channel'],'2026-10-01','2026-10-24');
  check($report['totals']['netCents']===0&&$report['products'][0]['netCents']===0&&$report['topProducts']===[],$item['channel'].' rapor, ürün, grafik ve sıralama');
- $foreign=(new SalesAnalytics($db,$reader))->report(['role'=>'admin'],$two,$item['channel'],'2026-10-01','2026-10-24');
+ $foreign=(new SalesAnalytics($db,$reader))->report(dashboardTestActor($db,'admin'),$two,$item['channel'],'2026-10-01','2026-10-24');
  check($foreign['totals']['netCents']===2029900,$item['channel'].' diğer müşterinin net satışı aynı kalır');
 }
 allowFinancialVisibility($db,$one);
-$admin=$repo->dashboard(['role'=>'admin'],$one,'2026-10');$client=$repo->dashboard(['role'=>'client','company_id'=>$one],$one,'2026-10');
+$admin=$repo->dashboard(dashboardTestActor($db,'admin'),$one,'2026-10');$client=$repo->dashboard(dashboardTestActor($db,'client',$one),$one,'2026-10');
 check($admin['summary']['netCents']===0&&\Omnigo\CustomerSensitiveVisibility::redact(\Omnigo\CustomerTurnoverDisplay::project($admin['summary']),['cancellations'=>false,'returns'=>false])===$client['summary'],'Yönetici ve müşteri genel bakış tutarları eşit; müşteri iptal/iade kırılımını almaz');
-check($repo->dashboard(['role'=>'admin'],$two,'2026-10')['summary']['netCents']===7*2029900,'Diğer müşteri genel bakışı değişmez');
+check($repo->dashboard(dashboardTestActor($db,'admin'),$two,'2026-10')['summary']['netCents']===7*2029900,'Diğer müşteri genel bakışı değişmez');
 $daySummary=(new MarketplaceSalesSummary($db,$reader))->dashboard($one,$channels,'2026-10',new DateTimeImmutable('2026-10-21T18:00:00+03:00'));
 $pazarama=array_column($daySummary['channels'],null,'channel')['Pazarama'];
 check($pazarama['periods']['today']['amountCents']===0&&$pazarama['periods']['today']['operationalCancelCents']===2029900,'Sipariş günündeki net ve iptal tutarları da düzelir');

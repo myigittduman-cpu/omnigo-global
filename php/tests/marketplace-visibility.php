@@ -1,10 +1,11 @@
 <?php
 declare(strict_types=1);
 require dirname(__DIR__).'/bootstrap.php';
+require_once __DIR__.'/fixtures/dashboard-context.php';
 use Omnigo\{Database,Repository,MarketplaceVisibility,DeliverySchema,ShipmentSchema,SupportSchema,NotificationSchema,DeliveryCipher,DeliveryRepository,DeliverySelection,DeliveryDocuments,NotificationFeed,PaymentCalendar,ConnectionHealth,HttpError};
 function check(bool $ok,string $message):void{if(!$ok)throw new RuntimeException($message);}
 function hidden(callable $fn):void{try{$fn();}catch(HttpError $e){check($e->getCode()===404,'Gizli seçim 404 dönmeli');return;}throw new RuntimeException('Gizli seçim açıldı');}
-$db=new Database(['dsn'=>'sqlite::memory:']);$db->pdo->exec(file_get_contents(__DIR__.'/schema.sqlite.sql'));
+$db=new Database(['dsn'=>'sqlite::memory:']);$db->pdo->exec(file_get_contents(__DIR__.'/schema.sqlite.sql'));prepareDashboardTestSchema($db);
 DeliverySchema::install($db);ShipmentSchema::install($db);SupportSchema::migrate($db);NotificationSchema::migrate($db);
 $repo=new Repository($db);$company=$repo->createCompany('Görünürlük testi',Repository::CHANNELS);$other=$repo->createCompany('Diğer firma',Repository::CHANNELS);
 $db->run("INSERT INTO users(email,name,password,role) VALUES('admin@test.invalid','Test','hash','admin')");$admin=['id'=>$db->insertId(),'role'=>'admin'];
@@ -31,7 +32,7 @@ $mixed=$docs->create($company,$admin['id'],[...$request($visibleId),'orders'=>[[
 $hiddenArchive=$docs->create($company,$admin['id'],[...$request($hiddenId-2),'requestId'=>str_repeat('b',32)]);
 $before=$db->all('SELECT * FROM records');$ordersBefore=$db->all('SELECT * FROM delivery_orders');$documentsBefore=$db->all('SELECT * FROM delivery_documents');
 foreach(['admin','client'] as $role){
- $dashboard=$repo->dashboard(['role'=>$role,'company_id'=>$company],$company,'2026-10');
+ $dashboard=$repo->dashboard(dashboardTestActor($db,$role,$company),$company,'2026-10');
  check(array_column($dashboard['channels'],'name')===['Hepsiburada','n11','idefix','PTT AVM','Pazarama','Koçtaş','Trendyol'],'İki panelde görünür katalog');
  check($dashboard['summary']['grossCents']===700&&$dashboard['summary']['expectedCents']===1400,'Özetler gizli kanalları saymamalı');
  check(count($dashboard['sales'])===7&&count($dashboard['payments'])===7,'İki panelde kayıt listeleri');

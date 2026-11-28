@@ -1,6 +1,7 @@
 <?php
 declare(strict_types=1);
 require dirname(__DIR__).'/bootstrap.php';
+require_once __DIR__.'/fixtures/dashboard-context.php';
 require_once __DIR__.'/fixtures/financial-visibility.php';
 use Omnigo\{Database,Repository,IntegrationVault,RecentOrderSchema,HepsiburadaClaims,HepsiburadaOrderMapper,HepsiburadaOrderDiscovery,HepsiburadaReadClient,HepsiburadaSalesSync,HepsiburadaSalesPublisher,SyncFailure,SyncQueue};
 function check(bool $ok,string $message):void{if(!$ok)throw new RuntimeException($message);}
@@ -20,7 +21,7 @@ fails(fn()=>HepsiburadaClaims::apply($order,[[...$claim,'lineId'=>'missing']]),4
 fails(fn()=>HepsiburadaClaims::apply($order,[$claim,[...$claim,'amountCents'=>99]]),409);
 $cancelled=$order;$cancelled['cancelCents']=30025;$cancelled['products'][0]['cancelCents']=30025;$cancelled['products'][0]['cancelledQuantity']=2;
 check(HepsiburadaClaims::apply($cancelled,[[...$claim,'amountCents'=>30025,'quantity'=>2]])['returnCents']===0,'İptal tutarı tekrar iade diye düşülmez');
-$db=new Database(['dsn'=>'sqlite::memory:']);$db->pdo->exec(file_get_contents(__DIR__.'/schema.sqlite.sql'));RecentOrderSchema::install($db);
+$db=new Database(['dsn'=>'sqlite::memory:']);$db->pdo->exec(file_get_contents(__DIR__.'/schema.sqlite.sql'));prepareDashboardTestSchema($db);RecentOrderSchema::install($db);
 $repo=new Repository($db);$company=$repo->createCompany('Örnek');$other=$repo->createCompany('Diğer');
 $db->run("INSERT INTO recent_orders(company_id,provider,external_id,payload,updated) VALUES(?,'hepsiburada',?,?,?)",[$company,$number,json_encode($order),gmdate('c')]);
 $state=['phase'=>'live','watermark'=>gmdate('c'),'feedCompletedAt'=>array_fill_keys(HepsiburadaOrderDiscovery::FEEDS,gmdate('c')),'pendingOrders'=>[]];
@@ -39,9 +40,9 @@ try{
  check($value['grossCents']===30025&&$value['returnCents']===10005&&$value['refundsVerified'],'Tam sayfalama sonrası doğru aylık özet');
  check(count(array_filter($calls,fn($u)=>str_contains($u,'offset=10')))===1,'Tam dolu son sayfadan sonra boş sayfa okunur');
 allowFinancialVisibility($db,$company);
- $admin=$repo->dashboard(['role'=>'admin'],$company,$month);$client=$repo->dashboard(['role'=>'client','company_id'=>$company],$company,$month);
+ $admin=$repo->dashboard(dashboardTestActor($db,'admin'),$company,$month);$client=$repo->dashboard(dashboardTestActor($db,'client',$company),$company,$month);
  check($admin['summary']['netCents']===20020&&\Omnigo\CustomerSensitiveVisibility::redact(\Omnigo\CustomerTurnoverDisplay::project($admin['sales']),['cancellations'=>false,'returns'=>false])===$client['sales'],'Yönetici ve müşteri aynı tutarı okur; iptal/iade kırılımı yalnız Omnigo’da');
- check($repo->dashboard(['role'=>'client','company_id'=>$other],$other,$month)['sales']===[],'Firma izolasyonu');
+ check($repo->dashboard(dashboardTestActor($db,'client',$other),$other,$month)['sales']===[],'Firma izolasyonu');
  $reset=function()use($db,$company){$row=$db->one("SELECT id,payload FROM records WHERE company_id=? AND kind='sync_hepsiburada'",[$company]);$s=json_decode($row['payload'],true);$s['financial']['nextRequestAt']=0;$db->run('UPDATE records SET payload=? WHERE id=?',[json_encode($s),$row['id']]);};
  fails(fn()=>$sync->syncReadOnly($company,time()+40),429);$reset();$sync->syncReadOnly($company,time()+40);
  check((int)$db->one("SELECT COUNT(*) n FROM records WHERE company_id=? AND kind='sales'",[$company])['n']===1,'Tekrarlanan görev satış satırı çoğaltmaz');
@@ -62,7 +63,7 @@ allowFinancialVisibility($db,$company);
  $oldOrder=$order;$oldOrder['externalId']='8812345678';$oldOrder['createdAt']='2026-09-30T20:59:59Z';$oldClaim=[...$claim,'orderNumber'=>'8812345678','orderedAt'=>$oldOrder['createdAt'],'refundedAt'=>'2026-10-02T10:00:00+03:00'];
  $db->run("INSERT INTO recent_orders(company_id,provider,external_id,payload,updated) VALUES(?,'hepsiburada',?,?,?)",[$other,$oldOrder['externalId'],json_encode($oldOrder),gmdate('c')]);
  $db->transaction(fn()=>(new HepsiburadaSalesPublisher($db))->publish($other,'2026-09-01T00:00:00+03:00','2026-10-17T12:00:00+03:00',[$oldClaim]));
- $sales=$repo->records($other,'sales',['role'=>'admin']);$by=array_column($sales,null,'month');check($by['2026-09']['returnCents']===10005&&$by['2026-10']['returnCents']===0,'İade siparişin ayından düşülür; Türkiye ay sınırı');
+ $sales=$repo->records($other,'sales',dashboardTestActor($db,'admin'));$by=array_column($sales,null,'month');check($by['2026-09']['returnCents']===10005&&$by['2026-10']['returnCents']===0,'İade siparişin ayından düşülür; Türkiye ay sınırı');
  echo "Hepsiburada satışları: tutar, iptal/iade çakışması, statü, sayfalama, tekrar, firma/rol izolasyonu, kuyruk, atomiklik ve ay sınırı geçti.\n";
 }finally{unlink($key);}
 

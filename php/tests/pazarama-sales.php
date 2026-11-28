@@ -1,14 +1,15 @@
 <?php
 declare(strict_types=1);
 require dirname(__DIR__).'/bootstrap.php';
+require_once __DIR__.'/fixtures/dashboard-context.php';
 use Omnigo\{Database,Repository,IntegrationVault,PazaramaConnection,PazaramaAuthClient,PazaramaReadClient,PazaramaSyncAdapter,PazaramaQuestionAdapter,PazaramaSalesMapper,PazaramaQuestionMapper,SalesAnalytics,SyncFailure,HttpError,InboxRepository,NotificationFeed,SupportSchema,NotificationSchema,SyncQueue};
 function check(bool $ok,string $message):void{if(!$ok)throw new RuntimeException($message);}
 function fails(callable $call,int $status):void{try{$call();}catch(SyncFailure|HttpError $e){check(($e instanceof SyncFailure?$e->httpStatus:$e->getCode())===$status,'Beklenen hata');return;}throw new RuntimeException('İşlem reddedilmeliydi.');}
 function uuid(int $id):string{return sprintf('00000000-0000-0000-0000-%012d',$id);}
-$db=new Database(['dsn'=>'sqlite::memory:']);$db->pdo->exec(file_get_contents(__DIR__.'/schema.sqlite.sql'));Omnigo\FinanceSchema::install($db);SupportSchema::migrate($db);NotificationSchema::migrate($db);Omnigo\DeliverySchema::install($db);\Omnigo\ShipmentSchema::install($db);
+$db=new Database(['dsn'=>'sqlite::memory:']);$db->pdo->exec(file_get_contents(__DIR__.'/schema.sqlite.sql'));prepareDashboardTestSchema($db);Omnigo\FinanceSchema::install($db);SupportSchema::migrate($db);NotificationSchema::migrate($db);Omnigo\DeliverySchema::install($db);\Omnigo\ShipmentSchema::install($db);
 $repo=new Repository($db);$company=$repo->createCompany('Deneme');$other=$repo->createCompany('Diğer');
 $db->run('INSERT INTO users(email,name,password,role) VALUES(?,?,?,?)',['test@test.invalid','Yönetici','unused','admin']);$user=['id'=>$db->insertId(),'role'=>'admin'];
-$key=tempnam(sys_get_temp_dir(),'paza-test-');file_put_contents($key,random_bytes(32));
+$key=tempnam(sys_get_temp_dir(),'paza-test-');file_put_contents($key,random_bytes(32));$repo=new Repository($db,null,new \Omnigo\DeliveryCipher($key));
 $zone=new DateTimeZone('Europe/Istanbul');$start=new DateTimeImmutable('first day of this month 00:00:00',$zone);$month=$start->format('Y-m');
 $raw=['orderId'=>uuid(10),'orderDate'=>$start->format('Y-m-d H:i'),'currency'=>'TL','orderAmount'=>199.99,'customerName'=>'PRIVATE','items'=>[['orderItemId'=>uuid(11),'quantity'=>2,'orderItemStatus'=>12,'totalPrice'=>['value'=>199.99,'valueInt'=>19999,'currency'=>'TL'],'product'=>['name'=>'Örnek ürün','stockCode'=>'SKU','imageURL'=>null]]]];
 try{
@@ -34,7 +35,7 @@ try{
  $rate=true;fails(fn()=>$adapter->syncReadOnly($company,time()+30),429);$rate=false;
  for($i=0;$i<10&&!($connection->status($company)['sync']['salesPublished']??false);$i++)$adapter->syncReadOnly($company,time()+30);
  $sale=$repo->records($company,'sales',$user)[0];check($sale['orders']===21&&$sale['grossCents']===419979,'Bütün sayfalar doğru toplanır');
- foreach(['admin','client'] as $role){$data=$repo->dashboard(['role'=>$role,'company_id'=>$company],$company,$month);check($data['sales'][0]['orders']===21,'İki portal aynı satışı görür');$report=(new SalesAnalytics($db))->report(['role'=>$role,'company_id'=>$company],$company,'Pazarama',$start->format('Y-m-d'),$start->format('Y-m-d'));check($report['available']&&$report['topProducts'][0]['netQuantity']===42,'Tarih ve TOP10 raporu');}
+ foreach(['admin','client'] as $role){$data=$repo->dashboard(dashboardTestActor($db,$role,$company),$company,$month);check($data['sales'][0]['orders']===21,'İki portal aynı satışı görür');$report=(new SalesAnalytics($db))->report(dashboardTestActor($db,$role,$company),$company,'Pazarama',$start->format('Y-m-d'),$start->format('Y-m-d'));check($report['available']&&$report['topProducts'][0]['netQuantity']===42,'Tarih ve TOP10 raporu');}
  check((int)$db->one("SELECT COUNT(*) AS n FROM delivery_orders WHERE provider='Pazarama'")['n']===21,'Aktif siparişler teslimat listesine aktarılır');
  $reference=json_decode($db->one("SELECT payload FROM records WHERE company_id=? AND kind='sync_pazarama'",[$company])['payload'],true)['reconciliationReference'];
  check(count($reference['orders'])===21&&(new \Omnigo\ReconciliationCompare($db,new \Omnigo\DeliveryCipher($key)))->inspect($company,'pazarama',$reference)['total']===0,'Pazarama tamamlanan kaynak mutabakatı');
