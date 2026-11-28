@@ -37,6 +37,8 @@
  align-items:center;gap:6px;min-width:0;
 }
 .shipment-product-code{min-width:0}
+.shipment-product-unit-price{display:block;margin-top:4px;white-space:normal;overflow-wrap:anywhere;font:400 11px/1.45 var(--corporate-font,'Segoe UI',Arial,sans-serif);color:var(--muted,#b6beca);font-variant-numeric:tabular-nums}
+.shipment-product-unit-price strong{color:var(--gold,#d5bd88);font-weight:600}
 .shipment-product-code>:is(.shipment-sku-code,.shipment-grouped-secondary),
 [data-shipments] .shipment-layout-grouped .shipment-product-code .shipment-grouped-value{
  display:block;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
@@ -69,6 +71,7 @@
 }
 @media(max-width:1024px),(hover:none) and (pointer:coarse){
  .shipment-sku-lines{--shipment-product-arrow-size:44px}
+ .shipment-product-unit-price{font-size:12px}
 }
 @media(prefers-reduced-motion:reduce){
  .shipment-product-name>summary svg{transition:none}

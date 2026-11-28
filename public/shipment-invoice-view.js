@@ -8,6 +8,7 @@ import {cancellationState} from './order-cancellation.js';
 import {shipmentPaymentDetails} from './shipment-payment-details.js';
 import {shipmentSkuLines} from './shipment-sku-lines.js';
 import {shipmentNamedProducts} from './shipment-product-policy.js';
+import {hasMultipleShipmentUnits,shipmentInvoiceUnitAmounts} from './shipment-invoice-unit-pricing.js';
 import {shipmentAddressKey,shipmentDeliveryAddressText,shipmentDeliveryLocation} from './shipment-address-display.js';
 
 export const shipmentInvoiceColumns=labelRows([
@@ -50,13 +51,23 @@ function sumItems(items,read){
  }
  return total;
 }
-function productCell(items,mode){
+function unitInvoiceDetails(items){
+ const amounts=shipmentInvoiceUnitAmounts(items);
+ return amounts.map(amount=>{
+  const value=amount.unitCents!==null?money(amount.unitCents):amount.lineCents!==null
+   ?`${money(amount.lineCents)} ÷ ${amount.lineQuantity.toLocaleString(currentLocale())}`:t('Tutar aktarılmamış');
+  const quantity=amounts.length>1&&amount.quantity!==null?text`${amount.quantity.toLocaleString(currentLocale())} adet`+' · ':'';
+  return html`<small class="shipment-product-unit-price">${esc(quantity)}${t('Birim fatura tutarı')}: <strong>${esc(value)}</strong></small>`;
+ }).join('');
+}
+function productCell(items,mode,unitPrices){
  if(mode==='fullName'){
   const products=shipmentNamedProducts(items);
   return cell('productCode',html`<div class="shipment-product-full-names">${products.length?products.map(product=>html`<div class="shipment-named-product">${field('productName','Ürün adı',product.name||t('Ürün bilgisi aktarılmamış'),{primary:true,copyable:false})}<span class="shipment-named-quantity">${product.quantity===null?t('Adet aktarılmamış'):esc(text`${product.quantity.toLocaleString(currentLocale())} adet`)}</span></div>`).join(''):html`<span class="shipment-grouped-secondary">Ürün bilgisi aktarılmamış</span>`}</div>`);
  }
  return cell('productCode',shipmentSkuLines(items,{
   codeView:code=>field('productCode','Ürün kodu',code,{primary:true,copyValue:code}),
+  codeDetails:unitPrices?unitInvoiceDetails:undefined,
   extraDetails:group=>{
    const amount=items.length>1?sumItems(group,shipmentTableAmountCents):null;
    return amount===null?'':html`<small>Ürünün fatura tutarı ${esc(money(amount))}</small>`;
@@ -78,6 +89,7 @@ function deliveryAddressFields(items,billingAddress){
 }
 export function invoiceShipmentCells(row,editActions='',items=[row],invoiceAction='',documentAction='',productMode='skuQuantity'){
  const billing=shipmentInvoiceFields(row),amount=sumItems(items,shipmentTableAmountCents);
+ const unitPrices=productMode==='skuQuantity'&&hasMultipleShipmentUnits(items);
  const amountLabel=amount===null?'':money(amount);
  const details=amount===null?'':shipmentPaymentDetails(items);
  const email=present(row.recipientEmail)?esc(row.recipientEmail).replace(/([@._-])/g,'$1<wbr>'):undefined;
@@ -85,10 +97,10 @@ export function invoiceShipmentCells(row,editActions='',items=[row],invoiceActio
   +cell('billingName',billingNameField('recipientName','Alıcı adı',row.recipientName,{primary:true})
    +billingNameField('invoiceName','Fatura adı',row.invoiceName))
   +cell('billingContact',field('recipientEmail','E-posta',row.recipientEmail,{formatted:email})+field('phone','Telefon',row.phone))
-  +productCell(items,productMode)
+  +productCell(items,productMode,unitPrices)
   +cell('billingAddress',field('billingAddress','Fatura adresi',billing.invoiceAddress,{name:true})
    +deliveryAddressFields(items,billing.invoiceAddress))
   +cell('billingTax',field('billingType','Fatura türü',billing.customerType,{primary:true})
    +(billing.customerType==='Kurumsal'?field('billingTaxOffice','Vergi dairesi',billing.taxOffice,{name:true})+field('billingTaxNumber','Vergi numarası',billing.taxNumber,{name:true}):'')+documentAction)
-  +cell('billingAmount',details+field('invoiceCents','Fatura tutarı',amountLabel,{name:Boolean(details),primary:true,copyable:false})+invoiceAction);
+  +cell('billingAmount',(unitPrices?'':details+field('invoiceCents','Fatura tutarı',amountLabel,{name:Boolean(details),primary:true,copyable:false}))+invoiceAction);
 }
