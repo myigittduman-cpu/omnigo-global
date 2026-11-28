@@ -7,7 +7,7 @@ test('Mağaza seçenekleri yalnız yönetici oturumunun mevcut mağaza listesind
 });
 test('Seçim kutusu menü bağlantılarına ve çapraz sınıra girmeden boş alana yerleşir',()=>{
  const result=storeSelectorPlacement({width:1600,height:190,occupied:[{top:0,bottom:90,right:1300},{top:91,bottom:190,right:800}],diagonal:{topX:1500,topY:0,bottomX:1400,bottomY:190}});
- assert.ok(result);assert.ok(result.top>90);assert.ok(result.left>800);assert.ok(result.left+result.width<1400);assert.equal(result.height,64);
+ assert.ok(result);assert.ok(result.top>90);assert.ok(result.left>800);assert.ok(result.left+result.width<1400);assert.equal(result.height,52);
 });
 test('Yeterli alan yoksa bağlantıları sıkıştırmak yerine mevcut mağaza alanı korunur',()=>{
  assert.equal(storeSelectorPlacement({width:900,height:180,occupied:[{top:0,bottom:180,right:880}]}),null);

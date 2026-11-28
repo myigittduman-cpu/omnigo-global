@@ -7,7 +7,7 @@ export function workspaceStoreSelectorMarkup(state){
 }
 
 export function storeSelectorPlacement({width,height,occupied=[],diagonal=null}){
- const block=64,pad=10,center=(height-block)/2;
+ const block=52,pad=10,center=(height-block)/2;
  const edge=y=>{
   if(!diagonal)return width;
   const {topX,topY,bottomX,bottomY}=diagonal;
@@ -21,9 +21,9 @@ export function storeSelectorPlacement({width,height,occupied=[],diagonal=null})
   const right=Math.min(width,edge(top),edge(top+block))-pad;
   const left=Math.max(pad,...occupied.filter(rect=>rect.top<top+block+6&&rect.bottom>top-6).map(rect=>rect.right+12));
   const room=right-left;
-  if(room<220)continue;
+  if(room<200)continue;
   const score=room-Math.abs(top-center)/10;
-  if(!best||score>best.score)best={left:right-Math.min(340,room),top,width:Math.min(340,room),height:block,score};
+  if(!best||score>best.score)best={left:right-Math.min(280,room),top,width:Math.min(280,room),height:block,score};
  }
  return best;
 }

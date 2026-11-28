@@ -174,11 +174,13 @@ html body .workspace-directory .workspace-menu-link[data-request-pending=true] {
 html body .workspace-directory .workspace-menu-link[data-request-pending=true]:hover {background:#873740;color:white}
 .workspace-directory [data-workspace-menu-label],.mobile-nav [data-workspace-menu-label]{min-width:0;overflow-wrap:anywhere}
 #workspace-directory:has(>.workspace-store-selector){position:relative}
-#workspace-directory>.workspace-store-selector{position:absolute;z-index:2;box-sizing:border-box;min-width:0;height:64px;margin:0}
+#workspace-directory>.workspace-store-selector{position:absolute;z-index:2;box-sizing:border-box;min-width:0;height:52px;margin:0}
 #workspace-directory>.workspace-store-selector[hidden]{display:none!important}
 .workspace[data-store-selector-docked] .main .customer-selector,
 .workspace[data-store-selector-docked] .main .page-heading-actions:has(>.customer-selector){display:none}
-#workspace-directory>.workspace-store-selector .workspace-company{height:64px;min-height:64px;text-align:start}
+#workspace-directory>.workspace-store-selector .workspace-company{height:52px;min-height:52px;padding:7px 36px 7px 12px;gap:2px;text-align:start}
+#workspace-directory>.workspace-store-selector .workspace-company-label{font-size:10px}
+#workspace-directory>.workspace-store-selector .workspace-company strong{font-size:14px}
 @media(max-width:760px){.mobile-nav button>span:has([data-workspace-menu-label]){min-width:0;white-space:normal}}
 
 /* Bölümlü Şerit: categories share one left column and links flow beside them. */
