@@ -100,9 +100,13 @@ check($calendarReport['summary']['estimatedCents'] === $amount, 'Takvim toplamı
 check($market['Trendyol']['source'] === 'manual' && $market['Trendyol']['amountCents'] === $amount, 'Ortak hakediş ve dışa aktarma satırı manuel olmalı.');
 check($market['Hepsiburada']['source'] === 'marketplace' && $market['Hepsiburada']['amountCents'] === 242500, 'Otomatik kaynak aynı kalmalı.');
 $overview = $repo->dashboard($admin,$connected,$today->format('Y-m'))['upcoming'];
-check($overview['periodItems'] === array_map(fn($item)=>array_diff_key($item,['adjustmentRevision'=>true]),$forecast['periodItems'])
+check($overview['periodItems'] === array_map(fn($item)=>array_diff_key($item,['adjustmentRevision'=>true,'receiptRevision'=>true]),$forecast['periodItems'])
     && $overview['remainingCents'] === $amount+242500, 'Genel Bakış aynı dönem kayıtlarını toplamalı.');
-check(!isset($overview['periodItems'][0]['adjustmentRevision'],$overview['manualRecords']), 'Düzenleme verileri yalnız yönetim ekranına gönderilmeli.');
+check(!isset($overview['manualRecords']), 'Düzenleme kayıtları yalnız yönetim ekranına gönderilmeli.');
+foreach($overview['periodItems'] as $item)check(!isset($item['adjustmentRevision'])&&!isset($item['receiptRevision']),
+    'Genel Bakış satırları düzeltme veya ödeme onay anahtarı içermemeli.');
+check(isset($market['Hepsiburada']['adjustmentRevision'],$market['Hepsiburada']['receiptRevision']),
+    'Yönetici hakediş ekranında düzeltme ve ödeme onay anahtarları bulunmalı.');
 $automatic=$market['Hepsiburada'];
 $adjustments=new UpcomingPayoutAdjustment($db);
 $edit=['id'=>$automatic['id'],'revision'=>$automatic['adjustmentRevision'],'action'=>'edit','date'=>$date,'amountCents'=>310000];
@@ -151,6 +155,12 @@ check($hepsiburadaRows[$newDate]['source']==='marketplace'&&$hepsiburadaRows[$ne
 check(in_array($replacement['id'],array_column($manualReport['items'],'id'),true)
     &&in_array($replacement['id'],array_column($manualReport['upcoming']['manualRecords'],'id'),true),
     'Elle girilen tutar takvimde ve düzenleme verisinde aynı kayıtla kullanılmalı.');
+check($manualReport['upcoming']['remainingCents']===$amount+275000+175000,
+    'Kaldırılan otomatik satırın yerine girilen manuel tutar yaklaşan toplamda bir kez sayılmalı.');
+$manualOverview=$repo->dashboard($admin,$connected,$today->format('Y-m'))['upcoming'];
+check($manualOverview['remainingCents']===$manualReport['upcoming']['remainingCents']
+    &&in_array($replacement['id'],array_column($manualOverview['periodItems'],'id'),true),
+    'Genel Bakış da aynı manuel kaydı ve yaklaşan toplamı kullanmalı.');
 (new PaymentDeletion($db))->delete($admin,$connected,$replacement['id'],['version'=>$replacement['version']]);
 check(!in_array($date,array_column(array_filter($calendar->report($admin,$connected,$from,$to,'all',true,true)['upcoming']['periodItems'],
     fn($row)=>$row['channel']==='Hepsiburada'),'date'),true), 'Manuel kayıt silinince gizlenen otomatik satır geri dönmemeli.');

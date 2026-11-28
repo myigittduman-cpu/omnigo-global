@@ -34,10 +34,12 @@ try{
  $db->run("UPDATE shipment_entries SET ordered_at=? WHERE id=1",[gmdate('Y-m-d H:i:s',time()-14*86400)]);check($center->listing($admin,1,['type'=>'shipments'])['total']===1,'Kaynak değiştiğinde konu yeniden açılır');
  $security=new Security($db,[]);$routes=new OperationRoutes($db,$security,$cipher,$folder);foreach(['/api/operations/attention','/api/operations/dossier','/api/operations/file'] as $route)denied(fn()=>$routes->handle($route,'GET',$client),403);
  $gate=new MarketplaceGate($db);check(!$gate->status($admin,1)['configured'],'İlk şifreyi sistem kendisi belirlemez');denied(fn()=>$gate->require($admin,1),423);
- $firstGrant=$gate->unlock($admin,1,['setup'=>true,'password'=>'Example-Test-Secret-2030','confirmation'=>'Example-Test-Secret-2030']);$_SERVER['HTTP_X_OMNIGO_MANAGEMENT_GRANT']=$firstGrant['grant'];$gate->require($admin,1);$gate->require($admin,2);denied(fn()=>$gate->require($other,1),423);
- denied(fn()=>$gate->unlock($other,1,['password'=>'Wrong']),403);$otherGrant=$gate->unlock($other,1,['password'=>'Example-Test-Secret-2030']);$_SERVER['HTTP_X_OMNIGO_MANAGEMENT_GRANT']=$otherGrant['grant'];$gate->require($other,1);denied(fn()=>$gate->status($client,1),403);
- $_SERVER['HTTP_X_OMNIGO_MANAGEMENT_GRANT']=$firstGrant['grant'];$db->run('UPDATE marketplace_admin_grants SET expires=?',[time()+3600]);$gate->require($admin,1);check($gate->status($admin,1)['granted'],'On dakika sınırı yok; mevcut oturum geçerli');
- $db->run('DELETE FROM sessions WHERE token=?',[$admin['token']]);denied(fn()=>$gate->require($admin,1),423);denied(fn()=>$gate->unlock($admin,1,['password'=>'Example-Test-Secret-2030']),401);
+ $firstGrant=$gate->unlock($admin,1,['setup'=>true,'password'=>'Example-Test-Secret-2030','confirmation'=>'Example-Test-Secret-2030']);
+ $gate->require($admin,1,$firstGrant['grant']);$gate->require($admin,2,$firstGrant['grant']);
+ denied(fn()=>$gate->require($admin,1),423);denied(fn()=>$gate->require($other,1,$firstGrant['grant']),423);
+ denied(fn()=>$gate->unlock($other,1,['password'=>'Wrong']),403);$otherGrant=$gate->unlock($other,1,['password'=>'Example-Test-Secret-2030']);$gate->require($other,1,$otherGrant['grant']);denied(fn()=>$gate->status($client,1,$otherGrant['grant']),403);
+ $db->run('UPDATE marketplace_admin_grants SET expires=?',[time()+3600]);$gate->require($admin,1,$firstGrant['grant']);check($gate->status($admin,1,$firstGrant['grant'])['granted'],'On dakika sınırı yok; mevcut oturum geçerli');
+ $db->run('DELETE FROM sessions WHERE token=?',[$admin['token']]);denied(fn()=>$gate->require($admin,1,$firstGrant['grant']),423);denied(fn()=>$gate->unlock($admin,1,['password'=>'Example-Test-Secret-2030']),401);
  foreach(['/api/management/marketplaces','/api/management/marketplaces-bulk','/api/integrations/hepsiburada','/api/integrations/n11/credentials'] as $path)check(MarketplaceGate::protects($path),'Ek şifre API sınırında korunur');check(!MarketplaceGate::protects('/api/integrations/health'),'Canlı sağlık görünümü ek şifreye bağlanmaz');
  check(!str_contains($db->one('SELECT password_hash FROM marketplace_admin_lock')['password_hash'],'Example'),'Ortak şifre yalnız karma olarak tutulur');
  $legacy=['deliveryCities'=>Omnigo\CustomerCities::DEFAULTS,'activeDeliveryCities'=>Omnigo\CustomerCities::DEFAULTS];

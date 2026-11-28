@@ -23,8 +23,10 @@ foreach($sources as $provider=>$raw){
  $db->run('INSERT INTO records(company_id,kind,payload,updated) VALUES(?,?,?,?)',[1,'order_'.$provider,json_encode(['externalId'=>$initial['orderNumber'],'createdAt'=>$created,'orders'=>1,'grossCents'=>10000,'cancelCents'=>0,'returnCents'=>0,'state'=>'Aktarıldı','products'=>[['title'=>'Ürün','quantity'=>2]]]),gmdate('c')]);
  if($provider==='koctas'){
   $partial=$raw;$partial['order_lines'][0]['cancelations']=[['quantity'=>1,'amount'=>'50.00']];$save($map($provider,$partial));
-  $row=$repo->listing(1,'Ankara',$initial['provider'],'all',0)['items'][0];check($row['active']&&$row['products'][0]['quantity']===1&&$row['cancellation']['partial'],'Koçtaş kısmi iptal kalan adedi korur');
-  $doc=(new DeliverySelection($db,$repo))->snapshot(1,['city'=>'Ankara','deliveryDate'=>$date,'orders'=>[['id'=>$row['id'],'version'=>$row['version']]]]);check($doc['orders'][0]['products'][0]['quantity']===1,'Belge yalnızca kalan adedi içerir');
+  $row=$repo->listing(1,'Ankara',$initial['provider'],'all',0)['items'][0];check($row['active']&&$row['products'][0]['quantity']===1,'Koçtaş kısmi iptal kalan adedi korur');
+  $stored=$repo->decode($db->one('SELECT * FROM delivery_orders WHERE company_id=1 AND provider=?',[$initial['provider']]));
+  check($stored['cancellation']['partial']&&$stored['cancellation']['cancelledQuantity']===1,'Kısmi iptal bilgisi kaynak sipariş kaydında korunur');
+  $doc=(new DeliverySelection($db,$repo))->snapshot(1,['city'=>'Ankara','deliveryDate'=>$date,'orders'=>$row['selectionRecords']]);check($doc['orders'][0]['products'][0]['quantity']===1,'Belge yalnızca kalan adedi içerir');
  }
  $cancel=$raw;
  if($provider==='n11'){$cancel['shipmentPackageStatus']='Cancelled';$cancel['lines'][0]['orderItemLineItemStatusName']='Cancelled';}

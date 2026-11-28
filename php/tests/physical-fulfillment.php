@@ -28,15 +28,18 @@ foreach(['n11','Pazarama','Koçtaş','idefix','Hepsiburada','PTT AVM'] as $provi
   $version=$ship['version'];$save($order);check($ships->listing(1,$scope)['items'][0]['version']===$version,'Tekrarlanan aktarım değişiklik/mükerrer üretmez');
   check($orders->listing(1,'all',$provider,'review',0)['queues']['review']===0,'Teyit kuyruğu boş');
   if($status==='shipped'){
-   check(!$orders->listing(1,'Ankara',$provider,'all',0,0)['items'],'Sevk edilen sipariş kendiliğinden şehir listesine girmez');
-   $candidate=$orders->listing(1,'Ankara',$provider,DeliveryPlan::ADDITIONS,0,10)['items'][0];
+   $candidate=$orders->listing(1,'Ankara',$provider,'all',0,0)['items'][0];
+   check($candidate['fulfillmentStatus']==='shipped'&&$candidate['products'][0]['quantity']===2,'Sevk edilen sipariş gerçek durumu ve adediyle şehir listesine girer');
+   check($orders->listing(1,'Ankara',$provider,DeliveryPlan::ADDITIONS,0,10)['items']===[],'Eski ekleme listesi aynı siparişi çoğaltmaz');
    $input=['city'=>'Ankara','deliveryDate'=>date('Y-m-d'),'orders'=>$candidate['selectionRecords']];
-   fails(fn()=>(new DeliverySelection($db,$orders))->snapshot(1,$input),409);
-   (new DeliveryListAdditions($db,$cipher,$orders))->add(1,1,$input);
+   check(count((new DeliverySelection($db,$orders))->snapshot(1,$input)['orders'])===1,'Sevk edilmiş sipariş ayrıca ekleme yapılmadan evrağa alınır');
+   $before=$db->all('SELECT * FROM delivery_orders');
+   (new DeliveryListAdditions($db,$orders))->add(1,$input);
+   check($db->all('SELECT * FROM delivery_orders')===$before,'Eski istemcinin ekleme çağrısı sipariş kaydını değiştirmez');
    $listed=$orders->listing(1,'Ankara',$provider,'all',0,0)['items'][0];
-   check($listed['fulfillmentStatus']==='pending','Elle eklenen sipariş sevk bekliyor olarak görünür');
+   check($listed['fulfillmentStatus']==='shipped','Uyumluluk çağrısı gerçek sevkiyat durumunu değiştirmez');
    $input['orders']=$listed['selectionRecords'];
-   check(count((new DeliverySelection($db,$orders))->snapshot(1,$input)['orders'])===1,'Elle eklenen sipariş güncel evrağa alınır');
+   check(count((new DeliverySelection($db,$orders))->snapshot(1,$input)['orders'])===1,'Sevk edilmiş sipariş güncel evrakta bir kez yer alır');
    fails(fn()=>$ships->toggle($admin,1,$ship['id'],$scope,['field'=>'rowStatus','value'=>'','version'=>$version,'confirmFulfillment'=>true]),409);
    $invoice=$ships->toggle($admin,1,$ship['id'],$scope,['field'=>'invoiced','value'=>true,'version'=>$version]);
    check($invoice['displayRowStatus']==='shipped'&&$invoice['invoiced'],'Fatura işareti kaynak sevkiyatını değiştirmez');
@@ -52,8 +55,8 @@ foreach(['n11','Pazarama','Koçtaş','idefix','Hepsiburada','PTT AVM'] as $provi
  $row=$db->one('SELECT * FROM shipment_entries WHERE source_key=?',[$source]);
  $order['shipmentItems'][0]['payload']['marketplaceShipping']='shipped';
  $order['details']['products'][0]['shippingState']='shipped';$save($order);
- $delivery=$orders->listing(1,'Ankara',$provider,DeliveryPlan::ADDITIONS,0,10)['items'][0];
- (new DeliveryListAdditions($db,$cipher,$orders))->add(1,1,['city'=>'Ankara','orders'=>$delivery['selectionRecords']]);
+ $delivery=$orders->listing(1,'Ankara',$provider,'all',0,0)['items'][0];
+ (new DeliveryListAdditions($db,$orders))->add(1,['city'=>'Ankara','orders'=>$delivery['selectionRecords']]);
  check($ships->listing(1,$scope)['items'][0]['displayRowStatus']==='shipped','Teslimat listesine ekleme sevkiyat statüsünü değiştirmez');
  $order['shipmentItems'][0]['payload']['marketplaceShipping']='delivered';$order['details']['products'][0]['shippingState']='delivered';
  $save($order);$row=$db->one('SELECT * FROM shipment_entries WHERE source_key=?',[$source]);

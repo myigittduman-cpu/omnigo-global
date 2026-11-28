@@ -11,7 +11,10 @@ $admin=['id'=>1,'role'=>'admin'];$client=['id'=>2,'role'=>'client'];$manager=new
 $before=ShipmentRevision::read($db,1);
 $manager->saveProfile($admin,1,['name'=>'Yeni firma','notes'=>'Gizli not','phone'=>'Özel iletişim','version'=>0]);
 $identity=CustomerBranding::read($db,1);
-check($identity===['id'=>1,'name'=>'Yeni firma','hasLogo'=>false,'brandingVersion'=>1],'Güvenli kimlik alanları');
+check(array_keys($identity)===['id','name','hasLogo','brandingVersion','menuLabels'],'Kimlik yalnız güvenli alanları ve menü adlarını içerir');
+check(array_diff_key($identity,['menuLabels'=>true])===['id'=>1,'name'=>'Yeni firma','hasLogo'=>false,'brandingVersion'=>1],'Güvenli kimlik alanları');
+check($identity['menuLabels']['version']===0&&(array)$identity['menuLabels']['labels']===[],'Tanımlanmamış menü adları boş ve sürümlü döner');
+foreach(['phone','notes','logo'] as $field)check(!array_key_exists($field,$identity),'Özel iletişim, not ve logo içeriği kimlik yanıtına girmez');
 check(ShipmentRevision::read($db,1)!==$before,'Canlı değişiklik işareti');
 check(CustomerBranding::read($db,2)['name']==='Başka firma','Firma izolasyonu');
 $db->run('UPDATE company_profiles SET logo=?,version=version+1 WHERE company_id=1',['synthetic-logo']);
