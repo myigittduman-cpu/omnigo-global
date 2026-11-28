@@ -283,7 +283,8 @@ export function bindFileCenter(app,state){
     return saveReportFile(file.blob,file.filename,active,globalThis,destination,{browserDownload:true});
    });
   }else if(button===exportButton&&model.data?.items.length){
-   const data=model.data;
+   const selected=selection.selected(model.data.items);
+   const data=selected.length?{...model.data,items:selected}:model.data;
    void fileAction(async()=>{
     const brand=company(),createdAt=new Date();
     const filename=fileCenterStockFilename(data,brand,createdAt);

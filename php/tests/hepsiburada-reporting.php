@@ -34,11 +34,19 @@ check($summary['periods']['today']['amountCents']===20020&&$summary['periods']['
 check($summary['periods']['month']['amountCents']===50045&&$summary['periods']['month']['orders']===3,'İptal ve Türkiye ay sınırı');
 check($summary['days'][0]['amountCents']===null&&$summary['periods']['thirty']['partial']&&$summary['periods']['thirty']['previous']===null,'Eksik geçmiş sıfır veya sahte karşılaştırma olmaz');
 $days=array_column($summary['days'],null,'date');check($days['2026-10-02']['amountCents']===0&&$days['2026-10-16']['quantity']===0,'Bilinen boş gün ve iptal adedi sıfır');
-$report=(new SalesAnalytics($db))->report(['role'=>'client','company_id'=>$company],$company,'Hepsiburada','2026-10-01','2026-10-17',0,25,$clock);
-check($report['totals']['netCents']===50045&&$report['topProducts'][0]['netQuantity']===3,'Detay raporu ve TOP 10 aynı finansal anı kullanır');
+$report=(new SalesAnalytics($db))->report(['id'=>2,'role'=>'client','company_id'=>$company],$company,'Hepsiburada','2026-10-01','2026-10-17',0,25,$clock);
+$adminReport=(new SalesAnalytics($db))->report(['id'=>1,'role'=>'admin'],$company,'Hepsiburada','2026-10-01','2026-10-17',0,25,$clock);
+check($report['totals']['netCents']===50045&&$report['topProducts'][0]['netQuantity']===4,
+    'Müşteri TOP 10 adedi iptal sonrası satış adedini korur; kaynak net tutar değişmez');
+check($adminReport['totals']['netCents']===50045&&$adminReport['topProducts'][0]['netQuantity']===3,
+    'Yönetici TOP 10 adedi iptal ve iadeyi birlikte düşer');
 allowFinancialVisibility($db,$company);
-$admin=$repo->dashboard(['role'=>'admin'],$company,'2026-10');$client=$repo->dashboard(['role'=>'client','company_id'=>$company],$company,'2026-10');
-check(\Omnigo\CustomerSensitiveVisibility::redact(\Omnigo\CustomerTurnoverDisplay::project($admin['sales']),['cancellations'=>false,'returns'=>false])===$client['sales']&&\Omnigo\CustomerSensitiveVisibility::redact(\Omnigo\CustomerTurnoverDisplay::project($admin['marketplaceSales']),['cancellations'=>false,'returns'=>false])===$client['marketplaceSales'],'İki rolün satış hesabı eşit; iptal/iade yalnız Omnigo kırılımında');
+$admin=$repo->dashboard(['id'=>1,'role'=>'admin'],$company,'2026-10');$client=$repo->dashboard(['id'=>2,'role'=>'client','company_id'=>$company],$company,'2026-10');
+$customerChannels=\Omnigo\CustomerSensitiveVisibility::redact(\Omnigo\CustomerTurnoverDisplay::project($admin['marketplaceSales']['channels']),['cancellations'=>false,'returns'=>false]);
+check(\Omnigo\CustomerSensitiveVisibility::redact(\Omnigo\CustomerTurnoverDisplay::project($admin['sales']),['cancellations'=>false,'returns'=>false])===$client['sales']
+    &&$customerChannels===$client['marketplaceSales']['channels']&&!isset($client['marketplaceSales']['periodMetrics'])
+    &&array_key_exists('currentMonthTurnoverCents',$client['marketplaceSales']),
+    'Ortak müşteri gösterimi iptaller sonrası tutarı kullanır; yönetici dönem kırılımını açmaz');
 check(!(new MarketplaceSalesSummary($db))->dashboard($other,$channels,'2026-10',$clock)['channels'][0]['available'],'Firma yalıtımı');
 $list=(new OrderList($db))->listing(['role'=>'admin'],$company,['provider'=>'hepsiburada','from'=>'2026-09-01','to'=>'2026-10-17']);
 check($list['total']===4,'Özel grafik projeksiyonu gerçek sipariş listesini çoğaltmaz');

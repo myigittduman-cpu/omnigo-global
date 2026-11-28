@@ -30,7 +30,10 @@ $amounts=['grossCents'=>100000,'cancelCents'=>20000,'returnCents'=>10000,'netCen
 $source=['summary'=>$amounts,'channels'=>[],'sales'=>[],'salesToday'=>['channels'=>[]],'marketplaceSales'=>['channels'=>[]]];
 $filtered=CustomerDashboardAccess::filter($db,$client,1,$source);
 check(array_intersect_key($filtered['summary'],array_flip(['cancelCents','returnCents','cancelledTurnoverCents']))===[],'Müşteri API yanıtında iptal/iade tutarı yok');
-check($filtered['summary']['turnoverCents']===100000&&!isset($filtered['summary']['salesTurnoverCents'],$filtered['summary']['netCents']),'Müşteri ham ciroyu görür; iptal sonrası ve net tutar açılmaz');
+check($filtered['summary']['turnoverCents']===80000&&$filtered['summary']['grossCents']===80000
+    &&$filtered['summary']['turnoverDisplayBasis']==='after_cancellations'
+    &&!isset($filtered['summary']['salesTurnoverCents'],$filtered['summary']['netCents']),
+    'Müşteri iptaller sonrası ciroyu görür; kaynak brütü ve net iade tutarı açılmaz');
 check(CustomerDashboardAccess::filter($db,$admin,1,$source)['summary']===$source['summary'],'Yönetici finansal kırılımı korunur');
 check($db->all('SELECT * FROM company_profiles ORDER BY company_id')===$before,'Profil, stok modeli ve diğer mağaza ayarları yazılmaz');
 
@@ -43,9 +46,12 @@ $configuration['userChanges']=['2'=>$custom];
 unset($configuration['users']);
 $policy->save($admin,$configuration);
 $analytics=CustomerSensitiveVisibility::financial($db,$client,1,['totals'=>$amounts],true,'analytics');
-check($analytics['totals']['salesTurnoverCents']===80000&&!isset($analytics['totals']['cancelCents'],$analytics['totals']['returnCents'],$analytics['totals']['netCents']),
-    'Açık analiz yetkisi yalnız iptaller sonrası ciroyu verir');
+check($analytics['totals']['turnoverCents']===80000&&$analytics['totals']['grossCents']===80000
+    &&$analytics['sensitiveVisibility']['afterCancellationTurnover']===true
+    &&!array_intersect_key($analytics['totals'],array_flip(['salesTurnoverCents','cancelCents','returnCents','netCents'])),
+    'Açık analiz yetkisi ortak iptal sonrası ciro gösterimini kullanır; gizli kırılımlar açılmaz');
 $overview=CustomerSensitiveVisibility::financial($db,$client,1,['totals'=>$amounts],true,'overviewSales');
-check(!isset($overview['totals']['salesTurnoverCents']),'İzin diğer tabloya taşınmaz');
+check($overview['sensitiveVisibility']['afterCancellationTurnover']===false
+    &&!isset($overview['totals']['salesTurnoverCents']),'Özel analiz izni diğer tabloya taşınmaz');
 denied(fn()=>CustomerSensitiveVisibility::financial($db,$client,2,['totals'=>$amounts],true,'analytics'));
 echo "Omnigo rol sınırı, eski özel izin, doğrudan API reddi, sevkiyat istisnası ve değişmeyen hesaplar geçti.\n";
