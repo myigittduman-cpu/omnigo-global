@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {configureCustomerSwitch,requestCustomerSwitch,transitionCustomer} from '../public/customer-switch.js';
 import {bindManagementCompany} from '../public/customer-management-selector.js';
 import {bindPermissionStore} from '../public/customer-permission-store.js';
+import {bindCustomerSelector} from '../public/customer-selector.js';
 import {readFileSync} from 'node:fs';
 import {selectCustomerWorkspace,workspaceToken,sameWorkspace} from '../public/workspace-context.js';
 
@@ -50,7 +51,7 @@ test('Aynı müşteriyi ilk ayar seçiminden açmak çalışma alanı geçişini
    const choose=Function('html','esc','t','openDialog','requestCustomerSwitch','closeDialogThen',source+';return choosePermissionStore;')(
     (parts,...values)=>typeof parts==='string'?parts:parts.reduce((s,p,i)=>s+p+(values[i]??''),''),x=>x,x=>x,()=>({querySelector:()=>select}),requestCustomerSwitch,async(d,work)=>work());
    choose({companies},async id=>opened.push(id));select.value='1';await select.onchange();assert.deepEqual(opened,[1,1]);assert.deepEqual(calls,[]);
-   select.value='2';await select.onchange();assert.deepEqual(calls,[[2,{view:'customers',interactive:true}]]);assert.deepEqual(opened,[1,1]);
+   select.value='2';await select.onchange();assert.deepEqual(calls,[[2,{interactive:true}]]);assert.deepEqual(opened,[1,1]);
   }finally{configureCustomerSwitch(null);}
  }
 });
@@ -68,4 +69,25 @@ test('Gerçek uygulama denetleyicisi karşılama örtüsünü kapatmadan müşte
 
 test('Şifre iptal edilir veya doğrulama reddedilirse taslak korumasına ve müşteriye dokunulmaz',async()=>{
  const calls=[];assert.equal(await transitionCustomer(company,{ask:async()=>true,authorize:async()=>false,canLeave:async()=>calls.push('draft'),switchWorkspace:async()=>calls.push('switch'),cover:async()=>calls.push('cover')}),false);assert.deepEqual(calls,[]);
+});
+
+test('Gerçek üst menü seçicisi mağazayı değiştirirken açık sayfayı korur ve eski mağaza verilerini temizler',async()=>{
+ for(const file of ['app.js','demo/app.js']){
+  const source=readFileSync(new URL('../public/'+file,import.meta.url),'utf8'),start=source.indexOf('async function changeWorkspace('),end=source.indexOf('\nasync function navigate(',start);
+  const state={user:{id:10,role:'admin'},company:1,companies:[{id:1,name:'Vizyona',settings:{stockModel:'horoz'}},{id:2,name:'Terzioğlu'},{id:3,name:'Fiesta'}]},profiles=structuredClone(state.companies);
+  const deps={state,workspaceToken,sameWorkspace,selectCustomerWorkspace,app:{innerHTML:'',querySelector:()=>null},document:{querySelector:()=>null},canLeaveDialogDrafts:async()=>true,setActionContext(){},i18nHtml:x=>x,esc:x=>x,load:async()=>{assert.equal(state.data,null);assert.equal(state.shipmentSelection,null);state.data={company:{id:state.company}};},resetPageScroll(){},showEntry(){assert.fail('Mağaza yüklenmeli');},toast(){},setCsrf(){},loginScreen(){},transitionCustomer:(c,options)=>transitionCustomer(c,{...options,ask:async()=>true,authorize:async()=>true,cover:async(c,work)=>work()})};
+  const change=Function(...Object.keys(deps),'let workspaceTransition=false,loadVersion=0;'+source.slice(start,end)+';return changeWorkspace;')(...Object.values(deps));
+  const binding=source.split('\n').find(line=>line.trimStart().startsWith('bindCustomerSelector(app,state,'));
+  for(const view of ['overview','customers','fileCenter','orders','inbox','returns','inventory','deliveries','shipments','cityProducts','financeProfitability','analytics','payments','support','connections']){
+   state.view=view;
+   for(const id of [2,3,1]){
+    const previous=workspaceToken(state);state.data={oldCompany:state.company};state.shipmentSelection={company:state.company,ids:[91]};
+    const control={value:String(id),disabled:false,isConnected:true,addEventListener(type,handler){this.change=handler;}};
+    Function('app','state','bindCustomerSelector','changeWorkspace',binding)({querySelectorAll:()=>[control]},state,bindCustomerSelector,change);
+    await control.change();assert.equal(state.company,id);assert.equal(state.view,view,file+': '+view);assert.equal(state.data.company.id,id);assert.equal(sameWorkspace(state,previous),false);assert.equal(control.disabled,false);
+   }
+  }
+  assert.deepEqual(state.companies,profiles,'Vizyona ve diğer mağazaların ayarları değişmemeli');
+  assert.equal(await change(2,{view:'orders',interactive:true}),true);assert.equal(state.view,'orders','Bildirimlerin açık hedef sayfası korunmalı');
+ }
 });

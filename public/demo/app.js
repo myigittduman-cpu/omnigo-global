@@ -251,7 +251,7 @@ async function load(propagate=false){
  }catch(error){if(!sameWorkspace(state,token))return;if(propagate)throw error;if(error.status===401){state.user=null;setCsrf('');loginScreen(false,error.message);}else toast(error.message);}
 }
 let workspaceTransition=false;
-configureCustomerSwitch(id=>Number(state.company)===Number(id)?null:changeWorkspace(id,{view:'customers',interactive:true}));
+configureCustomerSwitch(id=>Number(state.company)===Number(id)?null:changeWorkspace(id,{interactive:true}));
 async function changeWorkspace(id,{view=state.view,checkChanges=true,onSelected,interactive=false}={}){
  if(workspaceTransition||state.user?.role!=='admin')return false;
  workspaceTransition=true;
@@ -343,7 +343,7 @@ function render(options){
  refreshWorkspaceClock();bindCalculator(app);enhanceManualDateFilters(app);bindWorkspaceDateRange(app,state,load);
  bindSalesDetails(app,state);bindOverviewSections(app,state,{navigate,render});
  bindMarketplaceSales(app,state);
- bindCustomerSelector(app,state,id=>changeWorkspace(id,{view:'customers',interactive:true}));
+ bindCustomerSelector(app,state,id=>changeWorkspace(id,{interactive:true}));
  bindReporting(app,state,{navigate});
  bindCustomerWork(app,state,{navigate});
  bindDelivery(app,state);

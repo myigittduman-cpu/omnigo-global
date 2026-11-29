@@ -11,7 +11,7 @@ export function customerSelector(state){
 export function bindCustomerSelector(root,state,onChange){
  selectionBinding?.abort();selectionBinding=new AbortController();
  if(state.user?.role!=='admin')return;
- const selects=[...root.querySelectorAll('[data-workspace-company]')];
+ const selects=[...new Set([...root.querySelectorAll('[data-workspace-company]'),...root.ownerDocument?.querySelectorAll('#omnigo-desktop-toolbar .workspace-store-selector [data-workspace-company]')??[]])];
  let busy=false;
  selects.forEach(select=>select.addEventListener('change',async()=>{
   if(busy)return;busy=true;
