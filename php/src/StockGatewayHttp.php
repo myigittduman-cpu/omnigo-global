@@ -5,15 +5,34 @@ namespace Omnigo;
 /** Distinguishes transient read errors from a write whose outcome is unknown. */
 final class StockGatewayHttp
 {
-    public function __construct(private ?\Closure $transport=null){}
+    public function __construct(private ?\Closure $transport=null,private ?\Closure $gate=null){}
 
     public function request(string $method,string $url,array $headers,?array $payload,int $deadline,bool $writes=false):array
     {
-        if($deadline<=time())throw new MarketplaceStockFailure(retryable:true);
-        if(!in_array(parse_url($url,PHP_URL_HOST),['api.n11.com','apigw.trendyol.com','isortagimapi.pazarama.com'],true)||!str_starts_with($url,'https://'))throw new \InvalidArgumentException('Pazaryeri adresi doğrulanamadı.');
-        $headers[]='Accept: application/json';
-        if($payload!==null)$headers[]='Content-Type: application/json';
+        if($payload!==null&&!array_filter($headers,static fn($header)=>stripos($header,'Content-Type:')===0))$headers[]='Content-Type: application/json';
         $body=$payload===null?null:json_encode($payload,JSON_THROW_ON_ERROR|JSON_UNESCAPED_UNICODE);
+        return $this->body($method,$url,$headers,$body,$deadline,$writes);
+    }
+
+    public function csv(string $url,array $headers,string $csv,int $deadline):array
+    {
+        $boundary='omnigo'.bin2hex(random_bytes(16));
+        $headers[]='Content-Type: multipart/form-data; boundary='.$boundary;
+        $body="--$boundary\r\nContent-Disposition: form-data; name=\"file\"; filename=\"offers.csv\"\r\nContent-Type: text/csv; charset=utf-8\r\n\r\n$csv\r\n--$boundary--\r\n";
+        return $this->body('POST',$url,$headers,$body,$deadline,true);
+    }
+
+    private function body(string $method,string $url,array $headers,?string $body,int $deadline,bool $writes):array
+    {
+        if($deadline<=time())throw new MarketplaceStockFailure(retryable:true);
+        if(!in_array(parse_url($url,PHP_URL_HOST),['api.n11.com','apigw.trendyol.com','isortagimapi.pazarama.com','integration-api.pttavm.com','koctas.mirakl.net','merchantapi.idefix.com','ide-pimapi.idefiks.net'],true)||!str_starts_with($url,'https://')||parse_url($url,PHP_URL_USER)!==null||parse_url($url,PHP_URL_PORT)!==null)throw new \InvalidArgumentException('Pazaryeri adresi doğrulanamadı.');
+        $headers[]='Accept: application/json';
+        $send=fn()=>$this->response($method,$url,$headers,$body,$deadline,$writes);
+        return $this->gate?($this->gate)($deadline,$writes,$send):$send();
+    }
+
+    private function response(string $method,string $url,array $headers,?string $body,int $deadline,bool $writes):array
+    {
         $reply=$this->transport
             ?($this->transport)($method,$url,$headers,$body,$deadline)
             :$this->send($method,$url,$headers,$body,$deadline);

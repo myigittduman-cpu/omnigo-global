@@ -1,0 +1,72 @@
+<?php
+declare(strict_types=1);
+namespace Omnigo;
+
+/** Only the verified source barcode is used; activation, VAT and product metadata are never written. */
+final class PttavmStockGateway implements MarketplaceStockGateway,MarketplaceAsyncPriceGateway
+{
+    private const BASE='https://integration-api.pttavm.com/api/v1/products';
+    private StockGatewayHttp $http;
+    public function __construct(?\Closure $transport=null,private ?\Closure $barcodeResolver=null,?\Closure $gate=null)
+    {$this->http=new StockGatewayHttp($transport,$gate);}
+
+    public function read(array $configuration,string $sku,int $deadline,?string $remoteId=null):array
+    {
+        $sku=StockGatewayReceipt::code($sku);$remoteId=StockGatewayReceipt::seller($remoteId);
+        $barcode=$this->barcodeResolver?($this->barcodeResolver)($sku,$remoteId):null;
+        $barcode=StockGatewayReceipt::code($barcode);
+        $row=$this->http->request('GET',self::BASE.'?barcode='.rawurlencode($barcode),$this->headers($configuration),null,$deadline);
+        $seller=StockGatewayReceipt::seller($configuration['sellerId']??null);
+        if((string)($row['urunId']??'')!==$remoteId||($row['urunKodu']??null)!==$sku||($row['barkod']??null)!==$barcode||(string)($row['shopId']??'')!==$seller||!empty($row['variantListesi']))
+            throw new \DomainException('PttAVM mağazası, ürün kimliği veya varyantsız ilan doğrulanamadı.');
+        return ['merchantSku'=>$sku,'remoteIds'=>[$remoteId],'barcode'=>$barcode,'sellerId'=>$seller,
+            'saleActive'=>InventorySaleStatus::fromSource('pttavm',$row),'quantity'=>StockGatewayReceipt::quantity($row['miktar']??null),
+            'salePriceCents'=>InventoryCatalogOfferPrice::extract('pttavm',$row)];
+    }
+
+    public function submit(array $configuration,array $listing,int $quantity,int $deadline):string
+    {
+        StockGatewayReceipt::quantity($quantity);
+        if($quantity>9999)throw new \DomainException('PttAVM stok adedi en fazla 9.999 olabilir.');
+        return $this->submitItem($configuration,$listing,['quantity'=>$quantity],$quantity,$deadline);
+    }
+    public function submitPrice(array $configuration,array $listing,int $price,int $deadline):string
+    {
+        if($price<=100)throw new \DomainException('PttAVM satış fiyatı 1 TL üzerinde olmalıdır.');
+        return $this->submitItem($configuration,$listing,['priceWithVAT'=>$price/100],0,$deadline);
+    }
+    private function submitItem(array $configuration,array $listing,array $changes,int $quantity,int $deadline):string
+    {
+        $seller=StockGatewayReceipt::seller($configuration['sellerId']??null);
+        $barcode=StockGatewayReceipt::code($listing['barcode']??null);
+        if(($listing['sellerId']??null)!==$seller||($listing['saleActive']??null)!==true||count($listing['remoteIds']??[])!==1)throw new \DomainException('PttAVM gönderim hedefi doğrulanamadı.');
+        $reply=$this->http->request('POST',self::BASE.'/stock-prices',$this->headers($configuration),['items'=>[['barcode'=>$barcode]+$changes]],$deadline,true);
+        if(($reply['success']??null)===false)throw new \DomainException('PttAVM gönderimi reddetti.');
+        if(($reply['success']??null)!==true||($reply['countOfProductsToBeProcessed']??null)!==1||!is_string($reply['trackingId']??null))throw new MarketplaceStockFailure(uncertain:true);
+        return StockGatewayReceipt::make($reply['trackingId'],$seller,$barcode,$quantity);
+    }
+    public function status(array $configuration,string $receipt,int $deadline):string{return $this->result($configuration,$receipt,$deadline);}
+    public function priceStatus(array $configuration,string $receipt,int $price,int $deadline):string{return $this->result($configuration,$receipt,$deadline);}
+    private function result(array $configuration,string $receipt,int $deadline):string
+    {
+        [$batch,,$tag]=StockGatewayReceipt::split($receipt);
+        $reply=$this->http->request('POST',self::BASE.'/tracking-result/'.rawurlencode($batch),$this->headers($configuration),null,$deadline);
+        if(($reply['trackingId']??null)!==$batch)throw new MarketplaceStockFailure();
+        $state=$reply['status']??null;
+        if(in_array($state,['Waiting','InProgress'],true))return 'pending';
+        if($state==='Cancelled')return 'failed';
+        $part=$reply['productsSubTrackingResult']??[];$items=$part['productBasedInfos']??null;
+        if($state!=='Completed'||!is_array($items)||count($items)!==1||($part['countOfTotalProducts']??null)!==1)throw new MarketplaceStockFailure();
+        $item=$items[0];$seller=StockGatewayReceipt::seller($configuration['sellerId']??null);
+        if(!hash_equals($tag,StockGatewayReceipt::tag($seller,StockGatewayReceipt::code($item['barcode']??null))))throw new MarketplaceStockFailure();
+        if(($item['status']??null)==='Cancelled'||!empty($item['failureReasons']))return 'failed';
+        if(($item['status']??null)!=='Completed')return 'pending';
+        return 'done';
+    }
+    private function headers(array $config):array
+    {
+        if(empty($config['enabled']))throw new \DomainException('PttAVM bağlantısı kapalı.');
+        foreach(['apiKey','accessToken'] as $key)if(!is_string($config[$key]??null)||trim($config[$key])===''||preg_match('/[\r\n]/',$config[$key]))throw new \DomainException('PttAVM bağlantı bilgileri eksik.');
+        return ['Api-Key: '.$config['apiKey'],'Access-Token: '.$config['accessToken'],'X-Correlation-Id: '.bin2hex(random_bytes(16)),'Content-Type: application/json'];
+    }
+}

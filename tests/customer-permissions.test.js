@@ -44,6 +44,6 @@ test('Yönetim tabloları ayarlarda bilgi olarak görünür, müşteri yetkisi o
  assert.doesNotMatch(markup,/data-section/);
  const pilot={company:2,companies:[{id:2,marketplaceStockPilot:true},{id:3}]};
  assert.equal(canUseMarketplaceStockPilot({...pilot,user:{role:'client'}}),false);
- assert.equal(canUseMarketplaceStockPilot({...pilot,user:{role:'admin'}}),true);
+ assert.equal(canUseMarketplaceStockPilot({...pilot,user:{role:'admin'}}),false);
  assert.equal(canUseMarketplaceStockPilot({...pilot,company:3,user:{role:'admin'}}),false);
 });

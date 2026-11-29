@@ -32,6 +32,7 @@ final class MarketplaceStockQueue
         if($this->pilot){
             $provider=array_search($input['provider']??null,MarketplaceStockJob::CHANNELS,true);
             if($provider===false||strlen($request)>54)throw new \InvalidArgumentException('Pazaryeri ve işlem kimliğini kontrol edin.');
+            if($provider==='pttavm'&&$quantity>9999)throw new \InvalidArgumentException('PttAVM stok adedi en fazla 9.999 olabilir.');
             if($provider==='pazarama'&&!MarketplaceStockJob::pazaramaEnabled($this->db,$this->pilot,$company))throw new \DomainException('Pazarama pilotu bu mağazada açık değil.');
             $request='pilot:'.$provider.':'.$request;
         }
@@ -72,6 +73,7 @@ final class MarketplaceStockQueue
             if($this->db->one('SELECT product_key FROM inventory_removed_products WHERE company_id=? AND product_key=?',[$company,$key]))throw new \DomainException('Silinen ürüne stok gönderilemez.');
             if((int)$row['source_quantity']!==$source)throw new \DomainException('Pazaryeri stoğu değişti. Ürünü yenileyip tekrar kontrol edin.');
             if($this->db->one("SELECT request_id FROM marketplace_stock_requests WHERE company_id=? AND listing_key=? AND state NOT IN ('succeeded','failed')",[$company,$listing]))throw new \DomainException('Bu ürünün önceki stok gönderimi henüz doğrulanmadı. Hareketler bölümünden sonucu kontrol edin.');
+            if($provider==='pttavm'&&$this->db->one("SELECT request_id FROM marketplace_stock_requests WHERE company_id=? AND listing_key=? AND quantity=? AND state='succeeded' AND created>?",[$company,$listing,$quantity,gmdate('c',time()-300)]))throw new \DomainException('PttAVM aynı stok isteğini 5 dakika içinde yeniden kabul etmez. Son aktarım sonucunu kontrol edin.');
             $connection=$this->db->one('SELECT version FROM records WHERE company_id=? AND kind=?',[$company,'integration_'.$provider]);
             if(!$connection)throw new \DomainException('Mağazanın pazaryeri bağlantısı bulunamadı.');
             $now=gmdate('c');

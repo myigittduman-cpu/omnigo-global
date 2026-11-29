@@ -13,8 +13,6 @@ import {bindSettingsActivity} from './settings-activity.js';
 import {customerPageVisible} from './customer-access.js';
 import {sameWorkspace,workspaceToken} from './workspace-context.js';
 import {bindTableSync,tableSyncPanel} from './settings-table-sync.js';
-import {canUseMarketplaceStockPilot} from './marketplace-stock-pilot.js';
-import {mountStockPilotSettings} from './marketplace-stock-settings.js';
 import {closeDialogThen} from './dialog-return.js';
 import {workspaceMenuLabelText} from './workspace-menu-labels.js';
 function loadSettingsLayout(){
@@ -66,15 +64,6 @@ export async function openSettings(state,options={}){
   if(transfers){
    const transferOpen=()=>active()&&section==='transfers';
    stopTableSync=bindTableSync(panel,activeCompany,transferOpen,table=>workspaceMenuLabelText(state,table.key,table.label));
-   if(options.onOpenStockList&&canUseMarketplaceStockPilot(state)){
-    const header=panel.querySelector('.settings-table-sync header');
-    const stockSettings=mountStockPilotSettings(header,{
-     company:activeCompany.id,current:()=>header.isConnected&&transferOpen()&&canUseMarketplaceStockPilot(state),
-     openList:()=>closeDialogThen(dialog,()=>sameWorkspace(state,workspace)&&options.onOpenStockList())
-    });
-    void stockSettings.refresh();
-    panel.querySelector('[data-sync-refresh]')?.addEventListener('click',()=>void stockSettings.refresh());
-   }
   }
   if(section==='history'||section==='sessions')bindSettingsActivity(body.querySelector('[data-settings-activity]'),state,{current:active});
   const layoutForm=body.querySelector('[data-settings-shipment-layout]');

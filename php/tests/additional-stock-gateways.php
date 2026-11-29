@@ -1,0 +1,67 @@
+<?php
+declare(strict_types=1);
+require dirname(__DIR__).'/bootstrap.php';
+use Omnigo\{PttavmStockGateway,KoctasStockGateway,KoctasOfferPricing,IdefixStockGateway,MarketplaceStockFailure,StockGatewayHttp};
+$checks=0;
+function check660(bool $condition,string $message):void{global $checks;$checks++;if(!$condition)throw new RuntimeException($message);}
+function rejects660(callable $call,string $message):void{try{$call();}catch(DomainException|InvalidArgumentException|MarketplaceStockFailure){check660(true,$message);return;}throw new RuntimeException($message);}
+$requests=[];$reply=[];
+$transport=function($method,$url,$headers,$body,$deadline)use(&$requests,&$reply){$requests[]=compact('method','url','headers','body');return ['status'=>200,'body'=>json_encode($reply,JSON_THROW_ON_ERROR)];};
+$ptt=new PttavmStockGateway($transport,fn($sku,$remote)=>'seller-barcode');
+$pttConfig=['enabled'=>true,'sellerId'=>51,'apiKey'=>'fixture-key','accessToken'=>'fixture-token'];
+$reply=['urunId'=>15,'urunKodu'=>'SKU-1','shopId'=>51,'barkod'=>'seller-barcode','miktar'=>5,'aktif'=>true,'kdVsiz'=>19499.166,'kdVli'=>0,'kdvOran'=>20,'iskonto'=>0,'variantListesi'=>null];
+$source=$ptt->read($pttConfig,'SKU-1',time()+20,'15');
+check660($source['quantity']===5&&$source['salePriceCents']===2339900,'PttAVM güncel adet ve KDV dahil fiyatı okunur.');
+check660(str_contains($requests[0]['url'],'barcode=seller-barcode'),'GTIN yerine doğrulanan gerçek güncelleme barkodu okunur.');
+$reply['shopId']=52;rejects660(fn()=>$ptt->read($pttConfig,'SKU-1',time()+20,'15'),'Başka mağazaya yazılmaz.');$reply['shopId']=51;
+$reply['variantListesi']=[['variantBarkod'=>'v']];rejects660(fn()=>$ptt->read($pttConfig,'SKU-1',time()+20,'15'),'Varyant toplamı tek ürün sayılmaz.');
+$reply=['success'=>true,'countOfProductsToBeProcessed'=>1,'trackingId'=>'track-1'];
+$receipt=$ptt->submit($pttConfig,$source,0,time()+20);$payload=json_decode(end($requests)['body'],true);
+check660($payload===['items'=>[['barcode'=>'seller-barcode','quantity'=>0]]],'PttAVM sıfır stok gönderiminde fiyat ve aktiflik değişmez.');
+$ptt->submitPrice($pttConfig,$source,2345678,time()+20);$payload=json_decode(end($requests)['body'],true);
+check660($payload===['items'=>[['barcode'=>'seller-barcode','priceWithVAT'=>23456.78]]],'PttAVM satış fiyatı KDV dahil gider; stok, KDV ve indirim yazılmaz.');
+rejects660(fn()=>$ptt->submit($pttConfig,$source,10000,time()+20),'PttAVM üst sınır sessizce kırpılmaz.');
+rejects660(fn()=>$ptt->submitPrice($pttConfig,$source,100,time()+20),'PttAVM fiyat alt sınırı korunur.');
+$reply=['trackingId'=>'track-1','status'=>'Completed','productsSubTrackingResult'=>['countOfTotalProducts'=>1,'productBasedInfos'=>[['barcode'=>'seller-barcode','status'=>'Completed','failureReasons'=>[]]]]];
+check660($ptt->status($pttConfig,$receipt,time()+20)==='done','PttAVM takip sonucu tekil barkodla doğrulanır.');
+$reply['productsSubTrackingResult']['productBasedInfos'][0]['barcode']='other';rejects660(fn()=>$ptt->status($pttConfig,$receipt,time()+20),'Başka barkodun sonucu başarı sayılmaz.');
+$reply=['trackingId'=>'track-1','status'=>'InProgress'];check660($ptt->status($pttConfig,$receipt,time()+20)==='pending','İşleniyor sonucu kesin başarı sayılmaz.');
+$reply=['trackingId'=>'track-1','status'=>'Cancelled'];check660($ptt->status($pttConfig,$receipt,time()+20)==='failed','PttAVM reddi görünür.');
+
+$offer=['offer_id'=>91,'shop_sku'=>'SKU-1','quantity'=>5,'active'=>true,'currency_iso_code'=>'TRY','price'=>120,
+ 'all_prices'=>[['channel_code'=>null,'unit_origin_price'=>120,'unit_discount_price'=>null,'volume_prices'=>[['quantity_threshold'=>1,'unit_origin_price'=>120,'unit_discount_price'=>null]]]],'warehouses'=>null];
+$koctasTransport=function($method,$url,$headers,$body,$deadline)use(&$requests,&$reply,&$offer){$requests[]=compact('method','url','headers','body');return ['status'=>200,'body'=>json_encode(str_contains($url,'/account?')?['shop_id'=>73]:($method==='GET'&&str_contains($url,'/offers/91?')?$offer:$reply),JSON_THROW_ON_ERROR)];};
+$koctas=new KoctasStockGateway($koctasTransport);$kc=['enabled'=>true,'shopId'=>73,'apiKey'=>'00000000-0000-0000-0000-000000000001'];
+$ks=$koctas->read($kc,'SKU-1',time()+20,'91');check660($ks['salePriceCents']===12000,'Koçtaş fiyatı TL olarak doğrulanır.');
+$offer['shop_sku']='other';rejects660(fn()=>$koctas->read($kc,'SKU-1',time()+20,'91'),'Koçtaş farklı SKU reddedilir.');$offer['shop_sku']='SKU-1';
+$reply=['import_id'=>'import-1'];$kr=$koctas->submit($kc,$ks,0,time()+20);$request=end($requests);
+check660(str_contains($request['url'],'/stock/imports?shop_id=73')&&str_contains($request['body'],'SKU-1;0;;update'),'Koçtaş stok yalnız seçili mağazanın tek SKU kaydına gider.');
+check660(!str_contains($request['body'],'price')&&!str_contains($request['body'],'leadtime'),'Koçtaş stok aktarımı fiyat veya kargo kuralını sıfırlamaz.');
+$offer['active']=false;$offer['quantity']=0;$offer['inactivity_reasons']=['SHOP_NOT_OPEN','ZERO_QUANTITY'];
+$closed=$koctas->read($kc,'SKU-1',time()+20,'91');$koctas->submit($kc,$closed,5,time()+20);
+check660(!$closed['saleActive']&&$closed['writeEligible']&&!str_contains(end($requests)['body'],'active'),'Kapalı mağazanın adedi güncellenirken açma komutu gönderilmez.');
+$offer['inactivity_reasons'][]='UNKNOWN_REASON';$blocked=$koctas->read($kc,'SKU-1',time()+20,'91');
+rejects660(fn()=>$koctas->submit($kc,$blocked,5,time()+20),'Bilinmeyen kapanma nedeni atlanamaz.');
+$offer['active']=true;$offer['quantity']=5;$offer['inactivity_reasons']=[];
+$koctas->submitPrice($kc,$ks,12345,time()+20);$request=end($requests);
+check660(str_contains($request['url'],'/pricing/imports?shop_id=73')&&str_contains($request['body'],'SKU-1;123.45;'),'Koçtaş fiyat ayrı CSV servisine gider.');
+check660(!str_contains($request['body'],'quantity')&&!str_contains($request['body'],'logistic'),'Koçtaş fiyat aktarımı stok ve lojistik bilgilerini değiştirmez.');
+$complex=$ks;$complex['offer']['all_prices'][]=$complex['offer']['all_prices'][0];$before=count($requests);
+rejects660(fn()=>$koctas->submitPrice($kc,$complex,12345,time()+20),'Çoklu fiyatlar sessizce silinmez.');check660(count($requests)===$before,'Koruma yazmadan önce çalışır.');
+$reply=['import_id'=>'import-1','shop_id'=>73,'status'=>'COMPLETE','lines_in_error'=>0,'lines_in_success'=>1];check660($koctas->status($kc,$kr,time()+20)==='done','Koçtaş stok sonucu doğrulanır.');
+$reply['shop_id']=74;rejects660(fn()=>$koctas->status($kc,$kr,time()+20),'Koçtaş sonuç mağazası da eşleşmelidir.');
+$reply=['data'=>[['import_id'=>'import-1','shop_id'=>73,'status'=>'COMPLETE','lines_in_error'=>1,'lines_in_success'=>0]]];check660($koctas->priceStatus($kc,$kr,12345,time()+20)==='failed','Koçtaş fiyat satır hatası başarı sayılmaz.');
+$discount=$ks;$discount['offer']['all_prices'][0]=['unit_origin_price'=>120,'unit_discount_price'=>100,'discount_start_date'=>'2020-01-01T00:00:00Z','discount_end_date'=>'2099-01-01T00:00:00Z'];
+check660(str_contains(KoctasOfferPricing::csv($discount,11000),'SKU-1;120.00;110.00;2020-01-01T00:00:00Z;2099-01-01T00:00:00Z'),'Koçtaş kampanya tarihleri ve temel fiyat korunur.');
+
+$idefix=new IdefixStockGateway($transport);$ic=['enabled'=>true,'vendorId'=>12,'apiKey'=>'stage-key','apiSecret'=>'stage-secret'];
+$reply=['items'=>[['barcode'=>'bar-1','stockCode'=>'SKU-1','price'=>123.45,'inventoryQuantity'=>5]],'totalCount'=>1];
+$is=$idefix->read($ic,'SKU-1',time()+20,'bar-1');check660($is['quantity']===5&&$is['salePriceCents']===12345,'İdefix havuz yerine envanter fiyat ve stoğunu okur.');
+$before=count($requests);rejects660(fn()=>$idefix->submit($ic,$is,3,time()+20),'Entegra aktif canlı bağlantısında onaysız İdefix gönderimi yapılmaz.');check660(count($requests)===$before,'İdefix onayı yoksa HTTP yazma isteği çıkmaz.');
+$stage=[...$ic,'environment'=>'stage'];$reply=['batchRequestId'=>'batch-1'];$ir=$idefix->submit($stage,$is,0,time()+20);$request=end($requests);
+check660(str_starts_with($request['url'],'https://ide-pimapi.idefiks.net/api/connector/')&&json_decode($request['body'],true)===['items'=>[['barcode'=>'bar-1','inventoryQuantity'=>0]]],'Stage stoğu ayrı domaine ve yalnız değişen alanla gider.');
+$idefix->submitPrice($stage,$is,15000,time()+20);check660(json_decode(end($requests)['body'],true)===['items'=>[['barcode'=>'bar-1','price'=>150]]],'İdefix fiyat gönderimi teslimat, karşılaştırma fiyatı ve stok alanlarına dokunmaz.');
+$reply=['batchRequestId'=>'batch-1','status'=>'COMPLETED','items'=>[['barcode'=>'bar-1','status'=>'decline','failureReasons'=>'CATALOG_PRICE_LOCKED']]];check660($idefix->status($stage,$ir,time()+20)==='failed','İdefix kilitli fiyat hatası görünür.');
+$reply['items'][0]=['barcode'=>'bar-1','status'=>'completed'];check660($idefix->status($stage,$ir,time()+20)==='done','İdefix takip barkodu doğrulanır.');
+rejects660(fn()=>(new StockGatewayHttp($transport))->request('GET','https://koctas.mirakl.net.evil.test/api',[],null,time()+10),'Anahtarlar başka sunucuya gönderilmez.');
+echo "Ek pazaryeri gönderimleri: $checks kontrol geçti.\n";

@@ -90,6 +90,8 @@ final class InventoryCatalog
                 if(!InventoryPanelObservation::current($snapshot,$panel,time()))$evidence['panelObservation']['invalidatedAt']=time();
             }
             $evidence['offerPriceCents']=$listing['offerPriceCents']??null;
+            if($provider==='PTT AVM'){$evidence['stockBarcode']=$listing['stockBarcode']??'';$evidence['stockHasVariants']=!empty($listing['stockHasVariants']);}
+            if($provider==='Koçtaş')$evidence['stockWriteEligible']=($listing['stockWriteEligible']??false)===true;
             if($resolved)$this->saveAliases($company,$provider,$key,[$sku]);
             $json=json_encode($evidence,JSON_THROW_ON_ERROR);
             if($old)$this->db->run('UPDATE inventory_listings SET product_key=?,sku=?,evidence=?,source_quantity=?,observed_at=? WHERE company_id=? AND provider=? AND listing_key=?',[$key,$sku,$json,$quantity,$now,$company,$provider,$source]);

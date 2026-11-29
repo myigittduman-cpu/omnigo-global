@@ -143,6 +143,7 @@ final class ActiveMarketplaceListings
         $now=time();
         $summary=new IntegrationImportCatalogSummary($this->db);
         $providers=self::SALE_PROVIDERS;
+        if(MarketplaceProviderWrites::idefixApproved($this->db,$company))$providers[]='idefix';
         if(MarketplaceStockJob::pazaramaEnabled($this->db,MarketplaceStockPilot::load(),$company))$providers[]='pazarama';
         $sources=$summary->sources($company,$providers,$now);
         $windows=[];$params=[$company];$cutoffs=[];
@@ -154,11 +155,13 @@ final class ActiveMarketplaceListings
             array_push($params,$label,$cutoffs[$label]);
         }
         if(!$windows)return null;
+        $writeEligible="JSON_EXTRACT(l.evidence,'$.stockWriteEligible')";
+        $writeEligible=$this->db->mysql()?"JSON_UNQUOTE($writeEligible)='true'":"$writeEligible=1";
         $from=' FROM inventory_listings l LEFT JOIN inventory_products p ON p.company_id=l.company_id AND p.product_key=l.product_key'
             .' LEFT JOIN inventory_manual_products m ON m.company_id=l.company_id AND m.product_key=l.product_key'
             .' LEFT JOIN inventory_products cp ON cp.company_id=l.company_id AND cp.product_key='.$this->cardKey()
             ." WHERE l.company_id=? AND l.remote_id<>'' AND p.product_key IS NOT NULL AND TRIM(l.sku)<>'' AND l.remote_id NOT LIKE 'order-sku:%' AND (".implode(' OR ',$windows).')'
-            ." AND l.observed_at<=? AND (".$summary->saleExpression().")=1"
+            ." AND l.observed_at<=? AND ((".$summary->saleExpression().")=1 OR (l.provider='Koçtaş' AND JSON_VALID(l.evidence) AND $writeEligible))"
             .' AND NOT EXISTS (SELECT 1 FROM inventory_removed_products r WHERE r.company_id=l.company_id AND r.product_key IN (l.product_key,'.$this->cardKey().'))';
         $params[]=gmdate('Y-m-d\TH:i:s\Z',$now+300);
         // Compare explicit test markers; a real product mentioning a testing feature remains eligible.

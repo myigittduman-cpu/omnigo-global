@@ -5,7 +5,7 @@ namespace Omnigo;
 /** Resolve batch targets from fresh listing rows without widening the merchant scope. */
 final class ActiveMarketplaceListingTargets
 {
-    private const PROVIDERS=['Hepsiburada'=>'hepsiburada','n11'=>'n11','Trendyol'=>'trendyol','Pazarama'=>'pazarama'];
+    private const PROVIDERS=['Hepsiburada'=>'hepsiburada','n11'=>'n11','Trendyol'=>'trendyol','Pazarama'=>'pazarama','PTT AVM'=>'pttavm','Koçtaş'=>'koctas','idefix'=>'idefix'];
     public function __construct(private Database $db) {}
 
     public function forRows(int $company,array $rows,array $cutoffs=[]): array
@@ -37,6 +37,8 @@ final class ActiveMarketplaceListingTargets
         $targets=[];
         foreach($eligible as $index=>$row){
             $key=$row['listing_key'];$product=$row['product_key'];$provider=$row['provider'];$remote=$row['remote_id'];$sku=$row['sku'];
+            if($provider==='idefix'&&!MarketplaceProviderWrites::idefixApproved($this->db,$company))continue;
+            if($provider==='PTT AVM'&&MarketplaceProviderWrites::pttBarcode($this->db,$company,$sku,$remote)===null)continue;
             if(($identities[$product.':'.$key]??0)!==1||($skuCounts[$provider.':'.mb_strtoupper($sku,'UTF-8')]??0)!==1)continue;
             $identity=[];
             if($provider==='Hepsiburada'){

@@ -1,0 +1,62 @@
+<?php
+declare(strict_types=1);
+namespace Omnigo;
+
+/** Live writes require recorded provider approval; Stage uses separate credentials and host. */
+final class IdefixStockGateway implements MarketplaceStockGateway,MarketplaceAsyncPriceGateway
+{
+    private StockGatewayHttp $http;
+    public function __construct(?\Closure $transport=null,?\Closure $gate=null){$this->http=new StockGatewayHttp($transport,$gate);}
+    public function read(array $configuration,string $sku,int $deadline,?string $remoteId=null):array
+    {
+        $sku=StockGatewayReceipt::code($sku);$barcode=StockGatewayReceipt::code($remoteId);
+        [$base,$vendor,$headers]=$this->connection($configuration);
+        $reply=$this->http->request('GET',$base.'/catalog/'.$vendor.'/inventory/list?'.http_build_query(['barcode'=>$barcode,'page'=>1,'limit'=>100]),$headers,null,$deadline);
+        $rows=$reply['items']??null;
+        if(!is_array($rows)||count($rows)!==1||($reply['totalCount']??null)!==1||($rows[0]['barcode']??null)!==$barcode||($rows[0]['stockCode']??null)!==$sku)throw new \DomainException('İdefix barkodu ve stok kodu tekil envanter kaydıyla eşleşmedi.');
+        $row=$rows[0];$price=MarketplacePrice::cents($row['price']??null);
+        if(!$price)throw new \DomainException('İdefix satış fiyatı doğrulanamadı.');
+        return ['merchantSku'=>$sku,'remoteIds'=>[$barcode],'sellerId'=>$vendor,'quantity'=>StockGatewayReceipt::quantity($row['inventoryQuantity']??null),
+            'saleActive'=>true,'salePriceCents'=>$price];
+    }
+    public function submit(array $configuration,array $listing,int $quantity,int $deadline):string
+    {return $this->submitItem($configuration,$listing,['inventoryQuantity'=>StockGatewayReceipt::quantity($quantity)],$quantity,$deadline);}
+    public function submitPrice(array $configuration,array $listing,int $price,int $deadline):string
+    {
+        if($price<1)throw new \DomainException('İdefix satış fiyatını kontrol edin.');
+        return $this->submitItem($configuration,$listing,['price'=>$price/100],0,$deadline);
+    }
+    private function submitItem(array $configuration,array $listing,array $change,int $quantity,int $deadline):string
+    {
+        [$base,$vendor,$headers]=$this->connection($configuration,true);
+        if(($listing['sellerId']??null)!==$vendor||count($listing['remoteIds']??[])!==1)throw new \DomainException('İdefix gönderim hedefi doğrulanamadı.');
+        $barcode=StockGatewayReceipt::code($listing['remoteIds'][0]);
+        $reply=$this->http->request('POST',$base.'/catalog/'.$vendor.'/inventory-upload',$headers,['items'=>[['barcode'=>$barcode]+$change]],$deadline,true);
+        if(($reply['status']??null)==='FAILED')throw new \DomainException('İdefix stok/fiyat gönderimini reddetti.');
+        if(!is_string($reply['batchRequestId']??null))throw new MarketplaceStockFailure(uncertain:true);
+        return StockGatewayReceipt::make($reply['batchRequestId'],$vendor,$barcode,$quantity);
+    }
+    public function status(array $configuration,string $receipt,int $deadline):string{return $this->result($configuration,$receipt,$deadline);}
+    public function priceStatus(array $configuration,string $receipt,int $price,int $deadline):string{return $this->result($configuration,$receipt,$deadline);}
+    private function result(array $configuration,string $receipt,int $deadline):string
+    {
+        [$id,,$tag]=StockGatewayReceipt::split($receipt);[$base,$vendor,$headers]=$this->connection($configuration);
+        $reply=$this->http->request('GET',$base.'/catalog/'.$vendor.'/inventory-result/'.rawurlencode($id),$headers,null,$deadline);
+        if(($reply['batchRequestId']??null)!==$id)throw new MarketplaceStockFailure();
+        if(($reply['status']??null)==='FAILED')return 'failed';
+        if(strtoupper((string)($reply['status']??''))!=='COMPLETED')return 'pending';
+        $items=$reply['items']??null;
+        if(!is_array($items)||count($items)!==1||!hash_equals($tag,StockGatewayReceipt::tag($vendor,StockGatewayReceipt::code($items[0]['barcode']??null))))throw new MarketplaceStockFailure();
+        if(($items[0]['status']??null)==='decline'||!empty($items[0]['failureReasons']))return 'failed';
+        return ($items[0]['status']??null)==='completed'?'done':'pending';
+    }
+    private function connection(array $config,bool $write=false):array
+    {
+        if(empty($config['enabled']))throw new \DomainException('İdefix bağlantısı kapalı.');
+        $stage=($config['environment']??'prod')==='stage';
+        if($write&&!$stage&&($config['_idefixWriteApproved']??false)!==true)throw new \DomainException('İdefix için Stage testi ve eş zamanlı bağlantı onayı bekleniyor. Entegra bağlantısı korunuyor.');
+        foreach(['apiKey','apiSecret'] as $field)if(!is_string($config[$field]??null)||$config[$field]===''||preg_match('/[\r\n]/',$config[$field]))throw new \DomainException('İdefix bağlantı bilgileri eksik.');
+        $base=$stage?'https://ide-pimapi.idefiks.net/api/connector':'https://merchantapi.idefix.com/pim';
+        return [$base,StockGatewayReceipt::seller($config['vendorId']??null),['X-API-KEY: '.base64_encode($config['apiKey'].':'.$config['apiSecret'])]];
+    }
+}

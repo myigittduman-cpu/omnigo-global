@@ -1,0 +1,31 @@
+dialog.listing-transfer-dialog{width:min(56rem,calc(100vw - 1.5rem));min-height:0}
+.listing-transfer-dialog .dialog-body{padding:1rem 1.4rem}
+.listing-transfer-title,.listing-transfer-message{margin:0 0 .5rem;min-block-size:1.4em;overflow-wrap:anywhere}
+.listing-cost-controls{display:flex;margin-block:0 .75rem}
+.listing-cost-controls .btn{min-height:2rem}
+.listing-editor-form.form-grid{display:block}
+.listing-editor-table{overflow:auto;max-inline-size:100%;margin-block-end:.75rem}
+.listing-editor-table table{table-layout:fixed;min-inline-size:38rem;width:100%}
+body dialog.listing-transfer-dialog .listing-editor-table table{min-inline-size:38rem!important;table-layout:fixed}
+.listing-editor-table th,.listing-editor-table td{vertical-align:middle}
+.listing-editor-table th:nth-child(1){width:17%}
+.listing-editor-table th:nth-child(2){width:17%}
+.listing-editor-table th:nth-child(3){width:24%}
+.listing-editor-table th:nth-child(4){width:14%}
+.listing-editor-table td[data-listing-state]{overflow-wrap:anywhere}
+.listing-editor-table :is(td,input){font-variant-numeric:tabular-nums}
+.listing-editor-table input{width:100%;min-width:0;text-align:end}
+.listing-editor-table :is([data-listing-cost],td:nth-child(3),td:nth-child(4)){text-align:end}
+.listing-transfer-mark{display:inline-block;width:1.15rem;vertical-align:top}
+[data-listing-state]>span+span{display:inline-block;max-inline-size:calc(100% - 1.15rem)}
+.listing-transfer-line small{display:block;line-height:1.4;margin-top:.2rem}
+.listing-editor-form>[type=submit]{margin-block-start:.5rem}
+body :is([data-stock-listings] .pilot-stock-table,dialog.listing-transfer-dialog) .marketplace-mark{
+ display:inline-flex;width:34px!important;height:34px!important;min-width:34px;flex:0 0 34px;padding:2px
+}
+.listing-transfer-line .marketplace-mark{filter:grayscale(1)}
+.listing-transfer-line[data-state="succeeded"] .marketplace-mark{filter:none}
+@media(max-width:600px){
+ .listing-transfer-dialog .dialog-body{padding-inline:.75rem}
+ .listing-editor-table input{font-size:16px}
+}

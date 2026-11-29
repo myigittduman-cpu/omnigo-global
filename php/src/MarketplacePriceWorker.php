@@ -24,14 +24,14 @@ final class MarketplacePriceWorker
             }
             $config=($this->configuration)($c,$j['provider']);$gateway=$this->gateways?($this->gateways)($j['provider']):MarketplaceStockJob::gateway($j['provider'],$this->db,$c);
             if($config===null)throw new \DomainException('Pazaryeri bağlantısı bulunamadı.');
-            $status=$checking&&$receipt!==null&&$gateway instanceof PazaramaStockGateway?$gateway->priceStatus($config,$receipt,(int)$j['price'],$deadline):'done';
+            $status=$checking&&$receipt!==null&&($gateway instanceof PazaramaStockGateway||$gateway instanceof MarketplaceAsyncPriceGateway)?$gateway->priceStatus($config,$receipt,(int)$j['price'],$deadline):'done';
             if($status==='failed'){
-                $this->db->run("UPDATE marketplace_price_jobs SET state='failed',attempts=?,message=? WHERE company_id=? AND request_id=? AND listing_key=?",[$attempt,'Pazarama fiyat güncellemesini reddetti.',$c,$j['request_id'],$j['listing_key']]);
+                $this->db->run("UPDATE marketplace_price_jobs SET state='failed',attempts=?,message=? WHERE company_id=? AND request_id=? AND listing_key=?",[$attempt,'Pazaryeri fiyat güncellemesini reddetti.',$c,$j['request_id'],$j['listing_key']]);
                 return true;
             }
             $listing=$status==='pending'?null:MarketplaceStockJob::read($gateway,$config,$j['sku'],$j['remote_id'],$deadline);
             $matches=$listing!==null&&($j['provider']==='hepsiburada'?HepsiburadaStockIdentity::matchesRead($j,$listing):in_array($j['remote_id'],$listing['remoteIds'],true));
-            if($listing!==null&&(!$matches||$listing['merchantSku']!==$j['sku']||$listing['saleActive']!==true||!is_int($listing['salePriceCents']??null)))throw new \DomainException('Aktif ilan ve satış fiyatı doğrulanamadı.');
+            if($listing!==null&&(!$matches||$listing['merchantSku']!==$j['sku']||($listing['saleActive']!==true&&!($j['provider']==='koctas'&&($listing['writeEligible']??false)===true))||!is_int($listing['salePriceCents']??null)))throw new \DomainException('İlanın gönderim uygunluğu ve satış fiyatı doğrulanamadı.');
             if($status==='done'&&$listing['salePriceCents']===(int)$j['price'])$state='succeeded';
             elseif(!$checking){
                 $this->db->run("UPDATE marketplace_price_jobs SET state='checking' WHERE company_id=? AND request_id=? AND listing_key=?",[$c,$j['request_id'],$j['listing_key']]);

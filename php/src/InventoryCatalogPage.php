@@ -25,6 +25,8 @@ final class InventoryCatalogPage
             };
             $item['saleActive']=$provider==='pazarama'&&$pazaramaApproved?true:InventorySaleStatus::fromSource($provider,$r);
             $item['offerPriceCents']=InventoryCatalogOfferPrice::extract($provider,$r);
+            if($provider==='pttavm'){$item['stockBarcode']=is_string($r['barkod']??null)?trim($r['barkod']):'';$item['stockHasVariants']=!empty($r['variantListesi']);}
+            if($provider==='koctas')$item['stockWriteEligible']=KoctasStockEligibility::canWrite($r);
             $item['imageCandidates']=InventoryImageCandidates::extract($r);
             $item['imageBrand']=is_string($r['brandName']??null)?trim($r['brandName']):'';
             if($provider==='hepsiburada')$item['sourceCatalogId']=trim((string)($r['hepsiburadaSku']??''));

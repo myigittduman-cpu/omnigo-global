@@ -41,6 +41,8 @@ final class MarketplacePriceQueue
                 $provider=array_search($t['provider'],MarketplaceStockJob::CHANNELS,true);
                 $conn=$this->db->one('SELECT version FROM records WHERE company_id=? AND kind=?',[$company,'integration_'.$provider]);
                 if(!$conn)throw new \DomainException('Bağlantı değişti. Listeyi yenileyin.');
+                if($provider==='pttavm'&&$price<=100)throw new \InvalidArgumentException('PttAVM satış fiyatı 1 TL üzerinde olmalıdır.');
+                if($provider==='pttavm'&&$this->db->one("SELECT request_id FROM marketplace_price_jobs WHERE company_id=? AND listing_key=? AND price=? AND state='succeeded' AND created>?",[$company,$t['key'],$price,time()-300]))throw new \DomainException('PttAVM aynı fiyat isteğini 5 dakika içinde yeniden kabul etmez. Son aktarım sonucunu kontrol edin.');
                 if($this->db->one("SELECT request_id FROM marketplace_price_jobs WHERE company_id=? AND listing_key=? AND state IN ('queued','checking','uncertain')",[$company,$t['key']]))throw new \DomainException('Bu ürünün önceki fiyat gönderimi henüz doğrulanmadı.');
                 $this->db->run("INSERT INTO marketplace_price_jobs(company_id,request_id,listing_key,product_key,provider,sku,remote_id,price,actor_id,connection_version,state,due,created) VALUES(?,?,?,?,?,?,?,?,?,?,'queued',0,?)",[$company,$id,$t['key'],$key,$provider,$t['sku'],$t['catalogSku']??$t['remoteId'],$price,$actor['id'],$conn['version'],time()]);
             }

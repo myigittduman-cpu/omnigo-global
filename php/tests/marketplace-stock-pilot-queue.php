@@ -21,7 +21,7 @@ function pilotRejects(callable $action,string $message):void
     throw new RuntimeException($message);
 }
 
-foreach(array_diff_key(MarketplaceStockJob::CHANNELS,['pazarama'=>true]) as $channel=>$label){
+foreach(array_intersect_key(MarketplaceStockJob::CHANNELS,array_flip(['hepsiburada','n11','trendyol'])) as $channel=>$label){
     $f=new MarketplaceStockPilotFixture();
     $gateway=$f->gateways[$channel];
     $result=$f->submit($channel);

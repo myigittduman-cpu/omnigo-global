@@ -21,6 +21,7 @@ final class MarketplaceListingCoverage
         foreach($connected as $provider){
             $label=InventoryCatalogPage::LABELS[$provider];
             if(in_array($label,$ready,true))continue;
+            if($provider==='idefix'&&!MarketplaceProviderWrites::idefixApproved($this->db,$company)){$result[]=['provider'=>$label,'state'=>'approval_required'];continue;}
             $state='unverified';
             if($sources[$provider]['state']==='verified'){
                 $start=gmdate('Y-m-d\TH:i:s',max($now-1800,$sources[$provider]['startedAt']));

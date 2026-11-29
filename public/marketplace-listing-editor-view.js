@@ -4,6 +4,7 @@ import {displayMoneyAmount} from './money-value.js';
 const providers=['Hepsiburada','n11','idefix','PTT AVM','Pazarama','Koçtaş','Trendyol'];
 const descriptions={
  unsupported:'Stok ve fiyat gönderimi desteklenmiyor',loading:'Kontrol ediliyor',waiting:'Sırası bekleniyor',sending:'Aktarılıyor',skipped:'Gönderim seçilmedi',
+ approval_required:'Stage testi ve eş zamanlı bağlantı onayı bekleniyor',
  queued:'Sırada',accepted:'Onay bekleniyor',checking:'Doğrulanıyor',succeeded:'Doğrulandı',
  failed:'Aktarılamadı',uncertain:'Sonuç doğrulanamadı',missing:'Aktif ilan bulunamadı',
  unverified:'Katalog güncelliği doğrulanamadı',ineligible:'İlan güncellemeye uygun değil',unconnected:'Pazaryeri bağlantısı yok',
@@ -13,7 +14,7 @@ export function listingTransferStatus(line,{started=false}={}){
  let label=descriptions[line.state]||descriptions.loading;
  if(!started){
   if(line.closed&&line.state==='missing')label='Satışa kapalı';
-  if(line.state==='waiting')label='Güncellemeye hazır';
+  if(line.state==='waiting')label=line.provider==='Koçtaş'&&line.closed?'İlan kapalı · stok/fiyat güncellenebilir':'Güncellemeye hazır';
  }else if(line.state==='ineligible'&&line.closed)label='Satışa kapalı';
  const positive=line.state==='succeeded';
  const negative=started&&['failed','uncertain','missing','unverified','ineligible','unconnected'].includes(line.state);
@@ -39,7 +40,7 @@ export function listingEditorLines(lines=[],purchasePriceCents=null){
  const byProvider=new Map(lines.map(line=>[line.provider,line]));
  return providers.map(provider=>{
   const line=byProvider.get(provider)??{provider,state:'loading'};
-  const writable=['Hepsiburada','n11','Trendyol','Pazarama'].includes(provider);
+  const writable=providers.includes(provider);
   const display={...line,state:!writable&&!['loading','unconnected'].includes(line.state)?'unsupported':line.state};
   return `<tr class="listing-transfer-line" data-channel="${esc(provider)}" data-state="${esc(display.state)}"><th scope="row">${platform(provider)}</th><td data-listing-cost>${esc(displayMoneyAmount(purchasePriceCents)||'—')}</td><td>${esc(displayMoneyAmount(line.priceCents)||'—')}</td><td>${remoteControl(display,'priceCents','satış fiyatı',displayMoneyAmount(line.priceCents))}</td><td>${Number.isSafeInteger(line.quantity)?line.quantity:'—'}</td><td class="listing-remote-stock">${remoteControl(display,'quantity','stok adedi',Number.isSafeInteger(line.quantity)?String(line.quantity):'')}</td><td data-listing-state>${listingTransferStatus(display)}</td></tr>`;
  }).join('');

@@ -5,7 +5,7 @@ namespace Omnigo;
 /** Legacy client IDs cannot contain a colon. A pilot request permanently records its destination. */
 final class MarketplaceStockJob
 {
-    public const CHANNELS=['hepsiburada'=>'Hepsiburada','n11'=>'n11','trendyol'=>'Trendyol','pazarama'=>'Pazarama'];
+    public const CHANNELS=['hepsiburada'=>'Hepsiburada','n11'=>'n11','trendyol'=>'Trendyol','pazarama'=>'Pazarama','pttavm'=>'PTT AVM','koctas'=>'Koçtaş','idefix'=>'idefix'];
 
     public static function origin(string $request): ?string
     {
@@ -33,7 +33,7 @@ final class MarketplaceStockJob
 
     public static function read(object $gateway,array $config,string $sku,string $remoteId,int $deadline):array
     {
-        return $gateway instanceof PazaramaStockGateway?$gateway->read($config,$sku,$deadline,$remoteId):$gateway->read($config,$sku,$deadline);
+        return $gateway instanceof PazaramaStockGateway||$gateway instanceof PttavmStockGateway||$gateway instanceof KoctasStockGateway||$gateway instanceof IdefixStockGateway?$gateway->read($config,$sku,$deadline,$remoteId):$gateway->read($config,$sku,$deadline);
     }
 
     public static function gateway(string $provider,?Database $db=null,?int $company=null): MarketplaceStockGateway
@@ -43,7 +43,19 @@ final class MarketplaceStockJob
             'n11'=>new N11StockGateway(),
             'trendyol'=>new TrendyolStockGateway(),
             'pazarama'=>self::pazaramaGateway($db,$company),
+            'pttavm','koctas','idefix'=>self::additionalGateway($provider,$db,$company),
             default=>throw new \DomainException('Bu pazaryerinde stok gönderimi desteklenmiyor.'),
+        };
+    }
+
+    private static function additionalGateway(string $provider,?Database $db,?int $company):MarketplaceStockGateway
+    {
+        if(!$db||!$company)throw new \DomainException('Pazaryeri mağaza kapsamı doğrulanamadı.');
+        $gate=MarketplaceProviderWrites::gate($db,$company,$provider);
+        return match($provider){
+            'pttavm'=>new PttavmStockGateway(barcodeResolver:fn($sku,$remote)=>MarketplaceProviderWrites::pttBarcode($db,$company,$sku,$remote),gate:$gate),
+            'koctas'=>new KoctasStockGateway(gate:$gate),
+            'idefix'=>new IdefixStockGateway(gate:$gate),
         };
     }
 
@@ -67,6 +79,7 @@ final class MarketplaceStockJob
     public static function configuration(Database $db,IntegrationVault $vault,int $company,string $provider): ?array
     {
         $config=$vault->get($company,$provider);
+        if($provider==='idefix'&&is_array($config))$config['_idefixWriteApproved']=MarketplaceProviderWrites::idefixApproved($db,$company);
         if($provider==='n11'&&is_array($config)){
             $record=$db->one("SELECT payload FROM records WHERE company_id=? AND kind='sync_n11'",[$company]);
             $state=json_decode($record['payload']??'{}',true,64,JSON_THROW_ON_ERROR);

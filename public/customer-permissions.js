@@ -15,11 +15,8 @@ import {workspaceToken,sameWorkspace} from './workspace-context.js';
 import {confirmPendingChanges} from './pending-changes.js';
 import {permissionSections,permissionMatrix} from './customer-permissions-view.js';
 import {permissionAccountList,personalPermissionSettings,updatePermissionAccountRole} from './customer-permission-accounts.js';
-import {canUseMarketplaceStockPilot} from './marketplace-stock-pilot.js';
-import {mountStockPilotSettings} from './marketplace-stock-settings.js';
 import {addDialogBack,closeDialogThen} from './dialog-return.js';
 import {inventoryModeChoices,selectedInventoryDescription} from './inventory-mode-setting.js';
-import {mountMarketplaceModelSetting} from './marketplace-model-setting.js';
 import {applyPermissionChoice,permissionChoiceValue} from './permission-grant-choice.js';
 import {inventoryModeSelection} from './inventory-management-model.js';
 import {ensureMarketplaceAccess,finishAccessCover} from './marketplace-access.js';
@@ -60,9 +57,9 @@ function permissionChanges(configuration,baseline,roleResets=new Set()){
  return {...storeChanges,userChanges,roleChanges,roleResets:[...roleResets].map(Number),applyDefaultsToNewAccounts:usesStoreDefaultsForNewAccounts===true};
 }
 
-export async function customerPermissions(state,onSave,{selectedUser='',companyId=null,onBack=null,onAccountUpdated,onOpenStockList,setupReturn}={}){
+export async function customerPermissions(state,onSave,{selectedUser='',companyId=null,onBack=null,onAccountUpdated,setupReturn}={}){
  if(state.user?.role!=='admin')return;
- const openStore=id=>customerPermissions(state,onSave,{companyId:id,onAccountUpdated,onOpenStockList});
+ const openStore=id=>customerPermissions(state,onSave,{companyId:id,onAccountUpdated});
  if(!companyId)return choosePermissionStore(state,openStore);
  const company=state.companies.find(item=>Number(item.id)===Number(companyId));
  if(!company)return;
@@ -81,7 +78,7 @@ export async function customerPermissions(state,onSave,{selectedUser='',companyI
   const dirty=()=>roleResets.size>0||JSON.stringify(configuration)!==baseline;
   const unload=event=>{if(current()&&(dirty()||busy)){event.preventDefault();event.returnValue='';}};
   async function canLeaveStore(){
-   if(busy||modelSetting?.busy())return false;
+   if(busy)return false;
    if(!dirty())return true;
    if(pending)return pending;
    const changes=[t('Müşteri bölümleri ve kullanıcı yetkileri')];
@@ -107,26 +104,11 @@ export async function customerPermissions(state,onSave,{selectedUser='',companyI
   management=permissionManagementPanels(state,{companyId,dialog,current,blocked:()=>busy,canLeaveStore,reloadStore,
    onAccountUpdated,onUpdated:key=>{if(key==='accounts')changed=true;}});
   bindPermissionStore(dialog,state,companyId,{blocked:()=>busy||management.switching(),onSelect:openStore});
-  let pilotSettings,modelSetting;
   const tabs=bindPermissionTabs(form,{...management,onSelect(key,panel,ready){
    management.onSelect(key,panel,ready);
-   if(key==='inventory')void pilotSettings?.refresh();
   }},selectedUser||onBack?'sections':'accounts');
   if(setupReturn)addDialogBack(dialog,setupReturn,'Müşteri Kurulumuna dön');
 
-  if(state.user?.role==='admin'){
-   modelSetting=mountMarketplaceModelSetting(form.querySelector('[data-inventory-model-settings]'),{
-    company:companyId,current,blocked:()=>busy,onChange:enabled=>{
-     const row=state.companies?.find?.(c=>Number(c.id)===Number(companyId));if(row)row.marketplaceStockPilot=enabled;
-    }
-   });
-  }
-  if(onOpenStockList&&Number(state.company)===Number(companyId)&&canUseMarketplaceStockPilot(state)){
-   pilotSettings=mountStockPilotSettings(form.querySelector('[data-inventory-model-settings]'),{
-    company:companyId,current:()=>current()&&canUseMarketplaceStockPilot(state),
-    openList:()=>closeDialogThen(dialog,()=>sameWorkspace(state,token)&&onOpenStockList())
-   });
-  }
   const dialogBody=dialog.querySelector('.dialog-body');
   const panels=form.querySelector('.permission-panels');
   const overview=form.querySelector('[data-permission-overview]');
@@ -251,7 +233,7 @@ export async function customerPermissions(state,onSave,{selectedUser='',companyI
    if(current()&&!busy&&accounts.get(userId)===account)selectRole(role,{restore:true});
   }
   async function save(){
-   if(busy||modelSetting?.busy()||!current())return false;
+   if(busy||!current())return false;
    if(!dirty())return true;
    busy=true;form.querySelector('.form-error').textContent='';
    const controls=[...form.querySelectorAll('button,input,select')].map(el=>[el,el.disabled]);

@@ -31,7 +31,7 @@ final class MarketplaceStockWorker
             if($state==='queued'){
                 if(strtotime($job['created'])<time()-900)throw new \DomainException('Stok gönderim onayı zaman aşımına uğradı. Güncel adetle yeniden deneyin.');
                 $listing=MarketplaceStockJob::read($gateway,$configuration,$job['sku'],$job['remote_id'],$deadline);$this->identity($job,$listing);
-                if($origin!==null&&($listing['saleActive']??null)!==true)throw new \DomainException('Pazaryerinde ilan satışa açık olarak doğrulanamadı.');
+                if($origin!==null&&($listing['saleActive']??null)!==true&&!($provider==='koctas'&&($listing['writeEligible']??false)===true))throw new \DomainException('Pazaryerinde ilan satışa açık olarak doğrulanamadı.');
                 if($listing['quantity']!==(int)$job['source_quantity'])throw new \DomainException('Pazaryeri stoğu onaydan sonra değişti. Yeni değer gönderilmedi; güncel stoğu kontrol edin.');
                 if($listing['quantity']===(int)$job['quantity']){$this->finish($job,'succeeded');return true;}
                 // Commit sending before I/O. A crash after this point resumes with readback only.

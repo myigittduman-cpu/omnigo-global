@@ -8,7 +8,7 @@ import {workspaceToken,sameWorkspace} from './workspace-context.js';
 import {customerPermissions} from './customer-permissions.js';
 import {newCustomerSetup} from './customer-setup-new.js';
 
-export function bindCustomerActions(root,state,{onSave,onSwitch,onAccountUpdated,onOpenStockList}){
+export function bindCustomerActions(root,state,{onSave,onSwitch,onAccountUpdated}){
  const openSelected=action=>()=>{
   const companyId=Number(state.company);
   if(state.user?.role!=='admin'||!state.companies?.some(company=>Number(company.id)===companyId))return;
@@ -21,7 +21,7 @@ export function bindCustomerActions(root,state,{onSave,onSwitch,onAccountUpdated
   try{await newCustomerSetup(state,{onSave,onAccountUpdated});}finally{button.disabled=false;}
  });
  root.querySelector('#customerMarketplaces')?.addEventListener('click',openSelected(companyId=>customerMarketplaces(state,onSave,companyId)));
- root.querySelector('#customerPermissions')?.addEventListener('click',openSelected(companyId=>customerPermissions(state,onSave,{companyId,onAccountUpdated,...(onOpenStockList?{onOpenStockList}:{})})));
+ root.querySelector('#customerPermissions')?.addEventListener('click',openSelected(companyId=>customerPermissions(state,onSave,{companyId,onAccountUpdated})));
  root.querySelector('#manageCustomer')?.addEventListener('click',openSelected(companyId=>customerManagement(state,onSave,'profile',companyId)));
  root.querySelector('[data-workspace-switch]')?.addEventListener('click',onSwitch);
  root.querySelector('#audit')?.addEventListener('click',async()=>{

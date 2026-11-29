@@ -29,7 +29,7 @@ test('Eski Hepsiburada işi okunur, belirsiz stok için yalnız pilot işlerinde
 const companies=[{id:1,name:'Diğer'},{id:2,name:'Pilot',marketplaceStockPilot:true}];
 const state=(company,role)=>({company,user:{id:5,role},companies,view:'marketplaceStocks'});
 const names={inventory:'Stok Yönetimi',marketplaceStocks:'Pazaryeri Stokları',shipments:'Şehir Dışı Sevkiyatlar'};
-for(const [company,role,expected] of [[1,'admin',false],[2,'admin',true],[2,'client',false],[1,'client',false],[0,'admin',false]]){
+for(const [company,role,expected] of [[1,'admin',false],[2,'admin',false],[2,'client',false],[1,'client',false],[0,'admin',false]]){
  test(role+' için mağaza '+company+' pilot menü ve doğrudan gezinme',()=>{
   const scope=state(company,role);
   assert.equal(canUseMarketplaceStockPilot(scope),expected);
@@ -102,4 +102,12 @@ test('Tek hedefin tutarlı istek kimliği, sıfır dahil geçerli stok ve kaynak
  assert.equal(stockChangeBody({...target,quantity:null},'1','id'),null);
 });
 
-test('ürün bazlı stok ve satış fiyatı aynı pazaryerinin canlı alanlarıdır',()=>{const view=listingEditorLines([{provider:'n11',state:'waiting',quantity:0,priceCents:12345},{provider:'PTT AVM',state:'ineligible',quantity:5}]);assert.equal((view.match(/data-listing-field=/g)||[]).length,2);assert.match(view,/data-listing-save="quantity"/);assert.match(view,/data-listing-save="priceCents"/);assert.doesNotMatch(view,/data-product-local-price|yalnız Omnigo/);assert.match(view,/Stok ve fiyat gönderimi desteklenmiyor/);});
+test('ürün bazlı stok ve satış fiyatı aynı pazaryerinin canlı alanlarıdır',()=>{const view=listingEditorLines([{provider:'n11',state:'waiting',quantity:0,priceCents:12345},{provider:'PTT AVM',state:'ineligible',quantity:5}]);assert.equal((view.match(/data-listing-field=/g)||[]).length,2);assert.match(view,/data-listing-save="quantity"/);assert.match(view,/data-listing-save="priceCents"/);assert.doesNotMatch(view,/data-product-local-price|yalnız Omnigo/);assert.match(view,/İlan güncellemeye uygun değil/);});
+
+test('Yeni sağlayıcılar Ürünler kartında açılır; İdefix onay beklerken düzenlenmez',()=>{
+ const html=listingEditorLines([{provider:'PTT AVM',state:'waiting',quantity:0,priceCents:12345},{provider:'Koçtaş',state:'waiting',quantity:5,priceCents:23456},{provider:'idefix',state:'approval_required',quantity:5,priceCents:34567}]);
+ assert.equal((html.match(/data-listing-field=/g)||[]).length,4);
+ assert.match(html,/name="quantity-PTT AVM"/);assert.match(html,/name="priceCents-Koçtaş"/);
+ assert.doesNotMatch(html,/name="(?:quantity|priceCents)-idefix"/);
+ assert.match(html,/Stage testi ve eş zamanlı bağlantı onayı bekleniyor/);
+});
