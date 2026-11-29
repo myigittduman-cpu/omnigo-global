@@ -79,6 +79,11 @@ final class MarketplaceStockJob
     public static function configuration(Database $db,IntegrationVault $vault,int $company,string $provider): ?array
     {
         $config=$vault->get($company,$provider);
+        if($provider==='pttavm'&&is_array($config)&&!empty($config['enabled'])&&empty($config['sellerId'])){
+            // Access tokens are merchant scoped. Resolve the missing identity with the same
+            // connection, without rotating credentials or changing the stored connection.
+            $config=self::gateway($provider,$db,$company)->configuration($config,time()+12);
+        }
         if($provider==='idefix'&&is_array($config))$config['_idefixWriteApproved']=MarketplaceProviderWrites::idefixApproved($db,$company);
         if($provider==='n11'&&is_array($config)){
             $record=$db->one("SELECT payload FROM records WHERE company_id=? AND kind='sync_n11'",[$company]);

@@ -10,6 +10,21 @@ final class PttavmStockGateway implements MarketplaceStockGateway,MarketplaceAsy
     public function __construct(?\Closure $transport=null,private ?\Closure $barcodeResolver=null,?\Closure $gate=null)
     {$this->http=new StockGatewayHttp($transport,$gate);}
 
+    public function configuration(array $configuration,int $deadline):array
+    {
+        $rows=$this->http->request('GET',self::BASE.'/search?'.http_build_query([
+            'categoryId'=>0,'subCategoryId'=>0,'isActive'=>'false','isInStock'=>'false',
+            'merchantCategoryId'=>0,'searchPage'=>0,
+        ]),$this->headers($configuration),null,$deadline);
+        if(!array_is_list($rows)||$rows===[])throw new \DomainException('PttAVM mağaza kimliği ürün kataloğundan doğrulanamadı.');
+        $sellers=[];
+        foreach($rows as $row)$sellers[]=StockGatewayReceipt::seller(is_array($row)?($row['shopId']??null):null);
+        $sellers=array_values(array_unique($sellers));
+        if(count($sellers)!==1||(!empty($configuration['sellerId'])&&StockGatewayReceipt::seller($configuration['sellerId'])!==$sellers[0]))
+            throw new \DomainException('PttAVM kataloğunun tek bir mağazaya ait olduğu doğrulanamadı.');
+        return [...$configuration,'sellerId'=>$sellers[0]];
+    }
+
     public function read(array $configuration,string $sku,int $deadline,?string $remoteId=null):array
     {
         $sku=StockGatewayReceipt::code($sku);$remoteId=StockGatewayReceipt::seller($remoteId);
