@@ -56,7 +56,7 @@
 .inventory-table .inventory-selection-cell{width:36px;text-align:center;padding:12px 8px}
 .inventory-selection-cell input[type=checkbox],.inventory-selection-bar input[type=checkbox]{width:20px;height:20px;min-width:20px;margin:0;padding:0;accent-color:#d4be86;vertical-align:middle}
 @media(max-width:650px){.inventory-selection-bar{gap:12px}.inventory-selection-bar label{flex-basis:100%}.inventory-selection-bar button{min-height:44px}}
-.inventory-toolbar{align-items:end;flex-wrap:wrap;gap:12px;margin-top:18px}
+.inventory-toolbar{align-items:end;flex-wrap:wrap;gap:12px;margin-top:18px;margin-bottom:16px}
 .inventory-toolbar form{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1.15fr) minmax(0,1fr) minmax(0,1.1fr) minmax(0,1fr) auto;align-items:end;gap:12px;min-width:0;flex:1 1 840px}
 .inventory-toolbar label,.inventory-toolbar label.inventory-filter{width:auto;min-width:0;max-width:none;gap:6px;font-size:13px}
 .inventory-toolbar :is(input,select){width:100%;height:44px;min-height:44px;box-sizing:border-box;border:1px solid var(--settings-border,#4c5360);border-radius:10px;background:var(--settings-deep,#141d2a);color:#edf1f7;padding:10px 12px;font:inherit}
