@@ -16,6 +16,6 @@ final class ProductStockTransfer
         $editor=$transfers->editor($company,$input['productKey']);$changes=[];
         foreach($editor['lines'] as $line)if($line['state']==='waiting')$changes[]=['provider'=>$line['provider'],'quantity'=>$input['amount']];
         if(!$changes)throw new \DomainException('Ortak stok kaydedildi; gönderime uygun güncel pazaryeri ilanı bulunamadı.');
-        return $transfers->submit($company,['cardKey'=>$input['productKey'],'requestId'=>$id,'confirmed'=>true,'changes'=>$changes],$user);
+        return $transfers->submit($company,['cardKey'=>$input['productKey'],'requestId'=>$id,'confirmed'=>true,'changes'=>$changes],$user,(new InventorySettings($this->db))->preferences($company)['mode']==='horoz'?$input:null);
     }
 }

@@ -76,7 +76,7 @@ final class MarketplaceListingTransfers
         return $changes;
     }
 
-    public function submit(int $company,array $input,array $actor): array
+    public function submit(int $company,array $input,array $actor,?array $sharedStock=null): array
     {
         $card=$input['cardKey']??'';$id=$input['requestId']??'';
         $quantity=$input['quantity']??null;$price=$input['priceCents']??null;
@@ -88,7 +88,7 @@ final class MarketplaceListingTransfers
             throw new \InvalidArgumentException('Stok kartını, güncellenecek değerleri ve gönderim onayını kontrol edin.');
         }
         if(!$this->installed())self::install($this->db);
-        return TransactionRetry::run($this->db,function()use($company,$card,$id,$quantity,$price,$changes,$actor){
+        return TransactionRetry::run($this->db,function()use($company,$card,$id,$quantity,$price,$changes,$actor,$sharedStock){
             $this->db->one('SELECT id FROM companies WHERE id=?'.$this->db->lock(),[$company]);
             Security::admin($actor);
             if(!MarketplaceStockJob::allowed($this->db,MarketplaceStockPilot::load(),$company))throw new \DomainException('Bu mağazada pazaryeri stok yönetimi kapalı.');
@@ -113,6 +113,7 @@ final class MarketplaceListingTransfers
                 foreach($plan['lines'] as &$line)if(!isset($changes[$line['provider']]))$line['state']='skipped';
                 unset($line);
             }
+            if($sharedStock!==null)$plan=(new ProductStockRebase($this->db))->prepare($company,$card,$plan,$sharedStock);
             // Pazarama is manual and must be explicitly selected in the per-channel form.
             if($changes===null&&isset($plan['targets']['Pazarama'])){
                 unset($plan['targets']['Pazarama']);

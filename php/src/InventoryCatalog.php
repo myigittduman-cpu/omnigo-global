@@ -94,6 +94,7 @@ final class InventoryCatalog
             $json=json_encode($evidence,JSON_THROW_ON_ERROR);
             if($old)$this->db->run('UPDATE inventory_listings SET product_key=?,sku=?,evidence=?,source_quantity=?,observed_at=? WHERE company_id=? AND provider=? AND listing_key=?',[$key,$sku,$json,$quantity,$now,$company,$provider,$source]);
             else $this->db->run('INSERT INTO inventory_listings(company_id,provider,listing_key,remote_id,product_key,sku,evidence,source_quantity,observed_at) VALUES(?,?,?,?,?,?,?,?,?)',[$company,$provider,$source,$listing['id'],$key,$sku,$json,$quantity,$now]);
+            (new ProductStockRebase($this->db))->observe($company,$key,$provider,$listing['id'],$sku,$quantity);
             return $key;
         };
         return $this->db->pdo->inTransaction()?$write():$this->db->transaction($write);

@@ -22,6 +22,10 @@ final class InventoryProductStock
     {
         $this->authorize($company,$user);
         if(!in_array($input['mode']??null,['set','initialize'],true))throw new \InvalidArgumentException('Ürün kartından yalnız güncel stok adedi kaydedilebilir.');
+        if(MarketplaceStockJob::allowed($this->db,MarketplaceStockPilot::load(),$company)){
+            if(!is_int($input['amount']??null)||$input['amount']<0)throw new \InvalidArgumentException('Pazaryerine gönderilecek stok negatif olamaz.');
+            if(is_string($input['productKey']??null)&&is_string($input['requestId']??null))(new ProductStockRebase($this->db))->requireReady($company,$input['productKey'],$input['requestId']);
+        }
         $command=(new InventoryCommands($this->db))->submit($company,$input,(int)$user['id']);
         if($command['state']==='pending')$command=(new InventoryCommandCompletion($this->db))->finish($company,$command['requestId']);
         $response=$this->status($company,$command['requestId'],$user);

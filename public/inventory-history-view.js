@@ -1,7 +1,7 @@
 import {esc} from './ui.js';
 import {marketplaceHistoryCell} from './inventory-marketplace-history.js';
 
-const names={initialize:'Başlangıç mağaza stoğu',manual_create:'Manuel ürün oluşturma',store_sale:'Mağaza satışı',store_return:'Mağaza satış iadesi',set:'Mağaza / depo stok güncellemesi',add:'Stok girişi',subtract:'Stok düzeltmesi',order_sale:'Sipariş hareketi',order_restore:'İptal / iade hareketi',horoz_initialize:'Başlangıç ortak stok',horoz_set:'Ortak stok güncellemesi',horoz_add:'Ortak stok girişi',horoz_subtract:'Ortak stok düzeltmesi',horoz_sale:'Mağaza satışı · Ortak stok',horoz_return:'Mağaza satış iadesi · Ortak stok'};
+const names={initialize:'Başlangıç mağaza stoğu',manual_create:'Manuel ürün oluşturma',store_sale:'Mağaza satışı',store_return:'Mağaza satış iadesi',set:'Mağaza / depo stok güncellemesi',add:'Stok girişi',subtract:'Stok düzeltmesi',order_sale:'Sipariş hareketi',order_restore:'İptal / iade hareketi',horoz_publication:'Pazaryeri ortak stok doğrulaması',horoz_initialize:'Başlangıç ortak stok',horoz_set:'Ortak stok güncellemesi',horoz_add:'Ortak stok girişi',horoz_subtract:'Ortak stok düzeltmesi',horoz_sale:'Mağaza satışı · Ortak stok',horoz_return:'Mağaza satış iadesi · Ortak stok'};
 const count=value=>value==null?'—':Number(value).toLocaleString('tr-TR');
 const date=value=>new Date(value).toLocaleString('tr-TR',{timeZone:'Europe/Istanbul'});
 
