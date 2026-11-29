@@ -20,9 +20,12 @@ export function productInformation(data){
  ${caps.viewSales?`<section class="product-workspace-sales"><h4>Satış özeti</h4>${inventorySalesDetails(item)}</section>`:''}`;
 }
 export function productPriceSummary(data){
- const {item,settings,capabilities:caps}=data;
- return `<dl class="product-workspace-facts"><div><dt>${settings.mode==='horoz'?'Ortak stok':'Toplam stok'}</dt><dd>${count(settings.mode==='horoz'?item.quantity:item.totalQuantity)} adet</dd></div>
- ${caps.viewPurchasePrice?`<div><dt>Ortak alış fiyatı</dt><dd ${caps.editPurchasePrice&&!item.removed?'data-product-purchase':'data-product-cost'}>${(item.purchaseGrossCents??item.purchasePriceCents)==null?'—':money(item.purchaseGrossCents??item.purchasePriceCents)}</dd></div>`:''}</dl>`;
+ const {item,settings,capabilities:caps}=data,shared=settings.mode==='horoz',manual=settings.mode!=='marketplace';
+ const quantity=shared?item.quantity:manual?item.storeQuantity:item.totalQuantity;
+ const editable=caps.editStock&&manual&&!item.removed&&!item.pending;
+ return `<dl class="product-workspace-facts"><div><dt>${shared?'Ortak stok':manual?'Mağaza stoğu':'Toplam stok'}</dt><dd ${editable?'data-product-stock':''}>${count(quantity)} adet</dd></div>
+ ${caps.viewPurchasePrice?`<div><dt>Ortak alış fiyatı</dt><dd ${caps.editPurchasePrice&&!item.removed?'data-product-purchase':'data-product-cost'}>${(item.purchaseGrossCents??item.purchasePriceCents)==null?'—':money(item.purchaseGrossCents??item.purchasePriceCents)}</dd></div>`:''}
+ ${settings.mode==='both'?`<div><dt>Toplam stok</dt><dd data-product-total>${count(item.totalQuantity)} adet</dd></div>`:''}</dl>`;
 }
 export function productReadOnlyPrices(data){
  const {item,capabilities:caps}=data,stocks=item.marketplaceStocks||[];

@@ -1,0 +1,42 @@
+<?php
+declare(strict_types=1);
+namespace Omnigo;
+
+/** Ürün kartının sayım girişi mevcut kalıcı stok komutunu kullanır. */
+final class InventoryProductStock
+{
+    public function __construct(private Database $db){}
+    private function authorize(int $company,array $user):void
+    {
+        Security::admin($user);
+        (new CustomerPermissions($this->db,$company))->require($user,'inventory','editStock');
+    }
+    public static function requireSaleCommand(array $input,array $user):void
+    {
+        if(InventoryPermissionPolicy::commandAction($input)==='editStock'){
+            Security::admin($user);
+            Http::fail(409,'Stok adedini ürün kartının Fiyat / Stok bölümünden düzenleyin.');
+        }
+    }
+    public function save(int $company,array $input,array $user):array
+    {
+        $this->authorize($company,$user);
+        if(!in_array($input['mode']??null,['set','initialize'],true))throw new \InvalidArgumentException('Ürün kartından yalnız güncel stok adedi kaydedilebilir.');
+        $command=(new InventoryCommands($this->db))->submit($company,$input,(int)$user['id']);
+        if($command['state']==='pending')$command=(new InventoryCommandCompletion($this->db))->finish($company,$command['requestId']);
+        return $this->status($company,$command['requestId'],$user);
+    }
+    public function status(int $company,mixed $request,array $user):array
+    {
+        $this->authorize($company,$user);
+        if(!is_string($request)||!preg_match('/^[a-zA-Z0-9-]{16,80}$/D',$request))throw new \InvalidArgumentException('Stok işlem kimliğini kontrol edin.');
+        $row=$this->db->one('SELECT product_key,mode,state,result FROM inventory_commands WHERE company_id=? AND request_id=?',[$company,$request]);
+        if(!$row||!in_array($row['mode'],['set','initialize'],true))throw new \OutOfBoundsException('Ürün kartı stok kaydı bulunamadı.');
+        $response=['requestId'=>$request,'state'=>$row['state'],'result'=>$row['result']?json_decode($row['result'],true,32,JSON_THROW_ON_ERROR):null];
+        if($row['state']==='done'){
+            $item=(new InventoryRead($this->db))->productDetail($company,$row['product_key'],null,true)['items'][0];
+            $response['stock']=array_intersect_key($item,array_flip(['quantity','storeQuantity','totalQuantity','version','sourceVersion','updated','pending']));
+        }
+        return $response;
+    }
+}

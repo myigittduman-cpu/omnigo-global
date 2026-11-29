@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {productInformation,productReadOnlyPrices,productWorkspaceShell} from '../public/product-workspace-view.js';
+import {productInformation,productReadOnlyPrices,productWorkspaceShell,productPriceSummary} from '../public/product-workspace-view.js';
 import {productTransferResults} from '../public/product-transfer-panel.js';
 
 const item={key:'a'.repeat(64),title:'Tam <ürün> adı',sku:'SKU&1',barcode:'123',quantity:7,totalQuantity:7,updated:'2026-11-29T00:00:00Z',marketplaceStocks:[{provider:'n11',sku:'SKU&1',quantity:0,offerPriceCents:123456,health:'current',saleActive:false}]};
@@ -27,4 +27,13 @@ test('salt okunur fiyat görünümü maliyet ve satış iznini ayrı tutar',()=>
 test('aktarımı olmayan ürün başarı olarak gösterilmez',()=>{
  assert.match(productTransferResults({requestId:null,done:true,lines:[]}),/kayıtlı bir stok\/fiyat gönderimi bulunmuyor/);
  const pending=productTransferResults({requestId:'R1',done:false,lines:[{provider:'n11',state:'queued'}]});assert.match(pending,/doğrulanıyor/);assert.doesNotMatch(pending,/doğrulandı/);
+});
+
+test('stok sayımı yalnız izinli, görünür ve elle sayım destekleyen ürün kartında açılır',()=>{
+ const rights={...base,capabilities:{editStock:true}};
+ assert.match(productPriceSummary(rights),/data-product-stock/);
+ for(const item of [{...base.item,removed:true},{...base.item,pending:true}])assert.doesNotMatch(productPriceSummary({...rights,item}),/data-product-stock/);
+ assert.doesNotMatch(productPriceSummary({...rights,settings:{mode:'marketplace'}}),/data-product-stock/);
+ assert.doesNotMatch(productPriceSummary(base),/data-product-stock/);
+ assert.match(productPriceSummary({...rights,item:{...item,storeQuantity:3,totalQuantity:10},settings:{mode:'both'}}),/Mağaza stoğu[\s\S]*3 adet[\s\S]*Toplam stok[\s\S]*10 adet/);
 });

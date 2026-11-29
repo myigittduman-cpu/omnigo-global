@@ -5,6 +5,7 @@ import {productWorkspaceShell,productInformation,productReadOnlyPrices,productWo
 import {mountListingEditor} from './marketplace-listing-editor.js';
 import {mountProductHistory} from './product-history-panel.js';
 import {mountProductTransfers} from './product-transfer-panel.js';
+import {mountProductStockField} from './product-stock-field.js';
 import {mountProductPurchaseField,mountProductLocalFields} from './product-price-fields.js';
 
 export function openProductWorkspace(item,{company,current,onClose=()=>{},initialTab='prices'}){
@@ -12,6 +13,7 @@ export function openProductWorkspace(item,{company,current,onClose=()=>{},initia
  const panels=dialog.querySelector('.product-workspace-panels'),controller=new AbortController();
  const alive=()=>current()&&dialog.open&&dialog.contains(panels)&&!controller.signal.aborted;
  const buttons=[...dialog.querySelectorAll('[data-product-tab]')],views=new Map([...panels.children].map(panel=>[panel.dataset.productPanel,panel]));
+ function stockSaved(stock){Object.assign(data.item,stock);changed=true;const total=panels.querySelector('[data-product-total]');if(total)total.textContent=(stock.totalQuantity==null?'—':stock.totalQuantity.toLocaleString('tr-TR'))+' adet';views.get('information').innerHTML=productInformation(data);history?.dispose();history=null;}
  let data,active='prices',editor,history,transfers,changed=false,priceFields=[];
  function select(key,focus=false){
   const button=buttons.find(el=>el.dataset.productTab===key);
@@ -24,11 +26,13 @@ export function openProductWorkspace(item,{company,current,onClose=()=>{},initia
   panels.scrollTop=Number(views.get(key).dataset.scroll||0);
   if(key==='prices'&&!views.get(key).dataset.ready){
    const panel=views.get(key);panel.dataset.ready='true';
-   if(data.marketplaceEditing)editor=mountListingEditor(panel,data.item,{company,current:alive});
+   if(data.marketplaceEditing)editor=mountListingEditor(panel,data.item,{company,current:alive,settings:data.settings,capabilities:data.capabilities,onStockSaved:stockSaved});
    else{
     panel.innerHTML=productReadOnlyPrices(data);
     const purchase=panel.querySelector('[data-product-purchase]');
     const options={company,current:alive,onSaved:()=>{changed=true;}};
+    const stock=panel.querySelector('[data-product-stock]');
+    if(stock)priceFields.push(mountProductStockField(stock,data.item,{company,current:alive,settings:data.settings,onSaved:stockSaved}));
     if(purchase)priceFields.push(mountProductPurchaseField(purchase,data.item,options));
     priceFields.push(...mountProductLocalFields(panel,data.item,options));
    }
@@ -53,7 +57,7 @@ export function openProductWorkspace(item,{company,current,onClose=()=>{},initia
  dialog.addEventListener('omnigo-dialog-dismiss',event=>{
   if(editor?.submitting()||priceFields.some(field=>field.busy()))event.preventDefault();
  });
- dialog.addEventListener('close',()=>{controller.abort();history?.dispose();transfers?.dispose();editor?.dispose();onClose(changed||editor?.hasChanges?.()===true);},{once:true});
+ dialog.addEventListener('close',()=>{controller.abort();history?.dispose();transfers?.dispose();editor?.dispose();priceFields.forEach(field=>field.dispose?.());onClose(changed||editor?.hasChanges?.()===true);},{once:true});
  async function load(){
   try{
    const response=await api('/inventory/product?'+new URLSearchParams({company,productKey:item.cardKey??item.key}),'GET',undefined,{signal:controller.signal});

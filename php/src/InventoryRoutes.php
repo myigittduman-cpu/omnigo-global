@@ -7,12 +7,18 @@ final class InventoryRoutes
     public function __construct(private Database $db,private Security $security){}
     public function handle(string $path,string $method,array $user):void
     {
-        if(!preg_match('#^/api/inventory(?:/(commands|history|product|products|matching|start|visibility|image|purchase-price|price-preview|local-price))?$#D',$path,$match))return;
+        if(!preg_match('#^/api/inventory(?:/(commands|history|product|products|matching|start|visibility|image|purchase-price|price-preview|local-price|product-stock))?$#D',$path,$match))return;
         $maintenance=dirname(__DIR__).'/storage/inventory-engine-maintenance.flag';
         if($method!=='GET'&&is_file($maintenance)&&filemtime($maintenance)>time()-300)Http::fail(503,'Stok altyapısı kısa süreli bakımda. Girdiğiniz bilgileri koruyup birazdan yeniden deneyin.');
         $company=$this->security->company($user,$_GET['company']??null);
         $policy=new CustomerPermissions($this->db,$company);$policy->require($user,'inventory');
         try{
+            if(($match[1]??'')==='product-stock'){
+                $stock=new InventoryProductStock($this->db);
+                if($method==='POST')Http::json($stock->save($company,Http::body(),$user));
+                if($method==='GET')Http::json($stock->status($company,$_GET['requestId']??null,$user));
+                Http::fail(405,'Bu stok işlemi desteklenmiyor.');
+            }
             if(($match[1]??'')==='local-price'){
                 Security::admin($user);
                 if($method==='POST')Http::json((new InventoryLocalPrices($this->db))->save($company,Http::body(),$user));
@@ -73,7 +79,7 @@ final class InventoryRoutes
             }
             if(($match[1]??'')==='commands'){
                 if($method==='POST'){
-                    $input=Http::body();$policy->require($user,'inventory',InventoryPermissionPolicy::commandAction($input));
+                    $input=Http::body();InventoryProductStock::requireSaleCommand($input,$user);$policy->require($user,'inventory',InventoryPermissionPolicy::commandAction($input));
                     if(($input['mode']??'')==='store_return')$policy->require($user,'visibility','viewReturns');
                     $result=(new InventoryCommands($this->db))->submit($company,$input,(int)$user['id']);
                     if($result['state']==='pending')$result=(new InventoryCommandCompletion($this->db))->finish($company,$result['requestId']);

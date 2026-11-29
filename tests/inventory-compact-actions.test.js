@@ -7,7 +7,7 @@ import {persistentInventoryErrors,inventoryErrorSources} from '../public/invento
 test('Silme satırda tekrarlanmaz; mağaza satışı yalnız sayımdan sonra açılır',()=>{
  const item={key:'one',storeQuantity:null,marketplaceStocks:[{}]};
  const html=inventoryRowActions(item,true,{store:true,online:true});
- assert.equal((html.match(/<button/g)||[]).length,6);
+ assert.equal((html.match(/<button/g)||[]).length,5);
  assert.match(html,/data-product-open="one"/);
  assert.doesNotMatch(html,/stock-remove|Tablodan sil/);
  assert.match(html,/data-store-sale="one" disabled/);

@@ -25,9 +25,10 @@ test('Alış fiyatı salt okunur olabilir; düzenleme yalnız kendi ürün anaht
  assert.match(render(grants(['view','viewPurchasePrice','editPurchasePrice'])),/data-purchase-price="product-7"/);
 });
 test('Her stok işlemi yalnız kendi izniyle açılır; pazaryeri modelinde manuel yazma düğmesi oluşmaz',()=>{
- for(const [action,selector] of [['viewMovements','data-stock-history'],['viewSales','data-stock-sales'],['viewMarketplaceStocks','data-stock-sources'],['editStock','data-stock-edit'],['recordStoreSale','data-store-sale']]){
+ for(const [action,selector] of [['viewMovements','data-stock-history'],['viewSales','data-stock-sales'],['viewMarketplaceStocks','data-stock-sources'],['recordStoreSale','data-store-sale']]){
   const html=render(grants(['view',action]));assert.ok(html.includes(selector),action);
   for(const other of ['data-stock-edit','data-store-sale','data-stock-sales','data-stock-sources','data-stock-history'])if(other!==selector)assert(!html.includes(other),`${action}: ${other}`);
  }
+ assert.doesNotMatch(render(grants(['view','editStock'])),/data-stock-edit|Stoğu düzenle/);
  const online=render(grants(inventoryActions),'marketplace');assert.doesNotMatch(online,/data-stock-edit|data-store-sale|data-manual-add|data-stock-bulk/);
 });

@@ -6,7 +6,7 @@ import {latestPageRead} from './latest-page-read.js';
 import {paintContent} from './content-paint.js';
 import {pageSnapshot} from './workspace-page-cache.js';
 import {inventoryPageSize} from './inventory-pagination.js';
-import {inventoryStockForm,stockPreview,parseStockAmount,marketplaceStockAmount} from './inventory-stock-form.js';
+import {inventoryStockForm,stockPreview,parseStockAmount} from './inventory-stock-form.js';
 import {openInventoryHistory} from './inventory-history.js';
 import {bindLiveSearch} from './live-search.js';
 import {openInventorySalesDetails} from './inventory-sales-details.js';
@@ -83,7 +83,7 @@ export function bindInventory(app,state){
   if(button.hasAttribute('data-manual-add')){openManualProduct({endpoint,current,refresh,providers:model.data.providers,online:model.data.settings.mode!=='store',horoz:model.data.settings.mode==='horoz'});return;}
   if(button.hasAttribute('data-pending-product')){const pending=model.data?.pendingProducts?.find(x=>x.key===button.dataset.pendingProduct);if(pending){model.query=pending.sku||pending.title;model.filter='all';model.provider='';model.category='';model.page=0;void refresh();}return;}
   if(button.hasAttribute('data-inventory-page')){if(model.busy||button.disabled)return;model.page=Number(button.dataset.inventoryPage);void refresh({scrollToTable:true});return;}
-  const key=button.dataset.channelPrice||button.dataset.marketplaceStock||button.dataset.purchasePrice||button.dataset.stockSales||button.dataset.stockSources||button.dataset.stockImage||button.dataset.stockRemove||button.dataset.stockRestore||button.dataset.storeSale||button.dataset.stockEdit||button.dataset.stockHistory||button.dataset.stockMatching,item=model.data?.items.find(x=>x.key===key);if(!item)return;
+  const key=button.dataset.channelPrice||button.dataset.marketplaceStock||button.dataset.purchasePrice||button.dataset.stockSales||button.dataset.stockSources||button.dataset.stockImage||button.dataset.stockRemove||button.dataset.stockRestore||button.dataset.storeSale||button.dataset.stockHistory||button.dataset.stockMatching,item=model.data?.items.find(x=>x.key===key);if(!item)return;
   if(button.hasAttribute('data-channel-price')){if(current()&&model.data?.channelPricePreview&&permissions().editPurchasePrice&&!item.removed)void openInventoryChannelPrice(item,{endpoint,current});return;}
   if(button.hasAttribute('data-marketplace-stock')){if(model.admin&&model.data?.marketplaceManagement)openMarketplaceStock(item,{endpoint,current,refresh});return;}
   if(button.hasAttribute('data-purchase-price')){
@@ -103,7 +103,7 @@ export function bindInventory(app,state){
   if(button.hasAttribute('data-stock-sources')){if(!permissions().viewMarketplaceStocks)return;openMarketplaceStockDetails(item);return;}
   if(button.hasAttribute('data-stock-image')){openInventoryImage(item,{admin:model.admin,endpoint,current,refresh});return;}
   if(button.hasAttribute('data-stock-remove')||button.hasAttribute('data-stock-restore')){void visibility(item,button.hasAttribute('data-stock-restore')?'restore':'remove');return;}
-  if(button.hasAttribute('data-store-sale'))edit(item,true);else if(button.hasAttribute('data-stock-edit'))edit(item);else if(button.hasAttribute('data-stock-matching'))openProductMatching(item,{endpoint,current,refresh,providers:model.data.providers});else if(permissions().viewMovements)openInventoryHistory({item,endpoint,current});
+  if(button.hasAttribute('data-store-sale'))recordSale(item);else if(button.hasAttribute('data-stock-matching'))openProductMatching(item,{endpoint,current,refresh,providers:model.data.providers});else if(permissions().viewMovements)openInventoryHistory({item,endpoint,current});
  });
  async function visibility(selection,action){
   const items=Array.isArray(selection)?selection:[selection];
@@ -125,16 +125,16 @@ export function bindInventory(app,state){
   if(!model.error)await refresh();
  }
  // A form is bound to the tenant captured when it was opened; navigation cannot reassign its writes.
- function edit(item,storeSale=false){
-  if(!permissions()[storeSale?'recordStoreSale':'editStock'])return;
-  const first=item.quantity===null,horoz=model.data.settings.mode==='horoz';
-  const title=storeSale?'Mağaza satışı kaydet':horoz?'Ortak stoğu düzenle':first?'Mağaza stoğu gir':'Mağaza stoğunu düzenle';
+ function recordSale(item){
+  const storeSale=true;
+  if(!permissions().recordStoreSale)return;
+  const horoz=model.data.settings.mode==='horoz';
+  const title='Mağaza satışı kaydet';
   const dialog=openDialog(title,inventoryStockForm(item,storeSale,{horoz,canReturn:model.admin}),{className:'inventory-dialog'});
   const form=dialog.querySelector('[data-stock-form]'),message=form.querySelector('[data-stock-result]');let busy=false,requestId=crypto.randomUUID();
   form.noValidate=true;
   const preview=()=>{form.querySelector('[data-stock-preview]').textContent=stockPreview(item,form.elements.amount.value,storeSale,{horoz,mode:form.elements.mode.value});};
   form.elements.amount.oninput=preview;form.elements.mode.onchange=preview;
-  form.querySelector('[data-stock-use-marketplace]')?.addEventListener('click',()=>{const amount=marketplaceStockAmount(item);if(amount===null||busy)return;form.elements.amount.value=String(amount);preview();form.elements.amount.focus({preventScroll:true});});
   form.onsubmit=async event=>{event.preventDefault();if(busy||!current())return false;busy=true;form.querySelector('.form-error').textContent='';const button=form.querySelector('[type=submit]');button.disabled=true;try{const amount=parseStockAmount(form.elements.amount.value,storeSale);const result=await api(endpoint('/commands'),'POST',{productKey:item.key,requestId,version:item.version,mode:form.elements.mode.value,amount,...(horoz?{sourceVersion:item.sourceVersion}:{})});if(!current()||!dialog.open)return;if(result.state==='done'){form.reset();dialog.close();toast('Bilgileriniz kaydedildi.');await refresh();return true;}if(result.state==='failed')throw new Error(result.result?.error||'Stok kaydı tamamlanamadı.');message.textContent='Stok kaydı sıraya alındı. Sunucu kaydı tamamlayacak.';form.querySelectorAll('input,select,button').forEach(x=>x.disabled=true);await refresh();void poll(result.requestId,dialog,message,form);}catch(error){form.querySelector('.form-error').textContent=error.message;button.disabled=false;return false;}finally{busy=false;}};
  }
  async function poll(requestId,dialog,message,form){
