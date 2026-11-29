@@ -21,7 +21,7 @@ final class InventoryRoutes
             }
             if(($match[1]??'')==='local-price'){
                 Security::admin($user);
-                if($method==='POST')Http::json((new InventoryLocalPrices($this->db))->save($company,Http::body(),$user));
+                if($method==='POST')Http::fail(409,'Satış fiyatını güncel ürün kartından pazaryerine göndererek kaydedin.');
                 Http::fail(405,'Bu fiyat işlemi desteklenmiyor.');
             }
             if(($match[1]??'')==='product'&&$method==='GET'){

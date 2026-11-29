@@ -48,13 +48,6 @@ function serviceList(services={},prefix){
  return i18nHtml`<li data-service="${esc(key)}"><div class="health-detail-heading">${heading}</div></li>`;
  }).join('')}</ul>`;
 }
-function marketplaceStatus(items){
- return i18nHtml`<section class="report-panel marketplace-status"><div class="report-section-title"><h2>Pazaryerlerinin durumu</h2><span>Bu ay</span></div>
-  <div class="table-scroll"><table class="corporate-table"><thead><tr><th scope="col">Pazaryeri</th><th scope="col">Mağaza durumu</th><th scope="col">Sonraki sipariş kontrolü</th><th scope="col">İptaller Sonrası Ciro</th></tr></thead>
-  <tbody>${items.map(item=>i18nHtml`<tr><th scope="row">${platform(item.channel)}</th><td>${i18nT(item.active?'Aktif':'Pasif')}</td>
-  <td>${timestamp(item.nextRunAt)}</td><td>${Number.isSafeInteger(item.salesTurnoverCents)?money(item.salesTurnoverCents):'—'}</td></tr>`).join('')}</tbody></table></div>
- </section>`;
-}
 function reconciliationStatus(value,prefix){
  if(!value)return '';
  const status=value.state==='healthy'?i18nT('Kayıtlar eşleşiyor'):value.state==='issue'?i18nT('Fark bulundu'):i18nT('Tamamlanmış kontrol bekleniyor');
@@ -77,6 +70,6 @@ export function healthResult(report,search=''){
    <div><dt>Veri başlangıcı</dt><dd>${timestamp(i.coverageFrom)}</dd></div></dl>
    ${serviceList(i.services,i.companyId+"-"+i.channel+"-")}${reconciliationStatus(i.reconciliation,i.companyId+"-"+i.channel+"-")}
   </article>`).join('')}</div>
-  ${marketplaceStatus(items)}`;
+  `;
 }
 

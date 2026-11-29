@@ -24,7 +24,12 @@ final class InventoryProductStock
         if(!in_array($input['mode']??null,['set','initialize'],true))throw new \InvalidArgumentException('Ürün kartından yalnız güncel stok adedi kaydedilebilir.');
         $command=(new InventoryCommands($this->db))->submit($company,$input,(int)$user['id']);
         if($command['state']==='pending')$command=(new InventoryCommandCompletion($this->db))->finish($company,$command['requestId']);
-        return $this->status($company,$command['requestId'],$user);
+        $response=$this->status($company,$command['requestId'],$user);
+        if($response['state']==='done'&&MarketplaceStockJob::allowed($this->db,MarketplaceStockPilot::load(),$company)){
+            try{$response['marketplaceTransfer']=(new ProductStockTransfer($this->db))->submit($company,$input,$user);}
+            catch(\DomainException|\InvalidArgumentException|\OutOfBoundsException $error){$response['marketplaceTransferError']=$error->getMessage();}
+        }
+        return $response;
     }
     public function status(int $company,mixed $request,array $user):array
     {

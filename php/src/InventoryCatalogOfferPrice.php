@@ -12,12 +12,22 @@ final class InventoryCatalogOfferPrice
         $value = match ($provider) {
             'n11', 'pazarama' => $row['salePrice'] ?? null,
             'idefix', 'hepsiburada', 'koctas' => $row['price'] ?? null,
-            'pttavm' => empty($row['iskonto']) || (is_numeric($row['iskonto']) && (float)$row['iskonto'] === 0.0)
-                ? ($row['kdVli'] ?? null) : null,
+            'pttavm' => self::pttavm($row),
             default => null,
         };
         if (!is_numeric($value)) return null;
         $cents = round((float)$value * 100);
         return $cents > 0 && $cents <= 100000000000 ? (int)$cents : null;
+    }
+    private static function pttavm(array $row): mixed
+    {
+        if(!empty($row['iskonto'])&&(!is_numeric($row['iskonto'])||(float)$row['iskonto']!==0.0))return null;
+        $gross=$row['kdVli']??null;
+        if(is_numeric($gross)&&(float)$gross>0)return $gross;
+        if($gross!==null&&(!is_numeric($gross)||(float)$gross!==0.0))return null;
+        $net=$row['kdVsiz']??null;$vat=$row['kdvOran']??null;
+        if(!is_numeric($net)||(float)$net<=0||!is_numeric($vat)||(float)$vat<0||(float)$vat>100)return null;
+        // Kaynak KDV hariç fiyat üç ondalıklı olabilir; yalnız son tutar kuruşa yuvarlanır.
+        return (float)$net*(1+(float)$vat/100);
     }
 }

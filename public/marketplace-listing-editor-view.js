@@ -3,7 +3,7 @@ import {displayMoneyAmount} from './money-value.js';
 
 const providers=['Hepsiburada','n11','idefix','PTT AVM','Pazarama','Koçtaş','Trendyol'];
 const descriptions={
- loading:'Kontrol ediliyor',waiting:'Sırası bekleniyor',sending:'Aktarılıyor',skipped:'Gönderim seçilmedi',
+ unsupported:'Stok ve fiyat gönderimi desteklenmiyor',loading:'Kontrol ediliyor',waiting:'Sırası bekleniyor',sending:'Aktarılıyor',skipped:'Gönderim seçilmedi',
  queued:'Sırada',accepted:'Onay bekleniyor',checking:'Doğrulanıyor',succeeded:'Doğrulandı',
  failed:'Aktarılamadı',uncertain:'Sonuç doğrulanamadı',missing:'Aktif ilan bulunamadı',
  unverified:'Katalog güncelliği doğrulanamadı',ineligible:'İlan güncellemeye uygun değil',unconnected:'Pazaryeri bağlantısı yok',
@@ -29,6 +29,20 @@ function listingInput(line,field,label,value){
  if(!editable)return esc(missing);
  return `<input type="text" name="${field}-${esc(line.provider)}" data-listing-field="${field}" ${field==='priceCents'?'data-money-input data-try-prefix':''} inputmode="${field==='quantity'?'numeric':'decimal'}"
   autocomplete="off" aria-label="${esc(line.provider+' '+label)}" value="${esc(value)}" placeholder="—">`;
+}
+
+function remoteControl(line,field,label,value){
+ if(line.state!=='waiting')return '<span class="form-help">Gönderim kullanılamıyor</span>';
+ return '<div class="product-price-entry listing-remote-control">'+listingInput(line,field,label,value)+'<button type="button" class="btn" data-listing-save="'+field+'" disabled>Kaydet</button><button type="button" class="btn secondary" data-listing-reset="'+field+'" disabled>Vazgeç</button></div>';
+}
+export function listingEditorLines(lines=[],purchasePriceCents=null){
+ const byProvider=new Map(lines.map(line=>[line.provider,line]));
+ return providers.map(provider=>{
+  const line=byProvider.get(provider)??{provider,state:'loading'};
+  const writable=['Hepsiburada','n11','Trendyol','Pazarama'].includes(provider);
+  const display={...line,state:!writable&&!['loading','unconnected'].includes(line.state)?'unsupported':line.state};
+  return `<tr class="listing-transfer-line" data-channel="${esc(provider)}" data-state="${esc(display.state)}"><th scope="row">${platform(provider)}</th><td data-listing-cost>${esc(displayMoneyAmount(purchasePriceCents)||'—')}</td><td>${esc(displayMoneyAmount(line.priceCents)||'—')}</td><td>${remoteControl(display,'priceCents','satış fiyatı',displayMoneyAmount(line.priceCents))}</td><td>${Number.isSafeInteger(line.quantity)?line.quantity:'—'}</td><td class="listing-remote-stock">${remoteControl(display,'quantity','stok adedi',Number.isSafeInteger(line.quantity)?String(line.quantity):'')}</td><td data-listing-state>${listingTransferStatus(display)}</td></tr>`;
+ }).join('');
 }
 
 export function listingTransferLines(lines=[],purchasePriceCents=null,{localProviders}={}){

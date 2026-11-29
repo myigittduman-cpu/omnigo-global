@@ -1,3 +1,4 @@
+import {overviewMarketplaceShell,bindOverviewMarketplaceStatus} from './overview-marketplace-status.js';
 import {turnoverMoney,rawTurnoverMoney,salesTurnoverVisible,customerTurnover} from './sales-turnover.js';
 import {html,t} from './i18n.js';
 import {esc,money} from './ui.js';
@@ -25,7 +26,7 @@ export function overviewSections(state,{summary,sales,header=''}){
  const selected=state.overviewSections?.company===state.company?state.overviewSections.tab:'summary';
  const active=Object.hasOwn(sections,selected)?selected:Object.keys(sections)[0];
  const tabs=Object.entries(sections).map(([key,label])=>html`<button class="btn" type="button" role="tab" id="overview-tab-${key}" data-overview-tab="${key}" aria-selected="${active===key}" aria-controls="overview-panel-${key}" tabindex="${active===key?0:-1}">${t(label)}${key==='attention'?'<span class="attention-count" data-attention-count hidden></span>':''}</button>`).join('');
- const contents={summary:()=>summary,sales:()=>sales,top:()=>topShell(state),attention:()=>attentionShell(state),work:()=>customerWorkContent(state,{inTab:true})};
+ const contents={summary:()=>(state.user?.role==='admin'?overviewMarketplaceShell(state):'')+summary,sales:()=>sales,top:()=>topShell(state),attention:()=>attentionShell(state),work:()=>customerWorkContent(state,{inTab:true})};
  const panels=Object.keys(sections).map(key=>html`<div id="overview-panel-${key}" role="tabpanel" aria-labelledby="overview-tab-${key}" ${key===active?'':'hidden'}>${contents[key]()}</div>`).join('');
  return html`<section class="overview-sections" data-overview-sections>${header}<nav class="overview-section-tabs ${state.user?.role==='admin'?'overview-section-tabs--admin':usesCustomerOverviewTabs(state)?'overview-section-tabs--customer':''}" role="tablist" aria-label="Genel bakış bölümleri">${tabs}</nav>${panels}</section>`;
 }
@@ -41,6 +42,7 @@ export function overviewTopResult(data){
  return (data.notes||[]).map(note=>html`<p class="sales-warning">${esc(note)}</p>`).join('')+(rows.length?html`<div class="table-scroll"><table class="overview-top-table"><thead><tr><th>Sıra</th><th>Ürün / stok kodu</th><th>Pazaryerleri</th><th>${t(raw?'Satış adedi':'Net satış adedi')}</th>${amounts?html`<th>${t(adjusted?'İptal sonrası ciro':'Satış tutarı')}</th>`:''}${after?html`<th>İptaller Sonrası Ciro</th>`:''}</tr></thead><tbody>${rows.map(p=>html`<tr><td>${p.rank}</td><td><div class="sales-product-name">${productImage(p)}<div><strong>${esc(p.title)}</strong><small>${esc(p.sku)}</small></div></div></td><td>${esc(p.channels.join(', '))}</td><td>${p.netQuantity}</td>${amounts?html`<td>${raw?rawTurnoverMoney(p):turnoverMoney(p)}</td>`:''}${after?html`<td>${p.salesTurnoverCents===null?t('Bekleniyor'):money(p.salesTurnoverCents)}</td>`:''}</tr>`).join('')}</tbody></table></div>`:html`<p class="sales-blank">Seçili aralıkta satış adedi doğrulanmış ürün bulunmuyor.</p>`);
 }
 export function bindOverviewSections(root,state,options={}){
+ bindOverviewMarketplaceStatus(root,state);
  bindAttentionCenter(root,state,options);
  const sections=overviewSectionOptions(state);
  const workspace=root.querySelector('[data-overview-sections]');if(!workspace)return;

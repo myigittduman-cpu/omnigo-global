@@ -6,7 +6,7 @@ import {adminCanOpenHiddenPage} from '../public/admin-hidden-menus.js';
 import {workspaceNavigation} from '../public/workspace-navigation.js';
 import {stockListingPages,stockListingRows,stockProviderOptions} from '../public/marketplace-stock-list-view.js';
 import {changedListingValues} from '../public/marketplace-listing-edits.js';
-import {listingTransferLines,listingTransferStatus} from '../public/marketplace-listing-editor-view.js';
+import {listingTransferLines,listingEditorLines,listingTransferStatus} from '../public/marketplace-listing-editor-view.js';
 import {stockSettingsReports} from '../public/marketplace-stock-settings.js';
 import {stockChangeBody,stockRecheckState} from '../public/marketplace-stock-list-action.js';
 
@@ -101,3 +101,5 @@ test('Tek hedefin tutarlı istek kimliği, sıfır dahil geçerli stok ve kaynak
  for(const raw of ['','  ','x','-1','1.5','1e2','8','100000001'])assert.equal(stockChangeBody(target,raw,'id'),null);
  assert.equal(stockChangeBody({...target,quantity:null},'1','id'),null);
 });
+
+test('ürün bazlı stok ve satış fiyatı aynı pazaryerinin canlı alanlarıdır',()=>{const view=listingEditorLines([{provider:'n11',state:'waiting',quantity:0,priceCents:12345},{provider:'PTT AVM',state:'ineligible',quantity:5}]);assert.equal((view.match(/data-listing-field=/g)||[]).length,2);assert.match(view,/data-listing-save="quantity"/);assert.match(view,/data-listing-save="priceCents"/);assert.doesNotMatch(view,/data-product-local-price|yalnız Omnigo/);assert.match(view,/Stok ve fiyat gönderimi desteklenmiyor/);});

@@ -94,3 +94,7 @@ body #dialog.product-workspace-dialog .product-information-table table{width:100
 
 .product-stock-field [role=status]:empty{display:none}
 .product-stock-field .form-help{margin:4px 0 0;max-width:280px;white-space:normal}
+
+#dialog.product-workspace-dialog .listing-editor-table th:nth-child(6){width:160px}
+#dialog.product-workspace-dialog .listing-remote-stock .product-price-entry{grid-template-columns:repeat(2,64px);width:140px;max-width:100%}
+#dialog.product-workspace-dialog .listing-remote-stock .product-price-entry input{grid-column:1/-1;width:140px}

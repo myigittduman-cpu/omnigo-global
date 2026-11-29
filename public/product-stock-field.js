@@ -31,7 +31,7 @@ export function mountProductStockField(target,item,{company,settings,current,onS
    busy=true;controls();
    let result=accepted?await api(path+'&'+new URLSearchParams({requestId:request.requestId}),'GET'):await api(path,'POST',request);
    if(!alive())return false;
-   uncertain=false;accepted=result.state==='pending';
+   const deferred=accepted||result.state==='pending';uncertain=false;accepted=result.state==='pending';
    for(let attempt=0;result.state==='pending'&&attempt<36&&alive();attempt++){
     message.textContent='Stok kaydı sırada. Tamamlanması bekleniyor…';
     await wait(controller.signal);if(!alive())return false;
@@ -39,9 +39,10 @@ export function mountProductStockField(target,item,{company,settings,current,onS
    }
    if(!alive())return false;
    if(result.state==='pending'){accepted=true;message.textContent='Kayıt sunucuda sürüyor. Kontrol et ile sonucu okuyabilirsiniz.';return false;}
+   if(result.state==='done'&&deferred){result=await api(path,'POST',request);if(!alive())return false;}
    accepted=false;
    if(result.state!=='done'){request=null;throw new Error(result.result?.error||'Stok kaydı tamamlanamadı. Güncel ürünü yeniden açın.');}
-   Object.assign(item,result.stock);request=null;adopt();message.textContent='Stok adedi kaydedildi.';onSaved(result.stock);return true;
+   Object.assign(item,result.stock);request=null;adopt();message.textContent=result.marketplaceTransferError|| (result.marketplaceTransfer?'Ortak stok kaydedildi. Pazaryeri gönderimi Aktarım Sonuçları bölümünden izlenebilir.':'Stok adedi kaydedildi.');onSaved(result.stock,result.marketplaceTransfer);return true;
   }catch(failure){
    if(alive()){
     uncertain=!failure.cancelled&&request!==null&&(!failure.status||failure.status>=500);

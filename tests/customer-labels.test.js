@@ -15,5 +15,5 @@ test('Bağlantı görünümü seçili müşterinin adını bir kez gösterir',()
  const html=healthResult({company:{id:1,name:'A & B'},page:0,items:[{companyId:1,companyName:'A & B',channel:'n11',storeName:'Mağaza',active:true,status:'ready'}]});
  assert.match(html,/<p class="report-note">A &amp; B · Son kontrol/);
  assert.equal((html.match(/A &amp; B/g)||[]).length,1);
- assert.match(html,/Pazaryerlerinin durumu/);
+ assert.doesNotMatch(html,/Pazaryerlerinin durumu/);
 });

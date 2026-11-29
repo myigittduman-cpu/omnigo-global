@@ -19,7 +19,7 @@ test('salt okunur fiyat görünümü maliyet ve satış iznini ayrı tutar',()=>
  const stock=productReadOnlyPrices({...base,capabilities:{viewMarketplaceStocks:true}});assert.match(stock,/<td>0<\/td>/);assert.doesNotMatch(stock,/Satış fiyatı|1.234/);
  const price=productReadOnlyPrices({...base,item:{...item,purchasePriceCents:0},capabilities:{viewPurchasePrice:true,viewSales:true,viewMarketplaceStocks:true}});
  assert.ok(price.indexOf('Bu görünüm')>price.indexOf('</table>'));
- assert.match(price,/Ürün bazlı fiyat/);assert.match(price,/data-product-local-price="n11"/);
+ assert.match(price,/Ürün bazlı fiyat/);assert.match(price,/Gönderim kapalı/);assert.doesNotMatch(price,/data-product-local-price/);
  assert.match(price,/Satış fiyatı/);assert.match(price,/1.234/);assert.match(price,/0,00/);assert.doesNotMatch(price,/data-product-purchase/);
  const edit=productReadOnlyPrices({...base,capabilities:{viewPurchasePrice:true,editPurchasePrice:true}});assert.match(edit,/data-product-purchase/);
  assert.doesNotMatch(productReadOnlyPrices({...base,item:{...item,removed:true},capabilities:{viewPurchasePrice:true,editPurchasePrice:true}}),/data-product-purchase/);

@@ -6,7 +6,7 @@ import {mountListingEditor} from './marketplace-listing-editor.js';
 import {mountProductHistory} from './product-history-panel.js';
 import {mountProductTransfers} from './product-transfer-panel.js';
 import {mountProductStockField} from './product-stock-field.js';
-import {mountProductPurchaseField,mountProductLocalFields} from './product-price-fields.js';
+import {mountProductPurchaseField} from './product-price-fields.js';
 
 export function openProductWorkspace(item,{company,current,onClose=()=>{},initialTab='prices'}){
  const dialog=openDialog('Ürün kartı',productWorkspaceShell(item),{className:'inventory-dialog listing-transfer-dialog product-workspace-dialog'});
@@ -34,7 +34,7 @@ export function openProductWorkspace(item,{company,current,onClose=()=>{},initia
     const stock=panel.querySelector('[data-product-stock]');
     if(stock)priceFields.push(mountProductStockField(stock,data.item,{company,current:alive,settings:data.settings,onSaved:stockSaved}));
     if(purchase)priceFields.push(mountProductPurchaseField(purchase,data.item,options));
-    priceFields.push(...mountProductLocalFields(panel,data.item,options));
+
    }
   }
   if(key==='history'&&!history)history=mountProductHistory(views.get(key),{company,key:data.item.key,current:alive});

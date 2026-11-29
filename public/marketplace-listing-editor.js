@@ -3,9 +3,9 @@ import {api} from './api.js';
 import {displayMoneyAmount,parseMoneyAmount} from './money-value.js';
 import {mountProductStockField} from './product-stock-field.js';
 import {productPriceSummary} from './product-workspace-view.js';
-import {mountProductPurchaseField,mountProductLocalFields} from './product-price-fields.js';
+import {mountProductPurchaseField} from './product-price-fields.js';
 import {enhanceMoneyInputs} from './money-inputs.js';
-import {listingTransferLines,listingTransferStatus} from './marketplace-listing-editor-view.js';
+import {listingEditorLines,listingTransferStatus} from './marketplace-listing-editor-view.js';
 
 const quantityLimit=100000000;
 const pause=(delay,signal)=>new Promise(resolve=>{
@@ -43,18 +43,18 @@ export function mountListingEditor(target,item,{current,company,settings,capabil
   ${productPriceSummary({item,settings,capabilities})}
   <form class="form-grid listing-editor-form">
    <div class="listing-editor-table" tabindex="0" aria-label="Pazaryeri fiyat ve stokları"><table class="corporate-table">
-    <thead><tr><th scope="col">Pazaryeri</th><th scope="col">Alış fiyatı (₺)</th><th scope="col">Pazaryeri satış fiyatı (₺)</th><th scope="col">Ürün bazlı fiyat (₺)</th><th scope="col">Stok</th><th scope="col">Durum</th></tr></thead>
-    <tbody>${listingTransferLines([],null,{localProviders:new Set()})}</tbody>
+    <thead><tr><th scope="col">Pazaryeri</th><th scope="col">Alış fiyatı (₺)</th><th scope="col">Pazaryeri satış fiyatı (₺)</th><th scope="col">Ürün bazlı fiyat (₺)</th><th scope="col">Stok</th><th scope="col">Ürün bazlı stok</th><th scope="col">Durum</th></tr></thead>
+    <tbody>${listingEditorLines([])}</tbody>
    </table></div>
    <p class="listing-transfer-message" role="status" aria-live="polite">Pazaryeri bilgileri okunuyor…</p>
    <p class="form-error" role="alert"></p>
    <button type="submit" class="btn primary" disabled>Pazaryerlerinde Güncelle</button>
-  </form><p class="form-help product-price-note">Bu görünüm mevcut stok modelini kullanır. Pazaryerine yalnız gönderim düğmesiyle onayladığınız stok ve satış fiyatı değişiklikleri iletilir.</p><p class="form-help">Ürün bazlı fiyat yalnız Omnigo içinde saklanır; pazaryerine gönderilmez. Boş bırakarak kayıtlı ürün bazlı fiyatı kaldırabilirsiniz.</p>`;
+  </form><p class="form-help product-price-note">Bu görünüm mevcut stok modelini kullanır. Pazaryerine yalnız gönderim düğmesiyle onayladığınız stok ve satış fiyatı değişiklikleri iletilir.</p><p class="form-help">Ürün bazlı satış fiyatı ve stok kaydı ilgili pazaryerine gönderilir. Ortak alış fiyatı maliyet bilgisidir ve pazaryerine gönderilmez.</p>`;
  const form=target.querySelector('.listing-editor-form'),body=form.querySelector('tbody');
  const status=form.querySelector('[role=status]'),error=form.querySelector('[role=alert]');
  const submit=form.querySelector('[type=submit]'),purchase=target.querySelector('[data-product-purchase]');
  const controller=new AbortController();
- const {signal}=controller,requestId=crypto.randomUUID();
+ const {signal}=controller;let requestId=crypto.randomUUID(),signature=null,selection=null;
  const card=item.cardKey??item.key;
  const alive=()=>current()&&dialog.open&&dialog.contains(form)&&!signal.aborted;
  let sending=false,polling=false,ambiguous=null,refreshNeeded=false,product=null,priceFields=[];
@@ -66,6 +66,7 @@ export function mountListingEditor(target,item,{current,company,settings,capabil
  const statusHref=id=>path+'&'+new URLSearchParams({transfer:card,...(id?{requestId:id}:{})});
  function enableSubmit(){
   submit.disabled=sending||polling||!product||!ambiguous&&!fields().some(input=>input.value.trim()&&input.value.trim()!==input.defaultValue.trim());
+  for(const button of form.querySelectorAll('[data-listing-save],[data-listing-reset]')){const field=button.dataset.listingSave||button.dataset.listingReset;const input=button.closest('td').querySelector('[data-listing-field]');button.disabled=sending||polling||Boolean(ambiguous)||!input||input.dataset.listingField!==field||input.value===input.defaultValue;}
  }
  function paint(result){
   const byProvider=new Map(result.lines.map(line=>[line.provider,line]));
@@ -84,7 +85,7 @@ export function mountListingEditor(target,item,{current,company,settings,capabil
     paint(result);
     if(result.done){
      refreshNeeded=true;
-     const failed=result.lines.some(line=>!['succeeded','skipped'].includes(line.state));
+     const failed=result.lines.some(line=>['failed','uncertain','ineligible','unverified','unsupported','missing'].includes(line.state));
      setStatus(failed?'Aktarım tamamlandı. Kırmızı işaretli pazaryerlerinin ayrıntılarını kontrol edin.':'Gönderilen değişiklikler pazaryerlerinde doğrulandı.');
      return;
     }
@@ -98,27 +99,29 @@ export function mountListingEditor(target,item,{current,company,settings,capabil
     }
    }
   }catch(failure){setError(failure.message);}
-  finally{polling=false;}
+  finally{polling=false;if(alive()){lock(false);enableSubmit();}}
  }
  function adopt(changes){
   for(const change of changes){
    const row=report().find(row=>row.dataset.channel===change.provider);
    for(const input of row?.querySelectorAll('[data-listing-field]')??[]){
-    if(Object.hasOwn(change,input.dataset.listingField))input.defaultValue=input.value;
+    if(Object.hasOwn(change,input.dataset.listingField)){input.defaultValue=input.value;acceptDialogFieldDefaults(form,[input.name]);}
    }
   }
  }
  form.addEventListener('input',enableSubmit);
+ form.addEventListener('click',event=>{const button=event.target.closest('[data-listing-save],[data-listing-reset]');if(!button||button.disabled)return;const input=button.closest('td').querySelector('[data-listing-field]');if(button.hasAttribute('data-listing-reset')){input.value=input.defaultValue;enableSubmit();return;}selection={provider:button.closest('tr').dataset.channel,field:input.dataset.listingField};form.requestSubmit();});
  form.onsubmit=async event=>{
   event.preventDefault();
   if(!alive()||sending||polling)return false;
   if(priceFields.some(field=>field.busy()||field.dirty())){
-   setError('Önce ortak stok, alış fiyatı ve ürün bazlı fiyat değişikliklerini kaydedin veya geri alın.');return false;
+   setError('Önce ortak stok ve alış fiyatı değişikliklerini kaydedin veya geri alın.');return false;
   }
   let changes;
-  try{changes=ambiguous??changedListingValues(report());}
+  try{const selected=selection;selection=null;changes=ambiguous??changedListingValues(report());if(selected&&!ambiguous)changes=changes.filter(change=>change.provider===selected.provider&&Object.hasOwn(change,selected.field)).map(change=>({provider:change.provider,[selected.field]:change[selected.field]}));}
   catch(failure){setError(failure.message);return false;}
   if(!changes.length){setError('Göndermek için stok veya satış fiyatını değiştirin.');return false;}
+  const nextSignature=JSON.stringify(changes);if(signature!==nextSignature){signature=nextSignature;requestId=crypto.randomUUID();}
   sending=true;lock(true);enableSubmit();setError('');
   let result;
   try{
@@ -135,7 +138,7 @@ export function mountListingEditor(target,item,{current,company,settings,capabil
   if(!alive())return false;
   ambiguous=null;adopt(changes);submit.disabled=true;refreshNeeded=true;
   void follow(result);
-  return true;
+  return false;
  };
  dialog.addEventListener('omnigo-dialog-dismiss',event=>{
   if(sending||priceFields.some(field=>field.busy()))event.preventDefault();
@@ -146,13 +149,13 @@ export function mountListingEditor(target,item,{current,company,settings,capabil
    const data=await api(path+'&'+new URLSearchParams({editor:card}),'GET',undefined,{signal});
    if(!alive())return;
    product={...item,...data.product,title:data.product.title||item.title};
-   body.innerHTML=listingTransferLines(data.lines,product.purchaseGrossCents??product.purchasePriceCents,{localProviders:new Set((item.marketplaceStocks||[]).map(stock=>stock.provider))});
+   body.innerHTML=listingEditorLines(data.lines,product.purchaseGrossCents??product.purchasePriceCents);
    enhanceMoneyInputs(body);
    for(const field of fields())field.defaultValue=field.value;
    const options={company,current:()=>alive()&&!sending&&!polling,onSaved:()=>{refreshNeeded=true;}};
-   priceFields=mountProductLocalFields(body,product,options);
+   priceFields=[];
    const stock=target.querySelector('[data-product-stock]');
-   if(stock)priceFields.push(mountProductStockField(stock,product,{...options,settings,onSaved:result=>{refreshNeeded=true;onStockSaved(result);}}));
+   if(stock)priceFields.push(mountProductStockField(stock,product,{...options,settings,onSaved:(result,transfer)=>{refreshNeeded=true;onStockSaved(result);if(transfer)void follow(transfer);}}));
    priceFields.push(mountProductPurchaseField(purchase,product,{...options,onSaved:()=>{
     for(const cell of body.querySelectorAll('[data-listing-cost]'))cell.textContent=displayMoneyAmount(product.purchaseGrossCents??product.purchasePriceCents)||'—';
     refreshNeeded=true;
