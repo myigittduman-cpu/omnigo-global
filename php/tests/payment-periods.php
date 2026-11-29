@@ -23,4 +23,6 @@ checkPeriods(array_column($periods,'start')===['2026-12-01','2026-11-16','2026-1
 checkPeriods($periods[0]===$current&&$current['start']==='2026-12-01','Yeni dönemde ödeme olmasa bile birinci sayfa açılmalı.');
 [$current,$periods]=PaymentPeriods::schedule(['2026-12-20','2027-01-04'],[],'2027-01-01','2027-01-31','2027-01-04','');
 checkPeriods(array_column($periods,'start')===['2027-01-04','2026-12-20'],'Yıl geçişinde de eski dönem ikinci sayfada kalmalı.');
+[$current,$periods]=PaymentPeriods::schedule(['2026-10-17','2026-11-16'],[],'2026-11-01','2026-11-30','2026-11-29','');
+checkPeriods(array_column($periods,'start')===['2026-11-16','2026-11-01','2026-10-17'],'Ödeme olmayan önceki 15 günlük dönem atlanmamalı; ikinci sayfa daima bir önceki dönem olmalı.');
 echo "15 günlük dönem sırası, gün sonu devri ve arşiv seçimi doğrulandı.\n";

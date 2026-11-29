@@ -28,7 +28,7 @@
   "paymentPeriodPaging": {
     "days": 15,
     "firstPage": "Güncel dönem; son günün bitişinden sonraki gün yeni 15 günlük dönem açılır.",
-    "archive": "Tamamlanan dönemler ikinci sayfadan başlayarak yeniden eskiye sıralanır.",
+    "archive": "Tamamlanan dönemler ikinci sayfadan başlayarak yeniden eskiye sıralanır; ödeme kaydı olmayan aradaki 15 günlük dönemler atlanmaz.",
     "height": "Her dönem kendi içeriği kadar yüksektir; önceki dönemin boş yüksekliği korunmaz."
   },
   "desktop": {

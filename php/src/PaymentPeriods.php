@@ -39,6 +39,14 @@ final class PaymentPeriods
         unset($periods[$active['start']]);
         $past = array_filter($periods, static fn(array $period): bool => $period['start'] < $active['start']);
         $future = array_filter($periods, static fn(array $period): bool => $period['start'] > $active['start']);
+        if ($past) {
+            $earliest = min(array_keys($past));
+            $cursor = new \DateTimeImmutable($active['start'], new \DateTimeZone('Europe/Istanbul'));
+            for ($cursor = $cursor->modify('-15 days'); $cursor->format('Y-m-d') >= $earliest; $cursor = $cursor->modify('-15 days')) {
+                $start = $cursor->format('Y-m-d');
+                $past[$start] = ['start'=>$start, 'end'=>$cursor->modify('+14 days')->format('Y-m-d')];
+            }
+        }
         krsort($past);
         ksort($future);
         return [$current, [$active, ...array_values($past), ...array_values($future)]];
