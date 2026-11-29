@@ -10,7 +10,7 @@ import {grossPurchasePrice} from './inventory-price-view.js';
 export function mountProductPriceField(target,{value,label,name='amountCents',optional=false,current,save,onSaved=()=>{}}){
  const parent=target.closest('form'),element=document.createElement(parent?'div':'form');
  element.className='product-price-field'+(parent?'':' form-grid');
- element.innerHTML=`<div class="product-price-entry"><input type="text" name="${esc(name)}" inputmode="decimal" data-try-prefix autocomplete="off" aria-label="${esc(label)}" placeholder="${optional?'Fiyat girin':'0,00'}" value="${esc(displayMoneyAmount(value))}" ${optional?'':'required'}><button class="btn" type="${parent?'button':'submit'}" data-price-save>Kaydet</button><button class="btn secondary" type="button" data-price-reset>Vazgeç</button></div><small class="form-error" role="alert"></small>`;
+ element.innerHTML=`<div class="product-price-entry"><input type="text" name="${esc(name)}" inputmode="decimal" data-try-prefix autocomplete="off" aria-label="${esc(label)}" placeholder="${optional?'':'0,00'}" value="${esc(displayMoneyAmount(value))}" ${optional?'':'required'}><button class="btn" type="${parent?'button':'submit'}" data-price-save>Kaydet</button><button class="btn secondary" type="button" data-price-reset>Vazgeç</button></div><small class="form-error" role="alert"></small>`;
  target.replaceChildren(element);
  const input=element.querySelector('input'),error=element.querySelector('[role=alert]'),reset=element.querySelector('[data-price-reset]');
  enhanceMoneyInputs(element);
