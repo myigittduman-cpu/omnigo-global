@@ -21,7 +21,7 @@ final class ProductStockRebase
             if(!IntegrationImportSchema::tableAvailable($this->db,MarketplaceListingTransfers::TABLE,'done'))return [];
             self::$installed[$this->db]=true;
         }
-        return $this->db->all('SELECT * FROM marketplace_listing_transfers WHERE company_id=? AND card_key=? ORDER BY created DESC LIMIT 20',[$company,$product]);
+        return $this->db->all('SELECT * FROM marketplace_listing_transfers WHERE company_id=? AND card_key=? AND payload LIKE ? ORDER BY created DESC LIMIT 20',[$company,$product,'%"sharedStockAdjustment":%']);
     }
     public function requireReady(int $company,string $product,string $request):void
     {
@@ -29,7 +29,7 @@ final class ProductStockRebase
         foreach($this->pending($company,$product) as $row){
             $plan=json_decode($row['payload'],true,64,JSON_THROW_ON_ERROR);
             if($row['request_id']===$id||!isset($plan['sharedStockAdjustment'])||self::failed($row,$plan))continue;
-            if(!$this->db->one('SELECT event_key FROM inventory_ledger WHERE company_id=? AND event_key=?',[$company,self::event($row['request_id'])]))
+            if(!(int)$row['done']||!$this->db->one('SELECT event_key FROM inventory_ledger WHERE company_id=? AND event_key=?',[$company,self::event($row['request_id'])]))
                 throw new \DomainException('Önceki ortak stok gönderiminin canlı okuması bekleniyor. Sonucu Aktarım Sonuçları bölümünden kontrol edin.');
         }
     }
