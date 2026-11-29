@@ -46,7 +46,7 @@ export function bindInventory(app,state){
   const draft=priceForm();if(draft?.canLeaveInlineEdit?.()===false)return;draft?.closeInlineEdit?.();
   productDialog=openProductWorkspace(item,{company:token.company,current,onClose:changed=>{productDialog=null;if(changed&&current())void refresh({quiet:true});}});
  }
- root.addEventListener('dblclick',event=>{const target=event.target.closest('[data-product-open]');if(target){event.preventDefault();openProduct(target);}});
+ root.addEventListener('dblclick',event=>{if(event.target.closest('button,a,input,select,textarea,[contenteditable="true"]'))return;const target=event.target.closest('[data-product-open]');if(target){event.preventDefault();openProduct(target);}});
  root.addEventListener('keydown',event=>{if(event.repeat||event.isComposing||!['Enter',' '].includes(event.key))return;const target=event.target.closest('strong[data-product-open]');if(target){event.preventDefault();openProduct(target);}});
  const priceForm=()=>root.querySelector('[data-purchase-price-form]');
  function protectPriceDraft(event){
