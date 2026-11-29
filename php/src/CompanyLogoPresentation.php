@@ -70,8 +70,10 @@ final class CompanyLogoPresentation
         $bottom = $outline[count($outline) - 1][0];
         $centerX = ($left + $right + 1) / 2;
         $centerY = ($top + $bottom + 1) / 2;
-        // Five pixels of clearance includes the gold rule and its antialiasing.
-        $radius = self::FRAME_HEIGHT / 2 - 5;
+        // Wide lettering needs breathing room at the curved ends of the badge.
+        // Keep the approved spacing of compact logos, including Vizyona, unchanged.
+        $clearance = ($right-$left+1)/($bottom-$top+1)>4 ? 24 : 5;
+        $radius = self::FRAME_HEIGHT / 2 - $clearance;
         $straight = (self::FRAME_WIDTH - self::FRAME_HEIGHT) / 2;
         $low = 0.0;
         $high = min(2 * ($straight + $radius) / ($right - $left + 1), 2 * $radius / ($bottom - $top + 1));
