@@ -155,7 +155,7 @@ export function mountListingEditor(target,item,{current,company,settings,capabil
    const options={company,current:()=>alive()&&!sending&&!polling,onSaved:()=>{refreshNeeded=true;}};
    priceFields=[];
    const stock=target.querySelector('[data-product-stock]');
-   if(stock)priceFields.push(mountProductStockField(stock,product,{...options,settings,onSaved:(result,transfer)=>{refreshNeeded=true;onStockSaved(result);if(transfer)void follow(transfer);}}));
+   if(stock)priceFields.push(mountProductStockField(stock,product,{...options,settings,onSaved:(result,transfer)=>{refreshNeeded=true;onStockSaved(result);if(transfer)queueMicrotask(()=>{if(alive())void follow(transfer);});}}));
    priceFields.push(mountProductPurchaseField(purchase,product,{...options,onSaved:()=>{
     for(const cell of body.querySelectorAll('[data-listing-cost]'))cell.textContent=displayMoneyAmount(product.purchaseGrossCents??product.purchasePriceCents)||'—';
     refreshNeeded=true;
