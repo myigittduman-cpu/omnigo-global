@@ -28,7 +28,7 @@ final class CustomerPermissionCatalog
             'orders'=>['label'=>'Siparişler','actions'=>['view','documents','upload','replaceDocuments','deleteDocuments']],
             'fileCenter'=>['label'=>'Dosya Merkezi','actions'=>['view','create','delete','export']],
             'financeProfitability'=>['label'=>'Kârlılık Analizi','actions'=>['view','export']],
-            'inventory'=>['label'=>'Stok Yönetimi','actions'=>['view','viewPurchasePrice','editPurchasePrice','viewMovements','viewSales','viewMarketplaceStocks','editStock','recordStoreSale']],
+            'inventory'=>['label'=>'Ürünler','actions'=>['view','viewPurchasePrice','editPurchasePrice','viewMovements','viewSales','viewMarketplaceStocks','editStock','recordStoreSale']],
             'analytics'=>['label'=>'Analiz ve raporlar','actions'=>['view','export']],
             'payments'=>['label'=>'Aktif hakedişler','actions'=>['view']],
             'tasks'=>['label'=>'Aktif çalışmalar','actions'=>['view','create','edit']],

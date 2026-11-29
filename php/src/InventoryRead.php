@@ -58,6 +58,28 @@ final class InventoryRead
         ['rows'=>$rows,'filter'=>$filter,'category'=>$category,'categories'=>$categories,'total'=>$total,'page'=>$page,
             'pageSize'=>$pageSize,'settings'=>$settings,'skuIdentity'=>$skuIdentity]
             =$this->productPage($company,$search,$page,$filter,$provider,$pageSize,$category,$sort);
+        $items=$this->items($company,$rows,$settings,$filter,$visibility);
+        $initialImport=(new InventoryInitialImport($this->db))->status($company);
+        $job=$this->db->one('SELECT enabled,last_success,error FROM inventory_jobs WHERE company_id=?',[$company]);
+        $catalogs=array_map(static fn($c)=>['provider'=>$c['provider'],'lastSuccess'=>$c['last_success'],'error'=>$c['error']],$this->db->all('SELECT provider,last_success,error FROM inventory_catalog_jobs WHERE company_id=? ORDER BY provider',[$company]));
+        return ['filter'=>$filter,'category'=>$category,'categories'=>$categories,'settings'=>$settings,'initialImport'=>$initialImport,'metadata'=>InventoryMetadataQueue::status($this->db,$company),'progress'=>(new InventoryProgress($this->db))->status($company),'providers'=>array_map(fn($p)=>InventoryCatalogPage::LABELS[$p],InventoryCatalogPage::SUPPORTED),'pendingProducts'=>(new InventoryProductState($this->db))->pending($company),'catalogs'=>$catalogs,'items'=>$items,'total'=>$total,'page'=>$page,'pageSize'=>$pageSize,'imagesEnabled'=>true,'sync'=>['enabled'=>(bool)($job['enabled']??false),'lastSuccess'=>$job['last_success']??null,'error'=>$job['error']??null],'issues'=>(int)$this->db->one('SELECT COUNT(*) n FROM inventory_issues WHERE company_id=?',[$company])['n'],
+            'skuOnly'=>true,'pendingSkuListings'=>$skuIdentity->pendingListings()];
+    }
+
+    /** Kesin mağaza/ürün okumasında mevcut liste görünümü ve stok hesabı korunur. */
+    public function productDetail(int $company,string $key,?array $visibility=null,bool $allowRemoved=false):array
+    {
+        if(!preg_match('/^[a-f0-9]{64}$/D',$key))throw new \InvalidArgumentException('Ürün kimliğini kontrol edin.');
+        $key=InventoryStockCard::primaryKey($this->db,$company,$key);
+        $visibilityPolicy=new InventoryVisibility($this->db);$removed=$visibilityPolicy->removed($company,$key);
+        if($removed&&!$allowRemoved)$visibilityPolicy->requireVisible($company,$key);
+        $row=$this->db->one('SELECT * FROM inventory_products WHERE company_id=? AND product_key=?',[$company,$key]);
+        if(!$row)throw new \OutOfBoundsException('Ürün bu mağazada bulunamadı.');
+        $settings=(new InventorySettings($this->db))->preferences($company);
+        return ['items'=>$this->items($company,[$row],$settings,$removed?'removed':'all',$visibility,true),'settings'=>$settings];
+    }
+    private function items(int $company,array $rows,array $settings,string $filter,?array $visibility,bool $offerPrices=false):array
+    {
         $keys=array_column($rows,'product_key');$listings=[];$stats=[];$storeSales=[];$pending=[];
         if($keys){
             foreach($this->db->all("SELECT product_key FROM inventory_commands WHERE company_id=? AND state='pending'",[$company]) as $command)$pending[$command['product_key']]=true;
@@ -67,7 +89,7 @@ final class InventoryRead
             $stats=$statistics->forKeys($company,$keys,$visibility);
             $storeSales=$statistics->storeSalesForKeys($company,$keys,$visibility['returns']??true);
         }
-        $marketplaceStocks=(new InventorySourceStock($this->db))->forKeys($company,$keys);
+        $marketplaceStocks=(new InventorySourceStock($this->db))->forKeys($company,$keys,$offerPrices);
         $availability=(new InventoryMarketplaceAvailability($this->db))->forProducts($company,$rows,$marketplaceStocks,$stats);
         $sharedStocks=$settings['mode']==='horoz'?(new InventorySharedStock($this->db))->forKeys($company,$keys):[];
         $prices=(new InventoryPurchasePrices($this->db))->forKeys($company,$keys);
@@ -80,10 +102,6 @@ final class InventoryRead
             $snapshots=$marketplaceStocks[$row['product_key']]??[];$quantity=$row['quantity']===null?null:(int)$row['quantity'];
             $items[]=['key'=>$row['product_key'],'title'=>$row['title'],'sku'=>$row['sku'],'barcode'=>$row['barcode'],'imageUrl'=>InventoryImages::url($company,$row['product_key'],$row['image_url']),'quantity'=>$quantity,'version'=>(int)$row['version'],'removed'=>$filter==='removed','pending'=>isset($pending[$row['product_key']]),'updated'=>$row['updated'],'eligibility'=>$eligibility,'identityVerified'=>$verified,'storeSales'=>$storeSales[$row['product_key']]??0,'markets'=>$stats[$row['product_key']]??[],'marketplaceStocks'=>$snapshots,'marketplaceAvailability'=>$availability[$row['product_key']]??[],'listedOn'=>InventoryStockCard::providers($snapshots),...($states[$row['product_key']]??[]),...($prices[$row['product_key']]??['purchasePriceCents'=>null,'purchasePriceVersion'=>0]),...InventoryTotals::calculate($settings['mode'],$quantity,$snapshots,$sharedStocks[$row['product_key']]??[])];
         }
-        $initialImport=(new InventoryInitialImport($this->db))->status($company);
-        $job=$this->db->one('SELECT enabled,last_success,error FROM inventory_jobs WHERE company_id=?',[$company]);
-        $catalogs=array_map(static fn($c)=>['provider'=>$c['provider'],'lastSuccess'=>$c['last_success'],'error'=>$c['error']],$this->db->all('SELECT provider,last_success,error FROM inventory_catalog_jobs WHERE company_id=? ORDER BY provider',[$company]));
-        return ['filter'=>$filter,'category'=>$category,'categories'=>$categories,'settings'=>$settings,'initialImport'=>$initialImport,'metadata'=>InventoryMetadataQueue::status($this->db,$company),'progress'=>(new InventoryProgress($this->db))->status($company),'providers'=>array_map(fn($p)=>InventoryCatalogPage::LABELS[$p],InventoryCatalogPage::SUPPORTED),'pendingProducts'=>(new InventoryProductState($this->db))->pending($company),'catalogs'=>$catalogs,'items'=>$items,'total'=>$total,'page'=>$page,'pageSize'=>$pageSize,'imagesEnabled'=>true,'sync'=>['enabled'=>(bool)($job['enabled']??false),'lastSuccess'=>$job['last_success']??null,'error'=>$job['error']??null],'issues'=>(int)$this->db->one('SELECT COUNT(*) n FROM inventory_issues WHERE company_id=?',[$company])['n'],
-            'skuOnly'=>true,'pendingSkuListings'=>$skuIdentity->pendingListings()];
+        return $items;
     }
 }

@@ -1,0 +1,50 @@
+body #dialog.product-workspace-dialog{width:min(1180px,calc(100vw - 24px));max-width:calc(100vw - 24px)!important;height:min(740px,calc(100dvh - 24px));max-height:calc(100dvh - 24px);min-height:0;box-sizing:border-box;display:grid;grid-template-rows:auto minmax(0,1fr);overflow:hidden}
+#dialog.product-workspace-dialog .dialog-body{display:grid;grid-template-rows:auto auto minmax(0,1fr);gap:14px;overflow:hidden;min-height:0;padding:18px 22px}
+.product-workspace-identity{display:flex;align-items:center;gap:16px;min-width:0}
+.product-workspace-identity>div:last-child{min-width:0}
+.product-workspace-identity h3{margin:0 0 6px;overflow-wrap:anywhere;font:inherit;font-size:17px;font-weight:700}
+.product-workspace-identity p{margin:0;color:var(--muted,#b7bfcd)}
+.product-workspace-image{width:96px;height:72px;flex:0 0 96px;display:grid;place-items:center;border:1px solid var(--line,#4c5361);border-radius:8px;overflow:hidden}
+.product-workspace-image img{width:100%;height:100%;object-fit:contain;object-position:center;background:#fff}
+.product-workspace-image svg{width:32px;height:32px}
+.product-workspace-tabs{display:flex;gap:8px;flex-wrap:wrap;border-bottom:1px solid var(--line,#4c5361);padding-bottom:10px}
+.product-workspace-tabs .btn{min-height:40px;font:inherit;white-space:normal}
+.product-workspace-tabs [aria-selected=true]{color:var(--gold,#d7b873);box-shadow:inset 0 -2px var(--gold,#d7b873)}
+.product-workspace-panels{min-height:0;min-width:0;overflow:auto;overscroll-behavior:contain;scrollbar-gutter:stable;padding:2px 4px 12px}
+.product-workspace-panels [hidden],.product-workspace-tabs [hidden]{display:none!important}
+.product-workspace-facts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:0 0 18px}
+.product-workspace-facts>div{min-width:0;border:1px solid var(--line,#4c5361);border-radius:7px;padding:12px}
+.product-workspace-facts dt{font-size:12px;color:var(--muted,#b7bfcd);margin-bottom:5px}
+.product-workspace-facts dd{margin:0;overflow-wrap:anywhere}
+.product-workspace-table{max-width:100%;overflow:auto}
+body #dialog.product-workspace-dialog .product-workspace-table table{width:100%;min-inline-size:620px!important}
+.product-workspace-table th,.product-workspace-table td{vertical-align:middle}
+.product-workspace-table small{display:block;margin-top:4px;color:var(--muted,#b7bfcd)}
+.product-workspace-sales{padding-top:4px}
+.product-workspace-dialog .inventory-history-table-wrap{max-height:none}
+.product-workspace-dialog .inventory-history-filters{display:flex;gap:10px;align-items:end;flex-wrap:wrap;margin-bottom:14px}
+.product-workspace-dialog .inventory-history-filters label{min-width:0}
+[data-product-open]{cursor:pointer}
+[data-product-open]:focus-visible{outline:2px solid var(--gold,#d7b873);outline-offset:3px;border-radius:2px}
+@media(min-width:601px) and (max-height:500px){
+ #dialog.product-workspace-dialog .dialog-head{padding:8px 14px}
+ #dialog.product-workspace-dialog .dialog-head h2{font-size:16px}
+ #dialog.product-workspace-dialog .dialog-head .close{width:32px;height:32px}
+ #dialog.product-workspace-dialog .dialog-body{gap:8px;padding:10px 14px}
+ .product-workspace-image{width:60px;height:42px;flex-basis:60px}
+ .product-workspace-identity h3{font-size:14px;margin-bottom:4px}
+ .product-workspace-identity p{font-size:12px}
+ .product-workspace-tabs{padding-bottom:6px}
+ .product-workspace-tabs .btn{min-height:34px;padding:6px 10px;font-size:13px}
+}
+@media(max-width:600px){
+ #dialog.product-workspace-dialog .dialog-body{gap:10px;padding:12px}
+ .product-workspace-image{width:64px;height:56px;flex-basis:64px}
+ .product-workspace-identity{gap:10px}
+ .product-workspace-identity h3{font-size:14px}
+ .product-workspace-tabs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;padding-bottom:8px}
+ .product-workspace-tabs .btn{font-size:13px;padding:7px}
+ .product-workspace-facts{grid-template-columns:minmax(0,1fr);gap:8px}
+ .product-workspace-facts dt{font-size:12px}
+ .product-workspace-facts dd,.product-workspace-dialog table{font-size:14px}
+}

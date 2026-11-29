@@ -15,7 +15,8 @@ test('Müşteri izinleri birbirinden ayrıdır; sunucu reddi ve gizli bölüm he
 });
 test('Salt görüntüleme alış fiyatını ve tüm işlem düğmelerini kaldırır; satır/sütun sayısı korunur',()=>{
  for(const mode of ['horoz','both','store','marketplace']){
-  const html=render(grants(['view']),mode);assert.doesNotMatch(html,/30\.611|Alış fiyatı|data-purchase-price|data-stock-edit|data-stock-history|data-stock-sales|data-stock-sources|data-store-sale|inventory-actions-column/);
+  const html=render(grants(['view']),mode);assert.doesNotMatch(html,/30\.611|Alış fiyatı|data-purchase-price|data-stock-edit|data-stock-history|data-stock-sales|data-stock-sources|data-store-sale/);
+  assert.match(html,/data-product-open="product-7"/);assert.match(html,/data-action-count="1"/);
   assert.equal((html.match(/<th scope=/g)||[]).length,(html.match(/<td role=/g)||[]).length);
  }
 });

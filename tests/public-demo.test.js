@@ -43,6 +43,8 @@ test('Güncel müşteri demosu stok, sipariş, iade, teslimat ve ortak görünü
  const dash=await api('/dashboard');assert.equal(dash.workspaceAccess.pages.inventory,'shown');assert.equal(dash.workspaceAccess.grants.inventory.view,true);assert.notEqual(dash.workspaceAccess.grants.inventory.edit,true);
  assert.equal((await api('/account/preferences')).preferences.language,'tr');
  const inventory=await api('/inventory');assert.ok(inventory.items.length);assert.equal(inventory.settings.mode,'both');assert.ok(inventory.items[0].marketplaceStocks.length);
+ const card=await api('/inventory/product?productKey='+inventory.items[0].key);assert.equal(card.item.key,inventory.items[0].key);assert.equal(card.marketplaceEditing,false);assert.equal(card.capabilities.editStock,false);assert.equal(card.capabilities.editPurchasePrice,false);
+ await assert.rejects(api('/inventory/product?productKey=missing'),error=>error.status===403);
  assert.equal((await api('/inventory/history')).items[0].actor_name,'Örnek operasyon ekibi');
  const orders=await api('/orders');assert.equal(orders.items.length,18);assert.ok((await api('/orders/'+orders.items[0].id)).packages.length);
  assert.equal((await api('/returns')).items.length,1);assert.ok((await api('/delivery/orders?city=Ankara')).items.every(item=>item.city==='Ankara'));

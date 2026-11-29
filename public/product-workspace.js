@@ -1,0 +1,80 @@
+import {api} from './api.js';
+import {openDialog,money} from './ui.js';
+import {contentError} from './content-state.js';
+import {productWorkspaceShell,productInformation,productReadOnlyPrices,productWorkspaceTabs} from './product-workspace-view.js';
+import {mountListingEditor} from './marketplace-listing-editor.js';
+import {mountProductHistory} from './product-history-panel.js';
+import {mountProductTransfers} from './product-transfer-panel.js';
+import {openInventoryPurchasePrice} from './inventory-purchase-price.js';
+
+export function openProductWorkspace(item,{company,current,onClose=()=>{},initialTab='information'}){
+ const dialog=openDialog('Ürün kartı',productWorkspaceShell(item),{className:'inventory-dialog listing-transfer-dialog product-workspace-dialog'});
+ const panels=dialog.querySelector('.product-workspace-panels'),controller=new AbortController();
+ const alive=()=>current()&&dialog.open&&dialog.contains(panels)&&!controller.signal.aborted;
+ const buttons=[...dialog.querySelectorAll('[data-product-tab]')],views=new Map([...panels.children].map(panel=>[panel.dataset.productPanel,panel]));
+ let data,active='information',editor,history,transfers,changed=false;
+ function select(key,focus=false){
+  const button=buttons.find(el=>el.dataset.productTab===key);
+  if(!data||!button||button.disabled||button.hidden)return;
+  const position=panels.scrollTop;
+  if(views.has(active))views.get(active).dataset.scroll=String(position);
+  active=key;
+  for(const el of buttons){const selected=el===button;el.setAttribute('aria-selected',String(selected));el.tabIndex=selected?0:-1;}
+  for(const [name,panel] of views)panel.hidden=name!==key;
+  panels.scrollTop=Number(views.get(key).dataset.scroll||0);
+  if(key==='prices'&&!views.get(key).dataset.ready){
+   const panel=views.get(key);panel.dataset.ready='true';
+   if(data.marketplaceEditing)editor=mountListingEditor(panel,data.item,{company,current:alive});
+   else{
+    panel.innerHTML=productReadOnlyPrices(data);
+    const purchase=panel.querySelector('[data-product-purchase]');
+    if(purchase)purchase.onclick=()=>{
+     if(!alive())return;
+     openInventoryPurchasePrice(data.item,{button:purchase,current:alive,canEdit:()=>alive()&&data.capabilities.editPurchasePrice&&!data.item.removed,
+      endpoint:suffix=>'/inventory'+suffix+'?'+new URLSearchParams({company}),refresh:()=>{},onClose:()=>{},
+      onSaved:result=>{Object.assign(data.item,result);changed=true;const cost=panel.querySelector('[data-product-cost]');if(cost)cost.textContent=money(result.purchaseGrossCents??result.purchasePriceCents);}
+     });
+    }
+   }
+  }
+  if(key==='history'&&!history)history=mountProductHistory(views.get(key),{company,key:data.item.key,current:alive});
+  if(key==='transfers'){
+   if(!data.marketplaceEditing)views.get(key).innerHTML='<p class="form-help">Pazaryerine stok ve fiyat gönderimi bu mağazada kapalı. Mevcut stok modeli korunur. Kayıtlı stok işlemlerini Hareketler bölümünden inceleyebilirsiniz.</p>';
+   else if(!transfers)transfers=mountProductTransfers(views.get(key),{company,key:data.item.key,current:alive,visible:()=>active==='transfers'});
+   else void transfers.refresh();
+  }
+  if(focus)button.focus({preventScroll:true});
+ }
+ for(const button of buttons){
+  button.onclick=()=>select(button.dataset.productTab);
+  button.onkeydown=event=>{
+   if(!['ArrowLeft','ArrowRight','Home','End'].includes(event.key))return;
+   event.preventDefault();const available=buttons.filter(el=>!el.hidden&&!el.disabled),index=available.indexOf(button);
+   const next=event.key==='Home'?0:event.key==='End'?available.length-1:(index+(event.key==='ArrowRight'?1:-1)+available.length)%available.length;
+   if(available[next])select(available[next].dataset.productTab,true);
+  };
+ }
+ dialog.addEventListener('omnigo-dialog-dismiss',event=>{
+  const inline=dialog.querySelector('[data-purchase-price-form]');
+  if(editor?.submitting()||inline?.canLeaveInlineEdit?.()===false)event.preventDefault();
+ });
+ dialog.addEventListener('close',()=>{controller.abort();history?.dispose();transfers?.dispose();editor?.dispose();onClose(changed||editor?.hasChanges?.()===true);},{once:true});
+ async function load(){
+  try{
+   const response=await api('/inventory/product?'+new URLSearchParams({company,productKey:item.cardKey??item.key}),'GET',undefined,{signal:controller.signal});
+   if(!alive())return;
+   data=response;views.get('information').innerHTML=productInformation(data);
+   for(const button of buttons){
+    const key=button.dataset.productTab;
+    button.hidden=key==='history'&&!data.capabilities.viewMovements||key==='transfers'&&!data.marketplaceResults;
+    button.disabled=false;
+   }
+   select(Object.hasOwn(productWorkspaceTabs,initialTab)?initialTab:'information');
+  }catch(error){
+   if(!alive())return;
+   const panel=views.get('information');panel.innerHTML=contentError(error.message);
+   const retry=document.createElement('button');retry.type='button';retry.className='btn';retry.textContent='Yeniden dene';retry.onclick=()=>void load();panel.append(retry);
+  }
+ }
+ void load();return dialog;
+}
