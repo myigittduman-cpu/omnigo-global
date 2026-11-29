@@ -53,3 +53,18 @@ body #dialog.customer-management-dialog img.customer-logo-preview.vizyona-wordma
 }
 
 .marketplace-mark--trendyol-app{overflow:hidden;border-radius:24%;background:#ff831f}.marketplace-mark--trendyol-app img{width:100%;height:100%;object-fit:contain;transform:scale(1.25)}
+
+/* Fiesta's complete wordmark keeps its own proportions in store and account badges. */
+.entry-client .entry-client-logo.entry-client-logo--fiesta:has(img.fiesta-wordmark),
+.customer-profile-card .customer-profile-logo:has(img.fiesta-wordmark),
+.client-context .context-identity .client-monogram:has(img.fiesta-wordmark){background:#202223;border-color:#3c3e40}
+.customer-profile-card .customer-profile-logo img.fiesta-wordmark,
+.entry-client .entry-client-logo img.fiesta-wordmark,
+.client-context .context-identity .client-monogram img.fiesta-wordmark{object-fit:contain;object-position:center;padding:5px;background:#202223}
+body .account .avatar:has(img.fiesta-wordmark){display:flex;align-items:center;justify-content:center;flex:none;box-sizing:border-box;width:96px;height:38px;border-radius:6px;overflow:hidden;background:#202223}
+body .account-directory-identity>.avatar:has(img.fiesta-wordmark){display:flex;align-items:center;justify-content:center;flex:none;box-sizing:border-box;width:96px;height:56px;border-radius:6px;padding:0;overflow:hidden;background:#202223}
+body .account .avatar img.fiesta-wordmark,
+body .account-directory-identity>.avatar>img.fiesta-wordmark,
+body #dialog.customer-management-dialog img.customer-logo-preview.fiesta-wordmark{display:block;width:100%;height:100%;object-fit:contain;object-position:center;padding:3px;background:#202223}
+body #dialog.customer-management-dialog img.customer-logo-preview.fiesta-wordmark{width:160px;height:68px;border-radius:6px}
+@media(max-width:760px){body .account .avatar:has(img.fiesta-wordmark){width:78px;height:32px}}

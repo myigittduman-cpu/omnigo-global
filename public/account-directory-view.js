@@ -1,7 +1,7 @@
 import {html,t} from './i18n.js';
 import {bindAccountPassword} from './account-credential-input.js';
 import {esc} from './ui.js';
-import {hasUserPortrait,userPortraitMarkup} from './user-portrait.js';
+import {hasUserPortrait,userPortraitMarkup,companyWordmarkClass} from './user-portrait.js';
 import {customerAccountRoleField,customerAccountRoleLabel} from './customer-account-roles.js';
 export {portraitUrl} from './user-portrait.js';
 export function accountDirectoryShell(){
@@ -29,7 +29,7 @@ export function accountDirectoryRows(data,{editAttribute='data-directory-edit',e
  return html`<div class="account-directory-scroll" tabindex="0" aria-label="Kullanıcı tablosu">
   <table class="account-directory-table"><thead><tr><th>Kullanıcı</th><th>Kullanıcı adı / e-posta</th><th>Rol</th><th>Bağlı mağaza</th><th>Durum</th><th>İşlemler</th></tr></thead>
   <tbody>${data.items.map(user=>html`<tr>
-   <td><div class="account-directory-identity"><span class="avatar${user.role!=='admin'&&hasUserPortrait(user)?' account-directory-store-logo':''}">${userPortraitMarkup(user,{fit:true})}</span><strong>${esc(user.name)}</strong></div></td>
+   <td><div class="account-directory-identity"><span class="avatar${user.role!=='admin'&&hasUserPortrait(user)?' account-directory-store-logo':''}">${userPortraitMarkup(user,{fit:true,companyName:companyWordmarkClass(companies.get(Number(user.companyId)))===' fiesta-wordmark'?companies.get(Number(user.companyId)):undefined})}</span><strong>${esc(user.name)}</strong></div></td>
    <td>${esc(user.username||'—')}<small>${esc(user.email)}</small></td>
    <td>${esc(customerAccountRoleLabel(user))}</td>
    <td>${esc(user.role==='admin'?t('Tüm mağazalar'):companies.get(Number(user.companyId))||'—')}</td>

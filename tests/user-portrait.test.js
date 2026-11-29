@@ -2,9 +2,19 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import {createHash} from 'node:crypto';
-import {adminPortraitUrl,portraitUrl,userPortraitMarkup} from '../public/user-portrait.js';
+import {adminPortraitUrl,portraitUrl,userPortraitMarkup,companyWordmarkClass} from '../public/user-portrait.js';
 import {portraitUrl as directoryPortraitUrl,accountDirectoryRows,accountDirectoryPortrait,accountDirectoryForm} from '../public/account-directory-view.js';
 import {applyCustomerBranding} from '../public/customer-branding.js';
+
+test('Fiesta yazı logosu tüm ad yazımlarında tam sığar; diğer mağaza ve yönetici kaynağı korunur',()=>{
+ for(const name of ['FIESTA ANKASTRE','FİESTA ANKASTRE','Fiesta Ankastre']){
+  assert.equal(companyWordmarkClass(name),' fiesta-wordmark');
+  assert.match(userPortraitMarkup({id:24,role:'client',avatarVersion:8},{companyName:name}),/v=8&amp;fit=1.*class="fiesta-wordmark"/);
+  assert.equal(userPortraitMarkup({id:1,role:'admin'},{companyName:name}),'<img src="'+adminPortraitUrl+'" alt="">');
+ }
+ assert.equal(companyWordmarkClass('VİZYONA'),' vizyona-wordmark');
+ assert.equal(companyWordmarkClass('Terzioğlu Shop'),'');
+});
 
 test('Mevcut ve yeni yöneticiler kişisel resimden ve seçili mağazadan bağımsız aynı onaylı logoyu gösterir',async()=>{
  const users=[{id:1,role:'admin',name:'Birinci Yönetici',avatarVersion:12},{id:2,role:'admin',name:'İkinci Yönetici',avatarVersion:null},{id:3,role:'admin',companyId:7}];
