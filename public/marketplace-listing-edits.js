@@ -170,6 +170,25 @@ function openListingEditor(item,{path,current,company,onClose}){
 export function bindListingEdits(root,{company,current,itemFor,refresh}){
  const path='/inventory/active-marketplace-stock?'+new URLSearchParams({company});
  let editor=null;
+ function editProduct(target){
+  if(!current()||editor?.open)return;
+  const item=itemFor(target.closest('tr')?.dataset.listing);
+  if(!item)return;
+  editor=openListingEditor(item,{path,current,company,onClose:needsRefresh=>{
+   editor=null;if(current()&&needsRefresh)void refresh();
+  }});
+ }
+ root.addEventListener('dblclick',event=>{
+  const title=event.target.closest('[data-listing-product-title]');
+  if(!title)return;
+  event.preventDefault();editProduct(title);
+ });
+ root.addEventListener('keydown',event=>{
+  if(!['Enter',' '].includes(event.key)||event.repeat||event.isComposing)return;
+  const title=event.target.closest('[data-listing-product-title]');
+  if(!title)return;
+  event.preventDefault();editProduct(title);
+ });
  root.addEventListener('click',async event=>{
   const button=event.target.closest('[data-listing-edit],[data-listing-copy]');
   if(!button||!current())return;
@@ -178,11 +197,7 @@ export function bindListingEdits(root,{company,current,itemFor,refresh}){
    catch(error){if(current())toast(error.message);}
    return;
   }
-  const item=itemFor(button.closest('tr').dataset.listing);
-  if(!item||editor?.open)return;
-  editor=openListingEditor(item,{path,current,company,onClose:needsRefresh=>{
-   editor=null;if(current()&&needsRefresh)void refresh();
-  }});
+  editProduct(button);
  });
  return {busy:()=>Boolean(editor?.open)};
 }

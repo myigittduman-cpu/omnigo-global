@@ -16,5 +16,12 @@ export function inventoryModeChoices(configuration){
    <input type="radio" name="inventoryModel" data-inventory-mode value="${esc(value)}" ${selected===value?'checked':''}>
    <span><strong>${esc(t(model.label))}</strong><small>${esc(t(model.summary||model.description))}</small></span>
   </label>`).join('')}
+  <p class="form-help" data-selected-inventory-description role="status">${selectedInventoryDescription(configuration)}</p>
  </fieldset>`;
+}
+
+export function selectedInventoryDescription(configuration){
+ const settings=configuration.inventory||{mode:'marketplace'},option=configuration.inventoryManagement;
+ const model=inventoryModeValue(settings,option)===managedInventoryMode?option:inventoryModelDefinition(settings.mode);
+ return html`<strong>${t('Seçili stok modeli')}: ${t(model.label)}</strong><br>${t(model.description)}<br>${t('Model değişikliği Kaydet ile uygulanır.')}`;
 }

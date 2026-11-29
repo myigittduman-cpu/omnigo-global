@@ -25,6 +25,8 @@
 [data-stock-listings] .listing-product{display:flex;align-items:start;gap:8px}
 #app [data-stock-listings] .table-copy-line{align-items:start}
 [data-stock-listings] .listing-product .table-copy-line{flex:1}
+[data-listing-product-title]{cursor:pointer}
+[data-listing-product-title]:focus-visible{outline:2px solid var(--gold,#d7b873);outline-offset:3px;border-radius:2px}
 .listing-product img{object-fit:contain;border-radius:5px;background:white}
 .pilot-stock-table .product-marketplaces{display:inline-flex;align-items:center;gap:5px;white-space:nowrap}
 
@@ -39,6 +41,7 @@ dialog.listing-transfer-dialog{width:min(56rem,calc(100vw - 1.5rem));min-height:
 .listing-editor-form.form-grid{display:block}
 .listing-editor-table{overflow:auto;max-inline-size:100%;margin-block-end:.75rem}
 .listing-editor-table table{table-layout:fixed;min-inline-size:38rem;width:100%}
+body dialog.listing-transfer-dialog .listing-editor-table table{min-inline-size:38rem!important;table-layout:fixed}
 .listing-editor-table th,.listing-editor-table td{vertical-align:middle}
 .listing-editor-table th:nth-child(1){width:17%}
 .listing-editor-table th:nth-child(2){width:17%}

@@ -18,7 +18,8 @@ import {permissionAccountList,personalPermissionSettings,updatePermissionAccount
 import {canUseMarketplaceStockPilot} from './marketplace-stock-pilot.js';
 import {mountStockPilotSettings} from './marketplace-stock-settings.js';
 import {addDialogBack,closeDialogThen} from './dialog-return.js';
-import {inventoryModeChoices} from './inventory-mode-setting.js';
+import {inventoryModeChoices,selectedInventoryDescription} from './inventory-mode-setting.js';
+import {mountMarketplaceModelSetting} from './marketplace-model-setting.js';
 import {applyPermissionChoice,permissionChoiceValue} from './permission-grant-choice.js';
 import {inventoryModeSelection} from './inventory-management-model.js';
 import {ensureMarketplaceAccess,finishAccessCover} from './marketplace-access.js';
@@ -80,7 +81,7 @@ export async function customerPermissions(state,onSave,{selectedUser='',companyI
   const dirty=()=>roleResets.size>0||JSON.stringify(configuration)!==baseline;
   const unload=event=>{if(current()&&(dirty()||busy)){event.preventDefault();event.returnValue='';}};
   async function canLeaveStore(){
-   if(busy)return false;
+   if(busy||modelSetting?.busy())return false;
    if(!dirty())return true;
    if(pending)return pending;
    const changes=[t('Müşteri bölümleri ve kullanıcı yetkileri')];
@@ -106,7 +107,7 @@ export async function customerPermissions(state,onSave,{selectedUser='',companyI
   management=permissionManagementPanels(state,{companyId,dialog,current,blocked:()=>busy,canLeaveStore,reloadStore,
    onAccountUpdated,onUpdated:key=>{if(key==='accounts')changed=true;}});
   bindPermissionStore(dialog,state,companyId,{blocked:()=>busy||management.switching(),onSelect:openStore});
-  let pilotSettings;
+  let pilotSettings,modelSetting;
   const tabs=bindPermissionTabs(form,{...management,onSelect(key,panel,ready){
    management.onSelect(key,panel,ready);
    if(key==='inventory')void pilotSettings?.refresh();
@@ -114,17 +115,11 @@ export async function customerPermissions(state,onSave,{selectedUser='',companyI
   if(setupReturn)addDialogBack(dialog,setupReturn,'Müşteri Kurulumuna dön');
 
   if(state.user?.role==='admin'){
-   const toggle=document.createElement('button');toggle.type='button';toggle.className='btn secondary';toggle.disabled=true;
-   toggle.textContent='Pazaryeri stok ve fiyat modeli';
-   form.querySelector('[data-inventory-model-settings]').after(toggle);
-   const url='/inventory/active-marketplace-listings?model=1&company='+encodeURIComponent(companyId);
-   let enabled;
-   const paint=value=>{enabled=value;toggle.textContent=value?'Pazaryeri stok ve fiyat modelini kapat':'Pazaryeri stok ve fiyat modelini aç';toggle.disabled=false;};
-   api(url).then(r=>{if(current())paint(r.enabled);}).catch(e=>{if(current())toggle.textContent=e.message;});
-   toggle.onclick=async()=>{if(!current()||toggle.disabled)return;toggle.disabled=true;
-    try{const r=await api(url,'POST',{enabled:!enabled},{confirmed:true});if(current()){paint(r.enabled);const row=state.companies?.find?.(c=>Number(c.id)===Number(companyId));if(row)row.marketplaceStockPilot=r.enabled;}}
-    catch(e){if(current()){toggle.textContent=e.message;toggle.disabled=false;}}
-   };
+   modelSetting=mountMarketplaceModelSetting(form.querySelector('[data-inventory-model-settings]'),{
+    company:companyId,current,blocked:()=>busy,onChange:enabled=>{
+     const row=state.companies?.find?.(c=>Number(c.id)===Number(companyId));if(row)row.marketplaceStockPilot=enabled;
+    }
+   });
   }
   if(onOpenStockList&&Number(state.company)===Number(companyId)&&canUseMarketplaceStockPilot(state)){
    pilotSettings=mountStockPilotSettings(form.querySelector('[data-inventory-model-settings]'),{
@@ -256,7 +251,7 @@ export async function customerPermissions(state,onSave,{selectedUser='',companyI
    if(current()&&!busy&&accounts.get(userId)===account)selectRole(role,{restore:true});
   }
   async function save(){
-   if(busy||!current())return false;
+   if(busy||modelSetting?.busy()||!current())return false;
    if(!dirty())return true;
    busy=true;form.querySelector('.form-error').textContent='';
    const controls=[...form.querySelectorAll('button,input,select')].map(el=>[el,el.disabled]);
@@ -287,6 +282,7 @@ export async function customerPermissions(state,onSave,{selectedUser='',companyI
    if(input.hasAttribute('data-user-store-role'))selectRole(input.value);
    if(input.hasAttribute('data-inventory-mode')){
     configuration.inventory=inventoryModeSelection(input.value,configuration.inventoryManagement);
+    form.querySelector('[data-selected-inventory-description]').innerHTML=selectedInventoryDescription(configuration);
     paintMatrix();
    }
    if(input.dataset.section){

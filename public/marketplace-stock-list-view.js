@@ -39,7 +39,7 @@ export function stockListingRows(items){
   const picture=item.imageUrl?`<img src="${esc(item.imageUrl)}" alt="" width="48" height="48" loading="lazy">`:'<small>Görsel yok</small>';
   const providers=item.providers??[item.provider];
   return `<tr data-listing="${esc(item.cardKey??item.key)}"><td>${copyControl(`<strong>${esc(item.sku||'—')}</strong>`,item.sku,'Stok kodunu kopyala')}</td>
-   <td><div class="listing-product">${picture}${copyControl(esc(name),item.title,'Ürün adını kopyala')}</div></td>
+   <td><div class="listing-product">${picture}${copyControl(`<span data-listing-product-title role="button" tabindex="0" title="Düzenlemek için çift tıklayın; klavyede Enter kullanın" aria-label="${esc(name)} · stok ve fiyat düzenle">${esc(name)}</span>`,item.title,'Ürün adını kopyala')}</div></td>
    <td>${providers.length===1?platform(providers[0]):productMarketplaces(providers)}</td>
    <td>${showStockValue(stock,item.mixedQuantity)}</td>
    <td>${showStockValue(price,item.mixedPrice)}</td>
