@@ -54,7 +54,7 @@ function paymentGroup(market,editing,selected,canManage,manualRecords,manualFore
 function periodNavigation(model,selectingMonths){
  if(model.pages<2||selectingMonths)return '';
  const page=model.page-1;
- return html`<nav class="upcoming-payment-pages" aria-label="Hakediş dönemleri">
+ return html`<nav class="upcoming-payment-pages" aria-label="Hakediş dönemleri" data-page-height="content">
   <button class="btn" type="button" data-upcoming-page="${page-1}" ${page===0?'disabled':''}>Önceki</button>
   ${paginationButtons({page,count:model.pages,attribute:'data-upcoming-page'})}
   <button class="btn" type="button" data-upcoming-page="${page+1}" ${page+1>=model.pages?'disabled':''}>Sonraki</button>

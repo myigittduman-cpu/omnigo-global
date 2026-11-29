@@ -82,6 +82,21 @@ test('Pazaryeri sorularında kısa son sayfaya önceki sayfanın yüksekliği ta
  controller.disconnect();
 });
 
+test('Hakediş döneminde az kayıt varsa önceki dönemin yüksekliği boşluk olarak kalmaz',()=>{
+ const {root,doc,controller}=screen(),scope=element(root,'[data-reporting="payments"]');
+ const navigation=element(scope,'[data-page-height="content"]');
+ const button=element(navigation,'button[data-upcoming-page]');
+ let frame=element(scope);frame.height=1500;
+ scope.querySelector=selector=>selector==='.upcoming-payments-table-frame'?frame:null;
+ root.emit('click',button);
+ assert.equal(frame.reservedSize,undefined);
+ frame.isConnected=false;
+ frame=element(scope);frame.height=430;
+ syncTablePageHeights(doc);
+ assert.equal(frame.reservedSize,undefined);
+ controller.disconnect();
+});
+
 test('Filtre ve form sıfırlamaları yalnızca ilgili listeyi etkiler; devre dışı veya görünmeyen liste kilitlenmez',()=>{
  const {root,controller}=screen(),first=orderList(root,0),second=orderList(root,180);
  root.emit('click',first.button);

@@ -53,4 +53,11 @@ body .entry-search:focus-within{border-color:#d5ba85;outline:2px solid #d5ba85;o
  .entry-clients[data-entry-count="3"]>.entry-client:nth-child(3){grid-column:2;grid-row:1/span 2;align-self:center}
  .entry-clients[data-entry-count="3"] .entry-client-arrow{width:28px;height:28px}
 }
-@media(prefers-reduced-motion:reduce){.workspace-entry *{animation:none!important;transition:none!important}}
+@property --entry-border-angle{syntax:'<angle>';inherits:false;initial-value:0deg}
+.entry-client{position:relative;isolation:isolate;transform:none}
+.entry-client::before{content:'';position:absolute;inset:0;padding:1.5px;border-radius:inherit;pointer-events:none;opacity:0;background:conic-gradient(from var(--entry-border-angle),transparent 0deg,#c7aa7233 35deg,#e9cb86 62deg,#fff1bd 72deg,transparent 82deg);-webkit-mask:linear-gradient(#fff 0 0) content-box,linear-gradient(#fff 0 0);mask:linear-gradient(#fff 0 0) content-box,linear-gradient(#fff 0 0);-webkit-mask-composite:xor;mask-composite:exclude;animation:entry-border-orbit 5.6s linear infinite paused;transition:opacity 140ms ease}
+.entry-client:not(:disabled):is(:hover,:focus-visible)::before{opacity:1;animation-play-state:running}
+.entry-client:focus-visible{outline-offset:-1px}
+@keyframes entry-border-orbit{to{--entry-border-angle:360deg}}
+@media(prefers-reduced-motion:reduce){.workspace-entry *{animation:none!important;transition:none!important}.entry-client::before{animation:none!important;transition:none!important;background:#d7b873}}
+@media(forced-colors:active){.entry-client::before{display:none}.entry-client:is(:hover,:focus-visible){border-color:Highlight}}

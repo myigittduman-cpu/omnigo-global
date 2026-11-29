@@ -20,6 +20,17 @@
     "scope": "Açılış, giriş, iki portal, animasyonlu alanlar, tablolar, pencereler ve bildirimler. Ölçü, tipografi, geçiş ve canlı aktarım işleyişi değişmez."
   },
   "fontFamily": "Segoe UI, Arial, sans-serif",
+  "storeEntryCards": {
+    "interaction": "Kartın konumu ve ölçüsü üzerine gelindiğinde sabittir; altın çizgi 5,6 saniyede çerçevenin içinde döner.",
+    "reducedMotion": "Dönüş yerine sabit altın çerçeve gösterilir.",
+    "keyboardFocus": "İçeriye hizalı görünür odak çerçevesi korunur."
+  },
+  "paymentPeriodPaging": {
+    "days": 15,
+    "firstPage": "Güncel dönem; son günün bitişinden sonraki gün yeni 15 günlük dönem açılır.",
+    "archive": "Tamamlanan dönemler ikinci sayfadan başlayarak yeniden eskiye sıralanır.",
+    "height": "Her dönem kendi içeriği kadar yüksektir; önceki dönemin boş yüksekliği korunmaz."
+  },
   "desktop": {
     "tableBody": 13,
     "tableHeading": 12,

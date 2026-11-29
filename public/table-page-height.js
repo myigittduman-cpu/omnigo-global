@@ -53,6 +53,10 @@ export function observePageHeights(root){
   const control=target.closest(pageControlSelector);
   if(control?.matches(':disabled,[aria-disabled="true"],[aria-current="page"]'))return;
   const table=control&&pageTableForControl(control);
+  if(control?.closest('[data-page-height="content"]')){
+   for(const entry of entries)if(entry.scope===table?.scope&&entry.key===table?.key)release(entry);
+   return;
+  }
   if(!table){
    if(target.closest(contextButton)){
     if(target.closest('[data-nav]')&&!target.closest('dialog'))clear();else resetFor(target);

@@ -29,13 +29,18 @@ final class PaymentPeriods
             }
         }
         $anchor = $selected ?: ($forecastDates[0] ?? $today);
-        $current = self::containing($anchor, $selected ?: $focus);
-        $periods = [$current['start']=>$current];
+        $active = self::containing($anchor, $focus);
+        $current = $selected ? self::containing($anchor, $selected) : $active;
+        $periods = [$active['start']=>$active, $current['start']=>$current];
         foreach ($dates as $date) {
             $period = self::containing($anchor, $date);
             $periods[$period['start']] = $period;
         }
-        ksort($periods);
-        return [$current, array_values($periods)];
+        unset($periods[$active['start']]);
+        $past = array_filter($periods, static fn(array $period): bool => $period['start'] < $active['start']);
+        $future = array_filter($periods, static fn(array $period): bool => $period['start'] > $active['start']);
+        krsort($past);
+        ksort($future);
+        return [$current, [$active, ...array_values($past), ...array_values($future)]];
     }
 }

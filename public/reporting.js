@@ -56,7 +56,9 @@ export function bindReporting(app,state,{navigate}={}){
  const recordFinance=fileCenterRecorder(state,token,'finance');
  const snapshot=pageSnapshot(state,view,['report']);report=null;const remembered={report:null};snapshot.restore(remembered);report=remembered.report;
  let paymentChannel=report?.channel||'all',changingPaymentChannel=false,changingPaymentPeriod=false;
- let upcomingPeriod=report?.periodView?report.from:'';
+ // Re-enter on the current period; an archived selection belongs to this visit only.
+ if(view==='payments')report=null;
+ let upcomingPeriod='';
  const exportSelection={editing:false,excluded:new Set(),selectedMonths:[]};
  const valid=()=>root.isConnected&&sameWorkspace(state,token)&&state.view===view;
  const canExportUpcoming=()=>customerCan(state,'payments');
@@ -140,7 +142,7 @@ export function bindReporting(app,state,{navigate}={}){
    }
    else data=await api('/admin/connection-health?company='+token.company);
    if(!valid()||revision!==seq)return;
-   report=data;if(data.periodView)upcomingPeriod=data.from;
+   report=data;if(data.periodView)upcomingPeriod=selectedPeriod?data.from:'';
    snapshot.save({report});display();
   }catch(e){
    if(valid()&&revision===seq&&(view!=='payments'||!report)){
@@ -275,7 +277,7 @@ export function bindReporting(app,state,{navigate}={}){
    changingPaymentPeriod=true;
    button.disabled=true;
    try{
-    await refresh(true,page.start);
+    await refresh(true,index===0?'':page.start);
     root.querySelector('[data-upcoming-page][aria-current="page"]')?.focus({preventScroll:true});
     scrollTableStart(root,'.upcoming-payments-table-frame');
    }catch(error){if(valid())toast(error.message);}
