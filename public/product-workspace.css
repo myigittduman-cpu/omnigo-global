@@ -54,3 +54,22 @@ body #dialog.product-workspace-dialog .product-workspace-table table{width:100%;
  .product-workspace-facts dt{font-size:12px}
  .product-workspace-facts dd,.product-workspace-dialog table{font-size:14px}
 }
+
+.product-information-table{margin:0 0 14px;max-width:100%;overflow:auto;border:1px solid var(--line,#4c5361);border-radius:6px}
+body #dialog.product-workspace-dialog .product-information-table table{width:100%;min-inline-size:420px!important;margin:0}
+.product-information-table th{width:165px;color:var(--muted,#b7bfcd);font-weight:600;text-align:left}
+.product-information-table :is(th,td){padding:8px 12px;vertical-align:top;overflow-wrap:anywhere}
+.product-price-field{margin:0!important;gap:4px!important;min-width:0}
+.product-price-entry{display:flex;align-items:center;gap:5px;flex-wrap:wrap}
+.product-price-entry input{min-width:110px;width:138px;max-width:100%;height:36px!important;min-height:36px!important;padding:6px 9px!important;font:inherit;text-align:right;box-sizing:border-box}
+#dialog.product-workspace-dialog .product-price-entry .btn{min-height:30px;height:30px;padding:4px 8px;font-size:12px}
+.product-price-field .form-error:empty{display:none}
+.product-price-field .form-error{white-space:normal;max-width:240px}
+.product-workspace-dialog .listing-cost-controls{margin:0 0 12px}
+.product-workspace-dialog .listing-cost-controls label{display:grid;gap:5px;font-size:12px;color:var(--muted,#b7bfcd)}
+.product-price-note{margin-top:12px}
+.product-workspace-table td[data-product-local-price]{min-width:210px}
+@media(max-width:1024px),(hover:none) and (pointer:coarse){
+ .product-price-entry input{font-size:16px;min-height:40px!important;height:40px!important}
+ .product-information-table th{font-size:13px;width:125px}
+}

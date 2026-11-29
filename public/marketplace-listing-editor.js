@@ -1,7 +1,8 @@
 import {acceptDialogFieldDefaults} from './dialog-drafts.js';
 import {api} from './api.js';
 import {displayMoneyAmount,parseMoneyAmount} from './money-value.js';
-import {openInventoryPurchasePrice} from './inventory-purchase-price.js';
+import {mountProductPurchaseField,mountProductLocalFields} from './product-price-fields.js';
+import {enhanceMoneyInputs} from './money-inputs.js';
 import {listingTransferLines,listingTransferStatus} from './marketplace-listing-editor-view.js';
 
 const quantityLimit=100000000;
@@ -37,24 +38,24 @@ export function mountListingEditor(target,item,{current,company,onClose=()=>{}})
  const path='/inventory/active-marketplace-stock?'+new URLSearchParams({company});
  const dialog=target.closest('dialog');
  target.innerHTML=`
-  <div class="listing-cost-controls"><button type="button" class="btn" data-listing-purchase disabled>Ortak alış fiyatını düzenle</button></div>
+  <div class="listing-cost-controls"><label>Ortak alış fiyatı (KDV dahil)<span data-listing-purchase></span></label></div>
   <form class="form-grid listing-editor-form">
    <div class="listing-editor-table" tabindex="0" aria-label="Pazaryeri fiyat ve stokları"><table class="corporate-table">
-    <thead><tr><th scope="col">Pazaryeri</th><th scope="col">Alış fiyatı (₺)</th><th scope="col">Pazaryeri satış fiyatı (₺)</th><th scope="col">Stok</th><th scope="col">Durum</th></tr></thead>
-    <tbody>${listingTransferLines()}</tbody>
+    <thead><tr><th scope="col">Pazaryeri</th><th scope="col">Alış fiyatı (₺)</th><th scope="col">Pazaryeri satış fiyatı (₺)</th><th scope="col">Ürün bazlı fiyat (₺)</th><th scope="col">Stok</th><th scope="col">Durum</th></tr></thead>
+    <tbody>${listingTransferLines([],null,{localProviders:new Set()})}</tbody>
    </table></div>
    <p class="listing-transfer-message" role="status" aria-live="polite">Pazaryeri bilgileri okunuyor…</p>
    <p class="form-error" role="alert"></p>
    <button type="submit" class="btn primary" disabled>Pazaryerlerinde Güncelle</button>
-  </form>`;
+  </form><p class="form-help product-price-note">Bu görünüm mevcut stok modelini kullanır. Pazaryerine yalnız gönderim düğmesiyle onayladığınız stok ve satış fiyatı değişiklikleri iletilir.</p><p class="form-help">Ürün bazlı fiyat yalnız Omnigo içinde saklanır; pazaryerine gönderilmez. Boş bırakarak kayıtlı ürün bazlı fiyatı kaldırabilirsiniz.</p>`;
  const form=target.querySelector('.listing-editor-form'),body=form.querySelector('tbody');
  const status=form.querySelector('[role=status]'),error=form.querySelector('[role=alert]');
  const submit=form.querySelector('[type=submit]'),purchase=target.querySelector('[data-listing-purchase]');
- const costControls=purchase.parentElement,controller=new AbortController();
+ const controller=new AbortController();
  const {signal}=controller,requestId=crypto.randomUUID();
  const card=item.cardKey??item.key;
  const alive=()=>current()&&dialog.open&&dialog.contains(form)&&!signal.aborted;
- let sending=false,polling=false,ambiguous=null,refreshNeeded=false,product=null;
+ let sending=false,polling=false,ambiguous=null,refreshNeeded=false,product=null,priceFields=[];
  const fields=()=>[...form.querySelectorAll('[data-listing-field]')];
  const lock=flag=>fields().forEach(input=>{input.disabled=flag;});
  const setStatus=value=>{if(alive())status.textContent=value;};
@@ -109,14 +110,14 @@ export function mountListingEditor(target,item,{current,company,onClose=()=>{}})
  form.onsubmit=async event=>{
   event.preventDefault();
   if(!alive()||sending||polling)return false;
-  if(costControls.querySelector('[data-purchase-price-form]')){
-   setError('Önce ortak alış fiyatı düzenlemesini bitirin.');return false;
+  if(priceFields.some(field=>field.busy()||field.dirty())){
+   setError('Önce ortak alış fiyatı ve ürün bazlı fiyat değişikliklerini kaydedin veya geri alın.');return false;
   }
   let changes;
   try{changes=ambiguous??changedListingValues(report());}
   catch(failure){setError(failure.message);return false;}
   if(!changes.length){setError('Göndermek için stok veya satış fiyatını değiştirin.');return false;}
-  sending=true;lock(true);purchase.disabled=true;enableSubmit();setError('');
+  sending=true;lock(true);enableSubmit();setError('');
   let result;
   try{
    result=await api(path,'POST',{action:'transfer',cardKey:card,confirmed:true,requestId,changes},{confirmed:true,signal});
@@ -126,7 +127,7 @@ export function mountListingEditor(target,item,{current,company,onClose=()=>{}})
     ambiguous=changes;
     setError('İstek sonucu alınamadı. Aynı gönderimi tekrar kontrol edebilirsiniz.');
     submit.textContent='Aynı gönderimi kontrol et';
-   }else{ambiguous=null;lock(false);purchase.disabled=false;setError(failure.message);}
+   }else{ambiguous=null;lock(false);setError(failure.message);}
    return false;
   }finally{sending=false;if(alive())enableSubmit();}
   if(!alive())return false;
@@ -134,34 +135,31 @@ export function mountListingEditor(target,item,{current,company,onClose=()=>{}})
   void follow(result);
   return true;
  };
- purchase.onclick=()=>{
-  if(!product||sending||polling||!alive())return;
-  openInventoryPurchasePrice(product,{button:purchase,current:alive,endpoint:suffix=>'/inventory'+suffix+'?'+new URLSearchParams({company}),
-   refresh:()=>{},onSaved:result=>{
-    product={...product,...result};
-    for(const cell of body.querySelectorAll('[data-listing-cost]'))cell.textContent=displayMoneyAmount(product.purchasePriceCents)||'—';
-    refreshNeeded=true;
-   }});
- };
  dialog.addEventListener('omnigo-dialog-dismiss',event=>{
-  const costForm=costControls.querySelector('[data-purchase-price-form]');
-  if(sending||costForm?.canLeaveInlineEdit?.()===false)event.preventDefault();
+  if(sending||priceFields.some(field=>field.busy()))event.preventDefault();
  });
  dialog.addEventListener('close',()=>{controller.abort();onClose(refreshNeeded);},{once:true});
  void (async()=>{
   try{
    const data=await api(path+'&'+new URLSearchParams({editor:card}),'GET',undefined,{signal});
    if(!alive())return;
-   product={...data.product,title:data.product.title||item.title};
-   body.innerHTML=listingTransferLines(data.lines,product.purchasePriceCents);
+   product={...item,...data.product,title:data.product.title||item.title};
+   body.innerHTML=listingTransferLines(data.lines,product.purchaseGrossCents??product.purchasePriceCents,{localProviders:new Set((item.marketplaceStocks||[]).map(stock=>stock.provider))});
+   enhanceMoneyInputs(body);
+   for(const field of fields())field.defaultValue=field.value;
+   const options={company,current:()=>alive()&&!sending&&!polling,onSaved:()=>{refreshNeeded=true;}};
+   priceFields=mountProductLocalFields(body,product,options);
+   priceFields.push(mountProductPurchaseField(purchase,product,{...options,onSaved:()=>{
+    for(const cell of body.querySelectorAll('[data-listing-cost]'))cell.textContent=displayMoneyAmount(product.purchaseGrossCents??product.purchasePriceCents)||'—';
+    refreshNeeded=true;
+   }}));
    acceptDialogFieldDefaults(form,fields().map(field=>field.name));
    if(data.latest?.requestId&&!data.latest.done){
     void follow(data.latest);
     return;
    }
-   purchase.disabled=false;
    setStatus(fields().length?'Yalnız değiştirdiğiniz stok ve satış fiyatı gönderilir.': 'Güncellemeye uygun aktif ilan bulunamadı.');
   }catch(failure){setError(failure.message);setStatus('');}
  })();
- return {busy:()=>sending||polling,submitting:()=>sending,hasChanges:()=>refreshNeeded,dispose:()=>controller.abort()};
+ return {busy:()=>sending||polling,submitting:()=>sending||priceFields.some(field=>field.busy()),hasChanges:()=>refreshNeeded,dispose:()=>controller.abort()};
 }

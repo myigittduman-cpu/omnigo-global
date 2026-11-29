@@ -1,18 +1,18 @@
 import {api} from './api.js';
-import {openDialog,money} from './ui.js';
+import {openDialog} from './ui.js';
 import {contentError} from './content-state.js';
 import {productWorkspaceShell,productInformation,productReadOnlyPrices,productWorkspaceTabs} from './product-workspace-view.js';
 import {mountListingEditor} from './marketplace-listing-editor.js';
 import {mountProductHistory} from './product-history-panel.js';
 import {mountProductTransfers} from './product-transfer-panel.js';
-import {openInventoryPurchasePrice} from './inventory-purchase-price.js';
+import {mountProductPurchaseField,mountProductLocalFields} from './product-price-fields.js';
 
-export function openProductWorkspace(item,{company,current,onClose=()=>{},initialTab='information'}){
+export function openProductWorkspace(item,{company,current,onClose=()=>{},initialTab='prices'}){
  const dialog=openDialog('Ürün kartı',productWorkspaceShell(item),{className:'inventory-dialog listing-transfer-dialog product-workspace-dialog'});
  const panels=dialog.querySelector('.product-workspace-panels'),controller=new AbortController();
  const alive=()=>current()&&dialog.open&&dialog.contains(panels)&&!controller.signal.aborted;
  const buttons=[...dialog.querySelectorAll('[data-product-tab]')],views=new Map([...panels.children].map(panel=>[panel.dataset.productPanel,panel]));
- let data,active='information',editor,history,transfers,changed=false;
+ let data,active='prices',editor,history,transfers,changed=false,priceFields=[];
  function select(key,focus=false){
   const button=buttons.find(el=>el.dataset.productTab===key);
   if(!data||!button||button.disabled||button.hidden)return;
@@ -28,13 +28,9 @@ export function openProductWorkspace(item,{company,current,onClose=()=>{},initia
    else{
     panel.innerHTML=productReadOnlyPrices(data);
     const purchase=panel.querySelector('[data-product-purchase]');
-    if(purchase)purchase.onclick=()=>{
-     if(!alive())return;
-     openInventoryPurchasePrice(data.item,{button:purchase,current:alive,canEdit:()=>alive()&&data.capabilities.editPurchasePrice&&!data.item.removed,
-      endpoint:suffix=>'/inventory'+suffix+'?'+new URLSearchParams({company}),refresh:()=>{},onClose:()=>{},
-      onSaved:result=>{Object.assign(data.item,result);changed=true;const cost=panel.querySelector('[data-product-cost]');if(cost)cost.textContent=money(result.purchaseGrossCents??result.purchasePriceCents);}
-     });
-    }
+    const options={company,current:alive,onSaved:()=>{changed=true;}};
+    if(purchase)priceFields.push(mountProductPurchaseField(purchase,data.item,options));
+    priceFields.push(...mountProductLocalFields(panel,data.item,options));
    }
   }
   if(key==='history'&&!history)history=mountProductHistory(views.get(key),{company,key:data.item.key,current:alive});
@@ -55,8 +51,7 @@ export function openProductWorkspace(item,{company,current,onClose=()=>{},initia
   };
  }
  dialog.addEventListener('omnigo-dialog-dismiss',event=>{
-  const inline=dialog.querySelector('[data-purchase-price-form]');
-  if(editor?.submitting()||inline?.canLeaveInlineEdit?.()===false)event.preventDefault();
+  if(editor?.submitting()||priceFields.some(field=>field.busy()))event.preventDefault();
  });
  dialog.addEventListener('close',()=>{controller.abort();history?.dispose();transfers?.dispose();editor?.dispose();onClose(changed||editor?.hasChanges?.()===true);},{once:true});
  async function load(){
@@ -69,10 +64,10 @@ export function openProductWorkspace(item,{company,current,onClose=()=>{},initia
     button.hidden=key==='history'&&!data.capabilities.viewMovements||key==='transfers'&&!data.marketplaceResults;
     button.disabled=false;
    }
-   select(Object.hasOwn(productWorkspaceTabs,initialTab)?initialTab:'information');
+   select(Object.hasOwn(productWorkspaceTabs,initialTab)?initialTab:'prices');
   }catch(error){
    if(!alive())return;
-   const panel=views.get('information');panel.innerHTML=contentError(error.message);
+   const panel=views.get('prices');panel.innerHTML=contentError(error.message);
    const retry=document.createElement('button');retry.type='button';retry.className='btn';retry.textContent='Yeniden dene';retry.onclick=()=>void load();panel.append(retry);
   }
  }

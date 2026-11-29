@@ -1,6 +1,6 @@
 import {formatMoneyEntry,parseMoneyAmount} from './money-value.js';
 
-const selector='input[data-line-amount],input[data-line-rate],input[name$="Cents"],input[name="invoiceAmount"]';
+const selector='input[data-money-input],input[data-line-amount],input[data-line-rate],input[name$="Cents"],input[name="invoiceAmount"]';
 const fields=new WeakSet(),roots=new WeakSet();
 const options=input=>({optional:!input.required,negative:input.hasAttribute('data-line-amount'),rate:input.hasAttribute('data-line-rate')});
 function format(input,final=false,event){

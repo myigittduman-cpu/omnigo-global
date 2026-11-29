@@ -27,11 +27,11 @@ function listingInput(line,field,label,value){
  const editable=line.state==='waiting';
  const missing=value===''?'—':value;
  if(!editable)return esc(missing);
- return `<input type="text" name="${field}-${esc(line.provider)}" data-listing-field="${field}" inputmode="${field==='quantity'?'numeric':'decimal'}"
+ return `<input type="text" name="${field}-${esc(line.provider)}" data-listing-field="${field}" ${field==='priceCents'?'data-money-input data-try-prefix':''} inputmode="${field==='quantity'?'numeric':'decimal'}"
   autocomplete="off" aria-label="${esc(line.provider+' '+label)}" value="${esc(value)}" placeholder="—">`;
 }
 
-export function listingTransferLines(lines=[],purchasePriceCents=null){
+export function listingTransferLines(lines=[],purchasePriceCents=null,{localProviders}={}){
  const byProvider=new Map(lines.map(line=>[line.provider,line]));
  return providers.map(provider=>{
   const line=byProvider.get(provider)??{provider,state:'loading'};
@@ -39,6 +39,7 @@ export function listingTransferLines(lines=[],purchasePriceCents=null){
    <th scope="row">${platform(provider)}</th>
    <td data-listing-cost>${esc(displayMoneyAmount(purchasePriceCents)||'—')}</td>
    <td>${listingInput(line,'priceCents','satış fiyatı',displayMoneyAmount(line.priceCents))}</td>
+   ${localProviders?`<td ${localProviders.has(provider)?`data-product-local-price="${esc(provider)}"`:''}>—</td>`:''}
    <td>${listingInput(line,'quantity','stok adedi',Number.isSafeInteger(line.quantity)?String(line.quantity):'')}</td>
    <td data-listing-state>${listingTransferStatus(line)}</td>
   </tr>`;

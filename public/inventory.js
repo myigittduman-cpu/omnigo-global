@@ -41,7 +41,7 @@ export function bindInventory(app,state){
  const permissions=()=>inventoryCapabilities(state,model.data?.capabilities);
  let productDialog=null;
  function openProduct(target){
-  if(!current()||model.busy||productDialog?.open)return;
+  if(!model.admin||!current()||model.busy||productDialog?.open)return;
   const item=model.data?.items.find(row=>row.key===target.dataset.productOpen);if(!item)return;
   const draft=priceForm();if(draft?.canLeaveInlineEdit?.()===false)return;draft?.closeInlineEdit?.();
   productDialog=openProductWorkspace(item,{company:token.company,current,onClose:changed=>{productDialog=null;if(changed&&current())void refresh({quiet:true});}});

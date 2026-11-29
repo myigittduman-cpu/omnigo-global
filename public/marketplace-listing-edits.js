@@ -5,7 +5,7 @@ export {changedListingValues} from './marketplace-listing-editor.js';
 
 export function bindListingEdits(root,{company,current,itemFor,refresh}){
  let editor=null;
- function editProduct(target,initialTab='information'){
+ function editProduct(target,initialTab='prices'){
   if(!current()||editor?.open)return;
   const item=itemFor(target.closest('tr')?.dataset.listing);
   if(!item)return;

@@ -47,5 +47,6 @@ final class InventorySchema
         TrendyolCatalogSchema::install($db);
         InventoryProductPosition::install($db);
         InventoryPurchaseTax::install($db);
+        InventoryLocalPrices::install($db);
     }
 }

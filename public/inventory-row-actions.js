@@ -6,7 +6,7 @@ export function inventoryRowActions(item,admin,{store,online,horoz=false,capabil
  const stockQuantity=horoz?item.quantity:item.storeQuantity;
  const icons={'product-open':'inventory','stock-edit':'inventory','stock-history':'reports','stock-sales':'analytics','stock-sources':'channels','store-sale':'plus','stock-matching':'connections','marketplace-stock':'channels'};
  const button=(action,label,attrs='')=>`<button type="button" class="btn secondary inventory-action${action==='stock-sources'?' inventory-action-wide':''}" data-${action}="${key}" ${attrs}><span class="inventory-action-icon">${icon(icons[action])}</span><span>${label}</span></button>`;
- const actions=[button('product-open','Ürün kartı')];
+ const actions=admin?[button('product-open','Ürün kartı')]:[];
  if((admin||capabilities?.editStock)&&!item.removed&&store)actions.push(button('stock-edit',!horoz&&stockQuantity===null?'Mağaza stoğu gir':'Stoğu düzenle',disabled));
  if(allowed('viewMovements'))actions.push(button('stock-history','Hareketler'));
  if(allowed('viewSales'))actions.push(button('stock-sales','Satış detayları'));

@@ -24,13 +24,11 @@ verify($data['item']['key']===$listing['key']&&$data['item']['quantity']===$list
 verify(count($data['item']['marketplaceStocks'])===2,'Aynı SKU tek kartta iki pazaryerini gösterir.');
 verify($data['settings']['mode']==='horoz'&&!$data['marketplaceEditing'],'Vizyona modeli ve kapalı gönderim korunur.');
 verify($workspace->read(2,$otherKey,$admin)['marketplaceEditing'],'Açık mağazanın yönetici fiyat/stok işleyişi korunur.');
-verify(!$workspace->read(1,$key,$client)['marketplaceEditing']&&!$workspace->read(1,$key,$client)['marketplaceResults'],'Müşteri yeni API veya aktarım yetkisi kazanmaz.');
+rejects(fn()=>$workspace->read(1,$key,$client));
 verify($before===serialize([$db->all('SELECT * FROM company_profiles'),$db->all('SELECT * FROM marketplace_model_access'),$db->all('SELECT * FROM inventory_products'),$db->all('SELECT * FROM inventory_commands')]),'Okuma hiçbir ayarı, ürünü, yetkiyi veya kuyruğu değiştirmez.');
 rejects(fn()=>$workspace->read(1,$key,$other));rejects(fn()=>$workspace->read(1,'bad',$admin));rejects(fn()=>$workspace->read(1,str_repeat('f',64),$admin));
-$rights=array_fill_keys(array_keys($all),false);$rights['view']=true;profile($rights);$safe=$workspace->read(1,$key,$client)['item'];
-foreach(['purchasePriceCents','purchasePriceVersion','purchaseGrossCents','marketplaceStocks','markets','storeSales','marketplaceAvailability'] as $field)verify(!array_key_exists($field,$safe),'Yetkisiz alan yanıt gövdesinde yok: '.$field);
-$rights['viewMarketplaceStocks']=true;profile($rights);$safe=$workspace->read(1,$key,$client)['item'];foreach($safe['marketplaceStocks'] as $stock)verify(!array_key_exists('offerPriceCents',$stock),'Satış yetkisi olmadan teklif fiyatı sızmaz.');
-$rights['view']=false;profile($rights);rejects(fn()=>$workspace->read(1,$key,$client));
+$rights=array_fill_keys(array_keys($all),false);$rights['view']=true;profile($rights);rejects(fn()=>$workspace->read(1,$key,$client));
+$rights['viewMarketplaceStocks']=true;profile($rights);rejects(fn()=>$workspace->read(1,$key,$client));
 profile($all);(new InventoryVisibility($db))->change(1,['products'=>[['productKey'=>$key,'version'=>$listing['version']]],'action'=>'remove'],1);
 verify($workspace->read(1,$key,$admin)['item']['removed']&&!$workspace->read(1,$key,$admin)['marketplaceEditing'],'Kaldırılan ürün yönetici için salt okunur.');
 rejects(fn()=>$workspace->read(1,$key,$client));

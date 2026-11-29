@@ -7,12 +7,17 @@ final class InventoryRoutes
     public function __construct(private Database $db,private Security $security){}
     public function handle(string $path,string $method,array $user):void
     {
-        if(!preg_match('#^/api/inventory(?:/(commands|history|product|products|matching|start|visibility|image|purchase-price|price-preview))?$#D',$path,$match))return;
+        if(!preg_match('#^/api/inventory(?:/(commands|history|product|products|matching|start|visibility|image|purchase-price|price-preview|local-price))?$#D',$path,$match))return;
         $maintenance=dirname(__DIR__).'/storage/inventory-engine-maintenance.flag';
         if($method!=='GET'&&is_file($maintenance)&&filemtime($maintenance)>time()-300)Http::fail(503,'Stok altyapısı kısa süreli bakımda. Girdiğiniz bilgileri koruyup birazdan yeniden deneyin.');
         $company=$this->security->company($user,$_GET['company']??null);
         $policy=new CustomerPermissions($this->db,$company);$policy->require($user,'inventory');
         try{
+            if(($match[1]??'')==='local-price'){
+                Security::admin($user);
+                if($method==='POST')Http::json((new InventoryLocalPrices($this->db))->save($company,Http::body(),$user));
+                Http::fail(405,'Bu fiyat işlemi desteklenmiyor.');
+            }
             if(($match[1]??'')==='product'&&$method==='GET'){
                 if(!is_string($_GET['productKey']??null))throw new \InvalidArgumentException('Ürün kimliğini kontrol edin.');
                 Http::json((new InventoryProductWorkspace($this->db))->read($company,$_GET['productKey'],$user));

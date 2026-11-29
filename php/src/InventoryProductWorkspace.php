@@ -8,6 +8,7 @@ final class InventoryProductWorkspace
     public function __construct(private Database $db){}
     public function read(int $company,string $key,array $user):array
     {
+        Security::admin($user);
         $policy=new CustomerPermissions($this->db,$company);
         if(($user['role']??'')!=='admin'&&(int)($user['company_id']??0)!==$company)Http::fail(403,'Bu mağazaya erişemezsiniz.');
         $policy->require($user,'inventory');
@@ -16,6 +17,7 @@ final class InventoryProductWorkspace
         $data=CustomerSensitiveVisibility::redact(InventoryPermissionPolicy::listing(
             (new InventoryRead($this->db))->productDetail($company,$key,$flags,($user['role']??'')==='admin'),$caps),$flags);
         $item=$data['items'][0];
+        $item['localPrices']=(new InventoryLocalPrices($this->db))->read($company,$item['key']);
         if(empty($caps['viewSales']))foreach($item['marketplaceStocks']??[] as $i=>$stock)unset($item['marketplaceStocks'][$i]['offerPriceCents']);
         $item['sensitiveVisibility']=$flags;
         return ['item'=>$item,'settings'=>$data['settings'],'capabilities'=>$caps,'marketplaceResults'=>($user['role']??'')==='admin',

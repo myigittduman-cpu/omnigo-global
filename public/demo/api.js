@@ -24,12 +24,7 @@ export async function api(path,method='GET',data={}){
  else if(route.startsWith('/account/page-builder'))throw denied();
  else if(route==='/dashboard')result={...dashboard(q.get('month')||today().slice(0,7)),workspaceAccess:access,modules:{shipments:true,deliveries:true},workspaceDesign:{mode:'balanced',version:0}};
  else if(route==='/inventory')result=inventory(q);
- else if(route==='/inventory/product'){
-  const data=inventory(new URLSearchParams({pageSize:'50',filter:'all'})),item=data.items.find(item=>item.key===q.get('productKey'));
-  if(!item)throw denied();
-  result={item:{...demoFinancialView(item),sensitiveVisibility:{cancellations:false,returns:false}},settings:data.settings,
-   capabilities:{view:true,viewMovements:true,viewSales:true,viewMarketplaceStocks:true,viewPurchasePrice:false,editPurchasePrice:false,editStock:false,recordStoreSale:false},marketplaceResults:false,marketplaceEditing:false};
- }
+ else if(route==='/inventory/product')throw denied();
  else if(route==='/inventory/history')result=stockHistory(q);
  else if(route==='/orders')result=orders(q);
  else if(/^\/orders\/\d+$/.test(route))result=orderDetail(route.split('/').at(-1));
