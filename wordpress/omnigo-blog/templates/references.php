@@ -1,4 +1,5 @@
 <?php namespace Omnigo\Blog; defined('ABSPATH') || exit; $referenceAssets = plugins_url('assets/references/', ROOT . '/omnigo-blog.php'); require ROOT . '/templates/header.php'; ?>
+<style>dialog.ogp-lightbox img.ogp-lightbox-image[src$="/fiesta-logo.png"]{background:#202122}</style>
 <main id="ogb-main" class="ogp-references">
     <div class="ogb-band"><section class="ogb-wide ogp-hero"><span class="ogb-eyebrow">REFERANSLARIMIZ</span><h1>Markalar için<br><em>geliştirdiğimiz projeler.</em></h1><p class="ogb-lead">Bir markanın web sitesinden mobil uygulamasına, pazaryeri operasyonundan dijital tanıtımına uzanan çalışmalarımızı keşfedin.</p></section></div>
     <section class="ogb-wide ogp-project" aria-labelledby="ogp-fiesta">
