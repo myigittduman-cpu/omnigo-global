@@ -39,6 +39,7 @@ final class PazaramaReadClient
         $reply=$this->transport?($this->transport)($url,$headers,$body,$deadline):$this->request($url,$headers,$body,$deadline);
         if(($reply['status']??0)!==200)throw new SyncFailure((int)($reply['status']??503),max(0,(int)($reply['retryAfter']??0)));
         try{$result=json_decode($reply['body']??'',true,64,JSON_THROW_ON_ERROR);}catch(\JsonException){throw new SyncFailure(502);}
+        if(is_array($result)&&PazaramaResponse::emptyQuestions($result,$page))return ['empty'=>true,'approvalAnswersByMerchantSearchs'=>[],'pageResponse'=>['pageIndex'=>1,'totalPages'=>0]];
         $data=$result['data']??null;$paging=$data['pageResponse']??null;
         if(($result['success']??false)!==true||!is_array($data)||!is_array($data['approvalAnswersByMerchantSearchs']??null)||!array_is_list($data['approvalAnswersByMerchantSearchs'])||count($data['approvalAnswersByMerchantSearchs'])>100||!is_array($paging)||($paging['pageIndex']??null)!==$page||!is_int($paging['totalPages']??null)||$paging['totalPages']<0||$paging['totalPages']>10000)throw new SyncFailure(422);
         if(!$data['approvalAnswersByMerchantSearchs']&&$page<$paging['totalPages'])throw new SyncFailure(422);

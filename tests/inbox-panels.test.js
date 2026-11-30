@@ -17,6 +17,6 @@ test('Pazaryeri panelleri kaynağı, firma etiketini ve konuşma hedefini korur'
 test('Boş sayfa toplam mesaj sayısı olarak sunulmaz',()=>{
  const html=marketplacePanels([],[{name:'Koçtaş',status:'active'},{name:'PTT AVM',status:'active'}]);
  assert.match(html,/Bu filtrede soru bulunmuyor/);
- assert.match(html,/Soru aktarımı henüz etkin değil · PTT AVM/);
+ assert.doesNotMatch(html,/Soru aktarımı henüz etkin değil · PTT AVM/);
  assert.doesNotMatch(html,/class="inbox-marketplace"|0 kayıt/);
 });

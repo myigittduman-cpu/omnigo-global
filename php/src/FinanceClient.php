@@ -42,6 +42,7 @@ final class FinanceClient
         $data=$this->request('POST','https://isortagimapi.pazarama.com/order/paymentAgreement',
             ['Authorization: Bearer '.$token],['startDate'=>null,'endDate'=>null,'allowanceStartDate'=>null,
                 'allowanceEndDate'=>null,'orderId'=>(int)$number],$deadline);
+        PazaramaResponse::checkFinance($data);
         $rows=$data['data']['transactionList']??null;
         if(($data['success']??false)!==true||!is_array($rows)||!array_is_list($rows)||count($rows)>10000)throw new SyncFailure(422);
         // A gateway ignoring the order filter must not publish an apparently complete result.
@@ -58,6 +59,7 @@ final class FinanceClient
         ];
         $data = $this->request('POST','https://isortagimapi.pazarama.com/order/paymentAgreement',
             ['Authorization: Bearer '.$token],$params,$deadline);
+        PazaramaResponse::checkFinance($data);
         $rows = $data['data']['transactionList'] ?? null;
         if (($data['success'] ?? false) !== true || !is_array($rows) || !array_is_list($rows) || count($rows)>10000) {
             throw new SyncFailure(422);

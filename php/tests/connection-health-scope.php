@@ -81,3 +81,14 @@ check($readPazarama()['status']==='error','Arızadan önceki başarılı kontrol
 $db->run("UPDATE jobs SET state='pending',attempts=0 WHERE company_id=? AND provider='Pazarama Sorular'",[$one]);
 $saveState('sync_pazarama_questions',['lastSuccessAt'=>gmdate('c',$observed)]);
 check($readPazarama()['services']['questions']['status']==='ready','Diğer kapsam açık olsa da doğrulanmış soru aktarımı kendi durumunda iyileşir');
+
+// Older test/restored schemas may not yet have finance storage. The health screen
+// must remain readable; once installed, PTT question evidence is store scoped.
+\Omnigo\FinanceSchema::install($db);
+$db->run('INSERT INTO finance_sync(company_id,provider,payload,version) VALUES(?,?,?,1)',[$one,\Omnigo\PttavmQuestionClient::STATE_KEY,json_encode(['lastSuccessAt'=>$stamp])]);
+$db->run("INSERT INTO jobs(company_id,provider,state,next_run,attempts) VALUES(?,'PTT AVM Sorular','pending',?,0)",[$one,$now+60]);
+$db->run("INSERT INTO records(company_id,kind,payload,updated) VALUES(?,'integration_pttavm','{}',?)",[$one,$stamp]);
+$pttHealth=array_column($health->report($admin,0,$one)['items'],null,'channel')['PTT AVM']['services']['questions'];
+check($pttHealth['status']==='ready'&&$pttHealth['lastSuccessAt']===$stamp,'Finans şeması kuruluysa gerçek PTT soru durumu okunur.');
+$otherPtt=array_column($health->report($admin,0,$two)['items'],null,'channel')['PTT AVM']['services']['questions'];
+check($otherPtt['status']==='not_configured'&&$otherPtt['lastSuccessAt']===null,'Diğer mağazaya soru tarihi sızmaz.');

@@ -48,6 +48,13 @@ try{
  $detail=$inbox->detail($summary['items'][0]['threadId']);check(count($detail['messages'])===2&&$detail['data']['questionStatus']===2,'Cevap ve onay durumu');check(!str_contains(json_encode($detail),'PRIVATE'),'Ek kişisel alanlar kaydedilmez');
  $feed=(new NotificationFeed($db))->listing($user['id'],$company,0);check(!$feed['items'],'Onay bekleyen cevap bildirim listesine girmez');check(!$inbox->summary($user['id'],0,false,$other,'approval_pending')['items'],'Soru firma izolasyonu');
  $inbox->markRead($user['id'],$summary['items'][0]['id'],$company);$qa->syncReadOnly($company,time()+30);check($inbox->summary($user['id'],0,false,$company,'approval_pending')['items'][0]['unread']===false,'Tekrar aktarım okunmuş soruyu açmaz');
+ $emptyReader=new PazaramaReadClient(static fn()=>['status'=>200,'body'=>json_encode(['success'=>true,'fromCache'=>false])]);
+ (new PazaramaQuestionAdapter($db,$vault,$auth,$emptyReader))->syncReadOnly($company,time()+30);
+ $emptyState=json_decode($db->one("SELECT payload FROM records WHERE company_id=? AND kind='sync_pazarama_questions'",[$company])['payload'],true);
+ check($emptyState['phase']==='ready'&&!empty($emptyState['lastSuccessAt'])&&empty($emptyState['failure']),'Başarılı boş kontrol hata durumunu temizler.');
+ check(count($inbox->detail($summary['items'][0]['threadId'])['messages'])===2,'Başarılı boş yanıt eski konuşmaları silmez.');
+ $foreignQuestions=new PazaramaReadClient(static fn()=>['status'=>200,'body'=>json_encode(['success'=>true,'data'=>['empty'=>true,'sellerId'=>uuid(2),'approvalAnswersByMerchantSearchs'=>[$question],'pageResponse'=>['pageIndex'=>1,'totalPages'=>1]]])]);
+ fails(fn()=>(new PazaramaQuestionAdapter($db,$vault,$auth,$foreignQuestions))->syncReadOnly($company,time()+30),403);
  $rate=true;$db->run("UPDATE jobs SET next_run=0 WHERE provider='Pazarama'");(new SyncQueue($db,['Pazarama'=>$adapter]))->runOne();check($db->one("SELECT next_run FROM jobs WHERE provider='Pazarama'")['next_run']>=time()+7195,'Retry-After korunur');check($repo->records($company,'sales',$user)[0]['orders']===21,'Başarısız güncellemede eski toplam korunur');
  $badAuth=new PazaramaAuthClient(fn()=>['status'=>200,'body'=>json_encode(['access_token'=>'a.'.base64_encode(json_encode(['client_seller_id'=>uuid(2)])).'.b','token_type'=>'Bearer','expires_in'=>3600])]);fails(fn()=>(new PazaramaQuestionAdapter($db,$vault,$badAuth,$questions))->syncReadOnly($company,time()+30),403);
  // Native API uses inclusive calendar dates, not timestamp bounds.

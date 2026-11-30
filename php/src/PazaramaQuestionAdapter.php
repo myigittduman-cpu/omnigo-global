@@ -18,7 +18,8 @@ final class PazaramaQuestionAdapter implements ScheduledReadAdapter
             $token=($this->auth??new PazaramaAuthClient())->authenticate(PazaramaCredentials::fromArray($config),$deadline);
             PazaramaSellerIdentity::verify($token['accessToken'],$config['sellerId']);
             $data=($this->reader??new PazaramaReadClient())->questions($token['accessToken'],$page,$deadline);
-            if(strcasecmp((string)($data['sellerId']??''),$config['sellerId'])!==0)throw new SyncFailure(403);
+            $emptyResponse=($data['empty']??false)===true&&$data['approvalAnswersByMerchantSearchs']===[]&&$data['pageResponse']['totalPages']===0;
+            if(!$emptyResponse&&strcasecmp((string)($data['sellerId']??''),$config['sellerId'])!==0)throw new SyncFailure(403);
             $threads=array_map([PazaramaQuestionMapper::class,'thread'],$data['approvalAnswersByMerchantSearchs']);
             $complete=$page>=max(1,$data['pageResponse']['totalPages']);
             $next=['revision'=>$config['revision'],'page'=>$complete?1:$page+1,'phase'=>$complete?'ready':'syncing','lastPageAt'=>gmdate('c')];

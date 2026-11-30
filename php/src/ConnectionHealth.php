@@ -97,7 +97,7 @@ final class ConnectionHealth
                 $waiting=!empty($incident['open'])?($incident['waitingFor']??[]):[];
                 $services=$serviceHealth->channel($id,$key,$s,$jobs,$connected,$active);
                 if($key==='pttavm'){
-                    $record=(new FinanceStore($this->db))->state($id,PttavmQuestionClient::STATE_KEY);
+                    $record=PazaramaCommissionStore::available($this->db)?(new FinanceStore($this->db))->state($id,PttavmQuestionClient::STATE_KEY):null;
                     $questions=json_decode($record['payload']??'{}',true);$qJob=$jobs[PttavmQuestionClient::JOB]??null;
                     $qState=match(true){!$connected=>'not_configured',!$active=>'inactive',!$qJob=>'missing_queue',
                         !empty($questions['failure'])||in_array($qJob['state'],['failed','blocked'],true)=>'error',
