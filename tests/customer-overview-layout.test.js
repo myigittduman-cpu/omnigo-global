@@ -16,10 +16,10 @@ test('Mağaza tercihi üç ayrı bağlantıyı aynı yetkilerle Genel Bakış se
  const s=state(),before=JSON.stringify(s);
  assert(usesCustomerOverviewTabs(s));
  assert.deepEqual(Object.keys(customerPageNames(names,s)),['overview','orders']);
- assert.deepEqual(Object.keys(overviewSectionOptions(s)),['summary','sales','top','work']);
+ assert.deepEqual(Object.keys(overviewSectionOptions(s)),['summary','closing','sales','top','work']);
  assert.deepEqual(['overviewSales','overviewTop','overviewWork'].map(p=>customerOverviewTarget(s,p)),['sales','top','work']);
  const result=content(s);
- for(const key of ['summary','sales','top','work'])assert.match(result,new RegExp('data-overview-tab="'+key+'"'));
+ for(const key of ['summary','closing','sales','top','work'])assert.match(result,new RegExp('data-overview-tab="'+key+'"'));
  assert.equal((result.match(/data-customer-work /g)||[]).length,1);
  assert.equal(JSON.stringify(s),before);
 });
@@ -28,7 +28,7 @@ test('Gizli veya yetkisi kapalı bölüm sekme ve eski bağlantıyla açılamaz'
  const s=state();s.data.workspaceAccess.grants.overviewTop.view=false;
  s.data.workspaceAccess.pages.overviewSales='hidden';
  s.overviewSections={company:2,tab:'top'};
- assert.deepEqual(Object.keys(overviewSectionOptions(s)),['summary','work']);
+ assert.deepEqual(Object.keys(overviewSectionOptions(s)),['summary','closing','work']);
  assert.equal(customerOverviewTarget(s,'overviewTop'),null);
  assert.equal(customerOverviewTarget(s,'overviewSales'),null);
  const result=content(s);
@@ -41,10 +41,11 @@ test('Vizyona, diğer mağazalar ve yönetici hesabının önceki düzeni korunu
  assert(!usesCustomerOverviewTabs(s));
  assert.deepEqual(Object.keys(customerPageNames(names,s)),Object.keys(names));
  assert.equal(customerOverviewTarget(s,'overviewSales'),null);
- assert.doesNotMatch(content(s),/data-overview-tab=/);
+ assert.deepEqual(Object.keys(overviewSectionOptions(s)),['summary','closing']);
+ assert.match(content(s),/data-overview-tab="closing"/);
  const admin={...state(),user:{id:1,role:'admin'}};
  assert(!usesCustomerOverviewTabs(admin));
- assert.deepEqual(Object.keys(overviewSectionOptions(admin)),['summary','sales','top','attention','work']);
+ assert.deepEqual(Object.keys(overviewSectionOptions(admin)),['summary','closing','sales','top','attention','work']);
 });
 
 test('Genel Bakış sonradan kapatılırsa bağımsız yetkili bölümler kaybolmaz',()=>{

@@ -15,7 +15,7 @@ final class MailTransport
 
     private function smtpHost(): string
     {
-        $host=(string)($this->config['host']??getenv('OMNIGO_SMTP_HOST')?:'');
+        $host=(string)($this->config['host']??getenv('OMNIGO_SMTP_HOST')?:'srvc78.trwww.com');
         return trim($host);
     }
 

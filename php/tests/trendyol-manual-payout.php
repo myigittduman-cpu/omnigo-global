@@ -84,9 +84,9 @@ foreach([$pending,$unselected,$disabled,$readyButInactive] as $company){
 foreach(['pttavm','idefix','koctas','pazarama'] as $provider)connection($db,$existing,$provider);
 check($calendar->report($admin,$existing,$from,$to,'all',true)['upcoming']['manualForecastChannels']===['PTT AVM','idefix','Koçtaş'],
     'Panel üzerinden işlenen kanallar etiketlenir, otomatik Pazarama etiketlenmez.');
-$db->run("INSERT INTO jobs(company_id,provider,state,next_run) VALUES(?,?,'failed',?)",[$existing,UpcomingPayoutAdapter::JOBS['koctas'],time()]);
-check($calendar->report($admin,$existing,$from,$to,'all',true)['upcoming']['manualForecastChannels']===['PTT AVM','idefix'],
-    'Otomatik kaynağın başarısız olması manuel etiketini getirmez.');
+$db->run("INSERT INTO jobs(company_id,provider,state,next_run) VALUES(?,?,'failed',?)",[$existing,'Yaklaşan: Koçtaş',time()]);
+check($calendar->report($admin,$existing,$from,$to,'all',true)['upcoming']['manualForecastChannels']===['PTT AVM','idefix','Koçtaş'],
+    'Eski Koçtaş işi manuel panel kaynağını otomatik kaynağa dönüştürmez.');
 $saved = $repo->save($admin,$connected,'payments',$payout,null);
 check($repo->save($admin,$connected,'payments',$payout,null)['id'] === $saved['id'], 'Tekrarlanan istek ikinci tahmini oluşturmamalı.');
 $amount = 139900;

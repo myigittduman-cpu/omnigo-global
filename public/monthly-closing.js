@@ -1,0 +1,30 @@
+import {esc,money} from './ui.js';
+import {api} from './api.js';
+import {beginContentLoad,contentError} from './content-state.js';
+import {workspaceToken,sameWorkspace} from './workspace-context.js';
+const labels={turnoverCents:'Toplam ciro',orders:'Toplam sipariş',cancelledTurnoverCents:'İptal tutarı',cancelledOrders:'İptal adedi',salesTurnoverCents:'İptaller sonrası ciro',salesOrders:'İptaller sonrası sipariş'};
+export function closingShell(){
+ return '<section class="panel monthly-closing"><div class="panel-heading"><h2>Ay Kapanışı</h2><form class="monthly-closing-filter" data-closing-form><label>Rapor ayı<input type="month" data-closing-month required aria-label="Rapor ayı"></label><button class="btn" type="submit">Raporu getir</button></form></div><div data-closing-result aria-live="polite"></div></section>';
+}
+export function closingResult(data){
+ const fields=(data.fields||[]).filter(f=>Object.hasOwn(labels,f));
+ const cell=(row,f)=>row[f]===null||row[f]===undefined?'—':f.endsWith('Cents')?money(row[f]):esc(Number(row[f]).toLocaleString('tr-TR'));
+ return '<p class="panel-note">'+esc(data.from)+' – '+esc(data.to)+(data.inProgress?' · Devam eden ay':' · Ay kapanışı')+'</p>'+(data.partial?'<p class="sales-warning">Bazı pazaryerlerinde tarih kapsamı eksik veya aktarım bekleniyor. Toplam, yalnız aktarılmış verileri içerir; eksik kayıtlar sıfır kabul edilmez.</p>':'')+'<div class="table-scroll"><table class="corporate-table monthly-closing-table"><thead><tr><th>Pazaryeri</th>'+fields.map(f=>'<th>'+labels[f]+'</th>').join('')+'<th>Veri durumu</th></tr></thead><tbody>'+data.rows.map(row=>'<tr><td>'+esc(row.channel)+'</td>'+fields.map(f=>'<td class="numeric">'+cell(row,f)+'</td>').join('')+'<td>'+esc(row.message)+'</td></tr>').join('')+'</tbody><tfoot><tr><th>'+(data.partial?'Aktarılmış toplam':'Toplam')+'</th>'+fields.map(f=>'<th class="numeric">'+cell(data.totals,f)+'</th>').join('')+'<th></th></tr></tfoot></table></div><p class="panel-note">İptal adedi, tamamen iptal edilmiş sipariş sayısıdır. Kısmi iptaller iptal tutarına dahildir. İptaller sonrası cirodan iadeler ikinci kez düşülmez.</p>';
+}
+export function bindMonthlyClosing(root,state){
+ const form=root.querySelector('[data-closing-form]'),result=root.querySelector('[data-closing-result]');if(!form||!result)return ()=>{};
+ const token=workspaceToken(state),view=state.view,input=form.querySelector('[data-closing-month]');
+ const today=new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Istanbul',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date()).slice(0,7);
+ input.max=today;input.value=state.monthlyClosing?.company===state.company?state.monthlyClosing.month:today;
+ let sequence=0,loaded=false;
+ const valid=()=>form.isConnected&&sameWorkspace(state,token)&&state.view===view;
+ async function load(){
+  if(!valid()||!form.reportValidity())return;const request=++sequence,month=input.value;
+  state.monthlyClosing={company:state.company,month};const done=beginContentLoad(result,'Ay kapanışı hazırlanıyor…');
+  try{const data=await api('/overview/monthly-closing?'+new URLSearchParams({company:token.company,month}));if(!valid()||request!==sequence)return;result.innerHTML=closingResult(data);loaded=true;}
+  catch(error){if(valid()&&request===sequence)result.innerHTML=contentError(error.message);}
+  finally{done();}
+ }
+ form.onsubmit=event=>{event.preventDefault();void load();};
+ return ()=>{if(!loaded)void load();};
+}

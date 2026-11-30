@@ -6,10 +6,10 @@ require_once __DIR__.'/fixtures/financial-visibility.php';
 use Omnigo\{Database,Repository,IntegrationVault,RecentOrderSchema,HepsiburadaClaims,HepsiburadaOrderMapper,HepsiburadaOrderDiscovery,HepsiburadaReadClient,HepsiburadaSalesSync,HepsiburadaSalesPublisher,SyncFailure,SyncQueue};
 function check(bool $ok,string $message):void{if(!$ok)throw new RuntimeException($message);}
 function fails(callable $fn,int $status):void{try{$fn();}catch(SyncFailure $e){check($e->httpStatus===$status,'Hata kodu');return;}throw new RuntimeException('Hata bekleniyordu.');}
-$merchant='12345678-1234-1234-1234-123456789012';$date=gmdate('c',time()-300);$zone=new DateTimeZone('Europe/Istanbul');$from=(new DateTimeImmutable('first day of this month',$zone))->setTime(0,0)->format(DATE_ATOM);$month=substr($from,0,7);
+$merchant='12345678-1234-1234-1234-123456789012';$fixtureMonthStart=(new DateTimeImmutable('first day of this month',new DateTimeZone('Europe/Istanbul')))->setTime(0,0)->getTimestamp();$date=gmdate('c',max(time()-300,$fixtureMonthStart));$zone=new DateTimeZone('Europe/Istanbul');$from=(new DateTimeImmutable('first day of this month',$zone))->setTime(0,0)->format(DATE_ATOM);$month=substr($from,0,7);
 $number='9912345678';$line=['id'=>'test-line-1','merchantId'=>$merchant,'orderNumber'=>$number,'name'=>'Örnek ürün','merchantSKU'=>'SKU-1','quantity'=>2,'totalPrice'=>['currency'=>'TRY','amount'=>'300.25'],'status'=>'Delivered','lastStatusUpdateDate'=>$date,'shippingAddress'=>['city'=>'Ankara']];
 $order=HepsiburadaOrderMapper::map(['orderNumber'=>$number,'orderDate'=>$date,'items'=>[$line]],$merchant,$number)['order'];
-$raw=['number'=>'12345','orderNumber'=>$number,'lineItemId'=>'test-line-1','quantity'=>1,'orderDate'=>$date,'status'=>'Refunded','refundAmount'=>'100.05','refundCurrency'=>'TRY','refundDate'=>gmdate('c',time()-100),'finalizedWith'=>'Refund'];
+$raw=['number'=>'12345','orderNumber'=>$number,'lineItemId'=>'test-line-1','quantity'=>1,'orderDate'=>$date,'status'=>'Refunded','refundAmount'=>'100.05','refundCurrency'=>'TRY','refundDate'=>gmdate('c',max(time()-100,$fixtureMonthStart)),'finalizedWith'=>'Refund'];
 $claim=HepsiburadaClaims::map($raw,'Refunded',$merchant);$applied=HepsiburadaClaims::apply($order,[$claim,$claim]);
 check($applied['returnCents']===10005&&$applied['products'][0]['netCents']===20020,'Tekil, gerçek geri ödeme tutarı; miktarla tekrar çarpılmaz');
 check($applied['products'][0]['netQuantity']===1,'İade adedi');

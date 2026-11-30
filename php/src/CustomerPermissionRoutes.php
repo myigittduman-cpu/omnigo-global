@@ -14,6 +14,7 @@ final class CustomerPermissionRoutes
             str_starts_with($path,'/api/delivery/')=>'deliveries',
             preg_match('#^/api/(?:admin/)?orders(?:/|$)#',$path)===1=>'orders',
             $path==='/api/returns'=>'returns',
+            $path==='/api/overview/monthly-closing'=>'overview',
             $path==='/api/analytics/report'=>'analytics',
             $path==='/api/payments/calendar'=>'payments',
             str_starts_with($path,'/api/support/')=>'support',

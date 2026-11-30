@@ -1,3 +1,4 @@
+@import './monthly-closing.css';
 .overview-section-tabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin:0 0 20px;padding:5px;background:#17202d;border:1px solid #c7aa7230;border-radius:6px}
 .overview-section-tabs.overview-section-tabs--admin{grid-template-columns:repeat(auto-fit,minmax(min(100%,150px),1fr))}
 .overview-section-tabs.overview-section-tabs--customer{grid-template-columns:repeat(auto-fit,minmax(min(100%,150px),1fr))}

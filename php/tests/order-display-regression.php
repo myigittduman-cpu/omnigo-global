@@ -36,10 +36,11 @@ foreach([1,2] as $company){
  $db->run('INSERT INTO recent_orders(company_id,provider,external_id,payload,updated) VALUES(?,?,?,?,?)',[$company,'pttavm',$order['externalId'],json_encode($order),gmdate('c')]);
 }
 $before=$db->all('SELECT * FROM recent_orders');$deliveryBefore=$db->all('SELECT * FROM delivery_orders');$shipmentBefore=$db->all('SELECT * FROM shipment_entries');
-$list=(new OrderList($db,$details))->listing(['role'=>'admin'],1,['from'=>date('Y-m-d'),'to'=>date('Y-m-d')]);
+$fixtureDay=\Omnigo\SalesCalendar::day($order['createdAt']);
+$list=(new OrderList($db,$details))->listing(['role'=>'admin'],1,['from'=>$fixtureDay,'to'=>$fixtureDay]);
 $item=$list['items'][0];check($list['total']===1&&$item['customerNames']===[]&&$item['recipientNames']===['Teslimat Alıcısı'],'Liste yalnız seçili firma ve doğru kimlik türünü gösterir');
 $detail=$details->detail(['role'=>'admin'],1,$item['id']);check($detail['returnAmountVerified']&&$detail['refundsVerified']===false&&$detail['packages'][0]['customerNameUnavailable'],'Ayrıntı iade bilgisi ve kimlik kapsamı');
-$shipment=(new ShipmentRepository($db,$cipher))->listing(1,['Ankara','PTT AVM',date('Y-m')])['items'][0];
+$shipment=(new ShipmentRepository($db,$cipher))->listing(1,['Ankara','PTT AVM',substr($fixtureDay,0,7)])['items'][0];
 check($shipment['customerNameSource']==='recipient'&&$shipment['recipientName']==='Teslimat Alıcısı','Her iki panelin ortak sevkiyat verisinde alıcı ayrımı');
 check($before===$db->all('SELECT * FROM recent_orders')&&$deliveryBefore===$db->all('SELECT * FROM delivery_orders')&&$shipmentBefore===$db->all('SELECT * FROM shipment_entries'),'Gösterim düzeltmesi hiçbir firmanın kayıt, tutar veya evrak durumunu değiştirmez');
 echo "Durum, kupon, iade doğrulaması, alıcı ayrımı ve firma izolasyonu geçti.\n";

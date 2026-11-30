@@ -1,0 +1,72 @@
+<?php
+declare(strict_types=1);
+namespace Omnigo;
+
+/** A company-scoped, local-snapshot monthly report; no marketplace requests or settings writes. */
+final class MonthlyClosingReport
+{
+    public const FIELDS=['turnoverCents','orders','cancelledTurnoverCents','cancelledOrders','salesTurnoverCents','salesOrders'];
+    public function __construct(private Database $db) {}
+    public function report(array $user,int $company,string $month,?\DateTimeImmutable $clock=null):array
+    {
+        $policy=new CustomerPermissions($this->db,$company);
+        $policy->require($user,'overview');
+        $access=$policy->access($user);
+        $clock=($clock??new \DateTimeImmutable('now'))->setTimezone(new \DateTimeZone('Europe/Istanbul'));
+        [$from,$to]=self::range($month,$clock);
+        $read=function()use($user,$company,$month,$clock,$from,$to,$access){
+            $channels=CustomerMarketplaces::reportingChannels($this->db,$company,(new Repository($this->db))->records($company,'channels',$user));
+            $channels=array_values(array_filter($channels,static fn($c)=>MarketplaceVisibility::visible($c['name'])&&($user['role']==='admin'||$c['status']==='active'||!empty($c['historical']))));
+            $sales=new SalesAnalytics($this->db,archive:new HistoricalSalesArchive($this->db));$rows=[];
+            foreach($channels as $channel){
+                $data=$sales->report($user,$company,$channel['name'],$from,$to,0,1,$clock);
+                $available=($data['available']??false)===true;$totals=$data['totals']??[];
+                $partial=$available&&(!empty($data['partialHistory'])||(new \DateTimeImmutable($data['asOf']??'1970-01-01'))->setTimezone($clock->getTimezone())->format('Y-m-d')<$to);
+                $row=['channel'=>$channel['name'],'state'=>!$available?'unavailable':($partial?'partial':'complete'),
+                    'message'=>!$available?($data['message']??'Veri bekleniyor'):($partial?'Eksik tarih kapsamı':'Aktarılmış kayıtlar doğrulandı'),
+                    'coverageFrom'=>$data['coverageFrom']??null,'asOf'=>$data['asOf']??null];
+                foreach(self::FIELDS as $field)$row[$field]=$available?($field==='cancelledOrders'?max(0,($totals['orders']??0)-($totals['salesOrders']??0)):($totals[$field]??null)):null;
+                $rows[]=$row;
+            }
+            $result=self::summarize($rows);
+            return self::visible([...$result,'month'=>$month,'from'=>$from,'to'=>$to,'inProgress'=>$clock->format('Y-m')===$month],$user['role']==='admin',$access);
+        };
+        return $this->db->pdo->inTransaction()?$read():$this->db->transaction($read);
+    }
+    public static function range(string $month,\DateTimeImmutable $clock):array
+    {
+        if(!preg_match('/^\d{4}-(?:0[1-9]|1[0-2])$/D',$month))Http::fail(400,'Geçerli bir ay seçin.');
+        $clock=$clock->setTimezone(new \DateTimeZone('Europe/Istanbul'));
+        if($month>'9999-12'||$month<'2000-01'||$month>$clock->format('Y-m'))Http::fail(400,'Bugün veya öncesindeki bir ayı seçin.');
+        $start=new \DateTimeImmutable($month.'-01',$clock->getTimezone());
+        return [$start->format('Y-m-d'),min($start->format('Y-m-t'),$clock->format('Y-m-d'))];
+    }
+    public static function summarize(array $rows):array
+    {
+        $total=array_fill_keys(self::FIELDS,0);$missing=0;
+        foreach($rows as $row){
+            if($row['state']!=='complete')$missing++;
+            if($row['state']==='unavailable')continue;
+            foreach(self::FIELDS as $field)$total[$field]=$total[$field]===null||$row[$field]===null?null:$total[$field]+$row[$field];
+        }
+        if(!$rows||count(array_filter($rows,fn($r)=>$r['state']!=='unavailable'))===0)$total=array_fill_keys(self::FIELDS,null);
+        return ['rows'=>$rows,'totals'=>$total,'partial'=>$missing>0||!$rows,'missingChannels'=>$missing];
+    }
+    public static function visible(array $result,bool $admin,array $access):array
+    {
+        $flags=$admin?CustomerTableVisibility::ALL:CustomerTableVisibility::fromAccess($access,'overview');
+        $money=$admin||CustomerTurnoverDisplay::canView($access);
+        // Customer gross amounts/order counts keep their existing sales-only presentation policy.
+        $fields=array_values(array_filter(self::FIELDS,static fn($field)=>match($field){
+            'turnoverCents','orders'=>$admin,
+            'cancelledTurnoverCents'=>$money&&$flags['cancellations'],
+            'cancelledOrders'=>$flags['cancellations'],
+            'salesTurnoverCents'=>$money&&($admin||$flags['afterCancellationTurnover']),
+            'salesOrders'=>true,
+        }));
+        $result['fields']=$fields;$allowed=array_flip($fields);
+        foreach($result['rows'] as &$row)$row=array_intersect_key($row,array_flip(['channel','state','message','coverageFrom','asOf'])+$allowed);
+        unset($row);$result['totals']=array_intersect_key($result['totals'],$allowed);
+        return $result;
+    }
+}

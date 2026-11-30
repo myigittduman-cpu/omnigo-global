@@ -4,7 +4,7 @@ require dirname(__DIR__).'/bootstrap.php';
 use Omnigo\{Database,DeliverySchema,ShipmentSchema,NotificationSchema,RecentOrderSchema,DeliveryCipher,DeliveryRepository,IntegrationVault,HepsiburadaReadClient,HepsiburadaOrderMapper,HepsiburadaOrderAdapter,HepsiburadaSalesSync,HepsiburadaClaims,HepsiburadaClaimProjection,ShipmentOrderIngestor,DeliverySelection,SyncFailure,HttpError};
 function check(bool $ok,string $message):void{if(!$ok)throw new RuntimeException($message);}
 function invalid(callable $fn,int $code):void{try{$fn();}catch(SyncFailure $e){check($e->httpStatus===$code,'Beklenen kaynak hata kodu');return;}throw new RuntimeException('Geçersiz kanıt kabul edilmemeli.');}
-$merchant='12345678-1234-1234-1234-123456789012';$number='9912345678';$date=gmdate('c',time()-300);$refundDate=gmdate('c',time()-120);
+$merchant='12345678-1234-1234-1234-123456789012';$number='9912345678';$fixtureMonthStart=(new DateTimeImmutable('first day of this month',new DateTimeZone('Europe/Istanbul')))->setTime(0,0)->getTimestamp();$date=gmdate('c',max(time()-300,$fixtureMonthStart));$refundDate=gmdate('c',max(time()-120,$fixtureMonthStart));
 $line=['id'=>'line-1','merchantId'=>$merchant,'orderNumber'=>$number,'name'=>'Örnek ürün','merchantSKU'=>'SKU-1','quantity'=>1,'totalPrice'=>['currency'=>'TRY','amount'=>'6134.10'],'status'=>'Packaged','lastStatusUpdateDate'=>$date,
  'shippingAddress'=>['name'=>'Test Alıcı','phoneNumber'=>'05000000000','address'=>'Sentetik teslimat adresi','city'=>'Ankara','town'=>'Çankaya','countryCode'=>'TR'],'customerName'=>'Test Müşteri','invoice'=>['address'=>['name'=>'Test Fatura']]];
 $raw=['orderNumber'=>$number,'orderDate'=>$date,'items'=>[$line]];

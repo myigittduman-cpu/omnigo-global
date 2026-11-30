@@ -1,3 +1,4 @@
+import {closingShell,bindMonthlyClosing} from './monthly-closing.js';
 import {overviewMarketplaceShell,bindOverviewMarketplaceStatus} from './overview-marketplace-status.js';
 import {turnoverMoney,rawTurnoverMoney,salesTurnoverVisible,customerTurnover} from './sales-turnover.js';
 import {html,t} from './i18n.js';
@@ -15,18 +16,19 @@ import {customerOverviewMenu} from './customer-overview-menu.js';
 import {usesCustomerOverviewTabs} from './customer-overview-layout.js';
 
 export function overviewSectionOptions(state){
- const sections=usesCustomerOverviewTabs(state)
+ const sections=state.user?.role==='client'&&!usesCustomerOverviewTabs(state)?{summary:'Özet'}:usesCustomerOverviewTabs(state)
   ?{summary:'Özet',...Object.fromEntries(Object.entries(customerOverviewMenu).filter(([page])=>customerPageVisible(state,page)).map(([,entry])=>[entry.section,entry.label]))}
   :{summary:'Özet',sales:'Pazaryeri Satışları',top:'En Çok Satan 10',...(state.user?.role==='admin'?{attention:'İlgilenilmesi gerekenler',work:'İşlem Bekleyenler'}:{})};
+ const ordered={};for(const [key,label] of Object.entries(sections)){ordered[key]=label;if(key==='summary')ordered.closing='Ay Kapanışı';}
  const allowed=state.data?.workspaceAccess?.overviewSections;
- return Array.isArray(allowed)?Object.fromEntries(Object.entries(sections).filter(([key])=>allowed.includes(key))):sections;
+ return Array.isArray(allowed)?Object.fromEntries(Object.entries(ordered).filter(([key])=>allowed.includes(key==='closing'?'summary':key))):ordered;
 }
 export function overviewSections(state,{summary,sales,header=''}){
  const sections=overviewSectionOptions(state);
  const selected=state.overviewSections?.company===state.company?state.overviewSections.tab:'summary';
  const active=Object.hasOwn(sections,selected)?selected:Object.keys(sections)[0];
  const tabs=Object.entries(sections).map(([key,label])=>html`<button class="btn" type="button" role="tab" id="overview-tab-${key}" data-overview-tab="${key}" aria-selected="${active===key}" aria-controls="overview-panel-${key}" tabindex="${active===key?0:-1}">${t(label)}${key==='attention'?'<span class="attention-count" data-attention-count hidden></span>':''}</button>`).join('');
- const contents={summary:()=>(state.user?.role==='admin'?overviewMarketplaceShell(state):'')+summary,sales:()=>sales,top:()=>topShell(state),attention:()=>attentionShell(state),work:()=>customerWorkContent(state,{inTab:true})};
+ const contents={closing:()=>closingShell(),summary:()=>(state.user?.role==='admin'?overviewMarketplaceShell(state):'')+summary,sales:()=>sales,top:()=>topShell(state),attention:()=>attentionShell(state),work:()=>customerWorkContent(state,{inTab:true})};
  const panels=Object.keys(sections).map(key=>html`<div id="overview-panel-${key}" role="tabpanel" aria-labelledby="overview-tab-${key}" ${key===active?'':'hidden'}>${contents[key]()}</div>`).join('');
  return html`<section class="overview-sections" data-overview-sections>${header}<nav class="overview-section-tabs ${state.user?.role==='admin'?'overview-section-tabs--admin':usesCustomerOverviewTabs(state)?'overview-section-tabs--customer':''}" role="tablist" aria-label="Genel bakış bölümleri">${tabs}</nav>${panels}</section>`;
 }
@@ -44,6 +46,7 @@ export function overviewTopResult(data){
 export function bindOverviewSections(root,state,options={}){
  bindOverviewMarketplaceStatus(root,state);
  bindAttentionCenter(root,state,options);
+ const loadClosing=bindMonthlyClosing(root,state);
  const sections=overviewSectionOptions(state);
  const workspace=root.querySelector('[data-overview-sections]');if(!workspace)return;
  const token=workspaceToken(state),view=state.view,result=workspace.querySelector('[data-overview-top-result]'),filter=workspace.querySelector('[data-overview-top-channel]');
@@ -62,6 +65,7 @@ export function bindOverviewSections(root,state,options={}){
   if(!['attention','work'].includes(key)&&workspace.dataset.refreshPending==='true'&&options.render){options.render();return;}
   workspace.querySelectorAll('[data-overview-tab]').forEach(b=>{b.setAttribute('aria-selected',String(b.dataset.overviewTab===key));b.tabIndex=b.dataset.overviewTab===key?0:-1;});
   for(const name of Object.keys(sections))workspace.querySelector('#overview-panel-'+name).hidden=name!==key;
+  if(key==='closing')loadClosing();
   if(key==='top'&&!loaded)void load();
   if(key==='attention')void workspace.querySelector('[data-attention-center]')?.attentionRefresh?.();
   if(key==='work')void workspace.querySelector('[data-customer-work]')?.workRefresh?.();
@@ -71,5 +75,6 @@ export function bindOverviewSections(root,state,options={}){
   button.onkeydown=event=>{const keys=Object.keys(sections),at=keys.indexOf(button.dataset.overviewTab),next=event.key==='ArrowRight'?keys[(at+1)%keys.length]:event.key==='ArrowLeft'?keys[(at+keys.length-1)%keys.length]:event.key==='Home'?keys[0]:event.key==='End'?keys.at(-1):null;if(next){event.preventDefault();select(next);workspace.querySelector('[data-overview-tab="'+next+'"]').focus({preventScroll:true});}};
  });
  if(filter)filter.onchange=()=>{state.overviewSections={company:state.company,tab:'top',channel:filter.value};void load();};
+ if(state.overviewSections?.company===state.company&&state.overviewSections.tab==='closing')loadClosing();
  if(view==='overviewTop'||(state.overviewSections?.company===state.company&&state.overviewSections.tab==='top'))void load();
 }

@@ -5,11 +5,11 @@ use Omnigo\{Database,DeliveryCipher,DeliverySchema,ShipmentSchema,NotificationSc
 function check(bool $ok,string $label):void{if(!$ok)throw new RuntimeException($label);}
 $db=new Database(['dsn'=>'sqlite::memory:']);$db->pdo->exec(file_get_contents(__DIR__.'/schema.sqlite.sql'));DeliverySchema::install($db);ShipmentSchema::install($db);NotificationSchema::migrate($db);
 $db->run("INSERT INTO companies VALUES(1,'Örnek Firma'),(2,'Başka Firma')");$db->run("INSERT INTO users VALUES(1,'admin@omnigoglobal.com','Yönetici','hash','admin',NULL),(2,'client@example.test','Müşteri','hash','client',1)");
-$cipher=DeliveryCipher::withKey(str_repeat('r',32));$now=time();$date=gmdate('c',$now-120);$month=(new DateTimeImmutable($date))->setTimezone(new DateTimeZone('Europe/Istanbul'))->format('Y-m');
+$cipher=DeliveryCipher::withKey(str_repeat('r',32));$fixtureStart=(new DateTimeImmutable('first day of this month',new DateTimeZone('Europe/Istanbul')))->setTime(0,0)->getTimestamp();$now=time();$date=gmdate('c',max($now-120,$fixtureStart));$month=(new DateTimeImmutable($date))->setTimezone(new DateTimeZone('Europe/Istanbul'))->format('Y-m');
 $save=function(string $kind,array $value,int $company=1)use($db){$db->run('INSERT INTO records(company_id,kind,payload,updated) VALUES(?,?,?,?)',[$company,$kind,json_encode($value),gmdate('c')]);return $db->insertId();};
 $order=fn($id,$amount)=>['externalId'=>$id,'month'=>$month,'createdAt'=>$date,'grossCents'=>$amount,'cancelCents'=>0,'returnCents'=>0,'orders'=>1];
 $orders=[$order('TEST-A',10000),$order('TEST-B',20000)];$state=[];
-ReconciliationReference::page($state,[],true);ReconciliationReference::complete($state,$orders,gmdate('c',$now-3600),gmdate('c',$now));
+ReconciliationReference::page($state,[],true);ReconciliationReference::complete($state,$orders,gmdate('c',max($now-3600,$fixtureStart)),gmdate('c',$now));
 $reference=$state['reconciliationReference'];$state['lastSuccessAt']=gmdate('c');
 $stateId=$save('sync_n11',$state);$a=$save('order_n11',$orders[0]);$b=$save('order_n11',$orders[1]);
 $sale=$save('sales',['channel'=>'n11','month'=>$month,'grossCents'=>30000,'cancelCents'=>0,'returnCents'=>0,'orders'=>2]);
@@ -47,7 +47,7 @@ check($messages===[],'Mutabakat bildirimleri yalnız panelde kalır, e-posta gö
 $save('shipment_auto_since',['since'=>$now-3600]);
 $item=['key'=>'line-A','payload'=>['province'=>'Ankara','orderedAt'=>$date,'invoiceCents'=>10000,'quantity'=>1]];
 $delivery=['externalId'=>'TEST-A:package','orderNumber'=>'TEST-A','provider'=>'n11','active'=>true,'shipmentItems'=>[$item]];
-$stage=[];ReconciliationReference::page($stage,[$delivery],true);ReconciliationReference::complete($stage,$orders,gmdate('c',$now-3600),gmdate('c',$now));$ref=$stage['reconciliationReference'];
+$stage=[];ReconciliationReference::page($stage,[$delivery],true);ReconciliationReference::complete($stage,$orders,gmdate('c',max($now-3600,$fixtureStart)),gmdate('c',$now));$ref=$stage['reconciliationReference'];
 $result=$compare->inspect(1,'n11',$ref);check($result['counts']['missing']===2,'Teslimat ve sevkiyat eksikleri');
 $db->run('INSERT INTO delivery_orders(company_id,provider,external_id,city,active,payload,source_hash,updated) VALUES(?,?,?,?,?,?,?,?)',[1,'n11',$delivery['externalId'],'Ankara',1,'unused','hash',gmdate('c')]);
 $db->run('INSERT INTO shipment_entries(company_id,city,provider,month,payload,created,updated,source_key) VALUES(?,?,?,?,?,?,?,?)',[1,'Ankara','n11',$month,'',gmdate('c'),gmdate('c'),ReconciliationReference::key('n11:line-A')]);$shipment=$db->insertId();

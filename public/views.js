@@ -89,7 +89,7 @@ export function content(state){const {data,view}=state;const admin=state.user.ro
   const tabbed=usesCustomerOverviewTabs(state);
   const work=!admin&&!tabbed&&customerCan(state,'overviewWork')?customerWorkContent(state):'';
   const header=stats(data,{payments:showPayments,showDetails:false,periodMetrics,forecast,overview:true});
-  return admin||tabbed?overviewSections(state,{sales:admin?(restricted?'':marketplaceOverview(state)):customerCan(state,'overviewSales')?marketplaceOverview(state):'',summary,header}):header+work+summary;
+  return overviewSections(state,{sales:admin?(restricted?'':marketplaceOverview(state)):customerCan(state,'overviewSales')?marketplaceOverview(state):'',summary:admin||tabbed?summary:work+summary,header});
  }
  if(view==='channels')return i18nHtml`<div class="stats sales-overview-stats">${salesStatCards(data)}</div>`+channelCards(state)+(admin?salesDetails(state,channelTable(state)):monthlySales(state));
  if(view==='payments'&&!admin)return i18nHtml`<section class="panel"><div class="panel-heading"><h2>Aktif hakedişler</h2></div>${paymentTable({...state,filter:'pending'})}<p class="panel-note">Beklenen ve aktarımı bildirilen ödemeler gösterilir. Aktarım bildirimi, paranın hesaba geçtiği anlamına gelmez.</p></section>`;

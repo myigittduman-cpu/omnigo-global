@@ -56,7 +56,7 @@ $set=fn(string $key,int $version,int $amount,string $request)=>$prices->save($co
     ['productKey'=>$key,'version'=>$version,'amountCents'=>$amount,'requestId'=>$request],$actor);
 $set($initial,0,20000,'test-profit-price-01');
 $set($second,0,15000,'test-profit-price-02');
-$clock=time();
+$clock=(new DateTimeImmutable('yesterday 12:00:00',new DateTimeZone('Europe/Istanbul')))->getTimestamp();
 $db->run('UPDATE inventory_purchase_prices SET updated=?',[gmdate('c',$clock-1000)]);
 
 $capture=new ProfitabilityOrderCapture($db);

@@ -35,6 +35,12 @@ final class ReportingRoutes
             if(isset($data['manual'])&&!is_bool($data['manual']))Http::fail(400,'Onay yöntemi geçersiz.');
             Http::json((new UpcomingPayoutReviewService($this->db))->approve($user,$company,$key,$revision,$data['manual']??false));
         }
+        if($path==='/api/overview/monthly-closing'&&$method==='GET'){
+            $company=$this->security->company($user,$_GET['company']??null);
+            $month=$_GET['month']??'';
+            if(!is_string($month))Http::fail(400,'Geçerli bir ay seçin.');
+            Http::json((new MonthlyClosingReport($this->db))->report($user,$company,$month));
+        }
         if($method!=='GET')return;
         if($path==='/api/work/pending-counts'){
             $company=$this->security->company($user,$_GET['company']??null);
