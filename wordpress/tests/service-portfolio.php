@@ -38,6 +38,7 @@ $sample = '<div class="og-site"><main><p>Başka sayfa</p></main><footer class="o
 if (\Omnigo\Blog\ServicePortfolio::update($sample) !== $sample) throw new RuntimeException('İlgisiz sayfaya hizmet eklendi.');
 $references = file_get_contents(dirname(__DIR__) . '/omnigo-blog/templates/references.php');
 foreach (['portal.omnigoglobal','yonetim.omnigoglobal','api/','iframe','₺','hakediş','vergi','@','screenshot','uploads/'] as $private) if (str_contains(mb_strtolower($references), $private)) throw new RuntimeException('Referans sayfasında özel veri veya ekran kaynağı var: ' . $private);
-if (!str_contains($references, "plugins_url('assets/references/'") || substr_count($references, '<img ') !== 9) throw new RuntimeException('Referans görselleri izin listesine uymuyor.');
-if (substr_count($references, 'https://') !== 2 || !str_contains($references, 'https://www.vizyonagrup.com/') || !str_contains($references, 'https://fiesta-ankastre-onizleme.omnigo-globa-2396.chatgpt.site/index.html')) throw new RuntimeException('Referansın dış bağlantıları izin listesine uymuyor.');
+if (!str_contains($references, "plugins_url('assets/references/'") || substr_count($references, '<img ') !== 8) throw new RuntimeException('Referans görselleri izin listesine uymuyor.');
+if (str_contains($references, 'https://') || preg_match('/<a\b/i', $references)) throw new RuntimeException('Referanslara dış bağlantı eklenmemeli.');
+if (substr_count($references, '<article class="ogp-reference-brand">') !== 3 || !str_contains($references, 'Temsili verilerle örnek görünüm')) throw new RuntimeException('Üç marka ve doğru görsel açıklamaları korunmalı.');
 echo "Hizmet ekleme, mevcut içerik/script koruma, menü ve referans gizlilik kontrolleri geçti.\n";

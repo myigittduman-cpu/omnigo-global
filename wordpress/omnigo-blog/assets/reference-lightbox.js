@@ -37,7 +37,7 @@
     image.removeAttribute('src');
     opener?.focus({preventScroll: true});
   });
-  gallery.querySelectorAll('img').forEach(source => {
+  gallery.querySelectorAll('.ogp-reference-gallery img').forEach(source => {
     const button = document.createElement('button');
     button.type = 'button';
     button.className = 'ogp-image-open';
