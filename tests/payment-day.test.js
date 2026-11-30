@@ -43,5 +43,8 @@ test('Canlı ve manuel gün kayıtları yöneticiye kendi silme düğmesiyle gö
  assert.match(receivedPaymentsView(data,1,true,'calendar'),/data-received-remove="hepsiburada:2026-11-02"/);
  assert.doesNotMatch(paymentDayView(rows,false),/data-day-payment-remove/);
  assert.doesNotMatch(receivedPaymentsView(data,1,false,'calendar'),/data-received-remove/);
- assert.doesNotMatch(paymentDayView([{...rows[0],adjustmentRevision:undefined},{...manual,paymentApproval:{at:'done'}}],true),/data-day-payment-remove/);
+ assert.doesNotMatch(paymentDayView([{...rows[0],adjustmentRevision:undefined}],true),/data-day-payment-remove/);
+ const approved={...manual,paymentApproval:{at:'done'}};
+ assert.match(paymentDayView([approved],true),/data-day-payment-remove="1"/);
+ assert.doesNotMatch(paymentDayView([approved],false),/data-day-payment-remove/);
 });

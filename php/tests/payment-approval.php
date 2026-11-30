@@ -41,7 +41,7 @@ $approvalPush=MobilePushMessage::create([],$approvalNotice,'test','client');
 check(str_contains($approvalPush['body'],'Hakedişiniz hesaba yattı.')&&str_contains($approvalPush['url'],'view=payments')
     &&str_contains($approvalPush['url'],'noticeId='.(int)$approvalNotice['id']),'Onay cihaz bildirimi doğru metinle hakediş detayına gitmeli.');
 denied(fn()=>$repo->save($admin,$company,'payments',[...$paid,'version'=>2,'actualCents'=>1],$saved['id']),409);
-denied(fn()=>(new PaymentDeletion($db))->delete($admin,$company,$saved['id'],['version'=>2]),409);
+denied(fn()=>(new PaymentDeletion($db))->delete($admin,$company,$saved['id'],['version'=>1]),409);
 check(!PaymentApproval::isApproved($repo->records($other,'payments',$admin)[0]),'Diğer müşteri etkilenmemeli');
 $withNote=$repo->save($admin,$company,'payments',[...$paid,'version'=>2,'correctApproved'=>true,'notes'=>'Ek açıklama'],$saved['id']);
 check(PaymentApproval::isApproved($withNote)&&$withNote['version']===3,'Açıklama düzenlemesi banka onayını korumalı.');
@@ -52,35 +52,35 @@ check(PaymentApproval::isApproved($reapproved)&&$reapproved['actualCents']===910
 $legacy=$repo->save($admin,$company,'payments',$paid,null);$db->run('UPDATE records SET payload=? WHERE id=?',[json_encode([...$paid,'integration'=>'hepsiburada']),$legacy['id']]);
 denied(fn()=>$approval->approve($admin,$company,$legacy['id'],['version'=>1]),409);
 
-$periodCompany=$repo->createCompany('15 günlük ödeme örneği',['Hepsiburada','n11']);
+$periodCompany=$repo->createCompany('on günlük ödeme örneği',['Hepsiburada','n11']);
 UpcomingPayoutReviewStore::install($db);
 $reviews=new UpcomingPayoutReviewStore($db);
 $planned='2026-10-31';$bankDay='2026-11-01';
-$reviews->observe($periodCompany,['today'=>'2026-10-17','items'=>[
+$reviews->observe($periodCompany,['today'=>'2026-10-21','items'=>[
     ['id'=>'hepsiburada:'.$planned,'date'=>$planned,'channel'=>'Hepsiburada','amountCents'=>100000,'source'=>'marketplace','verification'=>'estimated'],
     ['id'=>'n11:'.$planned,'date'=>$planned,'channel'=>'n11','amountCents'=>29000,'source'=>'marketplace','verification'=>'confirmed'],
 ]]);
 $calendar=new PaymentCalendar($db);
 $scope=fn(string $start):array=>$calendar->report($admin,$periodCompany,'2026-10-01','2026-10-31',includeUpcoming:true,periodStart:$start);
-$beforeBank=$scope('2026-10-17');
-check($beforeBank['periodView']&&$beforeBank['from']==='2026-10-17'&&$beforeBank['to']==='2026-10-31'
-    &&count($beforeBank['upcoming']['periodItems'])===2,'Planlanan ödemeler tek 15 günlük döneme girmeli.');
+$beforeBank=$scope('2026-10-21');
+check($beforeBank['periodView']&&$beforeBank['from']==='2026-10-21'&&$beforeBank['to']==='2026-10-31'
+    &&count($beforeBank['upcoming']['periodItems'])===2,'Planlanan ödemeler tek on günlük döneme girmeli.');
 $bankReceipt=$repo->save($admin,$periodCompany,'payments',[...$paid,'expectedDate'=>$planned,'paidDate'=>$bankDay],null);
-$first=$scope('2026-10-17');
+$first=$scope('2026-10-21');
 check($first['items']===[]&&$first['summary']['sentCents']===0
     &&array_column($first['upcoming']['periodItems'],'channel')===['n11'],
     'Bildirilmiş ödeme eski dönemin tahmininden ve listelerinden düşmeli; diğer pazaryeri korunmalı.');
-check(in_array(['start'=>'2026-11-01','end'=>'2026-11-15'],$first['upcoming']['periods'],true),
+check(in_array(['start'=>'2026-11-01','end'=>'2026-11-10'],$first['upcoming']['periods'],true),
     'Yalnız banka bildirimi olan dönem de açılabilmeli.');
 $next=$scope('2026-11-01');
-check($next['to']==='2026-11-15'&&$next['summary']['sentCents']===90000&&$next['summary']['receivedCents']===0
+check($next['to']==='2026-11-10'&&$next['summary']['sentCents']===90000&&$next['summary']['receivedCents']===0
     &&$next['items'][0]['calendarDate']===$bankDay&&count($next['items'])===1,'Bildirim yalnız banka gününün ait olduğu döneme girmeli.');
 $approval->approve($admin,$periodCompany,$bankReceipt['id'],['version'=>1]);
 $next=$scope('2026-11-01');
 check($next['summary']['receivedCents']===90000&&$next['summary']['sentCents']===0&&PaymentApproval::isApproved($next['items'][0]),
     'Ödeme, onayla aynı dönemde bir kez Hesaba geçen toplamına taşınmalı.');
 $separate=$repo->save($admin,$periodCompany,'payments',[...$base,'expectedDate'=>$planned,'expectedCents'=>25000],null);
-$older=$scope('2026-10-17');
+$older=$scope('2026-10-21');
 check($older['summary']['estimatedCents']===25000&&in_array($separate['id'],array_column($older['upcoming']['periodItems'],'id'),true),
     'Aynı günde ayrıca bekleyen farklı bir manuel kayıt varsa onaylı ödeme onu gizlememeli.');
-echo "Ödeme onayı: yetki, müşteri, sürüm, tek kayıt, korunan tutar ve ayrışmış toplamlar ve düzenleme/silme kilidi geçti.\n";
+echo "Ödeme onayı: yetki, müşteri, sürüm, tek kayıt, korunan tutar ve ayrışmış toplamlar ve düzenleme ve silme sürüm koruması geçti.\n";

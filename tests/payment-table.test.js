@@ -23,7 +23,7 @@ test('Tahmini hakediş kartı üst tablodaki dönem toplamını gösterir ve yen
  assert.match(html,/Hesaba geçen/);
  const amount={textContent:''};
  const root={querySelector(selector){assert.equal(selector,'[data-payment-forecast-total]');return amount;}};
- refreshPaymentForecastCards(root,currentPaymentForecast(report,'2026-12-09'));
+ refreshPaymentForecastCards(root,currentPaymentForecast({...report,periodView:false},'2026-12-09'));
  assert.equal(amount.textContent,'₺600,00');
  assert.match(paymentSummaryCards({estimatedCents:12500,confirmedCents:25000},null),/data-payment-forecast-total>₺375,00</);
 });

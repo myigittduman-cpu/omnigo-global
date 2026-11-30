@@ -56,18 +56,26 @@ test('Manuel ödeme onayı Düzenle’nin solundadır; müşteri göremez ve ona
  assert.equal(upcomingPaymentExpectedCents(upcomingPaymentModel({...overview,periodItems:[received,pending]})),pending.amountCents);
 });
 
+test('Onaylı banka kaydı ana tabloda yalnız yönetici tarafından silinebilir',()=>{
+ const received={...n11,id:'receipt:10',recordId:10,source:'received',paymentApproval:{at:'2026-11-28T10:00:00Z'}};
+ const source={...overview,periodItems:[received],manualRecords:[{id:10,version:2}]};
+ assert.match(upcomingPayments(source),/data-upcoming-record="receipt:10" data-upcoming-remove>Sil/);
+ assert.doesNotMatch(upcomingPayments(source,'all',[],null,'',{canManage:false}),/data-upcoming-remove/);
+ assert.equal(upcomingPaymentExpectedCents(upcomingPaymentModel(source)),0);
+});
+
 test('Pazaryerleri tek tabloda gruplanır ve yalnız gerçek ödeme tarihleri gösterilir',()=>{
  const rendered=upcomingPayments(overview,'all',['n11','Pazarama','Koçtaş']);
  assert.equal([...rendered.matchAll(/<table\b/g)].length,1);
  assert.match(rendered,/<th scope="rowgroup" class="upcoming-payments-market"/);
  assert.match(rendered,/<time datetime="2026-11-30">30\.11\.2026<\/time>/);
- assert(rendered.indexOf('2026-11-30')<rendered.indexOf('2026-12-04'));
+ assert.doesNotMatch(rendered,/<time datetime="2026-12-04"/);
  assert.doesNotMatch(rendered,/\d\. ödeme/);
  assert.match(rendered,/123\.456,00/);
  assert.match(rendered,/Koçtaş[\s\S]*?Yaklaşan ödeme kaydı yok/);
  assert.match(rendered,/&lt;örnek&gt;/);
  assert.doesNotMatch(rendered,/Pazaryeri tahmini|Panel kontrolü/);
- assert.match(rendered,/Beklenen tahmini hakediş[\s\S]*?>₺124\.458,00</);
+ assert.match(rendered,/Beklenen tahmini hakediş[\s\S]*?>₺123\.456,00</);
  assert.match(rendered,/data-upcoming-download[\s\S]*data-upcoming-print[\s\S]*data-upcoming-share/);
  for(const action of ['download','print','share']){
   assert.doesNotMatch(rendered,new RegExp('data-upcoming-'+action+' disabled'));
@@ -81,12 +89,12 @@ test('Aynı pazaryerinin aynı tarihli ödemeleri ayrı kalır ve her satır top
  const sharedDate={...pazarama,id:4,date:n11.date};
  const item={...overview,items:[...overview.items,second,sharedDate]};
  const model=upcomingPaymentModel(item,'all',['Pazarama','n11','Hepsiburada','Teknosa']);
- assert.deepEqual(model.dates,['2026-11-30','2026-12-04']);
+ assert.deepEqual(model.dates,['2026-11-30']);
  assert.deepEqual(model.rows.find(row=>row.name==='n11').payments.get(n11.date),[n11,second]);
  assert.deepEqual(model.rows.find(row=>row.name==='Pazarama').payments.get(n11.date),[sharedDate]);
  assert.equal(model.rows.find(row=>row.name==='Hepsiburada').payments.size,0);
  assert.equal(model.rows.some(row=>row.name==='Teknosa'),false);
- assert.equal(upcomingPaymentExpectedCents(model),12746100);
+ assert.equal(upcomingPaymentExpectedCents(model),12645900);
  const table=upcomingPayments(item,'n11');
  assert.equal([...table.matchAll(/upcoming-payments-date"><time datetime="2026-11-30"/g)].length,2);
  assert.equal([...table.matchAll(/class="upcoming-payment-market-arrow" aria-hidden="true"><span/g)].length,2);
@@ -141,7 +149,7 @@ test('Hakediş görüntüyen kullanıcı PDF alabilir, yönetim işlemleri ayrı
  assert.match(admin,/alt="Koçtaş"[^>]*><\/span><\/span>\s*<small class="upcoming-market-manual"/);
  assert.match(admin,/data-upcoming-market-selection/);
  assert.match(admin,/data-upcoming-record="61"/);
- assert.match(admin,/data-upcoming-record="pazarama:row" data-upcoming-remove/);
+ assert.match(upcomingPayments(source,'all',[],null,pazarama.date),/data-upcoming-record="pazarama:row" data-upcoming-remove/);
  assert.doesNotMatch(admin,/data-manual-payout-note/);
  assert.match(admin,/title="Elle girildi"/);
  const restricted=upcomingPayments(source,'all',[],null,'',{canManage:false,canExport:false});
@@ -172,7 +180,7 @@ test('Seçilen aylar artık bulunmuyorsa belgeye güncel dönem eklenmez',()=>{
  assert.deepEqual(empty.selectedMonths,[]);
  assert.deepEqual(empty.dates,[]);
  const normal=upcomingPaymentModel(overview);
- assert.equal(normal.period.start,n11.date);
+ assert.equal(normal.period.start,'2026-11-21');
  assert.deepEqual(normal.selectedMonths,[]);
 });
 
@@ -182,7 +190,7 @@ test('Boş pazaryerleri ekranda sabit yer tutar, gerçek ödeme yalnız kendi sa
  const empty={today:'2026-11-30',periodItems:[zero]};
  const initial=upcomingPaymentModel(empty);
  assert.deepEqual(upcomingPaymentTableRows(initial,'all').map(row=>row.name),markets);
- assert.deepEqual(initial.periods,[]);
+ assert.equal(initial.periods.length,1);assert.deepEqual(initial.periods[0].items,[]);
  const markup=upcomingPayments(empty,'all',['Teknosa','Pazarama']);
  assert.equal((markup.match(/class="upcoming-payment-empty-row"/g)||[]).length,7);
  assert.equal((markup.match(/<strong class="upcoming-payments-amount">[^<]*0,00/g)||[]).length,7);
@@ -200,9 +208,9 @@ test('Boş pazaryerleri ekranda sabit yer tutar, gerçek ödeme yalnız kendi sa
  assert.equal(upcomingPaymentExpectedCents(doc),n11.amountCents);
 });
 
-test('Onay kartı tutarın yer aldığı 15 günlük sayfada ve pazaryerinde görünür',()=>{
+test('Onay kartı tutarın yer aldığı on günlük sayfada ve pazaryerinde görünür',()=>{
  const row=(date,channel)=>({...n11,date,channel});
- const current=row('2026-11-20','n11'),last=row('2026-12-04','n11'),future=row('2026-12-05','Pazarama');
+ const current=row('2026-11-23','n11'),last=row('2026-11-30','n11'),future=row('2026-12-05','Pazarama');
  const change=(item,key)=>({key,channel:item.channel,date:item.date,beforeCents:12000,proposedCents:18000});
  const items=[current,last,future];
  const source={today:'2026-11-22',periodItems:items,pendingChanges:[
@@ -217,17 +225,17 @@ test('Onay kartı tutarın yer aldığı 15 günlük sayfada ve pazaryerinde gö
  assert.doesNotMatch(second,/data-upcoming-review="(?:current|last-day)"/);
  assert.doesNotMatch(upcomingPayments(source,'n11',[],null,future.date),/data-upcoming-review=/);
  const merged=upcomingPayments(source,'all',[],null,'',{selectedMonths:['2026-12']});
- assert.match(merged,/data-upcoming-review="last-day"/);
+ assert.doesNotMatch(merged,/data-upcoming-review="last-day"/);
  assert.match(merged,/data-upcoming-review="future"/);
  assert.doesNotMatch(merged,/data-upcoming-review="current"/);
 });
 
-test('Seçicideki ay ve yıl seçimi 15 günlük dönem sınırını aşan ödemeleri kendi tarihlerinde sayar',()=>{
+test('Seçicideki ay ve yıl seçimi on günlük dönem sınırını aşan ödemeleri kendi tarihlerinde sayar',()=>{
  const december={...n11,id:3,date:'2026-12-30',amountCents:420};
  const january={...n11,id:4,date:'2027-01-02',amountCents:1000};
  const archive={...overview,periodItems:[pazarama,n11,december,january],today:'2026-12-30'};
  const normal=upcomingPaymentModel(archive);
- assert.deepEqual(normal.dates,['2026-12-30','2027-01-02']);
+ assert.deepEqual(normal.dates,['2026-12-30']);
  assert.deepEqual(normal.months.map(({month,items})=>[month,items.length]),[
   ['2026-11',1],['2026-12',2],['2027-01',1],
  ]);

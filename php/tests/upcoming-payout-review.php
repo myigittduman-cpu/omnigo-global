@@ -164,18 +164,18 @@ ensure($fallback['items']===$changed['items'] && $fallback['pendingChanges']===$
 OrderNotificationSchema::install($db);
 $db->run("INSERT INTO companies(id,name) VALUES(3,'Dönem Testi')");
 $notifier=new UpcomingPayoutNotice($db);
-$days=['2026-11-20','2026-12-04','2026-12-05'];
+$days=['2026-11-11','2026-11-20','2026-11-21'];
 $initial=array_map(fn(string $day):array=>panel(10000,$day),$days);
 $new=array_map(fn(string $day):array=>panel(12000,$day),$days);
-$store->observe(3,sample($initial,'2026-11-20'),periodNotices:$notifier);
-$recorded=$store->observe(3,sample($new,'2026-11-20'),periodNotices:$notifier);
+$store->observe(3,sample($initial,'2026-11-11'),periodNotices:$notifier);
+$recorded=$store->observe(3,sample($new,'2026-11-11'),periodNotices:$notifier);
 ensure(count($recorded['pendingChanges'])===3,'İleri dönemdeki teklif kaydedilmeli.');
 $noticeDates=fn():array=>array_map(fn(array $row):string=>json_decode($row['payload'],true)['payoutDate'],
     $db->all('SELECT payload FROM order_notifications WHERE company_id=3 ORDER BY id'));
-ensure($noticeDates()===array_slice($days,0,2),'İlk ve on beşinci gün bildirim alır, on altıncı gün bekler.');
-$store->observe(3,sample($new,'2026-11-23'),periodNotices:$notifier);
+ensure($noticeDates()===array_slice($days,0,2),'Dönemin ilk ve onuncu günü bildirim alır, sonraki dönem bekler.');
+$store->observe(3,sample($new,'2026-11-15'),periodNotices:$notifier);
 ensure($noticeDates()===array_slice($days,0,2),'Açık dönemin bildirimi yinelenmemeli.');
-$store->observe(3,sample([$new[2]],'2026-12-05'),periodNotices:$notifier);
+$store->observe(3,sample([$new[2]],'2026-11-21'),periodNotices:$notifier);
 ensure($noticeDates()===$days,'İleri kayıt kendi dönemi başladığında bir kez bildirilir.');
 $db->run("INSERT INTO companies(id,name) VALUES(4,'Manuel onay'),(5,'Kaynak dönüşü')");
 $original=[...panel(8291186,'2026-11-27'),'channel'=>'n11','id'=>'n11:2026-11-27','source'=>'marketplace','observedAt'=>100];

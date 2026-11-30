@@ -8,13 +8,13 @@ import {paymentDifferenceNote} from '../public/payment-difference-note.js';
 const paid={id:1,version:1,status:'paid',channel:'n11',expectedDate:'2026-10-20',paidDate:'2026-11-02',calendarDate:'2026-11-02',inCalendar:true,expectedCents:3061122,actualCents:3061022,confirmation:'Banka ekstresi',paymentApproval:{at:'2026-11-07T00:00:00Z',userId:1}};
 const report={from:'2026-11-01',to:'2026-11-30',summary:{receivedCents:paid.actualCents},items:[paid]};
 
-test('Ortak 15 günlük dönemde banka kaydı aynı günün takviminde kalır, yalnız bir karta ve bildirim sekmesine girer',()=>{
+test('Ortak on günlük dönemde banka kaydı aynı günün takviminde kalır, yalnız bir karta ve bildirim sekmesine girer',()=>{
  const item={...paid,expectedDate:'2026-11-30',paidDate:'2026-12-01',calendarDate:'2026-12-01',paymentApproval:null};
- const periods=[{start:'2026-11-16',end:'2026-11-30'},{start:'2026-12-01',end:'2026-12-15'}];
- const periodReport={periodView:true,from:'2026-12-01',to:'2026-12-15',channel:'all',items:[item],
+ const periods=[{start:'2026-11-21',end:'2026-11-30'},{start:'2026-12-01',end:'2026-12-10'}];
+ const periodReport={periodView:true,from:'2026-12-01',to:'2026-12-10',channel:'all',items:[item],
   marketplaces:['n11'],summary:{sentCents:item.actualCents,receivedCents:0},upcoming:{periods,periodItems:[]}};
  const markup=paymentCalendar(periodReport,'',true,null,'',{selectedMonths:['2026-11']});
- assert.equal((markup.match(/data-payment-day=/g)||[]).length,15);
+ assert.equal((markup.match(/data-payment-day=/g)||[]).length,10);
  assert.match(markup,/1 Aralık 2026 · 1 ödeme kaydı/);
  assert.doesNotMatch(markup,/data-payment-day="2026-11-30"|data-payment-day="2026-12-16"/);
  assert.equal(expectedPaymentItems(periodReport).length,0);
@@ -145,7 +145,7 @@ test('Takvim kayıtları onaylanan pazaryeri tahminleri ve manuel kayıtları ay
   id:'net-'+index,channel:'Hepsiburada',date:'2026-11-'+(16+index),amountCents:3000+index,
   source:'marketplace',verification:'estimated',
  }));
- const data={...report,items:[manual,{...manual,id:52,channel:'Hepsiburada',expectedDate:'2026-11-16',calendarDate:'2026-11-16'}],
+ const data={...report,items:[manual,{...manual,id:52,channel:'Hepsiburada',expectedDate:'2026-11-22',calendarDate:'2026-11-22'}],
   upcoming:{today:'2026-11-15',periodItems:[...events,{id:51,channel:'Koçtaş',date:'2026-11-20',amountCents:90000,
    source:'manual',verification:'estimated'}]},marketplaces:['Hepsiburada','Koçtaş']};
  const rows=paymentListItems(data,'calendar');

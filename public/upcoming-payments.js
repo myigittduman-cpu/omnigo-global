@@ -34,7 +34,7 @@ function paymentGroup(market,editing,selected,canManage,manualRecords,manualFore
     <strong class="upcoming-payments-amount" ${item.adjusted?html`title="Omnigo düzeltmesi"`:item.manualAmountApproval?html`title="Hakediş tutarı yönetici tarafından manuel onaylandı"`:item.source==='manual'?html`title="Elle girildi"`:''}>${money(item.amountCents)}</strong>
     ${item.paymentApproval?.at?html`<span class="payment-approved-check" role="img" aria-label="Hesaba geçtiği yönetici tarafından onaylandı" title="Hesaba geçtiği yönetici tarafından onaylandı">✓</span>`:''}
     </span>
-    ${canManage&&(item.adjustmentRevision||item.source==='manual'&&manualRecords.has(item.id))?html`<span class="upcoming-row-actions">
+    ${canManage&&item.source==='received'&&manualRecords.has(item.recordId)?html`<span class="upcoming-row-actions"><button class="btn" type="button" data-upcoming-record="${esc(item.id)}" data-upcoming-remove>Sil</button></span>`:canManage&&(item.adjustmentRevision||item.source==='manual'&&manualRecords.has(item.id))?html`<span class="upcoming-row-actions">
       <button class="btn" type="button" data-upcoming-approve="${esc(item.id)}">Manuel onayla</button>
       <button class="btn" type="button" data-upcoming-record="${esc(item.id)}">Düzenle</button>
       <button class="btn" type="button" data-upcoming-record="${esc(item.id)}" data-upcoming-remove>Sil</button>

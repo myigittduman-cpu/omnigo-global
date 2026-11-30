@@ -3,7 +3,7 @@ import {api} from './api.js';
 import {esc,money,date,toast} from './ui.js';
 import {workspaceToken,sameWorkspace} from './workspace-context.js';
 
-export const canDeletePayment=(payment,state)=>state?.user?.role==='admin'&&Number.isInteger(payment?.id)&&!payment.integration&&!payment.archivedAt&&!payment.paymentApproval?.at;
+export const canDeletePayment=(payment,state)=>state?.user?.role==='admin'&&Number.isInteger(payment?.id)&&!payment.integration&&!payment.archivedAt;
 export function bindPaymentDelete(root,payment,state,onSave=async()=>{},current=()=>true){
  if(!root||!canDeletePayment(payment,state))return;
  const token=workspaceToken(state),area=document.createElement('div');area.className='payment-delete-area';

@@ -34,7 +34,7 @@ test('Onay yalnız yöneticide ve tamamlanmamış banka kaydında sunulur',()=>{
  const customer=receivedPaymentsView(report([paid,done]),1,false);assert.doesNotMatch(customer,/data-received-(?:receipt|approve)=/);assert.match(customer,/>Ödendi</);
 });
 test('Onaylı kaydın düzeltilmesi yöneticiye açılır, banka girişi ayrı eylem olarak kalır',()=>{
- assert.equal(canDeletePayment(done,admin),false);
+ assert.equal(canDeletePayment(done,admin),true);
  assert.throws(()=>paymentReceiptPayload(done,{},'2026-11-07'),/girilemez/);
  assert.equal(paymentLabel(done),'Ödendi');
  assert.doesNotMatch(paymentRecords([done],true),/data-calendar-(?:edit|receipt)=/);

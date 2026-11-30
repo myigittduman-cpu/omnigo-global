@@ -40,7 +40,8 @@ final class UpcomingPaymentForecast
             unset($item);
             $forecast['manualChannels'] = UpcomingManualPayout::channels($this->db,$company,$connected);
             $manualIds=array_column(array_filter($periodItems,static fn(array $item): bool=>$item['source']==='manual'),'id');
-            $forecast['manualRecords']=array_values(array_filter($payments,static fn(array $item): bool=>in_array($item['id'],$manualIds,true)));
+            $receiptIds=array_column(array_filter($periodItems,static fn(array $item):bool=>isset($item['recordId'])),'recordId');
+            $forecast['manualRecords']=array_values(array_filter($payments,static fn(array $item): bool=>in_array($item['id'],[...$manualIds,...$receiptIds],true)));
             $forecast['sourceWarnings'] = (new MarketplaceServiceHealth($this->db))->payoutWarnings($company,array_intersect($allowed,$active));
             if ($review !== null) $forecast['pendingChanges'] = array_values(array_filter($review['pendingChanges'],static fn(array $item): bool =>
                 in_array($item['channel'],$scope,true)));

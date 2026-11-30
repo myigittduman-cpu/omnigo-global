@@ -7,7 +7,7 @@ import {editablePayment} from './payment-selection.js';
 import {sameWorkspace,workspaceToken} from './workspace-context.js';
 
 export const canRemoveCalendarPayment=item=>item.forecastReadOnly?
- Boolean(item.adjustmentRevision):editablePayment(item)&&Number.isSafeInteger(item.version)&&item.version>0&&!item.paymentApproval?.at;
+ Boolean(item.adjustmentRevision):editablePayment(item)&&Number.isSafeInteger(item.version)&&item.version>0;
 
 export function openCalendarPaymentRemoval(item,{state,current,onSave}){
  if(state.user.role!=='admin'||!canRemoveCalendarPayment(item))return;
@@ -23,7 +23,7 @@ export function openUpcomingPaymentAdjustment(item,{company,today,remove,current
  const dialog=openDialog(remove?t('Hakediş tablodan kaldırılsın mı?'):t('Otomatik hakedişi düzenle'),html`
   <form class="form-grid">
    <p class="full-width"><strong>${esc(item.channel)}</strong> · ${esc(item.date)} · ${money(item.amountCents)}</p>
-   ${remove?(record?'':html`<p class="full-width">Pazaryeri bu kaydı aktarmaya devam eder. Kayıt tablodan ve toplamdan kaldırılır.</p>`):html`
+   ${remove?(record?html`<p class="full-width">Bu hakediş ve varsa onaylanmış ödeme bilgisi tablodan ve toplamlardan kaldırılacak. İşlem kaydı korunacak.</p>`:html`<p class="full-width">Pazaryeri bu kaydı aktarmaya devam eder. Kayıt tablodan ve toplamdan kaldırılır.</p>`):html`
     <label>Ödeme tarihi <input name="date" type="date" value="${esc(item.date)}" required></label>
     <label>Net hakediş (TL) <input name="amountCents" inputmode="decimal" value="${item.amountCents/100}" required></label>`}
    <p class="form-error full-width" role="alert"></p>

@@ -14,6 +14,27 @@ final class UpcomingPayoutAdjustment
         return (new FinanceStore($this->db))->state($company,self::KEY);
     }
 
+    /** Silinen onaylı ödemenin kaynak tahmini sonraki aktarımda yeniden görünmez. */
+    public function removeReceiptSource(array $actor,int $company,array $payment):void
+    {
+        Security::admin($actor);
+        if(!PazaramaCommissionStore::available($this->db))return;
+        $source=$payment['upcomingReceiptSource']['id']??null;$ids=[];
+        if(is_string($source)&&$source!=='')$ids[]=$source;
+        elseif($source===null&&UpcomingPayoutReviewStore::available($this->db)){
+            $today=(new \DateTimeImmutable('today',new \DateTimeZone('Europe/Istanbul')))->format('Y-m-d');
+            foreach((new UpcomingPayoutReviewStore($this->db))->report($company,$today)['items'] as $item){
+                if(is_string($item['id'])&&$item['channel']===$payment['channel']&&$item['date']===$payment['expectedDate'])$ids[]=$item['id'];
+            }
+        }
+        if(!$ids)return;
+        $stored=$this->stored($company);$changes=json_decode($stored['payload']??'{}',true,32,JSON_THROW_ON_ERROR);
+        foreach($ids as $id)$changes[$id]=['removed'=>true];
+        (new FinanceStore($this->db))->writeState($company,self::KEY,$changes,$stored);
+        $this->db->run('INSERT INTO audit(user_id,company_id,action,before_value,after_value,created) VALUES(?,?,?,?,?,?)',[
+            $actor['id'],$company,'Silinen ödemenin kaynak tahmini kaldırıldı',$stored['payload']??null,json_encode($changes,JSON_THROW_ON_ERROR),gmdate('c')]);
+    }
+
     /** Called in the approval transaction. Explicit removals remain in effect. */
     public function supersedeEdits(int $company,array $published,array $accepted): void
     {

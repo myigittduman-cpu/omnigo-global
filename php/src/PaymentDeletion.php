@@ -10,7 +10,7 @@ final class PaymentDeletion
     {
         Security::admin($actor);
         if(!is_int($input['version']??null)||$input['version']<1)Http::fail(400,'Hakediş sürümünü yenileyin.');
-        $this->deleteRows($actor,$company,[$id=>$input['version']],false);
+        $this->deleteRows($actor,$company,[$id=>$input['version']]);
         return ['deleted'=>true,'id'=>$id];
     }
 
@@ -29,21 +29,21 @@ final class PaymentDeletion
                 Http::fail(400,'Seçili hakedişleri yenileyip yeniden seçin.');
             $versions[$id]=$version;
         }
-        $this->deleteRows($actor,$company,$versions,true);
+        $this->deleteRows($actor,$company,$versions);
         return ['deleted'=>count($versions)];
     }
 
-    private function deleteRows(array $actor,int $company,array $versions,bool $allowApproved):void
+    private function deleteRows(array $actor,int $company,array $versions):void
     {
-        TransactionRetry::run($this->db,function()use($actor,$company,$versions,$allowApproved){
+        TransactionRetry::run($this->db,function()use($actor,$company,$versions){
             $this->db->one('SELECT id FROM companies WHERE id=?'.$this->db->lock(),[$company]);
             foreach($versions as $id=>$version){
                 $row=$this->db->one("SELECT version,payload FROM records WHERE company_id=? AND kind='payments' AND id=?".$this->db->lock(),[$company,$id]);
                 if(!$row)Http::fail(404,'Hakediş kaydı bulunamadı.');
                 if((int)$row['version']!==$version)Http::fail(409,'Hakediş değişti. Güncel kaydı kontrol edip tekrar deneyin.');
                 $payment=json_decode($row['payload'],true,32,JSON_THROW_ON_ERROR);
-                if(!$allowApproved&&PaymentApproval::isApproved($payment))Http::fail(409,'Bu ödeme onaylandı ve tamamlandı. Silinemez.');
                 if(!empty($payment['integration'])||!empty($payment['archivedAt']))Http::fail(409,'Arşivdeki otomatik hakediş bu alandan silinemez.');
+                if(PaymentApproval::isApproved($payment))(new UpcomingPayoutAdjustment($this->db))->removeReceiptSource($actor,$company,$payment);
                 $this->db->run("DELETE FROM records WHERE company_id=? AND kind='payments' AND id=? AND version=?",[$company,$id,$version]);
                 $this->db->run('INSERT INTO audit(user_id,company_id,action,record_id,before_value,after_value,created) VALUES(?,?,?,?,?,NULL,?)',[$actor['id'],$company,'Hakediş silindi',$id,$row['payload'],gmdate('c')]);
                 CustomerServiceNotifications::payment($this->db,$actor,$company,$id,$this->db->insertId(),true,true);

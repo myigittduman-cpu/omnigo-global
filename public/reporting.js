@@ -308,7 +308,7 @@ export function bindReporting(app,state,{navigate}={}){
    const item=upcoming?.periodItems?.find(entry=>String(entry.id)===button.dataset.upcomingRecord);
    if(!item)return;
    const remove=button.hasAttribute('data-upcoming-remove');
-   const record=item.source==='manual'?upcoming.manualRecords?.find(entry=>entry.id===item.id):null;
+   const record=['manual','received'].includes(item.source)?upcoming.manualRecords?.find(entry=>entry.id===(item.recordId??item.id)):null;
    const onSave=()=>refresh(true);
    if(record&&!remove)manualPaymentForm(record,state,onSave,{availableChannels:upcoming.manualChannels,warnings:upcoming.sourceWarnings});
    else openUpcomingPaymentAdjustment(item,{company:token.company,today:upcoming.today,remove,current:valid,onSave,record});
