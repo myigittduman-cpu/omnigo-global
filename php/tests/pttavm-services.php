@@ -33,6 +33,7 @@ $repo=new InboxRepository($db);$threadId=$repo->save(1,$thread,'pttavm');ok($thr
 $db->run("INSERT INTO inbox_jobs(id,company_id,thread_id,kind,user_id,payload,state,next_run,created) VALUES('accepted-fixture',1,?,'reply',1,?,'accepted',0,?)",[$threadId,json_encode(['body'=>'Yanıt metni']),gmdate('c')]);
 $repo->save(1,PttavmQuestionMapper::thread($approved),'pttavm');ok($db->one("SELECT state FROM inbox_jobs WHERE id='accepted-fixture'")['state']==='sent','Yalnız eşleşen ve kaynakta onaylanan cevap tamamlanır.');
 $response=['items'=>[],'page'=>1,'totalCount'=>0,'totalPages'=>0,'hasNextPage'=>false];$adapter=new PttavmQuestionAdapter($db,$vault,$client);$adapter->syncReadOnly(1,time()+20);$adapter->syncReadOnly(1,time()+20);
+$isolated=new \Omnigo\SyncQueue($db);$isolated->enqueue(1,PttavmQuestionClient::JOB);ok($isolated->runOne()===false&&$db->one("SELECT state FROM jobs WHERE provider='PTT AVM Sorular'")['state']==='pending','Genel işçi PttAVM özel işini almadan sırada bırakır.');
 ok(json_decode($db->one("SELECT payload FROM finance_sync WHERE company_id=1 AND provider='pttavm_questions'")['payload'],true)['phase']==='ready','İki soru akışı tamamlanınca başarı kaydı yayımlanır.');
 $order='PTT-TEST';$line='101';$source=hash('sha256','PTT AVM:'.hash('sha256',json_encode([$order,$line])));
 $db->run("INSERT INTO recent_orders(company_id,provider,external_id,payload,updated) VALUES(1,'pttavm',?,?,?)",[$order,json_encode(['products'=>[['lineId'=>$line]]]),gmdate('c')]);

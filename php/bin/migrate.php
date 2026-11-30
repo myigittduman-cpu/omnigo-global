@@ -26,5 +26,6 @@ $db=new \Omnigo\Database($config['database']);
 \Omnigo\ProviderRequestGate::install($db);
 \Omnigo\StoreSetupRun::install($db);
 \Omnigo\CustomerRoleDefaults::install($db);
+\Omnigo\PttavmInvoiceQueue::install($db);
 \Omnigo\ShipmentOrdering::backfill($db,new \Omnigo\DeliveryCipher(dirname(__DIR__).'/storage/backup.key'));
 echo "Müşteri yönetimi ve destek tabloları hazır.\n";

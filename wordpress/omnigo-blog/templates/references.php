@@ -11,6 +11,13 @@
             <figure class="ogp-web-figure"><div class="ogp-browser-frame"><div class="ogp-browser-bar" aria-hidden="true"><i></i><i></i><i></i><span>Fiesta Ankastre · Web projesi</span></div><img src="<?php echo esc_url($referenceAssets . 'fiesta-kitchen.webp'); ?>" alt="Fiesta Ankastre web projesinde kullanılan Teka ankastre mutfak görseli" width="1440" height="960" loading="lazy" decoding="async"></div><figcaption>Web projesinden · Görsel üzerinden ürün keşfi</figcaption></figure>
         </article>
     </section>
+    <section class="ogb-wide ogp-project" aria-labelledby="ogp-terzioglu">
+        <div class="ogp-project-intro">
+            <div class="ogp-brand ogp-brand-logo"><img src="<?php echo esc_url($referenceAssets . 'terzioglu-logo.png'); ?>" alt="Terzioğlu Shop logosu" style="height:160px;object-fit:contain" loading="lazy" decoding="async"><span>PAZARYERİ · ÜRÜN · OPERASYON</span></div>
+            <div><span class="ogb-eyebrow">TERZİOĞLU SHOP İÇİN YÜRÜTTÜĞÜMÜZ ÇALIŞMALAR</span><h2 id="ogp-terzioglu">Farklı satış kanalları.<br>Ortak bir çalışma düzeni.</h2><p>Terzioğlu Shop’un pazaryeri mağazalarında ürün ve sipariş takibini, stok ve fiyat bilgilerini ve günlük operasyon ihtiyaçlarını ortak bir yönetim yapısında ele alıyoruz.</p></div>
+        </div>
+        <div class="ogp-project-grid"><article class="ogp-project-card"><span class="ogp-index">01 / PAZARYERİ YÖNETİMİ</span><h3>Ürün ve kanal takibi</h3><p>Mağazanın bağlı olduğu pazaryerlerindeki ürün, stok ve fiyat bilgilerini takip ediyor; ürünlerin stok kodları üzerinden tutarlı biçimde yönetilmesine odaklanıyoruz.</p></article><article class="ogp-project-card"><span class="ogp-index">02 / OPERASYON VE RAPORLAMA</span><h3>Günlük süreçlere ortak bakış</h3><p>Sipariş, sevkiyat ve raporlama ihtiyaçlarını mağazaya özel kullanıcı erişimleriyle bir araya getiriyor; operasyon ekibinin bilgileri düzenli takip etmesini sağlıyoruz.</p></article></div>
+    </section>
     <section class="ogb-wide ogp-project" aria-labelledby="ogp-vizyona">
         <div class="ogp-project-intro">
             <div class="ogp-brand ogp-brand-logo"><img src="<?php echo esc_url($referenceAssets . 'vizyona-logo.webp'); ?>" alt="Vizyona Beyaz Eşya logosu" width="1200" height="410" decoding="async"><span>WEB · MOBİL · PAZARYERİ</span></div>

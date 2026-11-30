@@ -24,6 +24,7 @@ final class SyncQueue
     public function runOne(?int $now = null,?array $providers=null,?int $deadline=null,array $exclude=[]): bool
     {
         $now ??= time();
+        if(!isset($this->adapters[PttavmQuestionClient::JOB]))$exclude[]=PttavmQuestionClient::JOB;
         $job = $this->db->transaction(function() use($now,$providers,$exclude) {
             // Failed read jobs keep a slow recovery probe; disabled integrations remain disabled.
             $this->db->run("UPDATE jobs SET state='pending' WHERE lease_token IS NULL AND next_run<=? AND (state='failed' OR (state='blocked' AND error='Pazaryeri yetkisi doğrulanamadı.'))",[$now]);
