@@ -11,4 +11,14 @@ final class SyncFreshness
     {
         $stamp=$last?strtotime($last):false;return $stamp===false?null:max(0,$now-$stamp);
     }
+    public static function recentOrderSuccess(array $state,?string $fallback):?string
+    {
+        $recent=$state['recentOrders']??[];
+        $completed=strtotime($recent['lastSuccessAt']??'')?:0;
+        $through=$recent['watermark']??null;
+        // A completed historical catch-up page is not evidence of current coverage.
+        if(!is_int($through)||$through<=0||!$completed)return $fallback;
+        $verified=min($completed,$through);
+        return $verified>(strtotime($fallback??'')?:0)?gmdate(DATE_ATOM,$verified):$fallback;
+    }
 }

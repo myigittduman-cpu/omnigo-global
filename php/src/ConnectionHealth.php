@@ -73,6 +73,7 @@ final class ConnectionHealth
                 $key=match($market['name']){'Koçtaş'=>'koctas','Pazarama'=>'pazarama','n11'=>'n11','Hepsiburada'=>'hepsiburada','PTT AVM'=>'pttavm','idefix'=>'idefix','Trendyol'=>'trendyol',default=>''};
                 $s=$state['sync_'.$key]??[];$j=$jobs[$market['name']]??null;$connected=isset($configured['integration_'.$key]);
                 $last=in_array($key,['koctas','n11','pazarama','idefix','hepsiburada','pttavm','trendyol'],true)?($s['lastSuccessAt']??$s['watermark']??$s['checkedAt']??null):($s['checkedAt']??null);
+                if(in_array($key,['n11','pazarama','idefix'],true))$last=SyncFreshness::recentOrderSuccess($s,$last);
                 $status=!$connected?'not_configured':match($j['state']??'missing'){'failed','blocked'=>'error','running'=>'running',default=>!$j?'missing_queue':(!$last?'waiting':((in_array($key,['pttavm','hepsiburada','idefix','trendyol'],true)&&empty($s['ordersPublished']))||(in_array($key,['n11','pazarama'],true)&&empty($s['salesPublished']))?'probe':(time()-strtotime($last)>(SyncFreshness::fast($key)?SyncFreshness::TARGET_SECONDS:3600)?'stale':'ready')))};
                 if((($key==='koctas'&&isset($s['scanEnd']))||($key==='trendyol'&&($s['phase']??'')==='syncing')||(in_array($key,['n11','pazarama','idefix'],true)&&isset($s['scan'])))&&!in_array($status,['error','missing_queue'],true))$status='running';
                 if($connected&&($j['state']??null)==='pending'&&(int)$j['attempts']>0)$status='retry';
@@ -117,7 +118,7 @@ final class ConnectionHealth
                     // Order, question and finance workers can recover independently. Reconciliation
                     // and the overall incident keep their separate evidence and notification rules.
                     $orderJob=$market['name'];
-                    $orderSuccess=$s['lastSuccessAt']??$s['watermark']??null;
+                    $orderSuccess=$last;
                     if($status==='running'&&$last&&$salesPublished&&(int)($j['attempts']??0)===0&&SyncFreshness::age($last,time())<=(SyncFreshness::fast($key)?SyncFreshness::TARGET_SECONDS:3600)){
                         $status='ready';
                         $message='Son sipariş aktarımı başarılı.';

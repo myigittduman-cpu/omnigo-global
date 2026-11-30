@@ -26,6 +26,7 @@ final class IntegrationHealthSnapshot
             foreach($selected as $job){
                 $sync=$this->sync($company,$provider,$job['provider']);
                 $last=$sync['lastSuccessAt']??$sync['watermark']??(in_array($sync['phase']??'',['verified','review_ready'],true)?($sync['checkedAt']??null):null);
+                if($job['provider']===$channel['name']&&in_array($provider,['n11','pazarama','idefix'],true))$last=SyncFreshness::recentOrderSuccess($sync,$last);
                 $item['jobs'][$job['provider']]=['successAt'=>$last,'complete'=>!$isolated&&empty($sync['financialSnapshotHeld'])&&!isset($sync['scan'])&&!isset($sync['scanEnd'])&&!in_array($sync['phase']??'',['error','retry','syncing','reading'],true)&&empty($sync['failure']),'idle'=>$job['state']==='pending'&&(int)$job['attempts']===0];
                 if($job['provider']===$channel['name'])$item['lastSuccessAt']=$last;
                 $reason=match(true){

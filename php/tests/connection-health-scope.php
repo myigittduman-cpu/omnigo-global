@@ -92,3 +92,13 @@ $pttHealth=array_column($health->report($admin,0,$one)['items'],null,'channel')[
 check($pttHealth['status']==='ready'&&$pttHealth['lastSuccessAt']===$stamp,'Finans şeması kuruluysa gerçek PTT soru durumu okunur.');
 $otherPtt=array_column($health->report($admin,0,$two)['items'],null,'channel')['PTT AVM']['services']['questions'];
 check($otherPtt['status']==='not_configured'&&$otherPtt['lastSuccessAt']===null,'Diğer mağazaya soru tarihi sızmaz.');
+
+$old=gmdate('c',$now-1800);
+$saveState('integration_idefix',[]);
+$saveState('sync_idefix',['lastSuccessAt'=>$old,'watermark'=>$old,'startDate'=>'2026-11-01T00:00:00Z','ordersPublished'=>true,
+    'recentOrders'=>['lastSuccessAt'=>$stamp,'watermark'=>$now]]);
+$db->run("INSERT INTO jobs(company_id,provider,state,next_run,attempts) VALUES(?,'idefix','pending',?,0)",[$one,$now+60]);
+$idefix=array_column($health->report($admin,0,$one)['items'],null,'channel')['idefix'];
+check($idefix['status']==='ready'&&$idefix['lastSuccessAt']===$stamp,'Yeni sipariş kontrolü başarılıysa eski arşiv saati bağlantıyı arızalı göstermez.');
+check(\Omnigo\SyncFreshness::recentOrderSuccess(['recentOrders'=>['lastSuccessAt'=>$stamp,'watermark'=>$now-3600]],$old)===$old,'Geçmişe yetişen tarama güncel aktarım sayılmaz.');
+check(\Omnigo\SyncFreshness::recentOrderSuccess(['recentOrders'=>['lastSuccessAt'=>$stamp]],$old)===$old,'Tamamlanmış kapsama kanıtı olmadan saat güncellenmez.');
