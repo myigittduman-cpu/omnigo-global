@@ -62,7 +62,8 @@ final class CustomerPermissions
         return ['version'=>$this->version,'inventory'=>InventorySettings::validate($policy['inventory']??[]),'inventoryManagement'=>(new MarketplaceStockPolicy($this->db))->option($this->company),'notifications'=>array_replace(CustomerNotificationPolicy::DEFAULTS,$policy['notifications']??[]),'cities'=>CustomerCities::fromProfile($this->profile),'pages'=>$pages,'defaults'=>$defaultGrants,'users'=>(object)$userGrants,'roles'=>(object)$roles,'navigationLayouts'=>(object)CustomerNavigationLayout::stored($policy),'roleDefaults'=>CustomerWorkspaceStandard::enabled($this->profile)?array_fill_keys(array_keys(CustomerAccountRoles::LABELS),$defaultGrants):[CustomerAccountRoles::LOGISTICS=>CustomerAccountRoles::logisticsDefaults()],
             ...($includeNewRoleDefaults?$this->newRoleConfiguration($defaultGrants):[]),
             'usesStoreDefaultsForNewAccounts'=>!empty($policy['useStoreDefaultsForNewAccounts']),
-            'setupOptions'=>$selection,'cityProductsAvailable'=>$this->cityProductsAvailable];
+            'setupOptions'=>$selection,'cityProductsAvailable'=>$this->cityProductsAvailable,
+            'notificationAudiences'=>CustomerNotificationPolicy::audiences($policy)];
     }
 
     private function newRoleConfiguration(array $defaults): array
@@ -109,7 +110,7 @@ final class CustomerPermissions
                 $grants['returns']=array_fill_keys(array_keys($grants['returns']),false);
             }
         }
-        return ['version'=>$this->version,'pages'=>$pages,'grants'=>$grants,'notifications'=>$config['notifications'],
+        return ['version'=>$this->version,'pages'=>$pages,'grants'=>$grants,'notifications'=>CustomerNotificationPolicy::audiences($config)[($user['role']??'')==='admin'?'admin':'client'],
             ...($config['setupOptions']===null?[]:['setupOptions'=>$config['setupOptions']]),
             ...($user['role']==='client'?[
                 'navigationLayout'=>CustomerNavigationLayout::effective($config['navigationLayouts']->{$id}??null,$storeRole),
@@ -206,6 +207,18 @@ final class CustomerPermissions
         }
         $notifications=CustomerNotificationPolicy::validate($requestedNotifications);
         $policy=['inventory'=>InventorySettings::validate($data['inventory']??$previous['inventory']),'notifications'=>$notifications,'pages'=>$pages,'defaults'=>$defaults,'users'=>(object)$users];
+        $audiences=$data['notificationAudiences']??$previous['notificationAudiences']??null;
+        if($audiences!==null){
+            $audiences=(array)$audiences;
+            if(array_diff(array_keys($audiences),['admin','client'])||count($audiences)!==2)Http::fail(400,'İki bildirim grubunu da kontrol edin.');
+            $policy['notificationAudiences']=array_map(CustomerNotificationPolicy::validate(...),$audiences);
+            // Legacy callers still send one shared map. Carry over only changed values
+            // that have no independent audience override; never erase a later role choice.
+            foreach($notifications as $key=>$value)if($value!==$previousNotifications[$key])foreach(['admin','client'] as $audience){
+                $old=$previous['notificationAudiences'][$audience][$key];
+                if($old===$previousNotifications[$key]&&$policy['notificationAudiences'][$audience][$key]===$old)$policy['notificationAudiences'][$audience][$key]=$value;
+            }
+        }
         if($useStoreDefaults)$policy['useStoreDefaultsForNewAccounts']=true;
         (new MarketplaceStockPolicy($this->db))->validate($this->company,$policy['inventory']);
         $policy['defaults']=InventoryModelPermissions::apply($policy['defaults'],$policy['inventory']['mode']);

@@ -96,6 +96,15 @@ final class ConnectionHealth
                 $incident=$incidents[$key]??[];
                 $waiting=!empty($incident['open'])?($incident['waitingFor']??[]):[];
                 $services=$serviceHealth->channel($id,$key,$s,$jobs,$connected,$active);
+                if($key==='pttavm'){
+                    $record=(new FinanceStore($this->db))->state($id,PttavmQuestionClient::STATE_KEY);
+                    $questions=json_decode($record['payload']??'{}',true);$qJob=$jobs[PttavmQuestionClient::JOB]??null;
+                    $qState=match(true){!$connected=>'not_configured',!$active=>'inactive',!$qJob=>'missing_queue',
+                        !empty($questions['failure'])||in_array($qJob['state'],['failed','blocked'],true)=>'error',
+                        (int)$qJob['attempts']>0=>'retry',empty($questions['lastSuccessAt'])=>($qJob['state']==='running'?'running':'waiting'),
+                        SyncFreshness::age($questions['lastSuccessAt'],time())>1800=>'stale',default=>'ready'};
+                    $services['questions']=['status'=>$qState,'lastSuccessAt'=>$questions['lastSuccessAt']??null,'nextRunAt'=>isset($qJob['next_run'])?gmdate(DATE_ATOM,(int)$qJob['next_run']):null,'attempts'=>(int)($qJob['attempts']??0),'count'=>null];
+                }
                 if($connected&&$active){
                     foreach(['questions'=>($key==='hepsiburada'?HepsiburadaQuestionClient::JOB:($key==='trendyol'?TrendyolQuestionClient::JOB:$market['name'].' Sorular')),
                              'requests'=>($key==='trendyol'?TrendyolClaimAdapter::JOB:null),

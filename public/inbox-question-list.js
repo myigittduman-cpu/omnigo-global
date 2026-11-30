@@ -8,7 +8,7 @@ import {questionReplyForm} from './inbox-row-reply.js';
 import {tableCopyButton,tableCopyLine} from './table-copy-button.js';
 
 const providers={
- hepsiburada:'Hepsiburada',koctas:'Koçtaş',pazarama:'Pazarama',n11:'n11',idefix:'idefix',trendyol:'Trendyol',
+ hepsiburada:'Hepsiburada',koctas:'Koçtaş',pazarama:'Pazarama',n11:'n11',idefix:'idefix',trendyol:'Trendyol',pttavm:'PTT AVM',
 };
 const formatDate=value=>new Date(value).toLocaleString(currentLocale(),{
  timeZone:'Europe/Istanbul',day:'numeric',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit',

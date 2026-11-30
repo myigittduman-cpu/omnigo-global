@@ -39,6 +39,7 @@ $inbox->save(1,question('expired',$start,[...$extra,'expiresAt'=>gmdate('c',time
 $inbox->save(1,question('archived',$start,[...$extra,'archived'=>true]),'idefix');
 $inbox->save(1,question('uncertain-recipient',$start,[...$extra,'recipients'=>[]]),'koctas');
 $page=$inbox->summary(1,company:1,pageSize:10,table:true);
-checkWindow($page['total']===6&&$page['waitingCount']===6&&$page['unreadCount']===6,
+$providerCount=count(InboxQuestionFilters::PROVIDERS);
+checkWindow($page['total']===$providerCount&&$page['waitingCount']===$providerCount&&$page['unreadCount']===$providerCount,
     'Liste, sayaç ve okunmamış sayısı yalnız geçerli bekleyenleri içermeli');
-echo "Altı pazaryerinde İstanbul tarih sınırı, eski kayıt, mağaza ayrımı ve yanıtlanabilir liste doğrulandı.\n";
+echo "$providerCount pazaryerinde İstanbul tarih sınırı, eski kayıt, mağaza ayrımı ve yanıtlanabilir liste doğrulandı.\n";

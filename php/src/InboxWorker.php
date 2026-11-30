@@ -33,6 +33,7 @@ final class InboxWorker
                 'n11'=>new N11QuestionClient(),
                 'idefix'=>new IdefixQuestionClient(),
                 'trendyol'=>new TrendyolQuestionClient(),
+                'pttavm'=>new PttavmQuestionClient(),
                 'pazarama'=>new PazaramaInboxClient($config),
                 default=>new KoctasInboxClient($config['apiKey'],(int)$config['shopId']),
             };
@@ -84,7 +85,7 @@ final class InboxWorker
                 $this->finish($job,'verifying',null,time(),$payload);
                 return true;
             }
-            if($pazarama||$provider==='trendyol'){
+            if($pazarama||in_array($provider,['trendyol','pttavm'],true)){
                 $thread['localReplyState']='accepted';
                 $thread['replyNeeded']=false;
                 $thread['questionStatus']=2;
@@ -140,6 +141,9 @@ final class InboxWorker
         return match($provider){
             'hepsiburada'=>$client->reply($config,$thread['id'],$body,$thread['fingerprint'],$deadline,$check),
             'n11','trendyol'=>$client->reply($config,$thread['id'],$body,$deadline,$check),
+            'pttavm'=>['thread_id'=>$thread['id']]+$client->reply($config,$thread['questionId'],$body,$deadline,function()use($check,$config,$job){
+                $check();if($this->vault->get((int)$job['company_id'],'pttavm')!==$config)throw new InboxFailure(409);
+            }),
             'idefix'=>$client->reply($config,$thread['id'],$body,$thread['fingerprint'],$deadline,$check),
             default=>$files?$client->reply($thread['id'],$body,$thread['recipients'],$files):$client->reply($thread['id'],$body,$thread['recipients']),
         };

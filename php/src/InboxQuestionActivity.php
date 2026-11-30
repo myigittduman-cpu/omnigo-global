@@ -10,7 +10,7 @@ final class InboxQuestionActivity
         'n11'=>'n11 Sorular',
         'pazarama'=>'Pazarama Sorular',
         'idefix'=>'idefix Sorular',
-        'trendyol'=>TrendyolQuestionClient::JOB,
+        'trendyol'=>TrendyolQuestionClient::JOB,'pttavm'=>PttavmQuestionClient::JOB,
     ];
 
     public function __construct(private Database $db) {}
@@ -71,7 +71,7 @@ final class InboxQuestionActivity
     {
         $finance=match($provider){
             'hepsiburada'=>HepsiburadaQuestionClient::STATE_KEY,
-            'trendyol'=>TrendyolQuestionAdapter::STATE_KEY,
+            'trendyol'=>TrendyolQuestionAdapter::STATE_KEY,'pttavm'=>PttavmQuestionClient::STATE_KEY,
             default=>null,
         };
         if($finance===null){

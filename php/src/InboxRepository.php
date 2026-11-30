@@ -11,7 +11,7 @@ final class InboxRepository
     }
     public function save(int $company,array $thread,string $provider='koctas'): int
     {
-        if(!in_array($provider,['koctas','pazarama','n11','idefix',HepsiburadaQuestionClient::PROVIDER,TrendyolQuestionClient::PROVIDER],true))throw new \InvalidArgumentException('Pazaryeri geçersiz.');
+        if(!in_array($provider,['koctas','pazarama','n11','idefix',HepsiburadaQuestionClient::PROVIDER,TrendyolQuestionClient::PROVIDER,'pttavm'],true))throw new \InvalidArgumentException('Pazaryeri geçersiz.');
         $save=function()use($company,$thread,$provider){
             $this->db->one('SELECT id FROM companies WHERE id=?'.$this->db->lock(),[$company]);
             $row=$this->db->one("SELECT * FROM inbox_threads WHERE company_id=? AND provider=? AND remote_id=?",[$company,$provider,$thread['id']]);
@@ -52,6 +52,7 @@ final class InboxRepository
                 $this->db->run("$insert INTO inbox_messages(thread_id,remote_id,inbound,payload,created) VALUES(?,?,?,?,?)",[$id,$m['id'],$m['sender']==='CUSTOMER_USER'?1:0,json_encode($m,JSON_THROW_ON_ERROR),$m['created']]);
             }
             if($hepsiburada)(new InboxHepsiburadaReplyVerification($this->db))->reconcile($company,$id,$thread);
+            if($provider==='pttavm')PttavmQuestionReplies::observe($this->db,$company,$id,$thread);
             if($provider==='trendyol'&&$waiting&&!empty($thread['rejectedReplyEvidence'])
                 &&(!$row||strcmp($thread['updated'],$row['updated'])>=0)){
                 (new InboxRejections($this->db))->reconcileTrendyol($company,$id,$thread['rejectedReplyEvidence']);
@@ -60,7 +61,7 @@ final class InboxRepository
         };
         return $this->db->pdo->inTransaction()?$save():$this->db->transaction($save);
     }
-    private static function providerName(string $provider): string {return match($provider){'koctas'=>'Koçtaş','pazarama'=>'Pazarama','n11'=>'n11','idefix'=>'idefix',HepsiburadaQuestionClient::PROVIDER=>'Hepsiburada',TrendyolQuestionClient::PROVIDER=>'Trendyol',default=>'Pazaryeri'};}
+    private static function providerName(string $provider): string {return match($provider){'koctas'=>'Koçtaş','pazarama'=>'Pazarama','n11'=>'n11','idefix'=>'idefix',HepsiburadaQuestionClient::PROVIDER=>'Hepsiburada',TrendyolQuestionClient::PROVIDER=>'Trendyol','pttavm'=>'PTT AVM',default=>'Pazaryeri'};}
     public function markHepsiburadaQuestionUnavailable(int $company,string $remoteId):void
     {
         $this->markQuestionUnavailable($company,HepsiburadaQuestionClient::PROVIDER,$remoteId);

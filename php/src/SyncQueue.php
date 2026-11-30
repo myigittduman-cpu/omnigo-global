@@ -17,7 +17,7 @@ final class SyncQueue
     public function enqueue(int $company, string $provider): void
     {
         if(PaymentPolicy::automaticJob($provider))return;
-        if (!in_array($provider,[...Repository::CHANNELS,'Pazarama Sorular','n11 Sorular','idefix Sorular',HepsiburadaQuestionClient::JOB,TrendyolQuestionClient::JOB,TrendyolClaimAdapter::JOB,'Pazarama Hakediş','Koçtaş Hakediş','Hepsiburada Satış','Hepsiburada Hakediş','n11 Hakediş','idefix Hakediş',PazaramaCommissionAdapter::JOB,...array_values(UpcomingPayoutAdapter::JOBS)],true)) Http::fail(400,'Pazaryeri geçersiz.');
+        if (!in_array($provider,[...Repository::CHANNELS,'Pazarama Sorular','n11 Sorular','idefix Sorular',HepsiburadaQuestionClient::JOB,TrendyolQuestionClient::JOB,PttavmQuestionClient::JOB,TrendyolClaimAdapter::JOB,'Pazarama Hakediş','Koçtaş Hakediş','Hepsiburada Satış','Hepsiburada Hakediş','n11 Hakediş','idefix Hakediş',PazaramaCommissionAdapter::JOB,...array_values(UpcomingPayoutAdapter::JOBS)],true)) Http::fail(400,'Pazaryeri geçersiz.');
         $sql = $this->db->mysql() ? 'INSERT IGNORE INTO jobs(company_id,provider,next_run) VALUES(?,?,?)' : 'INSERT OR IGNORE INTO jobs(company_id,provider,next_run) VALUES(?,?,?)';
         $this->db->run($sql,[$company,$provider,time()]);
     }

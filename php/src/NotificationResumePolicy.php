@@ -8,10 +8,11 @@ final class NotificationResumePolicy
     private static function enabled(array $profile,array $user,string $key):bool
     {
         $policy=$profile['workspacePolicy']??[];$role=$user['role'];
-        if(($policy['notifications'][$key]??CustomerNotificationPolicy::DEFAULTS[$key])!==true)return false;
+        $settings=CustomerNotificationPolicy::audiences($policy)[$role==='admin'?'admin':'client'];
+        if(($settings[$key]??CustomerNotificationPolicy::DEFAULTS[$key])!==true)return false;
         $group=CustomerNotificationPolicy::eventGroup($key);
-        if(($policy['notifications'][$group]??CustomerNotificationPolicy::DEFAULTS[$group])!==true)return false;
-        if($key==='newOrder')return $role==='admin';
+        if(($settings[$group]??CustomerNotificationPolicy::DEFAULTS[$group])!==true)return false;
+        if(in_array($key,['newOrder','imports'],true))return $role==='admin';
         $customerPage=CustomerOrderNotifications::options()[$key]??null;
         if($role!=='admin'&&!in_array($key,['payments','support'],true)&&$customerPage===null)return false;
         if($role==='admin'&&($key==='payments'||$customerPage!==null))return false;

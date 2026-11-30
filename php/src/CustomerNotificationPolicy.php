@@ -7,7 +7,7 @@ final class CustomerNotificationPolicy
 {
     public const DETAIL_DEFAULTS=[
         'stockDepleted'=>true,'stockRestocked'=>true,'stockAdjusted'=>true,'stockPurchasePrice'=>true,
-        'orderCancellationRequests'=>true,'orderCancelled'=>true,
+        'orderCancellationRequests'=>true,'orderCancelled'=>true,'imports'=>true,
     ];
     private const EVENTS=[
         'stock'=>['stockDepleted'=>'inventory_low','stockRestocked'=>'inventory_restocked','stockAdjusted'=>'inventory_adjusted','stockPurchasePrice'=>'purchase_price_updated'],
@@ -16,6 +16,12 @@ final class CustomerNotificationPolicy
     public const DEFAULTS=['stock'=>true,'newOrder'=>true,'cancellation'=>true,'returns'=>true,'documents'=>true,'payments'=>true,'transfer'=>true,'shipment'=>true,'support'=>true,'connections'=>false,'users'=>true,...CustomerOrderNotifications::DEFAULTS,...self::DETAIL_DEFAULTS];
     private array $access;
     private array $settings;
+    public static function audiences(array $configuration):array
+    {
+        $legacy=array_replace(self::DEFAULTS,$configuration['notifications']??[]);
+        return ['admin'=>array_replace($legacy,(array)($configuration['notificationAudiences']['admin']??[])),
+            'client'=>array_replace($legacy,(array)($configuration['notificationAudiences']['client']??[]))];
+    }
     public function __construct(private Database $db,private array $user,private int $company)
     {
         $permissions=new CustomerPermissions($db,$company);
@@ -36,6 +42,7 @@ final class CustomerNotificationPolicy
         $admin=($this->user['role']??'')==='admin';
         $options=['stock'=>$admin&&$this->page('inventory'),'newOrder'=>$admin,'cancellation'=>$admin&&$this->page('orders'),'returns'=>$admin&&$this->page('returns'),'documents'=>$admin&&$this->page('orders'),'payments'=>$this->page('payments'),'transfer'=>$admin&&($this->page('shipments')||$this->page('deliveries')),'shipment'=>$admin&&$this->page('shipments'),'support'=>$this->page('support'),'connections'=>false,'users'=>$admin&&$this->page('support')];
         foreach(CustomerOrderNotifications::options() as $key=>$page)$options[$key]=!$admin&&$this->page($page);
+        $options['imports']=$admin;
         foreach(self::EVENTS as $group=>$events)foreach($events as $key=>$event)$options[$key]=$options[$group];
         return $options;
     }
@@ -82,7 +89,7 @@ final class CustomerNotificationPolicy
         $payoutReview="($type='operation' AND $payload LIKE '%\"$eventName\"%' ESCAPE '!')";
         $internal="($imports OR $payoutReview)";
         $floors=NotificationResumePolicy::forUser($this->db,$this->company,(int)$this->user['id']);
-        $parts=[];if($admin)$parts[]="($internal AND $payload LIKE '%\"audience\":\"admin\"%')";
+        $parts=[];if($admin){$enabledImports=$this->enabled('imports')?$imports:'1=0';$parts[]="(($enabledImports OR $payoutReview) AND $payload LIKE '%\"audience\":\"admin\"%')";}
         $setup=NotificationCategory::setupCondition($type,$payload);
         $setupAudience=$admin?'admin':'client';
         $parts[]="($setup AND $payload LIKE '%\"audience\":\"$setupAudience\"%')";
@@ -114,7 +121,8 @@ final class CustomerNotificationPolicy
         $detail=json_decode($event['payload']??'{}',true,32,JSON_THROW_ON_ERROR);
         if(isset($detail['duplicateOf']))return false;
         if(StoreSetupRun::isNotice($detail))return ($event['event_type']??'')==='operation'&&($detail['audience']??'')===($this->user['role']??'');
-        if(IntegrationImportPresentation::isEvent($detail)||UpcomingPayoutNotice::isEvent($detail))return ($this->user['role']??'')==='admin'&&($event['event_type']??'')==='operation'&&($detail['audience']??'')==='admin';
+        if(IntegrationImportPresentation::isEvent($detail))return $this->enabled('imports')&&($this->user['role']??'')==='admin'&&($event['event_type']??'')==='operation'&&($detail['audience']??'')==='admin';
+        if(UpcomingPayoutNotice::isEvent($detail))return ($this->user['role']??'')==='admin'&&($event['event_type']??'')==='operation'&&($detail['audience']??'')==='admin';
         $clientEvent=CustomerOrderNotifications::event($detail);
         if(($event['event_type']??'')==='operation'&&($detail['audience']??'')==='client'&&($this->user['role']??'')!=='client')return false;
         if(($event['event_type']??'')==='operation'&&($detail['audience']??'')==='admin'&&($this->user['role']??'')!=='admin')return false;

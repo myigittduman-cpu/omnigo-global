@@ -4,6 +4,7 @@ import {openStoredDocumentOutput} from './stored-document-output.js';
 import {labelMap as localizedLabels} from './i18n.js';
 import {t as i18nT,text as i18nText,html as i18nHtml} from './i18n.js';
 import {api,upload} from './api.js';
+import {mountPttavmInvoiceTransfer} from './pttavm-invoice-transfer.js';
 import {esc,openDialog} from './ui.js';
 import {prepareShipmentDocument,shipmentDocumentFile} from './shipment-document-files.js';
 import {prepareReportSave,saveReportFile,downloadStatus} from './report-download.js';
@@ -56,6 +57,7 @@ export function bindShipmentDocuments({model,company,current,endpoint,refresh,in
   const previewLocalButton=uploadForm?.querySelector('[data-preview-local]');
   const uploadButton=uploadForm?.querySelector('[type=submit]');
   const session=()=>current()&&dialog.open&&!events.signal.aborted;
+  if(kinds.includes('invoice')&&row.documents?.invoice)mountPttavmInvoiceTransfer({dialog,row,model,endpoint,current:session});
   const alive=()=>session()&&workspace.isConnected;
   const feedback=text=>{if(alive())dialog.querySelector('[data-document-message]').textContent=text;};
   const lock=value=>{
@@ -161,6 +163,7 @@ export function bindShipmentDocuments({model,company,current,endpoint,refresh,in
     if(alive()){
      clearPreview();paintActions(kind);uploadForm.reset();preparedFile=undefined;nonce=requestId();
      if(!canReplace)uploadForm.remove();
+     if(kind==='invoice')mountPttavmInvoiceTransfer({dialog,row,model,endpoint,current:session});
      feedback(i18nT('Belge eklendi. Görüntüleyebilir veya indirebilirsiniz.'));
     }
    }catch(error){feedback(error.message);}finally{model.writing=false;lock(false);if(current())await refresh();}

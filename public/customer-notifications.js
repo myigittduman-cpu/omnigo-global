@@ -1,8 +1,12 @@
 import {html,t} from './i18n.js';
 import {customerOrderOptions} from './customer-order-notifications.js';
 import {sectionAllowsRole,sectionHasStoreRole} from './customer-section-audience.js';
+if(typeof document!=='undefined'&&!document.querySelector('link[data-notification-audiences]')){
+ const style=document.createElement('link');style.rel='stylesheet';style.href='/notification-audiences.css';style.dataset.notificationAudiences='';document.head.append(style);
+}
 
 export const notificationOptions={
+ imports:['Canlı aktarım bildirimleri',[],'Pazaryeri aktarımının başlaması, tamamlanması ve hata sonuçlarını bildirir.'],
  newOrder:['Yeni siparişler',[],'Bu mağazaya yeni bir pazaryeri siparişi geldiğinde Omnigo yöneticilerine bildirim gönderir.'],
  cancellation:['İptal bildirimleri',['orders'],'İptal talepleri ve gerçekleşen iptaller için genel seçimi yönetir.'],
  orderCancellationRequests:['Yeni iptal talebi',['orders'],'Pazaryerinden sipariş için iptal talebi geldiğinde bildirim gönderir.'],
@@ -23,6 +27,7 @@ export const notificationOptions={
 };
 
 const groups=[
+ ['Canlı aktarımlar',['imports']],
  ['Siparişler',['newOrder','cancellation','orderCancellationRequests','orderCancelled']],
  ['İptal & İade Talepleri',['returns']],
  ['Stok Yönetimi',['stock','stockDepleted','stockRestocked','stockAdjusted','stockPurchasePrice']],
@@ -49,7 +54,7 @@ export function notificationEnabled(state,key){
  return notificationAvailable(state,key)&&enabled(configuration,key)&&(!parent||enabled(configuration,parent));
 }
 
-function notificationSetting(configuration,key){
+function notificationSetting(configuration,key,audience){
  const [label,pages,help]=notificationOptions[key];
  const recipients=[];
  if(!customerOnly(key)&&(!pages.length||pages.some(page=>sectionAllowsRole(page,configuration.pages?.[page],'admin')))){
@@ -58,19 +63,23 @@ function notificationSetting(configuration,key){
  if((customerOnly(key)||['payments','support'].includes(key))&&pages.some(page=>sectionHasStoreRole(page,configuration.pages?.[page]))){
   recipients.push(t('Yetkili mağaza kullanıcıları'));
  }
- const id=`permission-notification-${key}`;
- return html`<label><input type="checkbox" data-customer-notification="${key}" aria-labelledby="${id}-label" aria-describedby="${id}-help ${id}-recipient"
-  ${enabled(configuration,key)?'checked':''} ${recipients.length?'':'disabled'}>
+ const id=`permission-notification-${audience}-${key}`;
+ const settings={notifications:configuration.notificationAudiences[audience]};
+ const available=audience==='admin'?!customerOnly(key):recipients.includes(t('Yetkili mağaza kullanıcıları'));
+ return html`<label><input type="checkbox" data-customer-notification="${key}" data-notification-audience="${audience}" aria-labelledby="${id}-label" aria-describedby="${id}-help ${id}-recipient"
+  ${enabled(settings,key)?'checked':''} ${available?'':'disabled'}>
   <span><span id="${id}-label">${t(label)}</span><small id="${id}-help" class="permission-help">${t(help)}</small>
-   <small id="${id}-recipient" class="permission-notification-recipient">${recipients.join(' · ')||t('İlgili sayfa erişime açıldığında uygulanır.')}</small>
+   <small id="${id}-recipient" class="permission-notification-recipient">${available?t(audience==='admin'?'Omnigo Yöneticileri':'Mağaza Kullanıcıları'):t('İlgili sayfa erişime açıldığında uygulanır.')}</small>
   </span></label>`;
 }
 
 export function customerNotificationSettings(configuration){
+ configuration.notificationAudiences??={admin:{...configuration.notifications},client:{...configuration.notifications}};
  return html`<section class="permission-notification-settings" aria-label="Uygulama bildirimleri">
-  <p class="form-help">Yeni siparişleri Omnigo yöneticileri alır. Diğer bildirimler ilgili sayfayı görebilen kullanıcılara gider. Stok ve iptal bildirimlerinde ayrıntı seçimleri için ilgili grubun açık olması gerekir.</p>
-  ${groups.map(([label,keys])=>html`<fieldset class="permission-card permission-notification-area">
-   <legend>${t(label)}</legend><div class="permission-notification-grid">${keys.map(key=>notificationSetting(configuration,key)).join('')}</div>
-  </fieldset>`).join('')}
+  <p class="form-help">İki grubun bildirim tercihleri ayrı kaydedilir. Yalnız Omnigo yöneticileri değiştirebilir. Bildirimler mevcut sayfa ve işlem yetkilerine göre iletilir.</p>
+  <div class="permission-notification-audiences">${[['admin','Omnigo Yöneticileri'],['client','Mağaza Kullanıcıları']].map(([audience,title])=>html`<section aria-label="${t(title)}"><h4>${t(title)}</h4>
+   ${groups.map(([label,keys])=>[label,keys.filter(key=>audience==='admin'?!customerOnly(key):customerOnly(key)||['payments','support'].includes(key))]).filter(([,keys])=>keys.length).map(([label,keys])=>html`<fieldset class="permission-card permission-notification-area">
+    <legend>${t(label)}</legend><div class="permission-notification-grid">${keys.map(key=>notificationSetting(configuration,key,audience)).join('')}</div>
+   </fieldset>`).join('')}</section>`).join('')}</div>
  </section>`;
 }

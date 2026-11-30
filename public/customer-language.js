@@ -3,7 +3,7 @@ let customer=false;
 export function setCustomerLanguage(role){customer=role==='client';}
 export function customerLanguage(source){
  if(typeof source!=='string')return source;
- return source.split(/((?:OG|Omnigo Global) Yönetici[ \u00a0]Portalı|(?:OG|Omnigo Global) Müşteri[ \u00a0]Portalı)/g).map((part,index)=>index%2?part:customerWording(part)).join('');
+ return source.split(/((?:OG|Omnigo Global) Yönetici[ \u00a0]Portalı|(?:OG|Omnigo Global) Müşteri[ \u00a0]Portalı|Omnigo [Yy]önetici[^\s.,;:!?]*)/g).map((part,index)=>index%2?part:customerWording(part)).join('');
 }
 function customerWording(source){
  const text=customer?source.replace(/Pazaryeri \/ Hakediş Bildirimleri/g,'Hakediş Bildirimleri'):source;

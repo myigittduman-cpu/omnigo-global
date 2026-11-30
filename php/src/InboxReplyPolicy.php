@@ -6,7 +6,7 @@ final class InboxReplyPolicy
 {
     public static function productQuestions(string $provider): bool
     {
-        return in_array($provider, ['hepsiburada','n11','idefix','trendyol'], true);
+        return in_array($provider, ['hepsiburada','n11','idefix','trendyol','pttavm'], true);
     }
 
     public static function supported(string $provider): bool
@@ -20,6 +20,7 @@ final class InboxReplyPolicy
             || !InboxQuestionWindow::contains(InboxQuestionWindow::latestCustomerMessage($thread))) return false;
         if ($provider === 'koctas') return count($thread['recipients'] ?? []) === 1;
         if ($provider === 'trendyol') return ($thread['sourceStatus']??null)===TrendyolQuestionClient::WAITING;
+        if ($provider === 'pttavm') return ($thread['isAnswerable']??false)===true;
         if ($provider !== 'hepsiburada') return true;
 
         $expiry = empty($thread['expiresAt']) ? false : strtotime($thread['expiresAt']);

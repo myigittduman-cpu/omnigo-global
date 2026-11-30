@@ -83,6 +83,7 @@ final class InboxRoutes
                 CustomerSetupSelection::requireManual($this->db,$company,'questionReply');
                 $data=Http::body();$body=Validation::text($data['body']??null,'Yanıt',2000);$nonce=$data['requestId']??'';$fingerprint=$data['fingerprint']??'';
                 if($thread['provider']==='trendyol'&&!TrendyolQuestionClient::validReply($body))Http::fail(400,'Trendyol yanıtı 10 ile 2000 karakter arasında olmalı.');
+                if($thread['provider']==='pttavm'&&mb_strlen($body)<5)Http::fail(400,'PttAVM yanıtı 5 ile 2000 karakter arasında olmalı.');
                 if(!is_string($nonce)||!preg_match('/^[a-f0-9]{48}$/D',$nonce)||!is_string($fingerprint)||!preg_match('/^[a-f0-9]{64}$/D',$fingerprint))Http::fail(400,'Yanıt bilgileri geçersiz.');
                 $attachments=$data['attachments']??[];if(!is_array($attachments))Http::fail(400,'Dosya listesi geçersiz.');
                 if($old=$this->db->one('SELECT * FROM inbox_jobs WHERE id=?',[$nonce])){

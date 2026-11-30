@@ -24,7 +24,8 @@ body :is([data-stock-listings] .pilot-stock-table,dialog.listing-transfer-dialog
  display:inline-flex;width:34px!important;height:34px!important;min-width:34px;flex:0 0 34px;padding:2px
 }
 .listing-transfer-line .marketplace-mark{filter:grayscale(1)}
-.listing-transfer-line[data-state="succeeded"] .marketplace-mark{filter:none}
+.listing-transfer-line[data-state="succeeded"] .marketplace-mark,
+.listing-transfer-line[data-state="waiting"] .marketplace-mark{filter:none}
 @media(max-width:600px){
  .listing-transfer-dialog .dialog-body{padding-inline:.75rem}
  .listing-editor-table input{font-size:16px}

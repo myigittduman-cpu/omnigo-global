@@ -87,6 +87,13 @@ final class ShipmentRoutes
         $repository=new ShipmentRepository($this->db,$cipher,!$flags['cancellations']&&!$show,!$flags['returns'],$show&&!$flags['cancellations']);$writer=new ShipmentWriter($this->db,$cipher);
         if($path==='/api/shipments/commit'&&$method==='POST')Http::json((new ShipmentEditSession($this->db,$cipher))->save($user,$company,$selection,Http::body()));
         if(($path==='/api/shipments/undo'||preg_match('#^/api/shipments/\d+/restore$#D',$path))&&$method==='POST')Http::fail(410,'Kaydedilmiş ekleme ve silme işlemleri geri alınamaz.');
+        if(preg_match('#^/api/shipments/(\d+)/documents/invoice/transfer$#D',$path,$match)){
+            Security::admin($user);
+            $queue=new PttavmInvoiceQueue($this->db,new IntegrationVault($this->db,dirname(__DIR__).'/storage/backup.key'),$cipher,$this->documentFolder??dirname(__DIR__).'/storage/shipment-documents');
+            if($method==='GET')Http::json($queue->status($user,$company,(int)$match[1],$selection));
+            if($method==='POST')Http::json($queue->enqueue($user,$company,(int)$match[1],$selection),202);
+            Http::fail(405,'Fatura aktarım işlemi desteklenmiyor.');
+        }
         if(preg_match('#^/api/shipments/(\d+)/documents/(invoice|delivery)$#D',$path,$match)){
             $documents=new ShipmentDocuments($this->db,$cipher,$this->documentFolder??dirname(__DIR__).'/storage/shipment-documents');
             if($method==='GET')Http::json($documents->load($user,$company,(int)$match[1],$match[2],$selection));

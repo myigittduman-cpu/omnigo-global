@@ -14,7 +14,7 @@ final class InboxStatus
     /** Both SQLite and MySQL support these JSON scalar comparisons. */
     public static function sql(): string
     {
-        return "CASE WHEN t.provider IN ('pazarama','n11','idefix','hepsiburada','trendyol') THEN CASE CAST(JSON_EXTRACT(t.payload,'$.questionStatus') AS CHAR) WHEN '1' THEN 'answered' WHEN '2' THEN 'approval_pending' WHEN '3' THEN 'rejected' WHEN '4' THEN 'closed' WHEN '5' THEN 'unavailable' ELSE CASE WHEN JSON_EXTRACT(t.payload,'$.localReplyState')='sent' OR JSON_EXTRACT(t.payload,'$.localReplyState')='\"sent\"' THEN 'answered' ELSE 'waiting' END END ELSE CASE WHEN CAST(JSON_EXTRACT(t.payload,'$.replyNeeded') AS CHAR) IN ('true','1') THEN 'waiting' ELSE 'answered' END END";
+        return "CASE WHEN t.provider IN ('pazarama','n11','idefix','hepsiburada','trendyol','pttavm') THEN CASE CAST(JSON_EXTRACT(t.payload,'$.questionStatus') AS CHAR) WHEN '1' THEN 'answered' WHEN '2' THEN 'approval_pending' WHEN '3' THEN 'rejected' WHEN '4' THEN 'closed' WHEN '5' THEN 'unavailable' ELSE CASE WHEN JSON_EXTRACT(t.payload,'$.localReplyState')='sent' OR JSON_EXTRACT(t.payload,'$.localReplyState')='\"sent\"' THEN 'answered' ELSE 'waiting' END END ELSE CASE WHEN CAST(JSON_EXTRACT(t.payload,'$.replyNeeded') AS CHAR) IN ('true','1') THEN 'waiting' ELSE 'answered' END END";
     }
     public static function visible(): string {return '('.self::sql().")<>'rejected'";}
     public static function waiting(): string {return '('.self::sql().")='waiting'";}

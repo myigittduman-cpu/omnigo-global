@@ -259,7 +259,11 @@ export async function customerPermissions(state,onSave,{selectedUser='',companyI
     updateStatus();
     return;
    }
-   if(input.dataset.customerNotification)configuration.notifications[input.dataset.customerNotification]=input.checked;
+   if(input.dataset.customerNotification){
+    const audience=input.dataset.notificationAudience;
+    if(audience)configuration.notificationAudiences[audience][input.dataset.customerNotification]=input.checked;
+    else configuration.notifications[input.dataset.customerNotification]=input.checked;
+   }
    if(input.hasAttribute('data-city-setting'))configuration.cities=[...form.querySelectorAll('[data-city-setting]:checked')].map(el=>el.value);
    if(input.hasAttribute('data-user-store-role'))selectRole(input.value);
    if(input.hasAttribute('data-inventory-mode')){

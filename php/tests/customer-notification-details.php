@@ -59,4 +59,18 @@ $fresh=$event(['inventory_adjusted']);
 $resume=new CustomerNotificationPolicy($db,$admin,1);
 $assert($select($resume)===[$cancelled,$mixed,$fresh]&&!$resume->permits($row($adjusted))&&$resume->permits($row($fresh)),
     'Yeniden açılan stok grubu geçmiş kayıtları teslim etmez ve yeni kaydı geçirir.');
-echo "Bildirim grupları, alt olaylar, eski izinler, mağaza ayrımı ve teslim sınırı doğrulandı.\n";
+$separate=$profile;
+$audiences=CustomerNotificationPolicy::audiences($separate['workspacePolicy']);
+$audiences['admin']['support']=false;$audiences['client']['support']=true;
+$separate['workspacePolicy']['notificationAudiences']=$audiences;$profiles($separate);
+$assert(!(new CustomerNotificationPolicy($db,$admin,1))->enabled('support')&&(new CustomerNotificationPolicy($db,$client,1))->enabled('support'),'Omnigo kapalıyken mağaza destek bildirimleri açık kalır.');
+$separate['workspacePolicy']['notificationAudiences']['admin']['support']=true;
+$separate['workspacePolicy']['notificationAudiences']['client']['support']=false;$profiles($separate);
+$assert((new CustomerNotificationPolicy($db,$admin,1))->enabled('support')&&!(new CustomerNotificationPolicy($db,$client,1))->enabled('support'),'Mağaza kapalıyken Omnigo bildirimleri açık kalır.');
+$saved=(new \Omnigo\CustomerPermissions($db,1))->configuration(false);
+$saved['notificationAudiences']['client']['support']=true;
+(new \Omnigo\CustomerPermissions($db,1))->save($admin,['version'=>$saved['version'],'notificationAudiences'=>$saved['notificationAudiences'],'userChanges'=>[]]);
+$reopened=(new \Omnigo\CustomerPermissions($db,1))->configuration(false);
+$assert($reopened['notificationAudiences']['admin']['support']&&$reopened['notificationAudiences']['client']['support'],'İki grup kaydedilip yeniden okunduğunda tercihler korunur.');
+try{(new \Omnigo\CustomerPermissions($db,1))->save($client,['version'=>$reopened['version'],'notificationAudiences'=>$audiences,'userChanges'=>[]]);throw new RuntimeException('Mağaza kullanıcısı bildirim tercihlerini değiştirdi.');}catch(\Omnigo\HttpError $e){$assert($e->getCode()===403,'Mağaza kullanıcısının değiştirmesi sunucuda engellenir.');}
+echo "Bildirim grupları, bağımsız alıcı tercihleri, kayıt, yetki ve teslim sınırı doğrulandı.\n";
