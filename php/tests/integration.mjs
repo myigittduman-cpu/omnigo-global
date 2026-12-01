@@ -151,7 +151,7 @@ test('PHP HTTP: firma izolasyonu, kurulum kilidi, CSRF, tutarlar, kayıt çakı�
   assert.equal((await request('/inbox/scan?company=1','POST',{},admin)).status,409);
   assert.equal((await request('/inbox/threads/9999','GET',null,admin)).status,404);
   const inboxFixture=join(dir,'inbox-fixture.php');
-  writeFileSync(inboxFixture,`<?php require ${phpLiteral(join(runtime,'bootstrap.php'))}; $db=new \\Omnigo\\Database((require ${phpLiteral(config)})['database']); (new \\Omnigo\\InboxRepository($db))->save(1,['id'=>'thread-fixture','title'=>'Ürün sorusu','updated'=>'2026-10-08T12:00:00Z','replyNeeded'=>true,'recipients'=>[['type'=>'CUSTOMER','id'=>'fixture-customer']],'entities'=>[],'fingerprint'=>str_repeat('d',64),'partial'=>false,'messages'=>[['id'=>'fixture-message','body'=>'Ölçüsü nedir?','created'=>'2026-10-08T12:00:00Z','sender'=>'CUSTOMER_USER','attachments'=>0]]]);`);
+  writeFileSync(inboxFixture,`<?php require ${phpLiteral(join(runtime,'bootstrap.php'))}; $db=new \\Omnigo\\Database((require ${phpLiteral(config)})['database']); (new \\Omnigo\\InboxRepository($db))->save(1,['id'=>'thread-fixture','title'=>'Ürün sorusu','updated'=>gmdate('c'),'replyNeeded'=>true,'recipients'=>[['type'=>'CUSTOMER','id'=>'fixture-customer']],'entities'=>[],'fingerprint'=>str_repeat('d',64),'partial'=>false,'messages'=>[['id'=>'fixture-message','body'=>'Ölçüsü nedir?','created'=>gmdate('c'),'sender'=>'CUSTOMER_USER','attachments'=>0]]]);`);
   const seeded=spawnSync(php,[inboxFixture],{encoding:'utf8'});assert.equal(seeded.status,0,seeded.stderr);
   const notification=(await request('/inbox/notifications','GET',null,admin)).data;
   assert.equal(notification.unreadCount,1);assert.equal(notification.items[0].companyId,1);
@@ -162,21 +162,23 @@ test('PHP HTTP: firma izolasyonu, kurulum kilidi, CSRF, tutarlar, kayıt çakı�
   assert.equal((await request('/notifications?company=999999','GET',null,admin)).status,404);
   assert.equal((await request('/notifications?company=1&page=-1','GET',null,admin)).status,400);
   const bell=(await request('/notifications?company=1','GET',null,admin)).data;
-  assert.equal(bell.items.length,2);assert.deepEqual(bell.items.map(item=>item.type).sort(),['support','user']);
+  assert.equal(bell.items.length,3);assert.deepEqual(bell.items.map(item=>item.type).sort(),['support','user','user']);
+  assert.deepEqual(bell.items.filter(item=>item.type==='user').map(item=>item.operation).sort(),['closed','reply']);
   assert.equal(bell.items.find(item=>item.type==='support').targetId,ticketId);
   assert.equal(bell.through.marketplace,0);
   assert.ok(bell.items.every(item=>!('preview' in item)&&!('body' in item)));
   const userNotice=bell.items.find(item=>item.type==='user');
-  assert.equal((await request('/notifications?company=1&category=users','GET',null,admin)).data.items.length,2);
+  assert.equal((await request('/notifications?company=1&category=users','GET',null,admin)).data.items.length,3);
   assert.equal((await request('/notifications?company=1&category=connections','GET',null,admin)).data.items.length,0);
-  assert.equal((await request('/notifications?company=1&category=marketplaces','GET',null,admin)).data.totalUnread,2);
+  assert.equal((await request('/notifications?company=1&category=marketplaces','GET',null,admin)).data.totalUnread,3);
   assert.equal((await request('/notifications?company=1&category=bad','GET',null,admin)).status,400);
   assert.equal((await request(`/notifications/user/${userNotice.id}?company=1`,'GET',null,admin)).data.targetId,ticketId);
   assert.equal((await request(`/notifications/user/${userNotice.id}?company=1`,'GET',null,client)).status,403);
+  assert.equal((await request(`/notifications/user/${userNotice.id}/read?company=1`,'POST',{},client)).status,403);
   assert.equal((await request(`/notifications/user/${userNotice.id}?company=${second.data.id}`,'GET',null,admin)).status,403);
   assert.equal((await request(`/notifications/user/${userNotice.id}/read?company=1`,'POST',{}, {cookie:admin.cookie})).status,403);
   assert.equal((await request('/notifications/read-all?company=1&category=connections','POST',{through:bell.through},admin)).status,200);
-  assert.equal((await request('/notifications?company=1&category=users','GET',null,admin)).data.counts.unread,2);
+  assert.equal((await request('/notifications?company=1&category=users','GET',null,admin)).data.counts.unread,3);
   assert.deepEqual((await request('/notifications?company='+second.data.id,'GET',null,admin)).data.items,[]);
   assert.equal((await request('/notifications?company=1&filter=bad','GET',null,admin)).status,400);
   assert.equal((await request('/notifications/read-all?company=1','POST',{through:bell.through},{cookie:admin.cookie})).status,403);
@@ -191,7 +193,7 @@ test('PHP HTTP: firma izolasyonu, kurulum kilidi, CSRF, tutarlar, kayıt çakı�
   assert.equal((await request('/notifications?company=1','GET',null,admin)).data.items.length,0);
   assert.equal((await request('/support/tickets/'+ticketId+'?company=1','GET',null,client)).status,200);
   assert.equal((await request('/notifications/undo?company=1','POST',{undoId:dismissed.data.undoId},admin)).status,200);
-  assert.equal((await request('/notifications?company=1','GET',null,admin)).data.items.length,2);
+  assert.equal((await request('/notifications?company=1','GET',null,admin)).data.items.length,3);
   assert.equal((await request('/notifications?company=1','GET',null,client)).data.items.length,0);
   await request('/support/tickets/'+ticketId+'/status?company=1','POST',{status:'open'},admin);
   assert.equal((await request('/support/tickets/'+ticketId+'/status?company=1','POST',{status:'closed'},admin)).status,200);
@@ -285,7 +287,9 @@ test('PHP HTTP: firma izolasyonu, kurulum kilidi, CSRF, tutarlar, kayıt çakı�
   assert.equal((await request('/records/sales?company=1','POST',sale,admin)).status,409);
   assert.equal((await request('/records/sales?company=1','POST',{...sale,channel:'Pazarama',grossCents:1.5},admin)).status,400);
   const payment={channel:'n11',expectedDate:'2026-10-03',expectedCents:20000,source:'Test',status:'paid',actualCents:19000,paidDate:'2026-10-02'};
-  assert.equal((await request('/records/payments?company=1','POST',payment,admin)).status,400);
+  assert.equal((await request('/records/payments?company=1','POST',{...payment,status:'invalid'},admin)).status,400);
+  const noNote=await request('/records/payments?company=1','POST',payment,admin);assert.equal(noNote.status,201,'Yönetici açıklama zorunluluğu olmadan ödeme girebilir');
+  assert.equal((await request('/records/payments/'+noNote.data.id+'?company=1','DELETE',{version:noNote.data.version},admin)).status,200);
   const receipt=await request('/records/payments?company=1','POST',{...payment,confirmation:'Banka teyidi',paymentApproval:{at:'forged',userId:1}},admin);assert.equal(receipt.status,201);assert.equal(receipt.data.paymentApproval,undefined,'Genel kayıt isteği onay üretememeli');
   const otherReceipt=await request('/records/payments?company=1','POST',{...payment,channel:'Pazarama',confirmation:'Banka teyidi'},admin);assert.equal(otherReceipt.status,201);
   assert.equal((await request('/records/payments?company=1','POST',{...payment,expectedDate:'2026-02-30'},admin)).status,400);
@@ -293,7 +297,8 @@ test('PHP HTTP: firma izolasyonu, kurulum kilidi, CSRF, tutarlar, kayıt çakı�
   assert.equal(dashboard.payments.length,2);
   const adminDashboard=(await request('/dashboard?company=1&month=2026-10','GET',null,admin)).data;
   for(const result of [adminDashboard,dashboard]){assert.equal(result.summary.paidCents,0);assert.equal(result.summary.sentCents,38000,'Onaysız ödeme yalnız aktarımı bildirilen toplamına girmeli');}
-  assert.equal(dashboard.tasks.length,1);assert.equal(dashboard.reports.length,0);assert.equal(dashboard.summary.netCents,98505);
+  assert.equal(dashboard.tasks.length,1);assert.equal(dashboard.reports.length,0);assert.equal(adminDashboard.summary.netCents,98505);
+  assert.equal(dashboard.summary.netCents,undefined,'Yetkisiz müşteriye yönetici cirosu gönderilmemeli');
   const approvalPath='/records/payments/'+receipt.data.id+'/approve?company=1';
   assert.equal((await request(approvalPath,'POST',{version:1},client)).status,403);
   assert.equal((await request(approvalPath,'POST',{version:1},{cookie:admin.cookie})).status,403);
@@ -302,8 +307,10 @@ test('PHP HTTP: firma izolasyonu, kurulum kilidi, CSRF, tutarlar, kayıt çakı�
   const approved=await request(approvalPath,'POST',{version:1},admin);assert.equal(approved.status,200);assert.ok(approved.data.paymentApproval.at);
   assert.deepEqual((await request(approvalPath,'POST',{version:1},admin)).data,approved.data,'Tekrar onay idempotent olmalı');
   assert.equal((await request('/records/payments/'+receipt.data.id+'?company=1','PUT',{...payment,confirmation:'Değişmemeli',version:approved.data.version},admin)).status,409);
-  assert.equal((await request('/records/payments/'+receipt.data.id+'?company=1','DELETE',{version:approved.data.version},admin)).status,409);
   for(const auth of [admin,client]){const summary=(await request('/dashboard?company=1&month=2026-10','GET',null,auth)).data.summary;assert.equal(summary.paidCents,19000);assert.equal(summary.sentCents,19000);assert.equal(summary.paidCents+summary.sentCents,38000,'Onay toplamı iki kez saymamalı');}
+  assert.equal((await request('/records/payments/'+receipt.data.id+'?company=1','DELETE',{version:approved.data.version},client)).status,403);
+  assert.equal((await request('/records/payments/'+receipt.data.id+'?company=1','DELETE',{version:approved.data.version},admin)).status,200,'Yönetici onaylanmış ödemeyi silebilir');
+  assert.equal((await request('/dashboard?company=1&month=2026-10','GET',null,admin)).data.summary.paidCents,0,'Silinen ödeme hesaba geçen toplamından çıkmalı');
   assert.equal((await request('/audit?company=1','GET',null,client)).status,403);
   assert.ok((await request('/audit?company=1','GET',null,admin)).data.length>=4);
   const revisionPath='/workspace/revision?company=1';
@@ -332,9 +339,7 @@ test('PHP HTTP: firma izolasyonu, kurulum kilidi, CSRF, tutarlar, kayıt çakı�
   const completion=await request('/shipments/status-preview'+scope,'POST',{value:'completed',ids:[shipmentId]},admin);assert.equal(completion.status,200);
   assert.equal((await request('/shipments/'+shipmentId+scope,'PUT',{...completion.data.items[0],field:'rowStatus',value:'completed'},admin)).status,200);
   const adminDelivered=await request('/admin'+deliveredPath,'GET',null,admin),clientDelivered=await request(deliveredPath,'GET',null,client);
-  assert.equal(adminDelivered.status,200);assert.equal(clientDelivered.status,403);
-  assert.equal(adminDelivered.data.queues.delivered,1);
-  assert.equal(adminDelivered.data.items[0].shipmentId,shipmentId);assert.equal(adminDelivered.data.items[0].phone,'05551112233');
+  assert.equal(adminDelivered.status,400,'Kaldırılan teslim edildi kuyruğu genel teslimat filtresinden açılmamalı');assert.equal(clientDelivered.status,403);
   const clientShipment=(await request('/shipments'+scope,'GET',null,client)).data.items[0];
   assert.equal(clientShipment.rowStatus,'completed');assert.equal(clientShipment.phone,'05551112233');
   assert.notEqual((await request(revisionPath,'GET',null,client)).data.revision,beforeDelivery);
@@ -342,10 +347,11 @@ test('PHP HTTP: firma izolasyonu, kurulum kilidi, CSRF, tutarlar, kayıt çakı�
   assert.equal((await request(deliveredPath)).status,401);assert.equal((await request(deliveredPath,'POST',{},client)).status,403);
   const cancellation=await request('/shipments/status-preview'+scope,'POST',{value:'cancelled',ids:[shipmentId]},admin);assert.equal(cancellation.status,200);
   assert.equal((await request('/shipments/'+shipmentId+scope,'PUT',{...cancellation.data.items[0],field:'rowStatus',value:'cancelled'},admin)).status,200);
-  const removed=(await request('/admin'+deliveredPath,'GET',null,admin)).data;
-  assert.equal(removed.queues.delivered,0);assert.equal(removed.items.length,0);
+  const removed=await request('/admin'+deliveredPath.replace('mode=delivered','mode=all'),'GET',null,admin);
+  assert.equal(removed.status,200);assert.equal(removed.data.items.length,0,'İptal edilen sevkiyat teslimat listesine eklenmemeli');
   assert.equal((await request(deliveredPath,'GET',null,client)).status,403);
-  assert.equal((await request('/shipments'+scope,'GET',null,client)).data.items[0].rowStatus,'cancelled');
+  assert.equal((await request('/shipments'+scope,'GET',null,client)).data.items.length,0,'İptal görüntüleme yetkisi olmayan müşteriden iptal satırı gizlenmeli');
+  assert.equal((await request('/shipments'+scope,'GET',null,admin)).data.items[0].rowStatus,'cancelled');
   const peerAccount={email:'peer@example.test',username:'peer.audit',name:'Diğer Yetkili',password:'Local-Peer-Fixture-1234',role:'admin',active:true};
   assert.equal((await request('/admin/users','POST',peerAccount,admin)).status,201);
   const peerLogin=await request('/login','POST',peerAccount);assert.equal(peerLogin.status,200);const peer={cookie:peerLogin.cookie,csrf:peerLogin.data.csrf,grant:admin.grant};

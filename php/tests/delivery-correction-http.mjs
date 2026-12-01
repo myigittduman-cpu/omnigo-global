@@ -26,12 +26,17 @@ export async function testDeliveryCorrections({request,admin,client,php,config,r
  const adminRevision=(await request(revisionPath,'GET',null,admin)).data.revision,clientRevision=(await request(revisionPath,'GET',null,client)).data.revision;
  assert.notEqual(clientRevision,beforeRevision);assert.equal(adminRevision,clientRevision);
  assert.equal((await request(endpoint,'PATCH',body,admin)).status,409);
- const orders=await request('/admin/delivery/orders?company=1&city=Ankara&mode=shipped','GET',null,admin);
+ assert.equal((await request('/admin/delivery/orders?company=1&city=Ankara&mode=shipped','GET',null,admin)).status,400,'Eski sevkiyat filtresi teslimat sayfasında kabul edilmemeli');
+ const orders=await request('/admin/delivery/orders?company=1&city=Ankara&mode=all','GET',null,admin);
+ assert.equal(orders.status,200,JSON.stringify(orders.data));
  assert.equal(orders.data.items.find(o=>o.id===id).phone,'05001234567');
  const shipmentPath=`/shipments?company=1&city=all&month=${month}&provider=n11`;
  const adminShipments=await request(shipmentPath,'GET',null,admin),clientShipments=await request(shipmentPath,'GET',null,client);
  assert.equal(adminShipments.status,200);assert.equal(clientShipments.status,200);
- assert.deepEqual(adminShipments.data.items,clientShipments.data.items);
+ const adminOnly=['cancelled','cancellationNeedsReview','marketplaceCancellation','marketplaceReturn'];
+ for(const item of clientShipments.data.items)for(const field of adminOnly)assert.equal(Object.hasOwn(item,field),false,'Müşteri iptal/iade ayrıntısını almamalı: '+field);
+ const visibleAdminItems=adminShipments.data.items.map(item=>Object.fromEntries(Object.entries(item).filter(([field])=>!adminOnly.includes(field))));
+ assert.deepEqual(visibleAdminItems,clientShipments.data.items,'Düzeltme iki role görünür alanlarda aynı olmalı');
  const entries=adminShipments.data.items;assert.equal(entries.length,1);assert.equal(entries[0].phone,'05001234567');assert.equal(entries[0].rowStatus,'shipped');
  // Keep the surrounding HTTP suite independent of this synthetic fixture.
  const clean=join(dir,'delivery-correction-cleanup.php');

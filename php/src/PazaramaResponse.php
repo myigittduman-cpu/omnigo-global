@@ -18,7 +18,7 @@ final class PazaramaResponse
         if(($response['success']??null)===false&&($response['messageCode']??null)==='MER-2'){
             // HTTP 200 only describes the gateway. Its accounting call did not succeed.
             // No response text or private identifiers are persisted or exposed.
-            throw new SyncFailure(503,3600);
+            throw new PazaramaFinanceFailure();
         }
     }
 }

@@ -50,7 +50,7 @@ final class ConnectionHealth
             // Encrypted integration payloads, API keys and lease tokens are never selected.
             foreach($this->db->all("SELECT kind FROM records WHERE company_id=? AND kind IN ('integration_koctas','integration_pazarama','integration_n11','integration_hepsiburada','integration_pttavm','integration_idefix','integration_trendyol')",[$id]) as $r)$configured[$r['kind']]=true;
             foreach($this->db->all("SELECT kind,payload FROM records WHERE company_id=? AND kind IN ('sync_koctas','sync_pazarama','sync_n11','sync_hepsiburada','sync_pttavm','sync_idefix','sync_trendyol')",[$id]) as $r)$state[$r['kind']]=json_decode($r['payload'],true,32,JSON_THROW_ON_ERROR);
-            $jobs=[];foreach($this->db->all('SELECT provider,state,next_run,attempts FROM jobs WHERE company_id=?',[$id]) as $r)$jobs[$r['provider']]=$r;
+            $jobs=[];foreach($this->db->all('SELECT provider,state,next_run,attempts,error FROM jobs WHERE company_id=?',[$id]) as $r)$jobs[$r['provider']]=$r;
             $markets=(new Repository($this->db))->records($id,'channels',$user);
             $catalogJobs=IntegrationImportSchema::tableAvailable($this->db,'inventory_catalog_jobs','company_id')
                 ?array_column($this->db->all('SELECT provider,last_success,error,attempts FROM inventory_catalog_jobs WHERE company_id=?',[$id]),null,'provider'):[];
@@ -85,6 +85,8 @@ final class ConnectionHealth
                 }
                 if(in_array($key,['idefix','pttavm','trendyol'],true)&&$status==='ready')$message='Son sipariş aktarımı başarılı. Satış özeti son doğrulanmış siparişlerden hesaplandı.';
                 if($status==='retry')$message='Son deneme tamamlanamadı. Kuyruk gecikmeli olarak yeniden deneyecek.';
+                if($status==='error'&&($j['state']??null)==='blocked'&&($j['error']??null)==='Pazaryeri yetkisi doğrulanamadı.')
+                    $message='Pazaryeri mevcut API bilgileriyle erişimi reddediyor. Bağlantı yetkilendirmesinin kontrolü gerekiyor; son alınan veriler korunuyor.';
                 $isolated=(new OrderImportQueue($this->db))->count($id,$key);
                 if($connected&&($isolated||!empty($s['financialSnapshotHeld']))&&!in_array($status,['error','missing_queue'],true)){
                     $status='retry';$message=$isolated.' siparişin kaynak kontrolü bekleniyor. Diğer siparişler aktarılıyor; çelişkili tutarlar yerine son doğrulanmış satış özeti korunuyor.';

@@ -63,3 +63,11 @@ foreach(['failed','blocked'] as $previous){
  check($db->one('SELECT state,attempts,error FROM jobs')===['state'=>'pending','attempts'=>0,'error'=>null],'Başarılı toparlanma eski hatayı temizler');
 }
 echo "Kuyruk: uzun kesinti, kaynak veri düzeltmesi ve yetki geri geldiğinde kontrollü otomatik devam geçti.\n";
+
+$financeFailure=new class implements ReadOnlyAdapter{public bool $recovered=false;public function syncReadOnly(int $companyId,int $deadline):void{if(!$this->recovered)throw new Omnigo\PazaramaFinanceFailure();}};
+$db->run("UPDATE jobs SET state='pending',attempts=0,next_run=?",[$now]);
+$financeQueue=new SyncQueue($db,['n11'=>$financeFailure]);$financeQueue->runOne($now);
+$waiting=$db->one('SELECT * FROM jobs');
+check($waiting['state']==='pending'&&(int)$waiting['next_run']>=$now+3600&&$waiting['error']===Omnigo\PazaramaFinanceFailure::MESSAGE,'MER-2 güvenli açıklamayla en az bir saat beklemeli');
+$financeFailure->recovered=true;$financeQueue->runOne((int)$waiting['next_run']);
+$recovered=$db->one('SELECT attempts,error FROM jobs');check((int)$recovered['attempts']===0&&$recovered['error']===null,'Finans servisi düzelince güvenli tanı temizlenmeli');

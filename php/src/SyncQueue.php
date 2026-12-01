@@ -84,6 +84,7 @@ final class SyncQueue
             if($transient&&$status!==429&&$adapter instanceof TransientRetryReadAdapter)$backoff=max(60,min(300,$adapter->transientRetryDelay()));
             $delay = max($backoff,$error instanceof SyncFailure?$error->retryAfter:0);
             $message = $blocked ? 'Pazaryeri yetkisi doğrulanamadı.' : ($state==='failed'?'Veri alınamadı; kontrollü yeniden deneme sürdürülecek.':'Veri alınamadı; yeniden deneme planlandı.');
+            if($error instanceof PazaramaFinanceFailure)$message=PazaramaFinanceFailure::MESSAGE;
             $this->finish($job,$state,max($now,time())+$delay,$message);
             // Capture even an outage that recovers before the next general monitoring tick.
             // Notification failures must never alter the order cursor, retry or lease result.

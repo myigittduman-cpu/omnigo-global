@@ -120,6 +120,9 @@ final class CustomerNotificationPolicy
         if((int)($event['company_id']??0)!==$this->company)return false;
         $detail=json_decode($event['payload']??'{}',true,32,JSON_THROW_ON_ERROR);
         if(isset($detail['duplicateOf']))return false;
+        // Liste, ayrıntı, okunma ve cihaz bildirimi aynı alıcı grubunu kullanır.
+        // Alıcı grubu olmayan eski kayıtların mevcut yetki kuralları korunur.
+        if(in_array($detail['audience']??null,['admin','client'],true)&&$detail['audience']!==($this->user['role']??''))return false;
         if(StoreSetupRun::isNotice($detail))return ($event['event_type']??'')==='operation'&&($detail['audience']??'')===($this->user['role']??'');
         if(IntegrationImportPresentation::isEvent($detail))return $this->enabled('imports')&&($this->user['role']??'')==='admin'&&($event['event_type']??'')==='operation'&&($detail['audience']??'')==='admin';
         if(UpcomingPayoutNotice::isEvent($detail))return ($this->user['role']??'')==='admin'&&($event['event_type']??'')==='operation'&&($detail['audience']??'')==='admin';

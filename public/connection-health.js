@@ -21,7 +21,7 @@ function healthChart(items){
    const text = reconciliation ? base+' · '+reconciliation : base;
    let failed = item.active && (status === 'error' || status === 'missing_queue' || (key === 'orders' && item.reconciliation?.state === 'issue'));
    let symbol = healthy ? '✓' : failed ? '✕' : (status === 'ready' ? reconciliation || 'Henüz doğrulanmadı' : labels[status] || 'Henüz doğrulanmadı');
-   let hint = text;
+   let hint = key==='orders' && item.message ? text+' · '+item.message : item.services?.[key]?.message || text;
    if(key === 'updates'){
     const enabled=item.updatesEnabled!==false;
     failed=enabled && item.updateResult==='error';
@@ -45,7 +45,7 @@ function serviceList(services={},prefix){
  if(!Object.keys(services).length)return '';
  return i18nHtml`<ul class="health-services">${Object.entries(services).map(([key,service])=>{
  const heading=i18nHtml`<strong>${i18nT(serviceLabels[key])}</strong><span class="health-badge ${esc(service.status)}">${esc(labels[service.status])}</span>`;
- return i18nHtml`<li data-service="${esc(key)}"><div class="health-detail-heading">${heading}</div></li>`;
+ return i18nHtml`<li data-service="${esc(key)}"><div class="health-detail-heading">${heading}</div>${service.message?i18nHtml`<p class="health-detail report-note">${esc(service.message)}</p>`:''}</li>`;
  }).join('')}</ul>`;
 }
 function reconciliationStatus(value,prefix){

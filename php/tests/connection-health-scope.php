@@ -37,6 +37,13 @@ $ptt=$service->channel($one,'pttavm',['lastSuccessAt'=>$stamp],$jobs,true,true)[
 check($ptt['status']==='probe'&&$ptt['coverage']==='order_status_returns'&&$ptt['lastSuccessAt']===$stamp,'PTT siparişten gelen iadeler ve son okuma');
 $jobs['PTT AVM']['attempts']=1;
 check($service->channel($one,'pttavm',['lastSuccessAt'=>$stamp],$jobs,true,true)['requests']['status']==='retry','PTT kaynak hatası tekrar denemede görünür');
+$jobs['PTT AVM']=['state'=>'blocked','next_run'=>$now+3600,'attempts'=>2,'error'=>'Pazaryeri yetkisi doğrulanamadı.'];
+$denied=$service->channel($one,'pttavm',[],$jobs,true,true)['requests'];
+check($denied['status']==='error'&&str_contains($denied['message'],'erişimi reddediyor'),'Yetki hatası güvenli açıklamayla gösterilmeli');
+$jobs['PTT AVM']['error']='PRIVATE body token';
+check(!isset($service->channel($one,'pttavm',[],$jobs,true,true)['requests']['message']),'Ham kuyruk hatası dışarı sızmamalı');
+$jobs=['Yaklaşan: Pazarama'=>['state'=>'pending','next_run'=>$now+3600,'attempts'=>2,'error'=>Omnigo\PazaramaFinanceFailure::MESSAGE]];
+check($service->payout($one,'pazarama',$jobs,true,true)['message']===Omnigo\PazaramaFinanceFailure::MESSAGE,'Yalnız tanınan sabit finans açıklaması gösterilir');
 echo "Bağlantı kontrolü müşteri ayrımı ve yetki testleri geçti.\n";
 
 $db->run('CREATE TABLE marketplace_price_jobs(company_id INTEGER,provider TEXT,created INTEGER,state TEXT)');

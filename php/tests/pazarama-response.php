@@ -18,7 +18,7 @@ foreach([['success'=>true],['success'=>false,'fromCache'=>false],['success'=>tru
 $finance=new FinanceClient(static fn()=>['status'=>200,'body'=>json_encode(['success'=>false,'data'=>null,'messageCode'=>'MER-2','message'=>'PRIVATE','userMessage'=>'PRIVATE'])]);
 foreach(['pazaramaUpcoming','pazaramaCommission']as$method){
     $error=rejected(fn()=>$finance->$method('test','2026-11-01','2026-11-14',time()+30),503);
-    check($error->retryAfter===3600&&!str_contains($error->getMessage(),'PRIVATE'),'Finans arızası kontrollü yeniden denenmeli, yanıt metni sızmamalı.');
+    check($error instanceof Omnigo\PazaramaFinanceFailure&&$error->retryAfter===3600&&!str_contains($error->getMessage(),'PRIVATE'),'Finans arızası güvenli tanı ile kontrollü yeniden denenmeli, yanıt metni sızmamalı.');
 }
 rejected(fn()=>$finance->pazaramaOrder('test','12345',time()+30),503);
 echo "Pazarama: başarılı boş soru, eksik/çelişkili yanıt reddi ve finans servis arızasının sıfır tutara dönüşmemesi geçti.\n";
