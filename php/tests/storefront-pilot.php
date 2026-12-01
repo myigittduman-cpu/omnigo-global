@@ -1,7 +1,7 @@
 <?php
 declare(strict_types=1);
 require dirname(__DIR__).'/bootstrap.php';
-use Omnigo\{Database,InventorySchema,InventoryProgress,InventoryCatalog,StorefrontSite,StorefrontConfig,StorefrontPilot,StorefrontCatalog,HttpError};
+use Omnigo\{Database,InventorySchema,InventoryProgress,InventoryCatalog,StorefrontSite,StorefrontDesign,StorefrontPilot,StorefrontCatalog,HttpError};
 function verify(bool $ok,string $label):void{if(!$ok)throw new RuntimeException($label);}
 function denied(callable $run,int $status):void{try{$run();}catch(HttpError $e){verify($e->getCode()===$status,'Beklenen hata '.$status.', gelen '.$e->getCode());return;}throw new RuntimeException('İşlem reddedilmeliydi.');}
 $db=new Database(['dsn'=>'sqlite::memory:']);$db->pdo->exec(file_get_contents(__DIR__.'/schema.sqlite.sql'));InventorySchema::install($db);
@@ -18,13 +18,13 @@ $db->run("INSERT INTO companies VALUES(9,'Terzioğlu Shop')");verify(!Storefront
 denied(fn()=>$service->read($client,2),403);denied(fn()=>$service->read($admin,1),404);denied(fn()=>$service->read($admin,4),404);
 $initial=$service->read($admin,2);verify($initial['version']===0&&$initial['salesEnabled']===false,'İlk okuma yazma yapmaz ve satış kapalı');
 verify(!$db->one("SELECT id FROM records WHERE kind='storefront_pilot'"),'Okuma taslak oluşturmaz');
-$site=StorefrontConfig::defaults('Terzioğlu Shop');$site['products']=[['key'=>$key,'priceCents'=>123456]];$site['salesEnabled']=true;
+$site=StorefrontDesign::defaults('Terzioğlu Shop');$site['products']=[['key'=>$key,'priceCents'=>123456]];$site['salesEnabled']=true;
 $saved=$service->save($admin,2,['version'=>0,'site'=>$site]);verify($saved['version']===1&&!$saved['salesEnabled']&&!isset($saved['site']['salesEnabled']),'Bilinmeyen alanlar satış açamaz');
 verify($service->read($admin,2)['site']===$saved['site'],'Pencere tekrar açıldığında taslak korunur');
 verify($saved['products'][0]['sku']==='PILOT-001'&&$saved['products'][0]['priceCents']===123456,'Stok kartı ve site fiyatı');
 denied(fn()=>$service->save($admin,2,['version'=>0,'site'=>$site]),409);
 $bad=$site;$bad['products'][0]['key']=$foreign;denied(fn()=>$service->save($admin,2,['version'=>1,'site'=>$bad]),409);
-foreach([['theme'=>'<script>'],['sections'=>[(object)['x'=>'products']]],['products'=>[['key'=>$key,'priceCents'=>1.25]]],['products'=>array_fill(0,101,['key'=>$key,'priceCents'=>1])]] as $change)denied(fn()=>StorefrontConfig::validate([...$site,...$change]),400);
+foreach([['theme'=>'<script>'],['sections'=>[(object)['x'=>'products']]],['products'=>[['key'=>$key,'priceCents'=>1.25]]],['products'=>array_fill(0,101,['key'=>$key,'priceCents'=>1])]] as $change)denied(fn()=>StorefrontDesign::validate([...$site,...$change]),400);
 $input=['version'=>1,'requestId'=>str_repeat('a',32),'lines'=>[['key'=>$key,'quantity'=>2,'unitPriceCents'=>1]]];
 $order=$service->order($admin,2,$input);verify($order['totalCents']===246912&&!$order['paymentCollected']&&!$order['stockChanged'],'Tutar sunucuda hesaplanır; ödeme ve stok yok');
 $again=$service->order($admin,2,$input);verify($again['id']===$order['id']&&$again['replayed'],'Yanıt kaybında tekrar aynı deneme döner');

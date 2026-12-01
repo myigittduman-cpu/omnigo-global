@@ -2,7 +2,7 @@
 declare(strict_types=1);
 namespace Omnigo;
 
-final class StorefrontConfig
+final class StorefrontDesign
 {
     public const SECTIONS=['hero','categories','products','benefits','contact'];
     public static function defaults(string $name):array

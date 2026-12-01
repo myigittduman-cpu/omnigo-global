@@ -15,7 +15,7 @@ final class StorefrontSite
     {
         StorefrontPilot::require($this->db,$user,$company);$row=$this->row($company);
         $name=$this->db->one('SELECT name FROM companies WHERE id=?',[$company])['name'];
-        $site=$row?json_decode($row['payload'],true,32,JSON_THROW_ON_ERROR):StorefrontConfig::defaults($name);
+        $site=$row?json_decode($row['payload'],true,32,JSON_THROW_ON_ERROR):StorefrontDesign::defaults($name);
         $orders=$this->db->all("SELECT id,payload,updated FROM records WHERE company_id=? AND kind='storefront_test_order' ORDER BY id DESC LIMIT 10",[$company]);
         $identity=array_intersect_key(CustomerBranding::read($this->db,$company,$user),array_flip(['id','name','hasLogo','brandingVersion']));
         return ['company'=>$identity,'version'=>(int)($row['version']??0),'site'=>$site,
@@ -27,7 +27,7 @@ final class StorefrontSite
     {
         StorefrontPilot::require($this->db,$user,$company);
         if(!is_int($input['version']??null)||$input['version']<0)Http::fail(400,'Taslak sürümünü kontrol edin.');
-        $site=StorefrontConfig::validate($input['site']??null);
+        $site=StorefrontDesign::validate($input['site']??null);
         return $this->db->transaction(function()use($user,$company,$input,$site){
             $this->db->one('SELECT id FROM companies WHERE id=?'.$this->db->lock(),[$company]);$old=$this->row($company);
             if((int)($old['version']??0)!==$input['version'])Http::fail(409,'Taslak başka bir oturumda değişti. Yenileyip tekrar deneyin.');
