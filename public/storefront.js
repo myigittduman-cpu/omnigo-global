@@ -14,6 +14,6 @@ export function bindStorefront(app,state){
  const paint=value=>{if(!current())return;data=value;root.innerHTML=storefrontResult(value);};
  async function load(){const at=++sequence;try{const value=await api('/storefront?company='+token.company);if(current()&&at===sequence)paint(value);}catch(e){if(current()&&at===sequence)root.innerHTML=contentError(e.message);}}
  root.pageRefresh=load;
- root.addEventListener('click',event=>{if(!current()||!data)return;if(event.target.closest('[data-site-edit]'))openStorefrontEditor(data,{company:token.company,current,onSaved:paint});if(event.target.closest('[data-site-preview]'))openStorefrontPreview(data,{company:token.company,current,onOrder:load});});
+ root.addEventListener('click',event=>{if(!current()||!data)return;const create=event.target.closest('[data-site-create]'),resume=event.target.closest('[data-site-continue]');if((create&&!create.disabled&&data.version===0)||(resume&&!resume.disabled&&data.version>0))openStorefrontEditor(data,{company:token.company,current,onSaved:paint});if(event.target.closest('[data-site-preview]'))openStorefrontPreview(data,{company:token.company,current,onOrder:load});});
  void load();
 }

@@ -9,7 +9,8 @@ final class StorefrontDesign
     {
         return ['brand'=>$name,'tagline'=>'Eviniz için özenle seçilen ürünler',
             'heroTitle'=>'Yaşam alanınıza yeni bir dokunuş','heroText'=>'Ürün koleksiyonumuzu keşfedin.',
-            'theme'=>'navy','accent'=>'gold','categoryLabels'=>'Ev & Yaşam, Mutfak, Banyo','sections'=>self::SECTIONS,'products'=>[]];
+            'theme'=>'navy','accent'=>'gold','categoryLabels'=>'Ev & Yaşam, Mutfak, Banyo','sections'=>self::SECTIONS,'products'=>[],
+            'images'=>['banner'=>null,'logo'=>null,'gallery'=>[]]];
     }
     public static function validate(mixed $value):array
     {
@@ -39,8 +40,20 @@ final class StorefrontDesign
             $key=$item['key']??null;$price=$item['priceCents']??null;
             if(!is_string($key)||!preg_match('/^[a-f0-9]{64}$/D',$key)||isset($seen[$key])||!is_int($price)||$price<1||$price>999999999)
                 Http::fail(400,'Seçilen ürünleri ve site satış fiyatlarını kontrol edin.');
-            $seen[$key]=true;$site['products'][]=['key'=>$key,'priceCents'=>$price];
+            $image=self::imageKey($item['imageKey']??null);
+            $seen[$key]=true;$site['products'][]=['key'=>$key,'priceCents'=>$price,'imageKey'=>$image];
         }
+        $images=$value['images']??[];if(is_object($images))$images=get_object_vars($images);
+        if(!is_array($images))Http::fail(400,'Site görsellerini kontrol edin.');
+        $gallery=$images['gallery']??[];
+        if(!is_array($gallery)||!array_is_list($gallery)||count($gallery)>6)Http::fail(400,'Tanıtım alanına en fazla 6 görsel ekleyebilirsiniz.');
+        $site['images']=['banner'=>self::imageKey($images['banner']??null),'logo'=>self::imageKey($images['logo']??null),'gallery'=>[]];
+        foreach($gallery as $key){$key=self::imageKey($key);if(!$key||in_array($key,$site['images']['gallery'],true))Http::fail(400,'Tanıtım görsellerini kontrol edin.');$site['images']['gallery'][]=$key;}
         return $site;
+    }
+    private static function imageKey(mixed $value):?string
+    {
+        if($value===null)return null;
+        if(!is_string($value)||!preg_match('/^[a-f0-9]{64}$/D',$value))Http::fail(400,'Site görselini kontrol edin.');return $value;
     }
 }

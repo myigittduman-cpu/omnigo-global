@@ -2,9 +2,10 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {customerCan} from '../public/customer-access.js';
 import {workspaceNavigation} from '../public/workspace-navigation.js';
-import {storePreview} from '../public/storefront-view.js';
+import {storePreview,storefrontResult} from '../public/storefront-view.js';
 import {cartLines,cartTotal} from '../public/storefront-preview.js';
 import {storefrontDraftPreview} from '../public/storefront-editor-preview.js';
+import {moveSiteSection} from '../public/storefront-sections.js';
 const data={site:{brand:'Terzioğlu Shop',tagline:'Tanıtım',heroTitle:'Başlık',heroText:'Metin',categoryLabels:'Mutfak, Banyo',theme:'navy',accent:'gold',sections:['hero','categories','products'],products:[]},products:[]};
 test('Pilot menüsü yalnız sunucunun açtığı mağazada ve yönetici rolünde görünür',()=>{
  for(const role of ['admin','client'])for(const enabled of [true,false]){
@@ -36,4 +37,21 @@ test('Yeni ürünün boş veya yazımı süren fiyatı önizlemeyi bozmaz; sıf�
   assert.equal(preview.products[0].priceMissing,true);assert.equal(preview.products[0].available,false);
   assert.match(storePreview(preview,{editing:true}),/Fiyat bekleniyor/);
  }
+});
+test('Sürükleme sırası eksiksiz kalır; ileri, geri ve geçersiz bırakma kayıtlı diziyi değiştirmez',()=>{
+ const original=['hero','categories','products','benefits','contact'];
+ const moved=moveSiteSection(original,'hero','products',true);assert.deepEqual(moved,['categories','products','hero','benefits','contact']);
+ assert.deepEqual(moveSiteSection(moved,'hero','categories'),original);
+ assert.deepEqual(moveSiteSection(original,'missing','hero'),original);assert.deepEqual(moveSiteSection(original,'hero','hero'),original);
+ assert.deepEqual(original,['hero','categories','products','benefits','contact']);
+});
+test('Banner, site logosu, galeri ve ürün görseli kaydedilmemiş önizlemeye yansır',()=>{
+ const draft={...data.site,sections:['hero','products','benefits'],images:{banner:'banner',logo:'logo',gallery:['gallery']},products:[{key:'p',price:'10,00',imageKey:'product'}]};
+ const media={banner:'/api/banner',logo:'/api/logo',gallery:'/api/gallery',product:'/api/product'};
+ const preview=storefrontDraftPreview({...data,media},draft,new Map([['p',{key:'p',title:'Ürün',imageUrl:'/old.jpg'}]]));
+ const html=storePreview(preview,{editing:true});for(const url of Object.values(media))assert.ok(html.includes(url));assert.doesNotMatch(html,/old.jpg/);
+});
+test('Kayıt yoksa oluştur, taslak varsa devam et açılır; mevcut taslak yanlışlıkla sıfırlanmaz',()=>{
+ const fresh=storefrontResult({...data,version:0,orders:[]});assert.match(fresh,/data-site-create >/);assert.match(fresh,/data-site-continue disabled/);
+ const saved=storefrontResult({...data,version:2,orders:[]});assert.match(saved,/data-site-create disabled/);assert.match(saved,/data-site-continue >/);
 });

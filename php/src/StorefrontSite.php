@@ -15,9 +15,10 @@ final class StorefrontSite
         StorefrontPilot::require($this->db,$user,$company);$row=$this->row($company);
         $name=$this->db->one('SELECT name FROM companies WHERE id=?',[$company])['name'];
         $site=$row?json_decode($row['payload'],true,32,JSON_THROW_ON_ERROR):StorefrontDesign::defaults($name);
+        $site['images']??=['banner'=>null,'logo'=>null,'gallery'=>[]];
         $orders=$this->db->all('SELECT id,payload FROM storefront_test_orders WHERE company_id=? ORDER BY id DESC LIMIT 10',[$company]);
         $identity=array_intersect_key(CustomerBranding::read($this->db,$company,$user),array_flip(['id','name','hasLogo','brandingVersion']));
-        return ['company'=>$identity,'version'=>(int)($row['version']??0),'site'=>$site,
+        return ['company'=>$identity,'version'=>(int)($row['version']??0),'site'=>$site,'media'=>(new StorefrontMedia($this->db))->urls($company,$site),
             'products'=>(new StorefrontCatalog($this->db))->selected($company,$site['products'],false),
             'updated'=>$row['updated']??null,'salesEnabled'=>false,
             'orders'=>array_map(static fn($r)=>['id'=>(int)$r['id'],...json_decode($r['payload'],true,32,JSON_THROW_ON_ERROR)],$orders)];
@@ -31,6 +32,7 @@ final class StorefrontSite
             $this->db->one('SELECT id FROM companies WHERE id=?'.$this->db->lock(),[$company]);$old=$this->row($company);
             if((int)($old['version']??0)!==$input['version'])Http::fail(409,'Taslak başka bir oturumda değişti. Yenileyip tekrar deneyin.');
             (new StorefrontCatalog($this->db))->selected($company,$site['products']);
+            (new StorefrontMedia($this->db))->urls($company,$site,true);
             $payload=json_encode($site,JSON_THROW_ON_ERROR|JSON_UNESCAPED_UNICODE);$now=gmdate('c');
             if($old)$this->db->run('UPDATE storefront_sites SET payload=?,version=version+1,updated=? WHERE company_id=?',[$payload,$now,$company]);
             else $this->db->run('INSERT INTO storefront_sites(company_id,payload,version,updated) VALUES(?,?,1,?)',[$company,$payload,$now]);

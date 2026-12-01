@@ -51,3 +51,48 @@
 @container(max-width:430px){.site-product-grid{grid-template-columns:1fr}.site-brand strong{font-size:16px}.site-brand img{width:60px}.site-preview-mode{white-space:normal}.site-header{padding:16px}.site-products{padding:24px 18px}.site-hero h2{font-size:28px}}
 @media(max-width:760px){.storefront-builder-dialog .dialog-body{display:block;overflow:auto}.site-builder{display:flex;flex-direction:column;height:auto;overflow:visible}.site-builder-controls{border-right:0;border-bottom:1px solid var(--line);max-height:420px;flex-shrink:0}.site-builder-fields-scroll{padding:14px}.site-builder-footer{padding:10px 14px}.site-builder-stage{height:520px;flex-shrink:0;padding:14px}.site-builder input,.site-builder select,.site-builder textarea{font-size:16px}.site-builder-note{font-size:12px}.site-builder .corporate-table{font-size:14px}}
 @media(max-width:1024px),(hover:none) and (pointer:coarse){.site-builder :is(input,select,textarea){font-size:16px}.site-builder .site-catalog-list label,.site-builder .site-section-list li{font-size:14px}}
+.site-media-upload{display:grid;gap:8px;font-size:13px;line-height:1.6;margin:14px 0 8px;overflow-wrap:anywhere}
+.site-builder .site-media-upload input[type=file]{width:100%;min-width:0;font-size:12px;padding:8px}
+.site-media-thumbnail{display:flex;align-items:center;gap:10px;margin:8px 0;min-width:0}
+.site-media-thumbnail img{width:130px;height:76px;object-fit:contain;background:var(--control-surface);border:1px solid var(--line);border-radius:5px}
+.site-media-thumbnail .btn{font-size:12px;padding:7px 10px;min-height:34px}
+.site-section-handle{touch-action:none;cursor:grab;border:0;background:transparent;color:var(--gold);font-size:18px;padding:6px;flex-shrink:0}
+.site-section-handle:focus-visible{outline:2px solid var(--gold);outline-offset:-2px}
+.site-section-list[data-site-dragging] .site-section-handle{cursor:grabbing}
+.site-section-list[data-site-dragging] li{border-color:var(--gold)}
+.site-banner-image{display:block;width:100%;height:auto;max-height:380px;object-fit:contain;border-radius:7px;margin-bottom:24px}
+.site-image-gallery{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+.site-image-gallery img{width:100%;height:auto;max-height:280px;object-fit:contain;background:var(--site-surface);border-radius:7px}
+@container(max-width:430px){.site-image-gallery{grid-template-columns:1fr}}
+
+/* Bağımsız, tam ekran çalışma alanı. Portal menüsü arka planda kalır. */
+html:has(.storefront-builder-dialog[open]){overflow:hidden}
+.storefront-builder-dialog{width:100vw;max-width:none;height:100dvh;max-height:none;inset:0;margin:0;border-radius:0;border:0;font-family:var(--corporate-font,'Segoe UI',Arial,sans-serif);font-size:13px}
+.storefront-builder-dialog .dialog-head{height:76px;padding:16px 24px;gap:16px;box-sizing:border-box;background:var(--surface,#102f55)}
+.storefront-builder-dialog .dialog-head h2{font-size:21px;font-family:inherit;margin:0}
+.storefront-builder-dialog .dialog-head .close{width:auto;height:42px;padding:10px 16px;border-radius:6px;font-family:inherit;font-size:13px;font-weight:600;line-height:1.4;border:1px solid var(--line);color:var(--gold);background:var(--control-surface)}
+.storefront-builder-dialog .site-builder{grid-template-columns:360px minmax(0,1fr)}
+.storefront-builder-dialog .site-builder-fields-scroll{counter-reset:builder-group;padding:20px}
+.storefront-builder-dialog .site-builder-group{border:1px solid var(--line);border-radius:8px;padding:0 12px 12px;margin-bottom:12px;background:color-mix(in srgb,var(--surface,#102f55) 40%,transparent)}
+.storefront-builder-dialog .site-builder-group:not([open]){padding-bottom:0}
+.storefront-builder-dialog .site-builder-group summary{display:flex;align-items:center;gap:10px;list-style:none;font-size:14px;line-height:1.5;padding:12px 0;margin:0}
+.storefront-builder-dialog .site-builder-group summary::-webkit-details-marker{display:none}
+.storefront-builder-dialog .site-builder-group summary::before{counter-increment:builder-group;content:counter(builder-group,decimal-leading-zero);display:grid;place-items:center;width:27px;height:27px;flex-shrink:0;border:1px solid var(--line);border-radius:6px;font-size:12px;color:var(--muted)}
+.storefront-builder-dialog .site-builder-group[open]{border-color:var(--gold)}
+.storefront-builder-dialog .site-builder-group[open] summary::before{color:var(--gold);border-color:var(--gold)}
+.storefront-builder-dialog .site-builder-group[open] summary{margin-bottom:8px}
+.storefront-builder-dialog .site-builder :is(label,.site-section-list li,.site-catalog-list label){font-size:13px}
+.storefront-builder-dialog .site-builder :is(input,select,textarea,button){font-family:inherit}
+.storefront-builder-dialog .site-builder :is(.panel-note,.site-builder-note,[role=status]){font-size:12px;line-height:1.6}
+.storefront-builder-dialog .site-builder-stage{padding:20px;gap:0}
+.storefront-builder-dialog .storefront-preview-tools :is(strong,.btn){font-size:13px}
+.site-frame-stage{position:relative;flex-shrink:0;margin:0 auto;background:white}
+.site-frame{position:absolute;left:0;top:0;transform-origin:top left;border:0;background:white;display:block}
+.site-builder-canvas{border:1px solid var(--line);background:var(--control-surface)}
+.site-preview-frame-canvas{height:min(580px,65dvh);overflow:auto;border:1px solid var(--line);border-radius:8px;background:var(--control-surface)}
+.site-start-options{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px;margin:24px 0 0}
+.site-start-options .panel{display:flex;flex-direction:column;align-items:flex-start;gap:10px;padding:22px;margin:0}
+.site-start-options h3,.site-start-options p{margin:0}
+.site-start-options p{flex:1}
+.site-start-options small{font-size:12px;color:var(--muted);line-height:1.6}
+@media(max-width:760px){.storefront-builder-dialog .dialog-head{height:80px;padding:12px;gap:12px}.storefront-builder-dialog .dialog-head h2{font-size:18px}.storefront-builder-dialog .dialog-head .close{font-size:12px;padding:8px;min-width:115px}.storefront-builder-dialog .site-builder{display:flex}.storefront-builder-dialog .site-builder-controls{max-height:48dvh}.storefront-builder-dialog .site-builder-stage{height:70dvh;min-height:460px;padding:14px}.site-start-options{grid-template-columns:1fr}.storefront-builder-dialog .site-builder :is(label,.site-section-list li,.site-catalog-list label){font-size:14px}.storefront-builder-dialog .site-builder :is(input,select,textarea){font-size:16px}}
