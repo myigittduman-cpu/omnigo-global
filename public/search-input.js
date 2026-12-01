@@ -4,6 +4,13 @@ export function configureSearchInput(input){
  input.removeAttribute('autosave');input.removeAttribute('list');
 }
 
+// Filtreler değişebilir; taslak arama yalnız Enter/Ara gönderiminde uygulanır.
+export function readSearchFilters(form,applied,{fieldName='query',commitSearch=false}={}){
+ const values=Object.fromEntries(new FormData(form));
+ if(!commitSearch)values[fieldName]=applied[fieldName]??'';
+ return values;
+}
+
 // Local search controls can live inside an edit form without submitting that form.
 export function bindSearchAction(root,{inputSelector,buttonSelector,onSearch,current=()=>true}){
  for(const input of root.querySelectorAll(inputSelector))configureSearchInput(input);

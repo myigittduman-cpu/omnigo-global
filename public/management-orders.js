@@ -2,6 +2,7 @@ import {api} from './api.js';
 import {paintContent} from './content-paint.js';
 import {latestPageRead} from './latest-page-read.js';
 import {bindLiveSearch} from './live-search.js';
+import {readSearchFilters} from './search-input.js';
 import {openOrderDetail} from './order-detail.js';
 import {markPageUpdated} from './page-refresh.js';
 import {copyShipmentCell} from './shipment-copy.js';
@@ -54,8 +55,8 @@ export function bindManagementOrders(root,state){
    if(!background)throw error;
   }finally{if(request.finish())frame.removeAttribute('aria-busy');}
  }
- function applyFilters(){
-  const next=filters();
+ function applyFilters({commitSearch=false}={}){
+  const next=readSearchFilters(form,model,{commitSearch});
   if(Object.entries(next).some(([key,value])=>model[key]!==value)){
    Object.assign(model,next,{page:0});
    feedback.textContent=t('Siparişler yükleniyor…');
@@ -63,8 +64,8 @@ export function bindManagementOrders(root,state){
   return refresh();
  }
  bindLiveSearch(root,{formSelector:'[data-order-filters]',fieldName:'query',current});
- form.addEventListener('submit',event=>{event.preventDefault();if(current())void applyFilters().catch(()=>{});});
- form.addEventListener('change',event=>{if(event.target.matches('select'))form.requestSubmit();});
+ form.addEventListener('submit',event=>{event.preventDefault();if(current())void applyFilters({commitSearch:true}).catch(()=>{});});
+ form.addEventListener('change',event=>{if(event.target.matches('select')&&current())void applyFilters().catch(()=>{});});
  root.addEventListener('click',async event=>{
   const button=event.target.closest('button');
   if(!current()||!button||button.disabled)return;

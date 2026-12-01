@@ -70,9 +70,9 @@ export function bindInventory(app,state){
   if(input.matches('[data-inventory-page-size]')){
    if(model.busy)return;
    model.pageSize=inventoryPageSize(input.value);model.page=0;
-   model.query=root.querySelector('[name=query]').value;void refresh({scrollToTable:true});return;
+   void refresh({scrollToTable:true});return;
   }
-  if(!input.form?.matches('[data-inventory-search]')||!['filter','provider','category','sort'].includes(input.name))return;model[input.name]=input.value;model.query=root.querySelector('[name=query]').value;model.page=0;void refresh();
+  if(!input.form?.matches('[data-inventory-search]')||!['filter','provider','category','sort'].includes(input.name))return;model[input.name]=input.value;model.page=0;void refresh();
  });
  root.addEventListener('click',event=>{const button=event.target.closest('button');if(!button)return;
   if(button.hasAttribute('data-product-open')){openProduct(button);return;}

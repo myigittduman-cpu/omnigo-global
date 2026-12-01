@@ -3,6 +3,7 @@ import {paintContent} from './content-paint.js';
 import {pageSnapshot} from './workspace-page-cache.js';
 import {scrollTableStart} from './table-page-scroll.js';
 import {bindLiveSearch} from './live-search.js';
+import {readSearchFilters} from './search-input.js';
 import {customerCan} from './customer-access.js';
 import {t as i18nT,text as i18nText,html as i18nHtml} from './i18n.js';
 import {markPageUpdated} from './page-refresh.js';
@@ -44,8 +45,8 @@ export function bindReturns(app,state){
   finally{if(request.finish()){root.removeAttribute('aria-busy');if(!blocked())paint();}}
   return loaded;
  }
- root.addEventListener('submit',event=>{if(!event.target.matches('[data-return-filters]'))return;event.preventDefault();void refresh(false,0,Object.fromEntries(new FormData(event.target)));});
- root.addEventListener('change',event=>{if(['provider','type','status'].includes(event.target.name))event.target.form.requestSubmit();});
+ root.addEventListener('submit',event=>{if(!event.target.matches('[data-return-filters]'))return;event.preventDefault();void refresh(false,0,readSearchFilters(event.target,model,{fieldName:'search',commitSearch:true}));});
+ root.addEventListener('change',event=>{if(['provider','type','status'].includes(event.target.name)&&event.target.form?.matches('[data-return-filters]'))void refresh(false,0,readSearchFilters(event.target.form,model,{fieldName:'search'}));});
  root.addEventListener('click',async event=>{
   const button=event.target.closest('button');
   if(!current()||!button||button.disabled)return;
@@ -62,6 +63,6 @@ export function bindReturns(app,state){
   }});
  });
  root.returnsRefresh=()=>{if(model.loading)return;const form=root.querySelector('form');if(!form||root.contains(document.activeElement)||filterFields.some(field=>form.elements[field].value!==model[field]))return;return refresh(true);};
- root.pageRefresh=async()=>{if(model.loading)throw new Error(i18nT('Talepler yükleniyor.'));const fields=Object.fromEntries(new FormData(root.querySelector('form')));await refresh(false,filterFields.some(key=>fields[key]!==model[key])?0:model.page,fields);if(model.error)throw new Error(model.error);};
+ root.pageRefresh=async()=>{if(model.loading)throw new Error(i18nT('Talepler yükleniyor.'));const fields=readSearchFilters(root.querySelector('form'),model,{fieldName:'search'});await refresh(false,filterFields.some(key=>fields[key]!==model[key])?0:model.page,fields);if(model.error)throw new Error(model.error);};
  paint();void refresh();
 }

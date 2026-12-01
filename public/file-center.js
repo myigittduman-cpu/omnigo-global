@@ -1,4 +1,5 @@
 import {api} from './api.js';
+import {readSearchFilters} from './search-input.js';
 import {customerCan} from './customer-access.js';
 import {html,t,text} from './i18n.js';
 import {workspaceToken,sameWorkspace} from './workspace-context.js';
@@ -216,9 +217,9 @@ export function bindFileCenter(app,state){
   model.data=null;
   updateSelection();
  }
- function applyFilters({scroll=false}={}){
+ function applyFilters({scroll=false,commitSearch=false}={}){
   if(!current()||model.busy||isArchive())return;
-  model.query=search.elements.query.value.trim();
+  model.query=readSearchFilters(search,model,{commitSearch}).query.trim();
   model.brand=brand.value;
   model.sort=sort.value;
   model.page=0;
@@ -228,7 +229,7 @@ export function bindFileCenter(app,state){
  brand.onchange=sort.onchange=()=>applyFilters();
  search.addEventListener('submit',event=>{
   event.preventDefault();
-  applyFilters({scroll:true});
+  applyFilters({scroll:true,commitSearch:true});
  });
  root.addEventListener('click',async event=>{
   const button=event.target.closest('button');
