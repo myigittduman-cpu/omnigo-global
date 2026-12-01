@@ -2,6 +2,7 @@ export const menuDescriptions={
  overview:'Satış ve iş özeti',
  customers:'Firma ve kullanıcılar',
  fileCenter:'Canlı ürün durumu ve hazırlanan dosyalar',
+ storefront:'Site taslağı, önizleme ve deneme siparişleri',
  channels:'Pazaryeri satışları',
  orders:'Güncel sipariş kayıtları',
  inventory:'Stok ve ürün hareketleri',

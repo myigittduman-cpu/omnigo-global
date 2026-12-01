@@ -4,14 +4,14 @@ import {customPageGroup} from './custom-page-navigation.js';
 
 /** Presentation groups only. The existing role and customer policy chooses the pages. */
 export const workspaceFocusGroups=Object.freeze([
- Object.freeze({id:'management',label:'Yönetim',icon:'overview',pages:Object.freeze(['overview',...customerOverviewKeys,'customers','tasks','fileCenter'])}),
+ Object.freeze({id:'management',label:'Yönetim',icon:'overview',pages:Object.freeze(['overview',...customerOverviewKeys,'customers','tasks','fileCenter','storefront'])}),
  Object.freeze({id:'operations',label:'Operasyon',icon:'inventory',pages:Object.freeze(['inbox','returns','inventory','deliveries','shipments','cityProducts','orders'])}),
  Object.freeze({id:'finance',label:'Finans ve analiz',icon:'analytics',pages:Object.freeze([...financeReportKeys,'analytics','payments','channels','reports'])}),
  Object.freeze({id:'system',label:'Destek ve sistem',icon:'connections',pages:Object.freeze(['support','connections'])})
 ]);
 
 export const adminWorkspaceFocusGroups=Object.freeze(workspaceFocusGroups.map(group=>{
- if(group.id==='management')return Object.freeze({...group,pages:Object.freeze(['overview','customers','fileCenter','orders',...customerOverviewKeys,'tasks'])});
+ if(group.id==='management')return Object.freeze({...group,pages:Object.freeze(['overview','customers','fileCenter','storefront','orders',...customerOverviewKeys,'tasks'])});
  if(group.id==='operations')return Object.freeze({...group,pages:Object.freeze(group.pages.filter(page=>page!=='orders'))});
  return group;
 }));

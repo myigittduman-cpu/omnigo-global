@@ -1,0 +1,72 @@
+<?php
+declare(strict_types=1);
+namespace Omnigo;
+
+/** Sadece yönetici taslağı ve deneme siparişleri; gerçek satış ve stok hareketi yoktur. */
+final class StorefrontSite
+{
+    private const KIND='storefront_pilot';
+    public function __construct(private Database $db){}
+    private function row(int $company):?array
+    {
+        return $this->db->one('SELECT * FROM records WHERE company_id=? AND kind=? ORDER BY id LIMIT 1',[$company,self::KIND]);
+    }
+    public function read(array $user,int $company):array
+    {
+        StorefrontPilot::require($this->db,$user,$company);$row=$this->row($company);
+        $name=$this->db->one('SELECT name FROM companies WHERE id=?',[$company])['name'];
+        $site=$row?json_decode($row['payload'],true,32,JSON_THROW_ON_ERROR):StorefrontConfig::defaults($name);
+        $orders=$this->db->all("SELECT id,payload,updated FROM records WHERE company_id=? AND kind='storefront_test_order' ORDER BY id DESC LIMIT 10",[$company]);
+        $identity=array_intersect_key(CustomerBranding::read($this->db,$company,$user),array_flip(['id','name','hasLogo','brandingVersion']));
+        return ['company'=>$identity,'version'=>(int)($row['version']??0),'site'=>$site,
+            'products'=>(new StorefrontCatalog($this->db))->selected($company,$site['products'],false),
+            'updated'=>$row['updated']??null,'salesEnabled'=>false,
+            'orders'=>array_map(static fn($r)=>['id'=>(int)$r['id'],...json_decode($r['payload'],true,32,JSON_THROW_ON_ERROR)],$orders)];
+    }
+    public function save(array $user,int $company,array $input):array
+    {
+        StorefrontPilot::require($this->db,$user,$company);
+        if(!is_int($input['version']??null)||$input['version']<0)Http::fail(400,'Taslak sürümünü kontrol edin.');
+        $site=StorefrontConfig::validate($input['site']??null);
+        return $this->db->transaction(function()use($user,$company,$input,$site){
+            $this->db->one('SELECT id FROM companies WHERE id=?'.$this->db->lock(),[$company]);$old=$this->row($company);
+            if((int)($old['version']??0)!==$input['version'])Http::fail(409,'Taslak başka bir oturumda değişti. Yenileyip tekrar deneyin.');
+            (new StorefrontCatalog($this->db))->selected($company,$site['products']);
+            $payload=json_encode($site,JSON_THROW_ON_ERROR|JSON_UNESCAPED_UNICODE);$now=gmdate('c');
+            if($old)$this->db->run('UPDATE records SET payload=?,version=version+1,updated=? WHERE id=? AND company_id=?',[$payload,$now,$old['id'],$company]);
+            else $this->db->run('INSERT INTO records(company_id,kind,payload,version,updated) VALUES(?,?,?,1,?)',[$company,self::KIND,$payload,$now]);
+            $this->db->run('INSERT INTO audit(user_id,company_id,action,before_value,after_value,created) VALUES(?,?,?,?,?,?)',[$user['id'],$company,'E-Ticaret Sitesi pilot taslağı',$old['payload']??null,$payload,$now]);
+            return $this->read($user,$company);
+        });
+    }
+    public function order(array $user,int $company,array $input):array
+    {
+        StorefrontPilot::require($this->db,$user,$company);
+        $request=$input['requestId']??null;$lines=$input['lines']??null;
+        if(!is_string($request)||!preg_match('/^[a-f0-9]{32}$/D',$request)||!is_array($lines)||!array_is_list($lines)||!$lines||count($lines)>100)Http::fail(400,'Deneme sepetini kontrol edin.');
+        return $this->db->transaction(function()use($user,$company,$input,$request,$lines){
+            $this->db->one('SELECT id FROM companies WHERE id=?'.$this->db->lock(),[$company]);
+            $site=$this->read($user,$company);$hash=hash('sha256',json_encode([$input['version']??null,$lines],JSON_THROW_ON_ERROR));
+            $requestField=$this->db->mysql()?"JSON_UNQUOTE(JSON_EXTRACT(payload,'$.requestId'))":"JSON_EXTRACT(payload,'$.requestId')";
+            foreach($this->db->all("SELECT id,payload FROM records WHERE company_id=? AND kind='storefront_test_order' AND $requestField=? LIMIT 1",[$company,$request]) as $row){
+                $stored=json_decode($row['payload'],true,32,JSON_THROW_ON_ERROR);
+                if(($stored['requestId']??null)===$request){if(!hash_equals($stored['requestHash'],$hash))Http::fail(409,'Bu deneme kimliği başka bir sepet için kullanıldı.');return ['id'=>(int)$row['id'],...$stored,'replayed'=>true];}
+            }
+            if(($input['version']??null)!==$site['version'])Http::fail(409,'Site taslağı değişti. Önizlemeyi yeniden açın.');
+            $catalog=array_column($site['products'],null,'key');$items=[];$total=0;$seen=[];
+            foreach($lines as $line){
+                if(is_object($line))$line=get_object_vars($line);
+                if(!is_array($line))Http::fail(400,'Deneme sepetini kontrol edin.');
+                $key=$line['key']??null;$qty=$line['quantity']??null;
+                if(!is_string($key)||!isset($catalog[$key])||empty($catalog[$key]['available'])||isset($seen[$key])||!is_int($qty)||$qty<1||$qty>99)Http::fail(400,'Deneme sepetindeki ürün ve adetleri kontrol edin.');
+                $seen[$key]=true;$item=$catalog[$key];$subtotal=$item['priceCents']*$qty;$total+=$subtotal;
+                $items[]=['sku'=>$item['sku'],'title'=>$item['title'],'quantity'=>$qty,'unitPriceCents'=>$item['priceCents'],'totalCents'=>$subtotal];
+            }
+            $order=['requestId'=>$request,'requestHash'=>$hash,'created'=>gmdate('c'),'status'=>'test','lines'=>$items,'totalCents'=>$total,'paymentCollected'=>false,'stockChanged'=>false];
+            $this->db->run("INSERT INTO records(company_id,kind,payload,updated) VALUES(?,'storefront_test_order',?,?)",[$company,json_encode($order,JSON_THROW_ON_ERROR|JSON_UNESCAPED_UNICODE),$order['created']]);
+            $id=$this->db->insertId();
+            $this->db->run('INSERT INTO audit(user_id,company_id,action,after_value,created) VALUES(?,?,?,?,?)',[$user['id'],$company,'E-Ticaret Sitesi deneme siparişi',json_encode(['id'=>$id,'totalCents'=>$total]),$order['created']]);
+            return ['id'=>$id,...$order,'replayed'=>false];
+        });
+    }
+}

@@ -1,0 +1,19 @@
+import {api} from './api.js';
+import {loadingState,contentError} from './content-state.js';
+import {customerCan} from './customer-access.js';
+import {workspaceToken,sameWorkspace} from './workspace-context.js';
+import {storefrontResult} from './storefront-view.js';
+import {openStorefrontEditor} from './storefront-editor.js';
+import {openStorefrontPreview} from './storefront-preview.js';
+export const storefrontContent=()=>'<section class="storefront" data-storefront>'+loadingState('Site pilotu hazırlanıyor…')+'</section>';
+export function bindStorefront(app,state){
+ const root=app.querySelector('[data-storefront]');if(!root||root.pageRefresh||!customerCan(state,'storefront'))return;
+ if(!document.querySelector('link[data-storefront-style]')){const css=document.createElement('link');css.rel='stylesheet';css.href='/storefront.css';css.dataset.storefrontStyle='';document.head.append(css);}
+ const token=workspaceToken(state);let data,sequence=0;
+ const current=()=>root.isConnected&&state.view==='storefront'&&sameWorkspace(state,token)&&customerCan(state,'storefront');
+ const paint=value=>{if(!current())return;data=value;root.innerHTML=storefrontResult(value);};
+ async function load(){const at=++sequence;try{const value=await api('/storefront?company='+token.company);if(current()&&at===sequence)paint(value);}catch(e){if(current()&&at===sequence)root.innerHTML=contentError(e.message);}}
+ root.pageRefresh=load;
+ root.addEventListener('click',event=>{if(!current()||!data)return;if(event.target.closest('[data-site-edit]'))openStorefrontEditor(data,{company:token.company,current,onSaved:paint});if(event.target.closest('[data-site-preview]'))openStorefrontPreview(data,{company:token.company,current,onOrder:load});});
+ void load();
+}

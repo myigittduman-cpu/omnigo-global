@@ -96,6 +96,7 @@ final class Application
         (new MarketplaceStockRoutes($this->db,$this->security))->handle($path,$method,$user);
         (new ActiveMarketplaceListingRoutes($this->db,$this->security))->handle($path,$method,$user);
         (new InventoryRoutes($this->db,$this->security))->handle($path,$method,$user);
+        (new StorefrontRoutes($this->db,$this->security))->handle($path,$method,$user);
         (new ReturnRequestRoutes($this->db,$this->security))->handle($path,$method,$user);
         (new DeliveryRoutes($this->db,$this->security))->handle($path,$method,$user);
         (new FileCenterRoutes($this->db,$this->security))->handle($path,$method,$user);

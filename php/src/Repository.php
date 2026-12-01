@@ -178,6 +178,7 @@ final class Repository
             try{$result['marketplaceRequestsPending']=(new ReturnRequestList($this->db,null,$this->deliveryCipher))->pendingCount($company);}
             catch(\Throwable $error){error_log('Omnigo talep sayacı: '.get_class($error));}
         }
+        if($user['role']==='admin'&&StorefrontPilot::available($this->db,$company))$result['storefrontPilot']=true;
         return $result;
     }
 }
