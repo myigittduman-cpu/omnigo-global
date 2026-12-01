@@ -18,7 +18,7 @@ import {marketplaceStockGroupPages} from './marketplace-stock-pilot.js';
 import {isCustomPageView,customPageGroup,customPageForView} from './custom-page-navigation.js';
 
 const adminPrimary=['overview','customers','channels','orders','deliveries','cityProducts','shipments'];
-const adminSecondary=['inventory','analytics','connections','payments','shipmentInvoices','tasks','reports','support','returns','inbox','fileCenter','customPages',...financeReportKeys];
+const adminSecondary=['inventory','analytics','connections','payments','shipmentInvoices','tasks','reports','support','returns','inbox','orderMessages','fileCenter','customPages',...financeReportKeys];
 export const clientPages=Object.freeze(['inventory','overview',...customerOverviewKeys,'fileCenter','financeProfitability','orders','returns','channels','analytics','tasks','payments','deliveries','cityProducts','shipments','shipmentInvoices','reports','support','customPages']);
 const sharedCaptions=new Set(['overview','returns','shipments','analytics','tasks','payments','support']);
 let navigationBinding;
@@ -55,7 +55,7 @@ export function workspaceNavigation(names,state,hasCompany=false){
  const entries=Object.entries(orderedNavigation(customerPageNames(names,state),state.user)).filter(([id])=>(allowed.includes(id)||isCustomPageView(id))&&(!state.demo||id!=='fileCenter'));
  const visiblePages=new Map(entries);
  const button=([id,name],slot,centered)=>{
-  const pageIcon=customerOverviewMenu[id]?.icon||financeReportPages[id]?.icon||(['cityProducts','marketplaceStocks'].includes(id)?'inventory':['fileCenter','customPages'].includes(id)||isCustomPageView(id)?'reports':id==='customers'?'store':id);
+  const pageIcon=customerOverviewMenu[id]?.icon||financeReportPages[id]?.icon||(['cityProducts','marketplaceStocks'].includes(id)?'inventory':['fileCenter','customPages'].includes(id)||isCustomPageView(id)?'reports':id==='customers'?'store':id==='orderMessages'?'inbox':id);
   const label=sharedCaptions.has(id)?i18nT(workspaceMenuDefaultLabel(id)):name;
   const count=id==='returns'?pendingCount(state.data?.marketplaceRequestsPending):0;
   const questions=id==='inbox'?pendingCount(state.data?.marketplaceQuestionsPending):0;

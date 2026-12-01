@@ -18,7 +18,7 @@ export function customerCan(state,page,action='view'){
  if(isCustomPageView(page)||page==='customPages')return action==='view'&&(page==='customPages'?customPageItems(state).length>0:Boolean(customPageForView(state,page)));
  if(page===marketplaceStockPage)return action==='view'&&canUseMarketplaceStockPilot(state);
  if(page==='orders'&&action==='view'&&state.user?.role==='admin'&&Number(state.company)>0)return true;
- if(page==='inbox'||isFinanceReportPage(page)&&page!=='financeProfitability')return state.user?.role==='admin'&&action==='view';
+ if(['inbox','orderMessages'].includes(page)||isFinanceReportPage(page)&&page!=='financeProfitability')return state.user?.role==='admin'&&action==='view';
  if(page==='financeProfitability'&&state.user?.role==='admin')return ['view','export'].includes(action);
  const access=state.data?.workspaceAccess;
  if(page==='shipmentDeliveryDocuments')return false;

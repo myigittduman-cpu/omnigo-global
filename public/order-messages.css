@@ -1,0 +1,35 @@
+.order-messages {
+ color:var(--light-ink,#edf2f7);min-inline-size:0;
+ background:var(--balanced-surface,#102f55);
+ border:1px solid var(--balanced-line,#365879);border-radius:9px;overflow:hidden;
+}
+.order-messages-header {display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:16px;padding:18px 20px}
+.order-messages-source {display:flex;align-items:center;gap:12px;min-inline-size:0}
+.order-messages-source>div {min-inline-size:0}
+.order-messages-source .channel-logo,.order-messages-source .marketplace-mark {inline-size:52px!important;block-size:52px!important;min-inline-size:52px;flex:none}
+.order-messages-source img {object-fit:contain}
+.order-messages h2 {margin:0;font-size:16px;line-height:1.5}
+.order-messages-source p {margin:3px 0 0;color:var(--muted);font-size:13px;overflow-wrap:anywhere}
+.order-messages-state {border:1px solid var(--balanced-line,#365879);border-radius:6px;padding:7px 10px;color:var(--gold,#d7b873);font-size:12px;line-height:1.5;max-inline-size:100%;overflow-wrap:anywhere}
+.order-messages-notice {margin:0;padding:0 20px 18px;color:var(--muted);font-size:13px;line-height:1.7;overflow-wrap:anywhere}
+.order-messages-scroll {overflow-x:auto;overscroll-behavior-x:contain}
+.order-messages-scroll:focus-visible {outline:2px solid var(--gold,#d7b873);outline-offset:-3px}
+body .order-messages .order-messages-table {inline-size:100%;min-width:760px!important;table-layout:fixed;margin:0}
+.order-messages-table th {background:var(--balanced-deep,#06172e);color:var(--gold,#d7b873);font-size:12px;text-align:start;line-height:1.5}
+.order-messages-table :is(th,td) {padding:13px 16px;border-color:var(--balanced-line,#365879);overflow-wrap:anywhere}
+.order-messages-table th:nth-child(1) {width:26%}
+.order-messages-table th:nth-child(2) {width:16%}
+.order-messages-table th:nth-child(3) {width:26%}
+.order-messages-table th:nth-child(4) {width:18%}
+.order-messages-table .order-messages-empty {height:220px;text-align:center;vertical-align:middle;font-size:13px}
+.order-messages-empty strong {font-weight:600}
+.order-messages-empty p {margin:8px auto 0;color:var(--muted);line-height:1.7;max-inline-size:600px}
+@media (max-width:1024px),(hover:none) and (pointer:coarse) {
+ .order-messages-header {padding:16px;gap:12px}
+ .order-messages h2 {font-size:16px}
+ .order-messages-notice {padding:0 16px 16px;font-size:14px}
+ .order-messages-table th {font-size:13px}
+ .order-messages-table .order-messages-empty {font-size:14px}
+ .order-messages-empty :is(strong,p) {display:block;max-inline-size:min(300px,calc(100vw - 100px));margin-inline:0;text-align:start}
+ .order-messages-source p,.order-messages-state {font-size:12px}
+}
