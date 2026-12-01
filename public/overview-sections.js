@@ -19,7 +19,7 @@ export function overviewSectionOptions(state){
  const sections=state.user?.role==='client'&&!usesCustomerOverviewTabs(state)?{summary:'Özet'}:usesCustomerOverviewTabs(state)
   ?{summary:'Özet',...Object.fromEntries(Object.entries(customerOverviewMenu).filter(([page])=>customerPageVisible(state,page)).map(([,entry])=>[entry.section,entry.label]))}
   :{summary:'Özet',sales:'Pazaryeri Satışları',top:'En Çok Satan 10',...(state.user?.role==='admin'?{attention:'İlgilenilmesi gerekenler',work:'İşlem Bekleyenler'}:{})};
- const ordered={};for(const [key,label] of Object.entries(sections)){ordered[key]=label;if(key==='summary')ordered.closing='Ay Kapanışı';}
+ const ordered={};for(const [key,label] of Object.entries(sections)){ordered[key]=label;if(key==='summary'&&state.data?.publicDemo!==true)ordered.closing='Ay Kapanışı';}
  const allowed=state.data?.workspaceAccess?.overviewSections;
  return Array.isArray(allowed)?Object.fromEntries(Object.entries(ordered).filter(([key])=>allowed.includes(key==='closing'?'summary':key))):ordered;
 }

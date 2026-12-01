@@ -9,7 +9,6 @@ export const menuDescriptions={
  deliveries:'Şehre göre evrak hazırlama',
  shipments:'Adres, fatura ve sevkiyat',
  inbox:'Pazaryeri müşteri soruları',
- orderMessages:'Sipariş sohbetleri ve mesaj geçmişi',
  analytics:'Tarih ve pazaryeri raporları',
  connections:'Aktarım ve bağlantı durumu',
  payments:'Hakediş ve ödeme kayıtları',
