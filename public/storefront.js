@@ -9,6 +9,7 @@ export const storefrontContent=()=>'<section class="storefront" data-storefront>
 export function bindStorefront(app,state){
  const root=app.querySelector('[data-storefront]');if(!root||root.pageRefresh||!customerCan(state,'storefront'))return;
  if(!document.querySelector('link[data-storefront-style]')){const css=document.createElement('link');css.rel='stylesheet';css.href='/storefront.css';css.dataset.storefrontStyle='';document.head.append(css);}
+ if(!document.querySelector('link[data-storefront-shop-style]')){const css=document.createElement('link');css.rel='stylesheet';css.href='/storefront-shop-editor.css';css.dataset.storefrontShopStyle='';document.head.append(css);}
  const token=workspaceToken(state);let data,sequence=0;
  const current=()=>root.isConnected&&state.view==='storefront'&&sameWorkspace(state,token)&&customerCan(state,'storefront');
  const paint=value=>{if(!current())return;data=value;root.innerHTML=storefrontResult(value);};

@@ -1,6 +1,13 @@
 import {api} from './api.js';
 import {esc} from './ui.js';
 
+export async function uploadStorefrontFile(file,company,{video=false}={}){
+ const limit=video?2097152:5242880;if(file.size>limit)throw Error(video?'Pilot banner videosu en fazla 2 MB olabilir.':'Görsel en fazla 5 MB olabilir.');
+ if(!(video?['video/mp4']:['image/png','image/jpeg','image/webp']).includes(file.type))throw Error(video?'MP4 video seçin.':'JPEG, PNG veya WebP seçin.');
+ const bytes=new Uint8Array(await file.arrayBuffer());let binary='';for(let i=0;i<bytes.length;i+=16384)binary+=String.fromCharCode(...bytes.subarray(i,i+16384));
+ return api('/storefront/media?company='+company,'POST',{bytes:btoa(binary),kind:video?'video':'image'});
+}
+
 export function bindStorefrontMedia(dialog,{data,company,current,signal,onChange,onError}){
  let images=structuredClone(data.site.images||{banner:null,logo:null,gallery:[]}),pending=0;
  const productImages=new Map(data.site.products.map(p=>[p.key,p.imageKey??null]));

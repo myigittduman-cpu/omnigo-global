@@ -13,7 +13,7 @@ final class StorefrontRoutes
         if($path==='/api/storefront/frame'&&$method==='GET'){
             header('Content-Type: text/html; charset=utf-8');
             header("Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' https://koctas.mirakl.net https://img.pzrmcdn.com; frame-ancestors 'self'; base-uri 'none'; form-action 'none'");
-            echo '<!doctype html><html lang="tr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Site önizlemesi</title><link rel="stylesheet" href="/storefront.css"><link rel="stylesheet" href="/storefront-frame.css"></head><body><main class="storefront-preview" data-site-frame-root></main><script type="module" src="/storefront-frame.js"></script></body></html>';exit;
+            echo '<!doctype html><html lang="tr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Site önizlemesi</title><link rel="stylesheet" href="/storefront.css"><link rel="stylesheet" href="/storefront-frame.css"><link rel="stylesheet" href="/storefront-shop.css"></head><body><div class="storefront-preview" data-site-frame-root></div><script type="module" src="/storefront-frame.js"></script></body></html>';exit;
         }
         if($path==='/api/storefront/media'){
             if(!IntegrationImportSchema::tableAvailable($this->db,'storefront_media','asset_key'))Http::fail(503,'Site görsel alanı hazırlanıyor.');
@@ -22,7 +22,7 @@ final class StorefrontRoutes
             if($method==='GET')$media->show($user,$company,$_GET['key']??null);
         }
         if($path==='/api/storefront'&&$method==='GET')Http::json($site->read($user,$company));
-        if($path==='/api/storefront'&&$method==='PUT')Http::json($site->save($user,$company,Http::body(131072)));
+        if($path==='/api/storefront'&&$method==='PUT')Http::json($site->save($user,$company,Http::body(4194304)));
         if($path==='/api/storefront/test-orders'&&$method==='POST')Http::json($site->order($user,$company,Http::body(32768)),201);
         if($path==='/api/storefront/products'&&$method==='GET'){
             $page=filter_var($_GET['page']??0,FILTER_VALIDATE_INT);$query=$_GET['query']??'';

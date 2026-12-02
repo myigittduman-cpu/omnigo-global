@@ -8,6 +8,7 @@ import {resolve,join} from 'node:path';
 import {createServer} from 'node:net';
 import {once} from 'node:events';
 import {testDeliveryCorrections} from './delivery-correction-http.mjs';
+import './storefront-showcase-http.mjs';
 const root=resolve(import.meta.dirname,'../..');
 const php=process.env.PHP_BINARY;
 if(!php)throw new Error('PHP_BINARY belirtilmeli.');

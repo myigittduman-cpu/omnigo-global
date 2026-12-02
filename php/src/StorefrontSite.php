@@ -16,6 +16,7 @@ final class StorefrontSite
         $name=$this->db->one('SELECT name FROM companies WHERE id=?',[$company])['name'];
         $site=$row?json_decode($row['payload'],true,32,JSON_THROW_ON_ERROR):StorefrontDesign::defaults($name);
         $site['images']??=['banner'=>null,'logo'=>null,'gallery'=>[]];
+        $site['shop']=array_replace(StorefrontShopDesign::defaults(),$site['shop']??[]);
         $orders=$this->db->all('SELECT id,payload FROM storefront_test_orders WHERE company_id=? ORDER BY id DESC LIMIT 10',[$company]);
         $identity=array_intersect_key(CustomerBranding::read($this->db,$company,$user),array_flip(['id','name','hasLogo','brandingVersion']));
         return ['company'=>$identity,'version'=>(int)($row['version']??0),'site'=>$site,'media'=>(new StorefrontMedia($this->db))->urls($company,$site),

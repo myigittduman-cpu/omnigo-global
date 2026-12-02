@@ -4,13 +4,14 @@ namespace Omnigo;
 
 final class StorefrontDesign
 {
-    public const SECTIONS=['hero','categories','products','benefits','contact'];
+    public const SECTIONS=['hero','campaigns','categories','products','looks','featured','brands','benefits','showroom','contact'];
+    private const DEFAULT_SECTIONS=['hero','categories','products','benefits','contact'];
     public static function defaults(string $name):array
     {
         return ['brand'=>$name,'tagline'=>'Eviniz için özenle seçilen ürünler',
             'heroTitle'=>'Yaşam alanınıza yeni bir dokunuş','heroText'=>'Ürün koleksiyonumuzu keşfedin.',
-            'theme'=>'navy','accent'=>'gold','categoryLabels'=>'Ev & Yaşam, Mutfak, Banyo','sections'=>self::SECTIONS,'products'=>[],
-            'images'=>['banner'=>null,'logo'=>null,'gallery'=>[]]];
+            'theme'=>'navy','accent'=>'gold','categoryLabels'=>'Ev & Yaşam, Mutfak, Banyo','sections'=>self::DEFAULT_SECTIONS,'products'=>[],
+            'images'=>['banner'=>null,'logo'=>null,'gallery'=>[]],'shop'=>StorefrontShopDesign::defaults()];
     }
     public static function validate(mixed $value):array
     {
@@ -28,7 +29,7 @@ final class StorefrontDesign
             $site[$field]=$value[$field];
         }
         $sections=$value['sections']??null;
-        if(!is_array($sections)||!array_is_list($sections)||array_filter($sections,static fn($v)=>!is_string($v))||count($sections)>5||count($sections)!==count(array_unique($sections,SORT_REGULAR))
+        if(!is_array($sections)||!array_is_list($sections)||array_filter($sections,static fn($v)=>!is_string($v))||count($sections)>count(self::SECTIONS)||count($sections)!==count(array_unique($sections,SORT_REGULAR))
             ||array_diff($sections,self::SECTIONS)||!in_array('products',$sections,true))Http::fail(400,'Bölüm sırasını kontrol edin; ürünler bölümü bulunmalıdır.');
         $site['sections']=$sections;
         $products=$value['products']??null;
@@ -49,7 +50,7 @@ final class StorefrontDesign
         if(!is_array($gallery)||!array_is_list($gallery)||count($gallery)>6)Http::fail(400,'Tanıtım alanına en fazla 6 görsel ekleyebilirsiniz.');
         $site['images']=['banner'=>self::imageKey($images['banner']??null),'logo'=>self::imageKey($images['logo']??null),'gallery'=>[]];
         foreach($gallery as $key){$key=self::imageKey($key);if(!$key||in_array($key,$site['images']['gallery'],true))Http::fail(400,'Tanıtım görsellerini kontrol edin.');$site['images']['gallery'][]=$key;}
-        return $site;
+        $site['shop']=StorefrontShopDesign::validate($value['shop']??[],$site['products']);return $site;
     }
     private static function imageKey(mixed $value):?string
     {

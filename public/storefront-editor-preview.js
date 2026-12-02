@@ -25,6 +25,8 @@ export function bindStorefrontEditorPreview(dialog,{data,company,read,metadata,c
  dialog.addEventListener('input',event=>{if(event.target.closest('[data-site-fields],[data-site-selected]'))update();},{signal});
  dialog.addEventListener('click',event=>{
   if(!current())return;
+  const jump=event.target.closest('button[data-shop-preview-kind]');
+  if(jump)siteFrame.navigate(jump.dataset.shopPreviewKind,jump.dataset.shopPreviewId);
   const button=event.target.closest('button[data-site-editor-width]');
   if(button){siteFrame.width(button.dataset.siteEditorWidth);dialog.querySelectorAll('[data-site-editor-width]').forEach(el=>el.setAttribute('aria-pressed',String(el===button)));}
  },{signal});
