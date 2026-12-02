@@ -179,6 +179,7 @@ final class Repository
             catch(\Throwable $error){error_log('Omnigo talep sayacı: '.get_class($error));}
         }
         if($user['role']==='admin'&&StorefrontPilot::available($this->db,$company))$result['storefrontPilot']=true;
+        if(WebsiteAccess::available($this->db,$company))$result['websiteBuilder']=true;
         return $result;
     }
 }

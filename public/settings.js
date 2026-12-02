@@ -15,8 +15,9 @@ import {sameWorkspace,workspaceToken} from './workspace-context.js';
 import {bindTableSync,tableSyncPanel} from './settings-table-sync.js';
 import {closeDialogThen} from './dialog-return.js';
 import {workspaceMenuLabelText} from './workspace-menu-labels.js';
+import {bindSystemHealth,systemHealthPanel} from './system-health.js';
 function loadSettingsLayout(){
- for(const [href,key] of [['/settings-layout.css','settingsLayout']]){
+ for(const [href,key] of [['/settings-layout.css','settingsLayout'],['/system-health.css','systemHealth']]){
   if(document.querySelector(`link[data-${key.replace(/[A-Z]/g,char=>'-'+char.toLowerCase())}]`))continue;
   const link=document.createElement('link');link.rel='stylesheet';link.href=href;link.dataset[key]='';document.head.append(link);
  }
@@ -30,14 +31,14 @@ export async function openSettings(state,options={}){
  const user=state.user,drafts=createSettingsDraftGuard(),workspace=workspaceToken(state);let saved;
  const activeCompany=(state.companies??[]).find(item=>Number(item.id)===Number(workspace.company));
  const company=customerPageVisible(state,'shipments')?activeCompany:null;
- const sections=user.role==='admin'&&activeCompany?{...settingsSections,transfers:['Veri Aktarımı','Seçili mağazanın canlı tabloları']}:settingsSections;
+ const sections=user.role==='admin'?{...settingsSections,...(activeCompany?{transfers:['Veri Aktarımı','Seçili mağazanın canlı tabloları']}:{}),health:['Bakım ve Sistem Sağlığı','Yedekler, aktarım görevleri ve kapasite']}:settingsSections;
  const dialog=openDialog(i18nT('Ayarlar'),i18nHtml`<p role="status">Ayarlar yükleniyor…</p>`,{className:'settings-dialog',draftGuard:drafts,loading:true}),body=dialog.querySelector('.dialog-body');
  const active=()=>dialog.open&&body.isConnected&&state.user===user&&sameWorkspace(state,workspace);
  try{saved=user.preferences||await loadPreferences(user);}catch(error){if(active())body.innerHTML=i18nHtml`<p class="form-error" role="alert">${esc(error.message)}</p>`;return;}
  if(!active())return;
  const categories=user.role==='admin'&&saved.canManageApplication===true?{...sections,management:['Uygulama Yönetimi','Ortak düzen ve ayarların kapsamı'],history:['Değişiklik geçmişi','Yönetim ve hesap hareketleri']}:sections;
  let section=Object.hasOwn(categories,initialSection)?initialSection:'account';
- let detail=null,switching=false,passwordObserver,stopTableSync;
+ let detail=null,switching=false,passwordObserver,stopTableSync,stopHealth;
  const heading=i18nHtml`<strong>${esc(user.operatorName||user.name)}</strong> için kişisel ayarlar`;
  body.innerHTML=i18nHtml`<p class="settings-profile">${heading}</p><div class="settings-layout"><nav class="settings-nav" aria-label="Ayar kategorileri">${Object.entries(categories).map(([id,[label,help]])=>i18nHtml`<button type="button" data-settings-section="${id}"><strong>${i18nT(label,id==='account'?'account':undefined)}</strong><small>${i18nT(help)}</small></button>`).join('')}</nav><section class="settings-content"></section></div>`;
  const panel=body.querySelector('.settings-content');
@@ -50,12 +51,14 @@ export async function openSettings(state,options={}){
  const paint=()=>{
   passwordObserver?.disconnect();
   stopTableSync?.();
+  stopHealth?.();
   const transfers=section==='transfers'&&user.role==='admin'&&activeCompany;
   const management=section==='management'&&saved.canManageApplication===true&&user.role==='admin';
-  const content=management?managementHome(Boolean(activeCompany),Boolean(company)):transfers?tableSyncPanel(activeCompany):settingsContent(section,user,saved.preferences,company,workspaceMenuLabelText(state,'shipments'));
+  const content=section==='health'&&user.role==='admin'?systemHealthPanel():management?managementHome(Boolean(activeCompany),Boolean(company)):transfers?tableSyncPanel(activeCompany):settingsContent(section,user,saved.preferences,company,workspaceMenuLabelText(state,'shipments'));
   panel.setAttribute('aria-label',i18nT(categories[section][0],section==='account'?'account':undefined));
   panel.innerHTML=i18nHtml`${content}<p class="form-error" data-settings-error role="alert"></p><p data-settings-status role="status"></p>`;
   for(const button of body.querySelectorAll('[data-settings-section]'))button.setAttribute('aria-pressed',String(button.dataset.settingsSection===section));
+  if(section==='health'&&user.role==='admin')stopHealth=bindSystemHealth(panel,()=>active()&&section==='health');
   if(management)bindManagementHome(panel,{
    drafts,
    current:()=>active()&&section==='management',
@@ -126,6 +129,6 @@ export async function openSettings(state,options={}){
    if(detail){body.scrollTop=0;panel.scrollTop=0;}
   }finally{switching=false;}
  });
- dialog.addEventListener('close',()=>{passwordObserver?.disconnect();stopTableSync?.();},{once:true});
+ dialog.addEventListener('close',()=>{passwordObserver?.disconnect();stopTableSync?.();stopHealth?.();},{once:true});
  paint();body.scrollTop=initialScroll;requestAnimationFrame(()=>{if(active())document.dispatchEvent(new Event('omnigo-dialog-ready'));});
 }

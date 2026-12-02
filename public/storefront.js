@@ -1,3 +1,4 @@
+import {bindWebsiteProjects} from './website-projects.js';
 import {api} from './api.js';
 import {loadingState,contentError} from './content-state.js';
 import {customerCan} from './customer-access.js';
@@ -13,6 +14,11 @@ export function bindStorefront(app,state){
  if(!document.querySelector('link[data-storefront-shop-style]')){const css=document.createElement('link');css.rel='stylesheet';css.href='/storefront-shop-editor.css';css.dataset.storefrontShopStyle='';document.head.append(css);}
  const token=workspaceToken(state);let data,sequence=0;
  const current=()=>root.isConnected&&state.view==='storefront'&&sameWorkspace(state,token)&&customerCan(state,'storefront');
+ if(state.data?.websiteBuilder===true){
+  if(!document.querySelector('link[data-website-builder-style]')){const css=document.createElement('link');css.rel='stylesheet';css.href='/website-projects.css';css.dataset.websiteBuilderStyle='';document.head.append(css);}
+  bindWebsiteProjects(root,state,current);
+  root.addEventListener('click',async event=>{if(event.target.closest('[data-website-example]')&&state.user.role==='admin'){try{const value=await api('/storefront?company='+token.company);if(current())openStorefrontEditor(value,{company:token.company,current,onSaved:()=>root.pageRefresh()});}catch(e){root.insertAdjacentHTML('beforeend',contentError(e.message));}}});return;
+ }
  const paint=value=>{if(!current())return;data=value;root.innerHTML=storefrontResult(value);};
  async function load(){const at=++sequence;try{const value=await api('/storefront?company='+token.company);if(current()&&at===sequence)paint(value);}catch(e){if(current()&&at===sequence)root.innerHTML=contentError(e.message);}}
  root.pageRefresh=load;

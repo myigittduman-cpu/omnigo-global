@@ -66,6 +66,7 @@ final class Application
             (new PasswordRecovery($this->db,$this->config))->complete(Http::body());
             Http::json(['message'=>'Şifreniz yenilendi. Yeni şifrenizle giriş yapabilirsiniz.']);
         }
+        (new WebsiteRoutes($this->db,$this->security))->publicHandle($path,$method);
         $user = $this->security->user();
         if ($method!=='GET') $this->security->csrf($user);
         if(!empty($user['mustChangePassword'])&&!in_array($path,['/api/me','/api/logout','/api/account/initial-password'],true))Http::fail(403,'Devam etmek için geçici şifrenizi değiştirin.');
@@ -81,6 +82,10 @@ final class Application
         (new OperationRoutes($this->db,$this->security))->handle($path,$method,$user);
         (new AccountDirectoryRoutes($this->db))->handle($path,$method,$user);
         (new AccountActivityRoutes($this->db))->handle($path,$method,$user);
+        if($path==='/api/system-health'){
+            Security::admin($user);if($method!=='GET')Http::fail(405,'Bakım ekranı yalnız görüntülenebilir.');
+            Http::json((new SystemHealth($this->db,dirname(__DIR__).'/storage'))->inspect());
+        }
         if($path==='/api/session/operator'&&$method==='POST')Http::json((new ClientSessionOperator($this->db))->start($user,Http::body()['name']??null));
         (new AccountSettingsRoutes($this->db,$this->config))->handle($path,$method,$user);
         (new AdminMfaRoutes($this->db,$this->config,$this->security))->handle($path,$method,$user);
@@ -97,6 +102,7 @@ final class Application
         (new ActiveMarketplaceListingRoutes($this->db,$this->security))->handle($path,$method,$user);
         (new InventoryRoutes($this->db,$this->security))->handle($path,$method,$user);
         (new StorefrontRoutes($this->db,$this->security))->handle($path,$method,$user);
+        (new WebsiteRoutes($this->db,$this->security))->handle($path,$method,$user);
         (new ReturnRequestRoutes($this->db,$this->security))->handle($path,$method,$user);
         (new DeliveryRoutes($this->db,$this->security))->handle($path,$method,$user);
         (new FileCenterRoutes($this->db,$this->security))->handle($path,$method,$user);

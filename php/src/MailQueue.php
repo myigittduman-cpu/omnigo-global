@@ -64,6 +64,7 @@ final class MailQueue
             $json=openssl_decrypt(substr($raw,28),'aes-256-gcm',$this->key(),OPENSSL_RAW_DATA,substr($raw,0,12),substr($raw,12,16));
             if ($json===false) throw new \RuntimeException('Posta çözülemedi.');
             $payload=json_decode($json,true,16,JSON_THROW_ON_ERROR);
+            if(($payload['type']??'')==='system-health'&&!SystemHealthAlerts::current($payload,$this->config['system_health_storage']??dirname(__DIR__).'/storage')){$this->finish($job,'cancelled');return true;}
             if(!NotificationMailPolicy::allows($payload,$this->db)||!NotificationResumePolicy::mailAllowed($this->db,(int)$job['user_id'],(string)$job['id'],$payload)
                 ||(($payload['type']??'')==='integration'&&!(($payload['mode']??'')==='recovered'?IntegrationRecoveryMail::current($this->db,$payload):IntegrationOutageMail::current($this->db,$payload)))){$this->finish($job,'cancelled');return true;}
             if(($payload['type']??'')==='admin-mfa'){
@@ -74,6 +75,8 @@ final class MailQueue
                 $message=(new PasswordChange($this->db,$this->config))->mailMessage($payload);
                 if(!$message){$this->finish($job,'cancelled');return true;}
                 $subject=$message['subject'];$body=$message['body'];
+            }elseif(($payload['type']??'')==='system-health'){
+                $message=SystemHealthAlerts::message($payload);$subject=$message['subject'];$body=$message['body'];
             }elseif(($payload['type']??'')==='privacy-deletion'){
                 $message=AccountDeletionRequest::message($payload);$subject=$message['subject'];$body=$message['body'];
             }elseif(($payload['type']??'')==='operation'){

@@ -7,6 +7,7 @@ final class NotificationMailPolicy
 {
     public static function allows(array $payload,?Database $db=null): bool
     {
+        if(($payload['type']??'')==='system-health')return SystemHealthAlerts::permitted($payload);
         if(($payload['type']??'')==='integration')return IntegrationOutageMail::permitted($payload)||IntegrationRecoveryMail::permitted($payload);
         if(($payload['type']??'')!=='operation')return true;
         if(!$db)throw new \LogicException('Operasyon e-postası tercihi için veritabanı gerekiyor.');

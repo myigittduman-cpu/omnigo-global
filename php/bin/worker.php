@@ -26,6 +26,8 @@ try {
         }catch(\Throwable $error){error_log('Omnigo mutabakat hazırlığı: '.get_class($error));}
     }
     $mail=new \Omnigo\MailQueue($db,$config);
+    try{(new \Omnigo\SystemHealthAlerts($db,$mail,dirname(__DIR__).'/storage'))->scan((new \Omnigo\SystemHealth($db,dirname(__DIR__).'/storage'))->inspect());}
+    catch(\Throwable $error){error_log('Omnigo bakım bildirimi hazırlanamadı.');}
     try{(new \Omnigo\OperationalMailEvents($db,new \Omnigo\DeliveryCipher(dirname(__DIR__).'/storage/backup.key')))->enqueue($mail);}
     catch(\Throwable $error){error_log('Omnigo operasyon e-posta hazırlığı: '.get_class($error));}
     $inbox=new \Omnigo\InboxWorker($db,$vault);

@@ -15,7 +15,7 @@ export function pendingWorkTargets(state){
 
 /** Mirrors the server policy for presentation; server checks remain authoritative. */
 export function customerCan(state,page,action='view'){
- if(page==='storefront')return state.user?.role==='admin'&&state.data?.storefrontPilot===true&&action==='view';
+ if(page==='storefront')return action==='view'&&(state.data?.websiteBuilder===true||state.user?.role==='admin'&&state.data?.storefrontPilot===true);
  if(page==='orderMessages')return false;
  if(isCustomPageView(page)||page==='customPages')return action==='view'&&(page==='customPages'?customPageItems(state).length>0:Boolean(customPageForView(state,page)));
  if(page===marketplaceStockPage)return action==='view'&&canUseMarketplaceStockPilot(state);
