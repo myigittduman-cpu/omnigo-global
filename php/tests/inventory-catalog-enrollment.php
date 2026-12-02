@@ -109,6 +109,18 @@ try{
     checkCatalogEnrollment(catalogEnrollmentPrivateState($db)===$privateBefore,'Ortak kuyruk API, profil ve aktivasyon kayıtlarını değiştirmez.');
     $jobs=$db->all('SELECT * FROM inventory_catalog_jobs WHERE company_id=4000 ORDER BY provider');$queue->tick(4000,time());
     checkCatalogEnrollment($db->all('SELECT * FROM inventory_catalog_jobs WHERE company_id=4000 ORDER BY provider')===$jobs,'Tekrarlanan kuyruk hazırlığı mevcut işleri değiştirmez.');
+    InventorySchema::installCatalogCursor($db);
+    $pass=new \Omnigo\PazaramaCatalogPass($db,$vault,4000,$vault->get(4000,'pazarama'));
+    $pazaramaJob=['partition_no'=>1];
+    $checkpoint=$pass->checkpoint($pazaramaJob,['cursor'=>'next-opaque-page']);
+    $readCursor=fn()=>$db->one("SELECT provider_cursor FROM inventory_catalog_jobs WHERE company_id=4000 AND provider='pazarama'")['provider_cursor'];
+    checkCatalogEnrollment($db->transaction(fn()=>$checkpoint(1,1,true))===[1,1,true]
+        &&json_decode($readCursor(),true,16,JSON_THROW_ON_ERROR)===['revision'=>'synthetic-pazarama','page'=>1,'cursor'=>'next-opaque-page'],
+        'Pazarama ikinci sayfa imlecini bağlantı revizyonuyla katalog işinde saklar.');
+    $finish=$pass->checkpoint($pazaramaJob,['cursor'=>null]);
+    checkCatalogEnrollment($db->transaction(fn()=>$finish(0,1,false))===[0,0,false]&&$readCursor()===null,
+        'Pazarama son sayfada imleci temizler ve turu tamamlar.');
+    checkCatalogEnrollment(catalogEnrollmentPrivateState($db)===$privateBefore,'Pazarama sayfalaması bağlantı ve profil kayıtlarına yazmaz.');
 }finally{if(is_file($key))unlink($key);}
 
 // Historical n11 reports gain the current derived catalog view without reopening runs or notices.

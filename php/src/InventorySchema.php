@@ -10,6 +10,16 @@ final class InventorySchema
         $suffix=$db->mysql()?' ENGINE=InnoDB DEFAULT CHARSET=utf8mb4':'';
         $db->run('CREATE TABLE IF NOT EXISTS inventory_catalog_verified_passes (company_id INT NOT NULL, provider VARCHAR(32) NOT NULL, started_at BIGINT NOT NULL, completed_at BIGINT NOT NULL, PRIMARY KEY(company_id,provider))'.$suffix);
     }
+
+    public static function installCatalogCursor(Database $db):void
+    {
+        $exists=$db->mysql()
+            ?$db->one("SHOW COLUMNS FROM inventory_catalog_jobs LIKE 'provider_cursor'")!==null
+            :in_array('provider_cursor',array_column($db->all('PRAGMA table_info(inventory_catalog_jobs)'),'name'),true);
+        if(!$exists)
+            $db->run('ALTER TABLE inventory_catalog_jobs ADD COLUMN provider_cursor TEXT');
+    }
+
     public static function install(Database $db): void
     {
         self::installVerifiedPasses($db);
@@ -43,6 +53,7 @@ final class InventorySchema
         ];
         $suffix=$db->mysql()?' ENGINE=InnoDB DEFAULT CHARSET=utf8mb4':'';
         foreach($tables as $table)$db->run('CREATE TABLE IF NOT EXISTS '.$table.$suffix);
+        self::installCatalogCursor($db);
         InventoryImageSchema::install($db);
         TrendyolCatalogSchema::install($db);
         InventoryProductPosition::install($db);
