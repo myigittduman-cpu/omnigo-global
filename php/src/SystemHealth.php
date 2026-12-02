@@ -22,9 +22,9 @@ final class SystemHealth
         $add('restore','Geri yükleme provası',!empty($drill['success'])&&$at<=$now+300&&$at>=$now-3888000?'healthy':'warning',$at?'Son kayıtlı kurtarma provası; 45 günden sonra yenileme uyarısı gösterilir.':'Doğrulanmış kurtarma provası kaydı bulunamadı.',$at?gmdate('c',$at):null);
         try{
             // Elle yönetilen hakedişlerin bilerek kapatılan eski aktarım işleri arıza değildir.
-            $row=$this->db->one("SELECT COUNT(*) total,SUM(CASE WHEN state IN ('blocked','failed') THEN 1 ELSE 0 END) failed,SUM(CASE WHEN state='running' AND COALESCE(lease_until,0)<? THEN 1 WHEN state='pending' AND COALESCE(next_run,0)<? THEN 1 ELSE 0 END) delayed FROM jobs WHERE provider NOT LIKE '% Hakediş'",[$now-300,$now-1800]);
-            $failed=(int)($row['failed']??0);$late=(int)($row['delayed']??0);
-            $add('transfers','Aktarım görevleri',$failed||$late?'error':'healthy',(int)$row['total'].' görev · '.$failed.' hatalı / durdurulmuş · '.$late.' geciken / takılan.');
+            $row=$this->db->one("SELECT COUNT(*) AS job_count,SUM(CASE WHEN state IN ('blocked','failed') THEN 1 ELSE 0 END) AS failed_count,SUM(CASE WHEN state='running' AND COALESCE(lease_until,0)<? THEN 1 WHEN state='pending' AND COALESCE(next_run,0)<? THEN 1 ELSE 0 END) AS delayed_count FROM jobs WHERE provider NOT LIKE '% Hakediş'",[$now-300,$now-1800]);
+            $failed=(int)($row['failed_count']??0);$late=(int)($row['delayed_count']??0);
+            $add('transfers','Aktarım görevleri',$failed||$late?'error':'healthy',(int)$row['job_count'].' görev · '.$failed.' hatalı / durdurulmuş · '.$late.' geciken / takılan.');
         }catch(\Throwable){$add('transfers','Aktarım görevleri','error','Görev durumları okunamadı; yönetici incelemesi gerekiyor.');}
         if(IntegrationImportSchema::tableAvailable($this->db,'inventory_commands','state')){
             $count=(int)$this->db->one("SELECT COUNT(*) total FROM inventory_commands WHERE state='failed'")['total'];
@@ -41,7 +41,7 @@ final class SystemHealth
     {
         $now??=time();$report=$this->inspect($now);
         // Bu çalışmanın kalp atışı, önceki eksik / eski çalışma uyarısını kapatır.
-        foreach($report['checks'] as &$check)if($check['id']==='monitor')$check=[...$check,'state'=>'healthy','lastSuccessAt'=>gmdate('c',$now)];unset($check);
+        foreach($report['checks'] as &$check)if($check['id']==='monitor')$check=[...$check,'state'=>'healthy','message'=>'Otomatik bakım denetimi başarıyla çalıştı.','lastSuccessAt'=>gmdate('c',$now)];unset($check);
         $report['alerts']=count(array_filter($report['checks'],static fn($c)=>$c['state']!=='healthy'));
         $report['automaticLastRun']=gmdate('c',$now);$report['history']=array_slice([...$report['history'],['checkedAt'=>gmdate('c',$now),'alerts'=>$report['alerts']]],-16);
         $file=$this->storage.'/system-health.json';$temporary=$file.'.'.bin2hex(random_bytes(4)).'.tmp';
