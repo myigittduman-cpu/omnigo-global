@@ -4,6 +4,8 @@ DirectoryIndex index.html
 RewriteEngine On
 RewriteCond %{HTTP_HOST} !^(portal|yonetim)\.omnigoglobal\.com$ [NC]
 RewriteRule ^ - [F,L]
+# Eski takip bağlantısı sorgu parametrelerini taşımadan yeni adrese gider.
+RewriteRule ^delivery-tracking\.html$ https://takip.omnigoglobal.com/ [R=302,L,QSD]
 RewriteCond %{HTTPS} !=on
 RewriteCond %{HTTP_HOST} ^(portal|yonetim)\.omnigoglobal\.com$ [NC]
 RewriteRule ^ https://%1.omnigoglobal.com%{REQUEST_URI} [R=308,L]
