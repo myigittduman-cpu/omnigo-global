@@ -4,9 +4,11 @@ require dirname(__DIR__).'/bootstrap.php';
 use Omnigo\{Database,SystemHealth};
 $db=new Database(['dsn'=>'sqlite::memory:']);$db->pdo->exec(file_get_contents(__DIR__.'/schema.sqlite.sql'));
 $dir=sys_get_temp_dir().'/omnigo-health-'.bin2hex(random_bytes(8));mkdir($dir,0700);$now=time();$health=new SystemHealth($db,$dir);
+$db->run("INSERT INTO companies VALUES(2,'Örnek mağaza')");$db->run("INSERT INTO jobs(company_id,provider,state,next_run) VALUES(2,'Hepsiburada Hakediş','blocked',0)");
 $check=static function($v,$m){if(!$v)throw new RuntimeException($m);};
 try{
     $before=$db->all('SELECT * FROM jobs');$r=$health->inspect($now,['free'=>50000000000,'total'=>100000000000]);$states=array_column($r['checks'],'state','id');
+    $check($states['transfers']==='healthy','Bilerek kapatılan hakediş aktarımı arıza gösterildi.');
     $check($states['backup']==='error'&&$states['monitor']==='error','Eksik bakım kanıtı sağlıklı gösterildi.');
     file_put_contents($dir.'/backup-status.json',json_encode(['state'=>'verified','lastSuccess'=>gmdate('c',$now)]));
     file_put_contents($dir.'/restore-drill-result.json',json_encode(['success'=>true,'completedAt'=>gmdate('c',$now)]));

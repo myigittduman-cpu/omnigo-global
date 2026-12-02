@@ -21,7 +21,8 @@ final class SystemHealth
         $drill=$this->file('restore-drill-result.json');$at=strtotime($drill['completedAt']??'')?:0;
         $add('restore','Geri yükleme provası',!empty($drill['success'])&&$at<=$now+300&&$at>=$now-3888000?'healthy':'warning',$at?'Son kayıtlı kurtarma provası; 45 günden sonra yenileme uyarısı gösterilir.':'Doğrulanmış kurtarma provası kaydı bulunamadı.',$at?gmdate('c',$at):null);
         try{
-            $row=$this->db->one("SELECT COUNT(*) total,SUM(CASE WHEN state IN ('blocked','failed') THEN 1 ELSE 0 END) failed,SUM(CASE WHEN state='running' AND COALESCE(lease_until,0)<? THEN 1 WHEN state='pending' AND COALESCE(next_run,0)<? THEN 1 ELSE 0 END) delayed FROM jobs",[$now-300,$now-1800]);
+            // Elle yönetilen hakedişlerin bilerek kapatılan eski aktarım işleri arıza değildir.
+            $row=$this->db->one("SELECT COUNT(*) total,SUM(CASE WHEN state IN ('blocked','failed') THEN 1 ELSE 0 END) failed,SUM(CASE WHEN state='running' AND COALESCE(lease_until,0)<? THEN 1 WHEN state='pending' AND COALESCE(next_run,0)<? THEN 1 ELSE 0 END) delayed FROM jobs WHERE provider NOT LIKE '% Hakediş'",[$now-300,$now-1800]);
             $failed=(int)($row['failed']??0);$late=(int)($row['delayed']??0);
             $add('transfers','Aktarım görevleri',$failed||$late?'error':'healthy',(int)$row['total'].' görev · '.$failed.' hatalı / durdurulmuş · '.$late.' geciken / takılan.');
         }catch(\Throwable){$add('transfers','Aktarım görevleri','error','Görev durumları okunamadı; yönetici incelemesi gerekiyor.');}
