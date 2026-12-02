@@ -2,11 +2,12 @@ import fs from 'node:fs/promises';import os from 'node:os';import path from 'nod
 import {spawn,spawnSync} from 'node:child_process';import {createServer} from 'node:net';import {once} from 'node:events';
 const root=path.resolve(import.meta.dirname,'../../..');
 const literal=s=>"'"+s.replaceAll('\\','/').replaceAll("'","\\'")+"'";
-export async function startCommerceFixture(){
+export async function startCommerceFixture({parasutLoopbackPort}={}){
  const php=process.env.PHP_BINARY;if(!php)throw Error('PHP_BINARY belirtilmeli.');const dir=await fs.mkdtemp(path.join(os.tmpdir(),'omnigo-commerce-http-'));
- const probe=createServer();probe.listen(0,'127.0.0.1');await once(probe,'listening');const port=probe.address().port;await new Promise(r=>probe.close(r));
- const base='http://127.0.0.1:'+port,password='Synthetic-Commerce-2026!',config=dir+'/config.php';let server;
- const configure=enabled=>fs.writeFile(config,`<?php return ['origin'=>${literal(base)},'database'=>['dsn'=>${literal('sqlite:'+dir+'/db.sqlite')}],'commerce'=>['enabled'=>${enabled?'true':'false'},'key_path'=>${literal(dir+'/key')},'parasut_redirect'=>'https://portal.example.test/commerce-setup.html?company=2']];`);
+ const probe=createServer();probe.listen(parasutLoopbackPort??0,'127.0.0.1');await once(probe,'listening');const port=probe.address().port;await new Promise(r=>probe.close(r));
+ const base='http://'+(parasutLoopbackPort?'localhost':'127.0.0.1')+':'+port,password='Synthetic-Commerce-2026!',config=dir+'/config.php';let server;
+ const redirect=parasutLoopbackPort?base+'/commerce-setup.html':'https://portal.example.test/commerce-setup.html?company=2';
+ const configure=enabled=>fs.writeFile(config,`<?php return ['origin'=>${literal(base)},'database'=>['dsn'=>${literal('sqlite:'+dir+'/db.sqlite')}],'commerce'=>['enabled'=>${enabled?'true':'false'},'key_path'=>${literal(dir+'/key')},'parasut_redirect'=>${literal(redirect)}]];`);
  const close=async()=>{if(server&&server.exitCode===null){server.kill();await once(server,'exit');}if(path.basename(dir).startsWith('omnigo-commerce-http-')&&path.dirname(dir)===os.tmpdir())await fs.rm(dir,{recursive:true,force:true,maxRetries:5,retryDelay:100});};
  try{
   await configure(true);

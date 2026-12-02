@@ -27,7 +27,7 @@ final class CommerceRoutes
     public function handle(string $path,string $method,array $user):void
     {
         if(!str_starts_with($path,'/api/commerce/'))return;$this->ready();Security::admin($user);
-        $oauth=new CommerceOAuth($this->db,$this->cipher,$this->queue,$this->config['commerce']['parasut_redirect']??'');
+        $oauth=new CommerceOAuth($this->db,$this->cipher,$this->queue,$this->config['commerce']['parasut_redirect']??'',$this->config['origin']);
         if($path==='/api/commerce/oauth/context'&&$method==='GET')Http::json($oauth->context($user,$_GET['state']??null));
         $company=$this->security->company($user,$_GET['company']??null);
         $connections=new CommerceConnections($this->db,$this->cipher);$input=$method==='POST'||$method==='PUT'?Http::body(65536):[];

@@ -4,7 +4,7 @@ namespace Omnigo;
 
 final class CommerceTransport
 {
-    private const HOSTS=['www.paytr.com','sandbox-api.iyzipay.com','api.parasut.com','id-staging.parasut.com'];
+    private const HOSTS=['www.paytr.com','sandbox-api.iyzipay.com','api-staging.parasut.com','id-staging.parasut.com'];
     public function __construct(private ?\Closure $transport=null){}
     public function send(string $method,string $url,array $headers=[],?string $body=null):array
     {

@@ -32,7 +32,7 @@ Yalnız ayrı test veritabanında `CommerceSchema::install($db)` çağırılır.
 ],
 ```
 
-HTTPS test adresi ve sağlayıcıya kaydedilen adres birebir aynı olmalı. Paraşüt staging kimlik sunucusu `id-staging.parasut.com` kullanılır. Güncel rehberdeki API tabanı `api.parasut.com/v4` olduğundan firma erişimi staging hesabının tokenıyla ayrıca doğrulanmalıdır; gerçek firma tokenı elle girilmez.
+HTTPS test adresi ve sağlayıcıya kaydedilen adres birebir aynı olmalı. Paraşüt test bağlantısı, DevHub örnek uygulamasındaki `id-staging.parasut.com` kimlik sunucusunu ve `api-staging.parasut.com/v4` API adresini kullanır. Firma erişimi staging hesabının tokenıyla ayrıca doğrulanmalıdır.
 
 `key_path` anahtarı ayrıca güvenli biçimde yedeklenmelidir. Veritabanı yedeği bu anahtarı içermez; aynı anahtar olmadan şifreli test bağlantıları ve işler çözülemez. Geri yükleme sonrası sağlayıcı yetkileri yeniden doğrulanmalıdır.
 

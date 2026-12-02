@@ -6,6 +6,7 @@ namespace Omnigo;
 final class ParasutGateway
 {
     public const ISSUER='https://id-staging.parasut.com/realms/parasut/protocol/openid-connect';
+    public const API_BASE='https://api-staging.parasut.com/v4';
     public function __construct(private CommerceTransport $http){}
     public static function authorization(array $config,string $redirect,string $state,string $verifier):string
     {
@@ -23,14 +24,14 @@ final class ParasutGateway
     }
     public function scope(array $config):void
     {
-        $r=CommerceTransport::accept($this->http->send('GET','https://api.parasut.com/v4/me?include=companies',['Authorization: Bearer '.$config['accessToken']]));
+        $r=CommerceTransport::accept($this->http->send('GET',self::API_BASE.'/me?include=companies',['Authorization: Bearer '.$config['accessToken']]));
         $companies=$r['data']['relationships']['companies']['data']??[];
         if(!is_array($companies)||!in_array($config['companyId'],array_map(static fn($c)=>(string)($c['id']??''),$companies),true))throw new CommerceFailure('Paraşüt yetkisi seçilen firmayla eşleşmiyor.');
     }
     public function invoice(array $config,array $document,string $uuid):array
     {
         if(($config['mode']??'')!=='test')throw new CommerceFailure('Paraşüt canlı fatura aktarımı kapalı.');
-        $this->scope($config);$base='https://api.parasut.com/v4/'.$config['companyId'].'/sales_invoices';$headers=['Authorization: Bearer '.$config['accessToken'],'Content-Type: application/vnd.api+json'];
+        $this->scope($config);$base=self::API_BASE.'/'.$config['companyId'].'/sales_invoices';$headers=['Authorization: Bearer '.$config['accessToken'],'Content-Type: application/vnd.api+json'];
         $existing=$this->http->send('GET',$base.'/find_by_external_reference_key?'.http_build_query(['external_reference_key'=>$uuid]),$headers);
         if($existing['status']===200)return $this->invoiceResult($existing['body']);
         if($existing['status']!==404)CommerceTransport::accept($existing);

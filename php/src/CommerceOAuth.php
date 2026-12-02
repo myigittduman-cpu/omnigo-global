@@ -4,11 +4,15 @@ namespace Omnigo;
 
 final class CommerceOAuth
 {
-    public function __construct(private Database $db,private DeliveryCipher $cipher,private CommerceQueue $queue,private string $redirect){}
+    public function __construct(private Database $db,private DeliveryCipher $cipher,private CommerceQueue $queue,private string $redirect,private string $origin=''){}
     public function start(int $company,array $user):array
     {
         Security::admin($user);$c=(new CommerceConnections($this->db,$this->cipher))->read($company,'parasut');if(!$c)Http::fail(409,'Önce Paraşüt test istemcisini kaydedin.');
-        $p=parse_url($this->redirect);if(!$p||($p['scheme']??'')!=='https'||isset($p['user'])||isset($p['pass'])||isset($p['fragment']))Http::fail(503,'Paraşüt geri dönüş adresi hazırlanmalı.');
+        $p=parse_url($this->redirect);
+        $local=preg_match('~^http://localhost:[0-9]{1,5}$~D',$this->origin)===1
+            &&$this->redirect===$this->origin.'/commerce-setup.html';
+        if(!$p||(($p['scheme']??'')!=='https'&&!$local)||isset($p['user'])||isset($p['pass'])||isset($p['fragment']))
+            Http::fail(503,'Paraşüt geri dönüş adresi hazırlanmalı.');
         $session=$user['token']??'';if(!is_string($session)||strlen($session)!==64)Http::fail(401,'Giriş oturumunu doğrulayın.');
         $state=bin2hex(random_bytes(32));$verifier=bin2hex(random_bytes(32));$stateHash=hash('sha256',$state);
         $payload=['verifier'=>$verifier,'redirect'=>$this->redirect,'version'=>$c['version']];

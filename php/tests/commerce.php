@@ -103,7 +103,7 @@ $tests['Paraşüt stok işi yalnız seçilen depoyu okur ve eksik kaydı sıfır
  $http=new CommerceTransport(function($method,$url,$headers,$body)use($row){
      check($method==='GET'&&$body===null);
      if(str_contains($url,'/me?'))return response(['data'=>['relationships'=>['companies'=>['data'=>[['id'=>'42']]]]]]);
-     check(str_starts_with($url,'https://api.parasut.com/v4/42/product/8/inventory_levels?'));
+     check(str_starts_with($url,'https://api-staging.parasut.com/v4/42/products/8/inventory_levels?'));
      parse_str(parse_url($url,PHP_URL_QUERY),$query);
      $rows=$query['page']['number']==='1'?[$row('11','53.0')]:[$row('12','0.0')];
      return response(['data'=>$rows,'meta'=>['total_pages'=>2]]);

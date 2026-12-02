@@ -23,7 +23,7 @@ final class ParasutInventory
         $warehouseId=self::id($warehouseId);
         (new ParasutGateway($this->http))->scope($config);
         $headers=['Authorization: Bearer '.$config['accessToken']];
-        $base="https://api.parasut.com/v4/$companyId/product/$productId/inventory_levels";
+        $base=ParasutGateway::API_BASE."/$companyId/products/$productId/inventory_levels";
         $quantity=null;
         for($page=1;$page<=3;$page++){
             $query=http_build_query(['page'=>['number'=>$page,'size'=>25],'include'=>'product,warehouse']);
