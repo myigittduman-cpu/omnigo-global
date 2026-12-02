@@ -15,8 +15,6 @@ export function deliveryPdfLayout({title,company,alignHeaderWithTable=false}){
   startY,body:fields.map(([label,value])=>[label,':',value||'—']),
   columnStyles:{0:{cellWidth:53},1:{cellWidth:5},2:{cellWidth:right-left-58}},
   didDrawCell:({column,row,cell})=>{
-   const url=fields[row.index]?.[2];
-   if(column.index===2&&url)doc.link(cell.x,cell.y,cell.width,cell.height,{url});
    if(column.index!==0||!separators.includes(row.index))return;
    doc.setDrawColor(90);doc.setLineWidth(.15);doc.line(left,cell.y,right,cell.y);
   },

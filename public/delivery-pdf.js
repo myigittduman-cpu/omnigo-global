@@ -24,7 +24,7 @@ export function createDeliveryPdf(snapshot,logos){
   const marketplaceLogo=logos[order.provider];
   if(!marketplaceLogo)throw new Error('Pazaryeri logosu eksik.');
   heading(page,{logo:logos.sender,marketplaceLogo,subtitle:i18nT('Teslimat Evrakı · ')+(snapshot.city||order.provider),
-   summary,footer:(i18nText`Sipariş: ${order.orderNumber}`)+(/^[0-9]{8}$/.test(order.deliveryCode||'')?' · '+i18nT('Teslimat Kodu')+': '+order.deliveryCode:'')});
+   summary,footer:(i18nText`Sipariş: ${order.orderNumber}`)+(/^[0-9]{8}$/.test(order.deliveryCode||'')?' · '+i18nT('Takip Numarası')+': '+order.deliveryCode:'')});
  }
  return doc.output('blob');
 }

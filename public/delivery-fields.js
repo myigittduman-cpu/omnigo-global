@@ -9,7 +9,6 @@ export function deliveryOrderDate(value){
 }
 export function deliveryFields(order,sender={}){
  const details=order.details||{};
- const trackingUrl='https://takip.omnigoglobal.com/';
  return [
   [i18nT('Gönderici Adı'),text(sender.name)],[i18nT('Gönderici Telefon'),text(sender.phone)],
   [i18nT('Alıcı Ad/Soyad'),text(details.recipientName||order.recipientName)],
@@ -18,10 +17,7 @@ export function deliveryFields(order,sender={}){
   ['Ev/Cep Telefonu',text(details.phone||order.phone)],
   [i18nT('Sipariş Tarihi'),deliveryOrderDate(details.orderedAt||order.createdAt)],
   [i18nT('Sipariş Numarası'),text(order.orderNumber)],
-  ...(/^[0-9]{8}$/.test(order.deliveryCode||'')?[
-   [i18nT('Teslimat Kodu'),order.deliveryCode],
-   [i18nT('Takip Adresi'),trackingUrl,trackingUrl],
-  ]:[])
+  ...(/^[0-9]{8}$/.test(order.deliveryCode||'')?[[i18nT('Takip Numarası'),order.deliveryCode]]:[])
  ];
 }
 export function deliveryProducts(order){
