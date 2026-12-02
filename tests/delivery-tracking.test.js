@@ -7,13 +7,18 @@ import {bindDeliveryTracking} from '../public/delivery-tracking.js';
 
 test('Evrak ve Excel aynı sekiz haneli kodu metin olarak korur',async()=>{
  const order={provider:'n11',city:'Ankara',orderNumber:'ORDER-1',deliveryCode:'00123456',products:[{sku:'SKU',title:'Test ürünü',quantity:1}]};
- assert.deepEqual(deliveryFields(order).at(-1),['Teslimat Kodu','00123456']);
+ const trackingUrl='https://takip.omnigoglobal.com/';
+ assert.deepEqual(deliveryFields(order).slice(-2),[['Teslimat Kodu','00123456'],['Takip Adresi',trackingUrl,trackingUrl]]);
  const workbook=new Workbook();
  const blob=await createDeliveryWorkbook({company:{name:'Örnek Mağaza'},city:'Ankara',orders:[order]},{});
  await workbook.xlsx.load(await blob.arrayBuffer());
- const sheet=workbook.getWorksheet('n11');let found=false;
- sheet.eachRow(row=>row.eachCell(cell=>{if(cell.value==='00123456'){found=true;assert.equal(cell.numFmt,'@');}}));
+ const sheet=workbook.getWorksheet('n11');let found=false,linkFound=false;
+ sheet.eachRow(row=>row.eachCell(cell=>{
+  if(cell.value==='00123456'){found=true;assert.equal(cell.numFmt,'@');}
+  if(cell.hyperlink===trackingUrl)linkFound=true;
+ }));
  assert.ok(found);
+ assert.ok(linkFound);
  assert.ok(!deliveryFields({...order,deliveryCode:undefined}).some(([label])=>label==='Teslimat Kodu'));
 });
 

@@ -27,9 +27,9 @@ export async function createDeliveryWorkbook(snapshot,logos){
      sheet.addImage(id,{tl:{col:2,row:start-1+.06},ext:{width:image.width,height:image.height},editAs:'oneCell'});
     }else mergedText(sheet,start,3,6,missingPackageBarcode(),{size:10,height:27});
    }
-   for(const [label,value] of deliveryFields(order,snapshot.sender)){
+   for(const [label,value,url] of deliveryFields(order,snapshot.sender)){
     const row=sheet.getRow(++start);sheet.mergeCells(start,1,start,2);sheet.mergeCells(start,3,start,6);
-    row.getCell(1).value=label;row.getCell(3).value=value||'—';row.getCell(3).numFmt='@';
+    row.getCell(1).value=label;row.getCell(3).value=url?{text:value,hyperlink:url}:value||'—';row.getCell(3).numFmt='@';
     const lines=Math.max(1,...String(value||'').split(/\r?\n/).map(line=>Math.ceil(line.length/86)));
     row.height=Math.max(27,lines*16+10);
     for(const column of [1,3]){
