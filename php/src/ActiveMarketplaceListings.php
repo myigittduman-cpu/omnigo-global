@@ -161,9 +161,10 @@ final class ActiveMarketplaceListings
             .' LEFT JOIN inventory_manual_products m ON m.company_id=l.company_id AND m.product_key=l.product_key'
             .' LEFT JOIN inventory_products cp ON cp.company_id=l.company_id AND cp.product_key='.$this->cardKey()
             ." WHERE l.company_id=? AND l.remote_id<>'' AND p.product_key IS NOT NULL AND TRIM(l.sku)<>'' AND l.remote_id NOT LIKE 'order-sku:%' AND (".implode(' OR ',$windows).')'
-            ." AND l.observed_at<=? AND ((".$summary->saleExpression().")=1 OR (l.provider='Koçtaş' AND JSON_VALID(l.evidence) AND $writeEligible))"
+            ." AND l.observed_at<=? AND ((".$summary->saleExpression('?').")=1 OR (l.provider='Koçtaş' AND JSON_VALID(l.evidence) AND $writeEligible))"
             .' AND NOT EXISTS (SELECT 1 FROM inventory_removed_products r WHERE r.company_id=l.company_id AND r.product_key IN (l.product_key,'.$this->cardKey().'))';
         $params[]=gmdate('Y-m-d\TH:i:s\Z',$now+300);
+        $params[]=$cutoffs['Pazarama']??'9999-12-31T23:59:59';
         // Compare explicit test markers; a real product mentioning a testing feature remains eligible.
         foreach(['l.sku',$this->title()] as $field){
             $marker="REPLACE(LOWER(TRIM($field)),'Ü','ü')";

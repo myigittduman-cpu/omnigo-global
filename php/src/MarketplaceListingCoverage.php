@@ -25,12 +25,12 @@ final class MarketplaceListingCoverage
             $state='unverified';
             if($sources[$provider]['state']==='verified'){
                 $start=gmdate('Y-m-d\TH:i:s',max($now-1800,$sources[$provider]['startedAt']));
-                $sale=$summary->saleExpression();
+                $sale=$summary->saleExpression('?');
                 $rows=$this->db->all("SELECT l.product_key,$sale active FROM inventory_listings l
                     WHERE l.company_id=? AND (l.product_key=? OR l.sku IN
                     (SELECT sku FROM inventory_listings WHERE company_id=? AND product_key=? AND sku<>''))
                     AND l.provider=? AND l.remote_id NOT LIKE 'order-sku:%' AND l.observed_at>=? AND l.observed_at<=?",
-                    [$company,$key,$company,$key,$label,$start,gmdate('Y-m-d\TH:i:s\Z',$now+300)]);
+                    [$start,$company,$key,$company,$key,$label,$start,gmdate('Y-m-d\TH:i:s\Z',$now+300)]);
                 $state='missing';
                 foreach($rows as $row){
                     if($row['active']===null||$row['product_key']!==$key){$state='unverified';break;}

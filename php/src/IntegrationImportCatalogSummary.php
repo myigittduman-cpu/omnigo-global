@@ -99,10 +99,11 @@ final class IntegrationImportCatalogSummary
     /** Aggregate on the server by canonical product, without returning source payloads to PHP/UI. */
     private function facts(int $company,array $labels,int $now,array $cutoffs):array
     {
-        $sale=$this->saleExpression();$slots=implode(',',array_fill(0,count($labels),'?'));
+        $slots=implode(',',array_fill(0,count($labels),'?'));
         $sourceCutoff='CASE l.provider';$sourceParams=[];
         foreach($labels as $label){$sourceCutoff.=' WHEN ? THEN ?';$sourceParams[]=$label;$sourceParams[]=isset($cutoffs[$label])?gmdate('Y-m-d\TH:i:s',$cutoffs[$label]):'9999-12-31T23:59:59';}
         $sourceCutoff.=" ELSE '9999-12-31T23:59:59' END";
+        $sale=$this->saleExpression($sourceCutoff);
         $hasProducts=IntegrationImportSchema::tableAvailable($this->db,'inventory_products','company_id');
         $products=$hasProducts?' LEFT JOIN inventory_products p ON p.company_id=l.company_id AND p.product_key=l.product_key':'';
         // A verified sample retired before the intake filter was introduced retains its historical listing.
@@ -123,13 +124,20 @@ final class IntegrationImportCatalogSummary
                 CASE WHEN observed_at>=? AND observed_at<=? AND observed_at>=($sourceCutoff) THEN 1 ELSE 0 END recent_source
                 FROM inventory_listings l$products WHERE l.company_id=? AND l.provider IN ($slots) AND l.remote_id NOT LIKE 'order-sku:%'$visibleSamples) source_rows
             GROUP BY provider,product_key";
-        return $this->db->all($sql,[gmdate('Y-m-d\TH:i:s',$now-1800),gmdate('Y-m-d\TH:i:s',$now+300),...$sourceParams,$company,...$labels]);
+        return $this->db->all($sql,[...$sourceParams,gmdate('Y-m-d\TH:i:s',$now-1800),gmdate('Y-m-d\TH:i:s',$now+300),...$sourceParams,$company,...$labels]);
     }
 
-    public function saleExpression():string
+    public function saleExpression(?string $pazaramaCutoff=null):string
     {
-        if($this->db->mysql())return "CASE WHEN JSON_VALID(evidence) THEN CASE WHEN JSON_TYPE(JSON_EXTRACT(evidence,'$.saleActive')) IN ('INTEGER','BOOLEAN') THEN CASE JSON_UNQUOTE(JSON_EXTRACT(evidence,'$.saleActive')) WHEN '1' THEN 1 WHEN 'true' THEN 1 WHEN '0' THEN 0 WHEN 'false' THEN 0 ELSE NULL END ELSE NULL END ELSE NULL END";
-        return "CASE WHEN JSON_VALID(evidence) THEN CASE JSON_TYPE(evidence,'$.saleActive') WHEN 'true' THEN 1 WHEN 'false' THEN 0 WHEN 'integer' THEN CASE JSON_EXTRACT(evidence,'$.saleActive') WHEN 1 THEN 1 WHEN 0 THEN 0 ELSE NULL END ELSE NULL END ELSE NULL END";
+        $checkedAt="JSON_EXTRACT(l.evidence,'$.pazaramaSaleCheckedAt')";
+        if($this->db->mysql())$checkedAt="JSON_UNQUOTE($checkedAt)";
+        $rawStatus=$this->db->mysql()
+            ? "CASE WHEN JSON_TYPE(JSON_EXTRACT(l.evidence,'$.saleActive')) IN ('INTEGER','BOOLEAN') THEN CASE JSON_UNQUOTE(JSON_EXTRACT(l.evidence,'$.saleActive')) WHEN '1' THEN 1 WHEN 'true' THEN 1 WHEN '0' THEN 0 WHEN 'false' THEN 0 END END"
+            : "CASE JSON_TYPE(l.evidence,'$.saleActive') WHEN 'true' THEN 1 WHEN 'false' THEN 0 WHEN 'integer' THEN CASE JSON_EXTRACT(l.evidence,'$.saleActive') WHEN 1 THEN 1 WHEN 0 THEN 0 END END";
+        if($pazaramaCutoff===null)return "CASE WHEN JSON_VALID(l.evidence) THEN $rawStatus END";
+        // A general catalogue observation cannot renew a Pazarama approved offer.
+        return "CASE WHEN JSON_VALID(l.evidence) THEN CASE WHEN l.provider='Pazarama' THEN CASE
+            WHEN $checkedAt>=($pazaramaCutoff) AND $checkedAt<=l.observed_at THEN 1 END ELSE $rawStatus END END";
     }
 
     private function empty(string $provider):array

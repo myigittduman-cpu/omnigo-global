@@ -83,6 +83,10 @@ final class InventoryCatalog
             $evidence['imageCandidates']=array_values(array_filter(array_slice(($listing['imageCandidates']??[])?:($evidence['imageCandidates']??[]),0,5),[InventoryImageCandidates::class,'valid']));
             if(is_string($listing['imageBrand']??null)&&trim($listing['imageBrand'])!=='')$evidence['imageBrand']=mb_substr($listing['imageBrand'],0,180);
             $evidence['saleActive']=is_bool($listing['saleActive']??null)?(int)$listing['saleActive']:null;
+            if($provider==='Pazarama'){
+                if($resolved&&$evidence['saleActive']===1)$evidence['pazaramaSaleCheckedAt']=$now;
+                elseif($evidence['saleActive']===0||($old['sku']??null)!==$sku)unset($evidence['pazaramaSaleCheckedAt']);
+            }
             $panel=$evidence['panelObservation']??null;
             if($panel&&!isset($panel['invalidatedAt'])&&$panel['observedAt']>time()-InventoryPanelObservation::MAX_AGE){
                 $snapshot=['companyId'=>$company,'provider'=>$provider,'listingId'=>$listing['id'],'sku'=>$listing['sku']??'',
