@@ -126,6 +126,7 @@ export function bindReporting(app,state,{navigate}={}){
   }
   if(view==='connections'){
    const target=root.querySelector('.health-result');
+   target.dataset.reportHasContent='true';
    const expanded=new Set([...target.querySelectorAll('[data-health-detail][open]')].map(el=>el.dataset.healthDetail));
    if(paintContent(target,healthResult(report)))for(const el of target.querySelectorAll('[data-health-detail]'))el.open=expanded.has(el.dataset.healthDetail);
   }
@@ -146,7 +147,7 @@ export function bindReporting(app,state,{navigate}={}){
    report=data;if(data.periodView)upcomingPeriod=selectedPeriod?data.from:'';
    snapshot.save({report});display();
   }catch(e){
-   if(valid()&&revision===seq&&(view!=='payments'||!report)){
+   if(valid()&&revision===seq&&(view==='analytics'||!report)){
     report=null;analyticsActionsHost.querySelector('.report-downloads')?.remove();paintContent(target,error(e.message));
    }
    if(manual)throw e;
