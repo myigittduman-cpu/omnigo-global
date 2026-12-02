@@ -4,6 +4,7 @@ import {connectionMessage} from './status-label.js';
 import {currentLocale} from './i18n.js';
 import {t as i18nT,text as i18nText,html as i18nHtml} from './i18n.js';
 import {esc,money,platform} from './ui.js';
+import {healthActionButtons} from './connection-health-actions.js';
 const labels=localizedLabels({not_configured:'Bağlantı bekliyor',error:'Kontrol gerekli',missing_queue:'Kuyruk eksik',waiting:'İlk aktarım bekleniyor',running:'Aktarılıyor',retry:'Yeniden deneme bekliyor',stale:'Güncel değil',probe:'Kısmi kapsam',ready:'Aktarım sağlıklı',manual:'Manuel',on_demand:'İstek üzerine',inbox_open:'Sekme açıldığında',scan_queued:'Sırada',inactive:'Pasif'});
 const timestamp=value=>value?new Date(value).toLocaleString(currentLocale(),{timeZone:'Europe/Istanbul'}):'—';
 const serviceLabels={questions:'Pazaryeri soruları',payouts:'Yaklaşan hakedişler',requests:'İptal ve iade talepleri'};
@@ -69,6 +70,7 @@ export function healthResult(report,search=''){
    <div><dt>Son başarılı sipariş kontrolü</dt><dd>${timestamp(i.lastSuccessAt)}</dd></div>
    <div><dt>Veri başlangıcı</dt><dd>${timestamp(i.coverageFrom)}</dd></div></dl>
    ${serviceList(i.services,i.companyId+"-"+i.channel+"-")}${reconciliationStatus(i.reconciliation,i.companyId+"-"+i.channel+"-")}
+   ${healthActionButtons(i)}
   </article>`).join('')}</div>
   `;
 }

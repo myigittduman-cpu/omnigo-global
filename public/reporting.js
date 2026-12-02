@@ -28,6 +28,7 @@ import {manualPaymentForm} from './payment-form.js';
 import {reviewUpcomingPayout} from './upcoming-payout-review.js';
 import {openUpcomingPeriodPicker,upcomingPayments} from './upcoming-payments.js';
 import {healthShell,healthResult} from './connection-health.js';
+import {bindHealthActions} from './connection-health-actions.js';
 import {recordForm} from './forms.js';
 import {openPaymentDay} from './payment-day-dialog.js';
 import {paymentReceiptForm} from './payment-receipt-form.js';
@@ -231,6 +232,7 @@ export function bindReporting(app,state,{navigate}={}){
   }
   if(event.target.matches('[data-chart-channel]')&&report){state.reportFilters.hidden=[...root.querySelectorAll('[data-chart-channel]:not(:checked)')].map(el=>el.dataset.chartChannel);root.querySelector('[data-chart]').innerHTML=salesChart(report.series,state.reportFilters.hidden);}
  });
+ if(view==='connections'&&state.user.role==='admin')bindHealthActions(root,state,{current:valid,refresh});
  const handleAction=async event=>{
   if(changingPaymentChannel||changingPaymentPeriod)return;
   if(event.target.closest('[data-paid-payments],[data-pending-payments]')&&view==='payments'&&report&&!busy){
