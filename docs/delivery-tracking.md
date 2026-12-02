@@ -8,6 +8,8 @@ Mevcut paket birleştirme kuralı korunur: aynı pazaryeri siparişinin aynı al
 
 ## Web alanı
 
+Müşteriye verilecek adres `https://takip.omnigoglobal.com/` olur. Bu alanın ayrı belge kökünde yalnız takip sayfası, gerekli görsel/stil/betik dosyaları ve `php/tracking-public/` giriş dosyaları bulunur. Ortak portalın veritabanı ve kod kayıtları kullanılır; yönetici/müşteri girişleri, şirket listeleri ve diğer portal API'leri bu alanda sunulmaz. Ana portal adreslerinin Host, oturum veya rol ayarları genişletilmez.
+
 `/delivery-tracking.html` oturum gerektirmeyen, masaüstü ve mobil uyumlu sorgulama ekranıdır. Sorgu yalnız Enter veya düğmeyle yapılır. Kod URL'ye, tarayıcı saklama alanına veya otomatik önerilere yazılmaz. `/api/delivery-tracking` yalnız JSON POST kabul eder; mevcut Host, Origin ve çapraz site denetimleri korunur. Her IP için iki portalın ortak veritabanında 15 dakikada en fazla 10 sorguya izin verilir.
 
 Sonuç yalnız teslimat kodu, mevcut durum etiketi ve sorgulama zamanıdır. İsim, telefon, adres, sipariş numarası, ürün, tutar, evrak veya şirket içi kimlik verilmez. Durum mevcut pazaryeri aktarımı ve fiziksel sevkiyat kayıtlarından hesaplanır; GPS, araç konumu, yeni kargo firması entegrasyonu, SMS veya teslimat tarihi tahmini eklenmemiştir. Eksik/çelişkili kayıtta teslim edildi gibi bir sonuç üretilmez.

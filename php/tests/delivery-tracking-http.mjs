@@ -3,6 +3,16 @@ import assert from 'node:assert/strict';
 import {request as httpRequest} from 'node:http';
 import {startDeliveryTrackingFixture} from './support/delivery-tracking-fixture.mjs';
 
+test('Ayrı takip alanı yalnız teslimat sorgular; giriş ve mağaza API alanları açılmaz',async()=>{
+ const f=await startDeliveryTrackingFixture({trackingOnly:true});try{
+  const response=await f.request('/delivery-tracking',{method:'POST',body:{code:'00123456'}});
+  assert.equal(response.status,200,await response.clone().text());assert.equal((await response.json()).code,'00123456');
+  for(const path of ['/status','/me','/admin/users','/admin/delivery/orders','/companies','/login'])assert.equal((await f.request(path)).status,404,path);
+  assert.equal((await f.request('/delivery-tracking')).status,405);
+  assert.equal((await f.request('/delivery-tracking',{method:'POST',body:{code:'00123456'},headers:{Origin:'https://other.example.test'}})).status,403);
+ }finally{await f.close();}
+});
+
 test('Takip HTTP: iki portal, oturumsuz izinli alanlar, yöntem, kaynak ve boyut sınırları',async()=>{
  const f=await startDeliveryTrackingFixture();try{
   for(const role of ['admin','client']){

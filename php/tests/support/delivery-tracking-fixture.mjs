@@ -8,14 +8,14 @@ import {once} from 'node:events';
 const root=path.resolve(import.meta.dirname,'../../..');
 const literal=value=>"'"+value.replaceAll('\\','/').replaceAll("'","\\'")+"'";
 
-export async function startDeliveryTrackingFixture(){
+export async function startDeliveryTrackingFixture({trackingOnly=false}={}){
  const php=process.env.PHP_BINARY;if(!php)throw new Error('PHP_BINARY belirtilmeli.');
  const dir=await fs.mkdtemp(path.join(os.tmpdir(),'omnigo-delivery-tracking-'));
  const runtime=path.join(dir,'php'),config=path.join(dir,'config.php');let server;
  const probe=createServer();probe.listen(0,'127.0.0.1');await once(probe,'listening');
  const port=probe.address().port;await new Promise(resolve=>probe.close(resolve));
  const base='http://127.0.0.1:'+port;
- const configure=role=>fs.writeFile(config,`<?php return ['origin'=>${literal(base)},'portal_role'=>${literal(role)},'database'=>['dsn'=>${literal('sqlite:'+dir+'/database.sqlite')}]];`);
+ const configure=role=>fs.writeFile(config,`<?php return ['origin'=>${literal(base)},'tracking_origin'=>${literal(base)},'portal_role'=>${literal(role)},'database'=>['dsn'=>${literal('sqlite:'+dir+'/database.sqlite')}]];`);
  const close=async()=>{
   if(server&&server.exitCode===null){server.kill();await once(server,'exit');}
   if(path.dirname(dir)===os.tmpdir()&&path.basename(dir).startsWith('omnigo-delivery-tracking-'))await fs.rm(dir,{recursive:true,force:true,maxRetries:5,retryDelay:100});
@@ -24,7 +24,7 @@ export async function startDeliveryTrackingFixture(){
   await fs.mkdir(path.join(runtime,'public'),{recursive:true});await fs.mkdir(path.join(runtime,'storage'));
   await fs.cp(path.join(root,'php/src'),path.join(runtime,'src'),{recursive:true});
   await fs.copyFile(path.join(root,'php/bootstrap.php'),path.join(runtime,'bootstrap.php'));
-  await fs.copyFile(path.join(root,'php/public/api.php'),path.join(runtime,'public/api.php'));
+  await fs.copyFile(path.join(root,trackingOnly?'php/tracking-public/api.php':'php/public/api.php'),path.join(runtime,'public/api.php'));
   await configure('admin');
   await fs.writeFile(path.join(dir,'seed.php'),`<?php
    require ${literal(runtime+'/bootstrap.php')};
@@ -45,7 +45,7 @@ export async function startDeliveryTrackingFixture(){
    (new \\Omnigo\\DeliveryTrackingCodes($db,fn()=>'00123456'))->attach(1,[$value]);`);
   const seeded=spawnSync(php,[dir+'/seed.php'],{encoding:'utf8',windowsHide:true});if(seeded.status!==0)throw new Error(seeded.stderr);
   await fs.writeFile(path.join(dir,'router.php'),`<?php $path=parse_url($_SERVER['REQUEST_URI'],PHP_URL_PATH);if(str_starts_with($path,'/api/')){require ${literal(runtime+'/public/api.php')};return true;}return false;`);
-  server=spawn(php,['-S','127.0.0.1:'+port,'-t',root+'/public',dir+'/router.php'],{env:{...process.env,OMNIGO_CONFIG:config},windowsHide:true,stdio:'ignore'});
+  server=spawn(php,['-S','127.0.0.1:'+port,'-t',root+'/public',dir+'/router.php'],{env:{...process.env,OMNIGO_CONFIG:config,OMNIGO_TRACKING_PORTAL_ROOT:runtime},windowsHide:true,stdio:'ignore'});
   const request=(route,{method='GET',body,headers={},raw=false}={})=>fetch(base+'/api'+route,{method,headers:{'Content-Type':'application/json',...headers},...(body!==undefined?{body:raw?body:JSON.stringify(body)}:{})});
   let ready=false;for(let attempt=0;attempt<40;attempt++){try{await fetch(base+'/delivery-tracking.html');ready=true;break;}catch{await new Promise(resolve=>setTimeout(resolve,100));}}
   if(!ready)throw new Error('Teslimat takip test sunucusu açılamadı.');
