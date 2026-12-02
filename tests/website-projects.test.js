@@ -2,6 +2,7 @@ import test from 'node:test';import assert from 'node:assert/strict';
 import {websiteSiteView} from '../public/website-site-view.js';
 import {customerCan} from '../public/customer-access.js';
 import {websiteRichMarkup,websiteRunStyle,replaceWebsiteRows} from '../public/website-rich-text.js';
+import {workspaceNavigation} from '../public/workspace-navigation.js';
 const data={site:{brand:'Bağımsız marka',tagline:'',heroTitle:'Yeni site',heroText:'',theme:'light',accent:'gold',images:{logo:null,banner:null},sections:['hero','products','contact'],navigation:[{kind:'page',label:'Hakkımızda',target:'about'}],catalog:[{key:'a'.repeat(64),title:'Yeni ürün',sku:'WEB-1',priceCents:123456,imageKey:null,description:'Açıklama'}],shop:{products:[],categories:[],pages:[{id:'about',title:'Hakkımızda',body:'<script>metin</script>',galleryKeys:[]}],contact:{email:'info@example.test',phone:'',address:'',hours:''},footer:{legalName:''},seo:{title:'',description:''},advantages:[]}},media:{}};
 test('Bağımsız site ürün ve sayfaları gezinilebilir; metinler HTML çalıştırmaz',()=>{
  const html=websiteSiteView(data);assert.match(html,/#page\/about/);assert.match(html,/#product\/a{64}/);assert.match(html,/1\.234,56/);
@@ -22,4 +23,11 @@ test('Ürün, sayfa ve menü sırası değişirken metin biçimi kendi satırın
 });
 test('Müşteri site modülünü yalnız sunucunun açtığı hesap bağlamında görür',()=>{
  for(const role of ['admin','client']){assert.equal(customerCan({user:{role},data:{websiteBuilder:true}},'storefront'),true);assert.equal(customerCan({user:{role},data:{websiteBuilder:false}},'storefront'),false);}
+});
+test('Müşteri üst menüsünde site oluşturucu yalnız sunucu açtığında görünür',()=>{
+ const names={overview:'Genel Bakış',storefront:'E-Ticaret Sitesi'};
+ for(const enabled of [true,false]){
+  const html=workspaceNavigation(names,{user:{role:'client'},view:'overview',data:{websiteBuilder:enabled,workspaceAccess:{interfacePreset:'customer-standard',pages:{overview:'shown'},grants:{overview:{view:true}}}}});
+  assert.equal(html.includes('data-nav="storefront"'),enabled);
+ }
 });
