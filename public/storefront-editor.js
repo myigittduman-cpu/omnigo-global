@@ -27,7 +27,7 @@ export function openStorefrontEditor(data,{company,current,onSaved}){
   }});
  const canLeave=guard.canLeave;guard.canLeave=async()=>{if(media?.isBusy()){error('Görsel yüklemesinin bitmesini bekleyin.');return false;}return canLeave();};
  dialog=openDialog('E-Ticaret Sitesi · Site oluşturucu',storefrontEditorContent(site),{className:'storefront-dialog storefront-builder-dialog',draftGuard:guard});
- const exit=dialog.querySelector('.dialog-head .close');exit.textContent='Oluşturucudan çık';exit.setAttribute('aria-label','Oluşturucudan çık');
+ const exit=dialog.querySelector('.dialog-head .close');exit.className='btn site-builder-exit';exit.textContent='Oluşturucudan çık';exit.setAttribute('aria-label','Oluşturucudan çık');
  fields=dialog.querySelector('[data-site-fields]');for(const name of ['theme','accent'])fields.querySelector('[name="'+name+'"]').value=site[name];
  const lifecycle=new AbortController();dialog.addEventListener('close',()=>{if(!dialog.open||!valid())lifecycle.abort();},{signal:lifecycle.signal});
  const syncPrices=()=>{products=read().products;};
