@@ -20,6 +20,8 @@ Header always set Content-Security-Policy "default-src 'self'; script-src 'self'
 # Yalnız oturum ve yönetici denetimli site önizlemesi aynı portalda çerçevelenebilir.
 Header always set Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' https://koctas.mirakl.net https://img.pzrmcdn.com; font-src 'self'; connect-src 'self'; frame-ancestors 'self'; base-uri 'none'; form-action 'none'" "expr=%{THE_REQUEST} =~ m#^[A-Z]+[ ]+/api/storefront/frame([? ]|$)#"
 Header always set Cache-Control "no-cache"
+# Teslimat sorgulama yanıtları tarayıcı veya ara önbellekte saklanmaz.
+Header always set Cache-Control "no-store" "expr=%{THE_REQUEST} =~ m#^[A-Z]+[ ]+/api/delivery-tracking([? ]|$)#"
 Header always set Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self'; style-src-attr 'unsafe-inline'; img-src 'self'; font-src 'self'; connect-src 'self'; frame-ancestors 'self'; base-uri 'none'; form-action 'none'" "expr=%{THE_REQUEST} =~ m#^[A-Z]+[ ]+/website-frame[.]html([? ]|$)#"
 # Yalnız yapılandırılmış site metinlerinde yazı boyutu ve renk özellikleri kullanılır; betik izni genişlemez.
 Header always set Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self'; style-src-attr 'unsafe-inline'; img-src 'self'; font-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'" "expr=%{THE_REQUEST} =~ m#^[A-Z]+[ ]+/website(-builder)?[.]html([? ]|$)#"
