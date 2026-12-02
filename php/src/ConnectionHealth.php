@@ -106,7 +106,10 @@ final class ConnectionHealth
                         !empty($questions['failure'])||in_array($qJob['state'],['failed','blocked'],true)=>'error',
                         (int)$qJob['attempts']>0=>'retry',empty($questions['lastSuccessAt'])=>($qJob['state']==='running'?'running':'waiting'),
                         SyncFreshness::age($questions['lastSuccessAt'],time())>1800=>'stale',default=>'ready'};
-                    $services['questions']=['status'=>$qState,'lastSuccessAt'=>$questions['lastSuccessAt']??null,'nextRunAt'=>isset($qJob['next_run'])?gmdate(DATE_ATOM,(int)$qJob['next_run']):null,'attempts'=>(int)($qJob['attempts']??0),'count'=>null];
+                    $attempts=(int)($qJob['attempts']??0);
+                    $services['questions']=['status'=>$qState,'lastSuccessAt'=>$questions['lastSuccessAt']??null,'lastProgressAt'=>$questions['lastPageAt']??null,
+                        'nextRunAt'=>isset($qJob['next_run'])?gmdate(DATE_ATOM,(int)$qJob['next_run']):null,'attempts'=>$attempts,
+                        'failedScans'=>max(0,$attempts-(int)(($qJob['state']??null)==='running')),'count'=>null];
                 }
                 if($connected&&$active){
                     foreach(['questions'=>($key==='hepsiburada'?HepsiburadaQuestionClient::JOB:($key==='trendyol'?TrendyolQuestionClient::JOB:$market['name'].' Sorular')),

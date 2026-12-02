@@ -12,6 +12,44 @@ test('sağlıklı aktarım kartları geçici çalışma metni yerine son kesin s
 
 const orderCell=item=>healthResult({company:{id:1,name:'Örnek mağaza'},checkedAt:'2026-11-22T00:00:00Z',items:[{companyId:1,channel:'n11',storeName:'Örnek',active:true,status:'ready',...item}]}).match(/<tbody>[\s\S]*?<td>([\s\S]*?)<\/td>/)?.[1];
 
+test('son başarılı okuma 15 dakika dolana kadar sipariş ve servis göstergelerini korur',()=>{
+ const checkedAt='2026-11-22T00:15:00Z';
+ const render=last=>healthResult({company:{id:1,name:'Örnek'},checkedAt,items:[{
+  companyId:1,channel:'n11',storeName:'Örnek',active:true,status:'stale',lastSuccessAt:last,
+  message:'Son başarılı aktarım iki dakikadan eski; güncel veri bekleniyor.',
+  catalogRead:{last_success:last},services:{questions:{status:'running',lastSuccessAt:last},
+   payouts:{status:'ready',lastSuccessAt:'2026-11-21T23:45:00Z'},requests:{status:'probe',lastSuccessAt:last}}
+ }]});
+ const fresh=render('2026-11-22T00:00:01Z');
+ assert.equal((fresh.match(/is-healthy">✓/g)||[]).length,4);
+ assert.match(fresh,/class="health-badge ready">Aktarım sağlıklı/);
+ assert.doesNotMatch(fresh,/iki dakikadan eski/);
+ assert.match(fresh,/Kısmi kapsam/);
+ const expired=render('2026-11-22T00:00:00Z');
+ assert.equal((expired.match(/is-healthy">✓/g)||[]).length,1);
+ assert.match(expired,/en az 15 dakika geçti/);
+ assert.match(expired,/data-service="questions"[\s\S]*?class="health-badge stale">Güncel değil/);
+});
+
+test('sağlıklı kartta yalnız üçüncü başarısız tarama hata gösterir ve okunan yeni sayfalar ilerleme sayılır',()=>{
+ const render=failedScans=>healthResult({company:{id:1,name:'Örnek'},checkedAt:'2026-11-22T00:45:00Z',items:[{
+  companyId:1,channel:'n11',storeName:'Örnek',active:true,status:'retry',attempts:failedScans,
+  lastSuccessAt:'2026-11-22T00:40:00Z',catalogRead:{last_success:'2026-11-22T00:40:00Z',error:'Ürün sorgusu yanıtı: 401',attempts:failedScans},
+  services:{questions:{status:'running',lastSuccessAt:'2026-11-22T00:01:00Z',
+   lastProgressAt:'2026-11-22T00:44:00Z',failedScans}}
+ }]});
+ const recovering=render(2);
+ assert.equal((recovering.match(/is-healthy">✓/g)||[]).length,3);
+ assert.doesNotMatch(recovering,/Aktarılıyor|401|needs-check/);
+ const failed=render(3);
+ assert.equal((failed.match(/needs-check">✕/g)||[]).length,3);
+ assert.match(failed,/Ürün sorgusu yanıtı: 401/);
+ assert.match(orderCell({status:'running',attempts:1,queueState:'running'}),/İlk aktarım bekleniyor/);
+ const scanning={status:'error',attempts:1,queueState:'running',lastSuccessAt:'2026-11-21T23:58:00Z'};
+ assert.match(orderCell(scanning),/is-healthy">✓/);
+ assert.match(orderCell({...scanning,reconciliation:{state:'issue'}}),/needs-check">✕/);
+});
+
 test('bekleyen mutabakat son başarılı sipariş sonucunu gizlemez, mutabakatı tamamlandı saymaz',()=>{
  const cell=orderCell({reconciliation:{state:'waiting'}});
  assert.match(cell,/class="health-result is-healthy">✓/);

@@ -20,6 +20,7 @@ final class MarketplaceServiceHealth
             $job=$jobs[self::QUESTIONS[$provider]]??null;
             $sources['questions']=$this->status($job,$state['lastSuccessAt']??null,$configured,$active,1800,
                 ($state['phase']??null)==='syncing'||isset($state['scan']));
+            $sources['questions']['lastProgressAt']=$state['lastPageAt']??null;
         }elseif($provider==='koctas'){
             $sources['questions']=$this->koctasQuestions($company,$configured,$active);
         }
@@ -144,6 +145,7 @@ final class MarketplaceServiceHealth
             elseif($state==='blocked'&&($job['error']??null)==='Pazaryeri yetkisi doğrulanamadı.')
                 $detail['message']='Pazaryeri mevcut API bilgileriyle erişimi reddediyor. Son alınan veriler korunuyor.';
         }
-        return ['status'=>$status,'lastSuccessAt'=>$last,'nextRunAt'=>$state==='pending'&&$next!==null?gmdate(DATE_ATOM,$next):null,'attempts'=>$attempts,'count'=>null,...$detail];
+        return ['status'=>$status,'lastSuccessAt'=>$last,'nextRunAt'=>$state==='pending'&&$next!==null?gmdate(DATE_ATOM,$next):null,
+            'attempts'=>$attempts,'failedScans'=>max(0,$attempts-(int)($state==='running')),'count'=>null,...$detail];
     }
 }

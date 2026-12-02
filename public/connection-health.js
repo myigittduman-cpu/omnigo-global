@@ -2,13 +2,44 @@ import {loadingState} from './content-state.js';
 import {labelMap as localizedLabels} from './i18n.js';
 import {connectionMessage} from './status-label.js';
 import {currentLocale} from './i18n.js';
-import {t as i18nT,text as i18nText,html as i18nHtml} from './i18n.js';
-import {esc,money,platform} from './ui.js';
+import {t as i18nT,html as i18nHtml} from './i18n.js';
+import {esc,platform} from './ui.js';
 import {healthActionButtons} from './connection-health-actions.js';
 const labels=localizedLabels({not_configured:'Bağlantı bekliyor',error:'Kontrol gerekli',missing_queue:'Kuyruk eksik',waiting:'İlk aktarım bekleniyor',running:'Aktarılıyor',retry:'Yeniden deneme bekliyor',stale:'Güncel değil',probe:'Kısmi kapsam',ready:'Aktarım sağlıklı',manual:'Manuel',on_demand:'İstek üzerine',inbox_open:'Sekme açıldığında',scan_queued:'Sırada',inactive:'Pasif'});
 const timestamp=value=>value?new Date(value).toLocaleString(currentLocale(),{timeZone:'Europe/Istanbul'}):'—';
 const serviceLabels={questions:'Pazaryeri soruları',payouts:'Yaklaşan hakedişler',requests:'İptal ve iade talepleri'};
-function healthChart(items){
+const healthyWindow=15*60*1000;
+const failureLimit=3;
+const readAge=(lastSuccess,checkedAt)=>Date.parse(checkedAt)-Date.parse(lastSuccess);
+function readStatus(status,lastSuccess,checkedAt,{lastProgressAt,failedScans}={}){
+ const hasSuccess=Number.isFinite(Date.parse(lastSuccess));
+ const fresh=readAge(lastSuccess,checkedAt)<healthyWindow||
+  (hasSuccess&&readAge(lastProgressAt,checkedAt)<healthyWindow);
+ if(status==='running'){
+  if(failedScans>=failureLimit)return 'error';
+  return fresh?'ready':hasSuccess?'stale':'waiting';
+ }
+ if(status==='stale'&&fresh)return 'ready';
+ if(status==='retry'&&failedScans>=failureLimit)return 'error';
+ if(['error','retry'].includes(status)&&failedScans>0&&failedScans<failureLimit){
+  return fresh?'ready':hasSuccess?'stale':'waiting';
+ }
+ return status;
+}
+function connectionPresentation(item,checkedAt){
+ const failedScans=Number(item.attempts)-(item.queueState==='running'?1:0);
+ const orderStatus=item.status==='error'&&item.queueState==='running'&&failedScans===0?'running':item.status;
+ const status=item.active?readStatus(orderStatus,item.lastSuccessAt,checkedAt,{failedScans}):'inactive';
+ const message=status==='stale'?i18nT('Son başarılı sipariş kontrolünün üzerinden en az 15 dakika geçti.'):
+  status==='ready'&&item.status!==status?i18nT('Son sipariş aktarımı başarılı.'):
+  status==='waiting'&&item.status!==status?'':connectionMessage(item.message);
+ const services=Object.fromEntries(Object.entries(item.services??{}).map(([key,service])=>{
+  const serviceStatus=readStatus(service.status,service.lastSuccessAt,checkedAt,service);
+  return [key,{...service,status:serviceStatus,message:serviceStatus===service.status||serviceStatus==='error'?service.message:null}];
+ }));
+ return {...item,status,message,services};
+}
+function healthChart(items,checkedAt){
  const services = {orders:'Sipariş ve mutabakat',catalog:'Ürün ve katalog',updates:'Stok ve fiyat güncelleme',questions:'Müşteri iletişimi',requests:'İptal ve iade',payouts:'Finans ve hakediş'};
  const rows = items.map(item=>{
   const cells = Object.entries(services).map(([key,title])=>{
@@ -31,9 +62,12 @@ function healthChart(items){
    }
    if(key === 'catalog'){
     const read = item.catalogRead || {};
-    failed = Boolean(read.error) && Number(read.attempts)>0;
-    symbol = failed ? '✕' : read.error ? 'Kısmi okuma' : read.last_success ? '✓' : 'Henüz doğrulanmadı';
-    hint = read.error || (read.last_success ? 'Son başarılı okuma · '+timestamp(read.last_success) : symbol);
+    const attempts=Number(read.attempts);
+    failed = Boolean(read.error) && attempts>=failureLimit;
+    const partial=read.error&&!(attempts>0);
+    const stale=readAge(read.last_success,checkedAt)>=healthyWindow;
+    symbol = failed ? '✕' : partial ? 'Kısmi okuma' : stale ? labels.stale : read.last_success ? '✓' : 'Henüz doğrulanmadı';
+    hint = (failed||partial?read.error:null) || (read.last_success ? 'Son başarılı okuma · '+timestamp(read.last_success) : symbol);
    }
    return i18nHtml`<td><small class="health-mobile-label">${i18nT(title)}</small><span title="${esc(hint)}" aria-label="${esc(hint)}" class="${symbol==='✓'?'health-result is-healthy':failed?'health-result needs-check':'health-neutral'}">${esc(symbol)}</span></td>`;
   }).join('');
@@ -42,14 +76,14 @@ function healthChart(items){
  return i18nHtml`<section class="report-panel health-overview" aria-label="Aktarım özeti"><div class="report-section-title"><h2>Aktarım özeti</h2></div>
  <table class="health-matrix"><thead><tr><th scope="col">Pazaryeri</th>${Object.values(services).map(title=>i18nHtml`<th scope="col">${i18nT(title)}</th>`).join('')}</tr></thead><tbody>${rows}</tbody></table></section>`;
 }
-function serviceList(services={},prefix){
+function serviceList(services={}){
  if(!Object.keys(services).length)return '';
  return i18nHtml`<ul class="health-services">${Object.entries(services).map(([key,service])=>{
  const heading=i18nHtml`<strong>${i18nT(serviceLabels[key])}</strong><span class="health-badge ${esc(service.status)}">${esc(labels[service.status])}</span>`;
  return i18nHtml`<li data-service="${esc(key)}"><div class="health-detail-heading">${heading}</div>${service.message?i18nHtml`<p class="health-detail report-note">${esc(service.message)}</p>`:''}</li>`;
  }).join('')}</ul>`;
 }
-function reconciliationStatus(value,prefix){
+function reconciliationStatus(value){
  if(!value)return '';
  const status=value.state==='healthy'?i18nT('Kayıtlar eşleşiyor'):value.state==='issue'?i18nT('Fark bulundu'):i18nT('Tamamlanmış kontrol bekleniyor');
  const heading=i18nHtml`<strong>Sipariş mutabakatı</strong><small>${status}</small>`;
@@ -58,18 +92,19 @@ function reconciliationStatus(value,prefix){
 export function healthShell(state){return i18nHtml`<section class="reporting" data-reporting="connections"><div class="health-result" aria-live="polite">${loadingState('Bağlantılar kontrol ediliyor…')}</div></section>`;}
 export function healthResult(report,search=''){
  if(!report.company?.id)return i18nHtml('<p class="report-empty">Bağlantıları görmek için müşteri seçin.</p>');
- const q=search.toLocaleLowerCase('tr-TR'),items=report.items.filter(i=>Number(i.companyId)===Number(report.company.id)&&(i.channel+' '+i.storeName).toLocaleLowerCase('tr-TR').includes(q));
+ const q=search.toLocaleLowerCase('tr-TR'),items=report.items.filter(i=>Number(i.companyId)===Number(report.company.id)&&(i.channel+' '+i.storeName).toLocaleLowerCase('tr-TR').includes(q))
+  .map(item=>connectionPresentation(item,report.checkedAt));
  if(!items.length)return i18nHtml('<p class="report-empty">Bu sayfada eşleşen bağlantı bulunmuyor.</p>');
  return i18nHtml`<p class="report-note">${esc(report.company.name)} · Son kontrol ${timestamp(report.checkedAt)}</p>
-  ${healthChart(items)}
+  ${healthChart(items,report.checkedAt)}
   <div class="health-grid">${items.map(i=>i18nHtml`<article class="health-card">
    <h3 class="health-marketplace-heading">${platform(i.channel)}</h3>
    <span class="health-badge ${i.active?esc(i.status):'inactive'}">${esc(labels[i.active?i.status:'inactive'])}</span>
-   ${i.active?i18nHtml`<p>${esc(connectionMessage(i.message))}</p>`:''}
+   ${i.active?i18nHtml`<p>${esc(i.message)}</p>`:''}
    <dl><div><dt>Mağaza</dt><dd>${esc(i.storeName)||i18nT('Ad eklenmemiş')}</dd></div>
    <div><dt>Son başarılı sipariş kontrolü</dt><dd>${timestamp(i.lastSuccessAt)}</dd></div>
    <div><dt>Veri başlangıcı</dt><dd>${timestamp(i.coverageFrom)}</dd></div></dl>
-   ${serviceList(i.services,i.companyId+"-"+i.channel+"-")}${reconciliationStatus(i.reconciliation,i.companyId+"-"+i.channel+"-")}
+   ${serviceList(i.services)}${reconciliationStatus(i.reconciliation)}
    ${healthActionButtons(i)}
   </article>`).join('')}</div>
   `;
