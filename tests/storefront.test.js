@@ -7,6 +7,11 @@ import {cartLines,cartTotal} from '../public/storefront-preview.js';
 import {storefrontDraftPreview} from '../public/storefront-editor-preview.js';
 import {moveSiteSection} from '../public/storefront-sections.js';
 const data={site:{brand:'Terzioğlu Shop',tagline:'Tanıtım',heroTitle:'Başlık',heroText:'Metin',categoryLabels:'Mutfak, Banyo',theme:'navy',accent:'gold',sections:['hero','categories','products'],products:[]},products:[]};
+test('Klasik vitrin kaydedilmiş iletişimi gösterir; boş alan üretmez ve HTML çalıştırmaz',()=>{
+ const input=structuredClone(data);input.site.sections=['contact'];input.site.shop={contact:{phone:'0212 555 00 00',email:'magaza@example.test',address:'<script>adres</script>',hours:''}};
+ const view=storePreview(input);assert.match(view,/0212 555 00 00/);assert.match(view,/magaza@example.test/);assert.match(view,/&lt;script&gt;adres/);assert.doesNotMatch(view,/<script>|<p><\/p>|İletişim bilgileri gerçek/);
+ input.site.shop.contact={};assert.match(storePreview(input),/İletişim bilgileri gerçek/);
+});
 test('Pilot menüsü yalnız sunucunun açtığı mağazada ve yönetici rolünde görünür',()=>{
  for(const role of ['admin','client'])for(const enabled of [true,false]){
   const state={user:{id:1,role},company:2,view:'overview',data:{storefrontPilot:enabled}};
