@@ -10,28 +10,51 @@
  <script type="module" src="/delivery-tracking.js"></script>
 </head>
 <body>
- <main class="tracking-shell">
-  <header class="tracking-brand"><img src="/assets/omnigo-logo.png" alt="Omnigo Global" width="136" height="90"><span>Teslimat takibi</span></header>
-  <section class="tracking-card" aria-labelledby="tracking-title">
-   <p class="tracking-eyebrow">OMNIGO GLOBAL</p>
-   <h1 id="tracking-title">Teslimatınızın durumunu öğrenin.</h1>
-   <p class="tracking-intro">Teslimat evrağınızda bulunan 8 haneli kodu girin.</p>
-   <form id="tracking-form" autocomplete="off">
-    <label for="delivery-code">Teslimat kodu</label>
-    <div class="tracking-controls">
-     <input id="delivery-code" name="code" type="text" inputmode="numeric" pattern="[0-9]{8}" minlength="8" maxlength="8" required autocomplete="off" spellcheck="false" aria-describedby="code-help">
-     <button type="submit">Teslimatı sorgula</button>
+ <div class="tracking-shell">
+  <header class="tracking-brand">
+   <a class="tracking-logo" href="https://omnigoglobal.com/" aria-label="Omnigo Global web sitesi"><img src="/assets/omnigo-logo.png" alt="Omnigo Global" width="148" height="100"></a>
+   <span class="tracking-header-title">TESLİMAT TAKİP MERKEZİ</span>
+   <a class="tracking-home" href="https://omnigoglobal.com/">Web sitemiz <span aria-hidden="true">↗</span></a>
+  </header>
+  <main class="tracking-workspace">
+   <section class="tracking-story" aria-labelledby="tracking-title">
+    <p class="tracking-eyebrow"><span></span> TESLİMATINIZA ÖZEL</p>
+    <h1 id="tracking-title">Teslimatınızın durumu,<br><em>tek bir kodla.</em></h1>
+    <p class="tracking-intro">Teslimat evrağınızdaki kodu girin, güncel durumu kolayca görüntüleyin.</p>
+    <div class="tracking-route" aria-hidden="true">
+     <svg viewBox="0 0 500 160" fill="none">
+      <path class="tracking-route-shadow" d="M47 104H164C200 104 190 45 226 45H304C340 45 330 104 366 104H453"/>
+      <path class="tracking-route-line" d="M47 104H164C200 104 190 45 226 45H304C340 45 330 104 366 104H453"/>
+      <circle cx="47" cy="104" r="23"/><circle cx="453" cy="104" r="23"/>
+      <path d="m36 99 11-6 11 6v12l-11 6-11-6V99Zm0 0 11 6 11-6m-11 6v12m-5-21 11 6m401 2 7 7 14-14"/>
+      <rect x="230" y="22" width="67" height="45" rx="10" class="tracking-route-vehicle"/>
+      <path d="M243 51V35h21v16m0-12h10l8 9v7h-5m-29 0h22m-27-4h5m16-3h18m-12-9v9"/><circle cx="252" cy="55" r="4"/><circle cx="273" cy="55" r="4"/>
+     </svg>
+     <div class="tracking-route-labels"><span>Hazırlık</span><span>Sevkiyat</span><span>Teslimat</span></div>
     </div>
-    <p id="code-help" class="tracking-help">Baştaki sıfırlar dahil, evraktaki kodun tamamını yazın.</p>
+    <div class="tracking-note"><span class="tracking-note-icon" aria-hidden="true">✓</span><p>Her teslimata özel kod.<br><strong>Alıcı bilgileri paylaşılmadan sorgulama.</strong></p></div>
+   </section>
+   <section class="tracking-card" aria-labelledby="tracking-form-title">
+    <div class="tracking-card-mark" aria-hidden="true"><svg viewBox="0 0 32 32" fill="none"><path d="m5 10 11-6 11 6v13l-11 6-11-6V10Zm0 0 11 6 11-6m-11 6v13m-5-22 11 6"/></svg></div>
+    <p class="tracking-eyebrow">KOD İLE SORGULAMA</p>
+    <h2 id="tracking-form-title">Teslimatınız nerede?</h2>
+    <p class="tracking-card-intro">Bilgilerinize tek adımda ulaşın.</p>
+   <form id="tracking-form" autocomplete="off">
+    <label for="delivery-code">8 haneli teslimat kodu</label>
+     <input id="delivery-code" name="code" type="text" inputmode="numeric" pattern="[0-9]{8}" minlength="8" maxlength="8" required autocomplete="off" spellcheck="false" aria-describedby="code-help">
+    <p id="code-help" class="tracking-help">Baştaki sıfırlar dahil kodun tamamını yazın.</p>
+    <button type="submit">Teslimatı sorgula <span aria-hidden="true">→</span></button>
    </form>
    <p id="tracking-feedback" role="status" aria-live="polite"></p>
    <section id="tracking-result" class="tracking-result" aria-label="Teslimat durumu" hidden>
-    <p class="tracking-help">TESLİMAT KODU <strong id="result-code"></strong></p>
-    <h2 id="result-status"></h2>
-    <p class="tracking-help">Durum, sisteme ulaşan son teslimat kayıtlarına göre gösterilir.</p>
+    <p class="tracking-result-label">TESLİMAT KODU <strong id="result-code"></strong></p>
+    <h3 id="result-status"></h3>
+    <p class="tracking-help">Sisteme ulaşan son teslimat kayıtlarına göre gösterilir.</p>
    </section>
-  </section>
-  <footer>Omnigo Global · E-Ticaret Operasyon ve Danışmanlık</footer>
- </main>
+   <details class="tracking-code-help"><summary>Kodumu nereden bulabilirim?</summary><p>PDF veya Excel teslimat evrağınızın “Teslimat Kodu” satırında bulabilirsiniz.</p></details>
+   </section>
+  </main>
+  <footer><strong>OMNIGO GLOBAL</strong><span>E-Ticaret Operasyon ve Danışmanlık</span><span>Teslimat Takip Merkezi</span></footer>
+ </div>
 </body>
 </html>
