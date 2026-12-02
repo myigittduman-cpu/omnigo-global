@@ -1,0 +1,48 @@
+<?php
+declare(strict_types=1);
+namespace Omnigo;
+
+/** Yeni başvurular için Authorization Code + PKCE; kullanıcı şifresi alınmaz. */
+final class ParasutGateway
+{
+    public const ISSUER='https://id-staging.parasut.com/realms/parasut/protocol/openid-connect';
+    public function __construct(private CommerceTransport $http){}
+    public static function authorization(array $config,string $redirect,string $state,string $verifier):string
+    {
+        if(($config['mode']??'')!=='test')Http::fail(409,'Paraşüt canlı bağlantısı kapalı.');
+        $challenge=rtrim(strtr(base64_encode(hash('sha256',$verifier,true)),'+/','-_'),'=');
+        return self::ISSUER.'/auth?'.http_build_query(['client_id'=>$config['clientId'],'redirect_uri'=>$redirect,'response_type'=>'code','scope'=>'openid offline_access','state'=>$state,'code_challenge'=>$challenge,'code_challenge_method'=>'S256','kc_idp_hint'=>'parasut'],'','&',PHP_QUERY_RFC3986);
+    }
+    public function token(array $config,array $grant):array
+    {
+        if(($config['mode']??'')!=='test')throw new CommerceFailure('Paraşüt canlı bağlantısı kapalı.');
+        $r=CommerceTransport::accept($this->http->send('POST',self::ISSUER.'/token',['Content-Type: application/x-www-form-urlencoded'],http_build_query(['client_id'=>$config['clientId'],'client_secret'=>$config['clientSecret'],...$grant],'','&',PHP_QUERY_RFC3986)));
+        foreach(['access_token','refresh_token'] as $field)if(!is_string($r[$field]??null)||$r[$field]===''||strlen($r[$field])>16384||preg_match('/[\x00-\x20\x7f]/',$r[$field]))throw new CommerceFailure('Paraşüt yetki yanıtı doğrulanamadı.');
+        if(strcasecmp((string)($r['token_type']??''),'Bearer')!==0||!is_int($r['expires_in']??null)||$r['expires_in']<1||!is_int($r['refresh_expires_in']??null)||$r['refresh_expires_in']<1)throw new CommerceFailure('Paraşüt yetki süresi doğrulanamadı.');
+        return ['accessToken'=>$r['access_token'],'refreshToken'=>$r['refresh_token'],'expiresAt'=>time()+$r['expires_in'],'refreshExpiresAt'=>time()+$r['refresh_expires_in']];
+    }
+    public function scope(array $config):void
+    {
+        $r=CommerceTransport::accept($this->http->send('GET','https://api.parasut.com/v4/me?include=companies',['Authorization: Bearer '.$config['accessToken']]));
+        $companies=$r['data']['relationships']['companies']['data']??[];
+        if(!is_array($companies)||!in_array($config['companyId'],array_map(static fn($c)=>(string)($c['id']??''),$companies),true))throw new CommerceFailure('Paraşüt yetkisi seçilen firmayla eşleşmiyor.');
+    }
+    public function invoice(array $config,array $document,string $uuid):array
+    {
+        if(($config['mode']??'')!=='test')throw new CommerceFailure('Paraşüt canlı fatura aktarımı kapalı.');
+        $this->scope($config);$base='https://api.parasut.com/v4/'.$config['companyId'].'/sales_invoices';$headers=['Authorization: Bearer '.$config['accessToken'],'Content-Type: application/vnd.api+json'];
+        $existing=$this->http->send('GET',$base.'/find_by_external_reference_key?'.http_build_query(['external_reference_key'=>$uuid]),$headers);
+        if($existing['status']===200)return $this->invoiceResult($existing['body']);
+        if($existing['status']!==404)CommerceTransport::accept($existing);
+        $document['data']['relationships']['external_reference_key']=['data'=>['type'=>'external_reference_keys','attributes'=>['key'=>$uuid]]];
+        $r=$this->http->send('POST',$base,$headers,CommerceTransport::json($document));
+        // Ağ kesilmesi veya eşzamanlı istek sonrasında yalnız aynı UUID ile sorgulanır.
+        if($r['status']===422){$found=$this->http->send('GET',$base.'/find_by_external_reference_key?'.http_build_query(['external_reference_key'=>$uuid]),$headers);if($found['status']===200)return $this->invoiceResult($found['body']);}
+        return $this->invoiceResult(CommerceTransport::accept($r,[201]));
+    }
+    private function invoiceResult(array $response):array
+    {
+        $id=$response['data']['id']??null;if(!is_string($id)||!preg_match('/^[0-9]{1,24}$/D',$id)||($response['data']['type']??'')!=='sales_invoices')throw new CommerceFailure('Paraşüt fatura kaydı doğrulanamadı.');
+        return ['remoteId'=>$id,'testMode'=>true,'legalized'=>false,'message'=>'Test satış kaydı oluşturuldu; e-Fatura/e-Arşiv resmileştirmesi yapılmadı.'];
+    }
+}

@@ -13,6 +13,8 @@ final class Application
     }
     public function handle(string $path, string $method): never
     {
+        if(CommerceRoutes::callbackPath($path)&&(bool)($this->config['commerce']['enabled']??false))
+            (new CommerceRoutes($this->db,$this->security,$this->config))->callback($path,$method);
         Http::protect($this->config);
         StoreReviewPolicy::protect($this->config, $path, $method);
         if ($path==='/api/mobile-push/refresh' && $method==='POST') {
@@ -103,6 +105,7 @@ final class Application
         (new InventoryRoutes($this->db,$this->security))->handle($path,$method,$user);
         (new StorefrontRoutes($this->db,$this->security))->handle($path,$method,$user);
         (new WebsiteRoutes($this->db,$this->security))->handle($path,$method,$user);
+        (new CommerceRoutes($this->db,$this->security,$this->config))->handle($path,$method,$user);
         (new ReturnRequestRoutes($this->db,$this->security))->handle($path,$method,$user);
         (new DeliveryRoutes($this->db,$this->security))->handle($path,$method,$user);
         (new FileCenterRoutes($this->db,$this->security))->handle($path,$method,$user);
