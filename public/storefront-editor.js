@@ -9,6 +9,7 @@ import {storefrontEditorContent} from './storefront-editor-view.js';
 import {bindStorefrontMedia} from './storefront-media.js';
 import {bindSiteSectionDrag} from './storefront-sections.js';
 import {bindStorefrontShopEditor} from './storefront-shop-editor.js';
+import {prepareStorefrontWeb} from './storefront-web-link.js';
 export function openStorefrontEditor(data,{company,current,onSaved}){
  const site=data.site,meta=new Map(data.products.map(p=>[p.key,p])),previewData={...data};let version=data.version,dialog,fields,preview,media,shopEditor,busy=false,query='',page=0,searchSequence=0;
  let products=site.products.map(p=>({key:p.key,price:displayMoneyAmount(p.priceCents),imageKey:p.imageKey??null}));
@@ -55,6 +56,7 @@ export function openStorefrontEditor(data,{company,current,onSaved}){
   if(button.dataset.siteMove||button.dataset.siteRemove)preview.update();
   if(button.hasAttribute('data-site-close')){if(await guard.canLeave())dialog.close();}
   if(button.hasAttribute('data-site-save')){busy=true;button.disabled=true;try{await guard.save();}catch(e){error(e.message);}finally{busy=false;button.disabled=false;}}
+  if(button.hasAttribute('data-site-web-open')){busy=true;button.disabled=true;let target;try{target=prepareStorefrontWeb(company);if(!await guard.save()){target.close();return;}if(valid())await target.open();else target.close();}catch(e){target?.close();if(valid())error(e.message);}finally{busy=false;if(button.isConnected)button.disabled=false;}}
  },{signal:lifecycle.signal});
  bindMoneyInputs(dialog);paintSections();paintSelected();media=bindStorefrontMedia(dialog,{data,company,current:valid,signal:lifecycle.signal,onChange:()=>preview?.update(),onError:error});shopEditor=bindStorefrontShopEditor(dialog.querySelector('[data-site-shop-fields]'),{data,company,urls:media.urls,getProducts:()=>products.map(p=>({...meta.get(p.key),key:p.key})),current:valid,signal:lifecycle.signal,onChange:()=>preview?.update(),onError:error,onLayoutChange:layout=>{if(layout==='showcase'&&!enabled.has('campaigns')&&!enabled.has('looks')){for(const key of ['campaigns','looks','featured','brands','showroom'])enabled.add(key);order=Object.keys(siteSections);paintSections();}}});guard.accept();previewData.media=media.urls;preview=bindStorefrontEditorPreview(dialog,{data:previewData,company,read,metadata:meta,current:valid,signal:lifecycle.signal});bindSiteSectionDrag(dialog.querySelector('[data-site-sections]'),{read:()=>order,write:value=>{order=value;paintSections();preview.update();},current:()=>valid()&&!busy&&!media.isBusy()&&!shopEditor.isBusy(),signal:lifecycle.signal});void search();return dialog;
 }

@@ -1,0 +1,10 @@
+/* Yalnız E-Ticaret Sitesi kısayolu; komşu menülerin konumu ve ölçüsü değişmez. */
+html body #workspace-directory.workspace-directory .workspace-directory-links .workspace-menu-link[data-nav="storefront"]{position:relative;isolation:isolate;z-index:1;color:var(--gold,#d7b873);background:linear-gradient(115deg,#d7b87310,#e9cd8a24,#d7b8730b);border:1px solid #d7b87388;border-radius:7px;box-shadow:inset 0 0 0 1px #ffe4a414,0 0 12px #d7b87310;transition:transform 180ms ease,box-shadow 180ms ease,border-color 180ms ease;transform:translateY(0)}
+html body #workspace-directory.workspace-directory .workspace-directory-links .workspace-menu-link[data-nav="storefront"]::after{display:block;content:'';position:absolute;inset:1px;z-index:-1;border-radius:6px;pointer-events:none;background:linear-gradient(110deg,transparent 30%,#ffe4a43d 49%,transparent 68%);background-size:300% 100%;animation:storefront-entry-sheen 7.5s ease-in-out infinite}
+html body #workspace-directory.workspace-directory .workspace-directory-links .workspace-menu-link[data-nav="storefront"] .workspace-menu-icon{color:var(--gold,#d7b873)}
+@media(hover:hover) and (pointer:fine){html body #workspace-directory.workspace-directory .workspace-directory-links .workspace-menu-link[data-nav="storefront"]:is(:hover,:focus-visible){z-index:3;transform:translateY(-2px);border-color:#f2d89c;box-shadow:inset 0 0 0 1px #ffe4a424,0 6px 15px #0004,0 0 15px #d7b8732b}}
+@keyframes storefront-entry-sheen{0%,25%{background-position:150% 0}75%,100%{background-position:-150% 0}}
+@media(prefers-reduced-motion:reduce){html body #workspace-directory.workspace-directory .workspace-directory-links .workspace-menu-link[data-nav="storefront"]{transition:none!important;transform:none!important}html body #workspace-directory.workspace-directory .workspace-directory-links .workspace-menu-link[data-nav="storefront"]::after{animation:none!important;background:#d7b87310}}
+
+/* Yükselme sırasında üst kenar ve parıltı kesilmez; satır ölçüsü değişmez. */
+#workspace-directory .workspace-directory-links:has(>.workspace-menu-link[data-nav="storefront"]){overflow-clip-margin:12px}

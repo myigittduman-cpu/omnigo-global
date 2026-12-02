@@ -8,6 +8,12 @@ pub async fn desktop_action(app: AppHandle, window: WebviewWindow, action: Strin
     }
     match action.as_str() {
         "open_website" => { crate::website::open()?; },
+        value if value.starts_with("storefront_preview:") => {
+            if app.config().identifier != "com.omnigoglobal.admin" { return Err("Site önizlemesi yalnız yönetici uygulamasında açılabilir.".into()); }
+            let company = value.strip_prefix("storefront_preview:").and_then(|v| v.parse::<u32>().ok())
+                .ok_or("Mağaza seçimi geçersiz.")?;
+            crate::website::open_storefront(company)?;
+        },
         "check_updates" => {
             tauri::async_runtime::spawn_blocking(move || crate::updates::run_check(&app, true))
                 .await.map_err(|_| "Güncelleme kontrolü tamamlanamadı.")?;

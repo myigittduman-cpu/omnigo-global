@@ -2,6 +2,7 @@
 @import url('./workspace-focus-navigation.css');
 @import url('./workspace-mobile-menu.css');
 @import url('./workspace-menu-layout.css');
+@import url('./workspace-storefront-entry.css');
 /* Shared desktop shell. Existing mobile navigation keeps its own layout. */
 .workspace-navigation-slot{display:none}
 .workspace-navigation-header{display:contents}

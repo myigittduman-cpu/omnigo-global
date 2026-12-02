@@ -3,7 +3,7 @@ export function mountStorefrontFrame(canvas,{company,data,editing=false,signal,c
  const stage=document.createElement('div'),frame=document.createElement('iframe');stage.className='site-frame-stage';frame.className='site-frame';frame.title='E-Ticaret sitesi önizlemesi';
  frame.src='/api/storefront/frame?company='+company;stage.append(frame);canvas.replaceChildren(stage);
  let loaded=false,mode='desktop',scale=1,value=data,cartCount=0,busy=false,cart=[],feedback='';
- const layout=()=>{const width=mode==='mobile'?390:1280;scale=Math.min(1,Math.max(1,canvas.clientWidth-2)/width);const visible=Math.max(200,canvas.clientHeight-2);frame.style.width=width+'px';frame.style.height=Math.ceil(visible/scale)+'px';frame.style.transform='scale('+scale+')';stage.style.width=width*scale+'px';stage.style.height=visible+'px';};
+ const layout=()=>{const fluid=mode==='browser',width=fluid?Math.max(1,canvas.clientWidth):mode==='mobile'?390:1280;scale=fluid?1:Math.min(1,Math.max(1,canvas.clientWidth-2)/width);const visible=Math.max(200,canvas.clientHeight-(fluid?0:2));frame.style.width=width+'px';frame.style.height=Math.ceil(visible/scale)+'px';frame.style.transform='scale('+scale+')';stage.style.width=width*scale+'px';stage.style.height=visible+'px';};
  const send=()=>{if(!loaded||!current())return;frame.contentWindow.postMessage({type:'omnigo-site-render',data:value,editing,cartCount,busy,cart,feedback,font:getComputedStyle(document.body).fontFamily},location.origin);};
  frame.addEventListener('load',()=>{loaded=true;send();},{signal});
  const message=event=>{

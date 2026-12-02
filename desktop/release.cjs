@@ -27,7 +27,7 @@ async function build(channel, name, filename) {
   fs.copyFileSync(`${source}.sig`, path.join(output, `${filename}.sig`));
   const hostname = channel === 'admin' ? 'yonetim' : 'portal';
   fs.writeFileSync(path.join(folder, 'latest.json'), JSON.stringify({
-    version, notes: 'Oturumumu açık tut seçimi otomatik kaydedilir. Kalıcı oturum açılışta sürdürülür ve Windows işlemi sonlandırıldığında güvenli oturum kaydı korunur.',
+    version, notes: 'Kaydedilen e-ticaret sitesi yöneticiye özel web önizlemesinde tarayıcıdan açılabilir. Mevcut oturum, mağaza ayarları ve bağlantılar korunur.',
     pub_date: new Date().toISOString(),
     platforms: { 'windows-x86_64': { signature, url: `https://${hostname}.omnigoglobal.com/updates/${channel}/${releaseName}` } }
   }, null, 2));
