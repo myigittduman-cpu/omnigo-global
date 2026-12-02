@@ -32,8 +32,13 @@ final class CommerceWorker
                     if(($c['expiresAt']??0)<time()+45){$c=$this->refresh($gateway,$c,$row);$refreshed=true;}
                     if(($p['source']??'')==='marketplace'){$fresh=CommerceInvoice::source($this->db,$company,$p['orderId']);if(!hash_equals($p['sourceHash'],$fresh['hash']))throw new CommerceFailure('Kaynak sipariş değişti; fatura önizlemesini yeniden hazırlayın.');}
                     if(($p['source']??'')==='website'){$fresh=CommerceInvoice::websiteSource($this->db,$this->cipher,$company,$p['paymentJob']);if(!hash_equals($p['sourceHash'],$fresh['hash']))throw new CommerceFailure('Kaynak site ödemesi değişti; fatura önizlemesini yenileyin.');}
-                    try{$result=$gateway->invoice($c,$p['document'],CommerceInvoice::uuid($row['job_key']));}
-                    catch(CommerceFailure $error){if($error->status!==401||$refreshed)throw $error;$c=$this->refresh($gateway,$c,$row);$result=$gateway->invoice($c,$p['document'],CommerceInvoice::uuid($row['job_key']));}
+                    $operation=match($row['operation']){
+                        'inventory_read'=>fn(array $configuration)=>(new ParasutInventory($this->http))->read($configuration,$p['productId'],$p['warehouseId']),
+                        'invoice'=>fn(array $configuration)=>$gateway->invoice($configuration,$p['document'],CommerceInvoice::uuid($row['job_key'])),
+                        default=>throw new CommerceFailure('Paraşüt işlemi desteklenmiyor.'),
+                    };
+                    try{$result=$operation($c);}
+                    catch(CommerceFailure $error){if($error->status!==401||$refreshed)throw $error;$c=$this->refresh($gateway,$c,$row);$result=$operation($c);}
                 }
             }else throw new CommerceFailure('Aktarım işlemi desteklenmiyor.');
             $this->queue->complete($row,$result);

@@ -38,6 +38,12 @@ final class CommerceRoutes
         if($path==='/api/commerce/jobs'&&$method==='GET')Http::json($this->queue->read($company,Validation::text($_GET['key']??null,'Aktarım',32)));
         if($path==='/api/commerce/oauth/start'&&$method==='POST')Http::json($oauth->start($company,$user));
         if($path==='/api/commerce/oauth/complete'&&$method==='POST')Http::json($oauth->finish($company,$user,$input),202);
+        if($path==='/api/commerce/parasut/inventory'&&$method==='POST'){
+            if(!$connections->summary($company,'parasut')['authorized'])Http::fail(409,'Önce Paraşüt test hesabını yetkilendirin.');
+            $payload=['productId'=>ParasutInventory::id($input['productId']??null),'warehouseId'=>ParasutInventory::id($input['warehouseId']??null)];
+            $key=Validation::text($input['requestKey']??null,'İşlem kimliği',64);
+            Http::json($this->queue->enqueue($company,'parasut','inventory_read',$key,$payload),202);
+        }
         if($path==='/api/commerce/checkout'&&$method==='POST'){
             $provider=Validation::choice($input['provider']??null,['paytr','iyzico']);$order=CommerceCheckout::website($this->db,$company,$input);$order['ip']=CommerceCheckout::ip($_SERVER['REMOTE_ADDR']??'');
             Http::json($this->queue->enqueue($company,$provider,'checkout',Validation::text($input['requestKey']??null,'İşlem kimliği',64),$order),202);

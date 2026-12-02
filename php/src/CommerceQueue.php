@@ -5,7 +5,7 @@ namespace Omnigo;
 /** Şifreli iş kuyruğu; sağlayıcı/mağaza başına tek iş, süreli kilit ve sınırlı geri bekleme. */
 final class CommerceQueue
 {
-    private const OPERATIONS=['paytr'=>['checkout'],'iyzico'=>['checkout','retrieve'],'parasut'=>['oauth','invoice']];
+    private const OPERATIONS=['paytr'=>['checkout'],'iyzico'=>['checkout','retrieve'],'parasut'=>['oauth','invoice','inventory_read']];
     public function __construct(private Database $db,private DeliveryCipher $cipher,private ?\Closure $clock=null){}
     private function now():int{return $this->clock?($this->clock)():time();}
     public function enqueue(int $company,string $provider,string $operation,string $requestKey,array $payload):array

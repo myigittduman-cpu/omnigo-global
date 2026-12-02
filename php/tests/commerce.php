@@ -93,4 +93,29 @@ $tests['PayTR ilk yanıt kaybolsa da doğrulanmış bildirim kaybolmaz']=functio
 $tests['Yoğun mağaza kuyruğu diğer mağazayı bekletmez ve dört deneme sınırı aşılmaz']=function(){
  [$db,$cipher]=fixture();$c=new CommerceConnections($db,$cipher);foreach([2,3] as $company)$c->write($company,'paytr',configurations()['paytr'],1);$q=new CommerceQueue($db,$cipher);$q->enqueue(2,'paytr','checkout',hash('sha256','active'),order());$active=$q->claim();for($i=0;$i<35;$i++)$q->enqueue(2,'paytr','checkout',hash('sha256','queued:'.$i),order());$q->enqueue(3,'paytr','checkout',hash('sha256','other'),order());$other=$q->claim();check((int)$other['company_id']===3,'Yoğun mağaza diğer mağazayı engelledi.');$q->complete($other,[]);$db->run('UPDATE commerce_jobs SET attempts=4,lease_until=0,created=0 WHERE job_key=?',[$active['job_key']]);$q->claim();check($q->read(2,$active['job_key'])['state']==='held','Süresi dolan dördüncü deneme tekrar gönderildi.');
 };
+$tests['Paraşüt stok işi yalnız seçilen depoyu okur ve eksik kaydı sıfır saymaz']=function(){
+ [$db,$cipher]=fixture();
+ (new CommerceConnections($db,$cipher))->write(2,'parasut',configurations()['parasut'],1);
+ $queue=new CommerceQueue($db,$cipher);
+ $row=static fn(string $warehouse,string $stock)=>['attributes'=>['stock_count'=>$stock],'relationships'=>[
+     'product'=>['data'=>['id'=>'8']],'warehouse'=>['data'=>['id'=>$warehouse]],
+ ]];
+ $http=new CommerceTransport(function($method,$url,$headers,$body)use($row){
+     check($method==='GET'&&$body===null);
+     if(str_contains($url,'/me?'))return response(['data'=>['relationships'=>['companies'=>['data'=>[['id'=>'42']]]]]]);
+     check(str_starts_with($url,'https://api.parasut.com/v4/42/product/8/inventory_levels?'));
+     parse_str(parse_url($url,PHP_URL_QUERY),$query);
+     $rows=$query['page']['number']==='1'?[$row('11','53.0')]:[$row('12','0.0')];
+     return response(['data'=>$rows,'meta'=>['total_pages'=>2]]);
+ });
+ $worker=new CommerceWorker($db,$cipher,$http,'https://portal.example.test');
+ foreach(['12','13'] as $warehouse){
+     $job=$queue->enqueue(2,'parasut','inventory_read',hash('sha256',$warehouse),['productId'=>'8','warehouseId'=>$warehouse]);
+     check($worker->run());
+     $saved=$queue->read(2,$job['key']);
+     if($warehouse==='12')check($saved['state']==='completed'&&$saved['result']['quantity']===0);
+     else check($saved['state']==='failed'&&$saved['result']===[]);
+ }
+ check((int)$db->one('SELECT COUNT(*) AS total FROM records')['total']===0);
+};
 foreach($tests as $name=>$test){$test();echo "Geçti: $name\n";}echo count($tests)." ödeme/muhasebe senaryosu geçti; dış servise bağlantı kurulmadı.\n";
