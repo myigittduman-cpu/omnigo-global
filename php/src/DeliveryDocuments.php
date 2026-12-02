@@ -25,6 +25,7 @@ final class DeliveryDocuments
                 if($value['issues'])Http::fail(422,'Eksik teslimat bilgilerini pazaryerinde tamamlayıp aktarımı bekleyin.');
                 $orders[]=$document;
             }
+            $orders=(new DeliveryTrackingCodes($this->db))->attach($company,$orders);
             $created=gmdate('c');$value=['city'=>$city,'deliveryDate'=>$date,'created'=>$created,'orders'=>$orders];
             $payload=$this->cipher->seal($company,'document:'.$request,$value);
             $this->db->run('INSERT INTO delivery_documents(company_id,request_id,request_hash,city,delivery_date,order_count,payload,created_by,created) VALUES(?,?,?,?,?,?,?,?,?)',[$company,$request,$hash,$city,$date,count($orders),$payload,$user,$created]);$id=$this->db->insertId();
@@ -62,6 +63,7 @@ final class DeliveryDocuments
             }
             if(($operational['approvedReturnLines']??[])!==($order['approvedReturnLines']??[]))Http::fail(409,'Evraktaki ürünlerin iade durumu değişti. Güncel teslimat listesinden evrağı yeniden hazırlayın.');
         }
+        $value['orders']=(new DeliveryTrackingCodes($this->db))->attach((int)$row['company_id'],$value['orders']);
         return $value;
     }
     private function visibleArchive(int $company,int $page): array

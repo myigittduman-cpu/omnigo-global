@@ -2,7 +2,7 @@
 declare(strict_types=1);
 namespace Omnigo;
 
-/** Read a current, tenant-scoped PDF/Excel snapshot without changing order state. */
+/** Mağaza kapsamındaki çıktı için kalıcı takip kodu ayrılır; sipariş durumu değiştirilmez. */
 final class DeliverySelection
 {
     public function __construct(private Database $db, private DeliveryRepository $orders) {}
@@ -31,6 +31,7 @@ final class DeliverySelection
                 }
             }
             $items=DeliveryDispatchScope::exportOrders($items);
+            $items=(new DeliveryTrackingCodes($this->db))->attach($company,$items);
             usort($items,fn($a,$b)=>(strtotime($b['createdAt']??'')?:0)<=>(strtotime($a['createdAt']??'')?:0));
             return ['companyId'=>$company,'sender'=>DeliverySender::forCompany($this->db,$company),
                 'city'=>$cities!==null?implode(', ',$cities):($city==='all'?'Tüm Şehirler':$city),

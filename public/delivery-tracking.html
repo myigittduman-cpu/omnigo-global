@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="tr">
+<head>
+ <meta charset="utf-8">
+ <meta name="viewport" content="width=device-width, initial-scale=1">
+ <meta name="robots" content="noindex, nofollow">
+ <meta name="referrer" content="no-referrer">
+ <title>Teslimat Takibi · Omnigo Global</title>
+ <link rel="stylesheet" href="/delivery-tracking.css">
+ <script type="module" src="/delivery-tracking.js"></script>
+</head>
+<body>
+ <main class="tracking-shell">
+  <header class="tracking-brand"><img src="/assets/omnigo-logo.png" alt="Omnigo Global" width="136" height="90"><span>Teslimat takibi</span></header>
+  <section class="tracking-card" aria-labelledby="tracking-title">
+   <p class="tracking-eyebrow">OMNIGO GLOBAL</p>
+   <h1 id="tracking-title">Teslimatınızın durumunu öğrenin.</h1>
+   <p class="tracking-intro">Teslimat evrağınızda bulunan 8 haneli kodu girin.</p>
+   <form id="tracking-form" autocomplete="off">
+    <label for="delivery-code">Teslimat kodu</label>
+    <div class="tracking-controls">
+     <input id="delivery-code" name="code" type="text" inputmode="numeric" pattern="[0-9]{8}" minlength="8" maxlength="8" required autocomplete="off" spellcheck="false" aria-describedby="code-help">
+     <button type="submit">Teslimatı sorgula</button>
+    </div>
+    <p id="code-help" class="tracking-help">Baştaki sıfırlar dahil, evraktaki kodun tamamını yazın.</p>
+   </form>
+   <p id="tracking-feedback" role="status" aria-live="polite"></p>
+   <section id="tracking-result" class="tracking-result" aria-label="Teslimat durumu" hidden>
+    <p class="tracking-help">TESLİMAT KODU <strong id="result-code"></strong></p>
+    <h2 id="result-status"></h2>
+    <p class="tracking-help">Durum, sisteme ulaşan son teslimat kayıtlarına göre gösterilir.</p>
+   </section>
+  </section>
+  <footer>Omnigo Global · E-Ticaret Operasyon ve Danışmanlık</footer>
+ </main>
+</body>
+</html>

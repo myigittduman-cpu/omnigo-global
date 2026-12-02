@@ -68,6 +68,7 @@ final class Application
             (new PasswordRecovery($this->db,$this->config))->complete(Http::body());
             Http::json(['message'=>'Şifreniz yenilendi. Yeni şifrenizle giriş yapabilirsiniz.']);
         }
+        (new DeliveryTrackingRoutes($this->db,$this->security))->publicHandle($path,$method);
         (new WebsiteRoutes($this->db,$this->security))->publicHandle($path,$method);
         $user = $this->security->user();
         if ($method!=='GET') $this->security->csrf($user);

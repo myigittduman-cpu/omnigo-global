@@ -1,0 +1,31 @@
+:root{color-scheme:dark;font-family:"Segoe UI",Arial,sans-serif;font-size:14px;color:#e8edf5;background:#06172e}
+*{box-sizing:border-box}
+body{margin:0;min-width:280px;background:radial-gradient(ellipse at 85% 0%,#153a64 0,transparent 65%),#06172e;min-height:100vh}
+.tracking-shell{max-width:800px;padding:32px 24px;margin:auto}
+.tracking-brand{display:flex;align-items:center;justify-content:space-between;gap:20px;margin-bottom:32px;color:#d7b873}
+.tracking-brand img{object-fit:contain}
+.tracking-brand span{border-left:1px solid #365879;padding-left:20px}
+.tracking-card{padding:36px;background:#102f55;border:1px solid #365879;border-radius:16px}
+.tracking-eyebrow{margin:0 0 16px;color:#d7b873;letter-spacing:.14em;font-size:12px;font-weight:600}
+h1{font-size:clamp(24px,4vw,32px);line-height:1.3;margin:0 0 14px;font-weight:600}
+.tracking-intro{color:#c1cddd;line-height:1.6;margin:0 0 28px}
+label{display:block;margin-bottom:10px;font-weight:600}
+.tracking-controls{display:flex;gap:12px;align-items:stretch}
+input,button{font:inherit;min-height:48px;border-radius:7px}
+input{flex:1;min-width:0;border:1px solid #365879;background:#06172e;color:#fff;padding:10px 14px;font-size:20px;letter-spacing:.1em;font-variant-numeric:tabular-nums}
+button{padding:10px 20px;border:1px solid #d7b873;background:#d7b873;color:#06172e;font-weight:600;cursor:pointer;white-space:nowrap}
+button:hover{background:#f2d89c}
+button:disabled{opacity:.65;cursor:wait}
+input:focus-visible,button:focus-visible{outline:2px solid #f2d89c;outline-offset:3px}
+.tracking-help{font-size:12px;line-height:1.7;color:#c1cddd;margin:12px 0 0}
+#tracking-feedback{line-height:1.6;margin:16px 0 0}
+#tracking-feedback:empty{display:none}
+.tracking-result{margin-top:24px;border:1px solid #d7b873;border-radius:10px;background:#153a64;padding:20px}
+.tracking-result .tracking-help:first-child{margin-top:0}
+#result-code{color:#f2d89c;letter-spacing:.08em;margin-left:12px;font-variant-numeric:tabular-nums}
+.tracking-result h2{font-size:20px;line-height:1.5;color:#f2d89c;margin:12px 0 0}
+.tracking-result[data-status="delivered"]{border-color:#77ca9f}
+.tracking-result[data-status="delivered"] h2{color:#a0e7bc}
+footer{font-size:12px;line-height:1.7;color:#acbed1;text-align:center;padding:24px 0}
+[hidden]{display:none!important}
+@media(max-width:520px){.tracking-shell{padding:20px 16px}.tracking-card{padding:24px 20px}.tracking-brand{margin-bottom:20px}.tracking-brand img{width:110px;height:76px}.tracking-controls{flex-direction:column}input{font-size:20px;width:100%}button{width:100%;font-size:16px}.tracking-brand span{padding-left:14px}}

@@ -1,0 +1,41 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {request as httpRequest} from 'node:http';
+import {startDeliveryTrackingFixture} from './support/delivery-tracking-fixture.mjs';
+
+test('Takip HTTP: iki portal, oturumsuz izinli alanlar, yöntem, kaynak ve boyut sınırları',async()=>{
+ const f=await startDeliveryTrackingFixture();try{
+  for(const role of ['admin','client']){
+   await f.configure(role);
+   const response=await f.request('/delivery-tracking',{method:'POST',body:{code:'00123456'}});
+   assert.equal(response.status,200,await response.clone().text());
+   const value=await response.json();assert.deepEqual(Object.keys(value),['code','status','statusLabel','checkedAt']);
+   assert.equal(value.code,'00123456');assert.equal(value.status,'pending');
+   assert.equal(response.headers.get('cache-control'),'no-store');
+   assert.ok(!JSON.stringify(value).includes('PRIVATE')&&!JSON.stringify(value).includes('Gizli'));
+  }
+  assert.equal((await f.request('/delivery-tracking?code=00123456')).status,405);
+  assert.equal((await f.request('/admin/delivery/pdf-data',{method:'POST',body:{}})).status,401);
+  for(const code of [12345678,'0012345','00123456\n','99999999'])assert.equal((await f.request('/delivery-tracking',{method:'POST',body:{code}})).status,404);
+  assert.equal((await f.request('/delivery-tracking',{method:'POST',body:{code:'00123456'},headers:{Origin:'https://evil.example.test'}})).status,403);
+  assert.equal((await f.request('/delivery-tracking',{method:'POST',body:{code:'00123456'},headers:{'Sec-Fetch-Site':'cross-site'}})).status,403);
+  assert.equal((await f.request('/delivery-tracking',{method:'POST',body:'x'.repeat(1025),raw:true})).status,413);
+  assert.equal((await f.request('/delivery-tracking',{method:'POST',body:'00123456',raw:true,headers:{'Content-Type':'text/plain'}})).status,415);
+  const wrongHost=await new Promise((resolve,reject)=>{
+   const request=httpRequest(f.base+'/api/delivery-tracking',{method:'POST',headers:{Host:'evil.example.test','Content-Type':'application/json'}},response=>{response.resume();response.on('end',()=>resolve(response.statusCode));});
+   request.on('error',reject);request.end(JSON.stringify({code:'00123456'}));
+  });assert.equal(wrongHost,403);
+ }finally{await f.close();}
+});
+
+test('Takip HTTP: kod tahminini sınırlayan IP bütçesi iki portalda ortak kalır',async()=>{
+ const f=await startDeliveryTrackingFixture();try{
+  for(let attempt=0;attempt<10;attempt++){
+   if(attempt===5)await f.configure('client');
+   assert.equal((await f.request('/delivery-tracking',{method:'POST',body:{code:'99999999'}})).status,404);
+  }
+  const response=await f.request('/delivery-tracking',{method:'POST',body:{code:'00123456'}});
+  assert.equal(response.status,429);assert.equal(response.headers.get('retry-after'),'900');
+  assert.match((await response.json()).error,/Çok fazla sorgulama/);
+ }finally{await f.close();}
+});

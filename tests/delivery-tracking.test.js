@@ -1,0 +1,51 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {deliveryFields} from '../public/delivery-fields.js';
+import {createDeliveryWorkbook} from '../public/delivery-workbook.js';
+import {Workbook} from '../public/vendor/report-xlsx-070.js';
+import {bindDeliveryTracking} from '../public/delivery-tracking.js';
+
+test('Evrak ve Excel aynı sekiz haneli kodu metin olarak korur',async()=>{
+ const order={provider:'n11',city:'Ankara',orderNumber:'ORDER-1',deliveryCode:'00123456',products:[{sku:'SKU',title:'Test ürünü',quantity:1}]};
+ assert.deepEqual(deliveryFields(order).at(-1),['Teslimat Kodu','00123456']);
+ const workbook=new Workbook();
+ const blob=await createDeliveryWorkbook({company:{name:'Örnek Mağaza'},city:'Ankara',orders:[order]},{});
+ await workbook.xlsx.load(await blob.arrayBuffer());
+ const sheet=workbook.getWorksheet('n11');let found=false;
+ sheet.eachRow(row=>row.eachCell(cell=>{if(cell.value==='00123456'){found=true;assert.equal(cell.numFmt,'@');}}));
+ assert.ok(found);
+ assert.ok(!deliveryFields({...order,deliveryCode:undefined}).some(([label])=>label==='Teslimat Kodu'));
+});
+
+function fixture(){
+ const handlers={},elements={};
+ const form={elements:{code:{value:'00123456'}},reportValidity:()=>true,
+  querySelector:()=>elements.button,addEventListener:(name,fn)=>{handlers[name]=fn;},
+  setAttribute(){},removeAttribute(){}};
+ for(const id of ['tracking-feedback','tracking-result','result-code','result-status'])elements[id]={textContent:'',hidden:true,dataset:{}};
+ elements.button={disabled:false};
+ return {elements,handlers,form,root:{querySelector:selector=>selector==='#tracking-form'?form:elements[selector.slice(1)]}};
+}
+
+test('Web takibi yalnız Enter/Ara gönderiminde çalışır, kodu URL veya oturuma yazmaz',async()=>{
+ const f=fixture();let calls=0;
+ bindDeliveryTracking(f.root,async(url,options)=>{
+  calls++;assert.equal(url,'/api/delivery-tracking');assert.equal(options.method,'POST');assert.equal(options.credentials,'omit');
+  assert.deepEqual(JSON.parse(options.body),{code:'00123456'});
+  return {ok:true,json:async()=>({code:'00123456',status:'delivered',statusLabel:'Teslim edildi'})};
+ });
+ assert.equal(calls,0);assert.deepEqual(Object.keys(f.handlers),['submit']);
+ await f.handlers.submit({preventDefault(){}});
+ assert.equal(calls,1);assert.equal(f.elements['result-code'].textContent,'00123456');
+ assert.equal(f.elements['result-status'].textContent,'Teslim edildi');assert.equal(f.elements['tracking-result'].hidden,false);
+ assert.equal(f.elements.button.disabled,false);
+});
+
+test('Hatalı kod ve başarısız sorgu eski teslimat sonucunu göstermez',async()=>{
+ const f=fixture();let calls=0;
+ bindDeliveryTracking(f.root,async()=>{calls++;return {ok:false,json:async()=>({error:'Teslimat kodu bulunamadı.'})};});
+ f.form.elements.code.value='123';await f.handlers.submit({preventDefault(){}});assert.equal(calls,0);
+ f.form.elements.code.value='00123456';await f.handlers.submit({preventDefault(){}});
+ assert.equal(f.elements['tracking-result'].hidden,true);assert.equal(f.elements['tracking-feedback'].textContent,'Teslimat kodu bulunamadı.');
+ assert.equal(f.elements.button.disabled,false);
+});

@@ -16,7 +16,8 @@ export function deliveryFields(order,sender={}){
   [i18nT('Şehir / Semt / PK'), [details.province||order.city,details.neighborhood,details.district||order.district,details.postalCode].map(text).filter(Boolean).join(' / ')],
   ['Ev/Cep Telefonu',text(details.phone||order.phone)],
   [i18nT('Sipariş Tarihi'),deliveryOrderDate(details.orderedAt||order.createdAt)],
-  [i18nT('Sipariş Numarası'),text(order.orderNumber)]
+  [i18nT('Sipariş Numarası'),text(order.orderNumber)],
+  ...(/^[0-9]{8}$/.test(order.deliveryCode||'')?[[i18nT('Teslimat Kodu'),order.deliveryCode]]:[])
  ];
 }
 export function deliveryProducts(order){

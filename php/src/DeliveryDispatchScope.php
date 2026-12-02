@@ -38,16 +38,23 @@ final class DeliveryDispatchScope
         return $label;
     }
 
+    public static function documentKey(array $order): string
+    {
+        $details=$order['details']??[];
+        return hash('sha256',json_encode([$order['provider'],$order['orderNumber']?:$order['externalId'],$order['city'],
+            ($details['recipientName']??'')?:$order['recipientName'],$details['deliveryAddress']??$order['address'],
+            $details['phone']??$order['phone'],$details['district']??$order['district']??'',
+            $details['neighborhood']??'',$details['postalCode']??''],JSON_THROW_ON_ERROR));
+    }
+
     public static function exportOrders(array $orders): array
     {
         $documents=[];
         foreach($orders as $order){
             $details=$order['details']??[];
-            $key=hash('sha256',json_encode([$order['provider'],$order['orderNumber'],$order['city'],
-                ($details['recipientName']??'')?:$order['recipientName'],$details['deliveryAddress']??$order['address'],
-                $details['phone']??$order['phone'],$details['district']??$order['district']??'',
-                $details['neighborhood']??'',$details['postalCode']??''],JSON_THROW_ON_ERROR));
+            $key=self::documentKey($order);
             if(isset($documents[$key])){
+                $documents[$key]['sourceOrderIds'][]=(int)$order['id'];
                 $documents[$key]['products']=[...$documents[$key]['products'],...$order['products']];
                 if(isset($order['shippingLabels']))$documents[$key]['shippingLabels']=array_merge($documents[$key]['shippingLabels']??[],$order['shippingLabels']);
                 if($documents[$key]['deliveryStatus']!==$order['deliveryStatus'])$documents[$key]['deliveryStatus']=DeliveryPlan::label('mixed');
@@ -55,7 +62,8 @@ final class DeliveryDispatchScope
             }
             $documents[$key]=[...array_intersect_key($order,array_flip(['id','provider','externalId','orderNumber','city','buyerName','recipientName','address','phone',
                 'district','createdAt','products','deliveryStatus','shippingLabels'])),
-                'details'=>array_intersect_key($details,array_flip(['recipientName','deliveryAddress','province','neighborhood','district','postalCode','phone','orderedAt']))];
+                'details'=>array_intersect_key($details,array_flip(['recipientName','deliveryAddress','province','neighborhood','district','postalCode','phone','orderedAt'])),
+                'sourceOrderIds'=>[(int)$order['id']]];
         }
         foreach($documents as &$document){
             if(isset($document['shippingLabels']))$document['shippingLabels']=DeliveryShippingLabels::merge($document['shippingLabels']);
