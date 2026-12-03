@@ -20,7 +20,7 @@ export function stockCardsView(model){
  else if(model.section==='categories')content=model.categoryError?contentError(model.categoryError):model.categoryOptions?managedCategories(model.managedCategories||[])+categories(model.categoryOptions):loadingState('Kategoriler yükleniyor…');
  else if(!model.data)content=model.error?contentError(model.error):loadingState('Stok kayıtları yükleniyor…');
  else content=settings(model.data);
- return `<nav class="stock-cards-sections" aria-label="Stok kartları bölümleri">${navigation}</nav>${content}`;
+ return `<div class="stock-cards-sections stock-cards-tabbar"><nav aria-label="Stok kartları bölümleri">${navigation}</nav><button type="button" class="btn secondary" data-stock-category-edit="">Kategori oluştur</button></div>${content}`;
 }
 
 function managedCategories(items){
@@ -28,7 +28,7 @@ function managedCategories(items){
   <td>${count(item.count)}</td><td>${item.active?'Aktif':'Pasif'}</td>
   <td><div class="stock-cards-sections"><button type="button" class="btn secondary" data-stock-category-filter="${esc(item.id)}">Ürünleri göster</button><button type="button" class="btn secondary" data-stock-category-edit="${esc(item.id)}">Düzenle</button><button type="button" class="btn secondary" data-stock-channel-template="${esc(item.id)}">Kanal şablonları</button></div></td></tr>`).join('');
  return `<section class="panel stock-cards-panel" aria-labelledby="managed-category-heading">
-  <div class="stock-cards-sections"><h2 id="managed-category-heading">Mağaza kategorileri</h2><button type="button" class="btn primary" data-stock-category-edit="">Kategori oluştur</button></div>
+  <h2 id="managed-category-heading">Mağaza kategorileri</h2>
   <div class="inventory-table-wrap" tabindex="0" aria-label="Mağaza kategorileri tablosu"><table class="inventory-table">
    <thead><tr><th scope="col">Kategori yolu</th><th scope="col">Ürün sayısı</th><th scope="col">Durum</th><th scope="col">İşlemler</th></tr></thead>
    <tbody>${rows||'<tr><td colspan="4">Henüz mağaza kategorisi oluşturulmadı.</td></tr>'}</tbody>

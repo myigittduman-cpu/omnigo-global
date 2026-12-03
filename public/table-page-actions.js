@@ -40,6 +40,7 @@ export function bindTablePageActions(app,state){
  const main=app.querySelector('main.main');
  if(!main)return;
  const view=state.view,token=workspaceToken(state),rule=existing[view];
+ const stockOutput=view==='stockCards'?main.querySelector('[data-stock-cards-output]'):null;
  const current=()=>main.isConnected&&state.view===view&&sameWorkspace(state,token)&&allowed(state,view);
  if(!current()||rule?.complete)return;
  let scheduled=0,busy=false,toolbar=null,original=null,usingExisting=null;
@@ -54,7 +55,19 @@ export function bindTablePageActions(app,state){
  }
  function sync(){
   scheduled=0;
-  if(!current()||!topLevelPageTables(main).length){clear();return;}
+  if(!current()){clear();return;}
+  const hasTables=topLevelPageTables(main).length>0;
+  if(stockOutput){
+   if(!toolbar){
+    toolbar=add(actionNames);
+    toolbar.classList.add('table-page-outputs');
+    stockOutput.append(toolbar);
+   }
+   toolbar.toggleAttribute('data-output-unavailable',!hasTables);
+   toolbar.inert=!hasTables;
+   return;
+  }
+  if(!hasTables){clear();return;}
   const legacy=legacyButton(main,view);
   if(view==='fileCenter'&&legacy){clear();return;}
   // Payment documents keep their period selection and permitted operations.
@@ -108,5 +121,6 @@ export function bindTablePageActions(app,state){
   main.removeEventListener('click',handle);clear();
   mounted.delete(app);
  };
- mounted.set(app,dispose);schedule();
+ mounted.set(app,dispose);
+ if(stockOutput)sync();else schedule();
 }
