@@ -57,16 +57,16 @@ function permissionChanges(configuration,baseline,roleResets=new Set()){
  return {...storeChanges,userChanges,roleChanges,roleResets:[...roleResets].map(Number),applyDefaultsToNewAccounts:usesStoreDefaultsForNewAccounts===true};
 }
 
-export async function customerPermissions(state,onSave,{selectedUser='',companyId=null,onBack=null,onAccountUpdated,setupReturn}={}){
+export async function customerPermissions(state,onSave,{selectedUser='',companyId=null,onBack=null,onAccountUpdated,setupReturn,screen=null}={}){
  if(state.user?.role!=='admin')return;
- const openStore=id=>customerPermissions(state,onSave,{companyId:id,onAccountUpdated});
+ const openStore=id=>customerPermissions(state,onSave,{companyId:id,onAccountUpdated,screen});
  if(!companyId)return choosePermissionStore(state,openStore);
  const company=state.companies.find(item=>Number(item.id)===Number(companyId));
  if(!company)return;
  const token=workspaceToken(state),endpoint='/management/permissions?company='+Number(companyId);
  try{
   if(!await ensureMarketplaceAccess(state,company)||!sameWorkspace(state,token))return;
-  const loaded=await loadPermissionDialog(()=>api(endpoint),()=>state.user?.role==='admin'&&sameWorkspace(state,token));
+  const loaded=await loadPermissionDialog(()=>api(endpoint),()=>state.user?.role==='admin'&&sameWorkspace(state,token),screen);
   if(!loaded)return;
   const {data}=loaded;
   const accounts=new Map(data.users.map(account=>[String(account.id),account]));

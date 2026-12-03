@@ -23,6 +23,7 @@ $db=new \Omnigo\Database($config['database']);
 \Omnigo\UpcomingPayoutReviewStore::install($db);
 \Omnigo\FileCenterSchema::install($db);
 \Omnigo\StorefrontSchema::install($db);
+\Omnigo\WebsiteSchema::install($db);
 \Omnigo\NewRecordRun::install($db);
 \Omnigo\ProviderRequestGate::install($db);
 \Omnigo\StoreSetupRun::install($db);

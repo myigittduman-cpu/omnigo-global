@@ -5,3 +5,17 @@
 .web-footer .web-payment-methods{display:grid;gap:8px;min-width:0}
 .web-payment-methods ul{display:flex;flex-wrap:wrap;gap:8px;list-style:none;margin:0;padding:0}
 .web-payment-methods li{padding:4px 8px;border:1px solid #9995;border-radius:6px}
+
+.web-checkout{max-width:720px}
+.web-checkout form,.web-checkout fieldset,.web-checkout-address{display:grid;gap:12px}
+.web-checkout fieldset{min-width:0;margin:0;padding:14px;border:1px solid #9996;border-radius:6px}
+.web-checkout-address{grid-template-columns:repeat(2,minmax(0,1fr))}
+.web-checkout-address label{display:grid;gap:4px}
+.web-checkout input:not([type=radio],[type=checkbox]),.web-checkout textarea{box-sizing:border-box;width:100%;padding:10px;background:var(--surface);color:inherit;border:1px solid #9998;border-radius:5px;font:inherit}
+.web-checkout-option{display:flex;align-items:center;gap:8px;min-height:38px}
+.web-checkout-terms p{white-space:pre-wrap;overflow-wrap:anywhere}
+.web-cart-lines{list-style:none;padding:0}
+.web-cart-lines li{display:grid;grid-template-columns:minmax(0,1fr) 80px auto auto;align-items:center;gap:10px;padding:12px 0;border-bottom:1px solid #9996}
+.web-checkout dd{margin:0 0 12px;overflow-wrap:anywhere}
+.web-checkout a,.web-checkout button{justify-self:start}
+@media(max-width:600px){.web-checkout-address{grid-template-columns:1fr}.web-cart-lines li{grid-template-columns:minmax(0,1fr) minmax(75px,100px)}}

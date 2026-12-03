@@ -1,8 +1,9 @@
+import {openManagementScreen} from './management-screen.js';
 import {showFeedback} from './save-feedback.js';
 import {fitMarketplacePages} from './marketplace-pages.js';
 import {t as i18nT,text as i18nText,html as i18nHtml} from './i18n.js';
 import {api} from './api.js';
-import {esc,openDialog,platform,toast} from './ui.js';
+import {esc,platform,toast} from './ui.js';
 import {workspaceToken,sameWorkspace} from './workspace-context.js';
 import {openMarketEditor} from './market-editor.js';
 import {canLeaveDialogDrafts} from './dialog-drafts.js';
@@ -14,13 +15,13 @@ import {ensureMarketplaceAccess,finishAccessCover} from './marketplace-access.js
 export {marketplaceSettingsView};
 const selectionHint='Pazaryerleri ve API bilgileri yalnız seçtiğiniz müşteriye aittir. Değişiklikler Kaydet ve onaydan sonra uygulanır.';
 
-export async function customerMarketplaces(state,onSave,companyId=null){
+export async function customerMarketplaces(state,onSave,companyId=null,screen=null){
  if(state.user?.role!=='admin')return;
  const token=workspaceToken(state),inWorkspace=()=>sameWorkspace(state,token);
  try{
   if(companyId===null){
-   const chooser=openDialog(i18nT('Pazaryeri ayarları'),managementCompanySelector(state.companies,'',selectionHint),{className:'customer-settings-dialog management-company-chooser'});
-   bindManagementCompany(chooser,state.companies,null,{current:inWorkspace,onSelect:id=>customerMarketplaces(state,onSave,id)});
+   const chooser=openManagementScreen(screen,i18nT('Pazaryeri ayarları'),managementCompanySelector(state.companies,'',selectionHint),{className:'customer-settings-dialog management-company-chooser'});
+   bindManagementCompany(chooser,state.companies,null,{current:inWorkspace,onSelect:id=>customerMarketplaces(state,onSave,id,screen)});
    return;
   }
   const company=state.companies.find(c=>Number(c.id)===Number(companyId));
@@ -31,12 +32,12 @@ export async function customerMarketplaces(state,onSave,companyId=null){
   let data=await api(endpoint),changed=false,busy=false,transition=false;
   let closeRefresh=Promise.resolve();
   if(!sameWorkspace(state,token))return;
-  const dialog=openDialog(company.name+i18nT(' · Pazaryeri ayarları'),'',{className:'customer-settings-dialog marketplace-settings-dialog'}),body=dialog.querySelector('.dialog-body');
+  const dialog=openManagementScreen(screen,company.name+i18nT(' · Pazaryeri ayarları'),'',{className:'customer-settings-dialog marketplace-settings-dialog'}),body=dialog.querySelector('.dialog-body');
   const current=()=>dialog.open&&dialog.querySelector('.dialog-body')===body&&sameWorkspace(state,token);
   const syncSelection=()=>{const all=[...body.querySelectorAll('[data-marketplace-select]')],count=all.filter(el=>el.checked).length,master=body.querySelector('[data-marketplace-all]');if(!master)return;master.checked=all.length>0&&count===all.length;master.indeterminate=count>0&&count<all.length;body.querySelector('[data-bulk-summary]').textContent=i18nText`Seçilen mağaza: ${count}`;body.querySelector('.marketplace-bulk-save').disabled=busy||!count||!body.querySelector('#marketplaceBulk').elements.action.value;all.forEach(el=>el.onchange=syncSelection);};
   const paint=()=>{
    body.innerHTML=managementCompanySelector(state.companies,companyId,selectionHint)+marketplaceSettingsView(data.items);
-   bindManagementCompany(dialog,state.companies,companyId,{current:()=>inWorkspace()&&!busy,onSelect:async id=>{transition=true;await closeRefresh;if(changed){await onSave();changed=false;}if(inWorkspace())await customerMarketplaces(state,onSave,id);}});
+   bindManagementCompany(dialog,state.companies,companyId,{current:()=>inWorkspace()&&!busy,onSelect:async id=>{transition=true;await closeRefresh;if(changed){await onSave();changed=false;}if(inWorkspace())await customerMarketplaces(state,onSave,id,screen);}});
    const fit=fitMarketplacePages(body);
    const bindCard=card=>{
     const item=data.items.find(m=>m.provider===card.dataset.marketplace);

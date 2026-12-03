@@ -8,7 +8,7 @@ import {workspaceToken,sameWorkspace} from './workspace-context.js';
 import {customerPermissions} from './customer-permissions.js';
 import {newCustomerSetup} from './customer-setup-new.js';
 
-export function bindCustomerActions(root,state,{onSave,onSwitch,onAccountUpdated}){
+export function bindCustomerActions(root,state,{onSave,onSwitch,onAccountUpdated,screen=null,onOpenManagement}){
  const openSelected=action=>()=>{
   const companyId=Number(state.company);
   if(state.user?.role!=='admin'||!state.companies?.some(company=>Number(company.id)===companyId))return;
@@ -18,11 +18,12 @@ export function bindCustomerActions(root,state,{onSave,onSwitch,onAccountUpdated
   const button=event.currentTarget;
   if(state.user?.role!=='admin'||button.disabled)return;
   button.disabled=true;
-  try{await newCustomerSetup(state,{onSave,onAccountUpdated});}finally{button.disabled=false;}
+  try{await newCustomerSetup(state,{onSave,onAccountUpdated,screen});}finally{button.disabled=false;}
  });
- root.querySelector('#customerMarketplaces')?.addEventListener('click',openSelected(companyId=>customerMarketplaces(state,onSave,companyId)));
- root.querySelector('#customerPermissions')?.addEventListener('click',openSelected(companyId=>customerPermissions(state,onSave,{companyId,onAccountUpdated})));
- root.querySelector('#manageCustomer')?.addEventListener('click',openSelected(companyId=>customerManagement(state,onSave,'profile',companyId)));
+ root.querySelector('#customerMarketplaces')?.addEventListener('click',openSelected(companyId=>customerMarketplaces(state,onSave,companyId,screen)));
+ root.querySelector('#customerPermissions')?.addEventListener('click',openSelected(companyId=>customerPermissions(state,onSave,{companyId,onAccountUpdated,screen})));
+ root.querySelector('#manageCustomer')?.addEventListener('click',openSelected(companyId=>customerManagement(state,onSave,'profile',companyId,screen)));
+ root.querySelector('[data-open-store-management]')?.addEventListener('click',onOpenManagement);
  root.querySelector('[data-workspace-switch]')?.addEventListener('click',onSwitch);
  root.querySelector('#audit')?.addEventListener('click',async()=>{
   const token=workspaceToken(state);

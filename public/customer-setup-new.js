@@ -1,7 +1,8 @@
+import {openManagementScreen} from './management-screen.js';
 import {contentError,loadingState} from './content-state.js';
 import {api,upload} from './api.js';
 import {html,t,text} from './i18n.js';
-import {now,openDialog} from './ui.js';
+import {now} from './ui.js';
 import {bindShippingScope} from './shipping-scope.js';
 import {setupOperationFields,setupOperationSelection} from './customer-setup-operations.js';
 import {onboardingOptions,selectedOnboardingOptions} from './customer-onboarding-options.js';
@@ -29,18 +30,18 @@ function creationForm(template){
  </form>`;
 }
 
-export async function newCustomerSetup(state,{onSave,onCreated,onAccountUpdated}={}){
+export async function newCustomerSetup(state,{onSave,onCreated,onAccountUpdated,screen=null}={}){
  if(state.user?.role!=='admin')return;
  const token=workspaceToken(state),same=()=>state.user?.role==='admin'&&sameWorkspace(state,token);
  const pending=loadingState('Kurulum hazırlanıyor…');
- const waitingDialog=openDialog(t('Müşteri Kurulumu'),pending,{className:'customer-setup-dialog',loading:true});
+ const waitingDialog=openManagementScreen(screen,t('Müşteri Kurulumu'),pending,{className:'customer-setup-dialog',loading:true});
  const waitingBody=waitingDialog.querySelector('.dialog-body');
  const waiting=()=>same()&&waitingDialog.open&&waitingDialog.contains(waitingBody);
  let template;
  try{template=await api('/management/permission-template');}
  catch(error){if(waiting())waitingBody.innerHTML=contentError(error.message);return;}
  if(!waiting())return;
- const dialog=openDialog(t('Müşteri Kurulumu'),
+ const dialog=openManagementScreen(screen,t('Müşteri Kurulumu'),
   setupView({}, {profile:{},users:[]},[],{creationForm:creationForm(template),newCustomer:true}),
   {className:'customer-setup-dialog'});
  const form=dialog.querySelector('[data-create-customer]'),shipping=bindShippingScope(form);
@@ -117,8 +118,8 @@ export async function newCustomerSetup(state,{onSave,onCreated,onAccountUpdated}
     acceptDialogFieldDefaults(form,['logo']);
    }
    const companyId=created.id;
-   if(!await customerSetup(state,onSave,{companyId,newCustomer:true,resumeAccounts:true,
-    onManageAccounts:setupReturn=>customerPermissions(state,onSave,{companyId,onAccountUpdated,setupReturn}),
+   if(!await customerSetup(state,onSave,{companyId,newCustomer:true,resumeAccounts:true,screen,
+    onManageAccounts:setupReturn=>customerPermissions(state,onSave,{companyId,onAccountUpdated,setupReturn,screen}),
    }))throw new Error(t('Müşteri oluşturuldu. Kuruluma devam etmek için yeniden deneyin.'));
    dialog.removeEventListener('omnigo-dialog-dismiss',blockClose);
    return true;

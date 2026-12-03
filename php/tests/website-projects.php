@@ -35,4 +35,13 @@ $check(WebsiteDomains::hostname('www.example.com')==='www.example.com','Alan ad�
 $media=new WebsiteMedia($db);$image=imagecreatetruecolor(2,2);ob_start();imagepng($image);$pixel=base64_encode(ob_get_clean());imagedestroy($image);$asset=$media->upload($key,['bytes'=>$pixel]);$check(str_contains($asset['url'],'company=2'),'Özel görsel URL kapsamı yanlış.');
 $other=$projects->create(2,$actor);$bad=$other['site'];$bad['images']['banner']=$asset['key'];$fails(fn()=>$projects->save(2,$other['key'],['version'=>1,'site'=>$bad],$actor),400);
 $check((int)$db->one('SELECT COUNT(*) n FROM inventory_products')['n']===0,'Bağımsız ürün stok kartı oluşturdu.');
+$validate=$site;
+$validate['shop']['paymentMethods']=['bankTransfer'=>true,'cashOnDelivery'=>false];
+$validate['checkout']=['enabled'=>true,'terms'=>'Deneme koşulları','accountName'=>'Site Sahibi','iban'=>'TR000000000000000000000000'];
+$fails(fn()=>WebsiteModel::validate($validate),400);
+$validate['checkout']['iban']='TR33 0006 1005 1978 6457 8413 26';
+$checkout=WebsiteModel::validate($validate);
+WebsiteModel::publishable($checkout);
+$check($checkout['checkout']['iban']==='TR330006100519786457841326','IBAN normalleşmedi.');
+$checkout['checkout']['accountName']='';$fails(fn()=>WebsiteModel::publishable($checkout),400);
 echo "Boş taslak, müşteri sınırı, bağımsız ürün, sayfa ve menü, sürüm çakışması, yayın ayrımı, yayından kaldırma, alan adı ve görsel ayrımı geçti.\n";

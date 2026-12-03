@@ -1,0 +1,71 @@
+import {api,setCsrf} from './api.js';
+import {contentError,loadingState} from './content-state.js';
+import {openDialog} from './ui.js';
+import {escapeWebsite as esc,websiteMoney as money} from './website-format.js';
+import {storefrontPaymentLabel} from './storefront-payment-methods.js';
+import {websiteOrderStatus} from './website-checkout.js';
+
+const params=new URL(location.href).searchParams;
+const company=Number(params.get('company')),site=params.get('site');
+const root=document.querySelector('[data-web-orders]');
+const scope='?company='+company+'&site='+site;
+let page=0,loading=false;
+
+async function load(){
+ if(loading)return;
+ loading=true;
+ if(!root.querySelector('table'))root.innerHTML=loadingState('Siparişler yükleniyor…');
+ try{
+  const result=await api('/websites/orders'+scope+'&page='+page);
+  const rows=result.items.map(order=>`<tr><td>${esc(order.reference)}</td><td>${esc(new Date(order.created).toLocaleString('tr-TR'))}</td>
+   <td>${esc(storefrontPaymentLabel(order.method))}</td><td>${money(order.totalCents)}</td><td>${esc(websiteOrderStatus[order.status])}</td>
+   <td><button type="button" class="btn" data-order="${esc(order.key)}">Siparişi aç</button></td></tr>`).join('');
+  root.innerHTML=`<div class="table-scroll"><table class="corporate-table"><thead><tr><th>Sipariş</th><th>Tarih</th><th>Ödeme</th><th>Toplam</th><th>Durum</th><th>İşlem</th></tr></thead>
+   <tbody>${rows||'<tr><td colspan="6">Bu siteye henüz sipariş gelmedi.</td></tr>'}</tbody></table></div>
+   <nav aria-label="Sipariş sayfaları"><button class="btn" data-step="-1" ${page?'':'disabled'}>Önceki</button><span>Sayfa ${page+1}</span><button class="btn" data-step="1" ${result.more?'':'disabled'}>Sonraki</button></nav>`;
+ }catch(error){root.innerHTML=contentError(error.message);}
+ finally{loading=false;}
+}
+
+async function openOrder(key){
+ const route='/websites/orders'+scope+'&order='+key;
+ const order=await api(route),buyer=order.buyer;
+ const pending=['awaiting_transfer','due_on_delivery'].includes(order.status);
+ const dialog=openDialog('Site siparişi',`<div class="web-order-details">
+ <h3>${esc(order.reference)}</h3><dl>
+ <dt>Ödeme</dt><dd>${esc(storefrontPaymentLabel(order.method))}</dd><dt>Durum</dt><dd data-order-state>${esc(websiteOrderStatus[order.status])}</dd>
+ <dt>Toplam</dt><dd>${money(order.totalCents)}</dd><dt>Alıcı</dt><dd>${esc(buyer.name)}</dd><dt>Telefon</dt><dd>${esc(buyer.phone)}</dd>
+ <dt>E-posta</dt><dd>${esc(buyer.email)}</dd><dt>Teslimat adresi</dt><dd>${esc([buyer.address,buyer.district,buyer.city].join(', '))}</dd></dl>
+ <h3>Ürünler</h3><ul>${order.lines.map(line=>`<li>${esc(line.title)} · ${esc(line.sku)} · ${line.quantity} adet · ${money(line.unitCents*line.quantity)}</li>`).join('')}</ul>
+ ${pending?'<details class="web-order-actions"><summary>Sipariş durumunu değiştir</summary><p>Ödeme alındıysa tahsil edildi olarak işaretleyin.</p><button type="button" class="btn" data-order-update="paid">Tahsil edildi olarak işaretle</button> <button type="button" class="btn" data-order-update="cancelled">Ödenmemiş siparişi iptal et</button></details>':''}
+ <p role="status" data-order-feedback></p></div>`);
+ for(const button of dialog.querySelectorAll('[data-order-update]'))button.addEventListener('click',async()=>{
+  const container=button.closest('details'),feedback=dialog.querySelector('[data-order-feedback]');
+  const controls=container.querySelectorAll('button');controls.forEach(control=>control.disabled=true);
+  try{
+   const updated=await api(route,'PATCH',{status:button.dataset.orderUpdate});
+   if(container.isConnected){dialog.querySelector('[data-order-state]').textContent=websiteOrderStatus[updated.status];container.remove();feedback.textContent='Sipariş durumu kaydedildi.';}
+   await load();
+  }catch(error){if(container.isConnected){feedback.textContent=error.message;controls.forEach(control=>control.disabled=false);}}
+ });
+}
+
+root.addEventListener('click',async event=>{
+ const button=event.target.closest('button');if(!button||button.disabled||loading)return;
+ if(button.dataset.step){page+=Number(button.dataset.step);await load();root.scrollIntoView({block:'start',behavior:'instant'});return;}
+ if(button.dataset.order){
+  button.disabled=true;
+  try{await openOrder(button.dataset.order);}
+  catch(error){root.insertAdjacentHTML('afterbegin',contentError(error.message));}
+  finally{button.disabled=false;}
+ }
+});
+
+try{
+ if(!Number.isSafeInteger(company)||company<1||!/^[a-f0-9]{32}$/.test(site||''))throw Error('Geçerli bir site bağlantısı kullanın.');
+ const me=await api('/me');setCsrf(me.csrf);
+ const data=await api('/websites'+scope);
+ document.querySelector('[data-web-orders-brand]').textContent=data.site.brand||'İsimsiz site';
+ document.querySelector('[data-web-orders-back]').href='/?siteEditor='+company;
+ await load();
+}catch(error){root.innerHTML=contentError(error.message);}

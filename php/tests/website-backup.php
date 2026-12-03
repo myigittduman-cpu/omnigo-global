@@ -1,11 +1,28 @@
 <?php
 declare(strict_types=1);
 require dirname(__DIR__).'/bootstrap.php';
-use Omnigo\{Database,WebsiteSchema,WebsiteModel,BackupArchive};
+use Omnigo\{Database,WebsiteSchema,WebsiteModel,BackupArchive,DeliveryCipher,WebsiteOrders};
 function websiteDatabase():Database{$db=new Database(['dsn'=>'sqlite::memory:']);$db->pdo->exec(file_get_contents(__DIR__.'/schema.sqlite.sql'));WebsiteSchema::install($db);return $db;}
 $db=websiteDatabase();$db->run("INSERT INTO companies VALUES(2,'Örnek müşteri')");$site=WebsiteModel::blank();$site['brand']='Özel marka';$site['heroTitle']='Bağımsız site';$json=json_encode($site,JSON_THROW_ON_ERROR);$key=str_repeat('a',32);
 $db->run('INSERT INTO website_projects(project_key,company_id,payload,published_payload,published_version,domain_token,created,updated) VALUES(?,?,?,?,?,?,?,?)',[$key,2,$json,$json,1,str_repeat('c',48),gmdate('c'),gmdate('c')]);
 $db->run('INSERT INTO website_media VALUES(?,?,?,?)',[$key,str_repeat('b',64),'{}',gmdate('c')]);
+$product=str_repeat('b',64);
+$site['catalog']=[['key'=>$product,'title'=>'Örnek ürün','sku'=>'S1','priceCents'=>125000]];
+$site['shop']['paymentMethods']=['bankTransfer'=>true,'cashOnDelivery'=>true];
+$site['checkout']=['enabled'=>true,'accountName'=>'Örnek mağaza','iban'=>'TR330006100519786457841326','terms'=>'Deneme sipariş koşulları.'];
+$db->run('UPDATE website_projects SET published_payload=? WHERE project_key=?',[json_encode($site),$key]);
+$cipher=DeliveryCipher::withKey(random_bytes(32));$orders=new WebsiteOrders($db,$cipher);
+$input=['version'=>1,'requestId'=>str_repeat('d',32),'method'=>'bankTransfer','accepted'=>true,
+    'lines'=>[['key'=>$product,'quantity'=>2,'priceCents'=>1]],
+    'buyer'=>['name'=>'Deneme Müşteri','phone'=>'05331112233','email'=>'ornek@example.test','city'=>'Ankara','district'=>'Çankaya','address'=>'Deneme Sokak 1']];
+$transfer=$orders->place($key,$input);
+if($transfer['totalCents']!==250000||$transfer['status']!=='awaiting_transfer'||$transfer['transfer']['iban']!==$site['checkout']['iban']||isset($transfer['buyer']))throw new RuntimeException('Havale onay kaydı yanlış.');
+if($orders->place($key,$input)!==$transfer||count($orders->listing($key,0)['items'])!==1)throw new RuntimeException('Tekrar gönderim aynı siparişi döndürmedi.');
+$cod=$orders->place($key,[...$input,'method'=>'cashOnDelivery','requestId'=>str_repeat('e',32)]);
+if($cod['status']!=='due_on_delivery'||isset($cod['transfer']))throw new RuntimeException('Kapıda ödeme yanlış.');
+if(str_contains($db->one('SELECT payload FROM website_orders WHERE order_key=?',[$cod['key']])['payload'],'Deneme'))throw new RuntimeException('Teslimat bilgisi açık kaydedildi.');
 $secret=random_bytes(32);$archive=BackupArchive::create($db,$secret);$copy=websiteDatabase();BackupArchive::restore($copy,$archive,$secret);
 foreach(WebsiteSchema::TABLES as $table)if($db->all('SELECT * FROM '.$table)!==$copy->all('SELECT * FROM '.$table))throw new RuntimeException('Site yedekten eksik döndü.');
+$restored=(new WebsiteOrders($copy,$cipher))->detail(2,$key,$cod['key']);
+if($restored['buyer']!==$input['buyer'])throw new RuntimeException('Şifreli sipariş yedekten eksik döndü.');
 echo "Bağımsız taslak, yayın sürümü ve görseller şifreli yedekten aynı döndü.\n";

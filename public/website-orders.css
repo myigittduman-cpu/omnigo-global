@@ -1,0 +1,7 @@
+.web-orders{box-sizing:border-box;width:min(100% - 32px,1200px);margin:24px auto}
+.web-orders .table-scroll{overflow:auto}
+.web-orders table{width:100%;min-width:700px}
+.web-orders nav,.web-order-actions{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin-top:14px}
+.web-order-details dl{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:8px 14px}
+.web-order-details dd{margin:0;overflow-wrap:anywhere}
+.web-order-details ul{padding-inline-start:20px}

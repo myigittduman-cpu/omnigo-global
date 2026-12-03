@@ -45,7 +45,7 @@ final class WebsiteProjects
         return $this->db->transaction(function()use($company,$key,$input,$actor,$publish){
             $this->db->one('SELECT id FROM companies WHERE id=?'.$this->db->lock(),[$company]);$r=$this->row($company,$key);
             if(($input['version']??null)!==(int)$r['version'])Http::fail(409,'Yayımlamadan önce güncel taslağı kaydedin.');
-            $site=json_decode($r['payload'],true,32,JSON_THROW_ON_ERROR);if($publish){WebsiteModel::publishable($site);(new WebsiteMedia($this->db))->urls($key,$site,false,true);}
+            $site=json_decode($r['payload'],true,32,JSON_THROW_ON_ERROR);if($publish){WebsiteModel::publishable($site);(new WebsiteMedia($this->db))->urls($key,$site,false,true);if(WebsiteCheckout::methods($site)&&!WebsiteSchema::ordersReady($this->db))Http::fail(503,'Site siparişleri henüz hazır değil.');}
             $this->db->run('UPDATE website_projects SET published_payload=?,published_version=?,updated=? WHERE company_id=? AND project_key=?',[$publish?$r['payload']:null,$publish?$r['version']:null,gmdate('c'),$company,$key]);
             $this->audit($company,$actor,$publish?'Web sitesi yayımlandı':'Web sitesi yayından kaldırıldı',$key);return $this->read($company,$key);
         });
@@ -54,7 +54,11 @@ final class WebsiteProjects
     {
         if(!preg_match('/^[a-f0-9]{32}$/D',$key))Http::fail(404,'Yayımlanmış site bulunamadı.');
         $r=$this->db->one('SELECT published_payload,published_version FROM website_projects WHERE project_key=?',[$key]);if(!$r||$r['published_payload']===null)Http::fail(404,'Yayımlanmış site bulunamadı.');
-        $site=json_decode($r['published_payload'],true,32,JSON_THROW_ON_ERROR);return ['key'=>$key,'site'=>$site,'version'=>(int)$r['published_version'],'media'=>(new WebsiteMedia($this->db))->urls($key,$site,true)];
+        $site=json_decode($r['published_payload'],true,32,JSON_THROW_ON_ERROR);
+        $methods=WebsiteSchema::ordersReady($this->db)?WebsiteCheckout::methods($site):[];
+        if(!$methods)unset($site['checkout']);
+        else unset($site['checkout']['accountName'],$site['checkout']['iban']);
+        return ['key'=>$key,'site'=>$site,'checkoutMethods'=>$methods,'version'=>(int)$r['published_version'],'media'=>(new WebsiteMedia($this->db))->urls($key,$site,true)];
     }
     private function audit(int $company,array $actor,string $action,string $key):void
     {

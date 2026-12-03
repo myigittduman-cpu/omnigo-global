@@ -31,11 +31,14 @@ async function initialize(){
   const me=await api('/me');setCsrf(me.csrf);data=await api(endpoint('/websites'));site=structuredClone(data.site);site.richText={...site.richText};paint();
   preview=mountWebsitePreview(document.querySelector('.web-builder-canvas'),document.querySelector('iframe'),()=>({...data,site}));
   guard=createValueDraftGuard({label:'Web sitesi taslağı',read,current:()=>host.isConnected,write:save,restore:value=>{site=value;paint();preview.update();}});guard.attach({open:true});
+  const orders=document.querySelector('[data-builder-orders]');orders.href='/website-orders.html?company='+company+'&site='+key;orders.hidden=false;
   saveButton.disabled=false;publishButton.disabled=false;status.textContent='Taslak '+data.version+(data.publishedVersion?' · Yayında '+data.publishedVersion:' · Henüz yayımlanmadı');void domain();
  }catch(e){status.textContent=e.message;host.innerHTML='<p>'+esc(e.message)+'</p>'+(e.status===401?'<a href="/">Portalda giriş yap</a>':'');}
 }
 host.addEventListener('input',event=>{
- const f=event.target,path=f.dataset.webField;if(!path||!site||loading)return;const r=ref(path);if(!r)return;
+ const f=event.target,path=f.dataset.webField;if(!path||!site||loading)return;
+ if(path.startsWith('checkout.')){site.checkout={...site.checkout,[path.slice(9)]:f.value};update();return;}
+ const r=ref(path);if(!r)return;
  let value=f.value;if(path.endsWith('.priceCents')){try{value=parseMoneyAmount(value||'0');}catch{return;}}
  r.object[r.key]=value;
  if(path.startsWith('navigation.')&&path.endsWith('.kind')){r.object.target='';paint();}
@@ -43,6 +46,7 @@ host.addEventListener('input',event=>{
 });
 host.addEventListener('change',async event=>{
  const input=event.target,method=input.dataset.webPayment;
+ if(input.dataset.webCheckout==='enabled'&&site&&!loading){site.checkout={...site.checkout,enabled:input.checked};update();return;}
  if(method&&Object.hasOwn(storefrontPaymentLabels,method)&&site&&!loading){
   site.shop.paymentMethods={...site.shop.paymentMethods,[method]:input.checked};
   update();return;
@@ -76,6 +80,10 @@ document.addEventListener('click',async event=>{
    if(button.hasAttribute('data-builder-publish')||button.hasAttribute('data-web-unpublish')){data=await api(endpoint(button.hasAttribute('data-web-unpublish')?'/websites/unpublish':'/websites/publish'),'POST',{version:data.version});status.textContent=data.publishedVersion?'Site yayımlandı.':'Site yayından kaldırıldı.';paint();}
   }catch(e){status.textContent=e.message;}finally{loading=false;saveButton.disabled=false;publishButton.disabled=false;}
  }
+});
+document.querySelector('[data-builder-orders]').addEventListener('click',async event=>{
+ event.preventDefault();const link=event.currentTarget;
+ if(!loading&&(!guard||await guard.canLeave())){guard?.dispose();location.assign(link.href);}
 });
 bindWebsiteRichEditors(host,(path,value,document)=>{if(loading||!site)return;const r=ref(path);if(!r)return;r.object[r.key]=value;site.richText[path]=document;update();});
 bindMoneyInputs(host);void initialize();

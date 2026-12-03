@@ -24,7 +24,7 @@ import {labelMap as localizedLabels} from './i18n.js';
 import {t as i18nT,text as i18nText,html as i18nHtml} from './i18n.js';
 import {loadPortalIdentity,canResumePortalIdentity} from './portal-bootstrap.js';
 import {openPaymentDetail} from './payment-details.js';
-import {bindSettings} from './settings.js';
+import {bindSettings,openSettings} from './settings.js';
 import {takeSettingsReturn,pendingSettingsReturn,openSettingsAccountPage,bindDesktopNotificationSettings} from './settings-account-page.js';
 import {clearMenuSnapshot,stagePagePosition} from './workspace-page-cache.js';
 import {bindChatWidget} from './chat-widget.js';
@@ -152,6 +152,7 @@ const controlStyles=document.createElement('link');controlStyles.rel='stylesheet
 const corporateStyles=document.createElement('link');corporateStyles.rel='stylesheet';corporateStyles.href='/corporate-design.css?v=0.9.211';document.head.append(corporateStyles);
 observeTables();
 const accountDirectoryStyles=document.createElement('link');accountDirectoryStyles.rel='stylesheet';accountDirectoryStyles.href='/account-directory.css?v=0.9.211';document.head.append(accountDirectoryStyles);
+const managementScreenStyles=document.createElement('link');managementScreenStyles.rel='stylesheet';managementScreenStyles.href='/management-screen.css';document.head.append(managementScreenStyles);
 const portalStylesReady=preparePortalStyles();
 const app=document.getElementById('app');
 bindPortalContentProtection(document.body);
@@ -361,12 +362,13 @@ function render(options){
  const refreshView=state.view,refreshToken=workspaceToken(state);
  if(!isFinanceReportPage(state.view)&&!['shipments','deliveries','cityProducts','orders','returns','inventory','stockCards','marketplaceStocks'].includes(state.view))markPageUpdated();
  bindPageRefresh(app,{refresh:()=>refreshWorkspace({manual:true}),current:()=>sameWorkspace(state,refreshToken)&&state.view===refreshView,notify:toast});
- if(admin)bindCustomerActions(app,state,{
+ const customerActions={
   onAccountUpdated:async()=>{const currentUser=state.user;try{const result=await api('/me');if(state.user===currentUser){Object.assign(currentUser,result.user);render();}}catch(error){if(error.status!==401)throw error;state.user=null;setCsrf('');loginScreen(false,i18nT('Hesap bilgileriniz güncellendi. Yeniden giriş yapın.'));}},
-  onSave:async()=>{await refreshCompanies();await load();},onSwitch:showEntry});
+  onSave:async()=>{await refreshCompanies();await load();},onSwitch:showEntry};
  const bindEdit=()=>{const button=app.querySelector('[data-edit-navigation]');if(button)button.onclick=()=>editNavigation(names,state,refreshNavigation);};
  const refreshNavigation=()=>{const sidebarNav=app.querySelector('.sidebar .nav');if(sidebarNav)sidebarNav.innerHTML=nav();refreshWorkspaceNavigation();app.querySelector('.mobile-nav').innerHTML=nav(true);bindMore();bindEdit();};
- bindSettings(app,state,{
+ const settingsOptions={
+  customerActions,
   onNavigation:()=>editNavigation(names,state,refreshNavigation),
   onNavigatePage:view=>navigate(view),
   onCustomPagesChanged:()=>load(),
@@ -374,7 +376,9 @@ function render(options){
   onLanguageChanged:()=>render(),
   onSessionEnded:async()=>{try{await stopBackground();}catch{}state.user=null;setCsrf('');loginScreen(false,i18nT('Oturumunuz kapatıldı.'));},
   onPasswordChanged:async()=>{try{await stopBackground();}catch{}state.user=null;setCsrf('');loginScreen(false,i18nT('Şifreniz değişti. Yeni şifrenizle giriş yapın.'));},
- });
+ };
+ bindSettings(app,state,settingsOptions);
+ if(admin)bindCustomerActions(app,state,{...customerActions,onOpenManagement:()=>openSettings(state,{...settingsOptions,initialSection:'storeManagement'})});
  const bindMore=()=>{const button=app.querySelector('[data-more-menu]');if(button)button.onclick=()=>openMoreMenu(admin?names:visibleNames,state,navigate,refreshNavigation);};bindMore();
  bindEdit();void markStartupReady();
 }

@@ -1,10 +1,10 @@
+import {openManagementScreen} from './management-screen.js';
 import {loadingState,contentError} from './content-state.js';
 import {t} from './i18n.js';
 import {finishAccessCover} from './marketplace-access.js';
-import {openDialog} from './ui.js';
 
 /** Allocate the settings frame once, including during a retry of the first read. */
-export function loadPermissionDialog(read,current){
+export function loadPermissionDialog(read,current,screen=null){
  let editor=null,finish;
  const loaded=new Promise(resolve=>{finish=resolve;});
  const lifecycle={
@@ -12,7 +12,7 @@ export function loadPermissionDialog(read,current){
   dispose(){editor?.dispose();finish(null);},
   canLeave:()=>editor?.canLeave()??true,
  };
- const dialog=openDialog(t('Kullanıcı Yetkileri'),'<section data-permission-loading></section>',{
+ const dialog=openManagementScreen(screen,t('Kullanıcı Yetkileri'),'<section data-permission-loading></section>',{
   className:'customer-permissions-dialog',draftGuard:lifecycle,loading:true,
  });
  const placeholder=dialog.querySelector('[data-permission-loading]');

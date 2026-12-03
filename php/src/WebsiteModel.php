@@ -38,10 +38,12 @@ final class WebsiteModel
             $site['navigation'][]=['label'=>$label,'kind'=>$kind,'target'=>$target];
         }
         $site['richText']=(object)WebsiteRichText::validate($input['richText']??[],$site);
+        if (array_key_exists('checkout',$input)) $site['checkout']=WebsiteCheckout::validate($input['checkout']);
         return $site;
     }
     public static function publishable(array $site):void
     {
+        WebsiteCheckout::publishable($site);
         if($site['brand']===''||$site['heroTitle']===''||!$site['sections'])Http::fail(400,'Yayımlamadan önce site adını, ana başlığı ve en az bir bölümü doldurun.');
         foreach($site['catalog'] as $p)if($p['title']==='')Http::fail(400,'Yayımlamadan önce tüm ürün adlarını doldurun.');
         foreach($site['navigation'] as $r)if($r['label']===''||(!in_array($r['kind'],['home','catalog'],true)&&$r['target']===''))Http::fail(400,'Yayımlamadan önce menü adlarını ve hedeflerini doldurun.');

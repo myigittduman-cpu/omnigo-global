@@ -1,8 +1,9 @@
+import {openManagementScreen} from './management-screen.js';
 import {bindShippingScope} from './shipping-scope.js';
 import {addDialogBack,closeDialogThen} from './dialog-return.js';
 import {t as i18nT,text as i18nText,html as i18nHtml} from './i18n.js';
 import {api,upload} from './api.js';
-import {openDialog,toast} from './ui.js';
+import {toast} from './ui.js';
 import {workspaceToken,sameWorkspace} from './workspace-context.js';
 import {setupView,setupSteps,reviewView,setupMarketStatus} from './customer-setup-view.js';
 import {mountSetupConnections} from './customer-setup-connections.js';
@@ -13,7 +14,7 @@ import {paintContent} from './content-paint.js';
 import {createTransferPlan,transferStartFeedback} from './customer-transfer-plan.js';
 import {showFeedback} from './save-feedback.js';
 
-export async function customerSetup(state,onSave,{provider=null,onBack=null,companyId=null,onManageAccounts=null,resumeAccounts=false,newCustomer=false}={}){
+export async function customerSetup(state,onSave,{provider=null,onBack=null,companyId=null,onManageAccounts=null,resumeAccounts=false,newCustomer=false,screen=null}={}){
  if(state.user?.role!=='admin')return;
  const token=workspaceToken(state);
  try{
@@ -31,7 +32,7 @@ export async function customerSetup(state,onSave,{provider=null,onBack=null,comp
   const plan=provider?null:createTransferPlan({companyId,start:input=>api('/management/marketplaces/start?company='+companyId,'POST',input)});
   let configuration=null,started=null,setupRun=catalog.setupRun??null;
   const operations=provider?null:data.profile;
-  const dialog=openDialog(provider?i18nT('Pazaryeri API bağlantısı'):i18nT('Müşteri Kurulumu'),
+  const dialog=openManagementScreen(screen,provider?i18nT('Pazaryeri API bağlantısı'):i18nT('Müşteri Kurulumu'),
    setupView(company,data,markets,{provider,initialStep:step,canManageAccounts:Boolean(onManageAccounts),newCustomer}),
    {className:'customer-setup-dialog',loading:true});
   if(onBack)addDialogBack(dialog,onBack,'Pazaryeri ayarlarına dön');
@@ -206,7 +207,7 @@ export async function customerSetup(state,onSave,{provider=null,onBack=null,comp
    accountsButton.disabled=true;
    try{
     if(!await canCloseSetup()||!await ensureMarketplaceAccess(state,selectedCompany)||!current())return;
-    const resume=()=>sameWorkspace(state,token)&&customerSetup(state,onSave,{companyId,onManageAccounts,resumeAccounts:true,newCustomer});
+    const resume=()=>sameWorkspace(state,token)&&customerSetup(state,onSave,{companyId,onManageAccounts,resumeAccounts:true,newCustomer,screen});
     await closeDialogThen(dialog,()=>onManageAccounts(resume));
    }finally{if(current())accountsButton.disabled=false;finishAccessCover();}
   },i18nT('Kullanıcı ayarları hazırlanıyor…'),true);

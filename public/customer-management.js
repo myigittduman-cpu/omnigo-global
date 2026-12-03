@@ -1,3 +1,4 @@
+import {openManagementScreen} from './management-screen.js';
 import {shippingScopeFields,bindShippingScope} from './shipping-scope.js';
 import {t as i18nT,text as i18nText,html as i18nHtml} from './i18n.js';
 import {currentLocale} from './i18n.js';
@@ -16,15 +17,15 @@ function bindForm(form,action){
 }
 import {companyWordmarkClass} from './user-portrait.js';
 
-export async function customerManagement(state,onSave,selectedTab='profile',companyId=null){
+export async function customerManagement(state,onSave,selectedTab='profile',companyId=null,screen=null){
  if(state.user?.role!=='admin')return;
  try{
   const token=workspaceToken(state);
   const current=()=>sameWorkspace(state,token);
-  const reopen=(tab=selectedTab)=>customerManagement(state,onSave,tab,companyId);
+  const reopen=(tab=selectedTab)=>customerManagement(state,onSave,tab,companyId,screen);
   if(companyId===null){
-   const chooser=openDialog(i18nT('Firma ayarları'),managementCompanySelector(state.companies),{className:'customer-settings-dialog management-company-chooser'});
-   bindManagementCompany(chooser,state.companies,null,{current,onSelect:id=>customerManagement(state,onSave,selectedTab,id)});
+   const chooser=openManagementScreen(screen,i18nT('Firma ayarları'),managementCompanySelector(state.companies),{className:'customer-settings-dialog management-company-chooser'});
+   bindManagementCompany(chooser,state.companies,null,{current,onSelect:id=>customerManagement(state,onSave,selectedTab,id,screen)});
    return;
   }
   const company=state.companies.find(c=>Number(c.id)===Number(companyId));
@@ -34,7 +35,7 @@ export async function customerManagement(state,onSave,selectedTab='profile',comp
   const endpoint=path=>`/management/${path}?company=${company.id}`;
   const data=await api(endpoint('customer')),p=data.profile;
   if(!sameWorkspace(state,token))return;
-  const dialog=openDialog(i18nText`${company.name} · Firma ayarları`,i18nHtml`
+  const dialog=openManagementScreen(screen,i18nText`${company.name} · Firma ayarları`,i18nHtml`
    ${managementCompanySelector(state.companies,companyId)}
    <div class="management-tabs" role="tablist" aria-label="Mağaza ayarları">
     <button class="btn" role="tab" aria-selected="true" data-tab="profile">Firma bilgileri</button><button class="btn" role="tab" aria-selected="false" data-tab="logo">Mağaza logosu</button>
@@ -54,7 +55,7 @@ export async function customerManagement(state,onSave,selectedTab='profile',comp
    <section data-section="mail" hidden><p>${data.mailReady?i18nT('E-posta kuyruğu etkin. Gönderilen durumu, posta sunucusunun mesajı kabul ettiğini belirtir; gelen kutusuna teslim garantisi değildir.'):i18nT('E-posta gönderimi henüz etkin değil. Gönderen hesabı ve zamanlanmış kuyruk işçisi kurulmalı.')}</p>
     <ul class="audit-list">${data.mail.map(m=>i18nHtml`<li><strong>${esc(m.email)}</strong><span>${esc(({pending:i18nT('Sırada'),running:i18nT('Gönderiliyor'),sent:'Posta sunucusuna iletildi',failed:i18nT('Gönderilemedi'),cancelled:i18nT('İptal edildi')})[m.state]||m.state)} · ${Number(m.attempts)} deneme · ${esc(new Date(m.created).toLocaleString(currentLocale()))}</span></li>`).join('')||i18nHtml('<li>Henüz e-posta işlemi yok.</li>')}</ul>
    </section><section role="tabpanel" aria-labelledby="customerMenuLabelsTab" id="customerMenuLabels" data-section="menu-labels" data-menu-label-editor hidden></section>`,{className:'customer-settings-dialog customer-management-dialog'});
-  bindManagementCompany(dialog,state.companies,companyId,{current,onSelect:id=>customerManagement(state,onSave,selectedTab,id)});
+  bindManagementCompany(dialog,state.companies,companyId,{current,onSelect:id=>customerManagement(state,onSave,selectedTab,id,screen)});
   const menuLabels=dialog.querySelector('[data-menu-label-editor]');
   const loadMenuLabels=bindCustomerMenuLabelEditor(menuLabels,{endpoint:endpoint('menu-labels'),company:companyId,state,
    current:()=>current()&&dialog.open&&dialog.contains(menuLabels)});
@@ -77,13 +78,13 @@ export async function customerManagement(state,onSave,selectedTab='profile',comp
 }
 
 export function forgotPassword(email=''){
- const dialog=openDialog(i18nT('Şifremi unuttum'),i18nHtml`<p>Kayıtlı e-posta adresinize 30 dakika geçerli, tek kullanımlık bir yenileme bağlantısı gönderilir.</p><form class="form-grid">${input(i18nT('E-posta'),'email',typeof email==='string'?email:'','email')}${message}<button type="submit" class="btn primary">Yenileme bağlantısı iste</button></form>`);
+ const dialog=openManagementScreen(screen,i18nT('Şifremi unuttum'),i18nHtml`<p>Kayıtlı e-posta adresinize 30 dakika geçerli, tek kullanımlık bir yenileme bağlantısı gönderilir.</p><form class="form-grid">${input(i18nT('E-posta'),'email',typeof email==='string'?email:'','email')}${message}<button type="submit" class="btn primary">Yenileme bağlantısı iste</button></form>`);
  bindForm(dialog.querySelector('form'),async data=>{const result=await api('/password/forgot','POST',data);dialog.close();toast(result.message);});
 }
 export function resetPasswordFromLink(){
  const match=location.hash.match(/^#reset=([a-f0-9]{64})$/);if(!match)return;
  const token=match[1];history.replaceState(null,'',location.pathname+location.search);
- const dialog=openDialog(i18nT('Yeni şifrenizi belirleyin'),i18nHtml`<form class="form-grid"><label>Yeni şifre<input name="password" type="password" minlength="12" maxlength="128" autocomplete="new-password" required></label><label>Yeni şifre tekrar<input name="confirm" type="password" minlength="12" maxlength="128" autocomplete="new-password" required></label><p class="form-help">En az 12 karakter kullanın. İşlemden sonra açık oturumlarınız kapatılır.</p>${message}<button class="btn primary" type="submit">Şifreyi yenile</button></form>`);
+ const dialog=openManagementScreen(screen,i18nT('Yeni şifrenizi belirleyin'),i18nHtml`<form class="form-grid"><label>Yeni şifre<input name="password" type="password" minlength="12" maxlength="128" autocomplete="new-password" required></label><label>Yeni şifre tekrar<input name="confirm" type="password" minlength="12" maxlength="128" autocomplete="new-password" required></label><p class="form-help">En az 12 karakter kullanın. İşlemden sonra açık oturumlarınız kapatılır.</p>${message}<button class="btn primary" type="submit">Şifreyi yenile</button></form>`);
  bindForm(dialog.querySelector('form'),async data=>{if(data.password!==data.confirm)throw new Error(i18nT('Şifreler aynı değil.'));const result=await api('/password/reset','POST',{token,password:data.password});dialog.close();toast(result.message);});
 }
 
