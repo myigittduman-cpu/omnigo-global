@@ -4,7 +4,7 @@ const root=resolve(import.meta.dirname,'../..');
 const output=join(root,'deploy/portal');
 await mkdir(join(output,'public'),{recursive:true});
 await cp(join(root,'public'),join(output,'public'),{recursive:true});
-for(const name of ['src','vendor','bin/worker.php','bin/pttavm-services-worker.php','bin/migrate.php','bin/backup.php','bin/restore.php','bootstrap.php','config.example.php','schema.mysql.sql','.htaccess']) {
+for(const name of ['src','vendor','bin/worker.php','bin/pttavm-services-worker.php','bin/supplier-xml-test-worker.php','bin/migrate.php','bin/backup.php','bin/restore.php','bootstrap.php','config.example.php','schema.mysql.sql','.htaccess']) {
  await mkdir(join(output,name,'..'),{recursive:true});
  await cp(join(root,'php',name),join(output,name),{recursive:true});
 }
