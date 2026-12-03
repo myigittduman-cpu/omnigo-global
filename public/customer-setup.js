@@ -30,6 +30,7 @@ export async function customerSetup(state,onSave,{provider=null,onBack=null,comp
   let markets=catalog.items,step=resumeAccounts&&!provider?2:firstStep,busy=false,changed=false,health=null,connectionsMounted=false;
   const plan=provider?null:createTransferPlan({companyId,start:input=>api('/management/marketplaces/start?company='+companyId,'POST',input)});
   let configuration=null,started=null,setupRun=catalog.setupRun??null;
+  const stockSourceModel=provider?null:data.profile.stockSourceModel;
   const dialog=openDialog(provider?i18nT('Pazaryeri API bağlantısı'):i18nT('Müşteri Kurulumu'),
    setupView(company,data,markets,{provider,initialStep:step,canManageAccounts:Boolean(onManageAccounts),newCustomer}),
    {className:'customer-setup-dialog',loading:true});
@@ -87,7 +88,7 @@ export async function customerSetup(state,onSave,{provider=null,onBack=null,comp
    if(!current())return;markets=fresh.items;health=report;data.users=accounts.users;
    configuration=accounts.configuration??null;
    setupRun=fresh.setupRun??setupRun;
-   paintContent(review,reviewView(provider?markets.filter(m=>m.provider===provider):markets,health,data.users,{plan,configuration,started,setupRun:provider?null:setupRun}));
+   paintContent(review,reviewView(provider?markets.filter(m=>m.provider===provider):markets,health,data.users,{plan,configuration,started,setupRun:provider?null:setupRun,stockSourceModel}));
   };
   if(startButton)startButton.onclick=()=>run(async()=>{
    if(!mayStart())return false;
@@ -102,7 +103,7 @@ export async function customerSetup(state,onSave,{provider=null,onBack=null,comp
    catch(error){
     // Preserve the committed queue result if refreshing connection status fails.
     if(current()){
-     paintContent(review,reviewView(markets,health,data.users,{plan,configuration,started,setupRun}));
+     paintContent(review,reviewView(markets,health,data.users,{plan,configuration,started,setupRun,stockSourceModel}));
      dialog.querySelector('[data-setup-error]').textContent=error.message;
     }
    }

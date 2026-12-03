@@ -6,6 +6,7 @@ namespace Omnigo;
 final class CustomerOnboarding
 {
     public const CREATED_AUDIT='Yeni müşteri oluşturuldu';
+    public const STOCK_SOURCE_MODEL='stockSourceModel';
 
     public static function shipmentStart(mixed $date): int
     {
@@ -15,8 +16,10 @@ final class CustomerOnboarding
         if($start>$today||$start<$today->modify('first day of this month'))Http::fail(400,'İlk sevkiyat aktarımı için bu ay içinde, bugünden ileri olmayan bir tarih seçin.');
         return $start->getTimestamp();
     }
-    public static function create(Database $db,array $user,string $name,mixed $date,mixed $options=null,mixed $marketplaces=null,mixed $workspacePages=null,mixed $initialPolicy=null,mixed $shippingScope=null,mixed $setupOptions=null,mixed $profileFields=null): int
+    public static function create(Database $db,array $user,string $name,mixed $date,mixed $options=null,mixed $marketplaces=null,mixed $workspacePages=null,mixed $initialPolicy=null,mixed $shippingScope=null,mixed $setupOptions=null,mixed $profileFields=null,mixed $stockSourceModel=null): int
     {
+        if($stockSourceModel!==null&&!in_array($stockSourceModel,['standard','parasut'],true))
+            Http::fail(400,'Stok kaynağı modelini seçin.');
         $modules=CustomerModules::validate($options??['shipments'=>true,'deliveries'=>true]);$since=self::shipmentStart($date);
         $selected=$marketplaces===null?null:CustomerMarketplaces::selection($marketplaces);
         $policy=CustomerInitialPolicy::template($db);
@@ -48,9 +51,10 @@ final class CustomerOnboarding
         $scope=$shippingScope===null?null:CustomerShippingScope::validate($shippingScope);
         if($profileFields!==null&&!is_array($profileFields))Http::fail(400,'Firma bilgilerini kontrol edin.');
         $fields=$profileFields===null?[]:CustomerManagement::profileFields($profileFields);
-        return TransactionRetry::run($db,function()use($db,$user,$name,$since,$modules,$selected,$policy,$scope,$selection,$fields){
+        return TransactionRetry::run($db,function()use($db,$user,$name,$since,$modules,$selected,$policy,$scope,$selection,$fields,$stockSourceModel){
             $id=(new Repository($db))->createCompany($name,$selected);ShipmentOrderIngestor::activate($db,$id,$since);
             $profile=CustomerWorkspaceStandard::profile($fields+['modules'=>$modules,'workspacePolicy'=>$policy]);
+            if($stockSourceModel!==null)$profile[self::STOCK_SOURCE_MODEL]=$stockSourceModel;
             if($selection!==null){$profile['setupOptions']=$selection;$profile['cityProductsConfigured']=true;}
             if($scope)$profile=CustomerShippingScope::apply($profile+['deliveryCities'=>[],'activeDeliveryCities'=>[]],$scope);
             $db->run('INSERT INTO company_profiles(company_id,payload) VALUES(?,?)',[$id,json_encode($profile,JSON_THROW_ON_ERROR)]);

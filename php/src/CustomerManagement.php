@@ -33,6 +33,8 @@ final class CustomerManagement
             if(isset($existing['initialPasswordSequence']))$value['initialPasswordSequence']=$existing['initialPasswordSequence'];
             if(isset($existing['modules']))$value['modules']=$existing['modules'];
             if(isset($existing['setupOptions']))$value['setupOptions']=$existing['setupOptions'];
+            if(isset($existing[CustomerOnboarding::STOCK_SOURCE_MODEL]))
+                $value[CustomerOnboarding::STOCK_SOURCE_MODEL]=$existing[CustomerOnboarding::STOCK_SOURCE_MODEL];
             if(isset($existing['menuLabels']))$value['menuLabels']=$existing['menuLabels'];
             foreach(['deliveryCities','activeDeliveryCities','shippingScope'] as $field)if(isset($existing[$field]))$value[$field]=$existing[$field];
             if(array_key_exists('shippingScope',$data))$value=CustomerShippingScope::apply($value,(array)$data['shippingScope']);

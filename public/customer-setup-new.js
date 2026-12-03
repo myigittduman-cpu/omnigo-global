@@ -21,6 +21,14 @@ function creationForm(template){
   ${setupProfileFields('')}
   <label>Mağaza logosu · isteğe bağlı<input type="file" name="logo" accept="image/png,image/jpeg,image/webp"></label>
   <fieldset class="store-setup-block full-width"><legend>Çalışma sistemi</legend>
+   <label>Stok kaynağı modeli
+    <select name="stockSourceModel" required>
+     <option value="">Model seçin</option>
+     <option value="standard">Standart stok yönetimi</option>
+     <option value="parasut">Paraşüt Ana Depo + Pazaryeri</option>
+    </select>
+   </label>
+   <p class="form-help">Paraşüt modelinde canlı bağlantı ve ana depo eşleştirmesi ayrı tamamlanır.</p>
    <div data-initial-inventory></div>
    <label data-shipment-start>İlk sevkiyat aktarımı<input name="shipmentStartDate" type="date" value="${first}" min="${first}" max="${today}" required></label>
    <p class="form-help" data-shipment-start>Bağlantı kurulduğunda bu tarihten sonraki uygun siparişler şehir dışı sevkiyata eklenir.</p>
@@ -95,6 +103,7 @@ export async function newCustomerSetup(state,{onSave,onCreated,onAccountUpdated}
     const {id}=await api('/companies','POST',{
      name,profile:Object.fromEntries(profileKeys.map(key=>[key,fields.get(key)])),
      shippingScope:shipping.value(),initialPolicy:policy.value(),marketplaces:[],setupOptions,
+     stockSourceModel:fields.get('stockSourceModel'),
      shipmentStartDate:start.disabled?null:start.value,
      modules:{shipments:setupOptions.live.includes('shipments'),deliveries:setupOptions.live.includes('deliveries')},
     });
