@@ -1,5 +1,11 @@
 [data-inventory]{min-width:0}
 .inventory-toolbar,.inventory-footer,.inventory-toolbar form{display:flex;align-items:end;justify-content:space-between;gap:14px}
+.stock-cards-sections{display:flex;flex-wrap:wrap;gap:8px;margin-block:0 16px}
+.stock-cards-panel{padding:16px}
+.stock-cards-panel h2{font:inherit;font-weight:700;margin:0 0 12px}
+.stock-cards-panel .inventory-table{min-width:0}
+.stock-cards-panel .inventory-table :is(th,td){white-space:normal;overflow-wrap:anywhere}
+.stock-cards-category-group th{border-top:1px solid var(--border)}
 .inventory-toolbar form{justify-content:flex-start;flex:1}.inventory-toolbar label{display:grid;gap:7px;width:min(440px,100%)}
 .inventory-toolbar input,.inventory-dialog input,.inventory-dialog select{width:100%;box-sizing:border-box;padding:12px;border:1px solid #566173;border-radius:9px;background:#151e2c;color:inherit;font:inherit}
 .inventory-total{text-align:right;color:#cabe91;white-space:nowrap}.inventory-toolbar>.inventory-total{font-variant-numeric:tabular-nums}@media(min-width:768px){.inventory-toolbar>.inventory-total{flex:0 0 19rem}}.inventory-total strong{font-size:25px}.inventory-total small,.inventory-quantity+small{display:block;font-size:12px}

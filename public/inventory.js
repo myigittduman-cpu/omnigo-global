@@ -18,6 +18,7 @@ import {t} from './i18n.js';
 import {workspaceToken,sameWorkspace} from './workspace-context.js';
 import {markPageUpdated} from './page-refresh.js';
 import {openMarketplaceStockDetails} from './inventory-stock-details.js';
+import {stockCardsView} from './stock-cards-view.js';
 import {inventoryView} from './inventory-view.js';
 import {openManualProduct,openProductMatching} from './inventory-manual.js';
 import {openInventoryImage} from './inventory-images.js';
@@ -27,15 +28,17 @@ import {canRefreshInventory,inventoryRefreshDelay} from './inventory-refresh-pol
 import {openInventoryImportReport} from './inventory-import-report.js';
 import {mountInventoryImportHeading,openInventoryImportDashboard} from './inventory-import-dashboard.js';
 for(const file of ['inventory.css','inventory-mobile.css']){const style=document.createElement('link');style.rel='stylesheet';style.href=new URL(file,import.meta.url).href;document.head.append(style);}
-export const inventoryContent=()=>'<section data-inventory aria-label="Ürünler"></section>';
+export const inventoryContent=(view='inventory')=>`<section data-inventory aria-label="${view==='stockCards'?'Stok Kartları':'Ürünler'}"></section>`;
 export function bindInventory(app,state){
  const root=app.querySelector('[data-inventory]');if(!root)return;
- const token=workspaceToken(state),current=()=>root.isConnected&&sameWorkspace(state,token)&&state.view==='inventory';
- const model={admin:state.user.role==='admin',query:'',filter:'stocked',provider:'',category:'',sort:'stable',page:0,pageSize:10,data:null,error:'',busy:false,selected:new Set()};
+ const view=state.view,stockCards=view==='stockCards';
+ const token=workspaceToken(state),current=()=>root.isConnected&&sameWorkspace(state,token)&&state.view===view;
+ const model={admin:state.user.role==='admin',query:'',section:'cards',filter:stockCards?'all':'stocked',provider:'',category:'',sort:'stable',page:0,pageSize:10,data:null,error:'',busy:false,selected:new Set()};
  const reads=latestPageRead(model,current);
  let importDashboard=null;
- const snapshot=pageSnapshot(state,'inventory',["data","query","filter","provider","category","sort","page","pageSize"]);snapshot.restore(model);
+ const snapshot=pageSnapshot(state,view,["data","section","query","filter","provider","category","sort","page","pageSize"]);snapshot.restore(model);
  const endpoint=path=>'/inventory'+path+(path.includes('?')?'&':'?')+new URLSearchParams({company:token.company});
+ const categoryRead=stockCards?latestPageRead({},current):null;
  const search=bindLiveSearch(root,{formSelector:'[data-inventory-search]',fieldName:'query',current,isBusy:()=>model.busy});
  const importHeading=mountInventoryImportHeading(root,{admin:model.admin,onOpen:()=>{if(!model.admin||!current())return;void openInventoryImportDashboard({state,token,current,getData:()=>model.data,read:signal=>api(endpoint('?'+new URLSearchParams({query:model.query,page:model.page,pageSize:model.pageSize,filter:model.filter,provider:model.provider,category:model.category,sort:inventorySortName(model.sort)})),'GET',undefined,{signal}),onData:data=>{if(current()&&model.data){model.data.connectionImports=data?.connectionImports||[];model.data.metadata=data?.metadata;for(const key of ['progress','initialImport'])if(data?.[key]!==undefined)model.data[key]=data[key];snapshot.save(model);paint();}}}).then(controller=>{importDashboard?.dispose();importDashboard=controller;});}});
  const permissions=()=>inventoryCapabilities(state,model.data?.capabilities);
@@ -44,7 +47,7 @@ export function bindInventory(app,state){
   if(!model.admin||!current()||model.busy||productDialog?.open)return;
   const item=model.data?.items.find(row=>row.key===target.dataset.productOpen);if(!item)return;
   const draft=priceForm();if(draft?.canLeaveInlineEdit?.()===false)return;draft?.closeInlineEdit?.();
-  productDialog=openProductWorkspace(item,{company:token.company,current,onClose:changed=>{productDialog=null;if(changed&&current())void refresh({quiet:true});}});
+  productDialog=openProductWorkspace(item,{company:token.company,current,stockCard:stockCards,initialTab:stockCards?'information':'prices',onClose:changed=>{productDialog=null;if(changed&&current())void refresh({quiet:true});}});
  }
  root.addEventListener('dblclick',event=>{if(event.target.closest('button,a,input,select,textarea,[contenteditable="true"]'))return;const target=event.target.closest('[data-product-open]');if(target){event.preventDefault();openProduct(target);}});
  root.addEventListener('keydown',event=>{if(event.repeat||event.isComposing||!['Enter',' '].includes(event.key))return;const target=event.target.closest('strong[data-product-open]');if(target){event.preventDefault();openProduct(target);}});
@@ -56,7 +59,16 @@ export function bindInventory(app,state){
   else{event.preventDefault();event.stopImmediatePropagation();}
  }
  for(const type of ['click','submit','change'])root.addEventListener(type,protectPriceDraft,true);
- const paint=()=>{model.capabilities=permissions();if(current()){importHeading.paint(model.data);if(!priceForm())search.paint(()=>{paintContent(root,inventoryView(model));});}};
+ const paint=()=>{model.capabilities=permissions();if(current()){importHeading.paint(model.data);if(!priceForm())search.paint(()=>{paintContent(root,stockCards?stockCardsView(model):inventoryView(model));});}};
+ async function refreshCategories(){
+  const request=categoryRead.begin();
+  model.categoryError='';
+  try{
+   const result=await api(endpoint('?filter=all&pageSize=10'),'GET',undefined,{signal:request.signal});
+   if(request.active())model.categoryOptions=result.categories;
+  }catch(error){if(request.active()&&error.name!=='AbortError')model.categoryError=error.message;}
+  finally{if(request.finish()&&model.section==='categories')paint();}
+ }
  async function refresh({scrollToTable=false,quiet=false}={}){if(!current()||model.busy)return false;let loaded=false;model.selected.clear();const request=reads.begin();model.error='';if(!quiet)paint();try{const result=await api(endpoint('?'+new URLSearchParams({query:model.query,page:model.page,pageSize:model.pageSize,filter:model.filter,provider:model.provider,category:model.category,sort:inventorySortName(model.sort)})),'GET',undefined,{signal:request.signal});if(request.active()){model.data={...result,persistentError:inventoryRetryVisible(token.company,inventoryErrorSources(result))};model.page=result.page;model.pageSize=inventoryPageSize(result.pageSize);markPageUpdated();snapshot.save(model);loaded=true;}}catch(error){if(request.active()&&error.name!=='AbortError'){model.error=error.message;if(scrollToTable&&model.data){model.page=model.data.page;model.pageSize=inventoryPageSize(model.data.pageSize);}}}finally{if(request.finish()){paint();if(loaded&&scrollToTable){const frame=root.querySelector('.inventory-table-wrap');if(frame)frame.scrollTop=0;}}}return loaded;}
  root.addEventListener('submit',event=>{if(!event.target.matches('[data-inventory-search]'))return;event.preventDefault();model.query=event.target.elements.query.value;model.filter=event.target.elements.filter.value;model.provider=event.target.elements.provider.value;model.category=event.target.elements.category.value;model.sort=inventorySortName(event.target.elements.sort.value);model.page=0;void refresh();});
  root.addEventListener('change',event=>{
@@ -75,6 +87,15 @@ export function bindInventory(app,state){
   if(!input.form?.matches('[data-inventory-search]')||!['filter','provider','category','sort'].includes(input.name))return;model[input.name]=input.value;model.page=0;void refresh();
  });
  root.addEventListener('click',event=>{const button=event.target.closest('button');if(!button)return;
+  if(stockCards&&button.dataset.stockCardsSection){
+   model.section=button.dataset.stockCardsSection;snapshot.save(model);paint();
+   if(model.section==='categories')void refreshCategories();
+   root.querySelector(`[data-stock-cards-section="${model.section}"]`)?.focus({preventScroll:true});return;
+  }
+  if(stockCards&&button.hasAttribute('data-stock-cards-category')){
+   model.section='cards';model.category=button.dataset.stockCardsCategory;model.query='';model.page=0;
+   model.filter='all';model.provider='';void refresh();return;
+  }
   if(button.hasAttribute('data-product-open')){openProduct(button);return;}
   if(button.hasAttribute('data-inventory-import-report')){if(!model.admin||!current())return;const run=model.data?.connectionImports?.find(item=>String(item.runId)===button.dataset.inventoryImportReport);if(run)void openInventoryImportReport(run,state,token);return;}
   if(button.hasAttribute('data-stock-history-all')){if(!permissions().viewMovements)return;openInventoryHistory({endpoint,current});return;}
@@ -152,12 +173,18 @@ export function bindInventory(app,state){
  root.pageRefresh=async()=>{
   if(priceForm())throw new Error(t('Alış fiyatını kaydedin veya Vazgeç seçeneğini kullanın.'));
   if(model.busy)throw new Error(t('Devam eden stok işleminin tamamlanmasını bekleyin.'));
+  if(stockCards&&model.section==='categories'){
+   await refreshCategories();
+   if(model.categoryError)throw new Error(model.categoryError);
+   return true;
+  }
   const loaded=await refresh();
   if(model.error)throw new Error(model.error);
   return loaded;
  };
  let timer;
  const schedule=()=>{timer=setTimeout(async()=>{if(!current())return;await root.inventoryRefresh();schedule();},inventoryRefreshDelay(model.data));};
- schedule();root.inventoryDispose=()=>{clearTimeout(timer);reads.cancel();search.dispose();importDashboard?.dispose();importHeading.dispose();};
+ schedule();root.inventoryDispose=()=>{clearTimeout(timer);reads.cancel();categoryRead?.cancel();search.dispose();importDashboard?.dispose();importHeading.dispose();};
  paint();void refresh();
+ if(stockCards&&model.section==='categories')void refreshCategories();
 }

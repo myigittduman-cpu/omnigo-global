@@ -1,0 +1,43 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {stockCardsView} from '../public/stock-cards-view.js';
+import {workspaceNavigation} from '../public/workspace-navigation.js';
+import {productWorkspaceShell,stockCardWorkspaceTabs,stockCardListings} from '../public/product-workspace-view.js';
+
+test('Stok kartları mevcut ürün menüsünden ayrı ve yalnız yetkili yöneticide görünür',()=>{
+ const names={inventory:'Ürünler',stockCards:'Stok Kartları'};
+ const admin={user:{role:'admin'},view:'stockCards'};
+ assert.match(workspaceNavigation(names,admin),/data-nav="stockCards"[^>]*aria-current="page"/);
+ assert.match(workspaceNavigation(names,admin),/data-nav="inventory"/);
+ assert.doesNotMatch(workspaceNavigation(names,{user:{role:'client'}}),/data-nav="stockCards"/);
+ assert.doesNotMatch(workspaceNavigation(names,{...admin,data:{workspaceAccess:{pages:{inventory:'hidden'}}}}),/data-nav="stockCards"/);
+});
+
+test('Kategori listesi gerçek sayıları ve ürün filtresi bağlantılarını güvenli metinle gösterir',()=>{
+ const html=stockCardsView({section:'categories',categoryOptions:[{value:'washing_machines',label:'<Çamaşır Makineleri>',count:12}]});
+ assert.match(html,/scope="rowgroup"[^>]*>Beyaz Eşya/);
+ assert.match(html,/&lt;Çamaşır Makineleri&gt;/);
+ assert.match(html,/<td>12<\/td>/);
+ assert.match(html,/data-stock-cards-category="washing_machines"/);
+ assert.doesNotMatch(html,/<Çamaşır/);
+});
+
+test('Stok ayarları mağazanın mevcut durumunu gösterir ve yazma denetimi oluşturmaz',()=>{
+ const html=stockCardsView({section:'settings',data:{settings:{mode:'store'},sync:{enabled:true},marketplaceManagement:false}});
+ assert.match(html,/Yalnız manuel stok/);
+ assert.match(html,/Stok aktarımı<\/th><td>Etkin/);
+ assert.match(html,/Pazaryeri stok ve fiyat yönetimi<\/th><td>Kapalı/);
+ assert.doesNotMatch(html,/<input|type="submit"/);
+});
+
+test('Stok kartı Genel sekmesinde açılır ve kayıtlı ilan durumlarını gösterir',()=>{
+ const item={title:'Örnek ürün',sku:'P1'};
+ const card=productWorkspaceShell(item,{tabs:stockCardWorkspaceTabs,initialTab:'information'});
+ assert.match(card,/data-product-tab="information"[^>]*aria-selected="true"/);
+ assert.match(card,/data-product-tab="media"/);
+ assert.match(card,/data-product-tab="listings"/);
+ assert.doesNotMatch(productWorkspaceShell(item),/data-product-tab="(?:media|listings)"/);
+ const listings=stockCardListings([{provider:'n11',sku:'P1',saleActive:false}]);
+ assert.match(listings,/P1/);
+ assert.match(listings,/Satışa kapalı/);
+});

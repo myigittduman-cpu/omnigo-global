@@ -1,20 +1,22 @@
 import {api} from './api.js';
 import {openDialog} from './ui.js';
 import {contentError} from './content-state.js';
-import {productWorkspaceShell,productInformation,productReadOnlyPrices,productWorkspaceTabs} from './product-workspace-view.js';
+import {productWorkspaceShell,productInformation,productReadOnlyPrices,productWorkspaceTabs,stockCardWorkspaceTabs,stockCardMedia,stockCardListings} from './product-workspace-view.js';
 import {mountListingEditor} from './marketplace-listing-editor.js';
 import {mountProductHistory} from './product-history-panel.js';
 import {mountProductTransfers} from './product-transfer-panel.js';
 import {mountProductStockField} from './product-stock-field.js';
 import {mountProductPurchaseField} from './product-price-fields.js';
 
-export function openProductWorkspace(item,{company,current,onClose=()=>{},initialTab='prices'}){
- const dialog=openDialog('Ürün kartı',productWorkspaceShell(item),{className:'inventory-dialog listing-transfer-dialog product-workspace-dialog'});
+export function openProductWorkspace(item,{company,current,onClose=()=>{},initialTab='prices',stockCard=false}){
+ const tabs=stockCard?stockCardWorkspaceTabs:productWorkspaceTabs;
+ const first=Object.hasOwn(tabs,initialTab)?initialTab:'prices';
+ const dialog=openDialog('Ürün kartı',productWorkspaceShell(item,{tabs,initialTab:first}),{className:'inventory-dialog listing-transfer-dialog product-workspace-dialog'});
  const panels=dialog.querySelector('.product-workspace-panels'),controller=new AbortController();
  const alive=()=>current()&&dialog.open&&dialog.contains(panels)&&!controller.signal.aborted;
  const buttons=[...dialog.querySelectorAll('[data-product-tab]')],views=new Map([...panels.children].map(panel=>[panel.dataset.productPanel,panel]));
  function stockSaved(stock){Object.assign(data.item,stock);changed=true;const total=panels.querySelector('[data-product-total]');if(total)total.textContent=(stock.totalQuantity==null?'—':stock.totalQuantity.toLocaleString('tr-TR'))+' adet';views.get('information').innerHTML=productInformation(data);history?.dispose();history=null;}
- let data,active='prices',editor,history,transfers,changed=false,priceFields=[];
+ let data,active=first,editor,history,transfers,changed=false,priceFields=[];
  function select(key,focus=false){
   const button=buttons.find(el=>el.dataset.productTab===key);
   if(!data||!button||button.disabled||button.hidden)return;
@@ -63,15 +65,19 @@ export function openProductWorkspace(item,{company,current,onClose=()=>{},initia
    const response=await api('/inventory/product?'+new URLSearchParams({company,productKey:item.cardKey??item.key}),'GET',undefined,{signal:controller.signal});
    if(!alive())return;
    data=response;views.get('information').innerHTML=productInformation(data);
+   if(stockCard){
+    views.get('media').innerHTML=stockCardMedia(data.item);
+    if(data.capabilities.viewMarketplaceStocks)views.get('listings').innerHTML=stockCardListings(data.item.marketplaceStocks||[]);
+   }
    for(const button of buttons){
     const key=button.dataset.productTab;
-    button.hidden=key==='history'&&!data.capabilities.viewMovements||key==='transfers'&&!data.marketplaceResults;
+    button.hidden=key==='history'&&!data.capabilities.viewMovements||key==='transfers'&&!data.marketplaceResults||key==='listings'&&!data.capabilities.viewMarketplaceStocks;
     button.disabled=false;
    }
-   select(Object.hasOwn(productWorkspaceTabs,initialTab)?initialTab:'prices');
+   select(buttons.find(button=>button.dataset.productTab===first)?.hidden?'prices':first);
   }catch(error){
    if(!alive())return;
-   const panel=views.get('prices');panel.innerHTML=contentError(error.message);
+   const panel=views.get(first);panel.innerHTML=contentError(error.message);
    const retry=document.createElement('button');retry.type='button';retry.className='btn';retry.textContent='Yeniden dene';retry.onclick=()=>void load();panel.append(retry);
   }
  }

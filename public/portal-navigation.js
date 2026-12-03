@@ -10,7 +10,7 @@ export function portalNavigation(names,state,{mobile=false}={}){
  const visibleNames=customerPageNames(names,state);
  const admin=state.user.role==='admin',primary=admin?['overview','customers','orders']:[salesHomePage(state),visibleNames.orders?'orders':'analytics','payments'];
  const entries=Object.entries(orderedNavigation(visibleNames,state.user)).filter(([id])=>!['inbox','orderMessages'].includes(id)&&(!mobile||primary.includes(id)));
- const buttons=entries.map(([id,name])=>i18nHtml`<button data-nav="${id}" class="${state.view===id?'active':''}" ${state.view===id?'aria-current="page"':''}>${icon(['customers','storefront'].includes(id)?'store':id==='marketplaceStocks'?'inventory':isCustomPageView(id)?'reports':id)}<span>${workspaceMenuLabelMarkup(state,id,i18nT(name))}${mobile?'':i18nHtml`<small class="menu-description">${i18nT(menuDescriptions[id])||''}</small>`}</span></button>`).join('');
+ const buttons=entries.map(([id,name])=>i18nHtml`<button data-nav="${id}" class="${state.view===id?'active':''}" ${state.view===id?'aria-current="page"':''}>${icon(['customers','storefront'].includes(id)?'store':['marketplaceStocks','stockCards'].includes(id)?'inventory':isCustomPageView(id)?'reports':id)}<span>${workspaceMenuLabelMarkup(state,id,i18nT(name))}${mobile?'':i18nHtml`<small class="menu-description">${i18nT(menuDescriptions[id])||''}</small>`}</span></button>`).join('');
  return buttons+(mobile?i18nHtml`<button type="button" data-more-menu class="${!primary.includes(state.view)?'active':''}" aria-controls="workspace-directory">${icon('more')}<span>Ana menü</span></button>`:'');
 }
 // Keep the existing shell binding; the mobile shortcut points to the inline menu.

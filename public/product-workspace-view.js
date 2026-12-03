@@ -6,10 +6,20 @@ import {inventorySalesDetails} from './inventory-sales-details.js';
 const count=value=>Number.isSafeInteger(value)?value.toLocaleString('tr-TR'):'—';
 const date=value=>value?new Date(value).toLocaleString('tr-TR',{timeZone:'Europe/Istanbul'}):'Henüz doğrulanmadı';
 export const productWorkspaceTabs={prices:'Fiyat / Stok',information:'Ürün Bilgileri',history:'Hareketler',transfers:'Aktarım Sonuçları'};
-export function productWorkspaceShell(item){
+export const stockCardWorkspaceTabs={information:'Genel',media:'Ürün Görseli',prices:'Fiyat / Stok',listings:'Pazaryeri İlanları',history:'Hareketler',transfers:'Aktarım Sonuçları'};
+export function productWorkspaceShell(item,{tabs=productWorkspaceTabs,initialTab='prices'}={}){
  return `<header class="product-workspace-identity"><div class="product-workspace-image">${item.imageUrl?`<img src="${esc(item.imageUrl)}" alt="${esc(item.title)}">`:icon('inventory')}</div><div><h3>${esc(item.title||'Ürün')}</h3><p>Stok kodu: <strong>${esc(item.sku||'—')}</strong></p></div></header>
- <nav class="product-workspace-tabs" role="tablist" aria-label="Ürün kartı bölümleri">${Object.entries(productWorkspaceTabs).map(([key,label])=>`<button type="button" class="btn" role="tab" id="product-tab-${key}" data-product-tab="${key}" aria-controls="product-panel-${key}" aria-selected="${key==='prices'}" tabindex="${key==='prices'?0:-1}" ${key==='prices'?'':'disabled'}>${label}</button>`).join('')}</nav>
- <div class="product-workspace-panels">${Object.keys(productWorkspaceTabs).map(key=>`<section id="product-panel-${key}" data-product-panel="${key}" role="tabpanel" aria-labelledby="product-tab-${key}" ${key==='prices'?'':'hidden'}>${loadingState('Ürün bilgileri yükleniyor…')}</section>`).join('')}</div>`;
+ <nav class="product-workspace-tabs" role="tablist" aria-label="Ürün kartı bölümleri">${Object.entries(tabs).map(([key,label])=>`<button type="button" class="btn" role="tab" id="product-tab-${key}" data-product-tab="${key}" aria-controls="product-panel-${key}" aria-selected="${key===initialTab}" tabindex="${key===initialTab?0:-1}" ${key===initialTab?'':'disabled'}>${label}</button>`).join('')}</nav>
+ <div class="product-workspace-panels">${Object.keys(tabs).map(key=>`<section id="product-panel-${key}" data-product-panel="${key}" role="tabpanel" aria-labelledby="product-tab-${key}" ${key===initialTab?'':'hidden'}>${loadingState('Ürün bilgileri yükleniyor…')}</section>`).join('')}</div>`;
+}
+export function stockCardMedia(item){
+ return item.imageUrl?`<div class="inventory-image-preview"><img src="${esc(item.imageUrl)}" alt="${esc(item.title)}"></div>`:'<p class="form-help">Bu ürün için kayıtlı görsel bulunmuyor.</p>';
+}
+export function stockCardListings(stocks){
+ return `<div class="product-workspace-table" tabindex="0" aria-label="Pazaryeri ilanları tablosu"><table class="corporate-table">
+  <thead><tr><th scope="col">Pazaryeri</th><th scope="col">İlan stok kodu</th><th scope="col">Satış durumu</th><th scope="col">Son kontrol</th></tr></thead>
+  <tbody>${stocks.map(stock=>`<tr><th scope="row">${platform(stock.provider)}</th><td>${esc(stock.sku||'—')}</td><td>${stock.saleActive===true?'Satışa açık':stock.saleActive===false?'Satışa kapalı':'Doğrulama bekliyor'}</td><td>${esc(date(stock.observedAt))}</td></tr>`).join('')||'<tr><td colspan="4">Bu ürüne bağlı pazaryeri ilanı bulunmuyor.</td></tr>'}</tbody>
+ </table></div>`;
 }
 export function productInformation(data){
  const {item,settings,capabilities:caps}=data;

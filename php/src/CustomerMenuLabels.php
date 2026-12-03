@@ -61,6 +61,6 @@ final class CustomerMenuLabels
     public static function allowed(): array
     {
         $pages=array_filter(CustomerPermissionCatalog::managementPages(),static fn(array $page): bool=>empty($page['settingsOnly']));
-        return $pages+array_fill_keys(['customers','fileCenter',...self::GROUPS],true);
+        return $pages+array_fill_keys(['customers','fileCenter','stockCards',...self::GROUPS],true);
     }
 }

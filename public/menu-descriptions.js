@@ -6,6 +6,7 @@ export const menuDescriptions={
  channels:'Pazaryeri satışları',
  orders:'Güncel sipariş kayıtları',
  inventory:'Stok ve ürün hareketleri',
+ stockCards:'Ürün kartları, kategoriler ve stok ayarları',
  cityProducts:'İllere göre sipariş ürünleri',
  deliveries:'Şehre göre evrak hazırlama',
  shipments:'Adres, fatura ve sevkiyat',
