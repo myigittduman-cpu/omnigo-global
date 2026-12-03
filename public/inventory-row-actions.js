@@ -4,9 +4,9 @@ export function inventoryRowActions(item,admin,{store,online,horoz=false,capabil
  const allowed=action=>admin||capabilities?.[action]!==false;
  const key=esc(item.key),disabled=item.pending?'disabled':'';
  const stockQuantity=horoz?item.quantity:item.storeQuantity;
- const icons={'product-open':'inventory','stock-history':'reports','stock-sales':'analytics','stock-sources':'channels','store-sale':'plus','stock-matching':'connections','marketplace-stock':'channels'};
+ const icons={'stock-history':'reports','stock-sales':'analytics','stock-sources':'channels','store-sale':'plus','stock-matching':'connections','marketplace-stock':'channels'};
  const button=(action,label,attrs='')=>`<button type="button" class="btn secondary inventory-action${action==='stock-sources'?' inventory-action-wide':''}" data-${action}="${key}" ${attrs}><span class="inventory-action-icon">${icon(icons[action])}</span><span>${label}</span></button>`;
- const actions=admin?[button('product-open','Ürün kartı')]:[];
+ const actions=[];
  if(allowed('viewMovements'))actions.push(button('stock-history','Hareketler'));
  if(allowed('viewSales'))actions.push(button('stock-sales','Satış detayları'));
  if(allowed('viewMarketplaceStocks')&&online&&item.marketplaceStocks?.length)actions.push(button('stock-sources','Pazaryeri stok detayları'));

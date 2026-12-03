@@ -186,7 +186,6 @@ export function bindInventory(app,state){
   if(stockCards&&button.hasAttribute('data-stock-category-clear')){
    model.stockCategory='';model.page=0;void refresh();return;
   }
-  if(button.hasAttribute('data-product-open')){openProduct(button);return;}
   if(button.hasAttribute('data-inventory-import-report')){if(!model.admin||!current())return;const run=model.data?.connectionImports?.find(item=>String(item.runId)===button.dataset.inventoryImportReport);if(run)void openInventoryImportReport(run,state,token);return;}
   if(button.hasAttribute('data-stock-history-all')){if(!permissions().viewMovements)return;openInventoryHistory({endpoint,current});return;}
   if(button.hasAttribute('data-stock-bulk')){void visibility(model.data.items.filter(x=>model.selected.has(x.key)),model.filter==='removed'?'restore':'remove');return;}

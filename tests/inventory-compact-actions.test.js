@@ -7,8 +7,10 @@ import {persistentInventoryErrors,inventoryErrorSources} from '../public/invento
 test('Silme satırda tekrarlanmaz; mağaza satışı yalnız sayımdan sonra açılır',()=>{
  const item={key:'one',storeQuantity:null,marketplaceStocks:[{}]};
  const html=inventoryRowActions(item,true,{store:true,online:true});
- assert.equal((html.match(/<button/g)||[]).length,5);
- assert.match(html,/data-product-open="one"/);
+ assert.equal((html.match(/<button/g)||[]).length,4);
+ assert.doesNotMatch(html,/data-product-open/);
+ assert.match(html,/data-stock-history="one"/);
+ assert.match(html,/data-stock-sources="one"/);
  assert.doesNotMatch(html,/stock-remove|Tablodan sil/);
  assert.match(html,/data-store-sale="one" disabled/);
  assert.match(html,/data-stock-sales="one"/);
@@ -30,6 +32,7 @@ test('Stok kartı menüsü aynı işlemleri ve rol sınırlarını korur',()=>{
  const compact=inventoryRowActions(item,true,{...opts,actionMenu:true});
  const actionNames=html=>[...html.matchAll(/data-([a-z-]+)="one"/g)].map(match=>match[1]);
  assert.deepEqual(actionNames(compact),actionNames(standard));
+ assert.doesNotMatch(compact,/data-product-open/);
  assert.match(compact,/<details name="stock-card-actions"[^>]*>\s*<summary[^>]*Örnek &lt;kart&gt; işlemleri/);
  assert.doesNotMatch(standard,/<details/);
  const limited=inventoryRowActions(item,false,{...opts,actionMenu:true,capabilities:{viewMovements:true,viewSales:false,viewMarketplaceStocks:false,recordStoreSale:false}});
