@@ -1,4 +1,4 @@
-export const createShopState=()=>({route:'home',category:'',brand:'',query:'',sort:'default',page:0,product:'',imageIndex:0,pageId:'',favorites:new Set(),cart:[],editing:true,busy:false,feedback:''});
+export const createShopState=()=>({route:'home',category:'',brand:'',query:'',sort:'default',page:0,product:'',imageIndex:0,pageId:'',favorites:new Set(),cart:[],editing:true,busy:false,feedback:'',paymentMethod:''});
 export function bindShopRuntime(root,{state,context,paint,send}){
  const navigate=(route,values={})=>{Object.assign(state,{route,page:0,imageIndex:0,...values});paint();send({action:'scroll',top:0});};
  const target=(kind,id)=>{
@@ -31,11 +31,12 @@ export function bindShopRuntime(root,{state,context,paint,send}){
  root.addEventListener('submit',event=>{
   const form=event.target;if(!context())return;
   if(form.hasAttribute('data-shop-search')){event.preventDefault();navigate('catalog',{query:form.elements.query.value.trim(),category:'',brand:''});}
-  if(form.hasAttribute('data-shop-checkout-form')){event.preventDefault();if(!state.editing&&!state.busy&&state.cart.length)send({action:'checkout'});}
+  if(form.hasAttribute('data-shop-checkout-form')){event.preventDefault();if(!state.editing&&!state.busy&&state.cart.length)send({action:'checkout',paymentMethod:form.elements?.paymentMethod?.value||undefined});}
   if(form.hasAttribute('data-shop-newsletter')){event.preventDefault();state.feedback='Deneme bülten formu kontrol edildi. E-posta gönderilmedi.';paint();}
  });
  root.addEventListener('change',event=>{
-  const field=event.target;if(['category','brand','sort'].includes(field.dataset.shopFilter)){state[field.dataset.shopFilter]=field.value;state.page=0;paint();}
+  const field=event.target;if(field.name==='paymentMethod')state.paymentMethod=field.value;
+  if(['category','brand','sort'].includes(field.dataset.shopFilter)){state[field.dataset.shopFilter]=field.value;state.page=0;paint();}
   if(field.dataset.shopCartQuantity){const value=Number(field.value);if(Number.isInteger(value)&&value>=1&&value<=99)send({action:'quantity',key:field.dataset.shopCartQuantity,quantity:value});}
  });
  root.addEventListener('toggle',event=>{const menu=event.target;if(menu.matches?.('.shop-mega[open]'))root.querySelectorAll('.shop-mega[open]').forEach(other=>{if(other!==menu)other.open=false;});},true);

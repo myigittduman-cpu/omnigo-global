@@ -133,3 +133,10 @@ html:has(.storefront-builder-dialog[open]){overflow:hidden}
 @media(max-width:760px){.storefront .storefront-stat{padding:18px}.storefront-panel-heading{padding:16px 18px;flex-wrap:wrap;gap:8px}.storefront-scope-body{grid-template-columns:1fr;gap:18px;padding:18px}.storefront .storefront-scope-note{padding:14px 18px}.storefront-orders .table-scroll{padding:12px 18px 18px}#dialog.storefront-builder-dialog>.dialog-head .site-builder-exit{min-width:136px;padding:9px 12px;font-size:12px}}
 @media(max-width:760px){#dialog.storefront-builder-dialog>.dialog-head{height:80px;padding:12px}#dialog.storefront-builder-dialog>.dialog-body{display:block;overflow:auto}}
 .site-builder .site-editor-actions{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px}.site-builder .site-editor-actions [data-site-save]{grid-column:1;grid-row:1}.site-builder .site-editor-actions [data-site-close]{grid-column:2;grid-row:1}.site-builder .site-editor-actions [data-site-web-open]{grid-column:1/-1;grid-row:2;width:100%}
+
+.site-payment-options{min-inline-size:0;margin:0;padding:12px 16px;border:1px solid var(--shop-line,var(--line,#777));border-radius:6px}
+.site-payment-options legend{padding-inline:6px;font-weight:600}
+.site-payment-options label,.shop-checkout-form .site-payment-options label{display:flex;align-items:center;gap:10px;min-height:44px;cursor:pointer}
+.site-payment-options input[type=radio]{width:18px;height:18px;flex:0 0 auto;margin:0;accent-color:var(--shop-accent,#b7a173)}
+.site-payment-preview{box-sizing:border-box;max-width:680px;margin-inline:auto;padding:24px;display:grid;gap:16px}
+.site-payment-preview .btn{justify-self:start}

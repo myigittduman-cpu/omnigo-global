@@ -31,3 +31,12 @@ test('Müşteri üst menüsünde site oluşturucu yalnız sunucu açtığında g
   assert.equal(html.includes('data-nav="storefront"'),enabled);
  }
 });
+
+test('Bağımsız site ziyaretçileri yalnız açık ödeme yöntemlerini görür',()=>{
+ const copy=structuredClone(data),render=()=>websiteSiteView(copy);
+ assert.doesNotMatch(render(),/Ödeme yöntemleri|Havale\/EFT|Kapıda Ödeme/);
+ copy.site.shop.paymentMethods={bankTransfer:true,cashOnDelivery:false};
+ assert.match(render(),/Havale\/EFT/);assert.doesNotMatch(render(),/Kapıda Ödeme/);
+ copy.site.shop.paymentMethods={bankTransfer:false,cashOnDelivery:true};
+ assert.doesNotMatch(render(),/Havale\/EFT/);assert.match(render(),/Kapıda Ödeme/);
+});

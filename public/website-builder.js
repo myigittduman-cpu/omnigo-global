@@ -6,6 +6,7 @@ import {createValueDraftGuard} from './value-draft-guard.js';
 import {bindMoneyInputs} from './money-inputs.js';
 import {parseMoneyAmount} from './money-value.js';
 import {bindWebsiteRichEditors} from './website-rich-editor.js';
+import {storefrontPaymentLabels} from './storefront-payment-methods.js';
 import {replaceWebsiteRows} from './website-rich-text.js';
 const params=new URL(location.href).searchParams,company=Number(params.get('company')),key=params.get('site'),host=document.querySelector('[data-builder-fields]'),status=document.querySelector('[data-builder-status]'),saveButton=document.querySelector('[data-builder-save]'),publishButton=document.querySelector('[data-builder-publish]');
 let data,site,preview,guard,loading=false,uploads=0,revision=0;
@@ -41,7 +42,12 @@ host.addEventListener('input',event=>{
  update();
 });
 host.addEventListener('change',async event=>{
- const input=event.target;if(input.dataset.webSection){const section=input.dataset.webSection;if(input.checked&&!site.sections.includes(section))site.sections.push(section);if(!input.checked)site.sections=site.sections.filter(k=>k!==section);paint();update();return;}
+ const input=event.target,method=input.dataset.webPayment;
+ if(method&&Object.hasOwn(storefrontPaymentLabels,method)&&site&&!loading){
+  site.shop.paymentMethods={...site.shop.paymentMethods,[method]:input.checked};
+  update();return;
+ }
+ if(input.dataset.webSection){const section=input.dataset.webSection;if(input.checked&&!site.sections.includes(section))site.sections.push(section);if(!input.checked)site.sections=site.sections.filter(k=>k!==section);paint();update();return;}
  const path=input.dataset.webAsset,file=input.files?.[0];if(!path||!file||loading)return;const r=ref(path);if(!r)return;
  if(file.size>5242880||!['image/png','image/jpeg','image/webp'].includes(file.type)){status.textContent='En fazla 5 MB JPEG, PNG veya WebP seçin.';input.value='';return;}
  uploads++;input.disabled=true;status.textContent='Görsel yükleniyor…';

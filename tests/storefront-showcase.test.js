@@ -45,3 +45,26 @@ test('Vitrin hareketi yerleşimi oynatmaz; azaltılmış harekette efekt ve vide
  const css=fs.readFileSync(new URL('../public/storefront-shop.css',import.meta.url),'utf8');assert.match(css,/@media\(prefers-reduced-motion:reduce\)/);assert.match(css,/animation:none!important/);
  const animations=[...css.matchAll(/@keyframes [\s\S]*?(?=@keyframes|@media|$)/g)].map(x=>x[0]).join('');assert.doesNotMatch(animations,/transform:|height:|width:|margin:|padding:/);
 });
+
+test('Ödeme yöntemleri ayrı ayarlanır, vitrinde yalnız açık yöntemler görünür ve seçim gönderilir',()=>{
+ const data=fixture(),state=createShopState(),events={},sent=[];
+ const root={addEventListener:(name,fn)=>events[name]=fn,querySelectorAll:()=>[]};
+ state.route='checkout';state.cart=[{key:'a',quantity:1}];state.editing=false;
+ const checkout=()=>shopSiteView(data,state);
+ const settings=shopEditorView(data.site.shop,{urls:{},products:data.products});
+ assert.match(settings,/data-shop-field="paymentMethods.bankTransfer"[^>]*>Havale\/EFT/);
+ assert.match(settings,/data-shop-field="paymentMethods.cashOnDelivery"[^>]*>Kapıda Ödeme/);
+ assert.doesNotMatch(checkout(),/name="paymentMethod"/);
+ data.site.shop.paymentMethods.bankTransfer=true;
+ assert.match(checkout(),/value="bankTransfer" required checked/);
+ assert.doesNotMatch(checkout(),/value="cashOnDelivery"/);
+ data.site.shop.paymentMethods.cashOnDelivery=true;
+ bindShopRuntime(root,{state,context:()=>shopContext(data),paint:()=>{},send:message=>sent.push(message)});
+ events.change({target:{name:'paymentMethod',value:'cashOnDelivery',dataset:{}}});
+ assert.match(checkout(),/value="cashOnDelivery" required checked/);
+ events.submit({preventDefault(){},target:{hasAttribute:key=>key==='data-shop-checkout-form',elements:{paymentMethod:{value:'cashOnDelivery'}}}});
+ assert.deepEqual(sent.at(-1),{action:'checkout',paymentMethod:'cashOnDelivery'});
+ data.site.shop.paymentMethods.bankTransfer=false;
+ assert.doesNotMatch(checkout(),/value="bankTransfer"/);
+ assert.match(checkout(),/value="cashOnDelivery" required checked/);
+});

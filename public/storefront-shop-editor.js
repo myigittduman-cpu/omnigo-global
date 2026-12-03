@@ -5,8 +5,12 @@ const parts=path=>path.split('.').filter(p=>p!==''&&!['__proto__','constructor',
 const at=(state,path)=>parts(path).reduce((value,key)=>value?.[key],state);
 const parent=(state,path)=>{const keys=parts(path),key=keys.pop();return {object:keys.reduce((value,k)=>value?.[k],state),key};};
 const id=()=> 's'+Array.from(crypto.getRandomValues(new Uint8Array(5)),n=>n.toString(16).padStart(2,'0')).join('');
+const editorState=value=>{
+ const defaults=shopDefaults(),saved=structuredClone(value||{});
+ return {...defaults,...saved,paymentMethods:{...defaults.paymentMethods,...saved.paymentMethods}};
+};
 export function bindStorefrontShopEditor(host,{data,company,urls,getProducts,current,signal,onChange,onError,onLayoutChange}){
- let state={...shopDefaults(),...structuredClone(data.site.shop||{})},pending=0;
+ let state=editorState(data.site.shop),pending=0;
  const sync=()=>{
   const products=getProducts();state.products=products.map(p=>state.products.find(r=>r.key===p.key)||shopProductDefaults(p.key));
   const categoryIds=new Set(state.categories.map(c=>c.id)),brandIds=new Set(state.brands.map(b=>b.id)),pageIds=new Set(state.pages.map(p=>p.id)),productKeys=new Set(products.map(p=>p.key));
@@ -54,5 +58,5 @@ export function bindStorefrontShopEditor(host,{data,company,urls,getProducts,cur
    paint();notify();onError('Dosya önizlemeye eklendi. Taslağı kaydetmeyi unutmayın.');
   }catch(error){if(current())onError(error.message);}finally{pending--;controls.forEach(([el,disabled])=>{if(el.isConnected)el.disabled=disabled;});if(input.isConnected)input.value='';}
  },{signal});
- paint();return {read:()=>{sync();return structuredClone(state);},restore:value=>{state={...shopDefaults(),...structuredClone(value||{})};paint();},refresh:paint,isBusy:()=>pending>0};
+ paint();return {read:()=>{sync();return structuredClone(state);},restore:value=>{state=editorState(value);paint();},refresh:paint,isBusy:()=>pending>0};
 }

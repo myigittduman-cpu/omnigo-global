@@ -48,14 +48,21 @@ final class StorefrontSite
         StorefrontPilot::require($this->db,$user,$company);
         $request=$input['requestId']??null;$lines=$input['lines']??null;
         if(!is_string($request)||!preg_match('/^[a-f0-9]{32}$/D',$request)||!is_array($lines)||!array_is_list($lines)||!$lines||count($lines)>100)Http::fail(400,'Deneme sepetini kontrol edin.');
-        return $this->db->transaction(function()use($user,$company,$input,$request,$lines){
+        $paymentMethod=$input['paymentMethod']??null;
+        if($paymentMethod!==null&&!in_array($paymentMethod,['bankTransfer','cashOnDelivery'],true))Http::fail(400,'Ödeme yöntemini kontrol edin.');
+        return $this->db->transaction(function()use($user,$company,$input,$request,$lines,$paymentMethod){
             $this->db->one('SELECT id FROM companies WHERE id=?'.$this->db->lock(),[$company]);
-            $site=$this->read($user,$company);$hash=hash('sha256',json_encode([$input['version']??null,$lines],JSON_THROW_ON_ERROR));
+            $site=$this->read($user,$company);
+            $signature=[$input['version']??null,$lines];
+            if($paymentMethod!==null)$signature[]=$paymentMethod;
+            $hash=hash('sha256',json_encode($signature,JSON_THROW_ON_ERROR));
             foreach($this->db->all('SELECT id,payload FROM storefront_test_orders WHERE company_id=? AND request_id=?',[$company,$request]) as $row){
                 $stored=json_decode($row['payload'],true,32,JSON_THROW_ON_ERROR);
                 if(($stored['requestId']??null)===$request){if(!hash_equals($stored['requestHash'],$hash))Http::fail(409,'Bu deneme kimliği başka bir sepet için kullanıldı.');return ['id'=>(int)$row['id'],...$stored,'replayed'=>true];}
             }
             if(($input['version']??null)!==$site['version'])Http::fail(409,'Site taslağı değişti. Önizlemeyi yeniden açın.');
+            $enabled=array_keys(array_filter($site['site']['shop']['paymentMethods']??[],static fn($value)=>$value===true));
+            if(($paymentMethod===null&&$enabled)||($paymentMethod!==null&&!in_array($paymentMethod,$enabled,true)))Http::fail(400,'Mağaza için açık bir ödeme yöntemi seçin.');
             $catalog=array_column($site['products'],null,'key');$items=[];$total=0;$seen=[];
             foreach($lines as $line){
                 if(is_object($line))$line=get_object_vars($line);
@@ -66,6 +73,7 @@ final class StorefrontSite
                 $items[]=['sku'=>$item['sku'],'title'=>$item['title'],'quantity'=>$qty,'unitPriceCents'=>$item['priceCents'],'totalCents'=>$subtotal];
             }
             $order=['requestId'=>$request,'requestHash'=>$hash,'created'=>gmdate('c'),'status'=>'test','lines'=>$items,'totalCents'=>$total,'paymentCollected'=>false,'stockChanged'=>false];
+            if($paymentMethod!==null)$order['paymentMethod']=$paymentMethod;
             $this->db->run('INSERT INTO storefront_test_orders(company_id,request_id,request_hash,payload,created) VALUES(?,?,?,?,?)',[$company,$request,$hash,json_encode($order,JSON_THROW_ON_ERROR|JSON_UNESCAPED_UNICODE),$order['created']]);
             $id=$this->db->insertId();
             $this->db->run('INSERT INTO audit(user_id,company_id,action,after_value,created) VALUES(?,?,?,?,?)',[$user['id'],$company,'E-Ticaret Sitesi deneme siparişi',json_encode(['id'=>$id,'totalCents'=>$total]),$order['created']]);

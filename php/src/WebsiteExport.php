@@ -9,7 +9,7 @@ final class WebsiteExport
     public function files(string $key):array
     {
         $data=(new WebsiteProjects($this->db))->publicData($key);$files=[];$root=dirname(__DIR__).'/public';if(!is_file($root.'/website-live.js'))$root=dirname(__DIR__,2).'/public';
-        foreach(['website-live.js','website-site-view.js','website-format.js','website-rich-text.js','website-site.css'] as $name){$bytes=file_get_contents($root.'/'.$name);if($bytes===false)throw new \RuntimeException('Site yayın dosyaları okunamadı.');$files[$name]=$bytes;}
+        foreach(['website-live.js','website-site-view.js','website-format.js','website-rich-text.js','storefront-payment-methods.js','website-site.css'] as $name){$bytes=file_get_contents($root.'/'.$name);if($bytes===false)throw new \RuntimeException('Site yayın dosyaları okunamadı.');$files[$name]=$bytes;}
         $data['media']=[];foreach(WebsiteModel::references($data['site']) as $asset){$r=$this->db->one('SELECT payload FROM website_media WHERE project_key=? AND asset_key=?',[$key,$asset]);if(!$r)Http::fail(409,'Yayımlanmış bir site görseli bulunamadı.');$file=json_decode($r['payload'],true,8,JSON_THROW_ON_ERROR);$files['media/'.$asset.'.webp']=base64_decode($file['bytes'],true);$data['media'][$asset]='./media/'.$asset.'.webp';}
         $files['website-data.json']=json_encode($data,JSON_THROW_ON_ERROR|JSON_UNESCAPED_UNICODE);
         $title=htmlspecialchars($data['site']['brand'],ENT_QUOTES|ENT_SUBSTITUTE,'UTF-8');

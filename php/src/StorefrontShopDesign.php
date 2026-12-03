@@ -5,6 +5,8 @@ namespace Omnigo;
 /** Vitrin içerikleri yalnız site taslağıdır; mağaza ve pazaryeri ayarlarından ayrıdır. */
 final class StorefrontShopDesign
 {
+    private const PAYMENT_METHODS=['bankTransfer'=>false,'cashOnDelivery'=>false];
+
     public static function defaults():array
     {
         return ['layout'=>'classic','headingStyle'=>'interface','announcement'=>'','heroVideoKey'=>null,'heroButton'=>'Ürünleri keşfet',
@@ -64,6 +66,15 @@ final class StorefrontShopDesign
         $v=self::object($input??[]);$s=self::defaults();$keys=array_column($selected,'key');
         $s['layout']=self::choice($v['layout']??'classic',['classic','showcase']);$s['headingStyle']=self::choice($v['headingStyle']??'interface',['interface','editorial']);
         $s['announcement']=self::text($v,'announcement',200);$s['heroButton']=self::text($v,'heroButton',60)?:'Ürünleri keşfet';$s['heroVideoKey']=self::asset($v['heroVideoKey']??null);
+        if(array_key_exists('paymentMethods',$v)){
+            $methods=self::object($v['paymentMethods']);
+            $s['paymentMethods']=self::PAYMENT_METHODS;
+            foreach(self::PAYMENT_METHODS as $method=>$default){
+                if(!array_key_exists($method,$methods))continue;
+                if(!is_bool($methods[$method]))Http::fail(400,'Ödeme yöntemi ayarlarını kontrol edin.');
+                $s['paymentMethods'][$method]=$methods[$method];
+            }
+        }
         if(isset($v['advantages'])){$s['advantages']=[];foreach(self::rows($v['advantages'],4) as $row)$s['advantages'][]=['title'=>self::text($row,'title',100),'text'=>self::text($row,'text',300)];}
         foreach(self::rows($v['categories']??[],40) as $row)$s['categories'][]=['id'=>self::id($row['id']??null),'label'=>self::text($row,'label',80),'parentId'=>$row['parentId']??null,'imageKey'=>self::asset($row['imageKey']??null)];
         self::unique($s['categories']);$roots=array_column(array_filter($s['categories'],static fn($r)=>$r['parentId']===null||$r['parentId']===''),'id');

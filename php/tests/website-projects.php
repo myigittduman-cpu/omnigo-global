@@ -20,7 +20,14 @@ $bad=$formatted;$bad['richText']['heroTitle'][0]['runs'][0]['font']='Georgia; ba
 $bad=$formatted;$bad['richText']['heroTitle'][0]['runs'][0]['text']='Başka metin';$fails(fn()=>WebsiteModel::validate($bad),400);
 $bad=$formatted;$bad['richText']['catalog.99.title']=$bad['richText']['heroTitle'];$fails(fn()=>WebsiteModel::validate($bad),400);
 $projects->publish(2,$key,['version'=>2],$actor);$published=$projects->publicData($key);$check(!isset($published['company'],$published['domainToken'])&&$published['site']['catalog'][0]['title']==='Bağımsız ürün','Yayın verisi yanlış.');
+$site['shop']['paymentMethods']=['bankTransfer'=>true,'cashOnDelivery'=>false];
 $site['catalog'][0]['title']='Henüz yayımlanmayan ürün';$saved=$projects->save(2,$key,['version'=>2,'site'=>$site],$actor);$check($projects->publicData($key)['site']['catalog'][0]['title']==='Bağımsız ürün','Taslak kendiliğinden yayımlandı.');
+$check($saved['site']['shop']['paymentMethods']===$site['shop']['paymentMethods'],'Kayıtlı site yöntemleri');
+$check(!isset($projects->publicData($key)['site']['shop']['paymentMethods']),'Ödeme yöntemleri taslaktan yayına kendiliğinden geçmez');
+$projects->publish(2,$key,['version'=>3],$actor);
+$check($projects->publicData($key)['site']['shop']['paymentMethods']===$site['shop']['paymentMethods'],'Yayınlanan yöntemler');
+$bundle=(new \Omnigo\WebsiteExport($db))->files($key);
+$check(isset($bundle['storefront-payment-methods.js'])&&json_decode($bundle['website-data.json'],true)['site']['shop']['paymentMethods']===$site['shop']['paymentMethods'],'Bağımsız yayın paketi yöntemleri içerir');
 $projects->publish(2,$key,['version'=>3],$actor,false);$fails(fn()=>$projects->publicData($key),404);
 $bad=$site;$bad['navigation']=[['label'=>'Hile','kind'=>'external','target'=>'javascript:alert(1)']];$fails(fn()=>WebsiteModel::validate($bad),400);
 foreach(['127.0.0.1','a.localhost','https://example.com','example.com/path','portal.omnigoglobal.com','x..com','x.com:443'] as $host)$fails(fn()=>WebsiteDomains::hostname($host),400);
