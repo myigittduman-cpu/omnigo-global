@@ -7,12 +7,13 @@ final class InventoryRoutes
     public function __construct(private Database $db,private Security $security){}
     public function handle(string $path,string $method,array $user):void
     {
-        if(!preg_match('#^/api/inventory(?:/(commands|history|product|products|matching|start|visibility|image|purchase-price|price-preview|local-price|product-stock|categories|category-assignment))?$#D',$path,$match))return;
+        if(!preg_match('#^/api/inventory(?:/(commands|history|product|products|matching|start|visibility|image|purchase-price|price-preview|local-price|product-stock|categories|category-assignment|'.implode('|',InventoryContentRoutes::ROUTES).'))?$#D',$path,$match))return;
         $maintenance=dirname(__DIR__).'/storage/inventory-engine-maintenance.flag';
         if($method!=='GET'&&is_file($maintenance)&&filemtime($maintenance)>time()-300)Http::fail(503,'Stok altyapısı kısa süreli bakımda. Girdiğiniz bilgileri koruyup birazdan yeniden deneyin.');
         $company=$this->security->company($user,$_GET['company']??null);
         $policy=new CustomerPermissions($this->db,$company);$policy->require($user,'inventory');
         try{
+            if(in_array($match[1]??'',InventoryContentRoutes::ROUTES,true))(new InventoryContentRoutes($this->db))->handle($match[1],$company,$method,$user);
             if(in_array($match[1]??'',['categories','category-assignment'],true)){
                 Security::admin($user);
                 $categories=new InventoryCategories($this->db);

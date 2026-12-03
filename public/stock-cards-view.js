@@ -26,7 +26,7 @@ export function stockCardsView(model){
 function managedCategories(items){
  const rows=items.map(item=>`<tr><th scope="row" title="${esc(item.path)}">${esc(item.path)}</th>
   <td>${count(item.count)}</td><td>${item.active?'Aktif':'Pasif'}</td>
-  <td><div class="stock-cards-sections"><button type="button" class="btn secondary" data-stock-category-filter="${esc(item.id)}">Ürünleri göster</button><button type="button" class="btn secondary" data-stock-category-edit="${esc(item.id)}">Düzenle</button></div></td></tr>`).join('');
+  <td><div class="stock-cards-sections"><button type="button" class="btn secondary" data-stock-category-filter="${esc(item.id)}">Ürünleri göster</button><button type="button" class="btn secondary" data-stock-category-edit="${esc(item.id)}">Düzenle</button><button type="button" class="btn secondary" data-stock-channel-template="${esc(item.id)}">Kanal şablonları</button></div></td></tr>`).join('');
  return `<section class="panel stock-cards-panel" aria-labelledby="managed-category-heading">
   <div class="stock-cards-sections"><h2 id="managed-category-heading">Mağaza kategorileri</h2><button type="button" class="btn primary" data-stock-category-edit="">Kategori oluştur</button></div>
   <div class="inventory-table-wrap" tabindex="0" aria-label="Mağaza kategorileri tablosu"><table class="inventory-table">

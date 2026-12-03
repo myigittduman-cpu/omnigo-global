@@ -6,14 +6,11 @@ import {inventorySalesDetails} from './inventory-sales-details.js';
 const count=value=>Number.isSafeInteger(value)?value.toLocaleString('tr-TR'):'—';
 const date=value=>value?new Date(value).toLocaleString('tr-TR',{timeZone:'Europe/Istanbul'}):'Henüz doğrulanmadı';
 export const productWorkspaceTabs={prices:'Fiyat / Stok',information:'Ürün Bilgileri',history:'Hareketler',transfers:'Aktarım Sonuçları'};
-export const stockCardWorkspaceTabs={information:'Genel',category:'Kategori',media:'Ürün Görseli',prices:'Fiyat / Stok',listings:'Pazaryeri İlanları',history:'Hareketler',transfers:'Aktarım Sonuçları'};
+export const stockCardWorkspaceTabs={information:'Genel',category:'Kategori',media:'Görseller ve Açıklamalar',prices:'Fiyat / Stok',listings:'Pazaryeri İlanları',channelPreview:'Kanal Önizlemesi',erp:'ERP / Paraşüt',history:'Hareketler',transfers:'Aktarım Sonuçları'};
 export function productWorkspaceShell(item,{tabs=productWorkspaceTabs,initialTab='prices'}={}){
  return `<header class="product-workspace-identity"><div class="product-workspace-image">${item.imageUrl?`<img src="${esc(item.imageUrl)}" alt="${esc(item.title)}">`:icon('inventory')}</div><div><h3>${esc(item.title||'Ürün')}</h3><p>Stok kodu: <strong>${esc(item.sku||'—')}</strong></p></div></header>
  <nav class="product-workspace-tabs" role="tablist" aria-label="Ürün kartı bölümleri">${Object.entries(tabs).map(([key,label])=>`<button type="button" class="btn" role="tab" id="product-tab-${key}" data-product-tab="${key}" aria-controls="product-panel-${key}" aria-selected="${key===initialTab}" tabindex="${key===initialTab?0:-1}" ${key===initialTab?'':'disabled'}>${label}</button>`).join('')}</nav>
  <div class="product-workspace-panels">${Object.keys(tabs).map(key=>`<section id="product-panel-${key}" data-product-panel="${key}" role="tabpanel" aria-labelledby="product-tab-${key}" ${key===initialTab?'':'hidden'}>${loadingState('Ürün bilgileri yükleniyor…')}</section>`).join('')}</div>`;
-}
-export function stockCardMedia(item){
- return item.imageUrl?`<div class="inventory-image-preview"><img src="${esc(item.imageUrl)}" alt="${esc(item.title)}"></div>`:'<p class="form-help">Bu ürün için kayıtlı görsel bulunmuyor.</p>';
 }
 export function stockCardListings(stocks){
  return `<div class="product-workspace-table" tabindex="0" aria-label="Pazaryeri ilanları tablosu"><table class="corporate-table">

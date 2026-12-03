@@ -1,0 +1,61 @@
+<?php
+declare(strict_types=1);
+require dirname(__DIR__).'/bootstrap.php';
+use Omnigo\{BackupFiles,Database,DeliveryCipher,InventoryCategories,InventoryChannelTemplates,InventoryImageFile,InventoryProductContent,InventorySchema};
+
+function check(bool $ok,string $message):void{if(!$ok)throw new RuntimeException($message);}
+function rejects(callable $call,string $type):void{
+    try{$call();}catch(Throwable $e){check($e instanceof $type,$e->getMessage());return;}
+    throw new RuntimeException('Geçersiz işlem kabul edildi.');
+}
+$db=new Database(['dsn'=>'sqlite::memory:']);
+$db->pdo->exec(file_get_contents(__DIR__.'/schema.sqlite.sql'));
+InventorySchema::install($db);
+$db->run("INSERT INTO companies VALUES (1,'Bir'),(2,'İki')");
+$sku=str_repeat('a',64);
+foreach([1,2] as $company){
+    $db->run("INSERT INTO inventory_products(company_id,product_key,title,sku,barcode,image_url,quantity,updated) VALUES (?,?,'Deneme','SKU-1','123','',7,?)",[$company,$sku,gmdate('c')]);
+    $db->run("INSERT INTO records(company_id,kind,payload,updated) VALUES (?,'channels',?,?)",[$company,json_encode(['name'=>'n11','storeName'=>'Deneme','status'=>'active']),gmdate('c')]);
+}
+$folder=sys_get_temp_dir().'/omnigo-inventory-content-'.bin2hex(random_bytes(8));mkdir($folder,0700);
+try{
+    $files=new InventoryImageFile($folder);
+    $content=new InventoryProductContent($db,$files);
+    $templates=new InventoryChannelTemplates($db);
+    $categories=new InventoryCategories($db);
+    $parent=$categories->save(1,['name'=>'Ev']);
+    $child=$categories->save(1,['name'=>'Mutfağım','parentId'=>$parent['id']]);
+    $categories->assign(1,['productKey'=>$sku,'categoryId'=>$child['id'],'version'=>0]);
+    $descriptions=InventoryProductContent::descriptions(['<b>Açıklama & metin</b>','Özellik','','','','']);
+    $saved=$content->update(1,$sku,0,$descriptions,[]);
+    check($content->read(1,$sku)['descriptions']===$descriptions,'Altı açıklama korunmalı.');
+    check($content->read(2,$sku)['version']===0,'İçerik diğer mağazaya geçmemeli.');
+    rejects(fn()=>$content->update(1,$sku,0,$descriptions,[]),DomainException::class);
+    rejects(fn()=>InventoryProductContent::descriptions(['geçersiz']),InvalidArgumentException::class);
+    $png=file_get_contents(dirname(__DIR__,2).'/public/assets/app-192.png');
+    $first=$content->update(1,$sku,$saved['version'],null,[],$png);
+    $second=$content->update(1,$sku,$first['version'],null,[],$png);
+    $ids=array_column($second['images'],'id');
+    check(count($ids)===2&&$ids[0]!==$ids[1],'İki ayrı galeri görseli oluşmalı.');
+    rejects(fn()=>$content->image(2,$sku,$ids[0]),OutOfBoundsException::class);
+    rejects(fn()=>$content->update(2,$sku,0,$descriptions,[$ids[0]]),InvalidArgumentException::class);
+    $sort=$content->update(1,$sku,$second['version'],$descriptions,array_reverse($ids));
+    check(array_column($sort['images'],'id')===array_reverse($ids),'Galeri sırası kalıcı olmalı.');
+    $row=$db->one('SELECT * FROM inventory_product_content WHERE company_id=1');
+    check(count(BackupFiles::references(InventoryProductContent::TABLE,$row,new DeliveryCipher($folder.'/private.key')))===2,'Galeri dosyaları yedeğe dahil olmalı.');
+    $content->update(1,$sku,$sort['version'],$descriptions,[$ids[0]]);
+    rejects(fn()=>$content->image(1,$sku,$ids[1]),OutOfBoundsException::class);
+    $template=['categoryId'=>$parent['id'],'provider'=>'n11','version'=>0,'title'=>'[name] ([sku])','description'=>'[description] / [description1]'];
+    $templates->save(1,$template);
+    rejects(fn()=>$templates->save(1,$template),DomainException::class);
+    rejects(fn()=>$templates->save(2,$template),OutOfBoundsException::class);
+    rejects(fn()=>$templates->save(1,[...$template,'provider'=>'trendyol']),InvalidArgumentException::class);
+    $preview=$templates->preview(1,$sku,$descriptions)[0];
+    check($preview['title']==='Deneme (SKU-1)'&&$preview['description']==='<b>Açıklama & metin</b> / Özellik'&&$preview['templateCategory']==='Ev','Üst kategori şablonu sürdürülmeli.');
+    $templates->save(1,[...$template,'categoryId'=>$child['id'],'title'=>'Alt [name]','description'=>str_repeat('[description]',500)]);
+    $expanded=$templates->preview(1,$sku,[str_repeat('ş',8000),'','','','',''])[0];
+    check($expanded['title']==='Alt Deneme'&&mb_strlen($expanded['description'])===8000,'Alt şablon seçilmeli ve çıktı sınırı korunmalı.');
+    check((int)$db->one('SELECT SUM(quantity) n FROM inventory_products')['n']===14,'İçerik stoğu değiştiremez.');
+    check((int)$db->one("SELECT COUNT(*) n FROM records WHERE kind<>'channels'")['n']===0,'İçerik aktarım kaydı oluşturamaz.');
+    echo "Açıklama, galeri, görsel sahipliği, yedek başvuruları, şablon mirası ve çıktı sınırı geçti.\n";
+}finally{BackupFiles::removeStaging($folder);}

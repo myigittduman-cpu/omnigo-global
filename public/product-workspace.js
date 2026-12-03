@@ -1,7 +1,10 @@
 import {api} from './api.js';
 import {openDialog} from './ui.js';
 import {contentError} from './content-state.js';
-import {productWorkspaceShell,productInformation,productReadOnlyPrices,productWorkspaceTabs,stockCardWorkspaceTabs,stockCardMedia,stockCardListings} from './product-workspace-view.js';
+import {productWorkspaceShell,productInformation,productReadOnlyPrices,productWorkspaceTabs,stockCardWorkspaceTabs,stockCardListings} from './product-workspace-view.js';
+import {mountStockProductContent} from './stock-product-content.js';
+import {mountStockChannelPreview} from './stock-channel-templates.js';
+import {mountStockParasutPreview} from './stock-parasut-preview.js';
 import {mountListingEditor} from './marketplace-listing-editor.js';
 import {mountProductHistory} from './product-history-panel.js';
 import {mountProductTransfers} from './product-transfer-panel.js';
@@ -41,6 +44,15 @@ export function openProductWorkspace(item,{company,current,onClose=()=>{},initia
    }
   }
   if(key==='history'&&!history)history=mountProductHistory(views.get(key),{company,key:data.item.key,current:alive});
+  if(key==='media'&&!views.get(key).dataset.ready){
+   const panel=views.get(key);panel.dataset.ready='true';
+   void mountStockProductContent(panel,data.item,{company,current:alive,signal:controller.signal});
+  }
+  if(key==='channelPreview')void mountStockChannelPreview(views.get(key),data.item,{company,current:alive,signal:controller.signal});
+  if(key==='erp'&&!views.get(key).dataset.ready){
+   const panel=views.get(key);panel.dataset.ready='true';
+   void mountStockParasutPreview(panel,data.item,{company,current:alive,signal:controller.signal});
+  }
   if(key==='category'){
    const panel=views.get(key);
    if(!panel.dataset.ready){
@@ -74,7 +86,6 @@ export function openProductWorkspace(item,{company,current,onClose=()=>{},initia
    if(!alive())return;
    data=response;views.get('information').innerHTML=productInformation(data);
    if(stockCard){
-    views.get('media').innerHTML=stockCardMedia(data.item);
     if(data.capabilities.viewMarketplaceStocks)views.get('listings').innerHTML=stockCardListings(data.item.marketplaceStocks||[]);
    }
    for(const button of buttons){

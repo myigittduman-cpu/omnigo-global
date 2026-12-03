@@ -60,5 +60,7 @@ final class InventorySchema
         InventoryPurchaseTax::install($db);
         InventoryLocalPrices::install($db);
         InventoryCategories::install($db);
+        InventoryProductContent::install($db);
+        InventoryChannelTemplates::install($db);
     }
 }

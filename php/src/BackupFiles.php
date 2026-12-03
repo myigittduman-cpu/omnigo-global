@@ -20,6 +20,10 @@ final class BackupFiles
             if(!preg_match('/^inventory-image:([a-f0-9]{48})$/D',$row['image_url'],$match)||(int)$row['company_id']<1)throw new \RuntimeException('Ürün görseli başvurusu geçersiz.');
             $paths[]='inventory-images/'.(int)$row['company_id'].'/'.$match[1].'.png';
         }
+        if($table===InventoryProductContent::TABLE){
+            $data=json_decode($row['payload'],true,16,JSON_THROW_ON_ERROR);
+            foreach($data['images']??[] as $key)$paths[]='inventory-images/'.(int)$row['company_id'].'/'.$key.'.png';
+        }
         if($table==='order_documents'){
             $meta=json_decode($row['payload'],true,16,JSON_THROW_ON_ERROR);
             if(isset($meta['key']))$paths[]='order-documents/'.$meta['key'].'.bin';

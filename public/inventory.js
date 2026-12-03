@@ -20,6 +20,7 @@ import {markPageUpdated} from './page-refresh.js';
 import {openMarketplaceStockDetails} from './inventory-stock-details.js';
 import {stockCardsView} from './stock-cards-view.js';
 import {openStockCategory} from './stock-category-editor.js';
+import {openStockChannelTemplates} from './stock-channel-templates.js';
 import {inventoryView} from './inventory-view.js';
 import {openManualProduct,openProductMatching} from './inventory-manual.js';
 import {openInventoryImage} from './inventory-images.js';
@@ -107,6 +108,11 @@ export function bindInventory(app,state){
    const id=button.dataset.stockCategoryEdit,categories=model.managedCategories||[];
    const category=id?categories.find(item=>item.id===id):{};
    if(category&&current())openStockCategory(category,categories,{endpoint,current,onSaved:()=>void refreshCategories()});
+   return;
+  }
+  if(stockCards&&model.admin&&button.hasAttribute('data-stock-channel-template')){
+   const category=model.managedCategories?.find(item=>item.id===button.dataset.stockChannelTemplate);
+   if(category&&current())openStockChannelTemplates(category,{endpoint,current});
    return;
   }
   if(stockCards&&button.hasAttribute('data-stock-category-filter')){

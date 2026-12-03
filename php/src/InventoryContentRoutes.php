@@ -1,0 +1,45 @@
+<?php
+declare(strict_types=1);
+namespace Omnigo;
+
+final class InventoryContentRoutes
+{
+    public const ROUTES=['product-content','gallery-image','channel-templates','channel-preview'];
+    public function __construct(private Database $db){}
+
+    public function handle(string $route,int $company,string $method,array $user):never
+    {
+        Security::admin($user);
+        $templates=new InventoryChannelTemplates($this->db);
+        if($route==='channel-templates'){
+            if($method==='GET')Http::json(['items'=>$templates->list($company,$_GET['categoryId']??null)]);
+            if($method==='PUT')Http::json($templates->save($company,Http::body()));
+        }
+        $content=new InventoryProductContent($this->db,new InventoryImageFile(dirname(__DIR__).'/storage/inventory-images'));
+        $key=$_GET['productKey']??null;
+        if($route==='channel-preview'&&$method==='GET')Http::json(['items'=>$templates->preview($company,$key,$content->read($company,$key)['descriptions'])]);
+        if($route==='gallery-image'&&$method==='GET'){
+            $bytes=$content->image($company,$key,$_GET['image']??null);
+            header('Content-Type: image/png');header('Cache-Control: private, no-store');
+            echo $bytes;exit;
+        }
+        if($route==='product-content'){
+            if($method==='GET')Http::json($content->read($company,$key));
+            if($method==='PUT'){
+                $input=Http::body(350000);
+                if(!is_int($input['version']??null)||!is_array($input['images']??null))throw new \InvalidArgumentException('Ürün içeriği sürümünü kontrol edin.');
+                Http::json($content->update($company,$key,$input['version'],InventoryProductContent::descriptions($input['descriptions']??null),$input['images']));
+            }
+            if($method==='POST'){
+                $file=$_FILES['image']??null;
+                $version=filter_var($_POST['version']??null,FILTER_VALIDATE_INT,['options'=>['min_range'=>0]]);
+                if($version===false||!is_array($file)||($file['error']??null)!==UPLOAD_ERR_OK||!is_string($file['tmp_name']??null)||!is_uploaded_file($file['tmp_name'])||($file['size']??0)>5242880)
+                    throw new \InvalidArgumentException('Yüklemek için en fazla 5 MB boyutunda bir görsel seçin.');
+                $bytes=file_get_contents($file['tmp_name']);
+                if(!is_string($bytes))throw new \RuntimeException('Görsel okunamadı.');
+                Http::json($content->update($company,$key,$version,null,[],$bytes));
+            }
+        }
+        Http::fail(405,'Bu içerik işlemi desteklenmiyor.');
+    }
+}
