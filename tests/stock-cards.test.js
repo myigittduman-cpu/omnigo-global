@@ -35,9 +35,19 @@ test('Stok kartı Genel sekmesinde açılır ve kayıtlı ilan durumlarını gö
  const card=productWorkspaceShell(item,{tabs:stockCardWorkspaceTabs,initialTab:'information'});
  assert.match(card,/data-product-tab="information"[^>]*aria-selected="true"/);
  assert.match(card,/data-product-tab="media"/);
+ assert.match(card,/data-product-tab="category"/);
  assert.match(card,/data-product-tab="listings"/);
  assert.doesNotMatch(productWorkspaceShell(item),/data-product-tab="(?:media|listings)"/);
  const listings=stockCardListings([{provider:'n11',sku:'P1',saleActive:false}]);
  assert.match(listings,/P1/);
  assert.match(listings,/Satışa kapalı/);
+});
+
+test('Mağaza kategorisi yolu, durumu, düzenleme ve filtre işlemleri gösterilir',()=>{
+ const id='abc';
+ const html=stockCardsView({section:'categories',categoryOptions:[],managedCategories:[{id,path:'Ana / Alt',count:4,active:false}]});
+ assert.match(html,/Ana \/ Alt/);
+ assert.match(html,/data-stock-category-edit=""/);
+ assert.match(html,/data-stock-category-filter="abc"/);
+ assert.match(html,/<td>Pasif<\/td>/);
 });

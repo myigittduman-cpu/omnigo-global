@@ -19,6 +19,7 @@ import {workspaceToken,sameWorkspace} from './workspace-context.js';
 import {markPageUpdated} from './page-refresh.js';
 import {openMarketplaceStockDetails} from './inventory-stock-details.js';
 import {stockCardsView} from './stock-cards-view.js';
+import {openStockCategory} from './stock-category-editor.js';
 import {inventoryView} from './inventory-view.js';
 import {openManualProduct,openProductMatching} from './inventory-manual.js';
 import {openInventoryImage} from './inventory-images.js';
@@ -36,11 +37,12 @@ export function bindInventory(app,state){
  const model={admin:state.user.role==='admin',query:'',section:'cards',filter:stockCards?'all':'stocked',provider:'',category:'',sort:'stable',page:0,pageSize:10,data:null,error:'',busy:false,selected:new Set()};
  const reads=latestPageRead(model,current);
  let importDashboard=null;
- const snapshot=pageSnapshot(state,view,["data","section","query","filter","provider","category","sort","page","pageSize"]);snapshot.restore(model);
+ const snapshot=pageSnapshot(state,view,["data","section","query","filter","provider","category","stockCategory","stockCategoryLabel","sort","page","pageSize"]);snapshot.restore(model);
  const endpoint=path=>'/inventory'+path+(path.includes('?')?'&':'?')+new URLSearchParams({company:token.company});
  const categoryRead=stockCards?latestPageRead({},current):null;
+ const listParams=()=>new URLSearchParams({query:model.query,page:model.page,pageSize:model.pageSize,filter:model.filter,provider:model.provider,category:model.category,sort:inventorySortName(model.sort),...(stockCards&&model.stockCategory?{stockCategory:model.stockCategory}:{})});
  const search=bindLiveSearch(root,{formSelector:'[data-inventory-search]',fieldName:'query',current,isBusy:()=>model.busy});
- const importHeading=mountInventoryImportHeading(root,{admin:model.admin,onOpen:()=>{if(!model.admin||!current())return;void openInventoryImportDashboard({state,token,current,getData:()=>model.data,read:signal=>api(endpoint('?'+new URLSearchParams({query:model.query,page:model.page,pageSize:model.pageSize,filter:model.filter,provider:model.provider,category:model.category,sort:inventorySortName(model.sort)})),'GET',undefined,{signal}),onData:data=>{if(current()&&model.data){model.data.connectionImports=data?.connectionImports||[];model.data.metadata=data?.metadata;for(const key of ['progress','initialImport'])if(data?.[key]!==undefined)model.data[key]=data[key];snapshot.save(model);paint();}}}).then(controller=>{importDashboard?.dispose();importDashboard=controller;});}});
+ const importHeading=mountInventoryImportHeading(root,{admin:model.admin,onOpen:()=>{if(!model.admin||!current())return;void openInventoryImportDashboard({state,token,current,getData:()=>model.data,read:signal=>api(endpoint('?'+listParams()),'GET',undefined,{signal}),onData:data=>{if(current()&&model.data){model.data.connectionImports=data?.connectionImports||[];model.data.metadata=data?.metadata;for(const key of ['progress','initialImport'])if(data?.[key]!==undefined)model.data[key]=data[key];snapshot.save(model);paint();}}}).then(controller=>{importDashboard?.dispose();importDashboard=controller;});}});
  const permissions=()=>inventoryCapabilities(state,model.data?.capabilities);
  let productDialog=null;
  function openProduct(target){
@@ -64,12 +66,17 @@ export function bindInventory(app,state){
   const request=categoryRead.begin();
   model.categoryError='';
   try{
-   const result=await api(endpoint('?filter=all&pageSize=10'),'GET',undefined,{signal:request.signal});
-   if(request.active())model.categoryOptions=result.categories;
+   const [automatic,managed]=await Promise.all([
+    api(endpoint('?filter=all&pageSize=10'),'GET',undefined,{signal:request.signal}),
+    api(endpoint('/categories'),'GET',undefined,{signal:request.signal})
+   ]);
+   if(request.active()){
+    model.categoryOptions=automatic.categories;model.managedCategories=managed.items;
+   }
   }catch(error){if(request.active()&&error.name!=='AbortError')model.categoryError=error.message;}
   finally{if(request.finish()&&model.section==='categories')paint();}
  }
- async function refresh({scrollToTable=false,quiet=false}={}){if(!current()||model.busy)return false;let loaded=false;model.selected.clear();const request=reads.begin();model.error='';if(!quiet)paint();try{const result=await api(endpoint('?'+new URLSearchParams({query:model.query,page:model.page,pageSize:model.pageSize,filter:model.filter,provider:model.provider,category:model.category,sort:inventorySortName(model.sort)})),'GET',undefined,{signal:request.signal});if(request.active()){model.data={...result,persistentError:inventoryRetryVisible(token.company,inventoryErrorSources(result))};model.page=result.page;model.pageSize=inventoryPageSize(result.pageSize);markPageUpdated();snapshot.save(model);loaded=true;}}catch(error){if(request.active()&&error.name!=='AbortError'){model.error=error.message;if(scrollToTable&&model.data){model.page=model.data.page;model.pageSize=inventoryPageSize(model.data.pageSize);}}}finally{if(request.finish()){paint();if(loaded&&scrollToTable){const frame=root.querySelector('.inventory-table-wrap');if(frame)frame.scrollTop=0;}}}return loaded;}
+ async function refresh({scrollToTable=false,quiet=false}={}){if(!current()||model.busy)return false;let loaded=false;model.selected.clear();const request=reads.begin();model.error='';if(!quiet)paint();try{const result=await api(endpoint('?'+listParams()),'GET',undefined,{signal:request.signal});if(request.active()){model.data={...result,persistentError:inventoryRetryVisible(token.company,inventoryErrorSources(result))};model.page=result.page;model.pageSize=inventoryPageSize(result.pageSize);markPageUpdated();snapshot.save(model);loaded=true;}}catch(error){if(request.active()&&error.name!=='AbortError'){model.error=error.message;if(scrollToTable&&model.data){model.page=model.data.page;model.pageSize=inventoryPageSize(model.data.pageSize);}}}finally{if(request.finish()){paint();if(loaded&&scrollToTable){const frame=root.querySelector('.inventory-table-wrap');if(frame)frame.scrollTop=0;}}}return loaded;}
  root.addEventListener('submit',event=>{if(!event.target.matches('[data-inventory-search]'))return;event.preventDefault();model.query=event.target.elements.query.value;model.filter=event.target.elements.filter.value;model.provider=event.target.elements.provider.value;model.category=event.target.elements.category.value;model.sort=inventorySortName(event.target.elements.sort.value);model.page=0;void refresh();});
  root.addEventListener('change',event=>{
   const input=event.target;
@@ -93,8 +100,25 @@ export function bindInventory(app,state){
    root.querySelector(`[data-stock-cards-section="${model.section}"]`)?.focus({preventScroll:true});return;
   }
   if(stockCards&&button.hasAttribute('data-stock-cards-category')){
-   model.section='cards';model.category=button.dataset.stockCardsCategory;model.query='';model.page=0;
+   model.section='cards';model.category=button.dataset.stockCardsCategory;model.stockCategory='';model.query='';model.page=0;
    model.filter='all';model.provider='';void refresh();return;
+  }
+  if(stockCards&&model.admin&&button.hasAttribute('data-stock-category-edit')){
+   const id=button.dataset.stockCategoryEdit,categories=model.managedCategories||[];
+   const category=id?categories.find(item=>item.id===id):{};
+   if(category&&current())openStockCategory(category,categories,{endpoint,current,onSaved:()=>void refreshCategories()});
+   return;
+  }
+  if(stockCards&&button.hasAttribute('data-stock-category-filter')){
+   const category=model.managedCategories?.find(item=>item.id===button.dataset.stockCategoryFilter);
+   if(category){
+    Object.assign(model,{section:'cards',category:'',stockCategory:category.id,stockCategoryLabel:category.path,query:'',page:0,filter:'all',provider:''});
+    void refresh();
+   }
+   return;
+  }
+  if(stockCards&&button.hasAttribute('data-stock-category-clear')){
+   model.stockCategory='';model.page=0;void refresh();return;
   }
   if(button.hasAttribute('data-product-open')){openProduct(button);return;}
   if(button.hasAttribute('data-inventory-import-report')){if(!model.admin||!current())return;const run=model.data?.connectionImports?.find(item=>String(item.runId)===button.dataset.inventoryImportReport);if(run)void openInventoryImportReport(run,state,token);return;}

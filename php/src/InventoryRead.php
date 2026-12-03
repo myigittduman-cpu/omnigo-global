@@ -5,7 +5,7 @@ namespace Omnigo;
 final class InventoryRead
 {
     public function __construct(private Database $db){}
-    public function productPage(int $company,string $search='',int $page=0,string $filter='stocked',string $provider='',int $pageSize=10,string $category='',string $sort='stable',bool $fileCenter=false,string $brand=''): array
+    public function productPage(int $company,string $search='',int $page=0,string $filter='stocked',string $provider='',int $pageSize=10,string $category='',string $sort='stable',bool $fileCenter=false,string $brand='',array $stockCategories=[]): array
     {
         $pageSize=$pageSize===50?50:10;
         $page=max(0,min(100000,$page));$params=[$company];
@@ -21,6 +21,11 @@ final class InventoryRead
         }
         [$providerSql,$providerParams]=InventoryMarketplaceFilter::where($provider);
         $where.=' AND '.$providerSql;array_push($params,...$providerParams);
+        if($stockCategories){
+            $markers=implode(',',array_fill(0,count($stockCategories),'?'));
+            $where.=" AND EXISTS (SELECT 1 FROM inventory_category_cards c WHERE c.company_id=p.company_id AND c.product_key=p.product_key AND c.category_key IN ($markers))";
+            array_push($params,...$stockCategories);
+        }
         $category=InventoryProductCategory::name($category);
         $categories=$fileCenter?[]:InventoryProductCategory::options($this->db,$where,$params,$category);
         $from=' FROM inventory_products p';
@@ -53,11 +58,11 @@ final class InventoryRead
         $rows=$this->db->all('SELECT p.*'.$from.' WHERE '.$where.' ORDER BY '.InventorySort::order($sort,$positions).' LIMIT '.$pageSize.' OFFSET '.($page*$pageSize),$params);
         return compact('rows','filter','category','categories','total','page','pageSize','settings','skuIdentity','brands');
     }
-    public function listing(int $company,string $search='',int $page=0,string $filter='stocked',string $provider='',int $pageSize=10,string $category='',string $sort='stable',?array $visibility=null): array
+    public function listing(int $company,string $search='',int $page=0,string $filter='stocked',string $provider='',int $pageSize=10,string $category='',string $sort='stable',?array $visibility=null,array $stockCategories=[]): array
     {
         ['rows'=>$rows,'filter'=>$filter,'category'=>$category,'categories'=>$categories,'total'=>$total,'page'=>$page,
             'pageSize'=>$pageSize,'settings'=>$settings,'skuIdentity'=>$skuIdentity]
-            =$this->productPage($company,$search,$page,$filter,$provider,$pageSize,$category,$sort);
+            =$this->productPage($company,$search,$page,$filter,$provider,$pageSize,$category,$sort,stockCategories:$stockCategories);
         $items=$this->items($company,$rows,$settings,$filter,$visibility);
         $initialImport=(new InventoryInitialImport($this->db))->status($company);
         $job=$this->db->one('SELECT enabled,last_success,error FROM inventory_jobs WHERE company_id=?',[$company]);

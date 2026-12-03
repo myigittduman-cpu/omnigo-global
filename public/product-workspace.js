@@ -7,6 +7,7 @@ import {mountProductHistory} from './product-history-panel.js';
 import {mountProductTransfers} from './product-transfer-panel.js';
 import {mountProductStockField} from './product-stock-field.js';
 import {mountProductPurchaseField} from './product-price-fields.js';
+import {mountStockCategoryAssignment} from './stock-category-editor.js';
 
 export function openProductWorkspace(item,{company,current,onClose=()=>{},initialTab='prices',stockCard=false}){
  const tabs=stockCard?stockCardWorkspaceTabs:productWorkspaceTabs;
@@ -40,6 +41,13 @@ export function openProductWorkspace(item,{company,current,onClose=()=>{},initia
    }
   }
   if(key==='history'&&!history)history=mountProductHistory(views.get(key),{company,key:data.item.key,current:alive});
+  if(key==='category'){
+   const panel=views.get(key);
+   if(!panel.dataset.ready){
+    panel.dataset.ready='true';
+    void mountStockCategoryAssignment(panel,{company,productKey:data.item.key,current:alive,signal:controller.signal,onSaved:()=>{changed=true;}});
+   }
+  }
   if(key==='transfers'){
    if(!data.marketplaceEditing)views.get(key).innerHTML='<p class="form-help">Pazaryerine stok ve fiyat gönderimi bu mağazada kapalı. Mevcut stok modeli korunur. Kayıtlı stok işlemlerini Hareketler bölümünden inceleyebilirsiniz.</p>';
    else if(!transfers)transfers=mountProductTransfers(views.get(key),{company,key:data.item.key,current:alive,visible:()=>active==='transfers'});
@@ -71,7 +79,7 @@ export function openProductWorkspace(item,{company,current,onClose=()=>{},initia
    }
    for(const button of buttons){
     const key=button.dataset.productTab;
-    button.hidden=key==='history'&&!data.capabilities.viewMovements||key==='transfers'&&!data.marketplaceResults||key==='listings'&&!data.capabilities.viewMarketplaceStocks;
+    button.hidden=key==='history'&&!data.capabilities.viewMovements||key==='transfers'&&!data.marketplaceResults||key==='listings'&&!data.capabilities.viewMarketplaceStocks||key==='category'&&data.item.removed;
     button.disabled=false;
    }
    select(buttons.find(button=>button.dataset.productTab===first)?.hidden?'prices':first);

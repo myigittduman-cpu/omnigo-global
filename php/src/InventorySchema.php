@@ -59,5 +59,6 @@ final class InventorySchema
         InventoryProductPosition::install($db);
         InventoryPurchaseTax::install($db);
         InventoryLocalPrices::install($db);
+        InventoryCategories::install($db);
     }
 }

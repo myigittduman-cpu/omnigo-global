@@ -16,11 +16,24 @@ const groupByCategory=new Map(Object.entries(categoryGroups).flatMap(([group,key
 export function stockCardsView(model){
  const navigation=sections.map(([key,label])=>`<button type="button" class="btn ${model.section===key?'primary':'secondary'}" data-stock-cards-section="${key}" aria-pressed="${model.section===key}">${label}</button>`).join('');
  let content;
- if(model.section==='cards')content=inventoryView(model);
- else if(model.section==='categories')content=model.categoryError?contentError(model.categoryError):model.categoryOptions?categories(model.categoryOptions):loadingState('Kategoriler yükleniyor…');
+ if(model.section==='cards')content=(model.stockCategory?`<div class="stock-cards-sections"><strong>${esc(model.stockCategoryLabel)}</strong><button type="button" class="btn secondary" data-stock-category-clear>Kategori filtresini kaldır</button></div>`:'')+inventoryView(model);
+ else if(model.section==='categories')content=model.categoryError?contentError(model.categoryError):model.categoryOptions?managedCategories(model.managedCategories||[])+categories(model.categoryOptions):loadingState('Kategoriler yükleniyor…');
  else if(!model.data)content=model.error?contentError(model.error):loadingState('Stok kayıtları yükleniyor…');
  else content=settings(model.data);
  return `<nav class="stock-cards-sections" aria-label="Stok kartları bölümleri">${navigation}</nav>${content}`;
+}
+
+function managedCategories(items){
+ const rows=items.map(item=>`<tr><th scope="row" title="${esc(item.path)}">${esc(item.path)}</th>
+  <td>${count(item.count)}</td><td>${item.active?'Aktif':'Pasif'}</td>
+  <td><div class="stock-cards-sections"><button type="button" class="btn secondary" data-stock-category-filter="${esc(item.id)}">Ürünleri göster</button><button type="button" class="btn secondary" data-stock-category-edit="${esc(item.id)}">Düzenle</button></div></td></tr>`).join('');
+ return `<section class="panel stock-cards-panel" aria-labelledby="managed-category-heading">
+  <div class="stock-cards-sections"><h2 id="managed-category-heading">Mağaza kategorileri</h2><button type="button" class="btn primary" data-stock-category-edit="">Kategori oluştur</button></div>
+  <div class="inventory-table-wrap" tabindex="0" aria-label="Mağaza kategorileri tablosu"><table class="inventory-table">
+   <thead><tr><th scope="col">Kategori yolu</th><th scope="col">Ürün sayısı</th><th scope="col">Durum</th><th scope="col">İşlemler</th></tr></thead>
+   <tbody>${rows||'<tr><td colspan="4">Henüz mağaza kategorisi oluşturulmadı.</td></tr>'}</tbody>
+  </table></div>
+ </section>`;
 }
 
 function categories(options){
@@ -35,7 +48,7 @@ function categories(options){
   ${categories.map(category=>`<tr><th scope="row">${esc(category.label)}</th><td>${count(category.count)}</td><td><button type="button" class="btn secondary" data-stock-cards-category="${esc(category.value)}" aria-label="${esc(category.label)} ürünlerini göster">Ürünleri göster</button></td></tr>`).join('')}
  </tbody>`).join('');
  return `<section class="panel stock-cards-panel" aria-labelledby="stock-card-category-heading">
-  <h2 id="stock-card-category-heading">Ürün kategorileri</h2>
+  <h2 id="stock-card-category-heading">Otomatik ürün grupları</h2>
   <div class="inventory-table-wrap" tabindex="0" aria-label="Ürün kategorileri tablosu"><table class="inventory-table">
    <thead><tr><th scope="col">Kategori</th><th scope="col">Ürün sayısı</th><th scope="col">İşlem</th></tr></thead>
    ${rows||'<tbody><tr><td colspan="3">Henüz kategorilendirilen ürün bulunmuyor.</td></tr></tbody>'}

@@ -7,12 +7,24 @@ final class InventoryRoutes
     public function __construct(private Database $db,private Security $security){}
     public function handle(string $path,string $method,array $user):void
     {
-        if(!preg_match('#^/api/inventory(?:/(commands|history|product|products|matching|start|visibility|image|purchase-price|price-preview|local-price|product-stock))?$#D',$path,$match))return;
+        if(!preg_match('#^/api/inventory(?:/(commands|history|product|products|matching|start|visibility|image|purchase-price|price-preview|local-price|product-stock|categories|category-assignment))?$#D',$path,$match))return;
         $maintenance=dirname(__DIR__).'/storage/inventory-engine-maintenance.flag';
         if($method!=='GET'&&is_file($maintenance)&&filemtime($maintenance)>time()-300)Http::fail(503,'Stok altyapısı kısa süreli bakımda. Girdiğiniz bilgileri koruyup birazdan yeniden deneyin.');
         $company=$this->security->company($user,$_GET['company']??null);
         $policy=new CustomerPermissions($this->db,$company);$policy->require($user,'inventory');
         try{
+            if(in_array($match[1]??'',['categories','category-assignment'],true)){
+                Security::admin($user);
+                $categories=new InventoryCategories($this->db);
+                if($match[1]==='categories'){
+                    if($method==='GET')Http::json(['items'=>$categories->list($company)]);
+                    if($method==='PUT')Http::json($categories->save($company,Http::body()));
+                }else{
+                    if($method==='GET')Http::json(['items'=>$categories->list($company),'assignment'=>$categories->assignment($company,$_GET['productKey']??null)]);
+                    if($method==='PUT')Http::json($categories->assign($company,Http::body()));
+                }
+                Http::fail(405,'Bu kategori işlemi desteklenmiyor.');
+            }
             if(($match[1]??'')==='product-stock'){
                 $stock=new InventoryProductStock($this->db);
                 if($method==='POST')Http::json($stock->save($company,Http::body(),$user));
@@ -51,7 +63,12 @@ final class InventoryRoutes
                 $filter=(string)($_GET['filter']??'stocked');
                 if($filter==='removed')Security::admin($user);
                 $flags=CustomerSensitiveVisibility::flags($this->db,$user,$company,'inventory');
-                $data=(new InventoryRead($this->db))->listing($company,(string)($_GET['query']??''),(int)($_GET['page']??0),$filter,(string)($_GET['provider']??''),(int)($_GET['pageSize']??10),(string)($_GET['category']??''),(string)($_GET['sort']??'stable'),$flags);
+                $categoryIds=[];
+                if(isset($_GET['stockCategory'])){
+                    Security::admin($user);
+                    $categoryIds=(new InventoryCategories($this->db))->subtree($company,$_GET['stockCategory']);
+                }
+                $data=(new InventoryRead($this->db))->listing($company,(string)($_GET['query']??''),(int)($_GET['page']??0),$filter,(string)($_GET['provider']??''),(int)($_GET['pageSize']??10),(string)($_GET['category']??''),(string)($_GET['sort']??'stable'),$flags,$categoryIds);
                 $data['activation']=(new InventoryActivation($this->db,new IntegrationVault($this->db,dirname(__DIR__).'/storage/backup.key')))->state($company);
                 $data['connectionImports']=($user['role']??'')==='admin'?(new IntegrationImportRuns($this->db))->listing($company):[];
                 $data=CustomerSensitiveVisibility::redact(InventoryPermissionPolicy::listing($data,InventoryPermissionPolicy::capabilities($policy,$user)),$flags);

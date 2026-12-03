@@ -55,6 +55,17 @@ test('PHP HTTP: firma izolasyonu, kurulum kilidi, CSRF, tutarlar, kayıt çakı�
   writeFileSync(permissionsFixture,`<?php require ${phpLiteral(join(runtime,'bootstrap.php'))}; $db=new \\Omnigo\\Database((require ${phpLiteral(config)})['database']);$grants=\\Omnigo\\CustomerPermissionCatalog::defaults();foreach($grants as &$actions)$actions['view']=true;unset($actions);$grants['deliveries']['view']=false;$grants['shipments']['export']=true;foreach(['create','edit','delete'] as $action)$grants['shipments'][$action]=true;$profile=json_decode($db->one("SELECT payload FROM company_profiles WHERE company_id=1")['payload'],true);$profile['workspacePolicy']['defaults']=$grants;$profile['workspacePolicy']['users']=(object)[];$db->run("UPDATE company_profiles SET payload=? WHERE company_id=1",[json_encode($profile)]);`);
   const configured=spawnSync(php,[permissionsFixture],{encoding:'utf8'});assert.equal(configured.status,0,configured.stderr);
   const clientLogin=await request('/login','POST',clientAccount);assert.equal(clientLogin.status,200);const client={cookie:clientLogin.cookie,csrf:clientLogin.data.csrf};
+  const categoryPath='/inventory/categories?company=1';
+  const assignmentPath='/inventory/category-assignment?company=1';
+  assert.equal((await request(categoryPath,'PUT',{name:'Ana kategori'},{cookie:admin.cookie})).status,403);
+  assert.equal((await request(categoryPath,'GET',null,client)).status,403);
+  assert.equal((await request(assignmentPath,'PUT',{},client)).status,403);
+  const category=await request(categoryPath,'PUT',{name:'Ana kategori'},admin);
+  assert.equal(category.status,200,JSON.stringify(category.data));
+  const childCategory=await request(categoryPath,'PUT',{name:'Alt kategori',parentId:category.data.id},admin);
+  assert.equal(childCategory.status,200,JSON.stringify(childCategory.data));
+  assert.deepEqual((await request(categoryPath,'GET',null,admin)).data.items.map(item=>item.path),['Ana kategori','Ana kategori / Alt kategori']);
+  assert.deepEqual((await request('/inventory/categories?company='+second.data.id,'GET',null,admin)).data.items,[]);
   assert.equal((await request('/companies','GET',null,client)).data.length,1);
   for(const auth of [admin,client]){
    const catalog=(await request('/dashboard?company=1&month=2026-10','GET',null,auth)).data.channels.map(c=>c.name);
@@ -365,6 +376,17 @@ test('PHP HTTP: firma izolasyonu, kurulum kilidi, CSRF, tutarlar, kayıt çakı�
   for(const path of ['/management/customer?company=1','/management/permissions?company='+second.data.id,'/management/marketplaces?company=1','/admin/users'])assert.equal((await request(path,'GET',null,reentered)).status,423,'Süresi dolan izin tüm alternatif girişleri tekrar kilitlemeli');
   const authorized=await request('/admin/marketplace-access?company=1','POST',{password},reentered);assert.equal(authorized.status,200);reentered.grant=authorized.data.grant;
   assert.equal((await request('/management/customer?company=1','GET',null,reentered)).status,200);
+  const sampleProduct='a'.repeat(64);
+  const stockFixture=join(dir,'category-stock.php');
+  writeFileSync(stockFixture,`<?php require ${phpLiteral(join(runtime,'bootstrap.php'))}; $db=new \\Omnigo\\Database((require ${phpLiteral(config)})['database']); $db->run("INSERT INTO inventory_products(company_id,product_key,title,sku,barcode,image_url,quantity,updated) VALUES(1,?,'Deneme kartı','CAT-01','','',7,?)",[${phpLiteral(sampleProduct)},gmdate('c')]);`);
+  result=spawnSync(php,[stockFixture],{encoding:'utf8'});assert.equal(result.status,0,result.stderr);
+  const writeAssignment=await request(assignmentPath,'PUT',{productKey:sampleProduct,categoryId:childCategory.data.id,version:0},reentered);
+  assert.equal(writeAssignment.status,200,JSON.stringify(writeAssignment.data));
+  const readAssignment=await request(assignmentPath+'&productKey='+sampleProduct,'GET',null,reentered);
+  assert.deepEqual(readAssignment.data.assignment,{categoryId:childCategory.data.id,version:1});
+  const stockCategoryPath='/inventory?company=1&filter=all&stockCategory='+category.data.id;
+  assert.equal((await request(stockCategoryPath,'GET',null,client)).status,403);
+  assert.deepEqual((await request(stockCategoryPath,'GET',null,reentered)).data.items.map(item=>item.sku),['CAT-01']);
   assert.equal((await request('/logout','POST',{},client)).status,200);assert.equal((await request('/me','GET',null,client)).status,401);
   let limited=false;for(let i=0;i<11;i++){const failed=await request('/login','POST',{email:'nobody@example.test',password:'incorrect'});if(failed.status===429){limited=true;break;}assert.equal(failed.status,401);}assert.ok(limited);
   const verify=join(dir,'verify.php');writeFileSync(verify,`<?php require ${phpLiteral(join(runtime,'bootstrap.php'))}; $db=new \\Omnigo\\Database((require ${phpLiteral(config)})['database']); echo $db->one("SELECT COUNT(*) AS total FROM records WHERE kind='sales'")['total'];`);
