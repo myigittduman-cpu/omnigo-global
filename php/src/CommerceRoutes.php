@@ -44,6 +44,12 @@ final class CommerceRoutes
             $key=Validation::text($input['requestKey']??null,'İşlem kimliği',64);
             Http::json($this->queue->enqueue($company,'parasut','inventory_read',$key,$payload),202);
         }
+        if($path==='/api/commerce/parasut/stock-preview'&&$method==='POST'){
+            if(!$connections->summary($company,'parasut')['authorized'])Http::fail(409,'Önce Paraşüt test hesabını yetkilendirin.');
+            $payload=['warehouseId'=>ParasutInventory::id($input['warehouseId']??null),'products'=>ParasutStockPreview::selection($input['products']??null)];
+            $key=Validation::text($input['requestKey']??null,'İşlem kimliği',64);
+            Http::json($this->queue->enqueue($company,'parasut','stock_preview',$key,$payload),202);
+        }
         if($path==='/api/commerce/checkout'&&$method==='POST'){
             $provider=Validation::choice($input['provider']??null,['paytr','iyzico']);$order=CommerceCheckout::website($this->db,$company,$input);$order['ip']=CommerceCheckout::ip($_SERVER['REMOTE_ADDR']??'');
             Http::json($this->queue->enqueue($company,$provider,'checkout',Validation::text($input['requestKey']??null,'İşlem kimliği',64),$order),202);

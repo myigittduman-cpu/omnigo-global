@@ -34,6 +34,7 @@ final class CommerceWorker
                     if(($p['source']??'')==='website'){$fresh=CommerceInvoice::websiteSource($this->db,$this->cipher,$company,$p['paymentJob']);if(!hash_equals($p['sourceHash'],$fresh['hash']))throw new CommerceFailure('Kaynak site ödemesi değişti; fatura önizlemesini yenileyin.');}
                     $operation=match($row['operation']){
                         'inventory_read'=>fn(array $configuration)=>(new ParasutInventory($this->http))->read($configuration,$p['productId'],$p['warehouseId']),
+                        'stock_preview'=>fn(array $configuration)=>(new ParasutStockPreview($this->db,$this->http))->run($company,$configuration,$p['warehouseId'],$p['products']),
                         'invoice'=>fn(array $configuration)=>$gateway->invoice($configuration,$p['document'],CommerceInvoice::uuid($row['job_key'])),
                         default=>throw new CommerceFailure('Paraşüt işlemi desteklenmiyor.'),
                     };

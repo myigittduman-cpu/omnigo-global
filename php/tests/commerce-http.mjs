@@ -15,6 +15,9 @@ test('Test bağlantıları HTTP: yönetici, şirket, CSRF, maskeli anahtarlar ve
   assert.equal((await request(route,{method:'PUT',body:{...body,version:1,mode:'live'},auth:admin})).status,409);
   assert.equal((await request('/commerce/jobs?company=3&key='+f.job,{auth:admin})).status,404);
   assert.equal((await request('/commerce/oauth/start?company=2',{method:'POST',body:{},auth:client})).status,403);
+  const stockPreview='/commerce/parasut/stock-preview?company=2';
+  assert.equal((await request(stockPreview,{method:'POST',body:{},auth:client})).status,403);
+  assert.equal((await request(stockPreview,{method:'POST',body:{},auth:admin})).status,409);
   for(const company of [1,4])assert.equal((await request('/commerce/checkout?company='+company,{method:'POST',body:{provider:'paytr'},auth:admin})).status,404);
   await f.configure(false);assert.equal((await request(route,{auth:admin})).status,404);
  }finally{await f.close();}

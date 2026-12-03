@@ -17,15 +17,30 @@ final class ParasutInventory
 
     public function read(array $config,string $productId,string $warehouseId):array
     {
+        self::id($productId);
+        self::id($warehouseId);
+        $this->authorize($config);
+        return $this->readAuthorized($config,$productId,$warehouseId);
+    }
+
+    public function authorize(array $config):void
+    {
+        if(($config['mode']??'')!=='test')throw new CommerceFailure('Paraşüt stok kontrolü yalnız test bağlantısında açık.');
+        self::id($config['companyId']??null);
+        (new ParasutGateway($this->http))->scope($config);
+    }
+
+    public function readAuthorized(array $config,string $productId,string $warehouseId,?int $deadline=null):array
+    {
         if(($config['mode']??'')!=='test')throw new CommerceFailure('Paraşüt stok kontrolü yalnız test bağlantısında açık.');
         $companyId=self::id($config['companyId']??null);
         $productId=self::id($productId);
         $warehouseId=self::id($warehouseId);
-        (new ParasutGateway($this->http))->scope($config);
         $headers=['Authorization: Bearer '.$config['accessToken']];
         $base=ParasutGateway::API_BASE."/$companyId/products/$productId/inventory_levels";
         $quantity=null;
         for($page=1;$page<=3;$page++){
+            if($deadline!==null&&time()>=$deadline)throw new CommerceFailure('Paraşüt stok okuma süresi doldu.',true,30);
             $query=http_build_query(['page'=>['number'=>$page,'size'=>25],'include'=>'product,warehouse']);
             $result=CommerceTransport::accept($this->http->send('GET',$base.'?'.$query,$headers));
             $rows=$result['data']??null;

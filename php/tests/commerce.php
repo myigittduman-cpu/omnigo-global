@@ -118,4 +118,53 @@ $tests['Paraşüt stok işi yalnız seçilen depoyu okur ve eksik kaydı sıfır
  }
  check((int)$db->one('SELECT COUNT(*) AS total FROM records')['total']===0);
 };
+$tests['Paraşüt ürün eşleştirmesi ve dört ana depo stok hareketi']=function(){
+    [$db,$cipher]=fixture();
+    $connections=new CommerceConnections($db,$cipher);
+    $connections->write(2,'parasut',configurations()['parasut'],1);
+    $queue=new CommerceQueue($db,$cipher);
+    $first=str_repeat('a',64);$second=str_repeat('b',64);$other=str_repeat('c',64);
+    foreach([[2,$first,'P1','111'],[2,$second,'P2','222'],[3,$other,'P3','333']] as [$company,$key,$sku,$barcode]){
+        $db->run("INSERT INTO inventory_products(company_id,product_key,title,sku,barcode,image_url,quantity,updated) VALUES(?,?,'Deneme ürünü',?,?,'',99,?)",[$company,$key,$sku,$barcode,gmdate('c')]);
+    }
+    $quantities=['8'=>5,'9'=>2];
+    $remoteBarcode='222';
+    $http=new CommerceTransport(function($method,$url,$headers,$body)use(&$quantities,&$remoteBarcode){
+        check($method==='GET'&&$body===null,'Stok kontrolü sağlayıcıya yazamaz.');
+        check(parse_url($url,PHP_URL_HOST)==='api-staging.parasut.com');
+        $path=parse_url($url,PHP_URL_PATH);
+        if($path==='/v4/me')return response(['data'=>['relationships'=>['companies'=>['data'=>[['id'=>'42']]]]]]);
+        check(preg_match('~^/v4/42/products/(8|9)(/inventory_levels)?$~D',$path,$match)===1);
+        $id=$match[1];
+        if(!isset($match[2]))return response(['data'=>['type'=>'products','id'=>$id,'attributes'=>[
+            'code'=>$id==='8'?'P1':'PRST-P2','barcode'=>$id==='8'?'111':$remoteBarcode,'inventory_tracking'=>true,
+        ]]]);
+        $level=static fn(string $warehouse,int $quantity)=>['attributes'=>['stock_count'=>$quantity],'relationships'=>[
+            'warehouse'=>['data'=>['id'=>$warehouse]],'product'=>['data'=>['id'=>$id]],
+        ]];
+        return response(['data'=>[$level('11',77),$level('12',$quantities[$id])],'meta'=>['total_pages'=>1]]);
+    });
+    $worker=new CommerceWorker($db,$cipher,$http,'https://portal.example.test');
+    $pairs=[['productKey'=>$first,'productId'=>'8'],['productKey'=>$second,'productId'=>'9'],['productKey'=>$other,'productId'=>'10']];
+    $preview=function(string $name)use($queue,$worker,$pairs){
+        $job=$queue->enqueue(2,'parasut','stock_preview',hash('sha256',$name),['warehouseId'=>'12','products'=>$pairs]);
+        check($worker->run());
+        $saved=$queue->read(2,$job['key']);
+        check($saved['state']==='completed','Depo kontrolü tamamlanamadı: '.($saved['error']??''));
+        check($saved['result']['warehouseId']==='12'&&$saved['result']['testMode']===true);
+        return $saved['result']['items'];
+    };
+    foreach(['başlangıç'=>[5,2],'alış'=>[8,2],'satış'=>[7,1],'iade'=>[8,1],'manuel'=>[8,0]] as $event=>$expected){
+        [$quantities['8'],$quantities['9']]=$expected;
+        $items=$preview($event);
+        check(array_column($items,'state')===['matched','matched','card_missing']);
+        check(array_column($items,'quantity')===$expected,'Ana depo adedi eşleşmiyor: '.$event);
+    }
+    $remoteBarcode='999';
+    check($preview('çelişen barkod')[1]['state']==='identity_mismatch');
+    reject(fn()=>Omnigo\ParasutStockPreview::selection([$pairs[0],$pairs[0]]),400);
+    reject(fn()=>(new Omnigo\ParasutStockPreview($db,$http))->run(2,[...configurations()['parasut'],'mode'=>'live'],'12',$pairs));
+    check(array_map('intval',array_column($db->all('SELECT quantity FROM inventory_products'),'quantity'))===[99,99,99]);
+    check((int)$db->one('SELECT COUNT(*) n FROM records')['n']===0);
+};
 foreach($tests as $name=>$test){$test();echo "Geçti: $name\n";}echo count($tests)." ödeme/muhasebe senaryosu geçti; dış servise bağlantı kurulmadı.\n";
