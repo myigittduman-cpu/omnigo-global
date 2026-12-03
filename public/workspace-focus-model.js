@@ -12,7 +12,7 @@ export const workspaceFocusGroups=Object.freeze([
 
 export const adminWorkspaceFocusGroups=Object.freeze(workspaceFocusGroups.map(group=>{
  if(group.id==='management')return Object.freeze({...group,pages:Object.freeze(['overview','customers','fileCenter','storefront','orders',...customerOverviewKeys,'tasks'])});
- if(group.id==='operations')return Object.freeze({...group,pages:Object.freeze(group.pages.filter(page=>page!=='orders'))});
+ if(group.id==='operations')return Object.freeze({...group,pages:Object.freeze(group.pages.filter(page=>!['orders','inventory'].includes(page)))});
  return group;
 }));
 

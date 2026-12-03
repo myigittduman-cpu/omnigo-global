@@ -91,7 +91,7 @@ import {recordForm} from '/forms.js';
 import {clearWorkspace,selectWorkspace,selectCustomerWorkspace,hasWorkspace,workspaceToken,sameWorkspace} from '/workspace-context.js';
 import {mountCompanyEntry} from '/workspace-entry.js';
 import {applyCustomerBranding} from '/customer-branding.js';
-import {customerModuleEnabled,customerPageNames} from '/customer-modules.js';
+import {customerModuleEnabled,customerPageNames,stockCardViewForRole} from '/customer-modules.js';
 import {customerPage} from '/customer-page.js';
 import {bindCustomerSelector,customerSelector} from '/customer-selector.js';
 import {configureCustomerSwitch,transitionCustomer} from '/customer-switch.js';
@@ -278,6 +278,7 @@ async function changeWorkspace(id,{view=state.view,checkChanges=true,onSelected,
  }finally{workspaceTransition=false;}
 }
 async function navigate(view,{position}={}){
+ view=stockCardViewForRole(state,view);
  const overviewTab=customerOverviewTarget(state,view);
  if(overviewTab)view='overview';
  if(view==='channels')view=salesHomePage(state);
@@ -318,7 +319,7 @@ function render(options){
   state.overviewSections={company:state.company,tab:'work'};
  }
  const customPage=customPageForView(state);
- if(state.view==='marketplaceStocks')state.view='inventory';
+ state.view=stockCardViewForRole(state,state.view);
  if(admin&&!Object.hasOwn(names,state.view)&&!customPage)state.view='overview';
  const customPageAvailable=Boolean(customPage);
  if(!admin&&((!clientPages.includes(state.view)&&!customPageAvailable)||!customerModuleEnabled(state,state.view)))state.view=clientPages.find(page=>customerModuleEnabled(state,page))||'channels';

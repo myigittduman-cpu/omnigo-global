@@ -2,15 +2,22 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {stockCardsView} from '../public/stock-cards-view.js';
 import {workspaceNavigation} from '../public/workspace-navigation.js';
+import {stockCardViewForRole} from '../public/customer-modules.js';
 import {productWorkspaceShell,stockCardWorkspaceTabs,stockCardListings} from '../public/product-workspace-view.js';
 
-test('Stok kartları mevcut ürün menüsünden ayrı ve yalnız yetkili yöneticide görünür',()=>{
+test('Her rol tek Stok Kartları menüsü görür ve eski ürün bağlantısı doğru ekrana gider',()=>{
  const names={inventory:'Ürünler',stockCards:'Stok Kartları'};
  const admin={user:{role:'admin'},view:'stockCards'};
+ const client={user:{role:'client'},view:'inventory'};
  assert.match(workspaceNavigation(names,admin),/data-nav="stockCards"[^>]*aria-current="page"/);
- assert.match(workspaceNavigation(names,admin),/data-nav="inventory"/);
- assert.doesNotMatch(workspaceNavigation(names,{user:{role:'client'}}),/data-nav="stockCards"/);
+ assert.doesNotMatch(workspaceNavigation(names,admin),/data-nav="inventory"/);
+ assert.match(workspaceNavigation(names,client),/data-nav="inventory"[^>]*aria-current="page"/);
+ assert.match(workspaceNavigation(names,client),/data-workspace-menu-default="Stok Kartları"/);
+ assert.doesNotMatch(workspaceNavigation(names,client),/data-nav="stockCards"/);
+ assert.equal(stockCardViewForRole(admin,'inventory'),'stockCards');
+ assert.equal(stockCardViewForRole(client,'stockCards'),'inventory');
  assert.doesNotMatch(workspaceNavigation(names,{...admin,data:{workspaceAccess:{pages:{inventory:'hidden'}}}}),/data-nav="stockCards"/);
+ assert.doesNotMatch(workspaceNavigation(names,{...client,data:{workspaceAccess:{pages:{inventory:'hidden'}}}}),/data-nav="inventory"/);
 });
 
 test('Kategori listesi gerçek sayıları ve ürün filtresi bağlantılarını güvenli metinle gösterir',()=>{
