@@ -188,6 +188,30 @@
 .inventory-price-scope-choices .btn {width:100%;min-height:44px;height:auto;white-space:normal}
 @media(max-width:1024px),(hover:none) and (pointer:coarse){[data-inventory] .inventory-table .inventory-price-button{height:40px;min-height:40px;font-size:16px}}
 @media(min-width:1025px){.inventory-table[data-stock-model="both"] .inventory-actions-column{width:400px}}
+[data-inventory] .inventory-table[data-stock-card-action-menu] .inventory-actions-column{width:11.5rem}
+.inventory-card-actions{width:11rem;max-width:100%}
+[data-inventory] .inventory-card-actions>:is(summary,button){
+ display:flex;align-items:center;justify-content:space-between;gap:8px;
+ width:100%;min-height:40px;padding:8px 12px;box-sizing:border-box;
+ list-style:none;text-align:left;cursor:pointer;transition:none;transform:none
+}
+[data-inventory] .inventory-card-actions>:is(summary,button):hover{transform:none}
+.inventory-card-actions>summary::-webkit-details-marker{display:none}
+.inventory-card-actions-arrow{width:7px;height:7px;border:solid currentColor;border-width:0 1px 1px 0;transform:rotate(45deg);margin-inline-end:3px}
+.inventory-card-actions[open] .inventory-card-actions-arrow{transform:rotate(225deg)}
+.inventory-card-action-list{display:grid;gap:4px;padding-block-start:6px}
+.inventory-card-action-list[popover]{
+ position:fixed;position-area:bottom span-left;position-try-fallbacks:flip-block,flip-inline,flip-block flip-inline;
+ inset:auto;margin:4px 0;width:13.5rem;max-width:calc(100vw - 16px);
+ max-height:min(42dvh,20rem);overflow:auto;padding:7px;box-sizing:border-box;
+ background:var(--control-bg,#1c2431);color:inherit;border:1px solid var(--control-border,#c7aa725a);border-radius:6px
+}
+.inventory-card-action-list[popover]:not(:popover-open){display:none}
+[data-inventory] .inventory-card-action-list .inventory-action{
+ display:flex;align-items:center;justify-content:flex-start;gap:7px;
+ min-height:38px;padding:6px 8px;white-space:normal;text-align:left
+}
+[data-inventory] .inventory-card-actions>:is(summary,button):focus-visible{outline:2px solid var(--gold,#d0b77a);outline-offset:-2px}
 .inventory-history-dialog{width:min(1180px,calc(100vw - 32px))!important;max-width:1180px!important;max-height:calc(100dvh - 32px)}
 .inventory-history-dialog .dialog-body>p{margin-bottom:10px}
 .inventory-history-filters{display:flex!important;align-items:end;gap:12px!important;flex-wrap:wrap;margin:16px 0}

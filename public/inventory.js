@@ -6,6 +6,7 @@ import {latestPageRead} from './latest-page-read.js';
 import {paintContent} from './content-paint.js';
 import {pageSnapshot} from './workspace-page-cache.js';
 import {inventoryPageSize} from './inventory-pagination.js';
+import {scrollInventoryTable} from './inventory-page-scroll.js';
 import {inventoryStockForm,stockPreview,parseStockAmount} from './inventory-stock-form.js';
 import {openInventoryHistory} from './inventory-history.js';
 import {bindLiveSearch} from './live-search.js';
@@ -55,6 +56,13 @@ export function bindInventory(app,state){
  }
  root.addEventListener('dblclick',event=>{if(event.target.closest('button,a,input,select,textarea,[contenteditable="true"]'))return;const target=event.target.closest('[data-product-open]');if(target){event.preventDefault();openProduct(target);}});
  root.addEventListener('keydown',event=>{if(event.repeat||event.isComposing||!['Enter',' '].includes(event.key))return;const target=event.target.closest('strong[data-product-open]');if(target){event.preventDefault();openProduct(target);}});
+ if(stockCards)root.addEventListener('keydown',event=>{
+  const actions=event.target.closest('[data-stock-card-actions][open]');
+  if(event.key==='Escape'&&actions){
+   event.preventDefault();event.stopPropagation();
+   actions.open=false;actions.querySelector('summary').focus({preventScroll:true});
+  }
+ });
  const priceForm=()=>root.querySelector('[data-purchase-price-form]');
  function protectPriceDraft(event){
   const form=priceForm();
@@ -78,7 +86,34 @@ export function bindInventory(app,state){
   }catch(error){if(request.active()&&error.name!=='AbortError')model.categoryError=error.message;}
   finally{if(request.finish()&&model.section==='categories')paint();}
  }
- async function refresh({scrollToTable=false,quiet=false}={}){if(!current()||model.busy)return false;let loaded=false;model.selected.clear();const request=reads.begin();model.error='';if(!quiet)paint();try{const result=await api(endpoint('?'+listParams()),'GET',undefined,{signal:request.signal});if(request.active()){model.data={...result,persistentError:inventoryRetryVisible(token.company,inventoryErrorSources(result))};model.page=result.page;model.pageSize=inventoryPageSize(result.pageSize);markPageUpdated();snapshot.save(model);loaded=true;}}catch(error){if(request.active()&&error.name!=='AbortError'){model.error=error.message;if(scrollToTable&&model.data){model.page=model.data.page;model.pageSize=inventoryPageSize(model.data.pageSize);}}}finally{if(request.finish()){paint();if(loaded&&scrollToTable){const frame=root.querySelector('.inventory-table-wrap');if(frame)frame.scrollTop=0;}}}return loaded;}
+ async function refresh({scrollToTable=false,quiet=false}={}){
+  if(!current()||model.busy)return false;
+  let loaded=false;
+  model.selected.clear();
+  const request=reads.begin();model.error='';
+  if(!quiet&&!scrollToTable)paint();
+  if(scrollToTable)for(const region of root.querySelectorAll('.inventory-table-wrap,.inventory-pagination'))region.setAttribute('aria-busy','true');
+  try{
+   const result=await api(endpoint('?'+listParams()),'GET',undefined,{signal:request.signal});
+   if(request.active()){
+    model.data={...result,persistentError:inventoryRetryVisible(token.company,inventoryErrorSources(result))};
+    model.page=result.page;model.pageSize=inventoryPageSize(result.pageSize);
+    markPageUpdated();snapshot.save(model);loaded=true;
+   }
+  }catch(error){
+   if(request.active()&&error.name!=='AbortError'){
+    model.error=error.message;
+    if(scrollToTable&&model.data){model.page=model.data.page;model.pageSize=inventoryPageSize(model.data.pageSize);}
+   }
+  }finally{
+   if(request.finish()){
+    paint();
+    for(const region of root.querySelectorAll('.inventory-table-wrap,.inventory-pagination'))region.setAttribute('aria-busy','false');
+    if(loaded&&scrollToTable)scrollInventoryTable(root);
+   }
+  }
+  return loaded;
+ }
  root.addEventListener('submit',event=>{if(!event.target.matches('[data-inventory-search]'))return;event.preventDefault();model.query=event.target.elements.query.value;model.filter=event.target.elements.filter.value;model.provider=event.target.elements.provider.value;model.category=event.target.elements.category.value;model.sort=inventorySortName(event.target.elements.sort.value);model.page=0;void refresh();});
  root.addEventListener('change',event=>{
   const input=event.target;
@@ -96,6 +131,15 @@ export function bindInventory(app,state){
   if(!input.form?.matches('[data-inventory-search]')||!['filter','provider','category','sort'].includes(input.name))return;model[input.name]=input.value;model.page=0;void refresh();
  });
  root.addEventListener('click',event=>{const button=event.target.closest('button');if(!button)return;
+  const actions=stockCards&&button.closest('[data-stock-card-actions][open]');
+  if(actions){
+   actions.open=false;actions.querySelector('summary').focus({preventScroll:true});
+  }
+  const popover=stockCards&&button.closest('[data-stock-card-actions-popover]');
+  if(popover){
+   popover.hidePopover();
+   popover.previousElementSibling.focus({preventScroll:true});
+  }
   if(stockCards&&button.dataset.stockCardsSection){
    model.section=button.dataset.stockCardsSection;snapshot.save(model);paint();
    if(model.section==='categories')void refreshCategories();
@@ -203,7 +247,12 @@ export function bindInventory(app,state){
   if(current()&&dialog.open)message.textContent='İşlem sunucuda sürüyor. Tamamlandığında stok tablosuna yansıyacak.';
  }
  // Automatic refresh does not discard a search draft or an open count form.
- root.inventoryRefresh=()=>{if(priceForm()||!canRefreshInventory(model,{dialogOpen:!!document.querySelector('dialog[open]'),focusedTag:root.contains(document.activeElement)?document.activeElement.tagName:'',draftQuery:root.querySelector('[name=query]')?.value}))return;return refresh({quiet:true});};
+ root.inventoryRefresh=()=>{
+  const actionsOpen=root.querySelector('[data-stock-card-actions][open]')||
+    (globalThis.HTMLElement?.prototype.showPopover&&root.querySelector('[data-stock-card-actions-popover]:popover-open'));
+  if(actionsOpen||priceForm()||!canRefreshInventory(model,{dialogOpen:!!document.querySelector('dialog[open]'),focusedTag:root.contains(document.activeElement)?document.activeElement.tagName:'',draftQuery:root.querySelector('[name=query]')?.value}))return;
+  return refresh({quiet:true});
+ };
  root.pageRefresh=async()=>{
   if(priceForm())throw new Error(t('Alış fiyatını kaydedin veya Vazgeç seçeneğini kullanın.'));
   if(model.busy)throw new Error(t('Devam eden stok işleminin tamamlanmasını bekleyin.'));

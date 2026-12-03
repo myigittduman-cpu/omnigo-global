@@ -23,6 +23,18 @@ test('Satış ayrıntısı pazaryerlerini ve gerçek adetleri korur',()=>{
  assert.match(html,/1\.234,56/);
  assert.match(html,/<th scope="row">Mağaza<\/th><td>7<\/td><td>—<\/td><td>—<\/td><td>7<\/td>/);
 });
+test('Stok kartı menüsü aynı işlemleri ve rol sınırlarını korur',()=>{
+ const item={key:'one',title:'Örnek <kart>',storeQuantity:0,manual:true,marketplaceStocks:[{}],marketplaceStockTargets:[{}]};
+ const opts={store:true,online:true};
+ const standard=inventoryRowActions(item,true,opts);
+ const compact=inventoryRowActions(item,true,{...opts,actionMenu:true});
+ const actionNames=html=>[...html.matchAll(/data-([a-z-]+)="one"/g)].map(match=>match[1]);
+ assert.deepEqual(actionNames(compact),actionNames(standard));
+ assert.match(compact,/<details name="stock-card-actions"[^>]*>\s*<summary[^>]*Örnek &lt;kart&gt; işlemleri/);
+ assert.doesNotMatch(standard,/<details/);
+ const limited=inventoryRowActions(item,false,{...opts,actionMenu:true,capabilities:{viewMovements:true,viewSales:false,viewMarketplaceStocks:false,recordStoreSale:false}});
+ assert.deepEqual(actionNames(limited),['stock-history']);
+});
 test('Geçici hata gizli kalır; kesintili denemede beş dakika sonra gösterilir ve başarılı aktarımda kapanır',()=>{
  const failed={provider:'n11',state:'retry',error:'timeout',lastSuccess:'old'};
  let result=persistentInventoryErrors({},[failed],0);assert.equal(result.visible,false);

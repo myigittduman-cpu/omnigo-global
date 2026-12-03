@@ -6,7 +6,7 @@ export function preserveTablePosition(root,viewport=globalThis.window){
  if(root.style)root.style.overflowAnchor='none';
  const positions=[];
  for(let node=root;node;node=node.parentElement)positions.push([node,node.scrollTop,node.scrollLeft]);
- const selector='[class*="scroll"],.corporate-table-viewport,.return-table-wrap,.orders-table-wrap';
+ const selector='[class*="scroll"],.corporate-table-viewport,.return-table-wrap,.orders-table-wrap,.inventory-table-wrap';
  const local=[...(root.querySelectorAll?.(selector)||[])]
   .map((node,index)=>[index,node.scrollTop,node.scrollLeft,node.className]).filter(([,top,left])=>top||left);
  const x=viewport?.scrollX,y=viewport?.scrollY;
