@@ -14,6 +14,8 @@
 .stock-content-gallery .stock-cards-sections{margin:6px 0 0}
 .stock-template-form+.stock-template-form{border-block-start:1px solid var(--border);padding-block-start:16px;margin-block-start:16px}
 .stock-channel-preview-copy{white-space:pre-wrap;overflow-wrap:anywhere}
+.stock-xml-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(210px,100%),1fr));gap:12px}
+.stock-xml-fields label{display:grid;gap:5px;min-width:0}
 @media(max-width:760px){.stock-content-layout{grid-template-columns:minmax(0,1fr)}}
 .inventory-toolbar form{justify-content:flex-start;flex:1}.inventory-toolbar label{display:grid;gap:7px;width:min(440px,100%)}
 .inventory-toolbar input,.inventory-dialog input,.inventory-dialog select{width:100%;box-sizing:border-box;padding:12px;border:1px solid #566173;border-radius:9px;background:#151e2c;color:inherit;font:inherit}

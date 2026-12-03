@@ -60,6 +60,7 @@ function settings(data){
  const model=inventoryModelDefinition(data.settings?.mode);
  return `<section class="panel stock-cards-panel" aria-labelledby="stock-card-settings-heading">
   <h2 id="stock-card-settings-heading">Mağazanın stok ayarları</h2>
+  <div class="stock-cards-sections"><button type="button" class="btn secondary" data-supplier-xml-preview>Tedarikçi XML önizlemesi</button></div>
   <div class="inventory-table-wrap" tabindex="0" aria-label="Mağazanın stok ayarları tablosu"><table class="inventory-table"><tbody>
    <tr><th scope="row">Stok modeli</th><td><strong>${esc(model.label)}</strong><br>${esc(model.description)}</td></tr>
    <tr><th scope="row">Stok aktarımı</th><td>${data.sync?.enabled?'Etkin':'Kapalı'}</td></tr>

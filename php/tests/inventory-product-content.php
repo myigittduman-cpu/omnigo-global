@@ -1,7 +1,7 @@
 <?php
 declare(strict_types=1);
 require dirname(__DIR__).'/bootstrap.php';
-use Omnigo\{BackupFiles,Database,DeliveryCipher,InventoryCategories,InventoryChannelTemplates,InventoryImageFile,InventoryProductContent,InventorySchema};
+use Omnigo\{BackupFiles,Database,DeliveryCipher,InventoryCategories,InventoryChannelTemplates,InventoryImageFile,InventoryProductContent,InventorySchema,InventorySupplierXmlPreview};
 
 function check(bool $ok,string $message):void{if(!$ok)throw new RuntimeException($message);}
 function rejects(callable $call,string $type):void{
@@ -56,6 +56,13 @@ try{
     $expanded=$templates->preview(1,$sku,[str_repeat('ş',8000),'','','','',''])[0];
     check($expanded['title']==='Alt Deneme'&&mb_strlen($expanded['description'])===8000,'Alt şablon seçilmeli ve çıktı sınırı korunmalı.');
     check((int)$db->one('SELECT SUM(quantity) n FROM inventory_products')['n']===14,'İçerik stoğu değiştiremez.');
+    $xml=new InventorySupplierXmlPreview($db);
+    $rows=$xml->compare(1,[(object)['sku'=>'sku-1','barcode'=>'999'],(object)['sku'=>'Eksik'],(object)['sku'=>''],(object)['sku'=>'Çift'],(object)['sku'=>'çift']]);
+    check(array_column($rows,'state')===['barcode_conflict','card_missing','sku_missing','duplicate_sku','duplicate_sku'],'XML önizlemesinde çelişkili ve eksik kodlar ayrılmalı.');
+    check($xml->compare(1,[(object)['sku'=>'SKU-1']])[0]['state']==='matched','Ürün stok koduyla eşleşmeli.');
+    $db->run('UPDATE inventory_products SET title=? WHERE company_id=2',['İkinci mağaza kartı']);
+    check($xml->compare(1,[(object)['sku'=>'SKU-1']])[0]['title']==='Deneme','XML önizlemesi diğer mağazanın ürününü kullanamaz.');
+    check((int)$db->one('SELECT SUM(quantity) n FROM inventory_products')['n']===14,'XML önizlemesi stoğu değiştiremez.');
     check((int)$db->one("SELECT COUNT(*) n FROM records WHERE kind<>'channels'")['n']===0,'İçerik aktarım kaydı oluşturamaz.');
     echo "Açıklama, galeri, görsel sahipliği, yedek başvuruları, şablon mirası ve çıktı sınırı geçti.\n";
 }finally{BackupFiles::removeStaging($folder);}

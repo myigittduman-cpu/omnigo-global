@@ -4,12 +4,14 @@ namespace Omnigo;
 
 final class InventoryContentRoutes
 {
-    public const ROUTES=['product-content','gallery-image','channel-templates','channel-preview'];
+    public const ROUTES=['product-content','gallery-image','channel-templates','channel-preview','supplier-xml-preview'];
     public function __construct(private Database $db){}
 
     public function handle(string $route,int $company,string $method,array $user):never
     {
         Security::admin($user);
+        if($route==='supplier-xml-preview'&&$method==='POST')
+            Http::json(['items'=>(new InventorySupplierXmlPreview($this->db))->compare($company,Http::body()['items']??null)]);
         $templates=new InventoryChannelTemplates($this->db);
         if($route==='channel-templates'){
             if($method==='GET')Http::json(['items'=>$templates->list($company,$_GET['categoryId']??null)]);

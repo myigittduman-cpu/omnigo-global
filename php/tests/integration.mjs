@@ -405,6 +405,12 @@ test('PHP HTTP: firma izolasyonu, kurulum kilidi, CSRF, tutarlar, kayıt çakı�
   assert.deepEqual([...imageBytes.subarray(0,8)],[137,80,78,71,13,10,26,10]);
   const blockedImage=await fetch(base+gallery.images[0].url,{headers:{Cookie:client.cookie}});
   assert.equal(blockedImage.status,403);await blockedImage.json();
+  const supplierXmlPath='/inventory/supplier-xml-preview?company=1';
+  const supplierRows={items:[{sku:'CAT-01',barcode:''},{sku:'NONE'}]};
+  assert.equal((await request(supplierXmlPath,'POST',supplierRows,client)).status,403);
+  const supplierPreview=await request(supplierXmlPath,'POST',supplierRows,reentered);
+  assert.equal(supplierPreview.status,200,JSON.stringify(supplierPreview.data));
+  assert.deepEqual(supplierPreview.data.items.map(item=>item.state),['matched','card_missing']);
   assert.equal((await request('/logout','POST',{},client)).status,200);assert.equal((await request('/me','GET',null,client)).status,401);
   let limited=false;for(let i=0;i<11;i++){const failed=await request('/login','POST',{email:'nobody@example.test',password:'incorrect'});if(failed.status===429){limited=true;break;}assert.equal(failed.status,401);}assert.ok(limited);
   const verify=join(dir,'verify.php');writeFileSync(verify,`<?php require ${phpLiteral(join(runtime,'bootstrap.php'))}; $db=new \\Omnigo\\Database((require ${phpLiteral(config)})['database']); echo $db->one("SELECT COUNT(*) AS total FROM records WHERE kind='sales'")['total'];`);
