@@ -5,6 +5,7 @@ import {setupView,connectionForm,reviewView} from '../public/customer-setup-view
 import {marketplaceSettingsView} from '../public/customer-marketplaces.js';
 import {mutationPrompt} from '../public/action-confirmation.js';
 import {createTransferPlan} from '../public/customer-transfer-plan.js';
+import {setupOperationFields,setupOperationSelection} from '../public/customer-setup-operations.js';
 test('Kurulum ve destek metinleri yalnız gerekli alanları içerir, şifreleri dışarı çıkarmaz',()=>{
  assert.equal(setupProviders.length,7);
  for(const provider of setupProviders){const template=supportTemplate(provider,'Örnek','Mağaza');assert.ok(template.includes(provider.name));assert.ok(template.includes('Stok ve fiyat'));assert.ok(template.includes('yaklaşan hakedişleri'));const html=connectionForm(provider,{storeName:'<img>',version:1},{apiKey:'PRIVATE-KEY',apiSecret:'PRIVATE-SECRET'}, {name:'Örnek'});assert.doesNotMatch(html,/PRIVATE-|<img>/);assert.match(html,/data-template="permissions"/);}
@@ -21,6 +22,19 @@ test('Mevcut pazaryeri bağlantısı yalnız API ve son kontrol adımlarını su
  const steps=[...html.matchAll(/data-step-label="(\d+)"/g)].map(match=>Number(match[1]));
  assert.deepEqual(steps,[4,5]);assert.match(html,/ilk kurulum ve eksik adımları/);
  assert.doesNotMatch(html,/data-setup-start/);
+});
+test('Yeni kurulumda dört stok modeli ve bağımsız hizmet tercihleri kayda hazırlanır',()=>{
+ const fields=setupOperationFields();
+ const stock=fields.match(/<select name="stockSourceModel" required>([\s\S]*?)<\/select>/)[1];
+ assert.deepEqual([...stock.matchAll(/<option value="([^"]+)"/g)].map(match=>match[1]),['manual','marketplace','omnigo','parasut']);
+ assert.doesNotMatch(fields,/<select[^>]*multiple/);
+ const input=new Map([['stockSourceModel','parasut'],['price','omnigo'],['invoice','manual'],['shipping','carrier']]);
+ const operations=setupOperationSelection(input);
+ input.set('stockSourceModel','manual');
+ assert.deepEqual(setupOperationSelection(input).servicePreferences,operations.servicePreferences);
+ const report=reviewView([],null,[],{operations,configuration:{inventory:{mode:'marketplace'}}});
+ for(const text of ['Paraşüt Ana Depo','Omnigo üzerinden gönder','Manuel veya mevcut sistemden kes','Kargo firması bağlantısıyla yönet'])assert.ok(report.includes(text));
+ assert.doesNotMatch(report,/Pazaryeri stoğu<\/strong>/);
 });
 test('Müşteri kurulumu kullanıcı hesabı adımına doğrudan dönebilir',()=>{
  const html=setupView({name:'Örnek'},{profile:{},users:[]},[],{initialStep:2,canManageAccounts:true});

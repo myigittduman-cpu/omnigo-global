@@ -16,7 +16,7 @@ final class CustomerSetupRoutes
         $management=new CustomerManagement($this->db);
         if($part==='customer'&&$method==='GET'){
             $profile=array_intersect_key($management->profile($company,true),array_flip(
-                ['contactName','phone','email','address','notes','shippingScope','version','hasLogo',CustomerOnboarding::STOCK_SOURCE_MODEL]));
+                ['contactName','phone','email','address','notes','shippingScope','version','hasLogo',CustomerSetupOperations::STOCK_SOURCE,CustomerSetupOperations::SERVICES]));
             $users=array_map(static fn($account)=>array_intersect_key($account,array_flip(['name','email','active'])),$management->users($company));
             $settings=(new CustomerPermissions($this->db,$company))->configuration();
             Http::json(['profile'=>$profile,'users'=>$users,'configuration'=>array_intersect_key($settings,array_flip(['version','inventory']))]);

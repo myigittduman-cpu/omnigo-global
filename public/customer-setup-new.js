@@ -3,7 +3,7 @@ import {api,upload} from './api.js';
 import {html,t,text} from './i18n.js';
 import {now,openDialog} from './ui.js';
 import {bindShippingScope} from './shipping-scope.js';
-import {bindInitialPermissions} from './customer-initial-permissions.js';
+import {setupOperationFields,setupOperationSelection} from './customer-setup-operations.js';
 import {onboardingOptions,selectedOnboardingOptions} from './customer-onboarding-options.js';
 import {setupProfileFields,setupSteps,setupView} from './customer-setup-view.js';
 import {customerSetup} from './customer-setup.js';
@@ -21,15 +21,7 @@ function creationForm(template){
   ${setupProfileFields('')}
   <label>Mağaza logosu · isteğe bağlı<input type="file" name="logo" accept="image/png,image/jpeg,image/webp"></label>
   <fieldset class="store-setup-block full-width"><legend>Çalışma sistemi</legend>
-   <label>Stok kaynağı modeli
-    <select name="stockSourceModel" required>
-     <option value="">Model seçin</option>
-     <option value="standard">Standart stok yönetimi</option>
-     <option value="parasut">Paraşüt Ana Depo + Pazaryeri</option>
-    </select>
-   </label>
-   <p class="form-help">Paraşüt modelinde canlı bağlantı ve ana depo eşleştirmesi ayrı tamamlanır.</p>
-   <div data-initial-inventory></div>
+   ${setupOperationFields()}
    <label data-shipment-start>İlk sevkiyat aktarımı<input name="shipmentStartDate" type="date" value="${first}" min="${first}" max="${today}" required></label>
    <p class="form-help" data-shipment-start>Bağlantı kurulduğunda bu tarihten sonraki uygun siparişler şehir dışı sevkiyata eklenir.</p>
   </fieldset>
@@ -52,7 +44,6 @@ export async function newCustomerSetup(state,{onSave,onCreated,onAccountUpdated}
   setupView({}, {profile:{},users:[]},[],{creationForm:creationForm(template),newCustomer:true}),
   {className:'customer-setup-dialog'});
  const form=dialog.querySelector('[data-create-customer]'),shipping=bindShippingScope(form);
- const policy=bindInitialPermissions(form,template);
  const start=form.elements.shipmentStartDate;
  const choices=[...form.querySelectorAll('[name=liveSetupScreen],[name=manualSetupScreen]')].filter(input=>
   (input.name==='liveSetupScreen'?shipmentLiveOptions:shipmentManualOptions).has(input.value));
@@ -102,8 +93,8 @@ export async function newCustomerSetup(state,{onSave,onCreated,onAccountUpdated}
     const setupOptions=selectedOnboardingOptions(fields);
     const {id}=await api('/companies','POST',{
      name,profile:Object.fromEntries(profileKeys.map(key=>[key,fields.get(key)])),
-     shippingScope:shipping.value(),initialPolicy:policy.value(),marketplaces:[],setupOptions,
-     stockSourceModel:fields.get('stockSourceModel'),
+     shippingScope:shipping.value(),initialPolicy:template.configuration,marketplaces:[],setupOptions,
+     ...setupOperationSelection(fields),
      shipmentStartDate:start.disabled?null:start.value,
      modules:{shipments:setupOptions.live.includes('shipments'),deliveries:setupOptions.live.includes('deliveries')},
     });

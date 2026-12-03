@@ -136,7 +136,7 @@ final class Application
             Http::json(['id'=>CustomerOnboarding::create($this->db,$user,$name,$data['shipmentStartDate']??null,
                 $data['modules']??null,$data['marketplaces']??null,$data['workspacePages']??null,
                 $data['initialPolicy']??null,$data['shippingScope']??null,$data['setupOptions']??null,$data['profile']??null,
-                $data['stockSourceModel']??null)],201);
+                $data['stockSourceModel']??null,$data['servicePreferences']??null)],201);
         }
         if ($path==='/api/users' && $method==='POST') {
             Security::admin($user); $data=Http::body(); $account=StoreAccountCredentials::account($data);$account['username']=LoginIdentity::validate($data['username']??null);

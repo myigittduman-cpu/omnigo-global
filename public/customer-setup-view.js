@@ -1,4 +1,5 @@
 import {shippingScopeFields} from './shipping-scope.js';
+import {setupOperationSummary} from './customer-setup-operations.js';
 import {t as i18nT,text as i18nText,html as i18nHtml,labelList} from './i18n.js';
 import {esc,platform} from './ui.js';
 export const setupSteps=labelList(['Başlangıç','Firma bilgileri','Kullanıcı hesabı','Pazaryerleri','API bağlantıları','Son kontrol']);
@@ -43,12 +44,12 @@ const inventoryLabels={marketplace:'Pazaryeri stoğu',store:'Mağaza stoğu',bot
 const inventoryStartLabels={scheduled:'Stok aktarımı başarılı API kontrolünü bekliyor.',active:'Canlı stok aktarımı açık.',manual:'Mağaza stoğu elle takip ediliyor.',disabled:'Stok Yönetimi bu müşteride kapalı.',waiting_connections:'Stok aktarımı için seçili bağlantıların tamamlanması bekleniyor.'};
 const serviceLabels={questions:'Sorular',payouts:'Hakediş',requests:'İptal ve iade talepleri'};
 const statusLabels={manual:'Manuel takip',ready:'Güncel',running:'Aktarım sürüyor',stale:'Güncel veri bekleniyor',retry:'Yeniden denenecek',error:'Kontrol gerekli',missing_queue:'Kuyruk eksik',not_configured:'Bağlantı bekleniyor',waiting:'İlk kontrol bekleniyor',probe:'İlk doğrulanmış kayıt bekleniyor',inactive:'Kapalı'};
-export function reviewView(markets,health,users,{plan=null,configuration=null,started=null,setupRun=null,stockSourceModel=null}={}){
+export function reviewView(markets,health,users,{plan=null,configuration=null,started=null,setupRun=null,operations=null}={}){
  const selected=markets.filter(m=>m.selected),active=users.some(u=>Number(u.active));
  const inventory=configuration?.inventory?.mode;
  return i18nHtml`<p>${active?i18nT('✓ Aktif mağaza hesabı hazır.'):i18nT('Mağaza hesabı bekleniyor.')}</p>
-  ${stockSourceModel==='parasut'?i18nHtml`<p>Stok kaynağı · <strong>Paraşüt Ana Depo + Pazaryeri</strong><br>Canlı bağlantı ve ana depo eşleştirmesi bekleniyor.</p>`:stockSourceModel==='standard'?i18nHtml`<p>Stok kaynağı · <strong>Standart stok yönetimi</strong></p>`:''}
-  ${inventory?i18nHtml`<p>Stok modeli · <strong>${i18nT(inventoryLabels[inventory])}</strong></p>`:''}
+  ${setupOperationSummary(operations?.stockSourceModel,operations?.servicePreferences)}
+  ${!operations?.servicePreferences&&inventory?i18nHtml`<p>Stok modeli · <strong>${i18nT(inventoryLabels[inventory])}</strong></p>`:''}
   ${started?i18nHtml`<p role="status">${esc(started.inventoryError||i18nT(inventoryStartLabels[started.inventory]||''))}</p>`:''}
   ${setupRun?i18nHtml`<p role="status">${i18nT(setupRun.state==='complete'?'Mağaza kurulumu tamamlandı.':'Mağaza kurulumu başladı. İlk canlı aktarımlar doğrulanıyor.')}</p>
    ${setupRun.waiting?.length?i18nHtml`<details><summary>Doğrulama bekleyen aktarımlar</summary><ul>${setupRun.waiting.map(reason=>i18nHtml`<li>${esc(reason)}</li>`).join('')}</ul></details>`:''}`:''}

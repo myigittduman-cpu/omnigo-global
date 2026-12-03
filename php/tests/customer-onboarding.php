@@ -22,6 +22,22 @@ $initial=json_decode($db->one("SELECT payload FROM records WHERE company_id=? AN
 check($initial['since']===$today->modify('first day of this month')->getTimestamp(),'Ayın mevcut siparişleri sevkiyat başlangıcından dışlanmaz');
 fails(fn()=>CustomerOnboarding::create($db,['id'=>1],'Geçersiz',$today->modify('+1 day')->format('Y-m-d')),400);
 check(count($db->all('SELECT * FROM companies'))===2,'Geçersiz tarih müşteri kaydı bırakmaz');
+$services=['price'=>'omnigo','invoice'=>'manual','shipping'=>'carrier'];
+$inventory=new Omnigo\InventorySettings($db);
+$before=$db->all('SELECT * FROM company_profiles ORDER BY company_id');
+foreach(['manual'=>'store','marketplace'=>'marketplace','omnigo'=>'store','parasut'=>'marketplace'] as $model=>$mode){
+    $new=CustomerOnboarding::create($db,['id'=>1],'Model '.$model,null,stockSourceModel:$model,servicePreferences:$services);
+    $profile=$profiles->profile($new,true);
+    check($profile['stockSourceModel']===$model&&$profile['servicePreferences']===$services,'Tek model ve bağımsız tercihler kaydedilir');
+    check($inventory->preferences($new)===['mode'=>$mode],'Yeni mağazanın başlangıç stoğu seçilen modele uyar');
+    check(!$db->one("SELECT id FROM records WHERE company_id=? AND kind LIKE 'integration_%'",[$new]),'Kurulum tercihi bağlantı oluşturmaz');
+    $profiles->saveProfile(['id'=>1],$new,['version'=>$profile['version'],'name'=>'Güncel '.$model,'servicePreferences'=>['invoice'=>'accounting']]);
+    check($profiles->profile($new,true)['servicePreferences']===$services,'Firma bilgisi kaydı entegrasyon tercihini değiştirmez');
+}
+check($db->all('SELECT * FROM company_profiles WHERE company_id IN (?,?) ORDER BY company_id',[$company,$other])===$before,'Yeni kurulum diğer mağaza kayıtlarını değiştirmez');
+fails(fn()=>CustomerOnboarding::create($db,['id'=>1],'Çoklu kaynak',null,stockSourceModel:['manual','parasut'],servicePreferences:$services),400);
+fails(fn()=>CustomerOnboarding::create($db,['id'=>1],'Eksik hizmet',null,stockSourceModel:'manual',servicePreferences:['price'=>'external','invoice'=>'manual']),400);
+fails(fn()=>CustomerOnboarding::create($db,['id'=>1],'Geçersiz kargo',null,stockSourceModel:'manual',servicePreferences:[...$services,'shipping'=>'unknown']),400);
 $stockPolicy=new Omnigo\MarketplaceStockPolicy($db);
 $managedPolicy=Omnigo\CustomerInitialPolicy::template($db);
 $managedPolicy['inventory']=['mode'=>'horoz','marketplaceManagement'=>true];

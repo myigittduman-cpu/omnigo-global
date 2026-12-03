@@ -43,13 +43,16 @@ test('PHP HTTP: firma izolasyonu, kurulum kilidi, CSRF, tutarlar, kayıt çakı�
   assert.equal((await request('/companies','POST',{name:'İkinci firma'},{cookie:admin.cookie})).status,403);
   assert.equal((await request('/companies','POST',{name:'İkinci firma'},{...admin,origin:'https://attacker.test'})).status,403);
   assert.equal((await request('/companies','POST',{name:'Geçersiz kaynak',stockSourceModel:'unknown'},admin)).status,400);
-  const second=await request('/companies','POST',{name:'İkinci firma',stockSourceModel:'parasut'},admin);assert.equal(second.status,201);
+  const servicePreferences={price:'external',invoice:'accounting',shipping:'marketplace'};
+  const second=await request('/companies','POST',{name:'İkinci firma',stockSourceModel:'parasut',servicePreferences},admin);assert.equal(second.status,201);
   const fresh={cookie:admin.cookie,csrf:admin.csrf},scope='?company='+second.data.id;
   for(const route of ['/admin/workspace-access'+scope,'/management/permission-template','/management/setup/customer'+scope,'/management/setup/marketplaces'+scope])assert.equal((await request(route,'GET',null,fresh)).status,200);
   for(const route of ['/management/permissions'+scope,'/management/customer'+scope,'/management/marketplaces'+scope])assert.equal((await request(route,'GET',null,fresh)).status,423);
   const guide=await request('/management/setup/customer'+scope,'GET',null,fresh);
   assert.deepEqual(Object.keys(guide.data.configuration).sort(),['inventory','version']);
   assert.equal(guide.data.profile.stockSourceModel,'parasut');
+  assert.deepEqual(guide.data.profile.servicePreferences,servicePreferences);
+  assert.deepEqual(guide.data.configuration.inventory,{mode:'marketplace'});
   assert.equal((await request('/management/setup/customer?company=1','GET',null,fresh)).data.profile.stockSourceModel,undefined);
   const clientAccount={email:'client@example.test',name:'Müşteri',username:'onboarding.client',password:'Strong-Client-1234',companyId:second.data.id};
   assert.equal((await request('/users','POST',clientAccount,admin)).status,201);
