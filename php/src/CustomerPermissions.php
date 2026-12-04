@@ -103,6 +103,11 @@ final class CustomerPermissions
         }
         if($config['setupOptions']!==null)CustomerSetupSelection::restrict($config['setupOptions'],$pages,$grants);
         if($logistics)$grants['inventory']['viewMarketplaceStocks']=false;
+        if($this->inventoryViewOnly($user)){
+            $pages['inventory']='shown';
+            $grants['inventory']=array_fill_keys(CustomerPermissionCatalog::pages()['inventory']['actions'],false);
+            $grants['inventory']['view']=true;
+        }
         if(($user['role']??'')!=='admin'){
             $returns=CustomerTableVisibility::fromAccess(compact('pages','grants'),'returns');
             if(!$returns['cancellations']&&!$returns['returns']){
@@ -129,6 +134,10 @@ final class CustomerPermissions
         $flags=ArchivedShipmentDelivery::flags($this->profile,$user);
         if($flags===null)Http::fail(403,'Bu belgeyi görüntüleme yetkiniz bulunmuyor.');
         return $flags;
+    }
+    public function inventoryViewOnly(array $user):bool
+    {
+        return ($user['role']??'')==='client'&&($this->profile['inventoryViewOnly']??false)===true;
     }
     public function allows(array $user,string $page,string $action='view'): bool
     {

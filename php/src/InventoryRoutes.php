@@ -12,6 +12,7 @@ final class InventoryRoutes
         if($method!=='GET'&&is_file($maintenance)&&filemtime($maintenance)>time()-300)Http::fail(503,'Stok altyapısı kısa süreli bakımda. Girdiğiniz bilgileri koruyup birazdan yeniden deneyin.');
         $company=$this->security->company($user,$_GET['company']??null);
         $policy=new CustomerPermissions($this->db,$company);$policy->require($user,'inventory');
+        if($method!=='GET'&&$policy->inventoryViewOnly($user))Http::fail(403,'Bu mağazada Stok Kartları yalnızca görüntülenebilir.');
         try{
             if(in_array($match[1]??'',InventoryContentRoutes::ROUTES,true))(new InventoryContentRoutes($this->db))->handle($match[1],$company,$method,$user);
             if(in_array($match[1]??'',['categories','category-assignment'],true)){

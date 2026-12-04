@@ -30,4 +30,24 @@ foreach(['store_sale','store_return'] as $mode)verify(InventoryPermissionPolicy:
 foreach(['set','initialize','add','subtract','invalid'] as $mode)verify(InventoryPermissionPolicy::commandAction(['mode'=>$mode])==='editStock','Sayım/giriş/düzeltme stok düzenleme iznine bağlı.');
 $dependent=CustomerPermissionCatalog::validateGrants(array_replace(CustomerPermissionCatalog::defaults(),['inventory'=>[...$all,'viewPurchasePrice'=>false]]));verify(!$dependent['inventory']['editPurchasePrice'],'Görünmeyen alış fiyatı düzenlenemez.');
 $hidden=configure(['view'=>false]);verify(!array_filter(InventoryPermissionPolicy::capabilities($hidden,$client)),'Bölüm görüntüleme kapalıyken alt izinler etkisiz.');
+$policy=configure($all,['2'=>['inventory'=>$all],'3'=>['inventory'=>['view'=>false]]]);
+$db->run('INSERT INTO company_profiles(company_id,payload) SELECT 2,payload FROM company_profiles WHERE company_id=1');
+$before=$policy->access($client);
+$profile=json_decode($db->one('SELECT payload FROM company_profiles WHERE company_id=1')['payload'],true,32,JSON_THROW_ON_ERROR);
+$profile['inventoryViewOnly']=true;
+$db->run('UPDATE company_profiles SET payload=? WHERE company_id=1',[json_encode($profile,JSON_THROW_ON_ERROR)]);
+$locked=new CustomerPermissions($db,1);
+foreach([2,3,5] as $id){
+ $member=['id'=>$id,'role'=>'client','company_id'=>1];
+ verify(InventoryPermissionPolicy::capabilities($locked,$member)===$readOnly,'Mağaza kapsamı kişisel yetkileri ve yeni hesabı salt okunur yapar.');
+}
+$after=$locked->access($client);unset($before['grants']['inventory'],$after['grants']['inventory']);
+verify($before===$after,'Diğer sayfalar ve işlemler aynı kalır.');
+verify(InventoryPermissionPolicy::capabilities($locked,$admin)===$all,'Omnigo yöneticisi stok işlemlerini kullanabilir.');
+verify((new CustomerPermissions($db,2))->allows($other,'inventory','editStock'),'Diğer mağazanın stok işlemleri korunur.');
+$_GET=['company'=>'1'];
+denied(fn()=>$routes->handle('/api/inventory/purchase-price','POST',$client));
+denied(fn()=>$routes->handle('/api/inventory/product-stock','POST',$client));
+denied(fn()=>$routes->handle('/api/inventory/commands','POST',$client));
+denied(fn()=>$routes->handle('/api/inventory/product-configuration','PUT',$client));
 echo "Stok yetkileri: $checks kontrol geçti.\n";
