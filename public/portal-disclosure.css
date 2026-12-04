@@ -30,19 +30,30 @@ details:is(.product-channel-draft,.stock-cards-panel,.setup-connection,.site-bui
   display: none;
 }
 
-details:is(.product-channel-draft,.stock-cards-panel,.setup-connection,.site-builder-group,.return-coverage,.account-password-change,.permission-sections) > summary::after {
+details:is(.product-channel-draft,.stock-cards-panel,.setup-connection,.site-builder-group,.return-coverage,.account-password-change,.permission-sections) > summary::before {
   position: absolute;
   inset-inline-end: 12px;
   top: 50%;
   transform: translateY(-50%);
-  display: grid;
-  place-items: center;
   width: 25px;
   height: 25px;
   box-sizing: border-box;
   border: 1px solid var(--disclosure-line);
   border-radius: 6px;
-  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23d7b873' stroke-width='1.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m4 6 4 4 4-4'/%3E%3C/svg%3E") center / 16px no-repeat;
+  content: "";
+  pointer-events: none;
+}
+
+details:is(.product-channel-draft,.stock-cards-panel,.setup-connection,.site-builder-group,.return-coverage,.account-password-change,.permission-sections) > summary::after {
+  position: absolute;
+  inset-inline-end: 21px;
+  top: 50%;
+  width: 7px;
+  height: 7px;
+  box-sizing: border-box;
+  border: solid var(--disclosure-gold);
+  border-width: 0 1.5px 1.5px 0;
+  transform: translateY(-65%) rotate(45deg);
   content: "";
   pointer-events: none;
 }
@@ -58,7 +69,7 @@ details:is(.product-channel-draft,.stock-cards-panel,.setup-connection,.site-bui
 }
 
 details:is(.product-channel-draft,.stock-cards-panel,.setup-connection,.site-builder-group,.return-coverage,.account-password-change,.permission-sections)[open] > summary::after {
-  transform: translateY(-50%) rotate(180deg);
+  transform: translateY(-35%) rotate(225deg);
 }
 
 details:is(.product-channel-draft,.stock-cards-panel,.setup-connection,.site-builder-group,.return-coverage,.account-password-change,.permission-sections) > summary:focus-visible {
