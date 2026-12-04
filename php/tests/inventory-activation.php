@@ -48,6 +48,25 @@ try{
  verify($service->create(1,$draft,1)['replayed']===true,'Ayrıntılı kayıt yeniden gönderildiğinde tek ürün kalır.');
  $content->update(1,$created['key'],1,['Güncel açıklama','','','','',''],[]);
  verify(Omnigo\InventoryProductContent::details($db,1,$created['key'])===['mpn'=>'ABC-1','origin'=>'TR','weightKg'=>'1,250'],'Açıklama güncellemesi ürün ayrıntılarını korur.');
+ $variant=['name'=>'Siyah / 60 cm','sku'=>'DETAILS-SKU-B','barcode'=>'4006381333931','quantity'=>3,'priceCents'=>57500];
+ $config=$content->configure(1,$created['key'],['version'=>2,'section'=>'variants','variants'=>[$variant]]);
+ verify($config['variants']===[$variant],'Varyanta ait barkod, stok ve fiyat ayrı kaydedilir.');
+ rejected(fn()=>$content->configure(1,$created['key'],['version'=>2,'section'=>'variants','variants'=>[]]));
+ $draftRecord=['provider'=>'hepsiburada','title'=>'Deneme ilanı','description'=>'Örnek','categoryId'=>'12','brandId'=>'34','shippingTemplate'=>'Standart','quantity'=>3,'priceCents'=>57500,'vatRate'=>20,'attributes'=>[['name'=>'Renk','value'=>'Siyah']]];
+ $config=$content->configure(1,$created['key'],['version'=>3,'section'=>'listingDraft','draft'=>$draftRecord]);
+ verify($config['listingDrafts']===[$draftRecord]&&$config['variants']===[$variant],'İlan taslağı kaydı varyantı korur.');
+ try{
+  $content->configure(1,$created['key'],['version'=>4,'section'=>'variants','variants'=>[$variant,$variant]]);
+  throw new RuntimeException('Tekrarlı varyant koduna izin verilemez.');
+ }catch(InvalidArgumentException){
+  verify($content->configuration(1,$created['key'])['version']===4,'Tekrarlı varyant reddinde kayıt değişmez.');
+ }
+ try{
+  $content->configuration(2,$created['key']);
+  throw new RuntimeException('Diğer mağaza kaydı okunamaz.');
+ }catch(OutOfBoundsException){verify(true,'Varyant ve taslak mağazaya özgüdür.');}
+ $content->update(1,$created['key'],4,['Son açıklama','','','','',''],[]);
+ verify($content->configuration(1,$created['key'])['listingDrafts']===[$draftRecord],'Galeri ve açıklama kaydı ilan taslağını korur.');
  $wrong=[...$draft,'requestId'=>'manual-request-details-002','sku'=>'UNKNOWN-CATEGORY','categoryId'=>str_repeat('a',32)];
  try{
   $service->create(1,$wrong,1);

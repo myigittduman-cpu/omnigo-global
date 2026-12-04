@@ -53,6 +53,43 @@ final class InventoryProductContent
         return $data;
     }
 
+    public function configuration(int $company,mixed $key):array
+    {
+        $card=self::product($this->db,$company,$key);
+        $data=$this->stored($company,$card['product_key']);
+        return ['version'=>$data['version'],'variants'=>$data['variants']??[],'listingDrafts'=>array_values($data['listingDrafts']??[]),
+            'channels'=>(new InventoryChannelTemplates($this->db))->preview($company,$card['product_key'],$data['descriptions'])];
+    }
+
+    public function configure(int $company,mixed $key,array $input):array
+    {
+        $version=$input['version']??null;$section=$input['section']??null;
+        if(!is_int($version)||$version<0||!in_array($section,['variants','listingDraft'],true))
+            throw new \InvalidArgumentException('Ürün sürümünü ve işlem türünü kontrol edin.');
+        TransactionRetry::run($this->db,function()use($company,$key,$input,$version,$section){
+            $this->db->one('SELECT id FROM companies WHERE id=?'.$this->db->lock(),[$company]);
+            $card=self::product($this->db,$company,$key);$product=$card['product_key'];
+            (new InventoryVisibility($this->db))->requireVisible($company,$product);
+            $data=$this->stored($company,$product);
+            if($section==='variants')$data['variants']=InventoryProductConfiguration::variants($input['variants']??null,$card);
+            else{
+                $draft=InventoryProductConfiguration::draft($input['draft']??null,(new InventoryChannelTemplates($this->db))->channels($company));
+                $data['listingDrafts'][$draft['provider']]=$draft;
+            }
+            if($data['version']!==$version)throw new \DomainException('Ürün bilgileri değişti. Kartı yeniden açıp tekrar deneyin.');
+            $this->save($company,$product,$version,$data);
+        });
+        return $this->configuration($company,$key);
+    }
+
+    private function save(int $company,string $product,int $version,array $data):void
+    {
+        unset($data['version']);
+        $payload=json_encode($data,JSON_UNESCAPED_UNICODE|JSON_THROW_ON_ERROR);
+        if($version===0)$this->db->run('INSERT INTO '.self::TABLE.' (company_id,product_key,payload,version) VALUES (?,?,?,1)',[$company,$product,$payload]);
+        else $this->db->run('UPDATE '.self::TABLE.' SET payload=?,version=version+1 WHERE company_id=? AND product_key=?',[$payload,$company,$product]);
+    }
+
     public function image(int $company,mixed $key,mixed $id):string
     {
         $card=self::product($this->db,$company,$key);
@@ -78,9 +115,7 @@ final class InventoryProductContent
                     if(count($images)>12)throw new \DomainException('Bu ürünün galerisi dolu.');
                 }
                 foreach($images as $id)if(!is_string($id)||($id!==$new&&!in_array($id,$old['images'],true)))throw new \InvalidArgumentException('Bu ürüne ait olmayan görsel kullanılamaz.');
-                $payload=json_encode(['details'=>$old['details']??[],'descriptions'=>$descriptions??$old['descriptions'],'images'=>$images],JSON_UNESCAPED_UNICODE|JSON_THROW_ON_ERROR);
-                if($version===0)$this->db->run('INSERT INTO '.self::TABLE.' (company_id,product_key,payload,version) VALUES (?,?,?,1)',[$company,$product,$payload]);
-                else $this->db->run('UPDATE '.self::TABLE.' SET payload=?,version=version+1 WHERE company_id=? AND product_key=?',[$payload,$company,$product]);
+                $this->save($company,$product,$version,[...$old,'descriptions'=>$descriptions??$old['descriptions'],'images'=>$images]);
                 return array_diff($old['images'],$images);
             });
         }catch(\Throwable $error){if($new!==null)$this->files->remove($company,$new);throw $error;}

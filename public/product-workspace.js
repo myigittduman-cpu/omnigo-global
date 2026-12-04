@@ -10,6 +10,7 @@ import {mountProductHistory} from './product-history-panel.js';
 import {mountProductTransfers} from './product-transfer-panel.js';
 import {mountProductStockField} from './product-stock-field.js';
 import {mountProductPurchaseField} from './product-price-fields.js';
+import {mountInventoryProductConfiguration} from './inventory-product-configuration.js';
 import {mountStockCategoryAssignment} from './stock-category-editor.js';
 
 export function openProductWorkspace(item,{company,current,onClose=()=>{},initialTab='prices',stockCard=false}){
@@ -47,6 +48,11 @@ export function openProductWorkspace(item,{company,current,onClose=()=>{},initia
   if(key==='media'&&!views.get(key).dataset.ready){
    const panel=views.get(key);panel.dataset.ready='true';
    void mountStockProductContent(panel,data.item,{company,current:alive,signal:controller.signal});
+  }
+  if(key==='configuration'&&!views.get(key).dataset.ready){
+   const panel=views.get(key);
+   panel.dataset.ready='true';
+   void mountInventoryProductConfiguration(panel,data.item,{company,current:alive,signal:controller.signal,onSaved:()=>{changed=true;}});
   }
   if(key==='channelPreview')void mountStockChannelPreview(views.get(key),data.item,{company,current:alive,signal:controller.signal});
   if(key==='erp'&&!views.get(key).dataset.ready){

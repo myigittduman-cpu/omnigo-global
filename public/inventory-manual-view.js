@@ -7,7 +7,7 @@ export const manualProductDetails={
 export const manualDescriptionLabels=['Ana açıklama',...Array.from({length:5},(_,index)=>'Ek açıklama '+(index+1))];
 const input=(name,label,attributes)=>`<label>${label}<input name="${name}" ${attributes}></label>`;
 export function manualProductView({horoz,online,marketplaces}){
- return `<form class="manual-product-form" data-manual-product novalidate>
+ return `<form class="form-grid manual-product-form" data-manual-product novalidate>
   <nav class="product-workspace-tabs" role="tablist" aria-label="Yeni ürün bölümleri">
    ${[['general','Ürün bilgileri'],['content','Açıklamalar'],['stock','Stok ve pazaryerleri']].map(([id,label],index)=>`<button type="button" id="manual-tab-${id}" role="tab" aria-controls="manual-panel-${id}" aria-selected="${index===0}" tabindex="${index===0?0:-1}" class="btn" data-manual-tab="${id}">${label}</button>`).join('')}
   </nav>

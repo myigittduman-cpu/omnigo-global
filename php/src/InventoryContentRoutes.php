@@ -4,7 +4,7 @@ namespace Omnigo;
 
 final class InventoryContentRoutes
 {
-    public const ROUTES=['product-content','gallery-image','channel-templates','channel-preview','supplier-xml-preview'];
+    public const ROUTES=['product-content','product-configuration','gallery-image','channel-templates','channel-preview','supplier-xml-preview'];
     public function __construct(private Database $db){}
 
     public function handle(string $route,int $company,string $method,array $user):never
@@ -19,6 +19,10 @@ final class InventoryContentRoutes
         }
         $content=new InventoryProductContent($this->db,new InventoryImageFile(dirname(__DIR__).'/storage/inventory-images'));
         $key=$_GET['productKey']??null;
+        if($route==='product-configuration'){
+            if($method==='GET')Http::json($content->configuration($company,$key));
+            if($method==='PUT')Http::json($content->configure($company,$key,Http::body(350000)));
+        }
         if($route==='channel-preview'&&$method==='GET')Http::json(['items'=>$templates->preview($company,$key,$content->read($company,$key)['descriptions'])]);
         if($route==='gallery-image'&&$method==='GET'){
             $bytes=$content->image($company,$key,$_GET['image']??null);
