@@ -4,13 +4,13 @@ namespace Omnigo;
 
 final class CommerceConnectionHealth
 {
-    public function __construct(private Database $db,private CommerceConnections $connections){}
+    public function __construct(private Database $db,private ?CommerceConnections $connections){}
 
     public function read(int $company,bool $enabled):array
     {
-        $available=$enabled&&CommerceSchema::ready($this->db);
+        $available=$enabled&&$this->connections!==null&&class_exists(CommerceSchema::class)&&CommerceSchema::ready($this->db);
         $items=[];
-        foreach(array_keys(CommerceConnections::FIELDS) as $provider){
+        foreach(['parasut','paytr','iyzico'] as $provider){
             $item=['provider'=>$provider,'state'=>'disabled','liveEnabled'=>false,'lastSuccess'=>null,'operation'=>null];
             if($available)$item=[...$item,...$this->provider($company,$provider)];
             $items[]=$item;

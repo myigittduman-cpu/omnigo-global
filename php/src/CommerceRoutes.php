@@ -26,12 +26,6 @@ final class CommerceRoutes
     }
     public function handle(string $path,string $method,array $user):void
     {
-        if($path==='/api/commerce/health'&&$method==='GET'){
-            Security::admin($user);
-            $company=$this->security->company($user,$_GET['company']??null);
-            $service=new CommerceConnectionHealth($this->db,new CommerceConnections($this->db,$this->cipher));
-            Http::json(['items'=>$service->read($company,!empty($this->config['commerce']['enabled'])&&empty($this->config['store_review']))]);
-        }
         if(!str_starts_with($path,'/api/commerce/'))return;$this->ready();Security::admin($user);
         $oauth=new CommerceOAuth($this->db,$this->cipher,$this->queue,$this->config['commerce']['parasut_redirect']??'',$this->config['origin']);
         if($path==='/api/commerce/oauth/context'&&$method==='GET')Http::json($oauth->context($user,$_GET['state']??null));

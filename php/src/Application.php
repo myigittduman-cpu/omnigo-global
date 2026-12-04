@@ -93,6 +93,15 @@ final class Application
             if($page===false)Http::fail(400,'Sayfa numarası geçersiz.');
             Http::json((new PortalReadHealth($this->db))->report($user,$page));
         }
+        if($path==='/api/commerce/health'&&$method==='GET'){
+            Security::admin($user);
+            $company=$this->security->company($user,$_GET['company']??null);
+            $enabled=!empty($this->config['commerce']['enabled'])&&empty($this->config['store_review']);
+            $connections=$enabled&&class_exists(CommerceConnections::class)
+                ?new CommerceConnections($this->db,new DeliveryCipher($this->config['commerce']['key_path']??dirname(__DIR__).'/storage/backup.key'))
+                :null;
+            Http::json(['items'=>(new CommerceConnectionHealth($this->db,$connections))->read($company,$enabled)]);
+        }
         (new OperationRoutes($this->db,$this->security))->handle($path,$method,$user);
         (new AccountDirectoryRoutes($this->db))->handle($path,$method,$user);
         (new AccountActivityRoutes($this->db))->handle($path,$method,$user);
