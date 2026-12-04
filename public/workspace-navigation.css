@@ -243,28 +243,27 @@ html body .workspace-top-navigation.workspace-directory{
  }
  #workspace-directory .workspace-directory-scroll{display:block;overflow:visible}
  #workspace-directory .workspace-directory-links[data-menu-layout]{
-  display:flex;flex-wrap:wrap;align-items:stretch;gap:3px 10px;
-  justify-self:stretch;inline-size:auto;min-inline-size:0;padding:0;background:none;overflow:clip;
+  --menu-gap:10px;
+  display:grid;grid-auto-flow:column;grid-template-columns:none;grid-template-rows:minmax(44px,auto);
+  grid-auto-columns:clamp(9rem,calc((100% - 4 * var(--menu-gap)) / 5),11rem);
+  align-items:stretch;gap:var(--menu-gap);justify-self:stretch;inline-size:auto;min-inline-size:0;
+  padding:0;background:none;overflow:auto hidden;scrollbar-width:thin;overscroll-behavior-x:contain;
  }
  #workspace-directory .workspace-directory-links[data-menu-layout]>.workspace-menu-link:nth-child(n){
   position:relative;display:flex;justify-content:flex-start;gap:7px;
-  flex:0 0 auto;inline-size:max-content;min-inline-size:0;min-block-size:44px;max-inline-size:100%;margin:0;padding:4px 9px;
-  align-self:stretch;text-align:start;white-space:normal;
- }
- #workspace-directory .workspace-directory-group[data-menu-group="operations"] .workspace-directory-links{
-  flex-wrap:nowrap;overflow-x:auto;scrollbar-width:thin;
+  grid-area:auto;inline-size:100%;min-inline-size:0;min-block-size:44px;max-inline-size:100%;margin:0;padding:4px 7px;
+  align-self:stretch;text-align:start;white-space:nowrap;
  }
  #workspace-directory .workspace-directory-links .workspace-menu-link::after{display:none}
- /* The list clips the separator before the leading item on each wrapped row. */
  #workspace-directory .workspace-directory-links>.workspace-menu-link+.workspace-menu-link::before{
-  content:"";position:absolute;inset-block:7px;inset-inline-start:-6px;
+  content:"";position:absolute;inset-block:7px;inset-inline-start:calc(var(--menu-gap) / -2 - .5px);
   inline-size:1px;background:var(--gold,#c7aa72);opacity:.65;pointer-events:none;
  }
  #workspace-directory .workspace-directory-links .workspace-menu-link .menu-copy{
   inline-size:auto;min-inline-size:0;text-align:start;
  }
  #workspace-directory .workspace-directory-links .workspace-menu-link [data-workspace-menu-label]{
-  overflow:visible;white-space:normal;overflow-wrap:anywhere;
+  overflow:hidden;text-overflow:ellipsis;white-space:nowrap;overflow-wrap:normal;
  }
  #workspace-directory .workspace-directory-links .workspace-menu-link :is([data-request-count],[data-question-count])[hidden]{
   display:none;
