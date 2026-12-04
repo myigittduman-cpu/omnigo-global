@@ -105,6 +105,7 @@ import {openSupportResolution} from './support-resolution-notification.js';
 import {startOrderAlerts} from './order-alerts.js';
 import {initializeBackground,stopBackground} from './background-notifications.js';
 import {reportingContent,bindReporting} from './reporting.js';
+import {bindManualSales} from './manual-sales-view.js';
 import {financeReportPages,isFinanceReportPage} from './finance-report-pages.js';
 import {bindCustomerWork} from './customer-work.js';
 import {isShipmentDocumentPage,shipmentDocumentPages} from './shipment-document-pages.js';
@@ -348,6 +349,7 @@ function render(options){
  bindMarketplaceSales(app,state);
  bindCustomerSelector(app,state,id=>changeWorkspace(id,{interactive:true}));
  bindReporting(app,state,{navigate});
+ if(state.view!=='analytics')bindManualSales(app,state,state.data?.dateRange);
  bindCustomerWork(app,state,{navigate});
  bindDelivery(app,state);
  bindShipments(app,state,{navigate});

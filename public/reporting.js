@@ -14,6 +14,7 @@ import {api} from './api.js';
 import {esc,now,toast} from './ui.js';
 import {workspaceToken,sameWorkspace} from './workspace-context.js';
 import {analysisShell,analysisResult,analysisOutputActions} from './report-view.js';
+import {manualSalesView,bindManualSales} from './manual-sales-view.js';
 import {analysisPeriodButtons,analysisPeriodRange,emptyMonthlyTotals,futureMonthReport} from './analysis-periods.js';
 import {productPageData,reportProducts} from './report-products.js';
 import {salesChart} from './report-chart.js';
@@ -82,6 +83,7 @@ export function bindReporting(app,state,{navigate}={}){
  const setAnalysisRange=(range,{updateInputs=true,today=now()}={})=>{
   const filters=state.reportFilters;
   Object.assign(filters,range);
+  if(!matchesAnalysisReport(report))paintContent(root.querySelector('[data-manual-analysis]'),'');
   if(updateInputs){
    for(const name of ['from','to','channel'])analysisForm.elements[name].value=filters[name];
    syncManualDateFilters(analysisForm);
@@ -112,6 +114,8 @@ export function bindReporting(app,state,{navigate}={}){
    productPage=productPageData(report.products,productPage).page;
    const result=root.querySelector('.report-result');
    result.dataset.reportHasContent='true';
+   const manualHost=root.querySelector('[data-manual-analysis]');
+   if(paintContent(manualHost,manualSalesView(state,report)))bindManualSales(manualHost,state,report);
    paintContent(result,analysisResult(reportWithVisibility(),state.reportFilters.hidden));
    const downloads=analyticsActionsHost.querySelector('.report-downloads');
    if(!canExportAnalysis())downloads?.remove();
@@ -155,7 +159,9 @@ export function bindReporting(app,state,{navigate}={}){
    snapshot.save({report});display();
   }catch(e){
    if(valid()&&revision===seq&&(view==='analytics'||!report)){
-    report=null;analyticsActionsHost.querySelector('.report-downloads')?.remove();paintContent(target,error(e.message));
+    report=null;analyticsActionsHost.querySelector('.report-downloads')?.remove();
+    if(view==='analytics')paintContent(root.querySelector('[data-manual-analysis]'),'');
+    paintContent(target,error(e.message));
    }
    if(manual)throw e;
   }

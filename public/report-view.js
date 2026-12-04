@@ -16,7 +16,7 @@ export function analysisShell(state){
  if(!marketplaceVisible(f.channel))f.channel='all';
  return i18nHtml`<section class="reporting" data-reporting="analytics"><form class="report-filter"><label>Başlangıç<input type="date" name="from" value="${f.from}" required></label><label>Bitiş<input type="date" name="to" value="${f.to}" required></label><button class="btn primary" type="submit">Filtrele</button><label>Pazaryeri<select name="channel"><option value="all">Tüm pazaryerleri</option>${state.data.channels.map(c=>i18nHtml`<option ${f.channel===c.name?'selected':''} value="${esc(c.name)}">${esc(c.name)}</option>`).join('')}</select></label></form>
  <nav class="analysis-period" aria-label="Rapor dönemleri">${analysisPeriodButtons(f.period,today)}</nav>
- <div class="report-result" aria-live="polite">${loadingState('Rapor hazırlanıyor…')}</div></section>`;
+ <div data-manual-analysis></div><div class="report-result" aria-live="polite">${loadingState('Rapor hazırlanıyor…')}</div></section>`;
 }
 export function comparisonLabel(current,previous){
  if(previous==null||current==null)return i18nT('Karşılaştırma verisi yok');

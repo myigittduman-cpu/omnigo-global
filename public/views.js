@@ -1,3 +1,4 @@
+import {manualSalesView} from './manual-sales-view.js';
 import {refundCoverageNote} from './sales-refund-notice.js';
 import {rawTurnoverMoney,cancelledTurnoverMoney,turnoverValue,turnoverMoney,turnoverTotal,turnoverDays,turnoverNote,salesTurnoverVisible,customerTurnover} from './sales-turnover.js';
 import {salesPeriodMetrics} from './sales-period-metrics.js';
@@ -78,7 +79,7 @@ export function tasks(state,compact=false){let rows=state.data.tasks;if(compact)
 const marketplaceOverview=state=>monthlySales(state,{grossOnly:true})+activeSalesOverview(state,{separateProducts:true,grossOnly:true});
 export function content(state){const {data,view}=state;const admin=state.user.role==='admin';
  if(view==='fileCenter'&&customerCan(state,'fileCenter'))return '<section class="panel file-center" data-file-center></section>';
- if(view==='overviewSales')return marketplaceOverview(state);
+ if(view==='overviewSales')return manualSalesView(state,data.dateRange)+marketplaceOverview(state);
  if(view==='overviewTop')return overviewTopContent(state);
  if(view==='overview'){
   const restricted=Array.isArray(data.workspaceAccess?.overviewSections);
