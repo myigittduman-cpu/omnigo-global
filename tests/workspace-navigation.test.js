@@ -18,11 +18,11 @@ test('Müşteri menüsü kendi teslimat listesine ve sevkiyatına erişir; yöne
 });
 test('Yönetici menüsü ortak sırayı kullanır; eski düzenleme düğmesi gösterilmez',()=>{
  const html=workspaceNavigation(names,{user:{id:1,role:'admin'},view:'analytics'});
- assert.equal(ids(html).length,9);assert.equal(new Set(ids(html)).size,9);
+ assert.equal(ids(html).length,14);assert.equal(new Set(ids(html)).size,14);
  assert.ok(ids(html).includes('overview'));assert.ok(!ids(html).includes('channels'));
  for(const id of ['orders','deliveries','connections','analytics'])assert.ok(ids(html).includes(id));
  assert.doesNotMatch(html,/data-edit-navigation/);assert.match(html,/workspace-directory-grid/);assert.doesNotMatch(html,/workspace-secondary-links|workspace-primary-links|<details|<summary|data-workspace-focus-tab/);assert.match(html,/data-nav="analytics"[^>]*aria-current="page"/);
- assert.deepEqual(ids(html),['overview','orders','inbox','deliveries','shipments','analytics','payments','support','connections']);
+ assert.deepEqual(ids(html),['overview','fileCenter','orders','inbox','returns','stockCards','deliveries','shipments','cityProducts','financeProfitability','analytics','payments','support','connections']);
  assert.doesNotMatch(html,/data-nav="(?:unexpected|customers|reports|tasks)"/);
 });
 test('Bilinmeyen rol için gezinme üretilmez; başlık metni HTML olarak çalışmaz',()=>{
@@ -50,6 +50,24 @@ test('Masaüstü düzeni yalnız gerçekten görünen bağlantıları sayar',()=
 test('Yönetici stok kartları Operasyon grubunda kalır',()=>{
  const html=workspaceNavigation({overview:'Genel bakış',stockCards:'Stok Kartları'},{user:{role:'admin'},view:'stockCards'});
  const operations=html.match(/<section[^>]*data-menu-group="operations"[\s\S]*?<\/section>/)?.[0]??'';
- assert.deepEqual(ids(operations),['stockCards']);
+ assert.deepEqual(ids(operations),['returns','stockCards','deliveries','shipments','cityProducts']);
  assert.match(operations,/data-nav="stockCards"[^>]*aria-current="page"/);
+});
+
+test('Mağaza ve yönetici değiştiğinde yalnız sabit düğmelerin erişim durumu değişir',()=>{
+ const render=(company,user,data,overrides)=>workspaceNavigation(names,{company,user:{id:user,role:'admin'},view:'shipments',data,workspaceMenuLabels:{company,context:0,labels:overrides}});
+ const open=render(1,9,{workspaceAccess:{pages:{cityProducts:'shown'},grants:{cityProducts:{view:true}}}},{shipments:'Siparişler','group.operations':'Özel'});
+ const closed=render(2,14,{modules:{shipments:false},workspaceAccess:{pages:{cityProducts:'removed',orders:'hidden'},grants:{inventory:{view:false}}}},{shipments:'Sevkiyat'});
+ const button=(html,id)=>html.match(new RegExp('<button[^>]*data-nav="'+id+'"[^>]*>'))?.[0];
+ assert.deepEqual(ids(open),ids(closed));
+ for(const id of ['shipments','stockCards','cityProducts','orders']){
+  assert.doesNotMatch(button(open,id),/\bdisabled\b/);
+  assert.match(button(closed,id),/\bdisabled\b/);
+  assert.doesNotMatch(button(closed,id),/aria-current/);
+ }
+ assert.match(open,/>Şehir Dışı Sevkiyatlar</);
+ assert.match(closed,/>Şehir Dışı Sevkiyatlar</);
+ assert.doesNotMatch(open,/>Özel</);
+ const mobile=portalNavigation(names,{company:2,user:{role:'admin'},data:{workspaceAccess:{pages:{orders:'hidden'}}}},{mobile:true});
+ assert.match(button(mobile,'orders'),/\bdisabled\b/);
 });

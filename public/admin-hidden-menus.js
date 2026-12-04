@@ -1,6 +1,14 @@
 import {canUseMarketplaceStockPilot,marketplaceStockPage} from './marketplace-stock-pilot.js';
 /** Administrative links from notifications retain access to enabled modules. */
-import {workspacePageRetired} from './customer-access.js';
+import {customerPageVisible,workspacePageRetired} from './customer-access.js';
+
+export function adminWorkspaceMenuAvailable(state,page){
+ const access=state.data?.workspaceAccess;
+ const policyPage=page==='stockCards'?'inventory':page;
+ const visibility=access?.pages?.[policyPage];
+ return (visibility==null||visibility==='shown')&&access?.grants?.[policyPage]?.view!==false
+  &&!(state.demo&&page==='fileCenter')&&customerPageVisible(state,page);
+}
 
 export function adminCanOpenHiddenPage(state,page){
  if(workspacePageRetired(page))return false;

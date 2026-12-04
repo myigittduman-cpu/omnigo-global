@@ -21,25 +21,20 @@ test('Üç menünün sonuncusu ortalı; dört menü her hesapta yönetici ile ay
  assert.deepEqual(workspaceMenuLayout(4).slots.map(({row,column})=>[row,column]),[[1,1],[1,3],[2,1],[2,3]]);
  assert.equal(workspaceMenuLayout(1).slots[0].rowSpan,2);
 });
-test('Her rol ve izin alt kümesi yalnız görünen menülerden düzen üretir',()=>{
+test('Müşteri menü yerleşimi her izin alt kümesinde görünür bağlantılardan oluşur',()=>{
  const pages=['orders','inventory','shipments','deliveries','returns'];
  const names=Object.fromEntries(pages.map(key=>[key,key]));
  for(const navigationLayout of [undefined,'logistics','store_manager'])for(let mask=0;mask<32;mask++){
   const visible=pages.filter((_,index)=>mask&(1<<index));
   const access={navigationLayout,pages:Object.fromEntries(pages.map(key=>[key,'shown'])),grants:Object.fromEntries(pages.map(key=>[key,{view:visible.includes(key),viewCancelledRecords:true}]))};
   const html=workspaceNavigation(names,{user:{role:'client'},data:{workspaceAccess:access}});
-  const adminPages=visible.map(id=>id==='inventory'?'stockCards':id);
-  const adminMenu=workspaceNavigation(Object.fromEntries(adminPages.map(id=>[id,id])),{user:{role:'admin'},data:{workspaceAccess:access}});
-  for(const [menu,orderGroup,expected] of [[html,'operations',visible],[adminMenu,'management',adminPages]]){
-   assert.deepEqual([...menu.matchAll(/data-nav="([^"]+)"/g)].map(match=>match[1]).sort(),expected.slice().sort());
-   for(const [section] of menu.matchAll(/<section class="workspace-directory-group"[\s\S]*?<\/section>/g)){
+  assert.deepEqual([...html.matchAll(/data-nav="([^"]+)"/g)].map(match=>match[1]).sort(),visible.slice().sort());
+  for(const [section] of html.matchAll(/<section class="workspace-directory-group"[\s\S]*?<\/section>/g)){
     const slots=[...section.matchAll(/data-nav="([^"]+)" data-menu-row="(\d+)" data-menu-row-span="(\d+)" data-menu-column="(\d+)" data-menu-span="(\d+)"/g)];
     assert.ok(slots.length);
     assert(section.includes(`data-menu-count="${slots.length}"`));assert(section.includes('data-menu-layout="two-row"'));
     assert.deepEqual(slots.map(([,id,row,rowSpan,column,span])=>({row:+row,rowSpan:+rowSpan,column:+column,span:+span})),workspaceMenuLayout(slots.length).slots);
-    if(slots.some(([,id])=>id==='orders'))assert(section.includes(`data-menu-group="${orderGroup}"`));
-    if(slots.some(([,id])=>id==='inventory'||id==='stockCards'))assert(section.includes('data-menu-group="operations"'));
-   }
+    assert(section.includes('data-menu-group="operations"'));
   }
  }
 });

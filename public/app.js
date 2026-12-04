@@ -97,7 +97,8 @@ import {configureCustomerSwitch,transitionCustomer} from './customer-switch.js';
 import {bindCustomerActions} from './customer-actions.js';
 import {newCustomerSetup} from './customer-setup-new.js';
 import {portalNavigation,openMoreMenu} from './portal-navigation.js';
-import {adminCanOpenHiddenPage} from './admin-hidden-menus.js';
+import {adminCanOpenHiddenPage,adminWorkspaceMenuAvailable} from './admin-hidden-menus.js';
+import {fixedAdminWorkspacePages} from './workspace-focus-model.js';
 import {mountWorkspaceNavigation,clientPages,updateRequestMenu,updateQuestionMenu} from './workspace-navigation.js';
 import {notificationBell} from './notification-view.js';
 import {loadNotifications,bindNotifications,updateNotificationList} from './notifications.js';
@@ -241,14 +242,18 @@ async function initialize(){if(state.user.mustChangePassword){initialPasswordScr
   history.replaceState(null,'','/');
  }
 }
-async function load(propagate=false){
+async function load(propagate=false,{fromStoreSwitch=false}={}){
  if(!state.user||!state.company)return;
  const version=++loadVersion,token=workspaceToken(state);
  try{const [data,customPages]=await Promise.all([api(dashboardQuery(state)),loadCustomPages(api,state.company)]);if(version!==loadVersion||!sameWorkspace(state,token))return;
   data.customPages=customPages;
   if(customPages.unavailable&&!state.customPagesUnavailable)toast(i18nT('Özel sayfalar şu anda yüklenemedi. Diğer bölümleri kullanabilirsiniz.'));
   state.customPagesUnavailable=Boolean(customPages.unavailable);
-  applyCustomerBranding(state,app,data.company);state.data=data;render();await Promise.all([loadSupport(state),loadNotifications(state)]);if(version!==loadVersion||!sameWorkspace(state,token))return;updateNotificationList(app,state);if(state.view==='support')updateSupportPage(app,state);
+  applyCustomerBranding(state,app,data.company);state.data=data;
+  if(fromStoreSwitch&&fixedAdminWorkspacePages.includes(state.view)&&!adminWorkspaceMenuAvailable(state,state.view)){
+   state.view=fixedAdminWorkspacePages.find(page=>adminWorkspaceMenuAvailable(state,page))||'overview';
+  }
+  render();await Promise.all([loadSupport(state),loadNotifications(state)]);if(version!==loadVersion||!sameWorkspace(state,token))return;updateNotificationList(app,state);if(state.view==='support')updateSupportPage(app,state);
  }catch(error){if(!sameWorkspace(state,token))return;if(propagate)throw error;if(error.status===401){state.user=null;setCsrf('');loginScreen(false,error.message);}else toast(error.message);}
 }
 let workspaceTransition=false;
@@ -269,7 +274,7 @@ async function changeWorkspace(id,{view=state.view,checkChanges=true,onSelected,
   document.querySelector('#dialog[open]')?.close();++loadVersion;
   const company=selectCustomerWorkspace(state,id);state.view=view;setActionContext(company);
   app.innerHTML=i18nHtml('<p class="loading">')+esc(company.name)+i18nHtml(' çalışma alanı yükleniyor…</p>');
-  onSelected?.();await load(true);resetPageScroll();return true;
+  onSelected?.();await load(true,{fromStoreSwitch:interactive});resetPageScroll();return true;
  }catch(error){if(error.status===401){state.user=null;setCsrf('');loginScreen(false,error.message);}else{showEntry(view);toast(error.message);}return false;}};
  if(interactive)return await transitionCustomer(target,{canLeave,switchWorkspace:commit,current});
  if(!await canLeave())return false;
@@ -384,7 +389,7 @@ function render(options){
  const bindMore=()=>{const button=app.querySelector('[data-more-menu]');if(button)button.onclick=()=>openMoreMenu(admin?names:visibleNames,state,navigate,refreshNavigation);};bindMore();
  bindEdit();void markStartupReady();
 }
-app.addEventListener('click',async event=>{const el=event.target.closest('button');if(!el||!hasWorkspace(state))return;
+app.addEventListener('click',async event=>{const el=event.target.closest('button');if(!el||el.disabled||!hasWorkspace(state))return;
  if(el.dataset.connect==='koctas'&&state.user.role==='admin')koctasConnection(state,load);
  if(el.dataset.connect==='pazarama'&&state.user.role==='admin')pazaramaConnection(state,load);
  if(el.dataset.connect==='n11'&&state.user.role==='admin')n11Connection(state,load);
@@ -435,7 +440,7 @@ async function refreshWorkspaceData({manual=false}={}){
   const data=await api(rangeQuery);
   if(!sameWorkspace(state,token)||month!==state.month||view!==state.view||rangeQuery!==dashboardQuery(state))return;
   applyCustomerBranding(state,app,data.company);
-  if(JSON.stringify(data.workspaceAccess)!==JSON.stringify(state.data?.workspaceAccess)){
+  if(JSON.stringify(data.workspaceAccess)!==JSON.stringify(state.data?.workspaceAccess)||JSON.stringify(data.modules)!==JSON.stringify(state.data?.modules)){
    const inUse=document.querySelector('#dialog[open]')||app.querySelector('[data-shipment-editor],[data-shipment-session-save]');
    if(!inUse){state.data=data;render();}
    // Wait for the current form to close so its permissions are rebound on the next refresh.

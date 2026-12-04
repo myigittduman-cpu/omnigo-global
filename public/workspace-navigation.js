@@ -4,7 +4,8 @@ import {esc,icon} from './ui.js';
 import {orderedNavigation} from './navigation-order.js';
 import {customerPageNames} from './customer-modules.js';
 import {mountWorkspaceSiteLink} from './workspace-site-link.js';
-import {adminWorkspaceFocusGroups,workspaceFocusGroups} from './workspace-focus-model.js';
+import {fixedAdminWorkspaceGroups,workspaceFocusGroups} from './workspace-focus-model.js';
+import {adminWorkspaceMenuAvailable} from './admin-hidden-menus.js';
 import {bindMobileWorkspaceMenu,mobileMenuQuery} from './workspace-mobile-menu.js';
 import {customerOverviewKeys,customerOverviewMenu} from './customer-overview-menu.js';
 import {isShipmentDocumentPage} from './shipment-document-pages.js';
@@ -18,8 +19,6 @@ import {customerWorkspaceGroups} from './customer-workspace-standard.js';
 import {marketplaceStockGroupPages} from './marketplace-stock-pilot.js';
 import {isCustomPageView,customPageGroup,customPageForView} from './custom-page-navigation.js';
 
-const adminPrimary=['overview','channels','orders','deliveries','cityProducts','shipments'];
-const adminSecondary=['inventory','stockCards','analytics','connections','payments','shipmentInvoices','tasks','reports','support','returns','inbox','fileCenter','storefront','customPages',...financeReportKeys];
 export const clientPages=Object.freeze(['inventory','overview',...customerOverviewKeys,'fileCenter','storefront','financeProfitability','orders','returns','channels','analytics','tasks','payments','deliveries','cityProducts','shipments','shipmentInvoices','reports','support','customPages']);
 const sharedCaptions=new Set(['overview','returns','shipments','analytics','tasks','payments','support']);
 let navigationBinding;
@@ -27,10 +26,11 @@ const mountedNavigation=new WeakMap();
 
 const pendingCount=value=>Number.isSafeInteger(value)&&value>0?value:0;
 const questionCountLabel=count=>i18nText`${count.toLocaleString(currentLocale())} yanıt bekleyen soru`;
+const fixedCaption=label=>`<span data-workspace-menu-label title="${esc(label)}">${esc(label)}</span>`;
 export function updateQuestionMenu(app,value){
  const badge=app.querySelector('.workspace-directory [data-question-count]');
  if(!badge)return;
- const count=pendingCount(value);
+ const count=badge.closest?.('button')?.disabled?0:pendingCount(value);
  const label=count?count.toLocaleString(currentLocale()):'';
  if(badge.textContent!==label)badge.textContent=label;
  badge.setAttribute('aria-label',questionCountLabel(count));
@@ -40,7 +40,7 @@ export function updateRequestMenu(app,value){
  const button=app.querySelector('.workspace-directory [data-nav="returns"]');
  const badge=button?.querySelector('[data-request-count]');
  if(!badge)return;
- const count=pendingCount(value);
+ const count=button.disabled?0:pendingCount(value);
  button.dataset.requestPending=String(Boolean(count));
  badge.textContent=count||'';
  badge.setAttribute('aria-label',i18nText`${count} bekleyen talep`);
@@ -52,22 +52,23 @@ export function workspaceNavigation(names,state,hasCompany=false){
  const admin=state.user?.role==='admin',client=state.user?.role==='client';
  if(!admin&&!client)return '';
  const accountingMenu=client&&state.data?.workspaceAccess?.storeRole==='accounting_logistics';
- const allowed=admin?[...adminPrimary,...adminSecondary]:clientPages;
- const entries=Object.entries(orderedNavigation(customerPageNames(names,state),state.user)).filter(([id])=>(allowed.includes(id)||isCustomPageView(id))&&(!state.demo||id!=='fileCenter'));
+ const entries=admin?[]:Object.entries(orderedNavigation(customerPageNames(names,state),state.user)).filter(([id])=>(clientPages.includes(id)||isCustomPageView(id))&&(!state.demo||id!=='fileCenter'));
  const visiblePages=new Map(entries);
  const button=([id,name],slot,centered)=>{
   const pageIcon=customerOverviewMenu[id]?.icon||financeReportPages[id]?.icon||(['cityProducts','marketplaceStocks','stockCards'].includes(id)?'inventory':['fileCenter','customPages'].includes(id)||isCustomPageView(id)?'reports':['customers','storefront'].includes(id)?'store':id);
-  const label=sharedCaptions.has(id)?i18nT(workspaceMenuDefaultLabel(id)):name;
-  const count=id==='returns'?pendingCount(state.data?.marketplaceRequestsPending):0;
-  const questions=id==='inbox'?pendingCount(state.data?.marketplaceQuestionsPending):0;
+  const disabled=admin&&!adminWorkspaceMenuAvailable(state,id);
+  const active=state.view===id&&!disabled;
+  const label=admin||sharedCaptions.has(id)?i18nT(workspaceMenuDefaultLabel(id)):name;
+  const count=id==='returns'&&!disabled?pendingCount(state.data?.marketplaceRequestsPending):0;
+  const questions=id==='inbox'&&!disabled?pendingCount(state.data?.marketplaceQuestionsPending):0;
   const badge=id==='inbox'
    ?i18nHtml`<span data-question-count ${questions?'':'hidden'} aria-label="${esc(questionCountLabel(questions))}">${questions?questions.toLocaleString(currentLocale()):''}</span>`
    :id==='returns'?i18nHtml`<span data-request-count ${count?'':'hidden'} aria-label="${esc(i18nText`${count} bekleyen talep`)}">${count||''}</span>`:'';
-  return i18nHtml`<button type="button" data-nav="${id}" data-menu-row="${slot.row}" data-menu-row-span="${slot.rowSpan}" data-menu-column="${slot.column}" data-menu-span="${slot.span}" ${centered?'data-menu-centered':''} class="workspace-menu-link${state.view===id?' active':''}" ${state.view===id?'aria-current="page"':''} ${count?'data-request-pending="true"':''}><span class="workspace-menu-icon">${icon(pageIcon)}</span><span class="menu-copy">${workspaceMenuLabelMarkup(state,id,label)}<small>${esc(i18nT(customPageForView(state,id)?.summary||menuDescriptions[id]||''))}</small></span>${badge}</button>`;
+  return i18nHtml`<button type="button" data-nav="${id}" data-menu-row="${slot.row}" data-menu-row-span="${slot.rowSpan}" data-menu-column="${slot.column}" data-menu-span="${slot.span}" ${centered?'data-menu-centered':''} class="workspace-menu-link${active?' active':''}" ${active?'aria-current="page"':''} ${disabled?'disabled':''} ${count?'data-request-pending="true"':''}><span class="workspace-menu-icon">${icon(pageIcon)}</span><span class="menu-copy">${admin?fixedCaption(label):workspaceMenuLabelMarkup(state,id,label)}<small>${esc(i18nT(customPageForView(state,id)?.summary||menuDescriptions[id]||''))}</small></span>${badge}</button>`;
  };
- const groups=customerWorkspaceGroups(state,admin?adminWorkspaceFocusGroups:workspaceFocusGroups).map(group=>{
+ const groups=(admin?fixedAdminWorkspaceGroups:customerWorkspaceGroups(state,workspaceFocusGroups)).map(group=>{
   const customIds=entries.filter(([id])=>customPageGroup(id)===group.id).map(([id])=>id);
-  const groupEntries=[...marketplaceStockGroupPages(group,state),...customIds].filter(id=>visiblePages.has(id)).map(id=>[id,visiblePages.get(id)]);
+  const groupEntries=admin?group.pages.map(id=>[id]):[...marketplaceStockGroupPages(group,state),...customIds].filter(id=>visiblePages.has(id)).map(id=>[id,visiblePages.get(id)]);
   if(!groupEntries.length)return '';
   const layout=workspaceMenuLayout(groupEntries.length);
   const financeTrio=group.id==='finance'&&groupEntries.map(([id])=>id).join(',')==='financeProfitability,analytics,payments';
@@ -75,7 +76,7 @@ export function workspaceNavigation(names,state,hasCompany=false){
    const slot=financeTrio&&entry[0]==='payments'?{...layout.slots[index],column:1,span:layout.units}:layout.slots[index];
    return button(entry,slot,groupEntries.length===1||groupEntries.length===3&&index===2);
   });
-  const label=icon(group.icon)+workspaceMenuLabelMarkup(state,'group.'+group.id,i18nT(group.label));
+  const label=icon(group.icon)+(admin?fixedCaption(i18nT(group.label)):workspaceMenuLabelMarkup(state,'group.'+group.id,i18nT(group.label)));
   return i18nHtml`<section class="workspace-directory-group" data-menu-group="${group.id}" data-menu-columns="${layout.columns}" aria-labelledby="workspace-menu-${group.id}">
    <h2 id="workspace-menu-${group.id}"><span class="workspace-directory-heading-desktop">${label}</span><button type="button" class="workspace-directory-toggle" data-mobile-menu-toggle="${group.id}" aria-expanded="false" aria-controls="workspace-menu-panel-${group.id}">${label}<svg class="workspace-directory-chevron" viewBox="0 0 20 20" aria-hidden="true"><path d="m5 8 5 5 5-5"/></svg></button></h2>
    <div class="workspace-directory-panel" id="workspace-menu-panel-${group.id}">
@@ -83,7 +84,7 @@ export function workspaceNavigation(names,state,hasCompany=false){
    </div>
   </section>`;
  }).join('');
- return i18nHtml`<nav class="workspace-top-navigation workspace-directory${accountingMenu?' workspace-directory--accounting-logistics':''}" data-menu-weighted id="workspace-directory" aria-label="Ana menü">${hasCompany?'<div class="workspace-menu-customer"></div>':''}<div class="workspace-directory-grid">${groups}</div></nav>`;
+ return i18nHtml`<nav class="workspace-top-navigation workspace-directory${accountingMenu?' workspace-directory--accounting-logistics':''}" data-menu-weighted ${admin?'data-admin-fixed-menu data-menu-label-snapshot':''} id="workspace-directory" aria-label="Ana menü">${hasCompany?'<div class="workspace-menu-customer"></div>':''}<div class="workspace-directory-grid">${groups}</div></nav>`;
 }
 
 function directorySignature(root){
@@ -127,7 +128,8 @@ export function mountWorkspaceNavigation(app,names,state,{reuseStructure=false}=
    }
   }
   for(const button of holder.querySelectorAll('[data-nav]')){
-   const selected=button.dataset.nav===state.view;
+   if(state.user.role==='admin')button.disabled=!adminWorkspaceMenuAvailable(state,button.dataset.nav);
+   const selected=button.dataset.nav===state.view&&!button.disabled;
    button.classList.toggle('active',Boolean(selected));if(selected)button.setAttribute('aria-current','page');else button.removeAttribute('aria-current');
   }
   updateRequestMenu(holder,state.data?.marketplaceRequestsPending);

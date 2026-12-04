@@ -16,6 +16,17 @@ export const adminWorkspaceFocusGroups=Object.freeze(workspaceFocusGroups.map(gr
  return group;
 }));
 
+const fixedAdminPages={
+ management:['overview','fileCenter','orders','inbox'],
+ operations:['returns','stockCards','deliveries','shipments','cityProducts'],
+ finance:['financeProfitability','analytics','payments'],
+ system:['support','connections']
+};
+export const fixedAdminWorkspaceGroups=Object.freeze(adminWorkspaceFocusGroups.map(group=>Object.freeze({
+ ...group,pages:Object.freeze(fixedAdminPages[group.id])
+})));
+export const fixedAdminWorkspacePages=Object.freeze(fixedAdminWorkspaceGroups.flatMap(group=>group.pages));
+
 export function workspaceFocusCategory(page){
  if(customPageGroup(page))return customPageGroup(page);
  if(page==='marketplaceStocks')return 'operations';

@@ -5,7 +5,7 @@ export function workspaceFrameKey(state,company,names,language){
 function syncSelectedNavigation(current,view){
  let hasActive=false;
  for(const button of current.querySelectorAll('[data-nav]')){
-  const selected=button.dataset.nav===view;
+  const selected=button.dataset.nav===view&&!button.disabled;
   hasActive||=selected;
   button.classList.toggle('active',selected);
   if(selected)button.setAttribute('aria-current','page');

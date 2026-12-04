@@ -27,8 +27,10 @@ test('Faturalar ana menüden kalkar, şehir dışı teslimatlar ve ürünler sev
  const data={modules:{shipments:true,deliveries:true},workspaceAccess:{pages:{shipments:'shown',deliveries:'shown',shipmentInvoices:'shown',cityProducts:'shown'},grants:{shipments:{view:true,documents:true},deliveries:{view:true},shipmentInvoices:{view:true},cityProducts:{view:true}}}};
  for(const role of ['admin','client']){
   const view='shipmentInvoices',html=workspaceNavigation(documentNames,{user:{role},view,data});
-  assert.doesNotMatch(html,/data-menu-group="finance"|data-nav="shipmentInvoices"/);
-  assert.deepEqual(pageIds(html),['deliveries','shipments','cityProducts']);
+  assert.doesNotMatch(html,/data-nav="shipmentInvoices"/);
+  const operations=html.match(/<section[^>]*data-menu-group="operations"[\s\S]*?<\/section>/)?.[0]??'';
+  assert.deepEqual(pageIds(operations).slice(-3),['deliveries','shipments','cityProducts']);
+  if(role==='client')assert.deepEqual(pageIds(html),pageIds(operations));
   assert.equal(workspaceFocusCategory('cityProducts',role),'operations');
   assert.doesNotMatch(workspaceNavigation({...documentNames,shipmentDeliveryDocuments:'Teslimat Evrakları'},{user:{role},view,data}),/data-nav="shipmentDeliveryDocuments"/);
  }
@@ -77,7 +79,7 @@ test('Yanıt bekleyen soru toplamı yetkili menüde altın sayaç alanına yazı
  const menu=workspaceNavigation(names,state);
  assert.equal(workspaceFocusCategory('inbox'),'management');
  assert.match(menu,/data-menu-group="management"/);
- assert.doesNotMatch(menu,/data-menu-group="operations"/);
+ assert.match(menu,/data-menu-group="management"[\s\S]*?data-nav="inbox"[\s\S]*?data-menu-group="operations"/);
  assert.match(menu,/data-nav="inbox"[^>]*>[\s\S]*data-question-count[^>]*aria-label="17 yanıt bekleyen soru">17</);
  assert.doesNotMatch(menu,/data-request-pending/);
  state.data.marketplaceQuestionsPending=0;
