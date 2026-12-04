@@ -18,12 +18,12 @@ test('Müşteri menüsü kendi teslimat listesine ve sevkiyatına erişir; yöne
 });
 test('Yönetici menüsü ortak sırayı kullanır; eski düzenleme düğmesi gösterilmez',()=>{
  const html=workspaceNavigation(names,{user:{id:1,role:'admin'},view:'reports'});
- assert.equal(ids(html).length,12);assert.equal(new Set(ids(html)).size,12);
+ assert.equal(ids(html).length,11);assert.equal(new Set(ids(html)).size,11);
  assert.ok(ids(html).includes('overview'));assert.ok(!ids(html).includes('channels'));
- for(const id of ['customers','orders','deliveries','connections','reports'])assert.ok(ids(html).includes(id));
+ for(const id of ['orders','deliveries','connections','reports'])assert.ok(ids(html).includes(id));
  assert.doesNotMatch(html,/data-edit-navigation/);assert.match(html,/workspace-directory-grid/);assert.doesNotMatch(html,/workspace-secondary-links|workspace-primary-links|<details|<summary|data-workspace-focus-tab/);assert.match(html,/data-nav="reports"[^>]*aria-current="page"/);
- assert.deepEqual(ids(html),['overview','customers','orders','tasks','inbox','deliveries','shipments','analytics','payments','reports','support','connections']);
- assert.doesNotMatch(html,/data-nav="unexpected"/);
+ assert.deepEqual(ids(html),['overview','orders','tasks','inbox','deliveries','shipments','analytics','payments','reports','support','connections']);
+ assert.doesNotMatch(html,/data-nav="(?:unexpected|customers)"/);
 });
 test('Bilinmeyen rol için gezinme üretilmez; başlık metni HTML olarak çalışmaz',()=>{
  assert.equal(workspaceNavigation(names,{user:{role:'guest'},view:'channels'}),'');

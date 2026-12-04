@@ -165,7 +165,7 @@ html body #dialog.customer-management-dialog .management-tabs[role=tablist] [ari
 
 /* Match table action sizes in settings while keeping the full text on narrow screens. */
 @media screen{
- html body :is(dialog#dialog.settings-dialog,dialog.settings-page-dialog) :is(button:not([role=switch]),summary.btn,a.btn){
+ html body :is(dialog#dialog.settings-dialog,dialog.settings-page-dialog) :is(button:not([role=switch],.customer-action,.management-screen-back),summary.btn,a.btn){
   box-sizing:border-box;
   height:var(--table-control-height,36px)!important;
   min-height:var(--table-control-height,36px)!important;
@@ -173,7 +173,7 @@ html body #dialog.customer-management-dialog .management-tabs[role=tablist] [ari
   font-size:var(--table-control-font,12px);
   line-height:1.2;
  }
- html body :is(dialog#dialog.settings-dialog,dialog.settings-page-dialog) button.close{
+ html body :is(dialog#dialog.settings-dialog,dialog.settings-page-dialog) button.close:not(.management-screen-back){
   inline-size:var(--table-control-height,36px);min-inline-size:var(--table-control-height,36px);
   padding-inline:0;font-size:19px;
  }

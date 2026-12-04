@@ -4,7 +4,7 @@ import {workspaceDesignSettings,bindWorkspaceDesignSettings} from './workspace-d
 
 export const managementModules=[
  ['design','Tasarım ve marka','Ortak uygulama düzeni, renk paleti, yüzeyler ve marka bütünlüğü.','design','Ortak tasarımı düzenle'],
- ['customers','Mağazalar, kullanıcılar ve API','Mağaza bilgileri, pazaryeri bağlantıları, kullanıcı hesapları ve yetkiler.','customers','Mağaza, kullanıcı ve API ayarlarını aç'],
+ ['customers','Mağaza Yönetimi','Mağaza bilgileri, pazaryeri bağlantıları, kullanıcı hesapları ve yetkiler.','customers','Mağaza Yönetimi’ni aç'],
  ['notifications','Bildirimler','Yönetim adresine gönderilen operasyon e-postaları.','notifications','Bildirim tercihlerini düzenle'],
 ];
 

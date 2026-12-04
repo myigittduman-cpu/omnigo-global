@@ -17,7 +17,7 @@ import {customerWorkspaceGroups} from './customer-workspace-standard.js';
 import {marketplaceStockGroupPages} from './marketplace-stock-pilot.js';
 import {isCustomPageView,customPageGroup,customPageForView} from './custom-page-navigation.js';
 
-const adminPrimary=['overview','customers','channels','orders','deliveries','cityProducts','shipments'];
+const adminPrimary=['overview','channels','orders','deliveries','cityProducts','shipments'];
 const adminSecondary=['inventory','stockCards','analytics','connections','payments','shipmentInvoices','tasks','reports','support','returns','inbox','fileCenter','storefront','customPages',...financeReportKeys];
 export const clientPages=Object.freeze(['inventory','overview',...customerOverviewKeys,'fileCenter','storefront','financeProfitability','orders','returns','channels','analytics','tasks','payments','deliveries','cityProducts','shipments','shipmentInvoices','reports','support','customPages']);
 const sharedCaptions=new Set(['overview','returns','shipments','analytics','tasks','payments','support']);

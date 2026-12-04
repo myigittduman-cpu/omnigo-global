@@ -7,8 +7,8 @@ import {customerPageNames} from './customer-modules.js';
 import {customerOverviewKeys} from './customer-overview-menu.js';
 const key=user=>`omnigo:admin-menu:${user.id}:v1`;
 export function orderedNavigation(names,user,storage=globalThis.localStorage){
- const standard=['overview',...customerOverviewKeys,'channels','customers','orders','inventory','shipments','inbox','deliveries','cityProducts','analytics','payments','tasks','reports','support','connections','financeProfitability','returns'];
- const ids=[...standard.filter(id=>Object.hasOwn(names,id)),...Object.keys(names).filter(id=>id!=='shipmentInvoices'&&!standard.includes(id))];
+ const standard=['overview',...customerOverviewKeys,'channels','orders','inventory','shipments','inbox','deliveries','cityProducts','analytics','payments','tasks','reports','support','connections','financeProfitability','returns'];
+ const ids=[...standard.filter(id=>Object.hasOwn(names,id)),...Object.keys(names).filter(id=>id!=='shipmentInvoices'&&id!=='customers'&&!standard.includes(id))];
  return Object.fromEntries(ids.map(id=>[id,names[id]]));
 }
 export function editNavigation(names,state,onSave){

@@ -46,7 +46,9 @@ export function bindCustomerMenuLabelEditor(section,{endpoint,company,state,curr
     event.preventDefault();if(busy||!current())return false;
     if(!current())return false;disable(true);alert.textContent='';status.textContent='';
     try{
-     const saved=await api(endpoint,'PUT',{scope:selected.scope,userId:Number(selected.userId),version:record.version,labels:values()});
+     const labels=values();
+     if(Object.hasOwn(record.labels,'customers'))labels.customers=record.labels.customers;
+     const saved=await api(endpoint,'PUT',{scope:selected.scope,userId:Number(selected.userId),version:record.version,labels});
      if(!current())return false;record=saved;updateCaptions();fields.forEach(field=>field.value=saved.labels[field.name]||'');applyWorkspaceMenuLabels(state,document,{id:company,menuLabels:saved.effective});status.textContent=t('Menü adları kaydedildi.');toast(t('Menü adları kaydedildi.'));return true;
     }catch(error){if(current())alert.textContent=error.message;return false;}
     finally{disable(false);}

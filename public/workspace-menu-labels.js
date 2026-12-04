@@ -8,7 +8,7 @@ import {customerWorkspaceDefaultLabel} from './customer-workspace-standard.js';
 
 export const workspaceMenuLabelLimit=48;
 const defaultItems={
- overview:'Genel bakış',customers:'Mağazalar',fileCenter:'Dosya Merkezi',tasks:'Çalışma takibi',
+ overview:'Genel bakış',fileCenter:'Dosya Merkezi',tasks:'Çalışma takibi',
  channels:'Pazaryerlerim',orders:'Siparişler',inventory:'Stok Kartları',stockCards:'Stok Kartları',analytics:'Analiz ve Raporlar',
  payments:'Hakedişlerim',reports:'Raporlarım',support:'Destek talepleri',returns:'İptal Talepleri',
  shipments:'Şehir Dışı Sevkiyatlar',deliveries:'Şehir Dışı Teslimatlar',

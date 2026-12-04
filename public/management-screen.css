@@ -1,14 +1,14 @@
 html:root body dialog#dialog.management-fullscreen[open]:has(>.dialog-head>#dialogTitle) {
  box-sizing:border-box;
- inset:var(--desktop-bar-height,0px) 0 0;
+ inset:0;
  margin:0;
  width:100%;
  max-width:none;
  inline-size:100% !important;
  max-inline-size:100% !important;
- height:calc(100dvh - var(--desktop-bar-height,0px));
+ height:100dvh;
  max-height:none;
- block-size:calc(100dvh - var(--desktop-bar-height,0px)) !important;
+ block-size:100dvh !important;
  max-block-size:none !important;
  padding:0;
  border:0;
@@ -35,7 +35,9 @@ html body #dialog.customer-setup-dialog.management-fullscreen>.dialog-body:has(.
 html body #dialog.settings-dialog.management-fullscreen>.dialog-body:has(>.settings-layout){grid-template-rows:auto minmax(0,1fr)}
 #dialog.management-fullscreen .settings-content{min-width:0}
 #dialog.management-fullscreen .customer-action-grid{grid-template-columns:repeat(2,minmax(0,1fr));align-items:stretch}
-#dialog.management-fullscreen .customer-action-grid .customer-action{min-width:0;height:100%;overflow-wrap:break-word}
+#dialog.management-fullscreen .customer-action-grid .customer-action{min-width:0;height:auto;min-height:148px;padding:18px 20px;gap:10px;line-height:1.4;overflow-wrap:break-word}
+#dialog.management-fullscreen .customer-action-icon{flex-shrink:0}
+#dialog.management-fullscreen .customer-action>small{padding-top:4px}
 #dialog.management-fullscreen .management-tabs{display:flex;flex-wrap:wrap;gap:8px}
 #dialog.management-fullscreen .management-tabs>.btn{min-height:44px;white-space:normal}
 html body #dialog.customer-management-dialog.management-fullscreen #customerProfile{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 16px;align-items:start}
