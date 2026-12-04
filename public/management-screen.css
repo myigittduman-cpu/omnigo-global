@@ -41,8 +41,38 @@ html body #dialog.settings-dialog.management-fullscreen>.dialog-body:has(>.setti
 #dialog.management-fullscreen .management-tabs{display:flex;flex-wrap:wrap;gap:8px}
 #dialog.management-fullscreen .management-tabs>.btn{min-height:44px;white-space:normal}
 html body #dialog.customer-management-dialog.management-fullscreen #customerProfile{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 16px;align-items:start}
-html body #dialog.marketplace-settings-dialog.management-fullscreen .marketplace-settings-list{
- display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:12px;align-items:stretch;
+html:root body #dialog.marketplace-settings-dialog.management-fullscreen .market-list-content .marketplace-settings-list{
+ display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px;align-items:stretch;
+}
+html:root body #dialog.marketplace-settings-dialog.management-fullscreen .market-list-content .marketplace-setting{
+ box-sizing:border-box;min-height:190px;padding:16px;gap:8px;
+}
+html:root body #dialog.marketplace-settings-dialog.management-fullscreen .market-list-content .marketplace-setting header{
+ gap:8px 12px;
+}
+html:root body #dialog.marketplace-settings-dialog.management-fullscreen .market-list-content .marketplace-setting .channel-identity>.marketplace-mark{
+ flex:none;width:62px!important;height:62px!important;min-width:62px!important;padding:4px;
+}
+html:root body #dialog.marketplace-settings-dialog.management-fullscreen .market-list-content .marketplace-setting .channel-identity>.marketplace-mark--wide{
+ width:102px!important;min-width:102px!important;
+}
+html:root body #dialog.marketplace-settings-dialog.management-fullscreen .market-list-content .marketplace-setting .channel-identity>.marketplace-mark img{
+ width:100%!important;height:100%!important;max-width:none!important;max-height:none!important;min-width:0!important;object-fit:contain;
+}
+html:root body #dialog.marketplace-settings-dialog.management-fullscreen .market-list-content .marketplace-setting :is(.form-help,.marketplace-select,header>span:last-child){
+ font-size:14px;line-height:1.4;
+}
+html:root body #dialog.marketplace-settings-dialog.management-fullscreen .market-list-content .marketplace-setting .btn{
+ height:auto;min-height:44px;padding:8px 10px;font-size:14px;white-space:normal;
+}
+@media(max-width:1100px){
+ html:root body #dialog.marketplace-settings-dialog.management-fullscreen .market-list-content .marketplace-settings-list{grid-template-columns:repeat(3,minmax(0,1fr))}
+}
+@media(max-width:800px){
+ html:root body #dialog.marketplace-settings-dialog.management-fullscreen .market-list-content .marketplace-settings-list{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media(max-width:520px){
+ html:root body #dialog.marketplace-settings-dialog.management-fullscreen .market-list-content .marketplace-settings-list{grid-template-columns:minmax(0,1fr)}
 }
 html body #dialog.customer-permissions-dialog.management-fullscreen .permission-city-grid{
  grid-template-columns:repeat(auto-fit,minmax(min(100%,150px),1fr));gap:7px;
