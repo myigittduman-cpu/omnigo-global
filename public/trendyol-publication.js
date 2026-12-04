@@ -8,6 +8,10 @@ const labels={
  approved:'Pazaryerinde ürün onayı doğrulandı.',
  rejected:'İlan gönderilemedi veya pazaryeri başvuruyu reddetti.',
  action_required:'Pazaryeri katalog eşleşmesi için satıcı onayı gerekiyor.',
+ match_queued:'Katalog eşleşmesi onay sırasına alındı.',
+ match_sending:'Katalog eşleşmesi onaylanıyor.',
+ match_waiting:'Pazaryeri katalog onayının sonucu bekleniyor.',
+ catalog_required:'Bu barkod Koçtaş kataloğunda yok. Önce bir katalog kaydı gerekiyor.',
  stock_required:'Katalog onaylandı. Stok ve fiyat gönderim sırasına alındı.',
  stock_sending:'Stok ve fiyat gönderiliyor.',
  stock_waiting:'İdefix stok ve fiyat sonucu doğrulanıyor.',
@@ -17,14 +21,24 @@ export function mountMarketplacePublication(details,{company,item,channel,curren
  const url='/inventory/product-publication?'+new URLSearchParams({company,productKey:item.key,provider:channel.id});
  const status=details.querySelector('[data-publication-status]');
  const form=details.querySelector('[data-publication-form]'),button=form.querySelector('button');
+ const matchButton=document.createElement('button');
+ matchButton.type='button';
+ matchButton.className='btn';
+ matchButton.textContent='Katalog eşleşmesini incele';
+ matchButton.hidden=true;
+ const reviewable=['idefix','hepsiburada','koctas'].includes(channel.id);
+ if(reviewable)status.after(matchButton);
+ let reviewingMatch=false;
  let timer;
  const stop=()=>clearTimeout(timer);
  signal.addEventListener('abort',stop,{once:true});
  function show(job,connected=false){
   status.textContent=labels[job.state]||'İlan durumu okunuyor.';
-  if(job.receipt)status.textContent+=' İşlem no: '+job.receipt;
-  button.disabled=!(channel.id==='n11'&&job.state==='rejected'&&connected);
-  if(['queued','sending','waiting','action_required','stock_required','stock_sending','stock_waiting'].includes(job.state)){
+  if(job.receipt&&!['catalog-review','catalog-missing'].includes(job.receipt))status.textContent+=' İşlem no: '+job.receipt;
+  button.disabled=!(connected&&((channel.id==='n11'&&job.state==='rejected')||(channel.id==='koctas'&&job.state==='catalog_required')));
+  matchButton.hidden=!(reviewable&&job.state==='action_required'&&connected);
+  stop();
+  if(['queued','sending','waiting','action_required','match_queued','match_sending','match_waiting','stock_required','stock_sending','stock_waiting'].includes(job.state)){
    stop();
    timer=setTimeout(()=>void refresh(),job.state==='action_required'?60000:12000);
   }
@@ -34,21 +48,44 @@ export function mountMarketplacePublication(details,{company,item,channel,curren
    const data=await api(url,'GET',undefined,{signal});
    if(!current())return;
    if(data.job){show(data.job,data.connected);return;}
+   matchButton.hidden=true;
    button.disabled=!data.ready||!data.connected;
    status.textContent=!data.ready?'İlan kuyruğu hazır değil.':data.connectionMessage||'';
   }catch(error){if(current())status.textContent=error.message;}
  }
+ matchButton.onclick=async()=>{
+  if(!current()||reviewingMatch)return;
+  reviewingMatch=true;
+  matchButton.disabled=true;
+  try{
+   const match=await api(url+'&action=review-match','GET',undefined,{signal});
+   if(!current())return;
+   const description=[`${channel.label} kataloğu`,match.name,match.brand,match.category||match.catalogCode,`Barkod ${match.barcode}`].filter(Boolean).join(' · ');
+   const approved=await confirmAction(
+    `${description}. Bu ürün stok kartınızla eşleşiyorsa onaylayın. Onaydan sonra ilan taslaktaki stok ve fiyat ile satışa açılabilir.`,
+    {scope:item.title,approveLabel:'Eşleşmeyi onayla'}
+   );
+   if(!current()||!approved)return;
+   const result=await api(url,'POST',{provider:channel.id,action:'approve-match',fingerprint:match.fingerprint,confirmed:true},{signal});
+   if(current())show(result);
+  }catch(error){
+   if(current())status.textContent=error.message;
+  }finally{
+   reviewingMatch=false;
+   matchButton.disabled=false;
+  }
+ };
  form.onsubmit=async event=>{
   event.preventDefault();
   if(!current()||button.disabled)return false;
   const input=new FormData(form);
-  const images=input.get('images').split(/\r?\n/).map(value=>value.trim()).filter(Boolean);
+  const images=String(input.get('images')??'').split(/\r?\n/).map(value=>value.trim()).filter(Boolean);
   const savedVersion=version();
-  const channelFields=Object.fromEntries(['origin','preparingDay','desi'].filter(name=>input.has(name)).map(name=>[
-   name,name==='origin'?input.get(name).trim().toUpperCase():Number(input.get(name))
+  const channelFields=Object.fromEntries(['origin','preparingDay','desi','warranty','weight','condition'].filter(name=>input.has(name)).map(name=>[
+   name,name==='origin'?input.get(name).trim().toUpperCase():name==='condition'?input.get(name).trim():Number(input.get(name))
   ]));
   button.disabled=true;
-  const confirm=await confirmAction(`Kaydedilmiş ilan taslağını seçili mağazanın ${channel.label} hesabına göndermek istiyor musunuz?`,{scope:item.title});
+  const confirm=channel.id==='koctas'||await confirmAction(`Kaydedilmiş ilan taslağını seçili mağazanın ${channel.label} hesabına göndermek istiyor musunuz?`,{scope:item.title});
   if(!current())return false;
   if(!confirm){button.disabled=false;return false;}
   try{

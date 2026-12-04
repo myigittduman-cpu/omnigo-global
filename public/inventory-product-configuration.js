@@ -32,12 +32,14 @@ function draftForm(channel,draft,locked){
   trendyol:'<label>Menşe ülke kodu<input name="origin" maxlength="2" pattern="[A-Za-z]{2}" required></label>',
   n11:'<label>Kargoya hazırlık süresi (gün)<input name="preparingDay" type="number" min="0" max="30" step="1" required></label>',
   idefix:'<label>Kargoya hazırlık süresi (gün)<input name="preparingDay" type="number" min="0" max="30" step="1" required></label>',
+  hepsiburada:'<label>Garanti süresi (ay)<input name="warranty" type="number" min="0" max="240" step="1" required></label><label>Paket ağırlığı (kg)<input name="weight" type="number" min="0.01" max="300" step="0.01" required></label>',
+  koctas:'<label>Koçtaş ürün durum kodu<input name="condition" maxlength="30" pattern="[A-Za-z0-9_-]+" required></label><label>Kargoya hazırlık süresi (gün)<input name="preparingDay" type="number" min="0" max="30" step="1" required></label>',
   pttavm:'<label>Paket desisi<input name="desi" type="number" min="0" max="300" step="0.01" required></label>',
   pazarama:'<label>Paket desisi<input name="desi" type="number" min="1" max="300" step="1" required></label>'
  };
  const publication=Object.hasOwn(publicationFields,channel.id)&&!locked;
  const imageHelpId='publication-images-help-'+channel.id;
- const labels={categoryId:'Pazaryeri kategori kodu',brandId:'Pazaryeri marka kodu',shippingTemplate:'Teslimat şablonu'};
+ const labels={categoryId:'Pazaryeri kategori kodu',brandId:channel.id==='hepsiburada'?'Hepsiburada marka adı':'Pazaryeri marka kodu',shippingTemplate:channel.id==='koctas'?'Koçtaş lojistik sınıfı kodu':'Teslimat şablonu'};
  return `<details class="product-channel-draft">
   <summary><span class="product-channel-brand" aria-hidden="true">${marketplaceLogo(channel.label)||icon('channels')}</span>
    <span class="product-channel-name">${esc(channel.label)}</span>
@@ -64,8 +66,8 @@ function draftForm(channel,draft,locked){
    <p role="status" data-publication-status></p>
    <div class="manual-field-grid product-publication-fields">
     ${publicationFields[channel.id]}
-    <label>Herkese açık görsel adresleri<textarea name="images" rows="3" maxlength="16500" required aria-describedby="${imageHelpId}"></textarea><small id="${imageHelpId}">Her satıra bir HTTPS adresi yazın.</small></label>
-   </div><div class="product-editor-actions"><button type="submit" class="btn primary" disabled>İlanı gönder</button></div></fieldset>
+    ${channel.id==='koctas'?'':`<label>Herkese açık görsel adresleri<textarea name="images" rows="3" maxlength="16500" required aria-describedby="${imageHelpId}"></textarea><small id="${imageHelpId}">Her satıra bir HTTPS adresi yazın.</small></label>`}
+   </div><div class="product-editor-actions"><button type="submit" class="btn primary" disabled>${channel.id==='koctas'?'Katalogda ara':'İlanı gönder'}</button></div></fieldset>
   </form>`:''}</div></details>`;
 }
 function draftValues(form,provider){

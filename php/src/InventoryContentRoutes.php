@@ -26,11 +26,17 @@ final class InventoryContentRoutes
                 $provider=$_GET['provider']??'trendyol';
                 if(!in_array($provider,MarketplacePublicationQueue::PROVIDERS,true))
                     throw new \InvalidArgumentException('İlan gönderim pazaryeri geçersiz.');
+                if(($_GET['action']??null)==='review-match')Http::json($queue->matchDetails($company,$product,$provider));
                 $problem=$queue->connectionStatus($company,$provider);
                 Http::json(['ready'=>$queue->ready(),'connected'=>$problem===null,'connectionMessage'=>$problem,
                     'job'=>$queue->status($company,$product,$provider)]);
             }
-            if($method==='POST')Http::json($queue->enqueue($company,$product,(int)$user['id'],Http::body()),202);
+            if($method==='POST'){
+                $input=Http::body();
+                if(($input['action']??null)==='approve-match'&&is_string($input['provider']??null))
+                    Http::json($queue->approveMatch($company,$product,(int)$user['id'],$input['provider'],$input),202);
+                Http::json($queue->enqueue($company,$product,(int)$user['id'],$input),202);
+            }
         }
         if($route==='product-configuration'){
             if($method==='GET')Http::json($content->configuration($company,$key));

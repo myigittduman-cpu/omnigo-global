@@ -88,6 +88,44 @@ final class IdefixListingPublication
         return $id;
     }
 
+    public function matchDetails(array $configuration,string $receipt,array $item,int $deadline):array
+    {
+        if(!self::validReceipt($receipt))throw new MarketplaceStockFailure();
+        [$base,$vendor,$headers]=$this->connection($configuration);
+        $pool=$base.'/pool/'.$vendor;
+        $result=$this->http->request('GET',$pool.'/batch-result/'.rawurlencode($receipt),$headers,null,$deadline);
+        $batch=$result['products']??null;
+        $barcode=$item['barcode'];$sku=$item['vendorStockCode'];
+        if(($result['batchRequestId']??null)!==$receipt||strtolower((string)($result['status']??''))!=='completed'||
+            !self::matches($batch,$barcode,$sku,'vendorStockCode'))throw new MarketplaceStockFailure();
+        $rows=$this->products($pool.'/list?'.self::filter($barcode),$headers,$deadline);
+        if(!self::matches($rows,$barcode,$sku,'vendorStockCode')||($rows[0]['status']??null)!=='waiting_vendor_approve')
+            throw new \DomainException('İdefix eşleşmesi artık onay beklemiyor. Durumu yenileyin.');
+        $match=$rows[0]['matchedProduct']??$batch[0]['matchedProduct']??null;
+        if(!is_array($match)||($match['barcode']??null)!==$barcode)
+            throw new \DomainException('İdefix eşleşen ürünün barkodunu doğrulamadı.');
+        $details=['barcode'=>$barcode];
+        foreach(['name','brand','category'] as $field){
+            $value=$match[$field]??null;
+            if(!is_string($value)||trim($value)===''||strlen($value)>1000)
+                throw new \DomainException('İdefix eşleşen ürünün başlık, marka ve kategori bilgilerini eksiksiz iletmedi.');
+            $details[$field]=$value;
+        }
+        $details['fingerprint']=hash('sha256',json_encode([$vendor,$receipt,$sku,$details],JSON_THROW_ON_ERROR));
+        return $details;
+    }
+
+    public function approveMatch(array $configuration,string $receipt,array $item,string $fingerprint,int $deadline):void
+    {
+        $details=$this->matchDetails($configuration,$receipt,$item,$deadline);
+        if(!hash_equals($details['fingerprint'],$fingerprint))
+            throw new \DomainException('İdefix katalog ürünü değişti. Eşleşmeyi tekrar inceleyin.');
+        [$base,$vendor,$headers]=$this->connection($configuration);
+        $result=$this->http->request('POST',$base.'/pool/'.$vendor.'/approve-item',$headers,
+            ['items'=>[['barcode'=>$details['barcode']]]],$deadline,true);
+        if(($result['success']??null)===false||!empty($result['errors']))throw new MarketplaceStockFailure(uncertain:true);
+    }
+
     public function reviewStock(array $configuration,string $receipt,array $item,int $deadline):string
     {
         if(!self::validReceipt($receipt))throw new MarketplaceStockFailure();

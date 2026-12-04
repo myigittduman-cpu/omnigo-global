@@ -16,16 +16,27 @@ final class StockGatewayHttp
 
     public function csv(string $url,array $headers,string $csv,int $deadline):array
     {
+        return $this->upload($url,$headers,'offers.csv','text/csv; charset=utf-8',$csv,$deadline);
+    }
+
+    public function jsonFile(string $url,array $headers,array $payload,int $deadline):array
+    {
+        return $this->upload($url,$headers,'products.json','application/json',
+            json_encode($payload,JSON_THROW_ON_ERROR|JSON_UNESCAPED_UNICODE),$deadline);
+    }
+
+    private function upload(string $url,array $headers,string $name,string $type,string $content,int $deadline):array
+    {
         $boundary='omnigo'.bin2hex(random_bytes(16));
         $headers[]='Content-Type: multipart/form-data; boundary='.$boundary;
-        $body="--$boundary\r\nContent-Disposition: form-data; name=\"file\"; filename=\"offers.csv\"\r\nContent-Type: text/csv; charset=utf-8\r\n\r\n$csv\r\n--$boundary--\r\n";
+        $body="--$boundary\r\nContent-Disposition: form-data; name=\"file\"; filename=\"$name\"\r\nContent-Type: $type\r\n\r\n$content\r\n--$boundary--\r\n";
         return $this->body('POST',$url,$headers,$body,$deadline,true);
     }
 
     private function body(string $method,string $url,array $headers,?string $body,int $deadline,bool $writes):array
     {
         if($deadline<=time())throw new MarketplaceStockFailure(retryable:true);
-        $hosts=$this->trendyolStage?['stageapigw.trendyol.com']:['api.n11.com','apigw.trendyol.com','isortagimapi.pazarama.com','integration-api.pttavm.com','koctas.mirakl.net','merchantapi.idefix.com','ide-pimapi.idefiks.net'];
+        $hosts=$this->trendyolStage?['stageapigw.trendyol.com']:['api.n11.com','apigw.trendyol.com','isortagimapi.pazarama.com','integration-api.pttavm.com','koctas.mirakl.net','merchantapi.idefix.com','ide-pimapi.idefiks.net','mpop-sit.hepsiburada.com','mpop.hepsiburada.com','listing-external-sit.hepsiburada.com','listing-external.hepsiburada.com'];
         if(!in_array(parse_url($url,PHP_URL_HOST),$hosts,true)||!str_starts_with($url,'https://')||parse_url($url,PHP_URL_USER)!==null||parse_url($url,PHP_URL_PORT)!==null)throw new \InvalidArgumentException('Pazaryeri adresi doğrulanamadı.');
         $headers[]='Accept: application/json';
         $send=fn()=>$this->response($method,$url,$headers,$body,$deadline,$writes);

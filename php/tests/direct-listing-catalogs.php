@@ -2,7 +2,7 @@
 declare(strict_types=1);
 require dirname(__DIR__).'/bootstrap.php';
 
-use Omnigo\{Database,IdefixListingPublication,InventoryProductContent,InventoryImageFile,InventorySchema,MarketplacePublicationQueue,PttavmListingPublication};
+use Omnigo\{Database,HepsiburadaListingPublication,IdefixListingPublication,InventoryProductContent,InventoryImageFile,InventorySchema,KoctasListingPublication,MarketplacePublicationQueue,PttavmListingPublication};
 function check(bool $condition,string $message):void{if(!$condition)throw new RuntimeException($message);}
 function reply(array $body,int $status=200):array{return ['status'=>$status,'body'=>json_encode($body,JSON_THROW_ON_ERROR)];}
 
@@ -13,10 +13,12 @@ $images=['https://example.test/product.jpg'];$writes=[];$idefixState='waiting_ve
 $idefix=new IdefixListingPublication(function($method,$url,$headers,$body)use($barcode,&$writes,&$idefixState,&$stock,&$alreadyListed){
     check(parse_url($url,PHP_URL_HOST)==='ide-pimapi.idefiks.net','İdefix Stage işlemleri canlıya sapmaz.');
     $path=parse_url($url,PHP_URL_PATH);
-    $row=['barcode'=>$barcode,'vendorStockCode'=>'SAMPLE-SKU','status'=>$idefixState];
+    $row=['barcode'=>$barcode,'vendorStockCode'=>'SAMPLE-SKU','status'=>$idefixState,
+        'matchedProduct'=>['barcode'=>$barcode,'name'=>'Tekil test ürünü','brand'=>'Örnek marka','category'=>'Örnek kategori']];
     if($method==='POST'){
         $writes[]=json_decode($body,true,32,JSON_THROW_ON_ERROR);
         if(str_ends_with($path,'/inventory-upload'))return reply(['batchRequestId'=>'4b-stock']);
+        if(str_ends_with($path,'/pool/954/approve-item'))return reply(['success'=>true]);
         check(str_ends_with($path,'/pool/954/create'),'İdefix test satıcısının oluşturma servisi kullanılır.');
         return reply(['batchRequestId'=>'4b-123']);
     }
@@ -115,7 +117,7 @@ $pttPhase='active';
 check($queue->tick(time()+20)&&$queue->status(1,$key,'pttavm')['state']==='approved','PttAVM işçi sonucu katalogdan doğrular.');
 check($queue->status(2,$key,'pttavm')===null,'Başka mağazada ilan işi görünmez.');
 
-$idefixState='ready_for_sale';$stock=0;$writes=[];
+$idefixState='waiting_vendor_approve';$stock=0;$writes=[];
 $service->configure(1,$key,['section'=>'listingDraft','version'=>1,'draft'=>[
     'provider'=>'idefix','attributes'=>[['name'=>'45','value'=>'119']]]+$draft]);
 $approval=['approved'=>true,'stageVerified'=>true,'connectionVersion'=>1,'integrator'=>'omnigo_dev'];
@@ -128,11 +130,24 @@ $tickIdefix=function(string $expected)use($db,$queue,$key):void{
     check($queue->tick(time()+20)&&$queue->status(1,$key,'idefix')['state']===$expected,'İdefix sıra durumu: '.$expected);
 };
 $tickIdefix('waiting');
+$tickIdefix('action_required');
+$match=$queue->matchDetails(1,$key,'idefix');
+check($match['barcode']===$barcode&&$match['name']==='Tekil test ürünü','İdefix katalog eşleşmesi satıcıya gösterilir.');
+$input=['confirmed'=>true,'fingerprint'=>str_repeat('1',64)];
+check($queue->approveMatch(1,$key,1,'idefix',$input)['state']==='match_queued','İdefix katalog onayı kuyruklanır.');
+$tickIdefix('action_required');
+check(count($writes)===1,'Görüntülenen eşleşme ile uyuşmayan onay pazaryerine gitmez.');
+$input['fingerprint']=$match['fingerprint'];
+$queue->approveMatch(1,$key,1,'idefix',$input);
+$tickIdefix('match_waiting');
+$tickIdefix('match_waiting');
+check(count($writes)===2&&$writes[1]===['items'=>[['barcode'=>$barcode]]],'Onay bekleyen eşleşme tek kez onaylanır.');
+$idefixState='ready_for_sale';
 $tickIdefix('stock_required');
 $tickIdefix('stock_waiting');
 $stock=2;
 $tickIdefix('approved');
-check(count($writes)===2,'İdefix bir katalog oluşturma ve bir stok/fiyat yazması yapar.');
+check(count($writes)===3,'İdefix bir katalog oluşturma, bir eşleşme onayı ve bir stok/fiyat yazması yapar.');
 $seller='12345678-aaaa-4bbb-8ccc-123456789abc';
 $brand='12345678-aaaa-4bbb-8ccc-123456789abd';
 $category='12345678-aaaa-4bbb-8ccc-123456789abe';
@@ -170,4 +185,106 @@ check($pzReceipt===''&&$pzWrites[0]['products'][0]['Code']===$barcode&&$pzWrites
 check($pz->review($pzConfig,$pzReceipt,$barcode,time()+20,$pzItem)==='waiting','Sıfır BatchId ilan onayı anlamına gelmez.');
 $pzState='approved';
 check($pz->review($pzConfig,$pzReceipt,$barcode,time()+20,$pzItem)==='approved','Pazarama satıcı listesinden barkod ve stok kodu doğrulanır.');
-echo "İdefix, PttAVM ve Pazarama ilan gönderimi, sonuç doğrulama ve yazma korumaları örnek API yanıtlarıyla geçti.\n";
+$hbMerchant='6fc6d90d-ee1d-4372-b3a6-264b1275e9ff';
+$hbConfig=['enabled'=>true,'environment'=>'sandbox','merchantId'=>$hbMerchant,'username'=>'fake',
+    'serviceKey'=>'fake','userAgent'=>'test','_publicationApproved'=>true];
+$hbDraft=array_replace($draft,['brandId'=>'Örnek marka','attributes'=>[['name'=>'attribute-12','value'=>'Örnek değer']]]);
+$hbItem=HepsiburadaListingPublication::payload($card,$hbDraft,24,1.25,$images);
+$hbWrites=[];$hbStatus='PRE_MATCHED';$hbListed=false;$hbStock=0;$hbName='Tekil test ürünü';
+$hb=new HepsiburadaListingPublication(function($method,$url,$headers,$body)use(
+    $hbMerchant,$barcode,&$hbWrites,&$hbStatus,&$hbListed,&$hbStock,&$hbName
+){
+    check(in_array(parse_url($url,PHP_URL_HOST),['mpop-sit.hepsiburada.com','listing-external-sit.hepsiburada.com'],true),
+        'Hepsiburada sandbox canlı ortama sapmaz.');
+    $path=parse_url($url,PHP_URL_PATH);
+    $row=['merchant'=>$hbMerchant,'merchantSku'=>'SAMPLE-SKU','hbSku'=>'HBTEST000001','productStatus'=>$hbStatus,
+        'importStatus'=>'SUCCESS','barcode'=>$barcode,'productName'=>$hbName,'brand'=>'Örnek marka'];
+    $success=['success'=>true,'code'=>0];
+    if(str_contains($path,'/listings/'))return reply(['listings'=>$hbListed?[[
+        'merchantSku'=>'SAMPLE-SKU','hepsiburadaSku'=>'HBTEST000001','availableStock'=>$hbStock,'price'=>125.00,
+    ]]:[]]);
+    if(str_contains($path,'/all-products-of-merchant/'))return reply($success+['data'=>[],'number'=>0,'last'=>true]);
+    if(str_ends_with($path,'/categories/34/attributes'))return reply($success+['data'=>['attributes'=>[['id'=>'attribute-12','mandatory'=>true]]]]);
+    if(str_ends_with($path,'/products/import')){
+        check($method==='POST'&&str_contains($body,'filename="products.json"'),'Hepsiburada JSON dosyasını multipart form olarak alır.');
+        preg_match('/\r\n\r\n(\[.*\])\r\n/sU',$body,$contents);
+        $hbWrites[]=json_decode($contents[1],true,32,JSON_THROW_ON_ERROR);
+        return reply($success+['trackingId'=>'HB-TEST-1']);
+    }
+    if(str_ends_with($path,'/products/approve-prematch')){
+        $hbWrites[]=json_decode($body,true,32,JSON_THROW_ON_ERROR);
+        return reply($success);
+    }
+    if(str_ends_with($path,'/products/status/HB-TEST-1')||str_ends_with($path,'/products/products-by-merchant-and-status'))
+        return reply($success+['data'=>[$row],'last'=>true]);
+    throw new RuntimeException('Beklenmeyen Hepsiburada fixture isteği.');
+});
+$hbListed=true;
+try{$hb->submit($hbConfig,$hbItem,time()+20);throw new RuntimeException('Mevcut Hepsiburada ilanı yeniden gönderilmemeli.');}
+catch(DomainException){check($hbWrites===[],'Mevcut Hepsiburada ilanına yazılmaz.');}
+$hbListed=false;
+$hbReceipt=$hb->submit($hbConfig,$hbItem,time()+20);
+check($hbReceipt==='HB-TEST-1'&&$hbWrites[0][0]['merchant']===$hbMerchant&&
+    $hbWrites[0][0]['attributes']['price']==='125,00','Hepsiburada doğru mağazaya fiyatı beklenen biçimde iletir.');
+check($hb->review($hbConfig,$hbReceipt,$barcode,time()+20,$hbItem)==='action_required','Eşleşen Hepsiburada ürünü açık onay bekler.');
+$hbMatch=$hb->matchDetails($hbConfig,$hbReceipt,$hbItem,time()+20);
+$hbName='Değişen ürün';
+try{$hb->approveMatch($hbConfig,$hbReceipt,$hbItem,$hbMatch['fingerprint'],time()+20);throw new RuntimeException('Değişen eşleşme onaylanmamalı.');}
+catch(DomainException){check(count($hbWrites)===1,'Değişmiş Hepsiburada eşleşmesine onay gönderilmez.');}
+$hbName=$hbMatch['name'];
+$hb->approveMatch($hbConfig,$hbReceipt,$hbItem,$hbMatch['fingerprint'],time()+20);
+check($hbWrites[1]===[['merchant'=>$hbMerchant,'merchantSkuList'=>['SAMPLE-SKU']]],'Onay yalnız doğrulanmış stok koduna gider.');
+$hbStatus='MATCHED';$hbListed=true;
+check($hb->review($hbConfig,$hbReceipt,$barcode,time()+20,$hbItem)==='waiting','Onay tek başına stok doğrulaması değildir.');
+$hbStock=2;
+check($hb->review($hbConfig,$hbReceipt,$barcode,time()+20,$hbItem)==='approved','Hepsiburada satıcı ilanında stok ve fiyat doğrulanır.');
+
+$koctasConfig=['enabled'=>true,'apiKey'=>'00000000-0000-0000-0000-000000000042','shopId'=>'42','_publicationApproved'=>true];
+$koctasDraft=array_replace($draft,['shippingTemplate'=>'SAMPLE-LOGISTICS']);
+$koctasItem=KoctasListingPublication::payload($card,$koctasDraft,'SAMPLE-NEW',2);
+$koctasCatalog=false;$koctasExisting=false;$koctasStock=0;$koctasWrites=[];
+$koctas=new KoctasListingPublication(function($method,$url,$headers,$body)use(
+    $barcode,&$koctasCatalog,&$koctasExisting,&$koctasStock,&$koctasWrites
+){
+    check(parse_url($url,PHP_URL_HOST)==='koctas.mirakl.net','Koçtaş yalnız resmi Mirakl konağını kullanır.');
+    parse_str(parse_url($url,PHP_URL_QUERY),$query);
+    check(($query['shop_id']??null)==='42','Koçtaş her istekte test satıcısı ile sınırlanır.');
+    $path=parse_url($url,PHP_URL_PATH);
+    if($path==='/api/products'){
+        check(($query['product_references']??null)==='EAN|'.$barcode,'Koçtaş kataloğu barkodla aranır.');
+        return reply(['products'=>$koctasCatalog?[[
+            'product_id'=>$barcode,'product_id_type'=>'EAN','product_title'=>'Tekil test ürünü',
+            'category_label'=>'Örnek kategori','product_sku'=>'KOCTAS-CATALOG-1',
+        ]]:[]]);
+    }
+    if($method==='POST'&&$path==='/api/offers'){
+        $koctasWrites[]=json_decode($body,true,32,JSON_THROW_ON_ERROR);
+        return reply(['import_id'=>131],201);
+    }
+    if($path==='/api/offers/imports/131')return reply([
+        'import_id'=>131,'status'=>'COMPLETE','lines_in_error'=>0,'lines_in_pending'=>0,'lines_in_success'=>1,
+    ]);
+    if($path==='/api/offers')return reply(['total_count'=>$koctasExisting?1:0,'offers'=>$koctasExisting?[[
+        'shop_sku'=>'SAMPLE-SKU','product_sku'=>'KOCTAS-CATALOG-1','currency_iso_code'=>'TRY','quantity'=>$koctasStock,'price'=>125,
+    ]]:[]]);
+    throw new RuntimeException('Beklenmeyen Koçtaş fixture isteği.');
+});
+$catalogReceipt=$koctas->submit($koctasConfig,$koctasItem,time()+20);
+check($koctas->review($koctasConfig,$catalogReceipt,$barcode,time()+20,$koctasItem)==='catalog_required'&&$koctasWrites===[],
+    'Katalogda bulunmayan Koçtaş ürünü için teklif gönderilmez.');
+$koctasCatalog=true;
+$catalogReceipt=$koctas->submit($koctasConfig,$koctasItem,time()+20);
+check($koctas->review($koctasConfig,$catalogReceipt,$barcode,time()+20,$koctasItem)==='action_required'&&$koctasWrites===[],
+    'Katalog ürünü için teklif açılması açık onay bekler.');
+$match=$koctas->matchDetails($koctasConfig,$catalogReceipt,$koctasItem,time()+20);
+$koctasExisting=true;
+try{$koctas->approveMatch($koctasConfig,$catalogReceipt,$koctasItem,$match['fingerprint'],time()+20);throw new RuntimeException('Mevcut Koçtaş teklifi güncellenmemeli.');}
+catch(DomainException){check($koctasWrites===[],'Katalog incelemesinden sonra oluşan Koçtaş teklifi korunur.');}
+$koctasExisting=false;
+$offerReceipt=$koctas->approveMatch($koctasConfig,$catalogReceipt,$koctasItem,$match['fingerprint'],time()+20);
+check(count($koctasWrites)===1&&$koctasWrites[0]===['offers'=>[$koctasItem]],'Koçtaş tek onaylı teklif alır.');
+$koctasExisting=true;
+check($koctas->review($koctasConfig,$offerReceipt,$barcode,time()+20,$koctasItem)==='waiting','Koçtaş makbuzu tek başına stok doğrulaması değildir.');
+$koctasStock=2;
+check($koctas->review($koctasConfig,$offerReceipt,$barcode,time()+20,$koctasItem)==='approved','Koçtaş teklifin ürün kimliğini, stoğunu ve fiyatını doğrular.');
+echo "İdefix, Hepsiburada, Koçtaş, PttAVM ve Pazarama sözleşmeleri örnek API yanıtlarıyla geçti.\n";
