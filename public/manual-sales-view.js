@@ -43,11 +43,12 @@ function parseInput(input){
 export function manualSalesTotals(state,range){
  if(!manualSalesAvailable(state,range))return null;
  const editable=state.user?.role==='admin';
- return (editable?drafts.get(state):null)??{...presets,open:true};
+ const totals=(editable?drafts.get(state):null)??{...presets,open:true};
+ return {...totals,afterCancellations:totals.turnover-totals.deductions};
 }
 
 function display(state,range){
- const {turnover,deductions,open}=manualSalesTotals(state,range);
+ const {turnover,deductions,afterCancellations,open}=manualSalesTotals(state,range);
  const sales=distributeManualSales(turnover-websiteTurnover),refunds=distributeManualSales(deductions);
  const channelIndex=markets.findIndex(([name])=>name===range.channel);
  const allChannels=channelIndex===-1;
@@ -56,11 +57,12 @@ function display(state,range){
  return `<section class="panel monthly-sales" data-manual-sales-active>
  <div class="monthly-sales-heading"><h2 tabindex="-1">Satış dağılımı</h2>
  <div class="monthly-sales-total"><span>Ciro</span><strong>${money(allChannels?turnover:sales[channelIndex])}</strong></div>
+ <div class="monthly-sales-total"><span>İptaller Sonrası Ciro</span><strong>${money(allChannels?afterCancellations:sales[channelIndex]-refunds[channelIndex])}</strong></div>
  <div class="monthly-sales-total"><span>İade / iptal</span><strong>${money(allChannels?deductions:refunds[channelIndex])}</strong></div></div>
- <div class="table-scroll"><table><thead><tr><th scope="col">Pazaryeri</th><th scope="col">Ciro</th><th scope="col">İade / iptal</th></tr></thead>
- <tbody>${markets.map(([channel],index)=>allChannels||index===channelIndex?`<tr><th scope="row">${platform(channel)} ${esc(channel)}</th><td>${money(sales[index])}</td><td>${money(refunds[index])}</td></tr>`:'').join('')}
+ <div class="table-scroll"><table><thead><tr><th scope="col">Pazaryeri</th><th scope="col">Ciro</th><th scope="col">İade / iptal</th><th scope="col">İptaller Sonrası Ciro</th></tr></thead>
+ <tbody>${markets.map(([channel],index)=>allChannels||index===channelIndex?`<tr><th scope="row">${platform(channel)} ${esc(channel)}</th><td>${money(sales[index])}</td><td>${money(refunds[index])}</td><td>${money(sales[index]-refunds[index])}</td></tr>`:'').join('')}
  ${allChannels?`<tr><th scope="row"><span class="channel-identity"><span class="marketplace-mark manual-website-mark">${companyIdentity(state.data.company)}</span> Vizyona.com</span></th>
- <td>${money(websiteTurnover)}</td><td>—</td></tr>`:''}</tbody></table></div>
+ <td>${money(websiteTurnover)}</td><td>—</td><td>${money(websiteTurnover)}</td></tr>`:''}</tbody></table></div>
  ${editable?`<form class="report-filter" data-manual-sales-form><label>Ciro (TL)<input name="turnover" inputmode="decimal" value="${formatInput(turnover)}" required></label>
  <label>İade / iptal (TL)<input name="deductions" inputmode="decimal" value="${formatInput(deductions)}" required></label>
  <button type="submit" class="btn">Görünüme uygula</button><button type="button" class="btn secondary" data-manual-sales-close>Canlı tutarlara dön</button></form>`:''}
