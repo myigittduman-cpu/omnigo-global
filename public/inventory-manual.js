@@ -14,7 +14,7 @@ const selection=(form,providers)=>providers.flatMap((provider,index)=>form.eleme
 const note='<p class="muted">Yalnız seçtiğiniz pazaryerleri, aynı stok kodu ile doğrulanır. Canlı stok başarılı eşleşmeden sonra pazaryerinden okunur. Siparişler mağaza stoğundan düşülmez. Pazaryerlerine stok yazılmaz.</p>';
 
 export function openManualProduct({endpoint,current,refresh,onOpen,providers=[],online=true,horoz=false}){
- const dialog=openManagementScreen({},'Manuel ürün ekle',manualProductView({horoz,online,marketplaces:providerFields(providers)}),{className:'inventory-dialog manual-product-dialog'});
+ const dialog=openManagementScreen({},'Stok Kartı Ekle',manualProductView({horoz,online,marketplaces:providerFields(providers)}),{className:'inventory-dialog manual-product-dialog'});
  const form=dialog.querySelector('form'),error=form.querySelector('[role=alert]');
  const tabs=[...form.querySelectorAll('[data-manual-tab]')],panels=[...form.querySelectorAll('[data-manual-panel]')];
  const scroller=form.querySelector('.manual-product-panels'),category=form.elements.categoryId;

@@ -1,5 +1,6 @@
 import {contentError,loadingState} from './content-state.js';
 import {inventoryModelDefinition} from './inventory-model-definitions.js';
+import {inventoryModel} from './inventory-model.js';
 import {inventoryView} from './inventory-view.js';
 import {esc} from './ui.js';
 
@@ -14,9 +15,12 @@ const categoryGroups={
 const groupByCategory=new Map(Object.entries(categoryGroups).flatMap(([group,keys])=>keys.map(key=>[key,group])));
 
 export function stockCardsView(model){
- const navigation=sections.map(([key,label])=>`<button type="button" class="btn ${model.section===key?'primary':'secondary'}" data-stock-cards-section="${key}" aria-pressed="${model.section===key}">${label}</button>`).join('');
+ const stockSettings=model.data?.settings;
+ const canAdd=model.admin&&stockSettings&&inventoryModel(stockSettings.mode,stockSettings).store;
+ const add=canAdd?'<button type="button" class="btn secondary" data-manual-add '+(model.busy?'disabled':'')+'>Stok Kartı Ekle</button>':'';
+ const navigation=sections.map(([key,label])=>`<button type="button" class="btn ${model.section===key?'primary':'secondary'}" data-stock-cards-section="${key}" aria-pressed="${model.section===key}">${label}</button>`+(key==='cards'?add:'')).join('');
  let content;
- if(model.section==='cards')content=(model.stockCategory?`<div class="stock-cards-sections"><strong>${esc(model.stockCategoryLabel)}</strong><button type="button" class="btn secondary" data-stock-category-clear>Kategori filtresini kaldır</button></div>`:'')+inventoryView(model,{actionMenu:true});
+ if(model.section==='cards')content=(model.stockCategory?`<div class="stock-cards-sections"><strong>${esc(model.stockCategoryLabel)}</strong><button type="button" class="btn secondary" data-stock-category-clear>Kategori filtresini kaldır</button></div>`:'')+inventoryView(model,{actionMenu:true,showManualAdd:false});
  else if(model.section==='categories')content=model.categoryError?contentError(model.categoryError):model.categoryOptions?managedCategories(model.managedCategories||[])+categories(model.categoryOptions):loadingState('Kategoriler yükleniyor…');
  else if(!model.data)content=model.error?contentError(model.error):loadingState('Stok kayıtları yükleniyor…');
  else content=settings(model.data);
