@@ -21,7 +21,7 @@ final class MarketplaceGate
         if($path==='/api/management/logo'&&$method==='GET')return false;
         if($path==='/api/users'&&$method==='POST')return true;
         if($path==='/api/management/marketplaces/start')return false;
-        if(in_array($path,['/api/management/menu-labels','/api/management/role-defaults'],true))return true;
+        if(in_array($path,['/api/management/menu-labels','/api/management/role-defaults','/api/admin/users/transfer-health'],true))return true;
         return (bool)preg_match('#^/api/(?:management/(?:marketplaces(?:-bulk|/[a-z0-9]+)?|stores(?:/\d+)?|permissions(?:-bulk)?|customer|initial-password|logo|users/\d+(?:/(?:reset|sessions|password))?)|admin/users(?:/\d+(?:/(?:portrait|sessions))?)?|integrations/(?:koctas|hepsiburada|n11|pazarama|pttavm|idefix|trendyol)(?:/credentials)?)$#D',$path);
     }
     public static function globalScope(string $path):bool{return str_starts_with($path,'/api/admin/users')||in_array($path,['/api/management/permissions-bulk','/api/management/role-defaults'],true);}

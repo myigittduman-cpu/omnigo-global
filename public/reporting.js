@@ -28,6 +28,7 @@ import {manualPaymentForm} from './payment-form.js';
 import {reviewUpcomingPayout} from './upcoming-payout-review.js';
 import {openUpcomingPeriodPicker,upcomingPayments} from './upcoming-payments.js';
 import {healthShell,healthResult} from './connection-health.js';
+import {bindPortalUserHealth} from './portal-user-health-panel.js';
 import {bindHealthActions} from './connection-health-actions.js';
 import {recordForm} from './forms.js';
 import {openPaymentDay} from './payment-day-dialog.js';
@@ -62,6 +63,7 @@ export function bindReporting(app,state,{navigate}={}){
  let upcomingPeriod='';
  const exportSelection={editing:false,excluded:new Set(),selectedMonths:[]};
  const valid=()=>root.isConnected&&sameWorkspace(state,token)&&state.view===view;
+ const refreshUserHealth=bindPortalUserHealth(root.querySelector('[data-portal-user-health]'),valid);
  const canExportUpcoming=()=>customerCan(state,'payments');
  const exportUpcomingCurrent=()=>valid()&&canExportUpcoming();
  const reportWithVisibility=()=>({...report,sensitiveVisibility:customerSensitiveVisibility(state,report.sensitiveVisibility)});
@@ -142,7 +144,14 @@ export function bindReporting(app,state,{navigate}={}){
     const {from,to}=workspaceRange(state);
     data=await api('/payments/calendar?'+new URLSearchParams({company:token.company,from,to,channel:paymentChannel,period:selectedPeriod}));
    }
-   else data=await api('/admin/connection-health?company='+token.company);
+   else {
+    const query='?company='+token.company;
+    const [marketplaces,commerce]=await Promise.all([
+     api('/admin/connection-health'+query),
+     state.user.role==='admin'?api('/commerce/health'+query).catch(()=>({items:[]})):Promise.resolve(null)
+    ]);
+    data={...marketplaces,commerce};
+   }
    if(!valid()||revision!==seq)return;
    report=data;if(data.periodView)upcomingPeriod=selectedPeriod?data.from:'';
    snapshot.save({report});display();
@@ -162,7 +171,7 @@ export function bindReporting(app,state,{navigate}={}){
   catch(error){if(valid()){report=previous;paymentChannel=previous.channel||'all';display();toast(error.message);}}
   finally{changingPaymentChannel=false;}
  }
- root.reportRefresh=()=>{if(!changingPaymentPeriod)return refresh();};
+ root.reportRefresh=()=>{refreshUserHealth();if(!changingPaymentPeriod)return refresh();};
  root.pageRefresh=async()=>{if(busy)throw new Error(i18nT('Rapor dosyasının hazırlanmasını bekleyin.'));await refresh(true);};
  analysisForm?.addEventListener('submit',event=>{
   event.preventDefault();if(busy)return;

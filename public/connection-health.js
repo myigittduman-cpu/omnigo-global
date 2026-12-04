@@ -5,6 +5,8 @@ import {currentLocale} from './i18n.js';
 import {t as i18nT,html as i18nHtml} from './i18n.js';
 import {esc,platform} from './ui.js';
 import {healthActionButtons} from './connection-health-actions.js';
+import {portalUserHealthShell} from './portal-user-health-panel.js';
+import {commerceHealthCard} from './commerce-health-card.js';
 const labels=localizedLabels({not_configured:'Bağlantı bekliyor',error:'Kontrol gerekli',missing_queue:'Kuyruk eksik',waiting:'İlk aktarım bekleniyor',running:'Aktarılıyor',retry:'Yeniden deneme bekliyor',stale:'Güncel değil',probe:'Kısmi kapsam',ready:'Aktarım sağlıklı',manual:'Manuel',on_demand:'İstek üzerine',inbox_open:'Sekme açıldığında',scan_queued:'Sırada',inactive:'Pasif'});
 const timestamp=value=>value?new Date(value).toLocaleString(currentLocale(),{timeZone:'Europe/Istanbul'}):'—';
 const serviceLabels={questions:'Pazaryeri soruları',payouts:'Yaklaşan hakedişler',requests:'İptal ve iade talepleri'};
@@ -89,14 +91,13 @@ function reconciliationStatus(value){
  const heading=i18nHtml`<strong>Sipariş mutabakatı</strong><small>${status}</small>`;
  return i18nHtml`<div class="health-detail-heading">${heading}</div>`;
 }
-export function healthShell(state){return i18nHtml`<section class="reporting" data-reporting="connections"><div class="health-result" aria-live="polite">${loadingState('Bağlantılar kontrol ediliyor…')}</div></section>`;}
+export function healthShell(state){return i18nHtml`<section class="reporting" data-reporting="connections"><div class="health-result" aria-live="polite">${loadingState('Bağlantılar kontrol ediliyor…')}</div>${state.user?.role==='admin'?portalUserHealthShell():''}</section>`;}
 export function healthResult(report,search=''){
  if(!report.company?.id)return i18nHtml('<p class="report-empty">Bağlantıları görmek için müşteri seçin.</p>');
  const q=search.toLocaleLowerCase('tr-TR'),items=report.items.filter(i=>Number(i.companyId)===Number(report.company.id)&&(i.channel+' '+i.storeName).toLocaleLowerCase('tr-TR').includes(q))
   .map(item=>connectionPresentation(item,report.checkedAt));
- if(!items.length)return i18nHtml('<p class="report-empty">Bu sayfada eşleşen bağlantı bulunmuyor.</p>');
  return i18nHtml`<p class="report-note">${esc(report.company.name)} · Son kontrol ${timestamp(report.checkedAt)}</p>
-  ${healthChart(items,report.checkedAt)}
+  ${items.length?healthChart(items,report.checkedAt):i18nHtml('<p class="report-empty">Bu sayfada eşleşen bağlantı bulunmuyor.</p>')}
   <div class="health-grid">${items.map(i=>i18nHtml`<article class="health-card">
    <h3 class="health-marketplace-heading">${platform(i.channel)}</h3>
    <span class="health-badge ${i.active?esc(i.status):'inactive'}">${esc(labels[i.active?i.status:'inactive'])}</span>
@@ -106,7 +107,7 @@ export function healthResult(report,search=''){
    <div><dt>Veri başlangıcı</dt><dd>${timestamp(i.coverageFrom)}</dd></div></dl>
    ${serviceList(i.services)}${reconciliationStatus(i.reconciliation)}
    ${healthActionButtons(i)}
-  </article>`).join('')}</div>
+  </article>`).join('')}${commerceHealthCard(report.commerce)}</div>
   `;
 }
 

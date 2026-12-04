@@ -49,6 +49,23 @@ $tests['Kuyruk tekilleştirme, şirket sınırı, süreli kilit ve geri bekleme'
  [$db,$cipher]=fixture();(new CommerceConnections($db,$cipher))->write(2,'paytr',configurations()['paytr'],1);$now=1000;$q=new CommerceQueue($db,$cipher,function()use(&$now){return $now;});$key=str_repeat('d',64);$j=$q->enqueue(2,'paytr','checkout',$key,order());check($q->enqueue(2,'paytr','checkout',$key,order())['key']===$j['key']);reject(fn()=>$q->enqueue(2,'paytr','checkout',$key,[...order(),'amountCents'=>1]),409);reject(fn()=>$q->read(3,$j['key']),404);
  $one=$q->claim();check($one['attempts']===1&&$q->claim()===null);$q->fail($one,new CommerceFailure('İstek sınırı.',true,90));check($q->read(2,$j['key'])['nextRun']===1090&&$q->claim()===null);$now=1090;$two=$q->claim();check($two['attempts']===2);check(!$q->complete($one,[]));$now+=121;$three=$q->claim();check(!$q->complete($two,[])&&$q->complete($three,['ok'=>true]));check($q->read(2,$j['key'])['state']==='completed');
 };
+$tests['Bağlantı kartı yalnız seçilen mağazanın güncel sürümdeki test sonucunu gösterir']=function(){
+ [$db,$cipher]=fixture();$connections=new CommerceConnections($db,$cipher);
+ $health=new Omnigo\CommerceConnectionHealth($db,$connections);
+ $read=fn(int $company,bool $enabled=true)=>array_column($health->read($company,$enabled),null,'provider');
+ check($read(2,false)['paytr']['state']==='disabled');
+ check($read(2)['paytr']['state']==='unconfigured');
+ $connections->write(2,'paytr',configurations()['paytr'],1);
+ check($read(2)['paytr']['state']==='configured');
+ $queue=new CommerceQueue($db,$cipher);
+ $queue->enqueue(2,'paytr','checkout',str_repeat('d',64),order());
+ check($queue->complete($queue->claim(),['ok'=>true]));
+ $result=$read(2)['paytr'];
+ check($result['state']==='verified'&&$result['operation']==='checkout'&&!$result['liveEnabled']);
+ check($read(3)['paytr']['state']==='unconfigured');
+ $connections->write(2,'paytr',configurations()['paytr'],2);
+ check($read(2)['paytr']['state']==='configured');
+};
 $tests['OAuth PKCE, şirket/oturum bağlama ve tek kullanım']=function(){
  [$db,$cipher,$admin]=fixture();(new CommerceConnections($db,$cipher))->write(2,'parasut',configurations()['parasut'],1);$q=new CommerceQueue($db,$cipher);$oauth=new CommerceOAuth($db,$cipher,$q,'https://portal.example.test/commerce-setup.html?company=2');$start=$oauth->start(2,$admin);parse_str(parse_url($start['url'],PHP_URL_QUERY),$params);check($params['code_challenge_method']==='S256'&&str_contains($params['scope'],'offline_access'));$r=$db->one('SELECT * FROM commerce_oauth');$p=$cipher->open(2,'commerce-oauth:'.$r['state_hash'],$r['payload']);check($params['code_challenge']===rtrim(strtr(base64_encode(hash('sha256',$p['verifier'],true)),'+/','-_'),'='));
  $input=['state'=>$params['state'],'code'=>'synthetic-code'];reject(fn()=>$oauth->finish(3,$admin,$input),403);reject(fn()=>$oauth->finish(2,[...$admin,'token'=>str_repeat('b',64)],$input),403);check($oauth->finish(2,$admin,$input)['state']==='pending');reject(fn()=>$oauth->finish(2,$admin,$input),403);check(!str_contains($db->one('SELECT payload FROM commerce_jobs')['payload'],'synthetic-code'));

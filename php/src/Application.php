@@ -82,6 +82,17 @@ final class Application
             Security::admin($user);$lockedCompany=MarketplaceGate::globalScope($path)?0:$this->security->company($user,$path==='/api/users'?(Http::body()['companyId']??null):($_GET['company']??null));
             (new MarketplaceGate($this->db))->require($user,$lockedCompany,$_SERVER['HTTP_X_OMNIGO_MANAGEMENT_GRANT']??null);
         }
+        if($path==='/api/workspace/read-health'&&$method==='POST'){
+            $input=Http::body(4096);
+            $healthCompany=$this->security->company($user,$input['company']??null);
+            (new PortalReadHealth($this->db))->record((int)$user['id'],$healthCompany,$input);
+            Http::json(['recorded'=>true]);
+        }
+        if($path==='/api/admin/users/transfer-health'&&$method==='GET'){
+            $page=filter_var($_GET['page']??0,FILTER_VALIDATE_INT);
+            if($page===false)Http::fail(400,'Sayfa numarası geçersiz.');
+            Http::json((new PortalReadHealth($this->db))->report($user,$page));
+        }
         (new OperationRoutes($this->db,$this->security))->handle($path,$method,$user);
         (new AccountDirectoryRoutes($this->db))->handle($path,$method,$user);
         (new AccountActivityRoutes($this->db))->handle($path,$method,$user);
@@ -148,7 +159,10 @@ final class Application
             Http::json(['id'=>$id],201);
         }
         $company=$this->security->company($user,$_GET['company']??null);
-        if ($path==='/api/workspace/revision' && $method==='GET') Http::json(['revision'=>ShipmentRevision::read($this->db,$company),'company'=>CustomerBranding::read($this->db,$company,$user),'workspaceDesign'=>WorkspaceDesign::shared()->read()]);
+        if ($path==='/api/workspace/revision' && $method==='GET') {
+            $appearance=($_GET['appearance']??null)==='1'?['appearance'=>(new SharedWorkspacePreferences($this->db))->sharedAppearance($user)]:[];
+            Http::json(['revision'=>ShipmentRevision::read($this->db,$company),'company'=>CustomerBranding::read($this->db,$company,$user),'workspaceDesign'=>WorkspaceDesign::shared()->read(),...$appearance]);
+        }
         if ($path==='/api/dashboard' && $method==='GET') Http::json($this->repository->dashboard($user,$company,Validation::month($_GET['month']??null),isset($_GET['from'],$_GET['to'])?['from'=>(string)$_GET['from'],'to'=>(string)$_GET['to']]:null));
         if ($path==='/api/sales/detail' && $method==='GET') {
             MarketplaceVisibility::requireVisible((string)($_GET['channel']??''));

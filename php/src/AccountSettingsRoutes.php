@@ -29,11 +29,11 @@ final class AccountSettingsRoutes
         if($path==='/api/account/username'&&$method==='PUT')Http::json(LoginIdentity::changeOwn($this->db,$user,Http::body()));
         if($path==='/api/account/session'&&$method==='GET')Http::json((new Security($this->db,$this->config))->sessionPreference($user));
         if($path==='/api/account/session'&&$method==='PUT')Http::json((new Security($this->db,$this->config))->sessionPreference($user,Http::body()));
-        if($path==='/api/account/preferences'&&$method==='GET')Http::json([...(new UserPreferences($this->db))->read($user),'canManageApplication'=>AdminLoginProfiles::canManageApplication($this->db,$user),'workspaceDesign'=>WorkspaceDesign::shared()->read()]);
+        if($path==='/api/account/preferences'&&$method==='GET')Http::json([...(new SharedWorkspacePreferences($this->db))->account($user),'workspaceDesign'=>WorkspaceDesign::shared()->read()]);
         if($path==='/api/account/workspace-design'&&!AdminLoginProfiles::canManageApplication($this->db,$user))Http::fail(403,'Bu alan için erişim yetkiniz yok.');
         if($path==='/api/account/workspace-design'&&$method==='GET')Http::json(['workspaceDesign'=>WorkspaceDesign::shared()->read()]);
         if($path==='/api/account/workspace-design'&&$method==='PUT')Http::json(['workspaceDesign'=>WorkspaceDesign::shared()->save($user,Http::body())]);
-        if($path==='/api/account/preferences'&&$method==='PUT')Http::json([...(new UserPreferences($this->db))->save($user,Http::body()),'canManageApplication'=>AdminLoginProfiles::canManageApplication($this->db,$user)]);
+        if($path==='/api/account/preferences'&&$method==='PUT')Http::json((new SharedWorkspacePreferences($this->db))->account($user,Http::body()));
         if($method!=='POST')return;
         if($path==='/api/account/password/request')Http::json((new PasswordChange($this->db,$this->config))->request($user,Http::body()),202);
         if($path==='/api/account/password/resend')Http::json((new PasswordChange($this->db,$this->config))->resend($user,Http::body()),202);

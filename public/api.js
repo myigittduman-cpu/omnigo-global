@@ -8,10 +8,11 @@ import {reportSaveFeedback} from './save-feedback.js';
 import {marketplaceAccessCompany} from './marketplace-access-policy.js';
 import {managementGrant,clearManagementGrants} from './management-access-state.js';
 import {readApiResponse} from './api-response.js';
+import {notePortalRead,resetPortalReadHealth} from './portal-read-health.js';
 let csrf='';
 let operatorToken='';
 export function setOperatorToken(value){if(operatorToken!==value){clearPageSnapshots();clearManagementGrants();}operatorToken=value;}
-export function setCsrf(value){if(csrf!==value)clearPageSnapshots();if(!value||csrf&&csrf!==value)clearManagementGrants();csrf=value;}
+export function setCsrf(value){if(csrf!==value){clearPageSnapshots();resetPortalReadHealth();}if(!value||csrf&&csrf!==value)clearManagementGrants();csrf=value;}
 function accessHeaders(path,method,data){const company=marketplaceAccessCompany(path,method,data),grant=company===null?'':managementGrant();return grant?{'X-Omnigo-Management-Grant':grant}:{};}
 export async function upload(path,data,{signal}={}){
  const archive=/^\/file-center\/archive\?company=[1-9][0-9]*$/.test(path);
@@ -30,8 +31,17 @@ export async function api(path,method='GET',data,{confirmed=false,signal,accessR
  if(!confirmed)await confirmMutation(path,method,data);
  await restoreNativeSession();
  const saveOwner=csrf,operatorOwner=operatorToken;
- const response=await fetch('/api'+path,{method,signal,cache:'no-store',credentials:'same-origin',headers:{'Content-Type':'application/json','X-CSRF-Token':csrf,'X-Omnigo-Operator':operatorToken,...accessHeaders(path,method,data)},...(data?{body:JSON.stringify(data)}:{})});
- const result=await readApiResponse(response);if(!response.ok){
+ const track=method==='GET'&&saveOwner&&typeof document!=='undefined';
+ let response,result;
+ try{
+  response=await fetch('/api'+path,{method,signal,cache:'no-store',credentials:'same-origin',headers:{'Content-Type':'application/json','X-CSRF-Token':csrf,'X-Omnigo-Operator':operatorToken,...accessHeaders(path,method,data)},...(data?{body:JSON.stringify(data)}:{})});
+  result=await readApiResponse(response);
+ }catch(error){
+  if(track&&saveOwner===csrf&&!signal?.aborted)notePortalRead(path,0);
+  throw error;
+ }
+ if(track&&saveOwner===csrf&&!signal?.aborted)notePortalRead(path,response.ok?200:response.status);
+ if(!response.ok){
   if(response.status===401&&path==='/me')await forgetNativeSession().catch(()=>{});
   const company=marketplaceAccessCompany(path,method,data),current=()=>saveOwner===csrf&&operatorOwner===operatorToken&&!signal?.aborted;
   if(response.status===423&&company!==null&&!accessRetried&&current()){
@@ -39,5 +49,5 @@ export async function api(path,method='GET',data,{confirmed=false,signal,accessR
    if(await renewMarketplaceAccess(company,current))return api(path,method,data,{confirmed:true,signal,accessRetried:true});
   }
   const error=new Error(i18nT(result.error)||i18nT('İşlem tamamlanamadı.'));error.status=response.status;throw error;
- }await syncNativeSession(path,method,result);applyWorkspaceDesign(result?.workspaceDesign);updateReviewNotice(result);if(method!=='GET'&&!path.startsWith('/shipments/search')&&!path.startsWith('/push/')&&!path.startsWith('/chat/')&&!path.startsWith('/admin/marketplace-access'))clearPageSnapshots();if(saveOwner===csrf&&operatorOwner===operatorToken)reportSaveFeedback(path,method,result,data);return result;
+ }await syncNativeSession(path,method,result);applyWorkspaceDesign(result?.workspaceDesign);updateReviewNotice(result);if(method!=='GET'&&path!=='/workspace/read-health'&&!path.startsWith('/shipments/search')&&!path.startsWith('/push/')&&!path.startsWith('/chat/')&&!path.startsWith('/admin/marketplace-access'))clearPageSnapshots();if(saveOwner===csrf&&operatorOwner===operatorToken)reportSaveFeedback(path,method,result,data);return result;
 }

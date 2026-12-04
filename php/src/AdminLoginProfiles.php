@@ -22,6 +22,11 @@ final class AdminLoginProfiles
         $owner=self::user($db,self::PROFILES['application_owner']);
         return $owner!==null&&(int)$owner['id']===(int)$actor['id'];
     }
+    public static function applicationOwner(Database $db): ?array
+    {
+        $owner=self::user($db,self::PROFILES['application_owner']);
+        return $owner===null?null:[...$owner,'role'=>'admin'];
+    }
     public static function seed(Database $db): void
     {
         foreach(self::PROFILES as $profile){$user=self::user($db,$profile);if(!$user||$db->one('SELECT user_id FROM user_login_names WHERE user_id=?',[$user['id']]))continue;LoginIdentity::save($db,(int)$user['id'],$profile['username']);}

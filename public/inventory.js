@@ -1,7 +1,7 @@
 import {inventoryCapabilities} from './inventory-capabilities.js';
 import {openProductWorkspace} from './product-workspace.js';
 import {openMarketplaceStock} from './inventory-marketplace-stock.js';
-import {inventorySortName} from './inventory-sorting.js';
+import {defaultInventorySort,inventorySortName} from './inventory-sorting.js';
 import {latestPageRead} from './latest-page-read.js';
 import {paintContent} from './content-paint.js';
 import {pageSnapshot} from './workspace-page-cache.js';
@@ -39,7 +39,7 @@ export function bindInventory(app,state){
  const root=app.querySelector('[data-inventory]');if(!root)return;
  const view=state.view,stockCards=view==='stockCards';
  const token=workspaceToken(state),current=()=>root.isConnected&&sameWorkspace(state,token)&&state.view===view;
- const model={admin:state.user.role==='admin',query:'',section:'cards',filter:stockCards?'all':'stocked',provider:'',category:'',sort:'stable',page:0,pageSize:10,data:null,error:'',busy:false,selected:new Set()};
+ const model={admin:state.user.role==='admin',query:'',section:'cards',filter:stockCards?'all':'stocked',provider:'',category:'',sort:defaultInventorySort,page:0,pageSize:10,data:null,error:'',busy:false,selected:new Set()};
  const reads=latestPageRead(model,current);
  let importDashboard=null;
  const snapshot=pageSnapshot(state,view,["data","section","query","filter","provider","category","stockCategory","stockCategoryLabel","sort","page","pageSize"]);snapshot.restore(model);
@@ -145,6 +145,7 @@ export function bindInventory(app,state){
   if(stockCards&&button.dataset.stockCardsSection){
    model.section=button.dataset.stockCardsSection;snapshot.save(model);paint();
    if(model.section==='categories')void refreshCategories();
+   if(model.section!=='categories'&&!model.data&&!model.loading)void refresh();
    root.querySelector(`[data-stock-cards-section="${model.section}"]`)?.focus({preventScroll:true});return;
   }
   if(stockCards&&button.hasAttribute('data-stock-cards-category')){
@@ -259,6 +260,7 @@ export function bindInventory(app,state){
  }
  // Automatic refresh does not discard a search draft or an open count form.
  root.inventoryRefresh=()=>{
+  if(model.section!=='cards')return;
   const actionsOpen=root.querySelector('[data-stock-card-actions][open]')||
     (globalThis.HTMLElement?.prototype.showPopover&&root.querySelector('[data-stock-card-actions-popover]:popover-open'));
   if(actionsOpen||priceForm()||!canRefreshInventory(model,{dialogOpen:!!document.querySelector('dialog[open]'),focusedTag:root.contains(document.activeElement)?document.activeElement.tagName:'',draftQuery:root.querySelector('[name=query]')?.value}))return;
@@ -279,6 +281,13 @@ export function bindInventory(app,state){
  let timer;
  const schedule=()=>{timer=setTimeout(async()=>{if(!current())return;await root.inventoryRefresh();schedule();},inventoryRefreshDelay(model.data));};
  schedule();root.inventoryDispose=()=>{clearTimeout(timer);reads.cancel();categoryRead?.cancel();search.dispose();importDashboard?.dispose();importHeading.dispose();};
- paint();void refresh();
- if(stockCards&&model.section==='categories')void refreshCategories();
+ if(stockCards&&model.section==='categories'){
+  paint();
+  void refreshCategories();
+ }else if(model.section==='cards'||!model.data){
+  if(model.data)paint();
+  void refresh({quiet:Boolean(model.data)});
+ }else{
+  paint();
+ }
 }

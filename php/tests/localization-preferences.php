@@ -1,7 +1,7 @@
 <?php
 declare(strict_types=1);
 require dirname(__DIR__).'/bootstrap.php';
-use Omnigo\{Database,AccountSettingsSchema,UserPreferences,HttpError};
+use Omnigo\{Database,AccountSettingsSchema,UserPreferences,SharedWorkspacePreferences,HttpError};
 function check(bool $ok,string $message):void{if(!$ok)throw new RuntimeException($message);}
 function denied(callable $action,int $status):void{try{$action();}catch(HttpError $e){check($e->getCode()===$status,'Beklenmeyen hata');return;}throw new RuntimeException('İşlem reddedilmedi');}
 $db=new Database(['dsn'=>'sqlite::memory:']);
@@ -52,4 +52,23 @@ foreach(['petrol','graphite'] as $legacyTheme){
     check($service->read($admin)['preferences']['theme']==='classic-navy','Eski kayıt yeni varsayılana güvenle döner: '.$legacyTheme);
     check($db->one('SELECT payload FROM user_preferences WHERE user_id=?',[$admin['id']])['payload']===$legacyPayload,'Tercihi okumak eski kaydı değiştirmez');
 }
-echo "Dil ve tema tercihleri: kalıcılık, eski uygulama uyumluluğu, geçersiz seçim, sürüm çakışması ve müşteri/işlemci izolasyonu geçti.\n";
+$db->run("INSERT INTO users VALUES(5,'yigit.duman@omnigoglobal.com','Yiğit Duman','test-only','admin',NULL)");
+$owner=$db->one('SELECT * FROM users WHERE id=5');
+$shared=new SharedWorkspacePreferences($db);
+$shared->account($owner,['version'=>0,'preferences'=>[...$initial['preferences'],'theme'=>'petrol-smoke','menuStyle'=>'gold','shipmentLayouts'=>[1=>'grouped',2=>'invoice']]]);
+$before=$service->read($user);
+foreach([$admin,$aysun,$user,$other] as $account){
+    $result=$shared->account($account);
+    check(!$result['canManageApplication'],'Ortak görünüm yetki eklemez.');
+    check($result['preferences']['theme']==='petrol-smoke'&&$result['preferences']['menuStyle']==='gold','İki rol aynı görünümü alır.');
+    check($result['preferences']['language']===$service->read($account)['preferences']['language'],'Kişisel dil korunur.');
+}
+check($shared->account($owner)['canManageApplication'],'Sahibin mevcut uygulama yönetimi yetkisi korunur.');
+check($shared->sharedAppearance($user)['shipmentLayouts']===[1=>'grouped'],'Müşteri sadece kendi mağazasının düzenini alır.');
+check($shared->sharedAppearance($other)['shipmentLayouts']===[2=>'invoice'],'Başka mağazanın düzeni karışmaz.');
+check($service->read($user)===$before,'Ortak tasarımı okumak kayıtlı tercihleri değiştirmez.');
+$shared->account($user,['version'=>$before['version'],'preferences'=>[...$before['preferences'],'language'=>'en','theme'=>'light','menuStyle'=>'inter','shipmentLayouts'=>[1=>'invoice']]]);
+$after=$service->read($user)['preferences'];
+check($after===[...$before['preferences'],'language'=>'en'],'Eski istemci yalnız kişisel dilini kaydeder.');
+check($shared->sharedAppearance($user)['theme']==='petrol-smoke','Müşteri ortak temayı değiştiremez.');
+echo "Dil, kişisel tercih izolasyonu ve ortak görünümün yönetici/müşteri kapsamı geçti.\n";

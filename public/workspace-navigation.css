@@ -15,8 +15,7 @@
  .workspace-top-layout .topbar .mobile-brand img{display:block;object-fit:contain;width:136px;height:70px}
  .workspace-top-layout .topbar .crumb{display:block;margin-right:auto;font-size:13px}
  .workspace-top-layout .top-actions{margin-left:auto}
- .workspace-top-layout .main{width:100%;padding-inline:32px}
- .workspace-top-layout--admin .main,.workspace-top-layout:has([data-shipments]) .main{max-width:none}
+ .workspace-top-layout .main{width:100%;max-width:none;padding-inline:32px}
  .workspace-navigation-slot{display:block;position:relative;z-index:24;padding:0 24px 14px;background:#121c2a;border-bottom:1px solid #c7aa7224}
  .workspace-top-navigation{display:flex;align-items:center;gap:14px;padding:7px;border:1px solid #c7aa7230;border-radius:14px;background:linear-gradient(115deg,#202b3b8c,#172231);box-shadow:inset 0 1px #ffffff04,0 4px 14px #050b141a}
  .workspace-top-navigation{flex-direction:column;align-items:stretch}

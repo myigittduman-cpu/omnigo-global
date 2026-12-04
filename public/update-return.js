@@ -17,7 +17,7 @@ export function restoreUpdatePosition(state,record){
  restoring=(async()=>{
   const app=document.getElementById('app'),same=()=>Number(state.user?.id)===record.userId&&state.user?.role===record.role&&(Number(state.company)||null)===record.companyId;
   if(!same())return;
-  const paged=['inventory','orders','returns','shipments','deliveries','cityProducts','analytics','payments','connections','fileCenter'].includes(state.view);
+  const paged=['inventory','stockCards','orders','returns','shipments','deliveries','cityProducts','analytics','payments','connections','fileCenter'].includes(state.view);
   if(paged&&!hasPageSnapshot(state))await new Promise(resolve=>{let timer;const done=()=>{clearTimeout(timer);window.removeEventListener('omnigo-page-data-ready',ready);resolve();};const ready=event=>{if(same()&&event.detail?.user===record.userId&&event.detail?.company===record.companyId&&event.detail?.view===(state.view==='deliveries'?'delivery':state.view))done();};window.addEventListener('omnigo-page-data-ready',ready);timer=setTimeout(done,10000);});
   await Promise.race([Promise.all([...document.querySelectorAll('link[rel=stylesheet]')].map(link=>link.sheet?Promise.resolve():new Promise(resolve=>{link.addEventListener('load',resolve,{once:true});link.addEventListener('error',resolve,{once:true});}))),new Promise(resolve=>setTimeout(resolve,2500))]);
   if(document.fonts?.ready)await Promise.race([document.fonts.ready,new Promise(resolve=>setTimeout(resolve,1200))]);

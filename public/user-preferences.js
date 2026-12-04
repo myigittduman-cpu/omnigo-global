@@ -21,3 +21,15 @@ export function applyPreferences(values={...preferenceDefaults(),language:curren
 export async function loadPreferences(user){
  const result=await api('/account/preferences');user.preferences=result;applyPreferences(result.preferences);return result;
 }
+export function applySharedAppearance(user,appearance){
+ const previous=user.preferences?.preferences;
+ if(!previous)return false;
+ const {theme,menuStyle,shipmentLayouts}=appearance;
+ const layouts=shipmentLayouts??{};
+ const layoutsChanged=JSON.stringify(previous.shipmentLayouts??{})!==JSON.stringify(layouts);
+ if(previous.theme===theme&&previous.menuStyle===menuStyle&&!layoutsChanged)return false;
+ const values={...previous,theme,menuStyle,shipmentLayouts:layouts};
+ user.preferences={...user.preferences,preferences:values};
+ applyPreferences(values);
+ return layoutsChanged;
+}

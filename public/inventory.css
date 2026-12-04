@@ -110,7 +110,6 @@
 .inventory-channel-price-dialog>.dialog-body{flex:1;min-height:0;overflow:auto;scrollbar-gutter:stable}
 .inventory-channel-price-dialog .inventory-stock-details-wrap{margin-bottom:12px}
 .inventory-channel-price-dialog fieldset{min-width:0}
-.inventory-price-cell [data-channel-price]{display:block;margin:6px auto 0}
 .inventory-stock-details-wrap{overflow-x:auto;margin-top:18px;border:1px solid #d7bd8338;border-radius:12px}
 .inventory-stock-details{width:100%;min-width:640px;border-collapse:collapse;font-size:13px;text-align:left}
 .inventory-stock-details :is(th,td){padding:12px 14px;border-bottom:1px solid #d7bd8324;vertical-align:top}
@@ -183,6 +182,7 @@
 .inventory-table .inventory-price-cell{text-align:center;font-variant-numeric:tabular-nums;white-space:nowrap}
 .inventory-price-slot{display:block;position:relative;width:100px;max-width:100%;margin-inline:auto;padding-block:18px}
 [data-inventory] .inventory-table .inventory-price-button{display:block;box-sizing:border-box;width:100%;min-width:0;max-width:100%;height:40px;min-height:40px;margin:0;padding:5px 3px;font-family:inherit;font-size:13px;font-weight:500;line-height:1.2;text-align:center;font-variant-numeric:tabular-nums;background:transparent;color:var(--control-text,inherit);white-space:nowrap}
+[data-inventory] .inventory-table .inventory-price-button[data-channel-price]{margin-block-start:18px}
 .inventory-inline-price{position:relative;margin:0;padding:0;width:100%}
 [data-inventory] .inventory-inline-price input.inventory-price-button{cursor:text}
 [data-inventory] .inventory-inline-price .inventory-price-hint{position:absolute;top:100%;left:0;box-sizing:border-box;width:100%;min-width:0;height:18px;min-height:0;margin:0;padding:0;border:0;border-radius:0;background:transparent;color:var(--muted,inherit);font:inherit;font-size:11px;line-height:18px;text-align:center;cursor:pointer}

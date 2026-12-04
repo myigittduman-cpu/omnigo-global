@@ -27,7 +27,7 @@ final class UserPreferences
         $row=$this->db->one('SELECT payload,version FROM user_preferences WHERE user_id=? AND profile_key=?',[$user['id'],self::profile($user)]);
         return ['preferences'=>WorkspaceAppearance::normalize(array_replace(self::defaults($user),$row?json_decode($row['payload'],true,8,JSON_THROW_ON_ERROR):[]),$user),'version'=>(int)($row['version']??0)];
     }
-    public function save(array $user,array $data): array
+    public function save(array $user,array $data,bool $preserveAppearance=false): array
     {
         $profile=self::profile($user);$values=$data['preferences']??null;
         if($values instanceof \stdClass)$values=(array)$values;
@@ -41,13 +41,14 @@ final class UserPreferences
         if(array_key_exists('language',$values))Validation::choice($values['language'],['tr','en','de']);
         if(array_key_exists('menuStyle',$values))Validation::choice($values['menuStyle'],WorkspaceAppearance::MENU_STYLES);
         if(array_key_exists('shipmentLayouts',$values))$values['shipmentLayouts']=self::shipmentLayouts($user,$values['shipmentLayouts']);
-        return $this->db->transaction(function()use($user,$data,$values,$profile){
+        return $this->db->transaction(function()use($user,$data,$values,$profile,$preserveAppearance){
             $this->db->one('SELECT id FROM users WHERE id=?'.$this->db->lock(),[$user['id']]);
             $current=$this->read($user);
             if($current['version']!==$data['version'])Http::fail(409,'Ayarlar başka bir cihazda değişti. Pencereyi yeniden açın.');
             $values['language']=$values['language']??$current['preferences']['language'];
             $values['menuStyle']=$values['menuStyle']??$current['preferences']['menuStyle'];
             $values['shipmentLayouts']=$values['shipmentLayouts']??$current['preferences']['shipmentLayouts'];
+            if($preserveAppearance)$values=array_replace($values,array_intersect_key($current['preferences'],SharedWorkspacePreferences::APPEARANCE_KEYS));
             $values=WorkspaceAppearance::normalize($values,$user);
             $version=$current['version']+1;$payload=json_encode($values,JSON_THROW_ON_ERROR);
             if($current['version'])$this->db->run('UPDATE user_preferences SET payload=?,version=?,updated=? WHERE user_id=? AND profile_key=?',[$payload,$version,time(),$user['id'],$profile]);

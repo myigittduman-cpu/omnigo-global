@@ -3,6 +3,7 @@ import {workspaceToken,sameWorkspace} from './workspace-context.js';
 import {monthDateRange} from './filter-date-range.js';
 import {now} from './ui.js';
 import {customerCan} from './customer-access.js';
+import {defaultInventorySort} from './inventory-sorting.js';
 export function navigationRead(state,view,today=now()){
  const company=Number(state.company);if(!company)return null;
  const prefix=state.user?.role==='admin'?'/admin':'';
@@ -14,8 +15,8 @@ export function navigationRead(state,view,today=now()){
   const model={provider:'all',query:'',...monthDateRange(today),page:0};
   return {model,path:prefix+'/orders?'+new URLSearchParams({company,...model})};
  }
- if(view==='inventory'){
-  const model={query:'',filter:'stocked',provider:'',category:'',sort:'stable',page:0,pageSize:10};
+ if(view==='inventory'||view==='stockCards'){
+  const model={query:'',filter:view==='stockCards'?'all':'stocked',provider:'',category:'',sort:defaultInventorySort,page:0,pageSize:10};
   return {model,path:'/inventory?'+new URLSearchParams({company,...model})};
  }
  if(view==='returns'){
