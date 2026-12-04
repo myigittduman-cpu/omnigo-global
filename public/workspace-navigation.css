@@ -244,14 +244,15 @@ html body .workspace-top-navigation.workspace-directory{
  #workspace-directory .workspace-directory-scroll{display:block;overflow:visible}
  #workspace-directory .workspace-directory-links[data-menu-layout]{
   --menu-gap:10px;
-  display:grid;grid-auto-flow:column;grid-template-columns:none;grid-template-rows:minmax(44px,auto);
-  grid-auto-columns:clamp(9rem,calc((100% - 4 * var(--menu-gap)) / 5),11rem);
+  --menu-first-column:12rem;
+  display:grid;grid-auto-flow:column;grid-template-columns:var(--menu-first-column);grid-template-rows:minmax(44px,auto);
+  grid-auto-columns:clamp(9rem,calc((100% - var(--menu-first-column) - 4 * var(--menu-gap)) / 4),11rem);
   align-items:stretch;gap:var(--menu-gap);justify-self:stretch;inline-size:auto;min-inline-size:0;
   padding:0;background:none;overflow:auto hidden;scrollbar-width:thin;overscroll-behavior-x:contain;
  }
  #workspace-directory .workspace-directory-links[data-menu-layout]>.workspace-menu-link:nth-child(n){
-  position:relative;display:flex;justify-content:flex-start;gap:7px;
-  grid-area:auto;inline-size:100%;min-inline-size:0;min-block-size:44px;max-inline-size:100%;margin:0;padding:4px 7px;
+  position:relative;display:flex;justify-content:flex-start;gap:5px;
+  grid-area:auto;inline-size:100%;min-inline-size:0;min-block-size:44px;max-inline-size:100%;margin:0;padding:4px 5px;padding-inline-end:2px;
   align-self:stretch;text-align:start;white-space:nowrap;
  }
  #workspace-directory .workspace-directory-links .workspace-menu-link::after{display:none}
