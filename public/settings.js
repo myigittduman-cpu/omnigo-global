@@ -7,7 +7,7 @@ import {t as i18nT,text as i18nText,html as i18nHtml} from './i18n.js';
 import {api} from './api.js';
 import {esc,toast} from './ui.js';
 import {applyPreferences,loadPreferences} from './user-preferences.js';
-import {settingsSections,settingsContent} from './settings-view.js';
+import {settingsSections,settingsCards,settingsContent} from './settings-view.js';
 import {openSettingsAccountPage} from './settings-account-page.js';
 import {bindPasswordChange} from './password-change.js';
 import {bindSessionPreference} from './session-preferences.js';
@@ -30,21 +30,35 @@ export function bindSettings(root,state,options={}){
 }
 export async function openSettings(state,options={}){
  loadSettingsLayout();
- const {onPasswordChanged,beforeLanguageChange,onLanguageChanged,onSessionEnded,initialSection='account',initialScroll=0,initialPanelScroll=0,initialCard=null}=options;
+ const {onPasswordChanged,beforeLanguageChange,onLanguageChanged,onSessionEnded,initialSection=null,initialScroll=0,initialCard=null}=options;
  const user=state.user,drafts=createSettingsDraftGuard(),workspace=workspaceToken(state);let saved;
  const activeCompany=(state.companies??[]).find(item=>Number(item.id)===Number(workspace.company));
  const company=customerPageVisible(state,'shipments')?activeCompany:null;
- const sections=user.role==='admin'?{...settingsSections,...(activeCompany?{storeManagement:['Mağaza Yönetimi','Müşteri kurulumu, kullanıcı yetkileri ve bağlantılar']}:{}),...(activeCompany?{transfers:['Veri Aktarımı','Seçili mağazanın canlı tabloları']}:{}),health:['Bakım ve Sistem Sağlığı','Yedekler, aktarım görevleri ve kapasite']}:settingsSections;
+ const storeManagement=user.role==='admin'&&Boolean(activeCompany);
+ const sections=user.role==='admin'?{...settingsSections,...(activeCompany?{transfers:['Veri Aktarımı','Seçili mağazanın canlı tabloları']}:{}),health:['Bakım ve Sistem Sağlığı','Yedekler, aktarım görevleri ve kapasite']}:settingsSections;
  const dialog=openManagementScreen({},i18nT('Ayarlar'),i18nHtml`<p role="status">Ayarlar yükleniyor…</p>`,{className:'settings-dialog',draftGuard:drafts,loading:true}),body=dialog.querySelector('.dialog-body');
  const active=()=>dialog.open&&body.isConnected&&state.user===user&&sameWorkspace(state,workspace);
  try{saved=user.preferences||await loadPreferences(user);}catch(error){if(active())body.innerHTML=i18nHtml`<p class="form-error" role="alert">${esc(error.message)}</p>`;return;}
  if(!active())return;
  const categories=user.role==='admin'&&saved.canManageApplication===true?{...sections,management:['Uygulama Yönetimi','Ortak düzen ve ayarların kapsamı'],history:['Değişiklik geçmişi','Yönetim ve hesap hareketleri']}:sections;
- let section=Object.hasOwn(categories,initialSection)?initialSection:'account';
+ let section=Object.hasOwn(categories,initialSection)?initialSection:null;
  let detail=null,switching=false,passwordObserver,stopTableSync,stopHealth;
  const heading=i18nHtml`<strong>${esc(user.operatorName||user.name)}</strong> için kişisel ayarlar`;
- body.innerHTML=i18nHtml`<p class="settings-profile">${heading}</p><div class="settings-layout"><nav class="settings-nav" aria-label="Ayar kategorileri">${Object.entries(categories).map(([id,[label,help]])=>i18nHtml`<button type="button" data-settings-section="${id}"><strong>${i18nT(label,id==='account'?'account':undefined)}</strong><small>${i18nT(help)}</small></button>`).join('')}</nav><section class="settings-content"></section></div>`;
+ const title=dialog.querySelector('#dialogTitle');
+ const sectionTitle=id=>i18nT(categories[id][0],id==='account'?'account':undefined);
+ body.innerHTML=i18nHtml`<div class="settings-overview"><p class="settings-profile">${heading}</p>${settingsCards(categories)}${storeManagement?i18nHtml`<section class="settings-store-management" aria-labelledby="settingsStoreManagement"><h3 id="settingsStoreManagement" tabindex="-1">Mağaza Yönetimi</h3>${customerManagementCards()}</section>`:''}</div><section class="settings-content" hidden></section>`;
+ const overview=body.querySelector('.settings-overview');
+ const stores=overview.querySelector('.settings-store-management');
  const panel=body.querySelector('.settings-content');
+ let overviewScroll=initialScroll,openedCard=null;
+ const focusStoreManagement=()=>stores?.querySelector('h3')?.focus();
+ if(stores){
+  bindCustomerActions(stores,state,{...options.customerActions,screen:{onReturn:()=>sameWorkspace(state,workspace)&&openSettings(state,{...options,initialSection:null,initialScroll:overviewScroll,initialCard:openedCard})}});
+  stores.addEventListener('click',event=>{
+   const card=event.target.closest('.customer-action');
+   if(card){overviewScroll=body.scrollTop;openedCard=card.id;}
+  },true);
+ }
  const savePreferences=async(preferences,message)=>{
   const error=body.querySelector('[data-settings-error]'),status=body.querySelector('[data-settings-status]');
   error.textContent='';status.textContent='';
@@ -55,20 +69,22 @@ export async function openSettings(state,options={}){
   passwordObserver?.disconnect();
   stopTableSync?.();
   stopHealth?.();
+  overview.hidden=Boolean(section);
+  panel.hidden=!section;
+  title.textContent=section?sectionTitle(section):i18nT('Ayarlar');
+  if(!section){panel.replaceChildren();panel.removeAttribute('aria-label');return;}
   const transfers=section==='transfers'&&user.role==='admin'&&activeCompany;
   const management=section==='management'&&saved.canManageApplication===true&&user.role==='admin';
-  const content=section==='storeManagement'?customerManagementCards():section==='health'&&user.role==='admin'?systemHealthPanel():management?managementHome(Boolean(activeCompany),Boolean(company)):transfers?tableSyncPanel(activeCompany):settingsContent(section,user,saved.preferences,company,workspaceMenuLabelText(state,'shipments'));
-  panel.setAttribute('aria-label',i18nT(categories[section][0],section==='account'?'account':undefined));
+  const content=section==='health'&&user.role==='admin'?systemHealthPanel():management?managementHome(Boolean(activeCompany),Boolean(company)):transfers?tableSyncPanel(activeCompany):settingsContent(section,user,saved.preferences,company,workspaceMenuLabelText(state,'shipments'));
+  panel.setAttribute('aria-label',sectionTitle(section));
   panel.innerHTML=i18nHtml`${content}<p class="form-error" data-settings-error role="alert"></p><p data-settings-status role="status"></p>`;
-  for(const button of body.querySelectorAll('[data-settings-section]'))button.setAttribute('aria-pressed',String(button.dataset.settingsSection===section));
   if(section==='health'&&user.role==='admin')stopHealth=bindSystemHealth(panel,()=>active()&&section==='health',{
    openConnections:()=>closeDialogThen(dialog,()=>sameWorkspace(state,workspace)&&options.onNavigatePage?.('connections')),
   });
-  if(section==='storeManagement')bindCustomerActions(panel,state,{...options.customerActions,screen:{onReturn:()=>sameWorkspace(state,workspace)&&openSettings(state,{...options,initialSection:'storeManagement',initialScroll:storeScroll,initialPanelScroll:storePanelScroll,initialCard:storeCard})}});
   if(management)bindManagementHome(panel,{
    drafts,
    current:()=>active()&&section==='management',
-   openCustomers:()=>body.querySelector('[data-settings-section=storeManagement]')?.click()
+   openCustomers:async()=>{if(active()&&await drafts.canLeave()&&active()){section=null;paint();focusStoreManagement();}}
   });
   if(transfers){
    const transferOpen=()=>active()&&section==='transfers';
@@ -105,28 +121,29 @@ export async function openSettings(state,options={}){
    bindSessionPreference(body.querySelector('[data-session-preference]'),{active,drafts,beforeSignOut:beforeLanguageChange,onSignedOut:async()=>{dialog.close();await onSessionEnded?.();}});
   }
  };
- let storeScroll=0,storePanelScroll=0,storeCard=null;
- const scrollBySection=new Map();
- panel.addEventListener('click',event=>{
-  const card=event.target.closest('.customer-action');
-  if(section==='storeManagement'&&card){storeScroll=body.scrollTop;storePanelScroll=panel.scrollTop;storeCard=card.id;}
- },true);
+ let returnCard=null;
+ const back=event=>{
+  if(!active()||!section||detail)return;
+  event.preventDefault();
+  section=null;paint();body.scrollTop=overviewScroll;
+  returnCard?.focus({preventScroll:true});
+ };
+ dialog.addEventListener('omnigo-dialog-dismiss',back);
  body.addEventListener('click',async event=>{
   const tab=event.target.closest('[data-settings-section]');
   const link=event.target.closest('a.settings-account-link');
   if(!tab&&!link)return;
   if(link)event.preventDefault();
   if(switching||!active())return;
-  if(tab&&tab.dataset.settingsSection===section&&!detail)return;
   switching=true;
   try{
    if(detail&&(!await detail.close()||!active()))return;
    const resetDrafts=drafts.hasOtherChanges(null);
    if(!await drafts.canLeave()||!active())return;
    if(tab){
-    scrollBySection.set(section,body.scrollTop);
-    section=tab.dataset.settingsSection;paint();body.scrollTop=scrollBySection.get(section)||0;
-    tab.focus({preventScroll:true});return;
+    overviewScroll=body.scrollTop;returnCard=tab;
+    section=tab.dataset.settingsSection;paint();body.scrollTop=0;
+    title.tabIndex=-1;title.focus({preventScroll:true});return;
    }
    const scroll=body.scrollTop,panelScroll=panel.scrollTop,href=link.href;
    if(resetDrafts)paint();
@@ -140,8 +157,11 @@ export async function openSettings(state,options={}){
    if(detail){body.scrollTop=0;panel.scrollTop=0;}
   }finally{switching=false;}
  });
- dialog.addEventListener('close',()=>{passwordObserver?.disconnect();stopTableSync?.();stopHealth?.();},{once:true});
- paint();body.scrollTop=initialScroll;panel.scrollTop=initialPanelScroll;
+ const cleanup=()=>{dialog.removeEventListener('omnigo-dialog-dismiss',back);dialog.removeEventListener('close',cleanup);dialog.removeEventListener('omnigo-dialog-navigation',cleanup);passwordObserver?.disconnect();stopTableSync?.();stopHealth?.();};
+ dialog.addEventListener('close',cleanup,{once:true});
+ dialog.addEventListener('omnigo-dialog-navigation',cleanup,{once:true});
+ paint();body.scrollTop=initialScroll;
+ if(initialSection==='storeManagement')focusStoreManagement();
  if(initialCard)document.getElementById(initialCard)?.focus({preventScroll:true});
  requestAnimationFrame(()=>{if(active())document.dispatchEvent(new Event('omnigo-dialog-ready'));});
 }

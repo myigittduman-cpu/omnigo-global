@@ -12,11 +12,10 @@ test('uygulama yönetimi ve oluşturucu geniş, sabit ve responsive bir pencere 
  assert.match(builder,/@media\(max-width:760px\)/);
 });
 
-test('masaüstü ayar menüsü açıklamalarıyla birlikte pencereye sığar',()=>{
+test('ayar kartları sağa taşmadan tek alanda düzenlenir',()=>{
  const settings=fs.readFileSync(new URL('../public/settings-layout.css',import.meta.url),'utf8');
- assert.match(settings,/grid-template-columns:clamp\(225px,23vw,268px\) minmax\(0,1fr\)/);
- assert.match(settings,/\.settings-nav button\{\s*height:auto!important;min-height:48px!important;padding:7px 12px;gap:3px/);
- assert.match(settings,/\.settings-nav :is\(strong,small\)\{\s*white-space:normal;overflow:visible;overflow-wrap:anywhere/);
- assert.match(settings,/\.dialog-body:has\(>\.settings-layout\)\{display:grid;grid-template-rows:auto minmax\(0,1fr\);overflow:hidden\}/);
- assert.match(settings,/\.settings-content\{min-height:0;height:100%;overflow-y:auto/);
+ assert.match(settings,/\.customer-action-grid\{\s*grid-template-columns:repeat\(3,minmax\(0,1fr\)\)/);
+ assert.match(settings,/@media\(max-width:600px\)\{\s*[^{}]+\.customer-action-grid\{grid-template-columns:minmax\(0,1fr\)/);
+ assert.match(settings,/\.settings-store-management h3::after\{\s*content:"";flex:1;block-size:1px/);
+ assert.doesNotMatch(settings,/\.settings-nav/);
 });

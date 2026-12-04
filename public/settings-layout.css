@@ -6,12 +6,28 @@ dialog#dialog.settings-dialog .dialog-body{padding:24px;flex:1;min-height:0;over
 dialog#dialog.settings-dialog,dialog#dialog.settings-dialog::backdrop,dialog.settings-page-dialog,dialog.settings-page-dialog::backdrop{transition:none;transform:none}
 /* Close settings in one frame; the shared exit animation otherwise leaves a shrinking window behind. */
 dialog#dialog.settings-dialog:not([open]){display:none;transition:none}
-dialog#dialog.settings-dialog .settings-layout{grid-template-columns:minmax(0,1fr);gap:24px}
-dialog#dialog.settings-dialog .settings-nav{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,145px),1fr));align-content:start;gap:4px;padding:6px;background:var(--light-soft,var(--settings-deep));border:1px solid var(--light-line,var(--control-border));border-radius:6px}
-dialog#dialog.settings-dialog .settings-nav button{min-width:0;min-height:44px;padding:9px 12px;border:1px solid transparent;border-radius:5px;align-content:center;color:var(--light-ink,inherit)}
-dialog#dialog.settings-dialog .settings-nav button:hover{background:var(--light-selected,#c7aa7212)}
-dialog#dialog.settings-dialog .settings-nav button[aria-pressed=true]{border-color:var(--light-accent-line,var(--control-border));background:var(--light-selected,#c7aa7212);color:var(--light-accent,var(--settings-accent));box-shadow:inset 3px 0 currentColor}
-dialog#dialog.settings-dialog .settings-nav button:focus-visible{outline:2px solid var(--light-accent,var(--settings-accent));outline-offset:-2px}
+dialog#dialog.settings-dialog .settings-overview,
+dialog#dialog.settings-dialog .settings-content{min-width:0}
+#dialog.settings-dialog.management-fullscreen .customer-action-grid{
+ grid-template-columns:repeat(3,minmax(0,1fr));
+ gap:14px;
+}
+#dialog.settings-dialog.management-fullscreen .customer-action-grid .customer-action{overflow-wrap:anywhere}
+#dialog.settings-dialog .settings-store-management{margin-block-start:28px}
+#dialog.settings-dialog .settings-store-management h3{
+ display:flex;align-items:center;gap:14px;margin:0 0 14px;
+ color:var(--light-accent,var(--settings-accent));font-size:16px;
+}
+#dialog.settings-dialog .settings-store-management h3::after{
+ content:"";flex:1;block-size:1px;background:currentColor;opacity:.52;
+}
+@media(max-width:1050px){
+ #dialog.settings-dialog.management-fullscreen .customer-action-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media(max-width:600px){
+ #dialog.settings-dialog.management-fullscreen .customer-action-grid{grid-template-columns:minmax(0,1fr)}
+ #dialog.settings-dialog.management-fullscreen .customer-action-grid .customer-action{min-height:120px;padding:14px}
+}
 .settings-account-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:24px;align-items:start}
 .settings-account-card{border:1px solid var(--settings-border);border-radius:6px;padding:22px;min-width:0}
 .settings-account-card [data-session-preference]{border-top:1px solid var(--settings-border);padding-top:20px;margin-top:24px}
@@ -44,10 +60,6 @@ dialog.settings-page-dialog[open]{display:flex;flex-direction:column}
 @media(max-width:760px){
  dialog#dialog.settings-dialog{width:calc(100vw - 20px);max-height:calc(100dvh - 24px)}
  dialog#dialog.settings-dialog .dialog-body{padding:14px}
- dialog#dialog.settings-dialog .settings-nav{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
- dialog#dialog.settings-dialog .settings-nav button{min-height:44px;padding:8px;text-align:center}
- dialog#dialog.settings-dialog .settings-nav strong{white-space:normal;font-size:12px}
- dialog#dialog.settings-dialog .settings-nav small{display:none}
  .settings-account-grid,.settings-account-links{grid-template-columns:1fr;gap:14px}
  .settings-account-card{padding:16px}
  .settings-activity-table{min-width:700px}
@@ -57,10 +69,6 @@ dialog.settings-page-dialog[open]{display:flex;flex-direction:column}
 
 /* Compact account settings keep the approved palette and aligned controls. */
 dialog#dialog.settings-dialog .settings-profile{margin-bottom:12px;font-size:12px}
-dialog#dialog.settings-dialog .settings-layout{gap:16px}
-dialog#dialog.settings-dialog .settings-nav button{font-size:13px}
-dialog#dialog.settings-dialog .settings-nav small{display:none}
-dialog#dialog.settings-dialog .settings-nav strong{font-size:13px;font-weight:500;white-space:normal}
 dialog#dialog.settings-dialog .settings-account-grid{gap:12px}
 dialog#dialog.settings-dialog .settings-account-card{padding:12px 14px}
 dialog#dialog.settings-dialog .settings-content h3{font-size:16px;margin:0 0 10px}
@@ -104,14 +112,6 @@ dialog#dialog.settings-dialog .settings-detail-heading{display:flex;align-items:
 dialog#dialog.settings-dialog .settings-detail-heading h3{margin:0}
 dialog#dialog.settings-dialog .settings-detail-heading .btn{flex:none;min-height:40px}
 dialog#dialog.settings-dialog .settings-page-content{overflow-wrap:anywhere}
-@media(min-width:900px) and (min-height:601px){
- dialog#dialog.settings-dialog .dialog-body:has(>.settings-layout){display:grid;grid-template-rows:auto minmax(0,1fr);overflow:hidden}
- dialog#dialog.settings-dialog .settings-layout{grid-template-columns:clamp(225px,23vw,268px) minmax(0,1fr);align-items:start;gap:clamp(14px,1.6vw,24px)}
- dialog#dialog.settings-dialog .settings-layout{min-height:0;height:100%;overflow:hidden}
- dialog#dialog.settings-dialog .settings-nav{grid-template-columns:1fr;position:relative;top:auto;align-self:start;max-height:100%;overflow-y:auto;gap:5px;padding:8px}
- dialog#dialog.settings-dialog .settings-nav button[aria-pressed=true] strong{font-weight:600}
- dialog#dialog.settings-dialog .settings-content{min-height:0;height:100%;overflow-y:auto;overscroll-behavior:contain;scrollbar-gutter:stable;padding-inline-end:6px}
-}
 @media(max-width:760px){dialog#dialog.settings-dialog :is(.settings-field,.settings-password) :is(input:not([type=checkbox]),select){min-height:44px;height:44px;font-size:16px}dialog#dialog.settings-dialog .settings-account-card .btn{min-height:44px}}
 @media(max-width:760px){.management-hero{display:grid;gap:10px}.management-owner-badge{justify-self:start}.management-module-grid,.management-check-list{grid-template-columns:1fr}.management-module-card{min-height:82px;padding:14px 12px}}
 /* Use the same selected-state treatment in store administration, including optional tabs. */
@@ -177,13 +177,9 @@ html body #dialog.customer-management-dialog .management-tabs[role=tablist] [ari
   inline-size:var(--table-control-height,36px);min-inline-size:var(--table-control-height,36px);
   padding-inline:0;font-size:19px;
  }
- dialog#dialog.settings-dialog .settings-nav button{grid-template-rows:auto auto;align-content:center;gap:1px;padding-inline:8px}
- dialog#dialog.settings-dialog .settings-nav button:not(:has(small)){grid-template-rows:auto}
- dialog#dialog.settings-dialog .settings-nav :is(strong,small),
  dialog#dialog.settings-dialog :is(.management-module-card,.page-builder-workspace>nav button) :is(strong,small){
   display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:12px;line-height:1.12
  }
- dialog#dialog.settings-dialog .settings-nav small,
  dialog#dialog.settings-dialog :is(.management-module-card,.page-builder-workspace>nav button) small{font-size:10px}
  dialog#dialog.settings-dialog .management-module-card{grid-template-columns:22px minmax(0,1fr) auto;gap:6px;padding-inline:7px}
  dialog#dialog.settings-dialog .management-module-number{width:22px;height:22px;font-size:10px}
@@ -203,19 +199,4 @@ html body #dialog.customer-management-dialog .management-tabs[role=tablist] [ari
  dialog#dialog.settings-dialog .settings-sync-list>li>div{line-height:1.25}
  dialog#dialog.settings-dialog .settings-sync-list strong{font-size:13px}
  dialog#dialog.settings-dialog .settings-table-sync .btn{justify-self:end;padding-inline:10px}
- @media(min-width:900px) and (min-height:601px){
-  html body dialog#dialog.settings-dialog .settings-nav button{
-   height:auto!important;min-height:48px!important;padding:7px 12px;gap:3px;text-align:start
-  }
-  dialog#dialog.settings-dialog .settings-nav :is(strong,small){
-   white-space:normal;overflow:visible;overflow-wrap:anywhere;line-height:1.3
-  }
-  dialog#dialog.settings-dialog .settings-nav strong{font-size:13px}
-  dialog#dialog.settings-dialog .settings-nav small{font-size:11px;color:var(--light-muted,var(--muted))}
- }
- @media(max-width:899px),(max-height:600px){
-  dialog#dialog.settings-dialog .settings-nav button{grid-template-rows:auto;text-align:center}
-  dialog#dialog.settings-dialog .settings-nav strong{white-space:normal;overflow:visible}
-  dialog#dialog.settings-dialog .settings-nav small{display:none}
- }
 }
