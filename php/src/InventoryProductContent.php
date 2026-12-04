@@ -14,6 +14,18 @@ final class InventoryProductContent
         $db->run("CREATE TABLE IF NOT EXISTS ".self::TABLE." (company_id INT NOT NULL,product_key CHAR(64) NOT NULL,payload $text NOT NULL,version BIGINT NOT NULL,PRIMARY KEY(company_id,product_key))".($db->mysql()?' ENGINE=InnoDB DEFAULT CHARSET=utf8mb4':''));
     }
 
+    public static function initialize(Database $db,int $company,string $product,array $details,array $descriptions):void
+    {
+        $payload=json_encode(['details'=>$details,'descriptions'=>$descriptions,'images'=>[]],JSON_UNESCAPED_UNICODE|JSON_THROW_ON_ERROR);
+        $db->run('INSERT INTO '.self::TABLE.' (company_id,product_key,payload,version) VALUES (?,?,?,1)',[$company,$product,$payload]);
+    }
+
+    public static function details(Database $db,int $company,string $key):array
+    {
+        $row=$db->one('SELECT payload FROM '.self::TABLE.' WHERE company_id=? AND product_key=?',[$company,$key]);
+        return $row?(json_decode($row['payload'],true,16,JSON_THROW_ON_ERROR)['details']??[]):[];
+    }
+
     public static function product(Database $db,int $company,mixed $key):array
     {
         if(!is_string($key)||!preg_match('/^[a-f0-9]{64}$/D',$key))throw new \InvalidArgumentException('Ürün kimliğini kontrol edin.');
@@ -66,7 +78,7 @@ final class InventoryProductContent
                     if(count($images)>12)throw new \DomainException('Bu ürünün galerisi dolu.');
                 }
                 foreach($images as $id)if(!is_string($id)||($id!==$new&&!in_array($id,$old['images'],true)))throw new \InvalidArgumentException('Bu ürüne ait olmayan görsel kullanılamaz.');
-                $payload=json_encode(['descriptions'=>$descriptions??$old['descriptions'],'images'=>$images],JSON_UNESCAPED_UNICODE|JSON_THROW_ON_ERROR);
+                $payload=json_encode(['details'=>$old['details']??[],'descriptions'=>$descriptions??$old['descriptions'],'images'=>$images],JSON_UNESCAPED_UNICODE|JSON_THROW_ON_ERROR);
                 if($version===0)$this->db->run('INSERT INTO '.self::TABLE.' (company_id,product_key,payload,version) VALUES (?,?,?,1)',[$company,$product,$payload]);
                 else $this->db->run('UPDATE '.self::TABLE.' SET payload=?,version=version+1 WHERE company_id=? AND product_key=?',[$payload,$company,$product]);
                 return array_diff($old['images'],$images);

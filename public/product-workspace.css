@@ -91,3 +91,14 @@ body #dialog.product-workspace-dialog .product-information-table table{width:100
 #dialog.product-workspace-dialog .listing-editor-table th:nth-child(6){width:160px}
 #dialog.product-workspace-dialog .listing-remote-stock .product-price-entry{grid-template-columns:repeat(2,64px);width:140px;max-width:100%}
 #dialog.product-workspace-dialog .listing-remote-stock .product-price-entry input{grid-column:1/-1;width:140px}
+html body #dialog.manual-product-dialog.management-fullscreen>.dialog-body{overflow:hidden}
+#dialog .manual-product-form{height:100%;min-height:0;display:grid;grid-template-rows:auto minmax(0,1fr) auto;gap:12px}
+#dialog .manual-product-panels{min-width:0;overflow:auto;overscroll-behavior:contain;scrollbar-gutter:stable}
+#dialog .manual-product-panels fieldset{min-width:0;padding:12px;margin:0 0 12px}
+#dialog .manual-product-form [hidden]{display:none!important}
+#dialog .manual-field-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:12px}
+#dialog .manual-field-grid label{min-width:0;display:grid;align-content:start;gap:6px}
+#dialog .manual-field-grid :is(input,select,textarea){box-sizing:border-box;width:100%;min-width:0}
+#dialog .manual-product-footer{display:flex;align-items:center;justify-content:flex-end;flex-wrap:wrap;gap:8px;padding-top:8px;border-top:1px solid var(--line,#4c5361)}
+#dialog .manual-product-footer .form-error{margin:0;flex:1 1 220px}
+#dialog .manual-product-footer .form-error:empty{display:none}

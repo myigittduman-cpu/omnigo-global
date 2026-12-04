@@ -122,12 +122,24 @@ final class InventoryCategories
             $previous=$this->assigned($company,$key);
             if($previous['categoryId']===$category)return $previous;
             if($previous['version']!==$version)throw new \DomainException('Ürünün kategorisi değişti. Kartı yeniden açıp tekrar deneyin.');
-            if($category!==''&&!$this->db->one('SELECT 1 FROM inventory_categories WHERE company_id=? AND category_key=? AND active=1',[$company,$category]))
-                throw new \OutOfBoundsException('Etkin kategori bu mağazada bulunamadı.');
+            if($category!=='')$this->requireActiveCategory($company,$category);
             if($version===0)$this->db->run('INSERT INTO inventory_category_cards (company_id,product_key,category_key,version) VALUES (?,?,?,1)',[$company,$key,$category]);
             else $this->db->run('UPDATE inventory_category_cards SET category_key=?,version=version+1 WHERE company_id=? AND product_key=?',[$category,$company,$key]);
             return ['categoryId'=>$category,'version'=>$version+1];
         });
+    }
+
+    /** Called inside the new card transaction while the company row is locked. */
+    public function assignNewCard(int $company,string $key,string $category):void
+    {
+        $this->requireActiveCategory($company,$category);
+        $this->db->run('INSERT INTO inventory_category_cards (company_id,product_key,category_key,version) VALUES (?,?,?,1)',[$company,$key,$category]);
+    }
+
+    private function requireActiveCategory(int $company,string $category):void
+    {
+        if(!$this->db->one('SELECT 1 FROM inventory_categories WHERE company_id=? AND category_key=? AND active=1',[$company,$category]))
+            throw new \OutOfBoundsException('Etkin kategori bu mağazada bulunamadı.');
     }
 
     private function lockCompany(int $company):void

@@ -17,6 +17,7 @@ final class InventoryProductWorkspace
         $data=CustomerSensitiveVisibility::redact(InventoryPermissionPolicy::listing(
             (new InventoryRead($this->db))->productDetail($company,$key,$flags,($user['role']??'')==='admin'),$caps),$flags);
         $item=$data['items'][0];
+        if(!empty($item['manual']))$item['manualDetails']=InventoryProductContent::details($this->db,$company,$item['key']);
         $item['localPrices']=(new InventoryLocalPrices($this->db))->read($company,$item['key']);
         if(empty($caps['viewSales']))foreach($item['marketplaceStocks']??[] as $i=>$stock)unset($item['marketplaceStocks'][$i]['offerPriceCents']);
         $item['sensitiveVisibility']=$flags;

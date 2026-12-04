@@ -15,11 +15,12 @@ const pause=(delay,signal)=>new Promise(resolve=>{
  signal.addEventListener('abort',done,{once:true});
 });
 
-export function changedListingValues(rows){
+export function changedListingValues(rows,onlyField){
  const changes=[];
  for(const row of rows){
   const values={};
   for(const field of row.querySelectorAll('[data-listing-field]')){
+   if(onlyField&&field.dataset.listingField!==onlyField)continue;
    const raw=field.value.trim();
    if(!raw||raw===field.defaultValue.trim())continue;
    const name=field.dataset.listingField;
@@ -42,13 +43,13 @@ export function mountListingEditor(target,item,{current,company,settings,capabil
  target.innerHTML=`
   ${productPriceSummary({item,settings,capabilities})}
   <form class="form-grid listing-editor-form">
+   <button type="submit" class="btn primary" disabled>Tüm ilan değişikliklerini gönder</button>
    <div class="listing-editor-table" tabindex="0" aria-label="Pazaryeri fiyat ve stokları"><table class="corporate-table">
-    <thead><tr><th scope="col">Pazaryeri</th><th scope="col">Alış fiyatı (₺)</th><th scope="col">Pazaryeri satış fiyatı (₺)</th><th scope="col">Ürün bazlı fiyat (₺)</th><th scope="col">Stok</th><th scope="col">Ürün bazlı stok</th><th scope="col">Durum</th></tr></thead>
+    <thead><tr><th scope="col">Pazaryeri</th><th scope="col">Alış fiyatı (₺)</th><th scope="col">Pazaryeri satış fiyatı (₺)</th><th scope="col">Ürün bazlı fiyat (₺)</th><th scope="col">Stok</th><th scope="col">Ürün bazlı stok</th><th scope="col">Durum</th><th scope="col">İşlem</th></tr></thead>
     <tbody>${listingEditorLines([])}</tbody>
    </table></div>
    <p class="listing-transfer-message" role="status" aria-live="polite">Pazaryeri bilgileri okunuyor…</p>
    <p class="form-error" role="alert"></p>
-   <button type="submit" class="btn primary" disabled>Pazaryerlerinde Güncelle</button>
   </form><p class="form-help product-price-note">Bu görünüm mevcut stok modelini kullanır. Pazaryerine yalnız gönderim düğmesiyle onayladığınız stok ve satış fiyatı değişiklikleri iletilir.</p><p class="form-help">Ürün bazlı satış fiyatı ve stok kaydı ilgili pazaryerine gönderilir. Ortak alış fiyatı maliyet bilgisidir ve pazaryerine gönderilmez.</p>`;
  const form=target.querySelector('.listing-editor-form'),body=form.querySelector('tbody');
  const status=form.querySelector('[role=status]'),error=form.querySelector('[role=alert]');
@@ -59,13 +60,17 @@ export function mountListingEditor(target,item,{current,company,settings,capabil
  const alive=()=>current()&&dialog.open&&dialog.contains(form)&&!signal.aborted;
  let sending=false,polling=false,ambiguous=null,refreshNeeded=false,product=null,priceFields=[];
  const fields=()=>[...form.querySelectorAll('[data-listing-field]')];
+ const changed=input=>input.value.trim()&&input.value.trim()!==input.defaultValue.trim();
  const lock=flag=>fields().forEach(input=>{input.disabled=flag;});
  const setStatus=value=>{if(alive())status.textContent=value;};
  const setError=value=>{if(alive())error.textContent=value;};
  const report=()=>[...body.rows];
  const statusHref=id=>path+'&'+new URLSearchParams({transfer:card,...(id?{requestId:id}:{})});
  function enableSubmit(){
-  submit.disabled=sending||polling||!product||!ambiguous&&!fields().some(input=>input.value.trim()&&input.value.trim()!==input.defaultValue.trim());
+  submit.disabled=sending||polling||!product||!ambiguous&&!fields().some(changed);
+  for(const button of form.querySelectorAll('[data-listing-send-channel]')){
+   button.disabled=sending||polling||Boolean(ambiguous)||![...button.closest('tr').querySelectorAll('[data-listing-field]')].some(changed);
+  }
   for(const button of form.querySelectorAll('[data-listing-save],[data-listing-reset]')){const field=button.dataset.listingSave||button.dataset.listingReset;const input=button.closest('td').querySelector('[data-listing-field]');button.disabled=sending||polling||Boolean(ambiguous)||!input||input.dataset.listingField!==field||input.value===input.defaultValue;}
  }
  function paint(result){
@@ -110,7 +115,17 @@ export function mountListingEditor(target,item,{current,company,settings,capabil
   }
  }
  form.addEventListener('input',enableSubmit);
- form.addEventListener('click',event=>{const button=event.target.closest('[data-listing-save],[data-listing-reset]');if(!button||button.disabled)return;const input=button.closest('td').querySelector('[data-listing-field]');if(button.hasAttribute('data-listing-reset')){input.value=input.defaultValue;enableSubmit();return;}selection={provider:button.closest('tr').dataset.channel,field:input.dataset.listingField};form.requestSubmit();});
+ form.addEventListener('click',event=>{
+  const button=event.target.closest('[data-listing-save],[data-listing-reset],[data-listing-send-channel]');
+  if(!button||button.disabled)return;
+  const row=button.closest('tr'),provider=row.dataset.channel;
+  if(button.hasAttribute('data-listing-send-channel')){
+   selection={provider};form.requestSubmit();return;
+  }
+  const input=button.closest('td').querySelector('[data-listing-field]');
+  if(button.hasAttribute('data-listing-reset')){input.value=input.defaultValue;enableSubmit();return;}
+  selection={provider,field:input.dataset.listingField};form.requestSubmit();
+ });
  form.onsubmit=async event=>{
   event.preventDefault();
   if(!alive()||sending||polling)return false;
@@ -118,7 +133,11 @@ export function mountListingEditor(target,item,{current,company,settings,capabil
    setError('Önce ortak stok ve alış fiyatı değişikliklerini kaydedin veya geri alın.');return false;
   }
   let changes;
-  try{const selected=selection;selection=null;changes=ambiguous??changedListingValues(report());if(selected&&!ambiguous)changes=changes.filter(change=>change.provider===selected.provider&&Object.hasOwn(change,selected.field)).map(change=>({provider:change.provider,[selected.field]:change[selected.field]}));}
+  try{
+   const selected=selection;selection=null;
+   const rows=selected?report().filter(row=>row.dataset.channel===selected.provider):report();
+   changes=ambiguous??changedListingValues(rows,selected?.field);
+  }
   catch(failure){setError(failure.message);return false;}
   if(!changes.length){setError('Göndermek için stok veya satış fiyatını değiştirin.');return false;}
   const nextSignature=JSON.stringify(changes);if(signature!==nextSignature){signature=nextSignature;requestId=crypto.randomUUID();}
@@ -136,7 +155,7 @@ export function mountListingEditor(target,item,{current,company,settings,capabil
    return false;
   }finally{sending=false;if(alive())enableSubmit();}
   if(!alive())return false;
-  ambiguous=null;adopt(changes);submit.disabled=true;refreshNeeded=true;
+  ambiguous=null;submit.textContent='Tüm ilan değişikliklerini gönder';adopt(changes);submit.disabled=true;refreshNeeded=true;
   void follow(result);
   return false;
  };

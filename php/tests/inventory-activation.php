@@ -35,6 +35,26 @@ try{
  rejected(fn()=>$activation->start(1,1,1));
  $manual=(new InventoryManual($db))->create(1,['requestId'=>'manual-request-test-001','title'=>'Ürün','sku'=>'TEST-SKU','quantity'=>12,'connect'=>false],1);
  $productKey=$db->one('SELECT product_key FROM inventory_manual_products WHERE company_id=1')['product_key'];
+ $categories=new Omnigo\InventoryCategories($db);
+ $category=$categories->save(1,['name'=>'Deneme kategorisi'])['id'];
+ $details=['mpn'=>'ABC-1','origin'=>'tr','weightKg'=>'1,250'];
+ $descriptions=['Ana açıklama','','','','',''];
+ $draft=['requestId'=>'manual-request-details-001','title'=>'Ayrıntılı ürün','sku'=>'DETAILS-SKU','quantity'=>3,'connect'=>false,'categoryId'=>$category,'details'=>$details,'descriptions'=>$descriptions];
+ $service=new InventoryManual($db);
+ $created=$service->create(1,$draft,1);
+ verify($categories->assignment(1,$created['key'])['categoryId']===$category,'Kategori ürünle birlikte kaydedilir.');
+ $content=new Omnigo\InventoryProductContent($db,new Omnigo\InventoryImageFile(sys_get_temp_dir()));
+ verify($content->read(1,$created['key'])['descriptions']===$descriptions,'Açıklamalar ürünle birlikte kaydedilir.');
+ verify($service->create(1,$draft,1)['replayed']===true,'Ayrıntılı kayıt yeniden gönderildiğinde tek ürün kalır.');
+ $content->update(1,$created['key'],1,['Güncel açıklama','','','','',''],[]);
+ verify(Omnigo\InventoryProductContent::details($db,1,$created['key'])===['mpn'=>'ABC-1','origin'=>'TR','weightKg'=>'1,250'],'Açıklama güncellemesi ürün ayrıntılarını korur.');
+ $wrong=[...$draft,'requestId'=>'manual-request-details-002','sku'=>'UNKNOWN-CATEGORY','categoryId'=>str_repeat('a',32)];
+ try{
+  $service->create(1,$wrong,1);
+  throw new RuntimeException('Geçersiz kategori kaydedilemez.');
+ }catch(OutOfBoundsException){
+  verify($db->one('SELECT product_key FROM inventory_products WHERE sku=?',['UNKNOWN-CATEGORY'])===null,'Kategori reddedilirse ürün yazımı geri alınır.');
+ }
  $match=new InventoryMatching($db);$match->request(1,$productKey,[['provider'=>'Hepsiburada','code'=>'TEST-SKU']]);
  $db->run('UPDATE inventory_jobs SET lease_token=?,lease_until=? WHERE company_id=1',['test-lease',time()+100]);
  $match->process(1,'test-lease');

@@ -2,6 +2,9 @@ import {api} from './api.js';
 import {esc,openDialog} from './ui.js';
 import {showFeedback} from './save-feedback.js';
 import {t} from './i18n.js';
+import {openManagementScreen} from './management-screen.js';
+import {manualProductView,manualProductDetails,manualDescriptionLabels,manualCategoryOptions} from './inventory-manual-view.js';
+import {acceptDialogFieldDefaults} from './dialog-drafts.js';
 
 const providerFields=(providers,links=[])=>providers.map((provider,index)=>{
  const link=links.find(x=>x.provider===provider),active=link?.state==='active';
@@ -10,21 +13,59 @@ const providerFields=(providers,links=[])=>providers.map((provider,index)=>{
 const selection=(form,providers)=>providers.flatMap((provider,index)=>form.elements['market'+index]?.checked&&!form.elements['market'+index].disabled?[{provider,code:form.elements['code'+index]?.value||''}]:[]);
 const note='<p class="muted">Yalnız seçtiğiniz pazaryerleri, aynı stok kodu ile doğrulanır. Canlı stok başarılı eşleşmeden sonra pazaryerinden okunur. Siparişler mağaza stoğundan düşülmez. Pazaryerlerine stok yazılmaz.</p>';
 
-export function openManualProduct({endpoint,current,refresh,providers=[],online=true,horoz=false}){
- const dialog=openDialog('Manuel ürün ekle',`<form class="form-grid" data-manual-product>
- <div class="inventory-form-pair"><label>Ürün adı<input name="title" maxlength="500" required></label><label>Stok kodu<input name="sku" maxlength="180" required></label><label>Barkod <small>(isteğe bağlı)</small><input name="barcode" maxlength="32" inputmode="numeric"></label><label>Marka <small>(isteğe bağlı)</small><input name="brand" maxlength="180"></label><label>Model <small>(isteğe bağlı)</small><input name="model" maxlength="180"></label><label>Başlangıç ${horoz?'ortak':'mağaza'} stoğu<input name="quantity" type="number" step="1" min="-100000000" max="100000000" required></label></div>
- <label>Pazaryerleri ile bağlantı kurulsun mu?<select name="tracking" required><option value="">Takip şeklini seçin</option value="manual">Hayır, tamamen manuel takip</option>${online?'<option value="live">Evet, pazaryerleri ile eşleştir</option>':''}</select></label>
- <p data-manual-note class="muted" hidden>Canlı bağlantı yok. Stok yalnız elle değişir. Daha sonra pazaryerlerini seçip canlı aktarımı başlatabilirsiniz.</p>
- <fieldset data-market-selection hidden disabled><legend>Bağlanacak pazaryerleri</legend>${providerFields(providers)}</fieldset>${note}
- <p class="form-error" role="alert"></p><button type="submit">Kaydet</button></form>`,{className:'inventory-dialog'});
- const form=dialog.querySelector('form'),requestId=crypto.randomUUID();let busy=false;
- form.elements.tracking.onchange=()=>{const live=form.elements.tracking.value==='live',group=form.querySelector('fieldset');group.hidden=!live;group.disabled=!live;form.querySelector('[data-manual-note]').hidden=form.elements.tracking.value!=='manual';};
- form.onsubmit=async event=>{event.preventDefault();if(busy||!current())return false;const error=form.querySelector('[role=alert]');error.textContent='';if(!form.reportValidity())return false;
+export function openManualProduct({endpoint,current,refresh,onOpen,providers=[],online=true,horoz=false}){
+ const dialog=openManagementScreen({},'Manuel ürün ekle',manualProductView({horoz,online,marketplaces:providerFields(providers)}),{className:'inventory-dialog manual-product-dialog'});
+ const form=dialog.querySelector('form'),error=form.querySelector('[role=alert]');
+ const tabs=[...form.querySelectorAll('[data-manual-tab]')],panels=[...form.querySelectorAll('[data-manual-panel]')];
+ const scroller=form.querySelector('.manual-product-panels'),category=form.elements.categoryId;
+ const controller=new AbortController(),alive=()=>current()&&dialog.open&&form.isConnected;
+ let requestId=crypto.randomUUID(),signature='',busy=false,uncertain=false;
+ function select(tab){
+  for(const button of tabs){const active=button.dataset.manualTab===tab;button.setAttribute('aria-selected',String(active));button.tabIndex=active?0:-1;}
+  for(const panel of panels)panel.hidden=panel.dataset.manualPanel!==tab;
+  scroller.scrollTop=0;
+ }
+ for(const [index,button] of tabs.entries()){
+  button.onclick=()=>select(button.dataset.manualTab);
+  button.onkeydown=event=>{
+   if(!['ArrowLeft','ArrowRight','Home','End'].includes(event.key))return;
+   event.preventDefault();
+   const next=event.key==='Home'?0:event.key==='End'?tabs.length-1:(index+(event.key==='ArrowRight'?1:-1)+tabs.length)%tabs.length;
+   select(tabs[next].dataset.manualTab);tabs[next].focus();
+  };
+ }
+ const group=form.querySelector('[data-market-selection]');
+ form.elements.tracking.onchange=()=>{const live=form.elements.tracking.value==='live';group.hidden=!live;group.disabled=!live;};
+ dialog.addEventListener('omnigo-dialog-dismiss',event=>{if(busy)event.preventDefault();});
+ dialog.addEventListener('close',()=>controller.abort(),{once:true});
+ void api(endpoint('/categories'),'GET',undefined,{signal:controller.signal}).then(({items})=>{
+  if(alive()){category.innerHTML=manualCategoryOptions(items);category.disabled=false;acceptDialogFieldDefaults(form,['categoryId']);}
+ }).catch(()=>{if(alive())category.options[0].textContent='Kategoriler yüklenemedi';});
+ form.onsubmit=async event=>{
+  event.preventDefault();if(busy||!alive())return false;error.textContent='';
+  const invalid=[...form.elements].find(field=>field.willValidate&&!field.validity.valid);
+  if(invalid){select(invalid.closest('[data-manual-panel]').dataset.manualPanel);invalid.reportValidity();return false;}
   const connect=form.elements.tracking.value==='live',selected=connect?selection(form,providers):[];
-  if(connect&&!selected.length){error.textContent='En az bir pazaryeri seçin.';return false;}
-  const input=Object.fromEntries(['title','sku','barcode','brand','model'].map(name=>[name,form.elements[name].value]));busy=true;form.querySelector('button').disabled=true;
-  try{await api(endpoint('/products'),'POST',{...input,requestId,quantity:Number(form.elements.quantity.value),connect,providers:selected});form.reset();dialog.close();await refresh();}
-  catch(e){error.textContent=e.message;return false;}finally{busy=false;form.querySelector('button').disabled=false;}
+  if(connect&&!selected.length){select('stock');error.textContent='En az bir pazaryeri seçin.';return false;}
+  const values=names=>Object.fromEntries(names.map(name=>[name,form.elements[name].value]));
+  const payload={...values(['title','sku','barcode','brand','model','categoryId']),quantity:Number(form.elements.quantity.value),
+   connect,providers:selected,details:values(Object.keys(manualProductDetails)),descriptions:manualDescriptionLabels.map((_,i)=>form.elements['description'+i].value)};
+  const next=JSON.stringify(payload);
+  if(uncertain&&next!==signature){error.textContent='Önce önceki kayıt isteğini aynı bilgilerle yeniden kontrol edin.';return false;}
+  if(next!==signature){signature=next;requestId=crypto.randomUUID();}
+  const submitters=[...form.querySelectorAll('[type=submit]')];
+  busy=true;submitters.forEach(button=>{button.disabled=true;});
+  try{
+   const result=await api(endpoint('/products'),'POST',{...payload,requestId});
+   if(!alive())return false;
+   if(event.submitter?.hasAttribute('data-save-and-open'))dialog.addEventListener('close',()=>{if(current())onOpen?.({...payload,key:result.key});},{once:true});
+   dialog.close();void refresh();
+   if(!event.submitter?.hasAttribute('data-save-and-open'))showFeedback(t('Ürün kaydedildi. Bu kaydı bulmak için Tüm ürünler görünümünü kullanabilirsiniz.'));
+  }catch(failure){
+   uncertain=!failure.cancelled&&(!failure.status||failure.status>=500);
+   if(alive())error.textContent=uncertain?'Kayıt sonucu alınamadı. Bilgileri değiştirmeden yeniden kaydedin.':failure.message;
+  }finally{busy=false;submitters.forEach(button=>{button.disabled=false;});}
+  return false;
  };
 }
 

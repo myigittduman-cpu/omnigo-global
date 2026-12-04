@@ -62,7 +62,7 @@ export function openProductWorkspace(item,{company,current,onClose=()=>{},initia
   }
   if(key==='transfers'){
    if(!data.marketplaceEditing)views.get(key).innerHTML='<p class="form-help">Pazaryerine stok ve fiyat gönderimi bu mağazada kapalı. Mevcut stok modeli korunur. Kayıtlı stok işlemlerini Hareketler bölümünden inceleyebilirsiniz.</p>';
-   else if(!transfers)transfers=mountProductTransfers(views.get(key),{company,key:data.item.key,current:alive,visible:()=>active==='transfers'});
+   else if(!transfers)transfers=mountProductTransfers(views.get(key),{company,key:data.item.key,current:alive,visible:()=>active==='transfers',openUpdates:()=>select('prices',true)});
    else void transfers.refresh();
   }
   if(focus){
