@@ -7,7 +7,7 @@ final class AdminLoginProfiles
 {
     private const PROFILES=[
         'application_owner'=>['name'=>'Yiğit Duman','emails'=>['yigit.duman@omnigoglobal.com','m.yigittduman@gmail.com'],'initials'=>'YD','username'=>'yigit.duman'],
-        ['name'=>'Mertkal Tekkaya','emails'=>['mertkal.tekkaya@omnigoglobal.com','mertkaltekkaya@gmail.com'],'initials'=>'MT','username'=>'mertkal.tekkaya']
+        'application_manager'=>['name'=>'Mertkal Tekkaya','emails'=>['mertkal.tekkaya@omnigoglobal.com','mertkaltekkaya@gmail.com'],'initials'=>'MT','username'=>'mertkal.tekkaya']
     ];
     private static function user(Database $db,array $profile): ?array
     {
@@ -20,7 +20,9 @@ final class AdminLoginProfiles
     {
         if(($actor['role']??null)!=='admin'||empty($actor['id']))return false;
         $owner=self::user($db,self::PROFILES['application_owner']);
-        return $owner!==null&&(int)$owner['id']===(int)$actor['id'];
+        if($owner!==null&&(int)$owner['id']===(int)$actor['id'])return true;
+        $manager=self::user($db,self::PROFILES['application_manager']);
+        return $manager!==null&&(int)$manager['id']===(int)$actor['id'];
     }
     public static function applicationOwner(Database $db): ?array
     {

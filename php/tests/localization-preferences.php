@@ -71,4 +71,17 @@ $shared->account($user,['version'=>$before['version'],'preferences'=>[...$before
 $after=$service->read($user)['preferences'];
 check($after===[...$before['preferences'],'language'=>'en'],'Eski istemci yalnız kişisel dilini kaydeder.');
 check($shared->sharedAppearance($user)['theme']==='petrol-smoke','Müşteri ortak temayı değiştiremez.');
+$db->run("INSERT INTO users VALUES(6,'mertkal.tekkaya@omnigoglobal.com','Mertkal Tekkaya','test-only','admin',NULL)");
+$manager=$db->one('SELECT * FROM users WHERE id=6');
+$managerSettings=$shared->account($manager);
+check($managerSettings['canManageApplication'],'Mertkal uygulama yönetimine erişir.');
+check(!$shared->account($admin)['canManageApplication'],'Diğer yöneticilere ek yetki verilmez.');
+$changed=$shared->account($manager,['version'=>$managerSettings['version'],
+    'preferences'=>[...$managerSettings['preferences'],'theme'=>'light','language'=>'de']]);
+check($shared->account($owner)['preferences']['theme']==='light','Mertkal ortak temayı düzenleyebilir.');
+check($shared->account($owner)['preferences']['language']==='tr'&&$changed['preferences']['language']==='de','Kişisel dil hesaplar arasında karışmaz.');
+$ownerSettings=$shared->account($owner);
+$shared->account($owner,['version'=>$ownerSettings['version'],'preferences'=>[...$ownerSettings['preferences'],'theme'=>'burgundy']]);
+denied(fn()=>$shared->account($manager,['version'=>$changed['version'],'preferences'=>$changed['preferences']]),409);
+check($shared->account($manager)['preferences']['theme']==='burgundy','Eski yönetici oturumu yeni ortak ayarın üzerine yazamaz.');
 echo "Dil, kişisel tercih izolasyonu ve ortak görünümün yönetici/müşteri kapsamı geçti.\n";

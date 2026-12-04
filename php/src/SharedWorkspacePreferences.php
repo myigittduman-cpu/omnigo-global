@@ -11,13 +11,39 @@ final class SharedWorkspacePreferences
     public function account(array $user,?array $update=null): array
     {
         $owner=AdminLoginProfiles::applicationOwner($this->db);
-        $canManage=$owner!==null&&$user['role']==='admin'&&(int)$owner['id']===(int)$user['id'];
+        $isOwner=$owner!==null&&$user['role']==='admin'&&(int)$owner['id']===(int)$user['id'];
+        $canManage=$isOwner||AdminLoginProfiles::canManageApplication($this->db,$user);
         $preferences=new UserPreferences($this->db);
-        $saved=$update===null?$preferences->read($user):$preferences->save($user,$update,preserveAppearance:!$canManage);
-        if(!$canManage){
+        if($canManage&&!$isOwner&&$owner!==null)return $this->managerAccount($preferences,$user,$owner,$update);
+        $saved=$update===null?$preferences->read($user):$preferences->save($user,$update,preserveAppearance:!$isOwner);
+        if(!$isOwner){
             $saved['preferences']=array_replace($saved['preferences'],$this->appearance($user,$owner));
         }
         return [...$saved,'canManageApplication'=>$canManage];
+    }
+
+    private function managerAccount(UserPreferences $preferences,array $user,array $owner,?array $update): array
+    {
+        $readOrSave=function()use($preferences,$user,$owner,$update):array{
+            if($update!==null)$this->db->one('SELECT id FROM users WHERE id=?'.$this->db->lock(),[$owner['id']]);
+            $shared=$preferences->read($owner);
+            $personal=$preferences->read($user);
+            // The client returns this version unchanged, covering both preference records.
+            $version=$personal['version'].':'.$shared['version'];
+            if($update!==null){
+                if(($update['version']??null)!==$version)Http::fail(409,'Ayarlar değişti. Pencereyi yeniden açın.');
+                $personal=$preferences->save($user,[...$update,'version'=>$personal['version']],preserveAppearance:true);
+                $appearance=array_intersect_key((array)($update['preferences']??[]),self::APPEARANCE_KEYS);
+                $next=array_replace($shared['preferences'],$appearance);
+                if($next!==$shared['preferences']){
+                    $shared=$preferences->save($owner,['version'=>$shared['version'],'preferences'=>$next]);
+                }
+                $version=$personal['version'].':'.$shared['version'];
+            }
+            return ['preferences'=>array_replace($personal['preferences'],array_intersect_key($shared['preferences'],self::APPEARANCE_KEYS)),
+                'version'=>$version,'canManageApplication'=>true];
+        };
+        return $update===null||$this->db->pdo->inTransaction()?$readOrSave():$this->db->transaction($readOrSave);
     }
 
     public function sharedAppearance(array $user): array

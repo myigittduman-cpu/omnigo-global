@@ -41,7 +41,7 @@ final class UserPreferences
         if(array_key_exists('language',$values))Validation::choice($values['language'],['tr','en','de']);
         if(array_key_exists('menuStyle',$values))Validation::choice($values['menuStyle'],WorkspaceAppearance::MENU_STYLES);
         if(array_key_exists('shipmentLayouts',$values))$values['shipmentLayouts']=self::shipmentLayouts($user,$values['shipmentLayouts']);
-        return $this->db->transaction(function()use($user,$data,$values,$profile,$preserveAppearance){
+        $write=function()use($user,$data,$values,$profile,$preserveAppearance){
             $this->db->one('SELECT id FROM users WHERE id=?'.$this->db->lock(),[$user['id']]);
             $current=$this->read($user);
             if($current['version']!==$data['version'])Http::fail(409,'Ayarlar başka bir cihazda değişti. Pencereyi yeniden açın.');
@@ -54,7 +54,8 @@ final class UserPreferences
             if($current['version'])$this->db->run('UPDATE user_preferences SET payload=?,version=?,updated=? WHERE user_id=? AND profile_key=?',[$payload,$version,time(),$user['id'],$profile]);
             else $this->db->run('INSERT INTO user_preferences(user_id,profile_key,payload,version,updated) VALUES(?,?,?,?,?)',[$user['id'],$profile,$payload,$version,time()]);
             return ['preferences'=>$values,'version'=>$version];
-        });
+        };
+        return $this->db->pdo->inTransaction()?$write():$this->db->transaction($write);
     }
     private static function shipmentLayouts(array $user,mixed $value): array
     {
