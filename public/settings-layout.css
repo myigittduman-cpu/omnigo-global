@@ -9,24 +9,36 @@ dialog#dialog.settings-dialog:not([open]){display:none;transition:none}
 dialog#dialog.settings-dialog .settings-overview,
 dialog#dialog.settings-dialog .settings-content{min-width:0}
 #dialog.settings-dialog.management-fullscreen .customer-action-grid{
- grid-template-columns:repeat(3,minmax(0,1fr));
- gap:14px;
+ grid-template-columns:repeat(4,minmax(0,1fr));
+ gap:10px;
 }
-#dialog.settings-dialog.management-fullscreen .customer-action-grid .customer-action{overflow-wrap:anywhere}
-#dialog.settings-dialog .settings-store-management{margin-block-start:28px}
+#dialog.settings-dialog.management-fullscreen .customer-action-grid .customer-action{
+ display:grid;grid-template-columns:32px minmax(0,1fr);grid-template-rows:auto 1fr auto;
+ align-items:center;gap:6px 8px;min-block-size:88px;padding:10px 12px;overflow-wrap:anywhere;
+}
+#dialog.settings-dialog .customer-action-icon{width:32px;height:32px}
+#dialog.settings-dialog .customer-action-icon svg{width:18px;height:18px}
+#dialog.settings-dialog .customer-action strong{font-size:14px}
+#dialog.settings-dialog .customer-action>span:not(.customer-action-icon){
+ grid-column:1 / -1;align-self:start;font-size:12px;line-height:1.4;
+}
+#dialog.settings-dialog .customer-action>small{grid-column:1 / -1;padding-top:0}
+#dialog.settings-dialog .settings-store-management{margin-block-end:18px}
 #dialog.settings-dialog .settings-store-management h3{
- display:flex;align-items:center;gap:14px;margin:0 0 14px;
+ display:flex;align-items:center;gap:14px;margin:0 0 10px;
  color:var(--light-accent,var(--settings-accent));font-size:16px;
 }
 #dialog.settings-dialog .settings-store-management h3::after{
  content:"";flex:1;block-size:1px;background:currentColor;opacity:.52;
 }
-@media(max-width:1050px){
+@media(max-width:1100px){
+ #dialog.settings-dialog.management-fullscreen .customer-action-grid{grid-template-columns:repeat(3,minmax(0,1fr))}
+}
+@media(max-width:760px){
  #dialog.settings-dialog.management-fullscreen .customer-action-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
 }
-@media(max-width:600px){
+@media(max-width:480px){
  #dialog.settings-dialog.management-fullscreen .customer-action-grid{grid-template-columns:minmax(0,1fr)}
- #dialog.settings-dialog.management-fullscreen .customer-action-grid .customer-action{min-height:120px;padding:14px}
 }
 .settings-account-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:24px;align-items:start}
 .settings-account-card{border:1px solid var(--settings-border);border-radius:6px;padding:22px;min-width:0}

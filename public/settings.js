@@ -46,7 +46,7 @@ export async function openSettings(state,options={}){
  const heading=i18nHtml`<strong>${esc(user.operatorName||user.name)}</strong> için kişisel ayarlar`;
  const title=dialog.querySelector('#dialogTitle');
  const sectionTitle=id=>i18nT(categories[id][0],id==='account'?'account':undefined);
- body.innerHTML=i18nHtml`<div class="settings-overview"><p class="settings-profile">${heading}</p>${settingsCards(categories)}${storeManagement?i18nHtml`<section class="settings-store-management" aria-labelledby="settingsStoreManagement"><h3 id="settingsStoreManagement" tabindex="-1">Mağaza Yönetimi</h3>${customerManagementCards()}</section>`:''}</div><section class="settings-content" hidden></section>`;
+ body.innerHTML=i18nHtml`<div class="settings-overview">${storeManagement?i18nHtml`<section class="settings-store-management" aria-labelledby="settingsStoreManagement"><h3 id="settingsStoreManagement" tabindex="-1">Mağaza Yönetimi</h3>${customerManagementCards()}</section>`:''}<p class="settings-profile">${heading}</p>${settingsCards(categories)}</div><section class="settings-content" hidden></section>`;
  const overview=body.querySelector('.settings-overview');
  const stores=overview.querySelector('.settings-store-management');
  const panel=body.querySelector('.settings-content');
