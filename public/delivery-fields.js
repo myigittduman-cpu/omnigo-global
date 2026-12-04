@@ -2,6 +2,7 @@ import {t as i18nT,text as i18nText,html as i18nHtml} from './i18n.js';
 import {currentLocale} from './i18n.js';
 
 const text=value=>String(value??'').replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g,'').trim();
+const deliverySenderPhone='0 554 898 27 77';
 export function deliveryOrderDate(value){
  if(!value)return '';
  const raw=text(value),date=new Date(/^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?$/.test(raw)?raw.replace(' ','T')+'+03:00':raw);
@@ -10,7 +11,7 @@ export function deliveryOrderDate(value){
 export function deliveryFields(order,sender={}){
  const details=order.details||{};
  return [
-  [i18nT('Gönderici Adı'),text(sender.name)],[i18nT('Gönderici Telefon'),text(sender.phone)],
+  [i18nT('Gönderici Adı'),text(sender.name)],[i18nT('Gönderici Telefon'),deliverySenderPhone],
   [i18nT('Alıcı Ad/Soyad'),text(details.recipientName||order.recipientName)],
   [i18nT('Alıcı Adresi'),text(details.deliveryAddress||order.address)],
   [i18nT('Şehir / Semt / PK'), [details.province||order.city,details.neighborhood,details.district||order.district,details.postalCode].map(text).filter(Boolean).join(' / ')],

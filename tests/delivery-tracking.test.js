@@ -5,18 +5,30 @@ import {createDeliveryWorkbook} from '../public/delivery-workbook.js';
 import {Workbook} from '../public/vendor/report-xlsx-070.js';
 import {bindDeliveryTracking} from '../public/delivery-tracking.js';
 
+test('Şehir dışı teslimat evrakında gönderici telefonu mağazadan bağımsızdır',()=>{
+ const order={phone:'0500 000 00 01'};
+ for(const sender of [{name:'Mağaza A',phone:'0500 000 00 02'},{name:'Mağaza B'}]){
+  const fields=new Map(deliveryFields(order,sender));
+  assert.equal(fields.get('Gönderici Adı'),sender.name);
+  assert.equal(fields.get('Gönderici Telefon'),'0 554 898 27 77');
+  assert.equal(fields.get('Ev/Cep Telefonu'),order.phone);
+ }
+});
+
 test('Evrak ve Excel aynı sekiz haneli kodu metin olarak korur',async()=>{
  const order={provider:'n11',city:'Ankara',orderNumber:'ORDER-1',deliveryCode:'00123456',products:[{sku:'SKU',title:'Test ürünü',quantity:1}]};
  assert.deepEqual(deliveryFields(order).slice(8),[['Takip Numarası','00123456']]);
  const workbook=new Workbook();
  const blob=await createDeliveryWorkbook({company:{name:'Örnek Mağaza'},city:'Ankara',orders:[order]},{});
  await workbook.xlsx.load(await blob.arrayBuffer());
- const sheet=workbook.getWorksheet('n11');let found=false;
+ const sheet=workbook.getWorksheet('n11');let found=false,foundPhone=false;
  sheet.eachRow(row=>row.eachCell(cell=>{
   if(cell.value==='00123456'){found=true;assert.equal(cell.numFmt,'@');}
+  if(cell.value==='0 554 898 27 77')foundPhone=true;
   assert.ok(!cell.hyperlink);
  }));
  assert.ok(found);
+ assert.ok(foundPhone);
  assert.ok(!deliveryFields({...order,deliveryCode:undefined}).some(([label])=>label==='Takip Numarası'));
 });
 
