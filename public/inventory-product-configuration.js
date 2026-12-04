@@ -1,3 +1,4 @@
+import {mountTrendyolPublication} from './trendyol-publication.js';
 import {api} from './api.js';
 import {contentError,loadingState} from './content-state.js';
 import {parseMoneyAmount,displayMoneyAmount} from './money-value.js';
@@ -42,7 +43,13 @@ function draftForm(channel,draft,locked){
     </div>
     <button type="submit" class="btn primary">İlan taslağını kaydet</button>
    </fieldset>${errorAndStatus()}
-  </form></details>`;
+  </form>${channel.id==='trendyol'&&!locked?`<form class="form-grid stock-publication-form" data-publication-form>
+   <fieldset><legend>Canlı ilan gönderimi</legend><div class="manual-field-grid">
+    <label>Menşe ülke kodu<input name="origin" maxlength="2" pattern="[A-Za-z]{2}" required></label>
+    <label>Herkese açık görsel adresleri <small>Her satıra bir HTTPS adresi yazın.</small><textarea name="images" rows="3" maxlength="16500" required></textarea></label>
+   </div><button type="submit" class="btn primary" disabled>Trendyol’a gönder</button></fieldset>
+   <p role="status" data-publication-status></p>
+  </form>`:''}</details>`;
 }
 function draftValues(form,provider){
  const source=new FormData(form);
@@ -125,6 +132,7 @@ export async function mountInventoryProductConfiguration(panel,item,{company,cur
   }
   form.onsubmit=async event=>{event.preventDefault();return save(form,()=>({section:'variants',variants:variantValues(form)}),'Varyantlar kaydedildi.');};
   for(const [index,form] of [...panel.querySelectorAll('[data-listing-draft]')].entries()){
+   if(channels[index].id==='trendyol'&&!locked)mountTrendyolPublication(form.closest('details'),{company,item,current:alive,signal,version:()=>version});
    form.onsubmit=async event=>{event.preventDefault();return save(form,()=>({section:'listingDraft',draft:draftValues(form,channels[index].id)}),'İlan taslağı kaydedildi.');};
   }
  }catch(failure){if(alive()&&failure.name!=='AbortError')panel.innerHTML=contentError(failure.message);}

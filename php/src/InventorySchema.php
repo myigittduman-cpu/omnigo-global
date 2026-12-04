@@ -62,5 +62,6 @@ final class InventorySchema
         InventoryCategories::install($db);
         InventoryProductContent::install($db);
         InventoryChannelTemplates::install($db);
+        MarketplacePublicationQueue::install($db);
     }
 }

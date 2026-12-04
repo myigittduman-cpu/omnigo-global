@@ -4,7 +4,7 @@ namespace Omnigo;
 
 final class InventoryContentRoutes
 {
-    public const ROUTES=['product-content','product-configuration','gallery-image','channel-templates','channel-preview','supplier-xml-preview'];
+    public const ROUTES=['product-content','product-configuration','product-publication','gallery-image','channel-templates','channel-preview','supplier-xml-preview'];
     public function __construct(private Database $db){}
 
     public function handle(string $route,int $company,string $method,array $user):never
@@ -19,6 +19,16 @@ final class InventoryContentRoutes
         }
         $content=new InventoryProductContent($this->db,new InventoryImageFile(dirname(__DIR__).'/storage/inventory-images'));
         $key=$_GET['productKey']??null;
+        if($route==='product-publication'){
+            $queue=new MarketplacePublicationQueue($this->db);
+            $product=InventoryProductContent::product($this->db,$company,$key)['product_key'];
+            if($method==='GET'){
+                $channel=(new CustomerMarketplaces($this->db))->listing($company);
+                $direct=array_column($channel,'configured','provider')['trendyol']??false;
+                Http::json(['ready'=>$queue->ready(),'connected'=>$direct,'job'=>$queue->status($company,$product)]);
+            }
+            if($method==='POST')Http::json($queue->enqueue($company,$product,(int)$user['id'],Http::body()),202);
+        }
         if($route==='product-configuration'){
             if($method==='GET')Http::json($content->configuration($company,$key));
             if($method==='PUT')Http::json($content->configure($company,$key,Http::body(350000)));

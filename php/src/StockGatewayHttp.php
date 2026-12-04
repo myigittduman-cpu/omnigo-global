@@ -40,7 +40,7 @@ final class StockGatewayHttp
         $status=$reply['status']??0;
         if(!is_int($status)||$status<200||$status>=300){
             $transient=$status===0||$status===408||$status>=500;
-            throw new MarketplaceStockFailure($writes&&$transient,$status===429||(!$writes&&$transient),max(5,min(3600,(int)($reply['retryAfter']??30))));
+            throw new MarketplaceStockFailure($writes&&$transient,$status===429||(!$writes&&$transient),max(5,min(3600,(int)($reply['retryAfter']??30))),$status);
         }
         try{$data=json_decode($reply['body']??'',true,64,JSON_THROW_ON_ERROR|JSON_BIGINT_AS_STRING);}
         catch(\JsonException){throw new MarketplaceStockFailure(uncertain:$writes);}
