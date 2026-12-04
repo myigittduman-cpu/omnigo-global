@@ -10,23 +10,27 @@ const services={
 };
 const dateText=value=>value?new Date(value*1000).toLocaleString(currentLocale(),{timeZone:'Europe/Istanbul'}):'—';
 const reasons={0:'Ağ veya yanıt hatası',403:'Erişim reddedildi',429:'İstek sınırına ulaşıldı'};
+const markers={healthy:['✓','is-healthy'],failed:['✕','needs-check'],pending:['—','health-neutral']};
 
 export function portalUserHealthShell(){
  return `<section class="report-panel" data-portal-user-health aria-labelledby="portalUserHealthTitle">
   <div class="report-section-title"><h2 id="portalUserHealthTitle">${t('Kullanıcılar arası bağlantı kontrolü')}</h2>
   <button type="button" class="btn secondary" data-portal-health-refresh>${t('Kontrolü aç')}</button></div>
-  <p class="report-note">${t('Açık portalların son veri alımlarını gösterir. Kullanıcının açmadığı ekranlarda ölçüm beklenir.')}</p>
+  <p class="report-note">${t('✓ Başarılı okuma · ✕ Okuma hatası · — Güncel ölçüm yok')}</p>
   <div data-portal-health-result></div><p role="status" data-portal-health-status></p>
  </section>`;
 }
 
 function readingCell(sample,report,sessionOpen){
- if(!sample)return `<td>${t('Ölçüm yok')}</td>`;
- const fresh=sessionOpen&&report.checkedAt-sample.at<report.freshSeconds;
- const status=fresh?(sample.status===200?'ready':'error'):'inactive';
- const label=fresh?(sample.status===200?'Veri alındı':reasons[sample.status]||`Sunucu hatası (${sample.status})`):'Güncel ölçüm yok';
- return `<td><span class="health-badge ${status}">${esc(t(label))}</span>
-  <small>${t('Son deneme')} · ${dateText(sample.at)}<br>${t('Son başarılı')} · ${dateText(sample.lastSuccess)}</small></td>`;
+ const fresh=sample&&sessionOpen&&report.checkedAt-sample.at<report.freshSeconds;
+ const state=fresh?(sample.status===200?'healthy':'failed'):'pending';
+ const [symbol,status]=markers[state];
+ let label=sample?'Güncel ölçüm yok':'Ölçüm yok';
+ if(state==='healthy')label='Veri alındı';
+ if(state==='failed')label=reasons[sample.status]||`Sunucu hatası (${sample.status})`;
+ const description=esc(t(label));
+ return `<td><span class="portal-health-mark health-result ${status}" role="img" aria-label="${description}" title="${description}">${symbol}</span>
+  ${sample?`<small>${t('Son deneme')} · ${dateText(sample.at)}<br>${t('Son başarılı')} · ${dateText(sample.lastSuccess)}</small>`:''}</td>`;
 }
 
 export function portalUserHealthTable(report){
