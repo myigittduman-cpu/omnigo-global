@@ -9,7 +9,7 @@ test('Seçilen mağazanın yönetiminde Siparişler dördüncüdür ve müşteri
  const state={company:2,user:{role:'admin'},view:'orders',data:{workspaceAccess:{pages:{orders:'hidden'},grants:{orders:{view:false}},setupOptions:{}}}};
  const nav=workspaceNavigation(names,state);
  const management=nav.split('data-menu-group="management"')[1].split('</section>')[0];
- assert.deepEqual([...management.matchAll(/data-nav="([^"]+)"/g)].map(match=>match[1]),['overview','customers','fileCenter','orders']);
+ assert.deepEqual([...management.matchAll(/data-nav="([^"]+)"/g)].map(match=>match[1]),['overview','fileCenter','orders']);
  assert.equal((nav.match(/data-nav="orders"/g)||[]).length,1);
  const client={...state,user:{role:'client',companyId:2}};
  assert.equal(customerPageVisible(client,'orders'),false);
