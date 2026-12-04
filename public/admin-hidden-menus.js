@@ -3,6 +3,7 @@ import {canUseMarketplaceStockPilot,marketplaceStockPage} from './marketplace-st
 import {customerPageVisible,workspacePageRetired} from './customer-access.js';
 
 export function adminWorkspaceMenuAvailable(state,page){
+ if(page==='orders'&&state.user?.role==='admin'&&Number(state.company)>0)return true;
  const access=state.data?.workspaceAccess;
  const policyPage=page==='stockCards'?'inventory':page;
  const visibility=access?.pages?.[policyPage];

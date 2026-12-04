@@ -57,10 +57,10 @@ test('Yönetici stok kartları Operasyon grubunda kalır',()=>{
 test('Mağaza ve yönetici değiştiğinde yalnız sabit düğmelerin erişim durumu değişir',()=>{
  const render=(company,user,data,overrides)=>workspaceNavigation(names,{company,user:{id:user,role:'admin'},view:'shipments',data,workspaceMenuLabels:{company,context:0,labels:overrides}});
  const open=render(1,9,{workspaceAccess:{pages:{cityProducts:'shown'},grants:{cityProducts:{view:true}}}},{shipments:'Siparişler','group.operations':'Özel'});
- const closed=render(2,14,{modules:{shipments:false},workspaceAccess:{pages:{cityProducts:'removed',orders:'hidden'},grants:{inventory:{view:false}}}},{shipments:'Sevkiyat'});
+ const closed=render(2,14,{modules:{shipments:false},workspaceAccess:{pages:{cityProducts:'removed',orders:'hidden'},grants:{inventory:{view:false},orders:{view:false}}}},{shipments:'Sevkiyat'});
  const button=(html,id)=>html.match(new RegExp('<button[^>]*data-nav="'+id+'"[^>]*>'))?.[0];
  assert.deepEqual(ids(open),ids(closed));
- for(const id of ['shipments','stockCards','cityProducts','orders']){
+ for(const id of ['shipments','stockCards','cityProducts']){
   assert.doesNotMatch(button(open,id),/\bdisabled\b/);
   assert.match(button(closed,id),/\bdisabled\b/);
   assert.doesNotMatch(button(closed,id),/aria-current/);
@@ -68,6 +68,7 @@ test('Mağaza ve yönetici değiştiğinde yalnız sabit düğmelerin erişim du
  assert.match(open,/>Şehir Dışı Sevkiyatlar</);
  assert.match(closed,/>Şehir Dışı Sevkiyatlar</);
  assert.doesNotMatch(open,/>Özel</);
+ assert.doesNotMatch(button(closed,'orders'),/\bdisabled\b/);
  const mobile=portalNavigation(names,{company:2,user:{role:'admin'},data:{workspaceAccess:{pages:{orders:'hidden'}}}},{mobile:true});
- assert.match(button(mobile,'orders'),/\bdisabled\b/);
+ assert.doesNotMatch(button(mobile,'orders'),/\bdisabled\b/);
 });
