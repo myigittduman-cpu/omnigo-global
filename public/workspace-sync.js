@@ -1,6 +1,5 @@
 import {api} from './api.js';
 import {workspaceToken,sameWorkspace} from './workspace-context.js';
-import {flushPortalReadHealth} from './portal-read-health.js';
 
 // A small indexed revision lookup refreshes shared data only after a committed change.
 export function startWorkspaceSync({state,isSignedIn,refresh,onIdentity=()=>{},onAppearance=()=>{}}){
@@ -18,7 +17,6 @@ export function startWorkspaceSync({state,isSignedIn,refresh,onIdentity=()=>{},o
    const data=await api('/workspace/revision?company='+token.company+(checkAppearance?'&appearance=1':''));
    if(!sameWorkspace(state,token))return;
    onIdentity(data.company);
-   if(state.user.preferences)void flushPortalReadHealth(token.company,readings=>api('/workspace/read-health','POST',{company:token.company,readings},{confirmed:true}));
    if(checkAppearance){
     appearanceCheck=Date.now()+30000;
     pendingAppearance=data.appearance?{user:state.user,preferences,values:data.appearance}:null;

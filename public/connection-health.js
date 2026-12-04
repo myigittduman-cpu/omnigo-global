@@ -5,7 +5,6 @@ import {currentLocale} from './i18n.js';
 import {t as i18nT,html as i18nHtml} from './i18n.js';
 import {esc,platform} from './ui.js';
 import {healthActionButtons} from './connection-health-actions.js';
-import {portalUserHealthShell} from './portal-user-health-panel.js';
 import {commerceHealthCard} from './commerce-health-card.js';
 const labels=localizedLabels({not_configured:'Bağlantı bekliyor',error:'Kontrol gerekli',missing_queue:'Kuyruk eksik',waiting:'İlk aktarım bekleniyor',running:'Aktarılıyor',retry:'Yeniden deneme bekliyor',stale:'Güncel değil',probe:'Kısmi kapsam',ready:'Aktarım sağlıklı',manual:'Manuel',on_demand:'İstek üzerine',inbox_open:'Sekme açıldığında',scan_queued:'Sırada',inactive:'Pasif'});
 const timestamp=value=>value?new Date(value).toLocaleString(currentLocale(),{timeZone:'Europe/Istanbul'}):'—';
@@ -91,7 +90,7 @@ function reconciliationStatus(value){
  const heading=i18nHtml`<strong>Sipariş mutabakatı</strong><small>${status}</small>`;
  return i18nHtml`<div class="health-detail-heading">${heading}</div>`;
 }
-export function healthShell(state){return i18nHtml`<section class="reporting" data-reporting="connections"><div class="health-result" aria-live="polite">${loadingState('Bağlantılar kontrol ediliyor…')}</div>${state.user?.role==='admin'?portalUserHealthShell():''}</section>`;}
+export function healthShell(){return i18nHtml`<section class="reporting" data-reporting="connections"><div class="health-result" aria-live="polite">${loadingState('Bağlantılar kontrol ediliyor…')}</div></section>`;}
 export function healthResult(report,search=''){
  if(!report.company?.id)return i18nHtml('<p class="report-empty">Bağlantıları görmek için müşteri seçin.</p>');
  const q=search.toLocaleLowerCase('tr-TR'),items=report.items.filter(i=>Number(i.companyId)===Number(report.company.id)&&(i.channel+' '+i.storeName).toLocaleLowerCase('tr-TR').includes(q))

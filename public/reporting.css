@@ -111,11 +111,7 @@ body .payment-breakdown-table .payment-breakdown-amount{text-align:right;white-s
 .commerce-health-logo img{display:block;max-width:100%;object-fit:contain}
 .reporting .health-grid>.commerce-health-card>.health-services{grid-row:2/-1;margin:0}
 .commerce-health-card .commerce-health-heading{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;grid-column:1/-1}
-.commerce-health-card li>small,.portal-user-health-table th>small{display:block;color:var(--muted,#aeb9c9)}
-.portal-user-health-table table{min-width:1320px}
-.portal-user-health-table td small{white-space:nowrap}
-.portal-user-health-table .portal-health-mark{font-size:1.15rem;font-weight:700;line-height:1.25}
-.portal-user-health-table .portal-health-mark.health-neutral{color:var(--muted,#aeb9c9)}
+.commerce-health-card li>small{display:block;color:var(--muted,#aeb9c9)}
 .health-marketplace-heading .channel-identity>strong {font-size:inherit;overflow-wrap:anywhere}
 .analysis-period {display:flex;flex-wrap:wrap;align-items:stretch;gap:8px;margin-block:16px 6px;min-width:0}
 .workspace .analysis-period>.btn {

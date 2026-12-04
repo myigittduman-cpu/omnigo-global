@@ -28,7 +28,6 @@ import {manualPaymentForm} from './payment-form.js';
 import {reviewUpcomingPayout} from './upcoming-payout-review.js';
 import {openUpcomingPeriodPicker,upcomingPayments} from './upcoming-payments.js';
 import {healthShell,healthResult} from './connection-health.js';
-import {bindPortalUserHealth} from './portal-user-health-panel.js';
 import {bindHealthActions} from './connection-health-actions.js';
 import {recordForm} from './forms.js';
 import {openPaymentDay} from './payment-day-dialog.js';
@@ -47,7 +46,7 @@ export function reportingContent(state){
  if(state.view==='overviewWork')return customerWorkContent(state);
  if(isFinanceReportPage(state.view))return financeReportContent(state);
  if(state.view==='payments')return calendarShell(state.user.role==='admin',state.data?.channels?.map(channel=>channel.name),state.data?.company,customerCan(state,'payments'));
- return state.view==='analytics'?analysisShell(state):healthShell(state);
+ return state.view==='analytics'?analysisShell(state):healthShell();
 }
 export function bindReporting(app,state,{navigate}={}){
  const root=app.querySelector('[data-reporting]');if(!root)return;
@@ -63,7 +62,6 @@ export function bindReporting(app,state,{navigate}={}){
  let upcomingPeriod='';
  const exportSelection={editing:false,excluded:new Set(),selectedMonths:[]};
  const valid=()=>root.isConnected&&sameWorkspace(state,token)&&state.view===view;
- const refreshUserHealth=bindPortalUserHealth(root.querySelector('[data-portal-user-health]'),valid);
  const canExportUpcoming=()=>customerCan(state,'payments');
  const exportUpcomingCurrent=()=>valid()&&canExportUpcoming();
  const reportWithVisibility=()=>({...report,sensitiveVisibility:customerSensitiveVisibility(state,report.sensitiveVisibility)});
@@ -171,7 +169,7 @@ export function bindReporting(app,state,{navigate}={}){
   catch(error){if(valid()){report=previous;paymentChannel=previous.channel||'all';display();toast(error.message);}}
   finally{changingPaymentChannel=false;}
  }
- root.reportRefresh=()=>{refreshUserHealth();if(!changingPaymentPeriod)return refresh();};
+ root.reportRefresh=()=>{if(!changingPaymentPeriod)return refresh();};
  root.pageRefresh=async()=>{if(busy)throw new Error(i18nT('Rapor dosyasının hazırlanmasını bekleyin.'));await refresh(true);};
  analysisForm?.addEventListener('submit',event=>{
   event.preventDefault();if(busy)return;
