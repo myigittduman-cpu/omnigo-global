@@ -19,49 +19,23 @@ function mountMenuDiagonal(topbar,title){
    return;
   }
   const menu=header.querySelector('#workspace-directory');
-  if(!menu||mobile.matches){
-   header.style.removeProperty('--menu-operation-extra');
+  if(!menu||mobile.matches||!wide.matches){
    delete header.dataset.menuDiagonal;
-   delete header.dataset.menuRules;
    return;
   }
-  const operations=menu.querySelector('[data-menu-group="operations"]');
-  if(wide.matches){
-   const frame=menu.getBoundingClientRect(),button=notification.getBoundingClientRect();
-   const firstLetter=initial.getBoundingClientRect(),rail=topbar.getBoundingClientRect();
-   if(!button.width||!firstLetter.width)return;
-   // Keep the edge to the left of the title for its entire height.
-   const descent=firstLetter.bottom-button.top;
-   const part=Math.min(1,Math.max(.1,(title.getBoundingClientRect().top-button.top)/descent));
-   const point=button.left+(firstLetter.left-6-button.left)/part;
-   header.style.setProperty('--menu-rail-width',rail.width+'px');
-   header.style.setProperty('--menu-edge-top-x',(button.left-frame.left)+'px');
-   header.style.setProperty('--menu-edge-top-y',(button.top-frame.top)+'px');
-   header.style.setProperty('--menu-edge-bottom-x',(point-frame.left)+'px');
-   header.style.setProperty('--menu-edge-bottom-y',(firstLetter.bottom-frame.top)+'px');
-   header.dataset.menuDiagonal='';
-   if(operations){
-    // Use the empty part of the diagonal without clipping the menu.
-    const depth=Math.min(1,Math.max(0,(operations.getBoundingClientRect().bottom-button.top)/descent));
-    const edge=button.left+(point-button.left)*depth;
-    header.style.setProperty('--menu-operation-extra',Math.max(0,edge-rail.left-10)+'px');
-   }
-  }else{
-   header.style.removeProperty('--menu-operation-extra');
-   delete header.dataset.menuDiagonal;
-  }
-  if(operations){
-   const grid=menu.querySelector('.workspace-directory-grid');
-   const scroll=operations.querySelector('.workspace-directory-scroll');
-   const last=operations.querySelector('.workspace-directory-links').lastElementChild;
-   const lane=scroll.getBoundingClientRect();
-   const end=Math.min(lane.right,last.getBoundingClientRect().right+scroll.scrollLeft);
-   header.style.setProperty('--menu-rule-width',(end-grid.getBoundingClientRect().left)+'px');
-   header.dataset.menuRules='';
-  }else{
-   header.style.removeProperty('--menu-operation-extra');
-   delete header.dataset.menuRules;
-  }
+  const frame=menu.getBoundingClientRect(),button=notification.getBoundingClientRect();
+  const firstLetter=initial.getBoundingClientRect(),rail=topbar.getBoundingClientRect();
+  if(!button.width||!firstLetter.width)return;
+  // Keep the edge to the left of the title for its entire height.
+  const descent=firstLetter.bottom-button.top;
+  const part=Math.min(1,Math.max(.1,(title.getBoundingClientRect().top-button.top)/descent));
+  const point=button.left+(firstLetter.left-6-button.left)/part;
+  header.style.setProperty('--menu-rail-width',rail.width+'px');
+  header.style.setProperty('--menu-edge-top-x',(button.left-frame.left)+'px');
+  header.style.setProperty('--menu-edge-top-y',(button.top-frame.top)+'px');
+  header.style.setProperty('--menu-edge-bottom-x',(point-frame.left)+'px');
+  header.style.setProperty('--menu-edge-bottom-y',(firstLetter.bottom-frame.top)+'px');
+  header.dataset.menuDiagonal='';
  };
  const observer=new ResizeObserver(measure);
  const menuObserver=new MutationObserver(measure);

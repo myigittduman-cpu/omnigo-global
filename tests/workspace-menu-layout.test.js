@@ -28,9 +28,10 @@ test('Her rol ve izin alt kümesi yalnız görünen menülerden düzen üretir',
   const visible=pages.filter((_,index)=>mask&(1<<index));
   const access={navigationLayout,pages:Object.fromEntries(pages.map(key=>[key,'shown'])),grants:Object.fromEntries(pages.map(key=>[key,{view:visible.includes(key),viewCancelledRecords:true}]))};
   const html=workspaceNavigation(names,{user:{role:'client'},data:{workspaceAccess:access}});
-  const adminMenu=workspaceNavigation(Object.fromEntries(visible.map(id=>[id,id])),{user:{role:'admin'},data:{workspaceAccess:access}});
-  for(const [menu,orderGroup] of [[html,'operations'],[adminMenu,'management']]){
-   assert.deepEqual([...menu.matchAll(/data-nav="([^"]+)"/g)].map(match=>match[1]).sort(),visible.slice().sort());
+  const adminPages=visible.map(id=>id==='inventory'?'stockCards':id);
+  const adminMenu=workspaceNavigation(Object.fromEntries(adminPages.map(id=>[id,id])),{user:{role:'admin'},data:{workspaceAccess:access}});
+  for(const [menu,orderGroup,expected] of [[html,'operations',visible],[adminMenu,'management',adminPages]]){
+   assert.deepEqual([...menu.matchAll(/data-nav="([^"]+)"/g)].map(match=>match[1]).sort(),expected.slice().sort());
    for(const [section] of menu.matchAll(/<section class="workspace-directory-group"[\s\S]*?<\/section>/g)){
     const slots=[...section.matchAll(/data-nav="([^"]+)" data-menu-row="(\d+)" data-menu-row-span="(\d+)" data-menu-column="(\d+)" data-menu-span="(\d+)"/g)];
     assert.ok(slots.length);
