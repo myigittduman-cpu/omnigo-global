@@ -14,13 +14,13 @@ final class MarketplaceProviderWrites
         return $connection&&is_int($data['connectionVersion']??null)&&$data['connectionVersion']===(int)$connection['version'];
     }
 
-    public static function gate(Database $db,int $company,string $provider):\Closure
+    public static function gate(Database $db,int $company,string $provider,int $minimumWriteInterval=0):\Closure
     {
-        return static function(int $deadline,bool $write,callable $send)use($db,$company,$provider){
+        return static function(int $deadline,bool $write,callable $send)use($db,$company,$provider,$minimumWriteInterval){
             $gate=new ProviderRequestGate($db);
             try{$token=$gate->acquire($company,$provider,$deadline);}
             catch(ProviderRequestDeferred $error){throw new MarketplaceStockFailure(retryable:true,retryAfter:max(5,$error->retryAt-time()));}
-            $cooldown=$write&&$provider==='koctas'?60:0;
+            $cooldown=$write?max($minimumWriteInterval,$provider==='koctas'?60:0):0;
             try{return $send();}
             catch(MarketplaceStockFailure $error){if($error->retryable)$cooldown=max($cooldown,$error->retryAfter);throw $error;}
             finally{$gate->release($company,$provider,$token,cooldown:$cooldown);}

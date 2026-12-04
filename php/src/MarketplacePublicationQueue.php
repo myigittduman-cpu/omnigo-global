@@ -5,10 +5,11 @@ namespace Omnigo;
 /** Durable per-store, per-channel, per-barcode requests. A timed-out POST is never replayed. */
 final class MarketplacePublicationQueue
 {
-    public const PROVIDERS=['trendyol','n11'];
+    public const PROVIDERS=['trendyol','n11','idefix','pttavm','pazarama'];
     private const TABLE='marketplace_publications';
     public function __construct(private Database $db,private ?\Closure $connection=null,private ?TrendyolListingPublication $gateway=null,
-        private ?N11ListingPublication $n11Gateway=null){}
+        private ?N11ListingPublication $n11Gateway=null,private ?IdefixListingPublication $idefixGateway=null,
+        private ?PttavmListingPublication $pttavmGateway=null,private ?PazaramaListingPublication $pazaramaGateway=null){}
 
     public static function install(Database $db):void
     {
@@ -31,12 +32,14 @@ final class MarketplacePublicationQueue
         $connection=$this->db->one('SELECT version FROM records WHERE company_id=? AND kind=?',[$company,'integration_'.$provider]);
         if(!$connection||empty($this->configuration($company,$provider)['enabled']))
             return 'Mağazanın doğrudan pazaryeri bağlantısı etkin değil.';
-        if($provider==='n11'){
-            $row=$this->db->one("SELECT payload FROM records WHERE company_id=? AND kind='n11_publication_access'",[$company]);
+        if($provider!=='trendyol'){
+            $row=$this->db->one('SELECT payload FROM records WHERE company_id=? AND kind=?',[$company,$provider.'_publication_access']);
             $approval=json_decode($row['payload']??'null',true);
             if(($approval['approved']??null)!==true||($approval['connectionVersion']??null)!==(int)$connection['version']||
-                ($approval['integrator']??null)!=='omnigo_dev')
-                return 'Bu mağazada omnigo_dev için n11 ilan gönderim yetkisi henüz doğrulanmadı.';
+                ($approval['integrator']??null)!=='omnigo_dev'||($provider!=='n11'&&($approval['stageVerified']??null)!==true))
+                return 'Bu mağazada omnigo_dev için '.CustomerMarketplaces::PROVIDERS[$provider].' ilan gönderim yetkisi henüz doğrulanmadı.';
+            if($provider==='idefix'&&!MarketplaceProviderWrites::idefixApproved($this->db,$company))
+                return 'İdefix’in eş zamanlı doğrudan bağlantı onayı bekleniyor.';
         }
         return null;
     }
@@ -59,10 +62,15 @@ final class MarketplacePublicationQueue
             if($content['variants'])throw new \DomainException('İlk canlı gönderim tek barkodlu ürünleri destekler.');
             $draft=array_column($content['listingDrafts'],null,'provider')[$provider]??null;
             if(!$draft)throw new \DomainException('Önce seçili pazaryerinin ilan taslağını kaydedin.');
-            $payload=$provider==='n11'
-                ?N11ListingPublication::payload($card,$draft,$input['preparingDay']??null,$input['images']??null)
-                :TrendyolListingPayload::fromDraft($card,$draft,$input['origin']??null,$input['images']??null);
-            $barcode=$payload['barcode'];
+            $images=$input['images']??null;
+            $payload=match($provider){
+                'n11'=>N11ListingPublication::payload($card,$draft,$input['preparingDay']??null,$images),
+                'idefix'=>IdefixListingPublication::payload($card,$draft,$input['preparingDay']??null,$images),
+                'pttavm'=>PttavmListingPublication::payload($card,$draft,$input['desi']??null,$images),
+                'pazarama'=>PazaramaListingPublication::payload($card,$draft,$input['desi']??null,$images),
+                'trendyol'=>TrendyolListingPayload::fromDraft($card,$draft,$input['origin']??null,$images),
+            };
+            $barcode=$card['barcode'];
             $existing=$this->db->one('SELECT product_key,provider,barcode,state,receipt FROM '.self::TABLE.' WHERE company_id=? AND provider=? AND barcode=?',[$company,$provider,$barcode]);
             $now=time();
             if($existing){
@@ -86,15 +94,18 @@ final class MarketplacePublicationQueue
         if(!$this->ready()||time()+4>=$deadline)return false;
         $now=time();
         $row=TransactionRetry::run($this->db,function()use($now){
-            $row=$this->db->one('SELECT * FROM '.self::TABLE." WHERE state IN ('queued','waiting','action_required','sending') AND due<=? ORDER BY due,created LIMIT 1".$this->db->lock(),[$now]);
-            if($row)$this->record($row,$row['state']==='queued'?'sending':$row['state'],$row['receipt'],$now+90);
+            $row=$this->db->one('SELECT * FROM '.self::TABLE." WHERE state IN ('queued','waiting','action_required','sending','stock_required','stock_sending','stock_waiting') AND due<=? ORDER BY due,created LIMIT 1".$this->db->lock(),[$now]);
+            if($row){
+                $lease=match($row['state']){'queued'=>'sending','stock_required'=>'stock_sending',default=>$row['state']};
+                $this->record($row,$lease,$row['receipt'],$now+90);
+            }
             return $row;
         });
         if(!$row)return false;
         $company=(int)$row['company_id'];$provider=$row['provider'];$barcode=$row['barcode'];$receipt=$row['receipt'];
-        $reviewing=in_array($row['state'],['waiting','action_required'],true);
-        if($row['state']==='sending'){
-            $this->record($row,'uncertain','',0);
+        $reviewing=in_array($row['state'],['waiting','action_required','stock_waiting'],true);
+        if(in_array($row['state'],['sending','stock_sending'],true)){
+            $this->record($row,'uncertain',$receipt,0);
             return true;
         }
         $state='rejected';$due=0;
@@ -103,22 +114,41 @@ final class MarketplacePublicationQueue
             if(!in_array($provider,self::PROVIDERS,true)||(int)($version['version']??-1)!==(int)$row['connection_version']||$this->connectionStatus($company,$provider)!==null)
                 throw new \DomainException('İlan gönderilirken mevcut bağlantı doğrulanamadı.');
             $config=$this->configuration($company,$provider);
-            $gateway=$provider==='n11'?($this->n11Gateway??new N11ListingPublication()):($this->gateway??new TrendyolListingPublication());
+            $gate=MarketplaceProviderWrites::gate($this->db,$company,$provider,$provider==='pazarama'?10:0);
+            $gateway=match($provider){
+                'n11'=>$this->n11Gateway??new N11ListingPublication(),
+                'idefix'=>$this->idefixGateway??new IdefixListingPublication(gate:$gate),
+                'pttavm'=>$this->pttavmGateway??new PttavmListingPublication(gate:$gate),
+                'pazarama'=>$this->pazaramaGateway??new PazaramaListingPublication(gate:$gate),
+                'trendyol'=>$this->gateway??new TrendyolListingPublication(),
+            };
+            if(in_array($provider,['idefix','pttavm','pazarama'],true))$config['_publicationApproved']=true;
             $payload=json_decode($row['payload'],true,32,JSON_THROW_ON_ERROR);
-            if($row['state']==='queued'){
+            if(in_array($row['state'],['queued','stock_required'],true)){
                 $actor=(int)$row['actor_id'];
                 $role=$this->db->one('SELECT role FROM users WHERE id=?',[$actor])['role']??null;
-                if($role!=='admin'||!(new Security($this->db,[]))->active($actor)||$now-(int)$row['created']>1800)
+                $limit=$row['state']==='queued'?1800:82800;
+                if($role!=='admin'||!(new Security($this->db,[]))->active($actor)||$now-(int)$row['created']>$limit)
                     throw new \DomainException('İlanı gönderen hesap veya işlem süresi doğrulanamadı.');
                 (new CustomerPermissions($this->db,$company))->require(['id'=>$actor,'role'=>$role],'inventory');
                 (new InventoryVisibility($this->db))->requireVisible($company,$row['product_key']);
-                $receipt=$gateway->submit($config,$payload,$deadline);
-                $state='waiting';$due=$now+60;
+                if($row['state']==='stock_required'&&$gateway instanceof IdefixListingPublication){
+                    $stockReceipt=$gateway->submitStock($config,$receipt,$payload,$deadline);
+                    $state=$stockReceipt===null?'approved':'stock_waiting';
+                    $receipt=$stockReceipt??$receipt;
+                }else{
+                    $receipt=$gateway->submit($config,$payload,$deadline);
+                    $state='waiting';
+                }
+                $due=$state==='approved'?0:$now+60;
             }else{
-                $state=$gateway instanceof N11ListingPublication
-                    ?$gateway->review($config,$receipt,$barcode,$deadline,$payload)
-                    :$gateway->review($config,$receipt,$barcode,$deadline);
-                if(in_array($state,['waiting','action_required'],true))$due=$now+180;
+                $state=match(true){
+                    $gateway instanceof IdefixListingPublication&&$row['state']==='stock_waiting'=>$gateway->reviewStock($config,$receipt,$payload,$deadline),
+                    $gateway instanceof TrendyolListingPublication=>$gateway->review($config,$receipt,$barcode,$deadline),
+                    default=>$gateway->review($config,$receipt,$barcode,$deadline,$payload),
+                };
+                if(in_array($state,['waiting','action_required','stock_waiting'],true))$due=$now+180;
+                if($state==='stock_required')$due=$now+10;
             }
         }catch(MarketplaceStockFailure $failure){
             if($failure->uncertain)$state='uncertain';
@@ -129,7 +159,7 @@ final class MarketplacePublicationQueue
             if($reviewing)$state='uncertain';
             error_log('Omnigo ilan aktarımı: '.get_class($failure));
         }
-        if($state==='waiting'&&$now-(int)$row['created']>82800){$state='uncertain';$due=0;}
+        if(in_array($state,['waiting','stock_waiting'],true)&&$now-(int)$row['created']>82800){$state='uncertain';$due=0;}
         if($state==='action_required'&&$now-(int)$row['created']>82800)$due=PHP_INT_MAX;
         $this->record($row,$state,$receipt,$due);
         return true;

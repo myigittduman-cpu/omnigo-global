@@ -28,7 +28,14 @@ function errorAndStatus(){
 }
 function draftForm(channel,draft,locked){
  const value=(key,fallback='')=>draft?.[key]??fallback;
- const publication=['trendyol','n11'].includes(channel.id)&&!locked;
+ const publicationFields={
+  trendyol:'<label>Menşe ülke kodu<input name="origin" maxlength="2" pattern="[A-Za-z]{2}" required></label>',
+  n11:'<label>Kargoya hazırlık süresi (gün)<input name="preparingDay" type="number" min="0" max="30" step="1" required></label>',
+  idefix:'<label>Kargoya hazırlık süresi (gün)<input name="preparingDay" type="number" min="0" max="30" step="1" required></label>',
+  pttavm:'<label>Paket desisi<input name="desi" type="number" min="0" max="300" step="0.01" required></label>',
+  pazarama:'<label>Paket desisi<input name="desi" type="number" min="1" max="300" step="1" required></label>'
+ };
+ const publication=Object.hasOwn(publicationFields,channel.id)&&!locked;
  const imageHelpId='publication-images-help-'+channel.id;
  const labels={categoryId:'Pazaryeri kategori kodu',brandId:'Pazaryeri marka kodu',shippingTemplate:'Teslimat şablonu'};
  return `<details class="product-channel-draft">
@@ -56,7 +63,7 @@ function draftForm(channel,draft,locked){
    <p class="form-help">Taslağı kaydedip pazaryerine gönderin. Onay durumu burada güncellenir.</p>
    <p role="status" data-publication-status></p>
    <div class="manual-field-grid product-publication-fields">
-    ${channel.id==='trendyol'?'<label>Menşe ülke kodu<input name="origin" maxlength="2" pattern="[A-Za-z]{2}" required></label>':'<label>Kargoya hazırlık süresi (gün)<input name="preparingDay" type="number" min="0" max="30" step="1" required></label>'}
+    ${publicationFields[channel.id]}
     <label>Herkese açık görsel adresleri<textarea name="images" rows="3" maxlength="16500" required aria-describedby="${imageHelpId}"></textarea><small id="${imageHelpId}">Her satıra bir HTTPS adresi yazın.</small></label>
    </div><div class="product-editor-actions"><button type="submit" class="btn primary" disabled>İlanı gönder</button></div></fieldset>
   </form>`:''}</div></details>`;

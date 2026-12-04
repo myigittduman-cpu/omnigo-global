@@ -124,7 +124,7 @@ final class PazaramaStockGateway implements MarketplaceStockGateway
         return $page;
     }
 
-    private function connection(array $configuration,int $deadline):array
+    public function connection(array $configuration,int $deadline):array
     {
         if(empty($configuration['enabled']))throw new \DomainException('Pazarama bağlantısı kapalı.');
         $credentials=PazaramaCredentials::fromArray($configuration);

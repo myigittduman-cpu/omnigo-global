@@ -7,7 +7,10 @@ const labels={
  waiting:'İstek alındı. Pazaryeri onayı bekleniyor.',
  approved:'Pazaryerinde ürün onayı doğrulandı.',
  rejected:'İlan gönderilemedi veya pazaryeri başvuruyu reddetti.',
- action_required:'n11 katalog eşleşmesi için satıcı onayı gerekiyor.',
+ action_required:'Pazaryeri katalog eşleşmesi için satıcı onayı gerekiyor.',
+ stock_required:'Katalog onaylandı. Stok ve fiyat gönderim sırasına alındı.',
+ stock_sending:'Stok ve fiyat gönderiliyor.',
+ stock_waiting:'İdefix stok ve fiyat sonucu doğrulanıyor.',
  uncertain:'Sonuç doğrulanamadı. Aynı barkod tekrar gönderilmeyecek.'
 };
 export function mountMarketplacePublication(details,{company,item,channel,current,signal,version}){
@@ -21,7 +24,7 @@ export function mountMarketplacePublication(details,{company,item,channel,curren
   status.textContent=labels[job.state]||'İlan durumu okunuyor.';
   if(job.receipt)status.textContent+=' İşlem no: '+job.receipt;
   button.disabled=!(channel.id==='n11'&&job.state==='rejected'&&connected);
-  if(['queued','sending','waiting','action_required'].includes(job.state)){
+  if(['queued','sending','waiting','action_required','stock_required','stock_sending','stock_waiting'].includes(job.state)){
    stop();
    timer=setTimeout(()=>void refresh(),job.state==='action_required'?60000:12000);
   }
@@ -41,9 +44,9 @@ export function mountMarketplacePublication(details,{company,item,channel,curren
   const input=new FormData(form);
   const images=input.get('images').split(/\r?\n/).map(value=>value.trim()).filter(Boolean);
   const savedVersion=version();
-  const channelFields=channel.id==='trendyol'
-   ?{origin:input.get('origin').trim().toUpperCase()}
-   :{preparingDay:Number(input.get('preparingDay'))};
+  const channelFields=Object.fromEntries(['origin','preparingDay','desi'].filter(name=>input.has(name)).map(name=>[
+   name,name==='origin'?input.get(name).trim().toUpperCase():Number(input.get(name))
+  ]));
   button.disabled=true;
   const confirm=await confirmAction(`Kaydedilmiş ilan taslağını seçili mağazanın ${channel.label} hesabına göndermek istiyor musunuz?`,{scope:item.title});
   if(!current())return false;
