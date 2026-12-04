@@ -1,4 +1,5 @@
 import {html,t} from './i18n.js';
+import {esc} from './ui.js';
 import {customerOrderOptions} from './customer-order-notifications.js';
 import {sectionAllowsRole,sectionHasStoreRole} from './customer-section-audience.js';
 if(typeof document!=='undefined'&&!document.querySelector('link[data-notification-audiences]')){
@@ -73,13 +74,32 @@ function notificationSetting(configuration,key,audience){
   </span></label>`;
 }
 
-export function customerNotificationSettings(configuration){
+export function customerNotificationSettings(configuration,{accounts=[],selected={}}={}){
  configuration.notificationAudiences??={admin:{...configuration.notifications},client:{...configuration.notifications}};
  return html`<section class="permission-notification-settings" aria-label="Uygulama bildirimleri">
-  <p class="form-help">İki grubun bildirim tercihleri ayrı kaydedilir. Yalnız Omnigo yöneticileri değiştirebilir. Bildirimler mevcut sayfa ve işlem yetkilerine göre iletilir.</p>
-  <div class="permission-notification-audiences">${[['admin','Omnigo Yöneticileri'],['client','Mağaza Kullanıcıları']].map(([audience,title])=>html`<section aria-label="${t(title)}"><h4>${t(title)}</h4>
+  <p class="form-help">Grup varsayılanını veya bir kullanıcıyı seçin. Kişiye özel tercihler, kullanıcının mevcut sayfa ve işlem yetkileri içinde uygulanır.</p>
+  <div class="permission-notification-audiences">${[['admin','Omnigo Yöneticileri'],['client','Mağaza Kullanıcıları']].map(([audience,title])=>html`<section aria-label="${t(title)}"><h4>${t(title)} bildirimleri</h4>
+   ${recipientSelector(accounts,audience,selected[audience])}
    ${groups.map(([label,keys])=>[label,keys.filter(key=>audience==='admin'?!customerOnly(key):customerOnly(key)||['payments','support'].includes(key))]).filter(([,keys])=>keys.length).map(([label,keys])=>html`<fieldset class="permission-card permission-notification-area">
-    <legend>${t(label)}</legend><div class="permission-notification-grid">${keys.map(key=>notificationSetting(configuration,key,audience)).join('')}</div>
+    <legend>${t(label)}</legend><div class="permission-notification-grid">${keys.map(key=>selected[audience]?recipientSetting(configuration,key,selected[audience]):notificationSetting(configuration,key,audience)).join('')}</div>
    </fieldset>`).join('')}</section>`).join('')}</div>
  </section>`;
+}
+
+function recipientSelector(accounts,audience,selected){
+ const rows=accounts.filter(account=>account.role===audience);
+ return html`<label class="settings-field"><span>Bildirim alıcısı</span>
+  <select data-notification-recipient-select="${audience}"><option value="">Grup varsayılanları</option>
+   ${rows.map(({id,name})=>html`<option value="${Number(id)}" ${String(id)===selected?'selected':''}>${esc(name)}</option>`).join('')}
+  </select></label>`;
+}
+
+function recipientSetting(configuration,key,account){
+ const [label,,help]=notificationOptions[key],value=configuration.notificationRecipients?.[account]?.[key];
+ return html`<label class="settings-field"><span>${esc(t(label))}</span>
+  <select data-recipient-event="${esc(key)}" data-notification-account="${Number(account)}">
+   <option value="" ${value===undefined?'selected':''}>Grup ayarını kullan</option>
+   <option value="true" ${value===true?'selected':''}>Bildirim al</option>
+   <option value="false" ${value===false?'selected':''}>Bildirim alma</option>
+  </select><small class="permission-help">${esc(t(help))}</small></label>`;
 }

@@ -8,7 +8,7 @@ final class NotificationResumePolicy
     private static function enabled(array $profile,array $user,string $key):bool
     {
         $policy=$profile['workspacePolicy']??[];$role=$user['role'];
-        $settings=CustomerNotificationPolicy::audiences($policy)[$role==='admin'?'admin':'client'];
+        $settings=CustomerNotificationRecipients::effective($policy,$user);
         if(($settings[$key]??CustomerNotificationPolicy::DEFAULTS[$key])!==true)return false;
         $group=CustomerNotificationPolicy::eventGroup($key);
         if(($settings[$group]??CustomerNotificationPolicy::DEFAULTS[$group])!==true)return false;

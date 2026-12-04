@@ -73,4 +73,18 @@ $saved['notificationAudiences']['client']['support']=true;
 $reopened=(new \Omnigo\CustomerPermissions($db,1))->configuration(false);
 $assert($reopened['notificationAudiences']['admin']['support']&&$reopened['notificationAudiences']['client']['support'],'İki grup kaydedilip yeniden okunduğunda tercihler korunur.');
 try{(new \Omnigo\CustomerPermissions($db,1))->save($client,['version'=>$reopened['version'],'notificationAudiences'=>$audiences,'userChanges'=>[]]);throw new RuntimeException('Mağaza kullanıcısı bildirim tercihlerini değiştirdi.');}catch(\Omnigo\HttpError $e){$assert($e->getCode()===403,'Mağaza kullanıcısının değiştirmesi sunucuda engellenir.');}
+
+$permissions=new \Omnigo\CustomerPermissions($db,1);
+$db->run("INSERT INTO users VALUES(3,'other@example.test','Diğer mağaza','x','client',2)");
+$before=$permissions->configuration(false);
+$permissions->save($admin,['version'=>$before['version'],'notificationRecipients'=>[2=>['support'=>false]],'userChanges'=>[]]);
+$permissions=new \Omnigo\CustomerPermissions($db,1);
+$after=$permissions->configuration(false);
+$assert($after['notificationRecipients']->{2}['support']===false,'Kişisel tercih saklanır.');
+$assert($after['notificationAudiences']===$before['notificationAudiences']&&(array)$after['users']===(array)$before['users'],'Grup ve kullanıcı yetkileri korunur.');
+$assert((new CustomerNotificationPolicy($db,$admin,1))->enabled('support')&&!(new CustomerNotificationPolicy($db,$client,1))->enabled('support'),'Mağaza hesabının kişisel seçimi gruptan önce uygulanır.');
+try{
+    $permissions->save($admin,['version'=>$after['version'],'notificationRecipients'=>[3=>['support'=>false]],'userChanges'=>[]]);
+    throw new RuntimeException('Başka mağaza alıcısı kabul edildi.');
+}catch(\Omnigo\HttpError $e){$assert($e->getCode()===400,'Başka mağazanın bildirim tercihi değiştirilemez.');}
 echo "Bildirim grupları, bağımsız alıcı tercihleri, kayıt, yetki ve teslim sınırı doğrulandı.\n";

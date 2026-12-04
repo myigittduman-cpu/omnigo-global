@@ -30,6 +30,8 @@ export function mutationPrompt(path,method,data={}){
  if(method==='DELETE')return i18nT('Bu kaydı silmek istediğinizden emin misiniz?');
  if(route.endsWith('/delete'))return i18nT('Bu kaydı silmek istediğinizden emin misiniz?');
  if(route.endsWith('/restore')||route.endsWith('/undo'))return i18nT('Bu işlemi geri almak istiyor musunuz?');
+ if(route==='/shipments'&&method==='POST')return i18nT('Yeni sevkiyat kaydı oluşturulsun mu? Yetkili alıcılara bildirim gidebilir.');
+ if(/^\/shipments\/\d+\/details$/.test(route)&&method==='PUT')return i18nT('Sevkiyat bilgileri kaydedilsin mi? Yetkili alıcılara bildirim gidebilir.');
  if(/\/shipments\/\d+$/.test(route)&&method==='PUT'&&data.field!=='rowStatus')return i18nT('Bu siparişin seçtiğiniz bilgisini değiştirmek istiyor musunuz?');
  if(route==='/notifications/read-all')return i18nT('Listelenen bildirimleri okundu olarak işaretlemek istiyor musunuz?');
  if(/^\/integrations\/[a-z0-9]+$/.test(route))return data.action==='retry'?i18nT('Bağlantı kontrolünü yeniden sıraya almak istiyor musunuz? Pazaryerinin bekleme süreleri korunur.'):i18nT('API bilgilerini kaydedip bu müşteri için otomatik aktarımı başlatmak istiyor musunuz?');
@@ -38,7 +40,7 @@ export function mutationPrompt(path,method,data={}){
  if(route==='/management/logo'||route==='/management/setup/logo')return i18nT('Müşteri logosunu güncellemek istiyor musunuz? Değişiklik İş Ortağım’a da yansır.');
  if(/^\/orders\/-?\d+\/documents\/(invoice|delivery)$/.test(route))return method==='DELETE'?i18nT('Bu sipariş belgesini silmek istediğinizden emin misiniz?'):i18nT('Belgeyi kaydetmek istiyor musunuz? Daha önce yüklenmiş belge varsa yeni dosya onun yerine geçer.');
  if(route==='/management/permissions-bulk')return i18nT('Seçilen hesapların mevcut yetkileri değişecek. Uygulansın mı?')+'\n'+(data.targetNames||[]).join(', ')+'\n'+i18nT(data.includeSettings?'Bölüm, şehir ve bildirim ayarları da değişecek.':'Yalnız seçilen bölümlerin işlem yetkileri değişecek.');
- if(route==='/management/permissions')return (data.targetName?i18nT('Müşteri')+': '+data.targetName+'\n':'')+i18nT('Değişiklikleri kaydetmek istiyor musunuz? Bölümler, şehirler ve kullanıcı yetkileri yalnız seçili müşteriye uygulanır.');
+ if(route==='/management/permissions')return (data.targetName?i18nT('Müşteri')+': '+data.targetName+'\n':'')+i18nT(data.notificationRules?'Bildirim kurallarını kaydetmek istiyor musunuz? Grup ve kullanıcı tercihleri seçili mağazada uygulanır.':'Değişiklikleri kaydetmek istiyor musunuz? Bölümler, şehirler ve kullanıcı yetkileri yalnız seçili müşteriye uygulanır.');
  if(route==='/management/new-records'&&method==='POST')return i18nT('Bu mağazanın yeni pazaryeri kayıtları alınsın mı?');
  if(route==='/management/menu-labels'&&method==='PUT')return i18nT(data.scope==='global'?'Değiştirdiğiniz menü adları tüm mağazalarda güncellensin mi?':data.scope==='user'?'Menü adları yalnız seçili kullanıcı için güncellensin mi?':'Menü adları seçili mağazanın yetkili kullanıcıları için güncellensin mi?');
  if(/^\/management\/users\/\d+\/password$/.test(route))return i18nT('Bu kullanıcının şifresi değiştirilsin mi? Açık oturumları kapanacak.');

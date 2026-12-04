@@ -32,7 +32,7 @@ export function bindPermissionTabs(form,{canSelect,onSelect},initialTab='account
  };
  const controls=new Map();
  const scroll=new Map();
- let active=initialTab==='sections'?'sections':null,selecting=false,queued=null,query='';
+ let active=nodes[initialTab]?initialTab:null,selecting=false,queued=null,query='';
  for(const [key,label,symbol,description] of definitions){
   if(key==='scope'&&!scope)continue;
   const button=document.createElement('button');

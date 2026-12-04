@@ -10,6 +10,7 @@ export function choosePurchasePriceScope(item,current){
  const description=[item.sku,item.title].filter(Boolean).join(' · ');
  dialog.innerHTML=html`<h2>Geçmiş siparişler için uygulansın mı?</h2>
   ${description?html`<p class="form-help">${esc(description)}</p>`:''}
+  <p class="form-help">Alış fiyatı değiştiğinde bildirim tercihi açık yetkili kullanıcılara bildirim gidebilir.</p>
   <div class="inventory-price-scope-choices">
    <button type="button" class="btn" data-price-scope="past">Evet, geçmiş siparişlere de uygula</button>
    <button type="button" class="btn" data-price-scope="future">Hayır, şimdi ve sonrasına uygula</button>

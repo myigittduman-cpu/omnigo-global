@@ -21,14 +21,14 @@ test('Ürün, sayfa ve menü sırası değişirken metin biçimi kendi satırın
  replaceWebsiteRows(site,'catalog',[b,a]);assert.deepEqual(site.richText['catalog.0.title'],['B biçimi']);assert.deepEqual(site.richText['catalog.1.title'],['A biçimi']);
  replaceWebsiteRows(site,'catalog',[a]);assert.deepEqual(site.richText['catalog.0.title'],['A biçimi']);assert.equal('catalog.1.title' in site.richText,false);assert.deepEqual(site.richText.brand,['Marka']);
 });
-test('Müşteri site modülünü yalnız sunucunun açtığı hesap bağlamında görür',()=>{
- for(const role of ['admin','client']){assert.equal(customerCan({user:{role},data:{websiteBuilder:true}},'storefront'),true);assert.equal(customerCan({user:{role},data:{websiteBuilder:false}},'storefront'),false);}
+test('Site ekranı editör yetkisi olmadan görüntülenir',()=>{
+ for(const role of ['admin','client']){assert.equal(customerCan({user:{role},data:{websiteBuilder:true}},'storefront'),true);assert.equal(customerCan({user:{role},data:{websiteBuilder:false}},'storefront'),true);}
 });
-test('Müşteri üst menüsünde site oluşturucu yalnız sunucu açtığında görünür',()=>{
+test('E-Ticaret Sitesi menüsü yayın ayarlarından bağımsız görünür',()=>{
  const names={overview:'Genel Bakış',storefront:'E-Ticaret Sitesi'};
  for(const enabled of [true,false]){
-  const html=workspaceNavigation(names,{user:{role:'client'},view:'overview',data:{websiteBuilder:enabled,workspaceAccess:{interfacePreset:'customer-standard',pages:{overview:'shown'},grants:{overview:{view:true}}}}});
-  assert.equal(html.includes('data-nav="storefront"'),enabled);
+  const html=workspaceNavigation(names,{user:{role:'client'},view:'overview',data:{websiteBuilder:enabled,workspaceAccess:{interfacePreset:'customer-standard',pages:{overview:'shown',storefront:'hidden'},grants:{overview:{view:true}}}}});
+  assert.equal(html.includes('data-nav="storefront"'),true);
  }
 });
 

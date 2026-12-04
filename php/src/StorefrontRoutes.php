@@ -8,6 +8,7 @@ final class StorefrontRoutes
     public function handle(string $path,string $method,array $user):void
     {
         if(!in_array($path,['/api/storefront','/api/storefront/products','/api/storefront/test-orders','/api/storefront/media','/api/storefront/frame'],true))return;
+        WebsitePortalAvailability::requireManagement();
         Security::admin($user);$company=$this->security->company($user,$_GET['company']??null);
         StorefrontPilot::require($this->db,$user,$company);$site=new StorefrontSite($this->db);
         if($path==='/api/storefront/frame'&&$method==='GET'){

@@ -57,9 +57,9 @@ function permissionChanges(configuration,baseline,roleResets=new Set()){
  return {...storeChanges,userChanges,roleChanges,roleResets:[...roleResets].map(Number),applyDefaultsToNewAccounts:usesStoreDefaultsForNewAccounts===true};
 }
 
-export async function customerPermissions(state,onSave,{selectedUser='',companyId=null,onBack=null,onAccountUpdated,setupReturn,screen=null}={}){
+export async function customerPermissions(state,onSave,{selectedUser='',companyId=null,onBack=null,onAccountUpdated,setupReturn,screen=null,initialTab='accounts'}={}){
  if(state.user?.role!=='admin')return;
- const openStore=id=>customerPermissions(state,onSave,{companyId:id,onAccountUpdated,screen});
+ const openStore=id=>customerPermissions(state,onSave,{companyId:id,onAccountUpdated,screen,initialTab});
  if(!companyId)return choosePermissionStore(state,openStore);
  const company=state.companies.find(item=>Number(item.id)===Number(companyId));
  if(!company)return;
@@ -74,6 +74,10 @@ export async function customerPermissions(state,onSave,{selectedUser='',companyI
   let captionRequest=0;const captionEvents=new AbortController();
   let userId=accounts.has(String(selectedUser))?String(selectedUser):'',busy=false,pending=null,dialog,form,management,changed=false;
   const roleResets=new Set();
+  const selectedRecipients={admin:'',client:''};
+  const paintNotifications=()=>{
+   form.querySelector('[data-notification-settings]').innerHTML=customerNotificationSettings(configuration,{accounts:data.notificationAccounts,selected:selectedRecipients});
+  };
   const current=()=>dialog?.open&&form?.isConnected&&dialog.contains(form)&&state.user?.role==='admin'&&sameWorkspace(state,token);
   const dirty=()=>roleResets.size>0||JSON.stringify(configuration)!==baseline;
   const unload=event=>{if(current()&&(dirty()||busy)){event.preventDefault();event.returnValue='';}};
@@ -106,7 +110,7 @@ export async function customerPermissions(state,onSave,{selectedUser='',companyI
   bindPermissionStore(dialog,state,companyId,{blocked:()=>busy||management.switching(),onSelect:openStore});
   const tabs=bindPermissionTabs(form,{...management,onSelect(key,panel,ready){
    management.onSelect(key,panel,ready);
-  }},selectedUser||onBack?'sections':'accounts');
+  }},selectedUser||onBack?'sections':initialTab);
   if(setupReturn)addDialogBack(dialog,setupReturn,'Müşteri Kurulumuna dön');
 
   const dialogBody=dialog.querySelector('.dialog-body');
@@ -201,7 +205,7 @@ export async function customerPermissions(state,onSave,{selectedUser='',companyI
    form.querySelector('[data-permission-status]').textContent=dirty()?t('Kaydedilmemiş değişiklikler var.'):t('Kaydedilmiş ayarlar gösteriliyor.');
   }
   function paint(){
-   form.querySelector('[data-notification-settings]').innerHTML=customerNotificationSettings(configuration);
+   paintNotifications();
    form.querySelector('[data-city-settings]').innerHTML=customerCitySettings(configuration.cities);
    form.querySelector('[data-inventory-model-settings]').innerHTML=inventoryModeChoices(configuration);
    form.querySelector('[data-permission-sections]').innerHTML=permissionSections(data.catalog,configuration,{includeInventoryMode:false,state:permissionLabelState()});
@@ -240,7 +244,7 @@ export async function customerPermissions(state,onSave,{selectedUser='',companyI
    controls.forEach(([el])=>el.disabled=true);
    try{
     const outgoing=permissionChanges(configuration,JSON.parse(baseline),roleResets);
-    await confirmMutation(endpoint,'PUT',{targetName:company.name});
+    await confirmMutation(endpoint,'PUT',{targetName:company.name,notificationRules:!!(outgoing.notificationRecipients||outgoing.notificationAudiences)});
     if(!current())return false;
     const result=await api(endpoint,'PUT',outgoing,{confirmed:true});
     if(!current())return false;
@@ -259,6 +263,20 @@ export async function customerPermissions(state,onSave,{selectedUser='',companyI
     updateStatus();
     return;
    }
+   if(input.dataset.notificationRecipientSelect){
+    selectedRecipients[input.dataset.notificationRecipientSelect]=input.value;
+    paintNotifications();
+    form.querySelector('[data-notification-recipient-select="'+input.dataset.notificationRecipientSelect+'"]')?.focus();
+    return;
+   }
+   if(input.dataset.recipientEvent){
+    const account=input.dataset.notificationAccount,key=input.dataset.recipientEvent;
+    configuration.notificationRecipients??={};
+    if(input.value===''){
+     delete configuration.notificationRecipients[account]?.[key];
+     if(!Object.keys(configuration.notificationRecipients[account]??{}).length)delete configuration.notificationRecipients[account];
+    }else (configuration.notificationRecipients[account]??={})[key]=input.value==='true';
+   }
    if(input.dataset.customerNotification){
     const audience=input.dataset.notificationAudience;
     if(audience)configuration.notificationAudiences[audience][input.dataset.customerNotification]=input.checked;
@@ -275,7 +293,7 @@ export async function customerPermissions(state,onSave,{selectedUser='',companyI
     const page=input.dataset.section;
     configuration.pages[page]=input.value;
     if(sectionAllowsRole(page,input.value,'store_manager'))configuration.defaults[page].view=true;
-    form.querySelector('[data-notification-settings]').innerHTML=customerNotificationSettings(configuration);
+    paintNotifications();
     paintMatrix();
    }
    if(input.dataset.permission&&userId){

@@ -63,7 +63,8 @@ final class CustomerPermissions
             ...($includeNewRoleDefaults?$this->newRoleConfiguration($defaultGrants):[]),
             'usesStoreDefaultsForNewAccounts'=>!empty($policy['useStoreDefaultsForNewAccounts']),
             'setupOptions'=>$selection,'cityProductsAvailable'=>$this->cityProductsAvailable,
-            'notificationAudiences'=>CustomerNotificationPolicy::audiences($policy)];
+            'notificationAudiences'=>CustomerNotificationPolicy::audiences($policy),
+            'notificationRecipients'=>(object)($policy['notificationRecipients']??[])];
     }
 
     private function newRoleConfiguration(array $defaults): array
@@ -115,7 +116,7 @@ final class CustomerPermissions
                 $grants['returns']=array_fill_keys(array_keys($grants['returns']),false);
             }
         }
-        return ['version'=>$this->version,'pages'=>$pages,'grants'=>$grants,'notifications'=>CustomerNotificationPolicy::audiences($config)[($user['role']??'')==='admin'?'admin':'client'],
+        return ['version'=>$this->version,'pages'=>$pages,'grants'=>$grants,'notifications'=>CustomerNotificationRecipients::effective($config,$user),
             ...($config['setupOptions']===null?[]:['setupOptions'=>$config['setupOptions']]),
             ...($user['role']==='client'?[
                 'navigationLayout'=>CustomerNavigationLayout::effective($config['navigationLayouts']->{$id}??null,$storeRole),
@@ -228,6 +229,9 @@ final class CustomerPermissions
                 if($old===$previousNotifications[$key]&&$policy['notificationAudiences'][$audience][$key]===$old)$policy['notificationAudiences'][$audience][$key]=$value;
             }
         }
+        if(array_key_exists('notificationRecipients',$data)){
+            $policy['notificationRecipients']=CustomerNotificationRecipients::validate($this->db,$this->company,$data['notificationRecipients'],$previous['notificationRecipients']);
+        }elseif((array)$previous['notificationRecipients'])$policy['notificationRecipients']=$previous['notificationRecipients'];
         if($useStoreDefaults)$policy['useStoreDefaultsForNewAccounts']=true;
         (new MarketplaceStockPolicy($this->db))->validate($this->company,$policy['inventory']);
         $policy['defaults']=InventoryModelPermissions::apply($policy['defaults'],$policy['inventory']['mode']);

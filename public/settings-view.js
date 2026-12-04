@@ -8,7 +8,7 @@ import {shipmentLayoutFor,shipmentLayouts} from './shipment-layout.js';
 import {themeFor,themeLabels} from './user-preferences.js';
 import {menuStyles,menuStyleFor} from './menu-appearance.js';
 export const settingsSections={account:['Hesap','Güvenlik, gizlilik ve hesap işlemleri'],sessions:['Açık oturumlar','Cihazlar ve oturum güvenliği'],tables:['Tablo düzenleri','Mağazaya göre ortak tablo görünümü'],theme:['Tema','Uygulamanın ortak renk ve menü tasarımı'],language:['Dil','Türkçe, İngilizce ve Almanca']};
-const settingsIcons={account:'customers',sessions:'connections',tables:'reports',theme:'overview',language:'channels',transfers:'arrow',health:'analytics',management:'tasks',history:'reports'};
+const settingsIcons={account:'customers',sessions:'connections',tables:'reports',theme:'overview',language:'channels',notificationRules:'notifications',transfers:'arrow',health:'analytics',management:'tasks',history:'reports'};
 export function settingsCards(categories){
  return i18nHtml`<div class="customer-action-grid settings-card-grid">${Object.entries(categories).map(([id,[label,help]])=>i18nHtml`<button type="button" class="customer-action" data-settings-section="${id}"><span class="customer-action-icon">${icon(settingsIcons[id])}</span><strong>${i18nT(label,id==='account'?'account':undefined)}</strong><span>${i18nT(help)}</span></button>`).join('')}</div>`;
 }

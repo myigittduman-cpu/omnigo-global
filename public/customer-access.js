@@ -13,11 +13,13 @@ export function pendingWorkTargets(state){
   customerPageVisible(state,page)&&(page==='deliveries'||(customerCan(state,page,'documents')&&customerCan(state,page,'upload'))));
 }
 
+export const workspacePageRetired=page=>['tasks','reports'].includes(page);
+
 /** Mirrors the server policy for presentation; server checks remain authoritative. */
 export function customerCan(state,page,action='view'){
- if(page==='storefront')return action==='view'&&(state.data?.websiteBuilder===true||state.user?.role==='admin'&&state.data?.storefrontPilot===true);
+ if(page==='storefront')return action==='view'&&['admin','client'].includes(state.user?.role);
  if(page==='stockCards')return action==='view'&&state.user?.role==='admin'&&customerPageVisible(state,'inventory');
- if(page==='orderMessages')return false;
+ if(page==='orderMessages'||workspacePageRetired(page))return false;
  if(isCustomPageView(page)||page==='customPages')return action==='view'&&(page==='customPages'?customPageItems(state).length>0:Boolean(customPageForView(state,page)));
  if(page===marketplaceStockPage)return action==='view'&&canUseMarketplaceStockPilot(state);
  if(page==='orders'&&action==='view'&&state.user?.role==='admin'&&Number(state.company)>0)return true;
@@ -56,6 +58,7 @@ export function customerCan(state,page,action='view'){
  return page==='support'||action==='export'&&['analytics','reports'].includes(page);
 }
 export function customerPageVisible(state,page){
+ if(page==='storefront')return customerCan(state,page);
  if(page==='orders'&&state.user?.role==='admin'&&Number(state.company)>0)return true;
  if(isFinanceReportPage(page))return customerCan(state,page);
  if(page==='overviewWork'&&state.user?.role==='admin')return true;

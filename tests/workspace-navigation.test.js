@@ -8,7 +8,7 @@ const ids=html=>[...html.matchAll(/data-nav="([^"]+)"/g)].map(m=>m[1]);
 
 test('Müşteri menüsü kendi teslimat listesine ve sevkiyatına erişir; yönetici araçları kapalıdır',()=>{
  const html=workspaceNavigation(names,{user:{id:2,role:'client'},view:'shipments'});
- assert.deepEqual(ids(html),['tasks','deliveries','shipments','analytics','payments','channels','reports','support']);
+ assert.deepEqual(ids(html),['deliveries','shipments','analytics','payments','channels','support']);
  assert.doesNotMatch(html,/data-edit-navigation|<details|data-nav="(?:overview|customers|orders|connections|inbox|unexpected)"/);
  assert.match(html,/data-nav="shipments"[^>]*aria-current="page"/);
  const clientNames=Object.fromEntries(Object.entries(names).filter(([id])=>ids(html).includes(id)));
@@ -17,17 +17,17 @@ test('Müşteri menüsü kendi teslimat listesine ve sevkiyatına erişir; yöne
  assert.match(portalNavigation(clientNames,{user:{id:2,role:'client'},view:'shipments'}),/data-nav="deliveries"/);
 });
 test('Yönetici menüsü ortak sırayı kullanır; eski düzenleme düğmesi gösterilmez',()=>{
- const html=workspaceNavigation(names,{user:{id:1,role:'admin'},view:'reports'});
- assert.equal(ids(html).length,11);assert.equal(new Set(ids(html)).size,11);
+ const html=workspaceNavigation(names,{user:{id:1,role:'admin'},view:'analytics'});
+ assert.equal(ids(html).length,9);assert.equal(new Set(ids(html)).size,9);
  assert.ok(ids(html).includes('overview'));assert.ok(!ids(html).includes('channels'));
- for(const id of ['orders','deliveries','connections','reports'])assert.ok(ids(html).includes(id));
- assert.doesNotMatch(html,/data-edit-navigation/);assert.match(html,/workspace-directory-grid/);assert.doesNotMatch(html,/workspace-secondary-links|workspace-primary-links|<details|<summary|data-workspace-focus-tab/);assert.match(html,/data-nav="reports"[^>]*aria-current="page"/);
- assert.deepEqual(ids(html),['overview','orders','tasks','inbox','deliveries','shipments','analytics','payments','reports','support','connections']);
- assert.doesNotMatch(html,/data-nav="(?:unexpected|customers)"/);
+ for(const id of ['orders','deliveries','connections','analytics'])assert.ok(ids(html).includes(id));
+ assert.doesNotMatch(html,/data-edit-navigation/);assert.match(html,/workspace-directory-grid/);assert.doesNotMatch(html,/workspace-secondary-links|workspace-primary-links|<details|<summary|data-workspace-focus-tab/);assert.match(html,/data-nav="analytics"[^>]*aria-current="page"/);
+ assert.deepEqual(ids(html),['overview','orders','inbox','deliveries','shipments','analytics','payments','support','connections']);
+ assert.doesNotMatch(html,/data-nav="(?:unexpected|customers|reports|tasks)"/);
 });
 test('Bilinmeyen rol için gezinme üretilmez; başlık metni HTML olarak çalışmaz',()=>{
  assert.equal(workspaceNavigation(names,{user:{role:'guest'},view:'channels'}),'');
- const html=workspaceNavigation({reports:'<img src=x onerror=alert(1)>'},{user:{role:'client'},view:'reports'});
+ const html=workspaceNavigation({deliveries:'<img src=x onerror=alert(1)>'},{user:{role:'client'},view:'deliveries'});
  assert.match(html,/&lt;img/);assert.doesNotMatch(html,/<img src=x/);
 });
 
