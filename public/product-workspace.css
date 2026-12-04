@@ -2,7 +2,7 @@ html body #dialog.product-workspace-dialog.management-fullscreen>.dialog-body{di
 .product-workspace-identity{display:flex;align-items:center;gap:16px;min-width:0;padding:10px 12px;border:1px solid var(--line);border-radius:8px;background:color-mix(in srgb,currentColor 3%,transparent)}
 .product-workspace-identity>div:last-child{min-width:0}
 .product-workspace-identity h3{margin:0 0 6px;overflow-wrap:anywhere;font:inherit;font-size:17px;font-weight:700}
-.product-workspace-identity p{margin:0;color:var(--muted,#b7bfcd)}
+.product-workspace-identity p{margin:0;color:var(--muted,#b7bfcd);overflow-wrap:anywhere}
 .product-workspace-image{position:relative;width:96px;height:72px;flex:0 0 96px;display:grid;grid-template: minmax(0,1fr)/minmax(0,1fr);place-items:center;border:1px solid var(--line,#4c5361);border-radius:8px;overflow:hidden}
 #dialog.product-workspace-dialog .product-workspace-image>img{position:absolute;inset:0;display:block;box-sizing:border-box;width:100%;height:100%;min-width:0;min-height:0;max-width:100%;max-height:100%;padding:4px;object-fit:contain;object-position:center;transform:none;background:#fff}
 .product-workspace-image svg{width:32px;height:32px}
@@ -10,7 +10,7 @@ html body #dialog.product-workspace-dialog.management-fullscreen>.dialog-body{di
 #dialog.product-workspace-dialog .product-workspace-tabs .btn{min-width:0;min-height:44px;padding:7px 10px;border-radius:6px;font:inherit;font-size:13px;font-weight:600;line-height:1.3;white-space:normal;overflow-wrap:anywhere}
 .product-workspace-tabs [aria-selected=true]{color:var(--gold,#d7b873);box-shadow:inset 0 -2px var(--gold,#d7b873)}
 .product-workspace-panels{min-height:0;min-width:0;overflow:auto;overscroll-behavior:contain;scrollbar-gutter:stable;padding:4px 2px 16px}
-.product-workspace-panels>[role=tabpanel]{min-width:0}
+.product-workspace-panels>[role=tabpanel]{min-width:0;--product-editor-inset:clamp(12px,1.6vw,20px)}
 .product-workspace-panels>[role=tabpanel]>:is(.form-help,h3,h4){margin:0 0 12px}
 .product-workspace-panels .product-workspace-facts>div{background:color-mix(in srgb,currentColor 3%,transparent)}
 .product-workspace-panels [hidden],.product-workspace-tabs [hidden]{display:none!important}
@@ -108,11 +108,16 @@ html body #dialog.manual-product-dialog.management-fullscreen>.dialog-body{overf
 #dialog .manual-product-footer .form-error{margin:0;flex:1 1 220px}
 #dialog .manual-product-footer .form-error:empty{display:none}
 #dialog .manual-product-form,#dialog .stock-product-config .form-grid{grid-template-columns:minmax(0,1fr)}
-#dialog .stock-product-config{display:grid;gap:16px;--product-editor-inset:clamp(12px,1.6vw,20px)}
+#dialog .stock-product-config{display:grid;gap:16px}
 #dialog .stock-product-config :is(section,fieldset,details){min-width:0}
 #dialog .product-editor-section{padding:var(--product-editor-inset);border:1px solid var(--line);border-radius:8px;background:color-mix(in srgb,currentColor 3%,transparent)}
 #dialog .product-editor-heading{display:grid;gap:4px;margin-bottom:14px}
 #dialog .product-editor-heading h3{margin:0;font:inherit;font-size:16px;font-weight:700}
+#dialog.product-workspace-dialog .product-editor-section > :first-child{margin-block-start:0}
+#dialog.product-workspace-dialog .product-editor-section :is([role=status],.form-error):empty{display:none}
+#dialog.product-workspace-dialog .product-editor-section :is(label,input,select){min-width:0}
+#dialog.product-workspace-dialog .product-editor-section :is(input,select){max-width:100%}
+#dialog.product-workspace-dialog .product-editor-section .inventory-toolbar{margin-block:12px}
 #dialog .stock-product-config :is(.form-help,fieldset,[role=status],.form-error){margin:0}
 #dialog .stock-product-config fieldset{border:0;padding:0}
 #dialog .stock-product-config legend:not(.screen-reader){margin-bottom:8px;padding:0;font-weight:650}
@@ -148,14 +153,14 @@ html body #dialog.manual-product-dialog.management-fullscreen>.dialog-body{overf
 #dialog .stock-product-config td:nth-child(4){width:90px}
 #dialog .stock-product-config td:nth-child(5){width:120px}
 #dialog .stock-product-config [data-variant-empty] td{color:var(--muted);text-align:center}
-#dialog.product-workspace-dialog .stock-content-layout>:is(section,form){min-width:0;align-self:start;padding:clamp(12px,1.6vw,20px);border:1px solid var(--line);border-radius:8px;background:color-mix(in srgb,currentColor 3%,transparent)}
+#dialog.product-workspace-dialog .stock-content-layout>:is(section,form){min-width:0;align-self:start;padding:var(--product-editor-inset);border:1px solid var(--line);border-radius:8px;background:color-mix(in srgb,currentColor 3%,transparent)}
 #dialog.product-workspace-dialog .stock-content-layout h4{margin:0 0 8px;font:inherit;font-weight:700}
 #dialog.product-workspace-dialog .stock-content-layout input[type=file]{max-width:100%;min-width:0}
 #dialog.product-workspace-dialog .stock-content-layout label:has(input[type=file]){display:grid;gap:6px;min-width:0}
 #dialog.product-workspace-dialog .stock-content-layout [data-content-result]:empty{display:none}
 #dialog.product-workspace-dialog #product-panel-channelPreview details{padding:0}
-#dialog.product-workspace-dialog #product-panel-channelPreview summary{padding:12px 16px;cursor:pointer;font-weight:650}
-#dialog.product-workspace-dialog #product-panel-channelPreview details>:not(summary){margin:0;padding:2px 16px 12px;overflow-wrap:anywhere}
+#dialog.product-workspace-dialog #product-panel-channelPreview summary{padding:12px var(--product-editor-inset);cursor:pointer;font-weight:650;overflow-wrap:anywhere}
+#dialog.product-workspace-dialog #product-panel-channelPreview details>:not(summary){margin:0;padding:2px var(--product-editor-inset) 12px;overflow-wrap:anywhere}
 @media(max-width:720px){
  #dialog .product-listing-fields{grid-template-columns:repeat(2,minmax(0,1fr))}
  #dialog .product-listing-fields>label{grid-column:auto}

@@ -13,12 +13,12 @@ export async function mountStockParasutPreview(panel,item,{company,current,signa
   const provider=items.find(connection=>connection.provider==='parasut');
   const ready=provider?.authorized===true;
   const link=`<a class="btn secondary" href="/commerce-setup.html?${new URLSearchParams({company})}" target="_blank" rel="noopener">Paraşüt test bağlantısını aç</a>`;
-  panel.innerHTML=`<p>${esc(provider?.message||'Paraşüt test bağlantısı bulunamadı.')}</p>${link}
+  panel.innerHTML=`<section class="product-editor-section"><p>${esc(provider?.message||'Paraşüt test bağlantısı bulunamadı.')}</p>${link}
    ${ready?`<form data-parasut-stock-check class="inventory-toolbar" autocomplete="off">
     <label>Paraşüt ürün numarası<input name="productId" inputmode="numeric" pattern="[1-9][0-9]*" maxlength="24" required></label>
     <label>Paraşüt depo numarası<input name="warehouseId" inputmode="numeric" pattern="[1-9][0-9]*" maxlength="24" required></label>
     <button type="submit" class="btn primary">Test deposunu oku</button>
-   </form><p data-parasut-result role="status"></p><button type="button" class="btn secondary" data-parasut-refresh hidden>Sonucu yenile</button>`:''}`;
+   </form><p data-parasut-result role="status"></p><button type="button" class="btn secondary" data-parasut-refresh hidden>Sonucu yenile</button>`:''}</section>`;
   if(!ready)return;
   const form=panel.querySelector('[data-parasut-stock-check]'),result=panel.querySelector('[data-parasut-result]'),refresh=panel.querySelector('[data-parasut-refresh]'),submit=form.querySelector('button[type=submit]');
   let key='',busy=false,attempt;

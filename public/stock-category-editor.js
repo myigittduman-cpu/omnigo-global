@@ -31,7 +31,7 @@ export async function mountStockCategoryAssignment(panel,{company,productKey,cur
   const {items,assignment}=await api(url,'GET',undefined,{signal});
   if(!current())return;
   let version=assignment.version;
-  panel.innerHTML=`<form class="form-grid" data-stock-category-form>
+  panel.innerHTML=`<form class="form-grid product-editor-section" data-stock-category-form>
    <label>Kategori<select name="categoryId"><option value="">Kategori atanmamış</option>${items.filter(item=>item.active||item.id===assignment.categoryId).map(item=>option(item,assignment.categoryId)).join('')}</select></label>
    <p class="form-error full-width" role="alert"></p><p role="status" data-category-saved></p>
    <button type="submit" class="btn primary">Kaydet</button>

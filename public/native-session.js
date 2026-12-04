@@ -16,7 +16,7 @@ export async function syncNativeSession(path,method,result){
   return;
  }
  if(route==='/logout'&&method==='POST'){await call('clear');return;}
- if((route==='/me'&&method==='GET'||route==='/login'&&method==='POST')&&result?.user){
+ if((route==='/me'&&method==='GET'||['/login','/login/mfa/verify'].includes(route)&&method==='POST')&&result?.user){
   await call('capture').catch(()=>{});
  }
 }

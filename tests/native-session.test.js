@@ -10,6 +10,9 @@ test('Windows oturum köprüsü tarayıcıda yokken davranış değişmez; eşza
   await syncNativeSession('/logout','POST',{});await forgetNativeSession();
   await syncNativeSession('/shipments','GET',{});
   assert.deepEqual(calls,['restore','capture','clear','clear','clear']);
+  await syncNativeSession('/login','POST',{mfaRequired:true});
+  await syncNativeSession('/login/mfa/verify','POST',{user:{id:1}});
+  assert.deepEqual(calls.slice(5),['capture']);
   window.__OMNIGO_PERSISTENT_SESSION__=async()=>false;
   await assert.rejects(syncNativeSession('/account/session','PUT',{keepSession:true}),/kaydedilemedi/);
  }finally{delete globalThis.window;}

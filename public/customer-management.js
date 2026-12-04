@@ -78,7 +78,8 @@ export async function customerManagement(state,onSave,selectedTab='profile',comp
 }
 
 export function forgotPassword(email=''){
- const dialog=openManagementScreen(screen,i18nT('Şifremi unuttum'),i18nHtml`<p>Kayıtlı e-posta adresinize 30 dakika geçerli, tek kullanımlık bir yenileme bağlantısı gönderilir.</p><form class="form-grid">${input(i18nT('E-posta'),'email',typeof email==='string'?email:'','email')}${message}<button type="submit" class="btn primary">Yenileme bağlantısı iste</button></form>`);
+ const address=typeof email==='string'&&email.includes('@')?email.trim():'';
+ const dialog=openManagementScreen(screen,i18nT('Şifremi unuttum'),i18nHtml`<p>Kayıtlı e-posta adresinize 30 dakika geçerli, tek kullanımlık bir yenileme bağlantısı gönderilir.</p><form class="form-grid">${input(i18nT('E-posta'),'email',address,'email')}${message}<button type="submit" class="btn primary">Yenileme bağlantısı iste</button></form>`);
  bindForm(dialog.querySelector('form'),async data=>{const result=await api('/password/forgot','POST',data);dialog.close();toast(result.message);});
 }
 export function resetPasswordFromLink(){
