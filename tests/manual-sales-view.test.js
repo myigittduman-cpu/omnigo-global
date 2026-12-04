@@ -5,8 +5,8 @@ import {salesPeriodMetrics} from '../public/sales-period-metrics.js';
 
 const november={from:'2026-11-01',to:'2026-11-30'};
 function workspace(view,role='client'){
- return {company:2,view,user:{role},data:{
-  company:{id:2,name:'VİZYONA',hasLogo:true},
+ return {company:1,view,user:{role},data:{
+  company:{id:1,name:'VİZYONA',hasLogo:true},
   workspaceAccess:{storeRole:'accounting_logistics',pages:{[view]:'shown'},grants:{[view]:{view:true}}}
  }};
 }
@@ -17,6 +17,9 @@ test('Vizyona Kasım manuel tutarı yalnız tam tarih aralığında ve erişileb
  for(const range of [{...november,to:'2026-11-29'},{...november,from:'2026-10-01'},{from:'2026-12-01',to:'2026-12-31'}]){
   assert.equal(salesWithManualDetail(state,range,'Canlı rapor'),'Canlı rapor');
  }
+ state.company=state.data.company.id=9;
+ assert.equal(manualSalesView(state,november),'');
+ state.company=state.data.company.id=1;
  state.data.company.name='Fiesta Ankastre';
  assert.equal(manualSalesView(state,november),'');
  state.data.company.name='VİZYONA';
