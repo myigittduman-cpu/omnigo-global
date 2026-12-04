@@ -11,6 +11,7 @@ import {isShipmentDocumentPage} from './shipment-document-pages.js';
 import {financeReportKeys,financeReportPages,isFinanceReportPage} from './finance-report-pages.js';
 import {workspaceMenuDefaultLabel,workspaceMenuLabelMarkup} from './workspace-menu-labels.js';
 import {workspaceMenuLayout} from './workspace-menu-layout.js';
+import {bindWorkspaceMenuColumns} from './workspace-menu-columns.js';
 import {mountWorkspaceStoreSelector} from './workspace-store-selector.js';
 import {customerWorkspaceGroups} from './customer-workspace-standard.js';
 
@@ -114,12 +115,16 @@ export function mountWorkspaceNavigation(app,names,state,{reuseStructure=false}=
  if(!anchor.parentNode)topbar.insertBefore(anchor,topbar.querySelector('.top-actions'));
  const mobile=window.matchMedia(mobileMenuQuery);
  const syncMobileMenu=bindMobileWorkspaceMenu(holder,navigationBinding.signal,mobile);
+ const syncMenuColumns=bindWorkspaceMenuColumns(holder,navigationBinding.signal,mobile);
  const placeCompany=()=>{if(!company)return;const slot=holder.querySelector('.workspace-menu-customer');if(!mobile.matches&&slot){if(company.parentNode!==slot)slot.append(company);}else if(anchor.nextSibling!==company)anchor.after(company);};
  mobile.addEventListener('change',placeCompany,{signal:navigationBinding.signal});
  const refresh=(checkStructure=true)=>{
   if(checkStructure){
    const markup=workspaceNavigation(names,state,Boolean(company)),template=document.createElement('template');template.innerHTML=markup;
-   if(!holder.querySelector('.workspace-directory')||directorySignature(holder)!==directorySignature(template.content))holder.innerHTML=markup;
+   if(!holder.querySelector('.workspace-directory')||directorySignature(holder)!==directorySignature(template.content)){
+    holder.innerHTML=markup;
+    syncMenuColumns();
+   }
   }
   for(const button of holder.querySelectorAll('[data-nav]')){
    const selected=button.dataset.nav===state.view;
