@@ -16,6 +16,12 @@ try{
     $r=$health->inspect($now+2000,['free'=>100,'total'=>100000000000]);$states=array_column($r['checks'],'state','id');$check($states['disk']==='error'&&$states['monitor']==='error','Kapasite / durmuş denetim uyarısı yok.');
     $r=$health->inspect($now+150000);$check(array_column($r['checks'],'state','id')['backup']==='error','Eski yedek sağlıklı gösterildi.');
     $check($db->all('SELECT * FROM jobs')===$before,'Bakım kontrolü aktarım kuyruğunu değiştirdi.');
+    $db->run("INSERT INTO jobs(company_id,provider,state,next_run,attempts,error) VALUES(2,'n11','blocked',?,4,'Pazaryeri yetkisi doğrulanamadı.'),(2,'PTT AVM','failed',?,5,'token=özel-değer')",[$now+300,$now+600]);
+    $r=$health->inspect($now);$transfers=array_column($r['checks'],null,'id')['transfers'];
+    $check(count($transfers['details'])===2&&$transfers['details'][0]['company']==='Örnek mağaza'&&$transfers['details'][0]['job']==='n11','Sorunlu aktarım kayıtları gösterilmedi.');
+    $check(str_contains($transfers['details'][0]['reason'],'API erişimini reddetti'),'Bilinen hata nedeni eksik.');
+    $check(str_contains($transfers['details'][1]['reason'],'kesin neden belirtilmiyor'),'Bilinmeyen hata nedeni yanlış yorumlandı.');
+    $check(!str_contains(json_encode($r,JSON_UNESCAPED_UNICODE),'özel-değer'),'Kuyruktaki ham hata metni dışarı çıktı.');
     $json=json_encode($health->run($now));$check(!str_contains($json,'dsn')&&!str_contains($json,'password')&&!str_contains($json,'backup.key'),'Hassas sistem bilgisi döndü.');
     echo "Yedek yaşı, kurtarma kanıtı, duran denetim, disk uyarısı ve salt okunur bakım kontrolü geçti.\n";
 }finally{foreach(glob($dir.'/*') as $file)unlink($file);rmdir($dir);}

@@ -15,16 +15,14 @@ final class SystemHealth
     public function inspect(?int $now=null,?array $disk=null):array
     {
         $now??=time();$checks=[];
-        $add=static function(string $id,string $label,string $state,string $message,?string $checked=null)use(&$checks){$checks[]=['id'=>$id,'label'=>$label,'state'=>$state,'message'=>$message,'lastSuccessAt'=>$checked];};
+        $add=static function(string $id,string $label,string $state,string $message,?string $checked=null,array $details=[])use(&$checks){$checks[]=['id'=>$id,'label'=>$label,'state'=>$state,'message'=>$message,'lastSuccessAt'=>$checked,'details'=>$details];};
         $backup=$this->file('backup-status.json');$at=strtotime($backup['lastSuccess']??'')?:0;
         $add('backup','Şifreli yedekleme',($backup['state']??'')==='verified'&&$at<=$now+300&&$at>=$now-129600?'healthy':'error',$at?'Son başarılı yedek tarihi izleniyor.':'Başarılı yedekleme kaydı bulunamadı.',$at?gmdate('c',$at):null);
         $drill=$this->file('restore-drill-result.json');$at=strtotime($drill['completedAt']??'')?:0;
         $add('restore','Geri yükleme provası',!empty($drill['success'])&&$at<=$now+300&&$at>=$now-3888000?'healthy':'warning',$at?'Son kayıtlı kurtarma provası; 45 günden sonra yenileme uyarısı gösterilir.':'Doğrulanmış kurtarma provası kaydı bulunamadı.',$at?gmdate('c',$at):null);
         try{
-            // Elle yönetilen hakedişlerin bilerek kapatılan eski aktarım işleri arıza değildir.
-            $row=$this->db->one("SELECT COUNT(*) AS job_count,SUM(CASE WHEN state IN ('blocked','failed') THEN 1 ELSE 0 END) AS failed_count,SUM(CASE WHEN state='running' AND COALESCE(lease_until,0)<? THEN 1 WHEN state='pending' AND COALESCE(next_run,0)<? THEN 1 ELSE 0 END) AS delayed_count FROM jobs WHERE provider NOT LIKE '% Hakediş'",[$now-300,$now-1800]);
-            $failed=(int)($row['failed_count']??0);$late=(int)($row['delayed_count']??0);
-            $add('transfers','Aktarım görevleri',$failed||$late?'error':'healthy',(int)$row['job_count'].' görev · '.$failed.' hatalı / durdurulmuş · '.$late.' geciken / takılan.');
+            [$count,$failed,$late,$jobs]=$this->transfers($now);
+            $add('transfers','Aktarım görevleri',$failed||$late?'error':'healthy',$count.' görev · '.$failed.' hatalı / durdurulmuş · '.$late.' geciken / takılan.',null,$jobs);
         }catch(\Throwable){$add('transfers','Aktarım görevleri','error','Görev durumları okunamadı; yönetici incelemesi gerekiyor.');}
         if(IntegrationImportSchema::tableAvailable($this->db,'inventory_commands','state')){
             $count=(int)$this->db->one("SELECT COUNT(*) total FROM inventory_commands WHERE state='failed'")['total'];
@@ -37,6 +35,70 @@ final class SystemHealth
         $add('monitor','Otomatik bakım denetimi',$last<=$now+300&&$last>=$now-1800?'healthy':'error',$last?'15 dakikalık denetimin son çalışması izleniyor.':'Otomatik denetim henüz doğrulanmadı.',$last?gmdate('c',$last):null);
         return ['checkedAt'=>gmdate('c',$now),'checks'=>$checks,'alerts'=>count(array_filter($checks,static fn($c)=>$c['state']!=='healthy')),'automaticLastRun'=>$last?gmdate('c',$last):null,'history'=>array_slice($monitor['history']??[],-16)];
     }
+    private function transfers(int $now):array
+    {
+        // Bilerek manuel yönetilen hakedişler otomatik aktarım arızası sayılmaz.
+        $delayed="(j.state='running' AND COALESCE(j.lease_until,0)<?) OR (j.state='pending' AND COALESCE(j.next_run,0)<?)";
+        $automatic="j.provider NOT LIKE '% Hakediş'";
+        $boundaries=[$now-300,$now-1800];
+        $totals=$this->db->one("SELECT COUNT(*) job_count,SUM(CASE WHEN j.state IN ('blocked','failed') THEN 1 ELSE 0 END) failed_count,
+            SUM(CASE WHEN $delayed THEN 1 ELSE 0 END) delayed_count FROM jobs j WHERE $automatic",$boundaries);
+        $failed=(int)$totals['failed_count'];$late=(int)$totals['delayed_count'];
+        $details=[];
+        if($failed||$late){
+            $rows=$this->db->all("SELECT j.company_id,c.name company,j.provider,j.state,j.error,j.attempts,j.next_run
+                FROM jobs j JOIN companies c ON c.id=j.company_id
+                WHERE $automatic AND (j.state IN ('blocked','failed') OR ($delayed))
+                ORDER BY CASE WHEN j.state IN ('blocked','failed') THEN 0 ELSE 1 END,j.next_run,j.id LIMIT 40",$boundaries);
+            $providers=array_flip(IntegrationImportPresentation::PROVIDERS);
+            foreach($rows as $row){
+                $provider=$providers[$row['provider']]??null;$last=null;
+                if($provider){
+                    $record=$this->db->one('SELECT payload FROM records WHERE company_id=? AND kind=?',[(int)$row['company_id'],'sync_'.$provider]);
+                    $summary=json_decode($record['payload']??'{}',true);
+                    $stamp=is_array($summary)?($summary['lastSuccessAt']??$summary['watermark']??null):null;
+                    if(is_string($stamp)&&($when=strtotime($stamp)))$last=gmdate('c',$when);
+                }
+                [$reason,$action]=$this->transferReason($row);
+                $next=(int)$row['next_run'];
+                $details[]=['company'=>$row['company'],'job'=>$row['provider'],'attempts'=>(int)$row['attempts'],
+                    'reason'=>$reason,'action'=>$action,'lastSuccessAt'=>$last,'nextRunAt'=>$next>0?gmdate('c',$next):null];
+            }
+        }
+        return [(int)$totals['job_count'],$failed,$late,$details];
+    }
+
+    private function transferReason(array $job):array
+    {
+        // Kuyrukta bulunabilen serbest hata metni doğrudan arayüze gönderilmez.
+        return match(true){
+            $job['error']==='Pazaryeri yetkisi doğrulanamadı.'=>[
+                'Pazaryeri API erişimini reddetti. Kayıt, hangi yetkinin reddedildiğini belirtmiyor.',
+                'Bağlantı kontrolünde bu mağazayı ve pazaryerini seçin. Mevcut entegratör erişimini satıcı paneli veya sağlayıcı desteği üzerinden doğrulayın.',
+            ],
+            $job['error']==='Pazaryeri bağlantısı henüz yapılandırılmadı.'=>[
+                'Aktarım görevi için çalışan bir pazaryeri bağlantısı bulunamadı.',
+                'Seçili mağazanın bu pazaryerini kullanıp kullanmadığını ve bağlantı durumunu doğrulayın.',
+            ],
+            $job['error']===PazaramaFinanceFailure::MESSAGE=>[
+                'Pazarama finans verisi doğrulanamadı. Son doğrulanmış kayıtlar korunuyor.',
+                'Pazarama finans kontrolünü inceleyin ve ilgili dönemi satıcı paneliyle karşılaştırın.',
+            ],
+            $job['state']==='running'=>[
+                'İşin çalışma süresi dolduğu halde bitiş kaydı alınmadı.',
+                'Aktarım çalışanının zamanlanmış çalışmasını ve son tamamlanan işi kontrol edin.',
+            ],
+            $job['state']==='pending'=>[
+                'Sıradaki görev planlanan zamandan en az 30 dakika sonra hâlâ başlamadı.',
+                'Aktarım çalışanının son çalışmasını ve kuyrukta birikme olup olmadığını inceleyin.',
+            ],
+            default=>[
+                'Aktarım tamamlanamadı. Kuyruk kaydında kesin neden belirtilmiyor.',
+                'Bağlantı kontrolünde mağaza ve pazaryeri kartını açın. Son aktarım sonucunu ve sağlayıcının durumunu karşılaştırın.',
+            ],
+        };
+    }
+
     public function run(?int $now=null):array
     {
         $now??=time();$report=$this->inspect($now);

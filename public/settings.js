@@ -16,6 +16,7 @@ import {bindSettingsActivity} from './settings-activity.js';
 import {customerPageVisible} from './customer-access.js';
 import {sameWorkspace,workspaceToken} from './workspace-context.js';
 import {bindTableSync,tableSyncPanel} from './settings-table-sync.js';
+import {closeDialogThen} from './dialog-return.js';
 import {workspaceMenuLabelText} from './workspace-menu-labels.js';
 import {bindSystemHealth,systemHealthPanel} from './system-health.js';
 function loadSettingsLayout(){
@@ -60,7 +61,9 @@ export async function openSettings(state,options={}){
   panel.setAttribute('aria-label',i18nT(categories[section][0],section==='account'?'account':undefined));
   panel.innerHTML=i18nHtml`${content}<p class="form-error" data-settings-error role="alert"></p><p data-settings-status role="status"></p>`;
   for(const button of body.querySelectorAll('[data-settings-section]'))button.setAttribute('aria-pressed',String(button.dataset.settingsSection===section));
-  if(section==='health'&&user.role==='admin')stopHealth=bindSystemHealth(panel,()=>active()&&section==='health');
+  if(section==='health'&&user.role==='admin')stopHealth=bindSystemHealth(panel,()=>active()&&section==='health',{
+   openConnections:()=>closeDialogThen(dialog,()=>sameWorkspace(state,workspace)&&options.onNavigatePage?.('connections')),
+  });
   if(section==='storeManagement')bindCustomerActions(panel,state,{...options.customerActions,screen:{onReturn:()=>sameWorkspace(state,workspace)&&openSettings(state,{...options,initialSection:'storeManagement',initialScroll:storeScroll,initialPanelScroll:storePanelScroll,initialCard:storeCard})}});
   if(management)bindManagementHome(panel,{
    drafts,
