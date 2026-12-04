@@ -1,5 +1,6 @@
 import {currentLocale,html,t,text} from './i18n.js';
 import {date,money} from './ui.js';
+import {manualSalesTotals} from './manual-sales-view.js';
 
 const periods=[['month','Bu Ay'],['previousMonth','Geçen Ay'],['threeMonths','Son 3 Ay']];
 const fields=[
@@ -23,14 +24,16 @@ export function periodChange(current,previous){
  return html`<small class="period-change ${ratio<0?'period-change-down':ratio>0?'period-change-up':''}" title="${t('Geçen aya göre')}" aria-label="${text`Geçen aya göre ${label}`}">${label}</small>`;
 }
 
-export function salesPeriodMetrics(metrics){
+export function salesPeriodMetrics(metrics,state){
  return html`<section class="sales-period-metrics" aria-label="Dönemlere göre satış özeti">${periods.filter(([key])=>metrics[key]).map(([key,label])=>{
   const period=metrics[key];
+  const manual=state?manualSalesTotals(state,period):null;
   const previous=key==='month'&&!period.partial&&!metrics.previousMonth?.partial?metrics.previousMonth:null;
   return html`<article class="panel sales-period-card">
    ${currentMonthCardBorder(key)}
    <header><h3>${t(label)}</h3><span>${date(period.from)} – ${date(period.to)}</span></header>
-   <dl>${fields.map(([field,name,format])=>html`<div><dt>${t(name)}</dt><dd>${period[field]==null?'—':format(period[field])}${periodChange(period[field],previous?.[field])}</dd></div>`).join('')}</dl>
+   ${manual?.open?html`<p class="sales-period-coverage">Manuel görünüm</p>`:''}
+   <dl>${(manual?.open?fields.map(([field,label,format])=>[field,field==='returnCents'?'İade / iptal':label,format]).filter(([field])=>field!=='averageCents'):fields).map(([field,name,format])=>html`<div><dt>${t(name)}</dt><dd>${manual?.open&&field==='turnoverCents'?money(manual.turnover):manual?.open&&field==='returnCents'?money(manual.deductions):period[field]==null?'—':format(period[field])}${manual?.open?'':periodChange(period[field],previous?.[field])}</dd></div>`).join('')}</dl>
    ${period.coverageFrom?html`<p class="sales-period-coverage">Aktarım başlangıcı · ${month(period.coverageFrom)}</p>`:''}
    ${period.partial?html`<p class="sales-period-coverage">Kısmi aktarım · Mevcut kayıtlar</p>`:''}
   </article>`;

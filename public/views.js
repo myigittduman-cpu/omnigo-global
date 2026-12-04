@@ -1,4 +1,4 @@
-import {manualSalesView} from './manual-sales-view.js';
+import {manualSalesTotals,salesWithManualDetail} from './manual-sales-view.js';
 import {refundCoverageNote} from './sales-refund-notice.js';
 import {rawTurnoverMoney,cancelledTurnoverMoney,turnoverValue,turnoverMoney,turnoverTotal,turnoverDays,turnoverNote,salesTurnoverVisible,customerTurnover} from './sales-turnover.js';
 import {salesPeriodMetrics} from './sales-period-metrics.js';
@@ -24,20 +24,20 @@ function pendingRefundNotice(data){
  const channels=[...new Set(data.sales.filter(row=>row.refundsVerified===false).map(row=>row.channel).filter(channel=>typeof channel==='string'&&channel.trim()))];
  return channels.length?i18nText`${channels.join(', ')} için iade verileri henüz aktarılmadı.`:i18nT('Bazı pazaryerlerinin iade verileri henüz aktarılmadı.');
 }
-function salesStatCards(data,showDetails=true,grossOnly=false){
+function salesStatCards(data,showDetails=true,grossOnly=false,showTurnover=true){
  const s=data.summary,client=customerTurnover(data),value=fn=>data.sales.length?fn(s):'—';
  const detail=showDetails?i18nHtml`<span class="stat-foot">Seçili dönemin kayıtları<br>${esc(salesFreshness(data))}</span>`:'';
  const selected=data.dateRange,period=selected&&(selected.from!==now().slice(0,7)+'-01'||selected.to!==now())?'Seçili dönem':'Bu Ay';
  const monthTurnover=data.marketplaceSales?.currentMonthTurnoverCents;
  let turnover='';
- if(salesTurnoverVisible(data)){
+ if(showTurnover&&salesTurnoverVisible(data)){
   turnover=client
    ?i18nHtml`<article class="stat featured stat--money"><span class="stat-label">${i18nT('Bu ay')}</span><strong>${Number.isSafeInteger(monthTurnover)?money(monthTurnover):i18nT('Bekleniyor')}</strong></article>`
    :i18nHtml`<article class="stat featured"><span class="stat-label">${i18nT(period)}</span><dl class="turnover-card-rows"><div><dt>Ciro</dt><dd>${value(rawTurnoverMoney)}</dd></div>${grossOnly?'':i18nHtml`<div><dt>İptal tutarı</dt><dd>${value(cancelledTurnoverMoney)}</dd></div><div class="turnover-card-net"><dt>İptaller sonrası ciro</dt><dd>${value(turnoverMoney)}</dd></div>`}</dl></article>`;
  }
  return turnover+i18nHtml`<article class="stat"><span class="stat-label">Sipariş sayısı</span><strong>${data.sales.length?s.orders:'—'}</strong>${detail}</article>`;
 }
-export function stats(data,{payments=true,showDetails=true,periodMetrics=null,forecast=null,overview=false}={}){
+export function stats(data,{payments=true,showDetails=true,periodMetrics=null,forecast=null,overview=false,state=null}={}){
  const s=data.summary;
  let paymentStats='';
  if(payments){
@@ -54,12 +54,12 @@ export function stats(data,{payments=true,showDetails=true,periodMetrics=null,fo
   paymentStats=i18nHtml`<article class="stat stat--money"><span class="stat-label">${i18nT(overview?'Bu Ay Beklenen Hakediş':'Beklenen hakediş')}</span><strong>${expected==null?'—':money(expected)}</strong>${expectedDetail}</article>
   <article class="stat stat--money stat--paid"><span class="stat-label">${i18nT(overview?'Bu Ay Hesaba Geçen':'Hesaba geçen')}</span><strong>${paid==null?'—':money(paid)}</strong>${receivedDetail}</article>`;
  }
- const sales=periodMetrics?'':salesStatCards(data,showDetails,overview);
+ const sales=periodMetrics?'':salesStatCards(data,showDetails,overview,!overview||!state||!manualSalesTotals(state,data.dateRange)?.open);
  const statsClass=sales?(customerTurnover(data)?' stats--customer':''):' stats--payments-pair';
  const grouped=overview&&periodMetrics&&payments&&data.overviewPaymentPeriods;
  const summary=grouped?overviewPaymentPeriods(data.overviewPaymentPeriods,paymentStats):
   sales||paymentStats?i18nHtml`<div class="stats${statsClass}">${sales}${paymentStats}</div>`:'';
- return (periodMetrics?salesPeriodMetrics(periodMetrics):'')+
+ return (periodMetrics?salesPeriodMetrics(periodMetrics,state):'')+
   summary+
   (payments?paymentCoverage(data.missingPaymentChannels):'');
 }
@@ -76,7 +76,8 @@ export function paymentTable(state,compact=false){
  return dated+(undated.length?i18nHtml`<h3>Tarih belirlenmedi</h3><p class="panel-note">Ödeme tarihi henüz açıklanmamış tutarlar aylık toplama dahil değildir. Tarih bildirildiğinde takvimde otomatik görünür.</p>${paymentRecords(undated,admin)}`:'');
 }
 export function tasks(state,compact=false){let rows=state.data.tasks;if(compact)rows=rows.slice(0,3);return rows.length?i18nHtml`<section class="task-list">${rows.map(t=>i18nHtml`<article class="task"><div class="task-top"><span class="eyebrow">${esc(t.channel==='Tüm kanallar'?i18nT(t.channel):t.channel)}</span>${badge(t.status)}</div><h3>${esc(t.title)}</h3><p>${esc(t.description)}</p><div class="task-meta"><span>${esc(t.owner)}${state.user.role==='admin'?i18nHtml`<br>${t.visibility==='internal'?i18nT('Yalnızca ekip'):i18nT('Müşteriye açık')}`:''}</span><span>${date(t.date)}</span></div>${edit('tasks',t,customerCan(state,'tasks','edit'))}</article>`).join('')}</section>`:empty(i18nT('Çalışmalar burada paylaşılacak'),i18nT('Ekibin paylaştığı çalışmalar ve sonraki adımlar bu alanda görünecek.'));}
-const marketplaceOverview=state=>manualSalesView(state,state.data.dateRange)+monthlySales(state,{grossOnly:true})+activeSalesOverview(state,{separateProducts:true,grossOnly:true});
+const marketplaceOverview=state=>salesWithManualDetail(state,state.data.dateRange,
+ monthlySales(state,{grossOnly:true})+activeSalesOverview(state,{separateProducts:true,grossOnly:true}));
 export function content(state){const {data,view}=state;const admin=state.user.role==='admin';
  if(view==='fileCenter'&&customerCan(state,'fileCenter'))return '<section class="panel file-center" data-file-center></section>';
  if(view==='overviewSales')return marketplaceOverview(state);
@@ -85,14 +86,17 @@ export function content(state){const {data,view}=state;const admin=state.user.ro
   const restricted=Array.isArray(data.workspaceAccess?.overviewSections);
   const showPayments=!restricted&&customerCan(state,'payments');
   const forecast=showPayments?overviewPaymentForecast(data):null;
-  const summary=overviewCharts(state)+(showPayments?overviewPayments(forecast):'');
-  const periodMetrics=admin?data.marketplaceSales?.periodMetrics?.all:null;
+  const summary=salesWithManualDetail(state,data.dateRange,overviewCharts(state))+(showPayments?overviewPayments(forecast):'');
+  const availablePeriods=data.marketplaceSales?.periodMetrics?.all;
+  const periodMetrics=admin?availablePeriods:null;
+  const clientManualPeriods=!admin&&availablePeriods?Object.fromEntries(Object.entries(availablePeriods).filter(([,period])=>manualSalesTotals(state,period)?.open)):null;
   const tabbed=usesCustomerOverviewTabs(state);
   const work=!admin&&!tabbed&&customerCan(state,'overviewWork')?customerWorkContent(state):'';
-  const header=stats(data,{payments:showPayments,showDetails:false,periodMetrics,forecast,overview:true});
+  const header=stats(data,{payments:showPayments,showDetails:false,periodMetrics,forecast,overview:true,state})+
+   (clientManualPeriods&&Object.keys(clientManualPeriods).length?salesPeriodMetrics(clientManualPeriods,state):'');
   return overviewSections(state,{sales:admin?(restricted?'':marketplaceOverview(state)):customerCan(state,'overviewSales')?marketplaceOverview(state):'',summary:admin||tabbed?summary:work+summary,header});
  }
- if(view==='channels')return i18nHtml`<div class="stats sales-overview-stats">${salesStatCards(data)}</div>`+channelCards(state)+(admin?salesDetails(state,channelTable(state)):monthlySales(state));
+ if(view==='channels')return salesWithManualDetail(state,data.dateRange,i18nHtml`<div class="stats sales-overview-stats">${salesStatCards(data)}</div>`+channelCards(state)+(admin?salesDetails(state,channelTable(state)):monthlySales(state)));
  if(view==='payments'&&!admin)return i18nHtml`<section class="panel"><div class="panel-heading"><h2>Aktif hakedişler</h2></div>${paymentTable({...state,filter:'pending'})}<p class="panel-note">Beklenen ve aktarımı bildirilen ödemeler gösterilir. Aktarım bildirimi, paranın hesaba geçtiği anlamına gelmez.</p></section>`;
  if(view==='payments')return stats(data)+i18nHtml`<div class="toolbar"><div class="filters">${[['all',i18nT('Tümü')],['pending','Beklenen'],['paid',i18nT('Hesaba geçen')]].map(([v,l])=>i18nHtml`<button data-filter="${v}" class="${state.filter===v?'active':''}">${l}</button>`).join('')}</div></div><section class="panel">${paymentTable(state)}<p class="panel-note">Ödeme tarihinin gelmesi, paranın hesaba geçtiği anlamına gelmez. Aktarım bildirimi ve banka teyidi ayrı durumlar olarak izlenir.</p></section>`;
  if(view==='tasks')return tasks(state);

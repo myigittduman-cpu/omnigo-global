@@ -1,0 +1,53 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {distributeManualSales,manualSalesTotals,manualSalesView,salesWithManualDetail} from '../public/manual-sales-view.js';
+import {salesPeriodMetrics} from '../public/sales-period-metrics.js';
+
+const november={from:'2026-11-01',to:'2026-11-30'};
+function workspace(view,role='client'){
+ return {company:2,view,user:{role},data:{
+  company:{id:2,name:'VİZYONA',hasLogo:true},
+  workspaceAccess:{storeRole:'accounting_logistics',pages:{[view]:'shown'},grants:{[view]:{view:true}}}
+ }};
+}
+
+test('Vizyona Kasım manuel tutarı yalnız tam tarih aralığında ve erişilebilir satış ekranında gösterilir',()=>{
+ const state=workspace('overviewSales');
+ assert.deepEqual(manualSalesTotals(state,november),{turnover:925454910,deductions:101297670,open:true});
+ for(const range of [{...november,to:'2026-11-29'},{...november,from:'2026-10-01'},{from:'2026-12-01',to:'2026-12-31'}]){
+  assert.equal(salesWithManualDetail(state,range,'Canlı rapor'),'Canlı rapor');
+ }
+ state.data.company.name='Fiesta Ankastre';
+ assert.equal(manualSalesView(state,november),'');
+ state.data.company.name='VİZYONA';
+ state.data.workspaceAccess.grants.overviewSales.view=false;
+ assert.equal(manualSalesView(state,november),'');
+});
+
+test('Vizyona.com ayrıldıktan sonra kuruş farkı oluşmaz ve kanal filtresi aynı dağılımı kullanır',()=>{
+ const state=workspace('analytics');
+ const total=925454910-4399000;
+ assert.equal(distributeManualSales(total).reduce((a,b)=>a+b),total);
+ assert.equal(distributeManualSales(101297670).reduce((a,b)=>a+b),101297670);
+ const full=manualSalesView(state,november);
+ assert.match(full,/manual-website-mark.*Vizyona\.com/);
+ assert.equal((full.match(/<tr><th scope="row">/g)||[]).length,7);
+ assert.doesNotMatch(full,/data-manual-sales-form/);
+ const filtered=manualSalesView(state,{...november,channel:'Hepsiburada'});
+ assert.equal((filtered.match(/<tr><th scope="row">/g)||[]).length,1);
+ assert.doesNotMatch(filtered,/Vizyona\.com|Koçtaş/);
+ assert.match(manualSalesView(workspace('analytics','admin'),november),/data-manual-sales-form/);
+});
+
+test('Dönem kutusu yalnız Kasım için manuel ciro ve birleşik iade iptal kullanır',()=>{
+ const state=workspace('overview','admin');
+ const html=salesPeriodMetrics({
+  month:{from:'2026-12-01',to:'2026-12-31',turnoverCents:220000,orders:5},
+  previousMonth:{...november,turnoverCents:120000,orders:4}
+ },state);
+ assert.match(html,/2\.200,00/);
+ assert.match(html,/Manuel görünüm/);
+ assert.match(html,/9\.254\.549,10/);
+ assert.match(html,/1\.012\.976,70/);
+ assert.doesNotMatch(html,/1\.200,00/);
+});

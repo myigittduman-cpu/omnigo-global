@@ -2,6 +2,7 @@ import {esc,money} from './ui.js';
 import {api} from './api.js';
 import {beginContentLoad,contentError} from './content-state.js';
 import {workspaceToken,sameWorkspace} from './workspace-context.js';
+import {salesWithManualDetail,bindManualSales} from './manual-sales-view.js';
 const labels={turnoverCents:'Toplam ciro',orders:'Toplam sipariş',cancelledTurnoverCents:'İptal tutarı',cancelledOrders:'İptal adedi',salesTurnoverCents:'İptaller sonrası ciro',salesOrders:'İptaller sonrası sipariş'};
 export function closingShell(){
  return '<section class="panel monthly-closing"><div class="panel-heading"><h2>Ay Kapanışı</h2><form class="monthly-closing-filter" data-closing-form><label>Rapor ayı<input type="month" data-closing-month required aria-label="Rapor ayı"></label><button class="btn" type="submit">Raporu getir</button></form></div><div data-closing-result aria-live="polite"></div></section>';
@@ -21,7 +22,7 @@ export function bindMonthlyClosing(root,state){
  async function load(){
   if(!valid()||!form.reportValidity())return;const request=++sequence,month=input.value;
   state.monthlyClosing={company:state.company,month};const done=beginContentLoad(result,'Ay kapanışı hazırlanıyor…');
-  try{const data=await api('/overview/monthly-closing?'+new URLSearchParams({company:token.company,month}));if(!valid()||request!==sequence)return;result.innerHTML=closingResult(data);loaded=true;}
+  try{const data=await api('/overview/monthly-closing?'+new URLSearchParams({company:token.company,month}));if(!valid()||request!==sequence)return;result.innerHTML=salesWithManualDetail(state,data,closingResult(data));bindManualSales(result,state,data);loaded=true;}
   catch(error){if(valid()&&request===sequence)result.innerHTML=contentError(error.message);}
   finally{done();}
  }
