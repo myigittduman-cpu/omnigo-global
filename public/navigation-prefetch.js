@@ -4,6 +4,7 @@ import {monthDateRange} from './filter-date-range.js';
 import {now} from './ui.js';
 import {customerCan} from './customer-access.js';
 import {defaultInventorySort} from './inventory-sorting.js';
+import {defaultInventoryFilter} from './inventory-list-defaults.js';
 export function navigationRead(state,view,today=now()){
  const company=Number(state.company);if(!company)return null;
  const prefix=state.user?.role==='admin'?'/admin':'';
@@ -16,7 +17,7 @@ export function navigationRead(state,view,today=now()){
   return {model,path:prefix+'/orders?'+new URLSearchParams({company,...model})};
  }
  if(view==='inventory'||view==='stockCards'){
-  const model={query:'',filter:view==='stockCards'?'all':'stocked',provider:'',category:'',sort:defaultInventorySort,page:0,pageSize:10};
+  const model={query:'',filter:defaultInventoryFilter,provider:'',category:'',sort:defaultInventorySort,page:0,pageSize:10};
   return {model,path:'/inventory?'+new URLSearchParams({company,...model})};
  }
  if(view==='returns'){

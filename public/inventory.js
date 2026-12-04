@@ -2,6 +2,7 @@ import {inventoryCapabilities} from './inventory-capabilities.js';
 import {openProductWorkspace} from './product-workspace.js';
 import {openMarketplaceStock} from './inventory-marketplace-stock.js';
 import {defaultInventorySort,inventorySortName} from './inventory-sorting.js';
+import {defaultInventoryFilter} from './inventory-list-defaults.js';
 import {latestPageRead} from './latest-page-read.js';
 import {paintContent} from './content-paint.js';
 import {pageSnapshot} from './workspace-page-cache.js';
@@ -39,10 +40,11 @@ export function bindInventory(app,state){
  const root=app.querySelector('[data-inventory]');if(!root)return;
  const view=state.view,stockCards=view==='stockCards';
  const token=workspaceToken(state),current=()=>root.isConnected&&sameWorkspace(state,token)&&state.view===view;
- const model={admin:state.user.role==='admin',query:'',section:'cards',filter:stockCards?'all':'stocked',provider:'',category:'',sort:defaultInventorySort,page:0,pageSize:10,data:null,error:'',busy:false,selected:new Set()};
+ const model={admin:state.user.role==='admin',query:'',section:'cards',filter:defaultInventoryFilter,provider:'',category:'',sort:defaultInventorySort,page:0,pageSize:10,data:null,error:'',busy:false,selected:new Set()};
  const reads=latestPageRead(model,current);
  let importDashboard=null;
  const snapshot=pageSnapshot(state,view,["data","section","query","filter","provider","category","stockCategory","stockCategoryLabel","sort","page","pageSize"]);snapshot.restore(model);
+ if(model.filter!==defaultInventoryFilter){model.filter=defaultInventoryFilter;model.data=null;model.page=0;}
  const endpoint=path=>'/inventory'+path+(path.includes('?')?'&':'?')+new URLSearchParams({company:token.company});
  const categoryRead=stockCards?latestPageRead({},current):null;
  const listParams=()=>new URLSearchParams({query:model.query,page:model.page,pageSize:model.pageSize,filter:model.filter,provider:model.provider,category:model.category,sort:inventorySortName(model.sort),...(stockCards&&model.stockCategory?{stockCategory:model.stockCategory}:{})});
@@ -150,7 +152,7 @@ export function bindInventory(app,state){
   }
   if(stockCards&&button.hasAttribute('data-stock-cards-category')){
    model.section='cards';model.category=button.dataset.stockCardsCategory;model.stockCategory='';model.query='';model.page=0;
-   model.filter='all';model.provider='';void refresh();return;
+   model.filter=defaultInventoryFilter;model.provider='';void refresh();return;
   }
   if(stockCards&&model.admin&&button.hasAttribute('data-stock-category-edit')){
    const id=button.dataset.stockCategoryEdit;
@@ -179,7 +181,7 @@ export function bindInventory(app,state){
   if(stockCards&&button.hasAttribute('data-stock-category-filter')){
    const category=model.managedCategories?.find(item=>item.id===button.dataset.stockCategoryFilter);
    if(category){
-    Object.assign(model,{section:'cards',category:'',stockCategory:category.id,stockCategoryLabel:category.path,query:'',page:0,filter:'all',provider:''});
+    Object.assign(model,{section:'cards',category:'',stockCategory:category.id,stockCategoryLabel:category.path,query:'',page:0,filter:defaultInventoryFilter,provider:''});
     void refresh();
    }
    return;

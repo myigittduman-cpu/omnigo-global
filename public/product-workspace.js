@@ -1,5 +1,5 @@
 import {api} from './api.js';
-import {openDialog} from './ui.js';
+import {openManagementScreen} from './management-screen.js';
 import {contentError} from './content-state.js';
 import {productWorkspaceShell,productInformation,productReadOnlyPrices,productWorkspaceTabs,stockCardWorkspaceTabs,stockCardListings} from './product-workspace-view.js';
 import {mountStockProductContent} from './stock-product-content.js';
@@ -15,7 +15,7 @@ import {mountStockCategoryAssignment} from './stock-category-editor.js';
 export function openProductWorkspace(item,{company,current,onClose=()=>{},initialTab='prices',stockCard=false}){
  const tabs=stockCard?stockCardWorkspaceTabs:productWorkspaceTabs;
  const first=Object.hasOwn(tabs,initialTab)?initialTab:'prices';
- const dialog=openDialog('Ürün kartı',productWorkspaceShell(item,{tabs,initialTab:first}),{className:'inventory-dialog listing-transfer-dialog product-workspace-dialog'});
+ const dialog=openManagementScreen({},'Ürün kartı',productWorkspaceShell(item,{tabs,initialTab:first}),{className:'inventory-dialog listing-transfer-dialog product-workspace-dialog'});
  const panels=dialog.querySelector('.product-workspace-panels'),controller=new AbortController();
  const alive=()=>current()&&dialog.open&&dialog.contains(panels)&&!controller.signal.aborted;
  const buttons=[...dialog.querySelectorAll('[data-product-tab]')],views=new Map([...panels.children].map(panel=>[panel.dataset.productPanel,panel]));
@@ -65,7 +65,10 @@ export function openProductWorkspace(item,{company,current,onClose=()=>{},initia
    else if(!transfers)transfers=mountProductTransfers(views.get(key),{company,key:data.item.key,current:alive,visible:()=>active==='transfers'});
    else void transfers.refresh();
   }
-  if(focus)button.focus({preventScroll:true});
+  if(focus){
+   button.focus({preventScroll:true});
+   button.scrollIntoView({block:'nearest',inline:'nearest'});
+  }
  }
  for(const button of buttons){
   button.onclick=()=>select(button.dataset.productTab);
