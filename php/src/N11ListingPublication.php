@@ -1,0 +1,156 @@
+<?php
+declare(strict_types=1);
+namespace Omnigo;
+
+/** Uses the n11 seller's direct catalog API and confirms the result by reading the listing. */
+final class N11ListingPublication
+{
+    private const BASE='https://api.n11.com/';
+    private const PAGE_SIZE=250;
+    private StockGatewayHttp $http;
+    public function __construct(?\Closure $transport=null){$this->http=new StockGatewayHttp($transport);}
+
+    public static function payload(array $card,array $draft,mixed $days,mixed $images):array
+    {
+        $sku=StockGatewayReceipt::code($card['sku']??null);
+        $barcode=$card['barcode']??null;
+        $category=self::id($draft['categoryId']??null);
+        $title=$draft['title']??'';$description=$draft['description']??'';
+        $quantity=$draft['quantity']??null;$price=$draft['priceCents']??null;$tax=$draft['vatRate']??null;
+        $shipping=$draft['shippingTemplate']??'';
+        if(!is_string($barcode)||!InventoryCatalog::validGtin($barcode)||!$category||
+            mb_strlen($title)<15||mb_strlen($title)>255||$description===''||$shipping===''||
+            !is_int($quantity)||$quantity<0||$quantity>999999||!is_int($price)||$price<=0||
+            !in_array($tax,[0,1,10,20],true)||!is_int($days)||$days<0||$days>30)
+            throw new \InvalidArgumentException('n11 başlığı, barkodu, kategori kodu, açıklaması, kargo şablonu, hazırlık süresi, fiyat, stok ve KDV bilgilerini kontrol edin.');
+        $attributes=[];
+        foreach($draft['attributes']??[] as $attribute){
+            $id=self::id($attribute['name']);
+            if(!$id||isset($attributes[$id]))throw new \InvalidArgumentException('n11 özellikleri için benzersiz sayısal kodlar girin.');
+            $attributes[$id]=$attribute['value'];
+        }
+        $images=TrendyolListingPayload::images($images);
+        return ['stockCode'=>$sku,'barcode'=>$barcode,'categoryId'=>$category,'title'=>$title,'description'=>$description,
+            'currencyType'=>'TL','productMainId'=>$sku,'shipmentTemplate'=>$shipping,'preparingDay'=>$days,'quantity'=>$quantity,
+            'salePrice'=>$price/100,'listPrice'=>$price/100,'vatRate'=>$tax,
+            'images'=>array_map(static fn($image,$order)=>$image+['order'=>$order],$images,array_keys($images)),
+            'attributes'=>$attributes];
+    }
+
+    public function submit(array $configuration,array $item,int $deadline):string
+    {
+        [$seller,$headers]=$this->connection($configuration);
+        if($this->query($headers,['stockCode'=>$item['stockCode']],0,$deadline)['totalElements']!==0)
+            throw new \DomainException('Bu stok kodu seçili n11 mağazasında zaten kayıtlı.');
+        $this->requireNewBarcode($headers,$seller,$item['barcode'],$deadline);
+        $item['attributes']=$this->attributes($headers,$item['categoryId'],$item['attributes'],$deadline);
+        $data=$this->http->request('POST',self::BASE.'ms/product/tasks/product-create',$headers,
+            ['payload'=>['integrator'=>'omnigo_dev','skus'=>[$item]]],$deadline,true);
+        if(($data['type']??null)==='PRODUCT_CREATE'&&($data['status']??null)==='REJECT')
+            throw new \DomainException('n11 ilan gönderimini reddetti.');
+        $id=self::id($data['id']??null);
+        if(($data['type']??null)!=='PRODUCT_CREATE'||($data['status']??null)!=='IN_QUEUE'||!$id)
+            throw new MarketplaceStockFailure(uncertain:true);
+        return (string)$id;
+    }
+
+    public function review(array $configuration,string $receipt,string $barcode,int $deadline,array $payload):string
+    {
+        [$seller,$headers]=$this->connection($configuration);
+        $task=self::id($receipt);
+        if(!$task)throw new \DomainException('n11 görev numarası doğrulanamadı.');
+        $data=$this->http->request('POST',self::BASE.'ms/product/task-details/page-query',$headers,
+            ['taskId'=>$task,'pageable'=>['page'=>0,'size'=>20]],$deadline);
+        if((string)($data['taskId']??'')!==$receipt)throw new MarketplaceStockFailure();
+        $state=$data['status']??null;
+        if($state==='IN_QUEUE')return 'waiting';
+        if($state==='REJECT')return 'rejected';
+        $page=$data['skus']??[];$items=$page['content']??null;
+        if($state!=='PROCESSED'||($page['totalElements']??null)!==1||!is_array($items)||count($items)!==1)
+            throw new MarketplaceStockFailure();
+        $item=$items[0];
+        if(($item['itemCode']??null)!==$payload['stockCode']||(string)($item['ownerId']??'')!==$seller||(string)($item['taskId']??'')!==$receipt)
+            throw new MarketplaceStockFailure();
+        if(($item['status']??null)==='FAIL')return 'rejected';
+        if(($item['status']??null)!=='SUCCESS')throw new MarketplaceStockFailure();
+        $result=$this->query($headers,['stockCode'=>$payload['stockCode']],0,$deadline);
+        if($result['totalElements']===0)return 'waiting';
+        $listing=$result['content'][0];
+        if($result['totalElements']!==1||(string)($listing['sellerId']??'')!==$seller||
+            ($listing['stockCode']??null)!==$payload['stockCode']||(string)($listing['barcode']??'')!==$barcode)
+            throw new MarketplaceStockFailure();
+        return match($listing['status']??null){
+            'Active'=>'approved',
+            'CatalogRejected','Prohibited'=>'rejected',
+            'InApproval'=>'action_required',
+            default=>'waiting',
+        };
+    }
+
+    private function requireNewBarcode(array $headers,string $seller,string $barcode,int $deadline):void
+    {
+        $expected=null;
+        for($page=0;;$page++){
+            $result=$this->query($headers,[],$page,$deadline);
+            $expected??=$result['totalElements'];
+            if($expected!==$result['totalElements']||$result['totalPages']>12)
+                throw new \DomainException('n11 kataloğunda barkodun kullanılmadığı doğrulanamadı.');
+            foreach($result['content'] as $row){
+                if((string)($row['sellerId']??'')!==$seller)throw new MarketplaceStockFailure();
+                if(ltrim((string)($row['barcode']??''),'0')===ltrim($barcode,'0'))
+                    throw new \DomainException('Bu barkod seçili n11 mağazasında zaten kayıtlı.');
+            }
+            if($page+1>=$result['totalPages'])return;
+        }
+    }
+
+    private function query(array $headers,array $filters,int $page,int $deadline):array
+    {
+        $data=$this->http->request('GET',self::BASE.'ms/product-query?'.http_build_query($filters+[
+            'sender'=>'ALL','page'=>$page,'size'=>self::PAGE_SIZE]),$headers,null,$deadline);
+        $rows=$data['content']??null;$total=$data['totalElements']??null;$pages=$data['totalPages']??null;
+        if(!is_int($total)||$total<0||!is_int($pages)||$pages!==(int)ceil($total/self::PAGE_SIZE)||
+            !is_array($rows)||!array_is_list($rows)||count($rows)!==max(0,min(self::PAGE_SIZE,$total-$page*self::PAGE_SIZE)))
+            throw new MarketplaceStockFailure();
+        return $data;
+    }
+
+    private function attributes(array $headers,int $category,array $values,int $deadline):array
+    {
+        $data=$this->http->request('GET',self::BASE.'cdn/category/'.$category.'/attribute',$headers,null,$deadline);
+        if(self::id($data['id']??null)!==$category||!is_array($data['categoryAttributes']??null))
+            throw new \DomainException('n11 kategori özellikleri doğrulanamadı.');
+        $attributes=[];$known=[];
+        foreach($data['categoryAttributes'] as $rule){
+            $id=self::id($rule['attributeId']??null);
+            if(!$id||!is_bool($rule['isMandatory']??null)||!is_bool($rule['isCustomValue']??null))
+                throw new MarketplaceStockFailure();
+            $known[$id]=true;$value=$values[$id]??null;
+            if($value===null){
+                if($rule['isMandatory'])throw new \DomainException('Zorunlu n11 kategori özelliği eksik: '.$id);
+                continue;
+            }
+            $valueId=self::id($value);
+            $allowed=array_map(self::id(...),array_column($rule['attributeValues']??[],'id'));
+            if($valueId&&in_array($valueId,$allowed,true))$attributes[]=['id'=>$id,'valueId'=>$valueId];
+            elseif($rule['isCustomValue']&&!$valueId)$attributes[]=['id'=>$id,'customValue'=>$value];
+            else throw new \DomainException('n11 kategori özelliği için geçerli bir değer kodu girin: '.$id);
+        }
+        if(array_diff_key($values,$known))throw new \DomainException('Girilen n11 özellik kodlarından biri bu kategoriye ait değil.');
+        return $attributes;
+    }
+
+    private function connection(array $config):array
+    {
+        if(empty($config['enabled']))throw new \DomainException('Doğrudan n11 bağlantısı etkin değil.');
+        $credentials=N11Credentials::fromArray($config);
+        return [StockGatewayReceipt::seller($config['sellerId']??null),['appKey: '.$credentials->apiKey,'appSecret: '.$credentials->apiSecret]];
+    }
+
+    private static function id(mixed $value):?int
+    {
+        if(!is_string($value)&&!is_int($value))return null;
+        $id=(int)$value;
+        return $id>0&&(string)$id===(string)$value?$id:null;
+    }
+}

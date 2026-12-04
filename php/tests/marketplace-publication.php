@@ -50,4 +50,61 @@ try{
  (new TrendyolListingPublication($transport))->submit(['enabled'=>true,'supplierId'=>'42','apiKey'=>'fixture','apiSecret'=>'fixture'],$posts[0]['items'][0],time()+10);
  throw new RuntimeException('Listelenmiş ürün gönderilmemeli.');
 }catch(DomainException){verify(count($posts)===1,'Listelenmiş barkod için POST gönderilmez.');}
-echo "Canlı ilan kuyruğu, aynı barkod koruması, kiracı ayrımı ve onay akışı örnek API yanıtlarıyla doğrulandı.\n";
+$db->run("INSERT INTO records(company_id,kind,payload,updated) VALUES(1,'integration_n11','{}',?)",[gmdate('c')]);
+$content->configure(1,$key,['section'=>'listingDraft','version'=>1,'draft'=>['provider'=>'n11','title'=>'Örnek mutfak ocağı','description'=>'Teknik açıklama',
+    'categoryId'=>'123','shippingTemplate'=>'Test kargo','quantity'=>1,'priceCents'=>649000,'vatRate'=>20,'attributes'=>[['name'=>'45','value'=>'119']]]]);
+$n11Requests=[];$n11Phase='absent';
+$n11Transport=function(string $method,string $url,array $headers,?string $body)use(&$n11Requests,&$n11Phase,$ean):array{
+    verify(parse_url($url,PHP_URL_HOST)==='api.n11.com','n11 bağlantısı doğru alanda kalır.');
+    $path=parse_url($url,PHP_URL_PATH);
+    $data=match($path){
+        '/cdn/category/123/attribute'=>['id'=>123,'categoryAttributes'=>[
+            ['attributeId'=>45,'isMandatory'=>true,'isCustomValue'=>false,'attributeValues'=>[['id'=>119]]]]],
+        '/ms/product/tasks/product-create'=>['id'=>1092,'type'=>'PRODUCT_CREATE','status'=>'IN_QUEUE'],
+        '/ms/product/task-details/page-query'=>['taskId'=>1092,'status'=>'PROCESSED','skus'=>['totalElements'=>1,'content'=>[
+            ['taskId'=>1092,'ownerId'=>42,'itemCode'=>'SKU-1','status'=>'SUCCESS']]]],
+        '/ms/product-query'=>['totalElements'=>0,'totalPages'=>0,'content'=>[]],
+        default=>throw new RuntimeException('Beklenmeyen n11 isteği: '.$path),
+    };
+    if($path==='/ms/product/tasks/product-create')$n11Requests[]=json_decode($body,true,16,JSON_THROW_ON_ERROR);
+    if($path==='/ms/product-query'&&$n11Phase!=='absent'){
+        parse_str((string)parse_url($url,PHP_URL_QUERY),$filters);
+        if($n11Phase!=='duplicate'||!isset($filters['stockCode']))
+            $data=['totalElements'=>1,'totalPages'=>1,'content'=>[['sellerId'=>42,'stockCode'=>$n11Phase==='duplicate'?'OTHER-SKU':'SKU-1',
+                'barcode'=>$ean,'status'=>$n11Phase==='pending'?'InApproval':'Active']]];
+    }
+    return ['status'=>200,'body'=>json_encode($data,JSON_THROW_ON_ERROR)];
+};
+$n11Gateway=new Omnigo\N11ListingPublication($n11Transport);
+$n11Config=['enabled'=>true,'sellerId'=>'42','apiKey'=>'fixture','apiSecret'=>'fixture'];
+$n11Queue=new MarketplacePublicationQueue($db,static fn()=>$n11Config,null,$n11Gateway);
+$n11Input=['provider'=>'n11','confirmed'=>true,'version'=>2,'preparingDay'=>3,'images'=>['https://example.test/image.jpg']];
+verify($n11Queue->connectionStatus(1,'n11')!==null,'Test edilmemiş n11 yazma bağlantısı kapalı kalır.');
+try{
+    $n11Queue->enqueue(1,$key,1,$n11Input);
+    throw new RuntimeException('Onaysız n11 gönderilemez.');
+}catch(DomainException){}
+$db->run("INSERT INTO records(company_id,kind,payload,updated) VALUES(1,'n11_publication_access',?,?)",
+    [json_encode(['approved'=>true,'connectionVersion'=>1,'integrator'=>'omnigo_dev'],JSON_THROW_ON_ERROR),gmdate('c')]);
+
+verify($n11Queue->enqueue(1,$key,1,$n11Input)['state']==='queued','n11 isteği sıraya alınır.');
+verify($n11Queue->status(1,$key)['state']==='approved','Trendyol sonucu n11 sonucu ile karışmaz.');
+$n11Phase='duplicate';
+verify($n11Queue->tick(time()+20)&&$n11Queue->status(1,$key,'n11')['state']==='rejected'&&!$n11Requests,
+    'Aynı barkod başka stok koduyla listeliyse gönderim yapılmaz.');
+$n11Phase='absent';
+verify($n11Queue->enqueue(1,$key,1,$n11Input)['state']==='queued','Reddedilen n11 işi yeniden kontrol edilebilir.');
+verify($n11Queue->tick(time()+20)&&$n11Queue->status(1,$key,'n11')['state']==='waiting','n11 görev makbuzu sırada izlenir.');
+$sent=$n11Requests[0]['payload']??[];$item=$sent['skus'][0]??[];
+verify(count($n11Requests)===1&&$sent['integrator']==='omnigo_dev'&&$item['barcode']===$ean&&$item['shipmentTemplate']==='Test kargo'
+    &&$item['attributes']===[['id'=>45,'valueId'=>119]],'n11 istek gövdesi doğrulanır.');
+
+$n11Phase='pending';
+$db->run("UPDATE marketplace_publications SET due=0 WHERE provider='n11'");
+verify($n11Queue->tick(time()+20)&&$n11Queue->status(1,$key,'n11')['state']==='action_required','Katalog eşleşmesi onay olarak gösterilmez.');
+$n11Phase='approved';
+$db->run("UPDATE marketplace_publications SET due=0 WHERE provider='n11'");
+verify($n11Queue->tick(time()+20)&&$n11Queue->status(1,$key,'n11')['state']==='approved','n11 ürün onayı aynı mağaza, SKU ve barkodla doğrulanır.');
+$db->run("UPDATE records SET version=version+1 WHERE company_id=1 AND kind='integration_n11'");
+verify($n11Queue->connectionStatus(1,'n11')!==null,'Bağlantı değiştiğinde eski yazma onayı kullanılamaz.');
+echo "Trendyol ve n11 ilan kuyruğu, aynı barkod koruması, kiracı ayrımı ve onay akışı örnek API yanıtlarıyla doğrulandı.\n";

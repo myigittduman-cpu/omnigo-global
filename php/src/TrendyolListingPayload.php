@@ -12,16 +12,7 @@ final class TrendyolListingPayload
             throw new \InvalidArgumentException('Geçerli ürün barkodu ve en fazla 40 karakterlik stok kodu gerekiyor.');
         if(!is_string($origin)||!preg_match('/^[A-Z]{2}$/D',$origin))
             throw new \InvalidArgumentException('Ürün menşei için iki harfli ülke kodunu doğrulayın.');
-        if(!is_array($images)||!array_is_list($images)||count($images)<1||count($images)>8)
-            throw new \InvalidArgumentException('1–8 adet herkese açık HTTPS görsel adresi girin.');
-        $imageRows=[];
-        foreach(array_unique($images,SORT_REGULAR) as $url){
-            if(!is_string($url)||strlen($url)>2048||!filter_var($url,FILTER_VALIDATE_URL)||parse_url($url,PHP_URL_SCHEME)!=='https'||
-                parse_url($url,PHP_URL_USER)!==null||parse_url($url,PHP_URL_PORT)!==null||
-                !preg_match('/^(?:[a-z0-9-]+\.)+[a-z]{2,}$/Di',parse_url($url,PHP_URL_HOST)??''))
-                throw new \InvalidArgumentException('Herkese açık HTTPS ürün görseli gerekiyor.');
-            $imageRows[]=['url'=>$url];
-        }
+        $imageRows=self::images($images);
         $category=self::id($draft['categoryId']??null);$brand=self::id($draft['brandId']??null);
         $title=$draft['title']??'';$description=$draft['description']??'';
         $quantity=$draft['quantity']??null;$cents=$draft['priceCents']??null;$tax=$draft['vatRate']??null;
@@ -38,6 +29,21 @@ final class TrendyolListingPayload
         return ['barcode'=>$barcode,'productMainId'=>$sku,'stockCode'=>$sku,'title'=>$title,'description'=>$description,
             'categoryId'=>$category,'brandId'=>$brand,'quantity'=>$quantity,'listPrice'=>$cents/100,'salePrice'=>$cents/100,'vatRate'=>$tax,'origin'=>$origin,
             'images'=>$imageRows,'attributes'=>array_values($attributes)];
+    }
+
+    public static function images(mixed $images):array
+    {
+        if(!is_array($images)||!array_is_list($images)||count($images)<1||count($images)>8)
+            throw new \InvalidArgumentException('1–8 adet herkese açık HTTPS görsel adresi girin.');
+        $rows=[];
+        foreach(array_unique($images,SORT_REGULAR) as $url){
+            if(!is_string($url)||strlen($url)>2048||!filter_var($url,FILTER_VALIDATE_URL)||parse_url($url,PHP_URL_SCHEME)!=='https'||
+                parse_url($url,PHP_URL_USER)!==null||parse_url($url,PHP_URL_PORT)!==null||
+                !preg_match('/^(?:[a-z0-9-]+\.)+[a-z]{2,}$/Di',parse_url($url,PHP_URL_HOST)??''))
+                throw new \InvalidArgumentException('Herkese açık HTTPS ürün görseli gerekiyor.');
+            $rows[]=['url'=>$url];
+        }
+        return $rows;
     }
 
     private static function id(mixed $value):?int

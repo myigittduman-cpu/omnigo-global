@@ -23,9 +23,12 @@ final class InventoryContentRoutes
             $queue=new MarketplacePublicationQueue($this->db);
             $product=InventoryProductContent::product($this->db,$company,$key)['product_key'];
             if($method==='GET'){
-                $channel=(new CustomerMarketplaces($this->db))->listing($company);
-                $direct=array_column($channel,'configured','provider')['trendyol']??false;
-                Http::json(['ready'=>$queue->ready(),'connected'=>$direct,'job'=>$queue->status($company,$product)]);
+                $provider=$_GET['provider']??'trendyol';
+                if(!in_array($provider,MarketplacePublicationQueue::PROVIDERS,true))
+                    throw new \InvalidArgumentException('İlan gönderim pazaryeri geçersiz.');
+                $problem=$queue->connectionStatus($company,$provider);
+                Http::json(['ready'=>$queue->ready(),'connected'=>$problem===null,'connectionMessage'=>$problem,
+                    'job'=>$queue->status($company,$product,$provider)]);
             }
             if($method==='POST')Http::json($queue->enqueue($company,$product,(int)$user['id'],Http::body()),202);
         }
