@@ -225,7 +225,6 @@ html body .workspace-top-navigation.workspace-directory{
  html body #workspace-directory{padding-block:6px}
  html body .workspace-top-layout .workspace-directory-slot{padding-block-end:8px}
  #workspace-directory .workspace-directory-grid{
-  --menu-column-limit:3;
   display:grid;grid-template-columns:minmax(0,1fr);overflow:visible;padding-inline:12px;
  }
  #workspace-directory .workspace-directory-group{
@@ -239,24 +238,26 @@ html body .workspace-top-navigation.workspace-directory{
  }
  #workspace-directory .workspace-directory-panel{
   align-self:stretch;align-items:center;padding-inline-start:2px;
-  container:workspace-directory-row / inline-size;
+  min-inline-size:0;
   border-inline-start:1px solid var(--gold,#c7aa72);
  }
  #workspace-directory .workspace-directory-scroll{display:block;overflow:visible}
  #workspace-directory .workspace-directory-links[data-menu-layout]{
-  display:grid;grid-template-columns:repeat(min(var(--menu-column-limit),var(--menu-columns-per-row,5)),minmax(0,1fr));
-  grid-template-rows:none;grid-auto-rows:minmax(44px,auto);align-items:stretch;gap:3px 8px;
+  display:flex;flex-wrap:wrap;align-items:stretch;gap:3px 10px;
   justify-self:stretch;inline-size:auto;min-inline-size:0;padding:0;background:none;overflow:clip;
  }
  #workspace-directory .workspace-directory-links[data-menu-layout]>.workspace-menu-link:nth-child(n){
   position:relative;display:flex;justify-content:flex-start;gap:7px;
-  grid-area:auto;inline-size:100%;min-block-size:44px;max-inline-size:100%;margin:0;padding:4px 7px;
+  flex:0 0 auto;inline-size:max-content;min-inline-size:0;min-block-size:44px;max-inline-size:100%;margin:0;padding:4px 9px;
   align-self:stretch;text-align:start;white-space:normal;
+ }
+ #workspace-directory .workspace-directory-group[data-menu-group="operations"] .workspace-directory-links{
+  flex-wrap:nowrap;overflow-x:auto;scrollbar-width:thin;
  }
  #workspace-directory .workspace-directory-links .workspace-menu-link::after{display:none}
  /* The list clips the separator before the leading item on each wrapped row. */
  #workspace-directory .workspace-directory-links>.workspace-menu-link+.workspace-menu-link::before{
-  content:"";position:absolute;inset-block:7px;inset-inline-start:-5px;
+  content:"";position:absolute;inset-block:7px;inset-inline-start:-6px;
   inline-size:1px;background:var(--gold,#c7aa72);opacity:.65;pointer-events:none;
  }
  #workspace-directory .workspace-directory-links .workspace-menu-link .menu-copy{
@@ -280,20 +281,7 @@ html body .workspace-top-navigation.workspace-directory{
  }
  #workspace-directory .workspace-directory-group:nth-child(3)::before{animation-delay:1.1s}
  #workspace-directory .workspace-directory-group:nth-child(4)::before{animation-delay:2.2s}
- /* Keep columns aligned across groups as the space beside the logo changes. */
- @container workspace-directory-row (width < 57.5rem){
-  #workspace-directory .workspace-directory-links[data-menu-layout]{--menu-columns-per-row:4}
- }
- @container workspace-directory-row (width < 46rem){
-  #workspace-directory .workspace-directory-links[data-menu-layout]{--menu-columns-per-row:3}
- }
- @container workspace-directory-row (width < 34.5rem){
-  #workspace-directory .workspace-directory-links[data-menu-layout]{--menu-columns-per-row:2}
- }
 }
-
-@media(min-width:1025px){#workspace-directory .workspace-directory-grid{--menu-column-limit:4}}
-@media(min-width:1280px){#workspace-directory .workspace-directory-grid{--menu-column-limit:5}}
 
 #workspace-directory .workspace-directory-links .workspace-menu-link[data-nav="inbox"] [data-workspace-menu-label]{
  overflow:hidden;text-overflow:ellipsis;white-space:nowrap;overflow-wrap:normal;
