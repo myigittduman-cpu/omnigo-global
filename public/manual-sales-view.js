@@ -52,9 +52,9 @@ function display(state,range){
  const channelIndex=markets.findIndex(([name])=>name===range.channel);
  const allChannels=channelIndex===-1;
  const editable=state.user?.role==='admin'&&allChannels;
- return `<details class="panel monthly-sales" data-manual-sales-details${open?' open':''}>
- <summary>Manuel görünüm · Kasım 2026</summary>
- <div class="monthly-sales-heading"><h2>Satış dağılımı</h2>
+ if(!open)return `<button type="button" class="btn secondary" data-manual-sales-open>Satış dağılımına dön</button>`;
+ return `<section class="panel monthly-sales" data-manual-sales-active>
+ <div class="monthly-sales-heading"><h2 tabindex="-1">Satış dağılımı</h2>
  <div class="monthly-sales-total"><span>Ciro</span><strong>${money(allChannels?turnover:sales[channelIndex])}</strong></div>
  <div class="monthly-sales-total"><span>İade / iptal</span><strong>${money(allChannels?deductions:refunds[channelIndex])}</strong></div></div>
  <div class="table-scroll"><table><thead><tr><th scope="col">Pazaryeri</th><th scope="col">Ciro</th><th scope="col">İade / iptal</th></tr></thead>
@@ -64,7 +64,7 @@ function display(state,range){
  ${editable?`<form class="report-filter" data-manual-sales-form><label>Ciro (TL)<input name="turnover" inputmode="decimal" value="${formatInput(turnover)}" required></label>
  <label>İade / iptal (TL)<input name="deductions" inputmode="decimal" value="${formatInput(deductions)}" required></label>
  <button type="submit" class="btn">Görünüme uygula</button><button type="button" class="btn secondary" data-manual-sales-close>Canlı tutarlara dön</button></form>`:''}
- </details>`;
+ </section>`;
 }
 
 export function manualSalesView(state,range){
@@ -85,12 +85,11 @@ function bindManualSalesPanel(host,state,range,hosts){
  if(state.user?.role!=='admin'||!host||!manualSalesAvailable(state,range)||host.dataset.manualSalesBound)return;
  host.dataset.manualSalesBound='true';
  const render=()=>{for(const panel of hosts)panel.innerHTML=display(state,range);};
- const save=value=>{drafts.set(state,value);render();host.querySelector('summary').focus();};
- host.addEventListener('toggle',event=>{
-  if(event.target.matches('[data-manual-sales-details]')&&event.target.isConnected){
-   drafts.set(state,{...(drafts.get(state)??presets),open:event.target.open});
-  }
- },true);
+ const save=(value,focusSelector)=>{
+  drafts.set(state,value);
+  render();
+  host.querySelector(focusSelector)?.focus();
+ };
  host.addEventListener('input',clearFieldError);
  host.addEventListener('submit',event=>{
   if(!event.target.matches('[data-manual-sales-form]'))return;
@@ -100,10 +99,12 @@ function bindManualSalesPanel(host,state,range,hosts){
   const values=inputs.map(field=>parseInput(field.value));
   inputs.forEach((field,index)=>field.setCustomValidity(values[index]===null?'Tutarı binlik ayırıcı kullanmadan, en fazla iki ondalık basamakla girin.':''));
   if(values[0]!==null&&values[0]<websiteTurnover)inputs[0].setCustomValidity('Toplam ciro, Vizyona.com tutarından düşük olamaz.');
-  if(event.target.reportValidity())save({turnover:values[0],deductions:values[1],open:true});
+  if(event.target.reportValidity())save({turnover:values[0],deductions:values[1],open:true},'[data-manual-sales-form] [type="submit"]');
  });
  host.addEventListener('click',event=>{
-  if(state.user?.role==='admin'&&event.target.closest('[data-manual-sales-close]')&&manualSalesAvailable(state,range))save({...presets,open:false});
+  if(state.user?.role!=='admin'||!manualSalesAvailable(state,range))return;
+  if(event.target.closest('[data-manual-sales-close]'))save({...presets,open:false},'[data-manual-sales-open]');
+  if(event.target.closest('[data-manual-sales-open]'))save({...presets,open:true},'[data-manual-sales-active] h2');
  });
 }
 

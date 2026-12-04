@@ -33,6 +33,8 @@ test('Vizyona.com ayrıldıktan sonra kuruş farkı oluşmaz ve kanal filtresi a
  assert.equal(distributeManualSales(total).reduce((a,b)=>a+b),total);
  assert.equal(distributeManualSales(101297670).reduce((a,b)=>a+b),101297670);
  const full=manualSalesView(state,november);
+ assert.match(full,/data-manual-sales-active/);
+ assert.doesNotMatch(full,/Manuel görünüm|<summary>/);
  assert.match(full,/manual-website-mark.*Vizyona\.com/);
  assert.equal((full.match(/<tr><th scope="row">/g)||[]).length,7);
  assert.doesNotMatch(full,/data-manual-sales-form/);
@@ -49,7 +51,7 @@ test('Dönem kutusu yalnız Kasım için manuel ciro ve birleşik iade iptal kul
   previousMonth:{...november,turnoverCents:120000,orders:4}
  },state);
  assert.match(html,/2\.200,00/);
- assert.match(html,/Manuel görünüm/);
+ assert.doesNotMatch(html,/Manuel görünüm/);
  assert.match(html,/9\.254\.549,10/);
  assert.match(html,/1\.012\.976,70/);
  assert.doesNotMatch(html,/1\.200,00/);

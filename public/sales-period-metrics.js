@@ -32,7 +32,6 @@ export function salesPeriodMetrics(metrics,state){
   return html`<article class="panel sales-period-card">
    ${currentMonthCardBorder(key)}
    <header><h3>${t(label)}</h3><span>${date(period.from)} – ${date(period.to)}</span></header>
-   ${manual?.open?html`<p class="sales-period-coverage">Manuel görünüm</p>`:''}
    <dl>${(manual?.open?fields.map(([field,label,format])=>[field,field==='returnCents'?'İade / iptal':label,format]).filter(([field])=>field!=='averageCents'):fields).map(([field,name,format])=>html`<div><dt>${t(name)}</dt><dd>${manual?.open&&field==='turnoverCents'?money(manual.turnover):manual?.open&&field==='returnCents'?money(manual.deductions):period[field]==null?'—':format(period[field])}${manual?.open?'':periodChange(period[field],previous?.[field])}</dd></div>`).join('')}</dl>
    ${period.coverageFrom?html`<p class="sales-period-coverage">Aktarım başlangıcı · ${month(period.coverageFrom)}</p>`:''}
    ${period.partial?html`<p class="sales-period-coverage">Kısmi aktarım · Mevcut kayıtlar</p>`:''}
