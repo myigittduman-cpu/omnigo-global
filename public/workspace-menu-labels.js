@@ -24,14 +24,22 @@ function currentMenuLabels(state={}){
 }
 
 export const workspaceMenuDefaultLabel=(key,fallback='')=>fallback||defaultItems[key]||'';
+function visibleMenuLabel(state,key,defaultLabel,labels){
+ const label=labels&&Object.hasOwn(labels,key)?labels[key]:defaultLabel;
+ if(state.user?.role==='admin'&&key==='shipments'&&Number(state.company)>0){
+  const orders=labels&&Object.hasOwn(labels,'orders')?labels.orders:t('Siparişler');
+  if(label.trim().localeCompare(orders.trim(),'tr',{sensitivity:'accent'})===0)return t('Aylık Siparişler');
+ }
+ return label;
+}
 export function workspaceMenuLabelText(state,key,fallback=''){
  const labels=currentMenuLabels(state)?.labels;
- return labels&&Object.hasOwn(labels,key)?labels[key]:customerWorkspaceDefaultLabel(state,key,workspaceMenuDefaultLabel(key,fallback));
+ return visibleMenuLabel(state,key,customerWorkspaceDefaultLabel(state,key,workspaceMenuDefaultLabel(key,fallback)),labels);
 }
 export function workspaceMenuLabelMarkup(state,key,defaultLabel){
  const labels=currentMenuLabels(state)?.labels;
  defaultLabel=customerWorkspaceDefaultLabel(state,key,workspaceMenuDefaultLabel(key,defaultLabel));
- const label=labels&&Object.hasOwn(labels,key)?labels[key]:defaultLabel;
+ const label=visibleMenuLabel(state,key,defaultLabel,labels);
  return `<span ${labels&&Object.hasOwn(labels,key)?'data-workspace-menu-custom':''} data-workspace-menu-label="${esc(key)}" data-workspace-menu-default="${esc(defaultLabel)}" title="${esc(label)}">${esc(label)}</span>`;
 }
 
@@ -45,7 +53,7 @@ export function applyWorkspaceMenuLabels(state,root,company){
  for(const caption of root?.querySelectorAll('[data-workspace-menu-label]')??[]){
   if(caption.closest?.('[data-menu-label-snapshot]'))continue;
   const {workspaceMenuLabel:key,workspaceMenuDefault:defaultLabel}=caption.dataset;if(!key)continue;
-  const label=Object.hasOwn(labels,key)?labels[key]:defaultLabel;
+  const label=visibleMenuLabel(state,key,defaultLabel,labels);
   if(caption.textContent!==label)caption.textContent=label;caption.title=label;caption.toggleAttribute('data-workspace-menu-custom',Object.hasOwn(labels,key));
  }
  const documentRoot=root?.ownerDocument||(root?.nodeType===9?root:globalThis.document);documentRoot?.dispatchEvent?.(new CustomEvent('omnigo-menu-labels-changed',{detail:{company:Number(company.id)}}));

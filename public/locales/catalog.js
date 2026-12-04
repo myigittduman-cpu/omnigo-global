@@ -344,6 +344,10 @@ export const catalog=Object.freeze({
   "en": "Orders",
   "de": "Bestellungen"
  },
+ "Aylık Siparişler": {
+  "en": "Monthly Orders",
+  "de": "Monatliche Bestellungen"
+ },
  "İade Talepleri": {
   "en": "Return requests",
   "de": "Rückgabeanträge"
