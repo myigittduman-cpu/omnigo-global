@@ -240,7 +240,12 @@ export function bindReporting(app,state,{navigate}={}){
   }
   if(event.target.matches('[data-chart-channel]')&&report){state.reportFilters.hidden=[...root.querySelectorAll('[data-chart-channel]:not(:checked)')].map(el=>el.dataset.chartChannel);root.querySelector('[data-chart]').innerHTML=salesChart(report.series,state.reportFilters.hidden);}
  });
- if(view==='connections'&&state.user.role==='admin')bindHealthActions(root,state,{current:valid,refresh});
+ if(view==='connections'&&state.user.role==='admin')bindHealthActions(root,state,{current:valid,refresh,refreshCommerce:async()=>{
+  const commerce=await api('/commerce/health?'+new URLSearchParams({company:token.company}));
+  if(!valid()||!report)return null;
+  report={...report,commerce};snapshot.save({report});display();
+  return commerce;
+ }});
  const handleAction=async event=>{
   if(changingPaymentChannel||changingPaymentPeriod)return;
   if(event.target.closest('[data-paid-payments],[data-pending-payments]')&&view==='payments'&&report&&!busy){

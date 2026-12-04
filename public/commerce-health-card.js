@@ -23,5 +23,19 @@ export function commerceHealthCard(report){
    ${item?.lastSuccess?`<small>${t('Son başarılı test')} · ${esc(last)}</small>`:''}</li>`;
  }).join('');
  return `<article class="health-card commerce-health-card"><h3 class="health-marketplace-heading">${t('Muhasebe ve ödeme sistemleri')}</h3>
-  <ul class="health-services">${rows}</ul></article>`;
+  <ul class="health-services">${rows}</ul><div class="health-card-actions"><button type="button" class="btn" data-commerce-health-refresh>Durumu yenile</button><button type="button" class="btn" data-commerce-health-manual>Manuel kontrol</button></div></article>`;
+}
+
+export function commerceHealthDetails(report){
+ const rows=Object.entries(providers).map(([provider,[name]])=>{
+  const item=report.items?.find(record=>record.provider===provider);
+  const state=esc(t(statuses[item?.state]||statuses.unknown));
+  const checked=item?.lastSuccess?new Date(item.lastSuccess*1000).toLocaleString(currentLocale(),{timeZone:'Europe/Istanbul'}):'—';
+  const operation=item?.operation?esc(t(operations[item.operation]||item.operation)):'—';
+  return `<tr><th scope="row">${name}</th><td>${state}</td><td>${item?.liveEnabled?'Açık':'Kapalı'}</td><td>${operation}</td><td>${esc(checked)}</td></tr>`;
+ }).join('');
+ return `<p>Seçili mağazanın kayıtlı bağlantı durumunu ve son test sonuçlarını gösterir.</p>
+ <div class="inventory-table-wrap" tabindex="0" aria-label="Muhasebe ve ödeme sistemi kontrol sonuçları">
+ <table class="corporate-table"><thead><tr><th scope="col">Sağlayıcı</th><th scope="col">Test durumu</th><th scope="col">Canlı bağlantı</th><th scope="col">Son işlem</th><th scope="col">Son başarılı test</th></tr></thead>
+ <tbody>${rows}</tbody></table></div>`;
 }

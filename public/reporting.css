@@ -109,7 +109,9 @@ body .payment-breakdown-table .payment-breakdown-amount{text-align:right;white-s
 .commerce-health-logo{display:inline-flex;align-items:center;justify-content:center;flex:0 0 102px;min-height:44px;padding:5px 6px;border-radius:7px;background:#fff}
 .commerce-health-logo[data-provider="parasut"]{background:#1b2635;border:1px solid var(--control-border,#c7aa725a)}
 .commerce-health-logo img{display:block;max-width:100%;object-fit:contain}
-.reporting .health-grid>.commerce-health-card>.health-services{grid-row:2/-1;margin:0}
+body .reporting .health-grid>.commerce-health-card{display:flex;flex-direction:column;gap:10px}
+.reporting .health-grid>.commerce-health-card>.health-services{margin:0;align-self:stretch}
+.reporting .health-grid>.commerce-health-card>.health-card-actions{margin-top:auto}
 .commerce-health-card .commerce-health-heading{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;grid-column:1/-1}
 .commerce-health-card li>small{display:block;color:var(--muted,#aeb9c9)}
 .health-marketplace-heading .channel-identity>strong {font-size:inherit;overflow-wrap:anywhere}
