@@ -1,9 +1,25 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {stockCardsView} from '../public/stock-cards-view.js';
+import {inventoryView} from '../public/inventory-view.js';
 import {workspaceNavigation} from '../public/workspace-navigation.js';
 import {stockCardViewForRole} from '../public/customer-modules.js';
 import {productWorkspaceShell,stockCardWorkspaceTabs,stockCardListings} from '../public/product-workspace-view.js';
+
+test('Ürün sayısı ve stok modeli yeni sonuçlar beklenirken yerinde kalır',()=>{
+ const data={settings:{mode:'horoz',marketplaceManagement:true},total:751};
+ for(const admin of [true,false]){
+  const model={admin,section:'cards',data};
+  const render=admin?stockCardsView:inventoryView;
+  const summary=html=>html.match(/<div class="inventory-total">[\s\S]*?<\/div>/)?.[0];
+  const ready=summary(render(model));
+  assert.match(ready,/<strong>751<\/strong> ürün/);
+  assert.match(ready,/Canlı stok \+ manuel işlem \+ pazaryeri yönetimi/);
+  assert.equal(summary(render({...model,loading:true})),ready);
+  assert.match(summary(render({...model,data:null,loading:true})),/<strong>—<\/strong> ürün<\/span><small><\/small>/);
+  assert.match(summary(render({...model,data:{...data,total:0}})),/<strong>0<\/strong> ürün/);
+ }
+});
 
 test('Her rol tek Stok Kartları menüsü görür ve eski ürün bağlantısı doğru ekrana gider',()=>{
  const names={inventory:'Ürünler',stockCards:'Stok Kartları'};

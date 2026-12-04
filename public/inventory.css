@@ -259,6 +259,17 @@ body .inventory-product-identifiers .marketplace-mark{width:30px!important;heigh
 [data-inventory] .inventory-table-wrap:has(>.inventory-table[data-stock-columns]) {
  scrollbar-gutter:auto;
 }
+[data-inventory] .inventory-toolbar>.inventory-total {
+ box-sizing:border-box;
+ min-inline-size:0;
+}
+[data-inventory] .inventory-total-count {line-height:1.2;white-space:nowrap}
+[data-inventory] .inventory-total small {
+ min-inline-size:0;
+ line-height:1.4;
+ white-space:normal;
+ overflow-wrap:anywhere;
+}
 @media(min-width:1101px) {
  [data-inventory] .inventory-toolbar:has(>[data-inventory-search]) {
   display:grid;
@@ -269,6 +280,10 @@ body .inventory-product-identifiers .marketplace-mark{width:30px!important;heigh
   grid-template-columns:minmax(0,1fr) max-content max-content;
  }
  [data-inventory] .inventory-toolbar>.inventory-total {
+  inline-size:clamp(15rem,24vw,21rem);
+  min-block-size:3.75rem;
+  display:grid;
+  align-content:start;
   padding-inline-start:14px;
   border-inline-start:1px solid var(--control-border,#c7aa725a);
  }

@@ -15,9 +15,10 @@
   min-width:0;min-height:44px;height:auto;padding:8px;white-space:normal;overflow-wrap:anywhere;
  }
  [data-inventory] .inventory-toolbar>.inventory-total{
-  display:flex;align-items:baseline;flex-wrap:wrap;gap:4px 10px;min-width:0;margin:0;text-align:left;white-space:normal;
+  display:grid;grid-template-columns:minmax(7rem,10%) minmax(0,1fr);align-items:baseline;
+  gap:10px;min-height:36px;margin:0;text-align:left;
  }
- [data-inventory] .inventory-total small{margin-inline-start:auto;overflow-wrap:anywhere}
+ [data-inventory] .inventory-total small{text-align:end}
 }
 @media(min-width:901px) and (max-width:1100px){
  [data-inventory] .inventory-toolbar{--inventory-filter-columns:3}
@@ -26,8 +27,7 @@
  [data-inventory] .inventory-toolbar :is(input,select){font-size:16px;height:44px}
  [data-inventory] .inventory-total{font-size:12px}
  [data-inventory] .inventory-total strong{font-size:18px}
- [data-inventory] .inventory-total-count{flex:none;white-space:nowrap}
- [data-inventory] .inventory-total small{text-align:end;line-height:1.4;font-size:11px}
+ [data-inventory] .inventory-total small{font-size:11px}
  [data-inventory] .inventory-explanation{display:none}
  [data-inventory] .inventory-mobile-help{display:block;margin:10px 0;color:var(--muted,#aab5c4);font-size:12px;line-height:1.6}
  [data-inventory] .inventory-mobile-help summary{cursor:pointer;color:#d8c48f;padding:4px 0}
