@@ -19,7 +19,7 @@ export function bindAccountDirectory(root,state,{current,openChild,drafts,compan
  async function refresh(){
   if(!valid())return;const sequence=++request,values={...Object.fromEntries(new FormData(filters)),q:appliedQuery};status.textContent=t('Kullanıcılar yükleniyor…');
   if(company&&role==='client')values.company=String(company.id);
-  try{const result=await api('/admin/users?'+new URLSearchParams({...values,role,page,pageSize:3}));if(!valid()||sequence!==request)return;
+  try{const result=await api('/admin/users?'+new URLSearchParams({...values,role,page,pageSize:company?8:3}));if(!valid()||sequence!==request)return;
    const nextTable=document.createElement('div');
    nextTable.innerHTML=accountDirectoryRows(result);
    await Promise.allSettled([...nextTable.querySelectorAll('img')].map(image=>image.decode()));

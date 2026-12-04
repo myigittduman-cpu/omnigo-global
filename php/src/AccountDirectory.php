@@ -34,7 +34,8 @@ final class AccountDirectory
         if($search!==''){$where[]='(LOWER(u.name) LIKE ? OR LOWER(u.email) LIKE ? OR LOWER(n.username) LIKE ?)';$term='%'.mb_strtolower($search).'%';array_push($params,$term,$term,$term);}
         if(($filter['role']??'')!==''){$where[]='u.role=?';$params[]=Validation::choice($filter['role'],['admin','client']);}
         if(($filter['company']??'')!==''){$company=filter_var($filter['company'],FILTER_VALIDATE_INT,['options'=>['min_range'=>1]]);if(!$company)Http::fail(400,'Mağaza seçimini kontrol edin.');$where[]='u.company_id=?';$params[]=$company;}
-        $size=(int)($filter['pageSize']??50)===3?3:50;
+        $requestedSize=(int)($filter['pageSize']??50);
+        $size=in_array($requestedSize,[3,8],true)?$requestedSize:50;
         $sql=$this->query().' WHERE '.implode(' AND ',$where);
         $total=(int)$this->db->one('SELECT COUNT(*) AS total FROM ('.$sql.') directory_count',$params)['total'];
         $pages=max(1,(int)ceil($total/$size));$page=min($page,$pages);

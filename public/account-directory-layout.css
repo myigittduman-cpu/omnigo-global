@@ -1,0 +1,66 @@
+#dialog.customer-permissions-dialog .dialog-body:has(> [data-permission-external]:not([hidden]) [data-account-directory]) > .permission-store {
+  inline-size: min(100%,42rem);
+  box-sizing: border-box;
+  grid-template-columns: auto minmax(0,1fr);
+  justify-self: start;
+  margin-block-end: 16px;
+}
+
+#dialog.customer-permissions-dialog [data-permission-external] [data-account-directory] {
+  min-inline-size: 0;
+  padding: clamp(12px,1.5vw,22px);
+  border: 1px solid var(--permission-line,var(--control-border));
+  border-radius: 10px;
+  background: color-mix(in srgb,var(--permission-deep,var(--control-surface)) 35%,transparent);
+}
+
+#dialog.customer-permissions-dialog [data-permission-external] .account-directory-heading {
+  align-items: center;
+  margin-block-end: 12px;
+}
+
+#dialog.customer-permissions-dialog [data-permission-external] .account-directory-tabs {
+  width: min(100%,30rem);
+  margin-block-end: 12px;
+}
+
+#dialog.customer-permissions-dialog .account-directory-tabs .btn[aria-selected=true] {
+  background: color-mix(in srgb,var(--permission-gold,var(--gold,#d7b873)) 12%,var(--control-surface))!important;
+  border-color: var(--permission-gold,var(--gold,#d7b873))!important;
+}
+
+#dialog.customer-permissions-dialog [data-permission-external] .account-directory-filters:has([data-directory-store-filter] select:disabled) {
+  grid-template-columns: minmax(0,1fr) auto;
+}
+
+#dialog.customer-permissions-dialog [data-permission-external] [data-directory-store-filter]:has(select:disabled) {
+  display: none;
+}
+
+#dialog.customer-permissions-dialog [data-permission-external] [data-directory-list] {
+  block-size: auto;
+}
+
+#dialog.customer-permissions-dialog [data-permission-external] [data-directory-list] > .account-directory-scroll {
+  max-block-size: none;
+}
+
+#dialog.customer-permissions-dialog [data-permission-external] .account-directory-table :is(th,td) {
+  vertical-align: middle;
+}
+
+@media(min-width: 900px) and (min-height: 601px) {
+  #dialog.customer-permissions-dialog .dialog-body:has(> [data-permission-external]:not([hidden]) [data-account-directory]) {
+    grid-template-columns: clamp(172px,13vw,208px) minmax(0,1fr);
+    column-gap: 16px;
+  }
+}
+
+@media(max-width: 620px) {
+  #dialog.customer-permissions-dialog .dialog-body:has(> [data-permission-external]:not([hidden]) [data-account-directory]) > .permission-store {
+    grid-template-columns: minmax(0,1fr);
+  }
+  #dialog.customer-permissions-dialog [data-permission-external] .account-directory-heading {
+    align-items: flex-start;
+  }
+}
