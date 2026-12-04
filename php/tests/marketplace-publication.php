@@ -27,6 +27,7 @@ $transport=function(string $method,string $url,array $headers,?string $body)use(
     }
     if(str_ends_with($url,'/attributes'))$response=['id'=>123,'categoryAttributes'=>[['attribute'=>['id'=>45],'required'=>true,'allowCustom'=>false]]];
     elseif(str_ends_with($url,'/batch-requests/example-1'))$response=['batchRequestId'=>'example-1','batchRequestType'=>'ProductV2OnBoarding','items'=>[['requestItem'=>['barcode'=>$ean],'status'=>'SUCCESS','failureReasons'=>[]]]];
+    elseif($phase==='pending')$response=['barcode'=>$ean,'approved'=>false];
     elseif($phase==='approved')$response=['barcode'=>$ean,'approved'=>true,'archived'=>false];
     else return ['status'=>404,'body'=>'{}'];
     return ['status'=>200,'body'=>json_encode($response,JSON_THROW_ON_ERROR)];
@@ -39,6 +40,9 @@ verify($queue->status(2,$key)===null,'Başka mağaza ilan sonucunu okuyamaz.');
 verify($queue->tick(time()+20),'Kuyruk aday ilanı işler.');
 verify(count($posts)===1&&$posts[0]['items'][0]['barcode']===$ean&&$posts[0]['items'][0]['quantity']===1,'Yalnız seçilen stok kartı ve kayıtlı miktar gönderilir.');
 verify($queue->status(1,$key)['state']==='waiting','API işlem numarası satış onayı değildir.');
+$db->run("UPDATE marketplace_publications SET due=0 WHERE company_id=1");
+$phase='pending';
+verify($queue->tick(time()+20)&&$queue->status(1,$key)['state']==='waiting','Onaysız ürünün eksik arşiv alanı onay takibini durdurmaz.');
 $db->run("UPDATE marketplace_publications SET due=0 WHERE company_id=1");
 $phase='approved';
 verify($queue->tick(time()+20)&&$queue->status(1,$key)['state']==='approved','İlan onayı aynı barkodla doğrulanır.');

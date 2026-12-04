@@ -22,9 +22,10 @@ final class TrendyolListingPublication
             if($failure->httpStatus===404)return null;
             throw $failure;
         }
-        if(($row['barcode']??null)!==$barcode||!is_bool($row['approved']??null)||!is_bool($row['archived']??null))
+        if(($row['barcode']??null)!==$barcode||!is_bool($row['approved']??null)||
+            (($row['approved']||array_key_exists('archived',$row))&&!is_bool($row['archived']??null)))
             throw new \DomainException('Trendyol barkod yanıtı doğrulanamadı.');
-        return ['approved'=>$row['approved'],'archived'=>$row['archived']];
+        return ['approved'=>$row['approved'],'archived'=>$row['archived']??null];
     }
 
     public function submit(array $configuration,array $item,int $deadline):string
