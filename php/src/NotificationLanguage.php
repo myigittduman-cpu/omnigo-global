@@ -9,7 +9,7 @@ final class NotificationLanguage
     {
         if(($user['role']??'')==='admin')return hash('sha256','admin:admin');
         if(($user['role']??'')!=='client'||empty($user['operatorName']))return null;
-        return hash('sha256','client:'.mb_strtolower(ClientSessionOperator::name($user['operatorName'])));
+        return UserPreferences::profile($user);
     }
     public static function read(Database $db,array $device,?string $profile): string
     {

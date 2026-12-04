@@ -10,20 +10,26 @@ final class UserPreferences
     {
         return ['theme'=>WorkspaceAppearance::defaultTheme($user),'fontSize'=>'standard','fontFamily'=>'system','density'=>'comfortable','reducedMotion'=>false,'language'=>'tr','shipmentLayouts'=>[],'menuStyle'=>'modern'];
     }
-    private function profile(array $user): string
+    public static function profile(array $user): string
     {
         ClientSessionOperator::requireName($user);
-        $name=$user['role']==='client'?mb_strtolower(ClientSessionOperator::name($user['operatorName'])):'admin';
+        $name='admin';
+        if($user['role']==='client'){
+            $operator=$user['operatorName']??null;
+            if(!is_string($operator)||trim($operator)==='')Http::fail(400,'İşlem yapacak kişinin adını ve soyadını yazın.');
+            // The authenticated account can have a display name with punctuation.
+            $name=mb_strtolower(trim(preg_replace('/\s+/u',' ',$operator)));
+        }
         return hash('sha256',$user['role'].':'.$name);
     }
     public function read(array $user): array
     {
-        $row=$this->db->one('SELECT payload,version FROM user_preferences WHERE user_id=? AND profile_key=?',[$user['id'],$this->profile($user)]);
+        $row=$this->db->one('SELECT payload,version FROM user_preferences WHERE user_id=? AND profile_key=?',[$user['id'],self::profile($user)]);
         return ['preferences'=>WorkspaceAppearance::normalize(array_replace(self::defaults($user),$row?json_decode($row['payload'],true,8,JSON_THROW_ON_ERROR):[]),$user),'version'=>(int)($row['version']??0)];
     }
     public function save(array $user,array $data): array
     {
-        $profile=$this->profile($user);$values=$data['preferences']??null;
+        $profile=self::profile($user);$values=$data['preferences']??null;
         if($values instanceof \stdClass)$values=(array)$values;
         // Preserve newer preferences when an older installed client saves.
         $required=array_diff(array_keys(self::defaults()),['language','shipmentLayouts','menuStyle']);

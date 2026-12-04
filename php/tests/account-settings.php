@@ -16,6 +16,9 @@ check($prefs->read([...$users[2],'operatorName'=>'Mertkal'])['preferences']===Us
 check($prefs->read($users[3])['version']===0&&$prefs->read($users[1])['version']===0,'Diğer hesapların tercihi değişmez');
 denied(fn()=>$prefs->save($users[2],['preferences'=>$chosen,'version'=>0]),409);
 denied(fn()=>$prefs->read([...$users[2],'operatorName'=>null]),400);
+$punctuated=[...$users[2],'name'=>'Örnek Kontrol - ÖRNEK MAĞAZA','operatorName'=>'Örnek Kontrol - ÖRNEK MAĞAZA'];
+check($prefs->read($punctuated)['version']===0,'Kayıtlı hesap adındaki noktalama Ayarlar erişimini engellemez');
+check(\Omnigo\NotificationLanguage::profile($punctuated)===UserPreferences::profile($punctuated),'Bildirimler aynı görünüm profilini kullanır');
 denied(fn()=>$prefs->save($users[2],['preferences'=>[...$chosen,'theme'=>'javascript:bad'],'version'=>1]),400);
 denied(fn()=>$prefs->save($users[2],['preferences'=>[...$chosen,'userId'=>3],'version'=>1]),400);
 $layoutSaved=$prefs->save($users[2],['preferences'=>[...$chosen,'shipmentLayouts'=>[1=>'grouped']],'version'=>1]);
