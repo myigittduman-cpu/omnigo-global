@@ -1,4 +1,5 @@
-import {esc,money,platform} from './ui.js';
+import {esc,money} from './ui.js';
+import {marketplaceLogo} from './marketplace-branding.js';
 import {companyIdentity} from './workspace-entry.js';
 import {customerCan} from './customer-access.js';
 
@@ -54,9 +55,10 @@ export function manualSalesReport(state,range){
  const sales=distributeManualSales(turnover-websiteTurnover),refunds=distributeManualSales(deductions);
  const channelIndex=markets.findIndex(([name])=>name===range.channel);
  const allChannels=channelIndex===-1;
- const table=`<div class="table-scroll"><table><thead><tr><th scope="col">Pazaryeri</th><th scope="col">Ciro</th><th scope="col">İade / iptal</th><th scope="col">İptaller Sonrası Ciro</th></tr></thead>
- <tbody>${markets.map(([channel],index)=>allChannels||index===channelIndex?`<tr><th scope="row">${platform(channel)} ${esc(channel)}</th><td>${money(sales[index])}</td><td>${money(refunds[index])}</td><td>${money(sales[index]-refunds[index])}</td></tr>`:'').join('')}
- ${allChannels?`<tr><th scope="row"><span class="channel-identity"><span class="marketplace-mark manual-website-mark">${companyIdentity(state.data.company)}</span> Vizyona.com</span></th>
+ const table=`<div class="table-scroll sales-distribution-scroll" tabindex="0" role="region" aria-label="Pazaryeri satış dağılımı">
+ <table class="sales-distribution-table"><thead><tr><th scope="col">Pazaryeri</th><th scope="col">Ciro</th><th scope="col">İade / iptal</th><th scope="col">İptaller Sonrası Ciro</th></tr></thead>
+ <tbody>${markets.map(([channel],index)=>allChannels||index===channelIndex?`<tr><th scope="row"><span class="sales-distribution-identity"><span aria-hidden="true">${marketplaceLogo(channel)}</span><span>${esc(channel)}</span></span></th><td>${money(sales[index])}</td><td>${money(refunds[index])}</td><td>${money(sales[index]-refunds[index])}</td></tr>`:'').join('')}
+ ${allChannels?`<tr><th scope="row"><span class="sales-distribution-identity"><span class="marketplace-mark manual-website-mark" aria-hidden="true">${companyIdentity(state.data.company)}</span><span>Vizyona.com</span></span></th>
  <td>${money(websiteTurnover)}</td><td>—</td><td>${money(websiteTurnover)}</td></tr>`:''}</tbody></table></div>`;
  return allChannels?{turnover,deductions,afterCancellations,allChannels,table}:{
   turnover:sales[channelIndex],deductions:refunds[channelIndex],afterCancellations:sales[channelIndex]-refunds[channelIndex],allChannels,table
@@ -69,10 +71,12 @@ function display(state,range){
  const {turnover,deductions,afterCancellations,allChannels,table}=sales;
  const editable=state.user?.role==='admin'&&allChannels;
  return `<section class="panel monthly-sales" data-manual-sales-active>
- <div class="monthly-sales-heading"><h2 tabindex="-1">Satış dağılımı</h2>
+ <div class="monthly-sales-heading sales-distribution-heading"><h2 tabindex="-1">Satış dağılımı</h2>
+ <div class="sales-distribution-totals">
  <div class="monthly-sales-total"><span>Ciro</span><strong>${money(turnover)}</strong></div>
+ <div class="monthly-sales-total"><span>İade / iptal</span><strong>${money(deductions)}</strong></div>
  <div class="monthly-sales-total"><span>İptaller Sonrası Ciro</span><strong>${money(afterCancellations)}</strong></div>
- <div class="monthly-sales-total"><span>İade / iptal</span><strong>${money(deductions)}</strong></div></div>
+ </div></div>
  ${table}
  ${editable?`<form class="report-filter" data-manual-sales-form><label>Ciro (TL)<input name="turnover" inputmode="decimal" value="${formatInput(turnover)}" required></label>
  <label>İade / iptal (TL)<input name="deductions" inputmode="decimal" value="${formatInput(deductions)}" required></label>
