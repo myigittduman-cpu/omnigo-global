@@ -13,7 +13,7 @@ final class MarketplaceListingTransferWorker
     {
         if(!(new MarketplaceListingTransfers($this->db))->installed())return false;
         $row=$this->db->one('SELECT * FROM marketplace_listing_transfers WHERE done=0 AND due<=? ORDER BY due,created LIMIT 1',[time()]);
-        if(!$row)return (new MarketplacePublicationQueue($this->db))->tick(time()+12);
+        if(!$row)return false;
         $plan=json_decode($row['payload'],true,64,JSON_THROW_ON_ERROR);
         foreach($plan['lines'] as &$line){
             if(!in_array($line['state'],['waiting','sending'],true))continue;

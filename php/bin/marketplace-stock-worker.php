@@ -10,6 +10,9 @@ try{
         Omnigo\MarketplaceStockPilot::load());$deadline=time()+45;
     $prices=new Omnigo\MarketplacePriceWorker($db,Omnigo\MarketplaceStockPilot::load(),static fn(int $c,string $p)=>Omnigo\MarketplaceStockJob::configuration($db,$vault,$c,$p));
     $transfers=new Omnigo\MarketplaceListingTransferWorker($db,Omnigo\MarketplaceStockPilot::load());
+    // New listings use their own queue and cannot depend on the stock/price transfer tables.
+    try{(new Omnigo\MarketplacePublicationQueue($db))->tick(min($deadline,time()+25));}
+    catch(Throwable $error){error_log('Omnigo yeni ilan kuyruğu: '.get_class($error));}
     while(time()+5<$deadline){
         $stock=$worker->tick($deadline);
         $price=time()+7<$deadline&&$prices->tick($deadline);
