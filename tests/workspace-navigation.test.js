@@ -41,8 +41,15 @@ test('Masaüstü düzeni yalnız gerçekten görünen bağlantıları sayar',()=
   assert.deepEqual(ids(html),visible);
   const management=html.match(/<section[^>]*data-menu-group="management"[\s\S]*?<\/section>/)?.[0]??'';
   const operations=html.match(/<section[^>]*data-menu-group="operations"[\s\S]*?<\/section>/)?.[0]??'';
-  assert.deepEqual(ids(management),visible.filter(page=>page==='inventory'));
-  assert.deepEqual(ids(operations),visible.filter(page=>page!=='inventory'));
+  assert.deepEqual(ids(management),[]);
+  assert.deepEqual(ids(operations),visible);
   for(const group of [management,operations].filter(Boolean))assert.ok(group.includes('data-menu-count="'+ids(group).length+'"'));
  }
+});
+
+test('Yönetici stok kartları Operasyon grubunda kalır',()=>{
+ const html=workspaceNavigation({overview:'Genel bakış',stockCards:'Stok Kartları'},{user:{role:'admin'},view:'stockCards'});
+ const operations=html.match(/<section[^>]*data-menu-group="operations"[\s\S]*?<\/section>/)?.[0]??'';
+ assert.deepEqual(ids(operations),['stockCards']);
+ assert.match(operations,/data-nav="stockCards"[^>]*aria-current="page"/);
 });
