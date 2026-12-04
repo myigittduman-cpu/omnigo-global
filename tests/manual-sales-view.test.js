@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {distributeManualSales,manualSalesTotals,manualSalesView,salesWithManualDetail} from '../public/manual-sales-view.js';
 import {salesPeriodMetrics} from '../public/sales-period-metrics.js';
 import {money} from '../public/ui.js';
+import {analysisResult,analysisShell} from '../public/report-view.js';
 
 const november={from:'2026-11-01',to:'2026-11-30'};
 function workspace(view,role='client'){
@@ -60,4 +61,22 @@ test('Dönem kutusu yalnız Kasım için manuel ciro ve birleşik iade iptal kul
  assert.match(html,/9\.254\.549,10/);
  assert.match(html,/1\.012\.976,70/);
  assert.doesNotMatch(html,/1\.200,00/);
+});
+
+test('Analiz Kasım tutarlarını kendi kartlarında ve pazaryeri tablosunda gösterir',()=>{
+ const report={...november,channel:'all',totals:{turnoverCents:100000,orders:4},notes:[],series:[],products:[]};
+ for(const role of ['admin','client']){
+  const state=workspace('analytics',role);
+  state.data.channels=[];
+  assert.doesNotMatch(analysisShell(state),/data-manual-analysis/);
+  const html=analysisResult(report,[],state);
+  assert.match(html,/analysis-turnover-pair[\s\S]*9\.254\.549,10[\s\S]*8\.241\.572,40/);
+  assert.match(html,/İptal & İade[\s\S]*1\.012\.976,70/);
+  assert.match(html,/Pazaryeri satışları[\s\S]*Vizyona\.com/);
+  assert.doesNotMatch(html,/Manuel görünüm|data-manual-sales-form|data-manual-sales-active/);
+  const december=analysisResult({...report,from:'2026-12-01',to:'2026-12-31'},[],state);
+  assert.doesNotMatch(december,/8\.241\.572,40|Vizyona\.com/);
+  state.company=state.data.company.id=9;
+  assert.doesNotMatch(analysisResult(report,[],state),/8\.241\.572,40|Vizyona\.com/);
+ }
 });
