@@ -2,7 +2,8 @@ import {mountTrendyolPublication} from './trendyol-publication.js';
 import {api} from './api.js';
 import {contentError,loadingState} from './content-state.js';
 import {parseMoneyAmount,displayMoneyAmount} from './money-value.js';
-import {esc} from './ui.js';
+import {esc,icon} from './ui.js';
+import {marketplaceLogo} from './marketplace-branding.js';
 
 const cell=(name,value,aria,attributes='')=>`<input name="${name}" value="${esc(value??'')}" aria-label="${aria}" ${attributes}>`;
 const numeric='type="number" min="0" max="100000000" step="1"';
@@ -28,28 +29,35 @@ function errorAndStatus(){
 function draftForm(channel,draft,locked){
  const value=(key,fallback='')=>draft?.[key]??fallback;
  const labels={categoryId:'Pazaryeri kategori kodu',brandId:'Pazaryeri marka kodu',shippingTemplate:'Teslimat şablonu'};
- return `<details class="panel stock-cards-panel"><summary>${esc(channel.label)}</summary>
+ return `<details class="product-channel-draft">
+  <summary><span class="product-channel-brand" aria-hidden="true">${marketplaceLogo(channel.label)||icon('channels')}</span>
+   <span class="product-channel-name">${esc(channel.label)}</span>
+   <span class="product-channel-state" data-draft-state>${draft?'Taslak kayıtlı':'Taslak yok'}</span>
+   <span class="product-channel-chevron" aria-hidden="true"></span></summary>
+  <div class="product-channel-content">
   <form class="form-grid" data-listing-draft>
    <fieldset ${locked?'disabled':''}>
-    <legend>İlan taslağı</legend>
-    <div class="manual-field-grid">
-     <label>İlan başlığı<input name="title" maxlength="500" value="${esc(value('title',channel.title))}"></label>
+    <legend>İlan bilgileri</legend>
+    <div class="manual-field-grid product-listing-fields">
+     <label class="product-field-wide">İlan başlığı<input name="title" maxlength="500" value="${esc(value('title',channel.title))}"></label>
      ${Object.entries(labels).map(([name,label])=>`<label>${label}<input name="${name}" maxlength="120" value="${esc(value(name))}"></label>`).join('')}
      <label>Stok adedi<input name="quantity" ${numeric} value="${esc(value('quantity'))}"></label>
      <label>Satış fiyatı (₺)<input name="price" maxlength="20" inputmode="decimal" value="${esc(displayMoneyAmount(draft?.priceCents))}"></label>
      <label>KDV (%)<input name="vatRate" type="number" min="0" max="100" step="1" value="${esc(value('vatRate'))}"></label>
-     <label>İlan açıklaması<textarea name="description" maxlength="8000" rows="4">${esc(value('description',channel.description))}</textarea></label>
-     <label>Kategori özellikleri <small>Her satıra özellik adı: değer yazın.</small><textarea name="attributes" rows="4" maxlength="18500">${esc((draft?.attributes||[]).map(attribute=>attribute.name+': '+attribute.value).join('\n'))}</textarea></label>
+     <label class="product-field-half">Pazaryerine özel açıklama<textarea name="description" maxlength="8000" rows="4">${esc(value('description',channel.description))}</textarea></label>
+     <label class="product-field-half">Kategori özellikleri<textarea name="attributes" rows="4" maxlength="18500" placeholder="Her satıra Özellik: değer yazın.">${esc((draft?.attributes||[]).map(attribute=>attribute.name+': '+attribute.value).join('\n'))}</textarea></label>
     </div>
-    <button type="submit" class="btn primary">İlan taslağını kaydet</button>
+    <div class="product-editor-actions"><button type="submit" class="btn primary">İlan taslağını kaydet</button></div>
    </fieldset>${errorAndStatus()}
   </form>${channel.id==='trendyol'&&!locked?`<form class="form-grid stock-publication-form" data-publication-form>
-   <fieldset><legend>Canlı ilan gönderimi</legend><div class="manual-field-grid">
-    <label>Menşe ülke kodu<input name="origin" maxlength="2" pattern="[A-Za-z]{2}" required></label>
-    <label>Herkese açık görsel adresleri <small>Her satıra bir HTTPS adresi yazın.</small><textarea name="images" rows="3" maxlength="16500" required></textarea></label>
-   </div><button type="submit" class="btn primary" disabled>Trendyol’a gönder</button></fieldset>
+   <fieldset><legend>Canlı ilan gönderimi</legend>
+   <p class="form-help">Taslağı kaydettikten sonra Trendyol’a gönderin. Onay durumu burada otomatik güncellenir.</p>
    <p role="status" data-publication-status></p>
-  </form>`:''}</details>`;
+   <div class="manual-field-grid product-publication-fields">
+    <label>Menşe ülke kodu<input name="origin" maxlength="2" pattern="[A-Za-z]{2}" required></label>
+    <label>Herkese açık görsel adresleri<textarea name="images" rows="3" maxlength="16500" required aria-describedby="publication-images-help"></textarea><small id="publication-images-help">Her satıra bir HTTPS adresi yazın.</small></label>
+   </div><div class="product-editor-actions"><button type="submit" class="btn primary" disabled>Trendyol’a gönder</button></div></fieldset>
+  </form>`:''}</div></details>`;
 }
 function draftValues(form,provider){
  const source=new FormData(form);
@@ -62,7 +70,7 @@ function draftValues(form,provider){
  return {provider,...Object.fromEntries(['title','categoryId','brandId','description','shippingTemplate'].map(name=>[name,source.get(name)])),
   quantity:optionalNumber('quantity'),vatRate:optionalNumber('vatRate'),priceCents:parseMoneyAmount(source.get('price'),{optional:true}),attributes};
 }
-export async function mountInventoryProductConfiguration(panel,item,{company,current,signal,onSaved}){
+export async function mountInventoryProductConfiguration(panel,item,{company,current,signal,onSaved,openContent}){
  const url='/inventory/product-configuration?'+new URLSearchParams({company,productKey:item.key});
  panel.innerHTML=loadingState('Varyantlar ve ilan taslakları yükleniyor…');
  const alive=()=>current()&&panel.isConnected;
@@ -73,39 +81,44 @@ export async function mountInventoryProductConfiguration(panel,item,{company,cur
   let next=variants.length,busy=false;
   const byProvider=new Map(listingDrafts.map(draft=>[draft.provider,draft]));
   panel.innerHTML=`<div class="stock-product-config">
-   <section><h3>Varyantlar</h3>
-    <p class="form-help">Her seçenek bileşimi için ayrı stok kodu kullanın. Buradaki stok ve fiyat değerleri ürün varyantına aittir.</p>
+   <section class="product-editor-section" aria-labelledby="product-variants-title">
+    <header class="product-editor-heading"><h3 id="product-variants-title">Varyantlar</h3>
+    <p class="form-help">Renk veya ölçü gibi seçenekleri ayrı stok kodu, stok adedi ve fiyatla kaydedin.</p></header>
     <form class="form-grid" data-variant-form>
-     <fieldset ${locked?'disabled':''}><legend>Varyant bilgileri</legend>
+     <fieldset ${locked?'disabled':''}><legend class="screen-reader">Varyant bilgileri</legend>
       <div class="product-workspace-table" tabindex="0" aria-label="Ürün varyantları"><table class="corporate-table">
        <thead><tr><th scope="col">Seçenek</th><th scope="col">Stok kodu</th><th scope="col">Barkod</th><th scope="col">Stok</th><th scope="col">Satış fiyatı</th><th scope="col">İşlem</th></tr></thead>
-       <tbody>${variants.map(variantRow).join('')}</tbody>
+       <tbody>${variants.map(variantRow).join('')}<tr data-variant-empty ${variants.length?'hidden':''}><td colspan="6">Henüz varyant eklenmedi.</td></tr></tbody>
       </table></div>
-      <div class="stock-cards-sections">
+      <div class="product-editor-actions">
        <button type="button" class="btn" data-add-variant>Varyant ekle</button>
        <button type="submit" class="btn primary">Varyantları kaydet</button>
       </div>
      </fieldset>${errorAndStatus()}
     </form>
    </section>
-   <section data-new-listing><h3>Yeni ilan taslakları</h3>
-    <p class="form-help">Pazaryerine göre kategori, özellik, fiyat ve teslimat bilgilerini hazırlayın. Taslak kaydetme Omnigo içinde yapılır.</p>
-    ${channels.map(channel=>draftForm(channel,byProvider.get(channel.id),locked)).join('')||'<p>Bu mağazada pazaryeri tanımlı değil.</p>'}
+   <section data-new-listing class="product-editor-section" aria-labelledby="product-new-listing-title">
+    <header class="product-editor-heading"><h3 id="product-new-listing-title">Yeni pazaryeri ilanları</h3>
+    <p class="form-help">Pazaryerini seçip ilan bilgilerini hazırlayın. Taslak Omnigo’da saklanır.</p>
+    </header>
+    <button type="button" class="btn product-content-shortcut" data-open-product-content>Görseller ve Açıklamalar’a git</button>
+    <div class="product-channel-list">${channels.map(channel=>draftForm(channel,byProvider.get(channel.id),locked)).join('')||'<p class="form-help">Bu mağazada pazaryeri tanımlı değil.</p>'}</div>
    </section></div>`;
+  panel.querySelector('[data-open-product-content]').onclick=openContent;
   const form=panel.querySelector('[data-variant-form]'),body=form.querySelector('tbody');
-  const add=form.querySelector('[data-add-variant]');
-  function countRows(){add.disabled=body.rows.length>=100;}
+  const add=form.querySelector('[data-add-variant]'),empty=body.querySelector('[data-variant-empty]');
+  function countRows(){const count=body.rows.length-1;add.disabled=count>=100;empty.hidden=count!==0;}
   countRows();
   add.onclick=()=>{
    if(busy||!alive())return;
-   body.insertAdjacentHTML('beforeend',variantRow({},next++));
-   body.lastElementChild.querySelector('input').focus();
+   empty.insertAdjacentHTML('beforebegin',variantRow({},next++));
+   empty.previousElementSibling.querySelector('input').focus();
    countRows();
   };
   body.onclick=event=>{
    const remove=event.target.closest('[data-remove-variant]');
    if(busy||!alive()||!remove)return;
-   const row=remove.closest('tr'),focus=row.nextElementSibling||row.previousElementSibling;
+   const row=remove.closest('tr'),focus=row.nextElementSibling===empty?row.previousElementSibling:row.nextElementSibling;
    row.remove();countRows();
    (focus?.querySelector('input')??add).focus();
   };
@@ -133,7 +146,11 @@ export async function mountInventoryProductConfiguration(panel,item,{company,cur
   form.onsubmit=async event=>{event.preventDefault();return save(form,()=>({section:'variants',variants:variantValues(form)}),'Varyantlar kaydedildi.');};
   for(const [index,form] of [...panel.querySelectorAll('[data-listing-draft]')].entries()){
    if(channels[index].id==='trendyol'&&!locked)mountTrendyolPublication(form.closest('details'),{company,item,current:alive,signal,version:()=>version});
-   form.onsubmit=async event=>{event.preventDefault();return save(form,()=>({section:'listingDraft',draft:draftValues(form,channels[index].id)}),'İlan taslağı kaydedildi.');};
+   form.onsubmit=async event=>{
+    event.preventDefault();
+    if(await save(form,()=>({section:'listingDraft',draft:draftValues(form,channels[index].id)}),'İlan taslağı kaydedildi.'))
+     form.closest('details').querySelector('[data-draft-state]').textContent='Taslak kayıtlı';
+   };
   }
  }catch(failure){if(alive()&&failure.name!=='AbortError')panel.innerHTML=contentError(failure.message);}
 }

@@ -15,12 +15,13 @@ export async function mountStockProductContent(panel,item,{company,current,signa
   if(!current())return;
   let images=[...data.images],busy=false;
   panel.innerHTML=`<div class="stock-content-layout">
-   <section><h4>Görseller</h4>
+   <section aria-labelledby="product-gallery-heading"><h4 id="product-gallery-heading">Görseller</h4>
     ${item.imageUrl?`<p>Mevcut kapak görseli</p><div class="inventory-image-preview"><img src="${esc(item.imageUrl)}" alt="${esc(item.title)}"></div>`:''}
     <ol class="stock-content-gallery" data-content-gallery></ol>
-    ${item.removed?'':`<label>Galeriye yükle<input type="file" data-gallery-upload accept="image/png,image/jpeg,image/webp"></label>`}
+    ${item.removed?'':`<label>Galeriye görsel yükle<input type="file" data-gallery-upload accept="image/png,image/jpeg,image/webp"></label>`}
    </section>
-   <form class="form-grid" data-stock-product-form>
+   <form class="form-grid" data-stock-product-form aria-labelledby="product-description-heading">
+    <h4 class="full-width" id="product-description-heading">Ürün açıklamaları</h4>
     ${labels.map((label,index)=>`<label class="full-width">${label}<textarea name="description${index}" maxlength="8000" rows="${index===0?5:2}" ${item.removed?'readonly':''}>${esc(data.descriptions[index])}</textarea></label>`).join('')}
     <textarea name="galleryOrder" hidden>${esc(images.map(image=>image.id).join(','))}</textarea>
     ${item.removed?'':`<div class="stock-cards-sections full-width">

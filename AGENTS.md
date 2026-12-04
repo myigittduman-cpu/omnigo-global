@@ -30,6 +30,11 @@
 - Mağazaya özel marka, görünüm, yetki ve kullanıcı tercihlerini koru. Görsel kabul kontrolünde yönetici ve müşteri görünümlerini masaüstü ve mobil ölçülerde, kayıtlı tercihlerle birlikte doğrula.
 - Pazaryeri listelerini seçili mağazanın bağlantı verisinden üret. Bağlantı sayısı değişince yeni satır ve kartlar aynı bileşenleri, sütun sırasını ve hizmet hizalarını kullanır. Bir hizmeti eksik olan kartta sonraki hizmeti onun hizasına taşıma. Yeni düzenleri bir bağlantıyla, tam ve eksik son sırayla, mobil ve masaüstünde doğrula.
 
+### Ürün Kartı ekranları
+
+- Tüm Ürün Kartı sekmeleri ortak ürün başlığını, tek sıra kaydırılabilen sekme şeridini, içerik hizasını ve aralıklı form gruplarını kullanır. Dar ekranda form alanları alt alta yerleşir, tablolar kendi alanında kayar.
+- Ürün içeriği ve görselleri Görseller ve Açıklamalar sekmesinden düzenlenir. Yeni İlan alanında pazaryeri satırları aynı hizada durur, taslak kaydı ile canlı gönderim işlemleri ayrı görünür ve mevcut gönderim durumu düğmelerin yanında okunabilir.
+
 ## GitHub kayıt akışı — 22 Kasım 2026 kullanıcı talimatı
 
 - Bu klasörün `origin` bağlantısı `tools/github/project.json` içindeki gizli depodur. Güncel çalışma dalı `main`, hedef `origin/main` olmalıdır.

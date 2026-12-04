@@ -52,7 +52,7 @@ export function openProductWorkspace(item,{company,current,onClose=()=>{},initia
   if(key==='configuration'&&!views.get(key).dataset.ready){
    const panel=views.get(key);
    panel.dataset.ready='true';
-   void mountInventoryProductConfiguration(panel,data.item,{company,current:alive,signal:controller.signal,onSaved:()=>{changed=true;}});
+   void mountInventoryProductConfiguration(panel,data.item,{company,current:alive,signal:controller.signal,onSaved:()=>{changed=true;},openContent:()=>select('media',true)});
   }
   if(key==='channelPreview')void mountStockChannelPreview(views.get(key),data.item,{company,current:alive,signal:controller.signal});
   if(key==='erp'&&!views.get(key).dataset.ready){
