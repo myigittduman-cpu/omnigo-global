@@ -283,7 +283,7 @@ html body .workspace-top-navigation.workspace-directory{
 }
 
 @media(min-width:1025px){#workspace-directory .workspace-directory-grid{--menu-columns-per-row:4}}
-@media(min-width:1440px){#workspace-directory .workspace-directory-grid{--menu-columns-per-row:5}}
+@media(min-width:1280px){#workspace-directory .workspace-directory-grid{--menu-columns-per-row:5}}
 
 html[data-reduced-motion=true] body #workspace-directory,
 html[data-reduced-motion=true] body #workspace-directory .workspace-directory-group::before{animation:none!important}

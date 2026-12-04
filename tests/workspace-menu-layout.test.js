@@ -38,6 +38,7 @@ test('Her rol ve izin alt kümesi yalnız görünen menülerden düzen üretir',
     assert(section.includes(`data-menu-count="${slots.length}"`));assert(section.includes('data-menu-layout="two-row"'));
     assert.deepEqual(slots.map(([,id,row,rowSpan,column,span])=>({row:+row,rowSpan:+rowSpan,column:+column,span:+span})),workspaceMenuLayout(slots.length).slots);
     if(slots.some(([,id])=>id==='orders'))assert(section.includes(`data-menu-group="${orderGroup}"`));
+    if(slots.some(([,id])=>id==='inventory'||id==='stockCards'))assert(section.includes('data-menu-group="management"'));
    }
   }
  }

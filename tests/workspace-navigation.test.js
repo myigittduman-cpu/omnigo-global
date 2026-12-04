@@ -39,7 +39,10 @@ test('Masaüstü düzeni yalnız gerçekten görünen bağlantıları sayar',()=
   const access={pages:Object.fromEntries(pages.map(page=>[page,'shown'])),grants:Object.fromEntries(pages.map(page=>[page,{view:visible.includes(page)}]))};
   const html=workspaceNavigation(operationNames,{user:{role:'client'},view:'inventory',data:{workspaceAccess:access}});
   assert.deepEqual(ids(html),visible);
-  if(!visible.length)assert.doesNotMatch(html,/data-menu-group="operations"/);
-  else assert.ok(html.includes('data-menu-count="'+visible.length+'"'));
+  const management=html.match(/<section[^>]*data-menu-group="management"[\s\S]*?<\/section>/)?.[0]??'';
+  const operations=html.match(/<section[^>]*data-menu-group="operations"[\s\S]*?<\/section>/)?.[0]??'';
+  assert.deepEqual(ids(management),visible.filter(page=>page==='inventory'));
+  assert.deepEqual(ids(operations),visible.filter(page=>page!=='inventory'));
+  for(const group of [management,operations].filter(Boolean))assert.ok(group.includes('data-menu-count="'+ids(group).length+'"'));
  }
 });
