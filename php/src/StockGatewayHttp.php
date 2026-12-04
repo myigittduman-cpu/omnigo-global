@@ -5,7 +5,7 @@ namespace Omnigo;
 /** Distinguishes transient read errors from a write whose outcome is unknown. */
 final class StockGatewayHttp
 {
-    public function __construct(private ?\Closure $transport=null,private ?\Closure $gate=null){}
+    public function __construct(private ?\Closure $transport=null,private ?\Closure $gate=null,private bool $trendyolStage=false){}
 
     public function request(string $method,string $url,array $headers,?array $payload,int $deadline,bool $writes=false):array
     {
@@ -25,7 +25,8 @@ final class StockGatewayHttp
     private function body(string $method,string $url,array $headers,?string $body,int $deadline,bool $writes):array
     {
         if($deadline<=time())throw new MarketplaceStockFailure(retryable:true);
-        if(!in_array(parse_url($url,PHP_URL_HOST),['api.n11.com','apigw.trendyol.com','isortagimapi.pazarama.com','integration-api.pttavm.com','koctas.mirakl.net','merchantapi.idefix.com','ide-pimapi.idefiks.net'],true)||!str_starts_with($url,'https://')||parse_url($url,PHP_URL_USER)!==null||parse_url($url,PHP_URL_PORT)!==null)throw new \InvalidArgumentException('Pazaryeri adresi doğrulanamadı.');
+        $hosts=$this->trendyolStage?['stageapigw.trendyol.com']:['api.n11.com','apigw.trendyol.com','isortagimapi.pazarama.com','integration-api.pttavm.com','koctas.mirakl.net','merchantapi.idefix.com','ide-pimapi.idefiks.net'];
+        if(!in_array(parse_url($url,PHP_URL_HOST),$hosts,true)||!str_starts_with($url,'https://')||parse_url($url,PHP_URL_USER)!==null||parse_url($url,PHP_URL_PORT)!==null)throw new \InvalidArgumentException('Pazaryeri adresi doğrulanamadı.');
         $headers[]='Accept: application/json';
         $send=fn()=>$this->response($method,$url,$headers,$body,$deadline,$writes);
         return $this->gate?($this->gate)($deadline,$writes,$send):$send();
