@@ -246,13 +246,13 @@ html body .workspace-top-navigation.workspace-directory{
   min-inline-size:0;
   border-inline-start:1px solid var(--gold,#c7aa72);
  }
- #workspace-directory .workspace-directory-scroll{display:block;overflow:visible}
+ html body #workspace-directory .workspace-directory-scroll{display:block;overflow:visible}
  #workspace-directory .workspace-directory-links[data-menu-layout]{
   --menu-gap:8px;
   display:grid;grid-auto-flow:column;grid-template-columns:var(--workspace-menu-columns,none);grid-template-rows:minmax(44px,auto);
-  grid-auto-columns:max-content;
+  grid-auto-columns:minmax(0,1fr);
   align-items:stretch;gap:var(--menu-gap);justify-self:stretch;inline-size:auto;min-inline-size:0;
-  padding:0;background:none;overflow:auto hidden;scrollbar-width:thin;scrollbar-color:var(--control-border,#88785f) transparent;overscroll-behavior-x:contain;
+  padding:0;background:none;overflow:visible;
  }
  #workspace-directory .workspace-directory-links[data-menu-layout]>.workspace-menu-link:nth-child(n){
   position:relative;display:flex;justify-content:flex-start;gap:5px;
@@ -268,10 +268,10 @@ html body .workspace-top-navigation.workspace-directory{
  }
  #workspace-directory .workspace-menu-link:nth-child(even)::before{animation-delay:-.6s}
  #workspace-directory .workspace-directory-links .workspace-menu-link .menu-copy{
-  inline-size:auto;min-inline-size:max-content;text-align:start;white-space:nowrap;
+  inline-size:auto;min-inline-size:0;text-align:start;white-space:nowrap;
  }
  #workspace-directory .workspace-directory-links .workspace-menu-link [data-workspace-menu-label]{
-  overflow:visible;text-overflow:clip;white-space:nowrap;overflow-wrap:normal;
+  display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;overflow-wrap:normal;
  }
  #workspace-directory .workspace-directory-links .workspace-menu-link :is([data-request-count],[data-question-count])[hidden]{
   display:none;
@@ -288,6 +288,12 @@ html body .workspace-top-navigation.workspace-directory{
  }
  #workspace-directory .workspace-directory-group:nth-child(3)::before{animation-delay:-1.4s}
  #workspace-directory .workspace-directory-group:nth-child(4)::before{animation-delay:-2.8s}
+}
+
+@media (width > 1024px) and (width < 1440px), (760px < width <= 1024px) and (not (pointer:coarse)) and ((height > 540px) or (orientation:portrait)){
+ #workspace-directory .workspace-directory-links[data-menu-layout]{--menu-gap:6px}
+ #workspace-directory .workspace-directory-links[data-menu-layout]>.workspace-menu-link:nth-child(n){padding-inline:3px;gap:4px}
+ #workspace-directory .workspace-directory-links .workspace-menu-icon{inline-size:19px}
 }
 
 #workspace-directory .workspace-directory-links .workspace-menu-link[data-nav="inbox"] [data-workspace-menu-label]{
@@ -327,9 +333,15 @@ html[data-reduced-motion=true] body #workspace-directory :is(.workspace-director
  #workspace-directory.workspace-directory--accounting-logistics .workspace-menu-link .menu-copy{text-align:start}
 }
 
+@media (1280px <= width < 1440px){
+ .workspace.workspace-top-layout>.workspace-directory-header{
+  --workspace-signature-width:clamp(21rem,calc(50vw - 19rem),26rem);
+ }
+}
+
 @media (min-width:1280px){
  .workspace.workspace-top-layout>.workspace-directory-header{
-  display:grid;grid-template-columns:minmax(0,1fr) clamp(26rem,28vw,34rem);
+  display:grid;grid-template-columns:minmax(0,1fr) var(--workspace-signature-width,clamp(26rem,28vw,34rem));
   align-items:stretch;padding:4px 20px 6px;
   background:var(--navy,#121c2a);border-bottom:1px solid var(--line,#c7aa7224);
  }
