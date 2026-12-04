@@ -23,7 +23,7 @@ final class CustomerPermissionCatalog
             'overview'=>['label'=>'Mağaza Özeti','actions'=>['view']],
             'overviewSales'=>['label'=>'Pazaryeri Satışları','actions'=>['view']],
             'overviewTop'=>['label'=>'En Çok Satan 10','actions'=>['view']],
-            'overviewWork'=>['label'=>'İşlem Bekleyenler','actions'=>['view']],
+            'overviewWork'=>['label'=>'İşlem Bekleyenler','legacyOnly'=>true,'actions'=>['view']],
             'channels'=>['label'=>'Pazaryerlerim','legacyOnly'=>true,'actions'=>['view']],
             'orders'=>['label'=>'Siparişler','actions'=>['view','documents','upload','replaceDocuments','deleteDocuments']],
             'fileCenter'=>['label'=>'Dosya Merkezi','actions'=>['view','create','delete','export']],
