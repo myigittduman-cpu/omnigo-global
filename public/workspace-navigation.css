@@ -243,15 +243,15 @@ html body .workspace-top-navigation.workspace-directory{
  }
  #workspace-directory .workspace-directory-scroll{display:block;overflow:visible}
  #workspace-directory .workspace-directory-links[data-menu-layout]{
-  --menu-gap:12px;
+  --menu-gap:8px;
   display:grid;grid-auto-flow:column;grid-template-columns:var(--workspace-menu-columns,none);grid-template-rows:minmax(44px,auto);
   grid-auto-columns:max-content;
   align-items:stretch;gap:var(--menu-gap);justify-self:stretch;inline-size:auto;min-inline-size:0;
-  padding:0;background:none;overflow:auto hidden;scrollbar-width:thin;overscroll-behavior-x:contain;
+  padding:0;background:none;overflow:auto hidden;scrollbar-width:thin;scrollbar-color:var(--control-border,#88785f) transparent;overscroll-behavior-x:contain;
  }
  #workspace-directory .workspace-directory-links[data-menu-layout]>.workspace-menu-link:nth-child(n){
   position:relative;display:flex;justify-content:flex-start;gap:5px;
-  grid-area:auto;inline-size:auto;min-inline-size:0;min-block-size:44px;max-inline-size:none;margin:0;padding:4px 8px;
+  grid-area:auto;inline-size:auto;min-inline-size:0;min-block-size:44px;max-inline-size:none;margin:0;padding:4px 6px;
   align-self:stretch;text-align:start;white-space:nowrap;
  }
  #workspace-directory .workspace-directory-links .workspace-menu-link::after{display:none}
