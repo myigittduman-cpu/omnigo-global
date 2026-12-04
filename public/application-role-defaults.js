@@ -11,7 +11,7 @@ import {workspaceToken,sameWorkspace} from './workspace-context.js';
 
 const endpoint='/management/role-defaults';
 const groups=[
- ['Mağaza ve satış özeti',['overview','overviewSales','overviewTop','overviewWork','channels','tasks']],
+ ['Mağaza ve satış özeti',['overview','overviewSales','overviewTop','channels','tasks']],
  ['Sipariş ve stok işlemleri',['orders','returns','inventory','shipments','deliveries','cityProducts']],
  ['Finans, analiz ve belgeler',['analytics','payments','reports','shipmentInvoices']],
  ['Destek',['support']],
@@ -35,7 +35,7 @@ function rolePage(page,definition,actions,grants,role,state){
 
 function roleForm(result,role,state){
  const {roles,permissionsCatalog,actions}=result;
- const catalog=Object.fromEntries(Object.entries(permissionsCatalog).filter(([,definition])=>!definition.adminOnly));
+ const catalog=Object.fromEntries(Object.entries(permissionsCatalog).filter(([page,definition])=>page!=='overviewWork'&&!definition.adminOnly));
  const categorized=new Set(groups.flatMap(([,pages])=>pages));
  const sections=[...groups,['Diğer izinler',Object.keys(catalog).filter(page=>!categorized.has(page))]];
  return html`<form data-role-defaults-form>

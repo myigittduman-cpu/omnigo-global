@@ -13,7 +13,7 @@ export function pendingWorkTargets(state){
   customerPageVisible(state,page)&&(page==='deliveries'||(customerCan(state,page,'documents')&&customerCan(state,page,'upload'))));
 }
 
-export const workspacePageRetired=page=>['tasks','reports'].includes(page);
+export const workspacePageRetired=page=>['tasks','reports','overviewWork'].includes(page);
 
 /** Mirrors the server policy for presentation; server checks remain authoritative. */
 export function customerCan(state,page,action='view'){
@@ -39,16 +39,14 @@ export function customerCan(state,page,action='view'){
   return access.pages?.[page]==='shown'&&access.grants[page].view===true&&access.grants[page][action]===true;
  }
  if(Object.hasOwn(customerOverviewMenu,page)){
-  if(state.user?.role==='admin')return page==='overviewWork'&&action==='view';
   if(state.user?.role!=='client'||action!=='view')return false;
   if(access?.grants?.[page]){
-   return access.pages?.[page]==='shown'&&access.grants[page].view===true&&
-    (page!=='overviewWork'||pendingWorkTargets(state).length>0);
+   return access.pages?.[page]==='shown'&&access.grants[page].view===true;
   }
   if(!customerCan(state,'overview'))return false;
   const sections=state.data?.workspaceAccess?.overviewSections;
   if(Array.isArray(sections)&&!sections.includes(customerOverviewMenu[page].section))return false;
-  return page!=='overviewWork'||pendingWorkTargets(state).some(key=>key!=='deliveries');
+  return true;
  }
  if(state.user?.role==='admin')return true;
  if(page==='visibility')return false;
@@ -61,7 +59,6 @@ export function customerPageVisible(state,page){
  if(page==='storefront')return customerCan(state,page);
  if(page==='orders'&&state.user?.role==='admin'&&Number(state.company)>0)return true;
  if(isFinanceReportPage(page))return customerCan(state,page);
- if(page==='overviewWork'&&state.user?.role==='admin')return true;
  if(isShipmentDocumentPage(page)){
   const access=state.data?.workspaceAccess;
   if(!access?.grants?.[page])return customerPageVisible(state,'shipments')&&customerCan(state,page);

@@ -42,11 +42,7 @@ final class ReportingRoutes
             Http::json((new MonthlyClosingReport($this->db))->report($user,$company,$month));
         }
         if($method!=='GET')return;
-        if($path==='/api/work/pending-counts'){
-            $company=$this->security->company($user,$_GET['company']??null);
-            $cipher=new DeliveryCipher(dirname(__DIR__).'/storage/backup.key');
-            Http::json(['counts'=>(object)(new PendingWorkSummary($this->db,$cipher))->read($user,$company)]);
-        }
+        if($path==='/api/work/pending-counts')Http::fail(410,'Bu sayfa kullanımdan kaldırıldı.');
         if($path==='/api/admin/connection-health') {
             Security::admin($user);$page=filter_var($_GET['page']??0,FILTER_VALIDATE_INT);
             if($page===false)Http::fail(400,'Sayfa numarası geçersiz.');

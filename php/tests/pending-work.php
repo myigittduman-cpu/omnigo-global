@@ -2,7 +2,7 @@
 declare(strict_types=1);
 require dirname(__DIR__).'/bootstrap.php';
 
-use Omnigo\{CustomerStandardPermissions,Database,DeliveryCipher,DeliverySchema,HttpError,PendingWorkSummary,ShipmentSchema};
+use Omnigo\{CustomerStandardPermissions,Database,DeliveryCipher,DeliverySchema,HttpError,PendingWorkSummary,ReportingRoutes,Security,ShipmentSchema};
 
 function check(bool $value,string $message):void{if(!$value)throw new RuntimeException($message);}
 function forbidden(callable $read):void{
@@ -66,4 +66,10 @@ $db->run('UPDATE shipment_entries SET payload=? WHERE id=1',[$cipher->seal(1,'sh
     'marketplaceShipping'=>'pending','documents'=>['invoice'=>['mime'=>'application/pdf']],
 ])]);
 check($summary->read($client,1)===['invoice'=>0,'dispatch'=>2],'Fatura yüklenince canlı sayaç sıfıra düşmeli.');
+$routes=new ReportingRoutes($db,new Security($db,[]));
+foreach([$admin,$client] as $actor){
+    try{$routes->handle('/api/work/pending-counts','GET',$actor);}
+    catch(HttpError $error){check($error->getCode()===410,'Kaldırılan sayfanın eski bağlantısı 410 döndürmeli.');continue;}
+    throw new RuntimeException('Kaldırılan sayfanın eski bağlantısı açık.');
+}
 echo "Bekleyen işler: canlı sayaçlar, ayrı izinler, iptal/teslim dışlama, sipariş tekilleştirme ve mağaza ayrımı doğrulandı.\n";

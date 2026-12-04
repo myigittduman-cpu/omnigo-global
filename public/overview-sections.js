@@ -10,7 +10,6 @@ import {rankBestsellers} from './report-bestsellers.js';
 import {productImage,bindProductImages} from './top-products.js';
 import {beginContentLoad,contentError} from './content-state.js';
 import {attentionShell,bindAttentionCenter} from './attention-center.js';
-import {customerWorkContent} from './customer-work.js';
 import {customerPageVisible} from './customer-access.js';
 import {customerOverviewMenu} from './customer-overview-menu.js';
 import {usesCustomerOverviewTabs} from './customer-overview-layout.js';
@@ -18,7 +17,7 @@ import {usesCustomerOverviewTabs} from './customer-overview-layout.js';
 export function overviewSectionOptions(state){
  const sections=state.user?.role==='client'&&!usesCustomerOverviewTabs(state)?{summary:'Özet'}:usesCustomerOverviewTabs(state)
   ?{summary:'Özet',...Object.fromEntries(Object.entries(customerOverviewMenu).filter(([page])=>customerPageVisible(state,page)).map(([,entry])=>[entry.section,entry.label]))}
-  :{summary:'Özet',sales:'Pazaryeri Satışları',top:'En Çok Satan 10',...(state.user?.role==='admin'?{attention:'İlgilenilmesi gerekenler',work:'İşlem Bekleyenler'}:{})};
+  :{summary:'Özet',sales:'Pazaryeri Satışları',top:'En Çok Satan 10',...(state.user?.role==='admin'?{attention:'İlgilenilmesi gerekenler'}:{})};
  const ordered={};for(const [key,label] of Object.entries(sections)){ordered[key]=label;if(key==='summary'&&state.data?.publicDemo!==true)ordered.closing='Ay Kapanışı';}
  const allowed=state.data?.workspaceAccess?.overviewSections;
  return Array.isArray(allowed)?Object.fromEntries(Object.entries(ordered).filter(([key])=>allowed.includes(key==='closing'?'summary':key))):ordered;
@@ -28,7 +27,7 @@ export function overviewSections(state,{summary,sales,header=''}){
  const selected=state.overviewSections?.company===state.company?state.overviewSections.tab:'summary';
  const active=Object.hasOwn(sections,selected)?selected:Object.keys(sections)[0];
  const tabs=Object.entries(sections).map(([key,label])=>html`<button class="btn" type="button" role="tab" id="overview-tab-${key}" data-overview-tab="${key}" aria-selected="${active===key}" aria-controls="overview-panel-${key}" tabindex="${active===key?0:-1}">${t(label)}${key==='attention'?'<span class="attention-count" data-attention-count hidden></span>':''}</button>`).join('');
- const contents={closing:()=>closingShell(),summary:()=>(state.user?.role==='admin'?overviewMarketplaceShell(state):'')+summary,sales:()=>sales,top:()=>topShell(state),attention:()=>attentionShell(state),work:()=>customerWorkContent(state,{inTab:true})};
+ const contents={closing:()=>closingShell(),summary:()=>(state.user?.role==='admin'?overviewMarketplaceShell(state):'')+summary,sales:()=>sales,top:()=>topShell(state),attention:()=>attentionShell(state)};
  const panels=Object.keys(sections).map(key=>html`<div id="overview-panel-${key}" role="tabpanel" aria-labelledby="overview-tab-${key}" ${key===active?'':'hidden'}>${contents[key]()}</div>`).join('');
  return html`<section class="overview-sections" data-overview-sections>${header}<nav class="overview-section-tabs ${state.user?.role==='admin'?'overview-section-tabs--admin':usesCustomerOverviewTabs(state)?'overview-section-tabs--customer':''}" role="tablist" aria-label="Genel bakış bölümleri">${tabs}</nav>${panels}</section>`;
 }
@@ -62,13 +61,12 @@ export function bindOverviewSections(root,state,options={}){
  function select(key){
   if(!Object.hasOwn(sections,key)||!valid())return;
   state.overviewSections={company:state.company,tab:key,channel:filter?.value||'all'};
-  if(!['attention','work'].includes(key)&&workspace.dataset.refreshPending==='true'&&options.render){options.render();return;}
+  if(key!=='attention'&&workspace.dataset.refreshPending==='true'&&options.render){options.render();return;}
   workspace.querySelectorAll('[data-overview-tab]').forEach(b=>{b.setAttribute('aria-selected',String(b.dataset.overviewTab===key));b.tabIndex=b.dataset.overviewTab===key?0:-1;});
   for(const name of Object.keys(sections))workspace.querySelector('#overview-panel-'+name).hidden=name!==key;
   if(key==='closing')loadClosing();
   if(key==='top'&&!loaded)void load();
   if(key==='attention')void workspace.querySelector('[data-attention-center]')?.attentionRefresh?.();
-  if(key==='work')void workspace.querySelector('[data-customer-work]')?.workRefresh?.();
  }
  workspace.querySelectorAll('[data-overview-tab]').forEach(button=>{
   button.onclick=()=>select(button.dataset.overviewTab);
