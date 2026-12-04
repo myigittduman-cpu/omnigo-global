@@ -11,13 +11,13 @@ const markets=Object.freeze([
  ['PTT AVM',3798000],['Pazarama',41172000],['Koçtaş',160379019],
 ]);
 const weightTotal=markets.reduce((sum,[,weight])=>sum+BigInt(weight),0n);
-const activeViews=new Set(['overviewSales','analytics']);
+const activeViews=new Set(['overview','overviewSales','analytics']);
 const drafts=new WeakMap();
 
 export function manualSalesAvailable(state,range){
  const company=state.data?.company;
  const name=String(company?.name||'').normalize('NFD').replace(/\p{M}/gu,'').trim().toLowerCase();
- const canView=state.user?.role==='admin'||(state.user?.role==='client'&&customerCan(state,state.view));
+ const canView=state.user?.role==='admin'||(state.user?.role==='client'&&customerCan(state,state.view==='overview'?'overviewSales':state.view));
  return canView&&!state.demo&&Number(company?.id)>0&&Number(company.id)===Number(state.company)&&activeViews.has(state.view)&&salesTurnoverVisible(state.data)
   &&/^vizyona(?: beyaz esya)?$/u.test(name)&&range?.from==='2026-11-01'&&range?.to==='2026-11-30'
   &&range.sensitiveVisibility?.turnover!==false&&(!range.channel||range.channel==='all');
