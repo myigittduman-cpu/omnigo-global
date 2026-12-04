@@ -75,6 +75,9 @@ test('Yanıt bekleyen soru toplamı yetkili menüde altın sayaç alanına yazı
  const names={inbox:'Pazaryeri Soruları'};
  const state={user:{id:1,role:'admin'},view:'inbox',data:{marketplaceQuestionsPending:17}};
  const menu=workspaceNavigation(names,state);
+ assert.equal(workspaceFocusCategory('inbox'),'management');
+ assert.match(menu,/data-menu-group="management"/);
+ assert.doesNotMatch(menu,/data-menu-group="operations"/);
  assert.match(menu,/data-nav="inbox"[^>]*>[\s\S]*data-question-count[^>]*aria-label="17 yanıt bekleyen soru">17</);
  assert.doesNotMatch(menu,/data-request-pending/);
  state.data.marketplaceQuestionsPending=0;
