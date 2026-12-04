@@ -111,7 +111,7 @@ body dialog.settings-page-dialog>.dialog-body{flex:1;min-height:0;overflow:auto;
 
 @media screen and (min-width:761px) {
  body #app .workspace-top-layout :is(
-  .report-filter,.health-filter,.orders-filters,.return-filters,.inbox-filters,.inventory-toolbar,
+  .report-filter,.health-filter,.orders-filters,.return-filters,.inbox-filters,
   .shipment-search-controls,.inbox-controls,.upcoming-payments-actions
  ):not([hidden]) {
   display:flex;
@@ -124,9 +124,8 @@ body dialog.settings-page-dialog>.dialog-body{flex:1;min-height:0;overflow:auto;
  }
  body #app .workspace-top-layout :is(
   .report-filter,.health-filter,.orders-filters,.return-filters,.inbox-filters,
-  .inventory-toolbar,.shipment-search-controls,.upcoming-payments-actions
+  .shipment-search-controls,.upcoming-payments-actions
  ) > :is(label,button,.btn) {flex-shrink:0}
- body #app .workspace-top-layout .inventory-toolbar>form {flex:1 0 780px}
  body #app .workspace-top-layout :is(.inbox-control-groups,.inbox-provider-filters,.inbox-status-filters) {
   flex:none;
   flex-wrap:nowrap;
