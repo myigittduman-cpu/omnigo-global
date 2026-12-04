@@ -14,7 +14,7 @@ test('uygulama yönetimi ve oluşturucu geniş, sabit ve responsive bir pencere 
 
 test('ayar kartları sağa taşmadan tek alanda düzenlenir',()=>{
  const settings=fs.readFileSync(new URL('../public/settings-layout.css',import.meta.url),'utf8');
- assert.match(settings,/\.customer-action-grid\{\s*grid-template-columns:repeat\(4,minmax\(0,1fr\)\)/);
+ assert.match(settings,/\.settings-store-management \.customer-action-grid\{\s*grid-template-columns:repeat\(4,minmax\(0,1fr\)\)/);
  assert.match(settings,/@media\(max-width:480px\)\{\s*[^{}]+\.customer-action-grid\{grid-template-columns:minmax\(0,1fr\)/);
  assert.match(settings,/\.settings-store-management h3::after\{\s*content:"";flex:1;block-size:1px/);
  assert.doesNotMatch(settings,/\.settings-nav/);
