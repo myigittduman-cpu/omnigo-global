@@ -59,10 +59,8 @@
     justify-self: stretch;
   }
   #dialog.customer-permissions-dialog.management-fullscreen .dialog-body:has(> [data-permission-external]:not([hidden]) [data-account-directory]) > .permission-tabs {
-    align-self:start;
-    block-size:var(--permission-account-table-height,100%);
-    max-block-size:100%;
-    justify-content:space-between;
+    align-self: stretch;
+    justify-content: start;
   }
   #dialog.customer-permissions-dialog.management-fullscreen .dialog-body:has(> [data-permission-external]:not([hidden]) [data-account-directory]) > .permission-tabs > .permission-tab {
     flex:1 0 44px;
@@ -91,9 +89,40 @@
   #dialog.customer-permissions-dialog.management-fullscreen [data-account-directory] [data-directory-list] {
     min-block-size: 0;
   }
+  #dialog.customer-permissions-dialog.management-fullscreen #permission-panel-accounts [data-account-directory] {
+    padding: clamp(12px,1.6dvh,20px) clamp(14px,1.5vw,22px);
+  }
+  #dialog.customer-permissions-dialog.management-fullscreen #permission-panel-accounts :is(.account-directory-heading,.account-directory-tabs) {
+    margin-block-end: 10px;
+  }
+  #dialog.customer-permissions-dialog.management-fullscreen #permission-panel-accounts [data-directory-status] {
+    margin-block: 8px;
+  }
+  #dialog.customer-permissions-dialog.management-fullscreen #permission-panel-accounts .account-directory-table :is(th,td) {
+    padding-block: 7px;
+  }
+  #dialog.customer-permissions-dialog.management-fullscreen #permission-panel-accounts .account-directory-identity > .account-directory-store-logo {
+    flex-basis: clamp(76px,6vw,112px);
+    block-size: clamp(38px,5.9dvh,54px);
+  }
+  #dialog.customer-permissions-dialog.management-fullscreen #permission-panel-accounts .account-directory-pages {
+    margin-block-start: 8px;
+  }
   #dialog.customer-permissions-dialog.management-fullscreen [data-directory-list] > .account-directory-scroll {
     max-block-size: 100%;
     scrollbar-gutter: stable;
+  }
+}
+
+@media (min-width: 900px) and (min-height: 601px) and (max-height: 850px) {
+  html body #dialog.customer-permissions-dialog.management-fullscreen > .dialog-body:has(> #permission-panel-accounts:not([hidden])) {
+    padding-block: 14px;
+  }
+  #dialog.customer-permissions-dialog.management-fullscreen #permission-panel-accounts .account-directory-table :is(th,td) {
+    padding-block: 5px;
+  }
+  #dialog.customer-permissions-dialog.management-fullscreen #permission-panel-accounts .account-directory-identity > .account-directory-store-logo {
+    block-size: clamp(34px,5.2dvh,44px);
   }
 }
 

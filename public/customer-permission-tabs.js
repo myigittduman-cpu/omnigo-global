@@ -57,27 +57,6 @@ export function bindPermissionTabs(form,{canSelect,onSelect},initialTab='account
   button.onclick=()=>void select(key);
  }
 
- const accounts=controls.get('accounts').panel;
- let accountTable;
- const alignAccountTabs=()=>{
-  if(!nav.isConnected){tableResize.disconnect();accountChanges.disconnect();return;}
-  const table=accounts.hidden?null:accounts.querySelector('.account-directory-scroll');
-  if(table!==accountTable){
-   if(accountTable)tableResize.unobserve(accountTable);
-   accountTable=table;
-   if(table)tableResize.observe(table);
-  }
-  if(!table){nav.style.removeProperty('--permission-account-table-height');return;}
-  const height=Math.round(table.getBoundingClientRect().bottom-nav.getBoundingClientRect().top);
-  if(height>0&&nav.style.getPropertyValue('--permission-account-table-height')!==height+'px'){
-   nav.style.setProperty('--permission-account-table-height',height+'px');
-  }
- };
- const tableResize=new ResizeObserver(alignAccountTabs);
- const accountChanges=new MutationObserver(alignAccountTabs);
- tableResize.observe(body);
- accountChanges.observe(accounts,{childList:true,subtree:true});
-
  function refresh(){
   const visible=active??initialTab;
   const external=controls.get(visible).external;
@@ -88,7 +67,6 @@ export function bindPermissionTabs(form,{canSelect,onSelect},initialTab='account
    button.setAttribute('aria-selected',String(selected));button.tabIndex=selected?0:-1;
    panel.hidden=!selected;
   }
-  alignAccountTabs();
   cities.querySelectorAll('details').forEach(el=>el.open=true);
   cities.querySelectorAll('[data-city-setting-row]').forEach(el=>el.hidden=!el.dataset.citySettingRow.toLocaleLowerCase('tr').includes(query));
  }
