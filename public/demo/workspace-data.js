@@ -35,7 +35,7 @@ export function deliveries(query){
  const city=query.get('city')||'all',mode=query.get('mode')||'all',needle=(query.get('query')||'').toLocaleLowerCase('tr-TR');
  const items=all.filter(row=>(city==='all'||row.city===city)&&mode==='all'&&(!needle||JSON.stringify(row).toLocaleLowerCase('tr-TR').includes(needle)));
  const quantity=rows=>rows.reduce((sum,row)=>sum+row.products[0].quantity,0);
- return {company,...paginate(items,query,20),revision:'demo-1',sync:{},queues:{cancelled:0,delivered:0},cities:[{name:'all',count:all.length,productCount:quantity(all)},...access.cities.map(name=>({name,count:all.filter(row=>row.city===name).length,productCount:quantity(all.filter(row=>row.city===name))})),{name:'Diğer / Kontrol',count:0,productCount:0}],summary:{orders:all.length,quantity:quantity(all),cancelled:0,delivered:0}};
+ return {company,items,total:items.length,page:0,hasMore:false,revision:'demo-1',sync:{},queues:{cancelled:0,delivered:0},cities:[{name:'all',count:all.length,productCount:quantity(all)},...access.cities.map(name=>({name,count:all.filter(row=>row.city===name).length,productCount:quantity(all.filter(row=>row.city===name))})),{name:'Diğer / Kontrol',count:0,productCount:0}],summary:{orders:all.length,quantity:quantity(all),cancelled:0,delivered:0}};
 }
 for(const item of catalog){item.marketplaceStocks=item.sources.map(source=>({...source,saleActive:true,health:'current'}));item.markets=item.sales.map(market=>({...market,gross:market.sold}));item.listedOn=[...providers];item.storeSales=2;}
 function sortCityOrders(items,sort){

@@ -120,7 +120,3 @@ body #dialog.delivery-additions-dialog>.dialog-body{min-height:0;overflow:hidden
 
 .delivery-additions-scroll th:nth-child(3){width:8.5rem}
 .delivery-additions-scroll td:nth-child(3){white-space:nowrap}
-
-.delivery-pages [aria-current=page]{border-color:var(--gold);color:var(--gold)}
-.delivery-pages .pagination-number{min-inline-size:38px}
-.delivery-orders--paged[aria-busy=true]{cursor:progress}

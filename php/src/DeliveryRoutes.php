@@ -42,7 +42,6 @@ final class DeliveryRoutes
             if(($_GET['mode']??'')==='cancelled'&&!$flags['cancellations'])Http::fail(403,'İptal kayıtlarını görüntüleme yetkiniz yok.');
             $mode=Validation::choice($_GET['mode']??'all',['all','pending','prepared','cancelled']);
             $filters=array_intersect_key($_GET,array_flip(['query','from','to','cities']));
-            if($mode==='all'&&($_GET['selection']??null)==='1'&&$policy->allows($user,'deliveries','selectDocuments'))$filters['selectionVisibility']=$flags;
             $filters['showCancellationMark']=$user['role']==='admin'||CustomerTableVisibility::canSeeCancelledStatus($policy->access($user),'deliveries');
             $result=$orders->listing($company,(string)($_GET['city']??'all'),(string)($_GET['provider']??'all'),$mode,$page,$limit,true,$filters);
             if(!$flags['cancellations'])unset($result['queues']['cancelled']);

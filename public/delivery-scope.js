@@ -17,5 +17,5 @@ export function applyDeliveryScope(model,data){
  model.availableCities=available;model.shippingMode=data.shippingScope?.mode||(available.length===81?'nationwide':'regional');let reset=false;
  if(model.cities){const narrowed=model.cities.filter(city=>available.includes(city));if(narrowed.length!==model.cities.length){model.cities=narrowed.length?narrowed:null;model.city=narrowed.length===1?narrowed[0]:'all';reset=true;}}
  else if(!['all','Diğer / Kontrol',...available].includes(model.city)){model.city=model.shippingMode==='nationwide'?'all':available[0]||'all';reset=true;}
- if(reset){model.page=0;model.selectable=[];model.selected=new Set();model.manualSelection=false;model.cityDraft=null;model.cityFilterOpen=false;}return reset;
+ if(reset){model.page=0;model.selected=new Set();model.manualSelection=false;model.cityDraft=null;model.cityFilterOpen=false;}return reset;
 }
