@@ -74,7 +74,8 @@ final class DeliveryOperationalList
         bool $visibleOnly, array $filterValues = []): array
     {
         $filters = new DeliveryFilters($filterValues);
-        $groups = $ordered = $counts = $parts = $seen = $allSeen = [];
+        $groups = $ordered = $counts = $parts = $seen = $allSeen = $selection = [];
+        $selectionVisibility = $filterValues['selectionVisibility'] ?? null;
         foreach ($this->packages($company,$provider,$mode,$visibleOnly,$filters) as [$order,$products,$route]) {
             $key = DeliveryDispatchScope::key($order);
             $identity = self::identity($order);
@@ -91,6 +92,12 @@ final class DeliveryOperationalList
             $parts['all'] = ($parts['all'] ?? 0) + $quantity;
             if (($city !== 'all' && $route !== $city) || !$filters->matchesCity($route)) continue;
             $ordered[$key] ??= count($ordered);
+            if ($selectionVisibility !== null && $route !== 'Diğer / Kontrol') {
+                $selection[$key] ??= ['selectionKey'=>$key, 'identity'=>hash('sha256',$identity), 'productCount'=>0, 'selectionRecords'=>[]];
+                $visibleProducts=CustomerSensitiveVisibility::redact(['products'=>$products],$selectionVisibility)['products'];
+                $selection[$key]['productCount']+=array_sum(array_column($visibleProducts,'quantity'));
+                $selection[$key]['selectionRecords'][]=['id'=>$order['id'],'version'=>$order['version']];
+            }
             if ($limit && ($ordered[$key] < $page * $limit || $ordered[$key] >= ($page + 1) * $limit)) continue;
             $item = DeliveryDispatchScope::item($order, $products, $filterValues['showCancellationMark']??false);
             $groups[$key] = isset($groups[$key]) ? DeliveryDispatchScope::merge($groups[$key], $item) : $item;
@@ -98,7 +105,7 @@ final class DeliveryOperationalList
 
         $total = count($ordered);
         return [
-            'items' => array_values($groups), 'total' => $total, 'page' => $page, 'hasMore' => $limit > 0 && ($page + 1) * $limit < $total,
+            'items' => array_values($groups), ...($selectionVisibility!==null?['selection'=>array_values($selection)]:[]), 'total' => $total, 'page' => $page, 'hasMore' => $limit > 0 && ($page + 1) * $limit < $total,
             'cityCounts' => $counts, 'cityProducts' => $parts,
         ];
     }

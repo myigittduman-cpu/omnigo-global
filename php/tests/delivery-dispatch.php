@@ -47,5 +47,17 @@ $items=[...$first['items'],...$second['items'],...$last['items']];
 check(count($first['items'])===10&&count($second['items'])===10&&count($last['items'])===4&&$first['hasMore']&&$second['hasMore']&&!$last['hasMore'],'Şehir filtresi sayfalama öncesinde uygulanmalı.');
 check(count(array_unique(array_column($items,'selectionKey')))===24&&array_unique(array_column($items,'city'))===['Kayseri'],'Sayfalarda tekrar veya başka şehir bulunmamalı.');
 $selection->snapshot(1,[...$request($first['items'][0]['selectionRecords']),'city'=>'Kayseri']);
+check(!array_key_exists('selection',$first),'İzinli istek dışında seçim özeti dönmemeli.');
+$selectionFilters=[...$filters,'selectionVisibility'=>['cancellations'=>false,'returns'=>false]];
+$firstPage=$repo->listing(1,'all','n11','all',0,20,true,$selectionFilters);
+$secondPage=$repo->listing(1,'all','n11','all',1,20,true,$selectionFilters);
+check(count($firstPage['items'])===20&&count($secondPage['items'])===4,'Yirmi kayıt ve kısa son sayfa.');
+check($firstPage['selection']===$secondPage['selection']&&count($firstPage['selection'])===24,'Tüm uygun siparişlerin seçimi sayfadan bağımsız olmalı.');
+$ids=array_merge(...array_column($firstPage['selection'],'selectionRecords'));
+check(count($ids)===24&&array_sum(array_column($firstPage['selection'],'productCount'))===48,'Kayseri kaydı ve ürün toplamı tüm sayfalara ait olmalı.');
+$removed=$secondPage['items'][0]['id'];
+$orders=$selection->snapshot(1,[...$request(array_values(array_filter($ids,fn($entry)=>$entry['id']!==$removed))),'city'=>'Kayseri'],true)['orders'];
+check(count($orders)===23&&!in_array($removed,array_column($orders,'id'),true),'Çıktı seçili 23 kaydı ve ikinci sayfa istisnasını kullanmalı.');
+
 check($before===$db->all('SELECT * FROM delivery_orders ORDER BY id'),'Liste ve evrak okuması kaynakları değiştirmez');
 echo "Teslimat listesi: yedi pazaryeri, bekleyen/sevk/kısmi sevk, kaynak paket seçimi, iptal/iade/teslim dışlama, sayfalama, şehir ve firma ayrımı geçti.\n";

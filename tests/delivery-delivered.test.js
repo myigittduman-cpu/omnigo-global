@@ -12,8 +12,8 @@ test('teslim edilen kayıt şehir listesine veya evrak seçimine girmez',()=>{
 });
 test('yenilenen veri listeyi ve sayacı değiştirir; boş miktar uydurulmaz',()=>{
  assert.equal(deliveryPageSize,20);
- assert.doesNotMatch(deliveryView({...model,data:{...model.data,hasMore:true}}),/Her sayfada 20 kayıt|data-page=/);
- assert.match(deliveryView({...model,queue:'cancelled',data:{...model.data,hasMore:true}}),/Her sayfada 20 kayıt/);
+ assert.match(deliveryView({...model,data:{...model.data,hasMore:true}}),/Sayfa 1 \/ 2/);
+ assert.match(deliveryView({...model,queue:'cancelled',data:{...model.data,hasMore:true}}),/Sayfa 1 \/ 2/);
  assert.match(deliveryView({...model,data:{...model.data,items:[],queues:{delivered:0}}}),/Bu şehirde sipariş yok/);
  assert.match(deliveryView({...model,data:{...model.data,items:[{...order,active:true,queue:undefined,products:[{title:'',quantity:null}]}]}}),/Miktar belirtilmemiş/);
  assert.doesNotMatch(deliveryView({...model,queue:'all'}),/delivery-order-delivered/);

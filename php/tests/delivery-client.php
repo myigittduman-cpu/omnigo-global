@@ -10,6 +10,7 @@ $client=['id'=>2,'role'=>'client','company_id'=>1];$admin=['id'=>1,'role'=>'admi
 foreach([1,2] as $company){$data=['provider'=>'n11','externalId'=>'sample-'.$company,'orderNumber'=>'sample-'.$company,'buyerName'=>'Örnek '.$company,'recipientName'=>'Alıcı '.$company,'phone'=>'05000000000','address'=>'Sentetik adres','city'=>'Ankara','district'=>'Çankaya','createdAt'=>'2026-10-18T10:00:00+03:00','status'=>'Sevkiyat bekliyor','active'=>true,'products'=>[['title'=>'Örnek ürün','quantity'=>1]],'issues'=>[]];$db->run('INSERT INTO delivery_orders(company_id,provider,external_id,city,active,payload,source_hash,updated) VALUES(?,?,?,?,?,?,?,?)',[$company,'n11',$data['externalId'],'Ankara',1,$cipher->seal($company,'order:n11:'.$data['externalId'],$data),'hash','2026-10-18T10:00:00+03:00']);}
 $db->run('INSERT INTO company_profiles(company_id,payload) VALUES(?,?)',[1,json_encode(['workspacePolicy'=>['defaults'=>['deliveries'=>['selectDocuments'=>false,'export'=>false]]]])]);
 $_GET=['company'=>'1','city'=>'Ankara','mode'=>'all','dispatch'=>'available'];
+if(($argv[2]??'')==='selection')$_GET['selection']='1';
 if(($argv[1]??'')==='admin')$routes->handle('/api/admin/delivery/orders','GET',$admin);
 if(($argv[1]??'')==='client')$routes->handle('/api/delivery/orders','GET',$client);
 if(($argv[1]??'')==='revision')$routes->handle('/api/delivery/revision','GET',$client);

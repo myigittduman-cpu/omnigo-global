@@ -19,7 +19,7 @@ export function applyDeliveryCities(model,cities){
  if(!selected.length)throw new Error(i18nT('En az bir şehir seçin.'));
  const nationwideAll=model.shippingMode==='nationwide'&&selected.length===available.length;
  Object.assign(model,{cities:nationwideAll?null:selected,city:!nationwideAll&&selected.length===1?selected[0]:'all',
-  ...(nationwideAll?{queue:'all'}:{}),page:0,data:null,selected:new Set(),manualSelection:false,message:'',cityDraft:null,cityFilterOpen:false,citySearch:''});
+  ...(nationwideAll?{queue:'all'}:{}),page:0,data:null,selectable:[],selected:new Set(),manualSelection:false,message:'',cityDraft:null,cityFilterOpen:false,citySearch:''});
 }
 export function deliveryCityFilter(model){
  if(model.showCityFilter===false)return '';

@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {deliveryView} from '../public/delivery-view.js';
 import {refreshedDeliverySelection} from '../public/delivery-live-selection.js';
-import {deliverySelectionEntries,selectPageDeliveries} from '../public/delivery-dispatch-selection.js';
+import {deliverySelectionEntries,deliveryOutputSelection,deliverySelectionSummary,selectPageDeliveries} from '../public/delivery-dispatch-selection.js';
 import {shipmentTable,shipmentDisplayColumns} from '../public/shipments-view.js';
 const card=(id,state)=>({id,version:1,dispatchState:state,selectionKey:`${id}:${state}`,fulfillmentStatus:state,city:'Ankara',active:true,issues:[],products:[{title:'Test',quantity:1}],provider:'n11'});
 const items=[card(1,'pending'),card(1,'shipped'),card(2,'shipped'),card(3,'pending')];
@@ -29,7 +29,7 @@ test('selection totals count split packages once per order and exclude unselecte
  const selected=new Set(selectedItems.map(order=>order.selectionKey));
  const data={...model.data,items:[...selectedItems,{...card(99,'shipped'),orderNumber:'999',products:[{title:'Not selected',quantity:4}]}]};
  const html=deliveryView({...model,includeShipped:true,selected,data});
- assert.match(html,/<span data-selection-count>Toplam: 15 sipariş · 17 parça ürün<\/span>/);
+ assert.match(html,/<span data-selection-count[^>]*>Toplam: 15 sipariş · 17 parça ürün<\/span>/);
  selected.delete(selectedItems[0].selectionKey);
  assert.match(deliveryView({...model,includeShipped:true,selected,data}),/Toplam: 15 sipariş · 16 parça ürün/);
  assert.match(deliveryView({...model,selected:new Set(),data}),/Toplam: 0 sipariş · 0 parça ürün/);
@@ -44,4 +44,23 @@ test('customer shipment table keeps columns, approved copy fields and filters wi
  assert.match(client,/status-shipped/);
  assert.doesNotMatch(client,/data-shipment-(?:edit|delete|document|status-save|check|select|export|share|add)/);
  assert.match(admin,/data-shipment-operations=/);assert.match(admin,/data-shipment-select=/);assert.match(admin,/data-shipment-export=/);
+});
+
+test('Teslimat seçimi sayfa dışında kalan paketleri, sürümleri ve toplamı korur',()=>{
+ const selectable=Array.from({length:43},(_,index)=>({selectionKey:'o'+index,identity:'o'+index,productCount:2,selectionRecords:[{id:index+1,version:2}]}));
+ const current={city:'Ankara',queue:'all',date:'2026-12-05',selectable,selected:new Set()};
+ current.selected=refreshedDeliverySelection(current,selectable);
+ assert.equal(current.selected.size,43);
+ current.selected.delete('o23');current.manualSelection=true;
+ const refresh=selectable.map(item=>item.selectionKey==='o42'?{...item,selectionRecords:[{id:43,version:3}]}:item);
+ current.selectable=refresh;current.selected=refreshedDeliverySelection(current,refresh);
+ assert.deepEqual(deliverySelectionSummary(refresh,current.selected),{orderCount:42,productCount:84});
+ const selection=deliveryOutputSelection(current);
+ assert.equal(selection.orders.length,42);
+ assert(!selection.orders.some(item=>item.id===24));
+ assert.deepEqual(selection.orders.at(-1),{id:43,version:3});
+ const view=deliveryView({...current,page:2,data:{items:[{...card(43,'pending'),selectionKey:'o42'}],total:43,cities:[],hasMore:false}});
+ assert.match(view,/Sayfa 3 \/ 3/);
+ assert.match(view,/delivery-orders--paged/);
+ assert.match(view,/data-order="o42"[^>]+checked/);
 });
