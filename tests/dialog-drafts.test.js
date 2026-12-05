@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
+import {activeDesktopDialog} from '../public/desktop-dialog.js';
 import {beginSaveFeedback,finishSaveFeedback} from '../public/save-feedback.js';
 
 function fixture(){
@@ -10,8 +11,8 @@ function fixture(){
  const dialog={open:true,contains:item=>item===form,querySelectorAll:()=>[form],addEventListener(){},removeEventListener(){}};
  const document={getElementById:()=>dialog};
  const source=readFileSync(new URL('../public/dialog-drafts.js',import.meta.url),'utf8').replace(/^import .*;\r?\n/gm,'').replaceAll('export ','');
- const api=Function('beginSaveFeedback','finishSaveFeedback','i18nT','confirmPendingChanges','MutationObserver','queueMicrotask','document',source+';return {watchDialogDrafts,canLeaveDialogDrafts,acceptDialogFieldDefaults};')(
-  beginSaveFeedback,finishSaveFeedback,x=>x,async options=>{prompts.push(options);return decide(options);},class{observe(){}disconnect(){}},fn=>fn(),document);
+ const api=Function('beginSaveFeedback','finishSaveFeedback','i18nT','confirmPendingChanges','MutationObserver','queueMicrotask','document','activeDesktopDialog',source+';return {watchDialogDrafts,canLeaveDialogDrafts,acceptDialogFieldDefaults};')(
+  beginSaveFeedback,finishSaveFeedback,x=>x,async options=>{prompts.push(options);return decide(options);},class{observe(){}disconnect(){}},fn=>fn(),document,activeDesktopDialog);
  form.closest=()=>dialog;api.watchDialogDrafts(dialog,'Firma');
  return {...api,dialog,form,field,prompts,decide:fn=>decide=fn};
 }

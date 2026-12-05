@@ -1,5 +1,6 @@
 import {t as i18nT,text as i18nText,html as i18nHtml} from './i18n.js';
 import {confirmPendingChanges} from './pending-changes.js';
+import {activeDesktopDialog} from './desktop-dialog.js';
 import {beginSaveFeedback,finishSaveFeedback} from './save-feedback.js';
 
 const controllers=new WeakMap();
@@ -103,7 +104,9 @@ export function watchDialogDrafts(dialog,title,{guard}={}){
 
 export async function canLeaveDialogDrafts(options={}){
  if(!options.withinDialog&&document.querySelector?.('form[data-inline-edit]')?.canLeaveInlineEdit?.()===false)return false;
- const dialog=document.getElementById('dialog');return await controllers.get(dialog)?.canLeave(options)!==false;
+ const dialog=document.getElementById('dialog'),nested=activeDesktopDialog();
+ if(nested!==dialog&&await nested?.canLeaveWorkspace?.(options)===false)return false;
+ return await controllers.get(dialog)?.canLeave(options)!==false;
 }
 
 /** Keep a parent controller and its baselines while a child uses the same surface. */

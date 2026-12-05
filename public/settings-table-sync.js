@@ -11,7 +11,7 @@ export function bindTableSync(panel,company,current,labelFor){
  const root=panel.querySelector('.settings-table-sync'),list=root.querySelector('[data-sync-tables]');
  const status=root.querySelector('[data-sync-run]'),error=root.querySelector('[data-sync-error]'),refresh=root.querySelector('[data-sync-refresh]');
  const path='/management/new-records?company='+encodeURIComponent(company.id);
- let tables=[],run=null,target=null,busy=false,timer,request=null;
+ let tables=[],run=null,directTransfers=[],target=null,busy=false,timer,request=null;
  const active=()=>!signal.aborted&&current()&&root.isConnected;
  function showError(message){error.hidden=!message;error.textContent=message||'';}
  function controls(){
@@ -24,17 +24,17 @@ export function bindTableSync(panel,company,current,labelFor){
   root.setAttribute('aria-busy',String(busy));
  }
  function drawRun(){
-  const markup=tableSyncRun(run,tables);
+  const markup=tableSyncRun(run,tables,directTransfers);
   if(status.innerHTML!==markup)status.innerHTML=markup;
  }
  function drawTargets(){
-  list.innerHTML=target?tableSyncChoice(target):tableSyncList(tables);
+  list.innerHTML=target?tableSyncChoice(target):tableSyncList(tables,directTransfers);
   if(target?.key==='orders'&&target.providers?.includes('pazarama'))mountPazaramaHistory(list,company,active,signal);
   controls();
  }
  function schedule(){
   clearTimeout(timer);
-  if(active()&&syncInProgress(run))timer=setTimeout(()=>void load(false,true),5000);
+  if(active()&&(syncInProgress(run)||directTransfers.some(entry=>[entry.orders,entry.stock].some(stage=>['waiting','running','retry'].includes(stage.status)))))timer=setTimeout(()=>void load(false,true),5000);
  }
  async function load(manual=false,statusOnly=false){
   if(!active()||busy)return;
@@ -42,10 +42,12 @@ export function bindTableSync(panel,company,current,labelFor){
   try{
    const result=await api(statusOnly?path+'&statusOnly=1':path,'GET',undefined,{signal});
    if(!active())return;
+   const connectionsChanged=JSON.stringify(directTransfers.map(row=>[row.provider,row.configured]))!==JSON.stringify((result.directTransfers??[]).map(row=>[row.provider,row.configured]));
+   directTransfers=result.directTransfers??[];
    if(!statusOnly){
     if(!Array.isArray(result.tables))throw new Error(t('Bu mağazanın aktarım seçenekleri alınamadı.'));
     const available=result.tables.map(table=>({...table,label:labelFor(table)}));
-    if(JSON.stringify(tables)!==JSON.stringify(available)||!list.childElementCount){
+    if(connectionsChanged||JSON.stringify(tables)!==JSON.stringify(available)||!list.childElementCount){
      tables=available;target=target?tables.find(table=>table.key===target.key)??null:null;drawTargets();
     }
    }

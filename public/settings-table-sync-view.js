@@ -16,9 +16,13 @@ export function tableSyncPanel(company){
  <div class="settings-sync-status"><div data-sync-run aria-live="polite" role="status">Aktarım durumu yükleniyor…</div><button class="btn" type="button" data-sync-refresh>Durumu yenile</button></div>
  <p class="form-error" data-sync-error role="alert" hidden></p><div data-sync-tables></div></section>`;
 }
-export function tableSyncList(tables){
+export function tableSyncList(tables,direct=[]){
  if(!tables.length)return html('<p class="settings-note">Bu mağazada kurulmuş canlı aktarım tablosu bulunmuyor.</p>');
- return html`<ul class="settings-sync-list">${tables.map(table=>html`<li><div><strong>${esc(table.label)}</strong><small>${esc((table.providers||[]).map(id=>providerNames[id]||id).join(', ')||t('Etkin bağlantı bulunmuyor.'))}</small></div><button class="btn" type="button" data-sync-target="${esc(table.key)}" aria-label="${esc(table.label)} · ${esc(t('Aktarım seçenekleri'))}" ${supportedModes(table).length?'':'disabled'}>Aktarım seçenekleri</button></li>`).join('')}</ul>`;
+ return html`<ul class="settings-sync-list">${tables.map(table=>{
+  const directNames=['orders','inventory'].includes(table.key)?direct.filter(entry=>entry.configured).map(entry=>entry.name):[];
+  const providers=[...(table.providers||[]).map(id=>providerNames[id]||id),...directNames];
+  return html`<li><div><strong>${esc(table.label)}</strong><small>${esc(providers.join(', ')||t('Etkin bağlantı bulunmuyor.'))}</small></div><button class="btn" type="button" data-sync-target="${esc(table.key)}" aria-label="${esc(table.label)} · ${esc(t('Aktarım seçenekleri'))}" ${supportedModes(table).length?'':'disabled'}>Aktarım seçenekleri</button></li>`;
+ }).join('')}</ul>`;
 }
 export function tableSyncChoice(table){
  const modes=supportedModes(table);
@@ -29,8 +33,16 @@ export function tableSyncChoice(table){
  ${table.limits?.length?html`<ul class="settings-sync-limits">${table.limits.map(note=>html`<li>${esc(note)}</li>`).join('')}</ul>`:''}
  <button type="submit" class="btn primary">Aktarımı başlat</button></form>`;
 }
-export function tableSyncRun(run,tables){
- if(!run)return html('<span>Henüz aktarım istenmedi.</span>');
+const stageLabels={not_configured:'API bilgileri bekleniyor',idle:'Başlatılmadı',waiting:'Sırada',running:'Aktarılıyor',ready:'Son okuma tamamlandı',retry:'Yeniden deneme bekliyor',error:'Kontrol gerekli'};
+
+export function directTransferStatus(transfers){
+ if(!transfers.length)return '';
+ return html`<ul class="settings-sync-limits" aria-label="Pazaryeri sipariş ve stok aktarımları">${transfers.map(entry=>html`<li><strong>${esc(entry.name)}</strong> · Siparişler: ${esc(t(stageLabels[entry.orders.status]))} · Stok Kartları: ${esc(t(stageLabels[entry.stock.status]))}</li>`).join('')}</ul>`;
+}
+
+export function tableSyncRun(run,tables,direct=[]){
+ const directStatus=directTransferStatus(direct);
+ if(!run)return directStatus||html('<span>Henüz aktarım istenmedi.</span>');
  const title=tables.find(row=>row.key===run.table)?.label||t(run.table?'Tablo aktarımı':'Mağaza aktarımı');
  const status=t(states[run.state]||'Durum doğrulanamadı');
  const sources=Array.isArray(run.sources)?run.sources:[];
@@ -40,5 +52,5 @@ export function tableSyncRun(run,tables){
  ${failures.length?html`<ul>${failures.map(row=>{
   const [source,provider]=String(row.key).split(':');
   return html`<li>${esc(providerNames[provider]||provider||'')} · ${esc(t(sourceNames[source]||source))}: ${esc(row.error||t('Kaynak aktarımı tamamlanamadı.'))}</li>`;
- }).join('')}</ul>`:''}`;
+ }).join('')}</ul>`:''}${directStatus}`;
 }

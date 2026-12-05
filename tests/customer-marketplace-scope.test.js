@@ -24,11 +24,11 @@ function fixture(){
   return method==='GET'?structuredClone(catalog):{selected:true,configured:false,storeName:data.storeName,version:1};
  };
  const makeCard=provider=>{
-  const tick={hidden:true},badge={dataset:{}},status={};
+  const tick={hidden:true},visibility={...control(),setAttribute(name,value){this[name]=value;}},status={};
   const add={...control(),setAttribute(){},querySelector:()=>tick};
   const config={...control(),focus(){}},credentials=control();
-  return {dataset:{marketplace:provider},isConnected:true,add,config,credentials,tick,status,
-   querySelector:key=>({'[data-marketplace-add]':add,'[data-marketplace-configure]':config,'[data-marketplace-api]':credentials,'.marketplace-card-status':badge,'[data-marketplace-credentials]':status})[key]};
+  return {dataset:{marketplace:provider},isConnected:true,add,config,credentials,tick,status,visibility,
+   querySelector:key=>({'[data-marketplace-add]':add,'[data-marketplace-configure]':config,'[data-marketplace-api]':credentials,'[data-marketplace-visibility]':visibility,'[data-marketplace-credentials]':status})[key]};
  };
  const openManagementScreen=(_screen,title)=>{
   const cards=Object.fromEntries(['n11','trendyol','amazontr','ciceksepeti','mediamarkt'].map(provider=>[provider,makeCard(provider)]));
@@ -36,7 +36,7 @@ function fixture(){
   const dialog={title,open:true,cards,querySelector:()=>body,addEventListener(){}};
   dialogs.push(dialog);return dialog;
  };
- const deps={openManagementScreen,api,fitMarketplacePages:()=>()=>{},ensureMarketplaceAccess:async()=>true,finishAccessCover(){},
+ const deps={openManagementScreen,api,confirmAction:async()=>true,showFeedback(){},fitMarketplacePages:()=>()=>{},ensureMarketplaceAccess:async()=>true,finishAccessCover(){},
   i18nT:x=>x,workspaceToken,sameWorkspace,toast(){},canLeaveDialogDrafts:async()=>allow,
   openMarketEditor:async options=>setup.push(options),
   openMarketplaceStoreName:options=>setup.push(options),
@@ -95,6 +95,18 @@ test('Yeni pazaryerlerinin ortak mağaza ayarları seçilen mağazaya bağlıdı
   }
  }
  assert.equal(f.calls.filter(call=>call.method==='POST').length,0);
+});
+
+test('Karttan görünürlük seçimi yalnız ayarlarda açık olan mağazaya yazılır',async()=>{
+ const f=fixture();await f.run(2);
+ const card=f.dialogs.at(-1).cards.n11;
+ await card.visibility.onclick();
+ assert.deepEqual(f.calls.at(-1),{path:'/management/marketplaces/n11?company=2',method:'POST',data:{action:'hide',version:4}});
+ assert.equal(card.visibility['aria-pressed'],'false');
+ await card.visibility.onclick();
+ assert.deepEqual(f.calls.at(-1).data,{action:'show',version:5});
+ assert.equal(card.visibility['aria-pressed'],'true');
+ assert.equal(f.current.company,1);
 });
 
 test('API kurulumundaki yükleme, bağlantı ve son kontrol aynı müşteriyi kullanır',async()=>{

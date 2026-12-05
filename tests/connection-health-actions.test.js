@@ -1,8 +1,13 @@
 import test from 'node:test';import assert from 'node:assert/strict';
 import {healthActionButtons,healthActionProvider,connectionControlContent} from '../public/connection-health-actions.js';
-test('Yalnız etkin, kayıtlı ve desteklenen bağlantıya manuel okuma kontrolü sunulur',()=>{
+test('Etkin ve desteklenen bağlantının manuel kontrolü API kaydı beklerken de açılır',()=>{
  assert.equal(healthActionProvider({channel:'n11',active:true,status:'error'}),'n11');
- for(const item of [{channel:'n11',active:false,status:'error'},{channel:'n11',active:true,status:'not_configured'},{channel:'Bilinmeyen',active:true,status:'error'}])assert.equal(healthActionProvider(item),null);
+ for(const [channel,provider] of [['Pazarama','pazarama'],['PTT AVM','pttavm']]){
+  const item={channel,active:true,status:'not_configured'};
+  assert.equal(healthActionProvider(item),provider);
+  assert.match(healthActionButtons(item),/Manuel kontrol/);
+ }
+ for(const item of [{channel:'n11',active:false,status:'error'},{channel:'Bilinmeyen',active:true,status:'error'}])assert.equal(healthActionProvider(item),null);
  const html=healthActionButtons({channel:'n11',active:true,status:'ready'});assert.match(html,/data-health-refresh/);assert.match(html,/data-health-manual="n11"/);
 });
 test('Manuel kontrol hata ve tarihleri gösterir; anahtar düzenlemez ve sağlıklı sonucunu uydurmaz',()=>{

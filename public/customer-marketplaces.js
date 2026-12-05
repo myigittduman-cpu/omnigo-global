@@ -3,6 +3,7 @@ import {showFeedback} from './save-feedback.js';
 import {fitMarketplacePages} from './marketplace-pages.js';
 import {t as i18nT} from './i18n.js';
 import {api} from './api.js';
+import {confirmAction} from './action-confirmation.js';
 import {toast} from './ui.js';
 import {workspaceToken,sameWorkspace} from './workspace-context.js';
 import {openMarketEditor,openMarketplaceStoreName} from './market-editor.js';
@@ -57,6 +58,7 @@ export async function customerMarketplaces(state,onSave,companyId=null,screen=nu
     const addButton=card.querySelector('[data-marketplace-add]');
     const settingsButton=card.querySelector('[data-marketplace-configure]');
     const apiButton=card.querySelector('[data-marketplace-api]');
+    const visibility=card.querySelector('[data-marketplace-visibility]');
     const mayOpen=async()=>!busy&&await canLeaveDialogDrafts()&&current()&&card.isConnected;
     const update=updated=>{
      Object.assign(item,updated);
@@ -65,9 +67,9 @@ export async function customerMarketplaces(state,onSave,companyId=null,screen=nu
      addButton.querySelector('[data-marketplace-check]').hidden=!item.selected;
      settingsButton.disabled=!item.selected;
      apiButton.disabled=!item.selected&&!!ordinary;
-     const badge=card.querySelector('.marketplace-card-status');
-     badge.dataset.visible=String(item.selected&&!item.hidden);
-     badge.textContent=i18nT(!item.selected?'Henüz eklenmedi':item.hidden?'Kart gizli':'Kart görünür');
+     visibility.disabled=!item.selected;
+     visibility.setAttribute('aria-pressed',String(item.selected&&!item.hidden));
+     visibility.textContent=i18nT(!item.selected?'Henüz eklenmedi':item.hidden?'Kart gizli':'Kart görünür');
      card.querySelector('[data-marketplace-credentials]').textContent=i18nT(item.configured?'API bilgileri kayıtlı.':'API bilgileri bekleniyor.');
      fit();
     };
@@ -87,6 +89,21 @@ export async function customerMarketplaces(state,onSave,companyId=null,screen=nu
       return result;
      },refresh
     });
+    visibility.onclick=async()=>{
+     if(!item.selected||!await mayOpen())return;
+     const hidden=!item.hidden,action=hidden?'hide':'show';
+     busy=true;visibility.disabled=true;
+     try{
+      const prompt=i18nT(hidden?'Pazaryeri kartı gizlensin mi?':'Pazaryeri kartı gösterilsin mi?');
+      if(!await confirmAction(item.name+' · '+prompt,{approveLabel:i18nT(hidden?'Kartı gizle':'Kartı göster'),scope:company.name})||!current())return;
+      const saved=await api(url,'POST',{action,version:item.version},{confirmed:true});
+      if(!current())return;
+      changed=true;
+      update(ordinary?{hidden,version:item.version+1}:saved);
+      showFeedback(i18nT(hidden?'Kart gizlendi.':'Kart gösteriliyor.'),{kind:'success'});
+     }catch(error){if(current())toast(error.message);}
+     finally{busy=false;if(current()&&card.isConnected)visibility.disabled=!item.selected;}
+    };
     addButton.onclick=async()=>{if(!item.selected&&await mayOpen())storeName(addButton,'add');};
     settingsButton.onclick=async()=>{
      if(!item.selected||!await mayOpen())return;

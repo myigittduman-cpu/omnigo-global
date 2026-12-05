@@ -3,7 +3,7 @@ import {esc,openDialog,toast} from './ui.js';
 import {commerceHealthDetails,commerceProviderName} from './commerce-health-card.js';
 import {marketplaceLogo} from './marketplace-branding.js';
 const providers={'Koçtaş':'koctas','Pazarama':'pazarama','n11':'n11','Hepsiburada':'hepsiburada','PTT AVM':'pttavm','idefix':'idefix','Trendyol':'trendyol'};
-export function healthActionProvider(item){return item.active&&item.status!=='not_configured'?providers[item.channel]||null:null;}
+export function healthActionProvider(item){return item.active?providers[item.channel]||null:null;}
 export function healthActionButtons(item){const provider=healthActionProvider(item);return `<div class="health-card-actions"><button type="button" class="btn" data-health-refresh>Durumu yenile</button>${provider?`<button type="button" class="btn" data-health-manual="${provider}">Manuel kontrol</button>`:''}</div>`;}
 function connectionControlSummary(name,data,card){
  const sync=data.sync||{},failure=data.job?.error||sync.failure?.message||'';

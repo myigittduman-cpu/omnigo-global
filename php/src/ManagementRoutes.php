@@ -40,8 +40,9 @@ final class ManagementRoutes
             $run=new NewRecordRun($this->db);
             $vault=new IntegrationVault($this->db,dirname(__DIR__).'/storage/backup.key');
             if($method==='GET'){
-                if(($_GET['statusOnly']??'')==='1')Http::json($run->status($company));
-                Http::json($run->status($company)+['tables'=>TableSyncTargets::listing($this->db,$company,NewRecordWorker::sources($this->db,$vault,$company),$vault)]);
+                $status=$run->status($company)+['directTransfers'=>(new DirectMarketplaceHealth($this->db))->transfers($company)];
+                if(($_GET['statusOnly']??'')==='1')Http::json($status);
+                Http::json($status+['tables'=>TableSyncTargets::listing($this->db,$company,NewRecordWorker::sources($this->db,$vault,$company),$vault)]);
             }
             if($method==='POST'){
                 $body=(int)($_SERVER['CONTENT_LENGTH']??-1)===0?[]:Http::body();

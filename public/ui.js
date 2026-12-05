@@ -11,6 +11,7 @@ import {watchDialogDrafts} from './dialog-drafts.js';
 import {isDialogCancel} from './dialog-cancel.js';
 import {showFeedback} from './save-feedback.js';
 import {resetPreservedDialogSize} from './dialog-view.js';
+import {showDesktopDialog} from './desktop-dialog.js';
 export const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 export function initials(name){
  const words=String(name??'').trim().split(/\s+/u).filter(Boolean);
@@ -47,8 +48,8 @@ export function openDialog(title,content,{className='',draftGuard,loading=false,
  dialog.onpointercancel=()=>{startedOutside=false;};
  dialog.onclick=event=>{const outside=startedOutside&&isOutside(event);startedOutside=false;if(outside)void dismiss();};
  const oldClose=dialogCloseHandlers.get(dialog);if(oldClose)dialog.removeEventListener('close',oldClose);
- const onClose=()=>{if(dialog.open)return;startedOutside=false;dialog.removeEventListener('close',onClose);dialogCloseHandlers.delete(dialog);if(prior?.isConnected)prior.focus({preventScroll:true});};dialogCloseHandlers.set(dialog,onClose);dialog.addEventListener('close',onClose);
- dialog.showModal();if(wasOpen)revealContent(dialog.querySelector('.dialog-body'));
+ const onClose=()=>{if(dialog.open)return;startedOutside=false;dialog.removeEventListener('close',onClose);dialogCloseHandlers.delete(dialog);queueMicrotask(()=>{if(!dialog.open&&prior?.isConnected)prior.focus({preventScroll:true});});};dialogCloseHandlers.set(dialog,onClose);dialog.addEventListener('close',onClose);
+ showDesktopDialog(dialog);if(wasOpen)revealContent(dialog.querySelector('.dialog-body'));
  if(!loading)requestAnimationFrame(()=>{if(dialog.open)document.dispatchEvent(new Event('omnigo-dialog-ready'));});
  return dialog;
 }

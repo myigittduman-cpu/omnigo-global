@@ -6,9 +6,9 @@ import {t as i18nT,html as i18nHtml} from './i18n.js';
 import {esc,platform} from './ui.js';
 import {healthActionButtons} from './connection-health-actions.js';
 import {commerceHealthCards} from './commerce-health-card.js';
-const labels=localizedLabels({not_configured:'Bağlantı bekliyor',error:'Kontrol gerekli',missing_queue:'Kuyruk eksik',waiting:'İlk aktarım bekleniyor',running:'Aktarılıyor',retry:'Yeniden deneme bekliyor',stale:'Güncel değil',probe:'Kısmi kapsam',ready:'Aktarım sağlıklı',manual:'Manuel',on_demand:'İstek üzerine',inbox_open:'Sekme açıldığında',scan_queued:'Sırada',inactive:'Pasif'});
+const labels=localizedLabels({not_configured:'Bağlantı bekliyor',error:'Kontrol gerekli',missing_queue:'Kuyruk eksik',idle:'Aktarım başlatılmadı',waiting:'İlk aktarım bekleniyor',running:'Aktarılıyor',retry:'Yeniden deneme bekliyor',stale:'Güncel değil',probe:'Kısmi kapsam',ready:'Aktarım sağlıklı',manual:'Manuel',on_demand:'İstek üzerine',inbox_open:'Sekme açıldığında',scan_queued:'Sırada',inactive:'Pasif'});
 const timestamp=value=>value?new Date(value).toLocaleString(currentLocale(),{timeZone:'Europe/Istanbul'}):'—';
-const serviceLabels={questions:'Pazaryeri soruları',payouts:'Yaklaşan hakedişler',requests:'İptal ve iade talepleri'};
+const serviceLabels={catalog:'Ürün ve stok okuması',questions:'Pazaryeri soruları',payouts:'Yaklaşan hakedişler',requests:'İptal ve iade talepleri'};
 const healthyWindow=15*60*1000;
 const failureLimit=3;
 const readAge=(lastSuccess,checkedAt)=>Date.parse(checkedAt)-Date.parse(lastSuccess);
@@ -28,6 +28,7 @@ function readStatus(status,lastSuccess,checkedAt,{lastProgressAt,failedScans}={}
  return status;
 }
 function connectionPresentation(item,checkedAt){
+ if(item.direct)return item;
  const failedScans=Number(item.attempts)-(item.queueState==='running'?1:0);
  const orderStatus=item.status==='error'&&item.queueState==='running'&&failedScans===0?'running':item.status;
  const status=item.active?readStatus(orderStatus,item.lastSuccessAt,checkedAt,{failedScans}):'inactive';
@@ -53,7 +54,7 @@ function healthChart(items,checkedAt){
    const reconciliation = key==='orders' && item.reconciliation ? ({healthy:'Mutabakat sağlandı',issue:'Mutabakat farkı var'}[item.reconciliation.state]||'Mutabakat bekleniyor') : '';
    const text = reconciliation ? base+' · '+reconciliation : base;
    let failed = item.active && (status === 'error' || status === 'missing_queue' || (key === 'orders' && item.reconciliation?.state === 'issue'));
-   let symbol = healthy ? '✓' : failed ? '✕' : (status === 'ready' ? reconciliation || 'Henüz doğrulanmadı' : labels[status] || 'Henüz doğrulanmadı');
+   let symbol = healthy ? '✓' : failed ? '✕' : (status === 'ready' ? reconciliation || 'Henüz doğrulanmadı' : labels[status] || (item.direct?'Kullanılmıyor':'Henüz doğrulanmadı'));
    let hint = key==='orders' && item.message ? text+' · '+item.message : item.services?.[key]?.message || text;
    if(key === 'updates'){
     const enabled=item.updatesEnabled!==false;
@@ -61,7 +62,8 @@ function healthChart(items,checkedAt){
     symbol=!enabled?'Kullanılmıyor':failed?'✕':item.updateResult==='ready'?'✓':'Henüz doğrulanmadı';
     hint=failed?'Son stok veya fiyat işlemi başarısız':symbol==='✓'?'Son stok veya fiyat işlemi doğrulandı':symbol;
    }
-   if(key === 'catalog'){
+   if(key==='catalog'&&item.direct)hint=item.services.catalog.error||hint;
+   if(key==='catalog'&&!item.direct){
     const read = item.catalogRead || {};
     const attempts=Number(read.attempts);
     failed = Boolean(read.error) && attempts>=failureLimit;

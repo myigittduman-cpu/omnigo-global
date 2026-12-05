@@ -8,6 +8,7 @@ import {isDialogCancel} from './dialog-cancel.js';
 import {confirmPendingChanges} from './pending-changes.js';
 import {motionReduced} from './motion.js';
 import {mountDirectMarketplaceEditor} from './direct-marketplace-editor.js';
+import {showDesktopDialog} from './desktop-dialog.js';
 
 export function openMarketplaceStoreName({dialog,item,company,current,action,save,button}){
  const doc=dialog.ownerDocument;
@@ -67,9 +68,10 @@ export function openMarketplaceStoreName({dialog,item,company,current,action,sav
   dialog.removeEventListener('close',closeWithParent);
   doc.defaultView.removeEventListener('beforeunload',onUnload);
   panel.remove();
-  if(button.isConnected&&!button.disabled)button.focus({preventScroll:true});
+  queueMicrotask(()=>{if(button.isConnected&&!button.disabled)button.focus({preventScroll:true});});
  },{once:true});
- doc.body.append(panel);panel.showModal();
+ panel.canLeaveWorkspace=()=>!saving&&!dismissing&&(!changed()||confirmPendingChanges({changes:[title],current:active,save:persist,discard:()=>true}));
+ doc.body.append(panel);showDesktopDialog(panel,dialog);
  doc.defaultView.addEventListener('beforeunload',onUnload);
  if(!motionReduced(doc.documentElement))panel.animate?.([{opacity:0},{opacity:1}],{duration:140,easing:'ease-out'});
  return panel;
@@ -289,9 +291,10 @@ export async function openMarketEditor({dialog,item,company,current,button,direc
   const action=button.hasAttribute('data-marketplace-api')?'[data-marketplace-api]':'[data-marketplace-configure]';
   const activeButton=button.isConnected&&!button.disabled?button:
    card?.querySelector(action+':not(:disabled)')||card?.querySelector('[data-marketplace-add]:not(:disabled)');
-  activeButton?.focus({preventScroll:true});
+  queueMicrotask(()=>activeButton?.focus({preventScroll:true}));
  },{once:true});
- document.body.append(panel);panel.showModal();
+ panel.canLeaveWorkspace=options=>!busy&&!moving&&!apiEditor?.busy()&&drafts.canLeave(options);
+ document.body.append(panel);showDesktopDialog(panel,dialog);
  void show(initialStep);
  if(!direct){
   try{

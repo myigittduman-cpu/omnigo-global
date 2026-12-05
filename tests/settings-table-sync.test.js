@@ -43,4 +43,7 @@ test('Başlatma, çalışma, tamamlama ve hatalar kendi sonuçlarıyla gösteril
   assert.equal(markup.includes('kayıt: 3'),state==='complete');
  }
  assert.match(tableSyncRun(null,[]),/Henüz aktarım istenmedi/);
+ const direct=tableSyncRun(null,[],[{name:'Çiçeksepeti',orders:{status:'ready'},stock:{status:'waiting'}}]);
+ assert.match(direct,/Çiçeksepeti.*Son okuma tamamlandı.*Sırada/);
+ assert.doesNotMatch(direct,/Henüz aktarım istenmedi/);
 });

@@ -3,6 +3,11 @@ html.omnigo-desktop-shell{--desktop-bar-height:56px;overflow:hidden;scrollbar-gu
 .omnigo-desktop-shell body{box-sizing:border-box;height:100dvh;overflow:hidden;padding-top:var(--desktop-bar-height)}
 /* Keep the scrollbar below the caption so the top-right corner belongs to Close. */
 .omnigo-desktop-shell #app{height:calc(100dvh - var(--desktop-bar-height));overflow:auto;scroll-padding-top:16px}
+/* Keep the workspace covered while the Windows caption remains interactive. */
+.desktop-dialog-overlay{position:fixed;inset:var(--desktop-bar-height) 0 0;z-index:980;background:#07132499;backdrop-filter:blur(3px)}
+.desktop-dialog-overlay[data-nested]{z-index:982}
+.omnigo-desktop-shell dialog[data-desktop-dialog][open]{position:fixed;z-index:981;inset-block-end:0}
+.omnigo-desktop-shell dialog[data-desktop-dialog="nested"][open]{z-index:983}
 /* Keep the desktop caption visible above both management pages and their modal overlays. */
 .omnigo-desktop-shell dialog[open]::backdrop{clip-path:inset(var(--desktop-bar-height) 0 0)}
 html.omnigo-desktop-shell body dialog[open]:is(#dialog:not(.management-fullscreen),.marketplace-editor-dialog,.marketplace-store-name-dialog){

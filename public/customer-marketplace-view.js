@@ -4,7 +4,7 @@ import {esc,platform} from './ui.js';
 export function marketplaceCard(item){
  const status=item.selected?(item.hidden?'Kart gizli':'Kart görünür'):'Henüz eklenmedi';
  return html`<article class="marketplace-setting" data-marketplace="${esc(item.provider)}">
- <header>${platform(item.name)}<span class="marketplace-card-status" data-visible="${item.selected&&!item.hidden}">${t(status)}</span></header>
+ <header>${platform(item.name)}<button type="button" class="marketplace-card-status" data-marketplace-visibility aria-pressed="${item.selected&&!item.hidden}" aria-label="${esc(item.name)} · ${t('Kartı göster')}" ${item.selected?'':'disabled'}>${t(status)}</button></header>
  <p class="form-help" data-marketplace-credentials>${credentialStatus(item)}</p>
  <div class="marketplace-card-actions">
  <button class="btn" type="button" data-marketplace-add ${item.selected?'disabled':''} aria-label="${esc(t(item.selected?'Mağaza eklendi':'Mağazayı Ekle'))}">Mağazayı Ekle <span aria-hidden="true" data-marketplace-check ${item.selected?'':'hidden'}>✓</span></button>

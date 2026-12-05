@@ -2,7 +2,7 @@
 declare(strict_types=1);
 require dirname(__DIR__).'/bootstrap.php';
 
-use Omnigo\{Database,DirectMarketplaceConnections,DirectMarketplaceReadClient,DirectMarketplaceStore,DirectMarketplaceSyncAdapter,DirectMarketplaceTransfers,HttpError,InventoryRead,InventorySchema,OrderList,ProviderRequestGate,RecentOrderSchema,SyncQueue};
+use Omnigo\{Database,DirectMarketplaceConnections,DirectMarketplaceHealth,DirectMarketplaceReadClient,DirectMarketplaceStore,DirectMarketplaceSyncAdapter,DirectMarketplaceTransfers,HttpError,InventoryRead,InventorySchema,OrderList,ProviderRequestGate,RecentOrderSchema,SyncQueue};
 
 function ensure(bool $condition,string $message): void
 {
@@ -96,6 +96,14 @@ try{
     ksort($quantities);
     ensure($quantities===['A-FBA'=>2,'A-SKU'=>4,'CS-1'=>0,'MM-SKU'=>7],'Doğrulanmış sıfır, satıcı stoğu ve FBA stoğu ayrılmalı.');
     ensure($transfer->status(1,'ciceksepeti')['orders']['lastSuccessAt']!==null,'Başarılı aktarımın durumu okunabilmeli.');
+    ensure(count($db->all("SELECT preference_key FROM application_preferences WHERE preference_key LIKE 'direct_sync:1:%'"))===6,'Kuyruk ilerlemesi MySQL kayıt türleri enum alanına bağlı olmamalı.');
+    $health=new DirectMarketplaceHealth($db,$store);
+    $cards=array_column($health->cards(1,'Test A'),null,'channel');
+    ensure($cards['Çiçeksepeti']['status']==='ready'&&$cards['Çiçeksepeti']['services']['catalog']['status']==='ready','Kart gerçek sipariş ve stok durumunu göstermeli.');
+    $settings->changeVisibilityOrConnection(1,'ciceksepeti',['action'=>'hide','version'=>1],$actor);
+    ensure(!in_array('Çiçeksepeti',array_column($health->cards(1,'Test A'),'channel'),true),'Gizlenen bağlantı kartı görünmemeli.');
+    ensure($transfer->status(1,'ciceksepeti')['orders']['lastSuccessAt']!==null,'Kartı gizlemek aktarımı durdurmamalı.');
+    ensure(count($health->transfers(2))===1,'Aktarım özeti yalnız seçili mağazayı göstermeli.');
     $orders=(new OrderList($db))->listing($actor,1,['from'=>'2026-11-01','to'=>'2026-11-30','provider'=>'mediamarkt']);
     ensure($orders['total']===1&&$orders['items'][0]['externalId']==='M-1','MediaMarkt sipariş ekranında filtrelenebilmeli.');
     $stock=(new InventoryRead($db))->listing(1,filter:'stocked',provider:'MediaMarkt Türkiye');
