@@ -46,10 +46,13 @@ export function bindFileCenter(app,state){
  const isArchive=()=>model.fileCenterTab==='archive';
  const company=()=>workspaceExportCompany(state,token.company);
  root.innerHTML=html`
-  <nav class="file-center-tabs" aria-label="Dosya Merkezi">
-   ${productsEnabled?html`<button type="button" class="btn" data-file-center-view="products" aria-pressed="${!isArchive()}">Pazaryeri Ürünleri</button>`:''}
-   <button type="button" class="btn" data-file-center-view="archive" aria-pressed="${isArchive()}">Hazırlanan Dosyalar</button>
-  </nav>
+  <div class="file-center-header">
+    <nav class="file-center-tabs" aria-label="Dosya Merkezi">
+     ${productsEnabled?html`<button type="button" class="btn" data-file-center-view="products" aria-pressed="${!isArchive()}">Pazaryeri Ürünleri</button>`:''}
+     <button type="button" class="btn" data-file-center-view="archive" aria-pressed="${isArchive()}">Hazırlanan Dosyalar</button>
+    </nav>
+    <div class="file-center-outputs" ${customerCan(state,'fileCenter','export')?'':'hidden'}>${documentOutputActions({excel:{attr:'data-file-center-export',disabled:true},pdf:{attr:'data-file-center-pdf',disabled:true},share:{attr:'data-file-center-share',disabled:true},print:{attr:'data-file-center-print',disabled:true}})}</div>
+  </div>
   <div class="file-center-toolbar">
    <form data-file-center-search role="search" ${isArchive()?'inert':''}>
     <input type="search" name="query" aria-label="Ürün ara" placeholder="Ürün adı, stok kodu veya barkod" autocomplete="off" results="0" maxlength="120">
@@ -63,7 +66,6 @@ export function bindFileCenter(app,state){
    </form>
    <div class="file-center-actions">
     <button type="button" class="btn" data-file-center-remove disabled>Listeden sil</button>
-    <div class="file-center-outputs">${documentOutputActions({excel:{attr:'data-file-center-export',disabled:true},pdf:{attr:'data-file-center-pdf',disabled:true},share:{attr:'data-file-center-share',disabled:true},print:{attr:'data-file-center-print',disabled:true}})}</div>
     <span data-file-center-selection-count role="status"></span>
    </div>
   </div>
@@ -100,7 +102,9 @@ export function bindFileCenter(app,state){
   root.dataset.fileCenterTab=model.fileCenterTab;
   search.inert=isArchive();
   search.hidden=!productsEnabled;
-  exportButton.closest('.document-output-actions').hidden=isArchive()||!customerCan(state,'fileCenter','export');
+  const productsOutput=exportButton.closest('.document-output-actions');
+  productsOutput.toggleAttribute('data-file-output-inactive',isArchive());
+  productsOutput.inert=isArchive();
  }
  function renderTable(){
   if(!isArchive()){

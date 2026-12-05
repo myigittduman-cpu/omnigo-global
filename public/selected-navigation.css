@@ -1,0 +1,29 @@
+/* Mark the displayed page or section without changing the control's surface or size. */
+html body :is(#app,dialog) :is(
+  :is(button,a,[role="tab"]):is([aria-current="page"],[aria-current="step"],[aria-selected="true"]),
+  button:is([data-inbox-thread],[data-shipment-month])[aria-current="true"],
+  button[aria-pressed="true"]:is(
+    [data-stock-cards-section],[data-file-center-view],[data-notification-category],
+    [data-health-section-button],[data-payment-list-tab],[data-analysis-period],
+    [data-inbox-status],[data-inbox-provider-filter],[data-attention-type],[data-filter],
+    [data-city],[data-delivery-queue],[data-sales-metric],[data-workspace-focus-tab],
+    [data-custom-page],[data-page-index],[data-permission-directory-scope],
+    [data-shipment-provider],[data-site-editor-width],[data-site-width],
+    [data-date-day],[data-date-choice-month],[data-payment-day]
+  ),
+  .workspace-directory-group:has([aria-current="page"]) > h2 > [data-mobile-menu-toggle],
+  .mobile-nav button[data-more-menu].active
+) {
+  outline: 2px solid var(--selection-outline, var(--gold,#d7b873)) !important;
+  outline-offset: var(--selection-outline-offset,-2px) !important;
+}
+
+html body :is(#app,dialog) :is(button,a,[role="tab"]):focus-visible {
+  --selection-outline-offset: 2px;
+}
+
+@media (forced-colors: active) {
+  html body :is(#app,dialog) {
+    --selection-outline: Highlight;
+  }
+}

@@ -64,9 +64,10 @@ export function bindTablePageActions(app,state){
     toolbar.classList.add('table-page-outputs');
     fileOutput.append(toolbar);
    }
-   toolbar.toggleAttribute('hidden',fileCenter.dataset.fileCenterTab!=='archive');
+   const inactive=fileCenter.dataset.fileCenterTab!=='archive';
+   toolbar.toggleAttribute('data-file-output-inactive',inactive);
    const unavailable=!hasTables||Boolean(fileCenter.querySelector('[data-file-center-result][aria-busy=true]'));
-   toolbar.inert=unavailable;
+   toolbar.inert=inactive||unavailable;
    toolbar.toggleAttribute('data-output-unavailable',unavailable);
    return;
   }

@@ -1,8 +1,8 @@
 .file-center {min-width:0;padding:16px}
-.file-center-tabs,.file-center-toolbar form,.file-center-filters,.file-center-actions,.file-center-pages,.file-center-pages>div {
+.file-center-header,.file-center-tabs,.file-center-toolbar form,.file-center-filters,.file-center-actions,.file-center-pages,.file-center-pages>div {
  display:flex;align-items:center;flex-wrap:wrap;gap:8px;
 }
-.file-center-tabs {padding-bottom:12px;border-bottom:1px solid var(--control-border,#c7aa724c)}
+.file-center-header {padding-bottom:12px;border-bottom:1px solid var(--control-border,#c7aa724c)}
 html body .file-center-tabs .btn[aria-pressed=true] {
  color:var(--accent,#f2daa4)!important;border-color:var(--accent,#c7aa72)!important;
  background:color-mix(in srgb,var(--accent,#c7aa72) 15%,var(--surface,#1c2431))!important;
@@ -11,9 +11,9 @@ html body .file-center-tabs .btn[aria-pressed=true] {
 .file-center-toolbar {display:grid;grid-template-columns:minmax(0,1fr);gap:8px;margin-top:12px}
 .file-center [hidden] {display:none!important}
 .file-center [data-file-center-search][inert] {visibility:hidden}
-.file-center-outputs {min-width:0;margin-inline-start:auto}
-.file-center-outputs > .table-page-outputs {margin-block:0}
-.file-center-outputs [data-output-unavailable] {visibility:hidden}
+.file-center-outputs {display:grid;grid-template-columns:minmax(0,1fr);min-width:0;max-width:100%;margin-inline-start:auto}
+.file-center-outputs > .document-output-actions {grid-area:1/1;margin-block:0}
+.file-center-outputs > :is([data-file-output-inactive],[data-output-unavailable]) {visibility:hidden}
 .file-center-toolbar input {width:min(280px,58vw);min-width:0;min-height:44px}
 .file-center-filters {min-width:0}
 .file-center-filters select {width:clamp(135px,12vw,184px);min-height:44px}
@@ -23,7 +23,7 @@ html body .file-center-tabs .btn[aria-pressed=true] {
 .file-center [data-file-center-share] svg {width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:1.6}
 .file-center-share-dialog [data-file-share-message] {min-height:2.5em;margin-block:8px 0}
 .file-center-toolbar small,.file-center-coverage,.file-center-feedback {color:var(--muted,#b6c4d4);font-size:13px}
-.file-center-feedback {min-height:1.5em;margin:2px 0 4px}
+.file-center-feedback {min-height:1.5em;min-height:max(1.5em,1lh);margin:2px 0 4px}
 .file-center-coverage {margin:0 0 8px}
 .file-center .corporate-table th,.file-center .corporate-table td {min-width:130px;padding:10px;vertical-align:middle}
 .file-center .file-center-table {max-width:100%;overflow:auto}
