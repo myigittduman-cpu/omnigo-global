@@ -359,8 +359,8 @@ body #dialog.customer-setup-dialog > .dialog-body .setup-footer {
 
 .marketplace-editor-dialog {
  position:fixed;inset:0;margin:auto;padding:0;box-sizing:border-box;
- inline-size:min(780px,calc(100% - 24px));max-inline-size:none;
- block-size:min(480px,calc(100dvh - 24px));max-block-size:none;
+ inline-size:min(940px,calc(100% - 24px));max-inline-size:none;
+ block-size:min(670px,calc(100dvh - var(--desktop-bar-height,0px) - 24px));max-block-size:none;
  border:1px solid var(--control-border,#c7aa725a);border-radius:16px;
  background:var(--panel,#1d2533);color:var(--text,#e8edf4);overflow:hidden;
 }
@@ -396,7 +396,17 @@ body #dialog.customer-setup-dialog > .dialog-body .setup-footer {
  border-top:1px solid var(--control-border,#c7aa725a);padding-block-start:8px;
 }
 .marketplace-connection-fields [data-check] {margin-block-start:8px}
+@media(min-width:360px){
+ .market-editor-main :is(form[data-setup-credentials],.marketplace-connection-fields .form-grid){
+  grid-template-columns:repeat(2,minmax(0,1fr));column-gap:12px;
+ }
+ .market-editor-main .marketplace-connection-fields label:has(input[name=apiHost]),
+ .market-editor-main .marketplace-connection-fields .form-grid>p,
+ .market-editor-main .marketplace-connection-fields .form-grid>button,
+ .market-editor-main form[data-setup-credentials]>button {grid-column:1/-1}
+}
 @media(max-width:600px){
+ .marketplace-editor-dialog {block-size:min(780px,calc(100dvh - var(--desktop-bar-height,0px) - 24px))}
  .marketplace-editor-heading {padding:8px;gap:6px}
  .marketplace-editor-heading [data-prev] {padding-inline:6px}
  .market-editor {grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr) auto;padding:8px;gap:8px}
