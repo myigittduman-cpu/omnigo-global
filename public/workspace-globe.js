@@ -61,8 +61,10 @@ export function createWorkspaceGlobe(canvas){
   upperSurface.bezierCurveTo(144,105,153,74,173,51);
   upperSurface.bezierCurveTo(201,20,235,7,261,13);
   upperSurface.bezierCurveTo(276,15,285,19,293,26);
-  upperSurface.lineTo(299,40);
-  upperSurface.bezierCurveTo(266,71,205,109,154,128);
+  upperSurface.lineTo(299,39);
+  upperSurface.lineTo(297,46);
+  upperSurface.bezierCurveTo(279,70,257,87,240,99);
+  upperSurface.bezierCurveTo(214,118,183,127,154,128);
   upperSurface.closePath();
   const lowerSurface=new Path2D();
   lowerSurface.moveTo(171,157);
