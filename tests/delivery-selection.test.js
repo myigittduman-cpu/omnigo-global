@@ -4,6 +4,7 @@ import {deliveryView,ready,deliveryCities} from '../public/delivery-view.js';
 import {deliveryFilename} from '../public/delivery-filename.js';
 import {deliveryVerificationMessage} from '../public/delivery-document-guard.js';
 import {refreshedDeliverySelection} from '../public/delivery-live-selection.js';
+import {deliverySelectionEntries} from '../public/delivery-dispatch-selection.js';
 
 test('city selection includes previously downloaded active orders, excludes incomplete records',()=>{
  const order={id:1,city:'Eskişehir',provider:'Koçtaş',active:true,documentId:15,issues:[],products:[],status:'Sevkiyat bekliyor'};
@@ -19,6 +20,28 @@ test('only supported cities produce the requested Turkish PDF filename',()=>{
  const context={company:{name:'Vizyon Beyaz Eşya'},provider:'all',downloadedAt:'2026-10-19T10:00:00Z'};
  for(const city of deliveryCities)assert.equal(deliveryFilename(city,'pdf',context),`Vizyona – 19.10.2026 Teslimat Evrakları.pdf`);
  for(const city of ['../Ankara','Diğer / Kontrol',''])assert.throws(()=>deliveryFilename(city));
+});
+test('53 teslimat kartı dört sayfaya bölünür ve çıktı bütün sayfaların seçimini kullanır',()=>{
+ const items=Array.from({length:53},(_,i)=>({id:i+1,version:1,city:'Ankara',provider:'n11',active:true,issues:[],products:[{title:'Ürün',quantity:1}]}));
+ const model={queue:'all',city:'all',provider:'all',page:0,selected:new Set(),data:{items,cities:[]}};
+ model.selected=refreshedDeliverySelection(model,items);
+ assert.equal(model.selected.size,53);
+ assert.match(deliveryView(model),/data-select-all checked/);
+ model.selected.delete(1);
+ const second=deliveryView({...model,page:1});
+ assert.match(second,/data-order="16"\s+checked/);
+ assert.doesNotMatch(second,/data-order="(?:1|31)"/);
+ model.selected.delete(16);
+ assert.doesNotMatch(deliveryView(model),/data-order="1"\s+checked/);
+ for(const [page,count] of [15,15,15,8].entries()){
+  const html=deliveryView({...model,page});
+  assert.equal((html.match(/class="delivery-order /g)||[]).length,count);
+  assert.match(html,/Toplam: 51 sipariş · 51 parça ürün/);
+  assert.match(html,new RegExp('data-page="'+page+'"[^>]*aria-current="page"'));
+ }
+ const output=deliverySelectionEntries(items,model.selected).map(({id})=>id);
+ assert.equal(output.length,51);
+ assert.ok(!output.includes(1)&&!output.includes(16)&&output.includes(53));
 });
 test('kaldırılan sevkiyat teyit işaretleri aktif ve eksiksiz siparişin evrakını engellemez',()=>{
  const normal={id:1,city:'Ankara',provider:'Hepsiburada',active:true,issues:[],products:[{title:'Test ürün',quantity:1}],status:'Sevk bekliyor'};

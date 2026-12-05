@@ -15,7 +15,7 @@ import {api} from './api.js';
 import {now} from './ui.js';
 import {markPageUpdated} from './page-refresh.js';
 import {workspaceToken,sameWorkspace} from './workspace-context.js';
-import {deliveryView,ready,deliveryPageLimit} from './delivery-view.js';
+import {deliveryView,ready,deliveryPageLimit,deliveryCardPageCount} from './delivery-view.js';
 import {downloadStatus,prepareReportSave} from './report-download.js';
 import {fileCenterRecorder} from './file-center-archive.js';
 import {deliveryFilename} from './delivery-filename.js';
@@ -37,7 +37,7 @@ export function bindDelivery(app,state){
  if((model.queue==='cancelled'&&!model.sensitiveVisibility.cancellations)||!['all','cancelled'].includes(model.queue)){
   model.queue='all';model.data=null;model.page=0;
  }
- if(model.queue==='all'&&model.page){model.page=0;model.data=null;}
+ if(model.queue==='all'&&model.data)model.page=Math.min(model.page,deliveryCardPageCount(model.data.items)-1);
  if(model.data){model.navigation={cities:model.data.cities,queues:model.data.queues};if(!readOnly)model.selected=refreshedDeliverySelection(model,model.data.items);}
  const endpoint=path=>`${state.user.role==='admin'?'/admin':''}/delivery/${path}${path.includes('?')?'&':'?'}company=${token.company}`;
  const listQuery=()=>`city=${encodeURIComponent(model.city)}${deliveryCityQuery(model)}&provider=${encodeURIComponent(model.provider)}&query=${encodeURIComponent(model.query)}&from=${model.from}&to=${model.to}`;
@@ -52,7 +52,7 @@ export function bindDelivery(app,state){
   if(!silent)paint();
   try{
    const data=await api(endpoint(`orders?${listQuery()}&mode=${model.queue}&limit=${deliveryPageLimit(model.queue)}&page=${model.queue==='all'?0:page}`),'GET',undefined,{signal:request.signal});
-   if(!request.active()||blocked())return;model.data=data;model.navigation={cities:data.cities,queues:data.queues};model.page=data.page;model.revision=data.revision;scopeReset=applyDeliveryScope(model,data);snapshot.save(model);markPageUpdated();
+   if(!request.active()||blocked())return;model.data=data;model.navigation={cities:data.cities,queues:data.queues};model.page=model.queue==='all'?Math.min(model.page,deliveryCardPageCount(data.items)-1):data.page;model.revision=data.revision;scopeReset=applyDeliveryScope(model,data);snapshot.save(model);markPageUpdated();
    model.selected=readOnly?new Set():refreshedDeliverySelection(model,data.items);
    loaded=true;
   }catch(e){if(request.active()&&e.name!=='AbortError'){
@@ -148,9 +148,17 @@ export function bindDelivery(app,state){
    Object.assign(model,{city,cities:null,cityDraft:null,cityFilterOpen:false,cityFilterError:false,citySearch:'',queue,page:0,data:null,selected:new Set(),manualSelection:false,message:''});
    await refresh({focus:queue==='cancelled'?'[data-delivery-queue="cancelled"]':undefined});return;
   }
-  else if(el.matches('[data-page]'))model.page=Number(el.dataset.page);
-  else if(el.matches('[data-refresh]')){model.message='';await refresh();return;}else return;
-  model.selected.clear();model.manualSelection=false;model.message='';await refresh({scrollToTable:true});
+  if(el.matches('[data-page]')){
+   const page=Number(el.dataset.page);
+   if(!Number.isInteger(page)||page<0||page===model.page)return;
+   if(model.queue==='all'){
+    if(!model.data||page>=deliveryCardPageCount(model.data.items))return;
+    model.page=page;paint();snapshot.save(model);scrollTableStart(root,'.delivery-orders');
+    return;
+   }
+   model.page=page;model.message='';await refresh({scrollToTable:true});return;
+  }
+  if(el.matches('[data-refresh]')){model.message='';await refresh();}
  });
  root.pageRefresh=async()=>{if(model.busy||model.sharing)throw new Error(i18nT('Devam eden evrak işleminin tamamlanmasını bekleyin.'));model.message='';await refresh({manual:true});};
  root.deliveryRefresh=()=>!model.loading&&!model.busy&&!model.cityFilterOpen&&!root.querySelector('input:focus,select:focus')?refresh({silent:true,background:true}):Promise.resolve();
