@@ -59,7 +59,14 @@
     justify-self: stretch;
   }
   #dialog.customer-permissions-dialog.management-fullscreen .dialog-body:has(> [data-permission-external]:not([hidden]) [data-account-directory]) > .permission-tabs {
-    align-self: stretch;
+    align-self:start;
+    block-size:var(--permission-account-table-height,100%);
+    max-block-size:100%;
+    justify-content:space-between;
+  }
+  #dialog.customer-permissions-dialog.management-fullscreen .dialog-body:has(> [data-permission-external]:not([hidden]) [data-account-directory]) > .permission-tabs > .permission-tab {
+    flex:1 0 44px;
+    max-block-size:72px;
   }
   #dialog.customer-permissions-dialog.management-fullscreen .dialog-body > [data-permission-external]:not([hidden]):has(> [data-account-directory]) {
     display: grid;

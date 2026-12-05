@@ -122,7 +122,7 @@ export async function customerPermissions(state,onSave,{selectedUser='',companyI
    management.onSelect(key,panel,ready);
    if(key==='sections')loadDirectory?.();
   }},selectedUser||onBack?'sections':initialTab);
-  if(setupReturn)addDialogBack(dialog,setupReturn,'Müşteri Kurulumuna dön');
+  if(setupReturn)addDialogBack(dialog,setupReturn,'Mağaza Kurulumuna dön');
 
   const dialogBody=dialog.querySelector('.dialog-body');
   const panels=form.querySelector('.permission-panels');

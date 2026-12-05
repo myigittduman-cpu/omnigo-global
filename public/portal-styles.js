@@ -1,7 +1,12 @@
-const earlyStyles=['/transition-policy.css','/management-screen.css','/product-workspace.css','/inventory.css','/inventory-mobile.css','/city-products.css','/customer-setup.css','/document-print.css','/shipment-document-preview.css','/mobile-permission.css','/chat.css','/sales-period-metrics.css','/light-theme.css','/parliament-theme.css','/portal-disclosure.css','/account-directory-layout.css','/role-permission-dialog.css','/document-toolbar.css','/selected-navigation.css'];
-/** Warm presentation assets only, before a user can open their first dialog. */
+const earlyStyles=['/transition-policy.css','/management-screen.css','/product-workspace.css','/inventory.css','/inventory-mobile.css','/city-products.css','/customer-setup.css','/document-print.css','/shipment-document-preview.css','/mobile-permission.css','/chat.css','/sales-period-metrics.css','/light-theme.css','/parliament-theme.css','/portal-disclosure.css','/account-directory-layout.css','/role-permission-dialog.css','/document-toolbar.css','/selected-navigation.css','/company-settings-layout.css'];
+import {bindSelectionCaptions} from './selection-captions.js';
+import {bindCompanyLogoFrames} from './company-logo-frame.js';
+
+/** Warm presentation assets before a user can open their first dialog. */
 export function preparePortalStyles(doc=globalThis.document){
  if(!doc?.head)return Promise.resolve();
+ bindSelectionCaptions(doc);
+ bindCompanyLogoFrames(doc);
  for(const href of earlyStyles)if(![...doc.querySelectorAll('link[rel=stylesheet]')].some(link=>new URL(link.href,doc.baseURI).pathname===href)){
   const link=doc.createElement('link');link.rel='stylesheet';link.href=href;doc.head.append(link);
  }

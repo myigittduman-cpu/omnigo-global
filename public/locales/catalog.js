@@ -4716,8 +4716,8 @@ export const catalog=Object.freeze({
   "en": "Review management activity for this customer.",
   "de": "Prüfen Sie die Verwaltungsvorgänge dieses Kunden."
  },
- "Müşteri kurulum rehberi": {
-  "en": "Customer setup guide",
+ "Mağaza kurulum rehberi": {
+  "en": "Store setup guide",
   "de": "Kunden-Einrichtungsassistent"
  },
  "Firma → Kullanıcı → Pazaryerleri → API bağlantıları → Son kontrol": {
@@ -4836,8 +4836,8 @@ export const catalog=Object.freeze({
   "en": "Selected customer:",
   "de": "Ausgewählter Kunde:"
  },
- "MÜŞTERİ KURULUM REHBERİ": {
-  "en": "CUSTOMER SETUP GUIDE",
+ "MAĞAZA KURULUM REHBERİ": {
+  "en": "STORE SETUP GUIDE",
   "de": "KUNDEN-EINRICHTUNGSASSISTENT"
  },
  "Mağazalarınızı adım adım bağlayın": {
@@ -5032,9 +5032,9 @@ export const catalog=Object.freeze({
   "en": "No marketplace selected. You can add stores later under Marketplace settings.",
   "de": "Kein Marktplatz ausgewählt. Sie können Shops später unter Marktplatzeinstellungen hinzufügen."
  },
- "Müşteri kurulumu": {
-  "en": "Customer setup",
-  "de": "Kundeneinrichtung"
+ "Mağaza kurulumu": {
+  "en": "Store setup",
+  "de": "Shop-Einrichtung"
  },
  "Adım {0} / {1}": {
   "en": "Step {0} / {1}",

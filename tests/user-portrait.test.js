@@ -31,12 +31,12 @@ test('Mevcut ve yeni yöneticiler kişisel resimden ve seçili mağazadan bağı
 test('Müşteri logo adresi hesap ve mağaza sürümünü korur; logosuz hesap kişisel resme dönmez',()=>{
  const user={id:21,role:'client',name:'Mağaza Kullanıcısı',companyId:2,avatarVersion:7};
  assert.equal(portraitUrl(user),'/api/account/portraits/21?v=7');
- assert.match(userPortraitMarkup(user),/src="\/api\/account\/portraits\/21\?v=7"/);
+ assert.match(userPortraitMarkup(user),/src="\/api\/account\/portraits\/21\?v=7&amp;fit=1"[^>]*data-company-logo-frame/);
  assert.notEqual(portraitUrl(user),portraitUrl({...user,id:22}));
  assert.notEqual(portraitUrl(user),portraitUrl({...user,avatarVersion:8}));
  assert.equal(userPortraitMarkup({...user,avatarVersion:null},{fallbackName:'Terzioğlu Shop'}),'TS');
  assert.equal(userPortraitMarkup({...user,avatarVersion:null},{fallbackName:'<script>'}),'&lt;');
- assert.equal(userPortraitMarkup({...user,avatarVersion:7},{alt:'" onerror="alert(1)'}),'<img src="/api/account/portraits/21?v=7" alt="&quot; onerror=&quot;alert(1)">');
+ assert.equal(userPortraitMarkup({...user,avatarVersion:7},{alt:'" onerror="alert(1)'}),'<img src="/api/account/portraits/21?v=7&amp;fit=1" alt="&quot; onerror=&quot;alert(1)" data-company-logo-frame>');
 });
 
 test('Kullanıcı yönetimi eski kişisel portreyi göstermez; müşteri logo ve hesap alanları korunur',()=>{
@@ -65,7 +65,7 @@ test('Müşteri logosu canlı yenilenir ve kaldırılırken yönetici resmi mağ
  const root={querySelectorAll:selector=>selector==='.account .avatar'?[avatar]:[]};
  const state={user,company:8,companies:[company]};
  assert.equal(applyCustomerBranding(state,root,{id:8,name:'Yeni Mağaza',hasLogo:true,brandingVersion:2}),true);
- assert.equal(avatar.innerHTML,'<img src="/api/account/portraits/2?v=2" alt="">');
+ assert.equal(avatar.innerHTML,'<img src="/api/account/portraits/2?v=2&amp;fit=1" alt="" data-company-logo-frame>');
  assert.equal(applyCustomerBranding(state,root,{id:8,name:'Yeni Mağaza',hasLogo:false,brandingVersion:3}),true);
  assert.equal(avatar.innerHTML,'YM');
  state.user={id:1,role:'admin',avatarVersion:9};avatar.innerHTML=userPortraitMarkup(state.user);

@@ -34,14 +34,14 @@ export async function newCustomerSetup(state,{onSave,onCreated,onAccountUpdated,
  if(state.user?.role!=='admin')return;
  const token=workspaceToken(state),same=()=>state.user?.role==='admin'&&sameWorkspace(state,token);
  const pending=loadingState('Kurulum hazırlanıyor…');
- const waitingDialog=openManagementScreen(screen,t('Müşteri Kurulumu'),pending,{className:'customer-setup-dialog',loading:true});
+ const waitingDialog=openManagementScreen(screen,t('Mağaza Kurulumu'),pending,{className:'customer-setup-dialog',loading:true});
  const waitingBody=waitingDialog.querySelector('.dialog-body');
  const waiting=()=>same()&&waitingDialog.open&&waitingDialog.contains(waitingBody);
  let template;
  try{template=await api('/management/permission-template');}
  catch(error){if(waiting())waitingBody.innerHTML=contentError(error.message);return;}
  if(!waiting())return;
- const dialog=openManagementScreen(screen,t('Müşteri Kurulumu'),
+ const dialog=openManagementScreen(screen,t('Mağaza Kurulumu'),
   setupView({}, {profile:{},users:[]},[],{creationForm:creationForm(template),newCustomer:true}),
   {className:'customer-setup-dialog'});
  const form=dialog.querySelector('[data-create-customer]'),shipping=bindShippingScope(form);
@@ -69,7 +69,7 @@ export async function newCustomerSetup(state,{onSave,onCreated,onAccountUpdated,
   counter.textContent=text`Adım ${step+1} / ${setupSteps.length}`;
   back.disabled=step===0||busy||Boolean(created);
   next.disabled=busy;
-  next.textContent=t(step===0?'Kuruluma başla':created?'Kuruluma devam et':'Müşteriyi oluştur ve ilerle');
+  next.textContent=t(step===0?'Kuruluma başla':created?'Kuruluma devam et':'Mağazayı oluştur ve ilerle');
  };
  const show=target=>{
   step=target;paint();
@@ -99,7 +99,7 @@ export async function newCustomerSetup(state,{onSave,onCreated,onAccountUpdated,
      shipmentStartDate:start.disabled?null:start.value,
      modules:{shipments:setupOptions.live.includes('shipments'),deliveries:setupOptions.live.includes('deliveries')},
     });
-    if(!Number.isSafeInteger(id)||id<1)throw new Error(t('Yeni müşteri kaydı doğrulanamadı.'));
+    if(!Number.isSafeInteger(id)||id<1)throw new Error(t('Yeni mağaza kaydı doğrulanamadı.'));
     created={id,name};
     if(!same())return false;
     state.companies=[...(state.companies??[]).filter(company=>Number(company.id)!==id),created];
@@ -120,7 +120,7 @@ export async function newCustomerSetup(state,{onSave,onCreated,onAccountUpdated,
    const companyId=created.id;
    if(!await customerSetup(state,onSave,{companyId,newCustomer:true,resumeAccounts:true,screen,
     onManageAccounts:setupReturn=>customerPermissions(state,onSave,{companyId,onAccountUpdated,setupReturn,screen}),
-   }))throw new Error(t('Müşteri oluşturuldu. Kuruluma devam etmek için yeniden deneyin.'));
+   }))throw new Error(t('Mağaza oluşturuldu. Kuruluma devam etmek için yeniden deneyin.'));
    dialog.removeEventListener('omnigo-dialog-dismiss',blockClose);
    return true;
   }catch(failure){

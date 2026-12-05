@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
+import {customerManagementCards} from '../public/customer-page.js';
 
 const source=readFileSync(new URL('../public/customer-actions.js',import.meta.url),'utf8')
  .replace(/^import .*;\r?\n/gm,'').replace(/export /g,'');
@@ -24,15 +25,16 @@ function fixture(overrides={}){
  return {state,calls,onSave,onAccountUpdated,async click(selector){await callbacks.get(selector)?.({currentTarget:{disabled:false},preventDefault(){}});}};
 }
 
-test('Müşteri kurulumu boş başlar, diğer kartlar seçili mağazayı açar',async()=>{
+test('Mağaza Kurulumu boş başlar, diğer kartlar seçili mağazayı açar',async()=>{
  const f=fixture({company:'2'});
+ assert.match(customerManagementCards(),/Mağaza Kurulumu/);
  for(const selector of cards)await f.click(selector);
  assert.deepEqual(f.calls.map(call=>call.kind),['setup','permissions','management','marketplaces']);
- assert.deepEqual(f.calls[0].args,[f.state,{onSave:f.onSave,onAccountUpdated:f.onAccountUpdated}]);
+ assert.deepEqual(f.calls[0].args,[f.state,{onSave:f.onSave,onAccountUpdated:f.onAccountUpdated,screen:null}]);
  for(const call of f.calls.slice(1)){assert.equal(call.args[0],f.state);assert.equal(call.args[1],f.onSave);}
- assert.deepEqual(f.calls[1].args.slice(2),[{companyId:2,onAccountUpdated:f.onAccountUpdated}]);
- assert.deepEqual(f.calls[2].args.slice(2),['profile',2]);
- assert.deepEqual(f.calls[3].args.slice(2),[2]);
+ assert.deepEqual(f.calls[1].args.slice(2),[{companyId:2,onAccountUpdated:f.onAccountUpdated,screen:null}]);
+ assert.deepEqual(f.calls[2].args.slice(2),['profile',2,null]);
+ assert.deepEqual(f.calls[3].args.slice(2),[2,null]);
  assert.equal(f.state.company,'2');
 });
 
@@ -40,8 +42,8 @@ test('Kartlar bağlandıktan sonraki müşteri değişimi tıklama anındaki mü
  const f=fixture();f.state.company=2;
  for(const selector of cards)await f.click(selector);
  assert.equal(f.calls.length,4);
- assert.deepEqual(f.calls[0].args[1],{onSave:f.onSave,onAccountUpdated:f.onAccountUpdated});
- assert.deepEqual(f.calls.slice(1).map(call=>call.args.slice(2)),[[{companyId:2,onAccountUpdated:f.onAccountUpdated}],['profile',2],[2]]);
+ assert.deepEqual(f.calls[0].args[1],{onSave:f.onSave,onAccountUpdated:f.onAccountUpdated,screen:null});
+ assert.deepEqual(f.calls.slice(1).map(call=>call.args.slice(2)),[[{companyId:2,onAccountUpdated:f.onAccountUpdated,screen:null}],['profile',2,null],[2,null]]);
 });
 
 test('Geçersiz veya yetkili müşteri listesinde bulunmayan bağlamda yalnız yeni müşteri kurulumu açılır',async()=>{

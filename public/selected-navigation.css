@@ -1,36 +1,38 @@
 /* Mark the displayed page or section with a gold label, independent of keyboard focus. */
-html body :is(#app,dialog) :is(
-  :is(button,a,[role="tab"]):is([aria-current="page"],[aria-current="step"],[aria-selected="true"]),
-  button:is([data-inbox-thread],[data-shipment-month])[aria-current="true"],
-  button[aria-pressed="true"]:is(
-    [data-stock-cards-section],[data-file-center-view],[data-notification-category],
-    [data-health-section-button],[data-payment-list-tab],[data-analysis-period],
-    [data-inbox-status],[data-inbox-provider-filter],[data-attention-type],[data-filter],
-    [data-city],[data-delivery-queue],[data-sales-metric],[data-workspace-focus-tab],
-    [data-custom-page],[data-page-index],[data-permission-directory-scope],
-    [data-shipment-provider],[data-site-editor-width],[data-site-width],
-    [data-date-day],[data-date-choice-month],[data-payment-day]
-  )
-):not(.workspace-menu-link,.mobile-nav button):not(:disabled) {
+html body :is(#app,dialog) [data-selection-underline] {
   color: var(--navigation-selection-color,var(--gold,#d7b873)) !important;
-  text-decoration: underline !important;
-  text-decoration-thickness: 1px !important;
-  text-underline-offset: .22em;
 }
 
 /* Paint the line on the caption so moving it never moves the menu. */
+html body :is(#app,dialog) :is(
+  .workspace-menu-link[aria-current="page"]:enabled .menu-copy > [data-workspace-menu-label],
+  .workspace-directory-group:has([aria-current="page"]) > h2 > [data-mobile-menu-toggle] > [data-workspace-menu-label],
+  .mobile-nav button.active:enabled > span,
+  [data-selection-underline] [data-selection-caption]
+) {
+  inline-size: fit-content;
+  max-inline-size: 100%;
+  --selection-line-color:var(--navigation-selection-color,var(--gold,#d7b873));
+  background: linear-gradient(var(--selection-line-color),var(--selection-line-color)) left bottom / 100% 1px no-repeat;
+  animation: var(--navigation-selection-animation,navigation-selection-draw 280ms cubic-bezier(.2,.7,.3,1) both);
+  animation-delay: var(--navigation-selection-delay,0ms);
+  text-decoration: var(--navigation-selection-decoration,none);
+  text-underline-offset: .22em;
+}
+
 html body #app :is(
   .workspace-menu-link[aria-current="page"]:enabled .menu-copy > [data-workspace-menu-label],
   .workspace-directory-group:has([aria-current="page"]) > h2 > [data-mobile-menu-toggle] > [data-workspace-menu-label],
   .mobile-nav button.active:enabled > span
 ) {
   color: var(--navigation-selection-color,var(--gold,#d7b873)) !important;
-  inline-size: fit-content;
-  max-inline-size: 100%;
-  background: linear-gradient(currentColor,currentColor) left bottom / 100% 1px no-repeat;
-  animation: var(--navigation-selection-animation,navigation-selection-draw 280ms cubic-bezier(.2,.7,.3,1) both);
-  text-decoration: var(--navigation-selection-decoration,none);
-  text-underline-offset: .22em;
+}
+
+[data-selection-caption] {
+  --navigation-selection-delay:var(--selection-caption-delay,-280ms);
+  pointer-events:none;
+  -webkit-box-decoration-break:clone;
+  box-decoration-break:clone;
 }
 
 @keyframes navigation-selection-draw {
@@ -43,12 +45,12 @@ html body #app .mobile-nav button.active:enabled {
   background-color: color-mix(in srgb,currentColor 13%,transparent);
 }
 
-html[data-reduced-motion="true"] #app {
+html[data-reduced-motion="true"] :is(#app,dialog) {
   --navigation-selection-animation: none;
 }
 
 @media (prefers-reduced-motion: reduce) {
-  #app { --navigation-selection-animation: none; }
+  :is(#app,dialog) { --navigation-selection-animation: none; }
 }
 
 html body #app .workspace-menu-link[aria-current="page"]:not([data-request-pending="true"]):enabled {

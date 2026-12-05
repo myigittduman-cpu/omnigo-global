@@ -9,13 +9,13 @@ import {canLeaveDialogDrafts} from './dialog-drafts.js';
 import {managementCompanySelector,bindManagementCompany} from './customer-management-selector.js';
 import {ensureMarketplaceAccess,finishAccessCover} from './marketplace-access.js';
 import {bindCustomerMenuLabelEditor} from './customer-menu-label-editor.js';
+import {companyIdentity} from './workspace-entry.js';
 
 const input=(label,name,value='',type='text',max=200)=>i18nHtml`<label>${label}<input name="${name}" type="${type}" value="${esc(value)}" maxlength="${max}"></label>`;
 const message=i18nHtml('<p class="form-error full-width" role="alert"></p>');
 function bindForm(form,action){
  form.onsubmit=async event=>{event.preventDefault();const button=form.querySelector('[type=submit]');button.disabled=true;try{await action(Object.fromEntries(new FormData(form)));}catch(error){form.querySelector('.form-error').textContent=error.message;}finally{button.disabled=false;}};
 }
-import {companyWordmarkClass} from './user-portrait.js';
 
 export async function customerManagement(state,onSave,selectedTab='profile',companyId=null,screen=null){
  if(state.user?.role!=='admin')return;
@@ -36,25 +36,45 @@ export async function customerManagement(state,onSave,selectedTab='profile',comp
   const data=await api(endpoint('customer')),p=data.profile;
   if(!sameWorkspace(state,token))return;
   const dialog=openManagementScreen(screen,i18nText`${company.name} · Firma ayarları`,i18nHtml`
-   ${managementCompanySelector(state.companies,companyId)}
+   <div class="company-settings-shell">
+   <div class="company-settings-context"><div class="company-settings-wordmark" aria-hidden="true">${companyIdentity(company)}</div>
+    ${managementCompanySelector(state.companies,companyId,'Değişiklikler seçili mağazaya uygulanır.')}
+   </div>
    <div class="management-tabs" role="tablist" aria-label="Mağaza ayarları">
     <button class="btn" role="tab" aria-selected="true" data-tab="profile">Firma bilgileri</button><button class="btn" role="tab" aria-selected="false" data-tab="logo">Mağaza logosu</button>
     <button class="btn" role="tab" aria-selected="false" data-tab="mail">E-posta işlemleri</button><button class="btn" role="tab" aria-selected="false" data-tab="shipping">Sevkiyat kapsamı</button>
     <button class="btn" role="tab" aria-selected="false" aria-controls="customerMenuLabels" id="customerMenuLabelsTab" data-tab="menu-labels">Menü adları</button>
    </div>
-   <section data-section="profile"><form class="form-grid" id="customerProfile">
-    ${input(i18nT('Firma adı'),'name',company.name,'text',150)}${input(i18nT('Yetkili kişi'),'contactName',p.contactName,'text',100)}
-    ${input(i18nT('Telefon'),'phone',p.phone,'tel',40)}${input(i18nT('İletişim e-postası'),'email',p.email,'email')}
-    <label>Adres<textarea name="address" maxlength="500" rows="2" autocomplete="street-address">${esc(p.address)}</textarea></label>
-    <label class="full-width">Yalnızca yöneticinin göreceği notlar<textarea name="notes" maxlength="3000" rows="3">${esc(p.notes)}</textarea></label>
-    ${message}<button type="submit" class="btn primary">Bilgileri kaydet</button></form>
-    </section><section data-section="logo" hidden><h3>Mağaza logosu</h3>${p.hasLogo?i18nHtml`<img class="customer-logo-preview${companyWordmarkClass(company.name)}" src="/api/management/logo?company=${company.id}&v=${p.version}" alt="Mağaza logosu">`:''}
-    <form id="customerLogo" class="form-grid"><label>Logo dosyası<input type="file" name="logo" accept="image/png,image/jpeg,image/webp" aria-describedby="logoRecommendation" required></label><small class="form-help" id="logoRecommendation">Öneri: şeffaf arka planlı PNG, 512 × 512 piksel. PNG, JPEG veya WebP kabul edilir; en fazla 1 MB ve 2048 × 2048 piksel. Görsel oranı korunur ve logo İş Ortağım’a da yansır.</small>${message}<div class="customer-logo-actions"><button type="submit" class="btn">Logoyu yükle</button>${p.hasLogo?i18nHtml('<button type="button" class="text-btn" id="removeLogo">Logoyu kaldır</button>'):''}</div></form>
+   <section data-section="profile"><form id="customerProfile">
+    <div class="company-profile-fields">
+     <section class="company-profile-group" aria-labelledby="companyIdentityHeading">
+      <h3 id="companyIdentityHeading">Firma ve adres</h3>
+      ${input(i18nT('Firma adı'),'name',company.name,'text',150)}
+      <label>Adres<textarea name="address" maxlength="500" rows="3" autocomplete="street-address">${esc(p.address)}</textarea></label>
+     </section>
+     <section class="company-profile-group" aria-labelledby="companyContactHeading">
+      <h3 id="companyContactHeading">İletişim</h3>
+      ${input(i18nT('Yetkili kişi'),'contactName',p.contactName,'text',100)}
+      ${input(i18nT('Telefon'),'phone',p.phone,'tel',40)}
+      ${input(i18nT('İletişim e-postası'),'email',p.email,'email')}
+     </section>
+    </div>
+    <div class="company-profile-notes"><label>Yalnızca yöneticinin göreceği notlar<textarea name="notes" maxlength="3000" rows="3">${esc(p.notes)}</textarea></label></div>
+    <div class="company-profile-actions">${message}<button type="submit" class="btn primary">Bilgileri kaydet</button></div>
+    </form>
+    </section><section data-section="logo" hidden>
+    <div class="company-logo-settings">
+     <section class="company-profile-group" aria-labelledby="companyLogoHeading"><h3 id="companyLogoHeading">Mağaza logosu</h3>
+      <div class="company-logo-preview">${p.hasLogo?i18nHtml`<img data-company-logo-frame src="/api/management/logo?fit=1&company=${company.id}&v=${p.version}" alt="Mağaza logosu">`:i18nHtml('<p>Henüz logo yüklenmedi.</p>')}</div>
+     </section>
+     <form id="customerLogo" class="company-profile-group"><h3>Logo dosyasını güncelle</h3><label>Logo dosyası<input type="file" name="logo" accept="image/png,image/jpeg,image/webp" aria-describedby="logoRecommendation" required></label><small class="form-help" id="logoRecommendation">PNG, JPEG veya WebP · En fazla 1 MB ve 2048 × 2048 piksel. Logo İş Ortağım’a da yansır.</small>${message}<div class="customer-logo-actions"><button type="submit" class="btn">Logoyu yükle</button>${p.hasLogo?i18nHtml('<button type="button" class="text-btn" id="removeLogo">Logoyu kaldır</button>'):''}</div></form>
+    </div>
    </section>
    <section data-section="shipping" hidden><form class="form-grid" id="customerShipping">${shippingScopeFields(p.shippingScope,{detailed:true})}<p class="form-error full-width" role="alert"></p><button class="btn" type="submit">Sevkiyat kapsamını kaydet</button></form></section>
    <section data-section="mail" hidden><p>${data.mailReady?i18nT('E-posta kuyruğu etkin. Gönderilen durumu, posta sunucusunun mesajı kabul ettiğini belirtir; gelen kutusuna teslim garantisi değildir.'):i18nT('E-posta gönderimi henüz etkin değil. Gönderen hesabı ve zamanlanmış kuyruk işçisi kurulmalı.')}</p>
     <ul class="audit-list">${data.mail.map(m=>i18nHtml`<li><strong>${esc(m.email)}</strong><span>${esc(({pending:i18nT('Sırada'),running:i18nT('Gönderiliyor'),sent:'Posta sunucusuna iletildi',failed:i18nT('Gönderilemedi'),cancelled:i18nT('İptal edildi')})[m.state]||m.state)} · ${Number(m.attempts)} deneme · ${esc(new Date(m.created).toLocaleString(currentLocale()))}</span></li>`).join('')||i18nHtml('<li>Henüz e-posta işlemi yok.</li>')}</ul>
-   </section><section role="tabpanel" aria-labelledby="customerMenuLabelsTab" id="customerMenuLabels" data-section="menu-labels" data-menu-label-editor hidden></section>`,{className:'customer-settings-dialog customer-management-dialog'});
+   </section><section role="tabpanel" aria-labelledby="customerMenuLabelsTab" id="customerMenuLabels" data-section="menu-labels" data-menu-label-editor hidden></section>
+   </div>`,{className:'customer-settings-dialog customer-management-dialog'});
   bindManagementCompany(dialog,state.companies,companyId,{current,onSelect:id=>customerManagement(state,onSave,selectedTab,id,screen)});
   const menuLabels=dialog.querySelector('[data-menu-label-editor]');
   const loadMenuLabels=bindCustomerMenuLabelEditor(menuLabels,{endpoint:endpoint('menu-labels'),company,state,

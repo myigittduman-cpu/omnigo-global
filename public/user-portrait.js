@@ -11,8 +11,9 @@ export const companyWordmarkClass=name=>{
  return /^f[iı]esta ankastre$/u.test(label)?' fiesta-wordmark':'';
 };
 
-export function userPortraitMarkup(user,{fallbackName=user?.name,alt='',companyName,fit=false}={}){
+export function userPortraitMarkup(user,{fallbackName=user?.name,alt='',companyName}={}){
  const wordmark=user?.role==='client'?companyWordmarkClass(companyName):'';
- const source=portraitUrl(user)+((fit||wordmark===' fiesta-wordmark')&&user?.role==='client'?'&fit=1':'');
- return hasUserPortrait(user)?'<img src="'+esc(source)+'" alt="'+esc(alt)+'"'+(wordmark?' class="'+wordmark.trim()+'"':'')+'>':esc(initials(fallbackName));
+ const storeLogo=user?.role==='client';
+ const source=portraitUrl(user)+(storeLogo?'&fit=1':'');
+ return hasUserPortrait(user)?'<img src="'+esc(source)+'" alt="'+esc(alt)+'"'+(wordmark?' class="'+wordmark.trim()+'"':'')+(storeLogo?' data-company-logo-frame':'')+'>':esc(initials(fallbackName));
 }

@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {workspaceToken,sameWorkspace} from '../public/workspace-context.js';
+import {companyIdentity} from '../public/workspace-entry.js';
 
 const source=name=>readFileSync(new URL('../public/'+name,import.meta.url),'utf8').replace(/^import .*;\r?\n/gm,'').replaceAll('export ','');
 const html=(parts,...values)=>typeof parts==='string'?parts:parts.reduce((text,part,i)=>text+part+(values[i]??''),'');
@@ -21,7 +22,7 @@ function managementFixture(){
   dialogs.push(dialog);return dialog;
  };
  const dependencies={finishAccessCover(){},preserveDialogView:()=>Object.assign(()=>true,{restoresDialog:true}),ensureMarketplaceAccess:async()=>true,protectManagementDialog:d=>{d.dispatchEvent=()=>true;},shippingScopeFields:()=>'',bindShippingScope:()=>({value:()=>({mode:"regional",regionalCities:["Ankara"]})}),customerAccountList:()=>'',customerAccountEditor:(s,u,o)=>accountOptions.push({type:'edit',user:u,...o}),closeDialogThen:async(d,next)=>{d.close();await next();},i18nT:x=>x,i18nText:html,i18nHtml:html,currentLocale:()=> 'tr-TR',api,upload:async path=>calls.push({path,method:'UPLOAD'}),esc:x=>x??'',openDialog,toast:()=>{},workspaceToken,sameWorkspace,accountForm:(s,done,o)=>accountOptions.push({type:'create',...o,onSaved:done}),canLeaveDialogDrafts:async()=>true,managementCompanySelector:()=>'<select></select>',bindManagementCompany:(d,c,id,options)=>selection={id,...options},FormData:FormValues};
- Object.assign(dependencies,{newRecordsPanel:()=>'',bindNewRecordsPanel:()=>async()=>{},bindCustomerMenuLabelEditor:()=>async()=>{}});
+ Object.assign(dependencies,{newRecordsPanel:()=>'',bindNewRecordsPanel:()=>async()=>{},bindCustomerMenuLabelEditor:()=>async()=>{},companyIdentity,openManagementScreen:(_screen,...args)=>openDialog(...args)});
  const run=Function(...Object.keys(dependencies),source('customer-management.js')+';return customerManagement;')(...Object.values(dependencies));
  return {current,calls,dialogs,accountOptions,get selection(){return selection;},run:(tab='profile',companyId=null)=>run(current,async()=>saved++,tab,companyId),fail:()=>fail=true,get saved(){return saved;}};
 }

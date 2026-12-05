@@ -32,7 +32,7 @@ export async function customerSetup(state,onSave,{provider=null,onBack=null,comp
   const plan=provider?null:createTransferPlan({companyId,start:input=>api('/management/marketplaces/start?company='+companyId,'POST',input)});
   let configuration=null,started=null,setupRun=catalog.setupRun??null;
   const operations=provider?null:data.profile;
-  const dialog=openManagementScreen(screen,provider?i18nT('Pazaryeri API bağlantısı'):i18nT('Müşteri Kurulumu'),
+  const dialog=openManagementScreen(screen,provider?i18nT('Pazaryeri API bağlantısı'):i18nT('Mağaza Kurulumu'),
    setupView(company,data,markets,{provider,initialStep:step,canManageAccounts:Boolean(onManageAccounts),newCustomer}),
    {className:'customer-setup-dialog',loading:true});
   if(onBack)addDialogBack(dialog,onBack,'Pazaryeri ayarlarına dön');

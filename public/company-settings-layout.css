@@ -1,0 +1,171 @@
+html body img[data-company-logo-frame] {
+  display:block;
+  inline-size:100% !important;
+  block-size:100% !important;
+  max-inline-size:100%;
+  object-fit:contain !important;
+  object-position:center;
+  padding:0 !important;
+  border-radius:inherit;
+  background:var(--company-logo-fill,#111d2d) !important;
+}
+
+#dialog.customer-management-dialog .company-settings-shell {
+  --company-settings-line:var(--control-border,#c7aa725a);
+  --company-settings-surface:var(--surface,#202938);
+  display:grid;
+  gap:clamp(12px,1.4vw,20px);
+  max-inline-size:1440px;
+  margin-inline:auto;
+}
+
+#dialog.customer-management-dialog .company-settings-context,
+#dialog.customer-management-dialog .company-settings-shell > section {
+  min-inline-size:0;
+  background:var(--company-settings-surface);
+  border:1px solid var(--company-settings-line);
+  border-radius:12px;
+  padding:clamp(12px,1.6vw,22px);
+}
+
+#dialog.customer-management-dialog .company-settings-context {
+  display:grid;
+  grid-template-columns:clamp(60px,9vw,104px) minmax(0,1fr);
+  align-items:center;
+  gap:16px;
+}
+
+#dialog.customer-management-dialog .company-settings-wordmark,
+#dialog.customer-management-dialog .company-logo-preview {
+  display:grid;
+  place-items:center;
+  overflow:hidden;
+  border:1px solid var(--company-settings-line);
+  border-radius:8px;
+  background:var(--control-surface,#171f2c);
+  color:var(--control-text,#e7d0a3);
+}
+
+#dialog.customer-management-dialog .company-settings-wordmark {aspect-ratio:2 / 1}
+
+html body #dialog.customer-management-dialog .company-settings-context > .management-company-selector {
+  display:grid;
+  grid-template-columns:minmax(0,clamp(200px,28vw,380px)) minmax(0,1fr);
+  align-items:center;
+  gap:5px 16px;
+  padding:0;
+  margin:0;
+  background:none;
+  border:0;
+}
+
+#dialog.customer-management-dialog .company-settings-context > .management-company-selector > span {
+  grid-column:1 / -1;
+}
+
+html:root body #dialog.customer-management-dialog .dialog-body .company-settings-shell > .management-tabs[role="tablist"] {
+  display:grid;
+  grid-template-columns:repeat(5,minmax(0,1fr));
+  gap:6px;
+  margin:0;
+}
+
+#dialog.customer-management-dialog .company-settings-shell > .management-tabs .btn {
+  min-height:44px;
+  height:auto;
+  min-inline-size:0;
+  white-space:normal;
+}
+
+#dialog.customer-management-dialog :is(.company-profile-fields,.company-logo-settings) {
+  display:grid;
+  grid-template-columns:repeat(2,minmax(0,1fr));
+  gap:clamp(14px,2vw,26px);
+}
+
+#dialog.customer-management-dialog .company-profile-group {
+  display:grid;
+  align-content:start;
+  gap:12px;
+  min-inline-size:0;
+}
+
+html:root body #dialog.customer-management-dialog .dialog-body .company-settings-shell :is(#customerProfile,#customerLogo) {
+  display:grid;
+  grid-template-columns:minmax(0,1fr);
+  gap:14px;
+  align-items:start;
+}
+
+html body #dialog.customer-management-dialog .company-settings-shell #customerLogo > label {
+  grid-row:auto;
+}
+
+html body #dialog.customer-management-dialog .company-settings-shell #customerLogo .customer-logo-actions {
+  grid-column:auto;
+  grid-row:auto;
+  flex-wrap:wrap;
+  justify-content:flex-end;
+}
+
+#dialog.customer-management-dialog .company-profile-group h3 {
+  margin:0;
+  padding-block-end:8px;
+  border-block-end:1px solid var(--company-settings-line);
+  color:var(--control-text,#e7d0a3);
+  font-size:16px;
+}
+
+#dialog.customer-management-dialog :is(#customerProfile,#customerLogo) label {
+  display:grid;
+  gap:6px;
+  min-inline-size:0;
+}
+
+html body #dialog.customer-management-dialog .company-settings-shell :is(#customerProfile,#customerLogo) :is(input,textarea,select) {
+  inline-size:100%;
+  min-height:44px;
+}
+
+html body #dialog.customer-management-dialog .company-settings-shell #customerProfile textarea {
+  min-height:82px;
+  height:auto;
+  resize:vertical;
+}
+
+#dialog.customer-management-dialog :is(.company-profile-notes,.company-profile-actions) {
+  padding-block-start:14px;
+  border-block-start:1px solid var(--company-settings-line);
+}
+
+#dialog.customer-management-dialog .company-profile-actions {
+  display:flex;
+  flex-wrap:wrap;
+  align-items:center;
+  justify-content:flex-end;
+  gap:8px 16px;
+}
+
+#dialog.customer-management-dialog .company-profile-actions > .form-error {flex:1;min-inline-size:0}
+#dialog.customer-management-dialog .company-settings-shell .form-error:empty {display:none}
+#dialog.customer-management-dialog .company-logo-preview {aspect-ratio:5 / 2}
+#dialog.customer-management-dialog .company-logo-preview > p {margin:12px;text-align:center}
+
+#dialog.customer-management-dialog .company-settings-shell #customerLogo #logoRecommendation {
+  margin:0;
+  grid-column:auto;
+  line-height:1.5;
+}
+
+@media(max-width:700px) {
+  html body #dialog.customer-management-dialog .company-settings-context > .management-company-selector,
+  #dialog.customer-management-dialog :is(.company-profile-fields,.company-logo-settings) {
+    grid-template-columns:minmax(0,1fr);
+  }
+  #dialog.customer-management-dialog .company-settings-context {gap:10px}
+  html:root body #dialog.customer-management-dialog .dialog-body .company-settings-shell > .management-tabs[role="tablist"] {
+    grid-template-columns:repeat(2,minmax(0,1fr));
+  }
+  #dialog.customer-management-dialog .company-settings-shell > .management-tabs > :last-child {grid-column:1 / -1}
+  html body #dialog.customer-management-dialog .company-settings-shell :is(#customerProfile,#customerLogo) :is(input,textarea,select) {font-size:16px}
+}
