@@ -46,6 +46,13 @@ namespace {
     $sqlite=new Database('TEXT',false);MarketplaceConnectionSchema::install($sqlite);
     check(!$sqlite->reads&&!$sqlite->writes,'SQLite yolu metadata veya DDL çalıştırmamalı.');
 
+    $direct=new Database($enum($expected));
+    MarketplaceConnectionSchema::installDirectConnections($direct);
+    $directExpected=[...$expected,'integration_amazontr','integration_ciceksepeti','integration_mediamarkt'];
+    check($direct->kindType===$enum($directExpected),'Yeni bağlantılar mevcut kayıt türlerini korumalı.');
+    MarketplaceConnectionSchema::installDirectConnections($direct);
+    check(count($direct->writes)===1,'Yeni bağlantı şeması yalnız bir kez genişletilmeli.');
+
     foreach(['',"varchar(255)","enum('sales'); DROP TABLE records; --","enum('sales','')","enum('sales','unsafe-value')"] as $type){
         $invalid=new Database($type);$failed=false;
         try{MarketplaceConnectionSchema::install($invalid);}

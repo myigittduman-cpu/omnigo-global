@@ -1,0 +1,75 @@
+<?php
+declare(strict_types=1);
+require dirname(__DIR__).'/bootstrap.php';
+
+use Omnigo\{Database,DirectMarketplaceConnections,DirectMarketplaceProbe,HttpError,IntegrationVault,MarketplaceGate};
+
+function check(bool $valid,string $message): void
+{
+    if(!$valid)throw new RuntimeException($message);
+}
+
+function rejects(callable $work,int $status): void
+{
+    try{$work();}catch(HttpError $error){
+        check($error->getCode()===$status,'Beklenen hata kodu alınmadı.');
+        return;
+    }
+    throw new RuntimeException('Geçersiz işlem kabul edildi.');
+}
+
+$db=new Database(['dsn'=>'sqlite::memory:']);
+$db->pdo->exec(file_get_contents(__DIR__.'/schema.sqlite.sql'));
+$db->run("INSERT INTO companies VALUES(1,'Test A'),(2,'Test B')");
+$db->run("INSERT INTO users VALUES(1,'admin@example.test','Test','-', 'admin',NULL)");
+$admin=['id'=>1,'role'=>'admin'];
+$key=tempnam(sys_get_temp_dir(),'omnigo-direct-');
+file_put_contents($key,random_bytes(32));
+try{
+    $vault=new IntegrationVault($db,$key);
+    $connections=new DirectMarketplaceConnections($db,$vault);
+    $samples=[
+        'amazontr'=>['clientId'=>'example-client','clientSecret'=>'example-secret','refreshToken'=>'example-refresh'],
+        'ciceksepeti'=>['sellerId'=>'231','apiKey'=>'example-flowers','environment'=>'sandbox'],
+        'mediamarkt'=>['apiHost'=>'https://mediamarkt-tr.mirakl.net/login','shopId'=>'42','apiKey'=>'example-media'],
+    ];
+    check(count($connections->listing(1))===3,'Üç yeni pazaryeri listelenmeli.');
+    foreach($samples as $provider=>$fields){
+        $path='/api/management/marketplaces/'.$provider;
+        check(MarketplaceGate::protects($path)&&MarketplaceGate::protects($path,'POST'),'Yönetici kilidi iki yöntemi de korumalı.');
+        rejects(fn()=>$connections->save(1,$provider,$fields+['version'=>0],['id'=>1,'role'=>'client']),403);
+        $saved=$connections->save(1,$provider,$fields+['version'=>0],$admin);
+        check($saved['configured']&&$saved['version']===1,'İlk kayıt tamamlanmalı.');
+        check($connections->status(1,$provider)===['configured'=>true,'version'=>1],'Durum gizli alan döndürmemeli.');
+        check(!$connections->status(2,$provider)['configured'],'Diğer mağazaya bağlantı taşınmamalı.');
+        check($vault->get(1,$provider)===DirectMarketplaceConnections::validate($provider,$fields),'Şifreli kayıt okunabilmeli.');
+        rejects(fn()=>$connections->save(1,$provider,$fields+['version'=>0],$admin),409);
+        check($connections->status(1,$provider)['version']===1,'Eski sürüm kaydı değiştirmemeli.');
+    }
+    check(!$db->all('SELECT * FROM jobs'),'Kayıt otomatik aktarım başlatmamalı.');
+    check(!str_contains(json_encode($db->all('SELECT payload FROM records')),'example-'),'Açık API bilgisi saklanmamalı.');
+    check(count($db->all('SELECT * FROM audit'))===3,'Başarılı kayıtlar işlem geçmişinde görünmeli.');
+    rejects(fn()=>DirectMarketplaceConnections::validate('mediamarkt',array_replace($samples['mediamarkt'],['apiHost'=>'https://mediamarkt.mirakl.net@localhost'])),400);
+    rejects(fn()=>DirectMarketplaceConnections::validate('ciceksepeti',array_replace($samples['ciceksepeti'],['environment'=>'other'])),400);
+    $requests=[];
+    $transport=new DirectMarketplaceProbe(function(string $url,array $headers,?array $form)use(&$requests): array{
+        $requests[]=[$url,$headers,$form];
+        return match(count($requests)){
+            1=>['access_token'=>'example-access'],
+            2=>['payload'=>[['marketplace'=>['id'=>'A33AVAJ2PDY3EV'],'participation'=>['isParticipating'=>true]]]],
+            3,4=>['categories'=>[]],
+            5=>['offers'=>[]],
+        };
+    });
+    $transport->verify('amazontr',$samples['amazontr']);
+    $transport->verify('ciceksepeti',$samples['ciceksepeti']);
+    $transport->verify('ciceksepeti',array_replace($samples['ciceksepeti'],['environment'=>'production']));
+    $transport->verify('mediamarkt',$samples['mediamarkt']);
+    check($requests[0][2]['refresh_token']==='example-refresh'&&in_array('x-amz-access-token: example-access',$requests[1][1],true),'Amazon LWA akışı hatalı.');
+    check($requests[2][0]==='https://sandbox-apis.ciceksepeti.com/api/v1/Categories'&&in_array('User-Agent: 231',$requests[2][1],true),'Çiçeksepeti test adresi veya satıcı alanı hatalı.');
+    check($requests[3][0]==='https://apis.ciceksepeti.com/api/v1/Categories','Çiçeksepeti canlı adresi hatalı.');
+    check($requests[4][0]==='https://mediamarkt-tr.mirakl.net/api/offers?shop_id=42&max=1'&&$requests[4][2]===null,'MediaMarkt kontrolü yalnız seçili mağazanın tekliflerini okumalı.');
+    rejects(fn()=>(new DirectMarketplaceProbe(static fn()=>[]))->verify('amazontr',$samples['amazontr']),422);
+    rejects(fn()=>$connections->verify(2,'amazontr'),409);
+    echo "Yeni pazaryeri bağlantıları, mağaza ayrımı, yetki kontrolü ve API doğrulama istekleri geçti.\n";
+}finally{unlink($key);}

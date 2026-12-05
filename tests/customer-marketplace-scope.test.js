@@ -12,8 +12,8 @@ const submitEvent={preventDefault(){}};
 
 function fixture(){
  const current=state(),calls=[],dialogs=[],setup=[],messages=[];let selection,allow=true,fail=false,saved=0;
- const catalog={items:[{provider:'n11',name:'n11',storeName:'İkinci mağaza',selected:true,version:4}]};
- const api=async(path,method='GET',data)=>{calls.push({path,method,data});if(fail&&method==='POST')throw new Error('Kaydedilemedi');return structuredClone(catalog);};
+ const catalog={items:[{provider:'n11',name:'n11',storeName:'İkinci mağaza',selected:true,version:4}],directConnections:[{provider:'amazontr',name:'Amazon Türkiye',configured:false}]};
+ const api=async(path,method='GET',data)=>{calls.push({path,method,data});if(fail&&method==='POST')throw new Error('Kaydedilemedi');return structuredClone(path.includes('-bulk')?{items:catalog.items}:catalog);};
  const makeCard=()=>{
   const input=control('İkinci mağaza'),action=control(),checkbox=control('n11'),configure=control(),button=control(),error={textContent:''};
   const nameForm={elements:{storeName:input},reportValidity:()=>true},actionForm={elements:{action},reportValidity:()=>true};
@@ -25,10 +25,15 @@ function fixture(){
   const master=control(),action=control(),submit=control(),error={textContent:''},summary={textContent:''},listeners=[];
   const bulk={elements:{action},reportValidity:()=>Boolean(action.value),querySelector:key=>key==='[role=alert]'?error:submit};
   const dialog={title,content,options,bulk,master,action,submit,error,open:true,card:makeCard(),addEventListener:(type,fn)=>listeners.push(fn),close(){this.open=false;listeners.splice(0).forEach(fn=>fn());}};
-  const body={innerHTML:'',querySelector:key=>({'[data-marketplace-all]':master,'[data-bulk-summary]':summary,'.marketplace-bulk-save':submit,'#marketplaceBulk':bulk})[key],querySelectorAll:key=>key==='[data-marketplace]'?[dialog.card]:key==='[data-marketplace-select]'?[dialog.card.checkbox]:key==='[data-marketplace-select]:checked'?(dialog.card.checkbox.checked?[dialog.card.checkbox]:[]):[]};
+  const directButton=control(),directStatus={textContent:''};
+  const directCard={dataset:{directConnectionCard:'amazontr'},querySelector:key=>key==='[data-direct-connection]'?directButton:directStatus};
+  dialog.directButton=directButton;dialog.directStatus=directStatus;
+  const body={innerHTML:'',querySelector:key=>({'[data-marketplace-all]':master,'[data-bulk-summary]':summary,'.marketplace-bulk-save':submit,'#marketplaceBulk':bulk})[key],querySelectorAll:key=>key==='[data-direct-connection-card]'?[directCard]:key==='[data-marketplace]'?[dialog.card]:key==='[data-marketplace-select]'?[dialog.card.checkbox]:key==='[data-marketplace-select]:checked'?(dialog.card.checkbox.checked?[dialog.card.checkbox]:[]):[]};
   dialog.querySelector=key=>key==='.dialog-body'?body:null;dialog.body=body;dialogs.push(dialog);return dialog;
  };
  const deps={fitMarketplacePages:()=>()=>{},showFeedback:message=>messages.push(message),openMarketEditor:async options=>setup.push(options),preserveDialogView:dialog=>()=>{dialog.open=true;return true;},protectManagementDialog:d=>{d.dispatchEvent=()=>true;},closeDialogThen:async(d,next)=>{d.close?.();await next?.();},ensureMarketplaceAccess:async()=>true,finishAccessCover(){},i18nT:x=>x,i18nText:html,i18nHtml:html,api,esc:x=>x,openDialog,platform:()=>'',toast:x=>messages.push(x),workspaceToken,sameWorkspace,customerSetup:async(s,save,options)=>setup.push(options),canLeaveDialogDrafts:async()=>allow,marketplaceSettingsView:()=>'',marketplaceCard:()=>'',managementCompanySelector:()=>'<select></select>',bindManagementCompany:(d,c,id,options)=>selection={id,...options},document:{createElement:()=>({content:{querySelector:()=>makeCard()}})}};
+ deps.openManagementScreen=(_screen,...args)=>openDialog(...args);
+ deps.openDirectMarketplaceEditor=async options=>setup.push(options);
  const run=Function(...Object.keys(deps),source('customer-marketplaces.js')+';return customerMarketplaces;')(...Object.values(deps));
  return {current,calls,dialogs,setup,messages,run:id=>run(current,async()=>saved++,id),get selection(){return selection;},get saved(){return saved;},setAllow:value=>allow=value,setFail:value=>fail=value};
 }
@@ -45,6 +50,7 @@ test('Toplu seçim kaydetmeden uygulanmaz, kaydet seçilen müşteriye ve mağaz
  const f=fixture();await f.run(2);const d=f.dialogs.at(-1);d.card.checkbox.checked=true;d.card.checkbox.onchange();assert.equal(d.submit.disabled,true);
  d.action.value='hide';d.action.change();assert.equal(d.submit.disabled,false);assert.equal(f.calls.length,1);
  await d.bulk.onsubmit(submitEvent);assert.equal(f.calls[1].path,'/management/marketplaces-bulk?company=2');assert.deepEqual(f.calls[1].data.items,[{provider:'n11',version:4}]);assert.equal(f.current.company,1);
+ await d.directButton.onclick();assert.equal(f.setup[0].item.provider,'amazontr');
  assert.ok(mutationPrompt(f.calls[1].path,'POST',f.calls[1].data));
 });
 test('Tek mağaza görünürlüğü de pencerenin müşterisini kullanır',async()=>{
@@ -65,6 +71,17 @@ test('Müşteri hesabı, geçersiz müşteri veya değişmiş çalışma alanı 
  await f.run(2);f.current.contextRevision++;await f.dialogs.at(-1).card.nameForm.onsubmit(submitEvent);assert.equal(f.calls.length,1);
 });
 
+test('Yeni API bağlantısı seçili mağazayı kullanır ve kayıttan sonra kartı günceller',async()=>{
+ const f=fixture();await f.run(2);
+ const dialog=f.dialogs.at(-1);
+ await dialog.directButton.onclick();
+ const editor=f.setup[0];
+ assert.equal(editor.company.id,2);assert.equal(editor.item.provider,'amazontr');assert.equal(f.current.company,1);
+ editor.onSaved({configured:true,version:1});
+ assert.equal(dialog.directStatus.textContent,'API bilgileri kayıtlı.');
+ f.current.contextRevision++;await dialog.directButton.onclick();assert.equal(f.setup.length,1);
+});
+
 test('API kurulumundaki yükleme, bağlantı ve son kontrol aynı müşteriyi kullanır',async()=>{
  const current=state(),calls=[],mounts=[],fields={};let passwordCompany,back;
  const field=key=>fields[key]??=(Object.assign(control(),{dataset:{},append(){},querySelector:()=>null,querySelectorAll:()=>[],setAttribute(){},removeAttribute(){},focus(){},reset(){}}));
@@ -72,6 +89,8 @@ test('API kurulumundaki yükleme, bağlantı ve son kontrol aynı müşteriyi ku
  const dialog={open:true,contains:()=>true,querySelector:key=>key==='.setup-layout'?layout:field(key),querySelectorAll:()=>[],addEventListener(){}};
  const deps={preserveDialogView:dialog=>()=>{dialog.open=true;return true;},protectManagementDialog:d=>{d.dispatchEvent=()=>true;},closeDialogThen:async(d,next)=>{d.close?.();await next?.();},ensureMarketplaceAccess:async()=>true,finishAccessCover(){},bindShippingScope:()=>({value:()=>({mode:'regional',regionalCities:['Ankara']})}),bindInitialPassword:(form,scope)=>({refresh:async()=>passwordCompany=scope(),value:()=>({})}),addDialogBack:(d,cb)=>back=cb,customerPermissions(){},i18nT:x=>x,i18nText:html,i18nHtml:html,api:async(path)=>{calls.push(path);return {profile:{},users:[],items:[{provider:'n11',selected:true}]};},upload(){},openDialog:()=>dialog,toast:message=>{throw new Error(message);},workspaceToken,sameWorkspace,setupView:()=>'',setupSteps:new Array(6),accountsView:()=>'',reviewView:()=>'',mountSetupConnections:async(root,options)=>mounts.push(options),canLeaveDialogDrafts:async()=>true,document:{createElement:()=>field('permissionButton')}};
  Object.assign(deps,{
+  openManagementScreen:()=>dialog,
+  acceptDialogFieldDefaults(){},
   FormData:class {[Symbol.iterator](){return [][Symbol.iterator]();}},
   window:{addEventListener(){},removeEventListener(){}},
   paintContent(target,markup){target.innerHTML=markup;},

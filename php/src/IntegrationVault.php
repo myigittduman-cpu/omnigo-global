@@ -14,7 +14,8 @@ final class IntegrationVault
     }
     private function provider(string $provider): string
     {
-        if (!in_array($provider,['koctas','pazarama','n11','hepsiburada','pttavm','idefix','trendyol'],true)) throw new \InvalidArgumentException('Pazaryeri geçersiz.');
+        if (!in_array($provider,['koctas','pazarama','n11','hepsiburada','pttavm','idefix','trendyol'],true)
+            && !isset(DirectMarketplaceConnections::PROVIDERS[$provider])) throw new \InvalidArgumentException('Pazaryeri geçersiz.');
         return $provider;
     }
     public function get(int $company,string $provider='koctas'): ?array

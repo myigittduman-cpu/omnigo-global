@@ -6,6 +6,7 @@ import {api} from './api.js';
 import {esc,platform,toast} from './ui.js';
 import {workspaceToken,sameWorkspace} from './workspace-context.js';
 import {openMarketEditor} from './market-editor.js';
+import {openDirectMarketplaceEditor} from './direct-marketplace-editor.js';
 import {canLeaveDialogDrafts} from './dialog-drafts.js';
 import {managementCompanySelector,bindManagementCompany} from './customer-management-selector.js';
 
@@ -36,9 +37,20 @@ export async function customerMarketplaces(state,onSave,companyId=null,screen=nu
   const current=()=>dialog.open&&dialog.querySelector('.dialog-body')===body&&sameWorkspace(state,token);
   const syncSelection=()=>{const all=[...body.querySelectorAll('[data-marketplace-select]')],count=all.filter(el=>el.checked).length,master=body.querySelector('[data-marketplace-all]');if(!master)return;master.checked=all.length>0&&count===all.length;master.indeterminate=count>0&&count<all.length;body.querySelector('[data-bulk-summary]').textContent=i18nText`Seçilen mağaza: ${count}`;body.querySelector('.marketplace-bulk-save').disabled=busy||!count||!body.querySelector('#marketplaceBulk').elements.action.value;all.forEach(el=>el.onchange=syncSelection);};
   const paint=()=>{
-   body.innerHTML=managementCompanySelector(state.companies,companyId,selectionHint)+marketplaceSettingsView(data.items);
+   body.innerHTML=managementCompanySelector(state.companies,companyId,selectionHint)+marketplaceSettingsView(data.items,data.directConnections);
    bindManagementCompany(dialog,state.companies,companyId,{current:()=>inWorkspace()&&!busy,onSelect:async id=>{transition=true;await closeRefresh;if(changed){await onSave();changed=false;}if(inWorkspace())await customerMarketplaces(state,onSave,id,screen);}});
    const fit=fitMarketplacePages(body);
+   for(const card of body.querySelectorAll('[data-direct-connection-card]')){
+    const item=data.directConnections.find(entry=>entry.provider===card.dataset.directConnectionCard);
+    const button=card.querySelector('[data-direct-connection]');
+    button.onclick=async()=>{
+     if(busy||!(await canLeaveDialogDrafts())||!current())return;
+     await openDirectMarketplaceEditor({dialog,body,item,company,current,button,onSaved:status=>{
+      Object.assign(item,status);
+      card.querySelector('[data-direct-connection-status]').textContent=i18nT('API bilgileri kayıtlı.');
+     }});
+    };
+   }
    const bindCard=card=>{
     const item=data.items.find(m=>m.provider===card.dataset.marketplace);
     const change=async(action,extra={})=>{
@@ -70,7 +82,7 @@ export async function customerMarketplaces(state,onSave,companyId=null,screen=nu
     
     if([...body.querySelectorAll('[data-marketplace]')].some(card=>{const item=data.items.find(x=>x.provider===card.dataset.marketplace);return (card.querySelector('[name=storeName]')?.value??item.storeName)!==item.storeName||Boolean(card.querySelector('[name=action]')?.value);})){showFeedback('Önce kartlardaki değişiklikleri kaydedin veya geri alın.');return false;}
     busy=true;body.querySelector('.marketplace-bulk-save').disabled=true;
-    try{const result=await api('/management/marketplaces-bulk?company='+companyId,'POST',{action:bulk.elements.action.value,items:selected.map(({provider,version})=>({provider,version})),targetNames:selected.map(x=>x.name)});changed=true;if(current()){data=result;paint();toast(i18nT('Seçilen mağazaların görünürlüğü kaydedildi.'));}return true;}
+    try{const result=await api('/management/marketplaces-bulk?company='+companyId,'POST',{action:bulk.elements.action.value,items:selected.map(({provider,version})=>({provider,version})),targetNames:selected.map(x=>x.name)});changed=true;if(current()){data={...data,...result};paint();toast(i18nT('Seçilen mağazaların görünürlüğü kaydedildi.'));}return true;}
     catch(e){if(current())showFeedback(e.message,{kind:e.cancelled?'info':'error'});return false;}finally{busy=false;if(current())syncSelection();}
    };
    body.querySelector('[data-marketplace-all]').onchange=event=>{body.querySelectorAll('[data-marketplace-select]').forEach(el=>el.checked=event.target.checked);syncSelection();};

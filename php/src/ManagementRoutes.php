@@ -61,7 +61,24 @@ final class ManagementRoutes
         if($path==='/api/management/marketplaces'&&$method==='GET')Http::json([
             'items'=>(new CustomerMarketplaces($this->db))->listing($company),
             'setupRun'=>StoreSetupRun::status($this->db,$company),
+            'directConnections'=>(new DirectMarketplaceConnections($this->db))->listing($company),
         ]);
+        if(preg_match('#^/api/management/marketplaces/([a-z0-9]+)$#D',$path,$direct)
+            && isset(DirectMarketplaceConnections::PROVIDERS[$direct[1]])){
+            $connections=new DirectMarketplaceConnections($this->db);
+            $provider=$direct[1];
+            if($method==='GET')Http::json($connections->status($company,$provider));
+            if($method==='POST'){
+                $input=Http::body();
+                if(($input['action']??null)==='check'){
+                    $this->security->consumeAttempt(hash('sha256','direct-marketplace-check:'.$company.':'.$provider));
+                    Http::json($connections->verify($company,$provider));
+                }
+                if(($input['action']??null)==='save')Http::json($connections->save($company,$provider,$input,$user));
+                Http::fail(400,'Bağlantı işlemi geçersiz.');
+            }
+            Http::fail(405,'İşlem desteklenmiyor.');
+        }
         if($path==='/api/management/marketplaces/start'&&$method==='POST'){
             $this->security->consumeAttempt(hash('sha256','marketplace-transfer-start:'.$company));
             $transfer=new CustomerTransferStart($this->db,dirname(__DIR__).'/storage/backup.key');

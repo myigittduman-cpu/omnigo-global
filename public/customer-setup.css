@@ -381,3 +381,7 @@ html body #dialog.market-editor-open > .dialog-body {display:flex;flex:1 1 0%;mi
 .market-editor footer [data-prev]{justify-self:start}
 .market-editor footer [data-next]{justify-self:end}
 @media(max-width:640px){.market-editor-open .market-editor {grid-template-rows:auto minmax(0,1fr) auto}}
+.market-editor-open .direct-marketplace-editor{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr) auto}
+.market-editor-open .direct-marketplace-editor footer{display:flex;flex-wrap:wrap;gap:8px}
+.direct-marketplace-editor .market-editor-main{padding-inline-end:8px}
+.direct-marketplace-editor .form-grid{grid-template-columns:minmax(0,1fr)}
