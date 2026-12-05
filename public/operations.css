@@ -101,3 +101,5 @@ body #dialog.customer-permissions-dialog .permission-user-popover[hidden]{displa
  content:"";flex:none;border-block:4px solid transparent;border-inline-start:6px solid currentColor
 }
 .delivery-table-scope .delivery-city-filter details[open]>summary::before{transform:rotate(90deg)}
+
+.attention-center .attention-table :is(th,td){-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
