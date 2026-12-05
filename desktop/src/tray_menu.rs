@@ -8,6 +8,8 @@ use tauri_plugin_dialog::DialogExt;
 use crate::{application_preferences::{self, WindowMode}, background, native_language::t};
 
 static NOTIFICATION_SETTINGS: AtomicBool = AtomicBool::new(false);
+#[cfg(windows)]
+static NATIVE_MENU_FALLBACK: AtomicBool = AtomicBool::new(false);
 
 struct TrayMenu {
     show: MenuItem<Wry>,
@@ -72,20 +74,81 @@ pub fn start(app: &mut App) -> tauri::Result<()> {
     let settings = Submenu::with_items(app, t("Uygulama ayarları"), true, &[&windowed, &maximized, &fullscreen, &startup])?;
     let quit = MenuItem::with_id(app, "quit", t("Tamamen çık (bildirimler durur)"), true, None::<&str>)?;
     let menu = Menu::with_items(app, &[&show, &notifications, &version, &settings, &quit])?;
-    let mut tray = TrayIconBuilder::with_id("omnigo-notifications").menu(&menu)
+    #[cfg(windows)]
+    let fallback = menu.clone();
+    let mut tray = TrayIconBuilder::with_id("omnigo-notifications")
         .show_menu_on_left_click(false)
         .on_menu_event(|app, event| dispatch(app, event.id.as_ref()))
-        .on_tray_icon_event(|tray, event| {
-            if matches!(event, TrayIconEvent::Click { button: MouseButton::Left, button_state: MouseButtonState::Up, .. }) {
-                background::open(tray.app_handle());
+        .on_tray_icon_event(move |tray, event| {
+            match event {
+                TrayIconEvent::Click { button: MouseButton::Left, button_state: MouseButtonState::Up, .. } => {
+                    background::open(tray.app_handle());
+                }
+                #[cfg(windows)]
+                TrayIconEvent::Click { button: MouseButton::Right, button_state: MouseButtonState::Up, position, .. }
+                    if !NATIVE_MENU_FALLBACK.load(Ordering::Acquire) =>
+                {
+                    let app = tray.app_handle();
+                    match show_windows_menu(app, position.x as i32, position.y as i32) {
+                        Ok(Some(action)) => dispatch(app, action),
+                        Ok(None) => {}
+                        Err(()) => {
+                            if tray.set_menu(Some(fallback.clone())).is_ok() {
+                                NATIVE_MENU_FALLBACK.store(true, Ordering::Release);
+                            }
+                        }
+                    }
+                }
+                _ => {}
             }
         });
+    #[cfg(not(windows))]
+    { tray = tray.menu(&menu); }
+    #[cfg(windows)]
+    drop(menu);
     if let Some(icon) = app.default_window_icon() { tray = tray.icon(icon.clone()); }
     tray.build(app)?;
     app.manage(TrayMenu { show, notifications, version, settings, windowed, maximized, fullscreen, startup, quit });
     refresh_language(app.handle());
     sync_checks(app.handle());
     Ok(())
+}
+
+#[cfg(windows)]
+fn show_windows_menu(app: &AppHandle, x: i32, y: i32) -> Result<Option<&'static str>, ()> {
+    extern "C" {
+        fn omnigo_show_tray_popup(x: i32, y: i32, labels: *const *const u16, mode: u32, startup: i32) -> i32;
+    }
+
+    let entries = [
+        ("show", show_label(app)),
+        ("notifications", "Bildirim ayarları"),
+        ("version", "Sürüm bilgisi"),
+        ("settings", "Uygulama ayarları"),
+        ("windowed", "Pencere modunda aç"),
+        ("maximized", "Büyütülmüş aç"),
+        ("fullscreen", "Tam ekranda aç"),
+        ("startup", "Windows ile başlat"),
+        ("quit", "Tamamen çık (bildirimler durur)"),
+    ];
+    let labels = entries.map(|(_, label)| {
+        t(label).encode_utf16().chain(std::iter::once(0)).collect::<Vec<u16>>()
+    });
+    let pointers = labels.each_ref().map(|label| label.as_ptr());
+    let prefs = application_preferences::get(app);
+    let mode = match prefs.window_mode {
+        WindowMode::Windowed => 4,
+        WindowMode::Maximized => 5,
+        WindowMode::Fullscreen => 6,
+    };
+    let startup = prefs.launch_at_login.unwrap_or_else(|| background::enabled(app));
+    // The Win32 menu borrows the labels only until the synchronous popup closes.
+    let result = unsafe { omnigo_show_tray_popup(x, y, pointers.as_ptr(), mode, i32::from(startup)) };
+    match result {
+        -1 => Err(()),
+        0 => Ok(None),
+        id => Ok(entries.get((id - 1) as usize).map(|(action, _)| *action)),
+    }
 }
 
 fn show_error(app: &AppHandle, result: Result<(), String>) {

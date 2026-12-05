@@ -2,7 +2,11 @@ fn main() {
     if std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("windows") {
         cc::Build::new().cpp(true).flag_if_supported("/std:c++17").flag_if_supported("/EHsc")
             .file("src/whatsapp_target.cpp").compile("omnigo_whatsapp_target");
+        cc::Build::new().cpp(true).flag_if_supported("/std:c++17")
+            .file("src/tray_popup.cpp").compile("omnigo_tray_popup");
+        println!("cargo:rustc-link-lib=gdi32");
         println!("cargo:rustc-link-lib=windowsapp");
+        println!("cargo:rerun-if-changed=src/tray_popup.cpp");
         println!("cargo:rerun-if-changed=src/whatsapp_target.cpp");
     }
     println!("cargo:rerun-if-changed=../public/assets/omnigo-logo.png");
