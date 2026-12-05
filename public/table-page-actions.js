@@ -42,7 +42,6 @@ export function bindTablePageActions(app,state){
  const view=state.view,token=workspaceToken(state),rule=existing[view];
  const fileCenter=main.querySelector('[data-file-center]');
  const fileOutput=fileCenter?.querySelector('.file-center-outputs');
- const stockOutput=view==='stockCards'?main.querySelector('[data-stock-cards-output]'):null;
  const current=()=>main.isConnected&&state.view===view&&sameWorkspace(state,token)&&allowed(state,view);
  if(!current()||rule?.complete)return;
  let scheduled=0,busy=false,toolbar=null,original=null,usingExisting=null;
@@ -71,12 +70,14 @@ export function bindTablePageActions(app,state){
    toolbar.toggleAttribute('data-output-unavailable',unavailable);
    return;
   }
-  if(stockOutput){
+  if(view==='stockCards'){
+   const stockOutput=main.querySelector('[data-stock-cards-output]');
+   if(!stockOutput)return;
    if(!toolbar){
     toolbar=add(actionNames);
     toolbar.classList.add('table-page-outputs');
-    stockOutput.append(toolbar);
    }
+   if(toolbar.parentElement!==stockOutput)stockOutput.append(toolbar);
    toolbar.toggleAttribute('data-output-unavailable',!hasTables);
    toolbar.inert=!hasTables;
    return;
@@ -118,7 +119,7 @@ export function bindTablePageActions(app,state){
  }
  const observer=new MutationObserver(records=>{
   if(records.some(record=>record.type==='attributes'||[...record.addedNodes,...record.removedNodes].some(node=>
-   node.nodeType===1&&(node.matches('table,thead,tbody,[data-inbox="download"],.document-output-actions')||node.querySelector('table,[data-inbox="download"],.document-output-actions')))))schedule();
+   node.nodeType===1&&(node.matches('table,thead,tbody,[data-stock-cards-output],[data-inbox="download"],.document-output-actions')||node.querySelector('table,[data-stock-cards-output],[data-inbox="download"],.document-output-actions')))))schedule();
  });
  observer.observe(main,{childList:true,subtree:true,attributes:true,attributeFilter:fileOutput?['hidden','aria-busy','data-file-center-tab']:['hidden']});
  const handle=async event=>{
@@ -143,5 +144,5 @@ export function bindTablePageActions(app,state){
   mounted.delete(app);
  };
  mounted.set(app,dispose);
- if(stockOutput||fileOutput)sync();else schedule();
+ if(fileOutput||view==='stockCards')sync();else schedule();
 }

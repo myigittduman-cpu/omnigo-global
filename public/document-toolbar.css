@@ -2,6 +2,7 @@
 html body :is(#app,dialog) .document-output-actions:not([hidden]){
  display:flex!important;flex-flow:row wrap!important;align-items:center;justify-content:flex-end!important;
  gap:8px;padding:0;border:0;background:none;min-inline-size:0;
+ margin-inline-start:auto!important;justify-self:end;
 }
 html body :is(#app,dialog) .document-output-actions>.btn,
 html body :is(#app,dialog) .document-output-actions .document-download-trigger{
@@ -31,32 +32,50 @@ html body :is(.workspace,dialog,.dialog-body) :is(.workspace-date-range,.report-
  border:1px solid var(--border,var(--line,#414957));border-radius:clamp(10px,1.25vw,18px);
  background:var(--surface,#1d2532);
 }
-html body :is(.workspace,dialog,.dialog-body) :is(.workspace-date-range,.report-filter,.orders-filters,.delivery-search,.inventory-history-filters,.sales-range-inputs,.shipment-filter-fields)>label{
+html body :is(.workspace,dialog,.dialog-body) :is(.workspace-date-range,.report-filter,.orders-filters,.delivery-search > :is(form,.delivery-filters),.inventory-history-filters,.sales-range-inputs,.shipment-filter-fields)>label{
  display:grid;align-content:end;gap:7px;flex:0 1 14rem;inline-size:auto;min-inline-size:0;max-inline-size:none;
 }
-html body :is(.workspace,dialog,.dialog-body) :is(.workspace-date-range,.report-filter,.orders-filters,.delivery-search,.inventory-history-filters,.sales-range-inputs,.shipment-filter-fields)>label:has(>input:is([type=date],[data-manual-date])){
+html body :is(.workspace,dialog,.dialog-body) :is(.workspace-date-range,.report-filter,.orders-filters,.delivery-search > :is(form,.delivery-filters),.inventory-history-filters,.sales-range-inputs,.shipment-filter-fields)>label:has(>input:is([type=date],[data-manual-date])){
  flex:0 1 192px;
 }
-html body :is(.workspace,dialog,.dialog-body) :is(.workspace-date-range,.report-filter,.orders-filters,.delivery-search,.inventory-history-filters,.sales-range-inputs,.shipment-filter-fields)>label>:is(input:not([type=hidden]),select),
+html body :is(.workspace,dialog,.dialog-body) :is(.workspace-date-range,.report-filter,.orders-filters,.delivery-search > :is(form,.delivery-filters),.inventory-history-filters,.sales-range-inputs,.shipment-filter-fields)>label>:is(input:not([type=hidden]),select),
 html body :is(.workspace,dialog,.dialog-body) :is(.workspace-date-range,.report-filter,.orders-filters,.delivery-search,.inventory-history-filters,.sales-range-inputs,.shipment-filter-fields)>.btn{
  box-sizing:border-box;min-block-size:44px;block-size:44px;min-inline-size:0;max-inline-size:100%;
 }
-html body :is(.workspace,dialog,.dialog-body) :is(.workspace-date-range,.report-filter,.orders-filters,.delivery-search,.inventory-history-filters,.sales-range-inputs,.shipment-filter-fields)>label>:is(input:not([type=hidden]),select){inline-size:100%}
+html body :is(.workspace,dialog,.dialog-body) :is(.workspace-date-range,.report-filter,.orders-filters,.delivery-search > :is(form,.delivery-filters),.inventory-history-filters,.sales-range-inputs,.shipment-filter-fields)>label>:is(input:not([type=hidden]),select){inline-size:100%}
 html body .workspace :is(.workspace-date-range,.report-filter,.orders-filters)>.btn{flex:0 0 auto}
 html body .workspace :is(.workspace-date-range,.report-filter,.orders-filters)>:is(.document-output-actions,.report-downloads){
- inline-size:auto;flex:0 1 auto;min-inline-size:0;margin:0!important;
+ inline-size:auto;flex:0 1 auto;min-inline-size:0;margin-block:0!important;margin-inline-end:0!important;
 }
-html body .workspace .finance-report-filter>label:has(>select){flex-basis:150px}
+html body #app .workspace .report-downloads{justify-content:flex-end}
+html body #app .workspace .finance-report-filter>label:has(>select){flex-basis:150px}
 html body .workspace .page-heading-actions:has(>.workspace-date-range){
  display:flex;width:100%;flex:1 0 100%;max-inline-size:100%;justify-content:flex-start;
 }
 html body .workspace .page-heading:has(.workspace-date-range){flex-wrap:wrap}
-html body .workspace .workspace-date-range{inline-size:100%}
+html body #app .workspace .workspace-date-range{inline-size:100%;max-inline-size:100%}
+html body #app .workspace .workspace-date-range>label:has(>input){flex-basis:150px}
+html body #app .workspace :is(.workspace-date-range,.delivery-search,.stock-cards-tabbar){--table-control-height:44px}
+html body #app .workspace .workspace-date-range>.document-output-actions{flex:0 1 auto;max-inline-size:100%}
+body .workspace.workspace-headers-polished .main>.page-heading:has(.workspace-date-range){
+ grid-template-columns:minmax(220px,1fr) minmax(0,auto);align-items:center;
+}
+@media(max-width:1350px){
+ body .workspace.workspace-headers-polished .main>.page-heading:has(.workspace-date-range){grid-template-columns:minmax(0,1fr)}
+ html body .workspace .page-heading-actions:has(>.workspace-date-range){justify-self:start}
+}
+html body #app .workspace .delivery-search>:is(form,.delivery-filters){display:contents}
+html body #app .workspace .delivery-search>h2{flex:1 0 100%;margin:0;font-size:1.1rem}
+html body #app .workspace .delivery-search>.btn{flex:0 0 auto;width:auto}
+html body #app .workspace .delivery-search>.delivery-city-filter{flex:1 0 100%;min-width:0}
+html body #app .workspace .delivery-search>.delivery-city-filter summary{inline-size:min(100%,14rem)}
+html body #app .workspace .delivery-search>:is(form,.delivery-filters)>label:has(>input,>select){flex:0 1 137px}
 @media(max-width:720px){
+ html body #app .workspace :is(.workspace-date-range,.delivery-search > :is(form,.delivery-filters))>label:has(>input,>select){flex:1 1 calc(50% - 5px);max-inline-size:calc(50% - 5px)}
  html body :is(#app,dialog) .document-output-actions>.btn,
  html body :is(#app,dialog) .document-output-actions .document-download-trigger{padding-inline:8px!important}
- html body :is(.workspace,dialog,.dialog-body) :is(.workspace-date-range,.report-filter,.orders-filters,.delivery-search,.inventory-history-filters,.sales-range-inputs,.shipment-filter-fields)>label:has(>input:is([type=date],[data-manual-date])){
+ html body :is(.workspace,dialog,.dialog-body) :is(.workspace-date-range,.report-filter,.orders-filters,.delivery-search > :is(form,.delivery-filters),.inventory-history-filters,.sales-range-inputs,.shipment-filter-fields)>label:has(>input:is([type=date],[data-manual-date])){
   flex:1 1 calc(50% - 5px);max-inline-size:calc(50% - 5px);
  }
- html body :is(.workspace,dialog,.dialog-body) :is(.workspace-date-range,.report-filter,.orders-filters,.delivery-search,.inventory-history-filters,.sales-range-inputs,.shipment-filter-fields)>label>:is(input:not([type=hidden]),select){font-size:16px}
+ html body :is(.workspace,dialog,.dialog-body) :is(.workspace-date-range,.report-filter,.orders-filters,.delivery-search > :is(form,.delivery-filters),.inventory-history-filters,.sales-range-inputs,.shipment-filter-fields)>label>:is(input:not([type=hidden]),select){font-size:16px}
 }

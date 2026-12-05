@@ -24,7 +24,7 @@ export function stockCardsView(model){
  else if(model.section==='categories')content=model.categoryError?contentError(model.categoryError):model.categoryOptions?managedCategories(model.managedCategories||[])+categories(model.categoryOptions):loadingState('Kategoriler yükleniyor…');
  else if(!model.data)content=model.error?contentError(model.error):loadingState('Stok kayıtları yükleniyor…');
  else content=settings(model.data);
- return `<div class="stock-cards-sections stock-cards-tabbar"><nav aria-label="Stok kartları bölümleri">${navigation}</nav><button type="button" class="btn secondary" data-stock-category-edit="">Kategori oluştur</button></div>${content}`;
+ return `<div class="stock-cards-sections stock-cards-tabbar"><nav aria-label="Stok kartları bölümleri">${navigation}</nav><button type="button" class="btn secondary" data-stock-category-edit="">Kategori oluştur</button><div data-stock-cards-output></div></div>${content}`;
 }
 
 function managedCategories(items){

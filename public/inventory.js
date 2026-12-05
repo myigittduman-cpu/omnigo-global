@@ -34,7 +34,7 @@ import {openInventoryImportReport} from './inventory-import-report.js';
 import {mountInventoryImportHeading,openInventoryImportDashboard} from './inventory-import-dashboard.js';
 for(const file of ['inventory.css','inventory-mobile.css']){const style=document.createElement('link');style.rel='stylesheet';style.href=new URL(file,import.meta.url).href;document.head.append(style);}
 export const inventoryContent=(view='inventory')=>view==='stockCards'
- ?'<div data-stock-cards-output></div><section data-inventory data-stock-cards-workspace aria-label="Stok Kartları"></section>'
+ ?'<section data-inventory data-stock-cards-workspace aria-label="Stok Kartları"></section>'
  :'<section data-inventory aria-label="Stok Kartları"></section>';
 export function bindInventory(app,state){
  const root=app.querySelector('[data-inventory]');if(!root)return;

@@ -41,11 +41,15 @@ export function deliveryView(model){
  const pageItems=queue?data?.items:data?.items.slice(page*deliveryCardsPerPage,(page+1)*deliveryCardsPerPage);
  const selectedSummary=deliverySummary((data?.items||[]).filter(order=>model.selected.has(deliverySelectionKey(order))));
  return i18nHtml`<p class="delivery-feedback" role="status" aria-live="polite">${esc(model.message||'')}</p>
- <div class="delivery-toolbar">${deliveryCityChoices(model)}<section class="delivery-controls"><h2>${esc(deliveryPageTitle(model))}</h2>
+ <div class="delivery-toolbar">${deliveryCityChoices(model)}<section class="delivery-controls">
+ <div class="delivery-search">
+ <h2>${esc(deliveryPageTitle(model))}</h2>
+ <form id="delivery-order-search" data-delivery-search role="search"><label>Sipariş başlangıç tarihi<input type="date" name="from" value="${esc(model.from||'')}"></label><label>Sipariş bitiş tarihi<input type="date" name="to" value="${esc(model.to||'')}"></label><label>Kayıtlarda ara<input type="search" name="query" maxlength="120" placeholder="Sipariş, alıcı, telefon veya ürün…" value="${esc(model.query||'')}"></label></form>
+ <div class="delivery-filters"><label>Pazaryeri<select data-provider><option value="all">Tüm pazaryerleri</option>${deliveryProviders.map(p=>i18nHtml`<option ${p===model.provider?'selected':''}>${p}</option>`).join('')}</select></label>${queue||model.readOnly?'':i18nHtml`<label>Sevkiyat tarihi<input type="date" data-date value="${esc(model.date)}" required></label>`}</div>
+ <button type="submit" class="btn" form="delivery-order-search">Filtrele</button>
+ ${queue||model.shippingMode==='nationwide'?'':deliveryCityFilter(model)}
+ </div>
  ${pageItems?.some(deliveryNeedsVerification)?i18nHtml`<p class="delivery-missing" role="note">Bu sayfada ${pageItems.filter(deliveryNeedsVerification).length} siparişin gerçek durumu doğrulanamadı. Bu kayıtlar listede kalır; doğrulanana kadar PDF, Excel ve paylaşıma dahil edilmez.</p>`:''}
-
- <div class="delivery-filters">${queue||model.shippingMode==='nationwide'?'':deliveryCityFilter(model)}<label>Pazaryeri<select data-provider><option value="all">Tüm pazaryerleri</option>${deliveryProviders.map(p=>i18nHtml`<option ${p===model.provider?'selected':''}>${p}</option>`).join('')}</select></label>${queue||model.readOnly?'':i18nHtml`<label>Sevkiyat tarihi<input type="date" data-date value="${esc(model.date)}" required></label>`}</div>
- <form class="delivery-search" data-delivery-search role="search"><label>Sipariş başlangıç tarihi<input type="date" name="from" value="${esc(model.from||'')}"></label><label>Sipariş bitiş tarihi<input type="date" name="to" value="${esc(model.to||'')}"></label><label>Kayıtlarda ara<input type="search" name="query" maxlength="120" placeholder="Sipariş, alıcı, telefon veya ürün…" value="${esc(model.query||'')}"></label><button class="btn">Filtrele</button></form>
  </section></div>
  ${queue||model.readOnly?'':selectionToolbar(model,eligible,selectedSummary)}
  ${queue&&data?.hasMore?i18nHtml`<p class="delivery-note">Her sayfada ${deliveryPageLimit(model.queue)} kayıt gösterilir. Diğer kayıtlar için sonraki sayfayı kullanın.</p>`:''}
