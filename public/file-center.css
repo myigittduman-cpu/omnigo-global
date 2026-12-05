@@ -3,11 +3,6 @@
  display:flex;align-items:center;flex-wrap:wrap;gap:8px;
 }
 .file-center-header {padding-bottom:12px;border-bottom:1px solid var(--control-border,#c7aa724c)}
-html body .file-center-tabs .btn[aria-pressed=true] {
- color:var(--accent,#f2daa4)!important;border-color:var(--accent,#c7aa72)!important;
- background:color-mix(in srgb,var(--accent,#c7aa72) 15%,var(--surface,#1c2431))!important;
- box-shadow:inset 3px 0 var(--accent,#c7aa72)!important;
-}
 .file-center-toolbar {display:grid;grid-template-columns:minmax(0,1fr);gap:8px;margin-top:12px}
 .file-center [hidden] {display:none!important}
 .file-center [data-file-center-search][inert] {visibility:hidden}

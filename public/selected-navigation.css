@@ -1,4 +1,4 @@
-/* Mark the displayed page or section without changing the control's surface or size. */
+/* Mark the displayed page or section with a gold label, independent of keyboard focus. */
 html body :is(#app,dialog) :is(
   :is(button,a,[role="tab"]):is([aria-current="page"],[aria-current="step"],[aria-selected="true"]),
   button:is([data-inbox-thread],[data-shipment-month])[aria-current="true"],
@@ -12,18 +12,37 @@ html body :is(#app,dialog) :is(
     [data-date-day],[data-date-choice-month],[data-payment-day]
   ),
   .workspace-directory-group:has([aria-current="page"]) > h2 > [data-mobile-menu-toggle],
-  .mobile-nav button[data-more-menu].active
-) {
-  outline: 2px solid var(--selection-outline, var(--gold,#d7b873)) !important;
-  outline-offset: var(--selection-outline-offset,-2px) !important;
+  .mobile-nav button[data-more-menu].active,
+  .workspace-menu-link[aria-current="page"] .menu-copy
+):not(.workspace-menu-link):not(:disabled) {
+  color: var(--navigation-selection-color,var(--gold,#d7b873)) !important;
+  text-decoration: underline !important;
+  text-decoration-thickness: 1px !important;
+  text-underline-offset: .22em;
 }
 
-html body :is(#app,dialog) :is(button,a,[role="tab"]):focus-visible {
-  --selection-outline-offset: 2px;
+html body #app .workspace-menu-link[aria-current="page"]:not([data-request-pending="true"]):enabled {
+  color: var(--navigation-selection-color,var(--gold,#d7b873)) !important;
+  border-color: transparent !important;
+}
+
+html body #app .workspace-menu-link[aria-current="page"]:not([data-request-pending="true"]):enabled:not(:focus-visible) {
+  box-shadow: none !important;
+}
+
+html body #app .workspace-menu-link[aria-current="page"]:not([data-request-pending="true"]):enabled:not(:hover) {
+  background: transparent !important;
+}
+
+html body #app .workspace-menu-link[aria-current="page"]:enabled .workspace-menu-icon {
+  color: inherit !important;
 }
 
 @media (forced-colors: active) {
   html body :is(#app,dialog) {
-    --selection-outline: Highlight;
+    --navigation-selection-color: LinkText;
+  }
+  html body #app .workspace-menu-link[aria-current="page"]:not(:focus-visible) {
+    outline: none;
   }
 }
