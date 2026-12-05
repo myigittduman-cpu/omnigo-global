@@ -57,4 +57,11 @@ while($worker->runOne()){}check(!$worker->runOne(),'Kuyruk tamamlandığında ye
 check(count($seen)===7+36*3,'Yeni sipariş üç yönetici cihazına gitmeli; bağlantı hiçbir cihazda uyarı vermemeli.');
 $poll=(new OrderNotifications($db))->arrivals(0,true,true,true);
 check(count(array_filter($poll['items'],fn($x)=>$x['category']==='users'))===2,'Açık uygulama akışı kullanıcı olaylarını da almalı.');
+$setupId=$insert('operation',['audience'=>'admin','events'=>['store_setup_completed']]);
+$clientSetupId=$insert('operation',['audience'=>'client','events'=>['store_setup_completed']]);
+$marketplacePage=$feed->listing(1,1,0,'all','marketplaces');
+check($marketplacePage['categoryCounts']['marketplaces']['all']===37,'Kurulum bildirimi pazaryeri sayacına bir kez eklenir.');
+check(count(array_filter($marketplacePage['items'],fn($x)=>$x['id']===$setupId&&$x['category']==='marketplaces'))===1,'Kurulum bildirimi pazaryerlerinde görünür.');
+$clientPage=$feed->listing(2,1,0,'all','setup');
+check($clientPage['counts']['all']===1&&$clientPage['items'][0]['id']===$clientSetupId&&$clientPage['items'][0]['category']==='marketplaces','Müşteri kapsamı kendi kurulum kaydına bağlıdır.');
 echo "Bildirim kategorileri: filtre/sayfalama, sayaç, kategoriye özel toplu işlemler, destek tekrar koruması, web/Android/iOS kuyruğu, firma/rol sınırı, gizlilik ve rollback geçti.\n";

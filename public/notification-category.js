@@ -6,7 +6,6 @@ export const notificationCategories=localizedLabels({
  marketplaces:'Pazaryeri Bildirimleri',
  'customer-orders':'Sipariş bildirimleri',
  payments:'Hakediş bildirimleri',
- setup:'Kurulum bildirimi',
  stocks:'Stok Bildirimleri',
  users:'Kullanıcı Bildirimleri',
  resolved:'Destek Bildirimleri'
@@ -19,10 +18,9 @@ export function availableNotificationCategories(state){
  const adminCategories=admin?state.notificationData?.availableAdminCategories:null;
  const globalOrLocal=(category,fallback)=>Array.isArray(adminCategories)?adminCategories.includes(category):fallback;
  const visible={
-  marketplaces:admin,
+  marketplaces:admin||client&&Boolean(state.data?.workspaceAccess?.setupOptions),
   'customer-orders':client&&customerOrderKeys.some(key=>notificationAvailable(state,key)),
   payments:admin?globalOrLocal('payments',has('payments')):client&&has('payments'),
-  setup:Boolean(state.data?.workspaceAccess?.setupOptions),
   stocks:admin&&globalOrLocal('stocks',has('stock')),
   users:admin&&globalOrLocal('users',has('users')||has('support')||has('shipment')),
   resolved:client&&has('support')
@@ -33,9 +31,10 @@ export function selectedNotificationCategory(state){
  const allowed=availableNotificationCategories(state);
  return allowed.includes(state.notificationCategory)?state.notificationCategory:allowed[0]||'all';
 }
+export const notificationFeedCategory=(state,category)=>state.user?.role==='client'&&category==='marketplaces'?'setup':category;
 export function categoryForNotification(item){
  if(item.type==='operation'){
-  if(item.events?.includes('store_setup_completed'))return 'setup';
+  if(item.events?.includes('store_setup_completed'))return 'marketplaces';
   if(item.events?.some(key=>['inventory_low','inventory_restocked','inventory_adjusted','purchase_price_updated'].includes(key)))return 'stocks';
   if(customerOrderEvent(item))return 'customer-orders';
   if(item.events?.some(event=>['payment_updated','upcoming_payout_amount_changed'].includes(event)))return 'payments';

@@ -47,11 +47,11 @@ export function bindFileCenter(app,state){
  const company=()=>workspaceExportCompany(state,token.company);
  root.innerHTML=html`
   <nav class="file-center-tabs" aria-label="Dosya Merkezi">
-   ${productsEnabled?html`<button type="button" class="btn" data-file-center-view="products" aria-pressed="true">Pazaryeri Ürünleri</button>`:''}
-   <button type="button" class="btn" data-file-center-view="archive" aria-pressed="false">Hazırlanan Dosyalar</button>
+   ${productsEnabled?html`<button type="button" class="btn" data-file-center-view="products" aria-pressed="${!isArchive()}">Pazaryeri Ürünleri</button>`:''}
+   <button type="button" class="btn" data-file-center-view="archive" aria-pressed="${isArchive()}">Hazırlanan Dosyalar</button>
   </nav>
   <div class="file-center-toolbar">
-   <form data-file-center-search role="search">
+   <form data-file-center-search role="search" ${isArchive()?'inert':''}>
     <input type="search" name="query" aria-label="Ürün ara" placeholder="Ürün adı, stok kodu veya barkod" autocomplete="off" results="0" maxlength="120">
     <button type="submit" class="btn">Ara</button>
     <div class="file-center-filters">
@@ -63,7 +63,7 @@ export function bindFileCenter(app,state){
    </form>
    <div class="file-center-actions">
     <button type="button" class="btn" data-file-center-remove disabled>Listeden sil</button>
-    ${documentOutputActions({excel:{attr:'data-file-center-export',disabled:true},pdf:{attr:'data-file-center-pdf',disabled:true},share:{attr:'data-file-center-share',disabled:true},print:{attr:'data-file-center-print',disabled:true}})}
+    <div class="file-center-outputs">${documentOutputActions({excel:{attr:'data-file-center-export',disabled:true},pdf:{attr:'data-file-center-pdf',disabled:true},share:{attr:'data-file-center-share',disabled:true},print:{attr:'data-file-center-print',disabled:true}})}</div>
     <span data-file-center-selection-count role="status"></span>
    </div>
   </div>
@@ -96,8 +96,10 @@ export function bindFileCenter(app,state){
   for(const element of root.querySelectorAll('[data-file-center-view]')){
    element.setAttribute('aria-pressed',String(element.dataset.fileCenterView===model.fileCenterTab));
   }
-  search.hidden=isArchive();
-  exportButton.hidden=pdfButton.closest('.document-output-actions').hidden=isArchive()||!customerCan(state,'fileCenter','export');
+  root.dataset.fileCenterTab=model.fileCenterTab;
+  search.inert=isArchive();
+  search.hidden=!productsEnabled;
+  exportButton.closest('.document-output-actions').hidden=isArchive()||!customerCan(state,'fileCenter','export');
  }
  function renderTable(){
   if(!isArchive()){

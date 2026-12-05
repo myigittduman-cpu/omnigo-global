@@ -35,8 +35,8 @@ final class CustomerPermissionCatalog
             'reports'=>['label'=>'Raporlarım','actions'=>['view','create','edit','export']],
             'support'=>['label'=>'Destek taleplerim','actions'=>['view','create','reply','status']],
             'returns'=>['label'=>'İptal & İade Talepleri','actions'=>['view']],
-            'shipments'=>['label'=>'Şehir Dışı Sevkiyat','actions'=>['view','selectRows','bulkStatus','create','edit','delete','status','invoice','documents','upload','replaceDocuments','deleteDocuments','export']],
-            'deliveries'=>['label'=>'Şehir Dışı Teslimatlar','actions'=>['view','selectDocuments','export']],
+            'shipments'=>['label'=>'Sevkiyatlar','actions'=>['view','selectRows','bulkStatus','create','edit','delete','status','invoice','documents','upload','replaceDocuments','deleteDocuments','export']],
+            'deliveries'=>['label'=>'Teslimatlar','actions'=>['view','selectDocuments','export']],
             'cityProducts'=>['label'=>'Şehir Dışı Ürünler','actions'=>['view','export']],
             'shipmentInvoices'=>['label'=>'Faturalar','actions'=>['view','documents','upload','replaceDocuments']],
         ];

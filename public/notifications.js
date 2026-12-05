@@ -12,7 +12,7 @@ import {workspaceToken,sameWorkspace} from './workspace-context.js';
 import {notificationList,notificationControls,notificationCount} from './notification-view.js';
 import {bindOrderAlertControls,bindOrderSoundPreview} from './order-alerts.js';
 import {openTicket} from './support.js';
-import {selectedNotificationCategory} from './notification-category.js';
+import {selectedNotificationCategory,notificationFeedCategory} from './notification-category.js';
 import {acknowledgeCategory} from './notification-visit.js';
 import {openUserNotification} from './user-notification.js';
 import {openSupportResolution} from './support-resolution-notification.js';
@@ -28,7 +28,7 @@ export async function loadNotifications(state,{more=false,force=false}={}){
  const category=selectedNotificationCategory(state);
  const current=()=>sameWorkspace(state,token)&&state.notificationRequest===revision&&selectedNotificationCategory(state)===category;
  try{
-  const data=await api(`/notifications?${bellScope(state,token.company)}&page=${page}&filter=${filter}&category=${category}`);
+  const data=await api(`/notifications?${bellScope(state,token.company)}&page=${page}&filter=${filter}&category=${notificationFeedCategory(state,category)}`);
   if(!current())return;
   const previous=state.notificationData?.through?.resolved;
   if(state.user.role==='client'&&canInterruptWithNotification('resolved')&&Number.isSafeInteger(previous)&&data.through?.resolved>previous)toast(i18nT('Destek talebiniz çözüldü.'));
@@ -52,7 +52,7 @@ export function bindNotifications(root,state,render){
  const center=root.querySelector('.notification-center');if(!center)return;
  bindOrderAlertControls(center,state);
  const bell=center.querySelector('.notification-bell'),panel=center.querySelector('.notification-panel'),options={signal:binding.signal};
- const close=(focus=false)=>{panel.hidden=true;bell.setAttribute('aria-expanded','false');if(focus)bell.focus();};
+ const close=(focus=false)=>{panel.hidden=true;bell.setAttribute('aria-expanded','false');if(focus)bell.focus({preventScroll:true});};
  bell.addEventListener('click',async()=>{
   if(!panel.hidden){close();return;}
   panel.hidden=false;bell.setAttribute('aria-expanded','true');panel.querySelector('.notification-body').scrollTop=0;
@@ -60,14 +60,14 @@ export function bindNotifications(root,state,render){
   try{const token=workspaceToken(state),category=selectedNotificationCategory(state);await acknowledgeCategory({
    state,category,current:()=>sameWorkspace(state,token)&&center.isConnected&&selectedNotificationCategory(state)===category,visible:()=>!panel.hidden,
    load:()=>loadNotifications(state,{force:true}),
-   send:(category,through)=>api(`/notifications/read-all?${bellScope(state,token.company)}&category=${category}`,'POST',{through},{confirmed:true}),
+   send:(category,through)=>api(`/notifications/read-all?${bellScope(state,token.company)}&category=${notificationFeedCategory(state,category)}`,'POST',{through},{confirmed:true}),
    update:()=>{if(center.isConnected)updateNotificationList(root,state);}
   });}catch(error){toast(error.message);}
  },options);
  document.addEventListener('pointerdown',event=>{if(!center.contains(event.target))close();},options);
  document.addEventListener('keydown',event=>{if(event.key==='Escape'&&!panel.hidden){event.preventDefault();close(true);}},options);
  document.addEventListener('focusin',event=>{if(!center.contains(event.target))close();},options);
- center.addEventListener('keydown',event=>{if(event.target===bell&&event.key==='ArrowDown'){event.preventDefault();if(panel.hidden)bell.click();panel.querySelector('button')?.focus();}},options);
+ center.addEventListener('keydown',event=>{if(event.target===bell&&event.key==='ArrowDown'){event.preventDefault();if(panel.hidden)bell.click();panel.querySelector('button')?.focus({preventScroll:true});}},options);
  center.addEventListener('click',async event=>{
   const button=event.target.closest('[data-notification],[data-notification-more],[data-notification-retry],[data-notification-filter],[data-notification-category],[data-notification-action]');if(!button||state.notificationBusy)return;
   const token=workspaceToken(state);button.disabled=true;
@@ -79,7 +79,7 @@ export function bindNotifications(root,state,render){
     if(button.dataset.notificationCategory){
      const category=selectedNotificationCategory(state);
      await acknowledgeCategory({state,category,current:()=>sameWorkspace(state,token)&&selectedNotificationCategory(state)===category,
-      load:()=>loadNotifications(state,{force:true}),send:(category,through)=>api(`/notifications/read-all?${bellScope(state,token.company)}&category=${category}`,'POST',{through},{confirmed:true}),
+      load:()=>loadNotifications(state,{force:true}),send:(category,through)=>api(`/notifications/read-all?${bellScope(state,token.company)}&category=${notificationFeedCategory(state,category)}`,'POST',{through},{confirmed:true}),
       update:()=>{if(center.isConnected)updateNotificationList(root,state);}});
     }else await loadNotifications(state);
     if(sameWorkspace(state,token)&&center.isConnected)updateNotificationList(root,state);return;
@@ -92,7 +92,7 @@ export function bindNotifications(root,state,render){
     state.notificationBusy=true;state.notificationRequest++;state.notificationActionError='';updateNotificationList(root,state);
     try{
      const endpoint=action==='confirm-delete'?'dismiss-all':action==='undo'?'undo':'read-all';
-     await api(`/notifications/${endpoint}?${bellScope(state,token.company)}&category=${selectedNotificationCategory(state)}`,'POST',action==='undo'?{undoId}:{through});
+     await api(`/notifications/${endpoint}?${bellScope(state,token.company)}&category=${notificationFeedCategory(state,selectedNotificationCategory(state))}`,'POST',action==='undo'?{undoId}:{through});
      if(!sameWorkspace(state,token))return;
      state.notificationConfirmDelete=false;await loadNotifications(state,{force:true});
     }catch(error){if(sameWorkspace(state,token))state.notificationActionError=error.message;}

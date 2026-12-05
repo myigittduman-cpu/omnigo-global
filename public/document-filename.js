@@ -30,7 +30,7 @@ export function documentFilename({company,city,provider='all',kind,type='pdf',do
  const everyCity=allCities(city),everyProvider=allProviders(provider);
  if(!everyCity&&!cities.includes(city))throw new Error(i18nT('Teslimat ilini seçin.'));
  if(!everyProvider&&!providers.includes(provider))throw new Error(i18nT('Pazaryerini seçin.'));
- const label=kind==='delivery'?i18nT('Teslimat Evrakları'):i18nT('Şehir Dışı Sevkiyat Listesi');
+ const label=kind==='delivery'?i18nT('Teslimat Evrakları'):i18nT('Sevkiyat Listesi');
  return brandedDocumentFilename(company,label,type,downloadedAt);
 }
 

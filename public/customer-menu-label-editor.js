@@ -2,14 +2,14 @@ import {api} from './api.js';
 import {html,t} from './i18n.js';
 import {esc,toast} from './ui.js';
 import {confirmAction} from './action-confirmation.js';
-import {applyWorkspaceMenuLabels,workspaceMenuLabelFields,workspaceMenuLabelLimit} from './workspace-menu-labels.js';
+import {applyWorkspaceMenuLabels,workspaceMenuLabelFields,workspaceMenuLabelLimit,isFixedLogisticsMenuLabel} from './workspace-menu-labels.js';
 
 function editor(labels,users,userId){
  return html`<form class="form-grid">
   <label class="full-width">Değişikliğin kapsamı<select data-menu-name-scope><option value="user">Bu kullanıcı için güncelle</option><option value="store" selected>Bu mağazanın tüm kullanıcıları için güncelle</option><option value="global">Tüm altyapıda güncelle</option></select></label>
   <label class="full-width" data-menu-name-user-field hidden>Kullanıcı<select data-menu-name-user>${users.map(user=>html`<option value="${Number(user.id)}" ${Number(user.id)===Number(userId)?'selected':''}>${esc(user.name)} · ${Number(user.id)}</option>`).join('')}</select></label>
-  <p class="form-help full-width">Seçtiğiniz kapsamda menü, sayfa ve yetki başlıkları birlikte güncellenir. Daha sonra başka kapsamda düzenlenen aynı ad için en son kaydedilen seçim geçerlidir. İzinler ve aktarımlar değişmez.</p>
-  ${workspaceMenuLabelFields(labels).map(group=>html`<fieldset class="shipping-scope full-width"><legend>${esc(group.label)}</legend><div class="form-grid">${group.fields.map(({key,label,placeholder,value})=>html`<label><span data-menu-name-caption="${esc(key)}" data-menu-name-default="${esc(label)}">${esc(label)}</span><input type="text" name="${esc(key)}" value="${esc(value)}" placeholder="${esc(placeholder)}" maxlength="${workspaceMenuLabelLimit}" autocomplete="off"></label>`).join('')}</div></fieldset>`).join('')}
+  <p class="form-help full-width">Seçtiğiniz kapsamda menü, sayfa ve yetki başlıkları birlikte güncellenir. Teslimatlar ve Sevkiyatlar ortak adlarıyla gösterilir. Daha sonra başka kapsamda düzenlenen aynı ad için en son kaydedilen seçim geçerlidir. İzinler ve aktarımlar değişmez.</p>
+  ${workspaceMenuLabelFields(labels).map(group=>html`<fieldset class="shipping-scope full-width"><legend>${esc(group.label)}</legend><div class="form-grid">${group.fields.map(({key,label,placeholder,value,fixed})=>html`<label><span data-menu-name-caption="${esc(key)}" data-menu-name-default="${esc(label)}">${esc(label)}</span><input type="text" name="${esc(key)}" value="${esc(value)}" placeholder="${esc(placeholder)}" maxlength="${workspaceMenuLabelLimit}" autocomplete="off" ${fixed?'readonly':''}></label>`).join('')}</div></fieldset>`).join('')}
   <p class="form-error full-width" role="alert"></p><p class="form-help full-width" data-menu-name-status role="status"></p><button class="btn primary" type="submit">Menü adlarını kaydet</button>
  </form>`;
 }
@@ -22,9 +22,9 @@ export function bindCustomerMenuLabelEditor(section,{endpoint,company,state,curr
    let record=await api(endpoint);if(!current())return;
    section.innerHTML=editor(record.labels,record.users,Number(state.user?.id));
    const form=section.querySelector('form'),scope=form.querySelector('[data-menu-name-scope]'),user=form.querySelector('[data-menu-name-user]'),userField=form.querySelector('[data-menu-name-user-field]');
-   const fields=[...form.querySelectorAll('input[name]')],save=form.querySelector('[type=submit]'),alert=form.querySelector('[role=alert]'),status=form.querySelector('[data-menu-name-status]');
+   const fields=[...form.querySelectorAll('input[name]:not([readonly])')],save=form.querySelector('[type=submit]'),alert=form.querySelector('[role=alert]'),status=form.querySelector('[data-menu-name-status]');
    let selected={scope:'store',userId:user.value},busy=false;
-   const updateCaptions=()=>{const labels=record.targetEffective?.labels||{};for(const caption of form.querySelectorAll('[data-menu-name-caption]'))caption.textContent=labels[caption.dataset.menuNameCaption]||record.targetDefaults?.[caption.dataset.menuNameCaption]||caption.dataset.menuNameDefault;};
+   const updateCaptions=()=>{const labels=record.targetEffective?.labels||{};for(const caption of form.querySelectorAll('[data-menu-name-caption]'))caption.textContent=isFixedLogisticsMenuLabel(caption.dataset.menuNameCaption)?caption.dataset.menuNameDefault:labels[caption.dataset.menuNameCaption]||record.targetDefaults?.[caption.dataset.menuNameCaption]||caption.dataset.menuNameDefault;};
    updateCaptions();
    const values=()=>Object.fromEntries(fields.map(field=>[field.name,field.value.trim()]).filter(([,value])=>value));
    const dirty=()=>JSON.stringify(values())!==JSON.stringify(Object.fromEntries(fields.map(field=>[field.name,record.labels[field.name]||'']).filter(([,value])=>value)));
@@ -47,7 +47,7 @@ export function bindCustomerMenuLabelEditor(section,{endpoint,company,state,curr
     if(!current())return false;disable(true);alert.textContent='';status.textContent='';
     try{
      const labels=values();
-     if(Object.hasOwn(record.labels,'customers'))labels.customers=record.labels.customers;
+     for(const [key,label] of Object.entries(record.labels))if(key==='customers'||isFixedLogisticsMenuLabel(key))labels[key]=label;
      const saved=await api(endpoint,'PUT',{scope:selected.scope,userId:Number(selected.userId),version:record.version,labels});
      if(!current())return false;record=saved;updateCaptions();fields.forEach(field=>field.value=saved.labels[field.name]||'');applyWorkspaceMenuLabels(state,document,{id:company,menuLabels:saved.effective});status.textContent=t('Menü adları kaydedildi.');toast(t('Menü adları kaydedildi.'));return true;
     }catch(error){if(current())alert.textContent=error.message;return false;}

@@ -51,8 +51,42 @@
 
 @media(min-width: 900px) and (min-height: 601px) {
   #dialog.customer-permissions-dialog .dialog-body:has(> [data-permission-external]:not([hidden]) [data-account-directory]) {
-    grid-template-columns: clamp(172px,13vw,208px) minmax(0,1fr);
-    column-gap: 16px;
+    grid-template-columns: clamp(190px,14vw,252px) minmax(0,1fr);
+    column-gap: clamp(14px,1.2vw,22px);
+  }
+  #dialog.customer-permissions-dialog.management-fullscreen .dialog-body:has(> [data-permission-external]:not([hidden]) [data-account-directory]) > .permission-store {
+    inline-size: 100%;
+    justify-self: stretch;
+  }
+  #dialog.customer-permissions-dialog.management-fullscreen .dialog-body:has(> [data-permission-external]:not([hidden]) [data-account-directory]) > .permission-tabs {
+    align-self: stretch;
+  }
+  #dialog.customer-permissions-dialog.management-fullscreen .dialog-body > [data-permission-external]:not([hidden]):has(> [data-account-directory]) {
+    display: grid;
+    grid-template-rows: minmax(0,1fr);
+    padding: 0;
+    overflow: hidden;
+  }
+  #dialog.customer-permissions-dialog.management-fullscreen [data-account-directory]:not([hidden]),
+  #dialog.customer-permissions-dialog.management-fullscreen [data-directory-index]:not([hidden]) {
+    display: grid;
+    grid-template-rows: auto auto minmax(0,1fr);
+    min-block-size: 0;
+  }
+  #dialog.customer-permissions-dialog.management-fullscreen [data-account-directory]:not([hidden]):has(> [data-directory-index]) {
+    grid-template-rows: minmax(0,1fr);
+  }
+  #dialog.customer-permissions-dialog.management-fullscreen [data-account-directory] #directory-panel {
+    display: grid;
+    grid-template-rows: auto auto minmax(0,1fr) auto;
+    min-block-size: 0;
+  }
+  #dialog.customer-permissions-dialog.management-fullscreen [data-account-directory] [data-directory-list] {
+    min-block-size: 0;
+  }
+  #dialog.customer-permissions-dialog.management-fullscreen [data-directory-list] > .account-directory-scroll {
+    max-block-size: 100%;
+    scrollbar-gutter: stable;
   }
 }
 
@@ -64,3 +98,15 @@
     align-items: flex-start;
   }
 }
+
+#dialog.customer-permissions-dialog .permission-sections > h4 { margin:0 0 10px }
+#dialog.customer-permissions-dialog .permission-directory-tabs { grid-template-columns:repeat(3,minmax(0,1fr)) }
+#dialog.customer-permissions-dialog .permission-directory-tabs > .btn { white-space:normal }
+#dialog.customer-permissions-dialog .permission-directory-tabs > .btn[aria-pressed=true] {
+  border-color:var(--permission-gold,var(--gold,#d7b873))!important;
+  background:color-mix(in srgb,var(--permission-gold,var(--gold,#d7b873)) 12%,var(--control-surface))!important;
+}
+#dialog.customer-permissions-dialog [data-permission-directory-list] { margin-block-start:12px }
+#dialog.customer-permissions-dialog [data-permission-directory-list] small { display:block;color:var(--muted) }
+#dialog.customer-permissions-dialog .dialog-body:has(> [data-cross-store-permission]) > .permission-tabs { display:none }
+#dialog.customer-permissions-dialog .dialog-body > [data-cross-store-permission] { grid-column:1/-1!important }

@@ -10,7 +10,7 @@ test('Kaynak teslimatı yeşil tamamlandı sınıfı ve açık teslim edildi met
  assert.equal(shipmentStatusLabel({...row,marketplaceDelivered:false}),'Sipariş Tamamlandı');
 });
 test('Aktarım bildirimi hangi alıcının siparişi olduğunu korur ve metni güvenli gösterir',()=>{
- assert.equal(operationNotificationLabel({buyerName:'Merve Akgün',events:['shipment_added']}),'Merve Akgün siparişi Şehir Dışı Sevkiyat listesine eklendi');
+ assert.equal(operationNotificationLabel({buyerName:'Merve Akgün',events:['shipment_added']}),'Merve Akgün siparişi Sevkiyatlar listesine eklendi');
  assert.ok(!operationNotificationLabel({buyerName:'<script>',events:['shipment_added']}).includes('<script>'));
 });
 test('81 il seçimi uzun il listesi yerine tek kısa başlık kullanır',()=>{

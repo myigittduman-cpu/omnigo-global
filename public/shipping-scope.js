@@ -15,7 +15,7 @@ export function shippingScopeFields(scope={mode:'',regionalCities:[]},{detailed=
   <p class="form-help" data-shipping-hint></p>
   ${detailed?html`<dl class="shipping-model-summary" data-shipping-summary hidden>
    <div><dt>İl kapsamı</dt><dd data-shipping-coverage></dd></div>
-   <div><dt>Şehir Dışı Teslimatlar</dt><dd data-shipping-presentation></dd></div>
+   <div><dt>Teslimatlar</dt><dd data-shipping-presentation></dd></div>
   </dl>`:''}
   <details data-shipping-regional ${scope.mode==='regional'?'':'hidden'}>
    <summary>Bölgesel satış illeri · <span data-shipping-count>${selected.length}</span> il seçili</summary>
@@ -40,8 +40,8 @@ export function bindShippingScope(form){
   cities.forEach(input=>input.disabled=nationwide);
   host.querySelector('[data-shipping-count]').textContent=selected.length;
   host.querySelector('[data-shipping-hint]').textContent=t(nationwide
-   ?'81 il kapsama alınır. Şehir Dışı Teslimatlar sayfasında tüm Türkiye özeti ve il filtresi kullanılır.'
-   :'Bölgesel satışta seçtiğiniz iller sevkiyat filtrelerinde ve Şehir Dışı Teslimatlar sayfasında görünür. Bu seçim sonradan güncellenebilir.');
+   ?'81 il kapsama alınır. Teslimatlar sayfasında tüm Türkiye özeti ve il filtresi kullanılır.'
+   :'Bölgesel satışta seçtiğiniz iller sevkiyat filtrelerinde ve Teslimatlar sayfasında görünür. Bu seçim sonradan güncellenebilir.');
   if(!summary)return;
   summary.hidden=!mode.value;
   summary.querySelector('[data-shipping-coverage]').textContent=nationwide

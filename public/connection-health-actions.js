@@ -1,6 +1,6 @@
 import {api} from './api.js';
 import {esc,openDialog,toast} from './ui.js';
-import {commerceHealthDetails} from './commerce-health-card.js';
+import {commerceHealthDetails,commerceProviderName} from './commerce-health-card.js';
 const providers={'Koçtaş':'koctas','Pazarama':'pazarama','n11':'n11','Hepsiburada':'hepsiburada','PTT AVM':'pttavm','idefix':'idefix','Trendyol':'trendyol'};
 export function healthActionProvider(item){return item.active&&item.status!=='not_configured'?providers[item.channel]||null:null;}
 export function healthActionButtons(item){const provider=healthActionProvider(item);return `<div class="health-card-actions"><button type="button" class="btn" data-health-refresh>Durumu yenile</button>${provider?`<button type="button" class="btn" data-health-manual="${provider}">Manuel kontrol</button>`:''}</div>`;}
@@ -16,11 +16,12 @@ export function bindHealthActions(root,state,{current,refresh,refreshCommerce}){
   if(button.hasAttribute('data-health-refresh')){button.disabled=true;try{await refresh(true);}catch(e){if(current())toast(e.message);}finally{if(button.isConnected)button.disabled=false;}return;}
   if(button.matches('[data-commerce-health-refresh],[data-commerce-health-manual]')){
    if(!refreshCommerce)return;
-   const manual=button.hasAttribute('data-commerce-health-manual');
+   const manual=button.dataset.commerceHealthManual,provider=manual||button.dataset.commerceHealthRefresh;
+   const name=commerceProviderName(provider);if(!name)return;
    opening=true;button.disabled=true;
    try{
     const report=await refreshCommerce();
-    if(current()&&report&&manual)openDialog('Muhasebe ve ödeme sistemleri · Manuel kontrol',commerceHealthDetails(report));
+    if(current()&&report&&manual)openDialog(name+' · Manuel kontrol',commerceHealthDetails(report,provider));
    }catch(error){if(current())toast(error.message);}
    finally{opening=false;if(button.isConnected)button.disabled=false;}
    return;

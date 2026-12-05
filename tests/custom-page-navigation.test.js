@@ -22,12 +22,12 @@ test('özel sayfalar mevcut modül izinlerini genişletmeden rol ve mağazaya g�
  assert.deepEqual(customPageItems(state('admin')).map(p=>p.slug),['rehber','yonetim']);
 });
 
-test('yayımlanan sayfanın adı ve seçilen menü grubu masaüstü ve mobil ortak menüsüne girer',()=>{
+test('yayımlanan özel sayfanın erişimi korunur ve sabit üst menüye eklenmez',()=>{
  const client=state(),names=customerPageNames({overview:'Genel bakış'},client),key=customPageKey(pages[0]);
  assert.equal(names[key],pages[0].title);assert.equal(workspaceFocusCategory(key),'operations');
  const html=workspaceNavigation(names,client,true);
- const operations=html.split('data-menu-group="operations"')[1]?.split('</section>')[0];
- assert.ok(operations.includes(`data-nav="${key}"`));assert.match(operations,/Rehber &lt;img&gt;/);assert.doesNotMatch(operations,/<img>/);
+ assert.equal(customerCan(client,key),true);
+ assert.doesNotMatch(html,/data-nav="customPage\./);
  assert.doesNotMatch(html,/customPage.management.yonetim/);
 });
 

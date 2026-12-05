@@ -43,7 +43,7 @@ export async function createShipmentDocument(data,{title,scope,readValue}){
  const {doc,details,products,heading,headerHeight}=deliveryPdfLayout({title,company,alignHeaderWithTable:true});
  const headers=new Map();
  const summary=summaryText(shipmentSummary(data))+' · '+scope;
- const subtitle=t('Şehir Dışı Sevkiyat Listesi')+' · '+title;
+ const subtitle=t('Sevkiyat Listesi')+' · '+title;
  const recordCount=text`${data.total} kayıt · OmniGoGlobal`;
  sections.forEach(({provider,order,fields,lines},index)=>{
   if(index)doc.addPage();

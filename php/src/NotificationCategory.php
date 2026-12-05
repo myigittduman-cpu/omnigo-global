@@ -31,7 +31,7 @@ final class NotificationCategory
     public static function forEvent(string $type,array $payload=[]):string
     {
         if($type==='operation'){
-            if(StoreSetupRun::isNotice($payload))return 'setup';
+            if(StoreSetupRun::isNotice($payload))return 'marketplaces';
             if(array_intersect(self::STOCK_EVENTS,$payload['events']??[]))return 'stocks';
             if(CustomerOrderNotifications::event($payload)!==null)return 'customer-orders';
             if(array_intersect(self::PAYMENT_EVENTS,$payload['events']??[]))return 'payments';
@@ -66,10 +66,11 @@ final class NotificationCategory
         $event=str_replace('_','!_',StoreSetupRun::EVENT);
         return "($type='operation' AND $payload LIKE '%\"$event\"%' ESCAPE '!')";
     }
-    public static function groupExpression(string $type,string $payload):string
+    public static function groupExpression(string $type,string $payload,bool $client=false):string
     {
         self::column($type);self::column($payload);
         $sql='CASE';
+        if(!$client)$sql.=' WHEN '.self::setupCondition($type,$payload)." THEN 'marketplaces'";
         foreach(self::OPERATION_CATEGORIES as $category)$sql.=' WHEN '.self::operationCondition($type,$payload,$category)." THEN '$category'";
         foreach(self::TYPES as $category=>$types)if(!in_array($category,self::OPERATION_CATEGORIES,true))$sql.=" WHEN $type IN ('".implode("','",$types)."') THEN '$category'";
         return $sql." ELSE 'marketplaces' END";

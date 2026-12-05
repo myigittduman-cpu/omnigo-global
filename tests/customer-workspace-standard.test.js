@@ -1,7 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {customerWorkspaceGroups,usesCustomerWorkspaceStandard} from '../public/customer-workspace-standard.js';
-import {workspaceFocusGroups} from '../public/workspace-focus-model.js';
 import {workspaceNavigation} from '../public/workspace-navigation.js';
 import {customerCan} from '../public/customer-access.js';
 import {shipmentCapabilities} from '../public/shipment-permissions.js';
@@ -24,8 +23,8 @@ test('Standart müşteride yalnız 11 bağlantı istenen dört grupta yer alır'
  for(const role of ['store_manager','accounting_logistics','store_admin']){
   const s=state(role),before=JSON.stringify(s),markup=workspaceNavigation(names,s);
   const actual=Object.fromEntries([...markup.matchAll(/<section class="workspace-directory-group" data-menu-group="([^"]+)"[\s\S]*?<\/section>/g)].map(m=>[m[1],[...m[0].matchAll(/data-nav="([^"]+)"/g)].map(v=>v[1])]));
-  assert.deepEqual(actual,groups);assert.match(markup,/Kargo Fişleri/);
-  assert.equal(workspaceMenuLabelText(s,'shipments'),'Kargo Fişleri');
+  assert.deepEqual(actual,groups);assert.match(markup,/>Sevkiyatlar</);
+  assert.equal(workspaceMenuLabelText(s,'shipments'),'Sevkiyatlar');
   assert.equal(JSON.stringify(s),before);
  }
 });
@@ -39,12 +38,13 @@ test('Standart rollerin destek oluşturması açık, ek işlem yetkileri kapalı
  for(const flag of ['canInvoice','canDocuments','canUpload','canShare','canSelect'])assert.equal(caps[flag],true,flag);
 });
 
-test('Vizyona ve yönetici grupları, adları ve rol sınırları değişmez',()=>{
+test('Vizyona müşteri sırasını kullanır ve rol sınırları korunur',()=>{
  const s=state('accounting_logistics');delete s.data.workspaceAccess.interfacePreset;s.company=1;
- assert(!usesCustomerWorkspaceStandard(s));assert.equal(customerWorkspaceGroups(s,workspaceFocusGroups),workspaceFocusGroups);
- assert.equal(customerWorkspaceGroups({...state(),user:{role:'admin'}},workspaceFocusGroups),workspaceFocusGroups);
+ assert(!usesCustomerWorkspaceStandard(s));
+ assert.deepEqual(customerWorkspaceGroups[0].pages,['overview','fileCenter','orders','inbox']);
+ assert(!customerWorkspaceGroups[1].pages.includes('orders'));
  assert.equal(customerCan(s,'support'),false);
- assert.equal(workspaceMenuLabelText(s,'shipments'),'Şehir Dışı Sevkiyatlar');
+ assert.equal(workspaceMenuLabelText(s,'shipments'),'Sevkiyatlar');
  const labeled=state();labeled.workspaceMenuLabels={company:2,context:0,labels:{shipments:'Özel kargo adı'}};
- assert.equal(workspaceMenuLabelText(labeled,'shipments'),'Özel kargo adı');
+ assert.equal(workspaceMenuLabelText(labeled,'shipments'),'Sevkiyatlar');
 });

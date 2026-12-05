@@ -17,7 +17,7 @@ final class DeliveryNotificationName
     {
         $name=mb_substr(trim(preg_replace('/[\p{C}\p{Z}]+/u',' ',(string)($detail['buyerName']??''))??''),0,120);
         if($event==='cancelled')return $name!==''?$name.' siparişi iptal edildi':'Sipariş iptal edildi';
-        if($event==='shipment_added')return ($name!==''?$name.' siparişi':'Sipariş').' Şehir Dışı Sevkiyat listesine eklendi';
-        return $name!==''?$name.' siparişi Şehir Dışı Teslimatlar listesine eklendi':'Şehir Dışı Teslimatlar listesine eklendi';
+        if($event==='shipment_added')return ($name!==''?$name.' siparişi':'Sipariş').' Sevkiyatlar listesine eklendi';
+        return $name!==''?$name.' siparişi Teslimatlar listesine eklendi':'Teslimatlar listesine eklendi';
     }
 }

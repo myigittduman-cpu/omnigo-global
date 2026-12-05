@@ -14,7 +14,7 @@ export function settingsCards(categories){
 }
 export function settingsButton(){return i18nHtml('<button type="button" class="notification-bell settings-button" data-open-settings aria-label="Ayarlar" title="Ayarlar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 3-1 3-3 1-2 3 2 2-1 3 3 2 3-1 2 3 3-1 1-3 3-1 1-3-2-2 1-3-3-2-3 1-2-3Z"/><circle cx="12" cy="11" r="3"/></svg></button>');}
 const select=(name,label,description,values,current,editable=true)=>i18nHtml`<label class="settings-field"><span>${i18nT(label)}</span><select name="${name}" aria-describedby="settings-${name}-help" ${editable?'':'disabled'}>${Object.entries(values).map(([value,text])=>i18nHtml`<option value="${value}" ${value===current?'selected':''}>${name==='language'?text:i18nT(text)}</option>`).join('')}</select><small id="settings-${name}-help">${i18nT(description)}</small></label>`;
-export function settingsContent(section,user,values,company,shipmentLabel=i18nT('Şehir Dışı Sevkiyatlar'),canManageAppearance=false){
+export function settingsContent(section,user,values,company,shipmentLabel=i18nT('Sevkiyatlar'),canManageAppearance=false){
  const save=canManageAppearance?i18nHtml`<div class="settings-actions"><button class="btn primary" type="submit">Kaydet</button></div>`:'';
  const sharedHelp=canManageAppearance?'Kaydettiğiniz görünüm tüm kullanıcılara uygulanır.':'Ortak görünümü uygulama sahibi yönetir.';
  if(section==='tables'){

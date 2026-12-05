@@ -36,7 +36,7 @@ final class NotificationFeed
         $args=[$user,$company,$user,$company,$user,$company];
         $events="SELECT * FROM ($events) AS policy_events WHERE ".$policy->predicate('kind','payload');
         $categoryCounts=array_fill_keys(array_keys(NotificationCategory::TYPES),['all'=>0,'unread'=>0,'read'=>0]);
-        $categoryExpression=NotificationCategory::groupExpression('kind','payload');
+        $categoryExpression=NotificationCategory::groupExpression('kind','payload',$client);
         foreach($this->db->all("SELECT $categoryExpression AS category_name,COUNT(*) AS total,SUM(CASE WHEN is_read=0 THEN 1 ELSE 0 END) AS unread FROM ($events) AS customer_events WHERE dismissal_id IS NULL GROUP BY category_name",$args) as $count){
             $key=$count['category_name'];$categoryCounts[$key]['all']+=(int)$count['total'];$categoryCounts[$key]['unread']+=(int)$count['unread'];$categoryCounts[$key]['read']+=(int)$count['total']-(int)$count['unread'];
         }

@@ -30,7 +30,7 @@ function markup(names){
 }
 
 function legacyButton(main,view){
- const selector=view==='fileCenter'?'[data-file-center-export]':existing[view]?.selector;
+ const selector=existing[view]?.selector;
  const button=selector&&main.querySelector(selector);
  return button?.getClientRects().length?button:null;
 }
@@ -40,6 +40,8 @@ export function bindTablePageActions(app,state){
  const main=app.querySelector('main.main');
  if(!main)return;
  const view=state.view,token=workspaceToken(state),rule=existing[view];
+ const fileCenter=main.querySelector('[data-file-center]');
+ const fileOutput=fileCenter?.querySelector('.file-center-outputs');
  const stockOutput=view==='stockCards'?main.querySelector('[data-stock-cards-output]'):null;
  const current=()=>main.isConnected&&state.view===view&&sameWorkspace(state,token)&&allowed(state,view);
  if(!current()||rule?.complete)return;
@@ -57,6 +59,18 @@ export function bindTablePageActions(app,state){
   scheduled=0;
   if(!current()){clear();return;}
   const hasTables=topLevelPageTables(main).length>0;
+  if(fileOutput){
+   if(!toolbar){
+    toolbar=add(actionNames);
+    toolbar.classList.add('table-page-outputs');
+    fileOutput.append(toolbar);
+   }
+   toolbar.toggleAttribute('hidden',fileCenter.dataset.fileCenterTab!=='archive');
+   const unavailable=!hasTables||Boolean(fileCenter.querySelector('[data-file-center-result][aria-busy=true]'));
+   toolbar.inert=unavailable;
+   toolbar.toggleAttribute('data-output-unavailable',unavailable);
+   return;
+  }
   if(stockOutput){
    if(!toolbar){
     toolbar=add(actionNames);
@@ -67,9 +81,13 @@ export function bindTablePageActions(app,state){
    toolbar.inert=!hasTables;
    return;
   }
-  if(!hasTables){clear();return;}
+  if(!hasTables){
+   if(toolbar&&!original){toolbar.inert=true;toolbar.setAttribute('data-output-unavailable','');}
+   else clear();
+   return;
+  }
+  if(toolbar&&!original){toolbar.inert=false;toolbar.removeAttribute('data-output-unavailable');}
   const legacy=legacyButton(main,view);
-  if(view==='fileCenter'&&legacy){clear();return;}
   // Payment documents keep their period selection and permitted operations.
   if(view==='payments'&&!legacy){clear();return;}
   const group=legacy?.closest('.document-output-actions');
@@ -99,10 +117,10 @@ export function bindTablePageActions(app,state){
   if(records.some(record=>record.type==='attributes'||[...record.addedNodes,...record.removedNodes].some(node=>
    node.nodeType===1&&(node.matches('table,thead,tbody,[data-inbox="download"],.document-output-actions')||node.querySelector('table,[data-inbox="download"],.document-output-actions')))))schedule();
  });
- observer.observe(main,{childList:true,subtree:true,attributes:true,attributeFilter:['hidden']});
+ observer.observe(main,{childList:true,subtree:true,attributes:true,attributeFilter:fileOutput?['hidden','aria-busy','data-file-center-tab']:['hidden']});
  const handle=async event=>{
   const button=event.target.closest('[data-table-page-output]');
-  if(!button||busy||!current())return;
+  if(!button||button.closest('[inert],[hidden]')||busy||!current()||fileCenter?.querySelector('[data-file-center-result][aria-busy=true]'))return;
   const company=workspaceExportCompany(state,token.company);
   if(!company){toast(t('Rapor firması belirlenemedi. Sayfayı yenileyin.'));return;}
   const title=main.querySelector('h1')?.innerText.trim()||t('Tablo');
@@ -122,5 +140,5 @@ export function bindTablePageActions(app,state){
   mounted.delete(app);
  };
  mounted.set(app,dispose);
- if(stockOutput)sync();else schedule();
+ if(stockOutput||fileOutput)sync();else schedule();
 }

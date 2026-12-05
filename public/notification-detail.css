@@ -6,7 +6,7 @@ html:root body #dialog.notification-detail-dialog{box-sizing:border-box;inset:va
 html:root body #dialog.notification-detail-dialog[open]{display:flex;flex-direction:column}
 html:root body #dialog.notification-detail-dialog>.dialog-head{position:relative;flex:0 0 auto;padding:12px 18px;background:#172130}
 html:root body #dialog.notification-detail-dialog>.dialog-head h2{font-size:19px;line-height:1.35;margin:0}
-html:root body #dialog.notification-detail-dialog>.dialog-body{flex:1;min-height:0;min-width:0;overflow:auto;overscroll-behavior:contain;padding:16px;font-size:13px;line-height:1.45}
+html:root body #dialog.notification-detail-dialog>.dialog-body{flex:1;min-height:0;min-width:0;overflow:auto;overscroll-behavior:contain;scrollbar-gutter:stable;padding:16px;font-size:13px;line-height:1.45}
 html:root body #dialog.notification-detail-dialog .content-state{min-height:240px}
 html:root body #dialog.notification-detail-dialog .dialog-body :is(p,dl){overflow-wrap:anywhere}
 html:root body #dialog.event-notification-dialog{width:min(880px,calc(100vw - 32px));height:min(560px,calc(100dvh - var(--desktop-bar-height,0px) - 32px))}

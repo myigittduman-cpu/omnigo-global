@@ -24,7 +24,7 @@ function creationForm(template){
   <fieldset class="store-setup-block full-width"><legend>Çalışma sistemi</legend>
    ${setupOperationFields()}
    <label data-shipment-start>İlk sevkiyat aktarımı<input name="shipmentStartDate" type="date" value="${first}" min="${first}" max="${today}" required></label>
-   <p class="form-help" data-shipment-start>Bağlantı kurulduğunda bu tarihten sonraki uygun siparişler şehir dışı sevkiyata eklenir.</p>
+   <p class="form-help" data-shipment-start>Bağlantı kurulduğunda bu tarihten sonraki uygun siparişler Sevkiyatlar listesine eklenir.</p>
   </fieldset>
   ${onboardingOptions(template.configuration)}
  </form>`;

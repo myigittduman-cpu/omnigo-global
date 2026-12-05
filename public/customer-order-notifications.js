@@ -1,6 +1,6 @@
 export const customerOrderOptions={
- deliveryAdded:['Şehir Dışı Teslimatlar: yeni sipariş',['deliveries'],'Yeni sipariş Şehir Dışı Teslimatlar listesine eklendiğinde bildirir.'],
- shipmentAdded:['Şehir Dışı Sevkiyat: yeni sipariş',['shipments'],'Yeni sipariş Şehir Dışı Sevkiyat tablosuna eklendiğinde bildirir.']
+ deliveryAdded:['Teslimatlar: yeni sipariş',['deliveries'],'Yeni sipariş Teslimatlar listesine eklendiğinde bildirir.'],
+ shipmentAdded:['Sevkiyatlar: yeni sipariş',['shipments'],'Yeni sipariş Sevkiyatlar tablosuna eklendiğinde bildirir.']
 };
 
 const views={

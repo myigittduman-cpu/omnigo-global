@@ -1,5 +1,13 @@
 // Management UI labels. Record values are never translated.
 export const managementLabels={
+ "Teslimatlar":{"en":"Deliveries","de":"Lieferungen"},
+ "Teslimatlar sayfasını aç":{"en":"Open Deliveries","de":"Lieferungen öffnen"},
+ "Sevkiyatlar sayfasını aç":{"en":"Open Shipments","de":"Sendungen öffnen"},
+ "Teslimatlar listesine eklendi":{"en":"Added to Deliveries","de":"Zu Lieferungen hinzugefügt"},
+ "Sevkiyatlar tablosuna eklendi":{"en":"Added to the Shipments table","de":"Zur Sendungstabelle hinzugefügt"},
+ "Sevkiyatlar listesine eklendi":{"en":"Added to Shipments","de":"Zu Sendungen hinzugefügt"},
+ "Sevkiyat Listesi":{"en":"Shipment List","de":"Sendungsliste"},
+ "Teslimatlar ve Şehir Dışı Ürünler için kullanılacak illeri seçin.":{"en":"Select provinces for Deliveries and Out-of-city Products.","de":"Provinzen für Lieferungen und auswärtige Produkte auswählen."},
  "Müşteri Kurulumu":{"en":"Customer setup","de":"Kundeneinrichtung"},
  "Müşteri Kurulumuna dön":{"en":"Back to customer setup","de":"Zurück zur Kundeneinrichtung"},
  "Firma, kullanıcı ve pazaryeri ayarlarını sırayla tamamlayın.":{"en":"Complete the company, user and marketplace settings in order.","de":"Vervollständigen Sie nacheinander die Firmen-, Benutzer- und Marktplatzeinstellungen."},
@@ -60,9 +68,7 @@ export const managementLabels={
  "Ürün tablosu sayfaları":{"en":"Product table pages","de":"Seiten der Produkttabelle"},
  "Bu mağazanın teslimat kapsamında listelenecek il bulunmuyor.":{"en":"No listed provinces are within this store’s delivery area.","de":"Keine der aufgeführten Provinzen liegt im Liefergebiet dieses Shops."},
  "Bekleyen faturaları ve sevk bekleyen siparişleri tek yerden takip edin.":{"en":"Track pending invoices and orders awaiting dispatch in one place.","de":"Offene Rechnungen und noch nicht versandte Bestellungen zentral verfolgen."},
- "Şehir Dışı Teslimatlar ve Şehir Dışı Ürünler için kullanılacak illeri seçin.":{"en":"Select provinces for out-of-city deliveries and products.","de":"Provinzen für auswärtige Lieferungen und Produkte auswählen."},
  "Tüm şehirlerin teslimatlarını göster":{"en":"Show deliveries for all cities","de":"Lieferungen aller Städte anzeigen"},
- "Şehir Dışı Teslimatlar listesine eklendi":{"en":"Added to out-of-city deliveries","de":"Zu den auswärtigen Lieferungen hinzugefügt"},
  "Görüntüle veya indir":{"en":"View or download","de":"Ansehen oder herunterladen"},
  "Seçili sevkiyat illerindeki siparişleri teslim alacak kişi, telefon, teslimat adresi, ürün ve adet bilgileriyle gösterir. Kullanıcı için ayrıca görüntüleme yetkisi verilir.":{"en":"Shows ordered products by delivery province with recipient, phone, address and quantity. Viewing access is granted separately per user.","de":"Zeigt bestellte Produkte nach Lieferprovinz mit Empfänger, Telefon, Anschrift und Menge. Die Ansichtsberechtigung wird je Benutzer vergeben."},
  "Belgeyi indir":{"en":"Download document","de":"Dokument herunterladen"},

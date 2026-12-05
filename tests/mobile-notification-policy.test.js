@@ -58,7 +58,7 @@ for(const mobile of [true,false])test(`Müşteri çözüm kaydı ve sayacı koru
  const toasts=[],surface=mobile?{__OMNIGO_ANDROID__:true}:{};
  const state={user:{id:2,role:'client'},company:1,notificationData:{through:{resolved:1}}};
  const data={items:[{type:'resolved',id:2,targetId:5}],through:{resolved:2},counts:{unread:1},totalUnread:1};
- const context=vm.createContext({i18nT,i18nText,i18nHtml,document:{createElement:()=>({}),head:{append(){}}},workspaceToken:()=>({company:1}),sameWorkspace:()=>true,selectedNotificationCategory:()=> 'resolved',api:async()=>data,toast:message=>toasts.push(message),canInterruptWithNotification:type=>canInterruptWithNotification(type,surface),state});
+ const context=vm.createContext({i18nT,i18nText,i18nHtml,document:{createElement:()=>({}),head:{append(){}}},workspaceToken:()=>({company:1}),sameWorkspace:()=>true,selectedNotificationCategory:()=> 'resolved',notificationFeedCategory:(_state,category)=>category,api:async()=>data,toast:message=>toasts.push(message),canInterruptWithNotification:type=>canInterruptWithNotification(type,surface),state});
  vm.runInContext(feedSource,context);await vm.runInContext('loadNotifications(state)',context);
  assert.equal(state.notificationData,data);assert.equal(state.notificationData.totalUnread,1);assert.equal(toasts.length,1);
 });

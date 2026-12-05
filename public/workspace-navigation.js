@@ -1,10 +1,9 @@
 import {t as i18nT,text as i18nText,html as i18nHtml,currentLocale} from './i18n.js';
 import {menuDescriptions} from './menu-descriptions.js';
 import {esc,icon} from './ui.js';
-import {orderedNavigation} from './navigation-order.js';
 import {customerPageNames} from './customer-modules.js';
 import {mountWorkspaceSiteLink} from './workspace-site-link.js';
-import {fixedAdminWorkspaceGroups,workspaceFocusGroups} from './workspace-focus-model.js';
+import {fixedAdminWorkspaceGroups} from './workspace-focus-model.js';
 import {adminWorkspaceMenuAvailable} from './admin-hidden-menus.js';
 import {bindMobileWorkspaceMenu,mobileMenuQuery} from './workspace-mobile-menu.js';
 import {customerOverviewKeys,customerOverviewMenu} from './customer-overview-menu.js';
@@ -16,11 +15,8 @@ import {bindWorkspaceMenuColumns} from './workspace-menu-columns.js';
 import {mountWorkspaceStoreSelector} from './workspace-store-selector.js';
 import {customerWorkspaceGroups} from './customer-workspace-standard.js';
 
-import {marketplaceStockGroupPages} from './marketplace-stock-pilot.js';
-import {isCustomPageView,customPageGroup,customPageForView} from './custom-page-navigation.js';
 
 export const clientPages=Object.freeze(['inventory','overview',...customerOverviewKeys,'fileCenter','storefront','financeProfitability','orders','returns','channels','analytics','tasks','payments','deliveries','cityProducts','shipments','shipmentInvoices','reports','support','customPages']);
-const sharedCaptions=new Set(['overview','returns','shipments','analytics','tasks','payments','support']);
 let navigationBinding;
 const mountedNavigation=new WeakMap();
 
@@ -52,28 +48,27 @@ export function workspaceNavigation(names,state,hasCompany=false){
  const admin=state.user?.role==='admin',client=state.user?.role==='client';
  if(!admin&&!client)return '';
  const accountingMenu=client&&state.data?.workspaceAccess?.storeRole==='accounting_logistics';
- const entries=admin?[]:Object.entries(orderedNavigation(customerPageNames(names,state),state.user)).filter(([id])=>(clientPages.includes(id)||isCustomPageView(id))&&(!state.demo||id!=='fileCenter'));
- const visiblePages=new Map(entries);
- const button=([id,name],slot,centered)=>{
-  const pageIcon=customerOverviewMenu[id]?.icon||financeReportPages[id]?.icon||(['cityProducts','marketplaceStocks','stockCards'].includes(id)?'inventory':['fileCenter','customPages'].includes(id)||isCustomPageView(id)?'reports':['customers','storefront'].includes(id)?'store':id);
+ const visiblePages=admin?{}:customerPageNames(names,state);
+ if(state.demo)delete visiblePages.fileCenter;
+ const button=(id,slot,centered)=>{
+  const pageIcon=customerOverviewMenu[id]?.icon||financeReportPages[id]?.icon||(['cityProducts','stockCards'].includes(id)?'inventory':id);
   const disabled=admin&&!adminWorkspaceMenuAvailable(state,id);
   const active=state.view===id&&!disabled;
-  const label=admin||sharedCaptions.has(id)?i18nT(workspaceMenuDefaultLabel(id)):name;
+  const label=i18nT(workspaceMenuDefaultLabel(id));
   const count=id==='returns'&&!disabled?pendingCount(state.data?.marketplaceRequestsPending):0;
   const questions=id==='inbox'&&!disabled?pendingCount(state.data?.marketplaceQuestionsPending):0;
   const badge=id==='inbox'
    ?i18nHtml`<span data-question-count ${questions?'':'hidden'} aria-label="${esc(questionCountLabel(questions))}">${questions?questions.toLocaleString(currentLocale()):''}</span>`
    :id==='returns'?i18nHtml`<span data-request-count ${count?'':'hidden'} aria-label="${esc(i18nText`${count} bekleyen talep`)}">${count||''}</span>`:'';
-  return i18nHtml`<button type="button" data-nav="${id}" data-menu-row="${slot.row}" data-menu-row-span="${slot.rowSpan}" data-menu-column="${slot.column}" data-menu-span="${slot.span}" ${centered?'data-menu-centered':''} class="workspace-menu-link${active?' active':''}" ${active?'aria-current="page"':''} ${disabled?'disabled':''} ${count?'data-request-pending="true"':''}><span class="workspace-menu-icon">${icon(pageIcon)}</span><span class="menu-copy">${admin?fixedCaption(label):workspaceMenuLabelMarkup(state,id,label)}<small>${esc(i18nT(customPageForView(state,id)?.summary||menuDescriptions[id]||''))}</small></span>${badge}</button>`;
+  return i18nHtml`<button type="button" data-nav="${id}" data-menu-row="${slot.row}" data-menu-row-span="${slot.rowSpan}" data-menu-column="${slot.column}" data-menu-span="${slot.span}" ${centered?'data-menu-centered':''} class="workspace-menu-link${active?' active':''}" ${active?'aria-current="page"':''} ${disabled?'disabled':''} ${count?'data-request-pending="true"':''}><span class="workspace-menu-icon">${icon(pageIcon)}</span><span class="menu-copy">${admin?fixedCaption(label):workspaceMenuLabelMarkup(state,id,label)}<small>${esc(i18nT(menuDescriptions[id]||''))}</small></span>${badge}</button>`;
  };
- const groups=(admin?fixedAdminWorkspaceGroups:customerWorkspaceGroups(state,workspaceFocusGroups)).map(group=>{
-  const customIds=entries.filter(([id])=>customPageGroup(id)===group.id).map(([id])=>id);
-  const groupEntries=admin?group.pages.map(id=>[id]):[...marketplaceStockGroupPages(group,state),...customIds].filter(id=>visiblePages.has(id)).map(id=>[id,visiblePages.get(id)]);
+ const groups=(admin?fixedAdminWorkspaceGroups:customerWorkspaceGroups).map(group=>{
+  const groupEntries=group.pages.filter(id=>admin||Object.hasOwn(visiblePages,id));
   if(!groupEntries.length)return '';
   const layout=workspaceMenuLayout(groupEntries.length);
-  const financeTrio=group.id==='finance'&&groupEntries.map(([id])=>id).join(',')==='financeProfitability,analytics,payments';
+  const financeTrio=group.id==='finance'&&groupEntries.join(',')==='financeProfitability,analytics,payments';
   const links=groupEntries.map((entry,index)=>{
-   const slot=financeTrio&&entry[0]==='payments'?{...layout.slots[index],column:1,span:layout.units}:layout.slots[index];
+   const slot=financeTrio&&entry==='payments'?{...layout.slots[index],column:1,span:layout.units}:layout.slots[index];
    return button(entry,slot,groupEntries.length===1||groupEntries.length===3&&index===2);
   });
   const label=icon(group.icon)+(admin?fixedCaption(i18nT(group.label)):workspaceMenuLabelMarkup(state,'group.'+group.id,i18nT(group.label)));

@@ -30,7 +30,7 @@ export async function buildShipmentWorkbook(data,{title,scope}){
  // Column defaults also style newly entered rows without an Excel Table or macros.
  const formats=shipmentWorkbookColumns.map(([key])=>key==='invoiceCents'?workbookFormats.money:key==='quantity'?workbookFormats.integer:key==='orderedAt'?workbookFormats.dateTime:workbookFormats.text);
  configureTableSheet(sheet,widths,{form:true,company:exportCompanyName(data.company),formats,rightAligned:[7,8]});
- tableHeading(sheet,{title:i18nT('Şehir Dışı Sevkiyatlar'),context:title,note:i18nText`${summaryText(shipmentSummary(data))} · ${scope} · ${data.items.length} kayıt${data.summary?.unmatchedRows?i18nText` · Sipariş numarası olmayan ${data.summary.unmatchedRows} satır ayrı sayıldı.`:''}`,columns:widths.length,brand:exportCompanyName(data.company),logo:await companyExportLogo(data.company)});
+ tableHeading(sheet,{title:i18nT('Sevkiyatlar'),context:title,note:i18nText`${summaryText(shipmentSummary(data))} · ${scope} · ${data.items.length} kayıt${data.summary?.unmatchedRows?i18nText` · Sipariş numarası olmayan ${data.summary.unmatchedRows} satır ayrı sayıldı.`:''}`,columns:widths.length,brand:exportCompanyName(data.company),logo:await companyExportLogo(data.company)});
  sheet.getRow(7).values=shipmentWorkbookColumns.map(([,label])=>label);styleHeader(sheet.getRow(7),widths.length);
  for(const item of data.items){
   const row=sheet.addRow(shipmentWorkbookColumns.map(([key])=>cellValue(item,key)));

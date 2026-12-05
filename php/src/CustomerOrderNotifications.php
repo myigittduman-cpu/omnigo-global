@@ -11,9 +11,9 @@ final class CustomerOrderNotifications
     public const SHIPMENT_CANCELLED='client_shipment_cancelled';
 
     private const EVENTS=[
-        self::DELIVERY_ADDED=>['deliveryAdded','deliveries','Şehir Dışı Teslimatlar listesine yeni sipariş eklendi'],
-        self::DELIVERY_CANCELLED=>['deliveryCancelled','deliveries','İptal edilen sipariş Şehir Dışı Teslimatlar listesinden çıkarıldı'],
-        self::SHIPMENT_ADDED=>['shipmentAdded','shipments','Şehir Dışı Sevkiyat tablosuna yeni sipariş eklendi'],
+        self::DELIVERY_ADDED=>['deliveryAdded','deliveries','Teslimatlar listesine yeni sipariş eklendi'],
+        self::DELIVERY_CANCELLED=>['deliveryCancelled','deliveries','İptal edilen sipariş Teslimatlar listesinden çıkarıldı'],
+        self::SHIPMENT_ADDED=>['shipmentAdded','shipments','Sevkiyatlar tablosuna yeni sipariş eklendi'],
         self::SHIPMENT_CANCELLED=>['shipmentCancelled','shipments','İptal edilen sipariş satırı aktif sevkiyattan çıkarıldı'],
     ];
     public const DEFAULTS=['deliveryAdded'=>false,'deliveryCancelled'=>false,'shipmentAdded'=>false,'shipmentCancelled'=>false];

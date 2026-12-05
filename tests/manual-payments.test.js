@@ -18,9 +18,9 @@ test('Müşteri kalemleri okur; düzenleme düğmesi yalnız yöneticiye görün
  const html=paymentDetailSections(p);assert.match(html,/%12,5/);assert.doesNotMatch(html,/<script>/);assert.match(html,/₺0,00/);
 });
 test('Teslimat bildirimi müşteri adıyla başlar; isim HTML olarak çalışmaz',()=>{
- assert.equal(operationNotificationLabel({events:['delivery_added'],buyerName:'Ayşe Yılmaz'}),'Ayşe Yılmaz siparişi Şehir Dışı Teslimatlar listesine eklendi');
+ assert.equal(operationNotificationLabel({events:['delivery_added'],buyerName:'Ayşe Yılmaz'}),'Ayşe Yılmaz siparişi Teslimatlar listesine eklendi');
  assert.match(operationNotificationLabel({events:['delivery_added'],buyerName:'<img src=x>'}),/^&lt;img/);
- assert.equal(operationNotificationLabel({events:['delivery_added']}),'Şehir Dışı Teslimatlar listesine eklendi');
+ assert.equal(operationNotificationLabel({events:['delivery_added']}),'Teslimatlar listesine eklendi');
 });
 
 test('İptal bildirimi liste ve ayrıntıda müşteri adıyla görünür',()=>{assert.equal(operationNotificationLabel({events:['cancelled'],buyerName:'Ayşe Yılmaz'}),'Ayşe Yılmaz siparişi iptal edildi');assert.match(operationNotificationLabel({events:['cancelled'],buyerName:'<script>'}),/^&lt;script&gt;/);});

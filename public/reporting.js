@@ -27,7 +27,7 @@ import {openUpcomingPaymentReceipt} from './upcoming-payment-receipt.js';
 import {manualPaymentForm} from './payment-form.js';
 import {reviewUpcomingPayout} from './upcoming-payout-review.js';
 import {openUpcomingPeriodPicker,upcomingPayments} from './upcoming-payments.js';
-import {healthShell,healthResult} from './connection-health.js';
+import {healthShell,healthResult,selectHealthSection} from './connection-health.js';
 import {bindHealthActions} from './connection-health-actions.js';
 import {recordForm} from './forms.js';
 import {openPaymentDay} from './payment-day-dialog.js';
@@ -128,7 +128,7 @@ export function bindReporting(app,state,{navigate}={}){
    const target=root.querySelector('.health-result');
    target.dataset.reportHasContent='true';
    const expanded=new Set([...target.querySelectorAll('[data-health-detail][open]')].map(el=>el.dataset.healthDetail));
-   if(paintContent(target,healthResult(report)))for(const el of target.querySelectorAll('[data-health-detail]'))el.open=expanded.has(el.dataset.healthDetail);
+   if(paintContent(target,healthResult(report,'',{admin:state.user.role==='admin',section:root.dataset.healthSection})))for(const el of target.querySelectorAll('[data-health-detail]'))el.open=expanded.has(el.dataset.healthDetail);
   }
  };
  async function refresh(manual=false,selectedPeriod=upcomingPeriod){
@@ -248,6 +248,8 @@ export function bindReporting(app,state,{navigate}={}){
   return commerce;
  }});
  const handleAction=async event=>{
+  const healthSection=event.target.closest('[data-health-section-button]');
+  if(healthSection&&valid()){selectHealthSection(root,healthSection.dataset.healthSectionButton);return;}
   if(changingPaymentChannel||changingPaymentPeriod)return;
   if(event.target.closest('[data-paid-payments],[data-pending-payments]')&&view==='payments'&&report&&!busy){
    received.openNotice(event.target.closest('[data-pending-payments]')?'reported':'received');return;

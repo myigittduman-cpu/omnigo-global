@@ -28,7 +28,7 @@ final class UserNotificationMail
                     // Document uploads already have one durable operation-mail event.
                     if(($data['operation']??'')==='document')continue;
                     $detail=(new ShipmentChangeNotifications($this->db,$this->cipher))->detail($id,(int)$data['auditId']);
-                    $action='Şehir Dışı Sevkiyat kaydını '.match($detail['operation']??''){'create'=>'oluşturdu','delete'=>'kaldırdı','restore'=>'geri aldı','status'=>'durumunu değiştirdi',default=>'güncelledi'};
+                    $action='Sevkiyatlar ekranındaki kaydı '.match($detail['operation']??''){'create'=>'oluşturdu','delete'=>'kaldırdı','restore'=>'geri aldı','status'=>'durumunu değiştirdi',default=>'güncelledi'};
                 }else{$detail=$data;$action=UserChangeNotifications::presentation($data)['title'];}
                 if($mail->enqueueUserActivity('user-notification-'.$cursor,['events'=>['user_change'],'company'=>$company['name'],'companyId'=>$id,'provider'=>$row['provider'],'detectedAt'=>$row['created'],'actorName'=>$detail['actorName']??'Müşteri kullanıcısı','action'=>$action,'rowId'=>$detail['rowId']??null,'targetId'=>$detail['targetId']??null]))$count++;
             }

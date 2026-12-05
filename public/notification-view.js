@@ -4,7 +4,7 @@ import {shipmentNotificationLabel} from './shipment-notification.js';
 import {notificationTime} from './notification-time.js';
 import {esc,icon,money} from './ui.js';
 import {marketplaceLogo} from './marketplace-branding.js';
-import {notificationCategoryLabel,availableNotificationCategories,selectedNotificationCategory,categoryForNotification} from './notification-category.js';
+import {notificationCategoryLabel,availableNotificationCategories,selectedNotificationCategory,categoryForNotification,notificationFeedCategory} from './notification-category.js';
 import {cancellationNotice} from './customer-order-notifications.js';
 
 const providers={koctas:['Koçtaş','koctas.png',"Koçtaş’tan"],hepsiburada:['Hepsiburada','hepsiburada.png',"Hepsiburada’dan"],n11:['n11','n11.jpg',"n11’den"],pazarama:['Pazarama','pazarama.webp',"Pazarama’dan"],idefix:['idefix','idefix.png',"idefix’ten"],pttavm:['PTT AVM','pttavm-official-09118.svg',"PTT AVM’den"],trendyol:['Trendyol','trendyol-provided-09144.webp',"Trendyol’dan"]};
@@ -28,7 +28,7 @@ export function notificationList(data,error='',filter='all',category='all',showC
 export function notificationControls(state){
  const counts=state.notificationData?.counts,busy=state.notificationBusy?'disabled':'';
  const category=selectedNotificationCategory(state);
- const categories=availableNotificationCategories(state).map(id=>{const count=state.notificationData?.categoryCounts?.[id]?.unread||0;return i18nHtml`<button type="button" data-notification-category="${id}" aria-pressed="${id===category}" ${busy}><span>${notificationCategoryLabel(state,id)}</span>${count?i18nHtml`<strong aria-label="${count} okunmamış">${count}</strong>`:''}</button>`;}).join('');
+ const categories=availableNotificationCategories(state).map(id=>{const count=state.notificationData?.categoryCounts?.[notificationFeedCategory(state,id)]?.unread||0;return i18nHtml`<button type="button" data-notification-category="${id}" aria-pressed="${id===category}" ${busy}><span>${notificationCategoryLabel(state,id)}</span>${count?i18nHtml`<strong aria-label="${count} okunmamış">${count>99?'99+':count}</strong>`:''}</button>`;}).join('');
  const confirm=state.notificationConfirmDelete?i18nHtml`<div class="notification-confirm"><p>${i18nT('Bu bölümdeki bildirimler listeden kaldırılacak. Kaynak kayıtlar korunur.')}</p><div><button type="button" data-notification-action="confirm-delete" ${busy}>Bildirimleri sil</button><button type="button" data-notification-action="cancel-delete" ${busy}>Vazgeç</button></div></div>`:'';
  return i18nHtml`<div class="notification-categories" role="group" aria-label="Bildirim kategorisi">${categories}</div><div class="notification-actions"><button type="button" data-notification-action="delete" ${busy||!counts?.all||state.notificationError?'disabled':''}>Bu bölümü temizle</button></div>${confirm}${state.notificationActionError?i18nHtml('<p class="notification-state" role="alert">İşlem tamamlanamadı. Tekrar deneyin.</p>'):''}`;
 }

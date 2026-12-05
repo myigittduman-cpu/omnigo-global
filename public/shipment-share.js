@@ -17,7 +17,7 @@ export function bindShipmentShare({model,company,current,endpoint,onFileReady}){
   if(!button.hasAttribute('data-shipment-share'))return false;
   if(!model.canShare)return true;
   const title=`${model.city==='all'?i18nT('Tüm şehirler'):model.city} · ${model.provider==='all'?i18nT('Tüm pazaryerleri'):model.provider} · ${model.month}`;
-  const dialog=openDialog(i18nText`${exportCompanyName(company?.())} · Şehir dışı sevkiyat listesini paylaş`,i18nHtml`<div class="shipment-document-options" data-shipment-share-content><p>${esc(title)}</p>${documentShareControls()}</div>`);
+  const dialog=openDialog(i18nText`${exportCompanyName(company?.())} · Sevkiyat listesini paylaş`,i18nHtml`<div class="shipment-document-options" data-shipment-share-content><p>${esc(title)}</p>${documentShareControls()}</div>`);
   const content=dialog.querySelector('[data-shipment-share-content]'),alive=()=>current()&&dialog.open&&content.isConnected;
   const exportUrl=endpoint('export'),selection={query:model.query,filters:{...model.filters}};let snapshotPromise;
   bindDocumentShare(content,{current:alive,sharePdfOnOpen:true,createFile:async type=>{

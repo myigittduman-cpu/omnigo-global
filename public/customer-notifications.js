@@ -33,7 +33,7 @@ const groups=[
  ['İptal & İade Talepleri',['returns']],
  ['Stok Yönetimi',['stock','stockDepleted','stockRestocked','stockAdjusted','stockPurchasePrice']],
  ['Faturalar',['documents']],
- ['Şehir Dışı Sevkiyat ve Teslimatlar',['transfer','shipment','shipmentAdded','deliveryAdded']],
+ ['Sevkiyatlar ve Teslimatlar',['transfer','shipment','shipmentAdded','deliveryAdded']],
  ['Hakedişlerim',['payments']],
  ['Destek ve kullanıcı işlemleri',['support','users']],
 ];

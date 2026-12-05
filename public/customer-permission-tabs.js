@@ -7,7 +7,7 @@ const definitions=[
  ['sections','Kullanıcı Yetkileri','store','Mağaza erişimini, kullanıcı rollerini ve kişiye özel izinleri düzenleyin.'],
  ['defaults','Rol Varsayılanları','tasks'],
  ['inventory','Stok modeli','inventory','Bu mağazada kullanılacak stok modelini seçin.'],
- ['cities','Teslimat şehirleri','shipments','Şehir Dışı Teslimatlar ve Şehir Dışı Ürünler için kullanılacak illeri seçin.'],
+ ['cities','Teslimat şehirleri','shipments','Teslimatlar ve Şehir Dışı Ürünler için kullanılacak illeri seçin.'],
  ['notifications','Bildirimler','notifications','Bu mağazanın kullanıcılarına gösterilecek bildirim türlerini belirleyin.'],
  ['scope','Çalışma kapsamı','channels','Mağazada kullanılacak canlı aktarım ekranlarını ve manuel işlemleri seçin.'],
 ];

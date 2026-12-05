@@ -7,7 +7,7 @@ final class OperationalMailMessage
     public static function format(array $event): array
     {
         if(ReconciliationPresentation::isEvent($event))return ReconciliationPresentation::mail($event);
-        $labels=['new_order'=>'Yeni sipariş geldi','delivery_added'=>'Şehir Dışı Teslimatlar listesine eklendi','shipment_added'=>'Şehir Dışı Sevkiyat tablosuna eklendi','cancelled'=>'Sipariş iptal edildi','cancellation_requested'=>'Sipariş için iptal talebi geldi','user_change'=>'Müşteri işlemi','document_uploaded'=>'Müşteri belge yükledi','notification_test'=>'Bildirim e-postası testi'];
+        $labels=['new_order'=>'Yeni sipariş geldi','delivery_added'=>'Teslimatlar listesine eklendi','shipment_added'=>'Sevkiyatlar tablosuna eklendi','cancelled'=>'Sipariş iptal edildi','cancellation_requested'=>'Sipariş için iptal talebi geldi','user_change'=>'Müşteri işlemi','document_uploaded'=>'Müşteri belge yükledi','notification_test'=>'Bildirim e-postası testi'];
         $labels['return_updated']=($event['isNewReturn']??false)===true?'Yeni iade talebi geldi':'İade talebinin durumu güncellendi';
         $events=array_values(array_intersect($event['events']??[],array_keys($labels)));
         $labels['delivery_added']=DeliveryNotificationName::title($event);

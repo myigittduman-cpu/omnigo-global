@@ -109,11 +109,6 @@ body .payment-breakdown-table .payment-breakdown-amount{text-align:right;white-s
 .commerce-health-logo{display:inline-flex;align-items:center;justify-content:center;flex:0 0 102px;min-height:44px;padding:5px 6px;border-radius:7px;background:#fff}
 .commerce-health-logo[data-provider="parasut"]{background:#1b2635;border:1px solid var(--control-border,#c7aa725a)}
 .commerce-health-logo img{display:block;max-width:100%;object-fit:contain}
-body .reporting .health-grid>.commerce-health-card{display:flex;flex-direction:column;gap:10px}
-.reporting .health-grid>.commerce-health-card>.health-services{margin:0;align-self:stretch}
-.reporting .health-grid>.commerce-health-card>.health-card-actions{margin-top:auto}
-.commerce-health-card .commerce-health-heading{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;grid-column:1/-1}
-.commerce-health-card li>small{display:block;color:var(--muted,#aeb9c9)}
 .health-marketplace-heading .channel-identity>strong {font-size:inherit;overflow-wrap:anywhere}
 .analysis-period {display:flex;flex-wrap:wrap;align-items:stretch;gap:8px;margin-block:16px 6px;min-width:0}
 .workspace .analysis-period>.btn {
@@ -236,6 +231,19 @@ summary.health-detail-heading::before{content:"";flex:none;width:24px;height:24p
  .reporting .health-grid>.health-card>.health-card-actions{grid-row:9}
 }
 body .reporting[data-reporting=connections] .health-grid {grid-auto-rows:max-content;align-content:start}
+.reporting .health-section-picker {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-block:12px}
+.reporting .health-section-picker>.btn {min-block-size:62px;white-space:normal}
+body .reporting .health-section-picker>.btn[aria-pressed=true] {border-color:var(--gold,#d7b873)!important;box-shadow:inset 3px 0 var(--gold,#d7b873)!important;background:color-mix(in srgb,var(--gold,#d7b873) 15%,var(--surface,#1d2838))!important}
+body .reporting[data-reporting=connections] .health-provider-grid {grid-template-columns:repeat(auto-fill,minmax(min(100%,310px),1fr))}
+.reporting .health-provider-grid>.health-card {
+ display:grid;grid-row:auto;grid-template-rows:minmax(0,1fr) auto;gap:0;
+ block-size:36rem;min-inline-size:0;box-sizing:border-box;
+}
+.reporting .health-provider-grid>.health-card>.health-card-actions {grid-row:2}
+.health-card-body {min-width:0;min-height:0;overflow:auto;scrollbar-gutter:stable;overscroll-behavior:contain}
+.health-card-body .health-marketplace-heading {min-block-size:65px;display:flex;align-items:center}
+@media(max-width:620px){.reporting .health-section-picker{gap:6px}.reporting .health-section-picker>.btn{padding-inline:6px;font-size:12px}}
+
 .reporting .health-card-actions{display:flex;flex-wrap:wrap;align-items:center;gap:10px;padding-top:12px;min-width:0}
 .reporting .health-card-actions>.btn{min-width:0;max-width:100%;white-space:normal;overflow-wrap:anywhere}
 

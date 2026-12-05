@@ -211,7 +211,7 @@ html body :is(.report-downloads,.shipment-file-actions,.delivery-selection-actio
  max-inline-size:100%;
 }
 html body .report-downloads > .document-output-actions {flex:0 1 auto!important;max-inline-size:100%!important}
-html body .file-center-actions > .document-output-actions {order:1}
+html body .file-center-actions > .file-center-outputs {order:1}
 html body .table-page-outputs:not([hidden]) {inline-size:100%}
 @media screen{
  html body #app [data-reporting="shipmentInvoices"] .shipment-tracking-search .shipment-search-controls{
@@ -273,6 +273,7 @@ body table > thead[data-portal-table-head] > tr > th {top:auto}
 #app [data-reporting="shipmentInvoices"] .shipment-tracking-table .shipment-product-code-line>.shipment-product-quantity {grid-column:2}
 #app [data-reporting="shipmentInvoices"] .shipment-tracking-table .shipment-product-code-line>.shipment-product-name {grid-column:3}
 .table-page-outputs {display:flex;flex-wrap:wrap;gap:8px;margin-block:0 12px}
+.table-page-outputs[data-output-unavailable]{visibility:hidden}
 @media print {
  .table-page-outputs {display:none!important}
  body table > thead[data-portal-table-head] {position:static;transform:none}

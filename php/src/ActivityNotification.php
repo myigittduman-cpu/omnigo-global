@@ -34,7 +34,7 @@ final class ActivityNotification
             $subject=$name===''?'Fatura':$name.' faturası';
             return $subject.($uploader===''?'':' '.$uploader.' tarafından').' sisteme yüklendi';
         }
-        return $actor.', şehir dışı sevkiyat listesinde '.match($detail['operation']??''){'create'=>'bir ekleme yaptı','delete','undo'=>'bir kaydı kaldırdı','restore'=>'bir kaydı geri aldı','status'=>'sipariş durumunu güncelledi',default=>'bir kaydı düzenledi'}.'.';
+        return $actor.', Sevkiyatlar listesinde '.match($detail['operation']??''){'create'=>'bir ekleme yaptı','delete','undo'=>'bir kaydı kaldırdı','restore'=>'bir kaydı geri aldı','status'=>'sipariş durumunu güncelledi',default=>'bir kaydı düzenledi'}.'.';
     }
     public static function key(array $detail): string
     {

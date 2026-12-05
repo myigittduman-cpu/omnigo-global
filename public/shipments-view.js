@@ -28,7 +28,7 @@ export const shipmentProviders=[['all','Tüm şehirler'],['Hepsiburada','Hepsibu
 export const shipmentMonths=availableShipmentMonths();
 export const shipmentColumns=labelRows([['rowStatus','İşlemler'],['orderedAt','Sipariş Tarihi ve Saati'],['customerName','Müşteri Adı'],['recipientName','Alıcı Adı'],['phone','Tel No'],['deliveryAddress','Teslimat Adresi'],['province','İl'],['district','İlçe'],['productName','Ürün Adı'],['invoiceCents','Fatura Tutarı'],['quantity','Adet'],['invoiceName','Fatura Adı'],['invoiceAddress','Fatura Adresi'],['recipientEmail','Alıcı Mail'],['customerType','Müşteri Tipi']]);
 export const shipmentDisplayColumns=(layout=shipmentTableLayout,productMode='skuQuantity')=>layout==='invoice'?shipmentInvoiceColumnsFor(productMode):isGroupedShipmentLayout(layout)?shipmentGroupedColumns:shipmentColumns;
-export const shipmentsContent=()=>i18nHtml('<section class="shipment-workspace" data-shipments aria-label="Şehir dışı sevkiyatlar"></section>');
+export const shipmentsContent=()=>i18nHtml('<section class="shipment-workspace" data-shipments aria-label="Sevkiyatlar"></section>');
 export function shipmentPagination(data,busy=false){
  if(!data||data.total<=data.pageSize)return '';
  const total=Math.ceil(data.total/data.pageSize),current=data.page+1;

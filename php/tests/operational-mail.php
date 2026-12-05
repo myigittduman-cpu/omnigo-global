@@ -16,7 +16,7 @@ $save($map($raw));check($count()===1,'Yeni sipariş ve iki aktarım bir bilgilen
 check($events->enqueue(new MailQueue($db,['mail'=>['enabled'=>false]]))===0&&$count()===1,'Posta kapalıyken olay kaybolmaz');
 check($events->enqueue($mail)===1&&$events->enqueue($mail)===0,'Yeniden kuyruğa alma çoğaltmaz');
 $sent=[];$transport=function($to,$subject,$body)use(&$sent){$sent[]=[$to,$subject,$body];return true;};
-$mail->runOne($transport);check(str_contains($sent[0][2],'Yeni sipariş geldi')&&str_contains($sent[0][2],'Örnek siparişi Şehir Dışı Teslimatlar listesine eklendi')&&str_contains($sent[0][2],'Şehir Dışı Sevkiyat'),'Üç ekranın tamamlanan aktarımı ve alıcı adı açıklanır');
+$mail->runOne($transport);check(str_contains($sent[0][2],'Yeni sipariş geldi')&&str_contains($sent[0][2],'Örnek siparişi Teslimatlar listesine eklendi')&&str_contains($sent[0][2],'Sevkiyatlar'),'Üç ekranın tamamlanan aktarımı ve alıcı adı açıklanır');
 $cancel=$raw;$cancel['shipmentPackageStatus']='Cancelled';$save($map($cancel));$save($map($cancel));check($count()===2,'İptal bir kez bildirilir');check($repo->listing(1,'Ankara','n11','all',0)['items']===[],'İptal teslimattan çıkar');
 $events->enqueue($mail);$mail->runOne(fn()=>false);check($db->one("SELECT state FROM mail_outbox WHERE state='pending'")!==null,'Geçici SMTP hatası tekrar denenir');$db->run("UPDATE mail_outbox SET next_run=0 WHERE state='pending'");$mail->runOne($transport);check(str_contains($sent[1][1],'Örnek siparişi iptal edildi'),'İptal e-posta başlığı alıcı adını içerir');
 $old=$raw;$old['id']=2;$old['orderNumber']='OLD';$old['packageHistories'][0]['createdDate']=(time()-86400)*1000;$save($map($old));check($count()===2,'Tarihsel ilk aktarım bildirim yağmuru oluşturmaz');

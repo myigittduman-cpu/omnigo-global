@@ -1,6 +1,8 @@
 import {choosePermissionStore,permissionStoreSelector,bindPermissionStore} from './customer-permission-store.js';
 import {confirmAction,confirmMutation} from './action-confirmation.js';
 import {permissionDefaults} from './permission-user-application.js';
+import {bindPermissionDirectory,permissionDirectoryShell} from './permission-user-directory.js';
+import {isFixedLogisticsMenuLabel,workspaceMenuLabelText} from './workspace-menu-labels.js';
 import {bindPermissionTabs} from './customer-permission-tabs.js';
 import {permissionManagementPanels} from './customer-permission-management.js';
 import {loadPermissionDialog} from './customer-permission-dialog.js';
@@ -23,14 +25,15 @@ import {ensureMarketplaceAccess,finishAccessCover} from './marketplace-access.js
 import {sectionAllowsRole} from './customer-section-audience.js';
 import {onboardingOptions,selectedOnboardingOptions} from './customer-onboarding-options.js';
 
-function permissionForm(companies,companyId,configuration){
+function permissionForm(companies,companyId,configuration,{directory,personalOnly}){
  const scope=configuration.setupOptions==null?'':html`<div class="form-grid" data-permission-work-scope>${onboardingOptions(configuration)}</div>`;
  return html`${permissionStoreSelector(companies,companyId)}
-  <form class="permission-form">
+  <form class="permission-form" ${personalOnly?'data-cross-store-permission':''}>
    <div data-permission-overview>
-    <details class="permission-sections"><summary>Mağaza erişimi</summary><div data-permission-sections></div></details>
+    <section class="permission-sections"><h4>Mağaza erişimi</h4><div data-permission-sections></div></section>
     <section class="permission-accounts" aria-labelledby="permission-accounts-title">
-     <h4 id="permission-accounts-title">Mağaza kullanıcıları</h4>
+     <h4 id="permission-accounts-title">Kullanıcılar</h4>
+     ${directory?permissionDirectoryShell():''}
      <div data-permission-account-list></div>
     </section>
    </div>
@@ -57,7 +60,7 @@ function permissionChanges(configuration,baseline,roleResets=new Set()){
  return {...storeChanges,userChanges,roleChanges,roleResets:[...roleResets].map(Number),applyDefaultsToNewAccounts:usesStoreDefaultsForNewAccounts===true};
 }
 
-export async function customerPermissions(state,onSave,{selectedUser='',companyId=null,onBack=null,onAccountUpdated,setupReturn,screen=null,initialTab='accounts'}={}){
+export async function customerPermissions(state,onSave,{selectedUser='',companyId=null,onBack=null,onAccountUpdated,setupReturn,screen=null,initialTab='accounts',directoryState={scope:'all',page:1,query:''},personalOnly=false,returnTo=null}={}){
  if(state.user?.role!=='admin')return;
  const openStore=id=>customerPermissions(state,onSave,{companyId:id,onAccountUpdated,screen,initialTab});
  if(!companyId)return choosePermissionStore(state,openStore);
@@ -66,7 +69,11 @@ export async function customerPermissions(state,onSave,{selectedUser='',companyI
  const token=workspaceToken(state),endpoint='/management/permissions?company='+Number(companyId);
  try{
   if(!await ensureMarketplaceAccess(state,company)||!sameWorkspace(state,token))return;
-  const loaded=await loadPermissionDialog(()=>api(endpoint),()=>state.user?.role==='admin'&&sameWorkspace(state,token),screen);
+  const loaded=await loadPermissionDialog(async()=>{
+   const result=await api(endpoint);
+   if(personalOnly&&!result.users.some(account=>String(account.id)===String(selectedUser)))throw new Error(t('Kullanıcı artık bu mağazaya bağlı değil.'));
+   return result;
+  },()=>state.user?.role==='admin'&&sameWorkspace(state,token),screen);
   if(!loaded)return;
   const {data}=loaded;
   const accounts=new Map(data.users.map(account=>[String(account.id),account]));
@@ -75,6 +82,8 @@ export async function customerPermissions(state,onSave,{selectedUser='',companyI
   let userId=accounts.has(String(selectedUser))?String(selectedUser):'',busy=false,pending=null,dialog,form,management,changed=false;
   const roleResets=new Set();
   const selectedRecipients={admin:'',client:''};
+  const directory=!setupReturn&&!personalOnly;
+  let loadDirectory,movingToUser=false;
   const paintNotifications=()=>{
    form.querySelector('[data-notification-settings]').innerHTML=customerNotificationSettings(configuration,{accounts:data.notificationAccounts,selected:selectedRecipients});
   };
@@ -95,7 +104,7 @@ export async function customerPermissions(state,onSave,{selectedUser='',companyI
    dispose(){window.removeEventListener('beforeunload',unload);captionEvents.abort();management?.unmount();},
    canLeave:()=>management?.canLeave()??canLeaveStore(),
   };
-  dialog=loaded.mount(permissionForm(setupReturn?[company]:state.companies,companyId,configuration),guard);
+  dialog=loaded.mount(permissionForm(personalOnly||setupReturn?[company]:state.companies,companyId,configuration,{directory,personalOnly}),guard);
   if(!dialog)return;
   form=dialog.querySelector('form');
   const back=form.querySelector('[data-permission-back]');
@@ -107,9 +116,11 @@ export async function customerPermissions(state,onSave,{selectedUser='',companyI
   const matrix=form.querySelector('[data-permission-matrix]');
   management=permissionManagementPanels(state,{companyId,dialog,current,blocked:()=>busy,canLeaveStore,reloadStore,
    onAccountUpdated,onUpdated:key=>{if(key==='accounts')changed=true;}});
-  bindPermissionStore(dialog,state,companyId,{blocked:()=>busy||management.switching(),onSelect:openStore});
+  if(personalOnly)dialog.querySelector('[data-permission-store]').disabled=true;
+  else bindPermissionStore(dialog,state,companyId,{blocked:()=>busy||management.switching(),onSelect:openStore});
   const tabs=bindPermissionTabs(form,{...management,onSelect(key,panel,ready){
    management.onSelect(key,panel,ready);
+   if(key==='sections')loadDirectory?.();
   }},selectedUser||onBack?'sections':initialTab);
   if(setupReturn)addDialogBack(dialog,setupReturn,'Müşteri Kurulumuna dön');
 
@@ -119,6 +130,24 @@ export async function customerPermissions(state,onSave,{selectedUser='',companyI
   const accessHeading=form.querySelector('#permission-panel-sections > .permission-panel-heading');
   accountList.innerHTML=permissionAccountList(data.users,configuration);
   let accountTable=accountList.querySelector('.permission-account-scroll');
+  if(directory)loadDirectory=bindPermissionDirectory(form.querySelector('.permission-accounts'),directoryState,{current,openAccount:async user=>{
+   const target=state.companies.find(item=>Number(item.id)===Number(user.companyId));
+   if(!target||!current())return;
+   try{
+    if(!await ensureMarketplaceAccess(state,target)||!current())return;
+    directoryState.focusId=Number(user.id);
+    directoryState.scrollTop=panels.scrollTop;
+    const reopen=()=>customerPermissions(state,onSave,{companyId,screen,initialTab:'sections',directoryState});
+    movingToUser=true;
+    await closeDialogThen(dialog,()=>{
+     directoryState.changed ||= changed;
+     return customerPermissions(state,()=>{directoryState.changed=true;},{
+      companyId:target.id,selectedUser:user.id,personalOnly:true,returnTo:reopen,screen:{onReturn:reopen},
+     });
+    });
+   }catch(error){if(current())toast(error.message);}
+   finally{movingToUser=false;finishAccessCover();}
+  }});
   let listPosition=null;
   async function reloadStore(){
    const next=await api(endpoint);
@@ -157,6 +186,7 @@ export async function customerPermissions(state,onSave,{selectedUser='',companyI
   }
   back.onclick=async()=>{
    if(busy||!current())return;
+   if(personalOnly&&returnTo){await closeDialogThen(dialog,returnTo);return;}
    if(onBack&&!listPosition){
     if(!await guard.canLeave()||!current())return;
     if(onBack()&&changed){changed=false;void onSave?.();}
@@ -184,7 +214,7 @@ export async function customerPermissions(state,onSave,{selectedUser='',companyI
     const names=response.targetEffective||{version:0,labels:{}};const labels=names.labels;
     if(data.menuLabels){if(id)data.menuLabels.users[id]=names;else data.menuLabels.store=names;}
     for(const caption of form.querySelectorAll('[data-workspace-menu-label]')){
-     const key=caption.dataset.workspaceMenuLabel;caption.textContent=Object.hasOwn(labels,key)?labels[key]:caption.dataset.workspaceMenuDefault;
+     const key=caption.dataset.workspaceMenuLabel;caption.textContent=isFixedLogisticsMenuLabel(key)?workspaceMenuLabelText(state,key):Object.hasOwn(labels,key)?labels[key]:caption.dataset.workspaceMenuDefault;
     }
    }catch{ /* A caption refresh must not alter grants or an unsaved form. */ }
   }
@@ -243,8 +273,11 @@ export async function customerPermissions(state,onSave,{selectedUser='',companyI
    const controls=[...form.querySelectorAll('button,input,select')].map(el=>[el,el.disabled]);
    controls.forEach(([el])=>el.disabled=true);
    try{
-    const outgoing=permissionChanges(configuration,JSON.parse(baseline),roleResets);
-    await confirmMutation(endpoint,'PUT',{targetName:company.name,notificationRules:!!(outgoing.notificationRecipients||outgoing.notificationAudiences)});
+    const changes=permissionChanges(configuration,JSON.parse(baseline),roleResets);
+    const {version,userChanges,roleChanges,roleResets:resets}=changes;
+    const outgoing=personalOnly?{version,userChanges,roleChanges,roleResets:resets}:changes;
+    const targetName=personalOnly?`${company.name} · ${accounts.get(userId).name}`:company.name;
+    await confirmMutation(endpoint,'PUT',{targetName,notificationRules:!!(outgoing.notificationRecipients||outgoing.notificationAudiences)});
     if(!current())return false;
     const result=await api(endpoint,'PUT',outgoing,{confirmed:true});
     if(!current())return false;
@@ -317,8 +350,9 @@ export async function customerPermissions(state,onSave,{selectedUser='',companyI
    if(button.hasAttribute('data-city-settings-all')){configuration.cities=[...turkeyCities];paint();}
    if(button.hasAttribute('data-city-settings-none')){configuration.cities=[];paint();}
   });
-  dialog.addEventListener('close',()=>{if(changed&&sameWorkspace(state,token))void onSave?.();},{once:true});
+  dialog.addEventListener('close',()=>{if(!movingToUser&&(changed||directoryState.changed)&&sameWorkspace(state,token))void onSave?.();},{once:true});
   paint();
+  if(initialTab==='sections')loadDirectory?.();
  }catch(error){if(sameWorkspace(state,token))toast(error.message);}finally{finishAccessCover();}
 }
 

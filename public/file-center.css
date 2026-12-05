@@ -3,9 +3,17 @@
  display:flex;align-items:center;flex-wrap:wrap;gap:8px;
 }
 .file-center-tabs {padding-bottom:12px;border-bottom:1px solid var(--control-border,#c7aa724c)}
-.file-center-tabs .btn[aria-pressed=true] {color:#f2daa4;border-color:#c7aa72;background:#c7aa721a}
+html body .file-center-tabs .btn[aria-pressed=true] {
+ color:var(--accent,#f2daa4)!important;border-color:var(--accent,#c7aa72)!important;
+ background:color-mix(in srgb,var(--accent,#c7aa72) 15%,var(--surface,#1c2431))!important;
+ box-shadow:inset 3px 0 var(--accent,#c7aa72)!important;
+}
 .file-center-toolbar {display:grid;grid-template-columns:minmax(0,1fr);gap:8px;margin-top:12px}
 .file-center [hidden] {display:none!important}
+.file-center [data-file-center-search][inert] {visibility:hidden}
+.file-center-outputs {min-width:0;margin-inline-start:auto}
+.file-center-outputs > .table-page-outputs {margin-block:0}
+.file-center-outputs [data-output-unavailable] {visibility:hidden}
 .file-center-toolbar input {width:min(280px,58vw);min-width:0;min-height:44px}
 .file-center-filters {min-width:0}
 .file-center-filters select {width:clamp(135px,12vw,184px);min-height:44px}

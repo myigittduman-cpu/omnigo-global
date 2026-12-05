@@ -1,5 +1,6 @@
 import {openDialog} from './ui.js';
 import {loadingState,contentError} from './content-state.js';
+import {paintContent} from './content-paint.js';
 import {sameWorkspace} from './workspace-context.js';
 const owners=new WeakMap();
 export const notificationDialogClass=type=>({order:'order-detail-dialog',operation:'event-notification-dialog',shipment:'shipment-notification-dialog',support:'support-detail-dialog',user:'support-detail-dialog',resolved:'support-detail-dialog'})[type];
@@ -15,7 +16,7 @@ export function notificationDetailShell(state,token,title,className='event-notif
  const onClose=()=>{if(!dialog.open){closed=true;owner.dispose();}};
  owner.dispose=()=>{abort.abort();dialog.removeEventListener('close',onClose);};
  dialog.addEventListener('close',onClose);
- return {dialog,body,signal:abort.signal,active,show(markup){if(active())body.innerHTML=markup;},title(value){if(active())dialog.querySelector('.dialog-head h2').textContent=value;},fail(error){if(active()&&error.name!=='AbortError')body.innerHTML=contentError(error.message);}};
+ return {dialog,body,signal:abort.signal,active,show(markup){if(active())paintContent(body,markup);},title(value){if(active())dialog.querySelector('.dialog-head h2').textContent=value;},fail(error){if(active()&&error.name!=='AbortError')paintContent(body,contentError(error.message));}};
 }
 
 export async function loadNotificationDetail(state,token,{title,className,request,render,titleFor,read}){

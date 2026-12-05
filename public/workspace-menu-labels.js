@@ -4,14 +4,13 @@ import {adminWorkspaceFocusGroups} from './workspace-focus-model.js';
 import {customerOverviewMenu} from './customer-overview-menu.js';
 import {financeReportPages} from './finance-report-pages.js';
 import {shipmentDocumentPages} from './shipment-document-pages.js';
-import {customerWorkspaceDefaultLabel} from './customer-workspace-standard.js';
 
 export const workspaceMenuLabelLimit=48;
 const defaultItems={
  overview:'Genel bakış',fileCenter:'Dosya Merkezi',tasks:'Çalışma takibi',
  channels:'Pazaryerlerim',orders:'Siparişler',inventory:'Stok Kartları',stockCards:'Stok Kartları',analytics:'Analiz ve Raporlar',
  payments:'Hakedişlerim',reports:'Raporlarım',support:'Destek talepleri',returns:'İptal Talepleri',
- shipments:'Şehir Dışı Sevkiyatlar',deliveries:'Şehir Dışı Teslimatlar',
+ shipments:'Sevkiyatlar',deliveries:'Teslimatlar',
  shipmentInvoices:shipmentDocumentPages.shipmentInvoices.name,cityProducts:'Şehir Dışı Ürünler',
  inbox:'Pazaryeri Soruları',connections:'Bağlantı kontrolü',
  ...Object.fromEntries(Object.entries({...customerOverviewMenu,...financeReportPages}).map(([key,entry])=>[key,entry.label])),
@@ -24,23 +23,18 @@ function currentMenuLabels(state={}){
 }
 
 export const workspaceMenuDefaultLabel=(key,fallback='')=>fallback||defaultItems[key]||'';
-function visibleMenuLabel(state,key,defaultLabel,labels){
- const label=labels&&Object.hasOwn(labels,key)?labels[key]:defaultLabel;
- if(state.user?.role==='admin'&&key==='shipments'&&Number(state.company)>0){
-  const orders=labels&&Object.hasOwn(labels,'orders')?labels.orders:t('Siparişler');
-  if(label.trim().localeCompare(orders.trim(),'tr',{sensitivity:'accent'})===0)return t('Aylık Siparişler');
- }
- return label;
-}
+export const isFixedLogisticsMenuLabel=key=>key==='deliveries'||key==='shipments';
+const captionFor=(key,defaultLabel,labels)=>isFixedLogisticsMenuLabel(key)?t(defaultItems[key]):labels?.[key]??defaultLabel;
+const hasCustomCaption=(key,labels)=>!isFixedLogisticsMenuLabel(key)&&Boolean(labels&&Object.hasOwn(labels,key));
 export function workspaceMenuLabelText(state,key,fallback=''){
  const labels=currentMenuLabels(state)?.labels;
- return visibleMenuLabel(state,key,customerWorkspaceDefaultLabel(state,key,workspaceMenuDefaultLabel(key,fallback)),labels);
+ return captionFor(key,workspaceMenuDefaultLabel(key,fallback),labels);
 }
 export function workspaceMenuLabelMarkup(state,key,defaultLabel){
  const labels=currentMenuLabels(state)?.labels;
- defaultLabel=customerWorkspaceDefaultLabel(state,key,workspaceMenuDefaultLabel(key,defaultLabel));
- const label=visibleMenuLabel(state,key,defaultLabel,labels);
- return `<span ${labels&&Object.hasOwn(labels,key)?'data-workspace-menu-custom':''} data-workspace-menu-label="${esc(key)}" data-workspace-menu-default="${esc(defaultLabel)}" title="${esc(label)}">${esc(label)}</span>`;
+ defaultLabel=workspaceMenuDefaultLabel(key,defaultLabel);
+ const label=captionFor(key,defaultLabel,labels);
+ return `<span ${hasCustomCaption(key,labels)?'data-workspace-menu-custom':''} data-workspace-menu-label="${esc(key)}" data-workspace-menu-default="${esc(defaultLabel)}" title="${esc(label)}">${esc(label)}</span>`;
 }
 
 /** Update captions in place. An open menu, keyboard focus and the active table keep their original DOM. */
@@ -53,8 +47,8 @@ export function applyWorkspaceMenuLabels(state,root,company){
  for(const caption of root?.querySelectorAll('[data-workspace-menu-label]')??[]){
   if(caption.closest?.('[data-menu-label-snapshot]'))continue;
   const {workspaceMenuLabel:key,workspaceMenuDefault:defaultLabel}=caption.dataset;if(!key)continue;
-  const label=visibleMenuLabel(state,key,defaultLabel,labels);
-  if(caption.textContent!==label)caption.textContent=label;caption.title=label;caption.toggleAttribute('data-workspace-menu-custom',Object.hasOwn(labels,key));
+  const label=captionFor(key,defaultLabel,labels);
+  if(caption.textContent!==label)caption.textContent=label;caption.title=label;caption.toggleAttribute('data-workspace-menu-custom',hasCustomCaption(key,labels));
  }
  const documentRoot=root?.ownerDocument||(root?.nodeType===9?root:globalThis.document);documentRoot?.dispatchEvent?.(new CustomEvent('omnigo-menu-labels-changed',{detail:{company:Number(company.id)}}));
  return true;
@@ -67,7 +61,7 @@ export function workspaceMenuLabelFields(labels){
   const heading={key,label:t('Grup başlığı'),placeholder:label,value:value(key)};
   const items=group.items.map(([key,name])=>{
    const caption=t(name);
-   return {key,label:caption,placeholder:caption,value:value(key)};
+   return {key,label:caption,placeholder:caption,value:isFixedLogisticsMenuLabel(key)?caption:value(key),fixed:isFixedLogisticsMenuLabel(key)};
   });
   return {label,fields:[heading,...items]};
  });
