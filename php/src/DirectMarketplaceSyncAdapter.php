@@ -13,9 +13,9 @@ final class DirectMarketplaceSyncAdapter implements ScheduledReadAdapter
         private string $type,private ?DirectMarketplaceReadClient $client=null
     ){}
 
-    public static function stateKey(string $provider,string $type): string
+    public static function stateKey(int $company,string $provider,string $type): string
     {
-        return 'sync_'.$provider.($type==='stock'?'_stock':'');
+        return 'direct_sync:'.$company.':'.$provider.':'.$type;
     }
 
     public function nextDelay(): int{return $this->delay;}
@@ -28,9 +28,9 @@ final class DirectMarketplaceSyncAdapter implements ScheduledReadAdapter
         if(!isset($config[DirectMarketplaceConnections::PROVIDERS[$this->provider]['fields'][0][0]])
             ||($this->provider==='ciceksepeti'&&($config['environment']??null)!=='production'))throw new SyncFailure(403);
         if($this->type==='orders'&&!RecentOrderSchema::available($this->db))throw new SyncFailure(503);
-        $key=self::stateKey($this->provider,$this->type);
-        $before=$this->db->one('SELECT id,payload,version FROM records WHERE company_id=? AND kind=?',[$companyId,$key]);
-        $state=$before?json_decode($before['payload'],true,64,JSON_THROW_ON_ERROR):[];
+        $key=self::stateKey($companyId,$this->provider,$this->type);
+        $before=$this->db->one('SELECT preference_value,version FROM application_preferences WHERE preference_key=?',[$key]);
+        $state=$before?json_decode($before['preference_value'],true,64,JSON_THROW_ON_ERROR):[];
         if(($state['connectionVersion']??null)!==$record['version'])$state=['connectionVersion'=>$record['version']];
         $client=$this->client??new DirectMarketplaceReadClient();
         $page=(int)($state['page']??0);
@@ -73,7 +73,7 @@ final class DirectMarketplaceSyncAdapter implements ScheduledReadAdapter
         TransactionRetry::run($this->db,function()use($company,$key,$before,$state,$items){
             if(!$this->db->one('SELECT id FROM companies WHERE id=?'.$this->db->lock(),[$company]))throw new SyncFailure(404);
             $actual=$this->store->read($company,$this->provider);
-            $checkpoint=$this->db->one('SELECT id,version FROM records WHERE company_id=? AND kind=?',[$company,$key]);
+            $checkpoint=$this->db->one('SELECT version FROM application_preferences WHERE preference_key=?',[$key]);
             if(($actual['version']??null)!==$state['connectionVersion']||($checkpoint['version']??null)!==($before['version']??null))throw new SyncFailure(409);
             if(!CustomerSetupSelection::hasLive($this->db,$company,$this->type==='stock'?'inventory':'orders')
                 ||($this->type==='stock'&&!(new InventorySettings($this->db))->marketplaceEnabled($company)))throw new SyncFailure(403);
@@ -87,8 +87,8 @@ final class DirectMarketplaceSyncAdapter implements ScheduledReadAdapter
                 foreach($items as $order)$this->saveOrder($company,$order);
             }
             $payload=json_encode($state,JSON_THROW_ON_ERROR|JSON_UNESCAPED_UNICODE);
-            if($checkpoint)$this->db->run('UPDATE records SET payload=?,updated=?,version=version+1 WHERE id=?',[$payload,gmdate('c'),$checkpoint['id']]);
-            else $this->db->run('INSERT INTO records(company_id,kind,payload,updated) VALUES(?,?,?,?)',[$company,$key,$payload,gmdate('c')]);
+            if($checkpoint)$this->db->run('UPDATE application_preferences SET preference_value=?,updated=?,version=version+1 WHERE preference_key=?',[$payload,time(),$key]);
+            else $this->db->run('INSERT INTO application_preferences(preference_key,preference_value,version,updated) VALUES(?,?,1,?)',[$key,$payload,time()]);
         });
     }
 

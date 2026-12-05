@@ -68,10 +68,12 @@ final class DirectMarketplaceTransfers
     {
         $result=[];
         foreach(self::jobs($provider) as $type=>$job){
-            $row=$this->db->one('SELECT state,next_run,error FROM jobs WHERE company_id=? AND provider=?',[$company,$job]);
-            $snapshot=$this->db->one('SELECT payload FROM records WHERE company_id=? AND kind=?',[$company,DirectMarketplaceSyncAdapter::stateKey($provider,$type)]);
-            $completed=$snapshot?json_decode($snapshot['payload'],true,64,JSON_THROW_ON_ERROR)['lastCompletedAt']??null:null;
-            $result[$type]=['state'=>$row['state']??'idle','error'=>$row['error']??null,'lastSuccessAt'=>$completed];
+            $row=$this->db->one('SELECT state,next_run,attempts,error FROM jobs WHERE company_id=? AND provider=?',[$company,$job]);
+            $snapshot=$this->db->one('SELECT preference_value FROM application_preferences WHERE preference_key=?',[DirectMarketplaceSyncAdapter::stateKey($company,$provider,$type)]);
+            $progress=$row&&$snapshot?json_decode($snapshot['preference_value'],true,64,JSON_THROW_ON_ERROR):[];
+            $completed=$progress['lastCompletedAt']??null;
+            $result[$type]=['state'=>$row['state']??'idle','error'=>$row['error']??null,'lastSuccessAt'=>$completed,
+                'attempts'=>(int)($row['attempts']??0),'partial'=>isset($progress['page'])];
         }
         return $result;
     }
