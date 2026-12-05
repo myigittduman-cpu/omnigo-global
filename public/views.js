@@ -14,7 +14,7 @@ import {channelCards} from './channel-cards.js';
 import {salesDetails} from './sales-details.js';
 import {monthlySales} from './monthly-sales.js';
 import {overviewCharts} from './balanced-overview.js';
-import {overviewDisclosure,overviewSections,overviewTopContent} from './overview-sections.js';
+import {overviewSections,overviewTopContent} from './overview-sections.js';
 import {customerWorkContent} from './customer-work.js';
 import {overviewExpectedThisMonth,overviewPaymentForecast,overviewPaymentPeriods,overviewPayments} from './overview-payments.js';
 import {now,esc,money,date,platform,badge,empty,icon} from './ui.js';
@@ -57,8 +57,7 @@ export function stats(data,{payments=true,showDetails=true,periodMetrics=null,fo
  const sales=periodMetrics?'':salesStatCards(data,showDetails,overview,!overview||!state||!manualSalesTotals(state,data.dateRange)?.open);
  const statsClass=sales?(customerTurnover(data)?' stats--customer':''):' stats--payments-pair';
  const grouped=overview&&periodMetrics&&payments&&data.overviewPaymentPeriods;
- const paymentPeriods=grouped?overviewPaymentPeriods(data.overviewPaymentPeriods,paymentStats):'';
- const summary=grouped?overviewDisclosure(state,'paymentPeriods','Hakediş özeti',paymentPeriods,globalThis.matchMedia?.('(min-width: 761px)').matches??true):
+ const summary=grouped?overviewPaymentPeriods(data.overviewPaymentPeriods,paymentStats):
   sales||paymentStats?i18nHtml`<div class="stats${statsClass}">${sales}${paymentStats}</div>`:'';
  return (periodMetrics?salesPeriodMetrics(periodMetrics,state):'')+
   summary+
@@ -87,7 +86,7 @@ export function content(state){const {data,view}=state;const admin=state.user.ro
   const restricted=Array.isArray(data.workspaceAccess?.overviewSections);
   const showPayments=!restricted&&customerCan(state,'payments');
   const forecast=showPayments?overviewPaymentForecast(data):null;
-  const charts=salesWithManualDetail(state,data.dateRange,overviewCharts(state));
+  const summary=salesWithManualDetail(state,data.dateRange,overviewCharts(state))+(showPayments?overviewPayments(forecast):'');
   const availablePeriods=data.marketplaceSales?.periodMetrics?.all;
   const periodMetrics=admin?availablePeriods:null;
   const clientManualPeriods=!admin&&availablePeriods?Object.fromEntries(Object.entries(availablePeriods).filter(([,period])=>manualSalesTotals(state,period)?.open)):null;
@@ -95,7 +94,7 @@ export function content(state){const {data,view}=state;const admin=state.user.ro
   const work=!admin&&!tabbed&&customerCan(state,'overviewWork')?customerWorkContent(state):'';
   const header=stats(data,{payments:showPayments,showDetails:false,periodMetrics,forecast,overview:true,state})+
    (clientManualPeriods&&Object.keys(clientManualPeriods).length?salesPeriodMetrics(clientManualPeriods,state):'');
-  return overviewSections(state,{sales:admin?(restricted?'':marketplaceOverview(state)):customerCan(state,'overviewSales')?marketplaceOverview(state):'',summary:work,header,charts,payments:showPayments?overviewPayments(forecast):''});
+  return overviewSections(state,{sales:admin?(restricted?'':marketplaceOverview(state)):customerCan(state,'overviewSales')?marketplaceOverview(state):'',summary:admin||tabbed?summary:work+summary,header});
  }
  if(view==='channels')return salesWithManualDetail(state,data.dateRange,i18nHtml`<div class="stats sales-overview-stats">${salesStatCards(data)}</div>`+channelCards(state)+(admin?salesDetails(state,channelTable(state)):monthlySales(state)));
  if(view==='payments'&&!admin)return i18nHtml`<section class="panel"><div class="panel-heading"><h2>Aktif hakedişler</h2></div>${paymentTable({...state,filter:'pending'})}<p class="panel-note">Beklenen ve aktarımı bildirilen ödemeler gösterilir. Aktarım bildirimi, paranın hesaba geçtiği anlamına gelmez.</p></section>`;

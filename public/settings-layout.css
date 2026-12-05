@@ -247,31 +247,3 @@ html body #dialog.customer-management-dialog .management-tabs[role=tablist] [ari
  dialog#dialog.settings-dialog .settings-sync-list strong{font-size:13px}
  dialog#dialog.settings-dialog .settings-table-sync .btn{justify-self:end;padding-inline:10px}
 }
-
-/* Keep the card directory compact while preserving the full-size detail workspace. */
-#dialog.settings-dialog.management-fullscreen .settings-overview .customer-action-grid .customer-action{
- grid-template-rows:auto auto;align-content:start;min-block-size:104px;min-height:104px
-}
-#dialog.settings-dialog.management-fullscreen .settings-overview .settings-store-management .customer-action{
- grid-template-rows:auto auto auto;min-block-size:126px;min-height:126px
-}
-@media(max-width:519px){
- #dialog.settings-dialog.management-fullscreen .settings-overview .customer-action-grid{
-  grid-template-columns:repeat(2,minmax(0,1fr));grid-auto-rows:auto;gap:8px
- }
- #dialog.settings-dialog.management-fullscreen .settings-overview .customer-action-grid .customer-action{
-  grid-template-columns:26px minmax(0,1fr);gap:6px 8px;padding:10px;min-block-size:94px;min-height:94px
- }
- #dialog.settings-dialog.management-fullscreen .settings-overview .settings-store-management .customer-action{min-height:117px;min-block-size:117px}
- #dialog.settings-dialog .settings-overview .customer-action-icon{width:26px;height:26px}
- #dialog.settings-dialog .settings-overview .customer-action-icon svg{width:16px;height:16px}
- #dialog.settings-dialog .settings-overview .customer-action strong{font-size:14px}
-}
-@media(max-height:520px) and (min-width:520px){
- #dialog.settings-dialog.management-fullscreen .settings-overview .customer-action-grid{gap:8px}
- #dialog.settings-dialog.management-fullscreen .settings-overview .settings-store-management .customer-action-grid{grid-template-columns:repeat(4,minmax(0,1fr))}
- #dialog.settings-dialog.management-fullscreen .settings-overview .customer-action-grid .customer-action{
-  padding:8px 10px;min-height:78px;min-block-size:78px
- }
- #dialog.settings-dialog.management-fullscreen .settings-overview .settings-store-management .customer-action{min-height:104px;min-block-size:104px}
-}

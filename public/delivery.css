@@ -121,11 +121,6 @@ body #dialog.delivery-additions-dialog>.dialog-body{min-height:0;overflow:hidden
 .delivery-additions-scroll th:nth-child(3){width:8.5rem}
 .delivery-additions-scroll td:nth-child(3){white-space:nowrap}
 
-/* Keep navigation and the list viewport in place, including a short last page. */
-.delivery-orders--paged{
- box-sizing:border-box;block-size:clamp(300px,64dvh,740px);grid-auto-rows:max-content;align-content:start;
- overflow:auto;scrollbar-gutter:stable;overflow-anchor:none
-}
 .delivery-pages [aria-current=page]{border-color:var(--gold);color:var(--gold)}
 .delivery-pages .pagination-number{min-inline-size:38px}
 .delivery-orders--paged[aria-busy=true]{cursor:progress}

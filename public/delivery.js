@@ -1,3 +1,4 @@
+import {scrollTableStart} from './table-page-scroll.js';
 import {latestPageRead} from './latest-page-read.js';
 import {paintContent} from './content-paint.js';
 import {pageSnapshot} from './workspace-page-cache.js';
@@ -87,7 +88,7 @@ export function bindDelivery(app,state){
     list?.removeAttribute('aria-busy');
     if(scrollToTable){
      if(loaded){
-      list?.scrollTo({top:0,behavior:'instant'});
+      scrollTableStart(root,'.delivery-orders');
       if(!motionReduced(root.ownerDocument.documentElement))list?.animate?.([{opacity:.88},{opacity:1}],{duration:140,easing:'ease-out'});
      }
      root.querySelector('.delivery-pages [aria-current=page]')?.focus({preventScroll:true});

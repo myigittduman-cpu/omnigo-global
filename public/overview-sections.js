@@ -22,27 +22,14 @@ export function overviewSectionOptions(state){
  const allowed=state.data?.workspaceAccess?.overviewSections;
  return Array.isArray(allowed)?Object.fromEntries(Object.entries(ordered).filter(([key])=>allowed.includes(key==='closing'?'summary':key))):ordered;
 }
-export function overviewDisclosure(state,key,label,body,defaultOpen=false){
- if(!body)return '';
- const stored=state?.overviewDetails;
- const remembered=stored&&stored.company===state.company&&stored.user===state.user?.id?stored[key]:undefined;
- return html`<details class="overview-summary-details" data-overview-disclosure="${key}" ${(remembered??defaultOpen)?'open':''}>
-  <summary>${t(label)}</summary><div class="overview-summary-detail-content">${body}</div>
- </details>`;
-}
-export function overviewSections(state,{summary,sales,header='',payments='',charts=''}){
+export function overviewSections(state,{summary,sales,header=''}){
  const sections=overviewSectionOptions(state);
  const selected=state.overviewSections?.company===state.company?state.overviewSections.tab:'summary';
  const active=Object.hasOwn(sections,selected)?selected:Object.keys(sections)[0];
  const tabs=Object.entries(sections).map(([key,label])=>html`<button class="btn" type="button" role="tab" id="overview-tab-${key}" data-overview-tab="${key}" aria-selected="${active===key}" aria-controls="overview-panel-${key}" tabindex="${active===key?0:-1}">${t(label)}${key==='attention'?'<span class="attention-count" data-attention-count hidden></span>':''}</button>`).join('');
- const marketplace=state.user?.role==='admin'?overviewMarketplaceShell(state):'';
- const media=query=>globalThis.matchMedia?.(query).matches??true;
- const metrics=overviewDisclosure(state,'metrics','Dönem özeti',header,media('(min-height: 600px)'));
- const graphs=overviewDisclosure(state,'charts','Satış grafikleri',charts,media('(min-width: 900px) and (min-height: 600px)'));
- const details=overviewDisclosure(state,'sources',marketplace&&payments?'Pazaryeri ve ödeme ayrıntıları':marketplace?'Pazaryeri durumu':'Yaklaşan ödemeler',marketplace+payments);
- const contents={closing:()=>closingShell(),summary:()=>metrics+summary+graphs+details,sales:()=>sales,top:()=>topShell(state),attention:()=>attentionShell(state)};
+ const contents={closing:()=>closingShell(),summary:()=>(state.user?.role==='admin'?overviewMarketplaceShell(state):'')+summary,sales:()=>sales,top:()=>topShell(state),attention:()=>attentionShell(state)};
  const panels=Object.keys(sections).map(key=>html`<div id="overview-panel-${key}" role="tabpanel" aria-labelledby="overview-tab-${key}" ${key===active?'':'hidden'}>${contents[key]()}</div>`).join('');
- return html`<section class="overview-sections" data-overview-sections><nav class="overview-section-tabs ${state.user?.role==='admin'?'overview-section-tabs--admin':usesCustomerOverviewTabs(state)?'overview-section-tabs--customer':''}" role="tablist" aria-label="Genel bakış bölümleri">${tabs}</nav>${!Object.hasOwn(sections,'summary')?metrics:''}${panels}</section>`;
+ return html`<section class="overview-sections" data-overview-sections>${header}<nav class="overview-section-tabs ${state.user?.role==='admin'?'overview-section-tabs--admin':usesCustomerOverviewTabs(state)?'overview-section-tabs--customer':''}" role="tablist" aria-label="Genel bakış bölümleri">${tabs}</nav>${panels}</section>`;
 }
 function topShell(state){
  return html`<section class="panel overview-top-products"><div class="panel-heading"><h2>En Çok Satan 10</h2><label class="overview-top-filter">Pazaryeri<select data-overview-top-channel><option value="all">Tüm pazaryerleri</option>${state.data.channels.filter(c=>c.status==='active').map(c=>html`<option value="${esc(c.name)}">${esc(c.name)}</option>`).join('')}</select></label></div><p class="panel-note">${t(state.data.turnoverDisplayBasis==='after_cancellations'?'Üstte seçtiğiniz tarih aralığı · İptal sonrası satış adedine göre ilk 10 ürün':'Üstte seçtiğiniz tarih aralığı · Net satış adedine göre ilk 10 ürün')}</p><div data-overview-top-result></div></section>`;
@@ -65,15 +52,6 @@ export function bindOverviewSections(root,state,options={}){
  if(filter&&state.overviewSections?.company===state.company&&[...filter.options].some(o=>o.value===state.overviewSections.channel))filter.value=state.overviewSections.channel;
  let request=0,loaded=false;
  const valid=()=>workspace.isConnected&&sameWorkspace(state,token)&&state.view===view;
- for(const details of workspace.querySelectorAll('[data-overview-disclosure]')){
-  let wasOpen=details.open;
-  details.ontoggle=()=>{
-   if(!valid()||wasOpen===details.open)return;
-   wasOpen=details.open;
-   if(state.overviewDetails?.company!==token.company||state.overviewDetails?.user!==token.user)state.overviewDetails={company:token.company,user:token.user};
-   state.overviewDetails[details.dataset.overviewDisclosure]=wasOpen;
-  };
- }
  async function load(){
   if(!valid()||!result||!filter)return;const sequence=++request,{from,to}=workspaceRange(state),complete=beginContentLoad(result,'En çok satanlar hazırlanıyor…');
   try{const data=await api('/sales/top-products?'+new URLSearchParams({company:token.company,from,to,channel:filter.value}));if(!valid()||sequence!==request)return;result.innerHTML=overviewTopResult({...data,workspaceAccess:state.data.workspaceAccess});bindProductImages(result);loaded=true;}
