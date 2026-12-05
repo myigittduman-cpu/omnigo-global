@@ -1,13 +1,40 @@
 import {api} from './api.js';
 import {esc,openDialog,toast} from './ui.js';
 import {commerceHealthDetails,commerceProviderName} from './commerce-health-card.js';
+import {marketplaceLogo} from './marketplace-branding.js';
 const providers={'Koçtaş':'koctas','Pazarama':'pazarama','n11':'n11','Hepsiburada':'hepsiburada','PTT AVM':'pttavm','idefix':'idefix','Trendyol':'trendyol'};
 export function healthActionProvider(item){return item.active&&item.status!=='not_configured'?providers[item.channel]||null:null;}
 export function healthActionButtons(item){const provider=healthActionProvider(item);return `<div class="health-card-actions"><button type="button" class="btn" data-health-refresh>Durumu yenile</button>${provider?`<button type="button" class="btn" data-health-manual="${provider}">Manuel kontrol</button>`:''}</div>`;}
 export function connectionControlContent(name,data){
  const stamp=value=>value?new Date(value).toLocaleString('tr-TR',{timeZone:'Europe/Istanbul'}):'Henüz doğrulanmadı';
  const sync=data.sync||{},failure=data.job?.error||sync.failure?.message||'';
- return `<p><strong>${esc(name)}</strong> · Mevcut bağlantı ile okuma kontrolü</p>${failure?`<p class="form-error" role="alert">${esc(failure)}</p>`:'<p>Kayıtlı bağlantıda bir hata açıklaması bulunmuyor. Güncel sonucu Bağlantı kontrolü kartından izleyebilirsiniz.</p>'}<dl><dt>Son başarılı aktarım</dt><dd>${esc(stamp(sync.lastSuccessAt))}</dd><dt>Son kontrol</dt><dd>${esc(stamp(sync.checkedAt))}</dd><dt>Sonraki deneme</dt><dd>${data.job?.next_run?esc(stamp(new Date(data.job.next_run*1000).toISOString())):'Sırada kayıt yok'}</dd></dl><p>Bu işlem sipariş ve durum bilgilerini yeniden okumak için sıraya girer. Entegra bağlantısını, API anahtarlarını, stok ve fiyatları değiştirmez.</p><div class="support-toolbar"><button type="button" class="btn" data-control-refresh>Durumu yenile</button><button type="button" class="btn" data-control-retry ${data.configured?'':'disabled'}>Okuma aktarımını yeniden dene</button></div><p role="status" data-control-status></p>`;
+ const checks=[
+  ['Son başarılı aktarım',stamp(sync.lastSuccessAt)],
+  ['Son kontrol',stamp(sync.checkedAt)],
+  ['Sonraki deneme',data.job?.next_run?stamp(data.job.next_run*1000):'Sırada kayıt yok']
+ ];
+ const logo=marketplaceLogo(name);
+ const status=failure?'Kontrol gerekli':data.configured?'Hata kaydı yok':'Bağlantı bekliyor';
+ return `<div class="connection-control">
+  <section class="connection-control-summary" aria-label="Bağlantı durumu">
+   <div class="connection-control-heading">
+    ${logo?`<div class="connection-control-logo" aria-hidden="true">${logo}</div>`:''}
+    <div><h3>Okuma kontrolü</h3><span class="health-badge ${failure?'error':'inactive'}">${status}</span></div>
+   </div>
+   <p class="connection-control-message${failure?' form-error':''}"${failure?' role="alert"':''}>${esc(failure||'Kayıtlı bir hata açıklaması bulunmuyor.')}</p>
+  </section>
+  <dl class="connection-control-timeline" aria-label="Aktarım zamanları">
+   ${checks.map(([label,value])=>`<div><dt>${label}</dt><dd>${esc(value)}</dd></div>`).join('')}
+  </dl>
+  <div class="connection-control-footer">
+   <p class="connection-control-help">Durumu yenile son kayıtları gösterir. Yeniden deneme, sipariş ve durum bilgilerini okumak için yeni bir kontrol sıraya alır. Entegra bağlantısını, API anahtarlarını, stok ve fiyatları değiştirmez.</p>
+   <p class="connection-control-feedback" role="status" data-control-status></p>
+   <div class="connection-control-actions">
+    <button type="button" class="btn" data-control-refresh>Durumu yenile</button>
+    <button type="button" class="btn primary" data-control-retry ${data.configured?'':'disabled'}>Okuma aktarımını yeniden dene</button>
+   </div>
+  </div>
+ </div>`;
 }
 export function bindHealthActions(root,state,{current,refresh,refreshCommerce}){
  let opening=false;
@@ -31,7 +58,7 @@ export function bindHealthActions(root,state,{current,refresh,refreshCommerce}){
   opening=true;button.disabled=true;
   let data;try{data=await api(url);}catch(e){if(current())toast(e.message);return;}finally{opening=false;if(button.isConnected)button.disabled=false;}
   if(!current()||Number(state.company)!==company)return;
-  const dialog=openDialog(name+' · Manuel kontrol',connectionControlContent(name,data));const host=dialog.querySelector('.dialog-body');let busy=false;
+  const dialog=openDialog(name+' · Manuel kontrol',connectionControlContent(name,data),{className:'connection-control-dialog'});const host=dialog.querySelector('.dialog-body');let busy=false;
   const active=()=>dialog.open&&host.isConnected&&current()&&Number(state.company)===company;
   const load=async()=>{const data=await api(url);if(active())host.innerHTML=connectionControlContent(name,data);};
   host.addEventListener('click',async event=>{

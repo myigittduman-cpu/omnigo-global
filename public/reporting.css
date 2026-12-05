@@ -247,6 +247,48 @@ body .reporting[data-reporting=connections] .health-provider-grid {grid-template
 .reporting .health-card-actions{display:flex;flex-wrap:wrap;align-items:center;gap:10px;padding-top:12px;min-width:0}
 .reporting .health-card-actions>.btn{min-width:0;max-width:100%;white-space:normal;overflow-wrap:anywhere}
 
+html body dialog#dialog.connection-control-dialog{
+ width:min(720px,calc(100vw - 24px));min-height:0;
+ max-height:calc(100dvh - var(--desktop-bar-height,0px) - 24px);overflow:hidden;
+}
+html body dialog#dialog.connection-control-dialog[open]{display:flex;flex-direction:column}
+.connection-control-dialog>.dialog-head{flex:none}
+.connection-control-dialog>.dialog-body{min-height:0;overflow:auto;overscroll-behavior:contain;padding:clamp(14px,3.5vw,22px)}
+.connection-control{display:grid;gap:16px;min-width:0}
+.connection-control-summary{
+ display:grid;gap:12px;padding:14px 16px;border:1px solid var(--control-border,var(--line));
+ border-radius:9px;background:var(--control-surface,transparent);
+}
+.connection-control-heading{display:flex;gap:12px;align-items:center;min-width:0}
+.connection-control-heading h3{margin:0 0 5px;font-size:16px;font-weight:650;line-height:1.3}
+.connection-control-heading .health-badge{font-size:12px}
+.connection-control-logo{flex:none}
+.connection-control-logo .marketplace-mark{height:44px;width:44px}
+.connection-control-logo .marketplace-mark--wide{width:78px}
+.connection-control-message{margin:0;font-size:14px;line-height:1.55;overflow-wrap:anywhere}
+.connection-control-timeline{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:0}
+.connection-control-timeline>div{
+ display:grid;gap:6px;padding:12px;min-width:0;border:1px solid var(--control-border,var(--line));border-radius:7px;
+}
+.connection-control-timeline dt{color:var(--muted);font-size:12px;line-height:1.4}
+.connection-control-timeline dd{
+ margin:0;font-size:14px;font-weight:600;line-height:1.4;font-variant-numeric:tabular-nums;overflow-wrap:anywhere;
+}
+.connection-control-footer{display:grid;gap:12px;padding-block-start:14px;border-block-start:1px solid var(--control-border,var(--line))}
+.connection-control-help,.connection-control-feedback{margin:0;font-size:13px;line-height:1.5;overflow-wrap:anywhere}
+.connection-control-help{color:var(--muted)}
+.connection-control-feedback:empty{display:none}
+.connection-control-actions{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:8px}
+.connection-control-actions>.btn{min-height:44px;max-width:100%;white-space:normal;overflow-wrap:anywhere}
+@media(max-width:540px){
+ .connection-control{gap:12px}
+ .connection-control-timeline{grid-template-columns:minmax(0,1fr);gap:0;border:1px solid var(--control-border,var(--line));border-radius:7px}
+ .connection-control-timeline>div{grid-template-columns:minmax(0,1fr) minmax(0,1.25fr);align-items:center;border:0;border-radius:0}
+ .connection-control-timeline>div+div{border-block-start:1px solid var(--control-border,var(--line))}
+ .connection-control-timeline dd{text-align:end}
+ .connection-control-actions{display:grid;grid-template-columns:minmax(0,1fr)}
+}
+
 .reporting .health-card div.health-detail-heading{grid-template-columns:minmax(0,1fr) auto}
 .reporting .health-card div.health-detail-heading>strong{grid-column:1}
 .reporting .health-card div.health-detail-heading>:last-child{grid-column:2}
