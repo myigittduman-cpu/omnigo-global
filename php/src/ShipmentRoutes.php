@@ -123,7 +123,7 @@ final class ShipmentRoutes
         if($path==='/api/shipments/export'&&$method==='POST'){
             $body=Http::body();
             $brand=$this->db->one('SELECT id,name FROM companies WHERE id=?',[$company]);
-            $respond([...$repository->export($company,$selection,$body['query']??'',$body['filters']??[]),'company'=>[...$brand,...(new CustomerManagement($this->db))->profile($company,false)]]);
+            $respond([...$repository->export($company,$selection,$body['query']??'',$body['filters']??[],$body['ids']??null),'company'=>[...$brand,...(new CustomerManagement($this->db))->profile($company,false)]]);
         }
         if($listRequest){
             $page=filter_var($_GET['page']??0,FILTER_VALIDATE_INT);if($page===false)Http::fail(400,'Sayfa numarası geçersiz.');

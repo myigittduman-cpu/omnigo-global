@@ -125,12 +125,19 @@ final class ShipmentRepository
         foreach($ids as $id)if(isset($items[$id]))$ordered[]=$items[$id];
         return $ordered;
     }
-    public function export(int $company,array $selection,mixed $query='',mixed $filterValues=[]): array
+    public function export(int $company,array $selection,mixed $query='',mixed $filterValues=[],mixed $ids=null): array
     {
         $query=ShipmentSearch::query($query);$filters=$this->filters($filterValues);
         [$sql,$params]=ShipmentFilters::predicate($filters,false,false);$matcher=new ShipmentSearch($query);
         [$scope,$scopeParams]=CustomerCities::scope($this->db,$company,self::scope($company,$selection));
         if($this->customerView)$scope.=' AND '.ShipmentCustomerVisibility::SQL;
+        if($ids!==null){
+            if(!is_array($ids)||!array_is_list($ids)||!$ids||count($ids)>500)Http::fail(400,'Yazdırmak için geçerli kayıtlar seçin.');
+            foreach($ids as $id)if(!is_int($id)||$id<1)Http::fail(400,'Geçersiz kayıt seçimi.');
+            $ids=array_values(array_unique($ids));
+            $scope.=' AND id IN ('.implode(',',array_fill(0,count($ids),'?')).')';
+            array_push($scopeParams,...$ids);
+        }
         return $this->db->transaction(function()use($company,$selection,$query,$filters,$sql,$params,$matcher,$scope,$scopeParams){
             $items=[];$cursor=null;$quality=new ShipmentDataQuality($this->db,$this->cipher);
             do{

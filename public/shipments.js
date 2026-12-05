@@ -26,7 +26,7 @@ import {hasTableTextSelection} from './table-text-selection.js';
 import {bindShipmentEditor} from './shipment-editor.js';
 import {bindShipmentDocuments} from './shipment-documents.js';
 import {bindShipmentShare} from './shipment-share.js';
-import {bindShipmentBulk} from './shipment-bulk.js';
+import {bindShipmentBulk,selectedShipmentRows} from './shipment-bulk.js';
 import {api} from './api.js';
 import {workspaceToken,sameWorkspace} from './workspace-context.js';
 import {workspaceExportCompany} from './workspace-export-company.js';
@@ -167,7 +167,10 @@ export function bindShipments(app,state){
    return;
   }
   if(button.hasAttribute('data-shipment-print')){
-   if(!model.canShare)return;const selection={query:model.query,filters:{...model.filters}},url=endpoint('export');
+   if(!model.canShare)return;
+   const ids=selectedShipmentRows(model).map(row=>row.id);
+   if(model.canSelect&&!ids.length){model.message=i18nT('Yazdırmak için en az bir kayıt seçin.');paintTable();return;}
+   const selection={query:model.query,filters:{...model.filters},...(model.canSelect?{ids}:{})},url=endpoint('export');
    openDocumentPrint({current,createFile:async()=>{
     const data=await api(url,'POST',selection);
     const {createShipmentPdf,shipmentExportFilename}=await import('./shipment-export.js');

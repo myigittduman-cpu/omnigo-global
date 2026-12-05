@@ -1,7 +1,19 @@
 import {LocalPdfResources} from './shipment-document-preview.js';
+import {t} from './i18n.js';
+
+let printStyles;
+function loadPrintStyles(){
+ if(!printStyles)printStyles=new Promise((resolve,reject)=>{
+  const style=document.createElement('link');style.rel='stylesheet';style.href='/document-print.css';
+  style.onload=resolve;
+  style.onerror=()=>{style.remove();printStyles=undefined;reject(new Error(t('Baskı önizlemesi hazırlanamadı. Yeniden deneyebilirsiniz.')));};
+  document.head.append(style);
+ });
+ return printStyles;
+}
 
 export async function openPdfPrintJob(blob,current){
- if(!document.querySelector('link[href="/document-print.css"]')){const style=document.createElement('link');style.rel='stylesheet';style.href='/document-print.css';document.head.append(style);}
+ await loadPrintStyles();
  const lib=await import('./vendor/document-pdf-6.4.299.js');lib.GlobalWorkerOptions.workerSrc='/vendor/document-pdf-worker-6.4.299.js';
  const task=lib.getDocument({data:new Uint8Array(await blob.arrayBuffer()),BinaryDataFactory:LocalPdfResources,useWorkerFetch:false,useWasm:false,disableFontFace:true,enableXfa:false,disableWorkerRendering:true,isEvalSupported:false});
  const root=document.createElement('section');root.className='document-print-pages';root.setAttribute('aria-hidden','true');document.body.append(root);

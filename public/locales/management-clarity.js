@@ -141,6 +141,7 @@ export const managementLabels={
  "Sayfa başına ürün":{"en":"Products per page","de":"Produkte pro Seite"},
  "Grafik ve hesaplama ayrıntıları":{"en":"Chart and calculation details","de":"Diagramm und Berechnungsdetails"},
  "Satış grafiği":{"en":"Sales chart","de":"Verkaufsdiagramm"},
+ "Yazdırmak için en az bir kayıt seçin.":{"en":"Select at least one record to print.","de":"Wählen Sie mindestens einen Datensatz zum Drucken aus."},
  "Aktarım ayrıntıları":{"en":"Sync details","de":"Synchronisierungsdetails"},
  "Mağaza ayarları":{"en":"Store settings","de":"Shop-Einstellungen"},
  "Standart başlangıç düzeni: sipariş, satış, analiz ve destek.":{"en":"Standard starting layout: orders, sales, analytics and support.","de":"Standardansicht zum Start: Bestellungen, Verkäufe, Analysen und Support."},

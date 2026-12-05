@@ -37,6 +37,9 @@ foreach([[false,false],[false,true],[true,true],[true,false]] as [$hideCancel,$h
     check($items['PARTIAL']['quantity']===2&&$items['PARTIAL']['invoiceCents']===null,'Kalan iki ürün ve teyitsiz fatura tutarı.');
     check($items['ACTIVE']['invoiceCents']===50000&&$export['summary']['productCount']===7&&$export['summary']['orderCount']===2,'Etkin tutar ve özet aynı belge kapsamına ait olmalı.');
     check($repository->export(2,$scope)['items'][0]['orderNumber']==='OTHER-STORE','Mağazalar bağımsız olmalı.');
+    $other=$repository->export(2,$scope)['items'][0]['id'];
+    $selected=$repository->export(1,$scope,'',[],[$items['ACTIVE']['id'],$other]);
+    check(array_column($selected['items'],'orderNumber')===['ACTIVE']&&$selected['summary']['orderCount']===1,'Yazdırma seçimi ve toplamı mağaza sınırında kalmalı.');
 }
 $before=(new ShipmentRepository($db,$cipher))->listing(1,$scope);
 check($before['total']===10,'Dışa aktarım canlı kayıtları ve operasyon listesini değiştirmemeli.');

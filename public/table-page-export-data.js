@@ -1,6 +1,7 @@
 import {exportColumnType,numericExportCell} from './table-export-values.js';
 
 const excluded='[hidden],[aria-hidden="true"],script,style,template,input,textarea,select,svg,summary,button:not(.order-number,.inventory-price-button[data-purchase-price],.shipment-product-quantity),.inventory-actions-cell,.inventory-image-cell,[data-no-table-copy]';
+const rowSelection='input[type="checkbox"]:is([data-stock-select],[data-file-center-select],[data-shipment-select])';
 
 function shown(element){
  return element.getClientRects().length>0&&element.ownerDocument.defaultView.getComputedStyle(element).visibility==='visible';
@@ -42,12 +43,15 @@ export function topLevelPageTables(main){
  return [...main.querySelectorAll('table')].filter(table=>table.tHead&&table.tBodies.length&&!table.parentElement.closest('table,dialog,[role="dialog"]')&&shown(table));
 }
 
-export function pageExportTables(tables,title,{numeric=false}={}){
+export function pageExportTables(tables,title,{numeric=false,selectedOnly=false}={}){
  return tables.flatMap((table,index)=>{
   const headers=fields([...table.tHead.rows]),body=[...table.tBodies].flatMap(section=>[...section.rows]).filter(shown);
   const heading=headers.at(-1)||[];
   if(!heading.length)return [];
-  const bodyRows=body.filter(row=>heading.length===1||row.cells.length!==1||row.cells[0].colSpan<heading.length);
+  const selectable=selectedOnly&&body.some(row=>row.querySelector(rowSelection));
+  const bodyRows=body.filter(row=>(heading.length===1||row.cells.length!==1||row.cells[0].colSpan<heading.length)&&
+   (!selectable||row.querySelector(rowSelection+':checked:enabled')));
+  if(selectable&&!bodyRows.length)return [];
   const rows=fields(bodyRows);
   const receivedRows=bodyRows.flatMap((row,index)=>row.matches('[data-payment-received],.payment-approved-row')||row.querySelector('.payment-approved-check')?[index]:[]);
   const columns=heading.map((label,column)=>({label,column})).filter(({label,column})=>label&&!/^(seç|işlem(?:ler)?|görsel|fotoğraf)$/u.test(label.toLocaleLowerCase('tr-TR'))||rows.some(row=>row[column]));

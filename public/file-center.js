@@ -86,7 +86,8 @@ export function bindFileCenter(app,state){
   return {ready,onChange:count=>{
    removeButton.hidden=!customerCan(state,'fileCenter','delete');
    removeButton.disabled=!ready||!count||!customerCan(state,'fileCenter','delete');
-   exportButton.disabled=shareButton.disabled=printButton.disabled=pdfButton.disabled=!ready||isArchive()||!customerCan(state,'fileCenter','export');
+   exportButton.disabled=shareButton.disabled=pdfButton.disabled=!ready||isArchive()||!customerCan(state,'fileCenter','export');
+   printButton.disabled=pdfButton.disabled||!count;
   }};
  };
  const updateSelection=()=>selection.update(selectionState());
@@ -269,6 +270,7 @@ export function bindFileCenter(app,state){
    void removeRows();
   }else if([pdfButton,shareButton,printButton].includes(button)&&!isArchive()&&model.data?.items.length){
    const selected=selection.selected(model.data.items);
+   if(button===printButton&&!selected.length)return;
    const data=selected.length?{...model.data,items:selected}:model.data;
    const brand=company(),date=now(),active=()=>current()&&!isArchive();
    if(button===shareButton){shareFileCenterProducts(data,brand,active,recordStock);return;}
