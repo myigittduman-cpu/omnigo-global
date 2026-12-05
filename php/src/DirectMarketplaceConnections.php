@@ -23,11 +23,11 @@ final class DirectMarketplaceConnections
         ]],
     ];
 
-    private IntegrationVault $vault;
+    private DirectMarketplaceStore $store;
 
-    public function __construct(private Database $db,?IntegrationVault $vault=null)
+    public function __construct(Database $db,?DirectMarketplaceStore $store=null)
     {
-        $this->vault=$vault??new IntegrationVault($db,dirname(__DIR__).'/storage/backup.key');
+        $this->store=$store??new DirectMarketplaceStore($db);
     }
 
     public function listing(int $company): array
@@ -41,8 +41,12 @@ final class DirectMarketplaceConnections
 
     public function status(int $company,string $provider): array
     {
-        $record=$this->db->one('SELECT version FROM records WHERE company_id=? AND kind=?',[$company,'integration_'.$provider]);
-        $config=$record?$this->vault->get($company,$provider):[];
+        return self::publicStatus($provider,$this->store->read($company,$provider));
+    }
+
+    private static function publicStatus(string $provider,?array $record): array
+    {
+        $config=$record['fields']??[];
         return ['selected'=>$record!==null,'configured'=>isset($config[self::PROVIDERS[$provider]['fields'][0][0]]),
             'storeName'=>$config['storeName']??'','version'=>(int)($record['version']??0)];
     }
@@ -51,37 +55,32 @@ final class DirectMarketplaceConnections
     {
         Security::admin($actor);
         $storeName=Validation::text($input['storeName']??null,'Mağaza adı',150);
-        $current=$this->vault->get($company,$provider);
-        if(($input['action']==='add')!==($current===null))Http::fail(409,'Mağaza tanımı değişti. Ekranı yeniden açın.');
-        $this->write($company,$provider,$input,[...($current??[]),'storeName'=>$storeName],$actor,'mağaza adı kaydedildi');
-        return $this->status($company,$provider)+['message'=>'Mağaza adı kaydedildi.'];
+        $saved=$this->store->save($company,$provider,self::expectedVersion($input),['storeName'=>$storeName],
+            $actor,self::PROVIDERS[$provider]['name'].' mağaza adı kaydedildi',($input['action']??null)==='add');
+        return self::publicStatus($provider,$saved)+['message'=>'Mağaza adı kaydedildi.'];
     }
 
     public function save(int $company,string $provider,array $input,array $actor): array
     {
         Security::admin($actor);
         $fields=self::validate($provider,$input);
-        $current=$this->vault->get($company,$provider)??[];
-        $this->write($company,$provider,$input,[...$current,...$fields],$actor,'API bilgileri kaydedildi');
-        return $this->status($company,$provider)+['message'=>'API bilgileri şifreli olarak kaydedildi.'];
+        $saved=$this->store->save($company,$provider,self::expectedVersion($input),$fields,
+            $actor,self::PROVIDERS[$provider]['name'].' API bilgileri kaydedildi');
+        return self::publicStatus($provider,$saved)+['message'=>'API bilgileri şifreli olarak kaydedildi.'];
     }
 
-    private function write(int $company,string $provider,array $input,array $fields,array $actor,string $auditMessage): void
+    private static function expectedVersion(array $input): int
     {
         $expected=$input['version']??null;
         if(!is_int($expected)||$expected<0)Http::fail(400,'Bağlantı sürümü geçersiz.');
-        MarketplaceConnectionSchema::installDirectConnections($this->db);
-        $this->vault->save($company,$fields,$provider,function(?array $previous)use($expected,$actor,$company,$provider,$auditMessage){
-            if((int)($previous['version']??0)!==$expected)Http::fail(409,'Bağlantı bilgileri değişti. Ekranı yeniden açın.');
-            $recordId=(int)($previous['id']??$this->db->insertId());
-            (new CustomerManagement($this->db))->audit($actor,$company,self::PROVIDERS[$provider]['name'].' '.$auditMessage,$recordId);
-        });
+        return $expected;
     }
 
     public function verify(int $company,string $provider): array
     {
-        $version=$this->status($company,$provider)['version'];
-        $credentials=$this->vault->get($company,$provider);
+        $record=$this->store->read($company,$provider);
+        $version=$record['version']??0;
+        $credentials=$record['fields']??[];
         if(!isset($credentials[self::PROVIDERS[$provider]['fields'][0][0]]))Http::fail(409,'Önce bağlantı bilgilerini kaydedin.');
         (new DirectMarketplaceProbe())->verify($provider,$credentials);
         if($this->status($company,$provider)['version']!==$version)Http::fail(409,'Bağlantı bilgileri değişti. Kontrolü yeniden yapın.');

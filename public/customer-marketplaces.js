@@ -68,7 +68,7 @@ export async function customerMarketplaces(state,onSave,companyId=null,screen=nu
      card.querySelector('[data-marketplace-credentials]').textContent=i18nT(item.configured?'API bilgileri kayıtlı.':'API bilgileri bekleniyor.');
      fit();
     };
-    const storeName=(button,action)=>openMarketplaceStoreName({dialog,body,item,company,current,button,action,save:async name=>{
+    const storeName=(button,action)=>openMarketplaceStoreName({dialog,item,company,current,button,action,save:async name=>{
      busy=true;
      try{
       const saved=await api(url,'POST',{action,storeName:name,version:item.version});

@@ -1,51 +1,77 @@
-import {showFeedback} from './save-feedback.js';
+import {beginSaveFeedback,finishSaveFeedback,showFeedback} from './save-feedback.js';
 import {mountSetupConnections} from './customer-setup-connections.js';
 import {api} from './api.js';
 import {esc} from './ui.js';
 import {canLeaveDialogDrafts} from './dialog-drafts.js';
 import {html,t} from './i18n.js';
+import {isDialogCancel} from './dialog-cancel.js';
+import {confirmPendingChanges} from './pending-changes.js';
+import {motionReduced} from './motion.js';
 
-export function openMarketplaceStoreName({dialog,body,item,company,current,action,save,button}){
- const siblings=[...body.children].map(node=>[node,node.hidden]);
- const panel=document.createElement('section');
- panel.className='market-editor direct-marketplace-editor';
- panel.innerHTML=html`<div class="market-editor-main"><small>${esc(company.name)} · ${esc(item.name)}</small>
- <h2>${t(action==='add'?'Mağazayı Ekle':'Mağaza Ayarları')}</h2>
- <form class="form-grid"><label>Pazaryerindeki mağaza adı<input name="storeName" value="${esc(item.storeName||'')}" maxlength="150" required></label>
- <p class="form-error full-width" role="alert"></p>
- <button type="submit" class="btn primary">Kaydet</button></form></div>
- <footer><button type="button" class="btn" data-back>Listeye dön</button></footer>`;
- siblings.forEach(([node])=>{node.hidden=true;});
- body.append(panel);
- dialog.classList.add('market-editor-open');
- const form=panel.querySelector('form'),submit=form.querySelector('[type=submit]');
- const leave=()=>{
-  panel.remove();
-  dialog.classList.remove('market-editor-open');
-  siblings.forEach(([node,hidden])=>{node.hidden=hidden;});
-  button.focus();
- };
- panel.querySelector('[data-back]').onclick=async()=>{
-  if(!submit.disabled&&await canLeaveDialogDrafts({withinDialog:true})&&panel.isConnected&&current())leave();
- };
- form.onsubmit=async event=>{
-  event.preventDefault();
-  if(submit.disabled||!current()||!form.reportValidity())return false;
-  submit.disabled=true;
-  const alert=form.querySelector('[role=alert]');
+export function openMarketplaceStoreName({dialog,item,company,current,action,save,button}){
+ const doc=dialog.ownerDocument;
+ const panel=doc.createElement('dialog');
+ const title=t(action==='add'?'Mağazayı Ekle':'Mağaza Ayarları');
+ const initial=item.storeName||'';
+ panel.className='action-confirm-dialog marketplace-store-name-dialog';
+ panel.setAttribute('aria-labelledby','marketplace-store-name-title');
+ panel.innerHTML=html`<form><header class="marketplace-store-name-heading">
+ <div><p class="form-help">${esc(company.name)} · ${esc(item.name)}</p><h2 id="marketplace-store-name-title">${esc(title)}</h2></div>
+ <button type="button" class="btn" data-close aria-label="Kapat">×</button></header>
+ <label>Pazaryerindeki mağaza adı<input name="storeName" value="${esc(initial)}" maxlength="150" required autofocus></label>
+ <p class="form-error" role="alert"></p>
+ <footer class="dialog-actions"><button type="button" class="btn" data-back>Vazgeç</button>
+ <button type="submit" class="btn primary">Kaydet</button></footer></form>`;
+ const form=panel.querySelector('form'),field=form.elements.storeName;
+ const submit=form.querySelector('[type=submit]'),alert=form.querySelector('[role=alert]');
+ const cancel=form.querySelector('[data-back]'),close=form.querySelector('[data-close]');
+ let saving=false,dismissing=false;
+ const active=()=>panel.open&&current();
+ const changed=()=>field.value.trim()!==initial;
+ const onUnload=event=>{if(active()&&(saving||changed()))event.preventDefault();};
+ const persist=async()=>{
+  if(saving||!active()||!form.reportValidity())return false;
+  const name=field.value.trim();
+  if(!name){alert.textContent=t('Pazaryerindeki mağaza adını girin.');field.focus();return false;}
+  saving=true;field.disabled=submit.disabled=cancel.disabled=close.disabled=true;
+  const feedback=beginSaveFeedback();let committed=false;
   alert.textContent='';
   try{
-   const replace=await save(form.elements.storeName.value.trim());
-   if(!current()||!panel.isConnected)return false;
-   leave();
-   replace();
+   const update=await save(name);
+   if(!active())return false;
+   committed=true;panel.close();update();
    return true;
   }catch(error){
-   if(current())alert.textContent=error.message;
+   if(active()&&!error.cancelled)alert.textContent=error.message;
    return false;
-  }finally{submit.disabled=false;}
+  }finally{
+   saving=false;field.disabled=submit.disabled=cancel.disabled=close.disabled=false;
+   finishSaveFeedback(feedback,committed);
+  }
  };
- form.elements.storeName.focus();
+ const dismiss=async()=>{
+  if(saving||dismissing||!panel.open)return;
+  dismissing=true;
+  try{
+   if(active()&&changed()&&!await confirmPendingChanges({changes:[title],current:active,save:persist,discard:()=>true}))return;
+   if(panel.open)panel.close();
+  }finally{dismissing=false;}
+ };
+ cancel.onclick=close.onclick=dismiss;
+ form.onsubmit=event=>{event.preventDefault();if(!dismissing)return persist();return false;};
+ panel.addEventListener('cancel',event=>{if(isDialogCancel(event,panel)){event.preventDefault();void dismiss();}});
+ const closeWithParent=()=>{if(!dialog.open&&panel.open)panel.close();};
+ dialog.addEventListener('close',closeWithParent);
+ panel.addEventListener('close',()=>{
+  dialog.removeEventListener('close',closeWithParent);
+  doc.defaultView.removeEventListener('beforeunload',onUnload);
+  panel.remove();
+  if(button.isConnected&&!button.disabled)button.focus({preventScroll:true});
+ },{once:true});
+ doc.body.append(panel);panel.showModal();
+ doc.defaultView.addEventListener('beforeunload',onUnload);
+ if(!motionReduced(doc.documentElement))panel.animate?.([{opacity:0},{opacity:1}],{duration:140,easing:'ease-out'});
+ return panel;
 }
 
 export async function openMarketEditor({dialog,body,item,company,current,change,refresh,initialStep=0}){

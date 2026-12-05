@@ -2,7 +2,7 @@
 declare(strict_types=1);
 require dirname(__DIR__).'/bootstrap.php';
 
-use Omnigo\{Database,DirectMarketplaceConnections,DirectMarketplaceProbe,HttpError,IntegrationVault,MarketplaceGate};
+use Omnigo\{Database,DirectMarketplaceConnections,DirectMarketplaceProbe,DirectMarketplaceStore,HttpError,IntegrationVault,MarketplaceGate};
 
 function check(bool $valid,string $message): void
 {
@@ -27,7 +27,8 @@ $key=tempnam(sys_get_temp_dir(),'omnigo-direct-');
 file_put_contents($key,random_bytes(32));
 try{
     $vault=new IntegrationVault($db,$key);
-    $connections=new DirectMarketplaceConnections($db,$vault);
+    $storage=new DirectMarketplaceStore($db,$key);
+    $connections=new DirectMarketplaceConnections($db,$storage);
     $samples=[
         'amazontr'=>['clientId'=>'example-client','clientSecret'=>'example-secret','refreshToken'=>'example-refresh'],
         'ciceksepeti'=>['sellerId'=>'231','apiKey'=>'example-flowers','environment'=>'sandbox'],
@@ -42,12 +43,13 @@ try{
         check($saved['configured']&&$saved['version']===1,'İlk kayıt tamamlanmalı.');
         check($connections->status(1,$provider)===['selected'=>true,'configured'=>true,'storeName'=>'','version'=>1],'Durum gizli alan döndürmemeli.');
         check(!$connections->status(2,$provider)['configured'],'Diğer mağazaya bağlantı taşınmamalı.');
-        check($vault->get(1,$provider)===DirectMarketplaceConnections::validate($provider,$fields),'Şifreli kayıt okunabilmeli.');
+        check($storage->read(1,$provider)['fields']===DirectMarketplaceConnections::validate($provider,$fields),'Şifreli kayıt okunabilmeli.');
         rejects(fn()=>$connections->save(1,$provider,$fields+['version'=>0],$admin),409);
         check($connections->status(1,$provider)['version']===1,'Eski sürüm kaydı değiştirmemeli.');
     }
     check(!$db->all('SELECT * FROM jobs'),'Kayıt otomatik aktarım başlatmamalı.');
-    check(!str_contains(json_encode($db->all('SELECT payload FROM records')),'example-'),'Açık API bilgisi saklanmamalı.');
+    check(!$db->all('SELECT payload FROM records'),'Yeni kayıtlar eski pazaryeri şemasına yazılmamalı.');
+    check(!str_contains(json_encode($db->all('SELECT preference_value FROM application_preferences')),'example-'),'Açık API bilgisi saklanmamalı.');
     check(count($db->all('SELECT * FROM audit'))===3,'Başarılı kayıtlar işlem geçmişinde görünmeli.');
     $store=$connections->saveStore(2,'amazontr',['action'=>'add','storeName'=>'Amazon Test','version'=>0],$admin);
     check($store['selected']&&!$store['configured'],'Mağaza tanımı, API bağlantısı olarak gösterilmemeli.');
@@ -56,7 +58,13 @@ try{
     $saved=$connections->save(2,'amazontr',$samples['amazontr']+['version'=>1],$admin);
     check($saved['configured']&&$saved['storeName']==='Amazon Test','API kaydı mağaza adını korumalı.');
     $edited=$connections->saveStore(2,'amazontr',['action'=>'edit','storeName'=>'Yeni ad','version'=>2],$admin);
-    check($edited['configured']&&$vault->get(2,'amazontr')['clientSecret']===$samples['amazontr']['clientSecret'],'Mağaza adı değişirken API bilgileri korunmalı.');
+    check($edited['configured']&&$storage->read(2,'amazontr')['fields']['clientSecret']===$samples['amazontr']['clientSecret'],'Mağaza adı değişirken API bilgileri korunmalı.');
+    $vault->save(2,$samples['ciceksepeti'],'ciceksepeti');
+    check($connections->status(2,'ciceksepeti')['configured'],'Eski şifreli bağlantı okunabilmeli.');
+    $legacyEdited=$connections->saveStore(2,'ciceksepeti',['action'=>'edit','storeName'=>'Fiesta Test','version'=>1],$admin);
+    check($legacyEdited['version']===2&&$storage->read(2,'ciceksepeti')['fields']['apiKey']===$samples['ciceksepeti']['apiKey'],'Eski şifreli bağlantı korunmalı.');
+    rejects(fn()=>$connections->saveStore(2,'ciceksepeti',['action'=>'edit','storeName'=>'Eski sürüm','version'=>1],$admin),409);
+    check($connections->status(2,'ciceksepeti')['storeName']==='Fiesta Test','Yinelenen kayıt geçerli adı değiştirmemeli.');
     rejects(fn()=>DirectMarketplaceConnections::validate('mediamarkt',array_replace($samples['mediamarkt'],['apiHost'=>'https://mediamarkt.mirakl.net@localhost'])),400);
     rejects(fn()=>DirectMarketplaceConnections::validate('ciceksepeti',array_replace($samples['ciceksepeti'],['environment'=>'other'])),400);
     $requests=[];

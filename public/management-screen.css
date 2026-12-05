@@ -80,6 +80,18 @@ html:root body #dialog.marketplace-settings-dialog.management-fullscreen .market
  min-inline-size:0;margin:0;
 }
 #dialog.marketplace-settings-dialog [data-marketplace-check]{margin-inline-start:5px;color:var(--gold,#d7b873)}
+.action-confirm-dialog.marketplace-store-name-dialog{
+ position:fixed;inset:0;margin:auto;box-sizing:border-box;
+ width:min(440px,calc(100vw - 32px));max-height:calc(100dvh - 32px);height:fit-content;
+ padding:clamp(16px,3vw,24px);overflow:auto;
+}
+.marketplace-store-name-heading{display:flex;align-items:start;justify-content:space-between;gap:12px;margin-block-end:16px}
+.marketplace-store-name-heading :is(p,h2){margin:0}
+.marketplace-store-name-heading [data-close]{flex:0 0 auto;min-width:40px;min-height:40px;padding:4px}
+.marketplace-store-name-dialog label,.marketplace-store-name-dialog input{display:block;width:100%;box-sizing:border-box}
+.marketplace-store-name-dialog label input{margin-block-start:6px}
+.marketplace-store-name-dialog .form-error{margin-block:6px 0;min-height:1.7em}
+.action-confirm-dialog.marketplace-store-name-dialog .dialog-actions{margin-top:10px}
 html:root body #dialog.marketplace-settings-dialog .market-list-footer:not(:has(nav:not([hidden]))){
  display:none;
 }
