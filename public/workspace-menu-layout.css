@@ -46,7 +46,7 @@ html body .workspace-directory .workspace-directory-links[data-menu-layout="two-
  margin:0 2px;width:calc(100% - 4px);padding:4px 2px;column-gap:4px;
 }
  .workspace-directory .workspace-menu-link [data-workspace-menu-label]{
-  display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+  display:block;overflow:visible;white-space:normal;overflow-wrap:anywhere;
  }
 html body .workspace-directory .workspace-directory-links[data-menu-count="1"]>.workspace-menu-link,
 html body .workspace-directory .workspace-directory-links[data-menu-layout="two-row"]>.workspace-menu-link[data-menu-centered]{justify-content:center;text-align:center}
@@ -188,7 +188,7 @@ html body .workspace-directory .workspace-directory-links[data-menu-layout="two-
  inline-size:auto;min-inline-size:0;
 }
 .workspace-directory .workspace-menu-link[data-nav="inbox"] [data-workspace-menu-label]{
- display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+ display:block;overflow:visible;white-space:normal;overflow-wrap:anywhere;
 }
 html body .workspace-directory .workspace-menu-link[data-nav="inbox"]>[data-question-count][hidden]{display:none}
 @media(max-width:760px),(max-width:1024px) and (max-height:540px) and (orientation:landscape),(max-width:1024px) and (pointer:coarse){
