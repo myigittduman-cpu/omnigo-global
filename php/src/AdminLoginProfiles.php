@@ -16,13 +16,9 @@ final class AdminLoginProfiles
         // Do not guess between duplicates, aliases or demo accounts.
         return count($users)===1?$users[0]:null;
     }
-    public static function canManageApplication(Database $db,array $actor):bool
+    public static function canManageApplication(array $actor):bool
     {
-        if(($actor['role']??null)!=='admin'||empty($actor['id']))return false;
-        $owner=self::user($db,self::PROFILES['application_owner']);
-        if($owner!==null&&(int)$owner['id']===(int)$actor['id'])return true;
-        $manager=self::user($db,self::PROFILES['application_manager']);
-        return $manager!==null&&(int)$manager['id']===(int)$actor['id'];
+        return ($actor['role']??null)==='admin'&&(int)($actor['id']??0)>0;
     }
     public static function applicationOwner(Database $db): ?array
     {

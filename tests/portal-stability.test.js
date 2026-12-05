@@ -13,7 +13,8 @@ test('Lojistik rolü stok ayrıntısı alamaz; aynı izne sahip mağaza yetkilis
   const caps=inventoryCapabilities(state,grants);
   assert.equal(caps.viewMarketplaceStocks,role!=='accounting_logistics');assert.equal(caps.editStock,true);
   const menu=workspaceNavigation({overviewTop:'En Çok Satan 10',overviewWork:'İşlem Bekleyenler',shipmentInvoices:'Faturalar',shipmentDeliveryDocuments:'Teslimat Evrakları'},state);
-  assert.equal(menu.includes('workspace-directory--accounting-logistics'),role==='accounting_logistics');
+  assert.match(menu,/data-fixed-workspace-layout/);
+  assert.doesNotMatch(menu,/workspace-directory--accounting-logistics/);
  }
  assert(inventoryCapabilities({user:{role:'admin'}},grants).viewMarketplaceStocks);
 });

@@ -57,7 +57,7 @@ export async function customerManagement(state,onSave,selectedTab='profile',comp
    </section><section role="tabpanel" aria-labelledby="customerMenuLabelsTab" id="customerMenuLabels" data-section="menu-labels" data-menu-label-editor hidden></section>`,{className:'customer-settings-dialog customer-management-dialog'});
   bindManagementCompany(dialog,state.companies,companyId,{current,onSelect:id=>customerManagement(state,onSave,selectedTab,id,screen)});
   const menuLabels=dialog.querySelector('[data-menu-label-editor]');
-  const loadMenuLabels=bindCustomerMenuLabelEditor(menuLabels,{endpoint:endpoint('menu-labels'),company:companyId,state,
+  const loadMenuLabels=bindCustomerMenuLabelEditor(menuLabels,{endpoint:endpoint('menu-labels'),company,state,
    current:()=>current()&&dialog.open&&dialog.contains(menuLabels)});
   const shippingForm=dialog.querySelector('#customerShipping'),shipping=bindShippingScope(shippingForm);
   bindForm(shippingForm,async()=>{if(!current())return;await api(endpoint('customer'),'PUT',{...p,name:company.name,shippingScope:shipping.value(),version:p.version});Object.assign(p,(await api(endpoint('customer'))).profile);await onSave();});

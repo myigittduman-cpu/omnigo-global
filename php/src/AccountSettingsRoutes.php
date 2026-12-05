@@ -11,7 +11,7 @@ final class AccountSettingsRoutes
             Http::json((new ApplicationPageStore($this->db))->visible($user,$company));
         }
         if(str_starts_with($path,'/api/account/page-builder')){
-            if(!AdminLoginProfiles::canManageApplication($this->db,$user))Http::fail(403,'Bu alan için erişim yetkiniz yok.');
+            if(!AdminLoginProfiles::canManageApplication($user))Http::fail(403,'Bu alan için erişim yetkiniz yok.');
             $store=new ApplicationPageStore($this->db);
             if($path==='/api/account/page-builder'&&$method==='GET')Http::json($store->management());
             if($path==='/api/account/page-builder'&&$method==='PUT')Http::json($store->saveDraft(Http::body(1048576)));
@@ -20,7 +20,7 @@ final class AccountSettingsRoutes
             Http::fail(405,'Sayfa oluşturucu işlemi desteklenmiyor.');
         }
         if($path==='/api/account/operation-mail'&&in_array($method,['GET','PUT'],true)){
-            if(!AdminLoginProfiles::canManageApplication($this->db,$user))Http::fail(403,'Bu alan için erişim yetkiniz yok.');
+            if(!AdminLoginProfiles::canManageApplication($user))Http::fail(403,'Bu alan için erişim yetkiniz yok.');
             $mail=new OperationMailPreference($this->db);
             if($method==='PUT'){$data=Http::body();Http::json($mail->save($data['enabled']??null,$data['version']??null));}
             Http::json($mail->read());
@@ -30,7 +30,7 @@ final class AccountSettingsRoutes
         if($path==='/api/account/session'&&$method==='GET')Http::json((new Security($this->db,$this->config))->sessionPreference($user));
         if($path==='/api/account/session'&&$method==='PUT')Http::json((new Security($this->db,$this->config))->sessionPreference($user,Http::body()));
         if($path==='/api/account/preferences'&&$method==='GET')Http::json([...(new SharedWorkspacePreferences($this->db))->account($user),'workspaceDesign'=>WorkspaceDesign::shared()->read()]);
-        if($path==='/api/account/workspace-design'&&!AdminLoginProfiles::canManageApplication($this->db,$user))Http::fail(403,'Bu alan için erişim yetkiniz yok.');
+        if($path==='/api/account/workspace-design'&&!AdminLoginProfiles::canManageApplication($user))Http::fail(403,'Bu alan için erişim yetkiniz yok.');
         if($path==='/api/account/workspace-design'&&$method==='GET')Http::json(['workspaceDesign'=>WorkspaceDesign::shared()->read()]);
         if($path==='/api/account/workspace-design'&&$method==='PUT')Http::json(['workspaceDesign'=>WorkspaceDesign::shared()->save($user,Http::body())]);
         if($path==='/api/account/preferences'&&$method==='PUT')Http::json((new SharedWorkspacePreferences($this->db))->account($user,Http::body()));

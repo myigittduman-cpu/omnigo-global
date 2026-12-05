@@ -214,7 +214,7 @@ export async function customerPermissions(state,onSave,{selectedUser='',companyI
     const names=response.targetEffective||{version:0,labels:{}};const labels=names.labels;
     if(data.menuLabels){if(id)data.menuLabels.users[id]=names;else data.menuLabels.store=names;}
     for(const caption of form.querySelectorAll('[data-workspace-menu-label]')){
-     const key=caption.dataset.workspaceMenuLabel;caption.textContent=isFixedLogisticsMenuLabel(key)?workspaceMenuLabelText(state,key):Object.hasOwn(labels,key)?labels[key]:caption.dataset.workspaceMenuDefault;
+     const key=caption.dataset.workspaceMenuLabel;caption.textContent=isFixedLogisticsMenuLabel(key)?workspaceMenuLabelText(permissionLabelState(id),key):Object.hasOwn(labels,key)?labels[key]:caption.dataset.workspaceMenuDefault;
     }
    }catch{ /* A caption refresh must not alter grants or an unsaved form. */ }
   }

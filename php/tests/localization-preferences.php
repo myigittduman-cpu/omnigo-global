@@ -59,7 +59,7 @@ $shared->account($owner,['version'=>0,'preferences'=>[...$initial['preferences']
 $before=$service->read($user);
 foreach([$admin,$aysun,$user,$other] as $account){
     $result=$shared->account($account);
-    check(!$result['canManageApplication'],'Ortak görünüm yetki eklemez.');
+    check($result['canManageApplication']===($account['role']==='admin'),'Uygulama yönetimi yalnız Omnigo yöneticilerine açıktır.');
     check($result['preferences']['theme']==='petrol-smoke'&&$result['preferences']['menuStyle']==='gold','İki rol aynı görünümü alır.');
     check($result['preferences']['language']===$service->read($account)['preferences']['language'],'Kişisel dil korunur.');
 }
@@ -75,7 +75,7 @@ $db->run("INSERT INTO users VALUES(6,'mertkal.tekkaya@omnigoglobal.com','Mertkal
 $manager=$db->one('SELECT * FROM users WHERE id=6');
 $managerSettings=$shared->account($manager);
 check($managerSettings['canManageApplication'],'Mertkal uygulama yönetimine erişir.');
-check(!$shared->account($admin)['canManageApplication'],'Diğer yöneticilere ek yetki verilmez.');
+check($shared->account($admin)['canManageApplication'],'Omnigo yöneticileri aynı uygulama yönetimi yetkisini alır.');
 $changed=$shared->account($manager,['version'=>$managerSettings['version'],
     'preferences'=>[...$managerSettings['preferences'],'theme'=>'light','language'=>'de']]);
 check($shared->account($owner)['preferences']['theme']==='light','Mertkal ortak temayı düzenleyebilir.');

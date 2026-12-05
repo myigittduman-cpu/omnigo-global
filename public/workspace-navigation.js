@@ -9,7 +9,7 @@ import {bindMobileWorkspaceMenu,mobileMenuQuery} from './workspace-mobile-menu.j
 import {customerOverviewKeys,customerOverviewMenu} from './customer-overview-menu.js';
 import {isShipmentDocumentPage} from './shipment-document-pages.js';
 import {financeReportKeys,financeReportPages,isFinanceReportPage} from './finance-report-pages.js';
-import {workspaceMenuDefaultLabel,workspaceMenuLabelMarkup} from './workspace-menu-labels.js';
+import {isFixedLogisticsMenuLabel,workspaceMenuDefaultLabel,workspaceMenuLabelMarkup,workspaceMenuLabelText} from './workspace-menu-labels.js';
 import {workspaceMenuLayout} from './workspace-menu-layout.js';
 import {bindWorkspaceMenuColumns} from './workspace-menu-columns.js';
 import {mountWorkspaceStoreSelector} from './workspace-store-selector.js';
@@ -47,14 +47,13 @@ export function updateRequestMenu(app,value){
 export function workspaceNavigation(names,state,hasCompany=false){
  const admin=state.user?.role==='admin',client=state.user?.role==='client';
  if(!admin&&!client)return '';
- const accountingMenu=client&&state.data?.workspaceAccess?.storeRole==='accounting_logistics';
  const visiblePages=admin?{}:customerPageNames(names,state);
  if(state.demo)delete visiblePages.fileCenter;
  const button=(id,slot,centered)=>{
   const pageIcon=customerOverviewMenu[id]?.icon||financeReportPages[id]?.icon||(['cityProducts','stockCards'].includes(id)?'inventory':id);
   const disabled=admin&&!adminWorkspaceMenuAvailable(state,id);
   const active=state.view===id&&!disabled;
-  const label=i18nT(workspaceMenuDefaultLabel(id));
+  const label=isFixedLogisticsMenuLabel(id)?workspaceMenuLabelText(state,id):i18nT(workspaceMenuDefaultLabel(id));
   const count=id==='returns'&&!disabled?pendingCount(state.data?.marketplaceRequestsPending):0;
   const questions=id==='inbox'&&!disabled?pendingCount(state.data?.marketplaceQuestionsPending):0;
   const badge=id==='inbox'
@@ -79,7 +78,7 @@ export function workspaceNavigation(names,state,hasCompany=false){
    </div>
   </section>`;
  }).join('');
- return i18nHtml`<nav class="workspace-top-navigation workspace-directory${accountingMenu?' workspace-directory--accounting-logistics':''}" data-menu-weighted ${admin?'data-admin-fixed-menu data-menu-label-snapshot':''} id="workspace-directory" aria-label="Ana menü">${hasCompany?'<div class="workspace-menu-customer"></div>':''}<div class="workspace-directory-grid">${groups}</div></nav>`;
+ return i18nHtml`<nav class="workspace-top-navigation workspace-directory" data-menu-weighted data-fixed-workspace-layout ${admin?'data-admin-fixed-menu data-menu-label-snapshot':''} id="workspace-directory" aria-label="Ana menü">${hasCompany?'<div class="workspace-menu-customer"></div>':''}<div class="workspace-directory-grid">${groups}</div></nav>`;
 }
 
 function directorySignature(root){

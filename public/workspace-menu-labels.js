@@ -4,6 +4,7 @@ import {adminWorkspaceFocusGroups} from './workspace-focus-model.js';
 import {customerOverviewMenu} from './customer-overview-menu.js';
 import {financeReportPages} from './finance-report-pages.js';
 import {shipmentDocumentPages} from './shipment-document-pages.js';
+import {workspaceExportCompany} from './workspace-export-company.js';
 
 export const workspaceMenuLabelLimit=48;
 const defaultItems={
@@ -24,16 +25,21 @@ function currentMenuLabels(state={}){
 
 export const isFixedLogisticsMenuLabel=key=>key==='deliveries'||key==='shipments';
 export const workspaceMenuDefaultLabel=(key,fallback='')=>isFixedLogisticsMenuLabel(key)?defaultItems[key]:fallback||defaultItems[key]||'';
-const captionFor=(key,defaultLabel,labels)=>isFixedLogisticsMenuLabel(key)?t(defaultItems[key]):labels?.[key]??defaultLabel;
+const cargoReceiptStores=new Set(['fiesta ankastre','terzioğlu shop']);
+function fixedLogisticsCaption(key,company){
+ const name=String(company?.name??'').trim().toLocaleLowerCase('tr-TR').replaceAll('ı','i');
+ return t(key==='shipments'&&cargoReceiptStores.has(name)?'Kargo Fişleri':defaultItems[key]);
+}
+const captionFor=(key,defaultLabel,labels,company)=>isFixedLogisticsMenuLabel(key)?fixedLogisticsCaption(key,company):labels?.[key]??defaultLabel;
 const hasCustomCaption=(key,labels)=>!isFixedLogisticsMenuLabel(key)&&Boolean(labels&&Object.hasOwn(labels,key));
 export function workspaceMenuLabelText(state,key,fallback=''){
  const labels=currentMenuLabels(state)?.labels;
- return captionFor(key,workspaceMenuDefaultLabel(key,fallback),labels);
+ return captionFor(key,workspaceMenuDefaultLabel(key,fallback),labels,workspaceExportCompany(state,state.company));
 }
 export function workspaceMenuLabelMarkup(state,key,defaultLabel){
  const labels=currentMenuLabels(state)?.labels;
  defaultLabel=workspaceMenuDefaultLabel(key,defaultLabel);
- const label=captionFor(key,defaultLabel,labels);
+ const label=captionFor(key,defaultLabel,labels,workspaceExportCompany(state,state.company));
  return `<span ${hasCustomCaption(key,labels)?'data-workspace-menu-custom':''} data-workspace-menu-label="${esc(key)}" data-workspace-menu-default="${esc(defaultLabel)}" title="${esc(label)}">${esc(label)}</span>`;
 }
 
@@ -47,20 +53,20 @@ export function applyWorkspaceMenuLabels(state,root,company){
  for(const caption of root?.querySelectorAll('[data-workspace-menu-label]')??[]){
   if(caption.closest?.('[data-menu-label-snapshot]'))continue;
   const {workspaceMenuLabel:key,workspaceMenuDefault:defaultLabel}=caption.dataset;if(!key)continue;
-  const label=captionFor(key,defaultLabel,labels);
+  const label=captionFor(key,defaultLabel,labels,company.name?company:workspaceExportCompany(state,state.company));
   if(caption.textContent!==label)caption.textContent=label;caption.title=label;caption.toggleAttribute('data-workspace-menu-custom',hasCustomCaption(key,labels));
  }
  const documentRoot=root?.ownerDocument||(root?.nodeType===9?root:globalThis.document);documentRoot?.dispatchEvent?.(new CustomEvent('omnigo-menu-labels-changed',{detail:{company:Number(company.id)}}));
  return true;
 }
 
-export function workspaceMenuLabelFields(labels){
+export function workspaceMenuLabelFields(labels,company){
  const value=key=>Object.hasOwn(labels,key)?labels[key]:'';
  return workspaceMenuLabelGroups.map(group=>{
   const label=t(group.label),key='group.'+group.id;
   const heading={key,label:t('Grup başlığı'),placeholder:label,value:value(key)};
   const items=group.items.map(([key,name])=>{
-   const caption=t(name);
+   const caption=isFixedLogisticsMenuLabel(key)?fixedLogisticsCaption(key,company):t(name);
    return {key,label:caption,placeholder:caption,value:isFixedLogisticsMenuLabel(key)?caption:value(key),fixed:isFixedLogisticsMenuLabel(key)};
   });
   return {label,fields:[heading,...items]};

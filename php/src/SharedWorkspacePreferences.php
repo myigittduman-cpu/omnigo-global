@@ -12,7 +12,7 @@ final class SharedWorkspacePreferences
     {
         $owner=AdminLoginProfiles::applicationOwner($this->db);
         $isOwner=$owner!==null&&$user['role']==='admin'&&(int)$owner['id']===(int)$user['id'];
-        $canManage=$isOwner||AdminLoginProfiles::canManageApplication($this->db,$user);
+        $canManage=AdminLoginProfiles::canManageApplication($user);
         $preferences=new UserPreferences($this->db);
         if($canManage&&!$isOwner&&$owner!==null)return $this->managerAccount($preferences,$user,$owner,$update);
         $saved=$update===null?$preferences->read($user):$preferences->save($user,$update,preserveAppearance:!$isOwner);

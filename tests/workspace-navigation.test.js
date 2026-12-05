@@ -72,3 +72,29 @@ test('Mağaza ve yönetici değiştiğinde yalnız sabit düğmelerin erişim du
  const mobile=portalNavigation(names,{company:2,user:{role:'admin'},data:{workspaceAccess:{pages:{orders:'hidden'}}}},{mobile:true});
  assert.doesNotMatch(button(mobile,'orders'),/\bdisabled\b/);
 });
+
+test('Aynı sırada mağazaya uygun sevkiyat adı gösterilir ve erişim korunur',()=>{
+ const companyNames=['VİZYONA','FIESTA ANKASTRE','TERZİOĞLU SHOP'];
+ const companies=companyNames.map((name,index)=>({name,id:index+1}));
+ for(const company of companies){
+  for(const role of ['admin','client']){
+   const closed=company.id===3;
+   const workspace={company:company.id,companies,view:'shipments',user:{id:11,role},
+    data:{company:companies[0],modules:{shipments:!closed},workspaceAccess:{
+     pages:{overview:'shown',orders:'shown',deliveries:'shown',shipments:closed?'hidden':'shown'},
+     grants:{overview:{view:true},orders:{view:false},deliveries:{view:true},shipments:{view:!closed,edit:false}}
+    }}};
+   const before=structuredClone(workspace);
+   const html=workspaceNavigation(names,workspace);
+   assert.match(html,/data-fixed-workspace-layout/);
+   if(role==='client')assert.deepEqual(ids(html),['overview','deliveries',...closed?[]:['shipments']]);
+   const shipment=html.match(/<button[^>]*data-nav="shipments"[\s\S]*?<\/button>/)?.[0];
+   if(closed&&role==='client')assert.equal(shipment,undefined);
+   else {
+    assert.match(shipment,company.id===1?/>Sevkiyatlar</:/>Kargo Fişleri</);
+    assert.equal(/\bdisabled\b/.test(shipment),closed);
+   }
+   assert.deepEqual(workspace,before);
+  }
+ }
+});

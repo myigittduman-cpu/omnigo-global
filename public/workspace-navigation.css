@@ -305,11 +305,11 @@ html body .workspace-top-navigation.workspace-directory{
  #workspace-directory .workspace-directory-links[data-menu-layout]{--menu-gap:6px}
  #workspace-directory .workspace-directory-links[data-menu-layout]>.workspace-menu-link:nth-child(n){padding-inline:3px;gap:4px}
  #workspace-directory .workspace-directory-links .workspace-menu-icon{inline-size:19px}
- html body #workspace-directory[data-admin-fixed-menu] .workspace-menu-link{font-size:12px}
+ html body #workspace-directory[data-fixed-workspace-layout] .workspace-menu-link{font-size:12px}
 }
 @media (1024px < width <= 1100px), (760px < width <= 1024px) and (not (pointer:coarse)) and ((height > 540px) or (orientation:portrait)){
- #workspace-directory[data-admin-fixed-menu] .workspace-directory-group{grid-template-columns:7.5rem minmax(0,1fr);gap:8px}
- #workspace-directory[data-admin-fixed-menu] .workspace-directory-links .workspace-menu-icon{inline-size:16px}
+ #workspace-directory[data-fixed-workspace-layout] .workspace-directory-group{grid-template-columns:7.5rem minmax(0,1fr);gap:8px}
+ #workspace-directory[data-fixed-workspace-layout] .workspace-directory-links .workspace-menu-icon{inline-size:16px}
 }
 
 html[data-reduced-motion=true] body #workspace-directory,
