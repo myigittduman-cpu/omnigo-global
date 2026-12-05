@@ -1,11 +1,12 @@
 import {t as i18nT} from './i18n.js';
+import {checkPortalMaintenance,portalMaintenanceBlocked} from './portal-maintenance.js';
 import {requestWebUpdate,resumeWebUpdate,updateWorkInProgress} from './web-update.js';
 // Refresh customer data without interrupting forms or overlapping requests.
 export function startLiveRefresh({isSignedIn,refresh,notify}) {
  let running=false,failures=0;
  const display=message=>{const target=document.getElementById('connectionStatus');if(target){target.textContent=message;target.hidden=!message;}};
  async function tick(){
-  if(running||!isSignedIn()||document.hidden||document.querySelector('dialog[open]:not(.payment-day-dialog,.received-payments-dialog)'))return;
+  if(portalMaintenanceBlocked()||running||!isSignedIn()||document.hidden||document.querySelector('dialog[open]:not(.payment-day-dialog,.received-payments-dialog)'))return;
   if(!navigator.onLine){display(i18nT('İnternet bağlantısı yok · Veriler güncel olmayabilir.'));return;}
   running=true;
   try{
@@ -26,21 +27,22 @@ export function startLiveRefresh({isSignedIn,refresh,notify}) {
 }
 
 export async function watchWebVersion(){
- await resumeWebUpdate();
+ await checkPortalMaintenance();
+ if(!portalMaintenanceBlocked())await resumeWebUpdate();
  let initial=null,shown=false,pending=null,prompting=false,promptTimer;
  async function prompt(){
-  if(!pending||shown||prompting||document.hidden||updateWorkInProgress())return false;
+  if(portalMaintenanceBlocked()||!pending||shown||prompting||document.hidden||updateWorkInProgress())return false;
   prompting=true;
   try{shown=await requestWebUpdate(pending);if(shown){clearInterval(promptTimer);document.removeEventListener('click',beforeAction,true);document.removeEventListener('keydown',beforeAction,true);}return shown;}
   finally{prompting=false;}
  }
  function beforeAction(event){
-  if(!pending||shown||prompting||updateWorkInProgress())return;
+  if(portalMaintenanceBlocked()||!pending||shown||prompting||updateWorkInProgress())return;
   if(event.type==='keydown'&&!['Enter',' '].includes(event.key))return;
   event.preventDefault();event.stopImmediatePropagation();void prompt();
  }
  async function check(){
-  if(document.hidden||!navigator.onLine||shown)return;
+  if(portalMaintenanceBlocked()||document.hidden||!navigator.onLine||shown)return;
   try{
    const response=await fetch('/version.json',{cache:'no-store',credentials:'omit'});
    if(!response.ok)return;

@@ -45,6 +45,11 @@ final class StoreReviewGateway
             }
         }
         $switching = $path === '/api/login' && $method === 'POST';
+        if ($path === '/api/maintenance') return;
+        if ($selected && ($switching || ($_COOKIE[self::COOKIE] ?? '') === '1')) {
+            require_once __DIR__.'/PortalMaintenance.php';
+            if (PortalMaintenance::startedAt() !== null) self::fail(503, 'Bakım çalışması devam ediyor.');
+        }
         if (!$selected && !$switching) return;
         $role = null; $origin = null;
         foreach ($config['origins'] as $candidate => $url) {

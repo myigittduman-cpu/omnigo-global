@@ -69,6 +69,7 @@ import {koctasCheck} from './koctas-check.js';
 import {attachLoginPreferences,saveLoginPreferences} from './login-preferences.js';
 import {forgotPassword,resetPasswordFromLink} from './customer-management.js';
 import {startLiveRefresh,watchWebVersion} from './live.js';
+import {portalMaintenanceBlocked,registerMaintenanceWorkspace} from './portal-maintenance.js';
 import {startWorkspaceSync} from './workspace-sync.js';
 import {setActionContext} from './action-confirmation.js';
 import {canLeaveDialogDrafts} from './dialog-drafts.js';
@@ -169,6 +170,7 @@ bindChatWidget(state);
 configureManagementAccess(state);
 bindNavigationPrefetch(document,{state,request:path=>api(path),canOpen:view=>customerCan(state,view)});
 registerUpdateContext(()=>state);
+registerMaintenanceWorkspace(()=>hasWorkspace(state)&&Boolean(document.getElementById('app')?.querySelector('main')));
 const portalChannel=location.hostname==='yonetim.omnigoglobal.com'?'admin':location.hostname==='portal.omnigoglobal.com'?'client':null;
 const loginUpdates=portalChannel?browserLoginUpdateChecker(portalChannel):null;
 document.documentElement.classList.toggle('omnigo-admin-portal',portalChannel==='admin');
@@ -486,7 +488,7 @@ async function refreshWorkspaceData({manual=false}={}){
 }
 startLiveRefresh({isSignedIn:()=>hasWorkspace(state),notify:toast,refresh:refreshWorkspace});
 startWorkspaceSync({
- state,isSignedIn:()=>hasWorkspace(state),refresh:refreshWorkspace,
+ state,isSignedIn:()=>hasWorkspace(state)&&!portalMaintenanceBlocked(),refresh:refreshWorkspace,
  onIdentity:value=>applyCustomerBranding(state,app,value),
  onAppearance:values=>{
   if(applySharedAppearance(state.user,values))app.querySelector('[data-shipments]')?.shipmentLayoutChanged?.();
@@ -511,6 +513,7 @@ async function openPushDetail(detail){
  await loadNotifications(state);updateNotificationList(app,state);
 }
 window.addEventListener('omnigo-order-open',async event=>{
+ if(portalMaintenanceBlocked())return;
  if(state.user?.role==='client'){
   if(!['user','resolved','support','order','operation'].includes(event.detail?.type)||Number(event.detail?.companyId)!==Number(state.user.companyId??state.user.company_id))return;
   try{const page=notificationView(event.detail,'client');if(!page)return;if(hasWorkspace(state)&&customerCan(state,page)&&hasNotificationDetail(event.detail)){if(!await canLeaveDialogDrafts())return;document.querySelector('#dialog[open]')?.close();await openPushDetail(event.detail);}else if(await navigate(page))await openPushDetail(event.detail);}catch(error){toast(error.message);}return;

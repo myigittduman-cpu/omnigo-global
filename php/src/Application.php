@@ -34,6 +34,17 @@ final class Application
             $currentNoticeFormat=($_GET['noticeSchema']??'')==='2';
             Http::json(PushRoutes::devices($this->db)->poll($token,$after,($_GET['events']??'')==='all',($_GET['recovery']??'')==='1',($_GET['operations']??'')==='1',$this->config['portal_role']??null,$chat,$chatAfter,$currentNoticeFormat));
         }
+        $maintenance = empty($this->config['store_review']) ? PortalMaintenance::startedAt() : null;
+        if ($path==='/api/maintenance' && $method==='GET') {
+            $operator = null;
+            $adminPortal = ($this->config['portal_role'] ?? null) === 'admin';
+            if ($maintenance !== null && $adminPortal) {
+                try { $operator = $this->security->user(); }
+                catch (HttpError $error) { if ($error->getCode() !== 401) throw $error; }
+            }
+            Http::json(PortalMaintenance::status($maintenance, $operator !== null && PortalMaintenance::allows($operator), $adminPortal && $operator === null));
+        }
+        if ($maintenance !== null && ($this->config['portal_role'] ?? null) === 'client' && $path==='/api/login') PortalMaintenance::reject($maintenance);
         if($path==='/api/login/profiles'&&$method==='GET'){PortalAccess::assertRole($this->config,'admin');Http::json(['items'=>AdminLoginProfiles::listing($this->db)]);}
         if ($path==='/api/status' && $method==='GET') Http::json(['needsSetup'=>($this->config['portal_role']??'admin')==='admin' && !$this->db->one('SELECT id FROM users LIMIT 1'),'demo'=>false,'portalRole'=>$this->config['portal_role']??null,'reviewEnvironment'=>!empty($this->config['store_review']),'workspaceDesign'=>WorkspaceDesign::shared()->read()]);
         if ($path==='/api/setup' && $method==='POST') {
@@ -71,6 +82,7 @@ final class Application
         (new DeliveryTrackingRoutes($this->db,$this->security))->publicHandle($path,$method);
         (new WebsiteRoutes($this->db,$this->security))->publicHandle($path,$method);
         $user = $this->security->user();
+        if ($maintenance !== null && !PortalMaintenance::allows($user) && $path!=='/api/logout') PortalMaintenance::reject($maintenance);
         if ($method!=='GET') $this->security->csrf($user);
         if(!empty($user['mustChangePassword'])&&!in_array($path,['/api/me','/api/logout','/api/account/initial-password'],true))Http::fail(403,'Devam etmek için geçici şifrenizi değiştirin.');
         if($path==='/api/account/initial-password'&&$method==='POST'){

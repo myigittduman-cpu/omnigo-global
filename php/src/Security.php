@@ -85,6 +85,8 @@ final class Security
         $user['mustChangePassword']=CustomerInitialPassword::required($this->db,$user);
         $user['username']=LoginIdentity::read($this->db,(int)$user['id']);
         PortalAccess::assertRole($this->config, $user['role']);
+        $maintenance = empty($this->config['store_review']) ? PortalMaintenance::startedAt() : null;
+        if ($maintenance !== null && !PortalMaintenance::allows($user)) PortalMaintenance::fail();
         if((new AdminMfaStore($this->db,$this->config))->enabled($user))return (new AdminEmailMfa($this->db,$this->config))->start($user,'login',$persistent);
         $token = bin2hex(random_bytes(32)); $csrf = bin2hex(random_bytes(32));
         $this->db->transaction(function() use($user,$token,$csrf,$expires) {
@@ -109,12 +111,14 @@ final class Security
     {
         PortalAccess::assertRole($this->config,'admin');
         $session=(new AdminEmailMfa($this->db,$this->config))->verify($data,$actor,function($user,$persistent,$verified){
+            $user['username']=LoginIdentity::read($this->db,(int)$user['id']);
+            $maintenance = empty($this->config['store_review']) ? PortalMaintenance::startedAt() : null;
+            if ($maintenance !== null && !PortalMaintenance::allows($user)) PortalMaintenance::fail();
             $token=bin2hex(random_bytes(32));$hash=hash('sha256',$token);$csrf=bin2hex(random_bytes(32));$expires=SessionLifetime::expiry($persistent);
             PushSession::prune($this->db);
             $this->db->run('INSERT INTO sessions(token,user_id,csrf,expires) VALUES(?,?,?,?)',[$hash,$user['id'],$csrf,$expires]);
             AccountLoginActivity::record($this->db,(int)$user['id']);
             if($verified)(new AdminMfaStore($this->db,$this->config))->markSession($hash,(int)$user['id'],$expires);
-            $user['username']=LoginIdentity::read($this->db,(int)$user['id']);
             $user['avatarVersion']=(new AccountPortraitSource($this->db))->metadata($user);
             return ['cookie'=>$token,'expires'=>SessionLifetime::cookieExpiry($persistent),'user'=>self::publicUser($user),'csrf'=>$csrf,'demo'=>false,'mfaEnabled'=>$verified];
         });

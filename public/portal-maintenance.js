@@ -1,0 +1,90 @@
+import {createMaintenanceClock} from './portal-maintenance-clock.js';
+
+const dialog = globalThis.document?.getElementById('portalMaintenance');
+const login = dialog?.querySelector('[data-maintenance-login]');
+const clock = dialog?.querySelector('[data-countdown]');
+const message = dialog?.querySelector('[data-maintenance-status]');
+let clockState = null;
+let blocked = false;
+let loginRequested = false;
+let request = null;
+let hasWorkspace = () => false;
+let retainedWorkspace = false;
+
+export function registerMaintenanceWorkspace(isMounted) { hasWorkspace = isMounted; }
+
+export function portalMaintenanceBlocked() { return blocked; }
+
+function renderClock() {
+  if (!clockState || !dialog.open) return;
+  const {seconds, text, progress} = clockState();
+  if (clock.textContent !== text) {
+    clock.textContent = text;
+    clock.dateTime = 'PT' + seconds + 'S';
+  }
+  dialog.style.setProperty('--remaining', progress + 'turn');
+  const label = seconds ? 'Bakım devam ediyor' : 'Tahmini süre doldu. Bakım devam ediyor.';
+  if (message.textContent !== label) message.textContent = label;
+}
+
+export function applyPortalMaintenance(status) {
+  if (!dialog || typeof status?.active !== 'boolean') return;
+  const wasBlocked = blocked;
+  blocked = status.active;
+  if (!blocked) {
+    clockState = null;
+    loginRequested = false;
+    if (dialog.open) dialog.close();
+    if (wasBlocked && !retainedWorkspace && !hasWorkspace()) location.reload();
+    retainedWorkspace = false;
+    return;
+  }
+  if (!wasBlocked) retainedWorkspace = hasWorkspace();
+  clockState = createMaintenanceClock(status);
+  if (loginRequested && status.allowLogin) return;
+  loginRequested = false;
+  login.hidden = !status.allowLogin;
+  const update = document.getElementById('webUpdateDialog');
+  if (update?.open) update.close();
+  if (!dialog.open) {
+    window.getSelection()?.removeAllRanges();
+    dialog.showModal();
+  }
+  renderClock();
+}
+
+export function checkPortalMaintenance() {
+  if (!dialog) return Promise.resolve();
+  request ??= fetch('/api/maintenance', {
+    cache: 'no-store', credentials: 'same-origin', signal: AbortSignal.timeout(8000),
+  }).then(response => response.ok ? response.json() : null)
+    .then(applyPortalMaintenance)
+    .catch(() => {})
+    .finally(() => { request = null; });
+  return request;
+}
+
+if (dialog) {
+  for (const type of ['cancel', 'contextmenu', 'selectstart', 'copy', 'dragstart']) {
+    dialog.addEventListener(type, event => event.preventDefault());
+  }
+  dialog.addEventListener('keydown', event => {
+    if ((event.ctrlKey || event.metaKey) && ['a','c','x'].includes(event.key.toLowerCase())) {
+      event.preventDefault();
+      event.stopPropagation();
+    }
+  });
+  login.addEventListener('click', () => {
+    loginRequested = true;
+    dialog.close();
+    document.querySelector('#app input')?.focus();
+  });
+  window.addEventListener('online', checkPortalMaintenance);
+  window.addEventListener('omnigo-application-ready', checkPortalMaintenance);
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden) void checkPortalMaintenance();
+  });
+  setInterval(renderClock, 250);
+  setInterval(() => { if (!document.hidden) void checkPortalMaintenance(); }, 15000);
+  void checkPortalMaintenance();
+}
