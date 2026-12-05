@@ -123,6 +123,30 @@
 
 /* The open directory scrolls with the workspace. */
 .workspace-navigation-header.workspace-directory-header{position:static}
+.workspace-emblem[hidden]{display:none}
+.workspace-directory-header[data-large-emblem] .workspace-header-brand{position:relative}
+.workspace-directory-header[data-large-emblem] :is(.workspace-company-signature,.workspace-header-brand>.mobile-brand){visibility:hidden}
+.workspace-emblem:not([hidden]){
+ position:absolute;z-index:1;aspect-ratio:16/9;pointer-events:none;
+}
+.workspace-emblem img,.workspace-emblem-globe,.workspace-emblem-glint{
+ position:absolute;inset:0;display:block;width:100%;height:100%;
+}
+.workspace-emblem:not([data-animated]) :is(.workspace-emblem-globe,.workspace-emblem-glint){visibility:hidden}
+.workspace-emblem-glint{
+ overflow:hidden;mix-blend-mode:screen;
+ mask:url("/assets/omnigo-wordmark-mask.png") center / 100% 100% no-repeat;
+}
+.workspace-emblem-glint::after{
+ content:"";position:absolute;inset:0;
+ background:linear-gradient(108deg,transparent 39%,#ffe0a31c 44%,#fff0c49c 50%,#ffe0a31c 56%,transparent 61%);
+ animation:workspace-emblem-shine 11s linear -2s infinite paused;
+}
+.workspace-emblem[data-animated] .workspace-emblem-glint::after{animation-play-state:running}
+@keyframes workspace-emblem-shine{from{transform:translateX(-65%)}to{transform:translateX(65%)}}
+@media (prefers-reduced-motion:reduce),(forced-colors:active){
+ .workspace-emblem :is(.workspace-emblem-globe,.workspace-emblem-glint){display:none}
+}
 html body .workspace-top-layout .workspace-directory-slot{display:block;position:relative;padding:0 20px 12px;background:#121c2a;border-bottom:1px solid #c7aa7224}
 html body .workspace-top-navigation.workspace-directory{
  display:block;min-width:0;padding:11px 3px;background:linear-gradient(105deg,#202a39,#192331);
