@@ -5,7 +5,7 @@ use tauri::{
     App, AppHandle, Manager, Wry,
 };
 use tauri_plugin_dialog::DialogExt;
-use crate::{application_preferences::{self, WindowMode}, background, native_language::t};
+use crate::{application_name, application_preferences::{self, WindowMode}, background, native_language::t};
 
 static NOTIFICATION_SETTINGS: AtomicBool = AtomicBool::new(false);
 #[cfg(windows)]
@@ -53,9 +53,6 @@ pub fn refresh_language(app: &AppHandle) {
         let _ = menu.startup.set_text(t("Windows ile başlat"));
         let _ = menu.quit.set_text(t("Tamamen çık (bildirimler durur)"));
     }
-    if let Some(tray) = app.tray_by_id("omnigo-notifications") {
-        let _ = tray.set_tooltip(Some(t("Omnigo Global · Bildirimler")));
-    }
 }
 
 pub fn refresh_preferences(app: &AppHandle) {
@@ -76,7 +73,9 @@ pub fn start(app: &mut App) -> tauri::Result<()> {
     let menu = Menu::with_items(app, &[&show, &notifications, &version, &settings, &quit])?;
     #[cfg(windows)]
     let fallback = menu.clone();
+    let tooltip = application_name::for_identifier(&app.config().identifier).unwrap_or("Omnigo Global");
     let mut tray = TrayIconBuilder::with_id("omnigo-notifications")
+        .tooltip(tooltip)
         .show_menu_on_left_click(false)
         .on_menu_event(|app, event| dispatch(app, event.id.as_ref()))
         .on_tray_icon_event(move |tray, event| {
