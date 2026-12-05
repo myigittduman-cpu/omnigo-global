@@ -8,6 +8,8 @@ import {isDialogCancel} from './dialog-cancel.js';
 import {confirmPendingChanges} from './pending-changes.js';
 import {motionReduced} from './motion.js';
 import {mountDirectMarketplaceEditor} from './direct-marketplace-editor.js';
+import {openMarketplaceCredentials} from './marketplace-credentials.js';
+import {setupProviders} from './customer-api-help.js';
 import {showDesktopDialog} from './desktop-dialog.js';
 
 export function openMarketplaceStoreName({dialog,item,company,current,action,save,button}){
@@ -105,7 +107,7 @@ export async function openMarketEditor({dialog,item,company,current,button,direc
     <button type="button" class="btn" data-review-check hidden>Bağlantıyı kontrol et</button>
    </section><p data-editor-error role="alert"></p>
   </div>
-  <footer><span data-step-count></span><button type="button" class="btn" data-next>İlerle</button></footer>
+  <footer><span data-step-count></span><div class="market-editor-footer-actions"><button type="button" class="btn" data-view-credentials hidden>API bilgilerini göster</button><button type="button" class="btn" data-next>İlerle</button></div></footer>
  </div>`;
  const root=panel.querySelector('[data-connections]'),nameMount=panel.querySelector('[data-direct-name]');
  const apiMount=panel.querySelector('[data-direct-api]'),policy=panel.querySelector('[data-policy]');
@@ -114,6 +116,12 @@ export async function openMarketEditor({dialog,item,company,current,button,direc
  const transferStatus=review.querySelector('[data-transfer-status]'),startTransfer=review.querySelector('[data-transfer-start]');
  const refreshTransfer=review.querySelector('[data-transfer-refresh]');
  const next=panel.querySelector('[data-next]'),heading=panel.querySelector('[data-step-heading]');
+ const reveal=panel.querySelector('[data-view-credentials]');
+ reveal.onclick=()=>{
+  if(!live()||!item.configured||step!==1)return;
+  const fields=direct?item.fields:setupProviders.find(entry=>entry.key===item.provider)?.fields;
+  if(fields)openMarketplaceCredentials({parent:panel,current:live,company,item,fields,button:reveal});
+ };
  const error=panel.querySelector('[data-editor-error]');
  const live=()=>panel.open&&current();
  let step=initialStep,moving=false,busy=false,refreshNeeded=false,reviewRevision=0,apiEditor;
@@ -131,6 +139,7 @@ export async function openMarketEditor({dialog,item,company,current,button,direc
  const update=saved=>{
   onSaved(saved);
   apiEditor?.applyStatus(saved);
+  reveal.hidden=step!==1||!item.configured;
   if(step===2)policyOptions();
  };
  const paintTransfer=transfer=>{
@@ -138,7 +147,7 @@ export async function openMarketEditor({dialog,item,company,current,button,direc
   const labels={idle:'Başlatılmadı',pending:'Sırada',running:'Aktarılıyor',blocked:'Kontrol gerekli',failed:'Yeniden denenecek'};
   for(const [type,label] of [['orders','Sipariş'],['stock','Stok']]){
    const job=transfer?.[type];
-   const status=job?.error||t(job?.lastSuccessAt&&job.state==='pending'?'Aktarım tamamlandı':labels[job?.state||'idle']||'Durum alınamadı');
+   const status=job?.error||t(job?.partial?'Aktarılıyor':job?.lastSuccessAt&&job.state==='pending'?'Aktarım tamamlandı':labels[job?.state||'idle']||'Durum alınamadı');
    const line=document.createElement('p');
    line.textContent=t(label)+' · '+status;
    transferStatus.append(line);
@@ -149,7 +158,11 @@ export async function openMarketEditor({dialog,item,company,current,button,direc
  const loadTransfer=async revision=>{
   try{
    const result=await api(endpoint);
-   if(live()&&reviewRevision===revision)paintTransfer(result.transfer);
+   if(live()&&reviewRevision===revision){
+    paintTransfer(result.transfer);
+    reviewStatus.textContent=result.setupNotice||t(result.configured?'API bilgileri kayıtlı.':'API bilgileri bekleniyor.');
+    if(result.setupNotice)startTransfer.hidden=true;
+   }
   }catch(failure){if(live()&&reviewRevision===revision)transferStatus.textContent=failure.message;}
  };
  const drafts=watchDialogDrafts(panel,t('Mağaza Ayarları'));
@@ -186,6 +199,7 @@ export async function openMarketEditor({dialog,item,company,current,button,direc
   root.dataset.mode=index===0?'name':'api';
   nameMount.hidden=!direct||index!==0;
   apiMount.hidden=!direct||index!==1;
+  reveal.hidden=index!==1||!item.configured;
   policy.hidden=index!==2;
   review.hidden=index!==3;
   panel.querySelector('[data-step-count]').textContent=t('Adım')+' '+(index+1)+' / '+steps.length;

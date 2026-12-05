@@ -9,7 +9,7 @@ export function marketplaceCard(item){
  <div class="marketplace-card-actions">
  <button class="btn" type="button" data-marketplace-add ${item.selected?'disabled':''} aria-label="${esc(t(item.selected?'Mağaza eklendi':'Mağazayı Ekle'))}">Mağazayı Ekle <span aria-hidden="true" data-marketplace-check ${item.selected?'':'hidden'}>✓</span></button>
  <button class="btn" type="button" data-marketplace-configure ${item.selected?'':'disabled'}>Mağaza Ayarları</button>
- <button class="btn" type="button" data-marketplace-api ${item.selected||item.direct?'':'disabled'}>API Bağlantısı</button>
+ <button class="btn" type="button" data-marketplace-api ${item.selected?'':'disabled'}>API Bağlantısı</button>
  </div></article>`;
 }
 const credentialStatus=item=>t(item.configured?'API bilgileri kayıtlı.':'API bilgileri bekleniyor.');

@@ -2,7 +2,7 @@
 declare(strict_types=1);
 namespace Omnigo;
 
-/** Credentials never leave the backend; the encrypted envelope is included in data backups. */
+/** Stores encrypted integration credentials. Public status responses use separate metadata. */
 final class IntegrationVault
 {
     public function __construct(private Database $db, private string $keyPath, private ?\Closure $beforeSave=null) {}

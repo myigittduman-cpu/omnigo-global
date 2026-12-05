@@ -26,7 +26,7 @@ final class DirectMarketplaceConnections
 
     private DirectMarketplaceStore $store;
 
-    public function __construct(Database $db,?DirectMarketplaceStore $store=null)
+    public function __construct(private Database $db,?DirectMarketplaceStore $store=null)
     {
         $this->store=$store??new DirectMarketplaceStore($db);
     }
@@ -68,6 +68,17 @@ final class DirectMarketplaceConnections
         $saved=$this->store->save($company,$provider,self::expectedVersion($input),$fields,
             $actor,self::PROVIDERS[$provider]['name'].' API bilgileri kaydedildi');
         return self::publicStatus($provider,$saved)+['message'=>'API bilgileri şifreli olarak kaydedildi.'];
+    }
+
+    public function saveAndSchedule(int $company,string $provider,array $input,array $actor):array
+    {
+        Security::admin($actor);
+        $fields=self::validate($provider,$input);
+        $transfer=new DirectMarketplaceTransfers($this->db,$this->store);
+        $saved=$this->store->save($company,$provider,self::expectedVersion($input),$fields,
+            $actor,self::PROVIDERS[$provider]['name'].' API bilgileri kaydedildi',adding:false,
+            afterSave:fn(array $config):array=>$transfer->afterCredentialsSaved($company,$provider,$config));
+        return self::publicStatus($provider,$saved)+['message'=>$saved['message'],'transfer'=>$saved['transfer']];
     }
 
     public function changeVisibilityOrConnection(int $company,string $provider,array $input,array $actor): array

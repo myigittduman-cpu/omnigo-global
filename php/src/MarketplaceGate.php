@@ -22,7 +22,7 @@ final class MarketplaceGate
         if($path==='/api/users'&&$method==='POST')return true;
         if($path==='/api/management/marketplaces/start')return false;
         if(in_array($path,['/api/management/menu-labels','/api/management/role-defaults'],true))return true;
-        return (bool)preg_match('#^/api/(?:management/(?:marketplaces(?:-bulk|/[a-z0-9]+)?|stores(?:/\d+)?|permissions(?:-bulk)?|customer|initial-password|logo|users/\d+(?:/(?:reset|sessions|password))?)|admin/users(?:/\d+(?:/(?:portrait|sessions))?)?|integrations/(?:koctas|hepsiburada|n11|pazarama|pttavm|idefix|trendyol)(?:/credentials)?)$#D',$path);
+        return (bool)preg_match('#^/api/(?:management/(?:marketplaces(?:-bulk|/[a-z0-9]+(?:/credentials)?)?|stores(?:/\d+)?|permissions(?:-bulk)?|customer|initial-password|logo|users/\d+(?:/(?:reset|sessions|password))?)|admin/users(?:/\d+(?:/(?:portrait|sessions))?)?|integrations/(?:koctas|hepsiburada|n11|pazarama|pttavm|idefix|trendyol)(?:/credentials)?)$#D',$path);
     }
     public static function globalScope(string $path):bool{return str_starts_with($path,'/api/admin/users')||in_array($path,['/api/management/permissions-bulk','/api/management/role-defaults'],true);}
     private static function session(array $user):string
@@ -55,6 +55,17 @@ final class MarketplaceGate
         $lock=$this->db->one('SELECT password_hash FROM marketplace_admin_lock WHERE id=1');
         if($lock&&self::validProof($proof))$this->db->run('DELETE FROM marketplace_admin_grants WHERE session_key=? AND company_id=0',[$this->grantKey($session,$proof,$lock['password_hash'])]);
     }
+    public function verifyPassword(array $user,mixed $password):void
+    {
+        $session=self::session($user);
+        if(!is_string($password)||$password===''||strlen($password)>512)Http::fail(400,'Omnigo Admin şifresini girin.');
+        if(!$this->db->one('SELECT token FROM sessions WHERE token=? AND user_id=? AND expires>?',[$session,$user['id'],$this->now()])){
+            Http::fail(401,'Giriş oturumunuz sona erdi. Yeniden giriş yapın.');
+        }
+        $row=$this->db->one('SELECT password_hash FROM marketplace_admin_lock WHERE id=1');
+        if(!$row||!Security::verifyPassword($password,$row['password_hash']))Http::fail(403,'Omnigo Admin şifresi doğru değil.');
+    }
+
     public function unlock(array $user,int $company,array $data):array
     {
         $session=self::session($user);$password=$data['password']??null;

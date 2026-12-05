@@ -74,6 +74,7 @@ test('Müşteri hesabı, geçersiz müşteri veya değişmiş çalışma alanı 
 });
 test('Yeni bağlantı kartında mağaza tanımı ve API kaydı ayrı görünür',async()=>{
  const f=fixture();await f.run(2);const card=f.dialogs.at(-1).cards.amazontr;
+ await card.credentials.onclick();assert.equal(f.setup.length,0);
  await card.add.onclick();const store=f.setup[0];(await store.save('Amazon mağazası'))();
  assert.equal(card.tick.hidden,false);
  assert.equal(card.status.textContent,'API bilgileri bekleniyor.');

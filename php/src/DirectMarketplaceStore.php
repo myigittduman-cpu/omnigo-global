@@ -31,10 +31,10 @@ final class DirectMarketplaceStore
         return ['stored'=>false,'version'=>(int)$record['version'],'fields'=>$this->legacy->get($company,$provider)??[]];
     }
 
-    public function save(int $company,string $provider,int $expected,array $fields,array $actor,string $auditAction,?bool $adding=null,?string $policy=null): array
+    public function save(int $company,string $provider,int $expected,array $fields,array $actor,string $auditAction,?bool $adding=null,?string $policy=null,?\Closure $afterSave=null): array
     {
         $key=self::key($company,$provider);
-        return TransactionRetry::run($this->db,function()use($company,$provider,$expected,$fields,$actor,$auditAction,$adding,$policy,$key){
+        return TransactionRetry::run($this->db,function()use($company,$provider,$expected,$fields,$actor,$auditAction,$adding,$policy,$key,$afterSave){
             if(!$this->db->one('SELECT id FROM companies WHERE id=?'.$this->db->lock(),[$company]))Http::fail(404,'Mağaza bulunamadı.');
             $previous=$this->read($company,$provider);
             $selected=$previous!==null&&empty($previous['fields']['removed']);
@@ -67,7 +67,7 @@ final class DirectMarketplaceStore
             $this->db->run('INSERT INTO audit(user_id,company_id,action,after_value,created) VALUES(?,?,?,?,?)',[
                 $actor['id'],$company,$auditAction,json_encode(['provider'=>$provider,'version'=>$version],JSON_THROW_ON_ERROR),gmdate('c'),
             ]);
-            return ['version'=>$version,'fields'=>$fields];
+            return ['version'=>$version,'fields'=>$fields,...($afterSave?$afterSave($fields):[])];
         });
     }
 }

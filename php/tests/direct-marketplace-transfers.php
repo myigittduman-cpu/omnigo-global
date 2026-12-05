@@ -30,13 +30,27 @@ try{
         'mediamarkt'=>['apiHost'=>'https://mediamarktsaturn.mirakl.net','shopId'=>'42','apiKey'=>'example-media'],
     ];
     foreach($config as $provider=>$fields){
-        $settings->save(1,$provider,$fields+['version'=>0],$actor);
-        $transfer->start(1,$provider,1,$actor);
-        $transfer->start(1,$provider,1,$actor);
+        try{$settings->saveAndSchedule(1,$provider,$fields+['version'=>0],$actor);throw new RuntimeException('Önce mağaza tanımı gerekli.');}
+        catch(HttpError $error){ensure($error->getCode()===409,'Mağaza ekle adımı atlanmamalı.');}
+        $settings->saveStore(1,$provider,['action'=>'add','storeName'=>'Test A','version'=>0],$actor);
+        $saving=$settings->saveAndSchedule(1,$provider,$fields+['version'=>1],$actor);
+        ensure($saving['transfer']['orders']['state']==='pending'&&$saving['transfer']['stock']['state']==='pending','Canlı bağlantı kaydedilince iki okuma görevi sıraya girmeli.');
+        $transfer->start(1,$provider,2,$actor);
+        $transfer->start(1,$provider,2,$actor);
     }
     ensure(count($db->all('SELECT id FROM jobs'))===6,'Her mağaza ve pazaryeri için tek sipariş ve tek stok görevi oluşmalı.');
-    $settings->save(2,'ciceksepeti',array_replace($config['ciceksepeti'],['environment'=>'sandbox'])+['version'=>0],$actor);
-    try{$transfer->start(2,'ciceksepeti',1,$actor);throw new RuntimeException('Test kayıtları canlı aktarım kuyruğuna girmemeli.');}
+    $settings->saveStore(2,'ciceksepeti',['action'=>'add','storeName'=>'Test B','version'=>0],$actor);
+    $sandbox=$settings->saveAndSchedule(2,'ciceksepeti',array_replace($config['ciceksepeti'],['environment'=>'sandbox'])+['version'=>1],$actor);
+    ensure($sandbox['configured']&&$sandbox['transfer']['orders']['state']==='idle','Test anahtarı kaydedilirken canlı okuma başlamamalı.');
+    $disclosure=new Omnigo\MarketplaceCredentialDisclosure($db,$key);
+    ensure($disclosure->read(1,'ciceksepeti')===$config['ciceksepeti'],'Yalnız seçilen pazaryerinin API alanları dönmeli.');
+    ensure($disclosure->read(2,'ciceksepeti')['environment']==='sandbox','API bilgileri mağazaya bağlı olmalı.');
+    try{$disclosure->read(2,'mediamarkt');throw new RuntimeException('Başka mağazanın API bilgileri gösterilmemeli.');}
+    catch(HttpError $error){ensure($error->getCode()===404,'Kayıtlı bağlantı yoksa bilgi döndürülmemeli.');}
+    $testVault=new Omnigo\IntegrationVault($db,$key);
+    $testVault->save(2,['apiKey'=>'fixture-key','apiSecret'=>'fixture-secret','revision'=>'internal-only'],'n11');
+    ensure(array_keys($disclosure->read(2,'n11'))===['apiKey','apiSecret'],'Arka plan alanları API bilgilerine eklenmemeli.');
+    try{$transfer->start(2,'ciceksepeti',2,$actor);throw new RuntimeException('Test kayıtları canlı aktarım kuyruğuna girmemeli.');}
     catch(HttpError $error){ensure($error->getCode()===409,'Test ortamı ayrımı korunmalı.');}
     $requests=[];
     $reader=new DirectMarketplaceReadClient(function(string $url,array $headers,int $deadline,?string $body)use(&$requests): array{
@@ -100,7 +114,7 @@ try{
     $health=new DirectMarketplaceHealth($db,$store);
     $cards=array_column($health->cards(1,'Test A'),null,'channel');
     ensure($cards['Çiçeksepeti']['status']==='ready'&&$cards['Çiçeksepeti']['services']['catalog']['status']==='ready','Kart gerçek sipariş ve stok durumunu göstermeli.');
-    $settings->changeVisibilityOrConnection(1,'ciceksepeti',['action'=>'hide','version'=>1],$actor);
+    $settings->changeVisibilityOrConnection(1,'ciceksepeti',['action'=>'hide','version'=>2],$actor);
     ensure(!in_array('Çiçeksepeti',array_column($health->cards(1,'Test A'),'channel'),true),'Gizlenen bağlantı kartı görünmemeli.');
     ensure($transfer->status(1,'ciceksepeti')['orders']['lastSuccessAt']!==null,'Kartı gizlemek aktarımı durdurmamalı.');
     ensure(count($health->transfers(2))===1,'Aktarım özeti yalnız seçili mağazayı göstermeli.');
@@ -112,7 +126,7 @@ try{
     $stock=(new InventoryRead($db))->listing(1,filter:'stocked',provider:'MediaMarkt Türkiye');
     ensure($stock['total']===1&&in_array('MediaMarkt Türkiye',$stock['providers'],true),'MediaMarkt güncel stok görünümünde filtrelenebilmeli.');
     ensure(!$db->all('SELECT id FROM recent_orders WHERE company_id=2'),'Siparişler başka mağazaya taşınmamalı.');
-    $settings->changeVisibilityOrConnection(1,'mediamarkt',['action'=>'disconnect','version'=>1],$actor);
+    $settings->changeVisibilityOrConnection(1,'mediamarkt',['action'=>'disconnect','version'=>2],$actor);
     ensure($transfer->status(1,'mediamarkt')['stock']['state']==='idle','Bağlantı kalkınca yalnız o pazaryerinin kuyruğu durmalı.');
     ensure(count($db->all('SELECT id FROM recent_orders WHERE company_id=1'))===3,'Bağlantı kalkınca önceki siparişler korunmalı.');
     echo "Üç pazaryerinde sipariş, stok, sayfalama, test ortamı ve mağaza ayrımı geçti.\n";

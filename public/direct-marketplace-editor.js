@@ -14,7 +14,7 @@ function field([name,label,type,max]){
  </select></label>`;
  const inputType=type==='url'||type==='optional'?'text':type;
  return html`<label>${t(label)}<input type="${esc(inputType)}" name="${esc(name)}" maxlength="${Number(max)}" autocomplete="new-password" spellcheck="false" ${type==='optional'?'':'required'}>
-  ${name==='apiHost'?html`<small>MediaMarkt satıcı panelini açıp adres çubuğundaki ana adresi girin.</small>`:''}</label>`;
+  ${name==='apiHost'?html`<small>MediaMarkt satıcı panelinin ana adresini, /login olmadan girin.</small>`:name==='sellerId'&&type==='optional'?html`<small>Amazon stok aktarımı için gereklidir.</small>`:''}</label>`;
 }
 
 export function mountDirectMarketplaceEditor({mount,item,company,current,onSaved,onCompleted}){

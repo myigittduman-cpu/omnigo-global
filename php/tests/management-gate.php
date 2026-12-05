@@ -21,6 +21,10 @@ check(!$gate->status($other,1,$first['grant'])['granted'],'İzin başka hesaba t
 blocked(fn()=>$gate->status($client,1,$first['grant']),403);
 $gate->require($admin,1,$first['grant']);
 $gate->require($admin,2,$first['grant']);
+$gate->verifyPassword($admin,$password);
+blocked(fn()=>$gate->verifyPassword($admin,'Synthetic-Wrong'),403);
+blocked(fn()=>$gate->verifyPassword($client,$password),403);
+check(MarketplaceGate::protects('/api/management/marketplaces/ciceksepeti/credentials','POST'),'API bilgileri mevcut pencere izniyle korunmalı.');
 $clock+=3600;
 $gate->require($admin,2,$first['grant']);
 $stored=$db->one('SELECT session_key,expires FROM marketplace_admin_grants WHERE company_id=0');

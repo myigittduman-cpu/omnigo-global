@@ -66,7 +66,7 @@ export async function customerMarketplaces(state,onSave,companyId=null,screen=nu
      addButton.setAttribute('aria-label',i18nT(item.selected?'Mağaza eklendi':'Mağazayı Ekle'));
      addButton.querySelector('[data-marketplace-check]').hidden=!item.selected;
      settingsButton.disabled=!item.selected;
-     apiButton.disabled=!item.selected&&!!ordinary;
+     apiButton.disabled=!item.selected;
      visibility.disabled=!item.selected;
      visibility.setAttribute('aria-pressed',String(item.selected&&!item.hidden));
      visibility.textContent=i18nT(!item.selected?'Henüz eklenmedi':item.hidden?'Kartı göster':'Kartı gizle');
@@ -110,7 +110,7 @@ export async function customerMarketplaces(state,onSave,companyId=null,screen=nu
      await openStoreEditor(0,settingsButton);
     };
     apiButton.onclick=async()=>{
-     if((ordinary&&!item.selected)||!await mayOpen())return;
+     if(!item.selected||!await mayOpen())return;
      await openStoreEditor(1,apiButton);
     };
    };

@@ -315,6 +315,10 @@ body #dialog.customer-setup-dialog > .dialog-body .setup-footer {
 
 .customer-setup-hero{width:100%;display:flex;align-items:center;gap:24px;text-align:left;padding:28px;margin-bottom:24px;border:1px solid var(--gold,#d5b77b);border-radius:14px;background:linear-gradient(120deg,#c8af7518,transparent);color:inherit}.customer-setup-hero>span:nth-child(2){display:grid;gap:10px;flex:1;min-width:0}.customer-setup-hero strong{font-size:22px}.customer-setup-hero small{color:var(--muted,#b6c2d2);line-height:1.6;font-size:14px}.customer-setup-hero>svg{width:24px;height:24px;flex-shrink:0}
 .marketplace-settings-list{display:grid;gap:22px}.marketplace-setting{padding:22px;border:1px solid #526175;border-radius:12px;min-width:0}.marketplace-setting header{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap}.marketplace-setting header>span:last-child{color:#b6c2d2;font-size:12px}.marketplace-setting p{font-size:14px;line-height:1.7}.marketplace-setting .form-grid{grid-template-columns:minmax(0,1fr) auto;align-items:end;margin-block:16px}.marketplace-setting-actions{display:flex;gap:10px;flex-wrap:wrap}.marketplace-setting-actions .btn{white-space:normal}
+.marketplace-credentials-dialog form,.marketplace-credentials-values{display:grid;gap:12px}
+.marketplace-credentials-values label{display:grid;gap:5px;min-width:0;font-size:14px}
+.marketplace-credentials-values input{width:100%;min-width:0;padding:8px}
+.marketplace-credentials-dialog [hidden]{display:none}
 .action-confirm-dialog{width:min(520px,calc(100vw - 32px));padding:28px;border:1px solid var(--gold,#d5b77b);border-radius:14px;background:var(--panel,#1b2432);color:var(--text,#edf2f7)}.action-confirm-dialog h2{font-size:22px}.action-confirm-dialog p{line-height:1.7;overflow-wrap:anywhere}.action-confirm-dialog .dialog-actions{display:flex;justify-content:flex-end;gap:12px;flex-wrap:wrap;margin-top:24px}.action-confirm-dialog::backdrop{background:#08111cbb;backdrop-filter:blur(3px)}
 
 @media (max-width:760px) {
@@ -384,6 +388,8 @@ body #dialog.customer-setup-dialog > .dialog-body .setup-footer {
 .market-editor nav [aria-current=step] {border-color:var(--control-border,#c7aa72);background:#c7aa7220}
 .market-editor-main {min-width:0;min-height:0;overflow:auto;padding-inline-end:3px}
 .market-editor-main h3 {margin:0 0 .65rem}
+.market-editor-footer-actions{display:flex;justify-content:flex-end;align-items:center;flex-wrap:wrap;gap:6px 10px}
+.market-editor-footer-actions [hidden]{display:none}
 .market-editor-main .form-grid {display:grid;grid-template-columns:minmax(0,1fr);gap:8px}
 .market-editor-main .form-grid :is(input,select) {box-sizing:border-box;width:100%;min-width:0}
 .market-editor-main .form-grid .btn {justify-self:start}
@@ -407,10 +413,15 @@ body #dialog.customer-setup-dialog > .dialog-body .setup-footer {
 }
 @media(max-width:600px){
  .marketplace-editor-dialog {block-size:min(780px,calc(100dvh - var(--desktop-bar-height,0px) - 24px))}
- .marketplace-editor-heading {padding:8px;gap:6px}
+ .marketplace-editor-heading {padding:7px;gap:6px}
  .marketplace-editor-heading [data-prev] {padding-inline:6px}
- .market-editor {grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr) auto;padding:8px;gap:8px}
+ .market-editor {grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr) auto;padding:8px;gap:6px}
  .market-editor nav {display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+ .market-editor footer{gap:8px;padding-block-start:6px}
+ .market-editor-main :is(.setup-connection,.marketplace-connection-fields) .form-grid{row-gap:5px}
+ .market-editor-main .setup-connection{padding-block:8px}
+ .market-editor footer>[data-step-count]{flex:none;white-space:nowrap;font-size:13px}
+ .market-editor-footer-actions>.btn{min-inline-size:0;padding-inline:8px;white-space:nowrap;font-size:13px}
 }
 .marketplace-settings-list > .marketplace-setting {display:flex;flex-direction:column;align-items:stretch}
 .marketplace-settings-list > .marketplace-setting > .btn {margin-block-start:auto}

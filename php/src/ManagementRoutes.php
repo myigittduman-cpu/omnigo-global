@@ -58,6 +58,17 @@ final class ManagementRoutes
             if($method==='GET'){$users=$management->users($company);Http::json(['configuration'=>$permissions->configuration(),'catalog'=>CustomerPermissionCatalog::managementPages(),'actions'=>CustomerPermissionCatalog::ACTIONS,'users'=>$users,'notificationAccounts'=>CustomerNotificationRecipients::accounts($this->db,$company),'menuLabels'=>CustomerMenuLabelScopes::previews($this->db,$company,$users)]);}
             if($method==='PUT')Http::json(['configuration'=>$permissions->save($user,Http::body()),'message'=>'Müşteri yetkileri kaydedildi.']);
         }
+        if(preg_match('#^/api/management/marketplaces/([a-z0-9]+)/credentials$#D',$path,$credential)){
+            if($method!=='POST')Http::fail(405,'İşlem desteklenmiyor.');
+            $provider=$credential[1];
+            $this->security->consumeAttempt(hash('sha256','marketplace-gate:'.$user['id'].':'.($_SERVER['REMOTE_ADDR']??'')));
+            (new MarketplaceGate($this->db))->verifyPassword($user,Http::body()['password']??null);
+            $config=new MarketplaceCredentialDisclosure($this->db,dirname(__DIR__).'/storage/backup.key');
+            $fields=$config->read($company,$provider);
+            $this->db->run('INSERT INTO audit(user_id,company_id,action,created) VALUES(?,?,?,?)',
+                [$user['id'],$company,'Pazaryeri API bilgileri görüntülendi · '.$provider,gmdate('c')]);
+            Http::json(['fields'=>$fields]);
+        }
         if($path==='/api/management/marketplaces-bulk'&&$method==='POST')Http::json((new CustomerMarketplaceBatch($this->db))->apply($user,$company,Http::body()));
         if($path==='/api/management/marketplaces'&&$method==='GET')Http::json([
             'items'=>(new CustomerMarketplaces($this->db))->listing($company),
@@ -69,7 +80,9 @@ final class ManagementRoutes
             $connections=new DirectMarketplaceConnections($this->db);
             $provider=$direct[1];
             $transfer=new DirectMarketplaceTransfers($this->db,new DirectMarketplaceStore($this->db));
-            if($method==='GET')Http::json($connections->status($company,$provider)+['transfer'=>$transfer->status($company,$provider)]);
+            if($method==='GET')Http::json($connections->status($company,$provider)+[
+                'transfer'=>$transfer->status($company,$provider),'setupNotice'=>$transfer->setupNotice($company,$provider),
+            ]);
             if($method==='POST'){
                 $input=Http::body();
                 if(($input['action']??null)==='start'){
@@ -81,7 +94,7 @@ final class ManagementRoutes
                     $this->security->consumeAttempt(hash('sha256','direct-marketplace-check:'.$company.':'.$provider));
                     Http::json($connections->verify($company,$provider));
                 }
-                if(($input['action']??null)==='save')Http::json($connections->save($company,$provider,$input,$user));
+                if(($input['action']??null)==='save')Http::json($connections->saveAndSchedule($company,$provider,$input,$user));
                 if(in_array($input['action']??null,['add','edit'],true))Http::json($connections->saveStore($company,$provider,$input,$user));
                 if(in_array($input['action']??null,['show','hide','disconnect','delete'],true)){
                     Http::json($connections->changeVisibilityOrConnection($company,$provider,$input,$user));
