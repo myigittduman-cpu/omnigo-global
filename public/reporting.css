@@ -169,6 +169,8 @@ body .payment-breakdown-table .payment-breakdown-amount{text-align:right;white-s
 .health-matrix :is(th,td) {padding:.5rem .7rem;text-align:start;vertical-align:middle;overflow-wrap:anywhere;border-bottom:1px solid rgb(195 165 108 / 20%)}
 .health-matrix thead th {color:#dfc796;background:#1a2230}
 .health-matrix tbody tr:last-child > * {border-bottom:0}
+html body #app .health-matrix tbody .marketplace-mark{width:32px!important;height:32px!important;min-width:32px;flex:none}
+html body #app .health-matrix tbody .marketplace-mark--wide{width:min(68px,100%)!important;min-width:0}
 .health-matrix-status {display:inline-flex;align-items:center;gap:.45rem}
 .health-matrix-status i {flex:none;width:.45rem;height:.45rem;border-radius:50%}
 .health-mobile-label {display:none}

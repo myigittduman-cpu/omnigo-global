@@ -7,7 +7,7 @@ final class FileCenterProducts
 {
     private const MAX_AGE = 1800;
 
-    public function __construct(private Database $db) {}
+    public function __construct(private Database $db,private ?DirectMarketplaceStore $directStore=null) {}
 
     public function listing(int $company, int $page, string $query = '', string $sort = 'stable', string $brand = ''): array
     {
@@ -76,6 +76,14 @@ final class FileCenterProducts
             // A completed run can establish absence since its start.
             $since = $job && $job['state'] === 'complete' && $started ? max($cutoff, gmdate('c', $started)) : $cutoff;
             $coverage[] = ['name'=>$store['name'], 'ready'=>(bool)$ready, 'checkedAt'=>$checked, 'since'=>$since, 'complete'=>$job && $job['state'] === 'complete'];
+        }
+        $connections=new DirectMarketplaceConnections($this->db,$this->directStore);
+        foreach($connections->listing($company) as $store){
+            if(!$store['selected']||!$store['configured']||$store['hidden'])continue;
+            $job=$jobs[$store['provider']]??[];
+            $checked=$job['last_success']??null;
+            $coverage[]=['name'=>$store['name'],'ready'=>$checked!==null&&$checked>=$cutoff&&empty($job['error']),
+                'checkedAt'=>$checked,'since'=>$cutoff,'complete'=>false];
         }
         return $coverage;
     }

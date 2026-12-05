@@ -69,7 +69,7 @@ export async function customerMarketplaces(state,onSave,companyId=null,screen=nu
      apiButton.disabled=!item.selected&&!!ordinary;
      visibility.disabled=!item.selected;
      visibility.setAttribute('aria-pressed',String(item.selected&&!item.hidden));
-     visibility.textContent=i18nT(!item.selected?'Henüz eklenmedi':item.hidden?'Kart gizli':'Kart görünür');
+     visibility.textContent=i18nT(!item.selected?'Henüz eklenmedi':item.hidden?'Kartı göster':'Kartı gizle');
      card.querySelector('[data-marketplace-credentials]').textContent=i18nT(item.configured?'API bilgileri kayıtlı.':'API bilgileri bekleniyor.');
      fit();
     };

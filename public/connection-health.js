@@ -74,7 +74,7 @@ function healthChart(items,checkedAt){
    }
    return i18nHtml`<td><small class="health-mobile-label">${i18nT(title)}</small><span title="${esc(hint)}" aria-label="${esc(hint)}" class="${symbol==='✓'?'health-result is-healthy':failed?'health-result needs-check':'health-neutral'}">${esc(symbol)}</span></td>`;
   }).join('');
-  return i18nHtml`<tr><th scope="row">${esc(item.channel)}</th>${cells}</tr>`;
+  return i18nHtml`<tr><th scope="row">${platform(item.channel)}</th>${cells}</tr>`;
  }).join('');
  return i18nHtml`<section class="report-panel health-overview" aria-label="Aktarım özeti"><div class="report-section-title"><h2>Aktarım özeti</h2></div>
  <table class="health-matrix"><thead><tr><th scope="col">Pazaryeri</th>${Object.values(services).map(title=>i18nHtml`<th scope="col">${i18nT(title)}</th>`).join('')}</tr></thead><tbody>${rows}</tbody></table></section>`;

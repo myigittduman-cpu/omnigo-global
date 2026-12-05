@@ -1,5 +1,5 @@
 import {html,t} from './i18n.js';
-import {esc} from './ui.js';
+import {esc,platform} from './ui.js';
 
 export const syncModes={
  incremental:{label:'Son aktarımdan itibaren al',help:'Yeni kayıtları alır. Daha önce listeden kaldırdığınız kayıtlar geri gelmez.'},
@@ -37,7 +37,7 @@ const stageLabels={not_configured:'API bilgileri bekleniyor',idle:'Başlatılmad
 
 export function directTransferStatus(transfers){
  if(!transfers.length)return '';
- return html`<ul class="settings-sync-limits" aria-label="Pazaryeri sipariş ve stok aktarımları">${transfers.map(entry=>html`<li><strong>${esc(entry.name)}</strong> · Siparişler: ${esc(t(stageLabels[entry.orders.status]))} · Stok Kartları: ${esc(t(stageLabels[entry.stock.status]))}</li>`).join('')}</ul>`;
+ return html`<ul class="settings-sync-limits settings-sync-direct" aria-label="Pazaryeri sipariş ve stok aktarımları">${transfers.map(entry=>html`<li>${platform(entry.name)} <span>Siparişler: ${esc(t(stageLabels[entry.orders.status]))} · Stok Kartları: ${esc(t(stageLabels[entry.stock.status]))}</span></li>`).join('')}</ul>`;
 }
 
 export function tableSyncRun(run,tables,direct=[]){

@@ -104,6 +104,9 @@ try{
     ensure(!in_array('Çiçeksepeti',array_column($health->cards(1,'Test A'),'channel'),true),'Gizlenen bağlantı kartı görünmemeli.');
     ensure($transfer->status(1,'ciceksepeti')['orders']['lastSuccessAt']!==null,'Kartı gizlemek aktarımı durdurmamalı.');
     ensure(count($health->transfers(2))===1,'Aktarım özeti yalnız seçili mağazayı göstermeli.');
+    $productFile=(new Omnigo\FileCenterProducts($db,$store))->listing(1,0,'MM-SKU');
+    ensure(in_array('MediaMarkt Türkiye',array_column($productFile['providers'],'name'),true),'Dosya Merkezi Stok Kartları üzerindeki MediaMarkt kataloğunu göstermeli.');
+    ensure(!in_array('Çiçeksepeti',array_column($productFile['providers'],'name'),true),'Gizlenen kataloğun sütunu gösterilmemeli.');
     $orders=(new OrderList($db))->listing($actor,1,['from'=>'2026-11-01','to'=>'2026-11-30','provider'=>'mediamarkt']);
     ensure($orders['total']===1&&$orders['items'][0]['externalId']==='M-1','MediaMarkt sipariş ekranında filtrelenebilmeli.');
     $stock=(new InventoryRead($db))->listing(1,filter:'stocked',provider:'MediaMarkt Türkiye');

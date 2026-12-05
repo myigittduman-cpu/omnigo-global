@@ -202,6 +202,10 @@ html body #dialog.customer-management-dialog .management-tabs[role=tablist] [ari
 .settings-sync-choice label input[type=radio]{flex:none;width:18px;height:18px;min-height:0;margin:3px 0}
 .settings-sync-choice small,.settings-sync-list small,.settings-sync-limits{color:var(--light-muted,var(--muted));font-size:13px;line-height:1.5}
 .settings-sync-limits{margin:0;padding-inline-start:19px}
+.settings-sync-direct{padding:0;display:grid;gap:5px}
+.settings-sync-direct>li{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px}
+html body #dialog .settings-sync-direct .marketplace-mark{width:33px!important;height:33px!important;min-width:0;flex:none}
+html body #dialog .settings-sync-direct .marketplace-mark--wide{width:76px!important}
 @media(max-width:600px){.settings-table-sync .btn{min-height:44px;white-space:normal}.settings-sync-list>li{gap:6px}.settings-sync-list>li>div{flex-basis:140px}}
 
 .workspace-design-settings [data-palette-fields]{margin:1rem 0;padding:1rem;border:1px solid var(--line);border-radius:6px;min-width:0}

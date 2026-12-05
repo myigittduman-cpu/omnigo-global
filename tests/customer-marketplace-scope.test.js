@@ -103,9 +103,11 @@ test('Karttan görünürlük seçimi yalnız ayarlarda açık olan mağazaya yaz
  await card.visibility.onclick();
  assert.deepEqual(f.calls.at(-1),{path:'/management/marketplaces/n11?company=2',method:'POST',data:{action:'hide',version:4}});
  assert.equal(card.visibility['aria-pressed'],'false');
+ assert.equal(card.visibility.textContent,'Kartı göster');
  await card.visibility.onclick();
  assert.deepEqual(f.calls.at(-1).data,{action:'show',version:5});
  assert.equal(card.visibility['aria-pressed'],'true');
+ assert.equal(card.visibility.textContent,'Kartı gizle');
  assert.equal(f.current.company,1);
 });
 
