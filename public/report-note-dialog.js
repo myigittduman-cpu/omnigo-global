@@ -24,8 +24,8 @@ export function openReportNote(state,id){
  const current=()=>Boolean(company)&&sameWorkspace(state,token)&&state.view==='reports'&&customerCan(state,'reports','export')
   &&state.data?.reports?.some(entry=>entry.id===note.id&&entry.content===note.content&&entry.title===note.title&&entry.month===note.month);
  const controls=current()?html`<div class="report-downloads">${documentOutputActions({
-  pdf:{attr:'data-note-download',value:'pdf'},share:{attr:'data-note-share'},print:{attr:'data-note-print'},
- })}<button type="button" class="btn" data-note-download="xlsx">Excel indir</button>
+  excel:{attr:'data-note-download',value:'xlsx'},pdf:{attr:'data-note-download',value:'pdf'},share:{attr:'data-note-share'},print:{attr:'data-note-print'},
+ })}
  <button type="button" class="btn" data-note-download="text">Metin olarak indir</button></div><p class="report-export-status" role="status"></p>`:'';
  const dialog=openDialog(note.title,html`<span class="eyebrow">${esc(note.month)}</span><article class="report-text">${esc(note.content)}</article>${controls}`);
  const body=dialog.querySelector('.dialog-body');

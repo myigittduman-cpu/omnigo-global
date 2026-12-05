@@ -32,7 +32,7 @@ function markup(names){
 function legacyButton(main,view){
  const selector=existing[view]?.selector;
  const button=selector&&main.querySelector(selector);
- return button?.getClientRects().length?button:null;
+ return (button?.closest('.document-output-actions')||button)?.getClientRects().length?button:null;
 }
 
 export function bindTablePageActions(app,state){
@@ -91,12 +91,14 @@ export function bindTablePageActions(app,state){
   // Payment documents keep their period selection and permitted operations.
   if(view==='payments'&&!legacy){clear();return;}
   const group=legacy?.closest('.document-output-actions');
-  if(group&&rule?.missing.length===1){
+  if(group&&rule?.missing){
    if(usingExisting===group&&group.querySelector('[data-table-page-output]'))return;
    clear();
    usingExisting=group;
    const actions=add(rule.missing);
-   group.prepend(...Array.from(actions.children));
+   const options=actions.querySelector('.document-download-options');
+   if(options){group.querySelector('.document-download-options').append(...options.children);options.closest('.document-download').remove();}
+   group.append(...actions.children);
    return;
   }
   const invoiceControls=view==='shipmentInvoices'?main.querySelector('[data-tracking-search] .shipment-search-controls'):null;
@@ -106,8 +108,9 @@ export function bindTablePageActions(app,state){
   toolbar=add(legacy?rule.missing:actionNames);
   toolbar.classList.add('table-page-outputs');
   if(legacy){
-   legacy.before(toolbar);toolbar.prepend(legacy);original=legacy;
+   legacy.before(toolbar);(toolbar.querySelector('.document-download-options')||toolbar).prepend(legacy);original=legacy;
   }else if(invoiceControls)invoiceControls.append(toolbar);
+  else if(main.querySelector('.workspace-date-range,.orders-filters'))main.querySelector('.workspace-date-range,.orders-filters').append(toolbar);
   else main.querySelector('.page-heading').after(toolbar);
  }
  function schedule(){

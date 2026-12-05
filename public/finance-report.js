@@ -3,7 +3,7 @@ import {customerCan} from './customer-access.js';
 import {paintContent} from './content-paint.js';
 import {monthDateRange} from './filter-date-range.js';
 import {financeReportPages} from './finance-report-pages.js';
-import {financeReportResult} from './finance-report-view.js';
+import {financeReportResult,profitabilityOutputActions} from './finance-report-view.js';
 import {html,t} from './i18n.js';
 import {latestPageRead} from './latest-page-read.js';
 import {syncManualDateFilters} from './manual-date-filters.js';
@@ -47,8 +47,9 @@ export function financeReportContent(state) {
       ${isRefundReport(view)?html`<label>Sipariş numarası<input name="orderNumber" type="search" maxlength="180" autocomplete="off"></label>`:''}
       <button type="submit" class="btn primary">Filtrele</button>
       ${view==='financeProfitability'&&state.user?.role==='admin'?html`<button type="button" class="btn" data-finance-rates disabled>Komisyon oranları</button>`:''}
+      ${view==='financeProfitability'&&customerCan(state,view,'export')?profitabilityOutputActions():''}
     </form>
-    <div data-finance-result>${financeReportResult(view,null,{filters,page:1,pageSize,canExport:customerCan(state,view,'export')},reportCompanyName(state))}</div>
+    <div data-finance-result>${financeReportResult(view,null,{filters,page:1,pageSize},reportCompanyName(state))}</div>
   </section>`;
 }
 
@@ -58,7 +59,7 @@ export function bindFinanceReport(root,state) {
   const form=root.querySelector('form'),result=root.querySelector('[data-finance-result]');
   const valid=()=>root.isConnected&&customerCan(state,view)&&state.view===view&&sameWorkspace(state,token);
   const snapshot=pageSnapshot(state,view,['filters','page','pageSize','report']);
-  const model={filters:initialFilters(),page:1,pageSize:financeReportPages[view].pageSize??20,report:null,loading:false,canExport:customerCan(state,view,'export')};
+  const model={filters:initialFilters(),page:1,pageSize:financeReportPages[view].pageSize??20,report:null,loading:false};
   snapshot.restore(model);
   const requests=latestPageRead(model,valid);
   const channelSelect=form.elements.channel;
@@ -85,6 +86,7 @@ export function bindFinanceReport(root,state) {
   }
 
   function display(error='') {
+    for(const button of form.querySelectorAll('[data-profit-output]'))button.disabled=!model.report?.total||!customerCan(state,view,'export');
     const focus=focusedControl(result);
     if(!paintContent(result,financeReportResult(view,model.report,model,companyName,error)))return;
     if(focus)(result.querySelector(focus)||result.querySelector('[aria-current="page"]'))?.focus({preventScroll:true});
@@ -147,7 +149,7 @@ export function bindFinanceReport(root,state) {
     const channels=[...channelSelect.options].map(option=>option.value).filter(value=>value!=='all');
     void openProfitabilityRates({company:token.company,channels,channel:channelSelect.value,valid,refresh});
   });
-  result.addEventListener('click',async event=>{
+  root.addEventListener('click',async event=>{
     const button=event.target.closest('button');
     if(!button||button.disabled)return;
     if(button.hasAttribute('data-profit-output')&&valid()&&view==='financeProfitability'){

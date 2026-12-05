@@ -80,6 +80,7 @@ import {content} from './views.js';
 import {loadSupport,supportContent,supportClick} from './support.js';
 import {dashboardQuery,workspaceDateRange,bindWorkspaceDateRange} from './workspace-date-range.js';
 import {bindManualDateFilters,enhanceManualDateFilters} from './manual-date-filters.js';
+import {bindDocumentDownloadMenu} from './document-download-menu.js';
 const rangeStyles=document.createElement('link');rangeStyles.rel='stylesheet';rangeStyles.href='/header-date-range.css';
 import {workspaceClock,refreshWorkspaceClock} from './workspace-clock.js';
 import {bindMarketplaceSales} from './marketplace-summary.js';
@@ -160,6 +161,7 @@ const portalStylesReady=preparePortalStyles();
 const app=document.getElementById('app');
 bindPortalContentProtection(document.body);
 bindDateInputs(document.body);bindManualDateFilters(document.body);
+bindDocumentDownloadMenu(document);
 function resetPageScroll(){app.scrollTo(0,0);window.scrollTo(0,0);}
 import {salesHomePage} from './sales-navigation.js';
 const listingEditorStyles=document.createElement('link');listingEditorStyles.rel='stylesheet';listingEditorStyles.href='/marketplace-listing-editor.css';document.head.append(listingEditorStyles);

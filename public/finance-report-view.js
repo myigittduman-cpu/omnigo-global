@@ -152,6 +152,11 @@ function reportPager({page,pageSize},total,{fixedSize=false}={}) {
   </nav>`;
 }
 
+export function profitabilityOutputActions(){
+  const output=value=>({attr:'data-profit-output',value,disabled:true});
+  return documentOutputActions({excel:output('excel'),pdf:output('pdf'),print:output('print'),share:output('share')});
+}
+
 export function financeReportResult(view,report,model,companyName='',error='') {
   const refund=view==='financeRefunds';
   const profit=view==='financeProfitability';
@@ -163,10 +168,8 @@ export function financeReportResult(view,report,model,companyName='',error='') {
     :loadingState('Rapor hazırlanıyor…',{compact:true});
   const coveragePlaceholder=report?undefined:'';
   const range=report??model.filters;
-  const output=value=>({attr:'data-profit-output',value,disabled:!report?.total});
   return html`<div class="report-caption"><strong>${displayDate(range?.from)} – ${displayDate(range?.to)}</strong>
       ${companyName?html`<span>${label(companyName)}</span>`:''}
-      ${profit&&model.canExport!==false?documentOutputActions({excel:output('excel'),pdf:output('pdf'),print:output('print'),share:output('share')}):''}
     </div>
     ${notes[view]?html`<p class="report-warning">${esc(t(notes[view]))}</p>`:''}
     ${profit?html`

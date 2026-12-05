@@ -65,9 +65,9 @@ export function bindReporting(app,state,{navigate}={}){
  const canExportUpcoming=()=>customerCan(state,'payments');
  const exportUpcomingCurrent=()=>valid()&&canExportUpcoming();
  const reportWithVisibility=()=>({...report,sensitiveVisibility:customerSensitiveVisibility(state,report.sensitiveVisibility)});
- const analyticsActionsHost=actionHost||root;
  const canExportAnalysis=()=>valid()&&customerCan(state,'analytics','export');
  const analysisForm=view==='analytics'?root.querySelector('.report-filter'):null;
+ const analyticsActionsHost=analysisForm||root;
  const analysisToolbar=root.querySelector('.analysis-period');
  const paintAnalysisPeriods=today=>paintContent(analysisToolbar,analysisPeriodButtons(state.reportFilters.period,today));
  const analysisRequestRange=(today=now())=>{
