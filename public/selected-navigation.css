@@ -10,15 +10,40 @@ html body :is(#app,dialog) :is(
     [data-custom-page],[data-page-index],[data-permission-directory-scope],
     [data-shipment-provider],[data-site-editor-width],[data-site-width],
     [data-date-day],[data-date-choice-month],[data-payment-day]
-  ),
-  .workspace-directory-group:has([aria-current="page"]) > h2 > [data-mobile-menu-toggle],
-  .mobile-nav button[data-more-menu].active,
-  .workspace-menu-link[aria-current="page"] .menu-copy
-):not(.workspace-menu-link):not(:disabled) {
+  )
+):not(.workspace-menu-link,.mobile-nav button):not(:disabled) {
   color: var(--navigation-selection-color,var(--gold,#d7b873)) !important;
   text-decoration: underline !important;
   text-decoration-thickness: 1px !important;
   text-underline-offset: .22em;
+}
+
+/* Paint the line on the caption so moving it never moves the menu. */
+html body #app :is(
+  .workspace-menu-link[aria-current="page"]:enabled .menu-copy > [data-workspace-menu-label],
+  .workspace-directory-group:has([aria-current="page"]) > h2 > [data-mobile-menu-toggle] > [data-workspace-menu-label],
+  .mobile-nav button:is([aria-current="page"],[data-more-menu].active):enabled > span
+) {
+  color: var(--navigation-selection-color,var(--gold,#d7b873)) !important;
+  inline-size: fit-content;
+  max-inline-size: 100%;
+  background: linear-gradient(currentColor,currentColor) left bottom / 100% 1px no-repeat;
+  animation: var(--navigation-selection-animation,navigation-selection-draw 280ms cubic-bezier(.2,.7,.3,1) both);
+  text-decoration: var(--navigation-selection-decoration,none);
+  text-underline-offset: .22em;
+}
+
+@keyframes navigation-selection-draw {
+  from { background-size: 0 1px; }
+  to { background-size: 100% 1px; }
+}
+
+html[data-reduced-motion="true"] #app {
+  --navigation-selection-animation: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #app { --navigation-selection-animation: none; }
 }
 
 html body #app .workspace-menu-link[aria-current="page"]:not([data-request-pending="true"]):enabled {
@@ -41,6 +66,8 @@ html body #app .workspace-menu-link[aria-current="page"]:enabled .workspace-menu
 @media (forced-colors: active) {
   html body :is(#app,dialog) {
     --navigation-selection-color: LinkText;
+    --navigation-selection-animation: none;
+    --navigation-selection-decoration: underline;
   }
   html body #app .workspace-menu-link[aria-current="page"]:not(:focus-visible) {
     outline: none;
