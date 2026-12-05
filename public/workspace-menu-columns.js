@@ -19,7 +19,7 @@ export function bindWorkspaceMenuColumns(holder,signal,mobile){
  const measure=()=>{
   if(mobile.matches)return;
   const sharedWidths=[];
-  const strips=rows().filter(row=>row.clientWidth).map(row=>({row,widths:[...row.children].map(preferredWidth)}));
+  const strips=rows().filter(row=>row.clientWidth).map(row=>({row,width:row.clientWidth,gap:pixels(getComputedStyle(row).columnGap),widths:[...row.children].map(preferredWidth)}));
   for(const {widths} of strips){
    for(const [index,width] of widths.slice(0,-1).entries()){
     sharedWidths[index]=Math.max(sharedWidths[index]??0,width);
@@ -27,35 +27,36 @@ export function bindWorkspaceMenuColumns(holder,signal,mobile){
   }
   let scale=1;
   for(const strip of strips){
-   const {row,widths}=strip;
+   const {width,gap,widths}=strip;
    // The final item has no divider after it and only needs room for its own label.
    strip.tracks=[...sharedWidths.slice(0,widths.length-1),widths.at(-1)];
-   const gaps=(widths.length-1)*pixels(getComputedStyle(row).columnGap);
-   const available=Math.max(0,row.clientWidth-gaps);
+   const available=Math.max(0,width-(widths.length-1)*gap);
    scale=Math.min(scale,available/strip.tracks.reduce((sum,width)=>sum+width,0));
   }
-  for(const {row,tracks} of strips){
+  for(const {row,width,gap,tracks} of strips){
    const scaled=tracks.map(width=>Math.floor(width*scale*100)/100);
-   const used=scaled.reduce((sum,width)=>sum+width,0)+(scaled.length-1)*pixels(getComputedStyle(row).columnGap);
+   const used=scaled.reduce((sum,width)=>sum+width,0)+(scaled.length-1)*gap;
    const last=scaled.length-1;
-   scaled[last]=Math.min(tracks[last],scaled[last]+Math.max(0,row.clientWidth-used));
+   scaled[last]=Math.min(tracks[last],scaled[last]+Math.max(0,width-used));
    const columns=scaled.map(width=>width+'px').join(' ');
    if(columns!==row.style.getPropertyValue('--workspace-menu-columns')){
     row.style.setProperty('--workspace-menu-columns',columns);
    }
   }
  };
- const observer=new ResizeObserver(measure);
- const captions=new MutationObserver(measure);
+ let frame=0;
+ const scheduleMeasure=()=>{if(!frame)frame=requestAnimationFrame(()=>{frame=0;measure();});};
+ const observer=new ResizeObserver(scheduleMeasure);
+ const captions=new MutationObserver(scheduleMeasure);
  const refresh=()=>{
   observer.disconnect();
-  for(const item of holder.querySelectorAll('.workspace-directory-links,.workspace-menu-icon,.menu-copy,[data-question-count],[data-request-count]'))observer.observe(item);
+  for(const item of holder.querySelectorAll('.workspace-directory-links,.workspace-menu-icon,[data-question-count],[data-request-count]'))observer.observe(item);
   measure();
  };
  captions.observe(holder,{childList:true,characterData:true,subtree:true});
  mobile.addEventListener('change',measure,{signal});
  holder.ownerDocument.addEventListener('omnigo:menu-appearance',measure,{signal});
  holder.ownerDocument.fonts?.ready.then(()=>{if(!signal.aborted)measure();});
- signal.addEventListener('abort',()=>{observer.disconnect();captions.disconnect();},{once:true});
+ signal.addEventListener('abort',()=>{observer.disconnect();captions.disconnect();if(frame)cancelAnimationFrame(frame);},{once:true});
  return refresh;
 }

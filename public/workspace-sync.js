@@ -8,9 +8,10 @@ export function startWorkspaceSync({state,isSignedIn,refresh,onIdentity=()=>{},o
  const events=new AbortController();
  const editing=()=>document.hidden||!navigator.onLine||document.querySelector('dialog[open]')||document.activeElement?.matches('input,textarea,select,[contenteditable="true"]');
  const blocked=()=>editing()||document.querySelector('[data-shipments]');
+ const scopeKey=token=>JSON.stringify([token,state.month,state.dateRange?.from,state.dateRange?.to]);
  async function check(){
   if(stopped||running||!isSignedIn()||document.hidden||!navigator.onLine)return;
-  running=true;const token=workspaceToken(state),view=state.view,key=JSON.stringify([token,view,state.month]);
+  running=true;const token=workspaceToken(state),view=state.view,key=scopeKey(token);
   try{
    const preferences=state.user.preferences;
    const checkAppearance=preferences&&Date.now()>=appearanceCheck;
@@ -29,8 +30,8 @@ export function startWorkspaceSync({state,isSignedIn,refresh,onIdentity=()=>{},o
     onAppearance(pendingAppearance.values);
     pendingAppearance=null;
    }
-   if(view!==state.view||blocked())return;
-   if(!seen||seen.key!==key||seen.revision!==data.revision){await refresh();if(!sameWorkspace(state,token)||view!==state.view||blocked())return;seen={key,revision:data.revision};}
+   if(view!==state.view||key!==scopeKey(token)||blocked())return;
+   if(!seen||seen.key!==key||seen.revision!==data.revision){await refresh();if(!sameWorkspace(state,token)||view!==state.view||key!==scopeKey(token)||blocked())return;seen={key,revision:data.revision};}
    failures=0;
   }catch{failures=Math.min(4,failures+1);}
   finally{running=false;}
