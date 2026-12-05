@@ -1,6 +1,6 @@
 import test from 'node:test';import assert from 'node:assert/strict';
 import {settingsContent,settingsSections} from '../public/settings-view.js';
-import {applyWorkspaceMenuLabels,workspaceMenuLabelMarkup,workspaceMenuLabelText} from '../public/workspace-menu-labels.js';
+import {applyWorkspaceMenuLabels,workspaceMenuDefaultLabel,workspaceMenuLabelMarkup,workspaceMenuLabelText} from '../public/workspace-menu-labels.js';
 
 test('Tablo ayarı seçili mağazanın gerçek menü adını kullanır; kayıtlı düzeni değiştirmez',()=>{
  for(const [company,custom,preset] of [[1,null,null],[2,null,'customer-standard'],[4,'Teslim evrakları <Özel>','customer-standard']]){
@@ -24,6 +24,7 @@ test('Eski Siparişler adı kayıtlı kalsa da Sevkiyatlar her iki rolde ortak a
  assert.equal(shipments.textContent,'Sevkiyatlar');
  assert.equal(shipments.title,'Sevkiyatlar');
  assert.equal(orders.textContent,'Siparişler');
+ assert.equal(workspaceMenuDefaultLabel('shipments','Şehir Dışı Sevkiyatlar'),'Sevkiyatlar');
  assert.match(workspaceMenuLabelMarkup(state,'shipments','Şehir Dışı Sevkiyatlar'),/>Sevkiyatlar<\//);
  assert.equal(workspaceMenuLabelText({...state,user:{role:'client'}},'shipments'),'Sevkiyatlar');
  assert.equal(company.menuLabels.labels.shipments,'Siparişler');

@@ -22,8 +22,8 @@ function currentMenuLabels(state={}){
  return identity?.company===Number(state.company)&&identity?.context===(state.contextRevision||0)?identity:null;
 }
 
-export const workspaceMenuDefaultLabel=(key,fallback='')=>fallback||defaultItems[key]||'';
 export const isFixedLogisticsMenuLabel=key=>key==='deliveries'||key==='shipments';
+export const workspaceMenuDefaultLabel=(key,fallback='')=>isFixedLogisticsMenuLabel(key)?defaultItems[key]:fallback||defaultItems[key]||'';
 const captionFor=(key,defaultLabel,labels)=>isFixedLogisticsMenuLabel(key)?t(defaultItems[key]):labels?.[key]??defaultLabel;
 const hasCustomCaption=(key,labels)=>!isFixedLogisticsMenuLabel(key)&&Boolean(labels&&Object.hasOwn(labels,key));
 export function workspaceMenuLabelText(state,key,fallback=''){

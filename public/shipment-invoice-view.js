@@ -91,7 +91,7 @@ export function invoiceShipmentCells(row,editActions='',items=[row],invoiceActio
  const billing=shipmentInvoiceFields(row),amount=sumItems(items,shipmentTableAmountCents);
  const unitPrices=productMode==='skuQuantity'&&hasMultipleShipmentUnits(items);
  const amountLabel=amount===null?'':money(amount);
- const details=amount===null?'':shipmentPaymentDetails(items);
+ const details=amount===null||unitPrices?'':shipmentPaymentDetails(items);
  const email=present(row.recipientEmail)?esc(row.recipientEmail).replace(/([@._-])/g,'$1<wbr>'):undefined;
  return orderCell(row,editActions)
   +cell('billingName',billingNameField('recipientName','Alıcı adı',row.recipientName,{primary:true})
@@ -102,5 +102,5 @@ export function invoiceShipmentCells(row,editActions='',items=[row],invoiceActio
    +deliveryAddressFields(items,billing.invoiceAddress))
   +cell('billingTax',field('billingType','Fatura türü',billing.customerType,{primary:true})
    +(billing.customerType==='Kurumsal'?field('billingTaxOffice','Vergi dairesi',billing.taxOffice,{name:true})+field('billingTaxNumber','Vergi numarası',billing.taxNumber,{name:true}):'')+documentAction)
-  +cell('billingAmount',(unitPrices?'':details+field('invoiceCents','Fatura tutarı',amountLabel,{name:Boolean(details),primary:true,copyable:false}))+invoiceAction);
+  +cell('billingAmount',details+field('invoiceCents','Fatura tutarı',amountLabel,{name:Boolean(details),primary:true,copyable:false})+invoiceAction);
 }

@@ -5,11 +5,11 @@ import {shipmentInvoiceUnitAmounts} from '../public/shipment-invoice-unit-pricin
 const row={id:1,productCode:'SKU-A',productName:'Birinci ürün',quantity:2,invoiceCents:24000};
 const productCell=value=>value.match(/<td class="shipment-cell-productCode">[\s\S]*?<\/td>/)[0];
 const amountCell=value=>value.match(/<td class="shipment-cell-billingAmount">[\s\S]*?<\/td>/)[0];
-test('Vizyona çoklu üründe sipariş toplamını kaldırır, her SKU için kendi birim fatura tutarını gösterir',()=>{
+test('Vizyona çoklu üründe SKU birim fiyatlarını ve ayrı sütunda siparişin fatura toplamını gösterir',()=>{
  const rows=[row,{...row,id:2,productCode:'SKU-B',productName:'İkinci ürün',quantity:1,invoiceCents:17000}],before=structuredClone(rows);
  const html=invoiceShipmentCells(row,'',rows,'<button>Fatura onayı</button>','',shipmentProductMode(1));
  assert.match(productCell(html),/SKU-A[\s\S]*₺120,00/);assert.match(productCell(html),/SKU-B[\s\S]*₺170,00/);
- assert.doesNotMatch(amountCell(html),/₺|Fatura tutarı/);assert.match(amountCell(html),/Fatura onayı/);assert.deepEqual(rows,before);
+ assert.match(amountCell(html),/₺410,00/);assert.doesNotMatch(amountCell(html),/Birim fatura tutarı/);assert.match(amountCell(html),/Fatura onayı/);assert.deepEqual(rows,before);
 });
 test('Aynı SKU farklı fiyatlarla gelirse fiyatları ortalamaz; her tutarı kendi adediyle korur',()=>{
  const items=[row,{...row,id:2,quantity:1,invoiceCents:17000}],html=invoiceShipmentCells(row,'',items);
