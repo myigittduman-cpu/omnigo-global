@@ -40,7 +40,7 @@ try{
         rejects(fn()=>$connections->save(1,$provider,$fields+['version'=>0],['id'=>1,'role'=>'client']),403);
         $saved=$connections->save(1,$provider,$fields+['version'=>0],$admin);
         check($saved['configured']&&$saved['version']===1,'İlk kayıt tamamlanmalı.');
-        check($connections->status(1,$provider)===['configured'=>true,'version'=>1],'Durum gizli alan döndürmemeli.');
+        check($connections->status(1,$provider)===['selected'=>true,'configured'=>true,'storeName'=>'','version'=>1],'Durum gizli alan döndürmemeli.');
         check(!$connections->status(2,$provider)['configured'],'Diğer mağazaya bağlantı taşınmamalı.');
         check($vault->get(1,$provider)===DirectMarketplaceConnections::validate($provider,$fields),'Şifreli kayıt okunabilmeli.');
         rejects(fn()=>$connections->save(1,$provider,$fields+['version'=>0],$admin),409);
@@ -49,6 +49,14 @@ try{
     check(!$db->all('SELECT * FROM jobs'),'Kayıt otomatik aktarım başlatmamalı.');
     check(!str_contains(json_encode($db->all('SELECT payload FROM records')),'example-'),'Açık API bilgisi saklanmamalı.');
     check(count($db->all('SELECT * FROM audit'))===3,'Başarılı kayıtlar işlem geçmişinde görünmeli.');
+    $store=$connections->saveStore(2,'amazontr',['action'=>'add','storeName'=>'Amazon Test','version'=>0],$admin);
+    check($store['selected']&&!$store['configured'],'Mağaza tanımı, API bağlantısı olarak gösterilmemeli.');
+    rejects(fn()=>$connections->verify(2,'amazontr'),409);
+    rejects(fn()=>$connections->saveStore(2,'amazontr',['action'=>'add','storeName'=>'Tekrar','version'=>1],$admin),409);
+    $saved=$connections->save(2,'amazontr',$samples['amazontr']+['version'=>1],$admin);
+    check($saved['configured']&&$saved['storeName']==='Amazon Test','API kaydı mağaza adını korumalı.');
+    $edited=$connections->saveStore(2,'amazontr',['action'=>'edit','storeName'=>'Yeni ad','version'=>2],$admin);
+    check($edited['configured']&&$vault->get(2,'amazontr')['clientSecret']===$samples['amazontr']['clientSecret'],'Mağaza adı değişirken API bilgileri korunmalı.');
     rejects(fn()=>DirectMarketplaceConnections::validate('mediamarkt',array_replace($samples['mediamarkt'],['apiHost'=>'https://mediamarkt.mirakl.net@localhost'])),400);
     rejects(fn()=>DirectMarketplaceConnections::validate('ciceksepeti',array_replace($samples['ciceksepeti'],['environment'=>'other'])),400);
     $requests=[];
@@ -70,6 +78,6 @@ try{
     check($requests[3][0]==='https://apis.ciceksepeti.com/api/v1/Categories','Çiçeksepeti canlı adresi hatalı.');
     check($requests[4][0]==='https://mediamarkt-tr.mirakl.net/api/offers?shop_id=42&max=1'&&$requests[4][2]===null,'MediaMarkt kontrolü yalnız seçili mağazanın tekliflerini okumalı.');
     rejects(fn()=>(new DirectMarketplaceProbe(static fn()=>[]))->verify('amazontr',$samples['amazontr']),422);
-    rejects(fn()=>$connections->verify(2,'amazontr'),409);
+    rejects(fn()=>$connections->verify(2,'mediamarkt'),409);
     echo "Yeni pazaryeri bağlantıları, mağaza ayrımı, yetki kontrolü ve API doğrulama istekleri geçti.\n";
 }finally{unlink($key);}

@@ -8,78 +8,76 @@ const source=name=>readFileSync(new URL('../public/'+name,import.meta.url),'utf8
 const html=(parts,...values)=>typeof parts==='string'?parts:parts.reduce((text,part,i)=>text+part+(values[i]??''),'');
 const state=()=>({user:{id:10,role:'admin'},company:1,contextRevision:0,companies:[{id:1,name:'Birinci'},{id:2,name:'İkinci'}]});
 const control=(value='')=>({value,disabled:false,checked:false,addEventListener(type,handler){this[type]=handler;}});
-const submitEvent={preventDefault(){}};
-
 function fixture(){
- const current=state(),calls=[],dialogs=[],setup=[],messages=[];let selection,allow=true,fail=false,saved=0;
- const catalog={items:[{provider:'n11',name:'n11',storeName:'İkinci mağaza',selected:true,version:4}],directConnections:[{provider:'amazontr',name:'Amazon Türkiye',configured:false}]};
- const api=async(path,method='GET',data)=>{calls.push({path,method,data});if(fail&&method==='POST')throw new Error('Kaydedilemedi');return structuredClone(path.includes('-bulk')?{items:catalog.items}:catalog);};
- const makeCard=()=>{
-  const input=control('İkinci mağaza'),action=control(),checkbox=control('n11'),configure=control(),button=control(),error={textContent:''};
-  const nameForm={elements:{storeName:input},reportValidity:()=>true},actionForm={elements:{action},reportValidity:()=>true};
-  return {dataset:{marketplace:'n11'},input,action,checkbox,configure,nameForm,actionForm,error,
-   querySelector:key=>({'[name=action]':action,'[name=storeName]':input,'[role=alert]':error,'[data-marketplace-select]':checkbox,'[data-marketplace-action-form]':actionForm,'[data-marketplace-name]':nameForm,'[data-marketplace-configure]':configure})[key],
-   querySelectorAll:key=>key==='button'?[button]:[],replaceWith(next){dialogs.at(-1).card=next;}};
+ const current=state(),calls=[],dialogs=[],setup=[];let selection,allow=true,fail=false;
+ const catalog={items:[
+  {provider:'n11',name:'n11',storeName:'İkinci mağaza',selected:true,version:4},
+  {provider:'trendyol',name:'Trendyol',selected:false,version:0},
+ ],directConnections:[{provider:'amazontr',name:'Amazon Türkiye',selected:false,configured:false,version:0}]};
+ const api=async(path,method='GET',data)=>{
+  calls.push({path,method,data});
+  if(fail&&method==='POST')throw new Error('Kaydedilemedi');
+  return method==='GET'?structuredClone(catalog):{selected:true,configured:false,storeName:data.storeName,version:1};
  };
- const openDialog=(title,content,options)=>{
-  const master=control(),action=control(),submit=control(),error={textContent:''},summary={textContent:''},listeners=[];
-  const bulk={elements:{action},reportValidity:()=>Boolean(action.value),querySelector:key=>key==='[role=alert]'?error:submit};
-  const dialog={title,content,options,bulk,master,action,submit,error,open:true,card:makeCard(),addEventListener:(type,fn)=>listeners.push(fn),close(){this.open=false;listeners.splice(0).forEach(fn=>fn());}};
-  const directButton=control(),directStatus={textContent:''};
-  const directCard={dataset:{directConnectionCard:'amazontr'},querySelector:key=>key==='[data-direct-connection]'?directButton:directStatus};
-  dialog.directButton=directButton;dialog.directStatus=directStatus;
-  const body={innerHTML:'',querySelector:key=>({'[data-marketplace-all]':master,'[data-bulk-summary]':summary,'.marketplace-bulk-save':submit,'#marketplaceBulk':bulk})[key],querySelectorAll:key=>key==='[data-direct-connection-card]'?[directCard]:key==='[data-marketplace]'?[dialog.card]:key==='[data-marketplace-select]'?[dialog.card.checkbox]:key==='[data-marketplace-select]:checked'?(dialog.card.checkbox.checked?[dialog.card.checkbox]:[]):[]};
-  dialog.querySelector=key=>key==='.dialog-body'?body:null;dialog.body=body;dialogs.push(dialog);return dialog;
+ const makeCard=provider=>{
+  const tick={hidden:true},badge={dataset:{}},status={};
+  const add={...control(),setAttribute(){},querySelector:()=>tick};
+  const config={...control(),focus(){}},credentials=control();
+  return {dataset:{marketplace:provider},isConnected:true,add,config,credentials,tick,status,
+   querySelector:key=>({'[data-marketplace-add]':add,'[data-marketplace-configure]':config,'[data-marketplace-api]':credentials,'.marketplace-card-status':badge,'[data-marketplace-credentials]':status})[key]};
  };
- const deps={fitMarketplacePages:()=>()=>{},showFeedback:message=>messages.push(message),openMarketEditor:async options=>setup.push(options),preserveDialogView:dialog=>()=>{dialog.open=true;return true;},protectManagementDialog:d=>{d.dispatchEvent=()=>true;},closeDialogThen:async(d,next)=>{d.close?.();await next?.();},ensureMarketplaceAccess:async()=>true,finishAccessCover(){},i18nT:x=>x,i18nText:html,i18nHtml:html,api,esc:x=>x,openDialog,platform:()=>'',toast:x=>messages.push(x),workspaceToken,sameWorkspace,customerSetup:async(s,save,options)=>setup.push(options),canLeaveDialogDrafts:async()=>allow,marketplaceSettingsView:()=>'',marketplaceCard:()=>'',managementCompanySelector:()=>'<select></select>',bindManagementCompany:(d,c,id,options)=>selection={id,...options},document:{createElement:()=>({content:{querySelector:()=>makeCard()}})}};
- deps.openManagementScreen=(_screen,...args)=>openDialog(...args);
- deps.openDirectMarketplaceEditor=async options=>setup.push(options);
+ const openManagementScreen=(_screen,title)=>{
+  const cards=Object.fromEntries(['n11','trendyol','amazontr'].map(provider=>[provider,makeCard(provider)]));
+  const body={innerHTML:'',querySelectorAll:key=>key==='[data-marketplace]'?Object.values(cards):[]};
+  const dialog={title,open:true,cards,querySelector:()=>body,addEventListener(){}};
+  dialogs.push(dialog);return dialog;
+ };
+ const deps={openManagementScreen,api,fitMarketplacePages:()=>()=>{},ensureMarketplaceAccess:async()=>true,finishAccessCover(){},
+  i18nT:x=>x,workspaceToken,sameWorkspace,toast(){},canLeaveDialogDrafts:async()=>allow,
+  openMarketEditor:async options=>setup.push(options),openDirectMarketplaceEditor:async options=>setup.push(options),
+  openMarketplaceStoreName:options=>setup.push(options),
+  marketplaceSettingsView:()=>'',managementCompanySelector:()=>'',bindManagementCompany:(_dialog,_companies,id,options)=>selection={id,...options}};
  const run=Function(...Object.keys(deps),source('customer-marketplaces.js')+';return customerMarketplaces;')(...Object.values(deps));
- return {current,calls,dialogs,setup,messages,run:id=>run(current,async()=>saved++,id),get selection(){return selection;},get saved(){return saved;},setAllow:value=>allow=value,setFail:value=>fail=value};
+ return {current,calls,dialogs,setup,run:id=>run(current,async()=>{},id),get selection(){return selection;},setAllow:value=>allow=value,setFail:value=>fail=value};
 }
 
 test('Pazaryeri ayarları seçim yapılmadan müşteri verisi yüklemez',async()=>{
  const f=fixture();await f.run();assert.equal(f.calls.length,0);assert.equal(f.selection.id,null);
  await f.selection.onSelect(2);assert.equal(f.calls[0].path,'/management/marketplaces?company=2');assert.match(f.dialogs.at(-1).title,/İkinci/);assert.equal(f.current.company,1);
 });
-test('Mağaza adı yalnız Kaydet sonrası seçilen müşteriye gider',async()=>{
- const f=fixture();await f.run(2);const d=f.dialogs.at(-1);d.card.input.value='Yeni mağaza';assert.equal(f.calls.length,1);
- await d.card.nameForm.onsubmit(submitEvent);assert.equal(f.calls[1].path,'/management/marketplaces/n11?company=2');assert.deepEqual(f.calls[1].data,{action:'edit',version:4,storeName:'Yeni mağaza'});assert.equal(f.current.company,1);
+test('Mağaza ekleme pencerenin müşterisinde ve ad girilince kaydedilir',async()=>{
+ const f=fixture();await f.run(2);
+ const card=f.dialogs.at(-1).cards.trendyol;
+ await card.add.onclick();assert.equal(f.calls.length,1);
+ const editor=f.setup[0];assert.equal(editor.action,'add');
+ f.setFail(true);await assert.rejects(editor.save('Yeni mağaza'),/Kaydedilemedi/);assert.equal(card.tick.hidden,true);
+ f.setFail(false);const update=await editor.save('Yeni mağaza');update();
+ assert.deepEqual(f.calls.at(-1),{path:'/management/marketplaces/trendyol?company=2',method:'POST',data:{action:'add',storeName:'Yeni mağaza',version:0}});
+ assert.equal(card.tick.hidden,false);assert.equal(card.add.disabled,true);assert.equal(f.current.company,1);
 });
-test('Toplu seçim kaydetmeden uygulanmaz, kaydet seçilen müşteriye ve mağazalara gider',async()=>{
- const f=fixture();await f.run(2);const d=f.dialogs.at(-1);d.card.checkbox.checked=true;d.card.checkbox.onchange();assert.equal(d.submit.disabled,true);
- d.action.value='hide';d.action.change();assert.equal(d.submit.disabled,false);assert.equal(f.calls.length,1);
- await d.bulk.onsubmit(submitEvent);assert.equal(f.calls[1].path,'/management/marketplaces-bulk?company=2');assert.deepEqual(f.calls[1].data.items,[{provider:'n11',version:4}]);assert.equal(f.current.company,1);
- await d.directButton.onclick();assert.equal(f.setup[0].item.provider,'amazontr');
- assert.ok(mutationPrompt(f.calls[1].path,'POST',f.calls[1].data));
-});
-test('Tek mağaza görünürlüğü de pencerenin müşterisini kullanır',async()=>{
- const f=fixture();await f.run(2);const card=f.dialogs.at(-1).card;card.action.value='hide';await card.actionForm.onsubmit(submitEvent);assert.equal(f.calls[1].path,'/management/marketplaces/n11?company=2');assert.equal(f.calls[1].data.action,'hide');
-});
-test('Başarısız kayıtta pencere, yazılan değer ve müşteri korunur',async()=>{
- const f=fixture();await f.run(2);f.setFail(true);const d=f.dialogs.at(-1);d.card.input.value='Kaybolmasın';assert.equal(await d.card.nameForm.onsubmit(submitEvent),false);assert.equal(d.card.input.value,'Kaybolmasın');assert.equal(f.messages.at(-1),'Kaydedilemedi');assert.equal(d.open,true);assert.equal(f.saved,0);
-});
-test('Kaydedilmemiş kart bilgisi varken toplu işlem gönderilmez',async()=>{
- const f=fixture();await f.run(2);const d=f.dialogs.at(-1);d.card.input.value='Taslak';d.card.checkbox.checked=true;d.action.value='hide';assert.equal(await d.bulk.onsubmit(submitEvent),false);assert.equal(f.calls.length,1);
-});
-test('API ekranı ve geri dönüş seçilen müşteriyi korur; taslakta iptal geçişi engeller',async()=>{
- const f=fixture();await f.run(2);f.setAllow(false);await f.dialogs.at(-1).card.configure.click();assert.equal(f.setup.length,0);
- f.setAllow(true);await f.dialogs.at(-1).card.configure.click();assert.equal(f.setup[0].company.id,2);assert.equal(f.setup[0].item.provider,'n11');await f.setup[0].refresh();assert.equal(f.selection.id,2);assert.equal(f.current.company,1);
+test('Mağaza ayarları ve API bağlantısı doğru adımları açar',async()=>{
+ const f=fixture();await f.run(2);const card=f.dialogs.at(-1).cards.n11;
+ f.setAllow(false);await card.config.onclick();assert.equal(f.setup.length,0);
+ f.setAllow(true);await card.config.onclick();await card.credentials.onclick();
+ assert.deepEqual(f.setup.map(options=>options.initialStep),[0,1]);
+ assert.ok(f.setup.every(options=>options.company.id===2&&options.item.provider==='n11'));
+ await f.setup[0].change('hide');assert.equal(f.calls.at(-1).path,'/management/marketplaces/n11?company=2');
 });
 test('Müşteri hesabı, geçersiz müşteri veya değişmiş çalışma alanı işlem yapamaz',async()=>{
- const f=fixture();f.current.user.role='client';await f.run(2);assert.equal(f.calls.length,0);f.current.user.role='admin';await f.run(999);assert.equal(f.calls.length,0);
- await f.run(2);f.current.contextRevision++;await f.dialogs.at(-1).card.nameForm.onsubmit(submitEvent);assert.equal(f.calls.length,1);
+ const f=fixture();f.current.user.role='client';await f.run(2);assert.equal(f.calls.length,0);
+ f.current.user.role='admin';await f.run(999);assert.equal(f.calls.length,0);
+ await f.run(2);f.current.contextRevision++;await f.dialogs.at(-1).cards.trendyol.add.onclick();assert.equal(f.setup.length,0);
 });
-
-test('Yeni API bağlantısı seçili mağazayı kullanır ve kayıttan sonra kartı günceller',async()=>{
- const f=fixture();await f.run(2);
- const dialog=f.dialogs.at(-1);
- await dialog.directButton.onclick();
- const editor=f.setup[0];
- assert.equal(editor.company.id,2);assert.equal(editor.item.provider,'amazontr');assert.equal(f.current.company,1);
- editor.onSaved({configured:true,version:1});
- assert.equal(dialog.directStatus.textContent,'API bilgileri kayıtlı.');
- f.current.contextRevision++;await dialog.directButton.onclick();assert.equal(f.setup.length,1);
+test('Yeni bağlantı kartında mağaza tanımı ve API kaydı ayrı görünür',async()=>{
+ const f=fixture();await f.run(2);const card=f.dialogs.at(-1).cards.amazontr;
+ await card.add.onclick();const store=f.setup[0];(await store.save('Amazon mağazası'))();
+ assert.equal(card.tick.hidden,false);
+ assert.equal(card.status.textContent,'API bilgileri bekleniyor.');
+ await card.config.onclick();assert.equal(f.setup[1].action,'edit');
+ await card.credentials.onclick();const editor=f.setup[2];assert.equal(editor.company.id,2);
+ editor.onSaved({selected:true,configured:true,storeName:'Amazon mağazası',version:2});
+ assert.equal(card.status.textContent,'API bilgileri kayıtlı.');
+ assert.ok(mutationPrompt(f.calls[1].path,'POST',f.calls[1].data));
 });
 
 test('API kurulumundaki yükleme, bağlantı ve son kontrol aynı müşteriyi kullanır',async()=>{

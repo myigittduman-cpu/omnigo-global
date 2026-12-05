@@ -63,5 +63,5 @@ test('Pazaryeri işlem onayları ayrımı açıklarken otomatik veya salt okunur
  assert.match(mutationPrompt('/management/marketplaces/n11?company=4','POST',{action:'delete'}),/geçmiş siparişler ve raporlar korunur/);
  assert.match(mutationPrompt('/shipments/5/delete?company=1','POST'),/emin misiniz/);
  assert.equal(mutationPrompt('/shipments/search','POST'),null);assert.equal(mutationPrompt('/shipments/editing','POST',{action:'renew'}),null);assert.equal(mutationPrompt('/push/register','POST'),null);assert.equal(mutationPrompt('/login','POST'),null);
- const html=marketplaceSettingsView([{provider:'n11',name:'n11',selected:true,storeName:'<script>',configured:true}]);assert.match(html,/data-marketplace-configure/);assert.match(html,/Mağaza ayarları/);assert.doesNotMatch(html,/<script>/);
+ const html=marketplaceSettingsView([{provider:'n11',name:'n11',selected:true,storeName:'<script>',configured:true}]);assert.match(html,/data-marketplace-configure/);assert.match(html,/Mağaza Ayarları/);assert.doesNotMatch(html,/<script>/);
 });

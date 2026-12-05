@@ -59,7 +59,7 @@ html:root body #dialog.marketplace-settings-dialog.management-fullscreen .market
 html:root body #dialog.marketplace-settings-dialog.management-fullscreen .market-list-content .marketplace-setting .channel-identity>.marketplace-mark img{
  width:100%!important;height:100%!important;max-width:none!important;max-height:none!important;min-width:0!important;object-fit:contain;
 }
-html:root body #dialog.marketplace-settings-dialog.management-fullscreen .market-list-content .marketplace-setting :is(.form-help,.marketplace-select){
+html:root body #dialog.marketplace-settings-dialog.management-fullscreen .market-list-content .marketplace-setting .form-help{
  margin:0;font-size:13px;line-height:1.35;
 }
 #dialog.marketplace-settings-dialog .marketplace-card-status{
@@ -75,22 +75,14 @@ html:root body #dialog.marketplace-settings-dialog.management-fullscreen .market
 html:root body #dialog.marketplace-settings-dialog.management-fullscreen .market-list-content .marketplace-setting .btn{
  height:auto;min-height:38px;padding:6px 9px;font-size:13px;white-space:normal;
 }
+#dialog.marketplace-settings-dialog .marketplace-card-actions{display:grid;gap:5px;margin-block-start:auto;padding-block-start:4px}
+#dialog.marketplace-settings-dialog .marketplace-card-actions .btn{
+ min-inline-size:0;margin:0;
+}
+#dialog.marketplace-settings-dialog [data-marketplace-check]{margin-inline-start:5px;color:var(--gold,#d7b873)}
 html:root body #dialog.marketplace-settings-dialog .market-list-footer:not(:has(nav:not([hidden]))){
  display:none;
 }
-html:root body #dialog.marketplace-settings-dialog.management-fullscreen .market-list-content .marketplace-bulk{
- grid-template-columns:minmax(0,1fr) minmax(190px,300px) auto;align-items:end;margin-block:6px 12px;padding:8px 12px;
-}
-html:root body #dialog.marketplace-settings-dialog.management-fullscreen .marketplace-bulk .marketplace-bulk-selection{
- grid-column:auto;align-self:center;
-}
-html:root body #dialog.marketplace-settings-dialog.management-fullscreen .marketplace-bulk-selection>label{
- display:flex;align-items:center;gap:8px;width:auto;min-height:36px;margin:0;padding:0;
-}
-html:root body #dialog.marketplace-settings-dialog.management-fullscreen .marketplace-bulk-selection input[type=checkbox]{
- flex:none;width:18px;height:18px;min-width:18px;min-height:18px;margin:0;
-}
-html:root body #dialog.marketplace-settings-dialog.management-fullscreen .marketplace-bulk-selection small{margin:0}
 @media(max-width:949px){
  html:root body #dialog.marketplace-settings-dialog.management-fullscreen .market-list-content .marketplace-settings-list{grid-template-columns:repeat(3,minmax(0,1fr))}
 }
@@ -102,8 +94,6 @@ html:root body #dialog.marketplace-settings-dialog.management-fullscreen .market
  html:root body #dialog.marketplace-settings-dialog.management-fullscreen .market-list-content .marketplace-setting{padding:8px}
 }
 @media(max-width:640px){
- html:root body #dialog.marketplace-settings-dialog.management-fullscreen .market-list-content .marketplace-bulk{grid-template-columns:minmax(0,1fr) auto;gap:6px 8px;padding:8px}
- html:root body #dialog.marketplace-settings-dialog.management-fullscreen .marketplace-bulk .marketplace-bulk-selection{grid-column:1/-1}
  html:root body #dialog.marketplace-settings-dialog.management-fullscreen .market-list-content .marketplace-setting .btn{min-height:44px}
 }
 @media(min-width:700px) and (max-height:500px){
@@ -113,18 +103,9 @@ html:root body #dialog.marketplace-settings-dialog.management-fullscreen .market
   display:grid;grid-template-columns:auto minmax(145px,22%) minmax(0,1fr);align-items:center;padding:2px 6px;
  }
  html:root body #dialog.marketplace-settings-dialog.management-fullscreen .management-company-selector:has(~.market-list-content)>small{grid-column:auto;margin:0}
- html:root body #dialog.marketplace-settings-dialog.management-fullscreen .market-list-content .marketplace-bulk{
-  grid-template-columns:minmax(242px,1fr) minmax(0,1fr) auto;align-items:center;gap:4px 8px;padding:4px 8px;margin-block:3px 6px;
- }
- html:root body #dialog.marketplace-settings-dialog.management-fullscreen .marketplace-bulk-selection{gap:2px 8px}
- html:root body #dialog.marketplace-settings-dialog.management-fullscreen .marketplace-bulk-selection>label{gap:6px;min-height:32px;font-size:13px;line-height:1.3}
- html:root body #dialog.marketplace-settings-dialog.management-fullscreen .marketplace-bulk-selection small{margin:0;font-size:12px;line-height:1.3}
- html:root body #dialog.marketplace-settings-dialog.management-fullscreen .market-list-content .marketplace-bulk-action{
-  display:flex;align-items:center;gap:8px;
- }
- html:root body #dialog.marketplace-settings-dialog.management-fullscreen .market-list-content .marketplace-bulk-action select{min-width:0}
- html:root body #dialog.marketplace-settings-dialog.management-fullscreen .market-list-content .marketplace-setting{padding:8px;gap:4px}
- html:root body #dialog.marketplace-settings-dialog.management-fullscreen .market-list-content .marketplace-select{min-height:24px}
+ html:root body #dialog.marketplace-settings-dialog.management-fullscreen .market-list-content .marketplace-setting{padding:6px 8px;gap:4px}
+ html:root body #dialog.marketplace-settings-dialog.management-fullscreen .market-list-content .marketplace-card-actions{gap:3px;padding-block-start:2px}
+ html:root body #dialog.marketplace-settings-dialog.management-fullscreen .market-list-content .marketplace-card-actions .btn{min-height:34px;padding-block:3px}
 }
 html body #dialog.customer-permissions-dialog.management-fullscreen .permission-city-grid{
  grid-template-columns:repeat(auto-fit,minmax(min(100%,150px),1fr));gap:7px;

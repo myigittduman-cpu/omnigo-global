@@ -3,8 +3,52 @@ import {mountSetupConnections} from './customer-setup-connections.js';
 import {api} from './api.js';
 import {esc} from './ui.js';
 import {canLeaveDialogDrafts} from './dialog-drafts.js';
+import {html,t} from './i18n.js';
 
-export async function openMarketEditor({dialog,body,item,company,current,change,refresh}){
+export function openMarketplaceStoreName({dialog,body,item,company,current,action,save,button}){
+ const siblings=[...body.children].map(node=>[node,node.hidden]);
+ const panel=document.createElement('section');
+ panel.className='market-editor direct-marketplace-editor';
+ panel.innerHTML=html`<div class="market-editor-main"><small>${esc(company.name)} · ${esc(item.name)}</small>
+ <h2>${t(action==='add'?'Mağazayı Ekle':'Mağaza Ayarları')}</h2>
+ <form class="form-grid"><label>Pazaryerindeki mağaza adı<input name="storeName" value="${esc(item.storeName||'')}" maxlength="150" required></label>
+ <p class="form-error full-width" role="alert"></p>
+ <button type="submit" class="btn primary">Kaydet</button></form></div>
+ <footer><button type="button" class="btn" data-back>Listeye dön</button></footer>`;
+ siblings.forEach(([node])=>{node.hidden=true;});
+ body.append(panel);
+ dialog.classList.add('market-editor-open');
+ const form=panel.querySelector('form'),submit=form.querySelector('[type=submit]');
+ const leave=()=>{
+  panel.remove();
+  dialog.classList.remove('market-editor-open');
+  siblings.forEach(([node,hidden])=>{node.hidden=hidden;});
+  button.focus();
+ };
+ panel.querySelector('[data-back]').onclick=async()=>{
+  if(!submit.disabled&&await canLeaveDialogDrafts({withinDialog:true})&&panel.isConnected&&current())leave();
+ };
+ form.onsubmit=async event=>{
+  event.preventDefault();
+  if(submit.disabled||!current()||!form.reportValidity())return false;
+  submit.disabled=true;
+  const alert=form.querySelector('[role=alert]');
+  alert.textContent='';
+  try{
+   const replace=await save(form.elements.storeName.value.trim());
+   if(!current()||!panel.isConnected)return false;
+   leave();
+   replace();
+   return true;
+  }catch(error){
+   if(current())alert.textContent=error.message;
+   return false;
+  }finally{submit.disabled=false;}
+ };
+ form.elements.storeName.focus();
+}
+
+export async function openMarketEditor({dialog,body,item,company,current,change,refresh,initialStep=0}){
  const steps=['Mağaza adı','API bağlantısı','Görünürlük ve bağlantı','Son kontrol'];
  const panel=document.createElement('section');
  panel.className='market-editor';
@@ -52,7 +96,7 @@ export async function openMarketEditor({dialog,body,item,company,current,change,
   try {await change(e.target.elements.action.value);await refresh();dialog.classList.remove('market-editor-open');}
   catch(err){if(live())showFeedback(err.message,{kind:err.cancelled?'info':'error'});}
  };
- show(0);
+ show(initialStep);
  try{await mountSetupConnections(root,{company,markets:[item],current:live,onChange:()=>change(null)});
   const details=root.querySelector('[data-setup-provider]');if(details)details.open=true;
  }catch(e){if(live())error.textContent=e.message;}
