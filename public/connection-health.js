@@ -106,8 +106,8 @@ export function healthResult(report,search='',{admin=Boolean(report.commerce),se
  const summary=items.length?healthChart(items,report.checkedAt):i18nHtml('<p class="report-empty">Bu sayfada eşleşen bağlantı bulunmuyor.</p>');
  const cards=items.map(i=>i18nHtml`<article class="health-card">${admin?'<div class="health-card-body health-card-scroll">':''}
    <h3 class="health-marketplace-heading">${platform(i.channel)}</h3>
-   <span class="health-badge ${i.active?esc(i.status):'inactive'}">${esc(labels[i.active?i.status:'inactive'])}</span>
-   ${i.active?i18nHtml`<p>${esc(i.message)}</p>`:''}
+   <span class="health-badge ${i.active?esc(i.status):'inactive'}" data-health-order-channel="${esc(i.channel)}" data-health-order-status="${i.active?esc(i.status):'inactive'}">${esc(labels[i.active?i.status:'inactive'])}</span>
+   ${i.active?i18nHtml`<p data-health-order-message>${esc(i.message)}</p>`:''}
    <dl><div><dt>Mağaza</dt><dd>${esc(i.storeName)||i18nT('Ad eklenmemiş')}</dd></div>
    <div><dt>Son başarılı sipariş kontrolü</dt><dd>${timestamp(i.lastSuccessAt)}</dd></div>
    <div><dt>Veri başlangıcı</dt><dd>${timestamp(i.coverageFrom)}</dd></div></dl>
