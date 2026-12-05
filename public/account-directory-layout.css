@@ -1,4 +1,4 @@
-#dialog.customer-permissions-dialog .dialog-body:has(> [data-permission-external]:not([hidden]) [data-account-directory]) > .permission-store {
+body #dialog.customer-permissions-dialog > .dialog-body:has(> .permission-tabs) > .permission-store {
   inline-size: min(100%,42rem);
   box-sizing: border-box;
   grid-template-columns: auto minmax(0,1fr);
@@ -6,12 +6,26 @@
   margin-block-end: 16px;
 }
 
-#dialog.customer-permissions-dialog [data-permission-external] [data-account-directory] {
+.customer-permissions-dialog .permission-store > small {
+  grid-column: 1/-1;
+}
+
+body #dialog.customer-permissions-dialog > .dialog-body:has(> .permission-tabs) > :is(.permission-form:not([data-cross-store-permission]),[data-permission-external]) {
+  box-sizing: border-box;
   min-inline-size: 0;
+  min-block-size: 0;
   padding: clamp(12px,1.5vw,22px);
   border: 1px solid var(--permission-line,var(--control-border));
   border-radius: 10px;
   background: color-mix(in srgb,var(--permission-deep,var(--control-surface)) 35%,transparent);
+}
+
+#dialog.customer-permissions-dialog [data-permission-external] [data-account-directory] {
+  min-inline-size: 0;
+}
+
+body #dialog.customer-permissions-dialog > .dialog-body:has(> .permission-tabs) > [data-permission-external] > .content-state {
+  min-block-size: min(360px,50dvh);
 }
 
 #dialog.customer-permissions-dialog [data-permission-external] .account-directory-heading {
@@ -50,27 +64,34 @@
 }
 
 @media(min-width: 900px) and (min-height: 601px) {
-  #dialog.customer-permissions-dialog .dialog-body:has(> [data-permission-external]:not([hidden]) [data-account-directory]) {
-    grid-template-columns: clamp(190px,14vw,252px) minmax(0,1fr);
-    column-gap: clamp(14px,1.2vw,22px);
+  body #dialog.customer-permissions-dialog > .dialog-body:has(> .permission-tabs) {
+    grid-template-columns: clamp(172px,13vw,208px) minmax(0,1fr);
+    column-gap: 16px;
   }
-  #dialog.customer-permissions-dialog.management-fullscreen .dialog-body:has(> [data-permission-external]:not([hidden]) [data-account-directory]) > .permission-store {
+  #dialog.customer-permissions-dialog.management-fullscreen > .dialog-body:has(> .permission-tabs) > .permission-store {
     inline-size: 100%;
+    grid-template-columns: auto minmax(180px,320px) minmax(0,1fr);
     justify-self: stretch;
   }
-  #dialog.customer-permissions-dialog.management-fullscreen .dialog-body:has(> [data-permission-external]:not([hidden]) [data-account-directory]) > .permission-tabs {
+  #dialog.customer-permissions-dialog.management-fullscreen .permission-store > small {
+    grid-column: auto;
+  }
+  body #dialog.customer-permissions-dialog > .dialog-body > .permission-tabs {
     align-self: stretch;
     justify-content: start;
   }
-  #dialog.customer-permissions-dialog.management-fullscreen .dialog-body:has(> [data-permission-external]:not([hidden]) [data-account-directory]) > .permission-tabs > .permission-tab {
+  body #dialog.customer-permissions-dialog > .dialog-body > .permission-tabs > .permission-tab {
     flex:1 0 44px;
     max-block-size:72px;
   }
-  #dialog.customer-permissions-dialog.management-fullscreen .dialog-body > [data-permission-external]:not([hidden]):has(> [data-account-directory]) {
+  body #dialog.customer-permissions-dialog > .dialog-body:has(> .permission-tabs) > :is(.permission-form:not([data-cross-store-permission]),[data-permission-external]) {
+    padding: clamp(12px,1.6dvh,20px) clamp(14px,1.5vw,22px);
+  }
+  body #dialog.customer-permissions-dialog.management-fullscreen > .dialog-body > #permission-panel-accounts:not([hidden]):not(:has(> [data-directory-detail]:not([hidden]))) {
     display: grid;
-    grid-template-rows: minmax(0,1fr);
-    padding: 0;
+    grid-template-rows: minmax(0,1fr) auto;
     overflow: hidden;
+    scrollbar-gutter: auto;
   }
   #dialog.customer-permissions-dialog.management-fullscreen [data-account-directory]:not([hidden]),
   #dialog.customer-permissions-dialog.management-fullscreen [data-directory-index]:not([hidden]) {
@@ -88,9 +109,6 @@
   }
   #dialog.customer-permissions-dialog.management-fullscreen [data-account-directory] [data-directory-list] {
     min-block-size: 0;
-  }
-  #dialog.customer-permissions-dialog.management-fullscreen #permission-panel-accounts [data-account-directory] {
-    padding: clamp(12px,1.6dvh,20px) clamp(14px,1.5vw,22px);
   }
   #dialog.customer-permissions-dialog.management-fullscreen #permission-panel-accounts :is(.account-directory-heading,.account-directory-tabs) {
     margin-block-end: 10px;
@@ -115,7 +133,7 @@
 }
 
 @media (min-width: 900px) and (min-height: 601px) and (max-height: 850px) {
-  html body #dialog.customer-permissions-dialog.management-fullscreen > .dialog-body:has(> #permission-panel-accounts:not([hidden])) {
+  html body #dialog.customer-permissions-dialog.management-fullscreen > .dialog-body:has(> .permission-tabs) {
     padding-block: 14px;
   }
   #dialog.customer-permissions-dialog.management-fullscreen #permission-panel-accounts .account-directory-table :is(th,td) {
@@ -126,8 +144,27 @@
   }
 }
 
+@media(max-width: 899px), (max-height: 600px) {
+  html body #dialog.customer-permissions-dialog.management-fullscreen > .dialog-body:has(> .permission-tabs):not(:has(> [data-cross-store-permission])) {
+    display: grid;
+    grid-template-columns: minmax(0,1fr);
+    grid-template-rows: auto auto auto minmax(260px,1fr);
+    grid-template-areas: "back" "store" "nav" "content";
+    overflow: auto;
+  }
+  html body #dialog.customer-permissions-dialog.management-fullscreen > .dialog-body > .permission-form:not([data-cross-store-permission]) {
+    overflow: hidden;
+  }
+  html body #dialog.customer-permissions-dialog.management-fullscreen > .dialog-body > [data-permission-external],
+  html body #dialog.customer-permissions-dialog.management-fullscreen > .dialog-body > .permission-form:not([data-cross-store-permission]) > .permission-panels {
+    flex: 1;
+    min-block-size: 0;
+    overflow: auto;
+  }
+}
+
 @media(max-width: 620px) {
-  #dialog.customer-permissions-dialog .dialog-body:has(> [data-permission-external]:not([hidden]) [data-account-directory]) > .permission-store {
+  body #dialog.customer-permissions-dialog > .dialog-body:has(> .permission-tabs) > .permission-store {
     grid-template-columns: minmax(0,1fr);
   }
   #dialog.customer-permissions-dialog [data-permission-external] .account-directory-heading {

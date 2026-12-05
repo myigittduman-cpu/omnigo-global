@@ -61,7 +61,6 @@ export function bindPermissionTabs(form,{canSelect,onSelect},initialTab='account
   const visible=active??initialTab;
   const external=controls.get(visible).external;
   form.hidden=external;
-  body.querySelector('.permission-store small').hidden=external;
   for(const [key,{button,panel}] of controls){
    const selected=key===visible;
    button.setAttribute('aria-selected',String(selected));button.tabIndex=selected?0:-1;
