@@ -10,6 +10,9 @@ export function bindWorkspaceEmblem(brand,topbar,logo){
  const mark=doc.createElement('div');
  mark.className='workspace-emblem';
  mark.hidden=true;
+ const rings=doc.createElement('span');
+ rings.className='workspace-emblem-rings';
+ rings.setAttribute('aria-hidden','true');
  const image=logo.cloneNode();
  const canvas=doc.createElement('canvas');
  canvas.className='workspace-emblem-globe';
@@ -18,7 +21,7 @@ export function bindWorkspaceEmblem(brand,topbar,logo){
  const glint=doc.createElement('span');
  glint.className='workspace-emblem-glint';
  glint.setAttribute('aria-hidden','true');
- mark.append(image,canvas,glint);
+ mark.append(rings,image,canvas,glint);
  brand.append(mark);
 
  let inView=false,disposed=false,renderer,loading,frame=0,previous=0,angle=12;

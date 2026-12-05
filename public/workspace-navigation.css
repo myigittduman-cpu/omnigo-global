@@ -129,6 +129,26 @@
 .workspace-emblem:not([hidden]){
  position:absolute;z-index:1;aspect-ratio:16/9;pointer-events:none;
 }
+.workspace-emblem-rings{
+ position:absolute;inset-inline-start:51%;inset-block-start:37%;inline-size:54%;
+ aspect-ratio:1;transform:translate(-50%,-50%);clip-path:inset(12% 0 15%);
+}
+.workspace-emblem-rings::before,.workspace-emblem-rings::after{
+ content:"";position:absolute;inset:0;border-radius:50%;
+ mask:radial-gradient(circle closest-side,transparent calc(100% - 1.6px),#000 calc(100% - 1px),transparent 100%);
+}
+.workspace-emblem-rings::before{
+ background:conic-gradient(from 20deg,transparent 0 16%,#c6a25d 24% 45%,transparent 55% 69%,#a57c3f7a 72% 83%,transparent 89%);
+ animation:workspace-emblem-ring-turn 19s linear infinite paused;
+}
+.workspace-emblem-rings::after{
+ inset:6%;
+ background:conic-gradient(from 80deg,transparent 0 29%,#a57c3fa0 38% 64%,transparent 73%);
+ animation:workspace-emblem-ring-turn 26s linear infinite reverse paused;
+}
+.workspace-emblem[data-animated] .workspace-emblem-rings::before,
+.workspace-emblem[data-animated] .workspace-emblem-rings::after{animation-play-state:running}
+@keyframes workspace-emblem-ring-turn{to{transform:rotate(1turn)}}
 .workspace-emblem img,.workspace-emblem-globe,.workspace-emblem-glint{
  position:absolute;inset:0;display:block;width:100%;height:100%;
 }
@@ -146,6 +166,8 @@
 @keyframes workspace-emblem-shine{from{transform:translateX(-65%)}to{transform:translateX(65%)}}
 @media (prefers-reduced-motion:reduce),(forced-colors:active){
  .workspace-emblem :is(.workspace-emblem-globe,.workspace-emblem-glint){display:none}
+ .workspace-emblem .workspace-emblem-rings::before,
+ .workspace-emblem .workspace-emblem-rings::after{animation:none}
 }
 html body .workspace-top-layout .workspace-directory-slot{display:block;position:relative;padding:0 20px 12px;background:#121c2a;border-bottom:1px solid #c7aa7224}
 html body .workspace-top-navigation.workspace-directory{
