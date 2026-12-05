@@ -18,7 +18,6 @@ export function mountCompanyEntry(root,{companies,onSelect,onRefresh,onCreate,on
  }
  renderList();
  const search=root.querySelector('.entry-search'),input=search.querySelector('input');
- input.setAttribute('results','0');
  const form=document.createElement('form');form.className=search.className;form.setAttribute('role','search');form.autocomplete='off';
  form.append(...search.childNodes);search.replaceWith(form);
  const searchButton=document.createElement('button');searchButton.type='submit';searchButton.className='btn';searchButton.textContent=i18nT('Ara');form.append(searchButton);

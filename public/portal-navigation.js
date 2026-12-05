@@ -25,6 +25,11 @@ export function portalNavigation(names,state,{mobile=false}={}){
 export function openMoreMenu(){
  const menu=document.getElementById('workspace-directory');
  if(!menu)return;
+ const shortcut=document.querySelector('.mobile-nav [data-more-menu]');
+ if(shortcut){
+  shortcut.parentElement.querySelector('.active')?.classList.remove('active');
+  shortcut.classList.add('active');
+ }
  menu.scrollIntoView({block:'start',behavior:'instant'});
  const mobileToggle=menu.querySelector('.workspace-directory-group:has([aria-current="page"]) [data-mobile-menu-toggle]')||menu.querySelector('[data-mobile-menu-toggle]');
  (mobileToggle?.getClientRects().length?mobileToggle:menu.querySelector('.workspace-menu-link'))?.focus({preventScroll:true});

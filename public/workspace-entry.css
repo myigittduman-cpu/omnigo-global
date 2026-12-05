@@ -47,6 +47,12 @@ body .entry-search:focus-within{border-color:#d5ba85;outline:2px solid #d5ba85;o
  .entry-selection>p:not(.entry-status){margin-bottom:16px}.entry-client-name small{margin-top:3px}
  .entry-actions{padding-top:4px}
 }
+@media(max-width:760px),(max-width:1024px) and (pointer:coarse){
+ body .entry-search{padding-inline-end:0}
+ .entry-search input[type=search]{appearance:none;-webkit-appearance:none}
+ .entry-search input::-webkit-search-decoration{display:none}
+ .entry-search>button{flex:none;align-self:stretch}
+}
 @media(min-width:761px){
  .workspace-entry .entry-clients[data-entry-count="3"]{grid-template-columns:repeat(2,minmax(0,1fr));grid-template-rows:repeat(2,var(--entry-row-height));max-height:calc(2 * var(--entry-row-height) + var(--entry-row-gap) + 6px)}
  .entry-clients[data-entry-count="3"]>.entry-client{grid-column:1;gap:9px;padding-inline:10px}

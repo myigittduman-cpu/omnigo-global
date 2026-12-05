@@ -22,7 +22,7 @@ html body :is(#app,dialog) :is(
 html body #app :is(
   .workspace-menu-link[aria-current="page"]:enabled .menu-copy > [data-workspace-menu-label],
   .workspace-directory-group:has([aria-current="page"]) > h2 > [data-mobile-menu-toggle] > [data-workspace-menu-label],
-  .mobile-nav button:is([aria-current="page"],[data-more-menu].active):enabled > span
+  .mobile-nav button.active:enabled > span
 ) {
   color: var(--navigation-selection-color,var(--gold,#d7b873)) !important;
   inline-size: fit-content;
@@ -36,6 +36,11 @@ html body #app :is(
 @keyframes navigation-selection-draw {
   from { background-size: 0 1px; }
   to { background-size: 100% 1px; }
+}
+
+html body #app .mobile-nav button.active:enabled {
+  color: var(--navigation-selection-color,var(--gold,#d7b873)) !important;
+  background-color: color-mix(in srgb,currentColor 13%,transparent);
 }
 
 html[data-reduced-motion="true"] #app {
