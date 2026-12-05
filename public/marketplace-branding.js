@@ -9,6 +9,9 @@ const brands={
  'Koçtaş':{file:'koctas-classic-20261031.svg',shape:'wide'},
  'Teknosa':{file:'teknosa-080.jpg',shape:'wide'},
  'Trendyol':{file:'trendyol-provided-09144.webp',shape:'square',framing:'trendyol-app'},
+ 'Amazon Türkiye':{file:'amazon-tr-mark.png',shape:'wide'},
+ 'Çiçeksepeti':{file:'ciceksepeti-mark.png',shape:'wide'},
+ 'MediaMarkt Türkiye':{file:'mediamarkt-tr-mark.svg',shape:'wide'},
 };
 export const marketplaceBrand=name=>Object.hasOwn(brands,name)?brands[name]:null;
 export function marketplaceLogo(name){
