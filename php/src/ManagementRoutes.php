@@ -76,6 +76,9 @@ final class ManagementRoutes
                 }
                 if(($input['action']??null)==='save')Http::json($connections->save($company,$provider,$input,$user));
                 if(in_array($input['action']??null,['add','edit'],true))Http::json($connections->saveStore($company,$provider,$input,$user));
+                if(in_array($input['action']??null,['show','hide','disconnect','delete'],true)){
+                    Http::json($connections->changeVisibilityOrConnection($company,$provider,$input,$user));
+                }
                 Http::fail(400,'Bağlantı işlemi geçersiz.');
             }
             Http::fail(405,'İşlem desteklenmiyor.');

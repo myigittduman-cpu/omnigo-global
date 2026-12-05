@@ -2,11 +2,12 @@ import {beginSaveFeedback,finishSaveFeedback,showFeedback} from './save-feedback
 import {mountSetupConnections} from './customer-setup-connections.js';
 import {api} from './api.js';
 import {esc} from './ui.js';
-import {canLeaveDialogDrafts} from './dialog-drafts.js';
+import {acceptDialogFieldDefaults,watchDialogDrafts} from './dialog-drafts.js';
 import {html,t} from './i18n.js';
 import {isDialogCancel} from './dialog-cancel.js';
 import {confirmPendingChanges} from './pending-changes.js';
 import {motionReduced} from './motion.js';
+import {mountDirectMarketplaceEditor} from './direct-marketplace-editor.js';
 
 export function openMarketplaceStoreName({dialog,item,company,current,action,save,button}){
  const doc=dialog.ownerDocument;
@@ -74,56 +75,188 @@ export function openMarketplaceStoreName({dialog,item,company,current,action,sav
  return panel;
 }
 
-export async function openMarketEditor({dialog,body,item,company,current,change,refresh,initialStep=0}){
+export async function openMarketEditor({dialog,item,company,current,button,direct,onSaved,change,refresh,initialStep=0}){
  const steps=['Mağaza adı','API bağlantısı','Görünürlük ve bağlantı','Son kontrol'];
- const panel=document.createElement('section');
- panel.className='market-editor';
- panel.innerHTML=`<nav aria-label="Mağaza ayarları">${steps.map((label,i)=>`<button type="button" class="btn" data-go="${i}">${label}</button>`).join('')}</nav>
- <div class="market-editor-main"><small>${esc(company.name)} · ${esc(item.name)}</small><h2></h2>
- <div data-connections></div><section data-policy><form class="form-grid"><label>Yapılacak işlem<select required name="action"><option value="">İşlem seçin</option><option value="${item.hidden?'show':'hide'}">${item.hidden?'Kartı göster':'Kartı gizle'}</option>${item.configured?'<option value="disconnect">Bağlantıyı kaldır</option>':''}<option value="delete">Mağaza tanımını sil</option></select></label><button class="btn">Kaydet</button></form></section>
- <section data-review></section><p role="alert"></p></div><footer><button class="btn" data-prev>Geri</button><span></span><button class="btn" data-next>İlerle</button></footer>`;
- const parentNodes=[...body.children];
- parentNodes.forEach(el=>el.hidden=true);
- body.append(panel);
- dialog.classList.add('market-editor-open');
- const live=()=>current()&&panel.isConnected;
- const root=panel.querySelector('[data-connections]');
- const error=panel.querySelector('[role=alert]');
- let step=0;
- async function leave(){
-  if(!await canLeaveDialogDrafts()||!live())return;
-  await refresh();
-  dialog.classList.remove('market-editor-open');
- }
- async function show(n){
-  if(!live())return;
-  step=n;
-  panel.querySelector('h2').textContent=steps[n];
-  panel.querySelectorAll('[data-go]').forEach((b,i)=>b.setAttribute('aria-current',i===n?'step':'false'));
-  root.hidden=n>1;
-  root.dataset.mode=n===0?'name':'api';
-  panel.querySelector('[data-policy]').hidden=n!==2;
-  const review=panel.querySelector('[data-review]');review.hidden=n!==3;
-  panel.querySelector('footer span').textContent=`Adım ${n+1} / 4`;
-  panel.querySelector('[data-prev]').textContent=n?'Geri':'Listeye dön';
-  panel.querySelector('[data-next]').textContent=n===3?'Tamamla':'İlerle';
-  if(n===3){
-   review.textContent='Bağlantı durumu alınıyor…';
-   try{const report=await api('/admin/connection-health?company='+company.id);
-    if(live())review.textContent=report.items.find(x=>x.channel===item.name)?.message||'Bağlantı durumu doğrulanamadı.';
-   }catch(e){if(live())review.textContent=e.message;}
-  }
- }
- panel.querySelectorAll('[data-go]').forEach(b=>b.onclick=()=>show(Number(b.dataset.go)));
- panel.querySelector('[data-prev]').onclick=()=>step?show(step-1):leave();
- panel.querySelector('[data-next]').onclick=()=>step===3?leave():show(step+1);
- panel.querySelector('[data-policy] form').onsubmit=async e=>{
-  e.preventDefault();
-  try {await change(e.target.elements.action.value);await refresh();dialog.classList.remove('market-editor-open');}
-  catch(err){if(live())showFeedback(err.message,{kind:err.cancelled?'info':'error'});}
+ const panel=document.createElement('dialog');
+ panel.className='marketplace-editor-dialog';
+ panel.setAttribute('aria-labelledby','marketplace-editor-title');
+ panel.innerHTML=html`<header class="marketplace-editor-heading">
+  <button type="button" class="btn" data-prev>← Geri dön</button>
+  <div><h2 id="marketplace-editor-title">Mağaza Ayarları</h2><p>${esc(company.name)} · ${esc(item.name)}</p></div>
+  <button type="button" class="btn" data-close aria-label="Kapat">×</button>
+ </header>
+ <div class="market-editor">
+  <nav aria-label="Mağaza ayarları">${steps.map((label,i)=>html`
+   <button type="button" class="btn" data-go="${i}">${t(label)}</button>`).join('')}</nav>
+  <div class="market-editor-main">
+   <h3 data-step-heading tabindex="-1"></h3>
+   <div data-connections></div><div data-direct-name hidden></div><div data-direct-api hidden></div>
+   <section data-policy hidden><p data-policy-status></p><form class="form-grid">
+    <label>Yapılacak işlem<select required name="action"></select></label>
+    <p class="form-error" role="alert"></p><button type="submit" class="btn">Kaydet</button>
+   </form></section>
+   <section data-review hidden>
+    <p data-review-status role="status"></p>
+    <p data-transfer-note hidden>Bu pazaryerinde otomatik aktarım henüz kullanıma açık değil.</p>
+    <button type="button" class="btn" data-review-check hidden>Bağlantıyı kontrol et</button>
+   </section><p data-editor-error role="alert"></p>
+  </div>
+  <footer><span data-step-count></span><button type="button" class="btn" data-next>İlerle</button></footer>
+ </div>`;
+ const root=panel.querySelector('[data-connections]'),nameMount=panel.querySelector('[data-direct-name]');
+ const apiMount=panel.querySelector('[data-direct-api]'),policy=panel.querySelector('[data-policy]');
+ const policyForm=policy.querySelector('form'),review=panel.querySelector('[data-review]');
+ const reviewStatus=review.querySelector('[data-review-status]'),reviewCheck=review.querySelector('[data-review-check]');
+ const next=panel.querySelector('[data-next]'),heading=panel.querySelector('[data-step-heading]');
+ const error=panel.querySelector('[data-editor-error]');
+ const live=()=>panel.open&&current();
+ let step=initialStep,moving=false,busy=false,refreshNeeded=false,reviewRevision=0,apiEditor;
+ const history=[];
+ const endpoint='/management/marketplaces/'+encodeURIComponent(item.provider)+'?company='+Number(company.id);
+ const policyOptions=()=>{
+  policy.querySelector('[data-policy-status]').textContent=t(!item.selected?'Henüz eklenmedi':item.hidden?'Kart gizli':'Kart görünür');
+  policyForm.hidden=!item.selected;
+  policyForm.elements.action.innerHTML=html`<option value="">İşlem seçin</option>
+   <option value="${item.hidden?'show':'hide'}">${t(item.hidden?'Kartı göster':'Kartı gizle')}</option>
+   ${item.configured?'<option value="disconnect">Bağlantıyı kaldır</option>':''}
+   <option value="delete">Mağaza tanımını sil</option>`;
+  acceptDialogFieldDefaults(policyForm,['action']);
  };
- show(initialStep);
- try{await mountSetupConnections(root,{company,markets:[item],current:live,onChange:()=>change(null)});
-  const details=root.querySelector('[data-setup-provider]');if(details)details.open=true;
- }catch(e){if(live())error.textContent=e.message;}
+ const update=saved=>{
+  onSaved(saved);
+  apiEditor?.applyStatus(saved);
+  if(step===2)policyOptions();
+ };
+ const drafts=watchDialogDrafts(panel,t('Mağaza Ayarları'));
+ if(direct){
+  nameMount.innerHTML=html`<form class="form-grid">
+   <label>Mağaza adı<input name="storeName" value="${esc(item.storeName)}" maxlength="150" required></label>
+   <p class="form-error" role="alert"></p><p class="form-help" role="status"></p>
+   <button type="submit" class="btn">Mağaza adını kaydet</button>
+  </form>`;
+  const form=nameMount.querySelector('form'),field=form.elements.storeName;
+  form.onsubmit=async event=>{
+   event.preventDefault();
+   const storeName=field.value.trim();
+   const alert=form.querySelector('[role=alert]'),status=form.querySelector('[role=status]');
+   alert.textContent='';status.textContent='';
+   if(!storeName){alert.textContent=t('Pazaryerindeki mağaza adını girin.');return false;}
+   if(busy||!live())return false;
+   busy=true;
+   try{
+    const saved=await api(endpoint,'POST',{action:item.selected?'edit':'add',storeName,version:item.version});
+    if(!live())return false;
+    field.defaultValue=field.value=saved.storeName;update(saved);status.textContent=saved.message;return true;
+   }catch(failure){if(live())alert.textContent=failure.message;return false;}
+   finally{busy=false;}
+  };
+ }
+ async function show(index,focus=true){
+  if(!live())return;
+  step=index;
+  const revision=++reviewRevision;
+  heading.textContent=t(steps[index]);
+  for(const control of panel.querySelectorAll('[data-go]'))control.setAttribute('aria-current',Number(control.dataset.go)===index?'step':'false');
+  root.hidden=direct||index>1;
+  root.dataset.mode=index===0?'name':'api';
+  nameMount.hidden=!direct||index!==0;
+  apiMount.hidden=!direct||index!==1;
+  policy.hidden=index!==2;
+  review.hidden=index!==3;
+  panel.querySelector('[data-step-count]').textContent=t('Adım')+' '+(index+1)+' / '+steps.length;
+  next.textContent=t(index===steps.length-1?'Tamamla':'İlerle');
+  panel.querySelector('.market-editor-main').scrollTop=0;
+  if(focus)heading.focus({preventScroll:true});
+  if(index===1&&direct&&!apiEditor){
+   apiEditor=mountDirectMarketplaceEditor({mount:apiMount,item,company,current:live,onSaved:update,onCompleted:returnAfterApiSave});
+  }
+  if(index===2)policyOptions();
+  if(index!==3)return;
+  if(direct){
+   reviewStatus.textContent=t(item.configured?'API bilgileri kayıtlı.':'API bilgileri bekleniyor.');
+   review.querySelector('[data-transfer-note]').hidden=false;
+   reviewCheck.hidden=!item.configured;
+   return;
+  }
+  reviewStatus.textContent=t('Bağlantı durumu alınıyor…');
+  try{
+   const report=await api('/admin/connection-health?company='+company.id);
+   if(live()&&reviewRevision===revision)reviewStatus.textContent=report.items.find(entry=>entry.channel===item.name)?.message||t('Bağlantı durumu doğrulanamadı.');
+  }catch(failure){if(live()&&reviewRevision===revision)reviewStatus.textContent=failure.message;}
+ }
+ async function move(index,{back=false}={}){
+  if(index===step||moving||busy||apiEditor?.busy())return;
+  moving=true;
+  try{
+   if(!await drafts.canLeave({withinDialog:true})||!live())return;
+   if(index<0||index>=steps.length)panel.close();
+   else{
+    if(back)history.pop();
+    else history.push(step);
+    void show(index);
+   }
+  }finally{moving=false;}
+ }
+ const goBack=()=>move(history.at(-1)??-1,{back:true});
+ function returnAfterApiSave(){
+  if(!moving)setTimeout(()=>{if(live())void goBack();},0);
+ }
+ const close=()=>move(-1);
+ panel.querySelector('[data-close]').onclick=close;
+ panel.querySelector('[data-prev]').onclick=goBack;
+ next.onclick=()=>move(step+1);
+ reviewCheck.onclick=async()=>{
+  if(!direct||!item.configured||busy||!live())return;
+  busy=true;reviewCheck.disabled=true;
+  reviewStatus.textContent=t('Bağlantı kontrol ediliyor…');
+  try{
+   const result=await api(endpoint,'POST',{action:'check'});
+   if(live())reviewStatus.textContent=result.message;
+  }catch(failure){if(live())reviewStatus.textContent=failure.message;}
+  finally{busy=false;reviewCheck.disabled=false;}
+ };
+ for(const control of panel.querySelectorAll('[data-go]'))control.onclick=()=>move(Number(control.dataset.go));
+ panel.addEventListener('cancel',event=>{if(isDialogCancel(event,panel)){event.preventDefault();void close();}});
+ policyForm.onsubmit=async event=>{
+  event.preventDefault();
+  if(busy||!live())return false;
+  const selected=policyForm.elements.action.value,alert=policyForm.querySelector('[role=alert]');
+  if(!selected)return false;
+  busy=true;alert.textContent='';
+  try{
+   const result=await change(selected);
+   if(direct&&live()){
+    update(result);
+    if(!item.selected)panel.close();
+   }else{
+    refreshNeeded=true;
+    if(live())panel.close();
+   }
+   return true;
+  }catch(failure){if(live())alert.textContent=failure.message;return false;}
+  finally{busy=false;}
+ };
+ const closeWithParent=()=>{if(!dialog.open&&panel.open)panel.close();};
+ dialog.addEventListener('close',closeWithParent);
+ panel.addEventListener('close',async()=>{
+  dialog.removeEventListener('close',closeWithParent);drafts.dispose();panel.remove();
+  if(!current())return;
+  if(refreshNeeded){
+   try{await refresh();}catch(failure){showFeedback(failure.message,{kind:'error'});}
+  }
+  const card=dialog.querySelector('[data-marketplace="'+item.provider+'"]');
+  const action=button.hasAttribute('data-marketplace-api')?'[data-marketplace-api]':'[data-marketplace-configure]';
+  const activeButton=button.isConnected&&!button.disabled?button:
+   card?.querySelector(action+':not(:disabled)')||card?.querySelector('[data-marketplace-add]:not(:disabled)');
+  activeButton?.focus({preventScroll:true});
+ },{once:true});
+ document.body.append(panel);panel.showModal();
+ void show(initialStep);
+ if(!direct){
+  try{
+   await mountSetupConnections(root,{company,markets:[item],current:live,onChange:()=>{refreshNeeded=true;void change(null);},onCredentialsSaved:returnAfterApiSave});
+   const details=root.querySelector('[data-setup-provider]');if(details)details.open=true;
+  }catch(failure){if(live())error.textContent=failure.message;}
+ }
+ return panel;
 }

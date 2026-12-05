@@ -1,5 +1,6 @@
 import {t as i18nT,text as i18nText,html as i18nHtml} from './i18n.js';
 const markets={hepsiburada:'Hepsiburada',n11:'n11',pazarama:'Pazarama',pttavm:'PTT AVM',koctas:'Koçtaş',idefix:'idefix',trendyol:'Trendyol'};
+const directMarkets={amazontr:'Amazon Türkiye',ciceksepeti:'Çiçeksepeti',mediamarkt:'MediaMarkt Türkiye'};
 let context={};
 export function setActionContext(company){if(context.id===Number(company?.id)&&context.name===company?.name)return;context=company?{id:Number(company.id),name:company.name}:{};}
 export function mutationPrompt(path,method,data={}){
@@ -23,6 +24,16 @@ export function mutationPrompt(path,method,data={}){
  if(route==='/management/marketplaces-bulk')return i18nT(data.action==='hide'?'Seçilen mağaza kartları gizlensin mi?':'Seçilen mağaza kartları gösterilsin mi?')+'\n'+(data.targetNames||[]).join(', ')+'\n'+i18nT('Canlı aktarım ve geçmiş kayıtlar korunur.');
  const market=route.match(/^\/management\/(?:setup\/)?marketplaces\/([a-z0-9]+)$/);
  if(market&&data.action==='save')return i18nT('API bilgileri seçili mağaza için kaydedilsin mi?');
+ if(market&&Object.hasOwn(directMarkets,market[1])){
+  const name=directMarkets[market[1]];
+  const directPrompt={
+   show:i18nText`${name} kartı gösterilsin mi?`,
+   hide:i18nText`${name} kartı gizlensin mi? Kayıtlı bağlantı bilgileri korunur.`,
+   disconnect:i18nText`${name} bağlantısı kaldırılsın mı? Kayıtlı API bilgileri silinir ve mağaza tanımı korunur.`,
+   delete:i18nText`${name} mağaza tanımı ve kayıtlı API bilgileri silinsin mi?`
+  };
+  if(Object.hasOwn(directPrompt,data.action))return directPrompt[data.action];
+ }
  if(market){const name=markets[market[1]]||i18nT('Pazaryeri');return ({add:i18nText`${name} mağazasını eklemek istiyor musunuz?`,edit:i18nText`${name} mağaza bilgilerini kaydetmek istiyor musunuz?`,show:i18nText`${name} mağazasını iki panelde de göstermek istiyor musunuz?`,hide:i18nText`${name} mağaza kartını iki panelde de gizlemek istiyor musunuz? Otomatik aktarım ve geçmiş kayıtlar korunur.`,disconnect:i18nText`${name} bağlantısını kaldırmak istiyor musunuz? API bilgileri silinir ve otomatik aktarım durur. Mağaza tanımı ve geçmiş kayıtlar korunur.`,delete:i18nText`${name} mağaza tanımını ve API bilgilerini silmek istediğinizden emin misiniz? Otomatik aktarım durur; geçmiş siparişler ve raporlar korunur.`})[data.action]||null;}
  if(method==='DELETE'&&/^\/shipments\/\d+\/documents\/delivery$/.test(route))return i18nT('Bu siparişin teslimat evrağını silmek istiyor musunuz? Evrak iki uygulamadan da kaldırılacak.');
  if(method==='DELETE'&&/^\/chat\/threads\/\d+\/messages\/\d+$/.test(route))return i18nT('Yazdığınız mesajı silmek istiyor musunuz?');

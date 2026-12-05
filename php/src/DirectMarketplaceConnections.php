@@ -47,8 +47,8 @@ final class DirectMarketplaceConnections
     private static function publicStatus(string $provider,?array $record): array
     {
         $config=$record['fields']??[];
-        return ['selected'=>$record!==null,'configured'=>isset($config[self::PROVIDERS[$provider]['fields'][0][0]]),
-            'storeName'=>$config['storeName']??'','version'=>(int)($record['version']??0)];
+        return ['selected'=>$record!==null&&empty($config['removed']),'configured'=>isset($config[self::PROVIDERS[$provider]['fields'][0][0]]),
+            'storeName'=>$config['storeName']??'','version'=>(int)($record['version']??0),'hidden'=>!empty($config['hidden'])];
     }
 
     public function saveStore(int $company,string $provider,array $input,array $actor): array
@@ -67,6 +67,17 @@ final class DirectMarketplaceConnections
         $saved=$this->store->save($company,$provider,self::expectedVersion($input),$fields,
             $actor,self::PROVIDERS[$provider]['name'].' API bilgileri kaydedildi');
         return self::publicStatus($provider,$saved)+['message'=>'API bilgileri şifreli olarak kaydedildi.'];
+    }
+
+    public function changeVisibilityOrConnection(int $company,string $provider,array $input,array $actor): array
+    {
+        Security::admin($actor);
+        $action=$input['action']??null;
+        $labels=['show'=>'kartı gösterildi','hide'=>'kartı gizlendi','disconnect'=>'bağlantısı kaldırıldı','delete'=>'mağaza tanımı silindi'];
+        if(!is_string($action)||!isset($labels[$action]))Http::fail(400,'Mağaza işlemi geçersiz.');
+        $message=self::PROVIDERS[$provider]['name'].' '.$labels[$action];
+        $saved=$this->store->save($company,$provider,self::expectedVersion($input),[],$actor,$message,policy:$action);
+        return self::publicStatus($provider,$saved)+['message'=>$message.'.'];
     }
 
     private static function expectedVersion(array $input): int

@@ -3,6 +3,12 @@ html.omnigo-desktop-shell{--desktop-bar-height:56px;overflow:hidden;scrollbar-gu
 .omnigo-desktop-shell body{box-sizing:border-box;height:100dvh;overflow:hidden;padding-top:var(--desktop-bar-height)}
 /* Keep the scrollbar below the caption so the top-right corner belongs to Close. */
 .omnigo-desktop-shell #app{height:calc(100dvh - var(--desktop-bar-height));overflow:auto;scroll-padding-top:16px}
+/* Keep the desktop caption visible above both management pages and their modal overlays. */
+.omnigo-desktop-shell dialog[open]::backdrop{clip-path:inset(var(--desktop-bar-height) 0 0)}
+html.omnigo-desktop-shell body dialog[open]:is(#dialog:not(.management-fullscreen),.marketplace-editor-dialog,.marketplace-store-name-dialog){
+ inset-block-start:var(--desktop-bar-height);
+ max-block-size:calc(100dvh - var(--desktop-bar-height) - 24px)!important;
+}
 .omnigo-desktop-shell .sidebar{top:var(--desktop-bar-height)}
 .omnigo-desktop-shell .login-layout,.omnigo-desktop-shell .workspace-entry{min-height:calc(100dvh - var(--desktop-bar-height))}
 #omnigo-desktop-toolbar{position:fixed;inset:0 0 auto;height:var(--desktop-bar-height,56px);z-index:1000;box-sizing:border-box;display:flex;align-items:center;gap:16px;padding:0 0 0 20px;background:linear-gradient(110deg,#101925,#192537 70%,#162130);border-bottom:1px solid #c6ad7238;color:#c2cede;font:13px/1.4 "Segoe UI",sans-serif;box-shadow:0 5px 24px #050a102b,inset 0 1px #ffffff04;user-select:none}

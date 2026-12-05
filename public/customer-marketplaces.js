@@ -6,7 +6,6 @@ import {api} from './api.js';
 import {toast} from './ui.js';
 import {workspaceToken,sameWorkspace} from './workspace-context.js';
 import {openMarketEditor,openMarketplaceStoreName} from './market-editor.js';
-import {openDirectMarketplaceEditor} from './direct-marketplace-editor.js';
 import {canLeaveDialogDrafts} from './dialog-drafts.js';
 import {managementCompanySelector,bindManagementCompany} from './customer-management-selector.js';
 
@@ -22,7 +21,8 @@ export async function customerMarketplaces(state,onSave,companyId=null,screen=nu
  try{
   if(companyId===null){
    const chooser=openManagementScreen(screen,i18nT('Pazaryeri ayarları'),managementCompanySelector(state.companies,'',selectionHint),{className:'customer-settings-dialog management-company-chooser'});
-   bindManagementCompany(chooser,state.companies,null,{current:inWorkspace,onSelect:id=>customerMarketplaces(state,onSave,id,screen)});
+   const selectedScreen=screen?{...screen,onReturn:()=>inWorkspace()&&customerMarketplaces(state,onSave,null,screen)}:screen;
+   bindManagementCompany(chooser,state.companies,null,{current:inWorkspace,onSelect:id=>customerMarketplaces(state,onSave,id,selectedScreen)});
    return;
   }
   const company=state.companies.find(c=>Number(c.id)===Number(companyId));
@@ -44,7 +44,10 @@ export async function customerMarketplaces(state,onSave,companyId=null,screen=nu
    const fit=fitMarketplacePages(body);
    const refresh=async()=>{
     const fresh=await api(endpoint);
-    if(current()){data=fresh;paint();}
+    if(current()){
+     const scroll=body.scrollTop;
+     data=fresh;paint();body.scrollTop=scroll;
+    }
    };
    const bindCard=card=>{
     const provider=card.dataset.marketplace;
@@ -64,7 +67,7 @@ export async function customerMarketplaces(state,onSave,companyId=null,screen=nu
      apiButton.disabled=!item.selected&&!!ordinary;
      const badge=card.querySelector('.marketplace-card-status');
      badge.dataset.visible=String(item.selected&&!item.hidden);
-     badge.textContent=i18nT(!item.selected?'Henüz eklenmedi':!ordinary?'Mağaza eklendi':item.hidden?'Kart gizli':'Kart görünür');
+     badge.textContent=i18nT(!item.selected?'Henüz eklenmedi':item.hidden?'Kart gizli':'Kart görünür');
      card.querySelector('[data-marketplace-credentials]').textContent=i18nT(item.configured?'API bilgileri kayıtlı.':'API bilgileri bekleniyor.');
      fit();
     };
@@ -77,22 +80,21 @@ export async function customerMarketplaces(state,onSave,companyId=null,screen=nu
       return ()=>{update(updated);settingsButton.focus();};
      }finally{busy=false;}
     }});
-    const openStoreEditor=initialStep=>openMarketEditor({dialog,body,item,company,current,initialStep,
+    const openStoreEditor=(initialStep,button)=>openMarketEditor({dialog,item,company,current,initialStep,button,direct:!ordinary,onSaved:update,
      change:async action=>{
-      if(action)await api(url,'POST',{action,version:item.version});
-      changed=true;
+      const result=action?await api(url,'POST',{action,version:item.version}):null;
+      if(ordinary)changed=true;
+      return result;
      },refresh
     });
     addButton.onclick=async()=>{if(!item.selected&&await mayOpen())storeName(addButton,'add');};
     settingsButton.onclick=async()=>{
      if(!item.selected||!await mayOpen())return;
-     if(ordinary)await openStoreEditor(0);
-     else storeName(settingsButton,'edit');
+     await openStoreEditor(0,settingsButton);
     };
     apiButton.onclick=async()=>{
      if((ordinary&&!item.selected)||!await mayOpen())return;
-     if(ordinary)await openStoreEditor(1);
-     else await openDirectMarketplaceEditor({dialog,body,item,company,current,button:apiButton,onSaved:update});
+     await openStoreEditor(1,apiButton);
     };
    };
    for(const card of body.querySelectorAll('[data-marketplace]'))bindCard(card);

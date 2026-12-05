@@ -205,6 +205,12 @@ export async function customerPermissions(state,onSave,{selectedUser='',companyI
     listPosition=null;
    }
   };
+  const returnFromAccount=event=>{
+   if(event.defaultPrevented||!current()||personalOnly||back.hidden||form.hidden)return;
+   event.preventDefault();
+   void back.onclick();
+  };
+  dialog.addEventListener('omnigo-dialog-dismiss',returnFromAccount,{signal:captionEvents.signal});
   async function refreshPermissionCaptions(){
    if(!form.isConnected||!dialog.contains(form))return;
    const id=userId,request=++captionRequest;

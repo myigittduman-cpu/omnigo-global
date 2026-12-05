@@ -27,14 +27,14 @@ export const badge=status=>i18nHtml`<span class="badge ${esc(status)}">${i18nT(l
 export const empty=(title,description)=>i18nHtml`<div class="empty-state">${icon('reports')}<h3>${esc(title)}</h3><p>${esc(description)}</p></div>`;
 export function toast(message){showFeedback(message);}
 const dialogCloseHandlers=new WeakMap();
-export function openDialog(title,content,{className='',draftGuard,loading=false}={}){
+export function openDialog(title,content,{className='',draftGuard,loading=false,dismissWithinDialog=false}={}){
  const dialog=document.getElementById('dialog'),prior=document.activeElement,wasOpen=dialog.open;
  if(!wasOpen)resetPreservedDialogSize(dialog);
  // Keep the previous size through its exit transition; reset only for the next window.
  dialog.className=className;
  dialog.innerHTML=i18nHtml`<div class="dialog-head"><h2 id="dialogTitle">${esc(title)}</h2><button class="close" aria-label="Kapat">×</button></div><div class="dialog-body">${content}</div>`;
  const drafts=watchDialogDrafts(dialog,title,{guard:draftGuard});
- const dismiss=async()=>{if(await drafts.canLeave()&&dialog.dispatchEvent(new Event('omnigo-dialog-dismiss',{cancelable:true})))dialog.close();};
+ const dismiss=async()=>{if(await drafts.canLeave({withinDialog:dismissWithinDialog})&&dialog.open&&dialog.dispatchEvent(new Event('omnigo-dialog-dismiss',{cancelable:true})))dialog.close();};
  dialog.querySelector('.close').onclick=dismiss;
  dialog.oncancel=event=>{if(!isDialogCancel(event,dialog))return;event.preventDefault();void dismiss();};
  let startedOutside=false;

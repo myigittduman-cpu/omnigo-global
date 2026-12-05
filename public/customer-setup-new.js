@@ -78,7 +78,11 @@ export async function newCustomerSetup(state,{onSave,onCreated,onAccountUpdated,
  };
  back.onclick=async()=>{if(!busy&&!created&&await canLeaveDialogDrafts({withinDialog:true})&&current()&&!created)show(0);};
  next.onclick=()=>{if(step===0)show(1);else form.requestSubmit();};
- const blockClose=event=>{if(current()&&busy)event.preventDefault();};
+ const blockClose=event=>{
+  if(!current())return;
+  if(busy){event.preventDefault();return;}
+  if(!event.defaultPrevented&&step>0&&!created){event.preventDefault();show(step-1);}
+ };
  dialog.addEventListener('omnigo-dialog-dismiss',blockClose);
  dialog.addEventListener('close',()=>dialog.removeEventListener('omnigo-dialog-dismiss',blockClose),{once:true});
  form.onsubmit=async event=>{

@@ -1,5 +1,4 @@
 import {api} from './api.js';
-import {canLeaveDialogDrafts} from './dialog-drafts.js';
 import {html,t} from './i18n.js';
 import {esc} from './ui.js';
 
@@ -14,28 +13,23 @@ function field([name,label,type,max]){
   <option value="">Ortam seçin</option><option value="sandbox">Test</option><option value="production">Canlı</option>
  </select></label>`;
  const inputType=type==='url'?'text':type;
- return html`<label>${t(label)}<input type="${esc(inputType)}" name="${esc(name)}" maxlength="${Number(max)}" autocomplete="new-password" spellcheck="false" required></label>`;
+ return html`<label>${t(label)}<input type="${esc(inputType)}" name="${esc(name)}" maxlength="${Number(max)}" autocomplete="new-password" spellcheck="false" required>
+  ${name==='apiHost'?html`<small>MediaMarkt satıcı panelini açıp adres çubuğundaki ana adresi girin.</small>`:''}</label>`;
 }
 
-export async function openDirectMarketplaceEditor({dialog,body,item,company,current,button,onSaved}){
+export function mountDirectMarketplaceEditor({mount,item,company,current,onSaved,onCompleted}){
  const endpoint=`/management/marketplaces/${encodeURIComponent(item.provider)}?company=${Number(company.id)}`;
- const siblings=[...body.children].map(node=>[node,node.hidden]);
  const panel=document.createElement('section');
- panel.className='market-editor direct-marketplace-editor';
- panel.innerHTML=html`<div class="market-editor-main"><small>${esc(company.name)}</small>
-  <h2>${esc(item.name)} · API bağlantısı</h2><p>${t(instructions[item.provider])}</p>
+ panel.className='marketplace-connection-fields';
+ panel.innerHTML=html`<p>${t(instructions[item.provider])}</p>
   <p data-connection-result role="status"></p><p data-connection-error class="form-error" role="alert"></p>
   <form class="form-grid" aria-label="API bilgileri">${item.fields.map(field).join('')}
    <p class="form-help full-width">Bilgiler sunucuda şifreli saklanır. Yeni bilgiler kaydedildiğinde önceki bilgiler değiştirilir.</p>
    <p class="form-error full-width" role="alert"></p><button class="btn primary" type="submit">API bilgilerini kaydet</button>
-  </form></div><footer><button class="btn" type="button" data-back>Listeye dön</button>
-  <button class="btn" type="button" data-check>Bağlantıyı kontrol et</button></footer>`;
- siblings.forEach(([node])=>{node.hidden=true;});
- body.append(panel);
- dialog.classList.add('market-editor-open');
+  </form><button class="btn" type="button" data-check>Bağlantıyı kontrol et</button>`;
+ mount.append(panel);
 
  const form=panel.querySelector('form');
- const back=panel.querySelector('[data-back]');
  const check=panel.querySelector('[data-check]');
  const submit=form.querySelector('[type=submit]');
  const result=panel.querySelector('[data-connection-result]');
@@ -50,14 +44,6 @@ export async function openDirectMarketplaceEditor({dialog,body,item,company,curr
  };
  const showStatus=()=>{result.textContent=t(status.configured?'API bilgileri kayıtlı.':'API bilgileri bekleniyor.');};
  updateButtons();
- back.onclick=async()=>{
-  if(busy||!await canLeaveDialogDrafts()||!live())return;
-  form.reset();
-  panel.remove();
-  dialog.classList.remove('market-editor-open');
-  siblings.forEach(([node,hidden])=>{node.hidden=hidden;});
-  button.focus();
- };
  form.onsubmit=async event=>{
   event.preventDefault();
   if(busy||!status||!live())return false;
@@ -70,8 +56,9 @@ export async function openDirectMarketplaceEditor({dialog,body,item,company,curr
    if(!live())return false;
    status=saved;
    form.reset();
-   result.textContent=saved.message;
    onSaved(saved);
+   result.textContent=saved.message;
+   onCompleted();
    return true;
   }catch(error){
    if(live())saveError.textContent=error.cancelled?t('Kayıt iptal edildi.'):error.message;
@@ -88,9 +75,11 @@ export async function openDirectMarketplaceEditor({dialog,body,item,company,curr
    if(live()){showStatus();checkError.textContent=error.message;}
   }finally{busy=false;updateButtons();}
  };
- dialog.addEventListener('close',()=>form.reset(),{once:true});
- try{
-  const value=await api(endpoint);
-  if(live()){status=value;showStatus();updateButtons();}
- }catch(error){if(live())checkError.textContent=error.message;}
+ const applyStatus=value=>{status=value;showStatus();updateButtons();};
+ void api(endpoint).then(value=>{
+  if(!live())return;
+  if(value.version===item.version)applyStatus(value);
+  else if(value.version>item.version)checkError.textContent=t('Bağlantı başka bir oturumda değişti. Listeye dönüp güncel kartı yeniden açın.');
+ }).catch(error=>{if(live())checkError.textContent=error.message;});
+ return {applyStatus,busy:()=>busy};
 }

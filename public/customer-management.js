@@ -25,7 +25,8 @@ export async function customerManagement(state,onSave,selectedTab='profile',comp
   const reopen=(tab=selectedTab)=>customerManagement(state,onSave,tab,companyId,screen);
   if(companyId===null){
    const chooser=openManagementScreen(screen,i18nT('Firma ayarları'),managementCompanySelector(state.companies),{className:'customer-settings-dialog management-company-chooser'});
-   bindManagementCompany(chooser,state.companies,null,{current,onSelect:id=>customerManagement(state,onSave,selectedTab,id,screen)});
+   const selectedScreen=screen?{...screen,onReturn:()=>current()&&customerManagement(state,onSave,selectedTab,null,screen)}:screen;
+   bindManagementCompany(chooser,state.companies,null,{current,onSelect:id=>customerManagement(state,onSave,selectedTab,id,selectedScreen)});
    return;
   }
   const company=state.companies.find(c=>Number(c.id)===Number(companyId));

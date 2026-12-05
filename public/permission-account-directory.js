@@ -48,7 +48,18 @@ export function mountPermissionAccountDirectory(panel,state,{companyId,current,d
    }catch(error){if(active()){back();toast(error.message);}}
   }finally{opening=false;finishAccessCover();}
  };
- return bindAccountDirectory(root,state,{current:valid,openChild,drafts,company,onUpdated,onAccountUpdated,onReady});
+ const dialog=panel.closest('dialog');
+ const returnFromDetail=event=>{
+  if(event.defaultPrevented||!valid()||detail.hidden)return;
+  event.preventDefault();
+  detail.querySelector('[data-directory-return]')?.click();
+ };
+ dialog?.addEventListener('omnigo-dialog-dismiss',returnFromDetail);
+ const dispose=bindAccountDirectory(root,state,{current:valid,openChild,drafts,company,onUpdated,onAccountUpdated,onReady});
+ return ()=>{
+  dialog?.removeEventListener('omnigo-dialog-dismiss',returnFromDetail);
+  dispose?.();
+ };
 }
 
 export function openPermissionAccountDirectory(state,{onBack,onUpdated,onAccountUpdated,companyId}){

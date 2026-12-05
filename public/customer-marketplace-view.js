@@ -2,7 +2,7 @@ import {html,t} from './i18n.js';
 import {esc,platform} from './ui.js';
 
 export function marketplaceCard(item){
- const status=item.direct?(item.selected?'Mağaza eklendi':'Henüz eklenmedi'):(item.selected?(item.hidden?'Kart gizli':'Kart görünür'):'Henüz eklenmedi');
+ const status=item.selected?(item.hidden?'Kart gizli':'Kart görünür'):'Henüz eklenmedi';
  return html`<article class="marketplace-setting" data-marketplace="${esc(item.provider)}">
  <header>${platform(item.name)}<span class="marketplace-card-status" data-visible="${item.selected&&!item.hidden}">${t(status)}</span></header>
  <p class="form-help" data-marketplace-credentials>${credentialStatus(item)}</p>

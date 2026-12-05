@@ -13,7 +13,11 @@ function fixture(){
  const catalog={items:[
   {provider:'n11',name:'n11',storeName:'İkinci mağaza',selected:true,version:4},
   {provider:'trendyol',name:'Trendyol',selected:false,version:0},
- ],directConnections:[{provider:'amazontr',name:'Amazon Türkiye',selected:false,configured:false,version:0}]};
+ ],directConnections:[
+  {provider:'amazontr',name:'Amazon Türkiye',selected:false,configured:false,version:0},
+  {provider:'ciceksepeti',name:'Çiçeksepeti',selected:true,configured:false,version:1},
+  {provider:'mediamarkt',name:'MediaMarkt Türkiye',selected:true,configured:false,version:1},
+ ]};
  const api=async(path,method='GET',data)=>{
   calls.push({path,method,data});
   if(fail&&method==='POST')throw new Error('Kaydedilemedi');
@@ -27,14 +31,14 @@ function fixture(){
    querySelector:key=>({'[data-marketplace-add]':add,'[data-marketplace-configure]':config,'[data-marketplace-api]':credentials,'.marketplace-card-status':badge,'[data-marketplace-credentials]':status})[key]};
  };
  const openManagementScreen=(_screen,title)=>{
-  const cards=Object.fromEntries(['n11','trendyol','amazontr'].map(provider=>[provider,makeCard(provider)]));
+  const cards=Object.fromEntries(['n11','trendyol','amazontr','ciceksepeti','mediamarkt'].map(provider=>[provider,makeCard(provider)]));
   const body={innerHTML:'',querySelectorAll:key=>key==='[data-marketplace]'?Object.values(cards):[]};
   const dialog={title,open:true,cards,querySelector:()=>body,addEventListener(){}};
   dialogs.push(dialog);return dialog;
  };
  const deps={openManagementScreen,api,fitMarketplacePages:()=>()=>{},ensureMarketplaceAccess:async()=>true,finishAccessCover(){},
   i18nT:x=>x,workspaceToken,sameWorkspace,toast(){},canLeaveDialogDrafts:async()=>allow,
-  openMarketEditor:async options=>setup.push(options),openDirectMarketplaceEditor:async options=>setup.push(options),
+  openMarketEditor:async options=>setup.push(options),
   openMarketplaceStoreName:options=>setup.push(options),
   marketplaceSettingsView:()=>'',managementCompanySelector:()=>'',bindManagementCompany:(_dialog,_companies,id,options)=>selection={id,...options}};
  const run=Function(...Object.keys(deps),source('customer-marketplaces.js')+';return customerMarketplaces;')(...Object.values(deps));
@@ -73,11 +77,24 @@ test('Yeni bağlantı kartında mağaza tanımı ve API kaydı ayrı görünür'
  await card.add.onclick();const store=f.setup[0];(await store.save('Amazon mağazası'))();
  assert.equal(card.tick.hidden,false);
  assert.equal(card.status.textContent,'API bilgileri bekleniyor.');
- await card.config.onclick();assert.equal(f.setup[1].action,'edit');
- await card.credentials.onclick();const editor=f.setup[2];assert.equal(editor.company.id,2);
+ await card.config.onclick();assert.equal(f.setup[1].initialStep,0);
+ await card.credentials.onclick();const editor=f.setup[2];assert.equal(editor.company.id,2);assert.equal(editor.initialStep,1);
  editor.onSaved({selected:true,configured:true,storeName:'Amazon mağazası',version:2});
  assert.equal(card.status.textContent,'API bilgileri kayıtlı.');
  assert.ok(mutationPrompt(f.calls[1].path,'POST',f.calls[1].data));
+});
+
+test('Yeni pazaryerlerinin ortak mağaza ayarları seçilen mağazaya bağlıdır',async()=>{
+ const f=fixture();f.current.companies[1].name='FİESTA ANKASTRE';
+ for(const id of [1,2]){
+  await f.run(id);
+  for(const provider of ['ciceksepeti','mediamarkt']){
+   await f.dialogs.at(-1).cards[provider].config.onclick();
+   const editor=f.setup.at(-1);assert.equal(editor.direct,true);assert.equal(editor.initialStep,0);
+   assert.equal(editor.company.id,id);assert.equal(editor.item.provider,provider);
+  }
+ }
+ assert.equal(f.calls.filter(call=>call.method==='POST').length,0);
 });
 
 test('API kurulumundaki yükleme, bağlantı ve son kontrol aynı müşteriyi kullanır',async()=>{

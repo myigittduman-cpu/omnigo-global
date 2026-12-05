@@ -41,7 +41,7 @@ try{
         rejects(fn()=>$connections->save(1,$provider,$fields+['version'=>0],['id'=>1,'role'=>'client']),403);
         $saved=$connections->save(1,$provider,$fields+['version'=>0],$admin);
         check($saved['configured']&&$saved['version']===1,'İlk kayıt tamamlanmalı.');
-        check($connections->status(1,$provider)===['selected'=>true,'configured'=>true,'storeName'=>'','version'=>1],'Durum gizli alan döndürmemeli.');
+        check($connections->status(1,$provider)===['selected'=>true,'configured'=>true,'storeName'=>'','version'=>1,'hidden'=>false],'Durum gizli alan döndürmemeli.');
         check(!$connections->status(2,$provider)['configured'],'Diğer mağazaya bağlantı taşınmamalı.');
         check($storage->read(1,$provider)['fields']===DirectMarketplaceConnections::validate($provider,$fields),'Şifreli kayıt okunabilmeli.');
         rejects(fn()=>$connections->save(1,$provider,$fields+['version'=>0],$admin),409);
@@ -65,7 +65,20 @@ try{
     check($legacyEdited['version']===2&&$storage->read(2,'ciceksepeti')['fields']['apiKey']===$samples['ciceksepeti']['apiKey'],'Eski şifreli bağlantı korunmalı.');
     rejects(fn()=>$connections->saveStore(2,'ciceksepeti',['action'=>'edit','storeName'=>'Eski sürüm','version'=>1],$admin),409);
     check($connections->status(2,'ciceksepeti')['storeName']==='Fiesta Test','Yinelenen kayıt geçerli adı değiştirmemeli.');
+    $policy=fn(string $action,int $version)=>$connections->changeVisibilityOrConnection(2,'ciceksepeti',compact('action','version'),$admin);
+    rejects(fn()=>$connections->changeVisibilityOrConnection(2,'ciceksepeti',['action'=>'hide','version'=>2],['id'=>1,'role'=>'client']),403);
+    check($policy('hide',2)['hidden']&&$connections->status(2,'ciceksepeti')['configured'],'Kartı gizlemek bağlantıyı kaldırmamalı.');
+    check(!$policy('show',3)['hidden'],'Kart yeniden gösterilebilmeli.');
+    rejects(fn()=>$policy('delete',3),409);
+    $disconnected=$policy('disconnect',4);
+    check($disconnected['selected']&&!$disconnected['configured']&&$disconnected['storeName']==='Fiesta Test','Bağlantı kaldırılırken mağaza korunmalı.');
+    check($vault->get(2,'ciceksepeti')===null&&$connections->status(1,'ciceksepeti')['configured'],'Yalnız seçilen mağazanın eski anahtarı temizlenmeli.');
+    check(!$policy('delete',5)['selected']&&!$connections->status(2,'ciceksepeti')['selected'],'Kaldırılan mağaza kendiliğinden görünmemeli.');
+    $readded=$connections->saveStore(2,'ciceksepeti',['action'=>'add','storeName'=>'Yeni kayıt','version'=>6],$admin);
+    check($readded['version']===7&&$readded['selected']&&!$readded['configured'],'Mağaza yeniden eklenirken eski bağlantı dönmemeli.');
     rejects(fn()=>DirectMarketplaceConnections::validate('mediamarkt',array_replace($samples['mediamarkt'],['apiHost'=>'https://mediamarkt.mirakl.net@localhost'])),400);
+    $media=DirectMarketplaceConnections::validate('mediamarkt',array_replace($samples['mediamarkt'],['apiHost'=>'https://mediamarktsaturn.mirakl.net/login']));
+    check($media['apiHost']==='https://mediamarktsaturn.mirakl.net','MediaMarkt satıcı adresi ana adrese dönüştürülmeli.');
     rejects(fn()=>DirectMarketplaceConnections::validate('ciceksepeti',array_replace($samples['ciceksepeti'],['environment'=>'other'])),400);
     $requests=[];
     $transport=new DirectMarketplaceProbe(function(string $url,array $headers,?array $form)use(&$requests): array{

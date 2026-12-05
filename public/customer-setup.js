@@ -1,6 +1,6 @@
 import {openManagementScreen} from './management-screen.js';
 import {bindShippingScope} from './shipping-scope.js';
-import {addDialogBack,closeDialogThen} from './dialog-return.js';
+import {addDialogBack,bindManagementBack,closeDialogThen} from './dialog-return.js';
 import {t as i18nT,text as i18nText,html as i18nHtml} from './i18n.js';
 import {api,upload} from './api.js';
 import {toast} from './ui.js';
@@ -35,7 +35,7 @@ export async function customerSetup(state,onSave,{provider=null,onBack=null,comp
   const dialog=openManagementScreen(screen,provider?i18nT('Pazaryeri API bağlantısı'):i18nT('Mağaza Kurulumu'),
    setupView(company,data,markets,{provider,initialStep:step,canManageAccounts:Boolean(onManageAccounts),newCustomer}),
    {className:'customer-setup-dialog',loading:true});
-  if(onBack)addDialogBack(dialog,onBack,'Pazaryeri ayarlarına dön');
+  const parentBack=onBack?addDialogBack(dialog,onBack,'Pazaryeri ayarlarına dön'):null;
   const body=dialog.querySelector('.setup-layout');
   const current=()=>dialog.open&&body.isConnected&&dialog.contains(body)&&sameWorkspace(state,token),error=dialog.querySelector('[data-setup-error]'),status=dialog.querySelector('[data-setup-status]');
   const startButton=dialog.querySelector('[data-setup-start]'),review=dialog.querySelector('[data-setup-review]');
@@ -130,7 +130,13 @@ export async function customerSetup(state,onSave,{provider=null,onBack=null,comp
    heading?.setAttribute('tabindex','-1');heading?.focus({preventScroll:true});
   };
   const go=target=>run(()=>enter(target),stepProgress(target));
-  dialog.querySelector('[data-setup-back]').onclick=async()=>{if(!busy&&await canLeaveDialogDrafts({withinDialog:true}))await go(Math.max(firstStep,step-1));};
+  const stepBack=dialog.querySelector('[data-setup-back]');
+  stepBack.onclick=async()=>{if(!busy&&await canLeaveDialogDrafts({withinDialog:true}))await go(Math.max(firstStep,step-1));};
+  if(parentBack&&screen)bindManagementBack(dialog,()=>{
+   if(busy)return;
+   if(step>firstStep)stepBack.click();
+   else parentBack.click();
+  });
   const profile=dialog.querySelector('[data-setup-profile]'),shipping=bindShippingScope(profile);
   const profileValues=()=>[...new FormData(profile)];
   let savedProfile=JSON.stringify(profileValues());
@@ -213,6 +219,11 @@ export async function customerSetup(state,onSave,{provider=null,onBack=null,comp
   },i18nT('Kullanıcı ayarları hazırlanıyor…'),true);
   dialog.addEventListener('omnigo-dialog-dismiss',event=>{
    if(!current())return;
+   if(!event.defaultPrevented&&!busy&&step>firstStep){
+    event.preventDefault();
+    void go(step-1);
+    return;
+   }
    if(busy||plan?.count)event.preventDefault();
    if(!busy&&plan?.count)void closeSetup();
   });

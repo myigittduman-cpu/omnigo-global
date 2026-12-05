@@ -5,7 +5,7 @@ import {openSupportExample} from './support-example.js';
 import {setupProviders} from './customer-api-help.js';
 import {connectionForm} from './customer-setup-view.js';
 
-export async function mountSetupConnections(root,{company,markets,current,onChange,plan=null}){
+export async function mountSetupConnections(root,{company,markets,current,onChange,plan=null,onCredentialsSaved}){
  const selected=markets.filter(m=>m.selected),statuses=new Map();
  const results=await Promise.allSettled(selected.map(m=>plan?{configured:m.configured,version:0}:api(`/integrations/${m.provider}?company=${company.id}`)));
  if(!current())return;
@@ -50,6 +50,7 @@ export async function mountSetupConnections(root,{company,markets,current,onChan
    await api(url,'POST',{...values,version:prior.version});credentials.reset();market.configured=true;onChange();
    try{statuses.set(key,await api(url));}catch(error){statuses.set(key,{error:error.message});}
    if(current()){editor.reset();display();message.textContent=i18nT('API bilgileri kaydedildi. Otomatik aktarım kontrolü sıraya alındı; son kontrolden sonucu izleyin.');}
+   if(current())onCredentialsSaved?.();
   });};
  }
 }
