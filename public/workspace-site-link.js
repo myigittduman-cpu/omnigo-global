@@ -1,12 +1,10 @@
 import {t} from './i18n.js';
 import {mobileMenuQuery} from './workspace-mobile-menu.js';
-import {bindWorkspacePromo} from './workspace-promo.js';
 
-function mountMenuDiagonal(topbar,title,brand){
+function mountMenuDiagonal(topbar,title){
  const header=topbar.closest('.workspace-directory-header');
  const notification=topbar.querySelector('.notification-center>.notification-bell');
  if(!header||!notification)return;
- const promo=bindWorkspacePromo(brand,topbar,title);
  const slot=header.querySelector('.workspace-directory-slot');
  const wide=matchMedia('(min-width:1280px)');
  const mobile=matchMedia(mobileMenuQuery);
@@ -15,7 +13,6 @@ function mountMenuDiagonal(topbar,title,brand){
  initial.setEnd(title.firstChild,1);
  const measure=()=>{
   if(!header.isConnected){
-   promo.dispose();
    observer.disconnect();menuObserver.disconnect();
    document.removeEventListener('omnigo:menu-appearance',measure);
    for(const mode of [wide,mobile])mode.removeEventListener('change',measure);
@@ -24,7 +21,6 @@ function mountMenuDiagonal(topbar,title,brand){
   const menu=header.querySelector('#workspace-directory');
   if(!menu||mobile.matches||!wide.matches){
    delete header.dataset.menuDiagonal;
-   promo.disable();
    return;
   }
   const frame=menu.getBoundingClientRect(),button=notification.getBoundingClientRect();
@@ -40,14 +36,11 @@ function mountMenuDiagonal(topbar,title,brand){
   header.style.setProperty('--menu-edge-bottom-x',(point-frame.left)+'px');
   header.style.setProperty('--menu-edge-bottom-y',(firstLetter.bottom-frame.top)+'px');
   header.dataset.menuDiagonal='';
-  promo.measure({topX:button.left,topY:button.top,bottomX:point,bottomY:firstLetter.bottom});
  };
  const observer=new ResizeObserver(measure);
  const menuObserver=new MutationObserver(measure);
  if(slot)menuObserver.observe(slot,{childList:true,subtree:true});
- for(const element of [header,topbar,title,notification,notification.closest('.top-actions')]){
-  if(element)observer.observe(element);
- }
+ for(const element of [header,topbar,title,notification])observer.observe(element);
  for(const mode of [wide,mobile])mode.addEventListener('change',measure);
  measure();
  document.fonts?.ready.then(measure);
@@ -73,7 +66,7 @@ function mountWorkspaceCompanySignature(topbar){
  title.rel='noopener noreferrer';
  signature.append(title);
  brand.after(signature);
- mountMenuDiagonal(topbar,title,brand);
+ mountMenuDiagonal(topbar,title);
  if(heading&&reference){
   const fitHeading=()=>{
    if(!topbar.isConnected||!heading.getBoundingClientRect().width)return;
