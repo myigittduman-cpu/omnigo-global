@@ -123,6 +123,30 @@
 
 /* The open directory scrolls with the workspace. */
 .workspace-navigation-header.workspace-directory-header{position:static}
+.workspace-directory-header .workspace-header-brand:has(>.workspace-promo){position:relative}
+.workspace-promo:not([hidden]){position:absolute;z-index:1}
+.workspace-promo[hidden]{display:none}
+.workspace-promo video{
+ display:block;width:100%;height:100%;pointer-events:none;
+ mask-image:linear-gradient(to right,transparent,#000 9% 91%,transparent),
+  linear-gradient(to bottom,transparent,#000 7% 93%,transparent);
+ mask-composite:intersect;
+}
+.workspace-header-brand[data-workspace-promo-visible]>.mobile-brand{visibility:hidden}
+.workspace-promo button{
+ position:absolute;inset:0;width:100%;padding:0;border:0;border-radius:6px;
+ background:transparent;cursor:pointer;pointer-events:auto;
+}
+.workspace-promo button:focus-visible{outline:1px solid var(--gold,#d7b873)}
+.workspace-promo button:is(:hover,:focus-visible,[data-promo-paused])::after{
+ content:"Ⅱ";position:absolute;inset:auto 6px 5px auto;
+ color:var(--gold,#d7b873);font-size:12px;
+}
+.workspace-promo button[data-promo-paused]::after{content:"▶"}
+@media (prefers-reduced-motion:reduce), (forced-colors:active){
+ .workspace-promo:not([hidden]){display:none}
+ .workspace-header-brand[data-workspace-promo-visible]>.mobile-brand{visibility:visible}
+}
 html body .workspace-top-layout .workspace-directory-slot{display:block;position:relative;padding:0 20px 12px;background:#121c2a;border-bottom:1px solid #c7aa7224}
 html body .workspace-top-navigation.workspace-directory{
  display:block;min-width:0;padding:11px 3px;background:linear-gradient(105deg,#202a39,#192331);
