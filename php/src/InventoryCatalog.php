@@ -39,7 +39,7 @@ final class InventoryCatalog
     }
     private function writeListing(int $company,string $provider,array $listing,bool $onlyNew,bool $preserveProduct=false): ?string
     {
-        if(!in_array($provider,self::PROVIDERS,true)||!is_string($listing['id']??null)||trim($listing['id'])===''||strlen($listing['id'])>180||trim($listing['title']??'')===''||mb_strlen($listing['title'])>500||strlen($listing['sku']??'')>180)throw new \InvalidArgumentException('Katalog kimliğini kontrol edin.');
+        if(!in_array($provider,[...self::PROVIDERS,...array_values(DirectMarketplaceTransfers::LABELS)],true)||!is_string($listing['id']??null)||trim($listing['id'])===''||strlen($listing['id'])>180||trim($listing['title']??'')===''||mb_strlen($listing['title'])>500||strlen($listing['sku']??'')>180)throw new \InvalidArgumentException('Katalog kimliğini kontrol edin.');
         $quantity=$listing['quantity']??null;
         if($quantity!==null&&(!is_int($quantity)||$quantity<0||$quantity>100000000))throw new \InvalidArgumentException('Kaynak stok miktarı doğrulanamadı.');
         $source=hash('sha256',$listing['id']);$now=gmdate('Y-m-d\TH:i:s\Z');

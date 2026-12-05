@@ -21,6 +21,7 @@ final class InventoryCatalogQueue
         $jobs=$this->db->all('SELECT * FROM inventory_catalog_jobs WHERE company_id=? AND next_run<=? ORDER BY next_run,provider',[$company,time()]);
         foreach($jobs as $job){
             if(time()+8>=$deadline)break;
+            if(isset(DirectMarketplaceTransfers::LABELS[$job['provider']]))continue;
             $provider=$job['provider'];$progress->ensure($company,$provider);
             try{
                 $gate->run($company,$provider,$deadline,false,fn()=>$this->read($company,$provider,$deadline,$progress));

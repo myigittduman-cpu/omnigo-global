@@ -18,6 +18,14 @@ $queue = new \Omnigo\SyncQueue($db,['Trendyol'=>new \Omnigo\TrendyolSyncAdapter(
 
 $end = time()+45;
 try {
+    $directJobs=\Omnigo\DirectMarketplaceTransfers::jobNames();
+    if($db->one('SELECT id FROM jobs WHERE next_run<=? AND provider IN ('.implode(',',array_fill(0,count($directJobs),'?')).') LIMIT 1',[time(),...$directJobs])){
+        try{
+            $directStore=new \Omnigo\DirectMarketplaceStore($db);
+            $directQueue=new \Omnigo\SyncQueue($db,\Omnigo\DirectMarketplaceTransfers::adapters($db,$directStore));
+            $directQueue->runOne(null,$directJobs,min($end,time()+14));
+        }catch(Throwable $error){error_log('Omnigo yeni pazaryeri aktarımı: '.get_class($error));}
+    }
     if(is_file(dirname(__DIR__).'/storage/order-reconciliation.enabled')){
         try{
             $path=dirname(__DIR__).'/storage/reconciliation-status.json';$previous=is_file($path)?json_decode(file_get_contents($path),true):[];
@@ -37,7 +45,7 @@ try {
     while (time()<$end && $mail->runOne()) {}
     $backgroundProviders=is_file(dirname(__DIR__).'/storage/order-workers.enabled')&&\Omnigo\RecentOrderSchema::available($db)?['Trendyol','n11 Sorular','idefix Sorular','Pazarama Sorular',$hepsiburadaQuestions,$trendyolQuestions]:null;
     $financeJobs=[\Omnigo\PazaramaCommissionAdapter::JOB,...array_values(\Omnigo\UpcomingPayoutAdapter::JOBS)];
-    while (time()<$end && $queue->runOne(null,$backgroundProviders,$end,[...$financeJobs,\Omnigo\TrendyolClaimAdapter::JOB])) {}
+    while (time()<$end && $queue->runOne(null,$backgroundProviders,$end,[...$financeJobs,\Omnigo\TrendyolClaimAdapter::JOB,...$directJobs])) {}
     try {
         $commissionJob=\Omnigo\PazaramaCommissionAdapter::JOB;
         $commissionQueue=new \Omnigo\SyncQueue($db,[$commissionJob=>new \Omnigo\PazaramaCommissionAdapter($db,$vault)]);

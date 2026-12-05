@@ -97,7 +97,9 @@ export async function openMarketEditor({dialog,item,company,current,button,direc
    </form></section>
    <section data-review hidden>
     <p data-review-status role="status"></p>
-    <p data-transfer-note hidden>Bu pazaryerinde otomatik aktarım henüz kullanıma açık değil.</p>
+    <div data-transfer-status role="status" hidden></div>
+    <button type="button" class="btn" data-transfer-start hidden>Aktarımı başlat</button>
+    <button type="button" class="btn" data-transfer-refresh hidden>Durumu yenile</button>
     <button type="button" class="btn" data-review-check hidden>Bağlantıyı kontrol et</button>
    </section><p data-editor-error role="alert"></p>
   </div>
@@ -107,6 +109,8 @@ export async function openMarketEditor({dialog,item,company,current,button,direc
  const apiMount=panel.querySelector('[data-direct-api]'),policy=panel.querySelector('[data-policy]');
  const policyForm=policy.querySelector('form'),review=panel.querySelector('[data-review]');
  const reviewStatus=review.querySelector('[data-review-status]'),reviewCheck=review.querySelector('[data-review-check]');
+ const transferStatus=review.querySelector('[data-transfer-status]'),startTransfer=review.querySelector('[data-transfer-start]');
+ const refreshTransfer=review.querySelector('[data-transfer-refresh]');
  const next=panel.querySelector('[data-next]'),heading=panel.querySelector('[data-step-heading]');
  const error=panel.querySelector('[data-editor-error]');
  const live=()=>panel.open&&current();
@@ -126,6 +130,25 @@ export async function openMarketEditor({dialog,item,company,current,button,direc
   onSaved(saved);
   apiEditor?.applyStatus(saved);
   if(step===2)policyOptions();
+ };
+ const paintTransfer=transfer=>{
+  transferStatus.replaceChildren();
+  const labels={idle:'Başlatılmadı',pending:'Sırada',running:'Aktarılıyor',blocked:'Kontrol gerekli',failed:'Yeniden denenecek'};
+  for(const [type,label] of [['orders','Sipariş'],['stock','Stok']]){
+   const job=transfer?.[type];
+   const status=job?.error||t(job?.lastSuccessAt&&job.state==='pending'?'Aktarım tamamlandı':labels[job?.state||'idle']||'Durum alınamadı');
+   const line=document.createElement('p');
+   line.textContent=t(label)+' · '+status;
+   transferStatus.append(line);
+  }
+  const states=Object.values(transfer||{}).map(job=>job.state);
+  startTransfer.hidden=!item.configured||Boolean(states.length&&states.every(state=>['pending','running'].includes(state)));
+ };
+ const loadTransfer=async revision=>{
+  try{
+   const result=await api(endpoint);
+   if(live()&&reviewRevision===revision)paintTransfer(result.transfer);
+  }catch(failure){if(live()&&reviewRevision===revision)transferStatus.textContent=failure.message;}
  };
  const drafts=watchDialogDrafts(panel,t('Mağaza Ayarları'));
  if(direct){
@@ -174,8 +197,11 @@ export async function openMarketEditor({dialog,item,company,current,button,direc
   if(index!==3)return;
   if(direct){
    reviewStatus.textContent=t(item.configured?'API bilgileri kayıtlı.':'API bilgileri bekleniyor.');
-   review.querySelector('[data-transfer-note]').hidden=false;
+   transferStatus.hidden=false;
    reviewCheck.hidden=!item.configured;
+   refreshTransfer.hidden=!item.configured;
+   startTransfer.hidden=true;
+   await loadTransfer(revision);
    return;
   }
   reviewStatus.textContent=t('Bağlantı durumu alınıyor…');
@@ -205,6 +231,12 @@ export async function openMarketEditor({dialog,item,company,current,button,direc
  panel.querySelector('[data-close]').onclick=close;
  panel.querySelector('[data-prev]').onclick=goBack;
  next.onclick=()=>move(step+1);
+ refreshTransfer.onclick=async()=>{
+  if(busy||!live())return;
+  busy=true;refreshTransfer.disabled=true;
+  try{await loadTransfer(reviewRevision);}
+  finally{busy=false;refreshTransfer.disabled=false;}
+ };
  reviewCheck.onclick=async()=>{
   if(!direct||!item.configured||busy||!live())return;
   busy=true;reviewCheck.disabled=true;
@@ -214,6 +246,15 @@ export async function openMarketEditor({dialog,item,company,current,button,direc
    if(live())reviewStatus.textContent=result.message;
   }catch(failure){if(live())reviewStatus.textContent=failure.message;}
   finally{busy=false;reviewCheck.disabled=false;}
+ };
+ startTransfer.onclick=async()=>{
+  if(!direct||!item.configured||busy||!live())return;
+  busy=true;startTransfer.disabled=true;
+  try{
+   const result=await api(endpoint,'POST',{action:'start',version:item.version});
+   if(live()){paintTransfer(result.transfer);reviewStatus.textContent=result.message;}
+  }catch(failure){if(live())reviewStatus.textContent=failure.message;}
+  finally{busy=false;startTransfer.disabled=false;}
  };
  for(const control of panel.querySelectorAll('[data-go]'))control.onclick=()=>move(Number(control.dataset.go));
  panel.addEventListener('cancel',event=>{if(isDialogCancel(event,panel)){event.preventDefault();void close();}});

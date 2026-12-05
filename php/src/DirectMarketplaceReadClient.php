@@ -1,0 +1,168 @@
+<?php
+declare(strict_types=1);
+namespace Omnigo;
+
+/** The only POST reads are Amazon's token exchange and Çiçeksepeti's order search. */
+final class DirectMarketplaceReadClient
+{
+    public const PAGE_SIZE=50;
+    public const AMAZON_TURKEY='A33AVAJ2PDY3EV';
+    private const AMAZON_EU='https://sellingpartnerapi-eu.amazon.com';
+    private ?string $amazonToken=null;
+
+    public function __construct(private ?\Closure $transport=null){}
+
+    public function orders(string $provider,array $config,int $from,int $to,int $page,?string $cursor,int $deadline): array
+    {
+        $this->amazonToken=null;
+        $start=gmdate('Y-m-d\TH:i:s\Z',$from);
+        $end=gmdate('Y-m-d\TH:i:s\Z',$to);
+        $size=self::PAGE_SIZE;
+        return match($provider){
+            'amazontr'=>$this->amazon('/orders/2026-01-01/orders',[
+                'marketplaceIds'=>self::AMAZON_TURKEY,'lastUpdatedAfter'=>$start,'lastUpdatedBefore'=>$end,
+                'maxResultsPerPage'=>$size,'includedData'=>'FULFILLMENT,PROCEEDS','paginationToken'=>$cursor,
+            ],$config,$deadline),
+            'ciceksepeti'=>$this->flowers('/Order/GetOrders',[],$config,$deadline,[
+                'startDate'=>$start,'endDate'=>$end,'pageSize'=>$size,'page'=>$page,
+            ]),
+            'mediamarkt'=>$this->mirakl('/api/orders',[
+                'start_update_date'=>$start,'end_update_date'=>$end,'order_tax_mode'=>'TAX_INCLUDED',
+                'max'=>$size,'offset'=>$size*$page,
+            ],$config,$deadline),
+            default=>throw new SyncFailure(422),
+        };
+    }
+
+    public function catalog(string $provider,array $config,int $page,?string $cursor,int $deadline): array
+    {
+        $this->amazonToken=null;
+        $size=self::PAGE_SIZE;
+        return match($provider){
+            'amazontr'=>$this->amazonCatalog($config,$cursor,$deadline),
+            'ciceksepeti'=>$this->flowers('/Products',['Page'=>$page+1,'PageSize'=>$size,'SortMethod'=>7],$config,$deadline),
+            'mediamarkt'=>$this->mirakl('/api/offers',['max'=>$size,'offset'=>$size*$page],$config,$deadline),
+            default=>throw new SyncFailure(422),
+        };
+    }
+
+    private function amazonCatalog(array $config,?string $cursor,int $deadline): array
+    {
+        $list=$this->amazon('/listings/2021-08-01/items/'.$this->amazonSeller($config),[
+            'marketplaceIds'=>self::AMAZON_TURKEY,'includedData'=>'summaries,fulfillmentAvailability',
+            'pageSize'=>20,'pageToken'=>$cursor,
+        ],$config,$deadline);
+        $fba=[];
+        foreach($list['items']??[] as $index=>$item){
+            $merchant=false;$amazon=false;
+            foreach($item['fulfillmentAvailability']??[] as $channel){
+                $code=$channel['fulfillmentChannelCode']??'';
+                $merchant=$merchant||($code==='DEFAULT'&&isset($channel['quantity']));
+                $amazon=$amazon||str_starts_with($code,'AMAZON');
+            }
+            foreach($item['summaries']??[] as $summary)$amazon=$amazon||!empty($summary['fnSku']);
+            if(!$merchant&&$amazon&&is_string($item['sku']??null))$fba[$item['sku']]=$index;
+        }
+        if(!$fba)return $list;
+        $next=null;$seen=[];
+        do{
+            $stock=$this->amazon('/fba/inventory/v1/summaries',[
+                'details'=>'true','granularityType'=>'Marketplace','granularityId'=>self::AMAZON_TURKEY,
+                'marketplaceIds'=>self::AMAZON_TURKEY,'sellerSkus'=>implode(',',array_keys($fba)),'nextToken'=>$next,
+            ],$config,$deadline);
+            $rows=$stock['payload']['inventorySummaries']??null;
+            if(!is_array($rows)||!array_is_list($rows))throw new SyncFailure(422);
+            foreach($rows as $row){
+                $sku=$row['sellerSku']??null;
+                if(is_string($sku)&&isset($fba[$sku]))$list['items'][$fba[$sku]]['fbaSellableQuantity']=$row['inventoryDetails']['fulfillableQuantity']??null;
+            }
+            $next=$stock['pagination']['nextToken']??null;
+            if($next!==null){
+                if(!is_string($next)||isset($seen[$next])||count($seen)>=10)throw new SyncFailure(422);
+                $seen[$next]=true;
+            }
+        }while($next!==null);
+        return $list;
+    }
+
+    private function amazonSeller(array $config): string
+    {
+        $id=$config['sellerId']??'';
+        if(!is_string($id)||!preg_match('/^[A-Z0-9]{5,32}$/D',$id))throw new SyncFailure(422);
+        return $id;
+    }
+
+    private function amazon(string $path,array $query,array $config,int $deadline): array
+    {
+        $access=$this->amazonToken??$this->request('https://api.amazon.com/auth/o2/token',[
+            'Content-Type: application/x-www-form-urlencoded',
+        ],$deadline,http_build_query([
+            'grant_type'=>'refresh_token','client_id'=>$config['clientId'],'client_secret'=>$config['clientSecret'],
+            'refresh_token'=>$config['refreshToken'],
+        ]))['access_token']??null;
+        if(!is_string($access)||!preg_match('/^[\x21-\x7e]{1,8192}$/D',$access))throw new SyncFailure(502);
+        $this->amazonToken=$access;
+        return $this->request(self::AMAZON_EU.$path.'?'.http_build_query($query,'','&',PHP_QUERY_RFC3986),[
+            'x-amz-access-token: '.$access,'x-amz-date: '.gmdate('Ymd\THis\Z'),'User-Agent: OmnigoGlobal/1.0 (Language=PHP)',
+        ],$deadline);
+    }
+
+    private function flowers(string $path,array $query,array $config,int $deadline,?array $json=null): array
+    {
+        $host=match($config['environment']??null){
+            'sandbox'=>'sandbox-apis.ciceksepeti.com',
+            'production'=>'apis.ciceksepeti.com',
+            default=>throw new SyncFailure(422),
+        };
+        $headers=['x-api-key: '.$config['apiKey'],'User-Agent: '.$config['sellerId']];
+        if($json!==null)$headers[]='Content-Type: application/json';
+        return $this->request('https://'.$host.'/api/v1'.$path.($query?'?'.http_build_query($query):''),
+            $headers,$deadline,$json===null?null:json_encode($json,JSON_THROW_ON_ERROR));
+    }
+
+    private function mirakl(string $path,array $query,array $config,int $deadline): array
+    {
+        $config=DirectMarketplaceConnections::validate('mediamarkt',$config);
+        $query['shop_id']=$config['shopId'];
+        return $this->request($config['apiHost'].$path.'?'.http_build_query($query,'','&',PHP_QUERY_RFC3986),
+            ['Authorization: '.$config['apiKey']],$deadline);
+    }
+
+    private function request(string $url,array $headers,int $deadline,?string $payload=null): array
+    {
+        $seconds=$deadline-time();
+        if($seconds<1)throw new SyncFailure(408);
+        $headers[]='Accept: application/json';
+        if($this->transport)return ($this->transport)($url,$headers,$deadline,$payload);
+        if(!function_exists('curl_init')||!($handle=curl_init($url)))throw new SyncFailure(503);
+        $body='';$retry=0;
+        $options=[
+            CURLOPT_HTTPHEADER=>$headers,CURLOPT_FOLLOWLOCATION=>false,CURLOPT_PROTOCOLS=>CURLPROTO_HTTPS,
+            CURLOPT_SSL_VERIFYPEER=>true,CURLOPT_SSL_VERIFYHOST=>2,CURLOPT_CONNECTTIMEOUT=>4,CURLOPT_TIMEOUT=>min(15,$seconds),
+            CURLOPT_HEADERFUNCTION=>static function($handle,string $line)use(&$retry): int{
+                if(str_starts_with(strtolower($line),'retry-after:')){
+                    $value=trim(substr($line,12));
+                    $retry=ctype_digit($value)?(int)$value:max(0,(strtotime($value)?:0)-time());
+                }
+                return strlen($line);
+            },
+            CURLOPT_WRITEFUNCTION=>static function($handle,string $chunk)use(&$body): int{
+                if(strlen($body)+strlen($chunk)>8388608)return 0;
+                $body.=$chunk;
+                return strlen($chunk);
+            },
+        ];
+        if($payload!==null){$options[CURLOPT_POST]=true;$options[CURLOPT_POSTFIELDS]=$payload;}
+        curl_setopt_array($handle,$options);
+        try{
+            $ok=curl_exec($handle);$status=(int)curl_getinfo($handle,CURLINFO_RESPONSE_CODE);
+        }finally{curl_close($handle);}
+        if($status===400&&str_starts_with($url,'https://api.amazon.com/'))throw new SyncFailure(401);
+        if($status!==200)throw new SyncFailure($status?:503,$retry);
+        if(!$ok)throw new SyncFailure(502);
+        try{$data=json_decode($body,true,64,JSON_THROW_ON_ERROR|JSON_BIGINT_AS_STRING);}
+        catch(\JsonException){throw new SyncFailure(502);}
+        if(!is_array($data))throw new SyncFailure(502);
+        return $data;
+    }
+}

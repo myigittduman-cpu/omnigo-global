@@ -67,9 +67,15 @@ final class ManagementRoutes
             && isset(DirectMarketplaceConnections::PROVIDERS[$direct[1]])){
             $connections=new DirectMarketplaceConnections($this->db);
             $provider=$direct[1];
-            if($method==='GET')Http::json($connections->status($company,$provider));
+            $transfer=new DirectMarketplaceTransfers($this->db,new DirectMarketplaceStore($this->db));
+            if($method==='GET')Http::json($connections->status($company,$provider)+['transfer'=>$transfer->status($company,$provider)]);
             if($method==='POST'){
                 $input=Http::body();
+                if(($input['action']??null)==='start'){
+                    $version=$input['version']??null;
+                    if(!is_int($version)||$version<0)Http::fail(400,'Bağlantı sürümü geçersiz.');
+                    Http::json($transfer->start($company,$provider,$version,$user),202);
+                }
                 if(($input['action']??null)==='check'){
                     $this->security->consumeAttempt(hash('sha256','direct-marketplace-check:'.$company.':'.$provider));
                     Http::json($connections->verify($company,$provider));

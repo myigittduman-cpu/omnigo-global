@@ -15,7 +15,7 @@ final class NewInventoryRecords
 
     public function step(int $company,string $provider,array $cursor,int $deadline,?callable $checkpoint=null): array
     {
-        $label=InventoryCatalogPage::LABELS[$provider]??null;
+        $label=in_array($provider,InventoryCatalogPage::SUPPORTED,true)?InventoryCatalogPage::LABELS[$provider]:null;
         if($label===null)throw new SyncFailure(422);
         $scope=$this->scope($company,$provider,$label);
         if(($cursor['connection']??$scope)!==$scope)throw new SyncFailure(409);

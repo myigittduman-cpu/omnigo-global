@@ -72,6 +72,11 @@ final class CustomerSetupSelection
 
     public static function jobEnabled(Database $db,int $company,string $job): bool
     {
+        foreach(DirectMarketplaceTransfers::LABELS as $provider=>$label){
+            $scope=array_search($job,DirectMarketplaceTransfers::jobs($provider),true);
+            if($scope!==false)return self::hasLive($db,$company,$scope==='stock'?'inventory':'orders')
+                &&($scope!=='stock'||(new InventorySettings($db))->marketplaceEnabled($company));
+        }
         $page=match(true){
             str_ends_with($job,' Sorular')=>'inbox',
             in_array($job,UpcomingPayoutAdapter::JOBS,true)=>'payments',

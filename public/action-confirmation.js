@@ -27,6 +27,7 @@ export function mutationPrompt(path,method,data={}){
  if(market&&Object.hasOwn(directMarkets,market[1])){
   const name=directMarkets[market[1]];
   const directPrompt={
+   start:i18nText`${name} siparişleri ve stokları seçili mağazaya aktarılsın mı?`,
    show:i18nText`${name} kartı gösterilsin mi?`,
    hide:i18nText`${name} kartı gizlensin mi? Kayıtlı bağlantı bilgileri korunur.`,
    disconnect:i18nText`${name} bağlantısı kaldırılsın mı? Kayıtlı API bilgileri silinir ve mağaza tanımı korunur.`,

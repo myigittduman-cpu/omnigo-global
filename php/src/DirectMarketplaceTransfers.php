@@ -1,0 +1,78 @@
+<?php
+declare(strict_types=1);
+namespace Omnigo;
+
+/** Schedule one tenant's read-only order and catalogue jobs after an explicit start. */
+final class DirectMarketplaceTransfers
+{
+    public const LABELS=['amazontr'=>'Amazon Türkiye','ciceksepeti'=>'Çiçeksepeti','mediamarkt'=>'MediaMarkt Türkiye'];
+
+    public function __construct(private Database $db,private DirectMarketplaceStore $store){}
+
+    public static function jobs(string $provider): array
+    {
+        return ['orders'=>self::LABELS[$provider],'stock'=>self::LABELS[$provider].' Stok'];
+    }
+
+    public static function jobNames(): array
+    {
+        return array_merge(...array_map(static fn(string $provider)=>array_values(self::jobs($provider)),array_keys(self::LABELS)));
+    }
+
+    public static function adapters(Database $db,DirectMarketplaceStore $store): array
+    {
+        $result=[];
+        foreach(self::LABELS as $provider=>$label){
+            foreach(self::jobs($provider) as $type=>$job)$result[$job]=new DirectMarketplaceSyncAdapter($db,$store,$provider,$type);
+        }
+        return $result;
+    }
+
+    public function start(int $company,string $provider,int $expected,array $actor): array
+    {
+        Security::admin($actor);
+        return TransactionRetry::run($this->db,function()use($company,$provider,$expected){
+            $this->db->one('SELECT id FROM companies WHERE id=?'.$this->db->lock(),[$company]);
+            $record=$this->store->read($company,$provider);
+            $config=$record['fields']??[];
+            if(($record['version']??null)!==$expected||!isset($config[DirectMarketplaceConnections::PROVIDERS[$provider]['fields'][0][0]])){
+                Http::fail(409,'Güncel API bilgilerini kaydedip yeniden deneyin.');
+            }
+            if($provider==='ciceksepeti'&&($config['environment']??null)!=='production'){
+                Http::fail(409,'Canlı aktarım için Çiçeksepeti API ortamını Canlı olarak kaydedin.');
+            }
+            if($provider==='amazontr'&&empty($config['sellerId'])){
+                Http::fail(409,'Amazon stok aktarımı için Satıcı Kimliği alanını kaydedin.');
+            }
+            if(!CustomerSetupSelection::hasLive($this->db,$company,'orders')||
+                !CustomerSetupSelection::hasLive($this->db,$company,'inventory')||
+                !(new InventorySettings($this->db))->marketplaceEnabled($company)){
+                Http::fail(409,'Mağazanın çalışma kapsamında sipariş ve pazaryeri stok aktarımı etkin olmalıdır.');
+            }
+            if(!RecentOrderSchema::available($this->db))Http::fail(503,'Sipariş aktarım tablosu şu anda hazır değil.');
+            $queue=new SyncQueue($this->db);
+            $insert=$this->db->mysql()?'INSERT IGNORE':'INSERT OR IGNORE';
+            $this->db->run("$insert INTO inventory_catalog_jobs(company_id,provider,next_run) VALUES(?,?,?)",[$company,$provider,PHP_INT_MAX]);
+            foreach(self::jobs($provider) as $job){
+                $queue->enqueue($company,$job);
+                // Preserve active jobs and provider retry windows on repeated starts.
+                $this->db->run("UPDATE jobs SET state='pending',attempts=0,error=NULL,next_run=? WHERE company_id=? AND provider=? AND state='blocked' AND lease_token IS NULL",[
+                    time(),$company,$job,
+                ]);
+            }
+            return ['message'=>'Sipariş ve stok okuma görevleri sıraya alındı.','transfer'=>$this->status($company,$provider)];
+        });
+    }
+
+    public function status(int $company,string $provider): array
+    {
+        $result=[];
+        foreach(self::jobs($provider) as $type=>$job){
+            $row=$this->db->one('SELECT state,next_run,error FROM jobs WHERE company_id=? AND provider=?',[$company,$job]);
+            $snapshot=$this->db->one('SELECT payload FROM records WHERE company_id=? AND kind=?',[$company,DirectMarketplaceSyncAdapter::stateKey($provider,$type)]);
+            $completed=$snapshot?json_decode($snapshot['payload'],true,64,JSON_THROW_ON_ERROR)['lastCompletedAt']??null:null;
+            $result[$type]=['state'=>$row['state']??'idle','error'=>$row['error']??null,'lastSuccessAt'=>$completed];
+        }
+        return $result;
+    }
+}

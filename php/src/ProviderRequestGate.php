@@ -31,6 +31,9 @@ final class ProviderRequestGate
         if($job===PazaramaCommissionAdapter::JOB)return 'pazarama';
         if($job===TrendyolClaimAdapter::JOB)return 'trendyol';
         if($job===HepsiburadaQuestionClient::JOB)return 'hepsiburada';
+        foreach(DirectMarketplaceTransfers::LABELS as $provider=>$label){
+            if(in_array($job,DirectMarketplaceTransfers::jobs($provider),true))return $provider;
+        }
         foreach(CustomerMarketplaces::PROVIDERS as $provider=>$label){
             if(in_array($job,[$label,$label.' Sorular',$label.' Satış',$label.' Hakediş',
                 UpcomingPayoutAdapter::JOBS[$provider]??''],true))return $provider;
@@ -50,7 +53,7 @@ final class ProviderRequestGate
             if($manual)throw new SyncFailure(503,60);
             return [null,$deadline];
         }
-        if(!isset(CustomerMarketplaces::PROVIDERS[$provider]))throw new \InvalidArgumentException('Pazaryeri geçersiz.');
+        if(!isset(CustomerMarketplaces::PROVIDERS[$provider])&&!isset(DirectMarketplaceTransfers::LABELS[$provider]))throw new \InvalidArgumentException('Pazaryeri geçersiz.');
         return TransactionRetry::run($this->db,function()use($company,$provider,$deadline,$manual,$useShortGap){
             $now=time();
             if($deadline<=$now)throw new ProviderRequestDeferred($now+1);

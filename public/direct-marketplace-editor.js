@@ -12,8 +12,8 @@ function field([name,label,type,max]){
  if(type==='select')return html`<label>${t(label)}<select name="${esc(name)}" required>
   <option value="">Ortam seçin</option><option value="sandbox">Test</option><option value="production">Canlı</option>
  </select></label>`;
- const inputType=type==='url'?'text':type;
- return html`<label>${t(label)}<input type="${esc(inputType)}" name="${esc(name)}" maxlength="${Number(max)}" autocomplete="new-password" spellcheck="false" required>
+ const inputType=type==='url'||type==='optional'?'text':type;
+ return html`<label>${t(label)}<input type="${esc(inputType)}" name="${esc(name)}" maxlength="${Number(max)}" autocomplete="new-password" spellcheck="false" ${type==='optional'?'':'required'}>
   ${name==='apiHost'?html`<small>MediaMarkt satıcı panelini açıp adres çubuğundaki ana adresi girin.</small>`:''}</label>`;
 }
 

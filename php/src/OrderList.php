@@ -7,12 +7,13 @@ final class OrderList
 {
     public const PAGE_SIZE=15;
     public const PROVIDERS=['koctas'=>'Koçtaş','n11'=>'n11','pazarama'=>'Pazarama','idefix'=>'idefix','hepsiburada'=>'Hepsiburada','pttavm'=>'PTT AVM','trendyol'=>'Trendyol'];
+    public const READ_PROVIDERS=[...self::PROVIDERS,...DirectMarketplaceTransfers::LABELS];
     public function __construct(private Database $db,private ?OrderDetails $details=null){}
     public function listing(array $user,int $company,array $input,bool $management=false): array
     {
         (new CustomerPermissions($this->db,$company))->require($user,'orders');$query=ShipmentSearch::query($input['query']??'');
         $provider=$input['provider']??'all';$page=filter_var($input['page']??0,FILTER_VALIDATE_INT);
-        if(!in_array($provider,['all',...array_keys(self::PROVIDERS)],true)||$page===false||$page<0||$page>2000)Http::fail(400,'Sipariş filtresini kontrol edin.');
+        if(!in_array($provider,['all',...array_keys(self::READ_PROVIDERS)],true)||$page===false||$page<0||$page>2000)Http::fail(400,'Sipariş filtresini kontrol edin.');
         if($management)Security::admin($user);
         $province=$management?($input['province']??'all'):'all';
         if($province==='')$province='all';
@@ -35,7 +36,7 @@ final class OrderList
         $date=$json('createdAt');
         // Normalize mixed UTC/+03 timestamps before sorting, without decrypting/scanning every order in PHP.
         $timestamp=$this->db->mysql()?"(TIMESTAMPDIFF(SECOND,'1970-01-01',STR_TO_DATE(SUBSTRING($date,1,19),'%Y-%m-%dT%H:%i:%s'))-CASE WHEN SUBSTRING($date,20,1) IN ('+','-') THEN (CAST(SUBSTRING($date,21,2) AS SIGNED)*3600+CAST(SUBSTRING($date,24,2) AS SIGNED)*60)*CASE WHEN SUBSTRING($date,20,1)='-' THEN -1 ELSE 1 END ELSE 0 END)":"CAST(strftime('%s',$date) AS INTEGER)";
-        $kinds=array_map(fn($key)=>'order_'.$key,$provider==='all'?array_keys(self::PROVIDERS):[$provider]);
+        $kinds=array_map(fn($key)=>'order_'.$key,$provider==='all'?array_keys(self::READ_PROVIDERS):[$provider]);
         $where='company_id=? AND kind IN ('.implode(',',array_fill(0,count($kinds),'?')).') AND '.$json('orders').'>0';
         if($dates)$where.=' AND '.$timestamp.' BETWEEN ? AND ?';
         $args=[$company,...$kinds,...$dates];
@@ -48,12 +49,19 @@ final class OrderList
             else{
             $total=(int)$this->db->one('SELECT COUNT(*) AS n FROM '.$source.' WHERE '.$where,$args)['n'];$page=min($page,max(0,(int)ceil($total/self::PAGE_SIZE)-1));
             $rows=$this->db->all('SELECT id,kind,payload,updated FROM '.$source.' WHERE '.$where.' ORDER BY '.$timestamp.' DESC,id DESC LIMIT '.self::PAGE_SIZE.' OFFSET '.($page*self::PAGE_SIZE),$args);
-            $items=array_map(function($row){$value=json_decode($row['payload'],true,64,JSON_THROW_ON_ERROR);return ['id'=>(int)$row['id'],'provider'=>self::PROVIDERS[substr($row['kind'],6)],...array_intersect_key($value,array_flip(['externalId','createdAt','state','grossCents','cancelCents','returnCents','refundsVerified','products'])),'updatedAt'=>$row['updated']];},$rows);
+            $items=array_map(function($row){$value=json_decode($row['payload'],true,64,JSON_THROW_ON_ERROR);return ['id'=>(int)$row['id'],'provider'=>self::READ_PROVIDERS[substr($row['kind'],6)],...array_intersect_key($value,array_flip(['externalId','createdAt','state','grossCents','cancelCents','returnCents','refundsVerified','products'])),'updatedAt'=>$row['updated']];},$rows);
             }
             if($this->details)$items=$this->details->summaries($company,$items,true,$management);
             $sync=[];
-            foreach(self::PROVIDERS as $key=>$name){$row=$this->db->one('SELECT payload FROM records WHERE company_id=? AND kind=?',[$company,'sync_'.$key]);$value=$row?json_decode($row['payload'],true,64,JSON_THROW_ON_ERROR):[];if($row)$sync[]=['provider'=>$name,'lastSuccessAt'=>$value['recentOrders']['lastSuccessAt']??$value['watermark']??null,'running'=>isset($value['recentOrders'])?isset($value['recentOrders']['scan']):(isset($value['scanEnd'])||isset($value['scan']))];}
-            return CustomerSensitiveVisibility::financial($this->db,$user,$company,['items'=>$items,'total'=>$total,'page'=>$page,'pageSize'=>self::PAGE_SIZE,'hasMore'=>($page+1)*self::PAGE_SIZE<$total,'sync'=>$sync],page:'orders');
+            foreach(self::READ_PROVIDERS as $key=>$name){$row=$this->db->one('SELECT payload FROM records WHERE company_id=? AND kind=?',[$company,'sync_'.$key]);$value=$row?json_decode($row['payload'],true,64,JSON_THROW_ON_ERROR):[];if($row)$sync[]=['provider'=>$name,'lastSuccessAt'=>$value['recentOrders']['lastSuccessAt']??$value['watermark']??null,'running'=>isset($value['recentOrders'])?isset($value['recentOrders']['scan']):(isset($value['scanEnd'])||isset($value['scan'])||isset($value['page']))];}
+            $directProviders=[];
+            foreach(DirectMarketplaceTransfers::LABELS as $key=>$label){
+                if($this->db->one('SELECT id FROM jobs WHERE company_id=? AND provider=?',[$company,$label])
+                    ||$this->db->one('SELECT id FROM records WHERE company_id=? AND kind=?',[$company,'sync_'.$key])){
+                    $directProviders[$key]=$label;
+                }
+            }
+            return CustomerSensitiveVisibility::financial($this->db,$user,$company,['items'=>$items,'total'=>$total,'page'=>$page,'pageSize'=>self::PAGE_SIZE,'hasMore'=>($page+1)*self::PAGE_SIZE<$total,'sync'=>$sync,'directProviders'=>(object)$directProviders],page:'orders');
         });
     }
 }

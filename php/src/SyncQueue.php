@@ -17,7 +17,7 @@ final class SyncQueue
     public function enqueue(int $company, string $provider): void
     {
         if(PaymentPolicy::automaticJob($provider))return;
-        if (!in_array($provider,[...Repository::CHANNELS,'Pazarama Sorular','n11 Sorular','idefix Sorular',HepsiburadaQuestionClient::JOB,TrendyolQuestionClient::JOB,PttavmQuestionClient::JOB,TrendyolClaimAdapter::JOB,'Pazarama Hakediş','Koçtaş Hakediş','Hepsiburada Satış','Hepsiburada Hakediş','n11 Hakediş','idefix Hakediş',PazaramaCommissionAdapter::JOB,...array_values(UpcomingPayoutAdapter::JOBS)],true)) Http::fail(400,'Pazaryeri geçersiz.');
+        if (!in_array($provider,[...Repository::CHANNELS,...DirectMarketplaceTransfers::jobNames(),'Pazarama Sorular','n11 Sorular','idefix Sorular',HepsiburadaQuestionClient::JOB,TrendyolQuestionClient::JOB,PttavmQuestionClient::JOB,TrendyolClaimAdapter::JOB,'Pazarama Hakediş','Koçtaş Hakediş','Hepsiburada Satış','Hepsiburada Hakediş','n11 Hakediş','idefix Hakediş',PazaramaCommissionAdapter::JOB,...array_values(UpcomingPayoutAdapter::JOBS)],true)) Http::fail(400,'Pazaryeri geçersiz.');
         $sql = $this->db->mysql() ? 'INSERT IGNORE INTO jobs(company_id,provider,next_run) VALUES(?,?,?)' : 'INSERT OR IGNORE INTO jobs(company_id,provider,next_run) VALUES(?,?,?)';
         $this->db->run($sql,[$company,$provider,time()]);
     }
@@ -96,6 +96,14 @@ final class SyncQueue
     private function finish(array $job, string $state, int $nextRun, ?string $error, bool $reset = false): void
     {
         $result=$this->db->run('UPDATE jobs SET state=?,next_run=?,error=?,attempts=?,lease_until=NULL,lease_token=NULL WHERE id=? AND lease_token=?',[$state,$nextRun,$error,$reset?0:$job['attempts'],$job['id'],$job['lease_token']]);
+        if($result->rowCount()===1&&$error!==null){
+            foreach(DirectMarketplaceTransfers::LABELS as $provider=>$label){
+                if($job['provider']===DirectMarketplaceTransfers::jobs($provider)['stock']){
+                    $this->db->run('UPDATE inventory_catalog_jobs SET error=? WHERE company_id=? AND provider=?',[$error,$job['company_id'],$provider]);
+                    break;
+                }
+            }
+        }
         if($result->rowCount()===1)try{(new IntegrationImportReconciler($this->db))->check((int)$job['company_id']);}
         catch(\Throwable $noticeError){error_log('Omnigo aktarım raporu: '.get_class($noticeError));}
     }

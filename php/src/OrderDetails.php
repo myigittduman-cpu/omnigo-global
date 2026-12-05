@@ -68,11 +68,12 @@ final class OrderDetails
         (new CustomerPermissions($this->db,$company))->require($user,'orders');
         $row=$id<0&&RecentOrderSchema::available($this->db)?$this->db->one('SELECT * FROM recent_orders WHERE id=? AND company_id=?',[-$id,$company]):$this->db->one('SELECT * FROM records WHERE id=? AND company_id=?',[$id,$company]);
         if($row&&$id<0)$row['kind']='order_'.$row['provider'];
-        $provider=$row?OrderList::PROVIDERS[substr($row['kind'],6)]??null:null;
+        $provider=$row?OrderList::READ_PROVIDERS[substr($row['kind'],6)]??null:null;
         if(!$provider||!str_starts_with($row['kind'],'order_'))Http::fail(404,'Sipariş bulunamadı.');
         $value=json_decode($row['payload'],true,64,JSON_THROW_ON_ERROR);
         $projection=new UndeliveredSalesReader($this->db,$this->cipher);
-        if($projection->enabled($company))foreach($projection->orders($company,substr($row['kind'],6),[$row]) as $entry)$value=$entry['order'];
+        $key=substr($row['kind'],6);
+        if(isset(OrderList::PROVIDERS[$key])&&$projection->enabled($company))foreach($projection->orders($company,$key,[$row]) as $entry)$value=$entry['order'];
         $order=['id'=>$id,'provider'=>$provider,...array_intersect_key($value,array_flip(['externalId','createdAt','state','grossCents','cancelCents','returnCents','refundsVerified','products'])),'updatedAt'=>$row['updated']];
         $packages=$this->packages($company,$provider,$value['externalId']);
         $visibility=CustomerSensitiveVisibility::flags($this->db,$user,$company,'orders');

@@ -10,6 +10,7 @@ final class DirectMarketplaceConnections
             ['clientId','LWA uygulama kimliği','text',512],
             ['clientSecret','LWA uygulama gizli anahtarı','password',4096],
             ['refreshToken','Satıcı yetkilendirme yenileme belirteci','password',4096],
+            ['sellerId','Amazon Satıcı Kimliği','optional',32],
         ]],
         'ciceksepeti'=>['name'=>'Çiçeksepeti','fields'=>[
             ['sellerId','Satıcı ID','text',32],
@@ -103,6 +104,12 @@ final class DirectMarketplaceConnections
         $fields=[];
         foreach(self::PROVIDERS[$provider]['fields'] as [$name,$label,$type,$max]){
             $value=$input[$name]??null;
+            if($type==='optional'){
+                if($value===null||$value==='')continue;
+                if(!is_string($value)||!preg_match('/^[A-Z0-9]{5,32}$/D',trim($value)))Http::fail(400,$label.' alanını kontrol edin.');
+                $fields[$name]=trim($value);
+                continue;
+            }
             if($type==='select'){
                 if(!in_array($value,['sandbox','production'],true))Http::fail(400,'API ortamını seçin.');
                 $fields[$name]=$value;
@@ -112,7 +119,7 @@ final class DirectMarketplaceConnections
             $fields[$name]=trim($value);
         }
         foreach(['shopId','sellerId'] as $id){
-            if(isset($fields[$id])&&!preg_match('/^[1-9][0-9]*$/D',$fields[$id]))Http::fail(400,'Satıcı veya mağaza numarasını kontrol edin.');
+            if($provider!=='amazontr'&&isset($fields[$id])&&!preg_match('/^[1-9][0-9]*$/D',$fields[$id]))Http::fail(400,'Satıcı veya mağaza numarasını kontrol edin.');
         }
         if($provider==='mediamarkt'){
             $address=$fields['apiHost'];

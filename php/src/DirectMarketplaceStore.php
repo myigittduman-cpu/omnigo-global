@@ -57,6 +57,12 @@ final class DirectMarketplaceStore
             }
             if($policy==='disconnect'||$policy==='delete'){
                 $this->db->run('DELETE FROM records WHERE company_id=? AND kind=?',[$company,'integration_'.$provider]);
+                foreach(DirectMarketplaceTransfers::jobs($provider) as $job){
+                    $this->db->run('DELETE FROM jobs WHERE company_id=? AND provider=?',[$company,$job]);
+                }
+                if(IntegrationImportSchema::tableAvailable($this->db,'inventory_catalog_jobs','company_id')){
+                    $this->db->run('DELETE FROM inventory_catalog_jobs WHERE company_id=? AND provider=?',[$company,$provider]);
+                }
             }
             $this->db->run('INSERT INTO audit(user_id,company_id,action,after_value,created) VALUES(?,?,?,?,?)',[
                 $actor['id'],$company,$auditAction,json_encode(['provider'=>$provider,'version'=>$version],JSON_THROW_ON_ERROR),gmdate('c'),

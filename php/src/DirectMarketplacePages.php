@@ -1,0 +1,171 @@
+<?php
+declare(strict_types=1);
+namespace Omnigo;
+
+final class DirectMarketplacePages
+{
+    public static function orders(string $provider,array $data,int $page): array
+    {
+        $items=self::rows(match($provider){
+            'amazontr'=>$data['orders']??null,
+            'ciceksepeti'=>$data['supplierOrderListWithBranch']??null,
+            'mediamarkt'=>$data['orders']??null,
+        });
+        $next=$provider==='ciceksepeti'
+            ?(count($items)===DirectMarketplaceReadClient::PAGE_SIZE?$page+1:null)
+            :self::next($provider,$data,$page,count($items),'total_count');
+        $rows=[];
+        foreach($items as $item){
+            $rows[]=match($provider){
+                'amazontr'=>self::amazonOrder($item),
+                'ciceksepeti'=>self::flowersOrder($item),
+                'mediamarkt'=>self::miraklOrder($item),
+            };
+        }
+        return ['items'=>$rows,'next'=>$next];
+    }
+
+    public static function catalog(string $provider,array $data,int $page): array
+    {
+        [$key,$total]=match($provider){
+            'amazontr'=>['items','numberOfResults'],
+            'ciceksepeti'=>['products','totalCount'],
+            'mediamarkt'=>['offers','total_count'],
+        };
+        $rows=self::rows($data[$key]??null);
+        $items=[];
+        foreach($rows as $row){
+            $item=match($provider){
+                'amazontr'=>self::amazonListing($row),
+                'ciceksepeti'=>[
+                    'id'=>$row['productCode']??null,'title'=>$row['productName']??null,'sku'=>$row['stockCode']??'',
+                    'quantity'=>($row['isUseStockQuantity']??true)===true?($row['StockQuantity']??$row['stockQuantity']??$row['stock']??null):null,
+                    'barcode'=>$row['barcode']??'','saleActive'=>$row['isActive']??(($row['productStatusType']??null)==='YAYINDA'?true:null),
+                    'imageCandidates'=>InventoryImageCandidates::extract($row),
+                ],
+                'mediamarkt'=>[
+                    'id'=>$row['offer_id']??null,'title'=>$row['product_title']??null,'sku'=>$row['shop_sku']??'',
+                    'quantity'=>$row['quantity']??null,'saleActive'=>$row['active']??null,
+                ],
+            };
+            $item['id']=self::identity($item['id']);
+            $item['title']=self::identity($item['title'],500);
+            if($item['quantity']!==null)$item['quantity']=self::number($item['quantity']);
+            $items[]=$item;
+        }
+        $next=self::next($provider,$data,$page,count($rows),$total);
+        return ['items'=>$items,'next'=>$next!==null,'cursor'=>is_string($next)?$next:null,'totalPages'=>null];
+    }
+
+    private static function rows(mixed $value): array
+    {
+        if(!is_array($value)||!array_is_list($value)||count($value)>100||array_filter($value,static fn($row)=>!is_array($row)))throw new SyncFailure(422);
+        return $value;
+    }
+
+    private static function next(string $provider,array $data,int $page,int $count,string $total): int|string|null
+    {
+        if($provider==='amazontr'){
+            $cursor=$data['pagination']['nextToken']??null;
+            return $cursor===null?null:self::identity($cursor,4096);
+        }
+        $remaining=self::number($data[$total]??null)>$page*DirectMarketplaceReadClient::PAGE_SIZE+$count;
+        if($remaining&&$count!==DirectMarketplaceReadClient::PAGE_SIZE)throw new SyncFailure(422);
+        return $remaining?$page+1:null;
+    }
+
+    private static function amazonListing(array $row): array
+    {
+        $summary=null;
+        foreach($row['summaries']??[] as $entry){
+            if(($entry['marketplaceId']??null)===DirectMarketplaceReadClient::AMAZON_TURKEY){$summary=$entry;break;}
+        }
+        if(!$summary)throw new SyncFailure(422);
+        $quantity=$row['fbaSellableQuantity']??null;
+        foreach($row['fulfillmentAvailability']??[] as $stock){
+            if(($stock['fulfillmentChannelCode']??null)==='DEFAULT'){$quantity=$stock['quantity']??null;break;}
+        }
+        return [
+            'id'=>$row['sku']??null,'sku'=>$row['sku']??'',
+            'title'=>$summary['itemName']??$row['sku']??null,'quantity'=>$quantity,
+            'saleActive'=>in_array('BUYABLE',$summary['status']??[],true),
+        ];
+    }
+
+    private static function amazonOrder(array $row): array
+    {
+        if(($row['salesChannel']['marketplaceId']??null)!==DirectMarketplaceReadClient::AMAZON_TURKEY)throw new SyncFailure(422);
+        $items=[];
+        foreach(self::rows($row['orderItems']??null) as $item)$items[]=self::line(
+            $item['orderItemId']??null,$item['product']['sellerSku']??'',$item['product']['title']??'',$item['quantityOrdered']??null);
+        $state=match($row['fulfillment']['fulfillmentStatus']??null){
+            'PENDING','PENDING_AVAILABILITY'=>'WAITING_DEBIT_PAYMENT','UNSHIPPED'=>'SHIPPING',
+            'SHIPPED'=>'SHIPPED','DELIVERED'=>'RECEIVED','CANCELLED','CANCELED'=>'CANCELED',default=>'MIXED',
+        };
+        return self::order($row['orderId']??null,$row['createdTime']??null,$state,$items,self::money($row['proceeds']['grandTotal']['amount']??null,$row['proceeds']['grandTotal']['currencyCode']??null));
+    }
+
+    private static function flowersOrder(array $row): array
+    {
+        $raw=($row['orderCreateDate']??'').' '.($row['orderCreateTime']??'');
+        $date=\DateTimeImmutable::createFromFormat('!d/m/Y H:i',$raw,new \DateTimeZone('Europe/Istanbul'));
+        if(!$date||$date->format('d/m/Y H:i')!==$raw)throw new SyncFailure(422);
+        $label=str_replace("i\u{0307}",'i',mb_strtolower(trim((string)($row['orderProductStatus']??''))));
+        $state=match($label){
+            'iptal edildi','sipariş iptal edildi'=>'CANCELED',
+            'iade edildi'=>'RETURNED',
+            default=>match((int)($row['orderItemStatusId']??0)){
+                1,2=>'STAGING',5=>'SHIPPED',7=>'RECEIVED',11=>'SHIPPING',
+                default=>'MIXED',
+            },
+        };
+        $item=self::line($row['orderItemId']??null,$row['stockCode']??$row['code']??'',$row['name']??'',$row['quantity']??null);
+        return self::order($row['orderId']??null,$date->format(DATE_ATOM),$state,[$item],null)+['directLineStates'=>[$item['lineId']=>$state]];
+    }
+
+    private static function miraklOrder(array $row): array
+    {
+        $items=[];
+        foreach(self::rows($row['order_lines']??null) as $item)$items[]=self::line(
+            $item['order_line_id']??null,$item['offer_sku']??'',$item['product_title']??'',$item['quantity']??null);
+        $state=strtoupper((string)($row['order_state']??'MIXED'));
+        return self::order($row['order_id']??null,$row['created_date']??null,$state,$items,self::money($row['total_price']??null,$row['currency_iso_code']??null));
+    }
+
+    private static function line(mixed $id,mixed $sku,mixed $title,mixed $quantity): array
+    {
+        return ['lineId'=>self::identity($id),'sku'=>trim((string)$sku),'title'=>mb_substr(trim((string)$title),0,500),'quantity'=>self::number($quantity)];
+    }
+
+    private static function order(mixed $id,mixed $rawDate,string $state,array $items,?int $gross): array
+    {
+        $date=is_string($rawDate)?strtotime($rawDate):false;
+        if($date===false||strlen($state)>48)throw new SyncFailure(422);
+        $order=['externalId'=>self::identity($id),'createdAt'=>gmdate('c',$date),'state'=>$state,'orders'=>1,'products'=>$items,'refundsVerified'=>false];
+        if($gross!==null)$order['grossCents']=$gross;
+        return $order;
+    }
+
+    private static function money(mixed $value,mixed $currency): ?int
+    {
+        if($currency!=='TRY'||!is_numeric($value))return null;
+        $amount=(float)$value;
+        if(!is_finite($amount)||$amount<0||$amount>1000000000)throw new SyncFailure(422);
+        return (int)round($amount*100);
+    }
+
+    private static function identity(mixed $value,int $max=180): string
+    {
+        if(!is_string($value)&&!is_int($value))throw new SyncFailure(422);
+        $id=trim((string)$value);
+        if($id===''||mb_strlen($id)>$max)throw new SyncFailure(422);
+        return $id;
+    }
+
+    private static function number(mixed $value): int
+    {
+        $number=filter_var($value,FILTER_VALIDATE_INT);
+        if($number===false||$number<0||$number>100000000)throw new SyncFailure(422);
+        return $number;
+    }
+}

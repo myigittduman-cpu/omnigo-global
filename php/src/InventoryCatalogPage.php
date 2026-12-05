@@ -5,7 +5,7 @@ namespace Omnigo;
 /** Normalize stock data and retain image candidates without any image I/O. */
 final class InventoryCatalogPage
 {
-    public const LABELS=['hepsiburada'=>'Hepsiburada','n11'=>'n11','idefix'=>'idefix','pazarama'=>'Pazarama','pttavm'=>'PTT AVM','koctas'=>'Koçtaş','trendyol'=>'Trendyol'];
+    public const LABELS=['hepsiburada'=>'Hepsiburada','n11'=>'n11','idefix'=>'idefix','pazarama'=>'Pazarama','pttavm'=>'PTT AVM','koctas'=>'Koçtaş','trendyol'=>'Trendyol',...DirectMarketplaceTransfers::LABELS];
     public const SUPPORTED=['hepsiburada','n11','idefix','pazarama','pttavm','koctas','trendyol'];
     public static function normalize(string $provider,array $response,int $page,?int $partition=null,bool $pazaramaApproved=false):array
     {
