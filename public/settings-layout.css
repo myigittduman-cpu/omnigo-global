@@ -27,12 +27,12 @@ dialog#dialog.settings-dialog .settings-content{min-width:0}
 }
 #dialog.settings-dialog .customer-action>small{grid-column:1 / -1;padding-top:0}
 #dialog.settings-dialog .settings-store-management{margin-block-end:18px}
-#dialog.settings-dialog .settings-store-management h3{
- display:flex;align-items:center;gap:14px;margin:0 0 10px;
+#dialog.settings-dialog .settings-section-heading{
+ display:flex;align-items:center;gap:14px;margin:0 0 10px;overflow-wrap:anywhere;
  color:var(--light-accent,var(--settings-accent));font-size:16px;
 }
-#dialog.settings-dialog .settings-store-management h3::after{
- content:"";flex:1;block-size:1px;background:currentColor;opacity:.52;
+#dialog.settings-dialog .settings-section-heading::after{
+ content:"";flex:1 0 24px;block-size:1px;background:currentColor;opacity:.52;
 }
 @media(max-width:1100px){
  #dialog.settings-dialog.management-fullscreen .customer-action-grid{grid-template-columns:repeat(3,minmax(0,1fr))}

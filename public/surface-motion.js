@@ -1,6 +1,6 @@
 import {revealContent} from './motion.js';
 const installed=new WeakSet();
-const surfaces='dialog,.notification-panel,[role="tabpanel"],.delivery-city-options,.shipment-picker-panel,.permission-batch-options';
+const surfaces='dialog:not(.role-permission-dialog),.notification-panel,[role="tabpanel"],.delivery-city-options,.shipment-picker-panel,.permission-batch-options';
 const visible=node=>node.isConnected&&!node.hidden&&!node.closest('[hidden]')&&(!node.matches('dialog')||node.open);
 /** Only explicit surface changes animate. Live rows, clocks and data updates do not. */
 export function installSurfaceMotion(doc=globalThis.document){

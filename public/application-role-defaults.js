@@ -1,7 +1,8 @@
-import {workspaceMenuLabelMarkup} from './workspace-menu-labels.js';
+import {workspaceMenuLabelMarkup,workspaceMenuLabelText} from './workspace-menu-labels.js';
 import {api} from './api.js';
 import {confirmAction} from './action-confirmation.js';
 import {html,t,text} from './i18n.js';
+import {openRolePermissionDialog} from './role-permission-dialog.js';
 import {applyPermissionChoice} from './permission-grant-choice.js';
 import {esc,openDialog} from './ui.js';
 import {addDialogBack} from './dialog-return.js';
@@ -17,24 +18,25 @@ const groups=[
  ['Destek',['support']],
 ];
 
-function rolePage(page,definition,actions,grants,role,state){
+function rolePage(page,definition,grants,role,state){
  const available=role!=='accounting_logistics'||page!=='support';
  const rights=grants[page]??{};
- const check=(action,label)=>html`<label><input type="checkbox" name="${esc(page+'.'+action)}"
-  data-role-default-page="${esc(page)}" data-role-default-action="${esc(action)}"
-  ${rights[action]&&available?'checked':''} ${available&&(action==='view'||rights.view)?'':'disabled'}>
-  <span>${action==='view'&&state?workspaceMenuLabelMarkup(state,page,label):esc(t(label))}</span></label>`;
- const options=definition.actions.filter(action=>action!=='view');
+ const pageLabel=workspaceMenuLabelText(state,page,t(definition.label));
+ const hasActions=available&&definition.actions.some(action=>action!=='view');
  return html`<section>
-  ${check('view',definition.label)}
-  ${options.length&&available?html`<details class="permission-actions"><summary>${state?workspaceMenuLabelMarkup(state,page,definition.label):esc(t(definition.label))} ${t('işlem izinleri')}</summary>
-   <div>${options.map(action=>check(action,actions[action])).join('')}</div></details>`:''}
+  <div class="role-permission-row"><label><input type="checkbox" name="${esc(page+'.view')}"
+   data-role-default-page="${esc(page)}" data-role-default-action="view"
+   ${rights.view&&available?'checked':''} ${available?'':'disabled'}>
+   <span>${state?workspaceMenuLabelMarkup(state,page,t(definition.label)):esc(pageLabel)}</span></label>
+   ${hasActions?html`<span class="role-permission-arrow" aria-hidden="true"></span>
+    <button type="button" class="btn" data-role-permission-open="${esc(page)}" aria-haspopup="dialog" aria-label="${esc(pageLabel)} · İşlem izinleri">İşlem izinleri</button>`:''}
+  </div>
   ${available?'':html`<small>Bu rol için destek taleplerine erişim kapalı.</small>`}
  </section>`;
 }
 
 function roleForm(result,role,state){
- const {roles,permissionsCatalog,actions}=result;
+ const {roles,permissionsCatalog}=result;
  const catalog=Object.fromEntries(Object.entries(permissionsCatalog).filter(([page,definition])=>page!=='overviewWork'&&!definition.adminOnly));
  const categorized=new Set(groups.flatMap(([,pages])=>pages));
  const sections=[...groups,['Diğer izinler',Object.keys(catalog).filter(page=>!categorized.has(page))]];
@@ -42,7 +44,7 @@ function roleForm(result,role,state){
   <div class="settings-account-grid">${sections.map(([heading,keys])=>{
    const pages=keys.filter(page=>Object.hasOwn(catalog,page));
    return pages.length?html`<fieldset class="settings-account-card permission-card"><legend>${esc(t(heading))}</legend>
-    ${pages.map(page=>rolePage(page,catalog[page],actions,roles[role].grants,role,state)).join('')}
+    ${pages.map(page=>rolePage(page,catalog[page],roles[role].grants,role,state)).join('')}
    </fieldset>`:'';
   }).join('')}</div>
   <p class="form-error" role="alert"></p><p class="settings-note" role="status"></p>
@@ -77,17 +79,23 @@ export function bindRoleDefaults(root,result,{drafts,current,state,onUpdated}){
   const valid=()=>active()&&form.isConnected;
   form.addEventListener('change',event=>{
    if(!event.target.matches('[data-role-default-action]'))return;
-   const {roleDefaultPage:page,roleDefaultAction:action}=event.target.dataset;
-   applyPermissionChoice(grants,page,action,event.target.checked);
-   for(const control of controls){
-    if(control.dataset.roleDefaultPage!==page)continue;
-    const key=control.dataset.roleDefaultAction;
-    control.checked=Boolean(grants[page]?.[key]);
-    if(key!=='view')control.disabled=!grants[page]?.view;
+   const page=event.target.dataset.roleDefaultPage;
+   if(event.target.checked)grants[page]={...result.roles[role].grants[page],view:true};
+   else{
+    grants[page]??={};
+    applyPermissionChoice(grants,page,'view',false);
    }
    status.textContent='';error.textContent='';
   });
-  drafts.track(form,{label:preset.label,save:async()=>{
+  async function persist(value){
+   const saved=await api(endpoint,'PUT',{role,version:result.roles[role].version,grants:value},{confirmed:true});
+   if(!valid())return null;
+   Object.assign(result,saved);
+   status.textContent=t('Rol varsayılanları kaydedildi.');
+   onUpdated?.();
+   return structuredClone(saved.roles[role].grants);
+  }
+  const entry=drafts.track(form,{label:preset.label,save:async()=>{
    if(!valid())return false;
    error.textContent='';status.textContent='';
    const approved=await confirmAction(text`${preset.label} rolü için yeni başlangıç izinlerini kaydetmek istiyor musunuz? Bu seçim yeni mağaza hesaplarında kullanılır.`,{
@@ -95,19 +103,34 @@ export function bindRoleDefaults(root,result,{drafts,current,state,onUpdated}){
    });
    if(!approved||!valid())return false;
    try{
-    const saved=await api(endpoint,'PUT',{role,version:result.roles[role].version,grants},{confirmed:true});
-    if(!valid())return true;
-    Object.assign(result,saved);
-    grants=structuredClone(saved.roles[role].grants);
-    for(const control of controls){
-     const {roleDefaultPage:page,roleDefaultAction:action}=control.dataset;
-     control.checked=Boolean(grants[page]?.[action]);
-    }
-    status.textContent=t('Rol varsayılanları kaydedildi.');
-    onUpdated?.();
+    const saved=await persist(grants);
+    if(!saved)return true;
+    grants=saved;
+    for(const control of controls)control.checked=Boolean(grants[control.dataset.roleDefaultPage]?.view);
     return true;
    }catch(failure){if(valid())error.textContent=failure.message;return false;}
   }});
+  form.addEventListener('click',event=>{
+   const trigger=event.target.closest('[data-role-permission-open]');
+   if(!trigger||!valid())return;
+   const page=trigger.dataset.rolePermissionOpen;
+   const definition=result.permissionsCatalog[page];
+   const options=definition.actions.filter(action=>action!=='view').map(action=>[action,result.actions[action]]);
+   openRolePermissionDialog({trigger,page,options,rights:grants[page]??{},current:valid,
+    title:workspaceMenuLabelText(state,page,t(definition.label)),roleLabel:preset.label,
+    save:rights=>drafts.runOperation(async()=>{
+     const stored=result.roles[role].grants;
+     const pending=controls.filter(control=>control.dataset.roleDefaultPage!==page&&control.checked!==Boolean(stored[control.dataset.roleDefaultPage]?.view));
+     const saved=await persist({...stored,[page]:rights});
+     if(!saved)return;
+     for(const control of pending)saved[control.dataset.roleDefaultPage]=grants[control.dataset.roleDefaultPage];
+     grants=saved;
+     const view=controls.find(control=>control.dataset.roleDefaultPage===page);
+     view.checked=Boolean(grants[page]?.view);
+     entry.accept(view.name);
+    }),
+   });
+  });
  }
 
  selector.onchange=async()=>{

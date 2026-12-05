@@ -16,13 +16,12 @@ const grants={analytics:{view:true,viewCancelledRecords:false,viewReturnedRecord
  returns:{view:false,viewCancelledRecords:false,viewReturnedRecords:false}};
 const pages={analytics:'shown',returns:'shown'};
 
-test('Rol varsayılanı ve kullanıcı ayarı aynı tablo seçeneklerini kapalı gösterir',()=>{
+test('Rol varsayılanı tablo seçeneklerini ayrı pencerede açar, kullanıcı ayarı izinleri kapalı gösterir',()=>{
  const roles={store_manager:{label:'Mağaza Yetkilisi',version:0,grants}};
  const roleView=roleDefaultsView({roles,permissionsCatalog,actions});
- for(const action of Object.keys(actions).slice(1)){
-  assert.match(roleView,new RegExp(`name="analytics\\.${action}"[^>]+data-role-default-action="${action}"\\s+>`));
- }
- assert.match(roleView,/name="returns\.viewReturnedRecords"[^>]+disabled/);
+ assert.match(roleView,/data-role-permission-open="analytics" aria-haspopup="dialog"/);
+ assert.match(roleView,/data-role-permission-open="returns" aria-haspopup="dialog"/);
+ assert.doesNotMatch(roleView,/data-role-default-action="viewReturnedRecords"|<details/);
  const view=permissionMatrix(permissionsCatalog,actions,{pages,defaults:grants,users:{},roles:{}},'7');
  assert.match(view,/data-page="analytics" data-permission="viewAfterCancellationTurnover"\s+>/);
  assert.match(view,/Yalnızca bu tablodaki iptal sonrası ciroyu gösterir/);

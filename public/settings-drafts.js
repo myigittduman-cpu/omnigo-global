@@ -25,6 +25,12 @@ export function createSettingsDraftGuard(){
    const entry={form,label,changed:()=>snapshot(form)!==baseline,
     refresh(){if(manageButton&&button)button.disabled=busy||!entry.changed();},
     reset(){baseline=snapshot(form);entry.refresh();},
+    accept(name){
+     const current=JSON.parse(snapshot(form)),saved=JSON.parse(baseline);
+     const index=current.findIndex(([key])=>key===name);
+     if(index>=0)saved[index]=current[index];
+     baseline=JSON.stringify(saved);entry.refresh();
+    },
     async save(){
      if(busy)return false;if(!entry.changed())return true;
      if(!form.reportValidity())return false;

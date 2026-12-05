@@ -44,10 +44,10 @@ export async function openSettings(state,options={}){
  const categories=user.role==='admin'&&saved.canManageApplication===true?{...sections,management:['Uygulama Yönetimi','Ortak düzen ve ayarların kapsamı'],history:['Değişiklik geçmişi','Yönetim ve hesap hareketleri']}:sections;
  let section=Object.hasOwn(categories,initialSection)?initialSection:null;
  let detail=null,switching=false,passwordObserver,stopTableSync,stopHealth;
- const heading=i18nHtml`<strong>${esc(user.operatorName||user.name)}</strong> için kişisel ayarlar`;
+ const heading=i18nHtml`${esc(user.operatorName||user.name)} için kişisel ayarlar`;
  const title=dialog.querySelector('#dialogTitle');
  const sectionTitle=id=>i18nT(categories[id][0],id==='account'?'account':undefined);
- body.innerHTML=i18nHtml`<div class="settings-overview">${storeManagement?i18nHtml`<section class="settings-store-management" aria-labelledby="settingsStoreManagement"><h3 id="settingsStoreManagement" tabindex="-1">Mağaza Yönetimi</h3>${customerManagementCards()}</section>`:''}<p class="settings-profile">${heading}</p>${settingsCards(categories)}</div><section class="settings-content" hidden></section>`;
+ body.innerHTML=i18nHtml`<div class="settings-overview">${storeManagement?i18nHtml`<section class="settings-store-management" aria-labelledby="settingsStoreManagement"><h3 class="settings-section-heading" id="settingsStoreManagement" tabindex="-1">Mağaza Yönetimi</h3>${customerManagementCards()}</section>`:''}<section aria-labelledby="settingsPersonalHeading"><h3 class="settings-section-heading" id="settingsPersonalHeading">${heading}</h3>${settingsCards(categories)}</section></div><section class="settings-content" hidden></section>`;
  const overview=body.querySelector('.settings-overview');
  const stores=overview.querySelector('.settings-store-management');
  const panel=body.querySelector('.settings-content');
