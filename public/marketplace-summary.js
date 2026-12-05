@@ -37,7 +37,7 @@ function breakdown(period,item,grossOnly){
  const extra=item.panelBasis==='before_discounts'?[[i18nT('İndirim'),period.platformDiscountCents==null||period.sellerDiscountCents==null?null:period.platformDiscountCents+period.sellerDiscountCents]]:item.panelBasis==='buyer_payment'?[[i18nT('Pazaryeri katkısı'),period.platformDiscountCents]]:[];
  return i18nHtml`<dl class="summary-breakdown">${[...extra,...(Object.hasOwn(period,'cancelCents')?[[i18nT('İptal'),cancelledTurnoverValue(period)]]:[]),...(Object.hasOwn(period,'returnCents')?[[i18nT('İade'),verified?period.returnCents:null]]:[]),[i18nT(turnoverLabel(period)),turnoverValue(period)]].map(([label,value])=>i18nHtml`<div><dt>${label}</dt><dd>${value==null?i18nT('Bekleniyor'):money(value)}</dd></div>`).join('')}</dl>`;
 }
-export function summaryBody(item,metric,month,detailsOpen=false,amounts=true){
+export function summaryBody(item,metric,month,detailsOpen=false,amounts=true,{chartOnly=false}={}){
  if(!amounts)metric='quantity';
  const periods=item?.periods||{},known=item?.available,native=item?.displayBasis==='sales_before_returns';
  const grossOnly=Boolean(item?.turnoverDisplayBasis);
@@ -49,7 +49,8 @@ export function summaryBody(item,metric,month,detailsOpen=false,amounts=true){
  const grossDays=(item?.days??[]).map(row=>({date:row.date,amountCents:rawTurnoverValue(row),quantity:Object.hasOwn(row,'orderedQuantity')?row.orderedQuantity:row.quantity}));
  const chartDays=grossOnly?grossDays:amounts?turnoverDays(item?.days):item?.days;
  const chartOptions=grossOnly?{...item,displayBasis:'turnover'}:amounts?{...item,displayBasis:'turnover'}:item;
- const details=i18nHtml`<details class="summary-details" data-summary-details ${detailsOpen?'open':''}><summary>${i18nT('Grafik ve hesaplama ayrıntıları')}</summary>${summaryChart(chartDays,metric,chartOptions)}${metric==='amount'?detailRows.filter(([key])=>periods[key]?.available).map(([key,label])=>i18nHtml`<section class="summary-detail-period"><h4>${esc(label)}</h4>${breakdown(periods[key],item,grossOnly)}</section>`).join(''):''}<p class="summary-source">${known?(amounts?(item?.hideMarketplaceSalesCancellations?'':i18nT(turnoverDescription(item)))+periodNote:periodNote):esc(i18nT(item?.message||'Günlük satış aktarımı bekleniyor.'))}</p></details>`;
+ const calculationDetails=chartOnly?'':i18nHtml`${metric==='amount'?detailRows.filter(([key])=>periods[key]?.available).map(([key,label])=>i18nHtml`<section class="summary-detail-period"><h4>${esc(label)}</h4>${breakdown(periods[key],item,grossOnly)}</section>`).join(''):''}<p class="summary-source">${known?(amounts?(item?.hideMarketplaceSalesCancellations?'':i18nT(turnoverDescription(item)))+periodNote:periodNote):esc(i18nT(item?.message||'Günlük satış aktarımı bekleniyor.'))}</p>`;
+ const details=i18nHtml`<details class="summary-details" data-summary-details ${detailsOpen?'open':''}><summary>${i18nT(chartOnly?'Satış grafiği':'Grafik ve hesaplama ayrıntıları')}</summary>${summaryChart(chartDays,metric,chartOptions)}${calculationDetails}</details>`;
  const switcher=amounts?i18nHtml`<div class="summary-switch" role="group" aria-label="Satış ölçüsü"><button type="button" data-sales-metric="quantity" aria-pressed="${metric==='quantity'}">Adet</button><button type="button" data-sales-metric="amount" aria-pressed="${metric==='amount'}">Tutar</button></div>`:'';
  return i18nHtml`<div class="summary-top"><h3>Satış özeti</h3>${switcher}</div><div class="summary-metrics">${metricBox('today',i18nT('Bugünkü satış'),i18nT('düne göre'))}${metricBox('seven',n11?i18nT('Son 1 haftalık satış'):i18nT('Son 7 gün'),n11?i18nT('önceki döneme göre'):i18nT('önceki 7 güne göre'))}${metricBox('thirty',n11?i18nT('Son 1 aylık satış'):i18nT('Son 30 gün'),n11?i18nT('önceki döneme göre'):i18nT('önceki 30 güne göre'))}</div>${periods.month?.available?i18nHtml`<div class="summary-month"><span>${esc(monthLabel)}</span><strong>${format(valueOf(periods.month,metric,native,grossOnly),metric)}</strong></div>`:''}${!known||(!grossOnly&&item?.refundsVerified===false)?i18nHtml`<p class="summary-availability">${!known?esc(i18nT(item?.message||'Günlük satış aktarımı bekleniyor.')):i18nT('İade verisi henüz aktarılmadı.')}</p>`:''}${details}${known?i18nHtml`<p class="summary-asof">Son aktarım: ${esc(new Date(item.asOf).toLocaleString(currentLocale(),{timeZone:'Europe/Istanbul',day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}))}</p>`:''}`;
 }
@@ -61,9 +62,9 @@ function summaryItem(state,channel,grossOnly=false){
  if(!item?.available&&monthly)item={...item,message:i18nT('Paylaşılan aylık özet mevcut; günlük aktarım bekleniyor.'),periods:{month:{...monthly,available:true,turnoverCents:rawTurnoverValue(monthly),quantity:null}}};
  return grossOnly||state.user?.role==='client'?{...item,hideMarketplaceSalesCancellations:state.data.hideMarketplaceSalesCancellations===true,turnoverDisplayBasis:state.data.turnoverDisplayBasis||'before_cancellations'}:item;
 }
-export function marketplaceSummary(state,channel,grossOnly=false){
+export function marketplaceSummary(state,channel,grossOnly=false,{chartOnly=false}={}){
  const amounts=salesTurnoverVisible(state.data);
- return i18nHtml`<div class="marketplace-summary sales-summary-refined" data-market-summary="${esc(channel)}"${grossOnly?' data-market-gross':''}>${summaryBody(summaryItem(state,channel,grossOnly),selectedMetric(state,channel),state.month,detailsExpanded(state,channel),amounts)}</div>`;
+ return i18nHtml`<div class="marketplace-summary sales-summary-refined" data-market-summary="${esc(channel)}"${grossOnly?' data-market-gross':''}${chartOnly?' data-summary-chart-only':''}>${summaryBody(summaryItem(state,channel,grossOnly),selectedMetric(state,channel),state.month,detailsExpanded(state,channel),amounts,{chartOnly})}</div>`;
 }
 export function bindMarketplaceSales(root,state){
  const alignCards=bindSalesCardLayout(root);
@@ -81,7 +82,8 @@ export function bindMarketplaceSales(root,state){
   if(state.salesSummarySelection?.company!==state.company)state.salesSummarySelection={company:state.company,values:{}};
   state.salesSummarySelection.values[channel]=metric;
   const item=summaryItem(state,channel,card.hasAttribute('data-market-gross'));
-  card.innerHTML=summaryBody(item,metric,state.month,detailsExpanded(state,channel));card.querySelector(`[data-sales-metric="${metric}"]`).focus({preventScroll:true});
+  card.innerHTML=summaryBody(item,metric,state.month,detailsExpanded(state,channel),true,{chartOnly:card.hasAttribute('data-summary-chart-only')});
+  card.querySelector(`[data-sales-metric="${metric}"]`).focus({preventScroll:true});
   alignCards();
  });});
 }
