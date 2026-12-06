@@ -21,6 +21,10 @@ test('pazaryeri kartı sipariş ve stok ilerlemesini gerçek sayfa bilgisiyle ay
  assert.match(reading,/<progress max="100"\s+aria-label="Sipariş aktarımı"/);
  assert.match(reading,/Okunan sayfa 2/);
  assert.match(reading,/<progress max="100" value="40" aria-label="Ürün ve stok aktarımı"/);
+ assert.match(reading,/Okuma sürüyor · %40/);
+ const starting=render({status:'running',pages:1,totalPages:200},{status:'ready'});
+ assert.match(starting,/Okuma sürüyor · %1/);
+ assert.match(starting,/Tamamlandı · %100/);
  const retry=render({status:'ready'},{status:'retry',pages:2,totalPages:5});
  assert.match(retry,/<progress max="100" value="100" aria-label="Sipariş aktarımı"/);
  assert.match(retry,/Yeniden deneme bekliyor/);

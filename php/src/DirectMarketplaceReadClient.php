@@ -6,6 +6,7 @@ namespace Omnigo;
 final class DirectMarketplaceReadClient
 {
     public const PAGE_SIZE=50;
+    public const AMAZON_LISTINGS_PAGE_SIZE=20;
     public const AMAZON_TURKEY='A33AVAJ2PDY3EV';
     private const AMAZON_EU='https://sellingpartnerapi-eu.amazon.com';
     private ?string $amazonToken=null;
@@ -78,7 +79,7 @@ final class DirectMarketplaceReadClient
     {
         $list=$this->amazon('/listings/2021-08-01/items/'.$this->amazonSeller($config),[
             'marketplaceIds'=>self::AMAZON_TURKEY,'includedData'=>'summaries,offers,fulfillmentAvailability',
-            'pageSize'=>20,'pageToken'=>$cursor,
+            'pageSize'=>self::AMAZON_LISTINGS_PAGE_SIZE,'pageToken'=>$cursor,
         ],$config,$deadline);
         $fba=[];
         foreach($list['items']??[] as $index=>$item){

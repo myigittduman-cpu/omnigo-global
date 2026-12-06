@@ -50,7 +50,14 @@ final class DirectMarketplacePages
             $items[]=$item;
         }
         $next=self::next($provider,$data,$page,count($rows),$total);
-        $totalPages=$provider==='amazontr'?null:(int)ceil(self::number($data[$total]??null)/DirectMarketplaceReadClient::PAGE_SIZE);
+        if($provider==='amazontr'){
+            $totalItems=filter_var($data[$total]??null,FILTER_VALIDATE_INT);
+            // Listings Items can only page through the first 1,000 results of one query.
+            $totalPages=$totalItems>0&&$totalItems<=1000
+                ?(int)ceil($totalItems/DirectMarketplaceReadClient::AMAZON_LISTINGS_PAGE_SIZE):null;
+        }else{
+            $totalPages=(int)ceil(self::number($data[$total]??null)/DirectMarketplaceReadClient::PAGE_SIZE);
+        }
         return ['items'=>$items,'next'=>$next!==null,'cursor'=>is_string($next)?$next:null,'totalPages'=>$totalPages];
     }
 
