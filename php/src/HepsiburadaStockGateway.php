@@ -2,10 +2,10 @@
 declare(strict_types=1);
 namespace Omnigo;
 
-/** Stock-only API. It never sends price, cargo, listing state or purchase limits. */
+/** Stock and price use separate requests on the explicitly selected Hepsiburada environment. */
 final class HepsiburadaStockGateway implements MarketplaceStockGateway
 {
-    public function __construct(private ?\Closure $transport=null){}
+    public function __construct(private ?\Closure $transport=null,private HepsiburadaEnvironment $environment=HepsiburadaEnvironment::Production){}
     public function read(array $configuration,string $sku,int $deadline):array
     {
         $data=$this->request($configuration,'GET','',null,$deadline,['offset'=>0,'limit'=>100,'merchantSkuList'=>$sku]);
@@ -44,7 +44,7 @@ final class HepsiburadaStockGateway implements MarketplaceStockGateway
     {
         if(empty($configuration['enabled']))throw new \DomainException('Hepsiburada bağlantısı kapalı.');
         $credentials=HepsiburadaCredentials::fromArray($configuration);
-        $url='https://listing-external.hepsiburada.com/listings/merchantid/'.rawurlencode($credentials->merchantId).$suffix.($query?'?'.http_build_query($query):'');
+        $url=$this->environment->listingOrigin().'/listings/merchantid/'.rawurlencode($credentials->merchantId).$suffix.($query?'?'.http_build_query($query):'');
         if($deadline<=time())throw new MarketplaceStockFailure(retryable:true);
         if($this->transport)return ($this->transport)($method,$url,$payload);
         $headers=['Accept: application/json','Content-Type: application/json','Authorization: Basic '.base64_encode($credentials->username.':'.$credentials->serviceKey),'User-Agent: '.$credentials->userAgent];
@@ -54,7 +54,7 @@ final class HepsiburadaStockGateway implements MarketplaceStockGateway
             CURLOPT_HEADERFUNCTION=>static function($handle,$line)use(&$retry){if(preg_match('/^Retry-After:\s*(\d+)/i',$line,$match))$retry=max(5,min(3600,(int)$match[1]));return strlen($line);}]);
         if($payload!==null)curl_setopt($curl,CURLOPT_POSTFIELDS,json_encode($payload,JSON_UNESCAPED_UNICODE|JSON_THROW_ON_ERROR));
         $ok=curl_exec($curl);$status=(int)curl_getinfo($curl,CURLINFO_RESPONSE_CODE);curl_close($curl);
-        if($ok===false||$status<200||$status>=300)throw new MarketplaceStockFailure($method==='POST'&&($ok===false||$status===408||$status>=500),$status===429||($method==='GET'&&($status===0||$status>=500)),$retry);
+        if($ok===false||$status<200||$status>=300)throw new MarketplaceStockFailure($method==='POST'&&($ok===false||$status===408||$status>=500),$status===429||($method==='GET'&&($status===0||$status>=500)),$retry,$status);
         try{$result=json_decode($body,true,64,JSON_THROW_ON_ERROR);}catch(\Throwable){throw new MarketplaceStockFailure(uncertain:$method==='POST');}
         if(!is_array($result))throw new MarketplaceStockFailure(uncertain:$method==='POST');
         return $result;

@@ -15,4 +15,12 @@ enum HepsiburadaEnvironment: string
             self::Sandbox => 'https://oms-external-sit.hepsiburada.com',
         };
     }
+
+    public function listingOrigin(): string
+    {
+        return match ($this) {
+            self::Production => 'https://listing-external.hepsiburada.com',
+            self::Sandbox => 'https://listing-external-sit.hepsiburada.com',
+        };
+    }
 }

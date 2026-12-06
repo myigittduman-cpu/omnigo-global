@@ -34,11 +34,11 @@ final class HepsiburadaListingPublication
             if(!is_string($attributes[$name])||trim($attributes[$name])==='')
                 throw new \InvalidArgumentException('Hepsiburada başlık, marka adı ve açıklama zorunludur.');
         }
-        foreach(TrendyolListingPayload::images($images) as $index=>$url)$attributes['Image'.($index+1)]=$url;
+        foreach(TrendyolListingPayload::images($images) as $index=>$image)$attributes['Image'.($index+1)]=$image['url'];
         foreach($draft['attributes']??[] as $extra){
             $name=$extra['name']??null;
             $value=$extra['value']??null;
-            if(!is_string($name)||!preg_match('/^[A-Za-z][A-Za-z0-9_-]{0,119}$/D',$name)||!is_string($value)||
+            if(!is_string($name)||!preg_match('/^[A-Za-z0-9][A-Za-z0-9_-]{0,119}$/D',$name)||!is_string($value)||
                 trim($value)===''||array_key_exists($name,$attributes)||preg_match('/^(?:Image\d+|Video\d+|VaryantGroupID)$/iD',$name))
                 throw new \InvalidArgumentException('Hepsiburada kategori özellik kodlarını ve değerlerini kontrol edin.');
             $attributes[$name]=$value;
@@ -51,18 +51,16 @@ final class HepsiburadaListingPublication
         [$base,$merchant,$headers,$listingBase]=$this->connection($config);
         $attributes=$item['attributes'];
         $sku=$attributes['merchantSku'];
-        $prior=$this->http->request('GET',$listingBase.'/listings/merchantid/'.$merchant.'?'.http_build_query([
-            'merchantSkuList'=>$sku,'offset'=>0,'limit'=>100,
-        ]),$headers,null,$deadline);
-        if(!is_array($prior['listings']??null)||!array_is_list($prior['listings']))throw new MarketplaceStockFailure();
-        if($prior['listings'])throw new \DomainException('Bu stok koduyla Hepsiburada mağazasında ilan bulunuyor.');
+        $listingPath=$listingBase.'/listings/merchantid/'.$merchant;
+        if($this->listingsBySku($listingPath,$headers,$sku,$deadline))
+            throw new \DomainException('Bu stok koduyla Hepsiburada mağazasında ilan bulunuyor.');
         $this->requireNewCatalogItem($base,$merchant,$headers,$sku,$attributes['Barcode'],$deadline);
         $rules=$this->http->request('GET',$base.'/categories/'.$item['categoryId'].'/attributes?version=2',$headers,null,$deadline);
         $this->requireAttributes($rules,$attributes);
         $file=[['categoryId'=>$item['categoryId'],'merchant'=>$merchant,'attributes'=>$attributes]];
         $result=$this->http->jsonFile($base.'/products/import?version=1',$headers,$file,$deadline);
         if(($result['success']??null)===false)throw new \DomainException('Hepsiburada ürün dosyasını reddetti.');
-        $receipt=$result['trackingId']??null;
+        $receipt=$result['data']['trackingId']??$result['trackingId']??null;
         if(($result['success']??null)!==true||($result['code']??null)!==0||!self::validReceipt($receipt))
             throw new MarketplaceStockFailure(uncertain:true);
         return $receipt;
@@ -84,11 +82,7 @@ final class HepsiburadaListingPublication
         if(!is_string($hbSku)||trim($hbSku)==='')throw new MarketplaceStockFailure();
         [, $merchant,$headers,$listingBase]=$this->connection($config);
         $attributes=$item['attributes'];
-        $data=$this->http->request('GET',$listingBase.'/listings/merchantid/'.$merchant.'?'.http_build_query([
-            'merchantSkuList'=>$attributes['merchantSku'],'offset'=>0,'limit'=>100,
-        ]),$headers,null,$deadline);
-        $listings=$data['listings']??null;
-        if(!is_array($listings)||!array_is_list($listings))throw new MarketplaceStockFailure();
+        $listings=$this->listingsBySku($listingBase.'/listings/merchantid/'.$merchant,$headers,$attributes['merchantSku'],$deadline);
         if($listings===[])return 'waiting';
         if(count($listings)!==1||($listings[0]['merchantSku']??null)!==$attributes['merchantSku']||
             ($listings[0]['hepsiburadaSku']??null)!==$hbSku)throw new MarketplaceStockFailure();
@@ -148,6 +142,41 @@ final class HepsiburadaListingPublication
         return $rows[0];
     }
 
+    private function listingsBySku(string $path,array $headers,string $sku,int $deadline):array
+    {
+        try{
+            $response=$this->http->request('GET',$path.'?'.http_build_query([
+                'merchantSkuList'=>$sku,'offset'=>0,'limit'=>100,
+            ]),$headers,null,$deadline);
+            return $this->listingRows($response);
+        }catch(MarketplaceStockFailure $error){
+            if($error->httpStatus!==404)throw $error;
+        }
+
+        // SIT returns 404 when the SKU filter has no results. Confirm against the seller's list.
+        for($offset=0;$offset<2000;){
+            $response=$this->http->request('GET',$path.'?offset='.$offset.'&limit=100',$headers,null,$deadline);
+            $rows=$this->listingRows($response);
+            $matches=array_values(array_filter($rows,static fn($row)=>$row['merchantSku']===$sku));
+            if($matches!==[])return $matches;
+            $offset+=count($rows);
+            $total=$response['totalCount']??null;
+            if(!is_int($total)||$total<$offset)break;
+            if($offset===$total)return [];
+            if($rows===[])break;
+        }
+        throw new \DomainException('Hepsiburada mağaza ilanları eksiksiz taranamadı.');
+    }
+
+    private function listingRows(array $response):array
+    {
+        $rows=$response['listings']??null;
+        if(!is_array($rows)||!array_is_list($rows))throw new MarketplaceStockFailure();
+        foreach($rows as $row)
+            if(!is_array($row)||!is_string($row['merchantSku']??null))throw new MarketplaceStockFailure();
+        return $rows;
+    }
+
     private function requireNewCatalogItem(string $base,string $merchant,array $headers,string $sku,string $barcode,int $deadline):void
     {
         $path=$base.'/products/all-products-of-merchant/'.$merchant;
@@ -194,7 +223,7 @@ final class HepsiburadaListingPublication
         return [
             $sandbox?'https://mpop-sit.hepsiburada.com/product/api':'https://mpop.hepsiburada.com/product/api',
             $creds->merchantId,$headers,
-            $sandbox?'https://listing-external-sit.hepsiburada.com':'https://listing-external.hepsiburada.com',
+            $environment->listingOrigin(),
         ];
     }
 

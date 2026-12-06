@@ -188,7 +188,7 @@ check($pz->review($pzConfig,$pzReceipt,$barcode,time()+20,$pzItem)==='approved',
 $hbMerchant='6fc6d90d-ee1d-4372-b3a6-264b1275e9ff';
 $hbConfig=['enabled'=>true,'environment'=>'sandbox','merchantId'=>$hbMerchant,'username'=>'fake',
     'serviceKey'=>'fake','userAgent'=>'test','_publicationApproved'=>true];
-$hbDraft=array_replace($draft,['brandId'=>'Örnek marka','attributes'=>[['name'=>'attribute-12','value'=>'Örnek değer']]]);
+$hbDraft=array_replace($draft,['brandId'=>'Örnek marka','attributes'=>[['name'=>'00000MU','value'=>$images[0]]]]);
 $hbItem=HepsiburadaListingPublication::payload($card,$hbDraft,24,1.25,$images);
 $hbWrites=[];$hbStatus='PRE_MATCHED';$hbListed=false;$hbStock=0;$hbName='Tekil test ürünü';
 $hb=new HepsiburadaListingPublication(function($method,$url,$headers,$body)use(
@@ -200,16 +200,19 @@ $hb=new HepsiburadaListingPublication(function($method,$url,$headers,$body)use(
     $row=['merchant'=>$hbMerchant,'merchantSku'=>'SAMPLE-SKU','hbSku'=>'HBTEST000001','productStatus'=>$hbStatus,
         'importStatus'=>'SUCCESS','barcode'=>$barcode,'productName'=>$hbName,'brand'=>'Örnek marka'];
     $success=['success'=>true,'code'=>0];
-    if(str_contains($path,'/listings/'))return reply(['listings'=>$hbListed?[[
+    if(str_contains($path,'/listings/')){
+        if(!$hbListed&&str_contains($url,'merchantSkuList='))return ['status'=>404];
+        return reply(['totalCount'=>$hbListed?1:0,'listings'=>$hbListed?[[
         'merchantSku'=>'SAMPLE-SKU','hepsiburadaSku'=>'HBTEST000001','availableStock'=>$hbStock,'price'=>125.00,
-    ]]:[]]);
+        ]]:[]]);
+    }
     if(str_contains($path,'/all-products-of-merchant/'))return reply($success+['data'=>[],'number'=>0,'last'=>true]);
-    if(str_ends_with($path,'/categories/34/attributes'))return reply($success+['data'=>['attributes'=>[['id'=>'attribute-12','mandatory'=>true]]]]);
+    if(str_ends_with($path,'/categories/34/attributes'))return reply($success+['data'=>['attributes'=>[['id'=>'00000MU','mandatory'=>true]]]]);
     if(str_ends_with($path,'/products/import')){
         check($method==='POST'&&str_contains($body,'filename="products.json"'),'Hepsiburada JSON dosyasını multipart form olarak alır.');
         preg_match('/\r\n\r\n(\[.*\])\r\n/sU',$body,$contents);
         $hbWrites[]=json_decode($contents[1],true,32,JSON_THROW_ON_ERROR);
-        return reply($success+['trackingId'=>'HB-TEST-1']);
+        return reply($success+['data'=>['trackingId'=>'HB-TEST-1']]);
     }
     if(str_ends_with($path,'/products/approve-prematch')){
         $hbWrites[]=json_decode($body,true,32,JSON_THROW_ON_ERROR);
@@ -226,6 +229,8 @@ $hbListed=false;
 $hbReceipt=$hb->submit($hbConfig,$hbItem,time()+20);
 check($hbReceipt==='HB-TEST-1'&&$hbWrites[0][0]['merchant']===$hbMerchant&&
     $hbWrites[0][0]['attributes']['price']==='125,00','Hepsiburada doğru mağazaya fiyatı beklenen biçimde iletir.');
+check($hbWrites[0][0]['attributes']['Image1']===$images[0]&&$hbWrites[0][0]['attributes']['00000MU']===$images[0],
+    'Hepsiburada görsel adresini metin olarak alır ve rakamla başlayan zorunlu özellikler desteklenir.');
 check($hb->review($hbConfig,$hbReceipt,$barcode,time()+20,$hbItem)==='action_required','Eşleşen Hepsiburada ürünü açık onay bekler.');
 $hbMatch=$hb->matchDetails($hbConfig,$hbReceipt,$hbItem,time()+20);
 $hbName='Değişen ürün';
