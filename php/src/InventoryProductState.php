@@ -13,7 +13,7 @@ final class InventoryProductState
         foreach($this->db->all('SELECT product_key,brand,model FROM inventory_manual_products WHERE company_id=? AND product_key IN ('.$in.')',$params) as $row)$result[$row['product_key']]=['manual'=>true,'brand'=>$row['brand'],'model'=>$row['model']];
         foreach($this->db->all('SELECT product_key,provider,state,reason,match_code,started_at FROM inventory_links WHERE company_id=? AND product_key IN ('.$in.')',$params) as $row)$result[$row['product_key']]['links'][]=['provider'=>$row['provider'],'state'=>$row['state'],'reason'=>$row['reason'],'code'=>$row['match_code'],'startedAt'=>$row['started_at']];
         foreach($this->db->all("SELECT source_product FROM inventory_links WHERE company_id=? AND state='active' AND source_product IN (".$in.')',$params) as $row)$result[$row['source_product']]['linkedSource']=true;
-        $card=InventoryStockCard::productKeySql($this->db,'l');
+        $card=InventoryStockCard::productKeySql($this->db,'l',includeOrderMatches:false);
         foreach($this->db->all("SELECT $card product_key,SUM(l.quantity) quantity FROM inventory_pending_lines l WHERE l.company_id=? AND $card IN ($in) GROUP BY $card",$params) as $row)$result[$row['product_key']]['reservedQuantity']=(int)$row['quantity'];
         return $result;
     }

@@ -21,6 +21,8 @@ final class OperationalNotifications
         $row=$this->db->one("SELECT payload,created,provider FROM order_notifications WHERE id=? AND company_id=? AND event_type='operation'",[$id,$company]);
         if(!$row)Http::fail(404,'İşlem bildirimi bulunamadı.');
         $summary=json_decode($row['payload'],true,16,JSON_THROW_ON_ERROR);
+        if(in_array(InventoryOrderCatalogueMatch::EVENT,$summary['events']??[],true))
+            return [...$summary,'message'=>ActivityNotification::message($summary),'view'=>'inventory','createdAt'=>$row['created']];
         if(StoreSetupRun::isNotice($summary))return [...$summary,'message'=>StoreSetupRun::presentation()['title'],'createdAt'=>$row['created']];
         if(UpcomingPayoutNotice::isEvent($summary))return [...$summary,'message'=>UpcomingPayoutNotice::presentation()['title'],'createdAt'=>$row['created']];
         if($notice=CustomerOrderNotifications::presentation($summary))return [...$summary,'message'=>$notice['title'],'view'=>$notice['view'],'provider'=>$row['provider'],'createdAt'=>$row['created']];
@@ -39,6 +41,7 @@ final class OperationalNotifications
     public function detail(int $company,int $id): array
     {
         $summary=$this->summary($company,$id);
+        if(in_array(InventoryOrderCatalogueMatch::EVENT,$summary['events']??[],true))return $summary;
         if(StoreSetupRun::isNotice($summary))return $summary;
         if(UpcomingPayoutNotice::isEvent($summary))return (new UpcomingPayoutNotice($this->db))->detail($company,$id,$summary);
         if(IntegrationImportPresentation::isEvent($summary)){

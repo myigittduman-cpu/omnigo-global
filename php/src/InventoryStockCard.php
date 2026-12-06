@@ -5,13 +5,17 @@ namespace Omnigo;
 /** Keep historical product references while reading the current SKU card. */
 final class InventoryStockCard
 {
-    public static function productKeySql(Database $db,string $alias,string $column='product_key'):string
+    public static function productKeySql(Database $db,string $alias,string $column='product_key',bool $includeOrderMatches=true):string
     {
         $key=$alias.'.'.$column;
         $path=$db->mysql()?"CONCAT('$.inventoryStockCodeIdentity.members.\"', $key, '\"')"
             :"('$.inventoryStockCodeIdentity.members.\"' || $key || '\"')";
         $value="JSON_EXTRACT(cp.payload,$path)";
         if($db->mysql())$value="JSON_UNQUOTE($value)";
+        if($includeOrderMatches){
+            $orderAlias=str_replace('.members.', '.orderMembers.', $value);
+            $value="COALESCE($value,$orderAlias)";
+        }
         return "COALESCE((SELECT $value FROM company_profiles cp WHERE cp.company_id=$alias.company_id),$key)";
     }
 

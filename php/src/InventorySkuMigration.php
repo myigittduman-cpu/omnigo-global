@@ -38,7 +38,7 @@ final class InventorySkuMigration
             foreach(array_keys($changed) as $key){
                 $this->db->run('UPDATE inventory_products SET version=version+1 WHERE company_id=? AND product_key=?',[$company,$key]);
             }
-            $profile[InventoryLiveSkuIdentity::POLICY]=['version'=>InventoryLiveSkuIdentity::VERSION,'members'=>$members];
+            $profile[InventoryLiveSkuIdentity::POLICY]=[...($profile[InventoryLiveSkuIdentity::POLICY]??[]),'version'=>InventoryLiveSkuIdentity::VERSION,'members'=>$members];
             unset($profile[InventoryBarcodeIdentity::POLICY]);
             $payload=json_encode($profile,JSON_UNESCAPED_UNICODE|JSON_THROW_ON_ERROR);
             if($profileRow)$this->db->run('UPDATE company_profiles SET payload=?,version=version+1 WHERE company_id=?',[$payload,$company]);

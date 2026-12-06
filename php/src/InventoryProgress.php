@@ -68,6 +68,7 @@ final class InventoryProgress
     /** Called within the leased page transaction, only after the complete catalogue is reconciled. */
     public static function recordVerifiedPass(Database $db,int $company,string $provider,int $start,int $finish):void
     {
+        if($provider==='hepsiburada')(new InventoryOrderCatalogueMatch($db))->reconcile($company,$start);
         $db->run("DELETE FROM records WHERE company_id=? AND kind=?",[$company,'catalog_fault_'.$provider]);
         if(!IntegrationImportSchema::tableAvailable($db,'inventory_catalog_verified_passes','company_id'))return;
         $db->run('DELETE FROM inventory_catalog_verified_passes WHERE company_id=? AND provider=?',[$company,$provider]);

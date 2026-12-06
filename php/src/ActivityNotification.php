@@ -12,6 +12,8 @@ final class ActivityNotification
     public static function message(array $detail): ?string
     {
         $events=$detail['events']??[];$actor=self::clean($detail['actorName']??'Kullanıcı');
+        if(in_array(InventoryOrderCatalogueMatch::EVENT,$events,true))
+            return self::clean($detail['productTitle']??'Ürün').' · '.self::clean($detail['fromSku']??'').' → '.self::clean($detail['toSku']??'').' (Stok Kartı eşleştirildi)';
         if(in_array('inventory_restocked',$events,true))return self::clean($detail['productTitle']??'Ürün').' yeniden stokta · '.(int)($detail['quantity']??0).' adet.';
         if(in_array('purchase_price_updated',$events,true))return self::clean($detail['productTitle']??'Ürün').' ürününün alış fiyatı güncellendi.';
         if(in_array('inventory_adjusted',$events,true)&&isset($detail['stockDifference'])&&$detail['stockDifference']!==0)return self::clean($detail['productTitle']??'Ürün').' · Stok farkı: pazaryeri '.(int)$detail['marketplaceQuantity'].', Omnigo '.(int)$detail['quantity'].' adet.';
@@ -39,7 +41,7 @@ final class ActivityNotification
     public static function key(array $detail): string
     {
         $events=$detail['events']??[];
-        if(array_intersect(['inventory_low','inventory_restocked','inventory_adjusted','purchase_price_updated'],$events))return 'stock';
+        if(array_intersect(['inventory_low','inventory_restocked','inventory_adjusted','purchase_price_updated',InventoryOrderCatalogueMatch::EVENT],$events))return 'stock';
         if(array_intersect(['cancelled','cancellation_requested'],$events))return 'cancellation';
         if(in_array('return_updated',$events,true))return 'returns';
         if(in_array('dispatched',$events,true))return 'shipment';

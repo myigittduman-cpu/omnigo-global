@@ -87,9 +87,11 @@ final class CustomerNotificationPolicy
         $imports="($type='operation' AND ($payload LIKE '%\"marketplace_import_started\"%' OR $payload LIKE '%\"marketplace_import_completed\"%' OR $payload LIKE '%\"marketplace_import_failed\"%'))";
         $eventName=str_replace('_','!_',UpcomingPayoutNotice::EVENT);
         $payoutReview="($type='operation' AND $payload LIKE '%\"$eventName\"%' ESCAPE '!')";
-        $internal="($imports OR $payoutReview)";
+        $matchEvent=str_replace('_','!_',InventoryOrderCatalogueMatch::EVENT);
+        $matched="($type='operation' AND $payload LIKE '%\"$matchEvent\"%' ESCAPE '!')";
+        $internal="($imports OR $payoutReview OR $matched)";
         $floors=NotificationResumePolicy::forUser($this->db,$this->company,(int)$this->user['id']);
-        $parts=[];if($admin){$enabledImports=$this->enabled('imports')?$imports:'1=0';$parts[]="(($enabledImports OR $payoutReview) AND $payload LIKE '%\"audience\":\"admin\"%')";}
+        $parts=[];if($admin){$enabledImports=$this->enabled('imports')?$imports:'1=0';$parts[]="(($enabledImports OR $payoutReview OR $matched) AND $payload LIKE '%\"audience\":\"admin\"%')";}
         $setup=NotificationCategory::setupCondition($type,$payload);
         $setupAudience=$admin?'admin':'client';
         $parts[]="($setup AND $payload LIKE '%\"audience\":\"$setupAudience\"%')";
@@ -125,6 +127,8 @@ final class CustomerNotificationPolicy
         if(in_array($detail['audience']??null,['admin','client'],true)&&$detail['audience']!==($this->user['role']??''))return false;
         if(StoreSetupRun::isNotice($detail))return ($event['event_type']??'')==='operation'&&($detail['audience']??'')===($this->user['role']??'');
         if(IntegrationImportPresentation::isEvent($detail))return $this->enabled('imports')&&($this->user['role']??'')==='admin'&&($event['event_type']??'')==='operation'&&($detail['audience']??'')==='admin';
+        if(in_array(InventoryOrderCatalogueMatch::EVENT,$detail['events']??[],true))
+            return ($this->user['role']??'')==='admin'&&($event['event_type']??'')==='operation'&&($detail['audience']??'')==='admin';
         if(UpcomingPayoutNotice::isEvent($detail))return ($this->user['role']??'')==='admin'&&($event['event_type']??'')==='operation'&&($detail['audience']??'')==='admin';
         $clientEvent=CustomerOrderNotifications::event($detail);
         if(($event['event_type']??'')==='operation'&&($detail['audience']??'')==='client'&&($this->user['role']??'')!=='client')return false;
