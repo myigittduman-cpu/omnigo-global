@@ -58,6 +58,9 @@ test('Ayrı adresler: roller, oturum taşıma, kaynak kontrolü ve eski oturum r
   assert.equal((await request('admin.test','/me','GET',null,{cookie:client.cookie.replace('og_client_session','og_admin_session')})).status,401);
   assert.equal((await request('client.test','/me','GET',null,{cookie:admin.cookie.replace('og_admin_session','og_portal_session')})).status,401);
   assert.equal((await request('client.test','/users','POST',clientAccount,client)).status,403);
+  assert.equal((await request('client.test','/system-health/security','POST',{},client)).status,403);
+  assert.equal((await request('admin.test','/system-health/security','POST',{}, {cookie:admin.cookie})).status,403);
+  assert.equal((await request('admin.test','/system-health/security','POST',{},admin)).status,403,'Yerel portal canlı tarama başlatmamalı');
   for(const provider of ['hepsiburada','n11','pazarama','koctas','pttavm','idefix','trendyol']){
    assert.equal((await request('client.test',`/integrations/${provider}/credentials?company=1`,'POST',{},client)).status,403,'API bilgileri müşteriye gönderilmemeli');
    assert.equal((await request('admin.test',`/integrations/${provider}/credentials?company=1`,'POST',{}, {cookie:admin.cookie})).status,403,'API görüntüleme CSRF gerektirir');

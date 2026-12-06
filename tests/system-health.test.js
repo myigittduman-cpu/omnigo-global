@@ -1,6 +1,19 @@
 import test from 'node:test';import assert from 'node:assert/strict';
 import {systemHealthActionTime,systemHealthContent,systemHealthDetail} from '../public/system-health.js';
 import {systemHealthGuide,systemHealthGuides} from '../public/system-health-guides.js';
+import {securityScanPanel} from '../public/system-health-security.js';
+
+test('Güvenlik taraması son sonucu ve kapsamı gösterir, sonuç metnini HTML olarak çalıştırmaz',()=>{
+ const initial=securityScanPanel(null);
+ assert.match(initial,/Taramayı başlat/);
+ assert.match(initial,/Henüz güvenlik taraması yapılmadı/);
+ const result=securityScanPanel({checkedAt:'2026-12-06T12:00:00Z',checks:[
+  {label:'OG Yönetici Portalı · HTTPS',state:'warning',message:'HSTS <eksik>'},
+ ]});
+ assert.match(result,/İncelenmeli/);
+ assert.match(result,/HSTS &lt;eksik&gt;/);
+ assert.doesNotMatch(result,/<eksik>/);
+});
 
 test('Bakım süresi sıra tahminini, geçen süreyi ve gecikmeyi ayrı gösterir',()=>{
  assert.equal(systemHealthActionTime({state:'queued',scheduledAt:1200},1139),'Sıradaki planlı çalışmaya 1 dk 1 sn');

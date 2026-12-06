@@ -109,13 +109,23 @@ final class Application
         (new OperationRoutes($this->db,$this->security))->handle($path,$method,$user);
         (new AccountDirectoryRoutes($this->db))->handle($path,$method,$user);
         (new AccountActivityRoutes($this->db))->handle($path,$method,$user);
+        if($path==='/api/system-health/security'){
+            Security::admin($user);
+            PortalAccess::assertRole($this->config,'admin');
+            if(!empty($this->config['store_review']))Http::fail(403,'Güvenlik taraması bu ortamda kullanılamaz.');
+            $scan=new PortalSecurityScan($this->db,$this->config,dirname(__DIR__).'/storage');
+            if($method==='POST')Http::json(['scan'=>$scan->run()]);
+            Http::fail(405,'Bu güvenlik işlemi desteklenmiyor.');
+        }
         if($path==='/api/system-health'){
             Security::admin($user);
             $storage=dirname(__DIR__).'/storage';
             $actions=new SystemHealthActions($storage);
             $enabled=empty($this->config['store_review']);
+            $scan=new PortalSecurityScan($this->db,$this->config,$storage);
             if($method==='GET')Http::json([
                 ...(new SystemHealth($this->db,$storage))->inspect(),'actions'=>$enabled?$actions->status():[],
+                'securityScan'=>$enabled&&$scan->available()?['latest'=>$scan->latest()]:null,
             ]);
             if($method==='POST'&&$enabled)
                 Http::json($actions->enqueue(Http::body()['action']??null),202);

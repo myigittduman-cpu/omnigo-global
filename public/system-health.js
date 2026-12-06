@@ -2,6 +2,7 @@ import {api} from './api.js';
 import {esc} from './ui.js';
 import {contentError,loadingState} from './content-state.js';
 import {systemHealthGuide} from './system-health-guides.js';
+import {securityScanPanel,securityScanResult} from './system-health-security.js';
 
 export const systemHealthPanel=()=>`<section data-system-health>${loadingState('Bakım durumu yükleniyor…')}</section>`;
 const date=value=>value?new Date(value).toLocaleString('tr-TR',{timeZone:'Europe/Istanbul'}):'Kayıt yok';
@@ -40,7 +41,8 @@ export function systemHealthContent(data){
  <tbody>${data.checks.map((c,index)=>`<tr><th scope="row">${esc(c.label)}</th><td><strong class="health-state health-${Object.hasOwn(labels,c.state)?c.state:'warning'}">${esc(stateLabel(c.state))}</strong></td>
  <td><p>${esc(c.message)}</p></td><td>${esc(date(c.lastSuccessAt))}</td><td><button class="btn" type="button" data-health-detail="${index}" aria-label="${esc(c.label)} · İşlem Yap">İşlem Yap</button>
  <div class="settings-note" data-health-job>${esc(jobText(data.actions?.jobs?.[c.id]))}</div></td></tr>`).join('')}</tbody></table></div>
- <p class="settings-note">Kritik sorunlar ve doğrulanmış düzelmeler admin@omnigoglobal.com adresine bildirilir. Güvenlik güncellemesi, sunucu dışı yedek kopyası ve özel alan adı SSL işlemleri teknik yönetim tarafından ayrıca doğrulanır.</p><button class="btn" type="button" data-health-refresh>Şimdi kontrol et</button><div role="status" data-health-error></div>`;
+ <p class="settings-note">Kritik sorunlar ve doğrulanmış düzelmeler admin@omnigoglobal.com adresine bildirilir. Güvenlik güncellemesi, sunucu dışı yedek kopyası ve özel alan adı SSL işlemleri teknik yönetim tarafından ayrıca doğrulanır.</p><button class="btn" type="button" data-health-refresh>Şimdi kontrol et</button><div role="status" data-health-error></div>
+ ${data.securityScan?securityScanPanel(data.securityScan.latest):''}`;
 }
 
 export function systemHealthDetail(check,actions){
@@ -106,6 +108,8 @@ export function bindSystemHealth(panel,current,{openConnections}={}){
   }finally{busy=false;}
  };
  const click=event=>{
+  const scanButton=event.target.closest('[data-security-scan-run]');
+  if(scanButton){void runSecurityScan(scanButton);return;}
   if(event.target.closest('[data-health-refresh]')){void load();return;}
   const button=event.target.closest('[data-health-detail]');
   const check=button&&report?.checks[Number(button.dataset.healthDetail)];
@@ -142,6 +146,20 @@ export function bindSystemHealth(panel,current,{openConnections}={}){
   if(link)link.onclick=()=>{dialog.close();void openConnections?.();};
   root.append(dialog);dialog.showModal();
   syncTime();
+ };
+ const runSecurityScan=async button=>{
+  if(busy||stopped||!current())return;
+  const status=root.querySelector('[data-security-scan-status]');
+  busy=true;button.disabled=true;status.textContent='Güvenlik taraması çalışıyor…';
+  try{
+   const {scan}=await api('/system-health/security','POST');
+   if(stopped||!current())return;
+   report.securityScan.latest=scan;
+   root.querySelector('[data-security-scan-result]').innerHTML=securityScanResult(scan);
+   status.textContent='Güvenlik taraması tamamlandı.';
+  }catch(error){
+   if(!stopped&&current())status.textContent=error.message;
+  }finally{busy=false;button.disabled=false;}
  };
  root.addEventListener('click',click);
  const timer=setInterval(()=>{
