@@ -184,8 +184,10 @@ final class Repository
             try{$result['marketplaceRequestsPending']=(new ReturnRequestList($this->db,null,$this->deliveryCipher))->pendingCount($company);}
             catch(\Throwable $error){error_log('Omnigo talep sayacı: '.get_class($error));}
         }
-        if($user['role']==='admin'&&StorefrontPilot::available($this->db,$company))$result['storefrontPilot']=true;
-        if(WebsitePortalAvailability::companyAllowed($company)&&WebsiteAccess::available($this->db,$company))$result['websiteBuilder']=true;
+        if(WebsitePortalAvailability::companyAllowed($company)&&WebsitePortalAvailability::operatorAllowed($user)){
+            if(StorefrontPilot::available($this->db,$company))$result['storefrontPilot']=true;
+            if(WebsiteAccess::available($this->db,$company))$result['websiteBuilder']=true;
+        }
         return $result;
     }
 }

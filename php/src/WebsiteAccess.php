@@ -9,7 +9,7 @@ final class WebsiteAccess
         if(!WebsiteSchema::ready($db))return false;
         // Existing externally hosted stores are enrolled explicitly.
         if(in_array($company,[1,4],true)){
-            $enrolled=array_map('trim',explode(',',(string)getenv('OMNIGO_WEBSITE_ENROLLED_COMPANIES')));
+            $enrolled=array_map('trim',explode(',',WebsiteDeploymentSettings::value('OMNIGO_WEBSITE_ENROLLED_COMPANIES','companies')));
             if(!in_array((string)$company,$enrolled,true))return false;
         }
         return (bool)$db->one('SELECT id FROM companies WHERE id=?',[$company]);

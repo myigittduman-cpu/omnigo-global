@@ -9,7 +9,7 @@ final class StorefrontRoutes
     {
         if(!in_array($path,['/api/storefront','/api/storefront/products','/api/storefront/test-orders','/api/storefront/media','/api/storefront/frame'],true))return;
         Security::admin($user);$company=$this->security->company($user,$_GET['company']??null);
-        WebsitePortalAvailability::requireManagement($company);
+        WebsitePortalAvailability::requireManagement($company,$user);
         StorefrontPilot::require($this->db,$user,$company);$site=new StorefrontSite($this->db);
         if($path==='/api/storefront/frame'&&$method==='GET'){
             header('Content-Type: text/html; charset=utf-8');

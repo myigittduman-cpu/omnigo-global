@@ -8,7 +8,8 @@ final class WebsiteOrderStock
 
     public static function enabled(string $project):bool
     {
-        return in_array($project,array_map('trim',explode(',',(string)getenv('OMNIGO_WEBSITE_STOCK_PROJECTS'))),true);
+        $projects=WebsiteDeploymentSettings::value('OMNIGO_WEBSITE_STOCK_PROJECTS','stockProjects');
+        return $project!==''&&in_array($project,array_map('trim',explode(',',$projects)),true);
     }
 
     public function reserve(int $company,string $order,array $lines):array
