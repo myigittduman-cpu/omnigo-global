@@ -14,6 +14,14 @@ final class InboxWorker
         try{
             $actor=$this->db->one("SELECT u.role,COALESCE(c.active,1) AS active FROM users u LEFT JOIN account_controls c ON c.user_id=u.id WHERE u.id=?",[$job['user_id']]);
             if(!$actor||$actor['role']!=='admin'||!(int)$actor['active'])throw new InboxFailure(403);
+            if($job['kind']===MediaMarktInbox::JOB){
+                $provider='mediamarkt';
+                $company=(int)$job['company_id'];
+                $deadline=time()+20;
+                $token=$gate->acquire($company,$provider,$deadline);
+                $this->scanMediaMarkt($job,$deadline);
+                return true;
+            }
             $repo=new InboxRepository($this->db);$local=$job['thread_id']?$repo->thread((int)$job['thread_id']):null;
             if($job['thread_id']&&(!$local||(int)$local['company_id']!==(int)$job['company_id']))throw new InboxFailure(404);
             $provider=$local['provider']??'koctas';
@@ -109,7 +117,8 @@ final class InboxWorker
             $job['attempts']=max(0,$job['attempts']-1);
             $this->finish($job,'pending',$job['error'],max($now+1,$delay->retryAt));
         }catch(\Throwable $e){
-            $error=$e instanceof InboxFailure?$e:new InboxFailure(503,0,$job['kind']==='reply');
+            $error=$e instanceof InboxFailure?$e:($e instanceof SyncFailure&&$job['kind']===MediaMarktInbox::JOB
+                ?new InboxFailure($e->httpStatus,$e->retryAfter):new InboxFailure(503,0,$job['kind']==='reply'));
             $failure=$error;
             if($job['kind']==='reply'&&$provider===HepsiburadaQuestionClient::PROVIDER&&$error->uncertain){
                 $this->finish($job,'verifying',null,time()+max(0,$error->retryAfter));
@@ -123,6 +132,41 @@ final class InboxWorker
             if($provider!==null)$gate->release((int)$job['company_id'],$provider,$token,$failure);
         }
         return true;
+    }
+
+    private function scanMediaMarkt(array $job,int $deadline): void
+    {
+        $company=(int)$job['company_id'];
+        $payload=json_decode($job['payload'],true,64,JSON_THROW_ON_ERROR);
+        $connection=MediaMarktInbox::connection($this->db,$company);
+        if(!$connection||$connection['version']!==($payload['connectionVersion']??null)
+            ||!CustomerSetupSelection::hasLive($this->db,$company,'inbox'))throw new InboxFailure(403);
+        $cursor=$payload['cursor']??null;
+        $data=(new DirectMarketplaceReadClient())->service('mediamarkt','questions',$connection['fields'],
+            strtotime(InboxQuestionWindow::START),time(),0,$cursor,$deadline);
+        $rows=$data['data']??null;
+        $next=$data['next_page_token']??null;
+        $visited=$payload['visited']??[];
+        if(!is_array($rows)||!array_is_list($rows)||count($rows)>DirectMarketplaceReadClient::PAGE_SIZE
+            ||($next!==null&&(!$rows||!is_string($next)||$next===''||strlen($next)>8192
+                ||in_array($next,$visited,true)||count($visited)>=100)))throw new InboxFailure(422);
+        $threads=[];
+        foreach($rows as $row){
+            if(!is_array($row))throw new InboxFailure(422);
+            $thread=InboxMapping::thread($row);
+            if($thread)$threads[]=[...$thread,'sourceReadOnly'=>true,'recipients'=>[]];
+        }
+        TransactionRetry::run($this->db,function()use($company,$connection,$job,$payload,$next,$visited,$threads){
+            $this->db->one('SELECT id FROM companies WHERE id=?'.$this->db->lock(),[$company]);
+            $this->assertLease($job);
+            if((new DirectMarketplaceStore($this->db))->version($company,'mediamarkt')!==$connection['version']
+                ||!CustomerSetupSelection::hasLive($this->db,$company,'inbox'))throw new InboxFailure(409);
+            $repo=new InboxRepository($this->db);
+            foreach($threads as $thread)$repo->save($company,$thread,'mediamarkt');
+            $progress=$next===null?['connectionVersion'=>$connection['version']]:
+                [...$payload,'cursor'=>$next,'visited'=>[...$visited,$next]];
+            $this->finish($job,$next===null?'done':'pending',null,time()+($next===null?0:1),$progress,true);
+        });
     }
 
     private function loadThread(object $client,string $provider,array $config,string $id,int $deadline): ?array

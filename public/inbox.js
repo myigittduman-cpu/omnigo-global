@@ -18,6 +18,12 @@ import {documentOutputActions} from './document-output-actions.js';
 const styles=document.createElement('link');styles.rel='stylesheet';styles.href='/inbox.css';document.head.append(styles);
 const hasDraft=state=>Boolean(state.inboxConversation?.draft?.trim()||state.inboxConversation?.files?.length||state.inboxConversation?.sending);
 const hasKoctas=state=>state.data?.channels?.some(channel=>channel.name==='Koçtaş'&&channel.status==='active'&&channel.connection!=='not_connected');
+const inboxScanSource=state=>{
+ const provider=selectedQuestionProvider(state);
+ if(provider==='koctas')return hasKoctas(state)?provider:null;
+ return provider==='mediamarkt'&&state.data?.directQuestionSources?.some(
+  source=>source.key===provider&&source.status==='available')?provider:null;
+};
 const paramsFor=(state,company,page=state.inboxPage||0,presentation='table')=>new URLSearchParams({
  company,page,status:selectedInboxStatus(state),
  size:presentation==='table'?'10':'50',provider:selectedQuestionProvider(state),q:state.inboxSearch||'',
@@ -125,7 +131,7 @@ export function bindInboxPage(root,state){
   return true;
  };
  bindInbox(host,state,paint);
- if(selectedQuestionProvider(state)==='koctas'&&hasKoctas(state))void scanInbox(state,false);
+ if(inboxScanSource(state))void scanInbox(state,false);
  void refresh().catch(error=>{if(current())toast(error.message);});
 }
 
@@ -154,10 +160,11 @@ export function inboxContent(state){
 
 export async function scanInbox(state,notify=true){
  const token=workspaceToken(state);
+ const mediaMarkt=inboxScanSource(state)==='mediamarkt';
  try{
-  const result=await api('/inbox/scan?company='+token.company,'POST',{});
-  if(!result.jobId)throw new Error(t('Koçtaş soru kontrolü sıraya alınamadı.'));
-  if(notify&&sameWorkspace(state,token))showFeedback(t('Koçtaş soru kontrolü sıraya alındı.'),{kind:'pending'});
+  const result=await api((mediaMarkt?'/inbox/scan-mediamarkt':'/inbox/scan')+'?company='+token.company,'POST',{});
+  if(!result.jobId)throw new Error(t('Soru kontrolü sıraya alınamadı.'));
+  if(notify&&sameWorkspace(state,token))showFeedback(t('Soru kontrolü sıraya alındı.'),{kind:'pending'});
   return true;
  }catch(error){if(notify&&sameWorkspace(state,token))showFeedback(error.message,{kind:'error'});return error;}
 }
@@ -170,14 +177,14 @@ async function refreshInboxManually(button,state,render,token){
  button.disabled=true;
  let feedback;
  try{
-  const scan=selectedQuestionProvider(state)==='koctas'&&hasKoctas(state)?await scanInbox(state,false):null;
+  const scan=inboxScanSource(state)?await scanInbox(state,false):null;
   if(!current()||!await loadInbox(state)||!current())return;
   if(state.inboxError||state.inboxData?.available===false){
    feedback={message:state.inboxError||t('Soru listesi şu anda alınamıyor.'),kind:'error'};
   }else if(scan instanceof Error){
    feedback={message:scan.message,kind:'error'};
   }else if(scan===true){
-   feedback={message:t('Liste yenilendi. Koçtaş soru kontrolü sıraya alındı.'),kind:'pending'};
+   feedback={message:t('Liste yenilendi. Soru kontrolü sıraya alındı.'),kind:'pending'};
   }else feedback={message:t('Liste yenilendi.'),kind:'success'};
  }catch(error){feedback={message:error.message,kind:'error'};}
  finally{
@@ -259,7 +266,7 @@ export function bindInbox(root,state,render){
   state.inboxProvider=form.elements.provider.value;
   state.inboxSort=form.elements.sort.value;
   state.inboxPage=0;state.inboxConversation=null;state.inboxOpening=null;
-  if(previousProvider!=='koctas'&&selectedQuestionProvider(state)==='koctas'&&hasKoctas(state))void scanInbox(state,false);
+  if(previousProvider!==selectedQuestionProvider(state)&&inboxScanSource(state))void scanInbox(state,false);
   try{if(await loadInbox(state)&&sameWorkspace(state,token)){
    render();root.querySelector('[data-inbox-filters] [type="submit"]')?.focus({preventScroll:true});
   }}
@@ -303,7 +310,7 @@ export async function inboxClick(el,state,render){
   if(action==='provider'){state.inboxProvider=el.dataset.inboxProviderFilter;state.inboxStatus='waiting';state.inboxPage=0;}
   if(action==='status'){state.inboxStatus=el.dataset.inboxStatus;state.inboxPage=0;}
   if(action==='page')state.inboxPage=Math.max(0,Number(el.dataset.inboxPage)||0);
-  if(action==='provider'&&selectedQuestionProvider(state)==='koctas'&&hasKoctas(state))void scanInbox(state,false);
+  if(action==='provider'&&inboxScanSource(state))void scanInbox(state,false);
   const root=el.closest('[data-marketplace-questions]');
   const applied=await loadInbox(state);
   if(!applied||!sameWorkspace(state,token))return;

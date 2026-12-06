@@ -58,6 +58,9 @@ final class DirectMarketplaceReadClient
             'mediamarkt:finance'=>$this->mirakl('/api/seller-billing-cycles',[
                 'start_date'=>gmdate('Y-m-d\TH:i:s\Z',$from),'limit'=>100,'page_token'=>$cursor,
             ],$config,$deadline),
+            'mediamarkt:questions'=>$this->mirakl('/api/inbox/threads',[
+                'updated_since'=>gmdate('c',$from),'with_messages'=>'true','limit'=>self::PAGE_SIZE,'page_token'=>$cursor,
+            ],$config,$deadline),
             'amazontr:requests'=>$this->amazon('/orders/2026-01-01/orders',[
                 'marketplaceIds'=>self::AMAZON_TURKEY,'lastUpdatedAfter'=>gmdate('c',$from),
                 'lastUpdatedBefore'=>gmdate('c',$through),'maxResultsPerPage'=>self::PAGE_SIZE,

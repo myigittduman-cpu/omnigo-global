@@ -48,7 +48,7 @@ function healthChart(items,checkedAt){
   const cells = Object.entries(services).map(([key,title])=>{
    const status = key === 'orders' ? (item.active ? item.status : 'inactive') : item.services?.[key]?.status;
    // Direct checks require confirmed matches; legacy rows retain their transfer status.
-   const checked = item.reconciliation?.directCheck ? item.reconciliation.state==='healthy' : item.reconciliation?.state!=='issue';
+   const checked = item.reconciliation?.directCheck ? ['healthy','empty'].includes(item.reconciliation.state) : item.reconciliation?.state!=='issue';
    const healthy = Boolean(item.active) && status === 'ready' && (key !== 'orders' || checked);
    const scope = {orders:'Sipariş',questions:'Sorular',payouts:'Yaklaşan hakediş'};
    const base = status ? (scope[key] ? scope[key]+' · ' : '')+(labels[status]||'Durum bilinmiyor') : 'Durum raporlanmıyor';
@@ -73,7 +73,7 @@ function healthChart(items,checkedAt){
     symbol = failed ? '✕' : partial ? 'Kısmi okuma' : stale ? labels.stale : read.last_success ? '✓' : 'Henüz doğrulanmadı';
     hint = (failed||partial?read.error:null) || (read.last_success ? 'Son başarılı okuma · '+timestamp(read.last_success) : symbol);
    }
-   return i18nHtml`<td><small class="health-mobile-label">${i18nT(title)}</small><span title="${esc(hint)}" aria-label="${esc(hint)}" class="${symbol==='✓'?'health-result is-healthy':failed?'health-result needs-check':'health-neutral'}">${esc(symbol)}</span></td>`;
+   return i18nHtml`<td><small class="health-mobile-label">${i18nT(title)}</small><span title="${esc(hint)}" aria-label="${esc(hint)}" class="${symbol==='✓'?'health-result is-healthy':failed?'health-result needs-check':'health-neutral'}">${esc(symbol)}</span>${healthy&&key==='orders'&&item.reconciliation?.state==='empty'?i18nHtml` <span class="health-neutral">${i18nT(reconciliation)}</span>`:''}</td>`;
   }).join('');
   return i18nHtml`<tr><th scope="row">${platform(item.channel)}</th>${cells}</tr>`;
  }).join('');

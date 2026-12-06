@@ -7,7 +7,7 @@ final class InboxService
     public function __construct(private Database $db) {}
     public function enqueue(int $company,int $user,string $kind,array $payload=[],?int $thread=null,?string $requestId=null): string
     {
-        if(!in_array($kind,['scan','detail','reply'],true))throw new \LogicException('Bilinmeyen mesaj işlemi.');
+        if(!in_array($kind,['scan','detail','reply',MediaMarktInbox::JOB],true))throw new \LogicException('Bilinmeyen mesaj işlemi.');
         $id=$requestId??bin2hex(random_bytes(24));
         return $this->db->transaction(function()use($company,$user,$kind,$payload,$thread,$id){
             $this->db->one('SELECT id FROM companies WHERE id=?'.$this->db->lock(),[$company]);

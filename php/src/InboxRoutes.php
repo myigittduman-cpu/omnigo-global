@@ -36,6 +36,14 @@ final class InboxRoutes
             if(!$this->db->one("SELECT id FROM records WHERE company_id=? AND kind='integration_koctas'",[$company]))Http::fail(409,'Önce bu firmanın Koçtaş bağlantısını kurun.');
             Http::json(['jobId'=>(new InboxService($this->db))->enqueue($company,(int)$user['id'],'scan')],202);
         }
+        if($path==='/api/inbox/scan-mediamarkt'&&$method==='POST'){
+            $company=$this->security->company($user,$_GET['company']??null);
+            if(!CustomerSetupSelection::hasLive($this->db,$company,'inbox'))Http::fail(403,'Canlı soru aktarımı bu mağazada etkin değil.');
+            $connection=MediaMarktInbox::connection($this->db,$company);
+            if(!$connection)Http::fail(409,'MediaMarkt mağaza bağlantısı yapılandırılmamış.');
+            Http::json(['jobId'=>(new InboxService($this->db))->enqueue($company,(int)$user['id'],MediaMarktInbox::JOB,
+                ['connectionVersion'=>$connection['version']])],202);
+        }
         if(preg_match('#^/api/inbox/jobs/([a-f0-9]{48})/resolve$#D',$path,$match)&&$method==='POST'){
             $data=Http::body();$resolution=$data['resolution']??null;
             if(!in_array($resolution,['confirmed_sent','cancelled'],true)||($data['checkedMarketplace']??false)!==true)Http::fail(400,'Önce pazaryerindeki konuşmayı kontrol edin.');

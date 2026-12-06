@@ -7,6 +7,7 @@ final class InboxQuestionFilters
     public const PROVIDERS = [
         'hepsiburada'=>'Hepsiburada', 'koctas'=>'Koçtaş', 'pazarama'=>'Pazarama',
         'n11'=>'n11', 'idefix'=>'idefix', 'trendyol'=>'Trendyol', 'pttavm'=>'PTT AVM','ciceksepeti'=>'Çiçeksepeti',
+        'mediamarkt'=>'MediaMarkt Türkiye',
     ];
 
     public static function directSources(Database $db,int $company,?DirectMarketplaceStore $store=null):array
@@ -16,7 +17,7 @@ final class InboxQuestionFilters
             if(!$connection['selected']||$connection['hidden'])continue;
             $jobs=DirectMarketplaceTransfers::serviceJobs($connection['provider']);
             $status=match(true){
-                !isset($jobs['productQuestions'])&&!isset($jobs['orderQuestions'])=>'unsupported',
+                $connection['provider']!=='mediamarkt'&&!isset($jobs['productQuestions'])&&!isset($jobs['orderQuestions'])=>'unsupported',
                 !$connection['configured']=>'not_configured',
                 default=>'available',
             };

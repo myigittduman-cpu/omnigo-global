@@ -113,14 +113,14 @@ final class ProviderRequestGate
             $accept($this->db->one("SELECT next_run FROM inventory_metadata_jobs WHERE company_id=? AND provider='hepsiburada'",
                 [$company])['next_run']??null);
         }
-        if(($provider==='koctas'||in_array($provider,['n11','hepsiburada','pazarama'],true))
+        if(in_array($provider,['koctas','n11','hepsiburada','pazarama','mediamarkt'],true)
             && IntegrationImportSchema::tableAvailable($this->db,'inbox_jobs','company_id')){
             $scans=!class_exists(CustomerSetupSelection::class)||CustomerSetupSelection::hasLive($this->db,$company,'inbox');
             $accept($this->db->one("SELECT MIN(j.next_run) AS due FROM inbox_jobs j LEFT JOIN inbox_threads t
                 ON t.id=j.thread_id AND t.company_id=j.company_id
-                WHERE j.company_id=? AND COALESCE(t.provider,'koctas')=?
+                WHERE j.company_id=? AND (CASE WHEN j.kind=? THEN 'mediamarkt' ELSE COALESCE(t.provider,'koctas') END)=?
                     AND (j.state IN ('pending','running','verifying') OR (?='hepsiburada' AND j.kind='reply' AND j.state='unknown'))
-                    AND (j.kind<>'scan' OR ?=1)",[$company,$provider,$provider,(int)$scans])['due']??null);
+                    AND (j.kind NOT IN ('scan',?) OR ?=1)",[$company,MediaMarktInbox::JOB,$provider,$provider,MediaMarktInbox::JOB,(int)$scans])['due']??null);
         }
         if($provider==='koctas'&&(!class_exists(CustomerSetupSelection::class)
             || CustomerSetupSelection::hasLive($this->db,$company,'returns'))){

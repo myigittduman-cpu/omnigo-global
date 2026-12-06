@@ -8,7 +8,7 @@ final class DirectMarketplaceHealth
     private readonly DirectMarketplaceTransfers $queue;
     private readonly DirectMarketplaceStore $store;
 
-    public function __construct(Database $db,?DirectMarketplaceStore $store=null)
+    public function __construct(private Database $db,?DirectMarketplaceStore $store=null)
     {
         $this->store=$store??new DirectMarketplaceStore($db);
         $this->connections=new DirectMarketplaceConnections($db,$this->store);
@@ -74,7 +74,7 @@ final class DirectMarketplaceHealth
             ?$state['requests']+['checkedAt'=>$state['lastCompletedAt']]:[];
     }
 
-    private function services(array $transfer):array
+    private function services(int $company,array $transfer):array
     {
         $status=$transfer['configured']?'unverified':'not_configured';
         $unchecked=['status'=>$status];
@@ -83,6 +83,7 @@ final class DirectMarketplaceHealth
         if($transfer['provider']==='amazontr'&&$transfer['configured']){
             $questions=['status'=>'seller_panel','message'=>'Amazon müşteri yazışmaları Seller Central’da izlenir. Mesaj API’si gelen görüşmeleri listelemez.'];
         }
+        if($transfer['provider']==='mediamarkt')$questions=MediaMarktInbox::health($this->db,$company,$this->store);
         if(isset($stages['productQuestions'],$stages['orderQuestions'])){
             $checks=[$stages['productQuestions'],$stages['orderQuestions']];
             $statuses=array_column($checks,'status');
@@ -135,7 +136,7 @@ final class DirectMarketplaceHealth
                 },
                 'configured'=>$transfer['configured'],'updatesEnabled'=>$writes,'updateResult'=>$writes?($latestUpdates[$provider]??null):null,
                 'transfers'=>['orders'=>$orders,'catalog'=>$transfer['stock']],
-                'services'=>$this->services($transfer),
+                'services'=>$this->services($company,$transfer),
                 'reconciliation'=>$transfer['reconciliation'],
             ];
         }

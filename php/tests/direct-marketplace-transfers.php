@@ -207,7 +207,7 @@ try{
     ensure($flowerRequests['total']===1&&$flowerRequests['items'][0]['group']==='approved','Çiçeksepeti iptali iade olarak gösterilmemeli.');
     ensure(!DirectMarketplaceHealth::requestSnapshot($db,2,'mediamarkt'),'Talepler mağazalar arasında aktarılmamalı.');
     $questionSources=array_column(Omnigo\InboxQuestionFilters::directSources($db,1,$store),'status','key');
-    ensure($questionSources===['amazontr'=>'unsupported','ciceksepeti'=>'available','mediamarkt'=>'unsupported'],
+    ensure($questionSources===['amazontr'=>'unsupported','ciceksepeti'=>'available','mediamarkt'=>'available'],
         'Pazaryeri sorusu seçiminde her görünür bağlantı gerçek servis kapsamıyla gösterilmeli.');
     ensure(array_column(Omnigo\InboxQuestionFilters::directSources($db,2,$store),'key')===['ciceksepeti'],
         'Pazaryeri sorusu seçimi mağazaya ait bağlantılarla sınırlı olmalı.');
