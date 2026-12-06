@@ -121,6 +121,14 @@ try{
     checkCatalogEnrollment($db->transaction(fn()=>$finish(0,1,false))===[0,0,false]&&$readCursor()===null,
         'Pazarama son sayfada imleci temizler ve turu tamamlar.');
     checkCatalogEnrollment(catalogEnrollmentPrivateState($db)===$privateBefore,'Pazarama sayfalaması bağlantı ve profil kayıtlarına yazmaz.');
+    $db->run("UPDATE inventory_catalog_progress SET state='running',started_at=?,pages_done=10,items_done=900 WHERE company_id=4000 AND provider='pazarama'",[time()-600]);
+    $db->run("UPDATE inventory_catalog_jobs SET page_no=2,partition_no=1,provider_cursor='old' WHERE company_id=4000 AND provider='pazarama'");
+    $restarted=(new InventoryProgress($db))->claim(4000,'pazarama');
+    checkCatalogEnrollment((int)$restarted['page_no']===0&&(int)$restarted['partition_no']===0&&$restarted['provider_cursor']===null,
+        'Anahtar yenilenirse eski Pazarama turu yeni bağlantıyla devam etmemeli.');
+    $freshRun=$db->one("SELECT pages_done,items_done,started_at FROM inventory_catalog_progress WHERE company_id=4000 AND provider='pazarama'");
+    checkCatalogEnrollment((int)$freshRun['pages_done']===0&&(int)$freshRun['items_done']===0&&(int)$freshRun['started_at']>=time()-5,
+        'Yeni Pazarama turu ilerleme kanıtını sıfırdan oluşturmalı.');
 }finally{if(is_file($key))unlink($key);}
 
 // Historical n11 reports gain the current derived catalog view without reopening runs or notices.
