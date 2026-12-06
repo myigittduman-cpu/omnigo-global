@@ -74,9 +74,17 @@ final class PaymentCalendar
             if(count($items)>5000)Http::fail(422,'Bu dönem çok fazla hakediş içeriyor. Daha kısa bir tarih aralığı seçin.');
         }
         usort($items,fn($a,$b)=>strcmp($a['calendarDate'],$b['calendarDate'])?:($a['id']<=>$b['id']));
+        $marketplacePaidOrders=null;
+        if(in_array('Trendyol',$allowed,true)&&in_array($channel,['all','Trendyol'],true)){
+            $published=TrendyolPaymentOrderSync::latest($this->db,$company);
+            if($published){
+                $orders=array_filter($published['items'],static fn(array $row):bool=>$row['expectedDate']>=$from&&$row['expectedDate']<=$to);
+                $marketplacePaidOrders=['checkedAt'=>$published['checkedAt'],'items'=>array_values($orders)];
+            }
+        }
         // Keep empty compatibility fields for older clients; imported records stay in storage.
         return [...compact('from','to','channel','summary','items','undatedItems','undatedCents','legacyItems','earningsItems','missingPaymentChannels'),
             ...($forecast===null?[]:['upcoming'=>$forecast]), ...($periodView?['periodView'=>true]:[]),
-            'marketplaces'=>array_values(array_unique($allowed)),'archivedItems'=>[],'archivedCount'=>0];
+            'marketplaces'=>array_values(array_unique($allowed)),'archivedItems'=>[],'archivedCount'=>0,'marketplacePaidOrders'=>$marketplacePaidOrders];
     }
 }

@@ -18,6 +18,7 @@ $queue = new \Omnigo\SyncQueue($db,['Trendyol'=>new \Omnigo\TrendyolSyncAdapter(
 
 $end = time()+45;
 try {
+    \Omnigo\DirectMarketplaceTransfers::scheduleAmazonCancellations($db);
     $directJobs=\Omnigo\DirectMarketplaceTransfers::jobNames();
     if($db->one('SELECT id FROM jobs WHERE next_run<=? AND provider IN ('.implode(',',array_fill(0,count($directJobs),'?')).') LIMIT 1',[time(),...$directJobs])){
         try{
@@ -44,7 +45,7 @@ try {
     while(time()<$pushEnd && $push->runOne()) {}
     while (time()<$end && $mail->runOne()) {}
     $backgroundProviders=is_file(dirname(__DIR__).'/storage/order-workers.enabled')&&\Omnigo\RecentOrderSchema::available($db)?['Trendyol','n11 Sorular','idefix Sorular','Pazarama Sorular',$hepsiburadaQuestions,$trendyolQuestions]:null;
-    $financeJobs=[\Omnigo\PazaramaCommissionAdapter::JOB,...array_values(\Omnigo\UpcomingPayoutAdapter::JOBS)];
+    $financeJobs=[\Omnigo\PazaramaCommissionAdapter::JOB,\Omnigo\TrendyolPaymentOrderSync::JOB,...array_values(\Omnigo\UpcomingPayoutAdapter::JOBS)];
     while (time()<$end && $queue->runOne(null,$backgroundProviders,$end,[...$financeJobs,\Omnigo\TrendyolClaimAdapter::JOB,...$directJobs])) {}
     try {
         $commissionJob=\Omnigo\PazaramaCommissionAdapter::JOB;
@@ -54,6 +55,8 @@ try {
     } catch (\Throwable $error) { error_log('Omnigo komisyon kuyruğu: '.get_class($error)); }
     try { \Omnigo\UpcomingPayoutAdapter::run($db,$vault,time()+12); }
     catch (\Throwable $error) { error_log('Omnigo yaklaşan hakediş kuyruğu: '.get_class($error)); }
+    try { \Omnigo\TrendyolPaymentOrderSync::run($db,$vault,time()+12); }
+    catch (\Throwable $error) { error_log('Omnigo Trendyol ödeme emri kuyruğu: '.get_class($error)); }
     try { \Omnigo\UpcomingPayoutReviewService::run($db); }
     catch (\Throwable $error) { error_log('Omnigo hakediş değişikliği kontrolü: '.get_class($error)); }
     try { (new \Omnigo\InboxHepsiburadaReplyVerification($db))->pollDue($vault,time()+8); }

@@ -12,7 +12,7 @@ function copyCell(value,label,fallback='—'){
   label:i18nT(label)+' '+i18nT('Kopyala'),data:{'return-copy':value},
  }));
 }
-export const returnProviders={hepsiburada:'Hepsiburada',n11:'n11',idefix:'idefix',pazarama:'Pazarama',koctas:'Koçtaş',pttavm:'PTT AVM',trendyol:'Trendyol',ciceksepeti:'Çiçeksepeti',mediamarkt:'MediaMarkt Türkiye'};
+export const returnProviders={hepsiburada:'Hepsiburada',n11:'n11',idefix:'idefix',pazarama:'Pazarama',koctas:'Koçtaş',pttavm:'PTT AVM',trendyol:'Trendyol',ciceksepeti:'Çiçeksepeti',mediamarkt:'MediaMarkt Türkiye',amazontr:'Amazon Türkiye'};
 export const returnStatuses=localizedLabels({all:'Tüm durumlar',pending:'Bekleyen talepler',approved:'Onaylananlar',refunded:'Geri ödemesi tamamlananlar',rejected:'Reddedilenler',cancelled:'İptal edilen talepler',unknown:'Kontrol gerekenler'});
 const time=(value,dateOnly=false)=>value&&Number.isFinite(Date.parse(value))?new Date(value).toLocaleString(currentLocale(),{timeZone:'Europe/Istanbul',dateStyle:'short',...(dateOnly?{}:{timeStyle:'short'})}):i18nT('Bildirilmedi');
 function requestTime(row){
@@ -25,7 +25,13 @@ const operationalSource=source=>source.coverage==='order_status_returns'&&source
 function sourceCard(source,cancellations){
  const labels={ready:i18nT('Son tarama tamamlandı'),partial:i18nT('Kısmi kapsam'),waiting:i18nT('İlk tam tarama bekleniyor'),stale:i18nT('Güncellik doğrulanamadı'),unavailable:i18nT('Veri bağlantısı yok')};
  const orderStatusDescription=cancellations?'İade ve göndericiye dönüş durumları sipariş kayıtlarından izlenir. İptal ve teslim edilemedi durumları ilgili listelere uygulanır.':'İade ve göndericiye dönüş durumları sipariş kayıtlarından izlenir.';
- return i18nHtml`<article class="return-source ${source.state==='ready'||operationalSource(source)?'':'return-source-warning'}"><strong>${esc(source.provider)}</strong><span>${esc(operationalSource(source)?i18nT('Sipariş durumları izleniyor'):labels[source.state]||i18nT('Kontrol gerekiyor'))}</span><details class="return-source-details"><summary>Aktarım ayrıntıları</summary><small>${source.coverage==='order_status_returns'?i18nT(orderStatusDescription):source.coverage==='completed_only'?i18nT('Yalnız siparişlere işlenmiş onaylı iadeler görünür. Bekleyen iade talepleri henüz bu bağlantıdan alınmıyor.'):source.coverage==='order_line_returns'?i18nT('Sipariş satırlarının bekleyen, onaylanan, reddedilen ve tamamlanan iade durumları. Kaynak ayrı talep tarihi veya tutarı bildirmiyor.'):i18nT('İade talep ve durum kayıtları.')}</small><small>Son başarılı aktarım: ${esc(time(source.lastSuccessAt))}</small>${source.from?i18nHtml`<small>Tarama başlangıcı: ${esc(time(source.from))}</small>`:''}</details></article>`;
+ const coverage={
+  order_status_returns:orderStatusDescription,
+  completed_only:'Yalnız siparişlere işlenmiş onaylı iadeler görünür. Bekleyen iade talepleri henüz bu bağlantıdan alınmıyor.',
+  order_line_returns:'Sipariş satırlarının bekleyen, onaylanan, reddedilen ve tamamlanan iade durumları. Kaynak ayrı talep tarihi veya tutarı bildirmiyor.',
+  cancellations_only:'Amazon siparişlerinden iptal kayıtları okunur. İade talepleri ayrı kaynaktandır.',
+ };
+ return i18nHtml`<article class="return-source ${source.state==='ready'||operationalSource(source)?'':'return-source-warning'}"><strong>${esc(source.provider)}</strong><span>${esc(operationalSource(source)?i18nT('Sipariş durumları izleniyor'):labels[source.state]||i18nT('Kontrol gerekiyor'))}</span><details class="return-source-details"><summary>Aktarım ayrıntıları</summary><small>${i18nT(coverage[source.coverage]??'İade talep ve durum kayıtları.')}</small><small>Son başarılı aktarım: ${esc(time(source.lastSuccessAt))}</small>${source.from?i18nHtml`<small>Tarama başlangıcı: ${esc(time(source.from))}</small>`:''}</details></article>`;
 }
 export function returnsView(model){
  const data=model.data,disabled=model.loading?'disabled':'';

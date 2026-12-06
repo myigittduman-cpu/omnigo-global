@@ -1,7 +1,7 @@
 import {loadingState} from './content-state.js';
 import {paymentRangeGrid} from './payment-range-grid.js';
 import {html as i18nHtml} from './i18n.js';
-import {money} from './ui.js';
+import {esc,money,platform} from './ui.js';
 import {paymentRecords} from './payment-records.js';
 import {paymentCalendarEvents} from './payment-calendar-events.js';
 import {paymentSummaryCards} from './payment-summary-cards.js';
@@ -10,6 +10,16 @@ import {upcomingPayments} from './upcoming-payments.js';
 import {currentPaymentForecast} from './upcoming-payment-model.js';
 import {payoutSourceWarning} from './payout-source-warning.js';
 export {paymentLabel} from './payment-records.js';
+function marketplacePaidOrders(data){
+ if(!data?.items?.length)return '';
+ const days=new Map();
+ for(const row of data.items)days.set(row.expectedDate,(days.get(row.expectedDate)||0)+row.netCents);
+ return i18nHtml`<section class="report-panel"><div class="report-section-title"><h2>Pazaryeri ödeme emirleri</h2></div>
+ <p class="report-note">Trendyol’un ödendi olarak bildirdiği tutarlar. Banka tahsilatı ayrıca doğrulanır.</p>
+ <div class="table-wrap"><table><thead><tr><th>Pazaryeri</th><th>Ödeme tarihi</th><th>Tutar</th></tr></thead><tbody>
+ ${[...days].sort(([a],[b])=>b.localeCompare(a)).map(([day,cents])=>i18nHtml`<tr><th scope="row">${platform('Trendyol')}</th><td><time datetime="${esc(day)}">${esc(day.split('-').reverse().join('.'))}</time></td><td>${money(cents)}</td></tr>`).join('')}
+ </tbody></table></div></section>`;
+}
 export function calendarShell(admin=false,marketplaces=[],company=null,showForecast=admin){
  return i18nHtml`<section class="reporting" data-reporting="payments">
   ${showForecast?upcomingPayments(undefined,'all',marketplaces,company,'',{canManage:admin,canExport:showForecast}):''}
@@ -24,6 +34,7 @@ export function paymentCalendar(report,selected='',admin=false,company=null,upco
  const forecast=currentPaymentForecast(report,upcomingPeriod,exportSelection?.selectedMonths);
  return i18nHtml`${forecast?upcomingPayments(report.upcoming,report.channel,report.marketplaces,company,upcomingPeriod,{...exportSelection,canManage:admin,model:forecast}):''}
  ${paymentSummaryCards(report.summary,forecast)}
+ ${marketplacePaidOrders(report.marketplacePaidOrders)}
  <section class="report-panel payment-calendar-panel">
   <div class="report-section-title"><h2>Hakediş takvimi</h2><div class="payment-calendar-actions">${paymentMarketplaceFilter(report)}${admin?i18nHtml('<button class="btn" type="button" data-calendar-payment-selection>Takvim kayıtlarını yönet</button>'):''}</div></div>
   <p class="report-note">Ödeme kaydını görmek için takvimde bir gün seçin.</p>

@@ -80,6 +80,9 @@ final class DirectMarketplaceHealth
         $unchecked=['status'=>$status];
         $stages=$transfer['serviceStages'];
         $questions=$unchecked;
+        if($transfer['provider']==='amazontr'&&$transfer['configured']){
+            $questions=['status'=>'seller_panel','message'=>'Amazon müşteri yazışmaları Seller Central’da izlenir. Mesaj API’si gelen görüşmeleri listelemez.'];
+        }
         if(isset($stages['productQuestions'],$stages['orderQuestions'])){
             $checks=[$stages['productQuestions'],$stages['orderQuestions']];
             $statuses=array_column($checks,'status');
@@ -87,13 +90,19 @@ final class DirectMarketplaceHealth
                 if(in_array($candidate,$statuses,true)){$questions=['status'=>$candidate];break;}
             }
         }
+        $requests=$stages['requests']??$unchecked;
+        if(isset($stages['requests'])&&$transfer['provider']==='mediamarkt'){
+            $requests['message']='Bu bağlantı iade taleplerini okur.';
+        }
+        if(isset($stages['requests'])&&$transfer['provider']==='amazontr'){
+            if($requests['status']==='ready')$requests['status']='probe';
+            $requests['message']='Sipariş iptalleri okunur. Amazon iade talepleri bu okumaya dahil değildir.';
+        }
         return [
             'catalog'=>$transfer['stock'],
             'questions'=>$questions,
             'payouts'=>['status'=>'manual'],
-            'requests'=>isset($stages['requests'])&&$transfer['provider']==='mediamarkt'
-                ? $stages['requests']+['message'=>'Bu bağlantı iade taleplerini okur.']
-                : ($stages['requests']??$unchecked),
+            'requests'=>$requests,
         ];
     }
 

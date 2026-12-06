@@ -49,6 +49,7 @@ final class ReturnRequestMapper
     public static function status(string $provider,string $status): array
     {
         $maps=[
+            'amazontr'=>['requested'=>['pending','İptal talebi alındı'],'executed'=>['cancelled','İptal gerçekleşti']],
             'ciceksepeti'=>[
                 'İade Süreci Başladı'=>['pending','İade süreci başladı'],
                 'İade Kargoda'=>['pending','İade kargoda'],'İade Tedarikçide'=>['pending','İade tedarikçide'],

@@ -166,9 +166,9 @@ check(!in_array($date,array_column(array_filter($calendar->report($admin,$connec
     fn($row)=>$row['channel']==='Hepsiburada'),'date'),true), 'Manuel kayıt silinince gizlenen otomatik satır geri dönmemeli.');
 check(array_column($calendar->report($admin,$pending,$from,$to,'all',true,true)['upcoming']['periodItems'],'amountCents')===[$payout['expectedCents']], 'Bir mağazanın düzenlemesi diğer mağazayı etkilememeli.');
 $health = new MarketplaceServiceHealth($db);
-check($health->channel($connected,'trendyol',[],[],true,true)['payouts']['status'] === 'manual', 'Bağlantı kontrolü yaklaşan hakedişi manuel göstermeli.');
+check($health->channel($connected,'trendyol',[],[],true,true)['payouts']['status'] === 'missing_queue', 'Ödeme emri kuyruğu kurulmadan API okuması doğrulanmış görünmemeli.');
 check($health->channel($connected,'trendyol',[],[],true,true)['payouts']['coverage'] === 'paid_orders_only', 'Gerçekleşen ödeme kapsamı korunmalı.');
-check($health->channel($disabled,'trendyol',[],[],true,true)['payouts']['status'] === 'probe', 'İsteğe bağlı manuel kapsam açılmadıkça mevcut bilgi görünmeli.');
+check($health->channel($disabled,'trendyol',[],[],true,true)['payouts']['status'] === 'missing_queue', 'Manuel ödeme tercihi ödeme emri kuyruğunun sonucunu değiştirmemeli.');
 
 $marketplaces = new CustomerMarketplaces($db);
 $marketRow = array_column($marketplaces->listing($connected),null,'provider')['trendyol'];

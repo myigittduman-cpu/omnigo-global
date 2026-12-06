@@ -39,7 +39,17 @@ try{
         $transfer->start(1,$provider,2,$actor);
     }
     $jobs=array_column($db->all('SELECT provider FROM jobs WHERE company_id=1'),'provider');
-    ensure(count($jobs)===12&&count(array_unique($jobs))===12,'Her uygun okuma görevi yalnız bir kez sıraya girmeli.');
+    ensure(count($jobs)===13&&count(array_unique($jobs))===13,'Her uygun okuma görevi yalnız bir kez sıraya girmeli.');
+    $cancel=\Omnigo\DirectMarketplaceServicePage::parse('amazontr','requests',['orders'=>[[
+        'orderId'=>'100-1234567-1234567','salesChannel'=>['marketplaceId'=>DirectMarketplaceReadClient::AMAZON_TURKEY],
+        'orderItems'=>[
+            ['orderItemId'=>'10','cancellation'=>['cancellationRequest'=>['requester'=>'BUYER']]],
+            ['orderItemId'=>'11','cancellation'=>['cancellationExecution'=>['cancelledBy'=>'MERCHANT']]],
+            ['orderItemId'=>'12'],
+        ],
+    ]]],0);
+    ensure(array_column($cancel['items'],'status')===['requested','executed'],'Amazon yalnız kaynakta bulunan iptal kayıtlarını alır.');
+    ensure(array_column($cancel['items'],'kind')===['cancellation','cancellation'],'Amazon iptali iade kaydına dönüştürülmemeli.');
     $settings->saveStore(2,'ciceksepeti',['action'=>'add','storeName'=>'Test B','version'=>0],$actor);
     $sandbox=$settings->saveAndSchedule(2,'ciceksepeti',array_replace($config['ciceksepeti'],['environment'=>'sandbox'])+['version'=>1],$actor);
     ensure($sandbox['configured']&&$sandbox['transfer']['orders']['state']==='idle','Test anahtarı kaydedilirken canlı okuma başlamamalı.');
@@ -216,7 +226,8 @@ try{
     ensure($cards['Çiçeksepeti']['reconciliation']['state']==='healthy'&&$cards['MediaMarkt Türkiye']['reconciliation']['state']==='issue',
         'Bağlantı kontrolü ayrı mutabakat sonucunu göstermeli.');
     ensure($cards['Çiçeksepeti']['services']['questions']['status']==='ready','Sorular ancak her iki okuma tamamlandığında sağlıklı görünmeli.');
-    ensure($cards['Amazon Türkiye']['services']['questions']['status']==='unverified','Doğrulanmayan servis sağlıklı görünmemeli.');
+    ensure($cards['Amazon Türkiye']['services']['questions']['status']==='seller_panel','Amazon gelen mesajlar için Satıcı Merkezi kapsamı göstermeli.');
+    ensure($cards['Amazon Türkiye']['services']['requests']['status']!=='ready','Amazon iptal okuması iade aktarımını doğrulamamalı.');
     ensure($cards['MediaMarkt Türkiye']['services']['payouts']['status']==='manual','API sonucu olmadan hakediş teyidi gösterilmemeli.');
     $settings->changeVisibilityOrConnection(1,'ciceksepeti',['action'=>'hide','version'=>2],$actor);
     ensure(!in_array('Çiçeksepeti',array_column($health->cards(1,'Test A'),'channel'),true),'Gizlenen bağlantı kartı görünmemeli.');

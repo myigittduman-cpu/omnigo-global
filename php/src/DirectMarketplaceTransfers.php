@@ -17,6 +17,7 @@ final class DirectMarketplaceTransfers
     public static function serviceJobs(string $provider):array
     {
         return match($provider){
+            'amazontr'=>['requests'=>'Amazon Türkiye İptal Talepleri'],
             'ciceksepeti'=>['productQuestions'=>'Çiçeksepeti Ürün Soruları','orderQuestions'=>'Çiçeksepeti Sipariş Soruları','requests'=>'Çiçeksepeti İade Talepleri','reconciliation'=>'Çiçeksepeti Sipariş Mutabakatı'],
             'mediamarkt'=>['requests'=>'MediaMarkt Türkiye İade Talepleri','reconciliation'=>'MediaMarkt Türkiye Sipariş Mutabakatı'],
             default=>[],
@@ -45,6 +46,16 @@ final class DirectMarketplaceTransfers
             foreach(self::allJobs($provider) as $type=>$job)$result[$job]=new DirectMarketplaceSyncAdapter($db,$store,$provider,$type);
         }
         return $result;
+    }
+
+    public static function scheduleAmazonCancellations(Database $db): void
+    {
+        $job=self::serviceJobs('amazontr')['requests'];
+        foreach($db->all('SELECT j.company_id FROM jobs j LEFT JOIN jobs a ON a.company_id=j.company_id AND a.provider=? WHERE j.provider=? AND a.id IS NULL',
+            [$job,self::jobs('amazontr')['orders']]) as $row){
+            $company=(int)$row['company_id'];
+            if(CustomerSetupSelection::jobEnabled($db,$company,$job))(new SyncQueue($db))->enqueue($company,$job);
+        }
     }
 
     public function start(int $company,string $provider,int $expected,array $actor): array

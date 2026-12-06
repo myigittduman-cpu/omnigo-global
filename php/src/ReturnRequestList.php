@@ -4,7 +4,7 @@ namespace Omnigo;
 
 final class ReturnRequestList
 {
-    public const PROVIDERS=['hepsiburada'=>'Hepsiburada','n11'=>'n11','idefix'=>'idefix','pazarama'=>'Pazarama','koctas'=>'Koçtaş','pttavm'=>'PTT AVM','trendyol'=>'Trendyol','ciceksepeti'=>'Çiçeksepeti','mediamarkt'=>'MediaMarkt Türkiye'];
+    public const PROVIDERS=['hepsiburada'=>'Hepsiburada','n11'=>'n11','idefix'=>'idefix','pazarama'=>'Pazarama','koctas'=>'Koçtaş','pttavm'=>'PTT AVM','trendyol'=>'Trendyol','ciceksepeti'=>'Çiçeksepeti','mediamarkt'=>'MediaMarkt Türkiye','amazontr'=>'Amazon Türkiye'];
     public function __construct(private Database $db,private ?OrderDetails $details=null,private ?DeliveryCipher $deliveryCipher=null){}
     public function listing(array $user,int $company,array $query,bool $all=false,bool $includeCancellations=false): array
     {
@@ -32,7 +32,8 @@ final class ReturnRequestList
                 if(!$snapshot)continue;
                 $last=$snapshot['checkedAt'];
                 $sources[]=['provider'=>$label,'key'=>$key,'lastSuccessAt'=>$last,'from'=>$snapshot['from'],'through'=>$snapshot['through'],
-                    'coverage'=>'claims','state'=>time()-strtotime($last)>1800?'stale':'ready'];
+                    'coverage'=>$key==='amazontr'?'cancellations_only':'claims',
+                    'state'=>time()-strtotime($last)>($key==='amazontr'?7200:1800)?'stale':'ready'];
                 foreach((new ReturnRequestEnrichment($this->db,$this->details))->apply($company,$key,$snapshot['items']) as $item){
                     $kind=$item['kind'];
                     if(($kind==='return'&&!$includeReturns)||($kind==='cancellation'&&!$includeCancellations)||($type!=='all'&&$type!==$kind))continue;

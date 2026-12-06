@@ -81,6 +81,7 @@ final class CustomerSetupSelection
         $page=match(true){
             str_ends_with($job,' Sorular')=>'inbox',
             in_array($job,UpcomingPayoutAdapter::JOBS,true)=>'payments',
+            $job===TrendyolPaymentOrderSync::JOB=>'payments',
             $job===TrendyolClaimAdapter::JOB=>'returns',
             default=>null,
         };

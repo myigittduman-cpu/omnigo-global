@@ -79,7 +79,7 @@ final class DirectMarketplaceSyncAdapter implements ScheduledReadAdapter
                 unset($state['catalogStartedAt']);
             }
         }else{
-            $state['through']??=time();
+            $state['through']??=$this->provider==='amazontr'?time()-180:time();
             $state['from']??=$state['through']-28*86400;
             $raw=$client->service($this->provider,$this->type,$config,$state['from'],$state['through'],$page,$cursor,$deadline);
             $batch=DirectMarketplaceServicePage::parse($this->provider,$this->type,$raw,$page);
@@ -90,19 +90,20 @@ final class DirectMarketplaceSyncAdapter implements ScheduledReadAdapter
                 if($next===null){
                     $state['requests']=['items'=>array_values($state['draft']),'from'=>gmdate('c',$state['from']),'through'=>gmdate('c',$state['through'])];
                     unset($state['draft']);
+                    if($this->provider==='amazontr')$this->delay=3600;
                 }
             }
         }
         if($next!==null){
             if($page>=10000||($cursor!==null&&$cursor===$next))throw new SyncFailure(422);
-            $fingerprint=hash('sha256',json_encode(array_map(static fn($item)=>$item['id']??[
+            $fingerprint=hash('sha256',json_encode($batch['pageKeys']??array_map(static fn($item)=>$item['id']??[
                 $item['externalId'],array_column($item['products'],'lineId'),
             ],$batch['items']),JSON_THROW_ON_ERROR));
             if($page>0&&hash_equals($state['fingerprint']??'',$fingerprint))throw new SyncFailure(422);
             $state['fingerprint']=$fingerprint;
             $state['page']=$page+1;$state['cursor']=is_string($next)?$next:null;
             $this->delay=match($this->provider.':'.$this->type){
-                'amazontr:orders'=>185,
+                'amazontr:orders','amazontr:requests'=>185,
                 'mediamarkt:requests'=>300,
                 default=>60,
             };

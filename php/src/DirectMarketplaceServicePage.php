@@ -8,6 +8,7 @@ final class DirectMarketplaceServicePage
     public static function parse(string $provider,string $type,array $raw,int $page):array
     {
         if($type==='requests'){
+            if($provider==='amazontr')return self::amazonCancellations($raw);
             $rows=self::rows($raw,$provider==='ciceksepeti'?'orderItemList':'data');
             $next=$provider==='ciceksepeti'?(count($rows)===DirectMarketplaceReadClient::PAGE_SIZE?$page+1:null):($raw['next_page_token']??null);
             if($provider==='mediamarkt'&&$next!==null&&(!is_string($next)||$next===''||strlen($next)>8192))throw new SyncFailure(422);
@@ -18,6 +19,36 @@ final class DirectMarketplaceServicePage
         if(!is_bool($raw['hasNextPage']??null)||($raw['hasNextPage']&&!$rows))throw new SyncFailure(422);
         $map=$type==='productQuestions'?self::flowerQuestion(...):self::flowerChat(...);
         return ['items'=>array_values(array_filter(array_map($map,$rows))),'next'=>$raw['hasNextPage']?$page+1:null];
+    }
+
+    private static function amazonCancellations(array $raw): array
+    {
+        $items=[];$orderIds=[];
+        $next=$raw['pagination']['nextToken']??null;
+        if($next!==null&&(!is_string($next)||trim($next)===''||strlen($next)>4096))throw new SyncFailure(422);
+        $orders=self::rows($raw,'orders');
+        if($next!==null&&!$orders)throw new SyncFailure(422);
+        foreach($orders as $order){
+            if(($order['salesChannel']['marketplaceId']??null)!==DirectMarketplaceReadClient::AMAZON_TURKEY)throw new SyncFailure(422);
+            $orderId=self::identity($order['orderId']??null);
+            $orderIds[]=$orderId;
+            foreach(self::rows($order,'orderItems') as $line){
+                $cancel=$line['cancellation']??[];
+                $request=$cancel['cancellationRequest']??[];
+                $execution=$cancel['cancellationExecution']??[];
+                $executed=!empty($execution['cancelledBy']);
+                if(!$executed&&empty($request['requester']))continue;
+                $lineId=self::identity($line['orderItemId']??null);
+                $sku=ReturnRequestMapper::text($line['product']['sellerSku']??null);
+                $items[]=['id'=>$orderId.':'.$lineId,'orderNumber'=>$orderId,'lineId'=>$lineId,
+                    'kind'=>'cancellation','status'=>$executed?'executed':'requested',
+                    'createdAt'=>null,'updatedAt'=>ReturnRequestMapper::date($order['lastUpdatedTime']??null),
+                    'amountCents'=>null,'quantity'=>null,'skus'=>$sku!==''?[$sku]:[],
+                    'product'=>ReturnRequestMapper::text($line['product']['title']??null,500),
+                    'reason'=>ReturnRequestMapper::text($execution['cancelReason']??$request['cancelReason']??null,300)];
+            }
+        }
+        return ['items'=>$items,'next'=>$next,'pageKeys'=>$orderIds];
     }
 
     private static function rows(array $raw,string $key):array

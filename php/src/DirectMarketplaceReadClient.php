@@ -51,6 +51,11 @@ final class DirectMarketplaceReadClient
     public function service(string $provider,string $type,array $config,int $from,int $through,int $page,?string $cursor,int $deadline):array
     {
         return match($provider.':'.$type){
+            'amazontr:requests'=>$this->amazon('/orders/2026-01-01/orders',[
+                'marketplaceIds'=>self::AMAZON_TURKEY,'lastUpdatedAfter'=>gmdate('c',$from),
+                'lastUpdatedBefore'=>gmdate('c',$through),'maxResultsPerPage'=>self::PAGE_SIZE,
+                'includedData'=>'CANCELLATION','paginationToken'=>$cursor,
+            ],$config,$deadline),
             'ciceksepeti:productQuestions'=>$this->flowers('/sellerquestions',[
                 'CreateStartDate'=>self::flowerDay($from),'CreateEndDate'=>self::flowerDay($through),'Page'=>$page+1,
             ],$config,$deadline),

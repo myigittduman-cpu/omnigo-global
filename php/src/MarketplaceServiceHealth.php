@@ -27,8 +27,11 @@ final class MarketplaceServiceHealth
         if(isset(UpcomingPayoutAdapter::JOBS[$provider])||isset(UpcomingPayoutSource::PANEL_CHANNELS[$provider])){
             $sources['payouts']=$this->payout($company,$provider,$jobs,$configured,$active);
         }elseif($provider==='trendyol'&&$configured&&$active){
-            $manual=CustomerSetupSelection::hasManual($this->db,$company,'payoutEstimates');
-            $sources['payouts']=[...$this->manual(true),'status'=>$manual?'manual':'probe','coverage'=>'paid_orders_only'];
+            $published=TrendyolPaymentOrderSync::latest($this->db,$company);
+            $status=$this->status($jobs[TrendyolPaymentOrderSync::JOB]??null,$published['checkedAt']??null,true,true,7200,false);
+            if($status['status']==='ready')$status['status']='probe';
+            $sources['payouts']=[...$status,'coverage'=>'paid_orders_only',
+                'message'=>$status['message']??'Trendyol’un ödendi durumundaki ödeme emirleri okunur.'];
         }
         if(isset(ReturnRequestList::PROVIDERS[$provider])){
             $sources['requests']=$this->requests($company,$provider,$sync,$jobs,$configured,$active);
