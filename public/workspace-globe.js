@@ -56,26 +56,24 @@ export function createWorkspaceGlobe(canvas){
       edge:Math.round(255*clamp((1-Math.hypot(u,v))*55))
     });
   }
-  const upperSurface=new Path2D();
-  upperSurface.moveTo(154,128);
-  upperSurface.bezierCurveTo(144,105,153,74,173,51);
-  upperSurface.bezierCurveTo(201,20,235,7,261,13);
-  upperSurface.bezierCurveTo(276,15,285,19,293,26);
-  upperSurface.lineTo(299,39);
-  upperSurface.lineTo(297,46);
-  upperSurface.bezierCurveTo(279,70,257,87,240,99);
-  upperSurface.bezierCurveTo(214,118,183,127,154,128);
-  upperSurface.closePath();
-  const lowerSurface=new Path2D();
-  lowerSurface.moveTo(171,157);
-  lowerSurface.bezierCurveTo(231,144,286,101,325,67);
-  lowerSurface.lineTo(339,106);
-  lowerSurface.lineTo(288,116);
-  lowerSurface.lineTo(273,137);
-  lowerSurface.lineTo(294,140);
-  lowerSurface.lineTo(261,193);
-  lowerSurface.lineTo(172,192);
-  lowerSurface.closePath();
+
+  // Yollar, 1672 × 941 kaynak logodaki iç çemberi ve sabit altın okun kenarlarını izler.
+  const surface = new Path2D(
+    'M574 466 C555 429 545 386 546 344 C548 263 590 182 655 128 ' +
+    'C706 85 772 62 838 62 C921 59 999 91 1055 129 ' +
+    'C1026 164 984 207 937 248 C876 302 805 355 740 392 ' +
+    'C680 428 624 455 574 466 Z ' +
+    'M616 540 C708 524 807 482 892 425 C979 367 1055 294 1118 215 ' +
+    'C1135 245 1144 282 1148 315 C1139 333 1094 342 1031 345 ' +
+    'L944 425 Q940 430 948 431 L1065 423 ' +
+    'C1042 482 1008 534 969 577 C935 613 897 637 854 650 ' +
+    'C759 657 678 623 616 540 Z ' +
+    'M1149 331 C1158 437 1106 548 1023 599 ' +
+    'C1054 550 1079 485 1093 403 Q1093 398 1086 399 ' +
+    'L972 415 L1031 351 C1093 351 1131 343 1149 331 Z'
+  );
+  // Tek küre, çizilen kenara kadar kesintisiz dolgu sağlar.
+  const sphere = {x:847, y:356, rx:308, ry:302};
 
   function paint(angle){
     for(const {index,longitude,latitude,ocean,land,grid,edge} of field){
@@ -93,13 +91,12 @@ export function createWorkspaceGlobe(canvas){
     }
     context.putImageData(image,0,0);
     output.clearRect(0,0,480,270);
-    output.save();output.clip(upperSurface);
-    output.drawImage(globe,143,5,202,194);
-    output.restore();
-    output.save();output.clip(lowerSurface);
-    output.drawImage(globe,157,15);
-    output.restore();
 
+    output.save();
+    output.scale(480/1672,270/941);
+    output.clip(surface);
+    output.drawImage(globe,sphere.x-sphere.rx,sphere.y-sphere.ry,sphere.rx*2,sphere.ry*2);
+    output.restore();
   }
   return paint;
 }

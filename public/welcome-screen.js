@@ -1,7 +1,10 @@
 /* One welcome per document launch. It never runs again during page/dialog navigation. */
 document.documentElement.dataset.theme||='classic-navy';
 (()=>{
- const welcome=document.getElementById('omnigoWelcome'),app=document.getElementById('app');if(!welcome||!app)return;
+ const welcome=document.getElementById('omnigoWelcome'),app=document.getElementById('app');
+ if(!app)return;
+ void import('./entry-logo-motion.js').then(({bindEntryLogoMotion})=>bindEntryLogoMotion(app)).catch(()=>{});
+ if(!welcome)return;
  // Android's first native frame already owns the five-second welcome; its secure bridge arrives later.
  if(window.__OMNIGO_NATIVE_WELCOME__||/\bOmnigoAndroid\/\d/.test(navigator.userAgent)){welcome.remove();return;}
  const fill=welcome.querySelector('.omnigo-welcome-progress>span');

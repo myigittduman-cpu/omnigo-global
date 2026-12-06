@@ -5,7 +5,25 @@ body .portal-login-layout{display:grid;grid-template-columns:minmax(0,1fr) minma
 body .portal-login-layout .portal-login-story{position:relative;overflow:hidden;isolation:isolate;background:transparent;border:0}
 body .portal-login-layout .admin-login-panel{align-content:center;padding:28px 24px;min-height:0}
 body .portal-login-layout .admin-login-heading{text-align:center}
-body .portal-login-layout .admin-login-heading .portal-login-emblem{display:block;width:76px;height:76px;object-fit:contain;margin:0 auto 14px}
+.portal-login-layout .admin-login-heading:has(>.portal-login-emblem){position:relative}
+.portal-login-layout .admin-login-heading:has(>.portal-login-emblem)::before{
+ content:'';position:absolute;pointer-events:none;top:-7px;left:50%;margin-left:-45px;
+ width:90px;height:90px;border-radius:50%;
+ background:conic-gradient(transparent 0 58%,#c7aa7260 70%,#efd198 84%,transparent 96%);
+ mask:radial-gradient(circle closest-side,transparent calc(100% - 1.6px),#000 calc(100% - 1px),transparent);
+ animation:login-orbit 16s linear infinite;
+}
+.entry-logo-globe{
+ position:absolute;top:50%;left:0;width:100%;height:auto;display:block;z-index:1;
+ transform:translateY(-50%);pointer-events:none;
+}
+.entry-logo-globe[hidden]{display:none}
+@media(prefers-reduced-motion:reduce),(forced-colors:active){
+ .portal-login-layout .admin-login-heading:has(>.portal-login-emblem)::before{animation:none}
+ .entry-logo-globe{display:none}
+}
+html[data-reduced-motion=true] .portal-login-layout .admin-login-heading:has(>.portal-login-emblem)::before{animation:none}
+body .portal-login-layout .admin-login-heading .portal-login-emblem{display:block;width:76px;height:76px;object-fit:contain;margin:0 auto 14px;animation:none}
 body .portal-login-layout .portal-login-name{display:block;margin:0 0 10px;color:#c7aa72;font-size:12px;line-height:1.5;font-weight:600;letter-spacing:.2px}
 body .portal-login-layout .portal-login-slogan>.eyebrow{display:block}
 /* Browser password autofill uses a native paint layer; cover that layer with the same field surface. */
