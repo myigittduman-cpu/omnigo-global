@@ -119,6 +119,14 @@ html body .workspace-top-layout .portal-chat[data-dock=web-header]>.account{
  .workspace-directory-header>.topbar:has(>.workspace-web-chat-slot)>.workspace-company-signature{grid-area:4 / 1 / 5 / -1}
  .workspace-directory-header[data-large-emblem] .topbar:has(>.workspace-web-chat-slot) .workspace-header-brand>.mobile-brand{display:none}
  .workspace-directory-header .topbar:has(>.workspace-web-chat-slot) .workspace-emblem:not([hidden]){position:relative}
+ html body .workspace.workspace-top-layout>.workspace-directory-header[data-large-emblem]>.topbar:has(>.workspace-web-chat-slot){
+  position:relative;grid-template-rows:48px minmax(0,1fr) auto auto;
+ }
+ .workspace-directory-header[data-large-emblem]>.topbar:has(>.workspace-web-chat-slot)>.workspace-header-brand{grid-area:3 / 2}
+ .workspace-directory-header[data-large-emblem]>.topbar>.workspace-web-chat-slot{grid-area:4 / 2;justify-content:flex-end}
+ .workspace-directory-header[data-large-emblem]>.topbar:has(>.workspace-web-chat-slot)>.workspace-company-signature{
+  position:absolute;grid-area:auto;inset:auto 0 0 16px;
+ }
 }
 @media(max-width:1279px){
  html body .workspace-top-layout .workspace-directory-header>.topbar:has(>.workspace-web-chat-slot){
