@@ -12,6 +12,7 @@ final class BackupRestore
         if(isset($verified['rows']['upcoming_payout_reviews']))UpcomingPayoutReviewStore::install($target);
         if(isset($verified['rows'][FileCenterSchema::ARCHIVES])||isset($verified['rows'][FileCenterSchema::HIDDEN_PRODUCTS]))FileCenterSchema::install($target);
         if(isset($verified['rows'][MarketplaceListingTransfers::TABLE]))MarketplaceListingTransfers::install($target);
+        if(isset($verified['rows'][MarketplacePublicationQueue::TABLE]))MarketplacePublicationQueue::install($target);
         $tables=BackupArchive::checkSchema($target);
         if (file_exists($storage) || is_link($storage) || !is_dir(dirname($storage))) throw new \RuntimeException('Yeni ve boş bir evrak hedefi gerekiyor.');
         $stage=$storage.'.restore-'.bin2hex(random_bytes(8));

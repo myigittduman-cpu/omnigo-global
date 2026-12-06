@@ -1,7 +1,7 @@
 <?php
 declare(strict_types=1);
 require dirname(__DIR__).'/bootstrap.php';
-use Omnigo\{Database,ShipmentSchema,DeliveryCipher,StreamingBackup,BackupVerification,BackupRestore,BackupFiles,BackupStream,SystemHealth,SystemHealthActions};
+use Omnigo\{Database,ShipmentSchema,DeliveryCipher,StreamingBackup,BackupVerification,BackupRestore,BackupFiles,BackupStream,SystemHealth,SystemHealthActions,MarketplacePublicationQueue};
 function check(bool $ok,string $message): void { if (!$ok) throw new RuntimeException($message); }
 function rejects(callable $fn): void { try { $fn(); } catch (Throwable) { return; } throw new RuntimeException('İşlem reddedilmeliydi.'); }
 function fresh(string $file): Database { $db=new Database(['dsn'=>'sqlite:'.$file]); $db->pdo->exec(file_get_contents(__DIR__.'/schema.sqlite.sql')); ShipmentSchema::install($db); return $db; }
@@ -12,6 +12,9 @@ try {
     $db->run("INSERT INTO users VALUES(1,'backup@example.test','Test','fake','admin',NULL)");
     $db->run("INSERT INTO sessions VALUES('old',1,'csrf',9999999999)");
     $db->run("INSERT INTO jobs(company_id,provider,state,next_run) VALUES(1,'n11','running',0)");
+    MarketplacePublicationQueue::install($db);
+    $db->run("INSERT INTO marketplace_publications VALUES(1,'n11','123','test',1,1,'{}','sending','test-receipt',300,100),
+        (1,'n11','124','test2',1,1,'{}','approved','done-receipt',0,100)");
     $maintenance=new SystemHealthActions($folder);
     $health=new SystemHealth($db,$folder);
     $maintenance->enqueue('backup');
@@ -30,6 +33,11 @@ try {
     $start=microtime(true); $summary=StreamingBackup::create($db,$key,$path,$folder);
     check($summary['rows']['records']===1100 && $summary['documents']===1,'Yedek eksik.');
     $target=fresh($folder.'/target.sqlite'); BackupRestore::restore($target,$path,$key,$folder.'/restored');
+    $publications=$target->all('SELECT state,receipt,due FROM marketplace_publications ORDER BY barcode');
+    check($summary['rows']['marketplace_publications']===2&&$publications===[
+        ['state'=>'uncertain','receipt'=>'test-receipt','due'=>0],
+        ['state'=>'approved','receipt'=>'done-receipt','due'=>0],
+    ],'İlan geçmişi korundu ancak bekleyen gönderim durdurulmadı.');
     check(hash_file('sha256',$folder.'/'.$relative)===hash_file('sha256',$folder.'/restored/'.$relative),'Evrak uyuşmuyor.');
     foreach (['records','shipment_entries','companies','users'] as $table) {
         $a=$db->run("SELECT * FROM $table ORDER BY id"); $b=$target->run("SELECT * FROM $table ORDER BY id");
