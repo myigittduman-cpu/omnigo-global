@@ -18,7 +18,7 @@ export function mountProductPriceField(target,{value,label,name='amountCents',op
  let baseline=value??null,busy=false,signature,requestId;
  const alive=()=>current()&&element.isConnected;
  const amount=()=>parseMoneyAmount(input.value,{optional});
- const dirty=()=>{try{return amount()!==baseline;}catch{return true;}};
+ const dirty=()=>{try{return parseMoneyAmount(input.value,{optional:true})!==baseline;}catch{return true;}};
  function adopt(next){baseline=next??null;input.value=baseline===null?'':'₺'+displayMoneyAmount(baseline);input.defaultValue=input.value;input.setCustomValidity('');error.textContent='';acceptDialogFieldDefaults(form,[name]);}
  function controls(){element.querySelector('[data-price-save]').disabled=busy||!dirty();reset.disabled=busy||!dirty();input.disabled=busy;}
  async function submit(event){
