@@ -11,6 +11,8 @@ verify(InventoryMarketplaceAvailability::state('n11',[[...$source,'saleActive'=>
 verify(InventoryMarketplaceAvailability::state('n11',[[...$source,'saleActive'=>null]],$fresh)['status']==='unknown','Kaynak doğrulamıyorsa satış durumu tahmin edilmez.');
 verify(InventoryMarketplaceAvailability::state('n11',[$source,[...$source,'saleActive'=>false]],$fresh)['status']==='active','Birden fazla teklifte açık teklif korunur.');
 verify(InventoryMarketplaceAvailability::state('n11',[], $fresh)['status']==='not_found','Tamamlanmış katalogda olmayan ürün ayrılır.');
+verify(InventoryMarketplaceAvailability::state('MediaMarkt Türkiye',[],$fresh)['label']==='Satıcı teklifi bulunamadı',
+    'MediaMarkt teklif sonucu katalogdaki ürünün yokluğu olarak sunulmamalı.');
 verify(InventoryMarketplaceAvailability::state('n11',[], $fresh,true)['status']==='unmatched','Aynı koddaki eşleşme sorunu yok sayılmaz.');
 foreach([[],[...$fresh,'error'=>'Kesinti'],[...$fresh,'last_success'=>gmdate('c',time()-3600)]] as $stale){
  verify(InventoryMarketplaceAvailability::state('n11',[],$stale)['status']==='unknown','Eksik veya eski katalog ürünün olmadığına kanıt değildir.');

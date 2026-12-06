@@ -32,7 +32,15 @@ final class InventoryMarketplaceAvailability
    if(array_filter($current,fn($s)=>($s['saleActive']??null)===true)){$status='active';$detail='Pazaryeri ürünü satışa açık olarak bildiriyor.';}
    elseif(count($current)===count($sources)&&!array_filter($current,fn($s)=>($s['saleActive']??null)!==false)){$status='closed';$detail='Ürün tanımlı; pazaryeri satışa kapalı olarak bildiriyor.';}
    elseif($current)$detail='Ürün tanımlı; kaynak satışa açık/kapalı bilgisini doğrulamıyor.';
-  }elseif($fresh&&!$sources){$status=$candidate?'unmatched':'not_found';$detail=$candidate?'Aynı stok kodunda katalog kaydı var; ürün eşleşmesi kontrol edilmeli.':'Son tamamlanan katalogda bu ürün bulunamadı; tanımlanmamış veya henüz açılmamış olabilir.';}
-  return ['provider'=>$provider,'status'=>$status,'label'=>['active'=>'Satışa açık','closed'=>'Satışa kapalı','unmatched'=>'Eşleşme bekliyor','not_found'=>'Ürün bulunamadı','unknown'=>'Kontrol bekliyor'][$status],'detail'=>$detail,'checkedAt'=>$checked];
+  }elseif($fresh&&!$sources){
+   $status=$candidate?'unmatched':'not_found';
+   $detail=$candidate?'Aynı stok kodunda katalog kaydı var; ürün eşleşmesi kontrol edilmeli.':'Son tamamlanan katalogda bu ürün bulunamadı; tanımlanmamış veya henüz açılmamış olabilir.';
+  }
+  $labels=['active'=>'Satışa açık','closed'=>'Satışa kapalı','unmatched'=>'Eşleşme bekliyor','not_found'=>'Ürün bulunamadı','unknown'=>'Kontrol bekliyor'];
+  if($provider===DirectMarketplaceTransfers::LABELS['mediamarkt']&&$status==='not_found'){
+   $labels['not_found']='Satıcı teklifi bulunamadı';
+   $detail='Son MediaMarkt teklif listesinde bu karta bağlı teklif bulunamadı. Ürün MediaMarkt kataloğunda kayıtlı olabilir.';
+  }
+  return ['provider'=>$provider,'status'=>$status,'label'=>$labels[$status],'detail'=>$detail,'checkedAt'=>$checked];
  }
 }
