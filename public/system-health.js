@@ -20,8 +20,18 @@ const actionNotes={
  monitor:'Bakım kontrollerini çalıştırır ve denetim kaydını günceller.',
 };
 const actionText=job=>job?[
- jobText(job),jobDate(job.completedAt??job.requestedAt),job.message,
+ jobText(job),jobDate(job.completedAt??job.startedAt??job.requestedAt),job.state==='running'?job.phase:job.message,
 ].filter(Boolean).join(' · '):jobText();
+const duration=seconds=>`${Math.floor(seconds/60)} dk ${seconds%60} sn`;
+export function systemHealthActionTime(job,now=Math.floor(Date.now()/1000)){
+ if(job?.state==='queued'&&job.scheduledAt){
+  const seconds=Math.max(0,job.scheduledAt-now);
+  return seconds?`Sıradaki planlı çalışmaya ${duration(seconds)}`:'Bakım işçisinin görevi alması bekleniyor.';
+ }
+ if(job?.state==='running'&&job.startedAt)return `Geçen süre · ${duration(Math.max(0,now-job.startedAt))}`;
+ if(job?.startedAt&&job.completedAt)return `Çalışma süresi · ${duration(Math.max(0,job.completedAt-job.startedAt))}`;
+ return '';
+}
 
 export function systemHealthContent(data){
  return `<h3>Bakım ve Sistem Sağlığı</h3><p>Son kontrol · ${esc(date(data.checkedAt))} · ${esc(data.alerts)} alan incelenmeli</p>
@@ -38,10 +48,12 @@ export function systemHealthDetail(check,actions){
  const label=actions?.labels?.[check.id],job=actions?.jobs?.[check.id];
  return `<header><h2 id="healthDetailTitle">${esc(check.label)}</h2><button class="btn" type="button" data-health-close>Kapat</button></header>
  <div class="system-health-detail-body"><p><strong>${esc(stateLabel(check.state))}</strong> · ${esc(check.message)}</p>
- ${check.lastSuccessAt?`<p>Son başarılı kayıt · ${esc(date(check.lastSuccessAt))}</p>`:''}
+ <p data-health-last-success ${check.lastSuccessAt?'':'hidden'}>Son başarılı kayıt · ${esc(date(check.lastSuccessAt))}</p>
  ${label?`<section class="system-health-guide"><h3>Arka plan işlemi</h3><p>${esc(actionNotes[check.id])}</p>
  <button type="button" class="btn" data-health-run ${jobActive(job)?'disabled':''}>${esc(label)}</button>
- <p role="status" data-health-action-status>${esc(actionText(job))}</p></section>`:''}
+ <p role="status" data-health-action-status>${esc(actionText(job))}</p>
+ <progress class="system-health-progress" data-health-progress aria-label="Bakım işlemi sürüyor" ${job?.state==='running'?'':'hidden'}></progress>
+ <p role="timer" data-health-action-time>${esc(systemHealthActionTime(job))}</p></section>`:''}
  ${records.length?`<ul class="system-health-records">${records.map(job=>`<li><h3>${esc(job.company)} · ${esc(job.job)}</h3>
  <p><strong>Neden</strong> · ${esc(job.reason)}</p><p><strong>Yapılacak işlem</strong> · ${esc(job.action)}</p>
  <p>${esc(job.attempts)} deneme · Son başarılı kayıt ${esc(date(job.lastSuccessAt))} · Planlanan çalışma ${esc(date(job.nextRunAt))}</p></li>`).join('')}</ul>`:''}
@@ -51,16 +63,31 @@ export function systemHealthDetail(check,actions){
 
 export function bindSystemHealth(panel,current,{openConnections}={}){
  const root=panel.querySelector('[data-system-health]');
- let busy=false,stopped=false,report=null,detail=null;
+ let busy=false,stopped=false,report=null,detail=null,clockOffset=0,nextRefresh=0;
+ const syncTime=()=>{
+  const timer=detail?.querySelector('[data-health-action-time]');
+  if(!timer)return;
+  const job=report?.actions?.jobs?.[detail.dataset.check];
+  const time=systemHealthActionTime(job,Math.floor((Date.now()+clockOffset)/1000));
+  if(timer.textContent!==time)timer.textContent=time;
+ };
  const syncAction=()=>{
   if(!detail?.open)return;
   const job=report?.actions?.jobs?.[detail.dataset.check];
   const status=detail.querySelector('[data-health-action-status]');
   const button=detail.querySelector('[data-health-run]');
+  const lastSuccess=detail.querySelector('[data-health-last-success]');
+  const check=report?.checks?.find(check=>check.id===detail.dataset.check);
+  if(check&&lastSuccess){
+   lastSuccess.hidden=!check.lastSuccessAt;
+   lastSuccess.textContent=`Son başarılı kayıt · ${date(check.lastSuccessAt)}`;
+  }
   if(status&&button){
    const text=actionText(job);
    if(status.textContent!==text)status.textContent=text;
    button.disabled=jobActive(job);
+   detail.querySelector('[data-health-progress]').hidden=job?.state!=='running';
+   syncTime();
   }
  };
  const load=async()=>{
@@ -69,6 +96,8 @@ export function bindSystemHealth(panel,current,{openConnections}={}){
    const data=await api('/system-health');
    if(!stopped&&current()){
     report=data;
+    const serverTime=Date.parse(data.checkedAt);
+    if(Number.isFinite(serverTime))clockOffset=serverTime-Date.now();
     if(detail?.open)syncAction();else root.innerHTML=systemHealthContent(data);
    }
   }
@@ -102,6 +131,7 @@ export function bindSystemHealth(panel,current,{openConnections}={}){
    try{
     const job=await api('/system-health','POST',{action:check.id});
     report.actions.jobs[check.id]=job;
+    if(jobActive(job))nextRefresh=0;
     if(detail===dialog)syncAction();
     else if(button.isConnected)button.parentElement.querySelector('[data-health-job]').textContent=jobText(job);
    }catch(error){
@@ -111,11 +141,17 @@ export function bindSystemHealth(panel,current,{openConnections}={}){
   const link=dialog.querySelector('[data-health-connections]');
   if(link)link.onclick=()=>{dialog.close();void openConnections?.();};
   root.append(dialog);dialog.showModal();
+  syncTime();
  };
  root.addEventListener('click',click);
  const timer=setInterval(()=>{
-  if(!document.hidden&&(Object.values(report?.actions?.jobs??{}).some(jobActive)||Date.now()-Date.parse(report?.checkedAt??0)>=60000))void load();
- },5000);
+  if(document.hidden)return;
+  syncTime();
+  if(Date.now()<nextRefresh)return;
+  const active=Object.values(report?.actions?.jobs??{}).some(jobActive);
+  nextRefresh=Date.now()+(active?5000:60000);
+  void load();
+ },1000);
  void load();
  return()=>{stopped=true;clearInterval(timer);detail?.close();root.removeEventListener('click',click);};
 }

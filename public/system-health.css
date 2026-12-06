@@ -9,3 +9,5 @@
 .system-health-records p{margin:6px 0}
 .system-health-guide ol{padding-inline-start:20px;line-height:1.6}
 .system-health-guide li+li{margin-top:6px}
+.system-health-progress{display:block;width:100%;max-width:320px;height:8px;accent-color:#d7b873}
+.system-health-progress[hidden]{display:none}

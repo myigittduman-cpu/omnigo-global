@@ -28,7 +28,8 @@ final class SystemHealthActions
             $current=$jobs[$id]??null;
             if(in_array($current['state']??null,['queued','running'],true))return $current;
             if(($current['completedAt']??0)>time()-60)return $current;
-            return $jobs[$id]=['state'=>'queued','requestedAt'=>time()];
+            $now=time();
+            return $jobs[$id]=['state'=>'queued','requestedAt'=>$now,'scheduledAt'=>(intdiv($now,900)+1)*900];
         });
     }
 
@@ -48,11 +49,18 @@ final class SystemHealthActions
             return array_keys(array_filter($jobs,static fn(array $job):bool=>$job['state']==='queued'));
         });
         foreach($queued as $id){
-            $this->change(static function(array &$jobs)use($id):void{$jobs[$id]['state']='running';});
+            $this->change(static function(array &$jobs)use($id):void{
+                $jobs[$id]=[...$jobs[$id],'state'=>'running','startedAt'=>time(),'phase'=>'Bakım işlemi başlatıldı.'];
+            });
+            $progress=function(string $phase)use($id):void{
+                try{
+                    $this->change(static function(array &$jobs)use($id,$phase):void{$jobs[$id]['phase']=$phase;});
+                }catch(\Throwable){error_log('Omnigo bakım ilerlemesi kaydedilemedi.');}
+            };
             try{
                 $message=match($id){
-                    'backup'=>$this->backup($db),
-                    'restore'=>$this->verifyBackup(),
+                    'backup'=>$this->backup($db,$progress),
+                    'restore'=>$this->verifyBackup($progress),
                     default=>$this->scan($health,$id),
                 };
                 $state='done';
@@ -74,26 +82,28 @@ final class SystemHealthActions
         throw new \RuntimeException('Bakım kontrolü bulunamadı.');
     }
 
-    private function backup(Database $db):string
+    private function backup(Database $db,callable $progress):string
     {
-        if(!SystemBackupJob::run($this->storage,static fn():Database=>$db))
+        if(!SystemBackupJob::run($this->storage,static fn():Database=>$db,$progress))
             throw new \RuntimeException('Yedekleme zaten çalışıyor.');
         return 'Yeni şifreli yedek oluşturuldu ve doğrulandı.';
     }
 
-    private function verifyBackup():string
+    private function verifyBackup(callable $progress):string
     {
         $status=$this->read('backup-status.json');
         $file=$status['file']??'';
         if(!is_string($file)||!preg_match('/^portal-[0-9]{8}-[0-9]{6}-[a-f0-9]{8}\.ogbackup$/D',$file))
             throw new \RuntimeException('Doğrulanacak yedek bulunamadı.');
         $path=$this->storage.'/backups/'.$file;
+        $progress('Arşiv özeti ve dosya bütünlüğü kontrol ediliyor.');
         $keyPath=$this->storage.'/backup.key';
         $key=is_file($keyPath)?file_get_contents($keyPath):false;
         $checksum=is_file($path)&&!is_link($path)?hash_file('sha256',$path):false;
         if(!is_string($key)||strlen($key)!==32||!is_string($checksum)||
             !hash_equals($status['sha256']??'',$checksum))
             throw new \RuntimeException('Yedek bütünlüğü doğrulanamadı.');
+        $progress('Şifreli kayıtlar ve arşivdeki belgeler doğrulanıyor.');
         BackupVerification::inspect($path,$key);
         return 'Yedek arşivi ve içindeki dosyalar doğrulandı. Geri yükleme provası kaydı güncellenmedi.';
     }

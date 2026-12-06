@@ -5,7 +5,7 @@ namespace Omnigo;
 /** Shared encrypted backup for the scheduled CLI command and maintenance worker. */
 final class SystemBackupJob
 {
-    public static function run(string $storage,callable $database):bool
+    public static function run(string $storage,callable $database,?callable $progress=null):bool
     {
         $directory=$storage.'/backups';
         $statusFile=$storage.'/backup-status.json';
@@ -13,6 +13,7 @@ final class SystemBackupJob
         if(!$lock)throw new \RuntimeException('Yedekleme kilidi açılamadı.');
         try{
             if(!flock($lock,LOCK_EX|LOCK_NB))return false;
+            if($progress)$progress('Yedek hazırlığı yapılıyor.');
             if(!is_dir($directory)&&!mkdir($directory,0700,true))
                 throw new \RuntimeException('Yedek dizini oluşturulamadı.');
             $keyFile=$storage.'/backup.key';
@@ -29,11 +30,13 @@ final class SystemBackupJob
             $key=file_get_contents($keyFile);
             $path=$directory.'/portal-'.gmdate('Ymd-His').'-'.bin2hex(random_bytes(4)).'.ogbackup';
             $temporary=$path.'.tmp';
+            if($progress)$progress('Şifreli arşiv oluşturuluyor ve doğrulanıyor.');
             $details=StreamingBackup::create($database(),$key,$temporary,$storage);
             if(!rename($temporary,$path))throw new \RuntimeException('Yedek tamamlanamadı.');
             $status=['lastAttempt'=>gmdate('c'),'lastSuccess'=>gmdate('c'),'state'=>'verified','file'=>basename($path),
                 'bytes'=>filesize($path),'sha256'=>hash_file('sha256',$path),...$details];
             $publicKey=$storage.'/backup-recovery-public.pem';
+            if($progress)$progress('Yedek ve kurtarma kaydı hazırlanıyor.');
             if(is_file($publicKey))$status['transport']=BackupOffsite::prepare($path,$status,$key,file_get_contents($publicKey));
             self::writeStatus($statusFile,$status);
             return true;

@@ -27,11 +27,13 @@ try{
     $before=$db->all('SELECT * FROM jobs');
     $job=$actions->enqueue('disk');
     $check($job['state']==='queued'&&$actions->enqueue('disk')===$job,'İşlem kuyruğu yinelendi.');
+    $check($job['scheduledAt']>$job['requestedAt']&&$job['scheduledAt']%900===0,'Planlanan çalışma zamanı yanlış.');
     $actions->enqueue('restore');
     $actions->enqueue('transfers');
     $actions->runPending($health,$db);
     $jobs=$actions->status()['jobs'];
     $check($jobs['disk']['state']==='done'&&str_contains($jobs['disk']['message'],'GB'),'Disk işlemi sonucu kaydedilmedi.');
+    $check($jobs['disk']['startedAt']>=$job['requestedAt']&&$jobs['disk']['completedAt']>=$jobs['disk']['startedAt'],'İşlem süresi kaydedilmedi.');
     $check($jobs['transfers']['state']==='done'&&str_contains($jobs['transfers']['message'],'2 hatalı'),'Aktarım denetimi sonucu eksik.');
     $check($jobs['restore']['state']==='failed','Eksik arşiv başarılı kabul edildi.');
     $check($db->all('SELECT * FROM jobs')===$before,'Arka plan denetimi aktarım görevlerini değiştirdi.');
