@@ -25,8 +25,13 @@ final class MarketplaceStockJob
         $start=$state['catalogPassStartedAt']??null;
         $job=$db->one("SELECT last_success,error FROM inventory_catalog_jobs WHERE company_id=? AND provider=?",[$company,$provider]);
         $completedWindow=$provider==='amazontr'?3600:1800;
+        $recoveringAmazon=false;
+        if($provider==='amazontr'&&$done!==false&&($state['catalogStartedAt']??0)>$done&&!empty($job['error'])){
+            $recoveringAmazon=(bool)$db->one("SELECT 1 FROM jobs WHERE company_id=? AND provider=? AND state IN ('pending','running') AND error IS NULL",
+                [$company,DirectMarketplaceTransfers::jobs($provider)['stock']]);
+        }
         $fresh=$done!==false&&$done>=$now-$completedWindow&&$done<=$now+300&&is_int($start)&&$start<=$done
-            &&$done===strtotime($job['last_success']??'')&&empty($job['error'])
+            &&$done===strtotime($job['last_success']??'')&&(empty($job['error'])||$recoveringAmazon)
             &&isset($state['connectionVersion'])&&$state['connectionVersion']===self::connectionVersion($db,$company,$provider);
         // Amazon's paginated catalogue can take longer than 30 minutes. The workers
         // still read the exact live offer and compare the approved stock before writing.

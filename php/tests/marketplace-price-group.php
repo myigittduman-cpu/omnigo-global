@@ -30,11 +30,23 @@ $db->run("INSERT INTO records(company_id,kind,payload,version,updated) VALUES(2,
 $db->run("INSERT INTO inventory_catalog_jobs(company_id,provider,last_success) VALUES(2,'amazontr',?)",[gmdate('c',$now-1900)]);
 $db->run('INSERT INTO application_preferences(preference_key,preference_value,version,updated) VALUES(?,?,1,?)',[
     \Omnigo\DirectMarketplaceSyncAdapter::stateKey(2,'amazontr','stock'),
-    json_encode(['connectionVersion'=>1,'lastCompletedAt'=>gmdate('c',$now-1900),'catalogPassStartedAt'=>$now-5000],JSON_THROW_ON_ERROR),$now,
+    json_encode(['connectionVersion'=>1,'lastCompletedAt'=>gmdate('c',$now-1900),'catalogPassStartedAt'=>$now-5000,'catalogStartedAt'=>$now-1000],JSON_THROW_ON_ERROR),$now,
 ]);
 $db->run('UPDATE inventory_listings SET observed_at=?,evidence=? WHERE company_id=2 AND listing_key=?',[
     gmdate('c',$now-3100),json_encode(['saleActive'=>true,'stockWriteEligible'=>true,'offerPriceCents'=>574900],JSON_THROW_ON_ERROR),$amazon['listingKey'],
 ]);
+
+$stockReadJob=\Omnigo\DirectMarketplaceTransfers::jobs('amazontr')['stock'];
+$db->run("INSERT INTO jobs(company_id,provider,state,next_run) VALUES(2,?,'pending',?)",[$stockReadJob,$now]);
+$db->run("UPDATE inventory_catalog_jobs SET error='Geçici katalog hatası' WHERE company_id=2 AND provider='amazontr'");
+if(\Omnigo\MarketplaceStockJob::directCatalog($db,2,'amazontr',$now)['state']!=='verified'){
+    throw new RuntimeException('Başarılı yeni sayfa okunurken önceki tamamlanan Amazon kataloğu kullanılabilmeli.');
+}
+$db->run("UPDATE jobs SET state='blocked',error='Pazaryeri yetkisi doğrulanamadı.' WHERE company_id=2 AND provider=?",[$stockReadJob]);
+if(\Omnigo\MarketplaceStockJob::directCatalog($db,2,'amazontr',$now)['state']!=='unverified'){
+    throw new RuntimeException('Amazon yetki hatasında önceki katalog gönderime açılmamalı.');
+}
+$db->run("UPDATE jobs SET state='pending',error=NULL WHERE company_id=2 AND provider=?",[$stockReadJob]);
 $savedAmazon=$q->add(2,['productKey'=>$amazon['productKey'],'requestId'=>'amazon-price-restore-01','confirmed'=>true,'priceCents'=>574900],$f->actor);
 if(count($savedAmazon)!==1||$savedAmazon[0]['provider']!=='amazontr')throw new RuntimeException('Son tamamlanan Amazon katalog turundaki ilan kayboldu.');
 
