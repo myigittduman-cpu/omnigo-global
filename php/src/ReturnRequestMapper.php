@@ -48,6 +48,7 @@ final class ReturnRequestMapper
     }
     public static function status(string $provider,string $status): array
     {
+        if($provider==='amazontr'&&$status==='fba:received')return ['approved','Amazon deposuna ulaştı'];
         if($provider==='amazontr'&&str_starts_with($status,'return:')){
             $source=substr($status,7);
             return match($source){

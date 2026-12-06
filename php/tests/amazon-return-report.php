@@ -47,4 +47,8 @@ try{
     AmazonReturnReport::parse("bilinmeyen\tbelge\n");
     throw new RuntimeException('Geçersiz rapor doğrulanmış sayıldı.');
 }catch(SyncFailure $error){requireValue($error->httpStatus===502,'Geçersiz rapor yeniden denenmeli.');}
-echo "Amazon iade raporu, asenkron durum, boş sonuç ve kişisel veri kapsamı doğrulandı.\n";
+$fba=AmazonReturnReport::parse("order-id\treturn-date\tsku\tquantity\tproduct-name\tlicense-plate-number\tcustomer-comments\n"
+    ."100-1234567-1234567\t2026-12-05T12:34:56Z\tSKU-1\t1\tÜrün\tLABEL-123\tÖzel yorum\n",true);
+requireValue(count($fba)===1&&$fba[0]['status']==='fba:received'&&$fba[0]['quantity']===1,'FBA satırı ayrı kaynak olmalı.');
+requireValue(!str_contains(json_encode($fba,JSON_UNESCAPED_UNICODE),'LABEL-123')&&!str_contains(json_encode($fba,JSON_UNESCAPED_UNICODE),'Özel yorum'),'Depo raporu özel alanları saklamamalı.');
+echo "Amazon iade raporları, asenkron durum, boş sonuç ve kişisel veri kapsamı doğrulandı.\n";

@@ -48,7 +48,7 @@ final class DirectMarketplaceHealth
             default=>'waiting',
         };
         return ['status'=>$status,'error'=>$stage['error'],'lastSuccessAt'=>$stage['lastSuccessAt'],
-            'pages'=>$stage['pages'],'totalPages'=>$stage['totalPages']];
+            'pages'=>$stage['pages'],'totalPages'=>$stage['totalPages'],'reportStatus'=>$stage['reportStatus']??null];
     }
 
     private static function reconciliation(?array $stage,array $connection): array
@@ -69,7 +69,7 @@ final class DirectMarketplaceHealth
         $version=(new DirectMarketplaceStore($db))->version($company,$provider);
         if($version===null)return [];
         $snapshots=[];
-        foreach($provider==='amazontr'?['requests','amazonReturns']:['requests'] as $type){
+        foreach($provider==='amazontr'?['requests','amazonReturns','amazonFbaReturns']:['requests'] as $type){
             $row=$db->one('SELECT preference_value FROM application_preferences WHERE preference_key=?',[
                 DirectMarketplaceSyncAdapter::stateKey($company,$provider,$type),
             ]);
@@ -80,13 +80,16 @@ final class DirectMarketplaceHealth
         }
         if(!$snapshots)return [];
         if($provider!=='amazontr')return $snapshots['requests'];
-        if(!isset($snapshots['amazonReturns']))return $snapshots['requests']+['coverage'=>'cancellations_only'];
-        $returns=$snapshots['amazonReturns'];
-        if(!isset($snapshots['requests']))return $returns+['coverage'=>'amazon_seller_returns'];
-        $orders=$snapshots['requests'];
-        return ['items'=>[...$orders['items'],...$returns['items']],
-            'from'=>max($orders['from'],$returns['from']),'through'=>min($orders['through'],$returns['through']),
-            'checkedAt'=>min($orders['checkedAt'],$returns['checkedAt']),'coverage'=>'amazon_seller_returns_and_cancellations'];
+        $coverage=match(true){
+            isset($snapshots['requests'],$snapshots['amazonReturns'],$snapshots['amazonFbaReturns'])=>'amazon_returns',
+            isset($snapshots['amazonFbaReturns'])=>'amazon_fba_returns_partial',
+            isset($snapshots['requests'],$snapshots['amazonReturns'])=>'amazon_seller_returns_and_cancellations',
+            isset($snapshots['amazonReturns'])=>'amazon_seller_returns',
+            default=>'cancellations_only',
+        };
+        return ['items'=>array_merge(...array_values(array_column($snapshots,'items'))),
+            'from'=>max(array_column($snapshots,'from')),'through'=>min(array_column($snapshots,'through')),
+            'checkedAt'=>min(array_column($snapshots,'checkedAt')),'coverage'=>$coverage];
     }
 
     private function services(int $company,array $transfer):array
@@ -113,9 +116,14 @@ final class DirectMarketplaceHealth
         if(isset($stages['requests'])&&$transfer['provider']==='amazontr'){
             if($requests['status']==='ready')$requests['status']='probe';
             $returns=$stages['amazonReturns']??[];
+            $fba=$stages['amazonFbaReturns']??[];
             if(in_array($returns['status']??null,['error','retry'],true))$requests['status']=$returns['status'];
             $requests['message']=match($returns['status']??null){
-                'ready'=>'Sipariş iptalleri ve satıcı gönderimli iadeler okunur. Amazon gönderimli iadeler ayrı rapordadır.',
+                'ready'=>match(true){
+                    ($fba['reportStatus']??null)==='cancelled'=>'Sipariş iptalleri ve satıcı gönderimli iadeler okunur. Amazon depo iade raporu belge üretmedi.',
+                    ($fba['status']??null)==='ready'=>'Sipariş iptalleri, satıcı gönderimli iadeler ve Amazon deposuna ulaşan iadeler okunur.',
+                    default=>'Sipariş iptalleri ve satıcı gönderimli iadeler okunur. Amazon depo iade raporu bekleniyor.',
+                },
                 'running','waiting'=>'Amazon satıcı gönderimli iade raporu hazırlanıyor.',
                 'retry','error'=>'Amazon satıcı gönderimli iade raporu okunamadı. Son alınan kayıtlar korunuyor.',
                 default=>'Sipariş iptalleri okunur. İlk Amazon iade raporu bekleniyor.',

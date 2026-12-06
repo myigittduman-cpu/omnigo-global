@@ -6,25 +6,28 @@ namespace Omnigo;
 final class AmazonReturnReport
 {
     public const TYPE='GET_FLAT_FILE_RETURNS_DATA_BY_RETURN_DATE';
+    public const FBA_TYPE='GET_FBA_FULFILLMENT_CUSTOMER_RETURNS_DATA';
     private const MAX_BYTES=8388608;
 
     public function __construct(private DirectMarketplaceReadClient $client,private ?\Closure $download=null){}
 
-    public function step(array $config,array $state,int $deadline):array
+    public function step(array $config,array $state,int $deadline,bool $fba=false):array
     {
+        $type=$fba?self::FBA_TYPE:self::TYPE;
         $end=time()-180;
         $scan=$state['returnScan']??null;
         if($scan===null||$end-$scan['through']>21600){
             $scan=['from'=>$end-28*86400,'through'=>$end];
-            $result=$this->client->amazonReturnReport($config,$scan['from'],$end,null,$deadline);
+            $result=$this->client->amazonReturnReport($config,$scan['from'],$end,null,$deadline,$type);
             $scan['id']=self::identifier($result['reportId']??null);
+            unset($state['returnReportStatus']);
             $state['returnScan']=$scan;
             $state['page']=1;
             return $state;
         }
         if(!isset($scan['document'])){
-            $result=$this->client->amazonReturnReport($config,$scan['from'],$scan['through'],$scan['id'],$deadline);
-            if(($result['reportType']??null)!==self::TYPE
+            $result=$this->client->amazonReturnReport($config,$scan['from'],$scan['through'],$scan['id'],$deadline,$type);
+            if(($result['reportType']??null)!==$type
                 ||(!empty($result['marketplaceIds'])&&$result['marketplaceIds']!==[DirectMarketplaceReadClient::AMAZON_TURKEY]))throw new SyncFailure(502);
             $status=$result['processingStatus']??null;
             if(in_array($status,['IN_QUEUE','IN_PROGRESS'],true))return $state;
@@ -32,12 +35,17 @@ final class AmazonReturnReport
                 $state['returnScan']['document']=self::identifier($result['reportDocumentId']??null);
                 return $state;
             }
-            // CANCELLED can also mean no data or an explicit cancellation. Require a complete report.
+            if($status==='CANCELLED'&&$fba){
+                $state['returnReportStatus']='cancelled';
+                unset($state['returnScan'],$state['page']);
+                return $state;
+            }
+            // A cancelled report is never published as zero returns.
             throw new SyncFailure(502);
         }
         $document=$this->client->amazonReturnDocument($config,$scan['document'],$deadline);
         $bytes=$this->download?($this->download)($document,$deadline):self::download($document,$deadline);
-        $state['requests']=['items'=>self::parse($bytes),'from'=>gmdate('c',$scan['from']),'through'=>gmdate('c',$scan['through'])];
+        $state['requests']=['items'=>self::parse($bytes,$fba),'from'=>gmdate('c',$scan['from']),'through'=>gmdate('c',$scan['through'])];
         $state['lastCompletedAt']=gmdate('c');
         unset($state['returnScan'],$state['page']);
         return $state;
@@ -49,7 +57,7 @@ final class AmazonReturnReport
         return $id;
     }
 
-    public static function parse(string $body):array
+    public static function parse(string $body,bool $fba=false):array
     {
         if($body===''||strlen($body)>self::MAX_BYTES||!mb_check_encoding($body,'UTF-8'))throw new SyncFailure(502);
         $stream=fopen('php://memory','w+b');
@@ -59,7 +67,8 @@ final class AmazonReturnReport
             $header=fgetcsv($stream,0,"\t",'"','')?:[];
             $header=array_map(static fn($name)=>preg_replace('/[\s_-]+/u','-',strtolower(trim(ltrim((string)$name,"\xef\xbb\xbf")))),$header);
             $columns=array_flip($header);
-            foreach(['order-id','return-request-date','return-request-status','amazon-rma-id'] as $name){
+            $required=$fba?['order-id','return-date','sku','quantity']:['order-id','return-request-date','return-request-status','amazon-rma-id'];
+            foreach($required as $name){
                 if(!isset($columns[$name]))throw new SyncFailure(502);
             }
             $items=[];
@@ -67,6 +76,11 @@ final class AmazonReturnReport
                 if($row===[null])continue;
                 if(count($row)!==count($header)||count($items)>=10000)throw new SyncFailure(502);
                 $get=static fn(string $name)=>isset($columns[$name])?trim((string)$row[$columns[$name]]):'';
+                if($fba){
+                    $item=self::fbaItem($get);
+                    $items[$item['id']]=$item;
+                    continue;
+                }
                 $order=$get('order-id');
                 $rma=$get('amazon-rma-id');
                 $line=$get('order-item-id');
@@ -88,6 +102,22 @@ final class AmazonReturnReport
         }finally{
             fclose($stream);
         }
+    }
+
+    private static function fbaItem(callable $get):array
+    {
+        $order=$get('order-id');
+        $sku=$get('sku');
+        $rawDate=$get('return-date');
+        $date=ReturnRequestMapper::date(str_replace(' ','T',$rawDate).(strlen($rawDate)===10?'T00:00:00':''));
+        $quantity=filter_var($get('quantity'),FILTER_VALIDATE_INT,['options'=>['min_range'=>1,'max_range'=>1000000]]);
+        if(!preg_match('/^\d{3}-\d{7}-\d{7}$/D',$order)||$sku===''||$date===null||$quantity===false)throw new SyncFailure(502);
+        // Use provider inventory identity without storing any free-text customer comments or label numbers.
+        $identity=[$order,$sku,$date,$get('fnsku'),$get('detailed-disposition'),$get('reason'),$get('license-plate-number')];
+        $id='fba-return:'.hash('sha256',json_encode($identity,JSON_THROW_ON_ERROR));
+        return ['id'=>$id,'claimId'=>$id,'orderNumber'=>$order,'lineId'=>'','status'=>'fba:received','kind'=>'return',
+            'createdAt'=>$date,'quantity'=>$quantity,'amountCents'=>null,'skus'=>[ReturnRequestMapper::text($sku)],
+            'product'=>ReturnRequestMapper::text($get('product-name'),500),'reason'=>ReturnRequestMapper::text($get('reason'),300)];
     }
 
     private static function download(array $document,int $deadline):string

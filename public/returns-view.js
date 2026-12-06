@@ -31,6 +31,8 @@ function sourceCard(source,cancellations){
   order_line_returns:'Sipariş satırlarının bekleyen, onaylanan, reddedilen ve tamamlanan iade durumları. Kaynak ayrı talep tarihi veya tutarı bildirmiyor.',
   cancellations_only:'Amazon siparişlerinden iptal kayıtları okunur. İlk iade raporu bekleniyor.',
   amazon_seller_returns:'Amazon satıcı gönderimli iadeler okunur.',
+  amazon_returns:'Amazon sipariş iptalleri, satıcı gönderimli iadeler ve Amazon deposuna ulaşan iadeler okunur.',
+  amazon_fba_returns_partial:'Amazon depo iadeleri okunur. Diğer iade kaynakları henüz doğrulanıyor.',
   amazon_seller_returns_and_cancellations:'Amazon sipariş iptalleri ve satıcı gönderimli iadeler okunur.',
  };
  return i18nHtml`<article class="return-source ${source.state==='ready'||operationalSource(source)?'':'return-source-warning'}"><strong>${esc(source.provider)}</strong><span>${esc(operationalSource(source)?i18nT('Sipariş durumları izleniyor'):labels[source.state]||i18nT('Kontrol gerekiyor'))}</span><details class="return-source-details"><summary>Aktarım ayrıntıları</summary><small>${i18nT(coverage[source.coverage]??'İade talep ve durum kayıtları.')}</small><small>Son başarılı aktarım: ${esc(time(source.lastSuccessAt))}</small>${source.from?i18nHtml`<small>Tarama başlangıcı: ${esc(time(source.from))}</small>`:''}</details></article>`;

@@ -136,12 +136,12 @@ final class DirectMarketplaceReadClient
         return $id;
     }
 
-    public function amazonReturnReport(array $config,int $from,int $through,?string $id,int $deadline): array
+    public function amazonReturnReport(array $config,int $from,int $through,?string $id,int $deadline,string $type=AmazonReturnReport::TYPE): array
     {
         $path='/reports/2021-06-30/reports';
         if($id!==null)return $this->amazon($path.'/'.rawurlencode($id),[],$config,$deadline);
         return $this->amazon($path,[],$config,$deadline,[
-            'reportType'=>AmazonReturnReport::TYPE,'marketplaceIds'=>[self::AMAZON_TURKEY],
+            'reportType'=>$type,'marketplaceIds'=>[self::AMAZON_TURKEY],
             'dataStartTime'=>gmdate('c',$from),'dataEndTime'=>gmdate('c',$through),
         ]);
     }

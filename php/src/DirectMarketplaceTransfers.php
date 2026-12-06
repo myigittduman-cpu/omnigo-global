@@ -17,7 +17,7 @@ final class DirectMarketplaceTransfers
     public static function serviceJobs(string $provider):array
     {
         return match($provider){
-            'amazontr'=>['requests'=>'Amazon Türkiye İptal Talepleri','amazonReturns'=>'Amazon Türkiye İade Raporu','finance'=>'Amazon Türkiye Finans Hareketleri'],
+            'amazontr'=>['requests'=>'Amazon Türkiye İptal Talepleri','amazonReturns'=>'Amazon Türkiye İade Raporu','amazonFbaReturns'=>'Amazon Türkiye Depo İadeleri','finance'=>'Amazon Türkiye Finans Hareketleri'],
             'ciceksepeti'=>['productQuestions'=>'Çiçeksepeti Ürün Soruları','orderQuestions'=>'Çiçeksepeti Sipariş Soruları','requests'=>'Çiçeksepeti İade Talepleri','reconciliation'=>'Çiçeksepeti Sipariş Mutabakatı'],
             'mediamarkt'=>['requests'=>'MediaMarkt Türkiye İade Talepleri','reconciliation'=>'MediaMarkt Türkiye Sipariş Mutabakatı','finance'=>'MediaMarkt Türkiye Finans Dönemleri'],
             default=>[],
@@ -31,7 +31,7 @@ final class DirectMarketplaceTransfers
 
     public static function scope(string $type):string
     {
-        return match($type){'stock'=>'inventory','requests','amazonReturns'=>'returns','finance'=>'payments','productQuestions','orderQuestions'=>'inbox',default=>'orders'};
+        return match($type){'stock'=>'inventory','requests','amazonReturns','amazonFbaReturns'=>'returns','finance'=>'payments','productQuestions','orderQuestions'=>'inbox',default=>'orders'};
     }
 
     public static function jobNames(): array
@@ -51,7 +51,7 @@ final class DirectMarketplaceTransfers
     public static function scheduleNewReadJobs(Database $db): void
     {
         $queue=new SyncQueue($db);
-        foreach(['amazontr'=>['requests','amazonReturns','finance'],'mediamarkt'=>['finance']] as $provider=>$types){
+        foreach(['amazontr'=>['requests','amazonReturns','amazonFbaReturns','finance'],'mediamarkt'=>['finance']] as $provider=>$types){
             foreach($types as $type){
                 $job=self::serviceJobs($provider)[$type];
                 foreach($db->all('SELECT j.company_id FROM jobs j LEFT JOIN jobs a ON a.company_id=j.company_id AND a.provider=? WHERE j.provider=? AND a.id IS NULL',
@@ -145,7 +145,7 @@ final class DirectMarketplaceTransfers
             $progress=$row&&$snapshot?json_decode($snapshot['preference_value'],true,64,JSON_THROW_ON_ERROR):[];
             $completed=$progress['lastCompletedAt']??null;
             $result[$type]=['state'=>$row['state']??'idle','error'=>$row['error']??null,'lastSuccessAt'=>$completed,
-                'attempts'=>(int)($row['attempts']??0),'partial'=>isset($progress['page']),
+                'reportStatus'=>$progress['returnReportStatus']??null,'attempts'=>(int)($row['attempts']??0),'partial'=>isset($progress['page']),
                 'pages'=>(int)($progress['page']??0),'totalPages'=>$progress['totalPages']??null];
             if($type==='reconciliation'){
                 $result[$type]['comparison']=$progress['comparison']??null;
