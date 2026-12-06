@@ -16,8 +16,16 @@ final class ReconciliationPresentation
         $result=$state['reconciliationCheck']??[];$now??=time();
         $fresh=!empty($result['checkedAt'])&&$now-strtotime($result['checkedAt'])<=180&&!isset($state['scan'])&&!isset($state['scanEnd'])&&empty($state['failure'])&&empty($state['recentOrders']['historyBackoff']);
         if(isset($state['reconciliationSource']))$fresh=$fresh&&HepsiburadaReconciliationSource::current($state);
+        $missingAreas=[];
+        foreach($result['items']??[] as $item){
+            $area=$item['area']??'';
+            if(($item['type']??null)==='missing'&&in_array($area,['orders','sales','deliveries','shipments'],true)){
+                $missingAreas[$area]=($missingAreas[$area]??0)+1;
+            }
+        }
         return ['state'=>$fresh?($result['state']??'waiting'):'waiting','checkedAt'=>$result['checkedAt']??null,'sourceAsOf'=>$result['sourceAsOf']??null,
-            'orderCount'=>$result['orderCount']??0,'total'=>$result['total']??0,'counts'=>$result['counts']??[]];
+            'orderCount'=>$result['orderCount']??0,'total'=>$result['total']??0,'counts'=>$result['counts']??[],
+            'missingAreas'=>array_sum($missingAreas)===($result['counts']['missing']??0)?$missingAreas:[]];
     }
     public static function mail(array $event): array
     {

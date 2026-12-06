@@ -112,6 +112,10 @@ function marketplaceNotifications(item){
    const count=reconciliation.counts?.[key];
    return Number.isSafeInteger(count)&&count>0?[i18nT(label)+' ('+format.format(count)+')']:[];
   });
+  for(const [area,label] of Object.entries({orders:'Siparişler',sales:'Satış özeti',deliveries:'Teslimatlar',shipments:'Sevkiyatlar'})){
+   const count=reconciliation.missingAreas?.[area];
+   if(Number.isSafeInteger(count)&&count>0)differences.push(i18nT(label)+' ('+format.format(count)+')');
+  }
   warnings.push([priorDifference?'Son tamamlanan sipariş mutabakatı':'Sipariş mutabakatı',
    differences.join(' · ')||i18nT('Fark bulundu'),reconciliation.checkedAt]);
  }
