@@ -82,6 +82,22 @@ test('Bağımsız site HTTP: müşteri sınırı, CSRF, biçim kaydı, özel tas
    return response.json();
   }
   const cancelled=await place(payload);
+  const commonOrders='/admin/orders?company=4&view=management';
+  async function common(path){
+   const response=await request(path,{auth:admin});
+   assert.equal(response.status,200,await response.clone().text());
+   return response.json();
+  }
+  const initialOrders=await common(commonOrders);
+  assert.equal(initialOrders.directProviders.website,'Web sitesi');
+  assert.equal(initialOrders.items[0].externalId,cancelled.reference);
+  assert.equal(initialOrders.items[0].products[0].sku,'F-STOK');
+  const commonId=initialOrders.items[0].id;
+  const detail='/admin/orders/'+commonId+'?company=4';
+  assert.equal((await common(detail)).statusLabel,'Kapıda ödeme');
+  assert.equal((await request('/admin/orders/'+commonId+'?company=2',{auth:admin})).status,404);
+  assert.equal((await common(commonOrders+'&provider=website&province=Ankara&query='+cancelled.reference)).total,1);
+  assert.equal((await common(commonOrders+'&provider=trendyol')).total,0);
   const pilotSite=(await (await request(fiestaList,{auth:admin})).json()).items.find(site=>site.key===pilot);
   assert.equal(pilotSite.sharedStock,true);
   assert.equal(stock(),3);
@@ -96,11 +112,23 @@ test('Bağımsız site HTTP: müşteri sınırı, CSRF, biçim kaydı, özel tas
   }
   await update(cancelled,'cancelled');await update(cancelled,'cancelled');
   assert.equal(stock(),5);
+  assert.equal((await common(detail)).statusLabel,'İptal edildi');
   const returned=await place({...payload,requestId:'f'.repeat(32)});
   await update(returned,'paid');
   assert.equal(stock(),3);
   await update(returned,'returned');await update(returned,'returned');
   assert.equal(stock(),5);
+  const returnedList=await common(commonOrders+'&query='+returned.reference);
+  assert.equal(returnedList.items[0].statusLabel,'İade edildi');
+  localPhp('\\Omnigo\\MarketplaceStockSchema::install($db);');
+  const history=(await common('/inventory/history?company=4&productKey='+card)).items;
+  for(const [order,kind,delta,quantity] of [
+   [cancelled,'website_sale',-2,3],[cancelled,'website_cancel',2,5],
+   [returned,'website_sale',-2,3],[returned,'website_return',2,5],
+  ]){
+   assert.equal(history.filter(item=>item.product_key===card&&item.note.includes(order.reference)&&
+    item.kind===kind&&item.delta===delta&&item.quantity_after===quantity).length,1);
+  }
   const pending=await place({...payload,requestId:'9'.repeat(32)});
   const returns=await (await request(orders+'&view=returns',{auth:admin})).json();
   assert.deepEqual(returns.items.map(item=>item.key).sort(),[cancelled.key,returned.key].sort());

@@ -7,7 +7,7 @@ final class OrderList
 {
     public const PAGE_SIZE=15;
     public const PROVIDERS=['koctas'=>'Koçtaş','n11'=>'n11','pazarama'=>'Pazarama','idefix'=>'idefix','hepsiburada'=>'Hepsiburada','pttavm'=>'PTT AVM','trendyol'=>'Trendyol'];
-    public const READ_PROVIDERS=[...self::PROVIDERS,...DirectMarketplaceTransfers::LABELS];
+    public const READ_PROVIDERS=[...self::PROVIDERS,...DirectMarketplaceTransfers::LABELS,'website'=>WebsiteCommonOrders::LABEL];
     public function __construct(private Database $db,private ?OrderDetails $details=null){}
     public function listing(array $user,int $company,array $input,bool $management=false): array
     {
@@ -32,6 +32,11 @@ final class OrderList
             // Completed financial snapshots take precedence; recent arrivals fill only missing orders.
             $source="(SELECT id,company_id,kind,payload,updated FROM records UNION ALL SELECT -a.id,a.company_id,$kind,a.payload,a.updated FROM recent_orders a WHERE NOT EXISTS (SELECT 1 FROM records r WHERE r.company_id=a.company_id AND r.kind=$kind AND $external=a.external_id)) order_rows";
         }
+        $webProjects=WebsiteCommonOrders::projects($this->db,$company);
+        $includeWebsite=$webProjects&&in_array($provider,['all','website'],true);
+        if($includeWebsite){
+            $source=WebsiteCommonOrders::source($this->db,$source,$webProjects);
+        }
         $json=fn($field)=>$this->db->mysql()?"JSON_UNQUOTE(JSON_EXTRACT(payload,'$.$field'))":"JSON_EXTRACT(payload,'$.$field')";
         $date=$json('createdAt');
         // Normalize mixed UTC/+03 timestamps before sorting, without decrypting/scanning every order in PHP.
@@ -44,17 +49,20 @@ final class OrderList
         $amount=fn($field)=>'CAST(COALESCE('.$json($field).',0) AS '.($this->db->mysql()?'SIGNED':'INTEGER').')';
         if(!$visibility['cancellations'])$where.=" AND UPPER(COALESCE(".$json('state').",'')) NOT IN ('CANCELED','CANCELLED','REFUSED') AND (".$amount('grossCents')."<=0 OR ".$amount('cancelCents')."<".$amount('grossCents').")";
         if(!$visibility['returns'])$where.=" AND UPPER(COALESCE(".$json('state').",'')) NOT IN ('RETURNED','REFUNDED') AND (".$amount('grossCents')."<=0 OR ".$amount('returnCents')."<".$amount('grossCents').")";
-        return $this->db->transaction(function()use($user,$company,$page,$where,$args,$timestamp,$source,$query,$management,$province){
-            if($query!==''||$province!=='all'){$result=(new OrderSearch($this->db,$this->details))->page($company,$source,$where,$args,$timestamp,$page,$query,$management,$province);$total=$result['total'];$page=$result['page'];$items=$result['items'];}
+        $ordering=$timestamp.' DESC,';
+        if($includeWebsite)$ordering.="CASE WHEN kind<>'order_website' THEN CAST(id AS ".($this->db->mysql()?'SIGNED':'INTEGER').") END DESC,";
+        $ordering.='id DESC';
+        return $this->db->transaction(function()use($user,$company,$page,$where,$args,$ordering,$source,$query,$management,$province,$webProjects){
+            if($query!==''||$province!=='all'){$result=(new OrderSearch($this->db,$this->details))->page($company,$source,$where,$args,$ordering,$page,$query,$management,$province);$total=$result['total'];$page=$result['page'];$items=$result['items'];}
             else{
             $total=(int)$this->db->one('SELECT COUNT(*) AS n FROM '.$source.' WHERE '.$where,$args)['n'];$page=min($page,max(0,(int)ceil($total/self::PAGE_SIZE)-1));
-            $rows=$this->db->all('SELECT id,kind,payload,updated FROM '.$source.' WHERE '.$where.' ORDER BY '.$timestamp.' DESC,id DESC LIMIT '.self::PAGE_SIZE.' OFFSET '.($page*self::PAGE_SIZE),$args);
-            $items=array_map(function($row){$value=json_decode($row['payload'],true,64,JSON_THROW_ON_ERROR);return ['id'=>(int)$row['id'],'provider'=>self::READ_PROVIDERS[substr($row['kind'],6)],...array_intersect_key($value,array_flip(['externalId','createdAt','state','grossCents','cancelCents','returnCents','refundsVerified','products'])),'updatedAt'=>$row['updated']];},$rows);
+            $rows=$this->db->all('SELECT id,kind,payload,updated FROM '.$source.' WHERE '.$where.' ORDER BY '.$ordering.' LIMIT '.self::PAGE_SIZE.' OFFSET '.($page*self::PAGE_SIZE),$args);
+            $items=array_map(OrderSearch::item(...),$rows);
             }
             if($this->details)$items=$this->details->summaries($company,$items,true,$management);
             $sync=[];
             foreach(self::READ_PROVIDERS as $key=>$name){$row=$this->db->one('SELECT payload FROM records WHERE company_id=? AND kind=?',[$company,'sync_'.$key]);$value=$row?json_decode($row['payload'],true,64,JSON_THROW_ON_ERROR):[];if($row)$sync[]=['provider'=>$name,'lastSuccessAt'=>$value['recentOrders']['lastSuccessAt']??$value['watermark']??null,'running'=>isset($value['recentOrders'])?isset($value['recentOrders']['scan']):(isset($value['scanEnd'])||isset($value['scan'])||isset($value['page']))];}
-            $directProviders=[];
+            $directProviders=$webProjects?['website'=>WebsiteCommonOrders::LABEL]:[];
             foreach(DirectMarketplaceTransfers::LABELS as $key=>$label){
                 if($this->db->one('SELECT id FROM jobs WHERE company_id=? AND provider=?',[$company,$label])
                     ||$this->db->one('SELECT id FROM records WHERE company_id=? AND kind=?',[$company,'sync_'.$key])){

@@ -33,7 +33,7 @@ final class OrderDetails
     public function summaries(int $company,array $items,bool $includeSku=false,bool $management=false,bool $includeReturnLines=false):array
     {
         $groups=[];$decoded=[];$repo=new DeliveryRepository($this->db,$this->cipher);
-        foreach($items as $item)$groups[$item['provider']][$item['externalId']]=true;
+        foreach($items as $item)if($item['provider']!==WebsiteCommonOrders::LABEL)$groups[$item['provider']][$item['externalId']]=true;
         foreach($groups as $provider=>$keys){
             $clauses=[];$args=[$company,$provider];
             foreach(array_keys($keys) as $key){
@@ -46,7 +46,14 @@ final class OrderDetails
         $projection=$management&&$includeSku?new ManagementOrderProjection($this->db,$this->cipher):null;
         if($projection)foreach($decoded as $packages)$projection->prime($company,$packages);
         $matched=[];
-        $items=array_map(function($item)use($decoded,$includeSku,$management,$includeReturnLines,$projection,&$matched){
+        $webOrders=new WebsiteCommonOrders($this->db,$this->cipher);
+        $items=array_map(function($item)use($company,$webOrders,$decoded,$includeSku,$management,$includeReturnLines,$projection,&$matched){
+            if($item['provider']===WebsiteCommonOrders::LABEL){
+                $web=$webOrders->detail($company,$item['id']);
+                unset($web['packages']);
+                if(!$management)unset($web['destinations']);
+                return [...$item,...$web];
+            }
             $packages=array_values(array_filter($decoded[$item['provider']]??[],fn($p)=>$p['externalId']===$item['externalId']||(in_array($item['provider'],['n11','idefix','Hepsiburada'],true)&&str_starts_with($p['externalId'],$item['externalId'].':'))));
             if($includeSku)$matched[$item['id']]=OrderSkuLines::match($item['provider'],$item['products']??[],$packages);
             $values=static fn($field,$fallback='')=>array_values(array_unique(array_filter(array_map(fn($p)=>$p['details'][$field]??$p[$field]??$p[$fallback]??'',$packages))));
@@ -63,9 +70,18 @@ final class OrderDetails
         $values=static fn($field)=>array_values(array_unique(array_filter(array_column($packages,$field),fn($value)=>$value!=='')));
         return ['statusLabel'=>OrderDisplayStatus::label($order['provider'],$packages),'cancellation'=>OrderCancellation::packageSummary($packages),'operationalCancellation'=>OperationalCancellation::summary($packages),'customerNames'=>$values('customerName'),'recipientNames'=>$values('recipientName'),'phones'=>$values('phone'),'cities'=>$values('province'),'deliveryAddresses'=>$values('deliveryAddress'),'orderNumbers'=>$values('orderNumber')];
     }
-    public function detail(array $user,int $company,int $id): array
+    public function detail(array $user,int $company,int|string $id): array
     {
         (new CustomerPermissions($this->db,$company))->require($user,'orders');
+        if(is_string($id)){
+            $order=(new WebsiteCommonOrders($this->db,$this->cipher))->detail($company,$id);
+            $visibility=CustomerSensitiveVisibility::flags($this->db,$user,$company,'orders');
+            if(($order['state']==='CANCELLED'&&!$visibility['cancellations'])||($order['state']==='RETURNED'&&!$visibility['returns'])){
+                Http::fail(403,'Bu sipariş durumunu görüntüleme yetkiniz yok.');
+            }
+            unset($order['destinations']);
+            return CustomerSensitiveVisibility::financial($this->db,$user,$company,$order,page:'orders');
+        }
         $row=$id<0&&RecentOrderSchema::available($this->db)?$this->db->one('SELECT * FROM recent_orders WHERE id=? AND company_id=?',[-$id,$company]):$this->db->one('SELECT * FROM records WHERE id=? AND company_id=?',[$id,$company]);
         if($row&&$id<0)$row['kind']='order_'.$row['provider'];
         $provider=$row?OrderList::READ_PROVIDERS[substr($row['kind'],6)]??null:null;

@@ -55,16 +55,16 @@ export function managementOrderRows(items,productMode='skuQuantity'){
   const tone=shipmentStatuses.find(status=>status.value===order.displayRowStatus);
   const span=destinations.length;
   const amount=Number.isSafeInteger(order.invoiceCents)?money(order.invoiceCents):null;
-  const orderLink=html`<button type="button" class="text-btn order-number" data-order-detail="${Number(order.id)}">${value(number)}</button>`;
+  const orderLink=html`<button type="button" class="text-btn order-number" data-order-detail="${esc(order.id)}">${value(number)}</button>`;
   return destinations.map((place,index)=>{
    const location=[place.district,place.province].filter(Boolean).join(' / ');
    const address=[place.deliveryAddress,location].filter(part=>String(part??'').trim()).join('\n');
    const addressView=value(place.deliveryAddress)+(location?html`<small>${esc(location)}</small>`:'');
    const recipient=place.recipientName||(span===1?order.customerNames?.join(', '):'');
-   return html`<tr class="management-order-row ${tone?'shipment-row-'+tone.value:''}" data-order-id="${Number(order.id)}">
+   return html`<tr class="management-order-row ${tone?'shipment-row-'+tone.value:''}" data-order-id="${esc(order.id)}">
     ${index?'':html`<td rowspan="${span}">${copyField('orderNumber','Sipariş numarası',number,orderLink)}
      <small>${esc(order.createdAt?orderDate(order.createdAt):'—')}</small>${platform(order.provider)}
-     ${tone?html`<small>${esc(t(tone.label))}</small>`:''}</td>`}
+     ${tone?html`<small>${esc(t(tone.label))}</small>`:order.provider==='Web sitesi'?html`<small>${esc(t(order.statusLabel))}</small>`:''}</td>`}
     <td>${copyField('recipientName','Müşteri adı',recipient)}</td><td>${value(place.email||place.phone)}${place.email&&place.phone?html`<small>${esc(place.phone)}</small>`:''}</td>
     ${index?'':html`<td class="shipment-sku-cell" rowspan="${span}">${skuCell(order,productMode)}</td>`}
     <td>${copyField('deliveryAddress','Teslimat adresi',address,addressView)}</td><td>${copyField('billingType','Fatura türü',place.invoiceType)}</td>

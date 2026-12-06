@@ -6,11 +6,11 @@ namespace Omnigo;
 final class OrderSearch
 {
     public function __construct(private Database $db,private ?OrderDetails $details){}
-    public function page(int $company,string $source,string $where,array $args,string $timestamp,int $page,string $query,bool $management=false,string $province='all'):array
+    public function page(int $company,string $source,string $where,array $args,string $ordering,int $page,string $query,bool $management=false,string $province='all'):array
     {
         $search=new ShipmentSearch($query);$total=0;$selected=[];$tail=[];$offset=0;
         do{
-            $rows=$this->db->all('SELECT id,kind,payload,updated FROM '.$source.' WHERE '.$where.' ORDER BY '.$timestamp.' DESC,id DESC LIMIT 100 OFFSET '.$offset,$args);
+            $rows=$this->db->all('SELECT id,kind,payload,updated FROM '.$source.' WHERE '.$where.' ORDER BY '.$ordering.' LIMIT 100 OFFSET '.$offset,$args);
             $items=array_map(self::item(...),$rows);
             if($this->details)$items=$this->details->summaries($company,$items,false,$management);
             foreach($items as $item){
@@ -38,6 +38,6 @@ final class OrderSearch
     public static function item(array $row):array
     {
         $value=json_decode($row['payload'],true,64,JSON_THROW_ON_ERROR);
-        return ['id'=>(int)$row['id'],'provider'=>OrderList::READ_PROVIDERS[substr($row['kind'],6)],...array_intersect_key($value,array_flip(['externalId','createdAt','state','grossCents','cancelCents','returnCents','refundsVerified','products'])),'updatedAt'=>$row['updated']];
+        return ['id'=>$row['kind']==='order_website'?$row['id']:(int)$row['id'],'provider'=>OrderList::READ_PROVIDERS[substr($row['kind'],6)],...array_intersect_key($value,array_flip(['externalId','createdAt','state','grossCents','cancelCents','returnCents','refundsVerified','products'])),'updatedAt'=>$row['updated']];
     }
 }
