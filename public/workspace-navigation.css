@@ -231,6 +231,19 @@ html body #workspace-directory[data-admin-fixed-menu] .workspace-menu-link>:is([
 }
 .workspace-directory [data-workspace-menu-label],.mobile-nav [data-workspace-menu-label]{min-width:0;overflow-wrap:anywhere}
 #workspace-directory:has(>.workspace-store-selector){position:relative}
+.workspace-store-selector .workspace-store-icon{display:none}
+.workspace-top-layout .notification-center:has(>.workspace-store-selector[data-placement=web]){display:flex;align-items:center;gap:8px}
+.workspace-top-layout .notification-center>.workspace-store-selector[data-placement=web]{box-sizing:border-box;flex:none;min-width:0;margin:0}
+.workspace-top-layout .notification-center>.workspace-store-selector[data-placement=web] .workspace-company{
+ display:grid;place-items:center;box-sizing:border-box;width:100%;height:100%;min-height:0;padding:0;gap:0;
+ border:1px solid var(--control-border,#c5ad7338);border-radius:var(--store-control-radius,12px);
+ background:var(--control-surface,#1a2432);color:var(--gold,#d7c393)
+}
+.workspace-store-selector[data-placement=web] .workspace-company :is(.workspace-company-label,strong,.workspace-company-chevron),
+.workspace .workspace-store-selector[data-placement=web] .workspace-company--selectable::after{display:none}
+.workspace-store-selector[data-placement=web] .workspace-store-icon{display:grid;place-items:center}
+.workspace-store-selector[data-placement=web] .workspace-store-icon svg{width:22px;height:22px}
+@media(max-width:1024px){.workspace-top-layout .notification-center:has(>.workspace-store-selector[data-placement=web]){gap:4px}}
 #workspace-directory>.workspace-store-selector{position:absolute;z-index:2;box-sizing:border-box;min-width:0;height:52px;margin:0}
 #workspace-directory>.workspace-store-selector[hidden]{display:none!important}
 .workspace[data-store-selector-docked] .main .customer-selector,

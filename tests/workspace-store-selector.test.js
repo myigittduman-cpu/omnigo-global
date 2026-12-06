@@ -3,6 +3,7 @@ import {workspaceStoreSelectorMarkup,storeSelectorPlacement,captionStoreSelector
 test('Mağaza seçenekleri yalnız yönetici oturumunun mevcut mağaza listesinden gelir',()=>{
  const state={user:{role:'admin'},company:2,companies:[{id:1,name:'Vizyona'},{id:2,name:'Fiesta <Ankastre>'}]};
  const html=workspaceStoreSelectorMarkup(state);assert.match(html,/value="2" selected/);assert.match(html,/Fiesta &lt;Ankastre&gt;/);assert.match(html,/data-workspace-company/);
+ assert.match(html,/workspace-store-icon/);assert.match(html,/title="Fiesta &lt;Ankastre&gt;"/);
  assert.equal(workspaceStoreSelectorMarkup({...state,user:{role:'client'}}),'');assert.equal(workspaceStoreSelectorMarkup({...state,company:99}),'');
 });
 

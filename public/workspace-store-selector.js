@@ -3,7 +3,7 @@ import {mobileMenuQuery} from './workspace-mobile-menu.js';
 
 export function workspaceStoreSelectorMarkup(state){
  const company=state.companies?.find(item=>Number(item.id)===Number(state.company));
- return state.user?.role==='admin'&&company?workspaceCompany(company,{companies:state.companies,canSwitch:true,selectLabel:'Mağaza değiştir'}):'';
+ return state.user?.role==='admin'&&company?workspaceCompany(company,{companies:state.companies,canSwitch:true,selectLabel:'Mağaza değiştir',storeIcon:true}):'';
 }
 
 export function storeSelectorPlacement({width,height,occupied=[],diagonal=null}){
@@ -43,6 +43,7 @@ export function mountWorkspaceStoreSelector(app,state,{signal}={}){
  if(card.innerHTML!==markup)card.innerHTML=markup;
  card.hidden=true;card.inert=true;
  const mobile=matchMedia(mobileMenuQuery);let stopped=false,caption=null,chat=null;
+ const notification=workspace.querySelector('.top-actions .notification-center>.notification-bell');
  // Existing desktop shells start dragging on any non-button mousedown.
  card.addEventListener('mousedown',event=>event.stopPropagation(),{signal});
  const place=()=>{
@@ -61,7 +62,19 @@ export function mountWorkspaceStoreSelector(app,state,{signal}={}){
     Object.assign(card.style,{left:position.left+'px',top:position.top+'px',width:position.width+'px'});return;
    }
   }
+  if(!bar&&!window.__TAURI_INTERNALS__&&!window.__OMNIGO_DESKTOP__&&notification?.isConnected){
+   const {width,height}=notification.getBoundingClientRect();
+   if(width&&height){
+    if(card.nextElementSibling!==notification)notification.before(card);
+    card.dataset.placement='web';card.hidden=false;card.inert=false;
+    workspace.setAttribute('data-store-selector-docked','');
+    Object.assign(card.style,{left:'',top:'',width:width+'px',height:height+'px'});
+    card.style.setProperty('--store-control-radius',getComputedStyle(notification).borderRadius);
+    return;
+   }
+  }
   delete card.dataset.placement;
+  card.style.height='';
   const menu=holder.querySelector('#workspace-directory');if(!menu)return;
   if(card.parentElement!==menu)menu.append(card);
   const bounds=menu.getBoundingClientRect(),header=menu.closest('.workspace-directory-header'),style=getComputedStyle(header);
@@ -75,6 +88,7 @@ export function mountWorkspaceStoreSelector(app,state,{signal}={}){
  };
  const captionChanges=new MutationObserver(place),chatChanges=new MutationObserver(place);
  const resize=new ResizeObserver(place);resize.observe(holder);
+ if(notification)resize.observe(notification);
  const changes=new MutationObserver(place);changes.observe(holder,{childList:true,subtree:true});
  const header=holder.closest('.workspace-directory-header'),edges=new MutationObserver(place);edges.observe(header,{attributes:true,attributeFilter:['style','data-menu-diagonal']});
  mobile.addEventListener('change',place,{signal});window.addEventListener('resize',place,{signal});
