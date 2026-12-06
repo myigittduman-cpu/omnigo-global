@@ -136,6 +136,12 @@ try{
     $quantities=array_column($db->all('SELECT sku,source_quantity FROM inventory_listings WHERE company_id=1'),'source_quantity','sku');
     ksort($quantities);
     ensure($quantities===['A-FBA'=>2,'A-SKU'=>4,'CS-1'=>0,'MM-SKU'=>7],'Doğrulanmış sıfır, satıcı stoğu ve FBA stoğu ayrılmalı.');
+    $inventory=new InventoryRead($db);
+    foreach(['A-SKU'=>'Amazon Türkiye','CS-1'=>'Çiçeksepeti','MM-SKU'=>'MediaMarkt Türkiye'] as $sku=>$label){
+        $cards=$inventory->listing(1,$sku,filter:'all',provider:$label)['items'];
+        ensure(count($cards)===1&&$cards[0]['listedOn']===[$label],'Pazaryeri filtresi ve stok kartı rozeti aynı doğrulanmış ilanı kullanmalı.');
+        ensure($inventory->listing(2,$sku,filter:'all',provider:$label)['items']===[],'Pazaryeri rozeti farklı mağazada görünmemeli.');
+    }
     ensure($transfer->status(1,'ciceksepeti')['orders']['lastSuccessAt']!==null,'Başarılı aktarımın durumu okunabilmeli.');
     ensure(count($db->all("SELECT preference_key FROM application_preferences WHERE preference_key LIKE 'direct_sync:1:%'"))===6,'Kuyruk ilerlemesi MySQL kayıt türleri enum alanına bağlı olmamalı.');
     $run('ciceksepeti','productQuestions');

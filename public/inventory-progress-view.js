@@ -19,13 +19,25 @@ function connectionDetails(activation,progress){
  }).join('')}</div><p class="muted">Aktarım sunucuda sürer. Bu ekranı kapatsanız da işlem devam eder; bağlantı düzelince yeniden denenir.</p></details>`;
 }
 
+function catalogChecks(catalogs){
+ if(!catalogs?.length)return '';
+ const now=Date.now();
+ return `<details class="inventory-retry-line"><summary>Pazaryeri stok kontrolleri</summary><div class="inventory-import-sources">${catalogs.map(source=>{
+  const date=Date.parse(source.lastSuccess||'');
+  const fresh=Number.isFinite(date)&&date<=now+300000&&now-date<=1800000;
+  const state=source.error?'Yeniden kontrol gerekli':fresh?'Son katalog taraması güncel':'Güncel tarama bekleniyor';
+  const checked=Number.isFinite(date)?new Date(date).toLocaleString('tr-TR',{timeZone:'Europe/Istanbul'}):'Henüz doğrulanmadı';
+  return `<div><strong>${esc(source.providerLabel||source.provider)}</strong><span>${esc(state)}</span><small>${esc(checked)}</small></div>`;
+ }).join('')}</div></details>`;
+}
+
 export function inventoryProgressView(data,admin){
  if(!data)return '';
  const activation=data.activation||{},progress=data.progress||{},initial=data.initialImport,manual=data.settings?.mode==='store';
  if(manual)return '<section class="inventory-import"><strong>Mağaza stoğu · Manuel takip</strong><p>Ürünleri ve mağaza giriş / satışlarını elle kaydedin. Pazaryeri takibi müşteri ayarlarından daha sonra açılabilir.</p></section>';
  const active=activation.marketplaceActive,showStart=admin&&activation.canStart&&(!active||data.persistentError);
  // Connection runs are separate from the customer's already completed first import.
- if(active&&initial?.complete&&!data.persistentError)return '';
+ if(active&&initial?.complete&&!data.persistentError)return data.capabilities?.viewMarketplaceStocks?catalogChecks(data.catalogs):'';
  const title=!active?'Pazaryeri ürünleri':initial?.complete?'Stok bağlantısı kontrol gerektiriyor':(initialLabels[initial?.state]||'Ürün aktarımı kontrol ediliyor');
  const message=active&&initial?.complete?'Aktarımda devam eden bir bağlantı sorunu var. Son alınan stok bilgileri korunuyor.':(activation.message||'Bu müşterinin pazaryeri bağlantıları kontrol ediliyor.');
  const button=showStart?`<button type="button" class="btn secondary" data-inventory-start>${refreshIcon}<span>${active?'Yeniden kontrol et':'Canlı aktarımı başlat'}</span></button>`:'';

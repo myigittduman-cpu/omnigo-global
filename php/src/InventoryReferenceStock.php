@@ -27,6 +27,7 @@ final class InventoryReferenceStock
                 ?: ((int)$a['quantity']<=>(int)$b['quantity']);
         });
         $reference=$current[0]??null;
+        if(($reference['quantity']??null)===0&&count($current)!==count($snapshots))$reference=null;
         return ['reference'=>$reference,'different'=>count(array_unique(array_map(static fn(array $s):int=>(int)$s['quantity'],$current)))>1];
     }
 }

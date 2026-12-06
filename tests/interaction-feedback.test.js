@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {saveFeedbackFor} from '../public/save-feedback-policy.js';
 import {isDialogCancel} from '../public/dialog-cancel.js';
 import {inventorySalesDetails} from '../public/inventory-sales-details.js';
+import {marketplaceStockQuantity} from '../public/inventory-stock-details.js';
 
 test('Dosya seçimi İptal, pencereyi kapatma isteği değildir',()=>{
  const dialog={},file={};
@@ -21,8 +22,14 @@ test('Onay yalnız kaydedilmiş kullanıcı değişikliğine verilir; okuma ve y
 });
 test('Satış ayrıntısı tanımlı olmayan pazaryerini de gösterir; satış adetlerini veya sırasını taşımaz',()=>{
  const html=inventorySalesDetails({title:'A',markets:[{provider:'n11',gross:4,net:4}],marketplaceAvailability:[{provider:'idefix',status:'not_found',label:'Ürün bulunamadı',detail:'<kaynak>'},{provider:'n11',status:'closed',label:'Satışa kapalı',detail:'Tanımlı'}]});
- assert.match(html,/idefix<\/th><td>0/);
+ assert.match(html,/idefix<\/th><td>—/);
  assert.match(html,/title="&lt;kaynak&gt;">Ürün bulunamadı/);
- assert.match(html,/n11<\/th><td>4<\/td><td>0<\/td><td>0<\/td><td>4/);
+ assert.match(html,/n11<\/th><td>4<\/td><td>—<\/td><td>—<\/td><td>4/);
  assert.match(html,/Satışa kapalı/);
+});
+
+test('Yalnız güncel pazaryeri gözlemi sıfır stok olarak gösterilir',()=>{
+ assert.equal(marketplaceStockQuantity({quantity:0,health:'current'}),'0');
+ for(const health of ['unknown','stale','error'])assert.equal(marketplaceStockQuantity({quantity:0,health}),'—');
+ assert.equal(marketplaceStockQuantity({quantity:null,health:'current'}),'—');
 });

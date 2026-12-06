@@ -9,6 +9,13 @@ check($result['marketplaceQuantity']===8&&$result['marketplaceReference']['provi
 check($result['marketplaceStockDifferent']&&$result['storeQuantity']===null&&$result['totalQuantity']===null&&!$result['critical'],'Sayılmamış mağaza stoğu sıfır kabul edilmemeli.');
 $result=InventoryTotals::calculate('both',5,$sources);
 check($result['totalQuantity']===13&&$result['verifiedTotalQuantity']===null,'Gösterim 8+5; eski ve farklı kaynaklar bildirim toplamını doğrulamaz.');
+$zeroAndStale=[$sources[0],$sources[2]];
+foreach(['marketplace','horoz'] as $mode){
+    check(InventoryTotals::calculate($mode,null,$zeroAndStale)['marketplaceQuantity']===null,
+        'Bir pazaryeri sıfır, diğer pazaryeri eskiyse ortak stok sıfır gösterilmemeli.');
+    check(InventoryTotals::calculate($mode,null,[$sources[0]])['marketplaceQuantity']===0,
+        'Kaynağın güncel olarak bildirdiği gerçek sıfır korunmalı.');
+}
 $db=new Database(['dsn'=>'sqlite::memory:']);
 $db->pdo->exec(file_get_contents(__DIR__.'/schema.sqlite.sql'));InventorySchema::install($db);
 $db->run("INSERT INTO companies VALUES(1,'Bir'),(2,'İki')");

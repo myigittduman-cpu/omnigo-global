@@ -11,13 +11,17 @@ function panelCheck(stock){
 
 const quantity=value=>value==null?'—':Number(value).toLocaleString('tr-TR');
 
+export function marketplaceStockQuantity(stock){
+ return stock.health==='current'&&Number.isSafeInteger(stock.quantity)&&stock.quantity>=0?quantity(stock.quantity):'—';
+}
+
 function stockQuantity(stock){
  const proof=stock.idefixStockCheck;
- if(!proof)return quantity(stock.quantity);
- const panel=`<small>Panel · ${quantity(proof.panelQuantity)} adet · ${esc(new Date(proof.panelAt).toLocaleString('tr-TR'))}</small>`;
+ if(!proof)return marketplaceStockQuantity(stock);
+ const panel=`<small>Son panel kaydı · ${quantity(proof.panelQuantity)} adet · ${esc(new Date(proof.panelAt).toLocaleString('tr-TR',{timeZone:'Europe/Istanbul'}))}</small>`;
  const latest=proof.inventoryAt
-  ?`<strong>${quantity(proof.inventoryQuantity)} adet</strong><small>Envanter API · ${esc(new Date(proof.inventoryAt).toLocaleString('tr-TR'))}</small>`:'';
- return `${latest}${panel}<small>Ürün havuzu · ${quantity(stock.quantity)}</small>`;
+  ?`<small>Son envanter API kaydı · ${quantity(proof.inventoryQuantity)} adet · ${esc(new Date(proof.inventoryAt).toLocaleString('tr-TR',{timeZone:'Europe/Istanbul'}))}</small>`:'';
+ return `${marketplaceStockQuantity(stock)}${latest}${panel}`;
 }
 
 export function openMarketplaceStockDetails(item){

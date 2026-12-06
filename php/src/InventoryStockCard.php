@@ -29,6 +29,6 @@ final class InventoryStockCard
     public static function providers(array $snapshots): array
     {
         $providers=array_unique(array_column($snapshots,'provider'));
-        return array_values(array_intersect(CustomerMarketplaces::PROVIDERS,$providers));
+        return array_values(array_intersect(InventoryCatalogPage::LABELS,$providers));
     }
 }
