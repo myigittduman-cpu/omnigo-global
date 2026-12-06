@@ -23,7 +23,7 @@ test('Bağımsız site HTTP: müşteri sınırı, CSRF, biçim kaydı, özel tas
    await fs.copyFile(root+'/php/'+file,runtime+'/'+file);
   }
   const sandboxEnv={...process.env,OMNIGO_CONFIG:config};
-  for(const key of ['OMNIGO_WEBSITE_MANAGEMENT','OMNIGO_WEBSITE_OPERATOR_ID','OMNIGO_WEBSITE_ENROLLED_COMPANIES','OMNIGO_WEBSITE_STOCK_PROJECTS'])delete sandboxEnv[key];
+  for(const key of ['OMNIGO_WEBSITE_MANAGEMENT','OMNIGO_WEBSITE_OPERATOR_ID','OMNIGO_WEBSITE_ENROLLED_COMPANIES','OMNIGO_WEBSITE_STOCK_PROJECTS','OMNIGO_WEBSITE_CUSTOMER_COMPANIES'])delete sandboxEnv[key];
   server=spawn(php,['-S','127.0.0.1:'+port,'-t',root+'/public',runtime+'/tests/router.php'],{windowsHide:true,env:sandboxEnv,stdio:'ignore'});
   const request=(route,{method='GET',body,auth={},headers={}}={})=>fetch(base+'/api'+route,{method,headers:{'Content-Type':'application/json',...(auth.cookie?{Cookie:auth.cookie}:{}),...(auth.csrf?{'X-CSRF-Token':auth.csrf}:{}),...headers},...(body?{body:JSON.stringify(body)}:{})});
   let ready=false;for(let i=0;i<40;i++){try{await request('/status');ready=true;break;}catch{await new Promise(r=>setTimeout(r,100));}}assert.ok(ready);
@@ -100,6 +100,12 @@ test('Bağımsız site HTTP: müşteri sınırı, CSRF, biçim kaydı, özel tas
   assert.equal(stock(),3);
   await update(returned,'returned');await update(returned,'returned');
   assert.equal(stock(),5);
+  await fs.writeFile(runtime+'/storage/website-management.json',JSON.stringify({enabled:'1',companies:'4',operator:'1',stockProjects:pilot,customerCompanies:'4'}));
+  assert.equal((await request(fiestaList,{auth:fiesta})).status,200);
+  assert.equal((await request(orders,{auth:fiesta})).status,200);
+  assert.equal((await request(fiestaList,{method:'POST',body:{},auth:fiesta})).status,201);
+  assert.equal((await request('/websites?company=2&site='+pilot,{auth:fiesta})).status,403);
+  assert.equal((await request('/storefront?company=4',{auth:fiesta})).status,403);
   const created=await request(fiestaList,{method:'POST',body:{},auth:admin});assert.equal(created.status,201);const draft=await created.json(),route=fiestaList+'&site='+draft.key;
   const report='/websites/orders?company=4&site='+draft.key+'&summary=1';
   assert.equal((await request(report)).status,401);

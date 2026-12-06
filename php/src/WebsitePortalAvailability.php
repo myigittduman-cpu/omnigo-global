@@ -22,9 +22,22 @@ final class WebsitePortalAvailability
         return $operator!==false&&($user['role']??null)==='admin'&&(int)($user['id']??0)===$operator;
     }
 
+    public static function customerAllowed(int $company,array $user):bool
+    {
+        $companies=WebsiteDeploymentSettings::value('OMNIGO_WEBSITE_CUSTOMER_COMPANIES','customerCompanies');
+        return ($user['role']??null)==='client'
+            &&(int)($user['company_id']??0)===$company
+            &&in_array((string)$company,array_map('trim',explode(',',$companies)),true);
+    }
+
+    public static function managerAllowed(int $company,array $user):bool
+    {
+        return self::operatorAllowed($user)||self::customerAllowed($company,$user);
+    }
+
     public static function requireManagement(int $company,array $user): void
     {
         if(!self::companyAllowed($company))Http::fail(404,'Web sitesi yönetimi bu mağazada açık değil.');
-        if(!self::operatorAllowed($user))Http::fail(403,'Web sitesini yalnız yetkili Omnigo Global yöneticisi yönetebilir.');
+        if(!self::managerAllowed($company,$user))Http::fail(403,'Bu oturumun site yönetimi yetkisi yok.');
     }
 }

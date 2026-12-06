@@ -10,6 +10,8 @@ Mevcut yayın adresi Omnigo içindeki `/website.html?site=…` adresidir. Bağı
 
 Yeni tablolar `WebsiteSchema::install` ile yalnız yetkili kurulumda oluşturulur. İstek sırasında şema değişmez. `website_projects` ve `website_media` şifreli yedeğe dahildir; site projesi kurulmadan geri yükleme hedefinde de bu şema hazırlanmalıdır.
 
+Bir mağazanın müşterilerine ortak web yönetimi açılacaksa mağaza kimliği hem açık mağazalar listesinde hem OMNIGO_WEBSITE_CUSTOMER_COMPANIES değişkeninde (veya özel ayar dosyasındaki customerCompanies alanında) yer alır. Müşteri oturumu yalnız hesabına bağlı mağazayı yönetebilir. Omnigo yöneticisinin atanmış erişimi ve eski site pilotunun yönetici sınırı korunur.
+
 ## Bakım ve Sistem Sağlığı
 
 Omnigo yöneticileri Ayarlar içinden bakım tablosunu açabilir ve satırdaki işlem penceresinden izinli görevleri kuyruğa ekleyebilir. Müşteri hesabı API üzerinden de bu veriyi alamaz. Kontroller son doğrulanmış yedeğin yaşını (36 saat), kurtarma provasının yaşını (45 gün), hatalı veya geciken aktarımları, başarısız stok komutlarını, sunucu disk bölümünü ve bakım denetiminin son çalışmasını gösterir. Kapasite göstergesi sunucunun disk bölümünü ölçer.
