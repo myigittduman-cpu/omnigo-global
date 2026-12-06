@@ -88,6 +88,7 @@ final class Application
         if($path==='/api/account/initial-password'&&$method==='POST'){
             $this->security->consumeAttempt(hash('sha256','initial-password:'.$user['id']));CustomerInitialPassword::complete($this->db,$user,Http::body());$this->security->logout($user);Http::json(['changed'=>true]);
         }
+        WebsiteAccountScope::enforce($user,$path);
         CustomerPermissionRoutes::enforce($this->db,$this->security,$user,$path,$method);
         (new MarketplaceGateRoutes($this->db,$this->security))->handle($path,$method,$user);
         if(MarketplaceGate::protects($path,$method)){
@@ -185,6 +186,7 @@ final class Application
         if ($path==='/api/users' && $method==='POST') {
             Security::admin($user); $data=Http::body(); $account=StoreAccountCredentials::account($data);$account['username']=LoginIdentity::validate($data['username']??null);
             $account['storeRole']=$data['storeRole']??null;
+            $account['websiteOnly']=($data['websiteOnly']??null)==='on';
             $company=$this->security->company($user,$data['companyId']??null);
             if ($this->db->one('SELECT id FROM users WHERE email=?',[$account['email']])) Http::fail(409,'Bu e-posta zaten kayıtlı.');
             try { $id=CustomerUserProvisioning::create($this->db,$user,$company,$account); }

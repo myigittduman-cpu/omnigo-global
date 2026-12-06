@@ -7,7 +7,7 @@ final class Security
     public function __construct(private Database $db, private array $config) { ApplicationAdditiveSchema::ensure($db); AccountDirectorySchema::ensure($db); }
     public static function publicUser(array $user): array
     {
-        return ['id'=>(int)$user['id'],'email'=>$user['email'],'name'=>$user['name'],'role'=>$user['role'],'companyId'=>isset($user['company_id'])?(int)$user['company_id']:null,'operatorName'=>$user['role']==='client'?$user['name']:null,'username'=>$user['username']??null,'avatarVersion'=>$user['avatarVersion']??null,'mustChangePassword'=>!empty($user['mustChangePassword'])];
+        return ['id'=>(int)$user['id'],'email'=>$user['email'],'name'=>$user['name'],'role'=>$user['role'],'companyId'=>isset($user['company_id'])?(int)$user['company_id']:null,'operatorName'=>$user['role']==='client'?$user['name']:null,'username'=>$user['username']??null,'websiteOnly'=>!empty($user['websiteOnly']),'avatarVersion'=>$user['avatarVersion']??null,'mustChangePassword'=>!empty($user['mustChangePassword'])];
     }
     public static function hashPassword(string $password): string
     {
@@ -41,6 +41,7 @@ final class Security
         if (SessionLifetime::persistent((int)$user['session_expires'])) $this->cookie($token,SessionLifetime::cookieExpiry(true));
         $user['mustChangePassword']=CustomerInitialPassword::required($this->db,$user);
         $user['username']=LoginIdentity::read($this->db,(int)$user['id']);
+        $user['websiteOnly']=WebsiteAccountScope::matches($this->db,$user);
         $user['avatarVersion']=(new AccountPortraitSource($this->db))->metadata($user);
         return (new ClientSessionOperator($this->db))->resolve($user,null);
     }
@@ -84,6 +85,7 @@ final class Security
         if(!$user)Http::fail(401,'E-posta, kullanıcı adı veya şifre hatalı.');
         $user['mustChangePassword']=CustomerInitialPassword::required($this->db,$user);
         $user['username']=LoginIdentity::read($this->db,(int)$user['id']);
+        $user['websiteOnly']=WebsiteAccountScope::matches($this->db,$user);
         PortalAccess::assertRole($this->config, $user['role']);
         $maintenance = empty($this->config['store_review']) ? PortalMaintenance::startedAt() : null;
         if ($maintenance !== null && !PortalMaintenance::allows($user)) PortalMaintenance::fail();
@@ -112,6 +114,7 @@ final class Security
         PortalAccess::assertRole($this->config,'admin');
         $session=(new AdminEmailMfa($this->db,$this->config))->verify($data,$actor,function($user,$persistent,$verified){
             $user['username']=LoginIdentity::read($this->db,(int)$user['id']);
+        $user['websiteOnly']=WebsiteAccountScope::matches($this->db,$user);
             $maintenance = empty($this->config['store_review']) ? PortalMaintenance::startedAt() : null;
             if ($maintenance !== null && !PortalMaintenance::allows($user)) PortalMaintenance::fail();
             $token=bin2hex(random_bytes(32));$hash=hash('sha256',$token);$csrf=bin2hex(random_bytes(32));$expires=SessionLifetime::expiry($persistent);

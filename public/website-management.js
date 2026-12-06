@@ -33,11 +33,11 @@ async function showProjectList(){
   return;
  }
  const {items}=await api('/websites?'+new URLSearchParams({company:user.companyId}));
- back.href='/?siteEditor='+user.companyId;
+ back.href=user.websiteOnly?'/website-management.html':'/?siteEditor='+user.companyId;
  if(items.length===1){location.replace(websiteManagementHref(user.companyId,items[0].key));return;}
  root.innerHTML='<h1>Web sitelerim</h1>'+(items.length
   ?'<ul class="management-grid">'+items.map(item=>'<li>'+link(websiteManagementHref(user.companyId,item.key),item.brand||'İsimsiz site')+'</li>').join('')+'</ul>'
-  :'<p>Bu mağazada henüz site oluşturulmadı.</p>'+link(back.href,'Web sitelerim sayfasına git'));
+  :'<p>Bu mağazada henüz site oluşturulmadı.</p>'+(user.websiteOnly?'':link(back.href,'Web sitelerim sayfasına git')));
 }
 
 try{

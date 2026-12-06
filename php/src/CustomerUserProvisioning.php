@@ -19,6 +19,10 @@ final class CustomerUserProvisioning
             if(isset($account['username']))LoginIdentity::save($db,$id,$account['username']);
             $row=$db->one('SELECT payload FROM company_profiles WHERE company_id=?',[$company]);$profile=$row?json_decode($row['payload'],true,32,JSON_THROW_ON_ERROR):[];
             if(($account['passwordSequence']??null)!==null)$profile['initialPasswordSequence']=(int)($profile['initialPasswordSequence']??0)+1;
+            if(!empty($account['websiteOnly'])){
+                if(!empty($profile['websiteAccountId']))Http::fail(409,'Bu mağazanın web sitesi hesabı zaten var.');
+                $profile['websiteAccountId']=$id;
+            }
             $config=(new CustomerPermissions($db,$company))->configuration();
             $profile=CustomerAccountRoles::initialize($profile,$config,$id,$role);
             $payload=json_encode($profile,JSON_UNESCAPED_UNICODE|JSON_THROW_ON_ERROR);
