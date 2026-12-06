@@ -17,6 +17,11 @@ final class KoctasQuestionAdapter implements ScheduledReadAdapter
 
     public function nextDelay(): int { return $this->delay; }
 
+    public static function stateKey(int $company): string
+    {
+        return 'koctas_question_scan:'.$company;
+    }
+
     public function syncReadOnly(int $companyId, int $deadline): void
     {
         $this->delay = self::PAGE_DELAY;
@@ -91,8 +96,8 @@ final class KoctasQuestionAdapter implements ScheduledReadAdapter
     private function state(int $company): ?array
     {
         return $this->db->one(
-            "SELECT id,payload,version FROM records WHERE company_id=? AND kind='sync_koctas_questions'",
-            [$company]
+            'SELECT preference_value AS payload,version FROM application_preferences WHERE preference_key=?',
+            [self::stateKey($company)]
         );
     }
 
@@ -112,13 +117,13 @@ final class KoctasQuestionAdapter implements ScheduledReadAdapter
             $payload = json_encode($next, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE);
             if ($current) {
                 $this->db->run(
-                    'UPDATE records SET payload=?,updated=?,version=version+1 WHERE id=?',
-                    [$payload, gmdate('c'), $current['id']]
+                    'UPDATE application_preferences SET preference_value=?,updated=?,version=version+1 WHERE preference_key=?',
+                    [$payload, time(), self::stateKey($company)]
                 );
             } else {
                 $this->db->run(
-                    'INSERT INTO records(company_id,kind,payload,updated) VALUES(?,?,?,?)',
-                    [$company, 'sync_koctas_questions', $payload, gmdate('c')]
+                    'INSERT INTO application_preferences(preference_key,preference_value,version,updated) VALUES(?,?,1,?)',
+                    [self::stateKey($company), $payload, time()]
                 );
             }
         });

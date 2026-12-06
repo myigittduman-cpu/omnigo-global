@@ -34,10 +34,11 @@ try {
     )['questions'];
     check($queue->runOne(null,[$job]),'İlk sayfa kuyruktan işlenmeli.');
     check($health()['status']==='running'&&$health()['lastSuccessAt']===null,'İlk sayfa başarı olarak gösterilmemeli.');
-    $row=$db->one("SELECT id,payload FROM records WHERE company_id=1 AND kind='sync_koctas_questions'");
-    $state=json_decode($row['payload'],true,32,JSON_THROW_ON_ERROR);
+    $keyName=KoctasQuestionAdapter::stateKey(1);
+    $row=$db->one('SELECT preference_value FROM application_preferences WHERE preference_key=?',[$keyName]);
+    $state=json_decode($row['preference_value'],true,32,JSON_THROW_ON_ERROR);
     $state['nextRequestAt']=0;
-    $db->run('UPDATE records SET payload=? WHERE id=?',[json_encode($state,JSON_THROW_ON_ERROR),$row['id']]);
+    $db->run('UPDATE application_preferences SET preference_value=? WHERE preference_key=?',[json_encode($state,JSON_THROW_ON_ERROR),$keyName]);
     $db->run('UPDATE jobs SET next_run=0');
     check($queue->runOne(null,[$job]),'Son sayfa kuyruktan işlenmeli.');
     check($seen===[[1,null],[1,'ikinci']],'Sonraki sayfa aynı mağazanın kaldığı yerden başlamalı.');

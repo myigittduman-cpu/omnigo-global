@@ -16,7 +16,12 @@ final class MarketplaceServiceHealth
         $sources=[];
         if(isset(self::QUESTIONS[$provider])) {
             $key=match($provider){'hepsiburada'=>HepsiburadaQuestionClient::STATE_KEY,'trendyol'=>TrendyolQuestionAdapter::STATE_KEY,default=>null};
-            $state=$key===null?$this->state($company,'sync_'.$provider.'_questions'):$this->financeState($company,$key);
+            if($provider==='koctas'){
+                $row=$this->db->one('SELECT preference_value FROM application_preferences WHERE preference_key=?',[KoctasQuestionAdapter::stateKey($company)]);
+                $state=json_decode($row['preference_value']??'{}',true,64,JSON_THROW_ON_ERROR);
+            }else{
+                $state=$key===null?$this->state($company,'sync_'.$provider.'_questions'):$this->financeState($company,$key);
+            }
             $job=$jobs[self::QUESTIONS[$provider]]??null;
             $inboxActive=$provider!=='koctas'||CustomerSetupSelection::hasLive($this->db,$company,'inbox');
             $sources['questions']=$this->status($job,$state['lastSuccessAt']??null,$configured,$active&&$inboxActive,1800,
