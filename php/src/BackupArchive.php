@@ -7,10 +7,10 @@ final class BackupArchive
 {
     public const PUBLICATION_TABLE='marketplace_publications';
     private const BASE_TABLES = ['install_state','companies','users','records','audit','company_profiles','account_controls','jobs','sessions','login_attempts','password_resets','mail_outbox','inbox_threads','inbox_messages','inbox_reads','inbox_jobs','support_tickets','support_messages','notification_states','delivery_orders','delivery_documents','order_notification_sources','order_notifications','finance_entries','finance_sync','notification_devices','push_deliveries','shipment_entries','recent_orders','admin_mfa_accounts','admin_mfa_challenges','admin_mfa_sessions','client_session_operators','user_preferences','password_change_challenges','order_documents','user_login_names','user_login_history','application_preferences'];
-    private const EXTENSIONS = [...BackupSchemaExtension::TABLES,MarketplaceListingTransfers::TABLE,self::PUBLICATION_TABLE,PttavmInvoiceQueue::TABLE,...StorefrontSchema::TABLES,...WebsiteSchema::TABLES,...CommerceSchema::TABLES,DeliveryTrackingSchema::TABLE,...InventoryCategories::TABLES,InventoryProductContent::TABLE,InventoryChannelTemplates::TABLE];
+    private const EXTENSIONS = [...BackupSchemaExtension::TABLES,MarketplaceListingTransfers::TABLE,self::PUBLICATION_TABLE,PttavmInvoiceQueue::TABLE,...StorefrontSchema::TABLES,...WebsiteSchema::TABLES,WebsiteSchema::SESSIONS,...CommerceSchema::TABLES,DeliveryTrackingSchema::TABLE,...InventoryCategories::TABLES,InventoryProductContent::TABLE,InventoryChannelTemplates::TABLE];
     public const TABLES = [...self::BASE_TABLES,...self::EXTENSIONS];
     private const LEGACY_COUNT = 12;
-    public const TRANSIENT = ['sessions','login_attempts','password_resets','mail_outbox','notification_devices','push_deliveries','admin_mfa_challenges','admin_mfa_sessions','client_session_operators','password_change_challenges','chat_presence','chat_push_refs'];
+    public const TRANSIENT = ['sessions',WebsiteSchema::SESSIONS,'login_attempts','password_resets','mail_outbox','notification_devices','push_deliveries','admin_mfa_challenges','admin_mfa_sessions','client_session_operators','password_change_challenges','chat_presence','chat_push_refs'];
     private const HEADER = "OMNIGO-BACKUP-1\n";
     private const LIMIT = 16777216;
 

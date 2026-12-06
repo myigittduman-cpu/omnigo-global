@@ -123,6 +123,34 @@ test('Bağımsız site HTTP: müşteri sınırı, CSRF, biçim kaydı, özel tas
   assert.equal((await request(route,{method:'PUT',body:{version:2,site},auth:admin})).status,200);assert.equal((await (await request(pub)).json()).site.heroTitle,'Başlık');
   assert.equal((await request('/system-health',{auth:client})).status,403);assert.equal((await request('/system-health',{auth:admin})).status,200);
   assert.equal((await request('/websites/unpublish?company=4&site='+draft.key,{method:'POST',body:{version:3},auth:admin})).status,200);assert.equal((await request(pub)).status,404);
+  await fs.writeFile(runtime+'/storage/website-management.json',JSON.stringify({enabled:'1',companies:'4',operator:'1',stockProjects:pilot,separateLoginCompanies:'4'}));
+  const separate=(action,company=4)=>'/website-session/'+action+'?company='+company;
+  const storePassword='Independent-Site-Password-2026!';
+  const portalRead=await request(orders,{auth:admin});
+  assert.equal(portalRead.status,200);
+  assert.equal((await request(orders+'&order='+returned.key,{auth:admin})).status,401);
+  assert.equal((await request('/websites?company=4&site='+pilot,{auth:admin})).status,401);
+  const setup=(password,auth)=>request(separate('setup'),{method:'POST',auth,body:{password}});
+  assert.equal((await setup(password,admin)).status,400);
+  assert.equal((await setup(storePassword,fiesta)).status,403);
+  assert.equal((await setup(storePassword,admin)).status,201);
+  assert.equal((await setup(storePassword,admin)).status,409);
+  const websiteLogin=password=>request(separate('login'),{method:'POST',body:{identifier:'admin@example.test',password}});
+  assert.equal((await websiteLogin(password)).status,401);
+  const signedIn=await websiteLogin(storePassword);
+  assert.equal(signedIn.status,200,await signedIn.clone().text());
+  const website={cookie:signedIn.headers.get('set-cookie').split(';')[0],csrf:(await signedIn.json()).csrf};
+  assert.equal((await request('/login',{method:'POST',body:{email:'admin@example.test',password:storePassword}})).status,401);
+  assert.equal((await request('/me',{auth:website})).status,401);
+  assert.equal((await request('/admin/orders?company=4',{auth:website})).status,401);
+  assert.equal((await request('/inventory/history?company=4',{auth:website})).status,401);
+  assert.equal((await request(separate('manage/orders',2)+'&site='+pilot,{auth:website})).status,404);
+  assert.equal((await request(separate('manage/orders')+'&site='+pilot+'&order='+returned.key,{auth:website})).status,200);
+  assert.equal((await request(separate('logout'),{method:'POST',auth:{cookie:website.cookie},body:{}})).status,403);
+  assert.equal((await request(separate('logout'),{method:'POST',auth:website,body:{}})).status,200);
+  assert.equal((await request(separate('me'),{auth:website})).status,401);
+  assert.equal((await request('/me',{auth:admin})).status,200);
+  assert.equal(stock(),5);
  }finally{
   if(server&&server.exitCode===null){server.kill();await once(server,'exit');}
   assert.ok(path.basename(dir).startsWith('omnigo-website-http-')&&path.dirname(dir)===os.tmpdir());await fs.rm(dir,{recursive:true,force:true,maxRetries:5,retryDelay:100});

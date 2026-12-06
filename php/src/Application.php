@@ -81,6 +81,8 @@ final class Application
         }
         (new DeliveryTrackingRoutes($this->db,$this->security))->publicHandle($path,$method);
         (new WebsiteRoutes($this->db,$this->security))->publicHandle($path,$method);
+        if($maintenance===null)(new WebsiteSessionRoutes($this->db,$this->security,$this->config))->handle($path,$method);
+        elseif(str_starts_with($path,'/api/website-session/'))PortalMaintenance::reject($maintenance);
         $user = $this->security->user();
         if ($maintenance !== null && !PortalMaintenance::allows($user) && $path!=='/api/logout') PortalMaintenance::reject($maintenance);
         if ($method!=='GET') $this->security->csrf($user);

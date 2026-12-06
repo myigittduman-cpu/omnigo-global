@@ -12,6 +12,8 @@ Yeni tablolar `WebsiteSchema::install` ile yalnız yetkili kurulumda oluşturulu
 
 Bir mağazanın müşterilerine ortak web yönetimi açılacaksa mağaza kimliği hem açık mağazalar listesinde hem OMNIGO_WEBSITE_CUSTOMER_COMPANIES değişkeninde (veya özel ayar dosyasındaki customerCompanies alanında) yer alır. Müşteri oturumu yalnız hesabına bağlı mağazayı yönetebilir. Omnigo yöneticisinin atanmış erişimi ve eski site pilotunun yönetici sınırı korunur.
 
+Fiesta gibi ayrı giriş kullanan mağazalar OMNIGO_WEBSITE_SEPARATE_LOGIN_COMPANIES veya özel ayar dosyasındaki separateLoginCompanies alanıyla seçilir. Bu ayar açılmadan önce kurulum komutu `website_sessions` tablosunu hazırlamalıdır. Atanmış yönetici, geçerli uygulama oturumuyla site panelinden farklı bir şifre belirler. Şifre özeti public dizini dışında saklanır. Site oturumu yalnız web sitesi işlemlerinde geçerlidir. Uygulama, site siparişlerini kendi Siparişler ekranında okuyabilir. Pazaryeri satışları, iptalleri ve iadeleri site paneline çekilmez.
+
 ## Bakım ve Sistem Sağlığı
 
 Omnigo yöneticileri Ayarlar içinden bakım tablosunu açabilir ve satırdaki işlem penceresinden izinli görevleri kuyruğa ekleyebilir. Müşteri hesabı API üzerinden de bu veriyi alamaz. Kontroller son doğrulanmış yedeğin yaşını (36 saat), kurtarma provasının yaşını (45 gün), hatalı veya geciken aktarımları, başarısız stok komutlarını, sunucu disk bölümünü ve bakım denetiminin son çalışmasını gösterir. Kapasite göstergesi sunucunun disk bölümünü ölçer.

@@ -1,5 +1,6 @@
 import {websiteLoginHref,websiteManagementHref} from './website-management-links.js';
-import {api,setCsrf} from './api.js';
+import {setCsrf} from './api.js';
+import {websiteSession} from './website-session.js';
 import {contentError,loadingState} from './content-state.js';
 import {openDialog} from './ui.js';
 import {escapeWebsite as esc,websiteMoney as money} from './website-format.js';
@@ -10,27 +11,27 @@ const params=new URL(location.href).searchParams;
 const company=Number(params.get('company')),site=params.get('site');
 const root=document.querySelector('[data-web-orders]');
 const scope='?company='+company+'&site='+site;
-let page=0,loading=false;
+let page=0,loading=false,session;
 
 async function load(){
  if(loading)return;
  loading=true;
  if(!root.querySelector('table'))root.innerHTML=loadingState('Siparişler yükleniyor…');
  try{
-  const result=await api('/websites/orders'+scope+'&page='+page);
+  const result=await session.request('/websites/orders'+scope+'&page='+page);
   const rows=result.items.map(order=>`<tr><td>${esc(order.reference)}</td><td>${esc(new Date(order.created).toLocaleString('tr-TR'))}</td>
    <td>${esc(storefrontPaymentLabel(order.method))}</td><td>${money(order.totalCents)}</td><td>${esc(websiteOrderStatus[order.status])}</td>
    <td><button type="button" class="btn" data-order="${esc(order.key)}">Siparişi aç</button></td></tr>`).join('');
   root.innerHTML=`<div class="table-scroll"><table class="corporate-table"><thead><tr><th>Sipariş</th><th>Tarih</th><th>Ödeme</th><th>Toplam</th><th>Durum</th><th>İşlem</th></tr></thead>
    <tbody>${rows||'<tr><td colspan="6">Bu siteye henüz sipariş gelmedi.</td></tr>'}</tbody></table></div>
    <nav aria-label="Sipariş sayfaları"><button class="btn" data-step="-1" ${page?'':'disabled'}>Önceki</button><span>Sayfa ${page+1}</span><button class="btn" data-step="1" ${result.more?'':'disabled'}>Sonraki</button></nav>`;
- }catch(error){root.innerHTML=contentError(error.message);if(error.status===401)root.insertAdjacentHTML('beforeend','<a href="'+esc(websiteLoginHref())+'">Omnigo’ya giriş yap</a>');}
+ }catch(error){root.innerHTML=contentError(error.message);if(error.status===401)root.insertAdjacentHTML('beforeend','<a href="'+esc(session?.required?websiteManagementHref(company,site):websiteLoginHref())+'">Omnigo’ya giriş yap</a>');}
  finally{loading=false;}
 }
 
 async function openOrder(key){
  const route='/websites/orders'+scope+'&order='+key;
- const order=await api(route),buyer=order.buyer;
+ const order=await session.request(route),buyer=order.buyer;
  const pending=['awaiting_transfer','due_on_delivery'].includes(order.status);
  const dialog=openDialog('Site siparişi',`<div class="web-order-details">
  <h3>${esc(order.reference)}</h3><dl>
@@ -45,7 +46,7 @@ async function openOrder(key){
   const container=button.closest('details'),feedback=dialog.querySelector('[data-order-feedback]');
   const controls=container.querySelectorAll('button');controls.forEach(control=>control.disabled=true);
   try{
-   const updated=await api(route,'PATCH',{status:button.dataset.orderUpdate});
+   const updated=await session.request(route,'PATCH',{status:button.dataset.orderUpdate});
    if(container.isConnected){dialog.querySelector('[data-order-state]').textContent=websiteOrderStatus[updated.status];container.remove();feedback.textContent='Sipariş durumu kaydedildi.';}
    await load();
   }catch(error){if(container.isConnected){feedback.textContent=error.message;controls.forEach(control=>control.disabled=false);}}
@@ -65,8 +66,8 @@ root.addEventListener('click',async event=>{
 
 try{
  if(!Number.isSafeInteger(company)||company<1||!/^[a-f0-9]{32}$/.test(site||''))throw Error('Geçerli bir site bağlantısı kullanın.');
- const me=await api('/me');setCsrf(me.csrf);
- const data=await api('/websites'+scope);
+ session=await websiteSession(company);const me=await session.me();setCsrf(me.csrf);
+ const data=await session.request('/websites'+scope);
  document.querySelector('[data-web-orders-brand]').textContent=data.site.brand||'İsimsiz site';
  document.querySelector('[data-web-orders-back]').href=websiteManagementHref(company,site);
  await load();
@@ -74,4 +75,4 @@ try{
  if(/^[a-f0-9]{24}$/.test(order||'')){
   try{await openOrder(order);}catch(error){root.insertAdjacentHTML('afterbegin',contentError(error.message));}
  }
-}catch(error){root.innerHTML=contentError(error.message);if(error.status===401)root.insertAdjacentHTML('beforeend','<a href="'+esc(websiteLoginHref())+'">Omnigo’ya giriş yap</a>');}
+}catch(error){root.innerHTML=contentError(error.message);if(error.status===401)root.insertAdjacentHTML('beforeend','<a href="'+esc(session?.required?websiteManagementHref(company,site):websiteLoginHref())+'">Omnigo’ya giriş yap</a>');}

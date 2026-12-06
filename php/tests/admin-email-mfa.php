@@ -61,6 +61,13 @@ $key=random_bytes(32);$archive=BackupArchive::create($db,$key);$target=fresh();B
 check((new AdminMfaStore($target,$config))->enabled($admin),'Yedek dönüşü MFA korunmalı');
 check(!$target->all('SELECT * FROM admin_mfa_challenges')&&!$target->all('SELECT * FROM admin_mfa_sessions'),'Yedek eski kod ve oturum açmamalı');
 $session=$db->one('SELECT token,csrf FROM sessions WHERE user_id=1 ORDER BY expires DESC');$actor=[...$admin,...$session];$resetBudget();
+$website=$mfa->start($admin,'website',false,4);$code=$send();
+$websiteCode=['challenge'=>$website['challenge'],'code'=>$code];
+denied(fn()=>$security->confirmMfa($websiteCode),401);
+denied(fn()=>$mfa->verify($websiteCode,null,static fn()=>[],1),401);
+check($mfa->verify($websiteCode,null,static fn($user)=>['id'=>(int)$user['id']],4)===['id'=>1],'Site kodu yalnız doğru mağazanın girişinde çalışmalı');
+denied(fn()=>$mfa->verify($websiteCode,null,static fn()=>[],4),401);
+$resetBudget();
 $pending=$mfa->requestSetting($actor,['password'=>$password,'enabled'=>false]);$code=$send();
 check($store->enabled($actor),'Kapatma kodu doğrulanana kadar koruma sürmeli');
 $result=$security->confirmMfa(['challenge'=>$pending['challenge'],'code'=>$code],$actor);

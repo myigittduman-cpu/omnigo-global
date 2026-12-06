@@ -1,5 +1,6 @@
 import {websiteEditorAreas,websiteLoginHref,websiteManagementHref} from './website-management-links.js';
-import {api,setCsrf} from './api.js';
+import {setCsrf} from './api.js';
+import {websiteSession} from './website-session.js';
 import {websiteId,escapeWebsite as esc} from './website-format.js';
 import {websiteFields} from './website-builder-fields.js';
 import {mountWebsitePreview} from './website-preview.js';
@@ -13,7 +14,7 @@ const params=new URL(location.href).searchParams,company=Number(params.get('comp
 const areaName=params.get('area');
 const area=Object.hasOwn(websiteEditorAreas,areaName)?websiteEditorAreas[areaName]:null;
 if(area)document.querySelector('.web-builder-bar strong').textContent=area.title;
-let data,site,preview,guard,loading=false,uploads=0,revision=0;
+let session,data,site,preview,guard,loading=false,uploads=0,revision=0;
 const endpoint=path=>path+'?company='+company+'&site='+key;
 const ref=path=>{const parts=path.split('.');if(parts.some(k=>['__proto__','constructor','prototype'].includes(k)))return null;const k=parts.pop(),object=parts.reduce((v,p)=>v?.[p],site);return object&&k in object?{object,key:k}:null;};
 const rows=path=>path.split('.').reduce((v,p)=>v?.[p],site);
@@ -22,22 +23,22 @@ const update=()=>{revision++;preview?.update();status.textContent='Kaydedilmemi�
 function paint(){const opened=new Set([...host.querySelectorAll('details[open]>summary')].map(el=>el.textContent));host.innerHTML=websiteFields(site,data.media,data.publishedVersion);if(opened.size)host.querySelectorAll('details').forEach(el=>el.open=opened.has(el.querySelector('summary').textContent));const a=host.querySelector('[data-web-public]');a.href=data.publicUrl;a.hidden=!data.publishedVersion;if(area)host.querySelectorAll('details.web-builder-group').forEach(group=>{const title=group.querySelector('summary').textContent;group.hidden=!area.groups.includes(title);if(!group.hidden&&!opened.size)group.open=true;});}
 async function domain(action='GET'){
  const box=host.querySelector('[data-web-domain-status]');if(!box)return;try{
-  const r=await api(endpoint(action==='verify'?'/websites/domain-verify':'/websites/domain'),action==='GET'?'GET':action==='verify'?'POST':'PUT',action==='PUT'?{hostname:host.querySelector('[data-web-domain]').value}:undefined);
+  const r=await session.request(endpoint(action==='verify'?'/websites/domain-verify':'/websites/domain'),action==='GET'?'GET':action==='verify'?'POST':'PUT',action==='PUT'?{hostname:host.querySelector('[data-web-domain]').value}:undefined);
   host.querySelector('[data-web-domain]').value=r.hostname;box.innerHTML=`<p>${esc(r.status)}</p><dl><dt>TXT adı</dt><dd>${esc(r.txtName)}</dd><dt>TXT değeri</dt><dd>${esc(r.txtValue)}</dd><dt>Yönlendirme hedefi</dt><dd>${esc(r.target)}</dd></dl>`;
  }catch(e){box.textContent=e.message;}
 }
 async function save(value){
- if(uploads)throw Error('Görsel yüklemesinin bitmesini bekleyin.');const saved=await api(endpoint('/websites'),'PUT',{version:data.version,site:value});data={...data,...saved};status.textContent='Taslak '+data.version+' kaydedildi.';return true;
+ if(uploads)throw Error('Görsel yüklemesinin bitmesini bekleyin.');const saved=await session.request(endpoint('/websites'),'PUT',{version:data.version,site:value});data={...data,...saved};status.textContent='Taslak '+data.version+' kaydedildi.';return true;
 }
 async function initialize(){
  try{
   if(!Number.isSafeInteger(company)||company<1||!/^[a-f0-9]{32}$/.test(key||''))throw Error('Geçerli bir site düzenleme bağlantısı kullanın.');
-  const me=await api('/me');setCsrf(me.csrf);data=await api(endpoint('/websites'));site=structuredClone(data.site);site.richText={...site.richText};paint();
+  session=await websiteSession(company);const me=await session.me();setCsrf(me.csrf);data=await session.request(endpoint('/websites'));site=structuredClone(data.site);site.richText={...site.richText};paint();
   preview=mountWebsitePreview(document.querySelector('.web-builder-canvas'),document.querySelector('iframe'),()=>({...data,site}));
   guard=createValueDraftGuard({label:'Web sitesi taslağı',read,current:()=>host.isConnected,write:save,restore:value=>{site=value;paint();preview.update();}});guard.attach({open:true});
   const orders=document.querySelector('[data-builder-orders]');orders.href='/website-orders.html?company='+company+'&site='+key;orders.hidden=false;
   saveButton.disabled=false;publishButton.disabled=false;status.textContent='Taslak '+data.version+(data.publishedVersion?' · Yayında '+data.publishedVersion:' · Henüz yayımlanmadı');void domain();
- }catch(e){status.textContent=e.message;host.innerHTML='<p>'+esc(e.message)+'</p>'+(e.status===401?'<a href="'+esc(websiteLoginHref())+'">Portalda giriş yap</a>':'');}
+ }catch(e){status.textContent=e.message;host.innerHTML='<p>'+esc(e.message)+'</p>'+(e.status===401?'<a href="'+esc(session?.required?websiteManagementHref(company,key):websiteLoginHref())+'">Site yönetimine giriş yap</a>':'');}
 }
 host.addEventListener('input',event=>{
  const f=event.target,path=f.dataset.webField;if(!path||!site||loading)return;
@@ -59,7 +60,7 @@ host.addEventListener('change',async event=>{
  const path=input.dataset.webAsset,file=input.files?.[0];if(!path||!file||loading)return;const r=ref(path);if(!r)return;
  if(file.size>5242880||!['image/png','image/jpeg','image/webp'].includes(file.type)){status.textContent='En fazla 5 MB JPEG, PNG veya WebP seçin.';input.value='';return;}
  uploads++;input.disabled=true;status.textContent='Görsel yükleniyor…';
- try{const bytes=new Uint8Array(await file.arrayBuffer());let binary='';for(let i=0;i<bytes.length;i+=16384)binary+=String.fromCharCode(...bytes.subarray(i,i+16384));const result=await api(endpoint('/websites/media'),'POST',{bytes:btoa(binary)});if(ref(path)?.object!==r.object)return;data.media[result.key]=result.url;r.object[r.key]=result.key;paint();update();}
+ try{const bytes=new Uint8Array(await file.arrayBuffer());let binary='';for(let i=0;i<bytes.length;i+=16384)binary+=String.fromCharCode(...bytes.subarray(i,i+16384));const result=await session.request(endpoint('/websites/media'),'POST',{bytes:btoa(binary)});if(ref(path)?.object!==r.object)return;data.media[result.key]=result.url;r.object[r.key]=result.key;paint();update();}
  catch(e){status.textContent=e.message;}finally{uploads--;if(input.isConnected)input.disabled=false;}
 });
 let draggedSection=null;
@@ -104,7 +105,7 @@ document.addEventListener('click',async event=>{
  if(button.hasAttribute('data-builder-save')||button.hasAttribute('data-builder-publish')||button.hasAttribute('data-web-unpublish')){
   loading=true;saveButton.disabled=true;publishButton.disabled=true;try{
    if(!await guard.save())return;
-   if(button.hasAttribute('data-builder-publish')||button.hasAttribute('data-web-unpublish')){data=await api(endpoint(button.hasAttribute('data-web-unpublish')?'/websites/unpublish':'/websites/publish'),'POST',{version:data.version});status.textContent=data.publishedVersion?'Site yayımlandı.':'Site yayından kaldırıldı.';paint();}
+   if(button.hasAttribute('data-builder-publish')||button.hasAttribute('data-web-unpublish')){data=await session.request(endpoint(button.hasAttribute('data-web-unpublish')?'/websites/unpublish':'/websites/publish'),'POST',{version:data.version});status.textContent=data.publishedVersion?'Site yayımlandı.':'Site yayından kaldırıldı.';paint();}
   }catch(e){status.textContent=e.message;}finally{loading=false;saveButton.disabled=false;publishButton.disabled=false;}
  }
 });

@@ -1,5 +1,6 @@
 import {api,setCsrf} from './api.js';
 import {completeAdminMfa} from './admin-mfa.js';
+import {websiteSession} from './website-session.js';
 import {escapeWebsite as esc,websiteMoney} from './website-format.js';
 import {websiteEditorAreas,websiteLoginHref,websiteManagementHref,websiteScope} from './website-management-links.js';
 
@@ -12,11 +13,12 @@ const root=document.querySelector('[data-management-main]');
 const orders='/website-orders.html?'+scope;
 const reportsHref=hub+'&view=reports';
 const link=(href,label)=>'<a href="'+esc(href)+'">'+esc(label)+'</a>';
+let session;
 
 async function loadReport(panel){
  panel.textContent='Sipariş kayıtları okunuyor…';
  try{
-  const report=await api('/websites/orders?'+scope+'&summary=1');
+  const report=await session.request('/websites/orders?'+scope+'&summary=1');
   const labels={paid:'Tahsil edilen',awaiting_transfer:'Havale bekleyen',due_on_delivery:'Teslimatta ödeme bekleyen',cancelled:'İptal edilen',returned:'İade stoğa alınan'};
   panel.innerHTML='<dl class="management-grid">'+Object.entries(labels).map(([status,label])=>{
    const total=report.statuses[status]??{count:0,totalCents:0};
@@ -50,9 +52,12 @@ try{
 }
 
 function showManagementLogin(switchAccount){
+ if(session?.required&&!session.configured){showSiteSetup();return;}
+ const identity=session?.required?'E-posta':'E-posta veya kullanıcı adı';
+ const identityType=session?.required?'email':'text';
  root.innerHTML='<section class="management-signin"><h1>Site yönetimine giriş</h1>'
   +(switchAccount?'<p>Bu oturumun site yönetimi yetkisi yok. Yetkili hesabınızla devam edin.</p>':'<p>Omnigo hesabınızla devam edin.</p>')
-  +'<form method="post"><label>E-posta veya kullanıcı adı<input name="identifier" autocomplete="username" required maxlength="1024"></label>'
+  +'<form method="post"><label>'+identity+'<input name="identifier" type="'+identityType+'" autocomplete="username" required maxlength="1024"></label>'
   +'<label>Şifre<input name="password" type="password" autocomplete="current-password" required maxlength="128"></label>'
   +'<p role="status"></p><button type="submit">Giriş yap</button></form><div data-management-mfa></div></section>';
  const form=root.querySelector('form'),button=form.querySelector('button'),feedback=form.querySelector('[role="status"]');
@@ -62,11 +67,13 @@ function showManagementLogin(switchAccount){
   feedback.textContent='';
   try{
    const identifier=form.elements.identifier.value.trim(),password=form.elements.password.value;
-   let result=await api('/login','POST',{loginType:'auto',identifier,password});
+   const credentials={loginType:'auto',identifier,password};
+   let result=session?.required?await session.session('login','POST',credentials):await api('/login','POST',credentials);
    form.elements.password.value='';
    if(result.mfaRequired){
     form.hidden=true;
-    result=await completeAdminMfa(result,{container:root.querySelector('[data-management-mfa]')});
+    const request=session?.required?(path,method,data)=>session.session(path.replace('/login/',''),method,data):api;
+    result=await completeAdminMfa(result,{container:root.querySelector('[data-management-mfa]'),request});
    }
    setCsrf(result.csrf);
    if(result.user.mustChangePassword){location.replace(websiteLoginHref());return;}
@@ -79,11 +86,55 @@ function showManagementLogin(switchAccount){
  });
 }
 
+function showSiteSetup(){
+ root.innerHTML='<section class="management-signin"><h1>Site şifresini oluştur</h1><p>Uygulama şifrenizden farklı bir şifre belirleyin.</p><form method="post"><label>Yeni site şifresi<input name="password" type="password" autocomplete="new-password" minlength="12" maxlength="128" required></label><p role="status"></p><button type="submit">Site şifresini kaydet</button></form></section>';
+ const form=root.querySelector('form'),button=form.querySelector('button'),feedback=form.querySelector('[role="status"]');
+ form.addEventListener('submit',async event=>{
+  event.preventDefault();
+  button.disabled=true;
+  try{
+   const {csrf}=await api('/me');
+   setCsrf(csrf);
+   await session.session('setup','POST',{password:form.elements.password.value});
+   form.reset();
+   location.reload();
+  }catch(error){
+   feedback.replaceChildren(error.message);
+   if([401,403].includes(error.status)){
+    const login=document.createElement('a');
+    login.href=websiteLoginHref();
+    login.textContent=' Omnigo yöneticisi olarak giriş yap';
+    feedback.append(login);
+   }
+  }finally{button.disabled=false;}
+ });
+}
+
 async function showSite(){
  if(!Number.isSafeInteger(company)||company<1||!/^[a-f0-9]{32}$/.test(site||''))throw Error('Geçerli bir site yönetim bağlantısı kullanın.');
- const data=await api('/websites?'+scope);
- document.querySelector('[data-management-back]').href='/?siteEditor='+company;
- document.querySelector('[data-management-nav]').innerHTML=link(hub,'Site yönetimi')+link(orders,'Siparişler')+link(reportsHref,'Satış raporu');
+ session=await websiteSession(company);
+ const data=await session.request('/websites?'+scope);
+ document.querySelector('[data-management-back]').href=session.required?hub:'/?siteEditor='+company;
+ const nav=document.querySelector('[data-management-nav]');
+ nav.innerHTML=link(hub,'Site yönetimi')+link(orders,'Siparişler')+link(reportsHref,'Satış raporu');
+ if(session.required){
+  const logout=document.createElement('button');
+  logout.type='button';
+  logout.textContent='Site oturumunu kapat';
+  nav.append(logout);
+  logout.addEventListener('click',async()=>{
+   logout.disabled=true;
+   try{
+    setCsrf((await session.me()).csrf);
+    await session.session('logout','POST',{});
+    location.replace(hub);
+   }catch(error){
+    if(error.status===401){location.replace(hub);return;}
+    logout.textContent=error.message;
+    logout.disabled=false;
+   }
+  });
+ }
  const brand=esc(data.site.brand||'İsimsiz site');
  if(reports){
   root.innerHTML='<p>'+brand+'</p><h1>Site satış raporu</h1><p>Bu siteye ait tüm siparişler. Ekran açıkken 30 saniyede bir yenilenir.</p><button type="button">Yenile</button><section data-report aria-live="polite"></section>';

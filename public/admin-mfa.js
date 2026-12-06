@@ -2,7 +2,7 @@ import {t as i18nT,text as i18nText,html as i18nHtml} from './i18n.js';
 import {api} from './api.js';
 import {esc,openDialog} from './ui.js';
 
-export function completeAdminMfa(challenge,{settings=false,container=null,signal}={}){
+export function completeAdminMfa(challenge,{settings=false,container=null,signal,request=api}={}){
  const endpoint=settings?'/account/security/email':'/login/mfa';
  return new Promise((resolve,reject)=>{
   const markup=i18nHtml`<form class="mfa-form"><p><strong>${esc(challenge.email)}</strong> adresine doğrulama kodu sıraya alındı. Gelen kutunuzu ve gereksiz posta klasörünü kontrol edin.</p><label>6 haneli kod<input name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" required></label><small>Kod talep edildiği andan itibaren 10 dakika geçerli. Yeniden gönderirseniz yalnız son kodu kullanın.</small><p role="status" data-mfa-message></p><button type="submit" class="btn primary">Doğrula ve devam et</button><button type="button" class="btn" data-mfa-resend>Yeni kod gönder</button>${container?i18nHtml('<button type="button" class="btn" data-mfa-cancel>Vazgeç</button>'):''}</form>`;
@@ -21,13 +21,13 @@ export function completeAdminMfa(challenge,{settings=false,container=null,signal
   if(container){close.onclick=()=>{if(!busy)finish();};signal?.addEventListener('abort',finish,{once:true});}
   form.onsubmit=async event=>{
    event.preventDefault();if(busy)return;busy=true;controls();message.textContent=i18nT('Doğrulanıyor…');
-   try{const result=await api(endpoint+'/verify','POST',{challenge:challenge.challenge,code:form.elements.code.value.trim()});done=true;resolve(result);if(container)finish();else dialog.close();}
+   try{const result=await request(endpoint+'/verify','POST',{challenge:challenge.challenge,code:form.elements.code.value.trim()});done=true;resolve(result);if(container)finish();else dialog.close();}
    catch(error){message.textContent=error.message;form.elements.code.select();}
    finally{busy=false;controls();}
   };
   resend.onclick=async()=>{
    if(busy)return;busy=true;controls();
-   try{const result=await api(endpoint+'/resend','POST',{challenge:challenge.challenge});resendAt=result.resendAt;form.elements.code.value='';message.textContent=i18nT('Yeni kod sıraya alındı. Önceki kod geçersiz.');}
+   try{const result=await request(endpoint+'/resend','POST',{challenge:challenge.challenge});resendAt=result.resendAt;form.elements.code.value='';message.textContent=i18nT('Yeni kod sıraya alındı. Önceki kod geçersiz.');}
    catch(error){message.textContent=error.message;}finally{busy=false;controls();}
   };
   if(container)return;
