@@ -35,7 +35,7 @@ final class MarketplaceStockWorker
                 $listing=MarketplaceStockJob::read($gateway,$configuration,$job['sku'],$job['remote_id'],$deadline);$this->identity($job,$listing);
                 if($origin!==null&&($listing['saleActive']??null)!==true&&!($provider==='koctas'&&($listing['writeEligible']??false)===true))throw new \DomainException('Pazaryerinde ilan satışa açık olarak doğrulanamadı.');
                 if($listing['quantity']!==(int)$job['source_quantity'])throw new \DomainException('Pazaryeri stoğu onaydan sonra değişti. Yeni değer gönderilmedi; güncel stoğu kontrol edin.');
-                if($listing['quantity']===(int)$job['quantity']){$this->finish($job,'succeeded');return true;}
+                if($this->matchesQuantity($provider,$listing,(int)$job['quantity'])){$this->finish($job,'succeeded');return true;}
                 // Commit sending before I/O. A crash after this point resumes with readback only.
                 $this->validate($job,$origin);
                 $this->update($job,['state'=>'sending','error'=>null]);$state='sending';
@@ -51,11 +51,14 @@ final class MarketplaceStockWorker
                 }
             }
             $listing=MarketplaceStockJob::read($gateway,$configuration,$job['sku'],$job['remote_id'],$deadline);$this->identity($job,$listing);
-            if($listing['quantity']===(int)$job['quantity'])$this->finish($job,'succeeded');
+            if($this->matchesQuantity($provider,$listing,(int)$job['quantity']))$this->finish($job,'succeeded');
             elseif($origin!==null&&$state==='accepted'&&strtotime($job['created'])>time()-$readbackWindow){
                 // The marketplace job may complete before its catalog exposes the new stock.
                 $attempt=(int)$job['attempts']+1;
-                $this->update($job,['attempts'=>$attempt,'next_run'=>time()+max($pollDelay,min(120,15*(2**min($attempt,3)))),'error'=>'Pazaryerinin güncel katalog adedi bekleniyor.']);
+                $message=$provider==='amazontr'&&($listing['configuredQuantity']??null)===(int)$job['quantity']
+                    ?'Amazon stok adedini kaydetti. Satışa sunulan adet henüz eşleşmiyor.'
+                    :'Pazaryerinin güncel katalog adedi bekleniyor.';
+                $this->update($job,['attempts'=>$attempt,'next_run'=>time()+max($pollDelay,min(120,15*(2**min($attempt,3)))),'error'=>$message]);
             }else $this->finish($job,$state==='sending'||$origin!==null?'uncertain':'failed','Güncel pazaryeri stoğu: '.$listing['quantity'].' adet. Gönderim sonucu beklenen adetle eşleşmedi; tekrar gönderilmedi.');
         }catch(MarketplaceStockFailure $error){
             if($origin!==null&&$state==='sending'&&!$posting&&!$error->retryable)$this->finish($job,'uncertain','Gönderim sonucu pazaryerinden doğrulanamadı. Önceki işlem tekrar kontrol edilebilir.');
@@ -67,6 +70,11 @@ final class MarketplaceStockWorker
         finally{$this->db->run('UPDATE marketplace_stock_requests SET lease_until=0,lease_token=NULL WHERE company_id=? AND request_id=? AND lease_token=?',[$company,$job['request_id'],$job['lease_token']]);}
         return true;
     }
+    private function matchesQuantity(string $provider,array $listing,int $quantity):bool
+    {
+        return $listing['quantity']===$quantity&&($provider!=='amazontr'||($listing['configuredQuantity']??null)===$quantity);
+    }
+
     private function validate(array $job,?string $origin):void
     {
         $company=(int)$job['company_id'];

@@ -22,6 +22,15 @@ final class AmazonTurkeyStockGateway implements MarketplaceStockGateway
         catch(\DomainException){return null;}
     }
 
+    private static function configuredStock(array $row):?int
+    {
+        $channels=$row['attributes']['fulfillment_availability']??[];
+        if(!is_array($channels)||!array_is_list($channels)||count($channels)!==1
+            ||($channels[0]['fulfillment_channel_code']??null)!=='DEFAULT')return null;
+        try{return StockGatewayReceipt::quantity($channels[0]['quantity']??null);}
+        catch(\DomainException){return null;}
+    }
+
     public static function retailPrice(array $row):?int
     {
         $offers=array_values(array_filter($row['offers']??[],static fn($offer)=>
@@ -46,6 +55,7 @@ final class AmazonTurkeyStockGateway implements MarketplaceStockGateway
         $priceAttribute=$this->priceAttribute($row);
         $configuredPrice=$priceAttribute['our_price'][0]['schedule'][0]['value_with_tax']??null;
         return ['merchantSku'=>$sku,'sellerId'=>$seller,'remoteIds'=>[$sku],'quantity'=>$quantity,
+            'configuredQuantity'=>self::configuredStock($row),
             'saleActive'=>$active,'salePriceCents'=>self::retailPrice($row),'productType'=>$type,
             'configuredPriceCents'=>$configuredPrice===null?null:(int)round((float)$configuredPrice*100),
             'priceAttribute'=>$priceAttribute,'mfn'=>true];

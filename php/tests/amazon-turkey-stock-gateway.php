@@ -22,7 +22,7 @@ $config=['sellerId'=>'AFAKE123','clientId'=>'client','clientSecret'=>'secret','r
 $listing=['sku'=>$sku,'summaries'=>[['marketplaceId'=>$market,'status'=>['BUYABLE'],'productType'=>'APPLIANCE']],
     'fulfillmentAvailability'=>[['fulfillmentChannelCode'=>'DEFAULT','quantity'=>10]],
     'offers'=>[['marketplaceId'=>$market,'offerType'=>'B2C','price'=>['currency'=>'TRY','amount'=>'100.01']]],
-    'attributes'=>['purchasable_offer'=>[['marketplace_id'=>$market,'currency'=>'TRY','audience'=>'ALL',
+    'attributes'=>['fulfillment_availability'=>[['fulfillment_channel_code'=>'DEFAULT','quantity'=>9]],'purchasable_offer'=>[['marketplace_id'=>$market,'currency'=>'TRY','audience'=>'ALL',
         'our_price'=>[['schedule'=>[['value_with_tax'=>100.01]]]]]]]];
 $requests=[];$failure=false;
 $gateway=new AmazonTurkeyStockGateway(static function($method,$url,$headers,$body)use(&$requests,&$listing,&$failure,$sku){
@@ -33,7 +33,7 @@ $gateway=new AmazonTurkeyStockGateway(static function($method,$url,$headers,$bod
     return ['status'=>200,'body'=>json_encode($response,JSON_THROW_ON_ERROR)];
 });
 $target=$gateway->read($config,$sku,$deadline);
-expect($target['quantity']===10&&$target['salePriceCents']===10001&&$target['saleActive'],'Amazon satıcı stoğu ve TRY fiyatı doğrulanmalı.');
+expect($target['quantity']===10&&$target['configuredQuantity']===9&&$target['salePriceCents']===10001&&$target['saleActive'],'Amazon satıcı stoğu ve TRY fiyatı doğrulanmalı.');
 expect(str_contains($requests[1][1],'/AFAKE123/MFN%20%2F%20ABC?marketplaceIds='.$market),
     'Satıcı, stok kodu ve Türkiye pazarı birlikte doğrulanmalı.');
 $receipt=$gateway->submit($config,$target,0,$deadline);
