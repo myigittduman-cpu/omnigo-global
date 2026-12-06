@@ -47,6 +47,14 @@ final class DirectMarketplaceFinance
                 $totals[$group]['amountCents']+=$item['netCents'];
             }
             array_push($result,...array_values($totals));
+            if($provider==='amazontr'){
+                $payouts=self::snapshot($db,$company,$provider,'amazonPayments');
+                foreach($payouts['payoutItems']??[] as $payment){
+                    if($payment['date']<$from||$payment['date']>$to)continue;
+                    $result[]=['channel'=>$name,'date'=>$payment['date'],
+                        'status'=>'Amazon ödemeyi gönderdi','amountCents'=>$payment['amountCents']];
+                }
+            }
         }
         return $result;
     }
@@ -74,10 +82,10 @@ final class DirectMarketplaceFinance
         return $items;
     }
 
-    private static function snapshot(Database $db,int $company,string $provider):array
+    private static function snapshot(Database $db,int $company,string $provider,string $type='finance'):array
     {
         $record=$db->one('SELECT preference_value FROM application_preferences WHERE preference_key=?',[
-            DirectMarketplaceSyncAdapter::stateKey($company,$provider,'finance'),
+            DirectMarketplaceSyncAdapter::stateKey($company,$provider,$type),
         ]);
         $state=json_decode($record['preference_value']??'{}',true,64,JSON_THROW_ON_ERROR);
         $version=(new DirectMarketplaceStore($db))->version($company,$provider);

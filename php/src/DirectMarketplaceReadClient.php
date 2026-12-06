@@ -136,6 +136,21 @@ final class DirectMarketplaceReadClient
         return $id;
     }
 
+    public function amazonPayoutGroups(array $config,int $from,int $through,?string $cursor,int $deadline):array
+    {
+        return $this->amazon('/finances/v0/financialEventGroups',$cursor!==null?['NextToken'=>$cursor]:[
+            'FinancialEventGroupStartedAfter'=>gmdate('Y-m-d\TH:i:s\Z',$from),
+            'FinancialEventGroupStartedBefore'=>gmdate('Y-m-d\TH:i:s\Z',$through),'MaxResultsPerPage'=>100,
+        ],$config,$deadline);
+    }
+
+    public function amazonPayoutTransactions(array $config,string $group,?string $cursor,int $deadline):array
+    {
+        return $this->amazon('/finances/2024-06-19/transactions',[
+            'relatedIdentifierName'=>'FINANCIAL_EVENT_GROUP_ID','relatedIdentifierValue'=>$group,'nextToken'=>$cursor,
+        ],$config,$deadline);
+    }
+
     public function amazonReturnReport(array $config,int $from,int $through,?string $id,int $deadline,string $type=AmazonReturnReport::TYPE): array
     {
         $path='/reports/2021-06-30/reports';

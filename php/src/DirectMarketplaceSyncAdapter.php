@@ -49,6 +49,12 @@ final class DirectMarketplaceSyncAdapter implements ScheduledReadAdapter
             $this->commit($companyId,$key,$before,$state,[]);
             return;
         }
+        if($this->type==='amazonPayments'){
+            $state=(new AmazonPayoutRead($client))->step($config,$state,$deadline);
+            $this->delay=isset($state['payoutScan'])?60:21600;
+            $this->commit($companyId,$key,$before,$state,[]);
+            return;
+        }
         $page=(int)($state['page']??0);
         $cursor=$state['cursor']??null;
         if($this->type==='orders'){

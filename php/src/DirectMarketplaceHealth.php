@@ -136,6 +136,9 @@ final class DirectMarketplaceHealth
                 ?'Amazon Türkiye finans hareketleri okunur. Banka tahsilatı ayrıca doğrulanır.'
                 :'MediaMarkt finans dönemleri okunur. Banka tahsilatı ayrıca doğrulanır.');
         }
+        if($transfer['provider']==='amazontr'&&($stages['amazonPayments']['status']??null)==='ready'){
+            $payouts['message']='Amazon’un Türkiye işlemleriyle eşleşen gönderilmiş ödemeleri Hakedişlerim ekranında gösterilir. Banka tahsilatı ayrıca doğrulanır.';
+        }
         return [
             'catalog'=>$transfer['stock'],
             'questions'=>$questions,
