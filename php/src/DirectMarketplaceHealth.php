@@ -25,6 +25,7 @@ final class DirectMarketplaceHealth
                 'hidden'=>$connection['hidden'],'configured'=>$connection['configured'],
                 'orders'=>self::stage($stages['orders'],$connection['configured']),
                 'stock'=>self::stage($stages['stock'],$connection['configured']),
+                'reconciliation'=>self::reconciliation($stages['reconciliation']??null,$connection),
                 'serviceStages'=>array_map(
                     fn(array $stage)=>self::stage($stage,$connection['configured']),
                     array_intersect_key($stages,DirectMarketplaceTransfers::serviceJobs($connection['provider'])),
@@ -46,6 +47,18 @@ final class DirectMarketplaceHealth
             default=>'waiting',
         };
         return ['status'=>$status,'error'=>$stage['error'],'lastSuccessAt'=>$stage['lastSuccessAt']];
+    }
+
+    private static function reconciliation(?array $stage,array $connection): array
+    {
+        if($stage===null)return ['state'=>'waiting'];
+        $waiting=['state'=>'waiting','directCheck'=>true];
+        $result=$stage['comparison'];
+        if(!$connection['configured']||$stage['connectionVersion']!==$connection['version'])return $waiting;
+        if($stage['error']!==null)return ['state'=>'retry','directCheck'=>true];
+        if(!$result)return $waiting;
+        if(time()-strtotime($result['checkedAt'])>DirectOrderReconciliation::INTERVAL+3600)$result['state']='stale';
+        return $result+['directCheck'=>true];
     }
 
     public static function requestSnapshot(Database $db,int $company,string $provider):array
@@ -101,7 +114,7 @@ final class DirectMarketplaceHealth
                 },
                 'configured'=>$transfer['configured'],'updatesEnabled'=>false,
                 'services'=>$this->services($transfer),
-                'reconciliation'=>['state'=>'waiting'],
+                'reconciliation'=>$transfer['reconciliation'],
             ];
         }
         return $cards;

@@ -68,7 +68,7 @@ test('gerçek mutabakat farkı ve aktarım hatası başarı işaretine dönüşm
 
 test('mutabakat beklemesi sağlıklı sonucu bozmaz, gerçek fark hata kalır',()=>{
  const source=fs.readFileSync(new URL('../public/connection-health.js',import.meta.url),'utf8');
- assert.match(source,/item\.reconciliation\?\.state !== 'issue'/);
+ assert.match(source,/item\.reconciliation\?\.state\s*!==\s*'issue'/);
  assert.match(source,/item\.reconciliation\?\.state === 'issue'/);
 });
 

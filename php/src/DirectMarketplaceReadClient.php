@@ -12,7 +12,7 @@ final class DirectMarketplaceReadClient
 
     public function __construct(private ?\Closure $transport=null){}
 
-    public function orders(string $provider,array $config,int $from,int $to,int $page,?string $cursor,int $deadline): array
+    public function orders(string $provider,array $config,int $from,int $to,int $page,?string $cursor,int $deadline,bool $byCreation=false): array
     {
         $this->amazonToken=null;
         $start=gmdate('Y-m-d\TH:i:s\Z',$from);
@@ -27,7 +27,8 @@ final class DirectMarketplaceReadClient
                 'startDate'=>$start,'endDate'=>$end,'pageSize'=>$size,'page'=>$page,
             ]),
             'mediamarkt'=>$this->mirakl('/api/orders',[
-                'start_update_date'=>$start,'end_update_date'=>$end,'order_tax_mode'=>'TAX_INCLUDED',
+                ($byCreation?'start_date':'start_update_date')=>$start,
+                ($byCreation?'end_date':'end_update_date')=>$end,'order_tax_mode'=>'TAX_INCLUDED',
                 'max'=>$size,'offset'=>$size*$page,
             ],$config,$deadline),
             default=>throw new SyncFailure(422),

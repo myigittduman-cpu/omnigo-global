@@ -46,12 +46,12 @@ function healthChart(items,checkedAt){
  const rows = items.map(item=>{
   const cells = Object.entries(services).map(([key,title])=>{
    const status = key === 'orders' ? (item.active ? item.status : 'inactive') : item.services?.[key]?.status;
-   // Background reconciliation is presentation-neutral until it reports a real difference.
-   // The transfer queue keeps running; the last confirmed healthy result remains visible.
-   const healthy = Boolean(item.active) && status === 'ready' && (key !== 'orders' || item.reconciliation?.state !== 'issue');
+   // Direct checks require confirmed matches; legacy rows retain their transfer status.
+   const checked = item.reconciliation?.directCheck ? item.reconciliation.state==='healthy' : item.reconciliation?.state!=='issue';
+   const healthy = Boolean(item.active) && status === 'ready' && (key !== 'orders' || checked);
    const scope = {orders:'Sipariş',questions:'Sorular',payouts:'Yaklaşan hakediş'};
    const base = status ? (scope[key] ? scope[key]+' · ' : '')+(labels[status]||'Durum bilinmiyor') : 'Durum raporlanmıyor';
-   const reconciliation = key==='orders' && item.reconciliation ? ({healthy:'Mutabakat sağlandı',issue:'Mutabakat farkı var'}[item.reconciliation.state]||'Mutabakat bekleniyor') : '';
+   const reconciliation = key==='orders' && item.reconciliation ? ({healthy:'Mutabakat sağlandı',issue:'Mutabakat farkı var',empty:'Taranan dönemde sipariş yok',stale:'Mutabakat güncel değil',retry:'Mutabakat yeniden denenecek'}[item.reconciliation.state]||'Mutabakat bekleniyor') : '';
    const text = reconciliation ? base+' · '+reconciliation : base;
    let failed = item.active && (status === 'error' || status === 'missing_queue' || (key === 'orders' && item.reconciliation?.state === 'issue'));
    let symbol = healthy ? '✓' : failed ? '✕' : (status === 'ready' ? reconciliation || 'Henüz doğrulanmadı' : labels[status] || (item.direct?'Kullanılmıyor':'Henüz doğrulanmadı'));
@@ -88,9 +88,12 @@ function serviceList(services={}){
 }
 function reconciliationStatus(value){
  if(!value)return '';
- const status=value.state==='healthy'?i18nT('Kayıtlar eşleşiyor'):value.state==='issue'?i18nT('Fark bulundu'):i18nT('Tamamlanmış kontrol bekleniyor');
+ const status=i18nT(({healthy:'Kayıtlar eşleşiyor',issue:'Fark bulundu',empty:'Taranan dönemde sipariş yok',
+  retry:'Mutabakat yeniden denenecek',stale:'Mutabakat güncel değil'})[value.state]||'Tamamlanmış kontrol bekleniyor');
  const heading=i18nHtml`<strong>Sipariş mutabakatı</strong><small>${status}</small>`;
- return i18nHtml`<div class="health-detail-heading">${heading}</div>`;
+ const checked=value.directCheck&&Number.isSafeInteger(value.orderCount)&&value.checkedAt
+  ? `${value.matchedCount}/${value.orderCount} ${i18nT('sipariş eşleşti')} · ${timestamp(value.checkedAt)}` : '';
+ return i18nHtml`<div class="health-detail-heading"${checked?` title="${esc(checked)}"`:''}>${heading}</div>`;
 }
 const healthSections=Object.freeze({marketplaces:'Pazaryeri Bağlantıları',payments:'Ödeme Sistemleri',accounting:'Muhasebe Sistemleri'});
 export function selectHealthSection(root,section){

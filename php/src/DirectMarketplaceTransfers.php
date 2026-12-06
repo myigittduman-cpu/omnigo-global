@@ -17,8 +17,8 @@ final class DirectMarketplaceTransfers
     public static function serviceJobs(string $provider):array
     {
         return match($provider){
-            'ciceksepeti'=>['productQuestions'=>'Çiçeksepeti Ürün Soruları','orderQuestions'=>'Çiçeksepeti Sipariş Soruları','requests'=>'Çiçeksepeti İade Talepleri'],
-            'mediamarkt'=>['requests'=>'MediaMarkt Türkiye İade Talepleri'],
+            'ciceksepeti'=>['productQuestions'=>'Çiçeksepeti Ürün Soruları','orderQuestions'=>'Çiçeksepeti Sipariş Soruları','requests'=>'Çiçeksepeti İade Talepleri','reconciliation'=>'Çiçeksepeti Sipariş Mutabakatı'],
+            'mediamarkt'=>['requests'=>'MediaMarkt Türkiye İade Talepleri','reconciliation'=>'MediaMarkt Türkiye Sipariş Mutabakatı'],
             default=>[],
         };
     }
@@ -130,6 +130,10 @@ final class DirectMarketplaceTransfers
             $completed=$progress['lastCompletedAt']??null;
             $result[$type]=['state'=>$row['state']??'idle','error'=>$row['error']??null,'lastSuccessAt'=>$completed,
                 'attempts'=>(int)($row['attempts']??0),'partial'=>isset($progress['page'])];
+            if($type==='reconciliation'){
+                $result[$type]['comparison']=$progress['comparison']??null;
+                $result[$type]['connectionVersion']=$progress['connectionVersion']??null;
+            }
         }
         return $result;
     }

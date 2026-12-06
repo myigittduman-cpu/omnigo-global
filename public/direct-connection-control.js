@@ -4,10 +4,13 @@ import {esc,openDialog,platform} from './ui.js';
 
 const stamp=value=>value?new Date(value).toLocaleString('tr-TR',{timeZone:'Europe/Istanbul'}):'Henüz doğrulanmadı';
 const states={idle:'Başlatılmadı',pending:'Sırada',running:'Aktarılıyor',failed:'Kontrol gerekli',blocked:'Kontrol gerekli'};
-const scopes={orders:'Sipariş',stock:'Ürün ve stok',productQuestions:'Ürün soruları',orderQuestions:'Sipariş soruları',requests:'İptal ve iade talepleri'};
+const scopes={orders:'Sipariş',stock:'Ürün ve stok',productQuestions:'Ürün soruları',orderQuestions:'Sipariş soruları',requests:'İptal ve iade talepleri',reconciliation:'Sipariş mutabakatı'};
 function details(transfer){
  return Object.entries(transfer??{}).filter(([scope])=>Object.hasOwn(scopes,scope)).map(([scope,job])=>{
-  const status=job.error||(job.partial?'Aktarılıyor':job.state==='pending'&&job.lastSuccessAt?'Son okuma tamamlandı':states[job.state]);
+  const comparison=job.comparison;
+  const comparisonStatus=comparison&&({healthy:comparison.matchedCount+' sipariş eşleşti',
+   issue:comparison.total+' fark bulundu',empty:'Taranan dönemde sipariş yok'})[comparison.state];
+  const status=job.error||(job.partial?'Aktarılıyor':comparisonStatus||(job.state==='pending'&&job.lastSuccessAt?'Son okuma tamamlandı':states[job.state]));
   return `<div><dt>${esc(scopes[scope])}</dt><dd>${esc(status)} · ${esc(stamp(job.lastSuccessAt))}</dd></div>`;
  }).join('');
 }

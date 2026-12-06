@@ -1,0 +1,78 @@
+<?php
+declare(strict_types=1);
+namespace Omnigo;
+
+/** Compare a complete, creation-dated API scan with the locally published orders. */
+final class DirectOrderReconciliation
+{
+    public const PROFILES=['ciceksepeti','mediamarkt'];
+    public const WINDOW=7*86400;
+    public const INTERVAL=6*3600;
+    private const LIMIT=10000;
+
+    public static function append(array &$orders,array $page): void
+    {
+        foreach($page as $order){
+            $key=ReconciliationReference::key($order['externalId']);
+            $current=self::project($order);
+            if(isset($orders[$key])){
+                $previous=$orders[$key];
+                if($previous['createdAt']!==$current['createdAt']||$previous['amount']!==$current['amount'])throw new SyncFailure(409);
+                if(isset($order['directLineStates'])){
+                    foreach(array_intersect_key($current['lines'],$previous['lines']) as $id=>$line)
+                        if($line!==$previous['lines'][$id])throw new SyncFailure(409);
+                    $current['lines']+=$previous['lines'];
+                }elseif($previous!==$current)throw new SyncFailure(409);
+                ksort($current['lines']);
+            }
+            $orders[$key]=$current;
+        }
+        if(count($orders)>self::LIMIT)throw new SyncFailure(422);
+    }
+
+    public static function compare(Database $db,int $company,string $provider,array $expected,int $from,int $through): array
+    {
+        $field=$db->mysql()?"JSON_UNQUOTE(JSON_EXTRACT(payload,'$.createdAt'))":"JSON_EXTRACT(payload,'$.createdAt')";
+        $rows=$db->all("SELECT external_id,payload FROM recent_orders WHERE company_id=? AND provider=?
+            AND $field BETWEEN ? AND ? LIMIT ".(self::LIMIT+1),[$company,$provider,gmdate('c',$from),gmdate('c',$through)]);
+        if(count($rows)>self::LIMIT)throw new SyncFailure(422);
+        $counts=array_fill_keys(['missing','unexpected','period','status','lines','amount'],0);
+        $actual=[];$matched=0;$amountChecked=0;
+        foreach($rows as $row){
+            $order=json_decode($row['payload'],true,64,JSON_THROW_ON_ERROR);
+            $actual[ReconciliationReference::key($row['external_id'])]=self::project($order);
+        }
+        foreach($expected as $key=>$order){
+            if(!isset($actual[$key])){$counts['missing']++;continue;}
+            $local=$actual[$key];unset($actual[$key]);
+            $period=$order['createdAt']!==$local['createdAt'];
+            $status=$order['state']!==$local['state'];
+            $lines=array_map(static fn($line)=>[$line[0],$line[1]],$order['lines'])
+                !==array_map(static fn($line)=>[$line[0],$line[1]],$local['lines']);
+            $status=$status||(!$lines&&array_column($order['lines'],2)!==array_column($local['lines'],2));
+            if($order['amount']!==null)$amountChecked++;
+            $amount=$order['amount']!==null&&$order['amount']!==$local['amount'];
+            if($period)$counts['period']++;
+            if($status)$counts['status']++;
+            if($lines)$counts['lines']++;
+            if($amount)$counts['amount']++;
+            if(!$period&&!$status&&!$lines&&!$amount)$matched++;
+        }
+        $counts['unexpected']=count($actual);
+        $total=array_sum($counts);
+        return ['state'=>$total?'issue':($expected?'healthy':'empty'),'checkedAt'=>gmdate('c'),
+            'from'=>gmdate('c',$from),'through'=>gmdate('c',$through),'orderCount'=>count($expected),
+            'matchedCount'=>$matched,'amountChecked'=>$amountChecked,'counts'=>$counts,'total'=>$total];
+    }
+
+    private static function project(array $order): array
+    {
+        $lines=[];$lineStates=$order['directLineStates']??[];
+        foreach($order['products'] as $line)$lines[ReconciliationReference::key($line['lineId'])]=[
+            ReconciliationReference::key(trim((string)$line['sku'])),(int)$line['quantity'],$lineStates[$line['lineId']]??null,
+        ];
+        ksort($lines);
+        return ['createdAt'=>gmdate('c',strtotime($order['createdAt'])),
+            'state'=>$lineStates?null:$order['state'],'amount'=>$order['grossCents']??null,'lines'=>$lines];
+    }
+}

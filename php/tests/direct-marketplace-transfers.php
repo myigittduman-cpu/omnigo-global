@@ -39,7 +39,7 @@ try{
         $transfer->start(1,$provider,2,$actor);
     }
     $jobs=array_column($db->all('SELECT provider FROM jobs WHERE company_id=1'),'provider');
-    ensure(count($jobs)===10&&count(array_unique($jobs))===10,'Her uygun okuma görevi yalnız bir kez sıraya girmeli.');
+    ensure(count($jobs)===12&&count(array_unique($jobs))===12,'Her uygun okuma görevi yalnız bir kez sıraya girmeli.');
     $settings->saveStore(2,'ciceksepeti',['action'=>'add','storeName'=>'Test B','version'=>0],$actor);
     $sandbox=$settings->saveAndSchedule(2,'ciceksepeti',array_replace($config['ciceksepeti'],['environment'=>'sandbox'])+['version'=>1],$actor);
     ensure($sandbox['configured']&&$sandbox['transfer']['orders']['state']==='idle','Test anahtarı kaydedilirken canlı okuma başlamamalı.');
@@ -158,8 +158,39 @@ try{
     ensure(array_column(Omnigo\InboxQuestionFilters::directSources($db,2,$store),'key')===['ciceksepeti'],
         'Pazaryeri sorusu seçimi mağazaya ait bağlantılarla sınırlı olmalı.');
     $health=new DirectMarketplaceHealth($db,$store);
+    $prepareComparison=static function(string $provider)use($db):void{
+        $key=DirectMarketplaceSyncAdapter::stateKey(1,$provider,'reconciliation');
+        $state=['connectionVersion'=>2,'from'=>strtotime('2026-11-28T00:00:00Z'),'through'=>strtotime('2026-12-05T00:00:00Z')];
+        $db->run('INSERT INTO application_preferences(preference_key,preference_value,version,updated) VALUES(?,?,1,?)',
+            [$key,json_encode($state,JSON_THROW_ON_ERROR),time()]);
+    };
+    $prepareComparison('ciceksepeti');
+    $run('ciceksepeti','reconciliation');
+    ensure($transfer->status(1,'ciceksepeti')['reconciliation']['comparison']===null,'İlk sayfa mutabakat sonucu olarak yayımlanmamalı.');
+    $run('ciceksepeti','reconciliation');
+    $flowerComparison=$transfer->status(1,'ciceksepeti')['reconciliation']['comparison'];
+    ensure($flowerComparison['state']==='healthy'&&$flowerComparison['orderCount']===1&&$flowerComparison['matchedCount']===1
+        &&$flowerComparison['amountChecked']===0,'Çiçeksepeti çok sayfalı alt satırları eşleşmeli ve tutar doğrulanmış sayılmamalı.');
+
+    $prepareComparison('mediamarkt');
+    $validMedia=$db->one("SELECT payload FROM recent_orders WHERE company_id=1 AND provider='mediamarkt'")['payload'];
+    $different=json_decode($validMedia,true,64,JSON_THROW_ON_ERROR);
+    $different['grossCents']++;
+    $different['products'][0]['quantity']++;
+    $db->run("UPDATE recent_orders SET payload=? WHERE company_id=1 AND provider='mediamarkt'",[json_encode($different,JSON_THROW_ON_ERROR)]);
+    $run('mediamarkt','reconciliation');
+    $mediaComparison=$transfer->status(1,'mediamarkt')['reconciliation']['comparison'];
+    ensure($mediaComparison['state']==='issue'&&$mediaComparison['counts']['amount']===1
+        &&$mediaComparison['counts']['lines']===1&&$mediaComparison['matchedCount']===0,'Gerçek farklar aktarım başarısından bağımsız raporlanmalı.');
+    ensure($db->one("SELECT payload FROM recent_orders WHERE company_id=1 AND provider='mediamarkt'")['payload']!==$validMedia,
+        'Mutabakat siparişi değiştirmemeli.');
+    $db->run("UPDATE recent_orders SET payload=? WHERE company_id=1 AND provider='mediamarkt'",[$validMedia]);
+    $emptyScope=Omnigo\DirectOrderReconciliation::compare($db,2,'mediamarkt',[],strtotime('2026-11-28'),strtotime('2026-12-05'));
+    ensure($emptyScope['state']==='empty'&&$emptyScope['orderCount']===0,'Başka mağazanın veya boş bir dönemin kayıtları eşleşmiş sayılmamalı.');
     $cards=array_column($health->cards(1,'Test A'),null,'channel');
     ensure($cards['Çiçeksepeti']['status']==='ready'&&$cards['Çiçeksepeti']['services']['catalog']['status']==='ready','Kart gerçek sipariş ve stok durumunu göstermeli.');
+    ensure($cards['Çiçeksepeti']['reconciliation']['state']==='healthy'&&$cards['MediaMarkt Türkiye']['reconciliation']['state']==='issue',
+        'Bağlantı kontrolü ayrı mutabakat sonucunu göstermeli.');
     ensure($cards['Çiçeksepeti']['services']['questions']['status']==='ready','Sorular ancak her iki okuma tamamlandığında sağlıklı görünmeli.');
     ensure($cards['Amazon Türkiye']['services']['questions']['status']==='unverified','Doğrulanmayan servis sağlıklı görünmemeli.');
     ensure($cards['MediaMarkt Türkiye']['services']['payouts']['status']==='manual','API sonucu olmadan hakediş teyidi gösterilmemeli.');

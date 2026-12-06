@@ -6,6 +6,7 @@ namespace Omnigo;
 final class DirectMarketplaceSyncAdapter implements ScheduledReadAdapter
 {
     private const WEEK=604800;
+    private const RECONCILIATION_CHECKPOINT_LIMIT=4*1024*1024;
     private int $delay=900;
 
     public function __construct(
@@ -27,11 +28,16 @@ final class DirectMarketplaceSyncAdapter implements ScheduledReadAdapter
         $config=$record['fields']??[];
         if(!isset($config[DirectMarketplaceConnections::PROVIDERS[$this->provider]['fields'][0][0]])
             ||($this->provider==='ciceksepeti'&&($config['environment']??null)!=='production'))throw new SyncFailure(403);
-        if($this->type==='orders'&&!RecentOrderSchema::available($this->db))throw new SyncFailure(503);
+        if(in_array($this->type,['orders','reconciliation'],true)&&!RecentOrderSchema::available($this->db))throw new SyncFailure(503);
         $key=self::stateKey($companyId,$this->provider,$this->type);
         $before=$this->db->one('SELECT preference_value,version FROM application_preferences WHERE preference_key=?',[$key]);
         $state=$before?json_decode($before['preference_value'],true,64,JSON_THROW_ON_ERROR):[];
         if(($state['connectionVersion']??null)!==$record['version'])$state=['connectionVersion'=>$record['version']];
+        if($this->type==='reconciliation'&&isset($state['referenceStartedAt'])
+            &&time()-$state['referenceStartedAt']>DirectOrderReconciliation::INTERVAL){
+            unset($state['referenceStartedAt'],$state['referenceDraft'],$state['from'],$state['through'],
+                $state['page'],$state['cursor'],$state['fingerprint']);
+        }
         $client=$this->client??new DirectMarketplaceReadClient();
         $page=(int)($state['page']??0);
         $cursor=$state['cursor']??null;
@@ -46,6 +52,23 @@ final class DirectMarketplaceSyncAdapter implements ScheduledReadAdapter
             $batch=DirectMarketplacePages::orders($this->provider,$client->orders($this->provider,$config,$start,$end,$page,$cursor,$deadline),$page);
             $next=$batch['next'];
             $state['from']=$start;$state['through']=$end;
+        }elseif($this->type==='reconciliation'){
+            $state['referenceStartedAt']??=time();
+            $state['through']??=time()-900;
+            $state['from']??=$state['through']-DirectOrderReconciliation::WINDOW;
+            $raw=$client->orders($this->provider,$config,$state['from'],$state['through'],$page,$cursor,$deadline,byCreation:true);
+            $batch=DirectMarketplacePages::orders($this->provider,$raw,$page);
+            $next=$batch['next'];
+            $state['referenceDraft']??=[];
+            $covered=array_filter($batch['items'],static function(array $order)use($state):bool{
+                $created=strtotime($order['createdAt']);
+                return $created>=$state['from']&&$created<=$state['through'];
+            });
+            DirectOrderReconciliation::append($state['referenceDraft'],$covered);
+            if($next===null){
+                $state['referenceRange']=[$state['from'],$state['through']];
+                $this->delay=DirectOrderReconciliation::INTERVAL;
+            }
         }elseif($this->type==='stock'){
             $batch=DirectMarketplacePages::catalog($this->provider,$client->catalog($this->provider,$config,$page,$cursor,$deadline),$page);
             $next=$batch['next']?($batch['cursor']??($page+1)):null;
@@ -102,11 +125,20 @@ final class DirectMarketplaceSyncAdapter implements ScheduledReadAdapter
                 ]);
             }elseif($this->type==='orders'){
                 foreach($items as $order)$this->saveOrder($company,$order);
+                if(!isset($state['page'])&&in_array($this->provider,DirectOrderReconciliation::PROFILES,true)){
+                    (new SyncQueue($this->db))->enqueue($company,DirectMarketplaceTransfers::serviceJobs($this->provider)['reconciliation']);
+                }
+            }elseif($this->type==='reconciliation'&&isset($state['referenceRange'])){
+                [$from,$through]=$state['referenceRange'];
+                $state['comparison']=DirectOrderReconciliation::compare(
+                    $this->db,$company,$this->provider,$state['referenceDraft'],$from,$through);
+                unset($state['referenceDraft'],$state['referenceRange'],$state['referenceStartedAt']);
             }elseif(in_array($this->type,['productQuestions','orderQuestions'],true)){
                 $inbox=new InboxRepository($this->db);
                 foreach($items as $thread)$inbox->save($company,$thread,$this->provider);
             }
             $payload=json_encode($state,JSON_THROW_ON_ERROR|JSON_UNESCAPED_UNICODE);
+            if($this->type==='reconciliation'&&strlen($payload)>self::RECONCILIATION_CHECKPOINT_LIMIT)throw new SyncFailure(422);
             if($checkpoint)$this->db->run('UPDATE application_preferences SET preference_value=?,updated=?,version=version+1 WHERE preference_key=?',[$payload,time(),$key]);
             else $this->db->run('INSERT INTO application_preferences(preference_key,preference_value,version,updated) VALUES(?,?,1,?)',[$key,$payload,time()]);
         });
