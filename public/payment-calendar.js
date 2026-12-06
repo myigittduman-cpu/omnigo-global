@@ -20,6 +20,13 @@ function marketplacePaidOrders(data){
  ${[...days].sort(([a],[b])=>b.localeCompare(a)).map(([day,cents])=>i18nHtml`<tr><th scope="row">${platform('Trendyol')}</th><td><time datetime="${esc(day)}">${esc(day.split('-').reverse().join('.'))}</time></td><td>${money(cents)}</td></tr>`).join('')}
  </tbody></table></div></section>`;
 }
+function marketplaceFinancials(rows){
+ if(!rows?.length)return '';
+ return i18nHtml`<section class="report-panel"><div class="report-section-title"><h2>Pazaryeri finans kayıtları</h2></div>
+ <div class="table-wrap"><table><thead><tr><th>Pazaryeri</th><th>Tarih</th><th>Durum</th><th>Tutar</th></tr></thead><tbody>
+ ${rows.map(row=>i18nHtml`<tr><th scope="row">${platform(row.channel)}</th><td>${esc(row.date?row.date.split('-').reverse().join('.'):'Bildirilmedi')}</td><td>${esc(row.status)}</td><td>${money(row.amountCents)}</td></tr>`).join('')}
+ </tbody></table></div></section>`;
+}
 export function calendarShell(admin=false,marketplaces=[],company=null,showForecast=admin){
  return i18nHtml`<section class="reporting" data-reporting="payments">
   ${showForecast?upcomingPayments(undefined,'all',marketplaces,company,'',{canManage:admin,canExport:showForecast}):''}
@@ -35,6 +42,7 @@ export function paymentCalendar(report,selected='',admin=false,company=null,upco
  return i18nHtml`${forecast?upcomingPayments(report.upcoming,report.channel,report.marketplaces,company,upcomingPeriod,{...exportSelection,canManage:admin,model:forecast}):''}
  ${paymentSummaryCards(report.summary,forecast)}
  ${marketplacePaidOrders(report.marketplacePaidOrders)}
+ ${marketplaceFinancials(report.marketplaceFinancials)}
  <section class="report-panel payment-calendar-panel">
   <div class="report-section-title"><h2>Hakediş takvimi</h2><div class="payment-calendar-actions">${paymentMarketplaceFilter(report)}${admin?i18nHtml('<button class="btn" type="button" data-calendar-payment-selection>Takvim kayıtlarını yönet</button>'):''}</div></div>
   <p class="report-note">Ödeme kaydını görmek için takvimde bir gün seçin.</p>

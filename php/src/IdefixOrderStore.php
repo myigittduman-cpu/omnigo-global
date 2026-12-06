@@ -39,6 +39,7 @@ final class IdefixOrderStore
                 // Only remove our obsolete snapshot entries after the entire range succeeds.
                 foreach($existing as $old)$this->db->run("DELETE FROM records WHERE id=? AND company_id=? AND kind='order_idefix'",[$old['id'],$company]);
                 $state['startDate']=$state['scan']['from'];$state['watermark']=$state['scan']['end'];$state['lastSuccessAt']=gmdate('c');$state['phase']='ready';$state['ordersPublished']=true;$state['orderCount']=count($orders);$state['sampleOnly']=false;$state['salesPublished']=false;
+                $state['publishedRevision']=$config['revision'];
                 $state['refundsVerified']=$refundsComplete;
                 if($refundsComplete)$state['refundsAsOf']=$state['scan']['end'];else unset($state['refundsAsOf']);
                 unset($state['scan'],$state['code'],$state['sampleCount']);$this->db->run("DELETE FROM records WHERE company_id=? AND kind='stage_idefix'",[$company]);

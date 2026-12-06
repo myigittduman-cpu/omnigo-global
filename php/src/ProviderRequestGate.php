@@ -37,7 +37,7 @@ final class ProviderRequestGate
         }
         foreach(CustomerMarketplaces::PROVIDERS as $provider=>$label){
             if(in_array($job,[$label,$label.' Sorular',$label.' Satış',$label.' Hakediş',
-                UpcomingPayoutAdapter::JOBS[$provider]??''],true))return $provider;
+                UpcomingPayoutAdapter::JOBS[$provider]??'',MarketplaceFinanceRead::JOBS[$provider]??''],true))return $provider;
         }
         return null;
     }

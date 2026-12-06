@@ -24,7 +24,14 @@ final class MarketplaceServiceHealth
         }elseif($provider==='koctas'){
             $sources['questions']=$this->koctasQuestions($company,$configured,$active);
         }
-        if(isset(UpcomingPayoutAdapter::JOBS[$provider])||isset(UpcomingPayoutSource::PANEL_CHANNELS[$provider])){
+        if(isset(MarketplaceFinanceRead::JOBS[$provider])&&$configured&&$active){
+            $job=$jobs[MarketplaceFinanceRead::JOBS[$provider]]??null;
+            $status=$this->status($job,MarketplaceFinanceRead::latest($this->db,$company,$provider),true,true,129600,false);
+            if($status['status']==='ready'&&$provider==='idefix')$status['status']='probe';
+            $sources['payouts']=[...$status,'message'=>$status['message']??($provider==='idefix'
+                ?'API sipariş satırı kazancını bildiriyor. Ödeme tarihi ve banka hareketi sağlanmıyor.'
+                :'Koçtaş’ın finans dönemi kayıtları okunur. Banka tahsilatı ayrıca doğrulanır.')];
+        }elseif(isset(UpcomingPayoutAdapter::JOBS[$provider])||isset(UpcomingPayoutSource::PANEL_CHANNELS[$provider])){
             $sources['payouts']=$this->payout($company,$provider,$jobs,$configured,$active);
         }elseif($provider==='trendyol'&&$configured&&$active){
             $published=TrendyolPaymentOrderSync::latest($this->db,$company);

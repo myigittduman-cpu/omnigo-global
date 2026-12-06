@@ -17,17 +17,21 @@ final class IdefixFinanceAdapter implements FixedCadenceReadAdapter
     }
     public function syncReadOnly(int $company,int $deadline): void
     {
-        if(empty($this->vault->get($company,'idefix')['enabled']))throw new SyncFailure(403);
         try{$this->db->transaction(function()use($company){
             $this->db->one('SELECT id FROM companies WHERE id=?'.$this->db->lock(),[$company]);
+            $config=$this->vault->get($company,'idefix');
+            if(empty($config['enabled']))throw new SyncFailure(403);
             $row=$this->db->one("SELECT payload FROM records WHERE company_id=? AND kind='sync_idefix'",[$company]);$sync=$row?json_decode($row['payload'],true,64,JSON_THROW_ON_ERROR):[];
-            if(empty($sync['ordersPublished'])||empty($sync['refundsVerified'])||empty($sync['watermark'])||empty($sync['lastSuccessAt'])||time()-strtotime($sync['lastSuccessAt'])>1800)throw new SyncFailure(409,60);
+            if(empty($config['revision'])||($sync['publishedRevision']??null)!==$config['revision']
+                ||empty($sync['ordersPublished'])||empty($sync['refundsVerified'])||empty($sync['watermark'])
+                ||empty($sync['lastSuccessAt'])||time()-strtotime($sync['lastSuccessAt'])>1800)throw new SyncFailure(409,60);
             $orders=[];foreach($this->db->all("SELECT payload FROM records WHERE company_id=? AND kind='order_idefix'",[$company]) as $record)$orders[]=json_decode($record['payload'],true,64,JSON_THROW_ON_ERROR);
             if(count($orders)!==($sync['orderCount']??-1))throw new SyncFailure(409,60);
             $entries=IdefixFinanceMapper::entries($orders);$store=new FinanceStore($this->db);$before=$store->state($company,'idefix');
             $from=FinanceMapper::date($sync['startDate']);$to=FinanceMapper::date($sync['watermark']);
             $store->publish($company,'idefix',$entries,$from,$to);
-            $store->writeState($company,'idefix',['phase'=>'ready','lastSuccessAt'=>gmdate('c'),'sourceAsOf'=>$sync['watermark'],'from'=>$from,'through'=>$to,'entryCount'=>count($entries),'basis'=>'order_earnings','payoutDatesAvailable'=>false,'bankTransferAvailable'=>false],$before);
+            $store->writeState($company,'idefix',['phase'=>'ready','lastSuccessAt'=>gmdate('c'),'sourceAsOf'=>$sync['watermark'],'from'=>$from,'through'=>$to,'entryCount'=>count($entries),'basis'=>'order_earnings','payoutDatesAvailable'=>false,'bankTransferAvailable'=>false,
+                'publishedConnection'=>(new UpcomingPayoutStore($this->db))->connection($company,'idefix')],$before);
         });}catch(SyncFailure $error){
             // A source snapshot still being filled must not defer recovery for 30 minutes.
             if($error->httpStatus===409)throw new SyncFailure(503,60);

@@ -12,7 +12,7 @@ try{
  $line=['lineId'=>'1','earningCents'=>12000,'grossCents'=>15000,'cancelCents'=>0,'returnCents'=>0,'status'=>'delivered','quantity'=>1,'title'=>'Ürün'];
  $order=['externalId'=>'IDE1','createdAt'=>$from,'refundsVerified'=>true,'products'=>[$line,[...$line,'lineId'=>'2','cancelCents'=>15000],[...$line,'lineId'=>'3','returnCents'=>15000]]];
  $put=function($kind,$value)use($db,$company,$stamp){$db->run('INSERT INTO records(company_id,kind,payload,updated) VALUES(?,?,?,?)',[$company,$kind,json_encode($value),$stamp]);};
- $put('order_idefix',$order);$put('sync_idefix',['ordersPublished'=>true,'refundsVerified'=>true,'startDate'=>$from,'watermark'=>$stamp,'lastSuccessAt'=>$stamp,'orderCount'=>1]);
+ $put('order_idefix',$order);$put('sync_idefix',['ordersPublished'=>true,'refundsVerified'=>true,'publishedRevision'=>'a','startDate'=>$from,'watermark'=>$stamp,'lastSuccessAt'=>$stamp,'orderCount'=>1]);
  $put('channels',['name'=>'idefix','status'=>'active','storeName'=>'Örnek']);
  IdefixFinanceAdapter::schedule($db,$vault);check(!$db->one("SELECT state FROM jobs WHERE provider='idefix Hakediş'"),'Manuel hakediş düzeninde otomatik finans kuyruğu oluşturulmaz');
  $adapter=new IdefixFinanceAdapter($db,$vault);$adapter->syncReadOnly($company,time()+20);$adapter->syncReadOnly($company,time()+20);
@@ -21,6 +21,7 @@ try{
  check($payments[0]['paymentStateUnknown']&&$payments[0]['excludedFromTotals']&&$payments[0]['expectedDate']===''&&$payments[0]['actualCents']===null,'Ödeme tarihi, bekleyen bakiye ve banka teyidi uydurulmaz');
  $report=(new PaymentCalendar($db))->report(['role'=>'admin'],$company,$month.'-01',gmdate('Y-m-t'));
  check(count($report['earningsItems'])===0&&!$report['undatedItems']&&array_sum($report['summary'])===0,'Sipariş hakedişi ödeme ve takvim toplamına karışmaz');
+ check(count($report['marketplaceFinancials'])===1&&$report['marketplaceFinancials'][0]['amountCents']===12000,'Sipariş kazancı ayrı finans satırında görünür');
  $order['products'][0]['earningCents']=null;$db->run("UPDATE records SET payload=? WHERE company_id=? AND kind='order_idefix'",[json_encode($order),$company]);
  try{$adapter->syncReadOnly($company,time()+20);throw new RuntimeException('Eksik kaynak yayımlandı');}catch(SyncFailure $e){check($e->httpStatus===503&&$e->retryAfter===60,'Eksik kaynak kısa aralıkla yeniden denenir');}
  $after=archived($db,$company);check(array_values(array_filter($after,fn($p)=>($p['integration']??'')==='idefix'))===$payments,'Eksik kaynak son doğru hakedişi bozmaz');
