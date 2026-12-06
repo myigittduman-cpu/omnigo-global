@@ -309,8 +309,10 @@ html body dialog#dialog.connection-control-dialog[open]{display:flex;flex-direct
 
 @media(min-width:761px){
  body .reporting .health-grid:has(>.health-card:not(.commerce-health-card)){row-gap:0}
+ .reporting .health-grid:has(>.health-card:not(.commerce-health-card))>.health-card{grid-row:span 18}
+ .reporting .health-grid:has(>.health-card:not(.commerce-health-card))>.commerce-health-card{align-self:start;block-size:max-content}
  .reporting .health-grid>.health-card:not(.commerce-health-card){
-  display:grid;grid-row:span 18;grid-template-rows:subgrid
+  display:grid;grid-template-rows:subgrid
    [logo] [badge] [summary] [] [] [] [] [] [] [store] [] [] [services] [] [] [] [reconciliation] [actions] [];
   grid-template-columns:minmax(0,1fr);row-gap:0;block-size:auto;margin-block-end:12px;
  }
@@ -328,7 +330,7 @@ html body dialog#dialog.connection-control-dialog[open]{display:flex;flex-direct
  .reporting .health-card:not(.commerce-health-card) dl{
   display:grid;grid-row:store / services;grid-template-rows:subgrid;
  }
- .reporting .health-services{
+ .reporting .health-card:not(.commerce-health-card) .health-services{
   grid-row:services / reconciliation;grid-template-rows:subgrid;align-self:stretch;row-gap:0;
  }
  .reporting .health-services>li{align-content:start}
