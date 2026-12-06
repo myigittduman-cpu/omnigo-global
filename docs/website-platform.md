@@ -14,6 +14,8 @@ Bir mağazanın müşterilerine ortak web yönetimi açılacaksa mağaza kimliğ
 
 Fiesta gibi ayrı giriş kullanan mağazalar OMNIGO_WEBSITE_SEPARATE_LOGIN_COMPANIES veya özel ayar dosyasındaki separateLoginCompanies alanıyla seçilir. Bu ayar açılmadan önce kurulum komutu `website_sessions` tablosunu hazırlamalıdır. Atanmış yönetici, geçerli uygulama oturumuyla site panelinden farklı bir şifre belirler. Şifre özeti public dizini dışında saklanır. Site oturumu yalnız web sitesi işlemlerinde geçerlidir. Uygulama, site siparişlerini kendi Siparişler ekranında okuyabilir. Pazaryeri satışları, iptalleri ve iadeleri site paneline çekilmez.
 
+Müşteri site girişi, müşteri portalı alan adında çalışır. OMNIGO_WEBSITE_CUSTOMER_ACCOUNTS veya özel ayar dosyasındaki customerSiteAccounts alanı, mağaza kimliğinden atanmış müşteri hesabının kimliğine bir JSON eşlemesi içerir. Atanmış müşteri, mevcut Omnigo müşteri oturumunu doğrulayıp ayrı site şifresini belirler. Kendi sitesinde ürün ve tasarım taslaklarını, web siparişlerini ve site raporlarını yönetebilir. Yayınlama, alan adı ve ödeme ayarları Omnigo yönetimine ayrılmıştır. Yönetici ve müşteri site şifreleri ile oturumları ayrı saklanır.
+
 ## Bakım ve Sistem Sağlığı
 
 Omnigo yöneticileri Ayarlar içinden bakım tablosunu açabilir ve satırdaki işlem penceresinden izinli görevleri kuyruğa ekleyebilir. Müşteri hesabı API üzerinden de bu veriyi alamaz. Kontroller son doğrulanmış yedeğin yaşını (36 saat), kurtarma provasının yaşını (45 gün), hatalı veya geciken aktarımları, başarısız stok komutlarını, sunucu disk bölümünü ve bakım denetiminin son çalışmasını gösterir. Kapasite göstergesi sunucunun disk bölümünü ölçer.

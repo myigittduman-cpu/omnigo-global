@@ -12,9 +12,13 @@ final class WebsiteSessionRoutes
         $company=filter_var($_GET['company']??null,FILTER_VALIDATE_INT,['options'=>['min_range'=>1,'max_range'=>2147483647]]);
         if($company===false)Http::fail(400,'Mağaza seçin.');
         $operation=substr($path,strlen('/api/website-session/'));
+        $role=$_GET['audience']??($this->config['portal_role']??'admin');
+        if(!in_array($role,['admin','client'],true))Http::fail(400,'Site giriş alanı geçersiz.');
+        PortalAccess::assertRole($this->config,$role);
         $required=WebsiteSession::required($company);
-        $session=new WebsiteSession($this->db,$this->security,$this->config);
-        if($operation==='status'&&$method==='GET')Http::json(['required'=>$required,'configured'=>$required&&$session->configured($company)]);
+        $session=new WebsiteSession($this->db,$this->security,$this->config,$role);
+        if($role==='client'&&$required&&WebsiteSession::customerAccount($company)===0)Http::fail(404,'Bu mağazanın müşteri sitesi yönetimi henüz açılmadı.');
+        if($operation==='status'&&$method==='GET')Http::json(['required'=>$required,'configured'=>$required&&$session->configured($company),'customer'=>$role==='client'&&$required]);
         if(!$required||!WebsitePortalAvailability::companyAllowed($company))Http::fail(404,'Siteye özel giriş bu mağazada açık değil.');
         if(!WebsiteSchema::sessionsReady($this->db))Http::fail(503,'Site oturumları henüz hazır değil.');
         if($operation==='setup'&&$method==='POST'){
@@ -23,6 +27,7 @@ final class WebsiteSessionRoutes
             Http::json($session->provision($company,$user,Http::body(2048)),201);
         }
         if(in_array($operation,['setup/request','setup/verify'],true)&&$method==='POST'){
+            if($role!=='admin')Http::fail(403,'Bu doğrulama Omnigo yönetici hesabına özeldir.');
             if($session->configured($company))Http::fail(409,'Site şifresi daha önce oluşturuldu.');
             $mfa=new AdminEmailMfa($this->db,$this->config);
             if($operation==='setup/request'){
@@ -36,10 +41,11 @@ final class WebsiteSessionRoutes
         }
         if($operation==='login'&&$method==='POST')Http::json($session->login($company,Http::body(4096)));
         if($operation==='mfa/verify'&&$method==='POST'){
+            if($role!=='admin')Http::fail(403,'Bu doğrulama Omnigo yönetici hesabına özeldir.');
             $mfa=new AdminEmailMfa($this->db,$this->config);
             Http::json($mfa->verify(Http::body(2048),null,fn(array $user)=>$session->start($company,$user,true),$company));
         }
-        if($operation==='mfa/resend'&&$method==='POST')Http::json((new AdminEmailMfa($this->db,$this->config))->resend(Http::body(2048),null,$company));
+        if($operation==='mfa/resend'&&$method==='POST'&&$role==='admin')Http::json((new AdminEmailMfa($this->db,$this->config))->resend(Http::body(2048),null,$company));
         $user=$session->user($company);
         if($method!=='GET')$this->security->csrf($user);
         if($operation==='me'&&$method==='GET')Http::json(['user'=>Security::publicUser($user),'csrf'=>$user['csrf']]);

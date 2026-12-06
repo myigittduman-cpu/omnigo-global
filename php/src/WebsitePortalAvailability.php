@@ -32,6 +32,7 @@ final class WebsitePortalAvailability
 
     public static function managerAllowed(int $company,array $user):bool
     {
+        if(($user['websiteSessionCompany']??null)===$company&&WebsiteSession::isCustomer($company,$user))return true;
         return self::operatorAllowed($user)||self::customerAllowed($company,$user);
     }
 

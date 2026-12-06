@@ -6,7 +6,7 @@ final class WebsiteSession
 {
     private const COOKIE='omnigo_website_session';
 
-    public function __construct(private Database $db,private Security $security,private array $config){}
+    public function __construct(private Database $db,private Security $security,private array $config,private string $role='admin'){}
 
     public static function required(int $company):bool
     {
@@ -16,7 +16,29 @@ final class WebsiteSession
 
     private function credentialPath(int $company):string
     {
-        return dirname(__DIR__).'/storage/website-credential-'.$company.'.json';
+        return dirname(__DIR__).'/storage/website-credential-'.($this->role==='client'?'client-':'').$company.'.json';
+    }
+
+    public static function customerAccount(int $company):int
+    {
+        $accounts=json_decode(WebsiteDeploymentSettings::value('OMNIGO_WEBSITE_CUSTOMER_ACCOUNTS','customerSiteAccounts'),true,8);
+        return is_int($accounts[$company]??null)?max(0,$accounts[$company]):0;
+    }
+
+    public static function isCustomer(int $company,array $user):bool
+    {
+        return ($user['role']??null)==='client'&&(int)($user['company_id']??0)===$company
+            &&(int)($user['id']??0)>0&&(int)$user['id']===self::customerAccount($company);
+    }
+
+    private function allowed(int $company,array $user):bool
+    {
+        return $this->role==='admin'?WebsitePortalAvailability::operatorAllowed($user):self::isCustomer($company,$user);
+    }
+
+    private function cookieName(int $company):string
+    {
+        return self::COOKIE.($this->role==='client'?'_client_':'_').$company;
     }
 
     public function configured(int $company):bool
@@ -34,11 +56,11 @@ final class WebsiteSession
 
     public function provision(int $company,array $user,array $input):array
     {
-        if(!WebsitePortalAvailability::companyAllowed($company)||!self::required($company)||!WebsitePortalAvailability::operatorAllowed($user))Http::fail(403,'Site girişini yalnız atanmış Omnigo yöneticisi kurabilir.');
+        if(!WebsitePortalAvailability::companyAllowed($company)||!self::required($company)||!$this->allowed($company,$user))Http::fail(403,'Site girişini yalnız bu mağaza için atanmış hesap kurabilir.');
         $path=$this->credentialPath($company);
-        $write=function()use($user,$input,$path){
+        $write=function()use($company,$user,$input,$path){
             $current=$this->db->one('SELECT * FROM users WHERE id=?'.$this->db->lock(),[$user['id']]);
-            if(!$current||!WebsitePortalAvailability::operatorAllowed($current))Http::fail(403,'Yönetici hesabı doğrulanamadı.');
+            if(!$current||!$this->allowed($company,$current))Http::fail(403,'Site hesabı doğrulanamadı.');
             if(is_file($path))Http::fail(409,'Site şifresi daha önce oluşturuldu.');
             $account=Validation::account(['email'=>$current['email'],'name'=>$current['name'],'password'=>$input['password']??null]);
             if(Security::verifyPassword($account['password'],$current['password']))Http::fail(400,'Site şifresi uygulama şifresinden farklı olmalıdır.');
@@ -60,18 +82,20 @@ final class WebsiteSession
 
     private function cookie(int $company,string $token,int $expires):void
     {
-        setcookie(self::COOKIE.'_'.$company,$token,['expires'=>$expires,'path'=>'/api/','secure'=>str_starts_with($this->config['origin'],'https://'),'httponly'=>true,'samesite'=>'Strict']);
+        setcookie($this->cookieName($company),$token,['expires'=>$expires,'path'=>'/api/','secure'=>str_starts_with($this->config['origin'],'https://'),'httponly'=>true,'samesite'=>'Strict']);
     }
 
     public function login(int $company,array $input):array
     {
-        $this->security->consumeAttempt(hash('sha256','website-login:'.$company.':'.($_SERVER['REMOTE_ADDR']??'local')));
-        $identifier=Validation::text($input['identifier']??null,'E-posta',200);
+        $this->security->consumeAttempt(hash('sha256','website-login:'.$this->role.':'.$company.':'.($_SERVER['REMOTE_ADDR']??'local')));
+        $identifier=Validation::text($input['identifier']??null,'E-posta veya kullanıcı adı',200);
         $password=$input['password']??null;
         if(!is_string($password)||strlen($password)>128)Http::fail(400,'Giriş bilgilerini kontrol edin.');
         $credential=$this->credential($company);
         $user=$this->db->one('SELECT * FROM users WHERE id=?',[$credential['userId']]);
-        if(!Security::verifyPassword($password,$credential['hash'])||!$user||strcasecmp($identifier,$user['email'])!==0||!WebsitePortalAvailability::operatorAllowed($user)||!$this->security->active((int)$user['id']))Http::fail(401,'E-posta veya site şifresi hatalı.');
+        $username=$user&&$this->role==='client'?LoginIdentity::read($this->db,(int)$user['id']):null;
+        $matched=$user&&(strcasecmp($identifier,$user['email'])===0||($username!==null&&strcasecmp($identifier,$username)===0));
+        if(!Security::verifyPassword($password,$credential['hash'])||!$matched||!$this->allowed($company,$user)||!$this->security->active((int)$user['id']))Http::fail(401,'E-posta, kullanıcı adı veya site şifresi hatalı.');
         if((new AdminMfaStore($this->db,$this->config))->enabled($user)){
             return (new AdminEmailMfa($this->db,$this->config))->start($user,'website',false,$company);
         }
@@ -81,7 +105,7 @@ final class WebsiteSession
     public function start(int $company,array $user,bool $mfa):array
     {
         $credential=$this->credential($company);
-        if((int)$user['id']!==$credential['userId']||!WebsitePortalAvailability::operatorAllowed($user)||!$this->security->active((int)$user['id']))Http::fail(401,'Site hesabı doğrulanamadı.');
+        if((int)$user['id']!==$credential['userId']||!$this->allowed($company,$user)||!$this->security->active((int)$user['id']))Http::fail(401,'Site hesabı doğrulanamadı.');
         $token=bin2hex(random_bytes(32));$csrf=bin2hex(random_bytes(32));$expires=time()+14400;
         $hash=$this->sessionHash($company,$token,$credential['hash']);
         $this->db->run('DELETE FROM website_sessions WHERE expires<=?',[time()]);
@@ -93,12 +117,12 @@ final class WebsiteSession
 
     public function user(int $company):array
     {
-        $token=$_COOKIE[self::COOKIE.'_'.$company]??'';
+        $token=$_COOKIE[$this->cookieName($company)]??'';
         if(!is_string($token)||!preg_match('/^[a-f0-9]{64}$/D',$token))Http::fail(401,'Site hesabınızla giriş yapın.');
         $credential=$this->credential($company);
         $hash=$this->sessionHash($company,$token,$credential['hash']);
         $user=$this->db->one('SELECT u.*,s.csrf,s.token FROM users u JOIN website_sessions s ON s.user_id=u.id WHERE s.token=? AND s.expires>? AND u.id=?',[$hash,time(),$credential['userId']]);
-        if(!$user||!WebsitePortalAvailability::operatorAllowed($user)||!$this->security->active((int)$user['id']))Http::fail(401,'Site oturumunuz sona erdi.');
+        if(!$user||!$this->allowed($company,$user)||!$this->security->active((int)$user['id']))Http::fail(401,'Site oturumunuz sona erdi.');
         (new AdminMfaStore($this->db,$this->config))->assertSession($user);
         return [...$user,'websiteSessionCompany'=>$company];
     }

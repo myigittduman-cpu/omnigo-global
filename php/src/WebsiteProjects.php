@@ -35,6 +35,13 @@ final class WebsiteProjects
         return $this->db->transaction(function()use($company,$key,$input,$site,$actor){
             $this->db->one('SELECT id FROM companies WHERE id=?'.$this->db->lock(),[$company]);$r=$this->row($company,$key);
             if(!is_int($input['version']??null)||$input['version']!==(int)$r['version'])Http::fail(409,'Site başka bir oturumda değişti. Yeniden açıp değişikliklerinizi karşılaştırın.');
+            if(($actor['websiteSessionCompany']??null)===$company&&$actor['role']==='client'){
+                $old=json_decode($r['payload'],true,32,JSON_THROW_ON_ERROR);
+                if(array_key_exists('checkout',$old))$site['checkout']=$old['checkout'];
+                else unset($site['checkout']);
+                if(array_key_exists('paymentMethods',$old['shop']))$site['shop']['paymentMethods']=$old['shop']['paymentMethods'];
+                else unset($site['shop']['paymentMethods']);
+            }
             (new WebsiteMedia($this->db))->urls($key,$site,false,true);
             $this->db->run('UPDATE website_projects SET payload=?,version=version+1,updated=? WHERE company_id=? AND project_key=?',[json_encode($site,JSON_THROW_ON_ERROR|JSON_UNESCAPED_UNICODE),gmdate('c'),$company,$key]);
             $this->audit($company,$actor,'Web sitesi taslağı kaydedildi',$key);return $this->read($company,$key);

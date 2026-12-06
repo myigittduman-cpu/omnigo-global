@@ -20,7 +20,18 @@ const ref=path=>{const parts=path.split('.');if(parts.some(k=>['__proto__','cons
 const rows=path=>path.split('.').reduce((v,p)=>v?.[p],site);
 const read=()=>structuredClone(site);
 const update=()=>{revision++;preview?.update();status.textContent='Kaydedilmemiş değişiklikler';};
-function paint(){const opened=new Set([...host.querySelectorAll('details[open]>summary')].map(el=>el.textContent));host.innerHTML=websiteFields(site,data.media,data.publishedVersion);if(opened.size)host.querySelectorAll('details').forEach(el=>el.open=opened.has(el.querySelector('summary').textContent));const a=host.querySelector('[data-web-public]');a.href=data.publicUrl;a.hidden=!data.publishedVersion;if(area)host.querySelectorAll('details.web-builder-group').forEach(group=>{const title=group.querySelector('summary').textContent;group.hidden=!area.groups.includes(title);if(!group.hidden&&!opened.size)group.open=true;});}
+function paint(){
+ const opened=new Set([...host.querySelectorAll('details[open]>summary')].map(el=>el.textContent));
+ host.innerHTML=websiteFields(site,data.media,data.publishedVersion);
+ for(const group of host.querySelectorAll('details.web-builder-group')){
+  const title=group.querySelector('summary').textContent;
+  if(session.customer&&websiteEditorAreas.settings.groups.includes(title)){group.remove();continue;}
+  if(area)group.hidden=!area.groups.includes(title);
+  if(opened.size||area)group.open=!group.hidden&&(opened.has(title)||!opened.size);
+ }
+ const publicLink=host.querySelector('[data-web-public]');
+ if(publicLink){publicLink.href=data.publicUrl;publicLink.hidden=!data.publishedVersion;}
+}
 async function domain(action='GET'){
  const box=host.querySelector('[data-web-domain-status]');if(!box)return;try{
   const r=await session.request(endpoint(action==='verify'?'/websites/domain-verify':'/websites/domain'),action==='GET'?'GET':action==='verify'?'POST':'PUT',action==='PUT'?{hostname:host.querySelector('[data-web-domain]').value}:undefined);
@@ -33,11 +44,14 @@ async function save(value){
 async function initialize(){
  try{
   if(!Number.isSafeInteger(company)||company<1||!/^[a-f0-9]{32}$/.test(key||''))throw Error('Geçerli bir site düzenleme bağlantısı kullanın.');
-  session=await websiteSession(company);const me=await session.me();setCsrf(me.csrf);data=await session.request(endpoint('/websites'));site=structuredClone(data.site);site.richText={...site.richText};paint();
+  session=await websiteSession(company);const me=await session.me();setCsrf(me.csrf);
+  if(session.customer&&areaName==='settings'){location.replace(websiteManagementHref(company,key));return;}
+  data=await session.request(endpoint('/websites'));site=structuredClone(data.site);site.richText={...site.richText};paint();
   preview=mountWebsitePreview(document.querySelector('.web-builder-canvas'),document.querySelector('iframe'),()=>({...data,site}));
   guard=createValueDraftGuard({label:'Web sitesi taslağı',read,current:()=>host.isConnected,write:save,restore:value=>{site=value;paint();preview.update();}});guard.attach({open:true});
   const orders=document.querySelector('[data-builder-orders]');orders.href='/website-orders.html?company='+company+'&site='+key;orders.hidden=false;
-  saveButton.disabled=false;publishButton.disabled=false;status.textContent='Taslak '+data.version+(data.publishedVersion?' · Yayında '+data.publishedVersion:' · Henüz yayımlanmadı');void domain();
+  saveButton.disabled=false;publishButton.hidden=session.customer;publishButton.disabled=session.customer;
+  status.textContent='Taslak '+data.version+(data.publishedVersion?' · Yayında '+data.publishedVersion:' · Henüz yayımlanmadı');if(!session.customer)void domain();
  }catch(e){status.textContent=e.message;host.innerHTML='<p>'+esc(e.message)+'</p>'+(e.status===401?'<a href="'+esc(session?.required?websiteManagementHref(company,key):websiteLoginHref())+'">Site yönetimine giriş yap</a>':'');}
 }
 host.addEventListener('input',event=>{

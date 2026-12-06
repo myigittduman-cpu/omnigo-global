@@ -129,7 +129,7 @@ test('Bağımsız site HTTP: müşteri sınırı, CSRF, biçim kaydı, özel tas
   assert.equal((await request(route,{method:'PUT',body:{version:2,site},auth:admin})).status,200);assert.equal((await (await request(pub)).json()).site.heroTitle,'Başlık');
   assert.equal((await request('/system-health',{auth:client})).status,403);assert.equal((await request('/system-health',{auth:admin})).status,200);
   assert.equal((await request('/websites/unpublish?company=4&site='+draft.key,{method:'POST',body:{version:3},auth:admin})).status,200);assert.equal((await request(pub)).status,404);
-  await fs.writeFile(runtime+'/storage/website-management.json',JSON.stringify({enabled:'1',companies:'4',operator:'1',stockProjects:pilot,separateLoginCompanies:'4'}));
+  await fs.writeFile(runtime+'/storage/website-management.json',JSON.stringify({enabled:'1',companies:'4',operator:'1',stockProjects:pilot,separateLoginCompanies:'4',customerSiteAccounts:JSON.stringify({4:4})}));
   const separate=(action,company=4)=>'/website-session/'+action+'?company='+company;
   const storePassword='Independent-Site-Password-2026!';
   const portalRead=await request(orders,{auth:admin});
@@ -168,6 +168,32 @@ test('Bağımsız site HTTP: müşteri sınırı, CSRF, biçim kaydı, özel tas
   assert.equal((await request(separate('logout'),{method:'POST',auth:website,body:{}})).status,200);
   assert.equal((await request(separate('me'),{auth:website})).status,401);
   assert.equal((await request('/me',{auth:admin})).status,200);
+  const customer=(action,company=4)=>separate(action,company)+'&audience=client';
+  const customerPassword='Separate-Customer-Site-2026!';
+  assert.equal((await request(customer('setup'),{method:'POST',auth:admin,body:{password:customerPassword}})).status,403);
+  assert.equal((await request(customer('setup'),{method:'POST',auth:fiesta,body:{password}})).status,400);
+  assert.equal((await request(customer('setup'),{method:'POST',auth:fiesta,body:{password:customerPassword}})).status,201);
+  const tenantLogin=await request(customer('login'),{method:'POST',body:{identifier:'fiestaankastre',password:customerPassword}});
+  assert.equal(tenantLogin.status,200,await tenantLogin.clone().text());
+  const tenantSite={cookie:tenantLogin.headers.get('set-cookie').split(';')[0],csrf:(await tenantLogin.json()).csrf};
+  assert.equal((await request(separate('me'),{auth:tenantSite})).status,401);
+  assert.equal((await request('/me',{auth:tenantSite})).status,401);
+  assert.equal((await request(customer('manage',2)+'&site='+pilot,{auth:tenantSite})).status,404);
+  const tenantRoute=customer('manage')+'&site='+draft.key;
+  const tenantDraft=await (await request(tenantRoute,{auth:tenantSite})).json();
+  assert.equal(tenantDraft.site.heroTitle,'Yeni taslak');
+  tenantDraft.site.heroTitle='Fiesta ekip tasarımı';
+  const oldPayments=tenantDraft.site.shop.paymentMethods;
+  tenantDraft.site.shop.paymentMethods={cashOnDelivery:true};
+  const tenantSave=await request(tenantRoute,{method:'PUT',auth:tenantSite,body:{site:tenantDraft.site,version:tenantDraft.version}});
+  assert.equal(tenantSave.status,200,await tenantSave.clone().text());
+  const tenantSaved=await tenantSave.json();
+  assert.equal(tenantSaved.site.heroTitle,'Fiesta ekip tasarımı');
+  assert.deepEqual(tenantSaved.site.shop.paymentMethods,oldPayments);
+  assert.equal((await request(customer('manage/publish')+'&site='+draft.key,{method:'POST',auth:tenantSite,body:{version:tenantSaved.version}})).status,403);
+  const tenantOrders=await request(customer('manage/orders')+'&site='+pilot,{auth:tenantSite});
+  assert.equal(tenantOrders.status,200);
+  assert.equal((await tenantOrders.json()).items.length,3);
   assert.equal(stock(),5);
  }finally{
   if(server&&server.exitCode===null){server.kill();await once(server,'exit');}

@@ -55,10 +55,11 @@ try{
 function showManagementLogin(switchAccount,setupVerification=false){
  if(!setupVerification&&session?.required&&!session.configured){showSiteSetup();return;}
  const separate=session?.required&&!setupVerification;
- const identity=separate?'E-posta':'E-posta veya kullanıcı adı';
- const identityType=separate?'email':'text';
- root.innerHTML='<section class="management-signin"><h1>'+(setupVerification?'Omnigo yönetici hesabını doğrula':'Site yönetimine giriş')+'</h1>'
-  +(setupVerification?'<p>Fiesta site şifresini belirlemek için yetkili Omnigo hesabınızı doğrulayın.</p>':switchAccount?'<p>Bu oturumun site yönetimi yetkisi yok. Yetkili hesabınızla devam edin.</p>':'<p>Omnigo hesabınızla devam edin.</p>')
+ const identity=separate&&!session.customer?'E-posta':'E-posta veya kullanıcı adı';
+ const identityType=separate&&!session.customer?'email':'text';
+ const verificationTitle=session?.customer?'Müşteri hesabını doğrula':'Omnigo yönetici hesabını doğrula';
+ root.innerHTML='<section class="management-signin"><h1>'+(setupVerification?verificationTitle:session?.customer?'Müşteri site paneline giriş':'Site yönetimine giriş')+'</h1>'
+  +(setupVerification?'<p>Site şifresini belirlemek için bu mağazaya bağlı Omnigo hesabınızı doğrulayın.</p>':switchAccount?'<p>Bu oturumun site yönetimi yetkisi yok. Yetkili hesabınızla devam edin.</p>':'<p>Omnigo hesabınızla devam edin.</p>')
   +'<form method="post"><label>'+identity+'<input name="identifier" type="'+identityType+'" autocomplete="username" required maxlength="1024"></label>'
   +'<label>Şifre<input name="password" type="password" autocomplete="current-password" required maxlength="128"></label>'
   +'<p role="status"></p><button type="submit">Giriş yap</button></form><div data-management-mfa></div></section>';
@@ -95,6 +96,7 @@ function showSiteSetup(){
  const verify=form.querySelector('[data-verify-operator]');
  verify.addEventListener('click',()=>showManagementLogin(false,true));
  const email=form.querySelector('[data-verify-email]');
+ if(session.customer){email.hidden=true;verify.textContent='Müşteri hesabını doğrula';}
  email.addEventListener('click',async()=>{
   email.disabled=true;
   feedback.textContent='';
@@ -194,7 +196,12 @@ async function showSite(){
   window.setInterval(()=>{if(!document.hidden&&!refresh.disabled)void reload();},30000);
   await reload();
  }else{
-  const areas=Object.entries(websiteEditorAreas).map(([id,area])=>link('/website-builder.html?'+scope+'&area='+id,area.title));
-  root.innerHTML='<p>Omnigo · E-Ticaret Sitesi</p><h1>'+brand+'</h1><p>Taslak '+esc(data.version)+(data.publishedVersion?' · Yayında '+esc(data.publishedVersion):' · Henüz yayımlanmadı')+'</p><ul class="management-grid">'+[link(orders,'Site siparişleri'),link(returns,'İptal ve iadeler'),link(reportsHref,'Satış raporu'),...areas].map(item=>'<li>'+item+'</li>').join('')+'</ul>';
+  const editor=id=>link('/website-builder.html?'+scope+'&area='+id,websiteEditorAreas[id].title);
+  const group=(title,items)=>'<section><h2>'+title+'</h2><ul class="management-grid">'+items.map(item=>'<li>'+item+'</li>').join('')+'</ul></section>';
+  root.innerHTML='<p>'+(session.customer?'Site yönetimi':'Omnigo · E-Ticaret Sitesi')+'</p><h1>'+brand+'</h1><p>Taslak '+esc(data.version)+(data.publishedVersion?' · Yayında '+esc(data.publishedVersion):' · Henüz yayımlanmadı')+'</p>'
+   +group('Satışlar',[link(orders,'Site siparişleri'),link(returns,'İptal ve iadeler'),link(reportsHref,'Satış raporu')])
+   +group('Katalog ve içerik',[editor('catalog'),editor('pages')])
+   +group('Tasarım',[editor('home'),editor('appearance'),editor('menu')])
+   +(session.customer?'':group('Ayarlar',[editor('settings')]));
  }
 }

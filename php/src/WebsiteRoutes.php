@@ -31,6 +31,12 @@ final class WebsiteRoutes
             $workspaceRead=$method==='GET'&&(($path==='/api/websites'&&!isset($_GET['site']))||($path==='/api/websites/orders'&&!isset($_GET['order'])));
             if(!$workspaceRead)Http::fail(401,'Siteye özel hesabınızla giriş yapın.');
         }
+        if(($user['websiteSessionCompany']??null)===$company&&$user['role']==='client'){
+            $projectRead=$path==='/api/websites'&&in_array($method,['GET','PUT'],true);
+            if(!$projectRead&&!in_array($path,['/api/websites/media','/api/websites/orders'],true)){
+                Http::fail(403,'Bu işlem Omnigo yönetimine ayrılmıştır.');
+            }
+        }
         WebsiteAccess::require($this->db,$user,$company);$projects=new WebsiteProjects($this->db);$key=$_GET['site']??'';if(!is_string($key))Http::fail(404,'Site bulunamadı.');
         if($path==='/api/websites'&&$key===''){
             if($method==='GET'){
