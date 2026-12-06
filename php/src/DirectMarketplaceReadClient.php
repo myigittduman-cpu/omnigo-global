@@ -50,7 +50,7 @@ final class DirectMarketplaceReadClient
     {
         return match($provider.':'.$type){
             'ciceksepeti:productQuestions'=>$this->flowers('/sellerquestions',[
-                'CreateStartDate'=>$from*1000,'CreateEndDate'=>$through*1000,'Page'=>$page+1,
+                'CreateStartDate'=>self::flowerDay($from),'CreateEndDate'=>self::flowerDay($through),'Page'=>$page+1,
             ],$config,$deadline),
             'ciceksepeti:orderQuestions'=>$this->flowers('/chats',[
                 'ChatType'=>1,'StartDate'=>gmdate('c',$from),'EndDate'=>gmdate('c',$through),'Page'=>$page+1,
@@ -65,6 +65,12 @@ final class DirectMarketplaceReadClient
             ],$config,$deadline),
             default=>throw new SyncFailure(422),
         };
+    }
+
+    private static function flowerDay(int $timestamp):string
+    {
+        return (new \DateTimeImmutable('@'.$timestamp))
+            ->setTimezone(new \DateTimeZone('Europe/Istanbul'))->format('Y-m-d');
     }
 
     private function amazonCatalog(array $config,?string $cursor,int $deadline): array

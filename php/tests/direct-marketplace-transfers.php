@@ -89,7 +89,7 @@ try{
             return ['totalCount'=>1,'products'=>[['productCode'=>'CS-P','productName'=>'Çiçeksepeti ürün','stockCode'=>'CS-1','StockQuantity'=>0,'isActive'=>true]]];
         }
         if($path==='/api/v1/sellerquestions'){
-            ensure($query['Page']==='1'&&strlen($query['CreateStartDate'])===13,'Ürün sorularının sayfa ve tarih filtresi kullanılmalı.');
+            ensure($query['Page']==='1'&&preg_match('/^\d{4}-\d{2}-\d{2}$/D',$query['CreateStartDate'])===1,'Ürün sorularının sayfa ve tarih filtresi kullanılmalı.');
             return ['hasNextPage'=>false,'items'=>[['id'=>801,'answered'=>false,'question'=>'Kurulum var mı?',
                 'questionDate'=>gmdate('c',time()-60),'product'=>['code'=>'CS-1','name'=>'Çiçeksepeti ürün']]]];
         }
