@@ -14,12 +14,12 @@ test('Pazaryeri filtresi mağazanın yeni sipariş kaynaklarını kayıt olmasa 
  assert.doesNotMatch(managementOrdersShell(model),/value="amazontr"/);
 });
 
-test('Seçilen mağazanın yönetiminde Siparişler dördüncüdür ve müşterinin kapalı izni korunur',()=>{
+test('Yönetim grubunda Siparişler, Pazaryeri Soruları’ndan önce gelir ve müşteri izni korunur',()=>{
  const names={orders:'Siparişler',inventory:'Stok Yönetimi',customers:'Mağazalar',overview:'Genel bakış',fileCenter:'Dosya Merkezi'};
  const state={company:2,user:{role:'admin'},view:'orders',data:{workspaceAccess:{pages:{orders:'hidden'},grants:{orders:{view:false}},setupOptions:{}}}};
  const nav=workspaceNavigation(names,state);
  const management=nav.split('data-menu-group="management"')[1].split('</section>')[0];
- assert.deepEqual([...management.matchAll(/data-nav="([^"]+)"/g)].map(match=>match[1]),['overview','fileCenter','orders']);
+ assert.deepEqual([...management.matchAll(/data-nav="([^"]+)"/g)].map(match=>match[1]),['overview','fileCenter','orders','inbox']);
  assert.equal((nav.match(/data-nav="orders"/g)||[]).length,1);
  const client={...state,user:{role:'client',companyId:2}};
  assert.equal(customerPageVisible(client,'orders'),false);
