@@ -26,16 +26,11 @@ final class DirectMarketplaceFinance
 
     public static function report(Database $db,int $company,array $allowed,string $channel,string $from,string $to):array
     {
-        $result=[];$store=new DirectMarketplaceStore($db);
+        $result=[];
         foreach(['amazontr','mediamarkt'] as $provider){
             $name=DirectMarketplaceTransfers::LABELS[$provider];
             if(!in_array($name,$allowed,true)||!in_array($channel,['all',$name],true))continue;
-            $record=$db->one('SELECT preference_value FROM application_preferences WHERE preference_key=?',[
-                DirectMarketplaceSyncAdapter::stateKey($company,$provider,'finance'),
-            ]);
-            $state=json_decode($record['preference_value']??'{}',true,64,JSON_THROW_ON_ERROR);
-            $version=$store->version($company,$provider);
-            if($version===null||($state['connectionVersion']??null)!==$version)continue;
+            $state=self::snapshot($db,$company,$provider);
             $totals=[];
             foreach($state['finance']['items']??[] as $item){
                 $date=$item['expectedDate']?:$item['transactionDate'];
@@ -54,5 +49,38 @@ final class DirectMarketplaceFinance
             array_push($result,...array_values($totals));
         }
         return $result;
+    }
+
+    public static function upcoming(Database $db,int $company,array $channels,string $today):array
+    {
+        $name=DirectMarketplaceTransfers::LABELS['mediamarkt'];
+        if(!in_array($name,$channels,true))return [];
+        $state=self::snapshot($db,$company,'mediamarkt');
+        $observed=strtotime($state['lastCompletedAt']??'')?:0;
+        if($observed<time()-7200)return [];
+        $days=[];
+        foreach($state['finance']['items']??[] as $item){
+            $day=$item['expectedDate'];
+            if($item['state']!=='pending'||$day<$today)continue;
+            $days[$day]=($days[$day]??0)+$item['netCents'];
+        }
+        $items=[];
+        foreach($days as $day=>$amount){
+            if($amount<=0)continue;
+            $items[]=['id'=>'mediamarkt:'.$day,'channel'=>$name,'date'=>$day,'amountCents'=>$amount,
+                'verification'=>'estimated','source'=>'marketplace','observedAt'=>$observed,
+                'sourceConnection'=>'direct:'.$state['connectionVersion']];
+        }
+        return $items;
+    }
+
+    private static function snapshot(Database $db,int $company,string $provider):array
+    {
+        $record=$db->one('SELECT preference_value FROM application_preferences WHERE preference_key=?',[
+            DirectMarketplaceSyncAdapter::stateKey($company,$provider,'finance'),
+        ]);
+        $state=json_decode($record['preference_value']??'{}',true,64,JSON_THROW_ON_ERROR);
+        $version=(new DirectMarketplaceStore($db))->version($company,$provider);
+        return $version!==null&&($state['connectionVersion']??null)===$version?$state:[];
     }
 }

@@ -57,6 +57,7 @@ final class UpcomingPaymentForecast
         $sources = UpcomingPayoutSource::PANEL_CHANNELS+['trendyol'=>['channel'=>'Trendyol']];
         foreach ($sources as $provider=>['channel'=>$channel]) {
             if (!in_array($channel,$active,true) || !$store->connection($company,$provider)) continue;
+            if($provider==='koctas'&&MarketplaceFinanceRead::latest($this->db,$company,$provider))continue;
             $job = UpcomingPayoutAdapter::JOBS[$provider]??null;
             // A panel-assisted source remains manual until its automatic job is scheduled.
             if ($job!==null && $this->db->one('SELECT id FROM jobs WHERE company_id=? AND provider=?',[$company,$job])) continue;

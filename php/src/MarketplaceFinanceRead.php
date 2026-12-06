@@ -39,6 +39,20 @@ final class MarketplaceFinanceRead
         return $connection!==null&&($source['publishedConnection']??null)===$connection?$source:null;
     }
 
+    public static function upcoming(Database $db,int $company,array $channels,string $today): array
+    {
+        if(!in_array('Koçtaş',$channels,true))return [];
+        $source=self::snapshot($db,$company,'koctas');
+        $observed=strtotime($source['lastSuccessAt']??'')?:0;
+        if($observed<time()-129600||empty($source['publishedFrom'])||empty($source['publishedThrough']))return [];
+        $days=$db->all("SELECT expected_date,SUM(net_cents) AS cents FROM finance_entries WHERE company_id=? AND provider='koctas'
+            AND state='pending' AND transaction_date BETWEEN ? AND ? AND expected_date>=?
+            GROUP BY expected_date HAVING SUM(net_cents)>0",[$company,$source['publishedFrom'],$source['publishedThrough'],$today]);
+        return array_map(static fn(array $day)=>['id'=>'koctas:'.$day['expected_date'],'channel'=>'Koçtaş',
+            'date'=>$day['expected_date'],'amountCents'=>(int)$day['cents'],'verification'=>'estimated','source'=>'marketplace',
+            'observedAt'=>$observed,'sourceConnection'=>$source['publishedConnection']],$days);
+    }
+
     public static function report(Database $db,int $company,array $allowed,string $channel,string $from,string $to): array
     {
         $items=[];

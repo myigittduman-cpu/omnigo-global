@@ -65,6 +65,10 @@ final class UpcomingPayoutReviewStore
         if (!array_key_exists($channel,$connections)) {
             $provider = array_search($channel,CustomerMarketplaces::PROVIDERS,true);
             $connections[$channel] = $provider === false ? null : (new UpcomingPayoutStore($this->db))->connection($company,$provider);
+            if($channel===DirectMarketplaceTransfers::LABELS['mediamarkt']){
+                $version=(new DirectMarketplaceStore($this->db))->version($company,'mediamarkt');
+                $connections[$channel]=$version===null?null:'direct:'.$version;
+            }
         }
         return $connections[$channel] === $item['sourceConnection'];
     }

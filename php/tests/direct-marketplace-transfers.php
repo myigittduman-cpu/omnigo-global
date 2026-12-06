@@ -61,6 +61,16 @@ try{
     $mediaFinance=\Omnigo\DirectMarketplaceFinance::page('mediamarkt',['data'=>[$mirakl]],$config['mediamarkt']);
     ensure($mediaFinance['items'][0]['netCents']===6010&&$mediaFinance['items'][0]['state']==='sent',
         'MediaMarkt ödeme bildirimi tutarı banka tahsilatına çevrilmez.');
+    $forecastDay=(new DateTimeImmutable('tomorrow',new DateTimeZone('Europe/Istanbul')))->format('Y-m-d');
+    $financeKey=DirectMarketplaceSyncAdapter::stateKey(1,'mediamarkt','finance');
+    $db->run('INSERT INTO application_preferences(preference_key,preference_value,version,updated) VALUES(?,?,1,?)',[$financeKey,json_encode([
+        'connectionVersion'=>$store->version(1,'mediamarkt'),'lastCompletedAt'=>gmdate('c'),
+        'finance'=>['items'=>[[...$mediaFinance['items'][0],'expectedDate'=>$forecastDay,'state'=>'pending']]],
+    ]),time()]);
+    $forecast=\Omnigo\DirectMarketplaceFinance::upcoming($db,1,['MediaMarkt Türkiye'],$forecastDay);
+    ensure(($forecast[0]['amountCents']??null)===6010&&$forecast[0]['verification']==='estimated','Tarihli bekleyen ödeme kaynaktan takvime aktarılır.');
+    ensure(\Omnigo\DirectMarketplaceFinance::upcoming($db,2,['MediaMarkt Türkiye'],$forecastDay)===[],'Finans tahmini farklı mağazaya geçmemeli.');
+    $db->run('DELETE FROM application_preferences WHERE preference_key=?',[$financeKey]);
     try{
         \Omnigo\DirectMarketplaceFinance::page('mediamarkt',['data'=>[[...$mirakl,'shop_id'=>43]]],$config['mediamarkt']);
         throw new RuntimeException('Başka mağaza finans verisi reddedilmeli.');

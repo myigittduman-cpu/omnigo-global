@@ -69,7 +69,10 @@ final class UpcomingPayoutStore
                 }
             }
         }
-        return $rows;
+        return [...$rows,
+            ...MarketplaceFinanceRead::upcoming($this->db,$company,$channels,$today),
+            ...DirectMarketplaceFinance::upcoming($this->db,$company,$channels,$today),
+        ];
     }
 
     private function fresh(int $at,int $now): bool

@@ -30,7 +30,7 @@ final class UpcomingPayoutReviewService
         $repo = new Repository($this->db);
         $channels = CustomerMarketplaces::reportingChannels($this->db,$company,$repo->records($company,'channels',$actor));
         $payments = $repo->records($company,'payments',$actor);
-        $channels = CustomerMarketplaces::payoutChannels($channels,$payments);
+        $channels = CustomerMarketplaces::payoutChannels([...$channels,...CustomerMarketplaces::directPayoutChannels($this->db,$company)],$payments);
         $scope = array_values(array_unique(array_column(MarketplaceVisibility::rows($channels,'name'),'name')));
         $active = array_column(array_filter($channels,static fn(array $row): bool => $row['status']==='active'),'name');
         $today = (new \DateTimeImmutable('today',new \DateTimeZone('Europe/Istanbul')))->format('Y-m-d');
