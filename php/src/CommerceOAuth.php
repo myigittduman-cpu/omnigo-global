@@ -21,6 +21,7 @@ final class CommerceOAuth
     }
     public function finish(int $company,array $user,array $input):array
     {
+        if(($input['mode']??'test')!=='test')Http::fail(409,'Paraşüt canlı yetkilendirmesi henüz etkin değil.');
         Security::admin($user);$state=$input['state']??'';$code=$input['code']??'';
         if(!is_string($state)||!preg_match('/^[a-f0-9]{64}$/D',$state)||!is_string($code)||strlen($code)<1||strlen($code)>4096)Http::fail(400,'Paraşüt yetkilendirmesi geçersiz.');
         return TransactionRetry::run($this->db,function()use($company,$user,$state,$code){
@@ -31,11 +32,12 @@ final class CommerceOAuth
             return $this->queue->enqueue($company,'parasut','oauth',$hash,['code'=>$code,'verifier'=>$v['verifier'],'redirect'=>$v['redirect']]);
         });
     }
-    public function context(array $user,mixed $state):array
+    public function context(array $user,mixed $state,mixed $mode='test'):array
     {
         Security::admin($user);if(!is_string($state)||!preg_match('/^[a-f0-9]{64}$/D',$state))Http::fail(400,'Paraşüt onay oturumu geçersiz.');
+        if($mode!=='test')Http::fail(409,'Paraşüt canlı yetkilendirmesi henüz etkin değil.');
         $row=$this->db->one('SELECT company_id,user_id,session_hash,expires,used FROM commerce_oauth WHERE state_hash=?',[hash('sha256',$state)]);
         if(!$row||$row['used']||$row['expires']<time()||(int)$row['user_id']!==(int)$user['id']||!hash_equals($row['session_hash'],hash('sha256',(string)($user['token']??''))))Http::fail(403,'Paraşüt onay oturumu eşleşmiyor veya süresi doldu.');
-        return ['company'=>(int)$row['company_id']];
+        return ['company'=>(int)$row['company_id'],'mode'=>'test'];
     }
 }
