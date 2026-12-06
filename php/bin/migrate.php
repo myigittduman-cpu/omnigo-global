@@ -32,5 +32,6 @@ $db=new \Omnigo\Database($config['database']);
 \Omnigo\InventoryCategories::install($db);
 \Omnigo\InventoryProductContent::install($db);
 \Omnigo\InventoryChannelTemplates::install($db);
+\Omnigo\MarketplaceListingTransfers::install($db);
 \Omnigo\ShipmentOrdering::backfill($db,new \Omnigo\DeliveryCipher(dirname(__DIR__).'/storage/backup.key'));
 echo "Müşteri yönetimi ve destek tabloları hazır.\n";
