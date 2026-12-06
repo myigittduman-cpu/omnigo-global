@@ -56,7 +56,8 @@ try{
     $requests=[];
     $mediaOfferActive=true;
     $mediaDraftActive=false;
-    $reader=new DirectMarketplaceReadClient(function(string $url,array $headers,int $deadline,?string $body)use(&$requests,&$mediaOfferActive,&$mediaDraftActive): array{
+    $flowersStatus='PASİF';
+    $reader=new DirectMarketplaceReadClient(function(string $url,array $headers,int $deadline,?string $body)use(&$requests,&$mediaOfferActive,&$mediaDraftActive,&$flowersStatus): array{
         $path=parse_url($url,PHP_URL_PATH);
         parse_str(parse_url($url,PHP_URL_QUERY)??'',$query);
         $requests[]=[$path,$query];
@@ -88,7 +89,8 @@ try{
         }
         if($path==='/api/v1/Products'){
             ensure($query['Page']==='1','Çiçeksepeti kataloğu birinci sayfadan başlamalı.');
-            return ['totalCount'=>1,'products'=>[['productCode'=>'CS-P','productName'=>'Çiçeksepeti ürün','stockCode'=>'CS-1','StockQuantity'=>0,'isActive'=>true]]];
+            return ['totalCount'=>1,'products'=>[['productCode'=>'CS-P','productName'=>'Çiçeksepeti ürün','stockCode'=>'CS-1',
+                'StockQuantity'=>0,'isActive'=>true,'productStatusType'=>$flowersStatus,'salesPrice'=>125.50]]];
         }
         if($path==='/api/v1/sellerquestions'){
             ensure($query['Page']==='1'&&preg_match('/^\d{4}-\d{2}-\d{2}$/D',$query['CreateStartDate'])===1,'Ürün sorularının sayfa ve tarih filtresi kullanılmalı.');
@@ -148,6 +150,11 @@ try{
         ensure($inventory->listing(2,$sku,filter:'all',provider:$label)['items']===[],'Pazaryeri rozeti farklı mağazada görünmemeli.');
     }
     ensure($inventory->listing(1,'MM-DRAFT',filter:'all')['items']===[],'İlk kez görülen satışa kapalı MediaMarkt teklifi kart açmamalı.');
+    $flowerCard=$inventory->listing(1,'CS-1',filter:'all')['items'][0];
+    ensure($flowerCard['marketplaceStocks'][0]['saleActive']===false&&$flowerCard['marketplaceStocks'][0]['quantity']===0,
+        'Fiesta yanıtındaki PASİF durumu, isActive=true alanından öncelikli olmalı.');
+    ensure($inventory->productDetail(1,$flowerCard['key'])['items'][0]['marketplaceStocks'][0]['offerPriceCents']===12550,
+        'Çiçeksepeti fiyatı bilinen para biriminde kuruş olarak kaydedilmeli.');
     ensure($transfer->status(1,'ciceksepeti')['orders']['lastSuccessAt']!==null,'Başarılı aktarımın durumu okunabilmeli.');
     ensure(count($db->all("SELECT preference_key FROM application_preferences WHERE preference_key LIKE 'direct_sync:1:%'"))===6,'Kuyruk ilerlemesi MySQL kayıt türleri enum alanına bağlı olmamalı.');
     $run('ciceksepeti','productQuestions');
@@ -226,6 +233,25 @@ try{
     ensure($savedOffer['saleActive']===false&&$savedOffer['quantity']===0,'Daha önce açılan teklif kapanınca mevcut kart güncellenmeli.');
     $activated=$inventory->listing(1,'MM-DRAFT',filter:'stocked',provider:'MediaMarkt Türkiye')['items'];
     ensure(count($activated)===1&&$activated[0]['marketplaceQuantity']===3,'Satışa açılan teklif bir sonraki başarılı taramada otomatik gelmeli.');
+    Omnigo\MarketplaceStockSchema::install($db);
+    Omnigo\MarketplaceStockSchema::installAccess($db);
+    $db->run('INSERT INTO marketplace_model_access(company_id,enabled) VALUES(1,1)');
+    $flowerKey=$inventory->listing(1,'CS-1',filter:'all')['items'][0]['key'];
+    $listings=new Omnigo\ActiveMarketplaceListings($db);
+    ensure($listings->writableProductTargets(1,$flowerKey)===[],'Satışa kapalı Çiçeksepeti kartı gönderim hedefi olamaz.');
+    $flowersStatus='YAYINDA';
+    $run('ciceksepeti','stock');
+    $targets=$listings->writableProductTargets(1,$flowerKey);
+    ensure(count($targets)===1&&$targets[0]['provider']==='Çiçeksepeti','Satışa açılan ve doğrulanan ilan karttan gönderilebilmeli.');
+    $queue=new Omnigo\MarketplaceStockQueue($db,new Omnigo\MarketplaceStockPolicy($db),Omnigo\MarketplaceStockPilot::load());
+    $queued=$queue->submit(1,['requestId'=>'test-flowers-quantity-01','productKey'=>$flowerKey,'listingKey'=>$targets[0]['key'],
+        'provider'=>'Çiçeksepeti','sourceQuantity'=>0,'quantity'=>3,'confirmed'=>true],$actor);
+    $price=(new Omnigo\MarketplacePriceQueue($db))->add(1,['requestId'=>'test-flowers-price-01','productKey'=>$flowerKey,
+        'priceCents'=>19900,'confirmed'=>true],$actor);
+    ensure($queued['state']==='queued'&&$price[0]['state']==='queued'&&$price[0]['provider']==='ciceksepeti',
+        'Mevcut Stok Kartı stok ve fiyat kuyruklarını seçili Çiçeksepeti bağlantısına yönlendirmeli.');
+    $outbound=$db->one('SELECT connection_version FROM marketplace_stock_requests WHERE company_id=1');
+    ensure((int)$outbound['connection_version']===$store->version(1,'ciceksepeti'),'Gönderim aktif doğrudan bağlantı sürümüne bağlı olmalı.');
     ensure(!$db->all('SELECT id FROM recent_orders WHERE company_id=2'),'Siparişler başka mağazaya taşınmamalı.');
     $settings->changeVisibilityOrConnection(1,'mediamarkt',['action'=>'disconnect','version'=>2],$actor);
     ensure($transfer->status(1,'mediamarkt')['stock']['state']==='idle','Bağlantı kalkınca yalnız o pazaryerinin kuyruğu durmalı.');

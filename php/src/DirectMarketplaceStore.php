@@ -21,6 +21,13 @@ final class DirectMarketplaceStore
         return 'direct_marketplace:'.$company.':'.$provider;
     }
 
+    public function version(int $company,string $provider):?int
+    {
+        $row=$this->db->one('SELECT version FROM application_preferences WHERE preference_key=?',[self::key($company,$provider)])
+            ??$this->db->one('SELECT version FROM records WHERE company_id=? AND kind=?',[$company,'integration_'.$provider]);
+        return $row?(int)$row['version']:null;
+    }
+
     public function read(int $company,string $provider): ?array
     {
         $key=self::key($company,$provider);

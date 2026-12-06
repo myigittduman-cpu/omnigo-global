@@ -164,13 +164,15 @@ final class MarketplaceListingTransfers
         $targets=[];
         foreach($listings->writableCardTargets($company,$card) as $target){
             $channel=array_search($target['provider'],MarketplaceStockJob::CHANNELS,true);
-            $connection=$this->db->one('SELECT version FROM records WHERE company_id=? AND kind=?',[$company,'integration_'.$channel]);
-            if($connection)$targets[$target['provider']][]=[...$target,'connectionVersion'=>(int)$connection['version']];
+            $version=MarketplaceStockJob::connectionVersion($this->db,$company,$channel);
+            if($version!==null)$targets[$target['provider']][]=[...$target,'connectionVersion'=>$version];
         }
         $unavailable=array_column((new MarketplaceListingCoverage($this->db,$this->vault))->unavailable($company,$card,[]),'state','provider');
         $targets=array_intersect_key($targets,$unavailable);
         $lines=[];
-        foreach(CustomerMarketplaces::PROVIDERS as $label){
+        $channels=CustomerMarketplaces::PROVIDERS;
+        if(isset($unavailable['Çiçeksepeti']))$channels['ciceksepeti']='Çiçeksepeti';
+        foreach($channels as $label){
             $state=$unavailable[$label]??'unconnected';
             if(in_array($label,$providers,true))$state='ineligible';
             if(isset($targets[$label]))$state='waiting';

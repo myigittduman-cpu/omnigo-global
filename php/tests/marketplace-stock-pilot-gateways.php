@@ -1,7 +1,7 @@
 <?php
 declare(strict_types=1);
 require dirname(__DIR__).'/bootstrap.php';
-use Omnigo\{TrendyolStockGateway,N11StockGateway,MarketplaceStockFailure};
+use Omnigo\{CiceksepetiStockGateway,TrendyolStockGateway,N11StockGateway,MarketplaceStockFailure};
 
 $checks=0;
 function check(bool $condition,string $label):void{
@@ -98,4 +98,34 @@ $nHttp->status=503;
 try{$nGateway->submit($n11,$listing,2,$deadline);throw new RuntimeException('Ağ hatası bekleniyordu');}catch(MarketplaceStockFailure $e){check($e->uncertain&&!$e->retryable,'Sonucu bilinmeyen stok çağrısı tekrar yollanmaz');}
 try{$nGateway->status($n11,$nReceipt,$deadline);throw new RuntimeException('Ağ hatası bekleniyordu');}catch(MarketplaceStockFailure $e){check(!$e->uncertain&&$e->retryable,'POST ile yapılan n11 görev okuması yeniden denenebilir');}
 $nHttp->status=429;try{$nGateway->submit($n11,$listing,2,$deadline);throw new RuntimeException('429 bekleniyordu');}catch(MarketplaceStockFailure $e){check(!$e->uncertain&&$e->retryable&&$e->retryAfter===25,'Oran sınırı ve Retry-After korundu');}
+$flower=['environment'=>'sandbox','sellerId'=>'701','apiKey'=>'synthetic-key'];
+$flowerHttp=new StockFixtureHttp();
+$flowers=new CiceksepetiStockGateway($flowerHttp->call(...));
+$flowerRow=['productName'=>'Örnek ürün','productCode'=>'kc-test','stockCode'=>$sku,
+    'productStatusType'=>'YAYINDA','isActive'=>true,'StockQuantity'=>5,'salesPrice'=>72.50];
+$flowerHttp->response=['totalCount'=>1,'products'=>[$flowerRow]];
+$target=$flowers->read($flower,$sku,$deadline,'kc-test');
+check($target['quantity']===5&&$target['salePriceCents']===7250&&$target['saleActive'],'Çiçeksepeti satış ve stok kaynağı doğrulanır.');
+check(parse_url($flowerHttp->last()[1],PHP_URL_HOST)==='sandbox-apis.ciceksepeti.com','Çiçeksepeti test bağlantısı test ortamında kalır.');
+blocked(fn()=>$flowers->read($flower,$sku,$deadline,'kc-wrong'),'Çiçeksepeti farklı ilan kimliğine gönderim hazırlanmaz.');
+$flowerHttp->response=['batchId'=>'e01bdee8-01e9-41b3-b2f2-041097676983'];
+$flowerReceipt=$flowers->submit($flower,$target,0,$deadline);
+check($flowerHttp->last()[0]==='PUT'&&$flowerHttp->last()[3]===['items'=>[['stockCode'=>$sku,'stockQuantity'=>0]]],
+    'Çiçeksepeti stok isteğinde yalnız satıcı kodu ve stok bulunur.');
+$flowers->submitPrice($flower,$target,9999,$deadline);
+check($flowerHttp->last()[3]===['items'=>[['stockCode'=>$sku,'salesPrice'=>99.99]]],
+    'Çiçeksepeti fiyat isteği liste fiyatını ve stok adedini değiştirmez.');
+$flowerHttp->response=['batchId'=>'e01bdee8-01e9-41b3-b2f2-041097676983','itemCount'=>1,'items'=>[['data'=>['stockCode'=>$sku],'status'=>'Pending']]];
+check($flowers->status($flower,$flowerReceipt,$deadline)==='pending','Çiçeksepeti sıradaki işlem başarılı sayılmaz.');
+$flowerHttp->response['items'][0]['status']='Success';
+check($flowers->status($flower,$flowerReceipt,$deadline)==='done','Çiçeksepeti doğru SKU için sonuç kabul edilir.');
+$flowerHttp->response['items'][0]['data']['stockCode']='WRONG';
+blocked(fn()=>$flowers->status($flower,$flowerReceipt,$deadline),'Çiçeksepeti yanlış SKU takip sonucu kabul edilmez.');
+$flowerHttp->response=['totalCount'=>1,'products'=>[[...$flowerRow,'productStatusType'=>'PASİF']]];
+$passive=$flowers->read($flower,$sku,$deadline,'kc-test');
+blocked(fn()=>$flowers->submit($flower,$passive,5,$deadline),'Çiçeksepeti pasif ilana yazılmaz.');
+$flowerHttp->response['products'][0]['productStatusType']='STOĞU BİTENLER';
+$depleted=$flowers->read($flower,$sku,$deadline,'kc-test');
+check($depleted['saleActive']===false,'Çiçeksepeti tükenen ilan aktif varsayılmaz.');
+
 echo $checks." stok API sözleşmesi doğrulandı. Gerçek pazaryerine çağrı yapılmadı.\n";

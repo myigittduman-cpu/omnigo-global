@@ -24,6 +24,8 @@ final class MarketplaceStockWorker
         try{
             $origin=MarketplaceStockJob::origin($job['request_id']);
             $provider=$origin??'hepsiburada';
+            $readbackWindow=match($provider){'pazarama'=>14400,'ciceksepeti'=>16200,default=>900};
+            $pollDelay=$provider==='ciceksepeti'?60:15;
             $this->validate($job,$origin);
             $configuration=($this->configuration)($company,$provider);
             if(!is_array($configuration)||empty($configuration['enabled']))throw new \DomainException('Pazaryeri bağlantısı kapalı; stok gönderilmedi.');
@@ -38,22 +40,22 @@ final class MarketplaceStockWorker
                 $this->validate($job,$origin);
                 $this->update($job,['state'=>'sending','error'=>null]);$state='sending';
                 $posting=true;$receipt=$gateway->submit($configuration,$listing,(int)$job['quantity'],$deadline);$posting=false;
-                $this->update($job,['state'=>'accepted','receipt_id'=>$receipt,'next_run'=>time()+5,'attempts'=>0,'error'=>null]);return true;
+                $this->update($job,['state'=>'accepted','receipt_id'=>$receipt,'next_run'=>time()+($provider==='ciceksepeti'?600:5),'attempts'=>0,'error'=>null]);return true;
             }
             if($state==='accepted'){
                 $status=$gateway->status($configuration,(string)$job['receipt_id'],$deadline);
                 if($status==='failed'){$this->finish($job,'failed','Pazaryeri stok güncellemesini reddetti. Mağaza panelinden kontrol edin.');return true;}
                 if($status!=='done'){
-                    if(strtotime($job['created'])<time()-($provider==='pazarama'?14400:900)){$this->finish($job,'uncertain','Pazaryeri sonucu henüz kesinleşmedi. Yeniden dene yalnız önceki talebin sonucunu kontrol eder; ikinci gönderim yapılmaz.');return true;}
-                    $this->update($job,['next_run'=>time()+15]);return true;
+                    if(strtotime($job['created'])<time()-$readbackWindow){$this->finish($job,'uncertain','Pazaryeri sonucu henüz kesinleşmedi. Yeniden dene yalnız önceki talebin sonucunu kontrol eder; ikinci gönderim yapılmaz.');return true;}
+                    $this->update($job,['next_run'=>time()+$pollDelay]);return true;
                 }
             }
             $listing=MarketplaceStockJob::read($gateway,$configuration,$job['sku'],$job['remote_id'],$deadline);$this->identity($job,$listing);
             if($listing['quantity']===(int)$job['quantity'])$this->finish($job,'succeeded');
-            elseif($origin!==null&&$state==='accepted'&&strtotime($job['created'])>time()-($provider==='pazarama'?14400:900)){
+            elseif($origin!==null&&$state==='accepted'&&strtotime($job['created'])>time()-$readbackWindow){
                 // The marketplace job may complete before its catalog exposes the new stock.
                 $attempt=(int)$job['attempts']+1;
-                $this->update($job,['attempts'=>$attempt,'next_run'=>time()+min(120,15*(2**min($attempt,3))),'error'=>'Pazaryerinin güncel katalog adedi bekleniyor.']);
+                $this->update($job,['attempts'=>$attempt,'next_run'=>time()+max($pollDelay,min(120,15*(2**min($attempt,3)))),'error'=>'Pazaryerinin güncel katalog adedi bekleniyor.']);
             }else $this->finish($job,$state==='sending'||$origin!==null?'uncertain':'failed','Güncel pazaryeri stoğu: '.$listing['quantity'].' adet. Gönderim sonucu beklenen adetle eşleşmedi; tekrar gönderilmedi.');
         }catch(MarketplaceStockFailure $error){
             if($origin!==null&&$state==='sending'&&!$posting&&!$error->retryable)$this->finish($job,'uncertain','Gönderim sonucu pazaryerinden doğrulanamadı. Önceki işlem tekrar kontrol edilebilir.');
@@ -74,8 +76,8 @@ final class MarketplaceStockWorker
         $actor=$this->db->one('SELECT id,role FROM users WHERE id=?',[(int)$job['actor_id']]);
         if(!$actor||$actor['role']!=='admin'||!(new Security($this->db,[]))->active((int)$actor['id']))throw new \DomainException('İşlemi onaylayan yönetici hesabı artık yetkili değil.');
         $provider=$origin??'hepsiburada';
-        $connection=$this->db->one('SELECT version FROM records WHERE company_id=? AND kind=?',[$company,'integration_'.$provider]);
-        if(!$connection||(int)$connection['version']!==(int)$job['connection_version'])throw new \DomainException('Mağaza bağlantısı değişti. Önce yeni bağlantıyı kontrol edin.');
+        $version=MarketplaceStockJob::connectionVersion($this->db,$company,$provider);
+        if($version!==(int)$job['connection_version'])throw new \DomainException('Mağaza bağlantısı değişti. Önce yeni bağlantıyı kontrol edin.');
         $columns=$origin==='hepsiburada'?'remote_id,sku,listing_key,evidence':'remote_id,sku';
         $listing=$this->db->one("SELECT $columns FROM inventory_listings WHERE company_id=? AND product_key=? AND listing_key=? AND provider=?",[$company,$job['product_key'],$job['listing_key'],MarketplaceStockJob::CHANNELS[$provider]]);
         $destination=$listing&&$origin==='hepsiburada'?HepsiburadaStockIdentity::catalogSku($listing):($listing['remote_id']??null);
@@ -103,7 +105,9 @@ final class MarketplaceStockWorker
         if($state==='succeeded'){
             // Ask the existing GET-only importer to refresh its snapshot. Never rewrite local pools.
             $provider=MarketplaceStockJob::origin($job['request_id'])??'hepsiburada';
-            $this->db->run('UPDATE inventory_catalog_jobs SET next_run=0 WHERE company_id=? AND provider=?',[(int)$job['company_id'],$provider]);
+            if($provider!=='ciceksepeti'){
+                $this->db->run('UPDATE inventory_catalog_jobs SET next_run=0 WHERE company_id=? AND provider=?',[(int)$job['company_id'],$provider]);
+            }
             $this->db->run('INSERT INTO audit(user_id,company_id,action,record_id,after_value,created) VALUES(?,?,?,?,?,?)',[(int)$job['actor_id'],(int)$job['company_id'],MarketplaceStockJob::CHANNELS[$provider].' stok adedi doğrulandı',0,json_encode(['productKey'=>$job['product_key'],'sku'=>$job['sku'],'quantity'=>(int)$job['quantity'],'requestId'=>$job['request_id']],JSON_UNESCAPED_UNICODE|JSON_THROW_ON_ERROR),gmdate('c')]);
         }
     }

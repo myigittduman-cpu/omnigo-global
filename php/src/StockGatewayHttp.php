@@ -36,7 +36,7 @@ final class StockGatewayHttp
     private function body(string $method,string $url,array $headers,?string $body,int $deadline,bool $writes):array
     {
         if($deadline<=time())throw new MarketplaceStockFailure(retryable:true);
-        $hosts=$this->trendyolStage?['stageapigw.trendyol.com']:['api.n11.com','apigw.trendyol.com','isortagimapi.pazarama.com','integration-api.pttavm.com','koctas.mirakl.net','merchantapi.idefix.com','ide-pimapi.idefiks.net','mpop-sit.hepsiburada.com','mpop.hepsiburada.com','listing-external-sit.hepsiburada.com','listing-external.hepsiburada.com'];
+        $hosts=$this->trendyolStage?['stageapigw.trendyol.com']:['api.n11.com','apigw.trendyol.com','isortagimapi.pazarama.com','integration-api.pttavm.com','koctas.mirakl.net','merchantapi.idefix.com','ide-pimapi.idefiks.net','mpop-sit.hepsiburada.com','mpop.hepsiburada.com','listing-external-sit.hepsiburada.com','listing-external.hepsiburada.com','apis.ciceksepeti.com','sandbox-apis.ciceksepeti.com'];
         if(!in_array(parse_url($url,PHP_URL_HOST),$hosts,true)||!str_starts_with($url,'https://')||parse_url($url,PHP_URL_USER)!==null||parse_url($url,PHP_URL_PORT)!==null)throw new \InvalidArgumentException('Pazaryeri adresi doğrulanamadı.');
         $headers[]='Accept: application/json';
         $send=fn()=>$this->response($method,$url,$headers,$body,$deadline,$writes);

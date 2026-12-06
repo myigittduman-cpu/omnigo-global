@@ -71,8 +71,8 @@ final class MarketplaceListingTransferWorker
         foreach($safety as $field){
             if(($current[$field]??null)!==($target[$field]??null))$canSend=false;
         }
-        $connection=$this->db->one('SELECT version FROM records WHERE company_id=? AND kind=?',[$company,'integration_'.$channel]);
-        if(!$canSend||(int)($connection['version']??-1)!==$target['connectionVersion']){
+        $version=MarketplaceStockJob::connectionVersion($this->db,$company,$channel);
+        if(!$canSend||$version!==$target['connectionVersion']){
             return [...$detail,'state'=>'failed','message'=>'İlan, bağlantı, yetki veya gönderim süresi yeniden doğrulanmalı.'];
         }
         $input=['productKey'=>$target['productKey'],'requestId'=>$id,'confirmed'=>true];

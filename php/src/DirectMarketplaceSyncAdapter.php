@@ -70,8 +70,13 @@ final class DirectMarketplaceSyncAdapter implements ScheduledReadAdapter
                 $this->delay=DirectOrderReconciliation::INTERVAL;
             }
         }elseif($this->type==='stock'){
+            $state['catalogStartedAt']??=time();
             $batch=DirectMarketplacePages::catalog($this->provider,$client->catalog($this->provider,$config,$page,$cursor,$deadline),$page);
             $next=$batch['next']?($batch['cursor']??($page+1)):null;
+            if($next===null){
+                $state['catalogPassStartedAt']=$state['catalogStartedAt'];
+                unset($state['catalogStartedAt']);
+            }
         }else{
             $state['through']??=time();
             $state['from']??=$state['through']-28*86400;

@@ -146,6 +146,7 @@ final class ActiveMarketplaceListings
         if(MarketplaceProviderWrites::idefixApproved($this->db,$company))$providers[]='idefix';
         if(MarketplaceStockJob::pazaramaEnabled($this->db,MarketplaceStockPilot::load(),$company))$providers[]='pazarama';
         $sources=$summary->sources($company,$providers,$now);
+        $sources['ciceksepeti']=MarketplaceStockJob::ciceksepetiCatalog($this->db,$company,$now);
         $windows=[];$params=[$company];$cutoffs=[];
         foreach($sources as $key=>$source){
             if($source['state']!=='verified')continue;

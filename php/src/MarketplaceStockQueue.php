@@ -74,10 +74,10 @@ final class MarketplaceStockQueue
             if((int)$row['source_quantity']!==$source)throw new \DomainException('Pazaryeri stoğu değişti. Ürünü yenileyip tekrar kontrol edin.');
             if($this->db->one("SELECT request_id FROM marketplace_stock_requests WHERE company_id=? AND listing_key=? AND state NOT IN ('succeeded','failed')",[$company,$listing]))throw new \DomainException('Bu ürünün önceki stok gönderimi henüz doğrulanmadı. Hareketler bölümünden sonucu kontrol edin.');
             if($provider==='pttavm'&&$this->db->one("SELECT request_id FROM marketplace_stock_requests WHERE company_id=? AND listing_key=? AND quantity=? AND state='succeeded' AND created>?",[$company,$listing,$quantity,gmdate('c',time()-300)]))throw new \DomainException('PttAVM aynı stok isteğini 5 dakika içinde yeniden kabul etmez. Son aktarım sonucunu kontrol edin.');
-            $connection=$this->db->one('SELECT version FROM records WHERE company_id=? AND kind=?',[$company,'integration_'.$provider]);
-            if(!$connection)throw new \DomainException('Mağazanın pazaryeri bağlantısı bulunamadı.');
+            $version=MarketplaceStockJob::connectionVersion($this->db,$company,$provider);
+            if($version===null)throw new \DomainException('Mağazanın pazaryeri bağlantısı bulunamadı.');
             $now=gmdate('c');
-            $this->db->run("INSERT INTO marketplace_stock_requests(company_id,request_id,product_key,listing_key,sku,remote_id,quantity,source_quantity,connection_version,request_hash,state,actor_id,created,updated) VALUES(?,?,?,?,?,?,?,?,?,?,'queued',?,?,?)",[$company,$request,$key,$listing,$row['sku'],$destination,$quantity,$source,(int)$connection['version'],$hash,(int)$actor['id'],$now,$now]);
+            $this->db->run("INSERT INTO marketplace_stock_requests(company_id,request_id,product_key,listing_key,sku,remote_id,quantity,source_quantity,connection_version,request_hash,state,actor_id,created,updated) VALUES(?,?,?,?,?,?,?,?,?,?,'queued',?,?,?)",[$company,$request,$key,$listing,$row['sku'],$destination,$quantity,$source,$version,$hash,(int)$actor['id'],$now,$now]);
             return $this->get($company,$request,$actor);
         });
     }

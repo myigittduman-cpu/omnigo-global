@@ -13,11 +13,16 @@ final class MarketplacePriceWorker
         if(!$j)return false;
         $c=(int)$j['company_id'];$checking=$j['state']==='checking';$attempt=(int)$j['attempts']+1;
         $state=$j['state'];$msg=null;$receipt=$j['receipt'];$delay=min(180,10*2**min($attempt,4));
-        $waiting=$j['provider']==='pazarama'?time()-(int)$j['created']<14400:$attempt<10;
+        $waiting=match($j['provider']){
+            'pazarama'=>time()-(int)$j['created']<14400,
+            'ciceksepeti'=>time()-(int)$j['created']<16200,
+            default=>$attempt<10,
+        };
+        if($j['provider']==='ciceksepeti')$delay=max(60,$delay);
         try{
             $user=$this->db->one('SELECT role FROM users WHERE id=?',[$j['actor_id']]);
-            $conn=$this->db->one('SELECT version FROM records WHERE company_id=? AND kind=?',[$c,'integration_'.$j['provider']]);
-            if(!MarketplaceStockJob::allowed($this->db,$this->pilot,$c)||($j['provider']==='pazarama'&&!MarketplaceStockJob::pazaramaEnabled($this->db,$this->pilot,$c))||($user['role']??null)!=='admin'||!(new Security($this->db,[]))->active((int)$j['actor_id'])||(int)($conn['version']??-1)!==(int)$j['connection_version'])throw new \DomainException('Yetki veya mağaza bağlantısı değişti.');
+            $version=MarketplaceStockJob::connectionVersion($this->db,$c,$j['provider']);
+            if(!MarketplaceStockJob::allowed($this->db,$this->pilot,$c)||($j['provider']==='pazarama'&&!MarketplaceStockJob::pazaramaEnabled($this->db,$this->pilot,$c))||($user['role']??null)!=='admin'||!(new Security($this->db,[]))->active((int)$j['actor_id'])||$version!==(int)$j['connection_version'])throw new \DomainException('Yetki veya mağaza bağlantısı değişti.');
             if(!$checking){
                 $target=(new ActiveMarketplaceListings($this->db))->writableTarget($c,$j['product_key'],$j['listing_key']);
                 if(($target['sku']??null)!==$j['sku']||($target['catalogSku']??$target['remoteId']??null)!==$j['remote_id']||time()-(int)$j['created']>900)throw new \DomainException('İlan veya gönderim süresi yeniden doğrulanmalı.');
@@ -37,9 +42,11 @@ final class MarketplacePriceWorker
                 $this->db->run("UPDATE marketplace_price_jobs SET state='checking' WHERE company_id=? AND request_id=? AND listing_key=?",[$c,$j['request_id'],$j['listing_key']]);
                 $checking=true;$state='checking';
                 $receipt=$gateway->submitPrice($config,$listing,(int)$j['price'],$deadline);
+                if($j['provider']==='ciceksepeti')$delay=600;
             }elseif(!$waiting){$state='uncertain';$msg='Fiyat pazaryerinden doğrulanamadı.';}
         }catch(MarketplaceStockFailure $e){
-            if($e->retryable&&!$e->uncertain&&$j['state']==='queued'&&$attempt<5){$state='queued';$delay=max($delay,$e->retryAfter);}
+            if($e->retryable)$delay=max($delay,$e->retryAfter);
+            if($e->retryable&&!$e->uncertain&&$j['state']==='queued'&&$attempt<5){$state='queued';}
             else $state=$checking?($waiting?'checking':'uncertain'):'failed';
             $msg='Pazaryeri yanıtı doğrulanamadı.';
         }catch(\Throwable $e){$state=$checking?'uncertain':'failed';$msg=$e instanceof \DomainException?$e->getMessage():'Fiyat işlemi tamamlanamadı.';}

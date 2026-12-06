@@ -5,7 +5,29 @@ namespace Omnigo;
 /** Legacy client IDs cannot contain a colon. A pilot request permanently records its destination. */
 final class MarketplaceStockJob
 {
-    public const CHANNELS=['hepsiburada'=>'Hepsiburada','n11'=>'n11','trendyol'=>'Trendyol','pazarama'=>'Pazarama','pttavm'=>'PTT AVM','koctas'=>'Koçtaş','idefix'=>'idefix'];
+    public const CHANNELS=['hepsiburada'=>'Hepsiburada','n11'=>'n11','trendyol'=>'Trendyol','pazarama'=>'Pazarama','pttavm'=>'PTT AVM','koctas'=>'Koçtaş','idefix'=>'idefix','ciceksepeti'=>'Çiçeksepeti'];
+
+    public static function connectionVersion(Database $db,int $company,string $provider):?int
+    {
+        if($provider==='ciceksepeti')return (new DirectMarketplaceStore($db))->version($company,$provider);
+        $row=$db->one('SELECT version FROM records WHERE company_id=? AND kind=?',[$company,'integration_'.$provider]);
+        return $row?(int)$row['version']:null;
+    }
+
+    public static function ciceksepetiCatalog(Database $db,int $company,int $now):array
+    {
+        $row=$db->one('SELECT preference_value FROM application_preferences WHERE preference_key=?',[
+            DirectMarketplaceSyncAdapter::stateKey($company,'ciceksepeti','stock'),
+        ]);
+        $state=json_decode($row['preference_value']??'{}',true,64,JSON_THROW_ON_ERROR);
+        $done=strtotime($state['lastCompletedAt']??'');
+        $start=$state['catalogPassStartedAt']??null;
+        $job=$db->one("SELECT last_success,error FROM inventory_catalog_jobs WHERE company_id=? AND provider='ciceksepeti'",[$company]);
+        $fresh=$done!==false&&$done>=$now-1800&&$done<=$now+300&&is_int($start)&&$start<=$done
+            &&$done===strtotime($job['last_success']??'')&&empty($job['error'])
+            &&isset($state['connectionVersion'])&&$state['connectionVersion']===self::connectionVersion($db,$company,'ciceksepeti');
+        return ['state'=>$fresh?'verified':'unverified','startedAt'=>$fresh?$start:null];
+    }
 
     public static function origin(string $request): ?string
     {
@@ -33,7 +55,7 @@ final class MarketplaceStockJob
 
     public static function read(object $gateway,array $config,string $sku,string $remoteId,int $deadline):array
     {
-        return $gateway instanceof PazaramaStockGateway||$gateway instanceof PttavmStockGateway||$gateway instanceof KoctasStockGateway||$gateway instanceof IdefixStockGateway?$gateway->read($config,$sku,$deadline,$remoteId):$gateway->read($config,$sku,$deadline);
+        return $gateway instanceof PazaramaStockGateway||$gateway instanceof PttavmStockGateway||$gateway instanceof KoctasStockGateway||$gateway instanceof IdefixStockGateway||$gateway instanceof CiceksepetiStockGateway?$gateway->read($config,$sku,$deadline,$remoteId):$gateway->read($config,$sku,$deadline);
     }
 
     public static function gateway(string $provider,?Database $db=null,?int $company=null): MarketplaceStockGateway
@@ -43,7 +65,7 @@ final class MarketplaceStockJob
             'n11'=>new N11StockGateway(),
             'trendyol'=>new TrendyolStockGateway(),
             'pazarama'=>self::pazaramaGateway($db,$company),
-            'pttavm','koctas','idefix'=>self::additionalGateway($provider,$db,$company),
+            'pttavm','koctas','idefix','ciceksepeti'=>self::additionalGateway($provider,$db,$company),
             default=>throw new \DomainException('Bu pazaryerinde stok gönderimi desteklenmiyor.'),
         };
     }
@@ -56,6 +78,7 @@ final class MarketplaceStockJob
             'pttavm'=>new PttavmStockGateway(barcodeResolver:fn($sku,$remote)=>MarketplaceProviderWrites::pttBarcode($db,$company,$sku,$remote),gate:$gate),
             'koctas'=>new KoctasStockGateway(gate:$gate),
             'idefix'=>new IdefixStockGateway(gate:$gate),
+            'ciceksepeti'=>new CiceksepetiStockGateway(gate:MarketplaceProviderWrites::gate($db,$company,$provider,5)),
         };
     }
 
@@ -78,6 +101,11 @@ final class MarketplaceStockJob
 
     public static function configuration(Database $db,IntegrationVault $vault,int $company,string $provider): ?array
     {
+        if($provider==='ciceksepeti'){
+            $fields=(new DirectMarketplaceStore($db))->read($company,$provider)['fields']??[];
+            if(($fields['environment']??null)!=='production'||empty($fields['apiKey'])||!empty($fields['removed']))return null;
+            return $fields+['enabled'=>true];
+        }
         $config=$vault->get($company,$provider);
         if($provider==='pttavm'&&is_array($config)&&!empty($config['enabled'])&&empty($config['sellerId'])){
             // Access tokens are merchant scoped. Resolve the missing identity with the same
