@@ -18,6 +18,9 @@ fn main() {
         ("transition-screen.css", include_bytes!("../public/transition-screen.css").as_slice()),
         ("transition-ambient.js", include_bytes!("../public/transition-ambient.js").as_slice()),
         ("transition-slogans.js", include_bytes!("../public/transition-slogans.js").as_slice()),
+        ("entry-logo-motion.js", include_bytes!("../public/entry-logo-motion.js").as_slice()),
+        ("motion.js", include_bytes!("../public/motion.js").as_slice()),
+        ("workspace-globe.js", include_bytes!("../public/workspace-globe.js").as_slice()),
     ] {
         println!("cargo:rerun-if-changed=../public/{path}");
         let target = format!("shell/{path}");

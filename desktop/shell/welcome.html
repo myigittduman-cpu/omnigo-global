@@ -13,7 +13,9 @@ html:not(.visible) body .transition-ambient{visibility:hidden}
 .omnigo-welcome{width:380px;height:380px}
 .omnigo-welcome .omnigo-welcome-card{isolation:isolate;position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;width:380px;height:380px;padding:26px 28px;border:0;text-align:center;opacity:0}
 .visible .omnigo-welcome .omnigo-welcome-card{opacity:1}
-.omnigo-welcome .omnigo-welcome-logo{width:252px;flex-shrink:0}
+.omnigo-welcome .omnigo-welcome-logo{position:relative;width:252px;flex-shrink:0}
+.entry-logo-globe{position:absolute;inset:0;width:100%;height:auto;pointer-events:none}
+@media(prefers-reduced-motion:reduce),(forced-colors:active){.entry-logo-globe{display:none}}
 .omnigo-welcome img{display:block;width:100%;height:auto}
 .omnigo-welcome h2{margin:16px 0 0;font-size:24px}
 .omnigo-welcome .omnigo-welcome-slogan{margin:10px 0 0;color:#b6c1d1;font-size:13px}
@@ -76,6 +78,17 @@ startWhenVisible();
 <script type="module">
 import {addTransitionAmbient} from './transition-ambient.js';
 addTransitionAmbient(document.body);
+const root = document.documentElement;
+const activateGlobe = () => {
+  if (!root.classList.contains('visible')) return;
+  visibility.disconnect();
+  void import('./entry-logo-motion.js').then(({bindEntryLogoMotion}) => {
+    bindEntryLogoMotion(document.getElementById('omnigoWelcome'));
+  }).catch(() => {});
+};
+const visibility = new MutationObserver(activateGlobe);
+visibility.observe(root, {attributes: true, attributeFilter: ['class']});
+activateGlobe();
 </script>
 </body>
 </html>
