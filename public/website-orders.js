@@ -10,6 +10,7 @@ import {websiteOrderStatus} from './website-checkout.js';
 const params=new URL(location.href).searchParams;
 const company=Number(params.get('company')),site=params.get('site');
 const root=document.querySelector('[data-web-orders]');
+const returnsOnly=root.dataset.webOrders==='returns';
 const scope='?company='+company+'&site='+site;
 let page=0,loading=false,session;
 
@@ -18,12 +19,12 @@ async function load(){
  loading=true;
  if(!root.querySelector('table'))root.innerHTML=loadingState('Siparişler yükleniyor…');
  try{
-  const result=await session.request('/websites/orders'+scope+'&page='+page);
+  const result=await session.request('/websites/orders'+scope+'&page='+page+(returnsOnly?'&view=returns':''));
   const rows=result.items.map(order=>`<tr><td>${esc(order.reference)}</td><td>${esc(new Date(order.created).toLocaleString('tr-TR'))}</td>
    <td>${esc(storefrontPaymentLabel(order.method))}</td><td>${money(order.totalCents)}</td><td>${esc(websiteOrderStatus[order.status])}</td>
    <td><button type="button" class="btn" data-order="${esc(order.key)}">Siparişi aç</button></td></tr>`).join('');
   root.innerHTML=`<div class="table-scroll"><table class="corporate-table"><thead><tr><th>Sipariş</th><th>Tarih</th><th>Ödeme</th><th>Toplam</th><th>Durum</th><th>İşlem</th></tr></thead>
-   <tbody>${rows||'<tr><td colspan="6">Bu siteye henüz sipariş gelmedi.</td></tr>'}</tbody></table></div>
+   <tbody>${rows||`<tr><td colspan="6">${returnsOnly?'Bu sitede iptal veya iade kaydı yok.':'Bu siteye henüz sipariş gelmedi.'}</td></tr>`}</tbody></table></div>
    <nav aria-label="Sipariş sayfaları"><button class="btn" data-step="-1" ${page?'':'disabled'}>Önceki</button><span>Sayfa ${page+1}</span><button class="btn" data-step="1" ${result.more?'':'disabled'}>Sonraki</button></nav>`;
  }catch(error){root.innerHTML=contentError(error.message);if(error.status===401)root.insertAdjacentHTML('beforeend','<a href="'+esc(session?.required?websiteManagementHref(company,site):websiteLoginHref())+'">Omnigo’ya giriş yap</a>');}
  finally{loading=false;}

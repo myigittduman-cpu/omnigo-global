@@ -100,6 +100,11 @@ test('Bağımsız site HTTP: müşteri sınırı, CSRF, biçim kaydı, özel tas
   assert.equal(stock(),3);
   await update(returned,'returned');await update(returned,'returned');
   assert.equal(stock(),5);
+  const pending=await place({...payload,requestId:'9'.repeat(32)});
+  const returns=await (await request(orders+'&view=returns',{auth:admin})).json();
+  assert.deepEqual(returns.items.map(item=>item.key).sort(),[cancelled.key,returned.key].sort());
+  await update(pending,'cancelled');
+  assert.equal(stock(),5);
   await fs.writeFile(runtime+'/storage/website-management.json',JSON.stringify({enabled:'1',companies:'4',operator:'1',stockProjects:pilot,customerCompanies:'4'}));
   assert.equal((await request(fiestaList,{auth:fiesta})).status,200);
   assert.equal((await request(orders,{auth:fiesta})).status,200);

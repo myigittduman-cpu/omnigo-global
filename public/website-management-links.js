@@ -9,7 +9,7 @@ export const websiteEditorAreas = Object.freeze({
 export const websiteScope = (company,site)=>new URLSearchParams({company,site}).toString();
 export const websiteManagementHref = (company,site)=>'/website-management.html?'+websiteScope(company,site);
 
-const websitePages=new Set(['/website-management.html','/website-builder.html','/website-orders.html']);
+const websitePages=new Set(['/website-management.html','/website-builder.html','/website-orders.html','/website-returns.html']);
 export function websiteLoginTarget(value,origin){
  if(typeof value!=='string'||!value.startsWith('/')||value.startsWith('//')||value.includes('\\'))return null;
  const target=new URL(value,origin);

@@ -11,6 +11,7 @@ const hub=websiteManagementHref(company,site);
 const reports=params.get('view')==='reports';
 const root=document.querySelector('[data-management-main]');
 const orders='/website-orders.html?'+scope;
+const returns='/website-returns.html?'+scope;
 const reportsHref=hub+'&view=reports';
 const link=(href,label)=>'<a href="'+esc(href)+'">'+esc(label)+'</a>';
 let session;
@@ -116,7 +117,7 @@ async function showSite(){
  const data=await session.request('/websites?'+scope);
  document.querySelector('[data-management-back]').href=session.required?hub:'/?siteEditor='+company;
  const nav=document.querySelector('[data-management-nav]');
- nav.innerHTML=link(hub,'Site yönetimi')+link(orders,'Siparişler')+link(reportsHref,'Satış raporu');
+ nav.innerHTML=link(hub,'Site yönetimi')+link(orders,'Siparişler')+link(returns,'İptal ve iadeler')+link(reportsHref,'Satış raporu');
  if(session.required){
   const logout=document.createElement('button');
   logout.type='button';
@@ -145,6 +146,6 @@ async function showSite(){
   await reload();
  }else{
   const areas=Object.entries(websiteEditorAreas).map(([id,area])=>link('/website-builder.html?'+scope+'&area='+id,area.title));
-  root.innerHTML='<p>Omnigo · E-Ticaret Sitesi</p><h1>'+brand+'</h1><p>Taslak '+esc(data.version)+(data.publishedVersion?' · Yayında '+esc(data.publishedVersion):' · Henüz yayımlanmadı')+'</p><ul class="management-grid">'+[link(orders,'Site siparişleri'),link(reportsHref,'Satış raporu'),...areas].map(item=>'<li>'+item+'</li>').join('')+'</ul>';
+  root.innerHTML='<p>Omnigo · E-Ticaret Sitesi</p><h1>'+brand+'</h1><p>Taslak '+esc(data.version)+(data.publishedVersion?' · Yayında '+esc(data.publishedVersion):' · Henüz yayımlanmadı')+'</p><ul class="management-grid">'+[link(orders,'Site siparişleri'),link(returns,'İptal ve iadeler'),link(reportsHref,'Satış raporu'),...areas].map(item=>'<li>'+item+'</li>').join('')+'</ul>';
  }
 }

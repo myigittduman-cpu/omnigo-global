@@ -76,10 +76,11 @@ final class WebsiteOrders
         return $items;
     }
 
-    public function listing(string $project,int $page):array
+    public function listing(string $project,int $page,bool $returnsOnly=false):array
     {
         $limit=25;$offset=$page*$limit;
-        $rows=$this->db->all('SELECT order_key,method,status,total_cents,created FROM website_orders WHERE project_key=? ORDER BY created DESC,order_key DESC LIMIT 26 OFFSET '.$offset,[$project]);
+        $filter=$returnsOnly?" AND status IN ('cancelled','returned')":'';
+        $rows=$this->db->all('SELECT order_key,method,status,total_cents,created FROM website_orders WHERE project_key=?'.$filter.' ORDER BY created DESC,order_key DESC LIMIT 26 OFFSET '.$offset,[$project]);
         return ['items'=>array_map(fn(array $row):array=>$this->summary($row),array_slice($rows,0,$limit)),'more'=>count($rows)>$limit];
     }
 
