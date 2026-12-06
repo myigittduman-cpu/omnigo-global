@@ -39,7 +39,7 @@ try{
         $transfer->start(1,$provider,2,$actor);
     }
     $jobs=array_column($db->all('SELECT provider FROM jobs WHERE company_id=1'),'provider');
-    ensure(count($jobs)===15&&count(array_unique($jobs))===15,'Her uygun okuma görevi yalnız bir kez sıraya girmeli.');
+    ensure(count($jobs)===16&&count(array_unique($jobs))===16,'Her uygun okuma görevi yalnız bir kez sıraya girmeli.');
     $cancel=\Omnigo\DirectMarketplaceServicePage::parse('amazontr','requests',['orders'=>[[
         'orderId'=>'100-1234567-1234567','salesChannel'=>['marketplaceId'=>DirectMarketplaceReadClient::AMAZON_TURKEY],
         'orderItems'=>[

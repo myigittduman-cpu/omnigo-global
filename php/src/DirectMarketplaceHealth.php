@@ -66,12 +66,27 @@ final class DirectMarketplaceHealth
     public static function requestSnapshot(Database $db,int $company,string $provider):array
     {
         if(!isset(DirectMarketplaceTransfers::serviceJobs($provider)['requests']))return [];
-        $row=$db->one('SELECT preference_value FROM application_preferences WHERE preference_key=?',[
-            DirectMarketplaceSyncAdapter::stateKey($company,$provider,'requests'),
-        ]);
-        $state=json_decode($row['preference_value']??'{}',true,64,JSON_THROW_ON_ERROR);
-        return isset($state['requests'],$state['lastCompletedAt'])
-            ?$state['requests']+['checkedAt'=>$state['lastCompletedAt']]:[];
+        $version=(new DirectMarketplaceStore($db))->version($company,$provider);
+        if($version===null)return [];
+        $snapshots=[];
+        foreach($provider==='amazontr'?['requests','amazonReturns']:['requests'] as $type){
+            $row=$db->one('SELECT preference_value FROM application_preferences WHERE preference_key=?',[
+                DirectMarketplaceSyncAdapter::stateKey($company,$provider,$type),
+            ]);
+            $state=json_decode($row['preference_value']??'{}',true,64,JSON_THROW_ON_ERROR);
+            if(($state['connectionVersion']??null)===$version&&isset($state['requests'],$state['lastCompletedAt'])){
+                $snapshots[$type]=$state['requests']+['checkedAt'=>$state['lastCompletedAt']];
+            }
+        }
+        if(!$snapshots)return [];
+        if($provider!=='amazontr')return $snapshots['requests'];
+        if(!isset($snapshots['amazonReturns']))return $snapshots['requests']+['coverage'=>'cancellations_only'];
+        $returns=$snapshots['amazonReturns'];
+        if(!isset($snapshots['requests']))return $returns+['coverage'=>'amazon_seller_returns'];
+        $orders=$snapshots['requests'];
+        return ['items'=>[...$orders['items'],...$returns['items']],
+            'from'=>max($orders['from'],$returns['from']),'through'=>min($orders['through'],$returns['through']),
+            'checkedAt'=>min($orders['checkedAt'],$returns['checkedAt']),'coverage'=>'amazon_seller_returns_and_cancellations'];
     }
 
     private function services(int $company,array $transfer):array
@@ -97,7 +112,14 @@ final class DirectMarketplaceHealth
         }
         if(isset($stages['requests'])&&$transfer['provider']==='amazontr'){
             if($requests['status']==='ready')$requests['status']='probe';
-            $requests['message']='Sipariş iptalleri okunur. Amazon iade talepleri bu okumaya dahil değildir.';
+            $returns=$stages['amazonReturns']??[];
+            if(in_array($returns['status']??null,['error','retry'],true))$requests['status']=$returns['status'];
+            $requests['message']=match($returns['status']??null){
+                'ready'=>'Sipariş iptalleri ve satıcı gönderimli iadeler okunur. Amazon gönderimli iadeler ayrı rapordadır.',
+                'running','waiting'=>'Amazon satıcı gönderimli iade raporu hazırlanıyor.',
+                'retry','error'=>'Amazon satıcı gönderimli iade raporu okunamadı. Son alınan kayıtlar korunuyor.',
+                default=>'Sipariş iptalleri okunur. İlk Amazon iade raporu bekleniyor.',
+            };
         }
         $payouts=$stages['finance']??['status'=>'manual'];
         if(isset($stages['finance'])){

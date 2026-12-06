@@ -48,6 +48,17 @@ final class ReturnRequestMapper
     }
     public static function status(string $provider,string $status): array
     {
+        if($provider==='amazontr'&&str_starts_with($status,'return:')){
+            $source=substr($status,7);
+            return match($source){
+                'pending','requested','requested authorization'=>['pending','İade talebi bekliyor'],
+                'authorized','approved'=>['approved','İade onaylandı'],
+                'rejected','denied'=>['rejected','İade reddedildi'],
+                'cancelled','canceled'=>['cancelled','İade iptal edildi'],
+                'closed'=>['unknown','İade süreci kapandı'],
+                default=>['unknown','Kaynak durumu: '.self::text($source)],
+            };
+        }
         $maps=[
             'amazontr'=>['requested'=>['pending','İptal talebi alındı'],'executed'=>['cancelled','İptal gerçekleşti']],
             'ciceksepeti'=>[

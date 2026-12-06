@@ -42,6 +42,12 @@ final class DirectMarketplaceSyncAdapter implements ScheduledReadAdapter
             unset($state['financeStartedAt'],$state['draft'],$state['from'],$state['through'],$state['page'],$state['cursor'],$state['fingerprint']);
         }
         $client=$this->client??new DirectMarketplaceReadClient();
+        if($this->type==='amazonReturns'){
+            $state=(new AmazonReturnReport($client))->step($config,$state,$deadline);
+            $this->delay=isset($state['returnScan'])?90:3600;
+            $this->commit($companyId,$key,$before,$state,[]);
+            return;
+        }
         $page=(int)($state['page']??0);
         $cursor=$state['cursor']??null;
         if($this->type==='orders'){

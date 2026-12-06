@@ -32,7 +32,7 @@ final class ReturnRequestList
                 if(!$snapshot)continue;
                 $last=$snapshot['checkedAt'];
                 $sources[]=['provider'=>$label,'key'=>$key,'lastSuccessAt'=>$last,'from'=>$snapshot['from'],'through'=>$snapshot['through'],
-                    'coverage'=>$key==='amazontr'?'cancellations_only':'claims',
+                    'coverage'=>$snapshot['coverage']??'claims',
                     'state'=>time()-strtotime($last)>($key==='amazontr'?7200:1800)?'stale':'ready'];
                 foreach((new ReturnRequestEnrichment($this->db,$this->details))->apply($company,$key,$snapshot['items']) as $item){
                     $kind=$item['kind'];

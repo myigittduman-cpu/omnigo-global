@@ -136,7 +136,22 @@ final class DirectMarketplaceReadClient
         return $id;
     }
 
-    private function amazon(string $path,array $query,array $config,int $deadline): array
+    public function amazonReturnReport(array $config,int $from,int $through,?string $id,int $deadline): array
+    {
+        $path='/reports/2021-06-30/reports';
+        if($id!==null)return $this->amazon($path.'/'.rawurlencode($id),[],$config,$deadline);
+        return $this->amazon($path,[],$config,$deadline,[
+            'reportType'=>AmazonReturnReport::TYPE,'marketplaceIds'=>[self::AMAZON_TURKEY],
+            'dataStartTime'=>gmdate('c',$from),'dataEndTime'=>gmdate('c',$through),
+        ]);
+    }
+
+    public function amazonReturnDocument(array $config,string $id,int $deadline): array
+    {
+        return $this->amazon('/reports/2021-06-30/documents/'.rawurlencode($id),[],$config,$deadline);
+    }
+
+    private function amazon(string $path,array $query,array $config,int $deadline,?array $body=null): array
     {
         $access=$this->amazonToken??$this->request('https://api.amazon.com/auth/o2/token',[
             'Content-Type: application/x-www-form-urlencoded',
@@ -146,9 +161,10 @@ final class DirectMarketplaceReadClient
         ]))['access_token']??null;
         if(!is_string($access)||!preg_match('/^[\x21-\x7e]{1,8192}$/D',$access))throw new SyncFailure(502);
         $this->amazonToken=$access;
-        return $this->request(self::AMAZON_EU.$path.'?'.http_build_query($query,'','&',PHP_QUERY_RFC3986),[
-            'x-amz-access-token: '.$access,'x-amz-date: '.gmdate('Ymd\THis\Z'),'User-Agent: OmnigoGlobal/1.0 (Language=PHP)',
-        ],$deadline);
+        $headers=['x-amz-access-token: '.$access,'x-amz-date: '.gmdate('Ymd\THis\Z'),'User-Agent: OmnigoGlobal/1.0 (Language=PHP)'];
+        if($body!==null)$headers[]='Content-Type: application/json';
+        return $this->request(self::AMAZON_EU.$path.($query?'?'.http_build_query($query,'','&',PHP_QUERY_RFC3986):''),
+            $headers,$deadline,$body===null?null:json_encode($body,JSON_THROW_ON_ERROR),$body===null?200:202);
     }
 
     private function flowers(string $path,array $query,array $config,int $deadline,?array $json=null): array
@@ -172,7 +188,7 @@ final class DirectMarketplaceReadClient
             ['Authorization: '.$config['apiKey']],$deadline);
     }
 
-    private function request(string $url,array $headers,int $deadline,?string $payload=null): array
+    private function request(string $url,array $headers,int $deadline,?string $payload=null,int $expectedStatus=200): array
     {
         $seconds=$deadline-time();
         if($seconds<1)throw new SyncFailure(408);
@@ -203,7 +219,7 @@ final class DirectMarketplaceReadClient
         }finally{curl_close($handle);}
         if($status===400&&str_starts_with($url,'https://api.amazon.com/'))throw new SyncFailure(401);
         if(($limited=CiceksepetiRateLimit::retryAfter($url,$status,$body))!==null)throw new SyncFailure(429,max($retry,$limited));
-        if($status!==200)throw new SyncFailure($status?:503,$retry);
+        if($status!==$expectedStatus)throw new SyncFailure($status?:503,$retry);
         if(!$ok)throw new SyncFailure(502);
         try{$data=json_decode($body,true,64,JSON_THROW_ON_ERROR|JSON_BIGINT_AS_STRING);}
         catch(\JsonException){throw new SyncFailure(502);}

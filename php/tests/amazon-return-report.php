@@ -1,0 +1,50 @@
+<?php
+declare(strict_types=1);
+require dirname(__DIR__).'/bootstrap.php';
+use Omnigo\{AmazonReturnReport,DirectMarketplaceReadClient,SyncFailure};
+
+function requireValue(bool $condition,string $message):void
+{
+    if(!$condition)throw new RuntimeException($message);
+}
+
+$template="order-id\treturn-request-date\treturn-request-status\tamazon-rma-id\torder-item-id\tmerchant-sku\treturn-quantity\tbuyer-name\n";
+$config=['clientId'=>'test-id','clientSecret'=>'test-secret','refreshToken'=>'test-refresh'];
+$reportId='report-01';
+$documentId='amzn1.spdoc.1.4.test';
+$requested=false;
+$calls=0;
+$transport=function(string $url,array $headers,int $deadline,?string $body)use(&$calls,&$requested,$reportId,$documentId):array{
+    if(str_contains($url,'api.amazon.com/auth/'))return ['access_token'=>'test-access'];
+    $calls++;
+    if($body!==null){
+        $request=json_decode($body,true,32,JSON_THROW_ON_ERROR);
+        requireValue(!$requested&&$request['reportType']===AmazonReturnReport::TYPE
+            &&$request['marketplaceIds']===[DirectMarketplaceReadClient::AMAZON_TURKEY],'Yalnız Türkiye iade raporu bir kez istenmeli.');
+        $requested=true;
+        return ['reportId'=>$reportId];
+    }
+    if(str_ends_with($url,'/reports/'.$reportId)){
+        return ['reportType'=>AmazonReturnReport::TYPE,'marketplaceIds'=>[DirectMarketplaceReadClient::AMAZON_TURKEY],
+            'processingStatus'=>$calls===2?'IN_PROGRESS':'DONE','reportDocumentId'=>$documentId];
+    }
+    requireValue(str_ends_with($url,'/documents/'.$documentId),'Yalnız belirtilen rapor belgesi okunmalı.');
+    return ['url'=>'https://s3.amazonaws.com/example'];
+};
+$job=new AmazonReturnReport(new DirectMarketplaceReadClient($transport),fn()=> $template
+    ."100-1234567-1234567\t2026-12-05T12:34:56Z\tAuthorized\tRMA-1\t123\tSKU-1\t2\tÖzel Veri\n");
+$state=[];
+for($step=0;$step<3;$step++){
+    $state=$job->step($config,$state,time()+15);
+    requireValue(isset($state['returnScan'])&&!isset($state['lastCompletedAt']),'Rapor indirilmeden tamamlandı gösterilmemeli.');
+}
+$ready=$job->step($config,$state,time()+15);
+$item=$ready['requests']['items'][0];
+requireValue($item['kind']==='return'&&$item['quantity']===2&&$item['skus']===['SKU-1'],'İade satırı doğru işlenmeli.');
+requireValue(isset($ready['lastCompletedAt'])&&!isset($ready['returnScan'])&&!str_contains(json_encode($ready,JSON_UNESCAPED_UNICODE),'Özel Veri'),'Özel sütun kaydedilmemeli.');
+requireValue(AmazonReturnReport::parse($template)===[],'Başlıklı boş rapor sıfır kayıt olarak doğrulanmalı.');
+try{
+    AmazonReturnReport::parse("bilinmeyen\tbelge\n");
+    throw new RuntimeException('Geçersiz rapor doğrulanmış sayıldı.');
+}catch(SyncFailure $error){requireValue($error->httpStatus===502,'Geçersiz rapor yeniden denenmeli.');}
+echo "Amazon iade raporu, asenkron durum, boş sonuç ve kişisel veri kapsamı doğrulandı.\n";
