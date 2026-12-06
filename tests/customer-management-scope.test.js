@@ -2,7 +2,15 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {workspaceToken,sameWorkspace} from '../public/workspace-context.js';
-import {companyIdentity} from '../public/workspace-entry.js';
+import {companyIdentity,orderEntryCompanies} from '../public/workspace-entry.js';
+
+test('Fiesta ve Vizyona aynı sırayı paylaşır, diğer mağazaların sırası korunur',()=>{
+ const companies=[{id:5,name:'VİZYONA'},{id:8,name:'Terzioğlu Shop'},{id:2,name:'FİESTA ANKASTRE'},{id:6,name:'Başka mağaza'}];
+ assert.deepEqual(orderEntryCompanies(companies).map(company=>company.id),[5,2,8,6]);
+ assert.deepEqual(companies.map(company=>company.id),[5,8,2,6]);
+ const filtered=companies.slice(1);
+ assert.deepEqual(orderEntryCompanies(filtered),filtered);
+});
 
 const source=name=>readFileSync(new URL('../public/'+name,import.meta.url),'utf8').replace(/^import .*;\r?\n/gm,'').replaceAll('export ','');
 const html=(parts,...values)=>typeof parts==='string'?parts:parts.reduce((text,part,i)=>text+part+(values[i]??''),'');
