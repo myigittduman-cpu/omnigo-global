@@ -27,9 +27,10 @@
 @media(max-width:760px){.workspace-entry{padding:15px 18px}.entry-top>span{font-size:10px;letter-spacing:1px}.entry-top b{font-size:8px}.entry-logout{font-size:11px}.entry-content{padding:25px 0 32px}.entry-symbol{width:148px;height:148px;margin-bottom:23px}.entry-symbol-mark{transform:scale(.8)}.entry-brand{margin-bottom:25px}.entry-brand>p{font-size:25px;letter-spacing:.13em}.entry-brand>span{font-size:9px;letter-spacing:.2em}.entry-selection{padding:22px 16px 12px;border-radius:14px}.entry-selection h1{font-size:21px}.entry-eyebrow{font-size:9px;letter-spacing:1.4px}.entry-client{padding:13px 12px;gap:12px}.entry-client-logo{width:44px;height:44px}.entry-client-name strong{font-size:14px}.entry-client-arrow{width:30px;height:30px}.entry-footer{justify-content:center}.entry-footer span:last-child{display:none}.customer-profile-card{flex-wrap:wrap;padding:20px;gap:15px}.customer-profile-card>.btn{width:100%}.customer-action-grid{grid-template-columns:1fr}.customer-action{padding:20px}.mobile-nav{overflow-x:hidden!important}.mobile-nav button{flex:1!important;min-width:0!important}.mobile-nav button span{white-space:normal;font-size:10px}.admin-client-context .context-identity strong{font-size:15px}}
 .entry-status:not(.is-error){position:absolute;inline-size:1px;block-size:1px;min-block-size:0;margin:0;clip-path:inset(50%);overflow:hidden;white-space:nowrap}
 /* The composite search owns its frame, including the icon and focus indicator. */
-body .entry-search{min-height:44px;background:#171f2c;border-color:var(--control-border,#c7aa725a);border-radius:var(--control-radius,5px)}
+body .entry-search{min-height:44px;padding-inline-end:0;background:#171f2c;border-color:var(--control-border,#c7aa725a);border-radius:var(--control-radius,5px)}
 body .entry-search svg{flex-shrink:0}
 body .entry-search input{background:transparent!important;border:0!important;border-radius:0!important;box-shadow:none!important}
+.entry-search>button{flex:none;align-self:stretch}
 body .entry-search:focus-within{border-color:#d5ba85;outline:2px solid #d5ba85;outline-offset:-1px}
 #app .entry-search input:focus,#app .entry-search input:focus-visible{outline:none!important;box-shadow:none!important}
 @media(forced-colors:active){body .entry-search:focus-within{border-color:Highlight;outline-color:Highlight}}
@@ -48,10 +49,8 @@ body .entry-search:focus-within{border-color:#d5ba85;outline:2px solid #d5ba85;o
  .entry-actions{padding-top:4px}
 }
 @media(max-width:760px),(max-width:1024px) and (pointer:coarse){
- body .entry-search{padding-inline-end:0}
  .entry-search input[type=search]{appearance:none;-webkit-appearance:none}
  .entry-search input::-webkit-search-decoration{display:none}
- .entry-search>button{flex:none;align-self:stretch}
 }
 @media(min-width:761px){
  .workspace-entry .entry-clients[data-entry-count="3"]{grid-template-columns:repeat(2,minmax(0,1fr));grid-template-rows:repeat(2,var(--entry-row-height));max-height:calc(2 * var(--entry-row-height) + var(--entry-row-gap) + 6px)}
