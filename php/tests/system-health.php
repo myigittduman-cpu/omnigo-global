@@ -1,7 +1,7 @@
 <?php
 declare(strict_types=1);
 require dirname(__DIR__).'/bootstrap.php';
-use Omnigo\{Database,SystemHealth};
+use Omnigo\{Database,SystemHealth,SystemHealthActions};
 $db=new Database(['dsn'=>'sqlite::memory:']);$db->pdo->exec(file_get_contents(__DIR__.'/schema.sqlite.sql'));
 $dir=sys_get_temp_dir().'/omnigo-health-'.bin2hex(random_bytes(8));mkdir($dir,0700);$now=time();$health=new SystemHealth($db,$dir);
 $db->run("INSERT INTO companies VALUES(2,'Örnek mağaza')");$db->run("INSERT INTO jobs(company_id,provider,state,next_run) VALUES(2,'Hepsiburada Hakediş','blocked',0)");
@@ -23,5 +23,18 @@ try{
     $check(str_contains($transfers['details'][1]['reason'],'kesin neden belirtilmiyor'),'Bilinmeyen hata nedeni yanlış yorumlandı.');
     $check(!str_contains(json_encode($r,JSON_UNESCAPED_UNICODE),'özel-değer'),'Kuyruktaki ham hata metni dışarı çıktı.');
     $json=json_encode($health->run($now));$check(!str_contains($json,'dsn')&&!str_contains($json,'password')&&!str_contains($json,'backup.key'),'Hassas sistem bilgisi döndü.');
-    echo "Yedek yaşı, kurtarma kanıtı, duran denetim, disk uyarısı ve salt okunur bakım kontrolü geçti.\n";
+    $actions=new SystemHealthActions($dir);
+    $before=$db->all('SELECT * FROM jobs');
+    $job=$actions->enqueue('disk');
+    $check($job['state']==='queued'&&$actions->enqueue('disk')===$job,'İşlem kuyruğu yinelendi.');
+    $actions->enqueue('restore');
+    $actions->enqueue('transfers');
+    $actions->runPending($health);
+    $jobs=$actions->status()['jobs'];
+    $check($jobs['disk']['state']==='done'&&str_contains($jobs['disk']['message'],'GB'),'Disk işlemi sonucu kaydedilmedi.');
+    $check($jobs['transfers']['state']==='done'&&str_contains($jobs['transfers']['message'],'2 hatalı'),'Aktarım denetimi sonucu eksik.');
+    $check($jobs['restore']['state']==='failed','Eksik arşiv başarılı kabul edildi.');
+    $check($db->all('SELECT * FROM jobs')===$before,'Arka plan denetimi aktarım görevlerini değiştirdi.');
+    $check($actions->enqueue('disk')===$jobs['disk'],'Tamamlanan işlem hemen tekrar sıraya alındı.');
+    echo "Bakım kontrolleri, görev kuyruğu, sonuçlar ve aktarım kayıtlarının korunması doğrulandı.\n";
 }finally{foreach(glob($dir.'/*') as $file)unlink($file);rmdir($dir);}

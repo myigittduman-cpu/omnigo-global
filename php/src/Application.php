@@ -110,8 +110,16 @@ final class Application
         (new AccountDirectoryRoutes($this->db))->handle($path,$method,$user);
         (new AccountActivityRoutes($this->db))->handle($path,$method,$user);
         if($path==='/api/system-health'){
-            Security::admin($user);if($method!=='GET')Http::fail(405,'Bakım ekranı yalnız görüntülenebilir.');
-            Http::json((new SystemHealth($this->db,dirname(__DIR__).'/storage'))->inspect());
+            Security::admin($user);
+            $storage=dirname(__DIR__).'/storage';
+            $actions=new SystemHealthActions($storage);
+            $enabled=empty($this->config['store_review']);
+            if($method==='GET')Http::json([
+                ...(new SystemHealth($this->db,$storage))->inspect(),'actions'=>$enabled?$actions->status():[],
+            ]);
+            if($method==='POST'&&$enabled)
+                Http::json($actions->enqueue(Http::body()['action']??null),202);
+            Http::fail(405,'Bu bakım işlemi desteklenmiyor.');
         }
         if($path==='/api/session/operator'&&$method==='POST')Http::json((new ClientSessionOperator($this->db))->start($user,Http::body()['name']??null));
         (new AccountSettingsRoutes($this->db,$this->config))->handle($path,$method,$user);

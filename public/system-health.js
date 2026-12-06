@@ -7,20 +7,41 @@ export const systemHealthPanel=()=>`<section data-system-health>${loadingState('
 const date=value=>value?new Date(value).toLocaleString('tr-TR',{timeZone:'Europe/Istanbul'}):'Kayıt yok';
 const labels={healthy:'Sorun görünmüyor',warning:'İncelenmeli',error:'Müdahale gerekli'};
 const stateLabel=state=>Object.hasOwn(labels,state)?labels[state]:labels.warning;
+const jobLabels={queued:'Sırada',running:'Çalışıyor',done:'Tamamlandı',failed:'Başarısız'};
+const jobActive=job=>['queued','running'].includes(job?.state);
+const jobDate=value=>date(value?value*1000:null);
+const jobText=job=>jobLabels[job?.state]??'Henüz çalıştırılmadı';
+const actionNotes={
+ backup:'Sunucuda yeni bir şifreli yedek oluşturur ve bütünlüğünü doğrular.',
+ restore:'Son şifreli yedeği ve içindeki dosyaları doğrular. Geri yükleme provası ayrı bir test veritabanında yapılır.',
+ transfers:'Hatalı, durdurulmuş ve gecikmiş görevleri yeniden sayar. Ayrıntılarda mağaza, pazaryeri ve hata nedeni gösterilir.',
+ commands:'Başarısız stok ve fiyat kayıtlarını yeniden sayar. Pazaryerine gönderim yapılmaz.',
+ disk:'Sunucu disk bölümünü yeniden ölçer. Barındırma hesabının kotası ayrı izlenir.',
+ monitor:'Bakım kontrollerini çalıştırır ve denetim kaydını günceller.',
+};
+const actionText=job=>job?[
+ jobText(job),jobDate(job.completedAt??job.requestedAt),job.message,
+].filter(Boolean).join(' · '):jobText();
 
 export function systemHealthContent(data){
- return `<h3>Bakım ve Sistem Sağlığı</h3><p>Son kontrol: ${esc(date(data.checkedAt))} · ${esc(data.alerts)} alan incelenmeli</p><p class="settings-note">Otomatik denetim 15 dakikada bir çalışır. Bu ekran salt okunurdur; stok, fiyat, bağlantı, mağaza ayarı veya yetki değiştirmez.</p>
+ return `<h3>Bakım ve Sistem Sağlığı</h3><p>Son kontrol · ${esc(date(data.checkedAt))} · ${esc(data.alerts)} alan incelenmeli</p>
+ <p class="settings-note">Otomatik denetim 15 dakikada bir çalışır. İşlem Yap penceresinden arka plan görevini başlatabilir ve sonucunu izleyebilirsiniz.</p>
  <div class="table-wrap"><table><thead><tr><th>Kontrol</th><th>Durum</th><th>Açıklama</th><th>Son başarılı kayıt</th><th>İşlem</th></tr></thead>
  <tbody>${data.checks.map((c,index)=>`<tr><th scope="row">${esc(c.label)}</th><td><strong class="health-state health-${Object.hasOwn(labels,c.state)?c.state:'warning'}">${esc(stateLabel(c.state))}</strong></td>
- <td><p>${esc(c.message)}</p></td><td>${esc(date(c.lastSuccessAt))}</td><td><button class="btn" type="button" data-health-detail="${index}" aria-label="${esc(c.label)} · İşlem Yap">İşlem Yap</button></td></tr>`).join('')}</tbody></table></div>
+ <td><p>${esc(c.message)}</p></td><td>${esc(date(c.lastSuccessAt))}</td><td><button class="btn" type="button" data-health-detail="${index}" aria-label="${esc(c.label)} · İşlem Yap">İşlem Yap</button>
+ <div class="settings-note" data-health-job>${esc(jobText(data.actions?.jobs?.[c.id]))}</div></td></tr>`).join('')}</tbody></table></div>
  <p class="settings-note">Kritik sorunlar ve doğrulanmış düzelmeler admin@omnigoglobal.com adresine bildirilir. Güvenlik güncellemesi, sunucu dışı yedek kopyası ve özel alan adı SSL işlemleri teknik yönetim tarafından ayrıca doğrulanır.</p><button class="btn" type="button" data-health-refresh>Şimdi kontrol et</button><div role="status" data-health-error></div>`;
 }
 
-export function systemHealthDetail(check){
+export function systemHealthDetail(check,actions){
  const records=check.details||[];
+ const label=actions?.labels?.[check.id],job=actions?.jobs?.[check.id];
  return `<header><h2 id="healthDetailTitle">${esc(check.label)}</h2><button class="btn" type="button" data-health-close>Kapat</button></header>
  <div class="system-health-detail-body"><p><strong>${esc(stateLabel(check.state))}</strong> · ${esc(check.message)}</p>
  ${check.lastSuccessAt?`<p>Son başarılı kayıt · ${esc(date(check.lastSuccessAt))}</p>`:''}
+ ${label?`<section class="system-health-guide"><h3>Arka plan işlemi</h3><p>${esc(actionNotes[check.id])}</p>
+ <button type="button" class="btn" data-health-run ${jobActive(job)?'disabled':''}>${esc(label)}</button>
+ <p role="status" data-health-action-status>${esc(actionText(job))}</p></section>`:''}
  ${records.length?`<ul class="system-health-records">${records.map(job=>`<li><h3>${esc(job.company)} · ${esc(job.job)}</h3>
  <p><strong>Neden</strong> · ${esc(job.reason)}</p><p><strong>Yapılacak işlem</strong> · ${esc(job.action)}</p>
  <p>${esc(job.attempts)} deneme · Son başarılı kayıt ${esc(date(job.lastSuccessAt))} · Planlanan çalışma ${esc(date(job.nextRunAt))}</p></li>`).join('')}</ul>`:''}
@@ -31,9 +52,26 @@ export function systemHealthDetail(check){
 export function bindSystemHealth(panel,current,{openConnections}={}){
  const root=panel.querySelector('[data-system-health]');
  let busy=false,stopped=false,report=null,detail=null;
+ const syncAction=()=>{
+  if(!detail?.open)return;
+  const job=report?.actions?.jobs?.[detail.dataset.check];
+  const status=detail.querySelector('[data-health-action-status]');
+  const button=detail.querySelector('[data-health-run]');
+  if(status&&button){
+   const text=actionText(job);
+   if(status.textContent!==text)status.textContent=text;
+   button.disabled=jobActive(job);
+  }
+ };
  const load=async()=>{
-  if(busy||stopped||detail?.open||!current())return;busy=true;
-  try{const data=await api('/system-health');if(!stopped&&current()&&!detail?.open){report=data;root.innerHTML=systemHealthContent(data);}}
+  if(busy||stopped||!current())return;busy=true;
+  try{
+   const data=await api('/system-health');
+   if(!stopped&&current()){
+    report=data;
+    if(detail?.open)syncAction();else root.innerHTML=systemHealthContent(data);
+   }
+  }
   catch(error){
    if(!stopped&&current()&&!detail?.open){const status=root.querySelector('[data-health-error]');if(status)status.textContent=error.message;else root.innerHTML=contentError(error.message);}
   }finally{busy=false;}
@@ -45,16 +83,39 @@ export function bindSystemHealth(panel,current,{openConnections}={}){
   if(!check||detail?.open||!current())return;
   const dialog=document.createElement('dialog');
   detail=dialog;dialog.className='system-health-detail';
+  dialog.dataset.check=check.id;
   dialog.setAttribute('aria-labelledby','healthDetailTitle');
-  dialog.innerHTML=systemHealthDetail(check);
-  dialog.addEventListener('close',()=>{dialog.remove();if(detail===dialog)detail=null;if(current()&&button.isConnected)button.focus({preventScroll:true});},{once:true});
+  dialog.innerHTML=systemHealthDetail(check,report.actions);
+  dialog.addEventListener('close',()=>{
+   dialog.remove();if(detail===dialog)detail=null;
+   if(current()&&button.isConnected){
+    button.parentElement.querySelector('[data-health-job]').textContent=jobText(report?.actions?.jobs?.[check.id]);
+    button.focus({preventScroll:true});
+   }
+  },{once:true});
   dialog.querySelector('[data-health-close]').onclick=()=>dialog.close();
+  const run=dialog.querySelector('[data-health-run]');
+  if(run)run.onclick=async()=>{
+   if(busy||stopped||!current())return;
+   const status=dialog.querySelector('[data-health-action-status]');
+   busy=true;run.disabled=true;status.textContent='İşlem sıraya alınıyor…';
+   try{
+    const job=await api('/system-health','POST',{action:check.id});
+    report.actions.jobs[check.id]=job;
+    if(detail===dialog)syncAction();
+    else if(button.isConnected)button.parentElement.querySelector('[data-health-job]').textContent=jobText(job);
+   }catch(error){
+    if(detail===dialog){status.textContent=error.message;run.disabled=false;}
+   }finally{busy=false;}
+  };
   const link=dialog.querySelector('[data-health-connections]');
   if(link)link.onclick=()=>{dialog.close();void openConnections?.();};
   root.append(dialog);dialog.showModal();
  };
  root.addEventListener('click',click);
- const timer=setInterval(()=>{if(!document.hidden)void load();},60000);
+ const timer=setInterval(()=>{
+  if(!document.hidden&&(Object.values(report?.actions?.jobs??{}).some(jobActive)||Date.now()-Date.parse(report?.checkedAt??0)>=60000))void load();
+ },5000);
  void load();
  return()=>{stopped=true;clearInterval(timer);detail?.close();root.removeEventListener('click',click);};
 }

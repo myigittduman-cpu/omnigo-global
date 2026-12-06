@@ -16,6 +16,10 @@ test('Bağımsız site HTTP: müşteri sınırı, CSRF, biçim kaydı, özel tas
   let ready=false;for(let i=0;i<40;i++){try{await request('/status');ready=true;break;}catch{await new Promise(r=>setTimeout(r,100));}}assert.ok(ready);
   const login=async role=>{const r=await request('/login',{method:'POST',body:{email:role+'@example.test',password}});assert.equal(r.status,200);return {cookie:r.headers.get('set-cookie').split(';')[0],csrf:(await r.json()).csrf};};
   const admin=await login('admin'),client=await login('client'),other=await login('other'),list='/websites?company=2';
+  const healthAction={method:'POST',body:{action:'disk'}};
+  assert.equal((await request('/system-health',{...healthAction,auth:client})).status,403);
+  assert.equal((await request('/system-health',{...healthAction,auth:{cookie:admin.cookie}})).status,403);
+  assert.equal((await request('/system-health',{...healthAction,body:{action:'unknown'},auth:admin})).status,400);
   assert.equal((await request(list)).status,401);assert.equal((await request(list,{auth:other})).status,403);
   assert.equal((await request(list,{method:'POST',body:{},auth:{cookie:client.cookie}})).status,403);
   for(const id of [1,4])assert.equal((await request('/websites?company='+id,{method:'POST',body:{},auth:admin})).status,404);

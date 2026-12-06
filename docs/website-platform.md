@@ -12,7 +12,9 @@ Yeni tablolar `WebsiteSchema::install` ile yalnız yetkili kurulumda oluşturulu
 
 ## Bakım ve Sistem Sağlığı
 
-Omnigo yöneticileri Ayarlar içinden salt okunur bakım tablosunu açabilir. Müşteri hesabı API üzerinden de bu veriyi alamaz. Kontroller: son doğrulanmış yedeğin yaşı (36 saat), kayıtlı kurtarma provasının yaşı (45 gün), hatalı/geciken aktarım işleri, başarısız stok komutları, sunucu disk bölümü ve bakım denetiminin son çalışması. Kapasite göstergesi hosting hesabının gerçek kotası olarak sunulmaz.
+Omnigo yöneticileri Ayarlar içinden bakım tablosunu açabilir ve satırdaki işlem penceresinden izinli görevleri kuyruğa ekleyebilir. Müşteri hesabı API üzerinden de bu veriyi alamaz. Kontroller son doğrulanmış yedeğin yaşını (36 saat), kurtarma provasının yaşını (45 gün), hatalı veya geciken aktarımları, başarısız stok komutlarını, sunucu disk bölümünü ve bakım denetiminin son çalışmasını gösterir. Kapasite göstergesi sunucunun disk bölümünü ölçer.
+
+Arka plan işlem durumu satırda ve işlem penceresinde izlenir. Yedek görevi mevcut şifreli yedekleyiciyi çalıştırır. Arşiv doğrulaması son yedeğin ve içindeki dosyaların bütünlüğünü denetler. Ayrı test veritabanındaki geri yükleme provasının kaydı bağımsız kalır. Aktarım ve stok fiyat denetimleri kayıtları yeniden okur. Disk ölçümü ve bakım denetimi de aynı kuyruktan çalışır. Kuyruk bekleyen bir işlemin yinelenmesini engeller ve son sonucu saklar.
 
 `php/bin/system-health-worker.php` 15 dakikada bir özel durum dosyası üretir; çakışan çalışmayı dosya kilidi önler. Ana posta işçisi de bu durumu izler; bakım işçisi durursa eski kalp atışını tespit edebilir. Kritik olay açıldığında `admin@omnigoglobal.com` adresine bir şifreli kuyruk iletisi hazırlanır. Aynı olay yeniden iletilmez. Gerçekten gönderilmiş uyarı sağlıklı duruma döndüğünde bir toparlanma iletisi hazırlanır. Gönderimden önce olayın güncelliği tekrar kontrol edilir. SMTP hatalarında mevcut posta kuyruğunun sınırlı üstel geri beklemesi kullanılır.
 
