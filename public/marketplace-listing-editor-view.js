@@ -1,7 +1,7 @@
 import {esc,platform} from './ui.js';
 import {displayMoneyAmount} from './money-value.js';
 
-const providers=['Hepsiburada','n11','idefix','PTT AVM','Pazarama','Koçtaş','Trendyol'];
+const providers=['Hepsiburada','n11','idefix','PTT AVM','Pazarama','Koçtaş','Trendyol','Amazon Türkiye','Çiçeksepeti','MediaMarkt Türkiye'];
 const descriptions={
  unsupported:'Stok ve fiyat gönderimi desteklenmiyor',loading:'Kontrol ediliyor',waiting:'Sırası bekleniyor',sending:'Aktarılıyor',skipped:'Gönderim seçilmedi',
  approval_required:'Stage testi ve eş zamanlı bağlantı onayı bekleniyor',
@@ -39,10 +39,8 @@ function remoteControl(line,field,label,value){
 export function listingEditorLines(lines=[],purchasePriceCents=null){
  const byProvider=new Map(lines.map(line=>[line.provider,line]));
  return providers.map(provider=>{
-  const line=byProvider.get(provider)??{provider,state:'loading'};
-  const writable=providers.includes(provider);
-  const display={...line,state:!writable&&!['loading','unconnected'].includes(line.state)?'unsupported':line.state};
-  return `<tr class="listing-transfer-line" data-channel="${esc(provider)}" data-state="${esc(display.state)}"><th scope="row">${platform(provider)}</th><td data-listing-cost>${esc(displayMoneyAmount(purchasePriceCents)||'—')}</td><td>${esc(displayMoneyAmount(line.priceCents)||'—')}</td><td>${remoteControl(display,'priceCents','satış fiyatı',displayMoneyAmount(line.priceCents))}</td><td>${Number.isSafeInteger(line.quantity)?line.quantity:'—'}</td><td class="listing-remote-stock">${remoteControl(display,'quantity','stok adedi',Number.isSafeInteger(line.quantity)?String(line.quantity):'')}</td><td data-listing-state>${listingTransferStatus(display)}</td><td>${display.state==='waiting'?'<button type="button" class="btn" data-listing-send-channel disabled>Güncelle</button>':'—'}</td></tr>`;
+  const line=byProvider.get(provider)??{provider,state:lines.length?'unconnected':'loading'};
+  return `<tr class="listing-transfer-line" data-channel="${esc(provider)}" data-state="${esc(line.state)}"><th scope="row">${platform(provider)}</th><td data-listing-cost>${esc(displayMoneyAmount(purchasePriceCents)||'—')}</td><td>${esc(displayMoneyAmount(line.priceCents)||'—')}</td><td>${remoteControl(line,'priceCents','satış fiyatı',displayMoneyAmount(line.priceCents))}</td><td>${Number.isSafeInteger(line.quantity)?line.quantity:'—'}</td><td class="listing-remote-stock">${remoteControl(line,'quantity','stok adedi',Number.isSafeInteger(line.quantity)?String(line.quantity):'')}</td><td data-listing-state>${listingTransferStatus(line)}</td><td>${line.state==='waiting'?'<button type="button" class="btn" data-listing-send-channel disabled>Güncelle</button>':'—'}</td></tr>`;
  }).join('');
 }
 

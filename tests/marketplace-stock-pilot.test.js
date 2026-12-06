@@ -73,7 +73,7 @@ test('Dört pazaryeri tek stok kartında, farklı değerler düzenleme penceresi
  assert.doesNotMatch(single,/>Hepsiburada</);
  assert.doesNotMatch(row,/data-results/);
  const result=listingTransferLines([{provider:'Hepsiburada',state:'succeeded'},{provider:'n11',state:'missing'}]);
- assert.equal((result.match(/class="listing-transfer-line"/g)||[]).length,7);
+ assert.equal((result.match(/class="listing-transfer-line"/g)||[]).length,10);
  assert.match(result,/data-state="succeeded"[\s\S]+?listing-success/);
  assert.doesNotMatch(result,/listing-failure/);
  assert.match(listingTransferStatus({state:'missing'},{started:true}),/listing-failure/);
@@ -110,4 +110,13 @@ test('Yeni sağlayıcılar Ürünler kartında açılır; İdefix onay beklerken
  assert.match(html,/name="quantity-PTT AVM"/);assert.match(html,/name="priceCents-Koçtaş"/);
  assert.doesNotMatch(html,/name="(?:quantity|priceCents)-idefix"/);
  assert.match(html,/Stage testi ve eş zamanlı bağlantı onayı bekleniyor/);
+});
+
+test('Amazon, Çiçeksepeti ve MediaMarkt stok kartında API durumuyla görünür',()=>{
+ const html=listingEditorLines([{provider:'Amazon Türkiye',state:'waiting',quantity:2,priceCents:149900},{provider:'Çiçeksepeti',state:'unverified'}]);
+ assert.match(html,/data-channel="Amazon Türkiye" data-state="waiting"[\s\S]+?name="priceCents-Amazon Türkiye"[\s\S]+?name="quantity-Amazon Türkiye"/);
+ assert.match(html,/data-channel="Çiçeksepeti" data-state="unverified"/);
+ assert.match(html,/data-channel="MediaMarkt Türkiye" data-state="unconnected"/);
+ assert.doesNotMatch(html,/name="(?:priceCents|quantity)-(?:Çiçeksepeti|MediaMarkt Türkiye)"/);
+ assert.match(listingEditorLines([]),/data-channel="MediaMarkt Türkiye" data-state="loading"/);
 });
