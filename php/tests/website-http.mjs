@@ -9,7 +9,8 @@ test('Bağımsız site HTTP: müşteri sınırı, CSRF, biçim kaydı, özel tas
  const probe=createServer();probe.listen(0,'127.0.0.1');await once(probe,'listening');const port=probe.address().port;await new Promise(r=>probe.close(r));
  const base='http://127.0.0.1:'+port,config=dir+'/config.php',password='Only-Synthetic-Website-2026!';let server;
  try{
-  await fs.writeFile(config,`<?php return ['origin'=>${literal(base)},'database'=>['dsn'=>${literal('sqlite:'+dir+'/db.sqlite')}]];`);
+  const mailKey=Buffer.alloc(32,42).toString('base64');
+  await fs.writeFile(config,`<?php return ['origin'=>${literal(base)},'database'=>['dsn'=>${literal('sqlite:'+dir+'/db.sqlite')}],'mail'=>['enabled'=>true,'from'=>'no-reply@example.test','transport'=>'mail','key'=>'${mailKey}']];`);
   await fs.writeFile(dir+'/seed.php',`<?php require ${literal(root+'/php/bootstrap.php')};require ${literal(root+'/php/tests/support/http-fixture-schema.php')};$db=new \\Omnigo\\Database((require ${literal(config)})['database']);$db->pdo->exec(file_get_contents(${literal(root+'/php/tests/schema.sqlite.sql')}));installHttpFixtureSchema($db);\\Omnigo\\WebsiteSchema::install($db);$db->run("INSERT INTO companies VALUES(1,'VİZYONA'),(2,'TERZİOĞLU SHOP'),(3,'Başka müşteri'),(4,'FIESTA ANKASTRE')");$h=\\Omnigo\\Security::hashPassword(${literal(password)});$db->run("INSERT INTO users VALUES(1,'admin@example.test','Yönetici',?,'admin',NULL),(2,'client@example.test','Müşteri',?,'client',2),(3,'other@example.test','Diğer',?,'client',3),(4,'fiesta@example.test','Fiesta',?,'client',4)",[$h,$h,$h,$h]);\\Omnigo\\LoginIdentity::install($db);\\Omnigo\\LoginIdentity::save($db,4,'fiestaankastre');foreach([1,2,3,4] as $id)$db->run('INSERT INTO company_profiles(company_id,payload) VALUES(?,?)',[$id,$id===4?'{}':'{}']);`);
   const seeded=spawnSync(php,[dir+'/seed.php'],{windowsHide:true,encoding:'utf8'});assert.equal(seeded.status,0,seeded.stderr);
   const pilot='a'.repeat(32),product='b'.repeat(64),card='c'.repeat(64);
@@ -138,7 +139,19 @@ test('Bağımsız site HTTP: müşteri sınırı, CSRF, biçim kaydı, özel tas
   const setup=(password,auth)=>request(separate('setup'),{method:'POST',auth,body:{password}});
   assert.equal((await setup(password,admin)).status,400);
   assert.equal((await setup(storePassword,fiesta)).status,403);
-  assert.equal((await setup(storePassword,admin)).status,201);
+  const issued=await request(separate('setup/request'),{method:'POST',body:{}});
+  assert.equal(issued.status,200,await issued.clone().text());
+  const {challenge}=await issued.json();
+  assert.match(challenge,/^[a-f0-9]{64}$/);
+  // Keep the delivery transport offline and use a known code in the isolated fixture.
+  localPhp(`$token=hash('sha256','${challenge}');$code=hash_hmac('sha256',$token.':123456',base64_decode('${mailKey}'));$db->run('UPDATE admin_mfa_challenges SET code_hash=? WHERE token_hash=?',[$code,$token]);`);
+  const verify=(code,password)=>request(separate('setup/verify'),{method:'POST',body:{challenge,code,password}});
+  assert.equal((await verify('000000',storePassword)).status,401);
+  assert.equal((await verify('123456',password)).status,400);
+  const completed=await verify('123456',storePassword);
+  assert.equal(completed.status,201,await completed.clone().text());
+  assert.equal((await request('/me',{auth:admin})).status,200);
+  assert.equal((await verify('123456',storePassword)).status,409);
   assert.equal((await setup(storePassword,admin)).status,409);
   const websiteLogin=password=>request(separate('login'),{method:'POST',body:{identifier:'admin@example.test',password}});
   assert.equal((await websiteLogin(password)).status,401);

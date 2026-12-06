@@ -124,19 +124,39 @@ function showSiteSetup(){
 }
 
 function showEmailSetup(challenge){
- root.innerHTML='<section class="management-signin"><h1>E-posta koduyla site şifresini belirle</h1><p>Doğrulama kodu '+esc(challenge.email)+' adresine gönderilmek üzere sıraya alındı.</p><form method="post"><label>6 haneli doğrulama kodu<input name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" required></label><label>Yeni site şifresi<input name="password" type="password" autocomplete="new-password" minlength="12" maxlength="128" required></label><p role="status"></p><button type="submit">Site şifresini kaydet</button><button type="button" data-back>Geri dön</button></form></section>';
+ root.innerHTML='<section class="management-signin"><h1>E-posta koduyla site şifresini belirle</h1><p>Doğrulama kodu '+esc(challenge.email)+' adresine gönderilmek üzere sıraya alındı.</p><form method="post" novalidate><label>6 haneli doğrulama kodu<input name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="32" required></label><label>Yeni site şifresi<input name="password" type="password" autocomplete="new-password" maxlength="128" required></label><p role="status"></p><button type="submit">Site şifresini kaydet</button><button type="button" data-resend>Yeni kod gönder</button><button type="button" data-back>Geri dön</button></form></section>';
  const form=root.querySelector('form'),submit=form.querySelector('[type="submit"]'),back=form.querySelector('[data-back]');
- const feedback=form.querySelector('[role="status"]');
+ const feedback=form.querySelector('[role="status"]'),resend=form.querySelector('[data-resend]');
+ const busy=value=>{submit.disabled=value;back.disabled=value;resend.disabled=value;};
  back.addEventListener('click',showSiteSetup);
+ resend.addEventListener('click',async()=>{
+  if(Date.now()<challenge.resendAt*1000){feedback.textContent='Yeni kod isteyebilmek için son gönderimden itibaren bir dakika bekleyin.';return;}
+  busy(true);
+  try{
+   challenge=await session.session('setup/request','POST',{});
+   form.elements.code.value='';
+   feedback.textContent='Yeni kod gönderim sırasına alındı. Son gelen e-postadaki kodu kullanın.';
+   form.elements.code.focus();
+  }catch(error){feedback.textContent=error.message;}
+  finally{busy(false);}
+ });
  form.addEventListener('submit',async event=>{
   event.preventDefault();
-  submit.disabled=true;back.disabled=true;
+  const code=form.elements.code.value.replace(/\s/g,'');
+  const password=form.elements.password.value;
+  if(Date.now()>=challenge.expiresAt*1000){feedback.textContent='Kodun süresi doldu. Yeni kod gönderin.';return;}
+  if(!/^\d{6}$/.test(code)){feedback.textContent='E-postadaki 6 haneli kodu girin.';form.elements.code.focus();return;}
+  if([...password].length<12||new TextEncoder().encode(password).length>128){
+   feedback.textContent='Yeni site şifresi en az 12 karakter ve en fazla 128 bayt olmalıdır.';
+   form.elements.password.focus();return;
+  }
+  busy(true);
   try{
-   await session.session('setup/verify','POST',{challenge:challenge.challenge,code:form.elements.code.value,password:form.elements.password.value});
+   await session.session('setup/verify','POST',{challenge:challenge.challenge,code,password});
    form.reset();
    location.reload();
   }catch(error){feedback.textContent=error.message;}
-  finally{submit.disabled=false;back.disabled=false;}
+  finally{busy(false);}
  });
 }
 
