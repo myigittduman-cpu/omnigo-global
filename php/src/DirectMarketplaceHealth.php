@@ -6,12 +6,13 @@ final class DirectMarketplaceHealth
 {
     private readonly DirectMarketplaceConnections $connections;
     private readonly DirectMarketplaceTransfers $queue;
+    private readonly DirectMarketplaceStore $store;
 
     public function __construct(Database $db,?DirectMarketplaceStore $store=null)
     {
-        $store??=new DirectMarketplaceStore($db);
-        $this->connections=new DirectMarketplaceConnections($db,$store);
-        $this->queue=new DirectMarketplaceTransfers($db,$store);
+        $this->store=$store??new DirectMarketplaceStore($db);
+        $this->connections=new DirectMarketplaceConnections($db,$this->store);
+        $this->queue=new DirectMarketplaceTransfers($db,$this->store);
     }
 
     public function transfers(int $company): array
@@ -95,12 +96,15 @@ final class DirectMarketplaceHealth
         ];
     }
 
-    public function cards(int $company,string $name): array
+    public function cards(int $company,string $name,bool $allowUpdates=false,array $latestUpdates=[]): array
     {
         $cards=[];
         foreach($this->transfers($company) as $transfer){
             if($transfer['hidden'])continue;
             $orders=$transfer['orders'];
+            $provider=$transfer['provider'];
+            $writes=$allowUpdates&&$transfer['configured']
+                &&MarketplaceStockJob::directWriteEnabled($provider,$this->store->read($company,$provider)['fields']??[]);
             $cards[]=[
                 'companyId'=>$company,'companyName'=>$name,'channel'=>$transfer['name'],'provider'=>$transfer['provider'],
                 'storeName'=>$transfer['storeName'],'active'=>true,'direct'=>true,
@@ -112,7 +116,7 @@ final class DirectMarketplaceHealth
                     'running'=>'Sipariş aktarımı sürüyor.',
                     default=>'Sipariş aktarımı sırada.',
                 },
-                'configured'=>$transfer['configured'],'updatesEnabled'=>false,
+                'configured'=>$transfer['configured'],'updatesEnabled'=>$writes,'updateResult'=>$writes?($latestUpdates[$provider]??null):null,
                 'services'=>$this->services($transfer),
                 'reconciliation'=>$transfer['reconciliation'],
             ];

@@ -5,7 +5,7 @@ namespace Omnigo;
 /** Legacy client IDs cannot contain a colon. A pilot request permanently records its destination. */
 final class MarketplaceStockJob
 {
-    public const DIRECT_WRITES=['ciceksepeti'=>'Çiçeksepeti','mediamarkt'=>'MediaMarkt Türkiye'];
+    public const DIRECT_WRITES=['ciceksepeti'=>'Çiçeksepeti','mediamarkt'=>'MediaMarkt Türkiye','amazontr'=>'Amazon Türkiye'];
     public const CHANNELS=['hepsiburada'=>'Hepsiburada','n11'=>'n11','trendyol'=>'Trendyol','pazarama'=>'Pazarama','pttavm'=>'PTT AVM','koctas'=>'Koçtaş','idefix'=>'idefix',...self::DIRECT_WRITES];
 
     public static function connectionVersion(Database $db,int $company,string $provider):?int
@@ -66,7 +66,7 @@ final class MarketplaceStockJob
             'n11'=>new N11StockGateway(),
             'trendyol'=>new TrendyolStockGateway(),
             'pazarama'=>self::pazaramaGateway($db,$company),
-            'pttavm','koctas','idefix','ciceksepeti','mediamarkt'=>self::additionalGateway($provider,$db,$company),
+            'pttavm','koctas','idefix','ciceksepeti','mediamarkt','amazontr'=>self::additionalGateway($provider,$db,$company),
             default=>throw new \DomainException('Bu pazaryerinde stok gönderimi desteklenmiyor.'),
         };
     }
@@ -81,6 +81,7 @@ final class MarketplaceStockJob
             'idefix'=>new IdefixStockGateway(gate:$gate),
             'mediamarkt'=>new MediaMarktStockGateway(gate:MarketplaceProviderWrites::gate($db,$company,$provider,60)),
             'ciceksepeti'=>new CiceksepetiStockGateway(gate:MarketplaceProviderWrites::gate($db,$company,$provider,5)),
+            'amazontr'=>new AmazonTurkeyStockGateway(gate:MarketplaceProviderWrites::gate($db,$company,$provider,5)),
         };
     }
 
@@ -105,10 +106,7 @@ final class MarketplaceStockJob
     {
         if(isset(self::DIRECT_WRITES[$provider])){
             $fields=(new DirectMarketplaceStore($db))->read($company,$provider)['fields']??[];
-            if(empty($fields['apiKey'])||!empty($fields['removed']))return null;
-            if($provider==='ciceksepeti'&&($fields['environment']??null)!=='production')return null;
-            if($provider==='mediamarkt'&&(empty($fields['apiHost'])||empty($fields['shopId'])))return null;
-            return $fields+['enabled'=>true];
+            return self::directWriteEnabled($provider,$fields)?$fields+['enabled'=>true]:null;
         }
         $config=$vault->get($company,$provider);
         if($provider==='pttavm'&&is_array($config)&&!empty($config['enabled'])&&empty($config['sellerId'])){
@@ -137,5 +135,16 @@ final class MarketplaceStockJob
             catch(\DomainException){throw new \DomainException('n11 satıcı kimliği henüz sipariş aktarımından doğrulanamadı. Kimlik doğrulandıktan sonra stok gönderilebilir.');}
         }
         return $config;
+    }
+
+    public static function directWriteEnabled(string $provider,array $fields):bool
+    {
+        if(!empty($fields['removed']))return false;
+        return match($provider){
+            'amazontr'=>!empty($fields['sellerId'])&&!empty($fields['clientId'])&&!empty($fields['clientSecret'])&&!empty($fields['refreshToken']),
+            'ciceksepeti'=>!empty($fields['sellerId'])&&!empty($fields['apiKey'])&&($fields['environment']??null)==='production',
+            'mediamarkt'=>!empty($fields['apiHost'])&&!empty($fields['shopId'])&&!empty($fields['apiKey']),
+            default=>false,
+        };
     }
 }

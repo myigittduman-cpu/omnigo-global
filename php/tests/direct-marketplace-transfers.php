@@ -177,6 +177,11 @@ try{
     ensure(array_column(Omnigo\InboxQuestionFilters::directSources($db,2,$store),'key')===['ciceksepeti'],
         'Pazaryeri sorusu seçimi mağazaya ait bağlantılarla sınırlı olmalı.');
     $health=new DirectMarketplaceHealth($db,$store);
+    $writeHealth=array_column($health->cards(1,'Test A',true,['ciceksepeti'=>'ready']),'updatesEnabled','provider');
+    ensure($writeHealth===['amazontr'=>true,'ciceksepeti'=>true,'mediamarkt'=>true],
+        'Doğrudan bağlantılı pazaryerleri mağaza gönderim izniyle stok ve fiyat bölümünde etkin olmalı.');
+    ensure(!in_array(true,array_column($health->cards(1,'Test A'),'updatesEnabled'),true),
+        'Mağaza gönderim izni kapalıyken pazaryeri gönderimi etkin görünmemeli.');
     $prepareComparison=static function(string $provider)use($db):void{
         $key=DirectMarketplaceSyncAdapter::stateKey(1,$provider,'reconciliation');
         $state=['connectionVersion'=>2,'from'=>strtotime('2026-11-28T00:00:00Z'),'through'=>strtotime('2026-12-05T00:00:00Z')];
@@ -238,6 +243,11 @@ try{
     $db->run('INSERT INTO marketplace_model_access(company_id,enabled) VALUES(1,1)');
     $flowerKey=$inventory->listing(1,'CS-1',filter:'all')['items'][0]['key'];
     $listings=new Omnigo\ActiveMarketplaceListings($db);
+    $amazonMfn=$inventory->listing(1,'A-SKU',filter:'all')['items'][0]['key'];
+    $amazonFba=$inventory->listing(1,'A-FBA',filter:'all')['items'][0]['key'];
+    $amazonTargets=$listings->writableProductTargets(1,$amazonMfn);
+    ensure(count($amazonTargets)===1&&$amazonTargets[0]['provider']==='Amazon Türkiye','Amazon satıcı stoğu karttan gönderilebilmeli.');
+    ensure($listings->writableProductTargets(1,$amazonFba)===[],'Amazon depo stoğu gönderim hedefi olmamalı.');
     $mediaTargets=$listings->writableProductTargets(1,$activated[0]['key']);
     ensure(count($mediaTargets)===1&&$mediaTargets[0]['provider']==='MediaMarkt Türkiye'&&$mediaTargets[0]['remoteId']==='100',
         'MediaMarkt stok kartı yalnız doğrulanmış ve satışa açık teklife göndermeli.');

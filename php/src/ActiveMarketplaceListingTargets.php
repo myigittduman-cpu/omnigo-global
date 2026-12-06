@@ -5,7 +5,7 @@ namespace Omnigo;
 /** Resolve batch targets from fresh listing rows without widening the merchant scope. */
 final class ActiveMarketplaceListingTargets
 {
-    private const PROVIDERS=['Hepsiburada'=>'hepsiburada','n11'=>'n11','Trendyol'=>'trendyol','Pazarama'=>'pazarama','PTT AVM'=>'pttavm','Koçtaş'=>'koctas','idefix'=>'idefix','Çiçeksepeti'=>'ciceksepeti','MediaMarkt Türkiye'=>'mediamarkt'];
+    private const PROVIDERS=['Hepsiburada'=>'hepsiburada','n11'=>'n11','Trendyol'=>'trendyol','Pazarama'=>'pazarama','PTT AVM'=>'pttavm','Koçtaş'=>'koctas','idefix'=>'idefix','Çiçeksepeti'=>'ciceksepeti','MediaMarkt Türkiye'=>'mediamarkt','Amazon Türkiye'=>'amazontr'];
     public function __construct(private Database $db) {}
 
     public function forRows(int $company,array $rows,array $cutoffs=[]): array
@@ -39,6 +39,8 @@ final class ActiveMarketplaceListingTargets
             $key=$row['listing_key'];$product=$row['product_key'];$provider=$row['provider'];$remote=$row['remote_id'];$sku=$row['sku'];
             if($provider==='idefix'&&!MarketplaceProviderWrites::idefixApproved($this->db,$company))continue;
             if($provider==='PTT AVM'&&MarketplaceProviderWrites::pttBarcode($this->db,$company,$sku,$remote)===null)continue;
+            $evidence=json_decode($row['evidence']??'{}',true)?:[];
+            if($provider==='Amazon Türkiye'&&($evidence['stockWriteEligible']??null)!==true)continue;
             if(($identities[$product.':'.$key]??0)!==1||($skuCounts[$provider.':'.mb_strtoupper($sku,'UTF-8')]??0)!==1)continue;
             $identity=[];
             if($provider==='Hepsiburada'){
@@ -46,7 +48,7 @@ final class ActiveMarketplaceListingTargets
                 if($catalogSku===null)continue;
                 $identity=['catalogSku'=>$catalogSku,'identityToken'=>HepsiburadaStockIdentity::confirmation($company,$row,$catalogSku)];
             }
-            $price=(json_decode($row['evidence']??'{}',true)?:[])['offerPriceCents']??null;
+            $price=$evidence['offerPriceCents']??null;
             $targets[$index]=['priceCents'=>is_int($price)&&$price>0?$price:null,'key'=>$key,'productKey'=>$product,'sku'=>$sku,'provider'=>$provider,'quantity'=>ActiveMarketplaceListings::quantity($row),
                 'remoteId'=>$remote,'requestId'=>$pending[self::PROVIDERS[$provider]][$key]??null]+$identity;
         }

@@ -127,6 +127,22 @@ blocked(fn()=>$flowers->submit($flower,$passive,5,$deadline),'Çiçeksepeti pasi
 $flowerHttp->response['products'][0]['productStatusType']='STOĞU BİTENLER';
 $depleted=$flowers->read($flower,$sku,$deadline,'kc-test');
 check($depleted['saleActive']===false,'Çiçeksepeti tükenen ilan aktif varsayılmaz.');
+$flowerHttp->status=400;
+$flowerHttp->response=['Message'=>'Limit aşımı! Bu endpointe aynı isteği 10 dakikada 1 kez atabilirsiniz. Kalan Süre: 58 saniye'];
+try{
+    $flowers->submit($flower,$target,5,$deadline);
+    throw new RuntimeException('Çiçeksepeti hız sınırı başarısız istek olarak dönmeli.');
+}catch(MarketplaceStockFailure $error){
+    check($error->retryable&&!$error->uncertain&&$error->httpStatus===429&&$error->retryAfter===61,
+        'Çiçeksepeti HTTP 400 hız sınırı güvenli bekleme süresine dönüştürülmeli.');
+}
+$flowerHttp->response=['Message'=>'Stok kodu geçersiz.'];
+try{
+    $flowers->submit($flower,$target,5,$deadline);
+    throw new RuntimeException('Çiçeksepeti veri hatası başarısız istek olarak dönmeli.');
+}catch(MarketplaceStockFailure $error){
+    check(!$error->retryable&&$error->httpStatus===400,'Sıradan veri hatası hız sınırı sayılmamalı.');
+}
 
 $mediaConfig=['apiHost'=>'https://mediamarkt-test.mirakl.net','shopId'=>'44','apiKey'=>'fixture'];
 $mediaOffer=['offer_id'=>99,'shop_sku'=>$sku,'quantity'=>7,'active'=>true,'warehouses'=>[],

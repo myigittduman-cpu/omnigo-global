@@ -19,6 +19,12 @@ final class StockGatewayHttp
         return $this->upload($url,$headers,'offers.csv','text/csv; charset=utf-8',$csv,$deadline);
     }
 
+    public function amazonAccessToken(array $form,int $deadline):array
+    {
+        return $this->body('POST','https://api.amazon.com/auth/o2/token',
+            ['Content-Type: application/x-www-form-urlencoded'],http_build_query($form),$deadline,false);
+    }
+
     public function jsonFile(string $url,array $headers,array $payload,int $deadline):array
     {
         return $this->upload($url,$headers,'products.json','application/json',
@@ -39,7 +45,8 @@ final class StockGatewayHttp
         $hosts=$this->trendyolStage?['stageapigw.trendyol.com']:['api.n11.com','apigw.trendyol.com','isortagimapi.pazarama.com','integration-api.pttavm.com','koctas.mirakl.net','merchantapi.idefix.com','ide-pimapi.idefiks.net','mpop-sit.hepsiburada.com','mpop.hepsiburada.com','listing-external-sit.hepsiburada.com','listing-external.hepsiburada.com','apis.ciceksepeti.com','sandbox-apis.ciceksepeti.com'];
         $host=parse_url($url,PHP_URL_HOST);
         $mediaHost=!$this->trendyolStage&&is_string($host)&&preg_match('/^mediamarkt[a-z0-9-]*\.mirakl\.net$/D',$host);
-        if((!in_array($host,$hosts,true)&&!$mediaHost)||!str_starts_with($url,'https://')||parse_url($url,PHP_URL_USER)!==null||parse_url($url,PHP_URL_PORT)!==null)throw new \InvalidArgumentException('Pazaryeri adresi doğrulanamadı.');
+        $amazonHost=!$this->trendyolStage&&($host==='sellingpartnerapi-eu.amazon.com'||$url==='https://api.amazon.com/auth/o2/token');
+        if((!in_array($host,$hosts,true)&&!$mediaHost&&!$amazonHost)||!str_starts_with($url,'https://')||parse_url($url,PHP_URL_USER)!==null||parse_url($url,PHP_URL_PORT)!==null)throw new \InvalidArgumentException('Pazaryeri adresi doğrulanamadı.');
         $headers[]='Accept: application/json';
         $send=fn()=>$this->response($method,$url,$headers,$body,$deadline,$writes);
         return $this->gate?($this->gate)($deadline,$writes,$send):$send();
@@ -52,6 +59,8 @@ final class StockGatewayHttp
             :$this->send($method,$url,$headers,$body,$deadline);
         $status=$reply['status']??0;
         if(!is_int($status)||$status<200||$status>=300){
+            if(is_int($status)&&($limited=CiceksepetiRateLimit::retryAfter($url,$status,$reply['body']??''))!==null)
+                throw new MarketplaceStockFailure(retryable:true,retryAfter:$limited,httpStatus:429);
             $transient=$status===0||$status===408||$status>=500;
             throw new MarketplaceStockFailure($writes&&$transient,$status===429||(!$writes&&$transient),max(5,min(3600,(int)($reply['retryAfter']??30))),$status);
         }

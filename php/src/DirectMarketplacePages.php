@@ -105,6 +105,8 @@ final class DirectMarketplacePages
             'id'=>$row['sku']??null,'sku'=>$row['sku']??'',
             'title'=>$summary['itemName']??$row['sku']??null,'quantity'=>$quantity,
             'saleActive'=>in_array('BUYABLE',$summary['status']??[],true),
+            'stockWriteEligible'=>empty($summary['fnSku'])&&AmazonTurkeyStockGateway::sellerStock($row)!==null,
+            'offerPriceCents'=>AmazonTurkeyStockGateway::retailPrice($row),
         ];
     }
 

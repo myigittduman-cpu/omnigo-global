@@ -138,7 +138,7 @@ final class ConnectionHealth
                     'catalogRead'=>array_intersect_key($catalogJobs[$key]??[],array_flip(['last_success','error','attempts'])),
                     'updateResult'=>$latestUpdates[$key]??null,'updatesEnabled'=>$updatesEnabled&&($key!=='pazarama'||MarketplaceStockJob::pazaramaEnabled($this->db,$pilot,$id)),'services'=>$services,'salesTurnoverCents'=>!empty($period['available'])?$period['salesTurnoverCents']:null];
             }
-            array_push($items,...(new DirectMarketplaceHealth($this->db))->cards($id,$company['name']));
+            array_push($items,...(new DirectMarketplaceHealth($this->db))->cards($id,$company['name'],$updatesEnabled,$latestUpdates));
         }
         return ['items'=>$items,'page'=>$page,'hasMore'=>$hasMore,'checkedAt'=>gmdate(DATE_ATOM),...($selectedCompany===null?[]:['company'=>['id'=>$selectedCompany,'name'=>$companies[0]['name']]])];
     }

@@ -77,7 +77,7 @@ final class DirectMarketplaceReadClient
     private function amazonCatalog(array $config,?string $cursor,int $deadline): array
     {
         $list=$this->amazon('/listings/2021-08-01/items/'.$this->amazonSeller($config),[
-            'marketplaceIds'=>self::AMAZON_TURKEY,'includedData'=>'summaries,fulfillmentAvailability',
+            'marketplaceIds'=>self::AMAZON_TURKEY,'includedData'=>'summaries,offers,fulfillmentAvailability',
             'pageSize'=>20,'pageToken'=>$cursor,
         ],$config,$deadline);
         $fba=[];
@@ -186,6 +186,7 @@ final class DirectMarketplaceReadClient
             $ok=curl_exec($handle);$status=(int)curl_getinfo($handle,CURLINFO_RESPONSE_CODE);
         }finally{curl_close($handle);}
         if($status===400&&str_starts_with($url,'https://api.amazon.com/'))throw new SyncFailure(401);
+        if(($limited=CiceksepetiRateLimit::retryAfter($url,$status,$body))!==null)throw new SyncFailure(429,max($retry,$limited));
         if($status!==200)throw new SyncFailure($status?:503,$retry);
         if(!$ok)throw new SyncFailure(502);
         try{$data=json_decode($body,true,64,JSON_THROW_ON_ERROR|JSON_BIGINT_AS_STRING);}
