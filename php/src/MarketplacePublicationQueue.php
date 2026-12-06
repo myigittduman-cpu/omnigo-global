@@ -7,9 +7,7 @@ final class MarketplacePublicationQueue
 {
     public const PROVIDERS=['trendyol','n11','idefix','pttavm','pazarama','hepsiburada','koctas'];
     public const MATCH_PROVIDERS=['idefix','hepsiburada','koctas'];
-    public const TABLE='marketplace_publications';
-    private const ACTIVE_STATES=['queued','waiting','action_required','sending','match_queued','match_sending',
-        'match_waiting','stock_required','stock_sending','stock_waiting'];
+    private const TABLE='marketplace_publications';
     public function __construct(private Database $db,private ?\Closure $connection=null,private ?TrendyolListingPublication $gateway=null,
         private ?N11ListingPublication $n11Gateway=null,private ?IdefixListingPublication $idefixGateway=null,
         private ?PttavmListingPublication $pttavmGateway=null,private ?PazaramaListingPublication $pazaramaGateway=null,
@@ -24,12 +22,6 @@ final class MarketplacePublicationQueue
     }
 
     public function ready():bool{return IntegrationImportSchema::tableAvailable($this->db,self::TABLE,'state');}
-
-    public static function restoredRow(array $row):array
-    {
-        if(!in_array($row['state'],self::ACTIVE_STATES,true))return $row;
-        return [...$row,'state'=>'uncertain','due'=>0];
-    }
 
     public function status(int $company,string $product,string $provider='trendyol'):?array
     {
@@ -155,8 +147,7 @@ final class MarketplacePublicationQueue
         if(!$this->ready()||time()+4>=$deadline)return false;
         $now=time();
         $row=TransactionRetry::run($this->db,function()use($now){
-            $states=implode(',',array_fill(0,count(self::ACTIVE_STATES),'?'));
-            $row=$this->db->one('SELECT * FROM '.self::TABLE." WHERE state IN ($states) AND due<=? ORDER BY due,created LIMIT 1".$this->db->lock(),[...self::ACTIVE_STATES,$now]);
+            $row=$this->db->one('SELECT * FROM '.self::TABLE." WHERE state IN ('queued','waiting','action_required','sending','match_queued','match_sending','match_waiting','stock_required','stock_sending','stock_waiting') AND due<=? ORDER BY due,created LIMIT 1".$this->db->lock(),[$now]);
             if($row){
                 $lease=match($row['state']){'queued'=>'sending','stock_required'=>'stock_sending','match_queued'=>'match_sending',default=>$row['state']};
                 $this->record($row,$lease,$row['receipt'],$now+90);

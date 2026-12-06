@@ -5,8 +5,9 @@ namespace Omnigo;
 /** Authenticated, size-bounded data archive. Credentials and application files are separate. */
 final class BackupArchive
 {
+    public const PUBLICATION_TABLE='marketplace_publications';
     private const BASE_TABLES = ['install_state','companies','users','records','audit','company_profiles','account_controls','jobs','sessions','login_attempts','password_resets','mail_outbox','inbox_threads','inbox_messages','inbox_reads','inbox_jobs','support_tickets','support_messages','notification_states','delivery_orders','delivery_documents','order_notification_sources','order_notifications','finance_entries','finance_sync','notification_devices','push_deliveries','shipment_entries','recent_orders','admin_mfa_accounts','admin_mfa_challenges','admin_mfa_sessions','client_session_operators','user_preferences','password_change_challenges','order_documents','user_login_names','user_login_history','application_preferences'];
-    private const EXTENSIONS = [...BackupSchemaExtension::TABLES,MarketplaceListingTransfers::TABLE,MarketplacePublicationQueue::TABLE,PttavmInvoiceQueue::TABLE,...StorefrontSchema::TABLES,...WebsiteSchema::TABLES,...CommerceSchema::TABLES,DeliveryTrackingSchema::TABLE,...InventoryCategories::TABLES,InventoryProductContent::TABLE,InventoryChannelTemplates::TABLE];
+    private const EXTENSIONS = [...BackupSchemaExtension::TABLES,MarketplaceListingTransfers::TABLE,self::PUBLICATION_TABLE,PttavmInvoiceQueue::TABLE,...StorefrontSchema::TABLES,...WebsiteSchema::TABLES,...CommerceSchema::TABLES,DeliveryTrackingSchema::TABLE,...InventoryCategories::TABLES,InventoryProductContent::TABLE,InventoryChannelTemplates::TABLE];
     public const TABLES = [...self::BASE_TABLES,...self::EXTENSIONS];
     private const LEGACY_COUNT = 12;
     public const TRANSIENT = ['sessions','login_attempts','password_resets','mail_outbox','notification_devices','push_deliveries','admin_mfa_challenges','admin_mfa_sessions','client_session_operators','password_change_challenges','chat_presence','chat_push_refs'];
@@ -143,7 +144,9 @@ final class BackupArchive
         if($table==='commerce_jobs')return [...$row,'state'=>in_array($row['state'],['pending','retry','running'],true)?'held':$row['state'],'lease_token'=>null,'lease_until'=>0];
         if($table==='commerce_oauth')return [...$row,'used'=>1,'expires'=>0];
         if($table===PttavmInvoiceQueue::TABLE)return PttavmInvoiceQueue::restoredRow($row);
-        if($table===MarketplacePublicationQueue::TABLE)return MarketplacePublicationQueue::restoredRow($row);
+        if($table===self::PUBLICATION_TABLE&&in_array($row['state'],['queued','waiting','action_required','sending',
+            'match_queued','match_sending','match_waiting','stock_required','stock_sending','stock_waiting'],true))
+            return [...$row,'state'=>'uncertain','due'=>0];
         return $table===MarketplaceListingTransfers::TABLE?MarketplaceListingTransfers::restoredRow($row):BackupSchemaExtension::restoredRow($table,$row);
     }
 }
