@@ -1,4 +1,4 @@
-import {api} from './api.js';
+import {api,setCsrf} from './api.js';
 import {escapeWebsite as esc,websiteMoney} from './website-format.js';
 import {websiteEditorAreas,websiteLoginHref,websiteManagementHref,websiteScope} from './website-management-links.js';
 
@@ -46,6 +46,23 @@ try{
 }catch(error){
  root.textContent=error.message;
  if(error.status===401)root.insertAdjacentHTML('beforeend',' '+link(websiteLoginHref(),'Omnigo’ya giriş yap'));
+ if(error.status===403){
+  root.innerHTML='<p>Bu oturumun site yönetimi yetkisi yok.</p><button class="btn" type="button">Yetkili hesapla giriş yap</button><p role="status"></p>';
+  const button=root.querySelector('button'),feedback=root.querySelector('[role="status"]');
+  button.addEventListener('click',async()=>{
+   button.disabled=true;
+   try{
+    const {csrf}=await api('/me');
+    setCsrf(csrf);
+    await api('/logout','POST',{});
+    location.replace(websiteLoginHref());
+   }catch(failure){
+    if(failure.status===401){location.replace(websiteLoginHref());return;}
+    feedback.textContent=failure.message;
+    button.disabled=false;
+   }
+  });
+ }
 }
 
 async function showSite(){
