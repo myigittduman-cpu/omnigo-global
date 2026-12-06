@@ -31,6 +31,10 @@ test('Bağımsız site HTTP: müşteri sınırı, CSRF, biçim kaydı, özel tas
   assert.equal((await request('/system-health',{...healthAction,auth:{cookie:admin.cookie}})).status,403);
   assert.equal((await request('/system-health',{...healthAction,body:{action:'unknown'},auth:admin})).status,400);
   assert.equal((await request(list)).status,401);assert.equal((await request(list,{auth:other})).status,403);
+  assert.equal((await request(list,{auth:client})).status,404);
+  assert.equal((await request(list,{auth:admin})).status,404);
+  assert.equal((await request('/websites?company=3',{auth:other})).status,404);
+  assert.equal((await request('/storefront?company=2',{auth:admin})).status,404);
   assert.equal((await request(list,{method:'POST',body:{},auth:{cookie:client.cookie}})).status,403);
   assert.equal((await request('/websites?company=1',{method:'POST',body:{},auth:admin})).status,404);
   const fiestaLogin=await request('/login',{method:'POST',body:{loginType:'username',identifier:'fiestaankastre',password}});
@@ -93,23 +97,23 @@ test('Bağımsız site HTTP: müşteri sınırı, CSRF, biçim kaydı, özel tas
   assert.equal(stock(),3);
   await update(returned,'returned');await update(returned,'returned');
   assert.equal(stock(),5);
-  const created=await request(list,{method:'POST',body:{},auth:client});assert.equal(created.status,201);const draft=await created.json(),route=list+'&site='+draft.key;
-  const report='/websites/orders?company=2&site='+draft.key+'&summary=1';
+  const created=await request(fiestaList,{method:'POST',body:{},auth:fiesta});assert.equal(created.status,201);const draft=await created.json(),route=fiestaList+'&site='+draft.key;
+  const report='/websites/orders?company=4&site='+draft.key+'&summary=1';
   assert.equal((await request(report)).status,401);
   assert.equal((await request(report,{auth:other})).status,403);
-  assert.deepEqual(await (await request(report,{auth:client})).json(),{statuses:{}});
+  assert.deepEqual(await (await request(report,{auth:fiesta})).json(),{statuses:{}});
   assert.equal(draft.site.brand,'');assert.deepEqual(draft.site.catalog,[]);
   assert.equal((await request('/websites?company=3&site='+draft.key,{auth:other})).status,404);
   const site=draft.site;site.brand='Bağımsız marka';site.heroTitle='Başlık';site.richText={heroTitle:[{align:'center',list:'none',indent:0,runs:[{text:'Başlık',font:'Georgia',size:32,color:'#d7b873',underline:true}]}]};
-  const saved=await request(route,{method:'PUT',body:{version:1,site},auth:client});assert.equal(saved.status,200,await saved.clone().text());const value=await saved.json();assert.equal(value.site.richText.heroTitle[0].runs[0].underline,true);
-  assert.equal((await request(route,{method:'PUT',body:{version:2,site},auth:client,headers:{Origin:'https://other.example.test'}})).status,403);
+  const saved=await request(route,{method:'PUT',body:{version:1,site},auth:fiesta});assert.equal(saved.status,200,await saved.clone().text());const value=await saved.json();assert.equal(value.site.richText.heroTitle[0].runs[0].underline,true);
+  assert.equal((await request(route,{method:'PUT',body:{version:2,site},auth:fiesta,headers:{Origin:'https://other.example.test'}})).status,403);
   const pub='/website-public?site='+draft.key;assert.equal((await request(pub)).status,404);
-  assert.equal((await request('/websites/publish?company=2&site='+draft.key,{method:'POST',body:{version:2},auth:client})).status,200);
+  assert.equal((await request('/websites/publish?company=4&site='+draft.key,{method:'POST',body:{version:2},auth:fiesta})).status,200);
   const published=await (await request(pub)).json();assert.equal(published.site.richText.heroTitle[0].runs[0].font,'Georgia');assert.equal('company' in published,false);assert.equal('domainToken' in published,false);
   site.heroTitle='Yeni taslak';delete site.richText.heroTitle;
-  assert.equal((await request(route,{method:'PUT',body:{version:2,site},auth:client})).status,200);assert.equal((await (await request(pub)).json()).site.heroTitle,'Başlık');
+  assert.equal((await request(route,{method:'PUT',body:{version:2,site},auth:fiesta})).status,200);assert.equal((await (await request(pub)).json()).site.heroTitle,'Başlık');
   assert.equal((await request('/system-health',{auth:client})).status,403);assert.equal((await request('/system-health',{auth:admin})).status,200);
-  assert.equal((await request('/websites/unpublish?company=2&site='+draft.key,{method:'POST',body:{version:3},auth:client})).status,200);assert.equal((await request(pub)).status,404);
+  assert.equal((await request('/websites/unpublish?company=4&site='+draft.key,{method:'POST',body:{version:3},auth:fiesta})).status,200);assert.equal((await request(pub)).status,404);
  }finally{
   if(server&&server.exitCode===null){server.kill();await once(server,'exit');}
   assert.ok(path.basename(dir).startsWith('omnigo-website-http-')&&path.dirname(dir)===os.tmpdir());await fs.rm(dir,{recursive:true,force:true,maxRetries:5,retryDelay:100});

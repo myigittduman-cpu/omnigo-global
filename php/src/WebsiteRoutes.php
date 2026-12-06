@@ -25,8 +25,9 @@ final class WebsiteRoutes
     public function handle(string $path,string $method,array $user):void
     {
         if(!in_array($path,['/api/websites','/api/websites/media','/api/websites/publish','/api/websites/unpublish','/api/websites/domain','/api/websites/domain-verify','/api/websites/export','/api/websites/orders'],true))return;
-        WebsitePortalAvailability::requireManagement();
-        $company=$this->security->company($user,$_GET['company']??null);WebsiteAccess::require($this->db,$user,$company);$projects=new WebsiteProjects($this->db);$key=$_GET['site']??'';if(!is_string($key))Http::fail(404,'Site bulunamadı.');
+        $company=$this->security->company($user,$_GET['company']??null);
+        WebsitePortalAvailability::requireManagement($company);
+        WebsiteAccess::require($this->db,$user,$company);$projects=new WebsiteProjects($this->db);$key=$_GET['site']??'';if(!is_string($key))Http::fail(404,'Site bulunamadı.');
         if($path==='/api/websites'&&$key===''){
             if($method==='GET'){
                 $items=$projects->listing($company);
