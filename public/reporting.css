@@ -220,17 +220,18 @@ summary.health-detail-heading::before{content:"";flex:none;width:24px;height:24p
 .reporting .health-card .health-detail-heading {box-sizing:border-box;min-height:46px;padding:0;margin:0}
 
 @media(min-width:761px){
- .reporting .health-grid>.health-card {grid-row:span 9}
+ .reporting .health-grid>.health-card {grid-row:span 10}
  .reporting .health-grid>.health-card>* {grid-column:1/-1;min-width:0}
  .reporting .health-grid>.health-card>.health-services {
-  grid-row:5 / span 3;grid-template-rows:subgrid;align-self:stretch;row-gap:0
+  grid-row:5 / span 4;grid-template-rows:subgrid;align-self:stretch;row-gap:0
  }
  .reporting .health-services>li {align-content:start}
- .reporting .health-services>[data-service=questions]{grid-row:1}
- .reporting .health-services>[data-service=payouts]{grid-row:2}
- .reporting .health-services>[data-service=requests]{grid-row:3}
- .reporting .health-grid>.health-card>:is(details,.health-detail-heading){grid-row:8}
- .reporting .health-grid>.health-card>.health-card-actions{grid-row:9}
+ .reporting .health-grid>.health-card>.health-services>[data-service=catalog]{grid-row:1}
+ .reporting .health-grid>.health-card>.health-services>[data-service=questions]{grid-row:2}
+ .reporting .health-grid>.health-card>.health-services>[data-service=payouts]{grid-row:3}
+ .reporting .health-grid>.health-card>.health-services>[data-service=requests]{grid-row:4}
+ .reporting .health-grid>.health-card>:is(details,.health-detail-heading){grid-row:9}
+ .reporting .health-grid>.health-card>.health-card-actions{grid-row:10}
 }
 body .reporting[data-reporting=connections] .health-grid {grid-auto-rows:max-content;align-content:start}
 .reporting .health-section-picker {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-block:12px}
