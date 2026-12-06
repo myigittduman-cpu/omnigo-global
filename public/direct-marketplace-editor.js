@@ -35,6 +35,7 @@ export function mountDirectMarketplaceEditor({mount,item,company,current,onSaved
  const result=panel.querySelector('[data-connection-result]');
  const checkError=panel.querySelector('[data-connection-error]');
  const saveError=form.querySelector('[role=alert]');
+ const help=form.querySelector('.form-help');
  const live=()=>current()&&panel.isConnected;
  let status=null,busy=false;
  const updateButtons=()=>{
@@ -75,7 +76,19 @@ export function mountDirectMarketplaceEditor({mount,item,company,current,onSaved
    if(live()){showStatus();checkError.textContent=error.message;}
   }finally{busy=false;updateButtons();}
  };
- const applyStatus=value=>{status=value;showStatus();updateButtons();};
+ const applyStatus=value=>{
+  status=value;
+  if(item.provider==='amazontr'&&Array.isArray(value.storedFieldNames)){
+   const stored=new Set(value.storedFieldNames);
+   for(const [name,,type] of item.fields){
+    const input=form.elements.namedItem(name);
+    input.required=type!=='optional'&&!stored.has(name);
+    input.placeholder=stored.has(name)?t('Kayıtlı'):'';
+   }
+   if(stored.size)help.textContent=t('Yalnızca güncellemek istediğiniz alanları doldurun. Boş bıraktığınız kayıtlı bilgiler korunur.');
+  }
+  showStatus();updateButtons();
+ };
  void api(endpoint).then(value=>{
   if(!live())return;
   if(value.version===item.version)applyStatus(value);

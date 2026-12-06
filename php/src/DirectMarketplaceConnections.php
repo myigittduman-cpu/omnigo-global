@@ -48,8 +48,13 @@ final class DirectMarketplaceConnections
     private static function publicStatus(string $provider,?array $record): array
     {
         $config=$record['fields']??[];
-        return ['selected'=>$record!==null&&empty($config['removed']),'configured'=>isset($config[self::PROVIDERS[$provider]['fields'][0][0]]),
+        $status=['selected'=>$record!==null&&empty($config['removed']),'configured'=>isset($config[self::PROVIDERS[$provider]['fields'][0][0]]),
             'storeName'=>$config['storeName']??'','version'=>(int)($record['version']??0),'hidden'=>!empty($config['hidden'])];
+        if($provider==='amazontr'){
+            $status['storedFieldNames']=array_values(array_filter(array_column(self::PROVIDERS[$provider]['fields'],0),
+                static fn(string $name):bool=>is_string($config[$name]??null)&&trim($config[$name])!==''));
+        }
+        return $status;
     }
 
     public function saveStore(int $company,string $provider,array $input,array $actor): array
@@ -64,8 +69,9 @@ final class DirectMarketplaceConnections
     public function save(int $company,string $provider,array $input,array $actor): array
     {
         Security::admin($actor);
-        $fields=self::validate($provider,$input);
-        $saved=$this->store->save($company,$provider,self::expectedVersion($input),$fields,
+        $expected=self::expectedVersion($input);
+        $fields=$this->credentialsForSave($company,$provider,$input,$expected);
+        $saved=$this->store->save($company,$provider,$expected,$fields,
             $actor,self::PROVIDERS[$provider]['name'].' API bilgileri kaydedildi');
         return self::publicStatus($provider,$saved)+['message'=>'API bilgileri şifreli olarak kaydedildi.'];
     }
@@ -73,9 +79,10 @@ final class DirectMarketplaceConnections
     public function saveAndSchedule(int $company,string $provider,array $input,array $actor):array
     {
         Security::admin($actor);
-        $fields=self::validate($provider,$input);
+        $expected=self::expectedVersion($input);
+        $fields=$this->credentialsForSave($company,$provider,$input,$expected);
         $transfer=new DirectMarketplaceTransfers($this->db,$this->store);
-        $saved=$this->store->save($company,$provider,self::expectedVersion($input),$fields,
+        $saved=$this->store->save($company,$provider,$expected,$fields,
             $actor,self::PROVIDERS[$provider]['name'].' API bilgileri kaydedildi',adding:false,
             afterSave:fn(array $config):array=>$transfer->afterCredentialsSaved($company,$provider,$config));
         return self::publicStatus($provider,$saved)+['message'=>$saved['message'],'transfer'=>$saved['transfer']];
@@ -90,6 +97,28 @@ final class DirectMarketplaceConnections
         $message=self::PROVIDERS[$provider]['name'].' '.$labels[$action];
         $saved=$this->store->save($company,$provider,self::expectedVersion($input),[],$actor,$message,policy:$action);
         return self::publicStatus($provider,$saved)+['message'=>$message.'.'];
+    }
+
+    private function credentialsForSave(int $company,string $provider,array $input,int $expected):array
+    {
+        if($provider!=='amazontr')return self::validate($provider,$input);
+
+        $record=$this->store->read($company,$provider);
+        if(($record['version']??0)!==$expected)Http::fail(409,'Bağlantı bilgileri değişti. Kartı yeniden açın.');
+        $prior=$record['fields']??[];
+        if(empty($prior['removed'])&&isset($prior['clientId'])){
+            $hasUpdate=false;
+            foreach(self::PROVIDERS[$provider]['fields'] as [$name]){
+                $value=$input[$name]??'';
+                if(is_string($value)&&trim($value)===''){
+                    $input[$name]=$prior[$name]??'';
+                }else{
+                    $hasUpdate=true;
+                }
+            }
+            if(!$hasUpdate)Http::fail(400,'Güncellemek istediğiniz en az bir alanı doldurun.');
+        }
+        return self::validate($provider,$input);
     }
 
     private static function expectedVersion(array $input): int

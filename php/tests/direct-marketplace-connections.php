@@ -2,7 +2,7 @@
 declare(strict_types=1);
 require dirname(__DIR__).'/bootstrap.php';
 
-use Omnigo\{Database,DirectMarketplaceConnections,DirectMarketplaceProbe,DirectMarketplaceStore,HttpError,IntegrationVault,MarketplaceGate};
+use Omnigo\{Database,DirectMarketplaceConnections,DirectMarketplaceProbe,DirectMarketplaceStore,HttpError,IntegrationVault,InventorySchema,MarketplaceGate,RecentOrderSchema};
 
 function check(bool $valid,string $message): void
 {
@@ -20,6 +20,8 @@ function rejects(callable $work,int $status): void
 
 $db=new Database(['dsn'=>'sqlite::memory:']);
 $db->pdo->exec(file_get_contents(__DIR__.'/schema.sqlite.sql'));
+InventorySchema::install($db);
+RecentOrderSchema::install($db);
 $db->run("INSERT INTO companies VALUES(1,'Test A'),(2,'Test B')");
 $db->run("INSERT INTO users VALUES(1,'admin@example.test','Test','-', 'admin',NULL)");
 $admin=['id'=>1,'role'=>'admin'];
@@ -30,7 +32,7 @@ try{
     $storage=new DirectMarketplaceStore($db,$key);
     $connections=new DirectMarketplaceConnections($db,$storage);
     $samples=[
-        'amazontr'=>['clientId'=>'example-client','clientSecret'=>'example-secret','refreshToken'=>'example-refresh'],
+        'amazontr'=>['clientId'=>'example-client','clientSecret'=>'example-secret','refreshToken'=>'example-refresh','sellerId'=>'AMAZON123'],
         'ciceksepeti'=>['sellerId'=>'231','apiKey'=>'example-flowers','environment'=>'sandbox'],
         'mediamarkt'=>['apiHost'=>'https://mediamarkt-tr.mirakl.net/login','shopId'=>'42','apiKey'=>'example-media'],
     ];
@@ -41,7 +43,9 @@ try{
         rejects(fn()=>$connections->save(1,$provider,$fields+['version'=>0],['id'=>1,'role'=>'client']),403);
         $saved=$connections->save(1,$provider,$fields+['version'=>0],$admin);
         check($saved['configured']&&$saved['version']===1,'İlk kayıt tamamlanmalı.');
-        check($connections->status(1,$provider)===['selected'=>true,'configured'=>true,'storeName'=>'','version'=>1,'hidden'=>false],'Durum gizli alan döndürmemeli.');
+        $expectedStatus=['selected'=>true,'configured'=>true,'storeName'=>'','version'=>1,'hidden'=>false];
+        if($provider==='amazontr')$expectedStatus['storedFieldNames']=array_keys($fields);
+        check($connections->status(1,$provider)===$expectedStatus,'Durum gizli bilgileri döndürmemeli.');
         check(!$connections->status(2,$provider)['configured'],'Diğer mağazaya bağlantı taşınmamalı.');
         check($storage->read(1,$provider)['fields']===DirectMarketplaceConnections::validate($provider,$fields),'Şifreli kayıt okunabilmeli.');
         rejects(fn()=>$connections->save(1,$provider,$fields+['version'=>0],$admin),409);
@@ -55,10 +59,19 @@ try{
     check($store['selected']&&!$store['configured'],'Mağaza tanımı, API bağlantısı olarak gösterilmemeli.');
     rejects(fn()=>$connections->verify(2,'amazontr'),409);
     rejects(fn()=>$connections->saveStore(2,'amazontr',['action'=>'add','storeName'=>'Tekrar','version'=>1],$admin),409);
+    rejects(fn()=>$connections->saveAndSchedule(2,'amazontr',['refreshToken'=>'first-token','version'=>1],$admin),400);
     $saved=$connections->save(2,'amazontr',$samples['amazontr']+['version'=>1],$admin);
     check($saved['configured']&&$saved['storeName']==='Amazon Test','API kaydı mağaza adını korumalı.');
     $edited=$connections->saveStore(2,'amazontr',['action'=>'edit','storeName'=>'Yeni ad','version'=>2],$admin);
     check($edited['configured']&&$storage->read(2,'amazontr')['fields']['clientSecret']===$samples['amazontr']['clientSecret'],'Mağaza adı değişirken API bilgileri korunmalı.');
+    rejects(fn()=>$connections->saveAndSchedule(2,'amazontr',['refreshToken'=>'stale-token','version'=>2],$admin),409);
+    rejects(fn()=>$connections->saveAndSchedule(2,'amazontr',['version'=>3],$admin),400);
+    $rotated=$connections->saveAndSchedule(2,'amazontr',[
+        'clientId'=>'','clientSecret'=>'','sellerId'=>'','refreshToken'=>'rotated-token','version'=>3,
+    ],$admin);
+    check($rotated['version']===4&&!str_contains(json_encode($rotated),'rotated-token'),'Yenileme belirteci güncellenmeli ve yanıt içinde görünmemeli.');
+    check($storage->read(2,'amazontr')['fields']===array_replace(['storeName'=>'Yeni ad']+$samples['amazontr'],['refreshToken'=>'rotated-token']),
+        'Yalnızca yenileme belirteci değişmeli.');
     $vault->save(2,$samples['ciceksepeti'],'ciceksepeti');
     check($connections->status(2,'ciceksepeti')['configured'],'Eski şifreli bağlantı okunabilmeli.');
     $legacyEdited=$connections->saveStore(2,'ciceksepeti',['action'=>'edit','storeName'=>'Fiesta Test','version'=>1],$admin);
