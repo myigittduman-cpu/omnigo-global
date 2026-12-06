@@ -2,13 +2,14 @@ import {loadingState} from './content-state.js';
 import {labelMap as localizedLabels} from './i18n.js';
 import {connectionMessage} from './status-label.js';
 import {currentLocale} from './i18n.js';
-import {t as i18nT,html as i18nHtml} from './i18n.js';
+import {t as i18nT,text as i18nText,html as i18nHtml} from './i18n.js';
 import {esc,platform} from './ui.js';
 import {healthActionButtons} from './connection-health-actions.js';
 import {commerceHealthCards} from './commerce-health-card.js';
 const labels=localizedLabels({not_configured:'Bağlantı bekliyor',error:'Kontrol gerekli',missing_queue:'Kuyruk eksik',idle:'Aktarım başlatılmadı',unverified:'API kapsamı doğrulanmadı',waiting:'İlk aktarım bekleniyor',running:'Aktarılıyor',retry:'Yeniden deneme bekliyor',stale:'Güncel değil',probe:'Kısmi kapsam',ready:'Aktarım sağlıklı',manual:'Manuel',on_demand:'İstek üzerine',inbox_open:'Sekme açıldığında',scan_queued:'Sırada',inactive:'Pasif'});
 const timestamp=value=>value?new Date(value).toLocaleString(currentLocale(),{timeZone:'Europe/Istanbul'}):'—';
 const serviceLabels={catalog:'Ürün ve stok okuması',questions:'Pazaryeri soruları',payouts:'Yaklaşan hakedişler',requests:'İptal ve iade talepleri'};
+const warningStates=new Set(['error','missing_queue','retry','stale']);
 const healthyWindow=15*60*1000;
 const failureLimit=3;
 const readAge=(lastSuccess,checkedAt)=>Date.parse(checkedAt)-Date.parse(lastSuccess);
@@ -83,8 +84,37 @@ function serviceList(services={}){
  if(!Object.keys(services).length)return '';
  return i18nHtml`<ul class="health-services">${Object.entries(services).map(([key,service])=>{
  const heading=i18nHtml`<strong>${i18nT(serviceLabels[key])}</strong><span class="health-badge ${esc(service.status)}">${esc(labels[service.status])}</span>`;
- return i18nHtml`<li data-service="${esc(key)}"><div class="health-detail-heading">${heading}</div>${service.message?i18nHtml`<p class="health-detail report-note">${esc(service.message)}</p>`:''}</li>`;
+ return i18nHtml`<li data-service="${esc(key)}"><div class="health-detail-heading">${heading}</div>${service.message&&!warningStates.has(service.status)?i18nHtml`<p class="health-detail report-note">${esc(service.message)}</p>`:''}</li>`;
  }).join('')}</ul>`;
+}
+function marketplaceNotifications(item){
+ if(!item.active)return '';
+ const warnings=[],successes=[];
+ if(warningStates.has(item.status))warnings.push(['Sipariş aktarımı',item.message||labels[item.status]]);
+ if(item.status==='ready'&&item.lastSuccessAt)successes.push(['Sipariş aktarımı',item.message||labels.ready,item.lastSuccessAt]);
+ for(const [service,data] of Object.entries(item.services??{})){
+  if(warningStates.has(data.status))warnings.push([serviceLabels[service],data.error||data.message||labels[data.status]]);
+  if(data.status==='ready')successes.push([serviceLabels[service],labels.ready,data.lastSuccessAt]);
+ }
+ const catalog=item.transfers?.catalog;
+ if(!item.services?.catalog&&warningStates.has(catalog?.status)){
+  warnings.push([serviceLabels.catalog,item.catalogRead?.error||labels[catalog.status]]);
+ }
+ if(!item.services?.catalog&&catalog?.status==='ready')successes.push([serviceLabels.catalog,labels.ready,item.catalogRead?.last_success]);
+ if(item.reconciliation?.state==='issue')warnings.push(['Sipariş mutabakatı',i18nT('Fark bulundu')]);
+ if(item.reconciliation?.state==='healthy')successes.push(['Sipariş mutabakatı',i18nT('Kayıtlar eşleşiyor'),item.reconciliation.checkedAt]);
+ if(item.updateResult==='error'&&item.updatesEnabled!==false)warnings.push(['Stok ve fiyat güncelleme',i18nT('Son stok veya fiyat işlemi başarısız')]);
+ if(item.updateResult==='ready'&&item.updatesEnabled!==false)successes.push(['Stok ve fiyat güncelleme',i18nT('Son stok veya fiyat işlemi doğrulandı')]);
+ const buttons=[
+  {tone:'warning',symbol:'!',name:i18nT('Uyarılar'),items:warnings},
+  {tone:'success',symbol:'✓',name:i18nT('Olumlu bildirimler'),items:successes},
+ ].map(({tone,symbol,name,items})=>items.length?i18nHtml`
+  <button type="button" class="health-notice-trigger is-${tone}" data-health-notice aria-haspopup="dialog" title="${esc(name)}"
+   aria-label="${esc(i18nText`${item.channel} · ${name}`)}"><span aria-hidden="true">${symbol}</span></button>
+  <template data-health-notice-title="${esc(i18nText`${item.channel} · ${name}`)}"><ul class="health-notice-list">
+   ${items.map(([title,message,when])=>i18nHtml`<li><div><strong>${i18nT(title)}</strong>${when?i18nHtml`<small>${timestamp(when)}</small>`:''}</div><p>${esc(message)}</p></li>`).join('')}
+  </ul></template>`:'').join('');
+ return buttons?i18nHtml`<span class="health-notice-actions">${buttons}</span>`:'';
 }
 function transferProgress(transfers={}){
  const names={orders:'Sipariş aktarımı',catalog:'Ürün ve stok aktarımı'};
@@ -132,9 +162,9 @@ export function healthResult(report,search='',{admin=Boolean(report.commerce),se
   .map(item=>connectionPresentation(item,report.checkedAt));
  const summary=items.length?healthChart(items,report.checkedAt):i18nHtml('<p class="report-empty">Bu sayfada eşleşen bağlantı bulunmuyor.</p>');
  const cards=items.map(i=>i18nHtml`<article class="health-card">${admin?'<div class="health-card-body health-card-scroll">':''}
-   <h3 class="health-marketplace-heading">${platform(i.channel)}</h3>
+   <h3 class="health-marketplace-heading">${platform(i.channel)}${marketplaceNotifications(i)}</h3>
    <span class="health-badge ${i.active?esc(i.status):'inactive'}" data-health-order-channel="${esc(i.channel)}" data-health-order-status="${i.active?esc(i.status):'inactive'}">${esc(labels[i.active?i.status:'inactive'])}</span>
-   ${i.active?i18nHtml`<div class="health-order-summary"><p data-health-order-message>${esc(i.message)}</p>${transferProgress(i.transfers)}</div>`:''}
+   ${i.active?i18nHtml`<div class="health-order-summary"><p data-health-order-message ${warningStates.has(i.status)?'hidden':''}>${esc(i.message)}</p>${transferProgress(i.transfers)}</div>`:''}
    <dl><div><dt>Mağaza</dt><dd>${esc(i.storeName)||i18nT('Ad eklenmemiş')}</dd></div>
    <div><dt>Son başarılı sipariş kontrolü</dt><dd>${timestamp(i.lastSuccessAt)}</dd></div>
    <div><dt>Veri başlangıcı</dt><dd>${timestamp(i.coverageFrom)}</dd></div></dl>

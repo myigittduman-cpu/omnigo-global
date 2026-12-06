@@ -11,7 +11,7 @@ import {customerCan} from './customer-access.js';
 import {t as i18nT,text as i18nText,html as i18nHtml} from './i18n.js';
 import {openPaymentDetail} from './payment-details.js';
 import {api} from './api.js';
-import {esc,now,toast} from './ui.js';
+import {esc,now,openDialog,toast} from './ui.js';
 import {workspaceToken,sameWorkspace} from './workspace-context.js';
 import {analysisShell,analysisResult,analysisOutputActions} from './report-view.js';
 import {analysisPeriodButtons,analysisPeriodRange,emptyMonthlyTotals,futureMonthReport} from './analysis-periods.js';
@@ -248,6 +248,14 @@ export function bindReporting(app,state,{navigate}={}){
   return commerce;
  }});
  const handleAction=async event=>{
+  const notice=event.target.closest('[data-health-notice]');
+  if(notice&&view==='connections'&&valid()){
+   const template=notice.nextElementSibling;
+   if(template?.matches('template[data-health-notice-title]')){
+    openDialog(template.dataset.healthNoticeTitle,template.innerHTML,{className:'connection-control-dialog'});
+   }
+   return;
+  }
   const healthSection=event.target.closest('[data-health-section-button]');
   if(healthSection&&valid()){selectHealthSection(root,healthSection.dataset.healthSectionButton);return;}
   if(changingPaymentChannel||changingPaymentPeriod)return;
