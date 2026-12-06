@@ -28,7 +28,13 @@ final class WebsiteRoutes
         WebsitePortalAvailability::requireManagement();
         $company=$this->security->company($user,$_GET['company']??null);WebsiteAccess::require($this->db,$user,$company);$projects=new WebsiteProjects($this->db);$key=$_GET['site']??'';if(!is_string($key))Http::fail(404,'Site bulunamadı.');
         if($path==='/api/websites'&&$key===''){
-            if($method==='GET')Http::json(['items'=>$projects->listing($company)]);if($method==='POST')Http::json($projects->create($company,$user),201);
+            if($method==='GET'){
+                $items=$projects->listing($company);
+                foreach($items as &$item)$item['sharedStock']=WebsiteOrderStock::enabled($item['key']);
+                unset($item);
+                Http::json(['items'=>$items]);
+            }
+            if($method==='POST')Http::json($projects->create($company,$user),201);
         }
         $projects->row($company,$key);
         if($path==='/api/websites/orders'){

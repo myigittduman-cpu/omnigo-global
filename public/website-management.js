@@ -16,7 +16,7 @@ async function loadReport(panel){
  panel.textContent='Sipariş kayıtları okunuyor…';
  try{
   const report=await api('/websites/orders?'+scope+'&summary=1');
-  const labels={paid:'Tahsil edilen',awaiting_transfer:'Havale bekleyen',due_on_delivery:'Teslimatta ödeme bekleyen',cancelled:'İptal edilen'};
+  const labels={paid:'Tahsil edilen',awaiting_transfer:'Havale bekleyen',due_on_delivery:'Teslimatta ödeme bekleyen',cancelled:'İptal edilen',returned:'İade stoğa alınan'};
   panel.innerHTML='<dl class="management-grid">'+Object.entries(labels).map(([status,label])=>{
    const total=report.statuses[status]??{count:0,totalCents:0};
    return '<div><dt>'+esc(label)+'</dt><dd>'+esc(websiteMoney(total.totalCents))+'</dd><dd>'+total.count+' sipariş</dd></div>';

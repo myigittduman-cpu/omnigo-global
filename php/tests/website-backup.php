@@ -29,3 +29,33 @@ foreach(WebsiteSchema::TABLES as $table)if($db->all('SELECT * FROM '.$table)!==$
 $restored=(new WebsiteOrders($copy,$cipher))->detail(2,$key,$cod['key']);
 if($restored['buyer']!==$input['buyer'])throw new RuntimeException('Şifreli sipariş yedekten eksik döndü.');
 echo "Bağımsız taslak, yayın sürümü ve görseller şifreli yedekten aynı döndü.\n";
+
+Omnigo\InventorySchema::install($db);
+putenv('OMNIGO_WEBSITE_STOCK_PROJECTS='.$key);
+$db->run('INSERT INTO company_profiles(company_id,payload) VALUES(?,?)',[2,'{"workspacePolicy":{"inventory":{"mode":"horoz"}}}']);
+$card=str_repeat('9',64);
+$db->run("INSERT INTO inventory_products(company_id,product_key,title,sku,barcode,image_url,updated) VALUES(2,?,'Örnek ürün','S1','','',?)",[$card,gmdate('c')]);
+$db->run('INSERT INTO inventory_shared_stock(company_id,product_key,adjustment,manual_quantity) VALUES(2,?,0,5)',[$card]);
+$quantity=static fn()=>Omnigo\InventorySharedStock::calculate([], (new Omnigo\InventorySharedStock($db))->forKeys(2,[$card])[$card])['verifiedTotalQuantity'];
+$request=[...$input,'requestId'=>str_repeat('1',32)];
+$reservation=$orders->place($key,$request);
+if($quantity()!==3||$orders->place($key,$request)!==$reservation||$quantity()!==3)throw new RuntimeException('Rezervasyon bir defa yapılmalı.');
+try{
+    $orders->place($key,[...$request,'requestId'=>str_repeat('2',32),'lines'=>[['key'=>$product,'quantity'=>4]]]);
+    throw new RuntimeException('Yetersiz stokla sipariş alınmamalı.');
+}catch(Omnigo\HttpError $e){if($e->getCode()!==409)throw $e;}
+if($quantity()!==3||count($orders->listing($key,0)['items'])!==3)throw new RuntimeException('Başarısız işlem kalıcı olmamalı.');
+$actor=['id'=>1];
+$db->run("INSERT INTO users(id,email,name,password,role,company_id) VALUES(1,'yonetici@example.test','Test yöneticisi','test','admin',2)");
+$orders->update(2,$key,$reservation['key'],'cancelled',$actor);
+$orders->update(2,$key,$reservation['key'],'cancelled',$actor);
+if($quantity()!==5)throw new RuntimeException('İptal stoğu bir defa geri almalı.');
+$returned=$orders->place($key,[...$input,'requestId'=>str_repeat('3',32)]);
+$orders->update(2,$key,$returned['key'],'paid',$actor);
+if($quantity()!==3)throw new RuntimeException('Tahsilat ikinci bir stok düşümü yapmamalı.');
+$orders->update(2,$key,$returned['key'],'returned',$actor);
+$orders->update(2,$key,$returned['key'],'returned',$actor);
+if($quantity()!==5||$orders->detail(2,$key,$returned['key'])['status']!=='returned')throw new RuntimeException('İade stoğu bir defa geri almalı.');
+$orders->update(2,$key,$cod['key'],'cancelled',$actor);
+if($quantity()!==5||count($db->all('SELECT event_key FROM inventory_ledger'))!==4)throw new RuntimeException('Rezervasyonsuz eski sipariş stok oluşturmamalı.');
+echo "Web siparişi ve iptal/iade hareketleri aynı Stok Kartında doğrulandı.\n";

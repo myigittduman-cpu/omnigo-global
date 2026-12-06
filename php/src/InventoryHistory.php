@@ -13,6 +13,8 @@ final class InventoryHistory
         if($visibility!==null){
             if(!$visibility['returns'])$where[]="l.kind NOT IN ('store_return','horoz_return')";
             if(!$visibility['returns']||!$visibility['cancellations'])$where[]="l.kind<>'order_restore'";
+            if(!$visibility['returns'])$where[]="l.kind<>'website_return'";
+            if(!$visibility['cancellations'])$where[]="l.kind<>'website_cancel'";
         }
         if($product!==''){
             (new InventoryStock($this->db))->product($company,$product);

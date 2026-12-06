@@ -39,6 +39,7 @@ async function openOrder(key){
  <dt>E-posta</dt><dd>${esc(buyer.email)}</dd><dt>Teslimat adresi</dt><dd>${esc([buyer.address,buyer.district,buyer.city].join(', '))}</dd></dl>
  <h3>Ürünler</h3><ul>${order.lines.map(line=>`<li>${esc(line.title)} · ${esc(line.sku)} · ${line.quantity} adet · ${money(line.unitCents*line.quantity)}</li>`).join('')}</ul>
  ${pending?'<details class="web-order-actions"><summary>Sipariş durumunu değiştir</summary><p>Ödeme alındıysa tahsil edildi olarak işaretleyin.</p><button type="button" class="btn" data-order-update="paid">Tahsil edildi olarak işaretle</button> <button type="button" class="btn" data-order-update="cancelled">Ödenmemiş siparişi iptal et</button></details>':''}
+ ${order.status==='paid'&&order.hasReservedStock?'<details class="web-order-actions"><summary>İadeyi stoğa al</summary><p>Yalnızca siparişteki tüm ürünler teslim alındıysa onaylayın. Ödeme iadesini ayrıca işleyin.</p><button type="button" class="btn" data-order-update="returned">Tüm ürünleri stoğa geri al</button></details>':''}
  <p role="status" data-order-feedback></p></div>`);
  for(const button of dialog.querySelectorAll('[data-order-update]'))button.addEventListener('click',async()=>{
   const container=button.closest('details'),feedback=dialog.querySelector('[data-order-feedback]');
@@ -69,4 +70,8 @@ try{
  document.querySelector('[data-web-orders-brand]').textContent=data.site.brand||'İsimsiz site';
  document.querySelector('[data-web-orders-back]').href=websiteManagementHref(company,site);
  await load();
+ const order=params.get('order');
+ if(/^[a-f0-9]{24}$/.test(order||'')){
+  try{await openOrder(order);}catch(error){root.insertAdjacentHTML('afterbegin',contentError(error.message));}
+ }
 }catch(error){root.innerHTML=contentError(error.message);if(error.status===401)root.insertAdjacentHTML('beforeend','<a href="'+esc(websiteLoginHref())+'">Omnigo’ya giriş yap</a>');}

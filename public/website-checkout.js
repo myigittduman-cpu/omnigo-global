@@ -15,7 +15,7 @@ export function checkoutProducts(data,cart){
 }
 
 export const websiteOrderStatus=Object.freeze({
- awaiting_transfer:'Havale bekleniyor',due_on_delivery:'Teslimatta tahsil edilecek',paid:'Tahsil edildi',cancelled:'İptal edildi',
+ awaiting_transfer:'Havale bekleniyor',due_on_delivery:'Teslimatta tahsil edilecek',paid:'Tahsil edildi',cancelled:'İptal edildi',returned:'İade stoğa alındı',
 });
 const total=products=>products.reduce((sum,line)=>sum+line.priceCents*line.quantity,0);
 

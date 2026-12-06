@@ -16,8 +16,10 @@ import {bindShipmentOperations} from './shipment-operations.js';
 import {shipmentProductMode} from './shipment-product-policy.js';
 import {workspaceToken,sameWorkspace} from './workspace-context.js';
 import {now} from './ui.js';
+import {bindWebsiteOrderLinks} from './website-order-links.js';
 export function bindOrders(app,state){
  const root=app.querySelector('[data-orders]');if(!root||!customerCan(state,'orders'))return;
+ void bindWebsiteOrderLinks(root,state);
  if(state.user?.role==='admin')return bindManagementOrders(root,state);
  const token=workspaceToken(state),current=()=>root.isConnected&&sameWorkspace(state,token)&&state.view==='orders';
  const model={productMode:shipmentProductMode(token.company),provider:'all',query:'',...monthDateRange(now()),page:0,data:null,error:'',busy:false};
