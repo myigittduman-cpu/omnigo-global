@@ -72,4 +72,23 @@ $pending=$mfa->requestSetting($actor,['password'=>$password,'enabled'=>false]);$
 check($store->enabled($actor),'Kapatma kodu doğrulanana kadar koruma sürmeli');
 $result=$security->confirmMfa(['challenge'=>$pending['challenge'],'code'=>$code],$actor);
 check(!$store->enabled($actor)&&!$result['mfaEnabled']&&count($db->all('SELECT token FROM sessions WHERE user_id=1'))===1,'Kapatmada doğrulama ve oturum yenileme');
+$resetBudget();
+$siteSetupMfa=new AdminEmailMfa($db,[...$config,'admin_mfa'=>false]);
+$siteSetup=$siteSetupMfa->start($admin,'site-setup',false,4);
+$deliveredSetup='';
+$setupMail=new MailQueue($db,[...$config,'admin_mfa'=>false]);
+while($setupMail->runOne(static function($to,$subject,$body)use(&$deliveredSetup){
+    if($to==='admin@example.test'&&str_contains($body,'site şifresini oluşturma'))$deliveredSetup=$body;
+    return true;
+})){}
+check($deliveredSetup!=='','Site kurulum kodu uygulama MFA ayarından ayrı çalışmalı');
+preg_match('/\b(\d{6})\b/',$deliveredSetup,$matches);
+$setupCode=['challenge'=>$siteSetup['challenge'],'code'=>$matches[1]];
+denied(fn()=>$security->confirmMfa($setupCode),401);
+denied(fn()=>$mfa->verify($setupCode,null,static fn()=>[],4),401);
+denied(fn()=>$siteSetupMfa->verify($setupCode,null,static fn()=>[],1,true),401);
+$appSessions=$db->all('SELECT * FROM sessions');
+check($siteSetupMfa->verify($setupCode,null,static fn()=>['created'=>true],4,true)===['created'=>true],'Site kurulum kodu Fiesta için doğrulanmalı');
+check($db->all('SELECT * FROM sessions')===$appSessions&&$db->one('SELECT password FROM users WHERE id=1')['password']===$hash,'Uygulama şifresi ve oturumları korunmalı');
+denied(fn()=>$siteSetupMfa->verify($setupCode,null,static fn()=>[],4,true),401);
 echo "Yönetici e-posta doğrulaması: kurulum, parola/kod ayrımı, süre/deneme, tek kullanım, yeniden gönderme, köken/rol, oturum iptali, posta retry ve yedek dönüşü geçti.\n";

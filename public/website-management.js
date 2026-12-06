@@ -90,10 +90,23 @@ function showManagementLogin(switchAccount,setupVerification=false){
 }
 
 function showSiteSetup(){
- root.innerHTML='<section class="management-signin"><h1>Site şifresini oluştur</h1><p>Uygulama şifrenizden farklı bir şifre belirleyin.</p><form method="post"><label>Yeni site şifresi<input name="password" type="password" autocomplete="new-password" minlength="12" maxlength="128" required></label><p role="status"></p><button type="submit">Site şifresini kaydet</button><button type="button" data-verify-operator>Omnigo yönetici hesabını doğrula</button></form></section>';
+ root.innerHTML='<section class="management-signin"><h1>Site şifresini oluştur</h1><p>Uygulama şifrenizden farklı bir şifre belirleyin.</p><form method="post"><label>Yeni site şifresi<input name="password" type="password" autocomplete="new-password" minlength="12" maxlength="128" required></label><p role="status"></p><button type="submit">Site şifresini kaydet</button><button type="button" data-verify-email>E-posta doğrulama kodu gönder</button><button type="button" data-verify-operator>Omnigo yönetici hesabını doğrula</button></form></section>';
  const form=root.querySelector('form'),button=form.querySelector('button'),feedback=form.querySelector('[role="status"]');
  const verify=form.querySelector('[data-verify-operator]');
  verify.addEventListener('click',()=>showManagementLogin(false,true));
+ const email=form.querySelector('[data-verify-email]');
+ email.addEventListener('click',async()=>{
+  email.disabled=true;
+  feedback.textContent='';
+  try{
+   const challenge=await session.session('setup/request','POST',{});
+   form.reset();
+   showEmailSetup(challenge);
+  }catch(error){
+   form.hidden=false;
+   feedback.textContent=error.message;
+  }finally{email.disabled=false;}
+ });
  form.addEventListener('submit',async event=>{
   event.preventDefault();
   button.disabled=true;
@@ -107,6 +120,23 @@ function showSiteSetup(){
   }catch(error){
    feedback.textContent=error.message;
   }finally{button.disabled=false;verify.disabled=false;}
+ });
+}
+
+function showEmailSetup(challenge){
+ root.innerHTML='<section class="management-signin"><h1>E-posta koduyla site şifresini belirle</h1><p>Doğrulama kodu '+esc(challenge.email)+' adresine gönderilmek üzere sıraya alındı.</p><form method="post"><label>6 haneli doğrulama kodu<input name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" required></label><label>Yeni site şifresi<input name="password" type="password" autocomplete="new-password" minlength="12" maxlength="128" required></label><p role="status"></p><button type="submit">Site şifresini kaydet</button><button type="button" data-back>Geri dön</button></form></section>';
+ const form=root.querySelector('form'),submit=form.querySelector('[type="submit"]'),back=form.querySelector('[data-back]');
+ const feedback=form.querySelector('[role="status"]');
+ back.addEventListener('click',showSiteSetup);
+ form.addEventListener('submit',async event=>{
+  event.preventDefault();
+  submit.disabled=true;back.disabled=true;
+  try{
+   await session.session('setup/verify','POST',{challenge:challenge.challenge,code:form.elements.code.value,password:form.elements.password.value});
+   form.reset();
+   location.reload();
+  }catch(error){feedback.textContent=error.message;}
+  finally{submit.disabled=false;back.disabled=false;}
  });
 }
 

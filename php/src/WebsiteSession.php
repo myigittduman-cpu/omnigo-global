@@ -36,7 +36,7 @@ final class WebsiteSession
     {
         if(!WebsitePortalAvailability::companyAllowed($company)||!self::required($company)||!WebsitePortalAvailability::operatorAllowed($user))Http::fail(403,'Site girişini yalnız atanmış Omnigo yöneticisi kurabilir.');
         $path=$this->credentialPath($company);
-        return $this->db->transaction(function()use($company,$user,$input,$path){
+        $write=function()use($user,$input,$path){
             $current=$this->db->one('SELECT * FROM users WHERE id=?'.$this->db->lock(),[$user['id']]);
             if(!$current||!WebsitePortalAvailability::operatorAllowed($current))Http::fail(403,'Yönetici hesabı doğrulanamadı.');
             if(is_file($path))Http::fail(409,'Site şifresi daha önce oluşturuldu.');
@@ -49,7 +49,8 @@ final class WebsiteSession
                 if(!chmod($temporary,0600)||file_put_contents($temporary,$contents,LOCK_EX)!==strlen($contents)||!rename($temporary,$path))Http::fail(503,'Site şifresi kaydedilemedi.');
             }finally{if(is_file($temporary))unlink($temporary);}
             return ['created'=>true];
-        });
+        };
+        return $this->db->pdo->inTransaction()?$write():$this->db->transaction($write);
     }
 
     private function sessionHash(int $company,string $token,string $passwordHash):string

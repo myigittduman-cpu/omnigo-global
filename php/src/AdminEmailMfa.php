@@ -21,10 +21,14 @@ final class AdminEmailMfa
     {
         [$name,$domain]=explode('@',$email,2);return mb_substr($name,0,2).'***@'.$domain;
     }
-    private function ready(): void
+    private function ready(bool $websiteSetup=false): void
     {
-        if(!$this->store->available())Http::fail(503,'İki aşamalı doğrulama henüz kullanıma hazır değil.');
+        if($websiteSetup?!$this->siteSetupAvailable():!$this->store->available())Http::fail(503,'İki aşamalı doğrulama henüz kullanıma hazır değil.');
         if(!$this->mail->ready())Http::fail(503,'Doğrulama e-postası şu anda gönderilemiyor. Lütfen daha sonra tekrar deneyin.');
+    }
+    private function siteSetupAvailable():bool
+    {
+        return empty($this->config['store_review'])&&IntegrationImportSchema::tableAvailable($this->db,'admin_mfa_challenges','token_hash');
     }
     private function budget(string $action,int $user): void
     {
@@ -42,21 +46,24 @@ final class AdminEmailMfa
     }
     public function start(array $user,string $purpose,bool $persistent=false,?int $websiteCompany=null): array
     {
-        Security::admin($user);PortalAccess::assertRole($this->config,'admin');$this->ready();
-        if(!in_array($purpose,['login','enable','disable','website'],true)||($purpose==='website')!==($websiteCompany!==null))Http::fail(400,'Doğrulama işlemi geçersiz.');
+        Security::admin($user);PortalAccess::assertRole($this->config,'admin');$this->ready($purpose==='site-setup');
+        if(!in_array($purpose,['login','enable','disable','website','site-setup'],true)||in_array($purpose,['website','site-setup'],true)!==($websiteCompany!==null))Http::fail(400,'Doğrulama işlemi geçersiz.');
         $this->budget('send',(int)$user['id']);
         return $this->db->transaction(function()use($user,$purpose,$persistent,$websiteCompany){
             $current=$this->db->one('SELECT * FROM users WHERE id=?'.$this->db->lock(),[$user['id']]);
             if(!$current||AdminMfaStore::credentialTag($current)!==AdminMfaStore::credentialTag($user)||(new Security($this->db,$this->config))->active((int)$user['id'])!==true)Http::fail(401,'Hesap bilgileri değişti. Yeniden giriş yapın.');
             $enabled=$this->store->enabled($current);
-            if(($purpose==='enable'&&$enabled)||($purpose!=='enable'&&!$enabled))Http::fail(409,'Güvenlik tercihi değişti. Sayfayı yenileyin.');
-            if(!in_array($purpose,['login','website'],true)&&!$this->db->one('SELECT token FROM sessions WHERE token=? AND user_id=? AND expires>?',[$user['token']??'',$user['id'],time()]))Http::fail(401,'Yeniden giriş yapın.');
-            $recent=$this->db->one('SELECT sent_at FROM admin_mfa_challenges WHERE user_id=? AND expires>?',[$user['id'],time()]);
+            if(($purpose==='enable'&&$enabled)||(!in_array($purpose,['enable','site-setup'],true)&&!$enabled))Http::fail(409,'Güvenlik tercihi değişti. Sayfayı yenileyin.');
+            if(!in_array($purpose,['login','website','site-setup'],true)&&!$this->db->one('SELECT token FROM sessions WHERE token=? AND user_id=? AND expires>?',[$user['token']??'',$user['id'],time()]))Http::fail(401,'Yeniden giriş yapın.');
+            $scope=$websiteCompany!==null?'website:'.$websiteCompany:($purpose==='login'?null:$user['token']);
+            $recent=$purpose==='site-setup'
+                ?$this->db->one("SELECT sent_at FROM admin_mfa_challenges WHERE user_id=? AND expires>? AND purpose='site-setup' AND session_token=?",[$user['id'],time(),$scope])
+                :$this->db->one("SELECT sent_at FROM admin_mfa_challenges WHERE user_id=? AND expires>? AND purpose<>'site-setup'",[$user['id'],time()]);
             if($recent&&(int)$recent['sent_at']>time()-60)Http::fail(429,'Yeni kod için bir dakika bekleyin.');
-            $this->store->cancelChallenges((int)$user['id']);
+            if($purpose==='site-setup')$this->db->run("DELETE FROM admin_mfa_challenges WHERE user_id=? AND purpose='site-setup' AND session_token=?",[$user['id'],$scope]);
+            else $this->store->cancelChallenges((int)$user['id']);
             $this->db->run('DELETE FROM admin_mfa_challenges WHERE expires<=?',[time()]);
             $token=bin2hex(random_bytes(32));$id=hash('sha256',$token);$code=str_pad((string)random_int(0,999999),6,'0',STR_PAD_LEFT);$expires=time()+self::TTL;
-            $scope=$websiteCompany!==null?'website:'.$websiteCompany:($purpose==='login'?null:$user['token']);
             $this->db->run('INSERT INTO admin_mfa_challenges(token_hash,user_id,purpose,code_hash,credential_tag,origin,session_token,persistent,expires,attempts,sent_at) VALUES(?,?,?,?,?,?,?,?,?,0,?)',[$id,$user['id'],$purpose,$this->codeHash($id,$code),AdminMfaStore::credentialTag($current),$this->config['origin'],$scope,$persistent?1:0,$expires,time()]);
             $this->queue($id,$current,$purpose,$code);
             return ['mfaRequired'=>true,'challenge'=>$token,'email'=>self::mask($current['email']),'expiresAt'=>$expires,'resendAt'=>time()+60];
@@ -69,13 +76,13 @@ final class AdminEmailMfa
         if(!is_bool($data['enabled']??null))Http::fail(400,'Güvenlik tercihi geçersiz.');
         return $this->start($user,$data['enabled']?'enable':'disable');
     }
-    private function challenge(array $data,?array $actor,?int $websiteCompany): array
+    private function challenge(array $data,?array $actor,?int $websiteCompany,bool $websiteSetup=false): array
     {
         $token=$data['challenge']??null;
         if(!is_string($token)||!preg_match('/^[a-f0-9]{64}$/D',$token))Http::fail(400,'Doğrulama isteği geçersiz.');
         $row=$this->db->one('SELECT * FROM admin_mfa_challenges WHERE token_hash=?',[hash('sha256',$token)]);
         $permitted=$row&&match(true){
-            $websiteCompany!==null=>$row['purpose']==='website'&&$row['session_token']==='website:'.$websiteCompany,
+            $websiteCompany!==null=>$row['purpose']===($websiteSetup?'site-setup':'website')&&$row['session_token']==='website:'.$websiteCompany,
             $actor===null=>$row['purpose']==='login',
             default=>in_array($row['purpose'],['enable','disable'],true)&&(int)$row['user_id']===(int)$actor['id']&&$row['session_token']===$actor['token'],
         };
@@ -87,8 +94,8 @@ final class AdminEmailMfa
         $enabled=$this->store->enabled($user);
         return (int)$row['expires']>time()&&(int)$row['attempts']<5&&$user['role']==='admin'&&
             hash_equals($row['credential_tag'],AdminMfaStore::credentialTag($user))&&(new Security($this->db,$this->config))->active((int)$user['id'])&&
-            ($row['purpose']==='enable'?!$enabled:$enabled)&&
-            (in_array($row['purpose'],['login','website'],true)||(bool)$this->db->one('SELECT token FROM sessions WHERE token=? AND user_id=? AND expires>?',[$row['session_token'],$user['id'],time()]));
+            ($row['purpose']==='site-setup'||($row['purpose']==='enable'?!$enabled:$enabled))&&
+            (in_array($row['purpose'],['login','website','site-setup'],true)||(bool)$this->db->one('SELECT token FROM sessions WHERE token=? AND user_id=? AND expires>?',[$row['session_token'],$user['id'],time()]));
     }
     public function resend(array $data,?array $actor=null,?int $websiteCompany=null): array
     {
@@ -103,19 +110,20 @@ final class AdminEmailMfa
             return ['resendAt'=>time()+60,'expiresAt'=>(int)$row['expires']];
         });
     }
-    public function verify(array $data,?array $actor,callable $complete,?int $websiteCompany=null): array
+    public function verify(array $data,?array $actor,callable $complete,?int $websiteCompany=null,bool $websiteSetup=false): array
     {
-        $this->ready();$row=$this->challenge($data,$actor,$websiteCompany);$this->budget('verify',(int)$row['user_id']);
+        $this->ready($websiteSetup);$row=$this->challenge($data,$actor,$websiteCompany,$websiteSetup);$this->budget('verify',(int)$row['user_id']);
         if(!is_string($data['code']??null)||!preg_match('/^\d{6}$/D',$data['code']))Http::fail(400,'E-postadaki 6 haneli kodu yazın.');
-        $result=$this->db->transaction(function()use($row,$data,$actor,$complete,$websiteCompany){
-            $user=$this->db->one('SELECT * FROM users WHERE id=?'.$this->db->lock(),[$row['user_id']]);$row=$this->challenge($data,$actor,$websiteCompany);
+        $result=$this->db->transaction(function()use($row,$data,$actor,$complete,$websiteCompany,$websiteSetup){
+            $user=$this->db->one('SELECT * FROM users WHERE id=?'.$this->db->lock(),[$row['user_id']]);$row=$this->challenge($data,$actor,$websiteCompany,$websiteSetup);
             if(!$user||!$this->valid($row,$user))return ['failure'=>'Kodun süresi veya deneme hakkı doldu. İşlemi yeniden başlatın.'];
             if(!hash_equals($row['code_hash'],$this->codeHash($row['token_hash'],$data['code']))){
                 $this->db->run('UPDATE admin_mfa_challenges SET attempts=attempts+1 WHERE token_hash=?',[$row['token_hash']]);
                 return ['failure'=>(int)$row['attempts']>=4?'Deneme hakkı doldu. İşlemi yeniden başlatın.':'Doğrulama kodu hatalı.'];
             }
             $enabled=$row['purpose']!=='disable';
-            if(!in_array($row['purpose'],['login','website'],true))$this->store->change($user,$enabled);else $this->store->cancelChallenges((int)$user['id']);
+            if($websiteSetup)$this->db->run('DELETE FROM admin_mfa_challenges WHERE token_hash=?',[$row['token_hash']]);
+            elseif(!in_array($row['purpose'],['login','website'],true))$this->store->change($user,$enabled);else $this->store->cancelChallenges((int)$user['id']);
             return $complete($user,(bool)$row['persistent'],$enabled);
         });
         // Wrong-code attempts must commit, rather than being rolled back by HttpError.
@@ -123,12 +131,13 @@ final class AdminEmailMfa
     }
     public function mailMessage(array $payload): ?array
     {
-        if(!$this->store->available())return null;
+        if(!$this->store->available()&&!$this->siteSetupAvailable())return null;
         $row=$this->db->one('SELECT * FROM admin_mfa_challenges WHERE token_hash=?',[$payload['challenge']??'']);
+        if(!$this->store->available()&&($row['purpose']??null)!=='site-setup')return null;
         $user=$row?$this->db->one('SELECT * FROM users WHERE id=?',[$row['user_id']]):null;
         if(!$row||!$user||!$this->valid($row,$user)||$payload['to']!==$user['email']||!hash_equals($row['code_hash'],$this->codeHash($row['token_hash'],$payload['code'])))return null;
-        $action=match($row['purpose']){'enable'=>'iki aşamalı doğrulamayı açma','disable'=>'iki aşamalı doğrulamayı kapatma','website'=>'web sitesi yönetimine giriş',default=>'yönetici girişi'};
-        $screen=$row['purpose']==='website'?'Omnigo site yönetimindeki':'Omnigo yönetici uygulamasındaki';
+        $action=match($row['purpose']){'enable'=>'iki aşamalı doğrulamayı açma','disable'=>'iki aşamalı doğrulamayı kapatma','website'=>'web sitesi yönetimine giriş','site-setup'=>'site şifresini oluşturma',default=>'yönetici girişi'};
+        $screen=in_array($row['purpose'],['website','site-setup'],true)?'Omnigo site yönetimindeki':'Omnigo yönetici uygulamasındaki';
         return ['subject'=>'Omnigo Global — Yönetici doğrulama kodu','body'=>"$action işlemi için doğrulama kodunuz:\n\n".$payload['code']."\n\nKod yalnızca bir kez kullanılabilir ve talep edildiği andan itibaren 10 dakika geçerlidir. Kodu yalnızca $screen doğrulama alanına yazın; kimseyle paylaşmayın.\n\nBu işlemi siz başlatmadıysanız hesabınızın şifresini değiştirin.\n\nOmnigo Global"];
     }
 }

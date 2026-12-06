@@ -22,6 +22,18 @@ final class WebsiteSessionRoutes
             $this->security->csrf($user);
             Http::json($session->provision($company,$user,Http::body(2048)),201);
         }
+        if(in_array($operation,['setup/request','setup/verify'],true)&&$method==='POST'){
+            if($session->configured($company))Http::fail(409,'Site şifresi daha önce oluşturuldu.');
+            $mfa=new AdminEmailMfa($this->db,$this->config);
+            if($operation==='setup/request'){
+                $id=filter_var(WebsiteDeploymentSettings::value('OMNIGO_WEBSITE_OPERATOR_ID','operator'),FILTER_VALIDATE_INT,['options'=>['min_range'=>1]]);
+                $operator=$id!==false?$this->db->one('SELECT * FROM users WHERE id=?',[$id]):null;
+                if(!$operator||!WebsitePortalAvailability::operatorAllowed($operator))Http::fail(503,'Site yöneticisi tanımlanmamış.');
+                Http::json($mfa->start($operator,'site-setup',false,$company));
+            }
+            $input=Http::body(2048);
+            Http::json($mfa->verify($input,null,fn(array $user)=>$session->provision($company,$user,$input),$company,true),201);
+        }
         if($operation==='login'&&$method==='POST')Http::json($session->login($company,Http::body(4096)));
         if($operation==='mfa/verify'&&$method==='POST'){
             $mfa=new AdminEmailMfa($this->db,$this->config);
