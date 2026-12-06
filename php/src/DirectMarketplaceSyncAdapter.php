@@ -119,7 +119,15 @@ final class DirectMarketplaceSyncAdapter implements ScheduledReadAdapter
             if(!CustomerSetupSelection::jobEnabled($this->db,$company,DirectMarketplaceTransfers::allJobs($this->provider)[$this->type]))throw new SyncFailure(403);
             if($this->type==='stock'){
                 $catalog=new InventoryCatalog($this->db);
-                foreach($items as $item)$catalog->ingest($company,DirectMarketplaceTransfers::LABELS[$this->provider],$item);
+                $label=DirectMarketplaceTransfers::LABELS[$this->provider];
+                foreach($items as $item){
+                    // MediaMarkt product publication is independent from the seller's active offer.
+                    // A known offer stays linked after closing so stock can still be reconciled.
+                    if($this->provider==='mediamarkt'&&($item['saleActive']??null)!==true
+                        &&!$this->db->one('SELECT 1 FROM inventory_listings WHERE company_id=? AND provider=? AND listing_key=?',
+                            [$company,$label,hash('sha256',$item['id'])]))continue;
+                    $catalog->ingest($company,$label,$item);
+                }
                 if(!isset($state['page']))$this->db->run('UPDATE inventory_catalog_jobs SET last_success=?,error=NULL WHERE company_id=? AND provider=?',[
                     $state['lastCompletedAt'],$company,$this->provider,
                 ]);

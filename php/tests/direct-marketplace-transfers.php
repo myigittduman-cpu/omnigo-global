@@ -54,7 +54,9 @@ try{
     try{$transfer->start(2,'ciceksepeti',2,$actor);throw new RuntimeException('Test kayıtları canlı aktarım kuyruğuna girmemeli.');}
     catch(HttpError $error){ensure($error->getCode()===409,'Test ortamı ayrımı korunmalı.');}
     $requests=[];
-    $reader=new DirectMarketplaceReadClient(function(string $url,array $headers,int $deadline,?string $body)use(&$requests): array{
+    $mediaOfferActive=true;
+    $mediaDraftActive=false;
+    $reader=new DirectMarketplaceReadClient(function(string $url,array $headers,int $deadline,?string $body)use(&$requests,&$mediaOfferActive,&$mediaDraftActive): array{
         $path=parse_url($url,PHP_URL_PATH);
         parse_str(parse_url($url,PHP_URL_QUERY)??'',$query);
         $requests[]=[$path,$query];
@@ -115,7 +117,10 @@ try{
             ensure($query['page_token']==='media-next','Mirakl iade sayfaları kaynak imleciyle ilerlemeli.');
             return ['data'=>[]];
         }
-        if($path==='/api/offers')return ['total_count'=>1,'offers'=>[['offer_id'=>99,'shop_sku'=>'MM-SKU','product_title'=>'MediaMarkt ürün','quantity'=>7,'active'=>true]]];
+        if($path==='/api/offers')return ['total_count'=>2,'offers'=>[
+            ['offer_id'=>99,'shop_sku'=>'MM-SKU','product_title'=>'MediaMarkt ürün','quantity'=>$mediaOfferActive?7:0,'active'=>$mediaOfferActive],
+            ['offer_id'=>100,'shop_sku'=>'MM-DRAFT','product_title'=>'MediaMarkt ikinci ürün','quantity'=>$mediaDraftActive?3:0,'active'=>$mediaDraftActive],
+        ]];
         ensure($path==='/api/orders','Beklenmeyen pazaryeri isteği.');
         return ['total_count'=>1,'orders'=>[['order_id'=>'M-1','created_date'=>'2026-11-30T10:00:00Z','order_state'=>'SHIPPED','currency_iso_code'=>'TRY','total_price'=>30,
             'order_lines'=>[['order_line_id'=>'M-line','offer_sku'=>'MM-SKU','product_title'=>'MediaMarkt ürün','quantity'=>2]]]]];
@@ -142,6 +147,7 @@ try{
         ensure(count($cards)===1&&$cards[0]['listedOn']===[$label],'Pazaryeri filtresi ve stok kartı rozeti aynı doğrulanmış ilanı kullanmalı.');
         ensure($inventory->listing(2,$sku,filter:'all',provider:$label)['items']===[],'Pazaryeri rozeti farklı mağazada görünmemeli.');
     }
+    ensure($inventory->listing(1,'MM-DRAFT',filter:'all')['items']===[],'İlk kez görülen satışa kapalı MediaMarkt teklifi kart açmamalı.');
     ensure($transfer->status(1,'ciceksepeti')['orders']['lastSuccessAt']!==null,'Başarılı aktarımın durumu okunabilmeli.');
     ensure(count($db->all("SELECT preference_key FROM application_preferences WHERE preference_key LIKE 'direct_sync:1:%'"))===6,'Kuyruk ilerlemesi MySQL kayıt türleri enum alanına bağlı olmamalı.');
     $run('ciceksepeti','productQuestions');
@@ -213,6 +219,13 @@ try{
     ensure($orders['total']===1&&$orders['items'][0]['externalId']==='M-1','MediaMarkt sipariş ekranında filtrelenebilmeli.');
     $stock=(new InventoryRead($db))->listing(1,filter:'stocked',provider:'MediaMarkt Türkiye');
     ensure($stock['total']===1&&in_array('MediaMarkt Türkiye',$stock['providers'],true),'MediaMarkt güncel stok görünümünde filtrelenebilmeli.');
+    $mediaOfferActive=false;
+    $mediaDraftActive=true;
+    $run('mediamarkt','stock');
+    $savedOffer=$inventory->listing(1,'MM-SKU',filter:'all')['items'][0]['marketplaceStocks'][0];
+    ensure($savedOffer['saleActive']===false&&$savedOffer['quantity']===0,'Daha önce açılan teklif kapanınca mevcut kart güncellenmeli.');
+    $activated=$inventory->listing(1,'MM-DRAFT',filter:'stocked',provider:'MediaMarkt Türkiye')['items'];
+    ensure(count($activated)===1&&$activated[0]['marketplaceQuantity']===3,'Satışa açılan teklif bir sonraki başarılı taramada otomatik gelmeli.');
     ensure(!$db->all('SELECT id FROM recent_orders WHERE company_id=2'),'Siparişler başka mağazaya taşınmamalı.');
     $settings->changeVisibilityOrConnection(1,'mediamarkt',['action'=>'disconnect','version'=>2],$actor);
     ensure($transfer->status(1,'mediamarkt')['stock']['state']==='idle','Bağlantı kalkınca yalnız o pazaryerinin kuyruğu durmalı.');
