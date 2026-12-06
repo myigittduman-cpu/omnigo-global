@@ -98,10 +98,17 @@ final class DirectMarketplaceHealth
             if($requests['status']==='ready')$requests['status']='probe';
             $requests['message']='Sipariş iptalleri okunur. Amazon iade talepleri bu okumaya dahil değildir.';
         }
+        $payouts=$stages['finance']??['status'=>'manual'];
+        if(isset($stages['finance'])){
+            if($transfer['provider']==='amazontr'&&$payouts['status']==='ready')$payouts['status']='probe';
+            $payouts['message']=$payouts['error']??($transfer['provider']==='amazontr'
+                ?'Amazon Türkiye finans hareketleri okunur. Banka tahsilatı ayrıca doğrulanır.'
+                :'MediaMarkt finans dönemleri okunur. Banka tahsilatı ayrıca doğrulanır.');
+        }
         return [
             'catalog'=>$transfer['stock'],
             'questions'=>$questions,
-            'payouts'=>['status'=>'manual'],
+            'payouts'=>$payouts,
             'requests'=>$requests,
         ];
     }

@@ -39,7 +39,7 @@ try{
         $transfer->start(1,$provider,2,$actor);
     }
     $jobs=array_column($db->all('SELECT provider FROM jobs WHERE company_id=1'),'provider');
-    ensure(count($jobs)===13&&count(array_unique($jobs))===13,'Her uygun okuma görevi yalnız bir kez sıraya girmeli.');
+    ensure(count($jobs)===15&&count(array_unique($jobs))===15,'Her uygun okuma görevi yalnız bir kez sıraya girmeli.');
     $cancel=\Omnigo\DirectMarketplaceServicePage::parse('amazontr','requests',['orders'=>[[
         'orderId'=>'100-1234567-1234567','salesChannel'=>['marketplaceId'=>DirectMarketplaceReadClient::AMAZON_TURKEY],
         'orderItems'=>[
@@ -50,6 +50,21 @@ try{
     ]]],0);
     ensure(array_column($cancel['items'],'status')===['requested','executed'],'Amazon yalnız kaynakta bulunan iptal kayıtlarını alır.');
     ensure(array_column($cancel['items'],'kind')===['cancellation','cancellation'],'Amazon iptali iade kaydına dönüştürülmemeli.');
+    $amazonMovement=['transactionId'=>'finance-1','postedDate'=>'2026-12-06T10:00:00Z','transactionStatus'=>'RELEASED',
+        'sellingPartnerMetadata'=>['marketplaceId'=>DirectMarketplaceReadClient::AMAZON_TURKEY],
+        'totalAmount'=>['currencyCode'=>'TRY','currencyAmount'=>'-10.35']];
+    $amazonFinance=\Omnigo\DirectMarketplaceFinance::page('amazontr',['payload'=>['transactions'=>[$amazonMovement]]],[]);
+    ensure($amazonFinance['items'][0]['netCents']===-1035&&$amazonFinance['items'][0]['expectedDate']==='',
+        'Amazon finans hareketi işaretli kuruş olarak alınır, ödeme tarihi varsayılmaz.');
+    $mirakl=['id'=>'bill-1','shop_id'=>42,'currency_iso_code'=>'TRY','date_created'=>'2026-12-06T10:00:00Z',
+        'amount_transferred_to_seller'=>'60.10','pay_out'=>['state'=>'PAID','transaction_date'=>'2026-12-06T11:00:00Z']];
+    $mediaFinance=\Omnigo\DirectMarketplaceFinance::page('mediamarkt',['data'=>[$mirakl]],$config['mediamarkt']);
+    ensure($mediaFinance['items'][0]['netCents']===6010&&$mediaFinance['items'][0]['state']==='sent',
+        'MediaMarkt ödeme bildirimi tutarı banka tahsilatına çevrilmez.');
+    try{
+        \Omnigo\DirectMarketplaceFinance::page('mediamarkt',['data'=>[[...$mirakl,'shop_id'=>43]]],$config['mediamarkt']);
+        throw new RuntimeException('Başka mağaza finans verisi reddedilmeli.');
+    }catch(\Omnigo\SyncFailure $error){ensure($error->httpStatus===403,'Başka mağaza finans verisi reddedilmeli.');}
     $settings->saveStore(2,'ciceksepeti',['action'=>'add','storeName'=>'Test B','version'=>0],$actor);
     $sandbox=$settings->saveAndSchedule(2,'ciceksepeti',array_replace($config['ciceksepeti'],['environment'=>'sandbox'])+['version'=>1],$actor);
     ensure($sandbox['configured']&&$sandbox['transfer']['orders']['state']==='idle','Test anahtarı kaydedilirken canlı okuma başlamamalı.');
@@ -228,7 +243,7 @@ try{
     ensure($cards['Çiçeksepeti']['services']['questions']['status']==='ready','Sorular ancak her iki okuma tamamlandığında sağlıklı görünmeli.');
     ensure($cards['Amazon Türkiye']['services']['questions']['status']==='seller_panel','Amazon gelen mesajlar için Satıcı Merkezi kapsamı göstermeli.');
     ensure($cards['Amazon Türkiye']['services']['requests']['status']!=='ready','Amazon iptal okuması iade aktarımını doğrulamamalı.');
-    ensure($cards['MediaMarkt Türkiye']['services']['payouts']['status']==='manual','API sonucu olmadan hakediş teyidi gösterilmemeli.');
+    ensure($cards['MediaMarkt Türkiye']['services']['payouts']['status']==='waiting','API sonucu olmadan hakediş teyidi gösterilmemeli.');
     $settings->changeVisibilityOrConnection(1,'ciceksepeti',['action'=>'hide','version'=>2],$actor);
     ensure(!in_array('Çiçeksepeti',array_column($health->cards(1,'Test A'),'channel'),true),'Gizlenen bağlantı kartı görünmemeli.');
     ensure(!in_array('ciceksepeti',array_column(Omnigo\InboxQuestionFilters::directSources($db,1,$store),'key'),true),

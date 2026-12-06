@@ -18,7 +18,7 @@ $queue = new \Omnigo\SyncQueue($db,['Trendyol'=>new \Omnigo\TrendyolSyncAdapter(
 
 $end = time()+45;
 try {
-    \Omnigo\DirectMarketplaceTransfers::scheduleAmazonCancellations($db);
+    \Omnigo\DirectMarketplaceTransfers::scheduleNewReadJobs($db);
     $directJobs=\Omnigo\DirectMarketplaceTransfers::jobNames();
     if($db->one('SELECT id FROM jobs WHERE next_run<=? AND provider IN ('.implode(',',array_fill(0,count($directJobs),'?')).') LIMIT 1',[time(),...$directJobs])){
         try{

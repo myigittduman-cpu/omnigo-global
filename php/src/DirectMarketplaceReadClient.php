@@ -51,6 +51,13 @@ final class DirectMarketplaceReadClient
     public function service(string $provider,string $type,array $config,int $from,int $through,int $page,?string $cursor,int $deadline):array
     {
         return match($provider.':'.$type){
+            'amazontr:finance'=>$this->amazon('/finances/2024-06-19/transactions',[
+                'marketplaceId'=>self::AMAZON_TURKEY,'postedAfter'=>gmdate('Y-m-d\TH:i:s\Z',$from),
+                'postedBefore'=>gmdate('Y-m-d\TH:i:s\Z',$through),'nextToken'=>$cursor,
+            ],$config,$deadline),
+            'mediamarkt:finance'=>$this->mirakl('/api/seller-billing-cycles',[
+                'start_date'=>gmdate('Y-m-d\TH:i:s\Z',$from),'limit'=>100,'page_token'=>$cursor,
+            ],$config,$deadline),
             'amazontr:requests'=>$this->amazon('/orders/2026-01-01/orders',[
                 'marketplaceIds'=>self::AMAZON_TURKEY,'lastUpdatedAfter'=>gmdate('c',$from),
                 'lastUpdatedBefore'=>gmdate('c',$through),'maxResultsPerPage'=>self::PAGE_SIZE,

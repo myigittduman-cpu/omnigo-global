@@ -17,9 +17,9 @@ final class DirectMarketplaceTransfers
     public static function serviceJobs(string $provider):array
     {
         return match($provider){
-            'amazontr'=>['requests'=>'Amazon Türkiye İptal Talepleri'],
+            'amazontr'=>['requests'=>'Amazon Türkiye İptal Talepleri','finance'=>'Amazon Türkiye Finans Hareketleri'],
             'ciceksepeti'=>['productQuestions'=>'Çiçeksepeti Ürün Soruları','orderQuestions'=>'Çiçeksepeti Sipariş Soruları','requests'=>'Çiçeksepeti İade Talepleri','reconciliation'=>'Çiçeksepeti Sipariş Mutabakatı'],
-            'mediamarkt'=>['requests'=>'MediaMarkt Türkiye İade Talepleri','reconciliation'=>'MediaMarkt Türkiye Sipariş Mutabakatı'],
+            'mediamarkt'=>['requests'=>'MediaMarkt Türkiye İade Talepleri','reconciliation'=>'MediaMarkt Türkiye Sipariş Mutabakatı','finance'=>'MediaMarkt Türkiye Finans Dönemleri'],
             default=>[],
         };
     }
@@ -31,7 +31,7 @@ final class DirectMarketplaceTransfers
 
     public static function scope(string $type):string
     {
-        return match($type){'stock'=>'inventory','requests'=>'returns','productQuestions','orderQuestions'=>'inbox',default=>'orders'};
+        return match($type){'stock'=>'inventory','requests'=>'returns','finance'=>'payments','productQuestions','orderQuestions'=>'inbox',default=>'orders'};
     }
 
     public static function jobNames(): array
@@ -48,13 +48,18 @@ final class DirectMarketplaceTransfers
         return $result;
     }
 
-    public static function scheduleAmazonCancellations(Database $db): void
+    public static function scheduleNewReadJobs(Database $db): void
     {
-        $job=self::serviceJobs('amazontr')['requests'];
-        foreach($db->all('SELECT j.company_id FROM jobs j LEFT JOIN jobs a ON a.company_id=j.company_id AND a.provider=? WHERE j.provider=? AND a.id IS NULL',
-            [$job,self::jobs('amazontr')['orders']]) as $row){
-            $company=(int)$row['company_id'];
-            if(CustomerSetupSelection::jobEnabled($db,$company,$job))(new SyncQueue($db))->enqueue($company,$job);
+        $queue=new SyncQueue($db);
+        foreach(['amazontr'=>['requests','finance'],'mediamarkt'=>['finance']] as $provider=>$types){
+            foreach($types as $type){
+                $job=self::serviceJobs($provider)[$type];
+                foreach($db->all('SELECT j.company_id FROM jobs j LEFT JOIN jobs a ON a.company_id=j.company_id AND a.provider=? WHERE j.provider=? AND a.id IS NULL',
+                    [$job,self::jobs($provider)['orders']]) as $row){
+                    $company=(int)$row['company_id'];
+                    if(CustomerSetupSelection::jobEnabled($db,$company,$job))$queue->enqueue($company,$job);
+                }
+            }
         }
     }
 

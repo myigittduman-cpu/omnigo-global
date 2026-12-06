@@ -57,20 +57,36 @@ final class PortalSecurityScan
 
     private function transport(string $portal, string $origin): array
     {
-        $context = stream_context_create([
-            'http'=>['method'=>'HEAD','timeout'=>3,'follow_location'=>0],
-            'ssl'=>['verify_peer'=>true,'verify_peer_name'=>true],
-        ]);
-        $headers = @get_headers($origin.'/',true,$context);
-        if (!is_array($headers) || !preg_match('~^HTTP/\S+ 200\b~',(string)($headers[0] ?? ''))) {
-            return $this->check($portal.' · HTTPS','warning','HTTPS yanıtı doğrulanamadı.');
+        if(!function_exists('curl_init')||!($handle=curl_init($origin.'/'))){
+            return $this->check($portal.' · HTTPS','warning','Sunucu HTTPS denetimi başlatılamadı.');
         }
-        $headers = array_change_key_case($headers,CASE_LOWER);
-        $hsts = $headers['strict-transport-security'] ?? '';
+        $headers=[];
+        curl_setopt_array($handle,[
+            CURLOPT_NOBODY=>true,CURLOPT_FOLLOWLOCATION=>false,CURLOPT_PROTOCOLS=>CURLPROTO_HTTPS,
+            CURLOPT_SSL_VERIFYPEER=>true,CURLOPT_SSL_VERIFYHOST=>2,CURLOPT_CONNECTTIMEOUT=>3,CURLOPT_TIMEOUT=>5,
+            CURLOPT_HEADERFUNCTION=>static function($handle,string $line)use(&$headers):int{
+                if(str_starts_with($line,'HTTP/'))$headers=[];
+                elseif(str_contains($line,':')){
+                    [$key,$value]=explode(':',$line,2);
+                    $headers[strtolower($key)][]=trim($value);
+                }
+                return strlen($line);
+            },
+        ]);
+        try{
+            $connected=curl_exec($handle)!==false;
+            $status=(int)curl_getinfo($handle,CURLINFO_RESPONSE_CODE);
+        }finally{curl_close($handle);}
+        if(!$connected||!in_array($status,[200,401,403],true)){
+            return $this->check($portal.' · HTTPS','warning',$connected
+                ?'Başlıklar kontrol edilemedi (HTTP '.$status.').'
+                :'Sunucudan doğrulanmış HTTPS bağlantısı kurulamadı.');
+        }
+        $hsts = $headers['strict-transport-security'] ?? [];
         $missing = [];
-        if (!is_string($hsts) || !preg_match('/^\s*max-age=(\d+)\s*(?:;|$)/i',$hsts,$match) || (int)$match[1]<31536000) $missing[] = 'HSTS';
+        if (count($hsts)!==1 || !preg_match('/^\s*max-age=(\d+)\s*(?:;|$)/i',$hsts[0],$match) || (int)$match[1]<31536000) $missing[] = 'HSTS';
         if (empty($headers['content-security-policy'])) $missing[] = 'İçerik Güvenlik Politikası';
-        if (($headers['x-content-type-options'] ?? '') !== 'nosniff') $missing[] = 'İçerik türü koruması';
+        if (!in_array('nosniff',$headers['x-content-type-options']??[],true)) $missing[] = 'İçerik türü koruması';
         return $this->check($portal.' · HTTPS',$missing?'warning':'healthy',$missing
             ?'İncelenecek başlıklar: '.implode(', ',$missing).'.'
             :'HTTPS, HSTS, içerik güvenlik politikası ve içerik türü başlıkları doğrulandı.');

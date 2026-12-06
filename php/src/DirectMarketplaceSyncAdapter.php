@@ -38,6 +38,9 @@ final class DirectMarketplaceSyncAdapter implements ScheduledReadAdapter
             unset($state['referenceStartedAt'],$state['referenceDraft'],$state['from'],$state['through'],
                 $state['page'],$state['cursor'],$state['fingerprint']);
         }
+        if($this->type==='finance'&&isset($state['financeStartedAt'])&&time()-$state['financeStartedAt']>21600){
+            unset($state['financeStartedAt'],$state['draft'],$state['from'],$state['through'],$state['page'],$state['cursor'],$state['fingerprint']);
+        }
         $client=$this->client??new DirectMarketplaceReadClient();
         $page=(int)($state['page']??0);
         $cursor=$state['cursor']??null;
@@ -80,9 +83,10 @@ final class DirectMarketplaceSyncAdapter implements ScheduledReadAdapter
             }
         }else{
             $state['through']??=$this->provider==='amazontr'?time()-180:time();
-            $state['from']??=$state['through']-28*86400;
+            $state['from']??=$state['through']-($this->type==='finance'?90:28)*86400;
             $raw=$client->service($this->provider,$this->type,$config,$state['from'],$state['through'],$page,$cursor,$deadline);
-            $batch=DirectMarketplaceServicePage::parse($this->provider,$this->type,$raw,$page);
+            $batch=$this->type==='finance'?DirectMarketplaceFinance::page($this->provider,$raw,$config)
+                :DirectMarketplaceServicePage::parse($this->provider,$this->type,$raw,$page);
             $next=$batch['next'];
             if($this->type==='requests'){
                 $state['draft']=array_replace($state['draft']??[],array_column($batch['items'],null,'id'));
@@ -91,6 +95,18 @@ final class DirectMarketplaceSyncAdapter implements ScheduledReadAdapter
                     $state['requests']=['items'=>array_values($state['draft']),'from'=>gmdate('c',$state['from']),'through'=>gmdate('c',$state['through'])];
                     unset($state['draft']);
                     if($this->provider==='amazontr')$this->delay=3600;
+                }
+            }
+            if($this->type==='finance'){
+                $state['financeStartedAt']??=time();
+                $entries=array_column($batch['items'],null,'key');
+                if(array_intersect_key($state['draft']??[],$entries))throw new SyncFailure(422);
+                $state['draft']=($state['draft']??[])+$entries;
+                if(count($state['draft'])>10000)throw new SyncFailure(422);
+                if($next===null){
+                    $state['finance']=['items'=>array_values($state['draft'])];
+                    unset($state['draft'],$state['financeStartedAt']);
+                    $this->delay=3600;
                 }
             }
         }

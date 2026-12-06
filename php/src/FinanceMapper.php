@@ -67,4 +67,21 @@ final class FinanceMapper
         $payout=$raw['pay_out']??null;if(!is_array($payout)||!is_string($payout['state']??null))throw new SyncFailure(422);
         return ['key'=>hash('sha256',$raw['id']),'transactionDate'=>self::date($raw['date_created']??null),'expectedDate'=>self::date($payout['transaction_date']??null,true),'netCents'=>self::cents($raw['amount_transferred_to_seller']??null),'state'=>$payout['state']==='PAID'?'sent':'pending'];
     }
+
+    public static function amazonTransaction(array $raw): array
+    {
+        $id=$raw['transactionId']??null;
+        $amount=$raw['totalAmount']??null;
+        $marketplace=$raw['sellingPartnerMetadata']['marketplaceId']??null;
+        if($marketplace!==null&&$marketplace!==DirectMarketplaceReadClient::AMAZON_TURKEY)throw new SyncFailure(422);
+        if(!is_string($id)||$id===''||strlen($id)>180||!is_array($amount)||($amount['currencyCode']??null)!=='TRY')throw new SyncFailure(422);
+        $state=match($raw['transactionStatus']??''){
+            'RELEASED','DEFERRED_RELEASED'=>'released',
+            'DEFERRED'=>'deferred',
+            default=>'recorded',
+        };
+        $date=self::date($raw['postedDate']??null);
+        return ['key'=>hash('sha256',$id),'transactionDate'=>$date,'expectedDate'=>'',
+            'netCents'=>self::cents($amount['currencyAmount']??null),'state'=>$state];
+    }
 }

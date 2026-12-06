@@ -82,7 +82,10 @@ final class PaymentCalendar
                 $marketplacePaidOrders=['checkedAt'=>$published['checkedAt'],'items'=>array_values($orders)];
             }
         }
-        $marketplaceFinancials=MarketplaceFinanceRead::report($this->db,$company,$allowed,$channel,$from,$to);
+        $marketplaceFinancials=[
+            ...MarketplaceFinanceRead::report($this->db,$company,$allowed,$channel,$from,$to),
+            ...DirectMarketplaceFinance::report($this->db,$company,$allowed,$channel,$from,$to),
+        ];
         // Keep empty compatibility fields for older clients; imported records stay in storage.
         return [...compact('from','to','channel','summary','items','undatedItems','undatedCents','legacyItems','earningsItems','missingPaymentChannels'),
             ...($forecast===null?[]:['upcoming'=>$forecast]), ...($periodView?['periodView'=>true]:[]),
