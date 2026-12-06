@@ -1,7 +1,7 @@
 <?php
 declare(strict_types=1);
 require dirname(__DIR__).'/bootstrap.php';
-use Omnigo\{Database,ShipmentSchema,DeliveryCipher,StreamingBackup,BackupVerification,BackupRestore,BackupFiles,BackupStream};
+use Omnigo\{Database,ShipmentSchema,DeliveryCipher,StreamingBackup,BackupVerification,BackupRestore,BackupFiles,BackupStream,SystemHealth,SystemHealthActions};
 function check(bool $ok,string $message): void { if (!$ok) throw new RuntimeException($message); }
 function rejects(callable $fn): void { try { $fn(); } catch (Throwable) { return; } throw new RuntimeException('İşlem reddedilmeliydi.'); }
 function fresh(string $file): Database { $db=new Database(['dsn'=>'sqlite:'.$file]); $db->pdo->exec(file_get_contents(__DIR__.'/schema.sqlite.sql')); ShipmentSchema::install($db); return $db; }
@@ -12,6 +12,15 @@ try {
     $db->run("INSERT INTO users VALUES(1,'backup@example.test','Test','fake','admin',NULL)");
     $db->run("INSERT INTO sessions VALUES('old',1,'csrf',9999999999)");
     $db->run("INSERT INTO jobs(company_id,provider,state,next_run) VALUES(1,'n11','running',0)");
+    $maintenance=new SystemHealthActions($folder);
+    $health=new SystemHealth($db,$folder);
+    $maintenance->enqueue('backup');
+    $maintenance->enqueue('restore');
+    $maintenance->runPending($health,$db);
+    $jobs=$maintenance->status()['jobs'];
+    check($jobs['backup']['state']==='done'&&$jobs['restore']['state']==='done','Arka plan yedekleme ve arşiv doğrulaması tamamlanmadı.');
+    check(!is_file($folder.'/restore-drill-result.json'),'Arşiv doğrulaması geri yükleme provası olarak kaydedildi.');
+    unset($health);
     $db->transaction(function() use($db) { for ($i=0;$i<1100;$i++) $db->run("INSERT INTO records(company_id,kind,payload,version,updated) VALUES(1,'sales',?,1,'2026-10-11')",[json_encode(['note'=>bin2hex(random_bytes(12288))])]); });
     $fileKey=bin2hex(random_bytes(24)); $relative='shipment-documents/'.$fileKey.'.bin'; mkdir($folder.'/shipment-documents',0700);
     $document=random_bytes(1500000); file_put_contents($folder.'/'.$relative,$document);

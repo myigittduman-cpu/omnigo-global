@@ -29,7 +29,7 @@ try{
     $check($job['state']==='queued'&&$actions->enqueue('disk')===$job,'İşlem kuyruğu yinelendi.');
     $actions->enqueue('restore');
     $actions->enqueue('transfers');
-    $actions->runPending($health);
+    $actions->runPending($health,$db);
     $jobs=$actions->status()['jobs'];
     $check($jobs['disk']['state']==='done'&&str_contains($jobs['disk']['message'],'GB'),'Disk işlemi sonucu kaydedilmedi.');
     $check($jobs['transfers']['state']==='done'&&str_contains($jobs['transfers']['message'],'2 hatalı'),'Aktarım denetimi sonucu eksik.');

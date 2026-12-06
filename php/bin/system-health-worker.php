@@ -8,7 +8,7 @@ try{
     $config=require(getenv('OMNIGO_CONFIG')?:$root.'/config.php');
     if(is_file($root.'/mail.config.php'))$config['mail']=require $root.'/mail.config.php';
     $db=new Omnigo\Database($config['database']);$health=new Omnigo\SystemHealth($db,$storage);
-    (new Omnigo\SystemHealthActions($storage))->runPending($health);
+    (new Omnigo\SystemHealthActions($storage))->runPending($health,$db);
     $report=$health->run();
     (new Omnigo\SystemHealthAlerts($db,new Omnigo\MailQueue($db,$config),$storage))->scan($report);
     echo 'Bakım denetimi tamamlandı; '.$report['alerts']." alan incelenmeli.\n";

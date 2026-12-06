@@ -33,7 +33,7 @@ final class SystemHealthActions
     }
 
     /** The CLI caller must hold the system health worker lock. */
-    public function runPending(SystemHealth $health):void
+    public function runPending(SystemHealth $health,Database $db):void
     {
         if(PHP_SAPI!=='cli')throw new \LogicException('Bakım işlemleri yalnız komut satırında çalıştırılır.');
         $queued=$this->change(static function(array &$jobs):array{
@@ -51,7 +51,7 @@ final class SystemHealthActions
             $this->change(static function(array &$jobs)use($id):void{$jobs[$id]['state']='running';});
             try{
                 $message=match($id){
-                    'backup'=>$this->backup(),
+                    'backup'=>$this->backup($db),
                     'restore'=>$this->verifyBackup(),
                     default=>$this->scan($health,$id),
                 };
@@ -74,17 +74,10 @@ final class SystemHealthActions
         throw new \RuntimeException('Bakım kontrolü bulunamadı.');
     }
 
-    private function backup():string
+    private function backup(Database $db):string
     {
-        $previous=$this->read('backup-status.json')['file']??null;
-        $null=PHP_OS_FAMILY==='Windows'?'NUL':'/dev/null';
-        $process=proc_open([PHP_BINARY,dirname(__DIR__).'/bin/backup.php'],[
-            ['file',$null,'r'],['file',$null,'w'],['file',$null,'w'],
-        ],$pipes,dirname(__DIR__));
-        if(!is_resource($process)||proc_close($process)!==0)throw new \RuntimeException('Yedekleme çalışmadı.');
-        $status=$this->read('backup-status.json');
-        if(($status['state']??null)!=='verified'||empty($status['file'])||$status['file']===$previous)
-            throw new \RuntimeException('Yeni yedek doğrulanamadı.');
+        if(!SystemBackupJob::run($this->storage,static fn():Database=>$db))
+            throw new \RuntimeException('Yedekleme zaten çalışıyor.');
         return 'Yeni şifreli yedek oluşturuldu ve doğrulandı.';
     }
 
