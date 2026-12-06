@@ -11,6 +11,11 @@ foreach([1,4] as $id)$check(!WebsiteAccess::available($db,$id),'Korunan mağazan
 $projects=new WebsiteProjects($db);$draft=$projects->create(2,$actor);$key=$draft['key'];$check($draft['site']['brand']===''&&$draft['site']['catalog']===[]&&$draft['site']['shop']['contact']['email']==='','Boş taslağa müşteri verisi eklendi.');
 $fails(fn()=>$projects->row(3,$key),404);$fails(fn()=>$projects->publicData($key),404);$site=$draft['site'];$site['brand']='Yeni marka';$site['heroTitle']='Özgün site';
 $product=str_repeat('a',64);$site['catalog']=[['key'=>$product,'title'=>'Bağımsız ürün','sku'=>'WEB-1','priceCents'=>123456,'imageKey'=>null,'description'=>'Özellikler','categoryId'=>'']];
+$large=$site;
+$large['catalog']=array_map(static fn($i)=>['key'=>hash('sha256',(string)$i),'title'=>'Ürün '.$i,'sku'=>'WEB-'.$i,'priceCents'=>100],range(1,221));
+$check(count(WebsiteModel::validate($large)['catalog'])===221,'Tam katalog kapasitesi doğrulanamadı.');
+$large['catalog']=array_merge($large['catalog'],$large['catalog']);
+$fails(fn()=>WebsiteModel::validate($large),400);
 $site['shop']['pages']=[['id'=>'about','title'=>'Hakkımızda','kind'=>'about','body'=>'Kendi içeriğimiz','imageKey'=>null,'galleryKeys'=>[]]];$site['navigation']=[['label'=>'Hakkımızda','kind'=>'page','target'=>'about']];
 $saved=$projects->save(2,$key,['version'=>1,'site'=>$site],$actor);$check($saved['version']===2,'Sürüm artmadı.');$fails(fn()=>$projects->save(2,$key,['version'=>1,'site'=>$site],$actor),409);
 $formatted=$site;$formatted['richText']=['heroTitle'=>[['align'=>'center','list'=>'none','indent'=>0,'runs'=>[['text'=>$site['heroTitle'],'font'=>'Georgia','size'=>32,'bold'=>true,'color'=>'#D7B873']]]]];

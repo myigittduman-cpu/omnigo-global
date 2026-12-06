@@ -4,6 +4,7 @@ namespace Omnigo;
 
 final class WebsiteModel
 {
+    public const CATALOG_LIMIT=250;
     public static function blank():array
     {
         $site=StorefrontDesign::defaults('');foreach(['tagline','heroTitle','heroText','categoryLabels'] as $k)$site[$k]='';
@@ -18,7 +19,7 @@ final class WebsiteModel
     public static function validate(mixed $input):array
     {
         if(is_object($input))$input=get_object_vars($input);if(!is_array($input))Http::fail(400,'Site taslağını kontrol edin.');
-        $catalog=$input['catalog']??[];if(!is_array($catalog)||!array_is_list($catalog)||count($catalog)>100)Http::fail(400,'Bir siteye en fazla 100 ürün ekleyebilirsiniz.');
+        $catalog=$input['catalog']??[];if(!is_array($catalog)||!array_is_list($catalog)||count($catalog)>self::CATALOG_LIMIT)Http::fail(400,'Bir siteye en fazla '.self::CATALOG_LIMIT.' ürün ekleyebilirsiniz.');
         $items=[];$seen=[];foreach($catalog as $p){$p=(array)$p;$key=$p['key']??'';if(!is_string($key)||!preg_match('/^[a-f0-9]{64}$/D',$key)||isset($seen[$key]))Http::fail(400,'Site ürün kimliğini kontrol edin.');$seen[$key]=true;
             $price=$p['priceCents']??0;if(!is_int($price)||$price<0||$price>999999999)Http::fail(400,'Ürün fiyatını kontrol edin.');
             $items[]=['key'=>$key,'title'=>self::text($p['title']??'',180),'sku'=>self::text($p['sku']??'',80),'priceCents'=>$price,'imageKey'=>StorefrontShopDesign::asset($p['imageKey']??null),'description'=>self::text($p['description']??'',3000),'specifications'=>self::text($p['specifications']??'',3000),'categoryId'=>self::text($p['categoryId']??'',40)];
@@ -26,7 +27,7 @@ final class WebsiteModel
         $input['products']=array_map(static fn($p)=>['key'=>$p['key'],'priceCents'=>max(1,$p['priceCents']),'imageKey'=>$p['imageKey']],$items);
         $brand=self::text($input['brand']??'',100);$title=self::text($input['heroTitle']??'',120);$input['brand']=$brand?:'Yeni site';$input['heroTitle']=$title?:'Yeni site';
         $sections=$input['sections']??[];if(!is_array($sections)||!array_is_list($sections)||array_filter($sections,static fn($s)=>!is_string($s))||count($sections)!==count(array_unique($sections))||array_diff($sections,StorefrontDesign::SECTIONS))Http::fail(400,'Site bölümlerini kontrol edin.');
-        $input['sections']=array_values(array_unique([...$sections,'products']));$site=StorefrontDesign::validate($input);$site['sections']=$sections;$site['brand']=$brand;$site['heroTitle']=$title;$site['catalog']=$items;
+        $input['sections']=array_values(array_unique([...$sections,'products']));$site=StorefrontDesign::validate($input,self::CATALOG_LIMIT);$site['sections']=$sections;$site['brand']=$brand;$site['heroTitle']=$title;$site['catalog']=$items;
         $site['shop']['layout']='showcase';$site['shop']['features']['account']=false;$site['shop']['footer']['newsletter']=false;
         foreach($items as $p)if($p['categoryId']!==''&&!in_array($p['categoryId'],array_column($site['shop']['categories'],'id'),true))Http::fail(400,'Ürünün kategorisini kontrol edin.');
         $rows=$input['navigation']??[];if(!is_array($rows)||!array_is_list($rows)||count($rows)>24)Http::fail(400,'En fazla 24 menü bağlantısı ekleyebilirsiniz.');$site['navigation']=[];

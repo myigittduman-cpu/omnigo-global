@@ -61,7 +61,7 @@ final class StorefrontShopDesign
     {
         $ids=array_column($rows,'id');if(count($ids)!==count(array_unique($ids)))Http::fail(400,'Vitrin satırları yinelenemez.');
     }
-    public static function validate(mixed $input,array $selected):array
+    public static function validate(mixed $input,array $selected,int $productLimit=100):array
     {
         $v=self::object($input??[]);$s=self::defaults();$keys=array_column($selected,'key');
         $s['layout']=self::choice($v['layout']??'classic',['classic','showcase']);$s['headingStyle']=self::choice($v['headingStyle']??'interface',['interface','editorial']);
@@ -84,7 +84,7 @@ final class StorefrontShopDesign
         foreach(self::rows($v['pages']??[],16) as $row)$s['pages'][]=['id'=>self::id($row['id']??null),'title'=>self::text($row,'title',100),'kind'=>self::choice($row['kind']??'custom',['custom','about','showroom','contact','privacy','terms','returns','cookies','membership','consent']),'body'=>self::text($row,'body',6000),'imageKey'=>self::asset($row['imageKey']??null),'galleryKeys'=>self::assets($row['galleryKeys']??[])];
         self::unique($s['pages']);
         $catIds=array_column($s['categories'],'id');$brandIds=array_column($s['brands'],'id');$pageIds=array_column($s['pages'],'id');
-        foreach(self::rows($v['products']??[],100) as $row){
+        foreach(self::rows($v['products']??[],$productLimit) as $row){
             $key=self::reference($row['key']??null,$keys);if(!$key)Http::fail(400,'Vitrin ürününü seçin.');$compare=$row['compareAtCents']??null;
             if($compare!==null&&(!is_int($compare)||$compare<1||$compare>999999999))Http::fail(400,'Karşılaştırma fiyatını kontrol edin.');
             $s['products'][]=['key'=>$key,'categoryId'=>self::reference($row['categoryId']??null,$catIds),'brandId'=>self::reference($row['brandId']??null,$brandIds),'description'=>self::text($row,'description',3000),'specifications'=>self::text($row,'specifications',3000),'galleryKeys'=>self::assets($row['galleryKeys']??[]),'featured'=>self::flag($row['featured']??false),'compareAtCents'=>$compare];

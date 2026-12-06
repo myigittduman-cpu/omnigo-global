@@ -72,7 +72,7 @@ test('Bağımsız site HTTP: müşteri sınırı, CSRF, biçim kaydı, özel tas
    $db->run("UPDATE company_profiles SET payload=? WHERE company_id=4",['{"workspacePolicy":{"inventory":{"mode":"horoz"}}}']);
    $db->run("INSERT INTO inventory_products(company_id,product_key,title,sku,barcode,image_url,updated) VALUES(4,?,'Test ürünü','F-STOK','','',?)",['${card}',gmdate('c')]);
    $db->run('INSERT INTO inventory_shared_stock(company_id,product_key,adjustment,manual_quantity) VALUES(4,?,0,5)',['${card}']);`);
-  const stock=()=>Number(localPhp("echo $db->one('SELECT manual_quantity+adjustment AS qty FROM inventory_shared_stock WHERE company_id=4')['qty'];"));
+  const stock=()=>Number(localPhp(`echo $db->one('SELECT manual_quantity+adjustment AS qty FROM inventory_shared_stock WHERE company_id=4 AND product_key=?',['${card}'])['qty'];`));
   const checkout='/website-public/orders?site='+pilot;
   const orders='/websites/orders?company=4&site='+pilot;
   const payload={version:1,requestId:'e'.repeat(32),method:'cashOnDelivery',accepted:true,lines:[{key:product,quantity:2}],buyer:{name:'Test Alıcı',phone:'05331112233',email:'test@example.test',city:'Ankara',district:'Çankaya',address:'Test Mahallesi 1'}};
@@ -134,6 +134,29 @@ test('Bağımsız site HTTP: müşteri sınırı, CSRF, biçim kaydı, özel tas
   assert.deepEqual(returns.items.map(item=>item.key).sort(),[cancelled.key,returned.key].sort());
   await update(pending,'cancelled');
   assert.equal(stock(),5);
+  const bundle='d'.repeat(64),dryer='e'.repeat(64),bundleSku='FAWM21041D209C';
+  const bundleSettings={enabled:'1',companies:'4',operator:'1',stockProjects:pilot,
+   stockBundles:JSON.stringify({[pilot]:{[bundleSku]:['F-STOK','F-KURUTMA']}})};
+  await fs.writeFile(runtime+'/storage/website-management.json',JSON.stringify(bundleSettings));
+  localPhp(`$site=json_decode($db->one('SELECT published_payload FROM website_projects WHERE project_key=?',['${pilot}'])['published_payload'],true);
+   $site['catalog'][]=['key'=>'${bundle}','title'=>'İkili set','sku'=>'${bundleSku}','priceCents'=>20000];
+   $db->run('UPDATE website_projects SET published_payload=? WHERE project_key=?',[json_encode($site),'${pilot}']);
+   $db->run("INSERT INTO inventory_products(company_id,product_key,title,sku,barcode,image_url,updated) VALUES(4,?,'Kurutma','F-KURUTMA','','',?)",['${dryer}',gmdate('c')]);
+   $db->run('INSERT INTO inventory_shared_stock(company_id,product_key,adjustment,manual_quantity) VALUES(4,?,0,3)',['${dryer}']);`);
+  const quantities=()=>JSON.parse(localPhp("echo json_encode(array_map('intval',array_column($db->all('SELECT manual_quantity+adjustment AS qty FROM inventory_shared_stock WHERE company_id=4 ORDER BY product_key'),'qty')));"));
+  const bundlePayload={...payload,lines:[{key:bundle,quantity:2}]};
+  const bundleCancelled=await place({...bundlePayload,requestId:'8'.repeat(32)});
+  assert.deepEqual(quantities(),[3,1]);
+  await update(bundleCancelled,'cancelled');
+  assert.deepEqual(quantities(),[5,3]);
+  const bundleReturned=await place({...bundlePayload,requestId:'7'.repeat(32)});
+  await update(bundleReturned,'paid');
+  assert.deepEqual(quantities(),[3,1]);
+  await update(bundleReturned,'returned');
+  assert.deepEqual(quantities(),[5,3]);
+  const insufficient=await request(checkout,{method:'POST',body:{...bundlePayload,requestId:'6'.repeat(32),lines:[{key:bundle,quantity:4}]}});
+  assert.equal(insufficient.status,409);
+  assert.deepEqual(quantities(),[5,3]);
   await fs.writeFile(runtime+'/storage/website-management.json',JSON.stringify({enabled:'1',companies:'4',operator:'1',stockProjects:pilot,customerCompanies:'4'}));
   assert.equal((await request(fiestaList,{auth:fiesta})).status,200);
   assert.equal((await request(orders,{auth:fiesta})).status,200);
@@ -221,7 +244,8 @@ test('Bağımsız site HTTP: müşteri sınırı, CSRF, biçim kaydı, özel tas
   assert.equal((await request(customer('manage/publish')+'&site='+draft.key,{method:'POST',auth:tenantSite,body:{version:tenantSaved.version}})).status,403);
   const tenantOrders=await request(customer('manage/orders')+'&site='+pilot,{auth:tenantSite});
   assert.equal(tenantOrders.status,200);
-  assert.equal((await tenantOrders.json()).items.length,3);
+  const tenantItems=(await tenantOrders.json()).items;
+  assert.deepEqual(tenantItems.map(item=>item.key).sort(),[cancelled,returned,pending,bundleCancelled,bundleReturned].map(item=>item.key).sort());
   await fs.unlink(runtime+'/storage/website-credential-client-4.json');
   await fs.writeFile(runtime+'/storage/website-management.json',JSON.stringify({enabled:'1',companies:'4',operator:'1',stockProjects:pilot,separateLoginCompanies:'4',customerSiteAccounts:JSON.stringify({4:4}),siteOnlyCustomers:'4'}));
   assert.equal((await request('/me',{auth:fiesta})).status,401);

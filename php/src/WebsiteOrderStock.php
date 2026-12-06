@@ -12,27 +12,60 @@ final class WebsiteOrderStock
         return $project!==''&&in_array($project,array_map('trim',explode(',',$projects)),true);
     }
 
-    public function reserve(int $company,string $order,array $lines):array
+    public function reserve(int $company,string $order,array $lines,string $project=''):array
     {
         $this->lockCompany($company);
+        $bundles=$this->bundles($project);
         $quantities=[];
         foreach($lines as $line){
             $sku=trim($line['sku']);
-            $keys=[];
-            if($sku!==''){
-                foreach($this->db->all('SELECT product_key,sku FROM inventory_products WHERE company_id=? AND sku=?',[$company,$sku]) as $row){
-                    if($row['sku']!==$sku)continue;
-                    $key=InventoryStockCard::primaryKey($this->db,$company,$row['product_key']);
-                    if(!(new InventoryVisibility($this->db))->removed($company,$key))$keys[$key]=true;
-                }
+            $components=$bundles[$sku]??[$sku];
+            $cards=[];
+            foreach($components as $component){
+                $key=$this->resolveCard($company,$component);
+                if(isset($cards[$key]))Http::fail(409,'Set bileşenleri aynı Stok Kartı’na bağlanmış.');
+                $cards[$key]=true;
+                $quantities[$key]=($quantities[$key]??0)+$line['quantity'];
             }
-            if(count($keys)!==1)Http::fail(409,'Sepetteki bir ürün için tek bir Stok Kartı eşleşmesi doğrulanamadı.');
-            $key=array_key_first($keys);
-            $quantities[$key]=($quantities[$key]??0)+$line['quantity'];
         }
         ksort($quantities);
         foreach($quantities as $key=>$quantity)$this->move($company,$order,$key,-$quantity,null);
         return $quantities;
+    }
+
+    private function bundles(string $project):array
+    {
+        if($project==='')return [];
+        $raw=WebsiteDeploymentSettings::value('OMNIGO_WEBSITE_STOCK_BUNDLES','stockBundles');
+        if($raw==='')return [];
+        $all=json_decode($raw,true,16);
+        if(!is_array($all))Http::fail(503,'Web sitesi set eşleştirmeleri okunamadı.');
+        $bundles=$all[$project]??[];
+        if(!is_array($bundles))Http::fail(503,'Web sitesi set eşleştirmeleri geçersiz.');
+        foreach($bundles as $sku=>$components){
+            if(!is_array($components)||!array_is_list($components)||count($components)<2||count($components)>20){
+                Http::fail(503,'Web sitesi setinin bileşenleri geçersiz.');
+            }
+            foreach($components as $component)if(!is_string($component)||trim($component)===''||
+                $component===(string)$sku||isset($bundles[$component])){
+                Http::fail(503,'Web sitesi seti doğrudan Stok Kartlarıyla eşleştirilmelidir.');
+            }
+        }
+        return $bundles;
+    }
+
+    private function resolveCard(int $company,string $sku):string
+    {
+        $keys=[];
+        if($sku!==''){
+            foreach($this->db->all('SELECT product_key,sku FROM inventory_products WHERE company_id=? AND sku=?',[$company,$sku]) as $row){
+                if($row['sku']!==$sku)continue;
+                $key=InventoryStockCard::primaryKey($this->db,$company,$row['product_key']);
+                if(!(new InventoryVisibility($this->db))->removed($company,$key))$keys[$key]=true;
+            }
+        }
+        if(count($keys)!==1)Http::fail(409,'Sepetteki bir ürün için tek bir Stok Kartı eşleşmesi doğrulanamadı.');
+        return array_key_first($keys);
     }
 
     public function release(int $company,string $order,array $quantities,int $actor,string $status):void

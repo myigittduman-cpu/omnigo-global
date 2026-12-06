@@ -50,7 +50,7 @@ final class WebsiteOrders
             $order=bin2hex(random_bytes(12));$now=gmdate('c');
             $snapshot=['buyer'=>$buyer,'lines'=>$lines,'version'=>$version,'terms'=>$site['checkout']['terms']];
             if(WebsiteOrderStock::enabled($project)){
-                $snapshot['reservedStock']=(new WebsiteOrderStock($this->db))->reserve($company,$order,$lines);
+                $snapshot['reservedStock']=(new WebsiteOrderStock($this->db))->reserve($company,$order,$lines,$project);
             }
             if ($method==='bankTransfer') {
                 $snapshot['transfer']=['accountName'=>$site['checkout']['accountName'],'iban'=>$site['checkout']['iban']];

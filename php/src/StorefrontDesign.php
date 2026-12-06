@@ -13,7 +13,7 @@ final class StorefrontDesign
             'theme'=>'navy','accent'=>'gold','categoryLabels'=>'Ev & Yaşam, Mutfak, Banyo','sections'=>self::DEFAULT_SECTIONS,'products'=>[],
             'images'=>['banner'=>null,'logo'=>null,'gallery'=>[]],'shop'=>StorefrontShopDesign::defaults()];
     }
-    public static function validate(mixed $value):array
+    public static function validate(mixed $value,int $productLimit=100):array
     {
         if(is_object($value))$value=get_object_vars($value);
         if(!is_array($value))Http::fail(400,'Site bilgilerini kontrol edin.');
@@ -33,7 +33,7 @@ final class StorefrontDesign
             ||array_diff($sections,self::SECTIONS)||!in_array('products',$sections,true))Http::fail(400,'Bölüm sırasını kontrol edin; ürünler bölümü bulunmalıdır.');
         $site['sections']=$sections;
         $products=$value['products']??null;
-        if(!is_array($products)||!array_is_list($products)||count($products)>100)Http::fail(400,'Pilot için en fazla 100 ürün seçebilirsiniz.');
+        if(!is_array($products)||!array_is_list($products)||count($products)>$productLimit)Http::fail(400,'En fazla '.$productLimit.' ürün seçebilirsiniz.');
         $site['products']=[];$seen=[];
         foreach($products as $item){
             if(is_object($item))$item=get_object_vars($item);
@@ -50,7 +50,7 @@ final class StorefrontDesign
         if(!is_array($gallery)||!array_is_list($gallery)||count($gallery)>6)Http::fail(400,'Tanıtım alanına en fazla 6 görsel ekleyebilirsiniz.');
         $site['images']=['banner'=>self::imageKey($images['banner']??null),'logo'=>self::imageKey($images['logo']??null),'gallery'=>[]];
         foreach($gallery as $key){$key=self::imageKey($key);if(!$key||in_array($key,$site['images']['gallery'],true))Http::fail(400,'Tanıtım görsellerini kontrol edin.');$site['images']['gallery'][]=$key;}
-        $site['shop']=StorefrontShopDesign::validate($value['shop']??[],$site['products']);return $site;
+        $site['shop']=StorefrontShopDesign::validate($value['shop']??[],$site['products'],$productLimit);return $site;
     }
     private static function imageKey(mixed $value):?string
     {
