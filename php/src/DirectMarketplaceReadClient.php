@@ -55,10 +55,10 @@ final class DirectMarketplaceReadClient
             'ciceksepeti:orderQuestions'=>$this->flowers('/chats',[
                 'ChatType'=>1,'StartDate'=>gmdate('c',$from),'EndDate'=>gmdate('c',$through),'Page'=>$page+1,
             ],$config,$deadline),
-            'ciceksepeti:requests'=>$this->flowers('/Order/getcanceledorders',[
-                'cancellationStartDate'=>gmdate('c',$from),'cancellationEndDate'=>gmdate('c',$through),
+            'ciceksepeti:requests'=>$this->flowers('/Order/getcanceledorders',[],$config,$deadline,[
+                'cancellationStartDate'=>self::flowerDay($from),'cancellationEndDate'=>self::flowerDay($through),
                 'pageSize'=>self::PAGE_SIZE,'page'=>$page,
-            ],$config,$deadline,(object)[]),
+            ]),
             'mediamarkt:requests'=>$this->mirakl('/api/returns',[
                 'return_last_updated_from'=>gmdate('c',$from),'return_last_updated_to'=>gmdate('c',$through),
                 'limit'=>self::PAGE_SIZE,'page_token'=>$cursor,
@@ -134,7 +134,7 @@ final class DirectMarketplaceReadClient
         ],$deadline);
     }
 
-    private function flowers(string $path,array $query,array $config,int $deadline,array|object|null $json=null): array
+    private function flowers(string $path,array $query,array $config,int $deadline,?array $json=null): array
     {
         $host=match($config['environment']??null){
             'sandbox'=>'sandbox-apis.ciceksepeti.com',

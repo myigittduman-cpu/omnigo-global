@@ -99,7 +99,10 @@ try{
                 'messages'=>[['senderType'=>1,'message'=>'Sipariş ne zaman gelir?','createdOn'=>gmdate('c',time()-30)]]]]];
         }
         if($path==='/api/v1/Order/getcanceledorders'){
-            ensure($query['page']==='0'&&$body!==null,'İptal ve iadeler belgelenen sayfadan okunmalı.');
+            $input=json_decode($body??'',true,64,JSON_THROW_ON_ERROR);
+            ensure($query===[]&&$input['page']===0&&$input['pageSize']===50
+                &&preg_match('/^\d{4}-\d{2}-\d{2}$/D',$input['cancellationStartDate'])===1,
+                'İptal ve iadelerin tarihleri ve sayfa bilgisi JSON gövdesinde gönderilmeli.');
             return ['orderItemList'=>[['orderId'=>800,'orderItemId'=>1,'cancelType'=>1,'orderItemCancelStatus'=>'Bayi Onay',
                 'cancellationDate'=>gmdate('c',time()-60),'supplierProductCode'=>'CS-1']]];
         }
