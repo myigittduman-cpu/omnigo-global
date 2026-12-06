@@ -39,13 +39,21 @@ final class CustomerMarketplaces
         return array_values(array_filter([...$channels,...$history],[self::class,'available']));
     }
 
+    public static function directPayoutChannels(Database $db,int $company):array
+    {
+        $entries=(new DirectMarketplaceConnections($db))->listing($company);
+        return array_values(array_map(static fn(array $row)=>[
+            'name'=>$row['name'],'status'=>'active','storeName'=>$row['storeName'],'selected'=>true,
+        ],array_filter($entries,static fn(array $row)=>$row['selected']&&!$row['hidden'])));
+    }
+
     /** A manual payout can be reported before its marketplace is connected. */
     public static function payoutChannels(array $channels,array $payments): array
     {
         $known=array_fill_keys(array_column($channels,'name'),true);
         foreach($payments as $payment){
             $name=$payment['channel'];
-            if(isset($known[$name])||!in_array($name,Repository::CHANNELS,true)||!MarketplaceVisibility::visible($name))continue;
+            if(isset($known[$name])||!in_array($name,[...Repository::CHANNELS,...array_values(DirectMarketplaceTransfers::LABELS)],true)||!MarketplaceVisibility::visible($name))continue;
             $known[$name]=true;
             $channels[]=['name'=>$name,'status'=>'inactive','historical'=>true];
         }

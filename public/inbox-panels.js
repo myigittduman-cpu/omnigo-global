@@ -5,7 +5,7 @@ import {marketplaceVisible} from './marketplace-visibility.js';
 
 // Counts describe this page only: the server paginates across all marketplaces.
 export function marketplacePanels(rows,channels=[],expanded=new Set(),conversation=null){
- const sources=['Hepsiburada','Koçtaş','Pazarama','n11','idefix','Trendyol','PTT AVM'];
+ const sources=['Hepsiburada','Koçtaş','Pazarama','n11','idefix','Trendyol','PTT AVM','Çiçeksepeti'];
  const names=[...new Set(rows.map(r=>r.provider))].filter(marketplaceVisible);
  const unavailable=channels.filter(channel=>channel.status==='active'&&marketplaceVisible(channel.name)&&!sources.includes(channel.name)&&!names.includes(channel.name)).map(channel=>channel.name);
  return i18nHtml`${unavailable.length?i18nHtml`<p class="inbox-help">${esc(i18nText`Soru aktarımı henüz etkin değil · ${unavailable.join(', ')}`)}</p>`:''}${names.length?'':i18nHtml`<p class="inbox-empty" role="status">Bu filtrede soru bulunmuyor.</p>`}<div class="inbox-marketplaces">${names.map((name,index)=>{

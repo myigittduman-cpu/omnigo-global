@@ -15,7 +15,7 @@ export function manualPaymentForm(record,state,onSave,{expectedDate,preferredCha
  if(record?.integration||record?.archivedAt)return;
  const company=state.company;
  const r=record||{expectedDate};
- const channels=[...new Set([...(availableChannels??state.data.channels.map(c=>c.name)),...(r.channel?[r.channel]:[])])].map(name=>[name,name]);
+ const channels=[...new Set([...(availableChannels??state.data.paymentChannels??state.data.channels.map(c=>c.name)),...(r.channel?[r.channel]:[])])].map(name=>[name,name]);
  const channel=r.channel||(channels.some(([name])=>name===preferredChannel)?preferredChannel:channels[0]?.[0])||'';
  const dialog=openDialog(record?i18nT('Hakedişi düzelt'):i18nT('Hakediş ekle'),payoutSourceWarning(warnings)+paymentFormHtml(r,channels,channel),{className:'payment-form-dialog'});
  const form=dialog.querySelector('form'),drafts=new Map();let selected=channel,busy=false;form.noValidate=true;

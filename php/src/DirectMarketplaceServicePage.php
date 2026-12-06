@@ -1,0 +1,112 @@
+<?php
+declare(strict_types=1);
+namespace Omnigo;
+
+/** Maps only documented service payloads into existing portal records. */
+final class DirectMarketplaceServicePage
+{
+    public static function parse(string $provider,string $type,array $raw,int $page):array
+    {
+        if($type==='requests'){
+            $rows=self::rows($raw,$provider==='ciceksepeti'?'orderItemList':'data');
+            $next=$provider==='ciceksepeti'?(count($rows)===DirectMarketplaceReadClient::PAGE_SIZE?$page+1:null):($raw['next_page_token']??null);
+            if($provider==='mediamarkt'&&$next!==null&&(!is_string($next)||$next===''||strlen($next)>8192))throw new SyncFailure(422);
+            $items=$provider==='ciceksepeti'?array_map(self::flowerClaim(...),$rows):array_merge(...array_map(self::miraklClaims(...),$rows));
+            return ['items'=>$items,'next'=>$next];
+        }
+        $rows=self::rows($raw,'items');
+        if(!is_bool($raw['hasNextPage']??null)||($raw['hasNextPage']&&!$rows))throw new SyncFailure(422);
+        $map=$type==='productQuestions'?self::flowerQuestion(...):self::flowerChat(...);
+        return ['items'=>array_values(array_filter(array_map($map,$rows))),'next'=>$raw['hasNextPage']?$page+1:null];
+    }
+
+    private static function rows(array $raw,string $key):array
+    {
+        $list=$raw[$key]??null;
+        if(!is_array($list)||!array_is_list($list)||count($list)>250)throw new SyncFailure(422);
+        foreach($list as $row)if(!is_array($row))throw new SyncFailure(422);
+        return $list;
+    }
+
+    private static function identity(mixed $value):string
+    {
+        $value=ReturnRequestMapper::text($value,160);
+        if($value==='')throw new SyncFailure(422);
+        return $value;
+    }
+
+    private static function message(string $sender,mixed $text,mixed $date):?array
+    {
+        $text=ReturnRequestMapper::text($text,10000);
+        $date=ReturnRequestMapper::date($date);
+        if($text===''||$date===null)return null;
+        $created=gmdate('c',strtotime($date));
+        return ['id'=>hash('sha256',$sender."\0".$created."\0".$text),'sender'=>$sender,'body'=>$text,'created'=>$created,'attachments'=>[]];
+    }
+
+    private static function flowerQuestion(array $row):array
+    {
+        $id=self::identity($row['id']??null);
+        if(!is_bool($row['answered']??null))throw new SyncFailure(422);
+        $question=self::message('CUSTOMER_USER',$row['question']??null,$row['questionDate']??null);
+        if($question===null)throw new SyncFailure(422);
+        $answer=self::message('SHOP_USER',$row['answer']??null,$row['answerDate']??null);
+        $messages=$answer?[$question,$answer]:[$question];
+        $sku=$row['product']['code']??null;
+        $title=ReturnRequestMapper::text($row['product']['name']??'')?:'Ürün sorusu';
+        return self::thread('product:'.$id,$title,InboxQuestionFilters::metadata(productCode:$sku),$messages,!$row['answered']);
+    }
+
+    private static function flowerChat(array $row):?array
+    {
+        if((int)($row['chatType']??0)!==1)return null;
+        $id=self::identity($row['chatId']??null);
+        $messages=[];
+        foreach(self::rows($row,'messages') as $message){
+            $role=match((int)($message['senderType']??0)){1=>'CUSTOMER_USER',2=>'SHOP_USER',default=>null};
+            if($role&&($mapped=self::message($role,$message['message']??null,$message['createdOn']??null)))$messages[]=$mapped;
+        }
+        if(!$messages)return null;
+        usort($messages,static fn($a,$b)=>strcmp($a['created'],$b['created']));
+        $number=ReturnRequestMapper::text($row['extra']['orderItem']['orderId']??$row['orderItemId']??'');
+        $pending=!empty($row['isActive'])&&!empty($row['canSendMessage'])&&end($messages)['sender']==='CUSTOMER_USER';
+        return self::thread('order:'.$id,'Sipariş sorusu',InboxQuestionFilters::metadata(orderNumber:$number),$messages,$pending);
+    }
+
+    private static function thread(string $id,string $title,array $identifiers,array $messages,bool $pending):array
+    {
+        return ['id'=>$id,'title'=>$title,'messages'=>$messages,'questionIdentifiers'=>$identifiers,
+            'updated'=>max(array_column($messages,'created')),'recipients'=>[],'entities'=>[],
+            'replyNeeded'=>$pending,'questionStatus'=>$pending?0:1,'sourceReadOnly'=>true,
+            'fingerprint'=>hash('sha256',json_encode($messages,JSON_THROW_ON_ERROR))];
+    }
+
+    private static function flowerClaim(array $row):array
+    {
+        $order=self::identity($row['orderId']??null);$line=self::identity($row['orderItemId']??null);
+        $status=self::identity(($row['orderItemCancelStatus']??'')?:($row['orderItemStatus']??null));
+        $sku=ReturnRequestMapper::text(($row['supplierProductVariantCode']??'')?:($row['supplierProductCode']??''));
+        return ['id'=>$order.':'.$line,'orderNumber'=>$order,'lineId'=>$line,'status'=>$status,
+            'kind'=>(int)($row['cancelType']??0)===1?'cancellation':'return',
+            'createdAt'=>ReturnRequestMapper::date($row['cancellationDate']??null),
+            'amountCents'=>null,'quantity'=>null,'skus'=>$sku!==''?[$sku]:[],
+            'product'=>ReturnRequestMapper::text($row['productName']??'',500),
+            'reason'=>ReturnRequestMapper::text($row['subCancelReason']??'',300)];
+    }
+
+    private static function miraklClaims(array $row):array
+    {
+        $id=self::identity($row['id']??null);
+        $order=self::identity(($row['order_id']??'')?:($row['order_commercial_id']??null));
+        $status=self::identity($row['state']??null);
+        return array_map(static function(array $line)use($row,$id,$order,$status):array{
+            $lineId=self::identity($line['order_line_id']??null);
+            $quantity=$line['quantity']??null;
+            return ['id'=>$id.':'.hash('sha256',$lineId),'claimId'=>$id,'orderNumber'=>$order,'lineId'=>$lineId,'status'=>$status,
+                'kind'=>'return','createdAt'=>ReturnRequestMapper::date($row['date_created']??null),
+                'updatedAt'=>ReturnRequestMapper::date($row['last_updated']??null),
+                'quantity'=>is_int($quantity)&&$quantity>0?$quantity:null,'amountCents'=>null,
+                'skus'=>[],'product'=>'','reason'=>ReturnRequestMapper::text($line['reason_code']??'',300)];
+        },self::rows($row,'return_lines'));
+    }
+}

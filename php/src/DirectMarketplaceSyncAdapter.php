@@ -46,9 +46,23 @@ final class DirectMarketplaceSyncAdapter implements ScheduledReadAdapter
             $batch=DirectMarketplacePages::orders($this->provider,$client->orders($this->provider,$config,$start,$end,$page,$cursor,$deadline),$page);
             $next=$batch['next'];
             $state['from']=$start;$state['through']=$end;
-        }else{
+        }elseif($this->type==='stock'){
             $batch=DirectMarketplacePages::catalog($this->provider,$client->catalog($this->provider,$config,$page,$cursor,$deadline),$page);
             $next=$batch['next']?($batch['cursor']??($page+1)):null;
+        }else{
+            $state['through']??=time();
+            $state['from']??=$state['through']-28*86400;
+            $raw=$client->service($this->provider,$this->type,$config,$state['from'],$state['through'],$page,$cursor,$deadline);
+            $batch=DirectMarketplaceServicePage::parse($this->provider,$this->type,$raw,$page);
+            $next=$batch['next'];
+            if($this->type==='requests'){
+                $state['draft']=array_replace($state['draft']??[],array_column($batch['items'],null,'id'));
+                if(count($state['draft'])>10000)throw new SyncFailure(422);
+                if($next===null){
+                    $state['requests']=['items'=>array_values($state['draft']),'from'=>gmdate('c',$state['from']),'through'=>gmdate('c',$state['through'])];
+                    unset($state['draft']);
+                }
+            }
         }
         if($next!==null){
             if($page>=10000||($cursor!==null&&$cursor===$next))throw new SyncFailure(422);
@@ -58,7 +72,11 @@ final class DirectMarketplaceSyncAdapter implements ScheduledReadAdapter
             if($page>0&&hash_equals($state['fingerprint']??'',$fingerprint))throw new SyncFailure(422);
             $state['fingerprint']=$fingerprint;
             $state['page']=$page+1;$state['cursor']=is_string($next)?$next:null;
-            $this->delay=$this->provider==='amazontr'&&$this->type==='orders'?185:60;
+            $this->delay=match($this->provider.':'.$this->type){
+                'amazontr:orders'=>185,
+                'mediamarkt:requests'=>300,
+                default=>60,
+            };
         }else{
             if(isset($state['through']))$state['lastThrough']=$state['through'];
             unset($state['page'],$state['cursor'],$state['from'],$state['through'],$state['fingerprint']);
@@ -75,16 +93,18 @@ final class DirectMarketplaceSyncAdapter implements ScheduledReadAdapter
             $actual=$this->store->read($company,$this->provider);
             $checkpoint=$this->db->one('SELECT version FROM application_preferences WHERE preference_key=?',[$key]);
             if(($actual['version']??null)!==$state['connectionVersion']||($checkpoint['version']??null)!==($before['version']??null))throw new SyncFailure(409);
-            if(!CustomerSetupSelection::hasLive($this->db,$company,$this->type==='stock'?'inventory':'orders')
-                ||($this->type==='stock'&&!(new InventorySettings($this->db))->marketplaceEnabled($company)))throw new SyncFailure(403);
+            if(!CustomerSetupSelection::jobEnabled($this->db,$company,DirectMarketplaceTransfers::allJobs($this->provider)[$this->type]))throw new SyncFailure(403);
             if($this->type==='stock'){
                 $catalog=new InventoryCatalog($this->db);
                 foreach($items as $item)$catalog->ingest($company,DirectMarketplaceTransfers::LABELS[$this->provider],$item);
                 if(!isset($state['page']))$this->db->run('UPDATE inventory_catalog_jobs SET last_success=?,error=NULL WHERE company_id=? AND provider=?',[
                     $state['lastCompletedAt'],$company,$this->provider,
                 ]);
-            }else{
+            }elseif($this->type==='orders'){
                 foreach($items as $order)$this->saveOrder($company,$order);
+            }elseif(in_array($this->type,['productQuestions','orderQuestions'],true)){
+                $inbox=new InboxRepository($this->db);
+                foreach($items as $thread)$inbox->save($company,$thread,$this->provider);
             }
             $payload=json_encode($state,JSON_THROW_ON_ERROR|JSON_UNESCAPED_UNICODE);
             if($checkpoint)$this->db->run('UPDATE application_preferences SET preference_value=?,updated=?,version=version+1 WHERE preference_key=?',[$payload,time(),$key]);

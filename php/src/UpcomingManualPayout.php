@@ -11,7 +11,8 @@ final class UpcomingManualPayout
         // Manual forecasts are useful even for connected markets: a seller may
         // enter a correction or a payout that the marketplace API does not expose.
         // Keep this list aligned with the reporting channels, not connection state.
-        return array_values(array_filter(Repository::CHANNELS, static fn(string $name): bool => MarketplaceVisibility::visible($name)));
+        $names=[...Repository::CHANNELS,...array_column(CustomerMarketplaces::directPayoutChannels($db,$company),'name')];
+        return array_values(array_filter($names,static fn(string $name):bool=>MarketplaceVisibility::visible($name)));
     }
 
     /** Called under the company write lock used by all payment records. */

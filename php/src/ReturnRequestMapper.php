@@ -49,6 +49,18 @@ final class ReturnRequestMapper
     public static function status(string $provider,string $status): array
     {
         $maps=[
+            'ciceksepeti'=>[
+                'İade Süreci Başladı'=>['pending','İade süreci başladı'],
+                'İade Kargoda'=>['pending','İade kargoda'],'İade Tedarikçide'=>['pending','İade tedarikçide'],
+                'İade Tedarikçi Onayı Bekliyor'=>['pending','Satıcı onayı bekleniyor'],
+                'Bayi Onay'=>['approved','Satıcı onayladı'],'Bayi Red'=>['rejected','Satıcı reddetti'],
+                'İptal/İknadan Geri Çekildi'=>['cancelled','Talep geri çekildi'],
+            ],
+            'mediamarkt'=>[
+                'WAITING_ACCEPTANCE'=>['pending','Kabul bekleniyor'],'IN_PROGRESS'=>['pending','İade sürecinde'],
+                'RECEIVED'=>['pending','İade teslim alındı'],'REFUSED'=>['rejected','Reddedildi'],
+                'CANCELED'=>['cancelled','İptal edildi'],'CLOSED'=>['unknown','Süreç kapandı'],
+            ],
             'trendyol'=>[
                 'Returned'=>['approved','İade edildi (sipariş durumu)'],
                 'Created'=>['pending','Yeni talep'],'WaitingInAction'=>['pending','İşlem bekliyor'],

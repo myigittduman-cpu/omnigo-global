@@ -11,7 +11,7 @@ final class PaymentCalendar
         MarketplaceVisibility::requireVisible($channel);
         $channels=CustomerMarketplaces::reportingChannels($this->db,$company,$repo->records($company,'channels',$user));
         $payments=$repo->records($company,'payments',$user);
-        $channels=CustomerMarketplaces::payoutChannels($channels,$payments);
+        $channels=CustomerMarketplaces::payoutChannels([...$channels,...CustomerMarketplaces::directPayoutChannels($this->db,$company)],$payments);
         $allowed=array_column(array_filter($channels,fn($c)=>MarketplaceVisibility::visible($c['name'])&&($user['role']==='admin'||$c['status']==='active'||!empty($c['historical']))),'name');
         $admin = $user['role'] === 'admin';
         $forecast = $includeUpcoming && ($admin || (!empty($user['id'])

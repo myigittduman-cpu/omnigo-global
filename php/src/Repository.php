@@ -77,6 +77,10 @@ final class Repository
                 foreach ($channels as $channel) if ($channel['name'] === $value['name'] && $channel['id'] !== $id) Http::fail(409,'Bu pazaryeri zaten tanımlı.');
                 if ($existing && json_decode($existing['payload'],true)['name'] !== $value['name']) Http::fail(400,'Pazaryeri adı değiştirilemez.');
             }
+            if($kind==='payments'&&in_array($value['channel'],DirectMarketplaceTransfers::LABELS,true)){
+                $channels=[...$channels,...CustomerMarketplaces::directPayoutChannels($this->db,$company)];
+                if($existing&&($previous['channel']??null)===$value['channel'])$channels[]=['name'=>$value['channel']];
+            }
             if (in_array($kind,['sales','payments','tasks'],true) && !($kind==='tasks' && $value['channel']==='Tüm kanallar') && !in_array($value['channel'],array_column($channels,'name'),true)) Http::fail(400,'Firma için tanımlanmış bir pazaryeri seçin.');
             if ($kind === 'sales') foreach ($this->records($company,$kind,['role'=>'admin']) as $sale) {
                 if ($sale['channel']===$value['channel'] && $sale['month']===$value['month'] && $sale['id']!==$id) Http::fail(409,'Bu kanal ve ay için satış özeti zaten var.');
@@ -164,8 +168,9 @@ final class Repository
         $result=TurnoverAmounts::dashboard($result,customerView:$user['role']==='client');
         $result=CustomerDashboardAccess::filter($this->db,$user,$company,$result);
         if(!empty($result['workspaceAccess']['grants']['payments']['view'])){
-            $reportChannels=CustomerMarketplaces::payoutChannels($reportChannels,$allPayments);
+            $reportChannels=CustomerMarketplaces::payoutChannels([...$reportChannels,...CustomerMarketplaces::directPayoutChannels($this->db,$company)],$allPayments);
             $paymentChannels=array_column($reportChannels,'name');
+            if($user['role']==='admin')$result['paymentChannels']=UpcomingManualPayout::channels($this->db,$company,$paymentChannels);
             $result['upcoming']=(new UpcomingPaymentForecast($this->db))->read($company,$allPayments,$reportChannels,$paymentChannels);
             if($user['role']==='admin')$result['overviewPaymentPeriods']=OverviewPaymentPeriods::summarize($allPayments,$paymentChannels,$clock);
         }

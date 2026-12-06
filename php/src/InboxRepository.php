@@ -11,7 +11,7 @@ final class InboxRepository
     }
     public function save(int $company,array $thread,string $provider='koctas'): int
     {
-        if(!in_array($provider,['koctas','pazarama','n11','idefix',HepsiburadaQuestionClient::PROVIDER,TrendyolQuestionClient::PROVIDER,'pttavm'],true))throw new \InvalidArgumentException('Pazaryeri geçersiz.');
+        if(!isset(InboxQuestionFilters::PROVIDERS[$provider]))throw new \InvalidArgumentException('Pazaryeri geçersiz.');
         $save=function()use($company,$thread,$provider){
             $this->db->one('SELECT id FROM companies WHERE id=?'.$this->db->lock(),[$company]);
             $row=$this->db->one("SELECT * FROM inbox_threads WHERE company_id=? AND provider=? AND remote_id=?",[$company,$provider,$thread['id']]);
@@ -61,7 +61,7 @@ final class InboxRepository
         };
         return $this->db->pdo->inTransaction()?$save():$this->db->transaction($save);
     }
-    private static function providerName(string $provider): string {return match($provider){'koctas'=>'Koçtaş','pazarama'=>'Pazarama','n11'=>'n11','idefix'=>'idefix',HepsiburadaQuestionClient::PROVIDER=>'Hepsiburada',TrendyolQuestionClient::PROVIDER=>'Trendyol','pttavm'=>'PTT AVM',default=>'Pazaryeri'};}
+    private static function providerName(string $provider): string {return InboxQuestionFilters::PROVIDERS[$provider]??'Pazaryeri';}
     public function markHepsiburadaQuestionUnavailable(int $company,string $remoteId):void
     {
         $this->markQuestionUnavailable($company,HepsiburadaQuestionClient::PROVIDER,$remoteId);

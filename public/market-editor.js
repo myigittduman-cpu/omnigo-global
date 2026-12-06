@@ -152,7 +152,7 @@ export async function openMarketEditor({dialog,item,company,current,button,direc
    line.textContent=t(label)+' · '+status;
    transferStatus.append(line);
   }
-  const states=Object.values(transfer||{}).map(job=>job.state);
+  const states=[transfer?.orders,transfer?.stock].filter(Boolean).map(job=>job.state);
   startTransfer.hidden=!item.configured||Boolean(states.length&&states.every(state=>['pending','running'].includes(state)));
  };
  const loadTransfer=async revision=>{

@@ -57,7 +57,7 @@ final class DirectMarketplaceStore
             }
             if($policy==='disconnect'||$policy==='delete'){
                 $this->db->run('DELETE FROM records WHERE company_id=? AND kind=?',[$company,'integration_'.$provider]);
-                foreach(DirectMarketplaceTransfers::jobs($provider) as $job){
+                foreach(DirectMarketplaceTransfers::allJobs($provider) as $job){
                     $this->db->run('DELETE FROM jobs WHERE company_id=? AND provider=?',[$company,$job]);
                 }
                 if(IntegrationImportSchema::tableAvailable($this->db,'inventory_catalog_jobs','company_id')){

@@ -38,7 +38,8 @@ try{
         $transfer->start(1,$provider,2,$actor);
         $transfer->start(1,$provider,2,$actor);
     }
-    ensure(count($db->all('SELECT id FROM jobs'))===6,'Her mağaza ve pazaryeri için tek sipariş ve tek stok görevi oluşmalı.');
+    $jobs=array_column($db->all('SELECT provider FROM jobs WHERE company_id=1'),'provider');
+    ensure(count($jobs)===10&&count(array_unique($jobs))===10,'Her uygun okuma görevi yalnız bir kez sıraya girmeli.');
     $settings->saveStore(2,'ciceksepeti',['action'=>'add','storeName'=>'Test B','version'=>0],$actor);
     $sandbox=$settings->saveAndSchedule(2,'ciceksepeti',array_replace($config['ciceksepeti'],['environment'=>'sandbox'])+['version'=>1],$actor);
     ensure($sandbox['configured']&&$sandbox['transfer']['orders']['state']==='idle','Test anahtarı kaydedilirken canlı okuma başlamamalı.');
@@ -87,14 +88,37 @@ try{
             ensure($query['Page']==='1','Çiçeksepeti kataloğu birinci sayfadan başlamalı.');
             return ['totalCount'=>1,'products'=>[['productCode'=>'CS-P','productName'=>'Çiçeksepeti ürün','stockCode'=>'CS-1','StockQuantity'=>0,'isActive'=>true]]];
         }
+        if($path==='/api/v1/sellerquestions'){
+            ensure($query['Page']==='1'&&strlen($query['CreateStartDate'])===13,'Ürün sorularının sayfa ve tarih filtresi kullanılmalı.');
+            return ['hasNextPage'=>false,'items'=>[['id'=>801,'answered'=>false,'question'=>'Kurulum var mı?',
+                'questionDate'=>gmdate('c',time()-60),'product'=>['code'=>'CS-1','name'=>'Çiçeksepeti ürün']]]];
+        }
+        if($path==='/api/v1/chats'){
+            ensure($query['ChatType']==='1','Yalnız sipariş konuşmaları okunmalı.');
+            return ['hasNextPage'=>false,'items'=>[['chatId'=>802,'chatType'=>1,'isActive'=>true,'canSendMessage'=>true,
+                'messages'=>[['senderType'=>1,'message'=>'Sipariş ne zaman gelir?','createdOn'=>gmdate('c',time()-30)]]]]];
+        }
+        if($path==='/api/v1/Order/getcanceledorders'){
+            ensure($query['page']==='0'&&$body!==null,'İptal ve iadeler belgelenen sayfadan okunmalı.');
+            return ['orderItemList'=>[['orderId'=>800,'orderItemId'=>1,'cancelType'=>1,'orderItemCancelStatus'=>'Bayi Onay',
+                'cancellationDate'=>gmdate('c',time()-60),'supplierProductCode'=>'CS-1']]];
+        }
         ensure($query['shop_id']==='42'&&in_array('Authorization: example-media',$headers,true),'Mirakl isteği seçili mağazayla sınırlanmalı.');
+        if($path==='/api/returns'){
+            if(empty($query['page_token']))return ['next_page_token'=>'media-next','data'=>[[
+                'id'=>'R-1','order_id'=>'M-1','state'=>'WAITING_ACCEPTANCE','date_created'=>gmdate('c',time()-60),
+                'return_lines'=>[['order_line_id'=>'M-line','quantity'=>1,'reason_code'=>'test']],
+            ]]];
+            ensure($query['page_token']==='media-next','Mirakl iade sayfaları kaynak imleciyle ilerlemeli.');
+            return ['data'=>[]];
+        }
         if($path==='/api/offers')return ['total_count'=>1,'offers'=>[['offer_id'=>99,'shop_sku'=>'MM-SKU','product_title'=>'MediaMarkt ürün','quantity'=>7,'active'=>true]]];
         ensure($path==='/api/orders','Beklenmeyen pazaryeri isteği.');
         return ['total_count'=>1,'orders'=>[['order_id'=>'M-1','created_date'=>'2026-11-30T10:00:00Z','order_state'=>'SHIPPED','currency_iso_code'=>'TRY','total_price'=>30,
             'order_lines'=>[['order_line_id'=>'M-line','offer_sku'=>'MM-SKU','product_title'=>'MediaMarkt ürün','quantity'=>2]]]]];
     });
     $run=static function(string $provider,string $type)use($db,$store,$reader): void{
-        $job=DirectMarketplaceTransfers::jobs($provider)[$type];
+        $job=DirectMarketplaceTransfers::allJobs($provider)[$type];
         $db->run('UPDATE jobs SET next_run=0 WHERE company_id=1 AND provider=?',[$job]);
         $queue=new SyncQueue($db,[$job=>new DirectMarketplaceSyncAdapter($db,$store,$provider,$type,$reader)]);
         ensure($queue->runOne(null,[$job],time()+30),'Sıradaki pazaryeri görevi çalışmalı.');
@@ -111,9 +135,26 @@ try{
     ensure($quantities===['A-FBA'=>2,'A-SKU'=>4,'CS-1'=>0,'MM-SKU'=>7],'Doğrulanmış sıfır, satıcı stoğu ve FBA stoğu ayrılmalı.');
     ensure($transfer->status(1,'ciceksepeti')['orders']['lastSuccessAt']!==null,'Başarılı aktarımın durumu okunabilmeli.');
     ensure(count($db->all("SELECT preference_key FROM application_preferences WHERE preference_key LIKE 'direct_sync:1:%'"))===6,'Kuyruk ilerlemesi MySQL kayıt türleri enum alanına bağlı olmamalı.');
+    $run('ciceksepeti','productQuestions');
+    $run('ciceksepeti','productQuestions');
+    $run('ciceksepeti','orderQuestions');
+    ensure(count($db->all("SELECT id FROM inbox_threads WHERE company_id=1 AND provider='ciceksepeti'"))===2,'Ürün ve sipariş soruları yinelenmeden kaydedilmeli.');
+    $run('ciceksepeti','requests');
+    $run('mediamarkt','requests');
+    ensure(!DirectMarketplaceHealth::requestSnapshot($db,1,'mediamarkt'),'Eksik sayfa sonuçları yayımlanmamalı.');
+    $run('mediamarkt','requests');
+    $returns=new Omnigo\ReturnRequestList($db);
+    $media=$returns->listing($actor,1,['provider'=>'mediamarkt']);
+    ensure($media['total']===1&&$media['items'][0]['group']==='pending','Mirakl iadesi var olan ekranda gerçek durumuyla görünmeli.');
+    $flowerRequests=$returns->listing($actor,1,['provider'=>'ciceksepeti','type'=>'cancellation'],includeCancellations:true);
+    ensure($flowerRequests['total']===1&&$flowerRequests['items'][0]['group']==='approved','Çiçeksepeti iptali iade olarak gösterilmemeli.');
+    ensure(!DirectMarketplaceHealth::requestSnapshot($db,2,'mediamarkt'),'Talepler mağazalar arasında aktarılmamalı.');
     $health=new DirectMarketplaceHealth($db,$store);
     $cards=array_column($health->cards(1,'Test A'),null,'channel');
     ensure($cards['Çiçeksepeti']['status']==='ready'&&$cards['Çiçeksepeti']['services']['catalog']['status']==='ready','Kart gerçek sipariş ve stok durumunu göstermeli.');
+    ensure($cards['Çiçeksepeti']['services']['questions']['status']==='ready','Sorular ancak her iki okuma tamamlandığında sağlıklı görünmeli.');
+    ensure($cards['Amazon Türkiye']['services']['questions']['status']==='unverified','Doğrulanmayan servis sağlıklı görünmemeli.');
+    ensure($cards['MediaMarkt Türkiye']['services']['payouts']['status']==='manual','API sonucu olmadan hakediş teyidi gösterilmemeli.');
     $settings->changeVisibilityOrConnection(1,'ciceksepeti',['action'=>'hide','version'=>2],$actor);
     ensure(!in_array('Çiçeksepeti',array_column($health->cards(1,'Test A'),'channel'),true),'Gizlenen bağlantı kartı görünmemeli.');
     ensure($transfer->status(1,'ciceksepeti')['orders']['lastSuccessAt']!==null,'Kartı gizlemek aktarımı durdurmamalı.');

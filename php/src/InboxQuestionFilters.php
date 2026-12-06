@@ -6,7 +6,7 @@ final class InboxQuestionFilters
 {
     public const PROVIDERS = [
         'hepsiburada'=>'Hepsiburada', 'koctas'=>'Koçtaş', 'pazarama'=>'Pazarama',
-        'n11'=>'n11', 'idefix'=>'idefix', 'trendyol'=>'Trendyol', 'pttavm'=>'PTT AVM',
+        'n11'=>'n11', 'idefix'=>'idefix', 'trendyol'=>'Trendyol', 'pttavm'=>'PTT AVM','ciceksepeti'=>'Çiçeksepeti',
     ];
 
     public static function metadata(mixed $sku=null, mixed $productCode=null, mixed $orderNumber=null): array

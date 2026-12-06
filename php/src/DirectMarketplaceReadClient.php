@@ -2,7 +2,7 @@
 declare(strict_types=1);
 namespace Omnigo;
 
-/** The only POST reads are Amazon's token exchange and Çiçeksepeti's order search. */
+/** Transport for marketplace reads, including providers' read-only POST operations. */
 final class DirectMarketplaceReadClient
 {
     public const PAGE_SIZE=50;
@@ -42,6 +42,27 @@ final class DirectMarketplaceReadClient
             'amazontr'=>$this->amazonCatalog($config,$cursor,$deadline),
             'ciceksepeti'=>$this->flowers('/Products',['Page'=>$page+1,'PageSize'=>$size,'SortMethod'=>7],$config,$deadline),
             'mediamarkt'=>$this->mirakl('/api/offers',['max'=>$size,'offset'=>$size*$page],$config,$deadline),
+            default=>throw new SyncFailure(422),
+        };
+    }
+
+    public function service(string $provider,string $type,array $config,int $from,int $through,int $page,?string $cursor,int $deadline):array
+    {
+        return match($provider.':'.$type){
+            'ciceksepeti:productQuestions'=>$this->flowers('/sellerquestions',[
+                'CreateStartDate'=>$from*1000,'CreateEndDate'=>$through*1000,'Page'=>$page+1,
+            ],$config,$deadline),
+            'ciceksepeti:orderQuestions'=>$this->flowers('/chats',[
+                'ChatType'=>1,'StartDate'=>gmdate('c',$from),'EndDate'=>gmdate('c',$through),'Page'=>$page+1,
+            ],$config,$deadline),
+            'ciceksepeti:requests'=>$this->flowers('/Order/getcanceledorders',[
+                'cancellationStartDate'=>gmdate('c',$from),'cancellationEndDate'=>gmdate('c',$through),
+                'pageSize'=>self::PAGE_SIZE,'page'=>$page,
+            ],$config,$deadline,(object)[]),
+            'mediamarkt:requests'=>$this->mirakl('/api/returns',[
+                'return_last_updated_from'=>gmdate('c',$from),'return_last_updated_to'=>gmdate('c',$through),
+                'limit'=>self::PAGE_SIZE,'page_token'=>$cursor,
+            ],$config,$deadline),
             default=>throw new SyncFailure(422),
         };
     }
@@ -107,7 +128,7 @@ final class DirectMarketplaceReadClient
         ],$deadline);
     }
 
-    private function flowers(string $path,array $query,array $config,int $deadline,?array $json=null): array
+    private function flowers(string $path,array $query,array $config,int $deadline,array|object|null $json=null): array
     {
         $host=match($config['environment']??null){
             'sandbox'=>'sandbox-apis.ciceksepeti.com',

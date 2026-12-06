@@ -12,7 +12,7 @@ function copyCell(value,label,fallback='—'){
   label:i18nT(label)+' '+i18nT('Kopyala'),data:{'return-copy':value},
  }));
 }
-export const returnProviders={hepsiburada:'Hepsiburada',n11:'n11',idefix:'idefix',pazarama:'Pazarama',koctas:'Koçtaş',pttavm:'PTT AVM',trendyol:'Trendyol'};
+export const returnProviders={hepsiburada:'Hepsiburada',n11:'n11',idefix:'idefix',pazarama:'Pazarama',koctas:'Koçtaş',pttavm:'PTT AVM',trendyol:'Trendyol',ciceksepeti:'Çiçeksepeti',mediamarkt:'MediaMarkt Türkiye'};
 export const returnStatuses=localizedLabels({all:'Tüm durumlar',pending:'Bekleyen talepler',approved:'Onaylananlar',refunded:'Geri ödemesi tamamlananlar',rejected:'Reddedilenler',cancelled:'İptal edilen talepler',unknown:'Kontrol gerekenler'});
 const time=(value,dateOnly=false)=>value&&Number.isFinite(Date.parse(value))?new Date(value).toLocaleString(currentLocale(),{timeZone:'Europe/Istanbul',dateStyle:'short',...(dateOnly?{}:{timeStyle:'short'})}):i18nT('Bildirilmedi');
 function requestTime(row){

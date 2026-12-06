@@ -2,9 +2,12 @@ import {api} from './api.js';
 import {esc,openDialog,toast} from './ui.js';
 import {commerceHealthDetails,commerceProviderName} from './commerce-health-card.js';
 import {marketplaceLogo} from './marketplace-branding.js';
+import {openDirectConnectionControl} from './direct-connection-control.js';
 const providers={'Koçtaş':'koctas','Pazarama':'pazarama','n11':'n11','Hepsiburada':'hepsiburada','PTT AVM':'pttavm','idefix':'idefix','Trendyol':'trendyol'};
-export function healthActionProvider(item){return item.active?providers[item.channel]||null:null;}
-export function healthActionButtons(item){const provider=healthActionProvider(item);return `<div class="health-card-actions"><button type="button" class="btn" data-health-refresh>Durumu yenile</button>${provider?`<button type="button" class="btn" data-health-manual="${provider}">Manuel kontrol</button>`:''}</div>`;}
+export function healthActionProvider(item){
+ return item.active?(item.direct&&/^[a-z0-9_-]+$/.test(item.provider??'')?item.provider:providers[item.channel]||null):null;
+}
+export function healthActionButtons(item){const provider=healthActionProvider(item);return `<div class="health-card-actions"><button type="button" class="btn" data-health-refresh>Durumu yenile</button>${provider?`<button type="button" class="btn" data-health-manual="${provider}"${item.direct?` data-health-direct-name="${esc(item.channel)}"`:''}>Manuel kontrol</button>`:''}</div>`;}
 function connectionControlSummary(name,data,card){
  const sync=data.sync||{},failure=data.job?.error||sync.failure?.message||'';
  const logo=marketplaceLogo(name);
@@ -57,8 +60,15 @@ export function bindHealthActions(root,state,{current,refresh,refreshCommerce}){
    finally{opening=false;if(button.isConnected)button.disabled=false;}
    return;
   }
-  const provider=button.dataset.healthManual;if(!Object.values(providers).includes(provider))return;
-  const name=Object.keys(providers).find(k=>providers[k]===provider),company=Number(state.company),url='/integrations/'+provider+'?company='+company;
+  const provider=button.dataset.healthManual,company=Number(state.company);
+  const directName=button.dataset.healthDirectName;
+  if(directName&&/^[a-z0-9_-]+$/.test(provider??'')){
+   openDirectConnectionControl({provider,name:directName,company,current:()=>current()&&Number(state.company)===company,refresh});
+   return;
+  }
+  const name=Object.keys(providers).find(k=>providers[k]===provider);
+  if(!name)return;
+  const url='/integrations/'+provider+'?company='+company;
   opening=true;button.disabled=true;
   let data;try{data=await api(url);}catch(e){if(current())toast(e.message);return;}finally{opening=false;if(button.isConnected)button.disabled=false;}
   if(!current()||Number(state.company)!==company)return;

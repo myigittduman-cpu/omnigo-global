@@ -52,7 +52,9 @@ final class ReportingRoutes
         if(!in_array($path,['/api/analytics/report','/api/payments/calendar'],true))return;
         $company=$this->security->company($user,$_GET['company']??null);
         $from=Validation::date($_GET['from']??null);$to=Validation::date($_GET['to']??null);
-        $channel=Validation::choice($_GET['channel']??'all',['all',...Repository::CHANNELS]);
+        $channels=$path==='/api/payments/calendar'
+            ?[...Repository::CHANNELS,...array_values(DirectMarketplaceTransfers::LABELS)]:Repository::CHANNELS;
+        $channel=Validation::choice($_GET['channel']??'all',['all',...$channels]);
         $periodStart = $path === '/api/payments/calendar' && isset($_GET['period'])
             ? ($_GET['period'] === '' ? '' : Validation::date($_GET['period'])) : null;
         $result=$path==='/api/analytics/report'

@@ -4,7 +4,7 @@ namespace Omnigo;
 
 final class ReturnRequestList
 {
-    public const PROVIDERS=['hepsiburada'=>'Hepsiburada','n11'=>'n11','idefix'=>'idefix','pazarama'=>'Pazarama','koctas'=>'Koçtaş','pttavm'=>'PTT AVM','trendyol'=>'Trendyol'];
+    public const PROVIDERS=['hepsiburada'=>'Hepsiburada','n11'=>'n11','idefix'=>'idefix','pazarama'=>'Pazarama','koctas'=>'Koçtaş','pttavm'=>'PTT AVM','trendyol'=>'Trendyol','ciceksepeti'=>'Çiçeksepeti','mediamarkt'=>'MediaMarkt Türkiye'];
     public function __construct(private Database $db,private ?OrderDetails $details=null,private ?DeliveryCipher $deliveryCipher=null){}
     public function listing(array $user,int $company,array $query,bool $all=false,bool $includeCancellations=false): array
     {
@@ -25,8 +25,26 @@ final class ReturnRequestList
         $page=filter_var($query['page']??0,FILTER_VALIDATE_INT,['options'=>['min_range'=>0,'max_range'=>10000]]);if($page===false)Http::fail(400,'Sayfa geçersiz.');
         $items=[];$sources=[];
         $selectedTrendyol=(bool)array_filter((new Repository($this->db))->records($company,'channels',$user),fn($row)=>$row['name']==='Trendyol'&&!empty($row['selected']));
-        foreach(($includeReturns?self::PROVIDERS:[]) as $key=>$label){
+        foreach(self::PROVIDERS as $key=>$label){
             if($provider!=='all'&&$provider!==$key)continue;
+            if(isset(DirectMarketplaceTransfers::LABELS[$key])){
+                $snapshot=DirectMarketplaceHealth::requestSnapshot($this->db,$company,$key);
+                if(!$snapshot)continue;
+                $last=$snapshot['checkedAt'];
+                $sources[]=['provider'=>$label,'key'=>$key,'lastSuccessAt'=>$last,'from'=>$snapshot['from'],'through'=>$snapshot['through'],
+                    'coverage'=>'claims','state'=>time()-strtotime($last)>1800?'stale':'ready'];
+                foreach((new ReturnRequestEnrichment($this->db,$this->details))->apply($company,$key,$snapshot['items']) as $item){
+                    $kind=$item['kind'];
+                    if(($kind==='return'&&!$includeReturns)||($kind==='cancellation'&&!$includeCancellations)||($type!=='all'&&$type!==$kind))continue;
+                    [$group,$text]=ReturnRequestMapper::status($key,$item['status']);
+                    if($status!=='all'&&$group!==$status)continue;
+                    if($search!==''&&mb_stripos(implode(' ',[$item['id'],$item['orderNumber'],$item['product']??'',$item['customerName']??'',...($item['skus']??[])]),$search)===false)continue;
+                    $entry=[...$item,'type'=>$kind,'provider'=>$label,'providerKey'=>$key,'group'=>$group,'statusLabel'=>$text,'checkedAt'=>$last,'partial'=>false];
+                    $items[]=[...$entry,'dossierRef'=>OperationTargets::returnRef($entry)];
+                }
+                continue;
+            }
+            if(!$includeReturns)continue;
             $row=$this->db->one('SELECT payload FROM records WHERE company_id=? AND kind=?',[$company,'sync_'.$key]);
             if($key==='trendyol'&&!$row&&!$selectedTrendyol)continue;
             $sync=$row?json_decode($row['payload'],true,64,JSON_THROW_ON_ERROR):[];
@@ -87,7 +105,7 @@ final class ReturnRequestList
     {
         $requests=[];
         foreach(($includeReturns?self::PROVIDERS:[]) as $key=>$label){
-            if(!MarketplaceVisibility::visible($label))continue;
+            if(!MarketplaceVisibility::visible($label)||isset(DirectMarketplaceTransfers::LABELS[$key]))continue;
             if($key==='trendyol'){
                 $state=(new TrendyolClaimStore($this->db))->read($company);
             }else{
@@ -99,6 +117,13 @@ final class ReturnRequestList
             $snapshot=$state['returnRequests']??[];
             foreach(NewReturnRecords::merge($this->db,$company,$key,$snapshot['items']??[],$snapshot['checkedAt']??null,$snapshot['through']??null) as $item){
                 if($key==='hepsiburada'&&!HepsiburadaClaims::reportsReturn($item))continue;
+                if(ReturnRequestMapper::status($key,$item['status'])[0]==='pending')$requests[$key.':'.($item['claimId']??$item['id'])]=true;
+            }
+        }
+        foreach(DirectMarketplaceTransfers::LABELS as $key=>$label){
+            $snapshot=DirectMarketplaceHealth::requestSnapshot($this->db,$company,$key);
+            foreach($snapshot['items']??[] as $item){
+                if(($item['kind']==='return'&&!$includeReturns)||($item['kind']==='cancellation'&&!$includeCancellations))continue;
                 if(ReturnRequestMapper::status($key,$item['status'])[0]==='pending')$requests[$key.':'.($item['claimId']??$item['id'])]=true;
             }
         }

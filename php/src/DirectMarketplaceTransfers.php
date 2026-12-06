@@ -14,16 +14,35 @@ final class DirectMarketplaceTransfers
         return ['orders'=>self::LABELS[$provider],'stock'=>self::LABELS[$provider].' Stok'];
     }
 
+    public static function serviceJobs(string $provider):array
+    {
+        return match($provider){
+            'ciceksepeti'=>['productQuestions'=>'Çiçeksepeti Ürün Soruları','orderQuestions'=>'Çiçeksepeti Sipariş Soruları','requests'=>'Çiçeksepeti İade Talepleri'],
+            'mediamarkt'=>['requests'=>'MediaMarkt Türkiye İade Talepleri'],
+            default=>[],
+        };
+    }
+
+    public static function allJobs(string $provider):array
+    {
+        return self::jobs($provider)+self::serviceJobs($provider);
+    }
+
+    public static function scope(string $type):string
+    {
+        return match($type){'stock'=>'inventory','requests'=>'returns','productQuestions','orderQuestions'=>'inbox',default=>'orders'};
+    }
+
     public static function jobNames(): array
     {
-        return array_merge(...array_map(static fn(string $provider)=>array_values(self::jobs($provider)),array_keys(self::LABELS)));
+        return array_merge(...array_map(static fn(string $provider)=>array_values(self::allJobs($provider)),array_keys(self::LABELS)));
     }
 
     public static function adapters(Database $db,DirectMarketplaceStore $store): array
     {
         $result=[];
         foreach(self::LABELS as $provider=>$label){
-            foreach(self::jobs($provider) as $type=>$job)$result[$job]=new DirectMarketplaceSyncAdapter($db,$store,$provider,$type);
+            foreach(self::allJobs($provider) as $type=>$job)$result[$job]=new DirectMarketplaceSyncAdapter($db,$store,$provider,$type);
         }
         return $result;
     }
@@ -79,14 +98,18 @@ final class DirectMarketplaceTransfers
         $queue=new SyncQueue($this->db);
         $insert=$this->db->mysql()?'INSERT IGNORE':'INSERT OR IGNORE';
         $this->db->run("$insert INTO inventory_catalog_jobs(company_id,provider,next_run) VALUES(?,?,?)",[$company,$provider,PHP_INT_MAX]);
-        foreach(self::jobs($provider) as $job){
+        foreach(self::allJobs($provider) as $type=>$job){
+            if(!CustomerSetupSelection::jobEnabled($this->db,$company,$job))continue;
             $queue->enqueue($company,$job);
             // Preserve active jobs and provider retry windows on repeated starts.
             $this->db->run("UPDATE jobs SET state='pending',attempts=0,error=NULL,next_run=? WHERE company_id=? AND provider=? AND state='blocked' AND lease_token IS NULL",[
                 time(),$company,$job,
             ]);
         }
-        return ['message'=>'Sipariş ve stok okuma görevleri sıraya alındı.','transfer'=>$this->status($company,$provider)];
+        return ['message'=>self::serviceJobs($provider)
+            ?'Sipariş, stok ve etkin servislerin okuma görevleri sıraya alındı.'
+            :'Sipariş ve stok okuma görevleri sıraya alındı.',
+            'transfer'=>$this->status($company,$provider)];
     }
 
     public function setupNotice(int $company,string $provider):?string
@@ -100,7 +123,7 @@ final class DirectMarketplaceTransfers
     public function status(int $company,string $provider): array
     {
         $result=[];
-        foreach(self::jobs($provider) as $type=>$job){
+        foreach(self::allJobs($provider) as $type=>$job){
             $row=$this->db->one('SELECT state,next_run,attempts,error FROM jobs WHERE company_id=? AND provider=?',[$company,$job]);
             $snapshot=$this->db->one('SELECT preference_value FROM application_preferences WHERE preference_key=?',[DirectMarketplaceSyncAdapter::stateKey($company,$provider,$type)]);
             $progress=$row&&$snapshot?json_decode($snapshot['preference_value'],true,64,JSON_THROW_ON_ERROR):[];

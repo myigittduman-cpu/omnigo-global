@@ -25,6 +25,10 @@ final class DirectMarketplaceHealth
                 'hidden'=>$connection['hidden'],'configured'=>$connection['configured'],
                 'orders'=>self::stage($stages['orders'],$connection['configured']),
                 'stock'=>self::stage($stages['stock'],$connection['configured']),
+                'serviceStages'=>array_map(
+                    fn(array $stage)=>self::stage($stage,$connection['configured']),
+                    array_intersect_key($stages,DirectMarketplaceTransfers::serviceJobs($connection['provider'])),
+                ),
             ];
         }
         return $items;
@@ -44,6 +48,40 @@ final class DirectMarketplaceHealth
         return ['status'=>$status,'error'=>$stage['error'],'lastSuccessAt'=>$stage['lastSuccessAt']];
     }
 
+    public static function requestSnapshot(Database $db,int $company,string $provider):array
+    {
+        if(!isset(DirectMarketplaceTransfers::serviceJobs($provider)['requests']))return [];
+        $row=$db->one('SELECT preference_value FROM application_preferences WHERE preference_key=?',[
+            DirectMarketplaceSyncAdapter::stateKey($company,$provider,'requests'),
+        ]);
+        $state=json_decode($row['preference_value']??'{}',true,64,JSON_THROW_ON_ERROR);
+        return isset($state['requests'],$state['lastCompletedAt'])
+            ?$state['requests']+['checkedAt'=>$state['lastCompletedAt']]:[];
+    }
+
+    private function services(array $transfer):array
+    {
+        $status=$transfer['configured']?'unverified':'not_configured';
+        $unchecked=['status'=>$status];
+        $stages=$transfer['serviceStages'];
+        $questions=$unchecked;
+        if(isset($stages['productQuestions'],$stages['orderQuestions'])){
+            $checks=[$stages['productQuestions'],$stages['orderQuestions']];
+            $statuses=array_column($checks,'status');
+            foreach(['not_configured','error','retry','running','waiting','idle','ready'] as $candidate){
+                if(in_array($candidate,$statuses,true)){$questions=['status'=>$candidate];break;}
+            }
+        }
+        return [
+            'catalog'=>$transfer['stock'],
+            'questions'=>$questions,
+            'payouts'=>['status'=>'manual'],
+            'requests'=>isset($stages['requests'])&&$transfer['provider']==='mediamarkt'
+                ? $stages['requests']+['message'=>'Bu bağlantı iade taleplerini okur.']
+                : ($stages['requests']??$unchecked),
+        ];
+    }
+
     public function cards(int $company,string $name): array
     {
         $cards=[];
@@ -51,7 +89,7 @@ final class DirectMarketplaceHealth
             if($transfer['hidden'])continue;
             $orders=$transfer['orders'];
             $cards[]=[
-                'companyId'=>$company,'companyName'=>$name,'channel'=>$transfer['name'],
+                'companyId'=>$company,'companyName'=>$name,'channel'=>$transfer['name'],'provider'=>$transfer['provider'],
                 'storeName'=>$transfer['storeName'],'active'=>true,'direct'=>true,
                 'status'=>$orders['status'],'lastSuccessAt'=>$orders['lastSuccessAt'],
                 'message'=>$orders['error']??match($orders['status']){
@@ -61,7 +99,9 @@ final class DirectMarketplaceHealth
                     'running'=>'Sipariş aktarımı sürüyor.',
                     default=>'Sipariş aktarımı sırada.',
                 },
-                'updatesEnabled'=>false,'services'=>['catalog'=>$transfer['stock']],
+                'configured'=>$transfer['configured'],'updatesEnabled'=>false,
+                'services'=>$this->services($transfer),
+                'reconciliation'=>['state'=>'waiting'],
             ];
         }
         return $cards;

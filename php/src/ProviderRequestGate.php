@@ -32,7 +32,7 @@ final class ProviderRequestGate
         if($job===TrendyolClaimAdapter::JOB)return 'trendyol';
         if($job===HepsiburadaQuestionClient::JOB)return 'hepsiburada';
         foreach(DirectMarketplaceTransfers::LABELS as $provider=>$label){
-            if(in_array($job,DirectMarketplaceTransfers::jobs($provider),true))return $provider;
+            if(in_array($job,DirectMarketplaceTransfers::allJobs($provider),true))return $provider;
         }
         foreach(CustomerMarketplaces::PROVIDERS as $provider=>$label){
             if(in_array($job,[$label,$label.' Sorular',$label.' Satış',$label.' Hakediş',
