@@ -37,13 +37,22 @@ final class MarketplacePriceWorker
             $listing=$status==='pending'?null:MarketplaceStockJob::read($gateway,$config,$j['sku'],$j['remote_id'],$deadline);
             $matches=$listing!==null&&($j['provider']==='hepsiburada'?HepsiburadaStockIdentity::matchesRead($j,$listing):in_array($j['remote_id'],$listing['remoteIds'],true));
             if($listing!==null&&(!$matches||$listing['merchantSku']!==$j['sku']||($listing['saleActive']!==true&&!($j['provider']==='koctas'&&($listing['writeEligible']??false)===true))||!is_int($listing['salePriceCents']??null)))throw new \DomainException('İlanın gönderim uygunluğu ve satış fiyatı doğrulanamadı.');
-            if($status==='done'&&$listing['salePriceCents']===(int)$j['price'])$state='succeeded';
+            $price=(int)$j['price'];
+            $published=($listing['salePriceCents']??null)===$price;
+            // Amazon can store the submitted offer price before publishing it to customers.
+            $configured=$j['provider']!=='amazontr'||($listing['configuredPriceCents']??null)===$price;
+            if($status==='done'&&$published&&$configured)$state='succeeded';
             elseif(!$checking){
                 $this->db->run("UPDATE marketplace_price_jobs SET state='checking' WHERE company_id=? AND request_id=? AND listing_key=?",[$c,$j['request_id'],$j['listing_key']]);
                 $checking=true;$state='checking';
                 $receipt=$gateway->submitPrice($config,$listing,(int)$j['price'],$deadline);
                 if($j['provider']==='ciceksepeti')$delay=600;
-            }elseif(!$waiting){$state='uncertain';$msg='Fiyat pazaryerinden doğrulanamadı.';}
+            }else{
+                if(!$waiting)$state='uncertain';
+                if($j['provider']==='amazontr'&&$configured&&!$published){
+                    $msg='Amazon fiyatı kaydetti. Yayınlanan satış fiyatı henüz eşleşmiyor.';
+                }elseif(!$waiting)$msg='Fiyat pazaryerinden doğrulanamadı.';
+            }
         }catch(MarketplaceStockFailure $e){
             if($e->retryable)$delay=max($delay,$e->retryAfter);
             if($e->retryable&&!$e->uncertain&&$j['state']==='queued'&&$attempt<5){$state='queued';}

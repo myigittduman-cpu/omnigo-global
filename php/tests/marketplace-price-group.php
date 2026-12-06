@@ -23,3 +23,56 @@ $w=new MarketplacePriceWorker($db,MarketplaceStockPilot::load(),fn($c,$p)=>['ena
 for($i=0;$i<7;$i++){$w->tick(time()+30);$db->run('UPDATE marketplace_price_jobs SET due=0');}
 if(count($sent)!==3||array_unique(array_column($q->results(2,$body['requestId']),'state'))!==['succeeded'])throw new RuntimeException('Pazaryerinden fiyat doğrulaması başarısız.');
 echo "Üç kanala gönderim, tekrar güvenliği, mağaza izolasyonu ve fiyat doğrulaması geçti.\n";
+
+$amazon=$f->addListing('amazontr','AMAZON-32','AMAZON-32');
+$now=time();
+$db->run("INSERT INTO records(company_id,kind,payload,version,updated) VALUES(2,'integration_amazontr','{}',1,?)",[gmdate('c',$now)]);
+$db->run("INSERT INTO inventory_catalog_jobs(company_id,provider,last_success) VALUES(2,'amazontr',?)",[gmdate('c',$now-1900)]);
+$db->run('INSERT INTO application_preferences(preference_key,preference_value,version,updated) VALUES(?,?,1,?)',[
+    \Omnigo\DirectMarketplaceSyncAdapter::stateKey(2,'amazontr','stock'),
+    json_encode(['connectionVersion'=>1,'lastCompletedAt'=>gmdate('c',$now-1900),'catalogPassStartedAt'=>$now-5000],JSON_THROW_ON_ERROR),$now,
+]);
+$db->run('UPDATE inventory_listings SET observed_at=?,evidence=? WHERE company_id=2 AND listing_key=?',[
+    gmdate('c',$now-3100),json_encode(['saleActive'=>true,'stockWriteEligible'=>true,'offerPriceCents'=>574900],JSON_THROW_ON_ERROR),$amazon['listingKey'],
+]);
+$savedAmazon=$q->add(2,['productKey'=>$amazon['productKey'],'requestId'=>'amazon-price-restore-01','confirmed'=>true,'priceCents'=>574900],$f->actor);
+if(count($savedAmazon)!==1||$savedAmazon[0]['provider']!=='amazontr')throw new RuntimeException('Son tamamlanan Amazon katalog turundaki ilan kayboldu.');
+
+$amazonGateway=new class {
+    public int $configured=575000,$published=574900,$posts=0;
+    public function read(array $config,string $sku,int $deadline):array
+    {
+        return ['merchantSku'=>$sku,'remoteIds'=>[$sku],'salePriceCents'=>$this->published,'configuredPriceCents'=>$this->configured,'saleActive'=>true];
+    }
+    public function submitPrice(array $config,array $listing,int $price,int $deadline):string
+    {
+        $this->posts++;
+        $this->configured=$price;
+        return 'amazon-price-receipt';
+    }
+};
+$amazonWorker=new MarketplacePriceWorker($db,MarketplaceStockPilot::load(),fn()=>[],fn()=>$amazonGateway);
+$stepAmazon=static function()use($db,$amazonWorker):void{
+    $db->run("UPDATE marketplace_price_jobs SET due=0 WHERE provider='amazontr'");
+    $amazonWorker->tick(time()+30);
+};
+$stepAmazon();
+$stepAmazon();
+if($amazonGateway->posts!==1||$q->results(2,'amazon-price-restore-01')[0]['state']!=='succeeded'){
+    throw new RuntimeException('Yayındaki fiyat zaten doğru olsa da Amazon teklif alanı eski değere dönmeli.');
+}
+
+$q->add(2,['productKey'=>$amazon['productKey'],'requestId'=>'amazon-price-delayed-01','confirmed'=>true,'priceCents'=>575000],$f->actor);
+$stepAmazon();
+$stepAmazon();
+$waiting=$q->results(2,'amazon-price-delayed-01')[0];
+if($waiting['state']!=='checking'||!str_contains($waiting['message']??'','Yayınlanan satış fiyatı')){
+    throw new RuntimeException('Amazon kabulü canlı fiyat doğrulaması sayılmamalı.');
+}
+$amazonGateway->published=575000;
+$stepAmazon();
+if($amazonGateway->posts!==2||$q->results(2,'amazon-price-delayed-01')[0]['state']!=='succeeded'){
+    throw new RuntimeException('Amazon iki fiyatı eşitleyince işlem ikinci yazma olmadan doğrulanmalı.');
+}
+
+echo "Amazon katalog kapsamı, kayıtlı fiyat geri dönüşü ve yayınlanan fiyat doğrulaması geçti.\n";

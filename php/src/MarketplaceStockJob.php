@@ -24,10 +24,15 @@ final class MarketplaceStockJob
         $done=strtotime($state['lastCompletedAt']??'');
         $start=$state['catalogPassStartedAt']??null;
         $job=$db->one("SELECT last_success,error FROM inventory_catalog_jobs WHERE company_id=? AND provider=?",[$company,$provider]);
-        $fresh=$done!==false&&$done>=$now-1800&&$done<=$now+300&&is_int($start)&&$start<=$done
+        $completedWindow=$provider==='amazontr'?3600:1800;
+        $fresh=$done!==false&&$done>=$now-$completedWindow&&$done<=$now+300&&is_int($start)&&$start<=$done
             &&$done===strtotime($job['last_success']??'')&&empty($job['error'])
             &&isset($state['connectionVersion'])&&$state['connectionVersion']===self::connectionVersion($db,$company,$provider);
-        return ['state'=>$fresh?'verified':'unverified','startedAt'=>$fresh?$start:null];
+        // Amazon's paginated catalogue can take longer than 30 minutes. The workers
+        // still read the exact live offer and compare the approved stock before writing.
+        $listingWindow=$provider==='amazontr'?7200:1800;
+        return ['state'=>$fresh?'verified':'unverified','startedAt'=>$fresh?$start:null,
+            'cutoffAt'=>$fresh?max($start,$now-$listingWindow):null];
     }
 
     public static function origin(string $request): ?string

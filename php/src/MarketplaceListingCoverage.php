@@ -29,7 +29,7 @@ final class MarketplaceListingCoverage
             if($provider==='idefix'&&!MarketplaceProviderWrites::idefixApproved($this->db,$company)){$result[]=['provider'=>$label,'state'=>'approval_required'];continue;}
             $state='unverified';
             if($sources[$provider]['state']==='verified'){
-                $start=gmdate('Y-m-d\TH:i:s',max($now-1800,$sources[$provider]['startedAt']));
+                $start=gmdate('Y-m-d\TH:i:s',$sources[$provider]['cutoffAt']??max($now-1800,$sources[$provider]['startedAt']));
                 $sale=$summary->saleExpression('?');
                 $rows=$this->db->all("SELECT l.product_key,$sale active FROM inventory_listings l
                     WHERE l.company_id=? AND (l.product_key=? OR l.sku IN

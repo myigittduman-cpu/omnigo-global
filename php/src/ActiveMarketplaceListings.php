@@ -153,7 +153,7 @@ final class ActiveMarketplaceListings
             if($source['state']!=='verified')continue;
             $windows[]='(l.provider=? AND l.observed_at>=?)';
             $label=InventoryCatalogPage::LABELS[$key];
-            $cutoffs[$label]=gmdate('Y-m-d\TH:i:s',max($source['startedAt'],$now-1800));
+            $cutoffs[$label]=gmdate('Y-m-d\TH:i:s',$source['cutoffAt']??max($source['startedAt'],$now-1800));
             array_push($params,$label,$cutoffs[$label]);
         }
         if(!$windows)return null;

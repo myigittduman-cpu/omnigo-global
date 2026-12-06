@@ -43,9 +43,12 @@ final class AmazonTurkeyStockGateway implements MarketplaceStockGateway
             throw new \DomainException('Amazon Türkiye satıcının gönderdiği ilan doğrulanamadı.');
         $active=in_array('BUYABLE',$summaries[0]['status']??[],true);
         $type=$summaries[0]['productType']??null;
+        $priceAttribute=$this->priceAttribute($row);
+        $configuredPrice=$priceAttribute['our_price'][0]['schedule'][0]['value_with_tax']??null;
         return ['merchantSku'=>$sku,'sellerId'=>$seller,'remoteIds'=>[$sku],'quantity'=>$quantity,
             'saleActive'=>$active,'salePriceCents'=>self::retailPrice($row),'productType'=>$type,
-            'priceAttribute'=>$this->priceAttribute($row),'mfn'=>true];
+            'configuredPriceCents'=>$configuredPrice===null?null:(int)round((float)$configuredPrice*100),
+            'priceAttribute'=>$priceAttribute,'mfn'=>true];
     }
 
     public function submit(array $configuration,array $listing,int $quantity,int $deadline):string
