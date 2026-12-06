@@ -2,10 +2,13 @@ import {motionReduced} from './motion.js';
 
 const logoSelector = '.login-visual > img, #omnigoWelcome .omnigo-welcome-logo > img';
 
-export function bindEntryLogoMotion(app) {
+const mobileLogoSelector = '.topbar .mobile-brand > img, .topbar .entry-logo-frame > img, .entry-symbol-mark > img';
+
+export function bindEntryLogoMotion(app, {mobileQuery} = {}) {
  const doc = app.ownerDocument;
  const root = doc.documentElement;
  const media = [matchMedia('(prefers-reduced-motion: reduce)'), matchMedia('(forced-colors: active)')];
+ const mobile = mobileQuery && matchMedia(mobileQuery);
  const logos = new Map();
  let frame = 0, lastPaint = 0, angle = 12, loadRenderer;
 
@@ -54,13 +57,16 @@ export function bindEntryLogoMotion(app) {
   update();
  });
  function refresh() {
-  for (const [image] of logos) {
-   if (image.isConnected) continue;
+  const selector = mobile?.matches ? logoSelector + ', ' + mobileLogoSelector : logoSelector;
+  for (const [image, logo] of logos) {
+   if (image.isConnected && image.matches(selector)) continue;
+   logo.canvas.remove();
+   if (logo.frame?.isConnected) logo.frame.replaceWith(image);
    visibility.unobserve(image);
    image.removeEventListener('load', update);
    logos.delete(image);
   }
-  for (const image of doc.querySelectorAll(logoSelector)) {
+  for (const image of doc.querySelectorAll(selector)) {
    if (logos.has(image)) continue;
    const canvas = doc.createElement('canvas');
    canvas.className = 'entry-logo-globe';
@@ -68,8 +74,15 @@ export function bindEntryLogoMotion(app) {
    canvas.height = 270;
    canvas.hidden = true;
    canvas.setAttribute('aria-hidden', 'true');
+   let frame;
+   if (image.parentElement.matches('.mobile-brand')) {
+    frame = doc.createElement('span');
+    frame.className = 'entry-logo-frame';
+    image.before(frame);
+    frame.append(image);
+   }
    image.after(canvas);
-   logos.set(image, {image, canvas, visible: false});
+   logos.set(image, {image, canvas, frame, visible: false});
    image.addEventListener('load', update);
    visibility.observe(image);
   }
@@ -82,5 +95,6 @@ export function bindEntryLogoMotion(app) {
  new MutationObserver(update).observe(root, {attributes: true, attributeFilter: ['data-reduced-motion']});
  doc.addEventListener('visibilitychange', update);
  for (const query of media) query.addEventListener('change', update);
+ mobile?.addEventListener('change', refresh);
  refresh();
 }
