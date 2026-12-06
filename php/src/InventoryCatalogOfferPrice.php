@@ -13,6 +13,7 @@ final class InventoryCatalogOfferPrice
             'n11', 'pazarama' => $row['salePrice'] ?? null,
             'idefix', 'hepsiburada', 'koctas' => $row['price'] ?? null,
             'pttavm' => self::pttavm($row),
+            'ciceksepeti' => $row['salesPrice'] ?? $row['totalPrice'] ?? $row['TotalPrice'] ?? null,
             default => null,
         };
         if (!is_numeric($value)) return null;

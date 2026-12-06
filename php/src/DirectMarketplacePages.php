@@ -37,12 +37,7 @@ final class DirectMarketplacePages
         foreach($rows as $row){
             $item=match($provider){
                 'amazontr'=>self::amazonListing($row),
-                'ciceksepeti'=>[
-                    'id'=>$row['productCode']??null,'title'=>$row['productName']??null,'sku'=>$row['stockCode']??'',
-                    'quantity'=>($row['isUseStockQuantity']??true)===true?($row['StockQuantity']??$row['stockQuantity']??$row['stock']??null):null,
-                    'barcode'=>$row['barcode']??'','saleActive'=>$row['isActive']??(($row['productStatusType']??null)==='YAYINDA'?true:null),
-                    'imageCandidates'=>InventoryImageCandidates::extract($row),
-                ],
+                'ciceksepeti'=>self::flowersListing($row),
                 'mediamarkt'=>[
                     'id'=>$row['offer_id']??null,'title'=>$row['product_title']??null,'sku'=>$row['shop_sku']??'',
                     'quantity'=>$row['quantity']??null,'saleActive'=>$row['active']??null,
@@ -61,6 +56,26 @@ final class DirectMarketplacePages
     {
         if(!is_array($value)||!array_is_list($value)||count($value)>100||array_filter($value,static fn($row)=>!is_array($row)))throw new SyncFailure(422);
         return $value;
+    }
+
+    private static function flowersListing(array $row):array
+    {
+        $status=$row['productStatusType']??null;
+        $state=match($status){
+            3,'3','YAYINDA'=>'active',
+            5,'5','PASİF','PASIF'=>'closed',
+            8,'8','STOĞU BİTENLER'=>'depleted',
+            1,'1',2,'2',4,'4','TASLAK','ONAY BEKLİYOR','RET EDİLMİŞ'=>'closed',
+            default=>null,
+        };
+        if(($row['isActive']??null)===false&&($state==='active'||$state===null))$state='closed';
+        return [
+            'id'=>$row['productCode']??null,'title'=>$row['productName']??null,'sku'=>$row['stockCode']??$row['StockCode']??'',
+            'quantity'=>($row['isUseStockQuantity']??true)===true?($row['StockQuantity']??$row['stockQuantity']??$row['stock']??null):null,
+            'barcode'=>$row['barcode']??'','saleActive'=>$state===null?null:$state==='active','saleState'=>$state,
+            'offerPriceCents'=>InventoryCatalogOfferPrice::extract('ciceksepeti',$row),
+            'imageCandidates'=>InventoryImageCandidates::extract($row),
+        ];
     }
 
     private static function next(string $provider,array $data,int $page,int $count,string $total): int|string|null

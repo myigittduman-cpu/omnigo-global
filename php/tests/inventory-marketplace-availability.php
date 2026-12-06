@@ -13,6 +13,14 @@ verify(InventoryMarketplaceAvailability::state('n11',[$source,[...$source,'saleA
 verify(InventoryMarketplaceAvailability::state('n11',[], $fresh)['status']==='not_found','Tamamlanmış katalogda olmayan ürün ayrılır.');
 verify(InventoryMarketplaceAvailability::state('MediaMarkt Türkiye',[],$fresh)['label']==='Satıcı teklifi bulunamadı',
     'MediaMarkt teklif sonucu katalogdaki ürünün yokluğu olarak sunulmamalı.');
+$flowerListing=['productCode'=>'test-offer','productName'=>'Örnek ürün','stockCode'=>'TEST1','StockQuantity'=>0,'isActive'=>true,'salesPrice'=>125.50];
+foreach(['PASİF'=>'closed','STOĞU BİTENLER'=>'depleted','YAYINDA'=>'active'] as $apiState=>$expected){
+    $raw=['totalCount'=>1,'products'=>[[...$flowerListing,'productStatusType'=>$apiState]]];
+    $parsed=Omnigo\DirectMarketplacePages::catalog('ciceksepeti',$raw,0)['items'][0];
+    verify($parsed['saleState']===$expected&&$parsed['saleActive']===($expected==='active')&&$parsed['quantity']===0,
+        'Çiçeksepeti stok ve satış durumu birbirinden bağımsız okunmalı.');
+    verify($parsed['offerPriceCents']===12550,'Çiçeksepeti satış fiyatı kuruş olarak korunmalı.');
+}
 verify(InventoryMarketplaceAvailability::state('n11',[], $fresh,true)['status']==='unmatched','Aynı koddaki eşleşme sorunu yok sayılmaz.');
 foreach([[],[...$fresh,'error'=>'Kesinti'],[...$fresh,'last_success'=>gmdate('c',time()-3600)]] as $stale){
  verify(InventoryMarketplaceAvailability::state('n11',[],$stale)['status']==='unknown','Eksik veya eski katalog ürünün olmadığına kanıt değildir.');
