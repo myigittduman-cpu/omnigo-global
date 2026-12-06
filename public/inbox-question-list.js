@@ -8,7 +8,7 @@ import {questionReplyForm} from './inbox-row-reply.js';
 import {tableCopyButton,tableCopyLine} from './table-copy-button.js';
 
 const providers={
- hepsiburada:'Hepsiburada',koctas:'Koçtaş',pazarama:'Pazarama',n11:'n11',idefix:'idefix',trendyol:'Trendyol',pttavm:'PTT AVM',ciceksepeti:'Çiçeksepeti',
+ hepsiburada:'Hepsiburada',koctas:'Koçtaş',pazarama:'Pazarama',n11:'n11',idefix:'idefix',trendyol:'Trendyol',pttavm:'PTT AVM',
 };
 const formatDate=value=>new Date(value).toLocaleString(currentLocale(),{
  timeZone:'Europe/Istanbul',day:'numeric',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit',
@@ -53,8 +53,19 @@ export function questionProviders(state){
  const channels=state.data?.channels||[];
  const names=new Set([...channels.map(channel=>channel.name),
   ...(state.inboxData?.items||[]).map(row=>row.provider)]);
- return Object.entries(providers).filter(([key,name])=>
-  marketplaceVisible(name)&&(names.has(name)||key===state.inboxProvider));
+ const options=new Map(Object.entries(providers).filter(([key,name])=>
+  marketplaceVisible(name)&&(names.has(name)||key===state.inboxProvider)));
+ for(const {key,name} of state.data?.directQuestionSources??[]){
+  if(/^[a-z0-9_-]+$/.test(key)&&marketplaceVisible(name))options.set(key,name);
+ }
+ return [...options];
+}
+
+export function selectedQuestionNotice(state){
+ const status=state.data?.directQuestionSources?.find(({key})=>key===selectedQuestionProvider(state))?.status;
+ if(status==='unsupported')return t('Bu pazaryerinde soru aktarımı henüz desteklenmiyor.');
+ if(status==='not_configured')return t('Soru aktarımı için API bilgileri bekleniyor.');
+ return '';
 }
 
 export function selectedQuestionProvider(state){
@@ -95,7 +106,7 @@ export function inboxQuestionList(data,state){
  if(!data.available)return html`<p class="inbox-empty" role="status">Soru listesi şu anda kullanılamıyor.</p>`;
  const selected=state.inboxOpening||state.inboxConversation?.record.id;
  const rows=data.items.filter(row=>marketplaceVisible(row.provider));
- if(!rows.length)return html`<p class="inbox-empty" role="status">Bu filtrede soru bulunmuyor.</p>`;
+ if(!rows.length)return html`<p class="inbox-empty" role="status">${esc(selectedQuestionNotice(state)||t('Bu filtrede soru bulunmuyor.'))}</p>`;
  return html`<table class="inbox-question-table corporate-table" aria-label="Pazaryeri soruları">
   <colgroup><col class="inbox-col-product"><col class="inbox-col-message"><col class="inbox-col-action"></colgroup>
   <thead><tr><th scope="col">Ürün bilgileri</th><th scope="col">Mesaj bilgileri</th><th scope="col">Yanıtlar</th></tr></thead>

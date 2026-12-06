@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {conversationMarkup} from '../public/inbox-conversation.js';
-import {inboxQuestionProviderButtons,inboxQuestionList} from '../public/inbox-question-list.js';
+import {inboxQuestionProviderButtons,inboxQuestionList,selectedQuestionProvider} from '../public/inbox-question-list.js';
 import {activeReplyState,replyDeliveryFeedback,watchReplyDelivery} from '../public/inbox-reply-delivery.js';
 import {inboxStatusFilters} from '../public/inbox-status.js';
 
@@ -112,6 +112,21 @@ test('Pazaryeri düğmeleri açık sekme yerine mağazadaki yanıtsız soruları
  assert.equal(buttons,inboxQuestionProviderButtons({...base,inboxStatus:'rejected'}));
  assert.match(buttons,/n11<span class="inbox-provider-count">2<\/span>/);
  assert.doesNotMatch(buttons,/134|78|Hepsiburada<span class="inbox-provider-count"/);
+});
+
+test('Eklenen mağazalar çalışma alanından gelir ve hazır olmayan servis açıklanır',()=>{
+ const workspace={...state,data:{channels:[{name:'n11'}],directQuestionSources:[
+  {key:'ciceksepeti',name:'Çiçeksepeti',status:'available'},
+  {key:'mediamarkt',name:'MediaMarkt Türkiye',status:'unsupported'},
+  {key:'future',name:'Yeni Pazaryeri',status:'not_configured'},
+ ]},inboxProvider:'mediamarkt',inboxData:{items:[]}};
+ const options=inboxQuestionProviderButtons(workspace);
+ assert.match(options,/data-inbox-provider-filter="ciceksepeti"[^>]*>Çiçeksepeti/);
+ assert.match(options,/data-inbox-provider-filter="mediamarkt" aria-pressed="true">MediaMarkt Türkiye/);
+ assert.match(options,/data-inbox-provider-filter="future"[^>]*>Yeni Pazaryeri/);
+ assert.match(inboxQuestionList({...data,items:[]},workspace),/soru aktarımı henüz desteklenmiyor/);
+ assert.match(inboxQuestionList({...data,items:[]},{...workspace,inboxProvider:'future'}),/API bilgileri bekleniyor/);
+ assert.equal(selectedQuestionProvider({...workspace,data:{channels:[{name:'n11'}],directQuestionSources:[]}}),'n11');
 });
 
 test('Onaylanan solda başlar ve yalnız incelenmemiş ret varsa düğme uyarı alır',()=>{

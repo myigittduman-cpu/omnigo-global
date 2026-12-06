@@ -9,6 +9,22 @@ final class InboxQuestionFilters
         'n11'=>'n11', 'idefix'=>'idefix', 'trendyol'=>'Trendyol', 'pttavm'=>'PTT AVM','ciceksepeti'=>'Çiçeksepeti',
     ];
 
+    public static function directSources(Database $db,int $company,?DirectMarketplaceStore $store=null):array
+    {
+        $sources=[];
+        foreach((new DirectMarketplaceConnections($db,$store))->listing($company) as $connection){
+            if(!$connection['selected']||$connection['hidden'])continue;
+            $jobs=DirectMarketplaceTransfers::serviceJobs($connection['provider']);
+            $status=match(true){
+                !isset($jobs['productQuestions'])&&!isset($jobs['orderQuestions'])=>'unsupported',
+                !$connection['configured']=>'not_configured',
+                default=>'available',
+            };
+            $sources[]=['key'=>$connection['provider'],'name'=>$connection['name'],'status'=>$status];
+        }
+        return $sources;
+    }
+
     public static function metadata(mixed $sku=null, mixed $productCode=null, mixed $orderNumber=null): array
     {
         $values = ['sku'=>$sku, 'productCode'=>$productCode, 'orderNumber'=>$orderNumber];

@@ -176,6 +176,7 @@ final class Repository
         }
         if($user['role']==='admin') {
             $inbox=new InboxRepository($this->db);
+            $result['directQuestionSources']=InboxQuestionFilters::directSources($this->db,$company);
             if($inbox->ready()){
                 try{$result['marketplaceQuestionsPending']=$inbox->waitingCount($company);}
                 catch(\PDOException $error){error_log('Omnigo soru sayacı: '.get_class($error));}

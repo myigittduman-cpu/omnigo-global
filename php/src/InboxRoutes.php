@@ -22,7 +22,7 @@ final class InboxRoutes
             $page=filter_var($_GET['page']??0,FILTER_VALIDATE_INT,['options'=>['min_range'=>0,'max_range'=>10000]]);
             if($page===false)Http::fail(400,'Sayfa geçersiz.');
             $status=Validation::choice($_GET['status']??'waiting',InboxStatus::FILTERS);
-            $provider=Validation::choice($_GET['provider']??'all',['all',...array_keys(InboxQuestionFilters::PROVIDERS)]);
+            $provider=Validation::choice($_GET['provider']??'all',['all',...array_keys(InboxQuestionFilters::PROVIDERS),...array_keys(DirectMarketplaceConnections::PROVIDERS)]);
             $search=Validation::text($_GET['q']??'','SKU veya sipariş numarası',100,true);
             $size=(int)Validation::choice($_GET['size']??'50',['10','50']);
             $sort=Validation::choice($_GET['sort']??'newest',['newest','oldest']);

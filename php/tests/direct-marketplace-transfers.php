@@ -149,6 +149,11 @@ try{
     $flowerRequests=$returns->listing($actor,1,['provider'=>'ciceksepeti','type'=>'cancellation'],includeCancellations:true);
     ensure($flowerRequests['total']===1&&$flowerRequests['items'][0]['group']==='approved','Çiçeksepeti iptali iade olarak gösterilmemeli.');
     ensure(!DirectMarketplaceHealth::requestSnapshot($db,2,'mediamarkt'),'Talepler mağazalar arasında aktarılmamalı.');
+    $questionSources=array_column(Omnigo\InboxQuestionFilters::directSources($db,1,$store),'status','key');
+    ensure($questionSources===['amazontr'=>'unsupported','ciceksepeti'=>'available','mediamarkt'=>'unsupported'],
+        'Pazaryeri sorusu seçiminde her görünür bağlantı gerçek servis kapsamıyla gösterilmeli.');
+    ensure(array_column(Omnigo\InboxQuestionFilters::directSources($db,2,$store),'key')===['ciceksepeti'],
+        'Pazaryeri sorusu seçimi mağazaya ait bağlantılarla sınırlı olmalı.');
     $health=new DirectMarketplaceHealth($db,$store);
     $cards=array_column($health->cards(1,'Test A'),null,'channel');
     ensure($cards['Çiçeksepeti']['status']==='ready'&&$cards['Çiçeksepeti']['services']['catalog']['status']==='ready','Kart gerçek sipariş ve stok durumunu göstermeli.');
@@ -157,6 +162,8 @@ try{
     ensure($cards['MediaMarkt Türkiye']['services']['payouts']['status']==='manual','API sonucu olmadan hakediş teyidi gösterilmemeli.');
     $settings->changeVisibilityOrConnection(1,'ciceksepeti',['action'=>'hide','version'=>2],$actor);
     ensure(!in_array('Çiçeksepeti',array_column($health->cards(1,'Test A'),'channel'),true),'Gizlenen bağlantı kartı görünmemeli.');
+    ensure(!in_array('ciceksepeti',array_column(Omnigo\InboxQuestionFilters::directSources($db,1,$store),'key'),true),
+        'Gizlenen bağlantı soru seçiminde yer almamalı.');
     ensure($transfer->status(1,'ciceksepeti')['orders']['lastSuccessAt']!==null,'Kartı gizlemek aktarımı durdurmamalı.');
     ensure(count($health->transfers(2))===1,'Aktarım özeti yalnız seçili mağazayı göstermeli.');
     $productFile=(new Omnigo\FileCenterProducts($db,$store))->listing(1,0,'MM-SKU');

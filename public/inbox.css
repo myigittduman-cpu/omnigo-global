@@ -25,6 +25,14 @@
  color:var(--question-accent);background:var(--question-focus);border-color:var(--control-border,var(--question-accent));
 }
 .inbox-provider-filters button {display:inline-grid;grid-template-columns:max-content 2.75rem;align-items:center;gap:7px}
+@media (min-width:761px) {
+ body #app .workspace-top-layout .marketplace-questions .inbox-controls:not([hidden]) {
+  flex-wrap:wrap;justify-content:space-between;overflow:visible;
+ }
+ body #app .workspace-top-layout .marketplace-questions :is(.inbox-control-groups,.inbox-provider-filters) {
+  flex:0 1 auto;max-inline-size:100%;flex-wrap:wrap;
+ }
+}
 .inbox-status-filters button[data-inbox-rejection-alert] {background:#352324;border-color:#c67977;color:#ffd4d2}
 .inbox-provider-count {
  display:block;justify-self:end;min-inline-size:22px;max-inline-size:100%;padding:0 4px;
