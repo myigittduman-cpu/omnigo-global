@@ -147,6 +147,7 @@ final class DirectMarketplaceTransfers
             $result[$type]=['state'=>$row['state']??'idle','error'=>$row['error']??null,'lastSuccessAt'=>$completed,
                 'reportStatus'=>$progress['returnReportStatus']??null,'attempts'=>(int)($row['attempts']??0),'partial'=>isset($progress['page']),
                 'pages'=>(int)($progress['page']??0),'totalPages'=>$progress['totalPages']??null];
+            if($type==='amazonPayments')$result[$type]['count']=count($progress['payoutItems']??[]);
             if($type==='reconciliation'){
                 $result[$type]['comparison']=$progress['comparison']??null;
                 $result[$type]['connectionVersion']=$progress['connectionVersion']??null;

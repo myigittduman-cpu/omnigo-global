@@ -48,7 +48,7 @@ final class DirectMarketplaceHealth
             default=>'waiting',
         };
         return ['status'=>$status,'error'=>$stage['error'],'lastSuccessAt'=>$stage['lastSuccessAt'],
-            'pages'=>$stage['pages'],'totalPages'=>$stage['totalPages'],'reportStatus'=>$stage['reportStatus']??null];
+            'pages'=>$stage['pages'],'totalPages'=>$stage['totalPages'],'reportStatus'=>$stage['reportStatus']??null,'count'=>$stage['count']??null];
     }
 
     private static function reconciliation(?array $stage,array $connection): array
@@ -136,7 +136,9 @@ final class DirectMarketplaceHealth
                 ?'Amazon Türkiye finans hareketleri okunur. Banka tahsilatı ayrıca doğrulanır.'
                 :'MediaMarkt finans dönemleri okunur. Banka tahsilatı ayrıca doğrulanır.');
         }
-        if($transfer['provider']==='amazontr'&&($stages['amazonPayments']['status']??null)==='ready'){
+        if($transfer['provider']==='amazontr'&&($stages['amazonPayments']['status']??null)==='ready'
+            &&SyncFreshness::age($stages['amazonPayments']['lastSuccessAt']??null,time())<=43200){
+            if($payouts['status']==='probe'&&($stages['amazonPayments']['count']??0)>0)$payouts['status']='ready';
             $payouts['message']='Amazon’un Türkiye işlemleriyle eşleşen gönderilmiş ödemeleri Hakedişlerim ekranında gösterilir. Banka tahsilatı ayrıca doğrulanır.';
         }
         return [
