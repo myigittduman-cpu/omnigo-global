@@ -52,12 +52,13 @@ try{
  else root.textContent=error.message;
 }
 
-function showManagementLogin(switchAccount){
- if(session?.required&&!session.configured){showSiteSetup();return;}
- const identity=session?.required?'E-posta':'E-posta veya kullanıcı adı';
- const identityType=session?.required?'email':'text';
- root.innerHTML='<section class="management-signin"><h1>Site yönetimine giriş</h1>'
-  +(switchAccount?'<p>Bu oturumun site yönetimi yetkisi yok. Yetkili hesabınızla devam edin.</p>':'<p>Omnigo hesabınızla devam edin.</p>')
+function showManagementLogin(switchAccount,setupVerification=false){
+ if(!setupVerification&&session?.required&&!session.configured){showSiteSetup();return;}
+ const separate=session?.required&&!setupVerification;
+ const identity=separate?'E-posta':'E-posta veya kullanıcı adı';
+ const identityType=separate?'email':'text';
+ root.innerHTML='<section class="management-signin"><h1>'+(setupVerification?'Omnigo yönetici hesabını doğrula':'Site yönetimine giriş')+'</h1>'
+  +(setupVerification?'<p>Fiesta site şifresini belirlemek için yetkili Omnigo hesabınızı doğrulayın.</p>':switchAccount?'<p>Bu oturumun site yönetimi yetkisi yok. Yetkili hesabınızla devam edin.</p>':'<p>Omnigo hesabınızla devam edin.</p>')
   +'<form method="post"><label>'+identity+'<input name="identifier" type="'+identityType+'" autocomplete="username" required maxlength="1024"></label>'
   +'<label>Şifre<input name="password" type="password" autocomplete="current-password" required maxlength="128"></label>'
   +'<p role="status"></p><button type="submit">Giriş yap</button></form><div data-management-mfa></div></section>';
@@ -69,15 +70,16 @@ function showManagementLogin(switchAccount){
   try{
    const identifier=form.elements.identifier.value.trim(),password=form.elements.password.value;
    const credentials={loginType:'auto',identifier,password};
-   let result=session?.required?await session.session('login','POST',credentials):await api('/login','POST',credentials);
+   let result=separate?await session.session('login','POST',credentials):await api('/login','POST',credentials);
    form.elements.password.value='';
    if(result.mfaRequired){
     form.hidden=true;
-    const request=session?.required?(path,method,data)=>session.session(path.replace('/login/',''),method,data):api;
+    const request=separate?(path,method,data)=>session.session(path.replace('/login/',''),method,data):api;
     result=await completeAdminMfa(result,{container:root.querySelector('[data-management-mfa]'),request});
    }
    setCsrf(result.csrf);
    if(result.user.mustChangePassword){location.replace(websiteLoginHref());return;}
+   if(setupVerification){showSiteSetup();return;}
    location.reload();
   }catch(failure){
    form.hidden=false;
@@ -102,10 +104,11 @@ function showSiteSetup(){
   }catch(error){
    feedback.replaceChildren(error.message);
    if([401,403].includes(error.status)){
-    const login=document.createElement('a');
-    login.href=websiteLoginHref();
-    login.textContent=' Omnigo yöneticisi olarak giriş yap';
-    feedback.append(login);
+    const verify=document.createElement('button');
+    verify.type='button';
+    verify.textContent='Omnigo yönetici hesabını doğrula';
+    verify.addEventListener('click',()=>showManagementLogin(false,true));
+    feedback.append(' ',verify);
    }
   }finally{button.disabled=false;}
  });
