@@ -101,7 +101,16 @@ function marketplaceNotifications(item){
   warnings.push([serviceLabels.catalog,item.catalogRead?.error||labels[catalog.status]]);
  }
  if(!item.services?.catalog&&catalog?.status==='ready')successes.push([serviceLabels.catalog,labels.ready,item.catalogRead?.last_success]);
- if(item.reconciliation?.state==='issue')warnings.push(['Sipariş mutabakatı',i18nT('Fark bulundu')]);
+ if(item.reconciliation?.state==='issue'){
+  const breakdown={missing:'Eksik kayıt',duplicate:'Mükerrer kayıt',amount:'Tutar veya adet farkı',
+   unexpected:'Kaynakta bulunmayan kayıt',period:'Dönem farkı',status:'Durum farkı'};
+  const format=new Intl.NumberFormat(currentLocale());
+  const differences=Object.entries(breakdown).flatMap(([key,label])=>{
+   const count=item.reconciliation.counts?.[key];
+   return Number.isSafeInteger(count)&&count>0?[i18nT(label)+' ('+format.format(count)+')']:[];
+  });
+  warnings.push(['Sipariş mutabakatı',differences.join(' · ')||i18nT('Fark bulundu'),item.reconciliation.checkedAt]);
+ }
  if(item.reconciliation?.state==='healthy')successes.push(['Sipariş mutabakatı',i18nT('Kayıtlar eşleşiyor'),item.reconciliation.checkedAt]);
  if(item.updateResult==='error'&&item.updatesEnabled!==false)warnings.push(['Stok ve fiyat güncelleme',i18nT('Son stok veya fiyat işlemi başarısız')]);
  if(item.updateResult==='ready'&&item.updatesEnabled!==false)successes.push(['Stok ve fiyat güncelleme',i18nT('Son stok veya fiyat işlemi doğrulandı')]);
