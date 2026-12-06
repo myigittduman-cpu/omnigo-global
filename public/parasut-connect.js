@@ -10,6 +10,7 @@ const updateRedirect=()=>{
  form.querySelector('[data-parasut-redirect]').value=mode.value?location.origin+'/parasut-oauth-'+mode.value+'.html':'';
 };
 mode.addEventListener('change',updateRedirect);
+window.addEventListener('pageshow',updateRedirect);
 window.addEventListener('beforeunload',event=>{
  if(form.elements.clientSecret.value){
   event.preventDefault();
@@ -51,6 +52,7 @@ async function initialize(){
   company.add(new Option('Mağaza seçin',''));
   for(const store of stores)company.add(new Option(store.name,String(store.id),false,String(store.id)===selected));
   if(!stores.length)throw Error('Önce bir mağaza oluşturun.');
+  updateRedirect();
   form.hidden=false;
   status.replaceChildren();
  }catch(error){status.innerHTML=contentError(error.status===401?'Önce Yönetici Portalı’nda giriş yapıp bu ekranı yeniden açın.':error.message);}

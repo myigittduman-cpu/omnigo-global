@@ -17,7 +17,7 @@
   <p>Seçili firmanın alış faturalarını okuma yetkisini kontrol eder. Aktarım onayı veya zamanlaması oluşturmaz.</p>
   <form data-parasut-connect hidden>
    <label>Omnigo mağazası <select name="company" required></select></label>
-   <label>Paraşüt ortamı <select name="mode" required><option value="">Ortam seçin</option><option value="live">Canlı</option><option value="test">Test (Stage)</option></select></label>
+   <label>Paraşüt ortamı <select name="mode" required><option value="live" selected>Canlı</option><option value="test">Test (Stage)</option></select></label>
    <label>İstemci kimliği (Client ID) <input name="clientId" required maxlength="512" autocomplete="off" spellcheck="false"></label>
    <label>İstemci gizli anahtarı (Client Secret) <input type="password" name="clientSecret" required maxlength="512" autocomplete="new-password" spellcheck="false"></label>
    <label>Paraşüt firma numarası <input name="companyId" required inputmode="numeric" pattern="[1-9][0-9]{0,19}" maxlength="20"></label>
@@ -26,6 +26,6 @@
   </form>
   <div data-parasut-status aria-live="polite"></div>
  </main>
- <script type="module" src="/parasut-connect.js"></script>
+ <script type="module" src="/parasut-connect.js?v=2"></script>
 </body>
 </html>
