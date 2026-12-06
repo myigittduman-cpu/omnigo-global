@@ -46,7 +46,10 @@ final class AdminEmailMfa
     }
     public function start(array $user,string $purpose,bool $persistent=false,?int $websiteCompany=null): array
     {
-        Security::admin($user);PortalAccess::assertRole($this->config,'admin');$this->ready($purpose==='site-setup');
+        $siteCustomer=$purpose==='site-setup'&&$websiteCompany!==null&&WebsiteSession::isSiteOnlyAccount($user)&&(int)$user['company_id']===$websiteCompany;
+        if(!$siteCustomer)Security::admin($user);
+        PortalAccess::assertRole($this->config,$siteCustomer?'client':'admin');
+        $this->ready($purpose==='site-setup');
         if(!in_array($purpose,['login','enable','disable','website','site-setup'],true)||in_array($purpose,['website','site-setup'],true)!==($websiteCompany!==null))Http::fail(400,'Doğrulama işlemi geçersiz.');
         $this->budget('send',(int)$user['id']);
         return $this->db->transaction(function()use($user,$purpose,$persistent,$websiteCompany){
@@ -92,7 +95,8 @@ final class AdminEmailMfa
     private function valid(array $row,array $user): bool
     {
         $enabled=$this->store->enabled($user);
-        return (int)$row['expires']>time()&&(int)$row['attempts']<5&&$user['role']==='admin'&&
+        $siteCustomer=$row['purpose']==='site-setup'&&WebsiteSession::isSiteOnlyAccount($user)&&$row['session_token']==='website:'.$user['company_id'];
+        return (int)$row['expires']>time()&&(int)$row['attempts']<5&&($user['role']==='admin'||$siteCustomer)&&
             hash_equals($row['credential_tag'],AdminMfaStore::credentialTag($user))&&(new Security($this->db,$this->config))->active((int)$user['id'])&&
             ($row['purpose']==='site-setup'||($row['purpose']==='enable'?!$enabled:$enabled))&&
             (in_array($row['purpose'],['login','website','site-setup'],true)||(bool)$this->db->one('SELECT token FROM sessions WHERE token=? AND user_id=? AND expires>?',[$row['session_token'],$user['id'],time()]));

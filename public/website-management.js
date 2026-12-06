@@ -96,7 +96,11 @@ function showSiteSetup(){
  const verify=form.querySelector('[data-verify-operator]');
  verify.addEventListener('click',()=>showManagementLogin(false,true));
  const email=form.querySelector('[data-verify-email]');
- if(session.customer){email.hidden=true;verify.textContent='Müşteri hesabını doğrula';}
+ if(session.siteOnlyCustomer){
+  form.elements.password.closest('label').hidden=true;
+  button.hidden=true;
+  verify.hidden=true;
+ }else if(session.customer){email.hidden=true;verify.textContent='Müşteri hesabını doğrula';}
  email.addEventListener('click',async()=>{
   email.disabled=true;
   feedback.textContent='';

@@ -31,6 +31,18 @@ final class WebsiteSession
             &&(int)($user['id']??0)>0&&(int)$user['id']===self::customerAccount($company);
     }
 
+    public static function siteOnly(int $company):bool
+    {
+        $companies=WebsiteDeploymentSettings::value('OMNIGO_WEBSITE_SITE_ONLY_CUSTOMERS','siteOnlyCustomers');
+        return $company>0&&in_array((string)$company,array_map('trim',explode(',',$companies)),true);
+    }
+
+    public static function isSiteOnlyAccount(array $user):bool
+    {
+        $company=(int)($user['company_id']??0);
+        return self::siteOnly($company)&&self::isCustomer($company,$user);
+    }
+
     private function allowed(int $company,array $user):bool
     {
         return $this->role==='admin'?WebsitePortalAvailability::operatorAllowed($user):self::isCustomer($company,$user);

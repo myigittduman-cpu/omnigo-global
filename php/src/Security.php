@@ -35,7 +35,7 @@ final class Security
         $token = $_COOKIE[PortalAccess::cookieName($this->config)] ?? '';
         if (!is_string($token) || !preg_match('/^[a-f0-9]{64}$/D',$token)) Http::fail(401,'Giriş yapmanız gerekiyor.');
         $user = $this->db->one('SELECT u.*,s.token,s.csrf,s.expires AS session_expires FROM users u JOIN sessions s ON s.user_id=u.id WHERE s.token=? AND s.expires>?',[hash('sha256',$token),time()]);
-        if (!$user || !$this->active((int)$user['id'])) Http::fail(401,'Oturumunuz sona erdi. Tekrar giriş yapın.');
+        if (!$user || WebsiteSession::isSiteOnlyAccount($user) || !$this->active((int)$user['id'])) Http::fail(401,'Oturumunuz sona erdi. Tekrar giriş yapın.');
         PortalAccess::assertRole($this->config, $user['role'], 401);
         (new AdminMfaStore($this->db,$this->config))->assertSession($user);
         if (SessionLifetime::persistent((int)$user['session_expires'])) $this->cookie($token,SessionLifetime::cookieExpiry(true));
@@ -80,7 +80,7 @@ final class Security
             $user=LoginIdentity::find($this->db,$mode,$identifier);
             $hash=$user['password']??'$2y$12$yFmTkWuqbVKDiMPssWn5eOVHxIOvDyCy91ozOmVUOTBNsj21LSy2i';
             $valid=self::verifyPassword($data['password'],$hash);
-            return $user&&$valid&&$this->active((int)$user['id'])?$user:null;
+            return $user&&$valid&&!WebsiteSession::isSiteOnlyAccount($user)&&$this->active((int)$user['id'])?$user:null;
         });
         if(!$user)Http::fail(401,'E-posta, kullanıcı adı veya şifre hatalı.');
         $user['mustChangePassword']=CustomerInitialPassword::required($this->db,$user);

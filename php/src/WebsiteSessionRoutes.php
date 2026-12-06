@@ -18,7 +18,8 @@ final class WebsiteSessionRoutes
         $required=WebsiteSession::required($company);
         $session=new WebsiteSession($this->db,$this->security,$this->config,$role);
         if($role==='client'&&$required&&WebsiteSession::customerAccount($company)===0)Http::fail(404,'Bu mağazanın müşteri sitesi yönetimi henüz açılmadı.');
-        if($operation==='status'&&$method==='GET')Http::json(['required'=>$required,'configured'=>$required&&$session->configured($company),'customer'=>$role==='client'&&$required]);
+        $siteOnlyCustomer=$role==='client'&&$required&&WebsiteSession::siteOnly($company);
+        if($operation==='status'&&$method==='GET')Http::json(['required'=>$required,'configured'=>$required&&$session->configured($company),'customer'=>$role==='client'&&$required,'siteOnlyCustomer'=>$siteOnlyCustomer]);
         if(!$required||!WebsitePortalAvailability::companyAllowed($company))Http::fail(404,'Siteye özel giriş bu mağazada açık değil.');
         if(!WebsiteSchema::sessionsReady($this->db))Http::fail(503,'Site oturumları henüz hazır değil.');
         if($operation==='setup'&&$method==='POST'){
@@ -27,13 +28,13 @@ final class WebsiteSessionRoutes
             Http::json($session->provision($company,$user,Http::body(2048)),201);
         }
         if(in_array($operation,['setup/request','setup/verify'],true)&&$method==='POST'){
-            if($role!=='admin')Http::fail(403,'Bu doğrulama Omnigo yönetici hesabına özeldir.');
+            if($role!=='admin'&&!$siteOnlyCustomer)Http::fail(403,'Bu doğrulama bu giriş alanında kullanılamaz.');
             if($session->configured($company))Http::fail(409,'Site şifresi daha önce oluşturuldu.');
             $mfa=new AdminEmailMfa($this->db,$this->config);
             if($operation==='setup/request'){
-                $id=filter_var(WebsiteDeploymentSettings::value('OMNIGO_WEBSITE_OPERATOR_ID','operator'),FILTER_VALIDATE_INT,['options'=>['min_range'=>1]]);
+                $id=$siteOnlyCustomer?WebsiteSession::customerAccount($company):filter_var(WebsiteDeploymentSettings::value('OMNIGO_WEBSITE_OPERATOR_ID','operator'),FILTER_VALIDATE_INT,['options'=>['min_range'=>1]]);
                 $operator=$id!==false?$this->db->one('SELECT * FROM users WHERE id=?',[$id]):null;
-                if(!$operator||!WebsitePortalAvailability::operatorAllowed($operator))Http::fail(503,'Site yöneticisi tanımlanmamış.');
+                if(!$operator||!($siteOnlyCustomer?WebsiteSession::isCustomer($company,$operator):WebsitePortalAvailability::operatorAllowed($operator)))Http::fail(503,'Site hesabı tanımlanmamış.');
                 Http::json($mfa->start($operator,'site-setup',false,$company));
             }
             $input=Http::body(2048);

@@ -13,7 +13,7 @@ final class PasswordRecovery
         $security=new Security($this->db,$this->config);
         foreach (['reset-ip:'.($_SERVER['REMOTE_ADDR']??'local'),'reset-email:'.$email] as $key) $security->consumeAttempt(hash('sha256',$key));
         $user=$this->db->one('SELECT u.*,COALESCE(c.active,1) AS active FROM users u LEFT JOIN account_controls c ON c.user_id=u.id WHERE u.email=?',[$email]);
-        if (!$user || !(int)$user['active'] || (!$actor && !empty($this->config['portal_role']) && $user['role']!==$this->config['portal_role'])) return;
+        if (!$user || WebsiteSession::isSiteOnlyAccount($user) || !(int)$user['active'] || (!$actor && !empty($this->config['portal_role']) && $user['role']!==$this->config['portal_role'])) return;
         $origin=$user['role']==='admin'?'https://yonetim.omnigoglobal.com':'https://portal.omnigoglobal.com';
         $token=bin2hex(random_bytes(32));
         // Fragment avoids placing reset secrets in HTTP URLs and server logs.
@@ -42,7 +42,7 @@ final class PasswordRecovery
             $user=$this->db->one('SELECT * FROM users WHERE id=?'.$this->db->lock(),[$reset['user_id']]);
             $reset=$this->db->one('SELECT * FROM password_resets WHERE token_hash=? AND expires>?',[hash('sha256',$token),time()]);
             $control=$this->db->one('SELECT active FROM account_controls WHERE user_id=?',[$user['id']]);
-            if (!$reset || ($control && !(int)$control['active'])) Http::fail(400,'Bağlantı geçersiz veya süresi dolmuş.');
+            if (!$reset || !$user || WebsiteSession::isSiteOnlyAccount($user) || ($control && !(int)$control['active'])) Http::fail(400,'Bağlantı geçersiz veya süresi dolmuş.');
             PortalAccess::assertRole($this->config,$user['role']);
             $this->db->run('UPDATE users SET password=? WHERE id=?',[$hash,$user['id']]);
             (new CustomerManagement($this->db))->revoke((int)$user['id']);

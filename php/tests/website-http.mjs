@@ -194,6 +194,20 @@ test('Bağımsız site HTTP: müşteri sınırı, CSRF, biçim kaydı, özel tas
   const tenantOrders=await request(customer('manage/orders')+'&site='+pilot,{auth:tenantSite});
   assert.equal(tenantOrders.status,200);
   assert.equal((await tenantOrders.json()).items.length,3);
+  await fs.unlink(runtime+'/storage/website-credential-client-4.json');
+  await fs.writeFile(runtime+'/storage/website-management.json',JSON.stringify({enabled:'1',companies:'4',operator:'1',stockProjects:pilot,separateLoginCompanies:'4',customerSiteAccounts:JSON.stringify({4:4}),siteOnlyCustomers:'4'}));
+  assert.equal((await request('/me',{auth:fiesta})).status,401);
+  assert.equal((await request('/login',{method:'POST',body:{email:'fiesta@example.test',password}})).status,401);
+  const customerCodeResponse=await request(customer('setup/request'),{method:'POST',body:{}});
+  assert.equal(customerCodeResponse.status,200,await customerCodeResponse.clone().text());
+  const customerCode=await customerCodeResponse.json();
+  assert.match(customerCode.challenge,/^[a-f0-9]{64}$/);
+  localPhp(`$token=hash('sha256','${customerCode.challenge}');$code=hash_hmac('sha256',$token.':123456',base64_decode('${mailKey}'));$db->run('UPDATE admin_mfa_challenges SET code_hash=? WHERE token_hash=?',[$code,$token]);`);
+  const setupBody={challenge:customerCode.challenge,code:'123456',password:customerPassword};
+  assert.equal((await request(separate('setup/verify'),{method:'POST',body:setupBody})).status,409);
+  const customerVerify=await request(customer('setup/verify'),{method:'POST',body:setupBody});
+  assert.equal(customerVerify.status,201,await customerVerify.clone().text());
+  assert.equal((await request('/login',{method:'POST',body:{email:'fiesta@example.test',password:customerPassword}})).status,401);
   assert.equal(stock(),5);
  }finally{
   if(server&&server.exitCode===null){server.kill();await once(server,'exit');}
