@@ -6,7 +6,7 @@ namespace Omnigo;
 final class InventorySourceStock
 {
     public function __construct(private Database $db){}
-    public function forKeys(int $company,array $keys,bool $includeOfferPrice=false):array
+    public function forKeys(int $company,array $keys,bool $includeOfferPrice=false,?array $onlyListings=null):array
     {
         if(!$keys)return [];
         $in=implode(',',array_fill(0,count($keys),'?'));$params=[$company,...$keys];$result=[];
@@ -14,6 +14,7 @@ final class InventorySourceStock
         $rows=$this->db->all("SELECT l.product_key,l.provider,l.listing_key,l.remote_id,l.sku,l.source_quantity,l.observed_at,l.evidence,p.title FROM inventory_listings l LEFT JOIN inventory_products p ON p.company_id=l.company_id AND p.product_key=l.product_key WHERE l.company_id=? AND l.remote_id NOT LIKE 'order-sku:%' AND l.product_key IN (".$in.')',$params);
         foreach($rows as $row){
             $id=$row['provider'].':'.$row['listing_key'];
+            if($onlyListings!==null&&!isset($onlyListings[$id]))continue;
             $job=$jobs[$row['provider']]??[];
             $fresh=strtotime($row['observed_at'])>=time()-1800&&strtotime($job['last_success']??'')>=time()-1800;
             $health=!empty($job['error'])?'error':(!$fresh?'stale':($row['source_quantity']===null?'unknown':'current'));

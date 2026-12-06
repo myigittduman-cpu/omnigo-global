@@ -33,7 +33,7 @@ $catalog->ingest(1,'idefix',$offer('FI-001',$barcode,0));
 $differentCode='5901234123457';
 $otherMarketOld=$seed(1,$differentCode);
 $otherMarket=$catalog->ingest(1,'idefix',$offer($differentCode,$differentCode,0));
-$catalog->ingest(1,'Hepsiburada',$offer('FI-005',$differentCode));
+$differentCurrent=$catalog->ingest(1,'Hepsiburada',$offer('FI-005',$differentCode));
 $crossMarket='8434778029512';
 $stillActive=$seed(1,$crossMarket);
 $catalog->ingest(1,'idefix',$offer('ENT-HB'.$crossMarket,$crossMarket));
@@ -70,6 +70,9 @@ check($details['view']==='inventory'&&str_contains($details['message'],'FI-001')
 check(NotificationCategory::forEvent('operation',$details)==='stocks','Bildirim Stok kategorisinde gösterilmeli.');
 check((new CustomerNotificationPolicy($db,['id'=>1,'role'=>'admin'],1))->permits($event),'Yönetici bildirimi görmeli.');
 check(!(new CustomerNotificationPolicy($db,['id'=>2,'role'=>'client','company_id'=>1],1))->permits($event),'Mağaza kullanıcısı yönetici bildirimini görmemeli.');
+$display=$match->relatedStocks(1,['product_key'=>$differentCurrent,'barcode'=>$differentCode]);
+check(count($display)===1&&$display[0]['provider']==='idefix'&&$display[0]['sku']===$differentCode,'Farklı İdefix kodu güncel kartta bilgi amaçlı gösterilmeli.');
+check((new Omnigo\InventorySourceStock($db))->forKeys(1,[$differentCurrent])[$differentCurrent][0]['quantity']===12,'Farklı pazaryerinin adedi kartın temel stoklarına eklenmemeli.');
 $fix=$offer('FI-005',$differentCode,0);
 $catalog->ingest(1,'idefix',[...$fix,'id'=>$differentCode]);
 $db->transaction(fn()=>InventoryProgress::recordVerifiedPass($db,1,'hepsiburada',time()-3,time()));

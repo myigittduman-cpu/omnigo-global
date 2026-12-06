@@ -95,7 +95,7 @@ export function openProductWorkspace(item,{company,current,onClose=()=>{},initia
    if(!alive())return;
    data=response;views.get('information').innerHTML=productInformation(data);
    if(stockCard){
-    if(data.capabilities.viewMarketplaceStocks)views.get('listings').innerHTML=stockCardListings(data.item.marketplaceStocks||[]);
+    if(data.capabilities.viewMarketplaceStocks)views.get('listings').innerHTML=stockCardListings(data.item.marketplaceStocks||[],data.item.relatedMarketplaceStocks||[]);
    }
    for(const button of buttons){
     const key=button.dataset.productTab;

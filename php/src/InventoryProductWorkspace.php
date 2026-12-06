@@ -20,6 +20,10 @@ final class InventoryProductWorkspace
         if(!empty($item['manual']))$item['manualDetails']=InventoryProductContent::details($this->db,$company,$item['key']);
         $item['localPrices']=(new InventoryLocalPrices($this->db))->read($company,$item['key']);
         if(empty($caps['viewSales']))foreach($item['marketplaceStocks']??[] as $i=>$stock)unset($item['marketplaceStocks'][$i]['offerPriceCents']);
+        if(!empty($caps['viewMarketplaceStocks'])&&empty($item['removed'])){
+            $product=['product_key'=>$item['key'],'barcode'=>$item['barcode']];
+            $item['relatedMarketplaceStocks']=(new InventoryOrderCatalogueMatch($this->db))->relatedStocks($company,$product);
+        }
         $item['sensitiveVisibility']=$flags;
         return ['item'=>$item,'settings'=>$data['settings'],'capabilities'=>$caps,'marketplaceResults'=>($user['role']??'')==='admin',
             'marketplaceEditing'=>empty($item['removed'])&&($user['role']??'')==='admin'

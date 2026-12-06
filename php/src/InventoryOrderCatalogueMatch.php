@@ -64,7 +64,41 @@ final class InventoryOrderCatalogueMatch
             ||(bool)$this->db->one("SELECT 1 FROM inventory_commands WHERE company_id=? AND product_key=? AND state='pending' LIMIT 1",[$company,$key]);
     }
 
-    private function target(int $company,string $barcode,int $observedSince):?array
+    public function relatedStocks(int $company,array $product):array
+    {
+        $barcode=$product['barcode'];
+        if(!InventoryCatalog::validGtin($barcode)
+            ||!$this->db->one("SELECT 1 FROM inventory_products p WHERE p.company_id=? AND p.sku=? AND p.quantity IS NULL
+                AND EXISTS (SELECT 1 FROM inventory_pending_lines n WHERE n.company_id=p.company_id AND n.product_key=p.product_key AND n.provider='Hepsiburada')",
+                [$company,'ENT-HB'.$barcode]))return [];
+        $offers=$this->offers($company,$barcode);
+        $anchor=[];$channels=[];
+        foreach($offers as $offer){
+            $sku=trim($offer['listing_sku']);
+            $evidence=json_decode($offer['evidence'],true,32,JSON_THROW_ON_ERROR);
+            if($sku===''||empty($evidence['identityVerified'])||self::offerBarcode($evidence)!==$barcode)continue;
+            if($offer['provider']==='Hepsiburada')$anchor[$offer['product_key']]=true;
+            elseif((int)$offer['visible_card']===1)$channels[$offer['provider']][$offer['product_key']][$sku][]=$offer['listing_key'];
+        }
+        if(count($anchor)!==1||!isset($anchor[$product['product_key']]))return [];
+        $keys=[];$listings=[];
+        foreach($channels as $provider=>$cards){
+            if(count($cards)!==1)continue;
+            $key=array_key_first($cards);
+            if($key===$product['product_key']||count($cards[$key])!==1)continue;
+            $keys[]=$key;
+            foreach(reset($cards[$key]) as $listing)$listings[$provider.':'.$listing]=true;
+        }
+        $stocks=(new InventorySourceStock($this->db))->forKeys($company,array_values(array_unique($keys)),onlyListings:$listings);
+        return array_merge(...array_values($stocks));
+    }
+
+    private static function offerBarcode(array $evidence):string
+    {
+        return ($evidence['barcode']??'')?:($evidence['metadataBarcode']??'');
+    }
+
+    private function offers(int $company,string $barcode):array
     {
         $primary=InventoryStockCard::primaryProductSql($this->db);
         $directBarcode="JSON_EXTRACT(l.evidence,'$.barcode')";
@@ -73,20 +107,24 @@ final class InventoryOrderCatalogueMatch
             $directBarcode="JSON_UNQUOTE($directBarcode)";
             $metadataBarcode="JSON_UNQUOTE($metadataBarcode)";
         }
-        $rows=$this->db->all("SELECT p.product_key,p.sku,p.title,p.barcode,l.sku listing_sku,l.provider,l.evidence,l.observed_at,l.source_quantity,
+        return $this->db->all("SELECT p.product_key,p.sku,p.title,p.barcode,l.sku listing_sku,l.provider,l.listing_key,l.evidence,l.observed_at,l.source_quantity,
                 CASE WHEN $primary AND NOT EXISTS (SELECT 1 FROM inventory_removed_products r
                     WHERE r.company_id=p.company_id AND r.product_key=p.product_key) THEN 1 ELSE 0 END visible_card
             FROM inventory_listings l LEFT JOIN inventory_products p ON p.company_id=l.company_id AND p.product_key=l.product_key
             WHERE l.company_id=? AND l.remote_id NOT LIKE 'order-sku:%'
             AND (p.barcode=? OR $directBarcode=? OR $metadataBarcode=?)",
             [$company,$barcode,$barcode,$barcode]);
+    }
+
+    private function target(int $company,string $barcode,int $observedSince):?array
+    {
         $codes=[];$verified=[];
-        foreach($rows as $row){
+        foreach($this->offers($company,$barcode) as $row){
             $sku=trim($row['listing_sku']);
             $evidence=json_decode($row['evidence'],true,32,JSON_THROW_ON_ERROR);
             if($sku===''||empty($evidence['identityVerified'])||str_starts_with(InventoryLiveSkuIdentity::normalize($sku),'ENT-HB'))return null;
             $codes[]=$sku;
-            $sourceBarcode=($evidence['barcode']??'')?:($evidence['metadataBarcode']??'');
+            $sourceBarcode=self::offerBarcode($evidence);
             if($row['provider']==='Hepsiburada'&&(int)$row['visible_card']===1&&trim($row['sku'])===$sku
                 &&$sourceBarcode===$barcode&&($row['barcode']===''||$row['barcode']===$barcode)
                 &&strtotime($row['observed_at'])>=$observedSince&&$row['source_quantity']!==null)
