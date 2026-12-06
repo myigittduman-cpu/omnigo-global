@@ -26,7 +26,7 @@ function copyField(key,label,raw,content=value(raw)){
 export function managementOrdersShell(model){
  return html`<form class="orders-filters" data-order-filters role="search">
   <label class="orders-search">Sipariş ara<input type="search" maxlength="120" name="query" value="${esc(model.query)}" placeholder="Sipariş no, müşteri, telefon veya SKU"></label>
-  <label>Pazaryeri<select name="provider"><option value="all">Tüm pazaryerleri</option>${Object.entries(channels).map(([id,label])=>html`<option value="${id}" ${id===model.provider?'selected':''}>${esc(label)}</option>`).join('')}</select></label>
+  <label>Pazaryeri<select name="provider">${managementOrderProviderOptions(model.data,model.provider)}</select></label>
   <label>Teslimat ili<select name="province"><option value="all">Tüm iller</option>${[...turkeyCities].sort((a,b)=>a.localeCompare(b,'tr')).map(city=>html`<option ${city===model.province?'selected':''}>${esc(city)}</option>`).join('')}</select></label>
   <button type="submit" class="btn">Filtrele</button>
  </form>
@@ -36,6 +36,10 @@ export function managementOrdersShell(model){
  <div class="orders-table-wrap management-orders-scroll corporate-table-viewport" tabindex="0" aria-label="Sipariş tablosu">
   <table class="management-orders-table corporate-table" data-copyable-table><thead><tr>${columns.map(header=>html`<th scope="col">${esc(t(header==='SKU/Adet'&&model.productMode!=='skuQuantity'?'Ürün':header))}</th>`).join('')}</tr></thead><tbody></tbody></table>
  </div><nav class="orders-footer" data-orders-pagination aria-label="Sipariş sayfaları"></nav>`;
+}
+export function managementOrderProviderOptions(data,selected){
+ return html`<option value="all">Tüm pazaryerleri</option>${Object.entries({...channels,...data?.directProviders}).map(([id,label])=>
+  html`<option value="${esc(id)}" ${id===selected?'selected':''}>${esc(label)}</option>`).join('')}`;
 }
 function skuCell(order,productMode){
  if(productMode==='fullName')return html`<div class="shipment-product-full-names">${shipmentNamedProducts(order.products||[]).map(product=>html`<div class="shipment-named-product">${copyField('productName','Ürün adı',product.name||t('Ürün bilgisi aktarılmamış'))}<span class="shipment-named-quantity">${product.quantity===null?t('Adet aktarılmamış'):esc(text`${product.quantity.toLocaleString(currentLocale())} adet`)}</span></div>`).join('')||t('Ürün bilgisi aktarılmamış')}</div>`;

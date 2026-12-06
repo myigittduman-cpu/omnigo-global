@@ -4,6 +4,16 @@ import {workspaceNavigation} from '../public/workspace-navigation.js';
 import {customerPageVisible} from '../public/customer-access.js';
 import {managementOrderRows,managementOrdersShell,managementOrdersPager} from '../public/management-orders-view.js';
 
+test('Pazaryeri filtresi mağazanın yeni sipariş kaynaklarını kayıt olmasa da gösterir',()=>{
+ const data={total:0,directProviders:{amazontr:'Amazon Türkiye',ciceksepeti:'Çiçeksepeti',mediamarkt:'MediaMarkt Türkiye'}};
+ const model={query:'',provider:'ciceksepeti',province:'all'};
+ const shell=managementOrdersShell({...model,data});
+ assert.match(shell,/<option value="amazontr"\s*>Amazon Türkiye<\/option>/);
+ assert.match(shell,/<option value="ciceksepeti" selected>Çiçeksepeti<\/option>/);
+ assert.match(shell,/<option value="mediamarkt"\s*>MediaMarkt Türkiye<\/option>/);
+ assert.doesNotMatch(managementOrdersShell(model),/value="amazontr"/);
+});
+
 test('Seçilen mağazanın yönetiminde Siparişler dördüncüdür ve müşterinin kapalı izni korunur',()=>{
  const names={orders:'Siparişler',inventory:'Stok Yönetimi',customers:'Mağazalar',overview:'Genel bakış',fileCenter:'Dosya Merkezi'};
  const state={company:2,user:{role:'admin'},view:'orders',data:{workspaceAccess:{pages:{orders:'hidden'},grants:{orders:{view:false}},setupOptions:{}}}};

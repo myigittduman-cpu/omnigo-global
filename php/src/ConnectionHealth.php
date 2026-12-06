@@ -54,6 +54,8 @@ final class ConnectionHealth
             $markets=(new Repository($this->db))->records($id,'channels',$user);
             $catalogJobs=IntegrationImportSchema::tableAvailable($this->db,'inventory_catalog_jobs','company_id')
                 ?array_column($this->db->all('SELECT provider,last_success,error,attempts FROM inventory_catalog_jobs WHERE company_id=?',[$id]),null,'provider'):[];
+            $catalogProgress=IntegrationImportSchema::tableAvailable($this->db,'inventory_catalog_progress','company_id')
+                ?array_column($this->db->all('SELECT provider,state,pages_done,total_pages FROM inventory_catalog_progress WHERE company_id=?',[$id]),null,'provider'):[];
             foreach($this->db->all("SELECT kind,payload FROM records WHERE company_id=? AND kind LIKE 'catalog_fault_%'",[$id]) as $fault){
                 $provider=substr($fault['kind'],strlen('catalog_fault_'));
                 if(!isset($catalogJobs[$provider]))continue;
@@ -78,6 +80,7 @@ final class ConnectionHealth
                 if((($key==='koctas'&&isset($s['scanEnd']))||($key==='trendyol'&&($s['phase']??'')==='syncing')||(in_array($key,['n11','pazarama','idefix'],true)&&isset($s['scan'])))&&!in_array($status,['error','missing_queue'],true))$status='running';
                 if($connected&&($j['state']??null)==='pending'&&(int)$j['attempts']>0)$status='retry';
                 if($key==='hepsiburada'&&($s['phase']??'')==='syncing'&&!in_array($status,['error','missing_queue','retry'],true))$status='running';
+                $orderTransfer=['status'=>$status];
                 $message=match($status){'not_configured'=>'Otomatik bağlantı kurulmadı.','error'=>'Aktarım durdu. Bağlantı bilgilerini ve erişim yetkisini kontrol edin.','missing_queue'=>'Bağlantı kayıtlı ancak zamanlanmış aktarım işi bulunamadı.','waiting'=>'İlk başarılı kontrol bekleniyor.','running'=>'İlk doğrulanmış aktarım tamamlanıyor.','stale'=>SyncFreshness::fast($key)?'Son başarılı aktarım iki dakikadan eski; güncel veri bekleniyor.':'Son başarılı aktarım bir saatten eski.','probe'=>'Okuma kontrolü mevcut. Satış aktarımı henüz yayımlanmıyor.',default=>'Son sipariş aktarımı başarılı.'};
                 if($key==='hepsiburada'&&$status==='ready'){
                     $message=!empty($s['salesPublished'])?'Son sipariş, satış, iptal ve gerçekleşmiş iade aktarımı başarılı.':'Son sipariş aktarımı başarılı. İade ve aylık satış mutabakatı henüz doğrulanmadı.';
@@ -134,8 +137,18 @@ final class ConnectionHealth
                     }
                 }
                 $period=$sales[$market['name']]['periods']['month']??null;
+                $catalog=$catalogProgress[$key]??null;
+                $transfers=$active&&$connected?['orders'=>$orderTransfer]:[];
+                if($transfers&&$catalog){
+                    $transfers['catalog']=[
+                        'status'=>match($catalog['state']){'queued'=>'waiting','complete'=>'ready','incomplete'=>'error',default=>$catalog['state']},
+                        'pages'=>(int)$catalog['pages_done'],
+                        'totalPages'=>isset($catalog['total_pages'])?(int)$catalog['total_pages']:null,
+                    ];
+                }
                 $items[]=['companyId'=>$id,'companyName'=>$company['name'],'channel'=>$market['name'],'storeName'=>$market['storeName']??'','active'=>$active,'status'=>$status,'message'=>$message,'lastSuccessAt'=>$last,'coverageFrom'=>in_array($key,['koctas','n11','pazarama','idefix','hepsiburada','pttavm','trendyol'],true)?($s['startDate']??null):null,'nextRunAt'=>($j['state']??null)==='pending'?gmdate(DATE_ATOM,(int)$j['next_run']):null,'queueState'=>$j['state']??null,'attempts'=>(int)($j['attempts']??0),'salesPublished'=>$salesPublished,'reconciliation'=>ReconciliationPresentation::summary($s),
                     'catalogRead'=>array_intersect_key($catalogJobs[$key]??[],array_flip(['last_success','error','attempts'])),
+                    'transfers'=>$transfers,
                     'updateResult'=>$latestUpdates[$key]??null,'updatesEnabled'=>$updatesEnabled&&($key!=='pazarama'||MarketplaceStockJob::pazaramaEnabled($this->db,$pilot,$id)),'services'=>$services,'salesTurnoverCents'=>!empty($period['available'])?$period['salesTurnoverCents']:null];
             }
             array_push($items,...(new DirectMarketplaceHealth($this->db))->cards($id,$company['name'],$updatesEnabled,$latestUpdates));

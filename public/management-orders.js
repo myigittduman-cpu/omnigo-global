@@ -12,7 +12,7 @@ import {hasTableTextSelection} from './table-text-selection.js';
 import {shipmentProductMode} from './shipment-product-policy.js';
 import {workspaceToken,sameWorkspace} from './workspace-context.js';
 import {pageSnapshot} from './workspace-page-cache.js';
-import {managementOrdersShell,managementOrderRows,managementOrdersPager} from './management-orders-view.js';
+import {managementOrdersShell,managementOrderProviderOptions,managementOrderRows,managementOrdersPager} from './management-orders-view.js';
 import {t,text} from './i18n.js';
 import {toast} from './ui.js';
 
@@ -26,6 +26,7 @@ export function bindManagementOrders(root,state){
  const reads=latestPageRead(model,current);
  root.innerHTML=managementOrdersShell(model);
  const form=root.querySelector('form'),body=root.querySelector('tbody');
+ const providerSelect=form.elements.namedItem('provider');
  const feedback=root.querySelector('[data-management-orders-status]'),pager=root.querySelector('[data-orders-pagination]');
  const menus=bindShipmentOperations(root),frame=body.closest('.management-orders-scroll');
  const filters=()=>Object.fromEntries(new FormData(form));
@@ -33,6 +34,11 @@ export function bindManagementOrders(root,state){
   Boolean(document.querySelector('.order-detail-dialog[open]'))||
   Object.entries(filters()).some(([key,value])=>value!==model[key]);
  function paint(data){
+  const requestFilter=providerSelect.value;
+  if(paintContent(providerSelect,managementOrderProviderOptions(data))){
+   providerSelect.value=requestFilter||model.provider;
+   if(!providerSelect.value)providerSelect.value='all';
+  }
   const open=menus.capture();
   if(paintContent(body,data?managementOrderRows(data.items,model.productMode):''))menus.restore(open);
   paintContent(pager,data?managementOrdersPager(data):'');

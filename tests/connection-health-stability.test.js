@@ -12,6 +12,21 @@ test('sağlıklı aktarım kartları geçici çalışma metni yerine son kesin s
 
 const orderCell=item=>healthResult({company:{id:1,name:'Örnek mağaza'},checkedAt:'2026-11-22T00:00:00Z',items:[{companyId:1,channel:'n11',storeName:'Örnek',active:true,status:'ready',...item}]}).match(/<tbody>[\s\S]*?<td>([\s\S]*?)<\/td>/)?.[1];
 
+test('pazaryeri kartı sipariş ve stok ilerlemesini gerçek sayfa bilgisiyle ayrı gösterir',()=>{
+ const render=(orders,catalog)=>healthResult({
+  company:{id:1,name:'Örnek mağaza'},checkedAt:'2026-11-22T00:00:00Z',
+  items:[{companyId:1,channel:'Amazon Türkiye',active:true,direct:true,status:'ready',services:{catalog},transfers:{orders,catalog}}],
+ });
+ const reading=render({status:'running',pages:2},{status:'running',pages:2,totalPages:5});
+ assert.match(reading,/<progress max="100"\s+aria-label="Sipariş aktarımı"/);
+ assert.match(reading,/Okunan sayfa 2/);
+ assert.match(reading,/<progress max="100" value="40" aria-label="Ürün ve stok aktarımı"/);
+ const retry=render({status:'ready'},{status:'retry',pages:2,totalPages:5});
+ assert.match(retry,/<progress max="100" value="100" aria-label="Sipariş aktarımı"/);
+ assert.match(retry,/Yeniden deneme bekliyor/);
+ assert.doesNotMatch(retry,/<progress[^>]+aria-label="Ürün ve stok aktarımı"/);
+});
+
 test('son başarılı okuma 15 dakika dolana kadar sipariş ve servis göstergelerini korur',()=>{
  const checkedAt='2026-11-22T00:15:00Z';
  const render=last=>healthResult({company:{id:1,name:'Örnek'},checkedAt,items:[{

@@ -50,7 +50,8 @@ final class DirectMarketplacePages
             $items[]=$item;
         }
         $next=self::next($provider,$data,$page,count($rows),$total);
-        return ['items'=>$items,'next'=>$next!==null,'cursor'=>is_string($next)?$next:null,'totalPages'=>null];
+        $totalPages=$provider==='amazontr'?null:(int)ceil(self::number($data[$total]??null)/DirectMarketplaceReadClient::PAGE_SIZE);
+        return ['items'=>$items,'next'=>$next!==null,'cursor'=>is_string($next)?$next:null,'totalPages'=>$totalPages];
     }
 
     private static function rows(mixed $value): array

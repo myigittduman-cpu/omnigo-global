@@ -295,4 +295,17 @@ html body dialog#dialog.connection-control-dialog[open]{display:flex;flex-direct
 .reporting .health-card div.health-detail-heading{grid-template-columns:minmax(0,1fr) auto}
 .reporting .health-card div.health-detail-heading>strong{grid-column:1}
 .reporting .health-card div.health-detail-heading>:last-child{grid-column:2}
+.reporting .health-grid>.health-card>.health-order-summary{grid-row:3}
+.health-order-summary>p{margin-block:8px;min-height:0}
+.health-transfer{display:grid;gap:4px;margin-block:8px;font-size:12px}
+.health-transfer>div{display:flex;justify-content:space-between;gap:6px 12px;flex-wrap:wrap}
+.health-transfer small{color:var(--muted,#aeb9c9)}
+.health-transfer progress{appearance:none;display:block;width:100%;height:5px;border:0;border-radius:8px;overflow:hidden;background:var(--control-border,#c7aa725a);accent-color:#cdb780}
+.health-transfer progress::-webkit-progress-bar{background:transparent}
+.health-transfer progress::-webkit-progress-value{background:#cdb780}
+.health-transfer progress:indeterminate{background:repeating-linear-gradient(110deg,#cdb780 0 8px,#cdb78048 8px 16px);background-size:34px 100%}
+@media (prefers-reduced-motion:no-preference){
+ .health-transfer progress:indeterminate{animation:health-transfer-reading 1.2s linear infinite}
+}
+@keyframes health-transfer-reading{to{background-position:34px 0}}
 .health-matrix .health-neutral{white-space:normal;overflow-wrap:anywhere}

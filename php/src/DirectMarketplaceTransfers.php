@@ -129,7 +129,8 @@ final class DirectMarketplaceTransfers
             $progress=$row&&$snapshot?json_decode($snapshot['preference_value'],true,64,JSON_THROW_ON_ERROR):[];
             $completed=$progress['lastCompletedAt']??null;
             $result[$type]=['state'=>$row['state']??'idle','error'=>$row['error']??null,'lastSuccessAt'=>$completed,
-                'attempts'=>(int)($row['attempts']??0),'partial'=>isset($progress['page'])];
+                'attempts'=>(int)($row['attempts']??0),'partial'=>isset($progress['page']),
+                'pages'=>(int)($progress['page']??0),'totalPages'=>$progress['totalPages']??null];
             if($type==='reconciliation'){
                 $result[$type]['comparison']=$progress['comparison']??null;
                 $result[$type]['connectionVersion']=$progress['connectionVersion']??null;

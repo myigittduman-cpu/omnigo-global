@@ -47,7 +47,8 @@ final class DirectMarketplaceHealth
             $stage['state']==='idle'=>'idle',
             default=>'waiting',
         };
-        return ['status'=>$status,'error'=>$stage['error'],'lastSuccessAt'=>$stage['lastSuccessAt']];
+        return ['status'=>$status,'error'=>$stage['error'],'lastSuccessAt'=>$stage['lastSuccessAt'],
+            'pages'=>$stage['pages'],'totalPages'=>$stage['totalPages']];
     }
 
     private static function reconciliation(?array $stage,array $connection): array
@@ -117,6 +118,7 @@ final class DirectMarketplaceHealth
                     default=>'Sipariş aktarımı sırada.',
                 },
                 'configured'=>$transfer['configured'],'updatesEnabled'=>$writes,'updateResult'=>$writes?($latestUpdates[$provider]??null):null,
+                'transfers'=>['orders'=>$orders,'catalog'=>$transfer['stock']],
                 'services'=>$this->services($transfer),
                 'reconciliation'=>$transfer['reconciliation'],
             ];

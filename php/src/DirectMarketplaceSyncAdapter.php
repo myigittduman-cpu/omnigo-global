@@ -72,6 +72,7 @@ final class DirectMarketplaceSyncAdapter implements ScheduledReadAdapter
         }elseif($this->type==='stock'){
             $state['catalogStartedAt']??=time();
             $batch=DirectMarketplacePages::catalog($this->provider,$client->catalog($this->provider,$config,$page,$cursor,$deadline),$page);
+            $state['totalPages']=$batch['totalPages'];
             $next=$batch['next']?($batch['cursor']??($page+1)):null;
             if($next===null){
                 $state['catalogPassStartedAt']=$state['catalogStartedAt'];
@@ -107,7 +108,7 @@ final class DirectMarketplaceSyncAdapter implements ScheduledReadAdapter
             };
         }else{
             if(isset($state['through']))$state['lastThrough']=$state['through'];
-            unset($state['page'],$state['cursor'],$state['from'],$state['through'],$state['fingerprint']);
+            unset($state['page'],$state['totalPages'],$state['cursor'],$state['from'],$state['through'],$state['fingerprint']);
             $state['lastCompletedAt']=gmdate('c');
             $state['watermark']=$state['lastCompletedAt'];
         }
