@@ -5,21 +5,25 @@ namespace Omnigo;
 /** Bounded page per job; thread saves are idempotent so retries are safe. */
 final class KoctasQuestionAdapter implements ScheduledReadAdapter
 {
-    private int $delay = 65;
+    public const JOB = 'Koçtaş Sorular';
+    private const PAGE_DELAY = 65;
+    private int $delay = self::PAGE_DELAY;
 
     public function __construct(
         private Database $db,
         private IntegrationVault $vault,
-        private ?KoctasInboxClient $client = null
+        private ?\Closure $readPage = null
     ) {}
 
     public function nextDelay(): int { return $this->delay; }
 
     public function syncReadOnly(int $companyId, int $deadline): void
     {
-        $this->delay = 65;
+        $this->delay = self::PAGE_DELAY;
         $config = $this->vault->get($companyId, 'koctas');
-        if (!$config || empty($config['enabled'])) throw new SyncFailure(403);
+        if (!$config || empty($config['enabled']) || !CustomerSetupSelection::hasLive($this->db, $companyId, 'inbox')) {
+            throw new SyncFailure(403);
+        }
 
         $row   = $this->state($companyId);
         $state = $row ? json_decode($row['payload'], true, 32, JSON_THROW_ON_ERROR) : [];
@@ -27,11 +31,17 @@ final class KoctasQuestionAdapter implements ScheduledReadAdapter
 
         $revision = $config['revision'] ?? null;
         // A config change resets the cursor so the full thread list is re-scanned.
-        $cursor = ($state['revision'] ?? null) === $revision ? ($state['cursor'] ?? null) : null;
+        if (($state['revision'] ?? null) !== $revision) $state = [];
+        $cursor = $state['cursor'] ?? null;
+        $scanStartedAt = $cursor !== null ? ($state['scanStartedAt'] ?? time()) : time();
+        $checkpoint = $state['checkpoint'] ?? null;
+        $updatedSince = $checkpoint === null ? InboxQuestionWindow::START
+            : gmdate('c', max(strtotime(InboxQuestionWindow::START), $checkpoint - 300));
 
         try {
-            $client  = $this->client ?? new KoctasInboxClient($config['apiKey'], (int)$config['shopId']);
-            $result  = $client->threads($cursor, $deadline);
+            $result = $this->readPage
+                ? ($this->readPage)($config, $cursor, $deadline, $updatedSince)
+                : (new KoctasInboxClient($config['apiKey'], (int)$config['shopId']))->threads($cursor, $deadline, $updatedSince);
             if (!is_array($result['data'] ?? null)) throw new SyncFailure(502);
 
             $threads = [];
@@ -41,29 +51,40 @@ final class KoctasQuestionAdapter implements ScheduledReadAdapter
             }
 
             $nextCursor = $result['next_page_token'] ?? null;
-            $complete   = $nextCursor === null;
+            $complete = $nextCursor === null;
+            $visited = $state['visited'] ?? [];
+            if (!$complete && (!is_string($nextCursor) || $nextCursor === '' || strlen($nextCursor) > 2000
+                || $nextCursor === $cursor || in_array($nextCursor, $visited, true) || count($visited) >= 100)) {
+                $this->commit($companyId, $row, $revision, [
+                    'revision'=>$revision, 'checkpoint'=>$checkpoint, 'lastSuccessAt'=>$state['lastSuccessAt']??null,
+                ], []);
+                throw new SyncFailure(502);
+            }
 
             $next = [
                 'revision'      => $revision,
-                'cursor'        => $complete ? null : $nextCursor,
+                'cursor'        => $nextCursor,
+                'scanStartedAt' => $scanStartedAt,
+                'checkpoint'   => $checkpoint,
                 'phase'         => $complete ? 'ready' : 'syncing',
                 'lastPageAt'    => gmdate('c'),
-                'nextRequestAt' => time() + 65,
+                'nextRequestAt' => time() + self::PAGE_DELAY,
             ];
             if ($complete) {
                 $next['lastSuccessAt'] = gmdate('c');
-                unset($next['cursor']);
-                $this->delay = 300;
-            } elseif (isset($state['lastSuccessAt'])) {
-                $next['lastSuccessAt'] = $state['lastSuccessAt'];
+                $next['checkpoint'] = $scanStartedAt;
+                unset($next['cursor'], $next['scanStartedAt']);
+                $this->delay = 900;
+            } else {
+                $next['visited'] = [...$visited, $nextCursor];
+                if (isset($state['lastSuccessAt'])) {
+                    $next['lastSuccessAt'] = $state['lastSuccessAt'];
+                }
             }
-            unset($next['failure']);
 
             $this->commit($companyId, $row, $revision, $next, $threads);
-        } catch (\Throwable $error) {
-            $state['failure'] = ['code' => $error instanceof SyncFailure ? $error->httpStatus : 0];
-            $this->commit($companyId, $row, $revision, $state, []);
-            throw $error;
+        } catch (InboxFailure $error) {
+            throw new SyncFailure($error->status, $error->retryAfter);
         }
     }
 
@@ -82,7 +103,8 @@ final class KoctasQuestionAdapter implements ScheduledReadAdapter
             $current = $this->state($company);
             $fresh   = $this->vault->get($company, 'koctas');
             if (($current['version'] ?? 0) !== ($before['version'] ?? 0)
-                || ($fresh['revision'] ?? null) !== $revision) {
+                || empty($fresh['enabled']) || ($fresh['revision'] ?? null) !== $revision
+                || !CustomerSetupSelection::hasLive($this->db, $company, 'inbox')) {
                 throw new SyncFailure(409);
             }
             $repo = new InboxRepository($this->db);
@@ -108,8 +130,8 @@ final class KoctasQuestionAdapter implements ScheduledReadAdapter
         foreach ($db->all("SELECT company_id FROM records WHERE kind='integration_koctas'") as $row) {
             $company = (int)$row['company_id'];
             $config  = $vault->get($company, 'koctas');
-            if (!empty($config['enabled'])) {
-                $queue->enqueue($company, 'Koçtaş Sorular');
+            if (!empty($config['enabled']) && CustomerSetupSelection::hasLive($db, $company, 'inbox')) {
+                $queue->enqueue($company, self::JOB);
             }
         }
     }

@@ -17,7 +17,7 @@ final class SyncQueue
     public function enqueue(int $company, string $provider): void
     {
         if(PaymentPolicy::automaticJob($provider))return;
-        if (!in_array($provider,[...Repository::CHANNELS,...DirectMarketplaceTransfers::jobNames(),'Pazarama Sorular','n11 Sorular','idefix Sorular',HepsiburadaQuestionClient::JOB,TrendyolQuestionClient::JOB,PttavmQuestionClient::JOB,TrendyolClaimAdapter::JOB,TrendyolPaymentOrderSync::JOB,'Pazarama Hakediş','Koçtaş Hakediş','Hepsiburada Satış','Hepsiburada Hakediş','n11 Hakediş','idefix Hakediş',PazaramaCommissionAdapter::JOB,...array_values(UpcomingPayoutAdapter::JOBS),...array_values(MarketplaceFinanceRead::JOBS)],true)) Http::fail(400,'Pazaryeri geçersiz.');
+        if (!in_array($provider,[...Repository::CHANNELS,...DirectMarketplaceTransfers::jobNames(),'Pazarama Sorular','n11 Sorular','idefix Sorular',KoctasQuestionAdapter::JOB,HepsiburadaQuestionClient::JOB,TrendyolQuestionClient::JOB,PttavmQuestionClient::JOB,TrendyolClaimAdapter::JOB,TrendyolPaymentOrderSync::JOB,'Pazarama Hakediş','Koçtaş Hakediş','Hepsiburada Satış','Hepsiburada Hakediş','n11 Hakediş','idefix Hakediş',PazaramaCommissionAdapter::JOB,...array_values(UpcomingPayoutAdapter::JOBS),...array_values(MarketplaceFinanceRead::JOBS)],true)) Http::fail(400,'Pazaryeri geçersiz.');
         $sql = $this->db->mysql() ? 'INSERT IGNORE INTO jobs(company_id,provider,next_run) VALUES(?,?,?)' : 'INSERT OR IGNORE INTO jobs(company_id,provider,next_run) VALUES(?,?,?)';
         $this->db->run($sql,[$company,$provider,time()]);
     }
@@ -25,6 +25,7 @@ final class SyncQueue
     {
         $now ??= time();
         if(!isset($this->adapters[PttavmQuestionClient::JOB]))$exclude[]=PttavmQuestionClient::JOB;
+        if(!isset($this->adapters[KoctasQuestionAdapter::JOB]))$exclude[]=KoctasQuestionAdapter::JOB;
         $job = $this->db->transaction(function() use($now,$providers,$exclude) {
             // Failed read jobs keep a slow recovery probe; disabled integrations remain disabled.
             $this->db->run("UPDATE jobs SET state='pending' WHERE lease_token IS NULL AND next_run<=? AND (state='failed' OR (state='blocked' AND error='Pazaryeri yetkisi doğrulanamadı.'))",[$now]);

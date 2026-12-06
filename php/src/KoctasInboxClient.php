@@ -6,9 +6,9 @@ namespace Omnigo;
 final class KoctasInboxClient
 {
     public function __construct(private string $key, private int $shopId) {}
-    public function threads(?string $cursor=null,?int $deadline=null): array
+    public function threads(?string $cursor=null,?int $deadline=null,?string $updatedSince=null): array
     {
-        $query=['with_messages'=>'true','limit'=>50,'updated_since'=>InboxQuestionWindow::START];
+        $query=['with_messages'=>'true','limit'=>50,'updated_since'=>$updatedSince??InboxQuestionWindow::START];
         if ($cursor!==null) $query['page_token']=$cursor;
         return $this->request('GET','/api/inbox/threads',$query,deadline:$deadline);
     }
