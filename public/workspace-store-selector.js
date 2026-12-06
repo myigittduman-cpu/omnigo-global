@@ -62,7 +62,7 @@ export function mountWorkspaceStoreSelector(app,state,{signal}={}){
     Object.assign(card.style,{left:position.left+'px',top:position.top+'px',width:position.width+'px'});return;
    }
   }
-  if(!bar&&!window.__TAURI_INTERNALS__&&!window.__OMNIGO_DESKTOP__&&notification?.isConnected){
+  if(!bar&&!window.__TAURI_INTERNALS__&&!window.__OMNIGO_DESKTOP__&&!/OmnigoAndroid\//.test(navigator.userAgent)&&notification?.isConnected){
    const {width,height}=notification.getBoundingClientRect();
    if(width&&height){
     if(card.nextElementSibling!==notification)notification.before(card);

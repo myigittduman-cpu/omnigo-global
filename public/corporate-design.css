@@ -250,20 +250,27 @@ body table tbody td :is(input:not([type=checkbox],[type=radio]),textarea):not([r
 body :is([data-file-center],[data-orders],[data-shipments],[data-returns],[data-inventory],[data-city-products],[data-reporting="shipmentInvoices"],[data-reporting="financeProfitability"]) table :is(.table-copy-button,.shipment-copy,[data-file-center-copy-order],[data-return-copy]) {display:none!important}
 #app :is([data-file-center],[data-orders],[data-shipments],[data-returns],[data-inventory],[data-city-products],[data-reporting="shipmentInvoices"],[data-reporting="financeProfitability"]) table .table-copy-line {grid-template-columns:minmax(0,1fr)}
 body table > thead[data-portal-table-head] {
- position:relative;top:auto;
+ position:relative;top:auto;z-index:3;transition:none;
 }
 body table > thead[data-portal-table-head-pinned] {
- z-index:3;transform:translateY(var(--portal-table-head-offset));
+ transform:translateY(var(--portal-table-head-offset));
  background-color:var(--light-deep,var(--settings-deep,#1b2332));
 }
 body table > thead[data-portal-table-head] > tr > th {top:auto}
 @media screen {
  body table > thead[data-portal-table-head-native] {
-  position:sticky;top:var(--portal-table-head-native-top,0px);transform:none;
+  position:sticky!important;top:var(--portal-table-head-native-top,0px);transform:none;
  }
- .portal-table-head-label {display:inline-block;max-inline-size:100%}
- thead[data-portal-table-head-pinned] .portal-table-head-label {
-  transform:scale(var(--portal-table-head-scale,1));
+ @supports (animation-timeline:scroll(root block)) and (animation-range:10px 100px) {
+  body table > thead[data-portal-table-head-timeline] {
+   animation:portal-table-head-follow linear both;
+   animation-timeline:scroll(root block);
+   animation-range:var(--portal-table-head-start) var(--portal-table-head-end);
+  }
+  @keyframes portal-table-head-follow {
+   from {translate:0 0}
+   to {translate:0 var(--portal-table-head-travel)}
+  }
  }
 }
 #app [data-orders] .management-orders-table .shipment-product-code-line {grid-template-columns:minmax(0,1fr) minmax(4.5em,5.5em) 24px}

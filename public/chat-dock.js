@@ -3,7 +3,7 @@ export function bindChatDock(root,trigger,button,ownerId,signal){
  let preferred='top',toolbar=null,mobileNav=null;
  const wide=matchMedia('(min-width:1280px)');
  const app=document.getElementById('app');
- let account=null,accountParent=null,accountNext=null,clock=null;
+ let account=null,accountParent=null,accountNext=null,clock=null,webSlot=null;
  try{if(localStorage.getItem(preference)==='bottom')preferred='bottom';}catch{}
 
  function restoreAccount(){
@@ -17,8 +17,7 @@ export function bindChatDock(root,trigger,button,ownerId,signal){
   }
   account=accountParent=accountNext=clock=null;
  }
- function alignAccount(){
-  const actions=wide.matches?app?.querySelector('.workspace-directory-header .top-actions'):null;
+ function alignAccount(actions){
   if(actions!==accountParent)restoreAccount();
   if(!actions||account)return;
   account=actions.querySelector(':scope > .account');
@@ -29,6 +28,20 @@ export function bindChatDock(root,trigger,button,ownerId,signal){
   if(clock)root.insertBefore(clock,account);
  }
 
+ function alignWebSlot(bar){
+  const brand=!bar&&!window.__TAURI_INTERNALS__&&!window.__OMNIGO_DESKTOP__&&!/OmnigoAndroid\//.test(navigator.userAgent)
+   ?app?.querySelector('.workspace-directory-header > .topbar > .workspace-header-brand'):null;
+  if(brand&&webSlot?.previousElementSibling===brand)return;
+  if(root.parentElement!==document.body)document.body.append(root);
+  webSlot?.remove();
+  webSlot=null;
+  if(!brand)return;
+  webSlot=document.createElement('div');
+  webSlot.className='workspace-web-chat-slot';
+  brand.after(webSlot);
+  webSlot.append(root);
+ }
+
  function measureMobileNav(){
   const height=mobileNav?.getBoundingClientRect().height||0;
   // The navigation's border box already includes the device safe area.
@@ -37,14 +50,22 @@ export function bindChatDock(root,trigger,button,ownerId,signal){
  }
  const navResize=typeof ResizeObserver==='function'?new ResizeObserver(measureMobileNav):null;
  function align(){
-  alignAccount();
+  const bar=document.getElementById('omnigo-desktop-toolbar');
+  alignWebSlot(bar);
+  const accountActions=webSlot?.parentElement.querySelector('.top-actions')
+   ??(wide.matches?app?.querySelector('.workspace-directory-header .top-actions'):null);
+  alignAccount(accountActions);
+  if(webSlot){
+   if(root.dataset.dock!=='web-header')root.dataset.dock='web-header';
+   button.hidden=true;
+   return;
+  }
   const nav=document.querySelector('.mobile-nav');
   if(nav!==mobileNav){
    navResize?.disconnect();mobileNav=nav;
    if(nav)navResize?.observe(nav,{box:'border-box'});
   }
   measureMobileNav();
-  const bar=document.getElementById('omnigo-desktop-toolbar');
   if(toolbar!==bar)toolbar?.style.removeProperty('--chat-toolbar-space');
   toolbar=bar;
   const actions=bar?.querySelector('.desktop-bar-actions');
@@ -87,6 +108,7 @@ export function bindChatDock(root,trigger,button,ownerId,signal){
   observer?.disconnect();
   navResize?.disconnect();
   restoreAccount();
+  webSlot?.remove();
   toolbar?.style.removeProperty('--chat-toolbar-space');
  }};
 }

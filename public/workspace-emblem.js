@@ -64,6 +64,13 @@ export function bindWorkspaceEmblem(brand,topbar,logo){
  };
  return {
   measure({topX,topY,bottomX,bottomY,frameBottom}){
+   if(topbar.querySelector(':scope > .workspace-web-chat-slot')){
+    mark.style.removeProperty('left');
+    mark.style.removeProperty('top');
+    mark.style.width='min(212px, 100%)';
+    setVisible(true);
+    return;
+   }
    const rail=topbar.getBoundingClientRect(), origin=brand.getBoundingClientRect();
    const top=Math.max(actions.getBoundingClientRect().bottom+8,topY+8);
    const bottom=Math.min(rail.bottom,frameBottom)-8;

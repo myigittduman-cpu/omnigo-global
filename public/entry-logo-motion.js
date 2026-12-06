@@ -2,7 +2,8 @@ import {motionReduced} from './motion.js';
 
 const logoSelector = '.login-visual > img, #omnigoWelcome .omnigo-welcome-logo > img';
 
-const mobileLogoSelector = '.topbar .mobile-brand > img, .topbar .entry-logo-frame > img, .entry-symbol-mark > img';
+const mobileLogoSelector = '.topbar .mobile-brand > img, .topbar .entry-logo-frame > img';
+const companyEntrySelector = '.entry-symbol-mark > img';
 
 export function bindEntryLogoMotion(app, {mobileQuery} = {}) {
  const doc = app.ownerDocument;
@@ -57,7 +58,11 @@ export function bindEntryLogoMotion(app, {mobileQuery} = {}) {
   update();
  });
  function refresh() {
-  const selector = mobile?.matches ? logoSelector + ', ' + mobileLogoSelector : logoSelector;
+  const web = !window.__TAURI_INTERNALS__ && !window.__OMNIGO_DESKTOP__ && !/OmnigoAndroid\//.test(navigator.userAgent);
+  const selectors = [logoSelector];
+  if (mobile?.matches) selectors.push(mobileLogoSelector);
+  if (web || mobile?.matches) selectors.push(companyEntrySelector);
+  const selector = selectors.join(', ');
   for (const [image, logo] of logos) {
    if (image.isConnected && image.matches(selector)) continue;
    logo.canvas.remove();
@@ -94,6 +99,7 @@ export function bindEntryLogoMotion(app, {mobileQuery} = {}) {
  markup.observe(app, {childList: true});
  new MutationObserver(update).observe(root, {attributes: true, attributeFilter: ['data-reduced-motion']});
  doc.addEventListener('visibilitychange', update);
+ window.addEventListener('omnigo-welcome-complete', update, {once: true});
  for (const query of media) query.addEventListener('change', update);
  mobile?.addEventListener('change', refresh);
  refresh();
