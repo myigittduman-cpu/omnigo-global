@@ -55,7 +55,10 @@ export function bindHealthActions(root,state,{current,refresh,refreshCommerce}){
    opening=true;button.disabled=true;
    try{
     const report=await refreshCommerce();
-    if(current()&&report&&manual)openDialog(name+' · Manuel kontrol',commerceHealthDetails(report,provider));
+    if(current()&&report&&manual){
+     const setup=provider==='parasut'?'<p><a class="btn" href="/parasut-connect.html?company='+Number(state.company)+'">Paraşüt bağlantısını dene</a></p>':'';
+     openDialog(name+' · Manuel kontrol',commerceHealthDetails(report,provider)+setup);
+    }
    }catch(error){if(current())toast(error.message);}
    finally{opening=false;if(button.isConnected)button.disabled=false;}
    return;

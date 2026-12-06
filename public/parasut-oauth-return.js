@@ -1,3 +1,5 @@
+export const parasutCheckKey='omnigo-parasut-connection-check';
+
 export function readParasutResponse(query){
  if(!query.size)return {kind:'direct'};
  if(query.has('error'))return {kind:'cancelled'};
@@ -28,12 +30,25 @@ async function showReturn(root){
  status.textContent='Omnigo oturumu ve yetkilendirme doğrulanıyor…';
  try{
   const {api,setCsrf}=await import('./api.js');
-  await completeParasutResponse(api,setCsrf,root.dataset.parasutMode,response);
+  const mode=root.dataset.parasutMode;
+  const pending=JSON.parse(sessionStorage.getItem(parasutCheckKey)||'null');
+  if(pending?.state===response.state&&pending.mode===mode&&Number.isSafeInteger(pending.company)&&pending.company>0){
+   sessionStorage.removeItem(parasutCheckKey);
+   const session=await api('/me');
+   if(session?.user?.role!=='admin'||!session.csrf)throw Object.assign(Error(),{status:401});
+   setCsrf(session.csrf);
+   const result=await api('/commerce/parasut/connection-check?company='+pending.company,'POST',{
+    action:'complete',mode,code:response.code,state:response.state,
+   });
+   status.textContent=result.message;
+   return;
+  }
+  await completeParasutResponse(api,setCsrf,mode,response);
   status.textContent='Paraşüt yetkilendirmesi doğrulanmak üzere sıraya alındı.';
  }catch(error){
   status.textContent=error.status===401?'Yönetici Portalı’nda giriş yapıp Paraşüt yetkilendirmesini yeniden başlatın.':
    error.status===404||error.status===503?'Paraşüt bağlantısı bu ortamda henüz etkin değil.':
-   'Yetkilendirme doğrulanamadı. Bağlantıyı Yönetici Portalı’ndan yeniden başlatın.';
+   (error.message||'Yetkilendirme doğrulanamadı. Bağlantıyı Yönetici Portalı’ndan yeniden başlatın.');
  }
 }
 

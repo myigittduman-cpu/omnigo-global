@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="tr">
+<head>
+ <meta charset="utf-8">
+ <meta name="viewport" content="width=device-width, initial-scale=1">
+ <meta name="robots" content="noindex, nofollow">
+ <meta name="referrer" content="no-referrer">
+ <title>Paraşüt bağlantı denemesi · Omnigo</title>
+ <link rel="stylesheet" href="/base.css">
+ <link rel="stylesheet" href="/parasut-oauth-return.css">
+ <link rel="stylesheet" href="/parasut-connect.css">
+</head>
+<body>
+ <main class="parasut-return">
+  <p><a href="/">Yönetici Portalı’na dön</a></p>
+  <h1>Paraşüt bağlantı denemesi</h1>
+  <p>Seçili firmanın alış faturalarını okuma yetkisini kontrol eder. Aktarım onayı veya zamanlaması oluşturmaz.</p>
+  <form data-parasut-connect hidden>
+   <label>Omnigo mağazası <select name="company" required></select></label>
+   <label>Paraşüt ortamı <select name="mode" required><option value="">Ortam seçin</option><option value="live">Canlı</option><option value="test">Test (Stage)</option></select></label>
+   <label>İstemci kimliği (Client ID) <input name="clientId" required maxlength="512" autocomplete="off" spellcheck="false"></label>
+   <label>İstemci gizli anahtarı (Client Secret) <input type="password" name="clientSecret" required maxlength="512" autocomplete="new-password" spellcheck="false"></label>
+   <label>Paraşüt firma numarası <input name="companyId" required inputmode="numeric" pattern="[1-9][0-9]{0,19}" maxlength="20"></label>
+   <label>DevHub’da kayıtlı olması gereken dönüş adresi <input data-parasut-redirect readonly></label>
+   <div><button type="submit" class="btn primary">Paraşüt ile bağlan ve dene</button></div>
+  </form>
+  <div data-parasut-status aria-live="polite"></div>
+ </main>
+ <script type="module" src="/parasut-connect.js"></script>
+</body>
+</html>

@@ -7,20 +7,42 @@ final class ParasutGateway
 {
     public const ISSUER='https://id-staging.parasut.com/realms/parasut/protocol/openid-connect';
     public const API_BASE='https://api-staging.parasut.com/v4';
+    private const LIVE_ISSUER='https://id.parasut.com/realms/parasut/protocol/openid-connect';
+    private const LIVE_API_BASE='https://api.parasut.com/v4';
     public function __construct(private CommerceTransport $http){}
     public static function authorization(array $config,string $redirect,string $state,string $verifier):string
     {
-        if(($config['mode']??'')!=='test')Http::fail(409,'Paraşüt canlı bağlantısı kapalı.');
+        $issuer=self::issuer($config);
         $challenge=rtrim(strtr(base64_encode(hash('sha256',$verifier,true)),'+/','-_'),'=');
-        return self::ISSUER.'/auth?'.http_build_query(['client_id'=>$config['clientId'],'redirect_uri'=>$redirect,'response_type'=>'code','scope'=>'openid offline_access','state'=>$state,'code_challenge'=>$challenge,'code_challenge_method'=>'S256','kc_idp_hint'=>'parasut'],'','&',PHP_QUERY_RFC3986);
+        return $issuer.'/auth?'.http_build_query(['client_id'=>$config['clientId'],'redirect_uri'=>$redirect,'response_type'=>'code','scope'=>'openid offline_access','state'=>$state,'code_challenge'=>$challenge,'code_challenge_method'=>'S256','kc_idp_hint'=>'parasut'],'','&',PHP_QUERY_RFC3986);
     }
     public function token(array $config,array $grant):array
     {
-        if(($config['mode']??'')!=='test')throw new CommerceFailure('Paraşüt canlı bağlantısı kapalı.');
-        $r=CommerceTransport::accept($this->http->send('POST',self::ISSUER.'/token',['Content-Type: application/x-www-form-urlencoded'],http_build_query(['client_id'=>$config['clientId'],'client_secret'=>$config['clientSecret'],...$grant],'','&',PHP_QUERY_RFC3986)));
+        $r=CommerceTransport::accept($this->http->send('POST',self::issuer($config).'/token',['Content-Type: application/x-www-form-urlencoded'],http_build_query(['client_id'=>$config['clientId'],'client_secret'=>$config['clientSecret'],...$grant],'','&',PHP_QUERY_RFC3986)));
         foreach(['access_token','refresh_token'] as $field)if(!is_string($r[$field]??null)||$r[$field]===''||strlen($r[$field])>16384||preg_match('/[\x00-\x20\x7f]/',$r[$field]))throw new CommerceFailure('Paraşüt yetki yanıtı doğrulanamadı.');
         if(strcasecmp((string)($r['token_type']??''),'Bearer')!==0||!is_int($r['expires_in']??null)||$r['expires_in']<1||!is_int($r['refresh_expires_in']??null)||$r['refresh_expires_in']<1)throw new CommerceFailure('Paraşüt yetki süresi doğrulanamadı.');
         return ['accessToken'=>$r['access_token'],'refreshToken'=>$r['refresh_token'],'expiresAt'=>time()+$r['expires_in'],'refreshExpiresAt'=>time()+$r['refresh_expires_in']];
+    }
+    public function purchaseAccess(array $config): void
+    {
+        $base=match($config['mode']??null){
+            'live'=>self::LIVE_API_BASE,
+            'test'=>self::API_BASE,
+            default=>throw new CommerceFailure('Paraşüt ortamı geçersiz.'),
+        };
+        if(!preg_match('/^[1-9][0-9]{0,19}$/D',$config['companyId']))throw new CommerceFailure('Paraşüt firma numarası geçersiz.');
+        $data=CommerceTransport::accept($this->http->send('GET',
+            $base.'/'.$config['companyId'].'/purchase_bills?page%5Bsize%5D=1',
+            ['Authorization: Bearer '.$config['accessToken']]))['data']??null;
+        if(!is_array($data)||!array_is_list($data))throw new CommerceFailure('Paraşüt alış faturası yanıtı doğrulanamadı.');
+    }
+    private static function issuer(array $config): string
+    {
+        return match($config['mode']??null){
+            'live'=>self::LIVE_ISSUER,
+            'test'=>self::ISSUER,
+            default=>throw new CommerceFailure('Paraşüt ortamı geçersiz.'),
+        };
     }
     public function scope(array $config):void
     {

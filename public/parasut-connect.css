@@ -1,0 +1,21 @@
+[data-parasut-connect]:not([hidden]) {
+  display: grid;
+  gap: .9rem;
+  margin-block: 1.25rem;
+}
+
+[data-parasut-connect] label {
+  display: grid;
+  gap: .3rem;
+}
+
+[data-parasut-connect] input,
+[data-parasut-connect] select {
+  width: 100%;
+  min-width: 0;
+}
+
+body:has([data-parasut-connect]) .parasut-return {
+  margin: clamp(1rem, 5vh, 3rem) auto;
+  width: calc(100% - 2rem);
+}

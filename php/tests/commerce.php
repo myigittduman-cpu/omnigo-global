@@ -184,4 +184,47 @@ $tests['Paraşüt ürün eşleştirmesi ve dört ana depo stok hareketi']=functi
     check(array_map('intval',array_column($db->all('SELECT quantity FROM inventory_products'),'quantity'))===[99,99,99]);
     check((int)$db->one('SELECT COUNT(*) n FROM records')['n']===0);
 };
+$tests['Paraşüt bağlantı denemesi iki ortamda firma ve oturumla sınırlı']=function(){
+    [$db,$cipher,$admin]=fixture();
+    $calls=[];
+    $http=new CommerceTransport(function($method,$url,$headers,$body)use(&$calls){
+        $calls[]=[$method,$url];
+        if($method==='POST'){
+            parse_str($body,$grant);
+            check($grant['client_secret']==='synthetic-client-secret'&&$grant['grant_type']==='authorization_code');
+            check(preg_match('/^[a-f0-9]{64}$/D',$grant['code_verifier'])===1);
+            return response(['token_type'=>'Bearer','access_token'=>'synthetic-access','refresh_token'=>'synthetic-refresh',
+                'expires_in'=>300,'refresh_expires_in'=>86400]);
+        }
+        check(in_array('Authorization: Bearer synthetic-access',$headers,true)&&$body===null);
+        return response(['data'=>[['type'=>'purchase_bills','id'=>'99']]]);
+    });
+    $service=new Omnigo\ParasutConnectionCheck($db,$cipher,$http);
+    $input=['clientId'=>'synthetic-client','clientSecret'=>'synthetic-client-secret','companyId'=>'42'];
+    reject(fn()=>$service->start(2,['role'=>'client'],'live','https://portal.example.test',$input),403);
+    foreach(['live'=>'','test'=>'-staging'] as $mode=>$suffix){
+        $response=$service->start(2,$admin,$mode,'https://portal.example.test',$input);
+        $url=parse_url($response['url']);
+        parse_str($url['query'],$params);
+        check($url['host']==='id'.$suffix.'.parasut.com'&&$params['code_challenge_method']==='S256');
+        check($params['redirect_uri']==='https://portal.example.test/parasut-oauth-'.$mode.'.html');
+        check(!str_contains(json_encode($response),'synthetic-client-secret'));
+        $pending=$db->one('SELECT preference_value FROM application_preferences WHERE preference_key=?',['parasut_check:2:'.$mode]);
+        check($pending&&!str_contains($pending['preference_value'],'synthetic-client-secret'));
+        $callback=['code'=>'synthetic-code','state'=>$params['state']];
+        $before=count($calls);
+        reject(fn()=>$service->complete(3,$admin,$mode,$callback),403);
+        reject(fn()=>$service->complete(2,[...$admin,'token'=>str_repeat('b',64)],$mode,$callback),403);
+        check(count($calls)===$before);
+        check($service->complete(2,$admin,$mode,$callback)['verified']);
+        check(array_slice($calls,$before)===[
+            ['POST','https://id'.$suffix.'.parasut.com/realms/parasut/protocol/openid-connect/token'],
+            ['GET','https://api'.$suffix.'.parasut.com/v4/42/purchase_bills?page%5Bsize%5D=1'],
+        ]);
+        reject(fn()=>$service->complete(2,$admin,$mode,$callback),403);
+        check(!$db->one('SELECT preference_key FROM application_preferences WHERE preference_key=?',['parasut_check:2:'.$mode]));
+    }
+    check(!$db->one('SELECT provider FROM commerce_connections')&&!$db->one('SELECT provider FROM commerce_jobs'));
+    reject(fn()=>$http->send('POST','https://api.parasut.com/v4/42/purchase_bills'));
+};
 foreach($tests as $name=>$test){$test();echo "Geçti: $name\n";}echo count($tests)." ödeme/muhasebe senaryosu geçti; dış servise bağlantı kurulmadı.\n";

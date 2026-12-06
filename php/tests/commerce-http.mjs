@@ -20,6 +20,13 @@ test('Test bağlantıları HTTP: yönetici, şirket, CSRF, maskeli anahtarlar ve
   assert.equal((await request(stockPreview,{method:'POST',body:{},auth:admin})).status,409);
   for(const company of [1,4])assert.equal((await request('/commerce/checkout?company='+company,{method:'POST',body:{provider:'paytr'},auth:admin})).status,404);
   await f.configure(false);assert.equal((await request(route,{auth:admin})).status,404);
+  const check='/commerce/parasut/connection-check?company=2';
+  const callback={action:'complete',mode:'live',code:'synthetic-code',state:'wrong'};
+  assert.equal((await request(check,{method:'POST',body:callback})).status,401);
+  assert.equal((await request(check,{method:'POST',body:callback,auth:client})).status,403);
+  assert.equal((await request(check,{method:'POST',body:callback,auth:{cookie:admin.cookie}})).status,403);
+  assert.equal((await request(check,{method:'POST',body:callback,auth:admin})).status,400);
+
  }finally{await f.close();}
 });
 test('Ödeme bildirimleri HTTP: oturumsuz imza doğrulama, Host, biçim, yinelenen bildirim ve sahte dönüş',async()=>{

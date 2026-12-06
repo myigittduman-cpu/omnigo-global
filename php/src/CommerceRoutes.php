@@ -26,7 +26,21 @@ final class CommerceRoutes
     }
     public function handle(string $path,string $method,array $user):void
     {
-        if(!str_starts_with($path,'/api/commerce/'))return;$this->ready();Security::admin($user);
+        if(!str_starts_with($path,'/api/commerce/'))return;
+        if($path==='/api/commerce/parasut/connection-check'){
+            Security::admin($user);
+            PortalAccess::assertRole($this->config,'admin');
+            if(!empty($this->config['store_review']))Http::fail(404,'Paraşüt bağlantı denemesi bu ortamda açık değil.');
+            if($method!=='POST')Http::fail(405,'Paraşüt bağlantı denemesi işlemi desteklenmiyor.');
+            $company=$this->security->company($user,$_GET['company']??null);
+            $input=Http::body(8192);
+            $mode=Validation::choice($input['mode']??null,['live','test']);
+            $action=Validation::choice($input['action']??null,['start','complete']);
+            $this->security->consumeAttempt(hash('sha256','parasut-check:'.$user['id'].':'.$company.':'.$action));
+            $check=new ParasutConnectionCheck($this->db,$this->cipher,new CommerceTransport());
+            Http::json($action==='start'?$check->start($company,$user,$mode,$this->config['origin'],$input):$check->complete($company,$user,$mode,$input));
+        }
+        $this->ready();Security::admin($user);
         $oauth=new CommerceOAuth($this->db,$this->cipher,$this->queue,$this->config['commerce']['parasut_redirect']??'',$this->config['origin']);
         if($path==='/api/commerce/oauth/context'){
             if($method==='GET')Http::json($oauth->context($user,$_GET['state']??null));
