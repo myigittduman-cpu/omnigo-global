@@ -1,9 +1,9 @@
 import {api} from './api.js';
 import {escapeWebsite as esc,websiteMoney} from './website-format.js';
-import {websiteEditorAreas,websiteManagementHref,websiteScope} from './website-management-links.js';
+import {websiteEditorAreas,websiteLoginHref,websiteManagementHref,websiteScope} from './website-management-links.js';
 
 const params=new URL(location.href).searchParams;
-const company=Number(params.get('company')),site=params.get('site');
+const rawCompany=params.get('company'),company=Number(rawCompany),site=params.get('site');
 const scope=websiteScope(company,site);
 const hub=websiteManagementHref(company,site);
 const reports=params.get('view')==='reports';
@@ -24,7 +24,31 @@ async function loadReport(panel){
  }catch(error){panel.textContent=error.message;}
 }
 
+async function showProjectList(){
+ const {user}=await api('/me');
+ const back=document.querySelector('[data-management-back]');
+ if(user.mustChangePassword){location.replace(websiteLoginHref());return;}
+ if(user.role!=='client'){
+  root.innerHTML='<h1>Web sitesi yönetimi</h1><p>Yönetici portalından çalışacağınız mağazayı seçin.</p>'+link('/','Yönetici portalını aç');
+  return;
+ }
+ const {items}=await api('/websites?'+new URLSearchParams({company:user.companyId}));
+ back.href='/?siteEditor='+user.companyId;
+ if(items.length===1){location.replace(websiteManagementHref(user.companyId,items[0].key));return;}
+ root.innerHTML='<h1>Web sitelerim</h1>'+(items.length
+  ?'<ul class="management-grid">'+items.map(item=>'<li>'+link(websiteManagementHref(user.companyId,item.key),item.brand||'İsimsiz site')+'</li>').join('')+'</ul>'
+  :'<p>Bu mağazada henüz site oluşturulmadı.</p>'+link(back.href,'Web sitelerim sayfasına git'));
+}
+
 try{
+ if(rawCompany===null&&site===null)await showProjectList();
+ else await showSite();
+}catch(error){
+ root.textContent=error.message;
+ if(error.status===401)root.insertAdjacentHTML('beforeend',' '+link(websiteLoginHref(),'Omnigo’ya giriş yap'));
+}
+
+async function showSite(){
  if(!Number.isSafeInteger(company)||company<1||!/^[a-f0-9]{32}$/.test(site||''))throw Error('Geçerli bir site yönetim bağlantısı kullanın.');
  const data=await api('/websites?'+scope);
  document.querySelector('[data-management-back]').href='/?siteEditor='+company;
@@ -41,7 +65,4 @@ try{
   const areas=Object.entries(websiteEditorAreas).map(([id,area])=>link('/website-builder.html?'+scope+'&area='+id,area.title));
   root.innerHTML='<p>Omnigo · E-Ticaret Sitesi</p><h1>'+brand+'</h1><p>Taslak '+esc(data.version)+(data.publishedVersion?' · Yayında '+esc(data.publishedVersion):' · Henüz yayımlanmadı')+'</p><ul class="management-grid">'+[link(orders,'Site siparişleri'),link(reportsHref,'Satış raporu'),...areas].map(item=>'<li>'+item+'</li>').join('')+'</ul>';
  }
-}catch(error){
- root.textContent=error.message;
- if(error.status===401)root.insertAdjacentHTML('beforeend',' <a href="/">Omnigo’ya giriş yap</a>');
 }

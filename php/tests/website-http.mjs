@@ -9,9 +9,9 @@ test('Bağımsız site HTTP: müşteri sınırı, CSRF, biçim kaydı, özel tas
  const base='http://127.0.0.1:'+port,config=dir+'/config.php',password='Only-Synthetic-Website-2026!';let server;
  try{
   await fs.writeFile(config,`<?php return ['origin'=>${literal(base)},'database'=>['dsn'=>${literal('sqlite:'+dir+'/db.sqlite')}]];`);
-  await fs.writeFile(dir+'/seed.php',`<?php require ${literal(root+'/php/bootstrap.php')};require ${literal(root+'/php/tests/support/http-fixture-schema.php')};$db=new \\Omnigo\\Database((require ${literal(config)})['database']);$db->pdo->exec(file_get_contents(${literal(root+'/php/tests/schema.sqlite.sql')}));installHttpFixtureSchema($db);\\Omnigo\\WebsiteSchema::install($db);$db->run("INSERT INTO companies VALUES(1,'VİZYONA'),(2,'TERZİOĞLU SHOP'),(3,'Başka müşteri'),(4,'FIESTA ANKASTRE')");$h=\\Omnigo\\Security::hashPassword(${literal(password)});$db->run("INSERT INTO users VALUES(1,'admin@example.test','Yönetici',?,'admin',NULL),(2,'client@example.test','Müşteri',?,'client',2),(3,'other@example.test','Diğer',?,'client',3)",[$h,$h,$h]);foreach([1,2,3,4] as $id)$db->run('INSERT INTO company_profiles(company_id,payload) VALUES(?,?)',[$id,'{}']);`);
+  await fs.writeFile(dir+'/seed.php',`<?php require ${literal(root+'/php/bootstrap.php')};require ${literal(root+'/php/tests/support/http-fixture-schema.php')};$db=new \\Omnigo\\Database((require ${literal(config)})['database']);$db->pdo->exec(file_get_contents(${literal(root+'/php/tests/schema.sqlite.sql')}));installHttpFixtureSchema($db);\\Omnigo\\WebsiteSchema::install($db);$db->run("INSERT INTO companies VALUES(1,'VİZYONA'),(2,'TERZİOĞLU SHOP'),(3,'Başka müşteri'),(4,'FIESTA ANKASTRE')");$h=\\Omnigo\\Security::hashPassword(${literal(password)});$db->run("INSERT INTO users VALUES(1,'admin@example.test','Yönetici',?,'admin',NULL),(2,'client@example.test','Müşteri',?,'client',2),(3,'other@example.test','Diğer',?,'client',3),(4,'fiesta@example.test','Fiesta',?,'client',4)",[$h,$h,$h,$h]);\\Omnigo\\LoginIdentity::install($db);\\Omnigo\\LoginIdentity::save($db,4,'fiestaankastre');foreach([1,2,3,4] as $id)$db->run('INSERT INTO company_profiles(company_id,payload) VALUES(?,?)',[$id,'{}']);`);
   const seeded=spawnSync(php,[dir+'/seed.php'],{windowsHide:true,encoding:'utf8'});assert.equal(seeded.status,0,seeded.stderr);
-  server=spawn(php,['-S','127.0.0.1:'+port,'-t',root+'/public',root+'/php/tests/router.php'],{windowsHide:true,env:{...process.env,OMNIGO_CONFIG:config,OMNIGO_WEBSITE_MANAGEMENT:'1'},stdio:'ignore'});
+  server=spawn(php,['-S','127.0.0.1:'+port,'-t',root+'/public',root+'/php/tests/router.php'],{windowsHide:true,env:{...process.env,OMNIGO_CONFIG:config,OMNIGO_WEBSITE_MANAGEMENT:'1',OMNIGO_WEBSITE_ENROLLED_COMPANIES:'4'},stdio:'ignore'});
   const request=(route,{method='GET',body,auth={},headers={}}={})=>fetch(base+'/api'+route,{method,headers:{'Content-Type':'application/json',...(auth.cookie?{Cookie:auth.cookie}:{}),...(auth.csrf?{'X-CSRF-Token':auth.csrf}:{}),...headers},...(body?{body:JSON.stringify(body)}:{})});
   let ready=false;for(let i=0;i<40;i++){try{await request('/status');ready=true;break;}catch{await new Promise(r=>setTimeout(r,100));}}assert.ok(ready);
   const login=async role=>{const r=await request('/login',{method:'POST',body:{email:role+'@example.test',password}});assert.equal(r.status,200);return {cookie:r.headers.get('set-cookie').split(';')[0],csrf:(await r.json()).csrf};};
@@ -22,7 +22,21 @@ test('Bağımsız site HTTP: müşteri sınırı, CSRF, biçim kaydı, özel tas
   assert.equal((await request('/system-health',{...healthAction,body:{action:'unknown'},auth:admin})).status,400);
   assert.equal((await request(list)).status,401);assert.equal((await request(list,{auth:other})).status,403);
   assert.equal((await request(list,{method:'POST',body:{},auth:{cookie:client.cookie}})).status,403);
-  for(const id of [1,4])assert.equal((await request('/websites?company='+id,{method:'POST',body:{},auth:admin})).status,404);
+  assert.equal((await request('/websites?company=1',{method:'POST',body:{},auth:admin})).status,404);
+  const fiestaLogin=await request('/login',{method:'POST',body:{loginType:'username',identifier:'fiestaankastre',password}});
+  assert.equal(fiestaLogin.status,200);
+  const fiestaBody=await fiestaLogin.json();
+  const fiesta={cookie:fiestaLogin.headers.get('set-cookie').split(';')[0],csrf:fiestaBody.csrf};
+  assert.equal(fiestaBody.user.companyId,4);
+  const fiestaList='/websites?company=4';
+  const fiestaCreated=await request(fiestaList,{method:'POST',body:{},auth:fiesta});
+  assert.equal(fiestaCreated.status,201);
+  const fiestaKey=(await fiestaCreated.json()).key;
+  assert.deepEqual((await (await request(fiestaList,{auth:fiesta})).json()).items.map(site=>site.key),[fiestaKey]);
+  assert.equal((await request(fiestaList+'&site='+fiestaKey,{auth:client})).status,403);
+  assert.equal((await request(list,{auth:fiesta})).status,403);
+  assert.equal((await request(fiestaList+'&site='+fiestaKey,{method:'PUT',body:{},auth:client})).status,403);
+  assert.equal((await request('/websites/orders?company=4&site='+fiestaKey+'&summary=1',{auth:fiesta})).status,200);
   const created=await request(list,{method:'POST',body:{},auth:client});assert.equal(created.status,201);const draft=await created.json(),route=list+'&site='+draft.key;
   const report='/websites/orders?company=2&site='+draft.key+'&summary=1';
   assert.equal((await request(report)).status,401);

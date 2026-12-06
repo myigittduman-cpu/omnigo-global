@@ -1,4 +1,4 @@
-import {websiteManagementHref} from './website-management-links.js';
+import {websiteLoginHref,websiteManagementHref} from './website-management-links.js';
 import {api,setCsrf} from './api.js';
 import {contentError,loadingState} from './content-state.js';
 import {openDialog} from './ui.js';
@@ -24,7 +24,7 @@ async function load(){
   root.innerHTML=`<div class="table-scroll"><table class="corporate-table"><thead><tr><th>Sipariş</th><th>Tarih</th><th>Ödeme</th><th>Toplam</th><th>Durum</th><th>İşlem</th></tr></thead>
    <tbody>${rows||'<tr><td colspan="6">Bu siteye henüz sipariş gelmedi.</td></tr>'}</tbody></table></div>
    <nav aria-label="Sipariş sayfaları"><button class="btn" data-step="-1" ${page?'':'disabled'}>Önceki</button><span>Sayfa ${page+1}</span><button class="btn" data-step="1" ${result.more?'':'disabled'}>Sonraki</button></nav>`;
- }catch(error){root.innerHTML=contentError(error.message);}
+ }catch(error){root.innerHTML=contentError(error.message);if(error.status===401)root.insertAdjacentHTML('beforeend','<a href="'+esc(websiteLoginHref())+'">Omnigo’ya giriş yap</a>');}
  finally{loading=false;}
 }
 
@@ -69,4 +69,4 @@ try{
  document.querySelector('[data-web-orders-brand]').textContent=data.site.brand||'İsimsiz site';
  document.querySelector('[data-web-orders-back]').href=websiteManagementHref(company,site);
  await load();
-}catch(error){root.innerHTML=contentError(error.message);}
+}catch(error){root.innerHTML=contentError(error.message);if(error.status===401)root.insertAdjacentHTML('beforeend','<a href="'+esc(websiteLoginHref())+'">Omnigo’ya giriş yap</a>');}

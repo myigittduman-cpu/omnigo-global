@@ -6,7 +6,12 @@ final class WebsiteAccess
 {
     public static function available(Database $db,int $company):bool
     {
-        if(in_array($company,[1,4],true)||!WebsiteSchema::ready($db))return false;
+        if(!WebsiteSchema::ready($db))return false;
+        // Existing externally hosted stores are enrolled explicitly.
+        if(in_array($company,[1,4],true)){
+            $enrolled=array_map('trim',explode(',',(string)getenv('OMNIGO_WEBSITE_ENROLLED_COMPANIES')));
+            if(!in_array((string)$company,$enrolled,true))return false;
+        }
         return (bool)$db->one('SELECT id FROM companies WHERE id=?',[$company]);
     }
     public static function require(Database $db,array $user,int $company):void

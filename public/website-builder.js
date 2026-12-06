@@ -1,4 +1,4 @@
-import {websiteEditorAreas,websiteManagementHref} from './website-management-links.js';
+import {websiteEditorAreas,websiteLoginHref,websiteManagementHref} from './website-management-links.js';
 import {api,setCsrf} from './api.js';
 import {websiteId,escapeWebsite as esc} from './website-format.js';
 import {websiteFields} from './website-builder-fields.js';
@@ -37,7 +37,7 @@ async function initialize(){
   guard=createValueDraftGuard({label:'Web sitesi taslağı',read,current:()=>host.isConnected,write:save,restore:value=>{site=value;paint();preview.update();}});guard.attach({open:true});
   const orders=document.querySelector('[data-builder-orders]');orders.href='/website-orders.html?company='+company+'&site='+key;orders.hidden=false;
   saveButton.disabled=false;publishButton.disabled=false;status.textContent='Taslak '+data.version+(data.publishedVersion?' · Yayında '+data.publishedVersion:' · Henüz yayımlanmadı');void domain();
- }catch(e){status.textContent=e.message;host.innerHTML='<p>'+esc(e.message)+'</p>'+(e.status===401?'<a href="/">Portalda giriş yap</a>':'');}
+ }catch(e){status.textContent=e.message;host.innerHTML='<p>'+esc(e.message)+'</p>'+(e.status===401?'<a href="'+esc(websiteLoginHref())+'">Portalda giriş yap</a>':'');}
 }
 host.addEventListener('input',event=>{
  const f=event.target,path=f.dataset.webField;if(!path||!site||loading)return;
