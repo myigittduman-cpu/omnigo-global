@@ -1,0 +1,23 @@
+<?php
+declare(strict_types=1);
+namespace Omnigo;
+
+final class ParasutConnectionRoutes
+{
+    public function __construct(private Database $db,private Security $security,private array $config){}
+
+    public function handle(string $method,array $user): never
+    {
+        Security::admin($user);
+        PortalAccess::assertRole($this->config,'admin');
+        if(!empty($this->config['store_review']))Http::fail(404,'Paraşüt bağlantı denemesi bu ortamda açık değil.');
+        if($method!=='POST')Http::fail(405,'Paraşüt bağlantı denemesi işlemi desteklenmiyor.');
+        $company=$this->security->company($user,$_GET['company']??null);
+        $input=Http::body(8192);
+        $mode=Validation::choice($input['mode']??null,['live','test']);
+        $action=Validation::choice($input['action']??null,['start','complete']);
+        $this->security->consumeAttempt(hash('sha256','parasut-check:'.$user['id'].':'.$company.':'.$action));
+        $check=new ParasutConnectionCheck($this->db,new DeliveryCipher($this->config['commerce']['key_path']??dirname(__DIR__).'/storage/backup.key'),new CommerceTransport());
+        Http::json($action==='start'?$check->start($company,$user,$mode,$this->config['origin'],$input):$check->complete($company,$user,$mode,$input));
+    }
+}

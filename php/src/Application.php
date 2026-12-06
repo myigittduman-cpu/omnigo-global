@@ -132,6 +132,8 @@ final class Application
             Http::fail(405,'Bu bakım işlemi desteklenmiyor.');
         }
         if($path==='/api/session/operator'&&$method==='POST')Http::json((new ClientSessionOperator($this->db))->start($user,Http::body()['name']??null));
+        if($path==='/api/commerce/parasut/connection-check')
+            (new ParasutConnectionRoutes($this->db,$this->security,$this->config))->handle($method,$user);
         (new AccountSettingsRoutes($this->db,$this->config))->handle($path,$method,$user);
         (new AdminMfaRoutes($this->db,$this->config,$this->security))->handle($path,$method,$user);
         if($path==='/api/account/deletion-request'&&$method==='POST'){
