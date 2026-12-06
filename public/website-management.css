@@ -14,3 +14,8 @@ p{color:#bac6d5}
 .management-grid p{margin:.45rem 0 0}
 .management-grid dd{margin:.4rem 0 0;font-weight:600;font-size:1.25rem}
 button{font:inherit;color:#f2d89c;background:#1a283a;border:1px solid #d7b87388;border-radius:.4rem;padding:.5rem 1rem;cursor:pointer}
+.management-signin{width:min(100%,30rem);margin:auto;padding:clamp(1rem,5vw,2rem);border:1px solid #d7b87355;border-radius:.6rem;background:#192332}
+.management-signin form:not([hidden]){display:grid;gap:.8rem}
+.management-signin label{display:grid;gap:.3rem}
+.management-signin input{width:100%;padding:.65rem;color:inherit;background:#121b29;border:1px solid #d7b87355;border-radius:.4rem;font:inherit;font-size:16px}
+.management-signin [role="status"]:empty{display:none}

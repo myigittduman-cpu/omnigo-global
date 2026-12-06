@@ -1,4 +1,5 @@
 import {api,setCsrf} from './api.js';
+import {completeAdminMfa} from './admin-mfa.js';
 import {escapeWebsite as esc,websiteMoney} from './website-format.js';
 import {websiteEditorAreas,websiteLoginHref,websiteManagementHref,websiteScope} from './website-management-links.js';
 
@@ -44,25 +45,38 @@ try{
  if(rawCompany===null&&site===null)await showProjectList();
  else await showSite();
 }catch(error){
- root.textContent=error.message;
- if(error.status===401)root.insertAdjacentHTML('beforeend',' '+link(websiteLoginHref(),'Omnigo’ya giriş yap'));
- if(error.status===403){
-  root.innerHTML='<p>Bu oturumun site yönetimi yetkisi yok.</p><button class="btn" type="button">Yetkili hesapla giriş yap</button><p role="status"></p>';
-  const button=root.querySelector('button'),feedback=root.querySelector('[role="status"]');
-  button.addEventListener('click',async()=>{
-   button.disabled=true;
-   try{
-    const {csrf}=await api('/me');
-    setCsrf(csrf);
-    await api('/logout','POST',{});
-    location.replace(websiteLoginHref());
-   }catch(failure){
-    if(failure.status===401){location.replace(websiteLoginHref());return;}
-    feedback.textContent=failure.message;
-    button.disabled=false;
+ if([401,403].includes(error.status))showManagementLogin(error.status===403);
+ else root.textContent=error.message;
+}
+
+function showManagementLogin(switchAccount){
+ root.innerHTML='<section class="management-signin"><h1>Site yönetimine giriş</h1>'
+  +(switchAccount?'<p>Bu oturumun site yönetimi yetkisi yok. Yetkili hesabınızla devam edin.</p>':'<p>Omnigo hesabınızla devam edin.</p>')
+  +'<form method="post"><label>E-posta veya kullanıcı adı<input name="identifier" autocomplete="username" required maxlength="1024"></label>'
+  +'<label>Şifre<input name="password" type="password" autocomplete="current-password" required maxlength="128"></label>'
+  +'<p role="status"></p><button type="submit">Giriş yap</button></form><div data-management-mfa></div></section>';
+ const form=root.querySelector('form'),button=form.querySelector('button'),feedback=form.querySelector('[role="status"]');
+ form.addEventListener('submit',async event=>{
+  event.preventDefault();
+  button.disabled=true;
+  feedback.textContent='';
+  try{
+   const identifier=form.elements.identifier.value.trim(),password=form.elements.password.value;
+   let result=await api('/login','POST',{loginType:'auto',identifier,password});
+   form.elements.password.value='';
+   if(result.mfaRequired){
+    form.hidden=true;
+    result=await completeAdminMfa(result,{container:root.querySelector('[data-management-mfa]')});
    }
-  });
- }
+   setCsrf(result.csrf);
+   if(result.user.mustChangePassword){location.replace(websiteLoginHref());return;}
+   location.reload();
+  }catch(failure){
+   form.hidden=false;
+   feedback.textContent=failure.message;
+   form.elements.password.focus();
+  }finally{button.disabled=false;}
+ });
 }
 
 async function showSite(){
