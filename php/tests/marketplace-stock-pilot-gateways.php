@@ -1,7 +1,7 @@
 <?php
 declare(strict_types=1);
 require dirname(__DIR__).'/bootstrap.php';
-use Omnigo\{CiceksepetiStockGateway,TrendyolStockGateway,N11StockGateway,MarketplaceStockFailure};
+use Omnigo\{CiceksepetiStockGateway,MediaMarktStockGateway,TrendyolStockGateway,N11StockGateway,MarketplaceStockFailure};
 
 $checks=0;
 function check(bool $condition,string $label):void{
@@ -127,5 +127,49 @@ blocked(fn()=>$flowers->submit($flower,$passive,5,$deadline),'Çiçeksepeti pasi
 $flowerHttp->response['products'][0]['productStatusType']='STOĞU BİTENLER';
 $depleted=$flowers->read($flower,$sku,$deadline,'kc-test');
 check($depleted['saleActive']===false,'Çiçeksepeti tükenen ilan aktif varsayılmaz.');
+
+$mediaConfig=['apiHost'=>'https://mediamarkt-test.mirakl.net','shopId'=>'44','apiKey'=>'fixture'];
+$mediaOffer=['offer_id'=>99,'shop_sku'=>$sku,'quantity'=>7,'active'=>true,'warehouses'=>[],
+    'price'=>129.95,'currency_iso_code'=>'TRY','all_prices'=>[['unit_origin_price'=>129.95,'unit_discount_price'=>null]]];
+$mediaResponse=$mediaOffer;
+$mediaCalls=[];
+$media=new MediaMarktStockGateway(static function($method,$url,$headers,$body)use(&$mediaResponse,&$mediaCalls){
+    $mediaCalls[]=[$method,$url,$headers,$body];
+    return ['status'=>200,'body'=>json_encode($mediaResponse,JSON_THROW_ON_ERROR)];
+});
+$mediaListing=$media->read($mediaConfig,$sku,$deadline,'99');
+check($mediaListing['globalStock']&&$mediaListing['simplePricing']&&$mediaListing['salePriceCents']===12995
+    &&$mediaCalls[0][1]==='https://mediamarkt-test.mirakl.net/api/offers/99?shop_id=44',
+    'MediaMarkt mevcut teklifi seçili mağazada stok koduyla doğrular.');
+blocked(fn()=>$media->read($mediaConfig,'OTHER',$deadline,'99'),'MediaMarkt eşleşmeyen stok kodunu kabul etmez.');
+$mediaResponse=['import_id'=>'receipt-123'];
+$mediaStockReceipt=$media->submit($mediaConfig,$mediaListing,0,$deadline);
+$stockCall=end($mediaCalls);
+check(str_contains($stockCall[1],'/api/offers/stock/imports?shop_id=44')
+    &&str_contains($stockCall[3], "offer-sku;quantity;warehouse-code;update-delete\n\"$sku\";0;;update\n"),
+    'MediaMarkt stok dosyası sıfırı ve doğru mağazayı içerir, fiyat içermez.');
+$mediaPriceReceipt=$media->submitPrice($mediaConfig,$mediaListing,13599,$deadline);
+$priceCall=end($mediaCalls);
+check(str_contains($priceCall[1],'/api/offers/pricing/imports?shop_id=44')
+    &&str_contains($priceCall[3], "offer-sku;price;discount-price;discount-start-date;discount-end-date\n\"$sku\";135.99;;;\n"),
+    'MediaMarkt fiyat dosyası kuruşu korur, stok içermez.');
+$mediaResponse=['import_id'=>'receipt-123','shop_id'=>44,'status'=>'RUNNING'];
+check($media->status($mediaConfig,$mediaStockReceipt,$deadline)==='pending','MediaMarkt sıradaki işlem başarılı sayılmaz.');
+$mediaResponse=[...$mediaResponse,'status'=>'COMPLETE','lines_in_error'=>0,'lines_in_success'=>1];
+check($media->status($mediaConfig,$mediaStockReceipt,$deadline)==='done','MediaMarkt tamamlanmış tek stok satırını kabul eder.');
+$mediaResponse['shop_id']=45;
+blocked(fn()=>$media->status($mediaConfig,$mediaStockReceipt,$deadline),'MediaMarkt farklı mağazanın işlem sonucunu kabul etmez.');
+$mediaResponse=['data'=>[['import_id'=>'receipt-123','shop_id'=>44,'status'=>'COMPLETE','has_error_report'=>false]]];
+check($media->priceStatus($mediaConfig,$mediaPriceReceipt,13599,$deadline)==='done'
+    &&str_ends_with(end($mediaCalls)[1],'/api/offers/pricing/imports?shop_id=44&import_id=receipt-123'),
+    'MediaMarkt fiyat takibi doğru işin sonucunu sorgular.');
+$mediaResponse=[...$mediaOffer,'warehouses'=>[['warehouse_code'=>'A']],
+    'all_prices'=>[['unit_origin_price'=>129.95,'unit_discount_price'=>99.95]]];
+$mediaComplex=$media->read($mediaConfig,$sku,$deadline,'99');
+blocked(fn()=>$media->submit($mediaConfig,$mediaComplex,5,$deadline),'MediaMarkt depo bazlı stoğa yazmaz.');
+blocked(fn()=>$media->submitPrice($mediaConfig,$mediaComplex,13000,$deadline),'MediaMarkt mevcut indirimli planı değiştirmez.');
+$mediaResponse=[...$mediaOffer,'active'=>false];
+$mediaClosed=$media->read($mediaConfig,$sku,$deadline,'99');
+blocked(fn()=>$media->submit($mediaConfig,$mediaClosed,5,$deadline),'MediaMarkt kapalı teklife stok göndermez.');
 
 echo $checks." stok API sözleşmesi doğrulandı. Gerçek pazaryerine çağrı yapılmadı.\n";

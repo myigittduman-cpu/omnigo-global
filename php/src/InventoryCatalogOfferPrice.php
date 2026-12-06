@@ -12,6 +12,7 @@ final class InventoryCatalogOfferPrice
         $value = match ($provider) {
             'n11', 'pazarama' => $row['salePrice'] ?? null,
             'idefix', 'hepsiburada', 'koctas' => $row['price'] ?? null,
+            'mediamarkt' => ($row['currency_iso_code']??null)==='TRY'?($row['price']??null):null,
             'pttavm' => self::pttavm($row),
             'ciceksepeti' => $row['salesPrice'] ?? $row['totalPrice'] ?? $row['TotalPrice'] ?? null,
             default => null,

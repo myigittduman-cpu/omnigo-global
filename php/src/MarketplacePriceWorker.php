@@ -18,7 +18,7 @@ final class MarketplacePriceWorker
             'ciceksepeti'=>time()-(int)$j['created']<16200,
             default=>$attempt<10,
         };
-        if($j['provider']==='ciceksepeti')$delay=max(60,$delay);
+        if(isset(MarketplaceStockJob::DIRECT_WRITES[$j['provider']]))$delay=max(60,$delay);
         try{
             $user=$this->db->one('SELECT role FROM users WHERE id=?',[$j['actor_id']]);
             $version=MarketplaceStockJob::connectionVersion($this->db,$c,$j['provider']);

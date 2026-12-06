@@ -13,11 +13,14 @@ final class MarketplaceListingCoverage
         foreach(InventoryCatalogPage::SUPPORTED as $provider){
             if(!empty($vault->get($company,$provider)['enabled']))$connected[]=$provider;
         }
-        if(MarketplaceStockJob::configuration($this->db,$vault,$company,'ciceksepeti')!==null)$connected[]='ciceksepeti';
         $now=time();
         $summary=new IntegrationImportCatalogSummary($this->db);
-        $sources=$summary->sources($company,array_values(array_diff($connected,['ciceksepeti'])),$now);
-        $sources['ciceksepeti']=MarketplaceStockJob::ciceksepetiCatalog($this->db,$company,$now);
+        $sources=$summary->sources($company,$connected,$now);
+        foreach(array_keys(MarketplaceStockJob::DIRECT_WRITES) as $provider){
+            if(MarketplaceStockJob::configuration($this->db,$vault,$company,$provider)===null)continue;
+            $connected[]=$provider;
+            $sources[$provider]=MarketplaceStockJob::directCatalog($this->db,$company,$provider,$now);
+        }
         $ready=array_column($targets,'provider');
         $result=[];
         foreach($connected as $provider){

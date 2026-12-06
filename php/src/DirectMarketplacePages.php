@@ -41,6 +41,7 @@ final class DirectMarketplacePages
                 'mediamarkt'=>[
                     'id'=>$row['offer_id']??null,'title'=>$row['product_title']??null,'sku'=>$row['shop_sku']??'',
                     'quantity'=>$row['quantity']??null,'saleActive'=>$row['active']??null,
+                    'offerPriceCents'=>InventoryCatalogOfferPrice::extract('mediamarkt',$row),
                 ],
             };
             $item['id']=self::identity($item['id']);

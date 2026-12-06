@@ -171,7 +171,9 @@ final class MarketplaceListingTransfers
         $targets=array_intersect_key($targets,$unavailable);
         $lines=[];
         $channels=CustomerMarketplaces::PROVIDERS;
-        if(isset($unavailable['Çiçeksepeti']))$channels['ciceksepeti']='Çiçeksepeti';
+        foreach(MarketplaceStockJob::DIRECT_WRITES as $provider=>$label){
+            if(isset($unavailable[$label]))$channels[$provider]=$label;
+        }
         foreach($channels as $label){
             $state=$unavailable[$label]??'unconnected';
             if(in_array($label,$providers,true))$state='ineligible';

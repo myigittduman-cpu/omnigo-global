@@ -25,7 +25,7 @@ final class MarketplaceStockWorker
             $origin=MarketplaceStockJob::origin($job['request_id']);
             $provider=$origin??'hepsiburada';
             $readbackWindow=match($provider){'pazarama'=>14400,'ciceksepeti'=>16200,default=>900};
-            $pollDelay=$provider==='ciceksepeti'?60:15;
+            $pollDelay=isset(MarketplaceStockJob::DIRECT_WRITES[$provider])?60:15;
             $this->validate($job,$origin);
             $configuration=($this->configuration)($company,$provider);
             if(!is_array($configuration)||empty($configuration['enabled']))throw new \DomainException('Pazaryeri bağlantısı kapalı; stok gönderilmedi.');
@@ -40,7 +40,7 @@ final class MarketplaceStockWorker
                 $this->validate($job,$origin);
                 $this->update($job,['state'=>'sending','error'=>null]);$state='sending';
                 $posting=true;$receipt=$gateway->submit($configuration,$listing,(int)$job['quantity'],$deadline);$posting=false;
-                $this->update($job,['state'=>'accepted','receipt_id'=>$receipt,'next_run'=>time()+($provider==='ciceksepeti'?600:5),'attempts'=>0,'error'=>null]);return true;
+                $this->update($job,['state'=>'accepted','receipt_id'=>$receipt,'next_run'=>time()+(match($provider){'ciceksepeti'=>600,'mediamarkt'=>60,default=>5}),'attempts'=>0,'error'=>null]);return true;
             }
             if($state==='accepted'){
                 $status=$gateway->status($configuration,(string)$job['receipt_id'],$deadline);
@@ -105,7 +105,7 @@ final class MarketplaceStockWorker
         if($state==='succeeded'){
             // Ask the existing GET-only importer to refresh its snapshot. Never rewrite local pools.
             $provider=MarketplaceStockJob::origin($job['request_id'])??'hepsiburada';
-            if($provider!=='ciceksepeti'){
+            if(!isset(MarketplaceStockJob::DIRECT_WRITES[$provider])){
                 $this->db->run('UPDATE inventory_catalog_jobs SET next_run=0 WHERE company_id=? AND provider=?',[(int)$job['company_id'],$provider]);
             }
             $this->db->run('INSERT INTO audit(user_id,company_id,action,record_id,after_value,created) VALUES(?,?,?,?,?,?)',[(int)$job['actor_id'],(int)$job['company_id'],MarketplaceStockJob::CHANNELS[$provider].' stok adedi doğrulandı',0,json_encode(['productKey'=>$job['product_key'],'sku'=>$job['sku'],'quantity'=>(int)$job['quantity'],'requestId'=>$job['request_id']],JSON_UNESCAPED_UNICODE|JSON_THROW_ON_ERROR),gmdate('c')]);

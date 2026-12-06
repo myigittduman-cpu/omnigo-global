@@ -121,7 +121,7 @@ try{
         }
         if($path==='/api/offers')return ['total_count'=>2,'offers'=>[
             ['offer_id'=>99,'shop_sku'=>'MM-SKU','product_title'=>'MediaMarkt ürün','quantity'=>$mediaOfferActive?7:0,'active'=>$mediaOfferActive],
-            ['offer_id'=>100,'shop_sku'=>'MM-DRAFT','product_title'=>'MediaMarkt ikinci ürün','quantity'=>$mediaDraftActive?3:0,'active'=>$mediaDraftActive],
+            ['offer_id'=>100,'shop_sku'=>'MM-DRAFT','product_title'=>'MediaMarkt ikinci ürün','quantity'=>$mediaDraftActive?3:0,'active'=>$mediaDraftActive,'price'=>129.95,'currency_iso_code'=>'TRY'],
         ]];
         ensure($path==='/api/orders','Beklenmeyen pazaryeri isteği.');
         return ['total_count'=>1,'orders'=>[['order_id'=>'M-1','created_date'=>'2026-11-30T10:00:00Z','order_state'=>'SHIPPED','currency_iso_code'=>'TRY','total_price'=>30,
@@ -238,6 +238,11 @@ try{
     $db->run('INSERT INTO marketplace_model_access(company_id,enabled) VALUES(1,1)');
     $flowerKey=$inventory->listing(1,'CS-1',filter:'all')['items'][0]['key'];
     $listings=new Omnigo\ActiveMarketplaceListings($db);
+    $mediaTargets=$listings->writableProductTargets(1,$activated[0]['key']);
+    ensure(count($mediaTargets)===1&&$mediaTargets[0]['provider']==='MediaMarkt Türkiye'&&$mediaTargets[0]['remoteId']==='100',
+        'MediaMarkt stok kartı yalnız doğrulanmış ve satışa açık teklife göndermeli.');
+    ensure($listings->writableProductTargets(1,$inventory->listing(1,'MM-SKU',filter:'all')['items'][0]['key'])===[],
+        'MediaMarkt satışa kapatılan teklif gönderim hedefi olmamalı.');
     ensure($listings->writableProductTargets(1,$flowerKey)===[],'Satışa kapalı Çiçeksepeti kartı gönderim hedefi olamaz.');
     $flowersStatus='YAYINDA';
     $run('ciceksepeti','stock');
