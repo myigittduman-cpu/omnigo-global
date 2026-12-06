@@ -90,11 +90,14 @@ function showManagementLogin(switchAccount,setupVerification=false){
 }
 
 function showSiteSetup(){
- root.innerHTML='<section class="management-signin"><h1>Site şifresini oluştur</h1><p>Uygulama şifrenizden farklı bir şifre belirleyin.</p><form method="post"><label>Yeni site şifresi<input name="password" type="password" autocomplete="new-password" minlength="12" maxlength="128" required></label><p role="status"></p><button type="submit">Site şifresini kaydet</button></form></section>';
+ root.innerHTML='<section class="management-signin"><h1>Site şifresini oluştur</h1><p>Uygulama şifrenizden farklı bir şifre belirleyin.</p><form method="post"><label>Yeni site şifresi<input name="password" type="password" autocomplete="new-password" minlength="12" maxlength="128" required></label><p role="status"></p><button type="submit">Site şifresini kaydet</button><button type="button" data-verify-operator>Omnigo yönetici hesabını doğrula</button></form></section>';
  const form=root.querySelector('form'),button=form.querySelector('button'),feedback=form.querySelector('[role="status"]');
+ const verify=form.querySelector('[data-verify-operator]');
+ verify.addEventListener('click',()=>showManagementLogin(false,true));
  form.addEventListener('submit',async event=>{
   event.preventDefault();
   button.disabled=true;
+  verify.disabled=true;
   try{
    const {csrf}=await api('/me');
    setCsrf(csrf);
@@ -102,15 +105,8 @@ function showSiteSetup(){
    form.reset();
    location.reload();
   }catch(error){
-   feedback.replaceChildren(error.message);
-   if([401,403].includes(error.status)){
-    const verify=document.createElement('button');
-    verify.type='button';
-    verify.textContent='Omnigo yönetici hesabını doğrula';
-    verify.addEventListener('click',()=>showManagementLogin(false,true));
-    feedback.append(' ',verify);
-   }
-  }finally{button.disabled=false;}
+   feedback.textContent=error.message;
+  }finally{button.disabled=false;verify.disabled=false;}
  });
 }
 
