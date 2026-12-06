@@ -38,6 +38,7 @@ final class WebsiteRoutes
             if(!is_string($order))Http::fail(404,'Site siparişi bulunamadı.');
             if($method==='GET'){
                 if($order!=='')Http::json($orders->detail($company,$key,$order));
+                if(($_GET['summary']??null)==='1')Http::json($orders->report($key));
                 $page=filter_var($_GET['page']??0,FILTER_VALIDATE_INT,['options'=>['min_range'=>0,'max_range'=>10000]]);
                 if($page===false)Http::fail(400,'Sayfa numarasını kontrol edin.');
                 Http::json($orders->listing($key,$page));

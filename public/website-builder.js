@@ -1,3 +1,4 @@
+import {websiteEditorAreas,websiteManagementHref} from './website-management-links.js';
 import {api,setCsrf} from './api.js';
 import {websiteId,escapeWebsite as esc} from './website-format.js';
 import {websiteFields} from './website-builder-fields.js';
@@ -9,13 +10,16 @@ import {bindWebsiteRichEditors} from './website-rich-editor.js';
 import {storefrontPaymentLabels} from './storefront-payment-methods.js';
 import {replaceWebsiteRows} from './website-rich-text.js';
 const params=new URL(location.href).searchParams,company=Number(params.get('company')),key=params.get('site'),host=document.querySelector('[data-builder-fields]'),status=document.querySelector('[data-builder-status]'),saveButton=document.querySelector('[data-builder-save]'),publishButton=document.querySelector('[data-builder-publish]');
+const areaName=params.get('area');
+const area=Object.hasOwn(websiteEditorAreas,areaName)?websiteEditorAreas[areaName]:null;
+if(area)document.querySelector('.web-builder-bar strong').textContent=area.title;
 let data,site,preview,guard,loading=false,uploads=0,revision=0;
 const endpoint=path=>path+'?company='+company+'&site='+key;
 const ref=path=>{const parts=path.split('.');if(parts.some(k=>['__proto__','constructor','prototype'].includes(k)))return null;const k=parts.pop(),object=parts.reduce((v,p)=>v?.[p],site);return object&&k in object?{object,key:k}:null;};
 const rows=path=>path.split('.').reduce((v,p)=>v?.[p],site);
 const read=()=>structuredClone(site);
 const update=()=>{revision++;preview?.update();status.textContent='Kaydedilmemiş değişiklikler';};
-function paint(){const opened=new Set([...host.querySelectorAll('details[open]>summary')].map(el=>el.textContent));host.innerHTML=websiteFields(site,data.media,data.publishedVersion);if(opened.size)host.querySelectorAll('details').forEach(el=>el.open=opened.has(el.querySelector('summary').textContent));const a=host.querySelector('[data-web-public]');a.href=data.publicUrl;a.hidden=!data.publishedVersion;}
+function paint(){const opened=new Set([...host.querySelectorAll('details[open]>summary')].map(el=>el.textContent));host.innerHTML=websiteFields(site,data.media,data.publishedVersion);if(opened.size)host.querySelectorAll('details').forEach(el=>el.open=opened.has(el.querySelector('summary').textContent));const a=host.querySelector('[data-web-public]');a.href=data.publicUrl;a.hidden=!data.publishedVersion;if(area)host.querySelectorAll('details.web-builder-group').forEach(group=>{const title=group.querySelector('summary').textContent;group.hidden=!area.groups.includes(title);if(!group.hidden&&!opened.size)group.open=true;});}
 async function domain(action='GET'){
  const box=host.querySelector('[data-web-domain-status]');if(!box)return;try{
   const r=await api(endpoint(action==='verify'?'/websites/domain-verify':'/websites/domain'),action==='GET'?'GET':action==='verify'?'POST':'PUT',action==='PUT'?{hostname:host.querySelector('[data-web-domain]').value}:undefined);
@@ -58,9 +62,32 @@ host.addEventListener('change',async event=>{
  try{const bytes=new Uint8Array(await file.arrayBuffer());let binary='';for(let i=0;i<bytes.length;i+=16384)binary+=String.fromCharCode(...bytes.subarray(i,i+16384));const result=await api(endpoint('/websites/media'),'POST',{bytes:btoa(binary)});if(ref(path)?.object!==r.object)return;data.media[result.key]=result.url;r.object[r.key]=result.key;paint();update();}
  catch(e){status.textContent=e.message;}finally{uploads--;if(input.isConnected)input.disabled=false;}
 });
+let draggedSection=null;
+host.addEventListener('dragstart',event=>{
+ const section=event.target.closest('[data-web-section-position]');
+ if(!section||!site||loading)return;
+ draggedSection=Number(section.dataset.webSectionPosition);
+ event.dataTransfer.setData('text/plain',section.querySelector('h3').textContent);
+ event.dataTransfer.effectAllowed='move';
+});
+host.addEventListener('dragover',event=>{
+ if(draggedSection!==null&&event.target.closest('[data-web-section-position]'))event.preventDefault();
+});
+host.addEventListener('drop',event=>{
+ const section=event.target.closest('[data-web-section-position]');
+ if(!section||draggedSection===null||loading)return;
+ event.preventDefault();
+ const from=draggedSection,to=Number(section.dataset.webSectionPosition);
+ draggedSection=null;
+ if(from===to||!site.sections[from]||!site.sections[to])return;
+ const [value]=site.sections.splice(from,1);
+ site.sections.splice(to,0,value);
+ paint();update();
+});
+host.addEventListener('dragend',()=>{draggedSection=null;});
 document.addEventListener('click',async event=>{
  const button=event.target.closest('button');if(!button||button.disabled||loading)return;
- if(button.hasAttribute('data-builder-close')){if(!guard||await guard.canLeave()){guard?.dispose();location.assign('/?siteEditor='+company);}return;}
+ if(button.hasAttribute('data-builder-close')){if(!guard||await guard.canLeave()){guard?.dispose();location.assign(websiteManagementHref(company,key));}return;}
  if(!site)return;
  const fresh={catalog:()=>({key:websiteId(),title:'',sku:'',priceCents:0,imageKey:null,description:'',specifications:'',categoryId:''}),'shop.categories':()=>({id:'c'+websiteId().slice(0,10),label:'',parentId:null,imageKey:null}),'shop.pages':()=>({id:'p'+websiteId().slice(0,10),title:'',kind:'custom',body:'',imageKey:null,galleryKeys:[]}),navigation:()=>({label:'',kind:'home',target:''})};
  const group=button.dataset.webAdd||button.dataset.webRemove||button.dataset.webMove;

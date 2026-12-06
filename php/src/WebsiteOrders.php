@@ -76,6 +76,14 @@ final class WebsiteOrders
         return ['items'=>array_map(fn(array $row):array=>$this->summary($row),array_slice($rows,0,$limit)),'more'=>count($rows)>$limit];
     }
 
+    public function report(string $project):array
+    {
+        $rows=$this->db->all('SELECT status,COUNT(*) AS order_count,SUM(total_cents) AS amount FROM website_orders WHERE project_key=? GROUP BY status',[$project]);
+        $statuses=[];
+        foreach($rows as $row) $statuses[$row['status']]=['count'=>(int)$row['order_count'],'totalCents'=>(int)$row['amount']];
+        return ['statuses'=>(object)$statuses];
+    }
+
     private function row(string $project,string $order,bool $lock=false):array
     {
         if (!preg_match('/^[a-f0-9]{24}$/D',$order)) Http::fail(404,'Site siparişi bulunamadı.');

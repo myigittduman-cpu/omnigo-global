@@ -1,3 +1,4 @@
+import {websiteManagementHref} from './website-management-links.js';
 import {api,setCsrf} from './api.js';
 import {contentError,loadingState} from './content-state.js';
 import {openDialog} from './ui.js';
@@ -66,6 +67,6 @@ try{
  const me=await api('/me');setCsrf(me.csrf);
  const data=await api('/websites'+scope);
  document.querySelector('[data-web-orders-brand]').textContent=data.site.brand||'İsimsiz site';
- document.querySelector('[data-web-orders-back]').href='/?siteEditor='+company;
+ document.querySelector('[data-web-orders-back]').href=websiteManagementHref(company,site);
  await load();
 }catch(error){root.innerHTML=contentError(error.message);}

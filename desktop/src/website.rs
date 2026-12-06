@@ -14,6 +14,19 @@ pub fn open_storefront(company: u32) -> Result<(), String> {
     open_trusted(&storefront_url(company)?)
 }
 
+pub fn management_url(origin: &str, company: u32, site: &str) -> Result<String, String> {
+    if !matches!(origin, "yonetim.omnigoglobal.com" | "portal.omnigoglobal.com")
+        || company == 0 || company > i32::MAX as u32 || site.len() != 32
+        || !site.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b)) {
+        return Err("Site yönetim bağlantısı geçersiz.".into());
+    }
+    Ok(format!("https://{origin}/website-management.html?company={company}&site={site}"))
+}
+
+pub fn open_management(origin: &str, company: u32, site: &str) -> Result<(), String> {
+    open_trusted(&management_url(origin, company, site)?)
+}
+
 fn open_trusted(address: &str) -> Result<(), String> {
     #[cfg(windows)]
     {
@@ -35,6 +48,14 @@ fn open_trusted(address: &str) -> Result<(), String> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn management_url_stays_on_the_current_portal() {
+        let site = "a".repeat(32);
+        assert_eq!(super::management_url("portal.omnigoglobal.com", 2, &site).unwrap(),
+            format!("https://portal.omnigoglobal.com/website-management.html?company=2&site={site}"));
+        assert!(super::management_url("elsewhere.test", 2, &site).is_err());
+        assert!(super::management_url("portal.omnigoglobal.com", 2, "../unsafe").is_err());
+    }
     #[test]
     fn storefront_browser_address_cannot_change_origin_or_contain_credentials() {
         assert_eq!(super::storefront_url(2).unwrap(), "https://yonetim.omnigoglobal.com/storefront-web.html?company=2");

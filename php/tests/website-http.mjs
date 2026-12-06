@@ -11,7 +11,7 @@ test('Bağımsız site HTTP: müşteri sınırı, CSRF, biçim kaydı, özel tas
   await fs.writeFile(config,`<?php return ['origin'=>${literal(base)},'database'=>['dsn'=>${literal('sqlite:'+dir+'/db.sqlite')}]];`);
   await fs.writeFile(dir+'/seed.php',`<?php require ${literal(root+'/php/bootstrap.php')};require ${literal(root+'/php/tests/support/http-fixture-schema.php')};$db=new \\Omnigo\\Database((require ${literal(config)})['database']);$db->pdo->exec(file_get_contents(${literal(root+'/php/tests/schema.sqlite.sql')}));installHttpFixtureSchema($db);\\Omnigo\\WebsiteSchema::install($db);$db->run("INSERT INTO companies VALUES(1,'VİZYONA'),(2,'TERZİOĞLU SHOP'),(3,'Başka müşteri'),(4,'FIESTA ANKASTRE')");$h=\\Omnigo\\Security::hashPassword(${literal(password)});$db->run("INSERT INTO users VALUES(1,'admin@example.test','Yönetici',?,'admin',NULL),(2,'client@example.test','Müşteri',?,'client',2),(3,'other@example.test','Diğer',?,'client',3)",[$h,$h,$h]);foreach([1,2,3,4] as $id)$db->run('INSERT INTO company_profiles(company_id,payload) VALUES(?,?)',[$id,'{}']);`);
   const seeded=spawnSync(php,[dir+'/seed.php'],{windowsHide:true,encoding:'utf8'});assert.equal(seeded.status,0,seeded.stderr);
-  server=spawn(php,['-S','127.0.0.1:'+port,'-t',root+'/public',root+'/php/tests/router.php'],{windowsHide:true,env:{...process.env,OMNIGO_CONFIG:config},stdio:'ignore'});
+  server=spawn(php,['-S','127.0.0.1:'+port,'-t',root+'/public',root+'/php/tests/router.php'],{windowsHide:true,env:{...process.env,OMNIGO_CONFIG:config,OMNIGO_WEBSITE_MANAGEMENT:'1'},stdio:'ignore'});
   const request=(route,{method='GET',body,auth={},headers={}}={})=>fetch(base+'/api'+route,{method,headers:{'Content-Type':'application/json',...(auth.cookie?{Cookie:auth.cookie}:{}),...(auth.csrf?{'X-CSRF-Token':auth.csrf}:{}),...headers},...(body?{body:JSON.stringify(body)}:{})});
   let ready=false;for(let i=0;i<40;i++){try{await request('/status');ready=true;break;}catch{await new Promise(r=>setTimeout(r,100));}}assert.ok(ready);
   const login=async role=>{const r=await request('/login',{method:'POST',body:{email:role+'@example.test',password}});assert.equal(r.status,200);return {cookie:r.headers.get('set-cookie').split(';')[0],csrf:(await r.json()).csrf};};
@@ -24,6 +24,10 @@ test('Bağımsız site HTTP: müşteri sınırı, CSRF, biçim kaydı, özel tas
   assert.equal((await request(list,{method:'POST',body:{},auth:{cookie:client.cookie}})).status,403);
   for(const id of [1,4])assert.equal((await request('/websites?company='+id,{method:'POST',body:{},auth:admin})).status,404);
   const created=await request(list,{method:'POST',body:{},auth:client});assert.equal(created.status,201);const draft=await created.json(),route=list+'&site='+draft.key;
+  const report='/websites/orders?company=2&site='+draft.key+'&summary=1';
+  assert.equal((await request(report)).status,401);
+  assert.equal((await request(report,{auth:other})).status,403);
+  assert.deepEqual(await (await request(report,{auth:client})).json(),{statuses:{}});
   assert.equal(draft.site.brand,'');assert.deepEqual(draft.site.catalog,[]);
   assert.equal((await request('/websites?company=3&site='+draft.key,{auth:other})).status,404);
   const site=draft.site;site.brand='Bağımsız marka';site.heroTitle='Başlık';site.richText={heroTitle:[{align:'center',list:'none',indent:0,runs:[{text:'Başlık',font:'Georgia',size:32,color:'#d7b873',underline:true}]}]};

@@ -21,6 +21,9 @@ if($orders->place($key,$input)!==$transfer||count($orders->listing($key,0)['item
 $cod=$orders->place($key,[...$input,'method'=>'cashOnDelivery','requestId'=>str_repeat('e',32)]);
 if($cod['status']!=='due_on_delivery'||isset($cod['transfer']))throw new RuntimeException('Kapıda ödeme yanlış.');
 if(str_contains($db->one('SELECT payload FROM website_orders WHERE order_key=?',[$cod['key']])['payload'],'Deneme'))throw new RuntimeException('Teslimat bilgisi açık kaydedildi.');
+$report=(array)$orders->report($key)['statuses'];
+if($report!==['awaiting_transfer'=>['count'=>1,'totalCents'=>250000],'due_on_delivery'=>['count'=>1,'totalCents'=>250000]])throw new RuntimeException('Site raporunda sipariş toplamları yanlış.');
+if((array)$orders->report(str_repeat('f',32))['statuses']!==[])throw new RuntimeException('Başka sitenin siparişleri rapora karıştı.');
 $secret=random_bytes(32);$archive=BackupArchive::create($db,$secret);$copy=websiteDatabase();BackupArchive::restore($copy,$archive,$secret);
 foreach(WebsiteSchema::TABLES as $table)if($db->all('SELECT * FROM '.$table)!==$copy->all('SELECT * FROM '.$table))throw new RuntimeException('Site yedekten eksik döndü.');
 $restored=(new WebsiteOrders($copy,$cipher))->detail(2,$key,$cod['key']);

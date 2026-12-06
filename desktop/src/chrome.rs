@@ -14,6 +14,11 @@ pub async fn desktop_action(app: AppHandle, window: WebviewWindow, action: Strin
                 .ok_or("Mağaza seçimi geçersiz.")?;
             crate::website::open_storefront(company)?;
         },
+        value if value.starts_with("website_management:") => {
+            let (company, site) = value.trim_start_matches("website_management:").split_once(':').ok_or("Site bağlantısı geçersiz.")?;
+            let company = company.parse::<u32>().map_err(|_| "Mağaza seçimi geçersiz.")?;
+            crate::website::open_management(url.host_str().ok_or("Portal adresi geçersiz.")?, company, site)?;
+        },
         "check_updates" => {
             tauri::async_runtime::spawn_blocking(move || crate::updates::run_check(&app, true))
                 .await.map_err(|_| "Güncelleme kontrolü tamamlanamadı.")?;
