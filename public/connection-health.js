@@ -87,6 +87,24 @@ function serviceList(services={}){
  return i18nHtml`<li data-service="${esc(key)}"><div class="health-detail-heading">${heading}</div>${service.message&&!warningStates.has(service.status)?i18nHtml`<p class="health-detail report-note">${esc(service.message)}</p>`:''}</li>`;
  }).join('')}</ul>`;
 }
+function shipmentWarningDetails(reconciliation){
+ const rows=reconciliation.shipmentDetails||[];
+ if(!rows.length)return '';
+ const reasons={missingPhone:'Teslimat telefonu eksik',missingAddress:'Teslimat adresi eksik',
+  missingBuyer:'Siparişi veren kişinin adı eksik',invalidProvince:'Teslimat ili kontrol edilmeli',missingProduct:'Ürün bilgisi eksik'};
+ const number=new Intl.NumberFormat(currentLocale());
+ const shown=rows.reduce((sum,row)=>sum+row.count,0);
+ const hasReason=rows.some(row=>row.reasons.length);
+ return i18nHtml`
+  <p><strong>Oluşturulamayan sevkiyat kayıtları</strong></p>
+  <ul class="health-shipment-warning-list">
+   ${rows.map(row=>i18nHtml`<li><strong>Sipariş ${esc(row.order)}</strong>
+    ${row.count>1?i18nHtml`<small>${number.format(row.count)} sevkiyat kaydı</small>`:''}
+    <p>${row.reasons.map(code=>reasons[code]).filter(Boolean).map(reason=>i18nT(reason)).join(' · ')||i18nT('Oluşmama nedeni doğrulanamadı.')}</p></li>`).join('')}
+  </ul>
+  ${shown<reconciliation.missingAreas?.shipments?i18nHtml`<p>İlk ${number.format(shown)} sevkiyat kaydı gösteriliyor.</p>`:''}
+  ${hasReason?i18nHtml`<p>Eksik teslimat bilgilerini <strong>Teslimatlar → Diğer / Kontrol</strong> bölümünden inceleyin.</p>`:''}`;
+}
 function marketplaceNotifications(item){
  if(!item.active)return '';
  const warnings=[],successes=[];
@@ -117,7 +135,7 @@ function marketplaceNotifications(item){
    if(Number.isSafeInteger(count)&&count>0)differences.push(i18nT(label)+' ('+format.format(count)+')');
   }
   warnings.push([priorDifference?'Son tamamlanan sipariş mutabakatı':'Sipariş mutabakatı',
-   differences.join(' · ')||i18nT('Fark bulundu'),reconciliation.checkedAt]);
+   differences.join(' · ')||i18nT('Fark bulundu'),reconciliation.checkedAt,shipmentWarningDetails(reconciliation)]);
  }
  if(item.reconciliation?.state==='healthy')successes.push(['Sipariş mutabakatı',i18nT('Kayıtlar eşleşiyor'),item.reconciliation.checkedAt]);
  if(item.updateResult==='error'&&item.updatesEnabled!==false)warnings.push(['Stok ve fiyat güncelleme',i18nT('Son stok veya fiyat işlemi başarısız')]);
@@ -129,7 +147,7 @@ function marketplaceNotifications(item){
   <button type="button" class="health-notice-trigger is-${tone}" data-health-notice aria-haspopup="dialog" title="${esc(name)}"
    aria-label="${esc(i18nText`${item.channel} · ${name}`)}"><span aria-hidden="true">${symbol}</span></button>
   <template data-health-notice-title="${esc(i18nText`${item.channel} · ${name}`)}"><ul class="health-notice-list">
-   ${items.map(([title,message,when])=>i18nHtml`<li><div><strong>${i18nT(title)}</strong>${when?i18nHtml`<small>${timestamp(when)}</small>`:''}</div><p>${esc(message)}</p></li>`).join('')}
+   ${items.map(([title,message,when,details])=>i18nHtml`<li><div><strong>${i18nT(title)}</strong>${when?i18nHtml`<small>${timestamp(when)}</small>`:''}</div><p>${esc(message)}</p>${details||''}</li>`).join('')}
   </ul></template>`:'').join('');
  return buttons?i18nHtml`<span class="health-notice-actions">${buttons}</span>`:'';
 }

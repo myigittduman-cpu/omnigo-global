@@ -57,6 +57,22 @@ $payload['source']['locked']=[];$db->run('UPDATE shipment_entries SET payload=? 
 $db->run('UPDATE shipment_entries SET removed_at=? WHERE id=?',[gmdate('c'),$shipment]);check($compare->inspect(1,'n11',$ref)['total']===0,'Bilinçli kaldırılmış satır korunur');
 foreach(['city'=>'İzmir','orderedAt'=>gmdate('c',$now-7200),'cancelled'=>true] as $field=>$value){$skip=$ref;$skip['shipments'][ReconciliationReference::key('n11:line-A')][$field]=$value;$db->run('DELETE FROM shipment_entries WHERE id=?',[$shipment]);check($compare->inspect(1,'n11',$skip)['total']===0,'Sevkiyat kapsamı korunur: '.$field);}
 $ref['deliveries'][ReconciliationReference::key($delivery['externalId'])]['active']=false;$ref['shipments']=[];$db->run('DELETE FROM delivery_orders');check($compare->inspect(1,'n11',$ref)['total']===0,'İptal edilen paket evrakta aranmaz');
+$orderNumber='123456789';$external=$orderNumber.':hb-line';
+$lineKey=hash('sha256',json_encode([$orderNumber,'hb-line'],JSON_THROW_ON_ERROR));
+$shipKey=ReconciliationReference::key('Hepsiburada:'.$lineKey);
+$hbState=['reconciliationCheck'=>['items'=>[['type'=>'missing','area'=>'shipments','reference'=>$orderNumber]]],
+    'reconciliationReference'=>['shipments'=>[$shipKey=>['reference'=>$orderNumber]]]];
+$deliveryPayload=['orderNumber'=>$orderNumber,'issues'=>['Teslimat telefonu eksik','Gizli veri örneği'],
+    'sourceShipmentStates'=>[$lineKey=>'pending'],'address'=>'Özel adres','phone'=>'Özel iletişim'];
+foreach([1,2] as $store)$db->run('INSERT INTO delivery_orders(company_id,provider,external_id,city,active,payload,source_hash,updated) VALUES(?,?,?,?,?,?,?,?)',
+    [$store,'Hepsiburada',$external,'Diğer / Kontrol',1,$cipher->seal($store,'order:Hepsiburada:'.$external,
+        $store===1?$deliveryPayload:[...$deliveryPayload,'issues'=>['Teslimat adresi eksik']]),'hash',gmdate('c')]);
+$shipmentDetails=new Omnigo\ReconciliationShipmentDetails($db,$cipher);
+check($shipmentDetails->read(1,$hbState)===[['order'=>$orderNumber,'count'=>1,'reasons'=>['missingPhone']]],
+    'Uyarı kesin sevkiyat nedenini döndürür, adres ve telefon değerlerini taşımaz');
+$db->run('DELETE FROM delivery_orders WHERE company_id=1 AND provider=?',['Hepsiburada']);
+check($shipmentDetails->read(1,$hbState)===[['order'=>$orderNumber,'count'=>1,'reasons'=>[]]],
+    'Uyarı başka mağazadan veya doğrulanmamış satırdan gerekçe çıkarmaz');
 $stale=$state;$stale['reconciliationReference']['capturedAt']=gmdate('c',$now-3600);$db->run('UPDATE records SET payload=? WHERE id=?',[json_encode($stale),$stateId]);check($monitor->check(1,'n11')===null,'Eski kaynak sağlıklı sayılmaz');
 
 // Incremental source reference remains independent of local records.

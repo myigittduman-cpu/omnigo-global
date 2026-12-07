@@ -306,6 +306,9 @@ html body dialog#dialog.connection-control-dialog[open]{display:flex;flex-direct
 .health-notice-list li>div{display:flex;justify-content:space-between;gap:4px 12px;flex-wrap:wrap}
 .health-notice-list small{color:var(--muted,#aeb9c9)}
 .health-notice-list p{margin:4px 0 0;overflow-wrap:anywhere}
+.health-shipment-warning-list{list-style:none;margin:4px 0 8px;padding:0}
+.health-shipment-warning-list>li{padding:8px 0;border-bottom:1px solid var(--line);overflow-wrap:anywhere}
+.health-shipment-warning-list small{margin-inline-start:8px}
 
 @media(min-width:761px){
  body .reporting .health-grid:has(>.health-card:not(.commerce-health-card)){row-gap:0}

@@ -4,7 +4,7 @@ namespace Omnigo;
 
 final class ConnectionHealth
 {
-    public function __construct(private Database $db) {}
+    public function __construct(private Database $db,private ?DeliveryCipher $cipher=null) {}
     private function latestUpdates(int $company): array
     {
         $latest=[];
@@ -146,7 +146,12 @@ final class ConnectionHealth
                         'totalPages'=>isset($catalog['total_pages'])?(int)$catalog['total_pages']:null,
                     ];
                 }
-                $items[]=['companyId'=>$id,'companyName'=>$company['name'],'channel'=>$market['name'],'storeName'=>$market['storeName']??'','active'=>$active,'status'=>$status,'message'=>$message,'lastSuccessAt'=>$last,'coverageFrom'=>in_array($key,['koctas','n11','pazarama','idefix','hepsiburada','pttavm','trendyol'],true)?($s['startDate']??null):null,'nextRunAt'=>($j['state']??null)==='pending'?gmdate(DATE_ATOM,(int)$j['next_run']):null,'queueState'=>$j['state']??null,'attempts'=>(int)($j['attempts']??0),'salesPublished'=>$salesPublished,'reconciliation'=>ReconciliationPresentation::summary($s),
+                $reconciliation=ReconciliationPresentation::summary($s);
+                if($active&&$key==='hepsiburada'&&($reconciliation['counts']['missing']??0)>0){
+                    $cipher=$this->cipher??new DeliveryCipher(dirname(__DIR__).'/storage/backup.key');
+                    $reconciliation['shipmentDetails']=(new ReconciliationShipmentDetails($this->db,$cipher))->read($id,$s);
+                }
+                $items[]=['companyId'=>$id,'companyName'=>$company['name'],'channel'=>$market['name'],'storeName'=>$market['storeName']??'','active'=>$active,'status'=>$status,'message'=>$message,'lastSuccessAt'=>$last,'coverageFrom'=>in_array($key,['koctas','n11','pazarama','idefix','hepsiburada','pttavm','trendyol'],true)?($s['startDate']??null):null,'nextRunAt'=>($j['state']??null)==='pending'?gmdate(DATE_ATOM,(int)$j['next_run']):null,'queueState'=>$j['state']??null,'attempts'=>(int)($j['attempts']??0),'salesPublished'=>$salesPublished,'reconciliation'=>$reconciliation,
                     'catalogRead'=>array_intersect_key($catalogJobs[$key]??[],array_flip(['last_success','error','attempts'])),
                     'transfers'=>$transfers,
                     'updateResult'=>$latestUpdates[$key]??null,'updatesEnabled'=>$updatesEnabled&&($key!=='pazarama'||MarketplaceStockJob::pazaramaEnabled($this->db,$pilot,$id)),'services'=>$services,'salesTurnoverCents'=>!empty($period['available'])?$period['salesTurnoverCents']:null];

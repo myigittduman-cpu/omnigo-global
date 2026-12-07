@@ -90,6 +90,18 @@ test('mutabakat beklemesi sağlıklı sonucu bozmaz, gerçek fark hata kalır',(
  assert.match(source,/item\.reconciliation\?\.state\s*!==\s*'issue'/);
  assert.match(source,/item\.reconciliation\?\.state === 'issue'/);
 });
+test('sevkiyat uyarısı sipariş numarası, doğrulanmış neden ve kontrol bölümünü açar',()=>{
+ const html=healthResult({company:{id:1,name:'Örnek'},checkedAt:'2026-12-07T11:26:24Z',items:[{
+  companyId:1,channel:'Hepsiburada',active:true,status:'ready',reconciliation:{
+   state:'waiting',checkedAt:'2026-12-07T11:19:24Z',total:2,counts:{missing:2},missingAreas:{shipments:2},
+   shipmentDetails:[{order:'1234',count:1,reasons:['missingPhone']},{order:'1235',count:1,reasons:[]}]
+  }
+ }]});
+ assert.match(html,/data-health-notice-title="Hepsiburada · Uyarılar"[\s\S]*Son tamamlanan sipariş mutabakatı/);
+ assert.match(html,/Sipariş 1234[\s\S]*Teslimat telefonu eksik/);
+ assert.match(html,/Sipariş 1235[\s\S]*Oluşmama nedeni doğrulanamadı/);
+ assert.match(html,/Teslimatlar → Diğer \/ Kontrol/);
+});
 
 test('servis hatası açıklaması logodaki bildirim düğmesinden açılır ve HTML olarak çalıştırılamaz',()=>{
  const html=healthResult({company:{id:1,name:'Örnek'},checkedAt:'2026-12-01T00:00:00Z',items:[{companyId:1,channel:'Pazarama',storeName:'Örnek',active:true,status:'ready',services:{payouts:{status:'retry',message:'MER-2 <img src=x onerror=alert(1)>'}}}]});
