@@ -73,7 +73,7 @@ function healthChart(items,checkedAt){
     symbol = failed ? '✕' : partial ? 'Kısmi okuma' : stale ? labels.stale : read.last_success ? '✓' : 'Henüz doğrulanmadı';
     hint = (failed||partial?read.error:null) || (read.last_success ? 'Son başarılı okuma · '+timestamp(read.last_success) : symbol);
    }
-   return i18nHtml`<td><small class="health-mobile-label">${i18nT(title)}</small><span title="${esc(hint)}" aria-label="${esc(hint)}" class="${symbol==='✓'?'health-result is-healthy':failed?'health-result needs-check':'health-neutral'}">${esc(symbol)}</span>${healthy&&key==='orders'&&item.reconciliation?.state==='empty'?i18nHtml` <span class="health-neutral">${i18nT(reconciliation)}</span>`:''}</td>`;
+   return i18nHtml`<td><small class="health-mobile-label">${i18nT(title)}</small><span title="${esc(hint)}" aria-label="${esc(hint)}" class="${symbol==='✓'?'health-result is-healthy':failed?'health-result needs-check':'health-neutral'}">${esc(symbol)}</span></td>`;
   }).join('');
   return i18nHtml`<tr><th scope="row">${platform(item.channel)}</th>${cells}</tr>`;
  }).join('');

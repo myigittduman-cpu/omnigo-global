@@ -12,6 +12,13 @@ test('sağlıklı aktarım kartları geçici çalışma metni yerine son kesin s
 
 const orderCell=item=>healthResult({company:{id:1,name:'Örnek mağaza'},checkedAt:'2026-11-22T00:00:00Z',items:[{companyId:1,channel:'n11',storeName:'Örnek',active:true,status:'ready',...item}]}).match(/<tbody>[\s\S]*?<td>([\s\S]*?)<\/td>/)?.[1];
 
+test('siparişsiz dönem tabloda yalnız tikle görünür, durum açıklaması erişilebilir kalır',()=>{
+ const cell=orderCell({reconciliation:{directCheck:true,state:'empty'}});
+ assert.match(cell,/title="[^"]*Taranan dönemde sipariş yok"/);
+ assert.match(cell,/aria-label="[^"]*Taranan dönemde sipariş yok"/);
+ assert.match(cell,/class="health-result is-healthy">✓<\/span>$/);
+});
+
 test('pazaryeri kartı sipariş ve stok ilerlemesini gerçek sayfa bilgisiyle ayrı gösterir',()=>{
  const render=(orders,catalog)=>healthResult({
   company:{id:1,name:'Örnek mağaza'},checkedAt:'2026-11-22T00:00:00Z',
