@@ -11,7 +11,8 @@ function outputButton(action,label,symbol){
   if(!action)return '';
   if(!/^data-[a-z][a-z0-9-]*$/.test(action.attr))throw new TypeError('Belge düğmesinin işlem alanı geçersiz.');
   const attribute=action.value==null?action.attr:`${action.attr}="${esc(action.value)}"`;
-  return html`<button class="btn document-output-button" type="button" ${attribute} ${action.disabled?'disabled':''} ${action.title?`title="${esc(t(action.title))}"`:''}>${symbol}<span>${esc(t(action.label||label))}</span></button>`;
+  const caption=esc(t(action.label||label));
+  return html`<button class="btn document-output-button" type="button" ${attribute} aria-label="${caption}" ${action.disabled?'disabled':''} ${action.title?`title="${esc(t(action.title))}"`:''}>${symbol}<span>${caption}</span></button>`;
 }
 
 export function documentOutputActions({excel,pdf,print,share}){

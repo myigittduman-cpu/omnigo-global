@@ -52,4 +52,30 @@ $snapshot=$selection->snapshot(1,$request);$cities=array_values(array_unique(arr
 $listing=$delivery->listing(1,'all','all','all',0);$counts=array_column($listing['cities'],null,'name');check($counts['all']['count']===2&&$counts['all']['productCount']===6,'Aynı siparişin iki paketi tek sipariş sayılır; parçalar toplanır');
 $delivery->ingest(1,order('MISSING:p1','Ankara','',$date));$control=$delivery->listing(1,'Diğer / Kontrol','all','all',0);check(count($control['items'])===1&&in_array('Alıcı adı eksik',$control['items'][0]['issues'],true),'Alıcısı eksik aktif sipariş kontrol listesinde açıklanır');
 $missing=$control['items'][0];try{$selection->snapshot(1,[...$request,'orders'=>[['id'=>$missing['id'],'version'=>$missing['version']]]]);throw new RuntimeException('Eksik evrak hazır sayıldı');}catch(HttpError $e){check(in_array($e->getCode(),[409,422],true),'Eksik bilgi açık hata verir');}
+
+$mapped=Omnigo\IdefixOrderMapper::map([
+ 'id'=>17,'orderNumber'=>'IDE-TEST','orderDate'=>$date,'status'=>'shipment_ready','discountedTotalPrice'=>'9434.06',
+ 'shippingAddress'=>['city'=>'Ankara'],
+ 'items'=>[['id'=>37,'currency'=>'TRY','productName'=>'Örnek ürün','price'=>'10249.00',
+  'platformDiscount'=>'814.94','vendorDiscount'=>'0','discountedTotalPrice'=>'9434.06']],
+])['delivery'];
+foreach([1,2] as $company){
+ ShipmentOrderIngestor::activate($db,$company,time()-86400*2);
+ $source=$mapped;unset($source['shipmentItems']);
+ $delivery->ingest($company,$source);
+ $shipment=$mapped['shipmentItems'][0];
+ $shipment['payload']['sourceDeliveryId']=$mapped['externalId'];
+ $db->transaction(fn()=>$shipments->ingest($company,'idefix',[$shipment]));
+ $row=$db->one("SELECT * FROM shipment_entries WHERE company_id=? AND provider='idefix'",[$company]);
+ $pk=(int)$row['id'];$legacy=$cipher->open($company,'shipment:'.$pk,$row['payload']);
+ $legacy['invoiceCents']=1024900;
+ $db->run('UPDATE shipment_entries SET payload=? WHERE id=?',[$cipher->seal($company,'shipment:'.$pk,$legacy),$pk]);
+ $item=$quality->enrich($company,[['id'=>$pk,'provider'=>'idefix','invoiceCents'=>1024900]],includePaymentDetails:true)[0];
+ check($item['invoiceCents']===($company===1?943406:1024900),'İdefix net tutar düzeltmesi yalnız istenen firmaya uygulanır.');
+ if($company===1){
+  check($item['marketplaceAmounts']['platformDiscountCents']===81494,'Pazaryeri indirimi ayrı sunulur.');
+  $item=$quality->enrich($company,[['id'=>$pk,'provider'=>'idefix','invoiceCents'=>1024900,'invoiced'=>true]])[0];
+  check($item['invoiceCents']===1024900,'Faturası düzenlenmiş tutar korunur.');
+ }
+}
 echo "Kesin kaynak bağı, boş kilit onarımı, dolu alan koruması, firma izolasyonu, çoklu şehir/paket ve eksik alıcı kontrolü geçti.\n";

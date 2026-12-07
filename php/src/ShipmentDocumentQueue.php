@@ -160,14 +160,19 @@ final class ShipmentDocumentQueue
     private function items(int $company,string $kind,array $matches): array
     {
         $items=array_map(static fn($match)=>self::item($kind,...$match),$matches);
-        $enriched=(new ShipmentDataQuality($this->db,$this->cipher))->enrich($company,$items,$matches);
+        $qualityItems=array_map(static fn($item,$match)=>$item+[
+            'rowStatus'=>ShipmentStatus::resolve($match[0]),
+            'invoiced'=>(bool)$match[0]['invoiced'],
+            'cancelled'=>(bool)$match[0]['cancelled'],
+        ],$items,$matches);
+        $enriched=(new ShipmentDataQuality($this->db,$this->cipher))->enrich($company,$qualityItems,$matches);
         foreach($items as $index=>&$item){
             if($this->markCancellations){
                 $mark=OperationalCancellationMark::shipmentMark($item,$matches[$index][1]['marketplaceCancellation']??[]);
                 if($mark!==null)$item['cancellationMark']=$mark;
             }
             $item['productCode']=$enriched[$index]['productCode'];
-            if($item['provider']==='Pazarama' && array_key_exists('invoiceCents',$enriched[$index])){
+            if(array_key_exists('invoiceCents',$enriched[$index])){
                 $item['invoiceCents']=$enriched[$index]['invoiceCents'];
             }
             $item['recipientName']=$enriched[$index]['recipientName']??'';

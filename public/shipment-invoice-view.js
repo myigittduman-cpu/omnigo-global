@@ -91,7 +91,8 @@ export function invoiceShipmentCells(row,editActions='',items=[row],invoiceActio
  const billing=shipmentInvoiceFields(row),amount=sumItems(items,shipmentTableAmountCents);
  const unitPrices=productMode==='skuQuantity'&&hasMultipleShipmentUnits(items);
  const amountLabel=amount===null?'':money(amount);
- const details=amount===null||unitPrices?'':shipmentPaymentDetails(items);
+ const idefixBreakdown=productMode==='skuQuantity'&&items.every(item=>item.provider==='idefix');
+ const details=amount===null||(unitPrices&&!idefixBreakdown)?'':shipmentPaymentDetails(items);
  const email=present(row.recipientEmail)?esc(row.recipientEmail).replace(/([@._-])/g,'$1<wbr>'):undefined;
  return orderCell(row,editActions)
   +cell('billingName',billingNameField('recipientName','Alıcı adı',row.recipientName,{primary:true})

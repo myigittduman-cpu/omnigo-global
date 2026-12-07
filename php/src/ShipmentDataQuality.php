@@ -5,6 +5,9 @@ namespace Omnigo;
 /** Exact source links only: never infer recipients from buyers or match by names/phones. */
 final class ShipmentDataQuality
 {
+    // Same Vizyona workspace as the SKU/quantity shipment layout.
+    private const VIZYONA_COMPANY_ID = 1;
+
     public function __construct(private Database $db,private DeliveryCipher $cipher){}
     public function enrich(int $company,array $items,?array $records=null,bool $includeProductIdentity=false,bool $includePaymentDetails=false,bool $forExport=false,bool $includeShippingLabels=false):array
     {
@@ -26,7 +29,8 @@ final class ShipmentDataQuality
             }
         }
         $productLines=[];$priceLinks=[];$pendingInvoices=[];$exportLines=[];
-        $items=array_map(function($item)use($payloads,$sources,$linked,$codes,$includeInvoiceIdentity,$includeProductIdentity,$includePaymentDetails,$forExport,$includeShippingLabels,&$exportLines,&$productLines,&$priceLinks,&$pendingInvoices){
+        $vizyona=$company===self::VIZYONA_COMPANY_ID;
+        $items=array_map(function($item)use($payloads,$sources,$linked,$codes,$includeInvoiceIdentity,$includeProductIdentity,$includePaymentDetails,$forExport,$includeShippingLabels,$vizyona,&$exportLines,&$productLines,&$priceLinks,&$pendingInvoices){
             $p=$payloads[$item['id']]??[];$numbers=[];$recipients=[];$productCodes=[];$taxOffices=[];$invoiceOrders=[];
             $billingEdited=in_array('invoiceAddress',$p['source']['locked']??[],true);
             $sourceKey=$linked[$item['id']]??null;
@@ -35,6 +39,14 @@ final class ShipmentDataQuality
             $readInvoice=$item['provider']==='Pazarama'&&!PazaramaShipmentInvoice::keepRecordedAmount($invoiceRow,$p);
             if($readInvoice)$item['invoiceCents']=PazaramaShipmentInvoice::read($invoiceRow,$p);
             $findInvoice=$readInvoice&&$item['invoiceCents']===null&&($p['invoiceBasis']??null)!=='buyer_product';
+            $readIdefixInvoice=$vizyona&&$item['provider']==='idefix'&&$sourceKey!==null
+                &&empty($item['invoiced'])&&!in_array($item['rowStatus']??'', ['invoiced','cancelled'],true)
+                &&empty($p['invoiceWorkDone'])&&empty($p['documents']['invoice'])&&empty($item['cancelled'])
+                &&empty($p['marketplaceReturn']['returnedQuantity'])
+                &&empty($p['marketplaceCancellation']['cancelledQuantity'])
+                &&!in_array(ShipmentSourceStatus::value($p), ['cancelled','undelivered'],true)
+                &&!in_array('invoiceCents',$p['source']['locked']??[],true);
+            $idefixAmounts=[];
             $packages=[];$shippingLabels=[];
             foreach($sourceKey!==null?self::links($p):[] as $key){
                 $source=$sources[$item['provider']][$key]??[];
@@ -46,7 +58,7 @@ final class ShipmentDataQuality
                 }
                 $number=trim($source['orderNumber']??'');if($number!=='')$numbers[$number]=true;
                 $name=trim($source['details']['recipientName']??$source['recipientName']??'');if($name!=='')$recipients[$name]=true;
-                if(($forExport||$includeInvoiceIdentity||($includePaymentDetails&&!$prices)||$findInvoice)&&$number!=='')foreach($source['details']['products']??[] as $line){
+                if(($forExport||$includeInvoiceIdentity||($includePaymentDetails&&!$prices)||$findInvoice||$readIdefixInvoice)&&$number!=='')foreach($source['details']['products']??[] as $line){
                     if(DeliveryFulfillment::key($source,$line)!==$sourceKey)continue;
                     if($forExport)$exportLines[$item['id']][]=$line;
                     if($includeShippingLabels){
@@ -56,12 +68,17 @@ final class ShipmentDataQuality
                     $identity=$source['provider']==='Pazarama'?$source['externalId']:$number;
                     if($includeInvoiceIdentity)$invoiceOrders[$identity]=$number;
                     if($includeProductIdentity)$productLines[$item['id']][]=[$item['provider'],$line];
+                    if($readIdefixInvoice&&($line['quantity']??null)===($p['quantity']??null)
+                        &&is_int($line['amountCents']??null)&&$line['amountCents']>=0){
+                        $idefixAmounts[$line['amountCents']]=true;
+                    }
                     if($findInvoice&&array_key_exists('invoiceCents',$line)&&($line['quantity']??null)===($p['quantity']??null)){
                         $item['invoiceCents']=$line['invoiceCents'];$findInvoice=false;
                     }
                     if(($includePaymentDetails&&!$prices)||$findInvoice)$priceLinks[$item['id']][]=[$item['provider'],$identity,(string)$line['lineId'],$p['quantity']??null];
                 }
             }
+            if(count($idefixAmounts)===1)$item['invoiceCents']=array_key_first($idefixAmounts);
             $item=array_replace($item,ShipmentDeliveryLocation::fields($item,$p,$packages));
             $recordedCode=$sourceKey===null?ShipmentProductCode::legacyCode($p,$item['provider'])
                 :ShipmentProductCode::normalize($p['sellerStockCode']??null);

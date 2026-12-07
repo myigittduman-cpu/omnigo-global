@@ -19,6 +19,79 @@
    html:root .workspace .page-heading{align-items:stretch;flex-direction:column;gap:16px}
    html:root .workspace .page-heading>div:first-child{flex:0 1 auto}
    html:root .workspace .page-heading-actions{width:100%}
+
+   html body #app .workspace .workspace-date-range {
+    display:grid!important;grid-template-columns:repeat(3,minmax(0,1fr)) 44px;gap:8px!important;
+   }
+   html body #app .workspace .workspace-date-range>label:has(>input) {
+    grid-column:span 2;max-inline-size:none;min-inline-size:0;
+   }
+   html body #app .workspace .workspace-date-range>.document-output-actions:not([hidden]) {display:contents!important}
+   html body #app .workspace .workspace-date-range>.btn {grid-column:3;grid-row:2}
+   #app .workspace-date-range .document-download {grid-column:1;grid-row:2;min-width:0}
+   #app .workspace-date-range [data-table-page-output=print] {grid-column:2;grid-row:2}
+   #app .workspace-date-range [data-table-page-output=share] {grid-column:4;grid-row:2}
+   #app .workspace-date-range [data-table-page-output=share]>span {display:none}
+   html body #app .workspace .workspace-date-range :is(.document-download-trigger,[data-table-page-output=print],[data-table-page-output=share]) {
+    inline-size:100%!important;min-inline-size:0;justify-content:center;padding-inline:4px!important;
+   }
+   #app .workspace-date-range>.btn {padding-inline:4px;font-size:12px}
+   html body #app .workspace .workspace-date-range:not(:has(>.document-output-actions))>.btn {grid-column:1/-1}
+   #app .workspace-date-range .document-download-trigger {gap:4px}
+   #app .workspace-date-range .document-download-trigger svg {inline-size:13px!important;block-size:13px!important}
+
+   html body #app .workspace .main:has(.health-overview)>.document-output-actions {
+    justify-content:space-between!important;flex-wrap:nowrap!important;inline-size:100%;margin-inline:0!important;gap:6px;
+   }
+   html body #app .main:has(.health-overview)>.document-output-actions :is(.btn,.document-download) {min-inline-size:0;flex:0 1 auto!important}
+   html body #app .main:has(.health-overview)>.document-output-actions .btn>span {white-space:normal;line-height:1.15}
+   #app .workspace-store-selector[data-placement=web] .workspace-company {
+    display:grid;place-items:center;padding:0;
+   }
+   #app .workspace-store-selector[data-placement=web] .workspace-store-icon {
+    inline-size:22px;block-size:22px;margin:0;grid-area:1/1;
+   }
+
+   #app .notification-panel {
+    inset-inline:max(12px,env(safe-area-inset-left)) max(12px,env(safe-area-inset-right));
+    top:var(--notification-top,max(76px,env(safe-area-inset-top)));
+    bottom:var(--notification-bottom,max(12px,env(safe-area-inset-bottom)));
+    width:auto;height:max-content;max-height:none;
+    max-block-size:calc(100dvh - var(--notification-top,76px) - var(--notification-bottom,12px));
+    overflow-y:auto;overscroll-behavior:contain;
+   }
+   #app .notification-body {min-block-size:0;max-block-size:none}
+   #app .notification-controls .notification-categories {grid-template-columns:repeat(2,minmax(0,1fr))}
+
+   html body #app [data-inventory] .stock-cards-tabbar {
+    display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px;
+   }
+   #app [data-inventory] .stock-cards-tabbar>nav {
+    grid-column:1/-1;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;
+   }
+   #app [data-inventory] .stock-cards-tabbar .btn {min-width:0;min-height:44px;white-space:normal}
+   #app [data-inventory] .stock-cards-tabbar>[data-stock-cards-output] {
+    grid-column:1/-1;inline-size:100%;margin:0;
+   }
+   #app [data-inventory] [data-stock-cards-output] .document-output-actions {
+    inline-size:100%;justify-content:space-between!important;gap:6px;
+   }
+   #app [data-inventory] .inventory-toolbar form>label:first-child {grid-column:1/-1}
+   #app [data-inventory] .inventory-toolbar :is(input,select) {min-inline-size:0;text-overflow:ellipsis}
+   #app [data-inventory] .inventory-toolbar>.inventory-total {grid-template-columns:auto minmax(0,1fr)}
+   #app [data-inventory] .inventory-pending-list>div {display:grid;gap:6px}
+   #app [data-inventory] .inventory-pending-list button {justify-self:start}
+
+   #app .delivery-workspace .delivery-order>header {display:grid;grid-template-columns:minmax(0,1fr);gap:7px}
+   #app .delivery-workspace .delivery-order-choice>span {display:flex;flex-wrap:nowrap;gap:8px}
+   #app .delivery-workspace .delivery-order-choice .channel-logo {width:36px;height:36px}
+   #app .delivery-workspace .delivery-order-meta {margin:0;justify-content:flex-start}
+   #app .delivery-workspace .delivery-order-meta>small {text-align:start;flex-basis:auto}
+   #app .delivery-workspace .delivery-selection-actions>.document-output-actions {inline-size:100%;justify-content:space-between!important;gap:6px}
+  }
+  @media (max-width:360px) {
+   #app :is(.main:has(.health-overview)>.document-output-actions,[data-stock-cards-output],.delivery-selection-actions)
+    [data-table-page-output=share]>span {display:none}
   }
  }
 }

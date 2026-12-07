@@ -52,10 +52,22 @@ export function bindNotifications(root,state,render){
  const center=root.querySelector('.notification-center');if(!center)return;
  bindOrderAlertControls(center,state);
  const bell=center.querySelector('.notification-bell'),panel=center.querySelector('.notification-panel'),options={signal:binding.signal};
+ const header=center.closest('.topbar'),mobileNav=root.querySelector('.mobile-nav');
+ const positionPanel=()=>{
+  if(panel.hidden||!header)return;
+  const height=document.documentElement.clientHeight;
+  const navTop=mobileNav?.getBoundingClientRect().top;
+  const bottom=navTop>0&&navTop<height?height-navTop+8:12;
+  const top=Math.min(header.getBoundingClientRect().bottom+8,height-bottom-120);
+  panel.style.setProperty('--notification-top',`max(${top}px,calc(env(safe-area-inset-top) + 8px))`);
+  panel.style.setProperty('--notification-bottom',`max(${bottom}px,env(safe-area-inset-bottom))`);
+ };
+ window.addEventListener('resize',positionPanel,options);
+ window.addEventListener('scroll',positionPanel,{...options,passive:true,capture:true});
  const close=(focus=false)=>{panel.hidden=true;bell.setAttribute('aria-expanded','false');if(focus)bell.focus({preventScroll:true});};
  bell.addEventListener('click',async()=>{
   if(!panel.hidden){close();return;}
-  panel.hidden=false;bell.setAttribute('aria-expanded','true');panel.querySelector('.notification-body').scrollTop=0;
+  panel.hidden=false;bell.setAttribute('aria-expanded','true');positionPanel();panel.querySelector('.notification-body').scrollTop=0;
   if(state.notificationBusy)return;
   try{const token=workspaceToken(state),category=selectedNotificationCategory(state);await acknowledgeCategory({
    state,category,current:()=>sameWorkspace(state,token)&&center.isConnected&&selectedNotificationCategory(state)===category,visible:()=>!panel.hidden,

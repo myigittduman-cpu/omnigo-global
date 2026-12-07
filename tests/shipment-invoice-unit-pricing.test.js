@@ -28,3 +28,11 @@ test('Eksik, iptal edilmiş veya geçersiz satırdan birim fiyat uydurulmaz; sı
 test('Kuruşa tam bölünmeyen tutar yuvarlanıp farklı fatura fiyatına dönüştürülmez',()=>{
  const html=invoiceShipmentCells({...row,quantity:3,invoiceCents:10000});assert.match(productCell(html),/₺100,00 ÷ 3/);assert.doesNotMatch(productCell(html),/₺33,33/);
 });
+test('Vizyona İdefix siparişinde çoklu ürün indirimleri ve net fatura toplamı birlikte görünür',()=>{
+ const first={...row,provider:'idefix',quantity:1,invoiceCents:943406,
+  marketplaceAmounts:{productCents:1024900,platformDiscountCents:81494,netProductCents:943406}};
+ const second={...first,id:2,productCode:'SKU-B'};
+ const render=items=>amountCell(invoiceShipmentCells(items[0],'',items,'','',shipmentProductMode(1)));
+ assert.match(render([first,second]),/Ürün tutarı[\s\S]*₺20\.498,00[\s\S]*Pazaryeri indirimi[\s\S]*₺1\.629,88[\s\S]*İndirim sonrası ürün tutarı[\s\S]*₺18\.868,12[\s\S]*Fatura tutarı[\s\S]*₺18\.868,12/);
+ assert.doesNotMatch(render([first,second].map(item=>({...item,provider:'n11'}))),/Pazaryeri indirimi/);
+});
