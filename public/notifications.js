@@ -55,13 +55,21 @@ export function bindNotifications(root,state,render){
  const header=center.closest('.topbar'),mobileNav=root.querySelector('.mobile-nav');
  const positionPanel=()=>{
   if(panel.hidden||!header)return;
-  const height=document.documentElement.clientHeight;
+  const {clientHeight:height,clientWidth:width}=document.documentElement;
+  const headerBottom=header.getBoundingClientRect().bottom+8;
   const navTop=mobileNav?.getBoundingClientRect().top;
   const bottom=navTop>0&&navTop<height?height-navTop+8:12;
-  const top=Math.min(header.getBoundingClientRect().bottom+8,height-bottom-120);
+  const top=Math.min(headerBottom,height-bottom-120);
   panel.style.setProperty('--notification-top',`max(${top}px,calc(env(safe-area-inset-top) + 8px))`);
   panel.style.setProperty('--notification-bottom',`max(${bottom}px,env(safe-area-inset-bottom))`);
+  panel.style.setProperty('--notification-desktop-top',`${Math.max(12,headerBottom)}px`);
+  panel.style.setProperty('--notification-desktop-right',`${width-bell.getBoundingClientRect().right}px`);
  };
+ if(header){
+  const observer=new ResizeObserver(positionPanel);
+  observer.observe(header);
+  options.signal.addEventListener('abort',()=>observer.disconnect(),{once:true});
+ }
  window.addEventListener('resize',positionPanel,options);
  window.addEventListener('scroll',positionPanel,{...options,passive:true,capture:true});
  const close=(focus=false)=>{panel.hidden=true;bell.setAttribute('aria-expanded','false');if(focus)bell.focus({preventScroll:true});};

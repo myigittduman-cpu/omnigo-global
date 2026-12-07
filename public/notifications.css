@@ -80,3 +80,15 @@
  .order-alert-controls{align-items:center;justify-content:flex-start;gap:4px 10px;padding:4px 8px}
  .order-alert-controls [role=status]{width:auto}
 }
+
+@media(min-width:761px) and (pointer:fine){
+ .notification-panel{
+  --notification-width:min(460px,calc(100vw - 32px));
+  position:fixed;left:auto;width:var(--notification-width);
+  right:clamp(16px,var(--notification-desktop-right,16px),calc(100vw - var(--notification-width) - 16px));
+  top:var(--notification-desktop-top,82px);
+  max-height:calc(100dvh - var(--notification-desktop-top,82px) - 12px);
+  overflow-y:auto;overscroll-behavior:contain;
+ }
+ .notification-body{min-block-size:0}
+}
