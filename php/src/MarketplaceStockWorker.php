@@ -50,8 +50,9 @@ final class MarketplaceStockWorker
                     $this->update($job,['next_run'=>time()+$pollDelay]);return true;
                 }
             }
+            $readStarted=time();
             $listing=MarketplaceStockJob::read($gateway,$configuration,$job['sku'],$job['remote_id'],$deadline);$this->identity($job,$listing);
-            if($this->matchesQuantity($provider,$listing,(int)$job['quantity']))$this->finish($job,'succeeded');
+            if($this->matchesQuantity($provider,$listing,(int)$job['quantity']))$this->finish($job,'succeeded',readStarted:$readStarted);
             elseif($origin!==null&&$state==='accepted'&&strtotime($job['created'])>time()-$readbackWindow){
                 // The marketplace job may complete before its catalog exposes the new stock.
                 $attempt=(int)$job['attempts']+1;
@@ -107,16 +108,26 @@ final class MarketplaceStockWorker
         $changed=$this->db->run('UPDATE marketplace_stock_requests SET '.$sets.' WHERE company_id=? AND request_id=? AND lease_token=?',[...array_values($values),(int)$job['company_id'],$job['request_id'],$job['lease_token']]);
         if($changed->rowCount()!==1)throw new \RuntimeException('Stok görevinin sahipliği değişti.');
     }
-    private function finish(array $job,string $state,?string $error=null):void
+    private function finish(array $job,string $state,?string $error=null,?int $readStarted=null):void
     {
-        $this->update($job,['state'=>$state,'error'=>$error,'next_run'=>0]);
-        if($state==='succeeded'){
-            // Ask the existing GET-only importer to refresh its snapshot. Never rewrite local pools.
+        if($state!=='succeeded'){
+            $this->update($job,['state'=>$state,'error'=>$error,'next_run'=>0]);
+            return;
+        }
+        TransactionRetry::run($this->db,function()use($job,$readStarted){
+            $this->update($job,['state'=>'succeeded','error'=>null,'next_run'=>0]);
             $provider=MarketplaceStockJob::origin($job['request_id'])??'hepsiburada';
+            if($readStarted!==null){
+                // Do not advance catalogue freshness or change the shared stock and its ledger.
+                $this->db->run('UPDATE inventory_listings SET source_quantity=? WHERE company_id=? AND provider=? AND product_key=?
+                    AND listing_key=? AND sku=? AND source_quantity=? AND observed_at<?',
+                    [(int)$job['quantity'],(int)$job['company_id'],MarketplaceStockJob::CHANNELS[$provider],$job['product_key'],
+                     $job['listing_key'],$job['sku'],(int)$job['source_quantity'],gmdate('Y-m-d\TH:i:s',$readStarted)]);
+            }
             if(!isset(MarketplaceStockJob::DIRECT_WRITES[$provider])){
                 $this->db->run('UPDATE inventory_catalog_jobs SET next_run=0 WHERE company_id=? AND provider=?',[(int)$job['company_id'],$provider]);
             }
             $this->db->run('INSERT INTO audit(user_id,company_id,action,record_id,after_value,created) VALUES(?,?,?,?,?,?)',[(int)$job['actor_id'],(int)$job['company_id'],MarketplaceStockJob::CHANNELS[$provider].' stok adedi doğrulandı',0,json_encode(['productKey'=>$job['product_key'],'sku'=>$job['sku'],'quantity'=>(int)$job['quantity'],'requestId'=>$job['request_id']],JSON_UNESCAPED_UNICODE|JSON_THROW_ON_ERROR),gmdate('c')]);
-        }
+        });
     }
 }

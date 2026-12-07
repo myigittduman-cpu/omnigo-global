@@ -43,6 +43,8 @@ rejects(fn()=>$queue->submit(1,$input,$actor),'Başka müşteriye stok gönderil
 rejects(fn()=>$queue->submit(2,[...$input,'confirmed'=>false],$actor),'Gönderim onaysız yapılamaz.');
 rejects(fn()=>$queue->submit(2,[...$input,'quantity'=>-1],$actor),'Negatif pazaryeri stoğu reddedilir.');
 $before=serialize([$db->all('SELECT * FROM inventory_products'),$db->all('SELECT * FROM inventory_shared_stock'),$db->all('SELECT * FROM inventory_purchase_prices'),$db->all('SELECT * FROM inventory_ledger')]);
+$observed=gmdate('c',time()-10);
+$db->run('UPDATE inventory_listings SET observed_at=?',[$observed]);
 $result=$queue->submit(2,$input,$actor);verify($result['state']==='queued','Kuyruğa alma başarı olarak sunulmaz.');verify($queue->submit(2,$input,$actor)===$result,'Aynı istek ikinci kayıt oluşturmaz.');
 rejects(fn()=>$queue->submit(2,[...$input,'quantity'=>10],$actor),'Aynı kimlikle farklı adet reddedilir.');
 rejects(fn()=>$queue->submit(2,[...$input,'requestId'=>'request-stock-00002'], $actor),'Aynı ürünün bekleyen ikinci gönderimi reddedilir.');
@@ -51,6 +53,10 @@ $db->run('UPDATE marketplace_stock_requests SET next_run=0');$gateway->statusVal
 $db->run('UPDATE marketplace_stock_requests SET next_run=0');$gateway->statusValue='done';$worker->tick(time()+30);verify($queue->get(2,$input['requestId'],$actor)['state']==='succeeded'&&$gateway->reads===2,'Tamamlanma ve gerçek adet okunarak doğrulanır.');
 verify($before===serialize([$db->all('SELECT * FROM inventory_products'),$db->all('SELECT * FROM inventory_shared_stock'),$db->all('SELECT * FROM inventory_purchase_prices'),$db->all('SELECT * FROM inventory_ledger')]),'Yerel stok, manuel fark, alış fiyatı ve hareket defteri korunur.');
 verify(count($db->all('SELECT * FROM audit'))===1,'Doğrulanan işlem yönetici ve müşteri kimliğiyle kaydedilir.');
+verify($db->one('SELECT source_quantity,observed_at FROM inventory_listings')===['source_quantity'=>9,'observed_at'=>$observed],
+    'Gerçek stok geri okuması satır adedini yeniler ve katalog gözlem tarihini değiştirmez.');
+$revert=$queue->submit(2,[...$input,'requestId'=>'request-stock-revert','sourceQuantity'=>9,'quantity'=>7],$actor);
+verify($revert['state']==='queued','Doğrulanmış yeni adetle geri dönüş sıraya alınabilir.');
 rejects(fn()=>$queue->get(1,$input['requestId'],$actor),'Gönderim sonucu başka mağazadan okunamaz.');
 [$db,$policy,$queue,$gateway,$worker,$actor,$input]=fixture();$queue->submit(2,$input,$actor);$gateway->quantity=6;$worker->tick(time()+30);verify($gateway->posts===0&&$queue->get(2,$input['requestId'],$actor)['state']==='failed','Canlı adet değişmişse eski onay yeni stoğu ezmez.');
 [$db,$policy,$queue,$gateway,$worker,$actor,$input]=fixture();$queue->submit(2,$input,$actor);$gateway->postError=new MarketplaceStockFailure(uncertain:true);$worker->tick(time()+30);verify($queue->get(2,$input['requestId'],$actor)['state']==='sending','Belirsiz gönderim okunarak uzlaştırılır.');
