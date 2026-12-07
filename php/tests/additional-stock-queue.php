@@ -50,7 +50,7 @@ $db->run("UPDATE records SET version=4 WHERE company_id=2 AND kind='integration_
 $written=false;$pending=true;$posts=0;
 $db->run("UPDATE marketplace_price_jobs SET due=9999999999 WHERE provider<>'pttavm'");
 $gateway=new \Omnigo\PttavmStockGateway(function($method,$url,$headers,$body,$deadline)use(&$written,&$pending,&$posts){
- if($method==='GET')$reply=['urunId'=>15,'urunKodu'=>'SKU-pttavm','shopId'=>51,'barkod'=>'supplier-barcode','miktar'=>0,'aktif'=>true,'kdVli'=>$written?123.45:120,'variantListesi'=>null];
+ if($method==='GET'&&!str_contains($url,'/tracking-result/'))$reply=['urunId'=>15,'urunKodu'=>'SKU-pttavm','shopId'=>51,'barkod'=>'supplier-barcode','miktar'=>0,'aktif'=>true,'kdVli'=>$written?123.45:120,'variantListesi'=>null];
  elseif(str_contains($url,'/stock-prices')){$posts++;$written=true;$reply=['success'=>true,'countOfProductsToBeProcessed'=>1,'trackingId'=>'queue-batch'];}
  else $reply=['trackingId'=>'queue-batch','status'=>$pending?'InProgress':'Completed','productsSubTrackingResult'=>['countOfTotalProducts'=>1,'productBasedInfos'=>[['barcode'=>'supplier-barcode','status'=>'Completed','failureReasons'=>[]]]]];
  return ['status'=>200,'body'=>json_encode($reply,JSON_THROW_ON_ERROR)];

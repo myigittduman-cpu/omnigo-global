@@ -33,8 +33,16 @@ $ptt->submitPrice($pttConfig,$source,2345678,time()+20);$payload=json_decode(end
 check660($payload===['items'=>[['barcode'=>'seller-barcode','priceWithVAT'=>23456.78]]],'PttAVM satış fiyatı KDV dahil gider; stok, KDV ve indirim yazılmaz.');
 rejects660(fn()=>$ptt->submit($pttConfig,$source,10000,time()+20),'PttAVM üst sınır sessizce kırpılmaz.');
 rejects660(fn()=>$ptt->submitPrice($pttConfig,$source,100,time()+20),'PttAVM fiyat alt sınırı korunur.');
-$reply=['trackingId'=>'track-1','status'=>'Completed','productsSubTrackingResult'=>['countOfTotalProducts'=>1,'productBasedInfos'=>[['barcode'=>'seller-barcode','status'=>'Completed','failureReasons'=>[]]]]];
+$reply=['trackingId'=>'track-1','status'=>'COMPLETED','productsSubTrackingResult'=>['countOfTotalProducts'=>1,'productBasedInfos'=>[['barcode'=>'seller-barcode','status'=>'COMPLETED','failureReasons'=>[]]]]];
 check660($ptt->status($pttConfig,$receipt,time()+20)==='done','PttAVM takip sonucu tekil barkodla doğrulanır.');
+check660(end($requests)['method']==='GET'&&end($requests)['body']===null,'PttAVM canlı sonuç uç noktası gövdesiz GET ile sorgulanır.');
+$fallbackMethods=[];
+$fallback=new PttavmStockGateway(static function($method)use(&$fallbackMethods,$reply){
+    $fallbackMethods[]=$method;
+    return ['status'=>$method==='GET'?405:200,'body'=>json_encode($reply,JSON_THROW_ON_ERROR)];
+});
+check660($fallback->status($pttConfig,$receipt,time()+20)==='done'&&$fallbackMethods===['GET','POST'],
+    'GET desteklenmeyen ortamda dokümandaki salt okuma yöntemi kullanılır.');
 $reply['productsSubTrackingResult']['productBasedInfos'][0]['barcode']='other';rejects660(fn()=>$ptt->status($pttConfig,$receipt,time()+20),'Başka barkodun sonucu başarı sayılmaz.');
 $reply=['trackingId'=>'track-1','status'=>'InProgress'];check660($ptt->status($pttConfig,$receipt,time()+20)==='pending','İşleniyor sonucu kesin başarı sayılmaz.');
 $reply=['trackingId'=>'track-1','status'=>'Cancelled'];check660($ptt->status($pttConfig,$receipt,time()+20)==='failed','PttAVM reddi görünür.');

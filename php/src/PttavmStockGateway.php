@@ -65,17 +65,23 @@ final class PttavmStockGateway implements MarketplaceStockGateway,MarketplaceAsy
     private function result(array $configuration,string $receipt,int $deadline):string
     {
         [$batch,,$tag]=StockGatewayReceipt::split($receipt);
-        $reply=$this->http->request('POST',self::BASE.'/tracking-result/'.rawurlencode($batch),$this->headers($configuration),null,$deadline);
+        $url=self::BASE.'/tracking-result/'.rawurlencode($batch);
+        try{$reply=$this->http->request('GET',$url,$this->headers($configuration),null,$deadline);}
+        catch(MarketplaceStockFailure $error){
+            if($error->httpStatus!==405)throw $error;
+            $reply=$this->http->request('POST',$url,$this->headers($configuration),null,$deadline);
+        }
         if(($reply['trackingId']??null)!==$batch)throw new MarketplaceStockFailure();
-        $state=$reply['status']??null;
-        if(in_array($state,['Waiting','InProgress'],true))return 'pending';
-        if($state==='Cancelled')return 'failed';
+        $state=strtoupper(trim((string)($reply['status']??'')));
+        if(in_array($state,['WAITING','INPROGRESS'],true))return 'pending';
+        if($state==='CANCELLED')return 'failed';
         $part=$reply['productsSubTrackingResult']??[];$items=$part['productBasedInfos']??null;
-        if($state!=='Completed'||!is_array($items)||count($items)!==1||($part['countOfTotalProducts']??null)!==1)throw new MarketplaceStockFailure();
+        if($state!=='COMPLETED'||!is_array($items)||count($items)!==1||($part['countOfTotalProducts']??null)!==1)throw new MarketplaceStockFailure();
         $item=$items[0];$seller=StockGatewayReceipt::seller($configuration['sellerId']??null);
         if(!hash_equals($tag,StockGatewayReceipt::tag($seller,StockGatewayReceipt::code($item['barcode']??null))))throw new MarketplaceStockFailure();
-        if(($item['status']??null)==='Cancelled'||!empty($item['failureReasons']))return 'failed';
-        if(($item['status']??null)!=='Completed')return 'pending';
+        $itemState=strtoupper(trim((string)($item['status']??'')));
+        if($itemState==='CANCELLED'||!empty($item['failureReasons']))return 'failed';
+        if($itemState!=='COMPLETED')return 'pending';
         return 'done';
     }
     private function headers(array $config):array
