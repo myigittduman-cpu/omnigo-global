@@ -45,6 +45,9 @@ function connectionPresentation(item,checkedAt){
 function healthChart(items,checkedAt){
  const services = {orders:'Sipariş ve mutabakat',catalog:'Ürün ve katalog',updates:'Stok ve fiyat güncelleme',questions:'Müşteri iletişimi',requests:'İptal ve iade',payouts:'Finans ve hakediş'};
  const rows = items.map(item=>{
+  const awaitingApi = /^f[iİı]esta ankastre$/iu.test(item.companyName?.trim()??'')
+   && ['PTT AVM','idefix'].includes(item.channel)
+   && /(?:^|\D)(?:401|403)(?:\D|$)/.test(item.catalogRead?.error??'');
   const cells = Object.entries(services).map(([key,title])=>{
    const status = key === 'orders' ? (item.active ? item.status : 'inactive') : item.services?.[key]?.status;
    // Direct checks require confirmed matches; legacy rows retain their transfer status.
@@ -75,12 +78,40 @@ function healthChart(items,checkedAt){
     symbol = failed ? '✕' : partial ? 'Kısmi okuma' : stale ? labels.stale : read.last_success ? '✓' : 'Henüz doğrulanmadı';
     hint = (failed||partial?read.error:null) || (read.last_success ? 'Son başarılı okuma · '+timestamp(read.last_success) : symbol);
    }
-   return i18nHtml`<td><small class="health-mobile-label">${i18nT(title)}</small><span title="${esc(hint)}" aria-label="${esc(hint)}" class="${symbol==='✓'?'health-result is-healthy':failed?'health-result needs-check':'health-neutral'}">${esc(symbol)}</span></td>`;
+   if(awaitingApi&&failed){
+    failed=false;
+    symbol=i18nT('API Bekleniyor');
+    hint=symbol;
+   }
+   const service=item.services?.[key];
+   const last=key==='orders'?item.lastSuccessAt:key==='catalog'?(item.catalogRead?.last_success??service?.lastSuccessAt):service?.lastSuccessAt;
+   const next=key==='orders'?item.nextRunAt:service?.nextRunAt;
+   const state=symbol==='✓'?i18nT('Doğrulandı'):symbol==='✕'?i18nT('Kontrol gerekli'):symbol;
+   const headline=i18nText`${item.channel} · ${title}`;
+   const amazonAction=item.channel==='Amazon Türkiye'&&['questions','requests'].includes(key)
+    ?i18nHtml`<p class="report-note">${i18nT(key==='questions'?'Seller Central → Alıcı-satıcı mesajları':'Seller Central → Siparişler → İadeleri yönet')} <a href="https://sellercentral.amazon.com.tr/" target="_blank" rel="noopener noreferrer">Seller Central’ı aç</a></p>`:'';
+   return i18nHtml`<td><small class="health-mobile-label">${i18nT(title)}</small>
+    <button type="button" class="health-matrix-cell" data-health-matrix-cell="${esc(item.channel+':'+key)}" aria-pressed="false" aria-controls="health-matrix-detail" aria-label="${esc(headline+' · '+state)}"><span title="${esc(hint)}" aria-label="${esc(hint)}" class="${symbol==='✓'?'health-result is-healthy':failed?'health-result needs-check':'health-neutral'}">${esc(symbol)}</span></button>
+    <template><header class="health-matrix-detail-head"><h3>${esc(headline)}</h3><span class="health-badge ${symbol==='✓'?'ready':failed?'error':'waiting'}">${esc(state)}</span></header>
+     <dl><div><dt>Son başarılı kontrol</dt><dd>${timestamp(last)}</dd></div><div><dt>Kaynak durumu</dt><dd>${esc(hint)}</dd></div><div><dt>Sonraki deneme</dt><dd>${timestamp(next)}</dd></div></dl>${amazonAction}</template></td>`;
   }).join('');
   return i18nHtml`<tr><th scope="row">${platform(item.channel)}</th>${cells}</tr>`;
  }).join('');
  return i18nHtml`<section class="report-panel health-overview" aria-label="Aktarım özeti"><div class="report-section-title"><h2>Aktarım özeti</h2></div>
- <table class="health-matrix"><thead><tr><th scope="col">Pazaryeri</th>${Object.values(services).map(title=>i18nHtml`<th scope="col">${i18nT(title)}</th>`).join('')}</tr></thead><tbody>${rows}</tbody></table></section>`;
+ <div class="report-table-scroll"><table class="health-matrix"><thead><tr><th scope="col">Pazaryeri</th>${Object.values(services).map(title=>i18nHtml`<th scope="col">${i18nT(title)}</th>`).join('')}</tr></thead><tbody>${rows}</tbody></table></div>
+ <section id="health-matrix-detail" class="health-matrix-detail" aria-label="Aktarım ayrıntısı" aria-live="polite" hidden></section></section>`;
+}
+
+export function selectHealthMatrixCell(root,key,{reveal=false}={}){
+ const buttons=[...root.querySelectorAll('[data-health-matrix-cell]')];
+ const button=buttons.find(entry=>entry.dataset.healthMatrixCell===key);
+ const panel=root.querySelector('#health-matrix-detail');
+ const detail=button?.nextElementSibling;
+ if(!panel||!detail?.matches('template'))return;
+ buttons.forEach(entry=>entry.setAttribute('aria-pressed',String(entry===button)));
+ panel.replaceChildren(detail.content.cloneNode(true));
+ panel.hidden=false;
+ if(reveal)panel.scrollIntoView({block:'nearest'});
 }
 function serviceList(services={}){
  if(!Object.keys(services).length)return '';
@@ -214,8 +245,8 @@ export function healthResult(report,search='',{admin=Boolean(report.commerce),se
  return i18nHtml`${note}
   <div class="health-section-picker" role="group" aria-label="Bağlantı bölümleri">${sections.map(([key,label])=>i18nHtml`<button type="button" class="btn" data-health-section-button="${key}" aria-pressed="${key===section}" aria-controls="health-section-${key}">${i18nT(label)}</button>`).join('')}</div>
   ${sections.map(([key,label])=>i18nHtml`<section id="health-section-${key}" data-health-section-panel="${key}" aria-label="${esc(i18nT(label))}" ${key===section?'':'hidden'}>
-   <div class="health-grid health-provider-grid">${key==='marketplaces'?cards:commerceHealthCards(report.commerce,key)}</div>
    ${key==='marketplaces'?summary:''}
+   <div class="health-grid health-provider-grid">${key==='marketplaces'?cards:commerceHealthCards(report.commerce,key)}</div>
   </section>`).join('')}`;
 }
 

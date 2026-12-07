@@ -114,10 +114,12 @@ final class DirectMarketplaceHealth
             $requests['message']='Bu bağlantı iade taleplerini okur.';
         }
         if(isset($stages['requests'])&&$transfer['provider']==='amazontr'){
-            if($requests['status']==='ready')$requests['status']='probe';
             $returns=$stages['amazonReturns']??[];
             $fba=$stages['amazonFbaReturns']??[];
-            if(in_array($returns['status']??null,['error','retry'],true))$requests['status']=$returns['status'];
+            if($requests['status']==='ready'){
+                if(in_array($returns['status']??null,['error','retry'],true))$requests['status']=$returns['status'];
+                elseif(($returns['status']??null)!=='ready'||($fba['status']??null)!=='ready')$requests['status']='probe';
+            }
             $requests['message']=match($returns['status']??null){
                 'ready'=>match(true){
                     ($fba['reportStatus']??null)==='cancelled'=>'Sipariş iptalleri ve satıcı gönderimli iadeler okunur. Amazon depo iade raporu belge üretmedi.',

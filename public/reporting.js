@@ -27,7 +27,7 @@ import {openUpcomingPaymentReceipt} from './upcoming-payment-receipt.js';
 import {manualPaymentForm} from './payment-form.js';
 import {reviewUpcomingPayout} from './upcoming-payout-review.js';
 import {openUpcomingPeriodPicker,upcomingPayments} from './upcoming-payments.js';
-import {healthShell,healthResult,selectHealthSection} from './connection-health.js';
+import {healthShell,healthResult,selectHealthSection,selectHealthMatrixCell} from './connection-health.js';
 import {bindHealthActions} from './connection-health-actions.js';
 import {recordForm} from './forms.js';
 import {openPaymentDay} from './payment-day-dialog.js';
@@ -128,7 +128,11 @@ export function bindReporting(app,state,{navigate}={}){
    const target=root.querySelector('.health-result');
    target.dataset.reportHasContent='true';
    const expanded=new Set([...target.querySelectorAll('[data-health-detail][open]')].map(el=>el.dataset.healthDetail));
-   if(paintContent(target,healthResult(report,'',{admin:state.user.role==='admin',section:root.dataset.healthSection})))for(const el of target.querySelectorAll('[data-health-detail]'))el.open=expanded.has(el.dataset.healthDetail);
+   const selected=target.querySelector('[data-health-matrix-cell][aria-pressed="true"]')?.dataset.healthMatrixCell;
+   if(paintContent(target,healthResult(report,'',{admin:state.user.role==='admin',section:root.dataset.healthSection}))){
+    for(const el of target.querySelectorAll('[data-health-detail]'))el.open=expanded.has(el.dataset.healthDetail);
+    if(selected)selectHealthMatrixCell(target,selected);
+   }
   }
  };
  async function refresh(manual=false,selectedPeriod=upcomingPeriod){
@@ -248,6 +252,11 @@ export function bindReporting(app,state,{navigate}={}){
   return commerce;
  }});
  const handleAction=async event=>{
+  const healthCell=event.target.closest('[data-health-matrix-cell]');
+  if(healthCell&&view==='connections'&&valid()){
+   selectHealthMatrixCell(root,healthCell.dataset.healthMatrixCell,{reveal:true});
+   return;
+  }
   const notice=event.target.closest('[data-health-notice]');
   if(notice&&view==='connections'&&valid()){
    const template=notice.nextElementSibling;

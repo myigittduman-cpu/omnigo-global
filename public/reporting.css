@@ -284,6 +284,18 @@ html body dialog#dialog.connection-control-dialog[open]{display:flex;flex-direct
 }
 @keyframes health-transfer-reading{to{background-position:34px 0}}
 .health-matrix .health-neutral{white-space:normal;overflow-wrap:anywhere}
+.health-matrix .health-matrix-cell{font:inherit;color:inherit;background:transparent;border:1px solid transparent;border-radius:6px;min-height:32px;width:100%;padding:3px 5px}
+.health-matrix .health-matrix-cell:is(:hover,[aria-pressed="true"]){border-color:var(--control-border,#c7aa725a);background:rgb(199 170 114 / 9%)}
+.health-matrix-detail:not([hidden]){margin-top:12px;padding:12px 14px;border:1px solid var(--control-border,#c7aa725a);border-radius:8px;background:var(--panel,#1c2636)}
+.health-matrix-detail-head{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px}
+.health-matrix-detail-head h3{margin:0}
+.health-matrix-detail dl{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin:10px 0 0}
+.health-matrix-detail dt{color:var(--muted,#aebdd2)}
+.health-matrix-detail dd{margin:3px 0 0;overflow-wrap:anywhere}
+@media(max-width:760px){
+ .health-matrix-detail dl{grid-template-columns:1fr}
+ .health-matrix .health-matrix-cell{min-height:44px}
+}
 .health-marketplace-heading:has(.health-notice-actions){display:flex;align-items:center;gap:7px}
 .health-notice-actions{display:flex;align-items:center;gap:2px}
 .health-notice-trigger{

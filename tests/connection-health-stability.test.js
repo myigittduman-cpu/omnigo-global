@@ -12,11 +12,30 @@ test('sağlıklı aktarım kartları geçici çalışma metni yerine son kesin s
 
 const orderCell=item=>healthResult({company:{id:1,name:'Örnek mağaza'},checkedAt:'2026-11-22T00:00:00Z',items:[{companyId:1,channel:'n11',storeName:'Örnek',active:true,status:'ready',...item}]}).match(/<tbody>[\s\S]*?<td>([\s\S]*?)<\/td>/)?.[1];
 
+test('Fiesta API erişim uyarısı yalnızca seçili kanallardaki hata hücrelerini değiştirir',()=>{
+ const row=(channel,companyName='FIESTA ANKASTRE',error='Ürün sorgusu yanıtı: 401')=>healthResult({
+  company:{id:1,name:companyName},checkedAt:'2026-12-08T00:00:00Z',items:[{
+   companyId:1,companyName,channel,active:true,status:'error',catalogRead:{error,attempts:4},updateResult:'error',
+   services:{questions:{status:'error'},requests:{status:'ready'},payouts:{status:'manual'}}
+  }]
+ }).match(/<tbody>[\s\S]*?<\/tbody>/)?.[0];
+ for(const channel of ['idefix','PTT AVM']){
+  const pending=row(channel);
+  assert.equal((pending.match(/class="health-neutral">API Bekleniyor<\/span>/g)||[]).length,4);
+  assert.match(pending,/is-healthy">✓/);
+  assert.match(pending,/>Manuel<\/span>/);
+  assert.doesNotMatch(row(channel,'VİZYONA'),/API Bekleniyor/);
+  assert.doesNotMatch(row(channel,'FİESTA ANKASTRE',null),/API Bekleniyor/);
+ }
+ assert.doesNotMatch(row('Pazarama'),/API Bekleniyor/);
+});
+
 test('siparişsiz dönem tabloda yalnız tikle görünür, durum açıklaması erişilebilir kalır',()=>{
  const cell=orderCell({reconciliation:{directCheck:true,state:'empty'}});
  assert.match(cell,/title="[^"]*Taranan dönemde sipariş yok"/);
  assert.match(cell,/aria-label="[^"]*Taranan dönemde sipariş yok"/);
- assert.match(cell,/class="health-result is-healthy">✓<\/span>$/);
+ assert.match(cell,/data-health-matrix-cell="n11:orders"[^>]+>[\s\S]*?class="health-result is-healthy">✓<\/span><\/button>/);
+ assert.match(cell,/<template>[\s\S]*?Sonraki deneme/);
 });
 
 test('pazaryeri kartı sipariş ve stok ilerlemesini gerçek sayfa bilgisiyle ayrı gösterir',()=>{
