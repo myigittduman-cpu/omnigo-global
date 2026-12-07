@@ -30,9 +30,14 @@ final class FrequentOrderAdapter implements FixedCadenceReadAdapter
         // Do not make the new-order path wait for a long historical scan or its return pages.
         $historyDue=$this->history instanceof FinancialRefreshBatch?$this->history->dueAt($state):(int)($recent['historyNextAt']??0);
         if($historyDue<=time()&&$deadline-time()>=15){
-            $historyStarted=$requestStarted;$historyDelay=900;$historyBackoff=false;
+            $historyStarted=$requestStarted;$historyDelay=900;$historyBackoff=false;$rateLimit=null;
             try{$this->history->syncReadOnly($company,$deadline);$historyDelay=$this->history->nextDelay();}
-            catch(\Throwable $error){if($error instanceof SyncFailure&&in_array($error->httpStatus,[401,403,429],true))throw $error;$historyDelay=max(300,$error instanceof SyncFailure?$error->retryAfter:0);$historyBackoff=true;}
+            catch(\Throwable $error){
+                if($error instanceof SyncFailure&&in_array($error->httpStatus,[401,403],true))throw $error;
+                $historyDelay=max(300,$error instanceof SyncFailure?$error->retryAfter:0);
+                $historyBackoff=true;
+                if($error instanceof SyncFailure&&$error->httpStatus===429)$rateLimit=$error;
+            }
             $this->db->transaction(function()use($company,$historyDelay,$historyStarted,$historyBackoff){
                 $this->db->one('SELECT id FROM companies WHERE id=?'.$this->db->lock(),[$company]);
                 $row=$this->db->one('SELECT id,payload FROM records WHERE company_id=? AND kind=?',[$company,'sync_'.$this->provider]);$state=json_decode($row['payload'],true,64,JSON_THROW_ON_ERROR);
@@ -41,6 +46,8 @@ final class FrequentOrderAdapter implements FixedCadenceReadAdapter
                 $state['recentOrders']['historyBackoff']=$historyBackoff;
                 $this->db->run('UPDATE records SET payload=?,version=version+1,updated=? WHERE id=?',[json_encode($state,JSON_THROW_ON_ERROR),gmdate('c'),$row['id']]);
             });
+            // Preserve the provider's shared Retry-After after recording the separate history backoff.
+            if($rateLimit!==null)throw $rateLimit;
         }
     }
 }

@@ -38,5 +38,23 @@ try{
  (new FrequentOrderAdapter($db,$vault,'n11',$deliveries,$batch,$slowReader))->syncReadOnly(1,time()+40);
  $s=json_decode($db->one("SELECT payload FROM records WHERE kind='sync_n11'")['payload'],true)['recentOrders'];
  check($s['historyNextAt']===$s['nextRequestAt'],'Yavaş sipariş yanıtı finans taramasını bir sonraki dakikaya atlatmaz');
+ $record=$db->one("SELECT id,payload FROM records WHERE kind='sync_n11'");
+ $state=json_decode($record['payload'],true);
+ $state['recentOrders']['nextRequestAt']=0;$state['recentOrders']['historyNextAt']=0;
+ $db->run('UPDATE records SET payload=? WHERE id=?',[json_encode($state),$record['id']]);
+ $rate=false;
+ $limitedHistory=new class implements \Omnigo\ScheduledReadAdapter {
+     public int $calls=0;
+     public function nextDelay():int{return 60;}
+     public function syncReadOnly(int $company,int $deadline):void{$this->calls++;throw new SyncFailure(429,480);}
+ };
+ $limitedBatch=new \Omnigo\FinancialRefreshBatch($db,'n11',$limitedHistory);
+ $limitedAdapter=new FrequentOrderAdapter($db,$vault,'n11',$deliveries,$limitedBatch,$reader);
+ try{$limitedAdapter->syncReadOnly(1,time()+40);throw new RuntimeException('Finans hız sınırı kayboldu');}
+ catch(SyncFailure $e){check($e->httpStatus===429&&$e->retryAfter===480,'Finans hız sınırı ortak kuyruğa iletilir');}
+ $recent=json_decode($db->one("SELECT payload FROM records WHERE kind='sync_n11'")['payload'],true)['recentOrders'];
+ check(!empty($recent['historyBackoff'])&&$recent['historyNextAt']>=time()+475,'Finans taraması ayrı bekleme süresini kaydeder');
+ $reset();$callsBefore=$calls;$limitedAdapter->syncReadOnly(1,time()+40);
+ check($calls===$callsBefore+1&&$limitedHistory->calls===1,'Sonraki sipariş kontrolü bekleyen finans taramasını tekrar çağırmaz');
  echo "Hızlı sipariş: atomik üç menü, erken yayın, şirket sınırı, ayrıntılar, tekrarsızlık, finans geçişi, bölünen paketler, hız sınırı, Retry-After, ortak çevrim saati ve işçi ayrımı geçti.\n";
 }finally{unlink($path);}
