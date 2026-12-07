@@ -202,7 +202,11 @@ function loginScreen(setup=false,error='',sessionUser=null){
   if(loginUpdates)updateGate=attachLoginUpdates(form,loginUpdates);
  }
  form.onsubmit=async e=>{
-  e.preventDefault();const submit=form.querySelector('[type=submit]');submit.disabled=true;
+  e.preventDefault();const submit=form.querySelector('[type=submit]');
+  if(submit.disabled)return;
+  const originalLabel=submit.innerHTML,errorMessage=form.querySelector('.form-error');
+  submit.disabled=true;submit.setAttribute('aria-busy','true');submit.textContent=i18nT('Giriş yapılıyor…');
+  errorMessage.textContent='';
   try{
    await updateGate?.beforeLogin();
    const data=Object.fromEntries(new FormData(form));
@@ -218,14 +222,14 @@ function loginScreen(setup=false,error='',sessionUser=null){
     }catch(error){if(error.status===401)accountLogin.expireSession();throw error;}
    }else{
     data.keepSession=Boolean(form.elements.keepSession?.checked);delete data.rememberEmail;
-    result=await api('/login','POST',data);
+    result=await api('/login','POST',data,{signal:AbortSignal.timeout(20000)});
     if(result.mfaRequired)result=await completeAdminMfa(result);
    }
    setCsrf(result.csrf);
    state.user=result.user;
    saveLoginPreferences(form);const saved=await commitRememberedLogin(form,accountLogin,result.user);if(saved===false&&form.elements.rememberEmail?.checked)toast(i18nT('Giriş bilgileriniz cihaz kasasına kaydedilemedi. Bir sonraki girişte şifrenizi yeniden yazmanız gerekebilir.'));state.demo=result.demo??state.demo;await initialize();
-  }catch(error){form.querySelector('.form-error').textContent=error.message;}
-  finally{submit.disabled=false;}
+  }catch(error){errorMessage.textContent=error.name==='TimeoutError'?i18nT('Giriş isteği zaman aşımına uğradı. Yeniden deneyin.'):error.message;}
+  finally{submit.disabled=false;submit.removeAttribute('aria-busy');submit.innerHTML=originalLabel;}
  };
  form.dataset.loginBound='true';window.dispatchEvent(new Event('omnigo-login-bound'));void markStartupReady();
 }
