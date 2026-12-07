@@ -62,8 +62,9 @@ export function bindNotifications(root,state,render){
   const top=Math.min(headerBottom,height-bottom-120);
   panel.style.setProperty('--notification-top',`max(${top}px,calc(env(safe-area-inset-top) + 8px))`);
   panel.style.setProperty('--notification-bottom',`max(${bottom}px,env(safe-area-inset-bottom))`);
-  panel.style.setProperty('--notification-desktop-top',`${Math.max(12,headerBottom)}px`);
-  panel.style.setProperty('--notification-desktop-right',`${width-bell.getBoundingClientRect().right}px`);
+  const bellBounds=bell.getBoundingClientRect();
+  panel.style.setProperty('--notification-desktop-top',`${Math.max(12,bellBounds.bottom+12)}px`);
+  panel.style.setProperty('--notification-desktop-right',`${width-bellBounds.right}px`);
  };
  if(header){
   const observer=new ResizeObserver(positionPanel);
