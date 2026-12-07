@@ -67,4 +67,13 @@ try {
     $stocks=array_column($read->productDetail(1,$core)['items'][0]['marketplaceStocks'],'quantity','provider');
     $assert($stocks['idefix']===2,'Değişmiş kaynak barkodu eski kartın stoğunu güncellememeli.');
 }
+$teka=[
+    'id'=>'teka-number','sku'=>'FA113345678','barcode'=>'8421152163337',
+    'title'=>'TEKA Model 113345678 paslanmaz çelik evye', 'quantity'=>8,
+];
+$catalog->ingest(1,'n11',$teka);
+$catalog->ingest(1,'idefix',[...$teka,'sku'=>'8421152163337','model'=>'ANK TEKA 113345678']);
+$assert($alignment->run(1)['idefixModelMatches']===0,'Üretici kodu eklenirken tek pazaryeri yeterli olmamalı.');
+$catalog->ingest(1,'Trendyol',[...$teka,'title'=>'TEKA Model 113345678 inox tezgah evyesi']);
+$assert($alignment->run(1)['idefixModelMatches']===1,'İki pazaryerindeki aynı GTIN ve teyitli ürün adı, TEKA üretici kodunu doğrulamalı.');
 echo "Pazaryeri katalog eşleştirmesi doğrulandı.\n";
