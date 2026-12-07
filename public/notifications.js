@@ -56,13 +56,12 @@ export function bindNotifications(root,state,render){
  const positionPanel=()=>{
   if(panel.hidden||!header)return;
   const {clientHeight:height,clientWidth:width}=document.documentElement;
-  const headerBottom=header.getBoundingClientRect().bottom+8;
+  const bellBounds=bell.getBoundingClientRect();
   const navTop=mobileNav?.getBoundingClientRect().top;
   const bottom=navTop>0&&navTop<height?height-navTop+8:12;
-  const top=Math.min(headerBottom,height-bottom-120);
+  const top=Math.min(bellBounds.bottom+8,height-bottom-120);
   panel.style.setProperty('--notification-top',`max(${top}px,calc(env(safe-area-inset-top) + 8px))`);
   panel.style.setProperty('--notification-bottom',`max(${bottom}px,env(safe-area-inset-bottom))`);
-  const bellBounds=bell.getBoundingClientRect();
   panel.style.setProperty('--notification-desktop-top',`${Math.max(12,bellBounds.bottom+12)}px`);
   panel.style.setProperty('--notification-desktop-right',`${width-bellBounds.right}px`);
  };

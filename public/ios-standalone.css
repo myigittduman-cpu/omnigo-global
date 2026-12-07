@@ -21,7 +21,7 @@
    html:root .workspace .page-heading-actions{width:100%}
 
    html body #app .workspace .workspace-date-range {
-    display:grid!important;grid-template-columns:repeat(3,minmax(0,1fr)) 44px;gap:8px!important;
+    display:grid!important;grid-template-columns:repeat(3,minmax(0,1fr)) 48px;gap:8px!important;
    }
    html body #app .workspace .workspace-date-range>label:has(>input) {
     grid-column:span 2;max-inline-size:none;min-inline-size:0;
@@ -29,8 +29,8 @@
    html body #app .workspace .workspace-date-range>.document-output-actions:not([hidden]) {display:contents!important}
    html body #app .workspace .workspace-date-range>.btn {grid-column:3;grid-row:2}
    #app .workspace-date-range .document-download {grid-column:1;grid-row:2;min-width:0}
-   #app .workspace-date-range [data-table-page-output=print] {grid-column:2;grid-row:2}
-   #app .workspace-date-range [data-table-page-output=share] {grid-column:4;grid-row:2}
+   html body #app .workspace .workspace-date-range>.document-output-actions>[data-table-page-output=print] {grid-column:2;grid-row:2}
+   html body #app .workspace .workspace-date-range>.document-output-actions>[data-table-page-output=share] {grid-column:4;grid-row:2}
    #app .workspace-date-range [data-table-page-output=share]>span {display:none}
    html body #app .workspace .workspace-date-range :is(.document-download-trigger,[data-table-page-output=print],[data-table-page-output=share]) {
     inline-size:100%!important;min-inline-size:0;justify-content:center;padding-inline:4px!important;
@@ -39,6 +39,16 @@
    html body #app .workspace .workspace-date-range:not(:has(>.document-output-actions))>.btn {grid-column:1/-1}
    #app .workspace-date-range .document-download-trigger {gap:4px}
    #app .workspace-date-range .document-download-trigger svg {inline-size:13px!important;block-size:13px!important}
+   html body #app .workspace .workspace-date-range>.document-output-actions>.btn {min-block-size:44px!important}
+   html body #app .workspace .workspace-date-range [data-table-page-output=share] svg {
+    inline-size:22px!important;block-size:22px!important;
+   }
+
+   html body #app .workspace-top-layout .workspace-directory-header>.topbar>.workspace-company-signature {display:none}
+   html body #app .workspace-top-layout .workspace-directory-header>.topbar>.workspace-web-chat-slot {
+    justify-content:flex-end;align-self:flex-end;
+   }
+   #app .workspace-web-chat-slot>.portal-chat {min-inline-size:0}
 
    html body #app .workspace .main:has(.health-overview)>.document-output-actions {
     justify-content:space-between!important;flex-wrap:nowrap!important;inline-size:100%;margin-inline:0!important;gap:6px;
@@ -56,7 +66,7 @@
     inset-inline:max(12px,env(safe-area-inset-left)) max(12px,env(safe-area-inset-right));
     top:var(--notification-top,max(76px,env(safe-area-inset-top)));
     bottom:var(--notification-bottom,max(12px,env(safe-area-inset-bottom)));
-    width:auto;height:max-content;max-height:none;
+    width:auto;height:max-content;max-height:none;z-index:1020;
     max-block-size:calc(100dvh - var(--notification-top,76px) - var(--notification-bottom,12px));
     overflow-y:auto;overscroll-behavior:contain;
    }
