@@ -112,9 +112,10 @@ final class InventoryCatalogueAlignment
         }
         foreach($this->db->all('SELECT product_key FROM inventory_shared_stock WHERE company_id=? AND (manual_quantity IS NOT NULL OR adjustment<>0)',[$company]) as $row)
             $locked[$row['product_key']]['owned']=true;
-        foreach(['inventory_commands'=>"state='pending'",'marketplace_listing_transfers'=>'done=0','marketplace_stock_requests'=>"state NOT IN ('succeeded','failed')"] as $table=>$where){
-            if(!IntegrationImportSchema::tableAvailable($this->db,$table,'product_key'))continue;
-            foreach($this->db->all("SELECT DISTINCT product_key FROM $table WHERE company_id=? AND $where",[$company]) as $row)
+        foreach(['inventory_commands'=>['product_key',"state='pending'"],'marketplace_listing_transfers'=>['card_key','done=0'],
+            'marketplace_stock_requests'=>['product_key',"state NOT IN ('succeeded','failed')"]] as $table=>[$column,$where]){
+            if(!IntegrationImportSchema::tableAvailable($this->db,$table,$column))continue;
+            foreach($this->db->all("SELECT DISTINCT $column AS product_key FROM $table WHERE company_id=? AND $where",[$company]) as $row)
                 $locked[$row['product_key']]['blocked']=true;
         }
         foreach(['members','orderMembers'] as $map)foreach($profile[InventoryLiveSkuIdentity::POLICY][$map]??[] as $target)

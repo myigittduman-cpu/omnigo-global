@@ -55,8 +55,10 @@ final class InventoryCatalog
             $resolved=$sku!=='';
             $identity=InventoryLiveSkuIdentity::load($this->db,$company);
             $aliasBarcode=$barcode;
-            if($aliasBarcode===''&&$old&&$old['sku']===$sku)$aliasBarcode=$evidence['barcode']??'';
+            if($aliasBarcode===''&&$old&&$old['sku']===$sku)$aliasBarcode=$evidence['alignedCatalogueBarcode']??$evidence['barcode']??'';
             $aligned=$resolved?$identity->alignedCatalogueKey($sku,$aliasBarcode):null;
+            if($aligned===null)unset($evidence['alignedCatalogueBarcode']);
+            else $evidence['alignedCatalogueBarcode']=$aliasBarcode;
             $key=$resolved?($aligned??$identity->key($sku)):InventoryLiveSkuIdentity::pendingKey($provider,$source);
             $evidence['sourceTitle']=$listing['title'];
             if($provider==='Hepsiburada'){

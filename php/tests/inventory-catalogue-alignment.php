@@ -1,11 +1,12 @@
 <?php
 declare(strict_types=1);
 require dirname(__DIR__).'/bootstrap.php';
-use Omnigo\{Database,InventoryCatalogueAlignment,InventoryCatalog,InventoryLiveSkuIdentity,InventoryProgress,InventoryRead,InventorySchema};
+use Omnigo\{Database,InventoryCatalogueAlignment,InventoryCatalog,InventoryLiveSkuIdentity,InventoryProgress,InventoryRead,InventorySchema,MarketplaceListingTransfers};
 
 $db=new Database(['dsn'=>'sqlite::memory:']);
 $db->pdo->exec(file_get_contents(__DIR__.'/schema.sqlite.sql'));
 InventorySchema::install($db);
+MarketplaceListingTransfers::install($db);
 $db->run("INSERT INTO companies VALUES(1,'Fiesta'),(2,'Başka mağaza')");
 $catalog=new InventoryCatalog($db);
 $offer=static fn($id,$sku,$quantity,$title='Orijinal ürün modeli 113340000')=>[
@@ -31,6 +32,10 @@ $assert($read->productDetail(2,$alternate)['items'][0]['key']===$alternate,'Baş
 $assert($catalog->ingest(1,'idefix',$offer('if-1','8434778029512',2))===$main,'Sonraki aktarım ayrı kart açmamalı.');
 $stocks=array_column($read->productDetail(1,$main)['items'][0]['marketplaceStocks'],'quantity','provider');
 $assert($stocks===['Hepsiburada'=>4,'idefix'=>2],'Her kanalın miktarı kendi ilanından gelmeli.');
+$noBarcode=$offer('if-1','8434778029512',2);
+unset($noBarcode['barcode']);
+$assert($catalog->ingest(1,'idefix',$noBarcode)===$main&&$catalog->ingest(1,'idefix',$noBarcode)===$main,
+    'Aynı doğrulanmış ilan kimliği sonraki okumada barkod dönmediğinde bölünmemeli.');
 $assert(InventoryLiveSkuIdentity::load($db,1)->resolveOrder(['sku'=>'8434778029512','provider'=>'idefix'])===$main,'Yeni sipariş kanal kodundan ortak karta bağlanmalı.');
 $assert($alignment->run(1)['mergedCards']===0,'Tekrar çalıştırma aynı kartı değiştirmemeli.');
 echo "Pazaryeri katalog eşleştirmesi doğrulandı.\n";
