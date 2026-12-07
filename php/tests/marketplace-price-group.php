@@ -86,5 +86,25 @@ $stepAmazon();
 if($amazonGateway->posts!==2||$q->results(2,'amazon-price-delayed-01')[0]['state']!=='succeeded'){
     throw new RuntimeException('Amazon iki fiyatı eşitleyince işlem ikinci yazma olmadan doğrulanmalı.');
 }
+$amazonListing=static fn()=> $db->one('SELECT observed_at,evidence FROM inventory_listings WHERE company_id=2 AND listing_key=?',[$amazon['listingKey']]);
+$verified=$amazonListing();
+$evidence=json_decode($verified['evidence'],true,32,JSON_THROW_ON_ERROR);
+if($evidence['offerPriceCents']!==575000||$evidence['saleActive']!==true||$verified['observed_at']!==gmdate('c',$now-3100)){
+    throw new RuntimeException('Doğrulanmış fiyat diğer ilan verileri ve katalog tarihi korunarak hemen görünmeli.');
+}
+$restore=$q->add(2,['productKey'=>$amazon['productKey'],'requestId'=>'amazon-price-restore-02','confirmed'=>true,'priceCents'=>574900],$f->actor);
+if(count($restore)!==1)throw new RuntimeException('Güncel ilan fiyatından eski değere geri dönülebilmeli.');
+$stepAmazon();
+$amazonGateway->published=574900;
+$future=gmdate('c',time()+10);
+$db->run('UPDATE inventory_listings SET observed_at=?,evidence=? WHERE company_id=2 AND listing_key=?',[
+    $future,json_encode([...$evidence,'offerPriceCents'=>575100],JSON_THROW_ON_ERROR),$amazon['listingKey'],
+]);
+$stepAmazon();
+$newer=$amazonListing();
+if($q->results(2,'amazon-price-restore-02')[0]['state']!=='succeeded'||$newer['observed_at']!==$future
+    ||json_decode($newer['evidence'],true,32,JSON_THROW_ON_ERROR)['offerPriceCents']!==575100){
+    throw new RuntimeException('Daha yeni katalog gözlemi bir fiyat doğrulaması tarafından ezilmemeli.');
+}
 
 echo "Amazon katalog kapsamı, kayıtlı fiyat geri dönüşü ve yayınlanan fiyat doğrulaması geçti.\n";

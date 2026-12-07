@@ -13,6 +13,7 @@ final class MarketplacePriceWorker
         if(!$j)return false;
         $c=(int)$j['company_id'];$checking=$j['state']==='checking';$attempt=(int)$j['attempts']+1;
         $state=$j['state'];$msg=null;$receipt=$j['receipt'];$delay=min(180,10*2**min($attempt,4));
+        $readStarted=null;
         $waiting=match($j['provider']){
             'pazarama'=>time()-(int)$j['created']<14400,
             'ciceksepeti'=>time()-(int)$j['created']<16200,
@@ -34,6 +35,7 @@ final class MarketplacePriceWorker
                 $this->db->run("UPDATE marketplace_price_jobs SET state='failed',attempts=?,message=? WHERE company_id=? AND request_id=? AND listing_key=?",[$attempt,'Pazaryeri fiyat güncellemesini reddetti.',$c,$j['request_id'],$j['listing_key']]);
                 return true;
             }
+            $readStarted=time();
             $listing=$status==='pending'?null:MarketplaceStockJob::read($gateway,$config,$j['sku'],$j['remote_id'],$deadline);
             $matches=$listing!==null&&($j['provider']==='hepsiburada'?HepsiburadaStockIdentity::matchesRead($j,$listing):in_array($j['remote_id'],$listing['remoteIds'],true));
             if($listing!==null&&(!$matches||$listing['merchantSku']!==$j['sku']||($listing['saleActive']!==true&&!($j['provider']==='koctas'&&($listing['writeEligible']??false)===true))||!is_int($listing['salePriceCents']??null)))throw new \DomainException('İlanın gönderim uygunluğu ve satış fiyatı doğrulanamadı.');
@@ -59,7 +61,30 @@ final class MarketplacePriceWorker
             else $state=$checking?($waiting?'checking':'uncertain'):'failed';
             $msg='Pazaryeri yanıtı doğrulanamadı.';
         }catch(\Throwable $e){$state=$checking?'uncertain':'failed';$msg=$e instanceof \DomainException?$e->getMessage():'Fiyat işlemi tamamlanamadı.';}
-        $this->db->run('UPDATE marketplace_price_jobs SET state=?,due=?,attempts=?,receipt=?,message=? WHERE company_id=? AND request_id=? AND listing_key=?',[$state,time()+$delay,$attempt,$receipt,$msg,$c,$j['request_id'],$j['listing_key']]);
+        $save=function()use($j,$state,$delay,$attempt,$receipt,$msg,$c):void {
+            $this->db->run('UPDATE marketplace_price_jobs SET state=?,due=?,attempts=?,receipt=?,message=? WHERE company_id=? AND request_id=? AND listing_key=?',[$state,time()+$delay,$attempt,$receipt,$msg,$c,$j['request_id'],$j['listing_key']]);
+        };
+        if($state==='succeeded'&&$readStarted!==null){
+            TransactionRetry::run($this->db,function()use($save,$j,$readStarted){
+                $save();
+                $this->saveVerifiedPrice($j,$readStarted);
+            });
+        }else $save();
         return true;
+    }
+
+    private function saveVerifiedPrice(array $job,int $readStarted):void
+    {
+        $args=[(int)$job['company_id'],MarketplaceStockJob::CHANNELS[$job['provider']],$job['product_key'],$job['listing_key'],$job['sku']];
+        $scope='company_id=? AND provider=? AND product_key=? AND listing_key=? AND sku=?';
+        $row=$this->db->one('SELECT listing_key,remote_id,sku,evidence,observed_at FROM inventory_listings WHERE '.$scope.$this->db->lock(),$args);
+        if(!$row||strtotime($row['observed_at'])>=$readStarted)return;
+        $destination=$job['provider']==='hepsiburada'?HepsiburadaStockIdentity::catalogSku($row):$row['remote_id'];
+        if($destination!==$job['remote_id'])return;
+        $evidence=json_decode($row['evidence'],true);
+        if(!is_array($evidence))return;
+        // Keep the other offer fields and catalogue freshness as originally observed.
+        $evidence['offerPriceCents']=(int)$job['price'];
+        $this->db->run('UPDATE inventory_listings SET evidence=? WHERE '.$scope,[json_encode($evidence,JSON_THROW_ON_ERROR),...$args]);
     }
 }
