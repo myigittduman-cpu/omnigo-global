@@ -56,7 +56,7 @@ export function bindInventory(app,state){
   if(!model.admin||!current()||model.busy||productDialog?.open)return;
   const item=model.data?.items.find(row=>row.key===target.dataset.productOpen);if(!item)return;
   const draft=priceForm();if(draft?.canLeaveInlineEdit?.()===false)return;draft?.closeInlineEdit?.();
-  productDialog=openProductWorkspace(item,{company:token.company,current,stockCard:stockCards,initialTab:stockCards?'information':'prices',onClose:changed=>{productDialog=null;if(changed&&current())void refresh({quiet:true});}});
+  productDialog=openProductWorkspace(item,{company:token.company,current,stockCard:stockCards,provider:model.provider,initialTab:stockCards?(model.provider?'listings':'information'):'prices',onClose:changed=>{productDialog=null;if(changed&&current())void refresh({quiet:true});}});
  }
  root.addEventListener('dblclick',event=>{if(event.target.closest('button,a,input,select,textarea,[contenteditable="true"]'))return;const target=event.target.closest('[data-product-open]');if(target){event.preventDefault();openProduct(target);}});
  root.addEventListener('keydown',event=>{if(event.repeat||event.isComposing||!['Enter',' '].includes(event.key))return;const target=event.target.closest('strong[data-product-open]');if(target){event.preventDefault();openProduct(target);}});

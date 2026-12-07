@@ -13,7 +13,7 @@ import {mountProductPurchaseField} from './product-price-fields.js';
 import {mountInventoryProductConfiguration} from './inventory-product-configuration.js';
 import {mountStockCategoryAssignment} from './stock-category-editor.js';
 
-export function openProductWorkspace(item,{company,current,onClose=()=>{},initialTab='prices',stockCard=false}){
+export function openProductWorkspace(item,{company,current,onClose=()=>{},initialTab='prices',stockCard=false,provider=''}){
  const tabs=stockCard?stockCardWorkspaceTabs:productWorkspaceTabs;
  const first=Object.hasOwn(tabs,initialTab)?initialTab:'prices';
  const dialog=openManagementScreen({},'Ürün kartı',productWorkspaceShell(item,{tabs,initialTab:first}),{className:'inventory-dialog listing-transfer-dialog product-workspace-dialog'});
@@ -94,8 +94,15 @@ export function openProductWorkspace(item,{company,current,onClose=()=>{},initia
    const response=await api('/inventory/product?'+new URLSearchParams({company,productKey:item.cardKey??item.key}),'GET',undefined,{signal:controller.signal});
    if(!alive())return;
    data=response;views.get('information').innerHTML=productInformation(data);
-   if(stockCard){
-    if(data.capabilities.viewMarketplaceStocks)views.get('listings').innerHTML=stockCardListings(data.item.marketplaceStocks||[],data.item.relatedMarketplaceStocks||[]);
+   if(stockCard&&data.capabilities.viewMarketplaceStocks){
+    const listings=views.get('listings');
+    listings.innerHTML=stockCardListings(data.item.marketplaceStocks||[],data.item.relatedMarketplaceStocks||[],provider,data.item.removed);
+    const filter=listings.querySelector('[data-card-listings-provider]');
+    filter?.addEventListener('change',()=>{
+     for(const row of listings.querySelectorAll('[data-card-listing-provider]')){
+      row.hidden=filter.value!==''&&row.dataset.cardListingProvider!==filter.value;
+     }
+    });
    }
    for(const button of buttons){
     const key=button.dataset.productTab;

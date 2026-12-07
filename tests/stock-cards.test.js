@@ -64,6 +64,15 @@ test('Stok kartı Genel sekmesinde açılır ve kayıtlı ilan durumlarını gö
  const listings=stockCardListings([{provider:'n11',sku:'P1',saleActive:false}]);
  assert.match(listings,/P1/);
  assert.match(listings,/Satışa kapalı/);
+ const filtered=stockCardListings([
+  {provider:'n11',sku:'P1',quantity:5,health:'current'},
+  {provider:'idefix',sku:'P2',quantity:0,health:'current'},
+  {provider:'idefix',sku:'ESKİ',quantity:9,health:'current',catalogPresent:false}
+ ],[],'idefix');
+ assert.match(filtered,/<option value="idefix" selected>/);
+ assert.match(filtered,/data-card-listing-provider="n11" hidden/);
+ assert.match(filtered,/data-card-listing-provider="idefix"\s*><th[\s\S]*?<td>P2<\/td><td>0<\/td>/);
+ assert.doesNotMatch(filtered,/ESKİ/);
 });
 
 test('Mağaza kategorisi yolu, durumu, düzenleme ve filtre işlemleri gösterilir',()=>{

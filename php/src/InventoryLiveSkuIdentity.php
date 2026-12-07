@@ -40,6 +40,22 @@ final class InventoryLiveSkuIdentity
         return (new InventorySkuIdentity($this->db))->catalogKey($this->company,$sku)??$hash;
     }
 
+    public function alignedCatalogueKey(string $sku,string $barcode):?string
+    {
+        $barcode=InventoryProductMatch::barcode($barcode);
+        if($barcode==='')return null;
+        $primary=InventoryStockCard::productKeySql($this->db,'p',includeOrderMatches:false);
+        $cards=$this->db->all("SELECT p.sku,p.barcode,$primary card_key FROM inventory_products p
+            WHERE p.company_id=? AND UPPER(TRIM(p.sku))=? AND p.product_key<>$primary",
+            [$this->company,self::normalize($sku)]);
+        $keys=[];
+        foreach($cards as $card){
+            if(self::normalize($card['sku'])===self::normalize($sku)&&InventoryProductMatch::barcode($card['barcode'])===$barcode)
+                $keys[$card['card_key']]=true;
+        }
+        return count($keys)===1?array_key_first($keys):null;
+    }
+
     public static function pendingKey(string $provider,string $source):string
     {
         return hash('sha256','pending-stock-code:'.$provider.':'.$source);
@@ -67,6 +83,15 @@ final class InventoryLiveSkuIdentity
         $sku=trim($line['sellerStockCode']??$line['sku']);
         if($sku==='')throw new \DomainException('Siparişin stok kodu doğrulanamadı.');
         $key=$this->key($sku);
-        return $this->db->one('SELECT product_key FROM inventory_products WHERE company_id=? AND product_key=?',[$this->company,$key])?$key:null;
+        if(!$this->db->one('SELECT product_key FROM inventory_products WHERE company_id=? AND product_key=?',[$this->company,$key])){
+            $keys=[];
+            foreach($this->db->all("SELECT product_key,sku FROM inventory_listings WHERE company_id=? AND provider=?
+                AND UPPER(TRIM(sku))=? AND remote_id NOT LIKE 'order-sku:%'",
+                [$this->company,$line['provider'],self::normalize($sku)]) as $offer){
+                if(self::normalize($offer['sku'])===self::normalize($sku))$keys[$offer['product_key']]=true;
+            }
+            return count($keys)===1?array_key_first($keys):null;
+        }
+        return InventoryStockCard::primaryKey($this->db,$this->company,$key);
     }
 }

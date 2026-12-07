@@ -20,8 +20,11 @@ final class InventoryRead
         if($fileCenter&&FileCenterSchema::available($this->db,FileCenterSchema::HIDDEN_PRODUCTS)){
             $where.=' AND NOT EXISTS (SELECT 1 FROM file_center_hidden_products h WHERE h.company_id=p.company_id AND '.InventoryStockCard::productKeySql($this->db,'h').'=p.product_key)';
         }
-        [$providerSql,$providerParams]=InventoryMarketplaceFilter::where($this->db,$company,$provider,$filter);
-        $where.=' AND '.$providerSql;array_push($params,...$providerParams);
+        [$listingWhere,$listingParams]=InventoryMarketplaceFilter::listingWhere($this->db,$company,$provider,$filter);
+        if($listingParams){
+            $where.=' AND EXISTS (SELECT 1 FROM inventory_listings ml WHERE '.$listingWhere.')';
+            array_push($params,...$listingParams);
+        }
         if($stockCategories){
             $markers=implode(',',array_fill(0,count($stockCategories),'?'));
             $where.=" AND EXISTS (SELECT 1 FROM inventory_category_cards c WHERE c.company_id=p.company_id AND c.product_key=p.product_key AND c.category_key IN ($markers))";
@@ -54,15 +57,20 @@ final class InventoryRead
             $term='%'.str_replace(['!','%','_'],['!!','!%','!_'],trim($search)).'%';
             array_push($params,$term,$term,$term,$term,$term);
         }
+        $providerListings=null;
+        if($listingParams){
+            // Count source offers independently of the number of unique cards.
+            $providerListings=(int)$this->db->one('SELECT SUM((SELECT COUNT(*) FROM inventory_listings ml WHERE '.$listingWhere.')) n'.$from.' WHERE '.$where,[...$listingParams,...$params])['n'];
+        }
         $total=(int)$this->db->one('SELECT COUNT(*) n'.$from.' WHERE '.$where,$params)['n'];
         $page=min($page,max(0,(int)ceil($total/$pageSize)-1));
         $rows=$this->db->all('SELECT p.*'.$from.' WHERE '.$where.' ORDER BY '.InventorySort::order($sort,$positions).' LIMIT '.$pageSize.' OFFSET '.($page*$pageSize),$params);
-        return compact('rows','filter','category','categories','total','page','pageSize','settings','skuIdentity','brands');
+        return compact('rows','filter','category','categories','total','page','pageSize','settings','skuIdentity','brands','providerListings');
     }
     public function listing(int $company,string $search='',int $page=0,string $filter='stocked',string $provider='',int $pageSize=10,string $category='',string $sort='stable',?array $visibility=null,array $stockCategories=[]): array
     {
         ['rows'=>$rows,'filter'=>$filter,'category'=>$category,'categories'=>$categories,'total'=>$total,'page'=>$page,
-            'pageSize'=>$pageSize,'settings'=>$settings,'skuIdentity'=>$skuIdentity]
+            'pageSize'=>$pageSize,'settings'=>$settings,'skuIdentity'=>$skuIdentity,'providerListings'=>$providerListings]
             =$this->productPage($company,$search,$page,$filter,$provider,$pageSize,$category,$sort,stockCategories:$stockCategories);
         $items=$this->items($company,$rows,$settings,$filter,$visibility);
         $initialImport=(new InventoryInitialImport($this->db))->status($company);
@@ -71,7 +79,7 @@ final class InventoryRead
             'lastSuccess'=>$c['last_success'],'error'=>$c['error']],$this->db->all('SELECT provider,last_success,error FROM inventory_catalog_jobs WHERE company_id=? ORDER BY provider',[$company]));
         $providers=[...InventoryCatalogPage::SUPPORTED,...array_intersect(array_keys(DirectMarketplaceTransfers::LABELS),array_column($catalogs,'provider'))];
         return ['filter'=>$filter,'category'=>$category,'categories'=>$categories,'settings'=>$settings,'initialImport'=>$initialImport,'metadata'=>InventoryMetadataQueue::status($this->db,$company),'progress'=>(new InventoryProgress($this->db))->status($company),'providers'=>array_map(fn($p)=>InventoryCatalogPage::LABELS[$p],$providers),'pendingProducts'=>(new InventoryProductState($this->db))->pending($company),'catalogs'=>$catalogs,'items'=>$items,'total'=>$total,'page'=>$page,'pageSize'=>$pageSize,'imagesEnabled'=>true,'sync'=>['enabled'=>(bool)($job['enabled']??false),'lastSuccess'=>$job['last_success']??null,'error'=>$job['error']??null],'issues'=>(int)$this->db->one('SELECT COUNT(*) n FROM inventory_issues WHERE company_id=?',[$company])['n'],
-            'skuOnly'=>true,'pendingSkuListings'=>$skuIdentity->pendingListings()];
+            'skuOnly'=>true,'pendingSkuListings'=>$skuIdentity->pendingListings(),'providerListings'=>$providerListings];
     }
 
     /** Kesin mağaza/ürün okumasında mevcut liste görünümü ve stok hesabı korunur. */
@@ -97,7 +105,7 @@ final class InventoryRead
             $stats=$statistics->forKeys($company,$keys,$visibility);
             $storeSales=$statistics->storeSalesForKeys($company,$keys,$visibility['returns']??true);
         }
-        $marketplaceStocks=(new InventorySourceStock($this->db))->forKeys($company,$keys,$offerPrices);
+        $marketplaceStocks=(new InventorySourceStock($this->db))->forKeys($company,$keys,$offerPrices,includeCataloguePresence:true);
         $availability=(new InventoryMarketplaceAvailability($this->db))->forProducts($company,$rows,$marketplaceStocks,$stats);
         $sharedStocks=$settings['mode']==='horoz'?(new InventorySharedStock($this->db))->forKeys($company,$keys):[];
         $prices=(new InventoryPurchasePrices($this->db))->forKeys($company,$keys);

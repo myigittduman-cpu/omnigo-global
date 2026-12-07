@@ -17,6 +17,12 @@ final class InventoryMarketplaceFilter
 
     public static function where(Database $db,int $company,string $provider,string $filter): array
     {
+        [$where,$params]=self::listingWhere($db,$company,$provider,$filter);
+        return $params?["EXISTS (SELECT 1 FROM inventory_listings ml WHERE $where)",$params]:['1=1',[]];
+    }
+
+    public static function listingWhere(Database $db,int $company,string $provider,string $filter):array
+    {
         $label=self::label($provider);
         if($label==='')return ['1=1',[]];
 
@@ -37,7 +43,7 @@ final class InventoryMarketplaceFilter
                 ?" AND ml.source_quantity>0 AND JSON_EXTRACT(ml.evidence,'$.saleActive')=1"
                 :" AND ml.source_quantity=0";
         }
-        return ["EXISTS (SELECT 1 FROM inventory_listings ml WHERE $where)",$params];
+        return [$where,$params];
     }
 
     public static function verifiedPassStart(Database $db,int $company,string $provider):?int

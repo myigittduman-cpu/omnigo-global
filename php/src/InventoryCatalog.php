@@ -53,7 +53,11 @@ final class InventoryCatalog
             $evidence['sellerSkuCaptured']=true;
             $barcode=self::validGtin(trim($listing['barcode']??''))?trim($listing['barcode']):'';
             $resolved=$sku!=='';
-            $key=$resolved?InventoryLiveSkuIdentity::load($this->db,$company)->key($sku):InventoryLiveSkuIdentity::pendingKey($provider,$source);
+            $identity=InventoryLiveSkuIdentity::load($this->db,$company);
+            $aliasBarcode=$barcode;
+            if($aliasBarcode===''&&$old&&$old['sku']===$sku)$aliasBarcode=$evidence['barcode']??'';
+            $aligned=$resolved?$identity->alignedCatalogueKey($sku,$aliasBarcode):null;
+            $key=$resolved?($aligned??$identity->key($sku)):InventoryLiveSkuIdentity::pendingKey($provider,$source);
             $evidence['sourceTitle']=$listing['title'];
             if($provider==='Hepsiburada'){
                 $sourceId=$listing['sourceCatalogId']??'';
@@ -64,7 +68,7 @@ final class InventoryCatalog
             $evidence['skuConfirmed']=(int)$resolved;
             unset($evidence['barcodeConfirmed']);
             if($onlyNew&&(new InventoryVisibility($this->db))->removed($company,$key))return null;
-            if($resolved&&(!$preserveProduct||!$this->db->one('SELECT product_key FROM inventory_products WHERE company_id=? AND product_key=?',[$company,$key])))
+            if($resolved&&$aligned===null&&(!$preserveProduct||!$this->db->one('SELECT product_key FROM inventory_products WHERE company_id=? AND product_key=?',[$company,$key])))
                 $this->saveProduct($company,$key,$listing['title'],$sku,$barcode,$now,strict:false,verifiedSku:true);
             // Keep daily maximum: a later zero must not erase a positive observation on the same day.
             if($quantity!==null){

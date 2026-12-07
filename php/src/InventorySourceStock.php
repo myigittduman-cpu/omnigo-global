@@ -6,12 +6,17 @@ namespace Omnigo;
 final class InventorySourceStock
 {
     public function __construct(private Database $db){}
-    public function forKeys(int $company,array $keys,bool $includeOfferPrice=false,?array $onlyListings=null):array
+    public function forKeys(int $company,array $keys,bool $includeOfferPrice=false,?array $onlyListings=null,bool $includeCataloguePresence=false):array
     {
         if(!$keys)return [];
         $in=implode(',',array_fill(0,count($keys),'?'));$params=[$company,...$keys];$result=[];
         $jobs=[];foreach($this->db->all('SELECT provider,last_success,error FROM inventory_catalog_jobs WHERE company_id=?',[$company]) as $job)$jobs[InventoryCatalogPage::LABELS[$job['provider']]??$job['provider']]=$job;
         $rows=$this->db->all("SELECT l.product_key,l.provider,l.listing_key,l.remote_id,l.sku,l.source_quantity,l.observed_at,l.evidence,p.title FROM inventory_listings l LEFT JOIN inventory_products p ON p.company_id=l.company_id AND p.product_key=l.product_key WHERE l.company_id=? AND l.remote_id NOT LIKE 'order-sku:%' AND l.product_key IN (".$in.')',$params);
+        $cutoffs=[];
+        if($includeCataloguePresence)foreach(array_unique(array_column($rows,'provider')) as $label){
+            $code=array_search($label,InventoryCatalogPage::LABELS,true);
+            if($code!==false)$cutoffs[$label]=InventoryMarketplaceFilter::verifiedPassStart($this->db,$company,$code);
+        }
         foreach($rows as $row){
             $id=$row['provider'].':'.$row['listing_key'];
             if($onlyListings!==null&&!isset($onlyListings[$id]))continue;
@@ -21,6 +26,7 @@ final class InventorySourceStock
             $evidence=json_decode($row['evidence'],true)?:[];
             $sale=$evidence['saleActive']??null;
             $result[$row['product_key']][$id]=['provider'=>$row['provider'],'sku'=>$row['sku'],'quantity'=>$row['source_quantity']===null?null:(int)$row['source_quantity'],'observedAt'=>$row['observed_at'],'health'=>$health,'saleActive'=>$sale===1?true:($sale===0?false:null)];
+            if(isset($cutoffs[$row['provider']]))$result[$row['product_key']][$id]['catalogPresent']=strtotime($row['observed_at'])>=$cutoffs[$row['provider']];
             if(($evidence['saleState']??null)==='depleted')$result[$row['product_key']][$id]['saleState']='depleted';
             $panel=$evidence['panelObservation']??null;
             if(is_array($panel)&&isset($panel['label'],$panel['observedAt'])){

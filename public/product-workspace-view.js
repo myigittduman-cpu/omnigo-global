@@ -14,11 +14,13 @@ export function productWorkspaceShell(item,{tabs=productWorkspaceTabs,initialTab
  <nav class="product-workspace-tabs" role="tablist" aria-label="Ürün kartı bölümleri">${Object.entries(tabs).map(([key,label])=>`<button type="button" class="btn" role="tab" id="product-tab-${key}" data-product-tab="${key}" aria-controls="product-panel-${key}" aria-selected="${key===initialTab}" tabindex="${key===initialTab?0:-1}" ${key===initialTab?'':'disabled'}>${label}</button>`).join('')}</nav>
  <div class="product-workspace-panels">${Object.keys(tabs).map(key=>`<section id="product-panel-${key}" data-product-panel="${key}" role="tabpanel" aria-labelledby="product-tab-${key}" ${key===initialTab?'':'hidden'}>${loadingState('Ürün bilgileri yükleniyor…')}</section>`).join('')}</div>`;
 }
-export function stockCardListings(stocks,relatedStocks=[]){
- const listings=[...stocks,...relatedStocks.map(stock=>({...stock,differentSku:true}))];
- return `<div class="product-workspace-table" tabindex="0" aria-label="Pazaryeri ilanları tablosu"><table class="corporate-table">
+export function stockCardListings(stocks,relatedStocks=[],selectedProvider='',includeHistorical=false){
+ const listings=[...stocks.filter(stock=>includeHistorical||stock.catalogPresent!==false),...relatedStocks.map(stock=>({...stock,differentSku:true}))];
+ const providers=[...new Set(listings.map(stock=>stock.provider))].sort((a,b)=>a.localeCompare(b,'tr'));
+ const provider=providers.includes(selectedProvider)?selectedProvider:'';
+ return `${providers.length?`<div class="inventory-toolbar"><label class="inventory-filter">Pazaryeri<select data-card-listings-provider><option value="">Tüm pazaryerleri</option>${providers.map(name=>`<option value="${esc(name)}" ${name===provider?'selected':''}>${esc(name)}</option>`).join('')}</select></label></div>`:''}<div class="product-workspace-table" tabindex="0" aria-label="Pazaryeri ilanları tablosu"><table class="corporate-table">
   <thead><tr><th scope="col">Pazaryeri</th><th scope="col">İlan stok kodu</th><th scope="col">Stok</th><th scope="col">Satış durumu</th><th scope="col">Son kontrol</th></tr></thead>
-  <tbody>${listings.map(stock=>`<tr><th scope="row">${platform(stock.provider)}</th><td>${esc(stock.sku||'—')}${stock.differentSku?'<small>Aynı barkod · Farklı ilan kodu</small>':''}</td><td>${marketplaceStockQuantity(stock)}</td><td>${marketplaceStockSaleLabel(stock)}</td><td>${esc(date(stock.observedAt))}</td></tr>`).join('')||'<tr><td colspan="5">Bu ürüne bağlı pazaryeri ilanı bulunmuyor.</td></tr>'}</tbody>
+  <tbody>${listings.map(stock=>`<tr data-card-listing-provider="${esc(stock.provider)}" ${provider&&stock.provider!==provider?'hidden':''}><th scope="row">${platform(stock.provider)}</th><td>${esc(stock.sku||'—')}${stock.differentSku?'<small>Aynı barkod · Farklı ilan kodu</small>':''}</td><td>${marketplaceStockQuantity(stock)}</td><td>${marketplaceStockSaleLabel(stock)}</td><td>${esc(date(stock.observedAt))}</td></tr>`).join('')||'<tr><td colspan="5">Bu ürüne bağlı pazaryeri ilanı bulunmuyor.</td></tr>'}</tbody>
  </table></div>`;
 }
 export function productInformation(data){

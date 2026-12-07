@@ -45,6 +45,8 @@ $db->run("UPDATE inventory_listings SET source_quantity=0 WHERE company_id=1 AND
 $catalog->ingest(1,'n11',['id'=>'N2','sku'=>'SKU002','title'=>'Aynı ürün','quantity'=>9,'saleActive'=>true]);
 $catalog->ingest(1,'Hepsiburada',['id'=>'ID3-secondary','sku'=>'SKU003','title'=>'İkinci ilan','quantity'=>2,'saleActive'=>true]);
 verify($read->productPage(1,filter:'all',provider:'hepsiburada')['total']===30,'Tam katalogda bulunmayan kart sayılmaz ve iki ilan aynı kartı çoğaltmaz.');
+verify($read->listing(1,filter:'all',provider:'hepsiburada')['providerListings']===31,'Aynı kartın iki güncel ilanı ilan toplamında ayrı sayılır.');
+verify($read->productDetail(1,Omnigo\InventoryLiveSkuIdentity::skuKey('SKU001'))['items'][0]['marketplaceStocks'][0]['catalogPresent']===false,'Eski ilan geçmiş için tutulur ve güncel katalogdan ayrılır.');
 verify($read->productPage(1,filter:'stocked',provider:'hepsiburada')['total']===29,'n11 stoğu sıfır stoklu Hepsiburada kartını listeye sokmaz.');
 verify($read->productPage(1,filter:'depleted',provider:'hepsiburada')['total']===1,'Tükenen stok seçili pazaryerinden alınır.');
 verify($read->productPage(1,'SKU001',filter:'all')['total']===1,'Eski ilan geçmişi genel katalogdan silinmez.');
