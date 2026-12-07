@@ -63,8 +63,8 @@ final class InventoryMarketplaceFilter
     private static function verifiedEmptyStart(Database $db,int $company,string $provider):int
     {
         if(!in_array($provider,['koctas','mediamarkt'],true))return 0;
-        $row=$db->one('SELECT updated FROM records WHERE company_id=? AND kind=? ORDER BY id DESC LIMIT 1',
-            [$company,'inventory_verified_empty_'.$provider]);
-        return $row?(int)strtotime($row['updated']):0;
+        $path='$.'.InventoryLiveSkuIdentity::POLICY.'.emptyCatalogues.'.$provider.'.observedAt';
+        $row=$db->one('SELECT JSON_EXTRACT(payload,?) checked_at FROM company_profiles WHERE company_id=?',[$path,$company]);
+        return (int)($row['checked_at']??0);
     }
 }
