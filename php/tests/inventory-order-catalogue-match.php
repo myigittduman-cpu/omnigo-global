@@ -74,7 +74,12 @@ $display=$match->relatedStocks(1,['product_key'=>$differentCurrent,'barcode'=>$d
 check(count($display)===1&&$display[0]['provider']==='idefix'&&$display[0]['sku']===$differentCode,'Farklı İdefix kodu güncel kartta bilgi amaçlı gösterilmeli.');
 check((new Omnigo\InventorySourceStock($db))->forKeys(1,[$differentCurrent])[$differentCurrent][0]['quantity']===12,'Farklı pazaryerinin adedi kartın temel stoklarına eklenmemeli.');
 $fix=$offer('FI-005',$differentCode,0);
-$catalog->ingest(1,'idefix',[...$fix,'id'=>$differentCode]);
+$db->run("UPDATE inventory_listings SET observed_at=? WHERE company_id=1 AND provider='idefix' AND sku=?",
+    [gmdate('c',time()-300),$differentCode]);
+$catalog->ingest(1,'idefix',[...$fix,'id'=>'new-'.$differentCode]);
+InventoryProgress::recordVerifiedPass($db,1,'idefix',time()-10,time());
+check((bool)$db->one("SELECT 1 FROM inventory_listings WHERE company_id=1 AND provider='idefix' AND sku=?",[$differentCode]),
+    'Eski uzak ilan geçmişte korunmalı.');
 $db->transaction(fn()=>InventoryProgress::recordVerifiedPass($db,1,'hepsiburada',time()-3,time()));
 check($read->productDetail(1,$otherMarketOld)['items'][0]['sku']==='FI-005','İkinci pazaryerindeki kod eşitlenince sonraki kontrol eski sipariş kaydını kaldırmalı.');
 check((int)$db->one('SELECT COUNT(*) n FROM order_notifications')['n']===2,'Sonradan doğrulanan eşleşme de tek bildirim üretmeli.');

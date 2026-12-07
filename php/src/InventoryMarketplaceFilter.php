@@ -15,12 +15,41 @@ final class InventoryMarketplaceFilter
         throw new \InvalidArgumentException('Pazaryeri seçimini kontrol edin.');
     }
 
-    public static function where(string $provider): array
+    public static function where(Database $db,int $company,string $provider,string $filter): array
     {
         $label=self::label($provider);
-        if ($label==='') return ['1=1',[]];
-        return ["EXISTS (SELECT 1 FROM inventory_listings ml
-            WHERE ml.company_id=p.company_id AND ml.provider=? AND ml.remote_id NOT LIKE 'order-sku:%'
-            AND ml.product_key=p.product_key)",[$label]];
+        if($label==='')return ['1=1',[]];
+
+        $code=array_search($label,InventoryCatalogPage::LABELS,true);
+        $where="ml.company_id=p.company_id AND ml.provider=? AND ml.remote_id NOT LIKE 'order-sku:%' AND ml.product_key=p.product_key";
+        $params=[$label];
+        $pass=$filter==='removed'?null:self::verifiedPassStart($db,$company,$code);
+        if($pass!==null){
+            $where.=' AND ml.observed_at>=?';
+            $params[]=gmdate('Y-m-d\TH:i:s',$pass);
+        }
+        if(in_array($filter,['stocked','depleted'],true)){
+            $cutoff=gmdate('Y-m-d\TH:i:s',time()-1800);
+            $where.=" AND ml.observed_at>=? AND EXISTS (SELECT 1 FROM inventory_catalog_jobs cj
+                WHERE cj.company_id=ml.company_id AND cj.provider=? AND cj.last_success>=? AND COALESCE(cj.error,'')='')";
+            array_push($params,$cutoff,$code,$cutoff);
+            $where.=$filter==='stocked'
+                ?" AND ml.source_quantity>0 AND JSON_EXTRACT(ml.evidence,'$.saleActive')=1"
+                :" AND ml.source_quantity=0";
+        }
+        return ["EXISTS (SELECT 1 FROM inventory_listings ml WHERE $where)",$params];
+    }
+
+    public static function verifiedPassStart(Database $db,int $company,string $provider):?int
+    {
+        $row=$db->one('SELECT started_at,completed_at FROM inventory_catalog_verified_passes WHERE company_id=? AND provider=?',[$company,$provider]);
+        $start=(int)($row['started_at']??0);
+        if($start<=0||(int)$row['completed_at']<$start)return null;
+        // A completed empty response need not confirm that previously known offers vanished.
+        $label=InventoryCatalogPage::LABELS[$provider];
+        $seen=$db->one("SELECT 1 FROM inventory_listings WHERE company_id=? AND provider=?
+            AND remote_id NOT LIKE 'order-sku:%' AND observed_at>=? LIMIT 1",
+            [$company,$label,gmdate('Y-m-d\TH:i:s',$start)]);
+        return $seen?$start:null;
     }
 }

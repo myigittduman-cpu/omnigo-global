@@ -14,12 +14,13 @@ final class InventoryRead
         $where='p.company_id=? AND '.InventoryStockCard::primaryProductSql($this->db);
         $where.=$filter==='legacy'?" AND TRIM(p.sku)=''":" AND TRIM(p.sku)<>''";
         $settings=(new InventorySettings($this->db))->preferences($company);
-        [$filterSql,$filterParams]=InventoryProductFilter::where($company,$filter,$settings['mode']);
+        $visibilityFilter=trim($provider)!==''&&in_array($filter,['stocked','depleted'],true)?'all':$filter;
+        [$filterSql,$filterParams]=InventoryProductFilter::where($company,$visibilityFilter,$settings['mode']);
         $where.=' AND '.$filterSql;array_push($params,...$filterParams);
         if($fileCenter&&FileCenterSchema::available($this->db,FileCenterSchema::HIDDEN_PRODUCTS)){
             $where.=' AND NOT EXISTS (SELECT 1 FROM file_center_hidden_products h WHERE h.company_id=p.company_id AND '.InventoryStockCard::productKeySql($this->db,'h').'=p.product_key)';
         }
-        [$providerSql,$providerParams]=InventoryMarketplaceFilter::where($provider);
+        [$providerSql,$providerParams]=InventoryMarketplaceFilter::where($this->db,$company,$provider,$filter);
         $where.=' AND '.$providerSql;array_push($params,...$providerParams);
         if($stockCategories){
             $markers=implode(',',array_fill(0,count($stockCategories),'?'));

@@ -38,4 +38,16 @@ verify($searched['total']===1&&$searched['page']===0&&$searched['items'][0]['sku
 verify(count($read->listing(1,'',0,'stocked','',1000)['items'])===10,'Desteklenmeyen sayfa boyutu sınırlanır.');
 verify($read->listing(2)['total']===1&&$read->listing(2)['items'][0]['title']==='Başka müşteri ürünü','Müşteri kayıtları ayrı tutulur.');
 verify($read->listing(1,'bulunmayan')['total']===0&&$read->listing(1,'bulunmayan')['page']===0,'Boş sonuç güvenli sayfada.');
+$cutoff=time()-120;
+InventoryProgress::recordVerifiedPass($db,1,'hepsiburada',$cutoff,time());
+$db->run("UPDATE inventory_listings SET observed_at=? WHERE company_id=1 AND provider='Hepsiburada' AND sku='SKU001'",[gmdate('c',$cutoff-60)]);
+$db->run("UPDATE inventory_listings SET source_quantity=0 WHERE company_id=1 AND provider='Hepsiburada' AND sku='SKU002'");
+$catalog->ingest(1,'n11',['id'=>'N2','sku'=>'SKU002','title'=>'Aynı ürün','quantity'=>9,'saleActive'=>true]);
+$catalog->ingest(1,'Hepsiburada',['id'=>'ID3-secondary','sku'=>'SKU003','title'=>'İkinci ilan','quantity'=>2,'saleActive'=>true]);
+verify($read->productPage(1,filter:'all',provider:'hepsiburada')['total']===30,'Tam katalogda bulunmayan kart sayılmaz ve iki ilan aynı kartı çoğaltmaz.');
+verify($read->productPage(1,filter:'stocked',provider:'hepsiburada')['total']===29,'n11 stoğu sıfır stoklu Hepsiburada kartını listeye sokmaz.');
+verify($read->productPage(1,filter:'depleted',provider:'hepsiburada')['total']===1,'Tükenen stok seçili pazaryerinden alınır.');
+verify($read->productPage(1,'SKU001',filter:'all')['total']===1,'Eski ilan geçmişi genel katalogdan silinmez.');
+InventoryProgress::recordVerifiedPass($db,1,'hepsiburada',time()+10,time()+20);
+verify($read->productPage(1,filter:'all',provider:'hepsiburada')['total']===31,'Doğrulanamayan boş geçiş eski kataloğu gizlemez.');
 echo "inventory pagination: $checks checks passed\n";

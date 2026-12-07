@@ -40,6 +40,6 @@ verify($read->listing(1,'',0,'all','pttavm')['total']===2,'Birden fazla kaynakta
 $db->run("UPDATE inventory_listings SET remote_id='order-sku:PTT1' WHERE company_id=1 AND remote_id='PTT1'");
 verify($read->listing(1,'',0,'all','pttavm')['total']===1,'Yalnız sipariş kaynaklı geçici eşleşme katalog ürünü sayılmaz.');
 $before=$db->one('SELECT COUNT(*) n FROM inventory_products')['n'];
-try{InventoryMarketplaceFilter::where("' OR 1=1");throw new RuntimeException('Geçersiz filtre kabul edildi.');}catch(InvalidArgumentException){$checks++;}
+try{InventoryMarketplaceFilter::where($db,1,"' OR 1=1",'all');throw new RuntimeException('Geçersiz filtre kabul edildi.');}catch(InvalidArgumentException){$checks++;}
 verify($db->one('SELECT COUNT(*) n FROM inventory_products')['n']===$before,'Salt okunur filtre ürünleri değiştirmez.');
 echo "$checks ilk aktarım ve pazaryeri filtre kontrolü geçti.\n";

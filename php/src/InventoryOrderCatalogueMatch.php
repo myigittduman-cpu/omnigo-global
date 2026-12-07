@@ -107,13 +107,20 @@ final class InventoryOrderCatalogueMatch
             $directBarcode="JSON_UNQUOTE($directBarcode)";
             $metadataBarcode="JSON_UNQUOTE($metadataBarcode)";
         }
-        return $this->db->all("SELECT p.product_key,p.sku,p.title,p.barcode,l.sku listing_sku,l.provider,l.listing_key,l.evidence,l.observed_at,l.source_quantity,
+        $offers=$this->db->all("SELECT p.product_key,p.sku,p.title,p.barcode,l.sku listing_sku,l.provider,l.listing_key,l.evidence,l.observed_at,l.source_quantity,
                 CASE WHEN $primary AND NOT EXISTS (SELECT 1 FROM inventory_removed_products r
                     WHERE r.company_id=p.company_id AND r.product_key=p.product_key) THEN 1 ELSE 0 END visible_card
             FROM inventory_listings l LEFT JOIN inventory_products p ON p.company_id=l.company_id AND p.product_key=l.product_key
             WHERE l.company_id=? AND l.remote_id NOT LIKE 'order-sku:%'
             AND (p.barcode=? OR $directBarcode=? OR $metadataBarcode=?)",
             [$company,$barcode,$barcode,$barcode]);
+        $cutoffs=[];
+        foreach(array_unique(array_column($offers,'provider')) as $provider){
+            $code=array_search($provider,InventoryCatalogPage::LABELS,true);
+            if($code!==false)$cutoffs[$provider]=InventoryMarketplaceFilter::verifiedPassStart($this->db,$company,$code);
+        }
+        return array_filter($offers,static fn(array $offer):bool=>
+            strtotime($offer['observed_at'])>=($cutoffs[$offer['provider']]??0));
     }
 
     private function target(int $company,string $barcode,int $observedSince):?array
