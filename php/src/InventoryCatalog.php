@@ -51,12 +51,16 @@ final class InventoryCatalog
             $evidence=$old?json_decode($old['evidence'],true,32,JSON_THROW_ON_ERROR):['observations'=>[],'periods'=>[]];
             $sku=trim($listing['sku']??'');
             $evidence['sellerSkuCaptured']=true;
-            $barcode=self::validGtin(trim($listing['barcode']??''))?trim($listing['barcode']):'';
+            $sourceBarcode=InventoryBarcodeIdentity::barcode($listing['barcode']??null);
+            $barcode=self::validGtin($sourceBarcode)?$sourceBarcode:'';
             $resolved=$sku!=='';
             $identity=InventoryLiveSkuIdentity::load($this->db,$company);
             $aliasBarcode=$barcode;
             if($aliasBarcode===''&&$old&&$old['sku']===$sku)$aliasBarcode=$evidence['alignedCatalogueBarcode']??$evidence['barcode']??'';
             $aligned=$resolved?$identity->alignedCatalogueKey($sku,$aliasBarcode):null;
+            if($resolved&&$provider==='idefix'){
+                $aligned=$identity->alignedIdefixOffer($source,$sku,(string)($listing['model']??''),$sourceBarcode)??$aligned;
+            }
             if($aligned===null)unset($evidence['alignedCatalogueBarcode']);
             else $evidence['alignedCatalogueBarcode']=$aliasBarcode;
             $key=$resolved?($aligned??$identity->key($sku)):InventoryLiveSkuIdentity::pendingKey($provider,$source);
@@ -85,6 +89,8 @@ final class InventoryCatalog
             if(isset($listing['invoiceModel']))$evidence['invoiceModel']=$listing['invoiceModel'];
             $evidence['model']=$listing['model']??'';
             $evidence['barcode']=$barcode;
+            if($sourceBarcode==='')unset($evidence['sourceBarcode']);
+            else $evidence['sourceBarcode']=$sourceBarcode;
             $evidence['brand']=$listing['brand']??'';
             $evidence['imageCandidates']=array_values(array_filter(array_slice(($listing['imageCandidates']??[])?:($evidence['imageCandidates']??[]),0,5),[InventoryImageCandidates::class,'valid']));
             if(is_string($listing['imageBrand']??null)&&trim($listing['imageBrand'])!=='')$evidence['imageBrand']=mb_substr($listing['imageBrand'],0,180);

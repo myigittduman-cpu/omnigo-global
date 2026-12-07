@@ -38,16 +38,22 @@ final class InventoryCatalogueAlignment
                 $gtin=InventoryProductMatch::barcode($card['barcode']);
                 if($gtin!==''&&isset($byCard[$key]))$groups[$gtin][]=$key;
             }
-            $aliases=$deferred=[];
+            $idefix=InventoryIdefixCatalogueAlignment::plans($cards,$byCard,$cuts,$protected);
+            $aliases=array_map(static fn(array $plan):string=>$plan['target'],$idefix);
+            $targets=array_fill_keys(array_values($aliases),true);
+            $deferred=[];
             foreach($groups as $gtin=>$keys){
+                $keys=array_values(array_filter($keys,static fn($key)=>!isset($idefix[$key])));
                 if(count($keys)<2)continue;
+                foreach($keys as $key)if(isset($targets[$key]))$protected[$key]['owned']=true;
                 $group=$this->group($keys,$cards,$byCard,$cuts,(string)$gtin,$protected);
                 if(!$group){$deferred[]=$gtin;continue;}
                 $aliases+=$group;
             }
             ksort($aliases);
-            $report=['mergedCards'=>count($aliases),'deferredGroups'=>count($deferred),
-                'planHash'=>hash('sha256',json_encode([$company,$aliases],JSON_THROW_ON_ERROR)),'matches'=>[]];
+            ksort($idefix);
+            $report=['mergedCards'=>count($aliases),'idefixModelMatches'=>count($idefix),'deferredGroups'=>count($deferred),
+                'planHash'=>hash('sha256',json_encode([$company,$aliases,$idefix],JSON_THROW_ON_ERROR)),'matches'=>[]];
             foreach($aliases as $source=>$target)$report['matches'][]=['from'=>$cards[$source]['sku'],'to'=>$cards[$target]['sku']];
             if(!$backup||!$aliases)return $report;
             $changed=array_fill_keys([...array_keys($aliases),...array_values($aliases)],true);
@@ -59,6 +65,13 @@ final class InventoryCatalogueAlignment
                 $this->db->run('UPDATE inventory_products SET version=version+1 WHERE company_id=? AND product_key IN (?,?)',[$company,$source,$target]);
             }
             $payload[InventoryLiveSkuIdentity::POLICY]['members']=$members+$aliases;
+            if($idefix){
+                $listingMembers=$payload[InventoryLiveSkuIdentity::POLICY]['idefixOffers']??[];
+                foreach($idefix as $plan){
+                    $listingMembers[$plan['listing']]=array_diff_key($plan,['listing'=>true]);
+                }
+                $payload[InventoryLiveSkuIdentity::POLICY]['idefixOffers']=$listingMembers;
+            }
             $json=json_encode($payload,JSON_UNESCAPED_UNICODE|JSON_THROW_ON_ERROR);
             if($profile)$this->db->run('UPDATE company_profiles SET payload=?,version=version+1 WHERE company_id=?',[$json,$company]);
             else $this->db->run('INSERT INTO company_profiles(company_id,payload) VALUES(?,?)',[$company,$json]);

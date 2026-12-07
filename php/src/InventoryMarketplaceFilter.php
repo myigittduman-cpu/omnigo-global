@@ -50,12 +50,21 @@ final class InventoryMarketplaceFilter
     {
         $row=$db->one('SELECT started_at,completed_at FROM inventory_catalog_verified_passes WHERE company_id=? AND provider=?',[$company,$provider]);
         $start=(int)($row['started_at']??0);
-        if($start<=0||(int)$row['completed_at']<$start)return null;
-        // A completed empty response need not confirm that previously known offers vanished.
+        $emptyProof=self::verifiedEmptyStart($db,$company,$provider);
+        if($start<=$emptyProof||$start<=0||(int)$row['completed_at']<$start)return $emptyProof?:null;
+        // Only a separate tenant-scoped export can corroborate a listing endpoint's empty response.
         $label=InventoryCatalogPage::LABELS[$provider];
         $seen=$db->one("SELECT 1 FROM inventory_listings WHERE company_id=? AND provider=?
             AND remote_id NOT LIKE 'order-sku:%' AND observed_at>=? LIMIT 1",
             [$company,$label,gmdate('Y-m-d\TH:i:s',$start)]);
-        return $seen?$start:null;
+        return $seen?$start:($emptyProof?:null);
+    }
+
+    private static function verifiedEmptyStart(Database $db,int $company,string $provider):int
+    {
+        if(!in_array($provider,['koctas','mediamarkt'],true))return 0;
+        $row=$db->one('SELECT updated FROM records WHERE company_id=? AND kind=? ORDER BY id DESC LIMIT 1',
+            [$company,'inventory_verified_empty_'.$provider]);
+        return $row?(int)strtotime($row['updated']):0;
     }
 }

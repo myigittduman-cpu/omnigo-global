@@ -56,6 +56,18 @@ final class InventoryLiveSkuIdentity
         return count($keys)===1?array_key_first($keys):null;
     }
 
+    public function alignedIdefixOffer(string $listing,string $sku,string $model,string $barcode):?string
+    {
+        $path='$.'.self::POLICY.'.idefixOffers."'.$listing.'"';
+        $row=$this->db->one('SELECT JSON_EXTRACT(payload,?) offer FROM company_profiles WHERE company_id=?',[$path,$this->company]);
+        $offer=json_decode($row['offer']??'null',true,32,JSON_THROW_ON_ERROR);
+        if(!is_array($offer)||$offer['sku']!==self::normalize($sku))return null;
+        if(($model!==''&&$offer['model']!==self::normalize($model))
+            ||($barcode!==''&&$offer['barcode']!==InventoryBarcodeIdentity::code($barcode)))
+            throw new \DomainException('Eşleştirilen idefix ilanının model veya barkod bilgisi değişti.');
+        return $offer['target'];
+    }
+
     public static function pendingKey(string $provider,string $source):string
     {
         return hash('sha256','pending-stock-code:'.$provider.':'.$source);

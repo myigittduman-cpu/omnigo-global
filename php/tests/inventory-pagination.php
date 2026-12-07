@@ -52,4 +52,15 @@ verify($read->productPage(1,filter:'depleted',provider:'hepsiburada')['total']==
 verify($read->productPage(1,'SKU001',filter:'all')['total']===1,'Eski ilan geçmişi genel katalogdan silinmez.');
 InventoryProgress::recordVerifiedPass($db,1,'hepsiburada',time()+10,time()+20);
 verify($read->productPage(1,filter:'all',provider:'hepsiburada')['total']===31,'Doğrulanamayan boş geçiş eski kataloğu gizlemez.');
+$catalog->ingest(1,'Koçtaş',['id'=>'koctas-legacy','sku'=>'SKU001','title'=>'Ürün 001','quantity'=>2,'saleActive'=>true]);
+$catalog->ingest(2,'Koçtaş',['id'=>'koctas-legacy','sku'=>'SKU001','title'=>'Başka müşteri ürünü','quantity'=>9,'saleActive'=>true]);
+$db->run("UPDATE inventory_listings SET observed_at=? WHERE company_id=1 AND provider='Koçtaş'",[gmdate('c',time()-120)]);
+InventoryProgress::recordVerifiedPass($db,1,'koctas',time()-10,time());
+verify($read->listing(1,filter:'all',provider:'koctas')['providerListings']===1,'Tek boş katalog cevabı eski ilanı gizlememeli.');
+$db->run("INSERT INTO records(company_id,kind,payload,updated) VALUES(1,'inventory_verified_empty_koctas','{}',?)",[gmdate('c',time()-10)]);
+verify($read->listing(1,filter:'all',provider:'koctas')['providerListings']===0,'Çapraz doğrulanmış boş katalog eski ilanı göstermemeli.');
+verify($read->listing(2,filter:'all',provider:'koctas')['providerListings']===1,'Boş katalog kararı yalnız seçili mağazaya uygulanmalı.');
+$card=$read->productDetail(1,Omnigo\InventoryLiveSkuIdentity::skuKey('SKU001'))['items'][0];
+verify(!in_array('Koçtaş',$card['listedOn'],true)&&in_array('Koçtaş',array_column($card['marketplaceStocks'],'provider'),true),
+    'Tarihsel ilan saklanmalı ve güncel pazaryeri logosu kaldırılmalı.');
 echo "inventory pagination: $checks checks passed\n";

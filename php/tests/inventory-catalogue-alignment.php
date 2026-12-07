@@ -38,4 +38,33 @@ $assert($catalog->ingest(1,'idefix',$noBarcode)===$main&&$catalog->ingest(1,'ide
     'Aynı doğrulanmış ilan kimliği sonraki okumada barkod dönmediğinde bölünmemeli.');
 $assert(InventoryLiveSkuIdentity::load($db,1)->resolveOrder(['sku'=>'8434778029512','provider'=>'idefix'])===$main,'Yeni sipariş kanal kodundan ortak karta bağlanmalı.');
 $assert($alignment->run(1)['mergedCards']===0,'Tekrar çalıştırma aynı kartı değiştirmemeli.');
+
+$core=$catalog->ingest(1,'n11',[
+    'id'=>'n11-model','sku'=>'MODEL-X-123','barcode'=>'SELLER-BARCODE-123',
+    'title'=>'Mutfak fırını model 123 siyah cam','quantity'=>9,
+]);
+$catalog->ingest(1,'Trendyol',[
+    'id'=>'ty-model','sku'=>'MODEL-X-123','barcode'=>'SELLER-BARCODE-123',
+    'title'=>'Siyah ankastre fırın model 123','quantity'=>6,
+]);
+$source=[
+    'id'=>'seller-barcode-123','sku'=>'IF-X-123','model'=>'MODEL-X-123','barcode'=>'SELLER-BARCODE-123',
+    'title'=>'60 cm siyah fırın model 123','quantity'=>2,
+];
+$different=$catalog->ingest(1,'idefix',[...$source,'barcode'=>'UNRELATED-456']);
+foreach(['n11','trendyol','idefix'] as $provider)InventoryProgress::recordVerifiedPass($db,1,$provider,time()-60,time());
+$assert($alignment->run(1)['idefixModelMatches']===0,'Tek başına idefix model kodu yeterli olmamalı.');
+$catalog->ingest(1,'idefix',$source);
+$assert($alignment->run(1)['idefixModelMatches']===1,'İki farklı kanalda aynı dahili barkod ve asıl stok kodu doğrulanmalı.');
+$result=$alignment->run(1,static function(array $snapshot){});
+$assert($result['idefixModelMatches']===1&&$read->productDetail(1,$different)['items'][0]['key']===$core,'Eski stok kartı ortak kartı açmalı.');
+$assert($catalog->ingest(1,'idefix',$source)===$core,'Sonraki okumada doğrulanmış kanal kodu korunmalı.');
+$assert(InventoryLiveSkuIdentity::load($db,1)->resolveOrder(['sku'=>'IF-X-123','provider'=>'idefix'])===$core,'Yeni sipariş aynı kartı bulmalı.');
+try {
+    $catalog->ingest(1,'idefix',[...$source,'barcode'=>'UNRELATED-456','quantity'=>99]);
+    throw new RuntimeException('Değişmiş barkod kabul edildi.');
+} catch(DomainException $error) {
+    $stocks=array_column($read->productDetail(1,$core)['items'][0]['marketplaceStocks'],'quantity','provider');
+    $assert($stocks['idefix']===2,'Değişmiş kaynak barkodu eski kartın stoğunu güncellememeli.');
+}
 echo "Pazaryeri katalog eşleştirmesi doğrulandı.\n";
