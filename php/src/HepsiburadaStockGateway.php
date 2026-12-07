@@ -3,7 +3,7 @@ declare(strict_types=1);
 namespace Omnigo;
 
 /** Stock and price use separate requests on the explicitly selected Hepsiburada environment. */
-final class HepsiburadaStockGateway implements MarketplaceStockGateway
+final class HepsiburadaStockGateway implements MarketplaceStockGateway, MarketplaceAsyncPriceGateway
 {
     public function __construct(private ?\Closure $transport=null,private HepsiburadaEnvironment $environment=HepsiburadaEnvironment::Production){}
     public function read(array $configuration,string $sku,int $deadline):array
@@ -34,8 +34,16 @@ final class HepsiburadaStockGateway implements MarketplaceStockGateway
     }
     public function status(array $configuration,string $receipt,int $deadline):string
     {
+        return $this->uploadStatus($configuration,$receipt,$deadline,'stock');
+    }
+    public function priceStatus(array $configuration,string $receipt,int $price,int $deadline):string
+    {
+        return $this->uploadStatus($configuration,$receipt,$deadline,'price');
+    }
+    private function uploadStatus(array $configuration,string $receipt,int $deadline,string $kind):string
+    {
         if(!preg_match('/^[a-zA-Z0-9-]{8,100}$/D',$receipt))throw new \DomainException('Pazaryeri takip kimliği geçersiz.');
-        $data=$this->request($configuration,'GET','/stock-uploads/id/'.rawurlencode($receipt),null,$deadline);
+        $data=$this->request($configuration,'GET','/'.$kind.'-uploads/id/'.rawurlencode($receipt),null,$deadline);
         $status=strtolower((string)($data['status']??$data['Status']??''));$errors=$data['errors']??$data['Errors']??null;
         if(!empty($errors)||$status==='failed')return 'failed';
         return match($status){'done'=>'done','ready','inprogress','pending','processing'=>'pending',default=>throw new MarketplaceStockFailure()};

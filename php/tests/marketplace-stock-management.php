@@ -64,6 +64,14 @@ $adapter=new HepsiburadaStockGateway(static function($method,$url,$body)use(&$ca
 $read=$adapter->read($configuration,'SKU-A',time()+20);$adapter->submit($configuration,$read,9,time()+20);
 verify(str_contains($calls[0][1],'merchantSkuList=SKU-A')&&str_starts_with($calls[1][1],'https://listing-external.hepsiburada.com/'),'Resmî canlı uç ve kesin SKU filtresi kullanılır.');
 verify(array_keys($calls[1][2][0])===['hepsiburadaSku','merchantSku','availableStock'],'Fiyat, kargo ve satış limiti gönderilmez.');
+$priceResponses=[['status'=>'Ready'],['status'=>'Done','errors'=>[['errorReason'=>'PriceLocked']]],['status'=>'Done']];
+$priceGateway=new HepsiburadaStockGateway(static function($method,$url,$body)use(&$priceResponses){
+    verify($method==='GET'&&str_ends_with($url,'/price-uploads/id/receipt-test-0001')&&$body===null,'Fiyat işi kendi sonuç uç noktasından salt okunur sorgulanır.');
+    return array_shift($priceResponses);
+});
+foreach(['pending','failed','done'] as $status){
+    verify($priceGateway->priceStatus($configuration,'receipt-test-0001',900,time()+20)===$status,'Fiyat işi kuyruk, satır hatası ve tamamlanma durumlarını ayırır.');
+}
 $duplicate=new HepsiburadaStockGateway(static fn()=>['listings'=>array_fill(0,2,['merchantSku'=>'SKU-A','hepsiburadaSku'=>'HBCVTEST1','availableStock'=>7])]);rejects(fn()=>$duplicate->read($configuration,'SKU-A',time()+20),'Belirsiz mükerrer kaynak ürüne gönderim yapılamaz.');
 [$db,$policy,$queue,$gateway,$worker,$actor,$input]=fixture();$queue->submit(2,$input,$actor);$gateway->quantity=6;$worker->tick(time()+30);
 $retry=$queue->retry(2,$input['requestId'],$actor);verify($retry['quantity']===9&&$retry['state']==='queued','Yeniden deneme aynı istenen adedi korur.');
