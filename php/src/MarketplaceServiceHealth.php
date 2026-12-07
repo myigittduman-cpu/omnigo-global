@@ -28,7 +28,10 @@ final class MarketplaceServiceHealth
                 ($state['phase']??null)==='syncing'||isset($state['scan']));
             $sources['questions']['lastProgressAt']=$state['lastPageAt']??null;
         }
-        if(isset(MarketplaceFinanceRead::JOBS[$provider])&&$configured&&$active){
+        $panel=$this->panelPayout($company,$provider,$configured,$active);
+        if($panel!==null){
+            $sources['payouts']=$panel;
+        }elseif(isset(MarketplaceFinanceRead::JOBS[$provider])&&$configured&&$active){
             $job=$jobs[MarketplaceFinanceRead::JOBS[$provider]]??null;
             $status=$this->status($job,MarketplaceFinanceRead::latest($this->db,$company,$provider),true,true,129600,false);
             if($status['status']==='ready'&&$provider==='idefix')$status['status']='probe';
@@ -52,6 +55,22 @@ final class MarketplaceServiceHealth
                 WHERE j.company_id=? AND t.provider='hepsiburada' AND j.kind='reply' AND j.state IN ('unknown','verifying')",[$company])['n'];
         }
         return $sources;
+    }
+
+    private function panelPayout(int $company,string $provider,bool $configured,bool $active): ?array
+    {
+        if(!$configured||!$active||!in_array($provider,['idefix','pttavm'],true))return null;
+        $store=new UpcomingPayoutStore($this->db);
+        if($store->pilot()!==$company)return null;
+        $published=$this->financeState($company,UpcomingPayoutAdapter::stateKey($provider))['published']??[];
+        $connection=$store->connection($company,$provider);
+        $checked=$published['checkedAt']??null;
+        $now=time();
+        if(!$connection||($published['connection']??null)!==$connection||!is_int($checked)||$checked>$now||$checked<=0)return null;
+        $fresh=$now-$checked<=2*UpcomingPayoutAdapter::REFRESH_INTERVAL;
+        return ['status'=>$fresh?'probe':'stale','lastSuccessAt'=>gmdate(DATE_ATOM,$checked),'nextRunAt'=>null,
+            'attempts'=>0,'count'=>count($published['days']??[]),
+            'message'=>'Satıcı panelindeki tahmini ödeme tarihleri ve tutarları okunuyor. Banka tahsilatı ayrıca doğrulanır.'];
     }
 
     private function requests(int $company,string $provider,array $sync,array $jobs,bool $configured,bool $active):array

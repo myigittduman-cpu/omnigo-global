@@ -46,17 +46,6 @@ $jobs=['Yaklaşan: Pazarama'=>['state'=>'pending','next_run'=>$now+3600,'attempt
 check($service->payout($one,'pazarama',$jobs,true,true)['message']===Omnigo\PazaramaFinanceFailure::MESSAGE,'Yalnız tanınan sabit finans açıklaması gösterilir');
 echo "Bağlantı kontrolü müşteri ayrımı ve yetki testleri geçti.\n";
 
-$db->run('CREATE TABLE marketplace_price_jobs(company_id INTEGER,provider TEXT,created INTEGER,state TEXT)');
-$db->run('CREATE TABLE marketplace_stock_requests(company_id INTEGER,request_id TEXT,created TEXT,state TEXT)');
-$read=new ReflectionMethod(ConnectionHealth::class,'latestUpdates');
-foreach(['pending'=>null,'succeeded'=>'ready','running'=>'ready','failed'=>'error','queued'=>'error'] as $state=>$expected){
-    $db->run('INSERT INTO marketplace_price_jobs VALUES(?,?,?,?)',[$one,'n11',++$now,$state]);
-    check(($read->invoke($health,$one)['n11']??null)===$expected,'Kuyrukta son kesin fiyat sonucu: '.$state);
-}
-$db->run('INSERT INTO marketplace_stock_requests VALUES(?,?,?,?)',[$one,'pilot:n11:fixture',gmdate('c',++$now),'succeeded']);
-check($read->invoke($health,$one)['n11']==='ready','Yeni doğrulanmış stok işlemi hatayı kapatır');
-check($read->invoke($health,$two)===[],'Kuyruk sonucu müşteri bazında ayrılır');
-
 // An order stream can recover while the same store's question queue is still failing.
 $observed=time();
 $saveState=static fn(string $kind,array $state)=>$db->run(

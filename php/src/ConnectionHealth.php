@@ -8,31 +8,41 @@ final class ConnectionHealth
     private function latestUpdates(int $company): array
     {
         $latest=[];
-        $record=static function(string $provider,int $created,string $state) use (&$latest):void {
-            $previous=$latest[$provider]['created']??-1;
+        $record=static function(string $provider,string $operation,int $created,string $state) use (&$latest):void {
+            $previous=$latest[$provider][$operation]['created']??-1;
             if($created<$previous)return;
-            if($created>$previous)$latest[$provider]=['created'=>$created,'states'=>[]];
-            $latest[$provider]['states'][]=$state;
+            if($created>$previous)$latest[$provider][$operation]=['created'=>$created,'states'=>[]];
+            $latest[$provider][$operation]['states'][]=$state;
         };
-        if(IntegrationImportSchema::tableAvailable($this->db,'marketplace_price_jobs','state')){
+        if(IntegrationImportSchema::tableAvailable($this->db,'marketplace_price_jobs','receipt')){
+            $terminal="(state IN ('failed','uncertain') OR (state='succeeded' AND NULLIF(receipt,'') IS NOT NULL))";
             $rows=$this->db->all("SELECT DISTINCT q.provider,q.created,q.state FROM marketplace_price_jobs q
-                JOIN (SELECT company_id,provider,MAX(created) AS created FROM marketplace_price_jobs WHERE company_id=? AND state IN ('succeeded','failed') GROUP BY company_id,provider) newest
-                ON newest.company_id=q.company_id AND newest.provider=q.provider AND newest.created=q.created WHERE q.state IN ('succeeded','failed')",[$company]);
-            foreach($rows as $row)$record($row['provider'],(int)$row['created'],$row['state']);
+                JOIN (SELECT company_id,provider,MAX(created) AS created FROM marketplace_price_jobs WHERE company_id=? AND $terminal GROUP BY company_id,provider) newest
+                ON newest.company_id=q.company_id AND newest.provider=q.provider AND newest.created=q.created WHERE $terminal",[$company]);
+            foreach($rows as $row)$record($row['provider'],'price',(int)$row['created'],$row['state']);
         }
-        if(IntegrationImportSchema::tableAvailable($this->db,'marketplace_stock_requests','state')){
+        if(IntegrationImportSchema::tableAvailable($this->db,'marketplace_stock_requests','receipt_id')){
+            $terminal="(state IN ('failed','uncertain') OR (state='succeeded' AND NULLIF(receipt_id,'') IS NOT NULL))";
             foreach(MarketplaceStockJob::CHANNELS as $provider=>$label){
                 $filter=$provider==='hepsiburada'?"(request_id LIKE ? OR request_id NOT LIKE 'pilot:%')":"request_id LIKE ?";
                 $args=[$company,'pilot:'.$provider.':%'];
-                $rows=$this->db->all("SELECT DISTINCT created,state FROM marketplace_stock_requests WHERE company_id=? AND state IN ('failed','succeeded') AND $filter
-                    AND created=(SELECT MAX(created) FROM marketplace_stock_requests WHERE company_id=? AND state IN ('failed','succeeded') AND $filter)",[...$args,...$args]);
-                foreach($rows as $row)$record($provider,strtotime($row['created']),$row['state']);
+                $rows=$this->db->all("SELECT DISTINCT created,state FROM marketplace_stock_requests WHERE company_id=? AND $terminal AND $filter
+                    AND created=(SELECT MAX(created) FROM marketplace_stock_requests WHERE company_id=? AND $terminal AND $filter)",[...$args,...$args]);
+                foreach($rows as $row)$record($provider,'stock',strtotime($row['created']),$row['state']);
             }
         }
         $result=[];
         foreach($latest as $provider=>$entry){
-            $states=array_unique($entry['states']);
-            $result[$provider]=in_array('failed',$states,true)?'error':($states===['succeeded']?'ready':'unverified');
+            $stock=array_values(array_unique($entry['stock']['states']??[]));
+            $price=array_values(array_unique($entry['price']['states']??[]));
+            $states=[...$stock,...$price];
+            $result[$provider]=match(true){
+                in_array('failed',$states,true),in_array('uncertain',$states,true)=>'error',
+                $stock===['succeeded']&&$price===['succeeded']=>'ready',
+                $stock===['succeeded']=>'stock_only',
+                $price===['succeeded']=>'price_only',
+                default=>'unverified',
+            };
         }
         return $result;
     }

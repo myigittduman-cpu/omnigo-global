@@ -60,8 +60,10 @@ function healthChart(items,checkedAt){
    if(key === 'updates'){
     const enabled=item.updatesEnabled!==false;
     failed=enabled && item.updateResult==='error';
-    symbol=!enabled?'Kullanılmıyor':failed?'✕':item.updateResult==='ready'?'✓':'Henüz doğrulanmadı';
-    hint=failed?'Son stok veya fiyat işlemi başarısız':symbol==='✓'?'Son stok veya fiyat işlemi doğrulandı':symbol;
+    symbol=!enabled?'Kullanılmıyor':failed?'✕':item.updateResult==='ready'?'✓':
+     item.updateResult==='stock_only'?'Stok doğrulandı · Fiyat bekleniyor':
+     item.updateResult==='price_only'?'Fiyat doğrulandı · Stok bekleniyor':'Henüz doğrulanmadı';
+    hint=failed?'Son stok veya fiyat gönderimi doğrulanamadı':symbol==='✓'?'Stok ve fiyat gönderimleri doğrulandı':symbol;
    }
    if(key==='catalog'&&item.direct)hint=item.services.catalog.error||hint;
    if(key==='catalog'&&!item.direct){
@@ -139,7 +141,7 @@ function marketplaceNotifications(item){
  }
  if(item.reconciliation?.state==='healthy')successes.push(['Sipariş mutabakatı',i18nT('Kayıtlar eşleşiyor'),item.reconciliation.checkedAt]);
  if(item.updateResult==='error'&&item.updatesEnabled!==false)warnings.push(['Stok ve fiyat güncelleme',i18nT('Son stok veya fiyat işlemi başarısız')]);
- if(item.updateResult==='ready'&&item.updatesEnabled!==false)successes.push(['Stok ve fiyat güncelleme',i18nT('Son stok veya fiyat işlemi doğrulandı')]);
+ if(item.updateResult==='ready'&&item.updatesEnabled!==false)successes.push(['Stok ve fiyat güncelleme',i18nT('Stok ve fiyat gönderimleri doğrulandı')]);
  const buttons=[
   {tone:'warning',symbol:'!',name:i18nT('Uyarılar'),items:warnings},
   {tone:'success',symbol:'✓',name:i18nT('Olumlu bildirimler'),items:successes},
