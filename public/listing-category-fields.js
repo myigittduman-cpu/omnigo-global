@@ -2,6 +2,7 @@ import {api} from './api.js';
 import {esc} from './ui.js';
 
 const washerCategories={
+ pttavm:['38','Elektronik › Beyaz Eşya › Çamaşır Makineleri'],
  hepsiburada:['155121','Beyaz Eşya / Mutfak › Beyaz Eşya & Ankastre › Çamaşır Makineleri'],
  n11:['1000208','Beyaz Eşya › Çamaşır Makinesi'],
  idefix:['230156015','Teknoloji › Beyaz Eşya & Ankastre › Çamaşır Makineleri'],
@@ -10,14 +11,30 @@ const washerCategories={
 
 export function categoryControls(provider,item){
  const washer=washerCategories[provider];
+ if(provider==='koctas'&&/^\d{13}$/.test(item.barcode||'')){
+  const url='https://koctas.mirakl.net/mmp/shop/sell/product?'+new URLSearchParams({query:item.barcode,empty:'false'});
+  return '<a class="btn secondary" target="_blank" rel="noopener noreferrer" href="'+esc(url)+'">EAN ile Koçtaş kataloğunu kontrol et</a>';
+ }
  if(!washer)return '';
- const matchesWasher=/CGA242X3TR/i.test([item.sku,item.title].join(' '));
+ const matchesWasher=[item.sku,item.title].some(value=>/\bCGA242X3TR\b/i.test(value||''));
+ if(provider==='pttavm'){
+  if(!matchesWasher)return '';
+  return '<label>PTT AVM kategori yolu<select data-ptt-category><option value="">Kategori kodunu elle gir</option><option value="'+washer[0]+'">'+esc(washer[1])+'</option></select></label>';
+ }
  return `<label>Pazaryeri kategori yolu<select data-category-shortcut><option value="">Kategori kodunu elle gir</option>${matchesWasher?'<option value="'+esc(washer[0])+'">'+esc(washer[1])+'</option>':''}</select></label>
  <button type="button" class="btn secondary" data-category-rules>Seçilen kategorinin özelliklerini getir</button>
  <div class="product-field-wide manual-field-grid" data-category-fields></div>`;
 }
 
 export function bindCategoryFields(form,{company,item,provider,alive,signal}){
+ const ptt=form.querySelector('[data-ptt-category]');
+ if(ptt){
+  const code=form.elements.namedItem('categoryId');
+  ptt.value=code.value;
+  ptt.onchange=()=>{if(ptt.value)code.value=ptt.value;else code.focus();};
+  code.addEventListener('input',()=>{ptt.value=code.value;});
+  return;
+ }
  const load=form.querySelector('[data-category-rules]');
  if(!load)return;
  const category=form.elements.namedItem('categoryId');
