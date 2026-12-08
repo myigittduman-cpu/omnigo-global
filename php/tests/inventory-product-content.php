@@ -64,6 +64,11 @@ try{
     check($legacy['listingDrafts'][0]['sellerFields']===$request['draft']['sellerFields'],'Eski istemci ek alanları korumalı.');
     rejects(fn()=>$content->configure(1,$sku,['version'=>$legacy['version'],'section'=>'listingDraft','draft'=>['provider'=>'n11','sellerFields'=>['dispatchDays'=>'-1']]]),InvalidArgumentException::class);
     check(!$content->configuration(2,$sku)['listingDrafts'],'Diğer mağazanın ilanları korunmalı.');
+    $offerFields=['offerCondition'=>'Yeni','discountPrice'=>'123,45','quantityAlert'=>'0','shippingProvinces'=>'06, 81','discountStart'=>'2028-02-29','discountEnd'=>'2028-03-01'];
+    check(\Omnigo\ListingDraftFields::values('koctas',$offerFields)===$offerFields,'Koçtaş teklif alanları korunmalı.');
+    foreach([['shippingProvinces'=>'82'],['availabilityStart'=>'2027-02-29'],['discountStart'=>'2026-12-09','discountEnd'=>'2026-12-08'],['minOrderQuantity'=>'10','maxOrderQuantity'=>'2'],['discountPrice'=>'1,234']] as $invalid){
+        rejects(fn()=>\Omnigo\ListingDraftFields::values('koctas',$invalid),InvalidArgumentException::class);
+    }
     $xml=new InventorySupplierXmlPreview($db);
     $rows=$xml->compare(1,[(object)['sku'=>'sku-1','barcode'=>'999'],(object)['sku'=>'Eksik'],(object)['sku'=>''],(object)['sku'=>'Çift'],(object)['sku'=>'çift']]);
     check(array_column($rows,'state')===['barcode_conflict','card_missing','sku_missing','duplicate_sku','duplicate_sku'],'XML önizlemesinde çelişkili ve eksik kodlar ayrılmalı.');

@@ -13,7 +13,13 @@ export function sellerFields(schema,draft,item){
    const options=field.options.map(option=>'<option '+(option===value?'selected':'')+'>'+esc(option)+'</option>').join('');
    return '<label>'+label+'<select name="'+name+'"><option value="">Seçin</option>'+options+'</select></label>';
   }
-  const input=field.type==='number'?'type="number" min="0" max="999999999" step="1"':field.type==='url'?'type="url" maxlength="2048"':'type="text" maxlength="250"';
+  if(field.type==='longText')return '<label>'+label+'<textarea name="'+name+'" rows="3" maxlength="2000">'+esc(value??'')+'</textarea></label>';
+  const input={
+   number:'type="number" min="0" max="999999999" step="1"',
+   url:'type="url" maxlength="2048"',email:'type="email" maxlength="250"',date:'type="date"',
+   money:'type="text" inputmode="decimal" maxlength="12" placeholder="0,00"',
+   provinceCodes:'type="text" maxlength="400" placeholder="06, 26, 38"'
+  }[field.type]||'type="text" maxlength="250"';
   return '<label>'+label+'<input name="'+name+'" '+input+' value="'+esc(value??'')+'"></label>';
  });
  return '<fieldset data-seller-fields class="product-field-wide"><legend>Pazaryerine özel taslak bilgileri</legend><p class="form-help">Bu tercihler ilan taslağına kaydedilir.</p><div class="manual-field-grid">'+controls.join('')+'</div></fieldset>';
