@@ -3,9 +3,9 @@ import {esc} from './ui.js';
 export function sellerFields(schema,draft,item){
  const entries=Object.entries(schema||{});
  if(!entries.length)return '';
- const defaults={sellerSku:item.sku,barcode:item.barcode,origin:item.manualDetails?.origin};
+ const defaults={modelCode:item.model,volume:item.manualDetails?.desi,sellerSku:item.sku,barcode:item.barcode,origin:item.manualDetails?.origin};
  const controls=entries.map(([key,field])=>{
-  const value=draft?.sellerFields?draft.sellerFields[key]:defaults[key];
+  const value=draft?.sellerFields?draft.sellerFields[key]:field.channelOnly?'':defaults[key];
   const name='seller.'+key;
   if(field.type==='flag')return '<label><input type="checkbox" name="'+name+'" '+(value===true?'checked':'')+'> '+esc(field.label)+'</label>';
   const label=esc(field.label)+(field.type==='url'?' (URL)':'');
@@ -13,10 +13,11 @@ export function sellerFields(schema,draft,item){
    const options=field.options.map(option=>'<option '+(option===value?'selected':'')+'>'+esc(option)+'</option>').join('');
    return '<label>'+label+'<select name="'+name+'"><option value="">Seçin</option>'+options+'</select></label>';
   }
-  if(field.type==='longText')return '<label>'+label+'<textarea name="'+name+'" rows="3" maxlength="2000">'+esc(value??'')+'</textarea></label>';
+  if(field.type==='longText'||field.type==='urls')return '<label>'+label+'<textarea name="'+name+'" rows="3" maxlength="'+(field.type==='urls'?16500:2000)+'">'+esc(value??'')+'</textarea></label>';
   const input={
    number:'type="number" min="0" max="999999999" step="1"',
    url:'type="url" maxlength="2048"',email:'type="email" maxlength="250"',date:'type="date"',
+   percent:'type="text" inputmode="decimal" maxlength="6"',
    money:'type="text" inputmode="decimal" maxlength="12" placeholder="0,00"',
    provinceCodes:'type="text" maxlength="400" placeholder="06, 26, 38"'
   }[field.type]||'type="text" maxlength="250"';

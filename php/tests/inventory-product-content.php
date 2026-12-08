@@ -57,13 +57,16 @@ try{
     check($expanded['title']==='Alt Deneme'&&mb_strlen($expanded['description'])===8000,'Alt şablon seçilmeli ve çıktı sınırı korunmalı.');
     check((int)$db->one('SELECT SUM(quantity) n FROM inventory_products')['n']===14,'İçerik stoğu değiştiremez.');
     $configuration=$content->configuration(1,$sku);
-    $request=['version'=>$configuration['version'],'section'=>'listingDraft','draft'=>['provider'=>'n11','sellerFields'=>['sellerSku'=>'TEST-N11','dispatchDays'=>'0','stockOnly'=>false]]];
+    $request=['version'=>$configuration['version'],'section'=>'listingDraft','draft'=>['provider'=>'n11','sellerFields'=>['sellerSku'=>'TEST-N11','modelCode'=>'MODEL','marketPrice'=>'123,00','documentUrls'=>"https://example.org/one.pdf\nhttps://example.org/two.pdf",'dispatchDays'=>'0','stockOnly'=>false]]];
     $saved=$content->configure(1,$sku,$request);
     check($saved['listingDrafts'][0]['sellerFields']===$request['draft']['sellerFields'],'İlan alanları sıfır ve kapalı seçimle yeniden okunabilir.');
     $legacy=$content->configure(1,$sku,['version'=>$saved['version'],'section'=>'listingDraft','draft'=>['provider'=>'n11','title'=>'Taslak']]);
     check($legacy['listingDrafts'][0]['sellerFields']===$request['draft']['sellerFields'],'Eski istemci ek alanları korumalı.');
     rejects(fn()=>$content->configure(1,$sku,['version'=>$legacy['version'],'section'=>'listingDraft','draft'=>['provider'=>'n11','sellerFields'=>['dispatchDays'=>'-1']]]),InvalidArgumentException::class);
     check(!$content->configuration(2,$sku)['listingDrafts'],'Diğer mağazanın ilanları korunmalı.');
+    foreach([['pazarama',['specialTax'=>'100,01']],['pttavm',['imageUrls'=>"https://example.org/ok.jpg\njavascript:invalid"]]] as [$provider,$invalid]){
+        rejects(fn()=>\Omnigo\ListingDraftFields::values($provider,$invalid),InvalidArgumentException::class);
+    }
     $offerFields=['offerCondition'=>'Yeni','discountPrice'=>'123,45','quantityAlert'=>'0','shippingProvinces'=>'06, 81','discountStart'=>'2028-02-29','discountEnd'=>'2028-03-01'];
     check(\Omnigo\ListingDraftFields::values('koctas',$offerFields)===$offerFields,'Koçtaş teklif alanları korunmalı.');
     foreach([['shippingProvinces'=>'82'],['availabilityStart'=>'2027-02-29'],['discountStart'=>'2026-12-09','discountEnd'=>'2026-12-08'],['minOrderQuantity'=>'10','maxOrderQuantity'=>'2'],['discountPrice'=>'1,234']] as $invalid){
