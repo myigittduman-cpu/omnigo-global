@@ -29,7 +29,7 @@ final class ListingCategoryDirectory
             return ['items'=>array_map(static fn($row)=>['id'=>(string)$row['id'],'label'=>$row['name']],$rows)];
         }
         if($provider==='koctas'){
-            $query='shop_id='.rawurlencode(StockGatewayReceipt::seller($config['shopId']??null));
+            $query=empty($config['shopId'])?'':'shop_id='.rawurlencode(StockGatewayReceipt::seller($config['shopId']));
             $headers=['Authorization: '.$config['apiKey']];
             $rows=$get('https://koctas.mirakl.net/api/hierarchies?'.$query,$headers)['hierarchies']??null;
             if(!is_array($rows)||!$rows)throw new MarketplaceStockFailure();

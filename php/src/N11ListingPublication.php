@@ -119,7 +119,7 @@ final class N11ListingPublication
     {
         $category=self::id($code);
         if(!$category)throw new \InvalidArgumentException('Pazaryeri kategori kodu geçersiz.');
-        [, $headers]=$this->connection($config);
+        [, $headers]=$this->connection($config,true);
         return $this->categoryRules($headers,$category,$deadline);
     }
 
@@ -153,11 +153,11 @@ final class N11ListingPublication
         return $attributes;
     }
 
-    private function connection(array $config):array
+    private function connection(array $config,bool $metadataOnly=false):array
     {
         if(empty($config['enabled']))throw new \DomainException('Doğrudan n11 bağlantısı etkin değil.');
         $credentials=N11Credentials::fromArray($config);
-        return [StockGatewayReceipt::seller($config['sellerId']??null),['appKey: '.$credentials->apiKey,'appSecret: '.$credentials->apiSecret]];
+        return [$metadataOnly?null:StockGatewayReceipt::seller($config['sellerId']??null),['appKey: '.$credentials->apiKey,'appSecret: '.$credentials->apiSecret]];
     }
 
     private static function id(mixed $value):?int

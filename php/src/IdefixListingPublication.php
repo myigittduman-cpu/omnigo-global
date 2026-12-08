@@ -216,7 +216,7 @@ final class IdefixListingPublication
         foreach(['apiKey','apiSecret'] as $field)
             if(!is_string($config[$field]??null)||$config[$field]===''||preg_match('/[\r\n]/',$config[$field]))
                 throw new \DomainException('İdefix bağlantı bilgileri eksik.');
-        return [$base,StockGatewayReceipt::seller($config['vendorId']??null),['X-API-KEY: '.base64_encode($config['apiKey'].':'.$config['apiSecret'])]];
+        return [$base,$metadataOnly?null:StockGatewayReceipt::seller($config['vendorId']??null),['X-API-KEY: '.base64_encode($config['apiKey'].':'.$config['apiSecret'])]];
     }
 
     private static function filter(string $barcode):string{return http_build_query(['barcode'=>$barcode,'page'=>1,'limit'=>100]);}
