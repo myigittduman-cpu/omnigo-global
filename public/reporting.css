@@ -285,6 +285,8 @@ html body dialog#dialog.connection-control-dialog[open]{display:flex;flex-direct
 @keyframes health-transfer-reading{to{background-position:34px 0}}
 .health-matrix .health-neutral{white-space:normal;overflow-wrap:anywhere}
 .health-matrix .health-matrix-cell{font:inherit;color:inherit;background:transparent;border:1px solid transparent;border-radius:6px;min-height:32px;width:100%;padding:3px 5px}
+.health-matrix .health-matrix-cell{box-sizing:border-box;min-inline-size:0;max-inline-size:100%;height:auto}
+.health-matrix-cell > .health-result{min-inline-size:0;max-inline-size:100%;white-space:normal;overflow-wrap:anywhere;text-wrap:balance}
 .health-matrix .health-matrix-cell:is(:hover,[aria-pressed="true"]){border-color:var(--control-border,#c7aa725a);background:rgb(199 170 114 / 9%)}
 .health-overview{position:relative}
 .health-matrix-detail:not([hidden]){position:absolute;inset:0 auto auto 0;max-width:100%;z-index:1100;box-sizing:border-box;width:min(480px,calc(100vw - 32px));height:min(240px,60dvh);overflow:auto;overscroll-behavior:contain;color:var(--text);box-shadow:0 8px 32px #0005;margin:0;padding:12px 14px;border:1px solid var(--control-border,#c7aa725a);border-radius:8px;background:var(--panel,#1c2636)}
