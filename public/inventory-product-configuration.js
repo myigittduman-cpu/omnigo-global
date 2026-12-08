@@ -1,4 +1,4 @@
-import {sellerFields,sellerValues} from './listing-draft-details.js';
+import {markRequiredLabel,sellerFields,sellerValues} from './listing-draft-details.js';
 import * as storeCategories from './listing-store-category-fields.js';
 import {offerDefaults} from './listing-card-defaults.js';
 import {categoryControls,bindCategoryFields} from './listing-category-fields.js';
@@ -69,8 +69,8 @@ function draftForm(channel,draft,locked,item,storeRules,schema){
      ${catalogOffer?'<p class="form-help">Koçtaş kataloğundaki ürünü kartın EAN barkoduyla bulup teklif hazırlayın.</p>':''}
      ${channel.id==='pttavm'?'<p class="form-help">PTT AVM’nin en alt kategori kodunu girin. Bu gönderim yalnız ayrı kategori özelliği gerektirmeyen ürünleri destekler.</p>':''}
      ${storeRules&&channel.id==='pttavm'?'<p>Ürün görseli * · '+(item.imageUrl?'Ana kartta görsel mevcut':'Ana kartın görsellerini kontrol edin')+'</p>':''}
-     ${storeRules?sellerFields(schema,draft,item):''}
      ${(storeRules?storeCategories.categoryControls:categoryControls)(channel.id,item)}
+     ${storeRules?sellerFields(schema,draft,item):''}
      ${channel.id==='trendyol'?'<button type="button" class="btn secondary" data-category-load>Trendyol kategori listesini aç</button><label class="product-field-wide" hidden data-category-picker>Trendyol kategori yolu<select></select></label>':''}
      <label>Stok adedi *<input name="quantity" ${numeric} value="${esc(draft?draft.quantity:defaults.quantity)}"></label>
      <label>Satış fiyatı (₺) *<input name="price" maxlength="20" inputmode="decimal" value="${esc(displayMoneyAmount(draft?draft.priceCents:defaults.priceCents))}"></label>
@@ -135,6 +135,7 @@ export async function mountInventoryProductConfiguration(panel,item,{company,cur
     <button type="button" class="btn product-content-shortcut" data-open-product-content>Görseller ve Açıklamalar’a git</button>
     <div class="product-channel-list">${channels.map(channel=>draftForm(channel,byProvider.get(channel.id),locked,item,Number(company)===1,sellerFieldSchema?.[channel.id])).join('')||'<p class="form-help">Bu mağazada pazaryeri tanımlı değil.</p>'}</div>
    </section></div>`;
+  panel.querySelectorAll('[data-new-listing] label,[data-listing-draft] p').forEach(markRequiredLabel);
   panel.querySelector('[data-open-product-content]').onclick=openContent;
   const form=panel.querySelector('[data-variant-form]'),body=form.querySelector('tbody');
   const add=form.querySelector('[data-add-variant]'),empty=body.querySelector('[data-variant-empty]');

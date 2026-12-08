@@ -1,3 +1,4 @@
+import {markRequiredLabel} from './listing-draft-details.js';
 import {api} from './api.js';
 import {esc} from './ui.js';
 
@@ -99,6 +100,7 @@ export function bindCategoryFields(form,{company,item,provider,alive,signal}){
     }
     select.value=(saved&&!known)||(field.custom&&!field.options.length)?'__custom':saved;
     custom.hidden=select.value!=='__custom';
+    if(field.required)markRequiredLabel(label);
     label.append(select);
     if(field.custom)label.append(custom);
     fragment.append(label);

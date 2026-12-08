@@ -1,12 +1,13 @@
 import {api} from './api.js';
 import {esc} from './ui.js';
+import {markRequiredLabel} from './listing-draft-details.js';
 import {cardAttribute} from './listing-card-defaults.js';
 
 export function categoryControls(provider,item){
  if(!['pttavm','hepsiburada','n11','idefix','pazarama','koctas'].includes(provider))return '';
  const url='https://koctas.mirakl.net/mmp/shop/sell/product?'+new URLSearchParams({query:item.barcode||'',empty:'false'});
  const link=provider==='koctas'&&/^\d{13}$/.test(item.barcode||'')?'<a class="btn secondary" target="_blank" rel="noopener noreferrer" href="'+esc(url)+'">EAN ile Koçtaş kataloğunu kontrol et</a>':'';
- return link+'<button type="button" class="btn secondary" data-directory>Pazaryeri kategorilerini aç</button><label hidden data-path>Kategori yolu<select data-category-shortcut></select></label><button type="button" class="btn secondary" data-category-rules>Kategori alanlarını getir</button><div class="product-field-wide manual-field-grid" data-category-fields></div>';
+ return '<div class="product-field-wide listing-category-bar"><label data-path>Kategori yolu<select data-category-shortcut><option value="">Kategori seçin</option></select></label><button type="button" class="btn secondary" data-directory>Pazaryeri kategorilerini aç</button><button type="button" class="btn secondary" data-category-rules>Kategori alanlarını getir</button>'+link+'</div><div class="product-field-wide manual-field-grid" data-category-fields></div>';
 }
 
 export function bindCategoryFields(form,{company,item,provider,alive,signal}){
@@ -17,6 +18,12 @@ export function bindCategoryFields(form,{company,item,provider,alive,signal}){
  const picker=form.querySelector('[data-category-shortcut]');
  const fields=form.querySelector('[data-category-fields]');
  const error=form.querySelector('[role=alert]');
+ const paths=new Map();
+ function showSelection(){
+  const code=category.value.trim();
+  if(code&&![...picker.options].some(option=>option.value===code))picker.add(new Option(paths.get(code)||code,code));
+  picker.value=code;
+ }
  let revision=0;
  let activeCategory=category.value.trim();
  const categoryValues=new Map();
@@ -32,12 +39,12 @@ export function bindCategoryFields(form,{company,item,provider,alive,signal}){
   fields.oninput=null;
   fields.replaceChildren();
   raw.closest('label').hidden=false;
-  picker.value=category.value;
+  showSelection();
   load.disabled=false;
  }
  raw.addEventListener('input',()=>editedCategories.add(activeCategory));
  category.addEventListener('input',invalidate);
- picker.value=category.value;
+ showSelection();
  form.closest('details').addEventListener('toggle',event=>{
   if(event.target.open&&category.value&&!revision&&!load.disabled)load.click();
  });
@@ -55,14 +62,22 @@ export function bindCategoryFields(form,{company,item,provider,alive,signal}){
     category.value=parent;invalidate();load.click();return;
    }
    if(!page)picker.replaceChildren(new Option('Kategori seçin',''));
-   for(const row of result.items)picker.add(new Option(row.label,row.id));
-   form.querySelector('[data-path]').hidden=false;
+   const options=new Map([...picker.options].map(option=>[option.value,option]));
+   for(const row of result.items){
+    const path=parent&&paths.has(parent)?paths.get(parent)+' › '+row.label:row.label;
+    paths.set(row.id,path);
+    const prior=options.get(row.id);
+    if(prior)prior.text=path;
+    else picker.add(new Option(path,row.id));
+   }
+   if(!parent)showSelection();
    directory.textContent=result.nextPage!=null?'Diğer kategorileri getir':'Kategori listesini baştan aç';
    directory.onclick=()=>categories('',result.nextPage??0);
   }catch(failure){if(alive()&&directoryRevision===version)error.textContent=failure.message;}
   finally{if(alive()&&directoryRevision===version)directory.disabled=false;}
  }
  directory.onclick=()=>categories();
+ picker.addEventListener('focus',()=>{if(!directoryRevision)categories();});
  category.addEventListener('change',()=>{if(category.value)load.click();});
  picker.onchange=()=>{
   if(!picker.value){category.focus();return;}
@@ -115,6 +130,7 @@ export function bindCategoryFields(form,{company,item,provider,alive,signal}){
      select.setAttribute('aria-required','true');
      custom.setAttribute('aria-required','true');
     }
+    if(field.required)markRequiredLabel(label);
     label.append(select);
     if(field.custom)label.append(custom);
     fragment.append(label);
