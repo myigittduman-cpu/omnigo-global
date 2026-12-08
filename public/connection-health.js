@@ -99,19 +99,37 @@ function healthChart(items,checkedAt){
  }).join('');
  return i18nHtml`<section class="report-panel health-overview" aria-label="Aktarım özeti"><div class="report-section-title"><h2>Aktarım özeti</h2></div>
  <div class="report-table-scroll"><table class="health-matrix"><thead><tr><th scope="col">Pazaryeri</th>${Object.values(services).map(title=>i18nHtml`<th scope="col">${i18nT(title)}</th>`).join('')}</tr></thead><tbody>${rows}</tbody></table></div>
- <section id="health-matrix-detail" class="health-matrix-detail" aria-label="Aktarım ayrıntısı" aria-live="polite" hidden></section></section>`;
+ <section id="health-matrix-detail" class="health-matrix-detail" aria-label="Aktarım ayrıntısı" aria-live="polite" popover="manual" hidden></section></section>`;
 }
 
+let matrixNotice;
 export function selectHealthMatrixCell(root,key,{reveal=false}={}){
- const buttons=[...root.querySelectorAll('[data-health-matrix-cell]')];
- const button=buttons.find(entry=>entry.dataset.healthMatrixCell===key);
+ const button=[...root.querySelectorAll('[data-health-matrix-cell]')].find(entry=>entry.dataset.healthMatrixCell===key);
  const panel=root.querySelector('#health-matrix-detail');
  const detail=button?.nextElementSibling;
  if(!panel||!detail?.matches('template'))return;
- buttons.forEach(entry=>entry.setAttribute('aria-pressed',String(entry===button)));
+ const expires=reveal?Date.now()+5000:matrixNotice?.expires;
+ matrixNotice?.close();
+ if(!expires||expires<=Date.now())return;
+ const listeners=new AbortController();
+ const close=()=>{
+  clearTimeout(timer);
+  listeners.abort();
+  panel.hidePopover?.();
+  panel.hidden=true;
+  button.setAttribute('aria-pressed','false');
+  matrixNotice=null;
+ };
+ const timer=setTimeout(close,expires-Date.now());
+ matrixNotice={close,expires};
+ button.setAttribute('aria-pressed','true');
  panel.replaceChildren(detail.content.cloneNode(true));
  panel.hidden=false;
- if(reveal)panel.scrollIntoView({block:'nearest'});
+ panel.showPopover?.();
+ document.addEventListener('pointerdown',event=>{
+  if(!panel.contains(event.target)&&!button.contains(event.target))close();
+ },{capture:true,signal:listeners.signal});
+ document.addEventListener('keydown',event=>{if(event.key==='Escape')close();},{signal:listeners.signal});
 }
 function serviceList(services={}){
  if(!Object.keys(services).length)return '';

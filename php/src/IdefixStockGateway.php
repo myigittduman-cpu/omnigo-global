@@ -9,15 +9,25 @@ final class IdefixStockGateway implements MarketplaceStockGateway,MarketplaceAsy
     public function __construct(?\Closure $transport=null,?\Closure $gate=null){$this->http=new StockGatewayHttp($transport,$gate);}
     public function read(array $configuration,string $sku,int $deadline,?string $remoteId=null):array
     {
+        [$row,$vendor,$barcode,$sku]=$this->inventoryRow($configuration,$sku,$deadline,$remoteId);
+        $price=MarketplacePrice::cents($row['price']??null);
+        if(!$price)throw new \DomainException('İdefix satış fiyatı doğrulanamadı.');
+        return ['merchantSku'=>$sku,'remoteIds'=>[$barcode],'sellerId'=>$vendor,'quantity'=>StockGatewayReceipt::quantity($row['inventoryQuantity']??null),
+            'saleActive'=>true,'salePriceCents'=>$price];
+    }
+    public function inventoryQuantity(array $configuration,string $sku,int $deadline,string $barcode):int
+    {
+        [$row]=$this->inventoryRow($configuration,$sku,$deadline,$barcode);
+        return StockGatewayReceipt::quantity($row['inventoryQuantity']??null);
+    }
+    private function inventoryRow(array $configuration,string $sku,int $deadline,?string $remoteId):array
+    {
         $sku=StockGatewayReceipt::code($sku);$barcode=StockGatewayReceipt::code($remoteId);
         [$base,$vendor,$headers]=$this->connection($configuration);
         $reply=$this->http->request('GET',$base.'/catalog/'.$vendor.'/inventory/list?'.http_build_query(['barcode'=>$barcode,'page'=>1,'limit'=>100]),$headers,null,$deadline);
         $rows=$reply['items']??null;
         if(!is_array($rows)||count($rows)!==1||($reply['totalCount']??null)!==1||($rows[0]['barcode']??null)!==$barcode||($rows[0]['stockCode']??null)!==$sku)throw new \DomainException('İdefix barkodu ve stok kodu tekil envanter kaydıyla eşleşmedi.');
-        $row=$rows[0];$price=MarketplacePrice::cents($row['price']??null);
-        if(!$price)throw new \DomainException('İdefix satış fiyatı doğrulanamadı.');
-        return ['merchantSku'=>$sku,'remoteIds'=>[$barcode],'sellerId'=>$vendor,'quantity'=>StockGatewayReceipt::quantity($row['inventoryQuantity']??null),
-            'saleActive'=>true,'salePriceCents'=>$price];
+        return [$rows[0],$vendor,$barcode,$sku];
     }
     public function submit(array $configuration,array $listing,int $quantity,int $deadline):string
     {return $this->submitItem($configuration,$listing,['inventoryQuantity'=>StockGatewayReceipt::quantity($quantity)],$quantity,$deadline);}

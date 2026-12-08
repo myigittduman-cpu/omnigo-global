@@ -54,7 +54,7 @@ final class InventoryCatalogQueue
             if($pazarama&&$partition===1){
                 $page=$pazarama->approvedPage($job,$deadline);
             }else{
-                $raw=(new InventoryCatalogClient())->page($provider,$access,(int)$job['page_no'],$deadline);
+                $raw=(new InventoryCatalogClient($company))->page($provider,$access,(int)$job['page_no'],$deadline);
                 $page=InventoryCatalogPage::normalize($provider,$raw,(int)$job['page_no'],$partition);
             }
             if($trendyol){if(!$trendyol->commit($company,$job,$page,(string)($access['revision']??'')))return;}

@@ -32,7 +32,7 @@ final class NewInventoryRecords
         if(empty($config['enabled']))throw new SyncFailure(403);
         $config['_inventoryPartition']=$partition;
         $config['_inventoryCursor']=$cursor['token']??null;
-        $raw=$this->reader?($this->reader)($provider,$config,$page,$deadline):(new InventoryCatalogClient())->page($provider,$config,$page,$deadline);
+        $raw=$this->reader?($this->reader)($provider,$config,$page,$deadline):(new InventoryCatalogClient($company))->page($provider,$config,$page,$deadline);
         $result=InventoryCatalogPage::normalize($provider,$raw,$page,$partition);
         [$cursor,$done]=$this->nextCursor($cursor,$result,$partitions,$page,$partition);
 
