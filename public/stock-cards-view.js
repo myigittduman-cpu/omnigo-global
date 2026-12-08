@@ -23,7 +23,7 @@ export function stockCardsView(model){
  if(model.section==='cards')content=(model.stockCategory?`<div class="stock-cards-sections"><strong>${esc(model.stockCategoryLabel)}</strong><button type="button" class="btn secondary" data-stock-category-clear>Kategori filtresini kaldır</button></div>`:'')+inventoryView(model,{actionMenu:true,showManualAdd:false});
  else if(model.section==='categories')content=model.categoryError?contentError(model.categoryError):model.categoryOptions?managedCategories(model.managedCategories||[],model)+categories(model.categoryOptions):loadingState('Kategoriler yükleniyor…');
  else if(!model.data)content=model.error?contentError(model.error):loadingState('Stok kayıtları yükleniyor…');
- else content=settings(model.data);
+ else content=settings(model.data,model);
  return `<div class="stock-cards-sections stock-cards-tabbar"><nav aria-label="Stok kartları bölümleri">${navigation}</nav><button type="button" class="btn secondary" data-stock-category-edit="">Kategori oluştur</button><div data-stock-cards-output></div></div>${content}`;
 }
 
@@ -65,7 +65,7 @@ function categories(options){
  </section>`;
 }
 
-function settings(data){
+function settings(data,workspace){
  const model=inventoryModelDefinition(data.settings?.mode);
  return `<section class="panel stock-cards-panel" aria-labelledby="stock-card-settings-heading">
   <h2 id="stock-card-settings-heading">Mağazanın stok ayarları</h2>
@@ -75,5 +75,19 @@ function settings(data){
    <tr><th scope="row">Stok aktarımı</th><td>${data.sync?.enabled?'Etkin':'Kapalı'}</td></tr>
    <tr><th scope="row">Pazaryeri stok ve fiyat yönetimi</th><td>${data.marketplaceManagement?'Etkin':'Kapalı'}</td></tr>
   </tbody></table></div>
+  ${workspace.desktopCategories&&workspace.admin?warehouseReference(workspace):''}
  </section>`;
+}
+
+function warehouseReference(workspace){
+ const reference=workspace.warehouseReference;
+ if(workspace.warehouseError)return contentError(workspace.warehouseError);
+ if(reference===undefined)return loadingState('Depo bilgileri okunuyor…',{compact:true});
+ if(!reference)return '<p>Entegra depo doğrulama kaydı bulunmuyor.</p>';
+ const state=flag=>flag?'Açık':'Kapalı';
+ return `<h3>Depo/Şube · Entegra</h3><p>Son doğrulama · ${esc(reference.date)}</p>
+  <p>${reference.depots.map(d=>esc(d.name)+' · '+(d.active?'Aktif':'Pasif')+' (ID '+esc(d.id)+')').join(', ')}</p>
+  <div class="inventory-table-wrap" tabindex="0" aria-label="Entegra depo kuralları"><table class="inventory-table"><thead><tr>
+  <th>Pazaryeri</th><th>Ürün deposu</th><th>Sipariş deposu</th><th>Kritik stok kullan</th><th>Kritik stok</th><th>Sanal stok kullan</th>
+  </tr></thead><tbody>${reference.rules.map(row=>`<tr><th scope="row">${esc(row.channel)}</th><td>${esc(row.productDepot)}</td><td>${esc(row.orderDepot)}</td><td>${state(row.criticalEnabled)}</td><td>${esc(row.threshold)}</td><td>${state(row.virtualEnabled)}</td></tr>`).join('')}</tbody></table></div>`;
 }

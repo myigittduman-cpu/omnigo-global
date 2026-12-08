@@ -26,6 +26,12 @@ try{
     $parent=$categories->save(1,['name'=>'Ev']);
     $child=$categories->save(1,['name'=>'Mutfağım','parentId'=>$parent['id']]);
     $categories->assign(1,['productKey'=>$sku,'categoryId'=>$child['id'],'version'=>0]);
+    $terms=['shippingCents'=>12550,'channels'=>['n11'=>['categoryId'=>'M42','commissionBasisPoints'=>825]]];
+    $child=$categories->save(1,[...$child,'name'=>'Mutfağım','parentId'=>$parent['id'],'terms'=>json_decode(json_encode($terms,JSON_THROW_ON_ERROR),false,16,JSON_THROW_ON_ERROR)]);
+    check($categories->list(1)[1]['terms']==$terms,'Kategori maliyeti ve eşleştirmeler korunmalı.');
+    check($content->configuration(1,$sku)['channels'][0]['categoryId']==='M42','Kayıtlı kategori yeni ilan için önerilmeli.');
+    rejects(fn()=>$categories->save(1,[...$child,'name'=>'Geçersiz','terms'=>['shippingCents'=>-1,'channels'=>[]]]),InvalidArgumentException::class);
+    check($categories->list(1)[1]['name']==='Mutfağım','Hatalı ayar kategori değişikliğini geri almalı.');
     $descriptions=InventoryProductContent::descriptions(['<b>Açıklama & metin</b>','Özellik','','','','']);
     $saved=$content->update(1,$sku,0,$descriptions,[]);
     check($content->read(1,$sku)['descriptions']===$descriptions,'Altı açıklama korunmalı.');

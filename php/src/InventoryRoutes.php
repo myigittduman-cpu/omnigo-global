@@ -19,7 +19,7 @@ final class InventoryRoutes
                 Security::admin($user);
                 $categories=new InventoryCategories($this->db);
                 if($match[1]==='categories'){
-                    if($method==='GET')Http::json(['items'=>$categories->list($company)]);
+                    if($method==='GET')Http::json(['items'=>$categories->list($company),'channels'=>$company===1?(new InventoryChannelTemplates($this->db))->channels($company):[]]);
                     if($method==='PUT')Http::json($categories->save($company,Http::body()));
                 }else{
                     if($method==='GET')Http::json(['items'=>$categories->list($company),'assignment'=>$categories->assignment($company,$_GET['productKey']??null)]);

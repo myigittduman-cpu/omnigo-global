@@ -71,7 +71,8 @@ final class InventoryChannelTemplates
             for($key=$path;isset($lookup[$key]);$key=$lookup[$key]['parentId']){
                 if($lookup[$key]['active']&&($template=$this->read($company,$key,$channel['id']))!==null)break;
             }
-            return [...$channel,'templateCategory'=>$template?$lookup[$key]['path']:'',
+            $mapped=$lookup[$path]??null;
+            return [...$channel,'categoryId'=>($mapped['active']??false)?($mapped['terms']['channels'][$channel['id']]['categoryId']??''):'','templateCategory'=>$template?$lookup[$key]['path']:'',
                 'title'=>self::render($template['title']??'[name]',$variables,500),'description'=>self::render($template['description']??'[description]',$variables,8000)];
         },$this->channels($company));
     }

@@ -1,12 +1,13 @@
 import {api} from './api.js';
 import {contentError,loadingState} from './content-state.js';
 import {esc,openDialog} from './ui.js';
+import {displayMoneyAmount,parseMoneyAmount} from './money-value.js';
 
 function option(item,selected){
  return `<option value="${esc(item.id)}"${item.id===selected?' selected':''}>${esc(item.path)}${item.active?'':' (Pasif)'}</option>`;
 }
 
-export function openStockCategory(category,items,{endpoint,current,onSaved,desktop=false}){
+export function openStockCategory(category,items,{endpoint,current,onSaved,desktop=false,channels=[]}){
  const blocked=new Set(category.id?[category.id]:[]);
  for(const item of items)if(blocked.has(item.parentId))blocked.add(item.id);
  const dialog=openDialog(category.id?'Kategoriyi düzenle':'Kategori oluştur',`<form class="form-grid" data-stock-category-form>
@@ -16,6 +17,10 @@ export function openStockCategory(category,items,{endpoint,current,onSaved,deskt
   <label>Sıralama<input name="position" type="number" min="0" max="999999" step="1" value="${category.position??0}" required></label>
   ${desktop?'<p>Kategori yolu · <output data-preview-path></output></p>':''}
   <label>Durum<select name="active"><option value="true">Aktif</option><option value="false"${category.active===false?' selected':''}>Pasif</option></select></label>
+  ${desktop?`<label>Kargo maliyeti (₺)<input inputmode="decimal" name="shippingCents" value="${displayMoneyAmount(category.terms?.shippingCents)}"></label>
+   ${channels.map(({id,label})=>`<fieldset class="form-grid full-width"><legend>${esc(label)}</legend>
+    <label>Pazaryeri kategori kodu<input name="category-${esc(id)}" maxlength="120" value="${esc(category.terms?.channels?.[id]?.categoryId||'')}"></label>
+    <label>Komisyon (%)<input inputmode="decimal" name="commission-${esc(id)}" value="${displayMoneyAmount(category.terms?.channels?.[id]?.commissionBasisPoints,{rate:true})}"></label></fieldset>`).join('')}`:''}
   <p class="form-error full-width" role="alert"></p><button type="submit" class="btn primary">Kaydet</button>
  </form>`,{className:'inventory-dialog'});
  const form=dialog.querySelector('[data-stock-category-form]');
@@ -32,7 +37,9 @@ export function openStockCategory(category,items,{endpoint,current,onSaved,deskt
   refresh();
  }
  bindSave(form,()=>current()&&dialog.open,async values=>{
-  await api(endpoint('/categories'),'PUT',{id:category.id||'',version:category.version||0,name:values.get('name'),parentId:values.get('parentId')||'',position:Number(values.get('position')),active:values.get('active')==='true'});
+  const terms=desktop?{shippingCents:parseMoneyAmount(values.get('shippingCents'),{optional:true}),
+   channels:Object.fromEntries(channels.map(({id})=>[id,{categoryId:values.get('category-'+id),commissionBasisPoints:parseMoneyAmount(values.get('commission-'+id),{optional:true,rate:true})}]))}:null;
+  await api(endpoint('/categories'),'PUT',{id:category.id||'',version:category.version||0,name:values.get('name'),parentId:values.get('parentId')||'',position:Number(values.get('position')),active:values.get('active')==='true',...(terms?{terms}:{})});
   if(!current()||!form.isConnected)return;
   dialog.close();onSaved();
  });

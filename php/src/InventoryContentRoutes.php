@@ -4,12 +4,21 @@ namespace Omnigo;
 
 final class InventoryContentRoutes
 {
-    public const ROUTES=['product-content','product-configuration','product-publication','gallery-image','channel-templates','channel-preview','supplier-xml-preview'];
+    public const ROUTES=['product-content','product-configuration','product-publication','gallery-image','channel-templates','channel-preview','supplier-xml-preview','warehouse-reference'];
     public function __construct(private Database $db){}
 
     public function handle(string $route,int $company,string $method,array $user):never
     {
         Security::admin($user);
+        if($route==='warehouse-reference'&&$method==='GET'){
+            $path=dirname(__DIR__).'/storage/warehouse-reference/'.$company.'.json';
+            if(!is_file($path))Http::json(['reference'=>null]);
+            $json=file_get_contents($path);
+            if($json===false)Http::fail(503,'Depo doğrulama kaydı okunamadı.');
+            try{$reference=json_decode($json,true,16,JSON_THROW_ON_ERROR);}
+            catch(\JsonException){Http::fail(503,'Depo doğrulama kaydı geçersiz.');}
+            Http::json(['reference'=>$reference]);
+        }
         if($route==='supplier-xml-preview'&&$method==='POST')
             Http::json(['items'=>(new InventorySupplierXmlPreview($this->db))->compare($company,Http::body()['items']??null)]);
         $templates=new InventoryChannelTemplates($this->db);

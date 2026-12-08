@@ -4,13 +4,14 @@ namespace Omnigo;
 
 final class InventoryCategories
 {
-    public const TABLES=['inventory_categories','inventory_category_cards'];
+    public const TABLES=['inventory_categories','inventory_category_cards','inventory_category_terms'];
 
     public function __construct(private Database $db){}
 
     public static function install(Database $db):void
     {
         $suffix=$db->mysql()?' ENGINE=InnoDB DEFAULT CHARSET=utf8mb4':'';
+        $db->run('CREATE TABLE IF NOT EXISTS inventory_category_terms (company_id INT NOT NULL,category_key CHAR(32) NOT NULL,payload TEXT NOT NULL,PRIMARY KEY(company_id,category_key))'.$suffix);
         $db->run('CREATE TABLE IF NOT EXISTS inventory_categories (company_id INT NOT NULL,category_key CHAR(32) NOT NULL,parent_key CHAR(32) NOT NULL,name VARCHAR(120) NOT NULL,name_key CHAR(64) NOT NULL,position INT NOT NULL,active INT NOT NULL,version BIGINT NOT NULL,PRIMARY KEY(company_id,category_key),UNIQUE(company_id,parent_key,name_key))'.$suffix);
         $db->run('CREATE TABLE IF NOT EXISTS inventory_category_cards (company_id INT NOT NULL,product_key CHAR(64) NOT NULL,category_key CHAR(32) NOT NULL,version BIGINT NOT NULL,PRIMARY KEY(company_id,product_key))'.$suffix);
     }
@@ -39,6 +40,7 @@ final class InventoryCategories
         $children=[];
         foreach($this->rows($company,true) as $row)$children[$row['parentId']][]=$row;
         $ordered=[];
+        $terms=$company===1?array_column($this->db->all('SELECT category_key,payload FROM inventory_category_terms WHERE company_id=?',[$company]),'payload','category_key'):[];
         $visit=static function(string $id,int $depth,string $prefix)use(&$visit,&$ordered,$children):int{
             $count=0;
             foreach($children[$id]??[] as $row){
@@ -50,6 +52,7 @@ final class InventoryCategories
             return $count;
         };
         $visit('',0,'');
+        foreach($ordered as &$item)if(isset($terms[$item['id']]))$item['terms']=json_decode($terms[$item['id']],true,16,JSON_THROW_ON_ERROR);
         return $ordered;
     }
 
@@ -72,7 +75,7 @@ final class InventoryCategories
         $position=$data['position']??0;$active=$data['active']??true;$version=$data['version']??0;
         if($name===''||!preg_match('/^[^\p{C}]{1,120}$/uD',$name)||!is_int($position)||$position<0||$position>999999||!is_bool($active)||!is_int($version))
             throw new \InvalidArgumentException('Kategori adı, sıra ve durum bilgilerini kontrol edin.');
-        return TransactionRetry::run($this->db,function()use($company,$id,$parent,$name,$position,$active,$version){
+        return TransactionRetry::run($this->db,function()use($company,$id,$parent,$name,$position,$active,$version,$data){
             $this->lockCompany($company);$rows=$this->rows($company);
             if($id!==''&&!isset($rows[$id]))throw new \OutOfBoundsException('Kategori bu mağazada bulunamadı.');
             if($id!==''&&$rows[$id]['version']!==$version)throw new \DomainException('Kategori değişti. Listeyi yenileyip tekrar deneyin.');
@@ -86,12 +89,36 @@ final class InventoryCategories
                 throw new \DomainException('Bu üst kategori altında aynı adlı bir kategori var.');
             if($id!==''){
                 $this->db->run('UPDATE inventory_categories SET parent_key=?,name=?,name_key=?,position=?,active=?,version=version+1 WHERE company_id=? AND category_key=?',[$parent,$name,$nameKey,$position,(int)$active,$company,$id]);
+                if(array_key_exists('terms',$data))$this->saveTerms($company,$id,$data['terms']);
                 return ['id'=>$id,'version'=>$version+1];
             }
             $key=bin2hex(random_bytes(16));
             $this->db->run('INSERT INTO inventory_categories (company_id,category_key,parent_key,name,name_key,position,active,version) VALUES (?,?,?,?,?,?,?,1)',[$company,$key,$parent,$name,$nameKey,$position,(int)$active]);
+            if(array_key_exists('terms',$data))$this->saveTerms($company,$key,$data['terms']);
             return ['id'=>$key,'version'=>1];
         });
+    }
+
+    private function saveTerms(int $company,string $key,mixed $terms):void
+    {
+        if($terms instanceof \stdClass)$terms=(array)$terms;
+        if(is_array($terms)&&($terms['channels']??null) instanceof \stdClass)$terms['channels']=(array)$terms['channels'];
+        if($company!==1||!is_array($terms)||!is_array($terms['channels']??null))throw new \InvalidArgumentException('Kategori ayarlarını kontrol edin.');
+        $cost=$terms['shippingCents']??null;
+        if($cost!==null&&(!is_int($cost)||$cost<0||$cost>100000000000))throw new \InvalidArgumentException('Kargo maliyetini kontrol edin.');
+        $allowed=array_column((new InventoryChannelTemplates($this->db))->channels($company),'id');
+        $previous=$this->db->one('SELECT payload FROM inventory_category_terms WHERE company_id=? AND category_key=?',[$company,$key]);
+        $channels=$previous?json_decode($previous['payload'],true,16,JSON_THROW_ON_ERROR)['channels']:[];
+        foreach($terms['channels'] as $provider=>$entry){
+            if($entry instanceof \stdClass)$entry=(array)$entry;
+            if(!in_array($provider,$allowed,true)||!is_array($entry))throw new \InvalidArgumentException('Mağazanın pazaryeri seçimini kontrol edin.');
+            $code=$entry['categoryId']??'';$rate=$entry['commissionBasisPoints']??null;
+            if(!is_string($code)||!preg_match('/^[^\p{C}]{0,120}$/uD',$code)||($rate!==null&&(!is_int($rate)||$rate<0||$rate>10000)))throw new \InvalidArgumentException('Kategori kodunu ve komisyon oranını kontrol edin.');
+            $channels[$provider]=['categoryId'=>trim($code),'commissionBasisPoints'=>$rate];
+        }
+        $payload=json_encode(['channels'=>$channels,'shippingCents'=>$cost],JSON_THROW_ON_ERROR);
+        if($previous)$this->db->run('UPDATE inventory_category_terms SET payload=? WHERE company_id=? AND category_key=?',[$payload,$company,$key]);
+        else $this->db->run('INSERT INTO inventory_category_terms (payload,company_id,category_key) VALUES (?,?,?)',[$payload,$company,$key]);
     }
 
     private function cardKey(int $company,mixed $input):string

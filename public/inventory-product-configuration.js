@@ -65,7 +65,7 @@ function draftForm(channel,draft,locked,item,storeRules,schema){
     <p>Stok kodu: ${esc(item.sku)} · Barkod: ${esc(item.barcode||'—')} · Marka: ${esc(item.brand||'—')}</p>
     <div class="manual-field-grid product-listing-fields">
      <label class="product-field-wide">İlan başlığı${storeRules?' *':''}<input name="title" maxlength="500" value="${esc(value('title',channel.title))}"></label>
-     ${Object.entries(labels).map(([name,label])=>`<label ${unused.includes(name)&&!draft?.[name]?'hidden':''}>${label}${requiredKeys.includes(name)?' *':''}<input name="${name}" maxlength="120" value="${esc(value(name,name==='brandId'&&channel.id==='hepsiburada'?item.brand:''))}"></label>`).join('')}
+     ${Object.entries(labels).map(([name,label])=>`<label ${unused.includes(name)&&!draft?.[name]?'hidden':''}>${label}${requiredKeys.includes(name)?' *':''}<input name="${name}" maxlength="120" value="${esc(value(name,name==='categoryId'&&storeRules?channel.categoryId:name==='brandId'&&channel.id==='hepsiburada'?item.brand:''))}"></label>`).join('')}
      ${catalogOffer?'<p class="form-help">Koçtaş kataloğundaki ürünü kartın EAN barkoduyla bulup teklif hazırlayın.</p>':''}
      ${channel.id==='pttavm'?'<p class="form-help">PTT AVM’nin en alt kategori kodunu girin. Bu gönderim yalnız ayrı kategori özelliği gerektirmeyen ürünleri destekler.</p>':''}
      ${storeRules&&channel.id==='pttavm'?'<p>Ürün görseli * · '+(item.imageUrl?'Ana kartta görsel mevcut':'Ana kartın görsellerini kontrol edin')+'</p>':''}
