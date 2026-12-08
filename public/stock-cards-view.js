@@ -21,21 +21,26 @@ export function stockCardsView(model){
  const navigation=sections.map(([key,label])=>`<button type="button" class="btn ${model.section===key?'primary':'secondary'}" data-stock-cards-section="${key}" aria-pressed="${model.section===key}">${label}</button>`+(key==='cards'?add:'')).join('');
  let content;
  if(model.section==='cards')content=(model.stockCategory?`<div class="stock-cards-sections"><strong>${esc(model.stockCategoryLabel)}</strong><button type="button" class="btn secondary" data-stock-category-clear>Kategori filtresini kaldır</button></div>`:'')+inventoryView(model,{actionMenu:true,showManualAdd:false});
- else if(model.section==='categories')content=model.categoryError?contentError(model.categoryError):model.categoryOptions?managedCategories(model.managedCategories||[])+categories(model.categoryOptions):loadingState('Kategoriler yükleniyor…');
+ else if(model.section==='categories')content=model.categoryError?contentError(model.categoryError):model.categoryOptions?managedCategories(model.managedCategories||[],model)+categories(model.categoryOptions):loadingState('Kategoriler yükleniyor…');
  else if(!model.data)content=model.error?contentError(model.error):loadingState('Stok kayıtları yükleniyor…');
  else content=settings(model.data);
  return `<div class="stock-cards-sections stock-cards-tabbar"><nav aria-label="Stok kartları bölümleri">${navigation}</nav><button type="button" class="btn secondary" data-stock-category-edit="">Kategori oluştur</button><div data-stock-cards-output></div></div>${content}`;
 }
 
-function managedCategories(items){
- const rows=items.map(item=>`<tr><th scope="row" title="${esc(item.path)}">${esc(item.path)}</th>
+function managedCategories(items,{desktopCategories,categorySearch=''}){
+ const children=new Map();
+ if(desktopCategories)for(const item of items)children.set(item.parentId,(children.get(item.parentId)||0)+1);
+ const query=categorySearch.trim().toLocaleLowerCase('tr');
+ const rows=items.map(item=>`<tr data-category-path="${esc(item.path)}"${desktopCategories&&!item.path.toLocaleLowerCase('tr').includes(query)?' hidden':''}><th scope="row" title="${esc(item.path)}">${esc(item.path)}</th>
+  ${desktopCategories?`<td>${esc(item.name)}</td><td>${count(children.get(item.id)||0)}</td>`:''}
   <td>${count(item.count)}</td><td>${item.active?'Aktif':'Pasif'}</td>
   <td><div class="stock-cards-sections"><button type="button" class="btn secondary" data-stock-category-filter="${esc(item.id)}">Ürünleri göster</button><button type="button" class="btn secondary" data-stock-category-edit="${esc(item.id)}">Düzenle</button><button type="button" class="btn secondary" data-stock-channel-template="${esc(item.id)}">Kanal şablonları</button></div></td></tr>`).join('');
  return `<section class="panel stock-cards-panel" aria-labelledby="managed-category-heading">
   <h2 id="managed-category-heading">Mağaza kategorileri</h2>
+  ${desktopCategories?`<label>Kategori ara<input type="search" data-category-search value="${esc(categorySearch)}"></label>`:''}
   <div class="inventory-table-wrap" tabindex="0" aria-label="Mağaza kategorileri tablosu"><table class="inventory-table">
-   <thead><tr><th scope="col">Kategori yolu</th><th scope="col">Ürün sayısı</th><th scope="col">Durum</th><th scope="col">İşlemler</th></tr></thead>
-   <tbody>${rows||'<tr><td colspan="4">Henüz mağaza kategorisi oluşturulmadı.</td></tr>'}</tbody>
+   <thead><tr><th scope="col">Kategori yolu</th>${desktopCategories?'<th scope="col">Kategori adı</th><th scope="col">Alt kategori sayısı</th>':''}<th scope="col">Ürün sayısı</th><th scope="col">Durum</th><th scope="col">İşlemler</th></tr></thead>
+   <tbody>${rows||`<tr><td colspan="${desktopCategories?6:4}">Henüz mağaza kategorisi oluşturulmadı.</td></tr>`}</tbody>
   </table></div>
  </section>`;
 }

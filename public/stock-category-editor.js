@@ -6,19 +6,33 @@ function option(item,selected){
  return `<option value="${esc(item.id)}"${item.id===selected?' selected':''}>${esc(item.path)}${item.active?'':' (Pasif)'}</option>`;
 }
 
-export function openStockCategory(category,items,{endpoint,current,onSaved}){
+export function openStockCategory(category,items,{endpoint,current,onSaved,desktop=false}){
  const blocked=new Set(category.id?[category.id]:[]);
  for(const item of items)if(blocked.has(item.parentId))blocked.add(item.id);
  const dialog=openDialog(category.id?'Kategoriyi düzenle':'Kategori oluştur',`<form class="form-grid" data-stock-category-form>
   <label>Kategori adı<input name="name" maxlength="120" value="${esc(category.name||'')}" required></label>
+  ${desktop?'<label><input type="checkbox" name="rootCategory"> Ana kategori yap</label>':''}
   <label>Üst kategori<select name="parentId"><option value="">Ana kategori</option>${items.filter(item=>!blocked.has(item.id)).map(item=>option(item,category.parentId)).join('')}</select></label>
   <label>Sıralama<input name="position" type="number" min="0" max="999999" step="1" value="${category.position??0}" required></label>
+  ${desktop?'<p>Kategori yolu · <output data-preview-path></output></p>':''}
   <label>Durum<select name="active"><option value="true">Aktif</option><option value="false"${category.active===false?' selected':''}>Pasif</option></select></label>
   <p class="form-error full-width" role="alert"></p><button type="submit" class="btn primary">Kaydet</button>
  </form>`,{className:'inventory-dialog'});
  const form=dialog.querySelector('[data-stock-category-form]');
+ if(desktop){
+  const parent=form.elements.parentId,root=form.elements.rootCategory;
+  root.checked=!category.parentId;
+  const refresh=()=>{
+   parent.disabled=root.checked;
+   parent.required=!root.checked;
+   const prefix=root.checked?'':items.find(item=>item.id===parent.value)?.path;
+   form.querySelector('[data-preview-path]').textContent=[prefix,form.elements.namedItem('name').value.trim()].filter(Boolean).join(' / ')||'—';
+  };
+  form.addEventListener('input',refresh);
+  refresh();
+ }
  bindSave(form,()=>current()&&dialog.open,async values=>{
-  await api(endpoint('/categories'),'PUT',{id:category.id||'',version:category.version||0,name:values.get('name'),parentId:values.get('parentId'),position:Number(values.get('position')),active:values.get('active')==='true'});
+  await api(endpoint('/categories'),'PUT',{id:category.id||'',version:category.version||0,name:values.get('name'),parentId:values.get('parentId')||'',position:Number(values.get('position')),active:values.get('active')==='true'});
   if(!current()||!form.isConnected)return;
   dialog.close();onSaved();
  });

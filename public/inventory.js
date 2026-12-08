@@ -42,6 +42,15 @@ export function bindInventory(app,state){
  const token=workspaceToken(state),current=()=>root.isConnected&&sameWorkspace(state,token)&&state.view===view;
  const model={admin:state.user.role==='admin',query:'',section:'cards',filter:defaultInventoryFilter,provider:'',category:'',sort:defaultInventorySort,page:0,pageSize:10,data:null,error:'',busy:false,selected:new Set()};
  const reads=latestPageRead(model,current);
+ model.desktopCategories=Number(token.company)===1;
+ root.addEventListener('input',event=>{
+  if(!event.target.matches('[data-category-search]'))return;
+  model.categorySearch=event.target.value;
+  const query=model.categorySearch.trim().toLocaleLowerCase('tr');
+  for(const row of root.querySelectorAll('[data-category-path]')){
+   row.hidden=!row.dataset.categoryPath.toLocaleLowerCase('tr').includes(query);
+  }
+ });
  let importDashboard=null;
  const snapshot=pageSnapshot(state,view,["data","section","query","filter","provider","category","stockCategory","stockCategoryLabel","sort","page","pageSize"]);snapshot.restore(model);
  if(model.filter!==defaultInventoryFilter){model.filter=defaultInventoryFilter;model.data=null;model.page=0;}
@@ -166,7 +175,7 @@ export function bindInventory(app,state){
      if(!model.managedCategories)return;
     }
     const categories=model.managedCategories,category=id?categories.find(item=>item.id===id):{};
-    if(category&&current())openStockCategory(category,categories,{endpoint,current,onSaved:()=>void refreshCategories()});
+    if(category&&current())openStockCategory(category,categories,{endpoint,current,desktop:model.desktopCategories,onSaved:()=>void refreshCategories()});
    })();
    return;
   }
