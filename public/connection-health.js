@@ -108,7 +108,7 @@ export function selectHealthMatrixCell(root,key,{reveal=false}={}){
  const panel=root.querySelector('#health-matrix-detail');
  const detail=button?.nextElementSibling;
  if(!panel||!detail?.matches('template'))return;
- const previousPosition=reveal?null:matrixNotice?.position;
+ const previousSide=reveal?null:matrixNotice?.side;
  const expires=reveal?Date.now()+5000:matrixNotice?.expires;
  matrixNotice?.close();
  if(!expires||expires<=Date.now())return;
@@ -126,14 +126,22 @@ export function selectHealthMatrixCell(root,key,{reveal=false}={}){
  button.setAttribute('aria-pressed','true');
  panel.replaceChildren(detail.content.cloneNode(true));
  panel.hidden=false;
- const frame=panel.parentElement.getBoundingClientRect();
- const cell=button.getBoundingClientRect();
- const below=cell.bottom+6;
- const top=below+panel.offsetHeight<=Math.min(innerHeight,frame.bottom)?below:cell.top-panel.offsetHeight-6;
- const position=previousPosition??{top:top-frame.top,left:cell.right-frame.left-panel.offsetWidth};
- matrixNotice.position=position;
- panel.style.top=Math.max(0,Math.min(frame.height-panel.offsetHeight,position.top))+'px';
- panel.style.left=Math.max(0,Math.min(frame.width-panel.offsetWidth,position.left))+'px';
+ const container=panel.parentElement;
+ const cellBounds=button.getBoundingClientRect();
+ const gap=6;
+ const spaceBelow=Math.min(container.getBoundingClientRect().bottom,innerHeight)-cellBounds.bottom;
+ const side=previousSide??(spaceBelow>=panel.offsetHeight+gap||cellBounds.top<panel.offsetHeight+gap?'below':'above');
+ matrixNotice.side=side;
+ const place=()=>{
+  const cell=button.getBoundingClientRect();
+  const frame=container.getBoundingClientRect();
+  const left=cell.left-frame.left-container.clientLeft;
+  const top=(side==='below'?cell.bottom+gap:cell.top-panel.offsetHeight-gap)-frame.top-container.clientTop;
+  panel.style.left=Math.max(0,Math.min(container.clientWidth-panel.offsetWidth,left))+'px';
+  panel.style.top=Math.max(0,Math.min(container.clientHeight-panel.offsetHeight,top))+'px';
+ };
+ place();
+ button.closest('.report-table-scroll')?.addEventListener('scroll',place,{passive:true,signal:listeners.signal});
  document.addEventListener('pointerdown',event=>{
   if(!panel.contains(event.target)&&!button.contains(event.target))close();
  },{capture:true,signal:listeners.signal});
