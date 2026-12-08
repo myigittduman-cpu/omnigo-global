@@ -29,6 +29,12 @@ final class MarketplacePublicationQueue
         return $this->db->one('SELECT provider,barcode,state,receipt FROM '.self::TABLE.' WHERE company_id=? AND product_key=? AND provider=? ORDER BY created DESC LIMIT 1',[$company,$product,$provider]);
     }
 
+    public function trendyolCategories(int $company):array
+    {
+        if($problem=$this->connectionStatus($company,'trendyol'))throw new \DomainException($problem);
+        return ($this->gateway??new TrendyolListingPublication())->categories($this->configuration($company,'trendyol'),time()+15);
+    }
+
     public function connectionStatus(int $company,string $provider):?string
     {
         $connection=$this->db->one('SELECT version FROM records WHERE company_id=? AND kind=?',[$company,'integration_'.$provider]);

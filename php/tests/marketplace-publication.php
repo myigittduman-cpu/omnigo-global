@@ -25,7 +25,8 @@ $transport=function(string $method,string $url,array $headers,?string $body)use(
         $posts[]=json_decode($body,true,16,JSON_THROW_ON_ERROR);
         return ['status'=>200,'body'=>'{"batchRequestId":"example-1"}'];
     }
-    if(str_ends_with($url,'/attributes'))$response=['id'=>123,'categoryAttributes'=>[['attribute'=>['id'=>45],'required'=>true,'allowCustom'=>false]]];
+    if(str_ends_with($url,'/product-categories'))$response=['categories'=>[['id'=>1,'name'=>'Beyaz Eşya','subCategories'=>[['id'=>123,'name'=>'Buzdolabı','subCategories'=>[]]]]]];
+    elseif(str_ends_with($url,'/attributes'))$response=['id'=>123,'categoryAttributes'=>[['attribute'=>['id'=>45],'required'=>true,'allowCustom'=>false]]];
     elseif(str_ends_with($url,'/batch-requests/example-1'))$response=['batchRequestId'=>'example-1','batchRequestType'=>'ProductV2OnBoarding','items'=>[['requestItem'=>['barcode'=>$ean],'status'=>'SUCCESS','failureReasons'=>[]]]];
     elseif($phase==='pending')$response=['barcode'=>$ean,'approved'=>false];
     elseif($phase==='approved')$response=['barcode'=>$ean,'approved'=>true,'archived'=>false];
@@ -39,6 +40,16 @@ verify($queue->enqueue(1,$key,1,$input)['state']==='queued','Aynı barkod ikinci
 verify($queue->status(2,$key)===null,'Başka mağaza ilan sonucunu okuyamaz.');
 verify($queue->tick(time()+20),'Kuyruk aday ilanı işler.');
 verify(count($posts)===1&&$posts[0]['items'][0]['barcode']===$ean&&$posts[0]['items'][0]['quantity']===1,'Yalnız seçilen stok kartı ve kayıtlı miktar gönderilir.');
+foreach([1,999] as $invalidCategory){
+    $item=array_replace($posts[0]['items'][0],['categoryId'=>$invalidCategory]);
+    try{
+        (new TrendyolListingPublication($transport))->submit(['enabled'=>true,'supplierId'=>'42','apiKey'=>'fixture','apiSecret'=>'fixture'],$item,time()+10);
+        throw new RuntimeException('Geçersiz kategori ile gönderim engellenmedi.');
+    }catch(DomainException $error){
+        verify(str_contains($error->getMessage(),'kategori')||str_contains($error->getMessage(),'Kategori'),'Kategori hatası bekleniyordu.');
+    }
+}
+verify(count($posts)===1,'Üst kategori ve bilinmeyen kategori için yazma isteği yapılmamalı.');
 verify($queue->status(1,$key)['state']==='waiting','API işlem numarası satış onayı değildir.');
 $db->run("UPDATE marketplace_publications SET due=0 WHERE company_id=1");
 $phase='pending';

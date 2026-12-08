@@ -67,6 +67,9 @@ final class TrendyolListingPublication
     private function validateCategory(array $item,array $headers,int $deadline):void
     {
         $category=$item['categoryId'];
+        $choices=$this->leafCategories($headers,$deadline);
+        if(!in_array($category,array_column($choices,'id'),true))
+            throw new \DomainException('Trendyol kategori ağacından geçerli bir en alt kategori seçin.');
         $data=$this->http->request('GET',self::BASE.'product/categories/'.$category.'/attributes',$headers,null,$deadline);
         $rules=$data['categoryAttributes']??null;
         if((int)($data['id']??0)!==$category||!is_array($rules)||!array_is_list($rules))
@@ -84,6 +87,30 @@ final class TrendyolListingPublication
                 throw new \DomainException('Trendyol bu kategori özelliği için tek değer bekliyor: '.$id);
         }
         if(array_diff_key($provided,$known))throw new \DomainException('Girilen Trendyol özellik kodlarından biri bu kategoriye ait değil.');
+    }
+
+    public function categories(array $configuration,int $deadline):array
+    {
+        [, $headers]=self::connection($configuration);
+        return $this->leafCategories($headers,$deadline);
+    }
+
+    private function leafCategories(array $headers,int $deadline):array
+    {
+        $tree=$this->http->request('GET',self::BASE.'product/product-categories',$headers,null,$deadline);
+        if(!is_array($tree['categories']??null))throw new \DomainException('Trendyol kategori ağacı okunamadı.');
+        return iterator_to_array(self::categoryPaths($tree['categories'],''),false);
+    }
+
+    private static function categoryPaths(array $nodes,string $parent):\Generator
+    {
+        foreach($nodes as $node){
+            if(!is_int($node['id']??null)||!is_string($node['name']??null)||!is_array($node['subCategories']??null))
+                throw new \DomainException('Trendyol kategori yanıtı doğrulanamadı.');
+            $path=$parent===''?$node['name']:$parent.' › '.$node['name'];
+            if($node['subCategories']===[])yield ['id'=>$node['id'],'path'=>$path];
+            else yield from self::categoryPaths($node['subCategories'],$path);
+        }
     }
 
     private static function connection(array $config):array

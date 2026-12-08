@@ -52,6 +52,7 @@ function draftForm(channel,draft,locked){
     <div class="manual-field-grid product-listing-fields">
      <label class="product-field-wide">İlan başlığı<input name="title" maxlength="500" value="${esc(value('title',channel.title))}"></label>
      ${Object.entries(labels).map(([name,label])=>`<label>${label}<input name="${name}" maxlength="120" value="${esc(value(name))}"></label>`).join('')}
+     ${channel.id==='trendyol'?'<button type="button" class="btn secondary" data-category-load>Trendyol kategori listesini aç</button><label class="product-field-wide" hidden data-category-picker>Trendyol kategori yolu<select></select></label>':''}
      <label>Stok adedi<input name="quantity" ${numeric} value="${esc(value('quantity'))}"></label>
      <label>Satış fiyatı (₺)<input name="price" maxlength="20" inputmode="decimal" value="${esc(displayMoneyAmount(draft?.priceCents))}"></label>
      <label>KDV (%)<input name="vatRate" type="number" min="0" max="100" step="1" value="${esc(value('vatRate'))}"></label>
@@ -157,6 +158,26 @@ export async function mountInventoryProductConfiguration(panel,item,{company,cur
   form.onsubmit=async event=>{event.preventDefault();return save(form,()=>({section:'variants',variants:variantValues(form)}),'Varyantlar kaydedildi.');};
   for(const [index,form] of [...panel.querySelectorAll('[data-listing-draft]')].entries()){
    const details=form.closest('details');
+   const load=form.querySelector('[data-category-load]');
+   if(load)load.onclick=async()=>{
+    load.disabled=true;
+    const error=form.querySelector('[role=alert]');
+    error.textContent='';
+    try{
+     const query=new URLSearchParams({company,productKey:item.key,provider:'trendyol',action:'categories'});
+     const {items}=await api('/inventory/product-publication?'+query,'GET',undefined,{signal});
+     if(!alive())return;
+     if(!items.length)throw new Error('Trendyol kategori listesi boş döndü.');
+     const picker=form.querySelector('[data-category-picker]'),select=picker.querySelector('select');
+     const field=form.elements.namedItem('categoryId');
+     select.replaceChildren(new Option('Kategori seçin',''),...items.map(row=>new Option(row.path,String(row.id))));
+     select.value=field.value;
+     select.onchange=()=>{if(select.value)field.value=select.value;};
+     field.oninput=()=>{select.value=field.value;};
+     picker.hidden=false;load.hidden=true;select.focus();
+    }catch(failure){if(alive())error.textContent=failure.message;}
+    finally{load.disabled=false;}
+   };
    if(details.querySelector('[data-publication-form]'))mountMarketplacePublication(details,{company,item,channel:channels[index],current:alive,signal,version:()=>version});
    form.onsubmit=async event=>{
     event.preventDefault();
