@@ -5,7 +5,8 @@ namespace Omnigo;
 /** Explicit backfill of verified dated payouts. Marketplace transfer status never approves a bank receipt. */
 final class HistoricalPayoutImport
 {
-    private const KEY='historical_payout_import';
+    private const KEY='historical_payout_im';
+    private const LEGACY_KEY='historical_payout_import';
     public function __construct(private Database $db){}
     public static function candidates(array $tasks,string $from,string $to):array
     {
@@ -39,7 +40,11 @@ final class HistoricalPayoutImport
         Security::admin($actor);
         return TransactionRetry::run($this->db,function()use($actor,$company,$candidates){
             if(!$this->db->one('SELECT id FROM companies WHERE id=?'.$this->db->lock(),[$company]))Http::fail(404,'Mağaza bulunamadı.');
-            $finance=new FinanceStore($this->db);$before=$finance->state($company,self::KEY);$registry=json_decode($before['payload']??'{}',true,32,JSON_THROW_ON_ERROR);
+            $finance=new FinanceStore($this->db);
+            $before=$finance->state($company,self::KEY);
+            $legacy=$finance->state($company,self::LEGACY_KEY);
+            $registry=json_decode($before['payload']??'{}',true,32,JSON_THROW_ON_ERROR)
+                + json_decode($legacy['payload']??'{}',true,32,JSON_THROW_ON_ERROR);
             $repo=new Repository($this->db);$payments=$repo->records($company,'payments',$actor);$channels=array_column($repo->records($company,'channels',$actor),'name');
             $deleted=[];foreach($this->db->all("SELECT before_value FROM audit WHERE company_id=? AND action='Hakediş silindi'",[$company])as$event){$p=json_decode($event['before_value']??'{}',true);if(isset($p['channel'],$p['expectedDate']))$deleted[$p['channel'].':'.$p['expectedDate']]=true;}
             $reviewDates=[];

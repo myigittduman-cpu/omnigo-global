@@ -13,6 +13,12 @@ $payment=$repo->records($company,'payments',$actor)[0];check($payment['status']=
 check($payment['periodStart']==='2026-11-01'&&$payment['periodEnd']==='2026-11-10','Takvim dönemi');
 check($service->apply($actor,$company,$candidates)['created']===[],'Tekrar çalıştırmak çoğaltmaz');
 $db->run("DELETE FROM records WHERE company_id=? AND kind='payments'",[$company]);check($service->apply($actor,$company,$candidates)['created']===[],'Kaldırılan kayıt yeniden getirilmez');
+$db->run("UPDATE finance_sync SET provider='historical_payout_import' WHERE company_id=? AND provider='historical_payout_im'",[$company]);
+check($service->apply($actor,$company,$candidates)['created']===[],'Eski kayıt anahtarı korunur');
+$next=[...$candidates[0],'date'=>'2026-11-06'];
+check(count($service->apply($actor,$company,[$next])['created'])===1,'Sonraki ödeme kaydedilir');
+check($service->apply($actor,$company,[$next,...$candidates])['created']===[],'İki anahtar birlikte tekrarları engeller');
+check((bool)$db->one("SELECT version FROM finance_sync WHERE company_id=? AND provider='historical_payout_im'",[$company]),'Kayıt anahtarı canlı sütun genişliğine sığar');
 $db->run('INSERT INTO audit(user_id,company_id,action,before_value,created) VALUES(?,?,?,?,?)',[1,$other,'Hakediş silindi',json_encode(['channel'=>'n11','expectedDate'=>'2026-11-05']),gmdate('c')]);
 $otherCandidates=array_map(fn($c)=>[...$c,'company'=>$other],$candidates);check($service->apply($actor,$other,$otherCandidates)['created']===[],'Önceden silinen tarih korunur');
 try{$service->apply($actor,$other,$candidates);throw new RuntimeException('Başka şirket kabul edildi');}catch(HttpError $e){check($e->getCode()===403,'Şirket yalıtımı');}
