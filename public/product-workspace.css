@@ -40,6 +40,7 @@ html body #dialog.product-workspace-dialog.management-fullscreen>.dialog-body{di
 body #dialog.product-workspace-dialog .product-workspace-table table{margin:0}
 body #dialog.product-workspace-dialog .product-workspace-table table{width:100%;min-inline-size:620px!important}
 .product-workspace-table th,.product-workspace-table td{vertical-align:middle}
+.product-workspace-table .listing-sale-closed .marketplace-mark{filter:grayscale(1)}
 .product-workspace-table small{display:block;margin-top:4px;color:var(--muted,#b7bfcd)}
 .product-workspace-sales{padding-top:0}
 .product-workspace-sales h4{margin:0 0 8px;font-size:14px}
