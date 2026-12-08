@@ -192,16 +192,34 @@ final class HepsiburadaListingPublication
         throw new \DomainException('Hepsiburada mağaza kataloğu eksiksiz taranamadı.');
     }
 
+    public function categoryFields(array $config,string $code,int $deadline):array
+    {
+        if(!preg_match('/^[1-9][0-9]{0,9}$/D',$code))throw new \InvalidArgumentException('Hepsiburada kategori kodu geçersiz.');
+        [$base,,$headers]=$this->connection($config,true);
+        $response=$this->http->request('GET',$base.'/categories/'.$code.'/attributes?version=2',$headers,null,$deadline);
+        $rules=$this->rules($response);
+        $standard=['merchantSku','Barcode','UrunAdi','UrunAciklamasi','Marka','GarantiSuresi','kg','tax_vat_rate','price','stock'];
+        return array_values(array_filter($rules,static fn(array $rule):bool=>!in_array($rule['id'],$standard,true)&&
+            !preg_match('/^(?:Image\d+|Video\d+|VaryantGroupID)$/iD',$rule['id'])));
+    }
+
     private function requireAttributes(array $response,array $attributes):void
+    {
+        foreach($this->rules($response) as $rule){
+            if($rule['mandatory']&&!isset($attributes[$rule['id']]))
+                throw new \DomainException('Zorunlu Hepsiburada kategori özelliği eksik: '.$rule['id']);
+        }
+    }
+
+    private function rules(array $response):array
     {
         $rules=$response['data']['attributes']??null;
         if(($response['success']??null)!==true||!is_array($rules)||!array_is_list($rules))
             throw new MarketplaceStockFailure();
         foreach($rules as $rule){
             if(!is_string($rule['id']??null)||!is_bool($rule['mandatory']??null))throw new MarketplaceStockFailure();
-            if($rule['mandatory']&&!isset($attributes[$rule['id']]))
-                throw new \DomainException('Zorunlu Hepsiburada kategori özelliği eksik: '.$rule['id']);
         }
+        return $rules;
     }
 
     private function rows(array $response):array
@@ -212,10 +230,10 @@ final class HepsiburadaListingPublication
         return $data;
     }
 
-    private function connection(array $config):array
+    private function connection(array $config,bool $metadataOnly=false):array
     {
         $environment=HepsiburadaEnvironment::tryFrom($config['environment']??'production');
-        if(empty($config['enabled'])||($config['_publicationApproved']??null)!==true||$environment===null)
+        if(empty($config['enabled'])||(!$metadataOnly&&($config['_publicationApproved']??null)!==true)||$environment===null)
             throw new \DomainException('Hepsiburada katalog bağlantısı ve ilan gönderim onayı doğrulanamadı.');
         $creds=HepsiburadaCredentials::fromArray($config);
         $sandbox=$environment===HepsiburadaEnvironment::Sandbox;

@@ -35,6 +35,32 @@ final class MarketplacePublicationQueue
         return ($this->gateway??new TrendyolListingPublication())->categories($this->configuration($company,'trendyol'),time()+15);
     }
 
+    public function categoryFields(int $company,string $provider,string $code):array
+    {
+        $gateway=match($provider){
+            'hepsiburada'=>$this->hepsiburadaGateway??new HepsiburadaListingPublication(),
+            'n11'=>$this->n11Gateway??new N11ListingPublication(),
+            'idefix'=>$this->idefixGateway??new IdefixListingPublication(),
+            'pazarama'=>$this->pazaramaGateway??new PazaramaListingPublication(),
+            default=>throw new \InvalidArgumentException('Pazaryeri özellik listesi desteklenmiyor.')
+        };
+        $config=$this->configuration($company,$provider);
+        $fields=[];
+        foreach($gateway->categoryFields($config,$code,time()+15) as $rule){
+            $id=$rule['attributeId']??$rule['id']??null;
+            $required=$rule['isMandatory']??$rule['required']??$rule['isRequired']??$rule['mandatory']??null;
+            if(!is_scalar($id)||!is_bool($required))throw new MarketplaceStockFailure();
+            $options=[];
+            foreach($rule['attributeValues']??[] as $option){
+                if(!is_scalar($option['id']??null))throw new MarketplaceStockFailure();
+                $options[]=['id'=>(string)$option['id'],'label'=>(string)($option['name']??$option['value']??$option['id'])];
+            }
+            $fields[]=['id'=>(string)$id,'label'=>(string)($rule['attributeName']??$rule['attributeTitle']??$rule['name']??$id),'required'=>$required,
+                'custom'=>$provider==='hepsiburada'||($rule['isCustomValue']??$rule['allowCustom']??false)===true,'options'=>$options];
+        }
+        return $fields;
+    }
+
     public function connectionStatus(int $company,string $provider):?string
     {
         $connection=$this->db->one('SELECT version FROM records WHERE company_id=? AND kind=?',[$company,'integration_'.$provider]);

@@ -88,14 +88,27 @@ final class PazaramaListingPublication
         return $rows;
     }
 
-    private function attributes(array $headers,string $id,array $values,int $deadline):array
+    public function categoryFields(array $config,string $code,int $deadline):array
+    {
+        $category=self::uuid($code);
+        if(!$category)throw new \InvalidArgumentException('Pazaryeri kategori kodu geçersiz.');
+        [, $headers]=$this->seller->connection($config,$deadline);
+        return $this->categoryRules($headers,$category,$deadline);
+    }
+
+    private function categoryRules(array $headers,string $id,int $deadline):array
     {
         $result=$this->http->request('GET',self::BASE.'category/getCategoryWithAttributes?'.http_build_query(['Id'=>$id]),$headers,null,$deadline);
         $category=$result['data']??[];
         if(($result['success']??null)!==true||self::uuid($category['id']??null)!==$id||!is_array($category['attributes']??null))
             throw new \DomainException('Pazarama kategori özellikleri doğrulanamadı.');
+        return $category['attributes'];
+    }
+
+    private function attributes(array $headers,string $id,array $values,int $deadline):array
+    {
         $attributes=[];$known=[];
-        foreach($category['attributes'] as $rule){
+        foreach($this->categoryRules($headers,$id,$deadline) as $rule){
             $code=self::uuid($rule['id']??null);$required=$rule['isRequired']??null;
             if(!$code||!is_bool($required))throw new MarketplaceStockFailure();
             $known[$code]=true;$value=$values[$code]??null;

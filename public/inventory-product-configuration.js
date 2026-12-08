@@ -1,3 +1,4 @@
+import {categoryControls,bindCategoryFields} from './listing-category-fields.js';
 import {mountMarketplacePublication} from './trendyol-publication.js';
 import {api} from './api.js';
 import {contentError,loadingState} from './content-state.js';
@@ -26,20 +27,30 @@ function variantValues(form){
 function errorAndStatus(){
  return '<p class="form-error" role="alert"></p><p role="status"></p>';
 }
-function draftForm(channel,draft,locked){
+function draftForm(channel,draft,locked,item){
+ const offers=(item.marketplaceStocks||[]).filter(row=>row.provider===channel.label&&row.catalogPresent!==false&&row.sku===item.sku&&row.health==='current');
+ const offer=offers.length===1?offers[0]:null;
  const value=(key,fallback='')=>draft?.[key]??fallback;
  const publicationFields={
   trendyol:'<label>Menşe ülke kodu<input name="origin" maxlength="2" pattern="[A-Za-z]{2}" required></label>',
-  n11:'<label>Kargoya hazırlık süresi (gün)<input name="preparingDay" type="number" min="0" max="30" step="1" required></label>',
-  idefix:'<label>Kargoya hazırlık süresi (gün)<input name="preparingDay" type="number" min="0" max="30" step="1" required></label>',
-  hepsiburada:'<label>Garanti süresi (ay)<input name="warranty" type="number" min="0" max="240" step="1" required></label><label>Paket ağırlığı (kg)<input name="weight" type="number" min="0.01" max="300" step="0.01" required></label>',
-  koctas:'<label>Koçtaş ürün durum kodu<input name="condition" maxlength="30" pattern="[A-Za-z0-9_-]+" required></label><label>Kargoya hazırlık süresi (gün)<input name="preparingDay" type="number" min="0" max="30" step="1" required></label>',
-  pttavm:'<label>Paket desisi<input name="desi" type="number" min="0" max="300" step="0.01" required></label>',
-  pazarama:'<label>Paket desisi<input name="desi" type="number" min="1" max="300" step="1" required></label>'
+  n11:'<label>Kargoya hazırlık süresi (gün) *<input name="preparingDay" type="number" min="0" max="30" step="1" required></label>',
+  idefix:'<label>Kargoya hazırlık süresi (gün) *<input name="preparingDay" type="number" min="0" max="30" step="1" required></label>',
+  hepsiburada:'<label>Garanti süresi (ay) *<input name="warranty" type="number" min="0" max="240" step="1" required></label><label>Paket ağırlığı (kg) *<input name="weight" type="number" min="0.01" max="300" step="0.01" required></label>',
+  koctas:'<label>Koçtaş ürün durum kodu *<input name="condition" maxlength="30" pattern="[A-Za-z0-9_-]+" required></label><label>Kargoya hazırlık süresi (gün) *<input name="preparingDay" type="number" min="0" max="30" step="1" required></label>',
+  pttavm:'<label>Paket desisi *<input name="desi" type="number" min="0" max="300" step="0.01" required></label>',
+  pazarama:'<label>Paket desisi *<input name="desi" type="number" min="1" max="300" step="1" required></label>'
  };
  const publication=Object.hasOwn(publicationFields,channel.id)&&!locked;
  const imageHelpId='publication-images-help-'+channel.id;
  const labels={categoryId:'Pazaryeri kategori kodu',brandId:channel.id==='hepsiburada'?'Hepsiburada marka adı':'Pazaryeri marka kodu',shippingTemplate:channel.id==='koctas'?'Koçtaş lojistik sınıfı kodu':'Teslimat şablonu'};
+
+ const catalogOffer=channel.id==='koctas';
+ const unused=catalogOffer?['categoryId','brandId']:channel.id==='pttavm'?['brandId','shippingTemplate']:[];
+ const requiredKeys={
+  n11:['categoryId','shippingTemplate'],hepsiburada:['categoryId','brandId'],
+  pazarama:['categoryId','brandId'],idefix:['categoryId','brandId'],
+  pttavm:['categoryId'],koctas:['shippingTemplate']
+ }[channel.id]||[];
  return `<details class="product-channel-draft">
   <summary><span class="product-channel-brand" aria-hidden="true">${marketplaceLogo(channel.label)||icon('channels')}</span>
    <span class="product-channel-name">${esc(channel.label)}</span>
@@ -49,15 +60,19 @@ function draftForm(channel,draft,locked){
   <form class="form-grid" data-listing-draft>
    <fieldset ${locked?'disabled':''}>
     <legend>İlan bilgileri</legend>
+    <p>Stok kodu: ${esc(item.sku)} · Barkod: ${esc(item.barcode||'—')} · Marka: ${esc(item.brand||'—')}</p>
     <div class="manual-field-grid product-listing-fields">
      <label class="product-field-wide">İlan başlığı<input name="title" maxlength="500" value="${esc(value('title',channel.title))}"></label>
-     ${Object.entries(labels).map(([name,label])=>`<label>${label}<input name="${name}" maxlength="120" value="${esc(value(name))}"></label>`).join('')}
+     ${Object.entries(labels).map(([name,label])=>`<label ${unused.includes(name)&&!draft?.[name]?'hidden':''}>${label}${requiredKeys.includes(name)?' *':''}<input name="${name}" maxlength="120" value="${esc(value(name,name==='brandId'&&channel.id==='hepsiburada'?item.brand:''))}"></label>`).join('')}
+     ${catalogOffer?'<p class="form-help">Koçtaş kataloğundaki ürünü kartın EAN barkoduyla bulup teklif hazırlayın.</p>':''}
+     ${channel.id==='pttavm'?'<p class="form-help">PTT AVM’nin en alt kategori kodunu girin. Bu gönderim yalnız ayrı kategori özelliği gerektirmeyen ürünleri destekler.</p>':''}
+     ${categoryControls(channel.id,item)}
      ${channel.id==='trendyol'?'<button type="button" class="btn secondary" data-category-load>Trendyol kategori listesini aç</button><label class="product-field-wide" hidden data-category-picker>Trendyol kategori yolu<select></select></label>':''}
-     <label>Stok adedi<input name="quantity" ${numeric} value="${esc(value('quantity'))}"></label>
-     <label>Satış fiyatı (₺)<input name="price" maxlength="20" inputmode="decimal" value="${esc(displayMoneyAmount(draft?.priceCents))}"></label>
+     <label>Stok adedi *<input name="quantity" ${numeric} value="${esc(draft?draft.quantity:offer?.quantity)}"></label>
+     <label>Satış fiyatı (₺) *<input name="price" maxlength="20" inputmode="decimal" value="${esc(displayMoneyAmount(draft?draft.priceCents:offer?.offerPriceCents))}"></label>
      <label>KDV (%)<input name="vatRate" type="number" min="0" max="100" step="1" value="${esc(value('vatRate'))}"></label>
      <label class="product-field-half">Pazaryerine özel açıklama<textarea name="description" maxlength="8000" rows="4">${esc(value('description',channel.description))}</textarea></label>
-     <label class="product-field-half">Kategori özellikleri<textarea name="attributes" rows="4" maxlength="18500" placeholder="Her satıra Özellik: değer yazın.">${esc((draft?.attributes||[]).map(attribute=>attribute.name+': '+attribute.value).join('\n'))}</textarea></label>
+     <label class="product-field-half" ${(catalogOffer||channel.id==='pttavm')&&!draft?.attributes?.length?'hidden':''}>Kategori özellikleri<textarea name="attributes" rows="4" maxlength="18500" placeholder="Her satıra Özellik: değer yazın.">${esc((draft?.attributes||[]).map(attribute=>attribute.name+': '+attribute.value).join('\n'))}</textarea></label>
     </div>
     <div class="product-editor-actions"><button type="submit" class="btn primary">İlan taslağını kaydet</button></div>
    </fieldset>${errorAndStatus()}
@@ -67,7 +82,7 @@ function draftForm(channel,draft,locked){
    <p role="status" data-publication-status></p>
    <div class="manual-field-grid product-publication-fields">
     ${publicationFields[channel.id]}
-    ${channel.id==='koctas'?'':`<label>Herkese açık görsel adresleri<textarea name="images" rows="3" maxlength="16500" required aria-describedby="${imageHelpId}"></textarea><small id="${imageHelpId}">Her satıra bir HTTPS adresi yazın.</small></label>`}
+    ${channel.id==='koctas'?'':`<label>Herkese açık görsel adresleri *<textarea name="images" rows="3" maxlength="16500" required aria-describedby="${imageHelpId}"></textarea><small id="${imageHelpId}">Her satıra bir HTTPS adresi yazın.</small></label>`}
    </div><div class="product-editor-actions"><button type="submit" class="btn primary" disabled>${channel.id==='koctas'?'Katalogda ara':'İlanı gönder'}</button></div></fieldset>
   </form>`:''}</div></details>`;
 }
@@ -114,7 +129,7 @@ export async function mountInventoryProductConfiguration(panel,item,{company,cur
     <p class="form-help">Pazaryerini seçip ilan bilgilerini hazırlayın. Taslak Omnigo’da saklanır.</p>
     </header>
     <button type="button" class="btn product-content-shortcut" data-open-product-content>Görseller ve Açıklamalar’a git</button>
-    <div class="product-channel-list">${channels.map(channel=>draftForm(channel,byProvider.get(channel.id),locked)).join('')||'<p class="form-help">Bu mağazada pazaryeri tanımlı değil.</p>'}</div>
+    <div class="product-channel-list">${channels.map(channel=>draftForm(channel,byProvider.get(channel.id),locked,item)).join('')||'<p class="form-help">Bu mağazada pazaryeri tanımlı değil.</p>'}</div>
    </section></div>`;
   panel.querySelector('[data-open-product-content]').onclick=openContent;
   const form=panel.querySelector('[data-variant-form]'),body=form.querySelector('tbody');
@@ -158,6 +173,7 @@ export async function mountInventoryProductConfiguration(panel,item,{company,cur
   form.onsubmit=async event=>{event.preventDefault();return save(form,()=>({section:'variants',variants:variantValues(form)}),'Varyantlar kaydedildi.');};
   for(const [index,form] of [...panel.querySelectorAll('[data-listing-draft]')].entries()){
    const details=form.closest('details');
+   bindCategoryFields(form,{company,item,provider:channels[index].id,alive,signal});
    const load=form.querySelector('[data-category-load]');
    if(load)load.onclick=async()=>{
     load.disabled=true;

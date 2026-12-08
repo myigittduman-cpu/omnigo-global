@@ -115,13 +115,26 @@ final class N11ListingPublication
         return $data;
     }
 
-    private function attributes(array $headers,int $category,array $values,int $deadline):array
+    public function categoryFields(array $config,string $code,int $deadline):array
+    {
+        $category=self::id($code);
+        if(!$category)throw new \InvalidArgumentException('Pazaryeri kategori kodu geçersiz.');
+        [, $headers]=$this->connection($config);
+        return $this->categoryRules($headers,$category,$deadline);
+    }
+
+    private function categoryRules(array $headers,int $category,int $deadline):array
     {
         $data=$this->http->request('GET',self::BASE.'cdn/category/'.$category.'/attribute',$headers,null,$deadline);
         if(self::id($data['id']??null)!==$category||!is_array($data['categoryAttributes']??null))
             throw new \DomainException('n11 kategori özellikleri doğrulanamadı.');
+        return $data['categoryAttributes'];
+    }
+
+    private function attributes(array $headers,int $category,array $values,int $deadline):array
+    {
         $attributes=[];$known=[];
-        foreach($data['categoryAttributes'] as $rule){
+        foreach($this->categoryRules($headers,$category,$deadline) as $rule){
             $id=self::id($rule['attributeId']??null);
             if(!$id||!is_bool($rule['isMandatory']??null)||!is_bool($rule['isCustomValue']??null))
                 throw new MarketplaceStockFailure();

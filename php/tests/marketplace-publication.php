@@ -89,6 +89,8 @@ $n11Transport=function(string $method,string $url,array $headers,?string $body)u
 $n11Gateway=new Omnigo\N11ListingPublication($n11Transport);
 $n11Config=['enabled'=>true,'sellerId'=>'42','apiKey'=>'fixture','apiSecret'=>'fixture'];
 $n11Queue=new MarketplacePublicationQueue($db,static fn()=>$n11Config,null,$n11Gateway);
+$fields=$n11Queue->categoryFields(1,'n11','123');
+verify($fields[0]['id']==='45'&&$fields[0]['required']&&$fields[0]['options'][0]['id']==='119'&&!$n11Requests,'Kategori sorgusu ilan oluşturmadan zorunlu seçenekleri döndürür.');
 $n11Input=['provider'=>'n11','confirmed'=>true,'version'=>2,'preparingDay'=>3,'images'=>['https://example.test/image.jpg']];
 verify($n11Queue->connectionStatus(1,'n11')!==null,'Test edilmemiş n11 yazma bağlantısı kapalı kalır.');
 try{

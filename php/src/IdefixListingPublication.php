@@ -148,13 +148,26 @@ final class IdefixListingPublication
             MarketplacePrice::cents($inventory[0]['price']??null)===(int)round($item['price']*100)?'approved':'stock_waiting';
     }
 
-    private function attributes(string $base,array $headers,int $category,array $values,int $deadline):array
+    public function categoryFields(array $config,string $code,int $deadline):array
+    {
+        $category=self::id($code);
+        if(!$category)throw new \InvalidArgumentException('Pazaryeri kategori kodu geçersiz.');
+        [$base, , $headers]=$this->connection($config,true);
+        return $this->categoryRules($base,$headers,$category,$deadline);
+    }
+
+    private function categoryRules(string $base,array $headers,int $category,int $deadline):array
     {
         $result=$this->http->request('GET',$base.'/category-attribute/'.$category,$headers,null,$deadline);
         if(self::id($result['id']??null)!==$category||!is_array($result['categoryAttributes']??null))
             throw new \DomainException('İdefix kategori özellikleri doğrulanamadı.');
+        return $result['categoryAttributes'];
+    }
+
+    private function attributes(string $base,array $headers,int $category,array $values,int $deadline):array
+    {
         $attributes=[];$known=[];
-        foreach($result['categoryAttributes'] as $rule){
+        foreach($this->categoryRules($base,$headers,$category,$deadline) as $rule){
             $id=self::id($rule['attributeId']??null);
             if(!$id||!is_bool($rule['required']??null)||!is_bool($rule['allowCustom']??null))throw new MarketplaceStockFailure();
             $known[$id]=true;$value=$values[$id]??null;
@@ -191,9 +204,9 @@ final class IdefixListingPublication
         return is_array($rows)&&array_is_list($rows)&&count($rows)===1&&($rows[0]['barcode']??null)===$barcode&&($rows[0][$skuField]??null)===$sku;
     }
 
-    private function connection(array $config):array
+    private function connection(array $config,bool $metadataOnly=false):array
     {
-        if(empty($config['enabled'])||($config['_publicationApproved']??false)!==true)
+        if(empty($config['enabled'])||(!$metadataOnly&&($config['_publicationApproved']??false)!==true))
             throw new \DomainException('İdefix ilan gönderim yetkisi doğrulanmadı.');
         $base=match($config['environment']??'prod'){
             'prod'=>'https://merchantapi.idefix.com/pim',

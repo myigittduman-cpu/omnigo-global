@@ -27,6 +27,12 @@ final class InventoryContentRoutes
                 if(!in_array($provider,MarketplacePublicationQueue::PROVIDERS,true))
                     throw new \InvalidArgumentException('İlan gönderim pazaryeri geçersiz.');
                 if(($_GET['action']??null)==='review-match')Http::json($queue->matchDetails($company,$product,$provider));
+                if(($_GET['action']??null)==='category-fields'){
+                    (new InventoryVisibility($this->db))->requireVisible($company,$product);
+                    $category=$_GET['category']??null;
+                    if(!is_string($category))throw new \InvalidArgumentException('Kategori kodu geçersiz.');
+                    Http::json(['fields'=>$queue->categoryFields($company,$provider,$category)]);
+                }
                 if($provider==='trendyol'&&($_GET['action']??null)==='categories')Http::json(['items'=>$queue->trendyolCategories($company)]);
                 $problem=$queue->connectionStatus($company,$provider);
                 Http::json(['ready'=>$queue->ready(),'connected'=>$problem===null,'connectionMessage'=>$problem,
