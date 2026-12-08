@@ -108,6 +108,12 @@ export function bindCategoryFields(form,{company,item,provider,hasDraft,alive,si
     fragment.append(label);
     controls.push({id:field.id,select,custom});
    }
+   if(provider==='hepsiburada'&&code==='155121'){
+    const help=document.createElement('p');
+    help.className='form-help';
+    help.textContent='Bu kategoride varyantsız ürünler için renk ve seçenek alanlarını doldurun.';
+    fragment.prepend(help);
+   }
    fields.replaceChildren(fragment);
    raw.closest('label').hidden=true;
    fields.oninput=()=>{

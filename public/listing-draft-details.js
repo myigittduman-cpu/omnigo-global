@@ -1,0 +1,30 @@
+import {esc} from './ui.js';
+
+export function sellerFields(schema,draft,item){
+ const entries=Object.entries(schema||{});
+ if(!entries.length)return '';
+ const defaults={sellerSku:item.sku,barcode:item.barcode,origin:item.manualDetails?.origin};
+ const controls=entries.map(([key,field])=>{
+  const value=draft?.sellerFields?draft.sellerFields[key]:defaults[key];
+  const name='seller.'+key;
+  if(field.type==='flag')return '<label><input type="checkbox" name="'+name+'" '+(value===true?'checked':'')+'> '+esc(field.label)+'</label>';
+  const label=esc(field.label)+(field.type==='url'?' (URL)':'');
+  if(field.type==='select'){
+   const options=field.options.map(option=>'<option '+(option===value?'selected':'')+'>'+esc(option)+'</option>').join('');
+   return '<label>'+label+'<select name="'+name+'"><option value="">Seçin</option>'+options+'</select></label>';
+  }
+  const input=field.type==='number'?'type="number" min="0" max="999999999" step="1"':field.type==='url'?'type="url" maxlength="2048"':'type="text" maxlength="250"';
+  return '<label>'+label+'<input name="'+name+'" '+input+' value="'+esc(value??'')+'"></label>';
+ });
+ return '<fieldset data-seller-fields class="product-field-wide"><legend>Pazaryerine özel taslak bilgileri</legend><p class="form-help">Bu tercihler ilan taslağına kaydedilir.</p><div class="manual-field-grid">'+controls.join('')+'</div></fieldset>';
+}
+
+export function sellerValues(form){
+ const section=form.querySelector('[data-seller-fields]');
+ if(!section)return {};
+ const values={};
+ for(const control of section.querySelectorAll('[name^="seller."]')){
+  values[control.name.slice(7)]=control.type==='checkbox'?control.checked:control.value;
+ }
+ return {sellerFields:values};
+}

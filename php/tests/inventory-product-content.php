@@ -56,6 +56,14 @@ try{
     $expanded=$templates->preview(1,$sku,[str_repeat('ş',8000),'','','','',''])[0];
     check($expanded['title']==='Alt Deneme'&&mb_strlen($expanded['description'])===8000,'Alt şablon seçilmeli ve çıktı sınırı korunmalı.');
     check((int)$db->one('SELECT SUM(quantity) n FROM inventory_products')['n']===14,'İçerik stoğu değiştiremez.');
+    $configuration=$content->configuration(1,$sku);
+    $request=['version'=>$configuration['version'],'section'=>'listingDraft','draft'=>['provider'=>'n11','sellerFields'=>['sellerSku'=>'TEST-N11','dispatchDays'=>'0','stockOnly'=>false]]];
+    $saved=$content->configure(1,$sku,$request);
+    check($saved['listingDrafts'][0]['sellerFields']===$request['draft']['sellerFields'],'İlan alanları sıfır ve kapalı seçimle yeniden okunabilir.');
+    $legacy=$content->configure(1,$sku,['version'=>$saved['version'],'section'=>'listingDraft','draft'=>['provider'=>'n11','title'=>'Taslak']]);
+    check($legacy['listingDrafts'][0]['sellerFields']===$request['draft']['sellerFields'],'Eski istemci ek alanları korumalı.');
+    rejects(fn()=>$content->configure(1,$sku,['version'=>$legacy['version'],'section'=>'listingDraft','draft'=>['provider'=>'n11','sellerFields'=>['dispatchDays'=>'-1']]]),InvalidArgumentException::class);
+    check(!$content->configuration(2,$sku)['listingDrafts'],'Diğer mağazanın ilanları korunmalı.');
     $xml=new InventorySupplierXmlPreview($db);
     $rows=$xml->compare(1,[(object)['sku'=>'sku-1','barcode'=>'999'],(object)['sku'=>'Eksik'],(object)['sku'=>''],(object)['sku'=>'Çift'],(object)['sku'=>'çift']]);
     check(array_column($rows,'state')===['barcode_conflict','card_missing','sku_missing','duplicate_sku','duplicate_sku'],'XML önizlemesinde çelişkili ve eksik kodlar ayrılmalı.');

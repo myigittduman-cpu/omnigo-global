@@ -1,3 +1,4 @@
+import {sellerFields,sellerValues} from './listing-draft-details.js';
 import * as storeCategories from './listing-store-category-fields.js';
 import {offerDefaults} from './listing-card-defaults.js';
 import {categoryControls,bindCategoryFields} from './listing-category-fields.js';
@@ -29,7 +30,7 @@ function variantValues(form){
 function errorAndStatus(){
  return '<p class="form-error" role="alert"></p><p role="status"></p>';
 }
-function draftForm(channel,draft,locked,item,storeRules){
+function draftForm(channel,draft,locked,item,storeRules,schema){
  const defaults=offerDefaults(item,channel,storeRules);
  const value=(key,fallback='')=>draft?.[key]??fallback;
  const publicationFields={
@@ -68,6 +69,7 @@ function draftForm(channel,draft,locked,item,storeRules){
      ${catalogOffer?'<p class="form-help">Koçtaş kataloğundaki ürünü kartın EAN barkoduyla bulup teklif hazırlayın.</p>':''}
      ${channel.id==='pttavm'?'<p class="form-help">PTT AVM’nin en alt kategori kodunu girin. Bu gönderim yalnız ayrı kategori özelliği gerektirmeyen ürünleri destekler.</p>':''}
      ${storeRules&&channel.id==='pttavm'?'<p>Ürün görseli * · '+(item.imageUrl?'Ana kartta görsel mevcut':'Ana kartın görsellerini kontrol edin')+'</p>':''}
+     ${storeRules?sellerFields(schema,draft,item):''}
      ${(storeRules?storeCategories.categoryControls:categoryControls)(channel.id,item)}
      ${channel.id==='trendyol'?'<button type="button" class="btn secondary" data-category-load>Trendyol kategori listesini aç</button><label class="product-field-wide" hidden data-category-picker>Trendyol kategori yolu<select></select></label>':''}
      <label>Stok adedi *<input name="quantity" ${numeric} value="${esc(draft?draft.quantity:defaults.quantity)}"></label>
@@ -96,7 +98,7 @@ function draftValues(form,provider){
   if(index<1)throw new Error('Kategori özelliklerini “Ad: değer” biçiminde girin.');
   return {name:line.slice(0,index).trim(),value:line.slice(index+1).trim()};
  });
- return {provider,...Object.fromEntries(['title','categoryId','brandId','description','shippingTemplate'].map(name=>[name,source.get(name)])),
+ return {provider,...sellerValues(form),...Object.fromEntries(['title','categoryId','brandId','description','shippingTemplate'].map(name=>[name,source.get(name)])),
   quantity:optionalNumber('quantity'),vatRate:optionalNumber('vatRate'),priceCents:parseMoneyAmount(source.get('price'),{optional:true}),attributes};
 }
 export async function mountInventoryProductConfiguration(panel,item,{company,current,signal,onSaved,openContent}){
@@ -104,7 +106,7 @@ export async function mountInventoryProductConfiguration(panel,item,{company,cur
  panel.innerHTML=loadingState('Varyantlar ve ilan taslakları yükleniyor…');
  const alive=()=>current()&&panel.isConnected;
  try{
-  let {version,variants,channels,listingDrafts}=await api(url,'GET',undefined,{signal});
+  let {version,variants,channels,listingDrafts,sellerFieldSchema}=await api(url,'GET',undefined,{signal});
   if(!alive())return;
   const locked=Boolean(item.removed);
   let next=variants.length,busy=false;
@@ -131,7 +133,7 @@ export async function mountInventoryProductConfiguration(panel,item,{company,cur
     <p class="form-help">Pazaryerini seçip ilan bilgilerini hazırlayın. Taslak Omnigo’da saklanır.</p>
     </header>
     <button type="button" class="btn product-content-shortcut" data-open-product-content>Görseller ve Açıklamalar’a git</button>
-    <div class="product-channel-list">${channels.map(channel=>draftForm(channel,byProvider.get(channel.id),locked,item,Number(company)===1)).join('')||'<p class="form-help">Bu mağazada pazaryeri tanımlı değil.</p>'}</div>
+    <div class="product-channel-list">${channels.map(channel=>draftForm(channel,byProvider.get(channel.id),locked,item,Number(company)===1,sellerFieldSchema?.[channel.id])).join('')||'<p class="form-help">Bu mağazada pazaryeri tanımlı değil.</p>'}</div>
    </section></div>`;
   panel.querySelector('[data-open-product-content]').onclick=openContent;
   const form=panel.querySelector('[data-variant-form]'),body=form.querySelector('tbody');

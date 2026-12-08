@@ -58,6 +58,7 @@ final class InventoryProductContent
         $card=self::product($this->db,$company,$key);
         $data=$this->stored($company,$card['product_key']);
         return ['version'=>$data['version'],'variants'=>$data['variants']??[],'listingDrafts'=>array_values($data['listingDrafts']??[]),
+            'sellerFieldSchema'=>$company===1?ListingDraftFields::CHANNELS:[],
             'channels'=>(new InventoryChannelTemplates($this->db))->preview($company,$card['product_key'],$data['descriptions'])];
     }
 
@@ -74,7 +75,14 @@ final class InventoryProductContent
             if($section==='variants')$data['variants']=InventoryProductConfiguration::variants($input['variants']??null,$card);
             else{
                 $draft=InventoryProductConfiguration::draft($input['draft']??null,(new InventoryChannelTemplates($this->db))->channels($company));
-                $data['listingDrafts'][$draft['provider']]=$draft;
+                $provider=$draft['provider'];
+                $previous=$data['listingDrafts'][$provider]??[];
+                if($company===1&&array_key_exists('sellerFields',$input['draft'])){
+                    $draft['sellerFields']=ListingDraftFields::values($provider,$input['draft']['sellerFields']);
+                }elseif(isset($previous['sellerFields'])){
+                    $draft['sellerFields']=$previous['sellerFields'];
+                }
+                $data['listingDrafts'][$provider]=$draft;
             }
             if($data['version']!==$version)throw new \DomainException('Ürün bilgileri değişti. Kartı yeniden açıp tekrar deneyin.');
             $this->save($company,$product,$version,$data);
