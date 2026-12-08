@@ -11,8 +11,18 @@ final class UpcomingPayoutStore
 
     public function pilot(): ?int
     {
-        $rows = $this->db->all('SELECT id, name FROM companies WHERE name=?', [self::PILOT]);
-        $matches = array_values(array_filter($rows, static fn(array $row): bool => $row['name'] === self::PILOT));
+        return $this->namedCompany(self::PILOT);
+    }
+
+    public function fiesta(): ?int
+    {
+        return $this->namedCompany('FIESTA ANKASTRE');
+    }
+
+    private function namedCompany(string $name): ?int
+    {
+        $rows = $this->db->all('SELECT id, name FROM companies WHERE name=?', [$name]);
+        $matches = array_values(array_filter($rows, static fn(array $row): bool => $row['name'] === $name));
         return count($matches) === 1 ? (int)$matches[0]['id'] : null;
     }
 
@@ -26,7 +36,9 @@ final class UpcomingPayoutStore
     {
         if (!PazaramaCommissionStore::available($this->db)) return [];
         $pilot = $company === $this->pilot();
-        $providers = UpcomingPayoutAdapter::JOBS + ($pilot ? UpcomingPayoutSource::PANEL_CHANNELS : []);
+        $panels = $pilot ? UpcomingPayoutSource::PANEL_CHANNELS : [];
+        if (!$pilot && $company === $this->fiesta()) $panels['pttavm'] = UpcomingPayoutSource::PANEL_CHANNELS['pttavm'];
+        $providers = UpcomingPayoutAdapter::JOBS + $panels;
         $now ??= time();
         $finance = new FinanceStore($this->db);
         $rows = [];

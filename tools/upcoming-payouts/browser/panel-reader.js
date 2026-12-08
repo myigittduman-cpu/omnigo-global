@@ -37,7 +37,9 @@
     const cards=await wait(()=> {
       const container=document.querySelector('main');
       const count=/Toplam (\d+) ödemenizden (\d+) tanesini görüntülüyorsunuz/u.exec(text(container));
-      if (!hasLabel('h3','Hakediş Ödemeleri') || !count) return null;
+      if (!hasLabel('h3','Hakediş Ödemeleri')) return null;
+      if (!count && text(container).includes('Ödeme kaydı bulunmuyor') && !visible('[class*="_payoff-item_"]',container).length) return [];
+      if (!count) return null;
       const entries=visible('[class*="_payoff-item_"]',container);
       return Number(count[1])===Number(count[2]) && Number(count[2])===entries.length ? entries : null;
     },'PTT AVM ödeme listesi tamamlanmadı.');

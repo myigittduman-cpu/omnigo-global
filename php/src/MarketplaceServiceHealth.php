@@ -61,7 +61,7 @@ final class MarketplaceServiceHealth
     {
         if(!$configured||!$active||!in_array($provider,['idefix','pttavm'],true))return null;
         $store=new UpcomingPayoutStore($this->db);
-        if($store->pilot()!==$company)return null;
+        if($store->pilot()!==$company && ($provider!=='pttavm' || $store->fiesta()!==$company))return null;
         $published=$this->financeState($company,UpcomingPayoutAdapter::stateKey($provider))['published']??[];
         $connection=$store->connection($company,$provider);
         $checked=$published['checkedAt']??null;

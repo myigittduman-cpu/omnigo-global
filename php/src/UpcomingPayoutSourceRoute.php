@@ -10,13 +10,20 @@ final class UpcomingPayoutSourceRoute
     {
         Security::admin($user);
         if (!PazaramaCommissionStore::available($this->db)) Http::fail(503,'Hakediş aktarımı şu anda kullanılamıyor.');
-        $company = (new UpcomingPayoutStore($this->db))->pilot();
-        if ($company === null) Http::fail(404,'Hakediş mağazası bulunamadı.');
+        $store = new UpcomingPayoutStore($this->db);
+        $company = $store->pilot();
         $source = new UpcomingPayoutSource($this->db,new IntegrationVault($this->db,dirname(__DIR__).'/storage/backup.key'));
-        if ($method === 'GET') Http::json(['sources'=>(object)$source->configured($company)]);
+        if ($method === 'GET') {
+            $fiesta = $store->fiesta();
+            $additional = $fiesta === null ? [] : $source->configured($fiesta);
+            Http::json(['sources'=>(object)($company === null ? [] : $source->configured($company)),
+                'fiestaPtt'=>$additional['pttavm'] ?? null]);
+        }
         if ($method !== 'POST') Http::fail(405,'İşlem desteklenmiyor.');
         $data = Http::body(24000);
         $provider = Validation::choice($data['provider'] ?? null,array_keys(UpcomingPayoutSource::PANEL_CHANNELS));
+        if (($data['store'] ?? null) === 'fiesta' && $provider === 'pttavm') $company = $store->fiesta();
+        if ($company === null) Http::fail(404,'Hakediş mağazası bulunamadı.');
         $identity = Validation::text($data['identity'] ?? null,'Satıcı kimliği',80);
         $connection = Validation::text($data['connection'] ?? null,'Pazaryeri bağlantısı',50);
         if (!is_int($data['observedAt'] ?? null) || !is_array($data['rows'] ?? null)) {

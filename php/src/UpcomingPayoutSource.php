@@ -19,11 +19,15 @@ final class UpcomingPayoutSource
     public function configured(int $company): array
     {
         $store = new UpcomingPayoutStore($this->db);
-        if ($company !== $store->pilot()) return [];
+        $panels = self::PANEL_CHANNELS;
+        if ($company !== $store->pilot()) {
+            if ($company !== $store->fiesta()) return [];
+            $panels = ['pttavm'=>['channel'=>'PTT AVM','shop'=>'Fiesta Ankastre']];
+        }
         $channels = (new Repository($this->db))->records($company,'channels',['role'=>'admin']);
         $active = array_column(array_filter($channels,static fn(array $row): bool => $row['status']==='active'),'name');
         $sources = [];
-        foreach (self::PANEL_CHANNELS as $provider => $info) {
+        foreach ($panels as $provider => $info) {
             if (!in_array($info['channel'],$active,true)) continue;
             $settings = $this->vault->get($company,$provider);
             if (empty($settings['enabled'])) continue;

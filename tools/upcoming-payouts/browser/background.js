@@ -30,7 +30,7 @@ async function cycle() {
   }
   let config;
   try {
-    config=(await requestPortal()).sources;
+    config=await requestPortal();
     await record('admin',{message:'Yönetici Portalı bağlı.'});
   } catch (error) {
     await record('admin',{message:error.message});
@@ -38,7 +38,13 @@ async function cycle() {
   }
   for (const provider of providers) {
     if (!(await chrome.storage.local.get('enabled')).enabled) return;
-    const source=config?.[provider];
+    let source=config.sources?.[provider];
+    if (provider==='pttavm' && config.fiestaPtt) {
+      try {
+        await readSeller('pttavmIdentity',config.fiestaPtt.identity);
+        source={...config.fiestaPtt,store:'fiesta'};
+      } catch { /* Verify the existing source independently below. */ }
+    }
     if (!source) {
       await record(provider,{message:'Bu pazaryeri için aktif mağaza bağlantısı yok.'});
       continue;
@@ -47,6 +53,7 @@ async function cycle() {
       if (provider==='pttavm') await readSeller('pttavmIdentity',source.identity);
       const {rows,observedAt}=await readSeller(provider,source.identity);
       if (!(await chrome.storage.local.get('enabled')).enabled) return;
+      if (provider==='pttavm') await readSeller('pttavmIdentity',source.identity);
       const result=await requestPortal({provider,...source,rows,observedAt});
       await record(provider,{message:result.count ? result.count+' kayıt aktarıldı.' : 'Yaklaşan ödeme kaydı bulunmadı.',
         lastSuccess:observedAt});
