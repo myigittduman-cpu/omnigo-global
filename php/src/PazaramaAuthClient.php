@@ -24,7 +24,10 @@ final class PazaramaAuthClient
             // OAuth invalid-client responses are permanent failures, not retry storms.
             if ($status === 400) {
                 $error = json_decode($response['body'] ?? '', true);
-                if (($error['error'] ?? '') === 'invalid_client') $status = 401;
+                if (($error['error'] ?? '') === 'invalid_client'
+                    || (($error['success'] ?? null) === false && ($error['messageCode'] ?? '') === 'invalid_token')) {
+                    $status = 401;
+                }
             }
             throw new SyncFailure($status ?: 503, max(0,(int)($response['retryAfter'] ?? 0)));
         }

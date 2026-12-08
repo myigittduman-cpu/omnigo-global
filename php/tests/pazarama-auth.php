@@ -20,6 +20,8 @@ check($wrapped['accessToken']==='live-format-test-token' && $wrapped['expiresAt'
 foreach ([
     [['status'=>429,'body'=>'','retryAfter'=>7200],429,7200],
     [['status'=>400,'body'=>'{"error":"invalid_client"}'],401,0],
+    [['status'=>400,'body'=>'{"success":false,"messageCode":"invalid_token"}'],401,0],
+    [['status'=>400,'body'=>'{"success":false,"messageCode":"invalid_request"}'],400,0],
     [['status'=>200,'body'=>'{"access_token":"x","token_type":"Bearer","expires_in":0}'],502,0],
     [['status'=>200,'body'=>'not-json'],502,0],
     [['status'=>503,'body'=>'sensitive-provider-error'],503,0],
