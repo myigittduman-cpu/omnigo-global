@@ -9,7 +9,7 @@ export function categoryControls(provider,item){
  return link+'<button type="button" class="btn secondary" data-directory>Pazaryeri kategorilerini aç</button><label hidden data-path>Kategori yolu<select data-category-shortcut></select></label><button type="button" class="btn secondary" data-category-rules>Kategori alanlarını getir</button><div class="product-field-wide manual-field-grid" data-category-fields></div>';
 }
 
-export function bindCategoryFields(form,{company,item,provider,hasDraft,alive,signal}){
+export function bindCategoryFields(form,{company,item,provider,alive,signal}){
  const load=form.querySelector('[data-category-rules]');
  if(!load)return;
  const category=form.elements.namedItem('categoryId');
@@ -18,16 +18,24 @@ export function bindCategoryFields(form,{company,item,provider,hasDraft,alive,si
  const fields=form.querySelector('[data-category-fields]');
  const error=form.querySelector('[role=alert]');
  let revision=0;
- let inferred=null;
+ let activeCategory=category.value.trim();
+ const categoryValues=new Map();
+ const editedCategories=new Set();
  function invalidate(){
   ++revision;
-  if(inferred!==null&&raw.value===inferred)raw.value='';
-  inferred=null;
+  const next=category.value.trim();
+  if(next!==activeCategory){
+   categoryValues.set(activeCategory,raw.value);
+   activeCategory=next;
+   raw.value=categoryValues.get(next)||'';
+  }
+  fields.oninput=null;
   fields.replaceChildren();
   raw.closest('label').hidden=false;
   picker.value=category.value;
   load.disabled=false;
  }
+ raw.addEventListener('input',()=>editedCategories.add(activeCategory));
  category.addEventListener('input',invalidate);
  picker.value=category.value;
  form.closest('details').addEventListener('toggle',event=>{
@@ -90,7 +98,7 @@ export function bindCategoryFields(form,{company,item,provider,hasDraft,alive,si
     const select=document.createElement('select');
     select.add(new Option('Seçin',''));
     for(const option of field.options)select.add(new Option(option.label,option.id));
-    const saved=values.has(field.id)?values.get(field.id):hasDraft||field.codeOnly?'':cardAttribute(field,item,code);
+    const saved=values.has(field.id)?values.get(field.id):editedCategories.has(code)||field.codeOnly?'':cardAttribute(field,item,code);
     const known=field.options.some(option=>option.id===saved);
     if(saved&&!known&&!field.custom)throw new Error(field.label+' için kayıtlı değer güncel seçeneklerle eşleşmiyor.');
     const custom=document.createElement('input');
@@ -103,6 +111,10 @@ export function bindCategoryFields(form,{company,item,provider,hasDraft,alive,si
     select.value=(saved&&!known)||(field.custom&&!field.options.length)?'__custom':saved;
     custom.hidden=select.value!=='__custom';
     if(field.custom&&!field.options.length){select.hidden=true;}
+    if(field.required){
+     select.setAttribute('aria-required','true');
+     custom.setAttribute('aria-required','true');
+    }
     label.append(select);
     if(field.custom)label.append(custom);
     fragment.append(label);
@@ -116,7 +128,7 @@ export function bindCategoryFields(form,{company,item,provider,hasDraft,alive,si
    }
    fields.replaceChildren(fragment);
    raw.closest('label').hidden=true;
-   fields.oninput=()=>{
+   const updateValues=()=>{
     const lines=[];
     for(const {id,select,custom} of controls){
      custom.hidden=select.value!=='__custom';
@@ -125,11 +137,8 @@ export function bindCategoryFields(form,{company,item,provider,hasDraft,alive,si
     }
     raw.value=lines.join('\n');
    };
-   if(!hasDraft){
-    const wasEmpty=!raw.value.trim();
-    fields.oninput();
-    if(wasEmpty)inferred=raw.value;
-   }
+   fields.oninput=()=>{editedCategories.add(code);updateValues();};
+   updateValues();
   }catch(failure){if(alive()&&request===revision)error.textContent=failure.message;}
   finally{if(alive()&&request===revision)load.disabled=false;}
  };

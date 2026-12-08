@@ -8,7 +8,7 @@ export function sellerFields(schema,draft,item){
   const value=draft?.sellerFields?draft.sellerFields[key]:field.channelOnly?'':defaults[key];
   const name='seller.'+key;
   if(field.type==='flag')return '<label><input type="checkbox" name="'+name+'" '+(value===true?'checked':'')+'> '+esc(field.label)+'</label>';
-  const label=esc(field.label)+(field.type==='url'?' (URL)':'');
+  const label=esc(field.label)+(field.required?' *':'')+(field.type==='url'?' (URL)':'');
   if(field.type==='select'){
    const options=field.options.map(option=>'<option '+(option===value?'selected':'')+'>'+esc(option)+'</option>').join('');
    return '<label>'+label+'<select name="'+name+'"><option value="">Seçin</option>'+options+'</select></label>';
