@@ -36,7 +36,10 @@ final class PttavmStockGateway implements MarketplaceStockGateway,MarketplaceAsy
             throw new \DomainException('PttAVM mağazası, ürün kimliği veya varyantsız ilan doğrulanamadı.');
         return ['merchantSku'=>$sku,'remoteIds'=>[$remoteId],'barcode'=>$barcode,'sellerId'=>$seller,
             'saleActive'=>InventorySaleStatus::fromSource('pttavm',$row),'quantity'=>StockGatewayReceipt::quantity($row['miktar']??null),
-            'salePriceCents'=>InventoryCatalogOfferPrice::extract('pttavm',$row)];
+            'salePriceCents'=>InventoryCatalogOfferPrice::extract('pttavm',$row),
+            'netPriceVatRate'=>is_numeric($row['kdVsiz']??null)&&(float)$row['kdVsiz']>0
+                && (float)($row['kdVli']??0)===0.0 && in_array((string)($row['kdvOran']??''),['0','1','10','20'],true)
+                ? (int)$row['kdvOran']:null];
     }
 
     public function submit(array $configuration,array $listing,int $quantity,int $deadline):string
@@ -48,7 +51,13 @@ final class PttavmStockGateway implements MarketplaceStockGateway,MarketplaceAsy
     public function submitPrice(array $configuration,array $listing,int $price,int $deadline):string
     {
         if($price<=100)throw new \DomainException('PttAVM satış fiyatı 1 TL üzerinde olmalıdır.');
-        return $this->submitItem($configuration,$listing,['priceWithVAT'=>$price/100],0,$deadline);
+        $amount=['priceWithVAT'=>$price/100];
+        if(isset($listing['netPriceVatRate'])){
+            $net=round($price/(100+$listing['netPriceVatRate']),3);
+            if($net<=1)throw new \DomainException('PttAVM KDV hariç fiyatı 1 TL üzerinde olmalıdır.');
+            $amount=['priceWithoutVAT'=>$net];
+        }
+        return $this->submitItem($configuration,$listing,$amount,0,$deadline);
     }
     private function submitItem(array $configuration,array $listing,array $changes,int $quantity,int $deadline):string
     {

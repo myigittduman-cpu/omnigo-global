@@ -8,7 +8,7 @@ final class ActiveMarketplaceListingTargets
     private const PROVIDERS=['Hepsiburada'=>'hepsiburada','n11'=>'n11','Trendyol'=>'trendyol','Pazarama'=>'pazarama','PTT AVM'=>'pttavm','Koçtaş'=>'koctas','idefix'=>'idefix','Çiçeksepeti'=>'ciceksepeti','MediaMarkt Türkiye'=>'mediamarkt','Amazon Türkiye'=>'amazontr'];
     public function __construct(private Database $db) {}
 
-    public function forRows(int $company,array $rows,array $cutoffs=[]): array
+    public function forRows(int $company,array $rows,array $cutoffs=[],bool $channelScoped=false): array
     {
         $eligible=array_filter($rows,fn($r)=>isset(self::PROVIDERS[$r['provider']],$r['local_product'])&&trim($r['sku'])!==''&&trim($r['remote_id'])!==''&&ActiveMarketplaceListings::quantity($r)!==null);
         if(!$eligible||!IntegrationImportSchema::tableAvailable($this->db,'marketplace_stock_requests','company_id'))return [];
@@ -19,7 +19,7 @@ final class ActiveMarketplaceListingTargets
         $identities=[];$skuCounts=[];
         $listings=$this->db->all("SELECT listing_key,product_key,provider,sku,observed_at FROM inventory_listings WHERE company_id=? AND remote_id NOT LIKE 'order-sku:%' AND (listing_key IN ($slots) OR sku IN ($skuSlots))",[$company,...$keys,...$skus]);
         foreach($listings as $listing){
-            $identity=$listing['product_key'].':'.$listing['listing_key'];
+            $identity=($channelScoped?$listing['provider'].':':'').$listing['product_key'].':'.$listing['listing_key'];
             $identities[$identity]=1+($identities[$identity]??0);
             // A historical offer cannot collide with a SKU in the verified catalogue pass.
             // Keep listing-key collisions across providers guarded independently above.
@@ -41,7 +41,7 @@ final class ActiveMarketplaceListingTargets
             if($provider==='PTT AVM'&&MarketplaceProviderWrites::pttBarcode($this->db,$company,$sku,$remote)===null)continue;
             $evidence=json_decode($row['evidence']??'{}',true)?:[];
             if($provider==='Amazon Türkiye'&&($evidence['stockWriteEligible']??null)!==true)continue;
-            if(($identities[$product.':'.$key]??0)!==1||($skuCounts[$provider.':'.mb_strtoupper($sku,'UTF-8')]??0)!==1)continue;
+            if(($identities[($channelScoped?$provider.':':'').$product.':'.$key]??0)!==1||($skuCounts[$provider.':'.mb_strtoupper($sku,'UTF-8')]??0)!==1)continue;
             $identity=[];
             if($provider==='Hepsiburada'){
                 $catalogSku=HepsiburadaStockIdentity::catalogSku($row);

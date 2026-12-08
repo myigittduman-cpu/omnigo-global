@@ -78,11 +78,11 @@ final class ActiveMarketplaceListings
             'observedAt'=>max(array_column($offers,'observedAt'))];
     }
 
-    public function writableTarget(int $company,string $productKey,string $listingKey): ?array
+    public function writableTarget(int $company,string $productKey,string $listingKey,?string $provider=null): ?array
     {
         if(!preg_match('/^[0-9a-f]{64}$/D',$productKey)||!preg_match('/^[0-9a-f]{64}$/D',$listingKey))return null;
-        foreach($this->writableProductTargets($company,$productKey) as $target){
-            if($target['key']===$listingKey)return $target;
+        foreach($this->targets($company,$productKey,'l.product_key',$provider!==null) as $target){
+            if($target['key']===$listingKey&&($provider===null||$target['provider']===$provider))return $target;
         }
         return null;
     }
@@ -94,7 +94,7 @@ final class ActiveMarketplaceListings
 
     public function writableCardTargets(int $company,string $cardKey): array
     {
-        return $this->targets($company,$cardKey,$this->cardKey());
+        return $this->targets($company,$cardKey,$this->cardKey(),true);
     }
 
     public function cardProviders(int $company,string $key): array
@@ -105,14 +105,14 @@ final class ActiveMarketplaceListings
         return array_column($this->db->all('SELECT DISTINCT l.provider '.$from.' AND '.$this->cardKey().'=?',[...$params,$key]),'provider');
     }
 
-    private function targets(int $company,string $productKey,string $keyColumn): array
+    private function targets(int $company,string $productKey,string $keyColumn,bool $channelScoped=false): array
     {
         if(!preg_match('/^[0-9a-f]{64}$/D',$productKey))return [];
         $scope=$this->scope($company);
         if(!$scope)return [];
         [$from,$params]=$scope;
         $rows=$this->db->all($this->columns().$from.' AND '.$keyColumn.'=? ORDER BY l.provider,l.listing_key',[...$params,$productKey]);
-        return array_values((new ActiveMarketplaceListingTargets($this->db))->forRows($company,$rows,$scope[2]));
+        return array_values((new ActiveMarketplaceListingTargets($this->db))->forRows($company,$rows,$scope[2],$channelScoped));
     }
 
     public static function quantity(array $row): ?int

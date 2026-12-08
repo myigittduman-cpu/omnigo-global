@@ -30,6 +30,9 @@ $reply=['success'=>true,'countOfProductsToBeProcessed'=>1,'trackingId'=>'track-1
 $receipt=$ptt->submit($pttConfig,$source,0,time()+20);$payload=json_decode(end($requests)['body'],true);
 check660($payload===['items'=>[['barcode'=>'seller-barcode','quantity'=>0]]],'PttAVM sıfır stok gönderiminde fiyat ve aktiflik değişmez.');
 $ptt->submitPrice($pttConfig,$source,2345678,time()+20);$payload=json_decode(end($requests)['body'],true);
+check660($payload===['items'=>[['barcode'=>'seller-barcode','priceWithoutVAT'=>19547.317]]],'Net fiyat kullanan ilanda yalnız net tutar gönderilir.');
+$grossListing=$source;$grossListing['netPriceVatRate']=null;
+$ptt->submitPrice($pttConfig,$grossListing,2345678,time()+20);$payload=json_decode(end($requests)['body'],true);
 check660($payload===['items'=>[['barcode'=>'seller-barcode','priceWithVAT'=>23456.78]]],'PttAVM satış fiyatı KDV dahil gider; stok, KDV ve indirim yazılmaz.');
 rejects660(fn()=>$ptt->submit($pttConfig,$source,10000,time()+20),'PttAVM üst sınır sessizce kırpılmaz.');
 rejects660(fn()=>$ptt->submitPrice($pttConfig,$source,100,time()+20),'PttAVM fiyat alt sınırı korunur.');

@@ -69,6 +69,8 @@ $db->run("UPDATE inventory_listings SET observed_at=? WHERE company_id=2 AND pro
 checkPilot($service->writableTarget(2,...$last)!==null,'Eski ilanın aynı satıcı kodunu taşıması güncel tekil ilanı engellemez.');
 listing($db,2,'n11','HB-active','unique-n11',true,1,$now-30);
 checkPilot($service->writableTarget(2,...$good)===null,'İki kanalın hash çakışması tek hedef kabul edilmez.');
+checkPilot(($service->writableTarget(2,$good[0],$good[1],'n11')['sku']??null)==='unique-n11','Kanal seçimi aynı barkodu doğru ilana yönlendirir.');
+checkPilot($service->writableTarget(2,$good[0],$good[1],'Pazarama')===null,'Eksik kanal başka bir ilana düşmez.');
 $target=listing($db,2,'n11','n-pending','one-pending',true,10,$now-10);
 $db->run("INSERT INTO marketplace_stock_requests(company_id,request_id,product_key,listing_key,sku,remote_id,quantity,source_quantity,connection_version,request_hash,state,actor_id,created,updated) VALUES(2,'pilot:n11:0001',?,?,'one-pending','n-pending',4,10,1,'qa','uncertain',1,?,?)",[...$target,gmdate('c'),gmdate('c')]);
 checkPilot($service->writableTarget(2,...$target)['requestId']==='pilot:n11:0001','Belirsiz iş formu tekrar gönderime açmaz.');

@@ -92,7 +92,7 @@ final class MarketplaceStockWorker
         $destination=$listing&&$origin==='hepsiburada'?HepsiburadaStockIdentity::catalogSku($listing):($listing['remote_id']??null);
         if($destination!==$job['remote_id']||$listing['sku']!==$job['sku']||$this->db->one('SELECT product_key FROM inventory_removed_products WHERE company_id=? AND product_key=?',[$company,$job['product_key']]))throw new \DomainException('Ürün eşleşmesi değişti. Stok gönderilmedi.');
         if($origin!==null&&$job['state']==='queued'){
-            $target=(new ActiveMarketplaceListings($this->db))->writableTarget($company,$job['product_key'],$job['listing_key']);
+            $target=(new ActiveMarketplaceListings($this->db))->writableTarget($company,$job['product_key'],$job['listing_key'],MarketplaceStockJob::CHANNELS[$provider]);
             $targetDestination=$target['catalogSku']??$target['remoteId']??null;
             if($targetDestination!==$job['remote_id']||$target['sku']!==$job['sku']||$target['provider']!==MarketplaceStockJob::CHANNELS[$origin]||$target['quantity']!==(int)$job['source_quantity'])throw new \DomainException('İlanın satış durumu, adedi veya eşleşmesi onaydan sonra değişti. Stok gönderilmedi.');
         }

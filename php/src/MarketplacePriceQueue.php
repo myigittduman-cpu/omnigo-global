@@ -28,7 +28,8 @@ final class MarketplacePriceQueue
                 if((int)$old['price']!==$price||$old['product_key']!==$key||(int)$old['actor_id']!==(int)$actor['id'])throw new \DomainException('İşlem kimliği farklı bir gönderimde kullanılmış.');
                 return $this->results($company,$id);
             }
-            $targets=(new ActiveMarketplaceListings($this->db))->writableProductTargets($company,$key);
+            $listings=new ActiveMarketplaceListings($this->db);
+            $targets=$approvedTarget===null?$listings->writableProductTargets($company,$key):$listings->writableCardTargets($company,$key);
             if($approvedTarget===null)$targets=array_filter($targets,static fn($target)=>$target['provider']!=='Pazarama');
             if($approvedTarget!==null){
                 $targets=array_filter($targets,static fn($target)=>$target['key']===$approvedTarget['key']
