@@ -99,7 +99,7 @@ function healthChart(items,checkedAt){
  }).join('');
  return i18nHtml`<section class="report-panel health-overview" aria-label="Aktarım özeti"><div class="report-section-title"><h2>Aktarım özeti</h2></div>
  <div class="report-table-scroll"><table class="health-matrix"><thead><tr><th scope="col">Pazaryeri</th>${Object.values(services).map(title=>i18nHtml`<th scope="col">${i18nT(title)}</th>`).join('')}</tr></thead><tbody>${rows}</tbody></table></div>
- <section id="health-matrix-detail" class="health-matrix-detail" aria-label="Aktarım ayrıntısı" aria-live="polite" popover="manual" hidden></section></section>`;
+ <section id="health-matrix-detail" class="health-matrix-detail" aria-label="Aktarım ayrıntısı" aria-live="polite" hidden></section></section>`;
 }
 
 let matrixNotice;
@@ -108,6 +108,7 @@ export function selectHealthMatrixCell(root,key,{reveal=false}={}){
  const panel=root.querySelector('#health-matrix-detail');
  const detail=button?.nextElementSibling;
  if(!panel||!detail?.matches('template'))return;
+ const previousPosition=reveal?null:matrixNotice?.position;
  const expires=reveal?Date.now()+5000:matrixNotice?.expires;
  matrixNotice?.close();
  if(!expires||expires<=Date.now())return;
@@ -115,7 +116,7 @@ export function selectHealthMatrixCell(root,key,{reveal=false}={}){
  const close=()=>{
   clearTimeout(timer);
   listeners.abort();
-  panel.hidePopover?.();
+
   panel.hidden=true;
   button.setAttribute('aria-pressed','false');
   matrixNotice=null;
@@ -125,7 +126,14 @@ export function selectHealthMatrixCell(root,key,{reveal=false}={}){
  button.setAttribute('aria-pressed','true');
  panel.replaceChildren(detail.content.cloneNode(true));
  panel.hidden=false;
- panel.showPopover?.();
+ const frame=panel.parentElement.getBoundingClientRect();
+ const cell=button.getBoundingClientRect();
+ const below=cell.bottom+6;
+ const top=below+panel.offsetHeight<=Math.min(innerHeight,frame.bottom)?below:cell.top-panel.offsetHeight-6;
+ const position=previousPosition??{top:top-frame.top,left:cell.right-frame.left-panel.offsetWidth};
+ matrixNotice.position=position;
+ panel.style.top=Math.max(0,Math.min(frame.height-panel.offsetHeight,position.top))+'px';
+ panel.style.left=Math.max(0,Math.min(frame.width-panel.offsetWidth,position.left))+'px';
  document.addEventListener('pointerdown',event=>{
   if(!panel.contains(event.target)&&!button.contains(event.target))close();
  },{capture:true,signal:listeners.signal});

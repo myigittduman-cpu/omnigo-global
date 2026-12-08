@@ -20,6 +20,30 @@ final class IdefixStockGateway implements MarketplaceStockGateway,MarketplaceAsy
         [$row]=$this->inventoryRow($configuration,$sku,$deadline,$barcode);
         return StockGatewayReceipt::quantity($row['inventoryQuantity']??null);
     }
+    /** Index a complete seller inventory by barcode, rejecting ambiguous or incomplete pages. */
+    public function inventoryIndex(array $configuration,int $deadline):array
+    {
+        [$base,$vendor,$headers]=$this->connection($configuration);
+        $index=[];$total=null;
+        for($page=1;;$page++){
+            $url=$base.'/catalog/'.$vendor.'/inventory/list?'.http_build_query(['page'=>$page,'limit'=>100]);
+            $response=$this->http->request('GET',$url,$headers,null,$deadline);
+            $items=$response['items']??null;
+            $count=filter_var($response['totalCount']??null,FILTER_VALIDATE_INT);
+            if(!is_array($items)||!array_is_list($items)||$count===false||$count<0||($total!==null&&$count!==$total)){
+                throw new \DomainException('İdefix envanter sayfası doğrulanamadı.');
+            }
+            $total=$count;
+            foreach($items as $item){
+                $barcode=StockGatewayReceipt::code($item['barcode']??null);
+                if(isset($index[$barcode]))throw new \DomainException('İdefix barkodu birden fazla kez döndü.');
+                $index[$barcode]=['sku'=>StockGatewayReceipt::code($item['stockCode']??null),
+                    'quantity'=>StockGatewayReceipt::quantity($item['inventoryQuantity']??null)];
+            }
+            if(count($index)===$total)return $index;
+            if(!$items||count($index)>$total)throw new \DomainException('İdefix envanter taraması eksik.');
+        }
+    }
     private function inventoryRow(array $configuration,string $sku,int $deadline,?string $remoteId):array
     {
         $sku=StockGatewayReceipt::code($sku);$barcode=StockGatewayReceipt::code($remoteId);

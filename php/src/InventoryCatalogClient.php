@@ -58,9 +58,19 @@ final class InventoryCatalogClient
                 $selection=json_decode($bytes,true,16,JSON_THROW_ON_ERROR);
                 if(!is_array($selection))throw new SyncFailure(503);
                 $gateway=new IdefixStockGateway();
+                $all=($selection['source']??null)==='inventory';
+                $index=$all?$gateway->inventoryIndex($config,$deadline):[];
                 foreach($data['products'] as &$product){
                     $barcode=(string)($product['barcode']??'');
                     $sku=$product['vendorStockCode']??null;
+                    if($all){
+                        $stock=$index[$barcode]??null;
+                        $alias=$selection['aliases'][$barcode]??null;
+                        $verifiedAlias=is_array($alias)&&$alias['poolSku']===$sku
+                            &&$alias['inventorySku']===($stock['sku']??null)&&$alias['model']===($product['productMainId']??null);
+                        $product['inventoryQuantity']=$stock!==null&&($stock['sku']===$sku||$verifiedAlias)?$stock['quantity']:null;
+                        continue;
+                    }
                     if(!is_string($sku)||($selection['listings'][$barcode]??null)!==$sku)continue;
                     $product['inventoryQuantity']=$gateway->inventoryQuantity($config,$sku,$deadline,$barcode);
                 }
