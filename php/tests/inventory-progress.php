@@ -45,4 +45,14 @@ $progress->commit(1,$job,['items'=>[['id'=>'N1','title'=>'Product','sku'=>'SKU1'
 check($progress->status(1)['percent']===100,'Verified stock completes');
 check((int)$db->one('SELECT COUNT(*) n FROM inventory_products WHERE company_id=1')['n']===2,'Retry creates no duplicate product');
 check((int)$db->one("SELECT source_quantity FROM inventory_listings WHERE company_id=1 AND sku='SKU1'")['source_quantity']===24,'Source update replaces snapshot');
+$progress->ensure(1,'pttavm');
+$db->run("UPDATE inventory_catalog_jobs SET partition_no=3,page_no=2 WHERE company_id=1 AND provider='pttavm'");
+$db->run("UPDATE inventory_catalog_progress SET state='retry',started_at=? WHERE company_id=1 AND provider='pttavm'",[time()-600]);
+$db->run("INSERT INTO records(company_id,kind,payload,updated) VALUES(1,'integration_pttavm','{}',?)",[gmdate('c',time()-60)]);
+$job=$progress->claim(1,'pttavm');
+check($job!==null&&(int)$job['partition_no']===0&&(int)$job['page_no']===0,'A new PTT connection starts a new catalogue pass');
+$progress->commit(1,$job,['items'=>[],'next'=>false]);
+$db->run("UPDATE inventory_catalog_jobs SET next_run=0 WHERE company_id=1 AND provider='pttavm'");
+$job=$progress->claim(1,'pttavm');
+check($job!==null&&(int)$job['partition_no']===1,'The same PTT connection resumes its next partition');
 echo "$checks katalog, kesinti, yeniden deneme ve sayfalama kontrolü geçti.\n";
