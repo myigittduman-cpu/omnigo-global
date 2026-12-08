@@ -4,6 +4,18 @@ namespace Omnigo;
 final class DeliveryRepository
 {
     private ?DeliveryFulfillment $fulfillment=null;
+    public static function canCreateShipment(array $delivery): bool
+    {
+        if (empty($delivery['issues'])) return true;
+        if ($delivery['provider'] !== 'Hepsiburada' || $delivery['issues'] !== ['Teslimat telefonu eksik']) return false;
+        $items = $delivery['shipmentItems'] ?? [];
+        foreach ($items as $item) {
+            if (ShipmentSourceStatus::rowStatus($item['payload']) !== 'shipped'
+                || !empty($item['payload']['marketplaceCancellation']['cancelledQuantity'])) return false;
+        }
+        return count($items) > 0;
+    }
+
     public function __construct(private Database $db,private DeliveryCipher $cipher) {}
     /** Historical pages continue past a stale order; all of its local writes roll back together. */
     public function ingestIsolated(int $company,string $provider,array $value,bool $notify=true): bool
@@ -40,7 +52,7 @@ final class DeliveryRepository
         $operational=null;
         if(isset($value['shipmentItems'])){
             $operational=(new DeliveryFulfillment($this->db,$this->cipher))->project($company,$value);
-            $shipmentCount=(new ShipmentOrderIngestor($this->db,$this->cipher))->ingest($company,$value['provider'],$value['shipmentItems'],empty($value['issues']),$changes);unset($value['shipmentItems']);
+            $shipmentCount=(new ShipmentOrderIngestor($this->db,$this->cipher))->ingest($company,$value['provider'],$value['shipmentItems'],self::canCreateShipment($value),$changes);unset($value['shipmentItems']);
         }
         $arrival=(new OrderNotifications($this->db))->observe($company,$value);
         $history=CancellationHistory::advance($value,$previous['old']);
