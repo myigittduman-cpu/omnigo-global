@@ -41,7 +41,7 @@ test('PTT AVM yalnız tam ödeme listesindeki tarih ve TL tutarını döndürür
   const main=node('Toplam 2 ödemenizden 2 tanesini görüntülüyorsunuz.',{
     '[class*="_payoff-item_"]':cards,
   });
-  const context=reader('pttavm',{h3:[node('Hakediş Ödemeleri')]},main);
+  const context=reader('pttavm',{'button p':[node('Vizyona')],h3:[node('Hakediş Ödemeleri')]},main);
   const result=await context.omnigoReadPayouts('pttavm','Vizyona');
   assert.equal(result.ok,true);
   assert.deepEqual(plain(result.rows),[{date:'2026-11-19',amountCents:21687549},{date:'2026-11-26',amountCents:6481497}]);
@@ -105,4 +105,13 @@ test('Para ve tarih yanlış biçimleri, yinelenen tarihler ve ondalık hatalar�
   assert.throws(()=>parser.cents('1.234,5 TL'));
   assert.throws(()=>parser.day('31.11.2026'));
   assert.throws(()=>parser.finalize([{date:'2026-11-16'},{date:'2026-11-16'}]));
+});
+
+test('Fiesta boş ödeme listesi mağaza kimliğiyle doğrulanır',async()=>{
+  const main=node('Ödeme kaydı bulunmuyor.');
+  const page=reader('pttavm',{'button p':[node('Fiesta Ankastre')],h3:[node('Hakediş Ödemeleri')]},main);
+  const result=await page.omnigoReadPayouts('pttavm','Fiesta Ankastre');
+  assert.equal(result.ok,true);
+  assert.deepEqual(plain(result.rows),[]);
+  assert.equal((await page.omnigoReadPayouts('pttavm','Vizyona')).ok,false);
 });

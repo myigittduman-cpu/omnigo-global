@@ -33,7 +33,7 @@
     return true;
   }
 
-  async function pttavm() {
+  async function pttavm(expected) {
     const cards=await wait(()=> {
       const container=document.querySelector('main');
       const count=/Toplam (\d+) ödemenizden (\d+) tanesini görüntülüyorsunuz/u.exec(text(container));
@@ -43,6 +43,7 @@
       const entries=visible('[class*="_payoff-item_"]',container);
       return Number(count[1])===Number(count[2]) && Number(count[2])===entries.length ? entries : null;
     },'PTT AVM ödeme listesi tamamlanmadı.');
+    if (!hasLabel('button p',expected)) abort('PTT AVM ödeme hesabını doğrulayın.');
     return cards.map(card=> {
       const lines=card.innerText.split('\n').map(clean).filter(Boolean);
       const label=lines.indexOf('Ödeme Günü:');
