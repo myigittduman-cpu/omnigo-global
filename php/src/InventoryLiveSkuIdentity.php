@@ -146,7 +146,7 @@ final class InventoryLiveSkuIdentity
             $bound=$this->pazaramaOfferCard((string)$line['sku'],$sku,'');
             if($bound!==null)return $bound;
         }
-        if($line['provider']==='Koçtaş'){
+        if(in_array($line['provider'],['Koçtaş','Hepsiburada'],true)){
             $offers=$this->db->all("SELECT product_key,remote_id,evidence FROM inventory_listings WHERE company_id=? AND provider=? AND sku=? AND remote_id NOT LIKE 'order-sku:%'",[$this->company,$line['provider'],$sku]);
             $targets=[];$exact=[];$verified=false;
             foreach($offers as $offer){
@@ -157,7 +157,7 @@ final class InventoryLiveSkuIdentity
             }
             if($verified){
                 $choices=$exact?:$targets;
-                if(count($choices)!==1)throw new \DomainException('Koçtaş siparişinin ilan kimliği doğrulanamadı.');
+                if(count($choices)!==1)throw new \DomainException($line['provider'].' siparişinin ilan kimliği doğrulanamadı.');
                 return array_key_first($choices);
             }
         }
