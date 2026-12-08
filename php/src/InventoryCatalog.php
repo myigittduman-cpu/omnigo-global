@@ -59,13 +59,15 @@ final class InventoryCatalog
             $aliasBarcode=$barcode;
             if($aliasBarcode===''&&$old&&$old['sku']===$sku)$aliasBarcode=$evidence['alignedCatalogueBarcode']??$evidence['barcode']??'';
             $aligned=$resolved?$identity->alignedCatalogueKey($sku,$aliasBarcode):null;
+            $bound=$resolved&&$provider==='Pazarama'?$identity->pazaramaOfferCard($listing['id'],$sku,$sourceBarcode):null;
+            if($bound!==null)$aligned=$bound;
             if($resolved&&$provider==='idefix'){
                 $aligned=$identity->alignedIdefixOffer($source,$sku,(string)($listing['model']??''),$sourceBarcode)??$aligned;
             }
             if($aligned===null)unset($evidence['alignedCatalogueBarcode']);
             else $evidence['alignedCatalogueBarcode']=$aliasBarcode;
             $key=$resolved?($aligned??$identity->key($sku)):InventoryLiveSkuIdentity::pendingKey($provider,$source);
-            if($company===1&&in_array($tenant['name']??'',['Vizyona','VİZYONA','Vizyona Beyaz Eşya'],true)
+            if($bound===null&&$company===1&&in_array($tenant['name']??'',['Vizyona','VİZYONA','Vizyona Beyaz Eşya'],true)
                 &&$resolved&&!str_starts_with($listing['id'],'order-sku:')){
                 $key=$identity->retainListingCard($old,$sku,$barcode,$key,$evidence);
             }
@@ -114,7 +116,7 @@ final class InventoryCatalog
             $evidence['offerPriceCents']=$listing['offerPriceCents']??null;
             if($provider==='PTT AVM'){$evidence['stockBarcode']=$listing['stockBarcode']??'';$evidence['stockHasVariants']=!empty($listing['stockHasVariants']);}
             if(in_array($provider,['Koçtaş','Amazon Türkiye'],true))$evidence['stockWriteEligible']=($listing['stockWriteEligible']??false)===true;
-            if($resolved)$this->saveAliases($company,$provider,$key,[$sku]);
+            if($resolved&&$bound===null)$this->saveAliases($company,$provider,$key,[$sku]);
             $json=json_encode($evidence,JSON_THROW_ON_ERROR);
             if($old)$this->db->run('UPDATE inventory_listings SET product_key=?,sku=?,evidence=?,source_quantity=?,observed_at=? WHERE company_id=? AND provider=? AND listing_key=?',[$key,$sku,$json,$quantity,$now,$company,$provider,$source]);
             else $this->db->run('INSERT INTO inventory_listings(company_id,provider,listing_key,remote_id,product_key,sku,evidence,source_quantity,observed_at) VALUES(?,?,?,?,?,?,?,?,?)',[$company,$provider,$source,$listing['id'],$key,$sku,$json,$quantity,$now]);

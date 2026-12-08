@@ -78,6 +78,22 @@ try{
     foreach(['inventory_products'=>1,'inventory_listings'=>3,'inventory_ledger'=>0] as $table=>$expected)
         check((int)$db->one("SELECT COUNT(*) n FROM $table WHERE company_id=1")['n']===$expected,$table.' sayısı korunmalı.');
     echo "İki eşzamanlı süreç, tekrar, kod değişikliği ve yeni kanal: 1 kart, 3 ilan, 1 sipariş satırı, 0 ilave stok hareketi.\n";
+    $barcode='5901234123457';
+    $offer=['id'=>$barcode,'barcode'=>$barcode,'sku'=>'SHARED','title'=>'Example','quantity'=>4];
+    $shared=$catalog->ingest(1,'Pazarama',$offer);
+    $target=$catalog->ingest(1,'n11',array_replace($offer,['id'=>'target','sku'=>'ORIGINAL']));
+    $otherOffer=array_replace($offer,['id'=>'9780306406157','barcode'=>'9780306406157','quantity'=>2]);
+    $catalog->ingest(1,'Pazarama',$otherOffer);
+    $profile=['inventoryStockCodeIdentity'=>['pazaramaOffers'=>[hash('sha256',$barcode)=>['sku'=>'SHARED','barcode'=>$barcode,'target'=>$target]]]];
+    $db->run('INSERT INTO company_profiles(company_id,payload,version) VALUES(1,?,1) ON CONFLICT(company_id) DO UPDATE SET payload=excluded.payload',[json_encode($profile,JSON_THROW_ON_ERROR)]);
+    foreach([1,2] as $pass){
+        check($catalog->ingestReplay(1,'Pazarama',$offer)===$target,'Bound barcode must retain its target.');
+        check($catalog->ingestReplay(1,'Pazarama',$otherOffer)===$shared,'Sibling with the same SKU must retain its own target.');
+    }
+    $line=['provider'=>'Pazarama','sellerStockCode'=>'SHARED','sku'=>$barcode];
+    check((new InventoryOrderProduct($db))->resolve(1,$line)===$target,'A new barcode order must use the bound card.');
+    check($db->all('SELECT * FROM inventory_balances')===$history,'Binding must preserve order history.');
+    check((int)$db->one("SELECT SUM(source_quantity) n FROM inventory_listings WHERE company_id=1 AND provider='Pazarama' AND sku='SHARED'")['n']===6,'Replaying must not add stock.');
 }finally{
     foreach($workers as [$process,$pipes]){
         foreach($pipes as $pipe)if(is_resource($pipe))fclose($pipe);

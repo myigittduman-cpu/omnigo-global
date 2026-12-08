@@ -73,6 +73,23 @@ final class InventoryLiveSkuIdentity
         return hash('sha256','pending-stock-code:'.$provider.':'.$source);
     }
 
+    /** Pazarama identifies an offer by barcode even when multiple offers share a seller SKU. */
+    public function pazaramaOfferCard(string $id,string $sku,string $barcode):?string
+    {
+        if(!InventoryCatalog::validGtin($id))return null;
+        $path='$.'.self::POLICY.'.pazaramaOffers."'.hash('sha256',$id).'"';
+        $row=$this->db->one('SELECT JSON_EXTRACT(payload,?) offer FROM company_profiles WHERE company_id=?',[$path,$this->company]);
+        $binding=json_decode($row['offer']??'null',true,32,JSON_THROW_ON_ERROR);
+        if($binding===null)return null;
+        if(($binding['barcode']??null)!==$id||($barcode!==''&&$barcode!==$id)
+            ||($binding['sku']??null)!==self::normalize($sku))
+            throw new \DomainException('Pazarama ilanının barkodu veya satıcı kodu değişti.');
+        $card=$this->db->one('SELECT product_key,barcode FROM inventory_products WHERE company_id=? AND product_key=?',
+            [$this->company,$binding['target']]);
+        if(!$card||$card['barcode']!==$id)throw new \DomainException('Pazarama ilanının hedef stok kartını kontrol edin.');
+        return $card['product_key'];
+    }
+
     /** Reuse a verified listing association across merchant code changes. */
     public function retainListingCard(?array $old,string $sku,string $barcode,string $candidate,array &$evidence):string
     {
@@ -125,6 +142,10 @@ final class InventoryLiveSkuIdentity
         }
         $sku=trim($line['sellerStockCode']??$line['sku']);
         if($sku==='')throw new \DomainException('Siparişin stok kodu doğrulanamadı.');
+        if($line['provider']==='Pazarama'){
+            $bound=$this->pazaramaOfferCard((string)$line['sku'],$sku,'');
+            if($bound!==null)return $bound;
+        }
         $key=$this->key($sku);
         if(!$this->db->one('SELECT product_key FROM inventory_products WHERE company_id=? AND product_key=?',[$this->company,$key])){
             $keys=[];
