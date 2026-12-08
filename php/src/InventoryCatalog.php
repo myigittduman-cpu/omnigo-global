@@ -60,6 +60,12 @@ final class InventoryCatalog
             if($aliasBarcode===''&&$old&&$old['sku']===$sku)$aliasBarcode=$evidence['alignedCatalogueBarcode']??$evidence['barcode']??'';
             $aligned=$resolved?$identity->alignedCatalogueKey($sku,$aliasBarcode):null;
             $bound=$resolved&&$provider==='Pazarama'?$identity->pazaramaOfferCard($listing['id'],$sku,$sourceBarcode):null;
+            if($provider==='Koçtaş'&&isset($evidence['verifiedOfferCard'])){
+                $binding=$evidence['verifiedOfferCard'];
+                if($binding['sku']!==$sku||$binding['barcode']!==$barcode||$binding['target']!==$old['product_key'])
+                    throw new \DomainException('Koçtaş ilanının doğrulanmış kart bilgileri değişti.');
+                $bound=$old['product_key'];
+            }
             if($bound!==null)$aligned=$bound;
             if($resolved&&$provider==='idefix'){
                 $aligned=$identity->alignedIdefixOffer($source,$sku,(string)($listing['model']??''),$sourceBarcode)??$aligned;

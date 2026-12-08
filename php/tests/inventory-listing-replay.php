@@ -94,6 +94,15 @@ try{
     check((new InventoryOrderProduct($db))->resolve(1,$line)===$target,'A new barcode order must use the bound card.');
     check($db->all('SELECT * FROM inventory_balances')===$history,'Binding must preserve order history.');
     check((int)$db->one("SELECT SUM(source_quantity) n FROM inventory_listings WHERE company_id=1 AND provider='Pazarama' AND sku='SHARED'")['n']===6,'Replaying must not add stock.');
+    $koctas=array_replace($offer,['id'=>'merchant-offer']);
+    $catalog->ingest(1,'Koçtaş',$koctas);
+    $row=$db->one('SELECT evidence FROM inventory_listings WHERE company_id=1 AND provider=? AND remote_id=?',['Koçtaş',$koctas['id']]);
+    $ev=json_decode($row['evidence'],true,32,JSON_THROW_ON_ERROR);
+    $ev['verifiedOfferCard']=['target'=>$target,'sku'=>$koctas['sku'],'barcode'=>$barcode];
+    $db->run('UPDATE inventory_listings SET product_key=?,evidence=? WHERE company_id=1 AND provider=? AND remote_id=?',[$target,json_encode($ev,JSON_THROW_ON_ERROR),'Koçtaş',$koctas['id']]);
+    foreach([1,2] as $pass)check($catalog->ingestReplay(1,'Koçtaş',$koctas)===$target,'Verified Koçtaş listing must survive replay.');
+    check((new InventoryOrderProduct($db))->resolve(1,['provider'=>'Koçtaş','sku'=>'SHARED'])===$target,'Koçtaş order must use its verified listing.');
+    check($db->all('SELECT * FROM inventory_balances')===$history,'History must survive Koçtaş replay.');
 }finally{
     foreach($workers as [$process,$pipes]){
         foreach($pipes as $pipe)if(is_resource($pipe))fclose($pipe);
