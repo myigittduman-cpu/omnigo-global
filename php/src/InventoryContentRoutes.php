@@ -27,6 +27,15 @@ final class InventoryContentRoutes
                 if(!in_array($provider,MarketplacePublicationQueue::PROVIDERS,true))
                     throw new \InvalidArgumentException('İlan gönderim pazaryeri geçersiz.');
                 if(($_GET['action']??null)==='review-match')Http::json($queue->matchDetails($company,$product,$provider));
+                $action=$_GET['action']??'';
+                if($action==='category-directory'||($action==='category-fields'&&in_array($provider,['pttavm','koctas'],true))){
+                    (new InventoryVisibility($this->db))->requireVisible($company,$product);
+                    $category=$_GET['category']??'';
+                    $page=filter_var($_GET['page']??0,FILTER_VALIDATE_INT,['options'=>['min_range'=>0,'max_range'=>100]]);
+                    if(!is_string($provider)||!in_array($provider,['pttavm','koctas','pazarama','idefix','hepsiburada','n11'],true)||!is_string($category)||strlen($category)>120||$page===false)
+                        throw new \InvalidArgumentException('Kategori isteği geçersiz.');
+                    Http::json((new ListingCategoryDirectory($this->db))->read($company,$provider,$action,$category,$page));
+                }
                 if(($_GET['action']??null)==='category-fields'){
                     (new InventoryVisibility($this->db))->requireVisible($company,$product);
                     $category=$_GET['category']??null;

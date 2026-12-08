@@ -1,0 +1,130 @@
+import {api} from './api.js';
+import {esc} from './ui.js';
+import {cardAttribute} from './listing-card-defaults.js';
+
+export function categoryControls(provider,item){
+ if(!['pttavm','hepsiburada','n11','idefix','pazarama','koctas'].includes(provider))return '';
+ const url='https://koctas.mirakl.net/mmp/shop/sell/product?'+new URLSearchParams({query:item.barcode||'',empty:'false'});
+ const link=provider==='koctas'&&/^\d{13}$/.test(item.barcode||'')?'<a class="btn secondary" target="_blank" rel="noopener noreferrer" href="'+esc(url)+'">EAN ile Koçtaş kataloğunu kontrol et</a>':'';
+ return link+'<button type="button" class="btn secondary" data-directory>Pazaryeri kategorilerini aç</button><label hidden data-path>Kategori yolu<select data-category-shortcut></select></label><button type="button" class="btn secondary" data-category-rules>Kategori alanlarını getir</button><div class="product-field-wide manual-field-grid" data-category-fields></div>';
+}
+
+export function bindCategoryFields(form,{company,item,provider,hasDraft,alive,signal}){
+ const load=form.querySelector('[data-category-rules]');
+ if(!load)return;
+ const category=form.elements.namedItem('categoryId');
+ const raw=form.elements.namedItem('attributes');
+ const picker=form.querySelector('[data-category-shortcut]');
+ const fields=form.querySelector('[data-category-fields]');
+ const error=form.querySelector('[role=alert]');
+ let revision=0;
+ let inferred=null;
+ function invalidate(){
+  ++revision;
+  if(inferred!==null&&raw.value===inferred)raw.value='';
+  inferred=null;
+  fields.replaceChildren();
+  raw.closest('label').hidden=false;
+  picker.value=category.value;
+  load.disabled=false;
+ }
+ category.addEventListener('input',invalidate);
+ picker.value=category.value;
+ form.closest('details').addEventListener('toggle',event=>{
+  if(event.target.open&&category.value&&!revision&&!load.disabled)load.click();
+ });
+ const directory=form.querySelector('[data-directory]');
+ let directoryRevision=0;
+ async function categories(parent='',page=0){
+  const version=++directoryRevision;
+  directory.disabled=true;
+  error.textContent='';
+  try{
+   const query=new URLSearchParams({company,productKey:item.key,provider,category:parent,page,action:'category-directory'});
+   const result=await api('/inventory/product-publication?'+query,'GET',undefined,{signal});
+   if(!alive()||directoryRevision!==version)return;
+   if(provider==='pttavm'&&parent&&!result.items.length){
+    category.value=parent;invalidate();load.click();return;
+   }
+   if(!page)picker.replaceChildren(new Option('Kategori seçin',''));
+   for(const row of result.items)picker.add(new Option(row.label,row.id));
+   form.querySelector('[data-path]').hidden=false;
+   directory.textContent=result.nextPage!=null?'Diğer kategorileri getir':'Kategori listesini baştan aç';
+   directory.onclick=()=>categories('',result.nextPage??0);
+  }catch(failure){if(alive()&&directoryRevision===version)error.textContent=failure.message;}
+  finally{if(alive()&&directoryRevision===version)directory.disabled=false;}
+ }
+ directory.onclick=()=>categories();
+ category.addEventListener('change',()=>{if(category.value)load.click();});
+ picker.onchange=()=>{
+  if(!picker.value){category.focus();return;}
+  if(provider==='pttavm'){categories(picker.value);return;}
+  category.value=picker.value;
+  invalidate();
+  if(category.value)load.click();
+ };
+ load.onclick=async()=>{
+  const code=category.value.trim();
+  if(!code){category.focus();return;}
+  const request=++revision;
+  load.disabled=true;
+  error.textContent='';
+  try{
+   const query=new URLSearchParams({company,productKey:item.key,provider,category:code,action:'category-fields'});
+   const result=await api('/inventory/product-publication?'+query,'GET',undefined,{signal});
+   if(!alive()||request!==revision)return;
+   if(result.notice){fields.textContent=result.notice;return;}
+   const values=new Map();
+   for(const line of raw.value.split(/\r?\n/).filter(line=>line.trim())){
+    const colon=line.indexOf(':');
+    const id=line.slice(0,colon).trim();
+    if(colon<1||values.has(id)||!result.fields.some(field=>field.id===id))
+     throw new Error('Kayıtlı özellikleri seçilen kategorinin kodlarıyla karşılaştırın.');
+    values.set(id,line.slice(colon+1).trim());
+   }
+   const controls=[];
+   const fragment=document.createDocumentFragment();
+   for(const field of result.fields){
+    const label=document.createElement('label');
+    label.textContent=field.label+(field.required?' *':'')+(field.codeOnly?' (pazaryeri değer kodu)':'');
+    const select=document.createElement('select');
+    select.add(new Option('Seçin',''));
+    for(const option of field.options)select.add(new Option(option.label,option.id));
+    const saved=values.has(field.id)?values.get(field.id):hasDraft||field.codeOnly?'':cardAttribute(field,item,code);
+    const known=field.options.some(option=>option.id===saved);
+    if(saved&&!known&&!field.custom)throw new Error(field.label+' için kayıtlı değer güncel seçeneklerle eşleşmiyor.');
+    const custom=document.createElement('input');
+    custom.maxLength=250;
+    custom.setAttribute('aria-label',field.label+' özel değer');
+    if(field.custom){
+     select.add(new Option('Özel değer gir','__custom'));
+     if(!known)custom.value=saved;
+    }
+    select.value=(saved&&!known)||(field.custom&&!field.options.length)?'__custom':saved;
+    custom.hidden=select.value!=='__custom';
+    if(field.custom&&!field.options.length){select.hidden=true;}
+    label.append(select);
+    if(field.custom)label.append(custom);
+    fragment.append(label);
+    controls.push({id:field.id,select,custom});
+   }
+   fields.replaceChildren(fragment);
+   raw.closest('label').hidden=true;
+   fields.oninput=()=>{
+    const lines=[];
+    for(const {id,select,custom} of controls){
+     custom.hidden=select.value!=='__custom';
+     const value=custom.hidden?select.value:custom.value.trim();
+     if(value)lines.push(id+': '+value);
+    }
+    raw.value=lines.join('\n');
+   };
+   if(!hasDraft){
+    const wasEmpty=!raw.value.trim();
+    fields.oninput();
+    if(wasEmpty)inferred=raw.value;
+   }
+  }catch(failure){if(alive()&&request===revision)error.textContent=failure.message;}
+  finally{if(alive()&&request===revision)load.disabled=false;}
+ };
+}
