@@ -16,6 +16,8 @@ $target=$db->one("SELECT product_key FROM inventory_products WHERE company_id=1 
 $settings=json_decode($db->one('SELECT payload FROM company_profiles WHERE company_id=1')['payload'],true);$settings['workspacePolicy']['inventory']['mode']='horoz';$db->run('UPDATE company_profiles SET payload=? WHERE company_id=1',[json_encode($settings)]);
 $db->run('INSERT INTO inventory_purchase_prices(company_id,product_key,amount_cents,version,actor_id,updated) VALUES(?,?,?,?,?,?)',[1,$target,3061122,1,1,gmdate('c')]);
 $catalog->ingest(1,'Hepsiburada',['id'=>'ID3','sku'=>'SKU003','title'=>'Çamaşır Makinesi','quantity'=>0,'saleActive'=>true]);
+verify($read->listing(1,'SKU003')['total']===1,'İkinci ilanda stok varken kart aktif listede bir kez görünür.');
+$catalog->ingest(1,'Hepsiburada',['id'=>'ID3-secondary','sku'=>'SKU003','title'=>'İkinci ilan','quantity'=>0,'saleActive'=>true]);
 verify(!array_filter($read->listing(1,'SKU003')['items'],fn($item)=>$item['key']===$target),'Sıfır stok aktif listeden çıkar.');
 $depleted=$read->listing(1,'SKU003',0,'depleted')['items'];
 verify(count($depleted)===1&&$depleted[0]['key']===$target&&$depleted[0]['purchasePriceCents']===3061122,'Stoğu biten ürünün fiyatı kendi kimliğiyle korunur.');
