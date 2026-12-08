@@ -9,9 +9,9 @@ final class MarketplacePriceWorker
     public function tick(int $deadline):bool
     {
         if(!IntegrationImportSchema::tableAvailable($this->db,'marketplace_price_jobs','state'))return false;
-        $j=$this->db->one("SELECT * FROM marketplace_price_jobs WHERE state IN ('queued','checking') AND due<=? ORDER BY due,created LIMIT 1",[time()]);
+        $j=$this->db->one("SELECT * FROM marketplace_price_jobs WHERE (state IN ('queued','checking') OR (provider='amazontr' AND state='uncertain' AND receipt IS NOT NULL AND created>=?)) AND due<=? ORDER BY due,created LIMIT 1",[time()-7*86400,time()]);
         if(!$j)return false;
-        $c=(int)$j['company_id'];$checking=$j['state']==='checking';$attempt=(int)$j['attempts']+1;
+        $c=(int)$j['company_id'];$checking=$j['state']!=='queued';$attempt=(int)$j['attempts']+1;
         $state=$j['state'];$msg=null;$receipt=$j['receipt'];$delay=min(180,10*2**min($attempt,4));
         $readStarted=null;
         $waiting=match($j['provider']){
@@ -53,6 +53,10 @@ final class MarketplacePriceWorker
                 if(!$waiting)$state='uncertain';
                 if($j['provider']==='amazontr'&&$configured&&!$published){
                     $msg='Amazon fiyatı kaydetti. Yayınlanan satış fiyatı henüz eşleşmiyor.';
+                }elseif($j['provider']==='amazontr' && $receipt!==null && time()-(int)$j['created']>=86400
+                    && is_int($listing['salePriceCents']??null) && $listing['salePriceCents']===($listing['configuredPriceCents']??null) && !$published){
+                    $state='failed';
+                    $msg='Amazon’da kayıtlı ve yayındaki fiyat eşleşiyor. Gönderilen fiyat doğrulanamadı.';
                 }elseif(!$waiting)$msg='Fiyat pazaryerinden doğrulanamadı.';
             }
         }catch(MarketplaceStockFailure $e){
@@ -61,6 +65,7 @@ final class MarketplacePriceWorker
             else $state=$checking?($waiting?'checking':'uncertain'):'failed';
             $msg='Pazaryeri yanıtı doğrulanamadı.';
         }catch(\Throwable $e){$state=$checking?'uncertain':'failed';$msg=$e instanceof \DomainException?$e->getMessage():'Fiyat işlemi tamamlanamadı.';}
+        if($j['provider']==='amazontr' && $state==='uncertain')$delay=max($delay,1800);
         $save=function()use($j,$state,$delay,$attempt,$receipt,$msg,$c):void {
             $this->db->run('UPDATE marketplace_price_jobs SET state=?,due=?,attempts=?,receipt=?,message=? WHERE company_id=? AND request_id=? AND listing_key=?',[$state,time()+$delay,$attempt,$receipt,$msg,$c,$j['request_id'],$j['listing_key']]);
         };
