@@ -67,6 +67,13 @@ function healthChart(items,checkedAt){
      item.updateResult==='stock_only'?'Stok doğrulandı · Fiyat bekleniyor':
      item.updateResult==='price_only'?'Fiyat doğrulandı · Stok bekleniyor':'Henüz doğrulanmadı';
     hint=failed?'Son stok veya fiyat gönderimi doğrulanamadı':symbol==='✓'?'Stok ve fiyat gönderimleri doğrulandı':symbol;
+    if(enabled && item.updateOperations){
+     const outcomes={succeeded:'doğrulandı',failed:'başarısız',uncertain:'sonuç belirsiz',unverified:'doğrulama bekliyor'};
+     const parts=Object.entries({stock:'Stok',price:'Fiyat'}).map(([operation,label])=>label+' '+(outcomes[item.updateOperations[operation]]||outcomes.unverified));
+     hint=parts.join(' · ');
+     if(failed)symbol=hint;
+     if(item.writeApprovalPending){symbol='Gönderim onayı bekleniyor';hint=symbol+' · '+hint;}
+    }
    }
    if(key==='catalog'&&item.direct)hint=item.services.catalog.error||hint;
    if(key==='catalog'&&!item.direct){

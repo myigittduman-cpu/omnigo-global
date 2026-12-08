@@ -151,7 +151,7 @@ final class DirectMarketplaceHealth
         ];
     }
 
-    public function cards(int $company,string $name,bool $allowUpdates=false,array $latestUpdates=[]): array
+    public function cards(int $company,string $name,bool $allowUpdates=false,array $latestUpdates=[],array $operations=[]): array
     {
         $cards=[];
         foreach($this->transfers($company) as $transfer){
@@ -171,7 +171,7 @@ final class DirectMarketplaceHealth
                     'running'=>'Sipariş aktarımı sürüyor.',
                     default=>'Sipariş aktarımı sırada.',
                 },
-                'configured'=>$transfer['configured'],'updatesEnabled'=>$writes,'updateResult'=>$writes?($latestUpdates[$provider]??null):null,
+                'configured'=>$transfer['configured'],'updateOperations'=>$operations[$provider]??[],'updatesEnabled'=>$writes,'updateResult'=>$writes?($latestUpdates[$provider]??null):null,
                 'transfers'=>['orders'=>$orders,'catalog'=>$transfer['stock']],
                 'services'=>$this->services($company,$transfer),
                 'reconciliation'=>$transfer['reconciliation'],

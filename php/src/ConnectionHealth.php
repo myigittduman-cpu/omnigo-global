@@ -5,7 +5,7 @@ namespace Omnigo;
 final class ConnectionHealth
 {
     public function __construct(private Database $db,private ?DeliveryCipher $cipher=null) {}
-    private function latestUpdates(int $company): array
+    private function latestUpdates(int $company,array &$operations=[]): array
     {
         $latest=[];
         $record=static function(string $provider,string $operation,int $created,string $state) use (&$latest):void {
@@ -35,6 +35,14 @@ final class ConnectionHealth
         foreach($latest as $provider=>$entry){
             $stock=array_values(array_unique($entry['stock']['states']??[]));
             $price=array_values(array_unique($entry['price']['states']??[]));
+            foreach(['stock'=>$stock,'price'=>$price] as $operation=>$outcomes){
+                $operations[$provider][$operation]=match(true){
+                    in_array('failed',$outcomes,true)=>'failed',
+                    in_array('uncertain',$outcomes,true)=>'uncertain',
+                    $outcomes===['succeeded']=>'succeeded',
+                    default=>'unverified',
+                };
+            }
             $states=[...$stock,...$price];
             $result[$provider]=match(true){
                 in_array('failed',$states,true),in_array('uncertain',$states,true)=>'error',
@@ -74,7 +82,8 @@ final class ConnectionHealth
             }
             $pilot=MarketplaceStockPilot::load();
             $updatesEnabled=MarketplaceStockJob::allowed($this->db,$pilot,$id);
-            $latestUpdates=$updatesEnabled?$this->latestUpdates($id):[];
+            $operations=[];
+            $latestUpdates=$updatesEnabled?$this->latestUpdates($id,$operations):[];
             $incidentRow=$this->db->one("SELECT payload FROM records WHERE company_id=? AND kind='integration_health'",[$id]);
             $incidents=json_decode($incidentRow['payload']??'{}',true)??[];
             $serviceHealth=new MarketplaceServiceHealth($this->db);
@@ -164,9 +173,11 @@ final class ConnectionHealth
                 $items[]=['companyId'=>$id,'companyName'=>$company['name'],'channel'=>$market['name'],'storeName'=>$market['storeName']??'','active'=>$active,'status'=>$status,'message'=>$message,'lastSuccessAt'=>$last,'coverageFrom'=>in_array($key,['koctas','n11','pazarama','idefix','hepsiburada','pttavm','trendyol'],true)?($s['startDate']??null):null,'nextRunAt'=>($j['state']??null)==='pending'?gmdate(DATE_ATOM,(int)$j['next_run']):null,'queueState'=>$j['state']??null,'attempts'=>(int)($j['attempts']??0),'salesPublished'=>$salesPublished,'reconciliation'=>$reconciliation,
                     'catalogRead'=>array_intersect_key($catalogJobs[$key]??[],array_flip(['last_success','error','attempts'])),
                     'transfers'=>$transfers,
+                    'updateOperations'=>$operations[$key]??[],
+                    'writeApprovalPending'=>$active&&$connected&&$key==='idefix'&&!MarketplaceProviderWrites::idefixApproved($this->db,$id),
                     'updateResult'=>$latestUpdates[$key]??null,'updatesEnabled'=>$updatesEnabled&&($key!=='pazarama'||MarketplaceStockJob::pazaramaEnabled($this->db,$pilot,$id)),'services'=>$services,'salesTurnoverCents'=>!empty($period['available'])?$period['salesTurnoverCents']:null];
             }
-            array_push($items,...(new DirectMarketplaceHealth($this->db))->cards($id,$company['name'],$updatesEnabled,$latestUpdates));
+            array_push($items,...(new DirectMarketplaceHealth($this->db))->cards($id,$company['name'],$updatesEnabled,$latestUpdates,$operations));
         }
         return ['items'=>$items,'page'=>$page,'hasMore'=>$hasMore,'checkedAt'=>gmdate(DATE_ATOM),...($selectedCompany===null?[]:['company'=>['id'=>$selectedCompany,'name'=>$companies[0]['name']]])];
     }

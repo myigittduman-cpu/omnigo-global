@@ -38,7 +38,8 @@ final class IdefixStockGateway implements MarketplaceStockGateway,MarketplaceAsy
                 $barcode=StockGatewayReceipt::code($item['barcode']??null);
                 if(isset($index[$barcode]))throw new \DomainException('İdefix barkodu birden fazla kez döndü.');
                 $index[$barcode]=['sku'=>StockGatewayReceipt::code($item['stockCode']??null),
-                    'quantity'=>StockGatewayReceipt::quantity($item['inventoryQuantity']??null)];
+                    'quantity'=>StockGatewayReceipt::quantity($item['inventoryQuantity']??null),
+                    'priceCents'=>InventoryCatalogOfferPrice::extract('idefix',$item)];
             }
             if(count($index)===$total)return $index;
             if(!$items||count($index)>$total)throw new \DomainException('İdefix envanter taraması eksik.');

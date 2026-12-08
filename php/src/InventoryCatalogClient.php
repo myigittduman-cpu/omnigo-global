@@ -68,7 +68,9 @@ final class InventoryCatalogClient
                         $alias=$selection['aliases'][$barcode]??null;
                         $verifiedAlias=is_array($alias)&&$alias['poolSku']===$sku
                             &&$alias['inventorySku']===($stock['sku']??null)&&$alias['model']===($product['productMainId']??null);
-                        $product['inventoryQuantity']=$stock!==null&&($stock['sku']===$sku||$verifiedAlias)?$stock['quantity']:null;
+                        $matched=$stock!==null&&($stock['sku']===$sku||$verifiedAlias);
+                        $product['inventoryQuantity']=$matched?$stock['quantity']:null;
+                        $product['price']=$matched&&$stock['priceCents']!==null?$stock['priceCents']/100:null;
                         continue;
                     }
                     if(!is_string($sku)||($selection['listings'][$barcode]??null)!==$sku)continue;
