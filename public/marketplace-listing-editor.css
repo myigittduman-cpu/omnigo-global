@@ -30,3 +30,6 @@ body :is([data-stock-listings] .pilot-stock-table,dialog.listing-transfer-dialog
  .listing-transfer-dialog .dialog-body{padding-inline:.75rem}
  .listing-editor-table input{font-size:16px}
 }
+
+.listing-transfer-line[data-channel][data-sale-closed] .marketplace-mark{filter:none}
+.listing-transfer-line[data-channel][data-sale-closed="true"] .marketplace-mark{filter:grayscale(1)}
