@@ -45,7 +45,8 @@ final class InventoryCatalog
         $source=hash('sha256',$listing['id']);$now=gmdate('Y-m-d\TH:i:s\Z');
         $write=function()use($company,$provider,$listing,$quantity,$source,$now,$onlyNew,$preserveProduct){
             // Serialize concurrent catalog imports for this tenant, without touching integration settings.
-            if(!$this->db->one('SELECT id FROM companies WHERE id=?'.$this->db->lock(),[$company]))throw new \OutOfBoundsException('Müşteri bulunamadı.');
+            $tenant=$this->db->one('SELECT * FROM companies WHERE id=?'.$this->db->lock(),[$company]);
+            if(!$tenant)throw new \OutOfBoundsException('Müşteri bulunamadı.');
             $old=$this->db->one('SELECT * FROM inventory_listings WHERE company_id=? AND provider=? AND listing_key=?',[$company,$provider,$source]);
             if($onlyNew&&$old)return null;
             $evidence=$old?json_decode($old['evidence'],true,32,JSON_THROW_ON_ERROR):['observations'=>[],'periods'=>[]];
@@ -64,6 +65,10 @@ final class InventoryCatalog
             if($aligned===null)unset($evidence['alignedCatalogueBarcode']);
             else $evidence['alignedCatalogueBarcode']=$aliasBarcode;
             $key=$resolved?($aligned??$identity->key($sku)):InventoryLiveSkuIdentity::pendingKey($provider,$source);
+            if($company===1&&in_array($tenant['name']??'',['Vizyona','VİZYONA','Vizyona Beyaz Eşya'],true)
+                &&$resolved&&!str_starts_with($listing['id'],'order-sku:')){
+                $key=$identity->retainListingCard($old,$sku,$barcode,$key,$evidence);
+            }
             $evidence['sourceTitle']=$listing['title'];
             if($provider==='Hepsiburada'){
                 $sourceId=$listing['sourceCatalogId']??'';

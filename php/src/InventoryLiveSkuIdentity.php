@@ -73,6 +73,37 @@ final class InventoryLiveSkuIdentity
         return hash('sha256','pending-stock-code:'.$provider.':'.$source);
     }
 
+    /** Reuse a verified listing association across merchant code changes. */
+    public function retainListingCard(?array $old,string $sku,string $barcode,string $candidate,array &$evidence):string
+    {
+        if($old&&trim($old['sku'])!==''){
+            $changed=self::normalize($old['sku'])!==self::normalize($sku);
+            if(!$changed&&empty($evidence['retainedCard']))return $candidate;
+            $previous=$evidence['retainedBarcode']??($evidence['barcode']??'');
+            if(($changed&&($barcode===''||$barcode!==$previous))||(!$changed&&$barcode!==''&&$barcode!==$previous))
+                throw new \DomainException('İlanın ürün kimliği değişti. Kart eşleştirmesini kontrol edin.');
+            $owner=InventoryStockCard::primaryKey($this->db,$this->company,$old['product_key']);
+        }else{
+            if($barcode==='')return $candidate;
+            $rows=$this->db->all("SELECT DISTINCT l.product_key,l.sku FROM inventory_aliases a
+                JOIN inventory_listings l ON l.company_id=a.company_id AND l.provider=a.provider AND l.product_key=a.product_key
+                WHERE a.company_id=? AND a.alias_key=? AND JSON_EXTRACT(l.evidence,'$.retainedCard')=1
+                AND JSON_EXTRACT(l.evidence,'$.retainedBarcode')=?",[$this->company,hash('sha256',self::normalize($sku)),$barcode]);
+            $owners=[];
+            foreach($rows as $row)if(self::normalize($row['sku'])===self::normalize($sku))
+                $owners[InventoryStockCard::primaryKey($this->db,$this->company,$row['product_key'])]=true;
+            if(!$owners)return $candidate;
+            if(count($owners)!==1)throw new \DomainException('İlan birden fazla stok kartıyla eşleşiyor.');
+            $owner=array_key_first($owners);
+            $previous=$barcode;
+        }
+        if($owner!==$candidate&&$this->db->one('SELECT 1 FROM inventory_products WHERE company_id=? AND product_key=?',[$this->company,$candidate]))
+            throw new \DomainException('Yeni stok kodu başka bir karta ait. İlan eşleştirmesini kontrol edin.');
+        $evidence['retainedCard']=1;
+        $evidence['retainedBarcode']=$previous;
+        return $owner;
+    }
+
     public static function confirmedSql():string
     {
         return "l.remote_id NOT LIKE 'order-sku:%' AND TRIM(l.sku)<>''";

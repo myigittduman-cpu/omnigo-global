@@ -1,0 +1,88 @@
+<?php
+declare(strict_types=1);
+require dirname(__DIR__).'/bootstrap.php';
+
+use Omnigo\{Database,InventoryCatalog,InventoryOrderProduct,InventoryProjection,InventorySchema};
+
+function check(bool $ok,string $message):void
+{
+    if(!$ok)throw new RuntimeException($message);
+}
+
+function syncFixture(Database $db):string
+{
+    $listing=['id'=>'offer-a','title'=>'Test cihazı','sku'=>'MODEL-A','barcode'=>'4006381333931','quantity'=>14];
+    $key=(new InventoryCatalog($db))->ingest(1,'n11',$listing);
+    (new InventoryProjection($db))->apply(1,['provider'=>'n11','lineKey'=>hash('sha256','order-line'),
+        'productKey'=>$key,'orderNumber'=>'ORDER-A','placedAt'=>'2026-01-02T00:00:00Z',
+        'ordered'=>1,'cancelled'=>0,'returned'=>0,'invoiceCents'=>10000],1);
+    return $key;
+}
+
+if(($argv[1]??null)==='worker'){
+    $db=new Database(['dsn'=>'sqlite:'.$argv[2]]);
+    echo "ready\n";
+    fflush(STDOUT);
+    if(trim((string)fgets(STDIN))!=='start')exit(1);
+    for($attempt=0;;$attempt++){
+        try{syncFixture($db);break;}
+        catch(PDOException $error){
+            // SQLite WAL readers can lose a write race. Replay the entire input.
+            if($attempt>=5||((int)($error->errorInfo[1]??0)&255)!==5)throw $error;
+            usleep(20000);
+        }
+    }
+    exit;
+}
+
+$path=tempnam(sys_get_temp_dir(),'omnigo-replay-');
+if($path===false)throw new RuntimeException('Test veritabanı oluşturulamadı.');
+$workers=[];
+try{
+    $db=new Database(['dsn'=>'sqlite:'.$path]);
+    $db->pdo->exec(file_get_contents(__DIR__.'/schema.sqlite.sql'));
+    InventorySchema::install($db);
+    $db->run("INSERT INTO companies VALUES(1,'Vizyona'),(2,'Diğer')");
+    for($i=0;$i<2;$i++){
+        $process=proc_open([PHP_BINARY,__FILE__,'worker',$path],[0=>['pipe','r'],1=>['pipe','w'],2=>['pipe','w']],$pipes);
+        if(!is_resource($process))throw new RuntimeException('Test süreci başlatılamadı.');
+        $workers[]=[$process,$pipes];
+        check(trim((string)fgets($pipes[1]))==='ready','İşçi hazır olmalı.');
+    }
+    foreach($workers as [,$pipes])fwrite($pipes[0],"start\n");
+    foreach($workers as [$process,$pipes]){
+        fclose($pipes[0]);
+        $errors=stream_get_contents($pipes[2]);
+        fclose($pipes[1]);fclose($pipes[2]);
+        check(proc_close($process)===0,$errors);
+    }
+    $key=syncFixture($db);
+    $history=$db->all('SELECT * FROM inventory_balances');
+    check(count($history)===1&&(int)$history[0]['consumed']===1,'Üç aktarım tek sipariş satırı bırakmalı.');
+    $catalog=new InventoryCatalog($db);
+    $listing=['id'=>'offer-b','title'=>'Örnek model','sku'=>'MODEL-A','barcode'=>'4006381333931','quantity'=>14];
+    check($catalog->ingest(1,'Hepsiburada',$listing)===$key,'İki kanal tek kartta olmalı.');
+    $renamed=array_replace($listing,['sku'=>'MODEL-B']);
+    foreach([1,2,3] as $attempt)check($catalog->ingestReplay(1,'Hepsiburada',$renamed)===$key,'Kod değişikliği tekrarında kart korunmalı.');
+    check($catalog->ingest(1,'Pazarama',array_replace($renamed,['id'=>'offer-c']))===$key,'Yeni kanal güncel kodla aynı karta bağlanmalı.');
+    check((new InventoryOrderProduct($db))->resolve(1,['provider'=>'Hepsiburada','sku'=>'MODEL-B'])===$key,'Yeni sipariş doğru karta gitmeli.');
+    $read=new Omnigo\InventoryRead($db);
+    check($read->listing(1,filter:'all')['total']===1,'Stok Kartları listesinde tek ürün görünmeli.');
+    try{
+        $catalog->ingest(1,'Hepsiburada',array_replace($renamed,['sku'=>'REUSED','barcode'=>'5901234123457']));
+        throw new RuntimeException('Farklı barkod aynı ilana bağlandı.');
+    }catch(DomainException $expected){}
+    $other=$catalog->ingest(2,'n11',$listing);
+    check($catalog->ingest(2,'n11',$renamed)!==$other,'Diğer mağazanın mevcut kimlik davranışı korunmalı.');
+    check($db->all('SELECT * FROM inventory_balances')===$history,'Geçmiş sipariş aynen korunmalı.');
+    foreach(['inventory_products'=>1,'inventory_listings'=>3,'inventory_ledger'=>0] as $table=>$expected)
+        check((int)$db->one("SELECT COUNT(*) n FROM $table WHERE company_id=1")['n']===$expected,$table.' sayısı korunmalı.');
+    echo "İki eşzamanlı süreç, tekrar, kod değişikliği ve yeni kanal: 1 kart, 3 ilan, 1 sipariş satırı, 0 ilave stok hareketi.\n";
+}finally{
+    foreach($workers as [$process,$pipes]){
+        foreach($pipes as $pipe)if(is_resource($pipe))fclose($pipe);
+        if(is_resource($process)){proc_terminate($process);proc_close($process);}
+    }
+    unset($catalog,$read,$db);
+    foreach([$path,$path.'-wal',$path.'-shm'] as $file)if(is_file($file))unlink($file);
+}
