@@ -19,8 +19,8 @@ final class InventoryProgress
             $run=$this->db->one('SELECT * FROM inventory_catalog_progress WHERE company_id=? AND provider=?'.$this->db->lock(),[$company,$provider]);
             $job=$this->db->one('SELECT * FROM inventory_catalog_jobs WHERE company_id=? AND provider=?',[$company,$provider]);
             if(!$run||!$job||(int)$run['lease_until']>time()||(int)$job['next_run']>time())return null;
-            if($provider==='pazarama'&&(int)$run['started_at']>0){
-                $connection=$this->db->one("SELECT updated FROM records WHERE company_id=? AND kind='integration_pazarama'",[$company]);
+            if(in_array($provider,['pazarama','pttavm'],true)&&(int)$run['started_at']>0){
+                $connection=$this->db->one('SELECT updated FROM records WHERE company_id=? AND kind=?',[$company,'integration_'.$provider]);
                 if(strtotime($connection['updated']??'')>(int)$run['started_at']){
                     $this->db->run("UPDATE inventory_catalog_jobs SET page_no=0,partition_no=0,provider_cursor=NULL,attempts=0,error=NULL WHERE company_id=? AND provider=?",
                         [$company,$provider]);
