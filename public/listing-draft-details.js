@@ -52,3 +52,36 @@ export function sellerValues(form){
  }
  return {sellerFields:values};
 }
+
+export function bindListingScreen(details){
+ const root=details.closest('.stock-product-config');
+ const summary=details.querySelector('summary');
+ const content=details.querySelector('.product-channel-content');
+ const header=document.createElement('header');
+ header.className='listing-screen-header';
+ const heading=document.createElement('h3');
+ heading.textContent=summary.querySelector('.product-channel-name').textContent+' · İlan düzenleme';
+ const back=document.createElement('button');
+ back.type='button';
+ back.className='btn';
+ back.textContent='Pazaryerlerine dön';
+ header.append(heading,back);
+ content.prepend(header);
+ const open=()=>{
+  root.classList.add('listing-screen-active');
+  details.open=true;
+  back.focus();
+ };
+ back.onclick=()=>{
+  details.open=false;
+  root.classList.remove('listing-screen-active');
+  summary.focus();
+ };
+ let touch=false;
+ summary.onpointerdown=event=>{touch=event.pointerType!=='mouse';};
+ summary.onclick=event=>{
+  event.preventDefault();
+  if(touch||event.detail===0)open();
+ };
+ summary.ondblclick=event=>{event.preventDefault();open();};
+}

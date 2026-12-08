@@ -1,4 +1,4 @@
-import {markRequiredLabel,sellerFields,sellerValues} from './listing-draft-details.js';
+import {bindListingScreen,markRequiredLabel,sellerFields,sellerValues} from './listing-draft-details.js';
 import * as storeCategories from './listing-store-category-fields.js';
 import {offerDefaults} from './listing-card-defaults.js';
 import {categoryControls,bindCategoryFields} from './listing-category-fields.js';
@@ -130,7 +130,7 @@ export async function mountInventoryProductConfiguration(panel,item,{company,cur
    </section>
    <section data-new-listing class="product-editor-section" aria-labelledby="product-new-listing-title">
     <header class="product-editor-heading"><h3 id="product-new-listing-title">Yeni pazaryeri ilanları</h3>
-    <p class="form-help">Pazaryerini seçip ilan bilgilerini hazırlayın. Taslak Omnigo’da saklanır.</p>
+    <p class="form-help">Düzenlemek için pazaryerine çift tıklayın veya dokunun. Taslak Omnigo’da saklanır.</p>
     </header>
     <button type="button" class="btn product-content-shortcut" data-open-product-content>Görseller ve Açıklamalar’a git</button>
     <div class="product-channel-list">${channels.map(channel=>draftForm(channel,byProvider.get(channel.id),locked,item,Number(company)===1,sellerFieldSchema?.[channel.id])).join('')||'<p class="form-help">Bu mağazada pazaryeri tanımlı değil.</p>'}</div>
@@ -178,6 +178,7 @@ export async function mountInventoryProductConfiguration(panel,item,{company,cur
   form.onsubmit=async event=>{event.preventDefault();return save(form,()=>({section:'variants',variants:variantValues(form)}),'Varyantlar kaydedildi.');};
   for(const [index,form] of [...panel.querySelectorAll('[data-listing-draft]')].entries()){
    const details=form.closest('details');
+   bindListingScreen(details);
    const bind=Number(company)===1?storeCategories.bindCategoryFields:bindCategoryFields;
    bind(form,{company,item,provider:channels[index].id,hasDraft:byProvider.has(channels[index].id),alive,signal});
    const load=form.querySelector('[data-category-load]');

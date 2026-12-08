@@ -210,3 +210,13 @@ html body #dialog.manual-product-dialog.management-fullscreen>.dialog-body{overf
 }
 
 #dialog .listing-required-mark{color:#ff8686;font-weight:700}
+
+#dialog .listing-screen-active .product-editor-section:not([data-new-listing]),
+#dialog .listing-screen-active [data-new-listing]>:not(.product-channel-list),
+#dialog .listing-screen-active .product-channel-draft:not([open]),
+#dialog .listing-screen-active .product-channel-draft>summary{display:none}
+#dialog .product-channel-draft>summary{user-select:none;cursor:pointer}
+#dialog .product-channel-draft .product-channel-chevron{transform:rotate(-90deg)}
+#dialog .listing-screen-active .product-channel-content{border:1px solid var(--line);border-radius:8px}
+#dialog .listing-screen-header{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;border-bottom:1px solid var(--line);padding-bottom:12px}
+#dialog .listing-screen-header h3{margin:0}
