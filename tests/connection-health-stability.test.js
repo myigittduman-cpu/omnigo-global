@@ -54,7 +54,11 @@ test('pazaryeri kartı sipariş ve stok ilerlemesini gerçek sayfa bilgisiyle ay
  const retry=render({status:'ready'},{status:'retry',pages:2,totalPages:5});
  assert.match(retry,/<progress max="100" value="100" aria-label="Sipariş aktarımı"/);
  assert.match(retry,/Yeniden deneme bekliyor/);
- assert.doesNotMatch(retry,/<progress[^>]+aria-label="Ürün ve stok aktarımı"/);
+ assert.match(retry,/<progress max="100" value="40" aria-label="Ürün ve stok aktarımı" class="is-static"/);
+ const stale=render({status:"stale"},{status:"retry",pages:2});
+ assert.match(stale,/<progress max="100"\s+aria-label="Sipariş aktarımı" class="is-static"/);
+ assert.match(stale,/Okunan sayfa 2/);
+ assert.doesNotMatch(stale,/Tamamlandı · %100/);
 });
 
 test('son başarılı okuma 15 dakika dolana kadar sipariş ve servis göstergelerini korur',()=>{

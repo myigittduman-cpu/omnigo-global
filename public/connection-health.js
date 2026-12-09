@@ -230,19 +230,20 @@ function transferProgress(transfers={}){
  const states={waiting:'Sırada',running:'Okuma sürüyor',retry:'Yeniden deneme bekliyor',error:'Kontrol gerekli',ready:'Tamamlandı'};
  return Object.entries(names).map(([kind,title])=>{
   const stage=transfers[kind];
-  if(!Object.hasOwn(states,stage?.status))return '';
+  if(!stage)return '';
   const {status,pages,totalPages}=stage;
+  const caption=states[status]??(Object.hasOwn(labels,status)?labels[status]:i18nT('Kontrol gerekli'));
   const percent=status==='ready'?100:Number.isSafeInteger(totalPages)&&totalPages>pages&&Number.isSafeInteger(pages)&&pages>0
    ?Math.max(1,Math.floor(pages/totalPages*100)):null;
-  const reading=status==='running'||status==='waiting';
-  const showPercent=(reading||status==='ready')&&percent!==null;
+  const reading=status==='running';
+  const showPercent=percent!==null;
   const percentage=showPercent?new Intl.NumberFormat(currentLocale(),{style:'percent',maximumFractionDigits:0}).format(percent/100):'';
   const detail=Number.isSafeInteger(pages)&&pages>0
    ?(percent===null?i18nT('Okunan sayfa')+' '+pages:pages+' / '+totalPages+' '+i18nT('sayfa')):'';
   const value=percent===null?'':`value="${percent}"`;
   return i18nHtml`<div class="health-transfer" data-health-transfer="${kind}">
-   <div><strong>${i18nT(title)}</strong><small>${i18nT(states[status])}${showPercent?' · '+percentage:''}</small></div>
-   ${reading||status==='ready'?i18nHtml`<progress max="100" ${value} aria-label="${i18nT(title)}" aria-valuetext="${esc(showPercent?percentage:i18nT(states[status]))}"></progress>`:''}
+   <div><strong>${i18nT(title)}</strong><small>${esc(i18nT(caption))}${showPercent?' · '+percentage:''}</small></div>
+   <progress max="100" ${value} aria-label="${i18nT(title)}" class="${reading?'is-reading':'is-static'}" aria-valuetext="${esc(showPercent?percentage:i18nT(caption))}"></progress>
    ${status!=='ready'&&detail?i18nHtml`<small>${esc(detail)}</small>`:''}
   </div>`;
  }).join('');
