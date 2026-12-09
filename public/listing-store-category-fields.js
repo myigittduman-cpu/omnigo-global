@@ -10,7 +10,26 @@ export function categoryControls(provider,item){
  return '<div class="product-field-wide listing-category-bar"><label data-path>Kategori yolu<select data-category-shortcut><option value="">Kategori seçin</option></select></label><button type="button" class="btn secondary" data-directory>Pazaryeri kategorilerini aç</button><button type="button" class="btn secondary" data-category-rules>Kategori alanlarını getir</button>'+link+'</div><div class="product-field-wide manual-field-grid" data-category-fields></div>';
 }
 
+const entegraSellerFields={
+ hepsiburada:'catalogSku sellerSku barcode dispatchDays dispatchAddress returnAddress maxUnits videoUrl separateVariants stockOnly priceOnly automaticListing',
+ n11:'catalogId sellerSku maxUnits secondShippingTemplate dispatchDays barcodeAsOem domestic bundleEligible secondHand separateVariants stockOnly colorInTitle automaticListing',
+ pazarama:'installments deliveryType city maxUnits supplyTemplate stockOnly priceOnly separateVariants automaticListing',
+ idefix:'origin manufacturer representative ceMark instructionImage packageFront packageBack informationImage energyImage nutritionImage carrier shipmentType dispatchDays maxUnits dispatchAddress returnAddress separateVariants stockOnly priceOnly automaticListing',
+ pttavm:'sellerSku imageUrls barcode warrantyMonths dispatchDays boxType separateVariants automaticListing'
+};
+
+function alignSellerFields(form,provider){
+ const fields=entegraSellerFields[provider];
+ if(!fields)return;
+ const visible=new Set(fields.split(' '));
+ for(const control of form.querySelectorAll('[data-seller-fields] [name^="seller."]')){
+  const label=control.closest('label');
+  if(label && !visible.has(control.name.slice(7)) && !label.textContent.includes('*'))label.hidden=true;
+ }
+}
+
 export function bindCategoryFields(form,{company,item,provider,alive,signal}){
+ if(String(company)==='1')alignSellerFields(form,provider);
  const load=form.querySelector('[data-category-rules]');
  if(!load)return;
  const category=form.elements.namedItem('categoryId');

@@ -6,7 +6,7 @@ final class HttpError extends \RuntimeException {}
 final class Http
 {
     public static function fail(int $status, string $message): never { throw new HttpError($message, $status); }
-    public static function body(int $limit=65536): array
+    public static function body(int $limit=65536,bool $associative=false): array
     {
         if (!str_starts_with($_SERVER['CONTENT_TYPE'] ?? '', 'application/json')) self::fail(415, 'JSON içeriği gerekiyor.');
         $raw = file_get_contents('php://input', false, null, 0, $limit+1);
@@ -14,7 +14,7 @@ final class Http
         try { $object = json_decode($raw, false, 32, JSON_THROW_ON_ERROR); }
         catch (\JsonException) { self::fail(400, 'Geçersiz istek.'); }
         if (!is_object($object)) self::fail(400, 'Geçersiz istek.');
-        return (array)$object;
+        return $associative ? json_decode($raw,true,32,JSON_THROW_ON_ERROR) : (array)$object;
     }
     public static function json(mixed $data, int $status = 200): never
     {

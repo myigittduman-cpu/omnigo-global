@@ -220,3 +220,39 @@ html body #dialog.manual-product-dialog.management-fullscreen>.dialog-body{overf
 #dialog .listing-screen-active .product-channel-content{border:1px solid var(--line);border-radius:8px}
 #dialog .listing-screen-header{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;border-bottom:1px solid var(--line);padding-bottom:12px}
 #dialog .listing-screen-header h3{margin:0}
+
+/* Apply the same compact layout to current and earlier listing forms. */
+#dialog .product-channel-content [data-seller-fields] label:has(> input[type=checkbox]) {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 8px;
+  min-height: 36px;
+  cursor: pointer;
+}
+#dialog .product-channel-content [data-seller-fields] label > input[type=checkbox] {
+  appearance: auto;
+  box-sizing: border-box;
+  flex: 0 0 18px;
+  width: 18px;
+  height: 18px;
+  min-width: 18px;
+  min-height: 18px;
+  padding: 0;
+  margin: 0;
+  accent-color: var(--gold);
+}
+#dialog .product-channel-content [data-category-fields] > .form-help {
+  grid-column: 1 / -1;
+}
+#dialog .product-channel-content [data-category-fields] > label {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+}
+#dialog .product-channel-content :is([data-directory], [data-category-rules]) {
+  width: auto;
+  min-height: 36px;
+  padding: 5px 12px;
+  justify-self: start;
+}

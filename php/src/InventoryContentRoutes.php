@@ -65,7 +65,7 @@ final class InventoryContentRoutes
         }
         if($route==='product-configuration'){
             if($method==='GET')Http::json($content->configuration($company,$key));
-            if($method==='PUT')Http::json($content->configure($company,$key,Http::body(350000)));
+            if($method==='PUT')Http::json($content->configure($company,$key,Http::body(350000,true)));
         }
         if($route==='channel-preview'&&$method==='GET')Http::json(['items'=>$templates->preview($company,$key,$content->read($company,$key)['descriptions'])]);
         if($route==='gallery-image'&&$method==='GET'){
