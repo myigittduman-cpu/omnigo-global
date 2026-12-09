@@ -160,3 +160,29 @@ body .account-directory-scroll .account-directory-table :is(th,td):nth-child(6){
 .account-directory-scroll .account-directory-identity>.account-directory-store-logo{flex:0 0 104px;height:58px;padding:4px}
 .account-directory-scroll .account-directory-identity>.account-directory-store-logo>img{display:block;width:100%;height:100%;object-fit:contain;object-position:center}
 .account-directory-scroll .account-directory-identity>strong{flex:1;line-height:1.35;word-break:normal;overflow-wrap:break-word}
+
+/* Count workspace */
+#dialog.count-list-screen .count-workspace {
+ width:min(100%, 1440px);margin-inline:auto;display:grid;gap:24px;
+}
+#dialog.count-list-screen :is(.count-import-panel,.count-products) {
+ min-width:0;padding:clamp(14px,2vw,28px);border:1px solid var(--control-border,#c7aa725a);border-radius:10px;
+}
+#dialog.count-list-screen form[data-import] {
+ display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:flex-start;gap:12px;
+}
+#dialog.count-list-screen form[data-import] label {display:grid;gap:8px;width:min(100%,32rem);min-width:0}
+#dialog.count-list-screen input[type=file] {width:100%;max-width:100%;box-sizing:border-box}
+#dialog.count-list-screen .form-help {margin:10px 0;color:var(--muted)}
+#dialog.count-list-screen .count-products header {display:flex;align-items:baseline;flex-wrap:wrap;gap:8px 16px}
+#dialog.count-list-screen .count-products header>* {margin:0}
+#dialog.count-list-screen .inventory-table-wrap {max-width:100%;overflow-x:auto}
+#dialog.count-list-screen [data-list] table {width:100%;min-width:780px;table-layout:auto}
+#dialog.count-list-screen [data-list] :is(th,td) {vertical-align:middle;padding:10px 14px}
+#dialog.count-list-screen [data-list] td:first-child {width:16%;white-space:nowrap}
+#dialog.count-list-screen [data-list] td:nth-child(3) {width:8rem}
+#dialog.count-list-screen [data-list] input {width:7rem;max-width:100%;box-sizing:border-box;text-align:right;font-variant-numeric:tabular-nums}
+#dialog.count-list-screen [data-list] td:last-child {width:1%;white-space:nowrap}
+#dialog.count-list-screen .btn {width:auto;white-space:nowrap;word-break:normal}
+#dialog.count-list-screen [data-preview]:not(:empty) {margin-top:16px}
+#dialog.count-list-screen [data-preview] .btn {margin-top:12px}
