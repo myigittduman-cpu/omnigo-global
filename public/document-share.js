@@ -1,7 +1,7 @@
 import {t as i18nT,text as i18nText,html as i18nHtml} from './i18n.js';
 import {reportFile,shareReportFile} from './report-file-action.js';
 import {shareFilename} from './share-filename.js';
-export const whatsappIcon=i18nHtml('<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11.6a8 8 0 0 1-11.8 7L4 20l1.3-4.1A8 8 0 1 1 20 11.6Z"/><path d="M8.7 7.8c-.6.3-.9 1-.7 1.7.6 2.5 2.4 4.4 4.9 5.1.8.2 1.5-.1 1.9-.8l.5-1-2-1-.8.8a6.2 6.2 0 0 1-2.7-2.7l.7-.8-1-1.8Z"/></svg>');
+export const whatsappIcon=i18nHtml('<svg class="whatsapp-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11.6a8 8 0 0 1-11.8 7L4 20l1.3-4.1A8 8 0 1 1 20 11.6Z"/><path d="M8.7 7.8c-.6.3-.9 1-.7 1.7.6 2.5 2.4 4.4 4.9 5.1.8.2 1.5-.1 1.9-.8l.5-1-2-1-.8.8a6.2 6.2 0 0 1-2.7-2.7l.7-.8-1-1.8Z"/></svg>');
 export const documentShareControls=()=>i18nHtml`<button type="button" class="btn" data-prepare-share="pdf" disabled>PDF hazırlanıyor…</button><button type="button" class="btn" data-prepare-share="xlsx" disabled>Excel hazırlanıyor…</button>
  <p data-file-share-message role="status" aria-live="polite"></p>`;
 export function bindDocumentShare(container,{current,createFile,sharePdfOnOpen=false,onFileReady},environment=globalThis){

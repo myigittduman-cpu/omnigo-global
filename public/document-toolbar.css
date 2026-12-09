@@ -79,3 +79,46 @@ html body #app .workspace .delivery-search>:is(form,.delivery-filters)>label:has
  }
  html body :is(.workspace,dialog,.dialog-body) :is(.workspace-date-range,.report-filter,.orders-filters,.delivery-search > :is(form,.delivery-filters),.inventory-history-filters,.sales-range-inputs,.shipment-filter-fields)>label>:is(input:not([type=hidden]),select){font-size:16px}
 }
+/* Compact screen controls share the leading edge of the form fields. */
+@media screen and (max-width:760px), screen and (max-width:1024px) and (pointer:coarse) {
+ html body #app .workspace .document-output-actions:not([hidden]) {
+  display:flex!important;justify-content:flex-start!important;flex-flow:row nowrap!important;
+  inline-size:auto;gap:4px;margin-inline:0!important;padding:0;border:0;background:none;
+ }
+ html body #app .workspace .document-output-actions>.btn {
+  inline-size:auto!important;min-inline-size:44px;min-block-size:44px!important;
+ }
+ html body #app .workspace .document-output-actions>.btn:has(.whatsapp-icon)>span {display:none}
+ html body #app .workspace .document-output-actions>.btn .whatsapp-icon {inline-size:22px!important;block-size:22px!important}
+ html body #app .workspace :is(.workspace-date-range,.orders-filters):has(>.document-output-actions:not([hidden])) {
+  display:grid!important;grid-template-columns:minmax(0,1fr) minmax(0,1fr) 44px minmax(0,1fr);
+  align-items:end;gap:6px!important;
+ }
+ html body #app .workspace .orders-filters>label {grid-column:1/-1;max-inline-size:none!important}
+ html body #app .workspace .workspace-date-range>label:has(>input) {grid-column:span 2;max-inline-size:none!important}
+ html body #app .workspace :is(.workspace-date-range,.orders-filters):has(>.document-output-actions:not([hidden]))>.btn {
+  grid-column:4;grid-row:var(--action-row);width:100%;padding-inline:2px;
+ }
+ html body #app .workspace :is(.workspace-date-range,.orders-filters)>.document-output-actions:not([hidden]) {display:contents!important}
+ html body #app .workspace :is(.workspace-date-range,.orders-filters)>.document-output-actions>.document-download {grid-area:var(--action-row)/1}
+ html body #app .workspace :is(.workspace-date-range,.orders-filters)>.document-output-actions>[data-table-page-output=print] {grid-area:var(--action-row)/2}
+ html body #app .workspace :is(.workspace-date-range,.orders-filters)>.document-output-actions>[data-table-page-output=share] {grid-area:var(--action-row)/3}
+ html body #app .workspace :is(.workspace-date-range,.orders-filters) .document-download-trigger {width:100%!important;gap:3px;padding-inline:2px!important}
+ html body #app .workspace .workspace-date-range {--action-row:2}
+ html body #app .workspace .orders-filters {--action-row:4}
+ html body #app .workspace .orders-filters:has(>label:nth-of-type(4)) {--action-row:5}
+ html body #app .workspace .shipment-status-legend {display:grid;grid-auto-columns:minmax(0,1fr);grid-auto-flow:column;gap:4px;width:100%}
+ html body #app .workspace .shipment-status-legend>span {white-space:normal;align-items:center;gap:4px;line-height:1.15}
+ html body #app .workspace .shipment-status-swatch {flex:0 0 8px;width:8px;height:8px}
+ html body #app .workspace .delivery-order>header {display:grid;grid-template-columns:minmax(0,1fr);gap:8px}
+ html body #app .workspace .delivery-order-choice>span {display:flex;align-items:center;gap:8px;min-width:0}
+ html body #app .workspace .delivery-order-meta {margin:0;justify-content:flex-start;text-align:start}
+ html body #app .workspace .delivery-order-meta>small {text-align:start}
+}
+@media screen and (max-width:760px), screen and (max-width:1024px) and (pointer:coarse) {
+ html body #app .workspace :is(.orders-filters,.workspace-date-range):has(>.document-output-actions) :is(.document-output-button,button[type=submit]) {
+  box-sizing:border-box;block-size:44px!important;min-block-size:44px!important;
+  align-self:end;margin-block:0!important;
+ }
+ html body #app .workspace :is(.orders-filters,.workspace-date-range)>.document-output-actions>.document-download {align-self:end}
+}
