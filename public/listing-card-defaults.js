@@ -1,6 +1,6 @@
 const normalized=value=>String(value??'').trim().normalize('NFC').toLocaleLowerCase('tr-TR').replace(/\s+/g,' ');
 
-export function cardAttribute(field,item,category){
+export function cardAttribute(field,item,category,provider=''){
  const details=item.manualDetails||{};
  const byLabel={
   'ürün ismi':item.title,'ürün adı':item.title,'barkod':item.barcode,'marka':item.brand,'model':item.model,'mpn':details.mpn,'gtin':details.gtin||item.barcode,
@@ -10,10 +10,12 @@ export function cardAttribute(field,item,category){
   'ağırlık (kg)':details.weightKg,'desi':details.desi,'menşe ülke kodu':details.origin
  };
  const byRole={SHOP_SKU:item.sku,CATEGORY:category};
- const value=String(byRole[field.role]??byLabel[normalized(field.label)]??'').trim();
- if(!value)return '';
+ const washerDimensions=provider==='n11'&&String(category)==='1000208'
+  ?{'genişlik':details.widthCm,'yükseklik':details.heightCm,'derinlik':details.depthCm}:{};
  const label=normalized(field.label);
- const unit=/\((cm|kg)\)$/.exec(label)?.[1];
+ const value=String(byRole[field.role]??byLabel[label]??washerDimensions[label]??'').trim();
+ if(!value)return '';
+ const unit=/\((cm|kg)\)$/.exec(label)?.[1]??(Object.hasOwn(washerDimensions,label)?'cm':'');
  function comparable(input){
   const text=normalized(input);
   if(!unit)return text;

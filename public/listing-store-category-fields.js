@@ -113,7 +113,7 @@ export function bindCategoryFields(form,{company,item,provider,alive,signal}){
     const select=document.createElement('select');
     select.add(new Option('Seçin',''));
     for(const option of field.options)select.add(new Option(option.label,option.id));
-    const saved=values.has(field.id)?values.get(field.id):editedCategories.has(code)||field.codeOnly?'':cardAttribute(field,item,code);
+    const saved=values.has(field.id)?values.get(field.id):editedCategories.has(code)||field.codeOnly?'':cardAttribute(field,item,code,Number(company)===1?provider:'');
     const known=field.options.some(option=>option.id===saved);
     if(saved&&!known&&!field.custom)throw new Error(field.label+' için kayıtlı değer güncel seçeneklerle eşleşmiyor.');
     const custom=document.createElement('input');
@@ -135,6 +135,12 @@ export function bindCategoryFields(form,{company,item,provider,alive,signal}){
     if(field.custom)label.append(custom);
     fragment.append(label);
     controls.push({id:field.id,select,custom});
+   }
+   if(Number(company)===1&&provider==='n11'&&code==='1000208'){
+    const help=document.createElement('p');
+    help.className='form-help';
+    help.textContent='Varyantsız ürünlerde renk zorunludur. Marka alanında ana karttaki markanın eşleşmesini kontrol edin.';
+    fragment.prepend(help);
    }
    if(provider==='hepsiburada'&&code==='155121'){
     const help=document.createElement('p');

@@ -19,3 +19,11 @@ test('offer defaults preserve zero and isolate stale, ambiguous and other-channe
  assert.deepEqual(defaults([{...row,health:'stale'},{...row,provider:'Koçtaş'}]),{quantity:null,priceCents:null});
  assert.deepEqual(offerDefaults({sku:'Y',marketplaceStocks:[row]},channel,false),{quantity:null,priceCents:null});
 });
+
+test('n11 washing machine dimensions use an exact cm match in the selected channel',()=>{
+ const field={label:'Genişlik',custom:false,options:[{id:'w',label:'59.8 CM'}]};
+ const card={manualDetails:{widthCm:'59,8'}};
+ assert.equal(cardAttribute(field,card,'1000208','n11'),'w');
+ assert.equal(cardAttribute(field,card,'1000208','idefix'),'');
+ assert.equal(cardAttribute(field,card,'200','n11'),'');
+});
