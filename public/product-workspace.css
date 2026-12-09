@@ -268,3 +268,4 @@ html body #dialog.manual-product-dialog.management-fullscreen>.dialog-body{overf
 }
 #dialog.product-workspace-dialog .listing-editor-table .listing-remote-control .btn{width:100%;min-width:0}
 #dialog.product-workspace-dialog .listing-editor-table td:is(:nth-child(4),:nth-child(6)){text-align:left}
+#dialog .stock-content-layout textarea[name^="description"]{resize:none;overflow-y:auto}
