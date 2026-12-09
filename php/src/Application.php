@@ -137,6 +137,16 @@ final class Application
         if($path==='/api/session/operator'&&$method==='POST')Http::json((new ClientSessionOperator($this->db))->start($user,Http::body()['name']??null));
         if($path==='/api/commerce/parasut/connection-check')
             (new ParasutConnectionRoutes($this->db,$this->security,$this->config))->handle($method,$user);
+        if($path==='/api/commerce/fiesta/paytr'){
+            Security::admin($user);
+            PortalAccess::assertRole($this->config,'admin');
+            $company=$this->security->company($user,$_GET['company']??null);
+            if(!empty($this->config['store_review'])||$company!==4||($this->db->one('SELECT name FROM companies WHERE id=?',[$company])['name']??null)!=='FIESTA ANKASTRE')Http::fail(404,'Bağlantı bulunamadı.');
+            $connections=new CommerceConnections($this->db,new DeliveryCipher($this->config['commerce']['key_path']??dirname(__DIR__).'/storage/backup.key'));
+            if($method==='GET')Http::json($connections->summary($company,'paytr'));
+            if($method==='PUT')Http::json($connections->save($company,'paytr',Http::body(8192),$user));
+            Http::fail(405,'İşlem desteklenmiyor.');
+        }
         (new AccountSettingsRoutes($this->db,$this->config))->handle($path,$method,$user);
         (new AdminMfaRoutes($this->db,$this->config,$this->security))->handle($path,$method,$user);
         if($path==='/api/account/deletion-request'&&$method==='POST'){

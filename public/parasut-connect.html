@@ -24,8 +24,16 @@
    <label>DevHub’da kayıtlı olması gereken dönüş adresi <input data-parasut-redirect readonly></label>
    <div><button type="submit" class="btn primary">Paraşüt ile bağlan ve dene</button></div>
   </form>
+  <form data-fiesta-paytr hidden autocomplete="off">
+   <h2>Fiesta Ankastre · PayTR test bağlantısı</h2>
+   <label>Mağaza numarası <input name="merchantId" inputmode="numeric" required></label>
+   <label>Mağaza anahtarı <input name="merchantKey" type="password" required></label>
+   <label>Mağaza gizli değeri <input name="merchantSalt" type="password" required></label>
+   <button type="submit" class="btn">PayTR test bilgilerini kaydet</button>
+   <p data-paytr-status role="status"></p>
+  </form>
   <div data-parasut-status aria-live="polite"></div>
  </main>
- <script type="module" src="/parasut-connect.js?v=2"></script>
+ <script type="module" src="/parasut-connect.js?v=3"></script>
 </body>
 </html>

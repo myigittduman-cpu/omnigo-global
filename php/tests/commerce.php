@@ -225,6 +225,17 @@ $tests['Paraşüt bağlantı denemesi iki ortamda firma ve oturumla sınırlı']
         check(!$db->one('SELECT preference_key FROM application_preferences WHERE preference_key=?',['parasut_check:2:'.$mode]));
     }
     check(!$db->one('SELECT provider FROM commerce_connections')&&!$db->one('SELECT provider FROM commerce_jobs'));
+    $persistent=$input+['saveConnection'=>true];
+    reject(fn()=>$service->start(1,$admin,'live','https://portal.example.test',$persistent),403);
+    reject(fn()=>$service->start(4,$admin,'live','https://portal.example.test',$persistent),403);
+    $db->run("UPDATE companies SET name='FIESTA ANKASTRE' WHERE id=4");
+    reject(fn()=>$service->start(4,$admin,'test','https://portal.example.test',$persistent),403);
+    $url=$service->start(4,$admin,'live','https://portal.example.test',$persistent)['url'];
+    parse_str(parse_url($url,PHP_URL_QUERY),$params);
+    check($service->complete(4,$admin,'live',['code'=>'synthetic-code','state'=>$params['state']])['verified']);
+    $row=$db->one("SELECT preference_value FROM application_preferences WHERE preference_key='parasut_live:4'");
+    check($row&&!str_contains($row['preference_value'],'synthetic-secret'));
+    check($cipher->open(4,'parasut_live:4',$row['preference_value'])['refreshToken']==='synthetic-refresh');
     reject(fn()=>$http->send('POST','https://api.parasut.com/v4/42/purchase_bills'));
 };
 foreach($tests as $name=>$test){$test();echo "Geçti: $name\n";}echo count($tests)." ödeme/muhasebe senaryosu geçti; dış servise bağlantı kurulmadı.\n";

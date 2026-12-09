@@ -79,7 +79,9 @@ final class InventoryCatalog
             if($aligned===null)unset($evidence['alignedCatalogueBarcode']);
             else $evidence['alignedCatalogueBarcode']=$aliasBarcode;
             $key=$resolved?($aligned??$identity->key($sku)):InventoryLiveSkuIdentity::pendingKey($provider,$source);
-            if($bound===null&&$company===1&&in_array($tenant['name']??'',['Vizyona','VİZYONA','Vizyona Beyaz Eşya'],true)
+            $retainCard=($company===1&&in_array($tenant['name']??'',['Vizyona','VİZYONA','Vizyona Beyaz Eşya'],true))
+                ||($company===4&&($tenant['name']??'')==='FIESTA ANKASTRE');
+            if($bound===null&&$retainCard
                 &&$resolved&&!str_starts_with($listing['id'],'order-sku:')){
                 $key=$identity->retainListingCard($old,$sku,$barcode,$key,$evidence);
             }
