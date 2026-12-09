@@ -227,10 +227,10 @@ function marketplaceNotifications(item){
 }
 function transferProgress(transfers={}){
  const names={orders:'Sipariş aktarımı',catalog:'Ürün ve stok aktarımı'};
- const states={waiting:'Sırada',running:'Okuma sürüyor',retry:'Yeniden deneme bekliyor',error:'Kontrol gerekli',ready:'Tamamlandı'};
+ const states={unknown:'Durum bilgisi bekleniyor',waiting:'Sırada',running:'Okuma sürüyor',retry:'Yeniden deneme bekliyor',error:'Kontrol gerekli',ready:'Tamamlandı'};
  return Object.entries(names).map(([kind,title])=>{
-  const stage=transfers[kind];
-  if(!stage)return '';
+  const stage=transfers?.[kind]??{status:'unknown'};
+
   const {status,pages,totalPages}=stage;
   const caption=states[status]??(Object.hasOwn(labels,status)?labels[status]:i18nT('Kontrol gerekli'));
   const percent=status==='ready'?100:Number.isSafeInteger(totalPages)&&totalPages>pages&&Number.isSafeInteger(pages)&&pages>0

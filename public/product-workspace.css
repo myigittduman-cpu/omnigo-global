@@ -259,3 +259,12 @@ html body #dialog.manual-product-dialog.management-fullscreen>.dialog-body{overf
 #dialog .listing-category-bar [hidden]{display:none}
 #dialog .listing-category-bar [data-path]{margin:0;max-width:100%;flex:1 1 100%}
 #dialog .listing-category-bar select{width:100%;min-width:0}
+#dialog.product-workspace-dialog .listing-editor-table th:is(:nth-child(4),:nth-child(6)){width:160px}
+#dialog.product-workspace-dialog .listing-editor-table .listing-remote-control{
+  display:grid;grid-template-columns:repeat(2, minmax(0,1fr));width:140px;gap:6px;margin:0;
+}
+#dialog.product-workspace-dialog .listing-editor-table .listing-remote-control input{
+  grid-column:1/-1;width:100%;text-align:right;
+}
+#dialog.product-workspace-dialog .listing-editor-table .listing-remote-control .btn{width:100%;min-width:0}
+#dialog.product-workspace-dialog .listing-editor-table td:is(:nth-child(4),:nth-child(6)){text-align:left}
