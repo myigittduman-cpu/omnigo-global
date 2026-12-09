@@ -256,3 +256,6 @@ html body #dialog.manual-product-dialog.management-fullscreen>.dialog-body{overf
   padding: 5px 12px;
   justify-self: start;
 }
+#dialog .listing-category-bar [hidden]{display:none}
+#dialog .listing-category-bar [data-path]{margin:0;max-width:100%;flex:1 1 100%}
+#dialog .listing-category-bar select{width:100%;min-width:0}

@@ -7,7 +7,7 @@ export function categoryControls(provider,item){
  if(!['pttavm','hepsiburada','n11','idefix','pazarama','koctas'].includes(provider))return '';
  const url='https://koctas.mirakl.net/mmp/shop/sell/product?'+new URLSearchParams({query:item.barcode||'',empty:'false'});
  const link=provider==='koctas'&&/^\d{13}$/.test(item.barcode||'')?'<a class="btn secondary" target="_blank" rel="noopener noreferrer" href="'+esc(url)+'">EAN ile Koçtaş kataloğunu kontrol et</a>':'';
- return '<div class="product-field-wide listing-category-bar"><label data-path>Kategori yolu<select data-category-shortcut><option value="">Kategori seçin</option></select></label><button type="button" class="btn secondary" data-directory>Pazaryeri kategorilerini aç</button><button type="button" class="btn secondary" data-category-rules>Kategori alanlarını getir</button>'+link+'</div><div class="product-field-wide manual-field-grid" data-category-fields></div>';
+ return '<div class="product-field-wide listing-category-bar"><label data-path>Kategori yolu<select data-category-shortcut><option value="">Kategori seçin</option></select></label><button type="button" class="btn secondary" data-directory hidden>Daha fazla kategori göster</button><button type="button" class="btn secondary" data-category-rules hidden>Özellikleri yeniden yükle</button>'+link+'</div><div class="product-field-wide manual-field-grid" data-category-fields></div>';
 }
 
 const entegraSellerFields={
@@ -60,13 +60,12 @@ export function bindCategoryFields(form,{company,item,provider,alive,signal}){
   raw.closest('label').hidden=false;
   showSelection();
   load.disabled=false;
+  load.hidden=true;
  }
  raw.addEventListener('input',()=>editedCategories.add(activeCategory));
  category.addEventListener('input',invalidate);
  showSelection();
- form.closest('details').addEventListener('toggle',event=>{
-  if(event.target.open&&category.value&&!revision&&!load.disabled)load.click();
- });
+
  const directory=form.querySelector('[data-directory]');
  let directoryRevision=0;
  async function categories(parent='',page=0){
@@ -90,13 +89,16 @@ export function bindCategoryFields(form,{company,item,provider,alive,signal}){
     else picker.add(new Option(path,row.id));
    }
    if(!parent)showSelection();
-   directory.textContent=result.nextPage!=null?'Diğer kategorileri getir':'Kategori listesini baştan aç';
-   directory.onclick=()=>categories('',result.nextPage??0);
-  }catch(failure){if(alive()&&directoryRevision===version)error.textContent=failure.message;}
+   directory.hidden=result.nextPage==null&&!parent;
+   directory.textContent=result.nextPage!=null?'Daha fazla kategori göster':'Ana kategorilere dön';
+   directory.onclick=()=>categories(result.nextPage!=null?parent:'',result.nextPage??0);
+  }catch(failure){if(alive()&&directoryRevision===version){
+   error.textContent=failure.message;directory.hidden=false;directory.textContent='Kategori listesini yeniden yükle';directory.onclick=()=>categories(parent,page);
+  }}
   finally{if(alive()&&directoryRevision===version)directory.disabled=false;}
  }
  directory.onclick=()=>categories();
- picker.addEventListener('focus',()=>{if(!directoryRevision)categories();});
+
  category.addEventListener('change',()=>{if(category.value)load.click();});
  picker.onchange=()=>{
   if(!picker.value){category.focus();return;}
@@ -108,6 +110,7 @@ export function bindCategoryFields(form,{company,item,provider,alive,signal}){
  load.onclick=async()=>{
   const code=category.value.trim();
   if(!code){category.focus();return;}
+  load.hidden=true;
   const request=++revision;
   load.disabled=true;
   error.textContent='';
@@ -180,7 +183,14 @@ export function bindCategoryFields(form,{company,item,provider,alive,signal}){
    };
    fields.oninput=()=>{editedCategories.add(code);updateValues();};
    updateValues();
-  }catch(failure){if(alive()&&request===revision)error.textContent=failure.message;}
+  }catch(failure){if(alive()&&request===revision){load.hidden=false;error.textContent=failure.message;}}
   finally{if(alive()&&request===revision)load.disabled=false;}
  };
+ const details=form.closest('details');
+ function openCategory(){
+  if(!directoryRevision)categories();
+  if(category.value&&!revision&&!load.disabled)load.click();
+ }
+ details.addEventListener('toggle',()=>{if(details.open)openCategory();});
+ if(details.open)openCategory();
 }
