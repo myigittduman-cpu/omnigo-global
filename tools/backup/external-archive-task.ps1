@@ -12,6 +12,7 @@ try {
     $drive=$vol[0].DriveLetter
     $disk=Get-Partition -DriveLetter $drive | Get-Disk
     if ($disk.IsBoot -or $disk.IsSystem) { throw 'Invalid destination' }
+    $ErrorActionPreference='Continue'
     & $NodePath (Join-Path $PSScriptRoot 'external-archive.mjs') ("${drive}:\") *> $log
     exit $LASTEXITCODE
 } catch {

@@ -10,7 +10,7 @@ const directory = config.remoteRoot + '/storage/backups';
 const token = (await fs.readFile(path.join(accessRoot, 'cpanel-token.txt'), 'utf8')).trim();
 const archiveName = /^portal-\d{8}-\d{6}-[a-f0-9]+\.ogbackup$/;
 const hash = data => createHash('sha256').update(data).digest('hex');
-async function api(method, parameters) {
+async function request(method, parameters) {
   const url = new URL('/execute/Fileman/' + method, config.origin);
   assert.equal(url.protocol, 'https:');
   url.search = new URLSearchParams(parameters);
@@ -21,12 +21,41 @@ async function api(method, parameters) {
   if (!result.status) throw Error('cPanel read failed: ' + method);
   return result.data;
 }
+async function api(method, parameters) {
+  for (let attempt=1;;attempt++) {
+    try { return await request(method,parameters); }
+    catch (error) {
+      if (attempt>=4) throw new Error([method,parameters.file,error.message].filter(Boolean).join(' / '));
+      await new Promise(resolve=>setTimeout(resolve,attempt*1500));
+    }
+  }
+}
 async function fileHash(file) {
   const digest = createHash('sha256');
   for await (const chunk of createReadStream(file)) digest.update(chunk);
   return digest.digest('hex');
 }
 async function source(file, binary = false) {
+  // Historical transport parts can exceed cPanel's text-file read limit.
+  const segment=config.segmentSources?.[file];
+  if (segment && sizes.get(file)>1024*1024) {
+    assert.match(segment.folder,/^[a-zA-Z0-9-]+$/);
+    assert.ok(Number.isSafeInteger(segment.index) && segment.index>=0);
+    assert.equal(segment.bytes,sizes.get(file));
+    const pieces=[];
+    for(let offset=0;offset<segment.bytes;offset+=500000){
+      const piece=await api('get_file_content',{
+        dir:config.remoteRoot+'/storage/releases/'+segment.folder,
+        file:segment.index+'-'+Math.floor(offset/500000)+'.txt',
+        from_charset:'UTF-8',to_charset:'UTF-8',update_html_document_encoding:0
+      });
+      pieces.push(Buffer.from(piece.content,'utf8'));
+    }
+    const raw=Buffer.concat(pieces);
+    assert.equal(raw.length,segment.bytes,file);
+    assert.equal(hash(raw),segment.sha256,file);
+    return raw;
+  }
   const data = await api('get_file_content', {dir:directory,file,from_charset:binary?'ISO-8859-1':'UTF-8',to_charset:'UTF-8',update_html_document_encoding:0});
   if (binary) assert.ok(!/[^\u0000-\u00ff]/.test(data.content));
   return Buffer.from(data.content,binary?'latin1':'utf8');
@@ -81,21 +110,29 @@ if (process.argv[2] === '--inspect') {
       const temp=target+'.partial';
       const output=await fs.open(temp,'w');
       try {
-        for(const [i,part] of manifest.parts.entries()){
-          assert.equal(part.file,name+'.part-'+String(i).padStart(6,'0')+'.json');
-          const getPart=async()=>{
-            const raw=await source(part.file);
+        for(let offset=0;offset<manifest.parts.length;offset+=4){
+          const batch=manifest.parts.slice(offset,offset+4);
+          const results=await Promise.allSettled(batch.map(async(part,index)=>{
+            const i=offset+index;
+            assert.equal(part.file,name+'.part-'+String(i).padStart(6,'0')+'.json');
+            const getPart=async()=>{
+              const raw=await source(part.file);
+              const bytes=Buffer.from(JSON.parse(raw).data,'base64');
+              assert.equal(hash(bytes),part.sha256);
+              return raw;
+            };
+            let raw;
+            try {raw=await fs.readFile(path.join(folder,part.file));}catch(e){if(e.code!=='ENOENT')throw e;}
+            if(!raw)raw=await checkedCopy(part.file,getPart);
+            assert.equal(raw.length,sizes.get(part.file));
             const bytes=Buffer.from(JSON.parse(raw).data,'base64');
-            assert.equal(hash(bytes),part.sha256);
-            return raw;
-          };
-          let raw;
-          try {raw=await fs.readFile(path.join(folder,part.file));}catch(e){if(e.code!=='ENOENT')throw e;}
-          if(!raw)raw=await checkedCopy(part.file,getPart);
-          assert.equal(raw.length,sizes.get(part.file));
-          const bytes=Buffer.from(JSON.parse(raw).data,'base64');
-          assert.equal(bytes.length,part.bytes);assert.equal(hash(bytes),part.sha256);
-          await output.writeFile(bytes);
+            assert.equal(bytes.length,part.bytes,part.file);assert.equal(hash(bytes),part.sha256,part.file);
+            return bytes;
+          }));
+          for(const result of results){
+            if(result.status==='rejected')throw result.reason;
+            await output.writeFile(result.value);
+          }
         }
         await output.sync();
       }finally{await output.close();}
