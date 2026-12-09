@@ -269,3 +269,23 @@ html body #dialog.manual-product-dialog.management-fullscreen>.dialog-body{overf
 #dialog.product-workspace-dialog .listing-editor-table .listing-remote-control .btn{width:100%;min-width:0}
 #dialog.product-workspace-dialog .listing-editor-table td:is(:nth-child(4),:nth-child(6)){text-align:left}
 #dialog .stock-content-layout textarea[name^="description"]{resize:none;overflow-y:auto}
+#dialog .stock-content-layout [data-stock-product-form] > .stock-cards-sections {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  align-items: end;
+}
+#dialog .stock-content-layout [data-stock-product-form] > .stock-cards-sections > label { min-width: 0; margin: 0; }
+#dialog .stock-content-layout [data-stock-product-form] > .stock-cards-sections :is(.btn, input[type="file"]) {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  height: 44px;
+  min-height: 44px;
+  margin: 0;
+}
+#dialog .stock-content-layout [data-content-xml] { padding: 4px; }
+#dialog .stock-content-layout [data-content-xml]::file-selector-button { height: 34px; min-height: 0; padding: 0 10px; }
+@media (max-width: 960px) {
+  #dialog .stock-content-layout [data-stock-product-form] > .stock-cards-sections { grid-template-columns: 1fr; }
+}
