@@ -121,3 +121,17 @@ body #dialog.delivery-additions-dialog>.dialog-body{min-height:0;overflow:hidden
 
 .delivery-additions-scroll th:nth-child(3){width:8.5rem}
 .delivery-additions-scroll td:nth-child(3){white-space:nowrap}
+
+.workspace .delivery-workspace .delivery-toolbar > .delivery-national-queues {
+ display:grid;
+ grid-template-columns:minmax(0,1fr);
+}
+.workspace .delivery-workspace .delivery-toolbar > .delivery-national-queues > button[aria-pressed] {
+ grid-row:auto;
+ grid-template-rows:auto auto auto;
+}
+@media(min-width:1101px){
+ .workspace .delivery-workspace .delivery-toolbar:has(>.delivery-national-queues) > .delivery-controls {
+  grid-column:2/-1;
+ }
+}
