@@ -289,3 +289,32 @@ html body #dialog.manual-product-dialog.management-fullscreen>.dialog-body{overf
 @media (max-width: 960px) {
   #dialog .stock-content-layout [data-stock-product-form] > .stock-cards-sections { grid-template-columns: 1fr; }
 }
+html body #dialog.product-workspace-dialog[data-stock-page="menu"] > .dialog-body {
+  grid-template-rows: auto minmax(0, 1fr);
+}
+#dialog.product-workspace-dialog[data-stock-page="menu"] .product-workspace-tabs {
+  grid-auto-flow: row;
+  grid-template-columns: repeat(auto-fit, minmax(min(210px, 100%), 1fr));
+  align-content: start;
+  gap: 12px;
+  padding: 4px;
+  overflow: auto;
+  border: 0;
+}
+#dialog.product-workspace-dialog[data-stock-page="menu"] .product-workspace-tabs .btn {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  text-align: start;
+  padding: 12px 16px;
+  min-height: 54px;
+}
+#dialog.product-workspace-dialog[data-stock-page="menu"] .product-workspace-tabs .btn::after { content: "›"; color: var(--gold); }
+#dialog.product-workspace-dialog[data-stock-page="menu"] .product-workspace-panels,
+#dialog.product-workspace-dialog[data-stock-page="detail"] .product-workspace-tabs { display: none; }
+html body #dialog.product-workspace-dialog[data-stock-page="detail"] > .dialog-body {
+  grid-template-rows: auto minmax(0, 1fr);
+}
+
+.product-workspace-panels>[role=region]{min-width:0;--product-editor-inset:clamp(12px,1.6vw,20px)}
+.product-workspace-panels>[role=region]>:is(.form-help,h3,h4){margin:0 0 12px}

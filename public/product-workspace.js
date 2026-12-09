@@ -22,13 +22,38 @@ export function openProductWorkspace(item,{company,current,onClose=()=>{},initia
  const buttons=[...dialog.querySelectorAll('[data-product-tab]')],views=new Map([...panels.children].map(panel=>[panel.dataset.productPanel,panel]));
  function stockSaved(stock){Object.assign(data.item,stock);changed=true;const total=panels.querySelector('[data-product-total]');if(total)total.textContent=(stock.totalQuantity==null?'—':stock.totalQuantity.toLocaleString('tr-TR'))+' adet';views.get('information').innerHTML=productInformation(data);history?.dispose();history=null;}
  let data,active=first,editor,history,transfers,changed=false,priceFields=[];
+ const menu=dialog.querySelector('.product-workspace-tabs');
+ const heading=dialog.querySelector('#dialogTitle');
+ function stockMenu(focus=false){
+  dialog.dataset.stockPage='menu';
+  heading.textContent='Ürün kartı';
+  for(const button of buttons)button.tabIndex=0;
+  if(focus)buttons.find(button=>button.dataset.productTab===active)?.focus();
+ }
+ if(stockCard){
+  menu.setAttribute('role','navigation');
+  for(const button of buttons){button.removeAttribute('role');button.removeAttribute('aria-selected');}
+  for(const panel of views.values()){panel.setAttribute('role','region');panel.setAttribute('aria-label',tabs[panel.dataset.productPanel]);panel.removeAttribute('aria-labelledby');}
+  dialog.querySelector('.management-screen-back').addEventListener('click',event=>{
+   if(dialog.dataset.stockPage!=='detail')return;
+   event.preventDefault();event.stopImmediatePropagation();stockMenu(true);
+  },true);
+ }
+ dialog.removeAttribute('data-stock-page');
+ if(stockCard&&first==='information')stockMenu();
+ dialog.addEventListener('close',()=>dialog.removeAttribute('data-stock-page'),{once:true});
  function select(key,focus=false){
   const button=buttons.find(el=>el.dataset.productTab===key);
   if(!data||!button||button.disabled||button.hidden)return;
   const position=panels.scrollTop;
   if(views.has(active))views.get(active).dataset.scroll=String(position);
   active=key;
-  for(const el of buttons){const selected=el===button;el.setAttribute('aria-selected',String(selected));el.tabIndex=selected?0:-1;}
+  if(stockCard){
+   dialog.dataset.stockPage='detail';
+   heading.textContent=tabs[key];
+   heading.tabIndex=-1;
+   heading.focus({preventScroll:true});
+  }else for(const el of buttons){const selected=el===button;el.setAttribute('aria-selected',String(selected));el.tabIndex=selected?0:-1;}
   for(const [name,panel] of views)panel.hidden=name!==key;
   panels.scrollTop=Number(views.get(key).dataset.scroll||0);
   if(key==='prices'&&!views.get(key).dataset.ready){
@@ -71,7 +96,7 @@ export function openProductWorkspace(item,{company,current,onClose=()=>{},initia
    else if(!transfers)transfers=mountProductTransfers(views.get(key),{company,key:data.item.key,current:alive,visible:()=>active==='transfers',openUpdates:()=>select('prices',true)});
    else void transfers.refresh();
   }
-  if(focus){
+  if(focus&&!stockCard){
    button.focus({preventScroll:true});
    button.scrollIntoView({block:'nearest',inline:'nearest'});
   }
@@ -79,6 +104,7 @@ export function openProductWorkspace(item,{company,current,onClose=()=>{},initia
  for(const button of buttons){
   button.onclick=()=>select(button.dataset.productTab);
   button.onkeydown=event=>{
+   if(stockCard)return;
    if(!['ArrowLeft','ArrowRight','Home','End'].includes(event.key))return;
    event.preventDefault();const available=buttons.filter(el=>!el.hidden&&!el.disabled),index=available.indexOf(button);
    const next=event.key==='Home'?0:event.key==='End'?available.length-1:(index+(event.key==='ArrowRight'?1:-1)+available.length)%available.length;
@@ -109,9 +135,11 @@ export function openProductWorkspace(item,{company,current,onClose=()=>{},initia
     button.hidden=key==='history'&&!data.capabilities.viewMovements||key==='transfers'&&!data.marketplaceResults||key==='listings'&&!data.capabilities.viewMarketplaceStocks||key==='category'&&data.item.removed;
     button.disabled=false;
    }
-   select(buttons.find(button=>button.dataset.productTab===first)?.hidden?'prices':first);
+   if(stockCard&&first==='information')stockMenu();
+   else select(buttons.find(button=>button.dataset.productTab===first)?.hidden?'prices':first);
   }catch(error){
    if(!alive())return;
+   dialog.removeAttribute('data-stock-page');
    const panel=views.get(first);panel.innerHTML=contentError(error.message);
    const retry=document.createElement('button');retry.type='button';retry.className='btn';retry.textContent='Yeniden dene';retry.onclick=()=>void load();panel.append(retry);
   }
