@@ -325,41 +325,18 @@ html body dialog#dialog.connection-control-dialog[open]{display:flex;flex-direct
 .health-shipment-warning-list>li{padding:8px 0;border-bottom:1px solid var(--line);overflow-wrap:anywhere}
 .health-shipment-warning-list small{margin-inline-start:8px}
 
-@media(min-width:761px){
- body .reporting .health-grid:has(>.health-card:not(.commerce-health-card)){row-gap:0}
- .reporting .health-grid:has(>.health-card:not(.commerce-health-card))>.health-card{grid-row:span 18}
- .reporting .health-grid:has(>.health-card:not(.commerce-health-card))>.commerce-health-card{align-self:start;block-size:max-content}
- .reporting .health-grid>.health-card:not(.commerce-health-card){
-  display:grid;grid-template-rows:subgrid
-   [logo] [badge] [summary] [] [] [] [] [] [] [store] [] [] [services] [] [] [] [reconciliation] [actions] [];
-  grid-template-columns:minmax(0,1fr);row-gap:0;block-size:auto;margin-block-end:12px;
- }
- .reporting .health-grid>.health-card:not(.commerce-health-card)>.health-card-body{display:contents}
- .reporting .health-card:not(.commerce-health-card) .health-marketplace-heading{grid-row:logo}
- .reporting .health-card:not(.commerce-health-card) .health-marketplace-heading+.health-badge{grid-row:badge;place-self:start}
- .reporting .health-order-summary{display:grid;grid-row:summary / store;grid-template-rows:subgrid;row-gap:0}
- .reporting .health-order-summary>p{grid-row:1}
- .reporting .health-transfer{grid-template-rows:subgrid;row-gap:4px}
- .reporting .health-transfer[data-health-transfer=orders]{grid-row:2 / span 3}
- .reporting .health-transfer[data-health-transfer=catalog]{grid-row:5 / span 3}
- .reporting .health-transfer>div{grid-row:1;align-self:start}
- .reporting .health-transfer>progress{grid-row:2;align-self:start}
- .reporting .health-transfer>small{grid-row:3;align-self:start}
- .reporting .health-card:not(.commerce-health-card) dl{
-  display:grid;grid-row:store / services;grid-template-rows:subgrid;
- }
- .reporting .health-card:not(.commerce-health-card) .health-services{
-  grid-row:services / reconciliation;grid-template-rows:subgrid;align-self:stretch;row-gap:0;
- }
- .reporting .health-services>li{align-content:start}
- .reporting .health-services>[data-service=catalog]{grid-row:1}
- .reporting .health-services>[data-service=questions]{grid-row:2}
- .reporting .health-services>[data-service=payouts]{grid-row:3}
- .reporting .health-services>[data-service=requests]{grid-row:4}
- .reporting .health-card:not(.commerce-health-card) :is(details,.health-detail-heading):not(li *){grid-row:reconciliation;align-self:start}
- .reporting .health-grid>.health-card:not(.commerce-health-card)>.health-card-actions{grid-row:actions;align-self:end}
+.reporting .health-grid>.health-card:not(.commerce-health-card){
+ display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr) auto;
+ box-sizing:border-box;block-size:36rem;min-width:0;align-content:start;
 }
-
+.reporting .health-card-body.health-card-scroll{display:block;scrollbar-gutter:auto}
+.reporting .health-card-body .health-marketplace-heading{min-block-size:0;margin:0 0 6px}
+.reporting .health-card-body .health-services{margin-block:6px 0}
+.reporting .health-card-body .health-services>li{padding-block:4px}
+.reporting .health-card-body .health-detail-heading{min-height:30px}
+.reporting .health-card-body .health-services p{min-height:0;margin:0 0 4px}
+.reporting .health-card-body details{overflow-wrap:anywhere}
+.reporting .health-card-actions{padding-top:8px}
 .health-matrix-detail dl>div:nth-child(2){grid-column:1/-1;grid-row:2}
 .health-transfer progress.is-static:indeterminate{
   background:#536174;

@@ -9,7 +9,20 @@ final class ShopifyRead
 
     public function verify():bool
     {
-        $data=($this->graphql)('query($id:ID!){location(id:$id){id isActive} orders(first:1){nodes{id}} productVariants(first:1){nodes{inventoryItem{id}}}}',['id'=>$this->location()]);
+        $checks=[
+            'stok konumu'=>['query($id:ID!){location(id:$id){id isActive}}',['id'=>$this->location()]],
+            'ürün ve envanter'=>['{productVariants(first:1){nodes{inventoryItem{id}}}}',[]],
+            'sipariş'=>['{orders(first:1){nodes{id}}}',[]],
+        ];
+        foreach($checks as $label=>[$query,$variables]){
+            try{
+                $result=($this->graphql)($query,$variables);
+            }catch(SyncFailure $error){
+                if($error->httpStatus!==403)throw $error;
+                Http::fail(422,'Shopify '.$label.' okumasına izin vermedi (403).');
+            }
+            if($label==='stok konumu')$data=$result;
+        }
         return ($data['location']['id']??null)===$this->location() && ($data['location']['isActive']??false)===true;
     }
 

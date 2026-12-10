@@ -163,8 +163,10 @@ export function selectHealthMatrixCell(root,key,{reveal=false}={}){
  document.addEventListener('keydown',event=>{if(event.key==='Escape')close();},{signal:listeners.signal});
 }
 function serviceList(services={}){
- if(!Object.keys(services).length)return '';
- return i18nHtml`<ul class="health-services">${Object.entries(services).map(([key,service])=>{
+
+ return i18nHtml`<ul class="health-services">${Object.keys(serviceLabels).map(key=>{
+ const service=services[key];
+ if(!service)return i18nHtml`<li data-service="${esc(key)}"><div class="health-detail-heading"><strong>${i18nT(serviceLabels[key])}</strong><span>—</span></div></li>`;
  const heading=i18nHtml`<strong>${i18nT(serviceLabels[key])}</strong><span class="health-badge ${esc(service.status)}">${esc(labels[service.status])}</span>`;
  return i18nHtml`<li data-service="${esc(key)}"><div class="health-detail-heading">${heading}</div>${service.message&&!warningStates.has(service.status)?i18nHtml`<p class="health-detail report-note">${esc(service.message)}</p>`:''}</li>`;
  }).join('')}</ul>`;
@@ -279,15 +281,15 @@ export function healthResult(report,search='',{admin=Boolean(report.commerce),se
  const q=search.toLocaleLowerCase('tr-TR'),items=report.items.filter(i=>Number(i.companyId)===Number(report.company.id)&&(i.channel+' '+i.storeName).toLocaleLowerCase('tr-TR').includes(q))
   .map(item=>connectionPresentation(item,report.checkedAt));
  const summary=items.length?healthChart(items,report.checkedAt):i18nHtml('<p class="report-empty">Bu sayfada eşleşen bağlantı bulunmuyor.</p>');
- const cards=items.map(i=>i18nHtml`<article class="health-card">${admin?'<div class="health-card-body health-card-scroll">':''}
+ const cards=items.map(i=>i18nHtml`<article class="health-card"><div class="health-card-body health-card-scroll">
    <h3 class="health-marketplace-heading">${platform(i.channel)}${marketplaceNotifications(i)}</h3>
    <span class="health-badge ${i.active?esc(i.status):'inactive'}" data-health-order-channel="${esc(i.channel)}" data-health-order-status="${i.active?esc(i.status):'inactive'}">${esc(labels[i.active?i.status:'inactive'])}</span>
    ${i.active?i18nHtml`<div class="health-order-summary"><p data-health-order-message ${warningStates.has(i.status)?'hidden':''}>${esc(i.message)}</p>${transferProgress(i.transfers)}</div>`:''}
    <dl><div><dt>Mağaza</dt><dd>${esc(i.storeName)||i18nT('Ad eklenmemiş')}</dd></div>
    <div><dt>Son başarılı sipariş kontrolü</dt><dd>${timestamp(i.lastSuccessAt)}</dd></div>
    <div><dt>Veri başlangıcı</dt><dd>${timestamp(i.coverageFrom)}</dd></div></dl>
-   ${serviceList(i.services)}${reconciliationStatus(i.reconciliation)}${admin?'</div>':''}
-   ${catalogNoticeList(i.catalogChanges)}${healthActionButtons(i)}
+   ${serviceList(i.services)}${reconciliationStatus(i.reconciliation)}
+   ${catalogNoticeList(i.catalogChanges)}</div>${healthActionButtons(i)}
   </article>`).join('');
  const note=i18nHtml`<p class="report-note">${esc(report.company.name)} · Son kontrol ${timestamp(report.checkedAt)}</p>`;
  if(!admin)return `${note}${summary}<div class="health-grid">${cards}</div>`;
