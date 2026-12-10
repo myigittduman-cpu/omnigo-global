@@ -3,6 +3,7 @@ import {html,t} from './i18n.js';
 import {esc} from './ui.js';
 
 const instructions={
+ teknosa:'Teknosa satıcı panelindeki mağaza numarasını ve Profil bölümündeki API anahtarını girin.',
  amazontr:'Amazon Selling Partner API uygulamasının LWA bilgilerini ve Türkiye satıcı hesabıyla yetkilendirilmiş yenileme belirtecini girin.',
  ciceksepeti:'Satıcı panelindeki Entegrasyon Bilgilerim bölümünü kullanın. Test ve canlı ortamın API anahtarları ayrıdır.',
  mediamarkt:'MediaMarkt tarafından verilen Mirakl panel adresini, mağaza numarasını ve satıcı API anahtarını girin.',

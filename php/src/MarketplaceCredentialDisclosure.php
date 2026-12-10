@@ -19,7 +19,7 @@ final class MarketplaceCredentialDisclosure
 
     public function read(int $company,string $provider):array
     {
-        $definition=DirectMarketplaceConnections::PROVIDERS[$provider]??null;
+        $definition=DirectMarketplaceConnections::definition($provider);
         if($definition){
             $allowed=array_column($definition['fields'],0);
             $record=(new DirectMarketplaceStore($this->db,$this->keyPath))->read($company,$provider);

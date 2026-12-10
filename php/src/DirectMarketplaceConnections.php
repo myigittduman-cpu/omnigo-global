@@ -24,6 +24,16 @@ final class DirectMarketplaceConnections
         ]],
     ];
 
+    public const TEKNOSA = ['name'=>'Teknosa','fields'=>[
+        ['shopId','Mağaza ID (Shop ID)','text',18],
+        ['apiKey','API anahtarı','password',4096],
+    ]];
+
+    public static function definition(string $provider): ?array
+    {
+        return $provider==='teknosa' ? self::TEKNOSA : (self::PROVIDERS[$provider]??null);
+    }
+
     private DirectMarketplaceStore $store;
 
     public function __construct(private Database $db,?DirectMarketplaceStore $store=null)
@@ -34,7 +44,9 @@ final class DirectMarketplaceConnections
     public function listing(int $company): array
     {
         $items=[];
-        foreach(self::PROVIDERS as $provider=>$definition){
+        $providers=self::PROVIDERS;
+        if((new UpcomingPayoutStore($this->db))->fiesta()===$company)$providers['teknosa']=self::TEKNOSA;
+        foreach($providers as $provider=>$definition){
             $items[]=['provider'=>$provider,...$definition,...$this->status($company,$provider)];
         }
         return $items;
@@ -48,10 +60,10 @@ final class DirectMarketplaceConnections
     private static function publicStatus(string $provider,?array $record): array
     {
         $config=$record['fields']??[];
-        $status=['selected'=>$record!==null&&empty($config['removed']),'configured'=>isset($config[self::PROVIDERS[$provider]['fields'][0][0]]),
+        $status=['selected'=>$record!==null&&empty($config['removed']),'configured'=>isset($config[self::definition($provider)['fields'][0][0]]),
             'storeName'=>$config['storeName']??'','version'=>(int)($record['version']??0),'hidden'=>!empty($config['hidden'])];
         if($provider==='amazontr'){
-            $status['storedFieldNames']=array_values(array_filter(array_column(self::PROVIDERS[$provider]['fields'],0),
+            $status['storedFieldNames']=array_values(array_filter(array_column(self::definition($provider)['fields'],0),
                 static fn(string $name):bool=>is_string($config[$name]??null)&&trim($config[$name])!==''));
         }
         return $status;
@@ -62,7 +74,7 @@ final class DirectMarketplaceConnections
         Security::admin($actor);
         $storeName=Validation::text($input['storeName']??null,'Mağaza adı',150);
         $saved=$this->store->save($company,$provider,self::expectedVersion($input),['storeName'=>$storeName],
-            $actor,self::PROVIDERS[$provider]['name'].' mağaza adı kaydedildi',($input['action']??null)==='add');
+            $actor,self::definition($provider)['name'].' mağaza adı kaydedildi',($input['action']??null)==='add');
         return self::publicStatus($provider,$saved)+['message'=>'Mağaza adı kaydedildi.'];
     }
 
@@ -72,7 +84,7 @@ final class DirectMarketplaceConnections
         $expected=self::expectedVersion($input);
         $fields=$this->credentialsForSave($company,$provider,$input,$expected);
         $saved=$this->store->save($company,$provider,$expected,$fields,
-            $actor,self::PROVIDERS[$provider]['name'].' API bilgileri kaydedildi');
+            $actor,self::definition($provider)['name'].' API bilgileri kaydedildi');
         return self::publicStatus($provider,$saved)+['message'=>'API bilgileri şifreli olarak kaydedildi.'];
     }
 
@@ -83,7 +95,7 @@ final class DirectMarketplaceConnections
         $fields=$this->credentialsForSave($company,$provider,$input,$expected);
         $transfer=new DirectMarketplaceTransfers($this->db,$this->store);
         $saved=$this->store->save($company,$provider,$expected,$fields,
-            $actor,self::PROVIDERS[$provider]['name'].' API bilgileri kaydedildi',adding:false,
+            $actor,self::definition($provider)['name'].' API bilgileri kaydedildi',adding:false,
             afterSave:fn(array $config):array=>$transfer->afterCredentialsSaved($company,$provider,$config));
         return self::publicStatus($provider,$saved)+['message'=>$saved['message'],'transfer'=>$saved['transfer']];
     }
@@ -94,7 +106,7 @@ final class DirectMarketplaceConnections
         $action=$input['action']??null;
         $labels=['show'=>'kartı gösterildi','hide'=>'kartı gizlendi','disconnect'=>'bağlantısı kaldırıldı','delete'=>'mağaza tanımı silindi'];
         if(!is_string($action)||!isset($labels[$action]))Http::fail(400,'Mağaza işlemi geçersiz.');
-        $message=self::PROVIDERS[$provider]['name'].' '.$labels[$action];
+        $message=self::definition($provider)['name'].' '.$labels[$action];
         $saved=$this->store->save($company,$provider,self::expectedVersion($input),[],$actor,$message,policy:$action);
         return self::publicStatus($provider,$saved)+['message'=>$message.'.'];
     }
@@ -108,7 +120,7 @@ final class DirectMarketplaceConnections
         $prior=$record['fields']??[];
         if(empty($prior['removed'])&&isset($prior['clientId'])){
             $hasUpdate=false;
-            foreach(self::PROVIDERS[$provider]['fields'] as [$name]){
+            foreach(self::definition($provider)['fields'] as [$name]){
                 $value=$input[$name]??'';
                 if(is_string($value)&&trim($value)===''){
                     $input[$name]=$prior[$name]??'';
@@ -133,7 +145,7 @@ final class DirectMarketplaceConnections
         $record=$this->store->read($company,$provider);
         $version=$record['version']??0;
         $credentials=$record['fields']??[];
-        if(!isset($credentials[self::PROVIDERS[$provider]['fields'][0][0]]))Http::fail(409,'Önce bağlantı bilgilerini kaydedin.');
+        if(!isset($credentials[self::definition($provider)['fields'][0][0]]))Http::fail(409,'Önce bağlantı bilgilerini kaydedin.');
         (new DirectMarketplaceProbe())->verify($provider,$credentials);
         if($this->status($company,$provider)['version']!==$version)Http::fail(409,'Bağlantı bilgileri değişti. Kontrolü yeniden yapın.');
         return ['message'=>'API erişimi doğrulandı.'];
@@ -142,7 +154,7 @@ final class DirectMarketplaceConnections
     public static function validate(string $provider,array $input): array
     {
         $fields=[];
-        foreach(self::PROVIDERS[$provider]['fields'] as [$name,$label,$type,$max]){
+        foreach(self::definition($provider)['fields'] as [$name,$label,$type,$max]){
             $value=$input[$name]??null;
             if($type==='optional'){
                 if($value===null||$value==='')continue;

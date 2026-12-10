@@ -113,5 +113,19 @@ try{
     check($requests[4][0]==='https://mediamarkt-tr.mirakl.net/api/offers?shop_id=42&max=1'&&$requests[4][2]===null,'MediaMarkt kontrolü yalnız seçili mağazanın tekliflerini okumalı.');
     rejects(fn()=>(new DirectMarketplaceProbe(static fn()=>[]))->verify('amazontr',$samples['amazontr']),422);
     rejects(fn()=>$connections->verify(2,'mediamarkt'),409);
+    $db->run("INSERT INTO companies VALUES(3,'FIESTA ANKASTRE')");
+    $health=new \Omnigo\DirectMarketplaceHealth($db,$storage);
+    $fiestaCard=static fn()=>array_values(array_filter($health->cards(3,'FIESTA ANKASTRE'),static fn($row)=>$row['provider']==='teknosa'));
+    check($fiestaCard()[0]['status']==='not_configured','Fiesta must see the setup card before registration.');
+    check(!in_array('teknosa',array_column($connections->listing(2),'provider'),true),'Store isolation failed.');
+    rejects(fn()=>$connections->status(2,'teknosa'),404);
+    $connections->saveStore(3,'teknosa',['action'=>'add','storeName'=>'Fiesta','version'=>0],$admin);
+    $sample=['shopId'=>'123','apiKey'=>'fixture-only'];
+    $saved=$connections->save(3,'teknosa',$sample+['version'=>1],$admin);
+    check($saved['configured']&&!isset($saved['apiKey'])&&$fiestaCard()[0]['status']==='unverified','Configured card must wait for verification.');
+    (new DirectMarketplaceProbe(static function($url,$headers){
+        check($url==='https://teknosatr-prod.mirakl.net/api/offers?shop_id=123&max=1'&&in_array('Authorization: fixture-only',$headers,true),'Unexpected probe.');
+        return ['offers'=>[]];
+    }))->verify('teknosa',$sample);
     echo "Yeni pazaryeri bağlantıları, mağaza ayrımı, yetki kontrolü ve API doğrulama istekleri geçti.\n";
 }finally{unlink($key);}

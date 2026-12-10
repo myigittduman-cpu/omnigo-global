@@ -13,6 +13,9 @@ final class DirectMarketplaceProbe
             'amazontr'=>$this->amazonTurkey($credentials),
             'ciceksepeti'=>$this->ciceksepeti($credentials),
             'mediamarkt'=>$this->mediaMarkt($credentials),
+            'teknosa'=>is_array($this->request('https://teknosatr-prod.mirakl.net/api/offers?'.http_build_query([
+                'shop_id'=>$credentials['shopId'],'max'=>1,
+            ]),['Authorization: '.$credentials['apiKey']])['offers']??null),
         };
         if(!$valid)Http::fail(422,'Pazaryeri erişimi doğrulanamadı. Hesabı, ortamı ve API yetkilerini kontrol edin.');
     }

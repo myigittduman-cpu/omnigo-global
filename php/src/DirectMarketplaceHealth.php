@@ -19,6 +19,12 @@ final class DirectMarketplaceHealth
     {
         $items=[];
         foreach($this->connections->listing($company) as $connection){
+            if($connection['provider']==='teknosa'){
+                if(!$connection['selected'] && $connection['version']>0)continue;
+                $stage=['status'=>$connection['configured']?'unverified':'not_configured','error'=>null,'lastSuccessAt'=>null,'pages'=>0,'totalPages'=>null,'count'=>null];
+                $items[]=[...$connection,'orders'=>$stage,'stock'=>$stage,'reconciliation'=>['state'=>'waiting'],'serviceStages'=>[]];
+                continue;
+            }
             if(!$connection['selected'])continue;
             $stages=$this->queue->status($company,$connection['provider']);
             $items[]=[
@@ -131,7 +137,7 @@ final class DirectMarketplaceHealth
                 default=>'Sipariş iptalleri okunur. İlk Amazon iade raporu bekleniyor.',
             };
         }
-        $payouts=$stages['finance']??['status'=>'manual'];
+        $payouts=$stages['finance']??($transfer['provider']==='teknosa'?$unchecked:['status'=>'manual']);
         if(isset($stages['finance'])){
             if($transfer['provider']==='amazontr'&&$payouts['status']==='ready')$payouts['status']='probe';
             $payouts['message']=$payouts['error']??($transfer['provider']==='amazontr'
@@ -167,6 +173,7 @@ final class DirectMarketplaceHealth
                 'message'=>$orders['error']??match($orders['status']){
                     'not_configured'=>'API bilgileri bekleniyor.',
                     'idle'=>'Sipariş aktarımı henüz başlatılmadı.',
+                    'unverified'=>'API bilgileri kayıtlı. Otomatik aktarım henüz etkin değil.',
                     'ready'=>'Son sipariş okuması tamamlandı.',
                     'running'=>'Sipariş aktarımı sürüyor.',
                     default=>'Sipariş aktarımı sırada.',

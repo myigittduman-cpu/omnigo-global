@@ -15,24 +15,26 @@ final class DirectMarketplaceStore
         $this->cipher=new DeliveryCipher($keyPath);
     }
 
-    private static function key(int $company,string $provider): string
+    private function key(int $company,string $provider): string
     {
-        if(!isset(DirectMarketplaceConnections::PROVIDERS[$provider]))throw new \InvalidArgumentException('Pazaryeri geçersiz.');
+        if($provider==='teknosa' && (new UpcomingPayoutStore($this->db))->fiesta()!==$company)Http::fail(404,'Pazaryeri bulunamadı.');
+        if(!DirectMarketplaceConnections::definition($provider))throw new \InvalidArgumentException('Pazaryeri geçersiz.');
         return 'direct_marketplace:'.$company.':'.$provider;
     }
 
     public function version(int $company,string $provider):?int
     {
-        $row=$this->db->one('SELECT version FROM application_preferences WHERE preference_key=?',[self::key($company,$provider)])
+        $row=$this->db->one('SELECT version FROM application_preferences WHERE preference_key=?',[$this->key($company,$provider)])
             ??$this->db->one('SELECT version FROM records WHERE company_id=? AND kind=?',[$company,'integration_'.$provider]);
         return $row?(int)$row['version']:null;
     }
 
     public function read(int $company,string $provider): ?array
     {
-        $key=self::key($company,$provider);
+        $key=$this->key($company,$provider);
         $row=$this->db->one('SELECT preference_value,version FROM application_preferences WHERE preference_key=?',[$key]);
         if($row)return ['stored'=>true,'version'=>(int)$row['version'],'fields'=>$this->cipher->open($company,$key,$row['preference_value'])];
+        if($provider==='teknosa')return null;
         $record=$this->db->one('SELECT version FROM records WHERE company_id=? AND kind=?',[$company,'integration_'.$provider]);
         if(!$record)return null;
         return ['stored'=>false,'version'=>(int)$record['version'],'fields'=>$this->legacy->get($company,$provider)??[]];
@@ -40,7 +42,7 @@ final class DirectMarketplaceStore
 
     public function save(int $company,string $provider,int $expected,array $fields,array $actor,string $auditAction,?bool $adding=null,?string $policy=null,?\Closure $afterSave=null): array
     {
-        $key=self::key($company,$provider);
+        $key=$this->key($company,$provider);
         return TransactionRetry::run($this->db,function()use($company,$provider,$expected,$fields,$actor,$auditAction,$adding,$policy,$key,$afterSave){
             if(!$this->db->one('SELECT id FROM companies WHERE id=?'.$this->db->lock(),[$company]))Http::fail(404,'Mağaza bulunamadı.');
             $previous=$this->read($company,$provider);
@@ -64,7 +66,7 @@ final class DirectMarketplaceStore
             }
             if($policy==='disconnect'||$policy==='delete'){
                 $this->db->run('DELETE FROM records WHERE company_id=? AND kind=?',[$company,'integration_'.$provider]);
-                foreach(DirectMarketplaceTransfers::allJobs($provider) as $job){
+                foreach(($provider==='teknosa'?[]:DirectMarketplaceTransfers::allJobs($provider)) as $job){
                     $this->db->run('DELETE FROM jobs WHERE company_id=? AND provider=?',[$company,$job]);
                 }
                 if(IntegrationImportSchema::tableAvailable($this->db,'inventory_catalog_jobs','company_id')){
