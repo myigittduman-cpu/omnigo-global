@@ -15,7 +15,8 @@ final class N11ReturnClient
         $xml='<?xml version="1.0" encoding="UTF-8"?><soapenv:Envelope xmlns:soapenv="http://schemas.xmlsoap.org/soap/envelope/" xmlns:sch="http://www.n11.com/ws/schemas"><soapenv:Body><sch:ClaimReturnListRequest><auth><appKey>'.$escape($credentials->apiKey).'</appKey><appSecret>'.$escape($credentials->apiSecret).'</appSecret></auth><searchData><status>ALL</status><executer/><searchInfoType/><searchQuery/><period><startDate>'.$start->format('d/m/Y').'</startDate><endDate>'.$end->format('d/m/Y').'</endDate></period><sender>ALL</sender></searchData><pagingData><currentPage>'.$page.'</currentPage></pagingData></sch:ClaimReturnListRequest></soapenv:Body></soapenv:Envelope>';
         $url='https://api.n11.com/ws/returnService/';
         $reply=$this->transport?($this->transport)($url,$xml,$deadline):$this->request($url,$xml,$deadline);
-        if(($reply['status']??0)!==200)throw new SyncFailure((int)($reply['status']??503),(int)($reply['retryAfter']??0));
+        if(empty($reply['status']))throw new SyncFailure(503,(int)($reply['retryAfter']??0));
+        if($reply['status']!==200)throw new N11HttpFailure((int)$reply['status'],(int)($reply['retryAfter']??0));
         return self::parse($reply['body']??'',$page);
     }
     public static function parse(string $body,int $page): array

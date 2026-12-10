@@ -84,6 +84,10 @@ final class SyncQueue
             if($transient&&$status!==429&&$adapter instanceof FixedCadenceReadAdapter)$backoff=60;
             if($transient&&$status!==429&&$adapter instanceof TransientRetryReadAdapter)$backoff=max(60,min(300,$adapter->transientRetryDelay()));
             $delay = max($backoff,$error instanceof SyncFailure?$error->retryAfter:0);
+            if ($job['provider']==='n11') {
+                try { N11Diagnostics::recordQueueFailure((int)$job['company_id'],$error,$delay); }
+                catch (\Throwable) { error_log('n11 order diagnostic unavailable'); }
+            }
             $message = $blocked ? 'Pazaryeri yetkisi doğrulanamadı.' : ($state==='failed'?'Veri alınamadı; kontrollü yeniden deneme sürdürülecek.':'Veri alınamadı; yeniden deneme planlandı.');
             if($error instanceof PazaramaFinanceFailure)$message=PazaramaFinanceFailure::MESSAGE;
             $this->finish($job,$state,max($now,time())+$delay,$message);

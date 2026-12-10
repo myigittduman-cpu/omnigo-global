@@ -4,6 +4,22 @@ namespace Omnigo;
 
 final class N11Diagnostics
 {
+    public static function recordQueueFailure(int $company, \Throwable $error, int $retrySeconds): void
+    {
+        $data = [
+            'at' => gmdate('c'),
+            'httpStatus' => $error instanceof N11HttpFailure ? $error->httpStatus : null,
+            'failureCode' => $error instanceof SyncFailure ? $error->httpStatus : null,
+            'databaseCode' => $error instanceof \PDOException ? (int)($error->errorInfo[1] ?? 0) : null,
+            'source' => basename($error->getFile()).':'.$error->getLine(),
+            'retrySeconds' => $retrySeconds,
+        ];
+        $path = dirname(__DIR__).'/storage/n11-order-failure-'.$company.'.json';
+        if (file_put_contents($path, json_encode($data, JSON_THROW_ON_ERROR), LOCK_EX) === false) {
+            throw new \RuntimeException('Could not write n11 diagnostic.');
+        }
+    }
+
     public static function failure(\Throwable $error): array
     {
         $status=$error instanceof SyncFailure?$error->httpStatus:0;

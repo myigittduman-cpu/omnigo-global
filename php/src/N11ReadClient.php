@@ -13,7 +13,8 @@ final class N11ReadClient
         $url='https://api.n11.com/rest/delivery/v1/shipmentPackages?'.http_build_query($query);
         $headers=['Accept: application/json','appKey: '.$credentials->apiKey,'appSecret: '.$credentials->apiSecret];
         $reply=$this->transport?($this->transport)($url,$headers,$deadline):$this->request($url,$headers,$deadline);
-        if(($reply['status']??0)!==200)throw new SyncFailure((int)($reply['status']??503),max(0,(int)($reply['retryAfter']??0)));
+        if(empty($reply['status']))throw new SyncFailure(503,(int)($reply['retryAfter']??0));
+        if($reply['status']!==200)throw new N11HttpFailure((int)$reply['status'],max(0,(int)($reply['retryAfter']??0)));
         try{$data=json_decode($reply['body']??'',true,64,JSON_THROW_ON_ERROR|JSON_BIGINT_AS_STRING);}catch(\JsonException){throw new SyncFailure(502);}
         if(!is_array($data)||!is_array($data['content']??null)||!array_is_list($data['content'])||count($data['content'])>100
             ||!is_int($data['totalPages']??null)||$data['totalPages']<0||$data['totalPages']>1000)throw new SyncFailure(422);
