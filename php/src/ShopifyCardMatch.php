@@ -19,7 +19,7 @@ final class ShopifyCardMatch
                 throw new CatalogIdentityConflict('Shopify stok kodu ile kart barkodu uyuşmuyor.');
             $matches[InventoryStockCard::primaryKey($db,$company,$row['product_key'])]=true;
         }
-        $binding=$db->one('SELECT preference_value FROM application_preferences WHERE preference_key=?',['shopify_card:'.$company.':'.hash('sha256',$variant)]);
+        $binding=$db->one('SELECT preference_value FROM application_preferences WHERE preference_key=?',[hash('sha256','shopify_card:'.$company.':'.$variant)]);
         if($binding){
             $confirmed=json_decode($binding['preference_value'],true,16,JSON_THROW_ON_ERROR);
             $card=$db->one('SELECT sku,barcode FROM inventory_products WHERE company_id=? AND product_key=?',[$company,$confirmed['target']]);

@@ -73,7 +73,7 @@ try{
     check(count($db->all('SELECT product_key FROM inventory_products'))===1,'Unexpected card');
     check(count((new MarketplaceCatalogChanges($db))->feed(4,'Shopify')['open'])===2,'Missing quarantine');
     $db->run("INSERT INTO application_preferences(preference_key,preference_value,version,updated) VALUES(?,?,1,?)",
-        ['shopify_card:4:'.hash('sha256','manual'),json_encode(['target'=>$card,'cardSku'=>'AAA','sku'=>'Different','barcode'=>'']),time()]);
+        [hash('sha256','shopify_card:4:manual'),json_encode(['target'=>$card,'cardSku'=>'AAA','sku'=>'Different','barcode'=>'']),time()]);
     check(\Omnigo\ShopifyCardMatch::existing($db,4,'Different','',null,'manual')===$card,'Confirmed different SKU');
     try{\Omnigo\ShopifyCardMatch::existing($db,4,'Changed','',null,'manual');throw new RuntimeException('Changed identity accepted');}
     catch(\Omnigo\CatalogIdentityConflict){}
