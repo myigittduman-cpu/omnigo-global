@@ -46,7 +46,9 @@ try{
  check(count($deliveries->listing(1,'Ankara','Hepsiburada','all',0)['items'])===1,'Teslimat listesinde tek kayıt');check($db->one('SELECT COUNT(*) n FROM shipment_entries')['n']===1,'Sevkiyatta tek satır');
  check($orders->listing(['role'=>'admin'],2,$scope)['total']===0,'Firma izolasyonu');check($list['items'][0]['customerNames']===['Örnek Müşteri'],'Şifreli ayrıntı eşleşmesi');
  $reset=function()use($db){$r=$db->one("SELECT id,payload FROM records WHERE kind='sync_hepsiburada'");$s=json_decode($r['payload'],true);$s['nextRequestAt']=0;$db->run('UPDATE records SET payload=? WHERE id=?',[json_encode($s),$r['id']]);};
- fails(fn()=>$adapter->syncReadOnly(1,time()+40),429);$reset();$adapter->syncReadOnly(1,time()+40);check(count(array_filter($calls,fn($url)=>str_contains($url,'/ordernumber/')))===1,'Değişmeyen listeler gereksiz detay isteği üretmez');
+ $previousCalls=count($calls);
+ try{$adapter->syncReadOnly(1,time()+40);throw new RuntimeException('Expected local deferral');}catch(\Omnigo\ProviderRequestDeferred $delay){check($delay->retryAt>time()&&count($calls)===$previousCalls,'Local pacing skips HTTP');}
+ $reset();$adapter->syncReadOnly(1,time()+40);check(count(array_filter($calls,fn($url)=>str_contains($url,'/ordernumber/')))===1,'Değişmeyen listeler gereksiz detay isteği üretmez');
  $raw['items'][0]['status']='InTransit';$feed[0]['status']='InTransit';$reset();$adapter->syncReadOnly(1,time()+40);
  check($db->one('SELECT row_status FROM shipment_entries')['row_status']==='shipped','Kargoya verilen satır mavi işaretlenir');
  $raw['items'][0]['status']='CancelledByCustomer';$feed[0]['status']='CancelledByCustomer';$reset();$adapter->syncReadOnly(1,time()+40);

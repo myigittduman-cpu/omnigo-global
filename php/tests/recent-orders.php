@@ -17,7 +17,7 @@ try{
  $id=$list['items'][0]['id'];$detail=(new OrderDetails($db,$cipher))->detail($admin,1,$id);check($detail['packages'][0]['recipientName']==='Farklı Alıcı','Yeni kaydın ayrıntısı ve alıcı eşleşmesi');
  check($orders->listing($admin,2,$scope)['total']===0,'Yeni indeks firma izolasyonu');
  try{(new OrderDetails($db,$cipher))->detail($admin,2,$id);throw new RuntimeException('Firma sızdı');}catch(\Omnigo\HttpError $e){check($e->getCode()===404,'Ayrıntı izolasyonu');}
- try{$adapter->syncReadOnly(1,time()+40);throw new RuntimeException('Erken API çağrısı');}catch(SyncFailure $e){check($e->httpStatus===429&&$calls===1,'Dakikadan önce kaynağa istek atılmaz');}
+ try{$adapter->syncReadOnly(1,time()+40);throw new RuntimeException('Erken API çağrısı');}catch(\Omnigo\ProviderRequestDeferred $e){check($e->retryAt>time()&&$calls===1,'Dakikadan önce kaynağa istek atılmaz');}
  $reset=function(string $provider='n11')use($db){$r=$db->one('SELECT id,payload FROM records WHERE company_id=1 AND kind=?',['sync_'.$provider]);$s=json_decode($r['payload'],true);$s['recentOrders']['nextRequestAt']=0;$db->run('UPDATE records SET payload=? WHERE id=?',[json_encode($s),$r['id']]);};
  $reset();$adapter->syncReadOnly(1,time()+40);check($history->calls===1,'Finans geçmişi her dakikada baştan okunmaz');check($orders->listing($admin,1,$scope)['items'][0]['id']===$id&&$db->one('SELECT COUNT(*) n FROM shipment_entries')['n']===1,'Tekrar kimliği korur ve satır çoğaltmaz');
  $arrival=$db->one('SELECT payload FROM recent_orders WHERE id=?',[-$id]);$payload=json_decode($arrival['payload'],true);check(!str_contains($arrival['payload'],'05000000000')&&!str_contains($arrival['payload'],'Alıcı'),'Yeni indeks kişisel bilgileri açık saklamaz');

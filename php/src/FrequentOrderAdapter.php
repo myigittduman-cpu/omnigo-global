@@ -12,7 +12,7 @@ final class FrequentOrderAdapter implements FixedCadenceReadAdapter
         $config=$this->vault->get($company,$this->provider);if(!$config||empty($config['enabled']))throw new SyncFailure(403);
         $row=$this->db->one('SELECT id,payload,version FROM records WHERE company_id=? AND kind=?',[$company,'sync_'.$this->provider]);
         $state=$row?json_decode($row['payload'],true,64,JSON_THROW_ON_ERROR):[];$recent=$state['recentOrders']??[];
-        if(($recent['nextRequestAt']??0)>time())throw new SyncFailure(429,$recent['nextRequestAt']-time());
+        if(($recent['nextRequestAt']??0)>time())throw new ProviderRequestDeferred((int)$recent['nextRequestAt']);
         if(!isset($recent['scan'])||($recent['revision']??null)!==($config['revision']??null)){
             $recent['scan']=RecentOrderWindow::next($this->provider,$recent,$config,time());$recent['revision']=$config['revision'];
         }

@@ -38,6 +38,7 @@ final class IntegrationAlertMonitor
                     if(empty($state[$provider]['open'])){
                         $state[$provider]=['open'=>true,'incidentKey'=>bin2hex(random_bytes(16)),'detectedAt'=>gmdate('c',$now),'waitingFor'=>[],'pendingMails'=>[],'outageMailQueued'=>false];
                     }
+                    unset($state[$provider]['recoveryCandidateSince']);
                     $state[$provider]['unhealthySince']??=gmdate('c',$now);
                     foreach($snapshot['requiredJobs'] as $job)$state[$provider]['waitingFor'][$job]=$snapshot['jobs'][$job]['successAt']??null;
                     if(empty($state[$provider]['outageMailQueued'])&&(new IntegrationOutageMail($this->db,$this->mail))->enqueue($company,$companyRow['name'],$provider,$snapshot,$state[$provider],$now))$state[$provider]['outageMailQueued']=true;
@@ -46,8 +47,14 @@ final class IntegrationAlertMonitor
                     $state[$provider]['unhealthySince']=null;
                     if(IntegrationHealthSnapshot::recovered($snapshot,$state[$provider])
                         &&($this->recovery??new IntegrationRecoveryEvidence($this->db))->ready($company,$provider,$state[$provider],$now)){
+                        $warningState=IntegrationRecoveryMail::warningState($this->db,$company,$provider,$state[$provider]['incidentKey']);
+                        if(in_array($provider,['n11','hepsiburada'],true)&&in_array($warningState,['sent','running'],true)){
+                            $since=$state[$provider]['recoveryCandidateSince']??=$now;
+                            $lastSuccess=strtotime($snapshot['lastSuccessAt']??'')?:0;
+                            if($now-$since<IntegrationOutageMail::DELAY_SECONDS||$lastSuccess<=$since)continue;
+                        }
                         $state[$provider]['open']=false;$state[$provider]['recoveredAt']=gmdate('c',$now);
-                        $state[$provider]['recoveryMailPending']=in_array(IntegrationRecoveryMail::warningState($this->db,$company,$provider,$state[$provider]['incidentKey']),['sent','running'],true);
+                        $state[$provider]['recoveryMailPending']=in_array($warningState,['sent','running'],true);
                     }
                 }
                 // Only closures observed by this monitor create new recovery work. Archived

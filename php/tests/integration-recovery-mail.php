@@ -17,11 +17,11 @@ function fixture(int $companies=1,bool $enabled=true):array{
  return [$db,$mail,new IntegrationAlertMonitor($db,$mail,null,$evidence),$now,$config,$evidence];
 }
 function incident(Database $db,int $company=1):array{return json_decode($db->one("SELECT payload FROM records WHERE company_id=? AND kind='integration_health'",[$company])['payload'],true)['idefix'];}
-function heal(Database $db,int $company,int $now,array $extra=[]):void{
+function heal(Database $db,int $company,int $now,array $extra=[],string $provider='idefix'):void{
  $db->run("UPDATE jobs SET state='pending',attempts=0,next_run=? WHERE company_id=?",[$now+60,$company]);
  $state=[...['phase'=>'ready','lastSuccessAt'=>gmdate('c',$now),'reconciliationReference'=>['from'=>gmdate('c',$now-3600),'asOf'=>gmdate('c',$now),'capturedAt'=>gmdate('c',$now),'orders'=>[],'deliveries'=>[],'shipments'=>[]]],...$extra];
- $row=$db->one("SELECT id FROM records WHERE company_id=? AND kind='sync_idefix'",[$company]);
- if($row)$db->run('UPDATE records SET payload=? WHERE id=?',[json_encode($state),$row['id']]);else $db->run("INSERT INTO records(company_id,kind,payload,updated) VALUES(?,'sync_idefix',?,?)",[$company,json_encode($state),gmdate('c')]);
+ $row=$db->one("SELECT id FROM records WHERE company_id=? AND kind=?",[$company,'sync_'.$provider]);
+ if($row)$db->run('UPDATE records SET payload=? WHERE id=?',[json_encode($state),$row['id']]);else $db->run("INSERT INTO records(company_id,kind,payload,updated) VALUES(?,?,?,?)",[$company,'sync_'.$provider,json_encode($state),gmdate('c')]);
 }
 function openWarning(Database $db,IntegrationAlertMonitor $monitor,int $now,int $company=1):void{$monitor->check($company,$now-950);$monitor->check($company,$now-1);}
 function decoded(MailQueue $mail,Database $db,string $prefix):array{
@@ -79,4 +79,23 @@ heal($db,2,$now);$monitor->check(2,$now);verify((int)$db->one("SELECT COUNT(*) n
 [$db,$mail,$monitor,$now]=fixture();openWarning($db,$monitor,$now);$mail->runOne(fn()=>true);heal($db,1,$now);$monitor->check(1,$now);heal($db,1,$now,['scan'=>['page'=>2]]);
 $mail->runOne(fn()=>throw new RuntimeException('Gönderim anında yarım aktarım varsa kurtarma gönderilmemeli'));
 verify($db->one("SELECT state FROM mail_outbox WHERE id LIKE 'recovery-%'")['state']==='cancelled','Gönderim anında yeni eksik aktarım kanıtı kurtarma e-postasını engeller');
+// A short recovery followed by another failure remains the same notified incident.
+[$db,$mail,$monitor,$now]=fixture();
+$db->run("UPDATE jobs SET provider='n11'");
+$db->run("UPDATE records SET kind='integration_n11' WHERE kind='integration_idefix'");
+$db->run("UPDATE records SET payload=? WHERE kind='channels'",[json_encode(['name'=>'n11','status'=>'active'])]);
+openWarning($db,$monitor,$now);
+$mail->runOne(fn()=>true);
+$readIncident=fn()=>json_decode($db->one("SELECT payload FROM records WHERE kind='integration_health'")['payload'],true)['n11'];
+$key=$readIncident()['incidentKey'];
+foreach(array_unique(array_map(fn($stamp)=>\Omnigo\SalesCalendar::day(gmdate('c',$stamp)),[$now-3600,$now,$now+1872])) as $day)$months[substr($day,0,7)]=true;
+foreach(array_keys($months) as $month)$db->run("INSERT INTO records(company_id,kind,payload,updated) VALUES(1,'sales',?,?)",[json_encode(['channel'=>'n11','month'=>$month,...\Omnigo\SalesCalendar::ZERO]),gmdate('c')]);
+heal($db,1,$now,[],'n11');$monitor->check(1,$now);
+verify($readIncident()['open']&&$readIncident()['recoveryCandidateSince']===$now,'First recovery sample keeps the incident open');
+$db->run("UPDATE jobs SET state='blocked',attempts=1");$monitor->check(1,$now+60);
+$monitor->check(1,$now+970);
+verify($readIncident()['incidentKey']===$key&&(int)$db->one("SELECT COUNT(*) n FROM mail_outbox WHERE id LIKE 'outage-%'")['n']===1,'Flapping does not repeat outage mail');
+heal($db,1,$now+971,[],'n11');$monitor->check(1,$now+971);
+heal($db,1,$now+1872,[],'n11');$monitor->check(1,$now+1872);
+verify(!$readIncident()['open'],'Sustained recovery closes the incident');
 echo "$checks toparlanma e-postası tekillik, gönderilmiş uyarı, tenant, mutabakat, retry ve eski olay koruması kontrolü geçti.\n";

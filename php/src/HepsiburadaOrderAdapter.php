@@ -14,7 +14,7 @@ final class HepsiburadaOrderAdapter implements FixedCadenceReadAdapter
         if(!RecentOrderSchema::available($this->db))throw new SyncFailure(503);
         $before=$this->db->one("SELECT id,payload,version FROM records WHERE company_id=? AND kind='sync_hepsiburada'",[$companyId]);
         $state=$before?json_decode($before['payload'],true,64,JSON_THROW_ON_ERROR):[];
-        if(($state['nextRequestAt']??0)>time())throw new SyncFailure(429,$state['nextRequestAt']-time());
+        if(($state['nextRequestAt']??0)>time())throw new ProviderRequestDeferred((int)$state['nextRequestAt']);
         $reader=$this->reader??new HepsiburadaReadClient();$credentials=HepsiburadaCredentials::fromArray($config);$orders=[];$started=time();
         $labels=$this->deliveries->hepsiburadaShippingLabels($companyId,$credentials->merchantId,$state);
         // Persistent per-feed cursors: an interrupted initial import resumes instead of restarting.
