@@ -106,6 +106,17 @@ test('bekleyen mutabakat son başarılı sipariş sonucunu gizlemez, mutabakatı
  assert.doesNotMatch(cell,/Mutabakat sağlandı/);
 });
 
+test('doğrulanmış kısmi okuma özette tek tikle gösterilir, güncel olmayan okuma işaretlenmez',()=>{
+ const render=status=>healthResult({company:{id:1,name:'Fiesta'},checkedAt:'2026-12-10T12:00:00Z',items:[{
+  companyId:1,channel:'PTT AVM',active:true,status:'ready',services:{requests:{
+   status,readVerified:true,lastSuccessAt:'2026-12-10T11:00:00Z',message:'Sipariş durumları okundu.'
+  }}
+ }]}).split('data-health-matrix-cell="PTT AVM:requests"')[1].split('</td>')[0];
+ assert.match(render('probe'),/is-healthy">✓<\/span>/);
+ assert.match(render('probe'),/Kısmi kapsam · Sipariş durumları okundu/);
+ assert.doesNotMatch(render('stale'),/is-healthy/);
+});
+
 test('gerçek mutabakat farkı ve aktarım hatası başarı işaretine dönüşmez',()=>{
  for(const item of [{reconciliation:{state:'issue'}},{status:'error'},{status:'missing_queue'}]){
   const cell=orderCell(item);

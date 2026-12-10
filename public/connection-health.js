@@ -95,6 +95,10 @@ function healthChart(items,checkedAt){
     hint=symbol;
    }
    const service=item.services?.[key];
+   if(item.active && status==='probe' && service?.readVerified===true && service.lastSuccessAt && !failed){
+    symbol='✓';
+    hint=[labels.probe,hint].join(' · ');
+   }
    const last=key==='orders'?item.lastSuccessAt:key==='catalog'?(item.catalogRead?.last_success??service?.lastSuccessAt):service?.lastSuccessAt;
    const next=key==='orders'?item.nextRunAt:service?.nextRunAt;
    const state=symbol==='✓'?i18nT('Doğrulandı'):symbol==='✕'?i18nT('Kontrol gerekli'):symbol;

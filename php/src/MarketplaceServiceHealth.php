@@ -34,7 +34,7 @@ final class MarketplaceServiceHealth
         }elseif(isset(MarketplaceFinanceRead::JOBS[$provider])&&$configured&&$active){
             $job=$jobs[MarketplaceFinanceRead::JOBS[$provider]]??null;
             $status=$this->status($job,MarketplaceFinanceRead::latest($this->db,$company,$provider),true,true,129600,false);
-            if($status['status']==='ready'&&$provider==='idefix')$status['status']='probe';
+            if($status['status']==='ready'&&$provider==='idefix')$status=array_replace($status,['status'=>'probe','readVerified'=>true]);
             $sources['payouts']=[...$status,'message'=>$status['message']??($provider==='idefix'
                 ?'API sipariş satırı kazancını bildiriyor. Ödeme tarihi ve banka hareketi sağlanmıyor.'
                 :'Koçtaş’ın finans dönemi kayıtları okunur. Banka tahsilatı ayrıca doğrulanır.')];
@@ -43,7 +43,7 @@ final class MarketplaceServiceHealth
         }elseif($provider==='trendyol'&&$configured&&$active){
             $published=TrendyolPaymentOrderSync::latest($this->db,$company);
             $status=$this->status($jobs[TrendyolPaymentOrderSync::JOB]??null,$published['checkedAt']??null,true,true,7200,false);
-            if($status['status']==='ready')$status['status']='probe';
+            if($status['status']==='ready')$status=array_replace($status,['status'=>'probe','readVerified'=>true]);
             $sources['payouts']=[...$status,'coverage'=>'paid_orders_only',
                 'message'=>$status['message']??'Trendyol’un ödendi durumundaki ödeme emirleri okunur.'];
         }
@@ -68,7 +68,7 @@ final class MarketplaceServiceHealth
         $now=time();
         if(!$connection||($published['connection']??null)!==$connection||!is_int($checked)||$checked>$now||$checked<=0)return null;
         $fresh=$now-$checked<=2*UpcomingPayoutAdapter::REFRESH_INTERVAL;
-        return ['status'=>$fresh?'probe':'stale','lastSuccessAt'=>gmdate(DATE_ATOM,$checked),'nextRunAt'=>null,
+        return ['status'=>$fresh?'probe':'stale','readVerified'=>$fresh,'lastSuccessAt'=>gmdate(DATE_ATOM,$checked),'nextRunAt'=>null,
             'attempts'=>0,'count'=>count($published['days']??[]),
             'message'=>!empty($published['carryForward'])?'Panelde sonraki döneme devreden bakiye var. Bu tutar beklenen ödemeye eklenmez.':'Satıcı panelindeki tahmini ödeme tarihleri ve tutarları okunuyor. Banka tahsilatı ayrıca doğrulanır.'];
     }
@@ -79,8 +79,8 @@ final class MarketplaceServiceHealth
             $last=$sync['lastSuccessAt']??null;
             $status=$this->status($jobs['PTT AVM']??null,$last,$configured,$active,
                 5*SyncFreshness::TARGET_SECONDS,isset($sync['scan']));
-            if($status['status']==='ready')$status['status']='probe';
-            return [...$status,'coverage'=>'order_status_returns'];
+            if($status['status']==='ready')$status=array_replace($status,['status'=>'probe','readVerified'=>true]);
+            return [...$status,'coverage'=>'order_status_returns','message'=>$status['message']??'Siparişteki iptal ve iade durumları okunur. Açık talepler ayrıca kontrol edilir.'];
         }
         if($provider==='trendyol'){
             $state=$configured?(new TrendyolClaimStore($this->db))->read($company):[];
