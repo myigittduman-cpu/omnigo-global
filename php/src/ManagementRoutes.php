@@ -85,10 +85,6 @@ final class ManagementRoutes
             && DirectMarketplaceConnections::definition($direct[1])){
             $connections=new DirectMarketplaceConnections($this->db);
             $provider=$direct[1];
-            if($provider==='teknosa'){
-                $status=$connections->status($company,$provider);
-                if($method==='GET')Http::json($status+['transfer'=>[],'setupNotice'=>$status['configured']?'API erişimini bağlantı ekranından kontrol edebilirsiniz. Otomatik aktarım henüz etkin değil.':'API bilgileri bekleniyor.']);
-            }
             $transfer=new DirectMarketplaceTransfers($this->db,new DirectMarketplaceStore($this->db));
             if($method==='GET')Http::json($connections->status($company,$provider)+[
                 'transfer'=>$transfer->status($company,$provider),'setupNotice'=>$transfer->setupNotice($company,$provider),
@@ -96,7 +92,6 @@ final class ManagementRoutes
             if($method==='POST'){
                 $input=Http::body();
                 if(($input['action']??null)==='start'){
-                    if($provider==='teknosa')Http::fail(409,'Otomatik aktarım henüz etkin değil.');
                     $version=$input['version']??null;
                     if(!is_int($version)||$version<0)Http::fail(400,'Bağlantı sürümü geçersiz.');
                     Http::json($transfer->start($company,$provider,$version,$user),202);
@@ -105,7 +100,7 @@ final class ManagementRoutes
                     $this->security->consumeAttempt(hash('sha256','direct-marketplace-check:'.$company.':'.$provider));
                     Http::json($connections->verify($company,$provider));
                 }
-                if(($input['action']??null)==='save')Http::json($provider==='teknosa'?$connections->save($company,$provider,$input,$user):$connections->saveAndSchedule($company,$provider,$input,$user));
+                if(($input['action']??null)==='save')Http::json($connections->saveAndSchedule($company,$provider,$input,$user));
                 if(in_array($input['action']??null,['add','edit'],true))Http::json($connections->saveStore($company,$provider,$input,$user));
                 if(in_array($input['action']??null,['show','hide','disconnect','delete'],true)){
                     Http::json($connections->changeVisibilityOrConnection($company,$provider,$input,$user));

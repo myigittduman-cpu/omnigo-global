@@ -9,7 +9,7 @@ final class DirectMarketplacePages
         $items=self::rows(match($provider){
             'amazontr'=>$data['orders']??null,
             'ciceksepeti'=>$data['supplierOrderListWithBranch']??null,
-            'mediamarkt'=>$data['orders']??null,
+            'teknosa','mediamarkt'=>$data['orders']??null,
         });
         $next=$provider==='ciceksepeti'
             ?(count($items)===DirectMarketplaceReadClient::PAGE_SIZE?$page+1:null)
@@ -19,7 +19,7 @@ final class DirectMarketplacePages
             $rows[]=match($provider){
                 'amazontr'=>self::amazonOrder($item),
                 'ciceksepeti'=>self::flowersOrder($item),
-                'mediamarkt'=>self::miraklOrder($item),
+                'teknosa','mediamarkt'=>self::miraklOrder($item),
             };
         }
         return ['items'=>$rows,'next'=>$next];
@@ -30,7 +30,7 @@ final class DirectMarketplacePages
         [$key,$total]=match($provider){
             'amazontr'=>['items','numberOfResults'],
             'ciceksepeti'=>['products','totalCount'],
-            'mediamarkt'=>['offers','total_count'],
+            'teknosa','mediamarkt'=>['offers','total_count'],
         };
         $rows=self::rows($data[$key]??null);
         $items=[];
@@ -38,7 +38,7 @@ final class DirectMarketplacePages
             $item=match($provider){
                 'amazontr'=>self::amazonListing($row),
                 'ciceksepeti'=>self::flowersListing($row),
-                'mediamarkt'=>[
+                'teknosa','mediamarkt'=>[
                     'id'=>$row['offer_id']??null,'title'=>$row['product_title']??null,'sku'=>$row['shop_sku']??'',
                     'quantity'=>$row['quantity']??null,'saleActive'=>$row['active']??null,
                     'offerPriceCents'=>InventoryCatalogOfferPrice::extract('mediamarkt',$row),

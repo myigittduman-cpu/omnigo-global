@@ -121,8 +121,8 @@ try{
     rejects(fn()=>$connections->status(2,'teknosa'),404);
     $connections->saveStore(3,'teknosa',['action'=>'add','storeName'=>'Fiesta','version'=>0],$admin);
     $sample=['shopId'=>'123','apiKey'=>'fixture-only'];
-    $saved=$connections->save(3,'teknosa',$sample+['version'=>1],$admin);
-    check($saved['configured']&&!isset($saved['apiKey'])&&$fiestaCard()[0]['status']==='unverified','Configured card must wait for verification.');
+    $saved=$connections->saveAndSchedule(3,'teknosa',$sample+['version'=>1],$admin);
+    check($saved['configured']&&!isset($saved['apiKey'])&&isset($saved['transfer']['orders'],$saved['transfer']['stock']),'Teknosa credentials must schedule order and catalog reads.');
     (new DirectMarketplaceProbe(static function($url,$headers){
         check($url==='https://teknosatr-prod.mirakl.net/api/offers?shop_id=123&max=1'&&in_array('Authorization: fixture-only',$headers,true),'Unexpected probe.');
         return ['offers'=>[]];

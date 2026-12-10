@@ -5,7 +5,7 @@ namespace Omnigo;
 /** Schedule store-scoped order and catalogue reads. */
 final class DirectMarketplaceTransfers
 {
-    public const LABELS=['amazontr'=>'Amazon Türkiye','ciceksepeti'=>'Çiçeksepeti','mediamarkt'=>'MediaMarkt Türkiye'];
+    public const LABELS=['teknosa'=>'Teknosa','amazontr'=>'Amazon Türkiye','ciceksepeti'=>'Çiçeksepeti','mediamarkt'=>'MediaMarkt Türkiye'];
 
     public function __construct(private Database $db,private DirectMarketplaceStore $store){}
 
@@ -70,7 +70,7 @@ final class DirectMarketplaceTransfers
             $this->db->one('SELECT id FROM companies WHERE id=?'.$this->db->lock(),[$company]);
             $record=$this->store->read($company,$provider);
             $config=$record['fields']??[];
-            if(($record['version']??null)!==$expected||!isset($config[DirectMarketplaceConnections::PROVIDERS[$provider]['fields'][0][0]])){
+            if(($record['version']??null)!==$expected||!isset($config[DirectMarketplaceConnections::definition($provider)['fields'][0][0]])){
                 Http::fail(409,'Güncel API bilgilerini kaydedip yeniden deneyin.');
             }
             if($reason=$this->unavailable($company,$provider,$config))Http::fail($reason[0],$reason[1]);
@@ -132,7 +132,7 @@ final class DirectMarketplaceTransfers
     {
         $record=$this->store->read($company,$provider);
         $config=$record['fields']??[];
-        if(!isset($config[DirectMarketplaceConnections::PROVIDERS[$provider]['fields'][0][0]]))return null;
+        if(!isset($config[DirectMarketplaceConnections::definition($provider)['fields'][0][0]]))return null;
         return $this->unavailable($company,$provider,$config)[1]??null;
     }
 

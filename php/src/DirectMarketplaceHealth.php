@@ -19,7 +19,7 @@ final class DirectMarketplaceHealth
     {
         $items=[];
         foreach($this->connections->listing($company) as $connection){
-            if($connection['provider']==='teknosa'){
+            if($connection['provider']==='teknosa' && !$connection['configured']){
                 if(!$connection['selected'] && $connection['version']>0)continue;
                 $stage=['status'=>$connection['configured']?'unverified':'not_configured','error'=>null,'lastSuccessAt'=>null,'pages'=>0,'totalPages'=>null,'count'=>null];
                 $items[]=[...$connection,'orders'=>$stage,'stock'=>$stage,'reconciliation'=>['state'=>'waiting'],'serviceStages'=>[]];

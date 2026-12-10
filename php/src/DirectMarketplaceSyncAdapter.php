@@ -26,7 +26,7 @@ final class DirectMarketplaceSyncAdapter implements ScheduledReadAdapter
         $this->delay=900;
         $record=$this->store->read($companyId,$this->provider);
         $config=$record['fields']??[];
-        if(!isset($config[DirectMarketplaceConnections::PROVIDERS[$this->provider]['fields'][0][0]])
+        if(!isset($config[DirectMarketplaceConnections::definition($this->provider)['fields'][0][0]])
             ||($this->provider==='ciceksepeti'&&($config['environment']??null)!=='production'))throw new SyncFailure(403);
         if(in_array($this->type,['orders','reconciliation'],true)&&!RecentOrderSchema::available($this->db))throw new SyncFailure(503);
         $key=self::stateKey($companyId,$this->provider,$this->type);
@@ -159,7 +159,7 @@ final class DirectMarketplaceSyncAdapter implements ScheduledReadAdapter
                 foreach($items as $item){
                     // MediaMarkt product publication is independent from the seller's active offer.
                     // A known offer stays linked after closing so stock can still be reconciled.
-                    if($this->provider==='mediamarkt'&&($item['saleActive']??null)!==true
+                    if(in_array($this->provider,['teknosa','mediamarkt'],true)&&($item['saleActive']??null)!==true
                         &&!$this->db->one('SELECT 1 FROM inventory_listings WHERE company_id=? AND provider=? AND listing_key=?',
                             [$company,$label,hash('sha256',$item['id'])]))continue;
                     $catalog->observe($company,$label,$item);

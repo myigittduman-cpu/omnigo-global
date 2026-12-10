@@ -27,11 +27,11 @@ final class DirectMarketplaceReadClient
             'ciceksepeti'=>$this->flowers('/Order/GetOrders',[],$config,$deadline,[
                 'startDate'=>$start,'endDate'=>$end,'pageSize'=>$size,'page'=>$page,
             ]),
-            'mediamarkt'=>$this->mirakl('/api/orders',[
+            'teknosa','mediamarkt'=>$this->mirakl('/api/orders',[
                 ($byCreation?'start_date':'start_update_date')=>$start,
                 ($byCreation?'end_date':'end_update_date')=>$end,'order_tax_mode'=>'TAX_INCLUDED',
                 'max'=>$size,'offset'=>$size*$page,
-            ],$config,$deadline),
+            ],$config,$deadline,$provider),
             default=>throw new SyncFailure(422),
         };
     }
@@ -43,7 +43,7 @@ final class DirectMarketplaceReadClient
         return match($provider){
             'amazontr'=>$this->amazonCatalog($config,$cursor,$deadline),
             'ciceksepeti'=>$this->flowers('/Products',['Page'=>$page+1,'PageSize'=>$size,'SortMethod'=>7],$config,$deadline),
-            'mediamarkt'=>$this->mirakl('/api/offers',['max'=>$size,'offset'=>$size*$page],$config,$deadline),
+            'teknosa','mediamarkt'=>$this->mirakl('/api/offers',['max'=>$size,'offset'=>$size*$page],$config,$deadline,$provider),
             default=>throw new SyncFailure(422),
         };
     }
@@ -195,11 +195,12 @@ final class DirectMarketplaceReadClient
             $headers,$deadline,$json===null?null:json_encode($json,JSON_THROW_ON_ERROR));
     }
 
-    private function mirakl(string $path,array $query,array $config,int $deadline): array
+    private function mirakl(string $path,array $query,array $config,int $deadline,string $provider='mediamarkt'): array
     {
-        $config=DirectMarketplaceConnections::validate('mediamarkt',$config);
+        $config=DirectMarketplaceConnections::validate($provider,$config);
+        $host=$provider==='teknosa'?'https://teknosatr-prod.mirakl.net':$config['apiHost'];
         $query['shop_id']=$config['shopId'];
-        return $this->request($config['apiHost'].$path.'?'.http_build_query($query,'','&',PHP_QUERY_RFC3986),
+        return $this->request($host.$path.'?'.http_build_query($query,'','&',PHP_QUERY_RFC3986),
             ['Authorization: '.$config['apiKey']],$deadline);
     }
 
