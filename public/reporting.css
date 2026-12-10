@@ -328,6 +328,7 @@ html body dialog#dialog.connection-control-dialog[open]{display:flex;flex-direct
 .reporting .health-grid>.health-card:not(.commerce-health-card){
  display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr) auto;
  box-sizing:border-box;block-size:36rem;min-width:0;align-content:start;
+ overflow:hidden;isolation:isolate;
 }
 .reporting .health-card-body.health-card-scroll{
  display:block;min-block-size:0;min-inline-size:0;overflow:auto;overscroll-behavior:contain;scrollbar-gutter:stable;
