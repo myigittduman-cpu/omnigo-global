@@ -126,9 +126,14 @@ final class DirectMarketplaceConnections
             $this->store->version($company,$provider);
             $fields=self::validate($provider,$input);
             try{
-                $verified=($this->readClient??new DirectMarketplaceReadClient())->shopify($fields,time()+25)->verify();
-            }catch(SyncFailure){
-                Http::fail(422,'Shopify mağaza erişimi doğrulanamadı. Uygulama kurulumu ve okuma izinlerini kontrol edin.');
+                $reader=($this->readClient??new DirectMarketplaceReadClient())->shopify($fields,time()+25);
+            }catch(SyncFailure $error){
+                Http::fail(422,'Shopify erişim belirteci alınamadı (HTTP '.$error->httpStatus.').');
+            }
+            try{
+                $verified=$reader->verify();
+            }catch(SyncFailure $error){
+                Http::fail(422,'Shopify konum, sipariş ve ürün okuma sorgusu başarısız ('.$error->httpStatus.').');
             }
             if(!$verified)Http::fail(422,'Shopify stok konumu doğrulanamadı.');
             return $fields;
