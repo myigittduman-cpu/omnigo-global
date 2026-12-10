@@ -65,11 +65,11 @@ function healthChart(items,checkedAt){
     const enabled=item.updatesEnabled!==false;
     failed=enabled && item.updateResult==='error';
     symbol=!enabled?'Kullanılmıyor':failed?'✕':item.updateResult==='ready'?'✓':
-     item.updateResult==='stock_only'?'Stok doğrulandı · Fiyat bekleniyor':
+     item.updateResult==='updating'?'Güncelleniyor':item.updateResult==='stock_only'?'Stok doğrulandı · Fiyat bekleniyor':
      item.updateResult==='price_only'?'Fiyat doğrulandı · Stok bekleniyor':'Henüz doğrulanmadı';
     hint=failed?'Son stok veya fiyat gönderimi doğrulanamadı':symbol==='✓'?'Stok ve fiyat gönderimleri doğrulandı':symbol;
     if(enabled && item.updateOperations){
-     const outcomes={succeeded:'doğrulandı',failed:'başarısız',uncertain:'sonuç belirsiz',unverified:'doğrulama bekliyor'};
+     const outcomes={updating:'güncelleniyor',succeeded:'doğrulandı',failed:'başarısız',uncertain:'sonuç belirsiz',unverified:'doğrulama bekliyor'};
      const parts=Object.entries({stock:'Stok',price:'Fiyat'}).map(([operation,label])=>label+' '+(outcomes[item.updateOperations[operation]]||outcomes.unverified));
      hint=parts.join(' · ');
      if(failed)symbol=hint;

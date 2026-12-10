@@ -10,12 +10,12 @@ $now=time();
 $db->run('CREATE TABLE marketplace_price_jobs(company_id INTEGER,provider TEXT,created INTEGER,state TEXT,receipt TEXT)');
 $db->run('CREATE TABLE marketplace_stock_requests(company_id INTEGER,request_id TEXT,created TEXT,state TEXT,receipt_id TEXT)');
 $read=new ReflectionMethod(ConnectionHealth::class,'latestUpdates');
-foreach([['pending',null,null],['succeeded',null,null],['succeeded','price-1','price_only'],['running',null,'price_only'],['failed',null,'error'],['queued',null,'error']] as [$state,$receipt,$expected]){
+foreach([['pending',null,null],['succeeded',null,null],['succeeded','price-1','price_only'],['running',null,'price_only'],['failed',null,'error'],['queued',null,'updating']] as [$state,$receipt,$expected]){
     $db->run('INSERT INTO marketplace_price_jobs VALUES(?,?,?,?,?)',[$one,'n11',++$now,$state,$receipt]);
     check(($read->invoke($health,$one)['n11']??null)===$expected,'Kuyrukta son kesin fiyat sonucu: '.$state);
 }
 $db->run('INSERT INTO marketplace_stock_requests VALUES(?,?,?,?,?)',[$one,'pilot:n11:fixture',gmdate('c',++$now),'succeeded','stock-1']);
-check($read->invoke($health,$one)['n11']==='error','Stok başarısı fiyat hatasını kapatmaz');
+check($read->invoke($health,$one)['n11']==='updating','Yeni fiyat gönderimi tamamlanana kadar güncelleme sürer');
 $db->run('INSERT INTO marketplace_price_jobs VALUES(?,?,?,?,?)',[$one,'n11',++$now,'succeeded','price-2']);
 check($read->invoke($health,$one)['n11']==='ready','Her iki gönderimin de doğrulanması gerekir');
 $db->run('INSERT INTO marketplace_stock_requests VALUES(?,?,?,?,?)',[$one,'pilot:n11:second',gmdate('c',++$now),'uncertain','stock-2']);

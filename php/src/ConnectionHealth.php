@@ -15,19 +15,19 @@ final class ConnectionHealth
             $latest[$provider][$operation]['states'][]=$state;
         };
         if(IntegrationImportSchema::tableAvailable($this->db,'marketplace_price_jobs','receipt')){
-            $terminal="(state IN ('failed','uncertain') OR (state='succeeded' AND NULLIF(receipt,'') IS NOT NULL))";
+            $visible="(state IN ('failed','uncertain','queued','checking') OR (state='succeeded' AND NULLIF(receipt,'') IS NOT NULL))";
             $rows=$this->db->all("SELECT DISTINCT q.provider,q.created,q.state FROM marketplace_price_jobs q
-                JOIN (SELECT company_id,provider,MAX(created) AS created FROM marketplace_price_jobs WHERE company_id=? AND $terminal GROUP BY company_id,provider) newest
-                ON newest.company_id=q.company_id AND newest.provider=q.provider AND newest.created=q.created WHERE $terminal",[$company]);
+                JOIN (SELECT company_id,provider,MAX(created) AS created FROM marketplace_price_jobs WHERE company_id=? AND $visible GROUP BY company_id,provider) newest
+                ON newest.company_id=q.company_id AND newest.provider=q.provider AND newest.created=q.created WHERE $visible",[$company]);
             foreach($rows as $row)$record($row['provider'],'price',(int)$row['created'],$row['state']);
         }
         if(IntegrationImportSchema::tableAvailable($this->db,'marketplace_stock_requests','receipt_id')){
-            $terminal="(state IN ('failed','uncertain') OR (state='succeeded' AND NULLIF(receipt_id,'') IS NOT NULL))";
+            $visible="(state IN ('failed','uncertain','queued','sending','accepted') OR (state='succeeded' AND NULLIF(receipt_id,'') IS NOT NULL))";
             foreach(MarketplaceStockJob::CHANNELS as $provider=>$label){
                 $filter=$provider==='hepsiburada'?"(request_id LIKE ? OR request_id NOT LIKE 'pilot:%')":"request_id LIKE ?";
                 $args=[$company,'pilot:'.$provider.':%'];
-                $rows=$this->db->all("SELECT DISTINCT created,state FROM marketplace_stock_requests WHERE company_id=? AND $terminal AND $filter
-                    AND created=(SELECT MAX(created) FROM marketplace_stock_requests WHERE company_id=? AND $terminal AND $filter)",[...$args,...$args]);
+                $rows=$this->db->all("SELECT DISTINCT created,state FROM marketplace_stock_requests WHERE company_id=? AND $visible AND $filter
+                    AND created=(SELECT MAX(created) FROM marketplace_stock_requests WHERE company_id=? AND $visible AND $filter)",[...$args,...$args]);
                 foreach($rows as $row)$record($provider,'stock',strtotime($row['created']),$row['state']);
             }
         }
@@ -39,6 +39,7 @@ final class ConnectionHealth
                 $operations[$provider][$operation]=match(true){
                     in_array('failed',$outcomes,true)=>'failed',
                     in_array('uncertain',$outcomes,true)=>'uncertain',
+                    (bool)array_intersect($outcomes,['queued','checking','sending','accepted'])=>'updating',
                     $outcomes===['succeeded']=>'succeeded',
                     default=>'unverified',
                 };
@@ -46,6 +47,7 @@ final class ConnectionHealth
             $states=[...$stock,...$price];
             $result[$provider]=match(true){
                 in_array('failed',$states,true),in_array('uncertain',$states,true)=>'error',
+                in_array('updating',$operations[$provider],true)=>'updating',
                 $stock===['succeeded']&&$price===['succeeded']=>'ready',
                 $stock===['succeeded']=>'stock_only',
                 $price===['succeeded']=>'price_only',
