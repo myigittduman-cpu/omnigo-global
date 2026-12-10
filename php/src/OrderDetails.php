@@ -60,7 +60,7 @@ final class OrderDetails
             $extra=$management?['destinations'=>ManagementOrderProjection::destinations($packages)]:[];
             if($includeReturnLines)$extra['returnLines']=array_merge(...array_map(static fn($package)=>$package['details']['products']??[],$packages));
             if($projection)$extra+=$projection->amountAndStatus($item,$packages);
-            return [...$item,...$extra,'statusLabel'=>OrderDisplayStatus::label($item['provider'],$packages),'cancellation'=>OrderCancellation::packageSummary($packages),'operationalCancellation'=>OperationalCancellation::summary($packages),'customerNames'=>$values('customerName','buyerName'),'recipientNames'=>$values('recipientName'),'phones'=>$values('phone'),'cities'=>$values('province','city'),'deliveryAddresses'=>$values('deliveryAddress','address'),'orderNumbers'=>$values('orderNumber')];
+            return [...$item,...$extra,'statusLabel'=>OrderDisplayStatus::label($item['provider'],$packages),'cancellation'=>OrderCancellation::packageSummary($packages),'operationalCancellation'=>OperationalCancellation::summary($packages),'customerNames'=>$values('customerName','buyerName'),'recipientNames'=>$values('recipientName'),'phones'=>$values('phone'),'cities'=>$values('province','city'),'deliveryAddresses'=>$values('deliveryAddress','address'),'orderNumbers'=>$item['orderNumbers']??$values('orderNumber')];
         },$items);
         return $includeSku?OrderSkuLines::annotate($items,$matched):$items;
     }

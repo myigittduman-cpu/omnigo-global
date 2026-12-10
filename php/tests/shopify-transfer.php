@@ -42,7 +42,7 @@ try{
         }
         $line=['id'=>'line-1','title'=>'Fixture','sku'=>'AAA','quantity'=>2];
         if(str_contains($request['query'],'order(id:'))return ['data'=>['order'=>['lineItems'=>['pageInfo'=>$end,'nodes'=>[[...$line,'id'=>'line-2']]]]]];
-        return ['data'=>['orders'=>['pageInfo'=>$end,'nodes'=>[['id'=>'gid://shopify/Order/1','createdAt'=>'2026-01-01T00:00:00Z',
+        return ['data'=>['orders'=>['pageInfo'=>$end,'nodes'=>[['id'=>'gid://shopify/Order/1','name'=>'#1001','createdAt'=>'2026-01-01T00:00:00Z',
             'cancelledAt'=>null,'displayFulfillmentStatus'=>'UNFULFILLED','currentTotalPriceSet'=>['shopMoney'=>['amount'=>'51.62','currencyCode'=>'TRY']],
             'lineItems'=>['pageInfo'=>['hasNextPage'=>true,'endCursor'=>'abc'],'nodes'=>[$line]]]]]]];
     };
@@ -50,6 +50,7 @@ try{
         (new DirectMarketplaceSyncAdapter($db,$store,'shopify',$type,new DirectMarketplaceReadClient($transport)))->syncReadOnly(4,time()+30);
     }
     $orders=$db->all("SELECT payload FROM recent_orders WHERE provider='shopify'");
+    check(json_decode($orders[0]['payload'],true)['orderNumbers']===['#1001'],'Order display number');
     check(count($orders)===1 && count(json_decode($orders[0]['payload'],true)['products'])===2,'Order pagination/replay');
     $links=$db->all("SELECT * FROM inventory_listings WHERE provider='Shopify'");
     check(count($links)===1 && $links[0]['product_key']===$card && (int)$links[0]['source_quantity']===3

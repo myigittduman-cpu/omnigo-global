@@ -38,6 +38,6 @@ final class OrderSearch
     public static function item(array $row):array
     {
         $value=json_decode($row['payload'],true,64,JSON_THROW_ON_ERROR);
-        return ['id'=>$row['kind']==='order_website'?$row['id']:(int)$row['id'],'provider'=>OrderList::READ_PROVIDERS[substr($row['kind'],6)],...array_intersect_key($value,array_flip(['externalId','createdAt','state','grossCents','cancelCents','returnCents','refundsVerified','products'])),'updatedAt'=>$row['updated']];
+        return ['id'=>$row['kind']==='order_website'?$row['id']:(int)$row['id'],'provider'=>OrderList::READ_PROVIDERS[substr($row['kind'],6)],...array_intersect_key($value,array_flip(['externalId','createdAt','state','grossCents','cancelCents','returnCents','refundsVerified','products','orderNumbers'])),'updatedAt'=>$row['updated']];
     }
 }

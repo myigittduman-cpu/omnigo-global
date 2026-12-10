@@ -329,7 +329,10 @@ html body dialog#dialog.connection-control-dialog[open]{display:flex;flex-direct
  display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr) auto;
  box-sizing:border-box;block-size:36rem;min-width:0;align-content:start;
 }
-.reporting .health-card-body.health-card-scroll{display:block;scrollbar-gutter:auto}
+.reporting .health-card-body.health-card-scroll{
+ display:block;min-block-size:0;min-inline-size:0;overflow:auto;overscroll-behavior:contain;scrollbar-gutter:stable;
+}
+.reporting .health-card-body + .health-card-actions{grid-row:2;align-self:end;margin-top:6px}
 .reporting .health-card-body .health-marketplace-heading{min-block-size:0;margin:0 0 6px}
 .reporting .health-card-body .health-services{margin-block:6px 0}
 .reporting .health-card-body .health-services>li{padding-block:4px}

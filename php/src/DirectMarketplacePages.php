@@ -12,8 +12,10 @@ final class DirectMarketplacePages
                 $lines=[];
                 foreach($row['lineItems']['nodes'] as $line)$lines[]=self::line($line['id'],$line['sku'],$line['title'],$line['quantity']);
                 $money=$row['currentTotalPriceSet']['shopMoney']??[];
-                $items[]=self::order($row['id'],$row['createdAt'],$row['cancelledAt']?'CANCELLED':$row['displayFulfillmentStatus'],
+                $order=self::order($row['id'],$row['createdAt'],$row['cancelledAt']?'CANCELLED':$row['displayFulfillmentStatus'],
                     $lines,self::money($money['amount']??null,$money['currencyCode']??null));
+                if(!empty($row['name']))$order['orderNumbers']=[self::identity($row['name'])];
+                $items[]=$order;
             }
             return ['items'=>$items,'next'=>ShopifyRead::next($data)];
         }
