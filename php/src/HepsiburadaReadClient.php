@@ -18,11 +18,14 @@ final class HepsiburadaReadClient
         // Ready packages default to a 24-hour window even with pagination. Keep
         // a bounded 70-day window so startup/recovery covers the 60-day reports.
         // Other feeds have their own API retention rules; do not alter them.
-        $query=($feed==='packages'?'timespan=1680&':'').'offset='.$offset.'&limit=10';
+        // Finish legacy cursors with their original page size until the next aligned offset.
+        $limit=$feed==='delivered'&&$offset%50===0?50:10;
+        $query=($feed==='packages'?'timespan=1680&':'').'offset='.$offset.'&limit='.$limit;
         $data=$this->get($credentials,$route.$credentials->merchantId.$suffix.'?'.$query,$deadline,listPage:true);
         if(is_array($data)&&array_is_list($data)){
-            if(count($data)>10)throw new SyncFailure(422);
-            return ['items'=>$data,'totalCount'=>null,'hasMore'=>count($data)===10];
+            if(count($data)>$limit)throw new SyncFailure(422);
+            // Without a total, confirm a nonempty delivered batch by reading its tail.
+            return ['items'=>$data,'totalCount'=>null,'hasMore'=>$limit===50?$data!==[]:count($data)===$limit];
         }
         if(array_key_exists('items',$data)&&$data['items']===null){
             $total=$data['totalCount']??null;
@@ -31,13 +34,13 @@ final class HepsiburadaReadClient
             // A rolling delivery feed can shrink between runs. Accept its
             // explicit empty tail only when the metadata confirms this page.
             if($total>0){
-                if(($data['offset']??null)!==$offset||($data['limit']??null)!==10
-                    ||($data['pageCount']??null)!==intdiv($total-1,10)+1)throw new SyncFailure(422);
+                if(($data['offset']??null)!==$offset||($data['limit']??null)!==$limit
+                    ||($data['pageCount']??null)!==intdiv($total-1,$limit)+1)throw new SyncFailure(422);
                 if($offset<$total)throw new SyncFailure(502);
             }
             $data['items']=[];
         }
-        if(!is_array($data)||!is_array($data['items']??null)||!array_is_list($data['items'])||count($data['items'])>10
+        if(!is_array($data)||!is_array($data['items']??null)||!array_is_list($data['items'])||count($data['items'])>$limit
             ||!is_int($data['totalCount']??null)||$data['totalCount']<count($data['items']))throw new SyncFailure(422);
         if(!$data['items']&&$offset<$data['totalCount'])throw new SyncFailure(502);
         return [...$data,'hasMore'=>$offset+count($data['items'])<$data['totalCount']];

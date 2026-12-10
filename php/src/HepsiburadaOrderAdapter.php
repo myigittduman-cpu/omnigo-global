@@ -36,6 +36,8 @@ final class HepsiburadaOrderAdapter implements FixedCadenceReadAdapter
             }
             $requests++;if(!$page['hasMore'])$completed[$feed]=true;
         }
+        // A worker with insufficient time for its first GET must leave the read cursor and cadence intact.
+        if($requests===0)throw new ProviderRequestDeferred(time()+1);
         // New discoveries go first; at most five isolated IDs share this worker budget.
         $retries=0;
         foreach((new OrderImportQueue($this->db))->pending($companyId,'hepsiburada') as $retry){

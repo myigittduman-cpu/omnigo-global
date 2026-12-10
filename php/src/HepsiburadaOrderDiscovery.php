@@ -24,6 +24,15 @@ final class HepsiburadaOrderDiscovery
     }
     public static function remember(array $state,string $feed,int $offset,array $page,string $merchant): array
     {
+        // Keep the ten-row fingerprints of already imported pages when reading larger batches.
+        if($feed==='delivered'&&count($page['items'])>10){
+            $chunks=array_chunk($page['items'],10);
+            foreach($chunks as $index=>$items){
+                $more=$page['hasMore']||$index<count($chunks)-1;
+                $state=self::remember($state,$feed,$offset+$index*10,['items'=>$items,'hasMore'=>$more],$merchant);
+            }
+            return $state;
+        }
         if(!in_array($feed,self::FEEDS,true))throw new SyncFailure(422);
         $numbers=self::numbers($page['items'],$merchant);
         // Revisit known ready packages once to attach verified labels to existing orders.
