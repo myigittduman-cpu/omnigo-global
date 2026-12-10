@@ -59,4 +59,12 @@ $listing['summaries'][0]['status']=['BUYABLE'];
 $listing['attributes']['purchasable_offer'][]=$listing['attributes']['purchasable_offer'][0];
 $complex=$gateway->read($config,$sku,$deadline);
 declined(fn()=>$gateway->submitPrice($config,$complex,12000,$deadline),'Çoklu fiyat planı üzerine yazılmamalı.');
+$publicGateway=new AmazonTurkeyStockGateway(static function($method,$url)use($config){
+    $response=str_ends_with($url,'/token')?['access_token'=>'sample-token']:['payload'=>['Offers'=>[
+        ['SellerId'=>'OTHER','ListingPrice'=>['CurrencyCode'=>'TRY','Amount'=>90]],
+        ['SellerId'=>$config['sellerId'],'ListingPrice'=>['CurrencyCode'=>'TRY','Amount'=>110.29]],
+    ]]];
+    return ['status'=>200,'body'=>json_encode($response,JSON_THROW_ON_ERROR)];
+});
+expect($publicGateway->publishedPrice($config,$sku,$deadline)===11029,'Yalnız kendi yayındaki teklifi doğrulanmalı.');
 echo "Amazon Türkiye stok ve fiyat sözleşmesi doğrulandı. Canlı yazma yapılmadı.\n";

@@ -43,6 +43,9 @@ final class MarketplacePriceWorker
             $published=($listing['salePriceCents']??null)===$price;
             // Amazon can store the submitted offer price before publishing it to customers.
             $configured=$j['provider']!=='amazontr'||($listing['configuredPriceCents']??null)===$price;
+            if($checking&&$receipt!==null&&$configured&&$gateway instanceof AmazonTurkeyStockGateway){
+                $published=$gateway->publishedPrice($config,$j['sku'],$deadline)===$price;
+            }
             if($status==='done'&&$published&&$configured)$state='succeeded';
             elseif(!$checking){
                 $this->db->run("UPDATE marketplace_price_jobs SET state='checking' WHERE company_id=? AND request_id=? AND listing_key=?",[$c,$j['request_id'],$j['listing_key']]);

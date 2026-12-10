@@ -67,6 +67,21 @@ final class AmazonTurkeyStockGateway implements MarketplaceStockGateway
             [['fulfillment_channel_code'=>'DEFAULT','quantity'=>StockGatewayReceipt::quantity($quantity)]],$quantity,$deadline);
     }
 
+    /** Read the authenticated seller's own new-condition consumer offer. */
+    public function publishedPrice(array $configuration,string $sku,int $deadline):?int
+    {
+        $seller=$this->seller($configuration);
+        $sku=StockGatewayReceipt::code($sku);
+        if($sku==='.'||$sku==='..')throw new \DomainException('Amazon stok kodu geçersiz.');
+        $url='https://sellingpartnerapi-eu.amazon.com/products/pricing/v0/listings/'.rawurlencode($sku)
+            .'/offers?MarketplaceId='.self::MARKET.'&ItemCondition=New&CustomerType=Consumer';
+        $row=$this->http->request('GET',$url,$this->headers($configuration,$deadline),null,$deadline);
+        $own=array_values(array_filter($row['payload']['Offers']??[],static fn($offer)=>($offer['SellerId']??null)===$seller));
+        if(count($own)!==1||($own[0]['ListingPrice']['CurrencyCode']??null)!=='TRY')return null;
+        $price=$own[0]['ListingPrice']['Amount']??null;
+        return is_numeric($price)&&$price>0&&$price<=1000000000?(int)round((float)$price*100):null;
+    }
+
     public function submitPrice(array $configuration,array $listing,int $price,int $deadline):string
     {
         $offer=$listing['priceAttribute']??null;$type=$listing['productType']??null;
