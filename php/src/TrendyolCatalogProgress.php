@@ -40,7 +40,7 @@ final class TrendyolCatalogProgress
             if($pageNo===0)$this->db->run("DELETE FROM inventory_catalog_pages WHERE company_id=? AND provider='trendyol' AND partition_no=?",[$company,$partition]);
             if($page['items']&&$this->db->one("SELECT page_no FROM inventory_catalog_pages WHERE company_id=? AND provider='trendyol' AND partition_no=? AND fingerprint=? AND page_no<?",[$company,$partition,$fingerprint,$pageNo]))throw new SyncFailure(409);
             $catalog=new InventoryCatalog($this->db);$unknown=0;
-            foreach($page['items'] as $item){$catalog->ingest($company,'Trendyol',$item);if($item['quantity']===null)$unknown++;}
+            foreach($page['items'] as $item){$catalog->observe($company,'Trendyol',$item);if($item['quantity']===null)$unknown++;}
             $this->db->run("DELETE FROM inventory_catalog_pages WHERE company_id=? AND provider='trendyol' AND partition_no=? AND page_no=?",[$company,$partition,$pageNo]);
             $this->db->run("INSERT INTO inventory_catalog_pages(company_id,provider,partition_no,page_no,fingerprint) VALUES(?,'trendyol',?,?,?)",[$company,$partition,$pageNo,$fingerprint]);
             $more=$page['next']||$partition===0;$nextPartition=$partition;$nextPage=$pageNo+1;$nextSeen=$seen;

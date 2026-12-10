@@ -19,6 +19,40 @@ final class InventoryCatalog
     {
         return $this->writeListing($company,$provider,$listing,false);
     }
+    /** Isolate product identity conflicts within the page transaction. */
+    public function observe(int $company,string $provider,array $listing): void
+    {
+        if (!$this->db->pdo->inTransaction()) {
+            $this->db->transaction(fn()=>$this->observe($company,$provider,$listing));
+            return;
+        }
+        $this->db->one('SELECT id FROM companies WHERE id=?'.$this->db->lock(),[$company]);
+        $args=[$company,$provider,hash('sha256',$listing['id'])];
+        $query='SELECT * FROM inventory_listings WHERE company_id=? AND provider=? AND listing_key=?';
+        $old=$this->db->one($query,$args);
+        $reason=null;
+        $this->db->run('SAVEPOINT catalog_observation');
+        try {
+            $previous=MarketplaceCatalogChanges::previous($old);
+            $before=(string)($previous['barcode']??'');
+            $after=(string)($listing['barcode']??'');
+            $changed=$old && InventoryLiveSkuIdentity::normalize($old['sku'])!==InventoryLiveSkuIdentity::normalize($listing['sku']);
+            if ($changed && $old['sku']!=='' && (!self::validGtin($after)||$before!==$after))
+                throw new CatalogIdentityConflict('Satıcı kodu değişti. Aynı ürün olduğu barkodla doğrulanamadı.');
+            if (self::validGtin($before) && self::validGtin($after) && $before!==$after)
+                throw new CatalogIdentityConflict('İlan barkodu değişti. Kart eşleştirmesini kontrol edin.');
+            $this->ingest($company,$provider,$listing);
+        } catch (CatalogIdentityConflict $error) {
+            $this->db->run('ROLLBACK TO SAVEPOINT catalog_observation');
+            $reason=$error->getMessage();
+        }
+        $this->db->run('RELEASE SAVEPOINT catalog_observation');
+        if ($reason===null) {
+            $listing=['id'=>$listing['id'],...MarketplaceCatalogChanges::previous($this->db->one($query,$args))];
+        }
+        (new MarketplaceCatalogChanges($this->db))->record($company,$provider,$listing,$old,$reason);
+    }
+
     /** Return null for previously seen source rows or hidden canonical products. */
     public function ingestNew(int $company,string $provider,array $listing): ?string
     {
@@ -64,12 +98,12 @@ final class InventoryCatalog
                 $binding=$evidence['verifiedOfferCard'];
                 if($provider==='Hepsiburada'){
                     if(empty($binding['sourceCatalogId'])||$binding['sourceCatalogId']!==($listing['sourceCatalogId']??null))
-                        throw new \DomainException('Hepsiburada ilanının katalog kimliği değişti.');
+                        throw new CatalogIdentityConflict('Hepsiburada ilanının katalog kimliği değişti.');
                     if($sourceBarcode==='')$barcode=$binding['barcode'];
                     $evidence['metadataBarcode']=$binding['barcode'];
                 }
                 if($binding['sku']!==$sku||$binding['barcode']!==$barcode||$binding['target']!==$old['product_key'])
-                    throw new \DomainException($provider.' ilanının doğrulanmış kart bilgileri değişti.');
+                    throw new CatalogIdentityConflict($provider.' ilanının doğrulanmış kart bilgileri değişti.');
                 $bound=$old['product_key'];
             }
             if($bound!==null)$aligned=$bound;
@@ -150,7 +184,7 @@ final class InventoryCatalog
             return;
         }
         $different=$barcode!==''&&$product['barcode']!==''&&InventoryBarcodeIdentity::code($barcode)!==InventoryBarcodeIdentity::code($product['barcode']);
-        if($different&&self::barcodeConflict($product,$sku,$barcode,$strict,$verifiedSku))throw new \DomainException('Ürün barkod eşleşmesi farklı; ürün bilgilerini kontrol edin.');
+        if($different&&self::barcodeConflict($product,$sku,$barcode,$strict,$verifiedSku))throw new CatalogIdentityConflict('Ürün barkod eşleşmesi farklı; ürün bilgilerini kontrol edin.');
         $placeholder=str_starts_with($product['title'],'Stok kodu:');
         if(($barcode!==''&&!$different)||$placeholder)
             $this->db->run('UPDATE inventory_products SET title=?,barcode=? WHERE company_id=? AND product_key=?',

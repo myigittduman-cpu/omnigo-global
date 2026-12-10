@@ -70,11 +70,17 @@ final class ManagementRoutes
             Http::json(['fields'=>$fields]);
         }
         if($path==='/api/management/marketplaces-bulk'&&$method==='POST')Http::json((new CustomerMarketplaceBatch($this->db))->apply($user,$company,Http::body()));
-        if($path==='/api/management/marketplaces'&&$method==='GET')Http::json([
-            'items'=>(new CustomerMarketplaces($this->db))->listing($company),
+        if($path==='/api/management/marketplaces'&&$method==='GET'){
+            $journal=new MarketplaceCatalogChanges($this->db);
+            $available=IntegrationImportSchema::tableAvailable($this->db,'inventory_change_events','event_key');
+            $decorate=fn(array $item):array=>$available && !empty($item['selected'])
+                ? [...$item,'catalogChanges'=>$journal->feed($company,$item['name'])] : $item;
+            Http::json([
+            'items'=>array_map($decorate,(new CustomerMarketplaces($this->db))->listing($company)),
             'setupRun'=>StoreSetupRun::status($this->db,$company),
-            'directConnections'=>(new DirectMarketplaceConnections($this->db))->listing($company),
-        ]);
+            'directConnections'=>array_map($decorate,(new DirectMarketplaceConnections($this->db))->listing($company)),
+            ]);
+        }
         if(preg_match('#^/api/management/marketplaces/([a-z0-9]+)$#D',$path,$direct)
             && isset(DirectMarketplaceConnections::PROVIDERS[$direct[1]])){
             $connections=new DirectMarketplaceConnections($this->db);

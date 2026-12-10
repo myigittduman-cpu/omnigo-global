@@ -3,6 +3,7 @@ declare(strict_types=1);
 require dirname(__DIR__).'/bootstrap.php';
 use Omnigo\{Database,DeliverySchema,ShipmentSchema,NotificationSchema,RecentOrderSchema,IntegrationVault,DeliveryCipher,DeliveryRepository,ShipmentOrderIngestor,TrendyolOrderMapper,TrendyolReadClient,TrendyolSyncAdapter,TrendyolOrderStore,SyncFailure,MarketplaceSalesSummary,Repository,ReturnRequestList,OrderDetails};
 function check(bool $ok,string $message):void{if(!$ok)throw new RuntimeException($message);}
+check(TrendyolOrderMapper::status('ReadyToShip')===['pending','Sevk bekliyor'],'ReadyToShip sevkiyat öncesi durumdur.');
 function failure(callable $fn,int $code):void{try{$fn();throw new RuntimeException('Hata bekleniyordu.');}catch(SyncFailure $e){check($e->httpStatus===$code,'Kaynak hata kodu');}}
 function fixture(string $status='Created',string $package='package1',int $offset=0):array{
  $address=['fullName'=>'Örnek Alıcı','phone'=>'05000000000','fullAddress'=>'Örnek Sokak No 1','city'=>'Ankara','district'=>'Çankaya'];

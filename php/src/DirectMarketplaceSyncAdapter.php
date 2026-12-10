@@ -162,7 +162,7 @@ final class DirectMarketplaceSyncAdapter implements ScheduledReadAdapter
                     if($this->provider==='mediamarkt'&&($item['saleActive']??null)!==true
                         &&!$this->db->one('SELECT 1 FROM inventory_listings WHERE company_id=? AND provider=? AND listing_key=?',
                             [$company,$label,hash('sha256',$item['id'])]))continue;
-                    $catalog->ingest($company,$label,$item);
+                    $catalog->observe($company,$label,$item);
                 }
                 if(!isset($state['page']))$this->db->run('UPDATE inventory_catalog_jobs SET last_success=?,error=NULL WHERE company_id=? AND provider=?',[
                     $state['lastCompletedAt'],$company,$this->provider,

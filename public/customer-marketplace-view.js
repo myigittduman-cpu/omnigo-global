@@ -1,4 +1,5 @@
 import {html,t} from './i18n.js';
+import {catalogNoticeList} from './catalog-notices.js';
 import {esc,platform} from './ui.js';
 
 export function marketplaceCard(item){
@@ -10,7 +11,7 @@ export function marketplaceCard(item){
  <button class="btn" type="button" data-marketplace-add ${item.selected?'disabled':''} aria-label="${esc(t(item.selected?'Mağaza eklendi':'Mağazayı Ekle'))}">Mağazayı Ekle <span aria-hidden="true" data-marketplace-check ${item.selected?'':'hidden'}>✓</span></button>
  <button class="btn" type="button" data-marketplace-configure ${item.selected?'':'disabled'}>Mağaza Ayarları</button>
  <button class="btn" type="button" data-marketplace-api ${item.selected?'':'disabled'}>API Bağlantısı</button>
- </div></article>`;
+ </div>${catalogNoticeList(item.catalogChanges)}</article>`;
 }
 const credentialStatus=item=>t(item.configured?'API bilgileri kayıtlı.':'API bilgileri bekleniyor.');
 

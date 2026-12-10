@@ -8,7 +8,7 @@ final class TrendyolOrderMapper
     public static function status(string $raw): array
     {
         return match($raw){
-            'Created','Picking','Invoiced'=>['pending','Sevk bekliyor'],
+            'Created','Picking','Invoiced','ReadyToShip'=>['pending','Sevk bekliyor'],
             'Shipped','AtCollectionPoint'=>['shipped','Sevk edildi'],
             'Delivered'=>['delivered','Teslim edildi'],
             'Cancelled','UnSupplied'=>['cancelled','İptal edildi'],

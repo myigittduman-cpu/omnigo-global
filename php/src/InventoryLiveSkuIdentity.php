@@ -64,7 +64,7 @@ final class InventoryLiveSkuIdentity
         if(!is_array($offer)||$offer['sku']!==self::normalize($sku))return null;
         if(($model!==''&&$offer['model']!==self::normalize($model))
             ||($barcode!==''&&$offer['barcode']!==InventoryBarcodeIdentity::code($barcode)))
-            throw new \DomainException('Eşleştirilen idefix ilanının model veya barkod bilgisi değişti.');
+            throw new CatalogIdentityConflict('Eşleştirilen idefix ilanının model veya barkod bilgisi değişti.');
         return $offer['target'];
     }
 
@@ -83,10 +83,10 @@ final class InventoryLiveSkuIdentity
         if($binding===null)return null;
         if(($binding['barcode']??null)!==$id||($barcode!==''&&$barcode!==$id)
             ||($binding['sku']??null)!==self::normalize($sku))
-            throw new \DomainException('Pazarama ilanının barkodu veya satıcı kodu değişti.');
+            throw new CatalogIdentityConflict('Pazarama ilanının barkodu veya satıcı kodu değişti.');
         $card=$this->db->one('SELECT product_key,barcode FROM inventory_products WHERE company_id=? AND product_key=?',
             [$this->company,$binding['target']]);
-        if(!$card||$card['barcode']!==$id)throw new \DomainException('Pazarama ilanının hedef stok kartını kontrol edin.');
+        if(!$card||$card['barcode']!==$id)throw new CatalogIdentityConflict('Pazarama ilanının hedef stok kartını kontrol edin.');
         return $card['product_key'];
     }
 
@@ -98,7 +98,7 @@ final class InventoryLiveSkuIdentity
             if(!$changed&&empty($evidence['retainedCard']))return $candidate;
             $previous=$evidence['retainedBarcode']??($evidence['barcode']??'');
             if(($changed&&($barcode===''||$barcode!==$previous))||(!$changed&&$barcode!==''&&$barcode!==$previous))
-                throw new \DomainException('İlanın ürün kimliği değişti. Kart eşleştirmesini kontrol edin.');
+                throw new CatalogIdentityConflict('İlanın ürün kimliği değişti. Kart eşleştirmesini kontrol edin.');
             $owner=InventoryStockCard::primaryKey($this->db,$this->company,$old['product_key']);
         }else{
             if($barcode==='')return $candidate;
@@ -110,12 +110,12 @@ final class InventoryLiveSkuIdentity
             foreach($rows as $row)if(self::normalize($row['sku'])===self::normalize($sku))
                 $owners[InventoryStockCard::primaryKey($this->db,$this->company,$row['product_key'])]=true;
             if(!$owners)return $candidate;
-            if(count($owners)!==1)throw new \DomainException('İlan birden fazla stok kartıyla eşleşiyor.');
+            if(count($owners)!==1)throw new CatalogIdentityConflict('İlan birden fazla stok kartıyla eşleşiyor.');
             $owner=array_key_first($owners);
             $previous=$barcode;
         }
         if($owner!==$candidate&&$this->db->one('SELECT 1 FROM inventory_products WHERE company_id=? AND product_key=?',[$this->company,$candidate]))
-            throw new \DomainException('Yeni stok kodu başka bir karta ait. İlan eşleştirmesini kontrol edin.');
+            throw new CatalogIdentityConflict('Yeni stok kodu başka bir karta ait. İlan eşleştirmesini kontrol edin.');
         $evidence['retainedCard']=1;
         $evidence['retainedBarcode']=$previous;
         return $owner;

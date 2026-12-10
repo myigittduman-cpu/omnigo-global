@@ -179,6 +179,11 @@ final class ConnectionHealth
             }
             array_push($items,...(new DirectMarketplaceHealth($this->db))->cards($id,$company['name'],$updatesEnabled,$latestUpdates,$operations));
         }
+        if ($selectedCompany!==null && IntegrationImportSchema::tableAvailable($this->db,'inventory_change_events','event_key')) {
+            $changes=new MarketplaceCatalogChanges($this->db);
+            foreach ($items as &$item) $item['catalogChanges']=$changes->feed((int)$item['companyId'],$item['channel']);
+            unset($item);
+        }
         return ['items'=>$items,'page'=>$page,'hasMore'=>$hasMore,'checkedAt'=>gmdate(DATE_ATOM),...($selectedCompany===null?[]:['company'=>['id'=>$selectedCompany,'name'=>$companies[0]['name']]])];
     }
 }

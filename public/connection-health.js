@@ -1,3 +1,4 @@
+import {catalogNoticeList} from './catalog-notices.js';
 import {loadingState} from './content-state.js';
 import {labelMap as localizedLabels} from './i18n.js';
 import {connectionMessage} from './status-label.js';
@@ -279,7 +280,7 @@ export function healthResult(report,search='',{admin=Boolean(report.commerce),se
    <div><dt>Son başarılı sipariş kontrolü</dt><dd>${timestamp(i.lastSuccessAt)}</dd></div>
    <div><dt>Veri başlangıcı</dt><dd>${timestamp(i.coverageFrom)}</dd></div></dl>
    ${serviceList(i.services)}${reconciliationStatus(i.reconciliation)}${admin?'</div>':''}
-   ${healthActionButtons(i)}
+   ${catalogNoticeList(i.catalogChanges)}${healthActionButtons(i)}
   </article>`).join('');
  const note=i18nHtml`<p class="report-note">${esc(report.company.name)} · Son kontrol ${timestamp(report.checkedAt)}</p>`;
  if(!admin)return `${note}${summary}<div class="health-grid">${cards}</div>`;
