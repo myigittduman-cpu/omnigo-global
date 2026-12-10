@@ -325,15 +325,29 @@ html body dialog#dialog.connection-control-dialog[open]{display:flex;flex-direct
 .health-shipment-warning-list>li{padding:8px 0;border-bottom:1px solid var(--line);overflow-wrap:anywhere}
 .health-shipment-warning-list small{margin-inline-start:8px}
 
-.reporting .health-grid>.health-card:not(.commerce-health-card){
- display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr) auto;
- box-sizing:border-box;block-size:36rem;min-width:0;align-content:start;
- overflow:hidden;isolation:isolate;
+/* Adjacent marketplace cards share content-sized rows. */
+body .reporting[data-reporting=connections] .health-marketplace-grid {grid-auto-rows:auto;row-gap:0}
+body .reporting .health-marketplace-grid>.health-card {
+ display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:subgrid;
+ grid-row:span 19;height:auto;block-size:auto;min-inline-size:0;margin-block-end:12px;row-gap:0;
 }
-.reporting .health-card-body.health-card-scroll{
- display:block;min-block-size:0;min-inline-size:0;overflow:auto;overscroll-behavior:contain;scrollbar-gutter:stable;
-}
-.reporting .health-card-body + .health-card-actions{grid-row:2;align-self:end;margin-top:6px}
+.health-marketplace-grid .health-card-body,.health-marketplace-grid .health-order-summary,
+body .reporting .health-marketplace-grid .health-card dl,.health-marketplace-grid .health-services,
+.health-marketplace-grid .health-transfer {display:grid;grid-template-rows:subgrid;row-gap:0}
+.health-marketplace-grid .health-card-body {grid-row:1 / 19;overflow:visible;scrollbar-gutter:auto}
+.health-marketplace-grid .health-card-body>.health-badge {grid-row:2;place-self:start}
+.health-marketplace-grid .health-order-summary {grid-row:3 / 10}
+.health-marketplace-grid .health-order-summary>p {grid-row:1}
+.health-marketplace-grid .health-transfer {align-items:start;margin-block:3px}
+.health-marketplace-grid .health-transfer[data-health-transfer=orders] {grid-row:2 / 5}
+.health-marketplace-grid .health-transfer[data-health-transfer=catalog] {grid-row:5 / 8}
+.health-marketplace-grid .health-transfer progress {align-self:start;margin-block:3px}
+.health-marketplace-grid .health-card-body>dl {grid-row:10 / 13}
+.health-marketplace-grid .health-services {grid-row:13 / 17}
+.health-marketplace-grid .health-services>li {align-content:start}
+.health-marketplace-grid .health-card-body>.health-detail-heading {grid-row:17}
+.health-marketplace-grid .health-catalog-notices {grid-row:18;min-width:0}
+body .reporting .health-marketplace-grid>.health-card>.health-card-actions {grid-row:19;align-self:end}
 .reporting .health-card-body .health-marketplace-heading{min-block-size:0;margin:0 0 6px}
 .reporting .health-card-body .health-services{margin-block:6px 0}
 .reporting .health-card-body .health-services>li{padding-block:4px}

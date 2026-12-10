@@ -139,8 +139,10 @@ final class Repository
         if($ptt){$result['sales']=array_values(array_filter($result['sales'],fn($sale)=>$sale['channel']!=='PTT AVM'||$sale['month']!==$month));$result['sales'][]=$ptt;}
         $trendyol=MarketplaceSalesSummary::idefixSale($result['marketplaceSales'],$month,'Trendyol');
         if($trendyol){$result['sales']=array_values(array_filter($result['sales'],fn($sale)=>$sale['channel']!=='Trendyol'||$sale['month']!==$month));$result['sales'][]=$trendyol;}
+        $shopify=MarketplaceSalesSummary::idefixSale($result['marketplaceSales'],$month,'Shopify');
+        if($shopify){$result['sales']=array_values(array_filter($result['sales'],fn($sale)=>$sale['channel']!=='Shopify'||$sale['month']!==$month));$result['sales'][]=$shopify;}
         $result['salesToday']=SalesCalendar::today($result['sales']);
-        foreach($result['marketplaceSales']['channels'] as $item)if(in_array($item['channel'],['idefix','PTT AVM','Trendyol'],true)&&$item['available']){
+        foreach($result['marketplaceSales']['channels'] as $item)if(in_array($item['channel'],['idefix','PTT AVM','Trendyol','Shopify'],true)&&$item['available']){
             $today=$item['periods']['today'];$result['salesToday']['channels'][]=['channel'=>$item['channel'],'available'=>$today['available'],'netCents'=>$today['amountCents'],'orders'=>$today['orders'],'asOf'=>$item['asOf']];
         }
         if($range===null&&$projection->enabled($company))$result=UndeliveredSales::dashboard($result,$month);

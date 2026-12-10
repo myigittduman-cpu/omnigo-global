@@ -15,6 +15,15 @@ final class DirectMarketplacePages
                 $order=self::order($row['id'],$row['createdAt'],$row['cancelledAt']?'CANCELLED':$row['displayFulfillmentStatus'],
                     $lines,self::money($money['amount']??null,$money['currencyCode']??null));
                 if(!empty($row['name']))$order['orderNumbers']=[self::identity($row['name'])];
+                $order['shopifyTest']=$row['test']??null;
+                $received=$row['totalReceivedSet']['shopMoney']??[];
+                $refunded=$row['totalRefundedSet']['shopMoney']??[];
+                $gross=self::money($received['amount']??null,$received['currencyCode']??null);
+                $refund=self::money($refunded['amount']??null,$refunded['currencyCode']??null);
+                if($order['shopifyTest']===false && $gross!==null && $refund!==null && $gross>0){
+                    $cancelled=$order['state']==='CANCELLED';
+                    $order['shopifySale']=['grossCents'=>$gross,'cancelCents'=>$cancelled?$gross:0,'returnCents'=>$cancelled?0:$refund];
+                }
                 $items[]=$order;
             }
             return ['items'=>$items,'next'=>ShopifyRead::next($data)];

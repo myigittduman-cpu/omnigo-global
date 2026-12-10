@@ -107,7 +107,7 @@ final class InventoryCatalog
                 $bound=$old['product_key'];
             }
             if($provider==='Shopify'){
-                $bound=ShopifyCardMatch::existing($this->db,$company,$sku,$sourceBarcode,$old['product_key']??null);
+                $bound=ShopifyCardMatch::existing($this->db,$company,$sku,$sourceBarcode,$old['product_key']??null,$listing['id']);
                 $resolved=true;
             }
             if($bound!==null)$aligned=$bound;

@@ -27,6 +27,7 @@ final class SalesAnalytics
         $read=function() use($company,$base,$start,$end,$from,$to,$page,$limit,$provider,$customerView) {
             $sync=$this->db->one('SELECT payload FROM records WHERE company_id=? AND kind=?',[$company,'sync_'.$provider]);
             $state=$sync?json_decode($sync['payload'],true,32,JSON_THROW_ON_ERROR):[];
+            if($provider==='shopify')$state=ShopifySales::state($this->db,$company);
             if($provider==='hepsiburada')$state=HepsiburadaSalesOrders::reportingState($state);
             $hasLive=!empty($state['watermark'])&&!empty($state['startDate'])&&!isset($state['scanEnd']);
             $liveStart=$hasLive?new \DateTimeImmutable($state['startDate']):null;
@@ -108,6 +109,7 @@ final class SalesAnalytics
 
         $rows=$provider==='hepsiburada'?(new HepsiburadaSalesOrders($this->db))->rows($company):$this->db->run('SELECT payload FROM records WHERE company_id=? AND kind=? ORDER BY id',[$company,'order_'.$provider]);
         if(in_array($provider,['pttavm','trendyol'],true))$rows=$this->db->run('SELECT payload FROM recent_orders WHERE company_id=? AND provider=? ORDER BY id',[$company,$provider]);
+        if($provider==='shopify')$rows=ShopifySales::rows($this->db,$company,$liveStart->modify('-1 day')->format('Y-m-d'),'9999-12-31');
         foreach (($this->projection??=new UndeliveredSalesReader($this->db))->orders($company,$provider,$rows) as $entry) {
             if (new \DateTimeImmutable($entry['order']['createdAt']) >= $liveStart) yield $entry;
         }

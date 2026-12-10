@@ -55,6 +55,12 @@ final class DirectMarketplaceSyncAdapter implements ScheduledReadAdapter
             $this->commit($companyId,$key,$before,$state,[]);
             return;
         }
+        if($this->provider==='shopify' && $this->type==='orders' && !isset($state['salesFrom'])){
+            $date=$this->db->mysql()?"JSON_UNQUOTE(JSON_EXTRACT(payload,'$.createdAt'))":"JSON_EXTRACT(payload,'$.createdAt')";
+            $oldest=$this->db->one("SELECT MIN($date) AS first_date FROM recent_orders WHERE company_id=? AND provider='shopify'",[$companyId]);
+            $from=min(time()-180-self::WEEK,strtotime($oldest['first_date']??'')?:time());
+            $state=['connectionVersion'=>$record['version'],'salesFrom'=>$from,'lastThrough'=>$from+300];
+        }
         $page=(int)($state['page']??0);
         $cursor=$state['cursor']??null;
         if($this->type==='orders'){

@@ -5,7 +5,7 @@ namespace Omnigo;
 /** Reads completed local order snapshots, without API calls or customer details. */
 final class MarketplaceSalesSummary
 {
-    public const PROVIDERS=['Koçtaş'=>'koctas','n11'=>'n11','Pazarama'=>'pazarama','idefix'=>'idefix','Hepsiburada'=>'hepsiburada','PTT AVM'=>'pttavm','Trendyol'=>'trendyol'];
+    public const PROVIDERS=['Koçtaş'=>'koctas','n11'=>'n11','Pazarama'=>'pazarama','idefix'=>'idefix','Hepsiburada'=>'hepsiburada','PTT AVM'=>'pttavm','Trendyol'=>'trendyol','Shopify'=>'shopify'];
     public function __construct(private Database $db,private ?UndeliveredSalesReader $projection=null){}
     public function dashboard(int $company,array $channels,string $month,?\DateTimeImmutable $clock=null,?array $range=null,bool $includePeriodMetrics=false,bool $customerView=false): array
     {
@@ -22,7 +22,8 @@ final class MarketplaceSalesSummary
                 $provider=self::PROVIDERS[$channel['name']]??null;$base=['channel'=>$channel['name'],'available'=>false,'message'=>'Günlük satış aktarımı bekleniyor.'];
                 if(!$provider){$items[]=$base;continue;}
                 $row=$this->db->one('SELECT payload FROM records WHERE company_id=? AND kind=?',[$company,'sync_'.$provider]);$state=$row?json_decode($row['payload'],true,64,JSON_THROW_ON_ERROR):[];
-                if($provider==='hepsiburada')$state=HepsiburadaSalesOrders::reportingState($state);
+                if($provider==='shopify')$state=ShopifySales::state($this->db,$company);
+            if($provider==='hepsiburada')$state=HepsiburadaSalesOrders::reportingState($state);
                 if(empty($state['watermark'])||empty($state['startDate'])||($provider==='idefix'&&empty($state['ordersPublished']))){$items[]=$base;continue;}
                 $from=(new \DateTimeImmutable($state['startDate']))->setTimezone($zone);
                 $watermark=(new \DateTimeImmutable($state['watermark']))->setTimezone($zone);
@@ -37,6 +38,7 @@ final class MarketplaceSalesSummary
                 $date=$this->db->mysql()?"SUBSTRING(JSON_UNQUOTE(JSON_EXTRACT(payload,'$.createdAt')),1,10)":"SUBSTR(JSON_EXTRACT(payload,'$.createdAt'),1,10)";
                 $rows=$provider==='hepsiburada'?(new HepsiburadaSalesOrders($this->db))->rows($company):$this->db->run("SELECT payload FROM records WHERE company_id=? AND kind=? AND (($date BETWEEN ? AND ?) OR ($date BETWEEN ? AND ?))",[$company,'order_'.$provider,$historyStart->modify('-1 day')->format('Y-m-d'),$clock->modify('+1 day')->format('Y-m-d'),$monthStart->modify('-1 day')->format('Y-m-d'),$monthEnd->modify('+1 day')->format('Y-m-d')]);
                 if(in_array($provider,['pttavm','trendyol'],true))$rows=$this->db->run("SELECT payload FROM recent_orders WHERE company_id=? AND provider=? AND (($date BETWEEN ? AND ?) OR ($date BETWEEN ? AND ?))",[$company,$provider,$historyStart->modify('-1 day')->format('Y-m-d'),$clock->modify('+1 day')->format('Y-m-d'),$monthStart->modify('-1 day')->format('Y-m-d'),$monthEnd->modify('+1 day')->format('Y-m-d')]);
+                if($provider==='shopify')$rows=ShopifySales::rows($this->db,$company,min($historyStart,$monthStart)->modify('-1 day')->format('Y-m-d'),$clock->modify('+1 day')->format('Y-m-d'));
                 $orders=[];
                 foreach(($this->projection??=new UndeliveredSalesReader($this->db))->orders($company,$provider,$rows) as $entry){
                     $order=$entry['order'];if(($order['orders']??0)<=0)continue;
@@ -83,7 +85,7 @@ final class MarketplaceSalesSummary
         foreach($summary['channels'] as $item)if($item['channel']===$channel&&!empty($item['periods']['month']['available'])){
             $value=$item['periods']['month'];
             $verified=($item['refundsVerified']??false)===true;
-            return ['channel'=>$channel,'month'=>$month,...array_intersect_key($value,SalesCalendar::ZERO),'integration'=>self::PROVIDERS[$channel],'refundsVerified'=>$verified,'source'=>$channel==='Trendyol'?'Trendyol sipariş aktarımı':($channel==='PTT AVM'?'PTT AVM sipariş aktarımı · İndirimler, iptaller ve sipariş durumuyla doğrulanan iadeler düşülür.':($verified?'idefix sipariş ve onaylı iade aktarımı':'idefix sipariş aktarımı · İptaller düşülür; iadeler henüz aktarılmadı.')),'updated'=>$item['asOf']];
+            return ['channel'=>$channel,'month'=>$month,...array_intersect_key($value,SalesCalendar::ZERO),'integration'=>self::PROVIDERS[$channel],'refundsVerified'=>$verified,'source'=>in_array($channel,['Shopify','Trendyol'],true)?$channel.' sipariş aktarımı':($channel==='PTT AVM'?'PTT AVM sipariş aktarımı · İndirimler, iptaller ve sipariş durumuyla doğrulanan iadeler düşülür.':($verified?'idefix sipariş ve onaylı iade aktarımı':'idefix sipariş aktarımı · İptaller düşülür; iadeler henüz aktarılmadı.')),'updated'=>$item['asOf']];
         }
         return null;
     }

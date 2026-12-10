@@ -38,7 +38,7 @@ final class ShopifyRead
     {
         $fields='pageInfo{hasNextPage endCursor} nodes{id sku title quantity}';
         $data=($this->graphql)('query($after:String,$filter:String!){orders(first:10,after:$after,query:$filter,sortKey:UPDATED_AT){
-            pageInfo{hasNextPage endCursor} nodes{id name createdAt cancelledAt displayFulfillmentStatus currentTotalPriceSet{shopMoney{amount currencyCode}}
+            pageInfo{hasNextPage endCursor} nodes{id name test totalReceivedSet{shopMoney{amount currencyCode}} totalRefundedSet{shopMoney{amount currencyCode}} createdAt cancelledAt displayFulfillmentStatus currentTotalPriceSet{shopMoney{amount currencyCode}}
             lineItems(first:50){'.$fields.'}}}}',['after'=>$cursor,'filter'=>"updated_at:>='$start' AND updated_at:<='$end'"]);
         $orders=$data['orders'];
         foreach($orders['nodes'] as &$row){

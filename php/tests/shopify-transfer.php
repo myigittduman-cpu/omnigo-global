@@ -52,10 +52,30 @@ try{
     $orders=$db->all("SELECT payload FROM recent_orders WHERE provider='shopify'");
     check(json_decode($orders[0]['payload'],true)['orderNumbers']===['#1001'],'Order display number');
     check(count($orders)===1 && count(json_decode($orders[0]['payload'],true)['products'])===2,'Order pagination/replay');
+    $sample=['id'=>'sale','createdAt'=>gmdate('c',time()-3600),'cancelledAt'=>null,'displayFulfillmentStatus'=>'FULFILLED','lineItems'=>['nodes'=>[]],
+        'totalReceivedSet'=>['shopMoney'=>['amount'=>'1750.00','currencyCode'=>'TRY']],
+        'totalRefundedSet'=>['shopMoney'=>['amount'=>'100.00','currencyCode'=>'TRY']]];
+    foreach(['paid'=>false,'sandbox'=>true,'unknown'=>null,'cancelled'=>false] as $id=>$test){
+        $input=array_replace($sample,['id'=>$id,'test'=>$test,'cancelledAt'=>$id==='cancelled'?gmdate('c'):null]);
+        $mapped=\Omnigo\DirectMarketplacePages::orders('shopify',['nodes'=>[$input],'pageInfo'=>$end],0)['items'][0];
+        $db->run("INSERT INTO recent_orders(company_id,provider,external_id,payload,updated) VALUES(4,'shopify',?,?,?)",[$id,json_encode($mapped,JSON_THROW_ON_ERROR),gmdate('c')]);
+    }
+    $sales=iterator_to_array(\Omnigo\ShopifySales::rows($db,4,'2000-01-01','2100-01-01'));
+    $sales=array_column(array_map(fn($row)=>json_decode($row['payload'],true),$sales),null,'externalId');
+    check(count($sales)===2 && $sales['paid']['grossCents']===175000 && $sales['paid']['returnCents']===10000,'Real receipts and refunds');
+    check($sales['cancelled']['cancelCents']===175000 && $sales['cancelled']['returnCents']===0,'Cancelled receipt deducted once');
+    $dashboard=(new \Omnigo\MarketplaceSalesSummary($db))->dashboard(4,[['name'=>'Shopify']],gmdate('Y-m'),new DateTimeImmutable('+1 hour'));
+    $month=$dashboard['channels'][0]['periods']['month'];
+    check($month['orders']===2 && $month['salesTurnoverCents']===175000 && $month['amountCents']===165000,'Paid sale counted once; test and cancelled receipts excluded from sales');
     $links=$db->all("SELECT * FROM inventory_listings WHERE provider='Shopify'");
     check(count($links)===1 && $links[0]['product_key']===$card && (int)$links[0]['source_quantity']===3
         && json_decode($links[0]['evidence'],true)['offerPriceCents']===2581,'Variant quantity/price');
     check(count($db->all('SELECT product_key FROM inventory_products'))===1,'Unexpected card');
     check(count((new MarketplaceCatalogChanges($db))->feed(4,'Shopify')['open'])===2,'Missing quarantine');
+    $db->run("INSERT INTO application_preferences(preference_key,preference_value,version,updated) VALUES(?,?,1,?)",
+        ['shopify_card:4:'.hash('sha256','manual'),json_encode(['target'=>$card,'cardSku'=>'AAA','sku'=>'Different','barcode'=>'']),time()]);
+    check(\Omnigo\ShopifyCardMatch::existing($db,4,'Different','',null,'manual')===$card,'Confirmed different SKU');
+    try{\Omnigo\ShopifyCardMatch::existing($db,4,'Changed','',null,'manual');throw new RuntimeException('Changed identity accepted');}
+    catch(\Omnigo\CatalogIdentityConflict){}
     echo "Shopify: orders, pagination, replay, stock, price, review and pilot scope OK.\n";
 }finally{unlink($key);}
