@@ -7,6 +7,7 @@ const brands={
  'PTT AVM':{file:'pttavm-official-09118.svg',shape:'wide'},
  'Pazarama':{file:'pazarama-wordmark-20261031.jpg',shape:'wide'},
  'Koçtaş':{file:'koctas-classic-20261031.svg',shape:'wide'},
+ 'Shopify':{file:'shopify-primary.svg',shape:'wide'},
  'Teknosa':{file:'teknosa-080.jpg',shape:'wide'},
  'Trendyol':{file:'trendyol-provided-09144.webp',shape:'square',framing:'trendyol-app'},
  'Amazon Türkiye':{file:'amazon-tr-mark.png',shape:'wide'},
