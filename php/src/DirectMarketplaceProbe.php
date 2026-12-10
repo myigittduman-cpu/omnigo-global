@@ -10,6 +10,7 @@ final class DirectMarketplaceProbe
     public function verify(string $provider,array $credentials): void
     {
         $valid=match($provider){
+            'shopify'=>(new DirectMarketplaceReadClient())->shopify($credentials,time()+25)->verify(),
             'amazontr'=>$this->amazonTurkey($credentials),
             'ciceksepeti'=>$this->ciceksepeti($credentials),
             'mediamarkt'=>$this->mediaMarkt($credentials),

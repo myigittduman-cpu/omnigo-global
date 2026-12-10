@@ -106,6 +106,10 @@ final class InventoryCatalog
                     throw new CatalogIdentityConflict($provider.' ilanının doğrulanmış kart bilgileri değişti.');
                 $bound=$old['product_key'];
             }
+            if($provider==='Shopify'){
+                $bound=ShopifyCardMatch::existing($this->db,$company,$sku,$sourceBarcode,$old['product_key']??null);
+                $resolved=true;
+            }
             if($bound!==null)$aligned=$bound;
             if($resolved&&$provider==='idefix'){
                 $aligned=$identity->alignedIdefixOffer($source,$sku,(string)($listing['model']??''),$sourceBarcode)??$aligned;

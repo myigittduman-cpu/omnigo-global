@@ -3,6 +3,7 @@ import {html,t} from './i18n.js';
 import {esc} from './ui.js';
 
 const instructions={
+ shopify:'Shopify mağazanızda kurulu, kendi kuruluşunuza ait uygulamanın bilgilerini ve aktarılacak stok konumunu girin.',
  teknosa:'Teknosa satıcı panelindeki mağaza numarasını ve Profil bölümündeki API anahtarını girin.',
  amazontr:'Amazon Selling Partner API uygulamasının LWA bilgilerini ve Türkiye satıcı hesabıyla yetkilendirilmiş yenileme belirtecini girin.',
  ciceksepeti:'Satıcı panelindeki Entegrasyon Bilgilerim bölümünü kullanın. Test ve canlı ortamın API anahtarları ayrıdır.',

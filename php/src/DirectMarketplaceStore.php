@@ -17,6 +17,7 @@ final class DirectMarketplaceStore
 
     private function key(int $company,string $provider): string
     {
+        if($provider==='shopify' && !ShopifyStoreScope::available($this->db,$company))Http::fail(404,'Mağaza bulunamadı.');
         if($provider==='teknosa' && (new UpcomingPayoutStore($this->db))->fiesta()!==$company)Http::fail(404,'Pazaryeri bulunamadı.');
         if(!DirectMarketplaceConnections::definition($provider))throw new \InvalidArgumentException('Pazaryeri geçersiz.');
         return 'direct_marketplace:'.$company.':'.$provider;
@@ -57,6 +58,7 @@ final class DirectMarketplaceStore
                 'delete'=>['removed'=>true],
                 default=>[...$prior,...$fields],
             };
+            if($provider==='shopify' && isset($fields['shopDomain']))ShopifyStoreScope::bind($this->db,$company,$fields['shopDomain']);
             $payload=$this->cipher->seal($company,$key,$fields);
             $version=$expected+1;
             if(!empty($previous['stored'])){

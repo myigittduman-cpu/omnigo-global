@@ -24,6 +24,13 @@ final class DirectMarketplaceConnections
         ]],
     ];
 
+    public const SHOPIFY = ['name'=>'Shopify','fields'=>[
+        ['shopDomain','Kalıcı mağaza adresi (*.myshopify.com)','text',100],
+        ['clientId','Uygulama Client ID','text',128],
+        ['clientSecret','Uygulama Client secret','password',512],
+        ['locationId','Shopify stok konumu ID','text',20],
+    ]];
+
     public const TEKNOSA = ['name'=>'Teknosa','fields'=>[
         ['shopId','Mağaza ID (Shop ID)','text',18],
         ['apiKey','API anahtarı','password',4096],
@@ -31,12 +38,13 @@ final class DirectMarketplaceConnections
 
     public static function definition(string $provider): ?array
     {
+        if($provider==='shopify')return self::SHOPIFY;
         return $provider==='teknosa' ? self::TEKNOSA : (self::PROVIDERS[$provider]??null);
     }
 
     private DirectMarketplaceStore $store;
 
-    public function __construct(private Database $db,?DirectMarketplaceStore $store=null)
+    public function __construct(private Database $db,?DirectMarketplaceStore $store=null,private ?DirectMarketplaceReadClient $readClient=null)
     {
         $this->store=$store??new DirectMarketplaceStore($db);
     }
@@ -46,6 +54,7 @@ final class DirectMarketplaceConnections
         $items=[];
         $providers=self::PROVIDERS;
         if((new UpcomingPayoutStore($this->db))->fiesta()===$company)$providers['teknosa']=self::TEKNOSA;
+        if(ShopifyStoreScope::available($this->db,$company))$providers['shopify']=self::SHOPIFY;
         foreach($providers as $provider=>$definition){
             $items[]=['provider'=>$provider,...$definition,...$this->status($company,$provider)];
         }
@@ -113,6 +122,17 @@ final class DirectMarketplaceConnections
 
     private function credentialsForSave(int $company,string $provider,array $input,int $expected):array
     {
+        if($provider==='shopify'){
+            $this->store->version($company,$provider);
+            $fields=self::validate($provider,$input);
+            try{
+                $verified=($this->readClient??new DirectMarketplaceReadClient())->shopify($fields,time()+25)->verify();
+            }catch(SyncFailure){
+                Http::fail(422,'Shopify mağaza erişimi doğrulanamadı. Uygulama kurulumu ve okuma izinlerini kontrol edin.');
+            }
+            if(!$verified)Http::fail(422,'Shopify stok konumu doğrulanamadı.');
+            return $fields;
+        }
         if($provider!=='amazontr')return self::validate($provider,$input);
 
         $record=$this->store->read($company,$provider);
@@ -169,6 +189,12 @@ final class DirectMarketplaceConnections
             }
             if(!is_string($value)||!preg_match('/^[\x21-\x7e]{1,'.$max.'}$/D',trim($value)))Http::fail(400,$label.' alanını kontrol edin.');
             $fields[$name]=trim($value);
+        }
+        if($provider==='shopify'){
+            $fields['shopDomain']=strtolower($fields['shopDomain']);
+            if(!preg_match('/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.myshopify\.com$/D',$fields['shopDomain'])
+                ||!preg_match('/^[1-9][0-9]{0,19}$/D',$fields['locationId']))
+                Http::fail(400,'Shopify mağaza adresini ve stok konumu numarasını kontrol edin.');
         }
         foreach(['shopId','sellerId'] as $id){
             if($provider!=='amazontr'&&isset($fields[$id])&&!preg_match('/^[1-9][0-9]*$/D',$fields[$id]))Http::fail(400,'Satıcı veya mağaza numarasını kontrol edin.');

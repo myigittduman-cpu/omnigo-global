@@ -6,6 +6,17 @@ final class DirectMarketplacePages
 {
     public static function orders(string $provider,array $data,int $page): array
     {
+        if($provider==='shopify'){
+            $items=[];
+            foreach(self::rows($data['nodes']??null) as $row){
+                $lines=[];
+                foreach($row['lineItems']['nodes'] as $line)$lines[]=self::line($line['id'],$line['sku'],$line['title'],$line['quantity']);
+                $money=$row['currentTotalPriceSet']['shopMoney']??[];
+                $items[]=self::order($row['id'],$row['createdAt'],$row['cancelledAt']?'CANCELLED':$row['displayFulfillmentStatus'],
+                    $lines,self::money($money['amount']??null,$money['currencyCode']??null));
+            }
+            return ['items'=>$items,'next'=>ShopifyRead::next($data)];
+        }
         $items=self::rows(match($provider){
             'amazontr'=>$data['orders']??null,
             'ciceksepeti'=>$data['supplierOrderListWithBranch']??null,
@@ -27,6 +38,17 @@ final class DirectMarketplacePages
 
     public static function catalog(string $provider,array $data,int $page): array
     {
+        if($provider==='shopify'){
+            $items=[];
+            foreach(self::rows($data['nodes']??null) as $row){
+                $qty=$row['inventoryItem']['inventoryLevel']['quantities'][0]['quantity']??null;
+                $items[]=['id'=>self::identity($row['id']),'title'=>self::identity($row['displayName'],500),
+                    'sku'=>$row['sku']??'','barcode'=>$row['barcode']??'','quantity'=>is_int($qty)&&$qty>=0?$qty:null,
+                    'offerPriceCents'=>self::money($row['price'],$data['currency']),'saleActive'=>null];
+            }
+            $next=ShopifyRead::next($data);
+            return ['items'=>$items,'next'=>$next!==null,'cursor'=>$next,'totalPages'=>null];
+        }
         [$key,$total]=match($provider){
             'amazontr'=>['items','numberOfResults'],
             'ciceksepeti'=>['products','totalCount'],
