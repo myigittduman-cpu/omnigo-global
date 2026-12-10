@@ -70,7 +70,7 @@ final class MarketplaceServiceHealth
         $fresh=$now-$checked<=2*UpcomingPayoutAdapter::REFRESH_INTERVAL;
         return ['status'=>$fresh?'probe':'stale','lastSuccessAt'=>gmdate(DATE_ATOM,$checked),'nextRunAt'=>null,
             'attempts'=>0,'count'=>count($published['days']??[]),
-            'message'=>'Satıcı panelindeki tahmini ödeme tarihleri ve tutarları okunuyor. Banka tahsilatı ayrıca doğrulanır.'];
+            'message'=>!empty($published['carryForward'])?'Panelde sonraki döneme devreden bakiye var. Bu tutar beklenen ödemeye eklenmez.':'Satıcı panelindeki tahmini ödeme tarihleri ve tutarları okunuyor. Banka tahsilatı ayrıca doğrulanır.'];
     }
 
     private function requests(int $company,string $provider,array $sync,array $jobs,bool $configured,bool $active):array

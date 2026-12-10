@@ -36,7 +36,7 @@ function reader(provider,selectors,main=null,ids={}) {
 test('PTT AVM yalnız tam ödeme listesindeki tarih ve TL tutarını döndürür',async()=>{
   const cards=[
     node('Tahmini Hesaplandı\n₺216.875,49\nÖdeme Günü:\n19 Kasım 2026'),
-    node('Tahmini Hesaplandı\n₺64.814,97\nÖdeme Günü:\n26 Kasım 2026'),
+    node('Sonraki döneme devredecek\n-₺3.808,80\nÖdeme Günü:\n26 Kasım 2026'),
   ];
   const main=node('Toplam 2 ödemenizden 2 tanesini görüntülüyorsunuz.',{
     '[class*="_payoff-item_"]':cards,
@@ -44,7 +44,7 @@ test('PTT AVM yalnız tam ödeme listesindeki tarih ve TL tutarını döndürür
   const context=reader('pttavm',{'button p':[node('Vizyona')],h3:[node('Hakediş Ödemeleri')]},main);
   const result=await context.omnigoReadPayouts('pttavm','Vizyona');
   assert.equal(result.ok,true);
-  assert.deepEqual(plain(result.rows),[{date:'2026-11-19',amountCents:21687549},{date:'2026-11-26',amountCents:6481497}]);
+  assert.deepEqual(plain(result.rows),[{date:'2026-11-19',amountCents:21687549},{date:'2026-11-26',amountCents:-380880}]);
   assert.equal((await context.omnigoReadPayouts('koctas','Vizyona')).ok,false);
 });
 

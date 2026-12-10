@@ -47,9 +47,11 @@
     return cards.map(card=> {
       const lines=card.innerText.split('\n').map(clean).filter(Boolean);
       const label=lines.indexOf('Ödeme Günü:');
-      const amounts=lines.filter(line=>line.startsWith('₺'));
+      const amounts=lines.filter(line=>/^[-−]?₺/u.test(line));
       if (label<0 || amounts.length!==1) abort('PTT AVM ödeme kartı okunamadı.');
-      return {date:day(lines[label+1]),amountCents:Math.max(0,cents(amounts[0]))};
+      const amount=cents(amounts[0].replace(/^([-−])₺/u,'₺$1'));
+      if(amount<0 && !lines.includes('Sonraki döneme devredecek')) abort('PTT AVM negatif tutarın devreden bakiye olduğunu doğrulayamadı.');
+      return {date:day(lines[label+1]),amountCents:amount};
     });
   }
 

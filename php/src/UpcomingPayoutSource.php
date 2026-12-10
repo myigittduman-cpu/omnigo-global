@@ -50,18 +50,22 @@ final class UpcomingPayoutSource
         $from = $day->format('Y-m-d');
         $through = $day->modify('+180 days')->format('Y-m-d');
         $days = [];
+        $carry = [];
         foreach ($rows as $row) {
             if (!$row instanceof \stdClass) Http::fail(400,'Hakediş satırı geçersiz.');
             $date = Validation::date($row->date ?? null);
-            $cents = Validation::integer($row->amountCents ?? null);
-            if ($date < $from || $date > $through || isset($days[$date])) {
+            $amount = $row->amountCents ?? null;
+            $debit = $provider === 'pttavm' && is_int($amount) && $amount < 0;
+            $cents = Validation::integer($debit ? -$amount : $amount);
+            if ($date < $from || $date > $through || isset($days[$date]) || isset($carry[$date])) {
                 Http::fail(422,'Ödeme tarihi veya yinelenen satır kontrolü başarısız.');
             }
-            $days[$date] = $cents;
+            if ($debit) $carry[$date] = -$cents;
+            else $days[$date] = $cents;
         }
         ksort($days);
 
-        return TransactionRetry::run($this->db,function () use ($company,$provider,$identity,$connection,$days,$observedAt): array {
+        return TransactionRetry::run($this->db,function () use ($company,$provider,$identity,$connection,$days,$carry,$observedAt): array {
             $this->db->one('SELECT id FROM companies WHERE id=?'.$this->db->lock(),[$company]);
             $expected = $this->configured($company)[$provider] ?? null;
             if ($expected === null || !hash_equals($expected['identity'],$identity)) Http::fail(403,'Satıcı hesabı doğrulanamadı.');
@@ -74,7 +78,7 @@ final class UpcomingPayoutSource
                 return ['accepted'=>false,'count'=>count(array_filter($previous['days'] ?? []))];
             }
             $finance->writeState($company,$key,[
-                'published'=>['connection'=>$connection,'checkedAt'=>min(time(),$observedAt),'days'=>$days],
+                'published'=>['connection'=>$connection,'checkedAt'=>min(time(),$observedAt),'days'=>$days,'carryForward'=>$carry],
             ],$before);
             return ['accepted'=>true,'count'=>count(array_filter($days))];
         });

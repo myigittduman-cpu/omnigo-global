@@ -73,7 +73,7 @@ final class ConnectionHealth
             $catalogJobs=IntegrationImportSchema::tableAvailable($this->db,'inventory_catalog_jobs','company_id')
                 ?array_column($this->db->all('SELECT provider,last_success,error,attempts FROM inventory_catalog_jobs WHERE company_id=?',[$id]),null,'provider'):[];
             $catalogProgress=IntegrationImportSchema::tableAvailable($this->db,'inventory_catalog_progress','company_id')
-                ?array_column($this->db->all('SELECT provider,state,pages_done,total_pages FROM inventory_catalog_progress WHERE company_id=?',[$id]),null,'provider'):[];
+                ?array_column($this->db->all('SELECT provider,state,pages_done,total_pages,items_done FROM inventory_catalog_progress WHERE company_id=?',[$id]),null,'provider'):[];
             foreach($this->db->all("SELECT kind,payload FROM records WHERE company_id=? AND kind LIKE 'catalog_fault_%'",[$id]) as $fault){
                 $provider=substr($fault['kind'],strlen('catalog_fault_'));
                 if(!isset($catalogJobs[$provider]))continue;
@@ -171,6 +171,7 @@ final class ConnectionHealth
                     $reconciliation['shipmentDetails']=(new ReconciliationShipmentDetails($this->db,$cipher))->read($id,$s);
                 }
                 $items[]=['companyId'=>$id,'companyName'=>$company['name'],'channel'=>$market['name'],'storeName'=>$market['storeName']??'','active'=>$active,'status'=>$status,'message'=>$message,'lastSuccessAt'=>$last,'coverageFrom'=>in_array($key,['koctas','n11','pazarama','idefix','hepsiburada','pttavm','trendyol'],true)?($s['startDate']??null):null,'nextRunAt'=>($j['state']??null)==='pending'?gmdate(DATE_ATOM,(int)$j['next_run']):null,'queueState'=>$j['state']??null,'attempts'=>(int)($j['attempts']??0),'salesPublished'=>$salesPublished,'reconciliation'=>$reconciliation,
+                    'catalogEmpty'=>$key==='koctas' && ($catalog['state']??null)==='complete' && (int)$catalog['items_done']===0,
                     'catalogRead'=>array_intersect_key($catalogJobs[$key]??[],array_flip(['last_success','error','attempts'])),
                     'transfers'=>$transfers,
                     'updateOperations'=>$operations[$key]??[],

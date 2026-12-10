@@ -34,7 +34,7 @@ final class InventoryCatalogClient
                 $url='https://merchantapi.idefix.com/pim/pool/'.rawurlencode($config['vendorId']).'/list?'.http_build_query(['page'=>$page+1,'limit'=>100]);
                 $headers[]='X-API-KEY: '.base64_encode($config['apiKey'].':'.$config['apiSecret']); break;
             case 'koctas':
-                $url='https://koctas.mirakl.net/api/offers?'.http_build_query(['offset'=>$page*100,'max'=>100]);
+                $url='https://koctas.mirakl.net/api/offers?'.http_build_query(['shop_id'=>StockGatewayReceipt::seller($config['shopId']??null),'offset'=>$page*100,'max'=>100]);
                 $headers[]='Authorization: '.$config['apiKey']; break;
             default: throw new SyncFailure(422);
         }

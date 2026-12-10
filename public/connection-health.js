@@ -73,6 +73,9 @@ function healthChart(items,checkedAt){
      const parts=Object.entries({stock:'Stok',price:'Fiyat'}).map(([operation,label])=>label+' '+(outcomes[item.updateOperations[operation]]||outcomes.unverified));
      hint=parts.join(' · ');
      if(failed)symbol=hint;
+     if(!Object.keys(item.updateOperations).length && item.catalogEmpty && !item.catalogRead?.error && readAge(item.catalogRead?.last_success,checkedAt)<healthyWindow){
+      symbol='Güncellenecek ilan yok';hint='Son tamamlanan Koçtaş katalog sorgusunda bu mağazaya ait ilan bulunamadı.';
+     }
      if(item.writeApprovalPending){symbol='Gönderim onayı bekleniyor';hint=symbol+' · '+hint;}
     }
    }
