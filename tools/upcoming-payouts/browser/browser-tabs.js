@@ -55,7 +55,9 @@ export async function openSite(id) {
 }
 
 export async function readSeller(id, identity) {
-  const selected=await getTab(id);
+  const selected=id==='koctas' ? await find(id) : await getTab(id);
+  if (id==='koctas' && (!selected || sitePage(selected.url)!==locations.koctas))
+    throw new Error('Hakedişleri okumak için Koçtaş satırındaki Aç düğmesine tıklayın.');
   let tab=await ready(selected.id);
   if (needsLogin(id,tab.url)) throw new Error('Satıcı panelinde oturum açın.');
   if (sitePage(tab.url)!==locations[id]) await chrome.tabs.update(tab.id,{url:locations[id]});
