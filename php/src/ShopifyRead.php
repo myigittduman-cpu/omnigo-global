@@ -56,6 +56,18 @@ final class ShopifyRead
         return $orders;
     }
 
+    public function finance(?string $cursor,string $start,string $end):array
+    {
+        $data=($this->graphql)('query($after:String,$filter:String!){
+            orders(first:5,after:$after,query:$filter,sortKey:UPDATED_AT){
+                pageInfo{hasNextPage endCursor}
+                nodes{id test transactions(first:100){id kind status test processedAt amountSet{shopMoney{amount currencyCode}}}}
+            }
+        }',['after'=>$cursor,'filter'=>"updated_at:>='$start' AND updated_at:<='$end'"]);
+        if(!is_array($data['orders']??null))throw new SyncFailure(502);
+        return $data['orders'];
+    }
+
     private const LINE_FIELDS='pageInfo{hasNextPage endCursor}
         nodes{id quantity returnReason returnReasonNote customerNote
             ... on ReturnLineItem {fulfillmentLineItem{lineItem{sku title}}}}';

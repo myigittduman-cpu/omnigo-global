@@ -159,6 +159,10 @@ final class DirectMarketplaceHealth
             $payouts['message']=$payouts['error']??($transfer['provider']==='amazontr'
                 ?'Amazon Türkiye finans hareketleri okunur. Banka tahsilatı ayrıca doğrulanır.'
                 :DirectMarketplaceTransfers::LABELS[$transfer['provider']].' finans dönemleri okunur. Banka tahsilatı ayrıca doğrulanır.');
+            if($transfer['provider']==='shopify'){
+                if($payouts['status']==='ready')$payouts['status']='probe';
+                $payouts['message']=$payouts['error']??'Başarılı tahsilatlar ve iadeler otomatik okunur. Test işlemleri hariçtir. Banka ödemesi ayrıca doğrulanmalıdır.';
+            }
         }
         if($transfer['provider']==='amazontr'&&($stages['amazonPayments']['status']??null)==='ready'
             &&SyncFreshness::age($stages['amazonPayments']['lastSuccessAt']??null,time())<=43200){

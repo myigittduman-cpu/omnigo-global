@@ -64,5 +64,13 @@ foreach([false,true] as $allowed){
         verifyRead($items[2]['skus']===[]&&$items[3]['status']==='DECLINED');
     }
 }
+$payment=['id'=>'p','kind'=>'SALE','status'=>'SUCCESS','test'=>false,'processedAt'=>'2026-12-10T22:00:00Z',
+    'amountSet'=>['shopMoney'=>['amount'=>'185.25','currencyCode'=>'TRY']]];
+$finance=DirectMarketplaceFinance::page('shopify',['pageInfo'=>$end,'nodes'=>[
+    ['id'=>'one','test'=>false,'transactions'=>[$payment,['id'=>'r','kind'=>'REFUND']+$payment,
+        ['test'=>true]+$payment,['kind'=>'AUTHORIZATION']+$payment,['status'=>'FAILURE']+$payment]],
+    ['id'=>'two','test'=>true,'transactions'=>[$payment]],
+]],[]);
+verifyRead(array_column($finance['items'],'netCents')===[18525,-18525]&&$finance['items'][0]['transactionDate']==='2026-12-11');
 echo "Fiesta service reads OK\n";
 

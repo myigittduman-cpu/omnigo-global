@@ -53,6 +53,7 @@ final class DirectMarketplaceReadClient
     public function service(string $provider,string $type,array $config,int $from,int $through,int $page,?string $cursor,int $deadline):array
     {
         return match($provider.':'.$type){
+            'shopify:finance'=>$this->shopify($config,$deadline)->finance($cursor,gmdate('c',$from),gmdate('c',$through)),
             'shopify:requests'=>$this->shopify($config,$deadline)->requests($cursor,gmdate('c',$from),gmdate('c',$through)),
             'amazontr:finance'=>$this->amazon('/finances/2024-06-19/transactions',[
                 'marketplaceId'=>self::AMAZON_TURKEY,'postedAfter'=>gmdate('Y-m-d\TH:i:s\Z',$from),

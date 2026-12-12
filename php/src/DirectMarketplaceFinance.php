@@ -6,6 +6,7 @@ final class DirectMarketplaceFinance
 {
     public static function page(string $provider,array $raw,array $config): array
     {
+        if($provider==='shopify')return self::shopify($raw);
         [$rows,$next]=match($provider){
             'amazontr'=>[$raw['payload']['transactions']??null,$raw['payload']['nextToken']??null],
             'teknosa','mediamarkt'=>[$raw['data']??null,$raw['next_page_token']??null],
@@ -24,10 +25,39 @@ final class DirectMarketplaceFinance
         return ['items'=>array_values($items),'next'=>$next,'pageKeys'=>array_keys($items)];
     }
 
+    private static function shopify(array $raw):array
+    {
+        $orders=$raw['nodes']??null;
+        $next=ShopifyRead::next($raw);
+        if(!is_array($orders)||!array_is_list($orders)||(!$orders&&$next!==null))throw new SyncFailure(422);
+        $items=$keys=[];
+        foreach($orders as $order){
+            if(!is_bool($order['test']??null)||empty($order['id']))throw new SyncFailure(422);
+            $keys[]=$order['id'];
+            if($order['test'])continue;
+            $transactions=$order['transactions']??null;
+            if(!is_array($transactions)||!array_is_list($transactions)||count($transactions)>=100)throw new SyncFailure(422);
+            foreach($transactions as $row){
+                if(!is_bool($row['test']??null)||empty($row['status'])||empty($row['kind']))throw new SyncFailure(422);
+                if($row['test']||$row['status']!=='SUCCESS'||!in_array($row['kind'],['SALE','CAPTURE','REFUND'],true))continue;
+                $key=$row['id']??'';
+                $money=$row['amountSet']['shopMoney']??[];
+                $time=strtotime($row['processedAt']??'');
+                if(!is_string($key)||$key===''||isset($items[$key])||!$time||($money['currencyCode']??null)!=='TRY'
+                    ||!preg_match('/^([0-9]{1,10})(?:\.([0-9]{1,2}))?$/D',(string)($money['amount']??''),$parts))throw new SyncFailure(422);
+                $cents=(int)$parts[1]*100+(int)str_pad($parts[2]??'',2,'0');
+                $refund=$row['kind']==='REFUND';
+                $items[$key]=['key'=>$key,'transactionDate'=>gmdate('Y-m-d',$time+10800),'expectedDate'=>null,
+                    'netCents'=>$refund?-$cents:$cents,'state'=>$refund?'refund':'collected'];
+            }
+        }
+        return ['items'=>array_values($items),'next'=>$next,'pageKeys'=>$keys];
+    }
+
     public static function report(Database $db,int $company,array $allowed,string $channel,string $from,string $to):array
     {
         $result=[];
-        foreach(['amazontr','mediamarkt','teknosa'] as $provider){
+        foreach(['amazontr','mediamarkt','teknosa','shopify'] as $provider){
             $name=DirectMarketplaceTransfers::LABELS[$provider];
             if(!in_array($name,$allowed,true)||!in_array($channel,['all',$name],true))continue;
             $state=self::snapshot($db,$company,$provider);
@@ -36,6 +66,8 @@ final class DirectMarketplaceFinance
                 $date=$item['expectedDate']?:$item['transactionDate'];
                 if($date<$from||$date>$to)continue;
                 $status=match($item['state']){
+                    'collected'=>'Shopify tahsilatı',
+                    'refund'=>'Shopify iadesi',
                     'sent'=>'Pazaryeri ödeme bildirdi',
                     'pending'=>'Pazaryeri ödeme bekliyor',
                     'released'=>'Amazon finans hareketi · Serbest bırakıldı',
@@ -92,6 +124,7 @@ final class DirectMarketplaceFinance
 
     private static function snapshot(Database $db,int $company,string $provider,string $type='finance'):array
     {
+        if($provider==='shopify'&&!ShopifyStoreScope::available($db,$company))return [];
         if($provider==='teknosa'&&(new UpcomingPayoutStore($db))->fiesta()!==$company)return [];
         $record=$db->one('SELECT preference_value FROM application_preferences WHERE preference_key=?',[
             DirectMarketplaceSyncAdapter::stateKey($company,$provider,$type),

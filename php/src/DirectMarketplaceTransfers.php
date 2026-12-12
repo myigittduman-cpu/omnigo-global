@@ -25,7 +25,7 @@ final class DirectMarketplaceTransfers
                 'requests'=>'Teknosa İade Talepleri',
                 'finance'=>'Teknosa Finans Dönemleri',
             ],
-            'shopify'=>['requests'=>'Shopify İptal ve İade Durumları'],
+            'shopify'=>['requests'=>'Shopify İptal ve İade Durumları','finance'=>'Shopify Finans Hareketleri'],
             default=>[],
         };
     }
@@ -58,7 +58,7 @@ final class DirectMarketplaceTransfers
     {
         $queue=new SyncQueue($db);
         foreach(['amazontr'=>['requests','amazonReturns','amazonFbaReturns','amazonPayments','finance'],'mediamarkt'=>['finance'],
-            'teknosa'=>['orderQuestions','requests','finance'],'shopify'=>['requests']] as $provider=>$types){
+            'teknosa'=>['orderQuestions','requests','finance'],'shopify'=>['requests','finance']] as $provider=>$types){
             foreach($types as $type){
                 $job=self::serviceJobs($provider)[$type];
                 foreach($db->all('SELECT j.company_id FROM jobs j LEFT JOIN jobs a ON a.company_id=j.company_id AND a.provider=? WHERE j.provider=? AND a.id IS NULL',
