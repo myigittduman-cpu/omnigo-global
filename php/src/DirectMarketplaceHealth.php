@@ -72,6 +72,8 @@ final class DirectMarketplaceHealth
     public static function requestSnapshot(Database $db,int $company,string $provider):array
     {
         if(!isset(DirectMarketplaceTransfers::serviceJobs($provider)['requests']))return [];
+        if($provider==='teknosa'&&(new UpcomingPayoutStore($db))->fiesta()!==$company)return [];
+        if($provider==='shopify'&&!ShopifyStoreScope::available($db,$company))return [];
         $version=(new DirectMarketplaceStore($db))->version($company,$provider);
         if($version===null)return [];
         $snapshots=[];
@@ -107,6 +109,13 @@ final class DirectMarketplaceHealth
         if($transfer['provider']==='amazontr'&&$transfer['configured']){
             $questions=['status'=>'seller_panel','message'=>'Amazon müşteri yazışmaları Seller Central’da izlenir. Mesaj API’si gelen görüşmeleri listelemez.'];
         }
+        if($transfer['provider']==='shopify'&&$transfer['configured']){
+            $questions=['status'=>'seller_panel','message'=>'Müşteri görüşmeleri Shopify Inbox üzerinden izlenir.'];
+        }
+        if($transfer['provider']==='teknosa'&&isset($stages['orderQuestions'])){
+            $questions=$stages['orderQuestions'];
+            $questions['message']=$questions['error']??'Müşteri mesajları okunur. Yanıtlar Teknosa panelinden gönderilir.';
+        }
         if($transfer['provider']==='mediamarkt')$questions=MediaMarktInbox::health($this->db,$company,$this->store);
         if(isset($stages['productQuestions'],$stages['orderQuestions'])){
             $checks=[$stages['productQuestions'],$stages['orderQuestions']];
@@ -116,7 +125,11 @@ final class DirectMarketplaceHealth
             }
         }
         $requests=$stages['requests']??$unchecked;
-        if(isset($stages['requests'])&&$transfer['provider']==='mediamarkt'){
+        if(isset($stages['requests'])&&$transfer['provider']==='shopify'){
+            if($requests['status']==='ready')$requests['status']='probe';
+            $requests['message']=$requests['error']??'Sipariş bazında iptal ve iade durumları okunur. İade kalemleri için read_returns izni gerekir.';
+        }
+        if(isset($stages['requests'])&&in_array($transfer['provider'],['mediamarkt','teknosa'],true)){
             $requests['message']='Bu bağlantı iade taleplerini okur.';
         }
         if(isset($stages['requests'])&&$transfer['provider']==='amazontr'){
@@ -142,7 +155,7 @@ final class DirectMarketplaceHealth
             if($transfer['provider']==='amazontr'&&$payouts['status']==='ready')$payouts['status']='probe';
             $payouts['message']=$payouts['error']??($transfer['provider']==='amazontr'
                 ?'Amazon Türkiye finans hareketleri okunur. Banka tahsilatı ayrıca doğrulanır.'
-                :'MediaMarkt finans dönemleri okunur. Banka tahsilatı ayrıca doğrulanır.');
+                :DirectMarketplaceTransfers::LABELS[$transfer['provider']].' finans dönemleri okunur. Banka tahsilatı ayrıca doğrulanır.');
         }
         if($transfer['provider']==='amazontr'&&($stages['amazonPayments']['status']??null)==='ready'
             &&SyncFreshness::age($stages['amazonPayments']['lastSuccessAt']??null,time())<=43200){

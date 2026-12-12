@@ -4,7 +4,7 @@ namespace Omnigo;
 
 final class ReturnRequestList
 {
-    public const PROVIDERS=['hepsiburada'=>'Hepsiburada','n11'=>'n11','idefix'=>'idefix','pazarama'=>'Pazarama','koctas'=>'Koçtaş','pttavm'=>'PTT AVM','trendyol'=>'Trendyol','ciceksepeti'=>'Çiçeksepeti','mediamarkt'=>'MediaMarkt Türkiye','amazontr'=>'Amazon Türkiye'];
+    public const PROVIDERS=['hepsiburada'=>'Hepsiburada','n11'=>'n11','idefix'=>'idefix','pazarama'=>'Pazarama','koctas'=>'Koçtaş','pttavm'=>'PTT AVM','trendyol'=>'Trendyol','ciceksepeti'=>'Çiçeksepeti','mediamarkt'=>'MediaMarkt Türkiye','amazontr'=>'Amazon Türkiye','teknosa'=>'Teknosa','shopify'=>'Shopify'];
     public function __construct(private Database $db,private ?OrderDetails $details=null,private ?DeliveryCipher $deliveryCipher=null){}
     public function listing(array $user,int $company,array $query,bool $all=false,bool $includeCancellations=false): array
     {

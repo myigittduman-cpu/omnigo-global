@@ -53,16 +53,17 @@ final class DirectMarketplaceReadClient
     public function service(string $provider,string $type,array $config,int $from,int $through,int $page,?string $cursor,int $deadline):array
     {
         return match($provider.':'.$type){
+            'shopify:requests'=>$this->shopify($config,$deadline)->requests($cursor,gmdate('c',$from),gmdate('c',$through)),
             'amazontr:finance'=>$this->amazon('/finances/2024-06-19/transactions',[
                 'marketplaceId'=>self::AMAZON_TURKEY,'postedAfter'=>gmdate('Y-m-d\TH:i:s\Z',$from),
                 'postedBefore'=>gmdate('Y-m-d\TH:i:s\Z',$through),'nextToken'=>$cursor,
             ],$config,$deadline),
-            'mediamarkt:finance'=>$this->mirakl('/api/seller-billing-cycles',[
+            'teknosa:finance','mediamarkt:finance'=>$this->mirakl('/api/seller-billing-cycles',[
                 'start_date'=>gmdate('Y-m-d\TH:i:s\Z',$from),'limit'=>100,'page_token'=>$cursor,
-            ],$config,$deadline),
-            'mediamarkt:questions'=>$this->mirakl('/api/inbox/threads',[
+            ],$config,$deadline,$provider),
+            'teknosa:orderQuestions','mediamarkt:questions'=>$this->mirakl('/api/inbox/threads',[
                 'updated_since'=>gmdate('c',$from),'with_messages'=>'true','limit'=>self::PAGE_SIZE,'page_token'=>$cursor,
-            ],$config,$deadline),
+            ],$config,$deadline,$provider),
             'amazontr:requests'=>$this->amazon('/orders/2026-01-01/orders',[
                 'marketplaceIds'=>self::AMAZON_TURKEY,'lastUpdatedAfter'=>gmdate('c',$from),
                 'lastUpdatedBefore'=>gmdate('c',$through),'maxResultsPerPage'=>self::PAGE_SIZE,
@@ -78,10 +79,10 @@ final class DirectMarketplaceReadClient
                 'cancellationStartDate'=>self::flowerDay($from),'cancellationEndDate'=>self::flowerDay($through),
                 'pageSize'=>self::PAGE_SIZE,'page'=>$page,
             ]),
-            'mediamarkt:requests'=>$this->mirakl('/api/returns',[
+            'teknosa:requests','mediamarkt:requests'=>$this->mirakl('/api/returns',[
                 'return_last_updated_from'=>gmdate('c',$from),'return_last_updated_to'=>gmdate('c',$through),
                 'limit'=>self::PAGE_SIZE,'page_token'=>$cursor,
-            ],$config,$deadline),
+            ],$config,$deadline,$provider),
             default=>throw new SyncFailure(422),
         };
     }

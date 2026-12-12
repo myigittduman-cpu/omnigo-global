@@ -65,8 +65,9 @@ final class UpcomingPayoutReviewStore
         if (!array_key_exists($channel,$connections)) {
             $provider = array_search($channel,CustomerMarketplaces::PROVIDERS,true);
             $connections[$channel] = $provider === false ? null : (new UpcomingPayoutStore($this->db))->connection($company,$provider);
-            if($channel===DirectMarketplaceTransfers::LABELS['mediamarkt']){
-                $version=(new DirectMarketplaceStore($this->db))->version($company,'mediamarkt');
+            $direct=array_search($channel,DirectMarketplaceTransfers::LABELS,true);
+            if(in_array($direct,['mediamarkt','teknosa'],true)){
+                $version=(new DirectMarketplaceStore($this->db))->version($company,$direct);
                 $connections[$channel]=$version===null?null:'direct:'.$version;
             }
         }

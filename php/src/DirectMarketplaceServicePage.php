@@ -7,11 +7,23 @@ final class DirectMarketplaceServicePage
 {
     public static function parse(string $provider,string $type,array $raw,int $page):array
     {
+        if($provider==='teknosa'&&$type==='orderQuestions'){
+            $rows=self::rows($raw,'data');
+            $next=$raw['next_page_token']??null;
+            if($next!==null&&(!$rows||!is_string($next)||trim($next)===''||strlen($next)>8192))throw new SyncFailure(422);
+            $threads=[];
+            foreach($rows as $row){
+                $thread=InboxMapping::thread($row);
+                if($thread)$threads[]=[...$thread,'sourceReadOnly'=>true,'recipients'=>[]];
+            }
+            return ['items'=>$threads,'next'=>$next,'pageKeys'=>array_column($rows,'id')];
+        }
         if($type==='requests'){
+            if($provider==='shopify')return self::shopifyRequests($raw);
             if($provider==='amazontr')return self::amazonCancellations($raw);
             $rows=self::rows($raw,$provider==='ciceksepeti'?'orderItemList':'data');
             $next=$provider==='ciceksepeti'?(count($rows)===DirectMarketplaceReadClient::PAGE_SIZE?$page+1:null):($raw['next_page_token']??null);
-            if($provider==='mediamarkt'&&$next!==null&&(!is_string($next)||$next===''||strlen($next)>8192))throw new SyncFailure(422);
+            if(in_array($provider,['teknosa','mediamarkt'],true)&&$next!==null&&(!$rows||!is_string($next)||$next===''||strlen($next)>8192))throw new SyncFailure(422);
             $items=$provider==='ciceksepeti'?array_map(self::flowerClaim(...),$rows):array_merge(...array_map(self::miraklClaims(...),$rows));
             return ['items'=>$items,'next'=>$next];
         }
@@ -19,6 +31,31 @@ final class DirectMarketplaceServicePage
         if(!is_bool($raw['hasNextPage']??null)||($raw['hasNextPage']&&!$rows))throw new SyncFailure(422);
         $map=$type==='productQuestions'?self::flowerQuestion(...):self::flowerChat(...);
         return ['items'=>array_values(array_filter(array_map($map,$rows))),'next'=>$raw['hasNextPage']?$page+1:null];
+    }
+
+    private static function shopifyRequests(array $raw):array
+    {
+        $orders=self::rows($raw,'nodes');
+        $next=ShopifyRead::next($raw);
+        if($next!==null&&!$orders)throw new SyncFailure(422);
+        $items=[];
+        foreach($orders as $order){
+            if(!is_bool($order['test']??null))throw new SyncFailure(422);
+            if($order['test'])continue;
+            $id=self::identity($order['id']??null);
+            $status=self::identity($order['returnStatus']??null);
+            $base=['orderNumber'=>self::identity($order['name']??null),'lineId'=>null,
+                'updatedAt'=>ReturnRequestMapper::date($order['updatedAt']??null),
+                'amountCents'=>null,'quantity'=>null,'skus'=>[],'product'=>'','reason'=>''];
+            if(!empty($order['cancelledAt'])){
+                $items[]=$base+['id'=>$id.':cancel','kind'=>'cancellation','status'=>'CANCELLED',
+                    'createdAt'=>ReturnRequestMapper::date($order['cancelledAt'])];
+            }
+            if($status!=='NO_RETURN'){
+                $items[]=$base+['id'=>$id.':return','kind'=>'return','status'=>$status,'createdAt'=>null];
+            }
+        }
+        return ['items'=>$items,'next'=>$next,'pageKeys'=>array_column($orders,'id')];
     }
 
     private static function amazonCancellations(array $raw): array

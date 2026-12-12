@@ -7,7 +7,7 @@ final class InboxQuestionFilters
     public const PROVIDERS = [
         'hepsiburada'=>'Hepsiburada', 'koctas'=>'Koçtaş', 'pazarama'=>'Pazarama',
         'n11'=>'n11', 'idefix'=>'idefix', 'trendyol'=>'Trendyol', 'pttavm'=>'PTT AVM','ciceksepeti'=>'Çiçeksepeti',
-        'mediamarkt'=>'MediaMarkt Türkiye',
+        'mediamarkt'=>'MediaMarkt Türkiye','teknosa'=>'Teknosa',
     ];
 
     public static function directSources(Database $db,int $company,?DirectMarketplaceStore $store=null):array

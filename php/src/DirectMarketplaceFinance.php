@@ -8,7 +8,7 @@ final class DirectMarketplaceFinance
     {
         [$rows,$next]=match($provider){
             'amazontr'=>[$raw['payload']['transactions']??null,$raw['payload']['nextToken']??null],
-            'mediamarkt'=>[$raw['data']??null,$raw['next_page_token']??null],
+            'teknosa','mediamarkt'=>[$raw['data']??null,$raw['next_page_token']??null],
             default=>throw new SyncFailure(422),
         };
         if(!is_array($rows)||!array_is_list($rows)||count($rows)>250
@@ -16,7 +16,7 @@ final class DirectMarketplaceFinance
         $items=[];
         foreach($rows as $row){
             if(!is_array($row))throw new SyncFailure(422);
-            if($provider==='mediamarkt'&&isset($row['shop_id'])&&(string)$row['shop_id']!==(string)$config['shopId'])throw new SyncFailure(403);
+            if($provider!=='amazontr'&&isset($row['shop_id'])&&(string)$row['shop_id']!==(string)$config['shopId'])throw new SyncFailure(403);
             $item=$provider==='amazontr'?FinanceMapper::amazonTransaction($row):FinanceMapper::koctas($row);
             if(isset($items[$item['key']]))throw new SyncFailure(422);
             $items[$item['key']]=$item;
@@ -27,7 +27,7 @@ final class DirectMarketplaceFinance
     public static function report(Database $db,int $company,array $allowed,string $channel,string $from,string $to):array
     {
         $result=[];
-        foreach(['amazontr','mediamarkt'] as $provider){
+        foreach(['amazontr','mediamarkt','teknosa'] as $provider){
             $name=DirectMarketplaceTransfers::LABELS[$provider];
             if(!in_array($name,$allowed,true)||!in_array($channel,['all',$name],true))continue;
             $state=self::snapshot($db,$company,$provider);
@@ -61,9 +61,17 @@ final class DirectMarketplaceFinance
 
     public static function upcoming(Database $db,int $company,array $channels,string $today):array
     {
-        $name=DirectMarketplaceTransfers::LABELS['mediamarkt'];
+        return array_merge(
+            self::upcomingCycles($db,$company,$channels,$today,'mediamarkt'),
+            self::upcomingCycles($db,$company,$channels,$today,'teknosa')
+        );
+    }
+
+    private static function upcomingCycles(Database $db,int $company,array $channels,string $today,string $provider):array
+    {
+        $name=DirectMarketplaceTransfers::LABELS[$provider];
         if(!in_array($name,$channels,true))return [];
-        $state=self::snapshot($db,$company,'mediamarkt');
+        $state=self::snapshot($db,$company,$provider);
         $observed=strtotime($state['lastCompletedAt']??'')?:0;
         if($observed<time()-7200)return [];
         $days=[];
@@ -75,7 +83,7 @@ final class DirectMarketplaceFinance
         $items=[];
         foreach($days as $day=>$amount){
             if($amount<=0)continue;
-            $items[]=['id'=>'mediamarkt:'.$day,'channel'=>$name,'date'=>$day,'amountCents'=>$amount,
+            $items[]=['id'=>$provider.':'.$day,'channel'=>$name,'date'=>$day,'amountCents'=>$amount,
                 'verification'=>'estimated','source'=>'marketplace','observedAt'=>$observed,
                 'sourceConnection'=>'direct:'.$state['connectionVersion']];
         }
@@ -84,6 +92,7 @@ final class DirectMarketplaceFinance
 
     private static function snapshot(Database $db,int $company,string $provider,string $type='finance'):array
     {
+        if($provider==='teknosa'&&(new UpcomingPayoutStore($db))->fiesta()!==$company)return [];
         $record=$db->one('SELECT preference_value FROM application_preferences WHERE preference_key=?',[
             DirectMarketplaceSyncAdapter::stateKey($company,$provider,$type),
         ]);

@@ -69,6 +69,14 @@ final class ReturnRequestMapper
                 'Bayi Onay'=>['approved','Satıcı onayladı'],'Bayi Red'=>['rejected','Satıcı reddetti'],
                 'İptal/İknadan Geri Çekildi'=>['cancelled','Talep geri çekildi'],
             ],
+            'shopify'=>[
+                'CANCELLED'=>['cancelled','Sipariş iptal edildi'],
+                'RETURN_REQUESTED'=>['pending','İade talep edildi'],
+                'IN_PROGRESS'=>['pending','İade sürecinde'],
+                'INSPECTION_COMPLETE'=>['pending','İnceleme tamamlandı'],
+                'RETURN_FAILED'=>['unknown','İade başarısız'],
+                'RETURNED'=>['approved','İade edildi'],
+            ],
             'mediamarkt'=>[
                 'WAITING_ACCEPTANCE'=>['pending','Kabul bekleniyor'],'IN_PROGRESS'=>['pending','İade sürecinde'],
                 'RECEIVED'=>['pending','İade teslim alındı'],'REFUSED'=>['rejected','Reddedildi'],
@@ -89,6 +97,7 @@ final class ReturnRequestMapper
             'pazarama'=>['7'=>['pending','İade süreci başlatıldı'],'8'=>['approved','İade onaylandı'],'9'=>['rejected','İade reddedildi'],'10'=>['refunded','İade edildi']],
             'koctas'=>['WAITING_ACCEPTANCE'=>['pending','Kabul bekliyor'],'IN_PROGRESS'=>['pending','İade sürecinde'],'RECEIVED'=>['pending','İade teslim alındı'],'REFUSED'=>['rejected','İade reddedildi'],'CANCELED'=>['cancelled','Talep iptal edildi'],'CLOSED'=>['unknown','İade süreci kapatıldı (ödeme teyidi değildir)']],
         ];
+        if($provider==='teknosa')$provider='mediamarkt';
         return $maps[$provider][$status]??['unknown','Kaynak durumu: '.self::text($status)];
     }
 }

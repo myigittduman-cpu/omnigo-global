@@ -20,6 +20,12 @@ final class DirectMarketplaceTransfers
             'amazontr'=>['requests'=>'Amazon Türkiye İptal Talepleri','amazonReturns'=>'Amazon Türkiye İade Raporu','amazonFbaReturns'=>'Amazon Türkiye Depo İadeleri','amazonPayments'=>'Amazon Türkiye Ödemeleri','finance'=>'Amazon Türkiye Finans Hareketleri'],
             'ciceksepeti'=>['productQuestions'=>'Çiçeksepeti Ürün Soruları','orderQuestions'=>'Çiçeksepeti Sipariş Soruları','requests'=>'Çiçeksepeti İade Talepleri','reconciliation'=>'Çiçeksepeti Sipariş Mutabakatı'],
             'mediamarkt'=>['requests'=>'MediaMarkt Türkiye İade Talepleri','reconciliation'=>'MediaMarkt Türkiye Sipariş Mutabakatı','finance'=>'MediaMarkt Türkiye Finans Dönemleri'],
+            'teknosa'=>[
+                'orderQuestions'=>'Teknosa Müşteri Mesajları',
+                'requests'=>'Teknosa İade Talepleri',
+                'finance'=>'Teknosa Finans Dönemleri',
+            ],
+            'shopify'=>['requests'=>'Shopify İptal ve İade Durumları'],
             default=>[],
         };
     }
@@ -51,7 +57,8 @@ final class DirectMarketplaceTransfers
     public static function scheduleNewReadJobs(Database $db): void
     {
         $queue=new SyncQueue($db);
-        foreach(['amazontr'=>['requests','amazonReturns','amazonFbaReturns','amazonPayments','finance'],'mediamarkt'=>['finance']] as $provider=>$types){
+        foreach(['amazontr'=>['requests','amazonReturns','amazonFbaReturns','amazonPayments','finance'],'mediamarkt'=>['finance'],
+            'teknosa'=>['orderQuestions','requests','finance'],'shopify'=>['requests']] as $provider=>$types){
             foreach($types as $type){
                 $job=self::serviceJobs($provider)[$type];
                 foreach($db->all('SELECT j.company_id FROM jobs j LEFT JOIN jobs a ON a.company_id=j.company_id AND a.provider=? WHERE j.provider=? AND a.id IS NULL',

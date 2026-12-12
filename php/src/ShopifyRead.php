@@ -56,6 +56,18 @@ final class ShopifyRead
         return $orders;
     }
 
+    public function requests(?string $cursor,string $start,string $end):array
+    {
+        $data=($this->graphql)('query($after:String,$filter:String!){
+            orders(first:50,after:$after,query:$filter,sortKey:UPDATED_AT){
+                pageInfo{hasNextPage endCursor}
+                nodes{id name test cancelledAt updatedAt returnStatus}
+            }
+        }',['after'=>$cursor,'filter'=>"updated_at:>='$start' AND updated_at:<='$end'"]);
+        if(!is_array($data['orders']??null))throw new SyncFailure(502);
+        return $data['orders'];
+    }
+
     public static function next(array $connection):?string
     {
         $info=$connection['pageInfo']??[];
