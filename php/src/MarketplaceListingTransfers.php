@@ -43,7 +43,8 @@ final class MarketplaceListingTransfers
                 'closed'=>$offers&&count(array_filter($offers,static fn(array $offer):bool=>$offer['saleActive']===false))===count($offers)];
         }
         $purchase=(new InventoryPurchasePrices($this->db))->forKeys($company,[$card])[$card]??[];
-        return ['product'=>['key'=>$card,'title'=>$product['title'],'sku'=>$product['sku'],...$purchase],
+        return ['broadcastListings'=>(new UpcomingPayoutStore($this->db))->fiesta()===$company,
+            'product'=>['key'=>$card,'title'=>$product['title'],'sku'=>$product['sku'],...$purchase],
             'lines'=>$lines,'latest'=>$this->latest($company,$card,fallbackLines:$plan['lines'])];
     }
 
@@ -86,6 +87,14 @@ final class MarketplaceListingTransfers
             ||($changes===null&&$quantity===null&&$price===null)||($quantity!==null&&(!is_int($quantity)||$quantity<0||$quantity>100000000))
             ||($price!==null&&(!is_int($price)||$price<1||$price>999999999999))||($input['confirmed']??false)!==true){
             throw new \InvalidArgumentException('Stok kartını, güncellenecek değerleri ve gönderim onayını kontrol edin.');
+        }
+        if(($input['broadcastListings']??false)===true){
+            if($changes===null||isset($changes['Shopify'])||(new UpcomingPayoutStore($this->db))->fiesta()!==$company)
+                throw new \InvalidArgumentException('Toplu gönderim mağazasını ve kanallarını kontrol edin.');
+            foreach(['quantity','priceCents'] as $field){
+                $values=array_filter(array_column($changes,$field),static fn(?int $v):bool=>$v!==null);
+                if(count(array_unique($values))>1)throw new \InvalidArgumentException('Toplu gönderimde tek stok ve tek satış fiyatı kullanın.');
+            }
         }
         if(!$this->installed())self::install($this->db);
         return TransactionRetry::run($this->db,function()use($company,$card,$id,$quantity,$price,$changes,$actor,$sharedStock){
@@ -176,7 +185,7 @@ final class MarketplaceListingTransfers
         }
         foreach($channels as $label){
             $state=$unavailable[$label]??'unconnected';
-            if(in_array($label,$providers,true))$state='ineligible';
+            if($state!=='approval_required'&&in_array($label,$providers,true))$state='ineligible';
             if(isset($targets[$label]))$state='waiting';
             $lines[]=['provider'=>$label,'state'=>$state,'details'=>[]];
         }

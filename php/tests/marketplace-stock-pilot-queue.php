@@ -58,8 +58,13 @@ pilotCheck((int)$f->db->one('SELECT COUNT(*) n FROM marketplace_stock_requests')
 $f=new MarketplaceStockPilotFixture();
 $input=$f->inputs['hepsiburada'];
 $f->db->run('DELETE FROM inventory_listings WHERE company_id=2 AND provider=?',['n11']);
-$f->addListing('n11','source-hepsiburada','SKU-32',$input['productKey']);
-pilotRejects(fn()=>$f->submit('hepsiburada'),'Aynı anahtar ve ürün iki kanalda olduğunda belirsiz hedefe gönderim yapılmadı');
+$f->inputs['n11']=$f->addListing('n11','source-hepsiburada','SKU-32',$input['productKey']);
+$listings=new Omnigo\ActiveMarketplaceListings($f->db);
+pilotCheck($listings->writableTarget(2,$input['productKey'],$input['listingKey'])===null,'Unscoped ambiguous targets stay blocked.');
+$hb=$f->submit('hepsiburada');
+$n11=$f->submit('n11');
+pilotCheck($hb['requestId']!==$n11['requestId']&&count($f->db->all('SELECT request_id FROM marketplace_stock_requests'))===2,'Explicit channels keep distinct jobs for the same listing key.');
+pilotRejects(fn()=>$f->queue->submit(2,[...$input,'requestId'=>'another-hb-request-1234'],$f->actor),'A pending job still blocks its own channel.');
 
 foreach(['adet','uzak kimlik','uzak satış kapalı','bağlantı','ikinci okuma sırasında bağlantı','yetki'] as $change){
     $f=new MarketplaceStockPilotFixture();

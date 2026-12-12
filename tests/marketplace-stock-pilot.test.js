@@ -1,3 +1,4 @@
+import {broadcastListingValues} from '../public/marketplace-listing-editor.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {canUseMarketplaceStockPilot} from '../public/marketplace-stock-pilot.js';
@@ -119,4 +120,22 @@ test('Amazon, Çiçeksepeti ve MediaMarkt stok kartında API durumuyla görünü
  assert.match(html,/data-channel="MediaMarkt Türkiye" data-state="unconnected"/);
  assert.doesNotMatch(html,/name="(?:priceCents|quantity)-(?:Çiçeksepeti|MediaMarkt Türkiye)"/);
  assert.match(listingEditorLines([]),/data-channel="MediaMarkt Türkiye" data-state="loading"/);
+});
+
+test('Fiesta broadcasts only changed fields across eligible channels and isolates Shopify',()=>{
+ const row=(channel,quantity='5',price='100,00',saleClosed='false')=>({
+  dataset:{channel,saleClosed},querySelectorAll:()=>[
+   {dataset:{listingField:'quantity'},value:quantity,defaultValue:'5'},
+   {dataset:{listingField:'priceCents'},value:price,defaultValue:'100,00'}
+  ]});
+ const skip=[row('Shopify','8','75,00'),row('Koçtaş','3','40,00','true'),{dataset:{channel:'idefix'},querySelectorAll:()=>[]}];
+ assert.deepEqual(broadcastListingValues(skip),[]);
+ assert.deepEqual(broadcastListingValues([row('n11','0'),row('Teknosa'),...skip]),[
+  {provider:'n11',quantity:0},{provider:'Teknosa',quantity:0}]);
+ assert.deepEqual(broadcastListingValues([row('n11','5','₺1.200,55'),row('Trendyol'),...skip]),[
+  {provider:'n11',priceCents:120055},{provider:'Trendyol',priceCents:120055}]);
+ assert.throws(()=>broadcastListingValues([row('n11','0'),row('Trendyol','6')]),/Farklı/);
+ const html=listingEditorLines([{provider:'Teknosa',state:'waiting'},{provider:'Shopify',state:'waiting'}]);
+ assert.match(html,/data-channel="Teknosa"/);
+ assert.match(html,/data-channel="Shopify"/);
 });

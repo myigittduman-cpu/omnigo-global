@@ -72,8 +72,9 @@ final class MarketplaceStockQueue
             }
             if($this->db->one('SELECT product_key FROM inventory_removed_products WHERE company_id=? AND product_key=?',[$company,$key]))throw new \DomainException('Silinen ürüne stok gönderilemez.');
             if((int)$row['source_quantity']!==$source)throw new \DomainException('Pazaryeri stoğu değişti. Ürünü yenileyip tekrar kontrol edin.');
-            if($this->db->one("SELECT request_id FROM marketplace_stock_requests WHERE company_id=? AND listing_key=? AND state NOT IN ('succeeded','failed')",[$company,$listing]))throw new \DomainException('Bu ürünün önceki stok gönderimi henüz doğrulanmadı. Hareketler bölümünden sonucu kontrol edin.');
-            if($provider==='pttavm'&&$this->db->one("SELECT request_id FROM marketplace_stock_requests WHERE company_id=? AND listing_key=? AND quantity=? AND state='succeeded' AND created>?",[$company,$listing,$quantity,gmdate('c',time()-300)]))throw new \DomainException('PttAVM aynı stok isteğini 5 dakika içinde yeniden kabul etmez. Son aktarım sonucunu kontrol edin.');
+            $pending=$this->db->all("SELECT request_id FROM marketplace_stock_requests WHERE company_id=? AND listing_key=? AND state NOT IN ('succeeded','failed')",[$company,$listing]);
+            foreach($pending as $job)if((MarketplaceStockJob::origin($job['request_id'])??'hepsiburada')===$provider)throw new \DomainException('Bu ürünün önceki stok gönderimi henüz doğrulanmadı. Hareketler bölümünden sonucu kontrol edin.');
+            if($provider==='pttavm'&&$this->db->one("SELECT request_id FROM marketplace_stock_requests WHERE company_id=? AND listing_key=? AND request_id LIKE 'pilot:pttavm:%' AND quantity=? AND state='succeeded' AND created>?",[$company,$listing,$quantity,gmdate('c',time()-300)]))throw new \DomainException('PttAVM aynı stok isteğini 5 dakika içinde yeniden kabul etmez. Son aktarım sonucunu kontrol edin.');
             $version=MarketplaceStockJob::connectionVersion($this->db,$company,$provider);
             if($version===null)throw new \DomainException('Mağazanın pazaryeri bağlantısı bulunamadı.');
             $now=gmdate('c');

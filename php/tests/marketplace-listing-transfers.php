@@ -62,6 +62,19 @@ try{
     $changes=['cardKey'=>$card,'confirmed'=>true,'requestId'=>'test-transfer-selected-0002','changes'=>[
         ['provider'=>'Hepsiburada','quantity'=>0],['provider'=>'n11','priceCents'=>84200],
     ]];
+    assertTransfer(!$editor['broadcastListings'],'Broadcast must be off for other companies.');
+    $bulk=[...$changes,'broadcastListings'=>true];
+    $reject=function(array $input)use($transfers,$fixture){
+        try{$transfers->submit(2,$input,$fixture->actor);}
+        catch(\InvalidArgumentException){return;}
+        throw new RuntimeException('Unexpected broadcast accepted.');
+    };
+    $reject($bulk);
+    $db->run("UPDATE companies SET name='FIESTA ANKASTRE' WHERE id=2");
+    assertTransfer($transfers->editor(2,$card)['broadcastListings'],'Fiesta broadcast enabled.');
+    $reject([...$bulk,'changes'=>[['provider'=>'Shopify','quantity'=>0]]]);
+    $reject([...$bulk,'changes'=>[['provider'=>'n11','quantity'=>0],['provider'=>'Trendyol','quantity'=>1]]]);
+    $db->run("UPDATE companies SET name='Örnek B' WHERE id=2");
     $started=$transfers->submit(2,$changes,$fixture->actor);
     $reordered=[...$changes,'changes'=>array_reverse($changes['changes'])];
     assertTransfer($transfers->submit(2,$reordered,$fixture->actor)===$started,'Alan sırası değişse de aynı iş tekrar üretilmemeli.');
