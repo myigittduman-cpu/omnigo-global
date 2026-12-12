@@ -81,7 +81,16 @@ $waiting=$q->results(2,'amazon-price-delayed-01')[0];
 if($waiting['state']!=='checking'||!str_contains($waiting['message']??'','Yayınlanan satış fiyatı')){
     throw new RuntimeException('Amazon kabulü canlı fiyat doğrulaması sayılmamalı.');
 }
-$db->run("UPDATE marketplace_price_jobs SET state='uncertain',attempts=10 WHERE request_id='amazon-price-delayed-01'");
+$db->run("UPDATE marketplace_price_jobs SET attempts=10 WHERE request_id='amazon-price-delayed-01'");
+$stepAmazon();
+if($amazonGateway->posts!==2||$q->results(2,'amazon-price-delayed-01')[0]['state']!=='checking'){
+    throw new RuntimeException('Accepted Amazon prices must stay in read-only verification during publication.');
+}
+$db->run("UPDATE marketplace_price_jobs SET created=? WHERE request_id='amazon-price-delayed-01'",[time()-3700]);
+$stepAmazon();
+if($amazonGateway->posts!==2||$q->results(2,'amazon-price-delayed-01')[0]['state']!=='uncertain'){
+    throw new RuntimeException('An overdue offer must not be marked as verified.');
+}
 $amazonGateway->published=575000;
 $stepAmazon();
 if($amazonGateway->posts!==2||$q->results(2,'amazon-price-delayed-01')[0]['state']!=='succeeded'){

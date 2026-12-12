@@ -55,6 +55,9 @@ final class MarketplacePriceWorker
             }else{
                 if(!$waiting)$state='uncertain';
                 if($j['provider']==='amazontr'&&$configured&&!$published){
+                    // Amazon may publish an accepted offer well after the first ten checks.
+                    // Continue read-only verification without releasing the next card operation.
+                    if($receipt!==null&&time()-(int)$j['created']<3600)$state='checking';
                     $msg='Amazon fiyatı kaydetti. Yayınlanan satış fiyatı henüz eşleşmiyor.';
                 }elseif($j['provider']==='amazontr' && $receipt!==null && time()-(int)$j['created']>=86400
                     && is_int($listing['salePriceCents']??null) && $listing['salePriceCents']===($listing['configuredPriceCents']??null) && !$published){
