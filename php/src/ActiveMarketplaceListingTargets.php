@@ -5,7 +5,7 @@ namespace Omnigo;
 /** Resolve batch targets from fresh listing rows without widening the merchant scope. */
 final class ActiveMarketplaceListingTargets
 {
-    private const PROVIDERS=['Hepsiburada'=>'hepsiburada','n11'=>'n11','Trendyol'=>'trendyol','Pazarama'=>'pazarama','PTT AVM'=>'pttavm','Koçtaş'=>'koctas','idefix'=>'idefix','Çiçeksepeti'=>'ciceksepeti','MediaMarkt Türkiye'=>'mediamarkt','Amazon Türkiye'=>'amazontr'];
+    private const PROVIDERS=['Hepsiburada'=>'hepsiburada','n11'=>'n11','Trendyol'=>'trendyol','Pazarama'=>'pazarama','PTT AVM'=>'pttavm','Koçtaş'=>'koctas','idefix'=>'idefix','Çiçeksepeti'=>'ciceksepeti','MediaMarkt Türkiye'=>'mediamarkt','Amazon Türkiye'=>'amazontr','Teknosa'=>'teknosa','Shopify'=>'shopify'];
     public function __construct(private Database $db) {}
 
     public function forRows(int $company,array $rows,array $cutoffs=[],bool $channelScoped=false): array

@@ -43,6 +43,7 @@ final class StockGatewayHttp
     {
         if($deadline<=time())throw new MarketplaceStockFailure(retryable:true);
         $hosts=$this->trendyolStage?['stageapigw.trendyol.com']:['api.n11.com','apigw.trendyol.com','isortagimapi.pazarama.com','integration-api.pttavm.com','koctas.mirakl.net','merchantapi.idefix.com','ide-pimapi.idefiks.net','mpop-sit.hepsiburada.com','mpop.hepsiburada.com','listing-external-sit.hepsiburada.com','listing-external.hepsiburada.com','apis.ciceksepeti.com','sandbox-apis.ciceksepeti.com'];
+        if(!$this->trendyolStage)$hosts[]='teknosatr-prod.mirakl.net';
         $host=parse_url($url,PHP_URL_HOST);
         $mediaHost=!$this->trendyolStage&&is_string($host)&&preg_match('/^mediamarkt[a-z0-9-]*\.mirakl\.net$/D',$host);
         $amazonHost=!$this->trendyolStage&&($host==='sellingpartnerapi-eu.amazon.com'||$url==='https://api.amazon.com/auth/o2/token');

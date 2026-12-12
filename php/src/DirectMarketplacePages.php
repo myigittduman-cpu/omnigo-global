@@ -55,7 +55,8 @@ final class DirectMarketplacePages
                 $qty=$row['inventoryItem']['inventoryLevel']['quantities'][0]['quantity']??null;
                 $items[]=['id'=>self::identity($row['id']),'title'=>self::identity($row['displayName'],500),
                     'sku'=>$row['sku']??'','barcode'=>$row['barcode']??'','quantity'=>is_int($qty)&&$qty>=0?$qty:null,
-                    'offerPriceCents'=>self::money($row['price'],$data['currency']),'saleActive'=>null];
+                    'offerPriceCents'=>self::money($row['price'],$data['currency']),
+                    'saleActive'=>isset($row['product']['status'])?$row['product']['status']==='ACTIVE'&&!empty($row['product']['onlineStoreUrl']):null];
             }
             $next=ShopifyRead::next($data);
             return ['items'=>$items,'next'=>$next!==null,'cursor'=>$next,'totalPages'=>null];

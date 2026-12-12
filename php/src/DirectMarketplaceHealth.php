@@ -185,6 +185,7 @@ final class DirectMarketplaceHealth
             $orders=$transfer['orders'];
             $provider=$transfer['provider'];
             $writes=$allowUpdates&&$transfer['configured']
+                &&MarketplaceStockJob::writeScope($this->db,$company,$provider)
                 &&MarketplaceStockJob::directWriteEnabled($provider,$this->store->read($company,$provider)['fields']??[]);
             $cards[]=[
                 'companyId'=>$company,'companyName'=>$name,'channel'=>$transfer['name'],'provider'=>$transfer['provider'],

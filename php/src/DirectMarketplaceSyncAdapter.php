@@ -93,7 +93,9 @@ final class DirectMarketplaceSyncAdapter implements ScheduledReadAdapter
             }
         }elseif($this->type==='stock'){
             $state['catalogStartedAt']??=time();
-            $batch=DirectMarketplacePages::catalog($this->provider,$client->catalog($this->provider,$config,$page,$cursor,$deadline),$page);
+            $catalog=$client->catalog($this->provider,$config,$page,$cursor,$deadline);
+            $batch=DirectMarketplacePages::catalog($this->provider,$catalog,$page);
+            if($this->provider==='shopify')$state['writeAccess']=($catalog['writeAccess']??false)===true;
             $state['totalPages']=$batch['totalPages'];
             $next=$batch['next']?($batch['cursor']??($page+1)):null;
             if($next===null){

@@ -5,7 +5,19 @@ namespace Omnigo;
 /** Legacy client IDs cannot contain a colon. A pilot request permanently records its destination. */
 final class MarketplaceStockJob
 {
-    public const DIRECT_WRITES=['ciceksepeti'=>'Çiçeksepeti','mediamarkt'=>'MediaMarkt Türkiye','amazontr'=>'Amazon Türkiye'];
+    public const DIRECT_WRITES=['ciceksepeti'=>'Çiçeksepeti','mediamarkt'=>'MediaMarkt Türkiye','amazontr'=>'Amazon Türkiye','teknosa'=>'Teknosa','shopify'=>'Shopify'];
+
+    public static function writeScope(Database $db,int $company,string $provider):bool
+    {
+        if(!in_array($provider,['teknosa','shopify'],true))return true;
+        if((new UpcomingPayoutStore($db))->fiesta()!==$company)return false;
+        if($provider==='teknosa')return true;
+        $row=$db->one('SELECT preference_value FROM application_preferences WHERE preference_key=?',
+            [DirectMarketplaceSyncAdapter::stateKey($company,'shopify','stock')]);
+        $state=json_decode($row['preference_value']??'{}',true,64,JSON_THROW_ON_ERROR);
+        return ($state['writeAccess']??false)===true&&isset($state['connectionVersion'])
+            &&$state['connectionVersion']===self::connectionVersion($db,$company,$provider);
+    }
     public const CHANNELS=['hepsiburada'=>'Hepsiburada','n11'=>'n11','trendyol'=>'Trendyol','pazarama'=>'Pazarama','pttavm'=>'PTT AVM','koctas'=>'Koçtaş','idefix'=>'idefix',...self::DIRECT_WRITES];
 
     public static function connectionVersion(Database $db,int $company,string $provider):?int
@@ -17,6 +29,7 @@ final class MarketplaceStockJob
 
     public static function directCatalog(Database $db,int $company,string $provider,int $now):array
     {
+        if(!self::writeScope($db,$company,$provider))return ['state'=>'unverified','startedAt'=>null,'cutoffAt'=>null];
         $row=$db->one('SELECT preference_value FROM application_preferences WHERE preference_key=?',[
             DirectMarketplaceSyncAdapter::stateKey($company,$provider,'stock'),
         ]);
@@ -66,6 +79,7 @@ final class MarketplaceStockJob
 
     public static function read(object $gateway,array $config,string $sku,string $remoteId,int $deadline):array
     {
+        if($gateway instanceof ShopifyStockGateway)return $gateway->read($config,$sku,$deadline,$remoteId);
         return $gateway instanceof PazaramaStockGateway||$gateway instanceof PttavmStockGateway||$gateway instanceof KoctasStockGateway||$gateway instanceof IdefixStockGateway||$gateway instanceof CiceksepetiStockGateway||$gateway instanceof MediaMarktStockGateway?$gateway->read($config,$sku,$deadline,$remoteId):$gateway->read($config,$sku,$deadline);
     }
 
@@ -76,7 +90,7 @@ final class MarketplaceStockJob
             'n11'=>new N11StockGateway(),
             'trendyol'=>new TrendyolStockGateway(),
             'pazarama'=>self::pazaramaGateway($db,$company),
-            'pttavm','koctas','idefix','ciceksepeti','mediamarkt','amazontr'=>self::additionalGateway($provider,$db,$company),
+            'pttavm','koctas','idefix','ciceksepeti','mediamarkt','amazontr','teknosa','shopify'=>self::additionalGateway($provider,$db,$company),
             default=>throw new \DomainException('Bu pazaryerinde stok gönderimi desteklenmiyor.'),
         };
     }
@@ -89,6 +103,8 @@ final class MarketplaceStockJob
             'pttavm'=>new PttavmStockGateway(barcodeResolver:fn($sku,$remote)=>MarketplaceProviderWrites::pttBarcode($db,$company,$sku,$remote),gate:$gate),
             'koctas'=>new KoctasStockGateway(gate:$gate),
             'idefix'=>new IdefixStockGateway(gate:$gate),
+            'shopify'=>new ShopifyStockGateway(gate:$gate),
+            'teknosa'=>new MediaMarktStockGateway(gate:MarketplaceProviderWrites::gate($db,$company,$provider,60),provider:'teknosa'),
             'mediamarkt'=>new MediaMarktStockGateway(gate:MarketplaceProviderWrites::gate($db,$company,$provider,60)),
             'ciceksepeti'=>new CiceksepetiStockGateway(gate:MarketplaceProviderWrites::gate($db,$company,$provider,5)),
             'amazontr'=>new AmazonTurkeyStockGateway(gate:MarketplaceProviderWrites::gate($db,$company,$provider,5)),
@@ -115,6 +131,7 @@ final class MarketplaceStockJob
     public static function configuration(Database $db,IntegrationVault $vault,int $company,string $provider): ?array
     {
         if(isset(self::DIRECT_WRITES[$provider])){
+            if(!self::writeScope($db,$company,$provider))return null;
             $fields=(new DirectMarketplaceStore($db))->read($company,$provider)['fields']??[];
             return self::directWriteEnabled($provider,$fields)?$fields+['enabled'=>true]:null;
         }
@@ -153,6 +170,8 @@ final class MarketplaceStockJob
         return match($provider){
             'amazontr'=>!empty($fields['sellerId'])&&!empty($fields['clientId'])&&!empty($fields['clientSecret'])&&!empty($fields['refreshToken']),
             'ciceksepeti'=>!empty($fields['sellerId'])&&!empty($fields['apiKey'])&&($fields['environment']??null)==='production',
+            'shopify'=>!empty($fields['shopDomain'])&&!empty($fields['clientId'])&&!empty($fields['clientSecret'])&&!empty($fields['locationId']),
+            'teknosa'=>!empty($fields['shopId'])&&!empty($fields['apiKey']),
             'mediamarkt'=>!empty($fields['apiHost'])&&!empty($fields['shopId'])&&!empty($fields['apiKey']),
             default=>false,
         };

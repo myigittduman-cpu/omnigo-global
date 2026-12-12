@@ -6,19 +6,28 @@ final class MediaMarktStockGateway implements MarketplaceStockGateway,Marketplac
 {
     private StockGatewayHttp $http;
 
-    public function __construct(?\Closure $transport=null,?\Closure $gate=null)
+    public function __construct(?\Closure $transport=null,?\Closure $gate=null,private readonly string $provider='mediamarkt')
     {
+        if(!in_array($provider,['mediamarkt','teknosa'],true))throw new \InvalidArgumentException();
         $this->http=new StockGatewayHttp($transport,$gate);
+    }
+
+    private function configuration(array $fields):array
+    {
+        $config=DirectMarketplaceConnections::validate($this->provider,$fields);
+        if($this->provider==='teknosa')$config['apiHost']='https://teknosatr-prod.mirakl.net';
+        return $config;
     }
 
     public function read(array $configuration,string $sku,int $deadline,?string $remoteId=null):array
     {
         $sku=StockGatewayReceipt::code($sku);
         $remote=StockGatewayReceipt::seller($remoteId);
-        $config=DirectMarketplaceConnections::validate('mediamarkt',$configuration);
+        $config=$this->configuration($configuration);
         $row=$this->http->request('GET',$this->url($config,'/api/offers/'.$remote),$this->headers($config),null,$deadline);
-        if(($row['shop_sku']??null)!==$sku||(string)($row['offer_id']??'')!==$remote)
-            throw new \DomainException('MediaMarkt satıcı teklifi stok kodu ve teklif kimliğiyle doğrulanamadı.');
+        if(($row['shop_sku']??null)!==$sku||(string)($row['offer_id']??'')!==$remote
+            ||(string)($row['shop_id']??$config['shopId'])!==$config['shopId'])
+            throw new \DomainException('Satıcı teklifi stok kodu ve teklif kimliğiyle doğrulanamadı.');
         return ['merchantSku'=>$sku,'remoteIds'=>[$remote],'sellerId'=>$config['shopId'],
             'quantity'=>StockGatewayReceipt::quantity($row['quantity']??null),'saleActive'=>($row['active']??null)===true,
             'salePriceCents'=>InventoryCatalogOfferPrice::extract('mediamarkt',$row),
@@ -43,7 +52,7 @@ final class MediaMarktStockGateway implements MarketplaceStockGateway,Marketplac
     public function submit(array $configuration,array $listing,int $quantity,int $deadline):string
     {
         StockGatewayReceipt::quantity($quantity);
-        if(($listing['globalStock']??null)!==true)throw new \DomainException('Depo bazlı MediaMarkt stoğu bu işlemden güncellenemez.');
+        if(($listing['globalStock']??null)!==true)throw new \DomainException('Depo bazlı stok bu işlemden güncellenemez.');
         return $this->upload($configuration,$listing,'stock',
             ['offer-sku','quantity','warehouse-code','update-delete'],[(string)$quantity,'','update'],$quantity,$deadline);
     }
@@ -51,7 +60,7 @@ final class MediaMarktStockGateway implements MarketplaceStockGateway,Marketplac
     public function submitPrice(array $configuration,array $listing,int $price,int $deadline):string
     {
         if($price<1||$price>100000000000||($listing['simplePricing']??null)!==true)
-            throw new \DomainException('MediaMarkt fiyatı veya geçerli fiyat planı doğrulanamadı.');
+            throw new \DomainException('Teklif fiyatı veya geçerli fiyat planı doğrulanamadı.');
         $amount=intdiv($price,100).'.'.str_pad((string)($price%100),2,'0',STR_PAD_LEFT);
         return $this->upload($configuration,$listing,'pricing',
             ['offer-sku','price','discount-price','discount-start-date','discount-end-date'],[$amount,'','',''],0,$deadline);
@@ -59,10 +68,10 @@ final class MediaMarktStockGateway implements MarketplaceStockGateway,Marketplac
 
     private function upload(array $configuration,array $listing,string $type,array $headers,array $values,int $quantity,int $deadline):string
     {
-        $config=DirectMarketplaceConnections::validate('mediamarkt',$configuration);
+        $config=$this->configuration($configuration);
         $sku=StockGatewayReceipt::code($listing['merchantSku']??null);
         if(($listing['sellerId']??null)!==$config['shopId']||($listing['saleActive']??null)!==true||count($listing['remoteIds']??[])!==1)
-            throw new \DomainException('MediaMarkt gönderim hedefi satışa açık olarak doğrulanamadı.');
+            throw new \DomainException('Gönderim hedefi satışa açık olarak doğrulanamadı.');
         $stream=fopen('php://temp','w+');
         try{
             fputcsv($stream,$headers,';','"','');
@@ -77,7 +86,7 @@ final class MediaMarktStockGateway implements MarketplaceStockGateway,Marketplac
     public function status(array $configuration,string $receipt,int $deadline):string
     {
         [$import]=StockGatewayReceipt::split($receipt);
-        $config=DirectMarketplaceConnections::validate('mediamarkt',$configuration);
+        $config=$this->configuration($configuration);
         $row=$this->http->request('GET',$this->url($config,'/api/offers/stock/imports/'.rawurlencode($import).'/status'),
             $this->headers($config),null,$deadline);
         return $this->importStatus($row,$import,$config['shopId'],true);
@@ -86,7 +95,7 @@ final class MediaMarktStockGateway implements MarketplaceStockGateway,Marketplac
     public function priceStatus(array $configuration,string $receipt,int $price,int $deadline):string
     {
         [$import]=StockGatewayReceipt::split($receipt);
-        $config=DirectMarketplaceConnections::validate('mediamarkt',$configuration);
+        $config=$this->configuration($configuration);
         $result=$this->http->request('GET',$this->url($config,'/api/offers/pricing/imports',['import_id'=>$import]),
             $this->headers($config),null,$deadline);
         $rows=$result['data']??null;

@@ -135,12 +135,17 @@ final class DirectMarketplaceReadClient
 
     public function shopify(array $config,int $deadline): ShopifyRead
     {
+        return new ShopifyRead($config['locationId']??'', $this->shopifyGraphql($config,$deadline));
+    }
+
+    public function shopifyGraphql(array $config,int $deadline):\Closure
+    {
         $config=DirectMarketplaceConnections::validate('shopify',$config);
         $origin='https://'.$config['shopDomain'];
         $token=$this->request($origin.'/admin/oauth/access_token',['Content-Type: application/x-www-form-urlencoded'],$deadline,
             http_build_query(['grant_type'=>'client_credentials','client_id'=>$config['clientId'],'client_secret'=>$config['clientSecret']]))['access_token']??null;
         if(!is_string($token)||!preg_match('/^[A-Za-z0-9_-]{1,8192}$/D',$token))throw new SyncFailure(401);
-        return new ShopifyRead($config['locationId'],function(string $query,array $variables)use($origin,$token,$deadline):array{
+        return function(string $query,array $variables)use($origin,$token,$deadline):array{
             $result=$this->request($origin.'/admin/api/2026-10/graphql.json',['Content-Type: application/json','X-Shopify-Access-Token: '.$token],
                 $deadline,json_encode(['query'=>$query,'variables'=>(object)$variables],JSON_THROW_ON_ERROR));
             if(!empty($result['errors'])||!is_array($result['data']??null)){
@@ -148,7 +153,7 @@ final class DirectMarketplaceReadClient
                 throw new SyncFailure(match($code){'THROTTLED'=>429,'ACCESS_DENIED'=>403,default=>502});
             }
             return $result['data'];
-        });
+        };
     }
 
     private function amazonSeller(array $config): string

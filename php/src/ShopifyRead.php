@@ -28,10 +28,12 @@ final class ShopifyRead
 
     public function catalog(?string $cursor):array
     {
-        $data=($this->graphql)('query($after:String,$id:ID!){shop{currencyCode} productVariants(first:50,after:$after){
-            pageInfo{hasNextPage endCursor} nodes{id displayName sku barcode price inventoryItem{inventoryLevel(locationId:$id){quantities(names:["available"]){quantity}}}}}}',
+        $data=($this->graphql)('query($after:String,$id:ID!){shop{currencyCode} currentAppInstallation{accessScopes{handle}} productVariants(first:50,after:$after){
+            pageInfo{hasNextPage endCursor} nodes{id displayName sku barcode price product{status onlineStoreUrl} inventoryItem{inventoryLevel(locationId:$id){quantities(names:["available"]){quantity}}}}}}',
             ['after'=>$cursor,'id'=>$this->location()]);
-        return $data['productVariants']+['currency'=>$data['shop']['currencyCode']];
+        $scopes=array_column($data['currentAppInstallation']['accessScopes']??[],'handle');
+        return $data['productVariants']+['currency'=>$data['shop']['currencyCode'],
+            'writeAccess'=>!array_diff(['write_products','write_inventory'],$scopes)];
     }
 
     public function orders(?string $cursor,string $start,string $end):array
