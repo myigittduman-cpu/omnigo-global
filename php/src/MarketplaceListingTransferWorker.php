@@ -12,7 +12,11 @@ final class MarketplaceListingTransferWorker
     public function tick(): bool
     {
         if(!(new MarketplaceListingTransfers($this->db))->installed())return false;
-        $row=$this->db->one('SELECT * FROM marketplace_listing_transfers WHERE done=0 AND due<=? ORDER BY due,created LIMIT 1',[time()]);
+        $row=$this->db->one('SELECT t.* FROM marketplace_listing_transfers t WHERE t.done=0 AND t.due<=?
+            AND NOT EXISTS (SELECT 1 FROM marketplace_listing_transfers p
+                WHERE p.company_id=t.company_id AND p.card_key=t.card_key AND p.done=0
+                AND (p.created<t.created OR (p.created=t.created AND p.request_id<t.request_id)))
+            ORDER BY t.due,t.created,t.request_id LIMIT 1',[time()]);
         if(!$row)return false;
         $plan=json_decode($row['payload'],true,64,JSON_THROW_ON_ERROR);
         foreach($plan['lines'] as &$line){
@@ -78,6 +82,14 @@ final class MarketplaceListingTransferWorker
         $input=['productKey'=>$target['productKey'],'requestId'=>$id,'confirmed'=>true];
         try{
             if($kind==='stock'){
+                if(isset($target['afterStock'])){
+                    $priorId=substr(hash('sha256',$target['afterStock'].':stock:'.$channel.':'.$target['key']),0,32);
+                    $confirmed=$this->db->one("SELECT quantity FROM marketplace_stock_requests
+                        WHERE company_id=? AND request_id=? AND listing_key=? AND state='succeeded'",
+                        [$company,'pilot:'.$channel.':'.$priorId,$target['key']]);
+                    if(!$confirmed||(int)$confirmed['quantity']!==$target['quantity'])
+                        throw new \DomainException('Önceki stok doğrulanamadı. Güncel adedi kontrol edin.');
+                }
                 $stock=new MarketplaceStockQueue($this->db,new MarketplaceStockPolicy($this->db),$this->pilot);
                 $job=$stock->submit($company,[...$input,'listingKey'=>$target['key'],'provider'=>$target['provider'],'sourceQuantity'=>$target['quantity'],
                     'identityToken'=>$target['identityToken']??null,'quantity'=>(int)$row['quantity']],$actor);

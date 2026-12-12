@@ -1,4 +1,4 @@
-import {broadcastListingValues} from '../public/marketplace-listing-editor.js';
+import {broadcastListingValues,listingQueueState} from '../public/marketplace-listing-editor.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {canUseMarketplaceStockPilot} from '../public/marketplace-stock-pilot.js';
@@ -10,6 +10,18 @@ import {changedListingValues} from '../public/marketplace-listing-edits.js';
 import {listingTransferLines,listingEditorLines,listingTransferStatus} from '../public/marketplace-listing-editor-view.js';
 import {stockSettingsReports} from '../public/marketplace-stock-settings.js';
 import {stockChangeBody,stockRecheckState} from '../public/marketplace-stock-list-action.js';
+
+test('Pending listing values keep confirmed values separate and do not mask other channels',()=>{
+ const line={provider:'n11',state:'waiting',quantity:4,priceCents:800};
+ const job=(state,change)=>({lines:[{provider:'n11',state}],changes:{n11:change},done:false});
+ const jobs=[job('sending',{quantity:0}),job('waiting',{priceCents:950,quantity:null})];
+ const view=listingQueueState(line,jobs);
+ assert.deepEqual(view.values,{quantity:0,priceCents:950});
+ assert.equal(view.status.state,'sending');
+ assert.equal(line.quantity,4);
+ assert.equal(listingQueueState(line,[job('skipped',{})]).started,false);
+ assert.equal(listingQueueState(line,[{...jobs[0],done:true}]).values.quantity,4);
+});
 
 test('Mağaza bağlantı özetinde kaynak güncelliği ve işlem desteği ayrı gösterilir',()=>{
  const row=(provider,updatedAt,sourceState='verified')=>({provider,providerLabel:provider,updatedAt,stages:{connection:{status:'complete'}},currentCatalogSummary:{sourceState}});

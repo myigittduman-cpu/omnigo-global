@@ -57,5 +57,9 @@ export function mountProductStockField(target,item,{company,settings,current,onS
  input.addEventListener('keydown',event=>{if(event.isComposing)return;if(event.key==='Escape'&&!busy&&!accepted&&!uncertain){event.preventDefault();event.stopPropagation();request=null;adopt();controls();}});
  reset.onclick=()=>{if(!busy&&!uncertain&&!accepted){request=null;adopt();error.textContent='';message.textContent='';controls();}};
  adopt();controls();
- return {busy:()=>busy,dirty,dispose:()=>controller.abort()};
+ return {busy:()=>busy,dirty,dispose:()=>controller.abort(),sync:stock=>{
+  if(!alive()||busy||dirty()||document.activeElement===input||!stock)return false;
+  if(item.version===stock.version&&item.sourceVersion===stock.sourceVersion&&baseline===productStockValue(stock,settings))return false;
+  Object.assign(item,stock);adopt();controls();return true;
+ }};
 }

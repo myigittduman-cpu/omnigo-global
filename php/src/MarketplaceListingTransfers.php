@@ -28,7 +28,11 @@ final class MarketplaceListingTransfers
         (new InventoryVisibility($this->db))->requireVisible($company,$card);
         $product=(new InventoryStock($this->db))->product($company,$card);
         $plan=$this->plan($company,$card);
-        $snapshots=(new InventorySourceStock($this->db))->forKeys($company,[$card],true)[$card]??[];
+        $snapshots=(new InventorySourceStock($this->db))->forKeys($company,[$card],true,includeCataloguePresence:true)[$card]??[];
+        $mode=(new InventorySettings($this->db))->preferences($company)['mode'];
+        $shared=$mode==='horoz'?(new InventorySharedStock($this->db))->forKeys($company,[$card])[$card]??[]:[];
+        $quantity=$product['quantity']===null?null:(int)$product['quantity'];
+        $totals=InventoryTotals::calculate($mode,$quantity,$snapshots,$shared);
         $snapshotsByProvider=[];
         foreach($snapshots as $offer)$snapshotsByProvider[$offer['provider']][]=$offer;
         $lines=[];
@@ -45,7 +49,40 @@ final class MarketplaceListingTransfers
         $purchase=(new InventoryPurchasePrices($this->db))->forKeys($company,[$card])[$card]??[];
         return ['broadcastListings'=>(new UpcomingPayoutStore($this->db))->fiesta()===$company,
             'product'=>['key'=>$card,'title'=>$product['title'],'sku'=>$product['sku'],...$purchase],
-            'lines'=>$lines,'latest'=>$this->latest($company,$card,fallbackLines:$plan['lines'])];
+            'stock'=>['version'=>(int)$product['version'],'quantity'=>$totals['quantity']??($mode==='horoz'?null:$quantity),
+                'sourceVersion'=>$totals['sourceVersion']??null,'storeQuantity'=>$totals['storeQuantity']],
+            'lines'=>$lines,'latest'=>$this->latest($company,$card,fallbackLines:$plan['lines']),
+            'pending'=>$this->installed()?array_map(fn(array $row)=>$this->result($row),$this->pending($company,$card)):[]];
+    }
+
+    private function pending(int $company,string $card):array
+    {
+        return $this->db->all('SELECT request_id,done,payload,created FROM marketplace_listing_transfers
+            WHERE company_id=? AND card_key=? AND done=0 ORDER BY created,request_id',[$company,$card]);
+    }
+
+    private static function chainStock(array &$plan,array $pending):void
+    {
+        $sources=[];
+        foreach($pending as $row){
+            $prior=json_decode($row['payload'],true,64,JSON_THROW_ON_ERROR);
+            foreach($prior['targets'] as $provider=>$targets){
+                $quantity=$prior['changes'][$provider]['quantity']??null;
+                if($quantity===null)continue;
+                foreach($targets as $target){
+                    $sources[$provider][$target['key']]=[$row['request_id'],$quantity];
+                }
+            }
+        }
+        foreach($plan['targets'] as $provider=>&$targets){
+            if(!isset($plan['changes'][$provider]['quantity']))continue;
+            foreach($targets as &$target){
+                $previous=$sources[$provider][$target['key']]??null;
+                if($previous)[$target['afterStock'],$target['quantity']]=$previous;
+            }
+            unset($target);
+        }
+        unset($targets);
     }
 
     private static function common(array $offers,string $field): ?int
@@ -110,7 +147,8 @@ final class MarketplaceListingTransfers
                 if(!$same)throw new \DomainException('İşlem kimliği farklı bir gönderimde kullanılmış.');
                 return $this->result($old);
             }
-            if($this->db->one('SELECT request_id FROM marketplace_listing_transfers WHERE company_id=? AND card_key=? AND done=0',[$company,$card])){
+            $pending=$this->pending($company,$card);
+            if($pending&&($changes===null||$sharedStock!==null)){
                 throw new \DomainException('Bu stok kartının önceki aktarımı devam ediyor. Sonucu düzenleme penceresinden izleyebilirsiniz.');
             }
             $plan=$this->plan($company,$card);
@@ -119,6 +157,7 @@ final class MarketplaceListingTransfers
                 (new InventoryStock($this->db))->product($company,$card);
                 $plan['changes']=$changes;
                 $plan['targets']=array_intersect_key($plan['targets'],$changes);
+                if($pending)self::chainStock($plan,$pending);
                 foreach($plan['lines'] as &$line)if(!isset($changes[$line['provider']]))$line['state']='skipped';
                 unset($line);
             }
@@ -194,7 +233,8 @@ final class MarketplaceListingTransfers
 
     private function result(array $row): array
     {
+        $plan=json_decode($row['payload'],true,64,JSON_THROW_ON_ERROR);
         return ['requestId'=>$row['request_id'],'done'=>(bool)$row['done'],
-            'lines'=>json_decode($row['payload'],true,64,JSON_THROW_ON_ERROR)['lines']];
+            'changes'=>$plan['changes']??[],'lines'=>$plan['lines']];
     }
 }

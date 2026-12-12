@@ -21,6 +21,7 @@ export function changedListingValues(rows,onlyField){
  for(const row of rows){
   const values={};
   for(const field of row.querySelectorAll('[data-listing-field]')){
+   if(field.disabled)continue;
    if(onlyField&&field.dataset.listingField!==onlyField)continue;
    const raw=field.value.trim();
    if(!raw||raw===field.defaultValue.trim())continue;
@@ -55,6 +56,7 @@ export function broadcastListingValues(rows){
  for(const row of eligible){
   const change={provider:row.dataset.channel};
   for(const field of row.querySelectorAll('[data-listing-field]')){
+   if(field.disabled)continue;
    const key=field.dataset.listingField;
    if(!Object.hasOwn(values,key))continue;
    const raw=field.defaultValue.trim();
@@ -66,6 +68,20 @@ export function broadcastListingValues(rows){
  return changes;
 }
 
+export function listingQueueState(line,queue){
+ const values={quantity:line.quantity,priceCents:line.priceCents};
+ let status=line;
+ for(const job of queue){
+  const entry=job.lines.find(item=>item.provider===line.provider);
+  if(!entry||entry.state==='skipped')continue;
+  if(status===line||status.state==='succeeded')status=entry;
+  if(job.done)continue;
+  const changes=job.changes?.[line.provider];
+  for(const key of Object.keys(values))if(changes?.[key]!=null)values[key]=changes[key];
+ }
+ return {status,values,started:status!==line};
+}
+
 export function mountListingEditor(target,item,{current,company,settings,capabilities,onStockSaved=()=>{},onClose=()=>{}}){
  const path='/inventory/active-marketplace-stock?'+new URLSearchParams({company});
  const dialog=target.closest('dialog');
@@ -73,12 +89,12 @@ export function mountListingEditor(target,item,{current,company,settings,capabil
   ${productPriceSummary({item,settings,capabilities})}
   <form class="form-grid listing-editor-form">
    <button type="submit" class="btn primary" disabled>Tüm ilan değişikliklerini gönder</button>
+   <p class="listing-transfer-message" role="status" aria-live="polite">Pazaryeri bilgileri okunuyor…</p>
+   <p class="form-error" role="alert"></p>
    <div class="listing-editor-table" tabindex="0" aria-label="Pazaryeri fiyat ve stokları"><table class="corporate-table">
     <thead><tr><th scope="col">Pazaryeri</th><th scope="col">Alış fiyatı (₺)</th><th scope="col">Pazaryeri satış fiyatı (₺)</th><th scope="col">Ürün bazlı fiyat (₺)</th><th scope="col">Stok</th><th scope="col">Ürün bazlı stok</th><th scope="col">Durum</th><th scope="col">İşlem</th></tr></thead>
     <tbody>${listingEditorLines([])}</tbody>
    </table></div>
-   <p class="listing-transfer-message" role="status" aria-live="polite">Pazaryeri bilgileri okunuyor…</p>
-   <p class="form-error" role="alert"></p>
   </form><p class="form-help product-price-note">Bu görünüm mevcut stok modelini kullanır. Pazaryerine yalnız gönderim düğmesiyle onayladığınız stok ve satış fiyatı değişiklikleri iletilir.</p><p class="form-help">Ürün bazlı satış fiyatı ve stok kaydı ilgili pazaryerine gönderilir. Ortak alış fiyatı maliyet bilgisidir ve pazaryerine gönderilmez.</p>`;
  const form=target.querySelector('.listing-editor-form'),body=form.querySelector('tbody');
  const status=form.querySelector('[role=status]'),error=form.querySelector('[role=alert]');
@@ -88,66 +104,108 @@ export function mountListingEditor(target,item,{current,company,settings,capabil
  const card=item.cardKey??item.key;
  const alive=()=>current()&&dialog.open&&dialog.contains(form)&&!signal.aborted;
  let broadcast=false;
- let sending=false,polling=false,ambiguous=null,refreshNeeded=false,product=null,priceFields=[];
+ let sending=false,revision=0,ambiguous=null,refreshNeeded=false,product=null,priceFields=[];
  const fields=()=>[...form.querySelectorAll('[data-listing-field]')];
- const changed=input=>input.value.trim()&&input.value.trim()!==input.defaultValue.trim();
+ const changed=input=>!input.disabled&&input.value.trim()&&input.value.trim()!==input.defaultValue.trim();
  const lock=flag=>fields().forEach(input=>{input.disabled=flag;});
  const setStatus=value=>{if(alive())status.textContent=value;};
  const setError=value=>{if(alive())error.textContent=value;};
  const report=()=>[...body.rows];
- const statusHref=id=>path+'&'+new URLSearchParams({transfer:card,...(id?{requestId:id}:{})});
  function enableSubmit(){
-  submit.disabled=sending||polling||!product||!ambiguous&&!fields().some(input=>changed(input)&&(!broadcast||input.closest('tr').dataset.channel!=='Shopify'&&input.closest('tr').dataset.saleClosed!=='true'));
+  submit.disabled=sending||!product||!ambiguous&&!fields().some(input=>changed(input)&&(!broadcast||input.closest('tr').dataset.channel!=='Shopify'&&input.closest('tr').dataset.saleClosed!=='true'));
   for(const button of form.querySelectorAll('[data-listing-send-channel]')){
-   button.disabled=sending||polling||Boolean(ambiguous)||![...button.closest('tr').querySelectorAll('[data-listing-field]')].some(changed);
+   button.disabled=sending||Boolean(ambiguous)||![...button.closest('tr').querySelectorAll('[data-listing-field]')].some(changed);
   }
-  for(const button of form.querySelectorAll('[data-listing-save],[data-listing-reset]')){const field=button.dataset.listingSave||button.dataset.listingReset;const input=button.closest('td').querySelector('[data-listing-field]');button.disabled=sending||polling||Boolean(ambiguous)||!input||input.dataset.listingField!==field||input.value===input.defaultValue;}
+  for(const button of form.querySelectorAll('[data-listing-save],[data-listing-reset]')){
+   const field=button.dataset.listingSave||button.dataset.listingReset;
+   const input=button.closest('td').querySelector('[data-listing-field]');
+   button.disabled=sending||Boolean(ambiguous)||!input||input.dataset.listingField!==field
+    ||input.value===input.defaultValue||Boolean(button.dataset.listingSave&&input.disabled);
+  }
  }
- function paint(result){
-  const byProvider=new Map(result.lines.map(line=>[line.provider,line]));
-  for(const row of body.rows){
-   const line=byProvider.get(row.dataset.channel);
+ const editorPath=path+'&'+new URLSearchParams({editor:card});
+ let queue=[],snapshot=[],purchaseField,stockField,layout='';
+ function renderQueue(){
+  const defaults=[];
+  for(const row of report()){
+   const provider=row.dataset.channel,line=snapshot.find(entry=>entry.provider===provider);
    if(!line)continue;
-   row.dataset.state=line.state;
-   row.querySelector('[data-listing-state]').innerHTML=listingTransferStatus(line,{started:true});
-  }
- }
- async function follow(result,changes=[]){
-  polling=true;lock(true);enableSubmit();
-  const href=statusHref(result.requestId);
-  try{
-   while(alive()){
-    paint(result);
-    if(result.done){
-     refreshNeeded=true;
-     adopt(changes,result.lines);
-     const failed=!result.lines.some(line=>line.state==='succeeded')||result.lines.some(line=>!['succeeded','skipped'].includes(line.state));
-     setStatus(failed?'Tüm gönderimler doğrulanamadı. Kanal sonuçlarını kontrol edin.':'Gönderilen değişiklikler pazaryerlerinde doğrulandı.');
-     return;
-    }
-    setStatus('Aktarım sırada. Pazaryeri sonuçları doğrulandıkça burada görünecek.');
-    await pause(2200,signal);
-    if(!alive())return;
-    try{result=await api(href,'GET',undefined,{signal});}
-    catch(failure){
-     if([401,403,404].includes(failure.status))throw failure;
-     setStatus('Aktarım sunucuda devam ediyor. Durum yeniden okunacak.');
-    }
+   const state=listingQueueState(line,queue);
+   row.dataset.state=state.status.state;
+   row.querySelector('[data-listing-state]').innerHTML=listingTransferStatus(state.status,{started:state.started});
+   row.dataset.saleClosed=String(line.closed===true);
+   row.cells[2].textContent=displayMoneyAmount(line.priceCents)||'—';
+   row.cells[4].textContent=line.quantity??'—';
+   for(const input of row.querySelectorAll('[data-listing-field]')){
+    input.disabled=line.state!=='waiting';
+    if(input.value!==input.defaultValue||input===document.activeElement)continue;
+    const key=input.dataset.listingField,value=state.values[key];
+    const formatted=value==null?'':key==='quantity'?String(value):'₺'+displayMoneyAmount(value);
+    if(input.value===formatted)continue;
+    input.value=input.defaultValue=formatted;
+    defaults.push(input.name);
    }
-  }catch(failure){setError(failure.message);}
-  finally{polling=false;if(alive()){lock(false);enableSubmit();}}
+  }
+  if(defaults.length)acceptDialogFieldDefaults(form,defaults);
+  enableSubmit();
  }
- function adopt(changes,lines){
-  for(const change of changes){
-   const row=report().find(row=>row.dataset.channel===change.provider);
-   for(const input of row?.querySelectorAll('[data-listing-field]')??[]){
-    const key=input.dataset.listingField;
-    const line=lines.find(entry=>entry.provider===change.provider);
-    const details=line?.details?.filter(detail=>detail.kind===(key==='quantity'?'stock':'price'))??[];
-    if(Object.hasOwn(change,key)&&details.length&&details.every(detail=>detail.state==='succeeded')){
-     input.value=key==='quantity'?String(change[key]):'₺'+displayMoneyAmount(change[key]);
-     input.defaultValue=input.value;acceptDialogFieldDefaults(form,[input.name]);
-    }
+ function accepted(result,changes=[]){
+  revision++;refreshNeeded=true;
+  queue=queue.filter(job=>!job.done&&job.requestId!==result.requestId);
+  queue.push(result);
+  const defaults=[];
+  for(const input of fields()){
+   const provider=input.closest('tr').dataset.channel;
+   const change=changes.find(entry=>entry.provider===provider);
+   const key=input.dataset.listingField;
+   if(change?.[key]==null)continue;
+   input.value=input.defaultValue=key==='quantity'?String(change[key]):'₺'+displayMoneyAmount(change[key]);
+   defaults.push(input.name);
+  }
+  acceptDialogFieldDefaults(form,defaults);
+  renderQueue();
+  setStatus(result.done?'Kanal sonucunu kontrol edin.':queue.length+' gönderim arka planda işleniyor. Düzenlemeye devam edebilirsiniz.');
+ }
+ function sync(data){
+  const incoming=[...(data.pending??[])];
+  if(data.latest?.requestId&&!incoming.some(job=>job.requestId===data.latest.requestId))incoming.push(data.latest);
+  if(JSON.stringify(snapshot)!==JSON.stringify(data.lines))refreshNeeded=true;
+  const nextLayout=JSON.stringify(data.lines.map(line=>[line.provider,line.state]));
+  if(layout&&layout!==nextLayout&&!fields().some(input=>input.value!==input.defaultValue)&&!body.contains(document.activeElement)){
+   body.innerHTML=listingEditorLines(data.lines,data.product.purchaseGrossCents??data.product.purchasePriceCents);
+   enhanceMoneyInputs(body);
+   for(const field of fields())field.defaultValue=field.value;
+   acceptDialogFieldDefaults(form,fields().map(field=>field.name));
+   layout=nextLayout;
+  }
+  layout||=nextLayout;
+  if(stockField?.sync(data.stock))refreshNeeded=true;
+  snapshot=data.lines;queue=incoming;
+  if(purchaseField&&!purchaseField.dirty()&&!purchaseField.busy()&&!purchase.contains(document.activeElement)
+   &&product.purchasePriceVersion!==data.product.purchasePriceVersion){
+   Object.assign(product,data.product);
+   const price=product.purchaseGrossCents??product.purchasePriceCents;
+   purchaseField.update(price);
+   for(const cell of body.querySelectorAll('[data-listing-cost]'))cell.textContent=displayMoneyAmount(price)||'—';
+   refreshNeeded=true;
+  }
+  renderQueue();
+  const count=queue.filter(job=>!job.done).length;
+  if(count)setStatus(count+' gönderim arka planda işleniyor. Düzenlemeye devam edebilirsiniz.');
+  else if(data.latest?.requestId)setStatus(data.latest.lines.every(line=>['succeeded','skipped'].includes(line.state))?
+   'Son gönderim doğrulandı.':'Son gönderimde doğrulanamayan satırlar var. Kanal sonuçlarını kontrol edin.');
+ }
+ async function watch(){
+  while(alive()){
+   await pause(queue.some(job=>!job.done)?3000:9000,signal);
+   if(!alive()||document.hidden||target.hidden||sending||ambiguous)continue;
+   const before=revision;
+   try{
+    const data=await api(editorPath,'GET',undefined,{signal});
+    if(alive()&&!sending&&!ambiguous&&before===revision)sync(data);
+   }catch(failure){
+    if([401,403,404].includes(failure.status)){setError(failure.message);return;}
+    setStatus('Güncel sonuç okunamadı. Yeniden denenecek.');
    }
   }
  }
@@ -165,7 +223,7 @@ export function mountListingEditor(target,item,{current,company,settings,capabil
  });
  form.onsubmit=async event=>{
   event.preventDefault();
-  if(!alive()||sending||polling)return false;
+  if(!alive()||sending)return false;
   const selected=selection;selection=null;
   const bulk=broadcast&&!selected;
   if(priceFields.some(field=>field.busy()||field.dirty())){
@@ -187,7 +245,7 @@ export function mountListingEditor(target,item,{current,company,settings,capabil
    const approved=await confirmAction(summary.split('\n').join(' • '),{
     heading:'Canlı ilanları güncelle',scope:'Fiesta Ankastre · '+product.sku+' · Shopify hariç',approveLabel:'İlanlara gönder'
    });
-   if(!approved||!alive()||sending||polling)return false;
+   if(!approved||!alive()||sending)return false;
   }
   const nextSignature=JSON.stringify({changes,broadcastListings});if(signature!==nextSignature){signature=nextSignature;requestId=crypto.randomUUID();}
   sending=true;lock(true);enableSubmit();setError('');
@@ -205,7 +263,7 @@ export function mountListingEditor(target,item,{current,company,settings,capabil
   }finally{sending=false;if(alive())enableSubmit();}
   if(!alive())return false;
   ambiguous=null;submit.textContent='Tüm ilan değişikliklerini gönder';signature=null;submit.disabled=true;refreshNeeded=true;
-  void follow(result,changes);
+  lock(false);accepted(result,changes);
   return false;
  };
  dialog.addEventListener('omnigo-dialog-dismiss',event=>{
@@ -214,7 +272,7 @@ export function mountListingEditor(target,item,{current,company,settings,capabil
  dialog.addEventListener('close',()=>{controller.abort();onClose(refreshNeeded);},{once:true});
  void (async()=>{
   try{
-   const data=await api(path+'&'+new URLSearchParams({editor:card}),'GET',undefined,{signal});
+   const data=await api(editorPath,'GET',undefined,{signal});
    if(!alive())return;
    broadcast=data.broadcastListings===true;
    if(broadcast)target.querySelector('.product-price-note').textContent='Tüm ilan değişikliklerini gönder, girdiğiniz stok veya satış fiyatını Shopify hariç tüm uygun açık ilanlara uygular. Kaydet ve Güncelle yalnız ilgili satırı etkiler.';
@@ -222,21 +280,26 @@ export function mountListingEditor(target,item,{current,company,settings,capabil
    body.innerHTML=listingEditorLines(data.lines,product.purchaseGrossCents??product.purchasePriceCents);
    enhanceMoneyInputs(body);
    for(const field of fields())field.defaultValue=field.value;
-   const options={company,current:()=>alive()&&!sending&&!polling,onSaved:()=>{refreshNeeded=true;}};
+   const options={company,current:()=>alive()&&!sending,onSaved:()=>{refreshNeeded=true;}};
    priceFields=[];
    const stock=target.querySelector('[data-product-stock]');
-   if(stock)priceFields.push(mountProductStockField(stock,product,{...options,settings,onSaved:(result,transfer)=>{refreshNeeded=true;onStockSaved(result);if(transfer)queueMicrotask(()=>{if(alive())void follow(transfer);});}}));
-   priceFields.push(mountProductPurchaseField(purchase,product,{...options,onSaved:()=>{
-    for(const cell of body.querySelectorAll('[data-listing-cost]'))cell.textContent=displayMoneyAmount(product.purchaseGrossCents??product.purchasePriceCents)||'—';
-    refreshNeeded=true;
-   }}));
-   acceptDialogFieldDefaults(form,fields().map(field=>field.name));
-   if(data.latest?.requestId&&!data.latest.done){
-    void follow(data.latest);
-    return;
+   if(stock){
+    stockField=mountProductStockField(stock,product,{...options,settings,onSaved:(result,transfer)=>{
+     revision++;refreshNeeded=true;onStockSaved(result);
+     if(transfer)queueMicrotask(()=>{if(alive())accepted(transfer);});
+    }});
+    priceFields.push(stockField);
    }
+   if(purchase)purchaseField=mountProductPurchaseField(purchase,product,{...options,onSaved:()=>{
+    for(const cell of body.querySelectorAll('[data-listing-cost]'))cell.textContent=displayMoneyAmount(product.purchaseGrossCents??product.purchasePriceCents)||'—';
+    revision++;refreshNeeded=true;
+   }});
+   if(purchaseField)priceFields.push(purchaseField);
+   acceptDialogFieldDefaults(form,fields().map(field=>field.name));
+   snapshot=data.lines;
    setStatus(fields().length?(broadcast?'Toplu gönderimden önce kanal ve değerleri kontrol edebilirsiniz.':'Yalnız değiştirdiğiniz stok ve satış fiyatı gönderilir.'): 'Güncellemeye uygun aktif ilan bulunamadı.');
+   sync(data);void watch();
   }catch(failure){setError(failure.message);setStatus('');}
  })();
- return {busy:()=>sending||polling,submitting:()=>sending||priceFields.some(field=>field.busy()),hasChanges:()=>refreshNeeded,dispose:()=>{controller.abort();priceFields.forEach(field=>field.dispose?.());}};
+ return {busy:()=>sending,submitting:()=>sending||priceFields.some(field=>field.busy()),hasChanges:()=>refreshNeeded,dispose:()=>{controller.abort();priceFields.forEach(field=>field.dispose?.());}};
 }

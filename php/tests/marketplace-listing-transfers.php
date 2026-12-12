@@ -84,6 +84,26 @@ try{
     $states=array_column($result['lines'],'state','provider');
     assertTransfer($states['Trendyol']==='skipped'&&$states['Hepsiburada']!=='skipped'&&$states['n11']!=='skipped',
         'Güncellenmeyen kanala iş açılmamalı ve seçili kanallar aynı turda ilerlemeli.');
+    $second=[...$changes,'requestId'=>'test-transfer-selected-0003','changes'=>[['provider'=>'Hepsiburada','quantity'=>7],['provider'=>'n11','priceCents'=>84300]]];
+    $transfers->submit(2,$second,$fixture->actor);
+    $third=[...$second,'requestId'=>'test-transfer-selected-0004','changes'=>[['provider'=>'Hepsiburada','quantity'=>8]]];
+    $transfers->submit(2,$third,$fixture->actor);
+    $pending=$transfers->editor(2,$card)['pending'];
+    assertTransfer(count($pending)===3&&$pending[1]['changes']['Hepsiburada']['quantity']===7,'Other sessions must see the ordered queue.');
+    $db->run('UPDATE marketplace_listing_transfers SET due=? WHERE request_id=?',[time()+60,$changes['requestId']]);
+    assertTransfer(!$worker->tick(),'A later job cannot bypass an outstanding receipt.');
+    $db->run("UPDATE marketplace_stock_requests SET state='succeeded'");
+    $db->run("UPDATE inventory_listings SET source_quantity=0 WHERE company_id=2 AND provider='Hepsiburada'");
+    $db->run("UPDATE marketplace_price_jobs SET state='succeeded'");
+    $next();$next();
+    assertTransfer(count($stock())===4,'Next stock must use the confirmed quantity including zero.');
+    assertTransfer(count($prices())===4,'A queued price must start after the earlier price settles.');
+    $db->run("UPDATE marketplace_price_jobs SET state='succeeded'");
+    $db->run("UPDATE marketplace_stock_requests SET state='succeeded'");
+    $db->run("UPDATE inventory_listings SET source_quantity=6 WHERE company_id=2 AND provider='Hepsiburada'");
+    $next();$next();
+    assertTransfer(count($stock())===4&&$transfers->editor(2,$card)['pending']===[],'An intervening sale must stop a stale write.');
+    assertTransfer(array_column($transfers->latest(2,$card)['lines'],'state','provider')['Hepsiburada']==='failed','The blocked write must be visible.');
 }finally{
     unlink($key);
 }
