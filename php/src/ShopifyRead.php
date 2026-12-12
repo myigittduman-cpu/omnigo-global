@@ -56,15 +56,57 @@ final class ShopifyRead
         return $orders;
     }
 
+    private const LINE_FIELDS='pageInfo{hasNextPage endCursor}
+        nodes{id quantity returnReason returnReasonNote customerNote
+            ... on ReturnLineItem {fulfillmentLineItem{lineItem{sku title}}}}';
+
+    private const RETURN_FIELDS='pageInfo{hasNextPage endCursor}
+        nodes{id status createdAt returnLineItems(first:5){'.self::LINE_FIELDS.'}}';
+
+    private function collect(array $connection,string $parent,string $field,string $id,string $selection):array
+    {
+        $items=$seen=[];
+        while(true){
+            $nodes=$connection['nodes']??null;
+            if(!is_array($nodes)||!array_is_list($nodes))throw new SyncFailure(502);
+            foreach($nodes as $node){
+                if(!is_string($node['id']??null)||$node['id']===''||isset($items[$node['id']]))throw new SyncFailure(502);
+                $items[$node['id']]=$node;
+            }
+            $after=self::next($connection);
+            if($after===null)return array_values($items);
+            if(!$nodes||isset($seen[$after])||count($items)>=10000)throw new SyncFailure(502);
+            $seen[$after]=true;
+            $data=($this->graphql)('query($id:ID!,$after:String!){'.$parent.'(id:$id){id '.$field.'(first:10,after:$after){'.$selection.'}}}',compact('id','after'));
+            if(($data[$parent]['id']??null)!==$id)throw new SyncFailure(502);
+            $connection=$data[$parent][$field]??[];
+        }
+    }
+
     public function requests(?string $cursor,string $start,string $end):array
     {
+        $installation=($this->graphql)('{currentAppInstallation{accessScopes{handle}}}',[]);
+        $scopes=$installation['currentAppInstallation']['accessScopes']??null;
+        if(!is_array($scopes))throw new SyncFailure(502);
+        $details=in_array('read_returns',array_column($scopes,'handle'),true);
+        $fields=$details?'returns(first:2){'.self::RETURN_FIELDS.'}':'';
         $data=($this->graphql)('query($after:String,$filter:String!){
-            orders(first:50,after:$after,query:$filter,sortKey:UPDATED_AT){
+            orders(first:'.($details?10:50).',after:$after,query:$filter,sortKey:UPDATED_AT){
                 pageInfo{hasNextPage endCursor}
-                nodes{id name test cancelledAt updatedAt returnStatus}
+                nodes{id name test cancelledAt updatedAt returnStatus '.$fields.'}
             }
         }',['after'=>$cursor,'filter'=>"updated_at:>='$start' AND updated_at:<='$end'"]);
-        if(!is_array($data['orders']??null))throw new SyncFailure(502);
+        if(!is_array($data['orders']['nodes']??null))throw new SyncFailure(502);
+        $data['orders']['returnDetails']=$details;
+        if($details)foreach($data['orders']['nodes'] as $index=>$order){
+            if(($order['test']??null)!==false)continue;
+            $returns=$this->collect($order['returns']??[],'order','returns',$order['id'],self::RETURN_FIELDS);
+            foreach($returns as $key=>$return){
+                $returns[$key]['lines']=$this->collect($return['returnLineItems']??[],'return','returnLineItems',$return['id'],self::LINE_FIELDS);
+                unset($returns[$key]['returnLineItems']);
+            }
+            $data['orders']['nodes'][$index]['returns']=$returns;
+        }
         return $data['orders'];
     }
 

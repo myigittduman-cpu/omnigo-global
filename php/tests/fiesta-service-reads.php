@@ -35,5 +35,34 @@ $page=DirectMarketplaceServicePage::parse('shopify','requests',[
 ],0);
 verifyRead($page['next']==='next'&&array_column($page['items'],'kind')===['cancellation','return']);
 verifyRead(array_column($page['items'],'orderNumber')===['#1','#2']);
+$end=['hasNextPage'=>false];
+$more=['hasNextPage'=>true,'endCursor'=>'next'];
+$line=['id'=>'a','quantity'=>2,'returnReason'=>'OTHER','returnReasonNote'=>'Size',
+    'fulfillmentLineItem'=>['lineItem'=>['sku'=>'SKU1','title'=>'Item']]];
+$return=['id'=>'r1','status'=>'OPEN','createdAt'=>'2026-12-10T10:00:00Z','returnLineItems'=>['nodes'=>[$line],'pageInfo'=>$more]];
+foreach([false,true] as $allowed){
+    $reader=new \Omnigo\ShopifyRead('1',static function(string $query,array $vars)use($allowed,$end,$more,$rows,$line,$return):array{
+        if(str_contains($query,'currentAppInstallation'))return ['currentAppInstallation'=>['accessScopes'=>[['handle'=>$allowed?'read_returns':'read_orders']]]];
+        if(str_contains($query,'orders(')){
+            verifyRead(str_contains($query,'returns(')===$allowed);
+            $rows[0]['returns']=['nodes'=>[],'pageInfo'=>$end];
+            $rows[2]['returns']=['nodes'=>[$return],'pageInfo'=>$more];
+            return ['orders'=>['nodes'=>$rows,'pageInfo'=>$end]];
+        }
+        verifyRead($vars['after']==='next');
+        if($vars['id']==='second')return ['order'=>['id'=>'second','returns'=>['nodes'=>[
+            ['id'=>'r2','status'=>'DECLINED','returnLineItems'=>['nodes'=>[],'pageInfo'=>$end]]],'pageInfo'=>$end]]];
+        verifyRead($vars['id']==='r1');
+        return ['return'=>['id'=>'r1','returnLineItems'=>['nodes'=>[['id'=>'b','quantity'=>1]],'pageInfo'=>$end]]];
+    });
+    $raw=$reader->requests(null,'2026-12-01','2026-12-11');
+    $items=DirectMarketplaceServicePage::parse('shopify','requests',$raw,0)['items'];
+    verifyRead($raw['returnDetails']===$allowed&&count($items)===($allowed?4:2));
+    if($allowed){
+        verifyRead(array_column($items,'id')===[$base['id'].':cancel','r1:a','r1:b','r2']);
+        verifyRead($items[1]['quantity']===2&&$items[1]['skus']===['SKU1']&&$items[1]['reason']==='OTHER · Size');
+        verifyRead($items[2]['skus']===[]&&$items[3]['status']==='DECLINED');
+    }
+}
 echo "Fiesta service reads OK\n";
 

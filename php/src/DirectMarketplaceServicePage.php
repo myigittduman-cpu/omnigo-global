@@ -51,7 +51,26 @@ final class DirectMarketplaceServicePage
                 $items[]=$base+['id'=>$id.':cancel','kind'=>'cancellation','status'=>'CANCELLED',
                     'createdAt'=>ReturnRequestMapper::date($order['cancelledAt'])];
             }
-            if($status!=='NO_RETURN'){
+            if(($raw['returnDetails']??false)===true){
+                if(!is_array($order['returns']??null)||(!$order['returns']&&$status!=='NO_RETURN'))throw new SyncFailure(502);
+                foreach($order['returns'] as $return){
+                    $header=['id'=>self::identity($return['id']??null),'kind'=>'return',
+                        'status'=>self::identity($return['status']??null),'createdAt'=>ReturnRequestMapper::date($return['createdAt']??null)];
+                    if(!is_array($return['lines']??null))throw new SyncFailure(502);
+                    if(!$return['lines'])$items[]=$header+$base;
+                    foreach($return['lines'] as $line){
+                        $lineId=self::identity($line['id']??null);
+                        if(!is_int($line['quantity']??null)||$line['quantity']<1)throw new SyncFailure(422);
+                        $product=$line['fulfillmentLineItem']['lineItem']??[];
+                        $sku=ReturnRequestMapper::text($product['sku']??null);
+                        $reasons=array_map(static fn($key)=>ReturnRequestMapper::text($line[$key]??null),
+                            ['returnReason','returnReasonNote','customerNote']);
+                        $items[]=['id'=>$header['id'].':'.$lineId,'lineId'=>$lineId,'quantity'=>$line['quantity'],
+                            'skus'=>$sku===''?[]:[$sku],'product'=>ReturnRequestMapper::text($product['title']??null),
+                            'reason'=>implode(' · ',array_unique(array_filter($reasons)))] + $header + $base;
+                    }
+                }
+            }elseif($status!=='NO_RETURN'){
                 $items[]=$base+['id'=>$id.':return','kind'=>'return','status'=>$status,'createdAt'=>null];
             }
         }

@@ -70,6 +70,11 @@ final class ReturnRequestMapper
                 'İptal/İknadan Geri Çekildi'=>['cancelled','Talep geri çekildi'],
             ],
             'shopify'=>[
+                'REQUESTED'=>['pending','İade talep edildi'],
+                'OPEN'=>['pending','İade sürecinde'],
+                'DECLINED'=>['rejected','İade reddedildi'],
+                'CANCELED'=>['cancelled','İade iptal edildi'],
+                'CLOSED'=>['unknown','İade süreci kapandı'],
                 'CANCELLED'=>['cancelled','Sipariş iptal edildi'],
                 'RETURN_REQUESTED'=>['pending','İade talep edildi'],
                 'IN_PROGRESS'=>['pending','İade sürecinde'],

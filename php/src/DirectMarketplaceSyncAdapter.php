@@ -108,10 +108,17 @@ final class DirectMarketplaceSyncAdapter implements ScheduledReadAdapter
                 :DirectMarketplaceServicePage::parse($this->provider,$this->type,$raw,$page);
             $next=$batch['next'];
             if($this->type==='requests'){
+                if($this->provider==='shopify'){
+                    $state['draftDetails']=($page===0||($state['draftDetails']??false))&&($raw['returnDetails']??false);
+                }
                 $state['draft']=array_replace($state['draft']??[],array_column($batch['items'],null,'id'));
                 if(count($state['draft'])>10000)throw new SyncFailure(422);
                 if($next===null){
                     $state['requests']=['items'=>array_values($state['draft']),'from'=>gmdate('c',$state['from']),'through'=>gmdate('c',$state['through'])];
+                    if($this->provider==='shopify'){
+                        $state['requests']['returnDetails']=$state['draftDetails'];
+                        unset($state['draftDetails']);
+                    }
                     unset($state['draft']);
                     if($this->provider==='amazontr')$this->delay=3600;
                 }

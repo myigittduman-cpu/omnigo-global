@@ -54,6 +54,7 @@ final class DirectMarketplaceHealth
             default=>'waiting',
         };
         return ['status'=>$status,'error'=>$stage['error'],'lastSuccessAt'=>$stage['lastSuccessAt'],
+            'returnDetails'=>$stage['returnDetails']??false,
             'pages'=>$stage['pages'],'totalPages'=>$stage['totalPages'],'reportStatus'=>$stage['reportStatus']??null,'count'=>$stage['count']??null];
     }
 
@@ -126,8 +127,10 @@ final class DirectMarketplaceHealth
         }
         $requests=$stages['requests']??$unchecked;
         if(isset($stages['requests'])&&$transfer['provider']==='shopify'){
-            if($requests['status']==='ready')$requests['status']='probe';
-            $requests['message']=$requests['error']??'Sipariş bazında iptal ve iade durumları okunur. İade kalemleri için read_returns izni gerekir.';
+            $detailed=$requests['returnDetails']===true;
+            if(!$detailed&&$requests['status']==='ready')$requests['status']='probe';
+            $requests['message']=$requests['error']??($detailed?'Sipariş iptalleri ve iade kalemleri okunur.'
+                :'Sipariş bazında iptal ve iade durumları okunur. İade kalemleri için read_returns izni gerekir.');
         }
         if(isset($stages['requests'])&&in_array($transfer['provider'],['mediamarkt','teknosa'],true)){
             $requests['message']='Bu bağlantı iade taleplerini okur.';
