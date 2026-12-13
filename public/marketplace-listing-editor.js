@@ -7,7 +7,7 @@ import {productPriceSummary} from './product-workspace-view.js';
 import {mountProductPurchaseField} from './product-price-fields.js';
 import {enhanceMoneyInputs} from './money-inputs.js';
 import {listingEditorLines,listingEditorStatus,listingOverviewLines} from './marketplace-listing-editor-view.js';
-import {mountTransferProgress,transferProgressPanel} from './marketplace-transfer-progress.js';
+import {mountListingWindow,mountTransferProgress,transferProgressPanel} from './marketplace-transfer-progress.js';
 
 const quantityLimit=100000000;
 const pause=(delay,signal)=>new Promise(resolve=>{
@@ -91,21 +91,24 @@ export function mountListingEditor(target,item,{current,company,settings,capabil
   <form class="form-grid listing-editor-form">
    <div class="listing-editor-actions">
     <button type="submit" class="btn primary" disabled>Tüm ilan değişikliklerini gönder</button>
-    <button type="button" class="btn secondary" data-show-transfer aria-controls="listing-transfer-progress" aria-expanded="false">Gönderim sonuçları</button>
-    <button type="button" class="btn secondary" data-show-transfer-issues aria-controls="listing-transfer-progress" aria-expanded="false">Aktarılamayan pazaryerleri</button>
-    <button type="button" class="btn secondary" data-open-channel="price" aria-controls="listing-channel-editor" aria-expanded="false">Pazaryeri bazlı fiyat</button>
-    <button type="button" class="btn secondary" data-open-channel="stock" aria-controls="listing-channel-editor" aria-expanded="false">Pazaryeri bazlı stok</button>
+    <button type="button" class="btn secondary" data-show-transfer aria-haspopup="dialog" aria-controls="listing-transfer-progress" aria-expanded="false">Gönderim sonuçları</button>
+    <button type="button" class="btn secondary" data-show-transfer-issues aria-haspopup="dialog" aria-controls="listing-transfer-progress" aria-expanded="false">Aktarılamayan pazaryerleri</button>
+    <button type="button" class="btn secondary" data-open-channel="price" aria-haspopup="dialog" aria-controls="listing-channel-editor" aria-expanded="false">Pazaryeri bazlı fiyat</button>
+    <button type="button" class="btn secondary" data-open-channel="stock" aria-haspopup="dialog" aria-controls="listing-channel-editor" aria-expanded="false">Pazaryeri bazlı stok</button>
    </div>
    <p class="listing-transfer-message" role="status" aria-live="polite">Pazaryeri bilgileri okunuyor…</p>
    <p class="form-error" role="alert"></p>
    ${transferProgressPanel}
-   <section class="listing-channel-panel transfer-progress-panel" id="listing-channel-editor" aria-labelledby="listing-channel-heading" hidden>
-   <header><h3 id="listing-channel-heading"></h3><button type="button" class="btn secondary" data-close-channel>Kapat</button></header>
+   <dialog class="listing-detail-dialog listing-channel-panel transfer-progress-panel" id="listing-channel-editor" aria-labelledby="listing-channel-heading">
+   <header><h3 id="listing-channel-heading"></h3><button type="button" class="btn secondary" data-close-listing-window>Kapat</button></header>
+   <div class="listing-detail-body">
+   <p class="form-error" role="alert"></p>
+   <p class="listing-transfer-message" role="status" aria-live="polite"></p>
    <div class="listing-editor-table" tabindex="0" aria-label="Pazaryerine göre düzenleme"><table class="corporate-table">
     <thead><tr><th scope="col">Pazaryeri</th><th scope="col">Alış fiyatı (₺)</th><th scope="col">Kayıtlı satış fiyatı (₺)</th><th scope="col">Yeni satış fiyatı (₺)</th><th scope="col">Kayıtlı stok</th><th scope="col">Yeni stok</th><th scope="col">Durum</th><th scope="col">İşlem</th></tr></thead>
     <tbody>${listingEditorLines([])}</tbody>
    </table></div>
-   </section>
+   </div></dialog>
    <div class="listing-overview-table" tabindex="0" aria-label="Kayıtlı pazaryeri fiyat ve stokları"><table class="corporate-table">
     <thead><tr><th scope="col">Pazaryeri</th><th scope="col">Alış fiyatı (₺)</th><th scope="col">Pazaryeri satış fiyatı (₺)</th><th scope="col">Stok</th></tr></thead>
     <tbody></tbody></table></div>
@@ -118,6 +121,11 @@ export function mountListingEditor(target,item,{current,company,settings,capabil
  const overview=form.querySelector('.listing-overview-table tbody');
  const channelPanel=form.querySelector('.listing-channel-panel');
  const channelButtons=[...form.querySelectorAll('[data-open-channel]')];
+ const channelError=channelPanel.querySelector('[role=alert]');
+ const channelStatus=channelPanel.querySelector('[role=status]');
+ const channelWindow=mountListingWindow(channelPanel,()=>{
+  for(const button of channelButtons)button.setAttribute('aria-expanded','false');
+ });
  const sharedSale=target.querySelector('[data-product-shared-sale]');
  if(sharedSale)sharedSale.innerHTML=`<form class="form-grid product-price-field" novalidate>
   <div class="product-price-entry"><input name="sharedSalePrice" aria-label="Ortak satış fiyatı" type="text" inputmode="decimal" data-money-input data-try-prefix autocomplete="off">
@@ -134,26 +142,18 @@ export function mountListingEditor(target,item,{current,company,settings,capabil
  const fields=()=>[...form.querySelectorAll('[data-listing-field]')];
  const changed=input=>!input.disabled&&input.value.trim()&&input.value.trim()!==input.defaultValue.trim();
  const lock=flag=>fields().forEach(input=>{input.disabled=flag;});
- const setStatus=value=>{if(alive())status.textContent=value;};
- const setError=value=>{if(alive())error.textContent=value;};
+ const setStatus=value=>{if(alive())status.textContent=channelStatus.textContent=value;};
+ const setError=value=>{if(alive())error.textContent=channelError.textContent=value;};
  const report=()=>[...body.rows];
  function showChannels(mode){
-  if(mode)progress.close();
-  channelPanel.hidden=!mode;
-  channelPanel.dataset.editMode=mode||'';
+  if(!mode){channelWindow.close();return;}
+  progress.close();
+  channelPanel.dataset.editMode=mode;
   channelPanel.querySelector('h3').textContent=mode==='price'?'Pazaryeri bazlı fiyat':'Pazaryeri bazlı stok';
   for(const button of channelButtons)button.setAttribute('aria-expanded',String(button.dataset.openChannel===mode));
+  channelWindow.open(channelButtons.find(button=>button.dataset.openChannel===mode));
  }
- for(const button of channelButtons)button.onclick=()=>{
-  const mode=button.dataset.openChannel;
-  showChannels(channelPanel.hidden||channelPanel.dataset.editMode!==mode?mode:null);
- };
- channelPanel.querySelector('[data-close-channel]').onclick=()=>{
-  channelButtons.find(button=>button.dataset.openChannel===channelPanel.dataset.editMode)?.focus({preventScroll:true});
-  showChannels(null);
- };
- for(const button of form.querySelectorAll('[data-show-transfer],[data-show-transfer-issues]'))
-  button.addEventListener('click',()=>showChannels(null));
+ for(const button of channelButtons)button.onclick=()=>showChannels(button.dataset.openChannel);
  const sharedTargets=()=>snapshot.filter(line=>line.state==='waiting'&&!line.closed&&line.provider!=='Shopify');
  function enableSubmit(){
   const sharedChanged=sharedPrice&&changed(sharedPrice);
@@ -398,5 +398,7 @@ export function mountListingEditor(target,item,{current,company,settings,capabil
    sync(data);void watch();
   }catch(failure){setError(failure.message);setStatus('');}
  })();
- return {busy:()=>sending,submitting:()=>sending||priceFields.some(field=>field.busy()),hasChanges:()=>refreshNeeded,dispose:()=>{controller.abort();priceFields.forEach(field=>field.dispose?.());}};
+ return {busy:()=>sending,submitting:()=>sending||priceFields.some(field=>field.busy()),hasChanges:()=>refreshNeeded,dispose:()=>{
+  controller.abort();channelWindow.close();progress.close();priceFields.forEach(field=>field.dispose?.());
+ }};
 }

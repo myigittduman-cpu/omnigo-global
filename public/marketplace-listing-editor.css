@@ -21,14 +21,52 @@ body dialog.listing-transfer-dialog .listing-editor-table table{min-inline-size:
 [data-listing-state]>span+span{display:inline-block;max-inline-size:calc(100% - 1.15rem)}
 .listing-transfer-line small{display:block;line-height:1.4;margin-top:.2rem}
 .listing-editor-actions{display:flex;align-items:center;flex-wrap:wrap;gap:.5rem;margin-block:.5rem}
-.listing-price-summary .product-price-entry{display:grid;grid-template-columns:repeat(2,max-content);justify-content:start;max-inline-size:100%}
-.listing-price-summary .product-price-entry input{grid-column:1/-1;width:100%;min-width:0}
+.listing-editor-actions>.btn{max-inline-size:100%;white-space:normal;overflow-wrap:anywhere;text-align:center}
+.listing-price-summary{container-type:inline-size;min-inline-size:0}
+#dialog.product-workspace-dialog .listing-price-summary .product-workspace-facts{
+ grid-template-columns:repeat(2,minmax(0,1fr));gap:.6rem
+}
+@container (min-width:43rem){
+ #dialog.product-workspace-dialog .listing-price-summary .product-workspace-facts{grid-template-columns:repeat(3,minmax(0,1fr))}
+}
+@container (max-width:28rem){
+ #dialog.product-workspace-dialog .listing-price-summary .product-workspace-facts{grid-template-columns:minmax(0,1fr)}
+}
+.listing-price-summary .product-price-entry{
+ grid-template-columns:minmax(0,3fr) minmax(0,2fr);align-items:stretch;inline-size:min(100%,19rem)
+}
+#dialog.product-workspace-dialog .listing-price-summary .product-price-entry input{
+ grid-column:1/-1;inline-size:100%;min-inline-size:0
+}
+#dialog.product-workspace-dialog :is(.listing-price-summary .product-price-entry,.listing-channel-panel .listing-remote-control) .btn{
+ inline-size:100%;min-inline-size:0;height:auto!important;min-height:36px;white-space:normal;
+ overflow-wrap:anywhere;text-align:center
+}
 .listing-editor-actions [hidden],.transfer-progress-panel[hidden]{display:none}
 .transfer-progress-panel{margin-block:.75rem 1rem;padding:clamp(.75rem,2vw,1.25rem);min-inline-size:0;border:1px solid var(--line);border-radius:.75rem;background:var(--settings-surface,#202938)}
 .transfer-progress-panel>header{display:flex;align-items:start;justify-content:space-between;gap:.75rem}
 .transfer-progress-panel h3,.transfer-progress-panel header p,.transfer-progress-overview{margin:0}
 .transfer-progress-panel header p{color:var(--muted);font-size:.875rem}
 .transfer-progress-panel .transfer-progress-overview{margin-block:.75rem;color:var(--muted);font-variant-numeric:tabular-nums}
+#dialog.product-workspace-dialog .listing-detail-dialog{
+ position:fixed;inset:var(--desktop-bar-height,0px) 0 0;margin:auto;box-sizing:border-box;
+ inline-size:min(65rem,calc(100vw - 1.5rem));block-size:min(40rem,calc(100dvh - var(--desktop-bar-height,0px) - 1.5rem));
+ max-inline-size:none;max-block-size:none;min-block-size:0;padding:0;overflow:hidden;color:var(--text);
+}
+#dialog.product-workspace-dialog .listing-detail-dialog[open]{display:grid;grid-template-rows:auto minmax(0,1fr)}
+#dialog.product-workspace-dialog .listing-detail-dialog:not([open]){display:none}
+.listing-detail-dialog::backdrop{background:#091224aa}
+.listing-detail-dialog>header{
+ padding:.7rem clamp(.75rem,2vw,1.25rem);border-block-end:1px solid var(--line);align-items:center
+}
+.listing-detail-dialog>header>div{min-inline-size:0;overflow-wrap:anywhere}
+.listing-detail-dialog>header>.btn{flex:none;margin:0}
+.listing-detail-body{
+ min-block-size:0;min-inline-size:0;padding:.65rem clamp(.75rem,2vw,1.25rem) 1rem;
+ overflow:auto;overscroll-behavior:contain;scrollbar-gutter:stable
+}
+.listing-detail-body [role=alert]:empty{display:none}
+body #dialog.product-workspace-dialog .listing-detail-dialog .listing-editor-table table{min-inline-size:38rem!important}
 .transfer-progress-table{overflow:auto;max-inline-size:100%;border-radius:.45rem}
 .transfer-progress-table table{width:100%;min-inline-size:32rem;table-layout:fixed}
 .transfer-progress-table th:nth-child(1){width:30%}
@@ -45,18 +83,30 @@ body dialog.listing-transfer-dialog .listing-editor-table table{min-inline-size:
 .transfer-progress-error summary::-webkit-details-marker{display:none}
 .transfer-progress-error summary:focus-visible{outline:2px solid currentColor;outline-offset:2px}
 .listing-editor-actions [aria-expanded=true]{border-color:var(--gold);color:var(--gold)}
+.listing-channel-panel{container-type:inline-size}
 .listing-channel-panel .listing-editor-table{margin-block:.75rem 0}
 .listing-channel-panel .listing-editor-table :is(th,td):nth-child(2),
 .listing-channel-panel .listing-editor-table :is(th,td):nth-child(n+7),
 .listing-channel-panel[data-edit-mode=price] .listing-editor-table :is(th,td):nth-child(5),
 .listing-channel-panel[data-edit-mode=price] .listing-editor-table :is(th,td):nth-child(6),
 .listing-channel-panel[data-edit-mode=stock] .listing-editor-table :is(th,td):nth-child(3),
-.listing-channel-panel[data-edit-mode=stock] .listing-editor-table :is(th,td):nth-child(4){display:none}
+.listing-channel-panel[data-edit-mode=stock] .listing-editor-table :is(th,td):nth-child(4){display:none!important}
 .listing-overview-table{overflow:auto;max-inline-size:100%;margin-block-end:.75rem}
 .listing-overview-table table{width:100%;min-inline-size:28rem;table-layout:fixed}
 .listing-overview-table :is(th,td){vertical-align:middle}
 .listing-overview-table td{font-variant-numeric:tabular-nums}
-.listing-editor-table .listing-remote-control{grid-template-columns:minmax(6ch,1fr) max-content max-content}
+#dialog.product-workspace-dialog .listing-channel-panel .listing-editor-table .listing-remote-control{
+ grid-template-columns:minmax(0,3fr) minmax(0,2fr);align-items:stretch;inline-size:min(100%,19rem)
+}
+#dialog.product-workspace-dialog .listing-channel-panel .listing-remote-control input{
+ grid-column:1/-1;inline-size:100%;min-inline-size:0
+}
+@container (min-width:47rem){
+ #dialog.product-workspace-dialog .listing-channel-panel .listing-editor-table .listing-remote-control{
+  grid-template-columns:minmax(7ch,1fr) max-content max-content;inline-size:min(100%,26rem)
+ }
+ #dialog.product-workspace-dialog .listing-channel-panel .listing-remote-control input{grid-column:auto}
+}
 .transfer-progress-reason{margin-block-start:.5rem;padding:.55rem .7rem;border-inline-start:2px solid #ee8e87;overflow-wrap:anywhere}
 .transfer-progress-reason :is(p,ul){margin:0}
 .transfer-progress-reason ul{padding-inline-start:1.1rem}

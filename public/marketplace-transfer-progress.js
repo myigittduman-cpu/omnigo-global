@@ -56,11 +56,32 @@ function resultStatus(line,expanded){
  </details>`;
 }
 
+export function mountListingWindow(dialog,closed){
+ const dismiss=dialog.querySelector('[data-close-listing-window]');
+ let opener=null;
+ dismiss.onclick=()=>dialog.close();
+ dialog.addEventListener('close',()=>{
+  if(dialog.open)return;
+  const button=opener;
+  opener=null;
+  closed();
+  if(button?.isConnected)button.focus({preventScroll:true});
+ });
+ return {
+  open(trigger){
+   if(dialog.open)return;
+   opener=trigger;
+   dialog.showModal();
+   dismiss.focus({preventScroll:true});
+  },
+  close(){if(dialog.open)dialog.close();}
+ };
+}
+
 export function mountTransferProgress(panel,toggle,issues,{item}){
  const table=panel.querySelector('tbody');
  const overview=panel.querySelector('[data-transfer-overview]');
  const heading=panel.querySelector('h3');
- const close=panel.querySelector('[data-hide-transfer]');
  panel.querySelector('[data-transfer-product]').textContent=item.sku;
  let currentJob=null,offers=[],mode=null,rendered='';
  function render(reset=false){
@@ -84,24 +105,26 @@ export function mountTransferProgress(panel,toggle,issues,{item}){
    `<tr><td colspan="3">${empty}</td></tr>`;
   if(focused)[...table.querySelectorAll('details')].find(node=>node.dataset.provider===focused)?.querySelector('summary').focus({preventScroll:true});
  }
+ const dialog=mountListingWindow(panel,()=>{
+  mode=null;
+  toggle.setAttribute('aria-expanded','false');
+  issues.setAttribute('aria-expanded','false');
+ });
  function setMode(next){
   const previous=mode;
   mode=next;
   toggle.setAttribute('aria-expanded',String(mode==='all'));
   issues.setAttribute('aria-expanded',String(mode==='issues'));
-  if(!mode&&panel.contains(document.activeElement))(previous==='issues'?issues:toggle).focus({preventScroll:true});
-  panel.hidden=!mode;
-  if(!mode)return;
   heading.textContent=mode==='issues'?'Aktarılamayan pazaryerleri':'Pazaryeri gönderim sonuçları';
   render(previous!==mode);
+  dialog.open(mode==='issues'?issues:toggle);
  }
- toggle.onclick=()=>setMode(mode==='all'?null:'all');
- issues.onclick=()=>setMode(mode==='issues'?null:'issues');
- close.onclick=()=>setMode(null);
+ toggle.onclick=()=>setMode('all');
+ issues.onclick=()=>setMode('issues');
  return {
   get requestId(){return currentJob?.requestId;},
   get done(){return Boolean(currentJob?.done);},
-  close(){setMode(null);},
+  close:dialog.close,
   update(job,snapshot,open=false){
    const switched=job?.requestId&&job.requestId!==currentJob?.requestId;
    offers=snapshot;
@@ -112,10 +135,11 @@ export function mountTransferProgress(panel,toggle,issues,{item}){
  };
 }
 
-export const transferProgressPanel=`<section class="transfer-progress-panel" id="listing-transfer-progress" aria-labelledby="listing-transfer-progress-title" hidden>
+export const transferProgressPanel=`<dialog class="listing-detail-dialog transfer-progress-panel" id="listing-transfer-progress" aria-labelledby="listing-transfer-progress-title">
  <header><div><h3 id="listing-transfer-progress-title">Pazaryeri gönderim sonuçları</h3><p data-transfer-product></p></div>
- <button type="button" class="btn secondary" data-hide-transfer>Kapat</button></header>
+ <button type="button" class="btn secondary" data-close-listing-window>Kapat</button></header>
+ <div class="listing-detail-body">
  <p class="transfer-progress-overview" data-transfer-overview role="status"></p>
  <div class="transfer-progress-table" tabindex="0" aria-label="Pazaryeri gönderim sonuçları"><table class="corporate-table">
  <thead><tr><th scope="col">Pazaryeri</th><th scope="col">Gönderilen değişiklik</th><th scope="col">Durum</th></tr></thead><tbody></tbody></table></div>
-</section>`;
+ </div></dialog>`;

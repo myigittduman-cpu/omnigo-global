@@ -1,7 +1,11 @@
+import {observeVerticalWheel} from './vertical-scroll.js';
+
 const running=new WeakMap();
 export function motionReduced(root=globalThis.document?.documentElement){
  return root?.dataset?.reducedMotion==='true'||globalThis.matchMedia?.('(prefers-reduced-motion:reduce)').matches===true;
 }
+observeVerticalWheel(globalThis.document,motionReduced);
+
 /** Paint at the final geometry. Never wait for an animation to bind controls. */
 export function revealContent(element){
  if(!element?.animate||motionReduced(element.ownerDocument?.documentElement))return;
