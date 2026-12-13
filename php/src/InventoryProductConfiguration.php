@@ -39,6 +39,27 @@ final class InventoryProductConfiguration
         return $rows;
     }
 
+    public static function submissionFields(mixed $input):array
+    {
+        if(!is_array($input))throw new \InvalidArgumentException('İlan gönderim alanları geçersiz.');
+        $values=[];
+        foreach(['preparingDay','desi','warranty','weight'] as $key){
+            $value=$input[$key]??null;
+            if($value===null)continue;
+            if((!is_int($value)&&!is_float($value))||!is_finite((float)$value)||$value<0||$value>10000)
+                throw new \InvalidArgumentException('İlan gönderim alanlarını kontrol edin.');
+            $values[$key]=$value;
+        }
+        foreach(['origin','condition'] as $key)
+            if(array_key_exists($key,$input))$values[$key]=self::text($input[$key],30);
+        if(array_key_exists('images',$input)){
+            if(!is_array($input['images'])||!array_is_list($input['images'])||count($input['images'])>12)
+                throw new \InvalidArgumentException('İlan görsellerini kontrol edin.');
+            $values['images']=array_map(static fn($image)=>self::text($image,2048),$input['images']);
+        }
+        return $values;
+    }
+
     public static function draft(mixed $input,array $channels):array
     {
         if(!is_array($input)||!in_array($input['provider']??null,array_column($channels,'id'),true))

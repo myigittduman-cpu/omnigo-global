@@ -58,6 +58,8 @@ final class InventoryProductContent
         $card=self::product($this->db,$company,$key);
         $data=$this->stored($company,$card['product_key']);
         return ['version'=>$data['version'],'variants'=>$data['variants']??[],'listingDrafts'=>array_values($data['listingDrafts']??[]),
+            'batchPublicationEnabled'=>(new UpcomingPayoutStore($this->db))->fiesta()===$company,
+            'hepsiburadaPublication'=>HepsiburadaPublicationDefaults::read($this->db,$company,$card),
             'sellerFieldSchema'=>$company===1?ListingDraftFields::CHANNELS:[],
             'channels'=>(new InventoryChannelTemplates($this->db))->preview($company,$card['product_key'],$data['descriptions'])];
     }
@@ -88,6 +90,11 @@ final class InventoryProductContent
                         $publication['fields']=$previous['publicationDraft']['fields']??[];
                     $draft['publicationDraft']=$publication;
                 }
+                if(in_array($provider,MarketplacePublicationQueue::PROVIDERS,true)){
+                    $fields=$input['draft']['submissionFields']??$previous['submissionFields']??[];
+                    $submission=InventoryProductConfiguration::submissionFields($fields);
+                    if($submission)$draft['submissionFields']=$submission;
+                }
                 $data['listingDrafts'][$provider]=$draft;
             }
             if($data['version']!==$version)throw new \DomainException('Ürün bilgileri değişti. Kartı yeniden açıp tekrar deneyin.');
@@ -114,7 +121,7 @@ final class InventoryProductContent
     public function update(int $company,mixed $key,int $version,?array $descriptions,array $images,?string $upload=null):array
     {
         if(!array_is_list($images)||count($images)>12||count(array_unique($images,SORT_REGULAR))!==count($images))throw new \InvalidArgumentException('En fazla 12 farklı görsel kullanılabilir.');
-        $safe=$upload===null?null:InventoryImageFile::normalize($upload);
+        $safe=$upload===null?null:InventoryImageFile::normalize($upload,1800);
         $new=$safe===null?null:$this->files->write($company,$safe);
         $removed=[];
         try{

@@ -17,10 +17,22 @@ const labels={
  stock_waiting:'İdefix stok ve fiyat sonucu doğrulanıyor.',
  uncertain:'Sonuç doğrulanamadı. Aynı barkod tekrar gönderilmeyecek.'
 };
+export function publicationFields(form){
+ const input=new FormData(form);
+ const fields={};
+ for(const key of ['origin','condition','preparingDay','desi','warranty','weight']){
+  if(!input.has(key))continue;
+  const value=String(input.get(key)).trim();
+  if(value==='')continue;
+  fields[key]=key==='origin'?value.toUpperCase():key==='condition'?value:Number(value);
+ }
+ if(input.has('images'))fields.images=String(input.get('images')).split(/\r?\n/).map(value=>value.trim()).filter(Boolean);
+ return fields;
+}
 export function mountMarketplacePublication(details,{company,item,channel,current,signal,version}){
  const url='/inventory/product-publication?'+new URLSearchParams({company,productKey:item.key,provider:channel.id});
  const status=details.querySelector('[data-publication-status]');
- const form=details.querySelector('[data-publication-form]'),button=form.querySelector('button');
+ const form=details.querySelector('[data-publication-form]'),button=form.querySelector('[type=submit]');
  const matchButton=document.createElement('button');
  matchButton.type='button';
  matchButton.className='btn';
@@ -78,18 +90,14 @@ export function mountMarketplacePublication(details,{company,item,channel,curren
  form.onsubmit=async event=>{
   event.preventDefault();
   if(!current()||button.disabled)return false;
-  const input=new FormData(form);
-  const images=String(input.get('images')??'').split(/\r?\n/).map(value=>value.trim()).filter(Boolean);
+  const fields=publicationFields(form);
   const savedVersion=version();
-  const channelFields=Object.fromEntries(['origin','preparingDay','desi','warranty','weight','condition'].filter(name=>input.has(name)).map(name=>[
-   name,name==='origin'?input.get(name).trim().toUpperCase():name==='condition'?input.get(name).trim():Number(input.get(name))
-  ]));
   button.disabled=true;
   const confirm=channel.id==='koctas'||await confirmAction(`Kaydedilmiş ilan taslağını seçili mağazanın ${channel.label} hesabına göndermek istiyor musunuz?`,{scope:item.title});
   if(!current())return false;
   if(!confirm){button.disabled=false;return false;}
   try{
-   const result=await api(url,'POST',{provider:channel.id,version:savedVersion,...channelFields,images,confirmed:true},{signal});
+   const result=await api(url,'POST',{provider:channel.id,version:savedVersion,...fields,confirmed:true},{signal});
    if(current())show(result);
    return true;
   }catch(error){

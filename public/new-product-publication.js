@@ -1,0 +1,162 @@
+import {api} from './api.js';
+import {esc} from './ui.js';
+import {marketplaceLogo} from './marketplace-branding.js';
+import {confirmAction} from './action-confirmation.js';
+
+export const publicationChannelIds=new Set(['hepsiburada','n11','idefix','pttavm','pazarama','koctas','trendyol']);
+
+const labels={
+ existing:'Mevcut ilan',ready:'Gönderime hazır',blocked:'İnceleme gerekli',queued:'Sırada',sending:'Gönderiliyor',waiting:'Pazaryeri onayı bekleniyor',
+ approved:'Pazaryerinde doğrulandı',rejected:'Reddedildi',uncertain:'Sonuç doğrulanamadı',
+ action_required:'Katalog eşleşmesi için onay gerekiyor',catalog_required:'Pazaryeri katalog kaydı gerekiyor',
+ stock_required:'Stok ve fiyat sırada',stock_sending:'Stok ve fiyat gönderiliyor',stock_waiting:'Stok ve fiyat doğrulanıyor',
+ match_queued:'Eşleşme onayı sırada',match_sending:'Eşleşme onaylanıyor',match_waiting:'Eşleşme sonucu bekleniyor'
+};
+const pending=new Set(['queued','sending','waiting','stock_required','stock_sending','stock_waiting','match_queued','match_sending','match_waiting']);
+const blocked=new Set(['blocked','rejected','uncertain','action_required','catalog_required']);
+const price=new Intl.NumberFormat('tr-TR',{style:'currency',currency:'TRY'});
+
+function channelLogo(channel){
+ return '<span class="publication-marketplace">'+(marketplaceLogo(channel.label)||'')+esc(channel.label)+'</span>';
+}
+
+export function mountPublicationBatch(trigger,{company,item,channels,current,signal,version,saved}){
+ if(!trigger)return;
+ const url='/inventory/product-publication?'+new URLSearchParams({company,productKey:item.key});
+ const channelMap=new Map(channels.map(channel=>[channel.id,channel]));
+ trigger.onclick=()=>{
+  if(!current())return;
+  const dialog=document.createElement('dialog');
+  dialog.className='action-confirm-dialog new-product-publication-dialog';
+  dialog.setAttribute('aria-label','Pazaryerlerine aktar');
+  dialog.innerHTML=`<header><h2>Pazaryerlerine aktar</h2><button type="button" class="btn" data-close>Kapat</button></header>
+   <p>${esc(item.title)} · ${esc(item.sku)}${item.barcode?' · '+esc(item.barcode):''}</p>
+   <fieldset data-selection><legend>Pazaryerleri</legend>
+    ${channels.map(channel=>`<label><input type="checkbox" value="${esc(channel.id)}" ${saved.has(channel.id)?'checked':''}>${channelLogo(channel)}${saved.has(channel.id)?'':' <small>Taslak yok</small>'}</label>`).join('')}
+   </fieldset>
+   <p role="alert" class="form-error"></p>
+   <div data-result aria-live="polite"></div>
+   <footer class="product-editor-actions"><button type="button" class="btn" data-preview>Gönderimi önizle</button>
+    <button type="button" class="btn primary" data-submit disabled>Onayla ve gönder</button></footer>`;
+  const selection=dialog.querySelector('[data-selection]'),output=dialog.querySelector('[data-result]');
+  const error=dialog.querySelector('[role=alert]'),preview=dialog.querySelector('[data-preview]'),submit=dialog.querySelector('[data-submit]');
+  const close=dialog.querySelector('[data-close]');
+  const controller=new AbortController();
+  const active=()=>dialog.open&&current()&&!controller.signal.aborted;
+  let verification=null,rows=[],timer,busy=false;
+  const shut=()=>{if(dialog.open)dialog.close();};
+  signal.addEventListener('abort',shut,{once:true});
+  dialog.addEventListener('close',()=>{
+   signal.removeEventListener('abort',shut);
+   controller.abort();clearTimeout(timer);dialog.remove();
+   if(current())trigger.focus();
+  },{once:true});
+  close.onclick=shut;
+  close.autofocus=true;
+  function lock(value){
+   busy=value;selection.disabled=value;preview.disabled=value;
+   submit.disabled=value||!verification?.approved.length;
+  }
+  function render(){
+   output.innerHTML=rows.length?`<div class="product-workspace-table publication-preview-table" tabindex="0" aria-label="İlan gönderim sonuçları"><table class="corporate-table">
+    <thead><tr><th>Pazaryeri</th><th>İlan ve kategori</th><th>Stok</th><th>Satış fiyatı</th><th>Görseller</th><th>Durum</th></tr></thead><tbody>
+    ${rows.map(row=>`<tr><th scope="row">${channelLogo(channelMap.get(row.provider))}</th><td>${esc(row.title||'—')}${row.categoryId?`<br><small>${esc(row.categoryId)}</small>`:''}</td>
+     <td>${esc(row.quantity??'—')}</td><td>${row.priceCents==null?'—':esc(price.format(row.priceCents/100))}</td><td>${esc(row.imageCount??'—')}</td>
+     <td class="publication-state" data-state="${row.state==='approved'?'success':blocked.has(row.state)?'error':'pending'}">
+      ${row.state==='approved'?'<span aria-hidden="true">✓</span> ':blocked.has(row.state)?'<span aria-hidden="true">×</span> ':''}${esc(labels[row.state]??row.state)}
+      ${row.message?`<div>${esc(row.message)}</div>`:''}${row.receipt?`<small>İşlem ${esc(row.receipt)}</small>`:''}</td></tr>`).join('')}</tbody></table></div>`:'';
+  }
+  async function refresh(){
+   clearTimeout(timer);
+   try{
+    const updates=await api(url+'&action=batch-status','GET',undefined,{signal:controller.signal});
+    if(!active())return;
+    const known=new Map(updates.rows.map(row=>[row.provider,row]));
+    rows=rows.map(row=>pending.has(row.state)&&known.has(row.provider)?{...row,...known.get(row.provider)}:row);
+    render();
+   }catch(failure){if(active())error.textContent=failure.message;}
+   finally{if(active()&&rows.some(row=>pending.has(row.state)))timer=setTimeout(refresh,12000);}
+  }
+  selection.onchange=()=>{
+   verification=null;submit.disabled=true;
+   if(rows.length)error.textContent='Pazaryeri seçimi değişti. Gönderimi yeniden önizleyin.';
+  };
+  preview.onclick=async()=>{
+   if(!active()||busy)return;
+   const selected=[...selection.querySelectorAll('input:checked')].map(input=>({provider:input.value}));
+   if(!selected.length){error.textContent='En az bir pazaryeri seçin.';return;}
+   clearTimeout(timer);verification=null;error.textContent='';lock(true);
+   try{
+    const result=await api(url,'POST',{action:'batch-preview',version:version(),channels:selected},{signal:controller.signal});
+    if(!active())return;
+    rows=result.rows;
+    const approved=rows.filter(row=>row.state==='ready').map(row=>({provider:row.provider}));
+    verification={version:result.version,approved};
+    render();
+    if(rows.some(row=>pending.has(row.state)))void refresh();
+   }catch(failure){if(active())error.textContent=failure.message;}
+   finally{if(active())lock(false);}
+  };
+  submit.onclick=async()=>{
+   if(!active()||busy||!verification?.approved.length)return;
+   const reviewed=verification;
+   lock(true);error.textContent='';
+   try{
+    const names=reviewed.approved.map(choice=>channelMap.get(choice.provider).label).join(', ');
+    if(!await confirmAction(names+' için önizlemedeki ilanları gönder?',{heading:'Canlı ilan gönderimi',scope:item.sku,approveLabel:'İlanları gönder'}))return;
+    if(!active()||reviewed!==verification||reviewed.version!==version())return;
+    const {rows:results}=await api(url,'POST',{action:'batch-submit',confirmed:true,version:reviewed.version,channels:reviewed.approved},{signal:controller.signal});
+    if(!active())return;
+    const sent=new Map(results.map(row=>[row.provider,row]));
+    rows=rows.map(row=>sent.has(row.provider)?{...row,...sent.get(row.provider)}:row);
+    verification=null;
+    render();
+    if(rows.some(row=>pending.has(row.state)))void refresh();
+   }catch(failure){if(active())error.textContent=failure.message;}
+   finally{if(active())lock(false);}
+  };
+  document.body.append(dialog);
+  dialog.showModal();
+ };
+}
+
+export function mountListingGalleryPicker(trigger,{company,item,imageField,channel,current,signal}){
+ trigger.onclick=async()=>{
+  if(!current()||trigger.disabled)return;
+  const section=trigger.closest('form, section');
+  const status=section.querySelector('[role=status]');
+  trigger.disabled=true;
+  try{
+   const content=await api('/inventory/product-content?'+new URLSearchParams({company,productKey:item.key}),'GET',undefined,{signal});
+   if(!current())return;
+   if(!content.images.length){status.textContent='Önce Görseller ve Açıklamalar bölümüne görsel yükleyin.';return;}
+   const isSingle=channel.direct;
+   const cap=isSingle?1:channel.id==='n11'?10:8;
+   const existing=new Set(imageField.value.split(/\r?\n/).map(value=>value.trim().replace(/^gallery:/,'')));
+   const dialog=document.createElement('dialog');
+   dialog.className='action-confirm-dialog new-product-publication-dialog';
+   dialog.setAttribute('aria-label','İlan görsellerini seç');
+   dialog.innerHTML=`<header><h2>${esc(channel.label)} görselleri</h2><button type="button" class="btn" data-close>Vazgeç</button></header>
+    <p>${isSingle?'Ana ürün görselini seçin.':'En fazla '+cap+' görsel seçin. Gönderimde galeri sırası kullanılır.'}</p>
+    <div class="new-product-gallery">${content.images.map((image,index)=>`<label><img src="${esc(image.url)}" alt="Ürün görseli ${index+1}">
+     <span><input type="${isSingle?'radio':'checkbox'}" name="galleryChoice" value="${esc(image.id)}" ${existing.has(image.id)?'checked':''}> ${index+1}. görsel</span></label>`).join('')}</div>
+    <p class="form-error" role="alert"></p><button type="button" class="btn primary" data-use>Seçimi kullan</button>`;
+   const close=()=>{if(dialog.open)dialog.close();};
+   dialog.querySelector('[data-close]').onclick=close;
+   dialog.querySelector('[data-use]').onclick=()=>{
+    const selected=[...dialog.querySelectorAll('input:checked')].map(input=>'gallery:'+input.value);
+    if(!selected.length||selected.length>cap){dialog.querySelector('[role=alert]').textContent='Görsel adedini kontrol edin.';return;}
+    imageField.value=selected.join('\n');
+    imageField.dispatchEvent(new Event('input',{bubbles:true}));
+    status.textContent=selected.length+' galeri görseli seçildi. İlan taslağını kaydedin.';
+    close();
+   };
+   signal.addEventListener('abort',close,{once:true});
+   dialog.addEventListener('close',()=>{
+    signal.removeEventListener('abort',close);dialog.remove();if(current())trigger.focus();
+   },{once:true});
+   document.body.append(dialog);dialog.showModal();
+  }catch(failure){if(current())status.textContent=failure.message;}
+  finally{if(current())trigger.disabled=false;}
+ };
+}

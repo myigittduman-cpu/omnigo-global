@@ -60,7 +60,8 @@ final class DirectListingRoutes
                 if(!$draft)throw new \DomainException('Önce bu pazaryerinin ilan taslağını kaydedin.');
                 if($action==='submit')Http::json($queue->enqueueDirect($company,$card,$actor,$provider,$draft,$input),202);
                 $gateway=new DirectListingPublication($provider,$config,time()+24);
-                Http::json($gateway->preview($gateway->prepare($card,$draft,$draft['publicationDraft']??[])));
+                $fields=MarketplacePublicationImages::fields($this->db,$company,$card,$provider,$draft['publicationDraft']??[]);
+                Http::json($gateway->preview($gateway->prepare($card,$draft,$fields)));
             }
         }catch(MarketplaceStockFailure $error){
             $status=$error->httpStatus;

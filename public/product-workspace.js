@@ -13,7 +13,7 @@ import {mountProductPurchaseField} from './product-price-fields.js';
 import {mountInventoryProductConfiguration} from './inventory-product-configuration.js';
 import {mountStockCategoryAssignment} from './stock-category-editor.js';
 
-export function openProductWorkspace(item,{company,current,onClose=()=>{},initialTab='prices',stockCard=false,provider=''}){
+export function openProductWorkspace(item,{company,current,onClose=()=>{},initialTab='prices',stockCard=false,provider='',newProduct=false}){
  const tabs=stockCard?stockCardWorkspaceTabs:productWorkspaceTabs;
  const first=Object.hasOwn(tabs,initialTab)?initialTab:'prices';
  const dialog=openManagementScreen({},'Ürün kartı',productWorkspaceShell(item,{tabs,initialTab:first}),{className:'inventory-dialog listing-transfer-dialog product-workspace-dialog'});
@@ -42,6 +42,10 @@ export function openProductWorkspace(item,{company,current,onClose=()=>{},initia
  dialog.removeAttribute('data-stock-page');
  if(stockCard&&first==='information')stockMenu();
  dialog.addEventListener('close',()=>dialog.removeAttribute('data-stock-page'),{once:true});
+ function updateProductContentVersion(section,version){
+  changed=true;
+  views.get(section)?.dispatchEvent(new CustomEvent('stock-content-version',{detail:version}));
+ }
  function select(key,focus=false){
   const button=buttons.find(el=>el.dataset.productTab===key);
   if(!data||!button||button.disabled||button.hidden)return;
@@ -72,12 +76,14 @@ export function openProductWorkspace(item,{company,current,onClose=()=>{},initia
   if(key==='history'&&!history)history=mountProductHistory(views.get(key),{company,key:data.item.key,current:alive});
   if(key==='media'&&!views.get(key).dataset.ready){
    const panel=views.get(key);panel.dataset.ready='true';
-   void mountStockProductContent(panel,data.item,{company,current:alive,signal:controller.signal});
+   void mountStockProductContent(panel,data.item,{company,current:alive,signal:controller.signal,
+    onChanged:version=>updateProductContentVersion('configuration',version),
+    continueListing:newProduct?()=>select('configuration',true):null});
   }
   if(key==='configuration'&&!views.get(key).dataset.ready){
    const panel=views.get(key);
    panel.dataset.ready='true';
-   void mountInventoryProductConfiguration(panel,data.item,{company,current:alive,signal:controller.signal,onSaved:()=>{changed=true;},openContent:()=>select('media',true)});
+   void mountInventoryProductConfiguration(panel,data.item,{company,current:alive,signal:controller.signal,onSaved:version=>updateProductContentVersion('media',version),newProduct,openContent:()=>select('media',true)});
   }
   if(key==='channelPreview')void mountStockChannelPreview(views.get(key),data.item,{company,current:alive,signal:controller.signal});
   if(key==='erp'&&!views.get(key).dataset.ready){

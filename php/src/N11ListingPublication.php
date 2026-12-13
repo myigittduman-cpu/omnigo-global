@@ -29,7 +29,7 @@ final class N11ListingPublication
             if(!$id||isset($attributes[$id]))throw new \InvalidArgumentException('n11 özellikleri için benzersiz sayısal kodlar girin.');
             $attributes[$id]=$attribute['value'];
         }
-        $images=TrendyolListingPayload::images($images);
+        $images=TrendyolListingPayload::images($images,10);
         return ['stockCode'=>$sku,'barcode'=>$barcode,'categoryId'=>$category,'title'=>$title,'description'=>$description,
             'currencyType'=>'TL','productMainId'=>$sku,'shipmentTemplate'=>$shipping,'preparingDay'=>$days,'quantity'=>$quantity,
             'salePrice'=>$price/100,'listPrice'=>$price/100,'vatRate'=>$tax,

@@ -31,6 +31,15 @@ final class InventoryContentRoutes
         if($route==='product-publication'){
             $queue=new MarketplacePublicationQueue($this->db);
             $input=$method==='POST'?Http::body(350000,true):$_GET;
+            $action=$input['action']??null;
+            if($method==='GET'&&$action==='batch-status'){
+                $card=InventoryProductContent::product($this->db,$company,$key);
+                Http::json((new MarketplacePublicationBatch($this->db,$queue,$content))->status($company,$card));
+            }
+            if($method==='POST'&&in_array($action,['batch-preview','batch-submit'],true)){
+                $card=InventoryProductContent::product($this->db,$company,$key);
+                Http::json((new MarketplacePublicationBatch($this->db,$queue,$content))->run($company,$card,(int)$user['id'],$input,$action==='batch-submit'));
+            }
             $directProvider=$input['provider']??null;
             if(is_string($directProvider)&&in_array($directProvider,DirectListingPublication::PROVIDERS,true))
                 (new DirectListingRoutes($this->db))->handle($company,InventoryProductContent::product($this->db,$company,$key),$directProvider,$method,$input,(int)$user['id']);

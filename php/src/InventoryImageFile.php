@@ -7,7 +7,7 @@ final class InventoryImageFile
 {
     public function __construct(private string $folder) {}
 
-    public static function normalize(string $bytes): string
+    public static function normalize(string $bytes,int $maxEdge=1024): string
     {
         if(strlen($bytes)>5242880||strlen($bytes)<8)throw new \InvalidArgumentException('Görsel en fazla 5 MB olmalı.');
         $info=@getimagesizefromstring($bytes);
@@ -17,7 +17,7 @@ final class InventoryImageFile
         if(!function_exists('imagecreatefromstring'))throw new \RuntimeException('Sunucuda görsel işleme hazır değil.');
         $source=@imagecreatefromstring($bytes);
         if(!$source)throw new \InvalidArgumentException('Görsel okunamadı.');
-        $ratio=min(1,1024/$info[0],1024/$info[1]);
+        $ratio=min(1,$maxEdge/$info[0],$maxEdge/$info[1]);
         $image=imagecreatetruecolor(max(1,(int)round($info[0]*$ratio)),max(1,(int)round($info[1]*$ratio)));
         imagealphablending($image,false);imagesavealpha($image,true);
         imagecopyresampled($image,$source,0,0,0,0,imagesx($image),imagesy($image),$info[0],$info[1]);

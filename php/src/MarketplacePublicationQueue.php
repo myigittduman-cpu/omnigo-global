@@ -91,6 +91,20 @@ final class MarketplacePublicationQueue
         return null;
     }
 
+    public static function listingPayload(string $provider,array $card,array $draft,array $input):array
+    {
+        $images=$input['images']??null;
+        return match($provider){
+            'n11'=>N11ListingPublication::payload($card,$draft,$input['preparingDay']??null,$images),
+            'idefix'=>IdefixListingPublication::payload($card,$draft,$input['preparingDay']??null,$images),
+            'pttavm'=>PttavmListingPublication::payload($card,$draft,$input['desi']??null,$images),
+            'pazarama'=>PazaramaListingPublication::payload($card,$draft,$input['desi']??null,$images),
+            'hepsiburada'=>HepsiburadaListingPublication::payload($card,$draft,$input['warranty']??null,$input['weight']??null,$images),
+            'koctas'=>KoctasListingPublication::payload($card,$draft,$input['condition']??null,$input['preparingDay']??null),
+            'trendyol'=>TrendyolListingPayload::fromDraft($card,$draft,$input['origin']??null,$images),
+        };
+    }
+
     public function enqueue(int $company,string $key,int $actor,array $input):array
     {
         if(!$this->ready())throw new \DomainException('Yeni ilan aktarım tablosu henüz hazır değil.');
@@ -109,16 +123,8 @@ final class MarketplacePublicationQueue
             if($content['variants'])throw new \DomainException('İlk canlı gönderim tek barkodlu ürünleri destekler.');
             $draft=array_column($content['listingDrafts'],null,'provider')[$provider]??null;
             if(!$draft)throw new \DomainException('Önce seçili pazaryerinin ilan taslağını kaydedin.');
-            $images=$input['images']??null;
-            $payload=match($provider){
-                'n11'=>N11ListingPublication::payload($card,$draft,$input['preparingDay']??null,$images),
-                'idefix'=>IdefixListingPublication::payload($card,$draft,$input['preparingDay']??null,$images),
-                'pttavm'=>PttavmListingPublication::payload($card,$draft,$input['desi']??null,$images),
-                'pazarama'=>PazaramaListingPublication::payload($card,$draft,$input['desi']??null,$images),
-                'hepsiburada'=>HepsiburadaListingPublication::payload($card,$draft,$input['warranty']??null,$input['weight']??null,$images),
-                'koctas'=>KoctasListingPublication::payload($card,$draft,$input['condition']??null,$input['preparingDay']??null),
-                'trendyol'=>TrendyolListingPayload::fromDraft($card,$draft,$input['origin']??null,$images),
-            };
+            $fields=MarketplacePublicationImages::fields($this->db,$company,$card,$provider,$input);
+            $payload=self::listingPayload($provider,$card,$draft,$fields);
             $barcode=$card['barcode'];
             $existing=$this->db->one('SELECT product_key,provider,barcode,state,receipt FROM '.self::TABLE.' WHERE company_id=? AND provider=? AND barcode=?',[$company,$provider,$barcode]);
             $now=time();
@@ -138,15 +144,16 @@ final class MarketplacePublicationQueue
         });
     }
 
-    public function enqueueDirect(int $company,array $card,int $actor,string $provider,array $draft,array $input):array
+    public function enqueueDirect(int $company,array $card,int $actor,string $provider,array $draft,array $input,?int $deadline=null):array
     {
         if(!$this->ready())throw new \DomainException('Yeni ilan aktarım tablosu henüz hazır değil.');
         if(($input['confirmed']??null)!==true)throw new \InvalidArgumentException('İlan gönderim onayı gerekiyor.');
         [$configuration,$version]=DirectListingRoutes::connection($this->db,$company,$provider);
         if(!DirectListingRoutes::approved($this->db,$company,$provider,$version))
             throw new \DomainException('Bu mağaza bağlantısı için canlı ürün gönderimi doğrulanmayı bekliyor.');
-        $gateway=new DirectListingPublication($provider,$configuration,time()+25);
-        $payload=$gateway->prepare($card,$draft,$draft['publicationDraft']??[]);
+        $gateway=new DirectListingPublication($provider,$configuration,$deadline??time()+25);
+        $fields=MarketplacePublicationImages::fields($this->db,$company,$card,$provider,$draft['publicationDraft']??[]);
+        $payload=$gateway->prepare($card,$draft,$fields);
         if($provider==='amazontr'&&$gateway->preview($payload)['status']!=='valid')
             throw new \DomainException('Amazon doğrulaması hata verdi. Göndermeden önce alanları kontrol edin.');
         return TransactionRetry::run($this->db,function()use($company,$card,$actor,$provider,$input,$version,$payload){

@@ -30,7 +30,7 @@ export function manualProductView({horoz,online,marketplaces}){
    <section id="manual-panel-content" role="tabpanel" aria-labelledby="manual-tab-content" data-manual-panel="content" hidden>
     <fieldset><legend>Açıklamalar</legend><div class="manual-field-grid">
      ${manualDescriptionLabels.map((label,index)=>`<label>${label}<textarea name="description${index}" maxlength="8000" rows="${index===0?5:2}"></textarea></label>`).join('')}
-    </div></fieldset><p class="form-help">Galeriye görsel yüklemek için kaydettiğiniz ürünün Görseller ve Açıklamalar sekmesini açın.</p>
+    </div></fieldset><p class="form-help">Ürün kaydedilince stok kartı oluşturulur. Devamında görselleri yükleyip pazaryeri ilanlarını hazırlayabilirsiniz.</p>
    </section>
    <section id="manual-panel-stock" role="tabpanel" aria-labelledby="manual-tab-stock" data-manual-panel="stock" hidden>
     <fieldset><legend>Başlangıç stoğu</legend><div class="manual-field-grid">
@@ -45,7 +45,7 @@ export function manualProductView({horoz,online,marketplaces}){
   <footer class="manual-product-footer">
    <p class="form-error" role="alert"></p>
    <button type="submit" class="btn">Kaydet</button>
-   <button type="submit" class="btn primary" data-save-and-open>Kaydet ve kartı aç</button>
+   <button type="submit" class="btn primary" data-save-and-open>Kaydet ve devam et</button>
   </footer>
  </form>`;
 }

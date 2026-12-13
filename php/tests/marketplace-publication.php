@@ -9,15 +9,17 @@ function verify(bool $ok,string $message):void{if(!$ok)throw new RuntimeExceptio
 $db=new Database(['dsn'=>'sqlite::memory:']);
 $db->pdo->exec(file_get_contents(__DIR__.'/schema.sqlite.sql'));
 InventorySchema::install($db);
-$db->run("INSERT INTO companies VALUES(1,'Fiesta Test'),(2,'Diğer')");
+$db->run("INSERT INTO companies VALUES(1,'FIESTA ANKASTRE'),(2,'Diğer')");
 $db->run("INSERT INTO users VALUES(1,'admin@example.test','Yetkili','x','admin',NULL)");
 $db->run("INSERT INTO records(company_id,kind,payload,updated) VALUES(1,'integration_trendyol','{}',?)",[gmdate('c')]);
+$db->run("INSERT INTO records(company_id,kind,payload,updated) VALUES(1,'integration_n11','{}',?)",[gmdate('c')]);
 $key=str_repeat('a',64);$ean='8421152151167';
 $db->run('INSERT INTO inventory_products(company_id,product_key,title,sku,barcode,image_url,quantity,updated) VALUES (1,?,?,?,?,?,3,?)',[$key,'Örnek ocak','SKU-1',$ean,'',gmdate('c')]);
 $path=dirname(__DIR__).'/storage/inventory-images';
 $content=new InventoryProductContent($db,new Omnigo\InventoryImageFile($path));
 $content->configure(1,$key,['section'=>'listingDraft','version'=>0,'draft'=>['provider'=>'trendyol','title'=>'Örnek ocak','description'=>'Teknik açıklama','categoryId'=>'123',
-    'brandId'=>'55','quantity'=>1,'priceCents'=>649000,'vatRate'=>20,'attributes'=>[['name'=>'45','value'=>'119']]]]);
+    'brandId'=>'55','quantity'=>1,'priceCents'=>649000,'vatRate'=>20,'attributes'=>[['name'=>'45','value'=>'119']],
+    'submissionFields'=>['origin'=>'TR','images'=>['https://example.test/image.jpg']]]]);
 $posts=[];$phase='absent';
 $transport=function(string $method,string $url,array $headers,?string $body)use(&$phase,&$posts,$ean):array{
     verify(parse_url($url,PHP_URL_HOST)==='apigw.trendyol.com','Üretim için doğru kanal alan adı.');
@@ -43,7 +45,27 @@ verify($rules===[['id'=>'45','label'=>'Malzeme','required'=>true,'custom'=>false
 verify($queue->trendyolCategoryValues(1,'123','45',0)===['items'=>[['id'=>'119','label'=>'Çelik']],'nextPage'=>1]&&$posts===[],
     'Trendyol özellik değeri güncel V2 şemasıyla ve ilan oluşturmadan okunur.');
 $input=['provider'=>'trendyol','confirmed'=>true,'version'=>1,'origin'=>'TR','images'=>['https://example.test/image.jpg']];
-verify($queue->enqueue(1,$key,1,$input)['state']==='queued','İlan asenkron olarak sıraya alınır.');
+$card=InventoryProductContent::product($db,1,$key);
+$fixture=imagecreatetruecolor(160,120);
+ob_start();imagepng($fixture);$original=(string)ob_get_clean();imagedestroy($fixture);
+$adapted=Omnigo\MarketplacePublicationImages::jpeg($original,true);
+verify(getimagesizefromstring($adapted)[0]===1200&&getimagesizefromstring($adapted)[1]===1800,'Trendyol görseli oranı bozulmadan doğru tuvale hazırlanır.');
+try{
+    Omnigo\MarketplacePublicationImages::fields($db,1,$card,'trendyol',['images'=>['gallery:'.str_repeat('f',48)]]);
+    throw new RuntimeException('Başka karttan görsel kullanılamaz.');
+}catch(DomainException){}
+$batch=new Omnigo\MarketplacePublicationBatch($db,$queue,$content);
+$batchArgs=['version'=>1,'channels'=>[['provider'=>'trendyol'],['provider'=>'n11']]];
+$preview=$batch->run(1,$card,1,$batchArgs,false);
+verify(array_column($preview['rows'],'state')===['ready','blocked']&&$queue->status(1,$key)===null&&$posts===[],
+    'Önizleme taslakları ayrı doğrular ve canlı ilan işi açmaz.');
+try{$batch->run(1,$card,1,$batchArgs,true);throw new RuntimeException('Toplu ilan onaysız gönderilemez.');}
+catch(InvalidArgumentException){}
+try{$batch->run(1,$card,1,[...$batchArgs,'version'=>0,'confirmed'=>true],true);throw new RuntimeException('Eski önizleme gönderilemez.');}
+catch(DomainException){}
+$queued=$batch->run(1,$card,1,[...$batchArgs,'confirmed'=>true],true);
+verify(array_column($queued['rows'],'state')===['queued','blocked']&&$posts===[],'Uygun ilan kuyruğa alınır, eksik taslak aktarımı engellemez.');
+verify($batch->status(1,$card)['rows'][0]['state']==='queued','Kuyruk sonucu aynı stok kartından okunur.');
 verify($queue->enqueue(1,$key,1,$input)['state']==='queued','Aynı barkod ikinci iş oluşturmaz.');
 verify($queue->status(2,$key)===null,'Başka mağaza ilan sonucunu okuyamaz.');
 verify($queue->tick(time()+20),'Kuyruk aday ilanı işler.');
@@ -69,7 +91,6 @@ try{
  (new TrendyolListingPublication($transport))->submit(['enabled'=>true,'supplierId'=>'42','apiKey'=>'fixture','apiSecret'=>'fixture'],$posts[0]['items'][0],time()+10);
  throw new RuntimeException('Listelenmiş ürün gönderilmemeli.');
 }catch(DomainException){verify(count($posts)===1,'Listelenmiş barkod için POST gönderilmez.');}
-$db->run("INSERT INTO records(company_id,kind,payload,updated) VALUES(1,'integration_n11','{}',?)",[gmdate('c')]);
 $content->configure(1,$key,['section'=>'listingDraft','version'=>1,'draft'=>['provider'=>'n11','title'=>'Örnek mutfak ocağı','description'=>'Teknik açıklama',
     'categoryId'=>'123','shippingTemplate'=>'Test kargo','quantity'=>1,'priceCents'=>649000,'vatRate'=>20,'attributes'=>[['name'=>'45','value'=>'119']]]]);
 $n11Requests=[];$n11Phase='absent';

@@ -17,6 +17,7 @@ final class Application
             (new CommerceRoutes($this->db,$this->security,$this->config))->callback($path,$method);
         Http::protect($this->config);
         StoreReviewPolicy::protect($this->config, $path, $method);
+        if($path==='/api/listing-image'&&$method==='GET')MarketplacePublicationImages::serve($this->db,$_GET);
         if ($path==='/api/mobile-push/refresh' && $method==='POST') {
             $token=$_SERVER['HTTP_X_OMNIGO_DEVICE']??'';
             $this->security->consumeAttempt(hash('sha256','mobile-push-refresh:'.$token.':'.($_SERVER['REMOTE_ADDR']??'')));

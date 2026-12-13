@@ -4,7 +4,9 @@ require dirname(__DIR__).'/bootstrap.php';
 use Omnigo\{Database,InventorySchema,InventoryCatalog,InventoryCatalogPage,InventoryMetadataWriter,InventoryMetadataQueue,IntegrationVault,HepsiburadaProductMetadataPage,SyncFailure};
 $db=new Database(['dsn'=>'sqlite::memory:']);$db->pdo->exec(file_get_contents(__DIR__.'/schema.sqlite.sql'));InventorySchema::install($db);$db->run("INSERT INTO companies VALUES(1,'Bir'),(2,'İki')");
 $checks=0;function check(bool $value,string $message):void{global $checks;if(!$value)throw new RuntimeException($message);$checks++;}
-$raw=['success'=>true,'data'=>[['merchantSku'=>'A1','hbSku'=>'HB1','productName'=>'Gerçek ürün adı','barcode'=>'8694975450149','brand'=>'Profilo','images'=>['https://example.com/photo.jpg']]],'number'=>0,'last'=>true];
+$raw=['success'=>true,'data'=>[['merchantSku'=>'A1','hbSku'=>'HB1','productName'=>'Gerçek ürün adı','barcode'=>'8421152151167','brand'=>'Profilo','images'=>['https://example.com/photo.jpg'],'baseAttributes'=>[
+    ['name'=>'GarantiSuresi','value'=>'24'],['name'=>'kg','value'=>'4,25'],['name'=>'Ürün ağırlığı','value'=>'3']
+]]],'number'=>0,'last'=>true];
 $page=HepsiburadaProductMetadataPage::normalize($raw,0);check(!$page['next']&&$page['items'][0]['title']==='Gerçek ürün adı','Kaynak ürün adı okunur');
 $cat=new InventoryCatalog($db);$item=['id'=>'L1','title'=>'Stok kodu: A1','sku'=>'A1','quantity'=>5,'saleActive'=>true,'sourceCatalogId'=>'HB1'];
 $key=$cat->ingest(1,'Hepsiburada',$item);$other=$cat->ingest(2,'Hepsiburada',$item);
@@ -18,6 +20,11 @@ check($db->one('SELECT title FROM inventory_products WHERE company_id=2')['title
 check($source===$db->one('SELECT source_quantity,observed_at FROM inventory_listings WHERE company_id=1'),'Kaynak miktar ve gözlem tarihi değişmez');
 check((int)$db->one('SELECT amount_cents FROM inventory_purchase_prices WHERE company_id=1')['amount_cents']===12345,'Alış fiyatı ürünle aynı kalır');
 check(InventoryMetadataQueue::status($db,1)['pending']===0,'İsim tamamlanınca bekleme biter');
+$card=$db->one('SELECT * FROM inventory_products WHERE company_id=1 AND product_key=?',[$key]);
+check(Omnigo\HepsiburadaPublicationDefaults::read($db,1,$card)['values']===['warranty'=>24,'weight'=>4.25],'Aynı katalog kimliğinde garanti ve paket ağırlığı aktarılır');
+$different=Omnigo\HepsiburadaPublicationDefaults::read($db,1,[...$card,'barcode'=>'8434778004717']);
+check($different['matchesCard']===false&&$different['values']===[],'Barkod farkında ilan alanları otomatik doldurulmaz');
+check(Omnigo\HepsiburadaPublicationDefaults::read($db,2,$card)['values']===[],'Başka mağazanın ilan alanı aktarılmaz');
 $cat->ingest(1,'Hepsiburada',$item);$evidence=json_decode($db->one('SELECT evidence FROM inventory_listings WHERE company_id=1')['evidence'],true);
 check($evidence['imageCandidates']===['https://example.com/photo.jpg'],'Sonraki stok sayfası ürün görselini silmez');
 check($db->one('SELECT title FROM inventory_products WHERE company_id=1')['title']==='Gerçek ürün adı','Sonraki stok akışı adı tekrar koda döndürmez');

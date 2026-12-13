@@ -31,10 +31,10 @@ final class TrendyolListingPayload
             'images'=>$imageRows,'attributes'=>array_values($attributes)];
     }
 
-    public static function images(mixed $images):array
+    public static function images(mixed $images,int $maximum=8):array
     {
-        if(!is_array($images)||!array_is_list($images)||count($images)<1||count($images)>8)
-            throw new \InvalidArgumentException('1–8 adet herkese açık HTTPS görsel adresi girin.');
+        if(!is_array($images)||!array_is_list($images)||count($images)<1||count($images)>$maximum)
+            throw new \InvalidArgumentException('1–'.$maximum.' adet herkese açık HTTPS görsel adresi girin.');
         $rows=[];
         foreach(array_unique($images,SORT_REGULAR) as $url){
             if(!is_string($url)||strlen($url)>2048||!filter_var($url,FILTER_VALIDATE_URL)||parse_url($url,PHP_URL_SCHEME)!=='https'||

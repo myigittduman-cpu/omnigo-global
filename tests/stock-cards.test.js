@@ -85,10 +85,10 @@ test('Mağaza kategorisi yolu, durumu, düzenleme ve filtre işlemleri gösteril
  assert.match(html,/<td>Pasif<\/td>/);
 });
 
-test('Stok Kartı Ekle ürün kartları sekmesinin sağında tek kez görünür ve yetkiler korunur',()=>{
+test('Yeni Ürün Aç ürün kartları sekmesinin sağında tek kez görünür ve yetkiler korunur',()=>{
  const model={admin:true,section:'cards',data:{settings:{mode:'both'},items:[]}};
  const html=stockCardsView(model);
- assert.match(html,new RegExp("Ürün Kartları</button><button[^>]+data-manual-add[^>]*>Stok Kartı Ekle</button>"));
+ assert.match(html,new RegExp("Ürün Kartları</button><button[^>]+data-manual-add[^>]*>Yeni Ürün Aç</button>"));
  assert.equal((html.match(/data-manual-add/g)||[]).length,1);
  assert.doesNotMatch(stockCardsView({...model,admin:false}),/data-manual-add/);
  assert.doesNotMatch(stockCardsView({...model,data:{settings:{mode:'marketplace'},items:[]}}),/data-manual-add/);

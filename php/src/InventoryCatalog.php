@@ -123,7 +123,7 @@ final class InventoryCatalog
             $evidence['sourceTitle']=$listing['title'];
             if($provider==='Hepsiburada'){
                 $sourceId=$listing['sourceCatalogId']??'';
-                if($sourceId!==($evidence['sourceCatalogId']??''))unset($evidence['metadataBarcode']);
+                if($sourceId!==($evidence['sourceCatalogId']??''))unset($evidence['metadataBarcode'],$evidence['hepsiburadaPublicationFields']);
                 elseif($barcode==='')$barcode=$evidence['metadataBarcode']??'';
                 $evidence['sourceCatalogId']=$sourceId;
             }

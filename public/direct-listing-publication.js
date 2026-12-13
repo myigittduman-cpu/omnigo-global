@@ -16,7 +16,7 @@ export function directDraftFields(channel,item){
  return '<label class="product-field-half">Kategori ara<input type="search" data-direct-search></label>'+
   '<label class="product-field-half">Pazaryeri kategori yolu *<select data-direct-category><option value="">Kategori seçin</option></select></label>'+
   '<p class="form-help product-field-wide" data-direct-category-status role="status"></p>'+
-  '<label class="product-field-half">Ürün görseli (HTTPS) *<input type="url" name="directImage" maxlength="2048" value="'+esc(/^https:\/\//.test(item.imageUrl??'')?item.imageUrl:'')+'"></label>'+
+  '<label class="product-field-half">Ürün görseli *<input type="text" name="directImage" inputmode="url" maxlength="2048" value="'+esc(/^https:\/\//.test(item.imageUrl??'')?item.imageUrl:'')+'"></label>'+
   (cicek?'<label>Teslimat tipi *<select name="deliveryType"><option value="">Seçin</option><option value="1">Servis aracı</option><option value="2">Kargo</option><option value="3">Kargo ve servis aracı</option></select></label>'+
    '<label>Teslimat süresi *<select name="deliveryMessageType"><option value="">Seçin</option><option value="1">Çiçek servisi</option><option value="4">Aynı gün kargo</option><option value="5">1–3 iş günü</option><option value="18">1–2 iş günü</option></select></label>':'')+
   (mirakl?'<label>Ürün durum kodu *<input name="directCondition" maxlength="30"></label>'+

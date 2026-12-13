@@ -7,13 +7,14 @@ import {downloadStockContent,readStockContentXml} from './stock-content-xml.js';
 const maxImages=12;
 const labels=['Ana açıklama',...Array.from({length:5},(_,i)=>'Ek açıklama '+(i+1))];
 
-export async function mountStockProductContent(panel,item,{company,current,signal}){
+export async function mountStockProductContent(panel,item,{company,current,signal,continueListing=null,onChanged=()=>{}}){
  const endpoint='/inventory/product-content?'+new URLSearchParams({company,productKey:item.key});
  panel.innerHTML=loadingState('Ürün içeriği yükleniyor…',{compact:true});
  try{
   let data=await api(endpoint,'GET',undefined,{signal});
   if(!current())return;
   let images=[...data.images],busy=false;
+  panel.addEventListener('stock-content-version',event=>{data.version=Math.max(data.version,event.detail);},{signal});
   panel.innerHTML=`<div class="stock-content-layout">
    <section aria-labelledby="product-gallery-heading"><h4 id="product-gallery-heading">Görseller</h4>
     ${item.imageUrl?`<p>Mevcut kapak görseli</p><div class="inventory-image-preview"><img src="${esc(item.imageUrl)}" alt="${esc(item.title)}"></div>`:''}
@@ -30,7 +31,8 @@ export async function mountStockProductContent(panel,item,{company,current,signa
      <button type="submit" class="btn primary">İçeriği kaydet</button>
     </div>`}
     <p class="form-error full-width" role="alert"></p><p role="status" data-content-result></p>
-   </form></div>`;
+   </form></div>
+   ${continueListing?'<div class="product-editor-actions"><button type="button" class="btn primary" data-continue-listing>Pazaryeri ilanlarına devam et</button></div>':''}`;
   const form=panel.querySelector('form'),gallery=panel.querySelector('[data-content-gallery]');
   const error=form.querySelector('.form-error'),result=form.querySelector('[data-content-result]');
   const fields=labels.map((_,i)=>form.elements.namedItem('description'+i));
@@ -50,6 +52,8 @@ export async function mountStockProductContent(panel,item,{company,current,signa
    if(file)file.disabled=value||images.length>=maxImages;
   };
   paint();
+  const next=panel.querySelector('[data-continue-listing]');
+  if(next)next.onclick=()=>{if(!busy&&current())continueListing();};
   if(item.removed)return;
   gallery.onclick=event=>{
    const button=event.target.closest('button');if(!button||busy||!current())return;
@@ -67,7 +71,7 @@ export async function mountStockProductContent(panel,item,{company,current,signa
    lock(true);error.textContent='';
    try{
     const saved=await upload(endpoint,body,{signal});
-    if(current()){data=saved;images=[...data.images];paint();acceptDialogFieldDefaults(form,['galleryOrder']);result.textContent='Görsel galeriye eklendi.';}
+    if(current()){data=saved;images=[...data.images];onChanged(data.version);paint();acceptDialogFieldDefaults(form,['galleryOrder']);result.textContent='Görsel galeriye eklendi.';}
    }catch(failure){if(current())error.textContent=failure.message;}
    finally{file.value='';lock(false);paint();}
   };
@@ -77,7 +81,7 @@ export async function mountStockProductContent(panel,item,{company,current,signa
    lock(true);error.textContent='';
    try{
     data=await api(endpoint,'PUT',{version:data.version,descriptions,images:images.map(image=>image.id)});
-    if(current()){images=[...data.images];result.textContent='Ürün içeriği kaydedildi.';}
+    if(current()){images=[...data.images];onChanged(data.version);result.textContent='Ürün içeriği kaydedildi.';}
     return true;
    }catch(failure){if(current())error.textContent=failure.message;return false;}
    finally{lock(false);paint();}
