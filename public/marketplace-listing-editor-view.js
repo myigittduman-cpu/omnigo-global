@@ -44,8 +44,14 @@ function remoteControl(line,field,label,value){
 
 export const canEditListing=line=>line.state==='waiting';
 
-function editableFirst(lines){
- return [...lines.filter(canEditListing),...lines.filter(line=>!canEditListing(line))];
+export function listingDisplayPriority(line){
+ if(canEditListing(line))return 0;
+ if(line.listingPresence==='present'||line.hasListing)return 1;
+ return line.listingPresence==='missing'?3:2;
+}
+
+function orderedListingLines(lines){
+ return [...lines].sort((first,second)=>listingDisplayPriority(first)-listingDisplayPriority(second));
 }
 
 export function listingAvailability(line){
@@ -53,6 +59,7 @@ export function listingAvailability(line){
  if(line.state==='approval_required')return 'Gönderim onayı bekleniyor';
  if(line.state==='unconnected')return 'Pazaryeri bağlantısı yok';
  if(line.closed)return 'Satışa kapalı';
+ if(line.state==='unverified'&&line.listingPresence==='present')return 'Katalog güncelliği doğrulanamadı';
  if(line.listingPresence==='present')return 'Düzenlemeye kapalı';
  return line.state==='loading'?'Kontrol ediliyor':'İlan doğrulanamadı';
 }
@@ -66,7 +73,7 @@ export function listingRecordedValue(line,field){
 
 export function listingOverviewLines(lines,purchasePriceCents){
  const visible=lines.filter(line=>line.state!=='unconnected'||line.hasListing||line.listingPresence==='present');
- return editableFirst(visible).map(line=>`<tr><th scope="row">${platform(line.provider)}</th>
+ return orderedListingLines(visible).map(line=>`<tr><th scope="row">${platform(line.provider)}${listingDisplayPriority(line)===1?`<small class="listing-overview-availability">${esc(listingAvailability(line))}</small>`:''}</th>
   <td>${esc(displayMoneyAmount(purchasePriceCents)||'—')}</td>
   <td>${esc(listingRecordedValue(line,'priceCents'))}</td>
   <td>${esc(listingRecordedValue(line,'quantity'))}</td></tr>`).join('')||
@@ -76,7 +83,7 @@ export function listingEditorLines(lines=[],purchasePriceCents=null){
  const byProvider=new Map(lines.map(line=>[line.provider,line]));
  const channels=byProvider.has('Teknosa')?[...providers,'Teknosa']:providers;
  const rows=channels.map(provider=>byProvider.get(provider)??{provider,state:lines.length?'unconnected':'loading'});
- return editableFirst(rows).map(line=>{
+ return orderedListingLines(rows).map(line=>{
   const editable=canEditListing(line);
   const availability=`<span data-listing-availability${editable?' hidden':''}>${editable?'':esc(listingAvailability(line))}</span>`;
   return `<tr class="listing-transfer-line" data-sale-closed="${line.closed===true}" data-channel="${esc(line.provider)}" data-state="${esc(line.state)}">

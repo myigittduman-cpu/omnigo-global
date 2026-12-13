@@ -229,7 +229,7 @@ final class MarketplaceListingTransfers
             if($state!=='approval_required'&&in_array($label,$providers,true))$state='ineligible';
             if(isset($targets[$label]))$state='waiting';
             $lines[]=['provider'=>$label,'state'=>$state,'details'=>[],'hasListing'=>in_array($label,$providers,true)||isset($targets[$label]),
-                'listingPresence'=>$unavailable[$label]['listingPresence']??'unverified'];
+                'listingPresence'=>$unavailable[$label]['listingPresence']??'unverified','closed'=>$unavailable[$label]['closed']??false];
         }
         return compact('lines','targets');
     }

@@ -28,6 +28,7 @@ final class MarketplaceListingCoverage
             if(in_array($label,$ready,true))continue;
             $state='unverified';
             $listingPresence='unverified';
+            $closed=false;
             if($sources[$provider]['state']==='verified'){
                 $start=gmdate('Y-m-d\TH:i:s',$sources[$provider]['cutoffAt']??max($now-1800,$sources[$provider]['startedAt']));
                 $sale=$summary->saleExpression('?');
@@ -41,6 +42,8 @@ final class MarketplaceListingCoverage
                     $rows===[]=>'missing',
                     default=>'unverified',
                 };
+                $closed=$listingPresence==='present'&&!array_filter($rows,
+                    static fn(array $row):bool=>$row['product_key']!==$key||$row['active']===null||(int)$row['active']!==0);
                 $state='missing';
                 foreach($rows as $row){
                     if($row['active']===null||$row['product_key']!==$key){$state='unverified';break;}
@@ -48,7 +51,7 @@ final class MarketplaceListingCoverage
                 }
             }
             if($provider==='idefix'&&!MarketplaceProviderWrites::idefixApproved($this->db,$company))$state='approval_required';
-            $result[]=['provider'=>$label,'state'=>$state,'listingPresence'=>$listingPresence];
+            $result[]=['provider'=>$label,'state'=>$state,'listingPresence'=>$listingPresence,'closed'=>$closed];
         }
         return $result;
     }

@@ -95,6 +95,7 @@ body #dialog.product-workspace-dialog .listing-detail-dialog .listing-editor-tab
 .listing-overview-table table{width:100%;min-inline-size:28rem;table-layout:fixed}
 .listing-overview-table :is(th,td){vertical-align:middle}
 .listing-overview-table td{font-variant-numeric:tabular-nums}
+.listing-overview-availability{display:block;margin-block-start:.25rem;color:var(--muted);font-weight:400}
 #dialog.product-workspace-dialog .listing-channel-panel .listing-editor-table .listing-remote-control{
  grid-template-columns:minmax(0,3fr) minmax(0,2fr);align-items:stretch;inline-size:min(100%,19rem)
 }

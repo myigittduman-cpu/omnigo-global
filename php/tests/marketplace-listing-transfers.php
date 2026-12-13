@@ -118,6 +118,12 @@ try{
     assertTransfer($lines['n11']['listingPresence']==='present'&&$lines['n11']['closed']&&$lines['n11']['quantity']===0,
         'A closed zero-stock offer is still present.');
     assertTransfer($lines['PTT AVM']['listingPresence']==='unverified','A disconnected provider cannot verify that an offer is missing.');
+    $closedResult=$transfers->submit(2,['cardKey'=>$keyForEditor,'confirmed'=>true,'requestId'=>'test-closed-editor-offer',
+        'changes'=>[['provider'=>'n11','priceCents'=>3600000]]],$fixture->actor);
+    $closedLine=array_column($closedResult['lines'],null,'provider')['n11'];
+    assertTransfer($closedResult['done']&&$closedLine['state']==='missing'&&$closedLine['closed']
+        &&$closedResult['changes']['n11']['priceCents']===3600000&&count($prices())===4,
+        'A request records the desired price and closed offer reason even when nothing is sent.');
     $fixture->addListing('hepsiburada','new-editor-offer','EDITOR-CARD',$keyForEditor);
     $lines=$editorLines();
     assertTransfer($lines['Hepsiburada']['listingPresence']==='present'&&$lines['Hepsiburada']['state']==='waiting'&&$lines['Hepsiburada']['quantity']===5,

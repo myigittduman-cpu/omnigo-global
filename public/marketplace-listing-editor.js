@@ -6,7 +6,7 @@ import {mountProductStockField} from './product-stock-field.js';
 import {productPriceSummary} from './product-workspace-view.js';
 import {mountProductPurchaseField} from './product-price-fields.js';
 import {enhanceMoneyInputs} from './money-inputs.js';
-import {canEditListing,listingAvailability,listingEditorLines,listingEditorStatus,listingOverviewLines,listingRecordedValue} from './marketplace-listing-editor-view.js';
+import {canEditListing,listingAvailability,listingDisplayPriority,listingEditorLines,listingEditorStatus,listingOverviewLines,listingRecordedValue} from './marketplace-listing-editor-view.js';
 import {mountListingWindow,mountTransferProgress,transferProgressPanel} from './marketplace-transfer-progress.js';
 
 const quantityLimit=100000000;
@@ -273,7 +273,7 @@ export function mountListingEditor(target,item,{current,company,settings,capabil
   const incoming=[...(data.pending??[])];
   if(data.latest?.requestId&&!incoming.some(job=>job.requestId===data.latest.requestId))incoming.push(data.latest);
   if(JSON.stringify(snapshot)!==JSON.stringify(data.lines))refreshNeeded=true;
-  const nextLayout=JSON.stringify(data.lines.map(line=>[line.provider,canEditListing(line)]));
+  const nextLayout=JSON.stringify(data.lines.map(line=>[line.provider,listingDisplayPriority(line)]));
   if(layout!==nextLayout){
    renderChannelLayout(data.lines);
    layout=nextLayout;

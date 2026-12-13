@@ -3,7 +3,7 @@ import {displayMoneyAmount} from './money-value.js';
 
 const errors={
  failed:'İletilemedi',uncertain:'Sonuç doğrulanamadı',approval_required:'Gönderim onayı bekleniyor',
- missing:'Aktif ilan bulunamadı',unverified:'Katalog güncelliği doğrulanamadı',
+ missing:'Gönderilmedi · Aktif ilan bulunamadı',unverified:'Katalog güncelliği doğrulanamadı',
  ineligible:'İlan güncellemeye uygun değil',unconnected:'Pazaryeri bağlantısı yok',
  unsupported:'Gönderim desteklenmiyor'
 };
@@ -11,7 +11,7 @@ const labels={waiting:'Sırada',queued:'Sırada',sending:'Gönderiliyor',accepte
  checking:'Doğrulanıyor',succeeded:'Doğrulandı',skipped:'Bu gönderimde değişiklik yok',...errors};
 const reasons={
  approval_required:'Stage testi ve eş zamanlı doğrudan bağlantı onayı bekleniyor.',
- missing:'Bu stok kartına bağlı güncellenebilir aktif ilan bulunamadı.',
+ missing:'İşlem sırasında güncellenebilir aktif ilan bulunamadığı için istenen değişiklik pazaryerine iletilmedi.',
  unverified:'Pazaryerindeki ilanın güncel durumu doğrulanamadı.',
  ineligible:'İlan satışa kapalı veya bağlantı bu ilan için değişiklik kabul etmiyor.',
  unconnected:'Mağazanın bu pazaryeri bağlantısı etkin değil.',
@@ -43,7 +43,8 @@ function changeText(change){
 }
 
 function resultStatus(line,expanded){
- const label=labels[line.state]??'Kontrol ediliyor';
+ const closed=line.state==='missing'&&line.closed===true;
+ const label=closed?'Gönderilmedi · İlan satışa kapalı':labels[line.state]??'Kontrol ediliyor';
  if(line.state==='succeeded')return '<span class="transfer-progress-status" data-tone="success"><b aria-hidden="true">✓</b> Doğrulandı</span>';
  if(!Object.hasOwn(errors,line.state))return `<span class="transfer-progress-status" data-tone="${line.state==='skipped'?'neutral':'working'}">${esc(label)}</span>`;
  const operations=line.details??[];
@@ -52,7 +53,7 @@ function resultStatus(line,expanded){
   <div class="transfer-progress-reason">${line.message?`<p>${esc(line.message)}</p>`:''}
    ${operations.length?`<ul>${operations.map(operation=>`<li><strong>${operation.kind==='stock'?'Stok':'Satış fiyatı'}</strong>${operation.sku?' · '+esc(operation.sku):''}
     <small>${esc([labels[operation.state],operation.message].filter(Boolean).join(' · ')||'Servis ayrıntı iletmedi.')}</small></li>`).join('')}</ul>`:
-    line.message?'':`<p>${esc(reasons[line.state]??'Pazaryeri ek ayrıntı iletmedi.')}</p>`}</div>
+    line.message?'':`<p>${esc(closed?'İşlem sırasında ilan satışa kapalı olduğu için istenen değişiklik pazaryerine iletilmedi.':reasons[line.state]??'Pazaryeri ek ayrıntı iletmedi.')}</p>`}</div>
  </details>`;
 }
 
@@ -141,5 +142,5 @@ export const transferProgressPanel=`<dialog class="listing-detail-dialog transfe
  <div class="listing-detail-body">
  <p class="transfer-progress-overview" data-transfer-overview role="status"></p>
  <div class="transfer-progress-table" tabindex="0" aria-label="Pazaryeri gönderim sonuçları"><table class="corporate-table">
- <thead><tr><th scope="col">Pazaryeri</th><th scope="col">Gönderilen değişiklik</th><th scope="col">Durum</th></tr></thead><tbody></tbody></table></div>
+ <thead><tr><th scope="col">Pazaryeri</th><th scope="col">İstenen değişiklik</th><th scope="col">Durum</th></tr></thead><tbody></tbody></table></div>
  </div></dialog>`;
