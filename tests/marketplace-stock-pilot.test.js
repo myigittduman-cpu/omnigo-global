@@ -7,9 +7,37 @@ import {adminCanOpenHiddenPage} from '../public/admin-hidden-menus.js';
 import {workspaceNavigation} from '../public/workspace-navigation.js';
 import {stockListingPages,stockListingRows,stockProviderOptions} from '../public/marketplace-stock-list-view.js';
 import {changedListingValues} from '../public/marketplace-listing-edits.js';
-import {listingTransferLines,listingEditorLines,listingTransferStatus} from '../public/marketplace-listing-editor-view.js';
+import {listingTransferLines,listingEditorLines,listingOverviewLines,listingTransferStatus} from '../public/marketplace-listing-editor-view.js';
 import {stockSettingsReports} from '../public/marketplace-stock-settings.js';
 import {stockChangeBody,stockRecheckState} from '../public/marketplace-stock-list-action.js';
+import {blockedTransferRows,transferProgressRows} from '../public/marketplace-transfer-progress.js';
+
+test('Gönderim ekranı ürünün ilanlarını ve seçilen kanalları gösterir',()=>{
+ const lines=[
+  {provider:'n11',state:'succeeded'},
+  {provider:'PTT AVM',state:'failed',details:[{kind:'price',message:'Fiyat doğrulanamadı.'}]},
+  {provider:'İdefix',state:'skipped',hasListing:true},
+  {provider:'Koçtaş',state:'skipped'},
+  {provider:'Pazarama',state:'unverified'},
+  {provider:'Teknosa',state:'unconnected'}
+ ];
+ const result=transferProgressRows({lines,changes:{Pazarama:{quantity:0}}});
+ assert.deepEqual(result.map(line=>line.provider),['n11','PTT AVM','İdefix','Pazarama']);
+ assert.equal(result[1].details[0].message,'Fiyat doğrulanamadı.');
+ const blocked=blockedTransferRows({lines,changes:{Pazarama:{quantity:0}}},[
+  {provider:'idefix',state:'approval_required',hasListing:true},{provider:'Koçtaş',state:'missing'},
+  {provider:'Amazon Türkiye',state:'unconnected'}
+ ]);
+ assert.deepEqual(blocked.map(line=>line.provider),['idefix','Koçtaş','PTT AVM','Pazarama']);
+});
+
+test('Fiyat ve stok özeti yalnız kayıtlı alanları gösterir',()=>{
+ const html=listingOverviewLines([{provider:'PTT AVM',state:'waiting',hasListing:true,priceCents:125550,quantity:0}],99600);
+ assert.match(html,/1\.255,50/);
+ assert.match(html,/996,00/);
+ assert.match(html,/<td>0<\/td>/);
+ assert.doesNotMatch(html,/<input|<button|Gönderim kullanılamıyor/);
+});
 
 test('Pending listing values keep confirmed values separate and do not mask other channels',()=>{
  const line={provider:'n11',state:'waiting',quantity:4,priceCents:800};
@@ -115,14 +143,14 @@ test('Tek hedefin tutarlı istek kimliği, sıfır dahil geçerli stok ve kaynak
  assert.equal(stockChangeBody({...target,quantity:null},'1','id'),null);
 });
 
-test('ürün bazlı stok ve satış fiyatı aynı pazaryerinin canlı alanlarıdır',()=>{const view=listingEditorLines([{provider:'n11',state:'waiting',quantity:0,priceCents:12345},{provider:'PTT AVM',state:'ineligible',quantity:5}]);assert.equal((view.match(/data-listing-field=/g)||[]).length,2);assert.match(view,/data-listing-save="quantity"/);assert.match(view,/data-listing-save="priceCents"/);assert.doesNotMatch(view,/data-product-local-price|yalnız Omnigo/);assert.match(view,/İlan güncellemeye uygun değil/);});
+test('ürün bazlı stok ve satış fiyatı aynı pazaryerinin canlı alanlarıdır',()=>{const view=listingEditorLines([{provider:'n11',state:'waiting',quantity:0,priceCents:12345},{provider:'PTT AVM',state:'ineligible',quantity:5}]);assert.equal((view.match(/data-listing-field=/g)||[]).length,2);assert.match(view,/data-listing-save="quantity"/);assert.match(view,/data-listing-save="priceCents"/);assert.doesNotMatch(view,/data-product-local-price|yalnız Omnigo|İlan güncellemeye uygun değil|Gönderim kullanılamıyor/);});
 
 test('Yeni sağlayıcılar Ürünler kartında açılır; İdefix onay beklerken düzenlenmez',()=>{
  const html=listingEditorLines([{provider:'PTT AVM',state:'waiting',quantity:0,priceCents:12345},{provider:'Koçtaş',state:'waiting',quantity:5,priceCents:23456},{provider:'idefix',state:'approval_required',quantity:5,priceCents:34567}]);
  assert.equal((html.match(/data-listing-field=/g)||[]).length,4);
  assert.match(html,/name="quantity-PTT AVM"/);assert.match(html,/name="priceCents-Koçtaş"/);
  assert.doesNotMatch(html,/name="(?:quantity|priceCents)-idefix"/);
- assert.match(html,/Stage testi ve eş zamanlı bağlantı onayı bekleniyor/);
+ assert.doesNotMatch(html,/Stage testi ve eş zamanlı bağlantı onayı bekleniyor/);
 });
 
 test('Amazon, Çiçeksepeti ve MediaMarkt stok kartında API durumuyla görünür',()=>{
@@ -149,5 +177,5 @@ test('Fiesta broadcasts only changed fields across eligible channels and isolate
  assert.throws(()=>broadcastListingValues([row('n11','0'),row('Trendyol','6')]),/Farklı/);
  const html=listingEditorLines([{provider:'Teknosa',state:'waiting'},{provider:'Shopify',state:'waiting'}]);
  assert.match(html,/data-channel="Teknosa"/);
- assert.match(html,/data-channel="Shopify"/);
+ assert.doesNotMatch(html,/data-channel="Shopify"/);
 });

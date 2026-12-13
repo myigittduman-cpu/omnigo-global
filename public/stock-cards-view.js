@@ -83,7 +83,7 @@ function warehouseReference(workspace){
  const reference=workspace.warehouseReference;
  if(workspace.warehouseError)return contentError(workspace.warehouseError);
  if(reference===undefined)return loadingState('Depo bilgileri okunuyor…',{compact:true});
- if(!reference)return '<p>Entegra depo doğrulama kaydı bulunmuyor.</p>';
+ if(!reference)return '';
  const state=flag=>flag?'Açık':'Kapalı';
  return `<h3>Depo/Şube · Entegra</h3><p>Son doğrulama · ${esc(reference.date)}</p>
   <p>${reference.depots.map(d=>esc(d.name)+' · '+(d.active?'Aktif':'Pasif')+' (ID '+esc(d.id)+')').join(', ')}</p>
