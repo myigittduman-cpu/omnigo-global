@@ -83,8 +83,12 @@ function healthChart(items,checkedAt){
       no_open_listing:['Satışa açık ilan yok','Katalogdaki ilanlar satışa kapalı.'],
       zero_stock:['Stok 0 · Fiyat testi bekliyor','Koçtaş ilanlarının adedi sıfır. Mevcut fiyat gönderimi henüz doğrulanmadı.'],
       catalog_running:['Katalog aktarılıyor','Gönderim kontrolü için katalog okumasının tamamlanması bekleniyor.'],
+      send_untested:['Gönderim testi bekliyor','Katalogda satışa açık ilan var. Stok ve fiyat gönderimi henüz doğrulanmadı.'],
      }[item.writeAvailability];
      if(availability&&!item.writeApprovalPending&&!item.updateResult)[symbol,hint]=availability;
+     if(item.writeAvailability==='zero_stock'&&item.updateResult==='price_only'){
+      symbol='Fiyat doğrulandı · Stok 0';hint='Fiyat gönderimi doğrulandı. Koçtaş ilanlarının stok adedi sıfır.';
+     }
     }
    }
    if(key==='catalog'&&item.direct)hint=item.services.catalog.error||hint;

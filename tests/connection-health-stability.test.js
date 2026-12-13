@@ -20,8 +20,10 @@ test('stok ve fiyat özeti doğrulanmamış gönderim ile satışa kapalı ilan�
  for(const admin of [false,true]){
   assert.match(row('Amazon Türkiye',{updateResult:'price_closed',updateOperations:{stock:'succeeded',price:'closed'}},admin),/health-neutral">İlan satışa kapalı/);
   assert.match(row('Koçtaş',{writeAvailability:'zero_stock'},admin),/health-neutral">Stok 0 · Fiyat testi bekliyor/);
+  assert.match(row('Koçtaş',{writeAvailability:'zero_stock',updateResult:'price_only'},admin),/health-neutral">Fiyat doğrulandı · Stok 0/);
   assert.match(row('Teknosa',{writeAvailability:'no_listing'},admin),/health-neutral">Güncellenecek ilan yok/);
   assert.match(row('Shopify',{writeAvailability:'catalog_running'},admin),/health-neutral">Katalog aktarılıyor/);
+  assert.match(row('Shopify',{writeAvailability:'send_untested'},admin),/health-neutral">Gönderim testi bekliyor/);
   assert.match(row('n11',{updateResult:'ready',updateOperations:{stock:'succeeded',price:'succeeded'}},admin),/health-result is-healthy">✓/);
  }
 });

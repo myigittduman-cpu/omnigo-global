@@ -64,7 +64,8 @@ final class ConnectionHealth
 
     private function fiestaWriteAvailability(int $company,array $item,array $koctasSource):?string
     {
-        if(!$item['active']||!$item['updatesEnabled']||$item['updateResult']!==null||!empty($item['writeApprovalPending']))return null;
+        if(!$item['active']||!$item['updatesEnabled']||!in_array($item['updateResult'],[null,'price_only'],true)
+            ||!empty($item['writeApprovalPending']))return null;
         $provider=$item['provider']??($item['channel']==='Koçtaş'?'koctas':null);
         if(!in_array($provider,['koctas','ciceksepeti','mediamarkt','teknosa','shopify'],true))return null;
         $source=$provider==='koctas'?$koctasSource:MarketplaceStockJob::directCatalog($this->db,$company,$provider,time());
@@ -74,11 +75,13 @@ final class ConnectionHealth
         $cutoff=gmdate('Y-m-d\TH:i:s',$source['cutoffAt']??max(time()-1800,$source['startedAt']));
         $sale=(new IntegrationImportCatalogSummary($this->db))->saleExpression();
         $counts=$this->db->one("SELECT COUNT(*) total, SUM(CASE WHEN ($sale)=0 THEN 1 ELSE 0 END) closed,
+            SUM(CASE WHEN ($sale)=1 THEN 1 ELSE 0 END) active,
             SUM(CASE WHEN l.source_quantity=0 THEN 1 ELSE 0 END) zero_stock
             FROM inventory_listings l WHERE l.company_id=? AND l.provider=? AND l.observed_at>=?
             AND l.remote_id NOT LIKE 'order-sku:%'",[$company,$item['channel'],$cutoff]);
         $total=(int)($counts['total']??0);
         if($total===0)return 'no_listing';
+        if($item['updateResult']===null&&(int)$counts['active']>0)return 'send_untested';
         if((int)$counts['closed']!==$total)return null;
         if($provider==='koctas'&&(int)$counts['zero_stock']===$total)return 'zero_stock';
         return 'no_open_listing';
