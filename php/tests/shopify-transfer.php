@@ -70,6 +70,17 @@ try{
     $links=$db->all("SELECT * FROM inventory_listings WHERE provider='Shopify'");
     check(count($links)===1 && $links[0]['product_key']===$card && (int)$links[0]['source_quantity']===3
         && json_decode($links[0]['evidence'],true)['offerPriceCents']===2581,'Variant quantity/price');
+    $checkpoint=DirectMarketplaceSyncAdapter::stateKey(4,'shopify','stock');
+    $state=json_decode($db->one('SELECT preference_value FROM application_preferences WHERE preference_key=?',[$checkpoint])['preference_value'],true,64,JSON_THROW_ON_ERROR);
+    $now=time();
+    $state['catalogPassStartedAt']=$now-2700;
+    $state['writeAccess']=true;
+    $db->run('UPDATE application_preferences SET preference_value=? WHERE preference_key=?',[json_encode($state,JSON_THROW_ON_ERROR),$checkpoint]);
+    $scope=\Omnigo\MarketplaceStockJob::directCatalog($db,4,'shopify',$now);
+    check($scope['state']==='verified'&&$scope['cutoffAt']===$state['catalogPassStartedAt'],
+        'Early pages remain eligible during a recent completed Shopify pass longer than thirty minutes.');
+    check(\Omnigo\MarketplaceStockJob::directCatalog($db,4,'shopify',$now+1801)['state']==='unverified',
+        'A wider page window does not extend the freshness of the completed Shopify pass.');
     check(count($db->all('SELECT product_key FROM inventory_products'))===1,'Unexpected card');
     check(count((new MarketplaceCatalogChanges($db))->feed(4,'Shopify')['open'])===2,'Missing quarantine');
     $db->run("INSERT INTO application_preferences(preference_key,preference_value,version,updated) VALUES(?,?,1,?)",

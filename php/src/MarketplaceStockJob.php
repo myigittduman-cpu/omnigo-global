@@ -46,9 +46,9 @@ final class MarketplaceStockJob
         $fresh=$done!==false&&$done>=$now-$completedWindow&&$done<=$now+300&&is_int($start)&&$start<=$done
             &&$done===strtotime($job['last_success']??'')&&(empty($job['error'])||$recoveringAmazon)
             &&isset($state['connectionVersion'])&&$state['connectionVersion']===self::connectionVersion($db,$company,$provider);
-        // Amazon's paginated catalogue can take longer than 30 minutes. The workers
-        // still read the exact live offer and compare the approved stock before writing.
-        $listingWindow=$provider==='amazontr'?7200:1800;
+        // A completed Amazon or Shopify pass can contain early pages read more than
+        // 30 minutes before the last page. Writes still validate the exact live offer.
+        $listingWindow=in_array($provider,['amazontr','shopify'],true)?7200:1800;
         return ['state'=>$fresh?'verified':'unverified','startedAt'=>$fresh?$start:null,
             'cutoffAt'=>$fresh?max($start,$now-$listingWindow):null];
     }
