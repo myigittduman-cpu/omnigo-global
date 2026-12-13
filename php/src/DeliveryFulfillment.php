@@ -116,6 +116,7 @@ final class DeliveryFulfillment
         // Delivered lines remain valid source data, but cannot be selected for a new dispatch.
         // Validate them when an order first arrives already delivered so ingestion is not blocked.
         $validation=DeliveryMapper::finish([...$value,'products'=>$activeProducts?:$groups['delivered']]);
+        $validation=DeliveryMapper::applyContactRequirements($this->db,$company,$validation);
         $validation['recipientName']=trim($order['details']['recipientName']??$order['recipientName']??'');
         if($validation['recipientName']==='')$validation['issues'][]='Alıcı adı eksik';
         if($forDocument)$validation['shippingLabels']=DeliveryShippingLabels::merge($labels);

@@ -34,6 +34,7 @@ final class DeliveryRepository
         $previous=CancellationHistory::previousPackages($this->db,$this->cipher,$company,$value,$old);
         CancellationHistory::assertCurrent($value,$previous['old']);
         $value=DeliveryCorrections::apply($value,$value['manualCorrections']??$old['manualCorrections']??[]);
+        $value=DeliveryMapper::applyContactRequirements($this->db,$company,$value);
         $value=ShipmentSourceProduct::retain($value,$old);
         $profitabilityPlacedAt=$value['profitabilityPlacedAt']??null;
         unset($value['profitabilityPlacedAt']);

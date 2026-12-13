@@ -80,4 +80,16 @@ final class DeliveryMapper
         if((!$value['products']&&empty($value['cancelledProducts']))||array_filter($value['products'],fn($p)=>$p['title']===''||$p['quantity']<1))$value['issues'][]='Ürün bilgisi eksik';
         return $value;
     }
+
+    public static function applyContactRequirements(Database $db, int $company, array $delivery): array
+    {
+        $phoneIssue = 'Teslimat telefonu eksik';
+        if ($delivery['provider'] === 'Hepsiburada'
+            && in_array($phoneIssue, $delivery['issues'] ?? [], true)
+            && (new UpcomingPayoutStore($db))->fiesta() === $company) {
+            $delivery['issues'] = array_values(array_diff($delivery['issues'], [$phoneIssue]));
+            $delivery['deliveryPhoneOptional'] = true;
+        }
+        return $delivery;
+    }
 }

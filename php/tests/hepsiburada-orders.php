@@ -83,6 +83,20 @@ try{
   $db->transaction(fn()=>$deliveries->ingest(1,$historical['deliveries'][0],false));check($db->one('SELECT COUNT(*) n FROM shipment_entries')['n']===$rows,'Tekrarlı tarihçe aktarımı mükerrer üretmez');
   check(!$historical['deliveries'][0]['active']&&$historical['order']['cancelCents']===0,'Kontrol/teslim durumu iptal sayılmaz veya teslimat evrağı üretmez');
  }
+ $db->run("INSERT INTO companies VALUES(3,'FIESTA ANKASTRE')");
+ ShipmentOrderIngestor::activate($db,3,time()-86400);
+ $db->transaction(fn()=>$deliveries->ingest(3,$otherAddress,false));
+ $fiestaRow=$db->one("SELECT * FROM delivery_orders WHERE company_id=3 AND provider='Hepsiburada'");
+ $fiestaDelivery=$deliveries->operational($fiestaRow,true);
+ check($fiestaRow['city']==='Ankara'&&$fiestaDelivery['phone']===''&&$fiestaDelivery['issues']===[]
+    &&$fiestaDelivery['deliveryPhoneOptional']===true,'Fiesta Hepsiburada sevkiyatında teslimat telefonu isteğe bağlıdır');
+ $db->transaction(fn()=>$deliveries->ingest(3,$otherAddress,false));
+ check($db->one('SELECT COUNT(*) n FROM shipment_entries WHERE company_id=3')['n']===1,'Telefon beklemeden sevkiyat tek kez oluşur');
+ $fiestaWithoutAddress=\Omnigo\DeliveryMapper::finish([...$otherAddress,'address'=>'']);
+ check(\Omnigo\DeliveryMapper::applyContactRequirements($db,3,$fiestaWithoutAddress)['issues']===['Teslimat adresi eksik'],'Adres kontrolü devam eder');
+ check(\Omnigo\DeliveryMapper::applyContactRequirements($db,3,[...$otherAddress,'provider'=>'n11'])['issues']===$otherAddress['issues']
+    &&\Omnigo\DeliveryMapper::applyContactRequirements($db,2,$otherAddress)['issues']===$otherAddress['issues'],'Kural sadece Fiesta ve Hepsiburada için geçerlidir');
+ check(\Omnigo\DeliveryMapper::applyContactRequirements($db,3,$sameAddress)['phone']===$address['phoneNumber'],'Kaynaktan gelen telefon korunur');
  echo "Hepsiburada aktarımı: üç bölüm, şifreleme, şirket izolasyonu, tekilleştirme, kargo rengi, iptal evrakı, bildirim tekrarı, eski veri ve kuyruk kontrolleri geçti.\n";
 }finally{unlink($path);}
 
