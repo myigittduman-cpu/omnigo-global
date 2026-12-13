@@ -22,7 +22,9 @@ final class InventoryCatalogClient
                 $headers[]='Authorization: Basic '.base64_encode($credentials->username.':'.$credentials->serviceKey);
                 $headers[]='User-Agent: '.$credentials->userAgent; break;
             case 'pazarama':
-                $token=(new PazaramaAuthClient())->authenticate(PazaramaCredentials::fromArray($config),$deadline);
+                $credentials=PazaramaCredentials::fromArray($config);
+                $token=(new PazaramaAuthClient())->authenticate($credentials,$deadline);
+                PazaramaSellerIdentity::verify($token['accessToken'],$credentials->sellerId);
                 $url='https://isortagimapi.pazarama.com/product/products?'.http_build_query(['Approved'=>'true','Page'=>$page+1,'Size'=>100]);
                 $headers[]='Authorization: Bearer '.$token['accessToken']; break;
             case 'pttavm':
