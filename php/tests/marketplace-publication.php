@@ -130,6 +130,21 @@ $db->run("UPDATE records SET version=version+1 WHERE company_id=1 AND kind='inte
 verify($n11Queue->connectionStatus(1,'n11')!==null,'Bağlantı değiştiğinde eski yazma onayı kullanılamaz.');
 echo "Trendyol ve n11 ilan kuyruğu, aynı barkod koruması, kiracı ayrımı ve onay akışı örnek API yanıtlarıyla doğrulandı.\n";
 
+$db->run("INSERT INTO records(company_id,kind,payload,version,updated) VALUES(1,'integration_hepsiburada','{}',2,?)",[gmdate('c')]);
+$hbQueue=new MarketplacePublicationQueue($db,static fn()=>['enabled'=>true,'userAgent'=>'vizyona_dev']);
+$hbWarning=$hbQueue->connectionStatus(1,'hepsiburada');
+verify(is_string($hbWarning)&&str_contains($hbWarning,'vizyona_dev')&&!str_contains($hbWarning,'omnigo_dev'),
+    'Hepsiburada uyarısı mağazanın kayıtlı User-Agent bilgisini kullanır.');
+$approval=['approved'=>true,'connectionVersion'=>2,'integrator'=>'omnigo_dev','stageVerified'=>true];
+$db->run("INSERT INTO records(company_id,kind,payload,updated) VALUES(1,'hepsiburada_publication_access',?,?)",
+    [json_encode($approval,JSON_THROW_ON_ERROR),gmdate('c')]);
+verify($hbQueue->connectionStatus(1,'hepsiburada')!==null,'Başka bir bağlantı adına verilen onay gönderimi açamaz.');
+$approval['integrator']='vizyona_dev';
+$db->run("UPDATE records SET payload=? WHERE company_id=1 AND kind='hepsiburada_publication_access'",[json_encode($approval,JSON_THROW_ON_ERROR)]);
+verify($hbQueue->connectionStatus(1,'hepsiburada')===null,'Güncel bağlantıyı ve Stage testini doğrulayan onay geçerlidir.');
+$db->run("UPDATE records SET version=3 WHERE company_id=1 AND kind='integration_hepsiburada'");
+verify($hbQueue->connectionStatus(1,'hepsiburada')!==null,'Eski bağlantı sürümündeki onay yeni bağlantıda kullanılamaz.');
+
 $db->run("INSERT INTO companies VALUES(4,'FIESTA ANKASTRE')");
 $db->run('INSERT INTO company_profiles(company_id,payload,version) VALUES(4,?,1)',[
     json_encode(['workspacePolicy'=>['inventory'=>['mode'=>'both']]],JSON_THROW_ON_ERROR)]);

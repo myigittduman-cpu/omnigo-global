@@ -71,14 +71,20 @@ final class MarketplacePublicationQueue
     public function connectionStatus(int $company,string $provider):?string
     {
         $connection=$this->db->one('SELECT version FROM records WHERE company_id=? AND kind=?',[$company,'integration_'.$provider]);
-        if(!$connection||empty($this->configuration($company,$provider)['enabled']))
+        $configuration=$connection?$this->configuration($company,$provider):[];
+        if(empty($configuration['enabled']))
             return 'Mağazanın doğrudan pazaryeri bağlantısı etkin değil.';
         if($provider!=='trendyol'){
+            $integrator=$provider==='hepsiburada'?trim((string)($configuration['userAgent']??'')):'omnigo_dev';
             $row=$this->db->one('SELECT payload FROM records WHERE company_id=? AND kind=?',[$company,$provider.'_publication_access']);
             $approval=json_decode($row['payload']??'null',true);
             if(($approval['approved']??null)!==true||($approval['connectionVersion']??null)!==(int)$connection['version']||
-                ($approval['integrator']??null)!=='omnigo_dev'||($provider!=='n11'&&($approval['stageVerified']??null)!==true))
-                return 'Bu mağazada omnigo_dev için '.CustomerMarketplaces::PROVIDERS[$provider].' ilan gönderim yetkisi henüz doğrulanmadı.';
+                $integrator===''||($approval['integrator']??null)!==$integrator||($provider!=='n11'&&($approval['stageVerified']??null)!==true)){
+                $label=CustomerMarketplaces::PROVIDERS[$provider];
+                if($provider!=='hepsiburada')return 'Bu mağazada omnigo_dev için '.$label.' ilan gönderim yetkisi henüz doğrulanmadı.';
+                $scope=preg_match('/^[a-zA-Z0-9_-]{1,64}$/D',$integrator)===1?$integrator.' bağlantısının ':'Bu mağazanın ';
+                return $scope.$label.' ilan gönderim yetkisi henüz doğrulanmadı.';
+            }
             if($provider==='idefix'&&!MarketplaceProviderWrites::idefixApproved($this->db,$company))
                 return 'İdefix’in eş zamanlı doğrudan bağlantı onayı bekleniyor.';
         }
