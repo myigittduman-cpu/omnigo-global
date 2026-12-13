@@ -80,6 +80,12 @@ try {
 catch (\Throwable $error) { error_log('Omnigo queue: '.get_class($error)); }
 finally {
     try{(new \Omnigo\IntegrationAlertMonitor($db,new \Omnigo\MailQueue($db,$config)))->run();}catch(\Throwable $error){error_log('Omnigo bağlantı uyarıları: '.get_class($error));}
+    try{
+        $checkpoint=dirname(__DIR__).'/storage/connection-health-grace.json';
+        $previous=is_file($checkpoint)?json_decode((string)file_get_contents($checkpoint),true):[];
+        $cursor=(new \Omnigo\ConnectionHealth($db))->observeGrace(time()+4,(int)($previous['cursor']??0));
+        file_put_contents($checkpoint,json_encode(['cursor'=>$cursor],JSON_THROW_ON_ERROR),LOCK_EX);
+    }catch(\Throwable $error){error_log('Omnigo bağlantı kontrolü kuyruğu: '.get_class($error));}
 }
 try { \Omnigo\TrendyolClaimAdapter::run($db,$vault,time()+12); }
 catch (\Throwable $error) { error_log('Omnigo Trendyol iade kuyruğu: '.get_class($error)); }

@@ -90,6 +90,24 @@ final class ConnectionHealth
     public function report(array $user,int $page=0,?int $selectedCompany=null): array
     {
         Security::admin($user);
+        return $this->collect($user,$page,$selectedCompany,false);
+    }
+
+    public function observeGrace(int $deadline,int $afterCompany=0):int
+    {
+        $companies=$this->db->all('SELECT DISTINCT company_id FROM jobs WHERE company_id>? ORDER BY company_id LIMIT 10',[$afterCompany]);
+        $cursor=$afterCompany;
+        foreach($companies as $company){
+            if(time()>=$deadline)return $cursor;
+            $cursor=(int)$company['company_id'];
+            try{$this->collect(['role'=>'system'],0,$cursor,true);}
+            catch(\Throwable $error){error_log('Omnigo bağlantı kontrolü: '.get_class($error));}
+        }
+        return count($companies)===10?$cursor:0;
+    }
+
+    private function collect(array $user,int $page,?int $selectedCompany,bool $observeOnly):array
+    {
         if($page<0||$page>10000)Http::fail(400,'Sayfa numarası geçersiz.');
         $offset=$page*20;$companies=$selectedCompany===null?$this->db->all('SELECT id,name FROM companies ORDER BY id LIMIT 21 OFFSET '.$offset):$this->db->all('SELECT id,name FROM companies WHERE id=?',[$selectedCompany]);
         if($selectedCompany!==null&&!$companies)Http::fail(404,'Firma bulunamadı.');
@@ -120,7 +138,7 @@ final class ConnectionHealth
             $incidents=json_decode($incidentRow['payload']??'{}',true)??[];
             $serviceHealth=new MarketplaceServiceHealth($this->db);
             $clock=new \DateTimeImmutable('now',new \DateTimeZone('Europe/Istanbul'));
-            $sales=$selectedCompany===null?[]:array_column((new MarketplaceSalesSummary($this->db))->dashboard($id,$markets,$clock->format('Y-m'),$clock)['channels'],null,'channel');
+            $sales=$selectedCompany===null||$observeOnly?[]:array_column((new MarketplaceSalesSummary($this->db))->dashboard($id,$markets,$clock->format('Y-m'),$clock)['channels'],null,'channel');
             foreach($markets as $market) {
                 if(!MarketplaceVisibility::visible($market['name'])||!empty($market['hidden'])||($market['name']==='Trendyol'&&empty($market['selected'])))continue;
                 $key=match($market['name']){'Koçtaş'=>'koctas','Pazarama'=>'pazarama','n11'=>'n11','Hepsiburada'=>'hepsiburada','PTT AVM'=>'pttavm','idefix'=>'idefix','Trendyol'=>'trendyol',default=>''};
@@ -198,7 +216,7 @@ final class ConnectionHealth
                     ];
                 }
                 $reconciliation=ReconciliationPresentation::summary($s);
-                if($active&&$key==='hepsiburada'&&($reconciliation['counts']['missing']??0)>0){
+                if(!$observeOnly&&$active&&$key==='hepsiburada'&&($reconciliation['counts']['missing']??0)>0){
                     $cipher=$this->cipher??new DeliveryCipher(dirname(__DIR__).'/storage/backup.key');
                     $shipments=(new ReconciliationShipmentDetails($this->db,$cipher))->read($id,$s);
                     $reconciliation['shipmentDetails']=$shipments;
@@ -223,7 +241,10 @@ final class ConnectionHealth
             foreach($items as &$item)$item['writeAvailability']=$this->catalogWriteAvailability($selectedCompany,$item,$koctas);
             unset($item);
         }
-        if ($selectedCompany!==null && IntegrationImportSchema::tableAvailable($this->db,'inventory_change_events','event_key')) {
+        if($selectedCompany!==null&&IntegrationImportSchema::tableAvailable($this->db,'application_preferences','preference_key')){
+            $items=(new ConnectionHealthGrace($this->db))->observe($selectedCompany,$items,time());
+        }
+        if (!$observeOnly&&$selectedCompany!==null&&IntegrationImportSchema::tableAvailable($this->db,'inventory_change_events','event_key')) {
             $changes=new MarketplaceCatalogChanges($this->db);
             foreach ($items as &$item) $item['catalogChanges']=$changes->feed((int)$item['companyId'],$item['channel']);
             unset($item);

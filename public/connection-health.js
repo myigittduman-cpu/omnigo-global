@@ -122,16 +122,27 @@ function healthChart(items,checkedAt){
     symbol='✓';
     hint=[labels.probe,hint].join(' · ');
    }
+   const grace=item.healthGrace?.[key];
+   const holding=Number.isFinite(grace?.until)&&Date.parse(checkedAt)<grace.until*1000;
+   if(holding){
+    symbol='✓';
+    failed=false;
+    hint=i18nT('Son doğrulanmış sonuç gösteriliyor. Arka planda yeniden kontrol sürüyor.')+' '+hint;
+   }else if(grace?.issue){
+    symbol='✕';
+    failed=true;
+   }
    const last=key==='orders'?item.lastSuccessAt:key==='catalog'?(item.catalogRead?.last_success??service?.lastSuccessAt):service?.lastSuccessAt;
    const next=key==='orders'?item.nextRunAt:service?.nextRunAt;
-   const state=symbol==='✓'?i18nT('Doğrulandı'):symbol==='✕'?i18nT('Kontrol gerekli'):symbol;
+   const state=holding?i18nT('Yeniden kontrol ediliyor'):symbol==='✓'?i18nT('Doğrulandı'):symbol==='✕'?i18nT('Kontrol gerekli'):symbol;
    const headline=i18nText`${item.channel} · ${title}`;
    const amazonAction=item.channel==='Amazon Türkiye'&&['questions','requests'].includes(key)
     ?i18nHtml`<p class="report-note">${i18nT(key==='questions'?'Seller Central → Alıcı-satıcı mesajları':'Seller Central → Siparişler → İadeleri yönet')} <a href="https://sellercentral.amazon.com.tr/" target="_blank" rel="noopener noreferrer">Seller Central’ı aç</a></p>`:'';
    return i18nHtml`<td><small class="health-mobile-label">${i18nT(title)}</small>
     <button type="button" class="health-matrix-cell" data-health-matrix-cell="${esc(item.channel+':'+key)}" aria-pressed="false" aria-controls="health-matrix-detail" aria-label="${esc(headline+' · '+state)}"><span title="${esc(hint)}" aria-label="${esc(hint)}" class="${symbol==='✓'?'health-result is-healthy':failed?'health-result needs-check':'health-neutral'}">${esc(symbol)}</span></button>
     <template><header class="health-matrix-detail-head"><h3>${esc(headline)}</h3><span class="health-badge ${symbol==='✓'?'ready':failed?'error':'waiting'}">${esc(state)}</span></header>
-     <dl><div><dt>Son başarılı kontrol</dt><dd>${timestamp(last)}</dd></div><div><dt>Kaynak durumu</dt><dd>${esc(hint)}</dd></div><div><dt>Sonraki deneme</dt><dd>${timestamp(next)}</dd></div></dl>${amazonAction}</template></td>`;
+     <dl><div><dt>Son başarılı kontrol</dt><dd>${timestamp(last)}</dd></div><div><dt>Kaynak durumu</dt><dd>${esc(hint)}</dd></div><div><dt>Sonraki deneme</dt><dd>${timestamp(next)}</dd></div>
+     ${holding?i18nHtml`<div><dt>Yeniden kontrol süresi</dt><dd>${timestamp(grace.until*1000)}</dd></div>`:''}</dl>${amazonAction}</template></td>`;
   }).join('');
   return i18nHtml`<tr><th scope="row">${platform(item.channel)}</th>${cells}</tr>`;
  }).join('');

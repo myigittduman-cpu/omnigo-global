@@ -25,6 +25,22 @@ test('telefon bekleyen sevkiyat, başarılı aktarımı kırmızı hataya veya b
 
 const orderCell=item=>healthResult({company:{id:1,name:'Örnek mağaza'},checkedAt:'2026-11-22T00:00:00Z',items:[{companyId:1,channel:'n11',storeName:'Örnek',active:true,status:'ready',...item}]}).match(/<tbody>[\s\S]*?<td>([\s\S]*?)<\/td>/)?.[1];
 
+test('önceden doğrulanan hücre 30 dakikadan önce yeşil kalır ve tam sınırda süren hatayı gösterir',()=>{
+ const until=Date.parse('2026-12-13T14:00:00Z')/1000;
+ const scopes=['orders','catalog','updates','questions','requests','payouts'];
+ const item={companyId:4,channel:'Hepsiburada',active:true,direct:true,status:'error',updatesEnabled:true,updateResult:'error',
+  services:Object.fromEntries(scopes.map(scope=>[scope,{status:'error'}])),
+  healthGrace:Object.fromEntries(scopes.map(scope=>[scope,{until,issue:true}]))};
+ const render=(stamp,admin)=>healthResult({company:{id:4,name:'Fiesta Ankastre'},checkedAt:stamp,items:[item]},'',{admin}).split('</tbody>')[0];
+ for(const admin of [false,true]){
+  const waiting=render('2026-12-13T13:59:59Z',admin);
+  assert.equal((waiting.match(/is-healthy">✓/g)||[]).length,6);
+  assert.match(waiting,/Yeniden kontrol süresi/);
+  const expired=render('2026-12-13T14:00:00Z',admin);
+  assert.equal((expired.match(/needs-check">✕/g)||[]).length,6);
+ }
+});
+
 test('stok ve fiyat özeti doğrulanmamış gönderim ile satışa kapalı ilanı ayırır',()=>{
  const row=(channel,fields,admin)=>healthResult({
   company:{id:1,name:'Fiesta Ankastre'},checkedAt:'2026-12-13T12:30:00Z',

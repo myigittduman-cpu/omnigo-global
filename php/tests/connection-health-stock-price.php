@@ -24,6 +24,27 @@ check($read->invoke($health,$two)===[],'Kuyruk sonucu müşteri bazında ayrıl�
 $db->run('INSERT INTO marketplace_price_jobs VALUES(?,?,?,?,?,?)',[$one,'amazontr',++$now,'failed','price-3',\Omnigo\MarketplacePriceWorker::AMAZON_CLOSED]);
 check($read->invoke($health,$one)['amazontr']==='price_closed','Satışa kapalı Amazon ilanı doğrulanmış fiyat göstermez');
 
+$grace=new \Omnigo\ConnectionHealthGrace($db);
+$start=time();
+$stamp=gmdate('c',$start);
+$ok=['channel'=>'Hepsiburada','active'=>true,'status'=>'ready','catalogRead'=>['last_success'=>$stamp],
+    'updatesEnabled'=>true,'updateResult'=>'ready','reconciliation'=>['state'=>'healthy','total'=>0],
+    'services'=>array_fill_keys(['questions','requests','payouts'],['status'=>'ready','lastSuccessAt'=>$stamp])];
+$issue=[...$ok,'status'=>'retry','catalogRead'=>['last_success'=>$stamp,'error'=>'Geçici kaynak hatası'],
+    'updateResult'=>'error','reconciliation'=>['state'=>'issue','total'=>1],
+    'services'=>array_fill_keys(['questions','requests','payouts'],['status'=>'error','lastSuccessAt'=>$stamp])];
+$grace->observe($one,[$ok],$start);
+$grace->observe($one,[[...$ok,'status'=>'running']],$start+20);
+$first=$grace->observe($one,[$issue],$start+60)[0]['healthGrace'];
+check(count($first)===6&&array_unique(array_column($first,'until'))===[$start+1860],'Altı hizmet için timer yalnız ilk hatada başlar');
+$continued=$grace->observe($one,[$issue],$start+1859)[0]['healthGrace'];
+check($continued===$first,'Tekrarlar sayaç süresini uzatmaz');
+check(!isset($grace->observe($two,[$issue],$start+1859)[0]['healthGrace']),'Mağazalar doğrulama geçmişini paylaşmaz');
+$fresh=[...$ok,'catalogRead'=>['last_success'=>gmdate('c',$start+1859)]];
+$grace->observe($one,[$fresh],$start+1859);
+$again=$grace->observe($one,[$issue],$start+1860)[0]['healthGrace'];
+check($again['orders']['until']===$start+3660,'Doğrulanmış iyileşme yeni sorun için yeni pencere açar');
+
 \Omnigo\FinanceSchema::install($db);
 $vizyona=$repository->createCompany('VİZYONA');
 $service=new \Omnigo\MarketplaceServiceHealth($db);
