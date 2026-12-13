@@ -14,9 +14,10 @@ final class ConnectionHealthGrace
     public function observe(int $company,array $items,int $now):array
     {
         $key='connection-health-grace:'.$company;
-        return TransactionRetry::run($this->db,function()use($company,$items,$now,$key):array{
-            if(!$this->db->one('SELECT id FROM companies WHERE id=?'.$this->db->lock(),[$company]))return $items;
-            $row=$this->db->one('SELECT preference_value FROM application_preferences WHERE preference_key=?',[$key]);
+        return TransactionRetry::run($this->db,function()use($items,$now,$key):array{
+            $insert=$this->db->mysql()?'INSERT IGNORE':'INSERT OR IGNORE';
+            $this->db->run("$insert INTO application_preferences(preference_key,preference_value,version,updated) VALUES(?,'{}',1,?)",[$key,$now]);
+            $row=$this->db->one('SELECT preference_value FROM application_preferences WHERE preference_key=?'.$this->db->lock(),[$key]);
             $previous=json_decode($row['preference_value']??'{}',true,32,JSON_THROW_ON_ERROR);
             $next=[];
             foreach($items as &$item){
@@ -33,8 +34,7 @@ final class ConnectionHealthGrace
             }unset($item);
             if($next!==$previous){
                 $json=json_encode($next,JSON_UNESCAPED_UNICODE|JSON_THROW_ON_ERROR);
-                if($row)$this->db->run('UPDATE application_preferences SET preference_value=?,version=version+1,updated=? WHERE preference_key=?',[$json,$now,$key]);
-                else $this->db->run('INSERT INTO application_preferences(preference_key,preference_value,version,updated) VALUES(?,?,1,?)',[$key,$json,$now]);
+                $this->db->run('UPDATE application_preferences SET preference_value=?,version=version+1,updated=? WHERE preference_key=?',[$json,$now,$key]);
             }
             return $items;
         });

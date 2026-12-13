@@ -39,11 +39,14 @@ test('Teslimat ekranı: elle seçimden sonra veri yenilenir; iptal seçimi çık
  }finally{restore();}
 });
 test('Müşterinin Siparişler ekranı: kapatılan detay düğmesinin odağı yenilemeyi durdurmaz; tarih taslağı ve açık detay korunur',async()=>{
- let calls=0,dialog=false;const day=now();
+ let calls=0,websiteChecks=0,dialog=false;const day=now();
  const range=monthDateRange(day);
  const form={elements:{provider:{value:'all'},query:{value:''},from:{value:range.from},to:{value:range.to}}};
  const root={isConnected:true,innerHTML:'',addEventListener(){},querySelector:selector=>selector==='form'?form:null,contains:el=>Boolean(el)};
- const restore=environment(async()=>{calls++;return {ok:true,json:async()=>({items:[],page:0,total:0,sync:[]})};});
+ const restore=environment(async url=>{
+  if(url.startsWith('/api/websites?')){websiteChecks++;return {ok:true,json:async()=>({items:[]})};}
+  assert.match(url,/^\/api\/orders\?/);calls++;return {ok:true,json:async()=>({items:[],page:0,total:0,sync:[]})};
+ });
  try{
   document.querySelector=()=>dialog?{}:null;
   form.elements.namedItem=name=>form.elements[name];
@@ -51,6 +54,7 @@ test('Müşterinin Siparişler ekranı: kapatılan detay düğmesinin odağı ye
   root.ownerDocument=document;
   const state={user:{id:1,role:'client'},company:1,view:'orders',data:{workspaceAccess:{pages:{orders:'shown'},grants:{orders:{view:true}}}}};
   bindOrders({querySelector:()=>root},state);await flush();
+  assert.equal(websiteChecks,1);
   document.activeElement={matches:()=>false};await root.ordersRefresh();assert.equal(calls,2);
   document.activeElement={matches:()=>true};await root.ordersRefresh();assert.equal(calls,2);
   document.activeElement=null;form.elements.provider.value='n11';await root.ordersRefresh();assert.equal(calls,2);
