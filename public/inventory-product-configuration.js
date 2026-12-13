@@ -3,6 +3,7 @@ import * as storeCategories from './listing-store-category-fields.js';
 import {offerDefaults} from './listing-card-defaults.js';
 import {categoryControls,bindCategoryFields} from './listing-category-fields.js';
 import {mountMarketplacePublication} from './trendyol-publication.js';
+import {directDraftData,directDraftFields,mountDirectListing} from './direct-listing-publication.js';
 import {api} from './api.js';
 import {contentError,loadingState} from './content-state.js';
 import {parseMoneyAmount,displayMoneyAmount} from './money-value.js';
@@ -47,7 +48,7 @@ function draftForm(channel,draft,locked,item,storeRules,schema){
  const labels={categoryId:'Pazaryeri kategori kodu',brandId:channel.id==='hepsiburada'?'Hepsiburada marka adı':'Pazaryeri marka kodu',shippingTemplate:channel.id==='koctas'?'Koçtaş lojistik sınıfı kodu':'Teslimat şablonu'};
 
  const catalogOffer=channel.id==='koctas';
- const unused=catalogOffer?(storeRules?['brandId']:['categoryId','brandId']):channel.id==='pttavm'?['brandId','shippingTemplate']:[];
+ const unused=channel.direct?Object.keys(labels):catalogOffer?(storeRules?['brandId']:['categoryId','brandId']):channel.id==='pttavm'?['brandId','shippingTemplate']:[];
  const requiredKeys={
   n11:['categoryId','shippingTemplate'],hepsiburada:['categoryId','brandId'],
   pazarama:['categoryId','brandId'],idefix:['categoryId','brandId'],
@@ -64,23 +65,29 @@ function draftForm(channel,draft,locked,item,storeRules,schema){
     <legend>İlan bilgileri</legend>
     <p>Stok kodu: ${esc(item.sku)} · Barkod: ${esc(item.barcode||'—')} · Marka: ${esc(item.brand||'—')}</p>
     <div class="manual-field-grid product-listing-fields">
-     <label class="product-field-wide">İlan başlığı${storeRules?' *':''}<input name="title" maxlength="500" value="${esc(value('title',channel.title))}"></label>
-     ${Object.entries(labels).map(([name,label])=>`<label ${unused.includes(name)&&!draft?.[name]?'hidden':''}>${label}${requiredKeys.includes(name)?' *':''}<input name="${name}" maxlength="120" value="${esc(value(name,name==='categoryId'&&storeRules?channel.categoryId:name==='brandId'&&channel.id==='hepsiburada'?item.brand:''))}"></label>`).join('')}
+     <label class="product-field-wide">İlan başlığı${storeRules||channel.direct?' *':''}<input name="title" maxlength="500" value="${esc(value('title',channel.title))}"></label>
+     ${Object.entries(labels).map(([name,label])=>`<label ${unused.includes(name)&&(channel.direct||!draft?.[name])?'hidden':''}>${label}${requiredKeys.includes(name)?' *':''}<input name="${name}" maxlength="120" value="${esc(value(name,name==='categoryId'&&(storeRules||channel.direct)?channel.categoryId:name==='brandId'&&channel.id==='hepsiburada'?item.brand:''))}"></label>`).join('')}
      ${catalogOffer?'<p class="form-help">Koçtaş kataloğundaki ürünü kartın EAN barkoduyla bulup teklif hazırlayın.</p>':''}
      ${channel.id==='pttavm'?'<p class="form-help">PTT AVM’nin en alt kategori kodunu girin. Bu gönderim yalnız ayrı kategori özelliği gerektirmeyen ürünleri destekler.</p>':''}
      ${storeRules&&channel.id==='pttavm'?'<p>Ürün görseli * · '+(item.imageUrl?'Ana kartta görsel mevcut':'Ana kartın görsellerini kontrol edin')+'</p>':''}
-     ${(storeRules?storeCategories.categoryControls:categoryControls)(channel.id,item)}
+     ${channel.direct?directDraftFields(channel,item):(storeRules?storeCategories.categoryControls:categoryControls)(channel.id,item)}
      ${storeRules?sellerFields(schema,draft,item):''}
      ${channel.id==='trendyol'?'<button type="button" class="btn secondary" data-category-load>Trendyol kategori listesini aç</button><label class="product-field-wide" hidden data-category-picker>Trendyol kategori yolu<select></select></label>':''}
      <label>Stok adedi *<input name="quantity" ${numeric} value="${esc(draft?draft.quantity:defaults.quantity)}"></label>
      <label>Satış fiyatı (₺) *<input name="price" maxlength="20" inputmode="decimal" value="${esc(displayMoneyAmount(draft?draft.priceCents:defaults.priceCents))}"></label>
-     <label>KDV (%)${storeRules&&!catalogOffer?' *':''}<input name="vatRate" type="number" min="0" max="100" step="1" value="${esc(value('vatRate'))}"></label>
-     <label class="product-field-half">Pazaryerine özel açıklama<textarea name="description" maxlength="8000" rows="4">${esc(value('description',channel.description))}</textarea></label>
-     <label class="product-field-half" ${(catalogOffer||channel.id==='pttavm')&&!draft?.attributes?.length?'hidden':''}>Kategori özellikleri<textarea name="attributes" rows="4" maxlength="18500" placeholder="Her satıra Özellik: değer yazın.">${esc((draft?.attributes||[]).map(attribute=>attribute.name+': '+attribute.value).join('\n'))}</textarea></label>
+     <label ${channel.direct?'hidden':''}>KDV (%)${storeRules&&!catalogOffer?' *':''}<input name="vatRate" type="number" min="0" max="100" step="1" value="${esc(value('vatRate'))}"></label>
+     <label class="product-field-half">Pazaryerine özel açıklama${channel.id==='ciceksepeti'?' *':''}<textarea name="description" maxlength="8000" rows="4">${esc(value('description',channel.description))}</textarea></label>
+     <label class="product-field-half" ${channel.direct||(catalogOffer||channel.id==='pttavm')&&!draft?.attributes?.length?'hidden':''}>Kategori özellikleri<textarea name="attributes" rows="4" maxlength="18500" placeholder="Her satıra Özellik: değer yazın.">${esc((draft?.attributes||[]).map(attribute=>attribute.name+': '+attribute.value).join('\n'))}</textarea></label>
     </div>
     <div class="product-editor-actions"><button type="submit" class="btn primary">İlan taslağını kaydet</button></div>
    </fieldset>${errorAndStatus()}
-  </form>${publication?`<form class="form-grid stock-publication-form" data-publication-form>
+  </form>${channel.direct&&!locked?`<section data-direct-actions>
+   <p class="form-help" role="status" data-direct-job></p>
+   <div class="product-editor-actions">
+    <button type="button" class="btn secondary" data-direct-preview>Taslağı doğrula</button>
+    <button type="button" class="btn primary" disabled data-direct-submit>İlanı gönder</button>
+   </div><div role="status" data-direct-result></div>
+  </section>`:''}${publication?`<form class="form-grid stock-publication-form" data-publication-form>
    <fieldset><legend>Canlı ilan gönderimi</legend>
    <p class="form-help">Taslağı kaydedip pazaryerine gönderin. Onay durumu burada güncellenir.</p>
    <p role="status" data-publication-status></p>
@@ -180,7 +187,8 @@ export async function mountInventoryProductConfiguration(panel,item,{company,cur
    const details=form.closest('details');
    bindListingScreen(details);
    const bind=Number(company)===1?storeCategories.bindCategoryFields:bindCategoryFields;
-   bind(form,{company,item,provider:channels[index].id,hasDraft:byProvider.has(channels[index].id),alive,signal});
+   const channel=channels[index];
+   if(!channel.direct)bind(form,{company,item,provider:channel.id,hasDraft:byProvider.has(channel.id),alive,signal});
    const load=form.querySelector('[data-category-load]');
    if(load)load.onclick=async()=>{
     load.disabled=true;
@@ -202,11 +210,16 @@ export async function mountInventoryProductConfiguration(panel,item,{company,cur
     finally{load.disabled=false;}
    };
    if(details.querySelector('[data-publication-form]'))mountMarketplacePublication(details,{company,item,channel:channels[index],current:alive,signal,version:()=>version});
-   form.onsubmit=async event=>{
-    event.preventDefault();
-    if(await save(form,()=>({section:'listingDraft',draft:draftValues(form,channels[index].id)}),'İlan taslağı kaydedildi.'))
-     form.closest('details').querySelector('[data-draft-state]').textContent='Taslak kayıtlı';
+   const saveDraft=async()=>{
+    const saved=await save(form,()=>({section:'listingDraft',draft:{
+     ...draftValues(form,channel.id),...(channel.direct?{publicationDraft:directDraftData(form)}:{})
+    }}),'İlan taslağı kaydedildi.');
+    if(saved)details.querySelector('[data-draft-state]').textContent='Taslak kayıtlı';
+    return saved;
    };
+   if(channel.direct&&!locked)mountDirectListing(form,{company,item,channel,draft:byProvider.get(channel.id),alive,signal,
+    version:()=>version,ensureSaved:()=>form.reportValidity()&&saveDraft()});
+   form.onsubmit=event=>{event.preventDefault();return saveDraft();};
   }
  }catch(failure){if(alive()&&failure.name!=='AbortError')panel.innerHTML=contentError(failure.message);}
 }

@@ -14,9 +14,18 @@ final class StockGatewayHttp
         return $this->body($method,$url,$headers,$body,$deadline,$writes);
     }
 
-    public function csv(string $url,array $headers,string $csv,int $deadline):array
+    public function csv(string $url,array $headers,string $csv,int $deadline,string $filename='offers.csv'):array
     {
-        return $this->upload($url,$headers,'offers.csv','text/csv; charset=utf-8',$csv,$deadline);
+        if(!in_array($filename,['offers.csv','products.csv'],true))throw new \InvalidArgumentException('Dosya adı geçersiz.');
+        return $this->upload($url,$headers,$filename,'text/csv; charset=utf-8',$csv,$deadline);
+    }
+
+    public function amazonProductSchema(string $url,int $deadline):array
+    {
+        if(!preg_match('~^https://selling-partner-definitions-prod-dub\.s3\.eu-west-1\.amazonaws\.com/schema/[A-Z0-9_]+\.json/[^\s?#]+\?[^\s#]+$~D',$url))
+            throw new \DomainException('Amazon ürün şeması adresi doğrulanamadı.');
+        if($deadline<=time())throw new MarketplaceStockFailure(retryable:true);
+        return $this->response('GET',$url,['Accept: application/json'],null,$deadline,false);
     }
 
     public function amazonAccessToken(array $form,int $deadline):array

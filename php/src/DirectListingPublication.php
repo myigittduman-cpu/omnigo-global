@@ -1,0 +1,430 @@
+<?php
+declare(strict_types=1);
+namespace Omnigo;
+
+/** Seller catalogue metadata and publication requests for direct integrations. */
+final class DirectListingPublication
+{
+    public const PROVIDERS=['amazontr','ciceksepeti','mediamarkt','teknosa'];
+    private const MARKET=DirectMarketplaceReadClient::AMAZON_TURKEY;
+    private const AMAZON='https://sellingpartnerapi-eu.amazon.com';
+    private StockGatewayHttp $http;
+    private array $headers;
+    private string $host;
+
+    public function __construct(private string $provider,private array $config,private int $deadline,?\Closure $transport=null)
+    {
+        $this->http=new StockGatewayHttp($transport);
+        [$this->host,$this->headers]=match($provider){
+            'amazontr'=>[self::AMAZON,['x-amz-access-token: '.$this->amazonToken()]],
+            'ciceksepeti'=>[$config['environment']==='sandbox'?'https://sandbox-apis.ciceksepeti.com':'https://apis.ciceksepeti.com',
+                ['x-api-key: '.$config['apiKey'],'User-Agent: '.$config['sellerId']]],
+            'mediamarkt'=>[$config['apiHost'],['Authorization: '.$config['apiKey']]],
+            'teknosa'=>['https://teknosatr-prod.mirakl.net',['Authorization: '.$config['apiKey']]],
+            default=>throw new \InvalidArgumentException('Pazaryeri geçersiz.'),
+        };
+    }
+
+    private static function mirakl(string $provider):bool{return in_array($provider,['mediamarkt','teknosa'],true);}
+
+    private function amazonToken():string
+    {
+        $reply=$this->http->amazonAccessToken(['grant_type'=>'refresh_token','refresh_token'=>$this->config['refreshToken'],
+            'client_id'=>$this->config['clientId'],'client_secret'=>$this->config['clientSecret']],$this->deadline);
+        if(!is_string($reply['access_token']??null)||$reply['access_token']==='')throw new MarketplaceStockFailure();
+        return $reply['access_token'];
+    }
+
+    private function url(string $path,array $query=[]):string
+    {
+        if(self::mirakl($this->provider))$query['shop_id']=$this->config['shopId'];
+        if($this->provider==='amazontr')$query['marketplaceIds']=self::MARKET;
+        return $this->host.$path.($query?'?'.http_build_query($query,'','&',PHP_QUERY_RFC3986):'');
+    }
+
+    private function get(string $path,array $query=[]):array
+    {
+        return $this->http->request('GET',$this->url($path,$query),$this->headers,null,$this->deadline);
+    }
+
+    private static function categoryCode(string $value):string
+    {
+        if(!preg_match('/^[a-zA-Z0-9_-]{1,120}$/D',$value))throw new \InvalidArgumentException('Pazaryeri kategori kodunu kontrol edin.');
+        return $value;
+    }
+
+    public function categories(string $keyword=''):array
+    {
+        if($this->provider==='amazontr'){
+            if(trim($keyword)==='')return [];
+            $rows=$this->get('/definitions/2020-09-01/productTypes',['keywords'=>$keyword,'locale'=>'tr_TR','searchLocale'=>'tr_TR'])['productTypes']??null;
+            if(!is_array($rows))throw new MarketplaceStockFailure();
+            return array_map(static fn($x)=>['id'=>$x['name'],'path'=>$x['displayName'].' ('.$x['name'].')'],$rows);
+        }
+        if($this->provider==='ciceksepeti'){
+            $rows=$this->get('/api/v1/Categories')['categories']??null;
+            if(!is_array($rows))throw new MarketplaceStockFailure();
+            $items=[];
+            $walk=static function(array $nodes,string $path,int $depth)use(&$walk,&$items):void{
+                if($depth>20)throw new MarketplaceStockFailure();
+                foreach($nodes as $row){
+                    $name=$path.$row['name'];$children=$row['subCategories']??[];
+                    if($children)$walk($children,$name.' / ',$depth+1);
+                    else $items[]=['id'=>(string)$row['id'],'path'=>$name];
+                }
+            };
+            $walk($rows,'',0);
+            return $items;
+        }
+        $rows=$this->get('/api/hierarchies')['hierarchies']??null;
+        if(!is_array($rows))throw new MarketplaceStockFailure();
+        $lookup=array_column($rows,null,'code');$parents=array_fill_keys(array_column($rows,'parent_code'),true);$items=[];
+        foreach($lookup as $id=>$node){
+            if(isset($parents[$id]))continue;
+            $path=[];$visited=[];
+            while($node){
+                $code=(string)$node['code'];
+                if(isset($visited[$code]))throw new MarketplaceStockFailure();
+                $visited[$code]=true;
+                $labels=array_column($node['label_translations']??[],'value','locale');
+                array_unshift($path,$labels['tr_TR']??$labels['tr']??$node['label']);
+                $node=$lookup[$node['parent_code']??'']??null;
+            }
+            $items[]=['id'=>(string)$id,'path'=>implode(' / ',$path)];
+        }
+        return $items;
+    }
+
+    public function fields(string $category):array
+    {
+        self::categoryCode($category);
+        if($this->provider==='amazontr'){
+            $definition=$this->get('/definitions/2020-09-01/productTypes/'.$category,
+                ['requirements'=>'LISTING','locale'=>'tr_TR','sellerId'=>$this->config['sellerId']]);
+            $url=$definition['schema']['link']['resource']??null;
+            if(($definition['productType']??null)!==$category||!is_string($url))throw new MarketplaceStockFailure();
+            $schema=$this->http->amazonProductSchema($url,$this->deadline);
+            if(!is_array($schema['properties']??null)||!is_array($schema['required']??null))throw new MarketplaceStockFailure();
+            $fields=[];
+            foreach($schema['properties'] as $id=>$entry){
+                $item=$entry['items']['properties']??[];
+                $value=$item['value']??[];
+                $type=$value['type']??'json';
+                $simple=$item&&!array_diff(array_keys($item),['marketplace_id','language_tag','value'])&&
+                    in_array($type,['string','integer','number','boolean'],true);
+                $choices=$value['enum']??[];
+                $labels=$value['enumNames']??$choices;
+                if($type==='boolean'){$choices=[0,1];$labels=['Hayır','Evet'];}
+                $options=[];
+                if($simple)foreach($choices as $index=>$choice)$options[]=['id'=>(string)$choice,'label'=>(string)($labels[$index]??$choice)];
+                $fields[]=['id'=>$id,'label'=>$entry['title']??$id,'required'=>in_array($id,$schema['required'],true),
+                    'type'=>$simple?$type:'json','local'=>isset($item['language_tag']),'market'=>isset($item['marketplace_id']),
+                    'options'=>$options,'description'=>$entry['description']??''];
+            }
+            return $fields;
+        }
+        $rows=$this->provider==='ciceksepeti'?$this->get('/api/v1/Categories/'.$category.'/attributes')['categoryAttributes']??null
+            :$this->get('/api/products/attributes',['hierarchy'=>$category,'with_roles'=>'true'])['attributes']??null;
+        if(!is_array($rows))throw new MarketplaceStockFailure();
+        $out=[];
+        foreach($rows as $row){
+            if(!is_bool($row['required']??null))throw new MarketplaceStockFailure();
+            if($this->provider==='ciceksepeti'){
+                $options=array_map(static fn($x)=>['id'=>(string)$x['id'],'label'=>$x['name']],$row['attributeValues']??[]);
+                $out[]=['id'=>(string)$row['attributeId'],'label'=>$row['attributeName'],'required'=>$row['required'],'type'=>'option','options'=>$options];
+            }else{
+                $role=$row['roles'][0]['type']??'';
+                if($role==='UNIQUE_IDENTIFIER'&&($row['roles'][0]['parameters'][0]['value']??null)!=='EAN')$role='';
+                $out[]=['id'=>$row['code'],'label'=>$row['label'],'required'=>$row['required'],'type'=>$row['type'],
+                    'role'=>$role,'valuesList'=>$row['values_list']??null];
+            }
+        }
+        return $out;
+    }
+
+    public function values(string $code):array
+    {
+        if(!self::mirakl($this->provider))throw new \InvalidArgumentException('Bu alanın seçenekleri kategoriyle birlikte gelir.');
+        $rows=$this->get('/api/values_lists',['code'=>self::categoryCode($code)])['values_lists']??null;
+        if(!is_array($rows))throw new MarketplaceStockFailure();
+        foreach($rows as $row){
+            if(($row['code']??null)!==$code)continue;
+            return array_map(static function($x){
+                $labels=array_column($x['label_translations']??[],'value','locale');
+                return ['id'=>$x['code'],'label'=>$labels['tr_TR']??$labels['tr']??$x['label']];
+            },$row['values']??[]);
+        }
+        throw new MarketplaceStockFailure();
+    }
+
+    private function itemUrl(string $sku,array $query=[]):string
+    {
+        if($sku==='.'||$sku==='..')throw new \DomainException('Stok kodunu kontrol edin.');
+        return $this->url('/listings/2021-08-01/items/'.rawurlencode($this->config['sellerId']).'/'.rawurlencode($sku),$query);
+    }
+
+    public function prepare(array $card,array $draft,array $input):array
+    {
+        $input=self::draftFields($input);
+        $category=self::categoryCode($draft['categoryId']);
+        $sku=StockGatewayReceipt::code($card['sku']);
+        $barcode=$card['barcode'];
+        if(!is_string($barcode)||!InventoryCatalog::validGtin($barcode))throw new \DomainException('Stok kartında geçerli barkod gerekiyor.');
+        $image=trim((string)($input['image']??''));
+        if(!filter_var($image,FILTER_VALIDATE_URL)||parse_url($image,PHP_URL_SCHEME)!=='https'||parse_url($image,PHP_URL_USER)!==null||strlen($image)>2048)
+            throw new \DomainException('Herkese açık ürün görselinin HTTPS adresini girin.');
+        $title=trim($draft['title']);$description=trim($draft['description']);$price=$draft['priceCents'];$quantity=$draft['quantity'];
+        if($title===''||!is_int($price)||$price<=0||!is_int($quantity))throw new \DomainException('İlan başlığı, satış fiyatı ve stok adedi gerekiyor.');
+        $fields=$this->fields($category);
+        $form=$input['fields']??[];
+        if(!is_array($form)||count($form)>400)throw new \InvalidArgumentException('Kategori alanlarını kontrol edin.');
+        $missing=[];$attributes=[];$payload=[];$valuesByList=[];
+        if($this->provider==='amazontr'){
+            $locale=['marketplace_id'=>self::MARKET,'language_tag'=>'tr_TR'];
+            $auto=['item_name'=>[['value'=>$title,...$locale]],'product_description'=>[['value'=>$description,...$locale]],
+                'externally_assigned_product_identifier'=>[['type'=>match(strlen($barcode)){8=>'ean',12=>'upc',13=>'ean',default=>'gtin'},'value'=>$barcode,'marketplace_id'=>self::MARKET]],
+                'main_product_image_locator'=>[['media_location'=>$image,'marketplace_id'=>self::MARKET]],
+                'fulfillment_availability'=>[['fulfillment_channel_code'=>'DEFAULT','quantity'=>$quantity]],
+                'purchasable_offer'=>[['marketplace_id'=>self::MARKET,'currency'=>'TRY','audience'=>'ALL','our_price'=>[['schedule'=>[['value_with_tax'=>$price/100]]]]]]];
+            if(!empty($card['brand']))$auto['brand']=[['value'=>$card['brand'],...$locale]];
+            if($description==='')unset($auto['product_description']);
+        }
+        foreach($fields as $field){
+            $id=$field['id'];$raw=$form[$id]??'';
+            if(!is_string($raw)||strlen($raw)>16000)throw new \InvalidArgumentException('Kategori alanı geçersiz.');
+            if($this->provider==='amazontr'){
+                $value=$auto[$id]??null;
+                if(trim($raw)!=='')$value=self::amazonAttribute($field,$raw);
+                if($value!==null)$attributes[$id]=$value;
+                elseif($field['required'])$missing[]=$field['label'];
+                continue;
+            }
+            if($this->provider==='ciceksepeti'){
+                if($raw!==''&&(!ctype_digit($raw)||!in_array($raw,array_column($field['options'],'id'),true)))
+                    throw new \DomainException($field['label'].' için listedeki değerlerden birini seçin.');
+                if($raw!=='')$attributes[]=['id'=>(int)$id,'valueId'=>(int)$raw];
+                elseif($field['required'])$missing[]=$field['label'];
+                continue;
+            }
+            $raw=match($field['role']){
+                'CATEGORY'=>$category,'SHOP_SKU'=>$sku,'TITLE'=>$title,'DESCRIPTION'=>$description,
+                'UNIQUE_IDENTIFIER'=>$barcode,'MAIN_IMAGE'=>$image,default=>trim($raw),
+            };
+            if($raw===''&&$field['required'])$missing[]=$field['label'];
+            $list=$field['valuesList'];
+            if($raw!==''&&$list!==null){
+                $allowed=$valuesByList[$list]??=array_fill_keys(array_column($this->values($list),'id'),true);
+                if(!isset($allowed[$raw]))throw new \DomainException($field['label'].' için listedeki değerlerden birini seçin.');
+            }
+            if($raw!=='')$attributes[$id]=$raw;
+        }
+        if($missing)throw new \DomainException('Zorunlu alanları doldurun. '.implode(', ',$missing));
+        if($this->provider==='amazontr')$payload=['productType'=>$category,'requirements'=>'LISTING','attributes'=>$attributes];
+        elseif($this->provider==='ciceksepeti'){
+            $delivery=$input['deliveryType']??null;$message=$input['deliveryMessageType']??null;
+            if(!ctype_digit($category)||!in_array($delivery,[1,2,3],true)||!in_array($message,[1,4,5,18],true)||$description==='')
+                throw new \DomainException('Çiçeksepeti için ürün açıklaması ve teslimat seçenekleri gerekiyor.');
+            $payload=['products'=>[['productName'=>$title,'mainProductCode'=>$sku,'stockCode'=>$sku,'categoryId'=>(int)$category,
+                'description'=>$description,'deliveryMessageType'=>$message,'deliveryType'=>$delivery,'stockQuantity'=>$quantity,
+                'salesPrice'=>$price/100,'listPrice'=>$price/100,'barcode'=>$barcode,'images'=>[$image],'attributes'=>$attributes]]];
+        }else{
+            $condition=$input['condition'];$logistic=$input['logisticClass'];$lead=$input['leadTime'];
+            if(strlen($barcode)!==13||!preg_match('/^[a-zA-Z0-9_-]{1,30}$/D',$condition)
+                ||!preg_match('/^[a-zA-Z0-9_-]{1,50}$/D',$logistic)||$lead===null)
+                throw new \DomainException('EAN-13, ürün durumu, lojistik sınıfı ve hazırlık süresi gerekiyor.');
+            $payload=['columns'=>$attributes,'offer'=>['shop_sku'=>$sku,'product_id'=>$barcode,'product_id_type'=>'EAN',
+                'state_code'=>$condition,'logistic_class'=>$logistic,'leadtime_to_ship'=>$lead,'quantity'=>$quantity,
+                'price'=>$price/100,'update_delete'=>'update']];
+        }
+        return ['sku'=>$sku,'barcode'=>$barcode,'data'=>$payload];
+    }
+
+    private static function amazonAttribute(array $field,string $raw):array
+    {
+        if($field['type']==='json'){
+            try{$value=json_decode($raw,true,20,JSON_THROW_ON_ERROR);}
+            catch(\JsonException){$value=null;}
+            if(!is_array($value)||!array_is_list($value)||!$value)
+                throw new \DomainException($field['label'].' alanında boş olmayan bir JSON dizisi girin.');
+            return $value;
+        }
+        if($field['options']&&!in_array($raw,array_column($field['options'],'id'),true))
+            throw new \DomainException($field['label'].' için listedeki değerlerden birini seçin.');
+        $value=match($field['type']){
+            'integer'=>filter_var($raw,FILTER_VALIDATE_INT,FILTER_NULL_ON_FAILURE),
+            'number'=>filter_var(str_replace(',','.',$raw),FILTER_VALIDATE_FLOAT,FILTER_NULL_ON_FAILURE),
+            'boolean'=>$raw==='1',
+            default=>$raw,
+        };
+        if($value===null)throw new \DomainException($field['label'].' için geçerli bir sayı girin.');
+        $item=['value'=>$value];
+        if($field['market'])$item['marketplace_id']=self::MARKET;
+        if($field['local'])$item['language_tag']='tr_TR';
+        return [$item];
+    }
+
+    public static function draftFields(mixed $input):array
+    {
+        if(!is_array($input)||!is_array($input['fields']??[])||count($input['fields']??[])>400)
+            throw new \InvalidArgumentException('Kategori alanlarını kontrol edin.');
+        $result=[];
+        foreach(['image'=>2048,'condition'=>30,'logisticClass'=>50] as $key=>$limit)
+            $result[$key]=InventoryProductConfiguration::text($input[$key]??'',$limit);
+        foreach(['deliveryType','deliveryMessageType','leadTime'] as $key){
+            $value=$input[$key]??null;
+            if($value!==null&&(!is_int($value)||$value<0||$value>30))
+                throw new \InvalidArgumentException('Teslimat ve lojistik alanlarını kontrol edin.');
+            $result[$key]=$value;
+        }
+        $result['fields']=[];
+        foreach($input['fields']??[] as $key=>$value){
+            InventoryProductConfiguration::text((string)$key,120);
+            $result['fields'][(string)$key]=InventoryProductConfiguration::text($value,16000);
+        }
+        return $result;
+    }
+
+    public function preview(array $payload):array
+    {
+        if($this->provider!=='amazontr')return ['status'=>'prepared','issues'=>[]];
+        $reply=$this->http->request('PUT',$this->itemUrl($payload['sku'],['mode'=>'VALIDATION_PREVIEW','issueLocale'=>'tr_TR']),
+            $this->headers,$payload['data'],$this->deadline,true);
+        $status=$reply['status']??null;
+        if(!in_array($status,['VALID','INVALID'],true))throw new MarketplaceStockFailure();
+        $issues=array_map(static fn($issue)=>['severity'=>$issue['severity']??'','code'=>$issue['code']??'',
+            'message'=>$issue['message']??'','fields'=>$issue['attributeNames']??[]],$reply['issues']??[]);
+        return ['status'=>strtolower($status),'issues'=>$issues];
+    }
+
+    public function submit(array $payload):string
+    {
+        $sku=$payload['sku'];$data=$payload['data'];
+        if($this->provider==='amazontr'){
+            try{
+                $this->http->request('GET',$this->itemUrl($sku,['includedData'=>'summaries']),$this->headers,null,$this->deadline);
+                throw new \DomainException('Bu stok koduyla mevcut Amazon ilanı var.');
+            }catch(MarketplaceStockFailure $failure){if($failure->httpStatus!==404)throw $failure;}
+            $reply=$this->http->request('PUT',$this->itemUrl($sku),$this->headers,$data,$this->deadline,true);
+            if(($reply['status']??null)!=='ACCEPTED')throw new \DomainException('Amazon ilan gönderimini kabul etmedi.');
+            $receipt=$reply['submissionId']??null;
+        }elseif($this->provider==='ciceksepeti'){
+            if($this->cicekListing($sku)!==null)throw new \DomainException('Bu stok koduyla mevcut Çiçeksepeti ilanı var.');
+            $reply=$this->http->request('POST',$this->url('/api/v1/Products'),$this->headers,$data,$this->deadline,true);
+            $receipt=$reply['batchId']??null;
+        }else{
+            if($this->catalogProduct($payload['barcode'])!==null)return 'catalog-exists';
+            $csv=self::csv($data['columns']);
+            $reply=$this->http->csv($this->url('/api/products/imports'),$this->headers,$csv,$this->deadline,'products.csv');
+            $receipt=$reply['import_id']??null;
+        }
+        if(!is_scalar($receipt)||!preg_match('/^[a-zA-Z0-9_-]{1,100}$/D',(string)$receipt))throw new MarketplaceStockFailure(uncertain:true);
+        return (string)$receipt;
+    }
+
+    public static function csv(array $columns):string
+    {
+        $stream=fopen('php://temp','w+');
+        if(!$stream)throw new \RuntimeException('Ürün dosyası hazırlanamadı.');
+        try{
+            if(fputcsv($stream,array_keys($columns),';','"','',"\r\n")===false||
+                fputcsv($stream,array_values($columns),';','"','',"\r\n")===false||!rewind($stream))
+                throw new \RuntimeException('Ürün dosyası hazırlanamadı.');
+            $data=stream_get_contents($stream);
+            if($data===false)throw new \RuntimeException('Ürün dosyası okunamadı.');
+            return $data;
+        }finally{fclose($stream);}
+    }
+
+    public function review(string $receipt,array $payload):string
+    {
+        if($this->provider==='amazontr'){
+            try{$reply=$this->http->request('GET',$this->itemUrl($payload['sku'],['includedData'=>'summaries,issues']),$this->headers,null,$this->deadline);}
+            catch(MarketplaceStockFailure $failure){if($failure->httpStatus===404)return 'waiting';throw $failure;}
+            if(($reply['sku']??null)!==$payload['sku'])throw new MarketplaceStockFailure();
+            foreach($reply['issues']??[] as $issue)if(($issue['severity']??null)==='ERROR')return 'rejected';
+            foreach($reply['summaries']??[] as $summary)
+                if(($summary['marketplaceId']??null)===self::MARKET&&in_array('BUYABLE',$summary['status']??[],true))return 'approved';
+            return 'waiting';
+        }
+        if($this->provider==='ciceksepeti'){
+            $reply=$this->get('/api/v1/Products/batch-status/'.rawurlencode($receipt));
+            if(($reply['batchId']??null)!==$receipt||!in_array($reply['itemCount']??null,[1,'1'],true)||
+                ($reply['items'][0]['data']['stockCode']??null)!==$payload['sku'])throw new MarketplaceStockFailure();
+            $status=$reply['items'][0]['status']??null;
+            if($status==='Failed')return 'rejected';
+            if(!in_array($status,['Success','Warning'],true))return 'waiting';
+            $listing=$this->cicekListing($payload['sku']);
+            if(!$listing)return 'waiting';
+            $expected=$payload['data']['products'][0];
+            if($listing['saleActive']!==true&&$expected['stockQuantity']>0)return 'waiting';
+            return $listing['barcode']===$payload['barcode']&&$listing['quantity']===$expected['stockQuantity']&&
+                $listing['offerPriceCents']===(int)round($expected['salesPrice']*100)?'approved':'action_required';
+        }
+        if($receipt!=='catalog-exists'){
+            $reply=$this->get('/api/products/imports/'.rawurlencode($receipt));
+            if((string)($reply['import_id']??'')!==$receipt||(string)($reply['shop_id']??'')!==$this->config['shopId'])
+                throw new MarketplaceStockFailure();
+            if(!empty($reply['has_error_report'])||!empty($reply['has_transformation_error_report'])||
+                in_array($reply['import_status']??null,['FAILED','CANCELLED'],true))return 'rejected';
+            if(($reply['import_status']??null)!=='COMPLETE')return 'waiting';
+        }
+        return $this->catalogProduct($payload['barcode'])!==null?'stock_required':'waiting';
+    }
+
+    private function cicekListing(string $sku):?array
+    {
+        $reply=$this->get('/api/v1/Products',['StockCode'=>$sku,'Page'=>1,'PageSize'=>2]);
+        if(in_array($reply['totalCount']??null,[0,'0'],true)&&($reply['products']??null)===[])return null;
+        $items=DirectMarketplacePages::catalog('ciceksepeti',$reply,0)['items'];
+        if(count($items)!==1||!in_array($reply['totalCount']??null,[1,'1'],true)||$items[0]['sku']!==$sku)
+            throw new \DomainException('Çiçeksepeti’nde stok kodu tek bir ürünle doğrulanamadı.');
+        return $items[0];
+    }
+
+    private function catalogProduct(string $barcode):?array
+    {
+        $reply=$this->get('/api/products',['product_references'=>'EAN|'.$barcode]);
+        $products=$reply['products']??null;
+        if(!is_array($products)||!array_is_list($products))throw new MarketplaceStockFailure();
+        if(!$products)return null;
+        if(count($products)!==1||(string)($products[0]['product_id']??'')!==$barcode||
+            ($products[0]['product_id_type']??null)!=='EAN'||empty($products[0]['product_sku']))
+            throw new \DomainException('Pazaryeri kataloğunda barkod tek bir ürüne bağlanamadı.');
+        return $products[0];
+    }
+
+    private function offers(array $filter):array
+    {
+        $reply=$this->get('/api/offers',['max'=>25]+$filter);
+        if(!is_array($reply['offers']??null)||($reply['total_count']??null)!==count($reply['offers']))
+            throw new MarketplaceStockFailure();
+        return $reply['offers'];
+    }
+
+    public function offer(array $payload):string
+    {
+        $product=$this->catalogProduct($payload['barcode']);
+        if(!$product)throw new MarketplaceStockFailure(retryable:true);
+        if($this->offers(['sku'=>$payload['sku']])||$this->offers(['product_id'=>$product['product_sku']]))
+            throw new \DomainException('Bu ürün veya stok kodu için mağazada zaten bir satış teklifi var.');
+        $reply=$this->http->request('POST',$this->url('/api/offers'),$this->headers,['offers'=>[$payload['data']['offer']]],$this->deadline,true);
+        return StockGatewayReceipt::make((string)($reply['import_id']??''),$this->config['shopId'],$product['product_sku'],$payload['data']['offer']['quantity']);
+    }
+
+    public function reviewOffer(string $receipt,array $payload):string
+    {
+        [$id,$quantity,$tag]=StockGatewayReceipt::split($receipt);
+        $reply=$this->get('/api/offers/imports/'.rawurlencode($id));
+        if((string)($reply['import_id']??'')!==$id)throw new MarketplaceStockFailure();
+        if(($reply['lines_in_error']??0)>0||($reply['status']??null)==='FAILED')return 'rejected';
+        if(($reply['status']??null)!=='COMPLETE'||($reply['lines_in_success']??null)!==1)return 'stock_waiting';
+        $offers=$this->offers(['sku'=>$payload['sku']]);
+        if(!$offers)return 'stock_waiting';
+        $item=$offers[0];
+        if(count($offers)!==1||($item['shop_sku']??null)!==$payload['sku']||($item['currency_iso_code']??null)!=='TRY'||
+            !hash_equals($tag,StockGatewayReceipt::tag($this->config['shopId'],StockGatewayReceipt::code($item['product_sku']??null))))
+            throw new MarketplaceStockFailure();
+        return ($item['quantity']??null)===$quantity&&MarketplacePrice::cents($item['applicable_pricing']['price']??$item['price']??null)===(int)round($payload['data']['offer']['price']*100)
+            ?'approved':'stock_waiting';
+    }
+}

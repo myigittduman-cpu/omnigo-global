@@ -82,6 +82,12 @@ final class InventoryProductContent
                 }elseif(isset($previous['sellerFields'])){
                     $draft['sellerFields']=$previous['sellerFields'];
                 }
+                if(in_array($provider,DirectListingPublication::PROVIDERS,true)){
+                    $publication=DirectListingPublication::draftFields($input['draft']['publicationDraft']??$previous['publicationDraft']??[]);
+                    if($draft['categoryId']===($previous['categoryId']??null)&&!empty($input['draft']['publicationDraft']['waitingForFields']))
+                        $publication['fields']=$previous['publicationDraft']['fields']??[];
+                    $draft['publicationDraft']=$publication;
+                }
                 $data['listingDrafts'][$provider]=$draft;
             }
             if($data['version']!==$version)throw new \DomainException('Ürün bilgileri değişti. Kartı yeniden açıp tekrar deneyin.');

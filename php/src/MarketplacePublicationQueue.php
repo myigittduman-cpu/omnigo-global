@@ -132,6 +132,42 @@ final class MarketplacePublicationQueue
         });
     }
 
+    public function enqueueDirect(int $company,array $card,int $actor,string $provider,array $draft,array $input):array
+    {
+        if(!$this->ready())throw new \DomainException('Yeni ilan aktarım tablosu henüz hazır değil.');
+        if(($input['confirmed']??null)!==true)throw new \InvalidArgumentException('İlan gönderim onayı gerekiyor.');
+        [$configuration,$version]=DirectListingRoutes::connection($this->db,$company,$provider);
+        if(!DirectListingRoutes::approved($this->db,$company,$provider,$version))
+            throw new \DomainException('Bu mağaza bağlantısı için canlı ürün gönderimi doğrulanmayı bekliyor.');
+        $gateway=new DirectListingPublication($provider,$configuration,time()+25);
+        $payload=$gateway->prepare($card,$draft,$draft['publicationDraft']??[]);
+        if($provider==='amazontr'&&$gateway->preview($payload)['status']!=='valid')
+            throw new \DomainException('Amazon doğrulaması hata verdi. Göndermeden önce alanları kontrol edin.');
+        return TransactionRetry::run($this->db,function()use($company,$card,$actor,$provider,$input,$version,$payload){
+            $this->db->one('SELECT id FROM companies WHERE id=?'.$this->db->lock(),[$company]);
+            $current=(new DirectMarketplaceStore($this->db))->version($company,$provider);
+            if($current!==$version||!DirectListingRoutes::approved($this->db,$company,$provider,$version))
+                throw new \DomainException('Pazaryeri bağlantısı değişti. Ekranı yenileyip tekrar deneyin.');
+            $key=$card['product_key'];
+            (new InventoryVisibility($this->db))->requireVisible($company,$key);
+            $nowCard=InventoryProductContent::product($this->db,$company,$key);
+            if($nowCard['sku']!==$payload['sku']||$nowCard['barcode']!==$payload['barcode'])
+                throw new \DomainException('Stok kodu veya barkod değişti. Ekranı yenileyip tekrar deneyin.');
+            $content=$this->db->one('SELECT version FROM '.InventoryProductContent::TABLE.' WHERE company_id=? AND product_key=?',[$company,$key]);
+            if(!is_int($input['version']??null)||(int)($content['version']??0)!==$input['version'])
+                throw new \DomainException('İlan taslağı değişti. Ekranı yenileyip tekrar deneyin.');
+            $barcode=$payload['barcode'];$now=time();
+            $existing=$this->db->one('SELECT product_key,provider,barcode,state,receipt FROM '.self::TABLE.' WHERE company_id=? AND provider=? AND barcode=?',[$company,$provider,$barcode]);
+            if($existing){
+                if($existing['product_key']!==$key)throw new \DomainException('Bu barkod için başka bir stok kartından ilan isteği var.');
+                return ['provider'=>$provider,'barcode'=>$barcode,'state'=>$existing['state'],'receipt'=>$existing['receipt']];
+            }
+            $this->db->run('INSERT INTO '.self::TABLE." (company_id,provider,barcode,product_key,actor_id,connection_version,payload,state,receipt,due,created) VALUES (?,?,?,?,?,?,?,'queued','',?,?)",
+                [$company,$provider,$barcode,$key,$actor,$version,json_encode($payload,JSON_THROW_ON_ERROR),$now,$now]);
+            return ['provider'=>$provider,'barcode'=>$barcode,'state'=>'queued','receipt'=>''];
+        });
+    }
+
     public function matchDetails(int $company,string $key,string $provider):array
     {
         $row=$this->matchRow($company,$key,$provider);
@@ -203,6 +239,8 @@ final class MarketplacePublicationQueue
         }
         $state='rejected';$due=0;
         try{
+            if(in_array($provider,DirectListingPublication::PROVIDERS,true))
+                return $this->tickDirect($row,$deadline,$now);
             $version=$this->db->one('SELECT version FROM records WHERE company_id=? AND kind=?',[$company,'integration_'.$provider]);
             if(!in_array($provider,self::PROVIDERS,true)||(int)($version['version']??-1)!==(int)$row['connection_version']||$this->connectionStatus($company,$provider)!==null)
                 throw new \DomainException('İlan gönderilirken mevcut bağlantı doğrulanamadı.');
@@ -266,6 +304,48 @@ final class MarketplacePublicationQueue
         if($state==='action_required'&&$now-(int)$row['created']>$this->reviewLimit($provider))$due=PHP_INT_MAX;
         $this->db->run('UPDATE '.self::TABLE.' SET state=?,receipt=?,due=? WHERE company_id=? AND provider=? AND barcode=? AND state=? AND due=?',
             [$state,$receipt,$due,$company,$provider,$barcode,$row['lease'],$now+90]);
+        return true;
+    }
+
+    private function tickDirect(array $row,int $deadline,int $now):bool
+    {
+        $company=(int)$row['company_id'];$provider=$row['provider'];$receipt=$row['receipt'];
+        $offer=$row['state']==='stock_required';
+        $sending=$row['state']==='queued'||$offer;$state='rejected';$due=0;
+        try{
+            [$config,$version]=DirectListingRoutes::connection($this->db,$company,$provider);
+            if($version!==(int)$row['connection_version']||!DirectListingRoutes::approved($this->db,$company,$provider,$version))
+                throw new \DomainException('Pazaryeri yayın yetkisi değişti.');
+            $payload=json_decode($row['payload'],true,32,JSON_THROW_ON_ERROR);
+            $gateway=new DirectListingPublication($provider,$config,$deadline);
+            if($sending){
+                $actor=(int)$row['actor_id'];
+                $role=$this->db->one('SELECT role FROM users WHERE id=?',[$actor])['role']??null;
+                if($role!=='admin'||!(new Security($this->db,[]))->active($actor)||$now-(int)$row['created']>($offer?604800:1800))
+                    throw new \DomainException('İlanı gönderen hesap veya işlem süresi doğrulanamadı.');
+                (new CustomerPermissions($this->db,$company))->require(['id'=>$actor,'role'=>$role],'inventory');
+                (new InventoryVisibility($this->db))->requireVisible($company,$row['product_key']);
+                $card=InventoryProductContent::product($this->db,$company,$row['product_key']);
+                if($card['sku']!==$payload['sku']||$card['barcode']!==$payload['barcode'])
+                    throw new \DomainException('Stok kodu veya barkod değişti.');
+                $receipt=$offer?$gateway->offer($payload):$gateway->submit($payload);
+                $state=$offer?'stock_waiting':'waiting';$due=$now+60;
+            }else{
+                $state=$row['state']==='stock_waiting'?$gateway->reviewOffer($receipt,$payload):$gateway->review($receipt,$payload);
+                if(in_array($state,['waiting','stock_waiting'],true))$due=$now+180;
+                if($state==='stock_required')$due=$now+10;
+            }
+        }catch(MarketplaceStockFailure $failure){
+            if($failure->uncertain)$state='uncertain';
+            elseif(!$sending||$failure->retryable){$state=$row['state'];$due=$now+max(60,$failure->retryAfter);}
+        }catch(\Throwable $failure){
+            if(!$sending)$state='uncertain';
+            error_log('Omnigo doğrudan ilan aktarımı: '.get_class($failure));
+        }
+        if(!$sending&&$now-(int)$row['created']>604800&&in_array($state,['waiting','stock_waiting'],true)){$state='uncertain';$due=0;}
+        if($state==='action_required')$due=PHP_INT_MAX;
+        $this->db->run('UPDATE '.self::TABLE.' SET state=?,receipt=?,due=? WHERE company_id=? AND provider=? AND barcode=? AND state=? AND due=?',
+            [$state,$receipt,$due,$company,$provider,$row['barcode'],$row['lease'],$now+90]);
         return true;
     }
 

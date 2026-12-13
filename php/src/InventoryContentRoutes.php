@@ -30,6 +30,10 @@ final class InventoryContentRoutes
         $key=$_GET['productKey']??null;
         if($route==='product-publication'){
             $queue=new MarketplacePublicationQueue($this->db);
+            $input=$method==='POST'?Http::body(350000,true):$_GET;
+            $directProvider=$input['provider']??null;
+            if(is_string($directProvider)&&in_array($directProvider,DirectListingPublication::PROVIDERS,true))
+                (new DirectListingRoutes($this->db))->handle($company,InventoryProductContent::product($this->db,$company,$key),$directProvider,$method,$input,(int)$user['id']);
             $product=InventoryProductContent::product($this->db,$company,$key)['product_key'];
             if($method==='GET'){
                 $provider=$_GET['provider']??'trendyol';
@@ -66,7 +70,6 @@ final class InventoryContentRoutes
                     'job'=>$queue->status($company,$product,$provider)]);
             }
             if($method==='POST'){
-                $input=Http::body();
                 if(($input['action']??null)==='approve-match'&&is_string($input['provider']??null))
                     Http::json($queue->approveMatch($company,$product,(int)$user['id'],$input['provider'],$input),202);
                 Http::json($queue->enqueue($company,$product,(int)$user['id'],$input),202);
