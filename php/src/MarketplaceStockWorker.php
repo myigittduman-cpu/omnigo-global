@@ -43,7 +43,10 @@ final class MarketplaceStockWorker
                 $this->update($job,['state'=>'accepted','receipt_id'=>$receipt,'next_run'=>time()+(match($provider){'ciceksepeti'=>600,'mediamarkt'=>60,default=>5}),'attempts'=>0,'error'=>null]);return true;
             }
             if($state==='accepted'){
-                $status=$gateway->status($configuration,(string)$job['receipt_id'],$deadline);
+                // Trendyol retains a stock batch result for four hours. An older
+                // accepted request can still be reconciled against the exact variant.
+                $receiptExpired=$provider==='trendyol'&&!empty($job['receipt_id'])&&strtotime($job['created'])<=time()-14400;
+                $status=$receiptExpired?'done':$gateway->status($configuration,(string)$job['receipt_id'],$deadline);
                 if($status==='failed'){$this->finish($job,'failed','Pazaryeri stok güncellemesini reddetti. Mağaza panelinden kontrol edin.');return true;}
                 if($status!=='done'){
                     if(strtotime($job['created'])<time()-$readbackWindow){$this->finish($job,'uncertain','Pazaryeri sonucu henüz kesinleşmedi. Yeniden dene yalnız önceki talebin sonucunu kontrol eder; ikinci gönderim yapılmaz.');return true;}
@@ -64,6 +67,11 @@ final class MarketplaceStockWorker
         }catch(MarketplaceStockFailure $error){
             if($origin!==null&&$state==='sending'&&!$posting&&!$error->retryable)$this->finish($job,'uncertain','Gönderim sonucu pazaryerinden doğrulanamadı. Önceki işlem tekrar kontrol edilebilir.');
             elseif($error->uncertain||($state==='sending'&&!$error->retryable))$this->update($job,['state'=>'sending','next_run'=>time()+15,'error'=>'Gönderim yanıtı kesinleşmedi; yalnız pazaryeri adedi kontrol ediliyor.']);
+            elseif($provider==='trendyol'&&$state==='accepted'&&strtotime($job['created'])>time()-$readbackWindow
+                &&in_array($error->httpStatus,[null,404],true)){
+                $this->update($job,['attempts'=>(int)$job['attempts']+1,'next_run'=>time()+30,
+                    'error'=>'Trendyol işlem sonucunu henüz göstermiyor. Gönderim tekrarlanmadan kontrol ediliyor.']);
+            }
             elseif($error->retryable&&(int)$job['attempts']<5)$this->update($job,['state'=>$state==='sending'&&$posting?'queued':$state,'attempts'=>(int)$job['attempts']+1,'next_run'=>time()+max($error->retryAfter,min(600,15*(2**(int)$job['attempts']))),'error'=>'Pazaryeri geçici olarak yanıt vermiyor. Kontrollü yeniden deneme bekleniyor.']);
             else $this->finish($job,in_array($state,['sending','accepted'],true)?'uncertain':'failed','Pazaryeri yanıtı doğrulanamadı. Yeniden denemede önce eski talep kontrol edilir.');
         }catch(\DomainException|\OutOfBoundsException|\InvalidArgumentException $error){$this->finish($job,in_array($state,['sending','accepted'],true)?'uncertain':'failed',$error->getMessage());}

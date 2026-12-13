@@ -136,6 +136,19 @@ foreach([true,false] as $eventuallyConfirmed){
     pilotCheck($f->status($id)===($eventuallyConfirmed?'succeeded':'uncertain')&&$gateway->posts===1,'Katalog sürede yetişirse başarı, aksi halde belirsizlik');
 }
 
+foreach([0,1] as $quantity){
+    $f=new MarketplaceStockPilotFixture();
+    $id=$f->submit('trendyol')['requestId'];
+    $gateway=$f->gateways['trendyol'];
+    $f->tick();
+    $f->db->run("UPDATE marketplace_stock_requests SET state='uncertain',created=? WHERE request_id=?",[gmdate('c',time()-14401),$id]);
+    $gateway->quantity=$quantity;
+    $f->queue->retry(2,$id,$f->actor);
+    $f->tick();
+    pilotCheck($gateway->posts===1&&$gateway->polls===0&&$f->status($id)===($quantity===0?'succeeded':'uncertain'),
+        'After the Trendyol receipt expires, read the same variant without another write.');
+}
+
 foreach(['kaynak ürün değişti','kaynak ilan değişti','katalog ürünü değişti'] as $change){
     $f=new MarketplaceStockPilotFixture();
     $id=$f->submit('hepsiburada')['requestId'];
