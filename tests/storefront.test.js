@@ -12,12 +12,12 @@ test('Klasik vitrin kaydedilmiş iletişimi gösterir; boş alan üretmez ve HTM
  const view=storePreview(input);assert.match(view,/0212 555 00 00/);assert.match(view,/magaza@example.test/);assert.match(view,/&lt;script&gt;adres/);assert.doesNotMatch(view,/<script>|<p><\/p>|İletişim bilgileri gerçek/);
  input.site.shop.contact={};assert.match(storePreview(input),/İletişim bilgileri gerçek/);
 });
-test('E-Ticaret Sitesi menüsü iki rolde de salt görüntülemeye açıktır',()=>{
+test('E-Ticaret Sitesi erişimi iki rolde salt görüntülemeye açıktır ve sabit ana menüde yer almaz',()=>{
  for(const role of ['admin','client'])for(const enabled of [true,false]){
   const state={user:{id:1,role},company:2,view:'overview',data:{storefrontPilot:enabled}};
   assert.equal(customerCan(state,'storefront'),true);
   for(const action of ['edit','add','delete','export'])assert.equal(customerCan(state,'storefront',action),false);
-  assert.equal(workspaceNavigation({storefront:'E-Ticaret Sitesi'},state).includes('data-nav="storefront"'),true);
+  assert.doesNotMatch(workspaceNavigation({storefront:'E-Ticaret Sitesi'},state),/data-nav="storefront"/);
  }
 });
 test('Site metinleri HTML olarak çalışmaz, kategoriler ve bölüm sırası taslaktan gelir',()=>{

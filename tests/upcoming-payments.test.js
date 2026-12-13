@@ -78,8 +78,9 @@ test('Pazaryerleri tek tabloda gruplanır ve yalnız gerçek ödeme tarihleri g�
  assert.match(rendered,/Beklenen tahmini hakediş[\s\S]*?>₺123\.456,00</);
  assert.match(rendered,/data-upcoming-download[\s\S]*data-upcoming-print[\s\S]*data-upcoming-share/);
  for(const action of ['download','print','share']){
-  assert.doesNotMatch(rendered,new RegExp('data-upcoming-'+action+' disabled'));
-  assert.match(upcomingPayments({...overview,items:[]}),new RegExp('data-upcoming-'+action+' disabled'));
+  const disabled=new RegExp('<button[^>]*\\bdata-upcoming-'+action+'\\b[^>]*\\bdisabled\\b');
+  assert.doesNotMatch(rendered,disabled);
+  assert.match(upcomingPayments({...overview,items:[]}),disabled);
  }
  assert.match(upcomingPayments(),/Hakedişler hazırlanıyor/);
 });

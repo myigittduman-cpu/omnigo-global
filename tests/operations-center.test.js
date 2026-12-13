@@ -6,7 +6,7 @@ import {attentionShell,attentionResult} from '../public/attention-center.js';
 import {dossierView} from '../public/operation-dossier-view.js';
 import {dossierQuery} from '../public/operation-dossier.js';
 import {permissionUserPicker} from '../public/permission-user-picker.js';
-import {customerPage} from '../public/customer-page.js';
+import {customerManagementCards,customerPage} from '../public/customer-page.js';
 test('İki operasyon alanı müşteri özetine eklenmez',()=>{assert.equal(attentionShell({user:{role:'client'}}),'');assert.match(attentionShell({user:{role:'admin'}}),/İlgilenilmesi gerekenler/);});
 test('Bölgesel kartlar korunur; ulusal kapsam boş 81 kart üretmez',()=>{
  assert.deepEqual(deliveryCardCities({shippingMode:'regional',availableCities:defaultCities}),defaultCities);
@@ -23,4 +23,9 @@ test('Konu ve fiyat kimliği satırla birlikte kalır; veri HTML olarak çalış
 test('Dosya sorgusu kullanıcıdan sipariş kimliği kabul etmez',()=>{const query=dossierQuery(2,{kind:'shipment',id:40,orderNumber:'FOREIGN',company:9});assert.equal(new URLSearchParams(query).get('company'),'2');assert.ok(!query.includes('FOREIGN'));});
 test('Teslimat dosyası mevcut tarih alanını ve not kaçışını korur',()=>{const view=dossierView({target:{title:'Ürün',provider:'n11',orderNumber:'01'},fields:{state:'pending',receiver:'',eventDate:'',eventTime:'',serialNumbers:'',notes:'<script>'},files:[],history:[]});assert.match(view,/type="date"/);assert.match(view,/&lt;script&gt;/);assert.match(view,/form-grid/);assert.match(view,/pazaryerindeki sipariş, stok ve ödeme durumunu değiştirmez/);});
 test('Boş kullanıcı listesi açılmaz; seçimde native details kullanılmaz',()=>{const empty=permissionUserPicker([],{},'Marka');assert.match(empty,/data-application-toggle[^>]*disabled/);assert.doesNotMatch(empty,/<details/);assert.match(empty,/permission-user-popover" hidden/);});
-test('Müşteriler sayfasında işlem geçmişi kartı kaldırılır',()=>{const view=customerPage({company:1,companies:[{id:1,name:'Marka'}]});assert.doesNotMatch(view,/id="audit"/);assert.match(view,/id="customerMarketplaces"/);});
+test('Müşteriler sayfasından mağaza ayarları açılır, işlem geçmişi kartı gösterilmez',()=>{
+ const view=customerPage(),cards=customerManagementCards();
+ assert.doesNotMatch(view+cards,/id="audit"/);
+ assert.match(view,/data-open-store-management/);
+ assert.match(cards,/id="customerMarketplaces"/);
+});

@@ -65,7 +65,7 @@ test('Kâr ve zarar yüzdeleri ayrı sütunda işaretlenir; bilinmeyen marj sıf
 test('Belge işlemleri aynı sırada, izinli işlemlerle ve bağlı belge anahtarıyla oluşturulur',()=>{
  const controls=documentOutputActions({share:{attr:'data-share'},pdf:{attr:'data-pdf',value:'a"b'},print:{attr:'data-print',disabled:true}});
  assert.match(controls,/data-pdf="a&amp;quot;b"|data-pdf="a&quot;b"/);
- assert.match(controls,/PDF İndir[\s\S]*data-print disabled[\s\S]*Yazdır[\s\S]*WhatsApp ile paylaş/);
+ assert.match(controls,/PDF İndir[\s\S]*data-print\b[^>]*\bdisabled\b[\s\S]*Yazdır[\s\S]*WhatsApp ile paylaş/);
  assert.equal(documentOutputActions({}), '');
  assert.doesNotMatch(documentOutputActions({print:{attr:'data-print'}}),/WhatsApp|PDF İndir/);
 });

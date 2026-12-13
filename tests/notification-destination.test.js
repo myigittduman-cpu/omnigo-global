@@ -15,7 +15,7 @@ test('Bildirim hedefi stok, iade ve hakediş sayfasını korur; müşteri yönet
  assert.equal(hasNotificationDetail({noticeId:'8'}),true);
 });
 
-function handlerFixture(file,{role='client',allowed=['orders','payments','support'],allowDraftLeave=true}={}){
+function handlerFixture(file,{role='client',allowed=['orders','payments','support'],allowDraftLeave=true,maintenance=false}={}){
  const source=fs.readFileSync(new URL('../'+file,import.meta.url),'utf8');
  const start=source.indexOf("window.addEventListener('omnigo-order-open'");
  const end=source.indexOf('watchWebVersion();',start);
@@ -24,7 +24,7 @@ function handlerFixture(file,{role='client',allowed=['orders','payments','suppor
  vm.runInNewContext(source.slice(start,end),{
   window:{addEventListener:(_type,callback)=>handler=callback},state,notificationView,hasNotificationDetail,
   hasWorkspace:()=>true,customerCan:(_state,page)=>allowed.includes(page),
-  canLeaveDialogDrafts:async()=>allowDraftLeave,
+  canLeaveDialogDrafts:async()=>allowDraftLeave,portalMaintenanceBlocked:()=>maintenance,
   document:{querySelector:()=>({close:()=>calls.push('close')})},
   openPushDetail:async detail=>calls.push(['detail',detail.noticeId]),
   navigate:async view=>{calls.push(['navigate',view]);return allowDraftLeave&&allowed.includes(view);},
@@ -33,6 +33,12 @@ function handlerFixture(file,{role='client',allowed=['orders','payments','suppor
  });
  return {calls,dispatch:detail=>handler({detail})};
 }
+
+test('Bakım açıkken bildirim sayfa veya mağaza değiştirmez',async()=>{
+ const fixture=handlerFixture('public/app.js',{role:'admin',maintenance:true});
+ await fixture.dispatch({companyId:2,view:'orders',type:'order',noticeId:9});
+ assert.deepEqual(fixture.calls,[]);
+});
 for(const file of ['public/app.js','public/demo/app.js']){
  test(`${file}: açık müşteri penceresinde hakediş bildirimi siparişlere değil ödemelere gider`,async()=>{
   const fixture=handlerFixture(file);await fixture.dispatch({companyId:1,view:'payments',type:'order',noticeId:0});

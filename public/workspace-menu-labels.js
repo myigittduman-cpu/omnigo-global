@@ -32,7 +32,7 @@ function fixedLogisticsCaption(key,company){
 }
 const captionFor=(key,defaultLabel,labels,company)=>isFixedLogisticsMenuLabel(key)?fixedLogisticsCaption(key,company):labels?.[key]??defaultLabel;
 const hasCustomCaption=(key,labels)=>!isFixedLogisticsMenuLabel(key)&&Boolean(labels&&Object.hasOwn(labels,key));
-export function workspaceMenuLabelText(state,key,fallback=''){
+export function workspaceMenuLabelText(state={},key,fallback=''){
  const labels=currentMenuLabels(state)?.labels;
  return captionFor(key,workspaceMenuDefaultLabel(key,fallback),labels,workspaceExportCompany(state,state.company));
 }

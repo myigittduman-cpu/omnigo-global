@@ -14,7 +14,10 @@ for(const admin of [true,false])test(`Horoz tek stok ve ürün fiyatı sütunu; 
  assert.match(html,/data-purchase-price="product-1"/);assert.match(html,/30\.611,22/);assert.match(html,/value="depleted" selected/);
  assert.equal((html.match(/<th scope=/g)||[]).length,admin?6:5);
  assert.equal((html.match(/<td role=/g)||[]).length,admin?6:5);
- if(admin)assert.equal((html.match(/class="btn secondary inventory-action/g)||[]).length,5);
+ if(admin){
+  assert.match(html,/data-product-open="product-1"/);
+  for(const action of ['stock-sales','stock-sources','store-sale','stock-history'])assert.match(html,new RegExp('data-'+action+'="product-1"'));
+ }
  else assert.doesNotMatch(html,/data-stock-edit|data-store-sale/);
 });
 test('Mağaza modeli stok sütunlarını korur ve alış fiyatını ekler',()=>{

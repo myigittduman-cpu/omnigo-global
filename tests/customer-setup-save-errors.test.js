@@ -34,8 +34,8 @@ async function fixture({failure=null,storeName='Test mağazası'}={}){
   api,()=>({reset(){editorResets++;}}),setupProviders,connectionForm,x=>x,FormData
  );
  await mount(root,{company:{id:1},markets:[{provider:'trendyol',selected:true,storeName,version:0}],current:()=>true,onChange:()=>changes++});
- const drafts=Function('beginSaveFeedback','finishSaveFeedback','i18nT','confirmPendingChanges','MutationObserver','queueMicrotask','document',source('../public/dialog-drafts.js')+';return {watchDialogDrafts,canLeaveDialogDrafts};')(
-  ()=>({}),()=>{},x=>x,async options=>{prompts.push(options);return options.save();},class{observe(){}disconnect(){}},fn=>fn(),{getElementById:()=>dialog}
+ const drafts=Function('beginSaveFeedback','finishSaveFeedback','i18nT','confirmPendingChanges','MutationObserver','queueMicrotask','document','activeDesktopDialog',source('../public/dialog-drafts.js')+';return {watchDialogDrafts,canLeaveDialogDrafts};')(
+  ()=>({}),()=>{},x=>x,async options=>{prompts.push(options);return options.save();},class{observe(){}disconnect(){}},fn=>fn(),{getElementById:()=>dialog},()=>dialog
  );
  drafts.watchDialogDrafts(dialog,'Pazaryeri API bağlantısı');
  const values={supplierId:'12345',apiKey:'test-api-key',apiSecret:'test-api-secret'};

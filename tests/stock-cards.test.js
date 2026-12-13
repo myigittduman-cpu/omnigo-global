@@ -32,7 +32,7 @@ test('Her rol tek Stok Kartları menüsü görür ve eski ürün bağlantısı d
  assert.doesNotMatch(workspaceNavigation(names,client),/data-nav="stockCards"/);
  assert.equal(stockCardViewForRole(admin,'inventory'),'stockCards');
  assert.equal(stockCardViewForRole(client,'stockCards'),'inventory');
- assert.doesNotMatch(workspaceNavigation(names,{...admin,data:{workspaceAccess:{pages:{inventory:'hidden'}}}}),/data-nav="stockCards"/);
+ assert.match(workspaceNavigation(names,{...admin,data:{workspaceAccess:{pages:{inventory:'hidden'}}}}),/<button[^>]*data-nav="stockCards"[^>]*\bdisabled\b/);
  assert.doesNotMatch(workspaceNavigation(names,{...client,data:{workspaceAccess:{pages:{inventory:'hidden'}}}}),/data-nav="inventory"/);
 });
 

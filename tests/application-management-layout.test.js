@@ -17,6 +17,6 @@ test('ayar kartları sağa taşmadan tek alanda düzenlenir',()=>{
  assert.match(settings,/\.customer-action-grid\{\s*grid-template-columns:repeat\(4,minmax\(0,1fr\)\)/);
  assert.match(settings,/\.customer-action:hover svg\{transform:none\}/);
  assert.match(settings,/@media\(max-width:480px\)\{\s*[^{}]+\.customer-action-grid\{grid-template-columns:minmax\(0,1fr\)/);
- assert.match(settings,/\.settings-store-management h3::after\{\s*content:"";flex:1;block-size:1px/);
+ assert.match(settings,/\.settings-section-heading::after\{\s*content:"";flex:1 0 24px;block-size:1px/);
  assert.doesNotMatch(settings,/\.settings-nav/);
 });

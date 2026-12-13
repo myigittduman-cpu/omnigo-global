@@ -10,7 +10,14 @@ test('Yeni müşteri bölümleri bağımsızdır; diğer menüler ve mevcut mü�
   const state={user:{id:1,role:'admin'},data:{modules:{shipments,deliveries}}};
   assert.equal(customerModuleEnabled(state,'shipments'),shipments);assert.equal(customerModuleEnabled(state,'deliveries'),deliveries);
   assert.equal(customerModuleEnabled(state,'orders'),true);
-  for(const renderer of [portalNavigation,workspaceNavigation]){const html=renderer(names,state);assert.equal(html.includes('data-nav="shipments"'),shipments);assert.equal(html.includes('data-nav="deliveries"'),deliveries);assert.ok(html.includes('data-nav="orders"'));}
+  const portal=portalNavigation(names,state),directory=workspaceNavigation(names,state);
+  for(const [page,enabled] of Object.entries({shipments,deliveries})){
+   assert.equal(portal.includes('data-nav="'+page+'"'),enabled);
+   const button=directory.match(new RegExp('<button[^>]*data-nav="'+page+'"[^>]*>'))?.[0];
+   assert.ok(button);
+   assert.equal(/\bdisabled\b/.test(button),!enabled);
+  }
+  for(const html of [portal,directory])assert.match(html,/data-nav="orders"/);
   const client=workspaceNavigation(names,{...state,user:{id:2,role:'client'}});assert.equal(client.includes('data-nav="shipments"'),shipments);assert.equal(client.includes('data-nav="deliveries"'),deliveries);
  }
  assert.match(customerModuleChoices(),/name="shipmentsEnabled"/);assert.match(customerModuleChoices(),/name="deliveriesEnabled"/);

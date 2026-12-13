@@ -7,7 +7,7 @@ const model={queue:'all',city:'all',provider:'all',page:0,selected:new Set(),dat
 test('teslim edilen kayıt şehir listesine veya evrak seçimine girmez',()=>{
  const html=deliveryView(model);
  assert.doesNotMatch(html,/Teslim Edilen Siparişler|delivery-order-delivered|Sevkiyat kaydı #42|<script>|<img>|data-order=/);
- assert.match(html,/data-create disabled/);
+ assert.match(html,/<button[^>]*\bdata-create\b[^>]*\bdisabled\b/);
  assert.equal(refreshedDeliverySelection(model,[order]).size,0);
 });
 test('yenilenen veri listeyi ve sayacı değiştirir; boş miktar uydurulmaz',()=>{

@@ -6,9 +6,13 @@ import {workspaceNavigation} from '../public/workspace-navigation.js';
 
 const state={company:1,contextRevision:2,user:{id:1,role:'admin'},workspaceMenuLabels:{company:1,context:2,revision:1,labels:{inbox:'ABC soruları',payments:'Ödeme görünümü',inventory:'<img src=x>'}}};
 test('Menü, sayfa ve yetki başlığı aynı anahtardan ad alır; HTML çalıştırılmaz',()=>{
- const navigation=workspaceNavigation({inbox:'Müşteriyle İletişim',payments:'Aktif hakedişler',inventory:'Stok Yönetimi'},state);
- assert.match(navigation,/>ABC soruları</);assert.match(navigation,/>Ödeme görünümü</);
+ const names={inbox:'Müşteriyle İletişim',payments:'Aktif hakedişler',inventory:'Stok Yönetimi'};
+ const navigation=workspaceNavigation(names,{...state,user:{id:7,role:'client'}});
+ assert.match(navigation,/>Ödeme görünümü</);
  assert.match(navigation,/&lt;img src=x&gt;/);assert.doesNotMatch(navigation,/<img src=x>/);
+ const admin=workspaceNavigation(names,state);
+ assert.match(admin,/>Pazaryeri Soruları</);
+ assert.doesNotMatch(admin,/>ABC soruları<|>Ödeme görünümü</);
  assert.match(workspaceMenuLabelMarkup(state,'inbox','Müşteriyle İletişim'),/>ABC soruları</);
  const configuration={pages:{payments:'shown'},users:{7:{payments:{view:true}}},roles:{7:'store_manager'}};
  const catalog={payments:{label:'Hakedişler',actions:['view']}};

@@ -10,8 +10,9 @@ const source=name=>readFileSync(new URL(name,publicDir),'utf8');
 test('Her portal belgesi sağ tık korumasını etkileşimli içerikten önce yükler',()=>{
  const files=globSync('**/*.html',{cwd:fileURLToPath(publicDir)}).map(name=>name.replaceAll('\\','/'));
  for(const name of ['index.html','admin-index.html','demo/index.html','offline.html'])assert.ok(files.includes(name),name);
- // Müşterinin herkese açık sitesi portal belgesi değildir; sağ tık serbesttir.
- for(const name of files.filter(name=>!['website.html','website-frame.html'].includes(name))){
+ // Public tracking, storefront frames and standalone OAuth handoffs are outside the portal shell.
+ const standalone=new Set(['website.html','website-frame.html','delivery-tracking.html','parasut-connect.html','parasut-oauth-live.html','parasut-oauth-test.html']);
+ for(const name of files.filter(name=>!standalone.has(name))){
   const markup=source(name);
   assert.equal(markup.match(/<script\b[^>]*>/i)?.[0],'<script src="/context-menu.js">',name);
   assert.match(markup.split('<script src="/context-menu.js">')[0],/^(?![\s\S]*<(body|main|form)\b)[\s\S]*$/i,name);

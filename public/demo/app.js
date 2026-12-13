@@ -1,4 +1,5 @@
 // Generated from the current shared shell. Demo-only bootstrap; production authentication is unchanged.
+import {websiteLoginTarget} from '/website-management-links.js';
 import {storefrontWebIntent,storefrontWebHref} from '/storefront-web-link.js';
 import {workspaceMenuDefaultLabel,workspaceMenuLabelMarkup} from '/workspace-menu-labels.js';
 import {notificationView,hasNotificationDetail} from '/notification-destination.js';
@@ -18,25 +19,25 @@ import {setCustomerLanguage} from '/customer-language.js';
 import {openReportNote} from '/report-note-dialog.js';
 import '/native-language.js';
 import {bindTablePageActions} from '/table-page-actions.js';
-import {customerCan,customerPageVisible} from '/customer-access.js';
+import {customerCan,customerPageVisible,workspacePageRetired} from '/customer-access.js';
 const permissionStyles=document.createElement('link');permissionStyles.rel='stylesheet';permissionStyles.href='/customer-permissions.css';document.head.append(permissionStyles);
 import '/static-i18n.js';
 import {labelMap as localizedLabels} from '/i18n.js';
 import {t as i18nT,text as i18nText,html as i18nHtml} from '/i18n.js';
 import {loadPortalIdentity,canResumePortalIdentity} from '/portal-bootstrap.js';
 import {openPaymentDetail} from '/payment-details.js';
-import {bindSettings} from '/settings.js';
+import {bindSettings,openSettings} from '/settings.js';
 import {takeSettingsReturn,pendingSettingsReturn,openSettingsAccountPage,bindDesktopNotificationSettings} from '/settings-account-page.js';
 import {clearMenuSnapshot,stagePagePosition} from '/workspace-page-cache.js';
 import {bindChatWidget} from '/chat-widget.js';
 import {settingsButton} from '/settings-view.js';
-import {applyPreferences,loadPreferences} from '/user-preferences.js';
+import {applyPreferences,applySharedAppearance,loadPreferences} from '/user-preferences.js';
 import {confirmPortalExit,bindAndroidBack} from '/exit-confirmation.js';
 import {bindDateInputs} from '/date-inputs.js';
 import {pageRefreshButton,bindPageRefresh,markPageUpdated} from '/page-refresh.js';
 import {openTicket} from '/support.js';
 import {bindInboxPage,inboxPage,inboxClick} from '/inbox.js';
-import {storefrontContent,bindStorefront} from '/storefront.js';
+import {storefrontComingSoon} from '/storefront-coming-soon.js';
 import {updateSupportPage} from '/support.js';
 import {openUserNotification} from '/user-notification.js';
 import {calculatorButton,bindCalculator,closeCalculator} from '/calculator.js';
@@ -70,6 +71,7 @@ import {koctasCheck} from '/koctas-check.js';
 import {attachLoginPreferences,saveLoginPreferences} from '/login-preferences.js';
 import {forgotPassword,resetPasswordFromLink} from '/customer-management.js';
 import {startLiveRefresh,watchWebVersion} from '/live.js';
+import {portalMaintenanceBlocked,registerMaintenanceWorkspace} from '/portal-maintenance.js';
 import {startWorkspaceSync} from '/workspace-sync.js';
 import {setActionContext} from '/action-confirmation.js';
 import {canLeaveDialogDrafts} from '/dialog-drafts.js';
@@ -99,7 +101,8 @@ import {configureCustomerSwitch,transitionCustomer} from '/customer-switch.js';
 import {bindCustomerActions} from '/customer-actions.js';
 import {newCustomerSetup} from '/customer-setup-new.js';
 import {portalNavigation,openMoreMenu} from '/portal-navigation.js';
-import {adminCanOpenHiddenPage} from '/admin-hidden-menus.js';
+import {adminCanOpenHiddenPage,adminWorkspaceMenuAvailable} from '/admin-hidden-menus.js';
+import {fixedAdminWorkspacePages} from '/workspace-focus-model.js';
 import {mountWorkspaceNavigation,clientPages,updateRequestMenu,updateQuestionMenu} from '/workspace-navigation.js';
 import {notificationBell} from '/notification-view.js';
 import {loadNotifications,bindNotifications,updateNotificationList} from '/notifications.js';
@@ -107,6 +110,7 @@ import {openSupportResolution} from '/support-resolution-notification.js';
 import {startOrderAlerts} from '/order-alerts.js';
 import {initializeBackground,stopBackground} from '/background-notifications.js';
 import {reportingContent,bindReporting} from '/reporting.js';
+import {bindManualSales} from '/manual-sales-view.js';
 import {financeReportPages,isFinanceReportPage} from '/finance-report-pages.js';
 import {bindCustomerWork} from '/customer-work.js';
 import {isShipmentDocumentPage,shipmentDocumentPages} from '/shipment-document-pages.js';
@@ -154,6 +158,7 @@ const controlStyles=document.createElement('link');controlStyles.rel='stylesheet
 const corporateStyles=document.createElement('link');corporateStyles.rel='stylesheet';corporateStyles.href='/corporate-design.css?v=0.9.211';document.head.append(corporateStyles);
 observeTables();
 const accountDirectoryStyles=document.createElement('link');accountDirectoryStyles.rel='stylesheet';accountDirectoryStyles.href='/account-directory.css?v=0.9.211';document.head.append(accountDirectoryStyles);
+const managementScreenStyles=document.createElement('link');managementScreenStyles.rel='stylesheet';managementScreenStyles.href='/management-screen.css';document.head.append(managementScreenStyles);
 const portalStylesReady=preparePortalStyles();
 const app=document.getElementById('app');
 bindPortalContentProtection(document.body);
@@ -162,13 +167,14 @@ bindDocumentDownloadMenu(document);
 function resetPageScroll(){app.scrollTo(0,0);window.scrollTo(0,0);}
 import {salesHomePage} from '/sales-navigation.js';
 const listingEditorStyles=document.createElement('link');listingEditorStyles.rel='stylesheet';listingEditorStyles.href='/marketplace-listing-editor.css';document.head.append(listingEditorStyles);
-const names=localizedLabels({overview:'Genel bakış',customers:'Mağazalar',fileCenter:'Dosya Merkezi',storefront:'E-Ticaret Sitesi',channels:'Pazaryerlerim',inventory:'Ürünler',stockCards:'Stok Kartları',orders:'Siparişler',returns:workspaceMenuDefaultLabel('returns'),analytics:'Analiz ve raporlar',connections:'Bağlantı kontrolü',deliveries:'Teslimatlar',shipmentInvoices:shipmentDocumentPages.shipmentInvoices.name,cityProducts:'Şehir Dışı Ürünler',shipments:workspaceMenuDefaultLabel('shipments'),inbox:'Pazaryeri Soruları',payments:'Hakedişlerim',tasks:workspaceMenuDefaultLabel('tasks'),reports:'Raporlarım',support:'Destek talepleri',customPages:'Özel Sayfalar',...Object.fromEntries(Object.entries(financeReportPages).map(([id,page])=>[id,page.label]))});
+const names=localizedLabels({overview:'Genel bakış',fileCenter:'Dosya Merkezi',storefront:'E-Ticaret Sitesi',channels:'Pazaryerlerim',inventory:'Ürünler',stockCards:'Stok Kartları',orders:'Siparişler',returns:workspaceMenuDefaultLabel('returns'),analytics:'Analiz ve raporlar',connections:'Bağlantı kontrolü',deliveries:'Teslimatlar',shipmentInvoices:shipmentDocumentPages.shipmentInvoices.name,cityProducts:'Şehir Dışı Ürünler',shipments:workspaceMenuDefaultLabel('shipments'),inbox:'Pazaryeri Soruları',payments:'Hakedişlerim',tasks:workspaceMenuDefaultLabel('tasks'),reports:'Raporlarım',support:'Destek talepleri',customPages:'Özel Sayfalar',...Object.fromEntries(Object.entries(financeReportPages).map(([id,page])=>[id,page.label]))});
 const state={user:null,companies:[],company:null,month:now().slice(0,7),view:'overview',filter:'all',data:null,demo:false,portalRole:null};
 bindDesktopNotificationSettings(state);
 bindChatWidget(state);
 configureManagementAccess(state);
 bindNavigationPrefetch(document,{state,request:path=>api(path),canOpen:view=>customerCan(state,view)});
 registerUpdateContext(()=>state);
+registerMaintenanceWorkspace(()=>hasWorkspace(state)&&Boolean(document.getElementById('app')?.querySelector('main')));
 const portalChannel=location.hostname==='yonetim.omnigoglobal.com'?'admin':location.hostname==='portal.omnigoglobal.com'?'client':null;
 const loginUpdates=portalChannel?browserLoginUpdateChecker(portalChannel):null;
 document.documentElement.classList.toggle('omnigo-admin-portal',portalChannel==='admin');
@@ -197,7 +203,11 @@ function loginScreen(setup=false,error='',sessionUser=null){
   if(loginUpdates)updateGate=attachLoginUpdates(form,loginUpdates);
  }
  form.onsubmit=async e=>{
-  e.preventDefault();const submit=form.querySelector('[type=submit]');submit.disabled=true;
+  e.preventDefault();const submit=form.querySelector('[type=submit]');
+  if(submit.disabled)return;
+  const originalLabel=submit.innerHTML,errorMessage=form.querySelector('.form-error');
+  submit.disabled=true;submit.setAttribute('aria-busy','true');submit.textContent=i18nT('Giriş yapılıyor…');
+  errorMessage.textContent='';
   try{
    await updateGate?.beforeLogin();
    const data=Object.fromEntries(new FormData(form));
@@ -213,14 +223,14 @@ function loginScreen(setup=false,error='',sessionUser=null){
     }catch(error){if(error.status===401)accountLogin.expireSession();throw error;}
    }else{
     data.keepSession=Boolean(form.elements.keepSession?.checked);delete data.rememberEmail;
-    result=await api('/login','POST',data);
+    result=await api('/login','POST',data,{signal:AbortSignal.timeout(20000)});
     if(result.mfaRequired)result=await completeAdminMfa(result);
    }
    setCsrf(result.csrf);
    state.user=result.user;
    saveLoginPreferences(form);const saved=await commitRememberedLogin(form,accountLogin,result.user);if(saved===false&&form.elements.rememberEmail?.checked)toast(i18nT('Giriş bilgileriniz cihaz kasasına kaydedilemedi. Bir sonraki girişte şifrenizi yeniden yazmanız gerekebilir.'));state.demo=result.demo??state.demo;await initialize();
-  }catch(error){form.querySelector('.form-error').textContent=error.message;}
-  finally{submit.disabled=false;}
+  }catch(error){errorMessage.textContent=error.name==='TimeoutError'?i18nT('Giriş isteği zaman aşımına uğradı. Yeniden deneyin.'):error.message;}
+  finally{submit.disabled=false;submit.removeAttribute('aria-busy');submit.innerHTML=originalLabel;}
  };
  form.dataset.loginBound='true';window.dispatchEvent(new Event('omnigo-login-bound'));void markStartupReady();
 }
@@ -235,21 +245,25 @@ function showEntry(nextView='overview'){
  },onRefresh:async()=>{await refreshCompanies();return state.companies;},onSecurity:href=>openSettingsAccountPage(href,state),onCreate:onCreated=>newCustomerSetup(state,{onCreated,onSave:async()=>{await refreshCompanies();onCreated(state.companies);}})});
  resetPageScroll();void markStartupReady();
 }
-async function initialize(){if(state.user.mustChangePassword){initialPasswordScreen(app,()=>{state.user=null;setCsrf('');loginScreen(false,i18nT('Şifreniz kaydedildi. Yeni şifrenizle giriş yapın.'));},logout);return;}await Promise.all([loadPreferences(state.user).catch(()=>{applyPreferences();toast(i18nT('Kişisel görünüm yüklenemedi. Ayarlar bölümünden tekrar deneyebilirsiniz.'));}),refreshCompanies()]);const siteReturn=storefrontWebIntent(location.href);const siteAllowed=siteReturn&&(state.user.role==='admin'||siteReturn.kind==='editor')&&state.companies.some(c=>Number(c.id)===siteReturn.company);if(siteAllowed&&siteReturn.kind==='preview'){location.replace(storefrontWebHref(siteReturn.company));return;}await initializeBackground(state.user);if(siteAllowed&&siteReturn.kind==='editor'){selectWorkspace(state,siteReturn.company);state.view='storefront';await load(true);history.replaceState(null,'','/');return;}window.dispatchEvent(new Event('omnigo-session-ready'));const updateReturn=consumeUpdateReturn(state.user,state.companies);if(updateReturn){if(updateReturn.companyId===null){showEntry();void restoreUpdatePosition(state,updateReturn);return;}selectWorkspace(state,updateReturn.companyId);state.view=updateReturn.view;if(updateReturn.month)state.month=updateReturn.month;if(updateReturn.dateRange)state.dateRange=updateReturn.dateRange;state.filter=updateReturn.filter;prepareUpdatePosition(state,updateReturn);await load(true);void restoreUpdatePosition(state,updateReturn);return;}const settingsReturn=takeSettingsReturn(state.user,state.companies);if(settingsReturn){selectWorkspace(state,settingsReturn.companyId);state.view=settingsReturn.view;if(settingsReturn.month)state.month=settingsReturn.month;await load();return;}if(state.user.role==='admin'){if(new URL(location.href).searchParams.get('view')==='connections'){const target=Number(new URL(location.href).searchParams.get('orderCompany'));if(state.companies.some(c=>Number(c.id)===target)){selectWorkspace(state,target);state.view='connections';await load();}else showEntry('connections');history.replaceState(null,'','/');return;}const shared=shipmentShareSelection();if(shared&&state.companies.some(c=>Number(c.id)===shared.company)){selectWorkspace(state,shared.company);state.shipmentSelection=shared;state.view='shipments';await load();history.replaceState(null,'','/');return;}const company=Number(new URL(location.href).searchParams.get('orderCompany'));if(company&&state.companies.some(c=>Number(c.id)===company)){selectWorkspace(state,company);state.view=notificationView({view:new URL(location.href).searchParams.get('view'),type:new URL(location.href).searchParams.get('noticeType')},'admin','orders')||'orders';await load();await openPushDetail({type:new URL(location.href).searchParams.get('noticeType'),noticeId:Number(new URL(location.href).searchParams.get('noticeId'))});history.replaceState(null,'','/');}else showEntry();return;}selectWorkspace(state,state.user.companyId??state.user.company_id??state.companies[0]?.id);state.view=notificationView({view:new URL(location.href).searchParams.get('view'),type:new URL(location.href).searchParams.get('noticeType')},'client','channels')||'channels';await load();const launch=new URL(location.href).searchParams;
+async function initialize(){if(state.user.mustChangePassword){initialPasswordScreen(app,()=>{state.user=null;setCsrf('');loginScreen(false,i18nT('Şifreniz kaydedildi. Yeni şifrenizle giriş yapın.'));},logout);return;}if(state.user.websiteOnly){const returnUrl=new URL(location.href);location.replace(websiteLoginTarget(returnUrl.searchParams.get('websiteReturn'),returnUrl.origin)||'/website-management.html');return;}await Promise.all([loadPreferences(state.user).catch(()=>{applyPreferences();toast(i18nT('Kişisel görünüm yüklenemedi. Ayarlar bölümünden tekrar deneyebilirsiniz.'));}),refreshCompanies()]);const url=new URL(location.href);const websiteReturn=websiteLoginTarget(url.searchParams.get('websiteReturn'),url.origin);if(websiteReturn){location.replace(websiteReturn);return;}const siteReturn=storefrontWebIntent(location.href);const siteAllowed=siteReturn&&(state.user.role==='admin'||siteReturn.kind==='editor')&&state.companies.some(c=>Number(c.id)===siteReturn.company);if(siteAllowed&&siteReturn.kind==='preview'){location.replace(storefrontWebHref(siteReturn.company));return;}void initializeBackground(state.user);if(siteAllowed&&siteReturn.kind==='editor'){selectWorkspace(state,siteReturn.company);state.view='storefront';await load(true);history.replaceState(null,'','/');return;}window.dispatchEvent(new Event('omnigo-session-ready'));const updateReturn=consumeUpdateReturn(state.user,state.companies);if(updateReturn){if(updateReturn.companyId===null){showEntry();void restoreUpdatePosition(state,updateReturn);return;}selectWorkspace(state,updateReturn.companyId);state.view=updateReturn.view;if(updateReturn.month)state.month=updateReturn.month;if(updateReturn.dateRange)state.dateRange=updateReturn.dateRange;state.filter=updateReturn.filter;prepareUpdatePosition(state,updateReturn);await load(true);void restoreUpdatePosition(state,updateReturn);return;}const settingsReturn=takeSettingsReturn(state.user,state.companies);if(settingsReturn){selectWorkspace(state,settingsReturn.companyId);state.view=settingsReturn.view;if(settingsReturn.month)state.month=settingsReturn.month;await load();return;}if(state.user.role==='admin'){if(new URL(location.href).searchParams.get('view')==='connections'){const target=Number(new URL(location.href).searchParams.get('orderCompany'));if(state.companies.some(c=>Number(c.id)===target)){selectWorkspace(state,target);state.view='connections';await load();}else showEntry('connections');history.replaceState(null,'','/');return;}const shared=shipmentShareSelection();if(shared&&state.companies.some(c=>Number(c.id)===shared.company)){selectWorkspace(state,shared.company);state.shipmentSelection=shared;state.view='shipments';await load();history.replaceState(null,'','/');return;}const company=Number(new URL(location.href).searchParams.get('orderCompany'));if(company&&state.companies.some(c=>Number(c.id)===company)){selectWorkspace(state,company);state.view=notificationView({view:new URL(location.href).searchParams.get('view'),type:new URL(location.href).searchParams.get('noticeType')},'admin','orders')||'orders';await load();await openPushDetail({type:new URL(location.href).searchParams.get('noticeType'),noticeId:Number(new URL(location.href).searchParams.get('noticeId'))});history.replaceState(null,'','/');}else showEntry();return;}selectWorkspace(state,state.user.companyId??state.user.company_id??state.companies[0]?.id);state.view=notificationView({view:new URL(location.href).searchParams.get('view'),type:new URL(location.href).searchParams.get('noticeType')},'client','channels')||'channels';await load();const launch=new URL(location.href).searchParams;
  if(launch.has('view')){
   const company=Number(launch.get('orderCompany')),requested=notificationView({view:launch.get('view'),type:launch.get('noticeType')},'client','channels');
   if(requested===state.view&&(!company||company===Number(state.company))&&customerCan(state,state.view))await openPushDetail({type:launch.get('noticeType'),noticeId:Number(launch.get('noticeId'))});
   history.replaceState(null,'','/');
  }
 }
-async function load(propagate=false){
+async function load(propagate=false,{fromStoreSwitch=false}={}){
  if(!state.user||!state.company)return;
  const version=++loadVersion,token=workspaceToken(state);
  try{const [data,customPages]=await Promise.all([api(dashboardQuery(state)),loadCustomPages(api,state.company)]);if(version!==loadVersion||!sameWorkspace(state,token))return;
   data.customPages=customPages;
   if(customPages.unavailable&&!state.customPagesUnavailable)toast(i18nT('Özel sayfalar şu anda yüklenemedi. Diğer bölümleri kullanabilirsiniz.'));
   state.customPagesUnavailable=Boolean(customPages.unavailable);
-  applyCustomerBranding(state,app,data.company);state.data=data;render();await Promise.all([loadSupport(state),loadNotifications(state)]);if(version!==loadVersion||!sameWorkspace(state,token))return;updateNotificationList(app,state);if(state.view==='support')updateSupportPage(app,state);
+  applyCustomerBranding(state,app,data.company);state.data=data;
+  if(fromStoreSwitch&&fixedAdminWorkspacePages.includes(state.view)&&!adminWorkspaceMenuAvailable(state,state.view)){
+   state.view=fixedAdminWorkspacePages.find(page=>adminWorkspaceMenuAvailable(state,page))||'overview';
+  }
+  render();await Promise.all([loadSupport(state),loadNotifications(state)]);if(version!==loadVersion||!sameWorkspace(state,token))return;updateNotificationList(app,state);if(state.view==='support')updateSupportPage(app,state);
  }catch(error){if(!sameWorkspace(state,token))return;if(propagate)throw error;if(error.status===401){state.user=null;setCsrf('');loginScreen(false,error.message);}else toast(error.message);}
 }
 let workspaceTransition=false;
@@ -270,7 +284,7 @@ async function changeWorkspace(id,{view=state.view,checkChanges=true,onSelected,
   document.querySelector('#dialog[open]')?.close();++loadVersion;
   const company=selectCustomerWorkspace(state,id);state.view=view;setActionContext(company);
   app.innerHTML=i18nHtml('<p class="loading">')+esc(company.name)+i18nHtml(' çalışma alanı yükleniyor…</p>');
-  onSelected?.();await load(true);resetPageScroll();return true;
+  onSelected?.();await load(true,{fromStoreSwitch:interactive});resetPageScroll();return true;
  }catch(error){if(error.status===401){state.user=null;setCsrf('');loginScreen(false,error.message);}else{showEntry(view);toast(error.message);}return false;}};
  if(interactive)return await transitionCustomer(target,{canLeave,switchWorkspace:commit,current});
  if(!await canLeave())return false;
@@ -292,6 +306,7 @@ async function navigate(view,{position}={}){
  if(!await canLeaveDialogDrafts())return false;
  if(await app.querySelector('[data-shipments]')?.shipmentCanLeave?.()===false)return false;
  if(!customerModuleEnabled(state,view)&&view!==state.view&&!adminCanOpenHiddenPage(state,view))return false;
+ if((view==='stockCards'||view==='inventory')&&state.view===view&&!position&&app.querySelector('[data-inventory]'))return true;
  if(isFinanceReportPage(view)&&state.view===view&&!position&&app.querySelector('[data-reporting]')?.dataset.reporting===view)return true;
  const token=workspaceToken(state);
  if(state.view!==view){
@@ -322,13 +337,13 @@ function render(options){
  }
  const customPage=customPageForView(state);
  state.view=stockCardViewForRole(state,state.view);
- if(admin&&!Object.hasOwn(names,state.view)&&!customPage)state.view='overview';
+ if(workspacePageRetired(state.view)||admin&&!Object.hasOwn(names,state.view)&&!customPage)state.view='overview';
  const customPageAvailable=Boolean(customPage);
  if(!admin&&((!clientPages.includes(state.view)&&!customPageAvailable)||!customerModuleEnabled(state,state.view)))state.view=clientPages.find(page=>customerModuleEnabled(state,page))||'channels';
  if(state.view==='channels')state.view=salesHomePage(state);
  const moduleEnabled=isCustomPageView(state.view)?customPageAvailable:customerModuleEnabled(state,state.view)||adminCanOpenHiddenPage(state,state.view);
  const overviewNames=Object.fromEntries(Object.entries(customerOverviewMenu).map(([id,entry])=>[id,i18nT(entry.label)]));
- const visibleNames=customerPageNames(admin?names:{fileCenter:i18nT('Dosya Merkezi'),financeProfitability:i18nT('Kârlılık Analizi'),overview:i18nT(customerOverviewTitle),...overviewNames,inventory:i18nT('Ürünler'),orders:i18nT('Siparişler'),returns:i18nT(workspaceMenuDefaultLabel('returns')),channels:i18nT('Panel satışları'),analytics:i18nT('Analiz ve raporlar'),tasks:i18nT(workspaceMenuDefaultLabel('tasks')),payments:i18nT('Aktif hakedişler'),deliveries:i18nT('Teslimatlar'),shipmentInvoices:i18nT(shipmentDocumentPages.shipmentInvoices.name),cityProducts:i18nT('Şehir Dışı Ürünler'),shipments:i18nT(workspaceMenuDefaultLabel('shipments')),reports:i18nT('Raporlarım'),support:i18nT('Destek taleplerim'),customPages:i18nT('Özel Sayfalar')},state);
+ const visibleNames=customerPageNames(admin?names:{fileCenter:i18nT('Dosya Merkezi'),financeProfitability:i18nT('Kârlılık Analizi'),overview:i18nT(customerOverviewTitle),storefront:i18nT('E-Ticaret Sitesi'),...overviewNames,inventory:i18nT('Ürünler'),orders:i18nT('Siparişler'),returns:i18nT(workspaceMenuDefaultLabel('returns')),channels:i18nT('Panel satışları'),analytics:i18nT('Analiz ve raporlar'),tasks:i18nT(workspaceMenuDefaultLabel('tasks')),payments:i18nT('Aktif hakedişler'),deliveries:i18nT('Teslimatlar'),shipmentInvoices:i18nT(shipmentDocumentPages.shipmentInvoices.name),cityProducts:i18nT('Şehir Dışı Ürünler'),shipments:i18nT(workspaceMenuDefaultLabel('shipments')),reports:i18nT('Raporlarım'),support:i18nT('Destek taleplerim'),customPages:i18nT('Özel Sayfalar')},state);
  delete visibleNames.customPages;
  const nav=(mobile=false)=>portalNavigation(visibleNames,state,{mobile});
  const intro={...Object.fromEntries(Object.entries(customerOverviewMenu).map(([id,entry])=>[id,i18nT(entry.description)])),inventory:i18nT('Pazaryeri ve mağaza stokları, ürün hareketleri ve satış dağılımı.'),returns:i18nT('Pazaryerlerinden aktarılan iptal ve iade talepleri.'),orders:i18nT('Bağlı pazaryerlerinden aktarılan siparişler. Yeni kayıtlar otomatik olarak bu listede görünür.'),shipments:i18nT('Pazaryeri ve aya göre tüm siparişler. Teslimat şehrini üstteki seçimden filtreleyin.'),deliveries:admin?i18nT('Şehre göre aktif siparişleri seçin, sevkiyat evraklarını hazırlayın.'):i18nT('Firmanızın teslimat listesini ve güncel sipariş durumlarını takip edin.'),analytics:i18nT('Satışların gelişimi, önceki dönem karşılaştırması ve indirilebilir raporlar.'),connections:i18nT('Seçili müşterinin pazaryeri aktarım ve bağlantı durumu.'),customers:i18nT('Mağaza bilgileri, kullanıcı hesapları ve erişim ayarları.'),support:admin?i18nT('Seçili müşterinin soruları ve destek talepleri.'):i18nT('Sorularınız ve Omnigo ekibiyle görüşmeleriniz.'),overview:i18nT('Satışlar, ödemeler ve çalışmaların güncel özeti.'),channels:i18nT('Kanal bazında mağaza durumu ve satış dağılımı.'),shipmentInvoices:i18nT('Sevkiyatlar ekranındaki siparişlerin bekleyen ve yüklenen faturaları.'),cityProducts:i18nT('Teslimat iline göre sipariş edilen ürünler.'),tasks:i18nT('Ekibin yürüttüğü çalışmalar ve sonraki adımlar.'),reports:i18nT('Dönem değerlendirmeleri ve markanız için hazırlanan raporlar.'),customPages:i18nT('Yetkili yönetici tarafından yayımlanan kurumsal çalışma sayfaları.')};
@@ -336,7 +351,7 @@ function render(options){
  const headingText=i18nHtml`<span class="eyebrow">${admin?i18nT('YÖNETİCİ GÖRÜNÜMÜ'):i18nT('MÜŞTERİ GÖRÜNÜMÜ')}</span><h1>${workspaceMenuLabelMarkup(state,state.view,state.view==='inbox'?i18nT('Pazaryeri Soruları'):(visibleNames[state.view]||names[state.view]))}</h1>${intro[state.view]?i18nHtml`<p>${intro[state.view]}</p>`:''}`;
  const pageHeading=i18nHtml`<div class="page-heading${state.view==='customers'?' customers-page-heading':''}">${workspaceTableHeading(state,headingText,moduleEnabled)}<div class="page-heading-actions">${state.view==='customers'?customerSelector(state):workspaceDateRange(state)}</div></div>`;
  const crumbMarkup=i18nHtml`${admin?i18nT('Yönetici Portalı'):i18nT('İş Ortağım')} / <strong>${workspaceMenuLabelMarkup(state,state.view,state.view==='inbox'?i18nT('Pazaryeri Soruları'):(visibleNames[state.view]||names[state.view]))}</strong>`;
- const mainMarkup=i18nHtml`<main class="main">${state.demo?i18nHtml('<div class="demo-note"><strong>ÖRNEK VERİLER</strong><span>Bu inceleme alanı gerçek Vizyona satışlarını içermez. Değişiklikler ayrı örnek veritabanına kaydedilir.</span></div>'):''}${pageHeading}${customerCan(state,state.view,'create')&&['tasks','reports'].includes(state.view)?i18nHtml`<div class="admin-toolbar"><button class="btn primary" data-add="${state.view}">${icon('plus')} ${state.view==='tasks'?i18nT('Çalışma ekle'):state.view==='reports'?i18nT('Rapor hazırla'):i18nT('Hakediş ekle')}</button></div>`:''}${!moduleEnabled?i18nHtml('<section class="empty-state"><h2>Bu bölüm seçili müşteride etkin değil</h2><p>Bölüm görünürlüğü ve kullanıcı yetkileri yönetici tarafından Müşteriler sayfasından düzenlenir.</p></section>'):(state.view==='customPages'||isCustomPageView(state.view))?customPagesContent(state):state.view==='returns'?returnsContent():state.view==='storefront'?storefrontContent():['inventory','stockCards'].includes(state.view)?inventoryContent(state.view):state.view==='orders'?ordersContent():state.view==='shipments'?shipmentsContent():state.view==='deliveries'?deliveryContent(state):state.view==='cityProducts'?cityProductsContent(state):(['analytics','payments','connections','overviewWork'].includes(state.view)||isShipmentDocumentPage(state.view)||isFinanceReportPage(state.view))?reportingContent(state):admin&&state.view==='customers'?customerPage(state):state.view==='support'?supportContent(state):state.view==='inbox'&&admin?inboxPage(state):content(state)}<p id="connectionStatus" class="connection-status" role="status" hidden></p><div class="footer-note"><span>Omnigo Global · E-Ticaret Danışmanlığı</span></div></main>`;
+ const mainMarkup=i18nHtml`<main class="main">${state.demo?i18nHtml('<div class="demo-note"><strong>ÖRNEK VERİLER</strong><span>Bu inceleme alanı gerçek Vizyona satışlarını içermez. Değişiklikler ayrı örnek veritabanına kaydedilir.</span></div>'):''}${pageHeading}${customerCan(state,state.view,'create')&&['tasks','reports'].includes(state.view)?i18nHtml`<div class="admin-toolbar"><button class="btn primary" data-add="${state.view}">${icon('plus')} ${state.view==='tasks'?i18nT('Çalışma ekle'):state.view==='reports'?i18nT('Rapor hazırla'):i18nT('Hakediş ekle')}</button></div>`:''}${!moduleEnabled?i18nHtml('<section class="empty-state"><h2>Bu bölüm seçili müşteride etkin değil</h2><p>Bölüm görünürlüğü ve kullanıcı yetkileri yönetici tarafından Müşteriler sayfasından düzenlenir.</p></section>'):(state.view==='customPages'||isCustomPageView(state.view))?customPagesContent(state):state.view==='returns'?returnsContent():state.view==='storefront'?storefrontComingSoon():['inventory','stockCards'].includes(state.view)?inventoryContent(state.view):state.view==='orders'?ordersContent():state.view==='shipments'?shipmentsContent():state.view==='deliveries'?deliveryContent(state):state.view==='cityProducts'?cityProductsContent(state):(['analytics','payments','connections','overviewWork'].includes(state.view)||isShipmentDocumentPage(state.view)||isFinanceReportPage(state.view))?reportingContent(state):admin&&state.view==='customers'?customerPage(state):state.view==='support'?supportContent(state):state.view==='inbox'&&admin?inboxPage(state):content(state)}<p id="connectionStatus" class="connection-status" role="status" hidden></p><div class="footer-note"><span>Omnigo Global · E-Ticaret Danışmanlığı</span></div></main>`;
  const workspaceMarkup=()=>i18nHtml`<aside class="sidebar"><div class="brand"><img src="assets/omnigo-logo.png" alt="Omnigo Global" width="190" height="107"><span>${admin?i18nT('YÖNETİCİ PORTALI'):i18nT('İŞ ORTAĞIM')}</span></div><div class="nav-label">Çalışma alanınız</div><nav class="nav" aria-label="Ana menü">${nav()}</nav><div class="sidebar-bottom"><div class="support-label">Sizinle çalışan ekip</div><div class="team"><span class="avatar">OG</span><div><strong>Omnigo Global</strong><small>Operasyon & raporlama</small></div></div></div></aside><div class="workspace workspace-headers-polished ${state.view==='shipments'?'':'workspace-polished'}"><header class="topbar"><span class="crumb">${crumbMarkup}</span><div class="mobile-brand"><img src="assets/omnigo-logo.png" alt="Omnigo Global" width="124" height="70"></div>${admin?'':workspaceCompany(company)}<div class="top-actions">${workspaceClock()}${calculatorButton()}${notificationBell(state)}${settingsButton()}<div class="account"><span class="avatar">${userPortraitMarkup(state.user,{companyName:company?.name,fallbackName:admin?state.user.name:(Array.from(String(state.user.name||'').trim())[0]?.toLocaleUpperCase('tr-TR')||'?')})}</span><div>${esc(state.user.name)}<small>${esc(accountTitle(state.user))}</small></div></div><button class="logout" id="logout" aria-label="Çıkış yap">${icon('logout')}</button></div></header>${mainMarkup}</div><nav class="mobile-nav" aria-label="Mobil menü">${nav(true)}</nav>`;
  const reusedFrame=renderWorkspaceFrame(app,{full:workspaceMarkup,main:mainMarkup,crumb:crumbMarkup,view:state.view},workspaceFrameKey(state,company,visibleNames,document.documentElement.lang));
  app.querySelector('.sidebar')?.classList.add(admin?'admin-sidebar':'client-sidebar');
@@ -349,13 +364,13 @@ function render(options){
  bindMarketplaceSales(app,state);
  bindCustomerSelector(app,state,id=>changeWorkspace(id,{interactive:true}));
  bindReporting(app,state,{navigate});
+ if(state.view!=='analytics')bindManualSales(app,state,state.data?.dateRange);
  bindCustomerWork(app,state,{navigate});
  bindDelivery(app,state);
  bindShipments(app,state,{navigate});
  bindOrders(app,state);
  bindFileCenter(app,state);
  bindInventory(app,state);
- bindStorefront(app,state);
  bindCityProducts(app,state);
  bindReturns(app,state);
  bindInboxPage(app,state);
@@ -364,12 +379,13 @@ function render(options){
  const refreshView=state.view,refreshToken=workspaceToken(state);
  if(!isFinanceReportPage(state.view)&&!['shipments','deliveries','cityProducts','orders','returns','inventory','stockCards','marketplaceStocks'].includes(state.view))markPageUpdated();
  bindPageRefresh(app,{refresh:()=>refreshWorkspace({manual:true}),current:()=>sameWorkspace(state,refreshToken)&&state.view===refreshView,notify:toast});
- if(admin)bindCustomerActions(app,state,{
+ const customerActions={
   onAccountUpdated:async()=>{const currentUser=state.user;try{const result=await api('/me');if(state.user===currentUser){Object.assign(currentUser,result.user);render();}}catch(error){if(error.status!==401)throw error;state.user=null;setCsrf('');loginScreen(false,i18nT('Hesap bilgileriniz güncellendi. Yeniden giriş yapın.'));}},
-  onSave:async()=>{await refreshCompanies();await load();},onSwitch:showEntry});
+  onSave:async()=>{await refreshCompanies();await load();},onSwitch:showEntry};
  const bindEdit=()=>{const button=app.querySelector('[data-edit-navigation]');if(button)button.onclick=()=>editNavigation(names,state,refreshNavigation);};
  const refreshNavigation=()=>{const sidebarNav=app.querySelector('.sidebar .nav');if(sidebarNav)sidebarNav.innerHTML=nav();refreshWorkspaceNavigation();app.querySelector('.mobile-nav').innerHTML=nav(true);bindMore();bindEdit();};
- bindSettings(app,state,{
+ const settingsOptions={
+  customerActions,
   onNavigation:()=>editNavigation(names,state,refreshNavigation),
   onNavigatePage:view=>navigate(view),
   onCustomPagesChanged:()=>load(),
@@ -377,11 +393,13 @@ function render(options){
   onLanguageChanged:()=>render(),
   onSessionEnded:async()=>{try{await stopBackground();}catch{}state.user=null;setCsrf('');loginScreen(false,i18nT('Oturumunuz kapatıldı.'));},
   onPasswordChanged:async()=>{try{await stopBackground();}catch{}state.user=null;setCsrf('');loginScreen(false,i18nT('Şifreniz değişti. Yeni şifrenizle giriş yapın.'));},
- });
+ };
+ bindSettings(app,state,settingsOptions);
+ if(admin)bindCustomerActions(app,state,{...customerActions,onOpenManagement:()=>openSettings(state,{...settingsOptions,initialSection:'storeManagement'})});
  const bindMore=()=>{const button=app.querySelector('[data-more-menu]');if(button)button.onclick=()=>openMoreMenu(admin?names:visibleNames,state,navigate,refreshNavigation);};bindMore();
  bindEdit();void markStartupReady();
 }
-app.addEventListener('click',async event=>{const el=event.target.closest('button');if(!el||!hasWorkspace(state))return;
+app.addEventListener('click',async event=>{const el=event.target.closest('button');if(!el||el.disabled||!hasWorkspace(state))return;
  if(el.dataset.connect==='koctas'&&state.user.role==='admin')koctasConnection(state,load);
  if(el.dataset.connect==='pazarama'&&state.user.role==='admin')pazaramaConnection(state,load);
  if(el.dataset.connect==='n11'&&state.user.role==='admin')n11Connection(state,load);
@@ -433,7 +451,7 @@ async function refreshWorkspaceData({manual=false}={}){
   if(!sameWorkspace(state,token)||month!==state.month||view!==state.view||rangeQuery!==dashboardQuery(state))return;
   data.customPages=state.data?.customPages;
   applyCustomerBranding(state,app,data.company);
-  if(JSON.stringify(data.workspaceAccess)!==JSON.stringify(state.data?.workspaceAccess)){
+  if(JSON.stringify(data.workspaceAccess)!==JSON.stringify(state.data?.workspaceAccess)||JSON.stringify(data.modules)!==JSON.stringify(state.data?.modules)){
    const inUse=document.querySelector('#dialog[open]')||app.querySelector('[data-shipment-editor],[data-shipment-session-save]');
    if(!inUse){state.data=data;render();}
    // Wait for the current form to close so its permissions are rebound on the next refresh.
@@ -481,7 +499,13 @@ async function refreshWorkspaceData({manual=false}={}){
  }catch(error){if(error.status===401){state.user=null;setCsrf('');loginScreen(false,error.message);}throw error;}
 }
 startLiveRefresh({isSignedIn:()=>hasWorkspace(state),notify:toast,refresh:refreshWorkspace});
-startWorkspaceSync({state,isSignedIn:()=>hasWorkspace(state),refresh:refreshWorkspace,onIdentity:value=>applyCustomerBranding(state,app,value)});
+startWorkspaceSync({
+ state,isSignedIn:()=>hasWorkspace(state)&&!portalMaintenanceBlocked(),refresh:refreshWorkspace,
+ onIdentity:value=>applyCustomerBranding(state,app,value),
+ onAppearance:values=>{
+  if(applySharedAppearance(state.user,values))app.querySelector('[data-shipments]')?.shipmentLayoutChanged?.();
+ }
+});
 startOrderAlerts(state,async()=>{if(state.company){await loadNotifications(state);updateNotificationList(app,state);}});
 async function openPushDetail(detail){
  const id=Number(detail?.noticeId);if(!Number.isSafeInteger(id)||id<=0)return;
@@ -501,6 +525,7 @@ async function openPushDetail(detail){
  await loadNotifications(state);updateNotificationList(app,state);
 }
 window.addEventListener('omnigo-order-open',async event=>{
+ if(portalMaintenanceBlocked())return;
  if(state.user?.role==='client'){
   if(!['user','resolved','support','order','operation'].includes(event.detail?.type)||Number(event.detail?.companyId)!==Number(state.user.companyId??state.user.company_id))return;
   try{const page=notificationView(event.detail,'client');if(!page)return;if(hasWorkspace(state)&&customerCan(state,page)&&hasNotificationDetail(event.detail)){if(!await canLeaveDialogDrafts())return;document.querySelector('#dialog[open]')?.close();await openPushDetail(event.detail);}else if(await navigate(page))await openPushDetail(event.detail);}catch(error){toast(error.message);}return;
