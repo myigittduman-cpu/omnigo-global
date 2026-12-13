@@ -89,6 +89,12 @@ function healthChart(items,checkedAt){
      if(item.writeAvailability==='zero_stock'&&item.updateResult==='price_only'){
       symbol='Fiyat doğrulandı · Stok 0';hint='Fiyat gönderimi doğrulandı. Koçtaş ilanlarının stok adedi sıfır.';
      }
+     const catalogueChecked=['no_listing','no_open_listing'].includes(item.writeAvailability)
+      ||item.writeAvailability==='zero_stock'&&item.updateResult==='price_only';
+     if(catalogueChecked&&!item.writeApprovalPending&&[null,undefined,'price_only','price_closed'].includes(item.updateResult)){
+      symbol='✓';
+      hint=item.writeAvailability==='zero_stock'?hint:availability[1];
+     }
     }
    }
    if(key==='catalog'&&item.direct)hint=item.services.catalog.error||hint;

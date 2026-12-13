@@ -64,10 +64,10 @@ final class ConnectionHealth
 
     private function fiestaWriteAvailability(int $company,array $item,array $koctasSource):?string
     {
-        if(!$item['active']||!$item['updatesEnabled']||!in_array($item['updateResult'],[null,'price_only'],true)
+        if(!$item['active']||!$item['updatesEnabled']||!in_array($item['updateResult'],[null,'price_only','price_closed'],true)
             ||!empty($item['writeApprovalPending']))return null;
         $provider=$item['provider']??($item['channel']==='Koçtaş'?'koctas':null);
-        if(!in_array($provider,['koctas','ciceksepeti','mediamarkt','teknosa','shopify'],true))return null;
+        if(!in_array($provider,['koctas','amazontr','ciceksepeti','mediamarkt','teknosa','shopify'],true))return null;
         $source=$provider==='koctas'?$koctasSource:MarketplaceStockJob::directCatalog($this->db,$company,$provider,time());
         if(($source['state']??null)!=='verified'){
             return ($item['transfers']['catalog']['status']??null)==='running'?'catalog_running':null;
