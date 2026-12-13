@@ -34,12 +34,14 @@ test('Stok kartı logoları güncel ilanların satış durumunu kullanır',()=>{
   {provider:'idefix',saleActive:null},{provider:'Koçtaş',saleActive:true,catalogPresent:false}];
  const html=productMarketplaces(providers,listings);
  assert.match(html,/class="listing-sale-closed" title="Amazon Türkiye · Satışa kapalı"/);
+ assert.match(html,/alt="Amazon Türkiye · Satışa kapalı"[\s\S]*?<span class="marketplace-sale-closed-mark" aria-hidden="true">×<\/span>/);
+ assert.equal((html.match(/marketplace-sale-closed-mark/g)||[]).length,1);
  assert.match(html,/role="listitem" title="n11 · Satışa açık"/);
  assert.match(html,/role="listitem" title="idefix · Doğrulama bekliyor"/);
  assert.doesNotMatch(html,/Koçtaş|PTT AVM/);
- const updated=productMarketplaces(providers,[{...amazon,saleActive:true},...listings.slice(1)]);
+ const updated=productMarketplaces(providers,[{...amazon,saleActive:true,quantity:9},...listings.slice(1)]);
  assert.match(updated,/role="listitem" title="Amazon Türkiye · Satışa açık"/);
- assert.doesNotMatch(updated,/listing-sale-closed/);
+ assert.doesNotMatch(updated,/listing-sale-closed|marketplace-sale-closed-mark/);
 });
 test('Stok kartı menüsü aynı işlemleri ve rol sınırlarını korur',()=>{
  const item={key:'one',title:'Örnek <kart>',storeQuantity:0,manual:true,marketplaceStocks:[{}],marketplaceStockTargets:[{}]};

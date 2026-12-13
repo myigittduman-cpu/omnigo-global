@@ -30,7 +30,11 @@ details:is(.product-channel-draft,.stock-cards-panel,.setup-connection,.site-bui
   display: none;
 }
 
-details:is(.product-channel-draft,.stock-cards-panel,.setup-connection,.site-builder-group,.return-coverage,.account-password-change,.permission-sections) > summary::before {
+details.product-channel-draft > summary {
+  padding-inline-end: 14px;
+}
+
+details:is(.stock-cards-panel,.setup-connection,.site-builder-group,.return-coverage,.account-password-change,.permission-sections) > summary::before {
   position: absolute;
   inset-inline-end: 12px;
   top: 50%;
@@ -44,7 +48,7 @@ details:is(.product-channel-draft,.stock-cards-panel,.setup-connection,.site-bui
   pointer-events: none;
 }
 
-details:is(.product-channel-draft,.stock-cards-panel,.setup-connection,.site-builder-group,.return-coverage,.account-password-change,.permission-sections) > summary::after {
+details:is(.stock-cards-panel,.setup-connection,.site-builder-group,.return-coverage,.account-password-change,.permission-sections) > summary::after {
   position: absolute;
   inset-inline-end: 21px;
   top: 50%;
@@ -68,7 +72,7 @@ details:is(.product-channel-draft,.stock-cards-panel,.setup-connection,.site-bui
   box-shadow: inset 2px 0 var(--disclosure-gold);
 }
 
-details:is(.product-channel-draft,.stock-cards-panel,.setup-connection,.site-builder-group,.return-coverage,.account-password-change,.permission-sections)[open] > summary::after {
+details:is(.stock-cards-panel,.setup-connection,.site-builder-group,.return-coverage,.account-password-change,.permission-sections)[open] > summary::after {
   transform: translateY(-35%) rotate(225deg);
 }
 

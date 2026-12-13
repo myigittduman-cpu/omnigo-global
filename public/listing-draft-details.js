@@ -1,4 +1,5 @@
 import {esc} from './ui.js';
+import {t} from './i18n.js';
 
 export function markRequiredLabel(label){
  const text=label.firstChild;
@@ -57,6 +58,7 @@ export function sellerValues(form){
 export function bindListingScreen(details){
  const root=details.closest('.stock-product-config');
  const summary=details.querySelector('summary');
+ summary.querySelector('.product-channel-chevron')?.remove();
  const content=details.querySelector('.product-channel-content');
  const header=document.createElement('header');
  header.className='listing-screen-header';
@@ -65,7 +67,7 @@ export function bindListingScreen(details){
  const back=document.createElement('button');
  back.type='button';
  back.className='btn';
- back.textContent='Pazaryerlerine dön';
+ back.textContent=t('Geri dön');
  header.append(heading,back);
  content.prepend(header);
  const open=()=>{
@@ -76,7 +78,8 @@ export function bindListingScreen(details){
  back.onclick=()=>{
   details.open=false;
   root.classList.remove('listing-screen-active');
-  summary.focus();
+  summary.focus({preventScroll:true});
+  summary.scrollIntoView({block:'nearest'});
  };
  let touch=false;
  summary.onpointerdown=event=>{touch=event.pointerType!=='mouse';};

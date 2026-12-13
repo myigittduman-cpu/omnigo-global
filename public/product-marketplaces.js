@@ -15,6 +15,7 @@ export function productMarketplaces(providers=[],listings){
  return `<span class="product-marketplaces" role="list" aria-label="Ürünün bağlı olduğu pazaryerleri">${visible.map(provider=>{
   const state=statuses.get(provider);
   const label=state?provider+' · '+labels[state]:provider;
-  return `<span role="listitem"${state==='closed'?' class="listing-sale-closed"':''} title="${esc(label)}" aria-label="${esc(label)}">${marketplaceLogo(provider,label)}</span>`;
+  const closed=state==='closed';
+  return `<span role="listitem"${closed?' class="listing-sale-closed"':''} title="${esc(label)}" aria-label="${esc(label)}">${marketplaceLogo(provider,label)}${closed?'<span class="marketplace-sale-closed-mark" aria-hidden="true">×</span>':''}</span>`;
  }).join('')}</span>`;
 }
