@@ -71,6 +71,10 @@ $ptt=new PttavmListingPublication(function($method,$url,$headers,$body)use($barc
     if(str_ends_with($path,'/products')){
         if($pttPhase==='auth_error')return reply([],401);
         if($pttPhase==='absent')return reply([],404);
+        if(in_array($pttPhase,['new','inconsistent'],true))return reply([
+            'urunId'=>0,'shopId'=>0,'durum'=>'Yeni','barkod'=>null,'urunAdi'=>null,'aktif'=>false,'mevcut'=>false,
+            'urunKodu'=>null,'gtin'=>$pttPhase==='inconsistent'?$barcode:null,'ean'=>null,
+        ]);
         return reply(['shopId'=>42,'urunId'=>54,'barkod'=>'SAMPLE-SKU','urunKodu'=>'SAMPLE-SKU','gtin'=>$barcode,'aktif'=>true]);
     }
     throw new RuntimeException('Beklenmeyen PttAVM fixture isteği.');
@@ -86,9 +90,13 @@ $pttPhase='absent';$target='43';
 try{$ptt->submit($config,$pttItem,time()+20);throw new RuntimeException('PttAVM diğer mağazası kullanılmamalı.');}
 catch(DomainException){check($pttWrites===[],'Yanlış mağazada yazma yapılmaz.');}
 $target='42';
+$pttPhase='inconsistent';
+try{$ptt->submit($config,$pttItem,time()+20);throw new RuntimeException('Barkod taşıyan boş PttAVM kaydı kabul edilmemeli.');}
+catch(DomainException){check($pttWrites===[],'Çelişkili katalog yanıtında PttAVM yazması engellenir.');}
+$pttPhase='new';
 $pttReceipt=$ptt->submit($config,$pttItem,time()+20);
-check($pttReceipt==='test-ptt'&&$pttWrites[0]['items'][0]['ean']===$barcode&&$pttWrites[0]['items'][0]['barcode']==='SAMPLE-SKU',
-    'Ticari barkod ve PttAVM satıcı kodu ayrı kalır.');
+check($pttReceipt==='test-ptt'&&$pttWrites[0]['items'][0]['ean']===$barcode&&$pttWrites[0]['items'][0]['barcode']==='SAMPLE-SKU'&&
+    $pttWrites[0]['items'][0]['brand']===$draft['brandId'],'PTT AVM yeni ürün yanıtı, ticari barkod, satıcı kodu ve marka korunur.');
 $pttPhase='active';
 check($ptt->review($config,$pttReceipt,$barcode,time()+20,$pttItem)==='approved','PttAVM mağaza, barkod, satıcı kodu ve ürün kimliği eşleşir.');
 

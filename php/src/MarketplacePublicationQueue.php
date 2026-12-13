@@ -37,6 +37,8 @@ final class MarketplacePublicationQueue
 
     public function categoryFields(int $company,string $provider,string $code):array
     {
+        if($provider==='trendyol')
+            return ($this->gateway??new TrendyolListingPublication())->categoryFields($this->configuration($company,$provider),$code,time()+15);
         $gateway=match($provider){
             'hepsiburada'=>$this->hepsiburadaGateway??new HepsiburadaListingPublication(),
             'n11'=>$this->n11Gateway??new N11ListingPublication(),
@@ -59,6 +61,11 @@ final class MarketplacePublicationQueue
                 'custom'=>$provider==='hepsiburada'||($rule['isCustomValue']??$rule['allowCustom']??false)===true,'options'=>$options];
         }
         return $fields;
+    }
+
+    public function trendyolCategoryValues(int $company,string $category,string $attribute,int $page):array
+    {
+        return ($this->gateway??new TrendyolListingPublication())->categoryValues($this->configuration($company,'trendyol'),$category,$attribute,$page,time()+15);
     }
 
     public function connectionStatus(int $company,string $provider):?string

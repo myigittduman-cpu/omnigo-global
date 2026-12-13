@@ -4,12 +4,13 @@ export function markRequiredLabel(label){
  const text=label.firstChild;
  if(text?.nodeType!==Node.TEXT_NODE)return;
  const match=/\s\*(?=\s|$)/.exec(text.data);
- if(!match)return;
+ if(!match&&!label.querySelector('[required]'))return;
  const caption=document.createElement('span');
  const star=document.createElement('span');
  star.className='listing-required-mark';
- star.textContent='*';
- caption.append(text.data.slice(0,match.index)+' ',star,text.data.slice(match.index+match[0].length));
+ star.textContent='* Zorunlu';
+ caption.append((match?text.data.slice(0,match.index):text.data.trimEnd())+' ',star,
+  match?text.data.slice(match.index+match[0].length):'');
  text.replaceWith(caption);
 }
 

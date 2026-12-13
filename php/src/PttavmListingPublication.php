@@ -18,16 +18,17 @@ final class PttavmListingPublication
     {
         $sku=StockGatewayReceipt::code($card['sku']??null);$ean=$card['barcode']??null;
         $category=$draft['categoryId']??'';$title=$draft['title']??'';$description=$draft['description']??'';
+        $brand=trim($draft['brandId']??'');
         $quantity=$draft['quantity']??null;$price=$draft['priceCents']??null;$vat=$draft['vatRate']??null;
         if(!is_string($ean)||!InventoryCatalog::validGtin($ean)||!preg_match('/^[1-9][0-9]{0,8}$/D',$category)||
-            $title===''||mb_strlen($title)>200||$description===''||!is_int($quantity)||$quantity<1||$quantity>9999||
+            $title===''||mb_strlen($title)>200||$description===''||$brand===''||!is_int($quantity)||$quantity<1||$quantity>9999||
             !is_int($price)||$price<=100||!in_array($vat,[0,1,10,20],true)||(!is_int($desi)&&!is_float($desi))||
             !is_finite($desi)||$desi<0||$desi>300)
-            throw new \InvalidArgumentException('PttAVM kategori kodu, başlık, açıklama, barkod, stok, fiyat, KDV ve desi bilgilerini kontrol edin.');
+            throw new \InvalidArgumentException('PTT AVM kategori kodu, marka, başlık, açıklama, barkod, stok, fiyat, KDV ve desi bilgilerini kontrol edin.');
         if(!empty($draft['attributes']))
             throw new \InvalidArgumentException('Bu PttAVM gönderimi ayrı kategori özelliği gerektirmeyen varyantsız ürünler içindir.');
         $net=round($price/(100+$vat),2);
-        return ['barcode'=>$sku,'ean'=>$ean,'gtin'=>$ean,'productCode'=>$sku,'categoryId'=>(int)$category,'name'=>$title,
+        return ['barcode'=>$sku,'ean'=>$ean,'gtin'=>$ean,'productCode'=>$sku,'categoryId'=>(int)$category,'name'=>$title,'brand'=>$brand,
             'longDescription'=>$description,'priceWithoutVat'=>$net,'vatRate'=>$vat,'quantity'=>$quantity,'desi'=>$desi,
             ...($vat>0?['priceWithVat'=>$price/100]:[]),'images'=>TrendyolListingPayload::images($images),'active'=>true];
     }
@@ -78,6 +79,10 @@ final class PttavmListingPublication
     {
         try{$row=$this->http->request('GET',self::BASE.'products?barcode='.rawurlencode($barcode),$headers,null,$deadline);}
         catch(MarketplaceStockFailure $failure){if($failure->httpStatus===404)return null;throw $failure;}
+        if(($row['durum']??null)==='Yeni'&&(string)($row['shopId']??'')==='0'&&(string)($row['urunId']??'')==='0'&&
+            ($row['mevcut']??null)===false&&($row['aktif']??null)===false&&
+            array_key_exists('barkod',$row)&&$row['barkod']===null&&($row['gtin']??null)===null&&($row['ean']??null)===null&&
+            ($row['urunKodu']??null)===null&&($row['urunAdi']??null)===null)return null;
         if((string)($row['shopId']??'')!==$seller||empty($row['urunId'])||($row['barkod']??null)!==$barcode)
             throw new \DomainException('PttAVM katalog sorgusu seçili mağaza ve barkodla eşleşmedi.');
         return $row;

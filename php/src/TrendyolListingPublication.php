@@ -70,10 +70,7 @@ final class TrendyolListingPublication
         $choices=$this->leafCategories($headers,$deadline);
         if(!in_array($category,array_column($choices,'id'),true))
             throw new \DomainException('Trendyol kategori ağacından geçerli bir en alt kategori seçin.');
-        $data=$this->http->request('GET',self::BASE.'product/categories/'.$category.'/attributes',$headers,null,$deadline);
-        $rules=$data['categoryAttributes']??null;
-        if((int)($data['id']??0)!==$category||!is_array($rules)||!array_is_list($rules))
-            throw new \DomainException('Trendyol kategori özellikleri doğrulanamadı.');
+        $rules=$this->rules($headers,$category,$deadline);
         $provided=array_column($item['attributes'],null,'attributeId');$known=[];
         foreach($rules as $rule){
             $id=$rule['attribute']['id']??null;
@@ -93,6 +90,48 @@ final class TrendyolListingPublication
     {
         [, $headers]=self::connection($configuration);
         return $this->leafCategories($headers,$deadline);
+    }
+
+    public function categoryFields(array $configuration,string $code,int $deadline):array
+    {
+        if(!preg_match('/^[1-9][0-9]{0,9}$/D',$code))
+            throw new \InvalidArgumentException('Trendyol kategori kodu sayısal olmalıdır.');
+        [, $headers]=self::connection($configuration);
+        $fields=[];
+        foreach($this->rules($headers,(int)$code,$deadline) as $rule){
+            $attribute=$rule['attribute']??[];
+            if(!is_int($attribute['id']??null)||!is_string($attribute['name']??null)||!is_bool($rule['required']??null))
+                throw new MarketplaceStockFailure();
+            $custom=($rule['allowCustom']??false)===true;
+            $fields[]=['id'=>(string)$attribute['id'],'label'=>$attribute['name'],'required'=>$rule['required'],
+                'custom'=>$custom,'options'=>[],'remoteOptions'=>!$custom,
+                'multiple'=>($rule['allowMultipleAttributeValues']??false)===true];
+        }
+        return $fields;
+    }
+
+    public function categoryValues(array $configuration,string $category,string $attribute,int $page,int $deadline):array
+    {
+        foreach([$category,$attribute] as $code)
+            if(!preg_match('/^[1-9][0-9]{0,9}$/D',$code))throw new \InvalidArgumentException('Trendyol kategori ve özellik kodlarını kontrol edin.');
+        [, $headers]=self::connection($configuration);
+        $data=$this->http->request('GET',self::BASE.'product/categories/'.$category.'/attributes/'.$attribute.'/values?'.http_build_query(['page'=>$page,'size'=>100]),$headers,null,$deadline);
+        if(!is_array($data['content']??null)||!array_is_list($data['content'])||!is_int($data['totalPages']??null))throw new MarketplaceStockFailure();
+        $items=[];
+        foreach($data['content'] as $option){
+            if(!is_int($option['attributeValueId']??null)||!is_string($option['attributeValue']??null))throw new MarketplaceStockFailure();
+            $items[]=['id'=>(string)$option['attributeValueId'],'label'=>$option['attributeValue']];
+        }
+        return ['items'=>$items,'nextPage'=>$page+1<$data['totalPages']?$page+1:null];
+    }
+
+    private function rules(array $headers,int $category,int $deadline):array
+    {
+        $data=$this->http->request('GET',self::BASE.'product/categories/'.$category.'/attributes',$headers,null,$deadline);
+        $rules=$data['categoryAttributes']??null;
+        if((int)($data['id']??0)!==$category||!is_array($rules)||!array_is_list($rules))
+            throw new \DomainException('Trendyol kategori özellikleri doğrulanamadı.');
+        return $rules;
     }
 
     private function leafCategories(array $headers,int $deadline):array

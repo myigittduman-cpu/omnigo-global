@@ -24,7 +24,7 @@ final class ListingCategoryDirectory
             if(!is_array($rows))throw new MarketplaceStockFailure();
             if($action==='category-fields'){
                 if($root||$rows)throw new \DomainException('PTT AVM için en alt kategoriyi seçin.');
-                return ['fields'=>[],'notice'=>$result['category']['name'].' · En alt kategori doğrulandı. PTT AVM bu serviste kategoriye özel zorunlu özellik listesi sunmuyor. Barkod, stok kodu, başlık, kategori, stok, fiyat, KDV ve en az bir görsel gereklidir.'];
+                return ['fields'=>[],'notice'=>$result['category']['name'].' · En alt kategori doğrulandı. Tekil ürün için marka, EAN, satıcı stok kodu, görsel, KDV, satış fiyatı ve stok bilgilerini tamamlayın.'];
             }
             return ['items'=>array_map(static fn($row)=>['id'=>(string)$row['id'],'label'=>$row['name']],$rows)];
         }
@@ -75,7 +75,12 @@ final class ListingCategoryDirectory
             $result=$get('https://isortagimapi.pazarama.com/category/getCategoryTree',['Authorization: Bearer '.$token['accessToken']]);
             if(($result['success']??false)!==true||!is_array($result['data']??null))throw new MarketplaceStockFailure();
             $items=[];
-            foreach($result['data'] as $row)if($row['leaf'])$items[]=['id'=>(string)$row['id'],'label'=>implode(' › ',[...($row['parentCategories']??[]),$row['name']])];
+            foreach($result['data'] as $row){
+                if(!$row['leaf'])continue;
+                $path=array_map('trim',$row['parentCategories']??[]);
+                if(end($path)!==trim($row['name']))$path[]=trim($row['name']);
+                $items[]=['id'=>(string)$row['id'],'label'=>implode(' › ',$path)];
+            }
             return ['items'=>$items];
         }
         if($provider==='idefix'){

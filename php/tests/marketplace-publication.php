@@ -26,7 +26,10 @@ $transport=function(string $method,string $url,array $headers,?string $body)use(
         return ['status'=>200,'body'=>'{"batchRequestId":"example-1"}'];
     }
     if(str_ends_with($url,'/product-categories'))$response=['categories'=>[['id'=>1,'name'=>'Beyaz Eşya','subCategories'=>[['id'=>123,'name'=>'Buzdolabı','subCategories'=>[]]]]]];
-    elseif(str_ends_with($url,'/attributes'))$response=['id'=>123,'categoryAttributes'=>[['attribute'=>['id'=>45],'required'=>true,'allowCustom'=>false]]];
+    elseif(str_ends_with($url,'/attributes'))$response=['id'=>123,'categoryAttributes'=>[
+        ['attribute'=>['id'=>45,'name'=>'Malzeme'],'required'=>true,'allowCustom'=>false,'allowMultipleAttributeValues'=>true]]];
+    elseif(str_contains($url,'/attributes/45/values?'))$response=['totalPages'=>2,'content'=>[
+        ['attributeValueId'=>119,'attributeValue'=>'Çelik']]];
     elseif(str_ends_with($url,'/batch-requests/example-1'))$response=['batchRequestId'=>'example-1','batchRequestType'=>'ProductV2OnBoarding','items'=>[['requestItem'=>['barcode'=>$ean],'status'=>'SUCCESS','failureReasons'=>[]]]];
     elseif($phase==='pending')$response=['barcode'=>$ean,'approved'=>false];
     elseif($phase==='approved')$response=['barcode'=>$ean,'approved'=>true,'archived'=>false];
@@ -34,6 +37,11 @@ $transport=function(string $method,string $url,array $headers,?string $body)use(
     return ['status'=>200,'body'=>json_encode($response,JSON_THROW_ON_ERROR)];
 };
 $queue=new MarketplacePublicationQueue($db,static fn($company)=>['enabled'=>true,'supplierId'=>'42','apiKey'=>'fixture','apiSecret'=>'fixture'],new TrendyolListingPublication($transport));
+$rules=$queue->categoryFields(1,'trendyol','123');
+verify($rules===[['id'=>'45','label'=>'Malzeme','required'=>true,'custom'=>false,'options'=>[],'remoteOptions'=>true,'multiple'=>true]],
+    'Trendyol zorunlu ve çoklu özellikleri kategori servisinden alınır.');
+verify($queue->trendyolCategoryValues(1,'123','45',0)===['items'=>[['id'=>'119','label'=>'Çelik']],'nextPage'=>1]&&$posts===[],
+    'Trendyol özellik değeri güncel V2 şemasıyla ve ilan oluşturmadan okunur.');
 $input=['provider'=>'trendyol','confirmed'=>true,'version'=>1,'origin'=>'TR','images'=>['https://example.test/image.jpg']];
 verify($queue->enqueue(1,$key,1,$input)['state']==='queued','İlan asenkron olarak sıraya alınır.');
 verify($queue->enqueue(1,$key,1,$input)['state']==='queued','Aynı barkod ikinci iş oluşturmaz.');
@@ -121,3 +129,25 @@ verify($n11Queue->tick(time()+20)&&$n11Queue->status(1,$key,'n11')['state']==='a
 $db->run("UPDATE records SET version=version+1 WHERE company_id=1 AND kind='integration_n11'");
 verify($n11Queue->connectionStatus(1,'n11')!==null,'Bağlantı değiştiğinde eski yazma onayı kullanılamaz.');
 echo "Trendyol ve n11 ilan kuyruğu, aynı barkod koruması, kiracı ayrımı ve onay akışı örnek API yanıtlarıyla doğrulandı.\n";
+
+$db->run("INSERT INTO companies VALUES(4,'FIESTA ANKASTRE')");
+$db->run('INSERT INTO company_profiles(company_id,payload,version) VALUES(4,?,1)',[
+    json_encode(['workspacePolicy'=>['inventory'=>['mode'=>'both']]],JSON_THROW_ON_ERROR)]);
+$db->run('INSERT INTO inventory_jobs(company_id,enabled) VALUES(4,1)');
+$key=(new Omnigo\InventoryManual($db))->create(4,[
+    'title'=>'TEST – Eviye','sku'=>'OMNIGO-TEST-EVIYE','barcode'=>'4006381333931','requestId'=>'product-publish-test-0001',
+    'quantity'=>2,'connect'=>false,
+],1)['key'];
+$catalog=new Omnigo\InventoryCatalog($db);
+$providers=[...array_values(Omnigo\CustomerMarketplaces::PROVIDERS),
+    ...array_values(array_intersect_key(Omnigo\DirectMarketplaceTransfers::LABELS,array_flip(['amazontr','ciceksepeti','mediamarkt','teknosa'])))];
+foreach($providers as $provider){
+    $listing=['id'=>'offer-'.$provider,'title'=>'Eviye','sku'=>'OMNIGO-TEST-EVIYE','barcode'=>'4006381333931','quantity'=>2,'saleActive'=>true];
+    verify($catalog->ingestReplay(4,$provider,$listing)===$key&&$catalog->ingestReplay(4,$provider,$listing)===$key,
+        $provider.' katalog okuması aynı Fiesta test stok kartında kalır.');
+}
+verify((int)$db->one('SELECT COUNT(*) n FROM inventory_products WHERE company_id=4')['n']===1
+    &&(int)$db->one('SELECT COUNT(*) n FROM inventory_listings WHERE company_id=4 AND product_key=?',[$key])['n']===11
+    &&(int)$db->one('SELECT COUNT(*) n FROM inventory_ledger WHERE company_id=4')['n']===1,
+    'Tek Fiesta stok kartı, on bir kanal ilanı ve yalnız manuel başlangıç hareketi kalmalıdır.');
+echo "Fiesta test kartında 11 örnek katalog ilanı tek karta bağlandı; tekrar okuma stok hareketi üretmedi.\n";
