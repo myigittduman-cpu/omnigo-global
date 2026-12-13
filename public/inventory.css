@@ -258,6 +258,7 @@ body .inventory-product-identifiers .product-marketplaces{min-width:0;margin:0;g
 body .inventory-product-identifiers .marketplace-mark{width:30px!important;height:30px!important;min-width:30px;flex:0 0 30px;padding:2px;border-radius:5px}
 .inventory-product-cell .product-marketplaces{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-block-start:6px}
 .inventory-product-cell .product-marketplaces .marketplace-mark{display:flex;width:28px;height:28px}
+.inventory-product-cell .product-marketplaces .listing-sale-closed .marketplace-mark{filter:grayscale(1)}
 
 [data-inventory] .inventory-table-wrap:has(>.inventory-table[data-stock-columns]) {
  scrollbar-gutter:auto;

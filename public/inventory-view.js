@@ -28,7 +28,7 @@ export function inventoryView(model,{actionMenu=false,showManualAdd=true}={}){
 function row(item,admin,{store,online,horoz,showStore,showTotal,capabilities,showPrice,showActions,channelPricePreview,actionMenu,provider},selected,busy){
  const active=item.links?.filter(x=>x.state==='active')||[];
  const barcode=item.barcode?`<small class="muted inventory-barcode">Barkod: ${esc(item.barcode)}</small>`:'';
- const marketplaces=capabilities.viewMarketplaceStocks&&online?productMarketplaces(item.listedOn):'';
+ const marketplaces=capabilities.viewMarketplaceStocks&&online?productMarketplaces(item.listedOn,item.marketplaceStocks):'';
  const tracking=item.manual?`<small class="${active.length?'inventory-live':'inventory-history-note'}">${active.length?active.length+' pazaryerinde canlı':'Canlı bağlantı yok · Manuel ürün'}</small>${(item.links||[]).filter(x=>x.reason).map(x=>`<small class="inventory-history-note">${esc(x.provider)}: ${esc(x.reason)}</small>`).join('')}`:'';
  return `<tr role="row" class="inventory-product-row${admin?' inventory-product-selectable':''}">
   ${admin?`<td role="cell" class="inventory-selection-cell"><input type="checkbox" data-stock-select="${esc(item.key)}" aria-label="${esc(item.title)} ürününü seç" ${selected?'checked':''} ${item.pending||busy?'disabled':''}></td>`:''}

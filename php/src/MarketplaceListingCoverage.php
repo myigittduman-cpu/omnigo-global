@@ -26,23 +26,29 @@ final class MarketplaceListingCoverage
         foreach($connected as $provider){
             $label=InventoryCatalogPage::LABELS[$provider];
             if(in_array($label,$ready,true))continue;
-            if($provider==='idefix'&&!MarketplaceProviderWrites::idefixApproved($this->db,$company)){$result[]=['provider'=>$label,'state'=>'approval_required'];continue;}
             $state='unverified';
+            $listingPresence='unverified';
             if($sources[$provider]['state']==='verified'){
                 $start=gmdate('Y-m-d\TH:i:s',$sources[$provider]['cutoffAt']??max($now-1800,$sources[$provider]['startedAt']));
                 $sale=$summary->saleExpression('?');
                 $rows=$this->db->all("SELECT l.product_key,$sale active FROM inventory_listings l
                     WHERE l.company_id=? AND (l.product_key=? OR l.sku IN
                     (SELECT sku FROM inventory_listings WHERE company_id=? AND product_key=? AND sku<>''))
-                    AND l.provider=? AND l.remote_id NOT LIKE 'order-sku:%' AND l.observed_at>=? AND l.observed_at<=?",
+                    AND l.provider=? AND l.remote_id<>'' AND l.remote_id NOT LIKE 'order-sku:%' AND l.observed_at>=? AND l.observed_at<=?",
                     [$start,$company,$key,$company,$key,$label,$start,gmdate('Y-m-d\TH:i:s\Z',$now+300)]);
+                $listingPresence=match(true){
+                    in_array($key,array_column($rows,'product_key'),true)=>'present',
+                    $rows===[]=>'missing',
+                    default=>'unverified',
+                };
                 $state='missing';
                 foreach($rows as $row){
                     if($row['active']===null||$row['product_key']!==$key){$state='unverified';break;}
                     if((int)$row['active']===1)$state='ineligible';
                 }
             }
-            $result[]=['provider'=>$label,'state'=>$state];
+            if($provider==='idefix'&&!MarketplaceProviderWrites::idefixApproved($this->db,$company))$state='approval_required';
+            $result[]=['provider'=>$label,'state'=>$state,'listingPresence'=>$listingPresence];
         }
         return $result;
     }

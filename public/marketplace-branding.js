@@ -15,7 +15,7 @@ const brands={
  'MediaMarkt Türkiye':{file:'mediamarkt-tr-mark.svg',shape:'wide'},
 };
 export const marketplaceBrand=name=>Object.hasOwn(brands,name)?brands[name]:null;
-export function marketplaceLogo(name){
+export function marketplaceLogo(name,label=name){
  const brand=marketplaceBrand(name);
- return brand?i18nHtml`<span class="marketplace-mark marketplace-mark--${brand.shape}${brand.framing?` marketplace-mark--${brand.framing}`:''}"><img src="assets/${brand.file}" alt="${name}" title="${name}" decoding="async"></span>`:'';
+ return brand?i18nHtml`<span class="marketplace-mark marketplace-mark--${brand.shape}${brand.framing?` marketplace-mark--${brand.framing}`:''}"><img src="assets/${brand.file}" alt="${label}" title="${label}" decoding="async"></span>`:'';
 }

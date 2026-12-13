@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {inventoryRowActions} from '../public/inventory-row-actions.js';
 import {inventorySalesDetails} from '../public/inventory-sales-details.js';
 import {persistentInventoryErrors,inventoryErrorSources} from '../public/inventory-retry-state.js';
+import {productMarketplaces} from '../public/product-marketplaces.js';
 
 test('Silme satırda tekrarlanmaz; mağaza satışı yalnız sayımdan sonra açılır',()=>{
  const item={key:'one',storeQuantity:null,marketplaceStocks:[{}]};
@@ -24,6 +25,21 @@ test('Satış ayrıntısı pazaryerlerini ve gerçek adetleri korur',()=>{
  assert.match(html,/<td>12<\/td><td>2<\/td><td>1<\/td><td>9<\/td>/);
  assert.match(html,/1\.234,56/);
  assert.match(html,/<th scope="row">Mağaza<\/th><td>7<\/td><td>—<\/td><td>—<\/td><td>7<\/td>/);
+});
+
+test('Stok kartı logoları güncel ilanların satış durumunu kullanır',()=>{
+ const providers=['Amazon Türkiye','n11','idefix','Koçtaş','PTT AVM'];
+ const amazon={provider:'Amazon Türkiye',saleActive:false,quantity:0};
+ const listings=[amazon,{provider:'n11',saleActive:false},{provider:'n11',saleActive:true,quantity:0},
+  {provider:'idefix',saleActive:null},{provider:'Koçtaş',saleActive:true,catalogPresent:false}];
+ const html=productMarketplaces(providers,listings);
+ assert.match(html,/class="listing-sale-closed" title="Amazon Türkiye · Satışa kapalı"/);
+ assert.match(html,/role="listitem" title="n11 · Satışa açık"/);
+ assert.match(html,/role="listitem" title="idefix · Doğrulama bekliyor"/);
+ assert.doesNotMatch(html,/Koçtaş|PTT AVM/);
+ const updated=productMarketplaces(providers,[{...amazon,saleActive:true},...listings.slice(1)]);
+ assert.match(updated,/role="listitem" title="Amazon Türkiye · Satışa açık"/);
+ assert.doesNotMatch(updated,/listing-sale-closed/);
 });
 test('Stok kartı menüsü aynı işlemleri ve rol sınırlarını korur',()=>{
  const item={key:'one',title:'Örnek <kart>',storeQuantity:0,manual:true,marketplaceStocks:[{}],marketplaceStockTargets:[{}]};

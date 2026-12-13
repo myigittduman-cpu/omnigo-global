@@ -39,6 +39,26 @@ test('Fiyat ve stok özeti yalnız kayıtlı alanları gösterir',()=>{
  assert.doesNotMatch(html,/<input|<button|Gönderim kullanılamıyor/);
 });
 
+test('Düzenlenebilir ilanlar tabloda ve düzenleme pencerelerinde üste gelir',()=>{
+ const lines=[
+  {provider:'Hepsiburada',state:'missing',listingPresence:'missing'},
+  {provider:'n11',state:'waiting',listingPresence:'present',quantity:0,priceCents:125550},
+  {provider:'idefix',state:'approval_required',listingPresence:'present',quantity:2,priceCents:24900},
+  {provider:'PTT AVM',state:'missing',listingPresence:'present',closed:true,quantity:0},
+  {provider:'Pazarama',state:'waiting',listingPresence:'present',quantity:3},
+  {provider:'Koçtaş',state:'unverified',listingPresence:'unverified'},
+ ];
+ for(const html of [listingOverviewLines(lines,99600),listingEditorLines(lines,99600)]){
+  const rows=[...html.matchAll(/<tr[^>]*>[\s\S]*?<\/tr>/g)].map(match=>match[0]);
+  assert.match(rows[0],/n11[\s\S]*<td>0<\/td>/);
+  assert.match(rows[1],/Pazarama[\s\S]*Fiyat bilgisi yok/);
+  assert.match(rows[2],/Hepsiburada[\s\S]*Pazaryerinde bulunamadı/);
+  assert.match(rows[3],/idefix[\s\S]*249,00/);
+  assert.doesNotMatch(rows[4],/Pazaryerinde bulunamadı/);
+  assert.match(rows[5],/Koçtaş[\s\S]*İlan doğrulanamadı/);
+ }
+});
+
 test('Pending listing values keep confirmed values separate and do not mask other channels',()=>{
  const line={provider:'n11',state:'waiting',quantity:4,priceCents:800};
  const job=(state,change)=>({lines:[{provider:'n11',state}],changes:{n11:change},done:false});

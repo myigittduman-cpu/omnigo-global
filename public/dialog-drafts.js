@@ -48,9 +48,14 @@ export function watchDialogDrafts(dialog,title,{guard}={}){
  globalThis.window?.addEventListener('beforeunload',unload);
  const label=(form,before)=>`${title} · ${[...new Set(changedFields(form,before))].slice(0,5).join(', ')}`;
  const controller={
-  acceptDefaults(form,names){
+  acceptDefaults(form,names,{reorder=false}={}){
    collect();const before=forms.get(form);if(!before)return;
    const prior=JSON.parse(before),now=draftValues(form);
+   if(reorder){
+    const byName=new Map(prior);
+    forms.set(form,JSON.stringify(now.map(entry=>names.includes(entry[0])||!byName.has(entry[0])?entry:[entry[0],byName.get(entry[0])])));
+    return;
+   }
    for(let i=0;i<now.length;i++)if(names.includes(now[i][0]))prior[i]=now[i];
    forms.set(form,JSON.stringify(prior));
   },
@@ -120,6 +125,6 @@ export function suspendDialogDrafts(dialog){
 }
 
 /** Accept only asynchronously loaded defaults, retaining unrelated user edits. */
-export function acceptDialogFieldDefaults(form,names){
- controllers.get(form.closest('dialog'))?.acceptDefaults?.(form,names);
+export function acceptDialogFieldDefaults(form,names,options){
+ controllers.get(form.closest('dialog'))?.acceptDefaults?.(form,names,options);
 }

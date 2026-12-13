@@ -104,6 +104,24 @@ try{
     $next();$next();
     assertTransfer(count($stock())===4&&$transfers->editor(2,$card)['pending']===[],'An intervening sale must stop a stale write.');
     assertTransfer(array_column($transfers->latest(2,$card)['lines'],'state','provider')['Hepsiburada']==='failed','The blocked write must be visible.');
+
+    $newCard=$fixture->addListing('n11','closed-editor-offer','EDITOR-CARD');
+    $keyForEditor=$newCard['productKey'];
+    $db->run('UPDATE inventory_listings SET source_quantity=0,evidence=? WHERE listing_key=?',
+        ['{"saleActive":0,"offerPriceCents":25000}',$newCard['listingKey']]);
+    $db->run("INSERT INTO inventory_listings VALUES(2,'Hepsiburada',?,'order-sku:EDITOR-CARD',?,'EDITOR-CARD','{}',NULL,?)",
+        [hash('sha256','editor-order-only'),$keyForEditor,gmdate('c')]);
+    $editorLines=fn()=>array_column($transfers->editor(2,$keyForEditor)['lines'],null,'provider');
+    $lines=$editorLines();
+    assertTransfer($lines['Hepsiburada']['listingPresence']==='missing'&&$lines['Hepsiburada']['quantity']===null,
+        'A verified catalogue with only an order placeholder has no offer for the stock card.');
+    assertTransfer($lines['n11']['listingPresence']==='present'&&$lines['n11']['closed']&&$lines['n11']['quantity']===0,
+        'A closed zero-stock offer is still present.');
+    assertTransfer($lines['PTT AVM']['listingPresence']==='unverified','A disconnected provider cannot verify that an offer is missing.');
+    $fixture->addListing('hepsiburada','new-editor-offer','EDITOR-CARD',$keyForEditor);
+    $lines=$editorLines();
+    assertTransfer($lines['Hepsiburada']['listingPresence']==='present'&&$lines['Hepsiburada']['state']==='waiting'&&$lines['Hepsiburada']['quantity']===5,
+        'The next catalogue import exposes the matched offer as editable.');
 }finally{
     unlink($key);
 }

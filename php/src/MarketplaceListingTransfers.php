@@ -37,12 +37,14 @@ final class MarketplaceListingTransfers
         foreach($snapshots as $offer)$snapshotsByProvider[$offer['provider']][]=$offer;
         $lines=[];
         foreach($plan['lines'] as $line){
-            $offers=$snapshotsByProvider[$line['provider']]??[];
+            $offers=array_values(array_filter($snapshotsByProvider[$line['provider']]??[],
+                static fn(array $offer):bool=>($offer['catalogPresent']??true)!==false));
             // Keep the approved offer family distinct from closed or obsolete records.
             $active=array_values(array_filter($offers,static fn(array $offer):bool=>$offer['saleActive']===true&&$offer['health']==='current'));
             $targets=$plan['targets'][$line['provider']]??[];
             $shown=$active?:$offers;
-            $lines[]=[...$line,'quantity'=>$targets?self::common($targets,'quantity'):self::common($shown,'quantity'),
+            $lines[]=[...$line,'listingPresence'=>$line['hasListing']||$offers?'present':$line['listingPresence'],
+                'quantity'=>$targets?self::common($targets,'quantity'):self::common($shown,'quantity'),
                 'priceCents'=>$targets?self::common($targets,'priceCents'):self::common($shown,'offerPriceCents'),
                 'closed'=>$offers&&count(array_filter($offers,static fn(array $offer):bool=>$offer['saleActive']===false))===count($offers)];
         }
@@ -215,7 +217,7 @@ final class MarketplaceListingTransfers
             $version=MarketplaceStockJob::connectionVersion($this->db,$company,$channel);
             if($version!==null)$targets[$target['provider']][]=[...$target,'connectionVersion'=>$version];
         }
-        $unavailable=array_column((new MarketplaceListingCoverage($this->db,$this->vault))->unavailable($company,$card,[]),'state','provider');
+        $unavailable=array_column((new MarketplaceListingCoverage($this->db,$this->vault))->unavailable($company,$card,[]),null,'provider');
         $targets=array_intersect_key($targets,$unavailable);
         $lines=[];
         $channels=CustomerMarketplaces::PROVIDERS;
@@ -223,10 +225,11 @@ final class MarketplaceListingTransfers
             if(isset($unavailable[$label]))$channels[$provider]=$label;
         }
         foreach($channels as $label){
-            $state=$unavailable[$label]??'unconnected';
+            $state=$unavailable[$label]['state']??'unconnected';
             if($state!=='approval_required'&&in_array($label,$providers,true))$state='ineligible';
             if(isset($targets[$label]))$state='waiting';
-            $lines[]=['provider'=>$label,'state'=>$state,'details'=>[],'hasListing'=>in_array($label,$providers,true)||isset($targets[$label])];
+            $lines[]=['provider'=>$label,'state'=>$state,'details'=>[],'hasListing'=>in_array($label,$providers,true)||isset($targets[$label]),
+                'listingPresence'=>$unavailable[$label]['listingPresence']??'unverified'];
         }
         return compact('lines','targets');
     }
