@@ -45,6 +45,7 @@ final class DirectMarketplaceHealth
     private static function stage(array $stage,bool $configured): array
     {
         $status=match(true){
+            $stage['state']==='unused'=>'unused',
             !$configured=>'not_configured',
             in_array($stage['state'],['failed','blocked'],true)=>'error',
             $stage['error']!==null=>'retry',

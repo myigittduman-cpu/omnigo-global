@@ -32,6 +32,7 @@ final class MarketplaceStockQueue
         if($this->pilot){
             $provider=array_search($input['provider']??null,MarketplaceStockJob::CHANNELS,true);
             if($provider===false||strlen($request)>54)throw new \InvalidArgumentException('Pazaryeri ve işlem kimliğini kontrol edin.');
+            if($provider==='shopify')throw new \DomainException('Shopify ortak stok gönderimine dahil değildir.');
             if($provider==='pttavm'&&$quantity>9999)throw new \InvalidArgumentException('PttAVM stok adedi en fazla 9.999 olabilir.');
             if($provider==='pazarama'&&!MarketplaceStockJob::pazaramaEnabled($this->db,$this->pilot,$company))throw new \DomainException('Pazarama pilotu bu mağazada açık değil.');
             $request='pilot:'.$provider.':'.$request;
@@ -94,6 +95,7 @@ final class MarketplaceStockQueue
         if($this->pilot){
             $this->requireAccess($company,$actor);
             if(MarketplaceStockJob::origin($request)===null)throw new \DomainException('Bu işlem pilot menüsünden oluşturulmamış.');
+            if(MarketplaceStockJob::origin($request)==='shopify')throw new \DomainException('Shopify ortak stok gönderimine dahil değildir.');
             $this->db->run("UPDATE marketplace_stock_requests SET state=CASE WHEN receipt_id IS NULL THEN 'sending' ELSE 'accepted' END,next_run=0,attempts=0,updated=? WHERE company_id=? AND request_id=? AND state='uncertain'",[gmdate('c'),$company,$request]);
             return $this->get($company,$request,$actor);
         }

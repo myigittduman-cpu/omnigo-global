@@ -75,7 +75,7 @@ final class CustomerSetupSelection
         foreach(DirectMarketplaceTransfers::LABELS as $provider=>$label){
             $type=array_search($job,DirectMarketplaceTransfers::allJobs($provider),true);
             if($type!==false)return self::hasLive($db,$company,DirectMarketplaceTransfers::scope($type))
-                &&($type!=='stock'||(new InventorySettings($db))->marketplaceEnabled($company))
+                &&($type!=='stock'||(DirectMarketplaceTransfers::readsCatalog($provider)&&(new InventorySettings($db))->marketplaceEnabled($company)))
                 &&(!in_array($type,['productQuestions','orderQuestions'],true)||(new InboxRepository($db))->ready());
         }
         $page=match(true){

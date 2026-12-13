@@ -28,7 +28,6 @@ final class DirectMarketplaceConnections
         ['shopDomain','Kalıcı mağaza adresi (*.myshopify.com)','text',100],
         ['clientId','Uygulama Client ID','text',128],
         ['clientSecret','Uygulama Client secret','password',512],
-        ['locationId','Shopify stok konumu ID','text',20],
     ]];
 
     public const TEKNOSA = ['name'=>'Teknosa','fields'=>[
@@ -133,9 +132,9 @@ final class DirectMarketplaceConnections
             try{
                 $verified=$reader->verify();
             }catch(SyncFailure $error){
-                Http::fail(422,'Shopify konum, sipariş ve ürün okuma sorgusu başarısız ('.$error->httpStatus.').');
+                Http::fail(422,'Shopify sipariş okuma sorgusu başarısız ('.$error->httpStatus.').');
             }
-            if(!$verified)Http::fail(422,'Shopify stok konumu doğrulanamadı.');
+            if(!$verified)Http::fail(422,'Shopify sipariş erişimi doğrulanamadı.');
             return $fields;
         }
         if($provider!=='amazontr')return self::validate($provider,$input);
@@ -197,9 +196,8 @@ final class DirectMarketplaceConnections
         }
         if($provider==='shopify'){
             $fields['shopDomain']=strtolower($fields['shopDomain']);
-            if(!preg_match('/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.myshopify\.com$/D',$fields['shopDomain'])
-                ||!preg_match('/^[1-9][0-9]{0,19}$/D',$fields['locationId']))
-                Http::fail(400,'Shopify mağaza adresini ve stok konumu numarasını kontrol edin.');
+            if(!preg_match('/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.myshopify\.com$/D',$fields['shopDomain']))
+                Http::fail(400,'Shopify mağaza adresini kontrol edin.');
         }
         foreach(['shopId','sellerId'] as $id){
             if($provider!=='amazontr'&&isset($fields[$id])&&!preg_match('/^[1-9][0-9]*$/D',$fields[$id]))Http::fail(400,'Satıcı veya mağaza numarasını kontrol edin.');

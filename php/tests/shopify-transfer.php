@@ -1,7 +1,7 @@
 <?php
 declare(strict_types=1);
 require dirname(__DIR__).'/bootstrap.php';
-use Omnigo\{Database,DirectMarketplaceConnections,DirectMarketplaceReadClient,DirectMarketplaceStore,DirectMarketplaceSyncAdapter,HttpError,InventoryCatalog,InventorySchema,MarketplaceCatalogChanges,RecentOrderSchema};
+use Omnigo\{Database,DirectMarketplaceConnections,DirectMarketplaceReadClient,DirectMarketplaceStore,DirectMarketplaceSyncAdapter,HttpError,InventoryCatalog,InventorySchema,InventorySource,MarketplaceStockJob,RecentOrderSchema};
 function check(bool $ok,string $message):void{if(!$ok)throw new RuntimeException($message);}
 $db=new Database(['dsn'=>'sqlite::memory:']);
 $db->pdo->exec(file_get_contents(__DIR__.'/schema.sqlite.sql'));
@@ -14,15 +14,19 @@ $key=tempnam(sys_get_temp_dir(),'shop-test');
 file_put_contents($key,random_bytes(32));
 try{
     $store=new DirectMarketplaceStore($db,$key);
-    $probe=new DirectMarketplaceReadClient(static fn($url)=>str_ends_with($url,'/access_token')
-        ?['access_token'=>'test']:['data'=>['location'=>['id'=>'gid://shopify/Location/2','isActive'=>true]]]);
+    $probe=new DirectMarketplaceReadClient(static function($url,$headers,$deadline,$body){
+        if(str_ends_with($url,'/access_token'))return ['access_token'=>'test'];
+        check(str_contains(json_decode($body,true,flags:JSON_THROW_ON_ERROR)['query'],'orders(first:1)'),'Credentials verify order access only');
+        return ['data'=>['orders'=>['nodes'=>[]]]];
+    });
     $connections=new DirectMarketplaceConnections($db,$store,$probe);
     check(!in_array('shopify',array_column($connections->listing(1),'provider'),true),'Vizyona visibility');
     try{$connections->status(1,'shopify');throw new RuntimeException('Vizyona route');}catch(HttpError $e){check($e->getCode()===404,'Store scope');}
     $actor=['id'=>1,'role'=>'admin'];
     $connections->saveStore(4,'shopify',['action'=>'add','storeName'=>'Fixture','version'=>0],$actor);
-    $fields=['shopDomain'=>'fixture.myshopify.com','locationId'=>'2','clientId'=>'test','clientSecret'=>'fixture-secret'];
-    $connections->saveAndSchedule(4,'shopify',$fields+['version'=>1],$actor);
+    $fields=['shopDomain'=>'fixture.myshopify.com','clientId'=>'test','clientSecret'=>'fixture-secret'];
+    $setup=$connections->saveAndSchedule(4,'shopify',$fields+['version'=>1],$actor);
+    check($setup['transfer']['stock']['state']==='unused','Shopify shows order-only transfer scope');
     check(in_array('shopify',array_column($connections->listing(5),'provider'),true),'Customer opt-in');
     $connections->saveStore(5,'shopify',['action'=>'add','storeName'=>'Other','version'=>0],$actor);
     try{$connections->saveAndSchedule(5,'shopify',$fields+['version'=>1],$actor);throw new RuntimeException('Shared store');}
@@ -30,16 +34,10 @@ try{
     $catalog=new InventoryCatalog($db);
     $card=$catalog->ingest(4,'n11',['id'=>'source','title'=>'Existing','sku'=>'AAA','barcode'=>'4006381333931','quantity'=>4]);
     $end=['hasNextPage'=>false,'endCursor'=>null];
-    $variant=['id'=>'gid://shopify/ProductVariant/1','displayName'=>'Fixture','sku'=>'AAA','barcode'=>'4006381333931','price'=>'25.81',
-        'inventoryItem'=>['inventoryLevel'=>['quantities'=>[['quantity'=>3]]]]];
-    $transport=static function($url,$headers,$deadline,$body)use($end,$variant){
+    $transport=static function($url,$headers,$deadline,$body)use($end){
         if(str_ends_with($url,'/access_token'))return ['access_token'=>'fixture-token'];
         $request=json_decode($body,true,flags:JSON_THROW_ON_ERROR);
-        if(str_contains($request['query'],'productVariants')){
-            check($request['variables']['id']==='gid://shopify/Location/2','Warehouse scope');
-            return ['data'=>['shop'=>['currencyCode'=>'TRY'],'productVariants'=>['pageInfo'=>$end,'nodes'=>[
-                [...$variant,'id'=>'unmatched','sku'=>'Other','barcode'=>''],[...$variant,'id'=>'conflict','barcode'=>'12345670'],$variant]]]];
-        }
+        check(!str_contains($request['query'],'productVariants'),'No request for the shared product catalogue');
         $line=['id'=>'line-1','title'=>'Fixture','sku'=>'AAA','quantity'=>2];
         if(str_contains($request['query'],'order(id:'))return ['data'=>['order'=>['lineItems'=>['pageInfo'=>$end,'nodes'=>[[...$line,'id'=>'line-2']]]]]];
         return ['data'=>['orders'=>['pageInfo'=>$end,'nodes'=>[['id'=>'gid://shopify/Order/1','name'=>'#1001','createdAt'=>'2026-01-01T00:00:00Z',
@@ -67,26 +65,16 @@ try{
     $dashboard=(new \Omnigo\MarketplaceSalesSummary($db))->dashboard(4,[['name'=>'Shopify']],gmdate('Y-m'),new DateTimeImmutable('+1 hour'));
     $month=$dashboard['channels'][0]['periods']['month'];
     check($month['orders']===2 && $month['salesTurnoverCents']===175000 && $month['amountCents']===165000,'Paid sale counted once; test and cancelled receipts excluded from sales');
-    $links=$db->all("SELECT * FROM inventory_listings WHERE provider='Shopify'");
-    check(count($links)===1 && $links[0]['product_key']===$card && (int)$links[0]['source_quantity']===3
-        && json_decode($links[0]['evidence'],true)['offerPriceCents']===2581,'Variant quantity/price');
-    $checkpoint=DirectMarketplaceSyncAdapter::stateKey(4,'shopify','stock');
-    $state=json_decode($db->one('SELECT preference_value FROM application_preferences WHERE preference_key=?',[$checkpoint])['preference_value'],true,64,JSON_THROW_ON_ERROR);
-    $now=time();
-    $state['catalogPassStartedAt']=$now-2700;
-    $state['writeAccess']=true;
-    $db->run('UPDATE application_preferences SET preference_value=? WHERE preference_key=?',[json_encode($state,JSON_THROW_ON_ERROR),$checkpoint]);
-    $scope=\Omnigo\MarketplaceStockJob::directCatalog($db,4,'shopify',$now);
-    check($scope['state']==='verified'&&$scope['cutoffAt']===$state['catalogPassStartedAt'],
-        'Early pages remain eligible during a recent completed Shopify pass longer than thirty minutes.');
-    check(\Omnigo\MarketplaceStockJob::directCatalog($db,4,'shopify',$now+1801)['state']==='unverified',
-        'A wider page window does not extend the freshness of the completed Shopify pass.');
-    check(count($db->all('SELECT product_key FROM inventory_products'))===1,'Unexpected card');
-    check(count((new MarketplaceCatalogChanges($db))->feed(4,'Shopify')['open'])===2,'Missing quarantine');
-    $db->run("INSERT INTO application_preferences(preference_key,preference_value,version,updated) VALUES(?,?,1,?)",
-        [hash('sha256','shopify_card:4:manual'),json_encode(['target'=>$card,'cardSku'=>'AAA','sku'=>'Different','barcode'=>'']),time()]);
-    check(\Omnigo\ShopifyCardMatch::existing($db,4,'Different','',null,'manual')===$card,'Confirmed different SKU');
-    try{\Omnigo\ShopifyCardMatch::existing($db,4,'Changed','',null,'manual');throw new RuntimeException('Changed identity accepted');}
-    catch(\Omnigo\CatalogIdentityConflict){}
-    echo "Shopify: orders, pagination, replay, stock, price, review and pilot scope OK.\n";
+    check($db->all("SELECT * FROM inventory_listings WHERE provider='Shopify'")===[],'No link even when SKU and GTIN match');
+    check($db->all("SELECT 1 FROM jobs WHERE company_id=4 AND provider='Shopify Stok'")===[],'No Shopify inventory job scheduled');
+    check(!\Omnigo\CustomerSetupSelection::jobEnabled($db,4,'Shopify Stok'),'Legacy Shopify inventory jobs cannot run');
+    check(!MarketplaceStockJob::writeScope($db,4,'shopify')&&MarketplaceStockJob::connectionVersion($db,4,'shopify')===null,'Legacy send attempts are disabled');
+    check(MarketplaceStockJob::origin('pilot:shopify:historical-request')==='shopify','Historical requests still have a display label');
+    check((new InventorySource($db))->batch(4,0)===[],'Shopify orders never enter the shared stock ledger');
+    check($db->all('SELECT product_key FROM inventory_products')===[['product_key'=>$card]],'Existing stock card is preserved');
+    $db->run("INSERT INTO inventory_listings(company_id,provider,listing_key,remote_id,product_key,sku,evidence,source_quantity,observed_at)
+        VALUES(4,'Shopify','legacy','variant',?,'AAA','{}',3,?)",[$card,gmdate('c')]);
+    $snapshots=(new \Omnigo\InventorySourceStock($db))->forKeys(4,[$card]);
+    check(array_column($snapshots[$card],'provider')===['n11'],'A stored Shopify variant cannot contribute stock to an existing card');
+    echo "Shopify: order access, replay, accounting and shared stock isolation OK.\n";
 }finally{unlink($key);}

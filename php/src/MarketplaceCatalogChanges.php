@@ -61,6 +61,7 @@ final class MarketplaceCatalogChanges
 
     public function feed(int $company,string $provider): array
     {
+        if($provider==='Shopify')return ['open'=>[],'recent'=>[]];
         $recent = $this->db->all('SELECT after_value AS payload,created FROM audit WHERE company_id=? AND action=? ORDER BY id DESC LIMIT 30',[$company,'catalog_observed:'.$provider]);
         $providerColumn=$this->db->mysql()?"JSON_UNQUOTE(JSON_EXTRACT(payload,'$.provider'))":"JSON_EXTRACT(payload,'$.provider')";
         $open = $this->db->all("SELECT payload,created FROM inventory_change_events WHERE company_id=? AND state='catalog_review' AND $providerColumn=? ORDER BY created DESC",[$company,$provider]);

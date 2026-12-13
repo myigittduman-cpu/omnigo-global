@@ -22,9 +22,12 @@ final class ShopifyStockGateway implements MarketplaceStockGateway
     public function read(array $configuration,string $sku,int $deadline,?string $remoteId=null):array
     {
         $config=DirectMarketplaceConnections::validate('shopify',$configuration);
+        $locationId=$configuration['locationId']??null;
+        if(!is_string($locationId)||!preg_match('/^[1-9][0-9]{0,19}$/D',$locationId))
+            throw new \DomainException('Shopify stok konumu doğrulanamadı.');
         $sku=StockGatewayReceipt::code($sku);
         if(!preg_match('~^gid://shopify/ProductVariant/[1-9][0-9]*$~D',$remoteId??''))throw new \DomainException('Shopify varyantı doğrulanamadı.');
-        $location='gid://shopify/Location/'.$config['locationId'];
+        $location='gid://shopify/Location/'.$locationId;
         $data=$this->execute($config,$deadline,'query($id:ID!,$location:ID!){
             shop{currencyCode} currentAppInstallation{accessScopes{handle}}
             productVariant(id:$id){id sku price product{id status onlineStoreUrl}

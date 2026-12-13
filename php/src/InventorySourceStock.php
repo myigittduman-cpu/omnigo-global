@@ -11,7 +11,7 @@ final class InventorySourceStock
         if(!$keys)return [];
         $in=implode(',',array_fill(0,count($keys),'?'));$params=[$company,...$keys];$result=[];
         $jobs=[];foreach($this->db->all('SELECT provider,last_success,error FROM inventory_catalog_jobs WHERE company_id=?',[$company]) as $job)$jobs[InventoryCatalogPage::LABELS[$job['provider']]??$job['provider']]=$job;
-        $rows=$this->db->all("SELECT l.product_key,l.provider,l.listing_key,l.remote_id,l.sku,l.source_quantity,l.observed_at,l.evidence,p.title FROM inventory_listings l LEFT JOIN inventory_products p ON p.company_id=l.company_id AND p.product_key=l.product_key WHERE l.company_id=? AND l.remote_id NOT LIKE 'order-sku:%' AND l.product_key IN (".$in.')',$params);
+        $rows=$this->db->all("SELECT l.product_key,l.provider,l.listing_key,l.remote_id,l.sku,l.source_quantity,l.observed_at,l.evidence,p.title FROM inventory_listings l LEFT JOIN inventory_products p ON p.company_id=l.company_id AND p.product_key=l.product_key WHERE l.company_id=? AND l.provider<>'Shopify' AND l.remote_id NOT LIKE 'order-sku:%' AND l.product_key IN (".$in.')',$params);
         $cutoffs=[];
         if($includeCataloguePresence)foreach(array_unique(array_column($rows,'provider')) as $label){
             $code=array_search($label,InventoryCatalogPage::LABELS,true);

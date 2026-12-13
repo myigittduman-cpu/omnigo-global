@@ -55,7 +55,7 @@ function healthChart(items,checkedAt){
    const checked = item.reconciliation?.directCheck ? ['healthy','empty'].includes(item.reconciliation.state) : item.reconciliation?.state!=='issue';
    const healthy = Boolean(item.active) && status === 'ready' && (key !== 'orders' || checked);
    const scope = {orders:'Sipariş',questions:'Sorular',payouts:'Yaklaşan hakediş'};
-   const base = status ? (scope[key] ? scope[key]+' · ' : '')+(labels[status]||'Durum bilinmiyor') : 'Durum raporlanmıyor';
+   const base = status ? (scope[key] ? scope[key]+' · ' : '')+(status==='unused'?'Kullanılmıyor':labels[status]||'Durum bilinmiyor') : 'Durum raporlanmıyor';
    const reconciliation = key==='orders' && item.reconciliation ? ({healthy:'Mutabakat sağlandı',issue:'Mutabakat farkı var',empty:'Taranan dönemde sipariş yok',stale:'Mutabakat güncel değil',retry:'Mutabakat yeniden denenecek'}[item.reconciliation.state]||'Mutabakat bekleniyor') : '';
    const text = reconciliation ? base+' · '+reconciliation : base;
    let failed = item.active && (status === 'error' || status === 'missing_queue' || (key === 'orders' && item.reconciliation?.state === 'issue'));
@@ -276,6 +276,7 @@ function transferProgress(transfers={}){
   const stage=transfers?.[kind]??{status:'unknown'};
 
   const {status,pages,totalPages}=stage;
+  if(status==='unused')return '';
   const caption=states[status]??(Object.hasOwn(labels,status)?labels[status]:i18nT('Kontrol gerekli'));
   const percent=status==='ready'?100:Number.isSafeInteger(totalPages)&&totalPages>pages&&Number.isSafeInteger(pages)&&pages>0
    ?Math.max(1,Math.floor(pages/totalPages*100)):null;

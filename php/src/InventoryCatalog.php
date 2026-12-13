@@ -73,6 +73,7 @@ final class InventoryCatalog
     }
     private function writeListing(int $company,string $provider,array $listing,bool $onlyNew,bool $preserveProduct=false): ?string
     {
+        if($provider==='Shopify')throw new \InvalidArgumentException('Shopify ürünleri ortak stok kataloğuna eklenemez.');
         if(!in_array($provider,[...self::PROVIDERS,...array_values(DirectMarketplaceTransfers::LABELS)],true)||!is_string($listing['id']??null)||trim($listing['id'])===''||strlen($listing['id'])>180||trim($listing['title']??'')===''||mb_strlen($listing['title'])>500||strlen($listing['sku']??'')>180)throw new \InvalidArgumentException('Katalog kimliğini kontrol edin.');
         $quantity=$listing['quantity']??null;
         if($quantity!==null&&(!is_int($quantity)||$quantity<0||$quantity>100000000))throw new \InvalidArgumentException('Kaynak stok miktarı doğrulanamadı.');
@@ -105,10 +106,6 @@ final class InventoryCatalog
                 if($binding['sku']!==$sku||$binding['barcode']!==$barcode||$binding['target']!==$old['product_key'])
                     throw new CatalogIdentityConflict($provider.' ilanının doğrulanmış kart bilgileri değişti.');
                 $bound=$old['product_key'];
-            }
-            if($provider==='Shopify'){
-                $bound=ShopifyCardMatch::existing($this->db,$company,$sku,$sourceBarcode,$old['product_key']??null,$listing['id']);
-                $resolved=true;
             }
             if($bound!==null)$aligned=$bound;
             if($resolved&&$provider==='idefix'){

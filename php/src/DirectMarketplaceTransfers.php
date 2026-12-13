@@ -14,6 +14,11 @@ final class DirectMarketplaceTransfers
         return ['orders'=>self::LABELS[$provider],'stock'=>self::LABELS[$provider].' Stok'];
     }
 
+    public static function readsCatalog(string $provider): bool
+    {
+        return $provider !== 'shopify';
+    }
+
     public static function serviceJobs(string $provider):array
     {
         return match($provider){
@@ -104,13 +109,16 @@ final class DirectMarketplaceTransfers
         if($provider==='amazontr'&&empty($config['sellerId'])){
             return [409,'Amazon stok aktarımı için Satıcı Kimliği alanını kaydedin.'];
         }
-        if(!CustomerSetupSelection::hasLive($this->db,$company,'orders')||
-            !CustomerSetupSelection::hasLive($this->db,$company,'inventory')||
-            !(new InventorySettings($this->db))->marketplaceEnabled($company)){
+        $catalog=self::readsCatalog($provider);
+        if(!CustomerSetupSelection::hasLive($this->db,$company,'orders')){
+            return [409,'Mağazanın çalışma kapsamında sipariş aktarımı etkin olmalıdır.'];
+        }
+        if($catalog&&(!CustomerSetupSelection::hasLive($this->db,$company,'inventory')||
+            !(new InventorySettings($this->db))->marketplaceEnabled($company))){
             return [409,'Mağazanın çalışma kapsamında sipariş ve pazaryeri stok aktarımı etkin olmalıdır.'];
         }
         if(!RecentOrderSchema::available($this->db)||
-            !IntegrationImportSchema::tableAvailable($this->db,'inventory_catalog_jobs','company_id')){
+            ($catalog&&!IntegrationImportSchema::tableAvailable($this->db,'inventory_catalog_jobs','company_id'))){
             return [503,'Sipariş veya stok aktarım tablosu şu anda hazır değil.'];
         }
         return null;
@@ -119,8 +127,10 @@ final class DirectMarketplaceTransfers
     private function schedule(int $company,string $provider):array
     {
         $queue=new SyncQueue($this->db);
-        $insert=$this->db->mysql()?'INSERT IGNORE':'INSERT OR IGNORE';
-        $this->db->run("$insert INTO inventory_catalog_jobs(company_id,provider,next_run) VALUES(?,?,?)",[$company,$provider,PHP_INT_MAX]);
+        if(self::readsCatalog($provider)){
+            $insert=$this->db->mysql()?'INSERT IGNORE':'INSERT OR IGNORE';
+            $this->db->run("$insert INTO inventory_catalog_jobs(company_id,provider,next_run) VALUES(?,?,?)",[$company,$provider,PHP_INT_MAX]);
+        }
         foreach(self::allJobs($provider) as $type=>$job){
             if(!CustomerSetupSelection::jobEnabled($this->db,$company,$job))continue;
             $queue->enqueue($company,$job);
@@ -129,9 +139,9 @@ final class DirectMarketplaceTransfers
                 time(),$company,$job,
             ]);
         }
-        return ['message'=>self::serviceJobs($provider)
+        return ['message'=>!self::readsCatalog($provider)?'Shopify sipariş ve etkin servis okuma görevleri sıraya alındı.' : (self::serviceJobs($provider)
             ?'Sipariş, stok ve etkin servislerin okuma görevleri sıraya alındı.'
-            :'Sipariş ve stok okuma görevleri sıraya alındı.',
+            :'Sipariş ve stok okuma görevleri sıraya alındı.'),
             'transfer'=>$this->status($company,$provider)];
     }
 
@@ -147,6 +157,11 @@ final class DirectMarketplaceTransfers
     {
         $result=[];
         foreach(self::allJobs($provider) as $type=>$job){
+            if($type==='stock'&&!self::readsCatalog($provider)){
+                $result[$type]=['state'=>'unused','error'=>null,'lastSuccessAt'=>null,'attempts'=>0,
+                    'partial'=>false,'pages'=>0,'totalPages'=>null];
+                continue;
+            }
             $row=$this->db->one('SELECT state,next_run,attempts,error FROM jobs WHERE company_id=? AND provider=?',[$company,$job]);
             $snapshot=$this->db->one('SELECT preference_value FROM application_preferences WHERE preference_key=?',[DirectMarketplaceSyncAdapter::stateKey($company,$provider,$type)]);
             $progress=$row&&$snapshot?json_decode($snapshot['preference_value'],true,64,JSON_THROW_ON_ERROR):[];

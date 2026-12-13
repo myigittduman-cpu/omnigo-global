@@ -24,6 +24,7 @@ final class DirectMarketplaceSyncAdapter implements ScheduledReadAdapter
     public function syncReadOnly(int $companyId,int $deadline): void
     {
         $this->delay=900;
+        if($this->type==='stock'&&!DirectMarketplaceTransfers::readsCatalog($this->provider))return;
         $record=$this->store->read($companyId,$this->provider);
         $config=$record['fields']??[];
         if(!isset($config[DirectMarketplaceConnections::definition($this->provider)['fields'][0][0]])
@@ -95,7 +96,6 @@ final class DirectMarketplaceSyncAdapter implements ScheduledReadAdapter
             $state['catalogStartedAt']??=time();
             $catalog=$client->catalog($this->provider,$config,$page,$cursor,$deadline);
             $batch=DirectMarketplacePages::catalog($this->provider,$catalog,$page);
-            if($this->provider==='shopify')$state['writeAccess']=($catalog['writeAccess']??false)===true;
             $state['totalPages']=$batch['totalPages'];
             $next=$batch['next']?($batch['cursor']??($page+1)):null;
             if($next===null){
