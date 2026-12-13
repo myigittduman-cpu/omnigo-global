@@ -21,24 +21,26 @@ final class SyncQueue
         $sql = $this->db->mysql() ? 'INSERT IGNORE INTO jobs(company_id,provider,next_run) VALUES(?,?,?)' : 'INSERT OR IGNORE INTO jobs(company_id,provider,next_run) VALUES(?,?,?)';
         $this->db->run($sql,[$company,$provider,time()]);
     }
-    public function runOne(?int $now = null,?array $providers=null,?int $deadline=null,array $exclude=[]): bool
+    public function runOne(?int $now = null,?array $providers=null,?int $deadline=null,array $exclude=[],?int $company=null): bool
     {
         $now ??= time();
         if(!isset($this->adapters[PttavmQuestionClient::JOB]))$exclude[]=PttavmQuestionClient::JOB;
         if(!isset($this->adapters[KoctasQuestionAdapter::JOB]))$exclude[]=KoctasQuestionAdapter::JOB;
-        $job = $this->db->transaction(function() use($now,$providers,$exclude) {
+        $job = $this->db->transaction(function() use($now,$providers,$exclude,$company) {
+            $scope=$company===null?'':' AND company_id=?';
+            $scopeArgs=$company===null?[]:[$company];
             // Failed read jobs keep a slow recovery probe; disabled integrations remain disabled.
-            $this->db->run("UPDATE jobs SET state='pending' WHERE lease_token IS NULL AND next_run<=? AND (state='failed' OR (state='blocked' AND error='Pazaryeri yetkisi doğrulanamadı.'))",[$now]);
+            $this->db->run("UPDATE jobs SET state='pending' WHERE lease_token IS NULL AND next_run<=? AND (state='failed' OR (state='blocked' AND error='Pazaryeri yetkisi doğrulanamadı.'))".$scope,[$now,...$scopeArgs]);
             // Leases prevent overlapping cron runs; stale jobs receive a new fencing token.
-            $this->db->run("UPDATE jobs SET state='pending',lease_token=NULL,lease_until=NULL WHERE state='running' AND lease_until<?",[$now]);
+            $this->db->run("UPDATE jobs SET state='pending',lease_token=NULL,lease_until=NULL WHERE state='running' AND lease_until<?".$scope,[$now,...$scopeArgs]);
             if($providers===[])return null;
             $filter=" AND provider NOT LIKE '% Hakediş'".($providers===null?'':' AND provider IN ('.implode(',',array_fill(0,count($providers),'?')).')');
             if($exclude)$filter.=' AND provider NOT IN ('.implode(',',array_fill(0,count($exclude),'?')).')';
             $position=null;
             do{
                 $after=$position===null?'':' AND (next_run>? OR (next_run=? AND id>?))';
-                $job=$this->db->one("SELECT * FROM jobs WHERE state='pending' AND next_run<=?".$filter.$after
-                    ." ORDER BY next_run,id LIMIT 1".$this->db->lock(),[$now,...($providers??[]),...$exclude,...($position??[])]);
+                $job=$this->db->one("SELECT * FROM jobs WHERE state='pending' AND next_run<=?".$scope.$filter.$after
+                    ." ORDER BY next_run,id LIMIT 1".$this->db->lock(),[$now,...$scopeArgs,...($providers??[]),...$exclude,...($position??[])]);
                 if(!$job)return null;
                 $position=[$job['next_run'],$job['next_run'],$job['id']];
             }while(class_exists(CustomerSetupSelection::class)

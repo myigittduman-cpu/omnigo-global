@@ -307,5 +307,16 @@ try{
     $settings->changeVisibilityOrConnection(1,'mediamarkt',['action'=>'disconnect','version'=>2],$actor);
     ensure($transfer->status(1,'mediamarkt')['stock']['state']==='idle','Bağlantı kalkınca yalnız o pazaryerinin kuyruğu durmalı.');
     ensure(count($db->all('SELECT id FROM recent_orders WHERE company_id=1'))===3,'Bağlantı kalkınca önceki siparişler korunmalı.');
+    $readShop=new class implements \Omnigo\ReadOnlyAdapter{
+        public array $companies=[];
+        public function syncReadOnly(int $companyId,int $deadline):void{$this->companies[]=$companyId;}
+    };
+    $scopedQueue=new \Omnigo\SyncQueue($db,['n11'=>$readShop]);
+    foreach([1,2] as $id)$scopedQueue->enqueue($id,'n11');
+    $db->run("UPDATE jobs SET next_run=0,state='pending' WHERE provider='n11'");
+    ensure($scopedQueue->runOne(time(),['n11'],time()+5,company:2)&&$readShop->companies===[2],
+        'A stock reading slot reserved for one company does not pick another tenant even when its job is older.');
+    ensure((int)$db->one("SELECT next_run FROM jobs WHERE company_id=1 AND provider='n11'")['next_run']===0,
+        'A scoped worker leaves the other tenant queue untouched.');
     echo "Üç pazaryerinde sipariş, stok, sayfalama, test ortamı ve mağaza ayrımı geçti.\n";
 }finally{unlink($key);}

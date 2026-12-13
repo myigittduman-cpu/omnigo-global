@@ -25,7 +25,17 @@ try {
         try{
             $directStore=new \Omnigo\DirectMarketplaceStore($db);
             $directQueue=new \Omnigo\SyncQueue($db,\Omnigo\DirectMarketplaceTransfers::adapters($db,$directStore));
-            $directQueue->runOne(null,$directJobs,min($end,time()+14));
+            $directDeadline=min($end,time()+14);
+            $directQueue->runOne(null,$directJobs,$directDeadline);
+            $fiesta=(new \Omnigo\UpcomingPayoutStore($db))->fiesta();
+            if($fiesta!==null){
+                $stockJobs=array_map(static fn(string $provider):string=>\Omnigo\DirectMarketplaceTransfers::jobs($provider)['stock'],
+                    array_keys(\Omnigo\DirectMarketplaceTransfers::LABELS));
+                // Keep the existing budget and let Fiesta complete its catalogue passes between order reads.
+                for($page=0;$page<2&&time()+5<$directDeadline;$page++){
+                    if(!$directQueue->runOne(null,$stockJobs,$directDeadline,company:$fiesta))break;
+                }
+            }
         }catch(Throwable $error){error_log('Omnigo yeni pazaryeri aktarımı: '.get_class($error));}
     }
     if(is_file(dirname(__DIR__).'/storage/order-reconciliation.enabled')){
