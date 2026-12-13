@@ -60,7 +60,8 @@ final class InventoryCatalogClient
                 $selection=json_decode($bytes,true,16,JSON_THROW_ON_ERROR);
                 if(!is_array($selection))throw new SyncFailure(503);
                 $gateway=new IdefixStockGateway();
-                $all=($selection['source']??null)==='inventory';
+                $verifiedOnly=($selection['source']??null)==='verified-inventory';
+                $all=$verifiedOnly||($selection['source']??null)==='inventory';
                 $index=$all?$gateway->inventoryIndex($config,$deadline):[];
                 foreach($data['products'] as &$product){
                     $barcode=(string)($product['barcode']??'');
@@ -71,6 +72,13 @@ final class InventoryCatalogClient
                         $verifiedAlias=is_array($alias)&&$alias['poolSku']===$sku
                             &&$alias['inventorySku']===($stock['sku']??null)&&$alias['model']===($product['productMainId']??null);
                         $matched=$stock!==null&&($stock['sku']===$sku||$verifiedAlias);
+                        if($verifiedOnly){
+                            if($matched){
+                                $product['inventoryQuantity']=$stock['quantity'];
+                                if($stock['priceCents']!==null)$product['price']=$stock['priceCents']/100;
+                            }
+                            continue;
+                        }
                         $product['inventoryQuantity']=$matched?$stock['quantity']:null;
                         $product['price']=$matched&&$stock['priceCents']!==null?$stock['priceCents']/100:null;
                         continue;
