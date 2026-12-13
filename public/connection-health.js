@@ -1,4 +1,4 @@
-import {catalogNoticeList} from './catalog-notices.js';
+import {catalogNoticeButton} from './catalog-notices.js';
 import {loadingState} from './content-state.js';
 import {labelMap as localizedLabels} from './i18n.js';
 import {connectionMessage} from './status-label.js';
@@ -61,6 +61,11 @@ function healthChart(items,checkedAt){
    let failed = item.active && (status === 'error' || status === 'missing_queue' || (key === 'orders' && item.reconciliation?.state === 'issue'));
    let symbol = healthy ? '✓' : failed ? '✕' : (status === 'ready' ? reconciliation || 'Henüz doğrulanmadı' : labels[status] || (item.direct?'Kullanılmıyor':'Henüz doğrulanmadı'));
    let hint = key==='orders' && item.message ? text+' · '+item.message : item.services?.[key]?.message || text;
+   if(key==='orders'&&status==='ready'&&item.reconciliation?.sourceAction==='missingPhone'){
+    failed=false;
+    symbol=i18nT('Teslimat telefonu bekleniyor');
+    hint=i18nT('Sipariş okundu. Teslimat telefonu pazaryerinden yeniden kontrol ediliyor. Telefon geldiğinde eksik sevkiyat satırı otomatik oluşturulur.');
+   }
    if(key === 'updates'){
     const enabled=item.updatesEnabled!==false;
     failed=enabled && item.updateResult==='error';
@@ -278,7 +283,7 @@ function transferProgress(transfers={}){
 }
 function reconciliationStatus(value){
  if(!value)return '';
- const status=i18nT(({healthy:'Kayıtlar eşleşiyor',issue:'Fark bulundu',empty:'Taranan dönemde sipariş yok',
+ const status=value.sourceAction==='missingPhone'?i18nT('Teslimat telefonu bekleniyor'):i18nT(({healthy:'Kayıtlar eşleşiyor',issue:'Fark bulundu',empty:'Taranan dönemde sipariş yok',
   retry:'Mutabakat yeniden denenecek',stale:'Mutabakat güncel değil'})[value.state]||'Tamamlanmış kontrol bekleniyor');
  const heading=i18nHtml`<strong>Sipariş mutabakatı</strong><small>${status}</small>`;
  const checked=value.directCheck&&Number.isSafeInteger(value.orderCount)&&value.checkedAt
@@ -307,7 +312,7 @@ export function healthResult(report,search='',{admin=Boolean(report.commerce),se
    <div><dt>Son başarılı sipariş kontrolü</dt><dd>${timestamp(i.lastSuccessAt)}</dd></div>
    <div><dt>Veri başlangıcı</dt><dd>${timestamp(i.coverageFrom)}</dd></div></dl>
    ${serviceList(i.services)}${reconciliationStatus(i.reconciliation)}
-   <div class="health-catalog-notices">${catalogNoticeList(i.catalogChanges)}</div></div>${healthActionButtons(i)}
+   <div class="health-catalog-notices">${catalogNoticeButton(i.catalogChanges,i.channel)}</div></div>${healthActionButtons(i)}
   </article>`).join('');
  const note=i18nHtml`<p class="report-note">${esc(report.company.name)} · Son kontrol ${timestamp(report.checkedAt)}</p>`;
  if(!admin)return `${note}${summary}<div class="health-grid health-marketplace-grid">${cards}</div>`;

@@ -24,7 +24,7 @@ final class ReconciliationDownstream
             $date=strtotime($expected['orderedAt']);
             if(!in_array($expected['city'],CustomerCities::read($this->db,$company,true),true)||$date<$since||$date>time()+300||$expected['cancelled'])continue;
             $rows=$entries[$key]??[];$context=['area'=>'shipments','reference'=>$expected['reference']];
-            if(!$rows){$issue('missing',$context);continue;}
+            if(!$rows){$issue('missing',[...$context,'sourceKey'=>$key]);continue;}
             if(count($rows)>1)$issue('duplicate',[...$context,'count'=>count($rows)]);
             foreach($rows as $row){
                 if($row['removed_at']!==null||strtotime($row['updated'])>strtotime($reference['capturedAt']))continue;

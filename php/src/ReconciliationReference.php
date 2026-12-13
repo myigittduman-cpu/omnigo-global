@@ -18,7 +18,7 @@ final class ReconciliationReference
             foreach($delivery['shipmentItems']??[] as $item){
                 $value=$item['payload'];$cancel=$value['marketplaceCancellation']??[];
                 $key=self::key($delivery['provider'].':'.$item['key']);
-                $draft['shipments'][$key]=['reference'=>(string)$delivery['orderNumber'],'city'=>$value['province'],
+                $draft['shipments'][$key]=['reference'=>(string)$delivery['orderNumber'],'deliveryReference'=>$id,'city'=>$value['province'],
                     'orderedAt'=>$value['orderedAt'],'invoiceCents'=>(int)$value['invoiceCents'],'quantity'=>(int)$value['quantity'],
                     'cancelled'=>!empty($cancel['cancelledQuantity'])&&empty($cancel['partial'])];
                 if($delivery['provider']==='Pazarama'){

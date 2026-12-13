@@ -45,6 +45,7 @@ final class HepsiburadaOrderAdapter implements FixedCadenceReadAdapter
             if($retry['nextAttemptAt']<=time()){$state['pendingOrders'][$retry['externalId']]=true;$retries++;}
         }
         HepsiburadaPackageShipping::schedule($this->db,$companyId,$state);
+        $this->scheduleMissingShipmentChecks($state);
         $attempts=0;
         foreach(array_keys($state['pendingOrders']??[]) as $number){
             if($attempts>=20||time()>=$deadline-8)break;
@@ -78,5 +79,25 @@ final class HepsiburadaOrderAdapter implements FixedCadenceReadAdapter
         }
         IntegrationImportEvidence::completed($state,$config,$complete);
         (new HepsiburadaOrderStore($this->db,$this->vault,$this->deliveries))->commit($companyId,$config,$before,$state,$orders);
+    }
+
+    private function scheduleMissingShipmentChecks(array &$state):void
+    {
+        $need=[];
+        foreach($state['reconciliationCheck']['items']??[] as $item){
+            $order=(string)($item['reference']??'');
+            if(($item['type']??null)==='missing'&&($item['area']??null)==='shipments'&&preg_match('/^\d{1,30}$/D',$order))
+                $need[$order]=true;
+        }
+        $last=array_intersect_key($state['shipmentRecheckAt']??[],$need);
+        $queued=0;$now=time();
+        foreach($need as $order=>$_){
+            if($queued>=2||count($state['pendingOrders']??[])>=20)break;
+            if(isset($state['pendingOrders'][$order])||$now-($last[$order]??0)<300)continue;
+            $state['pendingOrders'][$order]=true;
+            $last[$order]=$now;
+            $queued++;
+        }
+        $state['shipmentRecheckAt']=$last;
     }
 }

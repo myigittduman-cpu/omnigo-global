@@ -11,6 +11,7 @@ import {canLeaveDialogDrafts} from './dialog-drafts.js';
 import {managementCompanySelector,bindManagementCompany} from './customer-management-selector.js';
 
 import {marketplaceSettingsView} from './customer-marketplace-view.js';
+import {openCatalogNotices} from './catalog-notices.js';
 import {ensureMarketplaceAccess,finishAccessCover} from './marketplace-access.js';
 
 export {marketplaceSettingsView};
@@ -60,6 +61,8 @@ export async function customerMarketplaces(state,onSave,companyId=null,screen=nu
     const apiButton=card.querySelector('[data-marketplace-api]');
     const visibility=card.querySelector('[data-marketplace-visibility]');
     const mayOpen=async()=>!busy&&await canLeaveDialogDrafts()&&current()&&card.isConnected;
+    const notices=card.querySelector('[data-catalog-notice]');
+    if(notices)notices.onclick=async()=>{if(await mayOpen())openCatalogNotices(notices,dialog);};
     const update=updated=>{
      Object.assign(item,updated);
      addButton.disabled=item.selected;

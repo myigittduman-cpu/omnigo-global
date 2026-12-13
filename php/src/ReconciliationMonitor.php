@@ -2,7 +2,7 @@
 declare(strict_types=1);
 namespace Omnigo;
 
-/** Local background audit; never contacts a marketplace or edits an order. */
+/** Local audit with idempotent repair of provable downstream omissions. */
 final class ReconciliationMonitor
 {
     public function __construct(private Database $db,private DeliveryCipher $cipher){}
@@ -39,8 +39,12 @@ final class ReconciliationMonitor
             if(!$channelActive||!MarketplaceVisibility::visible(ReconciliationReference::PROVIDERS[$provider]))return null;
             $previous=$state['reconciliationCheck']??[];
             if($persist&&$now-strtotime($previous['checkedAt']??'1970-01-01')<45)return null;
-            $result=(new ReconciliationCompare($this->db,$this->cipher))->inspect($company,$provider,$ref);$result['checkedAt']=gmdate('c',$now);
+            $compare=new ReconciliationCompare($this->db,$this->cipher);
+            $result=$compare->inspect($company,$provider,$ref);$result['checkedAt']=gmdate('c',$now);
             if(!$persist)return $result;
+            if(($result['counts']['missing']??0)>0&&(new ReconciliationShipmentRecovery($this->db,$this->cipher))->run($company,$provider,$ref,$result['items'])>0){
+                $result=$compare->inspect($company,$provider,$ref);$result['checkedAt']=gmdate('c',$now);
+            }
             $changed=$result['fingerprint']!==($previous['fingerprint']??null);
             $recovered=$result['total']===0&&($previous['total']??0)>0;
             if(($result['total']>0&&$changed)||$recovered){

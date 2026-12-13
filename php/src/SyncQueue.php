@@ -85,7 +85,7 @@ final class SyncQueue
             // Operational orders keep probing after an outage; explicit provider Retry-After wins.
             if($transient&&$status!==429&&$adapter instanceof FixedCadenceReadAdapter)$backoff=60;
             if($transient&&$status!==429&&$adapter instanceof TransientRetryReadAdapter)$backoff=max(60,min(300,$adapter->transientRetryDelay()));
-            if (in_array($job['provider'],Repository::CHANNELS,true) && $status!==429) {
+            if ($status!==429 && ($transient || in_array($job['provider'],Repository::CHANNELS,true))) {
                 // Give a failed order read the next worker turn, then preserve provider recovery limits.
                 if ((int)$job['attempts']===1) $backoff=1;
                 elseif ($blocked) $backoff=60;

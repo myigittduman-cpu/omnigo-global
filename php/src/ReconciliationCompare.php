@@ -53,7 +53,7 @@ final class ReconciliationCompare
         }
         (new ReconciliationDownstream($this->db,$this->cipher))->compare($company,$provider,$reference,fn($type,$detail)=>$this->add($type,$detail));
         usort($this->issues,static fn($a,$b)=>strcmp(json_encode(array_diff_key($a,['recordId'=>true])),json_encode(array_diff_key($b,['recordId'=>true]))));
-        $identity=array_map(static fn($issue)=>array_diff_key($issue,['recordId'=>true]),$this->issues);
+        $identity=array_map(static fn($issue)=>array_diff_key($issue,['recordId'=>true,'sourceKey'=>true]),$this->issues);
         $counts=array_fill_keys(['missing','duplicate','amount','unexpected','period','status'],0);foreach($this->issues as $issue)$counts[$issue['type']]++;
         return ['state'=>$this->issues?'issue':'healthy','checkedAt'=>gmdate('c'),'sourceAsOf'=>$reference['asOf'],'orderCount'=>count($reference['orders']),
             'counts'=>$counts,'total'=>count($this->issues),'fingerprint'=>hash('sha256',json_encode($identity,JSON_THROW_ON_ERROR)),

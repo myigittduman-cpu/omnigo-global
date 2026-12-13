@@ -17,6 +17,23 @@ final class HepsiburadaOrderMapper
     {
         return implode(', ',array_unique(array_filter(array_map(fn($key)=>self::text($address[$key]??''),['address','district','town','city','postalCode']))));
     }
+    private static function deliveryPhone(array $lineAddress,mixed $orderAddress):string
+    {
+        $addresses=[$lineAddress];
+        if(is_array($orderAddress)&&self::address($lineAddress)!==''
+            &&self::address($lineAddress)===self::address($orderAddress)
+            &&self::text($lineAddress['name']??'',240)!==''
+            &&self::text($lineAddress['name']??'',240)===self::text($orderAddress['name']??'',240)){
+            $addresses[]=$orderAddress;
+        }
+        foreach($addresses as $address){
+            foreach(['phoneNumber','alternatePhoneNumber'] as $field){
+                $phone=self::text($address[$field]??'',60);
+                if(preg_match('/^[+\d().\s-]+$/D',$phone)&&preg_match('/^\d{10,15}$/D',preg_replace('/\D/','',$phone)))return $phone;
+            }
+        }
+        return '';
+    }
     public static function map(array $raw,string $merchant,string $expectedNumber,array $packageStates=[],?HepsiburadaShippingLabelCache $labels=null):array
     {
         if((string)($raw['orderNumber']??'')!==$expectedNumber||!preg_match('/^[0-9]{1,30}$/D',$expectedNumber))throw new SyncFailure(422);
@@ -50,7 +67,7 @@ final class HepsiburadaOrderMapper
             $cancellation=['quantity'=>$quantity,'cancelledQuantity'=>$cancelled,'partial'=>false];
             $active=in_array($state,['pending','shipped'],true)&&empty($line['isMicroExport'])&&($address['countryCode']??'TR')==='TR';
             $delivery=['provider'=>'Hepsiburada','externalId'=>$expectedNumber.':'.$id,'orderNumber'=>$expectedNumber,'createdAt'=>$created,
-                'buyerName'=>self::text($line['customerName']??$raw['customer']['name']??'',240),'phone'=>self::text($address['phoneNumber']??'',60)?:self::text($address['alternatePhoneNumber']??'',60),
+                'buyerName'=>self::text($line['customerName']??$raw['customer']['name']??'',240),'phone'=>self::deliveryPhone($address,$raw['deliveryAddress']??null),
                 'address'=>self::address($address),'city'=>DeliveryMapper::city($address['city']??''),'district'=>self::text($address['town']??$address['district']??'',100),
                 'status'=>$label,'deliveryStatus'=>$label,'active'=>$active,'products'=>$active?[array_intersect_key($product,array_flip(['title','sku','quantity']))]:[],
                 'operationalExcluded'=>!empty($line['isMicroExport'])||($address['countryCode']??'TR')!=='TR',

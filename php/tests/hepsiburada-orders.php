@@ -19,6 +19,11 @@ foreach([
     'Yalnız doğrulanabilen satıcı alanı kullanılır ve baştaki sıfırlar korunur');
 }
 check($mapped['deliveries'][0]['details']['province']==='Ankara','Kaynak teslimat ili korunur');
+$noPhone=[...$line,'shippingAddress'=>[...$address,'phoneNumber'=>'05******00']];
+$sameAddress=HepsiburadaOrderMapper::map([...$raw,'items'=>[$noPhone],'deliveryAddress'=>$address],$merchant,$number)['deliveries'][0];
+check($sameAddress['phone']===$address['phoneNumber'],'Aynı alıcı ve adresin sipariş düzeyindeki telefonu okunur');
+$otherAddress=HepsiburadaOrderMapper::map([...$raw,'items'=>[$noPhone],'deliveryAddress'=>[...$address,'name'=>'Farklı alıcı']],$merchant,$number)['deliveries'][0];
+check($otherAddress['phone']===''&&in_array('Teslimat telefonu eksik',$otherAddress['issues'],true),'Telefon maskesi veya farklı alıcının numarası kullanılmaz');
 $outside=HepsiburadaOrderMapper::map([...$raw,'items'=>[[...$line,'shippingAddress'=>[...$address,'city'=>'İstanbul']]]],$merchant,$number)['deliveries'][0];
 check($outside['city']==='İstanbul'&&$outside['details']['province']==='İstanbul','Hepsiburada bilinen ili korur; müşteri teslimat kapsamı ayrı uygulanır');
 check(\Omnigo\HepsiburadaMoney::cents('499.995')===50000&&\Omnigo\HepsiburadaMoney::cents('12.344999')===1234,'Kuruş altı toplam bir kez yuvarlanır');

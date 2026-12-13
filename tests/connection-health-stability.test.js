@@ -10,6 +10,19 @@ test('sağlıklı aktarım kartları geçici çalışma metni yerine son kesin s
  assert.doesNotMatch(php,/status==='ready'\)\$message='Sipariş aktarımı çalışıyor/);
 });
 
+test('telefon bekleyen sevkiyat, başarılı aktarımı kırmızı hataya veya başarıya dönüştürmez',()=>{
+ const report={company:{id:4,name:'Fiesta Ankastre'},checkedAt:'2026-12-13T13:02:00Z',
+  items:[{companyId:4,channel:'Hepsiburada',active:true,status:'ready',reconciliation:{state:'issue',sourceAction:'missingPhone'}}]};
+ const cell=html=>html.match(/data-health-matrix-cell="Hepsiburada:orders"[\s\S]*?<\/button>/)?.[0];
+ for(const admin of [false,true]){
+  const result=cell(healthResult(report,'',{admin}));
+  assert.match(result,/health-neutral">Teslimat telefonu bekleniyor/);
+  assert.match(result,/Teslimat telefonu pazaryerinden yeniden kontrol ediliyor/);
+ }
+ report.items[0].status='error';
+ assert.match(cell(healthResult(report)),/needs-check">✕/);
+});
+
 const orderCell=item=>healthResult({company:{id:1,name:'Örnek mağaza'},checkedAt:'2026-11-22T00:00:00Z',items:[{companyId:1,channel:'n11',storeName:'Örnek',active:true,status:'ready',...item}]}).match(/<tbody>[\s\S]*?<td>([\s\S]*?)<\/td>/)?.[1];
 
 test('stok ve fiyat özeti doğrulanmamış gönderim ile satışa kapalı ilanı ayırır',()=>{

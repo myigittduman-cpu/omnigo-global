@@ -29,6 +29,7 @@ import {reviewUpcomingPayout} from './upcoming-payout-review.js';
 import {openUpcomingPeriodPicker,upcomingPayments} from './upcoming-payments.js';
 import {healthShell,healthResult,selectHealthSection,selectHealthMatrixCell} from './connection-health.js';
 import {bindHealthActions} from './connection-health-actions.js';
+import {openCatalogNotices} from './catalog-notices.js';
 import {recordForm} from './forms.js';
 import {openPaymentDay} from './payment-day-dialog.js';
 import {paymentReceiptForm} from './payment-receipt-form.js';
@@ -252,6 +253,8 @@ export function bindReporting(app,state,{navigate}={}){
   return commerce;
  }});
  const handleAction=async event=>{
+  const catalogNotices=event.target.closest('[data-catalog-notice]');
+  if(catalogNotices&&view==='connections'&&valid()){openCatalogNotices(catalogNotices);return;}
   const healthCell=event.target.closest('[data-health-matrix-cell]');
   if(healthCell&&view==='connections'&&valid()){
    selectHealthMatrixCell(root,healthCell.dataset.healthMatrixCell,{reveal:true});

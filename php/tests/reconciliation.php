@@ -57,6 +57,27 @@ $payload['source']['locked']=[];$db->run('UPDATE shipment_entries SET payload=? 
 $db->run('UPDATE shipment_entries SET removed_at=? WHERE id=?',[gmdate('c'),$shipment]);check($compare->inspect(1,'n11',$ref)['total']===0,'Bilinçli kaldırılmış satır korunur');
 foreach(['city'=>'İzmir','orderedAt'=>gmdate('c',$now-7200),'cancelled'=>true] as $field=>$value){$skip=$ref;$skip['shipments'][ReconciliationReference::key('n11:line-A')][$field]=$value;$db->run('DELETE FROM shipment_entries WHERE id=?',[$shipment]);check($compare->inspect(1,'n11',$skip)['total']===0,'Sevkiyat kapsamı korunur: '.$field);}
 $ref['deliveries'][ReconciliationReference::key($delivery['externalId'])]['active']=false;$ref['shipments']=[];$db->run('DELETE FROM delivery_orders');check($compare->inspect(1,'n11',$ref)['total']===0,'İptal edilen paket evrakta aranmaz');
+$recoveryExternal='TEST-A:recovery';
+$recoveryLine=['lineId'=>'repair-line','title'=>'Örnek ürün','quantity'=>1,'amountCents'=>10000,'shippingState'=>'pending'];
+$recoverable=Omnigo\DeliveryMapper::finish(['provider'=>'n11','externalId'=>$recoveryExternal,'orderNumber'=>'TEST-A',
+    'active'=>true,'createdAt'=>$date,'city'=>'Ankara','buyerName'=>'Örnek alıcı','phone'=>'5550000101',
+    'address'=>'Örnek teslimat adresi','district'=>'Çankaya','status'=>'Sevkiyat bekliyor','products'=>[$recoveryLine],
+    'details'=>['recipientName'=>'Örnek alıcı','products'=>[$recoveryLine]]]);
+$recoveryIdentity=hash('sha256',json_encode(['TEST-A','repair-line'],JSON_THROW_ON_ERROR));
+$recoveryKey=ReconciliationReference::key('n11:'.$recoveryIdentity);
+$recoveryState=[];ReconciliationReference::page($recoveryState,[[...$recoverable,'shipmentItems'=>[['key'=>$recoveryIdentity,'payload'=>$item['payload']]]]],true);
+ReconciliationReference::complete($recoveryState,$orders,$date,gmdate('c'));
+$recoveryRef=$recoveryState['reconciliationReference'];
+$db->run('INSERT INTO delivery_orders(company_id,provider,external_id,city,active,payload,source_hash,updated) VALUES(?,?,?,?,?,?,?,?)',
+    [1,'n11',$recoveryExternal,'Ankara',1,$cipher->seal(1,'order:n11:'.$recoveryExternal,$recoverable),'hash',gmdate('c',$now-5)]);
+$recover=new Omnigo\ReconciliationShipmentRecovery($db,$cipher);
+$recoveryIssues=$compare->inspect(1,'n11',$recoveryRef)['items'];
+$wrong=$recoveryRef;$wrong['shipments'][$recoveryKey]['invoiceCents']=9999;
+check($db->transaction(fn()=>$recover->run(1,'n11',$wrong,$recoveryIssues))===0,'Tutar farklıysa otomatik onarım yapılmaz');
+check($db->transaction(fn()=>$recover->run(1,'n11',$recoveryRef,$recoveryIssues))===1,'Doğrulanabilir eksik sevkiyat onarılır');
+check($db->transaction(fn()=>$recover->run(1,'n11',$recoveryRef,$recoveryIssues))===0&&$compare->inspect(1,'n11',$recoveryRef)['total']===0,
+    'Otomatik onarım tekrarda çift kayıt oluşturmaz');
+$db->run('DELETE FROM delivery_orders WHERE company_id=1 AND external_id=?',[$recoveryExternal]);
 $orderNumber='123456789';$external=$orderNumber.':hb-line';
 $lineKey=hash('sha256',json_encode([$orderNumber,'hb-line'],JSON_THROW_ON_ERROR));
 $shipKey=ReconciliationReference::key('Hepsiburada:'.$lineKey);

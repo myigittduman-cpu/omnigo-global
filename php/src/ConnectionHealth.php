@@ -62,7 +62,7 @@ final class ConnectionHealth
         return $result;
     }
 
-    private function fiestaWriteAvailability(int $company,array $item,array $koctasSource):?string
+    private function catalogWriteAvailability(int $company,array $item,array $koctasSource):?string
     {
         if(!$item['active']||!$item['updatesEnabled']||!in_array($item['updateResult'],[null,'price_only','price_closed'],true)
             ||!empty($item['writeApprovalPending']))return null;
@@ -200,7 +200,13 @@ final class ConnectionHealth
                 $reconciliation=ReconciliationPresentation::summary($s);
                 if($active&&$key==='hepsiburada'&&($reconciliation['counts']['missing']??0)>0){
                     $cipher=$this->cipher??new DeliveryCipher(dirname(__DIR__).'/storage/backup.key');
-                    $reconciliation['shipmentDetails']=(new ReconciliationShipmentDetails($this->db,$cipher))->read($id,$s);
+                    $shipments=(new ReconciliationShipmentDetails($this->db,$cipher))->read($id,$s);
+                    $reconciliation['shipmentDetails']=$shipments;
+                    $phoneBlocked=0;
+                    foreach($shipments as $shipment)if($shipment['reasons']===['missingPhone'])$phoneBlocked+=$shipment['count'];
+                    if($phoneBlocked>0&&$phoneBlocked===$reconciliation['total']){
+                        $reconciliation['sourceAction']='missingPhone';
+                    }
                 }
                 $items[]=['companyId'=>$id,'companyName'=>$company['name'],'channel'=>$market['name'],'storeName'=>$market['storeName']??'','active'=>$active,'status'=>$status,'message'=>$message,'lastSuccessAt'=>$last,'coverageFrom'=>in_array($key,['koctas','n11','pazarama','idefix','hepsiburada','pttavm','trendyol'],true)?($s['startDate']??null):null,'nextRunAt'=>($j['state']??null)==='pending'?gmdate(DATE_ATOM,(int)$j['next_run']):null,'queueState'=>$j['state']??null,'attempts'=>(int)($j['attempts']??0),'salesPublished'=>$salesPublished,'reconciliation'=>$reconciliation,
                     'catalogEmpty'=>$key==='koctas' && ($catalog['state']??null)==='complete' && (int)$catalog['items_done']===0,
@@ -212,10 +218,9 @@ final class ConnectionHealth
             }
             array_push($items,...(new DirectMarketplaceHealth($this->db))->cards($id,$company['name'],$updatesEnabled,$latestUpdates,$operations));
         }
-        if($selectedCompany!==null&&(new UpcomingPayoutStore($this->db))->fiesta()===$selectedCompany
-            &&IntegrationImportSchema::tableAvailable($this->db,'inventory_listings','observed_at')){
+        if($selectedCompany!==null&&IntegrationImportSchema::tableAvailable($this->db,'inventory_listings','observed_at')){
             $koctas=(new IntegrationImportCatalogSummary($this->db))->sources($selectedCompany,['koctas'],time())['koctas']??[];
-            foreach($items as &$item)$item['writeAvailability']=$this->fiestaWriteAvailability($selectedCompany,$item,$koctas);
+            foreach($items as &$item)$item['writeAvailability']=$this->catalogWriteAvailability($selectedCompany,$item,$koctas);
             unset($item);
         }
         if ($selectedCompany!==null && IntegrationImportSchema::tableAvailable($this->db,'inventory_change_events','event_key')) {
