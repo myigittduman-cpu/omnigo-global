@@ -12,6 +12,20 @@ test('sağlıklı aktarım kartları geçici çalışma metni yerine son kesin s
 
 const orderCell=item=>healthResult({company:{id:1,name:'Örnek mağaza'},checkedAt:'2026-11-22T00:00:00Z',items:[{companyId:1,channel:'n11',storeName:'Örnek',active:true,status:'ready',...item}]}).match(/<tbody>[\s\S]*?<td>([\s\S]*?)<\/td>/)?.[1];
 
+test('stok ve fiyat özeti doğrulanmamış gönderim ile satışa kapalı ilanı ayırır',()=>{
+ const row=(channel,fields,admin)=>healthResult({
+  company:{id:1,name:'Fiesta Ankastre'},checkedAt:'2026-12-13T12:30:00Z',
+  items:[{companyId:1,companyName:'Fiesta Ankastre',channel,active:true,status:'ready',updatesEnabled:true,updateOperations:{},...fields}],
+ },'',{admin}).match(/data-health-matrix-cell="[^"]+:updates"[\s\S]*?<\/button>/)?.[0];
+ for(const admin of [false,true]){
+  assert.match(row('Amazon Türkiye',{updateResult:'price_closed',updateOperations:{stock:'succeeded',price:'closed'}},admin),/health-neutral">İlan satışa kapalı/);
+  assert.match(row('Koçtaş',{writeAvailability:'zero_stock'},admin),/health-neutral">Stok 0 · Fiyat testi bekliyor/);
+  assert.match(row('Teknosa',{writeAvailability:'no_listing'},admin),/health-neutral">Güncellenecek ilan yok/);
+  assert.match(row('Shopify',{writeAvailability:'catalog_running'},admin),/health-neutral">Katalog aktarılıyor/);
+  assert.match(row('n11',{updateResult:'ready',updateOperations:{stock:'succeeded',price:'succeeded'}},admin),/health-result is-healthy">✓/);
+ }
+});
+
 test('Fiesta API erişim uyarısı yalnızca seçili kanallardaki hata hücrelerini değiştirir',()=>{
  const row=(channel,companyName='FIESTA ANKASTRE',error='Ürün sorgusu yanıtı: 401')=>healthResult({
   company:{id:1,name:companyName},checkedAt:'2026-12-08T00:00:00Z',items:[{

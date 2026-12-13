@@ -7,20 +7,22 @@ $db=new Database(['dsn'=>'sqlite::memory:']);$db->pdo->exec(file_get_contents(__
 $repository=new Repository($db);$one=$repository->createCompany('Birinci müşteri');$two=$repository->createCompany('İkinci müşteri');
 $health=new ConnectionHealth($db);
 $now=time();
-$db->run('CREATE TABLE marketplace_price_jobs(company_id INTEGER,provider TEXT,created INTEGER,state TEXT,receipt TEXT)');
+$db->run('CREATE TABLE marketplace_price_jobs(company_id INTEGER,provider TEXT,created INTEGER,state TEXT,receipt TEXT,message TEXT)');
 $db->run('CREATE TABLE marketplace_stock_requests(company_id INTEGER,request_id TEXT,created TEXT,state TEXT,receipt_id TEXT)');
 $read=new ReflectionMethod(ConnectionHealth::class,'latestUpdates');
 foreach([['pending',null,null],['succeeded',null,null],['succeeded','price-1','price_only'],['running',null,'price_only'],['failed',null,'error'],['queued',null,'updating']] as [$state,$receipt,$expected]){
-    $db->run('INSERT INTO marketplace_price_jobs VALUES(?,?,?,?,?)',[$one,'n11',++$now,$state,$receipt]);
+    $db->run('INSERT INTO marketplace_price_jobs VALUES(?,?,?,?,?,NULL)',[$one,'n11',++$now,$state,$receipt]);
     check(($read->invoke($health,$one)['n11']??null)===$expected,'Kuyrukta son kesin fiyat sonucu: '.$state);
 }
 $db->run('INSERT INTO marketplace_stock_requests VALUES(?,?,?,?,?)',[$one,'pilot:n11:fixture',gmdate('c',++$now),'succeeded','stock-1']);
 check($read->invoke($health,$one)['n11']==='updating','Yeni fiyat gönderimi tamamlanana kadar güncelleme sürer');
-$db->run('INSERT INTO marketplace_price_jobs VALUES(?,?,?,?,?)',[$one,'n11',++$now,'succeeded','price-2']);
+$db->run('INSERT INTO marketplace_price_jobs VALUES(?,?,?,?,?,NULL)',[$one,'n11',++$now,'succeeded','price-2']);
 check($read->invoke($health,$one)['n11']==='ready','Her iki gönderimin de doğrulanması gerekir');
 $db->run('INSERT INTO marketplace_stock_requests VALUES(?,?,?,?,?)',[$one,'pilot:n11:second',gmdate('c',++$now),'uncertain','stock-2']);
 check($read->invoke($health,$one)['n11']==='error','Sonucu belirsiz stok gönderimi yeşil görünmez');
 check($read->invoke($health,$two)===[],'Kuyruk sonucu müşteri bazında ayrılır');
+$db->run('INSERT INTO marketplace_price_jobs VALUES(?,?,?,?,?,?)',[$one,'amazontr',++$now,'failed','price-3',\Omnigo\MarketplacePriceWorker::AMAZON_CLOSED]);
+check($read->invoke($health,$one)['amazontr']==='price_closed','Satışa kapalı Amazon ilanı doğrulanmış fiyat göstermez');
 
 \Omnigo\FinanceSchema::install($db);
 $vizyona=$repository->createCompany('VİZYONA');

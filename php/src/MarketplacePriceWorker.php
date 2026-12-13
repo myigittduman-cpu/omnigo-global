@@ -5,6 +5,8 @@ namespace Omnigo;
 /** Runs inside the existing single-worker lock. Mark as checking before any external write. */
 final class MarketplacePriceWorker
 {
+    public const AMAZON_CLOSED='Amazon ilanı satışa kapalı. Fiyat yayında doğrulanamadı.';
+
     public function __construct(private Database $db,private MarketplaceStockPilot $pilot,private \Closure $configuration,private ?\Closure $gateways=null){}
     public function tick(int $deadline):bool
     {
@@ -38,6 +40,12 @@ final class MarketplacePriceWorker
             $readStarted=time();
             $listing=$status==='pending'?null:MarketplaceStockJob::read($gateway,$config,$j['sku'],$j['remote_id'],$deadline);
             $matches=$listing!==null&&($j['provider']==='hepsiburada'?HepsiburadaStockIdentity::matchesRead($j,$listing):in_array($j['remote_id'],$listing['remoteIds'],true));
+            if($j['provider']==='amazontr'&&$checking&&$receipt!==null&&$matches&&$listing['merchantSku']===$j['sku']
+                &&$listing['saleActive']===false&&$listing['quantity']===0&&time()-(int)$j['created']>=3600){
+                $this->db->run("UPDATE marketplace_price_jobs SET state='failed',attempts=?,message=? WHERE company_id=? AND request_id=? AND listing_key=?",
+                    [$attempt,self::AMAZON_CLOSED,$c,$j['request_id'],$j['listing_key']]);
+                return true;
+            }
             if($listing!==null&&(!$matches||$listing['merchantSku']!==$j['sku']||($listing['saleActive']!==true&&!($j['provider']==='koctas'&&($listing['writeEligible']??false)===true))||!is_int($listing['salePriceCents']??null)))throw new \DomainException('İlanın gönderim uygunluğu ve satış fiyatı doğrulanamadı.');
             $price=(int)$j['price'];
             $published=($listing['salePriceCents']??null)===$price;

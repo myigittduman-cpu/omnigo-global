@@ -51,10 +51,10 @@ $savedAmazon=$q->add(2,['productKey'=>$amazon['productKey'],'requestId'=>'amazon
 if(count($savedAmazon)!==1||$savedAmazon[0]['provider']!=='amazontr')throw new RuntimeException('Son tamamlanan Amazon katalog turundaki ilan kayboldu.');
 
 $amazonGateway=new class {
-    public int $configured=575000,$published=574900,$posts=0;
+    public int $configured=575000,$published=574900,$posts=0,$quantity=1;
     public function read(array $config,string $sku,int $deadline):array
     {
-        return ['merchantSku'=>$sku,'remoteIds'=>[$sku],'salePriceCents'=>$this->published,'configuredPriceCents'=>$this->configured,'saleActive'=>true];
+        return ['merchantSku'=>$sku,'remoteIds'=>[$sku],'salePriceCents'=>$this->published,'configuredPriceCents'=>$this->configured,'saleActive'=>$this->quantity>0,'quantity'=>$this->quantity];
     }
     public function submitPrice(array $config,array $listing,int $price,int $deadline):string
     {
@@ -115,6 +115,16 @@ $newer=$amazonListing();
 if($q->results(2,'amazon-price-restore-02')[0]['state']!=='succeeded'||$newer['observed_at']!==$future
     ||json_decode($newer['evidence'],true,32,JSON_THROW_ON_ERROR)['offerPriceCents']!==575100){
     throw new RuntimeException('Daha yeni katalog gözlemi bir fiyat doğrulaması tarafından ezilmemeli.');
+}
+
+$q->add(2,['productKey'=>$amazon['productKey'],'requestId'=>'amazon-price-closed-0001','confirmed'=>true,'priceCents'=>575000],$f->actor);
+$stepAmazon();
+$amazonGateway->quantity=0;
+$db->run("UPDATE marketplace_price_jobs SET created=? WHERE request_id='amazon-price-closed-0001'",[time()-3700]);
+$stepAmazon();
+$closed=$q->results(2,'amazon-price-closed-0001')[0];
+if($amazonGateway->posts!==4||$closed['state']!=='failed'||$closed['message']!==MarketplacePriceWorker::AMAZON_CLOSED){
+    throw new RuntimeException('A closed offer must not become a verified price or trigger a second write.');
 }
 
 echo "Amazon katalog kapsamı, kayıtlı fiyat geri dönüşü ve yayınlanan fiyat doğrulaması geçti.\n";

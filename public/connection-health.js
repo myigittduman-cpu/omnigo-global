@@ -69,14 +69,22 @@ function healthChart(items,checkedAt){
      item.updateResult==='price_only'?'Fiyat doğrulandı · Stok bekleniyor':'Henüz doğrulanmadı';
     hint=failed?'Son stok veya fiyat gönderimi doğrulanamadı':symbol==='✓'?'Stok ve fiyat gönderimleri doğrulandı':symbol;
     if(enabled && item.updateOperations){
-     const outcomes={updating:'güncelleniyor',succeeded:'doğrulandı',failed:'başarısız',uncertain:'sonuç belirsiz',unverified:'doğrulama bekliyor'};
+     const outcomes={updating:'güncelleniyor',succeeded:'doğrulandı',failed:'başarısız',uncertain:'sonuç belirsiz',unverified:'doğrulama bekliyor',closed:'ilan kapalı olduğu için doğrulanamadı'};
      const parts=Object.entries({stock:'Stok',price:'Fiyat'}).map(([operation,label])=>label+' '+(outcomes[item.updateOperations[operation]]||outcomes.unverified));
      hint=parts.join(' · ');
      if(failed)symbol=hint;
+     if(item.updateResult==='price_closed')symbol='İlan satışa kapalı';
      if(!Object.keys(item.updateOperations).length && item.catalogEmpty && !item.catalogRead?.error && readAge(item.catalogRead?.last_success,checkedAt)<healthyWindow){
       symbol='Güncellenecek ilan yok';hint='Son tamamlanan Koçtaş katalog sorgusunda bu mağazaya ait ilan bulunamadı.';
      }
      if(item.writeApprovalPending){symbol='Gönderim onayı bekleniyor';hint=symbol+' · '+hint;}
+     const availability={
+      no_listing:['Güncellenecek ilan yok','Son katalog okumasında güncellenebilecek bir ilan bulunamadı.'],
+      no_open_listing:['Satışa açık ilan yok','Katalogdaki ilanlar satışa kapalı.'],
+      zero_stock:['Stok 0 · Fiyat testi bekliyor','Koçtaş ilanlarının adedi sıfır. Mevcut fiyat gönderimi henüz doğrulanmadı.'],
+      catalog_running:['Katalog aktarılıyor','Gönderim kontrolü için katalog okumasının tamamlanması bekleniyor.'],
+     }[item.writeAvailability];
+     if(availability&&!item.writeApprovalPending&&!item.updateResult)[symbol,hint]=availability;
     }
    }
    if(key==='catalog'&&item.direct)hint=item.services.catalog.error||hint;

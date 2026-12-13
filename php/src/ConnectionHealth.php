@@ -16,9 +16,12 @@ final class ConnectionHealth
         };
         if(IntegrationImportSchema::tableAvailable($this->db,'marketplace_price_jobs','receipt')){
             $visible="(state IN ('failed','uncertain','queued','checking') OR (state='succeeded' AND NULLIF(receipt,'') IS NOT NULL))";
-            $rows=$this->db->all("SELECT DISTINCT q.provider,q.created,q.state FROM marketplace_price_jobs q
+            $rows=$this->db->all("SELECT DISTINCT q.provider,q.created,
+                CASE WHEN q.provider='amazontr' AND q.state='failed' AND q.message=? THEN 'closed' ELSE q.state END state
+                FROM marketplace_price_jobs q
                 JOIN (SELECT company_id,provider,MAX(created) AS created FROM marketplace_price_jobs WHERE company_id=? AND $visible GROUP BY company_id,provider) newest
-                ON newest.company_id=q.company_id AND newest.provider=q.provider AND newest.created=q.created WHERE $visible",[$company]);
+                ON newest.company_id=q.company_id AND newest.provider=q.provider AND newest.created=q.created WHERE $visible",
+                [MarketplacePriceWorker::AMAZON_CLOSED,$company]);
             foreach($rows as $row)$record($row['provider'],'price',(int)$row['created'],$row['state']);
         }
         if(IntegrationImportSchema::tableAvailable($this->db,'marketplace_stock_requests','receipt_id')){
@@ -40,6 +43,7 @@ final class ConnectionHealth
                     in_array('failed',$outcomes,true)=>'failed',
                     in_array('uncertain',$outcomes,true)=>'uncertain',
                     (bool)array_intersect($outcomes,['queued','checking','sending','accepted'])=>'updating',
+                    in_array('closed',$outcomes,true)=>'closed',
                     $outcomes===['succeeded']=>'succeeded',
                     default=>'unverified',
                 };
@@ -48,6 +52,7 @@ final class ConnectionHealth
             $result[$provider]=match(true){
                 in_array('failed',$states,true),in_array('uncertain',$states,true)=>'error',
                 in_array('updating',$operations[$provider],true)=>'updating',
+                in_array('closed',$price,true)=>'price_closed',
                 $stock===['succeeded']&&$price===['succeeded']=>'ready',
                 $stock===['succeeded']=>'stock_only',
                 $price===['succeeded']=>'price_only',
@@ -55,6 +60,28 @@ final class ConnectionHealth
             };
         }
         return $result;
+    }
+
+    private function fiestaWriteAvailability(int $company,array $item,array $koctasSource):?string
+    {
+        if(!$item['active']||!$item['updatesEnabled']||$item['updateResult']!==null||!empty($item['writeApprovalPending']))return null;
+        $provider=$item['provider']??($item['channel']==='Koçtaş'?'koctas':null);
+        if(!in_array($provider,['koctas','ciceksepeti','mediamarkt','teknosa','shopify'],true))return null;
+        $source=$provider==='koctas'?$koctasSource:MarketplaceStockJob::directCatalog($this->db,$company,$provider,time());
+        if(($source['state']??null)!=='verified'){
+            return ($item['transfers']['catalog']['status']??null)==='running'?'catalog_running':null;
+        }
+        $cutoff=gmdate('Y-m-d\TH:i:s',$source['cutoffAt']??max(time()-1800,$source['startedAt']));
+        $sale=(new IntegrationImportCatalogSummary($this->db))->saleExpression();
+        $counts=$this->db->one("SELECT COUNT(*) total, SUM(CASE WHEN ($sale)=0 THEN 1 ELSE 0 END) closed,
+            SUM(CASE WHEN l.source_quantity=0 THEN 1 ELSE 0 END) zero_stock
+            FROM inventory_listings l WHERE l.company_id=? AND l.provider=? AND l.observed_at>=?
+            AND l.remote_id NOT LIKE 'order-sku:%'",[$company,$item['channel'],$cutoff]);
+        $total=(int)($counts['total']??0);
+        if($total===0)return 'no_listing';
+        if((int)$counts['closed']!==$total)return null;
+        if($provider==='koctas'&&(int)$counts['zero_stock']===$total)return 'zero_stock';
+        return 'no_open_listing';
     }
 
     public function report(array $user,int $page=0,?int $selectedCompany=null): array
@@ -181,6 +208,12 @@ final class ConnectionHealth
                     'updateResult'=>$latestUpdates[$key]??null,'updatesEnabled'=>$updatesEnabled&&($key!=='pazarama'||MarketplaceStockJob::pazaramaEnabled($this->db,$pilot,$id)),'services'=>$services,'salesTurnoverCents'=>!empty($period['available'])?$period['salesTurnoverCents']:null];
             }
             array_push($items,...(new DirectMarketplaceHealth($this->db))->cards($id,$company['name'],$updatesEnabled,$latestUpdates,$operations));
+        }
+        if($selectedCompany!==null&&(new UpcomingPayoutStore($this->db))->fiesta()===$selectedCompany
+            &&IntegrationImportSchema::tableAvailable($this->db,'inventory_listings','observed_at')){
+            $koctas=(new IntegrationImportCatalogSummary($this->db))->sources($selectedCompany,['koctas'],time())['koctas']??[];
+            foreach($items as &$item)$item['writeAvailability']=$this->fiestaWriteAvailability($selectedCompany,$item,$koctas);
+            unset($item);
         }
         if ($selectedCompany!==null && IntegrationImportSchema::tableAvailable($this->db,'inventory_change_events','event_key')) {
             $changes=new MarketplaceCatalogChanges($this->db);
