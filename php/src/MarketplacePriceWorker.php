@@ -6,12 +6,22 @@ namespace Omnigo;
 final class MarketplacePriceWorker
 {
     public const AMAZON_CLOSED='Amazon ilanı satışa kapalı. Fiyat yayında doğrulanamadı.';
+    private const READBACK_RETRY=1800;
+    private const READBACK_RETENTION=7*86400;
 
     public function __construct(private Database $db,private MarketplaceStockPilot $pilot,private \Closure $configuration,private ?\Closure $gateways=null){}
     public function tick(int $deadline):bool
     {
         if(!IntegrationImportSchema::tableAvailable($this->db,'marketplace_price_jobs','state'))return false;
-        $j=$this->db->one("SELECT * FROM marketplace_price_jobs WHERE (state IN ('queued','checking') OR (provider='amazontr' AND state='uncertain' AND receipt IS NOT NULL AND created>=?)) AND due<=? ORDER BY due,created LIMIT 1",[time()-7*86400,time()]);
+        $now=time();
+        $j=$this->db->one("SELECT q.* FROM marketplace_price_jobs q WHERE q.due<=?
+            AND (q.state IN ('queued','checking') OR
+                (q.state='uncertain' AND q.created>=?
+                AND NOT EXISTS (SELECT 1 FROM marketplace_price_jobs newer WHERE newer.company_id=q.company_id
+                    AND newer.provider=q.provider AND newer.listing_key=q.listing_key
+                    AND newer.request_id<>q.request_id AND newer.created>=q.created)))
+            ORDER BY CASE WHEN q.state='uncertain' THEN 1 ELSE 0 END,q.due,q.created LIMIT 1",
+            [$now,$now-self::READBACK_RETENTION]);
         if(!$j)return false;
         $c=(int)$j['company_id'];$checking=$j['state']!=='queued';$attempt=(int)$j['attempts']+1;
         $state=$j['state'];$msg=null;$receipt=$j['receipt'];$delay=min(180,10*2**min($attempt,4));
@@ -32,7 +42,7 @@ final class MarketplacePriceWorker
             }
             $config=($this->configuration)($c,$j['provider']);$gateway=$this->gateways?($this->gateways)($j['provider']):MarketplaceStockJob::gateway($j['provider'],$this->db,$c);
             if($config===null)throw new \DomainException('Pazaryeri bağlantısı bulunamadı.');
-            $status=$checking&&$receipt!==null&&($gateway instanceof PazaramaStockGateway||$gateway instanceof MarketplaceAsyncPriceGateway)?$gateway->priceStatus($config,$receipt,(int)$j['price'],$deadline):'done';
+            $status=$j['state']==='checking'&&$receipt!==null&&($gateway instanceof PazaramaStockGateway||$gateway instanceof MarketplaceAsyncPriceGateway)?$gateway->priceStatus($config,$receipt,(int)$j['price'],$deadline):'done';
             if($status==='failed'){
                 $this->db->run("UPDATE marketplace_price_jobs SET state='failed',attempts=?,message=? WHERE company_id=? AND request_id=? AND listing_key=?",[$attempt,'Pazaryeri fiyat güncellemesini reddetti.',$c,$j['request_id'],$j['listing_key']]);
                 return true;
@@ -79,7 +89,7 @@ final class MarketplacePriceWorker
             else $state=$checking?($waiting?'checking':'uncertain'):'failed';
             $msg='Pazaryeri yanıtı doğrulanamadı.';
         }catch(\Throwable $e){$state=$checking?'uncertain':'failed';$msg=$e instanceof \DomainException?$e->getMessage():'Fiyat işlemi tamamlanamadı.';}
-        if($j['provider']==='amazontr' && $state==='uncertain')$delay=max($delay,1800);
+        if($state==='uncertain')$delay=max($delay,self::READBACK_RETRY);
         $save=function()use($j,$state,$delay,$attempt,$receipt,$msg,$c):void {
             $this->db->run('UPDATE marketplace_price_jobs SET state=?,due=?,attempts=?,receipt=?,message=? WHERE company_id=? AND request_id=? AND listing_key=?',[$state,time()+$delay,$attempt,$receipt,$msg,$c,$j['request_id'],$j['listing_key']]);
         };

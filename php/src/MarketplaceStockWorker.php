@@ -5,12 +5,23 @@ namespace Omnigo;
 /** At most one leased stock write per tenant; ambiguous submissions are never blindly retried. */
 final class MarketplaceStockWorker
 {
+    private const READBACK_RETRY=1800;
+    private const READBACK_RETENTION=7*86400;
+
     public function __construct(private Database $db,private MarketplaceStockPolicy $policy,private MarketplaceStockGateway $gateway,private \Closure $configuration,private ?MarketplaceStockPilot $pilot=null,private ?\Closure $pilotGateway=null){}
     public function tick(int $deadline):bool
     {
         if(time()+3>=$deadline)return false;
         $job=TransactionRetry::run($this->db,function(){
-            $job=$this->db->one("SELECT * FROM marketplace_stock_requests WHERE state IN ('queued','sending','accepted') AND next_run<=? AND lease_until<=? ORDER BY created,request_id LIMIT 1",[time(),time()]);
+            $now=time();
+            $job=$this->db->one("SELECT q.* FROM marketplace_stock_requests q WHERE q.next_run<=? AND q.lease_until<=?
+                AND (q.state IN ('queued','sending','accepted') OR
+                    (q.state='uncertain' AND (q.receipt_id IS NOT NULL OR q.next_run>0) AND q.created>=?
+                    AND NOT EXISTS (SELECT 1 FROM marketplace_stock_requests newer
+                        WHERE newer.company_id=q.company_id AND newer.listing_key=q.listing_key
+                        AND newer.request_id<>q.request_id AND newer.created>=q.created)))
+                ORDER BY CASE WHEN q.state='uncertain' THEN 1 ELSE 0 END,q.next_run,q.created,q.request_id LIMIT 1",
+                [$now,$now,gmdate('c',$now-self::READBACK_RETENTION)]);
             if(!$job)return null;
             $company=(int)$job['company_id'];$this->db->one('SELECT id FROM companies WHERE id=?'.$this->db->lock(),[$company]);
             if($this->db->one("SELECT request_id FROM marketplace_stock_requests WHERE company_id=? AND lease_until>?",[$company,time()]))return null;
@@ -56,6 +67,7 @@ final class MarketplaceStockWorker
             $readStarted=time();
             $listing=MarketplaceStockJob::read($gateway,$configuration,$job['sku'],$job['remote_id'],$deadline);$this->identity($job,$listing);
             if($this->matchesQuantity($provider,$listing,(int)$job['quantity']))$this->finish($job,'succeeded',readStarted:$readStarted);
+            elseif($state==='uncertain')$this->finish($job,'uncertain','Pazaryeri adedi henüz eşleşmiyor. Sonuç arka planda yeniden okunacak.');
             elseif($origin!==null&&$state==='accepted'&&strtotime($job['created'])>time()-$readbackWindow){
                 // The marketplace job may complete before its catalog exposes the new stock.
                 $attempt=(int)$job['attempts']+1;
@@ -65,7 +77,8 @@ final class MarketplaceStockWorker
                 $this->update($job,['attempts'=>$attempt,'next_run'=>time()+max($pollDelay,min(120,15*(2**min($attempt,3)))),'error'=>$message]);
             }else $this->finish($job,$state==='sending'||$origin!==null?'uncertain':'failed','Güncel pazaryeri stoğu: '.$listing['quantity'].' adet. Gönderim sonucu beklenen adetle eşleşmedi; tekrar gönderilmedi.');
         }catch(MarketplaceStockFailure $error){
-            if($origin!==null&&$state==='sending'&&!$posting&&!$error->retryable)$this->finish($job,'uncertain','Gönderim sonucu pazaryerinden doğrulanamadı. Önceki işlem tekrar kontrol edilebilir.');
+            if($state==='uncertain')$this->update($job,['next_run'=>time()+max(self::READBACK_RETRY,$error->retryAfter)]);
+            elseif($origin!==null&&$state==='sending'&&!$posting&&!$error->retryable)$this->finish($job,'uncertain','Gönderim sonucu pazaryerinden doğrulanamadı; arka planda yeniden okunacak.');
             elseif($error->uncertain||($state==='sending'&&!$error->retryable))$this->update($job,['state'=>'sending','next_run'=>time()+15,'error'=>'Gönderim yanıtı kesinleşmedi; yalnız pazaryeri adedi kontrol ediliyor.']);
             elseif($provider==='trendyol'&&$state==='accepted'&&strtotime($job['created'])>time()-$readbackWindow
                 &&in_array($error->httpStatus,[null,404],true)){
@@ -74,8 +87,8 @@ final class MarketplaceStockWorker
             }
             elseif($error->retryable&&(int)$job['attempts']<5)$this->update($job,['state'=>$state==='sending'&&$posting?'queued':$state,'attempts'=>(int)$job['attempts']+1,'next_run'=>time()+max($error->retryAfter,min(600,15*(2**(int)$job['attempts']))),'error'=>'Pazaryeri geçici olarak yanıt vermiyor. Kontrollü yeniden deneme bekleniyor.']);
             else $this->finish($job,in_array($state,['sending','accepted'],true)?'uncertain':'failed','Pazaryeri yanıtı doğrulanamadı. Yeniden denemede önce eski talep kontrol edilir.');
-        }catch(\DomainException|\OutOfBoundsException|\InvalidArgumentException $error){$this->finish($job,in_array($state,['sending','accepted'],true)?'uncertain':'failed',$error->getMessage());}
-        catch(\Throwable $error){$this->finish($job,in_array($state,['sending','accepted'],true)?'uncertain':'failed','Stok işlemi güvenle tamamlanamadı. Yeni gönderimden önce pazaryerini kontrol edin.');error_log('Omnigo pazaryeri stok görevi: '.get_class($error));}
+        }catch(\DomainException|\OutOfBoundsException|\InvalidArgumentException $error){$this->finish($job,in_array($state,['sending','accepted','uncertain'],true)?'uncertain':'failed',$error->getMessage());}
+        catch(\Throwable $error){$this->finish($job,in_array($state,['sending','accepted','uncertain'],true)?'uncertain':'failed','Stok işlemi güvenle tamamlanamadı; sonuç yeniden kontrol edilecek.');error_log('Omnigo pazaryeri stok görevi: '.get_class($error));}
         finally{$this->db->run('UPDATE marketplace_stock_requests SET lease_until=0,lease_token=NULL WHERE company_id=? AND request_id=? AND lease_token=?',[$company,$job['request_id'],$job['lease_token']]);}
         return true;
     }
@@ -119,7 +132,7 @@ final class MarketplaceStockWorker
     private function finish(array $job,string $state,?string $error=null,?int $readStarted=null):void
     {
         if($state!=='succeeded'){
-            $this->update($job,['state'=>$state,'error'=>$error,'next_run'=>0]);
+            $this->update($job,['state'=>$state,'error'=>$error,'next_run'=>$state==='uncertain'?time()+self::READBACK_RETRY:0]);
             return;
         }
         TransactionRetry::run($this->db,function()use($job,$readStarted){

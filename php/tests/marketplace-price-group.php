@@ -22,6 +22,10 @@ $gate=function($provider)use($f,&$sent){return new class($provider,$f,$sent) {
 $w=new MarketplacePriceWorker($db,MarketplaceStockPilot::load(),fn($c,$p)=>['enabled'=>true,'company'=>$c,'channel'=>$p],$gate);
 for($i=0;$i<7;$i++){$w->tick(time()+30);$db->run('UPDATE marketplace_price_jobs SET due=0');}
 if(count($sent)!==3||array_unique(array_column($q->results(2,$body['requestId']),'state'))!==['succeeded'])throw new RuntimeException('Pazaryerinden fiyat doğrulaması başarısız.');
+$db->run("UPDATE marketplace_price_jobs SET state='uncertain',due=0 WHERE request_id=? AND provider='n11'",[$body['requestId']]);
+if(!$w->tick(time()+30)||array_unique(array_column($q->results(2,$body['requestId']),'state'))!==['succeeded']){
+    throw new RuntimeException('n11 fiyatı pazaryerinde eşleştiğinde arka plan kontrolü önceki gönderimi doğrulamalı.');
+}
 echo "Üç kanala gönderim, tekrar güvenliği, mağaza izolasyonu ve fiyat doğrulaması geçti.\n";
 
 $amazon=$f->addListing('amazontr','AMAZON-32','AMAZON-32');
@@ -86,6 +90,7 @@ $stepAmazon();
 if($amazonGateway->posts!==2||$q->results(2,'amazon-price-delayed-01')[0]['state']!=='checking'){
     throw new RuntimeException('Accepted Amazon prices must stay in read-only verification during publication.');
 }
+$db->run("UPDATE marketplace_price_jobs SET created=? WHERE request_id='amazon-price-restore-01'",[time()-3800]);
 $db->run("UPDATE marketplace_price_jobs SET created=? WHERE request_id='amazon-price-delayed-01'",[time()-3700]);
 $stepAmazon();
 if($amazonGateway->posts!==2||$q->results(2,'amazon-price-delayed-01')[0]['state']!=='uncertain'){
