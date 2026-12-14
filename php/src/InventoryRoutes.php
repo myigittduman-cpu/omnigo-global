@@ -86,7 +86,7 @@ final class InventoryRoutes
             }
             if(($match[1]??'')==='products'&&$method==='POST'){
                 Security::admin($user);
-                Http::json((new InventoryManual($this->db))->create($company,Http::body(),(int)$user['id']),201);
+                Http::json((new InventoryManual($this->db))->create($company,Http::body(associative:true),(int)$user['id']),201);
             }
             if(($match[1]??'')==='visibility'&&$method==='POST'){
                 Security::admin($user);
