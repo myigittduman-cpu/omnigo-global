@@ -60,7 +60,9 @@ final class TrendyolOrderMapper
                         'quantity'=>1,'grossCents'=>$net,'shippingState'=>$shipping,'status'=>$label,
                         'cancelledQuantity'=>in_array($shipping,['cancelled','undelivered'],true)?1:0,'refundedQuantity'=>$shipping==='returned'?1:0,
                         'pricing'=>['reportBasis'=>'discounted','reportCents'=>$net,'discountedCents'=>$net,'originalCents'=>$net+$seller+$platform,'sellerDiscountCents'=>$seller,'platformDiscountCents'=>$platform,...$proof]],
-                    'trackingNumber'=>DeliveryMapper::text($raw['cargoTrackingNumber']??'',180)];
+                    'trackingNumber'=>DeliveryMapper::text($raw['cargoTrackingNumber']??'',180),
+                    'cargoCompany'=>DeliveryShippingLabels::carrier($raw['cargoProviderName']??'')
+                        ?:($prior&&$prior['package']===$package?($prior['cargoCompany']??''):'')];
             }
         }
         if($total!==KoctasOrderMapper::cents($raw['packageTotalPrice']??null))throw new SyncFailure(422);

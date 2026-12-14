@@ -113,6 +113,7 @@ final class PttavmOrderMapper
             'cancellation'=>[...$cancellation,'lines'=>$cancelLines],'cancelledProducts'=>$cancelProducts]);
         $delivery['shipmentItems']=$shipments;
         $delivery['details']=[...$base,'status'=>$status,'trackingNumber'=>$text($raw['kargoBarkod']??'',180),
+            'cargoCompany'=>DeliveryShippingLabels::carrier($raw['kargoFirmaAdi']??$raw['kargoFirmasi']??''),
             'products'=>array_map(fn($p)=>['amountCents'=>$p['grossCents'],'sellerStockCode'=>$sellerCodes[$p['lineId']]??'',
                 ...array_intersect_key($p,array_flip(['lineId','title','sku','quantity','cancelledQuantity','refundedQuantity','shippingState','status'])),
                 ...$sourceProducts[$p['lineId']]],$products)];

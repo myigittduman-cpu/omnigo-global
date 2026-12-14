@@ -29,6 +29,8 @@ final class ReconciliationShipmentDetails
         $orders=array_slice($orders,0,self::MAX_ORDERS,true);
         $reference=$state['reconciliationReference']['shipments']??[];
         $rows=[];
+        $reasonsByIssue=self::REASONS;
+        if((new UpcomingPayoutStore($this->db))->fiesta()===$company)unset($reasonsByIssue['Teslimat telefonu eksik']);
         foreach($orders as $order=>$count){
             $order=(string)$order;
             $reasons=[];
@@ -48,7 +50,7 @@ final class ReconciliationShipmentDetails
                 }
                 if((string)($payload['orderNumber']??'')!==$order||!isset($payload['sourceShipmentStates'][$lineKey])
                     ||in_array($payload['sourceShipmentStates'][$lineKey],['delivered','completed'],true))continue;
-                $blocked=array_intersect_key(self::REASONS,array_flip($payload['issues']??[]));
+                $blocked=array_intersect_key($reasonsByIssue,array_flip($payload['issues']??[]));
                 if(!$blocked)continue;
                 $verifiedCount++;
                 foreach($blocked as $reason)$reasons[$reason]=true;

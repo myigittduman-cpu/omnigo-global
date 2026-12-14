@@ -31,7 +31,7 @@ final class DeliveryCorrectionService
             $operational=$this->operational($company,$id);
             if(!$operational['issues']&&empty($order['manualCorrections']))Http::fail(409,'Bu siparişte tamamlanacak eksik bilgi yok.');
             $changes=DeliveryCorrectionFields::parse($operational,$input['fields']??null);
-            if(!$changes)return ['saved'=>false,'ready'=>!$order['issues'],'city'=>$order['city'],'remaining'=>$order['issues']];
+            if(!$changes)return ['saved'=>false,'ready'=>!$operational['issues'],'city'=>$operational['city'],'remaining'=>$operational['issues']];
             $corrections=[...($order['manualCorrections']??[]),...$changes];$value=DeliveryCorrections::apply($order,$corrections);
             $shipments=new DeliveryCorrectionShipments($this->db,$this->cipher);
             if($value['city']==='Diğer / Kontrol'&&$order['city']!=='Diğer / Kontrol'&&$shipments->hasRows($company,$order))Http::fail(409,'Siparişin mevcut sevkiyat kaydı var. Kapsam dışına taşıma için önce bu kaydın kontrol edilmesi gerekiyor; bilgiler değiştirilmedi.');

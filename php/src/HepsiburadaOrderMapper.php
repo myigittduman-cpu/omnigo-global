@@ -82,6 +82,8 @@ final class HepsiburadaOrderMapper
             $labelPackage=in_array($line['status'],['Packaged','InTransit','ClaimCreated'],true)&&preg_match('/^[0-9]{1,30}$/D',$package)?$package:'';
             $delivery['details']=[...$contact,'province'=>self::text($address['city']??'',100),
                 'labelPackageId'=>$labelPackage,'shippingBarcode'=>$labelPackage!==''?$labels?->read($expectedNumber,$labelPackage):null,
+                'cargoCompany'=>($labelPackage!==''?$labels?->readCarrier($expectedNumber,$labelPackage):'')
+                    ?:DeliveryShippingLabels::carrier($line['cargoCompany']??$line['cargoCompanyModel']??''),
                 'products'=>[[...$product,'sellerStockCode'=>$sellerStockCode,...ShipmentSourceProduct::read('Hepsiburada',$line)]]];
             $delivery['shipmentItems']=empty($line['isMicroExport'])&&($address['countryCode']??'TR')==='TR'?[['key'=>hash('sha256',json_encode([$expectedNumber,$id],JSON_THROW_ON_ERROR)),
                 'payload'=>[...$contact,'orderedAt'=>$created,'customerName'=>$delivery['buyerName'],'phone'=>$delivery['phone'],'deliveryAddress'=>$delivery['address'],

@@ -94,8 +94,13 @@ try{
  check($db->one('SELECT COUNT(*) n FROM shipment_entries WHERE company_id=3')['n']===1,'Telefon beklemeden sevkiyat tek kez oluşur');
  $fiestaWithoutAddress=\Omnigo\DeliveryMapper::finish([...$otherAddress,'address'=>'']);
  check(\Omnigo\DeliveryMapper::applyContactRequirements($db,3,$fiestaWithoutAddress)['issues']===['Teslimat adresi eksik'],'Adres kontrolü devam eder');
- check(\Omnigo\DeliveryMapper::applyContactRequirements($db,3,[...$otherAddress,'provider'=>'n11'])['issues']===$otherAddress['issues']
-    &&\Omnigo\DeliveryMapper::applyContactRequirements($db,2,$otherAddress)['issues']===$otherAddress['issues'],'Kural sadece Fiesta ve Hepsiburada için geçerlidir');
+ foreach(['n11','Trendyol','Amazon Türkiye'] as $provider){
+    $optional=\Omnigo\DeliveryMapper::applyContactRequirements($db,3,[...$otherAddress,'provider'=>$provider]);
+    check(!in_array('Teslimat telefonu eksik',$optional['issues'],true),'Telefon Fiesta pazaryerlerinde isteğe bağlıdır');
+    $phone=array_column(\Omnigo\DeliveryCorrectionFields::describe($optional),null,'key')['phone'];
+    check(!$phone['required']&&!$phone['error'],'Fiesta eksik bilgi formu telefonu zorunlu tutmaz');
+ }
+ check(\Omnigo\DeliveryMapper::applyContactRequirements($db,2,$otherAddress)['issues']===$otherAddress['issues'],'Diğer mağazanın telefon kontrolü devam eder');
  check(\Omnigo\DeliveryMapper::applyContactRequirements($db,3,$sameAddress)['phone']===$address['phoneNumber'],'Kaynaktan gelen telefon korunur');
  echo "Hepsiburada aktarımı: üç bölüm, şifreleme, şirket izolasyonu, tekilleştirme, kargo rengi, iptal evrakı, bildirim tekrarı, eski veri ve kuyruk kontrolleri geçti.\n";
 }finally{unlink($path);}

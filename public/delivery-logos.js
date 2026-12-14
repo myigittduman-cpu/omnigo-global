@@ -1,4 +1,5 @@
 import {t as i18nT,text as i18nText,html as i18nHtml} from './i18n.js';
+import {carrierLogoFile} from './delivery-carrier-logos.js';
 import {marketplaceBrand} from './marketplace-branding.js';
 import {companyExportLogo,deliveryExportCompany} from './company-export-brand.js';
 export const deliveryLogoFiles={'Koçtaş':marketplaceBrand('Koçtaş').file,'n11':'n11.jpg','Pazarama':marketplaceBrand('Pazarama').file,'idefix':'idefix.png','Hepsiburada':'hepsiburada.png','PTT AVM':'pttavm-official-09118.svg'};
@@ -22,6 +23,14 @@ export function deliveryMarketplaceLogo(provider){
  const file=deliveryLogoFiles[provider]||marketplaceBrand(provider)?.file;
  return file?loadImage('/assets/'+file,provider):Promise.resolve(null);
 }
+export async function loadDeliveryCarrierLogos(orders){
+ const files=new Map();
+ for(const order of orders)for(const {carrier} of order.shippingLabels??[]){
+  const file=carrierLogoFile(carrier);
+  if(file&&!files.has(file))files.set(file,loadImage('/assets/'+file,carrier).catch(()=>null));
+ }
+ return new Map(await Promise.all(Array.from(files,async ([file,image])=>[file,await image])));
+}
 export async function deliveryLogos(snapshot,context={}){
  const company=deliveryExportCompany(snapshot,context);
  const images={};
@@ -29,6 +38,6 @@ export async function deliveryLogos(snapshot,context={}){
   const file=deliveryLogoFiles[provider]||marketplaceBrand(provider)?.file;if(!file)throw new Error(i18nT('Pazaryeri logosu bulunamadı.'));
   images[provider]=await loadImage('/assets/'+file,provider);
  }
- images.sender=await companyExportLogo(company);
+ [images.sender,images.carriers]=await Promise.all([companyExportLogo(company),loadDeliveryCarrierLogos(snapshot.orders)]);
  return images;
 }

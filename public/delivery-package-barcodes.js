@@ -1,3 +1,5 @@
+import {drawCompanyPdfLogo} from './company-export-brand.js';
+import {deliveryCarrierLogo} from './delivery-carrier-logos.js';
 import Code128 from './vendor/jsbarcode-code128-3.12.1.js';
 import {t,text} from './i18n.js';
 
@@ -10,24 +12,36 @@ export function deliveryPackageLabels(order){
   const packageId=typeof label?.packageId==='string'?label.packageId:'';
   const caption=packageId?text`Paket no: ${packageId}`:t('Paket barkodu');
   const value=label?.value;
-  if(label?.format!=='CODE128'||typeof value!=='string'||!value.length||value.length>48||unsupportedCharacter.test(value))return {caption,value:null};
+  const carrier=typeof label?.carrier==='string'&&label.carrier.trim()?{carrier:label.carrier.trim()}:{};
+  if(label?.format!=='CODE128'||typeof value!=='string'||!value.length||value.length>48||unsupportedCharacter.test(value))return {caption,value:null,...carrier};
   const encoded=new Code128(value,{}).encode().data;
   const bars=Array.from(encoded.matchAll(/1+/g),match=>({start:quietModules+match.index,length:match[0].length}));
-  return {caption,value,bars,modules:encoded.length+2*quietModules};
+  return {caption,value,bars,modules:encoded.length+2*quietModules,...carrier};
  });
 }
 
 export const missingPackageBarcode=()=>t('Pazaryerinden paket barkodu gelmedi');
 
-export function printPackageBarcodes(doc,table,labels,startY){
- table({startY,body:labels.map(label=>[label.caption,label.value?'':missingPackageBarcode()]),
+export function printPackageBarcodes(doc,table,labels,startY,logos){
+ const hasCarrier=labels.some(label=>label.carrier);
+ const row=(label)=>[label.caption,label.value?'':missingPackageBarcode(),...(hasCarrier?[label.carrier||'']:[])];
+ table({startY,body:labels.map(row),
   styles:{font:'NotoSans',fontStyle:'normal',fontSize:9,cellPadding:2,overflow:'linebreak',textColor:20,valign:'middle',lineWidth:0},
-  columnStyles:{0:{cellWidth:53},1:{cellWidth:224}},
+  columnStyles:hasCarrier?{0:{cellWidth:53},1:{cellWidth:171},2:{cellWidth:53,halign:'center'}}:{0:{cellWidth:53},1:{cellWidth:224}},
   didParseCell:({row,column,cell})=>{
-   if(column.index===1&&labels[row.index].value)cell.styles.minCellHeight=23;
+   const label=labels[row.index];
+   if(column.index===1&&label.value)cell.styles.minCellHeight=23;
+   if(column.index===2&&deliveryCarrierLogo(logos,label.carrier)){
+    cell.styles.minCellHeight=28;
+    cell.styles.valign='bottom';
+   }
   },
   didDrawCell:({row,column,cell})=>{
    const label=labels[row.index];
+   if(column.index===2){
+    drawCompanyPdfLogo(doc,deliveryCarrierLogo(logos,label.carrier),cell.x+5,cell.y+2,cell.width-10,16);
+    return;
+   }
    if(column.index!==1||!label.value)return;
    const moduleWidth=Math.min(.4,(cell.width-4)/label.modules);
    const left=cell.x+2,top=cell.y+(cell.height-19)/2;
@@ -42,9 +56,9 @@ export function printPackageBarcodes(doc,table,labels,startY){
 
 // Excel embeds the symbol as a lossless, self-contained image. Integer module widths
 // avoid interpolation while building the source image even with a high-DPI display.
-export function workbookBarcodeImage(label){
+export function workbookBarcodeImage(label,maximumWidth=161){
  const pxPerModule=5,canvas=document.createElement('canvas');
- const widthMm=Math.min(label.modules*.4,161),heightMm=19;
+ const widthMm=Math.min(label.modules*.4,maximumWidth),heightMm=19;
  canvas.width=label.modules*pxPerModule;
  canvas.height=Math.round(canvas.width*heightMm/widthMm);
  const ctx=canvas.getContext('2d');

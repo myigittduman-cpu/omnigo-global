@@ -30,7 +30,8 @@ final class ShipmentDataQuality
         }
         $productLines=[];$priceLinks=[];$pendingInvoices=[];$exportLines=[];
         $vizyona=$company===self::VIZYONA_COMPANY_ID;
-        $items=array_map(function($item)use($payloads,$sources,$linked,$codes,$includeInvoiceIdentity,$includeProductIdentity,$includePaymentDetails,$forExport,$includeShippingLabels,$vizyona,&$exportLines,&$productLines,&$priceLinks,&$pendingInvoices){
+        $includeCarrier=$includeShippingLabels&&(new UpcomingPayoutStore($this->db))->fiesta()===$company;
+        $items=array_map(function($item)use($payloads,$sources,$linked,$codes,$includeInvoiceIdentity,$includeProductIdentity,$includePaymentDetails,$forExport,$includeShippingLabels,$includeCarrier,$vizyona,&$exportLines,&$productLines,&$priceLinks,&$pendingInvoices){
             $p=$payloads[$item['id']]??[];$numbers=[];$recipients=[];$productCodes=[];$taxOffices=[];$invoiceOrders=[];
             $billingEdited=in_array('invoiceAddress',$p['source']['locked']??[],true);
             $sourceKey=$linked[$item['id']]??null;
@@ -58,12 +59,12 @@ final class ShipmentDataQuality
                 }
                 $number=trim($source['orderNumber']??'');if($number!=='')$numbers[$number]=true;
                 $name=trim($source['details']['recipientName']??$source['recipientName']??'');if($name!=='')$recipients[$name]=true;
-                if(($forExport||$includeInvoiceIdentity||($includePaymentDetails&&!$prices)||$findInvoice||$readIdefixInvoice)&&$number!=='')foreach($source['details']['products']??[] as $line){
+                if(($forExport||$includeInvoiceIdentity||$includeShippingLabels||($includePaymentDetails&&!$prices)||$findInvoice||$readIdefixInvoice)&&$number!=='')foreach($source['details']['products']??[] as $line){
                     if(DeliveryFulfillment::key($source,$line)!==$sourceKey)continue;
                     if($forExport)$exportLines[$item['id']][]=$line;
                     if($includeShippingLabels){
-                        $label=DeliveryShippingLabels::forProduct($source,$line);
-                        $shippingLabels[]=$label+['carrier'=>trim((string)($source['details']['cargoCompany']??''))];
+                        $label=DeliveryShippingLabels::forProduct($source,$line,$includeCarrier);
+                        $shippingLabels[]=$includeCarrier?$label:$label+['carrier'=>trim((string)($source['details']['cargoCompany']??''))];
                     }
                     $identity=$source['provider']==='Pazarama'?$source['externalId']:$number;
                     if($includeInvoiceIdentity)$invoiceOrders[$identity]=$number;

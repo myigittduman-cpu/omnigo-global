@@ -16,10 +16,13 @@ final class OrderDetailMapper
     public static function pazarama(array $raw,array $delivery): array
     {
         return [...ShipmentOrderMapper::pazaramaContact($raw,$delivery),'province'=>self::text($raw['shipmentAddress']['cityName']??''),'packageId'=>self::text($raw['orderId']??''),'status'=>self::text($raw['orderStatus']??''),
+            'cargoCompany'=>DeliveryShippingLabels::carrier($raw['cargoCompanyName']??$raw['cargoCompany']??''),
             'neighborhood'=>self::text($raw['shipmentAddress']['neighborhoodName']??''),'postalCode'=>self::text($raw['shipmentAddress']['postalCode']??''),
             'products'=>array_map(static function(array $line) use ($raw): array {
                 $invoice=PazaramaInvoiceAmount::fromLine($line);
-                return [...OrderCancellation::line('Pazarama',$line,$raw),'shippingBarcode'=>DeliveryShippingLabels::code($line['shipmentCode']??null),'lineId'=>self::text($line['orderItemId']??''),'title'=>self::text($line['product']['name']??''),'sku'=>self::text($line['product']['stockCode']??''),'quantity'=>$line['quantity']??null,'amountCents'=>$invoice,'invoiceCents'=>$invoice,'status'=>self::text($line['orderItemStatus']??''),...ShipmentSourceProduct::read('Pazarama',$line)];
+                return [...OrderCancellation::line('Pazarama',$line,$raw),'shippingBarcode'=>DeliveryShippingLabels::code($line['shipmentCode']??null),
+                    'cargoCompany'=>DeliveryShippingLabels::carrier($line['cargoCompanyName']??$line['cargoCompany']??''),
+                    'lineId'=>self::text($line['orderItemId']??''),'title'=>self::text($line['product']['name']??''),'sku'=>self::text($line['product']['stockCode']??''),'quantity'=>$line['quantity']??null,'amountCents'=>$invoice,'invoiceCents'=>$invoice,'status'=>self::text($line['orderItemStatus']??''),...ShipmentSourceProduct::read('Pazarama',$line)];
             },$raw['items']??[])];
     }
     public static function koctas(array $raw,array $delivery): array

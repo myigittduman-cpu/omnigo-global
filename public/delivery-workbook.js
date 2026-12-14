@@ -1,10 +1,11 @@
 import {t as i18nT,text as i18nText,html as i18nHtml} from './i18n.js';
 import {deliverySummary,summaryText} from './export-summary.js';
+import {deliveryCarrierLogo} from './delivery-carrier-logos.js';
 import {Workbook} from './vendor/report-xlsx-070.js';
 import {deliveryFields,deliveryProducts} from './delivery-fields.js';
 import {deliveryPackageLabels,missingPackageBarcode,workbookBarcodeImage} from './delivery-package-barcodes.js';
 import {exportCompanyName} from './company-export-brand.js';
-import {configureWorkbook,configureTableSheet,workbookColors,workbookFont,workbookBorders,solidFill,mergedText,styleHeader,workbookBrandHeading,workbookBlob} from './workbook-theme.js';
+import {configureWorkbook,configureTableSheet,workbookColors,workbookFont,workbookBorders,solidFill,mergedText,styleHeader,workbookBrandHeading,addWorkbookLogo,workbookBlob} from './workbook-theme.js';
 
 export async function createDeliveryWorkbook(snapshot,logos){
  if(!snapshot.orders?.length)throw new Error(i18nT('Evrakta sipariş bulunamadı.'));
@@ -20,12 +21,26 @@ export async function createDeliveryWorkbook(snapshot,logos){
    start++;
    for(const label of deliveryPackageLabels(order)){
     start++;
-    mergedText(sheet,start,1,2,label.caption,{size:10,bold:true,height:label.value?65:27});
+    const logo=deliveryCarrierLogo(logos.carriers,label.carrier);
+    const height=label.value||logo?65:27;
+    mergedText(sheet,start,1,2,label.caption,{size:10,bold:true,height});
     if(label.value){
-     const image=workbookBarcodeImage(label);
+     const image=workbookBarcodeImage(label,label.carrier?89:161);
      const id=workbook.addImage({base64:image.base64,extension:'png'});
      sheet.addImage(id,{tl:{col:2,row:start-1+.06},ext:{width:image.width,height:image.height},editAs:'oneCell'});
-    }else mergedText(sheet,start,3,6,missingPackageBarcode(),{size:10,height:27});
+    }else mergedText(sheet,start,3,label.carrier?4:6,missingPackageBarcode(),{size:10,height});
+    if(label.carrier){
+     const cell=mergedText(sheet,start,5,6,label.carrier,{size:10,height});
+     cell.alignment={wrapText:true,vertical:logo?'bottom':'middle',horizontal:'center'};
+     if(logo){
+      const scale=Math.min(106/logo.width,48/logo.height);
+      const width=logo.width*scale;
+      const fifthColumnPixels=sheet.getColumn(5).width*7+5;
+      const regionPixels=fifthColumnPixels+sheet.getColumn(6).width*7+5;
+      addWorkbookLogo(workbook,sheet,logo,{column:4+(regionPixels-width)/(2*fifthColumnPixels),
+       row:start-1+.06,width,height:logo.height*scale});
+     }
+    }
    }
    for(const [label,value] of deliveryFields(order,snapshot.sender)){
     const row=sheet.getRow(++start);sheet.mergeCells(start,1,start,2);sheet.mergeCells(start,3,start,6);

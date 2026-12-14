@@ -2,7 +2,8 @@ import {jsPDF,autoTable} from './vendor/report-pdf-070.js';
 import font from './vendor/report-font-070.js';
 import {t} from './i18n.js';
 import {companyExportLogo,drawCompanyPdfLogo,exportCompanyName} from './company-export-brand.js';
-import {deliveryMarketplaceLogo} from './delivery-logos.js';
+import {deliveryMarketplaceLogo,loadDeliveryCarrierLogos} from './delivery-logos.js';
+import {deliveryCarrierLogo} from './delivery-carrier-logos.js';
 import {deliveryPackageLabels,missingPackageBarcode} from './delivery-package-barcodes.js';
 import {shipmentInvoiceFields} from './shipment-export-fields.js';
 
@@ -19,12 +20,18 @@ function detailRows(leftTitle,rightTitle,leftFields,rightFields){
 }
 
 function orderLabels(rows){
- const labels=new Map(),owners=new Map();
+ const labels=new Map(),owners=new Map(),carrierConflicts=new Set();
  for(const {shippingLabels=[]} of rows)for(const label of shippingLabels){
-  const key=label.packageId?'id:'+label.packageId:'code:'+label.value;
+  const key=label.packageId?'id:'+label.packageId:'code:'+(label.value??label.carrier??'');
   const previous=labels.get(key);
   if(!previous)labels.set(key,{...label});
-  else if(previous.value!==label.value)previous.value=null;
+  else{
+   if(previous.value!==label.value)previous.value=null;
+   if(previous.carrier&&label.carrier&&previous.carrier!==label.carrier){
+    carrierConflicts.add(key);
+    delete previous.carrier;
+   }else if(label.carrier&&!carrierConflicts.has(key))previous.carrier=label.carrier;
+  }
   if(label.value&&label.packageId){
    if(!owners.has(label.value))owners.set(label.value,new Set());
    owners.get(label.value).add(key);
@@ -33,21 +40,32 @@ function orderLabels(rows){
  for(const keys of owners.values())if(keys.size>1){
   for(const key of keys)labels.get(key).value=null;
  }
- const list=[...labels.values()];
- return deliveryPackageLabels({shippingLabels:list}).map((label,index)=>({...label,carrier:list[index]?.carrier}));
+ return deliveryPackageLabels({shippingLabels:[...labels.values()]});
 }
 
-function printPackages(doc,table,rows){
+function printPackages(doc,table,rows,logos){
  const labels=orderLabels(rows);
  table({startY:46,theme:'grid',body:labels.map(label=>[
   label.value?'':missingPackageBarcode(),[label.carrier,label.caption].filter(Boolean).join('\n'),
  ]),columnStyles:{0:{cellWidth:115},1:{cellWidth:67}},
-  didParseCell:({row,cell})=>{if(labels[row.index].value)cell.styles.minCellHeight=24;},
+  didParseCell:({row,column,cell})=>{
+   const label=labels[row.index];
+   if(label.value)cell.styles.minCellHeight=24;
+   if(column.index===1&&deliveryCarrierLogo(logos,label.carrier)){
+    cell.styles.minCellHeight=34;
+    cell.styles.halign='center';
+    cell.styles.valign='bottom';
+   }
+  },
   didDrawCell:({row,column,cell})=>{
    const label=labels[row.index];
-   if(column.index!==0||!label.value)return;
+   if(column.index===1){
+    drawCompanyPdfLogo(doc,deliveryCarrierLogo(logos,label.carrier),cell.x+9,cell.y+2,cell.width-18,18);
+    return;
+   }
+   if(!label.value)return;
    const moduleWidth=Math.min(.38,(cell.width-8)/label.modules);
-   const left=cell.x+(cell.width-label.modules*moduleWidth)/2,top=cell.y+4;
+   const left=cell.x+(cell.width-label.modules*moduleWidth)/2,top=cell.y+(cell.height-17)/2;
    doc.setFillColor(0);
    for(const bar of label.bars)doc.rect(left+bar.start*moduleWidth,top,bar.length*moduleWidth,13,'F');
    doc.setFontSize(9);doc.setTextColor(20);
@@ -85,7 +103,7 @@ export function shipmentCargoSlipPdf(rows,company,logos={}){
   doc.setFontSize(11);doc.setTextColor(24);
   doc.text(provider,marketplaceX+logoWidth/2,22,{align:'center',maxWidth:logoWidth});
  }
- printPackages(doc,table,rows);
+ printPackages(doc,table,rows,logos.carriers);
  const billing=rows.map(shipmentInvoiceFields);
  const locations=rows.map(row=>[row.district,row.province].map(clean).filter(Boolean).join(' / '));
  const blocks=[
@@ -114,11 +132,13 @@ export function shipmentCargoSlipPdf(rows,company,logos={}){
 }
 
 export async function createShipmentCargoSlip(rows,company){
- const [shop,marketplace]=await Promise.all([
+ const fiesta=exportCompanyName(company).toLocaleUpperCase('tr-TR').replaceAll('İ','I')==='FIESTA ANKASTRE';
+ const [shop,marketplace,carriers]=await Promise.all([
   companyExportLogo(company).catch(()=>null),
   deliveryMarketplaceLogo(rows[0].provider).catch(()=>null),
+  fiesta?loadDeliveryCarrierLogos(rows):null,
  ]);
  const number=clean(rows[0].orderNumber).replace(/[^\p{L}\p{N}_.-]/gu,'-').slice(0,65);
- return {blob:shipmentCargoSlipPdf(rows,company,{company:shop,marketplace}),filename:'Kargo-fisi'+(number?'-'+number:'')+'.pdf'};
+ return {blob:shipmentCargoSlipPdf(rows,company,{company:shop,marketplace,carriers}),filename:'Kargo-fisi'+(number?'-'+number:'')+'.pdf'};
 }
 

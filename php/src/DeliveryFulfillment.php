@@ -51,7 +51,7 @@ final class DeliveryFulfillment
         }
     }
 
-    public function project(int $company,array $order,bool $forDocument=false,bool $forProductRows=false): array
+    public function project(int $company,array $order,bool $forDocument=false,bool $forProductRows=false,bool $includeCarrier=false): array
     {
         $this->prime($company,[$order]);$groups=['pending'=>[],'shipped'=>[],'delivered'=>[],'review'=>[]];$versions=[];$actual=[];$checks=[];$reviewProducts=[];
         $planning=['pending'=>[],'shipped'=>[]];$labels=[];
@@ -100,7 +100,7 @@ final class DeliveryFulfillment
                     $planned['sellerStockCode']=$code;
                 }
                 $planning[$source][]=$planned;
-                if($forDocument)$labels[]=DeliveryShippingLabels::forProduct($order,$product);
+                if($forDocument)$labels[]=DeliveryShippingLabels::forProduct($order,$product,$includeCarrier);
             }
             if($row)$versions[(int)$row['id']]=(int)$row['version'];
         }

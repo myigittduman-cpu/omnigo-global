@@ -53,7 +53,8 @@ final class DeliveryRepository
         $operational=null;
         if(isset($value['shipmentItems'])){
             $operational=(new DeliveryFulfillment($this->db,$this->cipher))->project($company,$value);
-            $shipmentCount=(new ShipmentOrderIngestor($this->db,$this->cipher))->ingest($company,$value['provider'],$value['shipmentItems'],self::canCreateShipment($value),$changes);unset($value['shipmentItems']);
+            $shipmentReady=empty($value['deliveryPhoneOptional'])?self::canCreateShipment($value):empty($operational['issues']);
+            $shipmentCount=(new ShipmentOrderIngestor($this->db,$this->cipher))->ingest($company,$value['provider'],$value['shipmentItems'],$shipmentReady,$changes);unset($value['shipmentItems']);
         }
         $arrival=(new OrderNotifications($this->db))->observe($company,$value);
         $history=CancellationHistory::advance($value,$previous['old']);
@@ -129,7 +130,8 @@ final class DeliveryRepository
         // A product scan only consumes each batch once. Release its shipment cache after that batch.
         $projection=$forProductRows?new DeliveryFulfillment($this->db,$this->cipher):($this->fulfillment??=new DeliveryFulfillment($this->db,$this->cipher));
         $projection->prime($company,$orders);
-        return array_map(fn($order)=>$projection->project($company,$order,$forDocument,$forProductRows),$orders);
+        $includeCarrier=$forDocument&&(new UpcomingPayoutStore($this->db))->fiesta()===$company;
+        return array_map(fn($order)=>$projection->project($company,$order,$forDocument,$forProductRows,$includeCarrier),$orders);
     }
     public function operational(array $row,bool $forDocument=false): array{$this->fulfillment=null;return $this->operationalBatch([$row],$forDocument)[0];}
     public function listing(int $company,string $city,string $provider,string $mode,int $page,int $limit=50,bool $visibleOnly=false,array $filterValues=[]): array

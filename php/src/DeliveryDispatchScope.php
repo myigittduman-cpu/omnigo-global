@@ -25,7 +25,7 @@ final class DeliveryDispatchScope
         ];
         if($showCancellationMark&&OperationalCancellationMark::remainingOrder($order))$item['cancellationMark']='partial';
         return [...$item,...array_intersect_key($order,array_flip(['address','phone','recipientName','manualCorrections',
-            'fulfillmentNeedsReview','fulfillmentReviewProducts']))];
+            'fulfillmentNeedsReview','fulfillmentReviewProducts','deliveryPhoneOptional']))];
     }
 
     private static function marketplaceLabel(array $order,string $status): string

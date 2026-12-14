@@ -13,7 +13,7 @@ final class DeliveryShippingLabels
         return preg_match('/^0+$/D', $value) ? null : $value;
     }
 
-    public static function forProduct(array $order, array $product): array
+    public static function forProduct(array $order, array $product, bool $includeCarrier=false): array
     {
         $details = $order['details'] ?? [];
         $unit = $order['trendyolSourceItems'][$product['lineId'] ?? ''] ?? [];
@@ -23,9 +23,29 @@ final class DeliveryShippingLabels
             'n11' => [$details['packageId'] ?? '', $details['trackingNumber'] ?? null],
             'PTT AVM' => ['', $details['trackingNumber'] ?? null],
             'Pazarama' => ['', $product['shippingBarcode'] ?? null],
+            'idefix', 'Koçtaş' => $includeCarrier?[$details['packageId']??'', $details['trackingNumber']??null]:['',null],
             default => ['', null],
         };
-        return ['packageId'=>(string)$package, 'value'=>self::code($code), 'format'=>'CODE128'];
+        $label=['packageId'=>(string)$package, 'value'=>self::code($code), 'format'=>'CODE128'];
+        if(!$includeCarrier)return $label;
+        $carrier=match($order['provider']){
+            'Trendyol'=>$unit['cargoCompany']??'',
+            'Pazarama'=>self::carrier($product['cargoCompany']??'')?:($details['cargoCompany']??''),
+            default=>$details['cargoCompany']??'',
+        };
+        $carrier=self::carrier($carrier);
+        return $carrier===''?$label:[...$label,'carrier'=>$carrier];
+    }
+
+    public static function carrier(mixed $value): string
+    {
+        if(is_array($value))$value=$value['name']??'';
+        return is_string($value)?DeliveryMapper::text($value,100):'';
+    }
+
+    public static function identity(array $label): array
+    {
+        return array_intersect_key($label,array_flip(['packageId','value','format']));
     }
 
     /** Merge only inside the same company's order, marketplace and delivery address. */
@@ -33,15 +53,22 @@ final class DeliveryShippingLabels
     {
         $packages = [];
         $owners = [];
+        $carrierConflicts=[];
         foreach ($labels as $label) {
             $id = $label['packageId'];
             $code = $label['value'];
-            $key = $id === '' ? 'code:'.$code : 'id:'.$id;
+            $key = $id === '' ? 'code:'.($code??($label['carrier']??'')) : 'id:'.$id;
             if (!isset($packages[$key])) {
                 $packages[$key] = $label;
             } elseif ($packages[$key]['value'] !== $code) {
                 $packages[$key]['value'] = null;
             }
+            $carrier=$label['carrier']??'';
+            $previousCarrier=$packages[$key]['carrier']??'';
+            if($carrier!==''&&$previousCarrier!==''&&mb_strtolower($carrier)!==mb_strtolower($previousCarrier)){
+                $carrierConflicts[$key]=true;
+                unset($packages[$key]['carrier']);
+            }elseif($carrier!==''&&!isset($carrierConflicts[$key]))$packages[$key]['carrier']=$carrier;
             if ($id !== '' && $code !== null) $owners['code:'.$code][$key] = true;
         }
         foreach ($owners as $ids) {

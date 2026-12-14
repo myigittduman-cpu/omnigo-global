@@ -26,13 +26,15 @@ verify(DeliveryShippingLabels::forProduct(['provider'=>'Pazarama','details'=>$de
 $merchant='12345678-1234-1234-1234-123456789012';
 $cipher=DeliveryCipher::withKey(str_repeat('q',32));
 $cache=new HepsiburadaShippingLabelCache(1,$merchant,$cipher);
-$feed=['packageNumber'=>'100','barcode'=>'00123','items'=>[['merchantId'=>$merchant,'orderNumber'=>'5050']]];
+$feed=['packageNumber'=>'100','barcode'=>'00123','cargoCompany'=>'Yurtiçi Kargo','items'=>[['merchantId'=>$merchant,'orderNumber'=>'5050']]];
 $cache->rememberFeed([$feed]);$saved=[];$cache->save($saved);
 verify(!str_contains($saved['packageLabels']['envelope'],'00123'),'Kalıcı işleyici önbelleği şifreli.');
 $cache=new HepsiburadaShippingLabelCache(1,$merchant,$cipher,$saved['packageLabels']);
 verify($cache->read('5050','100')==='00123' && $cache->read('6060','100')===null,'Paket ve sipariş eşleşmeli.');
 try { new HepsiburadaShippingLabelCache(2,$merchant,$cipher,$saved['packageLabels']);throw new LogicException('Yanlış firma şifreyi çözdü.'); } catch(RuntimeException) {}
-$cache->rememberFeed([$feed,[...$feed,'barcode'=>'123']]);
+verify($cache->readCarrier('5050','100')==='Yurtiçi Kargo'&&$cache->readCarrier('6060','100')==='','Taşıyıcı yalnız doğrulanmış pakete bağlanır.');
+$cache->rememberFeed([$feed,[...$feed,'barcode'=>'123','cargoCompany'=>'Aras Kargo']]);
+verify($cache->readCarrier('5050','100')==='','Çelişen taşıyıcılar etikete gelmemeli.');
 verify($cache->read('5050','100')===null,'Aynı feed içinde sayı gibi görünen iki farklı kod reddedilmeli.');
 $credentials=HepsiburadaCredentials::fromArray(['merchantId'=>$merchant,'username'=>'test','serviceKey'=>'test','userAgent'=>'test_dev']);
 $line=['id'=>'line','merchantId'=>$merchant,'orderNumber'=>'5050','packageNumber'=>'100','merchantSKU'=>'123456','name'=>'Örnek ürün','quantity'=>1,'totalPrice'=>['currency'=>'TRY','amount'=>'100.00'],'status'=>'Packaged'];
@@ -50,7 +52,7 @@ $codes=['00123','00123'];verify($read()===label('100','00123'),'Eşleşen paket 
 
 $db=new Database(['dsn'=>'sqlite::memory:']);$db->pdo->exec(file_get_contents(__DIR__.'/schema.sqlite.sql'));
 DeliverySchema::install($db);ShipmentSchema::install($db);
-$db->run("INSERT INTO companies VALUES(1,'A'),(2,'B')");
+$db->run("INSERT INTO companies VALUES(1,'A'),(2,'B'),(3,'FIESTA ANKASTRE')");
 $db->run("INSERT INTO users(email,name,password,role) VALUES('test@example.invalid','Test','unused','admin')");
 $repo=new DeliveryRepository($db,$cipher);$selection=new DeliverySelection($db,$repo);$docs=new DeliveryDocuments($db,$cipher,$repo);
 $products=[];$units=[];
@@ -61,7 +63,10 @@ foreach([['a','P1','00123','pending'],['b','P1','00123','pending'],['c','P2','00
 $record=['provider'=>'Trendyol','externalId'=>'x','orderNumber'=>'shared','buyerName'=>'Test','phone'=>'05000000000','address'=>'Sentetik adres','city'=>'Ankara','district'=>'Çankaya',
     'createdAt'=>'2026-11-01T12:00:00+03:00','active'=>true,'status'=>'Hazırlanıyor','issues'=>[],'products'=>$products,
     'trendyolSourceItems'=>$units,'details'=>['recipientName'=>'Örnek Alıcı','trackingNumber'=>'wrong999','products'=>$products]];
-foreach([1,2] as $company) {
+$record['trendyolSourceItems']['a']['cargoCompany']='Aras Kargo';
+$record['trendyolSourceItems']['b']['cargoCompany']='Aras Kargo';
+$record['trendyolSourceItems']['c']['cargoCompany']='Yurtiçi Kargo';
+foreach([1,2,3] as $company) {
     $tenantRecord=$record;
     if($company===2)$tenantRecord['trendyolSourceItems']['a']['trackingNumber']='OTHER123';
     $db->run('INSERT INTO delivery_orders(company_id,provider,external_id,city,active,payload,source_hash,updated) VALUES(?,?,?,?,?,?,?,?)',
@@ -71,6 +76,11 @@ $req=['city'=>'Ankara','deliveryDate'=>'2026-11-20','orders'=>[['id'=>1,'version
 $expected=[label('P1','00123'),label('P2','00234')];
 $export=$selection->snapshot(1,$req)['orders'][0];
 verify($export['shippingLabels']===$expected && count($export['products'])===3,'Yalnız seçilen sevk edilebilir ürünlerin paketleri basılır.');
+$fiesta=$selection->snapshot(3,[...$req,'orders'=>[['id'=>3,'version'=>1]]])['orders'][0];
+verify($fiesta['shippingLabels']===[
+    [...$expected[0],'carrier'=>'Aras Kargo'],
+    [...$expected[1],'carrier'=>'Yurtiçi Kargo'],
+],'Her taşıyıcı Fiesta çıktısında yalnız kendi paketinde gösterilir.');
 $grouped=DeliveryDispatchScope::exportOrders([$export,[...$export,'shippingLabels'=>[label('P2','00234'),label('P4','00089')]]]);
 verify(count($grouped)===1 && count($grouped[0]['shippingLabels'])===3,'Aynı alıcıdaki çoklu fiziksel paket tekilleştirilir.');
 try {$selection->snapshot(2,$req);throw new LogicException('Başka mağazanın kaydı görüldü.');}catch(HttpError $e){verify($e->getCode()===404,'Mağaza sınırı.');}

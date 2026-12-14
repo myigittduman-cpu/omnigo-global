@@ -13,7 +13,7 @@ export function createDeliveryPdf(snapshot,logos){
  snapshot.orders.forEach((order,index)=>{
   if(index)doc.addPage();
   const first=doc.getNumberOfPages();
-  printPackageBarcodes(doc,table,deliveryPackageLabels(order),35);
+  printPackageBarcodes(doc,table,deliveryPackageLabels(order),35,logos.carriers);
   details(doc.lastAutoTable.finalY+2,deliveryFields(order,snapshot.sender),[2,6]);
   products(doc.lastAutoTable.finalY+5,[i18nT('Ürün Kodu'),i18nT('Ürün Adı'),i18nT('Adet')],
    deliveryProducts(order).map(product=>[product.sku,product.title,String(product.quantity)]),

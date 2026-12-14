@@ -58,8 +58,14 @@ final class DeliveryDocuments
             $operational=$this->orders->operational($current,true);DeliveryDocumentGuard::assertVerified($operational);
             // Historical documents cannot assign a new or superseded label to an old selection.
             $liveLabels=(int)($current['document_id']??0)===(int)$row['id']?$operational['shippingLabels']:[];
+            $identities=array_map(DeliveryShippingLabels::identity(...),$liveLabels);
             foreach($order['shippingLabels']??[] as $part=>$label){
-                if(!in_array($label,$liveLabels,true))$value['orders'][$index]['shippingLabels'][$part]['value']=null;
+                $match=array_search(DeliveryShippingLabels::identity($label),$identities,true);
+                $saved=&$value['orders'][$index]['shippingLabels'][$part];
+                unset($saved['carrier']);
+                if($match===false)$saved['value']=null;
+                elseif(isset($liveLabels[$match]['carrier']))$saved['carrier']=$liveLabels[$match]['carrier'];
+                unset($saved);
             }
             if(($operational['approvedReturnLines']??[])!==($order['approvedReturnLines']??[]))Http::fail(409,'Evraktaki ürünlerin iade durumu değişti. Güncel teslimat listesinden evrağı yeniden hazırlayın.');
         }

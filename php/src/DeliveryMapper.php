@@ -84,10 +84,8 @@ final class DeliveryMapper
     public static function applyContactRequirements(Database $db, int $company, array $delivery): array
     {
         $phoneIssue = 'Teslimat telefonu eksik';
-        if ($delivery['provider'] === 'Hepsiburada'
-            && in_array($phoneIssue, $delivery['issues'] ?? [], true)
-            && (new UpcomingPayoutStore($db))->fiesta() === $company) {
-            $delivery['issues'] = array_values(array_diff($delivery['issues'], [$phoneIssue]));
+        if ((new UpcomingPayoutStore($db))->fiesta() === $company) {
+            $delivery['issues'] = array_values(array_diff($delivery['issues'] ?? [], [$phoneIssue]));
             $delivery['deliveryPhoneOptional'] = true;
         }
         return $delivery;

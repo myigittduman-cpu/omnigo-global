@@ -12,9 +12,11 @@ final class DeliveryCorrectionFields
             $value=$key==='recipientName'?($order['details']['recipientName']??''):($order[$key]??'');
             if($key==='city'&&!in_array($value,DeliveryMapper::CITIES,true))$value=$order['manualCorrections']['city']??$order['details']['province']??'';
             if($value==='Diğer / Kontrol')$value='';
-            $missing=in_array($key,['buyerName','recipientName','phone','address','city'],true)&&trim($value)==='';
+            $required=in_array($key,['buyerName','recipientName','phone','address','city'],true)
+                &&($key!=='phone'||empty($order['deliveryPhoneOptional']));
+            $missing=$required&&trim($value)==='';
             $outside=$key==='city'&&$value!==''&&DeliveryMapper::city($value)==='Diğer / Kontrol';
-            $fields[]=['key'=>$key,'label'=>$label,'value'=>$value,'limit'=>$limit,'error'=>$missing||$outside,'message'=>$outside?'Kapsam dışı — bu ile teslimat yapılmıyor.':($missing?$label.' eksik.':''),'required'=>in_array($key,['buyerName','recipientName','phone','address','city'],true)];
+            $fields[]=['key'=>$key,'label'=>$label,'value'=>$value,'limit'=>$limit,'error'=>$missing||$outside,'message'=>$outside?'Kapsam dışı — bu ile teslimat yapılmıyor.':($missing?$label.' eksik.':''),'required'=>$required];
         }
         if(empty($order['orderNumber']))$fields[]=['key'=>'orderNumber','label'=>'Sipariş numarası','value'=>'','limit'=>180,'error'=>true,'message'=>'Sipariş numarası eksik.','required'=>true];
         foreach($order['details']['products']??[] as $index=>$product){
@@ -33,7 +35,7 @@ final class DeliveryCorrectionFields
             if(!isset($allowed[$key])||!is_string($value)||mb_strlen($value)>$allowed[$key]['limit']||preg_match('/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/u',$value))Http::fail(400,'Desteklenmeyen veya geçersiz düzeltme alanı.');
             $value=trim($value);if($value===(string)$allowed[$key]['value'])continue;
             if($value===''&&$allowed[$key]['required'])Http::fail(422,$allowed[$key]['label'].' boş bırakılamaz.');
-            if($key==='phone'&&!preg_match('/^[+\d\s().-]{7,60}$/u',$value))Http::fail(422,'Teslimat telefonunu kontrol edin.');
+            if($key==='phone'&&$value!==''&&!preg_match('/^[+\d\s().-]{7,60}$/u',$value))Http::fail(422,'Teslimat telefonunu kontrol edin.');
             if(str_starts_with($key,'productQuantity:')&&!preg_match('/^[1-9]\d{0,4}$/D',$value))Http::fail(422,'Ürün adedi 1–99999 arasında olmalı.');
             $result[$key]=$value;
         }
