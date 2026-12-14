@@ -59,12 +59,17 @@ $batchArgs=['version'=>1,'channels'=>[['provider'=>'trendyol'],['provider'=>'n11
 $preview=$batch->run(1,$card,1,$batchArgs,false);
 verify(array_column($preview['rows'],'state')===['ready','blocked']&&$queue->status(1,$key)===null&&$posts===[],
     'Önizleme taslakları ayrı doğrular ve canlı ilan işi açmaz.');
+$catalog=new Omnigo\InventoryCatalog($db);
+$catalog->ingest(1,'n11',['id'=>'n11-existing-preview','sku'=>'SKU-1','title'=>'Örnek ocak','quantity'=>3,'saleActive'=>true]);
+$existing=$batch->run(1,$card,1,$batchArgs,false);
+verify(array_column($existing['rows'],'state')===['ready','existing']&&$queue->status(1,$key)===null,
+    'Kataloğa bağlı ilan, yerel taslak olmadan da mevcut olarak görünür.');
 try{$batch->run(1,$card,1,$batchArgs,true);throw new RuntimeException('Toplu ilan onaysız gönderilemez.');}
 catch(InvalidArgumentException){}
 try{$batch->run(1,$card,1,[...$batchArgs,'version'=>0,'confirmed'=>true],true);throw new RuntimeException('Eski önizleme gönderilemez.');}
 catch(DomainException){}
 $queued=$batch->run(1,$card,1,[...$batchArgs,'confirmed'=>true],true);
-verify(array_column($queued['rows'],'state')===['queued','blocked']&&$posts===[],'Uygun ilan kuyruğa alınır, eksik taslak aktarımı engellemez.');
+verify(array_column($queued['rows'],'state')===['queued','existing']&&$posts===[],'Uygun ilan kuyruğa alınır, eksik taslak aktarımı engellemez.');
 verify($batch->status(1,$card)['rows'][0]['state']==='queued','Kuyruk sonucu aynı stok kartından okunur.');
 verify($queue->enqueue(1,$key,1,$input)['state']==='queued','Aynı barkod ikinci iş oluşturmaz.');
 verify($queue->status(2,$key)===null,'Başka mağaza ilan sonucunu okuyamaz.');

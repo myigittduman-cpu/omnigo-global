@@ -66,13 +66,13 @@ final class MarketplacePublicationBatch
     {
         if(!$this->queue->ready())throw new \DomainException('İlan kuyruğu hazır değil.');
         if($hasVariants)throw new \DomainException('Bu gönderim tek barkodlu ürünleri destekliyor.');
-        if($draft===null)throw new \DomainException('Pazaryerinin ilan taslağını kaydedin.');
         $job=$this->queue->status($company,$card['product_key'],$provider);
         $retry=$provider==='n11'&&($job['state']??null)==='rejected'||$provider==='koctas'&&($job['state']??null)==='catalog_required';
         if($job&&!$retry)return ['state'=>$job['state'],'receipt'=>$job['receipt']];
         $label=CustomerMarketplaces::PROVIDERS[$provider]??DirectMarketplaceTransfers::LABELS[$provider]??null;
         if($label&&$this->db->one("SELECT listing_key FROM inventory_listings WHERE company_id=? AND product_key=? AND provider=? AND remote_id NOT LIKE 'order-sku:%' LIMIT 1",[$company,$card['product_key'],$label]))
             return ['state'=>'existing','message'=>'İlan zaten bu stok kartına bağlı. Fiyat ve stok için kartın Fiyat / Stok ekranını kullanın.'];
+        if($draft===null)throw new \DomainException('Pazaryerinin ilan taslağını kaydedin.');
         $args=[...($draft['submissionFields']??[]),'provider'=>$provider,'confirmed'=>true,'version'=>$version];
         if(in_array($provider,DirectListingPublication::PROVIDERS,true)){
             if(time()+2>=$deadline)throw new \DomainException('Bu pazaryerinin doğrulamasını ayrı yeniden deneyin.');
