@@ -6,6 +6,7 @@ $db=new Database(['dsn'=>'sqlite::memory:']);
 $db->run('CREATE TABLE companies(id INTEGER PRIMARY KEY)');
 $db->run('CREATE TABLE company_profiles(company_id INTEGER PRIMARY KEY,payload TEXT,version INTEGER DEFAULT 1)');
 $db->run('CREATE TABLE records(company_id INTEGER,kind TEXT,payload TEXT,updated TEXT)');
+$db->run('CREATE TABLE audit(id INTEGER PRIMARY KEY,company_id INTEGER,action TEXT,after_value TEXT,created TEXT)');
 foreach([1,2] as $id){$db->run('INSERT INTO companies(id) VALUES(?)',[$id]);$db->run('INSERT INTO company_profiles(company_id,payload) VALUES(?,?)',[$id,json_encode(['workspacePolicy'=>['inventory'=>['mode'=>'both']]])]);}
 InventorySchema::install($db);$checks=0;
 function verify(bool $ok,string $message):void{global $checks;if(!$ok)throw new RuntimeException($message);$checks++;}

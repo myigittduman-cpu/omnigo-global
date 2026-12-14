@@ -10,6 +10,7 @@ try{
         Omnigo\MarketplaceStockPilot::load());$deadline=time()+45;
     $prices=new Omnigo\MarketplacePriceWorker($db,Omnigo\MarketplaceStockPilot::load(),static fn(int $c,string $p)=>Omnigo\MarketplaceStockJob::configuration($db,$vault,$c,$p));
     $transfers=new Omnigo\MarketplaceListingTransferWorker($db,Omnigo\MarketplaceStockPilot::load());
+    $commonStock=new Omnigo\InventoryCommonStockDispatch($db,$vault);
     // New listings use their own queue and cannot depend on the stock/price transfer tables.
     try{(new Omnigo\MarketplacePublicationQueue($db))->tick(min($deadline,time()+25));}
     catch(Throwable $error){error_log('Omnigo yeni ilan kuyruğu: '.get_class($error));}
@@ -21,7 +22,12 @@ try{
             try{$transfer=$transfers->tick();}
             catch(Throwable $error){error_log('Omnigo stok kartı aktarım kuyruğu: '.get_class($error));}
         }
-        if(!$transfer&&!$stock&&!$price)break;
+        $shared=false;
+        if(time()+6<$deadline){
+            try{$shared=$commonStock->tick();}
+            catch(Throwable $error){error_log('Omnigo ortak stok kuyruğu: '.get_class($error));}
+        }
+        if(!$transfer&&!$stock&&!$price&&!$shared)break;
     }
 }catch(Throwable $error){error_log('Omnigo pazaryeri stok kuyruğu: '.get_class($error));}
 finally{flock($lock,LOCK_UN);fclose($lock);}

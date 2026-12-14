@@ -9,6 +9,7 @@ final class InventoryStock
 
     public function change(int $company,string $product,string $request,int $version,string $mode,int $amount,int $actor,string $note,?string $lease=null,?string $sourceVersion=null): array
     {
+        if((new InventoryCommonStock($this->db))->enabled($company))throw new \DomainException(InventoryCommonStock::COMMON_EDITOR);
         if(!in_array($mode,['initialize','set','add','subtract','store_sale','store_return'],true)||abs($amount)>100000000||($amount<0&&in_array($mode,['add','subtract'],true))||(in_array($mode,['store_sale','store_return'],true)&&$amount<1)||strlen(trim($note))<3||strlen($note)>500||!preg_match('/^[a-zA-Z0-9-]{16,80}$/D',$request))throw new \InvalidArgumentException('Stok işlemini ve açıklamayı kontrol edin.');
         if((new InventorySettings($this->db))->preferences($company)['mode']==='horoz')return (new InventoryHorozStock($this->db))->change($company,$product,$request,$version,$mode,$amount,$actor,$note,$lease,$sourceVersion);
         $hash=hash('sha256',json_encode([$product,$version,$mode,$amount,$actor,$note],JSON_THROW_ON_ERROR));

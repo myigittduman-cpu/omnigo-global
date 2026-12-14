@@ -23,7 +23,7 @@ final class MarketplaceListingTransferWorker
             if(!in_array($line['state'],['waiting','sending'],true))continue;
             $provider=$line['provider'];
             $values=$plan['changes'][$provider]??['quantity'=>$row['quantity'],'priceCents'=>$row['price']];
-            $this->advance([...$row,'quantity'=>$values['quantity'],'price'=>$values['priceCents']],$line,$plan['targets'][$provider]);
+            $this->advance([...$row,'quantity'=>$values['quantity'],'price'=>$values['priceCents'],'stockToken'=>$plan['stockToken']??null],$line,$plan['targets'][$provider]);
             if(!isset($plan['changes']))break;
         }
         unset($line);
@@ -63,7 +63,7 @@ final class MarketplaceListingTransferWorker
     private function operation(array $row,array $target,?array $current,array $actor,bool $canSend,string $kind,?array $prior): array
     {
         $company=(int)$row['company_id'];$channel=array_search($target['provider'],MarketplaceStockJob::CHANNELS,true);
-        $id=substr(hash('sha256',$row['request_id'].':'.$kind.':'.$channel.':'.$target['key']),0,32);
+        $id=MarketplaceStockJob::transferRequestId($row['request_id'],$kind,$channel,$target['key'],$row['stockToken']);
         $detail=['kind'=>$kind,'sku'=>$target['sku']];
         $existing=$kind==='stock'
             ?$this->db->one('SELECT state,error message FROM marketplace_stock_requests WHERE company_id=? AND request_id=?',[$company,'pilot:'.$channel.':'.$id])
@@ -83,7 +83,7 @@ final class MarketplaceListingTransferWorker
         try{
             if($kind==='stock'){
                 if(isset($target['afterStock'])){
-                    $priorId=substr(hash('sha256',$target['afterStock'].':stock:'.$channel.':'.$target['key']),0,32);
+                    $priorId=MarketplaceStockJob::transferRequestId($target['afterStock'],'stock',$channel,$target['key'],$target['afterStockToken']??null);
                     $confirmed=$this->db->one("SELECT quantity FROM marketplace_stock_requests
                         WHERE company_id=? AND request_id=? AND listing_key=? AND state='succeeded'",
                         [$company,'pilot:'.$channel.':'.$priorId,$target['key']]);
@@ -91,7 +91,10 @@ final class MarketplaceListingTransferWorker
                         throw new \DomainException('Önceki stok doğrulanamadı. Güncel adedi kontrol edin.');
                 }
                 $stock=new MarketplaceStockQueue($this->db,new MarketplaceStockPolicy($this->db),$this->pilot);
-                $job=$stock->submit($company,[...$input,'listingKey'=>$target['key'],'provider'=>$target['provider'],'sourceQuantity'=>$target['quantity'],
+                $sourceQuantity=$current['quantity'];
+                if($sourceQuantity!==$target['quantity']&&$sourceQuantity!==(int)$row['quantity'])
+                    throw new \DomainException('Pazaryeri stoğu değişti. Güncel adedi kontrol edin.');
+                $job=$stock->submit($company,[...$input,'listingKey'=>$target['key'],'provider'=>$target['provider'],'sourceQuantity'=>$sourceQuantity,
                     'identityToken'=>$target['identityToken']??null,'quantity'=>(int)$row['quantity']],$actor);
                 return [...$detail,'state'=>$job['state'],'message'=>$job['error']??null];
             }

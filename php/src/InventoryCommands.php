@@ -7,6 +7,7 @@ final class InventoryCommands
     public function __construct(private Database $db){}
     public function submit(int $company,array $input,int $actor):array
     {
+        if((new InventoryCommonStock($this->db))->enabled($company))throw new \DomainException(InventoryCommonStock::COMMON_EDITOR);
         $key=$input['productKey']??'';$request=$input['requestId']??'';$mode=$input['mode']??'';$amount=$input['amount']??null;$version=$input['version']??null;
         $stockMode=(new InventorySettings($this->db))->preferences($company)['mode'];$sourceVersion=$input['sourceVersion']??null;
         if($sourceVersion!==null&&(!is_string($sourceVersion)||!preg_match('/^[a-f0-9]{64}$/D',$sourceVersion)))throw new \InvalidArgumentException('Canlı stok bilgisini yenileyin.');

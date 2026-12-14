@@ -80,7 +80,8 @@ final class InventoryRoutes
                 $data['newProductWorkflow']=($user['role']??'')==='admin'&&(new UpcomingPayoutStore($this->db))->fiesta()===$company;
                 $stockPolicy=new MarketplaceStockPolicy($this->db);
                 $data['marketplaceManagement']=($user['role']??'')==='admin'&&$stockPolicy->enabled($company);
-                $targets=$data['marketplaceManagement']?(new MarketplaceStockQueue($this->db,$stockPolicy))->targets($company,array_column($data['items'],'key')):[];
+                $targets=$data['marketplaceManagement']&&empty($data['settings']['marketplaceStockReadOnly'])
+                    ?(new MarketplaceStockQueue($this->db,$stockPolicy))->targets($company,array_column($data['items'],'key')):[];
                 foreach($data['items'] as &$item){$item['sensitiveVisibility']=$data['sensitiveVisibility'];if($data['marketplaceManagement'])$item['marketplaceStockTargets']=$targets[$item['key']]??[];}unset($item);
                 Http::json($data);
             }

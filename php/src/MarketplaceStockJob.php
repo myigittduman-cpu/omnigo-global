@@ -59,6 +59,12 @@ final class MarketplaceStockJob
         return $parts[1];
     }
 
+    public static function transferRequestId(string $id,string $kind,string $channel,string $listing,?string $stockToken=null): string
+    {
+        $hash=hash('sha256',$id.':'.$kind.':'.$channel.':'.$listing);
+        return $kind==='stock'&&$stockToken!==null?$stockToken.'-'.substr($hash,0,16):substr($hash,0,32);
+    }
+
     public static function allowed(Database $db,MarketplaceStockPilot $pilot,int $company):bool
     {
         if(IntegrationImportSchema::tableAvailable($db,'marketplace_model_access','enabled')){

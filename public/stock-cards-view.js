@@ -16,7 +16,7 @@ const groupByCategory=new Map(Object.entries(categoryGroups).flatMap(([group,key
 
 export function stockCardsView(model){
  const stockSettings=model.data?.settings;
- const canAdd=model.admin&&stockSettings&&inventoryModel(stockSettings.mode,stockSettings).store;
+ const canAdd=model.admin&&stockSettings&&(model.data.newProductWorkflow||inventoryModel(stockSettings.mode,stockSettings).store);
  const add=canAdd?'<button type="button" class="btn secondary" data-manual-add '+(model.busy?'disabled':'')+'>'+(model.data.newProductWorkflow?'Yeni Ürün Aç':'Stok Kartı Ekle')+'</button>':'';
  const navigation=sections.map(([key,label])=>`<button type="button" class="btn ${model.section===key?'primary':'secondary'}" data-stock-cards-section="${key}" aria-pressed="${model.section===key}">${label}</button>`+(key==='cards'?add:'')).join('');
  let content;
@@ -66,7 +66,9 @@ function categories(options){
 }
 
 function settings(data,workspace){
- const model=inventoryModelDefinition(data.settings?.mode);
+ const model=data.settings?.marketplaceStockReadOnly
+  ?{label:'Pazaryeri kaynaklı ortak stok',description:inventoryModel(data.settings.mode,data.settings).explanation}
+  :inventoryModelDefinition(data.settings?.mode);
  return `<section class="panel stock-cards-panel" aria-labelledby="stock-card-settings-heading">
   <h2 id="stock-card-settings-heading">Mağazanın stok ayarları</h2>
   <div class="stock-cards-sections"><button type="button" class="btn secondary" data-supplier-xml-preview>Tedarikçi XML önizlemesi</button></div>

@@ -13,8 +13,8 @@ const providerFields=(providers,links=[])=>providers.map((provider,index)=>{
 const selection=(form,providers)=>providers.flatMap((provider,index)=>form.elements['market'+index]?.checked&&!form.elements['market'+index].disabled?[{provider,code:form.elements['code'+index]?.value||''}]:[]);
 const note='<p class="muted">Yalnız seçtiğiniz pazaryerleri, aynı stok kodu ile doğrulanır. Canlı stok başarılı eşleşmeden sonra pazaryerinden okunur. Siparişler mağaza stoğundan düşülmez. Pazaryerlerine stok yazılmaz.</p>';
 
-export function openManualProduct({endpoint,current,refresh,onOpen,providers=[],online=true,horoz=false,newProductWorkflow=false}){
- const dialog=openManagementScreen({},newProductWorkflow?'Yeni Ürün Aç':'Stok Kartı Ekle',manualProductView({horoz,online,newProductWorkflow,marketplaces:providerFields(providers)}),{className:'inventory-dialog manual-product-dialog'});
+export function openManualProduct({endpoint,current,refresh,onOpen,providers=[],online=true,horoz=false,newProductWorkflow=false,marketplaceStockOnly=false}){
+ const dialog=openManagementScreen({},newProductWorkflow?'Yeni Ürün Aç':'Stok Kartı Ekle',manualProductView({horoz,online,newProductWorkflow,marketplaceStockOnly,marketplaces:providerFields(providers)}),{className:'inventory-dialog manual-product-dialog'});
  const form=dialog.querySelector('form'),error=form.querySelector('[role=alert]');
  const tabs=[...form.querySelectorAll('[data-manual-tab]')],panels=[...form.querySelectorAll('[data-manual-panel]')];
  const scroller=form.querySelector('.manual-product-panels'),category=form.elements.categoryId;
@@ -48,7 +48,7 @@ export function openManualProduct({endpoint,current,refresh,onOpen,providers=[],
   const connect=form.elements.tracking.value==='live',selected=connect?selection(form,providers):[];
   if(connect&&!selected.length){select('stock');error.textContent='En az bir pazaryeri seçin.';return false;}
   const values=names=>Object.fromEntries(names.map(name=>[name,form.elements[name].value]));
-  const payload={...values(['title','sku','barcode','brand','model','categoryId']),quantity:Number(form.elements.quantity.value),
+  const payload={...values(['title','sku','barcode','brand','model','categoryId']),quantity:marketplaceStockOnly?null:Number(form.elements.quantity.value),
    connect,providers:selected,details:values(Object.keys(manualProductDetails)),descriptions:manualDescriptionLabels.map((_,i)=>form.elements['description'+i].value)};
   const next=JSON.stringify(payload);
   if(uncertain&&next!==signature){error.textContent='Önce önceki kayıt isteğini aynı bilgilerle yeniden kontrol edin.';return false;}

@@ -43,12 +43,14 @@ final class MarketplaceStockWorker
             $gateway=$origin===null?$this->gateway:($this->pilotGateway?($this->pilotGateway)($provider):MarketplaceStockJob::gateway($provider,$this->db,$company));
             if($state==='queued'){
                 if(strtotime($job['created'])<time()-900)throw new \DomainException('Stok gönderim onayı zaman aşımına uğradı. Güncel adetle yeniden deneyin.');
+                $this->requireCurrentCommonStock($company,$job);
                 $listing=MarketplaceStockJob::read($gateway,$configuration,$job['sku'],$job['remote_id'],$deadline);$this->identity($job,$listing);
                 if($origin!==null&&($listing['saleActive']??null)!==true&&!($provider==='koctas'&&($listing['writeEligible']??false)===true))throw new \DomainException('Pazaryerinde ilan satışa açık olarak doğrulanamadı.');
                 if($listing['quantity']!==(int)$job['source_quantity'])throw new \DomainException('Pazaryeri stoğu onaydan sonra değişti. Yeni değer gönderilmedi; güncel stoğu kontrol edin.');
                 if($this->matchesQuantity($provider,$listing,(int)$job['quantity'])){$this->finish($job,'succeeded');return true;}
                 // Commit sending before I/O. A crash after this point resumes with readback only.
                 $this->validate($job,$origin);
+                $this->requireCurrentCommonStock($company,$job);
                 $this->update($job,['state'=>'sending','error'=>null]);$state='sending';
                 $posting=true;$receipt=$gateway->submit($configuration,$listing,(int)$job['quantity'],$deadline);$posting=false;
                 $this->update($job,['state'=>'accepted','receipt_id'=>$receipt,'next_run'=>time()+(match($provider){'ciceksepeti'=>600,'mediamarkt'=>60,default=>5}),'attempts'=>0,'error'=>null]);return true;
@@ -91,6 +93,13 @@ final class MarketplaceStockWorker
         catch(\Throwable $error){$this->finish($job,in_array($state,['sending','accepted','uncertain'],true)?'uncertain':'failed','Stok işlemi güvenle tamamlanamadı; sonuç yeniden kontrol edilecek.');error_log('Omnigo pazaryeri stok görevi: '.get_class($error));}
         finally{$this->db->run('UPDATE marketplace_stock_requests SET lease_until=0,lease_token=NULL WHERE company_id=? AND request_id=? AND lease_token=?',[$company,$job['request_id'],$job['lease_token']]);}
         return true;
+    }
+
+    private function requireCurrentCommonStock(int $company,array $job): void
+    {
+        $common=new InventoryCommonStock($this->db);
+        if($common->enabled($company)&&!$common->currentWrite($company,$job))
+            throw new \DomainException('Kaynak pazaryeri stoğu yeniden doğrulanacak.');
     }
     private function matchesQuantity(string $provider,array $listing,int $quantity):bool
     {

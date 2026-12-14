@@ -202,6 +202,11 @@ final class DirectMarketplaceSyncAdapter implements ScheduledReadAdapter
             }elseif(in_array($this->type,['productQuestions','orderQuestions'],true)){
                 $inbox=new InboxRepository($this->db);
                 foreach($items as $thread)$inbox->save($company,$thread,$this->provider);
+            }elseif(in_array($this->type,['requests','amazonReturns'],true)&&!isset($state['page'])&&!isset($state['returnScan'])
+                &&isset($state['requests']['items'])){
+                $oldState=$before?json_decode($before['preference_value'],true,64,JSON_THROW_ON_ERROR):[];
+                if(($oldState['requests']['through']??null)!==($state['requests']['through']??null))
+                    (new DirectMarketplaceOrderStock($this->db))->received($company,$this->provider,$state['requests']['items']);
             }
             $payload=json_encode($state,JSON_THROW_ON_ERROR|JSON_UNESCAPED_UNICODE);
             if($this->type==='reconciliation'&&strlen($payload)>self::RECONCILIATION_CHECKPOINT_LIMIT)throw new SyncFailure(422);
@@ -215,8 +220,8 @@ final class DirectMarketplaceSyncAdapter implements ScheduledReadAdapter
         $row=$this->db->one('SELECT id,payload FROM recent_orders WHERE company_id=? AND provider=? AND external_id=?',[
             $company,$this->provider,$order['externalId'],
         ]);
+        $previous=$row?json_decode($row['payload'],true,64,JSON_THROW_ON_ERROR):[];
         if($this->provider==='ciceksepeti'){
-            $previous=$row?json_decode($row['payload'],true,64,JSON_THROW_ON_ERROR):[];
             $lines=array_replace(array_column($previous['products']??[],null,'lineId'),array_column($order['products'],null,'lineId'));
             if(count($lines)>1000)throw new SyncFailure(422);
             $order['products']=array_values($lines);
@@ -224,6 +229,7 @@ final class DirectMarketplaceSyncAdapter implements ScheduledReadAdapter
             $states=array_unique($order['directLineStates']);
             $order['state']=count($states)===1?reset($states):'MIXED';
         }
+        $order=(new DirectMarketplaceOrderStock($this->db))->apply($company,$this->provider,$order,$previous);
         $payload=json_encode($order,JSON_THROW_ON_ERROR|JSON_UNESCAPED_UNICODE);
         if(($row['payload']??null)===$payload)return;
         if($row)$this->db->run('UPDATE recent_orders SET payload=?,updated=? WHERE id=?',[$payload,gmdate('c'),$row['id']]);

@@ -9,6 +9,7 @@ final class InventorySharedStock
     public function forKeys(int $company,array $keys):array
     {
         if(!$keys)return [];
+        if((new InventoryCommonStock($this->db))->enabled($company))return array_fill_keys($keys,['marketplaceOnly'=>true]);
         $in=implode(',',array_fill(0,count($keys),'?'));$result=[];
         foreach($this->db->all('SELECT * FROM inventory_shared_stock WHERE company_id=? AND product_key IN ('.$in.')',[$company,...$keys]) as $row)$result[$row['product_key']]=$row;
         return $result;
@@ -19,6 +20,19 @@ final class InventorySharedStock
         $base=$reference!==null?(int)$reference['quantity']:(!$snapshots&&isset($manual['manual_quantity'])?(int)$manual['manual_quantity']:null);
         $adjustment=(int)($manual['adjustment']??0);$quantity=$base===null?null:$base+$adjustment;
         $allCurrent=$snapshots&&!array_filter($snapshots,static fn($source)=>($source['health']??'')!=='current'||$source['quantity']===null);
+        if(!empty($manual['marketplaceOnly'])){
+            $eligible=array_values(array_filter($snapshots,static fn(array $offer):bool=>
+                ($offer['catalogPresent']??true)&&(($offer['saleActive']??null)!==false||($offer['saleState']??null)==='depleted')));
+            $market=InventoryReferenceStock::resolve($eligible);
+            $reference=$market['reference'];
+            $quantity=$market['different']||$reference===null?null:(int)$reference['quantity'];
+            $verified=$eligible&&!array_filter($eligible,static fn(array $offer):bool=>
+                ($offer['health']??'')!=='current'||$offer['quantity']===null);
+            return ['quantity'=>$quantity,'stockQuantity'=>$quantity,'storeQuantity'=>null,'totalQuantity'=>$quantity,
+                'verifiedTotalQuantity'=>$verified?$quantity:null,'marketplaceQuantity'=>$quantity,'marketplaceReference'=>$market['different']?null:$reference,
+                'marketplaceStockDifferent'=>$market['different'],'marketplaceHealth'=>$verified?'current':'unverified',
+                'sourceVersion'=>null,'critical'=>$quantity===0];
+        }
         $verified=(!$snapshots||($allCurrent&&!$selection['different']))?$quantity:null;
         $sourceVersion=$base===null?null:hash('sha256',json_encode([$reference['provider']??'manual',$reference['sku']??'', $base],JSON_THROW_ON_ERROR));
         return ['quantity'=>$quantity,'stockQuantity'=>$quantity,'storeQuantity'=>null,'totalQuantity'=>$quantity,'verifiedTotalQuantity'=>$verified,

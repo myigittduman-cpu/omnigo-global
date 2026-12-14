@@ -27,6 +27,8 @@ final class MarketplaceStockRoutes
                 $input=Http::body();
                 if($pilot&&($input['action']??null)==='transfer')Http::json((new MarketplaceListingTransfers($this->db))->submit($company,$input,$user),202);
                 if($pilot&&($input['action']??null)==='price')Http::json(['results'=>(new MarketplacePriceQueue($this->db))->add($company,$input,$user)],202);
+                if((new InventoryCommonStock($this->db))->enabled($company))
+                    throw new \DomainException(InventoryCommonStock::COMMON_EDITOR);
                 if($pilot&&($input['action']??null)==='group'){
                     $targets=$input['targets']??null;$product=$input['productKey']??null;
                     if(($input['confirmed']??false)!==true||!is_array($targets)||!array_is_list($targets)||!$targets||count($targets)>100||!is_string($product))

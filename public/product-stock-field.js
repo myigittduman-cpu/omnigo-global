@@ -22,7 +22,7 @@ export function mountProductStockField(target,item,{company,settings,current,sav
  const alive=()=>current()&&form.isConnected&&!controller.signal.aborted;
  const dirty=()=>{try{return request!==null||parseStockAmount(input.value)!==baseline;}catch{return input.value!==String(baseline??'');}};
  function controls(){input.disabled=busy||uncertain||accepted;save.disabled=busy||!dirty();reset.disabled=busy||uncertain||accepted||!dirty();save.textContent=uncertain||accepted?'Kontrol et':saveLabel;}
- function adopt(){baseline=productStockValue(item,settings);input.value=String(baseline??'');input.defaultValue=input.value;input.setCustomValidity('');acceptDialogFieldDefaults(form,['stockQuantity']);}
+ function adopt(){baseline=productStockValue(item,settings);input.value=String(baseline??'');input.defaultValue=input.value;input.placeholder=settings.marketplaceStockReadOnly&&item.marketplaceStockDifferent?'Pazaryeri adetleri farklı':'';input.setCustomValidity('');acceptDialogFieldDefaults(form,['stockQuantity']);}
  async function submit(event){
   event.preventDefault();if(!alive()||busy||!dirty())return false;
   error.textContent='';input.setCustomValidity('');
@@ -42,7 +42,11 @@ export function mountProductStockField(target,item,{company,settings,current,sav
    if(result.state==='done'&&deferred){result=await api(path,'POST',request);if(!alive())return false;}
    accepted=false;
    if(result.state!=='done'){request=null;throw new Error(result.result?.error||'Stok kaydı tamamlanamadı. Güncel ürünü yeniden açın.');}
-   Object.assign(item,result.stock);request=null;adopt();message.textContent=result.marketplaceTransferError|| (result.marketplaceTransfer?'Ortak stok kaydedildi. Pazaryeri gönderimi Aktarım Sonuçları bölümünden izlenebilir.':'Stok adedi kaydedildi.');onSaved(result.stock,result.marketplaceTransfer);return true;
+   Object.assign(item,result.stock);request=null;adopt();
+   message.textContent=result.marketplaceTransferError||(result.marketplaceTransfer
+    ?(settings.marketplaceStockReadOnly?'Stok gönderimi sıraya alındı. Sonuçları Gönderim sonuçları bölümünden izleyebilirsiniz.':'Ortak stok kaydedildi. Pazaryeri gönderimi Aktarım Sonuçları bölümünden izlenebilir.')
+    :'Stok adedi kaydedildi.');
+   onSaved(result.stock,result.marketplaceTransfer);return true;
   }catch(failure){
    if(alive()){
     uncertain=!failure.cancelled&&request!==null&&(!failure.status||failure.status>=500);
@@ -59,7 +63,8 @@ export function mountProductStockField(target,item,{company,settings,current,sav
  adopt();controls();
  return {busy:()=>busy,dirty,dispose:()=>controller.abort(),sync:stock=>{
   if(!alive()||busy||dirty()||document.activeElement===input||!stock)return false;
-  if(item.version===stock.version&&item.sourceVersion===stock.sourceVersion&&baseline===productStockValue(stock,settings))return false;
+  if(item.version===stock.version&&item.sourceVersion===stock.sourceVersion&&baseline===productStockValue(stock,settings)
+    &&item.marketplaceStockDifferent===stock.marketplaceStockDifferent)return false;
   Object.assign(item,stock);adopt();controls();return true;
  }};
 }

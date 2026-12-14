@@ -94,7 +94,7 @@ export function mountListingEditor(target,item,{current,company,settings,capabil
     <button type="button" class="btn secondary" data-show-transfer aria-haspopup="dialog" aria-controls="listing-transfer-progress" aria-expanded="false">Gönderim sonuçları</button>
     <button type="button" class="btn secondary" data-show-transfer-issues aria-haspopup="dialog" aria-controls="listing-transfer-progress" aria-expanded="false">Aktarılamayan pazaryerleri</button>
     <button type="button" class="btn secondary" data-open-channel="price" aria-haspopup="dialog" aria-controls="listing-channel-editor" aria-expanded="false">Pazaryeri bazlı fiyat</button>
-    <button type="button" class="btn secondary" data-open-channel="stock" aria-haspopup="dialog" aria-controls="listing-channel-editor" aria-expanded="false">Pazaryeri bazlı stok</button>
+    <button type="button" class="btn secondary" data-open-channel="stock" aria-haspopup="dialog" aria-controls="listing-channel-editor" aria-expanded="false" hidden>Pazaryeri bazlı stok</button>
    </div>
    <p class="listing-transfer-message" role="status" aria-live="polite">Pazaryeri bilgileri okunuyor…</p>
    <p class="form-error" role="alert"></p>
@@ -404,7 +404,13 @@ export function mountListingEditor(target,item,{current,company,settings,capabil
    const data=await api(editorPath,'GET',undefined,{signal});
    if(!alive())return;
    broadcast=data.broadcastListings===true;
-   if(broadcast)target.querySelector('.product-price-note').textContent='Toplu gönderim Shopify hariç uygun açık ilanlara uygulanır. Pazaryeri bazlı düzenleme yalnız seçilen ilanı etkiler.';
+   if(data.commonStockOnly===true){
+    form.querySelector('[data-open-channel="stock"]').remove();
+    target.querySelector('.product-price-note').textContent='Ortak stok, uygun ve eşleşmiş pazaryeri ilanlarına gönderilir.';
+   }else{
+    form.querySelector('[data-open-channel="stock"]').hidden=false;
+    if(broadcast)target.querySelector('.product-price-note').textContent='Toplu gönderim Shopify hariç uygun açık ilanlara uygulanır. Pazaryeri bazlı düzenleme yalnız seçilen ilanı etkiler.';
+   }
    product={...item,...data.product,title:data.product.title||item.title};
    const options={company,current:()=>alive()&&!sending,onSaved:()=>{refreshNeeded=true;}};
    priceFields=[];

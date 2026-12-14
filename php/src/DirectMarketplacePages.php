@@ -160,9 +160,10 @@ final class DirectMarketplacePages
             $item['orderItemId']??null,$item['product']['sellerSku']??'',$item['product']['title']??'',$item['quantityOrdered']??null);
         $state=match($row['fulfillment']['fulfillmentStatus']??null){
             'PENDING','PENDING_AVAILABILITY'=>'WAITING_DEBIT_PAYMENT','UNSHIPPED'=>'SHIPPING',
-            'SHIPPED'=>'SHIPPED','DELIVERED'=>'RECEIVED','CANCELLED','CANCELED'=>'CANCELED',default=>'MIXED',
+            'SHIPPED','PARTIALLY_SHIPPED'=>'SHIPPED','DELIVERED'=>'RECEIVED','CANCELLED','CANCELED'=>'CANCELED',default=>'MIXED',
         };
-        return self::order($row['orderId']??null,$row['createdTime']??null,$state,$items,self::money($row['proceeds']['grandTotal']['amount']??null,$row['proceeds']['grandTotal']['currencyCode']??null));
+        return self::order($row['orderId']??null,$row['createdTime']??null,$state,$items,self::money($row['proceeds']['grandTotal']['amount']??null,$row['proceeds']['grandTotal']['currencyCode']??null))
+            +['stockFulfillment'=>$row['fulfillment']['fulfilledBy']??null];
     }
 
     private static function flowersOrder(array $row): array
@@ -185,11 +186,15 @@ final class DirectMarketplacePages
 
     private static function miraklOrder(array $row): array
     {
-        $items=[];
-        foreach(self::rows($row['order_lines']??null) as $item)$items[]=self::line(
-            $item['order_line_id']??null,$item['offer_sku']??'',$item['product_title']??'',$item['quantity']??null);
+        $items=[];$states=[];
+        foreach(self::rows($row['order_lines']??null) as $item){
+            $line=self::line($item['order_line_id']??null,$item['offer_sku']??'',$item['product_title']??'',$item['quantity']??null);
+            $items[]=$line;
+            if(is_string($item['order_line_state']??null))$states[$line['lineId']]=strtoupper($item['order_line_state']);
+        }
         $state=strtoupper((string)($row['order_state']??'MIXED'));
-        return self::order($row['order_id']??null,$row['created_date']??null,$state,$items,self::money($row['total_price']??null,$row['currency_iso_code']??null));
+        return self::order($row['order_id']??null,$row['created_date']??null,$state,$items,self::money($row['total_price']??null,$row['currency_iso_code']??null))
+            +['directLineStates'=>$states];
     }
 
     private static function line(mixed $id,mixed $sku,mixed $title,mixed $quantity): array

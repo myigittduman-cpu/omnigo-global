@@ -41,6 +41,7 @@ function row(item,admin,{store,online,horoz,showStore,showTotal,capabilities,sho
  </tr>`;
 }
 function sourceStock(item,horoz){
+ if(horoz&&item.quantity==null&&item.marketplaceStockDifferent)return '<small>Pazaryeri adetleri farklı</small>';
  return `<strong class="inventory-quantity">${quantity(horoz?item.quantity:item.marketplaceQuantity)}</strong><small class="inventory-unit">adet</small>${horoz&&Number.isSafeInteger(item.marketplaceQuantity)&&Number.isSafeInteger(item.quantity)&&item.marketplaceQuantity!==item.quantity?`<small class="inventory-stock-comparison" role="note">Pazaryeri: ${quantity(item.marketplaceQuantity)} adet<br>Manuel işlem sonrası: ${quantity(item.quantity)} adet</small>`:''}`;
 }
 

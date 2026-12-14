@@ -38,14 +38,13 @@ final class InventoryProjection
             if($old&&(int)$old['sequence_no']>$sequence)return false;
             if($old&&(int)$old['sequence_no']===$sequence&&$old['source_hash']!==$hash)throw new \DomainException('Aynı taramada çelişkili sipariş satırı bulundu.');
             $net=$line['ordered']-$line['cancelled']-$line['returned'];
-            // Orders are sales statistics only. Current online stock comes from the catalogue;
-            // store stock is a separate manual pool. Never deduct either snapshot a second time.
             (new InventoryPending($this->db))->observe($company,$product,$line,$old);
             $consumed=$net;
             if($old&&!$remapped&&$old['source_hash']===$hash){
                 $this->db->run('UPDATE inventory_balances SET sequence_no=? WHERE company_id=? AND provider=? AND line_key=?',[$sequence,$company,$line['provider'],$line['lineKey']]);return false;
             }
             $now=gmdate('Y-m-d\TH:i:s\Z');
+            if(!$remapped)(new InventoryCommonStock($this->db))->order($company,$line,$old,$net);
             $params=[$line['productKey'],$line['orderNumber'],$sequence,$hash,$line['ordered'],$line['cancelled'],$line['returned'],$consumed,$line['invoiceCents']??null,$line['placedAt'],$now];
             if($old)$this->db->run('UPDATE inventory_balances SET product_key=?,order_number=?,sequence_no=?,source_hash=?,ordered=?,cancelled=?,returned=?,consumed=?,invoice_cents=?,placed_at=?,updated=? WHERE company_id=? AND provider=? AND line_key=?',[...$params,$company,$line['provider'],$line['lineKey']]);
             else $this->db->run('INSERT INTO inventory_balances(product_key,order_number,sequence_no,source_hash,ordered,cancelled,returned,consumed,invoice_cents,placed_at,updated,company_id,provider,line_key) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)',[...$params,$company,$line['provider'],$line['lineKey']]);

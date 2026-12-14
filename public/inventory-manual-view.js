@@ -6,7 +6,7 @@ export const manualProductDetails={
 };
 export const manualDescriptionLabels=['Ana açıklama',...Array.from({length:5},(_,index)=>'Ek açıklama '+(index+1))];
 const input=(name,label,attributes)=>`<label>${label}<input name="${name}" ${attributes}></label>`;
-export function manualProductView({horoz,online,marketplaces,newProductWorkflow=false}){
+export function manualProductView({horoz,online,marketplaces,newProductWorkflow=false,marketplaceStockOnly=false}){
  return `<form class="form-grid manual-product-form" data-manual-product novalidate>
   <nav class="product-workspace-tabs" role="tablist" aria-label="Yeni ürün bölümleri">
    ${[['general','Ürün bilgileri'],['content','Açıklamalar'],['stock','Stok ve pazaryerleri']].map(([id,label],index)=>`<button type="button" id="manual-tab-${id}" role="tab" aria-controls="manual-panel-${id}" aria-selected="${index===0}" tabindex="${index===0?0:-1}" class="btn" data-manual-tab="${id}">${label}</button>`).join('')}
@@ -33,9 +33,9 @@ export function manualProductView({horoz,online,marketplaces,newProductWorkflow=
     </div></fieldset><p class="form-help">${newProductWorkflow?'Ürün kaydedilince stok kartı oluşturulur. Devamında görselleri yükleyip pazaryeri ilanlarını hazırlayabilirsiniz.':'Galeriye görsel yüklemek için kaydettiğiniz ürünün Görseller ve Açıklamalar sekmesini açın.'}</p>
    </section>
    <section id="manual-panel-stock" role="tabpanel" aria-labelledby="manual-tab-stock" data-manual-panel="stock" hidden>
-    <fieldset><legend>Başlangıç stoğu</legend><div class="manual-field-grid">
-     ${input('quantity',horoz?'Ortak stok':'Mağaza stoğu','type="number" value="0" step="1" min="-100000000" max="100000000" required')}
-     <label>Stok takibi<select name="tracking"><option value="manual">Manuel takip</option>${online?'<option value="live">Mevcut pazaryeri ilanlarıyla eşleştir</option>':''}</select></label>
+    <fieldset><legend>${marketplaceStockOnly?'Pazaryeri bağlantısı':'Başlangıç stoğu'}</legend><div class="manual-field-grid">
+     ${marketplaceStockOnly?'':input('quantity',horoz?'Ortak stok':'Mağaza stoğu','type="number" value="0" step="1" min="-100000000" max="100000000" required')}
+     <label>Stok takibi<select name="tracking"><option value="manual">${marketplaceStockOnly?'Yeni ilan hazırlayacağım':'Manuel takip'}</option>${online?'<option value="live">Mevcut pazaryeri ilanlarıyla eşleştir</option>':''}</select></label>
     </div></fieldset>
     <fieldset data-market-selection hidden disabled><legend>Eşleştirilecek pazaryerleri</legend>${marketplaces}
      <p class="form-help">Seçili pazaryerlerinde ürün kodu aranır. Başarılı eşleşmeden sonra stok pazaryerinden okunur.</p>

@@ -28,7 +28,7 @@ export function productInformation(data){
  const facts=[['Ürün adı',item.title],['Stok kodu',item.sku],['Barkod',item.barcode],
   ...Object.entries(manualProductDetails).filter(([key])=>item.manualDetails?.[key]).map(([key,label])=>[label,item.manualDetails[key]]),
   ...(item.brand?[['Marka',item.brand]]:[]),...(item.model?[['Model',item.model]]:[]),
-  ['Stok modeli',inventoryModelDefinition(settings.mode).label],['Kayıt türü',item.manual?'Manuel ürün':'Pazaryerinden aktarılan ürün'],['Son güncelleme',date(item.updated)]];
+  ['Stok modeli',settings.marketplaceStockReadOnly?'Pazaryeri kaynaklı ortak stok':inventoryModelDefinition(settings.mode).label],['Kayıt türü',item.manual?'Manuel ürün':'Pazaryerinden aktarılan ürün'],['Son güncelleme',date(item.updated)]];
  return `${item.removed?'<p class="form-help">Bu ürün tablodan kaldırılmış. Geçmiş bilgiler görüntülenir.</p>':''}<div class="product-information-table"><table class="corporate-table"><tbody>${facts.map(([label,value])=>`<tr><th scope="row">${label}</th><td>${esc(value||'—')}</td></tr>`).join('')}</tbody></table></div>
  ${caps.viewSales?`<section class="product-workspace-sales"><h4>Satış özeti</h4>${inventorySalesDetails(item)}</section>`:''}`;
 }
@@ -36,7 +36,7 @@ export function productPriceSummary(data){
  const {item,settings,capabilities:caps,sharedSale=false}=data,shared=settings.mode==='horoz',manual=settings.mode!=='marketplace';
  const quantity=shared?item.quantity:manual?item.storeQuantity:item.totalQuantity;
  const editable=caps.editStock&&manual&&!item.removed&&!item.pending;
- return `<dl class="product-workspace-facts"><div><dt>${shared?'Ortak stok':manual?'Mağaza stoğu':'Toplam stok'}</dt><dd ${editable?'data-product-stock':''}>${count(quantity)} adet</dd></div>
+ return `<dl class="product-workspace-facts"><div><dt>${shared?'Ortak stok':manual?'Mağaza stoğu':'Toplam stok'}</dt><dd ${editable?'data-product-stock':''}>${item.marketplaceStockDifferent&&settings.marketplaceStockReadOnly?'Pazaryeri adetleri farklı':count(quantity)+' adet'}</dd></div>
  ${caps.viewPurchasePrice?`<div><dt>Ortak alış fiyatı</dt><dd ${caps.editPurchasePrice&&!item.removed?'data-product-purchase':'data-product-cost'}>${(item.purchaseGrossCents??item.purchasePriceCents)==null?'—':money(item.purchaseGrossCents??item.purchasePriceCents)}</dd></div>`:''}
  ${sharedSale?'<div><dt>Ortak satış fiyatı</dt><dd data-product-shared-sale></dd></div>':''}
  ${settings.mode==='both'?`<div><dt>Toplam stok</dt><dd data-product-total>${count(item.totalQuantity)} adet</dd></div>`:''}</dl>`;

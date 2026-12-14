@@ -22,9 +22,18 @@ final class InventorySettings
     {
         $row=$this->db->one('SELECT payload FROM company_profiles WHERE company_id=?',[$company]);
         $profile=$row?json_decode($row['payload'],true,64,JSON_THROW_ON_ERROR):[];
-        return self::validate($profile['workspacePolicy']['inventory']??[]);
+        $settings=self::validate($profile['workspacePolicy']['inventory']??[]);
+        if((new InventoryCommonStock($this->db))->enabled($company)){
+            $settings['mode']='horoz';
+            $settings['marketplaceStockReadOnly']=true;
+        }
+        return $settings;
     }
-    public function storeEnabled(int $company):bool{return in_array($this->preferences($company)['mode'],['store','both','horoz'],true);}
+    public function storeEnabled(int $company):bool
+    {
+        $settings=$this->preferences($company);
+        return empty($settings['marketplaceStockReadOnly'])&&in_array($settings['mode'],['store','both','horoz'],true);
+    }
     public function marketplaceEnabled(int $company):bool
     {
         $profile=CustomerSetupSelection::profile($this->db,$company);

@@ -16,8 +16,9 @@ final class InventoryManual
         }
         if($fields['title']===''||$fields['sku']==='')throw new \InvalidArgumentException('Ürün adı ve stok kodu gereklidir.');
         if($fields['barcode']!==''&&!InventoryCatalog::validGtin($fields['barcode']))throw new \InvalidArgumentException('Barkod doğrulanamadı. Barkod yoksa alanı boş bırakın.');
-        $amount=$input['quantity']??null;$request=$input['requestId']??'';
-        if(!is_int($amount)||abs($amount)>100000000||!is_string($request)||!preg_match('/^[a-zA-Z0-9-]{16,80}$/D',$request))throw new \InvalidArgumentException('Başlangıç stoğunu kontrol edin.');
+        $readOnly=(new InventoryCommonStock($this->db))->enabled($company);
+        $amount=$readOnly?null:($input['quantity']??null);$request=$input['requestId']??'';
+        if((!$readOnly&&(!is_int($amount)||abs($amount)>100000000))||!is_string($request)||!preg_match('/^[a-zA-Z0-9-]{16,80}$/D',$request))throw new \InvalidArgumentException('Başlangıç stoğunu kontrol edin.');
         $connect=$input['connect']??null;
         if(!is_bool($connect))throw new \InvalidArgumentException('Takip şeklini seçin.');
         $providers=InventoryMatching::validateSelection($connect?($input['providers']??[]):[], $connect);
@@ -28,8 +29,8 @@ final class InventoryManual
         $descriptionEntered=implode('',$descriptions)!=='';
         $extras=$details||$category!==''||$descriptionEntered?[$details,$category,$descriptions]:[];
         $key=hash('sha256','manual:'.$request);$hash=hash('sha256',json_encode([$fields,$amount,$connect,$providers,$actor,...$extras],JSON_THROW_ON_ERROR));
-        return TransactionRetry::run($this->db,function()use($company,$fields,$amount,$key,$hash,$actor,$connect,$providers,$details,$descriptions,$descriptionEntered,$category){
-            (new InventorySettings($this->db))->requireStore($company);
+        return TransactionRetry::run($this->db,function()use($company,$fields,$amount,$key,$hash,$actor,$connect,$providers,$details,$descriptions,$descriptionEntered,$category,$readOnly){
+            if(!$readOnly)(new InventorySettings($this->db))->requireStore($company);
             $job=$this->db->one('SELECT enabled FROM inventory_jobs WHERE company_id=?'.$this->db->lock(),[$company]);
             if(!$this->db->one('SELECT id FROM companies WHERE id=?'.$this->db->lock(),[$company]))throw new \OutOfBoundsException('Müşteri bulunamadı.');
             if(!$job||!(int)$job['enabled'])throw new \DomainException('Bu müşterinin stok bölümü henüz etkin değil.');
@@ -44,9 +45,11 @@ final class InventoryManual
             $this->db->run('INSERT INTO inventory_manual_products(company_id,product_key,brand,model,request_hash) VALUES(?,?,?,?,?)',[$company,$key,$fields['brand'],$fields['model'],$hash]);
             if($category!=='')(new InventoryCategories($this->db))->assignNewCard($company,$key,$category);
             if($details||$descriptionEntered)InventoryProductContent::initialize($this->db,$company,$key,$details,$descriptions);
-            $product=(new InventoryStock($this->db))->product($company,$key);
-            (new InventoryStock($this->db))->write($company,$product,hash('sha256','manual-create:'.$key),'manual_create',$amount,$amount,$hash,$actor,'Manuel ürün başlangıç stoğu');
-            if((new InventorySettings($this->db))->preferences($company)['mode']==='horoz'){
+            if($amount!==null){
+                $stock=new InventoryStock($this->db);
+                $stock->write($company,$stock->product($company,$key),hash('sha256','manual-create:'.$key),'manual_create',$amount,$amount,$hash,$actor,'Manuel ürün başlangıç stoğu');
+            }
+            if($amount!==null&&(new InventorySettings($this->db))->preferences($company)['mode']==='horoz'){
                 $this->db->run('INSERT INTO inventory_shared_stock(company_id,product_key,adjustment,manual_quantity) VALUES(?,?,0,?)',[$company,$key,$amount]);
                 (new InventoryChangeEvents($this->db))->record($company,hash('sha256','manual-create:'.$key),$key,$actor,['events'=>['inventory_adjusted'],'stockMode'=>'horoz','productTitle'=>$fields['title'],'sku'=>$fields['sku'],'quantityBefore'=>null,'quantity'=>$amount,'delta'=>$amount,'movementKind'=>'manual_create']);
             }

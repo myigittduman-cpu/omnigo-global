@@ -4,6 +4,16 @@ import {workspaceNavigation} from '../public/workspace-navigation.js';
 import {customerPageVisible} from '../public/customer-access.js';
 import {managementOrderRows,managementOrdersShell,managementOrdersPager} from '../public/management-orders-view.js';
 
+test('Amazon sipariş tutarı ve sevkiyat durumu, müşteri bilgisi gelmediğinde de görünür',()=>{
+ const rows=managementOrderRows([{id:-1,externalId:'403-0000000-0000000',provider:'Amazon Türkiye',
+  state:'SHIPPING',displayRowStatus:'',grossCents:169900,products:[{sku:'SKU',title:'Test ürünü',quantity:1}]}]);
+ assert.match(rows,/Alıcı bilgisi aktarılmadı/);
+ assert.match(rows,/Sipariş tutarı/);
+ assert.match(rows,/Sevk bekliyor/);
+ assert.match(rows,/data-shipment-copy="grossCents"/);
+ assert.doesNotMatch(rows,/data-shipment-copy="invoiceCents"/);
+});
+
 test('Pazaryeri filtresi mağazanın yeni sipariş kaynaklarını kayıt olmasa da gösterir',()=>{
  const data={total:0,directProviders:{amazontr:'Amazon Türkiye',ciceksepeti:'Çiçeksepeti',mediamarkt:'MediaMarkt Türkiye'}};
  const model={query:'',provider:'ciceksepeti',province:'all'};

@@ -14,6 +14,7 @@ final class OrderShipping
             // Keep the existing DeliveryMapper in-transit group consistent across both menus.
             'Pazarama'=>match($status){'3','12','18'=>'pending','5','16','19'=>'shipped','11'=>'delivered','14'=>'undelivered','6','13'=>'cancelled',default=>'unknown'},
             'idefix'=>match($status){'created','shipment_ready','shipment_picking','shipment_invoiced'=>'pending','shipment_in_cargo'=>'shipped','shipment_delivered','shipment_approved'=>'delivered','shipment_cancelled','shipment_unsupplied','cancelled','canceled','unsupplied'=>'cancelled',default=>'unknown'},
+            'Amazon Türkiye'=>match($status){'SHIPPING','UNSHIPPED'=>'pending','SHIPPED','PARTIALLY_SHIPPED'=>'shipped','RECEIVED','DELIVERED'=>'delivered','CANCELED','CANCELLED'=>'cancelled',default=>'unknown'},
             default=>'unknown',
         };
     }

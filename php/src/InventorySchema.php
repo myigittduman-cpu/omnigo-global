@@ -23,6 +23,7 @@ final class InventorySchema
     public static function install(Database $db): void
     {
         self::installVerifiedPasses($db);
+        InventoryCommonStock::install($db);
         $text=$db->mysql()?'LONGTEXT':'TEXT';
         $tables=[
             "inventory_metadata_jobs (company_id INT NOT NULL, provider VARCHAR(32) NOT NULL, page_no INT NOT NULL DEFAULT 0, state VARCHAR(20) NOT NULL DEFAULT 'queued', next_run BIGINT NOT NULL DEFAULT 0, attempts INT NOT NULL DEFAULT 0, error VARCHAR(200), mapped_items INT NOT NULL DEFAULT 0, last_success VARCHAR(35), last_fingerprint VARCHAR(64), lease_until BIGINT NOT NULL DEFAULT 0, lease_token VARCHAR(64), PRIMARY KEY(company_id,provider))",

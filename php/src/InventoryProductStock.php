@@ -22,6 +22,16 @@ final class InventoryProductStock
     {
         $this->authorize($company,$user);
         if(!in_array($input['mode']??null,['set','initialize'],true))throw new \InvalidArgumentException('Ürün kartından yalnız güncel stok adedi kaydedilebilir.');
+        if((new InventoryCommonStock($this->db))->enabled($company)){
+            if(!is_int($input['amount']??null)||$input['amount']<0||$input['amount']>100000000
+                ||!is_string($input['productKey']??null)||!preg_match('/^[a-f0-9]{64}$/D',$input['productKey'])
+                ||!is_string($input['requestId']??null)||!preg_match('/^[a-zA-Z0-9-]{16,80}$/D',$input['requestId']))
+                throw new \InvalidArgumentException('Ürünü ve gönderilecek stok adedini kontrol edin.');
+            $transfer=(new ProductStockTransfer($this->db))->submit($company,$input,$user);
+            $item=(new InventoryRead($this->db))->productDetail($company,$input['productKey'])['items'][0];
+            return ['requestId'=>$input['requestId'],'state'=>'done','result'=>null,
+                'stock'=>self::fields($item),'marketplaceTransfer'=>$transfer];
+        }
         if(MarketplaceStockJob::allowed($this->db,MarketplaceStockPilot::load(),$company)){
             if(!is_int($input['amount']??null)||$input['amount']<0)throw new \InvalidArgumentException('Pazaryerine gönderilecek stok negatif olamaz.');
             if(is_string($input['productKey']??null)&&is_string($input['requestId']??null))(new ProductStockRebase($this->db))->requireReady($company,$input['productKey'],$input['requestId']);
@@ -44,8 +54,13 @@ final class InventoryProductStock
         $response=['requestId'=>$request,'state'=>$row['state'],'result'=>$row['result']?json_decode($row['result'],true,32,JSON_THROW_ON_ERROR):null];
         if($row['state']==='done'){
             $item=(new InventoryRead($this->db))->productDetail($company,$row['product_key'],null,true)['items'][0];
-            $response['stock']=array_intersect_key($item,array_flip(['quantity','storeQuantity','totalQuantity','version','sourceVersion','updated','pending']));
+            $response['stock']=self::fields($item);
         }
         return $response;
+    }
+
+    private static function fields(array $item): array
+    {
+        return array_intersect_key($item,array_flip(['quantity','storeQuantity','totalQuantity','version','sourceVersion','updated','pending','marketplaceStockDifferent']));
     }
 }

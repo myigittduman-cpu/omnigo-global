@@ -1,0 +1,128 @@
+<?php
+declare(strict_types=1);
+
+require dirname(__DIR__).'/bootstrap.php';
+require __DIR__.'/support/MarketplaceStockPilotFixture.php';
+
+use Omnigo\{DirectMarketplaceOrderStock,IntegrationVault,InventoryCommands,InventoryCommonStock,InventoryCommonStockDispatch,InventoryProjection,InventoryRead,MarketplaceListingTransfers,MarketplaceListingTransferWorker,MarketplaceStockPilot,MarketplaceStockSchema,ProductStockTransfer,RecentOrderSchema};
+
+function check(bool $condition,string $message): void
+{
+    if(!$condition)throw new RuntimeException($message);
+}
+
+$fixture=new MarketplaceStockPilotFixture();
+$db=$fixture->db;
+$db->run("UPDATE companies SET name='FIESTA ANKASTRE' WHERE id=2");
+MarketplaceStockSchema::installAccess($db);
+$db->run('INSERT INTO marketplace_model_access VALUES(2,1)');
+MarketplaceListingTransfers::install($db);
+RecentOrderSchema::install($db);
+$card=$fixture->inputs['hepsiburada']['productKey'];
+$db->run('UPDATE inventory_listings SET product_key=? WHERE company_id=2',[$card]);
+$key=tempnam(sys_get_temp_dir(),'shared-stock-vault-');
+try{
+    file_put_contents($key,random_bytes(32));
+    $vault=new IntegrationVault($db,$key);
+    foreach(['hepsiburada','n11','trendyol'] as $provider)$vault->save(2,['enabled'=>true],$provider);
+    $db->run("UPDATE records SET updated=? WHERE company_id=2 AND kind LIKE 'integration_%'",[gmdate('c',time()-200)]);
+    $projection=new InventoryProjection($db);
+    $transfers=new MarketplaceListingTransfers($db,$vault);
+    $worker=new MarketplaceListingTransferWorker($db,MarketplaceStockPilot::load());
+    foreach($fixture->gateways as $gateway)$gateway->receiptStatus='done';
+    $common=new InventoryCommonStock($db);
+    $dispatch=new InventoryCommonStockDispatch($db,$vault);
+    $line=['provider'=>'n11','lineKey'=>str_repeat('a',64),'productKey'=>$card,'orderNumber'=>'N11-ORDER',
+        'placedAt'=>gmdate('c',time()-100),'ordered'=>1,'cancelled'=>0,'returned'=>0];
+
+    $projection->apply(2,$line,1);
+    $sale=$common->pending(2,$card);
+    $projection->apply(2,$line,2);
+    check($common->pending(2,$card)===$sale&&!$common->enabled(1),'Repeated scans and separate stores must not enqueue a second stock movement.');
+    check($dispatch->tick()&&$transfers->latest(2,$card)['requestId']===null,'An order must wait for a fresh source catalogue observation.');
+
+    $observe=function(int $before,int $after)use($db,$card,$fixture){
+        $now=gmdate('c',time()-1);
+        $db->run('UPDATE '.InventoryCommonStock::TABLE.' SET observed_after=?,next_run=0 WHERE product_key=?',[time()-2,$card]);
+        $db->run("UPDATE inventory_listings SET source_quantity=?,observed_at=? WHERE provider='n11'",[$after,$now]);
+        $fixture->gateways['n11']->quantity=$after;
+        $evidence=['listing'=>'source-n11','changes'=>['quantity'=>['before'=>$before,'after'=>$after]]];
+        $db->run('INSERT INTO audit(company_id,action,after_value,created) VALUES(?,?,?,?)',[2,'catalog_observed:n11',json_encode($evidence,JSON_THROW_ON_ERROR),$now]);
+    };
+    $observe(5,4);
+    $db->run("UPDATE inventory_listings SET source_quantity=8 WHERE provider='Trendyol'");
+    check($dispatch->tick()&&$transfers->latest(2,$card)['requestId']===null,'An unexplained difference must never be overwritten.');
+    $db->run("UPDATE inventory_listings SET source_quantity=5 WHERE provider='Trendyol'");
+    $db->run('UPDATE '.InventoryCommonStock::TABLE.' SET next_run=0');
+    check($dispatch->tick(),'The verified sale is ready.');
+    $plan=$transfers->latest(2,$card);
+    check(array_column($plan['changes'],'quantity')===[4,4]&&!isset($plan['changes']['n11']),'Only peers receive the source quantity.');
+    check($worker->tick(),'The durable transfer creates stock requests.');
+    $rows=$db->all('SELECT request_id,quantity FROM marketplace_stock_requests ORDER BY request_id');
+    check(count($rows)===2&&(int)$rows[0]['quantity']===4&&(int)$rows[1]['quantity']===4,'Exact peer quantities are queued.');
+    for($attempt=0;$attempt<4;$attempt++)$fixture->tick();
+    check($fixture->gateways['n11']->posts===0&&$fixture->gateways['hepsiburada']->quantity===4
+        &&$fixture->gateways['trendyol']->quantity===4,'The source order is not deducted again. Both peers confirm 4.');
+    $db->run("UPDATE inventory_listings SET source_quantity=4 WHERE provider IN ('Hepsiburada','Trendyol')");
+    $db->run('UPDATE marketplace_listing_transfers SET due=0');
+    $worker->tick();
+    check($common->completed(2,$common->pending(2,$card)),'Peer readback closes the transfer.');
+
+    $projection->apply(2,[...$line,'returned'=>1],3);
+    $observe(4,5);
+    $dispatch->tick();
+    $return=$transfers->latest(2,$card);
+    check(array_column($return['changes'],'quantity')===[5,5]&&!isset($return['changes']['n11']),'A confirmed restock fans out the source value.');
+    $worker->tick();
+    for($attempt=0;$attempt<4;$attempt++)$fixture->tick();
+    $db->run("UPDATE inventory_listings SET source_quantity=5 WHERE provider IN ('Hepsiburada','Trendyol')");
+    $db->run('UPDATE marketplace_listing_transfers SET due=0 WHERE done=0');
+    $worker->tick();
+    check($fixture->gateways['hepsiburada']->quantity===5&&$fixture->gateways['trendyol']->quantity===5,'Verified return reaches both peers.');
+
+    $projection->apply(2,[...$line,'lineKey'=>str_repeat('b',64),'placedAt'=>gmdate('c',time()-86400)],4);
+    check($common->pending(2,$card)['transfer_id']===$return['requestId'],'Historical sales are not reprocessed.');
+
+    $manual=['productKey'=>$card,'amount'=>7,'requestId'=>'test-stock-absolute-001'];
+    $service=new ProductStockTransfer($db,$vault);
+    $edit=$service->submit(2,$manual,$fixture->actor);
+    check(array_column($edit['changes'],'quantity')===[7,7,7]&&$service->submit(2,$manual,$fixture->actor)===$edit,
+        'A shared edit queues one identical amount for all eligible channels and is idempotent.');
+    $detail=(new InventoryRead($db))->productDetail(2,$card)['items'][0];
+    check($detail['quantity']===5&&$detail['storeQuantity']===null,'Requested stock must not become the local stock before marketplace readback.');
+    try{
+        (new InventoryCommands($db))->submit(2,[],10);
+        throw new RuntimeException('An independent manual adjustment was accepted.');
+    }catch(DomainException){}
+    check(!$db->one('SELECT * FROM inventory_shared_stock WHERE company_id=2'),'There is no separate stock balance.');
+
+    $worker->tick();
+    for($attempt=0;$attempt<6;$attempt++)$fixture->tick();
+    check($fixture->gateways['n11']->quantity===7&&$fixture->gateways['hepsiburada']->quantity===7
+        &&$fixture->gateways['trendyol']->quantity===7,'A common edit is read back from each of the three marketplaces.');
+    $db->run('UPDATE inventory_listings SET source_quantity=7');
+    $db->run('UPDATE marketplace_listing_transfers SET due=0 WHERE done=0');
+    $worker->tick();
+    check((new InventoryRead($db))->productDetail(2,$card)['items'][0]['quantity']===7,'Omnigo displays the verified marketplace count.');
+
+    $service->submit(2,[...$manual,'amount'=>8,'requestId'=>'test-stock-absolute-002'],$fixture->actor);
+    $worker->tick();
+    $projection->apply(2,[...$line,'lineKey'=>str_repeat('c',64)],5);
+    $fixture->tick();
+    $fixture->tick();
+    $fixture->tick();
+    check($fixture->gateways['n11']->quantity===7&&$fixture->gateways['hepsiburada']->quantity===7
+        &&$fixture->gateways['trendyol']->quantity===7,'A new order invalidates a quantity left waiting in the outbox.');
+
+    $db->run("INSERT INTO inventory_listings VALUES(2,'Amazon Türkiye',?,'amz-source',?,'SKU-32',?,5,?)",
+        [hash('sha256','amz-source'),$card,'{"saleActive":1}',gmdate('c')]);
+    $direct=new DirectMarketplaceOrderStock($db);
+    $amazon=['externalId'=>'403-0000000-0000000','createdAt'=>gmdate('c',time()-100),'state'=>'SHIPPING',
+        'stockFulfillment'=>'AMAZON','products'=>[['lineId'=>'amz-line','sku'=>'SKU-32','quantity'=>1]]];
+    $previous=$common->pending(2,$card);
+    $db->transaction(fn()=>$direct->apply(2,'amazontr',$amazon,[]));
+    check($common->pending(2,$card)===$previous,'Amazon fulfilled orders do not affect merchant stock.');
+}finally{
+    unlink($key);
+}
+echo "Pazaryeri kaynaklı satış, iade, stok gönderimi ve kuyruk doğrulandı.\n";

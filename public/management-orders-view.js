@@ -55,20 +55,26 @@ export function managementOrderRows(items,productMode='skuQuantity'){
   const tone=shipmentStatuses.find(status=>status.value===order.displayRowStatus);
   const span=destinations.length;
   const amount=Number.isSafeInteger(order.invoiceCents)?money(order.invoiceCents):null;
+  const amazonOrderAmount=order.provider==='Amazon Türkiye'&&amount===null&&Number.isSafeInteger(order.grossCents)
+   ? money(order.grossCents) : null;
+  const status=tone?.label||(order.provider==='Amazon Türkiye'&&order.state==='SHIPPING'?'Sevk bekliyor':order.statusLabel);
   const orderLink=html`<button type="button" class="text-btn order-number" data-order-detail="${esc(order.id)}">${value(number)}</button>`;
   return destinations.map((place,index)=>{
    const location=[place.district,place.province].filter(Boolean).join(' / ');
    const address=[place.deliveryAddress,location].filter(part=>String(part??'').trim()).join('\n');
    const addressView=value(place.deliveryAddress)+(location?html`<small>${esc(location)}</small>`:'');
    const recipient=place.recipientName||(span===1?order.customerNames?.join(', '):'');
+   const recipientView=!recipient&&order.provider==='Amazon Türkiye'?html`<small>${esc(t('Alıcı bilgisi aktarılmadı'))}</small>`:value(recipient);
    return html`<tr class="management-order-row ${tone?'shipment-row-'+tone.value:''}" data-order-id="${esc(order.id)}">
     ${index?'':html`<td rowspan="${span}">${copyField('orderNumber','Sipariş numarası',number,orderLink)}
      <small>${esc(order.createdAt?orderDate(order.createdAt):'—')}</small>${platform(order.provider)}
-     ${tone?html`<small>${esc(t(tone.label))}</small>`:order.provider==='Web sitesi'?html`<small>${esc(t(order.statusLabel))}</small>`:''}</td>`}
-    <td>${copyField('recipientName','Müşteri adı',recipient)}</td><td>${value(place.email||place.phone)}${place.email&&place.phone?html`<small>${esc(place.phone)}</small>`:''}</td>
+     ${(tone||order.provider==='Web sitesi'||order.provider==='Amazon Türkiye')&&status?html`<small>${esc(t(status))}</small>`:''}</td>`}
+    <td>${copyField('recipientName','Müşteri adı',recipient,recipientView)}</td><td>${value(place.email||place.phone)}${place.email&&place.phone?html`<small>${esc(place.phone)}</small>`:''}</td>
     ${index?'':html`<td class="shipment-sku-cell" rowspan="${span}">${skuCell(order,productMode)}</td>`}
     <td>${copyField('deliveryAddress','Teslimat adresi',address,addressView)}</td><td>${copyField('billingType','Fatura türü',place.invoiceType)}</td>
-    ${index?'':html`<td class="management-order-amount" rowspan="${span}">${copyField('invoiceCents','Fatura tutarı',amount)}</td>`}
+    ${index?'':html`<td class="management-order-amount" rowspan="${span}">${amazonOrderAmount===null
+     ?copyField('invoiceCents','Fatura tutarı',amount)
+     :copyField('grossCents','Sipariş tutarı',amazonOrderAmount,html`<small>${esc(t('Sipariş tutarı'))}</small>${amazonOrderAmount}`)}</td>`}
    </tr>`;
   }).join('');
  }).join('');

@@ -50,9 +50,11 @@ final class MarketplaceListingTransfers
         }
         $purchase=(new InventoryPurchasePrices($this->db))->forKeys($company,[$card])[$card]??[];
         return ['broadcastListings'=>(new UpcomingPayoutStore($this->db))->fiesta()===$company,
+            'commonStockOnly'=>(new InventoryCommonStock($this->db))->enabled($company),
             'product'=>['key'=>$card,'title'=>$product['title'],'sku'=>$product['sku'],...$purchase],
             'stock'=>['version'=>(int)$product['version'],'quantity'=>$totals['quantity']??($mode==='horoz'?null:$quantity),
-                'sourceVersion'=>$totals['sourceVersion']??null,'storeQuantity'=>$totals['storeQuantity']],
+                'sourceVersion'=>$totals['sourceVersion']??null,'storeQuantity'=>$totals['storeQuantity'],
+                'marketplaceStockDifferent'=>$totals['marketplaceStockDifferent']??false],
             'lines'=>$lines,'latest'=>$this->latest($company,$card,fallbackLines:$plan['lines']),
             'pending'=>$this->installed()?array_map(fn(array $row)=>$this->result($row),$this->pending($company,$card)):[]];
     }
@@ -72,7 +74,7 @@ final class MarketplaceListingTransfers
                 $quantity=$prior['changes'][$provider]['quantity']??null;
                 if($quantity===null)continue;
                 foreach($targets as $target){
-                    $sources[$provider][$target['key']]=[$row['request_id'],$quantity];
+                    $sources[$provider][$target['key']]=[$row['request_id'],$quantity,$prior['stockToken']??null];
                 }
             }
         }
@@ -80,7 +82,7 @@ final class MarketplaceListingTransfers
             if(!isset($plan['changes'][$provider]['quantity']))continue;
             foreach($targets as &$target){
                 $previous=$sources[$provider][$target['key']]??null;
-                if($previous)[$target['afterStock'],$target['quantity']]=$previous;
+                if($previous)[$target['afterStock'],$target['quantity'],$target['afterStockToken']]=$previous;
             }
             unset($target);
         }
@@ -116,7 +118,7 @@ final class MarketplaceListingTransfers
         return $changes;
     }
 
-    public function submit(int $company,array $input,array $actor,?array $sharedStock=null): array
+    public function submit(int $company,array $input,array $actor,?array $sharedStock=null,?string $commonRevision=null,bool $commonEdit=false): array
     {
         $card=$input['cardKey']??'';$id=$input['requestId']??'';
         $quantity=$input['quantity']??null;$price=$input['priceCents']??null;
@@ -136,10 +138,21 @@ final class MarketplaceListingTransfers
             }
         }
         if(!$this->installed())self::install($this->db);
-        return TransactionRetry::run($this->db,function()use($company,$card,$id,$quantity,$price,$changes,$actor,$sharedStock){
+        return TransactionRetry::run($this->db,function()use($company,$card,$id,$quantity,$price,$changes,$actor,$sharedStock,$commonRevision,$commonEdit){
             $this->db->one('SELECT id FROM companies WHERE id=?'.$this->db->lock(),[$company]);
             Security::admin($actor);
             if(!MarketplaceStockJob::allowed($this->db,MarketplaceStockPilot::load(),$company))throw new \DomainException('Bu mağazada pazaryeri stok yönetimi kapalı.');
+            $common=new InventoryCommonStock($this->db);
+            $stockChange=$quantity!==null||array_filter($changes??[],static fn(array $change):bool=>$change['quantity']!==null);
+            $stock=null;
+            if($stockChange&&$common->enabled($company)){
+                if($commonRevision===null&&!$commonEdit)throw new \DomainException(InventoryCommonStock::COMMON_EDITOR);
+                $stock=$common->pending($company,$card,true);
+                $values=array_unique(array_column($changes??[],'quantity'));
+                $wanted=$stock?$common->sourceQuantity($company,$stock):null;
+                if(!$commonEdit&&($wanted===null||$stock['revision']!==$commonRevision||array_values($values)!==[$wanted]
+                    ||isset($changes[$stock['provider']])))throw new \DomainException('Kaynak pazaryeri stoğu yeniden doğrulanacak.');
+            }
             $old=$this->db->one('SELECT * FROM marketplace_listing_transfers WHERE company_id=? AND request_id=?',[$company,$id]);
             if($old){
                 $same=$old['card_key']===$card&&(int)$old['actor_id']===(int)$actor['id']
@@ -154,6 +167,8 @@ final class MarketplaceListingTransfers
                 throw new \DomainException('Bu stok kartının önceki aktarımı devam ediyor. Sonucu düzenleme penceresinden izleyebilirsiniz.');
             }
             $plan=$this->plan($company,$card);
+            if($commonEdit)$plan['stockToken']='edit-'.$common->revision($stock);
+            elseif($commonRevision!==null)$plan['stockToken']='sync-'.$commonRevision;
             if($changes!==null){
                 (new InventoryVisibility($this->db))->requireVisible($company,$card);
                 (new InventoryStock($this->db))->product($company,$card);
@@ -175,6 +190,10 @@ final class MarketplaceListingTransfers
             $row=['request_id'=>$id,'done'=>$done,'payload'=>json_encode($plan,JSON_THROW_ON_ERROR)];
             $this->db->run('INSERT INTO marketplace_listing_transfers(company_id,request_id,card_key,actor_id,quantity,price,payload,done,due,created)
                 VALUES(?,?,?,?,?,?,?,?,0,?)',[$company,$id,$card,$actor['id'],$quantity,$price,$row['payload'],$done,(int)(microtime(true)*1000000)]);
+            if($commonRevision!==null)$this->db->run('UPDATE '.InventoryCommonStock::TABLE.' SET transfer_id=? WHERE company_id=? AND product_key=? AND revision=?',
+                [$id,$company,$card,$commonRevision]);
+            if($commonEdit&&$stock)$this->db->run('UPDATE '.InventoryCommonStock::TABLE.' SET next_run=?,transfer_id=NULL WHERE company_id=? AND product_key=? AND revision=?',
+                [PHP_INT_MAX,$company,$card,$stock['revision']]);
             return $this->result($row);
         });
     }

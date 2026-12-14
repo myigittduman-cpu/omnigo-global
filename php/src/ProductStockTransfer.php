@@ -11,11 +11,18 @@ final class ProductStockTransfer
         Security::admin($user);
         $id=substr(hash('sha256','product-stock:'.$input['requestId']),0,36);
         $transfers=new MarketplaceListingTransfers($this->db,$this->vault);
+        $common=(new InventoryCommonStock($this->db))->enabled($company);
         $previous=$transfers->latest($company,$input['productKey'],$id);
-        if($previous['requestId']!==null)return $previous;
+        if($previous['requestId']!==null){
+            if($common&&array_values(array_unique(array_column($previous['changes'],'quantity')))!==[$input['amount']])
+                throw new \DomainException('İşlem kimliği farklı bir stok adedi için kullanılmış.');
+            return $previous;
+        }
         $editor=$transfers->editor($company,$input['productKey']);$changes=[];
         foreach($editor['lines'] as $line)if($line['state']==='waiting')$changes[]=['provider'=>$line['provider'],'quantity'=>$input['amount']];
-        if(!$changes)throw new \DomainException('Ortak stok kaydedildi; gönderime uygun güncel pazaryeri ilanı bulunamadı.');
-        return $transfers->submit($company,['cardKey'=>$input['productKey'],'requestId'=>$id,'confirmed'=>true,'changes'=>$changes],$user,(new InventorySettings($this->db))->preferences($company)['mode']==='horoz'?$input:null);
+        if(!$changes)throw new \DomainException($common?'Gönderime uygun güncel pazaryeri ilanı bulunamadı.':'Ortak stok kaydedildi; gönderime uygun güncel pazaryeri ilanı bulunamadı.');
+        $sharedStock=!$common&&(new InventorySettings($this->db))->preferences($company)['mode']==='horoz'?$input:null;
+        return $transfers->submit($company,['cardKey'=>$input['productKey'],'requestId'=>$id,'confirmed'=>true,'changes'=>$changes],
+            $user,$sharedStock,commonEdit:$common);
     }
 }
