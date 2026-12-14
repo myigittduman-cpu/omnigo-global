@@ -4,7 +4,7 @@ namespace Omnigo;
 
 final class DirectMarketplacePages
 {
-    public static function orders(string $provider,array $data,int $page): array
+    public static function orders(string $provider,array $data,int $page,bool $amazonDelivery=false): array
     {
         if($provider==='shopify'){
             $items=[];
@@ -36,15 +36,19 @@ final class DirectMarketplacePages
         $next=$provider==='ciceksepeti'
             ?(count($items)===DirectMarketplaceReadClient::PAGE_SIZE?$page+1:null)
             :self::next($provider,$data,$page,count($items),'total_count');
-        $rows=[];
+        $rows=[];$deliveries=[];
         foreach($items as $item){
             $rows[]=match($provider){
                 'amazontr'=>self::amazonOrder($item),
                 'ciceksepeti'=>self::flowersOrder($item),
                 'teknosa','mediamarkt'=>self::miraklOrder($item),
             };
+            if($amazonDelivery&&$provider==='amazontr'){
+                $delivery=AmazonOrderDelivery::evidence($item);
+                if($delivery!==null)$deliveries[$delivery['orderNumber']]=$delivery;
+            }
         }
-        return ['items'=>$rows,'next'=>$next];
+        return ['items'=>$rows,'next'=>$next,...($deliveries?['deliveries'=>$deliveries]:[])];
     }
 
     public static function catalog(string $provider,array $data,int $page): array

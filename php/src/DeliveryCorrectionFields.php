@@ -13,7 +13,8 @@ final class DeliveryCorrectionFields
             if($key==='city'&&!in_array($value,DeliveryMapper::CITIES,true))$value=$order['manualCorrections']['city']??$order['details']['province']??'';
             if($value==='Diğer / Kontrol')$value='';
             $required=in_array($key,['buyerName','recipientName','phone','address','city'],true)
-                &&($key!=='phone'||empty($order['deliveryPhoneOptional']));
+                &&($key!=='phone'||empty($order['deliveryPhoneOptional']))
+                &&($key!=='buyerName'||($order['provider']??'')!==AmazonOrderDelivery::PROVIDER);
             $missing=$required&&trim($value)==='';
             $outside=$key==='city'&&$value!==''&&DeliveryMapper::city($value)==='Diğer / Kontrol';
             $fields[]=['key'=>$key,'label'=>$label,'value'=>$value,'limit'=>$limit,'error'=>$missing||$outside,'message'=>$outside?'Kapsam dışı — bu ile teslimat yapılmıyor.':($missing?$label.' eksik.':''),'required'=>$required];

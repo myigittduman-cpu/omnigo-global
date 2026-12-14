@@ -6,11 +6,13 @@ namespace Omnigo;
 final class ShipmentSearch
 {
     private array $terms;
+    private string $query;
     private array $fields;
     private bool $searchPhone;
 
     public function __construct(string $query,?array $fields=null)
     {
+        $this->query=trim($query);
         $this->fields=$fields??[...ShipmentRepository::FIELDS,...ShipmentRepository::OPTIONAL_FIELDS];
         $this->searchPhone=in_array('phone',$this->fields,true);
         $phone=preg_replace('/\D/','',$query);
@@ -24,6 +26,7 @@ final class ShipmentSearch
     }
     public function matches(array $payload): bool
     {
+        if($this->query!==''&&$this->query===(string)($payload['orderNumber']??''))return true;
         $values=[];
         foreach($this->fields as $field){
             $value=$payload[$field]??'';

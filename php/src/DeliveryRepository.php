@@ -140,7 +140,8 @@ final class DeliveryRepository
         $this->fulfillment=null;
         $filterValues=[...$filterValues,...DeliveryFilters::storeScope($this->db,$company,$visibleOnly)];
         $selectedCities=array_values(array_diff($filterValues['allowedCities'],['Diğer / Kontrol']));
-        if(!in_array($city,['all',...DeliveryMapper::CITIES,'Diğer / Kontrol'],true)||!in_array($provider,['all',...Repository::CHANNELS],true)||!in_array($mode,['pending','prepared','all','delayed','shipped','cancelled','delivered','review',DeliveryPlan::ADDITIONS],true)||$page<0||$page>2000)Http::fail(400,'Teslimat filtresini kontrol edin.');
+        $providers=AmazonOrderDelivery::enabled($this->db,$company)?[...Repository::CHANNELS,AmazonOrderDelivery::PROVIDER]:Repository::CHANNELS;
+        if(!in_array($city,['all',...DeliveryMapper::CITIES,'Diğer / Kontrol'],true)||!in_array($provider,['all',...$providers],true)||!in_array($mode,['pending','prepared','all','delayed','shipped','cancelled','delivered','review',DeliveryPlan::ADDITIONS],true)||$page<0||$page>2000)Http::fail(400,'Teslimat filtresini kontrol edin.');
         if(!in_array($limit,[10,20,50,250],true)&&!($limit===0&&$mode==='all'&&$page===0))Http::fail(400,'Liste boyutu geçersiz.');
         if($visibleOnly)MarketplaceVisibility::requireVisible($provider);
         if($mode===DeliveryPlan::ADDITIONS)return ['items'=>[],'total'=>0,'page'=>$page,'hasMore'=>false,'revision'=>ShipmentRevision::read($this->db,$company)];
@@ -154,7 +155,7 @@ final class DeliveryRepository
         elseif($isQueue)$result=$queue->listing($company,$city,$provider,$mode,$page,$limit,null,$visibleOnly,$filterValues);
         else $result=$operational;
         $sync=[];foreach(['koctas','n11','pazarama','idefix','hepsiburada','pttavm','trendyol'] as $key){$r=$this->db->one('SELECT payload FROM records WHERE company_id=? AND kind=?',[$company,'sync_'.$key]);$s=$r?json_decode($r['payload'],true):[];$sync[$key]=['lastSuccessAt'=>$s['recentOrders']['lastPageAt']??$s['recentOrders']['lastSuccessAt']??$s['lastSuccessAt']??$s['deliveryLastPageAt']??null,'startDate'=>$s['startDate']??null];}
-        return ['shippingScope'=>CustomerShippingScope::read((new CustomerManagement($this->db))->profile($company,true)),'revision'=>ShipmentRevision::read($this->db,$company),'cities'=>array_map(fn($name)=>['name'=>$name,'count'=>$counts[$name]??0,'productCount'=>$parts[$name]??0],['all',...$selectedCities,'Diğer / Kontrol']),
+        return ['providers'=>array_values(array_filter($providers,MarketplaceVisibility::visible(...))),'shippingScope'=>CustomerShippingScope::read((new CustomerManagement($this->db))->profile($company,true)),'revision'=>ShipmentRevision::read($this->db,$company),'cities'=>array_map(fn($name)=>['name'=>$name,'count'=>$counts[$name]??0,'productCount'=>$parts[$name]??0],['all',...$selectedCities,'Diğer / Kontrol']),
             ...$result,'page'=>$result['page']??$page,'sync'=>$sync,'queues'=>[...$queue->counts($company,$provider,$visibleOnly,null,$filterValues),'delivered'=>$delivered->count($company,$provider,$visibleOnly,$filterValues)]];
     }
 }

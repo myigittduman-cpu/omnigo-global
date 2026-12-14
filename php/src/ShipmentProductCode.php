@@ -46,7 +46,7 @@ final class ShipmentProductCode
     public static function sourceCode(string $provider,array $product): string
     {
         $value=match($provider){
-            'n11','Pazarama','Koçtaş','idefix'=>$product['sku']??null,
+            'n11','Pazarama','Koçtaş','idefix',AmazonOrderDelivery::PROVIDER=>$product['sku']??null,
             'Hepsiburada','Trendyol','PTT AVM'=>$product['sellerStockCode']??null,
             default=>null,
         };

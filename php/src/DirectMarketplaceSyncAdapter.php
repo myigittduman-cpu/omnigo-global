@@ -72,7 +72,17 @@ final class DirectMarketplaceSyncAdapter implements ScheduledReadAdapter
                 $from=$this->provider==='ciceksepeti'?min($from,$last):$last;
             }
             $start=(int)($state['from']??$from);$end=(int)($state['through']??min($through,$start+self::WEEK));
-            $batch=DirectMarketplacePages::orders($this->provider,$client->orders($this->provider,$config,$start,$end,$page,$cursor,$deadline),$page);
+            $amazonDelivery=$this->provider==='amazontr'&&AmazonOrderDelivery::enabled($this->db,$companyId);
+            $requestContact=$amazonDelivery&&($page===0||($state['amazonDeliveryContact']??false));
+            try{
+                $raw=$client->orders($this->provider,$config,$start,$end,$page,$cursor,$deadline,amazonDelivery:$requestContact);
+            }catch(SyncFailure $failure){
+                if(!$requestContact||$page!==0||!in_array($failure->httpStatus,[401,403],true))throw $failure;
+                $raw=$client->orders($this->provider,$config,$start,$end,$page,$cursor,$deadline);
+                $requestContact=false;
+            }
+            if($amazonDelivery)$state['amazonDeliveryContact']=$requestContact;
+            $batch=DirectMarketplacePages::orders($this->provider,$raw,$page,$amazonDelivery);
             $next=$batch['next'];
             $state['from']=$start;$state['through']=$end;
         }elseif($this->type==='reconciliation'){
@@ -153,16 +163,16 @@ final class DirectMarketplaceSyncAdapter implements ScheduledReadAdapter
             };
         }else{
             if(isset($state['through']))$state['lastThrough']=$state['through'];
-            unset($state['page'],$state['totalPages'],$state['cursor'],$state['from'],$state['through'],$state['fingerprint']);
+            unset($state['page'],$state['totalPages'],$state['cursor'],$state['from'],$state['through'],$state['fingerprint'],$state['amazonDeliveryContact']);
             $state['lastCompletedAt']=gmdate('c');
             $state['watermark']=$state['lastCompletedAt'];
         }
-        $this->commit($companyId,$key,$before,$state,$batch['items']);
+        $this->commit($companyId,$key,$before,$state,$batch['items'],$batch['deliveries']??[]);
     }
 
-    private function commit(int $company,string $key,?array $before,array $state,array $items): void
+    private function commit(int $company,string $key,?array $before,array $state,array $items,array $deliveries=[]): void
     {
-        TransactionRetry::run($this->db,function()use($company,$key,$before,$state,$items){
+        TransactionRetry::run($this->db,function()use($company,$key,$before,$state,$items,$deliveries){
             if(!$this->db->one('SELECT id FROM companies WHERE id=?'.$this->db->lock(),[$company]))throw new SyncFailure(404);
             $actual=$this->store->read($company,$this->provider);
             $checkpoint=$this->db->one('SELECT version FROM application_preferences WHERE preference_key=?',[$key]);
@@ -183,7 +193,11 @@ final class DirectMarketplaceSyncAdapter implements ScheduledReadAdapter
                     $state['lastCompletedAt'],$company,$this->provider,
                 ]);
             }elseif($this->type==='orders'){
-                foreach($items as $order)$this->saveOrder($company,$order);
+                $deliveryStore=$deliveries?new AmazonOrderDelivery($this->db,new DeliveryCipher(dirname(__DIR__).'/storage/backup.key')):null;
+                foreach($items as $order){
+                    $this->saveOrder($company,$order);
+                    if(isset($deliveries[$order['externalId']]))$deliveryStore->store($company,$order,$deliveries[$order['externalId']]);
+                }
                 if(!isset($state['page'])&&in_array($this->provider,DirectOrderReconciliation::PROFILES,true)){
                     (new SyncQueue($this->db))->enqueue($company,DirectMarketplaceTransfers::serviceJobs($this->provider)['reconciliation']);
                 }

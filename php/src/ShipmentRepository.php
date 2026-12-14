@@ -4,7 +4,7 @@ namespace Omnigo;
 final class ShipmentRepository
 {
     public const CITIES=TurkeyCities::ALL;
-    public const PROVIDERS=['Hepsiburada','n11','idefix','PTT AVM','Pazarama','Koçtaş','Trendyol'];
+    public const PROVIDERS=['Hepsiburada','n11','idefix','PTT AVM','Pazarama','Koçtaş','Trendyol',AmazonOrderDelivery::PROVIDER];
     public const FIELDS=['orderedAt','customerName','recipientName','phone','deliveryAddress','province','district','productName','invoiceCents','quantity','invoiceName','invoiceAddress','recipientEmail','customerType','packageStatus'];
     private const PAGE_SIZE=10;
     public const OPTIONAL_FIELDS=['taxNumber'];

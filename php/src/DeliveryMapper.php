@@ -75,7 +75,10 @@ final class DeliveryMapper
     public static function finish(array $value): array
     {
         $value['issues']=[];
-        foreach(['buyerName'=>'Siparişi veren kişinin adı','phone'=>'Teslimat telefonu','address'=>'Teslimat adresi','orderNumber'=>'Sipariş numarası'] as $key=>$label)if($value[$key]==='')$value['issues'][]=$label.' eksik';
+        foreach(['buyerName'=>'Siparişi veren kişinin adı','phone'=>'Teslimat telefonu','address'=>'Teslimat adresi','orderNumber'=>'Sipariş numarası'] as $key=>$label){
+            if($key==='buyerName'&&($value['provider']??'')===AmazonOrderDelivery::PROVIDER)continue;
+            if($value[$key]==='')$value['issues'][]=$label.' eksik';
+        }
         if(!in_array($value['city'],self::CITIES,true))$value['issues'][]='Teslimat ili kontrol edilmeli';
         if((!$value['products']&&empty($value['cancelledProducts']))||array_filter($value['products'],fn($p)=>$p['title']===''||$p['quantity']<1))$value['issues'][]='Ürün bilgisi eksik';
         return $value;

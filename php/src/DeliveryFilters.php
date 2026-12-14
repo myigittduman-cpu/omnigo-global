@@ -46,7 +46,7 @@ final class DeliveryFilters
         if($includeCity&&!$this->matchesCity($order['city']??''))return false;
         $day=!empty($order['createdAt'])?SalesCalendar::day($order['createdAt']):'';
         if(($this->values['from']&&$day<$this->values['from'])||($this->values['to']&&(!$day||$day>$this->values['to'])))return false;
-        return $this->search->matches(['customerName'=>$order['buyerName']??'','recipientName'=>$order['recipientName']??'',
+        return $this->search->matches(['orderNumber'=>$order['orderNumber']??'','customerName'=>$order['buyerName']??'','recipientName'=>$order['recipientName']??'',
             'phone'=>$order['phone']??'','deliveryAddress'=>$order['address']??'','province'=>$order['city']??'',
             'productName'=>($order['orderNumber']??'').' '.implode(' ',array_map(fn($p)=>($p['title']??'').' '.($p['sku']??''),$order['queueProducts']??$order['products']??[]))]);
     }

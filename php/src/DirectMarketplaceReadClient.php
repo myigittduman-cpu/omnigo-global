@@ -13,7 +13,7 @@ final class DirectMarketplaceReadClient
 
     public function __construct(private ?\Closure $transport=null){}
 
-    public function orders(string $provider,array $config,int $from,int $to,int $page,?string $cursor,int $deadline,bool $byCreation=false): array
+    public function orders(string $provider,array $config,int $from,int $to,int $page,?string $cursor,int $deadline,bool $byCreation=false,bool $amazonDelivery=false): array
     {
         $this->amazonToken=null;
         $start=gmdate('Y-m-d\TH:i:s\Z',$from);
@@ -23,7 +23,8 @@ final class DirectMarketplaceReadClient
             'shopify'=>$this->shopify($config,$deadline)->orders($cursor,$start,$end),
             'amazontr'=>$this->amazon('/orders/2026-01-01/orders',[
                 'marketplaceIds'=>self::AMAZON_TURKEY,'lastUpdatedAfter'=>$start,'lastUpdatedBefore'=>$end,
-                'maxResultsPerPage'=>$size,'includedData'=>'FULFILLMENT,PROCEEDS','paginationToken'=>$cursor,
+                'maxResultsPerPage'=>$size,'includedData'=>$amazonDelivery?'FULFILLMENT,PROCEEDS,BUYER,RECIPIENT':'FULFILLMENT,PROCEEDS',
+                'paginationToken'=>$cursor,
             ],$config,$deadline),
             'ciceksepeti'=>$this->flowers('/Order/GetOrders',[],$config,$deadline,[
                 'startDate'=>$start,'endDate'=>$end,'pageSize'=>$size,'page'=>$page,
