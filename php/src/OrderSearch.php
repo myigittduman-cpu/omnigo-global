@@ -16,7 +16,8 @@ final class OrderSearch
             foreach($items as $item){
                 $destinations=$item['destinations']??[];
                 if($province!=='all'&&!in_array($province,array_column($destinations,'province'),true))continue;
-                if(!$search->matches([
+                $numbers=[(string)($item['externalId']??''),...($item['orderNumbers']??[])];
+                if(!in_array($query,$numbers,true)&&!$search->matches([
                     'customerName'=>implode(' ',$item['customerNames']??[]),
                     'recipientName'=>implode(' ',$item['recipientNames']??[]),
                     'phone'=>implode(' ',$item['phones']??[]),
@@ -24,7 +25,7 @@ final class OrderSearch
                     'recipientEmail'=>implode(' ',array_column($destinations,'email')),
                     'province'=>implode(' ',array_column($destinations,'province')),
                     'district'=>implode(' ',array_column($destinations,'district')),
-                    'productName'=>($item['externalId']??'').' '.implode(' ',$item['orderNumbers']??[]).' '.implode(' ',array_map(fn($p)=>($p['title']??'').' '.($p['sku']??''),$item['products']??[])),
+                    'productName'=>implode(' ',$numbers).' '.implode(' ',array_map(fn($p)=>($p['title']??'').' '.($p['sku']??''),$item['products']??[])),
                 ]))continue;
                 if($total%OrderList::PAGE_SIZE===0)$tail=[];$tail[]=$item;
                 if($total>=OrderList::PAGE_SIZE*$page&&$total<OrderList::PAGE_SIZE*($page+1))$selected[]=$item;

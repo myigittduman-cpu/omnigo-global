@@ -133,4 +133,12 @@ foreach([[$payload,471703],[[...$payload,'invoiceCents'=>485751,'source'=>['lock
         'Kısmi iadede sevkiyattaki doğrulanmış ürün tutarı bir kez paylaştırılır; elle kaydedilmiş fatura tutarı korunur.');
 }
 expect($read(['provider'=>'n11','query'=>'BIR'])['items'][0]['invoiceCents']===1500,'n11 elle doğrulanmış sevkiyat tutarı korunmalı.');
+$amazonNumber='403-0000000-0000000';
+$amazonOrder=['externalId'=>$amazonNumber,'createdAt'=>'2026-11-01T12:00:00+03:00','state'=>'SHIPPING','orders'=>1,
+    'grossCents'=>199900,'products'=>[$one]];
+$db->run('INSERT INTO recent_orders(company_id,provider,external_id,payload,updated) VALUES(?,?,?,?,?)',
+    [1,'amazontr',$amazonNumber,json_encode($amazonOrder,JSON_THROW_ON_ERROR),'2026-11-01T12:10:00+03:00']);
+$amazonResult=$read(['query'=>$amazonNumber,'provider'=>'amazontr']);
+expect($amazonResult['total']===1&&$amazonResult['items'][0]['grossCents']===199900,
+    'Telefon bilgisi olmayan Amazon siparişi tireli sipariş numarasından bulunmalı.');
 echo "Yönetici Siparişler görünümü, tarih, il, arama, sayfalama, mağaza izolasyonu, çoklu paket, gerçek tutar, durum ve eski istemci doğrulandı.\n";
