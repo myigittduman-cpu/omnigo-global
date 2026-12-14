@@ -50,13 +50,9 @@ final class HepsiburadaShippingLabelCache
             $this->put($order,$package,$code);
         }
         foreach($carriers as $key=>$names){
-            $name=count($names)===1?array_key_first($names):null;
-            if(($this->carriers[$key]??null)===$name)continue;
-            unset($this->carriers[$key]);
-            if($name!==null)$this->carriers[$key]=$name;
-            $this->changed=true;
+            [$order,$package]=explode(':',$key,2);
+            $this->putCarrier($order,$package,count($names)===1?array_key_first($names):null);
         }
-        if(count($this->carriers)>10000)$this->carriers=array_slice($this->carriers,-10000,null,true);
     }
 
     public function put(string $order, string $package, ?string $value): void
@@ -73,6 +69,16 @@ final class HepsiburadaShippingLabelCache
     public function read(string $order, string $package): ?string
     {
         return $this->entries[$order.':'.$package] ?? null;
+    }
+
+    public function putCarrier(string $order,string $package,?string $name): void
+    {
+        $key=$order.':'.$package;
+        if(($this->carriers[$key]??null)===$name)return;
+        unset($this->carriers[$key]);
+        if($name!==null)$this->carriers[$key]=$name;
+        if(count($this->carriers)>10000)array_shift($this->carriers);
+        $this->changed=true;
     }
 
     public function readCarrier(string $order,string $package): string

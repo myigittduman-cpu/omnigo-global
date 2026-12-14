@@ -20,13 +20,15 @@ final class HepsiburadaPackageShipping
                 if(time()>=$deadline-3)throw new SyncFailure(503,60);
                 try{$items=$reader->packageShipping($credentials,$package,$deadline);}
                 catch(SyncFailure $e){if($e->httpStatus!==404)throw $e;$items=[];}
-                $statuses=[];$barcodes=[];
+                $statuses=[];$barcodes=[];$carriers=[];
                 foreach($items as $item){
                     if(!is_array($item)||(string)($item['packageNumber']??$item['PackageNumber']??'')!==$package)throw new SyncFailure(422);
+                    $sourceMerchant=$item['merchantId']??$item['MerchantId']??$credentials->merchantId;
+                    $sourceOrder=(string)($item['orderNumber']??$item['OrderNumber']??$number);
+                    if(strtolower((string)$sourceMerchant)!==$credentials->merchantId||$sourceOrder!==$number)continue;
+                    $carrier=DeliveryShippingLabels::carrier($item['cargoCompany']??$item['CargoCompany']??'');
+                    if($carrier!=='')$carriers[$carrier]=true;
                     if(array_key_exists('barcode',$item)||array_key_exists('Barcode',$item)){
-                        $sourceMerchant=$item['merchantId']??$item['MerchantId']??$credentials->merchantId;
-                        $sourceOrder=(string)($item['orderNumber']??$item['OrderNumber']??$number);
-                        if(strtolower((string)$sourceMerchant)!==$credentials->merchantId||$sourceOrder!==$number)continue;
                         $code=DeliveryShippingLabels::code($item['barcode']??$item['Barcode']??null);
                         $barcodes[]=$code;
                     }
@@ -37,6 +39,7 @@ final class HepsiburadaPackageShipping
                     $distinct=array_unique($barcodes,SORT_STRING);
                     $labels->put($number,$package,count($distinct)===1?reset($distinct):null);
                 }
+                if($carriers)$labels->putCarrier($number,$package,count($carriers)===1?array_key_first($carriers):null);
                 $cached=['status'=>count($statuses)===1?array_key_first($statuses):'','checkedAt'=>time()];
                 $state['packageShipping'][$package]=$cached;
                 if(count($state['packageShipping'])>2000){uasort($state['packageShipping'],static fn($a,$b)=>$b['checkedAt']<=>$a['checkedAt']);$state['packageShipping']=array_slice($state['packageShipping'],0,2000,true);}

@@ -35,8 +35,8 @@ final class HepsiburadaOrderDiscovery
         }
         if(!in_array($feed,self::FEEDS,true))throw new SyncFailure(422);
         $numbers=self::numbers($page['items'],$merchant);
-        // Revisit known ready packages once to attach verified labels to existing orders.
-        $hash=hash('sha256',(in_array($feed,['packages','shipped'],true)?'shipping-labels-v1:':'').json_encode($page['items'],JSON_THROW_ON_ERROR));
+        // Revisit known packages when additional verified label fields are introduced.
+        $hash=hash('sha256',(in_array($feed,['packages','shipped'],true)?'shipping-labels-v2:':'').json_encode($page['items'],JSON_THROW_ON_ERROR));
         if(($state['pageHashes'][$feed][$offset]??null)!==$hash){
             foreach($numbers as $number)$state['pendingOrders'][$number]=true;
             if(count($state['pendingOrders']??[])>10000)throw new SyncFailure(503,60);

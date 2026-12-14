@@ -40,10 +40,11 @@ $credentials=HepsiburadaCredentials::fromArray(['merchantId'=>$merchant,'usernam
 $line=['id'=>'line','merchantId'=>$merchant,'orderNumber'=>'5050','packageNumber'=>'100','merchantSKU'=>'123456','name'=>'Örnek ürün','quantity'=>1,'totalPrice'=>['currency'=>'TRY','amount'=>'100.00'],'status'=>'Packaged'];
 $order=['orderNumber'=>'5050','orderDate'=>'2026-09-02T13:16:00+03:00','items'=>[$line]];
 $state=[];$codes=['00123','123'];
-$reader=new HepsiburadaReadClient(function()use(&$codes){return ['status'=>200,'body'=>json_encode(array_map(fn($v)=>['packageNumber'=>'100','barcode'=>$v,'status'=>'InTransit'],$codes))];});
+$reader=new HepsiburadaReadClient(function()use(&$codes){return ['status'=>200,'body'=>json_encode(array_map(fn($v)=>['packageNumber'=>'100','barcode'=>$v,'status'=>'InTransit','cargoCompany'=>'Yurtiçi Kargo'],$codes))];});
 $read=function()use(&$state,$order,$reader,$credentials,$cache) {
     $state=[];$mapped=HepsiburadaPackageShipping::map($order,$reader,$credentials,time()+30,$state,$cache);
     verify(!str_contains(json_encode($mapped['order']),'00123'),'Kargo barkodu mali sipariş dizinine aktarılmamalı.');
+    verify(DeliveryShippingLabels::forProduct($mapped['deliveries'][0],[],true)['carrier']==='Yurtiçi Kargo','Paket detayından taşıyıcı doğrulandı.');
     return DeliveryShippingLabels::forProduct($mapped['deliveries'][0],[]);
 };
 verify($read()===label('100',null),'Gönderi servisinin uyuşmayan barkodları reddedilir.');
