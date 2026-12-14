@@ -25,6 +25,8 @@ final class InventoryImageHttp
                 CURLOPT_WRITEFUNCTION=>static function($handle,$chunk)use(&$body,$limit){if(strlen($body)+strlen($chunk)>$limit)return 0;$body.=$chunk;return strlen($chunk);},
                 CURLOPT_HEADERFUNCTION=>static function($handle,$line)use(&$location,&$retry){if(preg_match('/^Location:\s*(.*?)\s*$/i',$line,$m))$location=$m[1];if(preg_match('/^Retry-After:\s*(\d+)/i',$line,$m))$retry=min(86400,(int)$m[1]);return strlen($line);}
             ]);
+            if(PHP_OS_FAMILY==='Windows'&&defined('CURLSSLOPT_NATIVE_CA'))
+                curl_setopt($curl,CURLOPT_SSL_OPTIONS,CURLSSLOPT_NATIVE_CA);
             $ok=curl_exec($curl);$status=(int)curl_getinfo($curl,CURLINFO_RESPONSE_CODE);curl_close($curl);
             if($ok!==false&&in_array($status,[301,302,303,307,308],true)){
                 if(str_starts_with($location,'/'))$location='https://'.$host.$location;

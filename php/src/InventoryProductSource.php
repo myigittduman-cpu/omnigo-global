@@ -38,7 +38,14 @@ final class InventoryProductSource
         try{
             return (new InventoryImageHttp())->get($url,time()+13,$image?5242880:4194304,static fn($next)=>self::allowed($next,$image));
         }catch(SyncFailure $failure){
-            throw new \DomainException('Kaynak pazaryerinden yanıt alınamadı'.($failure->httpStatus>=400?' (HTTP '.$failure->httpStatus.')':'').'.');
+            $status=$failure->httpStatus;
+            $reason=match($status){
+                401,403=>'Pazaryeri ürün bilgisine otomatik erişime izin vermedi',
+                404=>'Kaynak ürün sayfası bulunamadı',
+                429=>'Pazaryeri geçici erişim sınırına ulaştı',
+                default=>'Kaynak pazaryerinden yanıt alınamadı'
+            };
+            throw new \DomainException($reason.($status>=400?' (HTTP '.$status.')':'').'.');
         }
     }
 
