@@ -77,6 +77,7 @@ final class InventoryRoutes
                 $data['channelPricePreview']=$data['capabilities']['editPurchasePrice']
                     && (new InventoryPricePreviewWorkspace($this->db))->enabled($company);
                 $data['sensitiveVisibility']=$flags;
+                $data['newProductWorkflow']=($user['role']??'')==='admin'&&(new UpcomingPayoutStore($this->db))->fiesta()===$company;
                 $stockPolicy=new MarketplaceStockPolicy($this->db);
                 $data['marketplaceManagement']=($user['role']??'')==='admin'&&$stockPolicy->enabled($company);
                 $targets=$data['marketplaceManagement']?(new MarketplaceStockQueue($this->db,$stockPolicy))->targets($company,array_column($data['items'],'key')):[];

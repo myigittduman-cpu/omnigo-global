@@ -13,8 +13,8 @@ const providerFields=(providers,links=[])=>providers.map((provider,index)=>{
 const selection=(form,providers)=>providers.flatMap((provider,index)=>form.elements['market'+index]?.checked&&!form.elements['market'+index].disabled?[{provider,code:form.elements['code'+index]?.value||''}]:[]);
 const note='<p class="muted">Yalnız seçtiğiniz pazaryerleri, aynı stok kodu ile doğrulanır. Canlı stok başarılı eşleşmeden sonra pazaryerinden okunur. Siparişler mağaza stoğundan düşülmez. Pazaryerlerine stok yazılmaz.</p>';
 
-export function openManualProduct({endpoint,current,refresh,onOpen,providers=[],online=true,horoz=false}){
- const dialog=openManagementScreen({},'Yeni Ürün Aç',manualProductView({horoz,online,marketplaces:providerFields(providers)}),{className:'inventory-dialog manual-product-dialog'});
+export function openManualProduct({endpoint,current,refresh,onOpen,providers=[],online=true,horoz=false,newProductWorkflow=false}){
+ const dialog=openManagementScreen({},newProductWorkflow?'Yeni Ürün Aç':'Stok Kartı Ekle',manualProductView({horoz,online,newProductWorkflow,marketplaces:providerFields(providers)}),{className:'inventory-dialog manual-product-dialog'});
  const form=dialog.querySelector('form'),error=form.querySelector('[role=alert]');
  const tabs=[...form.querySelectorAll('[data-manual-tab]')],panels=[...form.querySelectorAll('[data-manual-panel]')];
  const scroller=form.querySelector('.manual-product-panels'),category=form.elements.categoryId;
@@ -58,7 +58,7 @@ export function openManualProduct({endpoint,current,refresh,onOpen,providers=[],
   try{
    const result=await api(endpoint('/products'),'POST',{...payload,requestId});
    if(!alive())return false;
-   if(event.submitter?.hasAttribute('data-save-and-open'))dialog.addEventListener('close',()=>{if(current())onOpen?.({...payload,key:result.key},{newProduct:online&&!connect});},{once:true});
+   if(event.submitter?.hasAttribute('data-save-and-open'))dialog.addEventListener('close',()=>{if(current())onOpen?.({...payload,key:result.key},{newProduct:newProductWorkflow&&online&&!connect});},{once:true});
    dialog.close();void refresh();
    if(!event.submitter?.hasAttribute('data-save-and-open'))showFeedback(t('Ürün kaydedildi. Bu kaydı bulmak için Tüm ürünler görünümünü kullanabilirsiniz.'));
   }catch(failure){

@@ -31,7 +31,7 @@ final class MarketplacePublicationImages
         return $fields;
     }
 
-    public static function serve(Database $db,array $input):never
+    public static function serve(Database $db,array $input,bool $body=true):never
     {
         $company=filter_var($input['company']??null,FILTER_VALIDATE_INT,['options'=>['min_range'=>1]]);
         $until=filter_var($input['until']??null,FILTER_VALIDATE_INT);
@@ -51,7 +51,7 @@ final class MarketplacePublicationImages
         header('Content-Length: '.strlen($picture));
         header('Cache-Control: private, max-age='.max(0,min(3600,$until-time())));
         header('X-Robots-Tag: noindex, noimageindex');
-        echo $picture;
+        if($body)echo $picture;
         exit;
     }
 

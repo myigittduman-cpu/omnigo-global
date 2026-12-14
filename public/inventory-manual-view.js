@@ -6,7 +6,7 @@ export const manualProductDetails={
 };
 export const manualDescriptionLabels=['Ana açıklama',...Array.from({length:5},(_,index)=>'Ek açıklama '+(index+1))];
 const input=(name,label,attributes)=>`<label>${label}<input name="${name}" ${attributes}></label>`;
-export function manualProductView({horoz,online,marketplaces}){
+export function manualProductView({horoz,online,marketplaces,newProductWorkflow=false}){
  return `<form class="form-grid manual-product-form" data-manual-product novalidate>
   <nav class="product-workspace-tabs" role="tablist" aria-label="Yeni ürün bölümleri">
    ${[['general','Ürün bilgileri'],['content','Açıklamalar'],['stock','Stok ve pazaryerleri']].map(([id,label],index)=>`<button type="button" id="manual-tab-${id}" role="tab" aria-controls="manual-panel-${id}" aria-selected="${index===0}" tabindex="${index===0?0:-1}" class="btn" data-manual-tab="${id}">${label}</button>`).join('')}
@@ -30,7 +30,7 @@ export function manualProductView({horoz,online,marketplaces}){
    <section id="manual-panel-content" role="tabpanel" aria-labelledby="manual-tab-content" data-manual-panel="content" hidden>
     <fieldset><legend>Açıklamalar</legend><div class="manual-field-grid">
      ${manualDescriptionLabels.map((label,index)=>`<label>${label}<textarea name="description${index}" maxlength="8000" rows="${index===0?5:2}"></textarea></label>`).join('')}
-    </div></fieldset><p class="form-help">Ürün kaydedilince stok kartı oluşturulur. Devamında görselleri yükleyip pazaryeri ilanlarını hazırlayabilirsiniz.</p>
+    </div></fieldset><p class="form-help">${newProductWorkflow?'Ürün kaydedilince stok kartı oluşturulur. Devamında görselleri yükleyip pazaryeri ilanlarını hazırlayabilirsiniz.':'Galeriye görsel yüklemek için kaydettiğiniz ürünün Görseller ve Açıklamalar sekmesini açın.'}</p>
    </section>
    <section id="manual-panel-stock" role="tabpanel" aria-labelledby="manual-tab-stock" data-manual-panel="stock" hidden>
     <fieldset><legend>Başlangıç stoğu</legend><div class="manual-field-grid">
@@ -45,7 +45,7 @@ export function manualProductView({horoz,online,marketplaces}){
   <footer class="manual-product-footer">
    <p class="form-error" role="alert"></p>
    <button type="submit" class="btn">Kaydet</button>
-   <button type="submit" class="btn primary" data-save-and-open>Kaydet ve devam et</button>
+   <button type="submit" class="btn primary" data-save-and-open>${newProductWorkflow?'Kaydet ve devam et':'Kaydet ve kartı aç'}</button>
   </footer>
  </form>`;
 }
