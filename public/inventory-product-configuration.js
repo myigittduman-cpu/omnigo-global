@@ -1,4 +1,4 @@
-import {mountPublicationBatch,publicationChannelIds,mountListingGalleryPicker} from './new-product-publication.js';
+import {mountPublicationBatch,publicationChannelIds,mountListingGalleryPicker,publicationPreparation,publicationDraftDefaults} from './new-product-publication.js';
 import {bindListingScreen,markRequiredLabel,sellerFields,sellerValues} from './listing-draft-details.js';
 import * as storeCategories from './listing-store-category-fields.js';
 import {offerDefaults} from './listing-card-defaults.js';
@@ -13,6 +13,19 @@ import {marketplaceLogo} from './marketplace-branding.js';
 
 const cell=(name,value,aria,attributes='')=>`<input name="${name}" value="${esc(value??'')}" aria-label="${aria}" ${attributes}>`;
 const numeric='type="number" min="0" max="100000000" step="1"';
+function requiredListingFields(details){
+ const names=new Set();
+ for(const label of details.querySelectorAll('label:has(.listing-required-mark)')){
+  const field=label.querySelector('input,textarea,select');
+  if(!field||field.closest('[hidden]'))continue;
+  const value=field.matches('[data-direct-category], [data-category-shortcut]')
+   ?details.querySelector('[name=categoryId]').value:field.value;
+  if(value.trim()!=='')continue;
+  const name=label.querySelector('.listing-required-mark').parentElement.textContent.replace('* Zorunlu','').trim();
+  names.add(name);
+ }
+ return [...names];
+}
 function variantRow(row,id){
  return `<tr data-variant-row>
   <td>${cell('name-'+id,row.name,'Seçenek bileşimi','maxlength="180" required')}</td>
@@ -54,7 +67,7 @@ function draftForm(channel,draft,locked,item,storeRules,schema,hepsiburada){
  const requiredKeys={
   n11:['categoryId','shippingTemplate'],hepsiburada:['categoryId','brandId'],
   pazarama:['categoryId','brandId'],idefix:['categoryId','brandId'],
-  pttavm:['categoryId'],koctas:['shippingTemplate']
+  pttavm:['categoryId'],koctas:['shippingTemplate'],trendyol:['categoryId','brandId']
  }[channel.id]||[];
  return `<details class="product-channel-draft">
   <summary><span class="product-channel-brand" aria-hidden="true">${marketplaceLogo(channel.label)||icon('channels')}</span>
@@ -120,11 +133,12 @@ export async function mountInventoryProductConfiguration(panel,item,{company,cur
  panel.innerHTML=loadingState('Varyantlar ve ilan taslakları yükleniyor…');
  const alive=()=>current()&&panel.isConnected;
  try{
-  let {version,variants,channels,listingDrafts,sellerFieldSchema,batchPublicationEnabled,hepsiburadaPublication={values:{}}}=await api(url,'GET',undefined,{signal});
+  let {version,variants,channels,listingDrafts,sellerFieldSchema,batchPublicationEnabled,publicationProduct,hepsiburadaPublication={values:{}}}=await api(url,'GET',undefined,{signal});
   if(!alive())return;
   const storeRules=batchPublicationEnabled||Object.keys(sellerFieldSchema??{}).length>0;
   const locked=Boolean(item.removed);
   const publishingChannels=channels.filter(channel=>channel.direct||publicationChannelIds.has(channel.id));
+  const unified=batchPublicationEnabled&&!locked&&publishingChannels.length>0;
   let next=variants.length,busy=false;
   const byProvider=new Map(listingDrafts.map(draft=>[draft.provider,draft]));
   panel.addEventListener('stock-content-version',event=>{version=Math.max(version,event.detail);},{signal});
@@ -151,13 +165,16 @@ export async function mountInventoryProductConfiguration(panel,item,{company,cur
      ${!locked&&batchPublicationEnabled&&publishingChannels.length?'<button type="button" class="btn primary" data-publication-batch>Pazaryerlerine aktar</button>':''}
      <button type="button" class="btn" data-open-product-content>Görseller ve Açıklamalar</button>
     </div>
-    <p class="form-help">Düzenlemek için pazaryerine çift tıklayın veya dokunun. Taslak Omnigo’da saklanır.</p>
+    <p class="form-help">${unified?'Ortak bilgileri yeni taslaklara uygulayın. Kanalın kategori ve zorunlu alanlarını aynı ekranda tamamlayın.':'Düzenlemek için pazaryerine çift tıklayın veya dokunun. Taslak Omnigo’da saklanır.'}</p>
     </header>
+    ${unified?publicationPreparation(publishingChannels,item,publicationProduct??{}):''}
     <div class="product-channel-list">${channels.map(channel=>draftForm(channel,byProvider.get(channel.id),locked,item,storeRules,sellerFieldSchema?.[channel.id],hepsiburadaPublication)).join('')||'<p class="form-help">Bu mağazada pazaryeri tanımlı değil.</p>'}</div>
    </section></div>`;
   panel.querySelectorAll('[data-new-listing] label,[data-listing-draft] p').forEach(markRequiredLabel);
   panel.querySelector('[data-open-product-content]').onclick=openContent;
-  mountPublicationBatch(panel.querySelector('[data-publication-batch]'),{company,item,channels:publishingChannels,current:alive,signal,version:()=>version,saved:byProvider});
+  const preparation=panel.querySelector('[data-publication-preparation]');
+  const selected=()=>new Set(new FormData(preparation).getAll('provider'));
+  mountPublicationBatch(panel.querySelector('[data-publication-batch]'),{company,item,channels:publishingChannels,current:alive,signal,version:()=>version,saved:byProvider,selection:unified?selected:undefined});
   const form=panel.querySelector('[data-variant-form]'),body=form.querySelector('tbody');
   const add=form.querySelector('[data-add-variant]'),empty=body.querySelector('[data-variant-empty]');
   function countRows(){const count=body.rows.length-1;add.disabled=count>=100;empty.hidden=count!==0;}
@@ -199,9 +216,10 @@ export async function mountInventoryProductConfiguration(panel,item,{company,cur
    return false;
   }
   form.onsubmit=async event=>{event.preventDefault();return save(form,()=>({section:'variants',variants:variantValues(form)}),'Varyantlar kaydedildi.');};
+  const editors=new Map();
   for(const [index,form] of [...panel.querySelectorAll('[data-listing-draft]')].entries()){
    const details=form.closest('details');
-   bindListingScreen(details);
+   bindListingScreen(details,{inline:unified});
    const bind=storeRules?storeCategories.bindCategoryFields:bindCategoryFields;
    const channel=channels[index];
    if(!channel.direct)bind(form,{company,item,provider:channel.id,hasDraft:byProvider.has(channel.id),alive,signal});
@@ -230,12 +248,32 @@ export async function mountInventoryProductConfiguration(panel,item,{company,cur
    const imageField=submissionForm?.elements.namedItem('images')??form.elements.namedItem('directImage');
    const pick=details.querySelector('[data-gallery-pick]');
    if(pick&&imageField)mountListingGalleryPicker(pick,{company,item,imageField,channel,current:alive,signal});
+   const state=details.querySelector('[data-draft-state]');
+   let updateState=()=>{state.textContent=byProvider.has(channel.id)?'Taslak kayıtlı':'Taslak yok';};
+   if(unified){
+    updateState=()=>{
+     const fields=requiredListingFields(details);
+     state.textContent=byProvider.has(channel.id)?'Taslak kayıtlı'+(fields.length?' · '+fields.length+' zorunlu alan eksik':''):'Taslak yok';
+     state.title=fields.join(', ');
+     const missing=details.querySelector('[data-listing-missing]');
+     missing.textContent=fields.length?'Eksik alanlar: '+fields.join(', '):'';
+    };
+    details.querySelector('.listing-screen-header').insertAdjacentHTML('afterend','<p class="form-help publication-missing" data-listing-missing role="status"></p>');
+    details.addEventListener('input',updateState,{signal});
+    details.addEventListener('change',updateState,{signal});
+    const observer=new MutationObserver(updateState);
+    for(const grid of details.querySelectorAll('[data-category-fields],[data-direct-fields-grid]'))observer.observe(grid,{childList:true,subtree:true});
+    signal?.addEventListener('abort',()=>observer.disconnect(),{once:true});
+    updateState();
+   }
+   const offer=()=>({
+    ...draftValues(form,channel.id),...(channel.direct?{publicationDraft:directDraftData(form)}:{}),
+    ...(submissionForm?{submissionFields:publicationFields(submissionForm)}:{})
+   });
+   editors.set(channel.id,{id:channel.id,form,details,offer,submissionForm,imageField,updateState});
    const saveDraft=async()=>{
-    const saved=await save(form,()=>({section:'listingDraft',draft:{
-     ...draftValues(form,channel.id),...(channel.direct?{publicationDraft:directDraftData(form)}:{}),
-     ...(submissionForm?{submissionFields:publicationFields(submissionForm)}:{})
-    }}),'İlan taslağı kaydedildi.');
-    if(saved)details.querySelector('[data-draft-state]').textContent='Taslak kayıtlı';
+    const saved=await save(form,()=>({section:'listingDraft',draft:offer()}),'İlan taslağı kaydedildi.');
+    if(saved)updateState();
     return saved;
    };
    if(channel.direct&&!locked)mountDirectListing(form,{company,item,channel,draft:byProvider.get(channel.id),alive,signal,
@@ -246,6 +284,51 @@ export async function mountInventoryProductConfiguration(panel,item,{company,cur
     if(saved&&alive())submissionForm.querySelector('[data-publication-status]').textContent='İlan taslağı kaydedildi.';
    };
    form.onsubmit=event=>{event.preventDefault();return saveDraft();};
+  }
+  if(preparation){
+   const filter=()=>{
+    const ids=selected();
+    for(const channel of publishingChannels)editors.get(channel.id).details.hidden=!ids.has(channel.id);
+   };
+   preparation.addEventListener('change',filter,{signal});
+   preparation.onsubmit=async event=>{
+    event.preventDefault();
+    if(busy||!alive()||!preparation.reportValidity())return;
+    const entries=[...selected()].filter(id=>!byProvider.has(id)).map(id=>editors.get(id));
+    preparation.querySelector('[role=alert]').textContent='';
+    if(!entries.length){preparation.querySelector('[role=status]').textContent='Seçili pazaryerlerinin taslakları kayıtlı.';return;}
+    const saved=await save(preparation,()=>{
+     const defaults=publicationDraftDefaults(preparation,publicationProduct??{});
+     return {section:'newListingDrafts',drafts:entries.map(editor=>{
+      const draft=editor.offer();
+      const fields=editor.form.elements;
+      if(defaults.title&&defaults.title!==item.title&&fields.title.value===fields.title.defaultValue)draft.title=defaults.title;
+      if(defaults.description&&defaults.description!==(publicationProduct?.description??'')&&
+        fields.description.value===fields.description.defaultValue)draft.description=defaults.description;
+      if(fields.quantity.value===fields.quantity.defaultValue)draft.quantity=defaults.quantity??draft.quantity;
+      draft.priceCents=draft.priceCents??defaults.priceCents;
+      draft.vatRate=draft.vatRate??defaults.vatRate;
+      if(draft.provider==='trendyol'&&defaults.origin&&!draft.submissionFields.origin)draft.submissionFields.origin=defaults.origin;
+      if(defaults.image&&editor.imageField){
+       if(draft.publicationDraft&&!draft.publicationDraft.image)draft.publicationDraft.image=defaults.image;
+       if(draft.submissionFields&&!draft.submissionFields.images?.length)draft.submissionFields.images=[defaults.image];
+      }
+      return draft;
+     })};
+    },entries.length+' yeni pazaryeri taslağı kaydedildi.');
+    if(!saved||!alive())return;
+    for(const editor of entries){
+     const draft=byProvider.get(editor.id);
+     editor.form.elements.quantity.value=draft.quantity??'';
+     editor.form.elements.title.value=draft.title;
+     editor.form.elements.description.value=draft.description;
+     editor.form.elements.price.value=displayMoneyAmount(draft.priceCents);
+     editor.form.elements.vatRate.value=draft.vatRate??'';
+     if(draft.submissionFields?.origin)editor.submissionForm.elements.origin.value=draft.submissionFields.origin;
+     if(editor.imageField)editor.imageField.value=draft.publicationDraft?.image??draft.submissionFields?.images?.join('\n')??'';
+     editor.updateState();
+    }
+   };
   }
  }catch(failure){if(alive()&&failure.name!=='AbortError')panel.innerHTML=contentError(failure.message);}
 }

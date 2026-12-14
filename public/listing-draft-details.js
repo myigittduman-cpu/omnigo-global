@@ -55,7 +55,7 @@ export function sellerValues(form){
  return {sellerFields:values};
 }
 
-export function bindListingScreen(details){
+export function bindListingScreen(details,{inline=false}={}){
  const root=details.closest('.stock-product-config');
  const summary=details.querySelector('summary');
  summary.querySelector('.product-channel-chevron')?.remove();
@@ -71,7 +71,7 @@ export function bindListingScreen(details){
  header.append(heading,back);
  content.prepend(header);
  const open=()=>{
-  root.classList.add('listing-screen-active');
+  if(!inline)root.classList.add('listing-screen-active');
   details.open=true;
   back.focus();
  };

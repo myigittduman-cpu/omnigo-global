@@ -44,6 +44,25 @@ verify($rules===[['id'=>'45','label'=>'Malzeme','required'=>true,'custom'=>false
     'Trendyol zorunlu ve çoklu özellikleri kategori servisinden alınır.');
 verify($queue->trendyolCategoryValues(1,'123','45',0)===['items'=>[['id'=>'119','label'=>'Çelik']],'nextPage'=>1]&&$posts===[],
     'Trendyol özellik değeri güncel V2 şemasıyla ve ilan oluşturmadan okunur.');
+$bulkKey=str_repeat('e',64);
+$db->run('INSERT INTO inventory_products(company_id,product_key,title,sku,barcode,image_url,quantity,updated) VALUES (1,?,?,?,?,?,0,?)',[$bulkKey,'Ortak ürün','BULK-DRAFT',$ean,'',gmdate('c')]);
+$newDraft=['title'=>'Ortak ürün','description'=>'Açıklama','quantity'=>0,'priceCents'=>175000,'vatRate'=>20];
+$bulk=$content->configure(1,$bulkKey,['section'=>'newListingDrafts','version'=>0,'drafts'=>[
+    [...$newDraft,'provider'=>'trendyol','submissionFields'=>['origin'=>'ES','images'=>['https://example.test/preview.jpg']]],
+    [...$newDraft,'provider'=>'n11']
+]]);
+verify($bulk['version']===1&&array_column($bulk['listingDrafts'],'provider')===['trendyol','n11']&&$queue->status(1,$bulkKey)===null,
+    'Ortak taslaklar tek sürümde aynı ürüne yazılır ve ilan kuyruğu açılmaz.');
+try{
+    $content->configure(1,$bulkKey,['section'=>'newListingDrafts','version'=>1,'drafts'=>[[...$newDraft,'provider'=>'trendyol','priceCents'=>1]]]);
+    throw new RuntimeException('Toplu hazırlama önceki taslağın üstüne yazdı.');
+}catch(DomainException){}
+verify($content->configuration(1,$bulkKey)['listingDrafts']===$bulk['listingDrafts'],'Mevcut taslaklar toplu hazırlamada korunur.');
+$db->run('INSERT INTO inventory_products(company_id,product_key,title,sku,barcode,image_url,quantity,updated) VALUES (2,?,?,?,?,?,0,?)',[$bulkKey,'Ayrı ürün','OTHER-BULK',$ean,'',gmdate('c')]);
+try{
+    $content->configure(2,$bulkKey,['section'=>'newListingDrafts','version'=>0,'drafts'=>[[...$newDraft,'provider'=>'trendyol']]]);
+    throw new RuntimeException('Fiesta dışındaki mağaza toplu taslak hazırlayabildi.');
+}catch(OutOfBoundsException){}
 $input=['provider'=>'trendyol','confirmed'=>true,'version'=>1,'origin'=>'TR','images'=>['https://example.test/image.jpg']];
 $card=InventoryProductContent::product($db,1,$key);
 $fixture=imagecreatetruecolor(160,120);

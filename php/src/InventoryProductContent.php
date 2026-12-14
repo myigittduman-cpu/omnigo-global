@@ -57,8 +57,11 @@ final class InventoryProductContent
     {
         $card=self::product($this->db,$company,$key);
         $data=$this->stored($company,$card['product_key']);
+        $batchEnabled=(new UpcomingPayoutStore($this->db))->fiesta()===$company;
         return ['version'=>$data['version'],'variants'=>$data['variants']??[],'listingDrafts'=>array_values($data['listingDrafts']??[]),
-            'batchPublicationEnabled'=>(new UpcomingPayoutStore($this->db))->fiesta()===$company,
+            'batchPublicationEnabled'=>$batchEnabled,
+            ...($batchEnabled?['publicationProduct'=>['origin'=>$data['details']['origin']??'','image'=>$data['images'][0]??null,
+                'description'=>$data['descriptions'][0]??'']]:[]),
             'hepsiburadaPublication'=>HepsiburadaPublicationDefaults::read($this->db,$company,$card),
             'sellerFieldSchema'=>$company===1?ListingDraftFields::CHANNELS:[],
             'channels'=>(new InventoryChannelTemplates($this->db))->preview($company,$card['product_key'],$data['descriptions'])];
@@ -67,40 +70,57 @@ final class InventoryProductContent
     public function configure(int $company,mixed $key,array $input):array
     {
         $version=$input['version']??null;$section=$input['section']??null;
-        if(!is_int($version)||$version<0||!in_array($section,['variants','listingDraft'],true))
+        if(!is_int($version)||$version<0||!in_array($section,['variants','listingDraft','newListingDrafts'],true))
             throw new \InvalidArgumentException('Ürün sürümünü ve işlem türünü kontrol edin.');
         TransactionRetry::run($this->db,function()use($company,$key,$input,$version,$section){
             $this->db->one('SELECT id FROM companies WHERE id=?'.$this->db->lock(),[$company]);
             $card=self::product($this->db,$company,$key);$product=$card['product_key'];
             (new InventoryVisibility($this->db))->requireVisible($company,$product);
             $data=$this->stored($company,$product);
+            if($data['version']!==$version)throw new \DomainException('Ürün bilgileri değişti. Kartı yeniden açıp tekrar deneyin.');
             if($section==='variants')$data['variants']=InventoryProductConfiguration::variants($input['variants']??null,$card);
             else{
-                $draft=InventoryProductConfiguration::draft($input['draft']??null,(new InventoryChannelTemplates($this->db))->channels($company));
-                $provider=$draft['provider'];
-                $previous=$data['listingDrafts'][$provider]??[];
-                if($company===1&&array_key_exists('sellerFields',$input['draft'])){
-                    $draft['sellerFields']=ListingDraftFields::values($provider,$input['draft']['sellerFields']);
-                }elseif(isset($previous['sellerFields'])){
-                    $draft['sellerFields']=$previous['sellerFields'];
+                $batch=$section==='newListingDrafts';
+                if($batch&&(new UpcomingPayoutStore($this->db))->fiesta()!==$company)
+                    throw new \OutOfBoundsException('Toplu ilan taslağı bu mağazada etkin değil.');
+                $entries=$batch?($input['drafts']??null):[$input['draft']??null];
+                if(!is_array($entries)||!array_is_list($entries)||!$entries||count($entries)>11)
+                    throw new \InvalidArgumentException('Kaydedilecek pazaryeri taslaklarını kontrol edin.');
+                $channels=(new InventoryChannelTemplates($this->db))->channels($company);
+                foreach($entries as $entry){
+                    $draft=InventoryProductConfiguration::draft($entry,$channels);
+                    $provider=$draft['provider'];
+                    if($batch&&!in_array($provider,[...MarketplacePublicationQueue::PROVIDERS,...DirectListingPublication::PROVIDERS],true))
+                        throw new \InvalidArgumentException('Bu pazaryeri toplu taslak hazırlamayı desteklemiyor.');
+                    if($batch&&isset($data['listingDrafts'][$provider]))
+                        throw new \DomainException('Bu pazaryerinin taslağı zaten var. Mevcut taslağı düzenleyin.');
+                    $data['listingDrafts'][$provider]=self::channelDraft($company,$draft,$entry,$data['listingDrafts'][$provider]??[]);
                 }
-                if(in_array($provider,DirectListingPublication::PROVIDERS,true)){
-                    $publication=DirectListingPublication::draftFields($input['draft']['publicationDraft']??$previous['publicationDraft']??[]);
-                    if($draft['categoryId']===($previous['categoryId']??null)&&!empty($input['draft']['publicationDraft']['waitingForFields']))
-                        $publication['fields']=$previous['publicationDraft']['fields']??[];
-                    $draft['publicationDraft']=$publication;
-                }
-                if(in_array($provider,MarketplacePublicationQueue::PROVIDERS,true)){
-                    $fields=$input['draft']['submissionFields']??$previous['submissionFields']??[];
-                    $submission=InventoryProductConfiguration::submissionFields($fields);
-                    if($submission)$draft['submissionFields']=$submission;
-                }
-                $data['listingDrafts'][$provider]=$draft;
             }
-            if($data['version']!==$version)throw new \DomainException('Ürün bilgileri değişti. Kartı yeniden açıp tekrar deneyin.');
             $this->save($company,$product,$version,$data);
         });
         return $this->configuration($company,$key);
+    }
+
+    private static function channelDraft(int $company,array $draft,array $input,array $previous):array
+    {
+        $provider=$draft['provider'];
+        if($company===1&&array_key_exists('sellerFields',$input)){
+            $draft['sellerFields']=ListingDraftFields::values($provider,$input['sellerFields']);
+        }elseif(isset($previous['sellerFields'])){
+            $draft['sellerFields']=$previous['sellerFields'];
+        }
+        if(in_array($provider,DirectListingPublication::PROVIDERS,true)){
+            $publication=DirectListingPublication::draftFields($input['publicationDraft']??$previous['publicationDraft']??[]);
+            if($draft['categoryId']===($previous['categoryId']??null)&&!empty($input['publicationDraft']['waitingForFields']))
+                $publication['fields']=$previous['publicationDraft']['fields']??[];
+            $draft['publicationDraft']=$publication;
+        }
+        if(in_array($provider,MarketplacePublicationQueue::PROVIDERS,true)){
+            $fields=InventoryProductConfiguration::submissionFields($input['submissionFields']??$previous['submissionFields']??[]);
+            if($fields)$draft['submissionFields']=$fields;
+        }
+        return $draft;
     }
 
     private function save(int $company,string $product,int $version,array $data):void

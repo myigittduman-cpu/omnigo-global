@@ -2,6 +2,7 @@ import {api} from './api.js';
 import {esc} from './ui.js';
 import {marketplaceLogo} from './marketplace-branding.js';
 import {confirmAction} from './action-confirmation.js';
+import {parseMoneyAmount} from './money-value.js';
 
 export const publicationChannelIds=new Set(['hepsiburada','n11','idefix','pttavm','pazarama','koctas','trendyol']);
 
@@ -20,7 +21,40 @@ function channelLogo(channel){
  return '<span class="publication-marketplace">'+(marketplaceLogo(channel.label)||'')+esc(channel.label)+'</span>';
 }
 
-export function mountPublicationBatch(trigger,{company,item,channels,current,signal,version,saved}){
+export function publicationPreparation(channels,item,product){
+ return `<form class="form-grid publication-preparation" data-publication-preparation>
+  <fieldset><legend>Ortak ilan bilgileri</legend>
+   <div class="manual-field-grid publication-preparation-fields">
+    <label class="publication-shared-copy">İlan başlığı<input name="title" maxlength="500" value="${esc(item.title)}"></label>
+    <label>Marka<input readonly value="${esc(item.brand||'')}"></label>
+    <label>Barkod<input readonly value="${esc(item.barcode||'')}"></label>
+    <label>Stok adedi<input name="quantity" type="number" min="0" max="100000000" step="1" value="${esc(item.storeQuantity??item.quantity??'')}"></label>
+    <label>Satış fiyatı (₺)<input name="price" inputmode="decimal" maxlength="20"></label>
+    <label>KDV (%)<input name="vatRate" type="number" min="0" max="100" step="1"></label>
+    <label>Menşe ülke kodu<input name="origin" maxlength="2" pattern="[A-Za-z]{2}" value="${esc(product.origin||'')}"></label>
+    <label class="publication-shared-copy">Açıklama<textarea name="description" maxlength="8000" rows="3">${esc(product.description||'')}</textarea></label>
+   </div>
+   <label class="publication-gallery-default"><input name="includeImage" type="checkbox" ${product.image?'checked':'disabled'}>Galeri ana görselini kullan</label>
+  </fieldset>
+  <fieldset><legend>Pazaryerlerini seçin</legend>
+   <div class="publication-channel-selection">${channels.map(channel=>`<label><input type="checkbox" name="provider" value="${esc(channel.id)}" checked>${channelLogo(channel)}</label>`).join('')}</div>
+  </fieldset>
+  <div class="product-editor-actions"><button type="submit" class="btn primary">Seçili yeni taslakları hazırla</button></div>
+  <p class="form-error" role="alert"></p><p role="status"></p>
+ </form>`;
+}
+
+export function publicationDraftDefaults(form,product){
+ const values=new FormData(form);
+ const number=name=>values.get(name)===''?null:Number(values.get(name));
+ return {
+  title:String(values.get('title')).trim(),description:String(values.get('description')).trim(),
+  quantity:number('quantity'),priceCents:parseMoneyAmount(values.get('price'),{optional:true}),vatRate:number('vatRate'),
+  origin:String(values.get('origin')).toUpperCase(),image:values.has('includeImage')&&product.image?'gallery:'+product.image:''
+ };
+}
+
+export function mountPublicationBatch(trigger,{company,item,channels,current,signal,version,saved,selection:selectionDefaults}){
  if(!trigger)return;
  const url='/inventory/product-publication?'+new URLSearchParams({company,productKey:item.key});
  const channelMap=new Map(channels.map(channel=>[channel.id,channel]));
@@ -29,10 +63,11 @@ export function mountPublicationBatch(trigger,{company,item,channels,current,sig
   const dialog=document.createElement('dialog');
   dialog.className='action-confirm-dialog new-product-publication-dialog';
   dialog.setAttribute('aria-label','Pazaryerlerine aktar');
+  const chosen=selectionDefaults?.();
   dialog.innerHTML=`<header><h2>Pazaryerlerine aktar</h2><button type="button" class="btn" data-close>Kapat</button></header>
    <p>${esc(item.title)} · ${esc(item.sku)}${item.barcode?' · '+esc(item.barcode):''}</p>
    <fieldset data-selection><legend>Pazaryerleri</legend>
-    ${channels.map(channel=>`<label><input type="checkbox" value="${esc(channel.id)}" ${saved.has(channel.id)?'checked':''}>${channelLogo(channel)}${saved.has(channel.id)?'':' <small>Taslak yok</small>'}</label>`).join('')}
+    ${channels.map(channel=>`<label><input type="checkbox" value="${esc(channel.id)}" ${(chosen?chosen.has(channel.id):saved.has(channel.id))?'checked':''}>${channelLogo(channel)}${saved.has(channel.id)?'':' <small>Taslak yok</small>'}</label>`).join('')}
    </fieldset>
    <p role="alert" class="form-error"></p>
    <div data-result aria-live="polite"></div>
