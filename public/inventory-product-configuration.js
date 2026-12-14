@@ -167,7 +167,7 @@ export async function mountInventoryProductConfiguration(panel,item,{company,cur
     </div>
     <p class="form-help">${unified?'Ortak bilgileri yeni taslaklara uygulayın. Kanalın kategori ve zorunlu alanlarını aynı ekranda tamamlayın.':'Düzenlemek için pazaryerine çift tıklayın veya dokunun. Taslak Omnigo’da saklanır.'}</p>
     </header>
-    ${unified?publicationPreparation(publishingChannels,item,publicationProduct??{}):''}
+    ${unified?publicationPreparation(publishingChannels,item,publicationProduct??{},listingDrafts):''}
     <div class="product-channel-list">${channels.map(channel=>draftForm(channel,byProvider.get(channel.id),locked,item,storeRules,sellerFieldSchema?.[channel.id],hepsiburadaPublication)).join('')||'<p class="form-help">Bu mağazada pazaryeri tanımlı değil.</p>'}</div>
    </section></div>`;
   panel.querySelectorAll('[data-new-listing] label,[data-listing-draft] p').forEach(markRequiredLabel);
@@ -264,7 +264,6 @@ export async function mountInventoryProductConfiguration(panel,item,{company,cur
     const observer=new MutationObserver(updateState);
     for(const grid of details.querySelectorAll('[data-category-fields],[data-direct-fields-grid]'))observer.observe(grid,{childList:true,subtree:true});
     signal?.addEventListener('abort',()=>observer.disconnect(),{once:true});
-    updateState();
    }
    const offer=()=>({
     ...draftValues(form,channel.id),...(channel.direct?{publicationDraft:directDraftData(form)}:{}),
@@ -278,6 +277,7 @@ export async function mountInventoryProductConfiguration(panel,item,{company,cur
    };
    if(channel.direct&&!locked)mountDirectListing(form,{company,item,channel,draft:byProvider.get(channel.id),alive,signal,
     version:()=>version,ensureSaved:()=>form.reportValidity()&&saveDraft()});
+   updateState();
    const saveSubmission=details.querySelector('[data-save-publication]');
    if(saveSubmission)saveSubmission.onclick=async()=>{
     const saved=await saveDraft();

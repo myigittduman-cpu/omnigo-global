@@ -2,7 +2,7 @@ import {api} from './api.js';
 import {esc} from './ui.js';
 import {marketplaceLogo} from './marketplace-branding.js';
 import {confirmAction} from './action-confirmation.js';
-import {parseMoneyAmount} from './money-value.js';
+import {displayMoneyAmount,parseMoneyAmount} from './money-value.js';
 
 export const publicationChannelIds=new Set(['hepsiburada','n11','idefix','pttavm','pazarama','koctas','trendyol']);
 
@@ -21,7 +21,11 @@ function channelLogo(channel){
  return '<span class="publication-marketplace">'+(marketplaceLogo(channel.label)||'')+esc(channel.label)+'</span>';
 }
 
-export function publicationPreparation(channels,item,product){
+export function publicationPreparation(channels,item,product,drafts){
+ const uniform=values=>values.length>0&&values.every(value=>value===values[0])?values[0]:null;
+ const price=uniform(drafts.map(draft=>draft.priceCents));
+ const vat=uniform(drafts.map(draft=>draft.vatRate));
+ const origin=product.origin||uniform(drafts.map(draft=>draft.submissionFields?.origin).filter(Boolean))||'';
  return `<form class="form-grid publication-preparation" data-publication-preparation>
   <fieldset><legend>Ortak ilan bilgileri</legend>
    <div class="manual-field-grid publication-preparation-fields">
@@ -29,9 +33,9 @@ export function publicationPreparation(channels,item,product){
     <label>Marka<input readonly value="${esc(item.brand||'')}"></label>
     <label>Barkod<input readonly value="${esc(item.barcode||'')}"></label>
     <label>Stok adedi<input name="quantity" type="number" min="0" max="100000000" step="1" value="${esc(item.storeQuantity??item.quantity??'')}"></label>
-    <label>Satış fiyatı (₺)<input name="price" inputmode="decimal" maxlength="20"></label>
-    <label>KDV (%)<input name="vatRate" type="number" min="0" max="100" step="1"></label>
-    <label>Menşe ülke kodu<input name="origin" maxlength="2" pattern="[A-Za-z]{2}" value="${esc(product.origin||'')}"></label>
+    <label>Satış fiyatı (₺)<input name="price" inputmode="decimal" maxlength="20" value="${esc(displayMoneyAmount(price))}"></label>
+    <label>KDV (%)<input name="vatRate" type="number" min="0" max="100" step="1" value="${esc(vat??'')}"></label>
+    <label>Menşe ülke kodu<input name="origin" maxlength="2" pattern="[A-Za-z]{2}" value="${esc(origin)}"></label>
     <label class="publication-shared-copy">Açıklama<textarea name="description" maxlength="8000" rows="3">${esc(product.description||'')}</textarea></label>
    </div>
    <label class="publication-gallery-default"><input name="includeImage" type="checkbox" ${product.image?'checked':'disabled'}>Galeri ana görselini kullan</label>

@@ -36,6 +36,11 @@ final class MarketplacePublicationBatch
             $draft=$drafts[$provider]??null;
             $row=['provider'=>$provider,'title'=>$draft['title']??'','categoryId'=>$draft['categoryId']??'',
                 'quantity'=>$draft['quantity']??null,'priceCents'=>$draft['priceCents']??null];
+            if($draft!==null){
+                $row['imageCount']=in_array($provider,DirectListingPublication::PROVIDERS,true)
+                    ?(trim($draft['publicationDraft']['image']??'')===''?0:1)
+                    :count($draft['submissionFields']['images']??[]);
+            }
             try{
                 $rows[]=[...$row,...$this->process($company,$card,$actor,$version,$provider,$draft,$content['variants']!==[],$submit,$deadline)];
             }catch(\DomainException|\InvalidArgumentException|\OutOfBoundsException|HttpError $error){
