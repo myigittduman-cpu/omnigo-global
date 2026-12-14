@@ -1,13 +1,18 @@
 import {api} from './api.js';
-import {esc} from './ui.js';
+import {bindListingCategoryDialog} from './listing-category-dialog.js';
+import {esc,icon} from './ui.js';
 import {markRequiredLabel} from './listing-draft-details.js';
 import {cardAttribute} from './listing-card-defaults.js';
 
-export function categoryControls(provider,item){
+export function categoryControls(provider,item,detailed=false){
  if(!['pttavm','hepsiburada','n11','idefix','pazarama','koctas','trendyol'].includes(provider))return '';
  const url='https://koctas.mirakl.net/mmp/shop/sell/product?'+new URLSearchParams({query:item.barcode||'',empty:'false'});
  const link=provider==='koctas'&&/^\d{13}$/.test(item.barcode||'')?'<a class="btn secondary" target="_blank" rel="noopener noreferrer" href="'+esc(url)+'">EAN ile Koçtaş kataloğunu kontrol et</a>':'';
  const pathHelp=provider==='pttavm'?'<p class="form-help" data-ptt-path role="status">Ana kategoriden başlayıp en alt kategoriye kadar ilerleyin.</p>':'';
+ if(detailed)return '<div class="product-field-wide listing-category-bar"><button type="button" class="btn" data-category-dialog>'+
+  icon('search')+' Kategori seç</button><button type="button" class="btn" data-category-rules aria-label="Kategori özelliklerini yeniden yükle">☰ Özellikleri yenile</button>'+
+  '<p data-path-display class="form-help" role="status"></p>'+link+'</div><details class="product-field-wide" data-listing-features open>'+
+  '<summary>Ürün özellikleri</summary><div class="manual-field-grid" data-category-fields></div></details>';
  return '<div class="product-field-wide listing-category-bar"><label data-path>'+esc(provider==='pttavm'?'PTT AVM kategori yolu':'Kategori yolu')+'<select data-category-shortcut><option value="">Kategori seçin</option></select></label>'+pathHelp+'<button type="button" class="btn secondary" data-directory hidden>Daha fazla kategori göster</button><button type="button" class="btn secondary" data-category-rules hidden>Özellikleri yeniden yükle</button>'+link+'</div><div class="product-field-wide manual-field-grid" data-category-fields></div>';
 }
 
@@ -29,15 +34,15 @@ function alignSellerFields(form,provider){
  }
 }
 
-export function bindCategoryFields(form,{company,item,provider,alive,signal}){
- if(String(company)==='1')alignSellerFields(form,provider);
+export function bindCategoryFields(form,{company,item,provider,alive,signal,detailed=false}){
+ if(!detailed&&String(company)==='1')alignSellerFields(form,provider);
  const load=form.querySelector('[data-category-rules]');
  if(!load)return;
  const category=form.elements.namedItem('categoryId');
  const raw=form.elements.namedItem('attributes');
  const picker=form.querySelector('[data-category-shortcut]');
  const fields=form.querySelector('[data-category-fields]');
- const error=form.querySelector('[role=alert]');
+ const error=form.querySelector('[role=alert]')??form.closest('.product-channel-content').querySelector('[data-editor-error]');
  const paths=new Map();
  const pathStatus=form.querySelector('[data-ptt-path]');
  if(provider==='trendyol')form.querySelector('[data-category-load]')?.remove();
@@ -49,11 +54,17 @@ export function bindCategoryFields(form,{company,item,provider,alive,signal}){
   brand.setAttribute('aria-required','true');
   brand.value=entered||item.brand||'';
   markRequiredLabel(label);
-  category.closest('label').before(picker.closest('.listing-category-bar'));
+  if(picker)category.closest('label').before(picker.closest('.listing-category-bar'));
+  if(!brand.value)brand.value=item.brand??'';
   category.inputMode='numeric';
  }
  function showSelection(){
   const code=category.value.trim();
+  if(detailed){
+   const path=form.querySelector('[data-path-display]');
+   path.textContent=paths.get(code)??code;
+   return;
+  }
   if(code&&![...picker.options].some(option=>option.value===code))picker.add(new Option(paths.get(code)||code,code));
   picker.value=code;
  }
@@ -71,10 +82,11 @@ export function bindCategoryFields(form,{company,item,provider,alive,signal}){
   }
   fields.oninput=null;
   fields.replaceChildren();
+  fields.dataset.ready='false';
   raw.closest('label').hidden=false;
   showSelection();
   load.disabled=false;
-  load.hidden=true;
+  load.hidden=!detailed;
  }
  raw.addEventListener('input',()=>editedCategories.add(activeCategory));
  category.addEventListener('input',invalidate);
@@ -119,10 +131,10 @@ export function bindCategoryFields(form,{company,item,provider,alive,signal}){
   }}
   finally{if(alive()&&directoryRevision===version)directory.disabled=false;}
  }
- directory.onclick=()=>categories();
+ if(directory)directory.onclick=()=>categories();
 
  category.addEventListener('change',()=>{if(category.value)load.click();});
- picker.onchange=()=>{
+ if(picker)picker.onchange=()=>{
   if(!picker.value){category.focus();return;}
   if(provider==='pttavm'){categories(picker.value);return;}
   category.value=picker.value;
@@ -132,8 +144,9 @@ export function bindCategoryFields(form,{company,item,provider,alive,signal}){
  load.onclick=async()=>{
   const code=category.value.trim();
   if(!code){category.focus();return;}
-  load.hidden=true;
+  load.hidden=!detailed;
   const request=++revision;
+  fields.dataset.ready='false';
   load.disabled=true;
   error.textContent='';
   try{
@@ -141,6 +154,7 @@ export function bindCategoryFields(form,{company,item,provider,alive,signal}){
    const result=await api('/inventory/product-publication?'+query,'GET',undefined,{signal});
    if(!alive()||request!==revision)return;
    if(result.notice){
+    fields.dataset.ready='true';
     fields.textContent=result.notice;
     if(!raw.value)raw.closest('label').hidden=true;
     return;
@@ -228,6 +242,7 @@ export function bindCategoryFields(form,{company,item,provider,alive,signal}){
    }
    fields.replaceChildren(fragment);
    raw.closest('label').hidden=true;
+   fields.dataset.ready='true';
    const updateValues=()=>{
     const lines=[];
     for(const {id,select,custom} of controls){
@@ -244,9 +259,30 @@ export function bindCategoryFields(form,{company,item,provider,alive,signal}){
  };
  const details=form.closest('details');
  function openCategory(){
-  if(!directoryRevision)categories();
+  if(!detailed&&!directoryRevision)categories();
   if(category.value&&!revision&&!load.disabled)load.click();
  }
  details.addEventListener('toggle',()=>{if(details.open)openCategory();});
  if(details.open)openCategory();
+ if(detailed){
+  bindListingCategoryDialog(form.querySelector('[data-category-dialog]'),{
+   name:details.querySelector('.product-channel-name').textContent,signal,
+   async load(_keyword,requestSignal){
+    const action={trendyol:'categories',pttavm:'category-tree'}[provider]??'category-directory';
+    let page=0;
+    const list=new Map();
+    do{
+     const query=new URLSearchParams({company,productKey:item.key,provider,action,page});
+     const result=await api('/inventory/product-publication?'+query,'GET',undefined,{signal:requestSignal});
+     for(const row of result.items)list.set(String(row.id),row);
+     const next=result.nextPage;
+     if(next==null)break;
+     if(!Number.isInteger(next)||next<=page||next>100)throw new Error('Kategori listesinin tamamı doğrulanamadı.');
+     page=next;
+    }while(!requestSignal.aborted);
+    return [...list.values()];
+   },
+   select(row){paths.set(String(row.id),row.label??row.path);category.value=String(row.id);invalidate();void load.click();}
+  });
+ }
 }

@@ -42,6 +42,7 @@ final class MarketplacePublicationBatch
                     :count($draft['submissionFields']['images']??[]);
             }
             try{
+                if($draft!==null)InventoryPublicationProfile::requireChannel($content['publicationProduct']['profile']??null,$provider,$draft);
                 $rows[]=[...$row,...$this->process($company,$card,$actor,$version,$provider,$draft,$content['variants']!==[],$submit,$deadline)];
             }catch(\DomainException|\InvalidArgumentException|\OutOfBoundsException|HttpError $error){
                 $rows[]=[...$row,'state'=>'blocked','message'=>$error->getMessage()];

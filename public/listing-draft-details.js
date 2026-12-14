@@ -15,14 +15,17 @@ export function markRequiredLabel(label){
  text.replaceWith(caption);
 }
 
-export function sellerFields(schema,draft,item){
- const entries=Object.entries(schema||{});
+export function sellerFields(schema,draft,item,{hideVariants=false,catalogSku=null,hepsiburada=false}={}){
+ const entries=Object.entries(schema||{}).filter(([key])=>!hideVariants||!['separateVariants','colorInTitle','imageUrls'].includes(key));
  if(!entries.length)return '';
  const defaults={modelCode:item.model,volume:item.manualDetails?.desi,sellerSku:item.sku,barcode:item.barcode,origin:item.manualDetails?.origin};
  const flags=[];
  const controls=entries.map(([key,field])=>{
-  const value=draft?.sellerFields?draft.sellerFields[key]:field.channelOnly?'':defaults[key];
+  const identity=hideVariants&&['sellerSku','barcode'].includes(key);
+  const value=identity?defaults[key]:(draft?.sellerFields?.[key]??(field.channelOnly?'':defaults[key]));
   const name='seller.'+key;
+  if(key==='catalogSku'&&hepsiburada)
+   return '<label>HB SKU<input readonly data-hb-sku value="'+esc(catalogSku??'')+'" placeholder="Pazaryeri onayından sonra dolar"></label>';
   if(field.type==='flag'){
    flags.push('<label class="listing-flag"><input type="checkbox" name="'+name+'" '+(value===true?'checked':'')+'><span>'+esc(field.label)+'</span></label>');
    return '';
@@ -40,7 +43,7 @@ export function sellerFields(schema,draft,item){
    money:'type="text" inputmode="decimal" maxlength="12" placeholder="0,00"',
    provinceCodes:'type="text" maxlength="400" placeholder="06, 26, 38"'
   }[field.type]||'type="text" maxlength="250"';
-  return '<label>'+label+'<input name="'+name+'" '+input+' value="'+esc(value??'')+'"></label>';
+  return '<label>'+label+'<input name="'+name+'" '+input+(identity?' readonly':'')+' value="'+esc(value??'')+'"></label>';
  });
  return '<fieldset data-seller-fields class="product-field-wide"><legend>Pazaryerine özel taslak bilgileri</legend><div class="manual-field-grid">'+controls.join('')+'</div>'+(flags.length?'<div class="listing-flags">'+flags.join('')+'</div>':'')+'</fieldset>';
 }

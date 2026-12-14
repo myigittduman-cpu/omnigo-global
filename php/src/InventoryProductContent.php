@@ -14,9 +14,9 @@ final class InventoryProductContent
         $db->run("CREATE TABLE IF NOT EXISTS ".self::TABLE." (company_id INT NOT NULL,product_key CHAR(64) NOT NULL,payload $text NOT NULL,version BIGINT NOT NULL,PRIMARY KEY(company_id,product_key))".($db->mysql()?' ENGINE=InnoDB DEFAULT CHARSET=utf8mb4':''));
     }
 
-    public static function initialize(Database $db,int $company,string $product,array $details,array $descriptions):void
+    public static function initialize(Database $db,int $company,string $product,array $details,array $descriptions,array $profile=[]):void
     {
-        $payload=json_encode(['details'=>$details,'descriptions'=>$descriptions,'images'=>[]],JSON_UNESCAPED_UNICODE|JSON_THROW_ON_ERROR);
+        $payload=json_encode(['details'=>$details,'descriptions'=>$descriptions,'images'=>[],...($profile?['publication'=>$profile]:[])],JSON_UNESCAPED_UNICODE|JSON_THROW_ON_ERROR);
         $db->run('INSERT INTO '.self::TABLE.' (company_id,product_key,payload,version) VALUES (?,?,?,1)',[$company,$product,$payload]);
     }
 
@@ -24,6 +24,12 @@ final class InventoryProductContent
     {
         $row=$db->one('SELECT payload FROM '.self::TABLE.' WHERE company_id=? AND product_key=?',[$company,$key]);
         return $row?(json_decode($row['payload'],true,16,JSON_THROW_ON_ERROR)['details']??[]):[];
+    }
+
+    public static function publicationProfile(Database $db,int $company,string $key):?array
+    {
+        $row=$db->one('SELECT payload FROM '.self::TABLE.' WHERE company_id=? AND product_key=?',[$company,$key]);
+        return $row?(json_decode($row['payload'],true,16,JSON_THROW_ON_ERROR)['publication']??null):null;
     }
 
     public static function product(Database $db,int $company,mixed $key):array
@@ -49,6 +55,7 @@ final class InventoryProductContent
     {
         $product=self::product($this->db,$company,$key)['product_key'];
         $data=$this->stored($company,$product);
+        unset($data['uploadIds']);
         $data['images']=array_map(fn($id)=>['id'=>$id,'url'=>'/api/inventory/gallery-image?'.http_build_query(['company'=>$company,'productKey'=>$product,'image'=>$id])],$data['images']);
         return $data;
     }
@@ -61,16 +68,16 @@ final class InventoryProductContent
         return ['version'=>$data['version'],'variants'=>$data['variants']??[],'listingDrafts'=>array_values($data['listingDrafts']??[]),
             'batchPublicationEnabled'=>$batchEnabled,
             ...($batchEnabled?['publicationProduct'=>['origin'=>$data['details']['origin']??'','image'=>$data['images'][0]??null,
-                'description'=>$data['descriptions'][0]??'']]:[]),
+                'description'=>$data['descriptions'][0]??'','images'=>$data['images'],'profile'=>$data['publication']??null,'details'=>$data['details']??[]]]:[]),
             'hepsiburadaPublication'=>HepsiburadaPublicationDefaults::read($this->db,$company,$card),
-            'sellerFieldSchema'=>$company===1?ListingDraftFields::CHANNELS:[],
+            'sellerFieldSchema'=>($company===1||$batchEnabled)?ListingDraftFields::CHANNELS:[],
             'channels'=>(new InventoryChannelTemplates($this->db))->preview($company,$card['product_key'],$data['descriptions'])];
     }
 
     public function configure(int $company,mixed $key,array $input):array
     {
         $version=$input['version']??null;$section=$input['section']??null;
-        if(!is_int($version)||$version<0||!in_array($section,['variants','listingDraft','newListingDrafts'],true))
+        if(!is_int($version)||$version<0||!in_array($section,['variants','listingDraft','newListingDrafts','publicationSettings'],true))
             throw new \InvalidArgumentException('Ürün sürümünü ve işlem türünü kontrol edin.');
         TransactionRetry::run($this->db,function()use($company,$key,$input,$version,$section){
             $this->db->one('SELECT id FROM companies WHERE id=?'.$this->db->lock(),[$company]);
@@ -78,10 +85,18 @@ final class InventoryProductContent
             (new InventoryVisibility($this->db))->requireVisible($company,$product);
             $data=$this->stored($company,$product);
             if($data['version']!==$version)throw new \DomainException('Ürün bilgileri değişti. Kartı yeniden açıp tekrar deneyin.');
+            $fiesta=(new UpcomingPayoutStore($this->db))->fiesta()===$company;
             if($section==='variants')$data['variants']=InventoryProductConfiguration::variants($input['variants']??null,$card);
-            else{
+            elseif($section==='publicationSettings'){
+                if(!$fiesta||empty($data['publication']))
+                    throw new \DomainException('Bu kartta detaylı ürün ayarı bulunmuyor.');
+                $data['publication']=InventoryPublicationProfile::normalize(
+                    [...$data['publication'],'providers'=>$input['providers']??null,'active'=>$input['active']??null],
+                    (new InventoryChannelTemplates($this->db))->channels($company)
+                );
+            }else{
                 $batch=$section==='newListingDrafts';
-                if($batch&&(new UpcomingPayoutStore($this->db))->fiesta()!==$company)
+                if($batch&&!$fiesta)
                     throw new \OutOfBoundsException('Toplu ilan taslağı bu mağazada etkin değil.');
                 $entries=$batch?($input['drafts']??null):[$input['draft']??null];
                 if(!is_array($entries)||!array_is_list($entries)||!$entries||count($entries)>11)
@@ -94,7 +109,7 @@ final class InventoryProductContent
                         throw new \InvalidArgumentException('Bu pazaryeri toplu taslak hazırlamayı desteklemiyor.');
                     if($batch&&isset($data['listingDrafts'][$provider]))
                         throw new \DomainException('Bu pazaryerinin taslağı zaten var. Mevcut taslağı düzenleyin.');
-                    $data['listingDrafts'][$provider]=self::channelDraft($company,$draft,$entry,$data['listingDrafts'][$provider]??[]);
+                    $data['listingDrafts'][$provider]=self::channelDraft($company===1||$fiesta,$draft,$entry,$data['listingDrafts'][$provider]??[]);
                 }
             }
             $this->save($company,$product,$version,$data);
@@ -102,10 +117,10 @@ final class InventoryProductContent
         return $this->configuration($company,$key);
     }
 
-    private static function channelDraft(int $company,array $draft,array $input,array $previous):array
+    private static function channelDraft(bool $sellerFieldsEnabled,array $draft,array $input,array $previous):array
     {
         $provider=$draft['provider'];
-        if($company===1&&array_key_exists('sellerFields',$input)){
+        if($sellerFieldsEnabled&&array_key_exists('sellerFields',$input)){
             $draft['sellerFields']=ListingDraftFields::values($provider,$input['sellerFields']);
         }elseif(isset($previous['sellerFields'])){
             $draft['sellerFields']=$previous['sellerFields'];
@@ -138,24 +153,29 @@ final class InventoryProductContent
         return $this->files->read($company,$id);
     }
 
-    public function update(int $company,mixed $key,int $version,?array $descriptions,array $images,?string $upload=null):array
+    public function update(int $company,mixed $key,int $version,?array $descriptions,array $images,?string $upload=null,mixed $uploadId=null):array
     {
         if(!array_is_list($images)||count($images)>12||count(array_unique($images,SORT_REGULAR))!==count($images))throw new \InvalidArgumentException('En fazla 12 farklı görsel kullanılabilir.');
+        if($uploadId!==null&&(!is_string($uploadId)||!preg_match('/^[a-f0-9-]{36}$/D',$uploadId)||$upload===null))
+            throw new \InvalidArgumentException('Görsel yükleme anahtarı geçersiz.');
         $safe=$upload===null?null:InventoryImageFile::normalize($upload,1800);
         $new=$safe===null?null:$this->files->write($company,$safe);
         $removed=[];
         try{
-            $removed=TransactionRetry::run($this->db,function()use($company,$key,$version,$descriptions,$images,$new){
+            $removed=TransactionRetry::run($this->db,function()use($company,$key,$version,$descriptions,$images,$new,$uploadId){
                 $this->db->one('SELECT id FROM companies WHERE id=?'.$this->db->lock(),[$company]);
                 $card=self::product($this->db,$company,$key);$product=$card['product_key'];
                 (new InventoryVisibility($this->db))->requireVisible($company,$product);
                 $old=$this->stored($company,$product);
+                if($uploadId!==null&&isset($old['uploadIds'][$uploadId]))return [$new];
                 if($old['version']!==$version)throw new \DomainException('Ürün içeriği değişti. Kartı yeniden açıp tekrar deneyin.');
                 if($new!==null){
                     $images=[...$old['images'],$new];
                     if(count($images)>12)throw new \DomainException('Bu ürünün galerisi dolu.');
                 }
                 foreach($images as $id)if(!is_string($id)||($id!==$new&&!in_array($id,$old['images'],true)))throw new \InvalidArgumentException('Bu ürüne ait olmayan görsel kullanılamaz.');
+                $old['uploadIds']=array_intersect($old['uploadIds']??[],$images);
+                if($uploadId!==null)$old['uploadIds'][$uploadId]=$new;
                 $this->save($company,$product,$version,[...$old,'descriptions'=>$descriptions??$old['descriptions'],'images'=>$images]);
                 return array_diff($old['images'],$images);
             });

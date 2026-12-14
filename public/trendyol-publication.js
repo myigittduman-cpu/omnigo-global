@@ -29,7 +29,7 @@ export function publicationFields(form){
  if(input.has('images'))fields.images=String(input.get('images')).split(/\r?\n/).map(value=>value.trim()).filter(Boolean);
  return fields;
 }
-export function mountMarketplacePublication(details,{company,item,channel,current,signal,version}){
+export function mountMarketplacePublication(details,{company,item,channel,current,signal,version,detailed=false,onRefresh=()=>{}}){
  const url='/inventory/product-publication?'+new URLSearchParams({company,productKey:item.key,provider:channel.id});
  const status=details.querySelector('[data-publication-status]');
  const form=details.querySelector('[data-publication-form]'),button=form.querySelector('[type=submit]');
@@ -59,6 +59,7 @@ export function mountMarketplacePublication(details,{company,item,channel,curren
   try{
    const data=await api(url,'GET',undefined,{signal});
    if(!current())return;
+   onRefresh(data.job);
    if(data.job){show(data.job,data.connected);return;}
    matchButton.hidden=true;
    button.disabled=!data.ready||!data.connected;
@@ -105,5 +106,11 @@ export function mountMarketplacePublication(details,{company,item,channel,curren
    return false;
   }
  };
- void refresh();
+ if(detailed){
+  button.hidden=true;
+  form.querySelector('[data-save-publication]').hidden=true;
+  details.addEventListener('toggle',()=>{if(details.open)void refresh();else stop();},{signal});
+  if(details.open)void refresh();
+ }else void refresh();
+ return refresh;
 }

@@ -16,6 +16,13 @@ final class ListingCategoryDirectory
         $get=static fn(string $url,array $headers)=>$http->request('GET',$url,$headers,null,$deadline);
         if($provider==='pttavm'){
             if($category!==''&&!ctype_digit($category))throw new \InvalidArgumentException('PTT AVM kategori kodu sayısal olmalıdır.');
+            if($action==='category-tree'){
+                $result=$get('https://integration-api.pttavm.com/api/v1/categories/category-tree?parent_id=0',
+                    ['Api-Key: '.$config['apiKey'],'Access-Token: '.$config['accessToken'],'Content-Type: application/json','X-Correlation-Id: '.bin2hex(random_bytes(16))]);
+                if(($result['success']??false)!==true||!is_array($result['category_tree']??null)||!$result['category_tree'])
+                    throw new MarketplaceStockFailure();
+                return ['items'=>self::leaves($result['category_tree'],'children')];
+            }
             $root=$category==='';
             $result=$get('https://integration-api.pttavm.com/api/v1/categories/'.($root?'main':$category),
                 ['Api-Key: '.$config['apiKey'],'Access-Token: '.$config['accessToken'],'Content-Type: application/json','X-Correlation-Id: '.bin2hex(random_bytes(16))]);

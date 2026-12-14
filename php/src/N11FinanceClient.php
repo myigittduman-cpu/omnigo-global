@@ -13,7 +13,7 @@ final class N11FinanceClient
         $escape=static fn($v)=>htmlspecialchars($v,ENT_XML1|ENT_QUOTES,'UTF-8');
         $xml='<?xml version="1.0" encoding="UTF-8"?><soapenv:Envelope xmlns:soapenv="http://schemas.xmlsoap.org/soap/envelope/" xmlns:sch="http://www.n11.com/ws/schemas"><soapenv:Body><sch:GetSettlementListRequest><auth><appKey>'.$escape($credentials->apiKey).'</appKey><appSecret>'.$escape($credentials->apiSecret).'</appSecret></auth><startDate>'.$start.'</startDate><endDate>'.$end.'</endDate><pagingData><currentPage>'.$page.'</currentPage><pageSize>100</pageSize></pagingData></sch:GetSettlementListRequest></soapenv:Body></soapenv:Envelope>';
         $url='https://api.n11.com/ws/settlementService/';
-        $reply=$this->transport?($this->transport)($url,$xml,$deadline):$this->request($url,$xml,$deadline);
+        $reply=$this->transport?($this->transport)($url,$xml,$deadline):self::readSoap($url,$xml,$deadline);
         if(($reply['status']??0)!==200)throw new SyncFailure((int)($reply['status']??503),(int)($reply['retryAfter']??0));
         $data=self::parse($reply['body']??'',$page);
         foreach($data['entries'] as $entry)if($entry['transactionDate']<$from||$entry['transactionDate']>$to)throw new SyncFailure(422);
@@ -44,8 +44,9 @@ final class N11FinanceClient
         $entries=N11SettlementPage::normalize($rows,min(100,max(0,$meta['totalCount']-$page*100)));
         return ['count'=>$meta['totalCount'],'cursor'=>$page+1<$meta['pageCount']?$page+1:null,'entries'=>$entries];
     }
-    private function request(string $url,string $xml,int $deadline):array
+    public static function readSoap(string $url,string $xml,int $deadline):array
     {
+        if(!in_array($url,['https://api.n11.com/ws/settlementService/','https://api.n11.com/ws/shipmentService/'],true))throw new \InvalidArgumentException('n11 SOAP servisi geçersiz.');
         $curl=curl_init($url);$body='';$retry=0;
         curl_setopt_array($curl,[CURLOPT_POST=>true,CURLOPT_POSTFIELDS=>$xml,CURLOPT_HTTPHEADER=>['Content-Type: text/xml; charset=UTF-8','SOAPAction: ""'],CURLOPT_FOLLOWLOCATION=>false,CURLOPT_PROTOCOLS=>CURLPROTO_HTTPS,CURLOPT_SSL_VERIFYPEER=>true,CURLOPT_SSL_VERIFYHOST=>2,CURLOPT_CONNECTTIMEOUT=>8,CURLOPT_TIMEOUT=>max(1,min(20,$deadline-time())),
             CURLOPT_WRITEFUNCTION=>static function($h,$part)use(&$body){if(strlen($body)+strlen($part)>4194304)return 0;$body.=$part;return strlen($part);},

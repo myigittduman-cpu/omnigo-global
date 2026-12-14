@@ -21,7 +21,7 @@ final class HepsiburadaPublicationDefaults
         $offer=$offers[0];
         $sources=$offer['fields'];
         $sameBarcode=$offer['barcode']===$card['barcode'];
-        return ['barcode'=>$offer['barcode'],'matchesCard'=>$sameBarcode,
+        return ['barcode'=>$offer['barcode'],'matchesCard'=>$sameBarcode,'catalogSku'=>$sameBarcode?$offer['id']:null,
             'values'=>$sameBarcode&&($sources['catalogId']??null)===$offer['id']&&($sources['barcode']??null)===$offer['barcode']
                 ?($sources['values']??[]):[]];
     }

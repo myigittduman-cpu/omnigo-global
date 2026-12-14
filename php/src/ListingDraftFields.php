@@ -32,6 +32,7 @@ final class ListingDraftFields
             'dispatchDays'=>['label'=>'Kargoya verme süresi (gün)','type'=>'number'],
             'dispatchAddress'=>['label'=>'Gönderim adresi','type'=>'text'],
             'returnAddress'=>['label'=>'İade adresi','type'=>'text'],
+            'deliveryProfile'=>['label'=>'Teslimat profili','type'=>'text'],
             'maxUnits'=>['label'=>'Maksimum satış adedi','type'=>'number'],
             'videoUrl'=>['label'=>'Video bağlantısı','type'=>'url'],
             'separateVariants'=>['label'=>'Seçenekleri ayrı ürün oluştur','type'=>'flag'],

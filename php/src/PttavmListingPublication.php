@@ -27,10 +27,22 @@ final class PttavmListingPublication
             throw new \InvalidArgumentException('PTT AVM kategori kodu, marka, başlık, açıklama, barkod, stok, fiyat, KDV ve desi bilgilerini kontrol edin.');
         if(!empty($draft['attributes']))
             throw new \InvalidArgumentException('Bu PttAVM gönderimi ayrı kategori özelliği gerektirmeyen varyantsız ürünler içindir.');
+        $seller=$draft['sellerFields']??[];
+        $shipping=[];
+        foreach(['deliveryProfile'=>['cargoProfileId',2147483647],'dispatchDays'=>['estimatedCourierDelivery',30],
+            'warrantyMonths'=>['warrantyDuration',24]] as $field=>[$name,$max]){
+            $value=$seller[$field]??'';
+            if($value==='')continue;
+            if(!is_string($value)||!ctype_digit($value)||(int)$value>$max)
+                throw new \InvalidArgumentException('PTT AVM teslimat profili, kargo süresi veya garanti süresini kontrol edin.');
+            $shipping[$name]=(int)$value;
+        }
+        if(isset($seller['boxType']))$shipping['singleBox']=$seller['boxType']==='Tek Kutu';
+        if(isset($seller['warrantyProvider']))$shipping['warrantySupplier']=$seller['warrantyProvider'];
         $net=round($price/(100+$vat),2);
         return ['barcode'=>$sku,'ean'=>$ean,'gtin'=>$ean,'productCode'=>$sku,'categoryId'=>(int)$category,'name'=>$title,'brand'=>$brand,
             'longDescription'=>$description,'priceWithoutVat'=>$net,'vatRate'=>$vat,'quantity'=>$quantity,'desi'=>$desi,
-            ...($vat>0?['priceWithVat'=>$price/100]:[]),'images'=>TrendyolListingPayload::images($images),'active'=>true];
+            ...($vat>0?['priceWithVat'=>$price/100]:[]),'images'=>TrendyolListingPayload::images($images),'active'=>true,...$shipping];
     }
 
     public function submit(array $configuration,array $item,int $deadline):string

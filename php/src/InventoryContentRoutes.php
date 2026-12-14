@@ -4,7 +4,7 @@ namespace Omnigo;
 
 final class InventoryContentRoutes
 {
-    public const ROUTES=['product-content','product-configuration','product-publication','gallery-image','channel-templates','channel-preview','supplier-xml-preview','warehouse-reference'];
+    public const ROUTES=['product-content','product-configuration','product-publication','gallery-image','channel-templates','channel-preview','supplier-xml-preview','warehouse-reference','product-source'];
     public function __construct(private Database $db){}
 
     public function handle(string $route,int $company,string $method,array $user):never
@@ -28,6 +28,19 @@ final class InventoryContentRoutes
         }
         $content=new InventoryProductContent($this->db,new InventoryImageFile(dirname(__DIR__).'/storage/inventory-images'));
         $key=$_GET['productKey']??null;
+        if($route==='product-source'){
+            if($method!=='POST')Http::fail(405,'Ürün bağlantısı işlemi desteklenmiyor.');
+            if((new UpcomingPayoutStore($this->db))->fiesta()!==$company)Http::fail(404,'Bu mağazada hızlı ürün ekleme etkin değil.');
+            $input=Http::body(12000,true);
+            $source=new InventoryProductSource();
+            if(($input['action']??null)==='preview')Http::json($source->read($input['url']??null));
+            if(($input['action']??null)==='image'&&is_int($input['version']??null)&&is_string($input['uploadId']??null)){
+                $card=InventoryProductContent::product($this->db,$company,$key);
+                (new InventoryVisibility($this->db))->requireVisible($company,$card['product_key']);
+                Http::json($content->update($company,$key,$input['version'],null,[],$source->image($input['url']??null),$input['uploadId']));
+            }
+            Http::fail(422,'Ürün bağlantısı işlemini kontrol edin.');
+        }
         if($route==='product-publication'){
             $queue=new MarketplacePublicationQueue($this->db);
             $input=$method==='POST'?Http::body(350000,true):$_GET;
@@ -50,6 +63,10 @@ final class InventoryContentRoutes
                     throw new \InvalidArgumentException('İlan gönderim pazaryeri geçersiz.');
                 if(($_GET['action']??null)==='review-match')Http::json($queue->matchDetails($company,$product,$provider));
                 $action=$_GET['action']??'';
+                if($action==='delivery-options'){
+                    (new InventoryVisibility($this->db))->requireVisible($company,$product);
+                    Http::json((new InventoryListingDelivery($this->db))->read($company,$provider));
+                }
                 if($provider==='trendyol'&&$action==='category-values'){
                     (new InventoryVisibility($this->db))->requireVisible($company,$product);
                     $category=$_GET['category']??null;
@@ -59,12 +76,13 @@ final class InventoryContentRoutes
                         throw new \InvalidArgumentException('Kategori özellik değeri isteği geçersiz.');
                     Http::json($queue->trendyolCategoryValues($company,$category,$attribute,$page));
                 }
-                if($action==='category-directory'||($action==='category-fields'&&in_array($provider,['pttavm','koctas'],true))){
+                if(in_array($action,['category-directory','category-tree'],true)||($action==='category-fields'&&in_array($provider,['pttavm','koctas'],true))){
                     (new InventoryVisibility($this->db))->requireVisible($company,$product);
                     $category=$_GET['category']??'';
                     $page=filter_var($_GET['page']??0,FILTER_VALIDATE_INT,['options'=>['min_range'=>0,'max_range'=>100]]);
                     if(!is_string($provider)||!in_array($provider,['pttavm','koctas','pazarama','idefix','hepsiburada','n11'],true)||!is_string($category)||strlen($category)>120||$page===false)
                         throw new \InvalidArgumentException('Kategori isteği geçersiz.');
+                    if($action==='category-tree'&&$provider!=='pttavm')throw new \InvalidArgumentException('Kategori ağacı isteği geçersiz.');
                     Http::json((new ListingCategoryDirectory($this->db))->read($company,$provider,$action,$category,$page));
                 }
                 if(($_GET['action']??null)==='category-fields'){
@@ -108,7 +126,7 @@ final class InventoryContentRoutes
                     throw new \InvalidArgumentException('Yüklemek için en fazla 5 MB boyutunda bir görsel seçin.');
                 $bytes=file_get_contents($file['tmp_name']);
                 if(!is_string($bytes))throw new \RuntimeException('Görsel okunamadı.');
-                Http::json($content->update($company,$key,$version,null,[],$bytes));
+                Http::json($content->update($company,$key,$version,null,[],$bytes,$_POST['uploadId']??null));
             }
         }
         Http::fail(405,'Bu içerik işlemi desteklenmiyor.');

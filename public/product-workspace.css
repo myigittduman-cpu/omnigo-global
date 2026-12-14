@@ -126,6 +126,62 @@ html body #dialog.manual-product-dialog.management-fullscreen>.dialog-body{overf
 #dialog .manual-product-footer{display:flex;align-items:center;justify-content:flex-end;flex-wrap:wrap;gap:8px;padding-top:8px;border-top:1px solid var(--line,#4c5361)}
 #dialog .manual-product-footer .form-error{margin:0;flex:1 1 220px}
 #dialog .manual-product-footer .form-error:empty{display:none}
+#dialog .detailed-general-layout{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) minmax(230px,.52fr);gap:12px;padding-bottom:4px}
+#dialog .detailed-general-layout fieldset{border-radius:8px}
+#dialog .detailed-general-layout .manual-field-grid{grid-template-columns:repeat(auto-fit,minmax(min(100%,170px),1fr))}
+#dialog .detailed-channel-prices .product-field-help{display:none}
+#dialog .detailed-listing-footer{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px}
+#dialog .detailed-listing-footer .product-editor-actions{margin-inline-start:auto}
+#dialog .detailed-product-form .product-required-group{border-color:var(--danger,#de8582)}
+#dialog .detailed-product-form .product-extra-group{border-color:var(--positive,#82bca5)}
+#dialog .detailed-product-form .detailed-product-field{min-width:0;display:grid;align-content:start;gap:6px}
+#dialog .detailed-product-field :is(input,select,textarea){max-width:100%;min-width:0}
+#dialog .detailed-product-form .detailed-product-label{display:flex;align-items:center;gap:7px;min-width:0}
+#dialog .detailed-product-label>label{display:block}
+#dialog .detailed-product-help{position:relative;display:inline-flex;flex-shrink:0}
+#dialog .product-field-help{display:grid;place-items:center;width:24px;height:24px;padding:0;border-radius:50%;font-weight:700}
+#dialog .product-help-tooltip{position:absolute;top:calc(100% + 5px);inset-inline-start:-80px;z-index:2;width:min(220px,60vw);padding:8px 10px;border:1px solid var(--line);border-radius:6px;background:var(--surface,#202735);color:var(--text,#eef2f7);font-size:12px;line-height:1.4;visibility:hidden;pointer-events:none}
+#dialog .detailed-product-help:is(:hover,:focus-within) .product-help-tooltip{visibility:visible}
+#dialog .detailed-channel-prices{grid-column:1/-1;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:12px}
+#dialog .detailed-gallery-item{display:grid;gap:6px;min-width:0;overflow-wrap:anywhere}
+ #dialog .detailed-gallery-item canvas{display:block;max-width:100%;border-radius:6px;background:var(--surface-raised,#263446)}
+#dialog .detailed-image-link{display:flex;flex-wrap:wrap;align-items:end;gap:8px}
+#dialog .detailed-description-editor{min-width:0;grid-column:span 2}
+#dialog .detailed-description-toolbar{justify-content:flex-start;margin:10px 0}
+#dialog .detailed-description-editor textarea{width:100%;resize:vertical}
+#dialog .detailed-description-preview{white-space:pre-wrap;overflow-wrap:anywhere;border:1px solid var(--line);padding:10px;border-radius:6px;margin-top:8px}
+#dialog .detailed-gallery-item .product-editor-actions{justify-content:start;margin-top:0}
+#dialog .detailed-listing-tabs{display:flex;gap:8px;flex-wrap:wrap;margin-block:12px}
+#dialog .detailed-listing-tabs .btn{display:inline-flex;align-items:center;gap:6px;min-height:42px;white-space:normal;text-align:start}
+#dialog .detailed-listing-tabs [aria-selected=true]{border-color:var(--gold);background:color-mix(in srgb,var(--gold) 14%,transparent)}
+#dialog :is(.detailed-listing-tabs,.detailed-product-form) .marketplace-mark{display:grid;place-items:center;width:42px;height:30px;min-width:0;flex:0 0 auto;padding:3px;box-sizing:border-box;background:#fff;border-radius:5px}
+#dialog :is(.detailed-listing-tabs,.detailed-product-form) .marketplace-mark img{width:100%;height:100%;object-fit:contain}
+#dialog .product-channel-draft[role=tabpanel]>summary{display:none}
+#dialog .product-channel-draft[role=tabpanel] .product-channel-content{border:1px solid var(--line);border-radius:8px}
+#dialog .product-channel-draft[hidden]{display:none}
+#dialog .detailed-publication-settings{display:grid;gap:8px;padding:10px 0}
+#dialog .detailed-publication-settings .publication-channel-selection{margin-block:10px}
+#dialog .detailed-publication-settings label{display:inline-flex;align-items:center;gap:5px}
+#dialog .listing-category-bar button svg{width:17px;height:17px;vertical-align:middle}
+.product-category-dialog{width:min(720px,calc(100vw - 24px));max-height:calc(100dvh - 24px);box-sizing:border-box;overflow:hidden;padding:16px;grid-template-rows:auto auto auto minmax(0,1fr) auto;gap:12px;background:var(--surface,#202735);color:var(--text,#eef2f7);border:1px solid var(--line,#4c5361);border-radius:12px}
+.product-category-dialog[open]{display:grid}
+.product-category-dialog::backdrop{background:rgb(0 0 0 / 55%)}
+.product-category-dialog :is(header,footer){display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.product-category-dialog h3,.product-category-dialog [role=status],.product-category-scroll ul{margin:0}
+.product-category-dialog label{display:grid;gap:5px;min-width:0}
+.product-category-dialog [hidden]{display:none!important}
+.product-category-scroll{overflow:auto;min-height:0;overscroll-behavior:contain}
+.product-category-scroll ul{display:grid;gap:5px;padding:0;list-style:none}
+.product-category-scroll button{width:100%;text-align:start;white-space:normal}
+.product-category-scroll [aria-pressed=true]{border-color:var(--gold)}
+@media(max-width:1150px){#dialog .detailed-general-layout{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:720px){#dialog .detailed-general-layout{grid-template-columns:1fr}}
+@media(max-width:600px){
+ #dialog .detailed-description-editor{grid-column:1/-1}
+ #dialog .detailed-product-help .product-help-tooltip{max-width:50vw;inset-inline-start:auto;inset-inline-end:-20px}
+ #dialog .detailed-listing-tabs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+ #dialog .manual-product-footer .btn{width:100%}
+}
 #dialog .manual-product-form,#dialog .stock-product-config .form-grid{grid-template-columns:minmax(0,1fr)}
 #dialog .stock-product-config{display:grid;gap:16px}
 #dialog .stock-product-config :is(section,fieldset,details){min-width:0}

@@ -27,9 +27,17 @@ final class InventoryManual
         if(!is_string($category)||($category!==''&&!preg_match('/^[a-f0-9]{32}$/D',$category)))throw new \InvalidArgumentException('Mağaza kategorisini kontrol edin.');
         $descriptions=InventoryProductContent::descriptions($input['descriptions']??array_fill(0,6,''));
         $descriptionEntered=implode('',$descriptions)!=='';
+        $profile=[];
+        if(array_key_exists('publication',$input)){
+            if((new UpcomingPayoutStore($this->db))->fiesta()!==$company||$connect)
+                throw new \DomainException('Detaylı ürün oluşturma bu mağaza için geçersiz.');
+            if($fields['brand']===''||$category===''||trim($descriptions[0])==='')
+                throw new \InvalidArgumentException('Marka, mağaza kategorisi ve ana açıklama gereklidir.');
+            $profile=InventoryPublicationProfile::normalize($input['publication'],(new InventoryChannelTemplates($this->db))->channels($company));
+        }
         $extras=$details||$category!==''||$descriptionEntered?[$details,$category,$descriptions]:[];
-        $key=hash('sha256','manual:'.$request);$hash=hash('sha256',json_encode([$fields,$amount,$connect,$providers,$actor,...$extras],JSON_THROW_ON_ERROR));
-        return TransactionRetry::run($this->db,function()use($company,$fields,$amount,$key,$hash,$actor,$connect,$providers,$details,$descriptions,$descriptionEntered,$category,$readOnly){
+        $key=hash('sha256','manual:'.$request);$hash=hash('sha256',json_encode([$fields,$amount,$connect,$providers,$actor,...$extras,...($profile?[$profile]:[])],JSON_THROW_ON_ERROR));
+        return TransactionRetry::run($this->db,function()use($company,$fields,$amount,$key,$hash,$actor,$connect,$providers,$details,$descriptions,$descriptionEntered,$category,$readOnly,$profile){
             if(!$readOnly)(new InventorySettings($this->db))->requireStore($company);
             $job=$this->db->one('SELECT enabled FROM inventory_jobs WHERE company_id=?'.$this->db->lock(),[$company]);
             if(!$this->db->one('SELECT id FROM companies WHERE id=?'.$this->db->lock(),[$company]))throw new \OutOfBoundsException('Müşteri bulunamadı.');
@@ -44,7 +52,7 @@ final class InventoryManual
             InventoryProductPosition::remember($this->db,$company,$key);
             $this->db->run('INSERT INTO inventory_manual_products(company_id,product_key,brand,model,request_hash) VALUES(?,?,?,?,?)',[$company,$key,$fields['brand'],$fields['model'],$hash]);
             if($category!=='')(new InventoryCategories($this->db))->assignNewCard($company,$key,$category);
-            if($details||$descriptionEntered)InventoryProductContent::initialize($this->db,$company,$key,$details,$descriptions);
+            if($details||$descriptionEntered||$profile)InventoryProductContent::initialize($this->db,$company,$key,$details,$descriptions,$profile);
             if($amount!==null){
                 $stock=new InventoryStock($this->db);
                 $stock->write($company,$stock->product($company,$key),hash('sha256','manual-create:'.$key),'manual_create',$amount,$amount,$hash,$actor,'Manuel ürün başlangıç stoğu');

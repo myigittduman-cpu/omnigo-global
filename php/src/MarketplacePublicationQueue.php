@@ -123,6 +123,7 @@ final class MarketplacePublicationQueue
             if($content['variants'])throw new \DomainException('İlk canlı gönderim tek barkodlu ürünleri destekler.');
             $draft=array_column($content['listingDrafts'],null,'provider')[$provider]??null;
             if(!$draft)throw new \DomainException('Önce seçili pazaryerinin ilan taslağını kaydedin.');
+            InventoryPublicationProfile::requireChannel($content['publicationProduct']['profile']??null,$provider,$draft);
             $fields=MarketplacePublicationImages::fields($this->db,$company,$card,$provider,$input);
             $payload=self::listingPayload($provider,$card,$draft,$fields);
             $barcode=$card['barcode'];
@@ -148,6 +149,8 @@ final class MarketplacePublicationQueue
     {
         if(!$this->ready())throw new \DomainException('Yeni ilan aktarım tablosu henüz hazır değil.');
         if(($input['confirmed']??null)!==true)throw new \InvalidArgumentException('İlan gönderim onayı gerekiyor.');
+        $profile=InventoryProductContent::publicationProfile($this->db,$company,$card['product_key']);
+        InventoryPublicationProfile::requireChannel($profile,$provider,$draft);
         [$configuration,$version]=DirectListingRoutes::connection($this->db,$company,$provider);
         if(!DirectListingRoutes::approved($this->db,$company,$provider,$version))
             throw new \DomainException('Bu mağaza bağlantısı için canlı ürün gönderimi doğrulanmayı bekliyor.');

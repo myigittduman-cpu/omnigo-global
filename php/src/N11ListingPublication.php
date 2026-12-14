@@ -30,9 +30,12 @@ final class N11ListingPublication
             $attributes[$id]=$attribute['value'];
         }
         $images=TrendyolListingPayload::images($images,10);
+        $seller=$draft['sellerFields']??[];
+        $maximum=$seller['maxUnits']??'';
         return ['stockCode'=>$sku,'barcode'=>$barcode,'categoryId'=>$category,'title'=>$title,'description'=>$description,
-            'currencyType'=>'TL','productMainId'=>$sku,'shipmentTemplate'=>$shipping,'preparingDay'=>$days,'quantity'=>$quantity,
+            'currencyType'=>'TL','productMainId'=>($seller['modelCode']??'')?:$sku,'shipmentTemplate'=>$shipping,'preparingDay'=>$days,'quantity'=>$quantity,
             'salePrice'=>$price/100,'listPrice'=>$price/100,'vatRate'=>$tax,
+            ...($maximum!==''&&(int)$maximum>0?['maxPurchaseQuantity'=>(int)$maximum]:[]),
             'images'=>array_map(static fn($image,$order)=>$image+['order'=>$order],$images,array_keys($images)),
             'attributes'=>$attributes];
     }

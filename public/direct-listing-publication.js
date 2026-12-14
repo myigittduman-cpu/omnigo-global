@@ -1,5 +1,6 @@
 import {api} from './api.js';
-import {esc} from './ui.js';
+import {bindListingCategoryDialog} from './listing-category-dialog.js';
+import {esc,icon} from './ui.js';
 import {markRequiredLabel} from './listing-draft-details.js';
 
 const automaticAmazon=new Set(['item_name','product_description','externally_assigned_product_identifier',
@@ -11,11 +12,16 @@ const messages={queued:'Sırada',sending:'Pazaryerine gönderiliyor',waiting:'Pa
  stock_required:'Katalog eşleşti. Satış teklifi sırada.',stock_sending:'Satış teklifi gönderiliyor',
  stock_waiting:'Satış teklifi doğrulanıyor',action_required:'Pazaryeri incelemesi gerekiyor'};
 
-export function directDraftFields(channel,item){
+export function directDraftFields(channel,item,detailed=false){
  const cicek=channel.id==='ciceksepeti',mirakl=['mediamarkt','teknosa'].includes(channel.id);
- return '<label class="product-field-half">Kategori ara<input type="search" data-direct-search></label>'+
-  '<label class="product-field-half">Pazaryeri kategori yolu *<select data-direct-category><option value="">Kategori seçin</option></select></label>'+
-  '<p class="form-help product-field-wide" data-direct-category-status role="status"></p>'+
+ const picker=detailed?'<div class="product-field-wide listing-category-bar"><button type="button" class="btn" data-direct-dialog>'+
+  icon('search')+' Kategori seç</button><button type="button" class="btn" data-direct-refresh>☰ Özellikleri yenile</button>'+
+  '<span data-direct-path></span></div><input data-direct-search type="hidden"><select data-direct-category hidden></select>':null;
+ return (picker??('<label class="product-field-half">Kategori ara<input type="search" data-direct-search></label>'+
+  '<label class="product-field-half">Pazaryeri kategori yolu *<select data-direct-category><option value="">Kategori seçin</option></select></label>'))+directDetails(item,cicek,mirakl);
+}
+function directDetails(item,cicek,mirakl){
+ return '<p class="form-help product-field-wide" data-direct-category-status role="status"></p>'+
   '<label class="product-field-half">Ürün görseli *<input type="text" name="directImage" inputmode="url" maxlength="2048" value="'+esc(/^https:\/\//.test(item.imageUrl??'')?item.imageUrl:'')+'"></label>'+
   (cicek?'<label>Teslimat tipi *<select name="deliveryType"><option value="">Seçin</option><option value="1">Servis aracı</option><option value="2">Kargo</option><option value="3">Kargo ve servis aracı</option></select></label>'+
    '<label>Teslimat süresi *<select name="deliveryMessageType"><option value="">Seçin</option><option value="1">Çiçek servisi</option><option value="4">Aynı gün kargo</option><option value="5">1–3 iş günü</option><option value="18">1–2 iş günü</option></select></label>':'')+
@@ -33,7 +39,7 @@ export function directDraftData(form){
   fields:Object.fromEntries([...source].filter(([name])=>name.startsWith('direct.')).map(([name,value])=>[name.slice(7),value]))};
 }
 
-export function mountDirectListing(form,{company,item,channel,draft,alive,signal,version,ensureSaved}){
+export function mountDirectListing(form,{company,item,channel,draft,alive,signal,version,ensureSaved,detailed=false}){
  const details=form.closest('details');
  const search=form.querySelector('[data-direct-search]'),category=form.querySelector('[data-direct-category]');
  const categoryId=form.elements.namedItem('categoryId'), info=form.querySelector('[data-direct-category-status]');
@@ -48,7 +54,7 @@ export function mountDirectListing(form,{company,item,channel,draft,alive,signal
  const categoryValues=new Map(draft?.categoryId?[[draft.categoryId,defaults.fields??{}]]:[]);
  let renderedCategory='';
  let choices=[],directoryLoaded=false,categoryRequest=0,searchRequest=0,publishing=false;
- const run=(action,extra={})=>api(base+'&'+new URLSearchParams({action,...extra}),'GET',undefined,{signal});
+ const run=(action,extra={},requestSignal=signal)=>api(base+'&'+new URLSearchParams({action,...extra}),'GET',undefined,{signal:requestSignal});
  for(const [name,key] of Object.entries({directImage:'image',deliveryType:'deliveryType',deliveryMessageType:'deliveryMessageType',
   directCondition:'condition',directLogistic:'logisticClass',directLeadTime:'leadTime'})){
   const field=form.elements.namedItem(name);
@@ -152,9 +158,19 @@ export function mountDirectListing(form,{company,item,channel,draft,alive,signal
  categoryId.readOnly=true;
  details.addEventListener('toggle',()=>{
   if(!details.open)return;
-  if(!directoryLoaded){void loadDirectory();if(categoryId.value&&!grid.childElementCount)void loadFields();}
+  if(!directoryLoaded&&!detailed)void loadDirectory();
+  if(categoryId.value&&grid.dataset.ready!=='true'&&renderedCategory!==categoryId.value)void loadFields();
   void updateJob();
  });
+ if(detailed){
+  const path=form.querySelector('[data-direct-path]');
+  path.textContent=categoryId.value;
+  form.querySelector('[data-direct-refresh]').onclick=()=>void loadFields();
+  bindListingCategoryDialog(form.querySelector('[data-direct-dialog]'),{name:channel.label,signal,remote:isAmazon,
+   async load(keyword,requestSignal){return (await run('categories',{keyword},requestSignal)).items;},
+   select(row){categoryId.value=String(row.id);path.textContent=row.path;void loadFields();}
+  });
+ }
  let checkTimer;
  async function updateJob(){
   if(!alive()||!details.open)return;
@@ -196,5 +212,7 @@ export function mountDirectListing(form,{company,item,channel,draft,alive,signal
   finally{publishing=false;if(alive()){preview.disabled=false;void updateJob();}}
  }
  preview.onclick=()=>void perform('preview');
+ submit.hidden=detailed;
+ if(detailed)preview.hidden=true;
  submit.onclick=()=>{if(window.confirm(channel.label+' için bu stok kartından canlı ilan gönderilsin mi?'))void perform('submit');};
 }

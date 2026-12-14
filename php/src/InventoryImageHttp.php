@@ -14,10 +14,10 @@ final class InventoryImageHttp
         foreach(['100.64.0.0/10','192.0.0.0/24','192.0.2.0/24','192.88.99.0/24','198.18.0.0/15','198.51.100.0/24','203.0.113.0/24','224.0.0.0/4','240.0.0.0/4'] as $range){[$network,$bits]=explode('/',$range);$mask=-1<<(32-(int)$bits);if(($value&$mask)===(ip2long($network)&$mask))return false;}
         return true;
     }
-    public function get(string $url,int $deadline,int $limit=5242880):string
+    public function get(string $url,int $deadline,int $limit=5242880,?callable $allow=null):string
     {
         for($redirect=0;$redirect<4;$redirect++){
-            if(!InventoryImageCandidates::valid($url)||time()+1>=$deadline)throw new \DomainException('Görsel kaynağı henüz doğrulanamadı.');
+            if(!InventoryImageCandidates::valid($url)||($allow!==null&&!$allow($url))||time()+1>=$deadline)throw new \DomainException('Görsel kaynağı henüz doğrulanamadı.');
             $host=strtolower((string)parse_url($url,PHP_URL_HOST));$addresses=gethostbynamel($host)?:[];
             if(!$addresses||array_filter($addresses,static fn($ip)=>!self::publicAddress($ip)))throw new \DomainException('Görsel kaynağına güvenli bağlantı kurulamadı.');
             $body='';$location='';$retry=0;$curl=curl_init($url);
