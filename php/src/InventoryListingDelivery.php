@@ -66,11 +66,14 @@ final class InventoryListingDelivery
     private static function hepsiburada(array $config):array
     {
         $credentials=HepsiburadaCredentials::fromArray($config);
-        $host=($config['environment']??'production')==='sandbox'
-            ?'listing-external-sit.hepsiburada.com':'listing-external.hepsiburada.com';
-        $response=(new StockGatewayHttp())->request('GET','https://'.$host.'/listings/merchantid/'.rawurlencode($credentials->merchantId).'?offset=0&limit=100',
-            ['Authorization: Basic '.base64_encode($credentials->username.':'.$credentials->serviceKey),'User-Agent: '.$credentials->userAgent],
-            null,time()+16);
+        $environment=HepsiburadaEnvironment::tryFrom($config['environment']??'production');
+        if($environment===null)throw new \InvalidArgumentException('Hepsiburada bağlantı ortamını kontrol edin.');
+        $http=new StockGatewayHttp();
+        $headers=['Authorization: Basic '.base64_encode($credentials->username.':'.$credentials->serviceKey),'User-Agent: '.$credentials->userAgent];
+        $merchant=rawurlencode($credentials->merchantId);
+        $deadline=time()+18;
+        $response=$http->request('GET',$environment->listingOrigin().'/listings/merchantid/'.$merchant.'?offset=0&limit=100',
+            $headers,null,$deadline);
         $rows=$response['listings']??null;
         if(!is_array($rows))throw new MarketplaceStockFailure();
         $fields=[];
@@ -83,6 +86,18 @@ final class InventoryListingDelivery
                 if(!is_string($value)||trim($value)===''||mb_strlen($value)>250)continue;
                 $fields[$field][$value]=['value'=>$value,'label'=>$value];
             }
+        }
+        try{
+            $choices=$http->request('GET',$environment->shippingOrigin().'/profiles/'.$merchant,$headers,null,$deadline)['profiles']??null;
+            if(is_array($choices)&&array_is_list($choices)){
+                foreach($choices as $choice){
+                    $name=$choice['profileName']??$choice['name']??null;
+                    if(is_string($name)&&trim($name)!==''&&mb_strlen($name)<251)
+                        $fields['seller.deliveryProfile'][$name]=['value'=>$name,'label'=>$name];
+                }
+            }
+        }catch(MarketplaceStockFailure $failure){
+            if(empty($fields))throw $failure;
         }
         return ['fields'=>array_map('array_values',$fields)];
     }

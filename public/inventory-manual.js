@@ -25,7 +25,7 @@ export function openManualProduct({endpoint,current,refresh,onOpen,providers=[],
  const scroller=form.querySelector('.manual-product-panels'),category=form.elements.categoryId;
  const controller=new AbortController(),alive=()=>current()&&dialog.open&&form.isConnected;
  const detailed=newProductWorkflow?bindDetailedProduct(form,{endpoint,alive,signal:controller.signal}):null;
- let requestId=crypto.randomUUID(),signature='',busy=false,uncertain=false,savedKey=null;
+ let requestId=crypto.randomUUID(),signature='',busy=false,uncertain=false,savedProduct=null;
  if(detailed)category.disabled=false;
  function select(tab){
   for(const button of tabs){const active=button.dataset.manualTab===tab;button.setAttribute('aria-selected',String(active));button.tabIndex=active?0:-1;}
@@ -50,7 +50,7 @@ export function openManualProduct({endpoint,current,refresh,onOpen,providers=[],
  }).catch(()=>{if(alive())category.options[0].textContent='Kategoriler yüklenemedi';});
  form.onsubmit=async event=>{
   event.preventDefault();if(busy||!alive()||detailed?.blocked())return false;error.textContent='';
-  const invalid=!savedKey&&[...form.elements].find(field=>field.willValidate&&!field.validity.valid&&field.name!=='sourceUrl'&&!field.matches('[data-image-link]'));
+  const invalid=!savedProduct&&[...form.elements].find(field=>field.willValidate&&!field.validity.valid&&field.name!=='sourceUrl'&&!field.matches('[data-image-link],[data-description-url]'));
   if(invalid){select(invalid.closest('[data-manual-panel]').dataset.manualPanel);detailed?.focusDescription(invalid);invalid.reportValidity();if(detailed?.invalid(invalid))error.textContent='En az bir ürün görseli ekleyin.';return false;}
   const connect=form.elements.tracking?.value==='live',selected=connect?selection(form,providers):[];
   if(connect&&!selected.length){select('stock');error.textContent='En az bir pazaryeri seçin.';return false;}
@@ -60,21 +60,21 @@ export function openManualProduct({endpoint,current,refresh,onOpen,providers=[],
   const payload={...values(['title','sku','barcode','brand','model','categoryId']),quantity:marketplaceStockOnly?null:Number(form.elements.quantity?.value??publication?.quantity),
    connect,providers:selected,details:values(Object.keys(detailed?detailLabels:manualProductDetails)),descriptions:manualDescriptionLabels.map((_,i)=>form.elements['description'+i].value),...(publication?{publication}:{})};
   const next=JSON.stringify(payload);
-  if((uncertain||savedKey)&&next!==signature){error.textContent='Önce önceki kayıt isteğini aynı bilgilerle yeniden kontrol edin.';return false;}
+  if((uncertain||savedProduct)&&next!==signature){error.textContent='Önce önceki kayıt isteğini aynı bilgilerle yeniden kontrol edin.';return false;}
   if(next!==signature){signature=next;requestId=crypto.randomUUID();}
   busy=true;const disabled=[...form.querySelectorAll('input,select,textarea,button')].filter(field=>!field.disabled&&(!field.matches('[data-manual-tab]')||!detailed));
   disabled.forEach(field=>{field.disabled=true;});
   try{
-   const result=savedKey?{key:savedKey}:await api(endpoint('/products'),'POST',{...payload,requestId},{signal:controller.signal});
-   savedKey=result.key;
-   if(detailed)await detailed.saveContent(result.key,publication,requestId);
+   const result=savedProduct??await api(endpoint('/products'),'POST',{...payload,requestId},{signal:controller.signal});
+   savedProduct=result;
+   if(detailed)await detailed.saveContent(result.key,result.purchasePriceCents,requestId);
    if(!alive())return false;
    if(detailed||event.submitter?.hasAttribute('data-save-and-open'))dialog.addEventListener('close',()=>{if(current())onOpen?.({...payload,key:result.key},{newProduct:newProductWorkflow&&!connect});},{once:true});
    dialog.close();void refresh();
    if(!detailed&&!event.submitter?.hasAttribute('data-save-and-open'))showFeedback(t('Ürün kaydedildi. Bu kaydı bulmak için Tüm ürünler görünümünü kullanabilirsiniz.'));
   }catch(failure){
    uncertain=!failure.cancelled&&(!failure.status||failure.status>=500);
-   if(alive())error.textContent=savedKey?'Stok kartı oluşturuldu. İçerik kaydı tamamlanamadı. '+failure.message+' Aynı ekrandan yeniden deneyebilirsiniz.':uncertain?'Kayıt sonucu alınamadı. Bilgileri değiştirmeden yeniden kaydedin.':failure.message;
+   if(alive())error.textContent=savedProduct?'Stok kartı oluşturuldu. İçerik kaydı tamamlanamadı. '+failure.message+' Aynı ekrandan yeniden deneyebilirsiniz.':uncertain?'Kayıt sonucu alınamadı. Bilgileri değiştirmeden yeniden kaydedin.':failure.message;
   }finally{busy=false;disabled.forEach(field=>{field.disabled=false;});}
   return false;
  };

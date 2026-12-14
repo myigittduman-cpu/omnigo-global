@@ -91,7 +91,8 @@ final class InventoryProductContent
                 if(!$fiesta||empty($data['publication']))
                     throw new \DomainException('Bu kartta detaylı ürün ayarı bulunmuyor.');
                 $data['publication']=InventoryPublicationProfile::normalize(
-                    [...$data['publication'],'providers'=>$input['providers']??null,'active'=>$input['active']??null],
+                    [...$data['publication'],...($data['publication']['priceInput']??[]),
+                        'providers'=>$input['providers']??null,'active'=>$input['active']??null],
                     (new InventoryChannelTemplates($this->db))->channels($company)
                 );
             }else{
@@ -109,6 +110,8 @@ final class InventoryProductContent
                         throw new \InvalidArgumentException('Bu pazaryeri toplu taslak hazırlamayı desteklemiyor.');
                     if($batch&&isset($data['listingDrafts'][$provider]))
                         throw new \DomainException('Bu pazaryerinin taslağı zaten var. Mevcut taslağı düzenleyin.');
+                    if($fiesta)$draft['description']=InventoryDescriptionMarkup::clean($draft['description']);
+                    if($provider==='n11'&&isset($data['publication']['n11Discount']))$draft['n11Discount']=$data['publication']['n11Discount'];
                     $data['listingDrafts'][$provider]=self::channelDraft($company===1||$fiesta,$draft,$entry,$data['listingDrafts'][$provider]??[]);
                 }
             }
@@ -174,6 +177,7 @@ final class InventoryProductContent
                     if(count($images)>12)throw new \DomainException('Bu ürünün galerisi dolu.');
                 }
                 foreach($images as $id)if(!is_string($id)||($id!==$new&&!in_array($id,$old['images'],true)))throw new \InvalidArgumentException('Bu ürüne ait olmayan görsel kullanılamaz.');
+                if($descriptions!==null&&isset($old['publication']))$descriptions=array_map(InventoryDescriptionMarkup::clean(...),$descriptions);
                 $old['uploadIds']=array_intersect($old['uploadIds']??[],$images);
                 if($uploadId!==null)$old['uploadIds'][$uploadId]=$new;
                 $this->save($company,$product,$version,[...$old,'descriptions'=>$descriptions??$old['descriptions'],'images'=>$images]);

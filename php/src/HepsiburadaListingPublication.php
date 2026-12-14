@@ -43,7 +43,26 @@ final class HepsiburadaListingPublication
                 throw new \InvalidArgumentException('Hepsiburada kategori özellik kodlarını ve değerlerini kontrol edin.');
             $attributes[$name]=$value;
         }
-        return ['categoryId'=>(int)$category,'attributes'=>$attributes];
+        $shipping=[];
+        $seller=$draft['sellerFields']??[];
+        $video=$seller['videoUrl']??'';
+        if($video!==''){
+            if(!is_string($video)||!InventoryImageCandidates::valid($video)||str_contains($video,'\\')||
+                !preg_match('/\.mp4$/iD',(string)parse_url($video,PHP_URL_PATH)))
+                throw new \InvalidArgumentException('Hepsiburada için HTTPS adresli bir MP4 video girin.');
+            $attributes['Video1']=$video;
+        }
+        $days=$seller['dispatchDays']??'';
+        if($days!==''){
+            if(!is_string($days)||!ctype_digit($days)||(int)$days>30)
+                throw new \InvalidArgumentException('Hepsiburada kargo süresini 0 ile 30 gün arasında girin.');
+            $shipping['dispatchTime']=(int)$days;
+        }
+        foreach(['dispatchAddress'=>'shippingAddressLabel','returnAddress'=>'claimAddressLabel','deliveryProfile'=>'shippingProfileName'] as $from=>$to){
+            $value=$seller[$from]??'';
+            if($value!=='')$shipping[$to]=InventoryProductConfiguration::text($value,250);
+        }
+        return ['categoryId'=>(int)$category,'attributes'=>$attributes,...($shipping?['shipping'=>$shipping]:[])];
     }
 
     public function submit(array $config,array $item,int $deadline):string
@@ -68,27 +87,91 @@ final class HepsiburadaListingPublication
 
     public function review(array $config,string $receipt,string $barcode,int $deadline,array $item):string
     {
+        return $this->reviewCatalog($config,$receipt,$barcode,$deadline,$item)['state'];
+    }
+
+    public function reviewCatalog(array $config,string $receipt,string $barcode,int $deadline,array $item):array
+    {
         if($barcode!==$item['attributes']['Barcode'])throw new MarketplaceStockFailure();
         $row=$this->result($config,$receipt,$item,$deadline);
-        if($row===null)return 'waiting';
+        if($row===null)return ['state'=>'waiting'];
         $import=$row['importStatus']??null;
         $status=$row['productStatus']??null;
-        if($import==='FAILED'||in_array($status,['MISSING_INFO','REJECTED'],true))return 'rejected';
-        if($import==='PROCESSING')return 'waiting';
+        if($import==='FAILED'||in_array($status,['MISSING_INFO','REJECTED'],true))return ['state'=>'rejected'];
+        if($import==='PROCESSING')return ['state'=>'waiting'];
         if($import!=='SUCCESS')throw new MarketplaceStockFailure();
-        if($status==='PRE_MATCHED')return 'action_required';
-        if($status!=='MATCHED')return 'waiting';
+        if($status==='PRE_MATCHED')return ['state'=>'action_required'];
+        if($status!=='MATCHED')return ['state'=>'waiting'];
         $hbSku=$row['hbSku']??null;
-        if(!is_string($hbSku)||trim($hbSku)==='')throw new MarketplaceStockFailure();
-        [, $merchant,$headers,$listingBase]=$this->connection($config);
+        if(!self::validReceipt($hbSku))throw new MarketplaceStockFailure();
+        [$path,$headers]=$this->listingConnection($config);
         $attributes=$item['attributes'];
-        $listings=$this->listingsBySku($listingBase.'/listings/merchantid/'.$merchant,$headers,$attributes['merchantSku'],$deadline);
-        if($listings===[])return 'waiting';
-        if(count($listings)!==1||($listings[0]['merchantSku']??null)!==$attributes['merchantSku']||
-            ($listings[0]['hepsiburadaSku']??null)!==$hbSku)throw new MarketplaceStockFailure();
+        $listing=$this->exactListing($path,$headers,$attributes['merchantSku'],$hbSku,$deadline);
+        if($listing===null)return ['state'=>'waiting'];
         $price=MarketplacePrice::cents(str_replace(',','.',$attributes['price']));
-        return ($listings[0]['availableStock']??null)===(int)$attributes['stock']&&
-            MarketplacePrice::cents($listings[0]['price']??null)===$price?'approved':'waiting';
+        if(($listing['availableStock']??null)!==(int)$attributes['stock']||MarketplacePrice::cents($listing['price']??null)!==$price)
+            return ['state'=>'waiting','catalogSku'=>$hbSku];
+        $shippingPending=!empty($item['shipping'])&&!self::matchesShipping($listing,$item['shipping']);
+        return ['state'=>$shippingPending?'shipping_required':'approved','catalogSku'=>$hbSku];
+    }
+
+    public function submitShipping(array $config,array $item,int $deadline):?string
+    {
+        [$path,$headers]=$this->listingConnection($config);
+        $sku=$item['attributes']['merchantSku'];
+        $hbSku=$item['catalogSku'];
+        $shipping=$item['shipping']??[];
+        if(!$shipping)return null;
+        $listing=$this->exactListing($path,$headers,$sku,$hbSku,$deadline);
+        if($listing===null)throw new MarketplaceStockFailure(retryable:true);
+        if(self::matchesShipping($listing,$shipping))return null;
+        $response=$this->http->request('POST',$path.'/shipping-info-uploads',$headers,
+            [['hepsiburadaSku'=>$hbSku,'merchantSku'=>$sku,...$shipping]],$deadline,true);
+        if(!self::validReceipt($response['id']??null))throw new MarketplaceStockFailure(uncertain:true);
+        return $response['id'];
+    }
+
+    public function reviewShipping(array $config,array $item,int $deadline):string
+    {
+        [$path,$headers]=$this->listingConnection($config);
+        $shipping=$item['shipping']??[];
+        $receipt=$item['shippingReceipt']??null;
+        if($receipt!==null){
+            if(!self::validReceipt($receipt))throw new MarketplaceStockFailure();
+            $result=$this->http->request('GET',$path.'/shipping-info-uploads/id/'.rawurlencode($receipt),$headers,null,$deadline);
+            if(($result['id']??null)!==$receipt)throw new MarketplaceStockFailure();
+            $status=$result['status']??null;
+            if(in_array($status,['Ready','InProgress','PROCESSING'],true))return 'shipping_waiting';
+            if(in_array($status,['FAILED','COMPLETED_WITH_ERRORS'],true)||!empty($result['errors']))return 'shipping_rejected';
+            if(!in_array($status,['Done','COMPLETED'],true))throw new MarketplaceStockFailure();
+        }
+        $listing=$this->exactListing($path,$headers,$item['attributes']['merchantSku'],$item['catalogSku'],$deadline);
+        return $listing!==null&&self::matchesShipping($listing,$shipping)?'approved':'shipping_waiting';
+    }
+
+    private function listingConnection(array $config):array
+    {
+        [,$merchant,$headers,$base]=$this->connection($config);
+        return [$base.'/listings/merchantid/'.$merchant,$headers];
+    }
+
+    private function exactListing(string $path,array $headers,string $sku,string $hbSku,int $deadline):?array
+    {
+        $rows=$this->listingsBySku($path,$headers,$sku,$deadline);
+        if($rows===[])return null;
+        if(count($rows)!==1||$rows[0]['merchantSku']!==$sku||($rows[0]['hepsiburadaSku']??null)!==$hbSku)
+            throw new MarketplaceStockFailure();
+        return $rows[0];
+    }
+
+    private static function matchesShipping(array $listing,array $expected):bool
+    {
+        foreach($expected as $name=>$value){
+            $actual=$listing[$name]??$listing[ucfirst($name)]??null;
+            if($name==='dispatchTime'&&is_string($actual)&&ctype_digit($actual))$actual=(int)$actual;
+            if($actual!==$value)return false;
+        }
+        return true;
     }
 
     public function matchDetails(array $config,string $receipt,array $item,int $deadline):array

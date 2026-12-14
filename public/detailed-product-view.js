@@ -2,7 +2,15 @@ import {productDescriptionEditor} from './product-description-editor.js';
 import {esc} from './ui.js';
 import {marketplaceLogo} from './marketplace-branding.js';
 
+const currencies=[['TRY','TRY · Türk lirası'],['USD','USD · ABD doları'],['EUR','EUR · Euro'],['CHF','CHF · İsviçre frangı'],
+ ['GBP','GBP · Sterlin'],['JPY','JPY · Japon yeni'],['CNY','CNY · Çin yuanı'],['RUB','RUB · Rus rublesi'],['IRR','IRR · İran riyali'],
+ ['MAD','MAD · Fas dirhemi'],['SAR','SAR · Suudi riyali'],['AED','AED · BAE dirhemi'],['RON','RON · Rumen leyi'],
+ ['BGN','BGN · Bulgar levası'],['CZK','CZK · Çek korunası']];
+
 const captions={
+ rate:'Bir birim dövizin kaç Türk lirası olduğunu girin. Pazaryerlerine gönderilecek TL tutarı bu kurla hesaplanır.',
+ discountValue:'Seçtiğiniz yönteme göre indirim tutarını, yüzdesini veya indirimli satış fiyatını girin.',
+ currency:'Fiyatları bu para biriminde girin. TL karşılıkları ilanlara ve stok kartına kaydedilir.',
  status:'Pasif ürünün ilanı taslak olarak tutulur.',
  categoryId:'Stok kartının mağaza kategorisini seçin. Pazaryeri kategorileri ilgili sekmede ayrıca seçilir.',
  productType:'Standart, tek barkodla takip edilen üründür.',
@@ -61,8 +69,12 @@ export function detailedProductView(details,descriptions){
     name==='mpn'?'maxlength="180"':name==='expiry'?'type="date"':name==='packageCount'?'type="number" min="1" step="1" max="1000"':
     name==='secondaryShippingPrice'?money:text)).join('')+
   '</div></fieldset></div><div><fieldset><legend>Fiyat Alanları</legend><div class="manual-field-grid">'+
-  select('currency','Para birimi',[['TRY','TRY · Türk lirası']])+select('vat','KDV (%)',[['','Seçin'],['0','0'],['1','1'],['10','10'],['20','20']],true)+
-  input('purchasePrice','Alış fiyatı (₺)',money)+input('criticalPrice','Kritik satış fiyatı (₺)',money)+input('salePrice','Ortak satış fiyatı (₺)',money)+
+  select('currency','Para birimi',currencies)+select('vat','KDV (%)',[['','Seçin'],['0','0'],['1','1'],['10','10'],['20','20']],true)+
+  input('purchasePrice','Alış fiyatı',money)+input('criticalPrice','Kritik satış fiyatı',money)+input('salePrice','Ortak satış fiyatı',money)+
+  '<div class="detailed-rate-fields" data-rate-fields hidden>'+input('rate','1 birim için TL kuru','maxlength="13" inputmode="decimal"')+
+  '<button type="button" class="btn" data-refresh-rate>TCMB satış kurunu getir</button><p class="form-help" data-rate-status role="status"></p></div>'+
+  select('discountType','n11 indirim türü',[['none','İndirim yok'],['amount','İndirim tutarı'],['percent','İndirim oranı (%)'],['sale_price','İndirimli fiyat']])+
+  '<div data-discount-field hidden>'+input('discountValue','n11 indirim değeri',money)+'</div><p class="form-help" data-price-preview role="status"></p>'+
   '<div class="detailed-channel-prices" data-channel-prices></div></div></fieldset></div><div><fieldset><legend>Stok Adedi</legend><div class="manual-field-grid">'+
   input('amount','İlk ilan stok adedi','type="number" value="0" min="0" max="100000000" step="1"',true)+
   '</div></fieldset><fieldset><legend>Bağlantı sağlanacak platformlar</legend><div class="publication-channel-selection" data-detailed-platforms></div><p class="form-help" data-platform-status role="status"></p></fieldset></div></div>';
@@ -86,5 +98,5 @@ export function detailedPlatformOptions(channels){
 }
 
 export function detailedChannelPrices(channels){
- return channels.map(channel=>input('price-'+channel.id,channel.label+' satış fiyatı (₺)','maxlength="18" inputmode="decimal" placeholder="Ortak fiyatı kullan"')).join('');
+ return channels.map(channel=>input('price-'+channel.id,channel.label+' satış fiyatı','maxlength="18" inputmode="decimal" placeholder="Ortak fiyatı kullan"')).join('');
 }

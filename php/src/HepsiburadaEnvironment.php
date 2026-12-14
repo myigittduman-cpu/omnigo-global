@@ -16,6 +16,14 @@ enum HepsiburadaEnvironment: string
         };
     }
 
+    public function shippingOrigin(): string
+    {
+        return match ($this) {
+            self::Production => 'https://shipping-external.hepsiburada.com',
+            self::Sandbox => 'https://shipping-external-sit.hepsiburada.com',
+        };
+    }
+
     public function listingOrigin(): string
     {
         return match ($this) {

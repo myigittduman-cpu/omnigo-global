@@ -26,13 +26,27 @@ final class MarketplacePublicationQueue
     public function status(int $company,string $product,string $provider='trendyol'):?array
     {
         if(!$this->ready())return null;
-        return $this->db->one('SELECT provider,barcode,state,receipt FROM '.self::TABLE.' WHERE company_id=? AND product_key=? AND provider=? ORDER BY created DESC LIMIT 1',[$company,$product,$provider]);
+        $row=$this->db->one('SELECT provider,barcode,state,receipt,payload FROM '.self::TABLE.
+            ' WHERE company_id=? AND product_key=? AND provider=? ORDER BY created DESC LIMIT 1',[$company,$product,$provider]);
+        if(!$row)return null;
+        if($provider==='hepsiburada'){
+            $payload=json_decode($row['payload'],true,32,JSON_THROW_ON_ERROR);
+            if(isset($payload['catalogSku']))$row['catalogSku']=$payload['catalogSku'];
+            if(isset($payload['shippingReceipt']))$row['shippingReceipt']=$payload['shippingReceipt'];
+        }
+        unset($row['payload']);
+        return $row;
     }
 
     public function trendyolCategories(int $company):array
     {
         if($problem=$this->connectionStatus($company,'trendyol'))throw new \DomainException($problem);
         return ($this->gateway??new TrendyolListingPublication())->categories($this->configuration($company,'trendyol'),time()+15);
+    }
+
+    public function n11CatalogMatches(int $company,string $barcode):array
+    {
+        return ($this->n11Gateway??new N11ListingPublication())->catalogMatches($this->configuration($company,'n11'),$barcode,time()+16);
     }
 
     public function categoryFields(int $company,string $provider,string $code):array
@@ -127,7 +141,7 @@ final class MarketplacePublicationQueue
             $fields=MarketplacePublicationImages::fields($this->db,$company,$card,$provider,$input);
             $payload=self::listingPayload($provider,$card,$draft,$fields);
             $barcode=$card['barcode'];
-            $existing=$this->db->one('SELECT product_key,provider,barcode,state,receipt FROM '.self::TABLE.' WHERE company_id=? AND provider=? AND barcode=?',[$company,$provider,$barcode]);
+            $existing=$this->db->one('SELECT product_key,provider,barcode,state,receipt,payload FROM '.self::TABLE.' WHERE company_id=? AND provider=? AND barcode=?',[$company,$provider,$barcode]);
             $now=time();
             if($existing){
                 if($existing['product_key']!==$key)throw new \DomainException('Bu barkod için başka bir stok kartından ilan isteği bulunuyor.');
@@ -136,7 +150,16 @@ final class MarketplacePublicationQueue
                         [$actor,(int)$connection['version'],json_encode($payload,JSON_THROW_ON_ERROR),$now,$now,$company,$provider,$barcode]);
                     return ['provider'=>$provider,'barcode'=>$barcode,'state'=>'queued','receipt'=>''];
                 }
-                unset($existing['product_key']);
+                if($provider==='hepsiburada'&&$existing['state']==='shipping_rejected'){
+                    $previous=json_decode($existing['payload'],true,32,JSON_THROW_ON_ERROR);
+                    if(empty($previous['catalogSku']))throw new \DomainException('Hepsiburada SKU doğrulanamadı.');
+                    $previous['shipping']=$payload['shipping']??[];
+                    unset($previous['shippingReceipt']);
+                    $this->db->run('UPDATE '.self::TABLE." SET actor_id=?,connection_version=?,payload=?,state='shipping_required',due=?,created=? WHERE company_id=? AND provider=? AND barcode=?",
+                        [$actor,(int)$connection['version'],json_encode($previous,JSON_THROW_ON_ERROR),$now,$now,$company,$provider,$barcode]);
+                    return ['provider'=>$provider,'barcode'=>$barcode,'state'=>'shipping_required','receipt'=>$existing['receipt'],'catalogSku'=>$previous['catalogSku']];
+                }
+                unset($existing['product_key'],$existing['payload']);
                 return $existing;
             }
             $this->db->run('INSERT INTO '.self::TABLE." (company_id,provider,barcode,product_key,actor_id,connection_version,payload,state,receipt,due,created) VALUES (?,?,?,?,?,?,?,'queued','',?,?)",
@@ -238,9 +261,9 @@ final class MarketplacePublicationQueue
         if(!$this->ready()||time()+4>=$deadline)return false;
         $now=time();
         $row=TransactionRetry::run($this->db,function()use($now){
-            $row=$this->db->one('SELECT * FROM '.self::TABLE." WHERE state IN ('queued','waiting','action_required','sending','match_queued','match_sending','match_waiting','stock_required','stock_sending','stock_waiting') AND due<=? ORDER BY due,created LIMIT 1".$this->db->lock(),[$now]);
+            $row=$this->db->one('SELECT * FROM '.self::TABLE." WHERE state IN ('queued','waiting','action_required','sending','match_queued','match_sending','match_waiting','stock_required','stock_sending','stock_waiting','shipping_required','shipping_sending','shipping_waiting') AND due<=? ORDER BY due,created LIMIT 1".$this->db->lock(),[$now]);
             if($row){
-                $lease=match($row['state']){'queued'=>'sending','stock_required'=>'stock_sending','match_queued'=>'match_sending',default=>$row['state']};
+                $lease=match($row['state']){'queued'=>'sending','stock_required'=>'stock_sending','match_queued'=>'match_sending','shipping_required'=>'shipping_sending',default=>$row['state']};
                 $this->record($row,$lease,$row['receipt'],$now+90);
                 $row['lease']=$lease;
             }
@@ -248,12 +271,17 @@ final class MarketplacePublicationQueue
         });
         if(!$row)return false;
         $company=(int)$row['company_id'];$provider=$row['provider'];$barcode=$row['barcode'];$receipt=$row['receipt'];
-        $reviewing=in_array($row['state'],['waiting','action_required','match_waiting','stock_waiting'],true);
+        $reviewing=in_array($row['state'],['waiting','action_required','match_waiting','stock_waiting','shipping_waiting'],true);
+        if($row['state']==='shipping_sending'){
+            $this->record($row,'shipping_waiting',$receipt,$now+60);
+            return true;
+        }
         if(in_array($row['state'],['sending','stock_sending','match_sending'],true)){
             $this->record($row,'uncertain',$receipt,0);
             return true;
         }
-        $state='rejected';$due=0;
+        $shippingWork=in_array($row['state'],['shipping_required','shipping_waiting'],true);
+        $state=$shippingWork?'shipping_rejected':'rejected';$due=0;$resultPayload=null;
         try{
             if(in_array($provider,DirectListingPublication::PROVIDERS,true))
                 return $this->tickDirect($row,$deadline,$now);
@@ -271,7 +299,7 @@ final class MarketplacePublicationQueue
             };
             if(in_array($provider,['idefix','pttavm','pazarama','hepsiburada','koctas'],true))$config['_publicationApproved']=true;
             $payload=json_decode($row['payload'],true,32,JSON_THROW_ON_ERROR);
-            if(in_array($row['state'],['queued','stock_required','match_queued'],true)){
+            if(in_array($row['state'],['queued','stock_required','match_queued','shipping_required'],true)){
                 $actor=(int)$row['actor_id'];
                 $role=$this->db->one('SELECT role FROM users WHERE id=?',[$actor])['role']??null;
                 $limit=$row['state']==='queued'?1800:$this->reviewLimit($provider);
@@ -288,6 +316,10 @@ final class MarketplacePublicationQueue
                     }catch(\DomainException){
                         $state='action_required';
                     }
+                }elseif($row['state']==='shipping_required'&&$gateway instanceof HepsiburadaListingPublication){
+                    $shippingReceipt=$gateway->submitShipping($config,$payload,$deadline);
+                    $state=$shippingReceipt===null?'approved':'shipping_waiting';
+                    if($shippingReceipt!==null)$resultPayload=[...$payload,'shippingReceipt'=>$shippingReceipt];
                 }elseif($row['state']==='stock_required'&&$gateway instanceof IdefixListingPublication){
                     $stockReceipt=$gateway->submitStock($config,$receipt,$payload,$deadline);
                     $state=$stockReceipt===null?'approved':'stock_waiting';
@@ -298,28 +330,37 @@ final class MarketplacePublicationQueue
                 }
                 $due=$state==='approved'?0:$now+60;
             }else{
-                $state=match(true){
+                if($gateway instanceof HepsiburadaListingPublication&&$row['state']!=='shipping_waiting'){
+                    $catalog=$gateway->reviewCatalog($config,$receipt,$barcode,$deadline,$payload);
+                    $state=$catalog['state'];
+                    if(isset($catalog['catalogSku']))$resultPayload=[...$payload,'catalogSku'=>$catalog['catalogSku']];
+                }else $state=match(true){
+                    $gateway instanceof HepsiburadaListingPublication=>$gateway->reviewShipping($config,$payload,$deadline),
                     $gateway instanceof IdefixListingPublication&&$row['state']==='stock_waiting'=>$gateway->reviewStock($config,$receipt,$payload,$deadline),
                     $gateway instanceof TrendyolListingPublication=>$gateway->review($config,$receipt,$barcode,$deadline),
                     default=>$gateway->review($config,$receipt,$barcode,$deadline,$payload),
                 };
                 if($row['state']==='match_waiting'&&in_array($state,['waiting','action_required'],true))$state='match_waiting';
-                if(in_array($state,['waiting','action_required','match_waiting','stock_waiting'],true))$due=$now+180;
-                if($state==='stock_required')$due=$now+10;
+                if(in_array($state,['waiting','action_required','match_waiting','stock_waiting','shipping_waiting'],true))$due=$now+180;
+                if(in_array($state,['stock_required','shipping_required'],true))$due=$now+10;
             }
         }catch(MarketplaceStockFailure $failure){
-            if($failure->uncertain)$state='uncertain';
+            if($failure->uncertain){
+                $state=$shippingWork?'shipping_waiting':'uncertain';
+                $due=$shippingWork?$now+60:0;
+            }
             elseif($reviewing||$failure->retryable){
                 $state=$row['state'];$due=$now+max(60,$failure->retryAfter);
             }
         }catch(\Throwable $failure){
-            if($reviewing)$state='uncertain';
+            if($reviewing){$state=$shippingWork?'shipping_waiting':'uncertain';$due=$shippingWork?$now+180:0;}
             error_log('Omnigo ilan aktarımı: '.get_class($failure));
         }
         if(in_array($state,['waiting','match_waiting','stock_waiting'],true)&&$now-(int)$row['created']>$this->reviewLimit($provider)){$state='uncertain';$due=0;}
+        if($state==='shipping_waiting'&&$now-(int)$row['created']>$this->reviewLimit($provider)){$state='shipping_unknown';$due=0;}
         if($state==='action_required'&&$now-(int)$row['created']>$this->reviewLimit($provider))$due=PHP_INT_MAX;
-        $this->db->run('UPDATE '.self::TABLE.' SET state=?,receipt=?,due=? WHERE company_id=? AND provider=? AND barcode=? AND state=? AND due=?',
-            [$state,$receipt,$due,$company,$provider,$barcode,$row['lease'],$now+90]);
+        $this->db->run('UPDATE '.self::TABLE.' SET state=?,receipt=?,due=?,payload=COALESCE(?,payload) WHERE company_id=? AND provider=? AND barcode=? AND state=? AND due=?',
+            [$state,$receipt,$due,$resultPayload===null?null:json_encode($resultPayload,JSON_THROW_ON_ERROR),$company,$provider,$barcode,$row['lease'],$now+90]);
         return true;
     }
 

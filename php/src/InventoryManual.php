@@ -31,7 +31,8 @@ final class InventoryManual
         if(array_key_exists('publication',$input)){
             if((new UpcomingPayoutStore($this->db))->fiesta()!==$company||$connect)
                 throw new \DomainException('Detaylı ürün oluşturma bu mağaza için geçersiz.');
-            if($fields['brand']===''||$category===''||trim($descriptions[0])==='')
+            $descriptions=array_map(InventoryDescriptionMarkup::clean(...),$descriptions);
+            if($fields['brand']===''||$category===''||trim(strip_tags($descriptions[0]))==='')
                 throw new \InvalidArgumentException('Marka, mağaza kategorisi ve ana açıklama gereklidir.');
             $profile=InventoryPublicationProfile::normalize($input['publication'],(new InventoryChannelTemplates($this->db))->channels($company));
         }
@@ -43,7 +44,7 @@ final class InventoryManual
             if(!$this->db->one('SELECT id FROM companies WHERE id=?'.$this->db->lock(),[$company]))throw new \OutOfBoundsException('Müşteri bulunamadı.');
             if(!$job||!(int)$job['enabled'])throw new \DomainException('Bu müşterinin stok bölümü henüz etkin değil.');
             $old=$this->db->one('SELECT request_hash FROM inventory_manual_products WHERE company_id=? AND product_key=?',[$company,$key]);
-            if($old){if(!hash_equals($old['request_hash'],$hash))throw new \DomainException('İşlem anahtarı farklı bir ürün için kullanılmış.');return ['key'=>$key,'replayed'=>true];}
+            if($old){if(!hash_equals($old['request_hash'],$hash))throw new \DomainException('İşlem anahtarı farklı bir ürün için kullanılmış.');return ['key'=>$key,'replayed'=>true,...($profile?['purchasePriceCents'=>$profile['purchaseCents']]:[])];}
             $identity=InventoryLiveSkuIdentity::load($this->db,$company);
             if($this->db->one('SELECT product_key FROM inventory_products WHERE company_id=? AND product_key=?',[$company,$identity->key($fields['sku'])]))
                 throw new \DomainException('Bu stok kodunda kayıtlı ürün var. Mevcut ürünü kullanın.');
@@ -63,7 +64,7 @@ final class InventoryManual
             }
             (new InventoryImageQueue($this->db))->enqueue($company,$key);
             if($connect)(new InventoryMatching($this->db))->enqueue($company,$key,$providers);
-            return ['key'=>$key,'quantity'=>$amount,'replayed'=>false];
+            return ['key'=>$key,'quantity'=>$amount,'replayed'=>false,...($profile?['purchasePriceCents'=>$profile['purchaseCents']]:[])];
         });
     }
 }

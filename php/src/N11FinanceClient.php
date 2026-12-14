@@ -46,7 +46,7 @@ final class N11FinanceClient
     }
     public static function readSoap(string $url,string $xml,int $deadline):array
     {
-        if(!in_array($url,['https://api.n11.com/ws/settlementService/','https://api.n11.com/ws/shipmentService/'],true))throw new \InvalidArgumentException('n11 SOAP servisi geçersiz.');
+        if(!in_array($url,['https://api.n11.com/ws/settlementService/','https://api.n11.com/ws/shipmentService/','https://api.n11.com/ws/catalogService/'],true))throw new \InvalidArgumentException('n11 SOAP servisi geçersiz.');
         $curl=curl_init($url);$body='';$retry=0;
         curl_setopt_array($curl,[CURLOPT_POST=>true,CURLOPT_POSTFIELDS=>$xml,CURLOPT_HTTPHEADER=>['Content-Type: text/xml; charset=UTF-8','SOAPAction: ""'],CURLOPT_FOLLOWLOCATION=>false,CURLOPT_PROTOCOLS=>CURLPROTO_HTTPS,CURLOPT_SSL_VERIFYPEER=>true,CURLOPT_SSL_VERIFYHOST=>2,CURLOPT_CONNECTTIMEOUT=>8,CURLOPT_TIMEOUT=>max(1,min(20,$deadline-time())),
             CURLOPT_WRITEFUNCTION=>static function($h,$part)use(&$body){if(strlen($body)+strlen($part)>4194304)return 0;$body.=$part;return strlen($part);},

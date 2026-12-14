@@ -4,12 +4,18 @@ namespace Omnigo;
 
 final class InventoryContentRoutes
 {
-    public const ROUTES=['product-content','product-configuration','product-publication','gallery-image','channel-templates','channel-preview','supplier-xml-preview','warehouse-reference','product-source'];
+    public const ROUTES=['product-content','product-configuration','product-publication','gallery-image','channel-templates','channel-preview','supplier-xml-preview','warehouse-reference','product-source','publication-exchange-rate'];
     public function __construct(private Database $db){}
 
     public function handle(string $route,int $company,string $method,array $user):never
     {
         Security::admin($user);
+        if($route==='publication-exchange-rate'&&$method==='GET'){
+            if((new UpcomingPayoutStore($this->db))->fiesta()!==$company)Http::fail(404,'Bu mağazada dövizli ürün formu etkin değil.');
+            $currency=$_GET['currency']??null;
+            if(!is_string($currency)||!preg_match('/^[A-Z]{3}$/D',$currency))throw new \InvalidArgumentException('Para birimini seçin.');
+            Http::json((new InventoryExchangeRate())->read($currency));
+        }
         if($route==='warehouse-reference'&&$method==='GET'){
             $path=dirname(__DIR__).'/storage/warehouse-reference/'.$company.'.json';
             if(!is_file($path))Http::json(['reference'=>null]);
@@ -63,6 +69,11 @@ final class InventoryContentRoutes
                     throw new \InvalidArgumentException('İlan gönderim pazaryeri geçersiz.');
                 if(($_GET['action']??null)==='review-match')Http::json($queue->matchDetails($company,$product,$provider));
                 $action=$_GET['action']??'';
+                if($provider==='n11'&&$action==='catalog-matches'){
+                    (new InventoryVisibility($this->db))->requireVisible($company,$product);
+                    $card=InventoryProductContent::product($this->db,$company,$product);
+                    Http::json(['items'=>$queue->n11CatalogMatches($company,$card['barcode'])]);
+                }
                 if($action==='delivery-options'){
                     (new InventoryVisibility($this->db))->requireVisible($company,$product);
                     Http::json((new InventoryListingDelivery($this->db))->read($company,$provider));

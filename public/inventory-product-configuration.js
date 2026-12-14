@@ -5,7 +5,7 @@ import {offerDefaults} from './listing-card-defaults.js';
 import {categoryControls,bindCategoryFields} from './listing-category-fields.js';
 import {mountMarketplacePublication,publicationFields} from './trendyol-publication.js';
 import {directDraftData,directDraftFields,mountDirectListing} from './direct-listing-publication.js';
-import {listingResult,mountDetailedListingTabs,mountDeliveryChoices} from './detailed-listing.js';
+import {listingResult,mountDetailedListingTabs,mountDeliveryChoices,mountN11CatalogMatch} from './detailed-listing.js';
 import {api} from './api.js';
 import {contentError,loadingState} from './content-state.js';
 import {parseMoneyAmount,displayMoneyAmount} from './money-value.js';
@@ -15,10 +15,12 @@ import {marketplaceLogo} from './marketplace-branding.js';
 const cell=(name,value,aria,attributes='')=>`<input name="${name}" value="${esc(value??'')}" aria-label="${aria}" ${attributes}>`;
 const numeric='type="number" min="0" max="100000000" step="1"';
 function requiredListingFields(details){
+ const selectingCatalog=hasN11Catalog(details);
  const names=new Set();
  for(const label of details.querySelectorAll('label:has(.listing-required-mark)')){
   const field=[...label.querySelectorAll('input,textarea,select')].find(input=>!input.closest('[hidden]'));
-  if(!field)continue;
+  if(!field||(selectingCatalog&&field.closest('[data-listing-features]'))||
+   (field.name==='shippingTemplate'&&details.querySelector('[name="seller.shippingChoice"]')?.value==='İkinci şablon'))continue;
   const value=field.matches('[data-direct-category], [data-category-shortcut]')
    ?details.querySelector('[name=categoryId]').value:field.value;
   if(String(value).trim()!=='')continue;
@@ -27,6 +29,11 @@ function requiredListingFields(details){
  }
  return [...names];
 }
+function hasN11Catalog(details){
+ const value=details.querySelector('[name="seller.catalogId"]')?.value??'';
+ return /^[1-9][0-9]{0,11}$/.test(value);
+}
+
 function variantRow(row,id){
  return `<tr data-variant-row>
   <td>${cell('name-'+id,row.name,'Seçenek bileşimi','maxlength="180" required')}</td>
@@ -277,6 +284,7 @@ export async function mountInventoryProductConfiguration(panel,item,{company,cur
      sellerDays.closest('label').hidden=true;
     }
     mountDeliveryChoices(form,channel.id,{url:channelUrl,signal,alive});
+    if(channel.id==='n11')mountN11CatalogMatch(form,{url:channelUrl,signal,alive});
    }
    let readSkuTimer;
    const readHbSku=async()=>{
@@ -295,7 +303,10 @@ export async function mountInventoryProductConfiguration(panel,item,{company,cur
    }
    const refreshJob=submissionForm?mountMarketplacePublication(details,{company,item,channel,current:alive,signal,version:()=>version,detailed,
     onRefresh(job){
-     if(!detailed||channel.id!=='hepsiburada'||job?.state!=='approved')return;
+     if(!detailed||channel.id!=='hepsiburada')return;
+     const field=details.querySelector('[data-hb-sku]');
+     if(field&&job?.catalogSku){field.value=job.catalogSku;return;}
+     if(job?.state!=='approved')return;
      clearTimeout(readSkuTimer);void readHbSku();
     }
    }):null;
@@ -356,10 +367,10 @@ export async function mountInventoryProductConfiguration(panel,item,{company,cur
     if(busy||!alive())return;
     const error=details.querySelector('[data-editor-error]'),status=details.querySelector('[data-editor-status]');
     const missing=requiredListingFields(details);
-    if(imageField&&!imageField.value.trim())missing.push('Ürün görseli');
+    if(imageField&&!imageField.value.trim()&&!hasN11Catalog(details))missing.push('Ürün görseli');
     const code=form.elements.categoryId.value.trim();
     const grid=form.querySelector('[data-category-fields],[data-direct-fields-grid]');
-    if(channel.id!=='koctas'&&(!code||grid?.dataset.ready!=='true'))missing.unshift('doğrulanmış kategori ve ürün özellikleri');
+    if(channel.id!=='koctas'&&(!code||(!hasN11Catalog(details)&&grid?.dataset.ready!=='true')))missing.unshift('doğrulanmış kategori ve ürün özellikleri');
     if(!form.reportValidity())return;
     if(!await saveDraft()||!alive())return;
     if(profile&&(profile.active!==true||!profile.providers.includes(channel.id))){

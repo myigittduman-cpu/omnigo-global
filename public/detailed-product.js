@@ -1,7 +1,8 @@
+import {bindDetailedPrices} from './detailed-product-prices.js';
 import {bindProductDescriptionEditor} from './product-description-editor.js';
 import {api,upload} from './api.js';
 import {esc} from './ui.js';
-import {parseMoneyAmount,displayMoneyAmount} from './money-value.js';
+import {displayMoneyAmount} from './money-value.js';
 import {detailedChannelPrices,detailedPlatformOptions} from './detailed-product-view.js';
 
 export const detailedDetails={
@@ -19,6 +20,7 @@ export function bindDetailedProduct(form,{endpoint,alive,signal}){
  const platformPreview=form.querySelector('[data-platform-preview]'),platformStatus=form.querySelector('[data-platform-status]');
  const prices=form.querySelector('[data-channel-prices]');
  let images=[],channels=[],loading=false;
+ const pricing=bindDetailedPrices(form,{endpoint,alive,signal,channels:()=>channels});
  const selected=()=>[...new FormData(form).getAll('listingProvider')];
  function showPlatforms(){
   const enabled=new Set(selected());
@@ -104,11 +106,11 @@ export function bindDetailedProduct(form,{endpoint,alive,signal}){
      const field=form.elements.namedItem(key);
      if(field&&!field.value&&value){field.value=value;field.dispatchEvent(new Event('input',{bubbles:true}));}
     }
-    if(data.priceCents!==null&&!form.elements.salePrice.value)form.elements.salePrice.value=displayMoneyAmount(data.priceCents);
+    if(data.priceCents!==null&&form.elements.currency.value==='TRY'&&!form.elements.salePrice.value)form.elements.salePrice.value=displayMoneyAmount(data.priceCents);
     const current=new Set(images.map(image=>image.url));
     for(const url of data.images.filter(url=>!current.has(url)).slice(0,12-images.length))
      images.push({name:'Kaynak görsel',url,id:crypto.randomUUID()});
-    paint();
+    paint();pricing.preview();
     status.textContent='Boş alanlar dolduruldu. Ürün kodunu, kategoriyi, stok adedini ve eksik alanları kontrol edin.';
     apply.remove();
    };
@@ -131,24 +133,19 @@ export function bindDetailedProduct(form,{endpoint,alive,signal}){
    platforms.innerHTML=detailedPlatformOptions(channels);
    prices.innerHTML=detailedChannelPrices(channels);
    platformStatus.textContent=channels.length?'':'Ürün açma bağlantısı olan pazaryeri bulunamadı.';
-   showPlatforms();
+   showPlatforms();pricing.preview();
   },
   invalid(field){
    return field===file&&!images.length;
   },
   publication(){
-   const money=name=>parseMoneyAmount(form.elements.namedItem(name).value,{optional:true});
-   const common=money('salePrice');
-   const providers=selected();
    return {active:form.elements.status.value==='active',productType:form.elements.productType.value,
-    quantity:Number(form.elements.amount.value),vatRate:Number(form.elements.vat.value),purchaseCents:money('purchasePrice'),
-    criticalPriceCents:money('criticalPrice'),providers,
-    prices:Object.fromEntries(channels.map(({id})=>[id,money('price-'+id)??common]))};
+    quantity:Number(form.elements.amount.value),vatRate:Number(form.elements.vat.value),providers:selected(),...pricing.values()};
   },
-  async saveContent(key,profile,requestId){
+  async saveContent(key,purchasePriceCents,requestId){
    const link=suffix=>endpoint(suffix)+(endpoint(suffix).includes('?')?'&':'?')+'productKey='+encodeURIComponent(key);
-   if(profile.purchaseCents!==null)
-    await api(endpoint('/purchase-price'),'POST',{productKey:key,version:0,requestId,amountCents:profile.purchaseCents},{signal});
+   if(purchasePriceCents!=null)
+    await api(endpoint('/purchase-price'),'POST',{productKey:key,version:0,requestId,amountCents:purchasePriceCents},{signal});
    let {version}=await api(link('/product-content'),'GET',undefined,{signal});
    for(const image of images){
     if(image.saved)continue;

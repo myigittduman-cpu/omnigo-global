@@ -2,6 +2,7 @@ import {api,upload} from './api.js';
 import {acceptDialogFieldDefaults} from './dialog-drafts.js';
 import {contentError,loadingState} from './content-state.js';
 import {esc} from './ui.js';
+import {bindProductDescriptionEditor,productDescriptionEditor} from './product-description-editor.js';
 import {downloadStockContent,readStockContentXml} from './stock-content-xml.js';
 
 const maxImages=12;
@@ -14,6 +15,7 @@ export async function mountStockProductContent(panel,item,{company,current,signa
   let data=await api(endpoint,'GET',undefined,{signal});
   if(!current())return;
   let images=[...data.images],busy=false;
+  const detailed=Boolean(data.publication)&&!item.removed;
   panel.addEventListener('stock-content-version',event=>{data.version=Math.max(data.version,event.detail);},{signal});
   panel.innerHTML=`<div class="stock-content-layout">
    <section aria-labelledby="product-gallery-heading"><h4 id="product-gallery-heading">Görseller</h4>
@@ -23,7 +25,7 @@ export async function mountStockProductContent(panel,item,{company,current,signa
    </section>
    <form class="form-grid" data-stock-product-form aria-labelledby="product-description-heading">
     <h4 class="full-width" id="product-description-heading">Ürün açıklamaları</h4>
-    ${labels.map((label,index)=>`<label class="full-width">${label}<textarea name="description${index}" maxlength="8000" rows="${index===0?5:2}" ${item.removed?'readonly':''}>${esc(data.descriptions[index])}</textarea></label>`).join('')}
+    ${detailed?productDescriptionEditor(labels,{values:data.descriptions,required:false}):labels.map((label,index)=>`<label class="full-width">${label}<textarea name="description${index}" maxlength="8000" rows="${index===0?5:2}" ${item.removed?'readonly':''}>${esc(data.descriptions[index])}</textarea></label>`).join('')}
     <textarea name="galleryOrder" hidden>${esc(images.map(image=>image.id).join(','))}</textarea>
     ${item.removed?'':`<div class="stock-cards-sections full-width">
      <label>Ürün XML dosyası<input type="file" data-content-xml accept=".xml,application/xml,text/xml"></label>
@@ -36,6 +38,11 @@ export async function mountStockProductContent(panel,item,{company,current,signa
   const form=panel.querySelector('form'),gallery=panel.querySelector('[data-content-gallery]');
   const error=form.querySelector('.form-error'),result=form.querySelector('[data-content-result]');
   const fields=labels.map((_,i)=>form.elements.namedItem('description'+i));
+  if(detailed)bindProductDescriptionEditor(form);
+  function setDescriptions(descriptions){
+   fields.forEach((field,index)=>{field.value=descriptions[index];});
+   if(detailed)fields[0].dispatchEvent(new Event('input',{bubbles:true}));
+  }
   const order=form.elements.namedItem('galleryOrder'),file=panel.querySelector('[data-gallery-upload]');
   const paint=()=>{
    order.value=images.map(image=>image.id).join(',');
@@ -81,7 +88,7 @@ export async function mountStockProductContent(panel,item,{company,current,signa
    lock(true);error.textContent='';
    try{
     data=await api(endpoint,'PUT',{version:data.version,descriptions,images:images.map(image=>image.id)});
-    if(current()){images=[...data.images];onChanged(data.version);result.textContent='Ürün içeriği kaydedildi.';}
+    if(current()){images=[...data.images];setDescriptions(data.descriptions);onChanged(data.version);result.textContent='Ürün içeriği kaydedildi.';}
     return true;
    }catch(failure){if(current())error.textContent=failure.message;return false;}
    finally{lock(false);paint();}
@@ -95,7 +102,7 @@ export async function mountStockProductContent(panel,item,{company,current,signa
     const descriptions=await readStockContentXml(selected,item.sku);
     if(!current())return;
     if(JSON.stringify(fields.map(field=>field.value))!==before)return;
-    fields.forEach((field,index)=>{field.value=descriptions[index];});
+    setDescriptions(descriptions);
     result.textContent='XML açıklamaları forma alındı. Uygulamak için kaydedin.';
    }catch(failure){if(current())error.textContent=failure.message;}
    finally{xml.value='';}

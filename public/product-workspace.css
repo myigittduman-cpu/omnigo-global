@@ -130,6 +130,10 @@ html body #dialog.manual-product-dialog.management-fullscreen>.dialog-body{overf
 #dialog .detailed-general-layout fieldset{border-radius:8px}
 #dialog .detailed-general-layout .manual-field-grid{grid-template-columns:repeat(auto-fit,minmax(min(100%,170px),1fr))}
 #dialog .detailed-channel-prices .product-field-help{display:none}
+#dialog .detailed-rate-fields{grid-column:1/-1;display:flex;align-items:end;gap:8px;flex-wrap:wrap}
+#dialog .detailed-rate-fields p{flex:1 0 100%;margin:0}
+#dialog [data-price-preview]{grid-column:1/-1;margin:0}
+#dialog [data-price-preview]:empty{display:none}
 #dialog .detailed-listing-footer{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px}
 #dialog .detailed-listing-footer .product-editor-actions{margin-inline-start:auto}
 #dialog .detailed-product-form .product-required-group{border-color:var(--danger,#de8582)}
@@ -148,6 +152,10 @@ html body #dialog.manual-product-dialog.management-fullscreen>.dialog-body{overf
 #dialog .detailed-image-link{display:flex;flex-wrap:wrap;align-items:end;gap:8px}
 #dialog .detailed-description-editor{min-width:0;grid-column:span 2}
 #dialog .detailed-description-toolbar{justify-content:flex-start;margin:10px 0}
+#dialog .detailed-description-settings{display:flex;flex-wrap:wrap;align-items:end;gap:8px;margin-block:8px}
+#dialog .detailed-description-settings label{display:grid;gap:5px}
+#dialog .description-image-reference{display:inline-flex;border:1px solid var(--line);border-radius:5px;padding:4px 8px}
+#dialog [data-description-link-error]:empty{display:none}
 #dialog .detailed-description-editor textarea{width:100%;resize:vertical}
 #dialog .detailed-description-preview{white-space:pre-wrap;overflow-wrap:anywhere;border:1px solid var(--line);padding:10px;border-radius:6px;margin-top:8px}
 #dialog .detailed-gallery-item .product-editor-actions{justify-content:start;margin-top:0}

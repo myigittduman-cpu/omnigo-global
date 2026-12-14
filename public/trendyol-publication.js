@@ -15,6 +15,11 @@ const labels={
  stock_required:'Katalog onaylandı. Stok ve fiyat gönderim sırasına alındı.',
  stock_sending:'Stok ve fiyat gönderiliyor.',
  stock_waiting:'İdefix stok ve fiyat sonucu doğrulanıyor.',
+ shipping_required:'İlan onaylandı. Teslimat bilgileri sırada.',
+ shipping_sending:'Teslimat bilgileri Hepsiburada’ya gönderiliyor.',
+ shipping_waiting:'Teslimat bilgileri Hepsiburada’dan doğrulanıyor.',
+ shipping_rejected:'İlan onaylandı. Hepsiburada teslimat bilgilerini reddetti.',
+ shipping_unknown:'İlan onaylandı. Teslimat güncellemesi doğrulanamadı.',
  uncertain:'Sonuç doğrulanamadı. Aynı barkod tekrar gönderilmeyecek.'
 };
 export function publicationFields(form){
@@ -46,11 +51,12 @@ export function mountMarketplacePublication(details,{company,item,channel,curren
  signal.addEventListener('abort',stop,{once:true});
  function show(job,connected=false){
   status.textContent=labels[job.state]||'İlan durumu okunuyor.';
-  if(job.receipt&&!['catalog-review','catalog-missing'].includes(job.receipt))status.textContent+=' İşlem no: '+job.receipt;
+  if(job.shippingReceipt)status.textContent+=' Kargo işlem no '+job.shippingReceipt;
+  else if(job.receipt&&!['catalog-review','catalog-missing'].includes(job.receipt))status.textContent+=' İşlem no: '+job.receipt;
   button.disabled=!(connected&&((channel.id==='n11'&&job.state==='rejected')||(channel.id==='koctas'&&job.state==='catalog_required')));
   matchButton.hidden=!(reviewable&&job.state==='action_required'&&connected);
   stop();
-  if(['queued','sending','waiting','action_required','match_queued','match_sending','match_waiting','stock_required','stock_sending','stock_waiting'].includes(job.state)){
+  if(['queued','sending','waiting','action_required','match_queued','match_sending','match_waiting','stock_required','stock_sending','stock_waiting','shipping_required','shipping_sending','shipping_waiting'].includes(job.state)){
    stop();
    timer=setTimeout(()=>void refresh(),job.state==='action_required'?60000:12000);
   }

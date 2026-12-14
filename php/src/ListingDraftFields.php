@@ -70,6 +70,7 @@ final class ListingDraftFields
             'sellerSku'=>['label'=>'Mağaza ürün kodu','type'=>'text'],
             'maxUnits'=>['label'=>'En fazla satış adedi','type'=>'number'],
             'secondShippingTemplate'=>['label'=>'İkinci teslimat şablonu','type'=>'text'],
+            'shippingChoice'=>['label'=>'Gönderilecek teslimat şablonu','type'=>'select','options'=>['Birincil şablon','İkinci şablon']],
             'dispatchDays'=>['label'=>'Ürün hazırlama süresi (gün)','type'=>'number'],
             'barcodeAsOem'=>['label'=>'OEM koduna barkod gönder','type'=>'flag'],
             'domestic'=>['label'=>'Yerli üretim','type'=>'flag'],
