@@ -19,7 +19,7 @@ import {openSupportResolution} from './support-resolution-notification.js';
 import {canInterruptWithNotification} from './mobile-notification-policy.js';
 
 const styles=document.createElement('link');styles.rel='stylesheet';styles.href='/notifications.css';document.head.append(styles);
-let binding;
+let binding,boundCenter;
 const bellScope=(state,company)=>state.user?.role==='admin'?'scope=all':'company='+encodeURIComponent(company);
 export async function loadNotifications(state,{more=false,force=false}={}){
  if(!['admin','client'].includes(state.user?.role)||!state.company||state.notificationBusy&&!force)return;
@@ -42,14 +42,18 @@ export function updateNotificationList(root,state){
  const active=document.activeElement,key=['notification','notificationFilter','notificationCategory','notificationAction'].find(key=>active?.dataset?.[key]),value=key?active.dataset[key]:null;
  const controls=root.querySelector('.notification-controls');if(controls){const html=notificationControls(state);if(controls.innerHTML!==html)controls.innerHTML=html;}
  const body=root.querySelector('.notification-body');if(!body)return;
- const markup=notificationList(state.notificationData,state.notificationError,state.notificationFilter,selectedNotificationCategory(state),state.user?.role==='admin');
+ const data=state.notificationBusy&&!state.notificationData?.counts?null:state.notificationData;
+ const markup=notificationList(data,state.notificationError,state.notificationFilter,selectedNotificationCategory(state),state.user?.role==='admin');
  if(body.innerHTML!==markup){const scroll=body.scrollTop;body.innerHTML=markup;body.scrollTop=scroll;}
  if(key){const target=Array.from(root.querySelectorAll('.notification-panel button')).find(button=>button.dataset[key]===value&&!button.disabled)||controls?.querySelector('[aria-pressed="true"]');target?.focus({preventScroll:true});}
 }
 export function bindNotifications(root,state,render){
  bindOrderSoundPreview(root);
- binding?.abort();binding=new AbortController();
- const center=root.querySelector('.notification-center');if(!center)return;
+ const center=root.querySelector('.notification-center');
+ if(center===boundCenter)return;
+ binding?.abort();boundCenter=center;
+ if(!center)return;
+ binding=new AbortController();
  bindOrderAlertControls(center,state);
  const bell=center.querySelector('.notification-bell'),panel=center.querySelector('.notification-panel'),options={signal:binding.signal};
  const header=center.closest('.topbar'),mobileNav=root.querySelector('.mobile-nav');
@@ -89,7 +93,8 @@ export function bindNotifications(root,state,render){
  document.addEventListener('focusin',event=>{if(!center.contains(event.target))close();},options);
  center.addEventListener('keydown',event=>{if(event.target===bell&&event.key==='ArrowDown'){event.preventDefault();if(panel.hidden)bell.click();panel.querySelector('button')?.focus({preventScroll:true});}},options);
  center.addEventListener('click',async event=>{
-  const button=event.target.closest('[data-notification],[data-notification-more],[data-notification-retry],[data-notification-filter],[data-notification-category],[data-notification-action]');if(!button||state.notificationBusy)return;
+  const button=event.target.closest('[data-notification],[data-notification-more],[data-notification-retry],[data-notification-filter],[data-notification-category],[data-notification-action]');
+  if(!button||state.notificationBusy&&!button.dataset.notification)return;
   const token=workspaceToken(state);button.disabled=true;
   try{
    if(button.dataset.notificationFilter||button.dataset.notificationCategory){

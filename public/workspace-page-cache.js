@@ -1,5 +1,5 @@
 import {workspaceToken} from './workspace-context.js';
-const pages=new Map(),updatePositions=new Map();const lifetime=30000,limit=24;
+const pages=new Map(),updatePositions=new Map();const lifetime=90000,limit=24;
 const positionFields=new Set(['query','filter','provider','category','sort','page','pageSize','city','cities','queue','from','to','status','search','month','filters']);
 const positionKey=(state,view)=>JSON.stringify([Number(state.user?.id),state.user?.role,Number(state.company),view==='deliveries'?'delivery':view]);
 const cleanPosition=value=>Object.fromEntries(Object.entries(value||{}).filter(([field,item])=>positionFields.has(field)&&JSON.stringify(item)?.length<8000));

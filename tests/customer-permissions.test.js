@@ -29,6 +29,25 @@ test('Bir bölüme girilmesi yalnız o bölümün sayısını düşürür; diğe
  await acknowledgeCategory({state,category:'marketplaces',current:()=>true,load,send:async(category,through)=>{requests.push({category,through});unread[category]=0;},update:()=>{}});
  assert.equal(requests.length,1);assert.equal(requests[0].category,'marketplaces');assert.deepEqual(unread,{marketplaces:0,stocks:3,users:2});assert.equal(state.notificationData.totalUnread,5);
 });
+test('Bildirim listesi okundu isteğinin tamamlanmasını beklemeden gösterilir',async()=>{
+ const state={};
+ const visible=[];
+ let complete;
+ const marking=new Promise(resolve=>{complete=resolve;});
+ let started;
+ const markingStarted=new Promise(resolve=>{started=resolve;});
+ const visit=acknowledgeCategory({
+  state,category:'stocks',current:()=>true,
+  load:async()=>{state.notificationData={through:{operation:8},counts:{unread:2},items:[{id:8}]};},
+  send:async()=>{started();await marking;},
+  update:()=>visible.push(state.notificationData?.items.map(item=>item.id))
+ });
+ await markingStarted;
+ assert.deepEqual(visible,[undefined,[8]]);
+ complete();
+ await visit;
+ assert.equal(state.notificationBusy,false);
+});
 test('Kutu veri gelirken kapatılırsa okunmuş sayılmaz ve sonraki açılış kilitlenmez',async()=>{
  const state={};let visible=true,sent=0;
  await acknowledgeCategory({state,category:'stocks',current:()=>true,visible:()=>visible,load:async()=>{visible=false;state.notificationData={through:{operation:8},counts:{unread:2}};},send:async()=>sent++,update:()=>{}});

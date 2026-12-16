@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {api,upload,setCsrf,setOperatorToken} from '../public/api.js';
 import {startClientOperator,operatorNameError} from '../public/client-operator.js';
 import {notificationList} from '../public/notification-view.js';
+import {clearPageSnapshots,pageSnapshot} from '../public/workspace-page-cache.js';
 
 test('Ad soyad en az üç harf içerir; boşluk isteğe bağlıdır ve harf olarak sayılmaz',()=>{
  for(const value of ['Ali','AliVeli','Ali Veli','  Ayşe  Öztürk  ','A Bu','Işıl','O’Neil','Jose\u0301'])assert.equal(operatorNameError(value),'',value);
@@ -25,4 +26,21 @@ test('Kişi anahtarı yalnız sunucu yanıtından alınır; JSON ve belge yükle
 test('Yönetici bildiriminde firma, kişi ve yapılan işlem güvenli metin olarak görünür',()=>{
  const items=[{type:'support',id:1,company:'Vizyona',actorName:'Ayşe <Örnek>',operation:'created'},{type:'user',id:2,company:'Vizyona',actorName:'Mehmet Örnek',operation:'reply'},{type:'shipment',id:3,company:'Vizyona',actorName:'Yiğit Duman',operation:'status',rowId:12,provider:'n11',fields:['rowStatus']}];
  const html=notificationList({items});assert.match(html,/Ayşe &lt;Örnek&gt;/);assert.match(html,/Mehmet Örnek/);assert.match(html,/Yiğit Duman/);assert.equal(html.match(/Vizyona/g).length,3);assert.match(html,/durumu değiştirdi/);assert.match(html,/destek talebi oluşturdu/);
+});
+test('Bildirim işlemleri iki rolde sayfa verisini korur; sipariş değişikliği önbelleği temizler',async t=>{
+ t.mock.method(globalThis,'fetch',async()=>Response.json({ok:true}));
+ t.after(clearPageSnapshots);
+ const states=['admin','client'].map((role,index)=>({user:{id:index+1,role},company:1,view:'orders'}));
+ const snapshots=states.map(state=>pageSnapshot(state,'orders',['data']));
+ for(const [index,snapshot] of snapshots.entries())snapshot.save({data:{id:index+1}});
+ for(const endpoint of ['/notifications/read-all?scope=all','/notifications/order/8/read?company=1','/notifications/dismiss-all?company=1','/notifications/undo?company=1']){
+  await api(endpoint,'POST',{}, {confirmed:true});
+  for(const [index,snapshot] of snapshots.entries()){
+   const model={};
+   assert.equal(snapshot.restore(model),true);
+   assert.equal(model.data.id,index+1);
+  }
+ }
+ await api('/shipments/1','PUT',{version:2},{confirmed:true});
+ assert.ok(snapshots.every(snapshot=>!snapshot.available()));
 });

@@ -38,7 +38,8 @@ export function updateRequestMenu(app,value){
  if(!badge)return;
  const count=button.disabled?0:pendingCount(value);
  button.dataset.requestPending=String(Boolean(count));
- badge.textContent=count||'';
+ const label=count?String(count):'';
+ if(badge.textContent!==label)badge.textContent=label;
  badge.setAttribute('aria-label',i18nText`${count} bekleyen talep`);
  badge.toggleAttribute('hidden',!count);
 }

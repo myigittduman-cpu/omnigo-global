@@ -41,5 +41,12 @@ export async function api(path,method='GET',data,{confirmed=false,signal,accessR
    if(await renewMarketplaceAccess(company,current))return api(path,method,data,{confirmed:true,signal,accessRetried:true});
   }
   const error=new Error(i18nT(result.error)||i18nT('İşlem tamamlanamadı.'));error.status=response.status;throw error;
- }await syncNativeSession(path,method,result);if(path==='/login'||path==='/login/mfa/verify'||path==='/logout')void checkPortalMaintenance();applyWorkspaceDesign(result?.workspaceDesign);updateReviewNotice(result);if(method!=='GET'&&!path.startsWith('/shipments/search')&&!path.startsWith('/push/')&&!path.startsWith('/chat/')&&!path.startsWith('/admin/marketplace-access'))clearPageSnapshots();if(saveOwner===csrf&&operatorOwner===operatorToken)reportSaveFeedback(path,method,result,data);return result;
+ }
+ await syncNativeSession(path,method,result);
+ if(path==='/login'||path==='/login/mfa/verify'||path==='/logout')void checkPortalMaintenance();
+ applyWorkspaceDesign(result?.workspaceDesign);updateReviewNotice(result);
+ const notificationStateWrite=method==='POST'&&/^\/notifications\/(?:read-all|dismiss-all|undo|[^/?]+\/\d+\/read)(?:\?|$)/.test(path);
+ if(method!=='GET'&&!notificationStateWrite&&!path.startsWith('/shipments/search')&&!path.startsWith('/push/')&&!path.startsWith('/chat/')&&!path.startsWith('/admin/marketplace-access'))clearPageSnapshots();
+ if(saveOwner===csrf&&operatorOwner===operatorToken)reportSaveFeedback(path,method,result,data);
+ return result;
 }

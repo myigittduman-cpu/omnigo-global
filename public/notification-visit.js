@@ -4,6 +4,7 @@ export async function acknowledgeCategory({state,category,current,visible=()=>tr
  try{
   await load();
   if(!current()||!visible()||state.notificationError||!state.notificationData?.through)return;
+  update();
   const through={...state.notificationData.through};
   if(!state.notificationData.counts?.unread)return;
   await send(category,through);

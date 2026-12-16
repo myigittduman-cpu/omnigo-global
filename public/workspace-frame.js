@@ -1,3 +1,5 @@
+import {cancelInactivePageReads} from './latest-page-read.js';
+
 const frames=new WeakMap();
 export function workspaceFrameKey(state,company,names,language){
  return JSON.stringify([state.user?.id,state.user?.role,state.user?.name,state.user?.operatorName,state.user?.avatarVersion,state.company,state.contextRevision,company?.name,names,language]);
@@ -20,15 +22,16 @@ export function renderWorkspaceFrame(app,markup,key){
  if(typeof markup==='string'){
   template.innerHTML=markup;
   const next=template.content.querySelector('.workspace'),main=next?.querySelector('.main');
-  if(!main){app.replaceChildren(template.content);frames.set(app,key);return false;}
+  if(!main){app.replaceChildren(template.content);cancelInactivePageReads();frames.set(app,key);return false;}
   const full=markup,selected=template.content.querySelector('[data-nav][aria-current="page"]');
   markup={full:()=>full,main:main.outerHTML,crumb:next.querySelector('.crumb')?.innerHTML,
    view:selected?.dataset.nav,polished:next.classList.contains('workspace-polished')};
  }
  const current=app.querySelector('.workspace'),main=current?.querySelector('.main');
- if(!main||frames.get(app)!==key){template.innerHTML=markup.full();app.replaceChildren(template.content);frames.set(app,key);return false;}
+ if(!main||frames.get(app)!==key){template.innerHTML=markup.full();app.replaceChildren(template.content);cancelInactivePageReads();frames.set(app,key);return false;}
  template.innerHTML=markup.main;
  main.replaceWith(template.content);
+ cancelInactivePageReads();
  current.classList.toggle('workspace-polished',markup.polished??markup.view!=='shipments');
  const crumb=current.querySelector('.crumb:not(.workspace-header-reference)');
  if(crumb&&markup.crumb!==undefined){crumb.innerHTML=markup.crumb;crumb.title=crumb.textContent.trim();current.querySelector('.topbar')?.dispatchEvent(new Event('omnigo-heading-changed'));}
