@@ -10,7 +10,7 @@ final class MarketplacePublicationBatch
     public function run(int $company,array $card,int $actor,array $input,bool $submit):array
     {
         $key=$card['product_key'];
-        if((new UpcomingPayoutStore($this->db))->fiesta()!==$company)
+        if(!InventoryWorkflow::enabled($this->db,$company))
             throw new \OutOfBoundsException('Toplu ilan gönderimi bu mağazada etkin değil.');
         (new InventoryVisibility($this->db))->requireVisible($company,$key);
         $requests=$input['channels']??null;
@@ -56,7 +56,7 @@ final class MarketplacePublicationBatch
     public function status(int $company,array $card):array
     {
         $key=$card['product_key'];
-        if((new UpcomingPayoutStore($this->db))->fiesta()!==$company)
+        if(!InventoryWorkflow::enabled($this->db,$company))
             throw new \OutOfBoundsException('Toplu ilan gönderimi bu mağazada etkin değil.');
         (new InventoryVisibility($this->db))->requireVisible($company,$key);
         $rows=[];

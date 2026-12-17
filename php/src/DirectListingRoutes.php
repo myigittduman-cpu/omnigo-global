@@ -9,7 +9,7 @@ final class DirectListingRoutes
 
     public static function connection(Database $db,int $company,string $provider):array
     {
-        if(!in_array($provider,DirectListingPublication::PROVIDERS,true)||(new UpcomingPayoutStore($db))->fiesta()!==$company)
+        if(!in_array($provider,DirectListingPublication::PROVIDERS,true)||!InventoryWorkflow::enabled($db,$company))
             throw new \OutOfBoundsException('Pazaryeri bulunamadı.');
         $connection=(new DirectMarketplaceStore($db))->read($company,$provider);
         $fields=$connection['fields']??[];

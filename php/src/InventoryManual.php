@@ -29,7 +29,7 @@ final class InventoryManual
         $descriptionEntered=implode('',$descriptions)!=='';
         $profile=[];
         if(array_key_exists('publication',$input)){
-            if((new UpcomingPayoutStore($this->db))->fiesta()!==$company||$connect)
+            if(!InventoryWorkflow::enabled($this->db,$company)||$connect)
                 throw new \DomainException('Detaylı ürün oluşturma bu mağaza için geçersiz.');
             $descriptions=array_map(InventoryDescriptionMarkup::clean(...),$descriptions);
             if($fields['brand']===''||$category===''||trim(strip_tags($descriptions[0]))==='')

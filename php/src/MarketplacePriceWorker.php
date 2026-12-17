@@ -6,6 +6,7 @@ namespace Omnigo;
 final class MarketplacePriceWorker
 {
     public const AMAZON_CLOSED='Amazon ilanı satışa kapalı. Fiyat yayında doğrulanamadı.';
+    public const PTT_PRICE_DIFFERENT='PTT AVM işlemi tamamladı ancak yayındaki fiyat gönderilen tutarla eşleşmedi.';
     private const READBACK_RETRY=1800;
     private const READBACK_RETENTION=7*86400;
 
@@ -42,7 +43,10 @@ final class MarketplacePriceWorker
             }
             $config=($this->configuration)($c,$j['provider']);$gateway=$this->gateways?($this->gateways)($j['provider']):MarketplaceStockJob::gateway($j['provider'],$this->db,$c);
             if($config===null)throw new \DomainException('Pazaryeri bağlantısı bulunamadı.');
-            $status=$j['state']==='checking'&&$receipt!==null&&($gateway instanceof PazaramaStockGateway||$gateway instanceof MarketplaceAsyncPriceGateway)?$gateway->priceStatus($config,$receipt,(int)$j['price'],$deadline):'done';
+            $pttReadback=$checking&&$j['provider']==='pttavm'&&$receipt!==null;
+            $checkReceipt=($j['state']==='checking'||$pttReadback)&&$receipt!==null;
+            $status=$checkReceipt&&($gateway instanceof PazaramaStockGateway||$gateway instanceof MarketplaceAsyncPriceGateway)
+                ?$gateway->priceStatus($config,$receipt,(int)$j['price'],$deadline):'done';
             if($status==='failed'){
                 $this->db->run("UPDATE marketplace_price_jobs SET state='failed',attempts=?,message=? WHERE company_id=? AND request_id=? AND listing_key=?",[$attempt,'Pazaryeri fiyat güncellemesini reddetti.',$c,$j['request_id'],$j['listing_key']]);
                 return true;
@@ -72,7 +76,10 @@ final class MarketplacePriceWorker
                 if($j['provider']==='ciceksepeti')$delay=600;
             }else{
                 if(!$waiting)$state='uncertain';
-                if($j['provider']==='amazontr'&&$configured&&!$published){
+                if($pttReadback&&$status==='done'&&$listing!==null&&time()-(int)$j['created']>=self::READBACK_RETRY){
+                    $state='failed';
+                    $msg=self::PTT_PRICE_DIFFERENT;
+                }elseif($j['provider']==='amazontr'&&$configured&&!$published){
                     // Amazon may publish an accepted offer well after the first ten checks.
                     // Continue read-only verification without releasing the next card operation.
                     if($receipt!==null&&time()-(int)$j['created']<3600)$state='checking';

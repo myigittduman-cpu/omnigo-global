@@ -49,7 +49,10 @@ final class PazaramaCatalogPass
         return function(int $nextPage,int $partition,bool $next)use($page):array{
             $current=$this->vault->get($this->company,'pazarama');
             if(($current['revision']??null)!==$this->revision)throw new \DomainException('Pazarama katalog aktarımı sırasında mağaza bağlantısı değişti.');
-            if($partition===0)return $next?[$nextPage,0,true]:[0,1,true];
+            if($partition===0){
+                if($next)return [$nextPage,0,true];
+                return !empty($page['verifiedEmpty'])?[0,0,false]:[0,1,true];
+            }
             $payload=$next&&empty($page['restart'])
                 ?json_encode(['revision'=>$this->revision,'page'=>$nextPage,'cursor'=>$page['cursor']],JSON_THROW_ON_ERROR)
                 :null;

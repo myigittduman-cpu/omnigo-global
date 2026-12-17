@@ -122,6 +122,15 @@ try{
     $previous=$common->pending(2,$card);
     $db->transaction(fn()=>$direct->apply(2,'amazontr',$amazon,[]));
     check($common->pending(2,$card)===$previous,'Amazon fulfilled orders do not affect merchant stock.');
+
+    $db->run("UPDATE companies SET name='TERZİOĞLU SHOP' WHERE id=2");
+    $shopStock=(new InventoryRead($db))->productDetail(2,$card);
+    $shopEditor=$transfers->editor(2,$card);
+    $content=new Omnigo\InventoryProductContent($db,new Omnigo\InventoryImageFile(sys_get_temp_dir()));
+    check($shopStock['settings']['marketplaceStockReadOnly']===true&&$shopEditor['commonStockOnly']&&$shopEditor['broadcastListings'],
+        'Terzioğlu can send common stock and broadcast listing changes while displaying marketplace stock.');
+    check($content->configuration(2,$card)['batchPublicationEnabled']&&!Omnigo\InventoryWorkflow::enabled($db,1),
+        'Terzioğlu uses the detailed publication workflow without enabling it for another store.');
 }finally{
     unlink($key);
 }

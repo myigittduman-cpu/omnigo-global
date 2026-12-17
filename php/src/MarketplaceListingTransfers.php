@@ -49,7 +49,7 @@ final class MarketplaceListingTransfers
                 'closed'=>$offers&&count(array_filter($offers,static fn(array $offer):bool=>$offer['saleActive']===false))===count($offers)];
         }
         $purchase=(new InventoryPurchasePrices($this->db))->forKeys($company,[$card])[$card]??[];
-        return ['broadcastListings'=>(new UpcomingPayoutStore($this->db))->fiesta()===$company,
+        return ['broadcastListings'=>InventoryWorkflow::enabled($this->db,$company),
             'commonStockOnly'=>(new InventoryCommonStock($this->db))->enabled($company),
             'product'=>['key'=>$card,'title'=>$product['title'],'sku'=>$product['sku'],...$purchase],
             'stock'=>['version'=>(int)$product['version'],'quantity'=>$totals['quantity']??($mode==='horoz'?null:$quantity),
@@ -130,7 +130,7 @@ final class MarketplaceListingTransfers
             throw new \InvalidArgumentException('Stok kartını, güncellenecek değerleri ve gönderim onayını kontrol edin.');
         }
         if(($input['broadcastListings']??false)===true){
-            if($changes===null||isset($changes['Shopify'])||(new UpcomingPayoutStore($this->db))->fiesta()!==$company)
+            if($changes===null||isset($changes['Shopify'])||!InventoryWorkflow::enabled($this->db,$company))
                 throw new \InvalidArgumentException('Toplu gönderim mağazasını ve kanallarını kontrol edin.');
             foreach(['quantity','priceCents'] as $field){
                 $values=array_filter(array_column($changes,$field),static fn(?int $v):bool=>$v!==null);

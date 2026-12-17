@@ -227,7 +227,8 @@ final class ConnectionHealth
                     }
                 }
                 $items[]=['companyId'=>$id,'companyName'=>$company['name'],'channel'=>$market['name'],'storeName'=>$market['storeName']??'','active'=>$active,'status'=>$status,'message'=>$message,'lastSuccessAt'=>$last,'coverageFrom'=>in_array($key,['koctas','n11','pazarama','idefix','hepsiburada','pttavm','trendyol'],true)?($s['startDate']??null):null,'nextRunAt'=>($j['state']??null)==='pending'?gmdate(DATE_ATOM,(int)$j['next_run']):null,'queueState'=>$j['state']??null,'attempts'=>(int)($j['attempts']??0),'salesPublished'=>$salesPublished,'reconciliation'=>$reconciliation,
-                    'catalogEmpty'=>$key==='koctas' && ($catalog['state']??null)==='complete' && (int)$catalog['items_done']===0,
+                    'catalogEmpty'=>in_array($key,['koctas','pazarama'],true)
+                        && ($catalog['state']??null)==='complete' && (int)$catalog['items_done']===0,
                     'catalogRead'=>array_intersect_key($catalogJobs[$key]??[],array_flip(['last_success','error','attempts'])),
                     'transfers'=>$transfers,
                     'updateOperations'=>$operations[$key]??[],

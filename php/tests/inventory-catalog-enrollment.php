@@ -111,6 +111,15 @@ try{
     checkCatalogEnrollment($db->all('SELECT * FROM inventory_catalog_jobs WHERE company_id=4000 ORDER BY provider')===$jobs,'Tekrarlanan kuyruk hazırlığı mevcut işleri değiştirmez.');
     InventorySchema::installCatalogCursor($db);
     $pass=new \Omnigo\PazaramaCatalogPass($db,$vault,4000,$vault->get(4000,'pazarama'));
+    $primary=new ReflectionProperty($pass,'enabled');
+    $primary->setValue($pass,true);
+    $empty=InventoryCatalogPage::normalize('pazarama',['success'=>true,'data'=>[],'totalCount'=>0,'hasNextPage'=>false],0);
+    $noTotal=InventoryCatalogPage::normalize('pazarama',['success'=>true,'data'=>[],'hasNextPage'=>false],0);
+    $start=['partition_no'=>0];
+    checkCatalogEnrollment($pass->checkpoint($start,$empty)(1,0,false)===[0,0,false],
+        'Pazarama doğrulanmış boş katalog için ikinci tarama gerekmez.');
+    checkCatalogEnrollment($pass->checkpoint($start,$noTotal)(1,0,false)===[0,1,true],
+        'Toplamı doğrulanamayan boş Pazarama sayfası onaylı ilan taramasına devam eder.');
     $pazaramaJob=['partition_no'=>1];
     $checkpoint=$pass->checkpoint($pazaramaJob,['cursor'=>'next-opaque-page']);
     $readCursor=fn()=>$db->one("SELECT provider_cursor FROM inventory_catalog_jobs WHERE company_id=4000 AND provider='pazarama'")['provider_cursor'];

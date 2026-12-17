@@ -19,7 +19,7 @@ final class InventoryRoutes
                 Security::admin($user);
                 $categories=new InventoryCategories($this->db);
                 if($match[1]==='categories'){
-                    if($method==='GET')Http::json(['items'=>$categories->list($company),'channels'=>($company===1||(new UpcomingPayoutStore($this->db))->fiesta()===$company)?(new InventoryChannelTemplates($this->db))->channels($company):[]]);
+                    if($method==='GET')Http::json(['items'=>$categories->list($company),'channels'=>($company===1||InventoryWorkflow::enabled($this->db,$company))?(new InventoryChannelTemplates($this->db))->channels($company):[]]);
                     if($method==='PUT')Http::json($categories->save($company,Http::body()));
                 }else{
                     if($method==='GET')Http::json(['items'=>$categories->list($company),'assignment'=>$categories->assignment($company,$_GET['productKey']??null)]);
@@ -77,7 +77,7 @@ final class InventoryRoutes
                 $data['channelPricePreview']=$data['capabilities']['editPurchasePrice']
                     && (new InventoryPricePreviewWorkspace($this->db))->enabled($company);
                 $data['sensitiveVisibility']=$flags;
-                $data['newProductWorkflow']=($user['role']??'')==='admin'&&(new UpcomingPayoutStore($this->db))->fiesta()===$company;
+                $data['newProductWorkflow']=($user['role']??'')==='admin'&&InventoryWorkflow::enabled($this->db,$company);
                 $stockPolicy=new MarketplaceStockPolicy($this->db);
                 $data['marketplaceManagement']=($user['role']??'')==='admin'&&$stockPolicy->enabled($company);
                 $targets=$data['marketplaceManagement']&&empty($data['settings']['marketplaceStockReadOnly'])

@@ -11,7 +11,7 @@ final class InventoryContentRoutes
     {
         Security::admin($user);
         if($route==='publication-exchange-rate'&&$method==='GET'){
-            if((new UpcomingPayoutStore($this->db))->fiesta()!==$company)Http::fail(404,'Bu mağazada dövizli ürün formu etkin değil.');
+            if(!InventoryWorkflow::enabled($this->db,$company))Http::fail(404,'Bu mağazada dövizli ürün formu etkin değil.');
             $currency=$_GET['currency']??null;
             if(!is_string($currency)||!preg_match('/^[A-Z]{3}$/D',$currency))throw new \InvalidArgumentException('Para birimini seçin.');
             Http::json((new InventoryExchangeRate())->read($currency));
@@ -36,7 +36,7 @@ final class InventoryContentRoutes
         $key=$_GET['productKey']??null;
         if($route==='product-source'){
             if($method!=='POST')Http::fail(405,'Ürün bağlantısı işlemi desteklenmiyor.');
-            if((new UpcomingPayoutStore($this->db))->fiesta()!==$company)Http::fail(404,'Bu mağazada hızlı ürün ekleme etkin değil.');
+            if(!InventoryWorkflow::enabled($this->db,$company))Http::fail(404,'Bu mağazada hızlı ürün ekleme etkin değil.');
             $input=Http::body(12000,true);
             $source=new InventoryProductSource();
             if(($input['action']??null)==='preview')Http::json($source->read($input['url']??null));

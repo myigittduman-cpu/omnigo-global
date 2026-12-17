@@ -23,10 +23,8 @@ final class InventoryCommonStock
 
     public function enabled(int $company): bool
     {
-        $store=$this->db->one('SELECT * FROM companies WHERE id=?',[$company]);
-        return ($store['name']??null)==='FIESTA ANKASTRE'
-            && IntegrationImportSchema::tableAvailable($this->db,self::TABLE,'revision')
-            && (new UpcomingPayoutStore($this->db))->fiesta()===$company;
+        return InventoryWorkflow::enabled($this->db,$company)
+            && IntegrationImportSchema::tableAvailable($this->db,self::TABLE,'revision');
     }
 
     public function oldestMovement(): int

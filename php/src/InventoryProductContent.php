@@ -64,7 +64,7 @@ final class InventoryProductContent
     {
         $card=self::product($this->db,$company,$key);
         $data=$this->stored($company,$card['product_key']);
-        $batchEnabled=(new UpcomingPayoutStore($this->db))->fiesta()===$company;
+        $batchEnabled=InventoryWorkflow::enabled($this->db,$company);
         return ['version'=>$data['version'],'variants'=>$data['variants']??[],'listingDrafts'=>array_values($data['listingDrafts']??[]),
             'batchPublicationEnabled'=>$batchEnabled,
             ...($batchEnabled?['publicationProduct'=>['origin'=>$data['details']['origin']??'','image'=>$data['images'][0]??null,
@@ -85,10 +85,10 @@ final class InventoryProductContent
             (new InventoryVisibility($this->db))->requireVisible($company,$product);
             $data=$this->stored($company,$product);
             if($data['version']!==$version)throw new \DomainException('Ürün bilgileri değişti. Kartı yeniden açıp tekrar deneyin.');
-            $fiesta=(new UpcomingPayoutStore($this->db))->fiesta()===$company;
+            $publicationEnabled=InventoryWorkflow::enabled($this->db,$company);
             if($section==='variants')$data['variants']=InventoryProductConfiguration::variants($input['variants']??null,$card);
             elseif($section==='publicationSettings'){
-                if(!$fiesta||empty($data['publication']))
+                if(!$publicationEnabled||empty($data['publication']))
                     throw new \DomainException('Bu kartta detaylı ürün ayarı bulunmuyor.');
                 $data['publication']=InventoryPublicationProfile::normalize(
                     [...$data['publication'],...($data['publication']['priceInput']??[]),
@@ -97,7 +97,7 @@ final class InventoryProductContent
                 );
             }else{
                 $batch=$section==='newListingDrafts';
-                if($batch&&!$fiesta)
+                if($batch&&!$publicationEnabled)
                     throw new \OutOfBoundsException('Toplu ilan taslağı bu mağazada etkin değil.');
                 $entries=$batch?($input['drafts']??null):[$input['draft']??null];
                 if(!is_array($entries)||!array_is_list($entries)||!$entries||count($entries)>11)
@@ -110,9 +110,9 @@ final class InventoryProductContent
                         throw new \InvalidArgumentException('Bu pazaryeri toplu taslak hazırlamayı desteklemiyor.');
                     if($batch&&isset($data['listingDrafts'][$provider]))
                         throw new \DomainException('Bu pazaryerinin taslağı zaten var. Mevcut taslağı düzenleyin.');
-                    if($fiesta)$draft['description']=InventoryDescriptionMarkup::clean($draft['description']);
+                    if($publicationEnabled)$draft['description']=InventoryDescriptionMarkup::clean($draft['description']);
                     if($provider==='n11'&&isset($data['publication']['n11Discount']))$draft['n11Discount']=$data['publication']['n11Discount'];
-                    $data['listingDrafts'][$provider]=self::channelDraft($company===1||$fiesta,$draft,$entry,$data['listingDrafts'][$provider]??[]);
+                    $data['listingDrafts'][$provider]=self::channelDraft($company===1||$publicationEnabled,$draft,$entry,$data['listingDrafts'][$provider]??[]);
                 }
             }
             $this->save($company,$product,$version,$data);

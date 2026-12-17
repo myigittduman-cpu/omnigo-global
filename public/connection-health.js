@@ -81,7 +81,7 @@ function healthChart(items,checkedAt,showStockUpdates){
      if(failed)symbol=hint;
      if(item.updateResult==='price_closed')symbol='İlan satışa kapalı';
      if(!Object.keys(item.updateOperations).length && item.catalogEmpty && !item.catalogRead?.error && readAge(item.catalogRead?.last_success,checkedAt)<healthyWindow){
-      symbol='Güncellenecek ilan yok';hint='Son tamamlanan Koçtaş katalog sorgusunda bu mağazaya ait ilan bulunamadı.';
+      symbol='Güncellenecek ilan yok';hint='Son tamamlanan katalog sorgusunda bu mağazaya ait ilan bulunamadı.';
      }
      if(item.writeApprovalPending){symbol='Gönderim onayı bekleniyor';hint=symbol+' · '+hint;}
      const availability={

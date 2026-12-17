@@ -9,14 +9,18 @@ final class InventoryCommonStockDispatch
 
     public function tick(): bool
     {
-        $company=(new UpcomingPayoutStore($this->db))->fiesta();
         $common=new InventoryCommonStock($this->db);
         $transfers=new MarketplaceListingTransfers($this->db,$this->vault);
-        if($company===null||!$common->enabled($company)||!$transfers->installed()
-            ||!MarketplaceStockJob::allowed($this->db,MarketplaceStockPilot::load(),$company))return false;
-        $stock=$this->db->one('SELECT * FROM '.InventoryCommonStock::TABLE.' WHERE company_id=? AND next_run<=? AND observed_after>=?
-            ORDER BY next_run,product_key LIMIT 1',[$company,time(),$common->oldestMovement()]);
+        if(!$transfers->installed()||!IntegrationImportSchema::tableAvailable($this->db,InventoryCommonStock::TABLE,'revision'))return false;
+        $pilot=MarketplaceStockPilot::load();
+        $companies=array_values(array_filter(InventoryWorkflow::companies($this->db),
+            fn(int $company):bool=>MarketplaceStockJob::allowed($this->db,$pilot,$company)));
+        if(!$companies)return false;
+        $ids=implode(',',array_fill(0,count($companies),'?'));
+        $stock=$this->db->one('SELECT * FROM '.InventoryCommonStock::TABLE." WHERE company_id IN ($ids) AND next_run<=? AND observed_after>=?
+            ORDER BY next_run,company_id,product_key LIMIT 1",[...$companies,time(),$common->oldestMovement()]);
         if(!$stock)return false;
+        $company=(int)$stock['company_id'];
         $key=$stock['product_key'];
         $revision=$stock['revision'];
         $settled=$common->completed($company,$stock);

@@ -61,6 +61,10 @@ final class InventoryCatalogPage
             default=>null,
         };
         $result=['items'=>$items,'next'=>$next,'totalPages'=>$totalPages];
+        if($provider==='pazarama'&&!$pazaramaApproved&&$page===0&&$rows===[]
+            &&($response['totalCount']??null)===0&&($response['hasNextPage']??null)===false){
+            $result['verifiedEmpty']=true;
+        }
         if($provider==='pttavm'){
             $accepted=array_filter($items,static fn(array $item):bool=>
                 strtolower($item['title'])!=='deneme'||strtolower($item['sku'])!=='deneme'||strtolower($item['barcode'])!=='deneme');

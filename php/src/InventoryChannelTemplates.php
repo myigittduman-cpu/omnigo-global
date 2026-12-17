@@ -18,7 +18,7 @@ final class InventoryChannelTemplates
         $channels=array_values(array_map(static fn($item)=>['id'=>$item['provider'],'label'=>$item['name']],array_filter(
             (new CustomerMarketplaces($this->db))->listing($company),static fn($item)=>$item['selected']||$item['configured']
         )));
-        if((new UpcomingPayoutStore($this->db))->fiesta()===$company){
+        if(InventoryWorkflow::enabled($this->db,$company)){
             foreach((new DirectMarketplaceConnections($this->db))->listing($company) as $item)
                 if(in_array($item['provider'],DirectListingPublication::PROVIDERS,true)&&$item['selected']&&$item['configured']&&!$item['hidden'])
                     $channels[]=['id'=>$item['provider'],'label'=>$item['name'],'direct'=>true];

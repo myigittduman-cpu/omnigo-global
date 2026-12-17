@@ -133,3 +133,28 @@ if($amazonGateway->posts!==4||$closed['state']!=='failed'||$closed['message']!==
 }
 
 echo "Amazon katalog kapsamı, kayıtlı fiyat geri dönüşü ve yayınlanan fiyat doğrulaması geçti.\n";
+
+$ptt=$f->addListing('pttavm','PTT-32','SKU-PTT-32');
+$db->run("INSERT INTO records(company_id,kind,payload,version,updated) VALUES(2,'integration_pttavm','{}',1,?)",[gmdate('c')]);
+$receipt='ptt-price-receipt';
+$db->run("INSERT INTO marketplace_price_jobs(company_id,request_id,listing_key,product_key,provider,sku,remote_id,price,
+    actor_id,connection_version,state,due,created,attempts,receipt) VALUES(2,?,?,?,'pttavm','SKU-PTT-32','PTT-32',280000,10,1,'uncertain',0,?,10,?)",
+    ['ptt-price-mismatch',$ptt['listingKey'],$ptt['productKey'],time()-1900,$receipt]);
+$pttGateway=new class implements \Omnigo\MarketplaceAsyncPriceGateway {
+    public string $tracking='pending';
+    public function priceStatus(array $configuration,string $receipt,int $price,int $deadline):string{return $this->tracking;}
+    public function read(array $configuration,string $sku,int $deadline):array
+    {
+        return ['merchantSku'=>$sku,'remoteIds'=>['PTT-32'],'salePriceCents'=>279900,'saleActive'=>true];
+    }
+};
+$pttWorker=new MarketplacePriceWorker($db,MarketplaceStockPilot::load(),fn()=>[],fn()=>$pttGateway);
+$pttWorker->tick(time()+30);
+if($q->results(2,'ptt-price-mismatch')[0]['state']!=='uncertain')
+    throw new RuntimeException('Sonucu beklenen PTT fiyat işlemi kesin hataya dönüşmemeli.');
+$pttGateway->tracking='done';
+$db->run("UPDATE marketplace_price_jobs SET due=0 WHERE request_id='ptt-price-mismatch'");
+$pttWorker->tick(time()+30);
+$pttResult=$q->results(2,'ptt-price-mismatch')[0];
+if($pttResult['state']!=='failed'||$pttResult['message']!==MarketplacePriceWorker::PTT_PRICE_DIFFERENT)
+    throw new RuntimeException('Tamamlanan PTT işleminin yayındaki fiyat farkı kaydedilmeli.');
