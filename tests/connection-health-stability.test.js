@@ -25,6 +25,19 @@ test('telefon bekleyen sevkiyat, başarılı aktarımı kırmızı hataya veya b
 
 const orderCell=item=>healthResult({company:{id:1,name:'Örnek mağaza'},checkedAt:'2026-11-22T00:00:00Z',items:[{companyId:1,channel:'n11',storeName:'Örnek',active:true,status:'ready',...item}]}).match(/<tbody>[\s\S]*?<td>([\s\S]*?)<\/td>/)?.[1];
 
+test('Vizyona aktarım özetinde Entegra’nın yönettiği stok ve fiyat sütunu gösterilmez',()=>{
+ const companies=[{id:1,name:'VİZYONA'},{id:4,name:'FIESTA ANKASTRE'},{id:5,name:'TERZİOĞLU SHOP'}];
+ const items=companies.map(company=>({companyId:company.id,channel:'n11',active:true,status:'ready',updatesEnabled:true}));
+ for(const admin of [false,true])for(const company of companies){
+  const table=healthResult({company,items,checkedAt:'2026-12-18T00:00:00Z'},'',{admin}).match(/<table class="health-matrix">[\s\S]*?<\/table>/)?.[0];
+  const expected=company.id!==1;
+  assert.equal(table.includes('Stok ve fiyat güncelleme'),expected);
+  assert.equal(table.includes('data-health-matrix-cell="n11:updates"'),expected);
+  assert.match(table,/n11:catalog/);
+  assert.match(table,/n11:payouts/);
+ }
+});
+
 test('önceden doğrulanan hücre 30 dakikadan önce yeşil kalır ve tam sınırda süren hatayı gösterir',()=>{
  const until=Date.parse('2026-12-13T14:00:00Z')/1000;
  const scopes=['orders','catalog','updates','questions','requests','payouts'];

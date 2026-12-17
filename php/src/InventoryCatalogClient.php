@@ -5,7 +5,7 @@ namespace Omnigo;
 /** Catalog GETs only. Credentials and response bodies never enter error logs. */
 final class InventoryCatalogClient
 {
-    public function __construct(private ?int $company=null){}
+    public function __construct(private ?int $company=null,private bool $idefixSellerInventoryOnly=false){}
     public function page(string $provider, array $config, int $page, int $deadline): array
     {
         if($provider==='trendyol')return (new TrendyolCatalogReadClient())->page($config,$page,(int)($config['_inventoryPartition']??0),$config['_inventoryCursor']??null,$deadline);
@@ -52,6 +52,7 @@ final class InventoryCatalogClient
         if($ok===false||$status<200||$status>=300)throw new SyncFailure($status?:503,$retry);
         try{$data=json_decode($body,true,64,JSON_THROW_ON_ERROR);}catch(\Throwable){throw new SyncFailure(502);}
         if(!is_array($data))throw new SyncFailure(502);
+        unset($data['_omnigoUnverifiedInventory']);
         if($provider==='idefix' && $this->company!==null && !empty($data['products'])){
             $policy=dirname(__DIR__).'/storage/warehouse-reference/'.$this->company.'-idefix-inventory.json';
             if(is_file($policy)){
@@ -63,6 +64,7 @@ final class InventoryCatalogClient
                 $verifiedOnly=($selection['source']??null)==='verified-inventory';
                 $all=$verifiedOnly||($selection['source']??null)==='inventory';
                 $index=$all?$gateway->inventoryIndex($config,$deadline):[];
+                $excluded=[];
                 foreach($data['products'] as &$product){
                     $barcode=(string)($product['barcode']??'');
                     $sku=$product['vendorStockCode']??null;
@@ -72,6 +74,7 @@ final class InventoryCatalogClient
                         $verifiedAlias=is_array($alias)&&$alias['poolSku']===$sku
                             &&$alias['inventorySku']===($stock['sku']??null)&&$alias['model']===($product['productMainId']??null);
                         $matched=$stock!==null&&($stock['sku']===$sku||$verifiedAlias);
+                        if($this->idefixSellerInventoryOnly&&!$verifiedOnly&&!$matched&&$barcode!=='')$excluded[$barcode]=true;
                         if($verifiedOnly){
                             if($matched){
                                 $product['inventoryQuantity']=$stock['quantity'];
@@ -87,6 +90,7 @@ final class InventoryCatalogClient
                     $product['inventoryQuantity']=$gateway->inventoryQuantity($config,$sku,$deadline,$barcode);
                 }
                 unset($product);
+                $data['_omnigoUnverifiedInventory']=$excluded;
             }
         }
         return $data;

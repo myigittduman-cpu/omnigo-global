@@ -43,8 +43,9 @@ function connectionPresentation(item,checkedAt){
  }));
  return {...item,status,message,services};
 }
-function healthChart(items,checkedAt){
+function healthChart(items,checkedAt,showStockUpdates){
  const services = {orders:'Sipariş ve mutabakat',catalog:'Ürün ve katalog',updates:'Stok ve fiyat güncelleme',questions:'Müşteri iletişimi',requests:'İptal ve iade',payouts:'Finans ve hakediş'};
+ if(!showStockUpdates)delete services.updates;
  const rows = items.map(item=>{
   const awaitingApi = /^f[iİı]esta ankastre$/iu.test(item.companyName?.trim()??'')
    && ['PTT AVM','idefix'].includes(item.channel)
@@ -315,7 +316,8 @@ export function healthResult(report,search='',{admin=Boolean(report.commerce),se
  if(!report.company?.id)return i18nHtml('<p class="report-empty">Bağlantıları görmek için müşteri seçin.</p>');
  const q=search.toLocaleLowerCase('tr-TR'),items=report.items.filter(i=>Number(i.companyId)===Number(report.company.id)&&(i.channel+' '+i.storeName).toLocaleLowerCase('tr-TR').includes(q))
   .map(item=>connectionPresentation(item,report.checkedAt));
- const summary=items.length?healthChart(items,report.checkedAt):i18nHtml('<p class="report-empty">Bu sayfada eşleşen bağlantı bulunmuyor.</p>');
+ const showStockUpdates=!/^v[iİı]zyona$/iu.test(report.company.name?.trim()??'');
+ const summary=items.length?healthChart(items,report.checkedAt,showStockUpdates):i18nHtml('<p class="report-empty">Bu sayfada eşleşen bağlantı bulunmuyor.</p>');
  const cards=items.map(i=>i18nHtml`<article class="health-card"><div class="health-card-body">
    <h3 class="health-marketplace-heading">${platform(i.channel)}${marketplaceNotifications(i)}</h3>
    <span class="health-badge ${i.active?esc(i.status):'inactive'}" data-health-order-channel="${esc(i.channel)}" data-health-order-status="${i.active?esc(i.status):'inactive'}">${esc(labels[i.active?i.status:'inactive'])}</span>

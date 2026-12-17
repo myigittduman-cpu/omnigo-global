@@ -54,8 +54,14 @@ final class InventoryCatalogQueue
             if($pazarama&&$partition===1){
                 $page=$pazarama->approvedPage($job,$deadline);
             }else{
-                $raw=(new InventoryCatalogClient($company))->page($provider,$access,(int)$job['page_no'],$deadline);
+                $sellerInventoryOnly=$provider==='idefix'&&(new UpcomingPayoutStore($this->db))->pilot()===$company;
+                $raw=(new InventoryCatalogClient($company,$sellerInventoryOnly))->page($provider,$access,(int)$job['page_no'],$deadline);
                 $page=InventoryCatalogPage::normalize($provider,$raw,(int)$job['page_no'],$partition);
+                if($sellerInventoryOnly&&!empty($raw['_omnigoUnverifiedInventory'])){
+                    // Keep the pool's pagination, but do not claim a stock listing from an unmatched row.
+                    $page['sourceIds']=array_column($page['items'],'id');
+                    $page['items']=array_values(array_filter($page['items'],static fn(array $item):bool=>!isset($raw['_omnigoUnverifiedInventory'][$item['id']])));
+                }
             }
             if($trendyol){if(!$trendyol->commit($company,$job,$page,(string)($access['revision']??'')))return;}
             else $progress->commit($company,$job,$page,$pazarama?->checkpoint($job,$page));

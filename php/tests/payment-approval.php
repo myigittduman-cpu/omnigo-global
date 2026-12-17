@@ -83,4 +83,20 @@ $separate=$repo->save($admin,$periodCompany,'payments',[...$base,'expectedDate'=
 $older=$scope('2026-10-21');
 check($older['summary']['estimatedCents']===25000&&in_array($separate['id'],array_column($older['upcoming']['periodItems'],'id'),true),
     'Aynı günde ayrıca bekleyen farklı bir manuel kayıt varsa onaylı ödeme onu gizlememeli.');
+$historicEstimate=function(string $date)use($db,$periodCompany,$base):int{
+    $payload=Omnigo\Validation::record('payments',[...$base,'channel'=>'n11','expectedDate'=>$date,
+        'expectedCents'=>29000,'source'=>Omnigo\UpcomingManualPayout::SOURCE]);
+    $db->run("INSERT INTO records(company_id,kind,payload,updated) VALUES(?,'payments',?,?)",
+        [$periodCompany,json_encode($payload,JSON_THROW_ON_ERROR),gmdate('c')]);
+    return $db->insertId();
+};
+$sameEstimate=$historicEstimate($planned);
+$separateEstimate=$historicEstimate('2026-10-30');
+$reconciled=$scope('2026-10-21');
+$upcomingIds=array_column($reconciled['upcoming']['periodItems'],'id');
+check(in_array('n11:'.$planned,$upcomingIds,true)&&!in_array($sameEstimate,$upcomingIds,true)
+    &&in_array($separateEstimate,$upcomingIds,true),
+    'Yalnız aynı kanaldaki aynı gün ve tutarın eski manuel tahmini ikinci kez gösterilmez.');
+check(in_array($sameEstimate,array_column($repo->records($periodCompany,'payments',$admin),'id'),true),
+    'Canlı tahminle aynı tutar gösterimden düşse de manuel kayıt korunur.');
 echo "Ödeme onayı: yetki, müşteri, sürüm, tek kayıt, korunan tutar ve ayrışmış toplamlar ve düzenleme ve silme sürüm koruması geçti.\n";

@@ -39,10 +39,17 @@ final class PaymentCalendar
                     static fn(array $item):bool=>PaymentApproval::isApproved($item)||(($item['source']??null)==='manual'
                         ? isset($pendingIds[$item['id']]) : !isset($settled[$item['channel']][$item['date']]))));
             }
-            $published=[];
-            foreach($forecast['periodItems'] as $item)if(($item['source']??null)==='manual')$published[(string)$item['id']]=true;
+            $published=[];$officialAmounts=[];
+            foreach($forecast['periodItems'] as $item){
+                if(($item['source']??null)==='manual')$published[(string)$item['id']]=true;
+                if(($item['source']??null)==='marketplace'&&$item['verification']==='confirmed'&&empty($item['adjusted']))
+                    $officialAmounts[$item['channel']][$item['date']][$item['amountCents']]=true;
+            }
             $historic = array_filter($payments,static fn(array $p):bool=>$p['status']==='pending'
                 &&$p['expectedDate']<$forecast['today']&&!isset($published[(string)$p['id']]));
+            $historic=array_filter($historic,static fn(array $p):bool=>($p['source']??null)!==UpcomingManualPayout::SOURCE
+                ||($p['verification']??null)==='confirmed'
+                ||!isset($officialAmounts[$p['channel']][$p['expectedDate']][$p['expectedCents']]));
             $historicalItems=UpcomingPayments::snapshot($historic,$allowed,'0001-01-01')['items'];
             array_push($forecast['periodItems'],...$historicalItems);
             if($admin&&$historicalItems){
