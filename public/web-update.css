@@ -5,10 +5,10 @@ html body dialog.mandatory-update-dialog[data-desktop-update]{--transition-top:v
 html:has(dialog.mandatory-update-dialog[open]){overflow:hidden;scrollbar-gutter:auto}
 html[data-omnigo-web-updating=true] #app{visibility:hidden}
 .web-update-indicator{
- display:grid;place-items:center;grid-template-rows:2px 46px;gap:22px;width:100%;margin-top:22px;
+ display:grid;place-items:center;grid-template-rows:4px 42px;gap:16px;inline-size:100%;margin-top:17px;
 }
 .web-update-indicator::before{
- content:'';grid-area:1/1;position:relative;width:min(275px,75%);height:2px;overflow:hidden;border-radius:2px;
+ content:'';grid-area:1/1;position:relative;width:min(292px,86%);height:4px;overflow:hidden;border-radius:8px;
  background:#c9af7b59;
 }
 .web-update-indicator:not(:has(.web-update-progress:not([hidden])))::before{
@@ -16,12 +16,12 @@ html[data-omnigo-web-updating=true] #app{visibility:hidden}
  animation:omnigo-update-accent 2.8s ease-in-out infinite alternate;
 }
 .web-update-indicator>.btn{
- grid-area:2/1;min-width:174px;min-height:46px;border:1px solid #d9c390;border-radius:9px;
- background:#e1cb96;color:#192334;font:650 15px/1.4 'Segoe UI',Arial,sans-serif;
+ grid-area:2/1;min-width:174px;min-height:46px;border:1px solid #d9c390;border-radius:8px;
+ background:#d7b873;color:#101b29;font:650 15px/1.4 'Segoe UI',Arial,sans-serif;
 }
 .web-update-indicator>.btn:hover{background:#f0ddb0;color:#192334}
 .web-update-indicator>.btn:focus-visible{outline:2px solid #fff0c6;outline-offset:4px}
-.web-update-progress{grid-area:1/1;z-index:1;width:min(275px,75%);height:2px;overflow:hidden;border-radius:2px}
+.web-update-progress{grid-area:1/1;z-index:1;width:min(292px,86%);height:4px;overflow:hidden;border-radius:8px}
 .web-update-progress>span{display:block;width:28%;height:100%;background:linear-gradient(90deg,#a99465,#e7d29b);border-radius:inherit}
 .web-update-progress.is-loading>span{animation:omnigo-update-loading 1500ms ease-in-out infinite}
 .web-update-check{grid-area:2/1;width:27px;height:27px;fill:none;stroke:#e7d29b;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}

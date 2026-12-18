@@ -16,7 +16,7 @@ html:not(.visible) body .transition-ambient{visibility:hidden}
 .omnigo-welcome .omnigo-welcome-logo{position:relative;width:252px;flex-shrink:0}
 .entry-logo-globe{position:absolute;inset:0;width:100%;height:auto;pointer-events:none}
 @media(prefers-reduced-motion:reduce),(forced-colors:active){.entry-logo-globe{display:none}}
-.omnigo-welcome img{display:block;width:100%;height:auto}
+.omnigo-welcome img{display:block;width:100%;height:auto;-webkit-user-drag:none;-webkit-touch-callout:none}
 .omnigo-welcome h2{margin:16px 0 0;font-size:24px}
 .omnigo-welcome .omnigo-welcome-slogan{margin:10px 0 0;color:#b6c1d1;font-size:13px}
 .omnigo-welcome .omnigo-welcome-card{transition:opacity 140ms ease}
@@ -44,7 +44,7 @@ html:not(.visible) body .transition-ambient{visibility:hidden}
 <div id="omnigoWelcome" class="omnigo-welcome" role="status">
   <section class="omnigo-welcome-card">
     <div class="omnigo-welcome-logo">
-      <img src="welcome-logo.png" alt="Omnigo Global · E-Ticaret Danışmanlığı" width="1672" height="941" fetchpriority="high">
+      <img src="welcome-logo.png" alt="Omnigo Global · E-Ticaret Danışmanlığı" width="1672" height="941" fetchpriority="high" draggable="false">
     </div>
     <h2 id="welcomeTitle" translate="no"></h2>
     <p class="omnigo-welcome-slogan" data-welcome-status>Çalışma alanınız hazırlanıyor…</p>
@@ -56,6 +56,7 @@ html:not(.visible) body .transition-ambient{visibility:hidden}
 </div>
 <script>
 const welcome = document.getElementById('omnigoWelcome');
+for (const type of ['dragstart','copy','contextmenu']) welcome.addEventListener(type,event=>event.preventDefault());
 const title = window.OMNIGO_WELCOME_ROLE || 'İş Ortağım';
 const duration = window.OMNIGO_WELCOME_DURATION_MS || 5000;
 document.getElementById('welcomeTitle').textContent = title;

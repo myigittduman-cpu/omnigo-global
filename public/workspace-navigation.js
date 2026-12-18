@@ -1,7 +1,7 @@
 import {t as i18nT,text as i18nText,html as i18nHtml,currentLocale} from './i18n.js';
 import {menuDescriptions} from './menu-descriptions.js';
 import {esc,icon} from './ui.js';
-import {customerPageNames} from './customer-modules.js';
+import {customerPageNames,workspaceMenuHidden} from './customer-modules.js';
 import {mountWorkspaceSiteLink} from './workspace-site-link.js';
 import {fixedAdminWorkspaceGroups} from './workspace-focus-model.js';
 import {adminWorkspaceMenuAvailable} from './admin-hidden-menus.js';
@@ -63,7 +63,7 @@ export function workspaceNavigation(names,state,hasCompany=false){
   return i18nHtml`<button type="button" data-nav="${id}" data-menu-row="${slot.row}" data-menu-row-span="${slot.rowSpan}" data-menu-column="${slot.column}" data-menu-span="${slot.span}" ${centered?'data-menu-centered':''} class="workspace-menu-link${active?' active':''}" ${active?'aria-current="page"':''} ${disabled?'disabled':''} ${count?'data-request-pending="true"':''}><span class="workspace-menu-icon">${icon(pageIcon)}</span><span class="menu-copy">${admin?fixedCaption(label):workspaceMenuLabelMarkup(state,id,label)}<small>${esc(i18nT(menuDescriptions[id]||''))}</small></span>${badge}</button>`;
  };
  const groups=(admin?fixedAdminWorkspaceGroups:customerWorkspaceGroups).map(group=>{
-  const groupEntries=group.pages.filter(id=>admin||Object.hasOwn(visiblePages,id));
+  const groupEntries=group.pages.filter(id=>admin?!workspaceMenuHidden(state,id):Object.hasOwn(visiblePages,id));
   if(!groupEntries.length)return '';
   const layout=workspaceMenuLayout(groupEntries.length);
   const financeTrio=group.id==='finance'&&groupEntries.join(',')==='financeProfitability,analytics,payments';

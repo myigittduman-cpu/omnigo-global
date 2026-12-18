@@ -4,6 +4,8 @@
 .omnigo-welcome{position:fixed;inset:var(--desktop-bar-height,0px) 0 0;z-index:9000;display:grid;place-items:center;box-sizing:border-box;padding:20px;isolation:isolate;background:#192334;color:#edf1f8;font-family:'Segoe UI',Arial,sans-serif}
 html.omnigo-welcome-open,html.omnigo-welcome-open body{overflow:hidden}
 .omnigo-welcome *{box-sizing:border-box}
+#omnigoWelcome,.transition-logo{user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+#omnigoWelcome img,.transition-logo img{-webkit-user-drag:none}
 .omnigo-welcome>.transition-ambient{z-index:-1}
 #omnigoWelcome .omnigo-welcome-card{background:transparent;border:0;box-shadow:none}
 .omnigo-welcome .omnigo-welcome-frame{display:none}

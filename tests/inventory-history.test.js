@@ -7,13 +7,13 @@ test('Kullanıcı, Türkiye tarihi, satış adedi ve önceki/sonraki stok açık
  assert.match(html,/30\.10\.2026/);assert.match(html,/00:30/);assert.match(html,/Mağaza satışı/);
  assert.match(html,/Kullanıcı &lt;A&gt;/);assert.doesNotMatch(html,/<A>|<x>/);
  assert.match(html,/<td>12<\/td><td><strong>-3<\/strong><\/td><td>9<\/td>/);
- assert.match(html,/data-history-prev disabled/);assert.doesNotMatch(html,/data-history-next disabled/);
+ assert.match(html,/data-history-page="-1" disabled/);assert.doesNotMatch(html,/data-history-page="1" disabled/);
 });
 
 test('Ürün hareketi ürün sütununu tekrarlamaz ve ilk sayım bilinmeyen önceki stok gösterir',()=>{
  const html=inventoryHistoryView({items:[{kind:'initialize',created:'2026-10-30T10:00:00Z',actor_name:'Ayşe',quantity_before:null,delta:10,quantity_after:10}],nextCursor:null},{product:true,page:1});
  assert.doesNotMatch(html,/Ürün \/ stok kodu/);assert.match(html,/<td>—<\/td><td><strong>\+10/);
- assert.match(html,/data-history-next disabled/);assert.doesNotMatch(html,/data-history-prev disabled/);
+ assert.match(html,/data-history-page="2" disabled/);assert.doesNotMatch(html,/data-history-page="0" disabled/);
  assert.match(inventoryHistoryView({items:[]}),/Bu tarih aralığında stok hareketi yok/);
 });
 test('Pazaryeri talebi bekleme/başarı/hata durumlarını ve aynı adedi gösterir; hata metni güvenle yazılır',()=>{

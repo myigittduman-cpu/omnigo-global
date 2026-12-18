@@ -28,9 +28,9 @@ test('Yenileme: açık form korunur, hatada bekleme artar, sürüm uyarısı kul
   await watchWebVersion();assert.equal(notice.open,false);
   dialog=true;version='1.0.1';await intervals.get(60000)();assert.equal(notice.open,false,'Açık taslak güncelleme penceresiyle kesilmez');
   dialog=false;await intervals.get(60000)();assert.equal(notice.open,true);assert.equal(reloadCount,0);
-  const ambient=notice.ambient;assert.equal(ambient.children[0].children.length,128);
+  assert.equal(notice.ambient,undefined,'Güncelleme ekranı hareketli arka plan metni oluşturmamalı');
   dialog=true;await button.onclick();assert.equal(reloadCount,0,'Onay anında açılan işlem de korunur');
-  assert.equal(notice.ambient,ambient);assert.equal(notice.dataset.phase,'error');assert.match(message.textContent,/Açık işleminizi/);
+  assert.equal(notice.dataset.phase,'error');assert.match(message.textContent,/Açık işleminizi/);
   dialog=false;await button.onclick();assert.equal(reloadCount,1);
   assert.equal(mocks.document.documentElement.dataset.omnigoWebUpdating,'true');
   assert.equal(JSON.parse(storage.get('omnigo.web-update.v1')).version,'1.0.1');

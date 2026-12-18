@@ -3,6 +3,14 @@ document.documentElement.dataset.theme||='classic-navy';
 (()=>{
  const welcome=document.getElementById('omnigoWelcome'),app=document.getElementById('app');
  if(!app)return;
+ const launchSurface=node=>node?.closest?.('#omnigoWelcome,.transition-logo');
+ const preventBrandAction=event=>{if(launchSurface(event.target))event.preventDefault();};
+ document.addEventListener('dragstart',preventBrandAction);
+ document.addEventListener('contextmenu',preventBrandAction);
+ document.addEventListener('copy',event=>{
+  const anchor=document.getSelection()?.anchorNode;
+  if(launchSurface(anchor?.nodeType===1?anchor:anchor?.parentElement))event.preventDefault();
+ });
  void Promise.all([import('./entry-logo-motion.js'),import('./workspace-mobile-menu.js')])
   .then(([{bindEntryLogoMotion},{mobileMenuQuery}])=>bindEntryLogoMotion(app,{mobileQuery:mobileMenuQuery})).catch(()=>{});
  if(!welcome)return;

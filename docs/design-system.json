@@ -26,9 +26,9 @@
     "keyboardFocus": "İçeriye hizalı görünür odak çerçevesi korunur."
   },
   "paymentPeriodPaging": {
-    "days": 15,
-    "firstPage": "Güncel dönem; son günün bitişinden sonraki gün yeni 15 günlük dönem açılır.",
-    "archive": "Tamamlanan dönemler ikinci sayfadan başlayarak yeniden eskiye sıralanır; ödeme kaydı olmayan aradaki 15 günlük dönemler atlanmaz.",
+    "windows": [[1, 9], [10, 19], [20, "month-end"]],
+    "firstPage": "Güncel dönem ilk sayfada açılır.",
+    "archive": "Tamamlanan dönemler yeniden eskiye sıralanır. Ödeme kaydı olmayan dönemler de gösterilir.",
     "height": "Her dönem kendi içeriği kadar yüksektir; önceki dönemin boş yüksekliği korunmaz."
   },
   "desktop": {
@@ -90,10 +90,10 @@
       "saveUnsavedChangesBeforeLeaving": true,
       "selectorDestination": "current-page",
       "selectorPlacement": "Windows üst çubuğunda saat ve profilin solundaki boşluk; tarayıcıda üst menü alanı. Dar ekranda mevcut mağaza seçimi korunur.",
-      "cover": "Opaque full application navy background with the real Omnigo logo and target customer name",
+      "cover": "The full-screen navy surface carries the original Omnigo logo and target customer name in an unframed layout",
       "minimumDurationMs": 4000,
       "readyBeforeReveal": true,
-      "motion": "Slow ambient movement and two-second logo sheen; disabled with reduced motion",
+      "motion": "The existing globe rotates inside the fixed logo; the full-screen surface fades in over 140 ms. Reduced motion uses the static brand asset.",
       "notificationDeepLinks": "Keep their explicit target page"
     },
     "preserveHeaderNodes": true,

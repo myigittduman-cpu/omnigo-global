@@ -1,8 +1,5 @@
-import {addTransitionAmbient} from './transition-ambient.js';
-export function webUpdateMarkup(admin=false){return `<dialog id="webUpdateDialog" class="mandatory-update-dialog${admin?' omnigo-welcome-admin':''}" aria-labelledby="webUpdateTitle" aria-describedby="webUpdateMessage"><section class="web-update-card omnigo-welcome-card">
- <div class="omnigo-welcome-glow" aria-hidden="true"></div>
- <svg class="omnigo-welcome-frame" viewBox="0 0 380 380" aria-hidden="true"><rect x="1" y="1" width="378" height="378" rx="19" pathLength="100"/></svg>
- <div class="omnigo-welcome-logo"><img src="assets/omnigo-logo.png" alt="Omnigo Global · E-Ticaret Danışmanlığı" width="1672" height="941" loading="lazy"><span aria-hidden="true"></span></div>
+export function webUpdateMarkup(admin=false){return `<dialog id="webUpdateDialog" class="mandatory-update-dialog${admin?' omnigo-welcome-admin':''}" aria-labelledby="webUpdateTitle" aria-describedby="webUpdateMessage"><section class="transition-panel web-update-card">
+ <div class="transition-logo"><img src="/assets/omnigo-logo.png" alt="Omnigo Global · E-Ticaret Danışmanlığı" width="1672" height="941" decoding="async" draggable="false"></div>
  <h2 id="webUpdateTitle">Yeni güncelleme hazır</h2>
  <p id="webUpdateMessage" class="omnigo-welcome-slogan" role="status" aria-live="polite">Devam etmek için uygulamanızı güncelleyin.</p>
  <div class="web-update-indicator">
@@ -21,7 +18,7 @@ export function updateView(){
  if(!dialog.dataset.bound){dialog.dataset.bound='true';dialog.addEventListener('cancel',event=>event.preventDefault());}
  if(window.__OMNIGO_DESKTOP__)dialog.dataset.desktopUpdate='true';
  const title=dialog.querySelector('h2'),message=dialog.querySelector('[role=status]'),button=dialog.querySelector('button'),progress=dialog.querySelector('[role=progressbar]'),fill=progress.firstElementChild,check=dialog.querySelector('.web-update-check');
- const open=()=>{addTransitionAmbient(dialog);if(!dialog.open)dialog.showModal();};
+ const open=()=>{if(!dialog.open)dialog.showModal();};
  return {dialog,button,open,
   waiting(){dialog.dataset.phase='waiting';open();title.textContent='Yeni güncelleme hazır';message.textContent='Devam etmek için uygulamanızı güncelleyin.';button.hidden=false;button.disabled=false;button.textContent='Şimdi güncelle →';progress.hidden=true;check.hidden=true;},
   loading(){

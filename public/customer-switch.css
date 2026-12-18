@@ -4,13 +4,13 @@
 .customer-switch-confirm::backdrop{background:#07101dd9;backdrop-filter:blur(7px)}
 .customer-switch-confirm h2{margin:0 0 16px;font-size:21px;line-height:1.4}.customer-switch-confirm p{margin:0 0 24px;line-height:1.7;overflow-wrap:anywhere}.customer-switch-confirm .dialog-actions{display:flex;justify-content:flex-end;flex-wrap:wrap;gap:12px}
 html body dialog.customer-switch-screen[open]{animation:customer-switch-reveal 140ms ease-out both}
-.customer-switch-progress{margin-top:27px;margin-bottom:68px}
+.customer-switch-progress{margin-top:26px}
 .customer-switch-progress>span{transform:scaleX(0);transform-origin:left}
 .is-progressing .customer-switch-progress>span{animation:customer-switch-fill var(--customer-switch-duration,4000ms) linear forwards}
 .is-complete .customer-switch-progress>span{animation:none;transform:scaleX(1)}
 @keyframes customer-switch-fill{to{transform:scaleX(.97)}}
 @keyframes customer-switch-reveal{from{opacity:0}to{opacity:1}}
-@media(max-height:500px){.customer-switch-progress{margin-top:14px;margin-bottom:28px}}
+@media(max-height:500px){.customer-switch-progress{margin-top:15px}}
 @media(prefers-reduced-motion:reduce){
  html body dialog.customer-switch-screen[open],.is-progressing .customer-switch-progress>span{animation:none!important}
  .is-progressing .customer-switch-progress>span{transform:scaleX(.5)}

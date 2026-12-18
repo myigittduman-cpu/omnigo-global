@@ -1,6 +1,6 @@
 import {motionReduced} from './motion.js';
 
-const logoSelector = '.login-visual > img, #omnigoWelcome .omnigo-welcome-logo > img';
+const logoSelector = '.login-visual > img, #omnigoWelcome .omnigo-welcome-logo > img, .transition-logo > img';
 
 const mobileLogoSelector = '.topbar .mobile-brand > img, .topbar .entry-logo-frame > img';
 const companyEntrySelector = '.entry-symbol-mark > img';

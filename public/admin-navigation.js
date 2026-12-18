@@ -1,11 +1,12 @@
 import {t as i18nT,text as i18nText,html as i18nHtml} from './i18n.js';
 import {esc,icon} from './ui.js';
 import {orderedNavigation} from './navigation-order.js';
+import {workspaceMenuHidden} from './customer-modules.js';
 
 const primaryPages=['overview','customers','channels','orders','deliveries','shipments'];
 
 export function adminNavigation(names,state){
- const entries=Object.entries(orderedNavigation(names,state.user)).filter(([id])=>id!=='inbox');
+ const entries=Object.entries(orderedNavigation(names,state.user)).filter(([id])=>id!=='inbox'&&!workspaceMenuHidden(state,id));
  const button=([id,name])=>i18nHtml`<button type="button" data-nav="${id}" class="${state.view===id?'active':''}" ${state.view===id?'aria-current="page"':''}>${icon(id)}<span>${esc(name)}</span></button>`;
  const primary=entries.filter(([id])=>primaryPages.includes(id));
  const secondary=entries.filter(([id])=>!primaryPages.includes(id));

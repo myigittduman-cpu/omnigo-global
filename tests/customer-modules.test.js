@@ -3,6 +3,27 @@ import assert from 'node:assert/strict';
 import {customerPageNames,customerModuleEnabled,customerModuleChoices} from '../public/customer-modules.js';
 import {portalNavigation} from '../public/portal-navigation.js';
 import {workspaceNavigation} from '../public/workspace-navigation.js';
+test('Fiesta lojistik menüleri gizlenirken mağaza izinleri ve diğer mağazalar korunur',()=>{
+ const names={orders:'Siparişler',shipments:'Kargo Fişleri',deliveries:'Teslimatlar',cityProducts:'Şehir Dışı Ürünler'};
+ const active={id:4,name:'FIESTA ANKASTRE'}, other={id:5,name:'TERZİOĞLU SHOP'};
+ const snapshot={modules:{deliveries:true,shipments:true},workspaceAccess:{
+  pages:{orders:'shown',deliveries:'shown',cityProducts:'shown',shipments:'shown'},
+  grants:{orders:{view:true},deliveries:{view:true},cityProducts:{view:true},shipments:{view:true}},
+ }};
+ for(const role of ['admin','client']){
+  const user={id:1,role},state={user,company:active.id,data:{...snapshot,company:active},companies:[active,other]};
+  for(const render of [portalNavigation,workspaceNavigation]){
+   const fiesta=render(names,state),otherStore=render(names,{...state,company:other.id});
+   assert.doesNotMatch(fiesta,/data-nav="(?:deliveries|cityProducts)"/);
+   assert.match(fiesta,/data-nav="shipments"/);
+   assert.match(otherStore,/data-nav="deliveries"/);
+   assert.match(otherStore,/data-nav="cityProducts"/);
+  }
+  assert.equal(customerModuleEnabled(state,'deliveries'),true);
+  assert.equal(customerModuleEnabled(state,'cityProducts'),true);
+ }
+});
+
 test('Yeni müşteri bölümleri bağımsızdır; diğer menüler ve mevcut müşteriler korunur',()=>{
  const names={channels:'Pazaryerlerim',orders:'Siparişler',shipments:'Şehir Dışı Sevkiyat',deliveries:'Teslimat Evrakları'};
  assert.deepEqual(customerPageNames(names,{user:{role:'admin'}}),{...names,channels:'Genel bakış'});
