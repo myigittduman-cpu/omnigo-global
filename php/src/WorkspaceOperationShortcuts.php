@@ -2,7 +2,7 @@
 declare(strict_types=1);
 namespace Omnigo;
 
-/** Personal external links. The preference contains mailbox addresses, never credentials. */
+/** External links granted to a user or to members of a company. */
 final class WorkspaceOperationShortcuts
 {
     private const SELLER_PANELS=[
@@ -23,12 +23,21 @@ final class WorkspaceOperationShortcuts
         return 'workspace_operation_shortcuts:'.$user;
     }
 
+    public static function companyPreferenceKey(int $company): string
+    {
+        return 'workspace_operation_shortcuts_company:'.$company;
+    }
+
     public static function read(Database $db,array $user,int $company,array $channels): ?array
     {
         $actor=(int)($user['id']??0);
-        if(($user['role']??null)!=='admin'||$actor<1)return null;
+        $role=$user['role']??null;
+        if($actor<1||$company<1)return null;
+        if($role==='admin')$key=self::preferenceKey($actor);
+        elseif($role==='client'&&(int)($user['company_id']??0)===$company)$key=self::companyPreferenceKey($company);
+        else return null;
         try{
-            $row=$db->one('SELECT preference_value FROM application_preferences WHERE preference_key=?',[self::preferenceKey($actor)]);
+            $row=$db->one('SELECT preference_value FROM application_preferences WHERE preference_key=?',[$key]);
             if(!$row)return null;
             $preference=json_decode($row['preference_value'],true,8,JSON_THROW_ON_ERROR);
             if(!is_array($preference))return null;

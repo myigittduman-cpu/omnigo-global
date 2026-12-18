@@ -33,7 +33,8 @@ test('Kişisel Operasyon menülerinde posta ve bağlı satıcı paneli seçimler
  assert.match(operations,/data-workspace-shortcut-toggle aria-expanded="false" aria-controls="workspace-shortcuts-marketplaces"/);
  assert.match(markup,/href="https:\/\/www1\.mailmatik\.com\/Mondo\/lang\/sys\/login\.aspx"[^>]*data-shortcut-mailbox="muhasebe@example.test"/);
  assert.match(markup,/href="https:\/\/so\.n11\.com\/selleroffice\/" target="_blank" rel="noopener noreferrer"/);
- assert.doesNotMatch(workspaceNavigation(names,{user:{role:'client'},view:'inventory',data}),/data-workspace-shortcut-toggle/);
+ assert.match(workspaceNavigation(names,{user:{role:'client'},view:'inventory',data}),/aria-controls="workspace-shortcuts-mailboxes"/);
+ assert.doesNotMatch(workspaceNavigation(names,{user:{role:'client'},view:'inventory',data:{}}),/data-workspace-shortcut-toggle/);
  assert.doesNotMatch(workspaceNavigation(names,{user:{role:'admin'},view:'orders',data,demo:true}),/admin@example\.test/);
 });
 

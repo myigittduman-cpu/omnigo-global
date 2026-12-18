@@ -6,7 +6,7 @@ import {marketplaceLogo} from './marketplace-branding.js';
 const webmail='https://www1.mailmatik.com/Mondo/lang/sys/login.aspx';
 
 export function workspaceOperationShortcuts(state){
- const data=state.user?.role==='admin'&&!state.demo?state.data?.operationShortcuts:null;
+ const data=['admin','client'].includes(state.user?.role)&&!state.demo?state.data?.operationShortcuts:null;
  if(!data)return {};
  const menus={};
  if(data.mailboxes.length)menus.mailboxes={label:'Maillerim',icon:'inbox',links:data.mailboxes.map(address=>({label:address,url:webmail,mailbox:true}))};
@@ -16,7 +16,7 @@ export function workspaceOperationShortcuts(state){
 
 export function operationShortcutPanels(menus){
  return Object.entries(menus).map(([id,menu])=>{
-  const items=menu.links.map(link=>html`<a class="workspace-shortcut-link" href="${esc(link.url)}" target="_blank" rel="noopener noreferrer" ${link.mailbox?html`data-shortcut-mailbox="${esc(link.label)}"`:''}>${link.brand?html`<span class="workspace-shortcut-brand" aria-hidden="true">${marketplaceLogo(link.label,'')}</span>`:''}<span>${esc(link.label)}</span>${icon('arrow')}</a>`).join('');
+  const items=menu.links.map(link=>html`<a class="workspace-shortcut-link" href="${esc(link.url)}" target="_blank" rel="noopener noreferrer" ${link.mailbox?html`data-shortcut-mailbox="${esc(link.label)}"`:''}><span class="workspace-shortcut-brand" aria-hidden="true">${link.brand?marketplaceLogo(link.label,''):icon('inbox')}</span><span class="workspace-shortcut-label">${esc(link.label)}</span><span class="workspace-shortcut-arrow" aria-hidden="true">${icon('arrow')}</span></a>`).join('');
   return html`<div id="workspace-shortcuts-${id}" class="document-download-options workspace-shortcut-options" role="group" aria-label="${t(menu.label)}" popover="auto" hidden>${items||html`<p>Bağlı pazaryeri bulunamadı.</p>`}</div>`;
  }).join('');
 }

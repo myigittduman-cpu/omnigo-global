@@ -47,6 +47,33 @@ export async function requestWebUpdate(version){
  };
  return true;
 }
+export function requestWindowsUpdate(version,audience){
+ if(updateWorkInProgress())return false;
+ const view=updateView();
+ if(view.dialog.open)return false;
+ view.waiting();
+ view.dialog.querySelector('h2').textContent='Windows güncellemesi gerekli';
+ const message=view.dialog.querySelector('[role=status]');
+ message.textContent=`${version} sürümüne güncelleyerek devam edin.`;
+ const channel=audience==='admin'?'admin':'client';
+ const installer=document.createElement('a');
+ installer.className='btn';
+ installer.textContent='Windows kurulum paketini indir';
+ installer.href=`/updates/${channel}/${channel}-${version}-x64-setup.exe`;
+ installer.download='';
+ installer.hidden=true;
+ view.button.after(installer);
+ view.button.onclick=async()=>{
+  if(view.button.disabled)return;
+  view.button.disabled=true;
+  try{
+   if(typeof window.__TAURI_INTERNALS__?.invoke!=='function')throw Error('Windows güncelleme bağlantısı hazır değil. Uygulamayı yeniden açın.');
+   await window.__TAURI_INTERNALS__.invoke('desktop_action',{action:'check_updates'});
+  }catch(error){view.error(error);}
+  finally{view.button.disabled=false;installer.hidden=false;}
+ };
+ return true;
+}
 export async function resumeWebUpdate(){
  let pending;try{pending=readPendingUpdate(sessionStorage);}catch{return false;}if(!pending)return false;
  const view=updateView();view.dialog.dataset.controllerReady='true';view.loading();

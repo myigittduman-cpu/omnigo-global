@@ -13,6 +13,11 @@ export function releaseAtLeast(actual,expected){
  const a=actual.split('.').map(Number),b=expected.split('.').map(Number);
  for(let i=0;i<3;i++)if(a[i]!==b[i])return a[i]>b[i];return true;
 }
+export function requiredWindowsUpdate(release,audience,installed){
+ if(!['admin','fiesta'].includes(audience)||!validRelease(installed))return null;
+ const required=release?.requiredWindows?.[audience];
+ return validRelease(required)&&!releaseAtLeast(installed,required)?required:null;
+}
 export async function readWebRelease(){
  const response=await fetch('/version.json',{cache:'no-store',credentials:'omit',signal:AbortSignal.timeout(15000)});
  if(!response.ok)throw Error('Güncelleme kontrol edilemedi. Bağlantınızı kontrol edip yeniden deneyin.');

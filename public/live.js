@@ -1,6 +1,7 @@
 import {t as i18nT} from './i18n.js';
 import {checkPortalMaintenance,portalMaintenanceBlocked} from './portal-maintenance.js';
-import {requestWebUpdate,resumeWebUpdate,updateWorkInProgress} from './web-update.js';
+import {requestWebUpdate,requestWindowsUpdate,resumeWebUpdate,updateWorkInProgress} from './web-update.js';
+import {requiredWindowsUpdate} from './web-update-state.js';
 // Refresh customer data without interrupting forms or overlapping requests.
 export function startLiveRefresh({isSignedIn,refresh,notify}) {
  let running=false,failures=0;
@@ -26,14 +27,18 @@ export function startLiveRefresh({isSignedIn,refresh,notify}) {
  return ()=>clearTimeout(timer);
 }
 
-export async function watchWebVersion(){
+export async function watchWebVersion({windowsAudience=()=>null}={}){
  await checkPortalMaintenance();
  if(!portalMaintenanceBlocked())await resumeWebUpdate();
  let initial=null,shown=false,pending=null,prompting=false,promptTimer;
  async function prompt(){
   if(portalMaintenanceBlocked()||!pending||shown||prompting||document.hidden||updateWorkInProgress())return false;
   prompting=true;
-  try{shown=await requestWebUpdate(pending);if(shown){clearInterval(promptTimer);document.removeEventListener('click',beforeAction,true);document.removeEventListener('keydown',beforeAction,true);}return shown;}
+  try{
+   shown=pending.windows?requestWindowsUpdate(pending.version,pending.audience):await requestWebUpdate(pending.version);
+   if(shown){clearInterval(promptTimer);promptTimer=null;document.removeEventListener('click',beforeAction,true);document.removeEventListener('keydown',beforeAction,true);}
+   return shown;
+  }
   finally{prompting=false;}
  }
  function beforeAction(event){
@@ -48,9 +53,12 @@ export async function watchWebVersion(){
    if(!response.ok)return;
    const release=await response.json();
    if(typeof release.version!=='string')return;
-   if(initial===null){initial=release.version;return;}
-   if(initial===release.version)return;
-   pending=release.version;
+   if(initial===null)initial=release.version;
+   const audience=windowsAudience();
+   const windows=window.__OMNIGO_DESKTOP__&&/Windows/i.test(navigator.userAgent)
+    ?requiredWindowsUpdate(release,audience,window.__OMNIGO_DESKTOP_VERSION__):null;
+   pending=windows?{windows:true,version:windows,audience}:initial!==release.version?{version:release.version}:null;
+   if(!pending)return;
    if(!promptTimer){promptTimer=setInterval(()=>void prompt(),500);document.addEventListener('click',beforeAction,true);document.addEventListener('keydown',beforeAction,true);}
    await prompt();
   }catch{/* Network failures must not interrupt the current view. */}

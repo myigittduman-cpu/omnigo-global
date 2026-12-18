@@ -55,6 +55,12 @@ check(!isset(CustomerDashboardAccess::filter($db,['id'=>3,'role'=>'admin'],1,$so
     'Başka yöneticiye kişisel kısayollar verilmez.');
 check(!isset(CustomerDashboardAccess::filter($db,$client,1,$source)['operationShortcuts']),
     'Müşteri hesabına kişisel kısayollar verilmez.');
+$companyShortcutsKey=\Omnigo\WorkspaceOperationShortcuts::companyPreferenceKey(1);
+$db->run('INSERT INTO application_preferences(preference_key,preference_value,version,updated) VALUES(?,?,1,0)',[$companyShortcutsKey,$shortcutsValue]);
+check(CustomerDashboardAccess::filter($db,$client,1,$shortcutSource)['operationShortcuts']===$shortcuts,
+    'Mağaza kısayolları o mağazanın müşteri hesaplarında görünür.');
+check(!isset(CustomerDashboardAccess::filter($db,[...$client,'company_id'=>2],2,$shortcutSource)['operationShortcuts']),
+    'Mağaza kısayolları başka müşteri mağazasına taşınmaz.');
 
 $configuration=$policy->configuration();
 $configuration['pages']['analytics']='all_roles';

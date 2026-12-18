@@ -13,8 +13,9 @@ import {mountProductPurchaseField} from './product-price-fields.js';
 import {mountInventoryProductConfiguration} from './inventory-product-configuration.js';
 import {mountStockCategoryAssignment} from './stock-category-editor.js';
 
-export function openProductWorkspace(item,{company,current,onClose=()=>{},initialTab='prices',stockCard=false,provider='',newProduct=false}){
- const tabs=stockCard?stockCardWorkspaceTabs:productWorkspaceTabs;
+export function openProductWorkspace(item,{company,current,onClose=()=>{},initialTab='prices',stockCard=false,provider='',newProduct=false,showConfiguration=true}){
+ const tabs=stockCard?{...stockCardWorkspaceTabs}:productWorkspaceTabs;
+ if(stockCard&&!showConfiguration)delete tabs.configuration;
  const first=Object.hasOwn(tabs,initialTab)?initialTab:'prices';
  const dialog=openManagementScreen({},'Ürün kartı',productWorkspaceShell(item,{tabs,initialTab:first}),{className:'inventory-dialog listing-transfer-dialog product-workspace-dialog'});
  const panels=dialog.querySelector('.product-workspace-panels'),controller=new AbortController();
