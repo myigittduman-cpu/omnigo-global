@@ -15,7 +15,8 @@ final class SalesAnalytics
         Validation::date($from);Validation::date($to);
         $zone=new \DateTimeZone('Europe/Istanbul');
         $start=new \DateTimeImmutable($from.' 00:00:00',$zone);$end=new \DateTimeImmutable($to.' 23:59:59.999999',$zone);
-        if ($from>$to || ($start->diff($end)->days>365&&(!$historyPreset||$from!==ReportPeriod::HISTORY_START)) || $page<0 || $page>2000 || $limit<1 || $limit>5000) Http::fail(400,'En fazla bir yıllık geçerli bir tarih aralığı seçin.');
+        $allMapHistory=$map!==null&&$historyPreset&&$from===SalesProvinceReport::HISTORY_START;
+        if ($from>$to || ($start->diff($end)->days>365&&!$allMapHistory&&(!$historyPreset||$from!==ReportPeriod::HISTORY_START)) || $page<0 || $page>2000 || $limit<1 || $limit>5000) Http::fail(400,'En fazla bir yıllık geçerli bir tarih aralığı seçin.');
         if ($cutoff!==null && $cutoff<$end) $end=$cutoff;
         $channels=CustomerMarketplaces::reportingChannels($this->db,$company,(new Repository($this->db))->records($company,'channels',$user));
         $matched=array_values(array_filter($channels,fn($row)=>$row['name']===$channel&&($user['role']==='admin'||$row['status']==='active'||!empty($row['historical']))));

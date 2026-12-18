@@ -64,6 +64,17 @@ check($map['totals']['orders']===2&&$map['cities']['Ankara']['orders']===1&&$map
     'Harita satış, teslimat ili ve mağaza sınırını birlikte kullanmalı.');
 check(!str_contains(json_encode($map),'Gizli alıcı')&&!str_contains(json_encode($map),'private fixture'),
     'Harita kişisel sipariş alanları taşımamalı.');
+$historyMap=(new \Omnigo\SalesProvinceReport($db,$company))->report($admin,'2026-10-02','2026-10-03','Koçtaş',allHistory:true);
+check($historyMap['from']==='2026-10-01'&&$historyMap['to']==='2026-10-03'&&$historyMap['totals']['orders']>$map['totals']['orders'],
+    'Tüm geçmişte başlangıç tarihi seçili mağazanın ilk satışından gelmeli.');
+\Omnigo\ShipmentSchema::install($db);
+$cipher=\Omnigo\DeliveryCipher::withKey(str_repeat('s',32));
+$shipmentPayload=$cipher->seal($company,'shipment:90',['orderNumber'=>'two','sourceDeliveryId'=>'two:package','deliveryAddress'=>'Gizli adres']);
+$db->run('INSERT INTO shipment_entries(id,company_id,city,provider,month,payload,source_key,created,updated) VALUES(?,?,?,?,?,?,?,?,?)',
+    [90,$company,'İzmir','Koçtaş','2026-10',$shipmentPayload,'verified-order-link',gmdate('c'),gmdate('c')]);
+$matched=(new \Omnigo\SalesProvinceReport($db,$company,$cipher))->report($admin,'2026-10-01','2026-10-01','Koçtaş');
+check($matched['unlocated']===null&&$matched['cities']['İzmir']['orders']===1&&!str_contains(json_encode($matched),'Gizli adres'),
+    'Pazaryerine bağlı eski sevkiyat, yalnız kendi mağazasında ve kişisel adresi aktarmadan eşleşmeli.');
 $legacy=$first;unset($legacy['products']);$legacy['externalId']='legacy';$save($company,'order_koctas',$legacy);
 $result=$service->report($admin,$company,'Koçtaş','2026-10-01','2026-10-01');check($result['missingProductOrders']===1&&$result['topProducts']===[],'Eksik ürün aktarımı yanlış sıralama yayımlamaz');
 $result=$service->report($admin,$company,'Koçtaş','2026-09-01','2026-10-01');check($result['partialHistory'],'Geçmiş kapsamı açıkça bildirilir');

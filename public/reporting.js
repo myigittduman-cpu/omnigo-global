@@ -74,6 +74,7 @@ export function bindReporting(app,state,{navigate}={}){
  const mapRoot=root.querySelector('[data-sales-map-root]');
  const map=mapRoot?bindSalesMap(mapRoot,{company:token.company,current:valid}):null;
  const showingMap=()=>mapRoot&&!mapRoot.hidden;
+ const mapRequestRange=()=>({...analysisRequestRange(),...(state.reportFilters.period==='history'?{history:1}:{})});
  const paintAnalysisPeriods=today=>paintContent(analysisToolbar,analysisPeriodButtons(state.reportFilters.period,today));
  const analysisRequestRange=(today=now())=>{
   const {period,from,to,channel}=state.reportFilters;
@@ -143,7 +144,7 @@ export function bindReporting(app,state,{navigate}={}){
  };
  async function refresh(manual=false,selectedPeriod=upcomingPeriod){
   if(busy||!valid())return;
-  if(showingMap())return map.refresh(analysisRequestRange());
+  if(showingMap())return map.refresh(mapRequestRange());
   const seq=++revision;const target=view==='analytics'?root.querySelector('.report-result'):view==='connections'?root.querySelector('.health-result'):root;
   target.setAttribute('aria-busy','true');
   try{
@@ -165,7 +166,7 @@ export function bindReporting(app,state,{navigate}={}){
    report=data;if(data.periodView)upcomingPeriod=selectedPeriod?data.from:'';
    snapshot.save({report});display();
   }catch(e){
-   if(valid()&&revision===seq&&(view==='analytics'||!report)){
+   if(valid()&&revision===seq&&!report){
     report=null;analyticsActionsHost.querySelector('.report-downloads')?.remove();
     paintContent(target,error(e.message));
    }

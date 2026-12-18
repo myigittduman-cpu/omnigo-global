@@ -6,6 +6,7 @@ import {esc,money,now} from './ui.js';
 import {api} from './api.js';
 import {workspaceRange} from './workspace-date-range.js';
 import {workspaceToken,sameWorkspace} from './workspace-context.js';
+import {pageSnapshot} from './workspace-page-cache.js';
 import {rankBestsellers} from './report-bestsellers.js';
 import {productImage,bindProductImages} from './top-products.js';
 import {beginContentLoad,contentError} from './content-state.js';
@@ -59,9 +60,11 @@ export function bindOverviewSections(root,state,options={}){
  const valid=()=>workspace.isConnected&&sameWorkspace(state,token)&&state.view===view;
  const mapRoot=root.querySelector('[data-overview-sales-map]');
  if(mapRoot){
-  const map=bindSalesMap(mapRoot,{company:token.company,current:valid,scope:'overview'});
-  const {from,to}=workspaceRange(state),today=now();
-  void map.refresh({from,to:to>today?today:to,channel:'all'});
+  const snapshot=pageSnapshot(state,'overviewSalesMap',['report','rangeKey','receivedAt']);
+  const mapCurrent=()=>mapRoot.isConnected&&sameWorkspace(state,token)&&state.view===view;
+  const map=bindSalesMap(mapRoot,{company:token.company,current:mapCurrent,scope:'overview',snapshot});
+  const {from,to,automatic}=workspaceRange(state),today=now();
+  void map.refresh({from,to:to>today?today:to,channel:'all',...(automatic?{history:1}:{})},{force:options.forceMapRefresh});
  }
  async function load(){
   if(!valid()||!result||!filter)return;const sequence=++request,{from,to}=workspaceRange(state),complete=beginContentLoad(result,'En çok satanlar hazırlanıyor…');

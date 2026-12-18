@@ -1,10 +1,12 @@
 import {api} from './api.js';
 import {contentError,loadingState} from './content-state.js';
+import {paintContent} from './content-paint.js';
 import {currentLocale,t as translate} from './i18n.js';
 import {date,esc,money,now,openDialog} from './ui.js';
 
 const hues=[186,212,158,273,35,7,233,145,320];
 let geometry;
+const boundMaps=new WeakMap();
 
 function loadGeometry(){
  geometry??=fetch('/sales-map-provinces.json').then(response=>{
@@ -73,8 +75,10 @@ function openProvince(name,report){
  {className:'sales-map-dialog'});
 }
 
-export function bindSalesMap(root,{company,current,scope='analytics'}){
- let request,report,shownRange;
+export function bindSalesMap(root,{company,current,scope='analytics',snapshot}){
+ const attached=boundMaps.get(root);
+ if(attached){attached.setSnapshot(snapshot);return attached;}
+ let request,report,shownRange,pendingKey;
  const active=()=>current()&&!root.hidden;
  const tooltip=()=>root.querySelector('.sales-map-tooltip');
  function show(event,element){
@@ -100,27 +104,45 @@ export function bindSalesMap(root,{company,current,scope='analytics'}){
  root.addEventListener('keydown',event=>{const shape=path(event);if(shape&&['Enter',' '].includes(event.key)){event.preventDefault();open(shape.dataset.mapProvince);}else if(event.key==='Escape')hide();});
  root.addEventListener('change',event=>{if(event.target.matches('[data-sales-map-select]')){open(event.target.value);event.target.value='';}});
 
- return {
-  cancel(){request?.abort();request=null;hide();},
-  async refresh(range){
+ const map={
+  setSnapshot(value){snapshot=value;},
+  cancel(){request?.abort();request=null;pendingKey=null;hide();root.removeAttribute('aria-busy');},
+  async refresh(range,{force=false}={}){
    if(!active())return;
-   request?.abort();
    if(range.from>now()){
+    map.cancel();
     report=null;root.innerHTML=`<p class="report-note">${esc(translate('Seçilen dönem henüz başlamadı.'))}</p>`;return;
    }
    const query=new URLSearchParams({company,...range,scope});
    const key=query.toString();
-   const pending=new AbortController();request=pending;
-   if(shownRange!==key||!report){report=null;root.innerHTML=loadingState('Satış haritası hazırlanıyor…');}
+   if(request&&pendingKey===key)return;
+   request?.abort();
+   const pending=new AbortController();request=pending;pendingKey=key;
+   const remembered={};
+   snapshot?.restore(remembered);
+   if(!report&&remembered.rangeKey===key){
+    const shape=await loadGeometry().catch(()=>null);
+    if(!active()||request!==pending)return;
+    if(shape){report=remembered.report;shownRange=key;paintContent(root,salesMapContent(report,shape));}
+   }
+   if(!force&&report&&shownRange===key&&remembered.rangeKey===key&&Date.now()-remembered.receivedAt<15000){
+    request=null;root.removeAttribute('aria-busy');return;
+   }
+   if(!report)root.innerHTML=loadingState('Satış haritası hazırlanıyor…');
    root.setAttribute('aria-busy','true');
    try{
     const [data,shape]=await Promise.all([api('/analytics/sales-map?'+query,'GET',null,{signal:pending.signal}),loadGeometry()]);
-    if(active()&&request===pending){report=data;shownRange=key;root.innerHTML=salesMapContent(data,shape);}
+    if(active()&&request===pending){
+     report=data;shownRange=key;paintContent(root,salesMapContent(data,shape));
+     snapshot?.save({report,rangeKey:key,receivedAt:Date.now()});
+    }
    }catch(error){
-    if(active()&&request===pending&&error.name!=='AbortError'){report=null;root.innerHTML=contentError(error.message);}
+    if(active()&&request===pending&&error.name!=='AbortError'&&!report)root.innerHTML=contentError(error.message);
    }finally{
-    if(request===pending){request=null;root.removeAttribute('aria-busy');}
+    if(request===pending){request=null;pendingKey=null;root.removeAttribute('aria-busy');}
    }
   },
  };
+ boundMaps.set(root,map);
+ return map;
 }

@@ -258,11 +258,12 @@ async function load(propagate=false,{fromStoreSwitch=false}={}){
   data.customPages=customPages;
   if(customPages.unavailable&&!state.customPagesUnavailable)toast(i18nT('Özel sayfalar şu anda yüklenemedi. Diğer bölümleri kullanabilirsiniz.'));
   state.customPagesUnavailable=Boolean(customPages.unavailable);
+  const dataRefresh=!fromStoreSwitch&&Boolean(state.data)&&JSON.stringify(state.data.workspaceAccess)===JSON.stringify(data.workspaceAccess)&&JSON.stringify(state.data.modules)===JSON.stringify(data.modules);
   applyCustomerBranding(state,app,data.company);state.data=data;
   if(fromStoreSwitch&&fixedAdminWorkspacePages.includes(state.view)&&!adminWorkspaceMenuAvailable(state,state.view)){
    state.view=fixedAdminWorkspacePages.find(page=>adminWorkspaceMenuAvailable(state,page))||'overview';
   }
-  render();
+  render({dataRefresh});
   void refreshWorkspaceNotifications(token);
   if(state.view==='support')void loadSupport(state).then(()=>{
    if(version===loadVersion&&sameWorkspace(state,token)&&state.view==='support')updateSupportPage(app,state);
@@ -365,14 +366,14 @@ function render(options){
  const crumbMarkup=i18nHtml`${admin?i18nT('Yönetici Portalı'):i18nT('İş Ortağım')} / <strong>${workspaceMenuLabelMarkup(state,state.view,state.view==='inbox'?i18nT('Pazaryeri Soruları'):(visibleNames[state.view]||names[state.view]))}</strong>`;
  const mainMarkup=i18nHtml`<main class="main">${state.demo?i18nHtml('<div class="demo-note"><strong>ÖRNEK VERİLER</strong><span>Bu inceleme alanı gerçek Vizyona satışlarını içermez. Değişiklikler ayrı örnek veritabanına kaydedilir.</span></div>'):''}${pageHeading}${overviewMapShell(state)}${overview?dateRange:''}${customerCan(state,state.view,'create')&&['tasks','reports'].includes(state.view)?i18nHtml`<div class="admin-toolbar"><button class="btn primary" data-add="${state.view}">${icon('plus')} ${state.view==='tasks'?i18nT('Çalışma ekle'):state.view==='reports'?i18nT('Rapor hazırla'):i18nT('Hakediş ekle')}</button></div>`:''}${!moduleEnabled?i18nHtml('<section class="empty-state"><h2>Bu bölüm seçili müşteride etkin değil</h2><p>Bölüm görünürlüğü ve kullanıcı yetkileri yönetici tarafından Müşteriler sayfasından düzenlenir.</p></section>'):(state.view==='customPages'||isCustomPageView(state.view))?customPagesContent(state):state.view==='returns'?returnsContent():state.view==='storefront'?storefrontComingSoon():['inventory','stockCards'].includes(state.view)?inventoryContent(state.view):state.view==='orders'?ordersContent():state.view==='shipments'?shipmentsContent():state.view==='deliveries'?deliveryContent(state):state.view==='cityProducts'?cityProductsContent(state):(['analytics','payments','connections','overviewWork'].includes(state.view)||isShipmentDocumentPage(state.view)||isFinanceReportPage(state.view))?reportingContent(state):admin&&state.view==='customers'?customerPage(state):state.view==='support'?supportContent(state):state.view==='inbox'&&admin?inboxPage(state):content(state)}<p id="connectionStatus" class="connection-status" role="status" hidden></p><div class="footer-note"><span>Omnigo Global · E-Ticaret Danışmanlığı</span></div></main>`;
  const workspaceMarkup=()=>i18nHtml`<aside class="sidebar"><div class="brand"><img src="assets/omnigo-logo.png" alt="Omnigo Global" width="190" height="107"><span>${admin?i18nT('YÖNETİCİ PORTALI'):i18nT('İŞ ORTAĞIM')}</span></div><div class="nav-label">Çalışma alanınız</div><nav class="nav" aria-label="Ana menü">${nav()}</nav><div class="sidebar-bottom"><div class="support-label">Sizinle çalışan ekip</div><div class="team"><span class="avatar">OG</span><div><strong>Omnigo Global</strong><small>Operasyon & raporlama</small></div></div></div></aside><div class="workspace workspace-headers-polished ${state.view==='shipments'?'':'workspace-polished'}"><header class="topbar"><span class="crumb">${crumbMarkup}</span><div class="mobile-brand"><img src="assets/omnigo-logo.png" alt="Omnigo Global" width="124" height="70"></div>${admin?'':workspaceCompany(company)}<div class="top-actions">${workspaceClock()}${calculatorButton()}${notificationBell(state)}${settingsButton()}<div class="account"><span class="avatar">${userPortraitMarkup(state.user,{companyName:company?.name,fallbackName:admin?state.user.name:(Array.from(String(state.user.name||'').trim())[0]?.toLocaleUpperCase('tr-TR')||'?')})}</span><div>${esc(state.user.name)}<small>${esc(accountTitle(state.user))}</small></div></div><button class="logout" id="logout" aria-label="Çıkış yap">${icon('logout')}</button></div></header>${mainMarkup}</div><nav class="mobile-nav" aria-label="Mobil menü">${nav(true)}</nav>`;
- const reusedFrame=renderWorkspaceFrame(app,{full:workspaceMarkup,main:mainMarkup,crumb:crumbMarkup,view:state.view},workspaceFrameKey(state,company,visibleNames,document.documentElement.lang));
+ const reusedFrame=renderWorkspaceFrame(app,{full:workspaceMarkup,main:mainMarkup,crumb:crumbMarkup,view:state.view,preserveOverviewMap:options?.dataRefresh===true},workspaceFrameKey(state,company,visibleNames,document.documentElement.lang));
  app.querySelector('.sidebar')?.classList.add(admin?'admin-sidebar':'client-sidebar');
  const refreshWorkspaceNavigation=mountWorkspaceNavigation(app,visibleNames,state,{reuseStructure:reusedFrame&&options?.menuTransition===true});
 
  document.getElementById('logout').onclick=logout;
  bindNotifications(app,state,render);
  refreshWorkspaceClock();bindCalculator(app);enhanceManualDateFilters(app);bindWorkspaceDateRange(app,state,load);
- bindSalesDetails(app,state);bindOverviewSections(app,state,{navigate,render});
+ bindSalesDetails(app,state);bindOverviewSections(app,state,{navigate,render,forceMapRefresh:options?.forceDataRefresh===true});
  bindMarketplaceSales(app,state);
  bindCustomerSelector(app,state,id=>changeWorkspace(id,{interactive:true}));
  bindReporting(app,state,{navigate});
@@ -494,7 +495,7 @@ async function refreshWorkspaceData({manual=false}={}){
    &&view!=='overviewWork'){
    const restorePosition=preserveTablePosition(app);
    state.data=data;
-   render();
+   render({dataRefresh:true,forceDataRefresh:manual});
    restorePosition();
   }
   // Keep the next overview current while a page refreshes its own table.
