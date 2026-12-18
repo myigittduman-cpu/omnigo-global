@@ -5,7 +5,7 @@ use Omnigo\{Database,Repository,FinanceSchema,FinanceStore,IntegrationVault,Idef
 function check(bool $ok,string $message):void{if(!$ok)throw new RuntimeException($message);}
 function archived(Database $db,int $company):array{return array_map(fn($r)=>\Omnigo\PaymentPolicy::decorate([...json_decode($r['payload'],true),'id'=>(int)$r['id']]),$db->all("SELECT id,payload FROM records WHERE company_id=? AND kind='payments'",[$company]));}
 $db=new Database(['dsn'=>'sqlite::memory:']);$db->pdo->exec(file_get_contents(__DIR__.'/schema.sqlite.sql'));FinanceSchema::install($db);
-$repo=new Repository($db);$company=$repo->createCompany('Örnek');$key=tempnam(sys_get_temp_dir(),'idefix-finance');file_put_contents($key,random_bytes(32));
+$repo=new Repository($db);$company=$repo->createCompany('FIESTA ANKASTRE');$key=tempnam(sys_get_temp_dir(),'idefix-finance');file_put_contents($key,random_bytes(32));
 try{
  $vault=new IntegrationVault($db,$key);$vault->save($company,['enabled'=>true,'vendorId'=>'1','apiKey'=>'test','apiSecret'=>'test','revision'=>'a'],'idefix');
  $stamp=gmdate('c');$month=gmdate('Y-m');$from=$month.'-01T00:00:00+00:00';
@@ -22,6 +22,20 @@ try{
  $report=(new PaymentCalendar($db))->report(['role'=>'admin'],$company,$month.'-01',gmdate('Y-m-t'));
  check(count($report['earningsItems'])===0&&!$report['undatedItems']&&array_sum($report['summary'])===0,'Sipariş hakedişi ödeme ve takvim toplamına karışmaz');
  check(count($report['marketplaceFinancials'])===1&&$report['marketplaceFinancials'][0]['amountCents']===12000,'Sipariş kazancı ayrı finans satırında görünür');
+ $upcoming=new \Omnigo\UpcomingPayoutStore($db);
+ $finance=new FinanceStore($db);$sourceKey=\Omnigo\UpcomingPayoutAdapter::stateKey('idefix');
+ $published=['connection'=>$upcoming->connection($company,'idefix'),'checkedAt'=>time()-7200,'days'=>[]];
+ $finance->writeState($company,$sourceKey,['published'=>$published],null);
+ $health=new \Omnigo\MarketplaceServiceHealth($db);$job=\Omnigo\MarketplaceFinanceRead::JOBS['idefix'];
+ $jobs=[$job=>['state'=>'pending','attempts'=>0,'next_run'=>time()+60]];
+ $fallback=$health->channel($company,'idefix',[],$jobs,true,true)['payouts'];
+ check($fallback['status']==='probe'&&$fallback['readVerified']&&str_contains($fallback['message'],'sipariş kazançları güncel'),
+     'Eski panel takvimi güncel İdefix sipariş kazançlarını gölgelememeli');
+ check($health->channel($company,'idefix',[],[],true,true)['payouts']['status']==='stale','API de doğrulanmadığında eski panel yeşil gösterilmez');
+ $finance->writeState($company,$sourceKey,['published'=>array_replace($published,['checkedAt'=>time()])],$finance->state($company,$sourceKey));
+ $panel=$health->channel($company,'idefix',[],$jobs,true,true)['payouts'];
+ check($panel['status']==='probe'&&$panel['readVerified']&&str_contains($panel['message'],'Satıcı panelindeki tahmini'),
+     'Güncel panel takvimi, sipariş kazancı okumasından önceliklidir');
  $order['products'][0]['earningCents']=null;$db->run("UPDATE records SET payload=? WHERE company_id=? AND kind='order_idefix'",[json_encode($order),$company]);
  try{$adapter->syncReadOnly($company,time()+20);throw new RuntimeException('Eksik kaynak yayımlandı');}catch(SyncFailure $e){check($e->httpStatus===503&&$e->retryAfter===60,'Eksik kaynak kısa aralıkla yeniden denenir');}
  $after=archived($db,$company);check(array_values(array_filter($after,fn($p)=>($p['integration']??'')==='idefix'))===$payments,'Eksik kaynak son doğru hakedişi bozmaz');

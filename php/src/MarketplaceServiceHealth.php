@@ -29,15 +29,17 @@ final class MarketplaceServiceHealth
             $sources['questions']['lastProgressAt']=$state['lastPageAt']??null;
         }
         $panel=$this->panelPayout($company,$provider,$configured,$active);
-        if($panel!==null){
+        if($panel!==null&&($provider!=='idefix'||$panel['readVerified'])){
             $sources['payouts']=$panel;
         }elseif(isset(MarketplaceFinanceRead::JOBS[$provider])&&$configured&&$active){
             $job=$jobs[MarketplaceFinanceRead::JOBS[$provider]]??null;
             $status=$this->status($job,MarketplaceFinanceRead::latest($this->db,$company,$provider),true,true,129600,false);
             if($status['status']==='ready'&&$provider==='idefix')$status=array_replace($status,['status'=>'probe','readVerified'=>true]);
-            $sources['payouts']=[...$status,'message'=>$status['message']??($provider==='idefix'
-                ?'API sipariş satırı kazancını bildiriyor. Ödeme tarihi ve banka hareketi sağlanmıyor.'
-                :'Koçtaş’ın finans dönemi kayıtları okunur. Banka tahsilatı ayrıca doğrulanır.')];
+            $sources['payouts']=$panel!==null&&empty($status['readVerified'])?$panel:
+                [...$status,'message'=>$status['message']??($provider==='idefix'
+                    ?($panel===null?'API sipariş satırı kazancını bildiriyor. Ödeme takvimi satıcı panelinden doğrulanır.'
+                        :'API sipariş kazançları güncel. Ödeme takvimi, satıcı panelindeki bir sonraki başarılı okumada yenilenecek.')
+                    :'Koçtaş’ın finans dönemi kayıtları okunur. Banka tahsilatı ayrıca doğrulanır.')];
         }elseif(isset(UpcomingPayoutAdapter::JOBS[$provider])||isset(UpcomingPayoutSource::PANEL_CHANNELS[$provider])){
             $sources['payouts']=$this->payout($company,$provider,$jobs,$configured,$active);
         }elseif($provider==='trendyol'&&$configured&&$active){
