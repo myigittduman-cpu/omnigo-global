@@ -16,7 +16,7 @@ export function workspaceDateRange(state){
  if(!rangePages.includes(state.view))return '';
  if(state.view==='payments')return paymentMonthFilter(state);
  const {from,to}=workspaceRange(state);
- return html`<form class="workspace-date-range" aria-label="Tarih aralığı"><label>Başlangıç tarihi<input type="date" name="from" value="${from}" required></label><label>Bitiş tarihi<input type="date" name="to" value="${to}" required></label><button type="submit" class="btn">Filtrele</button></form>`;
+ return html`<form class="workspace-date-range${state.view==='overview'?' overview-date-range':''}" aria-label="Tarih aralığı"><label>Başlangıç tarihi<input type="date" name="from" value="${from}" required></label><label>Bitiş tarihi<input type="date" name="to" value="${to}" required></label><button type="submit" class="btn">Filtrele</button></form>`;
 }
 export function bindWorkspaceDateRange(root,state,load){
  if(state.view==='payments'){bindPaymentMonthFilter(root,state,load);return;}
