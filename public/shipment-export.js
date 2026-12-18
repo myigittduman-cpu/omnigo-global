@@ -33,13 +33,51 @@ function scopeDescription(data){
  return [data.query?'Arama: '+data.query:'',...Object.entries(filters).filter(([,value])=>value).map(([key,value])=>`${labels[key]}: ${key==='rowStatus'?shipmentStatusLabel({rowStatus:value}):value==='yes'?i18nT('Evet'):value==='no'?i18nT('Hayır'):value}`)].filter(Boolean).join(' · ')||i18nT('Seçili ayın tüm kayıtları');
 }
 import {activeShipmentExport} from './shipment-export-rows.js';
+async function createCargoReceipt(data,type){
+ const {shipmentPackageLabels}=await import('./shipment-cargo-slip.js');
+ const {deliveryLogos}=await import('./delivery-logos.js');
+ const groups=new Map();
+ for(const [index,row] of data.items.entries()){
+  const billing=shipmentInvoiceFields(row);
+  const receiptFields=[
+   [i18nT('Alıcı e-posta'),row.recipientEmail],
+   [i18nT('Fatura adı'),row.invoiceName],
+   [i18nT('Fatura adresi'),billing.invoiceAddress],
+   [i18nT('Müşteri tipi'),billing.customerType],
+   [i18nT('Vergi numarası'),billing.taxNumber],
+   [i18nT('Vergi dairesi'),billing.taxOffice],
+  ];
+  const order=String(row.orderNumber??'').trim();
+  const key=order?JSON.stringify([row.provider,order,row.recipientName,row.deliveryAddress,receiptFields]):index;
+  if(!groups.has(key))groups.set(key,{rows:[],receiptFields});
+  groups.get(key).rows.push(row);
+ }
+ const orders=Array.from(groups.values(),({rows,receiptFields})=>{
+  const first=rows[0];
+  const tracking=[...new Set(rows.map(row=>row.deliveryCode).filter(Boolean))];
+  return {
+   provider:first.provider,orderNumber:first.orderNumber??'',receiptFields,
+   deliveryCode:tracking.length===1?tracking[0]:'',
+   details:{...first,orderedAt:first.orderedAt},
+   shippingLabels:shipmentPackageLabels(rows),
+   products:rows.map(row=>({sku:row.productCode,title:row.productName,quantity:row.quantity,invoiceCents:shipmentTableAmountCents(row)})),
+  };
+ });
+ const snapshot={companyId:data.companyId,company:data.company,sender:data.sender,city:shipmentCityLabel(data.city),orders,cargoReceipt:true};
+ const logos=await deliveryLogos(snapshot,{company:data.company});
+ return type==='xlsx'
+  ?(await import('./delivery-workbook.js')).createDeliveryWorkbook(snapshot,logos)
+  :(await import('./delivery-pdf.js')).createDeliveryPdf(snapshot,logos);
+}
 export async function createShipmentWorkbook(input){
  const data=activeShipmentExport(input);
+ if(data.cargoReceipt)return createCargoReceipt(data,'xlsx');
  const {buildShipmentWorkbook}=await import('./shipment-workbook.js');
  return buildShipmentWorkbook(data,{title:shipmentExportTitle(data),scope:scopeDescription(data)});
 }
 export async function createShipmentPdf(input){
  const data=activeShipmentExport(input);
+ if(data.cargoReceipt)return createCargoReceipt(data,'pdf');
  const {createShipmentDocument}=await import('./shipment-pdf.js');
  return createShipmentDocument(data,{title:shipmentExportTitle(data),scope:scopeDescription(data),readValue:shipmentExportValue});
 }

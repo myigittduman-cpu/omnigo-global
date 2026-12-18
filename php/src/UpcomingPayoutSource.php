@@ -19,11 +19,8 @@ final class UpcomingPayoutSource
     public function configured(int $company): array
     {
         $store = new UpcomingPayoutStore($this->db);
-        $panels = self::PANEL_CHANNELS;
-        if ($company !== $store->pilot()) {
-            if ($company !== $store->fiesta()) return [];
-            $panels = ['pttavm'=>['channel'=>'PTT AVM','shop'=>'Fiesta Ankastre']];
-        }
+        $panels = self::panels($this->db,$company);
+        if(!$panels)return [];
         $channels = (new Repository($this->db))->records($company,'channels',['role'=>'admin']);
         $active = array_column(array_filter($channels,static fn(array $row): bool => $row['status']==='active'),'name');
         $sources = [];
@@ -37,6 +34,17 @@ final class UpcomingPayoutSource
             $sources[$provider] = compact('identity','connection');
         }
         return $sources;
+    }
+
+    public static function panels(Database $db,int $company):array
+    {
+        if((new UpcomingPayoutStore($db))->pilot()===$company)return self::PANEL_CHANNELS;
+        if(!InventoryWorkflow::enabled($db,$company))return [];
+        $name=(new UpcomingPayoutStore($db))->fiesta()===$company?'Fiesta Ankastre':'Terzioğlu Shop';
+        return [
+            'pttavm'=>['channel'=>self::PANEL_CHANNELS['pttavm']['channel'],'shop'=>$name],
+            'idefix'=>['channel'=>self::PANEL_CHANNELS['idefix']['channel'],'shop'=>$name],
+        ];
     }
 
     public function receive(int $company,string $provider,string $identity,string $connection,array $rows,int $observedAt): array

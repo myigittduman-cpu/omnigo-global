@@ -160,7 +160,13 @@ export function bindShipments(app,state){
    const rows=ids.map(key=>byId.get(key));
    const company=workspaceExportCompany(state,token.company);
    if(!company||rows.some(row=>!row||row.draft||(row.customerReadOnly&&!model.showCancellations)))return;
+   const exportUrl=endpoint('export');
    openDocumentPrint({current:allowed,createFile:async()=>{
+    if(/^f[iİı]esta ankastre$/iu.test(company.name?.trim()??'')){
+     const data=await api(exportUrl,'POST',{ids,query:model.query,filters:model.filters});
+     const {createShipmentPdf,shipmentExportFilename}=await import('./shipment-export.js');
+     return {blob:await createShipmentPdf(data),filename:shipmentExportFilename(data,'pdf')};
+    }
     const {createShipmentCargoSlip}=await import('./shipment-cargo-slip.js');
     return createShipmentCargoSlip(rows,company);
    }});

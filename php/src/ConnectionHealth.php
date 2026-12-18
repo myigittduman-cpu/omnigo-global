@@ -66,6 +66,8 @@ final class ConnectionHealth
     {
         if(!$item['active']||!$item['updatesEnabled']||!in_array($item['updateResult'],[null,'price_only','price_closed'],true)
             ||!empty($item['writeApprovalPending']))return null;
+        if($item['channel']==='Pazarama'&&!empty($item['catalogEmpty'])&&empty($item['catalogRead']['error'])
+            &&(SyncFreshness::age($item['catalogRead']['last_success']??null,time())??PHP_INT_MAX)<1800)return 'no_listing';
         $provider=$item['provider']??($item['channel']==='Koçtaş'?'koctas':null);
         if(!in_array($provider,['koctas','amazontr','ciceksepeti','mediamarkt','teknosa','shopify'],true))return null;
         $source=$provider==='koctas'?$koctasSource:MarketplaceStockJob::directCatalog($this->db,$company,$provider,time());

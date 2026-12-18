@@ -20,21 +20,33 @@ import {canInterruptWithNotification} from './mobile-notification-policy.js';
 
 const styles=document.createElement('link');styles.rel='stylesheet';styles.href='/notifications.css';document.head.append(styles);
 let binding,boundCenter;
+const feedReads=new WeakMap();
 const bellScope=(state,company)=>state.user?.role==='admin'?'scope=all':'company='+encodeURIComponent(company);
-export async function loadNotifications(state,{more=false,force=false}={}){
+export function loadNotifications(state,{force=false}={}){
  if(!['admin','client'].includes(state.user?.role)||!state.company||state.notificationBusy&&!force)return;
- const token=workspaceToken(state),revision=state.notificationRequest=(state.notificationRequest||0)+1;
+ const token=workspaceToken(state),category=selectedNotificationCategory(state);
+ const previous=feedReads.get(state);
+ const key=JSON.stringify([token,state.user.role,category]);
+ if(!force&&previous?.key===key)return previous.promise;
+ previous?.controller.abort();
+ const controller=new AbortController();
+ const revision=state.notificationRequest=(state.notificationRequest||0)+1;
  const page=0,filter='all';
- const category=selectedNotificationCategory(state);
  const current=()=>sameWorkspace(state,token)&&state.notificationRequest===revision&&selectedNotificationCategory(state)===category;
+ const promise=read().finally(()=>{if(feedReads.get(state)?.controller===controller)feedReads.delete(state);});
+ feedReads.set(state,{key,controller,promise});
+ return promise;
+ async function read(){
  try{
-  const data=await api(`/notifications?${bellScope(state,token.company)}&page=${page}&filter=${filter}&category=${notificationFeedCategory(state,category)}`);
+  const data=await api(`/notifications?${bellScope(state,token.company)}&page=${page}&filter=${filter}&category=${notificationFeedCategory(state,category)}`,'GET',undefined,{signal:controller.signal});
   if(!current())return;
   const previous=state.notificationData?.through?.resolved;
   if(state.user.role==='client'&&canInterruptWithNotification('resolved')&&Number.isSafeInteger(previous)&&data.through?.resolved>previous)toast(i18nT('Destek talebiniz çözüldü.'));
   data.items=(data.items||[]).slice(0,10);data.hasMore=false;
+  (state.notificationFeeds??={})[category]=data;
   state.notificationData=data;state.notificationPage=page;state.notificationError='';
- }catch(error){if(!current())return;state.notificationError=error.message;if(error.status===401)throw error;}
+ }catch(error){if(!current()||controller.signal.aborted)return;state.notificationError=error.message;if(error.status===401)throw error;}
+ }
 }
 export function updateNotificationList(root,state){
  const bell=root.querySelector('.notification-bell'),count=notificationCount(state),badge=bell?.querySelector('.notification-count');
@@ -42,7 +54,7 @@ export function updateNotificationList(root,state){
  const active=document.activeElement,key=['notification','notificationFilter','notificationCategory','notificationAction'].find(key=>active?.dataset?.[key]),value=key?active.dataset[key]:null;
  const controls=root.querySelector('.notification-controls');if(controls){const html=notificationControls(state);if(controls.innerHTML!==html)controls.innerHTML=html;}
  const body=root.querySelector('.notification-body');if(!body)return;
- const data=state.notificationBusy&&!state.notificationData?.counts?null:state.notificationData;
+ const data=state.notificationData?.counts?state.notificationData:null;
  const markup=notificationList(data,state.notificationError,state.notificationFilter,selectedNotificationCategory(state),state.user?.role==='admin');
  if(body.innerHTML!==markup){const scroll=body.scrollTop;body.innerHTML=markup;body.scrollTop=scroll;}
  if(key){const target=Array.from(root.querySelectorAll('.notification-panel button')).find(button=>button.dataset[key]===value&&!button.disabled)||controls?.querySelector('[aria-pressed="true"]');target?.focus({preventScroll:true});}
@@ -76,17 +88,22 @@ export function bindNotifications(root,state,render){
  }
  window.addEventListener('resize',positionPanel,options);
  window.addEventListener('scroll',positionPanel,{...options,passive:true,capture:true});
- const close=(focus=false)=>{panel.hidden=true;bell.setAttribute('aria-expanded','false');if(focus)bell.focus({preventScroll:true});};
- bell.addEventListener('click',async()=>{
+ let visit=0;
+ const close=(focus=false)=>{visit++;panel.hidden=true;bell.setAttribute('aria-expanded','false');if(focus)bell.focus({preventScroll:true});};
+ const visitCategory=()=>{
+  const generation=++visit,token=workspaceToken(state),category=selectedNotificationCategory(state);
+  return acknowledgeCategory({
+   state,category,current:()=>generation===visit&&sameWorkspace(state,token)&&center.isConnected&&selectedNotificationCategory(state)===category,
+   visible:()=>!panel.hidden,load:({refresh=false}={})=>loadNotifications(state,{force:refresh}),
+   send:(selected,through)=>api(`/notifications/read-all?${bellScope(state,token.company)}&category=${notificationFeedCategory(state,selected)}`,'POST',{through},{confirmed:true}),
+   update:()=>updateNotificationList(root,state)
+  });
+ };
+ bell.addEventListener('click',()=>{
   if(!panel.hidden){close();return;}
   panel.hidden=false;bell.setAttribute('aria-expanded','true');positionPanel();panel.querySelector('.notification-body').scrollTop=0;
   if(state.notificationBusy)return;
-  try{const token=workspaceToken(state),category=selectedNotificationCategory(state);await acknowledgeCategory({
-   state,category,current:()=>sameWorkspace(state,token)&&center.isConnected&&selectedNotificationCategory(state)===category,visible:()=>!panel.hidden,
-   load:()=>loadNotifications(state,{force:true}),
-   send:(category,through)=>api(`/notifications/read-all?${bellScope(state,token.company)}&category=${notificationFeedCategory(state,category)}`,'POST',{through},{confirmed:true}),
-   update:()=>{if(center.isConnected)updateNotificationList(root,state);}
-  });}catch(error){toast(error.message);}
+  void visitCategory();
  },options);
  document.addEventListener('pointerdown',event=>{if(!center.contains(event.target))close();},options);
  document.addEventListener('keydown',event=>{if(event.key==='Escape'&&!panel.hidden){event.preventDefault();close(true);}},options);
@@ -95,18 +112,27 @@ export function bindNotifications(root,state,render){
  center.addEventListener('click',async event=>{
   const button=event.target.closest('[data-notification],[data-notification-more],[data-notification-retry],[data-notification-filter],[data-notification-category],[data-notification-action]');
   if(!button||state.notificationBusy&&!button.dataset.notification)return;
-  const token=workspaceToken(state);button.disabled=true;
+  const token=workspaceToken(state);
+  if(button.dataset.notificationCategory){
+   const category=button.dataset.notificationCategory;
+   const previousCategory=selectedNotificationCategory(state);
+   if(category===previousCategory&&state.notificationData?.through&&!state.notificationError)return;
+   if(state.notificationData?.counts)(state.notificationFeeds??={})[previousCategory]=state.notificationData;
+   state.notificationCategory=category;state.notificationFilter='all';state.notificationPage=0;
+   const counts=state.notificationData;
+   state.notificationData=state.notificationFeeds?.[category]??(counts?{
+    ...counts,items:[],counts:null,through:null,undoId:null,hasMore:false
+   }:null);
+   state.notificationConfirmDelete=false;state.notificationError='';state.notificationActionError='';
+   void visitCategory();
+   return;
+  }
+  button.disabled=true;
   try{
-   if(button.dataset.notificationFilter||button.dataset.notificationCategory){
-    if(button.dataset.notificationFilter)state.notificationFilter=button.dataset.notificationFilter;
-    if(button.dataset.notificationCategory){state.notificationCategory=button.dataset.notificationCategory;state.notificationFilter='all';}
+   if(button.dataset.notificationFilter){
+    state.notificationFilter=button.dataset.notificationFilter;
     state.notificationPage=0;state.notificationData=state.notificationData?{...state.notificationData,items:[],counts:null,through:null,undoId:null,hasMore:false}:null;state.notificationConfirmDelete=false;state.notificationError='';state.notificationActionError='';
-    if(button.dataset.notificationCategory){
-     const category=selectedNotificationCategory(state);
-     await acknowledgeCategory({state,category,current:()=>sameWorkspace(state,token)&&selectedNotificationCategory(state)===category,
-      load:()=>loadNotifications(state,{force:true}),send:(category,through)=>api(`/notifications/read-all?${bellScope(state,token.company)}&category=${notificationFeedCategory(state,category)}`,'POST',{through},{confirmed:true}),
-      update:()=>{if(center.isConnected)updateNotificationList(root,state);}});
-    }else await loadNotifications(state);
+    await loadNotifications(state);
     if(sameWorkspace(state,token)&&center.isConnected)updateNotificationList(root,state);return;
    }
    if(button.dataset.notificationAction){
@@ -114,7 +140,7 @@ export function bindNotifications(root,state,render){
     if(action==='delete'||action==='cancel-delete'){state.notificationConfirmDelete=action==='delete';state.notificationActionError='';updateNotificationList(root,state);return;}
     const through=state.notificationData?.through,undoId=state.notificationData?.undoId;
     if(action!=='undo'&&!through)return;
-    state.notificationBusy=true;state.notificationRequest++;state.notificationActionError='';updateNotificationList(root,state);
+    visit++;state.notificationBusy=true;state.notificationRequest++;state.notificationActionError='';updateNotificationList(root,state);
     try{
      const endpoint=action==='confirm-delete'?'dismiss-all':action==='undo'?'undo':'read-all';
      await api(`/notifications/${endpoint}?${bellScope(state,token.company)}&category=${notificationFeedCategory(state,selectedNotificationCategory(state))}`,'POST',action==='undo'?{undoId}:{through});

@@ -9,6 +9,7 @@ export function clearWorkspace(state){
  state.reportFilters=null;state.healthPage=0;state.healthSearch='';state.paymentDay='';
  state.contextRevision=(state.contextRevision||0)+1;
  state.notificationData=null;state.notificationError='';state.notificationPage=0;state.notificationRequest=0;
+ state.notificationFeeds=null;
  state.notificationFilter='all';state.notificationBusy=false;state.notificationConfirmDelete=false;state.notificationActionError='';
  Object.assign(state,{company:null,data:null,shipmentSelection:null,inboxData:null,inboxError:'',inboxPage:0,inboxUnreadOnly:false,supportData:null,supportError:'',supportPage:0,filter:'all',view:'overview'});
 }

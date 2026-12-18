@@ -262,8 +262,16 @@ async function load(propagate=false,{fromStoreSwitch=false}={}){
   if(fromStoreSwitch&&fixedAdminWorkspacePages.includes(state.view)&&!adminWorkspaceMenuAvailable(state,state.view)){
    state.view=fixedAdminWorkspacePages.find(page=>adminWorkspaceMenuAvailable(state,page))||'overview';
   }
-  render();await Promise.all([loadSupport(state),loadNotifications(state)]);if(version!==loadVersion||!sameWorkspace(state,token))return;updateNotificationList(app,state);if(state.view==='support')updateSupportPage(app,state);
+  render();
+  void refreshWorkspaceNotifications(token);
+  if(state.view==='support')void loadSupport(state).then(()=>{
+   if(version===loadVersion&&sameWorkspace(state,token)&&state.view==='support')updateSupportPage(app,state);
+  }).catch(error=>{if(sameWorkspace(state,token))toast(error.message);});
  }catch(error){if(!sameWorkspace(state,token))return;if(propagate)throw error;if(error.status===401){state.user=null;setCsrf('');loginScreen(false,error.message);}else toast(error.message);}
+}
+async function refreshWorkspaceNotifications(token){
+ try{await loadNotifications(state);if(sameWorkspace(state,token))updateNotificationList(app,state);}
+ catch(error){if(sameWorkspace(state,token)&&error.status===401){state.user=null;setCsrf('');loginScreen(false,error.message);}}
 }
 let workspaceTransition=false;
 configureCustomerSwitch(id=>Number(state.company)===Number(id)?null:changeWorkspace(id,{interactive:true}));
@@ -456,13 +464,15 @@ async function refreshWorkspaceData({manual=false}={}){
    // Wait for the current form to close so its permissions are rebound on the next refresh.
    return;
   }
-  const before=JSON.stringify([state.supportData,state.supportError]);
-  const readingHistory=state.notificationPage>0&&app.querySelector('.notification-bell[aria-expanded="true"]');
-  await Promise.all([loadSupport(state),readingHistory?Promise.resolve():loadNotifications(state)]);if(!sameWorkspace(state,token)||month!==state.month||view!==state.view||rangeQuery!==dashboardQuery(state))return;
+  if(!state.notificationPage||!app.querySelector('.notification-bell[aria-expanded="true"]'))void refreshWorkspaceNotifications(token);
+  if(view==='support'){
+   await loadSupport(state);
+   if(!sameWorkspace(state,token)||month!==state.month||view!==state.view||rangeQuery!==dashboardQuery(state))return;
+   updateSupportPage(app,state);
+  }
   if(manual&&view==='customers')await refreshCompanies();
   if(manual&&state.supportError&&view==='support')throw new Error(state.supportError);
   if(!sameWorkspace(state,token)||month!==state.month||view!==state.view||rangeQuery!==dashboardQuery(state))return;
-  updateNotificationList(app,state);
   updateRequestMenu(app,data.marketplaceRequestsPending);
   if(Number.isSafeInteger(data.marketplaceQuestionsPending)){
    state.data.marketplaceQuestionsPending=data.marketplaceQuestionsPending;
@@ -474,7 +484,7 @@ async function refreshWorkspaceData({manual=false}={}){
  if(workTab?.isConnected&&!workTab.hidden){state.data=data;workTab.closest('[data-overview-sections]').dataset.refreshPending='true';await workRoot.workRefresh?.();return;}
   const independentPage=fileCenter||app.querySelector('[data-reporting],[data-delivery],[data-city-products],[data-shipments],[data-orders],[data-returns],[data-inventory],[data-stock-listings],[data-marketplace-questions],[data-storefront]');
   if(!independentPage
-   &&(manual||JSON.stringify(data)!==JSON.stringify(state.data)||before!==JSON.stringify([state.supportData,state.supportError]))
+   &&(manual||JSON.stringify(data)!==JSON.stringify(state.data))
    &&!app.querySelector('.notification-bell[aria-expanded="true"],.workspace-date-range:focus-within,[data-customer-work]:focus-within')
    &&view!=='overviewWork'){
    const restorePosition=preserveTablePosition(app);

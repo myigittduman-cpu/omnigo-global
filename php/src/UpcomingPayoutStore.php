@@ -36,8 +36,7 @@ final class UpcomingPayoutStore
     {
         if (!PazaramaCommissionStore::available($this->db)) return [];
         $pilot = $company === $this->pilot();
-        $panels = $pilot ? UpcomingPayoutSource::PANEL_CHANNELS : [];
-        if (!$pilot && $company === $this->fiesta()) $panels['pttavm'] = UpcomingPayoutSource::PANEL_CHANNELS['pttavm'];
+        $panels = UpcomingPayoutSource::panels($this->db,$company);
         $providers = UpcomingPayoutAdapter::JOBS + $panels;
         $now ??= time();
         $finance = new FinanceStore($this->db);

@@ -48,7 +48,7 @@ final class ShipmentDataQuality
                 &&!in_array(ShipmentSourceStatus::value($p), ['cancelled','undelivered'],true)
                 &&!in_array('invoiceCents',$p['source']['locked']??[],true);
             $idefixAmounts=[];
-            $packages=[];$shippingLabels=[];
+            $packages=[];$shippingLabels=[];$postalCodes=[];$neighborhoods=[];$deliveryCodes=[];
             foreach($sourceKey!==null?self::links($p):[] as $key){
                 $source=$sources[$item['provider']][$key]??[];
                 if($source)$packages[]=$source;
@@ -65,6 +65,14 @@ final class ShipmentDataQuality
                     if($includeShippingLabels){
                         $label=DeliveryShippingLabels::forProduct($source,$line,$includeCarrier);
                         $shippingLabels[]=$includeCarrier?$label:$label+['carrier'=>trim((string)($source['details']['cargoCompany']??''))];
+                        if($includeCarrier&&$forExport){
+                            $postal=trim((string)($source['details']['postalCode']??''));
+                            $neighborhood=trim((string)($source['details']['neighborhood']??''));
+                            $deliveryCode=(string)($source['deliveryCode']??'');
+                            if(preg_match('/^[0-9]{5}$/D',$postal))$postalCodes[$postal]=true;
+                            if(preg_match('/^[0-9]{8}$/D',$deliveryCode))$deliveryCodes[$deliveryCode]=true;
+                            if($neighborhood!=='')$neighborhoods[$neighborhood]=true;
+                        }
                     }
                     $identity=$source['provider']==='Pazarama'?$source['externalId']:$number;
                     if($includeInvoiceIdentity)$invoiceOrders[$identity]=$number;
@@ -93,6 +101,9 @@ final class ShipmentDataQuality
             $item['orderNumber']=$numbers?implode(', ',array_keys($numbers)):trim($p['orderNumber']??'');
             if($prices)$item['marketplaceAmounts']=$prices;
             if($shippingLabels)$item['shippingLabels']=DeliveryShippingLabels::merge($shippingLabels);
+            if(count($postalCodes)===1)$item['postalCode']=(string)array_key_first($postalCodes);
+            if(count($neighborhoods)===1)$item['neighborhood']=(string)array_key_first($neighborhoods);
+            if(count($deliveryCodes)===1)$item['deliveryCode']=(string)array_key_first($deliveryCodes);
             if($findInvoice)$pendingInvoices[$item['id']]=true;
             if($includeInvoiceIdentity&&count($invoiceOrders)===1){
                 $item['invoiceOrderIdentity']=(string)array_key_first($invoiceOrders);

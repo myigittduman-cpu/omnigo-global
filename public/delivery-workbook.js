@@ -10,6 +10,7 @@ import {configureWorkbook,configureTableSheet,workbookColors,workbookFont,workbo
 export async function createDeliveryWorkbook(snapshot,logos){
  if(!snapshot.orders?.length)throw new Error(i18nT('Evrakta sipariş bulunamadı.'));
  const company=exportCompanyName(snapshot.company||snapshot.sender);
+ const cargo=Boolean(snapshot.cargoReceipt),quantityColumn=cargo?5:6,titleEnd=cargo?4:5;
  const workbook=new Workbook();configureWorkbook(workbook,new Date(),company);
  for(const provider of new Set(snapshot.orders.map(order=>order.provider))){
   const sheet=workbook.addWorksheet(provider);
@@ -17,7 +18,7 @@ export async function createDeliveryWorkbook(snapshot,logos){
   const summary=summaryText(deliverySummary(snapshot.orders.filter(order=>order.provider===provider)));
   let start=2;mergedText(sheet,1,1,6,summary,{size:12,bold:true,height:28});
   for(const order of snapshot.orders.filter(order=>order.provider===provider)){
-   workbookBrandHeading(sheet,{row:start,columns:6,brand:company,title:i18nT('Teslimat Evrakı · ')+(snapshot.city||provider),logo:logos.sender,partnerLogo:logos[provider]});
+   workbookBrandHeading(sheet,{row:start,columns:6,brand:company,title:(cargo?i18nT('Kargo Fişleri'):i18nT('Teslimat Evrakı'))+' · '+(snapshot.city||provider),logo:logos.sender,partnerLogo:logos[provider]});
    start++;
    for(const label of deliveryPackageLabels(order)){
     start++;
@@ -54,16 +55,18 @@ export async function createDeliveryWorkbook(snapshot,logos){
      cell.border=workbookBorders();
     }
    }
-   start++;sheet.mergeCells(start,1,start,2);sheet.mergeCells(start,3,start,5);
+   start++;sheet.mergeCells(start,1,start,2);sheet.mergeCells(start,3,start,titleEnd);
    const header=sheet.getRow(start);styleHeader(header,6);
-   for(const [column,label] of [[1,i18nT('Ürün Kodu')],[3,i18nT('Ürün Adı')],[6,i18nT('Adet')]])header.getCell(column).value=label;
+   for(const [column,label] of [[1,i18nT('Ürün Kodu')],[3,i18nT('Ürün Adı')],[quantityColumn,i18nT('Adet')]])header.getCell(column).value=label;
+   if(cargo)header.getCell(6).value=i18nT('Fatura tutarı (TL)');
    for(const product of deliveryProducts(order)){
-    const row=sheet.getRow(++start);sheet.mergeCells(start,1,start,2);sheet.mergeCells(start,3,start,5);
-    row.getCell(1).value=product.sku;row.getCell(1).numFmt='@';row.getCell(3).value=product.title;row.getCell(6).value=product.quantity;
+    const row=sheet.getRow(++start);sheet.mergeCells(start,1,start,2);sheet.mergeCells(start,3,start,titleEnd);
+    row.getCell(1).value=product.sku;row.getCell(1).numFmt='@';row.getCell(3).value=product.title;row.getCell(quantityColumn).value=product.quantity;
+    if(cargo){row.getCell(6).value=Number.isSafeInteger(product.invoiceCents)?product.invoiceCents/100:null;row.getCell(6).numFmt='#,##0.00';}
     row.height=Math.max(38,Math.ceil(product.title.length/78)*16+12);
-    for(const column of [1,3,6]){
-     const cell=row.getCell(column);cell.font=workbookFont({bold:column===6});cell.fill=solidFill(workbookColors.white);
-     cell.alignment={wrapText:true,vertical:'middle',horizontal:column===6?'right':'left'};
+    for(const column of cargo?[1,3,5,6]:[1,3,6]){
+     const cell=row.getCell(column);cell.font=workbookFont({bold:column>=quantityColumn});cell.fill=solidFill(workbookColors.white);
+     cell.alignment={wrapText:true,vertical:'middle',horizontal:column>=quantityColumn?'right':'left'};
      cell.border=workbookBorders();
     }
    }

@@ -16,10 +16,10 @@ test('Yetki ve görünürlük müşteri varsayılanlarını korur; özel izinler
 test('Kategori ziyareti kesitini okur; sonra gelen bildirimi topluca tüketmez',async()=>{
  const state={notificationData:null};let calls=0,sent;
  await acknowledgeCategory({state,category:'connection',current:()=>true,load:async()=>{state.notificationData={through:{operation:++calls},counts:{unread:28}};},send:async(category,through)=>{sent={category,through};},update:()=>{}});
- assert.deepEqual(sent,{category:'connection',through:{operation:1}});assert.equal(calls,2);assert.equal(state.notificationBusy,false);
+ assert.deepEqual(sent,{category:'connection',through:{operation:1}});assert.equal(calls,2);assert.ok(!state.notificationBusy);
 });
 test('Kategori alınamazsa okunmuş isteği gönderilmez; çalışma alanı değişince eski sonuç işlenmez',async()=>{
- let sent=0;const state={};await acknowledgeCategory({state,category:'connection',current:()=>true,load:async()=>{state.notificationError='Bağlantı yok';},send:async()=>sent++,update:()=>{}});assert.equal(sent,0);assert.equal(state.notificationBusy,false);
+ let sent=0;const state={};await acknowledgeCategory({state,category:'connection',current:()=>true,load:async()=>{state.notificationError='Bağlantı yok';},send:async()=>sent++,update:()=>{}});assert.equal(sent,0);assert.ok(!state.notificationBusy);
  await acknowledgeCategory({state:{notificationData:{through:{order:3},counts:{unread:2}}},category:'marketplace',current:()=>false,load:async()=>{},send:async()=>sent++,update:()=>{}});assert.equal(sent,0);
 });
 
@@ -43,15 +43,16 @@ test('Bildirim listesi okundu isteğinin tamamlanmasını beklemeden gösterilir
   update:()=>visible.push(state.notificationData?.items.map(item=>item.id))
  });
  await markingStarted;
+ assert.ok(!state.notificationBusy);
  assert.deepEqual(visible,[undefined,[8]]);
  complete();
  await visit;
- assert.equal(state.notificationBusy,false);
+ assert.ok(!state.notificationBusy);
 });
 test('Kutu veri gelirken kapatılırsa okunmuş sayılmaz ve sonraki açılış kilitlenmez',async()=>{
  const state={};let visible=true,sent=0;
  await acknowledgeCategory({state,category:'stocks',current:()=>true,visible:()=>visible,load:async()=>{visible=false;state.notificationData={through:{operation:8},counts:{unread:2}};},send:async()=>sent++,update:()=>{}});
- assert.equal(sent,0);assert.equal(state.notificationBusy,false);
+ assert.equal(sent,0);assert.ok(!state.notificationBusy);
 });
 
 test('Yönetim tabloları ayarlarda bilgi olarak görünür, müşteri yetkisi oluşturmaz',()=>{

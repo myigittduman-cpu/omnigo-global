@@ -13,16 +13,24 @@ final class UpcomingPayoutSourceRoute
         $store = new UpcomingPayoutStore($this->db);
         $company = $store->pilot();
         $source = new UpcomingPayoutSource($this->db,new IntegrationVault($this->db,dirname(__DIR__).'/storage/backup.key'));
+        $stores=[];
+        foreach(InventoryWorkflow::companies($this->db) as $id){
+            $stores[$store->fiesta()===$id?'fiesta':'terzioglu']=$id;
+        }
         if ($method === 'GET') {
-            $fiesta = $store->fiesta();
-            $additional = $fiesta === null ? [] : $source->configured($fiesta);
+            $storeSources=array_map(fn(int $id)=>$source->configured($id),$stores);
             Http::json(['sources'=>(object)($company === null ? [] : $source->configured($company)),
-                'fiestaPtt'=>$additional['pttavm'] ?? null]);
+                'fiestaPtt'=>$storeSources['fiesta']['pttavm']??null,'storeSources'=>(object)$storeSources]);
         }
         if ($method !== 'POST') Http::fail(405,'İşlem desteklenmiyor.');
         $data = Http::body(24000);
         $provider = Validation::choice($data['provider'] ?? null,array_keys(UpcomingPayoutSource::PANEL_CHANNELS));
-        if (($data['store'] ?? null) === 'fiesta' && $provider === 'pttavm') $company = $store->fiesta();
+        if(array_key_exists('store',$data)){
+            $storeKey=$data['store'];
+            if(!is_string($storeKey)||!isset($stores[$storeKey])||!in_array($provider,['pttavm','idefix'],true))
+                Http::fail(403,'Pazaryeri mağaza kapsamı doğrulanamadı.');
+            $company=$stores[$storeKey];
+        }
         if ($company === null) Http::fail(404,'Hakediş mağazası bulunamadı.');
         $identity = Validation::text($data['identity'] ?? null,'Satıcı kimliği',80);
         $connection = Validation::text($data['connection'] ?? null,'Pazaryeri bağlantısı',50);

@@ -19,7 +19,7 @@ function detailRows(leftTitle,rightTitle,leftFields,rightFields){
  ])];
 }
 
-function orderLabels(rows){
+export function shipmentPackageLabels(rows){
  const labels=new Map(),owners=new Map(),carrierConflicts=new Set();
  for(const {shippingLabels=[]} of rows)for(const label of shippingLabels){
   const key=label.packageId?'id:'+label.packageId:'code:'+(label.value??label.carrier??'');
@@ -40,11 +40,11 @@ function orderLabels(rows){
  for(const keys of owners.values())if(keys.size>1){
   for(const key of keys)labels.get(key).value=null;
  }
- return deliveryPackageLabels({shippingLabels:[...labels.values()]});
+ return [...labels.values()];
 }
 
 function printPackages(doc,table,rows,logos){
- const labels=orderLabels(rows);
+ const labels=deliveryPackageLabels({shippingLabels:shipmentPackageLabels(rows)});
  table({startY:46,theme:'grid',body:labels.map(label=>[
   label.value?'':missingPackageBarcode(),[label.carrier,label.caption].filter(Boolean).join('\n'),
  ]),columnStyles:{0:{cellWidth:115},1:{cellWidth:67}},

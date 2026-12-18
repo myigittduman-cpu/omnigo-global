@@ -139,6 +139,7 @@ final class ShipmentRepository
             array_push($scopeParams,...$ids);
         }
         return $this->db->transaction(function()use($company,$selection,$query,$filters,$sql,$params,$matcher,$scope,$scopeParams){
+            $cargoReceipt=(new UpcomingPayoutStore($this->db))->fiesta()===$company;
             $items=[];$cursor=null;$quality=new ShipmentDataQuality($this->db,$this->cipher);
             do{
                 $values=[...$scopeParams,...$params];$after='';
@@ -152,11 +153,12 @@ final class ShipmentRepository
                     $item=self::publicItem($row,$payload,$status);if(!ShipmentFilters::matchesStatus($item,$filters))continue;
                     $batch[]=$item;$records[]=[$row,$payload];
                 }
-                array_push($items,...$quality->enrich($company,$batch,$records,forExport:true));
+                array_push($items,...$quality->enrich($company,$batch,$records,forExport:true,includeShippingLabels:$cargoReceipt));
                 if(count($items)>5000)Http::fail(400,'Tek dosyada en fazla 5000 kayıt aktarılabilir. Tarih aralığını daraltın.');
                 $cursor=$rows?end($rows):null;
             }while(count($rows)===250);
-        return ['items'=>$items,'total'=>count($items),'query'=>$query,'filters'=>$filters,'summary'=>(new ShipmentExportSummary($this->db,$this->cipher))->read($company,$items),'city'=>$selection[0],'provider'=>$selection[1],'month'=>$selection[2]];
+        return ['items'=>$items,'total'=>count($items),'query'=>$query,'filters'=>$filters,'summary'=>(new ShipmentExportSummary($this->db,$this->cipher))->read($company,$items),'city'=>$selection[0],'provider'=>$selection[1],'month'=>$selection[2],
+            ...($cargoReceipt?['companyId'=>$company,'cargoReceipt'=>true,'sender'=>DeliverySender::forCompany($this->db,$company)]:[])];
         });
     }
     public function confirmInvoices(array $user,int $company,int $id,array $selection,mixed $items,mixed $value): array

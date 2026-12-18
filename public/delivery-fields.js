@@ -11,16 +11,19 @@ export function deliveryOrderDate(value){
 export function deliveryFields(order,sender={}){
  const details=order.details||{};
  return [
-  [i18nT('Gönderici Adı'),text(sender.name)],[i18nT('Gönderici Telefon'),deliverySenderPhone],
+  [i18nT('Gönderici Adı'),text(sender.name)],[i18nT('Gönderici Telefon'),order.receiptFields?text(sender.phone):deliverySenderPhone],
   [i18nT('Alıcı Ad/Soyad'),text(details.recipientName||order.recipientName)],
   [i18nT('Alıcı Adresi'),text(details.deliveryAddress||order.address)],
   [i18nT('Şehir / Semt / PK'), [details.province||order.city,details.neighborhood,details.district||order.district,details.postalCode].map(text).filter(Boolean).join(' / ')],
   ['Ev/Cep Telefonu',text(details.phone||order.phone)],
   [i18nT('Sipariş Tarihi'),deliveryOrderDate(details.orderedAt||order.createdAt)],
   [i18nT('Sipariş Numarası'),text(order.orderNumber)],
-  ...(/^[0-9]{8}$/.test(order.deliveryCode||'')?[[i18nT('Takip Numarası'),order.deliveryCode]]:[])
+  ...(/^[0-9]{8}$/.test(order.deliveryCode||'')?[[i18nT('Takip Numarası'),order.deliveryCode]]:[]),
+  ...(order.receiptFields??[]).map(([label,value])=>[label,text(value)])
  ];
 }
 export function deliveryProducts(order){
- return (order.products||[]).map(product=>({title:text(product.title),sku:text(product.sku),quantity:product.quantity}));
+ return (order.products||[]).map(product=>({title:text(product.title),sku:text(product.sku),quantity:product.quantity,
+  ...(order.receiptFields?{invoiceCents:product.invoiceCents}:{}),
+ }));
 }

@@ -38,28 +38,30 @@ async function cycle() {
   }
   for (const provider of providers) {
     if (!(await chrome.storage.local.get('enabled')).enabled) return;
-    let source=config.sources?.[provider];
-    if (provider==='pttavm' && config.fiestaPtt) {
-      try {
-        await readSeller('pttavmIdentity',config.fiestaPtt.identity);
-        source={...config.fiestaPtt,store:'fiesta'};
-      } catch { /* Verify the existing source independently below. */ }
-    }
-    if (!source) {
+    const source=config.sources?.[provider];
+    const alternatives=Object.entries(config.storeSources??(config.fiestaPtt?{fiesta:{pttavm:config.fiestaPtt}}:{}))
+      .filter(([,channels])=>channels[provider]).map(([store,channels])=>({...channels[provider],store}));
+    const sources=[...alternatives,...(source?[source]:[])];
+    if (!sources.length) {
       await record(provider,{message:'Bu pazaryeri için aktif mağaza bağlantısı yok.'});
       continue;
     }
-    try {
-      if (provider==='pttavm') await readSeller('pttavmIdentity',source.identity);
-      const {rows,observedAt}=await readSeller(provider,source.identity);
-      if (!(await chrome.storage.local.get('enabled')).enabled) return;
-      if (provider==='pttavm') await readSeller('pttavmIdentity',source.identity);
-      const result=await requestPortal({provider,...source,rows,observedAt});
-      await record(provider,{message:result.count ? result.count+' kayıt aktarıldı.' : 'Yaklaşan ödeme kaydı bulunmadı.',
-        lastSuccess:observedAt});
-    } catch (error) {
-      await record(provider,{message:error.message||'Pazaryeri okunamadı. Yeniden denenecek.'});
+    let message;
+    for(const target of sources){
+      try {
+        if (provider==='pttavm') await readSeller('pttavmIdentity',target.identity);
+        const {rows,observedAt}=await readSeller(provider,target.identity);
+        if (!(await chrome.storage.local.get('enabled')).enabled) return;
+        if (provider==='pttavm') await readSeller('pttavmIdentity',target.identity);
+        const result=await requestPortal({provider,...target,rows,observedAt});
+        await record(provider,{message:result.count ? result.count+' kayıt aktarıldı.' : 'Yaklaşan ödeme kaydı bulunmadı.',
+          lastSuccess:observedAt});
+        message=null;break;
+      } catch (error) {
+        message=error.message||'Pazaryeri okunamadı. Yeniden denenecek.';
+      }
     }
+    if(message)await record(provider,{message});
   }
 }
 
