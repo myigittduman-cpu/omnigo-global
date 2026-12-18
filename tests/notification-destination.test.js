@@ -18,7 +18,8 @@ test('Bildirim hedefi stok, iade ve hakediş sayfasını korur; müşteri yönet
 function handlerFixture(file,{role='client',allowed=['orders','payments','support'],allowDraftLeave=true,maintenance=false}={}){
  const source=fs.readFileSync(new URL('../'+file,import.meta.url),'utf8');
  const start=source.indexOf("window.addEventListener('omnigo-order-open'");
- const end=source.indexOf('watchWebVersion();',start);
+ const end=source.indexOf('\nwatchWebVersion(',start);
+ assert.ok(start>=0&&end>start,'Bildirim işleyicisinin sınırları bulunmalı.');
  const calls=[],state={user:{role,companyId:1},company:1,companies:[{id:1},{id:2}],view:'orders'};
  let handler;
  vm.runInNewContext(source.slice(start,end),{
