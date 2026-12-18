@@ -64,7 +64,7 @@ $date = $today->modify('+2 days')->format('Y-m-d');
 $payout = ['channel'=>'Trendyol','expectedDate'=>$date,'expectedCents'=>129900,'status'=>'pending','source'=>UpcomingManualPayout::SOURCE,'verification'=>'estimated'];
 foreach ([$pending,$unselected,$disabled,$readyButInactive] as $company) $repo->save($admin,$company,'payments',$payout,null);
 deny(fn()=>$repo->save($admin,$connected,'payments',[...$payout,'expectedCents'=>0],null),400);
-deny(fn()=>$repo->save($admin,$connected,'payments',[...$payout,'expectedDate'=>$today->modify('-1 day')->format('Y-m-d')],null),400);
+deny(fn()=>$repo->save($admin,$connected,'payments',[...$payout,'expectedDate'=>'2026-02-30'],null),400);
 $client = ['id'=>7,'role'=>'client','company_id'=>$connected];
 deny(fn()=>$repo->save($client,$connected,'payments',$payout,null),403);
 
@@ -175,4 +175,16 @@ $marketRow = array_column($marketplaces->listing($connected),null,'provider')['t
 $marketplaces->change($admin,$connected,'trendyol',['action'=>'disconnect','version'=>$marketRow['version']]);
 check(in_array('Trendyol',UpcomingManualPayout::channels($db,$connected,['Trendyol']),true), 'Bağlantı kaldırılınca manuel giriş açık kalmalı.');
 check(count($repo->records($connected,'payments',$admin)) === 1, 'Bağlantı kaldırma eski belge ve ödeme kayıtlarını silmemeli.');
+foreach ([$today->modify('-7 months'),$today->modify('+7 months')] as $otherPeriod) {
+    $enteredDate = $otherPeriod->format('Y-m-d');
+    $input = [...$payout,'expectedDate'=>$enteredDate];
+    $entry = $repo->save($admin,$connected,'payments',$input,null);
+    check($repo->save($admin,$connected,'payments',$input,null)['id'] === $entry['id'],
+        'Dönem dışı manuel giriş tekrar gönderildiğinde aynı kaydı kullanmalı.');
+    $period = $calendar->report($admin,$connected,$from,$to,'all',true,periodStart:$enteredDate);
+    check($period['from'] <= $enteredDate && $period['to'] >= $enteredDate
+        && in_array($entry['id'],array_column($period['items'],'id'),true)
+        && in_array($entry['id'],array_column($period['upcoming']['periodItems'],'id'),true),
+        'Geçmiş ve gelecek tarihli manuel hakediş kendi takvim döneminde görünmeli.');
+}
 echo "Trendyol manuel hakediş, kapsam ve yetki, takvim, genel bakış, dışa aktarım satırı ve otomatik kaynak ayrımı geçti.\n";

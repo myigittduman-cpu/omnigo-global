@@ -63,17 +63,17 @@ $reviews->observe($periodCompany,['today'=>'2026-10-21','items'=>[
 $calendar=new PaymentCalendar($db);
 $scope=fn(string $start):array=>$calendar->report($admin,$periodCompany,'2026-10-01','2026-10-31',includeUpcoming:true,periodStart:$start);
 $beforeBank=$scope('2026-10-21');
-check($beforeBank['periodView']&&$beforeBank['from']==='2026-10-21'&&$beforeBank['to']==='2026-10-31'
-    &&count($beforeBank['upcoming']['periodItems'])===2,'Planlanan ödemeler tek on günlük döneme girmeli.');
+check($beforeBank['periodView']&&$beforeBank['from']==='2026-10-20'&&$beforeBank['to']==='2026-10-31'
+    &&count($beforeBank['upcoming']['periodItems'])===2,'Planlanan ödemeler ayın son dönemine girmeli.');
 $bankReceipt=$repo->save($admin,$periodCompany,'payments',[...$paid,'expectedDate'=>$planned,'paidDate'=>$bankDay],null);
 $first=$scope('2026-10-21');
 check($first['items']===[]&&$first['summary']['sentCents']===0
     &&array_column($first['upcoming']['periodItems'],'channel')===['n11'],
     'Bildirilmiş ödeme eski dönemin tahmininden ve listelerinden düşmeli; diğer pazaryeri korunmalı.');
-check(in_array(['start'=>'2026-11-01','end'=>'2026-11-10'],$first['upcoming']['periods'],true),
+check(in_array(['start'=>'2026-11-01','end'=>'2026-11-09'],$first['upcoming']['periods'],true),
     'Yalnız banka bildirimi olan dönem de açılabilmeli.');
 $next=$scope('2026-11-01');
-check($next['to']==='2026-11-10'&&$next['summary']['sentCents']===90000&&$next['summary']['receivedCents']===0
+check($next['to']==='2026-11-09'&&$next['summary']['sentCents']===90000&&$next['summary']['receivedCents']===0
     &&$next['items'][0]['calendarDate']===$bankDay&&count($next['items'])===1,'Bildirim yalnız banka gününün ait olduğu döneme girmeli.');
 $approval->approve($admin,$periodCompany,$bankReceipt['id'],['version'=>1]);
 $next=$scope('2026-11-01');

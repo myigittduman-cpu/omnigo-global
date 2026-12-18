@@ -21,10 +21,8 @@ final class UpcomingManualPayout
         if (!in_array($entry['channel'],self::channels($db,$company,[]),true)) {
             Http::fail(403,'Bu mağaza ve pazaryeri için manuel hakediş girişi kullanılamıyor.');
         }
-        $today = (new \DateTimeImmutable('today',new \DateTimeZone('Europe/Istanbul')))->format('Y-m-d');
-        if ($entry['status'] !== 'pending' || $entry['verification'] !== 'estimated'
-            || $entry['expectedDate'] < $today || $entry['expectedCents'] <= 0) {
-            Http::fail(400,'Bugün veya sonrası için sıfırdan büyük bir tahmini net tutar girin.');
+        if ($entry['status'] !== 'pending' || $entry['verification'] !== 'estimated' || $entry['expectedCents'] <= 0) {
+            Http::fail(400,'Sıfırdan büyük bir tahmini net tutar girin.');
         }
         $matches = array_values(array_filter($repo->records($company,'payments',$actor),static fn(array $record): bool =>
             $record['channel'] === $entry['channel'] && $record['expectedDate'] === $entry['expectedDate']));

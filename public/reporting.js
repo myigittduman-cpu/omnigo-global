@@ -357,8 +357,12 @@ export function bindReporting(app,state,{navigate}={}){
    return;
   }
   if(button.hasAttribute('data-upcoming-manual')&&view==='payments'&&state.user.role==='admin'&&valid()){
-   const {manualChannels=[],today,sourceWarnings}=report?.upcoming||{};
-   openUpcomingPaymentEntry({company:token.company,channels:manualChannels,today,warnings:sourceWarnings,current:valid,onSave:()=>refresh(true)});
+   const {manualChannels=[],sourceWarnings}=report?.upcoming||{};
+   openUpcomingPaymentEntry({company:token.company,channels:manualChannels,warnings:sourceWarnings,current:valid,
+    onSave:({expectedDate,channel})=>{
+     if(paymentChannel!=='all'&&paymentChannel!==channel)paymentChannel='all';
+     return refresh(true,expectedDate);
+    }});
    return;
   }
   if(button.hasAttribute('data-upcoming-approve')&&view==='payments'&&state.user.role==='admin'&&valid()){

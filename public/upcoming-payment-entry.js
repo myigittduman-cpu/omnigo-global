@@ -6,7 +6,7 @@ import {paymentAmount} from './payment-input.js';
 import {esc,openDialog,toast} from './ui.js';
 import {payoutSourceWarning} from './payout-source-warning.js';
 
-export function openUpcomingPaymentEntry({company,channels,today,current,onSave,warnings}){
+export function openUpcomingPaymentEntry({company,channels,current,onSave,warnings}){
  if(!channels.length||!current())return;
  let busy=false;
  const dialog=openDialog(t('Manuel hakediş gir'),html`
@@ -18,7 +18,7 @@ export function openUpcomingPaymentEntry({company,channels,today,current,onSave,
      ${channels.map(channel=>html`<option value="${esc(channel)}">${esc(channel)}</option>`).join('')}
     </select>
    </label>
-   <label>Ödeme tarihi <input name="expectedDate" type="date" min="${esc(today)}" required></label>
+   <label>Ödeme tarihi <input name="expectedDate" type="date" required></label>
    <label>Tahmini net tutar (TL) <input name="expectedCents" inputmode="decimal" required></label>
    <p class="full-width">Aynı pazaryeri ve tarihte bekleyen bir tahmin varsa tutarı güncellenir.</p>
    <p class="form-error full-width" role="alert"></p>
@@ -53,7 +53,7 @@ export function openUpcomingPaymentEntry({company,channels,today,current,onSave,
    await api(endpoint,'POST',data,{confirmed:true});
    if(!alive())return;
    form.reset();dialog.close();
-   try{await onSave();if(current())toast(t('Hakediş kaydedildi.'));}
+   try{await onSave(data);if(current())toast(t('Hakediş kaydedildi.'));}
    catch{if(current())toast(t('Hakediş kaydedildi. Listeyi görmek için sayfayı yenileyin.'));}
   }catch(error){if(!error.cancelled&&alive())errorArea.textContent=error.message;}
   finally{busy=false;if(alive())submit.disabled=false;}
