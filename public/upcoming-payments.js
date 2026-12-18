@@ -16,14 +16,14 @@ const waitingIcon='<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" c
 function paymentGroup(market,editing,selected,canManage,manualRecords,manualForecast){
  const entries=upcomingMarketplaceEntries(market);
  const selection=editing&&entries.length?html`<input type="checkbox" data-upcoming-market-selection value="${esc(market.name)}" aria-label="${esc(text`${market.name} belgeye eklensin`)}" ${selected?'checked':''}>`:'';
- const marketHeader=html`<th scope="rowgroup" class="upcoming-payments-market" rowspan="${entries.length||1}">
+ const marketHeader=html`<th scope="rowgroup" class="upcoming-payments-market" rowspan="${entries.length}">
   <div class="upcoming-market-identity">${selection}
    ${platform(market.name)}
    ${manualForecast?html`<small class="upcoming-market-manual" title="Hakediş tahmini elle girilir">Manuel</small>`:''}
   </div>
  </th>`;
  return html`<tbody class="upcoming-payments-group">
-  ${entries.length?entries.map((item,index)=>html`<tr class="upcoming-payment-entry"${item.paymentApproval?.at?' data-payment-received':''}>
+  ${entries.map((item,index)=>html`<tr class="upcoming-payment-entry"${item.paymentApproval?.at?' data-payment-received':''}>
    ${index===0?marketHeader:''}
    <td class="upcoming-payment-market-arrow" aria-hidden="true">${paymentArrow}</td>
    <td class="upcoming-payments-date"><time datetime="${esc(item.date)}">${esc(upcomingPaymentDate(item.date))}</time></td>
@@ -41,13 +41,7 @@ function paymentGroup(market,editing,selected,canManage,manualRecords,manualFore
     </span>`:''}
     </div>
    </td>
-  </tr>`).join(''):html`<tr class="upcoming-payment-empty-row">
-   ${marketHeader}
-   <td class="upcoming-payment-market-arrow" aria-hidden="true"></td>
-   <td class="upcoming-payments-date">—<span class="screen-reader">Yaklaşan ödeme kaydı yok</span></td>
-   <td class="upcoming-payment-arrow" aria-hidden="true"></td>
-   <td class="upcoming-payments-value"><strong class="upcoming-payments-amount">${money(0)}</strong></td>
-  </tr>`}
+  </tr>`).join('')}
  </tbody>`;
 }
 
@@ -102,7 +96,7 @@ export function upcomingPayments(overview,channel='all',marketplaces=[],company=
    </table></div>`:''}
   <div class="upcoming-payments-empty" role="status">${!overview
    ?loadingState('Hakedişler hazırlanıyor…',{compact:true})
-   :!model.dates.length?t('Yaklaşan hakediş kaydı bulunmuyor.') : ''}</div>
+   :!model.dates.length?t('Bu tarih aralığında hakediş yoktur.') : ''}</div>
   <div class="upcoming-payment-footer">
    ${periodSelectionActions(exportOnly?exportModel:model,selectingMonths,exportOnly)}
    ${periodNavigation(model,selectingMonths&&!exportOnly)}

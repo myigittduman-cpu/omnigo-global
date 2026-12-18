@@ -10,11 +10,9 @@ const payable=item=>Number.isSafeInteger(item.amountCents)&&item.amountCents>0;
 export function upcomingPaymentTableRows(model,channel){
  if(channel!=='all')return model.rows;
  const rows=new Map(model.rows.map(row=>[row.name,row]));
- for(const name of marketplaceOrder)if(marketplaceVisible(name)&&!rows.has(name))rows.set(name,{name,payments:new Map()});
  return [...new Set([...marketplaceOrder,...rows.keys()])].filter(name=>rows.has(name)&&marketplaceVisible(name)).map(name=>rows.get(name));
 }
 
-/** Empty marketplace slots are for the screen only. */
 export function upcomingPaymentDocumentModel(model){
  const dates=new Set();
  const rows=upcomingPaymentTableRows(model,'all').flatMap(market=>{
@@ -103,7 +101,6 @@ export function upcomingPaymentModel(overview,channel='all',marketplaces=[],sele
   payments.get(item.date).push(item);
   dates.add(item.date);
  }
- const names=channel==='all'?[...marketplaces,...byMarket.keys(),...(overview?.channelsWithoutData??[])]:[channel];
  return {
   ...selection,
   period,
@@ -111,8 +108,8 @@ export function upcomingPaymentModel(overview,channel='all',marketplaces=[],sele
   months,
   selectedMonths:includedMonths.map(({month})=>month),
   dates:[...dates].sort(),
-  rows:[...new Set(names.filter(name=>marketplaceVisible(name)&&!excluded.has(name)))]
-   .map(name=>({name,payments:byMarket.get(name)??new Map()})),
+  rows:[...new Set([...marketplaces,...byMarket.keys()])].filter(name=>byMarket.has(name))
+   .map(name=>({name,payments:byMarket.get(name)})),
   totals:overview?{
    confirmedCents:overview.confirmedCents??overview.remainingCents??0,
    estimatedCents:overview.estimatedCents??0,

@@ -44,10 +44,11 @@ export function mergedText(sheet,row,first,last,value,{size=11,bold=false,color=
  cell.alignment={vertical:'middle',horizontal:'left',wrapText:true};
  if(fill)cell.fill=solidFill(fill);sheet.getRow(row).height=height;return cell;
 }
-export function workbookBrandHeading(sheet,{row,columns,brand,title,logo,partnerLogo}){
+export function workbookBrandHeading(sheet,{row,columns,brand,title,logo,partnerLogo,carrierLogo}){
  const first=logo&&columns>1?2:1;
- const partner=partnerLogo&&columns>first;
- const last=partner?columns-1:columns;
+ const partner=Boolean(partnerLogo)&&columns>first;
+ const carrier=carrierLogo&&columns>(first+Number(partner));
+ const last=columns-Number(partner)-Number(Boolean(carrier));
  const lines=[[brand,15,workbookColors.gold],[title,12,workbookColors.white]];
  for(const [index,[value,size,color]] of lines.entries()){
   for(let column=1;column<=columns;column++)sheet.getCell(row+index,column).fill=solidFill(workbookColors.navy);
@@ -55,7 +56,8 @@ export function workbookBrandHeading(sheet,{row,columns,brand,title,logo,partner
   cell.alignment={vertical:'middle',horizontal:'left',indent:1,shrinkToFit:true};
  }
  if(first===2)addHeaderImage(sheet,logo,1,row,148);
- if(partner)addHeaderImage(sheet,partnerLogo,columns,row,76);
+ if(partner)addHeaderImage(sheet,partnerLogo,columns-Number(Boolean(carrier)),row,76);
+ if(carrier)addHeaderImage(sheet,carrierLogo,columns,row,76);
 }
 function addHeaderImage(sheet,image,column,row,maximumWidth){
  const columnPixels=(sheet.getColumn(column).width||9)*7+5;

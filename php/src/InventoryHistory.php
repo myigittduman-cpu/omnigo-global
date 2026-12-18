@@ -7,7 +7,7 @@ final class InventoryHistory
 {
     public function __construct(private Database $db){}
 
-    public function listing(int $company,string $product='',string $from='',string $to='',string $before='',?array $visibility=null,bool $marketplace=false):array
+    public function listing(int $company,string $product='',string $from='',string $to='',string $before='',?array $visibility=null,bool $marketplace=false,?int $page=null):array
     {
         $where=['l.company_id=?'];$params=[$company];
         if($visibility!==null){
@@ -26,7 +26,13 @@ final class InventoryHistory
         if($start){$where[]='l.created>=?';$params[]=$this->utc($start);}
         if($end){$where[]='l.created<?';$params[]=$this->utc($end->modify('+1 day'));}
         $source=$marketplace?MarketplaceStockHistory::source():'inventory_ledger l';
-        if($before!==''){
+        $totalPages=null;
+        if($page!==null){
+            $total=(int)$this->db->one('SELECT COUNT(*) AS total FROM '.$source.' WHERE '.implode(' AND ',$where),$params)['total'];
+            $totalPages=max(1,(int)ceil($total/50));
+            $page=max(0,min($totalPages-1,$page));
+        }
+        if($page===null&&$before!==''){
             if(!preg_match($marketplace?'/^[a-zA-Z0-9-]{16,80}$/D':'/^[a-f0-9]{64}$/D',$before))throw new \InvalidArgumentException('Hareket sayfası geçersiz.');
             $cursor=$this->db->one('SELECT l.created FROM '.$source.' WHERE '.$cursorScope.' AND l.event_key=?',[...$cursorParams,$before]);
             if(!$cursor)throw new \InvalidArgumentException('Hareket sayfası geçersiz.');
@@ -34,7 +40,7 @@ final class InventoryHistory
             array_push($params,$cursor['created'],$cursor['created'],$before);
         }
         $extra=$marketplace?',l.request_state,l.request_error,l.request_quantity,l.request_source,l.request_updated':'';
-        $rows=$this->db->all('SELECT l.event_key,l.product_key,l.kind,l.delta,l.quantity_after,l.note,l.created,l.actor_id,u.name AS actor_name,p.title,p.sku'.$extra.' FROM '.$source.' LEFT JOIN users u ON u.id=l.actor_id LEFT JOIN inventory_products p ON p.company_id=l.company_id AND p.product_key=l.product_key WHERE '.implode(' AND ',$where).' ORDER BY l.created DESC,l.event_key DESC LIMIT 51',$params);
+        $rows=$this->db->all('SELECT l.event_key,l.product_key,l.kind,l.delta,l.quantity_after,l.note,l.created,l.actor_id,u.name AS actor_name,p.title,p.sku'.$extra.' FROM '.$source.' LEFT JOIN users u ON u.id=l.actor_id LEFT JOIN inventory_products p ON p.company_id=l.company_id AND p.product_key=l.product_key WHERE '.implode(' AND ',$where).' ORDER BY l.created DESC,l.event_key DESC LIMIT 51'.($page===null?'':' OFFSET '.($page*50)),$params);
         $more=count($rows)>50;if($more)array_pop($rows);
         foreach($rows as &$row){
             $row['actor_name']=$row['actor_name']?:($row['actor_id']===null?'Sistem':'Kullanıcı #'.$row['actor_id']);
@@ -44,7 +50,7 @@ final class InventoryHistory
             $row['actor_name']=$row['actor_name']?:($row['actor_id']===null?'Sistem':'Kullanıcı #'.$row['actor_id']);
         }unset($row);
         if($marketplace)$rows=MarketplaceStockHistory::hidePreviousRetries($this->db,$company,$rows);
-        return ['items'=>$rows,'nextCursor'=>$more?$rows[count($rows)-1]['event_key']:null];
+        return ['items'=>$rows,'nextCursor'=>$more?$rows[count($rows)-1]['event_key']:null,...($page===null?[]:['page'=>$page,'pages'=>$totalPages])];
     }
 
     private function day(string $value):?\DateTimeImmutable

@@ -22,7 +22,7 @@ export function deliveryPackageLabels(order){
 
 export const missingPackageBarcode=()=>t('Pazaryerinden paket barkodu gelmedi');
 
-export function printPackageBarcodes(doc,table,labels,startY,logos){
+export function printPackageBarcodes(doc,table,labels,startY,logos,marketplaceLogo){
  const hasCarrier=labels.some(label=>label.carrier);
  const row=(label)=>[label.caption,label.value?'':missingPackageBarcode(),...(hasCarrier?[label.carrier||'']:[])];
  table({startY,body:labels.map(row),
@@ -39,7 +39,12 @@ export function printPackageBarcodes(doc,table,labels,startY,logos){
   didDrawCell:({row,column,cell})=>{
    const label=labels[row.index];
    if(column.index===2){
-    drawCompanyPdfLogo(doc,deliveryCarrierLogo(logos,label.carrier),cell.x+5,cell.y+2,cell.width-10,16);
+    const carrierLogo=deliveryCarrierLogo(logos,label.carrier);
+    if(carrierLogo){
+     const width=(cell.width-10)/(marketplaceLogo?2:1);
+     if(marketplaceLogo)drawCompanyPdfLogo(doc,marketplaceLogo,cell.x+4,cell.y+2,width,16);
+     drawCompanyPdfLogo(doc,carrierLogo,cell.x+(marketplaceLogo?6+width:5),cell.y+2,width,16);
+    }
     return;
    }
    if(column.index!==1||!label.value)return;

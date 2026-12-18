@@ -2,6 +2,7 @@ import {html,t,currentLocale} from './i18n.js';
 import {esc,icon,platform} from './ui.js';
 import {marketplaceVisible} from './marketplace-visibility.js';
 import {inboxStatuses} from './inbox-status.js';
+import {paginationNumbers} from './pagination-controls.js';
 import {loadingState} from './content-state.js';
 import {salesProductImage} from './top-products.js';
 import {questionReplyForm} from './inbox-row-reply.js';
@@ -135,12 +136,11 @@ export function inboxQuestionList(data,state){
 export function inboxQuestionPages(data,page=0){
  if(!data||(!page&&!data.hasMore))return '';
  const pages=Number.isSafeInteger(data.total)?Math.max(1,Math.ceil(data.total/10)):page+1+Number(data.hasMore);
- const start=Math.max(0,Math.min(page-2,pages-5));
- const visible=Array.from({length:Math.min(pages,5)},(_,index)=>start+index);
+ const visible=paginationNumbers(page,pages);
  const button=index=>html`<button type="button" class="btn" data-inbox="page" data-inbox-page="${index}" ${page===index?'aria-current="page"':''}>${index+1}</button>`;
  return html`<nav class="inbox-pagination" aria-label="Soru sayfaları">
  <button type="button" class="btn" data-inbox="page" data-inbox-page="${page-1}" ${!page?'disabled':''}>Önceki</button>
- ${visible.map(button).join('')}
+ ${visible.map((index,position)=>html`${position&&index-visible[position-1]>1?'<span class="pagination-gap" aria-hidden="true">…</span>':''}${button(index)}`).join('')}
  <button type="button" class="btn" data-inbox="page" data-inbox-page="${page+1}" ${!data.hasMore?'disabled':''}>Sonraki</button>
  </nav>`;
 }

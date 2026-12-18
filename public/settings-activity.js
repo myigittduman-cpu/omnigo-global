@@ -2,9 +2,10 @@ import {api} from './api.js';
 import {scrollTableStart} from './table-page-scroll.js';
 import {html,t,currentLocale} from './i18n.js';
 import {esc} from './ui.js';
+import {paginationButtons} from './pagination-controls.js';
 const stamp=value=>value?new Date(value).toLocaleString(currentLocale(),{timeZone:'Europe/Istanbul',dateStyle:'short',timeStyle:'short'}):t('Bilgi yok');
 export function settingsActivityView(kind){
- return html`<div data-settings-activity="${kind}"><h3>${kind==='history'?t('İşlem geçmişi'):t('Açık oturumlar')}</h3><p class="settings-note">${kind==='history'?t('Hesap, rol ve yetki değişikliklerinde işlemi yapan kişi ve zaman bilgisi kayıt altındadır.'):stateNote()}</p><form data-activity-search class="settings-activity-filter" role="search" autocomplete="off"><label class="settings-field settings-activity-search">Listede ara<input type="search" data-activity-query autocomplete="off" results="0" placeholder="Ad veya işlem ara"></label><button class="btn" type="submit">Ara</button></form><p data-activity-status role="status"></p><div data-activity-list></div><div class="account-directory-pages"><button class="btn" type="button" data-activity-prev>Önceki</button><span data-activity-page class="pagination-current" aria-current="page"></span><button class="btn" type="button" data-activity-next>Sonraki</button></div></div>`;
+ return html`<div data-settings-activity="${kind}"><h3>${kind==='history'?t('İşlem geçmişi'):t('Açık oturumlar')}</h3><p class="settings-note">${kind==='history'?t('Hesap, rol ve yetki değişikliklerinde işlemi yapan kişi ve zaman bilgisi kayıt altındadır.'):stateNote()}</p><form data-activity-search class="settings-activity-filter" role="search" autocomplete="off"><label class="settings-field settings-activity-search">Listede ara<input type="search" data-activity-query autocomplete="off" results="0" placeholder="Ad veya işlem ara"></label><button class="btn" type="submit">Ara</button></form><p data-activity-status role="status"></p><div data-activity-list></div><div class="account-directory-pages"><button class="btn" type="button" data-activity-prev>Önceki</button><span data-activity-numbers></span><button class="btn" type="button" data-activity-next>Sonraki</button></div></div>`;
 }
 const stateNote=()=>t('Mevcut oturumunuz ve kullanıcıların son giriş zamanı gösterilir. Her hesap yalnız bir kez listelenir.');
 export function bindSettingsActivity(root,state,{current}){
@@ -15,13 +16,14 @@ export function bindSettingsActivity(root,state,{current}){
   const request=++sequence;status.textContent=t('Kayıtlar yükleniyor…');
   try{const result=await api(endpoint+'?'+new URLSearchParams({page,q:appliedQuery}));if(!valid()||request!==sequence)return;data=result;
    root.querySelector('[data-activity-list]').innerHTML=kind==='history'?historyTable(result.items):sessionsTable(result.items);
-   root.querySelector('[data-activity-page]').textContent=t('Sayfa')+' '+page;root.querySelector('[data-activity-prev]').disabled=page<=1;root.querySelector('[data-activity-next]').disabled=!result.hasMore;status.textContent=t('Güncel kayıtlar gösteriliyor.');
+   root.querySelector('[data-activity-numbers]').innerHTML=paginationButtons({page:page-1,count:result.pages??page+Number(result.hasMore),attribute:'data-activity-page'});root.querySelector('[data-activity-prev]').disabled=page<=1;root.querySelector('[data-activity-next]').disabled=!result.hasMore;status.textContent=t('Güncel kayıtlar gösteriliyor.');
    if(scrollToTable)scrollTableStart(root,'.settings-activity-scroll');
   }catch(error){if(valid()&&request===sequence)status.textContent=error.message;}
  }
  root.querySelector('[data-activity-search]').onsubmit=event=>{event.preventDefault();if(!valid())return;appliedQuery=search.value.trim();page=1;void refresh();};
  root.onclick=async event=>{const button=event.target.closest('button');if(!button||busy||!valid())return;
   if(button.hasAttribute('data-session-revoke')){busy=true;button.disabled=true;try{await api('/account/sessions/revoke','POST',{id:button.dataset.sessionRevoke});if(valid())await refresh();}catch(error){if(valid())status.textContent=error.message;}finally{busy=false;if(button.isConnected)button.disabled=false;}return;}
+  if(button.hasAttribute('data-activity-page')){page=Number(button.dataset.activityPage)+1;void refresh({scrollToTable:true});return;}
   if(button.hasAttribute('data-activity-prev')&&page>1){page--;void refresh({scrollToTable:true});}
   if(button.hasAttribute('data-activity-next')&&data?.hasMore){page++;void refresh({scrollToTable:true});}
  };

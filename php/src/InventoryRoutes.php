@@ -118,7 +118,7 @@ final class InventoryRoutes
                 $policy->require($user,'inventory','viewMovements');
                 $stockPolicy=new MarketplaceStockPolicy($this->db);$marketplace=$user['role']==='admin'&&$stockPolicy->option($company)!==null;
                 $flags=CustomerSensitiveVisibility::flags($this->db,$user,$company,'inventory');
-                $history=(new InventoryHistory($this->db))->listing($company,(string)($_GET['productKey']??''),(string)($_GET['from']??''),(string)($_GET['to']??''),(string)($_GET['before']??''),$flags,$marketplace);
+                $history=(new InventoryHistory($this->db))->listing($company,(string)($_GET['productKey']??''),(string)($_GET['from']??''),(string)($_GET['to']??''),(string)($_GET['before']??''),$flags,$marketplace,isset($_GET['page'])?(int)$_GET['page']:null);
                 Http::json([...$history,'marketplaceManagement'=>$marketplace&&$stockPolicy->enabled($company)]);
             }
             Http::fail(405,'Bu stok işlemi desteklenmiyor.');

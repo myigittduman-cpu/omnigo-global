@@ -35,6 +35,6 @@ final class CustomerServiceNotifications
 
     public static function paymentMessage(array $detail): string
     {
-        return match($detail['operation']??''){PaymentApprovalReminder::OPERATION=>PaymentApprovalReminder::MESSAGE,self::APPROVED=>self::APPROVED_MESSAGE,'deleted'=>'Omnigo, hakediş takviminden bir kaydı kaldırdı.','updated'=>'Omnigo, hakediş takvimindeki bilgileri güncelledi.',default=>'Omnigo, hakediş takvimine ekleme yaptı.'};
+        return match($detail['operation']??''){PaymentApprovalReminder::OPERATION=>PaymentApprovalReminder::message((string)($detail['payoutChannel']??'')),self::APPROVED=>self::APPROVED_MESSAGE,'deleted'=>'Omnigo, hakediş takviminden bir kaydı kaldırdı.','updated'=>'Omnigo, hakediş takvimindeki bilgileri güncelledi.',default=>'Omnigo, hakediş takvimine ekleme yaptı.'};
     }
 }

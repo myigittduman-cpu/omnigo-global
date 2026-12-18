@@ -2,10 +2,11 @@ import {shiftCalendarDay,validCalendarDate} from './calendar-date.js';
 import {marketplaceVisible} from './marketplace-visibility.js';
 
 function containing(date){
- const month=date.slice(0,7),day=1+10*Math.floor(Math.min(20,Number(date.slice(8))-1)/10);
- const start=month+'-'+String(day).padStart(2,'0');
+ const month=date.slice(0,7),day=Number(date.slice(8));
+ const first=day<10?1:day<20?10:20;
+ const start=month+'-'+String(first).padStart(2,'0');
  const [year,number]=month.split('-').map(Number);
- const end=day===21?new Date(Date.UTC(year,number,0)).toISOString().slice(0,10):shiftCalendarDay(start,9);
+ const end=first===20?new Date(Date.UTC(year,number,0)).toISOString().slice(0,10):month+(first===1?'-09':'-19');
  return {start,end};
 }
 
@@ -23,11 +24,9 @@ export function upcomingPaymentPeriods(items=[],today){
  const focus=validCalendarDate(today)?today:payments[0]?.date;
  if(!focus)return [];
  const active=containing(focus);
- if(!periods.has(active.start))periods.set(active.start,{...active,lastPaymentDay:null,items:[]});
- const past=[...periods.keys()].filter(start=>start<active.start).sort();
- if(past.length){
-  const earliest=past[0];let cursor=containing(shiftCalendarDay(active.start,-1));
-  while(cursor.start>=earliest){if(!periods.has(cursor.start))periods.set(cursor.start,{...cursor,lastPaymentDay:null,items:[]});cursor=containing(shiftCalendarDay(cursor.start,-1));}
+ const dates=[active.start,...periods.keys()].sort();
+ for(let cursor=containing(dates[0]);cursor.start<=dates.at(-1);cursor=containing(shiftCalendarDay(cursor.end,1))){
+  if(!periods.has(cursor.start))periods.set(cursor.start,{...cursor,lastPaymentDay:null,items:[]});
  }
  return [periods.get(active.start),...[...periods.values()].filter(p=>p.start<active.start).sort((a,b)=>b.start.localeCompare(a.start)),
   ...[...periods.values()].filter(p=>p.start>active.start).sort((a,b)=>a.start.localeCompare(b.start))];

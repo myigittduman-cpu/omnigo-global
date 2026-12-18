@@ -7,9 +7,14 @@ final class PaymentPeriods
     public static function containing(string $anchor, string $date): array
     {
         $target = new \DateTimeImmutable($date, new \DateTimeZone('Europe/Istanbul'));
-        $day = 1 + intdiv(min(20,(int)$target->format('j')-1),10)*10;
-        $start = $target->modify('first day of this month')->setTime(0,0)->modify('+'.($day-1).' days');
-        $end = $day===21 ? $start->modify('last day of this month') : $start->modify('+9 days');
+        $day = (int)$target->format('j');
+        $first = $day < 10 ? 1 : ($day < 20 ? 10 : 20);
+        $start = $target->setDate((int)$target->format('Y'),(int)$target->format('n'),$first);
+        $end = match($first) {
+            1 => $start->modify('+8 days'),
+            10 => $start->modify('+9 days'),
+            20 => $start->modify('last day of this month'),
+        };
         return ['start'=>$start->format('Y-m-d'), 'end'=>$end->format('Y-m-d')];
     }
 
@@ -38,9 +43,16 @@ final class PaymentPeriods
         $future = array_filter($periods, static fn(array $period): bool => $period['start'] > $active['start']);
         if ($past) {
             $earliest = min(array_keys($past));
-            $previous = static fn(string $start):array => self::containing('',(new \DateTimeImmutable($start))->modify('-1 day')->format('Y-m-d'));
-            for ($cursor = $previous($active['start']); $cursor['start'] >= $earliest; $cursor = $previous($cursor['start'])) {
+            $previous = static fn(array $period):array => self::containing('',(new \DateTimeImmutable($period['start']))->modify('-1 day')->format('Y-m-d'));
+            for ($cursor = $previous($active); $cursor['start'] >= $earliest; $cursor = $previous($cursor)) {
                 $past[$cursor['start']] = $cursor;
+            }
+        }
+        if ($future) {
+            $latest = max(array_keys($future));
+            $next = static fn(array $period):array => self::containing('',(new \DateTimeImmutable($period['end']))->modify('+1 day')->format('Y-m-d'));
+            for ($cursor = $next($active); $cursor['start'] <= $latest; $cursor = $next($cursor)) {
+                $future[$cursor['start']] = $cursor;
             }
         }
         krsort($past);

@@ -17,9 +17,12 @@ final class SessionDirectory
         if($target!==null){$where.=' AND u.id=?';$params[]=$target;}
         $q=trim((string)($filter['q']??''));if(mb_strlen($q)>150)Http::fail(400,'Arama metni çok uzun.');
         if($q!==''){$where.=' AND (LOWER(u.name) LIKE ? OR LOWER(c.name) LIKE ?)';$term='%'.mb_strtolower($q).'%';array_push($params,$term,$term);}
-        $rows=$this->db->all('SELECT s.token,u.id AS user_id,u.name,u.role,c.name AS company,logins.last_login FROM users u LEFT JOIN sessions s ON s.user_id=u.id AND s.token=? AND s.expires>? LEFT JOIN companies c ON c.id=u.company_id LEFT JOIN account_controls ac ON ac.user_id=u.id LEFT JOIN account_profiles ap ON ap.user_id=u.id LEFT JOIN (SELECT target_id,MAX(created) AS last_login FROM account_audit WHERE action=? GROUP BY target_id) logins ON logins.target_id=u.id WHERE '.$where.' ORDER BY CASE WHEN s.token IS NOT NULL THEN 0 ELSE 1 END,logins.last_login DESC,u.id LIMIT 26 OFFSET '.(($page-1)*25),[(string)($actor['token']??''),time(),AccountLoginActivity::ACTION,...$params]);
+        $scope=' FROM users u LEFT JOIN sessions s ON s.user_id=u.id AND s.token=? AND s.expires>? LEFT JOIN companies c ON c.id=u.company_id LEFT JOIN account_controls ac ON ac.user_id=u.id LEFT JOIN account_profiles ap ON ap.user_id=u.id LEFT JOIN (SELECT target_id,MAX(created) AS last_login FROM account_audit WHERE action=? GROUP BY target_id) logins ON logins.target_id=u.id WHERE '.$where;
+        $bindings=[(string)($actor['token']??''),time(),AccountLoginActivity::ACTION,...$params];
+        $total=(int)$this->db->one('SELECT COUNT(*) AS total'.$scope,$bindings)['total'];
+        $rows=$this->db->all('SELECT s.token,u.id AS user_id,u.name,u.role,c.name AS company,logins.last_login'.$scope.' ORDER BY CASE WHEN s.token IS NOT NULL THEN 0 ELSE 1 END,logins.last_login DESC,u.id LIMIT 26 OFFSET '.(($page-1)*25),$bindings);
         $items=array_map(fn($row)=>['id'=>$row['token']?$this->handle($row):null,'userId'=>(int)$row['user_id'],'name'=>$row['name'],'role'=>$row['role'],'company'=>$row['company'],'lastLogin'=>$row['last_login']?gmdate('c',(int)$row['last_login']):null,'current'=>$row['token']!==null],array_slice($rows,0,25));
-        return ['items'=>$items,'page'=>$page,'hasMore'=>count($rows)>25];
+        return ['items'=>$items,'page'=>$page,'hasMore'=>count($rows)>25,'pages'=>max(1,(int)ceil($total/25))];
     }
     public function revoke(array $actor,array $data):void
     {

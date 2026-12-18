@@ -24,14 +24,15 @@ export function deliveryPdfLayout({title,company,alignHeaderWithTable=false}){
   styles:{font:'NotoSans',fontStyle:'normal',fontSize:10,cellPadding:3,lineWidth:.15,lineColor:[90,90,90],minCellHeight:18},
   headStyles:{fillColor:alignHeaderWithTable?[29,44,63]:[245,245,245],textColor:alignHeaderWithTable?[242,234,211]:20,minCellHeight:9,fontStyle:'normal'},
  });
- const heading=(page,{logo,marketplaceLogo,subtitle,summary,footer})=>{
+ const heading=(page,{logo,marketplaceLogo,carrierLogo,subtitle,summary,footer})=>{
   doc.setPage(page);
   if(alignHeaderWithTable){
    drawReportTableHeading(doc,{margin:left,height:headerHeight,company,logo,marketplaceLogo,title:subtitle,context:summary});
   }else{
    drawCompanyPdfLogo(doc,logo,left,5,45,18);
-   drawCompanyPdfLogo(doc,marketplaceLogo,right-35,6,35,18);
-   const textX=logo?left+52:left,textWidth=right-(marketplaceLogo?48:0)-textX;
+   drawCompanyPdfLogo(doc,marketplaceLogo,right-(carrierLogo?75:35),6,35,18);
+   if(carrierLogo)drawCompanyPdfLogo(doc,carrierLogo,right-35,6,35,18);
+   const textX=logo?left+52:left,textWidth=right-(carrierLogo?83:marketplaceLogo?48:0)-textX;
    doc.setFont('NotoSans');doc.setFontSize(14);doc.setTextColor(28,38,53);
    doc.setFontSize(Math.min(14,14*textWidth/Math.max(1,doc.getTextWidth(company))));
    doc.text(company,textX,11);

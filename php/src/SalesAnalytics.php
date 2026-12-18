@@ -10,7 +10,7 @@ final class SalesAnalytics
         private ?UndeliveredSalesReader $projection=null,
         private ?HistoricalSalesArchive $archive=null
     ) {}
-    public function report(array $user,int $company,string $channel,string $from,string $to,int $page=0,int $limit=25,?\DateTimeImmutable $cutoff=null,bool $historyPreset=false): array
+    public function report(array $user,int $company,string $channel,string $from,string $to,int $page=0,int $limit=25,?\DateTimeImmutable $cutoff=null,bool $historyPreset=false,?SalesProvinceReport $map=null): array
     {
         Validation::date($from);Validation::date($to);
         $zone=new \DateTimeZone('Europe/Istanbul');
@@ -24,7 +24,7 @@ final class SalesAnalytics
         $provider=MarketplaceSalesSummary::PROVIDERS[$channel]??null;
         if ($provider===null) return [...$base,'message'=>'Bu pazaryerinin günlük satış ve ürün aktarımı henüz hazır değil.'];
         $customerView=$user['role']==='client';
-        $read=function() use($company,$base,$start,$end,$from,$to,$page,$limit,$provider,$customerView) {
+        $read=function() use($company,$base,$start,$end,$from,$to,$page,$limit,$provider,$customerView,$map,$channel) {
             $sync=$this->db->one('SELECT payload FROM records WHERE company_id=? AND kind=?',[$company,'sync_'.$provider]);
             $state=$sync?json_decode($sync['payload'],true,32,JSON_THROW_ON_ERROR):[];
             if($provider==='shopify')$state=ShopifySales::state($this->db,$company);
@@ -57,9 +57,14 @@ final class SalesAnalytics
             $totals=[...SalesCalendar::ZERO,...SourceSalesAmounts::ZERO,...TurnoverAmounts::ZERO,'salesOrders'=>0,'orderedUnits'=>0,'soldUnits'=>0];$products=[];$missing=0;$unknownQuantities=0;$days=[];
             $entries=$this->reportOrders($company,$provider,$useLive?$liveStart:null,$useArchive?$archive['orders']:[],$archiveLimit);
             foreach ($entries as $entry) {
-                $order=$entry['order'];$sourceAmounts=SourceSalesAmounts::order($provider,$entry['source']);
+                $order=$entry['order'];
                 $created=new \DateTimeImmutable($order['createdAt']);
                 if ($created<$start||$created>$end||$created>$coverageEnd||$created<$coverageStart||$order['orders']===0) continue;
+                if($map!==null){
+                    $map->add($channel,$provider,$entry['source'],$order,$customerView);
+                    continue;
+                }
+                $sourceAmounts=SourceSalesAmounts::order($provider,$entry['source']);
                 SalesCalendar::add($totals,$order);SourceSalesAmounts::add($totals,$sourceAmounts);
                 $turnover=TurnoverAmounts::order($provider,$entry['source']);TurnoverAmounts::add($totals,$turnover);
                 $day=SalesCalendar::day($order['createdAt']);$days[$day]??=[...SalesCalendar::ZERO,...SourceSalesAmounts::ZERO,...TurnoverAmounts::ZERO,'salesOrders'=>0];SalesCalendar::add($days[$day],$order);SourceSalesAmounts::add($days[$day],$sourceAmounts);TurnoverAmounts::add($days[$day],$turnover);
@@ -81,6 +86,9 @@ final class SalesAnalytics
                     if (!$products[$key]['imageUrl']) $products[$key]['imageUrl']=KoctasProductMapper::imageUrl($product['imageUrl']??null);
                 }
             }
+            if($map!==null)return [...$base,'available'=>true,
+                'partialHistory'=>$coverageStart>$start||$separateCoverage||$unverifiedDays!==[],
+                'asOf'=>$coverageEnd->format(DATE_ATOM)];
             $products=(new SalesProductImages($this->db))->attach($company,$provider,array_values($products));
             $units=$customerView?'quantity':'netQuantity';
             $amount=$customerView?'salesTurnoverCents':'netCents';
@@ -89,7 +97,7 @@ final class SalesAnalytics
             $unknownQuantities=count(array_filter($products,fn($row)=>$row[$units]===null));
             $top=$missing?[]:array_slice(array_values(array_filter($products,fn($row)=>($row[$units]??0)>0)),0,10);
             $totals['netCents']=$totals['grossCents']-$totals['cancelCents']-$totals['returnCents'];
-            return [...$base,'available'=>true,'panelBasis'=>['idefix'=>'before_discounts','pazarama'=>'buyer_payment'][$provider]??'invoice','refundsVerified'=>$refundsVerified,'totals'=>$totals,'products'=>array_slice($products,$page*$limit,$limit),'topProducts'=>$top,'productCount'=>count($products),'hasMore'=>count($products)>($page+1)*$limit,'days'=>$days,
+            return [...$base,'available'=>true,'panelBasis'=>['idefix'=>'before_discounts','pazarama'=>'buyer_payment'][$provider]??'invoice','refundsVerified'=>$refundsVerified,'totals'=>$totals,'products'=>array_slice($products,$page*$limit,$limit),'topProducts'=>$top,'productCount'=>count($products),'pageSize'=>$limit,'hasMore'=>count($products)>($page+1)*$limit,'days'=>$days,
                 'missingProductOrders'=>$missing,'unknownQuantities'=>$unknownQuantities,'partialHistory'=>$coverageStart>$start||$separateCoverage||$unverifiedDays!==[],
                 ...($unverifiedDays?['unverifiedDays'=>array_keys($unverifiedDays)]:[]),
                 ...($separateCoverage?['coverageGap'=>['from'=>$archive['untilExclusive']->format(DATE_ATOM),'until'=>$liveStart->format(DATE_ATOM)]]:[]),

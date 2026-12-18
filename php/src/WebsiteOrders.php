@@ -80,8 +80,10 @@ final class WebsiteOrders
     {
         $limit=25;$offset=$page*$limit;
         $filter=$returnsOnly?" AND status IN ('cancelled','returned')":'';
-        $rows=$this->db->all('SELECT order_key,method,status,total_cents,created FROM website_orders WHERE project_key=?'.$filter.' ORDER BY created DESC,order_key DESC LIMIT 26 OFFSET '.$offset,[$project]);
-        return ['items'=>array_map(fn(array $row):array=>$this->summary($row),array_slice($rows,0,$limit)),'more'=>count($rows)>$limit];
+        $scope=' FROM website_orders WHERE project_key=?'.$filter;
+        $total=(int)$this->db->one('SELECT COUNT(*) AS total'.$scope,[$project])['total'];
+        $rows=$this->db->all('SELECT order_key,method,status,total_cents,created'.$scope.' ORDER BY created DESC,order_key DESC LIMIT '.$limit.' OFFSET '.$offset,[$project]);
+        return ['items'=>array_map(fn(array $row):array=>$this->summary($row),$rows),'more'=>$total>$offset+$limit,'pages'=>max(1,(int)ceil($total/$limit))];
     }
 
     public function report(string $project):array

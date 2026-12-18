@@ -53,6 +53,17 @@ $pageOne=$service->report($admin,$company,'Koçtaş','2026-10-03','2026-10-03');
 check(count($pageOne['products'])===25&&$pageOne['hasMore']&&count($pageTwo['products'])===1&&!$pageTwo['hasMore'],'Ürün sayfalama');
 check(count($pageOne['topProducts'])===10&&array_column($pageOne['topProducts'],'netQuantity')===range(26,17),'İlk on satış adedine göre sıralanır');
 check($pageOne['totals']===$pageTwo['totals']&&$pageOne['topProducts']===$pageTwo['topProducts'],'Sayfalama toplamları ve TOP 10 sırasını değiştirmez');
+\Omnigo\DeliverySchema::install($db);
+foreach([[$company,'one','Ankara'],[$company,'two','Diğer / Kontrol'],[$other,'two','İzmir']] as [$owner,$external,$city]){
+    $db->run('INSERT INTO delivery_orders(company_id,provider,external_id,city,active,payload,source_hash,updated) VALUES(?,?,?,?,?,?,?,?)',
+        [$owner,'Koçtaş',$external,$city,1,'private fixture','',gmdate('c')]);
+}
+$map=(new \Omnigo\SalesProvinceReport($db,$company))->report($admin,'2026-10-01','2026-10-01','Koçtaş');
+check($map['totals']['orders']===2&&$map['cities']['Ankara']['orders']===1&&$map['unlocated']['orders']===1
+    &&$map['cities']['Ankara']['channels']['Koçtaş']['turnoverCents']===30000&&!isset($map['cities']['İzmir']),
+    'Harita satış, teslimat ili ve mağaza sınırını birlikte kullanmalı.');
+check(!str_contains(json_encode($map),'Gizli alıcı')&&!str_contains(json_encode($map),'private fixture'),
+    'Harita kişisel sipariş alanları taşımamalı.');
 $legacy=$first;unset($legacy['products']);$legacy['externalId']='legacy';$save($company,'order_koctas',$legacy);
 $result=$service->report($admin,$company,'Koçtaş','2026-10-01','2026-10-01');check($result['missingProductOrders']===1&&$result['topProducts']===[],'Eksik ürün aktarımı yanlış sıralama yayımlamaz');
 $result=$service->report($admin,$company,'Koçtaş','2026-09-01','2026-10-01');check($result['partialHistory'],'Geçmiş kapsamı açıkça bildirilir');

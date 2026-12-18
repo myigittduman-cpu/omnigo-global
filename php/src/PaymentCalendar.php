@@ -24,14 +24,16 @@ final class PaymentCalendar
             $dates=$settled=$pendingIds=[];
             foreach($payments as $payment){
                 $day=$payment['status']==='paid'?$payment['paidDate']:$payment['expectedDate'];
-                if($day!=='')$dates[]=$day;
+                $amount=$payment['status']==='paid'?($payment['actualCents']??0):($payment['expectedCents']??0);
+                if($day!==''&&$amount>0)$dates[]=$day;
                 if(in_array($payment['status'],['paid','sent'],true)){
                     $settled[$payment['channel']][$payment['expectedDate']]=true;
                 }elseif($payment['status']==='pending'){
                     $pendingIds[$payment['id']]=true;
                 }
             }
-            [$period,$forecast['periods']]=PaymentPeriods::schedule(array_column($forecast['periodItems'],'date'),$dates,
+            $datedForecast=array_filter($forecast['periodItems'],static fn(array $item):bool=>($item['amountCents']??0)>0);
+            [$period,$forecast['periods']]=PaymentPeriods::schedule(array_column($datedForecast,'date'),$dates,
                 $from,$to,$forecast['today'],$periodStart);
             $from=$period['start'];$to=$period['end'];
             foreach(['periodItems','items','pendingChanges'] as $field){

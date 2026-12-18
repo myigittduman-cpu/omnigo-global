@@ -49,12 +49,13 @@ final class ReportingRoutes
             $company=$this->security->company($user,$_GET['company']??null);
             Http::json((new ConnectionHealth($this->db))->report($user,$page,$company));
         }
-        if(!in_array($path,['/api/analytics/report','/api/payments/calendar'],true))return;
+        if(!in_array($path,['/api/analytics/report','/api/analytics/sales-map','/api/payments/calendar'],true))return;
         $company=$this->security->company($user,$_GET['company']??null);
         $from=Validation::date($_GET['from']??null);$to=Validation::date($_GET['to']??null);
-        $channels=$path==='/api/payments/calendar'
+        $channels=in_array($path,['/api/payments/calendar','/api/analytics/sales-map'],true)
             ?[...Repository::CHANNELS,...array_values(DirectMarketplaceTransfers::LABELS)]:Repository::CHANNELS;
         $channel=Validation::choice($_GET['channel']??'all',['all',...$channels]);
+        if($path==='/api/analytics/sales-map')Http::json((new SalesProvinceReport($this->db,$company))->report($user,$from,$to,$channel));
         $periodStart = $path === '/api/payments/calendar' && isset($_GET['period'])
             ? ($_GET['period'] === '' ? '' : Validation::date($_GET['period'])) : null;
         $result=$path==='/api/analytics/report'

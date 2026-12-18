@@ -3,6 +3,7 @@ import {deliverySummary,summaryText} from './export-summary.js';
 import {deliveryFields,deliveryProducts} from './delivery-fields.js';
 import {deliveryPackageLabels,printPackageBarcodes} from './delivery-package-barcodes.js';
 import {exportCompanyName} from './company-export-brand.js';
+import {primaryDeliveryCarrierLogo} from './delivery-carrier-logos.js';
 import {deliveryPdfLayout} from './delivery-pdf-layout.js';
 import {currentLocale} from './i18n.js';
 
@@ -16,7 +17,8 @@ export function createDeliveryPdf(snapshot,logos){
  snapshot.orders.forEach((order,index)=>{
   if(index)doc.addPage();
   const first=doc.getNumberOfPages();
-  printPackageBarcodes(doc,table,deliveryPackageLabels(order),35,logos.carriers);
+  const carrierLogo=primaryDeliveryCarrierLogo(logos.carriers,order.shippingLabels);
+  printPackageBarcodes(doc,table,deliveryPackageLabels(order),35,carrierLogo?null:logos.carriers,logos[order.provider]);
   details(doc.lastAutoTable.finalY+2,deliveryFields(order,snapshot.sender),[2,6]);
   const productHeaders=[i18nT('Ürün Kodu'),i18nT('Ürün Adı'),i18nT('Adet')];
   if(cargo)productHeaders.push(i18nT('Fatura tutarı (TL)'));
@@ -30,7 +32,7 @@ export function createDeliveryPdf(snapshot,logos){
  for(const [page,order] of headers){
   const marketplaceLogo=logos[order.provider];
   if(!marketplaceLogo)throw new Error('Pazaryeri logosu eksik.');
-  heading(page,{logo:logos.sender,marketplaceLogo,subtitle:label+' · '+(snapshot.city||order.provider),
+  heading(page,{logo:logos.sender,marketplaceLogo,carrierLogo:primaryDeliveryCarrierLogo(logos.carriers,order.shippingLabels),subtitle:label+' · '+(snapshot.city||order.provider),
    summary,footer:(i18nText`Sipariş: ${order.orderNumber}`)+(/^[0-9]{8}$/.test(order.deliveryCode||'')?' · '+i18nT('Takip Numarası')+': '+order.deliveryCode:'')});
  }
  return doc.output('blob');

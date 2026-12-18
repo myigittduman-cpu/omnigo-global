@@ -9,16 +9,16 @@ import {beginContentLoad,contentError} from './content-state.js';
 export function openInventoryHistory({item=null,endpoint,current}){
  const dialog=openDialog('Stok hareketleri',`${item?`<p><strong>${esc(item.title)}</strong></p>`:''}<p class="muted">Mağaza satışları ve stok güncellemeleri. Tarihler Türkiye saatine göredir.</p><form class="inventory-history-filters"><label>Başlangıç tarihi<input type="date" name="from" aria-label="Hareket başlangıç tarihi"></label><label>Bitiş tarihi<input type="date" name="to" aria-label="Hareket bitiş tarihi"></label><button type="button" class="btn secondary" data-history-clear>Tüm tarihler</button></form><p class="form-error" role="alert"></p><div data-inventory-history aria-live="polite"></div>`,{className:'inventory-dialog inventory-history-dialog'});
  const target=dialog.querySelector('[data-inventory-history]'),form=dialog.querySelector('form'),error=dialog.querySelector('.form-error');
- let cursors=[''],page=0,nextCursor=null,revision=0,timer,busy=false;
+ let page=0,revision=0,timer,busy=false;
  const active=()=>current()&&dialog.open&&target.isConnected;
  async function load({scrollToTable=false,quiet=false,replace=false}={}){
   clearTimeout(timer);if(!active())return;
   const request=++revision;if(!quiet)error.textContent='';const complete=quiet?()=>{}:beginContentLoad(target,'Stok hareketleri yükleniyor…');
   try{
-   const params=new URLSearchParams({from:form.elements.from.value,to:form.elements.to.value,before:cursors[page]});
+   const params=new URLSearchParams({from:form.elements.from.value,to:form.elements.to.value,page});
    if(item)params.set('productKey',item.key);
    const data=await api(endpoint('/history?'+params));if(!active()||request!==revision)return;
-   nextCursor=data.nextCursor;
+   page=data.page??page;
    const restore=quiet?preserveTablePosition(target):()=>{};
    if(quiet&&!replace)patchMarketplaceHistory(target,data);
    else target.innerHTML=inventoryHistoryView(data,{product:Boolean(item),page});
@@ -28,7 +28,7 @@ export function openInventoryHistory({item=null,endpoint,current}){
   }catch(failure){if(active()&&request===revision){if(quiet){error.textContent='Hareket durumu yenilenemedi. '+failure.message;timer=setTimeout(()=>void load({quiet:true}),6000);}else target.innerHTML=contentError(failure.message);}}
   finally{complete();}
  }
- const reset=()=>{cursors=[''];page=0;void load();};
+ const reset=()=>{page=0;void load();};
  form.onsubmit=event=>{event.preventDefault();reset();};form.onchange=reset;
  form.querySelector('[data-history-clear]').onclick=()=>{form.reset();reset();};
  target.onclick=async event=>{
@@ -39,8 +39,7 @@ export function openInventoryHistory({item=null,endpoint,current}){
    catch(failure){if(active()){error.textContent=failure.message;button.disabled=false;}}
    finally{busy=false;}return;
   }
-  if(button.hasAttribute('data-history-next')&&nextCursor){cursors[++page]=nextCursor;void load({scrollToTable:true});}
-  if(button.hasAttribute('data-history-prev')&&page>0){page--;void load({scrollToTable:true});}
+  if(button.hasAttribute('data-history-page')){page=Number(button.dataset.historyPage);void load({scrollToTable:true});}
  };
  dialog.addEventListener('close',()=>{clearTimeout(timer);revision++;},{once:true});void load();return dialog;
 }

@@ -3,7 +3,7 @@ import font from './vendor/report-font-070.js';
 import {t} from './i18n.js';
 import {companyExportLogo,drawCompanyPdfLogo,exportCompanyName} from './company-export-brand.js';
 import {deliveryMarketplaceLogo,loadDeliveryCarrierLogos} from './delivery-logos.js';
-import {deliveryCarrierLogo} from './delivery-carrier-logos.js';
+import {deliveryCarrierLogo,primaryDeliveryCarrierLogo} from './delivery-carrier-logos.js';
 import {deliveryPackageLabels,missingPackageBarcode} from './delivery-package-barcodes.js';
 import {shipmentInvoiceFields} from './shipment-export-fields.js';
 
@@ -43,7 +43,7 @@ export function shipmentPackageLabels(rows){
  return [...labels.values()];
 }
 
-function printPackages(doc,table,rows,logos){
+function printPackages(doc,table,rows,logos,marketplaceLogo){
  const labels=deliveryPackageLabels({shippingLabels:shipmentPackageLabels(rows)});
  table({startY:46,theme:'grid',body:labels.map(label=>[
   label.value?'':missingPackageBarcode(),[label.carrier,label.caption].filter(Boolean).join('\n'),
@@ -60,7 +60,12 @@ function printPackages(doc,table,rows,logos){
   didDrawCell:({row,column,cell})=>{
    const label=labels[row.index];
    if(column.index===1){
-    drawCompanyPdfLogo(doc,deliveryCarrierLogo(logos,label.carrier),cell.x+9,cell.y+2,cell.width-18,18);
+    const carrierLogo=deliveryCarrierLogo(logos,label.carrier);
+    if(carrierLogo){
+     const width=(cell.width-12)/(marketplaceLogo?2:1);
+     if(marketplaceLogo)drawCompanyPdfLogo(doc,marketplaceLogo,cell.x+4,cell.y+2,width,18);
+     drawCompanyPdfLogo(doc,carrierLogo,cell.x+(marketplaceLogo?8+width:6),cell.y+2,width,18);
+    }
     return;
    }
    if(!label.value)return;
@@ -89,6 +94,8 @@ export function shipmentCargoSlipPdf(rows,company,logos={}){
  const logoTop=7,logoWidth=76,logoHeight=28,logoGap=9;
  const companyX=(doc.internal.pageSize.getWidth()-2*logoWidth-logoGap)/2;
  const marketplaceX=companyX+logoWidth+logoGap;
+ const carrierLogo=primaryDeliveryCarrierLogo(logos.carriers,shipmentPackageLabels(rows));
+ const marketplaceWidth=carrierLogo?36:logoWidth;
  // The store asset already includes its gold frame.
  if(logos.company)drawCompanyPdfLogo(doc,logos.company,companyX,logoTop,logoWidth,logoHeight);
  else{
@@ -98,12 +105,13 @@ export function shipmentCargoSlipPdf(rows,company,logos={}){
   doc.setFontSize(11);doc.setTextColor(24);
   doc.text(exportCompanyName(company),center,22,{align:'center',maxWidth:64});
  }
- if(logos.marketplace)drawCompanyPdfLogo(doc,logos.marketplace,marketplaceX,logoTop,logoWidth,logoHeight);
+ if(logos.marketplace)drawCompanyPdfLogo(doc,logos.marketplace,marketplaceX,logoTop,marketplaceWidth,logoHeight);
  else{
   doc.setFontSize(11);doc.setTextColor(24);
-  doc.text(provider,marketplaceX+logoWidth/2,22,{align:'center',maxWidth:logoWidth});
+  doc.text(provider,marketplaceX+marketplaceWidth/2,22,{align:'center',maxWidth:marketplaceWidth});
  }
- printPackages(doc,table,rows,logos.carriers);
+ if(carrierLogo)drawCompanyPdfLogo(doc,carrierLogo,marketplaceX+marketplaceWidth+4,logoTop,marketplaceWidth,logoHeight);
+ printPackages(doc,table,rows,carrierLogo?null:logos.carriers,logos.marketplace);
  const billing=rows.map(shipmentInvoiceFields);
  const locations=rows.map(row=>[row.district,row.province].map(clean).filter(Boolean).join(' / '));
  const blocks=[

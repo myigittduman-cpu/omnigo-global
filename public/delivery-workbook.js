@@ -1,6 +1,6 @@
 import {t as i18nT,text as i18nText,html as i18nHtml} from './i18n.js';
 import {deliverySummary,summaryText} from './export-summary.js';
-import {deliveryCarrierLogo} from './delivery-carrier-logos.js';
+import {deliveryCarrierLogo,primaryDeliveryCarrierLogo} from './delivery-carrier-logos.js';
 import {Workbook} from './vendor/report-xlsx-070.js';
 import {deliveryFields,deliveryProducts} from './delivery-fields.js';
 import {deliveryPackageLabels,missingPackageBarcode,workbookBarcodeImage} from './delivery-package-barcodes.js';
@@ -18,11 +18,12 @@ export async function createDeliveryWorkbook(snapshot,logos){
   const summary=summaryText(deliverySummary(snapshot.orders.filter(order=>order.provider===provider)));
   let start=2;mergedText(sheet,1,1,6,summary,{size:12,bold:true,height:28});
   for(const order of snapshot.orders.filter(order=>order.provider===provider)){
-   workbookBrandHeading(sheet,{row:start,columns:6,brand:company,title:(cargo?i18nT('Kargo Fişleri'):i18nT('Teslimat Evrakı'))+' · '+(snapshot.city||provider),logo:logos.sender,partnerLogo:logos[provider]});
+   const carrierLogo=primaryDeliveryCarrierLogo(logos.carriers,order.shippingLabels);
+   workbookBrandHeading(sheet,{row:start,columns:6,brand:company,title:(cargo?i18nT('Kargo Fişleri'):i18nT('Teslimat Evrakı'))+' · '+(snapshot.city||provider),logo:logos.sender,partnerLogo:logos[provider],carrierLogo});
    start++;
    for(const label of deliveryPackageLabels(order)){
     start++;
-    const logo=deliveryCarrierLogo(logos.carriers,label.carrier);
+    const logo=carrierLogo?null:deliveryCarrierLogo(logos.carriers,label.carrier);
     const height=label.value||logo?65:27;
     mergedText(sheet,start,1,2,label.caption,{size:10,bold:true,height});
     if(label.value){
@@ -34,12 +35,17 @@ export async function createDeliveryWorkbook(snapshot,logos){
      const cell=mergedText(sheet,start,5,6,label.carrier,{size:10,height});
      cell.alignment={wrapText:true,vertical:logo?'bottom':'middle',horizontal:'center'};
      if(logo){
-      const scale=Math.min(106/logo.width,48/logo.height);
-      const width=logo.width*scale;
       const fifthColumnPixels=sheet.getColumn(5).width*7+5;
       const regionPixels=fifthColumnPixels+sheet.getColumn(6).width*7+5;
-      addWorkbookLogo(workbook,sheet,logo,{column:4+(regionPixels-width)/(2*fifthColumnPixels),
-       row:start-1+.06,width,height:logo.height*scale});
+      const pair=[logos[provider],logo].filter(Boolean);
+      const slot=regionPixels/pair.length;
+      pair.forEach((asset,index)=>{
+       const scale=Math.min(106/asset.width,(slot-12)/asset.width,48/asset.height);
+       const width=asset.width*scale;
+       const x=index*slot+(slot-width)/2;
+       const column=x<=fifthColumnPixels?4+x/fifthColumnPixels:5+(x-fifthColumnPixels)/(regionPixels-fifthColumnPixels);
+       addWorkbookLogo(workbook,sheet,asset,{column,row:start-1+.06,width,height:asset.height*scale});
+      });
      }
     }
    }

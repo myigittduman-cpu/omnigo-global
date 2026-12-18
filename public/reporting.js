@@ -14,6 +14,7 @@ import {api} from './api.js';
 import {esc,now,openDialog,toast} from './ui.js';
 import {workspaceToken,sameWorkspace} from './workspace-context.js';
 import {analysisShell,analysisResult,analysisOutputActions} from './report-view.js';
+import {bindSalesMap} from './sales-map.js';
 import {analysisPeriodButtons,analysisPeriodRange,emptyMonthlyTotals,futureMonthReport} from './analysis-periods.js';
 import {productPageData,reportProducts} from './report-products.js';
 import {salesChart} from './report-chart.js';
@@ -70,6 +71,9 @@ export function bindReporting(app,state,{navigate}={}){
  const analysisForm=view==='analytics'?root.querySelector('.report-filter'):null;
  const analyticsActionsHost=analysisForm||root;
  const analysisToolbar=root.querySelector('.analysis-period');
+ const mapRoot=root.querySelector('[data-sales-map-root]');
+ const map=mapRoot?bindSalesMap(mapRoot,{company:token.company,current:valid}):null;
+ const showingMap=()=>mapRoot&&!mapRoot.hidden;
  const paintAnalysisPeriods=today=>paintContent(analysisToolbar,analysisPeriodButtons(state.reportFilters.period,today));
  const analysisRequestRange=(today=now())=>{
   const {period,from,to,channel}=state.reportFilters;
@@ -110,6 +114,7 @@ export function bindReporting(app,state,{navigate}={}){
  const display=()=>{
   if(!valid()||!report)return;
   if(view==='analytics'){
+   if(showingMap())return;
    productPage=productPageData(report.products,productPage).page;
    const result=root.querySelector('.report-result');
    result.dataset.reportHasContent='true';
@@ -138,6 +143,7 @@ export function bindReporting(app,state,{navigate}={}){
  };
  async function refresh(manual=false,selectedPeriod=upcomingPeriod){
   if(busy||!valid())return;
+  if(showingMap())return map.refresh(analysisRequestRange());
   const seq=++revision;const target=view==='analytics'?root.querySelector('.report-result'):view==='connections'?root.querySelector('.health-result'):root;
   target.setAttribute('aria-busy','true');
   try{
@@ -183,6 +189,21 @@ export function bindReporting(app,state,{navigate}={}){
   const fields=Object.fromEntries(new FormData(analysisForm)),{from,to,period}=state.reportFilters;
   setAnalysisRange({...fields,hidden:[],period:fields.from===from&&fields.to===to?period:null},{updateInputs:false});
   refresh();
+ });
+ root.querySelector('.analysis-view-picker')?.addEventListener('click',event=>{
+  const tab=event.target.closest('[data-analysis-view]');
+  if(!tab||busy||!valid()||tab.getAttribute('aria-pressed')==='true')return;
+  const selected=tab.dataset.analysisView;
+  state.reportFilters.viewMode=selected;
+  for(const button of root.querySelectorAll('[data-analysis-view]'))button.setAttribute('aria-pressed',String(button===tab));
+  mapRoot.hidden=selected!=='map';
+  root.querySelector('.report-result').hidden=selected==='map';
+  if(selected==='map')analyticsActionsHost.querySelector('.report-downloads')?.remove();
+  else{
+   map.cancel();
+   if(matchesAnalysisReport(report))display();
+  }
+  void refresh();
  });
  analysisToolbar?.addEventListener('click',event=>{
   const button=event.target.closest('[data-analysis-period]');

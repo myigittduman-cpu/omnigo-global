@@ -72,8 +72,7 @@ test('Pazaryerleri tek tabloda gruplanır ve yalnız gerçek ödeme tarihleri g�
  assert.doesNotMatch(rendered,/<time datetime="2026-12-04"/);
  assert.doesNotMatch(rendered,/\d\. ödeme/);
  assert.match(rendered,/123\.456,00/);
- assert.match(rendered,/Koçtaş[\s\S]*?Yaklaşan ödeme kaydı yok/);
- assert.match(rendered,/&lt;örnek&gt;/);
+ assert.doesNotMatch(rendered,/Koçtaş|&lt;örnek&gt;/);
  assert.doesNotMatch(rendered,/Pazaryeri tahmini|Panel kontrolü/);
  assert.match(rendered,/Beklenen tahmini hakediş[\s\S]*?>₺123\.456,00</);
  assert.match(rendered,/data-upcoming-download[\s\S]*data-upcoming-print[\s\S]*data-upcoming-share/);
@@ -93,7 +92,7 @@ test('Aynı pazaryerinin aynı tarihli ödemeleri ayrı kalır ve her satır top
  assert.deepEqual(model.dates,['2026-11-30']);
  assert.deepEqual(model.rows.find(row=>row.name==='n11').payments.get(n11.date),[n11,second]);
  assert.deepEqual(model.rows.find(row=>row.name==='Pazarama').payments.get(n11.date),[sharedDate]);
- assert.equal(model.rows.find(row=>row.name==='Hepsiburada').payments.size,0);
+ assert.equal(model.rows.some(row=>row.name==='Hepsiburada'),false);
  assert.equal(model.rows.some(row=>row.name==='Teknosa'),false);
  assert.equal(upcomingPaymentExpectedCents(model),12645900);
  const table=upcomingPayments(item,'n11');
@@ -138,7 +137,7 @@ test('Hakediş başlığı ve görseli seçili mağazayı kullanır',()=>{
 test('Hakediş görüntüyen kullanıcı PDF alabilir, yönetim işlemleri ayrı kalır',()=>{
  const manual={...n11,id:61,source:'manual'};
  const automatic={...pazarama,id:'pazarama:row',adjustmentRevision:'revision'};
- const source={...overview,periodItems:[manual,automatic],manualRecords:[{id:61}],manualChannels:['n11','Pazarama','Koçtaş'],manualForecastChannels:['Koçtaş']};
+ const source={...overview,periodItems:[manual,automatic,{...n11,id:62,channel:'Koçtaş'}],manualRecords:[{id:61}],manualChannels:['n11','Pazarama','Koçtaş'],manualForecastChannels:['Koçtaş']};
  const client=upcomingPayments(source,'all',[],null,'',{canManage:false,canExport:true});
  assert.match(client,/data-upcoming-download/);
  assert.match(client,/data-upcoming-share/);
@@ -181,26 +180,25 @@ test('Seçilen aylar artık bulunmuyorsa belgeye güncel dönem eklenmez',()=>{
  assert.deepEqual(empty.selectedMonths,[]);
  assert.deepEqual(empty.dates,[]);
  const normal=upcomingPaymentModel(overview);
- assert.equal(normal.period.start,'2026-11-21');
+ assert.equal(normal.period.start,'2026-11-20');
  assert.deepEqual(normal.selectedMonths,[]);
 });
 
-test('Boş pazaryerleri ekranda sabit yer tutar, gerçek ödeme yalnız kendi satırının yerini alır',()=>{
- const markets=['Hepsiburada','n11','idefix','PTT AVM','Pazarama','Koçtaş','Trendyol'];
+test('Sıfır hakedişler ve boş pazaryerleri gizlenir',()=>{
  const zero={...pazarama,amountCents:0,date:'2027-01-01'};
  const empty={today:'2026-11-30',periodItems:[zero]};
  const initial=upcomingPaymentModel(empty);
- assert.deepEqual(upcomingPaymentTableRows(initial,'all').map(row=>row.name),markets);
+ assert.deepEqual(upcomingPaymentTableRows(initial,'all').map(row=>row.name),[]);
  assert.equal(initial.periods.length,1);assert.deepEqual(initial.periods[0].items,[]);
  const markup=upcomingPayments(empty,'all',['Teknosa','Pazarama']);
- assert.equal((markup.match(/class="upcoming-payment-empty-row"/g)||[]).length,7);
- assert.equal((markup.match(/<strong class="upcoming-payments-amount">[^<]*0,00/g)||[]).length,7);
+ assert.match(markup,/Bu tarih aralığında hakediş yoktur/);
+ assert.doesNotMatch(markup,/₺0,00.*upcoming-payments-amount/);
  assert.doesNotMatch(markup,/Teknosa|upcoming-table-space|2027-01-01/);
  const updated=upcomingPaymentModel({...empty,periodItems:[zero,n11]});
  const table=upcomingPaymentTableRows(updated,'all');
- assert.deepEqual(table.map(row=>row.name),markets);
- assert.equal(table.filter(row=>row.payments.size===0).length,6);
- assert.deepEqual(table[1].payments.get(n11.date),[n11]);
+ assert.deepEqual(table.map(row=>row.name),['n11']);
+ assert.equal(table.filter(row=>row.payments.size===0).length,0);
+ assert.deepEqual(table[0].payments.get(n11.date),[n11]);
  assert.deepEqual(upcomingPaymentDocumentModel(updated).rows.map(row=>row.name),['n11']);
  assert.deepEqual(upcomingPaymentDocumentModel(updated).dates,[n11.date]);
  const zeroMarket={name:'Pazarama',payments:new Map([[zero.date,[zero]]])};

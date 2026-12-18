@@ -38,12 +38,13 @@ final class UpcomingPayoutReviewStore
         });
     }
 
-    public function report(int $company, ?string $today = null): array
+    public function report(int $company, ?string $today = null, bool $dueOnly = false): array
     {
         $today ??= self::today();
         $items = $pendingChanges = [];
         $connections = [];
-        foreach ($this->snapshots($company) as $record) {
+        $records = $dueOnly ? $this->db->all('SELECT * FROM upcoming_payout_reviews WHERE company_id=? AND payment_date=? AND settled=0 ORDER BY channel,payout_key',[$company,$today]) : $this->snapshots($company);
+        foreach ($records as $record) {
             if ((int)$record['settled'] === 1 && $record['payment_date'] > $today) continue;
             foreach (self::rows($record['approved_payload']) as $item) {
                 if ($item['amountCents'] <= 0 || ($item['date'] >= $today && !$this->matchesConnection($company,$item,$connections))) continue;

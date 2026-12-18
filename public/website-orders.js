@@ -6,6 +6,7 @@ import {openDialog} from './ui.js';
 import {escapeWebsite as esc,websiteMoney as money} from './website-format.js';
 import {storefrontPaymentLabel} from './storefront-payment-methods.js';
 import {websiteOrderStatus} from './website-checkout.js';
+import {paginationButtons} from './pagination-controls.js';
 
 const params=new URL(location.href).searchParams;
 const company=Number(params.get('company')),site=params.get('site');
@@ -25,7 +26,7 @@ async function load(){
    <td><button type="button" class="btn" data-order="${esc(order.key)}">Siparişi aç</button></td></tr>`).join('');
   root.innerHTML=`<div class="table-scroll"><table class="corporate-table"><thead><tr><th>Sipariş</th><th>Tarih</th><th>Ödeme</th><th>Toplam</th><th>Durum</th><th>İşlem</th></tr></thead>
    <tbody>${rows||`<tr><td colspan="6">${returnsOnly?'Bu sitede iptal veya iade kaydı yok.':'Bu siteye henüz sipariş gelmedi.'}</td></tr>`}</tbody></table></div>
-   <nav aria-label="Sipariş sayfaları"><button class="btn" data-step="-1" ${page?'':'disabled'}>Önceki</button><span>Sayfa ${page+1}</span><button class="btn" data-step="1" ${result.more?'':'disabled'}>Sonraki</button></nav>`;
+   <nav aria-label="Sipariş sayfaları"><button class="btn" data-step="-1" ${page?'':'disabled'}>Önceki</button>${paginationButtons({page,count:result.pages??page+1+Number(result.more),attribute:'data-website-order-page'})}<button class="btn" data-step="1" ${result.more?'':'disabled'}>Sonraki</button></nav>`;
  }catch(error){root.innerHTML=contentError(error.message);if(error.status===401)root.insertAdjacentHTML('beforeend','<a href="'+esc(session?.required?websiteManagementHref(company,site):websiteLoginHref())+'">Omnigo’ya giriş yap</a>');}
  finally{loading=false;}
 }
@@ -56,7 +57,11 @@ async function openOrder(key){
 
 root.addEventListener('click',async event=>{
  const button=event.target.closest('button');if(!button||button.disabled||loading)return;
- if(button.dataset.step){page+=Number(button.dataset.step);await load();root.scrollIntoView({block:'start',behavior:'instant'});return;}
+ if(button.hasAttribute('data-website-order-page')||button.dataset.step){
+  if(loading)return;
+  page=button.hasAttribute('data-website-order-page')?Number(button.dataset.websiteOrderPage):page+Number(button.dataset.step);
+  await load();root.scrollIntoView({block:'start',behavior:'instant'});return;
+ }
  if(button.dataset.order){
   button.disabled=true;
   try{await openOrder(button.dataset.order);}

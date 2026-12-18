@@ -43,6 +43,9 @@ final class MobileNotificationPresentation
         if(mb_strtolower($company,'UTF-8')==='vizyona beyaz eşya')$company='Vizyona';
         if(in_array('payment_updated',$detail['events']??[],true))$body=CustomerServiceNotifications::paymentMessage($detail);
         $namedShipmentDocument=$type==='shipment'&&($detail['operation']??'')==='document'&&!empty($detail['documentSubject']);
-        return ['title'=>$title,'body'=>mb_substr(($role==='admin'&&$company!==''&&!$namedShipmentDocument?$company.'; ':'').$body,0,500)];
+        $dueReminder=($detail['operation']??'')===PaymentApprovalReminder::OPERATION;
+        $prefix=($role==='admin'||$dueReminder)&&$company!==''&&!$namedShipmentDocument
+            ? $company.($dueReminder?' · ':'; ') : '';
+        return ['title'=>$title,'body'=>mb_substr($prefix.$body,0,500)];
     }
 }
