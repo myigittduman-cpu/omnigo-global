@@ -34,13 +34,24 @@
   }
 
   async function pttavm(expected) {
+    let emptySince = null;
     const cards=await wait(()=> {
       const container=document.querySelector('main');
-      const count=/Toplam (\d+) ödemenizden (\d+) tanesini görüntülüyorsunuz/u.exec(text(container));
-      if (!hasLabel('h3','Hakediş Ödemeleri')) return null;
-      if (!count && text(container).includes('Ödeme kaydı bulunmuyor') && !visible('[class*="_payoff-item_"]',container).length) return [];
-      if (!count) return null;
+      if (!container || !hasLabel('h3','Hakediş Ödemeleri')) {
+        emptySince = null;
+        return null;
+      }
+      const summary = text(container);
+      const count=/Toplam (\d+) ödemenizden (\d+) tanesini görüntülüyorsunuz/u.exec(summary);
       const entries=visible('[class*="_payoff-item_"]',container);
+      const empty = !count && !entries.length && summary.includes('Ödeme kaydı bulunmuyor');
+      if (empty) {
+        // The page briefly reports no payments while it fetches the schedule.
+        emptySince ??= Date.now();
+        return Date.now()-emptySince>=3000 ? [] : null;
+      }
+      emptySince = null;
+      if (!count) return null;
       return Number(count[1])===Number(count[2]) && Number(count[2])===entries.length ? entries : null;
     },'PTT AVM ödeme listesi tamamlanmadı.');
     if (!hasLabel('button p',expected)) abort('PTT AVM ödeme hesabını doğrulayın.');

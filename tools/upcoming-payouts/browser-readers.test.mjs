@@ -115,3 +115,15 @@ test('Fiesta boş ödeme listesi mağaza kimliğiyle doğrulanır',async()=>{
   assert.deepEqual(plain(result.rows),[]);
   assert.equal((await page.omnigoReadPayouts('pttavm','Vizyona')).ok,false);
 });
+
+test('PTT AVM yükleme sırasında görünen geçici boş listeyi aktarmaz',async()=>{
+  let pending = true;
+  const card=node('Tahmini Hesaplandı\n₺11.579,06\nÖdeme Günü:\n19 Kasım 2026');
+  const main={...node('',{'[class*="_payoff-item_"]':()=>pending?[]:[card]}),
+    get innerText(){return pending?'Ödeme kaydı bulunmuyor.':'Toplam 1 ödemenizden 1 tanesini görüntülüyorsunuz.';},
+  };
+  const page=reader('pttavm',{'button p':[node('Vizyona')],h3:[node('Hakediş Ödemeleri')]},main);
+  const read=page.omnigoReadPayouts('pttavm','Vizyona');
+  pending = false;
+  assert.deepEqual(plain((await read).rows),[{date:'2026-11-19',amountCents:1157906}]);
+});
