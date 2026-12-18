@@ -80,4 +80,62 @@ $result=$service->report($admin,$company,'Koçtaş','2026-10-01','2026-10-01');c
 $result=$service->report($admin,$company,'Koçtaş','2026-09-01','2026-10-01');check($result['partialHistory'],'Geçmiş kapsamı açıkça bildirilir');
 $state['scanEnd']=$state['watermark'];$db->run("UPDATE records SET payload=? WHERE company_id=? AND kind='sync_koctas'",[json_encode($state),$company]);
 check(!$service->report($admin,$company,'Koçtaş','2026-10-01','2026-10-01')['available'],'Yarım aktarım raporlanmaz');
+
+$vizyona=$repo->createCompany('VİZYONA',['Koçtaş']);
+$control=$repo->createCompany('Başka mağaza',['Koçtaş']);
+$customer=['id'=>51,'role'=>'client','company_id'=>$vizyona];
+$otherCustomer=[...$customer,'company_id'=>$control];
+$grants=[];
+foreach(['overview','overviewSales','overviewTop','analytics','orders','returns','shipments'] as $page){
+    $grants[$page]=['view'=>true,'viewCancelledRecords'=>true,'viewReturnedRecords'=>true,'viewAfterCancellationTurnover'=>true,'viewCancelledStatus'=>true];
+}
+foreach([$vizyona,$control] as $store){
+    $save($store,'sync_koctas',['startDate'=>'2026-11-01T00:00:00+03:00','watermark'=>'2026-12-15T23:59:59+03:00']);
+    $db->run('INSERT INTO company_profiles(company_id,payload,version) VALUES(?,?,1)',
+        [$store,json_encode(['workspacePolicy'=>['defaults'=>$grants]],JSON_THROW_ON_ERROR)]);
+    $save($store,'order_koctas',$make('before-cutoff','2026-11-30T20:59:59Z',$line));
+    $save($store,'order_koctas',$make('after-cutoff','2026-11-30T21:00:00Z',$line));
+    $closed=$line;$closed['cancelations']=[['amount'=>300,'quantity'=>3]];$closed['refunds']=[];
+    $save($store,'order_koctas',$make('fully-cancelled','2026-12-02T01:00:00+03:00',$closed));
+}
+$stored=$db->all("SELECT id,payload FROM records WHERE kind='order_koctas' ORDER BY id");
+$reporting=new \Omnigo\ReportingService($db);
+$decClock=new DateTimeImmutable('2026-12-15T23:59:59+03:00');
+$visibleReport=static function(array $actor,int $store,string $from,string $to)use($reporting,$db,$decClock):array{
+    $raw=$reporting->report($actor,$store,$from,$to,'Koçtaş',$decClock);
+    return \Omnigo\CustomerSensitiveVisibility::financial($db,$actor,$store,$raw,salesAmounts:true,page:'analytics');
+};
+$older=$visibleReport($customer,$vizyona,'2026-11-30','2026-11-30');
+check($older['totals']['turnoverCents']===20000&&$older['sensitiveVisibility']['cancellations'],'Kasımın tutarı ve mevcut izinleri değişmez.');
+$december=$visibleReport($customer,$vizyona,'2026-12-01','2026-12-02');
+check($december['totals']['turnoverCents']===60000&&$december['totals']['orders']===2&&$december['products'][0]['turnoverCents']===60000
+    &&$december['series'][0]['days'][1]['turnoverCents']===30000&&$december['products'][0]['quantity']===6,
+    'Aralık cirosuna tam iptaller dahil olur, toplam, günlük ve ürün rakamları eşleşir.');
+check($december['sensitiveVisibility']===\Omnigo\CustomerTableVisibility::NONE
+    &&!preg_match('/"(cancelCents|returnCents|salesTurnoverCents|netCents|cancelledTurnoverCents|salesOrders)"/',json_encode($december,JSON_THROW_ON_ERROR)),
+    'Önceden tanımlı yetki Aralıkta iptal veya iade bilgisini açamaz.');
+$both=$visibleReport($customer,$vizyona,'2026-11-30','2026-12-02');
+check($both['totals']['turnoverCents']===80000&&$both['products'][0]['turnoverCents']===80000,'Aylar arası toplam tarih sınırını uygular.');
+$adminDecember=$visibleReport($admin,$vizyona,'2026-12-01','2026-12-02');
+check($adminDecember['detailedTurnover']&&$adminDecember['totals']['turnoverCents']===60000
+    &&$adminDecember['totals']['salesTurnoverCents']===20000&&$adminDecember['totals']['returnCents']===10000,
+    'Yönetici kesinti kırılımları korunur.');
+$controlReport=$visibleReport($otherCustomer,$control,'2026-12-01','2026-12-02');
+check($controlReport['totals']['turnoverCents']===20000&&$controlReport['sensitiveVisibility']['returns'],'Diğer mağaza eskisi gibi hesaplanır.');
+$protectedMap=(new \Omnigo\SalesProvinceReport($db,$vizyona))->report($customer,'2026-12-01','2026-12-02','Koçtaş');
+check($protectedMap['totals']['turnoverCents']===60000&&$protectedMap['totals']['orders']===2,'Harita da aynı brüt ciroyu kullanır.');
+$closing=(new \Omnigo\MonthlyClosingReport($db))->report($customer,$vizyona,'2026-12',$decClock);
+check($closing['fields']===['turnoverCents','orders']&&$closing['totals']['turnoverCents']===60000,'Ay kapanışı brüt ciro ve sipariş sayısını gösterir.');
+$fullClosing=(new \Omnigo\MonthlyClosingReport($db))->report($admin,$vizyona,'2026-12',$decClock);
+check($fullClosing['totals']['afterReturnsCents']===10000,'Yönetici ay kapanışında iade sonrası tutarı görür.');
+$protectedSales=(new \Omnigo\MarketplaceSalesSummary($db))->dashboard($vizyona,[['name'=>'Koçtaş']],'2026-12',$decClock,
+    customerView:true,protected:true);
+check($protectedSales['currentMonthTurnoverCents']===60000,'Genel bakış cari ay tutarı ile eşleşir.');
+check(!(new \Omnigo\CustomerPermissions($db,$vizyona))->allows($customer,'returns')
+    &&(new \Omnigo\CustomerPermissions($db,$control))->allows($otherCustomer,'returns'),'İptal iade menüsü mağaza rolünden açılamaz.');
+$overviewOnly=$grants;$overviewOnly['analytics']['view']=false;
+$db->run('UPDATE company_profiles SET payload=? WHERE company_id=?',
+    [json_encode(['workspacePolicy'=>['defaults'=>$overviewOnly]],JSON_THROW_ON_ERROR),$vizyona]);
+rejects(fn()=>(new \Omnigo\SalesProvinceReport($db,$vizyona))->report($customer,'2026-12-01','2026-12-02','Koçtaş'),403);
+check($db->all("SELECT id,payload FROM records WHERE kind='order_koctas' ORDER BY id")===$stored,'Geçmiş ve yeni kaynak siparişler değiştirilmedi.');
 echo "Satış analizi: tarih sınırları, tutarlar, adetler, firma yalıtımı, eksik veri ve TOP 10 geçti.\n";

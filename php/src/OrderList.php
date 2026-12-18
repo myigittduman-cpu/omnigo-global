@@ -18,7 +18,7 @@ final class OrderList
         $province=$management?($input['province']??'all'):'all';
         if($province==='')$province='all';
         if($province!=='all'&&!in_array($province,TurkeyCities::ALL,true))Http::fail(400,'Geçerli bir il seçin.');
-        $dates=[];
+        $dates=[];$to=null;
         if(!$management||($input['from']??'')!==''||($input['to']??'')!==''){
             $from=Validation::date($input['from']??null);$to=Validation::date($input['to']??null);$zone=new \DateTimeZone('Europe/Istanbul');
             $start=new \DateTimeImmutable($from.' 00:00:00',$zone);$end=new \DateTimeImmutable($to.' 23:59:59',$zone);
@@ -45,14 +45,14 @@ final class OrderList
         $where='company_id=? AND kind IN ('.implode(',',array_fill(0,count($kinds),'?')).') AND '.$json('orders').'>0';
         if($dates)$where.=' AND '.$timestamp.' BETWEEN ? AND ?';
         $args=[$company,...$kinds,...$dates];
-        $visibility=CustomerSensitiveVisibility::flags($this->db,$user,$company,'orders');
+        $visibility=CustomerSensitiveVisibility::flags($this->db,$user,$company,'orders',$to??null);
         $amount=fn($field)=>'CAST(COALESCE('.$json($field).',0) AS '.($this->db->mysql()?'SIGNED':'INTEGER').')';
         if(!$visibility['cancellations'])$where.=" AND UPPER(COALESCE(".$json('state').",'')) NOT IN ('CANCELED','CANCELLED','REFUSED') AND (".$amount('grossCents')."<=0 OR ".$amount('cancelCents')."<".$amount('grossCents').")";
         if(!$visibility['returns'])$where.=" AND UPPER(COALESCE(".$json('state').",'')) NOT IN ('RETURNED','REFUNDED') AND (".$amount('grossCents')."<=0 OR ".$amount('returnCents')."<".$amount('grossCents').")";
         $ordering=$timestamp.' DESC,';
         if($includeWebsite)$ordering.="CASE WHEN kind<>'order_website' THEN CAST(id AS ".($this->db->mysql()?'SIGNED':'INTEGER').") END DESC,";
         $ordering.='id DESC';
-        return $this->db->transaction(function()use($user,$company,$page,$where,$args,$ordering,$source,$query,$management,$province,$webProjects){
+        return $this->db->transaction(function()use($user,$company,$page,$where,$args,$ordering,$source,$query,$management,$province,$webProjects,$to){
             if($query!==''||$province!=='all'){$result=(new OrderSearch($this->db,$this->details))->page($company,$source,$where,$args,$ordering,$page,$query,$management,$province);$total=$result['total'];$page=$result['page'];$items=$result['items'];}
             else{
             $total=(int)$this->db->one('SELECT COUNT(*) AS n FROM '.$source.' WHERE '.$where,$args)['n'];$page=min($page,max(0,(int)ceil($total/self::PAGE_SIZE)-1));
@@ -69,7 +69,7 @@ final class OrderList
                     $directProviders[$key]=$label;
                 }
             }
-            return CustomerSensitiveVisibility::financial($this->db,$user,$company,['items'=>$items,'total'=>$total,'page'=>$page,'pageSize'=>self::PAGE_SIZE,'hasMore'=>($page+1)*self::PAGE_SIZE<$total,'sync'=>$sync,'directProviders'=>(object)$directProviders],page:'orders');
+            return CustomerSensitiveVisibility::financial($this->db,$user,$company,['items'=>$items,'total'=>$total,'page'=>$page,'pageSize'=>self::PAGE_SIZE,'hasMore'=>($page+1)*self::PAGE_SIZE<$total,'sync'=>$sync,'directProviders'=>(object)$directProviders],page:'orders',through:$to);
         });
     }
 }

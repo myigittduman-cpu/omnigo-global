@@ -5,16 +5,18 @@ namespace Omnigo;
 /** A company-scoped, local-snapshot monthly report; no marketplace requests or settings writes. */
 final class MonthlyClosingReport
 {
-    public const FIELDS=['turnoverCents','orders','cancelledTurnoverCents','cancelledOrders','salesTurnoverCents','salesOrders'];
+    public const FIELDS=['turnoverCents','orders','cancelledTurnoverCents','cancelledOrders','salesTurnoverCents','salesOrders','returnCents','afterReturnsCents'];
     public function __construct(private Database $db) {}
     public function report(array $user,int $company,string $month,?\DateTimeImmutable $clock=null):array
     {
         $policy=new CustomerPermissions($this->db,$company);
         $policy->require($user,'overview');
-        $access=$policy->access($user);
         $clock=($clock??new \DateTimeImmutable('now'))->setTimezone(new \DateTimeZone('Europe/Istanbul'));
         [$from,$to]=self::range($month,$clock);
-        $read=function()use($user,$company,$month,$clock,$from,$to,$access){
+        $access=$policy->access($user,$to);
+        $protected=$policy->protectsLifecycle($user,$to);
+        $detailed=$policy->isVizyona()&&$user['role']==='admin'&&$to>=CustomerTurnoverDisplay::GROSS_FROM;
+        $read=function()use($user,$company,$month,$clock,$from,$to,$access,$protected,$detailed){
             $channels=CustomerMarketplaces::reportingChannels($this->db,$company,(new Repository($this->db))->records($company,'channels',$user));
             $channels=array_values(array_filter($channels,static fn($c)=>MarketplaceVisibility::visible($c['name'])&&($user['role']==='admin'||$c['status']==='active'||!empty($c['historical']))));
             $sales=new SalesAnalytics($this->db,archive:new HistoricalSalesArchive($this->db));$rows=[];
@@ -26,10 +28,12 @@ final class MonthlyClosingReport
                     'message'=>!$available?($data['message']??'Veri bekleniyor'):($partial?'Eksik tarih kapsamı':'Aktarılmış kayıtlar doğrulandı'),
                     'coverageFrom'=>$data['coverageFrom']??null,'asOf'=>$data['asOf']??null];
                 foreach(self::FIELDS as $field)$row[$field]=$available?($field==='cancelledOrders'?max(0,($totals['orders']??0)-($totals['salesOrders']??0)):($totals[$field]??null)):null;
+                if(($data['refundsVerified']??false)!==true)$row['returnCents']=null;
+                if($row['salesTurnoverCents']!==null&&$row['returnCents']!==null)$row['afterReturnsCents']=$row['salesTurnoverCents']-$row['returnCents'];
                 $rows[]=$row;
             }
             $result=self::summarize($rows);
-            return self::visible([...$result,'month'=>$month,'from'=>$from,'to'=>$to,'inProgress'=>$clock->format('Y-m')===$month],$user['role']==='admin',$access);
+            return self::visible([...$result,'month'=>$month,'from'=>$from,'to'=>$to,'inProgress'=>$clock->format('Y-m')===$month],$user['role']==='admin',$access,$protected,$detailed);
         };
         return $this->db->pdo->inTransaction()?$read():$this->db->transaction($read);
     }
@@ -47,22 +51,23 @@ final class MonthlyClosingReport
         foreach($rows as $row){
             if($row['state']!=='complete')$missing++;
             if($row['state']==='unavailable')continue;
-            foreach(self::FIELDS as $field)$total[$field]=$total[$field]===null||$row[$field]===null?null:$total[$field]+$row[$field];
+            foreach(self::FIELDS as $field)$total[$field]=$total[$field]===null||($row[$field]??null)===null?null:$total[$field]+$row[$field];
         }
         if(!$rows||count(array_filter($rows,fn($r)=>$r['state']!=='unavailable'))===0)$total=array_fill_keys(self::FIELDS,null);
         return ['rows'=>$rows,'totals'=>$total,'partial'=>$missing>0||!$rows,'missingChannels'=>$missing];
     }
-    public static function visible(array $result,bool $admin,array $access):array
+    public static function visible(array $result,bool $admin,array $access,bool $protected=false,bool $detailed=false):array
     {
         $flags=$admin?CustomerTableVisibility::ALL:CustomerTableVisibility::fromAccess($access,'overview');
         $money=$admin||CustomerTurnoverDisplay::canView($access);
-        // Customer gross amounts/order counts keep their existing sales-only presentation policy.
         $fields=array_values(array_filter(self::FIELDS,static fn($field)=>match($field){
-            'turnoverCents','orders'=>$admin,
+            'turnoverCents'=>$money&&($admin||$protected),
+            'orders'=>$admin||$protected,
+            'returnCents','afterReturnsCents'=>$detailed,
             'cancelledTurnoverCents'=>$money&&$flags['cancellations'],
             'cancelledOrders'=>$flags['cancellations'],
             'salesTurnoverCents'=>$money&&($admin||$flags['afterCancellationTurnover']),
-            'salesOrders'=>true,
+            'salesOrders'=>!$protected,
         }));
         $result['fields']=$fields;$allowed=array_flip($fields);
         foreach($result['rows'] as &$row)$row=array_intersect_key($row,array_flip(['channel','state','message','coverageFrom','asOf'])+$allowed);

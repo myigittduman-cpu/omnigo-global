@@ -86,9 +86,13 @@ try{
     $restrictedGrants['shipmentInvoices']['viewCancelledRecords']=false;
     $policy=['users'=>[2=>$grants,3=>$restrictedGrants],'pages'=>['inventory'=>'shown','shipmentInvoices'=>'shown']];
     $db->run('INSERT INTO company_profiles (company_id,payload,version) VALUES (?,?,1)',[1,json_encode(['workspacePolicy'=>$policy],JSON_THROW_ON_ERROR)]);
-    $flags=CustomerSensitiveVisibility::flags($db,$client,1,'shipments');
-    $invoiceFlags=CustomerSensitiveVisibility::flags($db,$client,1,'shipmentInvoices');
-    $deliveryFlags=CustomerSensitiveVisibility::flags($db,$client,1,'cityProducts');
+    foreach(['shipments','shipmentInvoices','cityProducts','inventory'] as $page){
+        check(CustomerSensitiveVisibility::flags($db,$client,1,$page,'2026-12-01')===CustomerTableVisibility::NONE,
+            'Aralıkta Vizyona müşterisi kayıt, durum veya satış kırılımı yetkisi alamaz.');
+    }
+    $flags=CustomerSensitiveVisibility::flags($db,$client,1,'shipments','2026-11-30');
+    $invoiceFlags=CustomerSensitiveVisibility::flags($db,$client,1,'shipmentInvoices','2026-11-30');
+    $deliveryFlags=CustomerSensitiveVisibility::flags($db,$client,1,'cityProducts','2026-11-30');
     check($flags['cancellations']&&!$flags['returns']&&$invoiceFlags['cancellations']&&!$invoiceFlags['returns']
         &&!$deliveryFlags['cancellations']&&$deliveryFlags['returns'],'Ek yetkiler tabloya özgü olmalı.');
     $repo=new ShipmentRepository($db,$cipher,!$flags['cancellations'],!$flags['returns']);
@@ -141,7 +145,7 @@ try{
         $db->run('INSERT INTO inventory_ledger (company_id,event_key,product_key,kind,delta,quantity_after,request_hash,note,created) VALUES (?,?,?,?,?,?,?,?,?)',
             [$company,$key,$sku,$kind,$delta,7,$key,'','2026-11-12T10:00:00']);
     }
-    $inventory=CustomerSensitiveVisibility::flags($db,$client,1,'inventory');
+    $inventory=CustomerSensitiveVisibility::flags($db,$client,1,'inventory','2026-11-30');
     $history=new InventoryHistory($db);
     $kinds=array_column($history->listing(1,$product,visibility:$inventory)['items'],'kind');
     check(count($kinds)===2&&in_array('store_return',$kinds,true)&&!in_array('order_restore',$kinds,true),'Yalnız açıkça yetki verilen stok hareketleri görünmeli.');

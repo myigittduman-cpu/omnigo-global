@@ -12,7 +12,7 @@ final class SalesPeriodMetrics
             'month'=>[$month,$clock],
             'previousMonth'=>[$month->modify('-1 month'),$month->modify('-1 second')],
             'year'=>[$month->setDate((int)$month->format('Y'),1,1),$clock],
-            'threeMonths'=>[$month->modify('-2 months'),$clock],
+
         ];
     }
 
@@ -25,6 +25,7 @@ final class SalesPeriodMetrics
             $periods[$key]=[
                 'turnoverCents'=>$value[$customerView?'salesTurnoverCents':'turnoverCents'],
                 'returnCents'=>$refundsVerified?$value['returnCents']:null,
+                'salesTurnoverCents'=>$value['salesTurnoverCents'],
                 'orders'=>$value[$customerView?'salesOrders':'orders'],
                 'partial'=>$value['partial'],
                 'availableFrom'=>max($start,$from)->format('Y-m-d'),
@@ -42,8 +43,8 @@ final class SalesPeriodMetrics
             foreach($windows as $key=>[$from,$to]){
                 $available=array_column($group,$key);
                 $metrics=[];
-                foreach(['turnoverCents','returnCents','orders'] as $field){
-                    $values=array_column($available,$field);
+                foreach(['turnoverCents','salesTurnoverCents','returnCents','orders'] as $field){
+                    $values=array_map(static fn(array $period)=>$period[$field]??null,$available);
                     $metrics[$field]=$values&&!in_array(null,$values,true)?array_sum($values):null;
                 }
                 $metrics['averageCents']=$metrics['orders']>0&&$metrics['turnoverCents']!==null

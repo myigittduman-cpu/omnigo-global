@@ -103,7 +103,7 @@ import {newCustomerSetup} from '/customer-setup-new.js';
 import {portalNavigation,openMoreMenu} from '/portal-navigation.js';
 import {adminCanOpenHiddenPage,adminWorkspaceMenuAvailable} from '/admin-hidden-menus.js';
 import {fixedAdminWorkspacePages} from '/workspace-focus-model.js';
-import {mountWorkspaceNavigation,clientPages,updateRequestMenu,updateQuestionMenu} from '/workspace-navigation.js';
+import {mountWorkspaceNavigation,clientPages,updateRequestMenu,updateQuestionMenu,refreshWorkspaceShortcuts} from '/workspace-navigation.js';
 import {notificationBell} from '/notification-view.js';
 import {loadNotifications,bindNotifications,updateNotificationList} from '/notifications.js';
 import {openSupportResolution} from '/support-resolution-notification.js';
@@ -259,12 +259,25 @@ async function load(propagate=false,{fromStoreSwitch=false}={}){
   data.customPages=customPages;
   if(customPages.unavailable&&!state.customPagesUnavailable)toast(i18nT('Özel sayfalar şu anda yüklenemedi. Diğer bölümleri kullanabilirsiniz.'));
   state.customPagesUnavailable=Boolean(customPages.unavailable);
+  const dataRefresh=!fromStoreSwitch&&Boolean(state.data)&&JSON.stringify(state.data.workspaceAccess)===JSON.stringify(data.workspaceAccess)&&JSON.stringify(state.data.modules)===JSON.stringify(data.modules);
   applyCustomerBranding(state,app,data.company);state.data=data;
   if(fromStoreSwitch&&fixedAdminWorkspacePages.includes(state.view)&&!adminWorkspaceMenuAvailable(state,state.view)){
    state.view=fixedAdminWorkspacePages.find(page=>adminWorkspaceMenuAvailable(state,page))||'overview';
   }
-  render();await Promise.all([loadSupport(state),loadNotifications(state)]);if(version!==loadVersion||!sameWorkspace(state,token))return;updateNotificationList(app,state);if(state.view==='support')updateSupportPage(app,state);
+  render({dataRefresh});
+  void refreshWorkspaceNotifications(token);
+  if(state.view==='support')void loadSupport(state).then(()=>{
+   if(version===loadVersion&&sameWorkspace(state,token)&&state.view==='support')updateSupportPage(app,state);
+  }).catch(error=>{if(sameWorkspace(state,token))toast(error.message);});
  }catch(error){if(!sameWorkspace(state,token))return;if(propagate)throw error;if(error.status===401){state.user=null;setCsrf('');loginScreen(false,error.message);}else toast(error.message);}
+}
+let lastWorkspaceNotificationRead;
+async function refreshWorkspaceNotifications(token,{background=false}={}){
+ const now=Date.now();
+ if(background&&lastWorkspaceNotificationRead&&sameWorkspace(state,lastWorkspaceNotificationRead.token)&&now-lastWorkspaceNotificationRead.at<15000)return;
+ lastWorkspaceNotificationRead={token,at:now};
+ try{await loadNotifications(state);if(sameWorkspace(state,token))updateNotificationList(app,state);}
+ catch(error){if(sameWorkspace(state,token)&&error.status===401){state.user=null;setCsrf('');loginScreen(false,error.message);}}
 }
 let workspaceTransition=false;
 configureCustomerSwitch(id=>Number(state.company)===Number(id)?null:changeWorkspace(id,{interactive:true}));
@@ -349,9 +362,10 @@ function render(options){
  const intro={...Object.fromEntries(Object.entries(customerOverviewMenu).map(([id,entry])=>[id,i18nT(entry.description)])),inventory:i18nT('Pazaryeri ve mağaza stokları, ürün hareketleri ve satış dağılımı.'),returns:i18nT('Pazaryerlerinden aktarılan iptal ve iade talepleri.'),orders:i18nT('Bağlı pazaryerlerinden aktarılan siparişler. Yeni kayıtlar otomatik olarak bu listede görünür.'),shipments:i18nT('Pazaryeri ve aya göre tüm siparişler. Teslimat şehrini üstteki seçimden filtreleyin.'),deliveries:admin?i18nT('Şehre göre aktif siparişleri seçin, sevkiyat evraklarını hazırlayın.'):i18nT('Firmanızın teslimat listesini ve güncel sipariş durumlarını takip edin.'),analytics:i18nT('Satışların gelişimi, önceki dönem karşılaştırması ve indirilebilir raporlar.'),connections:i18nT('Seçili müşterinin pazaryeri aktarım ve bağlantı durumu.'),customers:i18nT('Mağaza bilgileri, kullanıcı hesapları ve erişim ayarları.'),support:admin?i18nT('Seçili müşterinin soruları ve destek talepleri.'):i18nT('Sorularınız ve Omnigo ekibiyle görüşmeleriniz.'),overview:i18nT('Satışlar, ödemeler ve çalışmaların güncel özeti.'),channels:i18nT('Kanal bazında mağaza durumu ve satış dağılımı.'),shipmentInvoices:i18nT('Sevkiyatlar ekranındaki siparişlerin bekleyen ve yüklenen faturaları.'),cityProducts:i18nT('Teslimat iline göre sipariş edilen ürünler.'),tasks:i18nT('Ekibin yürüttüğü çalışmalar ve sonraki adımlar.'),reports:i18nT('Dönem değerlendirmeleri ve markanız için hazırlanan raporlar.'),customPages:i18nT('Yetkili yönetici tarafından yayımlanan kurumsal çalışma sayfaları.')};
  if(customPage&&isCustomPageView(state.view))intro[state.view]=customPage.summary||'';
  const headingText=i18nHtml`<span class="eyebrow">${admin?i18nT('YÖNETİCİ GÖRÜNÜMÜ'):i18nT('MÜŞTERİ GÖRÜNÜMÜ')}</span><h1>${workspaceMenuLabelMarkup(state,state.view,state.view==='inbox'?i18nT('Pazaryeri Soruları'):(visibleNames[state.view]||names[state.view]))}</h1>${intro[state.view]?i18nHtml`<p>${intro[state.view]}</p>`:''}`;
- const pageHeading=i18nHtml`<div class="page-heading${state.view==='customers'?' customers-page-heading':''}">${workspaceTableHeading(state,headingText,moduleEnabled)}<div class="page-heading-actions">${state.view==='customers'?customerSelector(state):workspaceDateRange(state)}</div></div>`;
+ const overview=state.view==='overview',dateRange=workspaceDateRange(state);
+ const pageHeading=i18nHtml`<div class="page-heading${state.view==='customers'?' customers-page-heading':''}">${workspaceTableHeading(state,headingText,moduleEnabled)}<div class="page-heading-actions">${state.view==='customers'?customerSelector(state):overview?'':dateRange}</div></div>`;
  const crumbMarkup=i18nHtml`${admin?i18nT('Yönetici Portalı'):i18nT('İş Ortağım')} / <strong>${workspaceMenuLabelMarkup(state,state.view,state.view==='inbox'?i18nT('Pazaryeri Soruları'):(visibleNames[state.view]||names[state.view]))}</strong>`;
- const mainMarkup=i18nHtml`<main class="main">${state.demo?i18nHtml('<div class="demo-note"><strong>ÖRNEK VERİLER</strong><span>Bu inceleme alanı gerçek Vizyona satışlarını içermez. Değişiklikler ayrı örnek veritabanına kaydedilir.</span></div>'):''}${pageHeading}${customerCan(state,state.view,'create')&&['tasks','reports'].includes(state.view)?i18nHtml`<div class="admin-toolbar"><button class="btn primary" data-add="${state.view}">${icon('plus')} ${state.view==='tasks'?i18nT('Çalışma ekle'):state.view==='reports'?i18nT('Rapor hazırla'):i18nT('Hakediş ekle')}</button></div>`:''}${!moduleEnabled?i18nHtml('<section class="empty-state"><h2>Bu bölüm seçili müşteride etkin değil</h2><p>Bölüm görünürlüğü ve kullanıcı yetkileri yönetici tarafından Müşteriler sayfasından düzenlenir.</p></section>'):(state.view==='customPages'||isCustomPageView(state.view))?customPagesContent(state):state.view==='returns'?returnsContent():state.view==='storefront'?storefrontComingSoon():['inventory','stockCards'].includes(state.view)?inventoryContent(state.view):state.view==='orders'?ordersContent():state.view==='shipments'?shipmentsContent():state.view==='deliveries'?deliveryContent(state):state.view==='cityProducts'?cityProductsContent(state):(['analytics','payments','connections','overviewWork'].includes(state.view)||isShipmentDocumentPage(state.view)||isFinanceReportPage(state.view))?reportingContent(state):admin&&state.view==='customers'?customerPage(state):state.view==='support'?supportContent(state):state.view==='inbox'&&admin?inboxPage(state):content(state)}<p id="connectionStatus" class="connection-status" role="status" hidden></p><div class="footer-note"><span>Omnigo Global · E-Ticaret Danışmanlığı</span></div></main>`;
+ const mainMarkup=i18nHtml`<main class="main">${state.demo?i18nHtml('<div class="demo-note"><strong>ÖRNEK VERİLER</strong><span>Bu inceleme alanı gerçek Vizyona satışlarını içermez. Değişiklikler ayrı örnek veritabanına kaydedilir.</span></div>'):''}${pageHeading}${overview?dateRange:''}${customerCan(state,state.view,'create')&&['tasks','reports'].includes(state.view)?i18nHtml`<div class="admin-toolbar"><button class="btn primary" data-add="${state.view}">${icon('plus')} ${state.view==='tasks'?i18nT('Çalışma ekle'):state.view==='reports'?i18nT('Rapor hazırla'):i18nT('Hakediş ekle')}</button></div>`:''}${!moduleEnabled?i18nHtml('<section class="empty-state"><h2>Bu bölüm seçili müşteride etkin değil</h2><p>Bölüm görünürlüğü ve kullanıcı yetkileri yönetici tarafından Müşteriler sayfasından düzenlenir.</p></section>'):(state.view==='customPages'||isCustomPageView(state.view))?customPagesContent(state):state.view==='returns'?returnsContent():state.view==='storefront'?storefrontComingSoon():['inventory','stockCards'].includes(state.view)?inventoryContent(state.view):state.view==='orders'?ordersContent():state.view==='shipments'?shipmentsContent():state.view==='deliveries'?deliveryContent(state):state.view==='cityProducts'?cityProductsContent(state):(['analytics','payments','connections','overviewWork'].includes(state.view)||isShipmentDocumentPage(state.view)||isFinanceReportPage(state.view))?reportingContent(state):admin&&state.view==='customers'?customerPage(state):state.view==='support'?supportContent(state):state.view==='inbox'&&admin?inboxPage(state):content(state)}<p id="connectionStatus" class="connection-status" role="status" hidden></p><div class="footer-note"><span>Omnigo Global · E-Ticaret Danışmanlığı</span></div></main>`;
  const workspaceMarkup=()=>i18nHtml`<aside class="sidebar"><div class="brand"><img src="assets/omnigo-logo.png" alt="Omnigo Global" width="190" height="107"><span>${admin?i18nT('YÖNETİCİ PORTALI'):i18nT('İŞ ORTAĞIM')}</span></div><div class="nav-label">Çalışma alanınız</div><nav class="nav" aria-label="Ana menü">${nav()}</nav><div class="sidebar-bottom"><div class="support-label">Sizinle çalışan ekip</div><div class="team"><span class="avatar">OG</span><div><strong>Omnigo Global</strong><small>Operasyon & raporlama</small></div></div></div></aside><div class="workspace workspace-headers-polished ${state.view==='shipments'?'':'workspace-polished'}"><header class="topbar"><span class="crumb">${crumbMarkup}</span><div class="mobile-brand"><img src="assets/omnigo-logo.png" alt="Omnigo Global" width="124" height="70"></div>${admin?'':workspaceCompany(company)}<div class="top-actions">${workspaceClock()}${calculatorButton()}${notificationBell(state)}${settingsButton()}<div class="account"><span class="avatar">${userPortraitMarkup(state.user,{companyName:company?.name,fallbackName:admin?state.user.name:(Array.from(String(state.user.name||'').trim())[0]?.toLocaleUpperCase('tr-TR')||'?')})}</span><div>${esc(state.user.name)}<small>${esc(accountTitle(state.user))}</small></div></div><button class="logout" id="logout" aria-label="Çıkış yap">${icon('logout')}</button></div></header>${mainMarkup}</div><nav class="mobile-nav" aria-label="Mobil menü">${nav(true)}</nav>`;
  const reusedFrame=renderWorkspaceFrame(app,{full:workspaceMarkup,main:mainMarkup,crumb:crumbMarkup,view:state.view},workspaceFrameKey(state,company,visibleNames,document.documentElement.lang));
  app.querySelector('.sidebar')?.classList.add(admin?'admin-sidebar':'client-sidebar');
@@ -457,13 +471,19 @@ async function refreshWorkspaceData({manual=false}={}){
    // Wait for the current form to close so its permissions are rebound on the next refresh.
    return;
   }
-  const before=JSON.stringify([state.supportData,state.supportError]);
-  const readingHistory=state.notificationPage>0&&app.querySelector('.notification-bell[aria-expanded="true"]');
-  await Promise.all([loadSupport(state),readingHistory?Promise.resolve():loadNotifications(state)]);if(!sameWorkspace(state,token)||month!==state.month||view!==state.view||rangeQuery!==dashboardQuery(state))return;
+  if(!app.querySelector('.notification-bell[aria-expanded="true"]'))void refreshWorkspaceNotifications(token,{background:true});
+  if(view==='support'){
+   await loadSupport(state);
+   if(!sameWorkspace(state,token)||month!==state.month||view!==state.view||rangeQuery!==dashboardQuery(state))return;
+   updateSupportPage(app,state);
+  }
   if(manual&&view==='customers')await refreshCompanies();
   if(manual&&state.supportError&&view==='support')throw new Error(state.supportError);
   if(!sameWorkspace(state,token)||month!==state.month||view!==state.view||rangeQuery!==dashboardQuery(state))return;
-  updateNotificationList(app,state);
+  if(JSON.stringify(data.operationShortcuts)!==JSON.stringify(state.data.operationShortcuts)){
+   state.data.operationShortcuts=data.operationShortcuts;
+   refreshWorkspaceShortcuts(app);
+  }
   updateRequestMenu(app,data.marketplaceRequestsPending);
   if(Number.isSafeInteger(data.marketplaceQuestionsPending)){
    state.data.marketplaceQuestionsPending=data.marketplaceQuestionsPending;
@@ -475,12 +495,12 @@ async function refreshWorkspaceData({manual=false}={}){
  if(workTab?.isConnected&&!workTab.hidden){state.data=data;workTab.closest('[data-overview-sections]').dataset.refreshPending='true';await workRoot.workRefresh?.();return;}
   const independentPage=fileCenter||app.querySelector('[data-reporting],[data-delivery],[data-city-products],[data-shipments],[data-orders],[data-returns],[data-inventory],[data-stock-listings],[data-marketplace-questions],[data-storefront]');
   if(!independentPage
-   &&(manual||JSON.stringify(data)!==JSON.stringify(state.data)||before!==JSON.stringify([state.supportData,state.supportError]))
+   &&(manual||JSON.stringify(data)!==JSON.stringify(state.data))
    &&!app.querySelector('.notification-bell[aria-expanded="true"],.workspace-date-range:focus-within,[data-customer-work]:focus-within')
    &&view!=='overviewWork'){
    const restorePosition=preserveTablePosition(app);
    state.data=data;
-   render();
+   render({dataRefresh:true});
    restorePosition();
   }
   // Keep the next overview current while a page refreshes its own table.
@@ -541,7 +561,12 @@ window.addEventListener('omnigo-order-open',async event=>{
   if(type!=='integration')await openPushDetail(event.detail);
  }catch(error){toast(error.message);}
 });
-watchWebVersion();
+watchWebVersion({windowsAudience:()=>{
+ if(state.demo)return null;
+ if(state.portalRole==='admin')return 'admin';
+ if(state.user?.role==='client'&&state.data?.company?.name==='FIESTA ANKASTRE')return 'fiesta';
+ return null;
+}});
 window.addEventListener('omnigo-push-changed',()=>{if(hasWorkspace(state))bindNotifications(app,state,render);});
 navigator.serviceWorker?.addEventListener('message',event=>{if(event.data?.type==='omnigo-order-open')window.dispatchEvent(new CustomEvent('omnigo-order-open',{detail:{companyId:event.data.companyId,type:event.data.eventType,view:event.data.view,noticeId:event.data.noticeId}}));});
 resetPasswordFromLink();

@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {analysisResult} from '../public/report-view.js';
+import {reportTables} from '../public/report-export-data.js';
 import {inventorySalesDetails} from '../public/inventory-sales-details.js';
 import {inventoryStockForm} from '../public/inventory-stock-form.js';
 import {salesChart} from '../public/report-chart.js';
@@ -15,6 +16,18 @@ test('Analiz ciroyu iki role, kesinti göstergelerini Omnigo’ya sunar',()=>{
   assert.equal(content.includes('İptaller Sonrası Ciro'),admin);
   assert.equal(content.includes('İptal & İade'),admin);
  }
+});
+test('Vizyona Aralık raporu ve dışa aktarımı müşteri ve yönetici için aynı görünürlük sınırını kullanır',()=>{
+ const december={...report,company:{name:'Vizyona'},from:'2026-12-01',to:'2026-12-04',payments:{items:[]},
+  totals:{...totals,salesTurnoverCents:9000},detailedTurnover:true};
+ const manager={...december,sensitiveVisibility:{cancellations:true,returns:true,afterCancellationTurnover:true}};
+ const customer={...december,hideMarketplaceSalesCancellations:true,turnoverDisplayBasis:'before_cancellations',
+  totals:{turnoverCents:10000,orders:2,soldUnits:2},sensitiveVisibility:{cancellations:false,returns:false,afterCancellationTurnover:false}};
+ assert.match(analysisResult(manager),/İptaller Sonrası Ciro[\s\S]*İade sonrası ciro[\s\S]*₺85,00/);
+ assert.match(analysisResult(customer),/₺100,00/);
+ assert.doesNotMatch(analysisResult(customer),/iptal|iade/i);
+ assert.ok(reportTables(manager)[0].rows.some(([label,value])=>label==='İade sonrası ciro (TL)'&&value===85));
+ assert.doesNotMatch(JSON.stringify(reportTables(customer)),/iptal|iade/i);
 });
 test('Müşteri stok ayrıntısı ve satış formu gizli iade seçeneği üretmez',()=>{
  const item={key:'a'.repeat(64),title:'Örnek ürün',quantity:5,storeSales:2,sensitiveVisibility:{cancellations:false,returns:false},markets:[{provider:'n11',gross:3,net:2,cancelled:1,returned:0}]};

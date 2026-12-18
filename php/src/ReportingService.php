@@ -16,6 +16,7 @@ final class ReportingService
         [$previousFrom,$previousTo]=ReportPeriod::previous($from,$to,$historyPreset);
         $longRange=$start->diff($end)->days>365;
         return $this->db->transaction(function()use($user,$company,$from,$to,$channel,$start,$end,$clock,$zone,$previousFrom,$previousTo,$historyPreset,$longRange) {
+            $protected=$user['role']==='client'&&(new CustomerPermissions($this->db,$company))->protectsLifecycle($user,$to);
             $repo=new Repository($this->db);$markets=array_values(array_filter(CustomerMarketplaces::reportingChannels($this->db,$company,$repo->records($company,'channels',$user)),fn($c)=>MarketplaceVisibility::visible($c['name'])&&($user['role']==='admin'||$c['status']==='active'||!empty($c['historical']))&&($channel==='all'||$c['name']===$channel)));
             if($channel!=='all'&&!$markets)Http::fail(404,'Pazaryeri bulunamadı.');
             $series=[];$products=[];$notes=[];$current=[...SalesCalendar::ZERO,...SourceSalesAmounts::ZERO,...TurnoverAmounts::ZERO,'salesOrders'=>0,'orderedUnits'=>0,'soldUnits'=>0];$previous=$current;$available=0;$comparable=0;$refundsVerified=true;
@@ -57,7 +58,7 @@ final class ReportingService
                     foreach($report['products'] as $p)$products[]=['channel'=>$market['name'],'panelBasis'=>$report['panelBasis']??'invoice','refundsVerified'=>$report['refundsVerified']??true,...$p];
                     if(!$full)$notes[]=$market['name'].': seçilen dönemin tamamı henüz aktarılmadı.';
                     if($report['missingProductOrders'])$notes[]=$market['name'].': bazı siparişlerin ürün ayrıntıları eksik.';
-                    if($report['unknownQuantities'])$notes[]=$market['name'].': bazı ürünlerin net adedi teyit edilemiyor.';
+                    if($report['unknownQuantities'])$notes[]=$market['name'].($protected?': bazı ürünlerin satış adedi teyit edilemiyor.':': bazı ürünlerin net adedi teyit edilemiyor.');
                 }
                 $series[]=$item;
             }

@@ -33,6 +33,7 @@ final class KoctasCompletedPeriodMetrics
             }
             $periods[$key]=[
                 'turnoverCents'=>$totals['grossCents'],
+                'salesTurnoverCents'=>$totals['grossCents']-$totals['cancelCents'],
                 'returnCents'=>$totals['returnCents'],
                 'orders'=>$totals['orders'],
                 'partial'=>$from>$start||$through->format('Y-m-d')<$end->format('Y-m-d'),

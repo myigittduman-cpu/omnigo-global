@@ -117,7 +117,8 @@ final class InventoryRoutes
             if(($match[1]??'')==='history'&&$method==='GET'){
                 $policy->require($user,'inventory','viewMovements');
                 $stockPolicy=new MarketplaceStockPolicy($this->db);$marketplace=$user['role']==='admin'&&$stockPolicy->option($company)!==null;
-                $flags=CustomerSensitiveVisibility::flags($this->db,$user,$company,'inventory');
+                $through=($_GET['to']??'')!==''?Validation::date($_GET['to']):null;
+                $flags=CustomerSensitiveVisibility::flags($this->db,$user,$company,'inventory',$through);
                 $history=(new InventoryHistory($this->db))->listing($company,(string)($_GET['productKey']??''),(string)($_GET['from']??''),(string)($_GET['to']??''),(string)($_GET['before']??''),$flags,$marketplace,isset($_GET['page'])?(int)$_GET['page']:null);
                 Http::json([...$history,'marketplaceManagement'=>$marketplace&&$stockPolicy->enabled($company)]);
             }

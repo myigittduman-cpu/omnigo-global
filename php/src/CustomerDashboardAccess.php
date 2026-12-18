@@ -4,7 +4,7 @@ namespace Omnigo;
 
 final class CustomerDashboardAccess
 {
-    public static function filter(Database $db,array $user,int $company,array $result): array
+    public static function filter(Database $db,array $user,int $company,array $result,?string $selectedMonth=null): array
     {
         $policy=new CustomerPermissions($db,$company);$result['workspaceAccess']=$policy->access($user);
         if(!empty($result['workspaceAccess']['grants']['inventory']['view'])){
@@ -16,8 +16,13 @@ final class CustomerDashboardAccess
         }
         $shortcuts=WorkspaceOperationShortcuts::read($db,$user,$company,$result['channels']??[]);
         if($shortcuts!==null)$result['operationShortcuts']=$shortcuts;
-        if($user['role']==='admin')return $result;
+        if($user['role']==='admin'){
+            if($policy->isVizyona())$result['detailedTurnover']=true;
+            return $result;
+        }
         $access=$result['workspaceAccess'];
+        $through=$result['dateRange']['to']??($selectedMonth===null?null:$selectedMonth.'-01');
+        $protected=$policy->protectsLifecycle($user,$through);
         $visible=static fn(string $page):bool=>!empty($access['grants'][$page]['view']);
         foreach(['payments','tasks','reports'] as $page)if(!$visible($page))$result[$page]=[];
         if(!$visible('payments')){
@@ -30,17 +35,21 @@ final class CustomerDashboardAccess
         }
         $salesSections=['summary'=>'overview','sales'=>'overviewSales','salesToday'=>'overview','marketplaceSales'=>'overviewSales'];
         $sales=[];
+        $currentProtected=$policy->protectsLifecycle($user);
+        $historical=$through!==null&&!$protected&&$currentProtected?$policy->access($user,$through):$access;
         foreach($salesSections as $section=>$page){
-            $flags=CustomerTableVisibility::fromAccess($access,$page);
+            $periodOnly=in_array($section,['summary','sales'],true);
+            $flags=CustomerTableVisibility::fromAccess($periodOnly?$historical:$access,$page);
+            $protectedSection=$periodOnly?$protected:$currentProtected;
             $sales[$section]=CustomerSensitiveVisibility::redact(
-                CustomerTurnoverDisplay::project($result[$section],$flags['afterCancellationTurnover']),$flags);
+                CustomerTurnoverDisplay::project($result[$section],$flags['afterCancellationTurnover'],$protectedSection),$flags,$protectedSection);
             unset($result[$section]);
-            $result['tableSensitiveVisibility'][$page]=$flags;
+            if($periodOnly)$result['tableSensitiveVisibility'][$page]=$flags;
         }
         $tableFlags=$result['tableSensitiveVisibility'];
         unset($result['tableSensitiveVisibility']);
         $result=[...CustomerSensitiveVisibility::financial($db,$user,$company,$result),...$sales,
-            'turnoverDisplayBasis'=>CustomerTurnoverDisplay::BASIS,
+            'turnoverDisplayBasis'=>$protected?CustomerTurnoverDisplay::PROTECTED_BASIS:CustomerTurnoverDisplay::BASIS,
             'sensitiveVisibility'=>$tableFlags['overview'],'tableSensitiveVisibility'=>$tableFlags];
         $returns=CustomerTableVisibility::fromAccess($access,'returns');
         if(!$tableFlags['overviewSales']['cancellations'])$result['hideMarketplaceSalesCancellations']=true;

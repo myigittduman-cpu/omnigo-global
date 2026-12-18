@@ -1,6 +1,4 @@
 @import './monthly-closing.css';
-.overview-sales-map{min-height:min(360px,48dvh);margin-block-end:20px}
-.overview-sales-map .sales-map-figure svg{max-height:min(54dvh,460px)}
 .workspace .main>.overview-date-range{box-sizing:border-box;inline-size:100%;max-inline-size:none;margin:0 0 20px}
 @media(min-width:761px){html body .workspace .main>.overview-date-range>.document-output-actions{margin-inline-start:auto!important}}
 html[data-workspace-design=balanced] .balanced-overview-charts.balanced-overview-charts--distribution{grid-template-columns:minmax(0,1fr)}

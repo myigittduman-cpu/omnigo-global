@@ -19,8 +19,8 @@ final class ShipmentDocuments
             $payload=$this->cipher->open($company,'shipment:'.$id,$row['payload']);
             if(!$read)ShipmentCustomerVisibility::requireVisible($user,$row,$payload);
             else{
-                $flags=$kind==='delivery'?(new CustomerPermissions($this->db,$company))->archivedDeliveryFlags($user)
-                    :CustomerSensitiveVisibility::flags($this->db,$user,$company,CustomerPermissionCatalog::DOCUMENT_PAGES[$kind]);
+                $flags=$kind==='delivery'?(new CustomerPermissions($this->db,$company))->archivedDeliveryFlags($user,$row['month'].'-01')
+                    :CustomerSensitiveVisibility::flags($this->db,$user,$company,CustomerPermissionCatalog::DOCUMENT_PAGES[$kind],$row['month'].'-01');
                 if(!ShipmentCustomerVisibility::readable($row,$payload,!$flags['cancellations'],!$flags['returns'])){
                     Http::fail(404,'Sevkiyat kaydı bulunamadı.');
                 }

@@ -1,12 +1,10 @@
 import {closingShell,bindMonthlyClosing} from './monthly-closing.js';
-import {bindSalesMap} from './sales-map.js';
 import {turnoverMoney,rawTurnoverMoney,salesTurnoverVisible,customerTurnover} from './sales-turnover.js';
 import {html,t} from './i18n.js';
-import {esc,money,now} from './ui.js';
+import {esc,money} from './ui.js';
 import {api} from './api.js';
 import {workspaceRange} from './workspace-date-range.js';
 import {workspaceToken,sameWorkspace} from './workspace-context.js';
-import {pageSnapshot} from './workspace-page-cache.js';
 import {rankBestsellers} from './report-bestsellers.js';
 import {productImage,bindProductImages} from './top-products.js';
 import {beginContentLoad,contentError} from './content-state.js';
@@ -14,12 +12,6 @@ import {attentionShell,bindAttentionCenter} from './attention-center.js';
 import {customerPageVisible} from './customer-access.js';
 import {customerOverviewMenu} from './customer-overview-menu.js';
 import {usesCustomerOverviewTabs} from './customer-overview-layout.js';
-
-export function overviewMapShell(state){
- if(state.view!=='overview'||!customerPageVisible(state,'overview'))return '';
- if(state.user?.role!=='admin'&&!customerPageVisible(state,'overviewSales')&&!customerPageVisible(state,'analytics'))return '';
- return '<div class="overview-sales-map" data-overview-sales-map></div>';
-}
 
 export function overviewSectionOptions(state){
  const sections=state.user?.role==='client'&&!usesCustomerOverviewTabs(state)?{summary:'Özet'}:usesCustomerOverviewTabs(state)
@@ -39,7 +31,7 @@ export function overviewSections(state,{summary,sales,header=''}){
  return html`<section class="overview-sections" data-overview-sections>${header}<nav class="overview-section-tabs ${state.user?.role==='admin'?'overview-section-tabs--admin':usesCustomerOverviewTabs(state)?'overview-section-tabs--customer':''}" role="tablist" aria-label="Genel bakış bölümleri">${tabs}</nav>${panels}</section>`;
 }
 function topShell(state){
- return html`<section class="panel overview-top-products"><div class="panel-heading"><h2>En Çok Satan 10</h2><label class="overview-top-filter">Pazaryeri<select data-overview-top-channel><option value="all">Tüm pazaryerleri</option>${state.data.channels.filter(c=>c.status==='active').map(c=>html`<option value="${esc(c.name)}">${esc(c.name)}</option>`).join('')}</select></label></div><p class="panel-note">${t(state.data.turnoverDisplayBasis==='after_cancellations'?'Üstte seçtiğiniz tarih aralığı · İptal sonrası satış adedine göre ilk 10 ürün':'Üstte seçtiğiniz tarih aralığı · Net satış adedine göre ilk 10 ürün')}</p><div data-overview-top-result></div></section>`;
+ return html`<section class="panel overview-top-products"><div class="panel-heading"><h2>En Çok Satan 10</h2><label class="overview-top-filter">Pazaryeri<select data-overview-top-channel><option value="all">Tüm pazaryerleri</option>${state.data.channels.filter(c=>c.status==='active').map(c=>html`<option value="${esc(c.name)}">${esc(c.name)}</option>`).join('')}</select></label></div><p class="panel-note">${t(state.data.turnoverDisplayBasis==='after_cancellations'?'Üstte seçtiğiniz tarih aralığı · İptal sonrası satış adedine göre ilk 10 ürün':state.data.turnoverDisplayBasis==='before_cancellations'?'Üstte seçtiğiniz tarih aralığı · Satış adedine göre ilk 10 ürün':'Üstte seçtiğiniz tarih aralığı · Net satış adedine göre ilk 10 ürün')}</p><div data-overview-top-result></div></section>`;
 }
 export function overviewTopContent(state){
  return html`<section class="overview-sections" data-overview-sections>${topShell(state)}</section>`;
@@ -58,14 +50,6 @@ export function bindOverviewSections(root,state,options={}){
  if(filter&&state.overviewSections?.company===state.company&&[...filter.options].some(o=>o.value===state.overviewSections.channel))filter.value=state.overviewSections.channel;
  let request=0,loaded=false;
  const valid=()=>workspace.isConnected&&sameWorkspace(state,token)&&state.view===view;
- const mapRoot=root.querySelector('[data-overview-sales-map]');
- if(mapRoot){
-  const snapshot=pageSnapshot(state,'overviewSalesMap',['report','rangeKey','receivedAt']);
-  const mapCurrent=()=>mapRoot.isConnected&&sameWorkspace(state,token)&&state.view===view;
-  const map=bindSalesMap(mapRoot,{company:token.company,current:mapCurrent,scope:'overview',snapshot});
-  const {from,to,automatic}=workspaceRange(state),today=now();
-  void map.refresh({from,to:to>today?today:to,channel:'all',...(automatic?{history:1}:{})},{force:options.forceMapRefresh});
- }
  async function load(){
   if(!valid()||!result||!filter)return;const sequence=++request,{from,to}=workspaceRange(state),complete=beginContentLoad(result,'En çok satanlar hazırlanıyor…');
   try{const data=await api('/sales/top-products?'+new URLSearchParams({company:token.company,from,to,channel:filter.value}));if(!valid()||sequence!==request)return;result.innerHTML=overviewTopResult({...data,workspaceAccess:state.data.workspaceAccess});bindProductImages(result);loaded=true;}

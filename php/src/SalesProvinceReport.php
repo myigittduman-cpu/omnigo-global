@@ -18,7 +18,7 @@ final class SalesProvinceReport
 
     public function __construct(private Database $db, private int $company, private ?DeliveryCipher $cipher = null) {}
 
-    public function report(array $user, string $from, string $to, string $channel, bool $overview = false, bool $allHistory = false): array
+    public function report(array $user, string $from, string $to, string $channel, bool $allHistory = false): array
     {
         $clock = new \DateTimeImmutable('now', new \DateTimeZone('Europe/Istanbul'));
         $today = $clock->format('Y-m-d');
@@ -26,17 +26,9 @@ final class SalesProvinceReport
         if($allHistory)$from=self::HISTORY_START;
         $history=$allHistory||($from===ReportPeriod::HISTORY_START&&$to===$today);
         if(!$allHistory)ReportPeriod::range($from,$to,$history);
-        $page = 'analytics';
-        if ($user['role'] === 'client') {
-            $permissions = new CustomerPermissions($this->db,$this->company);
-            if ($overview) {
-                $permissions->require($user,'overview','view');
-                if ($permissions->allows($user,'overviewSales')) $page = 'overviewSales';
-            }
-            $permissions->require($user,$page,'view');
-        }
+        if ($user['role'] === 'client') (new CustomerPermissions($this->db,$this->company))->require($user,'analytics');
 
-        return $this->db->transaction(function () use ($user,$from,$to,$channel,$clock,$history,$page,$allHistory): array {
+        return $this->db->transaction(function () use ($user,$from,$to,$channel,$clock,$history,$allHistory): array {
             $repo = new Repository($this->db);
             $sources = CustomerMarketplaces::reportingChannels($this->db,$this->company,$repo->records($this->company,'channels',$user));
             $channels = array_values(array_filter($sources,static fn (array $row): bool =>
@@ -68,7 +60,7 @@ final class SalesProvinceReport
                 'from'=>$allHistory?($this->earliestOrderDate??substr($to,0,7).'-01'):$from,
                 'to'=>$to,'channel'=>$channel,'cities'=>$this->cities,'unlocated'=>$unknown,
                 'totals'=>$this->totals,'unavailableChannels'=>$missing,'partialChannels'=>$partial,
-            ],salesAmounts:true,page:$page);
+            ],salesAmounts:true,page:'analytics');
         });
     }
 
@@ -114,7 +106,7 @@ final class SalesProvinceReport
         return $destinations;
     }
 
-    public function add(string $channel,string $provider,array $source,array $order,bool $customerView): void
+    public function add(string $channel,string $provider,array $source,array $order,bool $customerView,bool $gross=false): void
     {
         $day=SalesCalendar::day($order['createdAt']);
         if($this->earliestOrderDate===null||$day<$this->earliestOrderDate)$this->earliestOrderDate=$day;
@@ -133,10 +125,10 @@ final class SalesProvinceReport
         $zero = [...TurnoverAmounts::ZERO,'orders'=>0,'salesOrders'=>0,'units'=>0];
         $this->cities[$city] ??= $zero+['channels'=>[]];
         $this->cities[$city]['channels'][$channel] ??= $zero;
-        $amount = TurnoverAmounts::order($provider,$source);
+        $amount = CustomerTurnoverDisplay::orderAmounts(TurnoverAmounts::order($provider,$source),$gross);
         $orders = (int)$order['orders'];
-        $active = TurnoverAmounts::activeOrders($source);
-        $units = $customerView ? SalesUnitTotals::activeOrder($source) : SalesUnitTotals::quantity($source,'quantity');
+        $active = $gross ? $orders : TurnoverAmounts::activeOrders($source);
+        $units = $customerView && !$gross ? SalesUnitTotals::activeOrder($source) : SalesUnitTotals::quantity($source,'quantity');
         $totals = [&$this->totals,&$this->cities[$city],&$this->cities[$city]['channels'][$channel]];
         foreach ($totals as &$total) {
             TurnoverAmounts::add($total,$amount);

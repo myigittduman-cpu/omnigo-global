@@ -7,7 +7,7 @@ final class MarketplaceSalesSummary
 {
     public const PROVIDERS=['Koçtaş'=>'koctas','n11'=>'n11','Pazarama'=>'pazarama','idefix'=>'idefix','Hepsiburada'=>'hepsiburada','PTT AVM'=>'pttavm','Trendyol'=>'trendyol','Shopify'=>'shopify'];
     public function __construct(private Database $db,private ?UndeliveredSalesReader $projection=null){}
-    public function dashboard(int $company,array $channels,string $month,?\DateTimeImmutable $clock=null,?array $range=null,bool $includePeriodMetrics=false,bool $customerView=false): array
+    public function dashboard(int $company,array $channels,string $month,?\DateTimeImmutable $clock=null,?array $range=null,bool $includePeriodMetrics=false,bool $customerView=false,bool $protected=false): array
     {
         $zone=new \DateTimeZone('Europe/Istanbul');$clock=($clock??new \DateTimeImmutable('now',$zone))->setTimezone($zone);
         $monthStart=new \DateTimeImmutable($month.'-01 00:00:00',$zone);$monthEnd=min($clock,$monthStart->modify('last day of this month')->setTime(23,59,59));
@@ -17,7 +17,7 @@ final class MarketplaceSalesSummary
         if(!$includePeriodMetrics)$windows=['month'=>$windows['month']];
         $metrics=array_fill_keys(array_column($channels,'name'),[]);
         if($includePeriodMetrics)$oldest=min($oldest,...array_column($windows,0));
-        $read=function()use($company,$channels,$clock,$month,$monthStart,$monthEnd,$oldest,$zone,$range,$windows,$customerView,&$metrics,&$items){
+        $read=function()use($company,$channels,$clock,$month,$monthStart,$monthEnd,$oldest,$zone,$range,$windows,$customerView,$protected,&$metrics,&$items){
             foreach($channels as $channel){
                 $provider=self::PROVIDERS[$channel['name']]??null;$base=['channel'=>$channel['name'],'available'=>false,'message'=>'Günlük satış aktarımı bekleniyor.'];
                 if(!$provider){$items[]=$base;continue;}
@@ -49,10 +49,13 @@ final class MarketplaceSalesSummary
                         $count=isset($p['cancelledQuantity'])?($p['quantity']===null?null:$p['quantity']-$p['cancelledQuantity']):($p['cancelCents']===0?$p['quantity']:($p['cancelCents']===$p['grossCents']?0:($p['returnCents']===0?$p['netQuantity']:null)));
                         $salesQuantity=$salesQuantity===null||$count===null?null:$salesQuantity+$count;
                     }
-                    if($customerView)$salesQuantity=SalesUnitTotals::activeOrder($entry['source']);
+                    $gross=CustomerTurnoverDisplay::grossOrder($protected,$order['createdAt']);
+                    $orderedQuantity=SalesUnitTotals::quantity($entry['source'],'quantity');
+                    if($customerView)$salesQuantity=$gross?$orderedQuantity:SalesUnitTotals::activeOrder($entry['source']);
+                    $turnover=CustomerTurnoverDisplay::orderAmounts(TurnoverAmounts::order($provider,$entry['source']),$gross);
                     $orders[]=['at'=>new \DateTimeImmutable($order['createdAt']),'quantity'=>$quantity,'salesQuantity'=>$salesQuantity,
-                        'orderedQuantity'=>SalesUnitTotals::quantity($entry['source'],'quantity'),
-                        'salesOrders'=>TurnoverAmounts::activeOrders($entry['source']),'operationalCancelCents'=>$order['operationalCancelCents']??0,...SourceSalesAmounts::order($provider,$entry['source']),...TurnoverAmounts::order($provider,$entry['source']),...array_intersect_key($order,SalesCalendar::ZERO)];
+                        'orderedQuantity'=>$orderedQuantity,
+                        'salesOrders'=>$gross?$order['orders']:TurnoverAmounts::activeOrders($entry['source']),'operationalCancelCents'=>$order['operationalCancelCents']??0,...SourceSalesAmounts::order($provider,$entry['source']),...$turnover,...array_intersect_key($order,SalesCalendar::ZERO)];
                 }
                 $periods=[];foreach(['today'=>1,'seven'=>7,'thirty'=>30] as $key=>$days)$periods[$key]=SalesSummaryPeriods::rolling($orders,$days,$clock,$from,$through);
                 if($provider==='hepsiburada')foreach(['seven'=>7,'thirty'=>30] as $key=>$days)$periods[$key]=SalesSummaryPeriods::completed($orders,$days,$clock,$from,$through);

@@ -1,5 +1,5 @@
 import {turnoverDescription,rawTurnoverValue,turnoverValue,salesTurnoverVisible,customerTurnover} from './sales-turnover.js';
-import {analysisMeasures,analysisDeductionLabel,showAfterCancellationTurnover} from './analysis-metrics.js';
+import {analysisMeasures,analysisDeductionLabel,showAfterCancellationTurnover,showDetailedTurnover} from './analysis-metrics.js';
 import {rankBestsellers} from './report-bestsellers.js';
 import {t as i18nT,text as i18nText,html as i18nHtml} from './i18n.js';
 import {paymentLabel} from './payment-calendar.js';
@@ -12,7 +12,7 @@ export function reportTables(r){
  const notes=[i18nText`${r.availableChannels}/${r.selectedChannels} pazaryerinin günlük verisi mevcut.`,...r.series.filter(s=>!s.available).map(s=>s.channel+': '+s.message),...r.notes,...(incomplete?[i18nT('Toplamlar doğrulanmış kayıtları içerir.')]:[]),i18nT('Hakedişler yönetici tarafından elle girilir. Eski otomatik kayıtlar toplam ve takvim dışında tutulur.'),...(amounts&&!r.hideMarketplaceSalesCancellations?[i18nT(turnoverDescription(r))]:[]),i18nT(!r.hideMarketplaceSalesCancellations&&r.turnoverDisplayBasis==='after_cancellations'?'Sipariş sayısı, seçili dönemde tamamen iptal edilmemiş siparişleri gösterir.':'Sipariş sayısı, seçili dönemdeki sipariş kayıtlarının sayısıdır.'),i18nT('Gün içindeki veriler son aktarım saatine kadardır. Boş hücre: veri yok / teyit bekliyor.')];
  const current=analysisMeasures(r.totals,r.refundsVerified,r.sensitiveVisibility),previous=analysisMeasures(r.previousTotals,r.refundsVerified,r.sensitiveVisibility);
  const measure=(label,key,transform=value=>value)=>[i18nT(label),transform(current[key]),transform(previous[key])];
- const deduction=analysisDeductionLabel(r);
+ const deduction=analysisDeductionLabel(r),detailed=showDetailedTurnover(r);
  const productAfter=amounts&&customerTurnover(r)&&showAfterCancellationTurnover(r);
  const payments=[...r.payments.items,...(r.payments.undatedItems||[])];
  const received=payment=>payment.status==='paid'&&!payment.integration&&paymentIsApproved(payment);
@@ -21,7 +21,7 @@ export function reportTables(r){
   ...(showAfterCancellationTurnover(r)?[measure('İptaller Sonrası Ciro (TL)','afterCancellations',asLira)]:[]),
   measure('Sipariş sayısı','orders'),
   ...(amounts?[measure('Sipariş Başına Satış (TL)','average',asLira)]:[]),
-  ...(deduction?[measure(i18nT(deduction)+' (TL)','deductions',asLira)]:[]),
+  ...(detailed?[measure('İptal tutarı (TL)','cancellationAmount',asLira),measure('İade tutarı (TL)','returnAmount',asLira),measure('İade sonrası ciro (TL)','afterReturns',asLira)]:deduction?[measure(i18nT(deduction)+' (TL)','deductions',asLira)]:[]),
   measure('Satılan ürün adedi','units'),
  ];
  return [

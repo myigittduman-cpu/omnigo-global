@@ -66,7 +66,8 @@ export function bindReporting(app,state,{navigate}={}){
  const valid=()=>root.isConnected&&sameWorkspace(state,token)&&state.view===view;
  const canExportUpcoming=()=>customerCan(state,'payments');
  const exportUpcomingCurrent=()=>valid()&&canExportUpcoming();
- const reportWithVisibility=()=>({...report,sensitiveVisibility:customerSensitiveVisibility(state,report.sensitiveVisibility)});
+ const reportWithVisibility=()=>({...report,sensitiveVisibility:view==='analytics'&&report.sensitiveVisibility
+  ?report.sensitiveVisibility:customerSensitiveVisibility(state,report.sensitiveVisibility)});
  const canExportAnalysis=()=>valid()&&customerCan(state,'analytics','export');
  const analysisForm=view==='analytics'?root.querySelector('.report-filter'):null;
  const analyticsActionsHost=analysisForm||root;
@@ -102,7 +103,9 @@ export function bindReporting(app,state,{navigate}={}){
   }else paintAnalysisPeriods(today);
   if(preset&&range.from>today){
    const future=futureMonthReport(range,state.data.company,state.data.channels);
-   return state.data.turnoverDisplayBasis?{...future,turnoverDisplayBasis:state.data.turnoverDisplayBasis}:future;
+   return {...future,turnoverDisplayBasis:state.data.turnoverDisplayBasis,
+    sensitiveVisibility:state.data.sensitiveVisibility,hideMarketplaceSalesCancellations:state.data.hideMarketplaceSalesCancellations,
+    detailedTurnover:state.data.detailedTurnover};
   }
   const monthly=Boolean(preset&&filters.period!=='history');
   const data=await api('/analytics/report?'+new URLSearchParams({company:token.company,...range}));

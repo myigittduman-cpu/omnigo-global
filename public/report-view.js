@@ -7,7 +7,7 @@ import {esc,money,date,now} from './ui.js';
 import {salesChart,chartColors} from './report-chart.js';
 import {reportProducts} from './report-products.js';
 import {marketplaceVisible} from './marketplace-visibility.js';
-import {analysisMeasures,analysisDeductionLabel,showAfterCancellationTurnover} from './analysis-metrics.js';
+import {analysisMeasures,analysisDeductionLabel,showAfterCancellationTurnover,showDetailedTurnover} from './analysis-metrics.js';
 import {analysisPeriodButtons,analysisPeriodRange} from './analysis-periods.js';
 import {manualSalesReport} from './manual-sales-view.js';
 export function analysisShell(state){
@@ -39,6 +39,7 @@ export function analysisResult(report,hidden=[],state=null){
  const amounts=salesTurnoverVisible(report);
  const sales=state?manualSalesReport(state,report):null;
  const showSummaryAmounts=amounts||Boolean(sales);
+ const detailed=!sales&&showDetailedTurnover(report);
  const deduction=sales?'İptal & İade':analysisDeductionLabel(report);
  const values=analysisMeasures(report.totals,report.refundsVerified,report.sensitiveVisibility);
  if(sales){
@@ -54,7 +55,7 @@ export function analysisResult(report,hidden=[],state=null){
   ${showSummaryAmounts?i18nHtml`<article class="analysis-turnover-pair">${metric(!sales&&!report.hideMarketplaceSalesCancellations&&report.turnoverDisplayBasis==='after_cancellations'?'İptal sonrası ciro':'Ciro',values.turnover)}${sales||showAfterCancellationTurnover(report)?metric('İptaller Sonrası Ciro',values.afterCancellations):''}</article>`:''}
   <article>${metric('Sipariş sayısı',values.orders,count)}</article>
   ${showSummaryAmounts?i18nHtml`<article>${metric('Sipariş Başına Satış',values.average)}</article>`:''}
-  ${deduction?i18nHtml`<article class="analysis-metric-wide">${metric(deduction,values.deductions)}</article>`:''}
+  ${detailed?i18nHtml`<article>${metric('İptal tutarı',values.cancellationAmount)}</article><article>${metric('İade tutarı',values.returnAmount)}</article><article>${metric('İade sonrası ciro',values.afterReturns)}</article>`:deduction?i18nHtml`<article class="analysis-metric-wide">${metric(deduction,values.deductions)}</article>`:''}
   <article class="analysis-metric-wide${deduction?'':' analysis-metric-full'}">${metric('Satılan ürün adedi',values.units,count)}</article>
  </div>`;
  const notes=report.notes.filter(note=>!note.endsWith(': seçilen dönemin tamamı henüz aktarılmadı.'));

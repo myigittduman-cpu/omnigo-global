@@ -30,16 +30,7 @@ export function renderWorkspaceFrame(app,markup,key){
  const current=app.querySelector('.workspace'),main=current?.querySelector('.main');
  if(!main||frames.get(app)!==key){template.innerHTML=markup.full();app.replaceChildren(template.content);cancelInactivePageReads();frames.set(app,key);return false;}
  template.innerHTML=markup.main;
- const nextMain=template.content.querySelector('.main');
- const selector=':scope > [data-overview-sales-map]';
- const retained=markup.preserveOverviewMap?main.querySelector(selector):null;
- const nextMap=retained?nextMain?.querySelector(selector):null;
- if(nextMap){
-  // Keep the live map connected while it gets fresh data, including during shell refreshes.
-  for(const child of [...main.childNodes])if(child!==retained)child.remove();
-  while(nextMap.previousSibling)main.prepend(nextMap.previousSibling);
-  while(nextMap.nextSibling)main.append(nextMap.nextSibling);
- }else main.replaceWith(template.content);
+ main.replaceWith(template.content);
  cancelInactivePageReads();
  current.classList.toggle('workspace-polished',markup.polished??markup.view!=='shipments');
  const crumb=current.querySelector('.crumb:not(.workspace-header-reference)');

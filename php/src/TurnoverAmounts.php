@@ -42,12 +42,13 @@ final class TurnoverAmounts
     {
         foreach(array_keys(self::ZERO) as $field)$total[$field]=($total[$field]??null)===null||($value[$field]??null)===null?null:$total[$field]+$value[$field];
     }
-    public static function dashboard(array $result,bool $customerView=false):array
+    public static function dashboard(array $result,bool $customerView=false,bool $protected=false):array
     {
         $channels=array_column($result['marketplaceSales']['channels']??[],null,'channel');$total=self::ZERO;$salesOrders=0;
         foreach($result['sales'] as &$sale){
             $source=$channels[$sale['channel']]['periods']['month']??null;
-            $amounts=$source??(!empty($sale['integration'])?[]:self::order('', $sale));
+            $amounts=$source??(!empty($sale['integration'])?[]:CustomerTurnoverDisplay::orderAmounts(self::order('', $sale),
+                $protected&&$sale['month'].'-01'>=CustomerTurnoverDisplay::GROSS_FROM));
             foreach(array_keys(self::ZERO) as $field)$sale[$field]=$amounts[$field]??null;
             $sale['salesOrders']=$source['salesOrders']??$sale['orders'];
             $salesOrders+=$sale['salesOrders'];
@@ -55,7 +56,7 @@ final class TurnoverAmounts
         }unset($sale);
         foreach($result['salesToday']['channels'] as &$day){
             $source=$channels[$day['channel']]['periods']['today']??[];
-            foreach(array_keys(self::ZERO) as $field)$day[$field]=$source[$field]??null;
+            foreach(array_keys(self::ZERO) as $field)$day[$field]=$source[$field]??($day[$field]??null);
             if($customerView&&array_key_exists('salesOrders',$source))$day['salesOrders']=$source['salesOrders'];
         }
         unset($day);

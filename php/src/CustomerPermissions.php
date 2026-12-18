@@ -7,13 +7,13 @@ final class CustomerPermissions
 {
     private array $profile;
     private int $version;
-    private bool $cityProductsAvailable;
+    private bool $vizyona;
     public function __construct(private Database $db,private int $company)
     {
         $row=$db->one('SELECT c.name,p.payload,p.version FROM companies c LEFT JOIN company_profiles p ON p.company_id=c.id WHERE c.id=?',[$company]);
         $this->profile=json_decode($row['payload']??'{}',true,32,JSON_THROW_ON_ERROR);
         $storeName=str_replace('İ','i',trim((string)($row['name']??'')));
-        $this->cityProductsAvailable=in_array(mb_strtolower($storeName,'UTF-8'),
+        $this->vizyona=in_array(mb_strtolower($storeName,'UTF-8'),
             ['vizyona','vizyona beyaz eşya','vizyon beyaz eşya','vizyon beyaz eşya mobilya oto. ve kiralama paz. tic. ltd. şti.'],true);
         $this->version=(int)($row['version']??0);
     }
@@ -42,7 +42,7 @@ final class CustomerPermissions
         foreach(CustomerPermissionCatalog::PAGE_PARENTS as $page=>$parent){
             if(!isset($policy['pages'][$page]))$pages[$page]=$pages[$parent];
         }
-        if(!$this->cityProductsAvailable)$pages['cityProducts']='removed';
+        if(!$this->vizyona)$pages['cityProducts']='removed';
         $selection=CustomerSetupSelection::stored($this->profile);
         $restrictLegacyExport=static function(array &$grants,array $explicit,?string $role)use($pages,$selection): void{
             if(array_key_exists('export',(array)($explicit['cityProducts']??[])))return;
@@ -62,7 +62,7 @@ final class CustomerPermissions
         return ['version'=>$this->version,'inventory'=>InventorySettings::validate($policy['inventory']??[]),'inventoryManagement'=>(new MarketplaceStockPolicy($this->db))->option($this->company),'notifications'=>array_replace(CustomerNotificationPolicy::DEFAULTS,$policy['notifications']??[]),'cities'=>CustomerCities::fromProfile($this->profile),'pages'=>$pages,'defaults'=>$defaultGrants,'users'=>(object)$userGrants,'roles'=>(object)$roles,'navigationLayouts'=>(object)CustomerNavigationLayout::stored($policy),'roleDefaults'=>CustomerWorkspaceStandard::enabled($this->profile)?array_fill_keys(array_keys(CustomerAccountRoles::LABELS),$defaultGrants):[CustomerAccountRoles::LOGISTICS=>CustomerAccountRoles::logisticsDefaults()],
             ...($includeNewRoleDefaults?$this->newRoleConfiguration($defaultGrants):[]),
             'usesStoreDefaultsForNewAccounts'=>!empty($policy['useStoreDefaultsForNewAccounts']),
-            'setupOptions'=>$selection,'cityProductsAvailable'=>$this->cityProductsAvailable,
+            'setupOptions'=>$selection,'cityProductsAvailable'=>$this->vizyona,
             'notificationAudiences'=>CustomerNotificationPolicy::audiences($policy),
             'notificationRecipients'=>(object)($policy['notificationRecipients']??[])];
     }
@@ -81,7 +81,7 @@ final class CustomerPermissions
     {
         return $config['roleDefaults'][((array)$config['roles'])[$id]??'']??$config['defaults'];
     }
-    public function access(array $user): array
+    public function access(array $user,?string $through=null): array
     {
         if(($user['role']??'')!=='admin'&&(int)($user['company_id']??0)!==$this->company)Http::fail(403,'Bu müşteriye erişemezsiniz.');
         $config=$this->configuration(false);$overrides=(array)$config['users'];$id=(int)($user['id']??0);
@@ -110,6 +110,16 @@ final class CustomerPermissions
             $grants['inventory']['view']=true;
         }
         if(($user['role']??'')!=='admin'){
+            if($this->protectsLifecycle($user,$through)){
+                foreach($grants as &$actions){
+                    foreach([CustomerTableVisibility::CANCELLATIONS,CustomerTableVisibility::RETURNS,CustomerTableVisibility::TURNOVER,CustomerTableVisibility::CANCELLED_STATUS] as $action){
+                        if(array_key_exists($action,$actions))$actions[$action]=false;
+                    }
+                }
+                unset($actions);
+                $pages['financeProfitability']='hidden';
+                $grants['financeProfitability']=array_fill_keys(array_keys($grants['financeProfitability']),false);
+            }
             $returns=CustomerTableVisibility::fromAccess(compact('pages','grants'),'returns');
             if(!$returns['cancellations']&&!$returns['returns']){
                 $pages['returns']='hidden';
@@ -129,12 +139,23 @@ final class CustomerPermissions
                 'top'=>$grants['overviewTop']['view'],'work'=>$grants['overviewWork']['view'],
             ]))]:[])];
     }
-    public function archivedDeliveryFlags(array $user): array
+    public function isVizyona():bool
+    {
+        return $this->vizyona;
+    }
+
+    public function protectsLifecycle(array $user,?string $through=null):bool
+    {
+        return ($user['role']??null)==='client'&&$this->isVizyona()
+            &&($through??SalesCalendar::day('now'))>=CustomerTurnoverDisplay::GROSS_FROM;
+    }
+
+    public function archivedDeliveryFlags(array $user,?string $through=null): array
     {
         ShipmentAccess::company($user,$this->company);
         $flags=ArchivedShipmentDelivery::flags($this->profile,$user);
         if($flags===null)Http::fail(403,'Bu belgeyi görüntüleme yetkiniz bulunmuyor.');
-        return $flags;
+        return $this->protectsLifecycle($user,$through)?CustomerTableVisibility::NONE:$flags;
     }
     public function inventoryViewOnly(array $user):bool
     {

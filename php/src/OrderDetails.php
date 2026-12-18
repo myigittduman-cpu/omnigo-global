@@ -75,12 +75,12 @@ final class OrderDetails
         (new CustomerPermissions($this->db,$company))->require($user,'orders');
         if(is_string($id)){
             $order=(new WebsiteCommonOrders($this->db,$this->cipher))->detail($company,$id);
-            $visibility=CustomerSensitiveVisibility::flags($this->db,$user,$company,'orders');
+            $visibility=CustomerSensitiveVisibility::flags($this->db,$user,$company,'orders',SalesCalendar::day($order['createdAt']));
             if(($order['state']==='CANCELLED'&&!$visibility['cancellations'])||($order['state']==='RETURNED'&&!$visibility['returns'])){
                 Http::fail(403,'Bu sipariş durumunu görüntüleme yetkiniz yok.');
             }
             unset($order['destinations']);
-            return CustomerSensitiveVisibility::financial($this->db,$user,$company,$order,page:'orders');
+            return CustomerSensitiveVisibility::financial($this->db,$user,$company,$order,page:'orders',through:SalesCalendar::day($order['createdAt']));
         }
         $row=$id<0&&RecentOrderSchema::available($this->db)?$this->db->one('SELECT * FROM recent_orders WHERE id=? AND company_id=?',[-$id,$company]):$this->db->one('SELECT * FROM records WHERE id=? AND company_id=?',[$id,$company]);
         if($row&&$id<0)$row['kind']='order_'.$row['provider'];
@@ -92,7 +92,7 @@ final class OrderDetails
         if(isset(OrderList::PROVIDERS[$key])&&$projection->enabled($company))foreach($projection->orders($company,$key,[$row]) as $entry)$value=$entry['order'];
         $order=['id'=>$id,'provider'=>$provider,...array_intersect_key($value,array_flip(['externalId','createdAt','state','grossCents','cancelCents','returnCents','refundsVerified','products'])),'updatedAt'=>$row['updated']];
         $packages=$this->packages($company,$provider,$value['externalId']);
-        $visibility=CustomerSensitiveVisibility::flags($this->db,$user,$company,'orders');
+        $visibility=CustomerSensitiveVisibility::flags($this->db,$user,$company,'orders',SalesCalendar::day($order['createdAt']));
         $cancel=OrderCancellation::packageSummary($packages);
         $cancelled=in_array(strtoupper($order['state']??''),['CANCELED','CANCELLED','REFUSED'],true)||($cancel['quantity']>0&&$cancel['cancelledQuantity']===$cancel['quantity'])||(($order['grossCents']??0)>0&&($order['cancelCents']??0)>=$order['grossCents']);
         $returned=in_array(strtoupper($order['state']??''),['RETURNED','REFUNDED'],true)||(($order['grossCents']??0)>0&&($order['returnCents']??0)>=$order['grossCents']);
@@ -103,6 +103,6 @@ final class OrderDetails
                 return ($state['cancelledQuantity']??0)===0||!empty($state['partial']);
             }));
         }
-        return CustomerSensitiveVisibility::financial($this->db,$user,$company,[...$order,'statusLabel'=>OrderDisplayStatus::label($provider,$packages),'returnAmountVerified'=>PttavmPricing::returnAmountVerified($order),'packages'=>$packages,'cancellation'=>OrderCancellation::packageSummary($packages),'operationalCancellation'=>OperationalCancellation::summary($packages)],page:'orders');
+        return CustomerSensitiveVisibility::financial($this->db,$user,$company,[...$order,'statusLabel'=>OrderDisplayStatus::label($provider,$packages),'returnAmountVerified'=>PttavmPricing::returnAmountVerified($order),'packages'=>$packages,'cancellation'=>OrderCancellation::packageSummary($packages),'operationalCancellation'=>OperationalCancellation::summary($packages)],page:'orders',through:SalesCalendar::day($order['createdAt']));
     }
 }

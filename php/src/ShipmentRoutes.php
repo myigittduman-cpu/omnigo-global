@@ -46,9 +46,9 @@ final class ShipmentRoutes
             Http::json((new ShipmentDocumentActions($this->db,$cipher))->apply($user,$company,Http::body(8192)));
         }
         $customerView=$user['role']==='client';
-        $showMark=fn(string $page):bool=>!$customerView||CustomerTableVisibility::canSeeCancelledStatus($permissions->access($user),$page);
-        $respond=function(array $value,string $page='shipments')use($customerView,$user,$company):never{
-            Http::json($customerView?CustomerSensitiveVisibility::financial($this->db,$user,$company,$value,page:$page):$value);
+        $showMark=fn(string $page,?string $through=null):bool=>!$customerView||CustomerTableVisibility::canSeeCancelledStatus($permissions->access($user,$through),$page);
+        $respond=function(array $value,string $page='shipments',?string $through=null)use($customerView,$user,$company):never{
+            Http::json($customerView?CustomerSensitiveVisibility::financial($this->db,$user,$company,$value,page:$page,through:$through):$value);
         };
         if($documentSearch||($path==='/api/shipments/document-queue'&&$method==='GET')){
             if($method==='GET'&&($_GET['summary']??null)==='1'){
@@ -81,9 +81,10 @@ final class ShipmentRoutes
         }
         $selection=ShipmentRepository::selection($_GET,true);
         MarketplaceVisibility::requireVisible($selection[1]);
-        $flags=CustomerSensitiveVisibility::flags($this->db,$user,$company,'shipments');
+        $through=$selection[2].'-01';
+        $flags=CustomerSensitiveVisibility::flags($this->db,$user,$company,'shipments',$through);
         $listRequest=($path==='/api/shipments'&&$method==='GET')||($path==='/api/shipments/search'&&$method==='POST');
-        $show=$listRequest&&$showMark('shipments');
+        $show=$listRequest&&$showMark('shipments',$through);
         $repository=new ShipmentRepository($this->db,$cipher,!$flags['cancellations']&&!$show,!$flags['returns'],$show&&!$flags['cancellations']);$writer=new ShipmentWriter($this->db,$cipher);
         if($path==='/api/shipments/commit'&&$method==='POST')Http::json((new ShipmentEditSession($this->db,$cipher))->save($user,$company,$selection,Http::body()));
         if(($path==='/api/shipments/undo'||preg_match('#^/api/shipments/\d+/restore$#D',$path))&&$method==='POST')Http::fail(410,'Kaydedilmiş ekleme ve silme işlemleri geri alınamaz.');
@@ -123,7 +124,7 @@ final class ShipmentRoutes
         if($path==='/api/shipments/export'&&$method==='POST'){
             $body=Http::body();
             $brand=$this->db->one('SELECT id,name FROM companies WHERE id=?',[$company]);
-            $respond([...$repository->export($company,$selection,$body['query']??'',$body['filters']??[],$body['ids']??null),'company'=>[...$brand,...(new CustomerManagement($this->db))->profile($company,false)]]);
+            $respond([...$repository->export($company,$selection,$body['query']??'',$body['filters']??[],$body['ids']??null),'company'=>[...$brand,...(new CustomerManagement($this->db))->profile($company,false)]],through:$through);
         }
         if($listRequest){
             $page=filter_var($_GET['page']??0,FILTER_VALIDATE_INT);if($page===false)Http::fail(400,'Sayfa numarası geçersiz.');
@@ -132,7 +133,7 @@ final class ShipmentRoutes
             $invoice=($_GET['layout']??null)==='invoice';
             $includeShippingLabels=$invoice&&($_GET['cargoSlip']??null)==='1'&&$permissions->allows($user,'shipments','export');
             $result=$repository->listing($company,$selection,$page,$body['query']??'',$body['filters']??[],$invoice,$user['role']==='admin',$includeShippingLabels);
-            $respond(['revision'=>$revision,...($show?OperationalCancellationMark::shipments($result,$flags['cancellations']):$result),'undo'=>null,'deleted'=>null]);
+            $respond(['revision'=>$revision,...($show?OperationalCancellationMark::shipments($result,$flags['cancellations']):$result),'undo'=>null,'deleted'=>null],through:$through);
         }
         if(preg_match('#^/api/shipments/(\d+)$#D',$path,$match)&&$method==='PUT'){
             $body=Http::body();if(($body['field']??'')!=='invoiced')ShipmentStatusConfirmation::required($body);

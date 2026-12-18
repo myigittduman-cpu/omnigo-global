@@ -75,7 +75,7 @@ function openProvince(name,report){
  {className:'sales-map-dialog'});
 }
 
-export function bindSalesMap(root,{company,current,scope='analytics',snapshot}){
+export function bindSalesMap(root,{company,current,snapshot}){
  const attached=boundMaps.get(root);
  if(attached){attached.setSnapshot(snapshot);return attached;}
  let request,report,shownRange,pendingKey;
@@ -113,7 +113,7 @@ export function bindSalesMap(root,{company,current,scope='analytics',snapshot}){
     map.cancel();
     report=null;root.innerHTML=`<p class="report-note">${esc(translate('Seçilen dönem henüz başlamadı.'))}</p>`;return;
    }
-   const query=new URLSearchParams({company,...range,scope});
+   const query=new URLSearchParams({company,...range});
    const key=query.toString();
    if(request&&pendingKey===key)return;
    request?.abort();

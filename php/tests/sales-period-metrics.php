@@ -35,9 +35,9 @@ if($totals['all']['month']['turnoverCents']!==4500||$totals['all']['month']['ord
     ||$totals['all']['month']['averageCents']!==2250||$totals['all']['month']['returnCents']!==null
     ||$totals['all']['year']['from']!=='2026-06-01'||$totals['all']['year']['coverageFrom']!=='2026-06-01'
     ||$totals['all']['year']['turnoverCents']!==7400||!$totals['all']['year']['partial']
-    ||$totals['all']['threeMonths']['turnoverCents']!==6500||$totals['PTT AVM']['threeMonths']['returnCents']!==400
+    ||array_key_exists('threeMonths',$totals['all'])||array_key_exists('threeMonths',$totals['PTT AVM'])
     ||$totals['Pazarama']['month']['turnoverCents']!==null)throw new RuntimeException('Satış dönemlerinin veri kapsamı veya toplamı geçersiz.');
-echo "Ay, yıl ve üç aylık satış kapsamı ile hesapları doğrulandı.\n";
+echo "Ay ve yıl hesapları ile kaldırılan dönem doğrulandı.\n";
 
 $db = new Database(['dsn'=>'sqlite::memory:']);
 $db->pdo->exec(file_get_contents(__DIR__.'/schema.sqlite.sql'));
@@ -87,7 +87,7 @@ if ($koctas['month']['turnoverCents'] !== 1100 || $koctas['month']['returnCents'
     || $koctas['month']['orders'] !== 1 || !$koctas['month']['partial']
     || $koctas['year']['turnoverCents'] !== 5100 || $koctas['year']['orders'] !== 6
     || $koctas['year']['coverageFrom'] !== '2026-06-01' || $koctas['year']['from'] !== '2026-06-01'
-    || $koctas['threeMonths']['turnoverCents'] !== 3000 || $koctas['threeMonths']['orders'] !== 3
+    || $koctas['previousMonth']['turnoverCents'] !== 1000 || $koctas['previousMonth']['orders'] !== 1
     || $metrics['Pazarama']['year']['coverageFrom'] !== '2026-09-01'
     || $metrics['all']['month']['turnoverCents'] !== 3600 || $client['currentMonthTurnoverCents'] !== 3600
     || array_column($admin['channels'], null, 'channel')['Koçtaş']['available'] !== false) {
@@ -106,8 +106,8 @@ if ($metrics['Koçtaş']['month']['turnoverCents'] !== null || $metrics['all']['
 $db->run('UPDATE records SET payload=? WHERE id=?', [json_encode($published('11', 1100, 1), JSON_THROW_ON_ERROR), $months[11]]);
 $db->run('DELETE FROM records WHERE id=?', [$months[10]]);
 $metrics = $read(true)['periodMetrics'];
-if ($metrics['Koçtaş']['month']['turnoverCents'] !== 1100 || $metrics['Koçtaş']['threeMonths']['turnoverCents'] !== null
-    || $metrics['Koçtaş']['year']['turnoverCents'] !== null || !$metrics['all']['threeMonths']['partial']) {
+if ($metrics['Koçtaş']['month']['turnoverCents'] !== 1100 || $metrics['Koçtaş']['previousMonth']['turnoverCents'] !== null
+    || $metrics['Koçtaş']['year']['turnoverCents'] !== null || !$metrics['all']['year']['partial']) {
     throw new RuntimeException('Kapsam içindeki eksik ay sessizce atlanmamalı, doğrulanmış cari ay korunmalı.');
 }
 

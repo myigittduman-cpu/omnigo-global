@@ -25,7 +25,8 @@ final class SalesAnalytics
         $provider=MarketplaceSalesSummary::PROVIDERS[$channel]??null;
         if ($provider===null) return [...$base,'message'=>'Bu pazaryerinin günlük satış ve ürün aktarımı henüz hazır değil.'];
         $customerView=$user['role']==='client';
-        $read=function() use($company,$base,$start,$end,$from,$to,$page,$limit,$provider,$customerView,$map,$channel) {
+        $protected=$customerView&&(new CustomerPermissions($this->db,$company))->protectsLifecycle($user,$to);
+        $read=function() use($company,$base,$start,$end,$from,$to,$page,$limit,$provider,$customerView,$protected,$map,$channel) {
             $sync=$this->db->one('SELECT payload FROM records WHERE company_id=? AND kind=?',[$company,'sync_'.$provider]);
             $state=$sync?json_decode($sync['payload'],true,32,JSON_THROW_ON_ERROR):[];
             if($provider==='shopify')$state=ShopifySales::state($this->db,$company);
@@ -61,17 +62,18 @@ final class SalesAnalytics
                 $order=$entry['order'];
                 $created=new \DateTimeImmutable($order['createdAt']);
                 if ($created<$start||$created>$end||$created>$coverageEnd||$created<$coverageStart||$order['orders']===0) continue;
+                $gross=CustomerTurnoverDisplay::grossOrder($protected,$order['createdAt']);
                 if($map!==null){
-                    $map->add($channel,$provider,$entry['source'],$order,$customerView);
+                    $map->add($channel,$provider,$entry['source'],$order,$customerView,$gross);
                     continue;
                 }
                 $sourceAmounts=SourceSalesAmounts::order($provider,$entry['source']);
                 SalesCalendar::add($totals,$order);SourceSalesAmounts::add($totals,$sourceAmounts);
-                $turnover=TurnoverAmounts::order($provider,$entry['source']);TurnoverAmounts::add($totals,$turnover);
+                $turnover=CustomerTurnoverDisplay::orderAmounts(TurnoverAmounts::order($provider,$entry['source']),$gross);TurnoverAmounts::add($totals,$turnover);
                 $day=SalesCalendar::day($order['createdAt']);$days[$day]??=[...SalesCalendar::ZERO,...SourceSalesAmounts::ZERO,...TurnoverAmounts::ZERO,'salesOrders'=>0];SalesCalendar::add($days[$day],$order);SourceSalesAmounts::add($days[$day],$sourceAmounts);TurnoverAmounts::add($days[$day],$turnover);
-                $salesOrders=TurnoverAmounts::activeOrders($entry['source']);
+                $salesOrders=$gross?$order['orders']:TurnoverAmounts::activeOrders($entry['source']);
                 $totals['salesOrders']+=$salesOrders;$days[$day]['salesOrders']+=$salesOrders;
-                $units=$customerView?SalesUnitTotals::activeOrder($entry['source']):SalesUnitTotals::quantity($entry['source'],'quantity');
+                $units=$customerView&&!$gross?SalesUnitTotals::activeOrder($entry['source']):SalesUnitTotals::quantity($entry['source'],'quantity');
                 $totals['orderedUnits']=SalesUnitTotals::add($totals['orderedUnits'],$units);
                 $totals['soldUnits']=SalesUnitTotals::add($totals['soldUnits'],$customerView?$units:SalesUnitTotals::quantity($order,'netQuantity'));
                 if (!isset($order['products'])) {$missing++;continue;}
@@ -79,8 +81,10 @@ final class SalesAnalytics
                     $key=hash('sha256',($product['sku']!==''?'sku:'.$product['sku']:'name:'.$product['title']));
                     if (!isset($products[$key])) $products[$key]=['sku'=>$product['sku'],'title'=>$product['title'],'imageUrl'=>KoctasProductMapper::imageUrl($product['imageUrl']??null),'quantity'=>0,'netQuantity'=>0,'grossCents'=>0,'cancelCents'=>0,'returnCents'=>0,'netCents'=>0,...SourceSalesAmounts::ZERO];
                     $sourceProduct=$entry['source']['products'][$index];
-                    if($customerView)$product['quantity']=$product['netQuantity']=SalesUnitTotals::activeLine($sourceProduct);
-                    $products[$key]+=TurnoverAmounts::ZERO;TurnoverAmounts::add($products[$key],TurnoverAmounts::order($provider,['grossCents'=>$sourceProduct['grossCents'],'cancelCents'=>$sourceProduct['cancelCents'],'products'=>[$sourceProduct]]));
+                    if($customerView)$product['quantity']=$product['netQuantity']=$gross?($sourceProduct['quantity']??null):SalesUnitTotals::activeLine($sourceProduct);
+                    $products[$key]+=TurnoverAmounts::ZERO;
+                    $lineTurnover=TurnoverAmounts::order($provider,['grossCents'=>$sourceProduct['grossCents'],'cancelCents'=>$sourceProduct['cancelCents'],'products'=>[$sourceProduct]]);
+                    TurnoverAmounts::add($products[$key],CustomerTurnoverDisplay::orderAmounts($lineTurnover,$gross));
                     SourceSalesAmounts::add($products[$key],SourceSalesAmounts::order($provider,['grossCents'=>$sourceProduct['grossCents'],'cancelCents'=>$sourceProduct['cancelCents'],'products'=>[$sourceProduct]]));
                     foreach (['grossCents','cancelCents','returnCents','netCents'] as $field) $products[$key][$field]+=$product[$field];
                     foreach (['quantity','netQuantity'] as $field) $products[$key][$field]=$products[$key][$field]===null||$product[$field]===null?null:$products[$key][$field]+$product[$field];
