@@ -2,7 +2,7 @@
 declare(strict_types=1);
 namespace Omnigo;
 
-/** External links granted to a user or to members of a company. */
+/** External links for administrators and for companies with shortcuts enabled. */
 final class WorkspaceOperationShortcuts
 {
     private const SELLER_PANELS=[
@@ -33,24 +33,38 @@ final class WorkspaceOperationShortcuts
         $actor=(int)($user['id']??0);
         $role=$user['role']??null;
         if($actor<1||$company<1)return null;
-        if($role==='admin')$key=self::preferenceKey($actor);
-        elseif($role==='client'&&(int)($user['company_id']??0)===$company)$key=self::companyPreferenceKey($company);
-        else return null;
+        $admin=$role==='admin';
+        if(!$admin&&($role!=='client'||(int)($user['company_id']??0)!==$company))return null;
+
+        $companyKey=self::companyPreferenceKey($company);
+        $personalKey=self::preferenceKey($actor);
+        $keys=$admin?[$companyKey,$personalKey]:[$companyKey];
+        $placeholders=implode(',',array_fill(0,count($keys),'?'));
         try{
-            $row=$db->one('SELECT preference_value FROM application_preferences WHERE preference_key=?',[$key]);
-            if(!$row)return null;
-            $preference=json_decode($row['preference_value'],true,8,JSON_THROW_ON_ERROR);
-            if(!is_array($preference))return null;
-        }catch(\PDOException|\JsonException $error){
+            $rows=$db->all("SELECT preference_key,preference_value FROM application_preferences WHERE preference_key IN ($placeholders)",$keys);
+        }catch(\PDOException $error){
             error_log('Omnigo operation shortcuts: '.get_class($error));
             return null;
         }
 
+        $preferences=[];
+        foreach($rows as $row){
+            try{
+                $preference=json_decode($row['preference_value'],true,8,JSON_THROW_ON_ERROR);
+                if(is_array($preference))$preferences[$row['preference_key']]=$preference;
+            }catch(\JsonException $error){
+                error_log('Omnigo operation shortcuts: '.get_class($error));
+            }
+        }
+        if(!$admin&&!isset($preferences[$companyKey]))return null;
         $mailboxes=[];
-        if(($preference['mailCompanyId']??null)===$company&&is_array($preference['mailboxes']??null)){
+        foreach([$personalKey,$companyKey] as $key){
+            $preference=$preferences[$key]??[];
+            if(($preference['mailCompanyId']??null)!==$company||!is_array($preference['mailboxes']??null))continue;
             foreach($preference['mailboxes'] as $address){
                 if(is_string($address)&&filter_var($address,FILTER_VALIDATE_EMAIL)!==false)$mailboxes[]=$address;
             }
+            break;
         }
 
         $panels=[];

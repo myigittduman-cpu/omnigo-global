@@ -51,14 +51,24 @@ check($shortcuts===['mailboxes'=>['admin@example.test','info@example.test'],
     'Sahip yalnız bağlı ve görünür pazaryerlerini, tanımlı posta kutularıyla birlikte görür.');
 check(CustomerDashboardAccess::filter($db,$admin,2,$source)['operationShortcuts']===['mailboxes'=>[],'marketplaces'=>[]],
     'Posta kutuları diğer mağazaya taşınmaz.');
-check(!isset(CustomerDashboardAccess::filter($db,['id'=>3,'role'=>'admin'],1,$source)['operationShortcuts']),
-    'Başka yöneticiye kişisel kısayollar verilmez.');
+$otherAdmin=['id'=>3,'role'=>'admin'];
+check(CustomerDashboardAccess::filter($db,$otherAdmin,1,$shortcutSource)['operationShortcuts']===
+    ['mailboxes'=>[],'marketplaces'=>$shortcuts['marketplaces']],
+    'Her yönetici seçili mağazanın bağlı panellerini görür; kişisel posta kutuları paylaşılmaz.');
 check(!isset(CustomerDashboardAccess::filter($db,$client,1,$source)['operationShortcuts']),
     'Müşteri hesabına kişisel kısayollar verilmez.');
 $companyShortcutsKey=\Omnigo\WorkspaceOperationShortcuts::companyPreferenceKey(1);
-$db->run('INSERT INTO application_preferences(preference_key,preference_value,version,updated) VALUES(?,?,1,0)',[$companyShortcutsKey,$shortcutsValue]);
-check(CustomerDashboardAccess::filter($db,$client,1,$shortcutSource)['operationShortcuts']===$shortcuts,
+$sharedValue=json_encode(['mailCompanyId'=>1,'mailboxes'=>['team@example.test']],JSON_THROW_ON_ERROR);
+$db->run('INSERT INTO application_preferences(preference_key,preference_value,version,updated) VALUES(?,?,1,0)',[$companyShortcutsKey,$sharedValue]);
+$sharedShortcuts=[...$shortcuts,'mailboxes'=>['team@example.test']];
+check(CustomerDashboardAccess::filter($db,$client,1,$shortcutSource)['operationShortcuts']===$sharedShortcuts,
     'Mağaza kısayolları o mağazanın müşteri hesaplarında görünür.');
+check(CustomerDashboardAccess::filter($db,$otherAdmin,1,$shortcutSource)['operationShortcuts']===$sharedShortcuts,
+    'Kişisel ayarı olmayan yönetici seçili mağazanın posta kutularını görür.');
+check(CustomerDashboardAccess::filter($db,$admin,1,$shortcutSource)['operationShortcuts']===$shortcuts,
+    'Yöneticinin seçili mağazaya ait kişisel posta ayarı korunur.');
+check(CustomerDashboardAccess::filter($db,$otherAdmin,2,$shortcutSource)['operationShortcuts']['mailboxes']===[],
+    'Paylaşılan posta kutuları yönetici mağaza değiştirdiğinde diğer mağazada görünmez.');
 check(!isset(CustomerDashboardAccess::filter($db,[...$client,'company_id'=>2],2,$shortcutSource)['operationShortcuts']),
     'Mağaza kısayolları başka müşteri mağazasına taşınmaz.');
 
