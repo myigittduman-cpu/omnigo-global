@@ -18,10 +18,9 @@ final class InventorySettings
         }
         return $settings;
     }
-    public function preferences(int $company):array
+    public function preferences(int $company,?array $profile=null):array
     {
-        $row=$this->db->one('SELECT payload FROM company_profiles WHERE company_id=?',[$company]);
-        $profile=$row?json_decode($row['payload'],true,64,JSON_THROW_ON_ERROR):[];
+        $profile??=CustomerSetupSelection::profile($this->db,$company);
         $settings=self::validate($profile['workspacePolicy']['inventory']??[]);
         if((new InventoryCommonStock($this->db))->enabled($company)){
             $settings['mode']='horoz';

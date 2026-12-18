@@ -19,7 +19,8 @@ CREATE TABLE records (
 CREATE TABLE audit (
  id BIGINT AUTO_INCREMENT PRIMARY KEY, user_id INT NULL, company_id INT NOT NULL,
  action VARCHAR(60) NOT NULL, record_id INT, before_value JSON, after_value JSON, created VARCHAR(35) NOT NULL,
- FOREIGN KEY(user_id) REFERENCES users(id), FOREIGN KEY(company_id) REFERENCES companies(id), INDEX(company_id,id)
+ FOREIGN KEY(user_id) REFERENCES users(id), FOREIGN KEY(company_id) REFERENCES companies(id), INDEX(company_id,id),
+ INDEX audit_company_action_id(company_id,action,id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 CREATE TABLE login_attempts (attempt_key CHAR(64) PRIMARY KEY, attempt_count INT NOT NULL, reset_at BIGINT NOT NULL, INDEX(reset_at)) ENGINE=InnoDB;
 CREATE TABLE jobs (

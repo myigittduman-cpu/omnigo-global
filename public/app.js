@@ -269,7 +269,11 @@ async function load(propagate=false,{fromStoreSwitch=false}={}){
   }).catch(error=>{if(sameWorkspace(state,token))toast(error.message);});
  }catch(error){if(!sameWorkspace(state,token))return;if(propagate)throw error;if(error.status===401){state.user=null;setCsrf('');loginScreen(false,error.message);}else toast(error.message);}
 }
-async function refreshWorkspaceNotifications(token){
+let lastWorkspaceNotificationRead;
+async function refreshWorkspaceNotifications(token,{background=false}={}){
+ const now=Date.now();
+ if(background&&lastWorkspaceNotificationRead&&sameWorkspace(state,lastWorkspaceNotificationRead.token)&&now-lastWorkspaceNotificationRead.at<15000)return;
+ lastWorkspaceNotificationRead={token,at:now};
  try{await loadNotifications(state);if(sameWorkspace(state,token))updateNotificationList(app,state);}
  catch(error){if(sameWorkspace(state,token)&&error.status===401){state.user=null;setCsrf('');loginScreen(false,error.message);}}
 }
@@ -465,7 +469,7 @@ async function refreshWorkspaceData({manual=false}={}){
    // Wait for the current form to close so its permissions are rebound on the next refresh.
    return;
   }
-  if(!state.notificationPage||!app.querySelector('.notification-bell[aria-expanded="true"]'))void refreshWorkspaceNotifications(token);
+  if(!app.querySelector('.notification-bell[aria-expanded="true"]'))void refreshWorkspaceNotifications(token,{background:true});
   if(view==='support'){
    await loadSupport(state);
    if(!sameWorkspace(state,token)||month!==state.month||view!==state.view||rangeQuery!==dashboardQuery(state))return;

@@ -11,9 +11,12 @@ final class InventoryRead
         $page=max(0,min(100000,$page));$params=[$company];
         $filter=InventoryProductFilter::name($filter);
         $skuIdentity=InventoryLiveSkuIdentity::load($this->db,$company);
-        $where='p.company_id=? AND '.InventoryStockCard::primaryProductSql($this->db);
+        $profile=CustomerSetupSelection::profile($this->db,$company);
+        [$primarySql,$primaryParams]=InventoryStockCard::primaryProductFilter($this->db,$profile);
+        $where='p.company_id=? AND '.$primarySql;
+        array_push($params,...$primaryParams);
         $where.=$filter==='legacy'?" AND TRIM(p.sku)=''":" AND TRIM(p.sku)<>''";
-        $settings=(new InventorySettings($this->db))->preferences($company);
+        $settings=(new InventorySettings($this->db))->preferences($company,$profile);
         $visibilityFilter=trim($provider)!==''&&in_array($filter,['stocked','depleted'],true)?'all':$filter;
         [$filterSql,$filterParams]=InventoryProductFilter::where($company,$visibilityFilter,$settings['mode']);
         $where.=' AND '.$filterSql;array_push($params,...$filterParams);

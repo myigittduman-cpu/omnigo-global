@@ -5,6 +5,7 @@ require dirname(__DIR__).'/bootstrap.php';
 $config = require (getenv('OMNIGO_CONFIG') ?: dirname(__DIR__).'/config.php');
 $db=new \Omnigo\Database($config['database']);
 \Omnigo\ManagementSchema::install($db);
+\Omnigo\AuditLookupSchema::install($db);
 \Omnigo\SupportSchema::migrate($db);
 \Omnigo\NotificationSchema::migrate($db);
 \Omnigo\DeliverySchema::install($db);

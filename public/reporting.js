@@ -181,7 +181,10 @@ export function bindReporting(app,state,{navigate}={}){
   catch(error){if(valid()){report=previous;paymentChannel=previous.channel||'all';display();toast(error.message);}}
   finally{changingPaymentChannel=false;}
  }
- root.reportRefresh=()=>{if(!changingPaymentPeriod)return refresh();};
+ root.reportRefresh=()=>{
+  if(changingPaymentPeriod||root.matches('[aria-busy="true"]')||root.querySelector('.report-result[aria-busy="true"],.health-result[aria-busy="true"]'))return;
+  return refresh();
+ };
  root.pageRefresh=async()=>{if(busy)throw new Error(i18nT('Rapor dosyasının hazırlanmasını bekleyin.'));await refresh(true);};
  analysisForm?.addEventListener('submit',event=>{
   event.preventDefault();if(busy)return;
