@@ -2,7 +2,7 @@ import {contentError,loadingState} from './content-state.js';
 import {inventoryModelDefinition} from './inventory-model-definitions.js';
 import {inventoryModel} from './inventory-model.js';
 import {inventoryView} from './inventory-view.js';
-import {inventoryModelCapabilities} from './inventory-capabilities.js';
+import {inventoryModelCapabilities,inventoryProductWorkflow} from './inventory-capabilities.js';
 import {esc} from './ui.js';
 
 const sections=[['cards','Ürün Kartları'],['categories','Kategoriler'],['settings','Stok Ayarları']];
@@ -19,12 +19,11 @@ const categoryGroups={
 const groupByCategory=new Map(Object.entries(categoryGroups).flatMap(([group,keys])=>keys.map(key=>[key,group])));
 
 export function stockCardsView(model){
- const state=model.data??model.layout;
- const stockSettings=state?.settings;
- const canAdd=model.admin&&stockSettings&&(state.newProductWorkflow||inventoryModel(stockSettings.mode,stockSettings).store);
- const enabled=model.data&&!model.busy?'':'disabled';
+ const stockSettings=model.data?.settings??model.layout?.settings;
+ const detailed=inventoryProductWorkflow(model);
+ const canAdd=model.admin&&stockSettings&&(detailed||inventoryModel(stockSettings.mode,stockSettings).store);
+ const enabled=!model.busy&&(detailed||model.data)?'':'disabled';
  const addButton=(kind,label)=>'<button type="button" class="btn secondary" data-manual-add="'+kind+'" '+enabled+'>'+label+'</button>';
- const detailed=canAdd&&state.newProductWorkflow;
  const add=canAdd?addButton('card','Stok Kartı Ekle')+addButton(detailed?'product':'legacy',detailed?'Yeni Ürün Aç':'Ayrıntılı Stok Kartı Ekle'):'';
  const listing=detailed?'<button type="button" class="btn secondary" data-stock-listing-create '+enabled+'>Yeni Pazaryeri İlanı</button>':'';
  const navigation=sections.map(([key,label])=>`<button type="button" class="btn ${model.section===key?'primary':'secondary'}" data-stock-cards-section="${key}" aria-pressed="${model.section===key}">${label}</button>`+(key==='cards'?add+listing:'')).join('');

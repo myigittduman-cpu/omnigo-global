@@ -5,6 +5,9 @@ export function inventoryCapabilities(state,server){
   !(action==='viewMarketplaceStocks'&&state.data?.workspaceAccess?.storeRole==='accounting_logistics')&&
   server?.[action]!==false&&customerCan(state,'inventory',action)]));
 }
+export function inventoryProductWorkflow(model){
+ return model.admin&&(model.data?.newProductWorkflow??model.layout?.newProductWorkflow)===true;
+}
 /** Legacy defaults preserve existing readers; the controller always supplies current server/user grants. */
 export function inventoryModelCapabilities(model){
  return model.capabilities||Object.fromEntries(inventoryActions.map(action=>[action,model.admin||!['editStock','recordStoreSale'].includes(action)]));

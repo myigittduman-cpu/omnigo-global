@@ -1,4 +1,4 @@
-import {inventoryCapabilities} from './inventory-capabilities.js';
+import {inventoryCapabilities,inventoryProductWorkflow} from './inventory-capabilities.js';
 import {openProductWorkspace} from './product-workspace.js';
 import {openMarketplaceStock} from './inventory-marketplace-stock.js';
 import {defaultInventorySort,inventorySortName} from './inventory-sorting.js';
@@ -78,7 +78,7 @@ export function bindInventory(app,state){
   const item=model.data?.items.find(row=>row.key===target.dataset.productOpen);if(!item)return;
   const draft=priceForm();if(draft?.canLeaveInlineEdit?.()===false)return;draft?.closeInlineEdit?.();
   productDialog=openProductWorkspace(item,{company:token.company,current,stockCard:stockCards,provider:model.provider,
-   showConfiguration:!model.data.newProductWorkflow,initialTab:stockCards?(model.provider?'listings':'information'):'prices',
+   showConfiguration:!inventoryProductWorkflow(model),initialTab:stockCards?(model.provider?'listings':'information'):'prices',
    onClose:changed=>{productDialog=null;if(changed&&current())void refresh({quiet:true});}});
  }
  root.addEventListener('dblclick',event=>{if(event.target.closest('button,a,input,select,textarea,[contenteditable="true"]'))return;const target=event.target.closest('[data-product-open]');if(target){event.preventDefault();openProduct(target);}});
@@ -98,7 +98,13 @@ export function bindInventory(app,state){
   else{event.preventDefault();event.stopImmediatePropagation();}
  }
  for(const type of ['click','submit','change'])root.addEventListener(type,protectPriceDraft,true);
- const paint=()=>{model.capabilities=permissions();if(current()){importHeading.paint(model.data);if(!priceForm())search.paint(()=>{paintContent(root,stockCards?stockCardsView(model):inventoryView(model,{actionMenu:true}));});}};
+ const paint=()=>{
+  if(!current())return;
+  model.layout=state.data?.inventoryLayout;
+  model.capabilities=permissions();
+  importHeading.paint(model.data);
+  if(!priceForm())search.paint(()=>{paintContent(root,stockCards?stockCardsView(model):inventoryView(model,{actionMenu:true}));});
+ };
  async function refreshCategories(){
   const request=categoryRead.begin();
   model.categoryError='';
@@ -250,18 +256,20 @@ export function bindInventory(app,state){
   if(button.hasAttribute('data-stock-bulk')){void visibility(model.data.items.filter(x=>model.selected.has(x.key)),model.filter==='removed'?'restore':'remove');return;}
   if(button.hasAttribute('data-inventory-start')){void start();return;}
   if(stockCards&&button.hasAttribute('data-stock-listing-create')){
-   if(model.admin&&model.data?.newProductWorkflow&&!model.busy&&current()){
+   if(inventoryProductWorkflow(model)&&!model.busy&&current()){
     openStockListingProductPicker({endpoint,current,onSelect:item=>openEnteredProduct(item,{initialTab:'configuration'})});
    }
    return;
   }
   if(button.hasAttribute('data-manual-add')){
-   if(!model.admin||!model.data||model.busy||!current())return;
-   const quickCard=button.dataset.manualAdd==='card',newProductWorkflow=!quickCard&&model.data.newProductWorkflow===true;
+   const detailed=inventoryProductWorkflow(model);
+   const settings=model.data?.settings??model.layout?.settings;
+   if(!model.admin||!settings||(!detailed&&!model.data)||model.busy||!current())return;
+   const quickCard=button.dataset.manualAdd==='card',newProductWorkflow=!quickCard&&detailed;
    openManualProduct({endpoint,current,refresh,quickCard,newProductWorkflow,
-    marketplaceStockOnly:model.data.settings.marketplaceStockReadOnly===true,
+    marketplaceStockOnly:settings.marketplaceStockReadOnly===true,
     onOpen:(item,{newProduct})=>openEnteredProduct(item,{newProduct,initialTab:newProduct?'configuration':'information'}),
-    providers:model.data.providers,online:model.data.settings.mode!=='store',horoz:model.data.settings.mode==='horoz'});
+    providers:model.data?.providers,online:settings.mode!=='store',horoz:settings.mode==='horoz'});
    return;
   }
   if(button.hasAttribute('data-pending-product')){const pending=model.data?.pendingProducts?.find(x=>x.key===button.dataset.pendingProduct);if(pending){model.query=pending.sku||pending.title;model.filter='all';model.provider='';model.category='';model.page=0;void refresh();}return;}

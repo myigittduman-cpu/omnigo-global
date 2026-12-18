@@ -11,7 +11,7 @@ final class CustomerDashboardAccess
             $settings=(new InventorySettings($db))->preferences($company);
             $result['inventoryLayout']=[
                 'settings'=>$settings,
-                'newProductWorkflow'=>$user['role']==='admin'&&(!empty($settings['marketplaceStockReadOnly'])||InventoryWorkflow::enabled($db,$company)),
+                'newProductWorkflow'=>$user['role']==='admin'&&InventoryWorkflow::enabled($db,$company),
             ];
         }
         $shortcuts=WorkspaceOperationShortcuts::read($db,$user,$company,$result['channels']??[]);

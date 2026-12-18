@@ -31,9 +31,14 @@ test('İlk yüklemede mağazanın gerçek stok başlıkları ve kısayolları ye
  assert.equal(headings(pending),headings(loaded));
  assert.match(headings(pending),/>Stok<\/th>/);
  assert.doesNotMatch(headings(pending),/Toplam stok|Pazaryeri stoğu/);
- assert.match(pending,/data-manual-add="card" disabled>Stok Kartı Ekle/);
- assert.match(pending,/data-stock-listing-create disabled>Yeni Pazaryeri İlanı/);
+ const shortcuts=html=>html.match(/<nav aria-label="Stok kartları bölümleri">[\s\S]*?<\/nav>/)?.[0];
+ assert.equal(shortcuts(pending),shortcuts(loaded));
+ assert.match(pending,/data-manual-add="card" >Stok Kartı Ekle/);
+ assert.match(pending,/data-manual-add="product" >Yeni Ürün Aç/);
+ assert.match(pending,/data-stock-listing-create >Yeni Pazaryeri İlanı/);
  assert.match(loaded,/data-manual-add="card" >Stok Kartı Ekle/);
+ assert.equal(shortcuts(stockCardsView({...model,data:{settings,items:[],total:198}})),shortcuts(loaded));
+ assert.doesNotMatch(stockCardsView({...model,data:{settings,items:[],newProductWorkflow:false}}),/data-manual-add|data-stock-listing-create/);
  assert.doesNotMatch(stockCardsView({...model,admin:false}),/data-manual-add|data-stock-listing-create/);
 });
 
