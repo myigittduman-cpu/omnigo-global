@@ -3,7 +3,7 @@ import {t} from './i18n.js';
 import {customerCan} from './customer-access.js';
 import {sameWorkspace,workspaceToken} from './workspace-context.js';
 import {workspaceExportCompany} from './workspace-export-company.js';
-import {topLevelPageTables} from './table-page-export-data.js';
+import {overviewExportCards,overviewExportTable,topLevelPageTables} from './table-page-export-data.js';
 import {toast} from './ui.js';
 
 const mounted=new WeakMap();
@@ -57,7 +57,7 @@ export function bindTablePageActions(app,state){
  function sync(){
   scheduled=0;
   if(!current()){clear();return;}
-  const hasTables=topLevelPageTables(main).length>0;
+  const hasTables=topLevelPageTables(main).length>0||view==='overview'&&overviewExportCards(main).length>0;
   if(fileOutput){
    if(!toolbar){
     toolbar=add(actionNames);
@@ -130,11 +130,13 @@ export function bindTablePageActions(app,state){
   if(!company){toast(t('Rapor firması belirlenemedi. Sayfayı yenileyin.'));return;}
   const title=main.querySelector('h1')?.innerText.trim()||t('Tablo');
   const tables=topLevelPageTables(main);
+  const summary=view==='overview'?overviewExportTable(overviewExportCards(main)):null;
+  const dateRange=view==='overview'?state.dateRange:null;
   const action=button.dataset.tablePageOutput;
   busy=true;button.disabled=true;
   try{
    const {runTablePageOutput}=await import('./table-page-output.js');
-   if(current())await runTablePageOutput(action,{company,title,view,tables,current});
+   if(current())await runTablePageOutput(action,{company,title,view,tables,current,summary,dateRange});
   }catch(error){if(current())toast(error.message);}
   finally{busy=false;button.disabled=false;}
  };

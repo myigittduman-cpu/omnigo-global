@@ -1,7 +1,6 @@
 import {rawTurnoverValue,salesTurnoverVisible} from './sales-turnover.js';
 import {html,t,currentLocale} from './i18n.js';
 import {esc,money,platform} from './ui.js';
-import {summaryChart} from './sales-summary-chart.js';
 
 /** Presentation only: use already-loaded daily values; missing days remain unknown. */
 export function overviewDailyData(data){
@@ -26,9 +25,9 @@ function distribution(state,amounts){
  const max=Math.max(1,...rows.map(row=>Math.abs(row.value||0)));
  return rows.length?html`<div class="balanced-market-bars">${rows.map(row=>html`<div class="balanced-market-row">${platform(row.name)}<span class="balanced-market-track"><span class="${row.value<0?'negative':''}" style="width:${Math.abs(row.value||0)/max*100}%"></span></span><span class="balanced-market-value">${row.value===null?t('Veri bekleniyor'):amounts?money(row.value):row.value.toLocaleString(currentLocale())}</span></div>`).join('')}</div>`:html`<p class="report-empty">Pazaryeri satış verisi bekleniyor.</p>`;
 }
-export function overviewCharts(state){
- const daily=overviewDailyData(state.data),amounts=salesTurnoverVisible(state.data);
- const chart=summaryChart(daily.days,amounts?'amount':'quantity',{displayBasis:'turnover',turnoverDisplayBasis:state.data.turnoverDisplayBasis||'before_cancellations',chartLabel:t('Seçili dönem')}).replace('<svg ','<svg preserveAspectRatio="none" ');
- return html`<div class="balanced-overview-charts"><section class="panel balanced-overview-chart"><div class="balanced-overview-heading"><h2>${t(amounts?'Günlük satış':'Günlük satış adedi')}</h2><small>${daily.known?daily.known+' / '+daily.total+' '+t('pazaryerinde günlük veri'):t('Günlük veri bekleniyor')}</small></div>${chart}<p class="panel-note">Eksik günler boş bırakılır. Grafik, aktarılmış günlük kayıtları gösterir.</p></section><section class="panel balanced-overview-distribution"><div class="balanced-overview-heading"><h2>${t(amounts?'Satış dağılımı':'Pazaryeri sipariş sayıları')}</h2><small>Seçili dönem</small></div>${distribution(state,amounts)}</section></div>`;
+export function overviewSalesDistribution(state){
+ const amounts=salesTurnoverVisible(state.data);
+ return html`<div class="balanced-overview-charts balanced-overview-charts--distribution">
+  <section class="panel balanced-overview-distribution"><div class="balanced-overview-heading"><h2>${t(amounts?'Satış dağılımı':'Pazaryeri sipariş sayıları')}</h2><small>Seçili dönem</small></div>${distribution(state,amounts)}</section>
+ </div>`;
 }
-export function overviewSalesLayout(state,cards,table){return overviewCharts(state)+html`<div class="overview-sales-layout"><section class="overview-period-details"><h2 class="overview-period-title">Pazaryeri dönem özetleri ve ayrıntıları</h2>${cards}</section>${table}</div>`;}

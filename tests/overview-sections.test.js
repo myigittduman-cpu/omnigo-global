@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {overviewSections,overviewTopResult} from '../public/overview-sections.js';
+import {overviewMapShell,overviewSections,overviewTopResult} from '../public/overview-sections.js';
+import {content} from '../public/views.js';
 import {directoryPageNumbers,accountDirectoryPagination} from '../public/account-directory-pagination.js';
 import {salesProductImage} from '../public/top-products.js';
 import {canDeletePayment} from '../public/payment-delete.js';
@@ -24,4 +25,22 @@ test('Müşteride ve otomatik arşiv kaydında silme düğmesi yoktur',()=>{
  assert.equal(canDeletePayment({id:4},{user:{role:'client'}}),false);assert.equal(canDeletePayment({id:4,integration:'n11'},{user:{role:'admin'}}),false);assert.equal(canDeletePayment({id:4},{user:{role:'admin'}}),true);
 });
 
-test('yönetici pazaryeri raporu özet kartları ve sekmelerden sonra diğer içerikten önce gelir',()=>{const view=overviewSections({company:1,user:{role:'admin'},data:{channels:[]}},{header:'KARTLAR',summary:'DEVAM-İÇERİK',sales:'Satışlar'});assert.ok(view.indexOf('KARTLAR')<view.indexOf('data-overview-marketplace-status'));assert.ok(view.indexOf('overview-section-tabs')<view.indexOf('data-overview-marketplace-status'));assert.ok(view.indexOf('data-overview-marketplace-status')<view.indexOf('DEVAM-İÇERİK'));const client=overviewSections({company:1,user:{role:'client'},data:{channels:[]}},{summary:'Özet',sales:'Satışlar'});assert.doesNotMatch(client,/data-overview-marketplace-status/);});
+test('Genel bakış haritası ve dönem kartları korunur, kaldırılan bölümler gösterilmez',()=>{
+ for(const role of ['admin','client']){
+  const permitted={overview:{view:true},overviewSales:{view:true},payments:{view:true}};
+  const pages=Object.fromEntries(Object.keys(permitted).map(page=>[page,'shown']));
+  const state={company:1,view:'overview',month:'2026-12',user:{role},data:{
+   channels:[],sales:[],payments:[],summary:{},workspaceAccess:{pages,grants:permitted},upcoming:{today:'2026-12-18',periodItems:[]},
+  }};
+  assert.match(overviewMapShell(state),/data-overview-sales-map/);
+  const layout=content(state);
+  assert.match(layout,/Bu Ay Beklenen Hakediş/);
+  assert.doesNotMatch(layout,/data-overview-marketplace-status|Yaklaşan ödemeler|Günlük satış/);
+  assert.match(layout,/overview-section-tabs/);
+  assert.equal(overviewMapShell({...state,view:'payments'}),'');
+  if(role==='client'){
+   state.data.workspaceAccess.grants.overviewSales.view=false;
+   assert.equal(overviewMapShell(state),'');
+  }
+ }
+});

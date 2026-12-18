@@ -1,6 +1,6 @@
 export function webUpdateMarkup(admin=false){return `<dialog id="webUpdateDialog" class="mandatory-update-dialog${admin?' omnigo-welcome-admin':''}" aria-labelledby="webUpdateTitle" aria-describedby="webUpdateMessage"><section class="transition-panel web-update-card">
  <div class="transition-logo"><img src="/assets/omnigo-logo.png" alt="Omnigo Global · E-Ticaret Danışmanlığı" width="1672" height="941" decoding="async" draggable="false"></div>
- <h2 id="webUpdateTitle">Yeni güncelleme hazır</h2>
+ <h2 id="webUpdateTitle">Yeni bir güncellemeniz var</h2>
  <p id="webUpdateMessage" class="omnigo-welcome-slogan" role="status" aria-live="polite">Devam etmek için uygulamanızı güncelleyin.</p>
  <div class="web-update-indicator">
   <div class="web-update-progress" role="progressbar" aria-label="Güncelleme ilerlemesi" hidden><span></span></div>
@@ -20,7 +20,7 @@ export function updateView(){
  const title=dialog.querySelector('h2'),message=dialog.querySelector('[role=status]'),button=dialog.querySelector('button'),progress=dialog.querySelector('[role=progressbar]'),fill=progress.firstElementChild,check=dialog.querySelector('.web-update-check');
  const open=()=>{if(!dialog.open)dialog.showModal();};
  return {dialog,button,open,
-  waiting(){dialog.dataset.phase='waiting';open();title.textContent='Yeni güncelleme hazır';message.textContent='Devam etmek için uygulamanızı güncelleyin.';button.hidden=false;button.disabled=false;button.textContent='Şimdi güncelle →';progress.hidden=true;check.hidden=true;},
+  waiting(){dialog.dataset.phase='waiting';open();title.textContent='Yeni bir güncellemeniz var';message.textContent='Devam etmek için uygulamanızı güncelleyin.';button.hidden=false;button.disabled=false;button.textContent='Şimdi güncelle →';progress.hidden=true;check.hidden=true;},
   loading(){
    dialog.dataset.phase='loading';
    document.documentElement.dataset.omnigoWebUpdating='true';

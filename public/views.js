@@ -13,10 +13,10 @@ import {activeSalesOverview} from './sales-panels.js';
 import {channelCards} from './channel-cards.js';
 import {salesDetails} from './sales-details.js';
 import {monthlySales} from './monthly-sales.js';
-import {overviewCharts} from './balanced-overview.js';
+import {overviewSalesDistribution} from './balanced-overview.js';
 import {overviewSections,overviewTopContent} from './overview-sections.js';
 import {customerWorkContent} from './customer-work.js';
-import {overviewExpectedThisMonth,overviewPaymentForecast,overviewPaymentPeriods,overviewPayments} from './overview-payments.js';
+import {overviewExpectedThisMonth,overviewPaymentForecast,overviewPaymentPeriods} from './overview-payments.js';
 import {now,esc,money,date,platform,badge,empty,icon} from './ui.js';
 const edit=(kind,r,admin)=>admin&&!r.integration&&!r.legacyManual&&!(kind==='payments'&&paymentIsApproved(r))?i18nHtml`<button class="text-btn" data-edit="${kind}" data-id="${r.id}">Düzenle ${icon('arrow')}</button>`:'';
 function pendingRefundNotice(data){
@@ -86,7 +86,7 @@ export function content(state){const {data,view}=state;const admin=state.user.ro
   const restricted=Array.isArray(data.workspaceAccess?.overviewSections);
   const showPayments=!restricted&&customerCan(state,'payments');
   const forecast=showPayments?overviewPaymentForecast(data):null;
-  const summary=salesWithManualDetail(state,data.dateRange,overviewCharts(state))+(showPayments?overviewPayments(forecast):'');
+  const summary=salesWithManualDetail(state,data.dateRange,overviewSalesDistribution(state));
   const availablePeriods=data.marketplaceSales?.periodMetrics?.all;
   const periodMetrics=admin?availablePeriods:null;
   const clientManualPeriods=!admin&&availablePeriods?Object.fromEntries(Object.entries(availablePeriods).filter(([,period])=>manualSalesTotals(state,period)?.open)):null;

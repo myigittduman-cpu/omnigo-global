@@ -10,14 +10,15 @@ import {toast} from './ui.js';
 
 const alignedPages=new Set(['overview','orders','returns','inventory','shipmentInvoices','connections','inbox','fileCenter']);
 
-export async function runTablePageOutput(action,{company,title,view,tables,current}){
+export async function runTablePageOutput(action,{company,title,view,tables,current,summary=null,dateRange=null}){
  const date=new Date(),format=action==='excel'?'xlsx':'pdf';
  const titleInHeader=alignedPages.has(view);
  const data=pageExportTables(tables,title,{numeric:format==='xlsx',selectedOnly:action==='print'});
+ if(summary?.rows.length)data.unshift(summary);
  if(!data.length)throw new Error(t('Dışa aktarılacak kayıt yok.'));
  const filename=brandedDocumentFilename(company,title,format,date);
  const day=date.toLocaleDateString('tr-TR',{timeZone:'Europe/Istanbul'});
- const report={company,title,from:day,to:day,previousFrom:'—',previousTo:'—',generatedAt:date.toISOString(),footerNote:t('Ekranda görünen tablo kayıtları')};
+ const report={company,title,from:dateRange?.from??day,to:dateRange?.to??day,previousFrom:'—',previousTo:'—',generatedAt:date.toISOString(),footerNote:t(summary?.rows.length?'Ekranda görünen dönem özeti ve tablo kayıtları':'Ekranda görünen tablo kayıtları')};
  const createFile=async(alive=current)=>{
   const logo=await companyExportLogo(company).catch(()=>null);
   if(!alive())throw new Error(t('Rapor kapatıldı.'));

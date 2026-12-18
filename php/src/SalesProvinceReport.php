@@ -13,16 +13,24 @@ final class SalesProvinceReport
 
     public function __construct(private Database $db, private int $company) {}
 
-    public function report(array $user, string $from, string $to, string $channel): array
+    public function report(array $user, string $from, string $to, string $channel, bool $overview = false): array
     {
         $clock = new \DateTimeImmutable('now', new \DateTimeZone('Europe/Istanbul'));
         $today = $clock->format('Y-m-d');
         if ($from > $to || $to > $today) Http::fail(400,'Geçerli bir satış dönemi seçin.');
         $history = $from === ReportPeriod::HISTORY_START && $to === $today;
         ReportPeriod::range($from,$to,$history);
-        if ($user['role'] === 'client') (new CustomerPermissions($this->db,$this->company))->require($user,'analytics','view');
+        $page = 'analytics';
+        if ($user['role'] === 'client') {
+            $permissions = new CustomerPermissions($this->db,$this->company);
+            if ($overview) {
+                $permissions->require($user,'overview','view');
+                if ($permissions->allows($user,'overviewSales')) $page = 'overviewSales';
+            }
+            $permissions->require($user,$page,'view');
+        }
 
-        return $this->db->transaction(function () use ($user,$from,$to,$channel,$clock,$history): array {
+        return $this->db->transaction(function () use ($user,$from,$to,$channel,$clock,$history,$page): array {
             $repo = new Repository($this->db);
             $sources = CustomerMarketplaces::reportingChannels($this->db,$this->company,$repo->records($this->company,'channels',$user));
             $channels = array_values(array_filter($sources,static fn (array $row): bool =>
@@ -49,7 +57,7 @@ final class SalesProvinceReport
             return CustomerSensitiveVisibility::financial($this->db,$user,$this->company,[
                 'from'=>$from,'to'=>$to,'channel'=>$channel,'cities'=>$this->cities,'unlocated'=>$unknown,
                 'totals'=>$this->totals,'unavailableChannels'=>$missing,'partialChannels'=>$partial,
-            ],salesAmounts:true,page:'analytics');
+            ],salesAmounts:true,page:$page);
         });
     }
 

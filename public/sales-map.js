@@ -73,7 +73,7 @@ function openProvince(name,report){
  {className:'sales-map-dialog'});
 }
 
-export function bindSalesMap(root,{company,current}){
+export function bindSalesMap(root,{company,current,scope='analytics'}){
  let request,report,shownRange;
  const active=()=>current()&&!root.hidden;
  const tooltip=()=>root.querySelector('.sales-map-tooltip');
@@ -108,7 +108,7 @@ export function bindSalesMap(root,{company,current}){
    if(range.from>now()){
     report=null;root.innerHTML=`<p class="report-note">${esc(translate('Seçilen dönem henüz başlamadı.'))}</p>`;return;
    }
-   const query=new URLSearchParams({company,...range});
+   const query=new URLSearchParams({company,...range,scope});
    const key=query.toString();
    const pending=new AbortController();request=pending;
    if(shownRange!==key||!report){report=null;root.innerHTML=loadingState('Satış haritası hazırlanıyor…');}

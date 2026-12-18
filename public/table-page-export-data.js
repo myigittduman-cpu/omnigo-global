@@ -1,4 +1,5 @@
 import {exportColumnType,numericExportCell} from './table-export-values.js';
+import {t} from './i18n.js';
 
 const excluded='[hidden],[aria-hidden="true"],script,style,template,input,textarea,select,svg,summary,button:not(.order-number,.inventory-price-button[data-purchase-price],.shipment-product-quantity),.inventory-actions-cell,.inventory-image-cell,[data-no-table-copy]';
 const rowSelection='input[type="checkbox"]:is([data-stock-select],[data-file-center-select],[data-shipment-select])';
@@ -41,6 +42,28 @@ function fields(rows){
 
 export function topLevelPageTables(main){
  return [...main.querySelectorAll('table')].filter(table=>table.tHead&&table.tBodies.length&&!table.parentElement.closest('table,dialog,[role="dialog"]')&&shown(table));
+}
+
+export function overviewExportCards(main){
+ return [...main.querySelectorAll('[data-overview-sections] :is(.sales-period-card,.stats .stat)')]
+  .filter(card=>!card.closest('[role="tabpanel"]')&&shown(card));
+}
+
+export function overviewExportTable(cards){
+ const rows=cards.flatMap(card=>{
+  const heading=card.querySelector('h3,.stat-label')?.textContent.trim()||'';
+  const period=card.querySelector('header span')?.textContent.trim()||'';
+  const values=[...card.querySelectorAll('dl > div')].map(row=>{
+   const label=row.querySelector('dt')?.textContent.trim()||'';
+   const cell=row.querySelector('dd')?.cloneNode(true);
+   cell?.querySelector('.period-change')?.remove();
+   return [heading,period,label,cell?.textContent.trim()||''];
+  });
+  if(values.length)return values;
+  const value=card.querySelector('strong')?.textContent.trim();
+  return heading&&value?[[heading,period,'',value]]:[];
+ });
+ return {name:t('Genel bakış'),head:[t('Dönem'),t('Tarih aralığı'),t('Gösterge'),t('Değer')],rows};
 }
 
 export function pageExportTables(tables,title,{numeric=false,selectedOnly=false}={}){

@@ -55,7 +55,10 @@ final class ReportingRoutes
         $channels=in_array($path,['/api/payments/calendar','/api/analytics/sales-map'],true)
             ?[...Repository::CHANNELS,...array_values(DirectMarketplaceTransfers::LABELS)]:Repository::CHANNELS;
         $channel=Validation::choice($_GET['channel']??'all',['all',...$channels]);
-        if($path==='/api/analytics/sales-map')Http::json((new SalesProvinceReport($this->db,$company))->report($user,$from,$to,$channel));
+        if($path==='/api/analytics/sales-map'){
+            $scope=Validation::choice($_GET['scope']??'analytics',['analytics','overview']);
+            Http::json((new SalesProvinceReport($this->db,$company))->report($user,$from,$to,$channel,$scope==='overview'));
+        }
         $periodStart = $path === '/api/payments/calendar' && isset($_GET['period'])
             ? ($_GET['period'] === '' ? '' : Validation::date($_GET['period'])) : null;
         $result=$path==='/api/analytics/report'
