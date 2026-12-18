@@ -37,6 +37,25 @@ check($filtered['summary']['turnoverCents']===80000&&$filtered['summary']['gross
 check(CustomerDashboardAccess::filter($db,$admin,1,$source)['summary']===$source['summary'],'Yönetici finansal kırılımı korunur');
 check($db->all('SELECT * FROM company_profiles ORDER BY company_id')===$before,'Profil, stok modeli ve diğer mağaza ayarları yazılmaz');
 
+$shortcutsKey=\Omnigo\WorkspaceOperationShortcuts::preferenceKey(1);
+$shortcutsValue=json_encode(['mailCompanyId'=>1,'mailboxes'=>['admin@example.test','info@example.test']],JSON_THROW_ON_ERROR);
+$db->run('INSERT INTO application_preferences(preference_key,preference_value,version,updated) VALUES(?,?,1,0)',[$shortcutsKey,$shortcutsValue]);
+$shortcutSource=[...$source,'channels'=>[
+    ['name'=>'Hepsiburada','connection'=>'connected'],
+    ['name'=>'n11','connection'=>'not_connected'],
+    ['name'=>'Pazarama','connection'=>'error','hidden'=>true],
+]];
+$shortcuts=CustomerDashboardAccess::filter($db,$admin,1,$shortcutSource)['operationShortcuts'];
+check($shortcuts===['mailboxes'=>['admin@example.test','info@example.test'],
+    'marketplaces'=>[['name'=>'Hepsiburada','url'=>'https://merchant.hepsiburada.com/']]],
+    'Sahip yalnız bağlı ve görünür pazaryerlerini, tanımlı posta kutularıyla birlikte görür.');
+check(CustomerDashboardAccess::filter($db,$admin,2,$source)['operationShortcuts']===['mailboxes'=>[],'marketplaces'=>[]],
+    'Posta kutuları diğer mağazaya taşınmaz.');
+check(!isset(CustomerDashboardAccess::filter($db,['id'=>3,'role'=>'admin'],1,$source)['operationShortcuts']),
+    'Başka yöneticiye kişisel kısayollar verilmez.');
+check(!isset(CustomerDashboardAccess::filter($db,$client,1,$source)['operationShortcuts']),
+    'Müşteri hesabına kişisel kısayollar verilmez.');
+
 $configuration=$policy->configuration();
 $configuration['pages']['analytics']='all_roles';
 $custom=$configuration['defaults'];

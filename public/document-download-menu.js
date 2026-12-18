@@ -8,7 +8,8 @@ export function bindDocumentDownloadMenu(root){
   const viewport=root.documentElement;
   const left=Math.max(edge,Math.min(rect.left,viewport.clientWidth-panel.offsetWidth-edge));
   const below=viewport.clientHeight-rect.bottom-edge-gap,above=rect.top-edge-gap;
-  const opensAbove=below<panel.scrollHeight&&above>below;
+  const minimumBelow=trigger.hasAttribute('data-workspace-shortcut-toggle')?Math.min(88,panel.scrollHeight):panel.scrollHeight;
+  const opensAbove=below<minimumBelow&&above>below;
   panel.style.maxBlockSize=`${Math.max(0,opensAbove?above:below)}px`;
   panel.style.left=`${left}px`;
   panel.style.top=`${opensAbove?rect.top-gap-panel.offsetHeight:rect.bottom+gap}px`;
@@ -21,16 +22,17 @@ export function bindDocumentDownloadMenu(root){
   if(restoreFocus&&trigger.isConnected)trigger.focus({preventScroll:true});
  };
  root.addEventListener('click',event=>{
-  const trigger=event.target.closest('[data-download-menu-toggle]');
+  const trigger=event.target.closest('[data-download-menu-toggle],[data-workspace-shortcut-toggle]');
   if(active?.panel.contains(event.target)){
    const selection=active;
-   if(event.target.closest('button:not(:disabled)'))setTimeout(()=>{if(active===selection)close({restoreFocus:true});},0);
+   if(event.target.closest('button:not(:disabled),a[href]'))setTimeout(()=>{if(active===selection)close({restoreFocus:true});},0);
    return;
   }
   if(trigger===active?.trigger){close();return;}
   close();
   if(!trigger)return;
-  const panel=trigger.nextElementSibling;
+  const panel=trigger.hasAttribute('data-workspace-shortcut-toggle')?root.getElementById(trigger.getAttribute('aria-controls')):trigger.nextElementSibling;
+  if(!panel)return;
   active={trigger,panel};panel.hidden=false;trigger.setAttribute('aria-expanded','true');
   const nativePopover=typeof panel.showPopover==='function';
   if(nativePopover)panel.showPopover();
@@ -38,7 +40,7 @@ export function bindDocumentDownloadMenu(root){
   if(nativePopover)panel.ontoggle=()=>{
    if(active?.panel===panel&&!panel.matches(':popover-open'))close();
   };
-  panel.querySelector('button:not(:disabled)')?.focus({preventScroll:true});
+  panel.querySelector('button:not(:disabled),a[href]')?.focus({preventScroll:true});
  },true);
  root.addEventListener('keydown',event=>{
   if(event.key!=='Escape'||!active)return;

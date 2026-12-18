@@ -14,6 +14,7 @@ import {workspaceMenuLayout} from './workspace-menu-layout.js';
 import {bindWorkspaceMenuColumns} from './workspace-menu-columns.js';
 import {mountWorkspaceStoreSelector} from './workspace-store-selector.js';
 import {customerWorkspaceGroups} from './customer-workspace-standard.js';
+import {bindOperationShortcutLinks,operationShortcutPanels,workspaceOperationShortcuts} from './workspace-operation-shortcuts.js';
 
 
 export const clientPages=Object.freeze(['inventory','overview',...customerOverviewKeys,'fileCenter','storefront','financeProfitability','orders','returns','channels','analytics','tasks','payments','deliveries','cityProducts','shipments','shipmentInvoices','reports','support','customPages']);
@@ -50,7 +51,11 @@ export function workspaceNavigation(names,state,hasCompany=false){
  if(!admin&&!client)return '';
  const visiblePages=admin?{}:customerPageNames(names,state);
  if(state.demo)delete visiblePages.fileCenter;
+ const shortcuts=workspaceOperationShortcuts(state);
  const button=(id,slot,centered)=>{
+  const shortcut=Object.hasOwn(shortcuts,id)?shortcuts[id]:null;
+  const slotData=`data-menu-row="${slot.row}" data-menu-row-span="${slot.rowSpan}" data-menu-column="${slot.column}" data-menu-span="${slot.span}"`;
+  if(shortcut)return i18nHtml`<button type="button" class="workspace-menu-link workspace-shortcut-toggle" ${slotData} ${centered?'data-menu-centered':''} data-workspace-shortcut-toggle aria-expanded="false" aria-controls="workspace-shortcuts-${id}"><span class="workspace-menu-icon">${icon(shortcut.icon)}</span><span class="menu-copy">${fixedCaption(i18nT(shortcut.label))}</span><svg class="workspace-shortcut-chevron" viewBox="0 0 20 20" aria-hidden="true"><path d="m5 8 5 5 5-5"/></svg></button>`;
   const pageIcon=customerOverviewMenu[id]?.icon||financeReportPages[id]?.icon||(['cityProducts','stockCards'].includes(id)?'inventory':id);
   const disabled=admin&&!adminWorkspaceMenuAvailable(state,id);
   const active=state.view===id&&!disabled;
@@ -64,6 +69,7 @@ export function workspaceNavigation(names,state,hasCompany=false){
  };
  const groups=(admin?fixedAdminWorkspaceGroups:customerWorkspaceGroups).map(group=>{
   const groupEntries=group.pages.filter(id=>admin?!workspaceMenuHidden(state,id):Object.hasOwn(visiblePages,id));
+  if(group.id==='operations')groupEntries.push(...Object.keys(shortcuts));
   if(!groupEntries.length)return '';
   const layout=workspaceMenuLayout(groupEntries.length);
   const financeTrio=group.id==='finance'&&groupEntries.join(',')==='financeProfitability,analytics,payments';
@@ -79,16 +85,18 @@ export function workspaceNavigation(names,state,hasCompany=false){
    </div>
   </section>`;
  }).join('');
- return i18nHtml`<nav class="workspace-top-navigation workspace-directory" data-menu-weighted data-fixed-workspace-layout ${admin?'data-admin-fixed-menu data-menu-label-snapshot':''} id="workspace-directory" aria-label="Ana menü">${hasCompany?'<div class="workspace-menu-customer"></div>':''}<div class="workspace-directory-grid">${groups}</div></nav>`;
+ return i18nHtml`<nav class="workspace-top-navigation workspace-directory" data-menu-weighted data-fixed-workspace-layout ${admin?'data-admin-fixed-menu data-menu-label-snapshot':''} id="workspace-directory" aria-label="Ana menü">${hasCompany?'<div class="workspace-menu-customer"></div>':''}<div class="workspace-directory-grid">${groups}</div>${operationShortcutPanels(shortcuts)}</nav>`;
 }
 
 function directorySignature(root){
  const groups=[...root.querySelectorAll('.workspace-directory-group')];
  return JSON.stringify([root.querySelector('.workspace-directory')?.className,Boolean(root.querySelector('.workspace-menu-customer')),groups.map(group=>[
   group.dataset.menuGroup,group.querySelector('h2').textContent,
-  [...group.querySelectorAll('.workspace-menu-link')].map(button=>[button.dataset.nav||'',button.querySelector('.menu-copy')?.textContent.trim()])
- ])]);
+  [...group.querySelectorAll('.workspace-menu-link')].map(button=>[button.dataset.nav||button.getAttribute('aria-controls')||'',button.querySelector('.menu-copy')?.textContent.trim()])
+ ]),[...root.querySelectorAll('.workspace-shortcut-link')].map(link=>[link.getAttribute('href'),link.textContent.trim()])]);
 }
+
+export function refreshWorkspaceShortcuts(app){mountedNavigation.get(app)?.refresh();}
 
 /** Navigation continues through the app's role, tenant and unsaved-change guards. */
 export function mountWorkspaceNavigation(app,names,state,{reuseStructure=false}={}){
@@ -106,6 +114,7 @@ export function mountWorkspaceNavigation(app,names,state,{reuseStructure=false}=
  let holder=header.querySelector('.workspace-navigation-slot');
  if(!holder){holder=document.createElement('div');holder.className='workspace-navigation-slot';header.append(holder);}
  holder.classList.add('workspace-directory-slot');
+ bindOperationShortcutLinks(holder,navigationBinding.signal);
  const company=state.user.role==='client'?header.querySelector('.workspace-company'):null;
  const anchor=[...topbar.childNodes].find(node=>node.nodeType===8&&node.textContent==='selected-customer')||document.createComment('selected-customer');
  if(!anchor.parentNode)topbar.insertBefore(anchor,topbar.querySelector('.top-actions'));

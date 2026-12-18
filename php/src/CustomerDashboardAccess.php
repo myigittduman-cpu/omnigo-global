@@ -14,7 +14,11 @@ final class CustomerDashboardAccess
                 'newProductWorkflow'=>$user['role']==='admin'&&(!empty($settings['marketplaceStockReadOnly'])||InventoryWorkflow::enabled($db,$company)),
             ];
         }
-        if($user['role']==='admin')return $result;
+        if($user['role']==='admin'){
+            $shortcuts=WorkspaceOperationShortcuts::read($db,$user,$company,$result['channels']??[]);
+            if($shortcuts!==null)$result['operationShortcuts']=$shortcuts;
+            return $result;
+        }
         $access=$result['workspaceAccess'];
         $visible=static fn(string $page):bool=>!empty($access['grants'][$page]['view']);
         foreach(['payments','tasks','reports'] as $page)if(!$visible($page))$result[$page]=[];

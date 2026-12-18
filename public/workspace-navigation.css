@@ -3,6 +3,35 @@
 @import url('./workspace-mobile-menu.css');
 @import url('./workspace-menu-layout.css');
 @import url('./workspace-storefront-entry.css');
+
+/* Private mailbox and marketplace shortcuts share the document menu's anchored surface. */
+.workspace-directory .workspace-shortcut-toggle .workspace-shortcut-chevron{
+ inline-size:14px;block-size:14px;flex:0 0 14px;
+}
+.workspace-directory .workspace-shortcut-toggle[aria-expanded="true"]{
+ border-color:var(--control-border,#73684c);background:var(--control-surface,#1c2635);
+}
+.workspace-directory .workspace-shortcut-toggle[aria-expanded="true"] .workspace-shortcut-chevron{transform:rotate(180deg)}
+.workspace-directory .workspace-shortcut-options{
+ inline-size:min(20rem,calc(100vw - 16px));
+}
+.workspace-directory .workspace-shortcut-link{
+ display:flex;align-items:center;gap:9px;min-block-size:44px;padding:6px 9px;
+ border:1px solid transparent;border-radius:7px;color:inherit;text-decoration:none;
+}
+.workspace-directory .workspace-shortcut-link:hover,.workspace-directory .workspace-shortcut-link:focus-visible{
+ border-color:var(--control-border,#73684c);background:#c7aa7214;
+}
+.workspace-directory .workspace-shortcut-link>span:not(.workspace-shortcut-brand){flex:1;overflow-wrap:anywhere}
+.workspace-directory .workspace-shortcut-brand{
+ display:grid;place-items:center;inline-size:44px;flex:0 0 44px;
+}
+.workspace-directory .workspace-shortcut-brand img{
+ display:block;inline-size:44px;block-size:32px;object-fit:contain;
+}
+.workspace-directory .workspace-shortcut-link>svg{inline-size:14px;block-size:14px;margin-inline-start:auto}
+.workspace-directory .workspace-shortcut-options>p{margin:0;padding:10px}
+
 /* Shared desktop shell. Existing mobile navigation keeps its own layout. */
 .workspace-navigation-slot{display:none}
 .workspace-navigation-header{display:contents}

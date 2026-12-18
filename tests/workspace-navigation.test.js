@@ -25,6 +25,18 @@ test('Yönetici menüsü ortak sırayı kullanır; eski düzenleme düğmesi gö
  assert.deepEqual(ids(html),['overview','fileCenter','orders','inbox','returns','stockCards','deliveries','shipments','cityProducts','financeProfitability','analytics','payments','support','connections']);
  assert.doesNotMatch(html,/data-nav="(?:unexpected|customers|reports|tasks)"/);
 });
+test('Kişisel Operasyon menülerinde posta ve bağlı satıcı paneli seçimleri ayrı açılır',()=>{
+ const data={operationShortcuts:{mailboxes:['admin@example.test','muhasebe@example.test'],marketplaces:[{name:'n11',url:'https://so.n11.com/selleroffice/'}]}};
+ const markup=workspaceNavigation(names,{user:{id:1,role:'admin'},view:'stockCards',data});
+ const operations=markup.match(/<section[^>]*data-menu-group="operations"[\s\S]*?<\/section>/)?.[0]??'';
+ assert.match(operations,/data-workspace-shortcut-toggle aria-expanded="false" aria-controls="workspace-shortcuts-mailboxes"/);
+ assert.match(operations,/data-workspace-shortcut-toggle aria-expanded="false" aria-controls="workspace-shortcuts-marketplaces"/);
+ assert.match(markup,/href="https:\/\/www1\.mailmatik\.com\/Mondo\/lang\/sys\/login\.aspx"[^>]*data-shortcut-mailbox="muhasebe@example.test"/);
+ assert.match(markup,/href="https:\/\/so\.n11\.com\/selleroffice\/" target="_blank" rel="noopener noreferrer"/);
+ assert.doesNotMatch(workspaceNavigation(names,{user:{role:'client'},view:'inventory',data}),/data-workspace-shortcut-toggle/);
+ assert.doesNotMatch(workspaceNavigation(names,{user:{role:'admin'},view:'orders',data,demo:true}),/admin@example\.test/);
+});
+
 test('Bilinmeyen rol için gezinme üretilmez; başlık metni HTML olarak çalışmaz',()=>{
  assert.equal(workspaceNavigation(names,{user:{role:'guest'},view:'channels'}),'');
  const html=workspaceNavigation({support:'<img src=x onerror=alert(1)>'},{company:2,user:{role:'client'},view:'support',workspaceMenuLabels:{company:2,context:0,labels:{support:'<img src=x onerror=alert(1)>'}}});
@@ -87,7 +99,8 @@ test('Aynı sırada mağazaya uygun sevkiyat adı gösterilir ve erişim korunur
    const before=structuredClone(workspace);
    const html=workspaceNavigation(names,workspace);
    assert.match(html,/data-fixed-workspace-layout/);
-   if(role==='client')assert.deepEqual(ids(html),['overview','deliveries',...closed?[]:['shipments']]);
+   const deliveryPages=company.name==='FIESTA ANKASTRE'?[]:['deliveries'];
+   if(role==='client')assert.deepEqual(ids(html),['overview',...deliveryPages,...closed?[]:['shipments']]);
    const shipment=html.match(/<button[^>]*data-nav="shipments"[\s\S]*?<\/button>/)?.[0];
    if(closed&&role==='client')assert.equal(shipment,undefined);
    else {

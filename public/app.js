@@ -102,7 +102,7 @@ import {newCustomerSetup} from './customer-setup-new.js';
 import {portalNavigation,openMoreMenu} from './portal-navigation.js';
 import {adminCanOpenHiddenPage,adminWorkspaceMenuAvailable} from './admin-hidden-menus.js';
 import {fixedAdminWorkspacePages} from './workspace-focus-model.js';
-import {mountWorkspaceNavigation,clientPages,updateRequestMenu,updateQuestionMenu} from './workspace-navigation.js';
+import {mountWorkspaceNavigation,clientPages,updateRequestMenu,updateQuestionMenu,refreshWorkspaceShortcuts} from './workspace-navigation.js';
 import {notificationBell} from './notification-view.js';
 import {loadNotifications,bindNotifications,updateNotificationList} from './notifications.js';
 import {openSupportResolution} from './support-resolution-notification.js';
@@ -479,6 +479,10 @@ async function refreshWorkspaceData({manual=false}={}){
   if(manual&&view==='customers')await refreshCompanies();
   if(manual&&state.supportError&&view==='support')throw new Error(state.supportError);
   if(!sameWorkspace(state,token)||month!==state.month||view!==state.view||rangeQuery!==dashboardQuery(state))return;
+  if(JSON.stringify(data.operationShortcuts)!==JSON.stringify(state.data.operationShortcuts)){
+   state.data.operationShortcuts=data.operationShortcuts;
+   refreshWorkspaceShortcuts(app);
+  }
   updateRequestMenu(app,data.marketplaceRequestsPending);
   if(Number.isSafeInteger(data.marketplaceQuestionsPending)){
    state.data.marketplaceQuestionsPending=data.marketplaceQuestionsPending;

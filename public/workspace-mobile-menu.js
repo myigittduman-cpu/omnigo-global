@@ -23,11 +23,11 @@ export function bindMobileWorkspaceMenu(holder,signal,media=window.matchMedia(mo
   if(toggle){
    const group=toggle.dataset.mobileMenuToggle;
    apply(holder.dataset.mobileMenuOpen===group?'':group);
-  }else if(event.target.closest('.workspace-directory-panel button'))apply('');
+  }else if(event.target.closest('.workspace-directory-panel [data-nav]'))apply('');
  },{signal});
  document.addEventListener('click',event=>{
   if(!media.matches||!holder.dataset.mobileMenuOpen)return;
-  const target=event.target.closest?.('[data-mobile-menu-toggle],.workspace-directory-panel[data-open=true]');
+  const target=event.target.closest?.('[data-mobile-menu-toggle],.workspace-directory-panel[data-open=true],.workspace-shortcut-options');
   if(!target||!holder.contains(target))apply('');
  },{signal,capture:true});
  document.addEventListener('keydown',event=>{
