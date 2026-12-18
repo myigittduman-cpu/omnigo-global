@@ -8,6 +8,12 @@ pub async fn desktop_action(app: AppHandle, window: WebviewWindow, action: Strin
     }
     match action.as_str() {
         "open_website" => { crate::website::open()?; },
+        value if value.starts_with("workspace_login:") => {
+            if app.config().identifier != "com.omnigoglobal.admin" {
+                return Err("Bu giriş bağlantısı yalnız yönetici uygulamasında açılabilir.".into());
+            }
+            crate::website::open_workspace_login(&value["workspace_login:".len()..])?;
+        },
         value if value.starts_with("storefront_preview:") => {
             if app.config().identifier != "com.omnigoglobal.admin" { return Err("Site önizlemesi yalnız yönetici uygulamasında açılabilir.".into()); }
             let company = value.strip_prefix("storefront_preview:").and_then(|v| v.parse::<u32>().ok())

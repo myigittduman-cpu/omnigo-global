@@ -15,6 +15,21 @@
 .workspace-directory .workspace-shortcut-options{
  inline-size:min(20rem,calc(100vw - 16px));
 }
+#workspace-shortcuts-marketplaces{
+ --seller-panel-gap:6px;
+ inline-size:min(33rem,calc(100vw - 16px));
+ grid-template-columns:repeat(2,minmax(0,1fr));
+ gap:var(--seller-panel-gap);
+}
+#workspace-shortcuts-marketplaces>.workspace-shortcut-link{
+ min-inline-size:0;
+}
+#workspace-shortcuts-marketplaces>.workspace-shortcut-link:last-child:nth-child(odd){
+ grid-column:1 / -1;
+ justify-self:center;
+ inline-size:calc((100% - var(--seller-panel-gap)) / 2);
+}
+#workspace-shortcuts-marketplaces>p{grid-column:1 / -1}
 .workspace-directory .workspace-shortcut-link{
  display:flex;align-items:center;gap:9px;min-block-size:44px;padding:6px 9px;
  border:1px solid transparent;border-radius:7px;color:inherit;text-decoration:none;
@@ -31,6 +46,11 @@
 }
 .workspace-directory .workspace-shortcut-link>svg{inline-size:14px;block-size:14px;margin-inline-start:auto}
 .workspace-directory .workspace-shortcut-options>p{margin:0;padding:10px}
+@media(max-width:480px){
+ #workspace-shortcuts-marketplaces>.workspace-shortcut-link{gap:5px;padding-inline:5px}
+ #workspace-shortcuts-marketplaces .workspace-shortcut-brand{inline-size:32px;flex-basis:32px}
+ #workspace-shortcuts-marketplaces .workspace-shortcut-brand img{inline-size:32px}
+}
 
 /* Shared desktop shell. Existing mobile navigation keeps its own layout. */
 .workspace-navigation-slot{display:none}

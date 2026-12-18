@@ -8,6 +8,11 @@ Object.defineProperty(window,'__OMNIGO_OPEN_WEBSITE__',{value:async()=>{
  if(window!==window.top||typeof window.__TAURI_INTERNALS__?.invoke!=='function')throw new Error('Tarayıcı bağlantısı hazır değil.');
  return window.__TAURI_INTERNALS__.invoke('desktop_action',{action:'open_website'});
 }});
+if(location.origin==='https://yonetim.omnigoglobal.com'){
+ Object.defineProperty(window,'__OMNIGO_OPEN_WORKSPACE_LOGIN__',{value:async url=>
+  window.__TAURI_INTERNALS__.invoke('desktop_action',{action:'workspace_login:'+url})
+ });
+}
 Object.defineProperty(window,'__OMNIGO_SET_LANGUAGE__',{value:language=>{
  if(!['tr','en','de'].includes(language))return Promise.resolve();
  return window.__TAURI_INTERNALS__.invoke('desktop_action',{action:'language:'+language});

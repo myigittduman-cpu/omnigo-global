@@ -27,6 +27,43 @@ pub fn open_management(origin: &str, company: u32, site: &str) -> Result<(), Str
     open_trusted(&management_url(origin, company, site)?)
 }
 
+pub fn open_workspace_login(address: &str) -> Result<(), String> {
+    let url = workspace_login_url(address).ok_or("Giriş bağlantısı doğrulanamadı.")?;
+    open_trusted(url.as_str())
+}
+
+fn workspace_login_url(address: &str) -> Option<tauri::Url> {
+    let url = tauri::Url::parse(address).ok()?;
+    if url.scheme() != "https" || url.port().is_some() || !url.username().is_empty()
+        || url.password().is_some() || url.query().is_some() || url.fragment().is_some() {
+        return None;
+    }
+    let host = url.host_str()?;
+    let approved = match (host, url.path()) {
+        ("www1.mailmatik.com", "/Mondo/lang/sys/login.aspx")
+        | ("merchant.hepsiburada.com", "/")
+        | ("so.n11.com", "/selleroffice/")
+        | ("satici.idefix.com", "/auth/login")
+        | ("merchant.pttavm.com", "/magaza-giris")
+        | ("isortagim.pazarama.com", "/")
+        | ("satisortagim.koctas.com.tr", "/")
+        | ("partner.trendyol.com", "/auth/login")
+        | ("sellercentral.amazon.com.tr", "/home")
+        | ("seller.ciceksepeti.com", "/")
+        | ("teknosatr-prod.mirakl.net", "/") => true,
+        (_, "/login") => host.strip_suffix(".mirakl.net")
+            .is_some_and(|label| label.starts_with("mediamarkt") && seller_host_label(label)),
+        (_, "/admin") => host.strip_suffix(".myshopify.com").is_some_and(seller_host_label),
+        _ => false,
+    };
+    approved.then_some(url)
+}
+
+fn seller_host_label(label: &str) -> bool {
+    (1..=63).contains(&label.len()) && !label.starts_with('-') && !label.ends_with('-')
+        && label.bytes().all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'-')
+}
+
 fn open_trusted(address: &str) -> Result<(), String> {
     #[cfg(windows)]
     {
@@ -48,6 +85,44 @@ fn open_trusted(address: &str) -> Result<(), String> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn workspace_logins_accept_the_portal_seller_destinations() {
+        for address in [
+            "https://www1.mailmatik.com/Mondo/lang/sys/login.aspx",
+            "https://merchant.hepsiburada.com/",
+            "https://so.n11.com/selleroffice/",
+            "https://satici.idefix.com/auth/login",
+            "https://merchant.pttavm.com/magaza-giris",
+            "https://isortagim.pazarama.com/",
+            "https://satisortagim.koctas.com.tr/",
+            "https://partner.trendyol.com/auth/login",
+            "https://sellercentral.amazon.com.tr/home",
+            "https://seller.ciceksepeti.com/",
+            "https://mediamarkt-example.mirakl.net/login",
+            "https://teknosatr-prod.mirakl.net/",
+            "https://example-shop.myshopify.com/admin",
+        ] {
+            assert_eq!(super::workspace_login_url(address).unwrap().as_str(), address);
+        }
+    }
+
+    #[test]
+    fn workspace_logins_require_the_approved_origin_and_path() {
+        for address in [
+            "http://so.n11.com/selleroffice/",
+            "https://merchant.hepsiburada.com:444/",
+            "https://other.example.test/",
+            "https://so.n11.com/",
+            "https://user@so.n11.com/selleroffice/",
+            "https://www1.mailmatik.com/Mondo/lang/sys/login.aspx?other=value",
+            "https://example-shop.myshopify.com/admin#other",
+            "https://unrelated.mirakl.net/login",
+            "https://sub.example-shop.myshopify.com/admin",
+        ] {
+            assert!(super::workspace_login_url(address).is_none(), "{address}");
+        }
+    }
+
     #[test]
     fn management_url_stays_on_the_current_portal() {
         let site = "a".repeat(32);

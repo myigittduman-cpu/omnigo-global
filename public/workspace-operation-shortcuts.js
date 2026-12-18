@@ -23,8 +23,20 @@ export function operationShortcutPanels(menus){
 
 export function bindOperationShortcutLinks(holder,signal){
  holder.addEventListener('click',event=>{
-  const mailbox=event.target.closest('a[data-shortcut-mailbox]');
-  if(!mailbox)return;
-  void copyTableText(mailbox.dataset.shortcutMailbox).then(()=>toast(t('E-posta adresi kopyalandı.'))).catch(()=>{});
+  const link=event.target.closest('a.workspace-shortcut-link');
+  if(!link||event.defaultPrevented)return;
+  const desktop=holder.ownerDocument.defaultView;
+  if(desktop.__OMNIGO_DESKTOP__){
+   event.preventDefault();
+   const openLogin=desktop.__OMNIGO_OPEN_WORKSPACE_LOGIN__;
+   if(!openLogin){
+    toast(t('Giriş bağlantılarını açmak için Windows uygulamasını güncelleyin.'));
+    return;
+   }
+   void openLogin(link.href).catch(()=>toast(t('Giriş ekranı tarayıcıda açılamadı. Yeniden deneyin.')));
+  }
+  if(link.dataset.shortcutMailbox){
+   void copyTableText(link.dataset.shortcutMailbox).catch(()=>{});
+  }
  },{signal});
 }
