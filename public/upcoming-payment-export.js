@@ -12,11 +12,10 @@ import font from './vendor/report-font-070.js';
 import {receivedExportColors,drawReceivedExportCheck} from './payment-export-style.js';
 
 const palette={
- navy:[16,28,44],panel:[31,39,53],total:[43,48,58],
- gold:[199,170,114],softGold:[237,218,176],line:[101,92,76],
- text:[241,242,245],muted:[181,189,201],white:[255,255,255],
+ paper:[252,252,250],panel:[238,243,248],total:[234,239,245],
+ gold:[153,120,58],softGold:[23,40,61],line:[199,209,220],
+ text:[28,38,53],muted:[68,85,103],white:[255,255,255],
 };
-const printPalette={...palette,line:[205,213,224],softGold:[23,40,61],text:[28,38,53],total:[238,242,247]};
 const page={width:210,height:297,margin:14,top:54,left:12,right:198,bottom:276};
 const columns={brand:20,date:91,amount:190};
 const paymentHeight=12,totalHeight=17;
@@ -96,12 +95,13 @@ function drawClock(doc,x,y){
 function drawHeader(doc,heading,companyLogo,{today,period,selectedMonths=[]},height,printLayout){
  const headingX=printLayout?page.left+(companyLogo?54:4):companyLogo?71:columns.brand;
  if(printLayout){
-  drawReportTableHeading(doc,{margin:page.left,height:42,company:heading,logo:companyLogo});
+  drawReportTableHeading(doc,{margin:page.left,height:42,company:heading,logo:companyLogo,
+   colors:{background:palette.paper,company:palette.softGold,text:palette.text,section:palette.softGold}});
  }else{
-  doc.setFillColor(...palette.navy);doc.rect(0,0,page.width,height,'F');
+  doc.setFillColor(...palette.paper);doc.rect(0,0,page.width,height,'F');
   drawCompanyPdfLogo(doc,companyLogo,columns.brand,20,brandFrame.width,brandFrame.height);
   const headingWidth=columns.amount-headingX;
-  doc.setTextColor(...palette.gold);doc.setFontSize(19.5);
+  doc.setTextColor(...palette.softGold);doc.setFontSize(19.5);
   doc.setFontSize(Math.min(19.5,19.5*headingWidth/Math.max(1,doc.getTextWidth(heading))));
   doc.text(heading,headingX,27.5);
  }
@@ -233,7 +233,7 @@ export function renderUpcomingPaymentPdf(model,company,{marketLogos=new Map(),co
  const groups=paymentGroups(model);
  if(!groups.length)throw new Error(t('Yaklaşan hakediş kaydı bulunmuyor.'));
  const heading=upcomingPaymentTitle(company);
- const pages=paymentPages(groups),colors=printLayout?printPalette:palette;
+ const pages=paymentPages(groups),colors=palette;
  const dimensions=({contentHeight})=>{
   const height=fitToContent?contentHeight+page.margin:page.height;
   return {height,format:[page.width,height],orientation:height<page.width?'landscape':'portrait'};
