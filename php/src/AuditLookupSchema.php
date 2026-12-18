@@ -13,6 +13,6 @@ final class AuditLookupSchema
         }
         $exists=$db->one("SELECT 1 FROM information_schema.STATISTICS
             WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='audit' AND INDEX_NAME='audit_company_action_id'");
-        if(!$exists)$db->run('ALTER TABLE audit ADD INDEX audit_company_action_id(company_id,action,id), ALGORITHM=INPLACE, LOCK=NONE');
+        if(!$exists)$db->run('CREATE INDEX audit_company_action_id ON audit(company_id,action,id) ALGORITHM=INPLACE LOCK=NONE');
     }
 }
