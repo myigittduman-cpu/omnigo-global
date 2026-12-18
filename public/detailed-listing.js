@@ -1,6 +1,4 @@
 import {api} from './api.js';
-import {esc} from './ui.js';
-import {marketplaceLogo} from './marketplace-branding.js';
 
 const finalLabels={approved:'Pazaryerinde doğrulandı',blocked:'Aktarım bekliyor',rejected:'Pazaryeri reddetti',
  uncertain:'Sonuç doğrulanamadı',existing:'Mevcut ilan bağlı',ready:'Gönderime hazır',queued:'Aktarım sırada',
@@ -14,37 +12,6 @@ const finalLabels={approved:'Pazaryerinde doğrulandı',blocked:'Aktarım bekliy
 export function listingResult(row){
  const label=finalLabels[row?.state]??'Sonuç doğrulanamadı';
  return [label,row?.message,row?.receipt&&!row.receipt.startsWith('catalog-')?'İşlem no '+row.receipt:''].filter(Boolean).join(' · ');
-}
-
-export function mountDetailedListingTabs(panel,channels){
- const tabs=panel.querySelector('[data-detailed-listing-tabs]');
- const cards=[...panel.querySelectorAll('.product-channel-draft')];
- for(const [index,card] of cards.entries()){
-  const channel=channels[index];
-  card.id='detailed-listing-'+channel.id;
-  card.setAttribute('role','tabpanel');
-  card.setAttribute('aria-labelledby','detailed-tab-'+channel.id);
- }
- tabs.innerHTML=channels.map(channel=>'<button type="button" id="detailed-tab-'+esc(channel.id)+'" class="btn" role="tab" aria-controls="detailed-listing-'+
-  esc(channel.id)+'">'+(marketplaceLogo(channel.label)||'')+esc(channel.label)+'</button>').join('');
- const buttons=[...tabs.children];
- function select(index,focus=false){
-  for(const [i,button] of buttons.entries()){
-   const selected=i===index;
-   button.setAttribute('aria-selected',String(selected));
-   button.tabIndex=selected?0:-1;cards[i].hidden=!selected;cards[i].open=selected;
-  }
-  if(focus)buttons[index]?.focus();
- }
- for(const [index,button] of buttons.entries()){
-  button.onclick=()=>select(index);
-  button.onkeydown=event=>{
-   const next={ArrowLeft:(index+buttons.length-1)%buttons.length,ArrowRight:(index+1)%buttons.length,Home:0,End:buttons.length-1}[event.key];
-   if(next===undefined)return;
-   event.preventDefault();select(next,true);
-  };
- }
- if(buttons.length)select(0);
 }
 
 export function mountN11CatalogMatch(form,{url,signal,alive}){

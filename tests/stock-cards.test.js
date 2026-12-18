@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {stockCardsView} from '../public/stock-cards-view.js';
 import {inventoryView} from '../public/inventory-view.js';
+import {matchingStockCategories} from '../public/stock-category-search.js';
 import {workspaceNavigation} from '../public/workspace-navigation.js';
 import {stockCardViewForRole} from '../public/customer-modules.js';
 import {productWorkspaceShell,stockCardWorkspaceTabs,stockCardListings} from '../public/product-workspace-view.js';
@@ -34,6 +35,20 @@ test('Her rol tek Stok Kartları menüsü görür ve eski ürün bağlantısı d
  assert.equal(stockCardViewForRole(client,'stockCards'),'inventory');
  assert.match(workspaceNavigation(names,{...admin,data:{workspaceAccess:{pages:{inventory:'hidden'}}}}),/<button[^>]*data-nav="stockCards"[^>]*\bdisabled\b/);
  assert.doesNotMatch(workspaceNavigation(names,{...client,data:{workspaceAccess:{pages:{inventory:'hidden'}}}}),/data-nav="inventory"/);
+});
+
+test('Mağaza kategorisi araması alt dallarda Türkçe karakterlerle ve kısmi terimlerle eşleşir',()=>{
+ const categories=[
+  {id:'sink',name:'Eviyeler',path:'Mutfak / Eviyeler',active:true},
+  {id:'home',name:'Ev Aletleri',path:'Beyaz Eşya / Ev Aletleri',active:true},
+  {id:'other',name:'Eviye Aksesuarları',path:'Ev ve Yaşam / Eviye Aksesuarları',active:false},
+  {id:'steel',name:'Çelik Eviyeler',path:'Mutfak / Çelik Eviyeler',active:true},
+  {id:'shoe',name:'Ev Ayakkabısı',path:'Ayakkabı / Ev Ayakkabısı',active:true}
+ ];
+ assert.deepEqual(matchingStockCategories(categories,'Eviye').map(item=>item.id),['sink','steel']);
+ assert.deepEqual(matchingStockCategories(categories,'ÇELİK eviye').map(item=>item.id),['steel']);
+ assert.deepEqual(matchingStockCategories(categories,'Ev').map(item=>item.id),['sink','home','shoe','steel']);
+ assert.deepEqual(matchingStockCategories(categories,'mutfak eviye').map(item=>item.id),['sink','steel']);
 });
 
 test('Kategori listesi gerçek sayıları ve ürün filtresi bağlantılarını güvenli metinle gösterir',()=>{
@@ -77,7 +92,7 @@ test('Stok kartı Genel sekmesinde açılır ve kayıtlı ilan durumlarını gö
 
 test('Mağaza kategorisi yolu, durumu, düzenleme ve filtre işlemleri gösterilir',()=>{
  const id='abc';
- const html=stockCardsView({section:'categories',categoryOptions:[],managedCategories:[{id,path:'Ana / Alt',count:4,active:false}]});
+ const html=stockCardsView({admin:true,section:'categories',categoryOptions:[],managedCategories:[{id,path:'Ana / Alt',count:4,active:false}]});
  assert.match(html,/Ana \/ Alt/);
  assert.match(html,/class="stock-cards-sections stock-cards-tabbar".*data-stock-cards-section="settings".*data-stock-category-edit=""/s);
  assert.equal((html.match(/data-stock-category-edit=""/g)??[]).length,1);
@@ -88,9 +103,20 @@ test('Mağaza kategorisi yolu, durumu, düzenleme ve filtre işlemleri gösteril
 test('Yeni Ürün Aç ürün kartları sekmesinin sağında tek kez görünür ve yetkiler korunur',()=>{
  const model={admin:true,section:'cards',data:{settings:{mode:'both'},items:[],newProductWorkflow:true}};
  const html=stockCardsView(model);
- assert.match(html,new RegExp("Ürün Kartları</button><button[^>]+data-manual-add[^>]*>Yeni Ürün Aç</button>"));
- assert.equal((html.match(/data-manual-add/g)||[]).length,1);
- assert.doesNotMatch(stockCardsView({...model,admin:false}),/data-manual-add/);
+ assert.match(html,/Ürün Kartları<\/button><button[^>]+data-manual-add="card"[^>]*>Stok Kartı Ekle<\/button>/);
+ assert.match(html,/data-manual-add="product"[^>]*>Yeni Ürün Aç<\/button>/);
+ assert.match(html,/data-stock-listing-create[^>]*>Yeni Pazaryeri İlanı<\/button>/);
+ assert.equal((html.match(/data-manual-add/g)||[]).length,2);
+ for(const section of ['cards','categories','settings']){
+  const layout=stockCardsView({...model,section});
+  assert.match(layout,/data-stock-category-shortcut="products"/);
+  assert.match(layout,/data-stock-category-shortcut="edit"/);
+  assert.match(layout,/data-stock-category-shortcut="templates"/);
+  assert.equal((layout.match(/data-supplier-xml-preview/g)||[]).length,1);
+  assert.equal((layout.match(/data-stock-history-all/g)||[]).length,1);
+ }
+ assert.doesNotMatch(stockCardsView({...model,admin:false}),/data-supplier-xml-preview|data-stock-category-shortcut/);
+ assert.doesNotMatch(stockCardsView({...model,admin:false}),/data-manual-add|data-stock-listing-create/);
  assert.match(stockCardsView({...model,data:{...model.data,newProductWorkflow:false}}),/data-manual-add[^>]*>Stok Kartı Ekle<\/button>/);
  assert.doesNotMatch(stockCardsView({...model,data:{settings:{mode:'marketplace'},items:[]}}),/data-manual-add/);
 });

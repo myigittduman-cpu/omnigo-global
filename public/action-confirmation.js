@@ -16,7 +16,7 @@ export function mutationPrompt(path,method,data={}){
  if(route==='/inventory/start')return i18nT('Bu müşterinin pazaryeri ürün ve stok aktarımını başlatmak istiyor musunuz? İşlem sunucuda devam eder.');
  if(route==='/management/marketplaces/start')return i18nT('Bu müşterinin kayıtlı ve hazırlanan pazaryeri bağlantıları için aktarım kontrolleri başlatılsın mı?');
  if(route==='/inventory/products'&&data.publication)return i18nT('Yeni stok kartı oluşturulsun mu? İlan aktarımını pazaryeri ekranından başlatabilirsiniz.');
- if(route==='/inventory/products')return i18nT('Ürünü ve başlangıç mağaza stoğunu kaydetmek istiyor musunuz?');
+ if(route==='/inventory/products')return data.quantity===null&&!data.connect?i18nT('Yeni stok kartı oluşturulsun mu?'):i18nT('Ürünü ve başlangıç mağaza stoğunu kaydetmek istiyor musunuz?');
  if(route==='/inventory/image')return i18nT(method==='DELETE'?'Bu ürünün görselini kaldırmak istiyor musunuz? Stok ve sipariş bilgileri korunur.':'Ürün görselini kaydetmek istiyor musunuz? Mevcut görsel varsa yeni görsel onun yerine geçer.');
  if(route==='/inventory/matching')return i18nT('Ürünü seçili pazaryerleriyle eşleştirmek istiyor musunuz? Mağaza stoğu değişmez.');
  if(route==='/inventory/product-stock')return i18nT('Stok adedi kaydedilsin mi? Pazaryeri yönetimi açıksa gönderime uygun ilanların stokları da güncellenir.');

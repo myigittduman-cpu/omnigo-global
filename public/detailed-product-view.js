@@ -1,6 +1,7 @@
 import {productDescriptionEditor} from './product-description-editor.js';
 import {esc} from './ui.js';
 import {marketplaceLogo} from './marketplace-branding.js';
+import {stockCategorySearch} from './stock-category-search.js';
 
 const currencies=[['TRY','TRY · Türk lirası'],['USD','USD · ABD doları'],['EUR','EUR · Euro'],['CHF','CHF · İsviçre frangı'],
  ['GBP','GBP · Sterlin'],['JPY','JPY · Japon yeni'],['CNY','CNY · Çin yuanı'],['RUB','RUB · Rus rublesi'],['IRR','IRR · İran riyali'],
@@ -59,7 +60,7 @@ export function detailedProductView(details,descriptions){
  const money='maxlength="18" inputmode="decimal"';
  const general='<div class="detailed-general-layout"><div><fieldset class="product-required-group"><legend>Zorunlu Alanlar</legend><div class="manual-field-grid">'+
   select('status','Durum',[['active','Aktif'],['draft','Pasif · Taslak']],true)+select('productType','Ürün tipi',[['standard','Normal ürün']],true)+
-  select('categoryId','Mağaza kategorisi',[['','Kategoriler yükleniyor…']],true,'disabled')+
+  field('categoryId','Mağaza kategorisi',stockCategorySearch({required:true}),true)+
   input('sku','Ürün kodu','maxlength="180"',true)+input('title','İlan başlığı',text,true)+input('brand','Marka','maxlength="180"',true)+
   '</div></fieldset><fieldset class="product-extra-group"><legend>Ek Alanlar</legend><div class="manual-field-grid">'+
   input('barcode','Barkod','maxlength="32" inputmode="numeric"')+input('model','Model','maxlength="180"')+

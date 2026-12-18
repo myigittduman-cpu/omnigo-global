@@ -120,6 +120,16 @@ html body #dialog.manual-product-dialog.management-fullscreen>.dialog-body{overf
 #dialog .manual-product-panels{min-width:0;overflow:auto;overscroll-behavior:contain;scrollbar-gutter:stable}
 #dialog .manual-product-panels fieldset{min-width:0;padding:12px;margin:0 0 12px}
 #dialog .manual-product-form [hidden]{display:none!important}
+#dialog.quick-stock-card-dialog{max-width:min(540px,calc(100% - 24px))}
+#dialog .quick-stock-card-form{grid-template-columns:minmax(0,1fr)}
+#dialog .quick-stock-card-form .manual-field-grid{grid-template-columns:repeat(auto-fit,minmax(min(185px,100%),1fr))}
+#dialog .stock-category-search{min-width:0;display:grid;gap:5px}
+#dialog .stock-category-search input{width:100%;min-width:0}
+#dialog .stock-category-search [hidden],#dialog .stock-category-search .form-help:empty{display:none!important}
+#dialog .stock-category-suggestions{max-height:min(194px,32dvh);overflow:auto;overscroll-behavior:contain;border:1px solid var(--line,#4c5361);border-radius:6px;background:var(--surface,#1b2230)}
+#dialog .stock-category-suggestions ul{list-style:none;margin:0;padding:3px}
+#dialog .stock-category-suggestions li{padding:8px;border-radius:4px;cursor:pointer;overflow-wrap:anywhere}
+#dialog .stock-category-suggestions li:is(:hover,[aria-selected="true"]){background:var(--surface-strong,#343744);color:var(--gold,#e5ce9a)}
 #dialog .manual-field-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:12px}
 #dialog .manual-field-grid label{min-width:0;display:grid;align-content:start;gap:6px}
 #dialog .manual-field-grid :is(input,select,textarea){box-sizing:border-box;width:100%;min-width:0}
@@ -159,13 +169,8 @@ html body #dialog.manual-product-dialog.management-fullscreen>.dialog-body{overf
 #dialog .detailed-description-editor textarea{width:100%;resize:vertical}
 #dialog .detailed-description-preview{white-space:pre-wrap;overflow-wrap:anywhere;border:1px solid var(--line);padding:10px;border-radius:6px;margin-top:8px}
 #dialog .detailed-gallery-item .product-editor-actions{justify-content:start;margin-top:0}
-#dialog .detailed-listing-tabs{display:flex;gap:8px;flex-wrap:wrap;margin-block:12px}
-#dialog .detailed-listing-tabs .btn{display:inline-flex;align-items:center;gap:6px;min-height:42px;white-space:normal;text-align:start}
-#dialog .detailed-listing-tabs [aria-selected=true]{border-color:var(--gold);background:color-mix(in srgb,var(--gold) 14%,transparent)}
-#dialog :is(.detailed-listing-tabs,.detailed-product-form) .marketplace-mark{display:grid;place-items:center;width:42px;height:30px;min-width:0;flex:0 0 auto;padding:3px;box-sizing:border-box;background:#fff;border-radius:5px}
-#dialog :is(.detailed-listing-tabs,.detailed-product-form) .marketplace-mark img{width:100%;height:100%;object-fit:contain}
-#dialog .product-channel-draft[role=tabpanel]>summary{display:none}
-#dialog .product-channel-draft[role=tabpanel] .product-channel-content{border:1px solid var(--line);border-radius:8px}
+#dialog .detailed-product-form .marketplace-mark{display:grid;place-items:center;width:42px;height:30px;min-width:0;flex:0 0 auto;padding:3px;box-sizing:border-box;background:#fff;border-radius:5px}
+#dialog .detailed-product-form .marketplace-mark img{width:100%;height:100%;object-fit:contain}
 #dialog .product-channel-draft[hidden]{display:none}
 #dialog .detailed-publication-settings{display:grid;gap:8px;padding:10px 0}
 #dialog .detailed-publication-settings .publication-channel-selection{margin-block:10px}
@@ -187,7 +192,6 @@ html body #dialog.manual-product-dialog.management-fullscreen>.dialog-body{overf
 @media(max-width:600px){
  #dialog .detailed-description-editor{grid-column:1/-1}
  #dialog .detailed-product-help .product-help-tooltip{max-width:50vw;inset-inline-start:auto;inset-inline-end:-20px}
- #dialog .detailed-listing-tabs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
  #dialog .manual-product-footer .btn{width:100%}
 }
 #dialog .manual-product-form,#dialog .stock-product-config .form-grid{grid-template-columns:minmax(0,1fr)}
@@ -219,7 +223,14 @@ html body #dialog.manual-product-dialog.management-fullscreen>.dialog-body{overf
 #dialog .product-channel-state{color:var(--muted);font-size:12px;font-weight:550}
 #dialog .product-channel-chevron{display:none}
 #dialog .product-channel-content{border:1px solid var(--line);border-top:0;border-radius:0 0 8px 8px;padding:var(--product-editor-inset);display:grid;gap:16px}
-#dialog .product-channel-draft[open] > summary{border-end-start-radius:0;border-end-end-radius:0}
+#dialog .marketplace-listing-dialog{width:min(1100px,calc(100vw - 24px));height:min(780px,calc(100dvh - 24px));max-width:none;max-height:none;
+ box-sizing:border-box;overflow:hidden;padding:0;background:var(--surface,#202735);color:var(--text,#eef2f7);border:1px solid var(--line,#4c5361);border-radius:10px}
+#dialog .marketplace-listing-dialog[open]{display:grid;grid-template-rows:auto minmax(0,1fr)}
+#dialog:has(.marketplace-listing-dialog[open])>.dialog-head>.management-screen-back{visibility:hidden}
+#dialog .marketplace-listing-dialog::backdrop{background:rgb(0 0 0 / 55%)}
+#dialog .marketplace-listing-dialog>.listing-screen-header{padding:12px var(--product-editor-inset)}
+#dialog .marketplace-listing-dialog>.product-channel-content{border:0;border-radius:0;align-content:start;overflow:auto;overscroll-behavior:contain;scrollbar-gutter:stable}
+#dialog .marketplace-listing-dialog>.product-channel-content [hidden]{display:none!important}
 #dialog .product-listing-fields{grid-template-columns:repeat(6,minmax(0,1fr));align-items:start}
 #dialog .product-listing-fields>label{grid-column:span 2}
 #dialog .product-listing-fields>.product-field-wide{grid-column:1/-1}
@@ -275,13 +286,7 @@ html body #dialog.manual-product-dialog.management-fullscreen>.dialog-body{overf
 
 #dialog .listing-required-mark{color:#ff8686;font-weight:700}
 
-#dialog .listing-screen-active .product-editor-section:not([data-new-listing]),
-#dialog .listing-screen-active [data-new-listing]>:not(.product-channel-list),
-#dialog .listing-screen-active .product-channel-draft:not([open]),
-#dialog .listing-screen-active .product-channel-draft>summary{display:none}
-#dialog.product-workspace-dialog:has([data-product-panel="configuration"]:not([hidden]) .listing-screen-active) > .dialog-head > .management-screen-back{display:none}
 #dialog .product-channel-draft>summary{user-select:none;cursor:pointer}
-#dialog .listing-screen-active .product-channel-content{border:1px solid var(--line);border-radius:8px}
 #dialog .publication-preparation{margin-block:0 var(--product-editor-inset)}
 #dialog .publication-preparation-fields{grid-template-columns:repeat(auto-fit,minmax(min(100%,158px),1fr))}
 #dialog .publication-shared-copy{grid-column:1/-1}

@@ -1,4 +1,4 @@
-import {esc} from './ui.js';
+import {stockCategorySearch} from './stock-category-search.js';
 
 export const manualProductDetails={
  gtin:'GTIN',mpn:'Üretici parça numarası (MPN)',invoiceTitle:'Faturadaki ürün adı',subtitle:'Alt başlık',origin:'Menşe ülke kodu',
@@ -6,6 +6,21 @@ export const manualProductDetails={
 };
 export const manualDescriptionLabels=['Ana açıklama',...Array.from({length:5},(_,index)=>'Ek açıklama '+(index+1))];
 const input=(name,label,attributes)=>`<label>${label}<input name="${name}" ${attributes}></label>`;
+export function quickStockCardView(){
+ return `<form class="form-grid quick-stock-card-form" data-manual-product novalidate>
+  <div class="manual-field-grid">
+   ${input('title','Ürün adı <span class="listing-required-mark">* Zorunlu</span>','maxlength="500" required')}
+   ${input('sku','Stok kodu <span class="listing-required-mark">* Zorunlu</span>','maxlength="180" required')}
+   ${input('barcode','Barkod','maxlength="32" inputmode="numeric"')}
+   ${input('brand','Marka','maxlength="180"')}
+   <div><label for="detailed-categoryId">Mağaza kategorisi</label>${stockCategorySearch()}</div>
+  </div>
+  <footer class="manual-product-footer">
+   <p class="form-error" role="alert"></p>
+   <button type="submit" class="btn primary">Stok kartını oluştur</button>
+  </footer>
+ </form>`;
+}
 export function manualProductView({horoz,online,marketplaces,newProductWorkflow=false,marketplaceStockOnly=false}){
  return `<form class="form-grid manual-product-form" data-manual-product novalidate>
   <nav class="product-workspace-tabs" role="tablist" aria-label="Yeni ürün bölümleri">
@@ -19,7 +34,7 @@ export function manualProductView({horoz,online,marketplaces,newProductWorkflow=
      ${input('barcode','Barkod','maxlength="32" inputmode="numeric"')}
      ${input('brand','Marka','maxlength="180"')}
      ${input('model','Model','maxlength="180"')}
-     <label>Mağaza kategorisi<select name="categoryId" disabled><option value="">Kategoriler yükleniyor…</option></select></label>
+     <div><label for="detailed-categoryId">Mağaza kategorisi</label>${stockCategorySearch()}</div>
     </div></fieldset>
     <fieldset><legend>Tanımlayıcı ve lojistik bilgiler</legend><div class="manual-field-grid">
      ${Object.entries(manualProductDetails).map(([name,label])=>input(name,label,
@@ -48,7 +63,4 @@ export function manualProductView({horoz,online,marketplaces,newProductWorkflow=
    <button type="submit" class="btn primary" data-save-and-open>${newProductWorkflow?'Kaydet ve devam et':'Kaydet ve kartı aç'}</button>
   </footer>
  </form>`;
-}
-export function manualCategoryOptions(items){
- return '<option value="">Kategori seçin</option>'+items.filter(item=>item.active).map(item=>`<option value="${esc(item.id)}">${esc(item.path)}</option>`).join('');
 }

@@ -12,7 +12,7 @@ export function bindListingCategoryDialog(button,{name,load,select,signal,remote
   popup.className='product-category-dialog';
   popup.setAttribute('aria-label',name+' kategorileri');
   popup.innerHTML='<header><h3></h3><button type="button" class="btn" data-close>Kapat</button></header>'+
-   '<label>Kategori ara<input type="search" placeholder="Kategori adı veya kodu"></label>'+
+   '<label>Kategori ara<input type="search" placeholder="Örn. Eviye veya kategori kodu"></label>'+
    '<p role="status"></p><div class="product-category-scroll"><ul></ul></div>'+
    '<footer><button type="button" class="btn" data-retry hidden>Yeniden dene</button>'+
    '<button type="button" class="btn" data-more hidden>Daha fazla göster</button>'+

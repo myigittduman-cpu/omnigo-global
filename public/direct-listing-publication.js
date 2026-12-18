@@ -15,7 +15,7 @@ const messages={queued:'Sırada',sending:'Pazaryerine gönderiliyor',waiting:'Pa
 export function directDraftFields(channel,item,detailed=false){
  const cicek=channel.id==='ciceksepeti',mirakl=['mediamarkt','teknosa'].includes(channel.id);
  const picker=detailed?'<div class="product-field-wide listing-category-bar"><button type="button" class="btn" data-direct-dialog>'+
-  icon('search')+' Kategori seç</button><button type="button" class="btn" data-direct-refresh>☰ Özellikleri yenile</button>'+
+  icon('search')+' Kategori ara</button><button type="button" class="btn" data-direct-refresh>☰ Özellikleri yenile</button>'+
   '<span data-direct-path></span></div><input data-direct-search type="hidden"><select data-direct-category hidden></select>':null;
  return (picker??('<label class="product-field-half">Kategori ara<input type="search" data-direct-search></label>'+
   '<label class="product-field-half">Pazaryeri kategori yolu *<select data-direct-category><option value="">Kategori seçin</option></select></label>'))+directDetails(item,cicek,mirakl);

@@ -1,5 +1,6 @@
 import {esc} from './ui.js';
 import {t} from './i18n.js';
+import {isDialogCancel} from './dialog-cancel.js';
 
 export function markRequiredLabel(label){
  const text=label.firstChild;
@@ -58,31 +59,35 @@ export function sellerValues(form){
  return {sellerFields:values};
 }
 
-export function bindListingScreen(details,{inline=false}={}){
- const root=details.closest('.stock-product-config');
- const summary=details.querySelector('summary');
+export function bindListingScreen(details,{signal,canClose}){
+ const summary=details.querySelector('summary'),content=details.querySelector('.product-channel-content');
+ const popup=document.createElement('dialog');
+ popup.className='marketplace-listing-dialog';
+ const title=summary.querySelector('.product-channel-name').textContent+' · '+t('İlan düzenleme');
+ popup.setAttribute('aria-label',title);
+ summary.setAttribute('aria-haspopup','dialog');
  summary.querySelector('.product-channel-chevron')?.remove();
- const content=details.querySelector('.product-channel-content');
  const header=document.createElement('header');
  header.className='listing-screen-header';
  const heading=document.createElement('h3');
- heading.textContent=summary.querySelector('.product-channel-name').textContent+' · İlan düzenleme';
+ heading.textContent=title;
  const back=document.createElement('button');
- back.type='button';
- back.className='btn';
- back.textContent=t('Geri dön');
+ back.type='button';back.className='btn';back.textContent=t('Geri dön');
  header.append(heading,back);
- content.prepend(header);
- const open=()=>{
-  if(!inline)root.classList.add('listing-screen-active');
-  details.open=true;
-  back.focus();
- };
- back.onclick=()=>{
+ content.before(popup);popup.append(header,content);
+ const dismiss=()=>{if(canClose()&&popup.open)popup.close();};
+ back.onclick=dismiss;
+ popup.oncancel=event=>{if(isDialogCancel(event,popup)){event.preventDefault();dismiss();}};
+ popup.addEventListener('close',()=>{
   details.open=false;
-  root.classList.remove('listing-screen-active');
-  summary.focus({preventScroll:true});
-  summary.scrollIntoView({block:'nearest'});
+  if(!signal.aborted&&summary.isConnected)summary.focus({preventScroll:true});
+ });
+ signal.addEventListener('abort',()=>{if(popup.open)popup.close();},{once:true});
+ const open=()=>{
+  if(popup.open||signal.aborted)return;
+  details.open=true;
+  popup.showModal();
+  content.scrollTop=0;back.focus({preventScroll:true});
  };
  let touch=false;
  summary.onpointerdown=event=>{touch=event.pointerType!=='mouse';};
