@@ -41,7 +41,7 @@ export function bindInventory(app,state){
  const root=app.querySelector('[data-inventory]');if(!root)return;
  const view=state.view,stockCards=view==='stockCards';
  const token=workspaceToken(state),current=()=>root.isConnected&&sameWorkspace(state,token)&&state.view===view;
- const model={admin:state.user.role==='admin',query:'',section:'cards',filter:defaultInventoryFilter,provider:'',category:'',sort:defaultInventorySort,page:0,pageSize:10,data:null,error:'',busy:false,selected:new Set()};
+ const model={admin:state.user.role==='admin',layout:state.data?.inventoryLayout,query:'',section:'cards',filter:defaultInventoryFilter,provider:'',category:'',sort:defaultInventorySort,page:0,pageSize:10,data:null,error:'',busy:false,selected:new Set()};
  const reads=latestPageRead(model,current);
  model.desktopCategories=Number(token.company)===1;
  root.addEventListener('input',event=>{
@@ -254,7 +254,7 @@ export function bindInventory(app,state){
    return;
   }
   if(button.hasAttribute('data-manual-add')){
-   if(!model.admin||model.busy||!current())return;
+   if(!model.admin||!model.data||model.busy||!current())return;
    const quickCard=button.dataset.manualAdd==='card',newProductWorkflow=!quickCard&&model.data.newProductWorkflow===true;
    openManualProduct({endpoint,current,refresh,quickCard,newProductWorkflow,
     marketplaceStockOnly:model.data.settings.marketplaceStockReadOnly===true,

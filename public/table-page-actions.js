@@ -79,8 +79,9 @@ export function bindTablePageActions(app,state){
     toolbar.classList.add('table-page-outputs');
    }
    if(toolbar.parentElement!==stockOutput)stockOutput.append(toolbar);
-   toolbar.toggleAttribute('data-output-unavailable',!hasTables);
-   toolbar.inert=!hasTables;
+   const unavailable=!hasTables||main.querySelector('.inventory-table-wrap[aria-busy="true"]')!==null;
+   toolbar.toggleAttribute('data-output-unavailable',unavailable);
+   toolbar.inert=unavailable;
    return;
   }
   if(!hasTables){
@@ -116,13 +117,15 @@ export function bindTablePageActions(app,state){
   else main.querySelector('.page-heading').after(toolbar);
  }
  function schedule(){
-  if(!scheduled)scheduled=requestAnimationFrame(sync);
+  if(view==='stockCards')sync();
+  else if(!scheduled)scheduled=requestAnimationFrame(sync);
  }
  const observer=new MutationObserver(records=>{
   if(records.some(record=>record.type==='attributes'||[...record.addedNodes,...record.removedNodes].some(node=>
    node.nodeType===1&&(node.matches('table,thead,tbody,[data-stock-cards-output],[data-inbox="download"],.document-output-actions')||node.querySelector('table,[data-stock-cards-output],[data-inbox="download"],.document-output-actions')))))schedule();
  });
- observer.observe(main,{childList:true,subtree:true,attributes:true,attributeFilter:fileOutput?['hidden','aria-busy','data-file-center-tab']:['hidden']});
+ observer.observe(main,{childList:true,subtree:true,attributes:true,
+  attributeFilter:fileOutput?['hidden','aria-busy','data-file-center-tab']:view==='stockCards'?['hidden','aria-busy']:['hidden']});
  const handle=async event=>{
   const button=event.target.closest('[data-table-page-output]');
   if(!button||button.closest('[inert],[hidden]')||busy||!current()||fileCenter?.querySelector('[data-file-center-result][aria-busy=true]'))return;

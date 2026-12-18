@@ -22,6 +22,21 @@ test('Ürün sayısı ve stok modeli yeni sonuçlar beklenirken yerinde kalır',
  }
 });
 
+test('İlk yüklemede mağazanın gerçek stok başlıkları ve kısayolları yerlerini korur',()=>{
+ const settings={mode:'horoz',marketplaceStockReadOnly:true};
+ const model={admin:true,section:'cards',loading:true,layout:{settings,newProductWorkflow:true}};
+ const pending=stockCardsView(model);
+ const loaded=stockCardsView({...model,loading:false,data:{...model.layout,items:[],total:198}});
+ const headings=html=>html.match(/<thead role="rowgroup">[\s\S]*?<\/thead>/)?.[0];
+ assert.equal(headings(pending),headings(loaded));
+ assert.match(headings(pending),/>Stok<\/th>/);
+ assert.doesNotMatch(headings(pending),/Toplam stok|Pazaryeri stoğu/);
+ assert.match(pending,/data-manual-add="card" disabled>Stok Kartı Ekle/);
+ assert.match(pending,/data-stock-listing-create disabled>Yeni Pazaryeri İlanı/);
+ assert.match(loaded,/data-manual-add="card" >Stok Kartı Ekle/);
+ assert.doesNotMatch(stockCardsView({...model,admin:false}),/data-manual-add|data-stock-listing-create/);
+});
+
 test('Her rol tek Stok Kartları menüsü görür ve eski ürün bağlantısı doğru ekrana gider',()=>{
  const names={inventory:'Ürünler',stockCards:'Stok Kartları'};
  const admin={user:{role:'admin'},view:'stockCards'};

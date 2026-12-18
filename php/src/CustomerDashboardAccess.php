@@ -7,6 +7,13 @@ final class CustomerDashboardAccess
     public static function filter(Database $db,array $user,int $company,array $result): array
     {
         $policy=new CustomerPermissions($db,$company);$result['workspaceAccess']=$policy->access($user);
+        if(!empty($result['workspaceAccess']['grants']['inventory']['view'])){
+            $settings=(new InventorySettings($db))->preferences($company);
+            $result['inventoryLayout']=[
+                'settings'=>$settings,
+                'newProductWorkflow'=>$user['role']==='admin'&&(!empty($settings['marketplaceStockReadOnly'])||InventoryWorkflow::enabled($db,$company)),
+            ];
+        }
         if($user['role']==='admin')return $result;
         $access=$result['workspaceAccess'];
         $visible=static fn(string $page):bool=>!empty($access['grants'][$page]['view']);

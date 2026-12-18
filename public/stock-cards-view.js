@@ -19,12 +19,14 @@ const categoryGroups={
 const groupByCategory=new Map(Object.entries(categoryGroups).flatMap(([group,keys])=>keys.map(key=>[key,group])));
 
 export function stockCardsView(model){
- const stockSettings=model.data?.settings;
- const canAdd=model.admin&&stockSettings&&(model.data.newProductWorkflow||inventoryModel(stockSettings.mode,stockSettings).store);
- const addButton=(kind,label)=>'<button type="button" class="btn secondary" data-manual-add="'+kind+'" '+(model.busy?'disabled':'')+'>'+label+'</button>';
- const detailed=canAdd&&model.data.newProductWorkflow;
+ const state=model.data??model.layout;
+ const stockSettings=state?.settings;
+ const canAdd=model.admin&&stockSettings&&(state.newProductWorkflow||inventoryModel(stockSettings.mode,stockSettings).store);
+ const enabled=model.data&&!model.busy?'':'disabled';
+ const addButton=(kind,label)=>'<button type="button" class="btn secondary" data-manual-add="'+kind+'" '+enabled+'>'+label+'</button>';
+ const detailed=canAdd&&state.newProductWorkflow;
  const add=canAdd?addButton('card','Stok Kartı Ekle')+addButton(detailed?'product':'legacy',detailed?'Yeni Ürün Aç':'Ayrıntılı Stok Kartı Ekle'):'';
- const listing=detailed?'<button type="button" class="btn secondary" data-stock-listing-create '+(model.busy?'disabled':'')+'>Yeni Pazaryeri İlanı</button>':'';
+ const listing=detailed?'<button type="button" class="btn secondary" data-stock-listing-create '+enabled+'>Yeni Pazaryeri İlanı</button>':'';
  const navigation=sections.map(([key,label])=>`<button type="button" class="btn ${model.section===key?'primary':'secondary'}" data-stock-cards-section="${key}" aria-pressed="${model.section===key}">${label}</button>`+(key==='cards'?add+listing:'')).join('');
  const categoryActions=model.admin
   ? '<button type="button" class="btn secondary" data-stock-category-edit="">Kategori oluştur</button>'

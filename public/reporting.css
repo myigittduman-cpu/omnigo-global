@@ -382,6 +382,16 @@ body .reporting .health-marketplace-grid>.health-card>.health-card-actions {grid
 }
 .analysis-view-picker{display:flex;flex-wrap:wrap;gap:8px;margin-block:0 14px}
 .analysis-view-picker [aria-pressed="true"]{border-color:var(--gold,#d7b873);color:var(--gold,#d7b873)}
+.sales-map{position:relative}
+.sales-map::before,.sales-map::after{
+ content:"";position:absolute;inset-inline:12px;block-size:2px;border-radius:2px;pointer-events:none;
+ background:linear-gradient(90deg,transparent,var(--gold,#d5ba85) 45%,#f3dfb3 55%,transparent) no-repeat;
+ background-size:24% 100%;opacity:.68
+}
+.sales-map::before{inset-block-start:0;animation:sales-map-glint 11s ease-in-out infinite alternate}
+.sales-map::after{inset-block-end:0;animation:sales-map-glint 11s ease-in-out infinite alternate-reverse;opacity:.44}
+@keyframes sales-map-glint{from{background-position:0% 0}to{background-position:100% 0}}
+@media(prefers-reduced-motion:reduce){.sales-map::before,.sales-map::after{animation:none}.sales-map::after{background-position:100% 0}}
 .sales-map-layout{display:grid;grid-template-columns:minmax(0,1fr) minmax(172px,235px);gap:16px;align-items:start}
 .sales-map-figure{position:relative;min-inline-size:0;overflow:hidden;border:1px solid var(--line);border-radius:14px;background:#0c1929;padding:8px}
 .sales-map-figure svg{display:block;width:100%;height:auto}
