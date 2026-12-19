@@ -15,6 +15,8 @@ import {customerOverviewMenu} from './customer-overview-menu.js';
 import {usesCustomerOverviewTabs} from './customer-overview-layout.js';
 import {bindOverviewSalesDistribution} from './balanced-overview.js';
 
+const overviewMeasureVisits=new WeakMap();
+
 export function overviewSectionOptions(state){
  const sections=state.user?.role==='client'&&!usesCustomerOverviewTabs(state)?{summary:'Özet'}:usesCustomerOverviewTabs(state)
   ?{summary:'Özet',...Object.fromEntries(Object.entries(customerOverviewMenu).filter(([page])=>customerPageVisible(state,page)).map(([,entry])=>[entry.section,entry.label]))}
@@ -48,8 +50,14 @@ export function bindOverviewSections(root,state,options={}){
  bindAttentionCenter(root,state,options);
  const loadClosing=bindMonthlyClosing(root,state);
  bindOverviewSalesDistribution(root);
+ const workspace=root.querySelector('[data-overview-sections]');
+ if(state.view!=='overview'||!workspace)overviewMeasureVisits.delete(root);
+ else if(!sameWorkspace(state,overviewMeasureVisits.get(root)??{})&&workspace.querySelector('.overview-measure-track')){
+  overviewMeasureVisits.set(root,workspaceToken(state));
+  workspace.classList.add('overview-measures-entering');
+ }
+ if(!workspace)return;
  const sections=overviewSectionOptions(state);
- const workspace=root.querySelector('[data-overview-sections]');if(!workspace)return;
  const token=workspaceToken(state),view=state.view,result=workspace.querySelector('[data-overview-top-result]'),filter=workspace.querySelector('[data-overview-top-channel]');
  if(filter&&state.overviewSections?.company===state.company&&[...filter.options].some(o=>o.value===state.overviewSections.channel))filter.value=state.overviewSections.channel;
  let request=0,loaded=false;

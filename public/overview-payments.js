@@ -1,7 +1,7 @@
 import {html,t} from './i18n.js';
 import {date,esc,icon,money,platform} from './ui.js';
 import {currentPaymentForecast} from './upcoming-payment-model.js';
-import {currentMonthCardBorder,overviewMeasureBar,periodChange} from './sales-period-metrics.js';
+import {overviewMeasureBar,periodChange} from './sales-period-metrics.js';
 
 export const overviewPaymentAmount=cents=>money(cents).replace(/₺(?=\d)/u,'₺\u00a0');
 
@@ -11,7 +11,7 @@ export function overviewPaymentPeriods(periods,summaryCards){
   ${[['month','Bu Ay'],['previousMonth','Geçen Ay']].map(([key,label])=>{
    const period=periods[key];
    const other=periods[key==='month'?'previousMonth':'month'];
-   return html`<article class="panel sales-period-card overview-period-visual" data-current-period="${key==='month'}">${currentMonthCardBorder(key)}<header><h3>${t(label)}</h3><span>${date(period.from)} – ${date(period.to)}</span></header>
+   return html`<article class="panel sales-period-card overview-period-visual" data-current-period="${key==='month'}"><header><h3>${t(label)}</h3><span>${date(period.from)} – ${date(period.to)}</span></header>
     <dl><div><dt>Hesaba geçen hakediş</dt><dd>${money(period.paidCents)}${key==='month'?periodChange(period.paidCents,lastMonthPaid):''}${overviewMeasureBar(period.paidCents,other.paidCents)}</dd></div></dl>
    </article>`;
   }).join('')}
