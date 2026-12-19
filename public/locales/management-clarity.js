@@ -132,6 +132,7 @@ export const managementLabels={
  "Seçilen kayıtlar teslim edildi olarak işaretlendi.":{"en":"The selected records were marked as delivered.","de":"Die ausgewählten Einträge wurden als zugestellt markiert."},
  "Bu Ay Beklenen Hakediş":{"en":"Expected this month","de":"Diesen Monat erwartet"},
  "Bu Ay Hesaba Geçen":{"en":"Received this month","de":"Diesen Monat eingegangen"},
+ "Geçen Ay Hesaba Geçen Hakediş":{"en":"Payouts received last month","de":"Im letzten Monat eingegangene Auszahlungen"},
  "{0} yanıt bekleyen soru":{"en":"{0} questions awaiting a reply","de":"{0} Fragen warten auf eine Antwort"},
  "Mağaza erişimi":{"en":"Store access","de":"Shop-Zugriff"},
  "Mağaza erişimini, kullanıcı rollerini ve kişiye özel izinleri düzenleyin.":{"en":"Manage store access, user roles and individual permissions.","de":"Verwalten Sie Shop-Zugriff, Benutzerrollen und individuelle Berechtigungen."},

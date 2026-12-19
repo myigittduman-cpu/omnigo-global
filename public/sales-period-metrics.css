@@ -91,8 +91,8 @@
  block-size:1px;
 }
 .overview-payment-pair {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;min-width:0}
-.workspace .overview-payment-pair>.stat {min-width:0;padding:12px;margin:0}
-.workspace .overview-payment-pair>.stat>strong {font-size:clamp(16px,1.45vw,24px);font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.workspace :is(.overview-payment-pair>.stat,.overview-previous-payment) {min-width:0;padding:12px;margin:0}
+.workspace :is(.overview-payment-pair>.stat,.overview-previous-payment)>strong {font-size:clamp(16px,1.45vw,24px);font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
 @media(max-width:860px) {
  .sales-period-metrics {grid-template-columns:1fr;gap:10px}
  .sales-period-card {padding:12px 14px}
