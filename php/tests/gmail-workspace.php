@@ -71,6 +71,11 @@ rejected(fn()=>$routes->handle('/api/gmail/status','GET',$client),403);
 rejected(fn()=>$routes->handle('/api/gmail/empty-trash','POST',$client),403);
 rejected(fn()=>$routes->handle('/api/gmail/trash-selected','POST',$client),403);
 rejected(fn()=>$routes->handle('/api/gmail/assignments/3','PUT',$client),403);
+rejected(fn()=>$routes->handle('/api/gmail/mailboxes','GET',$client),403);
+$_GET=['company'=>'2','mailbox'=>'customer:3'];
+rejected(fn()=>$routes->handle('/api/gmail/status','GET',$admin),404);
+check(GmailWorkspace::managedOwner($db,$security,1,3)&&!GmailWorkspace::managedOwner($db,$security,2,3),
+    'A managed mailbox must belong to the selected store.');
 $_GET=[];
 rejected(fn()=>$gmail->assign(1,3,['email'=>'account@example.test']),400);
 rejected(fn()=>$gmail->assign(1,3,['email'=>'external@gmail.com']),400);
@@ -85,6 +90,10 @@ $personal=$gmail->authorize(1,3,$client);
 parse_str(parse_url($personal,PHP_URL_QUERY),$personalQuery);
 $gmail->accept($personalQuery['state'],'fixture-code',$security);
 check($gmail->status(1,3)['email']==='external@gmail.com'&&$gmail->status(2,4)['email']===null,'Personal link belongs only to selected user and store');
+parse_str(parse_url($gmail->authorize(1,3,$admin,false,true),PHP_URL_QUERY),$managedQuery);
+$gmail->accept($managedQuery['state'],'managed-fixture-code',$security);
+check($gmail->status(1,3)['email']==='external@gmail.com'&&$gmail->status(0,0)['email']==='account@example.test',
+    'Administrative consent links only the selected managed mailbox.');
 check($gmail->assign(1,3,['email'=>'external@gmail.com','clientId'=>'external-fixture.apps.googleusercontent.com'])['connected'],'Saving identical settings keeps the connection');
 $gmail->assign(1,3,['email'=>'next@example.test']);
 check($gmail->status(1,3)['email']===null&&$gmail->status(0,0)['email']==='account@example.test','Changing a personal address leaves shared mailbox intact');
