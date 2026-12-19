@@ -562,9 +562,8 @@ window.addEventListener('omnigo-order-open',async event=>{
 });
 watchWebVersion({windowsAudience:()=>{
  if(state.demo)return null;
- if(state.portalRole==='admin')return 'admin';
- if(state.user?.role==='client'&&state.data?.company?.name==='FIESTA ANKASTRE')return 'fiesta';
- return null;
+ if(location.hostname==='yonetim.omnigoglobal.com'||state.portalRole==='admin')return 'admin';
+ return location.hostname==='portal.omnigoglobal.com'||state.portalRole==='client'?'client':null;
 }});
 window.addEventListener('omnigo-push-changed',()=>{if(hasWorkspace(state))bindNotifications(app,state,render);});
 navigator.serviceWorker?.addEventListener('message',event=>{if(event.data?.type==='omnigo-order-open')window.dispatchEvent(new CustomEvent('omnigo-order-open',{detail:{companyId:event.data.companyId,type:event.data.eventType,view:event.data.view,noticeId:event.data.noticeId}}));});

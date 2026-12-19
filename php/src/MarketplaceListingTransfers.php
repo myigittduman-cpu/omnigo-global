@@ -22,6 +22,50 @@ final class MarketplaceListingTransfers
         return ['requestId'=>null,'done'=>true,'lines'=>$fallbackLines??$this->plan($company,$card)['lines']];
     }
 
+    public function status(int $company,?string $card,?int $page): array
+    {
+        $empty=['pending'=>0,'page'=>0,'pages'=>1,'items'=>[]];
+        if(!$this->installed())return $empty;
+        $where='t.company_id=?';
+        $params=[$company];
+        if($card!==null){
+            if(!preg_match('/^[a-f0-9]{64}$/D',$card))throw new \InvalidArgumentException('Stok kartı geçersiz.');
+            $where.=' AND '.InventoryStockCard::productKeySql($this->db,'t','card_key').'=?';
+            $params[]=InventoryStockCard::primaryKey($this->db,$company,$card);
+        }
+        $pending=(int)$this->db->one("SELECT COUNT(*) AS total FROM marketplace_listing_transfers t
+            WHERE $where AND t.done=0",$params)['total'];
+        if($page===null)return ['pending'=>$pending];
+        $pageSize=20;
+        $total=(int)$this->db->one("SELECT COUNT(*) AS total FROM marketplace_listing_transfers t WHERE $where",$params)['total'];
+        $pages=max(1,(int)ceil($total/$pageSize));
+        $page=max(0,min($pages-1,$page));
+        $offset=$page*$pageSize;
+        $cardKey=InventoryStockCard::productKeySql($this->db,'t','card_key');
+        $rows=$this->db->all("SELECT t.request_id,t.payload,t.created,t.done,t.quantity,t.price,p.title,p.sku
+            FROM marketplace_listing_transfers t
+            LEFT JOIN inventory_products p ON p.company_id=t.company_id AND p.product_key=$cardKey
+            WHERE $where ORDER BY t.done,t.created DESC,t.request_id DESC LIMIT $pageSize OFFSET $offset",$params);
+        $items=[];
+        foreach($rows as $row){
+            try{$result=$this->result($row);}
+            catch(\JsonException){continue;}
+            $lines=[];
+            foreach($result['lines'] as $line){
+                $change=$result['changes'][$line['provider']]??null;
+                if($line['state']==='skipped'||($change===null&&empty($line['hasListing'])&&empty($line['details'])))continue;
+                $lines[]=['provider'=>$line['provider'],'state'=>$line['state'],'closed'=>$line['closed']??false,
+                    'quantity'=>$result['changes']?($change['quantity']??null):($row['quantity']===null?null:(int)$row['quantity']),
+                    'priceCents'=>$result['changes']?($change['priceCents']??null):($row['price']===null?null:(int)$row['price']),
+                    'message'=>$line['message']??'','details'=>array_map(static fn(array $detail):array=>
+                        array_intersect_key($detail,array_flip(['kind','sku','state','message'])),$line['details']??[])];
+            }
+            $items[]=['requestId'=>$result['requestId'],'created'=>(int)($row['created']/1000),
+                'title'=>$row['title'],'sku'=>$row['sku'],'lines'=>$lines];
+        }
+        return compact('pending','page','pages','items');
+    }
+
     public function editor(int $company,string $card): array
     {
         if(!preg_match('/^[a-f0-9]{64}$/D',$card))throw new \InvalidArgumentException('Stok kartı geçersiz.');

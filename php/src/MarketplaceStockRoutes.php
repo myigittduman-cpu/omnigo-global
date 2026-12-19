@@ -7,6 +7,18 @@ final class MarketplaceStockRoutes
     public function __construct(private Database $db,private Security $security){}
     public function handle(string $path,string $method,array $user):void
     {
+        if($path==='/api/inventory/transfer-status'){
+            Security::admin($user);
+            if($method!=='GET')Http::fail(405,'Bu işlem desteklenmiyor.');
+            $company=$this->security->company($user,$_GET['company']??null);
+            $card=$_GET['card']??null;
+            if($card!==null&&!is_string($card))Http::fail(400,'Stok kartı geçersiz.');
+            (new CustomerPermissions($this->db,$company))->require($user,$card===null?'fileCenter':'inventory');
+            try{
+                Http::json((new MarketplaceListingTransfers($this->db))->status($company,$card,
+                    array_key_exists('page',$_GET)?(int)$_GET['page']:null));
+            }catch(\InvalidArgumentException $error){Http::fail(400,$error->getMessage());}
+        }
         if(!in_array($path,['/api/inventory/marketplace-stock','/api/inventory/active-marketplace-stock'],true))return;
         Security::admin($user);$company=$this->security->company($user,$_GET['company']??null);
         $pilot=$path==='/api/inventory/active-marketplace-stock'?MarketplaceStockPilot::load():null;

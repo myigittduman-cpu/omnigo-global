@@ -14,6 +14,45 @@ export function captureUpdateLogo(dialog){
  }catch{/* The update can continue with the standard brand frame. */}
  return null;
 }
+const captionProperties=['color','background','border','border-radius','box-shadow','font-family','font-size','font-weight','line-height','letter-spacing',
+ 'white-space','text-overflow','text-align','text-transform','justify-content','align-items','gap','padding','stroke','fill',
+ 'stroke-width','stroke-linecap','stroke-linejoin','object-fit'];
+export function captureUpdateCaption(){
+ const toolbar=document.getElementById('omnigo-desktop-toolbar');
+ if(toolbar?.hidden||!toolbar)return null;
+ const {width,height}=toolbar.getBoundingClientRect();
+ if(width<200||height<35||height>100)return null;
+ const root=getComputedStyle(toolbar);
+ function capture(element){
+  const box=element.getBoundingClientRect(),tag=element.tagName.toLowerCase();
+  const text=Array.from(element.childNodes).filter(node=>node.nodeType===3).map(node=>node.textContent).join('').trim();
+  if(!box.width||!box.height||getComputedStyle(element).visibility==='hidden')return null;
+  if(!['div','small','span','button','img','svg','path','rect','circle'].includes(tag))return null;
+  const result={tag,box:[box.left,box.top,box.width,box.height],text:text.slice(0,160)};
+  const style=getComputedStyle(element);
+  result.style=captionProperties.map(property=>style.getPropertyValue(property));
+  if(tag==='svg'){
+   result.shape=[element.getAttribute('viewBox')??'0 0 24 24',...[...element.children].flatMap(child=>{
+    const shape=child.tagName.toLowerCase();
+    const fields={path:['d'],rect:['x','y','width','height','rx'],circle:['cx','cy','r']}[shape];
+    return fields?[[shape,...fields.map(field=>child.getAttribute(field))]]:[];
+   })];
+  }else if(tag==='img'){
+   const url=new URL(element.src,location.href);
+   if(url.origin===location.origin&&/^\/assets\/app-(?:admin|client)-[a-z0-9-]+\.png$/.test(url.pathname))result.image=url.pathname;
+  }
+  return result;
+ }
+ const elements=[];
+ const visit=element=>{
+  if(elements.length>=50||element.hidden)return;
+  const captured=capture(element);
+  if(captured)elements.push(captured);
+  if(element.tagName.toLowerCase()!=='svg')for(const child of element.children)visit(child);
+ };
+ for(const element of toolbar.children)visit(element);
+ return {width,height,background:root.background,border:root.borderBottom,elements};
+}
 export function webUpdateMarkup(admin=false){return `<dialog id="webUpdateDialog" class="mandatory-update-dialog${admin?' omnigo-welcome-admin':''}" aria-labelledby="webUpdateTitle" aria-describedby="webUpdateMessage"><section class="transition-panel web-update-card">
  <div class="transition-logo"><img src="/assets/omnigo-logo.png" alt="Omnigo Global · E-Ticaret Danışmanlığı" width="1672" height="941" decoding="async" draggable="false"></div>
  <h2 id="webUpdateTitle">Yeni bir güncellemeniz var</h2>
@@ -49,6 +88,6 @@ export function updateView(){
   progress(value){progress.classList.remove('is-loading');progress.setAttribute('aria-valuenow',String(Math.round(value)));progress.setAttribute('aria-valuemin','0');progress.setAttribute('aria-valuemax','100');fill.style.width=value+'%';message.textContent='Son kontroller tamamlanıyor.';},
   success(){dialog.dataset.phase='success';title.textContent='Güncelleme tamamlandı';message.textContent='Uygulamanız güncel ve kullanıma hazır.';progress.hidden=true;check.hidden=false;},
   error(error){dialog.dataset.phase='error';open();title.textContent='Güncelleme tamamlanamadı';message.textContent=error?.message||'Bağlantınızı kontrol edip yeniden deneyin.';progress.hidden=true;check.hidden=true;button.hidden=false;button.disabled=false;button.textContent='Tekrar dene';button.focus();},
-  close(){dialog.close();document.documentElement.removeAttribute('data-omnigo-web-updating');}
+  close(){document.getElementById('omnigo-update-caption')?.remove();dialog.close();document.documentElement.removeAttribute('data-omnigo-web-updating');}
  };
 }

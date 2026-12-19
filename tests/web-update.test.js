@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {UPDATE_STORAGE_KEY,readPendingUpdate,rememberUpdate,releaseAtLeast,requiredWindowsUpdate} from '../public/web-update-state.js';
+import {UPDATE_STORAGE_KEY,readPendingUpdate,rememberUpdate,releaseAtLeast,requiredWindowsUpdate,requiredWebUpdate} from '../public/web-update-state.js';
 import {updateWorkInProgress} from '../public/web-update.js';
 test('Güncelleme yalnız geçerli, güncel sürüm bilgisini taşır; eski veya bozuk metadata açılışı engellemez',()=>{
  const values=new Map(),storage={getItem:key=>values.get(key)||null,setItem:(key,value)=>values.set(key,value)};
@@ -28,9 +28,9 @@ test('Eksik sürüm başarı sayılmaz; yeni ara sürüm de hedef güncellemeyi 
  assert.equal(releaseAtLeast('0.9.271','0.9.271'),true);assert.equal(releaseAtLeast('0.10.0','0.9.271'),true);
  assert.equal(releaseAtLeast('0.9.270','0.9.271'),false);assert.equal(releaseAtLeast(undefined,'0.9.271'),false);
 });
-test('Windows zorunlu güncellemesi yalnız hedeflenen yönetici ve Fiesta sürümlerini kapsar',()=>{
- const release={version:'0.9.809',requiredWindows:{admin:'0.2.73',fiesta:'0.2.73'}};
- for(const audience of ['admin','fiesta']){
+test('Windows zorunlu güncellemesi eski yönetici ve müşteri sürümlerini kapsar',()=>{
+ const release={version:'0.9.809',requiredWindows:{admin:'0.2.73',client:'0.2.73'}};
+ for(const audience of ['admin','client','fiesta']){
   assert.equal(requiredWindowsUpdate(release,audience,'0.2.72'),'0.2.73');
   assert.equal(requiredWindowsUpdate(release,audience,'0.2.73'),null);
   assert.equal(requiredWindowsUpdate(release,audience,'0.2.74'),null);
@@ -38,6 +38,12 @@ test('Windows zorunlu güncellemesi yalnız hedeflenen yönetici ve Fiesta sür�
  }
  assert.equal(requiredWindowsUpdate(release,'other','0.2.72'),null);
  assert.equal(requiredWindowsUpdate({version:'0.9.808'},'admin','0.2.72'),null);
+ const protectedRollout={...release,version:'0.9.829',requiredWindows:{admin:'0.2.75',client:'0.2.75'},requiredWindowsLegacyClientFrom:'0.2.74',requiredWeb:'0.9.829'};
+ assert.equal(requiredWindowsUpdate(protectedRollout,'client','0.2.73','legacy'),null);
+ assert.equal(requiredWindowsUpdate(protectedRollout,'client','0.2.74','legacy'),'0.2.75');
+ assert.equal(requiredWindowsUpdate(protectedRollout,'client','0.2.74','store'),null);
+ assert.equal(requiredWebUpdate(protectedRollout,null),'0.9.829');
+ assert.equal(requiredWebUpdate(protectedRollout,'0.9.829'),null);
 });
 test('Güncelleme penceresi aktif form, dosya yükleme veya sevkiyat taslağını yarıda kesmez',()=>{
  const original=globalThis.document;let dialogs=[],forms=[],shipment=null;

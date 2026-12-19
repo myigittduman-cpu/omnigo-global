@@ -1,13 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {productInformation,productReadOnlyPrices,productWorkspaceShell,productPriceSummary} from '../public/product-workspace-view.js';
-import {productTransferResults} from '../public/product-transfer-panel.js';
+import {transferState,transferTable} from '../public/transfer-status.js';
 
 const item={key:'a'.repeat(64),title:'Tam <ürün> adı',sku:'SKU&1',barcode:'123',quantity:7,totalQuantity:7,updated:'2026-11-29T00:00:00Z',marketplaceStocks:[{provider:'n11',sku:'SKU&1',quantity:0,offerPriceCents:123456,health:'current',saleActive:false}]};
 const base={item,settings:{mode:'horoz'},capabilities:{view:true}};
 test('ürün kartı tam kimliği güvenle gösterir ve yalnız onaylı dört bölümü sunar',()=>{
  const shell=productWorkspaceShell(item),info=productInformation(base);
- for(const title of ['Ürün Bilgileri','Fiyat / Stok','Hareketler','Aktarım Sonuçları'])assert.ok(shell.includes(title));
+ for(const title of ['Ürün Bilgileri','Fiyat / Stok','Hareketler','Aktarım Durumu'])assert.ok(shell.includes(title));
  assert.ok(shell.indexOf('data-product-tab="prices"')<shell.indexOf('data-product-tab="information"'));
  assert.match(shell,/data-product-tab="prices"[^>]*aria-selected="true"/);
  assert.match(info,/<table/);assert.doesNotMatch(info,/<dl/);
@@ -25,8 +25,10 @@ test('salt okunur fiyat görünümü maliyet ve satış iznini ayrı tutar',()=>
  assert.doesNotMatch(productReadOnlyPrices({...base,item:{...item,removed:true},capabilities:{viewPurchasePrice:true,editPurchasePrice:true}}),/data-product-purchase/);
 });
 test('aktarımı olmayan ürün başarı olarak gösterilmez',()=>{
- assert.match(productTransferResults({requestId:null,done:true,lines:[]}),/kayıtlı bir stok\/fiyat gönderimi bulunmuyor/);
- const pending=productTransferResults({requestId:'R1',done:false,lines:[{provider:'n11',state:'queued'}]});assert.match(pending,/doğrulanıyor/);assert.doesNotMatch(pending,/doğrulandı/);
+ assert.match(transferTable({items:[]}),/Kayıtlı stok veya fiyat aktarımı bulunmuyor/);
+ assert.match(transferState({state:'queued'}),/data-tone="waiting".*Sırada/);
+ assert.match(transferState({state:'succeeded'}),/data-tone="success".*Aktarıldı/);
+ assert.match(transferState({state:'rejected'}),/data-tone="error".*Reddedildi/);
 });
 
 test('stok sayımı yalnız izinli, görünür ve elle sayım destekleyen ürün kartında açılır',()=>{

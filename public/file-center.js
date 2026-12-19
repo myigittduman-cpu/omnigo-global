@@ -23,6 +23,7 @@ import {inventorySortOptions} from './inventory-sorting.js';
 import {fileCenterPdfFilename,fileCenterStockFilename} from './file-center-export-name.js';
 import {workspaceExportCompany} from './workspace-export-company.js';
 import {copyTableText} from './table-copy-button.js';
+import {mountFileCenterTransfer,transferBadge} from './transfer-status.js';
 
 if(typeof document!=='undefined'){
  const style=document.createElement('link');
@@ -50,6 +51,7 @@ export function bindFileCenter(app,state){
     <nav class="file-center-tabs" aria-label="Dosya Merkezi">
      ${productsEnabled?html`<button type="button" class="btn" data-file-center-view="products" aria-pressed="${!isArchive()}">Pazaryeri Ürünleri</button>`:''}
      <button type="button" class="btn" data-file-center-view="archive" aria-pressed="${isArchive()}">Hazırlanan Dosyalar</button>
+     ${state.user?.role==='admin'?'<button type="button" class="btn transfer-trigger" data-file-transfer aria-haspopup="dialog">Aktarım Durumu'+transferBadge+'</button>':''}
     </nav>
     <div class="file-center-outputs" ${customerCan(state,'fileCenter','export')?'':'hidden'}>${documentOutputActions({excel:{attr:'data-file-center-export',disabled:true},pdf:{attr:'data-file-center-pdf',disabled:true},share:{attr:'data-file-center-share',disabled:true},print:{attr:'data-file-center-print',disabled:true}})}</div>
   </div>
@@ -71,6 +73,8 @@ export function bindFileCenter(app,state){
   </div>
   <p class="file-center-feedback" data-file-center-message role="status"></p>
   <div data-file-center-result>${loadingState('Ürünler yükleniyor…',{compact:true})}</div>`;
+ const transferButton=root.querySelector('[data-file-transfer]');
+ const transfers=transferButton?mountFileCenterTransfer(transferButton,{company:token.company,current}):null;
  const table=root.querySelector('[data-file-center-result]');
  const search=root.querySelector('form');
  const {brand,sort}=search.elements;
@@ -319,6 +323,7 @@ export function bindFileCenter(app,state){
   if(root.isConnected)return;
   scope.abort();
   read.cancel();
+  transfers?.dispose();
   removal.disconnect();
  });
  removal.observe(app,{childList:true,subtree:true});

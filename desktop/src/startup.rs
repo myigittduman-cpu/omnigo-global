@@ -16,6 +16,7 @@ pub fn start(app: &mut App) -> tauri::Result<()> {
     let script = format!("{}\n{}", include_str!("desktop.js"), include_str!("toolbar.js"))
         .replace("__DESKTOP_VERSION__", &app.package_info().version.to_string())
         .replace("__DESKTOP_PLATFORM__", std::env::consts::OS)
+        .replace("__DESKTOP_UPDATE_CHANNEL__", if cfg!(feature = "microsoft-store") { "store" } else { "setup" })
         .replace("__PORTAL_ORIGIN__", if app.config().identifier == "com.omnigoglobal.admin" {
             "https://yonetim.omnigoglobal.com"
         } else { "https://portal.omnigoglobal.com" });

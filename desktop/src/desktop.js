@@ -17,6 +17,7 @@ Object.defineProperty(window,'__OMNIGO_SET_LANGUAGE__',{value:language=>{
 }});
 window.dispatchEvent(new Event('omnigo-native-language-ready'));
 Object.defineProperty(window, '__OMNIGO_DESKTOP_VERSION__', { value: '__DESKTOP_VERSION__' });
+Object.defineProperty(window, '__OMNIGO_WINDOWS_UPDATE_CHANNEL__', { value: '__DESKTOP_UPDATE_CHANNEL__' });
 Object.defineProperty(window,'__OMNIGO_TAKE_NOTIFICATION_SETTINGS__',{value:()=>window.__TAURI_INTERNALS__.invoke('desktop_action',{action:'take_notification_settings'})});
 if('__DESKTOP_PLATFORM__'==='windows'&&['https://yonetim.omnigoglobal.com','https://portal.omnigoglobal.com'].includes(location.origin)){
  Object.defineProperty(window,'__OMNIGO_PERSISTENT_SESSION__',{value:operation=>{

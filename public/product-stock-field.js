@@ -44,7 +44,7 @@ export function mountProductStockField(target,item,{company,settings,current,sav
    if(result.state!=='done'){request=null;throw new Error(result.result?.error||'Stok kaydı tamamlanamadı. Güncel ürünü yeniden açın.');}
    Object.assign(item,result.stock);request=null;adopt();
    message.textContent=result.marketplaceTransferError||(result.marketplaceTransfer
-    ?(settings.marketplaceStockReadOnly?'Stok gönderimi sıraya alındı. Sonuçları Gönderim sonuçları bölümünden izleyebilirsiniz.':'Ortak stok kaydedildi. Pazaryeri gönderimi Aktarım Sonuçları bölümünden izlenebilir.')
+    ?(settings.marketplaceStockReadOnly?'Stok gönderimi sıraya alındı. Sonuçları Gönderim sonuçları bölümünden izleyebilirsiniz.':'Ortak stok kaydedildi. Pazaryeri gönderimi Aktarım Durumu bölümünden izlenebilir.')
     :'Stok adedi kaydedildi.');
    onSaved(result.stock,result.marketplaceTransfer);return true;
   }catch(failure){

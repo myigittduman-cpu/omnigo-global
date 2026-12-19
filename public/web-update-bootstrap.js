@@ -4,7 +4,42 @@
   const pending=JSON.parse(sessionStorage.getItem('omnigo.web-update.v1'));
   if(!/^\d+\.\d+\.\d+$/.test(pending?.version)||!Number.isFinite(pending?.createdAt)||Date.now()-pending.createdAt<0||Date.now()-pending.createdAt>=900000)return;
   const dialog=document.getElementById('webUpdateDialog');if(!dialog)return;
-  if(window.__OMNIGO_DESKTOP__)dialog.dataset.desktopUpdate='true';
+  if(window.__OMNIGO_DESKTOP__){
+   dialog.dataset.desktopUpdate='true';
+   const caption=pending.caption;
+   if(caption&&Number.isFinite(caption.height)&&caption.height>=35&&caption.height<=100&&Number.isFinite(caption.width)&&Array.isArray(caption.elements)){
+    const bar=document.createElement('div');bar.id='omnigo-update-caption';bar.inert=true;bar.setAttribute('aria-hidden','true');
+    Object.assign(bar.style,{position:'fixed',inset:'0 0 auto',height:caption.height+'px',zIndex:'1001',pointerEvents:'none',
+     background:caption.background,borderBottom:caption.border,overflow:'hidden'});
+    dialog.style.setProperty('--desktop-bar-height',caption.height+'px');
+    const properties=['color','background','border','border-radius','box-shadow','font-family','font-size','font-weight','line-height','letter-spacing','white-space','text-overflow',
+     'text-align','text-transform','justify-content','align-items','gap','padding','stroke','fill','stroke-width','stroke-linecap','stroke-linejoin','object-fit'];
+    const svg='http://www.w3.org/2000/svg';
+    for(const node of caption.elements.slice(0,50)){
+     if(!['div','small','span','button','img','svg'].includes(node.tag)||!node.box?.every(Number.isFinite)||node.box.length!==4)continue;
+     const el=node.tag==='svg'?document.createElementNS(svg,'svg'):document.createElement(node.tag==='button'?'span':node.tag);
+     if(node.tag==='svg'&&Array.isArray(node.shape)){
+      el.setAttribute('viewBox',node.shape[0]);
+      for(const [tag,...values] of node.shape.slice(1,16)){
+       const fields={path:['d'],rect:['x','y','width','height','rx'],circle:['cx','cy','r']}[tag];
+       if(!Array.isArray(fields))continue;
+       const child=document.createElementNS(svg,tag);
+       fields.forEach((field,i)=>{if(values[i]!=null)child.setAttribute(field,values[i]);});el.append(child);
+      }
+     }else if(node.tag==='img'){
+      if(!/^\/assets\/app-(?:admin|client)-[a-z0-9-]+\.png$/.test(node.image))continue;
+      el.src=node.image;el.alt='';el.draggable=false;
+     }else el.textContent=node.text;
+     const [left,top,width,height]=node.box;
+     Object.assign(el.style,{position:'absolute',top:top+'px',width:width+'px',height:height+'px',margin:'0',
+      boxSizing:'border-box',overflow:'hidden',display:node.tag==='img'||node.tag==='svg'?'block':'flex'});
+     if(left>caption.width*.55)el.style.right=(caption.width-left-width)+'px';else el.style.left=left+'px';
+     if(Array.isArray(node.style))properties.forEach((property,index)=>{if(typeof node.style[index]==='string')el.style.setProperty(property,node.style[index]);});
+     bar.append(el);
+    }
+    document.body.prepend(bar);
+   }
+  }
   dialog.dataset.phase='loading';
   document.documentElement.dataset.omnigoWebUpdating='true';
   document.getElementById('omnigoWelcome')?.remove();

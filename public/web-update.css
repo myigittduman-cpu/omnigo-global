@@ -7,6 +7,8 @@ html body dialog.mandatory-update-dialog[data-desktop-update]{--transition-top:v
 }
 html:has(dialog.mandatory-update-dialog[open]){overflow:hidden}
 html[data-omnigo-web-updating=true] #app{visibility:hidden}
+html:has(#omnigo-update-caption) dialog.mandatory-update-dialog[open]::backdrop{clip-path:inset(var(--desktop-bar-height,56px) 0 0)}
+.windows-update-installer{grid-area:3/1}
 .web-update-card .transition-logo:has(>.web-update-logo-frame)>img:not(.web-update-logo-frame){visibility:hidden}
 .web-update-card .transition-logo>.web-update-logo-frame{pointer-events:none}
 @media(prefers-reduced-motion:no-preference) and (forced-colors:none){

@@ -7,7 +7,7 @@ import {mountStockChannelPreview} from './stock-channel-templates.js';
 import {mountStockParasutPreview} from './stock-parasut-preview.js';
 import {mountListingEditor} from './marketplace-listing-editor.js';
 import {mountProductHistory} from './product-history-panel.js';
-import {mountProductTransfers} from './product-transfer-panel.js';
+import {mountTransferStatus,transferContents} from './transfer-status.js';
 import {mountProductStockField} from './product-stock-field.js';
 import {mountProductPurchaseField} from './product-price-fields.js';
 import {mountInventoryProductConfiguration} from './inventory-product-configuration.js';
@@ -28,6 +28,7 @@ export function openProductWorkspace(item,{company,current,onClose=()=>{},initia
  function stockMenu(focus=false){
   dialog.dataset.stockPage='menu';
   heading.textContent='Ürün kartı';
+  transfers?.close();
   for(const button of buttons)button.tabIndex=0;
   if(focus)buttons.find(button=>button.dataset.productTab===active)?.focus();
  }
@@ -98,11 +99,8 @@ export function openProductWorkspace(item,{company,current,onClose=()=>{},initia
     void mountStockCategoryAssignment(panel,{company,productKey:data.item.key,current:alive,signal:controller.signal,onSaved:()=>{changed=true;}});
    }
   }
-  if(key==='transfers'){
-   if(!data.marketplaceEditing)views.get(key).innerHTML='<p class="form-help">Pazaryerine stok ve fiyat gönderimi bu mağazada kapalı. Mevcut stok modeli korunur. Kayıtlı stok işlemlerini Hareketler bölümünden inceleyebilirsiniz.</p>';
-   else if(!transfers)transfers=mountProductTransfers(views.get(key),{company,key:data.item.key,current:alive,visible:()=>active==='transfers',openUpdates:()=>select('prices',true)});
-   else void transfers.refresh();
-  }
+  if(key==='transfers')transfers?.open();
+  else transfers?.close();
   if(focus&&!stockCard){
    button.focus({preventScroll:true});
    button.scrollIntoView({block:'nearest',inline:'nearest'});
@@ -141,6 +139,15 @@ export function openProductWorkspace(item,{company,current,onClose=()=>{},initia
     const key=button.dataset.productTab;
     button.hidden=key==='history'&&!data.capabilities.viewMovements||key==='transfers'&&!data.marketplaceResults||key==='listings'&&!data.capabilities.viewMarketplaceStocks||key==='category'&&data.item.removed;
     button.disabled=false;
+   }
+   if(data.marketplaceResults){
+    const panel=views.get('transfers');
+    const update=data.marketplaceEditing?'<button type="button" class="btn primary" data-transfer-update>İlan stok ve fiyatlarını güncelle</button>':'';
+    panel.innerHTML='<div class="stock-cards-sections">'+update+'<button type="button" class="btn" data-transfer-refresh>Yenile</button></div>'+transferContents;
+    const edit=panel.querySelector('[data-transfer-update]');if(edit)edit.onclick=()=>select('prices',true);
+    transfers=mountTransferStatus(buttons.find(button=>button.dataset.productTab==='transfers'),{
+     company,card:data.item.key,current:alive,content:panel,visible:()=>active==='transfers'&&(!stockCard||dialog.dataset.stockPage==='detail')
+    });
    }
    if(stockCard&&first==='information')stockMenu();
    else select(buttons.find(button=>button.dataset.productTab===first)?.hidden?'prices':first);

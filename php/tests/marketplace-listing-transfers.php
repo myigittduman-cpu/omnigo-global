@@ -27,6 +27,11 @@ try{
     $input=['cardKey'=>$card,'quantity'=>3,'priceCents'=>99900,'confirmed'=>true,'requestId'=>'test-transfer-sequence-0001'];
     $first=$transfers->submit(2,$input,$fixture->actor);
     assertTransfer(count($first['lines'])===7&&!$first['done']&&$transfers->submit(2,$input,$fixture->actor)===$first,'Yedi pazaryeri görünür, tekrar aynı işi kullanır.');
+    $report=$transfers->status(2,$card,0);
+    assertTransfer($report['pending']===1&&$report['items'][0]['requestId']===$first['requestId']
+        &&$report['items'][0]['lines'][0]['quantity']===3&&$report['items'][0]['lines'][0]['priceCents']===99900,
+        'Aktarım durumu bekleyen isteği ve gönderilen değerleri göstermeli.');
+    assertTransfer($transfers->status(1,null,0)['items']===[],'Dosya Merkezi başka mağazanın aktarımını göstermemeli.');
     $table=MarketplaceListingTransfers::TABLE;
     $restored=BackupArchive::restoredRow($table,$db->one('SELECT * FROM marketplace_listing_transfers'));
     assertTransfer(in_array($table,BackupArchive::TABLES,true)&&$restored['done']===1
@@ -57,6 +62,7 @@ try{
     assertTransfer($last['done']&&$states['Hepsiburada']==='failed'&&$states['n11']==='succeeded'
         &&$states['Trendyol']==='failed'&&count($stock())===2&&$states['PTT AVM']==='unconnected','Son durum kalıcıdır; bağlantı değişirse üçüncü kanal çağrılmaz.');
     assertTransfer($transfers->latest(1,$card)['requestId']===null,'Başka mağaza önceki sonucu göremez.');
+    assertTransfer($transfers->status(2,$card,null)['pending']===0,'Sonuçlanan aktarım bekleyen rozette kalmamalı.');
     $editor=$transfers->editor(2,$card);
     assertTransfer(count($editor['lines'])===7&&$editor['product']['sku']!=='','Düzenleme penceresi stok kartı ve yedi pazaryerini döndürmeli.');
     $changes=['cardKey'=>$card,'confirmed'=>true,'requestId'=>'test-transfer-selected-0002','changes'=>[

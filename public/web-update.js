@@ -1,5 +1,5 @@
-import {UPDATE_STORAGE_KEY,UPDATE_FINALIZATION_MS,readPendingUpdate,rememberUpdate,releaseAtLeast,readWebRelease} from './web-update-state.js';
-import {captureUpdateLogo,updateView} from './web-update-view.js';
+import {APPLIED_REQUIRED_WEB,UPDATE_STORAGE_KEY,UPDATE_FINALIZATION_MS,readPendingUpdate,rememberUpdate,releaseAtLeast,readWebRelease} from './web-update-state.js';
+import {captureUpdateLogo,captureUpdateCaption,updateView} from './web-update-view.js';
 import {captureUpdateReturn,waitForUpdateReturn,clearUpdateReturn} from './update-return.js';
 
 async function reloadUpdateWindow(){
@@ -49,7 +49,7 @@ export async function requestWebUpdate(version){
    const latest=await readWebRelease();if(!releaseAtLeast(latest,version))throw Error('Yeni sürüm henüz erişilebilir değil. Yeniden deneyin.');
    await showLoadingFrame();
    if(updateWorkInProgress())throw Error('Açık işleminizi kaydedip veya iptal ederek tamamlayın.');
-   rememberUpdate(sessionStorage,latest,Date.now(),captureUpdateLogo(view.dialog));captureUpdateReturn();await reloadUpdateWindow();
+   rememberUpdate(sessionStorage,latest,Date.now(),captureUpdateLogo(view.dialog),captureUpdateCaption());captureUpdateReturn();await reloadUpdateWindow();
   }catch(error){busy=false;view.error(error);}
  };
  return true;
@@ -69,6 +69,7 @@ export function requestWindowsUpdate(version,audience){
  installer.href=`/updates/${channel}/${channel}-${version}-x64-setup.exe`;
  installer.download='';
  installer.hidden=true;
+ installer.classList.add('windows-update-installer');
  view.button.after(installer);
  view.button.onclick=async()=>{
   if(view.button.disabled)return;
@@ -84,7 +85,7 @@ export function requestWindowsUpdate(version,audience){
 export async function resumeWebUpdate(){
  let pending;try{pending=readPendingUpdate(sessionStorage);}catch{return false;}if(!pending)return false;
  const view=updateView();view.dialog.dataset.controllerReady='true';view.loading();
- const retry=async()=>{try{await readWebRelease();rememberUpdate(sessionStorage,pending.version,Date.now(),captureUpdateLogo(view.dialog)||pending.logo);await reloadUpdateWindow();}catch(error){view.error(error);}};
+ const retry=async()=>{try{await readWebRelease();rememberUpdate(sessionStorage,pending.version,Date.now(),captureUpdateLogo(view.dialog)||pending.logo,pending.caption);await reloadUpdateWindow();}catch(error){view.error(error);}};
  view.button.onclick=retry;
  try{
   const [,version]=await Promise.all([applicationReady(),readWebRelease()]);
@@ -92,6 +93,7 @@ export async function resumeWebUpdate(){
   await waitForUpdateReturn();
   // These five seconds follow verified loading; they do not predict download speed.
   await new Promise(resolve=>{const started=performance.now();const tick=()=>{const elapsed=Math.min(1,(performance.now()-started)/UPDATE_FINALIZATION_MS);view.progress(80+elapsed*20);if(elapsed<1)setTimeout(tick,40);else resolve();};tick();});
+  try{localStorage.setItem(APPLIED_REQUIRED_WEB,version);}catch{/* Session restore still succeeds when storage is unavailable. */}
   sessionStorage.removeItem(UPDATE_STORAGE_KEY);clearUpdateReturn();view.success();await new Promise(resolve=>setTimeout(resolve,1000));view.close();return true;
  }catch(error){view.error(error);return true;}
 }
