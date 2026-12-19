@@ -13,6 +13,7 @@ import {attentionShell,bindAttentionCenter} from './attention-center.js';
 import {customerPageVisible} from './customer-access.js';
 import {customerOverviewMenu} from './customer-overview-menu.js';
 import {usesCustomerOverviewTabs} from './customer-overview-layout.js';
+import {bindOverviewSalesDistribution} from './balanced-overview.js';
 
 export function overviewSectionOptions(state){
  const sections=state.user?.role==='client'&&!usesCustomerOverviewTabs(state)?{summary:'Özet'}:usesCustomerOverviewTabs(state)
@@ -46,6 +47,7 @@ export function overviewTopResult(data){
 export function bindOverviewSections(root,state,options={}){
  bindAttentionCenter(root,state,options);
  const loadClosing=bindMonthlyClosing(root,state);
+ bindOverviewSalesDistribution(root);
  const sections=overviewSectionOptions(state);
  const workspace=root.querySelector('[data-overview-sections]');if(!workspace)return;
  const token=workspaceToken(state),view=state.view,result=workspace.querySelector('[data-overview-top-result]'),filter=workspace.querySelector('[data-overview-top-channel]');

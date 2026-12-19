@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {overviewDailyData} from '../public/balanced-overview.js';
+import {overviewDailyData,overviewSalesDistribution} from '../public/balanced-overview.js';
 import {applyWorkspaceDesign,workspaceDesign} from '../public/workspace-design-state.js';
 test('Günlük grafik aktarılan verileri kullanır, eksik bir günü sıfıra dönüştürmez',()=>{
  const data={channels:[{name:'Hepsiburada',status:'active'},{name:'n11',status:'active'},{name:'Koçtaş',status:'inactive'}],marketplaceSales:{channels:[
@@ -26,4 +26,35 @@ test('Geciken ağ yanıtı yeni tasarım seçimini geri çeviremez',()=>{
  assert.equal(applyWorkspaceDesign({mode:'balanced',version:2}),true);
  assert.equal(applyWorkspaceDesign({mode:'other',version:3}),false);
  assert.deepEqual(workspaceDesign(),{mode:'balanced',version:2});
+});
+test('Satış halkası seçili dönemin pozitif cirosunu böler ve eksik veriyi sıfır göstermez',()=>{
+ const state={month:'2026-12',data:{
+  channels:['Hepsiburada','n11','idefix','Pazarama'].map(name=>({name,status:'active'})),
+  sales:[
+   {channel:'Hepsiburada',month:'2026-11',turnoverCents:90000},
+   {channel:'Hepsiburada',month:'2026-12',turnoverCents:20000},
+   {channel:'n11',month:'2026-12',turnoverCents:10000},
+   {channel:'Pazarama',month:'2026-12',turnoverCents:-1500},
+  ],
+ }};
+ const markup=overviewSalesDistribution(state);
+ assert.match(markup,/data-start="0" data-end="0\.6666666666666666" data-share="%66,7"/);
+ assert.match(markup,/data-end="1" data-share="%33,3"/);
+ assert.match(markup,/Veri bekleniyor/);
+ assert.match(markup,/-₺15,00/);
+ assert.match(markup,/data-default="₺300,00"/);
+ assert.doesNotMatch(markup,/₺900,00/);
+});
+test('Ciro erişimi olmayan kullanıcı için satış halkası yalnızca sipariş sayılarını işler',()=>{
+ const state={month:'2026-12',data:{
+  sensitiveVisibility:{turnover:false},
+  channels:[{name:'Hepsiburada',status:'active'},{name:'n11',status:'active'}],
+  sales:[{channel:'Hepsiburada',month:'2026-12',turnoverCents:100000,orders:3},
+   {channel:'n11',month:'2026-12',turnoverCents:200000,orders:1}],
+ }};
+ const markup=overviewSalesDistribution(state);
+ assert.match(markup,/Pazaryeri sipariş sayıları/);
+ assert.match(markup,/data-default="4"/);
+ assert.match(markup,/data-share="%75"/);
+ assert.doesNotMatch(markup,/₺|ciro/i);
 });
