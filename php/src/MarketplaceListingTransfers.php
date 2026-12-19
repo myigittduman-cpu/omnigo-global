@@ -80,7 +80,10 @@ final class MarketplaceListingTransfers
                 'quantity'=>$result['changes']?($change['quantity']??null):($row['quantity']===null?null:(int)$row['quantity']),
                 'priceCents'=>$result['changes']?($change['priceCents']??null):($row['price']===null?null:(int)$row['price']),
                 'message'=>$line['message']??'','retryable'=>$result['done']&&in_array($line['state'],['failed','rejected'],true)
-                    &&(isset($plan['sale'])||!empty($line['details'])),'details'=>array_map(static fn(array $detail):array=>
+                    &&(isset($plan['sale'])||(bool)array_filter($line['details']??[],static fn(array $detail):bool=>
+                        in_array($detail['state']??null,['failed','rejected'],true)
+                        ||($detail['state']??null)==='uncertain'&&($detail['kind']??null)==='stock')),
+                'details'=>array_map(static fn(array $detail):array=>
                     array_intersect_key($detail,array_flip(['kind','sku','state','message'])),$line['details']??[])];
             $items[]=['requestId'=>$result['requestId'],'created'=>(int)($row['created']/1000),
                 'title'=>$row['title'],'sku'=>$row['sku'],'done'=>$result['done'],'lines'=>[$display]];
@@ -97,8 +100,11 @@ final class MarketplaceListingTransfers
         if(!$this->installed()||!MarketplaceStockJob::allowed($this->db,MarketplaceStockPilot::load(),$company))
             throw new \DomainException('Bu mağazada pazaryeri gönderimi etkin değil.');
         $row=$this->db->one('SELECT * FROM marketplace_listing_transfers WHERE company_id=? AND request_id=?',[$company,$previousId]);
-        if(!$row||!(bool)$row['done'])throw new \OutOfBoundsException('Tamamlanmış aktarım bulunamadı.');
+        if(!$row)throw new \OutOfBoundsException('Tamamlanmış aktarım bulunamadı.');
         $prior=json_decode($row['payload'],true,64,JSON_THROW_ON_ERROR);
+        $readback=$prior['readbackRetry']??[];
+        if($readback===['id'=>$id,'actor'=>(int)$user['id'],'provider'=>$provider])return [...$this->result($row),'readback'=>true];
+        if(!(bool)$row['done'])throw new \DomainException('Aktarım hâlâ işlemde. Güncel durumu kontrol edin.');
         $line=array_column($prior['lines'],null,'provider')[$provider]??[];
         if(!in_array($line['state']??null,['failed','rejected'],true))throw new \DomainException('Yalnız başarısız gönderimler tekrar denenebilir.');
         $card=InventoryStockCard::primaryKey($this->db,$company,$row['card_key']);
@@ -107,9 +113,17 @@ final class MarketplaceListingTransfers
             return (new MarketplaceListingSale($this->db,MarketplaceStockPilot::load(),$this->vault))->enqueue($company,$card,
                 ['confirmed'=>true,'requestId'=>$id,'active'=>$sale['active'],'listingKey'=>$sale['key'],'retryOf'=>$previousId],$user);
         }
-        return TransactionRetry::run($this->db,function()use($company,$card,$id,$row,$line,$prior,$provider,$previousId,$user){
+        return TransactionRetry::run($this->db,function()use($company,$card,$id,$provider,$previousId,$user){
             $this->db->one('SELECT id FROM companies WHERE id=?'.$this->db->lock(),[$company]);
             (new InventoryVisibility($this->db))->requireVisible($company,$card);
+            $row=$this->db->one('SELECT * FROM marketplace_listing_transfers WHERE company_id=? AND request_id=?'.$this->db->lock(),[$company,$previousId]);
+            if(!$row)throw new \OutOfBoundsException('Aktarım kaydı bulunamadı.');
+            $prior=json_decode($row['payload'],true,64,JSON_THROW_ON_ERROR);
+            if(($prior['readbackRetry']??[])===['id'=>$id,'actor'=>(int)$user['id'],'provider'=>$provider])
+                return [...$this->result($row),'readback'=>true];
+            $line=array_column($prior['lines'],null,'provider')[$provider]??[];
+            if(!(bool)$row['done']||!in_array($line['state']??null,['failed','rejected'],true))
+                throw new \DomainException('Aktarımın durumu değişti. Güncel sonucu kontrol edin.');
             $existing=$this->db->one('SELECT * FROM marketplace_listing_transfers WHERE company_id=? AND request_id=?',[$company,$id]);
             if($existing){
                 $marker=json_decode($existing['payload'],true,64,JSON_THROW_ON_ERROR)['retryOf']??null;
@@ -126,6 +140,8 @@ final class MarketplaceListingTransfers
                 if(!$entry['done']||isset($plan['targets'][$provider])||($plan['sale']['provider']??null)===array_search($provider,MarketplaceStockJob::CHANNELS,true))
                     throw new \DomainException('Bu ürün için daha yeni bir aktarım var. Son işlem üzerinden devam edin.');
             }
+            $readback=$this->retryUncertainStock($company,$row,$prior,$provider,$id,(int)$user['id']);
+            if($readback!==null)return $readback;
             $errors=[];
             foreach($line['details']??[] as $detail){
                 if(in_array($detail['state']??null,['failed','rejected'],true)&&in_array($detail['kind']??null,['stock','price'],true))
@@ -168,6 +184,50 @@ final class MarketplaceListingTransfers
                 VALUES(?,?,?,?,?,0,0,?)',[$company,$id,$card,$user['id'],$json,(int)(microtime(true)*1000000)]);
             return $this->result(['request_id'=>$id,'done'=>0,'payload'=>$json]);
         });
+    }
+
+    private function retryUncertainStock(int $company,array $row,array $plan,string $provider,string $id,int $actor):?array
+    {
+        $channel=array_search($provider,MarketplaceStockJob::CHANNELS,true);
+        if($channel===false)return null;
+        $active=false;
+        foreach($plan['lines'] as &$line){
+            if($line['provider']!==$provider||empty($line['details']))continue;
+            foreach($line['details'] as &$detail){
+                if(($detail['kind']??null)!=='stock'||($detail['state']??null)!=='uncertain')continue;
+                $matches=array_values(array_filter($plan['targets'][$provider]??[],static fn($target)=>$target['sku']===$detail['sku']));
+                if(count($matches)!==1)throw new \DomainException('Sonucu belirsiz stok talebi tek bir ilanla eşleşmedi.');
+                $target=$matches[0];
+                $request='pilot:'.$channel.':'.MarketplaceStockJob::transferRequestId($row['request_id'],'stock',$channel,$target['key'],$plan['stockToken']??null);
+                $job=$this->db->one('SELECT * FROM marketplace_stock_requests WHERE company_id=? AND request_id=?'.$this->db->lock(),[$company,$request]);
+                $destination=isset($target['identityToken'])?$target['catalogSku']:$target['remoteId'];
+                if(!$job||$job['sku']!==$target['sku']||$job['remote_id']!==$destination||$job['listing_key']!==$target['key']||
+                    (int)$job['connection_version']!==MarketplaceStockJob::connectionVersion($this->db,$company,$channel))
+                    throw new \DomainException('Eski stok talebinin ilanı veya bağlantısı değişti. Güncel stok kartını kontrol edin.');
+                if($this->db->one("SELECT 1 FROM marketplace_stock_requests WHERE company_id=? AND request_id LIKE ?
+                    AND listing_key=? AND request_id<>? AND created>=? LIMIT 1",[$company,'pilot:'.$channel.':%',$target['key'],$request,$job['created']]))
+                    throw new \DomainException('Bu ilan için daha yeni bir stok talebi var. Son aktarımı kontrol edin.');
+                $state=$job['state'];
+                if($state==='uncertain'){
+                    if((int)$job['lease_until']>time())throw new \DomainException('Pazaryeri sonucu okunuyor. Biraz sonra tekrar kontrol edin.');
+                    $state=$job['receipt_id']?'accepted':'sending';
+                    $this->db->run('UPDATE marketplace_stock_requests SET state=?,next_run=0,attempts=0,error=NULL,updated=? WHERE company_id=? AND request_id=?',
+                        [$state,gmdate('c'),$company,$request]);
+                }
+                $detail['state']=$state;
+                $detail['message']='Pazaryerindeki güncel stok yeniden doğrulanıyor.';
+                $active=true;
+            }
+            unset($detail);
+            if($active)$line['state']='sending';
+        }
+        unset($line);
+        if(!$active)return null;
+        $plan['readbackRetry']=['id'=>$id,'actor'=>$actor,'provider'=>$provider];
+        $payload=json_encode($plan,JSON_THROW_ON_ERROR);
+        $this->db->run('UPDATE marketplace_listing_transfers SET payload=?,done=0,due=0 WHERE company_id=? AND request_id=?',
+            [$payload,$company,$row['request_id']]);
+        return [...$this->result([...$row,'payload'=>$payload,'done'=>0]),'readback'=>true];
     }
 
     public function editor(int $company,string $card): array

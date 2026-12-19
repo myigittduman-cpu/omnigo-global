@@ -148,6 +148,21 @@ try{
     $db->run("UPDATE marketplace_price_jobs SET state='succeeded' WHERE state NOT IN ('succeeded','failed')");
     $next();
     assertTransfer($transfers->latest(2,$keyForEditor,$retry['requestId'])['lines'][0]['state']==='succeeded','Retry reaches the outbox and records the result.');
+    $unknown=$transfers->submit(2,['cardKey'=>$keyForEditor,'confirmed'=>true,'requestId'=>'retry-fixture-uncertain-stock',
+        'changes'=>[['provider'=>'Hepsiburada','quantity'=>6]]],$fixture->actor);
+    $next();
+    $db->run("UPDATE marketplace_stock_requests SET state='uncertain' WHERE product_key=? AND state='queued'",[$keyForEditor]);
+    $next();
+    $count=count($stock());
+    $readbackInput=['previousId'=>$unknown['requestId'],'provider'=>'Hepsiburada','requestId'=>'retry-fixture-only-readback','confirmed'=>true];
+    $readback=$transfers->retry(2,$readbackInput,$fixture->actor);
+    assertTransfer($readback['readback']&&!$readback['done']&&$readback['requestId']===$unknown['requestId']
+        &&count($stock())===$count&&$transfers->retry(2,$readbackInput,$fixture->actor)===$readback,
+        'An uncertain submission resumes readback of the original request and never creates a duplicate write.');
+    $db->run("UPDATE marketplace_stock_requests SET state='succeeded' WHERE product_key=? AND state='sending'",[$keyForEditor]);
+    $next();
+    assertTransfer($transfers->latest(2,$keyForEditor,$unknown['requestId'])['lines'][0]['state']==='succeeded',
+        'Recovered receipts update the original displayed result.');
 }finally{
     unlink($key);
 }
