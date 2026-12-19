@@ -11,10 +11,13 @@ import {analysisMeasures,analysisDeductionLabel,showAfterCancellationTurnover,sh
 import {analysisPeriodButtons,analysisPeriodRange} from './analysis-periods.js';
 import {manualSalesReport} from './manual-sales-view.js';
 export function analysisShell(state){
- const key=state.company+':'+state.month,today=now();
- if(state.reportFilters?.key!==key)state.reportFilters={key,period:'history',...analysisPeriodRange('history',today),channel:'all',hidden:[]};
+ const key=state.company+':'+state.month,today=now(),publicDemo=state.data.publicDemo===true;
+ if(state.reportFilters?.key!==key){
+  const period=publicDemo?'history':'current';
+  state.reportFilters={key,period,...analysisPeriodRange(period,today),channel:'all',hidden:[]};
+ }
  const f=state.reportFilters;
- const showMap=f.viewMode==='map'||(!f.viewMode&&state.data.publicDemo!==true);
+ const showMap=f.viewMode==='map'||(!f.viewMode&&!publicDemo);
  if(!marketplaceVisible(f.channel))f.channel='all';
  return i18nHtml`<section class="reporting" data-reporting="analytics"><form class="report-filter"><label>Başlangıç tarihi<input type="date" name="from" value="${f.from}" required></label><label>Bitiş tarihi<input type="date" name="to" value="${f.to}" required></label><label>Pazaryeri<select name="channel"><option value="all">Tüm pazaryerleri</option>${state.data.channels.map(c=>i18nHtml`<option ${f.channel===c.name?'selected':''} value="${esc(c.name)}">${esc(c.name)}</option>`).join('')}</select></label><button class="btn primary" type="submit">Filtrele</button></form>
  <div class="analysis-view-controls">

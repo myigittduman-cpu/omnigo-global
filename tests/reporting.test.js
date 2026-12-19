@@ -13,20 +13,31 @@ test('Otomatik sipariş hakedişi elle yönetilen ekranda gösterilmez',()=>{
 test('Rapor karşılaştırması sıfır taban ve eksik veriyi ayırır',()=>{
  assert.match(comparisonLabel(100,50),/\+100%/);assert.match(comparisonLabel(100,0),/yüzde hesaplanmaz/);assert.match(comparisonLabel(100,null),/verisi yok/);assert.equal(comparisonLabel(0,0),'Değişim yok');
 });
-test('Analiz filtresi İstanbul tarihine göre Haziran başından açılır ve elle değiştirilen tarih korunur',({mock})=>{
- mock.timers.enable({apis:['Date'],now:new Date('2026-11-13T21:30:00Z')});
- const workspace=name=>({company:1,month:'2026-11',data:{company:{name},channels:[]}});
- const vizyona=workspace('VİZYONA');
- const html=analysisShell(vizyona);
- assert.match(html,/name="from" value="2026-06-01"/);
- assert.match(html,/name="to" value="2026-11-14"/);
- assert.match(html,/data-analysis-period="history"[\s\S]*data-analysis-period="current"[^>]*>Bu Ay/);
- vizyona.reportFilters.from='2026-07-01';
+test('Satış haritası tüm mağazalarda İstanbul tarihine göre bu ay açılır ve seçilen geçmiş dönem korunur',({mock})=>{
+ mock.timers.enable({apis:['Date'],now:new Date('2026-11-30T21:30:00Z')});
+ const workspace=(name,company)=>({company,month:'2026-12',data:{company:{name},channels:[]}});
+ const stores=[workspace('VİZYONA',1),workspace('Fiesta Ankastre',4),workspace('Terzioğlu Shop',5)];
+ for(const store of stores){
+  const html=analysisShell(store);
+  assert.match(html,/name="from" value="2026-12-01"/);
+  assert.match(html,/name="to" value="2026-12-01"/);
+  assert.match(html,/data-analysis-period="current" aria-pressed="true">Bu Ay/);
+  assert.match(html,/data-analysis-period="history" aria-pressed="false"/);
+  assert.match(html,/data-sales-map-root\s*>/);
+ }
+ const vizyona=stores[0];
+ Object.assign(vizyona.reportFilters,{period:'2026-11',from:'2026-11-01',to:'2026-11-30'});
+ const previous=analysisShell(vizyona);
+ assert.match(previous,/name="from" value="2026-11-01"/);
+ assert.match(previous,/data-analysis-period="2026-11" aria-pressed="true"/);
+ Object.assign(vizyona.reportFilters,{period:null,from:'2026-07-01',to:'2026-07-12'});
  assert.match(analysisShell(vizyona),/name="from" value="2026-07-01"/);
- assert.match(analysisShell(workspace('VIZYONA')),/name="from" value="2026-06-01"/);
- assert.match(analysisShell(workspace('Terzioğlu Shop')),/name="from" value="2026-06-01"/);
- mock.timers.setTime(new Date('2028-03-01T00:00:00Z').getTime());
- assert.match(analysisShell(workspace('VİZYONA')),/name="from" value="2026-06-01"/);
+
+ const demo=workspace('Örnek',2);
+ demo.data.publicDemo=true;
+ const sample=analysisShell(demo);
+ assert.match(sample,/data-analysis-period="history" aria-pressed="true"/);
+ assert.match(sample,/data-sales-map-root hidden/);
 });
 
 test('Bu Ay İstanbul tarihine göre ilerler ve tamamlanan ay adlandırılmış listeye geçer',()=>{
