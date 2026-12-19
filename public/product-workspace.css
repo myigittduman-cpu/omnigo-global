@@ -123,10 +123,12 @@ html body #dialog.manual-product-dialog.management-fullscreen>.dialog-body{overf
 #dialog.quick-stock-card-dialog{max-width:min(540px,calc(100% - 24px))}
 #dialog .quick-stock-card-form{grid-template-columns:minmax(0,1fr)}
 #dialog .quick-stock-card-form .manual-field-grid{grid-template-columns:repeat(auto-fit,minmax(min(185px,100%),1fr))}
-#dialog .stock-category-search{min-width:0;display:grid;gap:5px}
+#dialog .stock-category-search{position:relative;min-width:0;display:grid}
 #dialog .stock-category-search input{width:100%;min-width:0}
 #dialog .stock-category-search [hidden],#dialog .stock-category-search .form-help:empty{display:none!important}
-#dialog .stock-category-suggestions{max-height:min(194px,32dvh);overflow:auto;overscroll-behavior:contain;border:1px solid var(--line,#4c5361);border-radius:6px;background:var(--surface,#1b2230)}
+#dialog .stock-category-search :is(.stock-category-suggestions,.form-help){position:absolute;inset-block-start:calc(100% + 4px);inset-inline:0;z-index:5;border:1px solid var(--line,#4c5361);border-radius:6px;background:var(--surface,#1b2230);box-shadow:0 5px 14px #0003}
+#dialog .stock-category-search .form-help{margin:0;padding:8px;overflow-wrap:anywhere}
+#dialog .stock-category-suggestions{max-block-size:min(194px,32dvh);overflow:auto;overscroll-behavior:contain}
 #dialog .stock-category-suggestions ul{list-style:none;margin:0;padding:3px}
 #dialog .stock-category-suggestions li{padding:8px;border-radius:4px;cursor:pointer;overflow-wrap:anywhere}
 #dialog .stock-category-suggestions li:is(:hover,[aria-selected="true"]){background:var(--surface-strong,#343744);color:var(--gold,#e5ce9a)}
