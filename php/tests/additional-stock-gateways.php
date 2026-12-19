@@ -24,6 +24,24 @@ $reply=['urunId'=>15,'urunKodu'=>'SKU-1','shopId'=>51,'barkod'=>'seller-barcode'
 $source=$ptt->read($pttConfig,'SKU-1',time()+20,'15');
 check660($source['quantity']===5&&$source['salePriceCents']===2339900,'PttAVM güncel adet ve KDV dahil fiyatı okunur.');
 check660(str_contains($requests[0]['url'],'barcode=seller-barcode'),'GTIN yerine doğrulanan gerçek güncelleme barkodu okunur.');
+$inactive=[...$reply,'aktif'=>false,'mevcut'=>true,'ean'=>'MERCHANT-001'];
+$priceRequests=[];
+$priceGateway=new PttavmStockGateway(static function($method,$url,$headers,$body)use(&$inactive,&$priceRequests){
+    if($method==='GET')return ['status'=>200,'body'=>json_encode($inactive,JSON_THROW_ON_ERROR)];
+    $priceRequests[]=json_decode($body,true,16,JSON_THROW_ON_ERROR);
+    return ['status'=>200,'body'=>json_encode(['success'=>true,'countOfProductsToBeProcessed'=>1,'trackingId'=>'price-track'],JSON_THROW_ON_ERROR)];
+},fn($sku,$remote)=>'seller-barcode');
+$prepare=static fn()=>$priceGateway->prepareActivationPrice($pttConfig,'SKU-1','15','MERCHANT-001',5,2300000,time()+20);
+$before=$inactive;
+foreach([['ean'=>'DIFFERENT'],['gtin'=>'other'],['aktif'=>true],['mevcut'=>false],['miktar'=>4],['iskonto'=>20]] as $difference){
+    $inactive=[...$before,...$difference];
+    rejects660($prepare,'PTT AVM fiyat hazırlığı ancak kapalı ve tam eşleşen ilanda yapılır.');
+}
+$inactive=$before;
+check660($priceRequests===[]&&$priceGateway->prepareActivationPrice($pttConfig,'SKU-1','15','MERCHANT-001',5,2339900,time()+20)===null,'Aynı fiyata tekrar yazılmaz.');
+$prepare();
+check660($priceRequests===[['items'=>[['barcode'=>'seller-barcode','priceWithoutVAT'=>19166.667]]]],'Kapalı ilanda yalnız KDV hariç fiyat hazırlanır.');
+rejects660(fn()=>$priceGateway->submitPrice($pttConfig,[...$source,'saleActive'=>false],2300000,time()+20),'Normal fiyat komutu kapalı ilanda çalışmaz.');
 $reply['shopId']=52;rejects660(fn()=>$ptt->read($pttConfig,'SKU-1',time()+20,'15'),'Başka mağazaya yazılmaz.');$reply['shopId']=51;
 $reply['variantListesi']=[['variantBarkod'=>'v']];rejects660(fn()=>$ptt->read($pttConfig,'SKU-1',time()+20,'15'),'Varyant toplamı tek ürün sayılmaz.');
 $reply=['success'=>true,'countOfProductsToBeProcessed'=>1,'trackingId'=>'track-1'];

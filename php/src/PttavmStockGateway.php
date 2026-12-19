@@ -35,6 +35,7 @@ final class PttavmStockGateway implements MarketplaceStockGateway,MarketplaceAsy
         if((string)($row['urunId']??'')!==$remoteId||($row['urunKodu']??null)!==$sku||($row['barkod']??null)!==$barcode||(string)($row['shopId']??'')!==$seller||!empty($row['variantListesi']))
             throw new \DomainException('PttAVM mağazası, ürün kimliği veya varyantsız ilan doğrulanamadı.');
         return ['merchantSku'=>$sku,'remoteIds'=>[$remoteId],'barcode'=>$barcode,'sellerId'=>$seller,
+            'ean'=>$row['ean']??null,'gtin'=>$row['gtin']??null,'available'=>$row['mevcut']??null,
             'saleActive'=>InventorySaleStatus::fromSource('pttavm',$row),'quantity'=>StockGatewayReceipt::quantity($row['miktar']??null),
             'salePriceCents'=>InventoryCatalogOfferPrice::extract('pttavm',$row),
             'netPriceVatRate'=>is_numeric($row['kdVsiz']??null)&&(float)$row['kdVsiz']>0
@@ -61,6 +62,23 @@ final class PttavmStockGateway implements MarketplaceStockGateway,MarketplaceAsy
     }
     public function submitPrice(array $configuration,array $listing,int $price,int $deadline):string
     {
+        return $this->submitItem($configuration,$listing,self::priceFields($listing,$price),0,$deadline);
+    }
+
+    /** Stage an explicitly requested price while a matched offer remains off sale. */
+    public function prepareActivationPrice(array $configuration,string $sku,string $remoteId,string $ean,int $quantity,int $price,int $deadline):?string
+    {
+        $current=$this->read($configuration,$sku,$deadline,$remoteId);
+        if($current['saleActive']!==false||$current['available']!==true||$current['ean']!==StockGatewayReceipt::code($ean)||
+            (!empty($current['gtin'])&&$current['gtin']!==$ean)||$quantity<1||$current['quantity']!==$quantity||
+            $current['salePriceCents']===null)
+            throw new \DomainException('PTT AVM kapalı ilanı, barkodu, fiyatı veya mevcut adedi doğrulanamadı.');
+        if($current['salePriceCents']===$price)return null;
+        return $this->submitItem($configuration,$current,self::priceFields($current,$price),0,$deadline,false);
+    }
+
+    private static function priceFields(array $listing,int $price):array
+    {
         if($price<=100)throw new \DomainException('PttAVM satış fiyatı 1 TL üzerinde olmalıdır.');
         $amount=['priceWithVAT'=>$price/100];
         if(isset($listing['netPriceVatRate'])){
@@ -68,13 +86,13 @@ final class PttavmStockGateway implements MarketplaceStockGateway,MarketplaceAsy
             if($net<=1)throw new \DomainException('PttAVM KDV hariç fiyatı 1 TL üzerinde olmalıdır.');
             $amount=['priceWithoutVAT'=>$net];
         }
-        return $this->submitItem($configuration,$listing,$amount,0,$deadline);
+        return $amount;
     }
-    private function submitItem(array $configuration,array $listing,array $changes,int $quantity,int $deadline):string
+    private function submitItem(array $configuration,array $listing,array $changes,int $quantity,int $deadline,bool $expectedActive=true):string
     {
         $seller=StockGatewayReceipt::seller($configuration['sellerId']??null);
         $barcode=StockGatewayReceipt::code($listing['barcode']??null);
-        if(($listing['sellerId']??null)!==$seller||($listing['saleActive']??null)!==true||count($listing['remoteIds']??[])!==1)throw new \DomainException('PttAVM gönderim hedefi doğrulanamadı.');
+        if(($listing['sellerId']??null)!==$seller||($listing['saleActive']??null)!==$expectedActive||count($listing['remoteIds']??[])!==1)throw new \DomainException('PttAVM gönderim hedefi doğrulanamadı.');
         $reply=$this->http->request('POST',self::BASE.'/stock-prices',$this->headers($configuration),['items'=>[['barcode'=>$barcode]+$changes]],$deadline,true);
         if(($reply['success']??null)===false)throw new \DomainException('PttAVM gönderimi reddetti.');
         if(($reply['success']??null)!==true||($reply['countOfProductsToBeProcessed']??null)!==1||!is_string($reply['trackingId']??null))throw new MarketplaceStockFailure(uncertain:true);
