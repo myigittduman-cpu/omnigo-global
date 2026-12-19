@@ -60,10 +60,44 @@ try{
 
     $vault->save(2,['enabled'=>true,'supplierId'=>'100','apiKey'=>'fixture','apiSecret'=>'fixture'],'trendyol');
     $trListing=$fixture->addListing('trendyol','999900002','SKU-32',$card)['listingKey'];
+    $db->run("INSERT INTO companies VALUES(3,'TERZİOĞLU SHOP')");
+    $db->run('INSERT INTO marketplace_model_access(company_id,enabled) VALUES(3,1)');
+    $db->run("INSERT INTO inventory_products(company_id,product_key,title,sku,barcode,image_url,updated)
+        SELECT 3,product_key,title,sku,barcode,image_url,updated FROM inventory_products WHERE company_id=2 AND product_key=?",[$card]);
+    $db->run("INSERT INTO inventory_listings SELECT 3,provider,listing_key,remote_id,product_key,sku,evidence,source_quantity,observed_at
+        FROM inventory_listings WHERE company_id=2 AND listing_key=?",[$trListing]);
+    $vault->save(3,['enabled'=>true,'supplierId'=>'200','apiKey'=>'fixture','apiSecret'=>'fixture'],'trendyol');
+    $trChange=['listingKey'=>$trListing,'requestId'=>'test-batch-sale-close-002','active'=>false];
+    foreach([2,3] as $company){
+        $page=$sale->page($company,[$card],[]);
+        verifySale($page['excludedProviders']===['Trendyol']&&!in_array('Trendyol',array_column($page['cards'][$card]['offers'],'provider'),true)
+            &&!in_array('Trendyol',array_column($sale->offers($company,$card)['offers'],'provider'),true),'Trendyol satış tablosunda listelenmemeli.');
+        try{
+            $sale->enqueue($company,$card,[...$trChange,'confirmed'=>true],$fixture->actor);
+            throw new RuntimeException('Önceki ekran Trendyol ilanını değiştirememeli.');
+        }catch(DomainException){}
+    }
+    $legacyPlan=['sale'=>['provider'=>'trendyol','active'=>false,'sku'=>'SKU-32'],'lines'=>[['state'=>'waiting']]];
+    $guardedSale=new MarketplaceListingSale($db,MarketplaceStockPilot::load(),$vault,
+        static fn()=>throw new RuntimeException('Bekleyen Trendyol işlemi bağlantıya ulaşmamalı.'));
+    $guardedSale->advance(['company_id'=>2],$legacyPlan);
+    verifySale($legacyPlan['lines'][0]['state']==='failed','Daha önce sıraya alınan Trendyol yazımı durdurulmalı.');
+
     $batch=['confirmed'=>true,'changes'=>[
         ['listingKey'=>$listing,'requestId'=>'test-batch-sale-open-001','active'=>true],
-        ['listingKey'=>$trListing,'requestId'=>'test-batch-sale-close-002','active'=>false],
+        $trChange,
     ]];
+    try{
+        $sale->enqueueBatch(2,$card,$batch,$fixture->actor);
+        throw new RuntimeException('Trendyol içeren toplu satış işlemi engellenmeli.');
+    }catch(DomainException){}
+    verifySale(!$sale->offers(2,$card)['pending'],'Engellenen satırdaki diğer değişiklikler kuyruğa girmemeli.');
+
+    $vault->save(2,['enabled'=>true,'sellerId'=>'21','apiKey'=>'fixture','accessToken'=>'fixture'],'pttavm');
+    $pttListing=$fixture->addListing('pttavm','35','SKU-32',$card)['listingKey'];
+    $db->run('UPDATE inventory_listings SET evidence=? WHERE company_id=2 AND listing_key=?',
+        [json_encode(['saleActive'=>true,'stockBarcode'=>'999900002'],JSON_THROW_ON_ERROR),$pttListing]);
+    $batch['changes'][1]=[...$trChange,'listingKey'=>$pttListing];
     $invalid=$batch;$invalid['changes'][1]['listingKey']=hash('sha256','other-card');
     try{
         $sale->enqueueBatch(2,$card,$invalid,$fixture->actor);

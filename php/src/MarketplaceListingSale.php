@@ -5,7 +5,8 @@ namespace Omnigo;
 /** Use the existing listing queue and connection. Never change price or quantity. */
 final class MarketplaceListingSale
 {
-    private const PROVIDERS=['hepsiburada','pttavm','trendyol'];
+    private const PROVIDERS=['hepsiburada','pttavm'];
+    private const HIDDEN_PROVIDER='trendyol';
     private const VERIFY_SECONDS=600;
     private const MAX_CHANGES=100;
 
@@ -36,7 +37,8 @@ final class MarketplaceListingSale
             WHERE p.company_id=? AND p.product_key IN ($keys) AND ".InventoryStockCard::primaryProductSql($this->db)."
             AND NOT EXISTS (SELECT 1 FROM inventory_removed_products r WHERE r.company_id=p.company_id AND r.product_key=p.product_key)",
             [$company,...$cards]),'product_key');
-        return ['cards'=>$cards?$this->readCards($company,$cards,$requests):[]];
+        return ['cards'=>$cards?$this->readCards($company,$cards,$requests):[],
+            'excludedProviders'=>[MarketplaceStockJob::CHANNELS[self::HIDDEN_PROVIDER]]];
     }
 
     private function readCards(int $company,array $cards,array $requests):array
@@ -60,8 +62,8 @@ final class MarketplaceListingSale
         }
         $key=InventoryStockCard::productKeySql($this->db,'l');
         $listings=$this->db->all("SELECT $key AS card_key,l.listing_key,l.provider,l.sku,l.evidence FROM inventory_listings l
-            WHERE l.company_id=? AND $key IN ($keys) AND l.remote_id NOT LIKE 'order-sku:%' ORDER BY l.provider,l.sku,l.listing_key",
-            [$company,...$cards]);
+            WHERE l.company_id=? AND $key IN ($keys) AND l.provider<>? AND l.remote_id NOT LIKE 'order-sku:%'
+            ORDER BY l.provider,l.sku,l.listing_key",[$company,...$cards,MarketplaceStockJob::CHANNELS[self::HIDDEN_PROVIDER]]);
         $labelToProvider=array_flip(MarketplaceStockJob::CHANNELS);
         $connections=[];
         foreach($listings as $listing){
@@ -183,6 +185,10 @@ final class MarketplaceListingSale
             $line['message']=$message;
             $line['details']=[['kind'=>'sale','sku'=>$sale['sku'],'state'=>$state,'message'=>$message]];
         };
+        // An archive write resets the offer's stock and price. Only read back previously sent requests.
+        if($provider===self::HIDDEN_PROVIDER&&$line['state']!=='sending'){
+            $result('failed','Trendyol satış durumu bu ekrandan değiştirilemiyor.');return;
+        }
         $age=time()-(int)($row['created']/1000000);
         if($line['state']==='sending'&&time()>($sale['verifyUntil']??0)){
             $result('uncertain','Pazaryeri son durumu doğrulanamadı.');return;

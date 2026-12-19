@@ -156,16 +156,18 @@ export function openListingSale({endpoint,current,refresh}){
     if(!rows.has(key))rows.set(key,{item,offers:[],pending:false,saving:false,draft:new Map(),requests:new Set(),statuses:new Map(),failures:[]});
     return rows.get(key);
    });
+   const excludedProviders=new Set(['Shopify']);
    if(pageRows.length){
     const cards=pageRows.map(row=>cardKey(row.item)).join(',');
     const requests=pageRows.flatMap(row=>[...row.requests]).slice(0,100).join(',');
     const state=await api(salePath({cards,requests}),'GET',undefined,{signal:request.signal});
     if(!request.active())return;
     applyResults(pageRows.filter(row=>!row.saving),state);
+    for(const provider of state.excludedProviders??[])excludedProviders.add(provider);
    }
    items=pageRows;page=result.page??page;
    providers=[...new Set([...(result.catalogs??[]).map(row=>row.providerLabel),...items.flatMap(row=>row.offers.map(offer=>offer.provider))])]
-    .filter(provider=>provider!=='Shopify');
+    .filter(provider=>!excludedProviders.has(provider));
    const order=result.providers??[];
    providers.sort((a,b)=>(order.indexOf(a)+1||Infinity)-(order.indexOf(b)+1||Infinity));
    results.innerHTML=items.length?`<table class="listing-sale-table" data-table-fit data-local-sticky-head style="--sale-channels:${providers.length}">
