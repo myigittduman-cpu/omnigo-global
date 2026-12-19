@@ -27,7 +27,7 @@ export function captureUpdateCaption(){
   const box=element.getBoundingClientRect(),tag=element.tagName.toLowerCase();
   const text=Array.from(element.childNodes).filter(node=>node.nodeType===3).map(node=>node.textContent).join('').trim();
   if(!box.width||!box.height||getComputedStyle(element).visibility==='hidden')return null;
-  if(!['div','small','span','button','img','svg','path','rect','circle'].includes(tag))return null;
+  if(!['div','small','span','strong','button','img','svg','path','rect','circle'].includes(tag))return null;
   const result={tag,box:[box.left,box.top,box.width,box.height],text:text.slice(0,160)};
   const style=getComputedStyle(element);
   result.style=captionProperties.map(property=>style.getPropertyValue(property));

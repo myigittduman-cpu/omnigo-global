@@ -16,7 +16,7 @@
      'text-align','text-transform','justify-content','align-items','gap','padding','stroke','fill','stroke-width','stroke-linecap','stroke-linejoin','object-fit'];
     const svg='http://www.w3.org/2000/svg';
     for(const node of caption.elements.slice(0,50)){
-     if(!['div','small','span','button','img','svg'].includes(node.tag)||!node.box?.every(Number.isFinite)||node.box.length!==4)continue;
+     if(!['div','small','span','strong','button','img','svg'].includes(node.tag)||!node.box?.every(Number.isFinite)||node.box.length!==4)continue;
      const el=node.tag==='svg'?document.createElementNS(svg,'svg'):document.createElement(node.tag==='button'?'span':node.tag);
      if(node.tag==='svg'&&Array.isArray(node.shape)){
       el.setAttribute('viewBox',node.shape[0]);
