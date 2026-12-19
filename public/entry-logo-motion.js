@@ -1,6 +1,6 @@
 import {motionReduced} from './motion.js';
 
-const logoSelector = '.login-visual > img, #omnigoWelcome .omnigo-welcome-logo > img, .transition-logo > img';
+const logoSelector = '.login-visual > img, #omnigoWelcome .omnigo-welcome-logo > img, .transition-logo > img:not(.web-update-logo-frame)';
 
 const mobileLogoSelector = '.topbar .mobile-brand > img, .topbar .entry-logo-frame > img';
 const companyEntrySelector = '.entry-symbol-mark > img';
@@ -11,7 +11,12 @@ export function bindEntryLogoMotion(app, {mobileQuery} = {}) {
  const media = [matchMedia('(prefers-reduced-motion: reduce)'), matchMedia('(forced-colors: active)')];
  const mobile = mobileQuery && matchMedia(mobileQuery);
  const logos = new Map();
- let frame = 0, lastPaint = 0, angle = 12, loadRenderer;
+ const resumeAngle=Number(doc.querySelector('.web-update-logo-frame')?.dataset.angle);
+ let frame = 0, lastPaint = 0, angle = Number.isFinite(resumeAngle)?resumeAngle:12, loadRenderer;
+ const paint = logo => {
+  logo.paint(angle);
+  logo.canvas.entryGlobeAngle=angle;
+ };
 
  const canAnimate = logo => logo.visible && logo.image.naturalWidth > 0 && logo.image.isConnected &&
   (!app.inert || !app.contains(logo.image)) && !doc.hidden && !motionReduced(root) && !media[1].matches;
@@ -30,7 +35,10 @@ export function bindEntryLogoMotion(app, {mobileQuery} = {}) {
    for (const logo of active.filter(canAnimate)) {
     if (!logo.paint) {
      logo.paint = create(logo.canvas);
-     if (logo.paint) logo.paint(angle);
+     if (logo.paint) {
+      paint(logo);
+      logo.image.parentElement.querySelector('.web-update-logo-frame')?.remove();
+     }
     }
     logo.canvas.hidden = !logo.paint;
    }
@@ -44,7 +52,7 @@ export function bindEntryLogoMotion(app, {mobileQuery} = {}) {
   if (!active.length) { lastPaint = 0; return; }
   if (!lastPaint || now - lastPaint >= 40) {
    angle = (angle + Math.min(100, now - (lastPaint || now)) * .015) % 360;
-   for (const logo of active) logo.paint(angle);
+   for (const logo of active) paint(logo);
    lastPaint = now;
   }
   frame = requestAnimationFrame(animate);

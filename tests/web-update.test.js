@@ -11,6 +11,19 @@ test('Güncelleme yalnız geçerli, güncel sürüm bilgisini taşır; eski veya
  values.set(UPDATE_STORAGE_KEY,'invalid');assert.equal(readPendingUpdate(storage),null);
  assert.equal(readPendingUpdate({getItem(){throw Error('Storage unavailable');}}),null);
 });
+test('Logo karesi taşınabilir, alan yetersizse güncelleme bilgisi korunur',()=>{
+ const values=new Map();
+ const logo={png:'data:image/png;base64,AAAA',angle:128};
+ const storage={getItem:key=>values.get(key),setItem:(key,value)=>values.set(key,value)};
+ rememberUpdate(storage,'0.9.826',1000,logo);
+ assert.deepEqual(readPendingUpdate(storage,2000)?.logo,logo);
+ const limited={getItem:storage.getItem,setItem(key,value){
+  if(value.includes('"logo"'))throw Error('Storage quota');
+  values.set(key,value);
+ }};
+ rememberUpdate(limited,'0.9.826',1500,logo);
+ assert.deepEqual(readPendingUpdate(limited,2000),{version:'0.9.826',createdAt:1500});
+});
 test('Eksik sürüm başarı sayılmaz; yeni ara sürüm de hedef güncellemeyi karşılar',()=>{
  assert.equal(releaseAtLeast('0.9.271','0.9.271'),true);assert.equal(releaseAtLeast('0.10.0','0.9.271'),true);
  assert.equal(releaseAtLeast('0.9.270','0.9.271'),false);assert.equal(releaseAtLeast(undefined,'0.9.271'),false);

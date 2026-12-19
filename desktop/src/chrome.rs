@@ -40,6 +40,7 @@ pub async fn desktop_action(app: AppHandle, window: WebviewWindow, action: Strin
                 window.set_decorations(false).map_err(window_error)?;
                 crate::application_icon::apply(&window).map_err(window_error)?;
             }
+            if let Ok(mut requested) = WEB_UPDATE_RELOAD.lock() { requested.take(); }
             CAPTION_GENERATION.fetch_add(1, Ordering::AcqRel);
             return crate::startup::reveal_ready(app).await;
         },
@@ -77,11 +78,14 @@ fn window_error(_: tauri::Error) -> String { "Pencere işlemi tamamlanamadı.".i
 
 pub fn navigation_started(window: &WebviewWindow, destination: &tauri::Url) {
     let generation = CAPTION_GENERATION.fetch_add(1, Ordering::AcqRel) + 1;
-    let requested = WEB_UPDATE_RELOAD.lock().ok().and_then(|mut pending| pending.take());
     let app = window.app_handle().clone();
-    if !requested.is_some_and(|at| at.elapsed() <= Duration::from_secs(3))
-        || !crate::reports::allowed_origin(destination, &app.config().identifier)
-    {
+    let allowed = crate::reports::allowed_origin(destination, &app.config().identifier);
+    let preserve_caption = WEB_UPDATE_RELOAD.lock().is_ok_and(|mut requested| {
+        let preserve = allowed && requested.is_some_and(|at| at.elapsed() <= Duration::from_secs(3));
+        if !preserve { requested.take(); }
+        preserve
+    });
+    if !preserve_caption {
         restore_caption(window);
         return;
     }

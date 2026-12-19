@@ -58,12 +58,15 @@
   const stylesheet=document.createElement('link');
   stylesheet.rel='stylesheet'; stylesheet.href='/desktop-toolbar.css?v=027';
   stylesheet.addEventListener('load',async()=>{
-   document.documentElement.classList.add('omnigo-desktop-shell');toolbar.hidden=false;
    // An old/cached stylesheet must not replace the system caption with unstyled buttons.
    if(getComputedStyle(toolbar).getPropertyValue('--desktop-chrome-version').trim()!=='27')return;
-   controls.hidden=false;
-   try{setWindowState(await invoke('toolbar_ready'));ready=true;chromeReady=true;document.documentElement.dataset.omnigoDesktopChromeReady='true';window.dispatchEvent(new Event('omnigo-desktop-chrome-ready'));await revealContent();await syncWindowState();}
-   catch{controls.hidden=true;}
+   try{
+    setWindowState(await invoke('toolbar_ready'));
+    document.documentElement.classList.add('omnigo-desktop-shell');
+    controls.hidden=false;toolbar.hidden=false;ready=true;chromeReady=true;
+    document.documentElement.dataset.omnigoDesktopChromeReady='true';
+    window.dispatchEvent(new Event('omnigo-desktop-chrome-ready'));await revealContent();await syncWindowState();
+   }catch{/* The native caption remains available when the custom caption cannot start. */}
   },{once:true});
   document.head.append(stylesheet);
  }

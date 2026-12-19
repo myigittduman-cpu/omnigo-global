@@ -7,6 +7,14 @@ html body dialog.mandatory-update-dialog[data-desktop-update]{--transition-top:v
 }
 html:has(dialog.mandatory-update-dialog[open]){overflow:hidden}
 html[data-omnigo-web-updating=true] #app{visibility:hidden}
+.web-update-card .transition-logo:has(>.web-update-logo-frame)>img:not(.web-update-logo-frame){visibility:hidden}
+.web-update-card .transition-logo>.web-update-logo-frame{pointer-events:none}
+@media(prefers-reduced-motion:no-preference) and (forced-colors:none){
+ html:not([data-reduced-motion=true]) .web-update-card .transition-logo:not(:has(>.web-update-logo-frame,>canvas:not([hidden])))::after{
+  content:'';position:absolute;inset:0;pointer-events:none;
+  background:url('./assets/omnigo-update-globe.png') center / contain no-repeat;
+ }
+}
 .web-update-indicator{
  display:grid;place-items:center;grid-template-rows:4px 42px;gap:16px;inline-size:100%;margin-top:17px;
 }

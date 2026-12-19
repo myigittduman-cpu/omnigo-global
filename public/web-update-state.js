@@ -4,9 +4,12 @@ export function validRelease(value){return typeof value==='string'&&/^\d+\.\d+\.
 export function readPendingUpdate(storage,now=Date.now()){
  try{const value=JSON.parse(storage.getItem(UPDATE_STORAGE_KEY));return validRelease(value?.version)&&Number.isFinite(value?.createdAt)&&now-value.createdAt>=0&&now-value.createdAt<900000?value:null;}catch{return null;}
 }
-export function rememberUpdate(storage,version,now=Date.now()){
+export function rememberUpdate(storage,version,now=Date.now(),logo){
  if(!validRelease(version))throw Error('Güncelleme sürümü doğrulanamadı.');
- storage.setItem(UPDATE_STORAGE_KEY,JSON.stringify({version,createdAt:now}));
+ const value={version,createdAt:now};
+ storage.setItem(UPDATE_STORAGE_KEY,JSON.stringify(value));
+ // Resume the visible frame when storage has room. A frame is optional.
+ if(logo)try{storage.setItem(UPDATE_STORAGE_KEY,JSON.stringify({...value,logo}));}catch{}
 }
 export function releaseAtLeast(actual,expected){
  if(!validRelease(actual)||!validRelease(expected))return false;

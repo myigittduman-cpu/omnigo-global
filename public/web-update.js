@@ -1,5 +1,5 @@
 import {UPDATE_STORAGE_KEY,UPDATE_FINALIZATION_MS,readPendingUpdate,rememberUpdate,releaseAtLeast,readWebRelease} from './web-update-state.js';
-import {updateView} from './web-update-view.js';
+import {captureUpdateLogo,updateView} from './web-update-view.js';
 import {captureUpdateReturn,waitForUpdateReturn,clearUpdateReturn} from './update-return.js';
 
 async function reloadUpdateWindow(){
@@ -49,7 +49,7 @@ export async function requestWebUpdate(version){
    const latest=await readWebRelease();if(!releaseAtLeast(latest,version))throw Error('Yeni sürüm henüz erişilebilir değil. Yeniden deneyin.');
    await showLoadingFrame();
    if(updateWorkInProgress())throw Error('Açık işleminizi kaydedip veya iptal ederek tamamlayın.');
-   rememberUpdate(sessionStorage,latest);captureUpdateReturn();await reloadUpdateWindow();
+   rememberUpdate(sessionStorage,latest,Date.now(),captureUpdateLogo(view.dialog));captureUpdateReturn();await reloadUpdateWindow();
   }catch(error){busy=false;view.error(error);}
  };
  return true;
@@ -84,7 +84,7 @@ export function requestWindowsUpdate(version,audience){
 export async function resumeWebUpdate(){
  let pending;try{pending=readPendingUpdate(sessionStorage);}catch{return false;}if(!pending)return false;
  const view=updateView();view.dialog.dataset.controllerReady='true';view.loading();
- const retry=async()=>{try{await readWebRelease();rememberUpdate(sessionStorage,pending.version);await reloadUpdateWindow();}catch(error){view.error(error);}};
+ const retry=async()=>{try{await readWebRelease();rememberUpdate(sessionStorage,pending.version,Date.now(),captureUpdateLogo(view.dialog)||pending.logo);await reloadUpdateWindow();}catch(error){view.error(error);}};
  view.button.onclick=retry;
  try{
   const [,version]=await Promise.all([applicationReady(),readWebRelease()]);

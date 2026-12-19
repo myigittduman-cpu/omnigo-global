@@ -1,3 +1,19 @@
+export function captureUpdateLogo(dialog){
+ const base=dialog.querySelector('.transition-logo > img:not(.web-update-logo-frame)');
+ const globe=dialog.querySelector('.transition-logo > canvas:not([hidden])');
+ if(!base?.naturalWidth||!globe||!Number.isFinite(globe.entryGlobeAngle)||getComputedStyle(globe).display==='none')return null;
+ try{
+  const frame=dialog.ownerDocument.createElement('canvas');
+  frame.width=globe.width;frame.height=globe.height;
+  const context=frame.getContext('2d');
+  if(!context)return null;
+  context.drawImage(base,0,0,frame.width,frame.height);
+  context.drawImage(globe,0,0);
+  const png=frame.toDataURL('image/png');
+  if(png.length<=240000)return {png,angle:globe.entryGlobeAngle};
+ }catch{/* The update can continue with the standard brand frame. */}
+ return null;
+}
 export function webUpdateMarkup(admin=false){return `<dialog id="webUpdateDialog" class="mandatory-update-dialog${admin?' omnigo-welcome-admin':''}" aria-labelledby="webUpdateTitle" aria-describedby="webUpdateMessage"><section class="transition-panel web-update-card">
  <div class="transition-logo"><img src="/assets/omnigo-logo.png" alt="Omnigo Global · E-Ticaret Danışmanlığı" width="1672" height="941" decoding="async" draggable="false"></div>
  <h2 id="webUpdateTitle">Yeni bir güncellemeniz var</h2>

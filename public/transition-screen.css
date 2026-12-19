@@ -37,7 +37,6 @@ dialog:is(.mandatory-update-dialog,.customer-switch-screen)>.transition-panel{
  .transition-logo{width:min(212px,100%,39dvh)}
  .transition-panel>h2{margin-top:9px;font-size:clamp(20px,4vh,27px)}
  .transition-panel>p{margin-top:6px}
- .web-update-card>h2,.web-update-card>p{min-height:0}
 }
 @media(prefers-reduced-motion:reduce),(forced-colors:active){.transition-logo canvas{display:none}}
 html[data-reduced-motion=true] .transition-logo canvas{display:none}
