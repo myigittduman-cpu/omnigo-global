@@ -70,14 +70,28 @@ export function mountPublicationBatch(trigger,{company,item,channels,current,sig
   dialog.setAttribute('aria-label','Pazaryerlerine aktar');
   const chosen=selectionDefaults?.();
   dialog.innerHTML=`<header><h2>Pazaryerlerine aktar</h2><button type="button" class="btn" data-close>Kapat</button></header>
-   <p>${esc(item.title)} · ${esc(item.sku)}${item.barcode?' · '+esc(item.barcode):''}</p>
-   <fieldset data-selection><legend>Pazaryerleri</legend>
-    ${channels.map(channel=>`<label><input type="checkbox" value="${esc(channel.id)}" ${(chosen?chosen.has(channel.id):saved.has(channel.id))?'checked':''}>${channelLogo(channel)}${saved.has(channel.id)?'':' <small>Taslak yok</small>'}</label>`).join('')}
-   </fieldset>
-   <p role="alert" class="form-error"></p>
-   <div data-result aria-live="polite"></div>
-   <footer class="product-editor-actions"><button type="button" class="btn" data-preview>Gönderimi önizle</button>
-    <button type="button" class="btn primary" data-submit disabled>Onayla ve gönder</button></footer>`;
+   <div class="dialog-body publication-batch-body">
+    <section class="publication-batch-product" aria-label="Ürün bilgileri">
+     <h3>${esc(item.title)}</h3>
+     <dl><div><dt>Stok kodu</dt><dd>${esc(item.sku||'—')}</dd></div>
+      ${item.barcode?`<div><dt>Barkod</dt><dd>${esc(item.barcode)}</dd></div>`:''}</dl>
+    </section>
+    <fieldset data-selection><legend>Pazaryerleri</legend>
+     <div class="publication-batch-channels">${channels.map(channel=>{
+      const hasDraft=saved.has(channel.id);
+      return `<label class="publication-batch-channel">
+       <input type="checkbox" value="${esc(channel.id)}" ${(chosen?chosen.has(channel.id):hasDraft)?'checked':''}>
+       <span class="publication-batch-logo" aria-hidden="true">${marketplaceLogo(channel.label)||''}</span>
+       <span class="publication-batch-name">${esc(channel.label)}</span>
+       <small class="publication-batch-draft">${hasDraft?'Taslak var':'Taslak yok'}</small>
+      </label>`;
+     }).join('')}</div>
+    </fieldset>
+    <p role="alert" class="form-error"></p>
+    <div data-result aria-live="polite"></div>
+    <footer class="product-editor-actions"><button type="button" class="btn" data-preview>Gönderimi önizle</button>
+     <button type="button" class="btn primary" data-submit disabled>Onayla ve gönder</button></footer>
+   </div>`;
   const selection=dialog.querySelector('[data-selection]'),output=dialog.querySelector('[data-result]');
   const error=dialog.querySelector('[role=alert]'),preview=dialog.querySelector('[data-preview]'),submit=dialog.querySelector('[data-submit]');
   const close=dialog.querySelector('[data-close]');

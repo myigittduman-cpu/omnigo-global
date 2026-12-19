@@ -251,20 +251,21 @@ body :is([data-file-center],[data-orders],[data-shipments],[data-returns],[data-
 #app :is([data-file-center],[data-orders],[data-shipments],[data-returns],[data-inventory],[data-city-products],[data-reporting="shipmentInvoices"],[data-reporting="financeProfitability"]) table .table-copy-line {grid-template-columns:minmax(0,1fr)}
 body table > thead[data-portal-table-head] {
  position:relative;top:auto;z-index:3;transition:none;
+ background-color:var(--light-deep,var(--settings-deep,#1b2332));
 }
 body table > thead[data-portal-table-head-pinned] {
  transform:translateY(var(--portal-table-head-offset));
- background-color:var(--light-deep,var(--settings-deep,#1b2332));
 }
-body table > thead[data-portal-table-head] > tr > th {top:auto}
+body table > thead[data-portal-table-head] > tr > th {top:auto!important}
 @media screen {
  body table > thead[data-portal-table-head-native] {
   position:sticky!important;top:var(--portal-table-head-native-top,0px);transform:none;
  }
  @supports (animation-timeline:scroll(root block)) and (animation-range:10px 100px) {
+  [data-portal-table-scroll] {scroll-timeline-name:--portal-table-scroll;scroll-timeline-axis:block}
   body table > thead[data-portal-table-head-timeline] {
    animation:portal-table-head-follow linear both;
-   animation-timeline:scroll(root block);
+   animation-timeline:var(--portal-table-head-source,scroll(root block));
    animation-range:var(--portal-table-head-start) var(--portal-table-head-end);
   }
   @keyframes portal-table-head-follow {

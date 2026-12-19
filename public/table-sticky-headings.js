@@ -19,16 +19,18 @@ function clear(item){
  head.removeAttribute('data-portal-table-head-timeline');
  head.style.removeProperty('--portal-table-head-offset');
  head.style.removeProperty('--portal-table-head-native-top');
- for(const name of ['start','end','travel'])head.style.removeProperty('--portal-table-head-'+name);
+ for(const name of ['start','end','travel','source'])head.style.removeProperty('--portal-table-head-'+name);
 }
 
 export function observeTableHeadings(root){
  const doc=root.ownerDocument,view=doc?.defaultView;
  if(!view?.ResizeObserver||!view.IntersectionObserver||!view.MutationObserver)return ()=>{};
  let scheduled=0,dirty=true;
- const supportsTimeline=view.CSS?.supports('animation-timeline: scroll(root block)')&&
+ const supportsTimeline=view.CSS?.supports('animation-timeline: --portal-table-scroll')&&
+  view.CSS?.supports('scroll-timeline-name: --portal-table-scroll')&&
   view.CSS?.supports('animation-range: 10px 100px');
  const known=new Map(),visible=new Set();
+ const timelineSources=new Set(),layoutNodes=new Set();
  const schedule=()=>{if(!scheduled)scheduled=view.requestAnimationFrame(update);};
  const intersection=new view.IntersectionObserver(entries=>{
   for(const entry of entries){
@@ -41,12 +43,14 @@ export function observeTableHeadings(root){
  const resize=new view.ResizeObserver(()=>{dirty=true;schedule();});
  const containsHeading=node=>node.nodeType===1&&(node.matches('table,thead')||node.querySelector(headingSelector));
  const mutations=new view.MutationObserver(records=>{
-  if(!records.some(record=>[...record.addedNodes,...record.removedNodes].some(containsHeading)))return;
+  if(!records.some(record=>record.type==='attributes'||[...record.addedNodes,...record.removedNodes].some(containsHeading)))return;
   dirty=true;schedule();
  });
 
  function sync(){
   const next=new Set();
+  const nextSources=new Set();
+  const nextLayout=new Set();
   for(const head of root.querySelectorAll(headingSelector)){
    const table=head.parentElement;
    if(!head.rows.length||head.offsetWidth<=1||head.offsetHeight<=1)continue;
@@ -64,15 +68,33 @@ export function observeTableHeadings(root){
    }
    item.parents=clippingParents(head,doc,view);
    item.header=(table.closest('dialog')||table.closest('.workspace'))?.querySelector('.dialog-head,.workspace-navigation-header,.admin-navigation-header');
+   const containers=item.parents.filter(parent=>parent.overflow!=='clip');
+   const vertical=containers.find(({el,overflow})=>scrollable.test(overflow)&&el.scrollHeight>el.clientHeight+1);
+   item.scroller=vertical?.el;
+   item.useNative=!containers.length||vertical===containers[0];
+   if(item.header)nextLayout.add(item.header);
+   for(let element=table.parentElement;element&&element!==doc.body;element=element.parentElement){
+    nextLayout.add(element);
+    if(element===item.scroller)break;
+   }
+   if(supportsTimeline&&!item.useNative&&item.scroller)nextSources.add(item.scroller);
   }
   for(const [table,item] of known)if(!next.has(table)){
    intersection.unobserve(table);resize.unobserve(table);visible.delete(item);known.delete(table);
    clear(item);
   }
+  for(const source of timelineSources)if(!nextSources.has(source))source.removeAttribute('data-portal-table-scroll');
+  for(const source of nextSources)if(!timelineSources.has(source))source.setAttribute('data-portal-table-scroll','');
+  timelineSources.clear();
+  for(const source of nextSources)timelineSources.add(source);
+  for(const node of layoutNodes)if(!nextLayout.has(node))resize.unobserve(node);
+  for(const node of nextLayout)if(!layoutNodes.has(node))resize.observe(node);
+  layoutNodes.clear();
+  for(const node of nextLayout)layoutNodes.add(node);
  }
 
  function measure(item){
-  const {head,table,parents,header}=item;
+  const {head,table,parents,header,scroller,useNative}=item;
   const rect=head.getBoundingClientRect(),tableRect=table.getBoundingClientRect();
   const base=tableRect.top+item.headingOffset;
   let top=0,bottom=view.innerHeight;
@@ -81,57 +103,63 @@ export function observeTableHeadings(root){
    top=Math.max(top,y);
    bottom=Math.min(bottom,y+el.clientHeight);
   }
-  const scrollParents=parents.filter(parent=>parent.overflow!=='clip');
-  const container=scrollParents[0];
-  // Native sticky is tied to the nearest scroll container, including horizontal-only wrappers.
-  const native=!container||(scrollParents.length===1&&scrollable.test(container.overflow)&&container.el.scrollHeight>container.el.clientHeight+1);
-  const origin=container?container.el.getBoundingClientRect().top+container.el.clientTop:0;
-  const fixedHeader=header&&['fixed','sticky'].includes(view.getComputedStyle(header).position);
-  if(fixedHeader){
+  const origin=scroller?scroller.getBoundingClientRect().top+scroller.clientTop:0;
+  let inset=0;
+  const headerStyle=header&&view.getComputedStyle(header);
+  if(headerStyle){
    const edge=header.getBoundingClientRect();
-   if(edge.top<=top+1&&edge.bottom>top)top=edge.bottom;
+   if(headerStyle.position==='sticky'&&(!scroller||scroller.contains(header))&&headerStyle.top!=='auto'){
+    inset=Math.max(0,(parseFloat(headerStyle.top)||0)+edge.height);
+   }else if(headerStyle.position==='fixed'&&edge.top<=origin+1&&edge.bottom>origin){
+    inset=edge.bottom-origin;
+   }
   }
+  top=Math.max(top,origin+inset);
   const shift=rect.height&&top<bottom?Math.max(0,Math.min(top,tableRect.bottom-rect.height)-base):0;
-  // A horizontal wrapper must remain scrollable. Let the browser track the page's
-  // vertical scroll directly so the heading stays in phase with the table.
-  const timeline=supportsTimeline&&!native&&!fixedHeader&&
-   scrollParents.every(({el})=>el.scrollHeight<=el.clientHeight+1);
-  const start=timeline?base+view.scrollY:0;
-  const travel=timeline?Math.max(0,tableRect.bottom-rect.height-base):0;
-  return {shift:shift>.5?shift:0,native,timeline:Boolean(timeline&&travel>0),start,travel,top:Math.max(0,top-origin)};
+  // A horizontal wrapper still clips the table, but the heading follows the
+  // outer vertical scroll source directly, including the desktop app's viewport.
+  const travel=Math.max(0,tableRect.bottom-rect.height-base);
+  const timeline=supportsTimeline&&!useNative&&travel>0;
+  const start=timeline?base-origin+(scroller?scroller.scrollTop:view.scrollY)-inset:0;
+  return {shift:!useNative&&!timeline&&shift>.5?shift:0,native:useNative,timeline,start,travel,
+   top:inset,source:scroller?'--portal-table-scroll':'scroll(root block)'};
  }
 
  function update(){
   scheduled=0;
+  const layoutChanged=dirty;
   if(dirty){dirty=false;sync();}
-  const positions=[...visible].map(item=>[item,measure(item)]);
-  for(const [item,{shift,native,timeline,start,travel,top}] of positions){
-   if(item.native===native&&item.timeline===timeline&&item.shift===shift&&item.top===top&&item.start===start&&item.travel===travel)continue;
+  const positions=[...visible].filter(item=>layoutChanged||!item.native&&!item.timeline).map(item=>[item,measure(item)]);
+  for(const [item,{shift,native,timeline,start,travel,top,source}] of positions){
+   if(item.native===native&&item.timeline===timeline&&item.shift===shift&&item.top===top&&item.start===start&&item.travel===travel&&item.source===source)continue;
    if(item.native!==native)item.head.toggleAttribute('data-portal-table-head-native',native);
    if(item.timeline!==timeline)item.head.toggleAttribute('data-portal-table-head-timeline',timeline);
    if(Boolean(item.shift)!==Boolean(shift))item.head.toggleAttribute('data-portal-table-head-pinned',shift>0);
-   if(timeline&&(!item.timeline||item.start!==start||item.travel!==travel)){
+   if(timeline&&(!item.timeline||item.start!==start||item.travel!==travel||item.source!==source)){
     item.head.style.setProperty('--portal-table-head-start',start+'px');
     item.head.style.setProperty('--portal-table-head-end',start+travel+'px');
     item.head.style.setProperty('--portal-table-head-travel',travel+'px');
+    item.head.style.setProperty('--portal-table-head-source',source);
    }
    if(native&&(item.top!==top||!item.native))item.head.style.setProperty('--portal-table-head-native-top',top+'px');
    if(!native&&item.native)item.head.style.removeProperty('--portal-table-head-native-top');
-   if(!native&&!timeline&&shift>0)item.head.style.setProperty('--portal-table-head-offset',shift+'px');
-   else if(!item.native&&item.shift>0)item.head.style.removeProperty('--portal-table-head-offset');
-   Object.assign(item,{shift,native,timeline,start,travel,top});
+   if(shift>0)item.head.style.setProperty('--portal-table-head-offset',shift+'px');
+   else if(item.shift>0)item.head.style.removeProperty('--portal-table-head-offset');
+   Object.assign(item,{shift,native,timeline,start,travel,top,source});
   }
  }
- mutations.observe(root,{childList:true,subtree:true});
- view.addEventListener('scroll',schedule,{capture:true,passive:true});
+ mutations.observe(root,{childList:true,subtree:true,attributes:true,attributeFilter:['open','hidden']});
+ const onScroll=()=>{if([...visible].some(item=>!item.native&&!item.timeline))schedule();};
+ view.addEventListener('scroll',onScroll,{capture:true,passive:true});
  const onResize=()=>{dirty=true;schedule();};
  view.addEventListener('resize',onResize,{passive:true});
  schedule();
  return ()=>{
   view.cancelAnimationFrame(scheduled);
-  view.removeEventListener('scroll',schedule,true);
+  view.removeEventListener('scroll',onScroll,true);
   view.removeEventListener('resize',onResize);
   mutations.disconnect();resize.disconnect();intersection.disconnect();
   for(const item of known.values())clear(item);
+  for(const source of timelineSources)source.removeAttribute('data-portal-table-scroll');
  };
 }

@@ -287,14 +287,7 @@ html .workspace .finance-report.reporting .finance-metrics > article > strong {
 @media screen and (max-width:760px), screen and (max-width:1100px) and (pointer:coarse){
  body #app [data-reporting="financeProfitability"] .finance-table-scroll{isolation:isolate}
  body #app [data-reporting="financeProfitability"] .finance-table-scroll table{border-collapse:separate;border-spacing:0}
- body #app [data-reporting="financeProfitability"] .finance-table-scroll thead[data-portal-table-head-pinned]{z-index:5}
- body #app [data-reporting="financeProfitability"] thead[data-portal-table-head-pinned]:not([data-portal-table-head-native]){
-  background:none;transform:none
- }
- body #app [data-reporting="financeProfitability"] thead[data-portal-table-head-pinned]:not([data-portal-table-head-native]) th{
-  position:relative;z-index:5;transform:translateY(var(--portal-table-head-offset))
- }
- body #app [data-reporting="financeProfitability"] .finance-table-scroll thead[data-portal-table-head-pinned] .portal-table-head-label{transform:none}
+ body #app [data-reporting="financeProfitability"] .finance-table-scroll thead[data-portal-table-head]{z-index:5}
  body #app [data-reporting="financeProfitability"] .profitability-products{white-space:normal;overflow-wrap:anywhere}
  body #app [data-reporting="financeProfitability"] .finance-report-pager{margin-block-end:52px}
  body #app [data-reporting="financeProfitability"] .finance-page-buttons{justify-content:flex-start}
