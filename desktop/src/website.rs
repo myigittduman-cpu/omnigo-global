@@ -35,10 +35,16 @@ pub fn open_workspace_login(address: &str) -> Result<(), String> {
 fn workspace_login_url(address: &str) -> Option<tauri::Url> {
     let url = tauri::Url::parse(address).ok()?;
     if url.scheme() != "https" || url.port().is_some() || !url.username().is_empty()
-        || url.password().is_some() || url.query().is_some() || url.fragment().is_some() {
+        || url.password().is_some() || url.fragment().is_some() {
         return None;
     }
     let host = url.host_str()?;
+    if host == "accounts.google.com" && url.path() == "/o/oauth2/v2/auth" {
+        return gmail_authorization_url(&url).then_some(url);
+    }
+    if url.query().is_some() {
+        return None;
+    }
     let approved = match (host, url.path()) {
         ("www1.mailmatik.com", "/Mondo/lang/sys/login.aspx")
         | ("merchant.hepsiburada.com", "/")
@@ -57,6 +63,27 @@ fn workspace_login_url(address: &str) -> Option<tauri::Url> {
         _ => false,
     };
     approved.then_some(url)
+}
+
+fn gmail_authorization_url(url: &tauri::Url) -> bool {
+    let fields: std::collections::BTreeMap<_, _> = url.query_pairs().collect();
+    let field = |name: &str| fields.get(name).map(|value| value.as_ref());
+    let base64url = |value: &str| {
+        value.len() == 43 && value.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
+    };
+    fields.len() == 10 && url.query_pairs().count() == 10
+        && field("client_id").is_some_and(|id| id.len() <= 207 && id.ends_with(".apps.googleusercontent.com"))
+        && matches!(field("redirect_uri"), Some("https://yonetim.omnigoglobal.com/api/gmail/callback"))
+        && field("response_type") == Some("code")
+        && field("scope") == Some("https://www.googleapis.com/auth/gmail.modify")
+        && field("state").is_some_and(base64url)
+        && field("code_challenge").is_some_and(base64url)
+        && field("code_challenge_method") == Some("S256")
+        && field("access_type") == Some("offline")
+        && field("prompt") == Some("consent select_account")
+        && field("login_hint").is_some_and(|email| {
+            email.len() <= 254 && email.contains('@') && !email.chars().any(char::is_control)
+        })
 }
 
 fn seller_host_label(label: &str) -> bool {

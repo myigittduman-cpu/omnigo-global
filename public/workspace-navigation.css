@@ -556,3 +556,35 @@ html[data-reduced-motion=true] body #workspace-directory :is(.workspace-director
  .portal-chat>.account>div,.portal-chat>.account small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
  .portal-chat>.account small{font-size:10px}
 }
+
+.workspace-store-selector:has(>.workspace-gmail-button):not([hidden]){
+ display:grid;
+ grid-template-columns:auto minmax(0,1fr);
+ align-items:stretch;
+ gap:6px;
+}
+.workspace-gmail-button{
+ display:grid;
+ place-items:center;
+ inline-size:40px;
+ padding:0;
+ color:var(--gold,#dcc398);
+ border:1px solid var(--control-border,#c5ad7360);
+ border-radius:7px;
+ background:var(--control-surface,#1a2432);
+ cursor:pointer;
+}
+.workspace-gmail-button svg{
+ display:block;
+ width:19px;
+ height:19px;
+ fill:none;
+ stroke:currentColor;
+ stroke-width:1.6;
+ stroke-linecap:round;
+ stroke-linejoin:round;
+}
+.workspace-gmail-button:hover,.workspace-gmail-button:focus-visible{background:var(--control-hover,#2a3444)}
+
+.workspace-gmail-fallback{flex:none;min-block-size:40px;align-self:center}
+.workspace-gmail-fallback[hidden]{display:none}

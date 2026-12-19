@@ -85,6 +85,7 @@ final class Application
         (new WebsiteRoutes($this->db,$this->security))->publicHandle($path,$method);
         if($maintenance===null)(new WebsiteSessionRoutes($this->db,$this->security,$this->config))->handle($path,$method);
         elseif(str_starts_with($path,'/api/website-session/'))PortalMaintenance::reject($maintenance);
+        if($maintenance===null)(new GmailWorkspaceRoutes($this->db,$this->security,$this->config))->callback($path,$method);
         $user = $this->security->user();
         if ($maintenance !== null && !PortalMaintenance::allows($user) && $path!=='/api/logout') PortalMaintenance::reject($maintenance);
         if ($method!=='GET') $this->security->csrf($user);
@@ -94,6 +95,7 @@ final class Application
         }
         WebsiteAccountScope::enforce($user,$path);
         CustomerPermissionRoutes::enforce($this->db,$this->security,$user,$path,$method);
+        (new GmailWorkspaceRoutes($this->db,$this->security,$this->config))->handle($path,$method,$user);
         (new MarketplaceGateRoutes($this->db,$this->security))->handle($path,$method,$user);
         if(MarketplaceGate::protects($path,$method)){
             Security::admin($user);$lockedCompany=MarketplaceGate::globalScope($path)?0:$this->security->company($user,$path==='/api/users'?(Http::body()['companyId']??null):($_GET['company']??null));

@@ -1,0 +1,94 @@
+<?php
+declare(strict_types=1);
+namespace Omnigo;
+
+final class GmailWorkspaceRoutes
+{
+    public function __construct(private Database $db,private Security $security,private array $config){}
+
+    private function connector():GmailWorkspace
+    {
+        $settings=[];
+        if(empty($this->config['store_review'])){
+            $settings=$this->config['gmail']??[];
+            $file=dirname(__DIR__).'/storage/gmail.config.php';
+            if(is_file($file)){
+                $private=require $file;
+                if(is_array($private))$settings=array_replace($settings,$private);
+            }
+        }
+        return new GmailWorkspace($this->db,$settings,$this->config['origin'],
+            new DeliveryCipher(dirname(__DIR__).'/storage/backup.key'));
+    }
+
+    public function callback(string $path,string $method):void
+    {
+        if($path!=='/api/gmail/callback'||$method!=='GET')return;
+        $connector=$this->connector();
+        if(!empty($this->config['store_review']))Http::fail(404,'Gmail bağlantısı bu ortamda etkin değil.');
+        $state=$_GET['state']??null;$code=$_GET['code']??null;
+        if(!is_string($state)||!is_string($code))Http::fail(400,'Google bağlantısı tamamlanmadı.');
+        $connector->accept($state,$code,$this->security);
+        header('Content-Type: text/html; charset=utf-8');
+        echo '<!doctype html><html lang="tr"><meta charset="utf-8"><title>Gmail bağlandı</title><p>Gmail hesabınız bağlandı. Bu sekmeyi kapatıp Omnigo’da Gelen kutusunu yenileyin.</p></html>';
+        exit;
+    }
+
+    public function handle(string $path,string $method,array $user):void
+    {
+        if(!str_starts_with($path,'/api/gmail/'))return;
+        if(!empty($this->config['store_review'])||!empty($user['websiteOnly']))Http::fail(404,'E-posta bu hesapta kullanılmıyor.');
+        $connector=$this->connector();
+        if(preg_match('~^/api/gmail/assignments/([1-9][0-9]*)$~D',$path,$match)){
+            Security::admin($user);
+            $target=$this->db->one("SELECT * FROM users WHERE id=? AND role IN ('admin','client')",[(int)$match[1]]);
+            if(!$target||!$this->security->active((int)$target['id'])||WebsiteAccountScope::matches($this->db,$target))
+                Http::fail(404,'Portal kullanıcısı bulunamadı.');
+            $company=(int)$target['company_id'];
+            $owner=(int)$target['id'];
+            if($method==='GET')Http::json($connector->assignment($company,$owner));
+            if($method==='PUT')Http::json($connector->assign($company,$owner,Http::body(8192,true)));
+            Http::fail(404,'E-posta ayarı bulunamadı.');
+        }
+        $admin=$user['role']==='admin';
+        if(!$admin&&$user['role']!=='client')Http::fail(403,'E-posta erişiminiz bulunmuyor.');
+        $actor=(int)$user['id'];
+        $selection=self::field($_GET,'mailbox',$admin?'shared':'personal');
+        if($selection==='shared'&&!$admin)Http::fail(403,'Ortak posta kutusu için Omnigo yönetici yetkisi gerekiyor.');
+        if(!in_array($selection,['shared','personal'],true))Http::fail(400,'Posta kutusu seçimi geçersiz.');
+        $company=$selection==='shared'?0:(int)$user['company_id'];
+        $owner=$selection==='shared'?0:$actor;
+        if($path==='/api/gmail/status'&&$method==='GET'){
+            $result=$connector->status($company,$owner);
+            if($admin)$result['personalAvailable']=$connector->status((int)$user['company_id'],$actor)['available'];
+            Http::json($result);
+        }
+        if($path==='/api/gmail/authorize'&&$method==='POST'){
+            $this->security->consumeAttempt(hash('sha256','gmail-authorization:'.$actor));
+            Http::json(['url'=>$connector->authorize($company,$owner,$user)]);
+        }
+        if($path==='/api/gmail/disconnect'&&$method==='POST'){
+            if($selection==='shared')Http::fail(403,'Ortak posta kutusunu Google hesap ayarlarından yönetebilirsiniz.');
+            $connector->disconnect($company,$owner);Http::json(['disconnected'=>true]);
+        }
+        $options=['/api/gmail/list'=>'GET','/api/gmail/thread'=>'GET','/api/gmail/send'=>'POST','/api/gmail/update'=>'POST'];
+        if(($options[$path]??null)!==$method)Http::fail(404,'Gmail işlemi bulunamadı.');
+        $mail=new GmailMessages($connector->gmail($company,$owner));
+        if($path==='/api/gmail/list')Http::json($mail->list(self::field($_GET,'folder','inbox'),self::field($_GET,'q'),self::field($_GET,'page')));
+        if($path==='/api/gmail/thread')Http::json($mail->thread(self::field($_GET,'id')));
+        $body=Http::body(131072,true);
+        if($path==='/api/gmail/send'){
+            $email=$connector->status($company,$owner)['email'];
+            if(!is_string($email))Http::fail(409,'Gmail hesabı bağlantısını yenileyin.');
+            Http::json($mail->send($body,$email));
+        }
+        Http::json($mail->update(self::field($body,'id'),self::field($body,'action')));
+    }
+
+    private static function field(array $data,string $name,string $default=''):string
+    {
+        $value=$data[$name]??$default;
+        if(!is_string($value))Http::fail(400,'Gmail isteği geçersiz.');
+        return $value;
+    }
+}

@@ -20,6 +20,13 @@ return [
         // smtps (465) or tls (587)
         'secure' => 'smtps',
     ],
+    'gmail' => [
+        'enabled' => false,
+        'client_id' => '',
+        'client_secret' => '',
+        'allowed_email' => '',
+        'callback_origin' => 'https://yonetim.omnigoglobal.com',
+    ],
     // SHA-256 of a cryptographically random one-time setup code, entered by owner.
     'setup_token_hash' => '',
     // Test only. The CLI worker writes private snapshots, never products or marketplace stock.

@@ -1,9 +1,10 @@
 import {workspaceCompany} from './workspace-company.js';
 import {mobileMenuQuery} from './workspace-mobile-menu.js';
+import {gmailButton,gmailVisible,openGmail} from './gmail-workspace.js';
 
 export function workspaceStoreSelectorMarkup(state){
  const company=state.companies?.find(item=>Number(item.id)===Number(state.company));
- return state.user?.role==='admin'&&company?workspaceCompany(company,{companies:state.companies,canSwitch:true,selectLabel:'Mağaza değiştir',storeIcon:true}):'';
+ return state.user?.role==='admin'&&company?(gmailVisible(state)?gmailButton:'')+workspaceCompany(company,{companies:state.companies,canSwitch:true,selectLabel:'Mağaza değiştir',storeIcon:true}):'';
 }
 
 export function storeSelectorPlacement({width,height,occupied=[],diagonal=null}){
@@ -36,16 +37,28 @@ export function captionStoreSelectorPlacement({width,height,brandRight,controlsL
 
 export function mountWorkspaceStoreSelector(app,state,{signal}={}){
  const workspace=app.querySelector('.workspace'),holder=workspace?.querySelector('.workspace-directory-slot');
- if(!holder||state.user?.role!=='admin')return;
+ if(!holder)return;
+ const notification=workspace.querySelector('.top-actions .notification-center>.notification-bell');
+ const fallback=gmailVisible(state)&&notification?document.createElement('template'):null;
+ if(fallback){
+  fallback.innerHTML=gmailButton;
+  const button=fallback.content.firstElementChild;
+  button.classList.add('workspace-gmail-fallback');
+  button.addEventListener('click',()=>void openGmail(state),{signal});
+  notification.parentElement.before(button);
+  signal?.addEventListener('abort',()=>button.remove(),{once:true});
+ }
+ const fallbackButton=fallback?notification.parentElement.previousElementSibling:null;
  const markup=workspaceStoreSelectorMarkup(state);if(!markup)return;
  let card=holder.querySelector('.workspace-store-selector');
  if(!card){card=document.createElement('div');card.className='workspace-store-selector customer-selector customer-selector--compact';}
  if(card.innerHTML!==markup)card.innerHTML=markup;
  card.hidden=true;card.inert=true;
  const mobile=matchMedia(mobileMenuQuery);let stopped=false,caption=null,chat=null;
- const notification=workspace.querySelector('.top-actions .notification-center>.notification-bell');
+ const showFallback=visible=>{if(fallbackButton)fallbackButton.hidden=!visible;};
  // Existing desktop shells start dragging on any non-button mousedown.
  card.addEventListener('mousedown',event=>event.stopPropagation(),{signal});
+ card.querySelector('[data-open-gmail]')?.addEventListener('click',()=>void openGmail(state),{signal});
  const place=()=>{
   if(stopped)return;
   if(!holder.isConnected){stop();return;}
@@ -58,7 +71,7 @@ export function mountWorkspaceStoreSelector(app,state,{signal}={}){
    const position=brand?captionStoreSelectorPlacement({width:bounds.width,height:bounds.height,brandRight:brand.right-bounds.left,controlsLeft:Math.min(bounds.right,...edges.map(box=>box.left))-bounds.left}):null;
    if(position){
     if(card.parentElement!==bar)bar.append(card);
-    card.dataset.placement='caption';card.hidden=false;card.inert=false;workspace.setAttribute('data-store-selector-docked','');
+    card.dataset.placement='caption';card.hidden=false;card.inert=false;showFallback(false);workspace.setAttribute('data-store-selector-docked','');
     Object.assign(card.style,{left:position.left+'px',top:position.top+'px',width:position.width+'px'});return;
    }
   }
@@ -66,9 +79,9 @@ export function mountWorkspaceStoreSelector(app,state,{signal}={}){
    const {width,height}=notification.getBoundingClientRect();
    if(width&&height){
     if(card.nextElementSibling!==notification)notification.before(card);
-    card.dataset.placement='web';card.hidden=false;card.inert=false;
+    card.dataset.placement='web';card.hidden=false;card.inert=false;showFallback(false);
     workspace.setAttribute('data-store-selector-docked','');
-    Object.assign(card.style,{left:'',top:'',width:width+'px',height:height+'px'});
+    Object.assign(card.style,{left:'',top:'',width:(card.querySelector('[data-open-gmail]')?2*width+6:width)+'px',height:height+'px'});
     card.style.setProperty('--store-control-radius',getComputedStyle(notification).borderRadius);
     return;
    }
@@ -83,7 +96,7 @@ export function mountWorkspaceStoreSelector(app,state,{signal}={}){
   }).filter(box=>box.width&&box.height);
   const diagonal=header.hasAttribute('data-menu-diagonal')?Object.fromEntries([['topX','--menu-edge-top-x'],['topY','--menu-edge-top-y'],['bottomX','--menu-edge-bottom-x'],['bottomY','--menu-edge-bottom-y']].map(([key,name])=>[key,parseFloat(style.getPropertyValue(name))])):null;
   const position=mobile.matches||innerWidth<1100?null:storeSelectorPlacement({width:bounds.width,height:bounds.height,occupied,diagonal});
-  card.hidden=!position;card.inert=!position;workspace.toggleAttribute('data-store-selector-docked',Boolean(position));
+  card.hidden=!position;card.inert=!position;showFallback(!position);workspace.toggleAttribute('data-store-selector-docked',Boolean(position));
   if(position)Object.assign(card.style,{left:position.left+'px',top:position.top+'px',width:position.width+'px'});
  };
  const captionChanges=new MutationObserver(place),chatChanges=new MutationObserver(place);

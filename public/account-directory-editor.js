@@ -5,7 +5,7 @@ import {accountDirectoryForm,accountDirectoryPortrait,bindAccountDirectoryScope}
 import {createSettingsDraftGuard} from './settings-drafts.js';
 export function openAccountDirectoryEditor(user,companies,{current,onSaved,onDone,host,drafts=createSettingsDraftGuard()}){
  if(!current())return;
- const content=accountDirectoryForm(user,companies)+(user?accountDirectoryPortrait(user)+html`<div class="account-directory-danger"><button class="btn" type="button" data-directory-sessions>Oturumları kapat</button><button class="btn" type="button" data-directory-delete>Kullanıcıyı sil</button><p class="form-help">Rol, mağaza, giriş bilgisi veya şifre değişirse açık oturumlar kapanır. Hesap silme geçmiş satış, stok ve sevkiyat kayıtlarını silmez.</p><p class="form-error" data-directory-action-error role="alert"></p></div>`:'');
+ const content=accountDirectoryForm(user,companies)+(user?accountDirectoryPortrait(user)+'<section data-account-mail></section>'+html`<div class="account-directory-danger"><button class="btn" type="button" data-directory-sessions>Oturumları kapat</button><button class="btn" type="button" data-directory-delete>Kullanıcıyı sil</button><p class="form-help">Rol, mağaza, giriş bilgisi veya şifre değişirse açık oturumlar kapanır. Hesap silme geçmiş satış, stok ve sevkiyat kayıtlarını silmez.</p><p class="form-error" data-directory-action-error role="alert"></p></div>`:'');
  const panel=host||openDialog(t(user?'Kullanıcıyı düzenle':'Yeni kullanıcı'),content,{className:'account-directory-editor',draftGuard:drafts});
  if(host)host.innerHTML=content;
  const form=panel.querySelector('[data-directory-form]'),valid=()=>form.isConnected&&current()&&(host||panel.open);let saving=false;
@@ -24,6 +24,7 @@ export function openAccountDirectoryEditor(user,companies,{current,onSaved,onDon
   reset.onclick=()=>action(()=>api('/management/users/'+user.id+'/reset?company='+Number(user.companyId),'POST',{}),result=>toast(result.message));
  }
  bindAccountDirectoryScope(form);
+ if(user&&Number(user.active))void bindAccountMail(panel.querySelector('[data-account-mail]'),user.id,valid,drafts);
  const done=async result=>{if(!valid())return;form.elements.password.value='';panel.querySelectorAll('input[type=file]').forEach(input=>input.value='');await onSaved(result?.user);if(!valid())return;if(onDone)await onDone();else if(!host){panel.dispatchEvent(new Event('omnigo-management-saved'));panel.close();}toast(t('Kullanıcı bilgileri güncellendi.'));};
  drafts.track(form,{label:t('Kullanıcı bilgileri'),manageButton:Boolean(user),save:async values=>{
   if(!valid())return false;
@@ -44,4 +45,50 @@ export function openAccountDirectoryEditor(user,companies,{current,onSaved,onDon
  panel.querySelector('[data-directory-delete]')?.addEventListener('click',()=>action(()=>api('/admin/users/'+user.id,'DELETE',{revision:user.revision})));
  panel.querySelector('[data-directory-sessions]')?.addEventListener('click',()=>action(()=>api('/admin/users/'+user.id+'/sessions','POST',{revision:user.revision})));
  return panel;
+}
+
+async function bindAccountMail(section,userId,valid,drafts){
+ const endpoint='/gmail/assignments/'+Number(userId);
+ section.innerHTML=html`<h3>Posta kutusu</h3><p class="form-help" role="status">Posta ayarları yükleniyor…</p>`;
+ try{
+  const result=await api(endpoint);
+  if(!valid())return;
+  section.innerHTML=html`<h3>Posta kutusu</h3>
+   <form class="form-grid account-directory-form" data-account-mail-form autocomplete="off">
+    <label>Gmail adresi<input name="email" type="email" inputmode="email" maxlength="254" autocomplete="off"></label>
+    <details data-account-mail-oauth><summary>Google OAuth istemcisi</summary>
+     <div class="form-grid">
+      <label>İstemci kimliği<input name="clientId" maxlength="220" autocomplete="off" spellcheck="false"></label>
+      <label>İstemci anahtarı<input name="clientSecret" type="password" maxlength="256" autocomplete="new-password"></label>
+     </div>
+     <p class="form-help">Google dönüş adresi <code>https://yonetim.omnigoglobal.com/api/gmail/callback</code></p>
+    </details>
+    <p class="form-help" role="status"></p>
+    <button type="submit" class="btn">Posta ayarlarını kaydet</button>
+   </form>`;
+  const form=section.querySelector('[data-account-mail-form]'),fields=form.elements;
+  const status=form.querySelector('[role=status]');
+  const show=data=>{
+   fields.email.value=data.email||'';
+   fields.clientId.value=data.clientId||'';
+   fields.clientSecret.value='';
+   fields.clientSecret.placeholder=data.hasSecret?t('Anahtar kayıtlı'):'';
+   status.textContent=data.connected?t('Gmail bağlı.'):data.email
+    ?t('Kullanıcı E-posta ekranından Google yetkisi verebilir.')
+    :t('Adres kaydedildiğinde kullanıcı kendi posta kutusunu bağlayabilir.');
+   if(data.clientId)form.querySelector('[data-account-mail-oauth]').open=true;
+  };
+  show(result);
+  drafts.track(form,{label:t('Posta kutusu'),save:async values=>{
+   if(!valid())return false;
+   try{
+    const updated=await api(endpoint,'PUT',values);
+    if(valid())show(updated);
+    return true;
+   }catch(error){
+    if(valid())status.textContent=error.message;
+    return false;
+   }
+  }});
+ }catch(error){if(valid())section.querySelector('[role=status]').textContent=error.message;}
 }
