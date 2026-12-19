@@ -170,31 +170,53 @@ final class DirectListingPublication
         $sku=StockGatewayReceipt::code($card['sku']);
         $barcode=$card['barcode'];
         if(!is_string($barcode)||!InventoryCatalog::validGtin($barcode))throw new \DomainException('Stok kartında geçerli barkod gerekiyor.');
-        $image=trim((string)($input['image']??''));
-        if(!filter_var($image,FILTER_VALIDATE_URL)||parse_url($image,PHP_URL_SCHEME)!=='https'||parse_url($image,PHP_URL_USER)!==null||strlen($image)>2048)
-            throw new \DomainException('Herkese açık ürün görselinin HTTPS adresini girin.');
+        $images=$input['images'];
+        if(!$images)throw new \DomainException('En az bir ürün görseli seçin.');
+        foreach($images as $image){
+            if(!filter_var($image,FILTER_VALIDATE_URL)||!InventoryImageCandidates::valid($image))
+                throw new \DomainException('Her ürün görseli için herkese açık bir HTTPS adresi girin.');
+        }
         $title=trim($draft['title']);$description=trim($draft['description']);$price=$draft['priceCents'];$quantity=$draft['quantity'];
         if($title===''||!is_int($price)||$price<=0||!is_int($quantity))throw new \DomainException('İlan başlığı, satış fiyatı ve stok adedi gerekiyor.');
         $fields=$this->fields($category);
         $form=$input['fields']??[];
         if(!is_array($form)||count($form)>400)throw new \InvalidArgumentException('Kategori alanlarını kontrol edin.');
         $missing=[];$attributes=[];$payload=[];$valuesByList=[];
+        $imageFields=[];
         if($this->provider==='amazontr'){
             $locale=['marketplace_id'=>self::MARKET,'language_tag'=>'tr_TR'];
             $auto=['item_name'=>[['value'=>$title,...$locale]],'product_description'=>[['value'=>$description,...$locale]],
                 'externally_assigned_product_identifier'=>[['type'=>match(strlen($barcode)){8=>'ean',12=>'upc',13=>'ean',default=>'gtin'},'value'=>$barcode,'marketplace_id'=>self::MARKET]],
-                'main_product_image_locator'=>[['media_location'=>$image,'marketplace_id'=>self::MARKET]],
                 'fulfillment_availability'=>[['fulfillment_channel_code'=>'DEFAULT','quantity'=>$quantity]],
                 'purchasable_offer'=>[['marketplace_id'=>self::MARKET,'currency'=>'TRY','audience'=>'ALL','our_price'=>[['schedule'=>[['value_with_tax'=>$price/100]]]]]]];
+            $secondary=array_filter(array_column($fields,'id'),static fn($id)=>preg_match('/^other_product_image_locator_[1-8]$/D',$id));
+            natsort($secondary);
+            $slots=['main_product_image_locator',...array_values($secondary)];
+            if(count($images)>count($slots)||(count($images)>1&&!in_array($slots[0],array_column($fields,'id'),true)))
+                throw new \DomainException('Amazon ürün tipi seçilen görsel sayısını desteklemiyor.');
+            foreach($images as $index=>$image){
+                $id=$slots[$index];
+                $imageFields[$id]=true;
+                $auto[$id]=[['media_location'=>$image,'marketplace_id'=>self::MARKET]];
+            }
             if(!empty($card['brand']))$auto['brand']=[['value'=>$card['brand'],...$locale]];
             if($description==='')unset($auto['product_description']);
+        }elseif(self::mirakl($this->provider)&&count($images)>1){
+            $main=array_column(array_filter($fields,static fn($field)=>$field['role']==='MAIN_IMAGE'),'id');
+            $secondary=array_column(array_filter($fields,static fn($field)=>
+                $field['role']!=='MAIN_IMAGE'&&($field['role']==='ADDITIONAL_IMAGE'||strtoupper($field['type'])==='IMAGE')),'id');
+            natsort($secondary);
+            $slots=[...$main,...array_values($secondary)];
+            if(count($main)!==1||count($images)>count($slots))
+                throw new \DomainException('Pazaryerinin kategori şemasında seçilen görseller için yeterli görsel alanı yok.');
+            foreach($images as $index=>$image)$imageFields[$slots[$index]]=$image;
         }
         foreach($fields as $field){
             $id=$field['id'];$raw=$form[$id]??'';
             if(!is_string($raw)||strlen($raw)>16000)throw new \InvalidArgumentException('Kategori alanı geçersiz.');
             if($this->provider==='amazontr'){
                 $value=$auto[$id]??null;
-                if(trim($raw)!=='')$value=self::amazonAttribute($field,$raw);
+                if(trim($raw)!==''&&(count($images)===1||!isset($imageFields[$id])))$value=self::amazonAttribute($field,$raw);
                 if($value!==null)$attributes[$id]=$value;
                 elseif($field['required'])$missing[]=$field['label'];
                 continue;
@@ -206,9 +228,9 @@ final class DirectListingPublication
                 elseif($field['required'])$missing[]=$field['label'];
                 continue;
             }
-            $raw=match($field['role']){
+            $raw=$imageFields[$id]??match($field['role']){
                 'CATEGORY'=>$category,'SHOP_SKU'=>$sku,'TITLE'=>$title,'DESCRIPTION'=>$description,
-                'UNIQUE_IDENTIFIER'=>$barcode,'MAIN_IMAGE'=>$image,default=>trim($raw),
+                'UNIQUE_IDENTIFIER'=>$barcode,'MAIN_IMAGE'=>$images[0],default=>trim($raw),
             };
             if($raw===''&&$field['required'])$missing[]=$field['label'];
             $list=$field['valuesList'];
@@ -226,7 +248,7 @@ final class DirectListingPublication
                 throw new \DomainException('Çiçeksepeti için ürün açıklaması ve teslimat seçenekleri gerekiyor.');
             $payload=['products'=>[['productName'=>$title,'mainProductCode'=>$sku,'stockCode'=>$sku,'categoryId'=>(int)$category,
                 'description'=>$description,'deliveryMessageType'=>$message,'deliveryType'=>$delivery,'stockQuantity'=>$quantity,
-                'salesPrice'=>$price/100,'listPrice'=>$price/100,'barcode'=>$barcode,'images'=>[$image],'attributes'=>$attributes]]];
+                'salesPrice'=>$price/100,'listPrice'=>$price/100,'barcode'=>$barcode,'images'=>$images,'attributes'=>$attributes]]];
         }else{
             $condition=$input['condition'];$logistic=$input['logisticClass'];$lead=$input['leadTime'];
             if(strlen($barcode)!==13||!preg_match('/^[a-zA-Z0-9_-]{1,30}$/D',$condition)
@@ -236,7 +258,7 @@ final class DirectListingPublication
                 'state_code'=>$condition,'logistic_class'=>$logistic,'leadtime_to_ship'=>$lead,'quantity'=>$quantity,
                 'price'=>$price/100,'update_delete'=>'update']];
         }
-        return ['sku'=>$sku,'barcode'=>$barcode,'data'=>$payload];
+        return ['sku'=>$sku,'barcode'=>$barcode,'imageCount'=>count($images),'data'=>$payload];
     }
 
     private static function amazonAttribute(array $field,string $raw):array
@@ -268,8 +290,10 @@ final class DirectListingPublication
         if(!is_array($input)||!is_array($input['fields']??[])||count($input['fields']??[])>400)
             throw new \InvalidArgumentException('Kategori alanlarını kontrol edin.');
         $result=[];
-        foreach(['image'=>2048,'condition'=>30,'logisticClass'=>50] as $key=>$limit)
+        foreach(['condition'=>30,'logisticClass'=>50] as $key=>$limit)
             $result[$key]=InventoryProductConfiguration::text($input[$key]??'',$limit);
+        $result['images']=self::draftImages($input);
+        $result['image']=$result['images'][0]??'';
         foreach(['deliveryType','deliveryMessageType','leadTime'] as $key){
             $value=$input[$key]??null;
             if($value!==null&&(!is_int($value)||$value<0||$value>30))
@@ -282,6 +306,18 @@ final class DirectListingPublication
             $result['fields'][(string)$key]=InventoryProductConfiguration::text($value,16000);
         }
         return $result;
+    }
+
+    public static function draftImages(array $input):array
+    {
+        if(!array_key_exists('images',$input)){
+            $image=InventoryProductConfiguration::text($input['image']??'',2048);
+            return $image===''?[]:[$image];
+        }
+        $images=InventoryProductConfiguration::submissionFields(['images'=>$input['images']])['images'];
+        if(in_array('',$images,true)||count(array_unique($images))!==count($images))
+            throw new \InvalidArgumentException('Her ürün görselini yalnızca bir kez seçin.');
+        return $images;
     }
 
     public function preview(array $payload):array

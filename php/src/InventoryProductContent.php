@@ -129,7 +129,13 @@ final class InventoryProductContent
             $draft['sellerFields']=$previous['sellerFields'];
         }
         if(in_array($provider,DirectListingPublication::PROVIDERS,true)){
-            $publication=DirectListingPublication::draftFields($input['publicationDraft']??$previous['publicationDraft']??[]);
+            $oldPublication=$previous['publicationDraft']??[];
+            $incoming=$input['publicationDraft']??$oldPublication;
+            if(is_array($incoming)&&!array_key_exists('images',$incoming)&&
+                isset($oldPublication['images'])&&($incoming['image']??null)===($oldPublication['image']??'')){
+                $incoming['images']=$oldPublication['images'];
+            }
+            $publication=DirectListingPublication::draftFields($incoming);
             if($draft['categoryId']===($previous['categoryId']??null)&&!empty($input['publicationDraft']['waitingForFields']))
                 $publication['fields']=$previous['publicationDraft']['fields']??[];
             $draft['publicationDraft']=$publication;

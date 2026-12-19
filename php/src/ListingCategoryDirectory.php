@@ -31,7 +31,7 @@ final class ListingCategoryDirectory
             if(!is_array($rows))throw new MarketplaceStockFailure();
             if($action==='category-fields'){
                 if($root||$rows)throw new \DomainException('PTT AVM için en alt kategoriyi seçin.');
-                return ['fields'=>[],'notice'=>$result['category']['name'].' · En alt kategori doğrulandı. Tekil ürün için marka, EAN, satıcı stok kodu, görsel, KDV, satış fiyatı ve stok bilgilerini tamamlayın.'];
+                return ['fields'=>[],'notice'=>$result['category']['name'].' · En alt kategori doğrulandı. PTT AVM kategori servisi ürün özelliği listesi döndürmüyor. Bu akış varyantsız tekil ürünler içindir.'];
             }
             return ['items'=>array_map(static fn($row)=>['id'=>(string)$row['id'],'label'=>$row['name']],$rows)];
         }
@@ -53,7 +53,7 @@ final class ListingCategoryDirectory
                         'required'=>$row['required'],'role'=>$row['roles'][0]['type']??'','options'=>[],
                         'custom'=>true,'codeOnly'=>str_contains($row['type']??'','LIST')];
                 }
-                return ['fields'=>$fields];
+                return ['fields'=>$fields,'catalogOnly'=>true];
             }
             $items=[];
             foreach($nodes as $id=>$row){

@@ -140,7 +140,7 @@ final class MarketplacePublicationQueue
             InventoryPublicationProfile::requireChannel($content['publicationProduct']['profile']??null,$provider,$draft);
             $fields=MarketplacePublicationImages::fields($this->db,$company,$card,$provider,$input);
             $payload=self::listingPayload($provider,$card,$draft,$fields);
-            $barcode=$card['barcode'];
+            $barcode=$provider==='trendyol'?$payload['barcode']:$card['barcode'];
             $existing=$this->db->one('SELECT product_key,provider,barcode,state,receipt,payload FROM '.self::TABLE.' WHERE company_id=? AND provider=? AND barcode=?',[$company,$provider,$barcode]);
             $now=time();
             if($existing){
@@ -161,6 +161,13 @@ final class MarketplacePublicationQueue
                 }
                 unset($existing['product_key'],$existing['payload']);
                 return $existing;
+            }
+            if($provider==='trendyol'){
+                if($this->status($company,$key,$provider))
+                    throw new \DomainException('Bu stok kartı için farklı barkodla açılmış bir Trendyol ilan isteği bulunuyor.');
+                if($this->db->one("SELECT listing_key FROM inventory_listings WHERE company_id=? AND product_key=? AND provider=? AND remote_id NOT LIKE 'order-sku:%' LIMIT 1",
+                    [$company,$key,CustomerMarketplaces::PROVIDERS[$provider]]))
+                    throw new \DomainException('Trendyol ilanı zaten bu stok kartına bağlı.');
             }
             $this->db->run('INSERT INTO '.self::TABLE." (company_id,provider,barcode,product_key,actor_id,connection_version,payload,state,receipt,due,created) VALUES (?,?,?,?,?,?,?,'queued','',?,?)",
                 [$company,$provider,$barcode,$key,$actor,(int)$connection['version'],json_encode($payload,JSON_THROW_ON_ERROR),$now,$now]);

@@ -3,6 +3,8 @@ import {bindListingCategoryDialog} from './listing-category-dialog.js';
 import {esc,icon} from './ui.js';
 import {markRequiredLabel} from './listing-draft-details.js';
 
+export const directDraftImageLimit=12;
+
 const automaticAmazon=new Set(['item_name','product_description','externally_assigned_product_identifier',
  'main_product_image_locator','fulfillment_availability','purchasable_offer']);
 const automaticMirakl=new Set(['CATEGORY','SHOP_SKU','TITLE','DESCRIPTION','UNIQUE_IDENTIFIER','MAIN_IMAGE']);
@@ -14,26 +16,31 @@ const messages={queued:'Sırada',sending:'Pazaryerine gönderiliyor',waiting:'Pa
 
 export function directDraftFields(channel,item,detailed=false){
  const cicek=channel.id==='ciceksepeti',mirakl=['mediamarkt','teknosa'].includes(channel.id);
- const picker=detailed?'<div class="product-field-wide listing-category-bar"><button type="button" class="btn" data-direct-dialog>'+
+ const picker=detailed?'<div class="product-field-wide listing-category-bar"><p class="form-help">Pazaryeri kategorisi *</p><button type="button" class="btn" data-direct-dialog>'+
   icon('search')+' Kategori ara</button><button type="button" class="btn" data-direct-refresh>☰ Özellikleri yenile</button>'+
-  '<span data-direct-path></span></div><input data-direct-search type="hidden"><select data-direct-category hidden></select>':null;
+  '<span data-path data-direct-path></span></div><input data-direct-search type="hidden"><select data-direct-category hidden></select>':null;
  return (picker??('<label class="product-field-half">Kategori ara<input type="search" data-direct-search></label>'+
-  '<label class="product-field-half">Pazaryeri kategori yolu *<select data-direct-category><option value="">Kategori seçin</option></select></label>'))+directDetails(item,cicek,mirakl);
+  '<label class="product-field-half">Pazaryeri kategori yolu *<select data-direct-category aria-required="true"><option value="">Kategori seçin</option></select></label>'))+directDetails(item,cicek,mirakl);
 }
 function directDetails(item,cicek,mirakl){
  return '<p class="form-help product-field-wide" data-direct-category-status role="status"></p>'+
-  '<label class="product-field-half">Ürün görseli *<input type="text" name="directImage" inputmode="url" maxlength="2048" value="'+esc(/^https:\/\//.test(item.imageUrl??'')?item.imageUrl:'')+'"></label>'+
-  (cicek?'<label>Teslimat tipi *<select name="deliveryType"><option value="">Seçin</option><option value="1">Servis aracı</option><option value="2">Kargo</option><option value="3">Kargo ve servis aracı</option></select></label>'+
-   '<label>Teslimat süresi *<select name="deliveryMessageType"><option value="">Seçin</option><option value="1">Çiçek servisi</option><option value="4">Aynı gün kargo</option><option value="5">1–3 iş günü</option><option value="18">1–2 iş günü</option></select></label>':'')+
-  (mirakl?'<label>Ürün durum kodu *<input name="directCondition" maxlength="30"></label>'+
-   '<label>Lojistik sınıfı kodu *<input name="directLogistic" maxlength="50"></label>'+
-   '<label>Kargoya hazırlık süresi (gün) *<input name="directLeadTime" type="number" min="0" max="30" step="1"></label>':'')+
+  '<label class="product-field-half">Ürün görselleri *<textarea name="directImages" rows="3" maxlength="'+(directDraftImageLimit*2049-1)+'" aria-required="true">'+esc(/^https:\/\//.test(item.imageUrl??'')?item.imageUrl:'')+'</textarea><small>Galeriden seçin veya her satıra bir HTTPS adresi girin.</small></label>'+
+  (cicek?'<label>Teslimat tipi *<select name="deliveryType" aria-required="true"><option value="">Seçin</option><option value="1">Servis aracı</option><option value="2">Kargo</option><option value="3">Kargo ve servis aracı</option></select></label>'+
+   '<label>Teslimat süresi *<select name="deliveryMessageType" aria-required="true"><option value="">Seçin</option><option value="1">Çiçek servisi</option><option value="4">Aynı gün kargo</option><option value="5">1–3 iş günü</option><option value="18">1–2 iş günü</option></select></label>':'')+
+  (mirakl?'<label>Ürün durum kodu *<input name="directCondition" maxlength="30" aria-required="true"></label>'+
+   '<label>Lojistik sınıfı kodu *<input name="directLogistic" maxlength="50" aria-required="true"></label>'+
+   '<label>Kargoya hazırlık süresi (gün) *<input name="directLeadTime" type="number" min="0" max="30" step="1" aria-required="true"></label>':'')+
   '<fieldset data-direct-fields class="product-field-wide"><legend>Kategori özellikleri</legend><div class="manual-field-grid" data-direct-fields-grid></div></fieldset>';
+}
+
+export function directDraftImages(draft){
+ return draft?.images??(draft?.image?[draft.image]:[]);
 }
 
 export function directDraftData(form){
  const source=new FormData(form),number=name=>source.get(name)?Number(source.get(name)):null;
- return {image:source.get('directImage')??'',deliveryType:number('deliveryType'),deliveryMessageType:number('deliveryMessageType'),
+ const images=String(source.get('directImages')??'').split(/\r?\n/).map(value=>value.trim()).filter(Boolean);
+ return {images,deliveryType:number('deliveryType'),deliveryMessageType:number('deliveryMessageType'),
   condition:source.get('directCondition')??'',logisticClass:source.get('directLogistic')??'',leadTime:number('directLeadTime'),
   waitingForFields:form.querySelector('[data-direct-fields-grid]').dataset.ready!=='true',
   fields:Object.fromEntries([...source].filter(([name])=>name.startsWith('direct.')).map(([name,value])=>[name.slice(7),value]))};
@@ -52,14 +59,44 @@ export function mountDirectListing(form,{company,item,channel,draft,alive,signal
  const isAmazon=channel.id==='amazontr';
  const cache=new Map();
  const categoryValues=new Map(draft?.categoryId?[[draft.categoryId,defaults.fields??{}]]:[]);
+ let validationCategory='',missingFields=new Set();
  let renderedCategory='';
  let choices=[],directoryLoaded=false,categoryRequest=0,searchRequest=0,publishing=false;
  const run=(action,extra={},requestSignal=signal)=>api(base+'&'+new URLSearchParams({action,...extra}),'GET',undefined,{signal:requestSignal});
- for(const [name,key] of Object.entries({directImage:'image',deliveryType:'deliveryType',deliveryMessageType:'deliveryMessageType',
+ if(draft?.publicationDraft)form.elements.directImages.value=directDraftImages(defaults).join('\n');
+ for(const [name,key] of Object.entries({deliveryType:'deliveryType',deliveryMessageType:'deliveryMessageType',
   directCondition:'condition',directLogistic:'logisticClass',directLeadTime:'leadTime'})){
   const field=form.elements.namedItem(name);
   if(field&&defaults[key]!=null)field.value=defaults[key];
  }
+ function markMissingFields(){
+  for(const field of grid.querySelectorAll('[name^="direct."]')){
+   const label=field.closest('label');
+   if(!label||field.closest('[hidden]'))continue;
+   const conditional=field.hasAttribute('data-provider-required');
+   if(validationCategory===renderedCategory&&missingFields.has(field.name.slice(7))){
+    field.setAttribute('aria-invalid','true');
+    if(!label.querySelector('.listing-required-mark:not([hidden])')){
+     markRequiredLabel(label,true);
+     field.setAttribute('data-provider-required','');
+    }
+   }else{
+    field.removeAttribute('aria-invalid');
+    if(conditional){markRequiredLabel(label,false);field.removeAttribute('data-provider-required');}
+   }
+  }
+ }
+ function setPreviewIssues(issues,category=categoryId.value){
+  if(String(category)!==categoryId.value)return;
+  validationCategory=categoryId.value;
+  missingFields=new Set((Array.isArray(issues)?issues:[]).flatMap(issue=>
+   issue?.severity==='ERROR'&&String(issue.code)==='90220'&&Array.isArray(issue.fields)?issue.fields:[]));
+  markMissingFields();
+ }
+ grid.addEventListener('input',event=>{
+  const field=event.target;
+  if(field.name?.startsWith('direct.')&&field.value.trim()&&field.hasAttribute('aria-invalid'))field.removeAttribute('aria-invalid');
+ },{signal});
  function renderChoices(){
   const value=categoryId.value;
   const keyword=search.value.trim().toLocaleLowerCase('tr');
@@ -83,6 +120,7 @@ export function mountDirectListing(form,{company,item,channel,draft,alive,signal
  }
  async function loadFields(){
   const selected=categoryId.value,serial=++categoryRequest;
+  if(selected!==validationCategory){validationCategory='';missingFields.clear();}
   if(renderedCategory){
    categoryValues.set(renderedCategory,Object.fromEntries([...grid.querySelectorAll('[name^="direct."]')]
     .map(control=>[control.name.slice(7),control.value])));
@@ -101,24 +139,26 @@ export function mountDirectListing(form,{company,item,channel,draft,alive,signal
    const localOptions=new Map();
    grid.innerHTML=manual.map(field=>{
     const name='direct.'+esc(field.id),caption=esc(field.label)+(field.required?' *':'');
+    const required=field.required?' aria-required="true"':'';
     const value=esc(saved[field.id]??'');
-    if(field.options?.length&&field.options.length<=60)return '<label>'+caption+'<select name="'+name+'"><option value="">Seçin</option>'+
+    if(field.options?.length&&field.options.length<=60)return '<label>'+caption+'<select name="'+name+'"'+required+'><option value="">Seçin</option>'+
      field.options.map(option=>'<option value="'+esc(option.id)+'" '+(saved[field.id]===option.id?'selected':'')+'>'+esc(option.label)+'</option>').join('')+'</select></label>';
     const list=field.valuesList??(field.options?.length?'@'+field.id:'');
     if(list.startsWith('@'))localOptions.set(list,field.options);
     if(list)return '<div data-value-picker><label>'+caption+
-     '<select name="'+name+'" data-value-list="'+esc(list)+'" data-value-role="'+esc(field.role??'')+'"><option value="">Seçin</option>'+
+     '<select name="'+name+'"'+required+' data-value-list="'+esc(list)+'" data-value-role="'+esc(field.role??'')+'"><option value="">Seçin</option>'+
      (value?'<option value="'+value+'" selected>'+value+'</option>':'')+'</select></label>'+
      '<input type="search" placeholder="Seçenek ara" data-value-search aria-label="'+esc(field.label)+' ara"></div>';
-    if(field.type==='json')return '<label>'+caption+'<textarea name="'+name+'" rows="2" maxlength="16000" placeholder="Amazon JSON dizisi">'+value+'</textarea>'+
+    if(field.type==='json')return '<label>'+caption+'<textarea name="'+name+'"'+required+' rows="2" maxlength="16000" placeholder="Amazon JSON dizisi">'+value+'</textarea>'+
      (field.description?'<small>'+esc(field.description)+'</small>':'')+'</label>';
     const fallback=isAmazon&&field.id==='brand'?esc(item.brand??''):'';
-    return '<label>'+caption+'<input name="'+name+'" maxlength="2000" value="'+(value||fallback)+'"></label>';
+    return '<label>'+caption+'<input name="'+name+'"'+required+' maxlength="2000" value="'+(value||fallback)+'"></label>';
    }).join('');
    renderedCategory=selected;
    grid.dataset.ready='true';
    info.textContent=manual.length?'':'Bu kategori için elle doldurulacak özellik bulunamadı.';
-   grid.querySelectorAll('label').forEach(markRequiredLabel);
+   grid.querySelectorAll('label').forEach(label=>markRequiredLabel(label));
+   markMissingFields();
    for(const select of grid.querySelectorAll('[data-value-list]')){
     const finder=select.closest('[data-value-picker]').querySelector('[data-value-search]');
     const normalize=value=>value.trim().toLocaleLowerCase('tr');
@@ -196,6 +236,7 @@ export function mountDirectListing(form,{company,item,channel,draft,alive,signal
    if(!await ensureSaved()||!alive())return;
    const changed=await api(base,'POST',{provider:channel.id,action,version:version(),confirmed:action==='submit'},{signal});
    if(!alive())return;
+   if(action==='preview')setPreviewIssues(changed.issues);
    const p=document.createElement('p');
    p.textContent=action==='submit'?'İlan gönderimi sıraya alındı.':{
     prepared:'Taslak, pazaryerinin kategori alanlarına göre hazırlandı.',
@@ -215,4 +256,5 @@ export function mountDirectListing(form,{company,item,channel,draft,alive,signal
  submit.hidden=detailed;
  if(detailed)preview.hidden=true;
  submit.onclick=()=>{if(window.confirm(channel.label+' için bu stok kartından canlı ilan gönderilsin mi?'))void perform('submit');};
+ return setPreviewIssues;
 }

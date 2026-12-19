@@ -2,7 +2,7 @@
 declare(strict_types=1);
 require dirname(__DIR__).'/bootstrap.php';
 
-use Omnigo\{Database,InventoryProductContent,InventorySchema,MarketplacePublicationQueue,TrendyolListingPublication};
+use Omnigo\{Database,InventoryProductContent,InventorySchema,MarketplacePublicationQueue,TrendyolListingPayload,TrendyolListingPublication};
 
 function verify(bool $ok,string $message):void{if(!$ok)throw new RuntimeException($message);}
 
@@ -20,8 +20,8 @@ $content=new InventoryProductContent($db,new Omnigo\InventoryImageFile($path));
 $content->configure(1,$key,['section'=>'listingDraft','version'=>0,'draft'=>['provider'=>'trendyol','title'=>'Örnek ocak','description'=>'Teknik açıklama','categoryId'=>'123',
     'brandId'=>'55','quantity'=>1,'priceCents'=>649000,'vatRate'=>20,'attributes'=>[['name'=>'45','value'=>'119']],
     'submissionFields'=>['origin'=>'TR','images'=>['https://example.test/image.jpg']]]]);
-$posts=[];$phase='absent';
-$transport=function(string $method,string $url,array $headers,?string $body)use(&$phase,&$posts,$ean):array{
+$posts=[];$phase='absent';$expectedTrendyolBarcode=$ean;
+$transport=function(string $method,string $url,array $headers,?string $body)use(&$phase,&$posts,&$expectedTrendyolBarcode):array{
     verify(parse_url($url,PHP_URL_HOST)==='apigw.trendyol.com','Üretim için doğru kanal alan adı.');
     if($method==='POST'){
         $posts[]=json_decode($body,true,16,JSON_THROW_ON_ERROR);
@@ -32,10 +32,13 @@ $transport=function(string $method,string $url,array $headers,?string $body)use(
         ['attribute'=>['id'=>45,'name'=>'Malzeme'],'required'=>true,'allowCustom'=>false,'allowMultipleAttributeValues'=>true]]];
     elseif(str_contains($url,'/attributes/45/values?'))$response=['totalPages'=>2,'content'=>[
         ['attributeValueId'=>119,'attributeValue'=>'Çelik']]];
-    elseif(str_ends_with($url,'/batch-requests/example-1'))$response=['batchRequestId'=>'example-1','batchRequestType'=>'ProductV2OnBoarding','items'=>[['requestItem'=>['barcode'=>$ean],'status'=>'SUCCESS','failureReasons'=>[]]]];
-    elseif($phase==='pending')$response=['barcode'=>$ean,'approved'=>false];
-    elseif($phase==='approved')$response=['barcode'=>$ean,'approved'=>true,'archived'=>false];
-    else return ['status'=>404,'body'=>'{}'];
+    elseif(str_ends_with($url,'/batch-requests/example-1'))$response=['batchRequestId'=>'example-1','batchRequestType'=>'ProductV2OnBoarding','items'=>[['requestItem'=>['barcode'=>$expectedTrendyolBarcode],'status'=>'SUCCESS','failureReasons'=>[]]]];
+    else{
+        verify(str_ends_with($url,'/product/'.rawurlencode($expectedTrendyolBarcode)),'Barkod aynı kodlanmış yol parçasıyla sorgulanır.');
+        if($phase==='absent')return ['status'=>404,'body'=>'{}'];
+        $response=['barcode'=>$expectedTrendyolBarcode,'approved'=>$phase==='approved'];
+        if($phase==='approved')$response['archived']=false;
+    }
     return ['status'=>200,'body'=>json_encode($response,JSON_THROW_ON_ERROR)];
 };
 $queue=new MarketplacePublicationQueue($db,static fn($company)=>['enabled'=>true,'supplierId'=>'42','apiKey'=>'fixture','apiSecret'=>'fixture'],new TrendyolListingPublication($transport));
@@ -211,3 +214,65 @@ verify((int)$db->one('SELECT COUNT(*) n FROM inventory_products WHERE company_id
     &&(int)$db->one('SELECT COUNT(*) n FROM inventory_ledger WHERE company_id=4')['n']===1,
     'Tek Fiesta stok kartı, on bir kanal ilanı ve yalnız manuel başlangıç hareketi kalmalıdır.');
 echo "Fiesta test kartında 11 örnek katalog ilanı tek karta bağlandı; tekrar okuma stok hareketi üretmedi.\n";
+
+$expectedTrendyolBarcode='FA-ÇĞİÖŞÜçğıöşü_42.1';
+verify(TrendyolListingPayload::validBarcode($expectedTrendyolBarcode)&&TrendyolListingPayload::validBarcode(str_repeat('İ',40)),
+    'Trendyol barkodunda Türkçe harf, rakam ve izinli işaretler kullanılabilir.');
+foreach(['BÖLÜM 42','A/B',str_repeat('İ',41),123] as $invalidBarcode){
+    verify(!TrendyolListingPayload::validBarcode($invalidBarcode),'Geçersiz Trendyol barkodu kabul edilmez.');
+}
+$firstTrendyolCard=str_repeat('c',64);
+$secondTrendyolCard=str_repeat('d',64);
+$trendyolDraft=['provider'=>'trendyol','title'=>'Barkodu ayrı ürün','description'=>'Teknik açıklama','categoryId'=>'123',
+    'brandId'=>'55','quantity'=>1,'priceCents'=>649000,'vatRate'=>20,'attributes'=>[['name'=>'45','value'=>'119']],
+    'submissionFields'=>['origin'=>'TR','images'=>['https://example.test/image.jpg'],'trendyolBarcode'=>$expectedTrendyolBarcode]];
+foreach([$firstTrendyolCard=>'SKU-TR-2',$secondTrendyolCard=>'SKU-TR-3'] as $productKey=>$sku){
+    $db->run('INSERT INTO inventory_products(company_id,product_key,title,sku,barcode,image_url,quantity,updated) VALUES (1,?,?,?,?,?,3,?)',
+        [$productKey,$trendyolDraft['title'],$sku,'','',gmdate('c')]);
+    $content->configure(1,$productKey,['section'=>'listingDraft','version'=>0,'draft'=>$trendyolDraft]);
+}
+$posts=[];$phase='absent';
+$submitted=$queue->enqueue(1,$firstTrendyolCard,1,[...$input,'trendyolBarcode'=>'POST-OVERRIDE']);
+verify($submitted['barcode']===$expectedTrendyolBarcode&&$queue->status(1,$firstTrendyolCard)['barcode']===$expectedTrendyolBarcode,
+    'Kuyruk, istek gövdesindeki barkod yerine kaydedilen Trendyol taslağının barkodunu kullanır.');
+try{
+    $queue->enqueue(1,$secondTrendyolCard,1,$input);
+    throw new RuntimeException('Aynı Trendyol barkodu farklı karta gönderilemez.');
+}catch(DomainException $error){
+    verify(str_contains($error->getMessage(),'başka bir stok kartından'),'Aynı barkodun diğer karta atanması engellenir.');
+}
+$alternateDraft=$trendyolDraft;
+$alternateDraft['submissionFields']['trendyolBarcode']='FA-DIGER-42';
+$content->configure(1,$firstTrendyolCard,['section'=>'listingDraft','version'=>1,'draft'=>$alternateDraft]);
+try{
+    $queue->enqueue(1,$firstTrendyolCard,1,[...$input,'version'=>2]);
+    throw new RuntimeException('Aynı kartta ikinci Trendyol barkoduyla ilan açılmamalı.');
+}catch(DomainException $error){
+    verify(str_contains($error->getMessage(),'farklı barkodla'),'Kuyruğa alınmış kart için ikinci Trendyol isteği engellenir.');
+}
+verify($queue->tick(time()+20)&&count($posts)===1,'Kaydedilen Trendyol ilan işi yalnız bir kez gönderilir.');
+$sent=$posts[0]['items'][0];
+verify($sent['barcode']===$expectedTrendyolBarcode&&$sent['stockCode']==='SKU-TR-2'&&$sent['productMainId']==='SKU-TR-2',
+    'Trendyol ilan barkodu gönderilirken stok ve ana ürün kodu korunur.');
+$db->run("UPDATE marketplace_publications SET due=0 WHERE company_id=1 AND provider='trendyol' AND barcode=?",[$expectedTrendyolBarcode]);
+$phase='approved';
+$storedTrendyolCard=InventoryProductContent::product($db,1,$firstTrendyolCard);
+verify($queue->tick(time()+20)&&$queue->status(1,$firstTrendyolCard)['state']==='approved'&&
+    InventoryProductContent::product($db,1,$firstTrendyolCard)===$storedTrendyolCard,
+    'Trendyol onayı ilan barkoduyla doğrulanır ve stok kartı değişmez.');
+$catalogPage=Omnigo\TrendyolCatalogPage::normalize(['content'=>[['title'=>$trendyolDraft['title'],'variants'=>[
+    ['barcode'=>$expectedTrendyolBarcode,'stockCode'=>'SKU-TR-2','stock'=>['quantity'=>1],'onSale'=>true],
+]]],'totalElements'=>1,'totalPages'=>1,'size'=>100,'page'=>0],0,0);
+$listing=$catalogPage['items'][0];
+verify($listing['id']===$expectedTrendyolBarcode&&$catalog->ingest(1,'Trendyol',$listing)===$firstTrendyolCard
+    &&InventoryProductContent::product($db,1,$firstTrendyolCard)['barcode']==='',
+    'Katalogdan gelen Trendyol barkodu ilan kimliği olarak okunur, ortak GTIN alanına yazılmaz.');
+$content->configure(1,$secondTrendyolCard,['section'=>'listingDraft','version'=>1,'draft'=>$alternateDraft]);
+$catalog->ingest(1,'Trendyol',['id'=>'existing-trendyol','sku'=>'SKU-TR-3','title'=>$trendyolDraft['title'],'quantity'=>3,'saleActive'=>true]);
+try{
+    $queue->enqueue(1,$secondTrendyolCard,1,[...$input,'version'=>2]);
+    throw new RuntimeException('Bağlı Trendyol ilanı olan karta yeni barkod gönderilemez.');
+}catch(DomainException $error){
+    verify(str_contains($error->getMessage(),'zaten bu stok kartına bağlı'),'Tekli gönderim de bağlı Trendyol ilanını korur.');
+}
+echo "Trendyol taslak barkodu, kuyruk kimliği, tekrar gönderim koruması ve onay akışı doğrulandı.\n";

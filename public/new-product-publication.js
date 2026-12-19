@@ -4,8 +4,18 @@ import {esc} from './ui.js';
 import {marketplaceLogo} from './marketplace-branding.js';
 import {confirmAction} from './action-confirmation.js';
 import {displayMoneyAmount,parseMoneyAmount} from './money-value.js';
+import {directDraftImageLimit} from './direct-listing-publication.js';
 
 export const publicationChannelIds=new Set(['hepsiburada','n11','idefix','pttavm','pazarama','koctas','trendyol']);
+
+export function publicationImageLimit(channel){
+ return channel.direct?directDraftImageLimit:channel.id==='n11'?10:8;
+}
+
+export function publicationGalleryImages(product){
+ const ids=product?.images?.length?product.images:product?.image?[product.image]:[];
+ return ids.map(id=>'gallery:'+id);
+}
 
 const labels={
  existing:'Mevcut ilan',ready:'Gönderime hazır',blocked:'İnceleme gerekli',queued:'Sırada',sending:'Gönderiliyor',waiting:'Pazaryeri onayı bekleniyor',
@@ -27,6 +37,7 @@ export function publicationPreparation(channels,item,product,drafts){
  const price=uniform(drafts.map(draft=>draft.priceCents));
  const vat=uniform(drafts.map(draft=>draft.vatRate));
  const origin=product.origin||uniform(drafts.map(draft=>draft.submissionFields?.origin).filter(Boolean))||'';
+ const hasGallery=publicationGalleryImages(product).length>0;
  return `<form class="form-grid publication-preparation" data-publication-preparation>
   <fieldset><legend>Ortak ilan bilgileri</legend>
    <div class="manual-field-grid publication-preparation-fields">
@@ -39,7 +50,7 @@ export function publicationPreparation(channels,item,product,drafts){
     <label>Menşe ülke kodu<input name="origin" maxlength="2" pattern="[A-Za-z]{2}" value="${esc(origin)}"></label>
     <label class="publication-shared-copy">Açıklama<textarea name="description" maxlength="8000" rows="3">${esc(product.description||'')}</textarea></label>
    </div>
-   <label class="publication-gallery-default"><input name="includeImage" type="checkbox" ${product.image?'checked':'disabled'}>Galeri ana görselini kullan</label>
+   <label class="publication-gallery-default"><input name="includeImage" type="checkbox" ${hasGallery?'checked':'disabled'}>Galeri görsellerini kullan</label>
   </fieldset>
   <fieldset><legend>Pazaryerlerini seçin</legend>
    <div class="publication-channel-selection">${channels.map(channel=>`<label><input type="checkbox" name="provider" value="${esc(channel.id)}" checked>${channelLogo(channel)}</label>`).join('')}</div>
@@ -55,11 +66,11 @@ export function publicationDraftDefaults(form,product){
  return {
   title:String(values.get('title')).trim(),description:String(values.get('description')).trim(),
   quantity:number('quantity'),priceCents:parseMoneyAmount(values.get('price'),{optional:true}),vatRate:number('vatRate'),
-  origin:String(values.get('origin')).toUpperCase(),image:values.has('includeImage')&&product.image?'gallery:'+product.image:''
+  origin:String(values.get('origin')).toUpperCase(),images:values.has('includeImage')?publicationGalleryImages(product):[]
  };
 }
 
-export function mountPublicationBatch(trigger,{company,item,channels,current,signal,version,saved,selection:selectionDefaults}){
+export function mountPublicationBatch(trigger,{company,item,channels,current,signal,version,saved,selection:selectionDefaults,onPreview}){
  if(!trigger)return;
  const url='/inventory/product-publication?'+new URLSearchParams({company,productKey:item.key});
  const channelMap=new Map(channels.map(channel=>[channel.id,channel]));
@@ -114,9 +125,9 @@ export function mountPublicationBatch(trigger,{company,item,channels,current,sig
   }
   function render(){
    output.innerHTML=rows.length?`<div class="product-workspace-table publication-preview-table" tabindex="0" aria-label="İlan gönderim sonuçları"><table class="corporate-table">
-    <thead><tr><th>Pazaryeri</th><th>İlan ve kategori</th><th>Stok</th><th>Satış fiyatı</th><th>Görseller</th><th>Durum</th></tr></thead><tbody>
+    <thead><tr><th>Pazaryeri</th><th>İlan ve kategori</th><th>Stok</th><th>Satış fiyatı</th><th>Taslak görselleri</th><th>Durum</th></tr></thead><tbody>
     ${rows.map(row=>`<tr><th scope="row">${channelLogo(channelMap.get(row.provider))}</th><td>${esc(row.title||'—')}${row.categoryId?`<br><small>${esc(row.categoryId)}</small>`:''}</td>
-     <td>${esc(row.quantity??'—')}</td><td>${row.priceCents==null?'—':esc(price.format(row.priceCents/100))}</td><td>${esc(row.imageCount??'—')}</td>
+     <td>${esc(row.quantity??'—')}</td><td>${row.priceCents==null?'—':esc(price.format(row.priceCents/100))}</td><td>${row.usesCatalogImages?'Katalog görselleri':esc(row.imageCount??'—')}</td>
      <td class="publication-state" data-state="${row.state==='approved'?'success':blocked.has(row.state)?'error':'pending'}">
       ${row.state==='approved'?'<span aria-hidden="true">✓</span> ':blocked.has(row.state)?'<span aria-hidden="true">×</span> ':''}${esc(labels[row.state]??row.state)}
       ${row.message?`<div>${esc(row.message)}</div>`:''}${row.receipt?`<small>İşlem ${esc(row.receipt)}</small>`:''}</td></tr>`).join('')}</tbody></table></div>`:'';
@@ -145,6 +156,7 @@ export function mountPublicationBatch(trigger,{company,item,channels,current,sig
     const result=await api(url,'POST',{action:'batch-preview',version:version(),channels:selected},{signal:controller.signal});
     if(!active())return;
     rows=result.rows;
+    onPreview?.(rows);
     const approved=rows.filter(row=>row.state==='ready').map(row=>({provider:row.provider}));
     verification={version:result.version,approved};
     render();
@@ -185,16 +197,15 @@ export function mountListingGalleryPicker(trigger,{company,item,imageField,chann
    const content=await api('/inventory/product-content?'+new URLSearchParams({company,productKey:item.key}),'GET',undefined,{signal});
    if(!current())return;
    if(!content.images.length){status.textContent='Önce Görseller ve Açıklamalar bölümüne görsel yükleyin.';return;}
-   const isSingle=channel.direct;
-   const cap=isSingle?1:channel.id==='n11'?10:8;
+   const cap=publicationImageLimit(channel);
    const existing=new Set(imageField.value.split(/\r?\n/).map(value=>value.trim().replace(/^gallery:/,'')));
    const dialog=document.createElement('dialog');
    dialog.className='action-confirm-dialog new-product-publication-dialog';
    dialog.setAttribute('aria-label','İlan görsellerini seç');
    dialog.innerHTML=`<header><h2>${esc(channel.label)} görselleri</h2><button type="button" class="btn" data-close>Vazgeç</button></header>
-    <p>${isSingle?'Ana ürün görselini seçin.':'En fazla '+cap+' görsel seçin. Gönderimde galeri sırası kullanılır.'}</p>
+    <p>En fazla ${cap} görsel seçin. Seçilen görseller taslağa galeri sırasıyla eklenir.</p>
     <div class="new-product-gallery">${content.images.map((image,index)=>`<label><img src="${esc(image.url)}" alt="Ürün görseli ${index+1}">
-     <span><input type="${isSingle?'radio':'checkbox'}" name="galleryChoice" value="${esc(image.id)}" ${existing.has(image.id)?'checked':''}> ${index+1}. görsel</span></label>`).join('')}</div>
+     <span><input type="checkbox" name="galleryChoice" value="${esc(image.id)}" ${existing.has(image.id)?'checked':''}> ${index+1}. görsel</span></label>`).join('')}</div>
     <p class="form-error" role="alert"></p><button type="button" class="btn primary" data-use>Seçimi kullan</button>`;
    const close=()=>{if(dialog.open)dialog.close();};
    dialog.querySelector('[data-close]').onclick=close;

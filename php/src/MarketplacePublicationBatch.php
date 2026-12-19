@@ -37,9 +37,11 @@ final class MarketplacePublicationBatch
             $row=['provider'=>$provider,'title'=>$draft['title']??'','categoryId'=>$draft['categoryId']??'',
                 'quantity'=>$draft['quantity']??null,'priceCents'=>$draft['priceCents']??null];
             if($draft!==null){
-                $row['imageCount']=in_array($provider,DirectListingPublication::PROVIDERS,true)
-                    ?(trim($draft['publicationDraft']['image']??'')===''?0:1)
-                    :count($draft['submissionFields']['images']??[]);
+                $catalogImages=$provider==='koctas'||($provider==='n11'&&trim((string)($draft['sellerFields']['catalogId']??''))!=='');
+                $row['imageCount']=$catalogImages?0:(in_array($provider,DirectListingPublication::PROVIDERS,true)
+                    ?count(DirectListingPublication::draftImages($draft['publicationDraft']??[]))
+                    :count($draft['submissionFields']['images']??[]));
+                if($catalogImages)$row['usesCatalogImages']=true;
             }
             try{
                 if($draft!==null)InventoryPublicationProfile::requireChannel($content['publicationProduct']['profile']??null,$provider,$draft);
@@ -89,17 +91,20 @@ final class MarketplacePublicationBatch
             if($submit)return $this->queue->enqueueDirect($company,$card,$actor,$provider,$draft,$args,$deadline);
             $gateway=new DirectListingPublication($provider,$configuration,$deadline);
             $fields=MarketplacePublicationImages::fields($this->db,$company,$card,$provider,$draft['publicationDraft']??[]);
-            $result=$gateway->preview($gateway->prepare($card,$draft,$fields));
+            $prepared=$gateway->prepare($card,$draft,$fields);
+            $result=$gateway->preview($prepared);
             if(!in_array($result['status'],['prepared','valid'],true)){
                 $issues=array_values(array_filter(array_column($result['issues']??[],'message'),'is_string'));
-                throw new \DomainException($issues?implode(' ',array_slice($issues,0,4)):'Pazaryeri ilan bilgilerini doğrulayamadı.');
+                return ['state'=>'blocked','issues'=>$result['issues']??[],
+                    'message'=>$issues?implode(' ',array_slice($issues,0,4)):'Pazaryeri ilan bilgilerini doğrulayamadı.'];
             }
-            return ['state'=>'ready','imageCount'=>1];
+            return ['state'=>'ready','imageCount'=>$prepared['imageCount']];
         }
         if($message=$this->queue->connectionStatus($company,$provider))throw new \DomainException($message);
         if($submit)return $this->queue->enqueue($company,$card['product_key'],$actor,$args);
         $fields=MarketplacePublicationImages::fields($this->db,$company,$card,$provider,$args);
         MarketplacePublicationQueue::listingPayload($provider,$card,$draft,$fields);
-        return ['state'=>'ready','imageCount'=>count($args['images']??[])];
+        return ['state'=>'ready','imageCount'=>$provider==='koctas'||($provider==='n11'&&
+            trim((string)($draft['sellerFields']['catalogId']??''))!=='')?0:count($args['images']??[])];
     }
 }

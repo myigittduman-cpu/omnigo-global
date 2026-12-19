@@ -73,6 +73,7 @@ export function mountDeliveryChoices(form,provider,{url,signal,alive}){
     if(!choices.length)continue;
     const replacement=document.createElement('select');
     replacement.name=name;replacement.required=input.required;
+    if(input.hasAttribute('aria-required'))replacement.setAttribute('aria-required',input.getAttribute('aria-required'));
     replacement.add(new Option('Seçin',''));
     for(const row of choices)replacement.add(new Option(row.label,row.value));
     if(previous&&!choices.some(item=>item.value===previous))replacement.add(new Option(previous+' · önceki kayıt',previous));

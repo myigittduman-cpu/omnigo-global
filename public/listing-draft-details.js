@@ -3,18 +3,41 @@ import {esc} from './ui.js';
 import {t} from './i18n.js';
 import {isDialogCancel} from './dialog-cancel.js';
 
-export function markRequiredLabel(label){
- const text=label.firstChild;
- if(text?.nodeType!==Node.TEXT_NODE)return;
- const match=/\s\*(?=\s|$)/.exec(text.data);
- if(!match&&!label.querySelector('[required]'))return;
- const caption=document.createElement('span');
- const star=document.createElement('span');
- star.className='listing-required-mark';
- star.textContent='* Zorunlu';
- caption.append((match?text.data.slice(0,match.index):text.data.trimEnd())+' ',star,
-  match?text.data.slice(match.index+match[0].length):'');
- text.replaceWith(caption);
+export function markRequiredLabel(label,required){
+ const control=label.matches('label')?label.querySelector('input,select,textarea'):null;
+ let mark=label.querySelector('.listing-required-mark');
+ if(!mark){
+  const text=label.firstChild;
+  if(text?.nodeType!==Node.TEXT_NODE)return;
+  const match=/\s\*(?=\s|$)/.exec(text.data);
+  if(!match&&!(required??(control?.required||control?.getAttribute('aria-required')==='true')))return;
+  const caption=document.createElement('span');
+  mark=document.createElement('span');
+  mark.className='listing-required-mark';
+  mark.textContent='* Zorunlu';
+  caption.append((match?text.data.slice(0,match.index):text.data.trimEnd())+' ',mark,
+   match?text.data.slice(match.index+match[0].length):'');
+  text.replaceWith(caption);
+ }
+ if(required!==undefined)mark.hidden=!required;
+ if(control&&!control.required){
+  if(mark.hidden)control.removeAttribute('aria-required');
+  else control.setAttribute('aria-required','true');
+ }
+}
+
+export function bindN11ShippingRequirements(form){
+ const choice=form.elements.namedItem('seller.shippingChoice');
+ if(!choice)return;
+ const update=()=>{
+  const secondary=choice.value==='İkinci şablon';
+  const primaryLabel=form.elements.namedItem('shippingTemplate').closest('label');
+  const secondaryLabel=form.elements.namedItem('seller.secondShippingTemplate').closest('label');
+  markRequiredLabel(primaryLabel,!secondary);
+  markRequiredLabel(secondaryLabel,secondary);
+ };
+ choice.addEventListener('change',update);
+ update();
 }
 
 export function sellerFields(schema,draft,item,{hideVariants=false,catalogSku=null,hepsiburada=false}={}){

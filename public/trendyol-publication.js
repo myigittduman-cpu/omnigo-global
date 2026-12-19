@@ -31,6 +31,7 @@ export function publicationFields(form){
   if(value==='')continue;
   fields[key]=key==='origin'?value.toUpperCase():key==='condition'?value:Number(value);
  }
+ if(input.has('trendyolBarcode'))fields.trendyolBarcode=String(input.get('trendyolBarcode')).trim();
  if(input.has('images'))fields.images=String(input.get('images')).split(/\r?\n/).map(value=>value.trim()).filter(Boolean);
  return fields;
 }

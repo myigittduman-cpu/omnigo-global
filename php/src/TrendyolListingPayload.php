@@ -4,12 +4,23 @@ namespace Omnigo;
 
 final class TrendyolListingPayload
 {
+    public static function validBarcode(mixed $value):bool
+    {
+        return is_string($value)&&preg_match('/\A[A-Za-z0-9ÇĞİÖŞÜçğıöşü._-]{1,40}\z/u',$value)===1;
+    }
+
     public static function fromDraft(array $card,array $draft,mixed $origin,mixed $images):array
     {
         $sku=StockGatewayReceipt::code($card['sku']??null);
-        $barcode=$card['barcode']??null;
-        if(!is_string($barcode)||!InventoryCatalog::validGtin($barcode)||mb_strlen($sku)>40)
-            throw new \InvalidArgumentException('Geçerli ürün barkodu ve en fazla 40 karakterlik stok kodu gerekiyor.');
+        if(mb_strlen($sku)>40)
+            throw new \InvalidArgumentException('Trendyol için stok kodu en fazla 40 karakter olabilir.');
+        $barcode=$draft['submissionFields']['trendyolBarcode']??'';
+        if($barcode===''){
+            $barcode=$card['barcode']??null;
+            if(!is_string($barcode)||!InventoryCatalog::validGtin($barcode))
+                throw new \InvalidArgumentException('Trendyol ilan barkodunu girin. Bu alan boşsa stok kartında geçerli GTIN gerekir.');
+        }elseif(!self::validBarcode($barcode))
+            throw new \InvalidArgumentException('Trendyol ilan barkodu en fazla 40 karakter olabilir. Harf, rakam, nokta, tire ve alt çizgi kullanın.');
         if(!is_string($origin)||!preg_match('/^[A-Z]{2}$/D',$origin))
             throw new \InvalidArgumentException('Ürün menşei için iki harfli ülke kodunu doğrulayın.');
         $imageRows=self::images($images);

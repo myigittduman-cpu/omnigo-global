@@ -52,6 +52,12 @@ final class InventoryProductConfiguration
         }
         foreach(['origin','condition'] as $key)
             if(array_key_exists($key,$input))$values[$key]=self::text($input[$key],30);
+        if(array_key_exists('trendyolBarcode',$input)){
+            $barcode=self::text($input['trendyolBarcode'],40);
+            if($barcode!==''&&!TrendyolListingPayload::validBarcode($barcode))
+                throw new \InvalidArgumentException('Trendyol ilan barkodunda yalnızca harf, rakam, nokta, tire ve alt çizgi kullanın.');
+            $values['trendyolBarcode']=$barcode;
+        }
         if(array_key_exists('images',$input)){
             if(!is_array($input['images'])||!array_is_list($input['images'])||count($input['images'])>12)
                 throw new \InvalidArgumentException('İlan görsellerini kontrol edin.');
