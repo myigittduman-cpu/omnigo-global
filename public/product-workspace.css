@@ -292,7 +292,8 @@ html body #dialog.manual-product-dialog.management-fullscreen>.dialog-body{overf
  #dialog .listing-flags{grid-template-columns:1fr}
 }
 
-#dialog .listing-required-mark{color:#ff8686;font-weight:700}
+#dialog :is(.listing-required-mark,.publication-missing){color:#ff8686}
+#dialog .listing-required-mark{font-weight:700}
 
 #dialog .product-channel-draft>summary{user-select:none;cursor:pointer}
 #dialog .publication-preparation{margin-block:0 var(--product-editor-inset)}
@@ -308,7 +309,7 @@ html body #dialog.manual-product-dialog.management-fullscreen>.dialog-body{overf
 }
 #dialog .publication-channel-selection .publication-marketplace{min-width:0;overflow-wrap:anywhere}
 #dialog .product-channel-draft[hidden],#dialog .publication-preparation p:empty,#dialog .publication-missing:empty{display:none}
-#dialog .publication-missing{margin:0;color:var(--gold);overflow-wrap:anywhere}
+#dialog .publication-missing{margin:0;overflow-wrap:anywhere}
 #dialog .listing-screen-header{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;border-bottom:1px solid var(--line);padding-bottom:12px}
 #dialog .listing-screen-header h3{margin:0}
 

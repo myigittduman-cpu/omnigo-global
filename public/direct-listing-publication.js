@@ -75,10 +75,13 @@ export function mountDirectListing(form,{company,item,channel,draft,alive,signal
  const base='/inventory/product-publication?'+new URLSearchParams({company,productKey:item.key,provider:channel.id});
  const defaults=draft?.publicationDraft??{};
  const isAmazon=channel.id==='amazontr';
+ const isCiceksepeti=channel.id==='ciceksepeti';
+ const descriptionLabel=form.elements.namedItem('description').closest('label');
  const cache=new Map();
  const categoryValues=new Map(draft?.categoryId?[[draft.categoryId,defaults.fields??{}]]:[]);
  let validationCategory='',missingFields=new Set();
  let renderedCategory='';
+ let schemaRequiresDescription=false;
  let choices=[],directoryLoaded=false,categoryRequest=0,searchRequest=0,publishing=false;
  const run=(action,extra={},requestSignal=signal)=>api(base+'&'+new URLSearchParams({action,...extra}),'GET',undefined,{signal:requestSignal});
  if(draft?.publicationDraft)form.elements.directImages.value=directDraftImages(defaults).join('\n');
@@ -88,6 +91,10 @@ export function mountDirectListing(form,{company,item,channel,draft,alive,signal
   if(field&&defaults[key]!=null)field.value=defaults[key];
  }
  function markMissingFields(){
+  if(!isCiceksepeti){
+   const previewRequiresDescription=isAmazon&&validationCategory===renderedCategory&&missingFields.has('product_description');
+   markRequiredLabel(descriptionLabel,schemaRequiresDescription||previewRequiresDescription);
+  }
   for(const field of grid.querySelectorAll('[name^="direct."]')){
    const label=field.closest('label');
    if(!label||field.closest('[hidden]'))continue;
@@ -144,13 +151,16 @@ export function mountDirectListing(form,{company,item,channel,draft,alive,signal
     .map(control=>[control.name.slice(7),control.value])));
   }
   renderedCategory='';
+  schemaRequiresDescription=false;
   grid.dataset.ready='false';
   grid.replaceChildren();
+  markMissingFields();
   if(!selected)return;
   info.textContent='Kategori özellikleri yükleniyor…';
   try{
    const {fields}=await run('category-fields',{category:selected});
    if(!alive()||serial!==categoryRequest)return;
+   schemaRequiresDescription=fields.some(field=>field.required&&(isAmazon?field.id==='product_description':field.role==='DESCRIPTION'));
    const manual=fields.filter(field=>!automaticMirakl.has(field.role)&&!(isAmazon&&automaticAmazon.has(field.id)))
     .sort((a,b)=>Number(b.required)-Number(a.required));
    const saved=categoryValues.get(selected)??{};
