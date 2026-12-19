@@ -269,6 +269,7 @@ try{
     $amazonState=$db->one('SELECT preference_value FROM application_preferences WHERE preference_key=?',[$amazonStateKey])['preference_value'];
     $proof=json_decode($amazonState,true,32,JSON_THROW_ON_ERROR);
     ensure($proof['catalogFullCoverage']===true,'Amazon absence needs the complete seller offer count.');
+    ensure($proof['catalogLastVerifiedStart']===$proof['catalogPassStartedAt'],'Complete catalogue preserves the last fully verified start.');
     $proof['catalogPassStartedAt']=time()-2400;
     $amazonObserved=$db->one("SELECT observed_at FROM inventory_listings WHERE company_id=1 AND provider='Amazon Türkiye' AND sku='A-SKU'")['observed_at'];
     $db->run('UPDATE application_preferences SET preference_value=? WHERE preference_key=?',
@@ -284,6 +285,8 @@ try{
         [json_encode($proof,JSON_THROW_ON_ERROR),$amazonStateKey]);
     $unknownAmazonOffer=(new Omnigo\FileCenterProducts($db,$store))->listing(1,0,'MM-SKU')['items'][0]['markets']['Amazon Türkiye'];
     ensure(!$unknownAmazonOffer['listed']&&$unknownAmazonOffer['status']!=='not_found','A restricted seller scan cannot establish absence.');
+    $oldProof=Omnigo\InventoryMarketplaceFilter::verifiedPassStart($db,1,'amazontr');
+    ensure($oldProof===$proof['catalogLastVerifiedStart'],'A partial run cannot bring back offers missing from the previous verified pass.');
     $db->run('UPDATE application_preferences SET preference_value=? WHERE preference_key=?',[$amazonState,$amazonStateKey]);
     $db->run("UPDATE inventory_listings SET observed_at=? WHERE company_id=1 AND provider='Amazon Türkiye' AND sku='A-SKU'",[$amazonObserved]);
     $orders=(new OrderList($db))->listing($actor,1,['from'=>'2026-11-01','to'=>'2026-11-30','provider'=>'mediamarkt']);

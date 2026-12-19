@@ -50,7 +50,7 @@ final class InventoryMarketplaceFilter
     {
         if(isset(DirectMarketplaceTransfers::LABELS[$provider])){
             $direct=MarketplaceStockJob::directCatalogRead($db,$company,$provider,time());
-            if($direct['complete'])return $direct['startedAt'];
+            if($direct['lastVerifiedStart']!==null)return $direct['lastVerifiedStart'];
         }
         $row=$db->one('SELECT started_at,completed_at FROM inventory_catalog_verified_passes WHERE company_id=? AND provider=?',[$company,$provider]);
         $start=(int)($row['started_at']??0);

@@ -48,15 +48,19 @@ final class MarketplaceStockJob
             $recoveringAmazon=(bool)$db->one("SELECT 1 FROM jobs WHERE company_id=? AND provider=? AND state IN ('pending','running') AND error IS NULL",
                 [$company,DirectMarketplaceTransfers::jobs($provider)['stock']]);
         }
+        $sameConnection=isset($state['connectionVersion'])&&$state['connectionVersion']===self::connectionVersion($db,$company,$provider);
         $fresh=$done!==false&&$done>=$now-$completedWindow&&$done<=$now+300&&is_int($start)&&$start<=$done
             &&$done===strtotime($job['last_success']??'')&&(empty($job['error'])||$recoveringAmazon)
-            &&isset($state['connectionVersion'])&&$state['connectionVersion']===self::connectionVersion($db,$company,$provider);
+            &&$sameConnection;
+        $complete=($state['catalogFullCoverage']??false)===true;
+        $verified=$complete?$start:($state['catalogLastVerifiedStart']??null);
         // A completed Amazon pass can contain early pages read more than
         // 30 minutes before the last page. Writes still validate the exact live offer.
         $listingWindow=$provider==='amazontr'?7200:1800;
         return ['state'=>$fresh?'verified':'unverified','startedAt'=>$fresh?$start:null,
             'cutoffAt'=>$fresh?max($start,$now-$listingWindow):null,
-            'complete'=>$fresh&&$start>=$now-$listingWindow&&($state['catalogFullCoverage']??false)===true];
+            'complete'=>$fresh&&$start>=$now-$listingWindow&&$complete,
+            'lastVerifiedStart'=>$sameConnection&&$done!==false&&is_int($verified)&&$verified>0&&$verified<=$done&&$done<=$now+300?$verified:null];
     }
 
     public static function origin(string $request): ?string

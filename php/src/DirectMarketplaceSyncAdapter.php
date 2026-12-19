@@ -121,6 +121,7 @@ final class DirectMarketplaceSyncAdapter implements ScheduledReadAdapter
             if($next===null){
                 $state['catalogPassStartedAt']=$state['catalogStartedAt'];
                 $state['catalogFullCoverage']=$expected!==null&&($state['catalogSeenOffers']??null)===$expected;
+                if($state['catalogFullCoverage'])$state['catalogLastVerifiedStart']=$state['catalogStartedAt'];
                 unset($state['catalogStartedAt'],$state['catalogExpectedOffers'],$state['catalogSeenOffers']);
             }
         }else{
