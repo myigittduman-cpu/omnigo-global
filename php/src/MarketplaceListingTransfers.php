@@ -37,37 +37,53 @@ final class MarketplaceListingTransfers
             WHERE $where AND t.done=0",$params)['total'];
         if($page===null)return ['pending'=>$pending];
         $pageSize=20;
-        $total=(int)$this->db->one("SELECT COUNT(*) AS total FROM marketplace_listing_transfers t WHERE $where",$params)['total'];
+        $cardKey=InventoryStockCard::productKeySql($this->db,'t','card_key');
+        // Page individual marketplace lines so completed rows cannot precede an issue on a later page.
+        if($this->db->mysql()){
+            $payload="IF(JSON_VALID(t.payload),t.payload,'{}')";
+            $expand="JOIN JSON_TABLE($payload,'$.lines[*]' COLUMNS(line_number FOR ORDINALITY)) AS element ON TRUE";
+            $index='element.line_number-1';
+            $line="JSON_EXTRACT($payload,CONCAT('$.lines[',$index,']'))";
+            $state="JSON_UNQUOTE(JSON_EXTRACT($line,'$.state'))";
+            $provider="JSON_UNQUOTE(JSON_EXTRACT($line,'$.provider'))";
+            $visible="(JSON_CONTAINS_PATH($payload,'one',CONCAT('$.changes.',JSON_QUOTE($provider)))
+                OR JSON_UNQUOTE(JSON_EXTRACT($line,'$.hasListing')) IN ('true','1')
+                OR JSON_LENGTH(JSON_EXTRACT($line,'$.details'))>0)";
+        }else{
+            $payload="CASE WHEN json_valid(t.payload) THEN t.payload ELSE '{}' END";
+            $expand="JOIN json_each($payload,'$.lines') AS element";
+            $index='CAST(element.key AS INTEGER)';
+            $state="json_extract(element.value,'$.state')";
+            $provider="json_extract(element.value,'$.provider')";
+            $visible="(json_type($payload,'$.changes.'||json_quote($provider)) IS NOT NULL
+                OR json_extract(element.value,'$.hasListing')=1 OR json_array_length(element.value,'$.details')>0)";
+        }
+        $filtered="FROM marketplace_listing_transfers t $expand WHERE $where AND $state<>'skipped' AND $visible";
+        $active="'waiting','queued','sending','accepted','checking','approval_required'";
+        $rank="CASE WHEN $state IN ($active) THEN 0 WHEN $state='succeeded' THEN 2 ELSE 1 END";
+        $total=(int)$this->db->one("SELECT COUNT(*) AS total $filtered",$params)['total'];
         $pages=max(1,(int)ceil($total/$pageSize));
         $page=max(0,min($pages-1,$page));
         $offset=$page*$pageSize;
-        $cardKey=InventoryStockCard::productKeySql($this->db,'t','card_key');
-        $problems=['failed','rejected','uncertain','approval_required'];
-        $problemSql=$this->db->mysql()
-            ?implode(' OR ',array_map(static fn(string $state):string=>"JSON_SEARCH(t.payload,'one','$state',NULL,'$.lines[*].state') IS NOT NULL",$problems))
-            :"EXISTS (SELECT 1 FROM json_each(t.payload,'$.lines') line
-                WHERE json_extract(line.value,'$.state') IN ('".implode("','",$problems)."'))";
-        $rows=$this->db->all("SELECT t.request_id,t.payload,t.created,t.done,t.quantity,t.price,p.title,p.sku
-            FROM marketplace_listing_transfers t
-            LEFT JOIN inventory_products p ON p.company_id=t.company_id AND p.product_key=$cardKey
-            WHERE $where ORDER BY CASE WHEN t.done=0 THEN 0 WHEN ($problemSql) THEN 1 ELSE 2 END,t.created DESC,t.request_id DESC LIMIT $pageSize OFFSET $offset",$params);
+        $rows=$this->db->all("SELECT paged.*,p.title,p.sku FROM (
+            SELECT t.company_id,$cardKey AS product_key,t.request_id,t.payload,t.created,t.done,t.quantity,t.price,$index AS line_index,$rank AS status_rank
+            $filtered ORDER BY status_rank,t.created DESC,t.request_id DESC,line_index LIMIT $pageSize OFFSET $offset
+        ) paged LEFT JOIN inventory_products p ON p.company_id=paged.company_id AND p.product_key=paged.product_key
+        ORDER BY paged.status_rank,paged.created DESC,paged.request_id DESC,paged.line_index",$params);
         $items=[];
         foreach($rows as $row){
             try{$plan=json_decode($row['payload'],true,64,JSON_THROW_ON_ERROR);$result=$this->result($row,$plan);}
             catch(\JsonException){continue;}
-            $lines=[];
-            foreach($result['lines'] as $line){
-                $change=$result['changes'][$line['provider']]??null;
-                if($line['state']==='skipped'||($change===null&&empty($line['hasListing'])&&empty($line['details'])))continue;
-                $lines[]=['provider'=>$line['provider'],'state'=>$line['state'],'closed'=>$line['closed']??false,
-                    'quantity'=>$result['changes']?($change['quantity']??null):($row['quantity']===null?null:(int)$row['quantity']),
-                    'priceCents'=>$result['changes']?($change['priceCents']??null):($row['price']===null?null:(int)$row['price']),
-                    'message'=>$line['message']??'','retryable'=>$result['done']&&in_array($line['state'],['failed','rejected'],true)
-                        &&(isset($plan['sale'])||!empty($line['details'])),'details'=>array_map(static fn(array $detail):array=>
-                        array_intersect_key($detail,array_flip(['kind','sku','state','message'])),$line['details']??[])];
-            }
+            $line=$result['lines'][(int)$row['line_index']];
+            $change=$result['changes'][$line['provider']]??null;
+            $display=['provider'=>$line['provider'],'state'=>$line['state'],'closed'=>$line['closed']??false,
+                'quantity'=>$result['changes']?($change['quantity']??null):($row['quantity']===null?null:(int)$row['quantity']),
+                'priceCents'=>$result['changes']?($change['priceCents']??null):($row['price']===null?null:(int)$row['price']),
+                'message'=>$line['message']??'','retryable'=>$result['done']&&in_array($line['state'],['failed','rejected'],true)
+                    &&(isset($plan['sale'])||!empty($line['details'])),'details'=>array_map(static fn(array $detail):array=>
+                    array_intersect_key($detail,array_flip(['kind','sku','state','message'])),$line['details']??[])];
             $items[]=['requestId'=>$result['requestId'],'created'=>(int)($row['created']/1000),
-                'title'=>$row['title'],'sku'=>$row['sku'],'done'=>$result['done'],'lines'=>$lines];
+                'title'=>$row['title'],'sku'=>$row['sku'],'done'=>$result['done'],'lines'=>[$display]];
         }
         return compact('pending','page','pages','items');
     }

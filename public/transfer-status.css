@@ -10,14 +10,15 @@
 .transfer-state-icon[data-tone=waiting]{background:#ebc369;color:#242b34}
 .transfer-table{overflow-y:auto;overflow-x:hidden;max-inline-size:100%;min-block-size:8rem;border-radius:8px;overscroll-behavior:contain}
 .transfer-table .transfer-report{inline-size:100%;min-inline-size:0;table-layout:fixed;border-collapse:separate;border-spacing:0}
-.transfer-col-product{width:25%}
+.transfer-col-product{width:23%}
 .transfer-col-date{width:12%}
 .transfer-col-market{width:14%}
-.transfer-col-stock{width:8%}
-.transfer-col-result{width:27%}
+.transfer-col-stock{width:11%}
+.transfer-col-result{width:26%}
 .transfer-col-actions{width:14%}
 .transfer-table .transfer-report :is(th,td){min-inline-size:0;vertical-align:middle;white-space:normal;overflow-wrap:anywhere;padding:10px 9px;border-block-end:1px solid var(--control-border,#c7aa7234);font-size:13px}
 .transfer-table .transfer-report thead th{position:sticky;inset-block-start:0;top:0;z-index:2;background:var(--settings-deep,#192230);color:var(--gold,#e0c48a);font-weight:650}
+.transfer-table .transfer-report thead .transfer-stock-heading{overflow-wrap:normal;text-wrap:balance}
 .transfer-table .transfer-report tbody th{color:var(--gold,#e0c48a);font-weight:600;text-align:start}
 .transfer-table .transfer-report :is(td,th)[rowspan]{vertical-align:top}
 .transfer-table .transfer-report .transfer-number{font-variant-numeric:tabular-nums}

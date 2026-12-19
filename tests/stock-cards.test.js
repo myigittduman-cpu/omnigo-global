@@ -114,7 +114,7 @@ test('Mağaza kategorisi yolu, durumu, düzenleme ve filtre işlemleri gösteril
  const id='abc';
  const html=stockCardsView({admin:true,section:'categories',categoryOptions:[],managedCategories:[{id,path:'Ana / Alt',count:4,active:false}]});
  assert.match(html,/Ana \/ Alt/);
- assert.match(html,/class="stock-cards-sections stock-cards-tabbar".*data-stock-cards-section="settings".*data-stock-category-edit=""/s);
+ assert.match(html,/class="stock-cards-sections stock-cards-tabbar workspace-control-panel".*data-stock-cards-section="settings".*data-stock-category-edit=""/s);
  assert.equal((html.match(/data-stock-category-edit=""/g)??[]).length,1);
  assert.match(html,/data-stock-category-filter="abc"/);
  assert.match(html,/<td>Pasif<\/td>/);

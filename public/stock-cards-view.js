@@ -40,7 +40,7 @@ export function stockCardsView(model){
  else if(model.section==='categories')content=model.categoryError?contentError(model.categoryError):model.categoryOptions?managedCategories(model.managedCategories||[],model)+categories(model.categoryOptions):loadingState('Kategoriler yükleniyor…');
  else if(!model.data)content=model.error?contentError(model.error):loadingState('Stok kayıtları yükleniyor…');
  else content=settings(model.data,model);
- return `<div class="stock-cards-sections stock-cards-tabbar" ${detailed?'data-listing-sale-enabled':''}><nav aria-label="Stok kartları bölümleri">${navigation}</nav><div class="stock-cards-shortcuts" role="group" aria-label="Stok kartları hızlı işlemleri">${categoryActions}${movementAction}</div>${model.section==='cards'?'':'<div data-stock-cards-output></div>'}</div>${content}`;
+ return `<div class="stock-cards-sections stock-cards-tabbar workspace-control-panel" ${detailed?'data-listing-sale-enabled':''}><nav aria-label="Stok kartları bölümleri">${navigation}</nav><div class="stock-cards-shortcuts" role="group" aria-label="Stok kartları hızlı işlemleri">${categoryActions}${movementAction}</div>${model.section==='cards'?'':'<div data-stock-cards-output></div>'}</div>${content}`;
 }
 
 function managedCategories(items,{desktopCategories,categorySearch=''}){

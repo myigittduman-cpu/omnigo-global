@@ -145,7 +145,7 @@
  inset-block-end:-6px;
  block-size:1px;
 }
-.overview-payment-pair {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;min-width:0}
+.overview-payment-expectation {grid-column:1 / -1;min-width:0}
 .workspace .sales-period-metrics.overview-payment-periods .stat--overview-payment {min-width:0;padding:14px;margin:0}
 html body .workspace .stat.stat--money.stat--overview-payment>strong {
  margin:6px 0 0;

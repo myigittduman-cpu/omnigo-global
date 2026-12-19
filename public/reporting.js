@@ -18,7 +18,6 @@ import {productPageData,reportProducts} from './report-products.js';
 import {salesChart} from './report-chart.js';
 import {calendarShell,paymentCalendar} from './payment-calendar.js';
 import {currentPaymentForecast,upcomingPaymentFilename,upcomingPaymentModel} from './upcoming-payment-model.js';
-import {refreshPaymentForecastCards} from './payment-summary-cards.js';
 import {openPreparedPdfShare,openUpcomingPaymentShare} from './upcoming-payment-share.js';
 import {openUpcomingPaymentEntry} from './upcoming-payment-entry.js';
 import {openUpcomingPaymentAdjustment} from './upcoming-payment-adjustment.js';
@@ -254,7 +253,6 @@ export function bindReporting(app,state,{navigate}={}){
   const model=currentPaymentForecast(report,upcomingPeriod,exportSelection.selectedMonths);
   panel.outerHTML=upcomingPayments(report.upcoming,report.channel,report.marketplaces,state.data?.company,upcomingPeriod,
    {...exportSelection,canManage:state.user.role==='admin',canExport:canExportUpcoming(),model});
-  refreshPaymentForecastCards(root,model);
   const currentPanel=root.querySelector('.upcoming-payments');
   restorePosition();
   if(periodChanged){

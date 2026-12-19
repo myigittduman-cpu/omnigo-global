@@ -58,7 +58,8 @@ final class WorkspaceOperationShortcuts
         }
         if(!$admin&&!isset($preferences[$companyKey]))return null;
         $mailboxes=[];
-        foreach([$personalKey,$companyKey] as $key){
+        $fiesta=(new UpcomingPayoutStore($db))->fiesta();
+        foreach($fiesta===$company?[$personalKey,$companyKey]:[] as $key){
             $preference=$preferences[$key]??[];
             if(($preference['mailCompanyId']??null)!==$company||!is_array($preference['mailboxes']??null))continue;
             foreach($preference['mailboxes'] as $address){
@@ -79,7 +80,7 @@ final class WorkspaceOperationShortcuts
         $store=new DirectMarketplaceStore($db);
         $providers=DirectMarketplaceConnections::PROVIDERS;
         if(ShopifyStoreScope::available($db,$company))$providers['shopify']=DirectMarketplaceConnections::SHOPIFY;
-        if(MarketplaceVisibility::visible('Teknosa')&&(new UpcomingPayoutStore($db))->fiesta()===$company)
+        if(MarketplaceVisibility::visible('Teknosa')&&$fiesta===$company)
             $providers['teknosa']=DirectMarketplaceConnections::TEKNOSA;
         foreach($providers as $provider=>$definition){
             $name=$definition['name'];

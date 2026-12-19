@@ -55,8 +55,9 @@ export function stats(data,{payments=true,showDetails=true,periodMetrics=null,fo
    :data.payments.length?s.paidCents:null;
   const amount=overview?overviewPaymentAmount:money;
   const paymentStyle=overview?' stat--overview-payment':'';
+  const extendedOverview=overview&&data.overviewPaymentPeriods;
   paymentStats=i18nHtml`<article class="stat stat--money${paymentStyle}"><span class="stat-label">${i18nT(overview?'Bu Ay Beklenen Hakediş':'Beklenen hakediş')}</span><strong>${expected==null?'—':amount(expected)}</strong>${expectedDetail}</article>
-  <article class="stat stat--money stat--paid${paymentStyle}"><span class="stat-label">${i18nT(overview?'Bu Ay Hesaba Geçen':'Hesaba geçen')}</span><strong>${paid==null?'—':amount(paid)}</strong>${receivedDetail}</article>`;
+  ${extendedOverview?'':i18nHtml`<article class="stat stat--money stat--paid${paymentStyle}"><span class="stat-label">${i18nT(overview?'Bu Ay Hesaba Geçen':'Hesaba geçen')}</span><strong>${paid==null?'—':amount(paid)}</strong>${receivedDetail}</article>`}`;
  }
  const sales=periodMetrics?'':salesStatCards(data,showDetails,!overview||!state||!manualSalesTotals(state,data.dateRange)?.open);
  const grouped=overview&&payments&&data.overviewPaymentPeriods;

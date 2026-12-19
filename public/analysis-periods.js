@@ -27,15 +27,15 @@ export function analysisMonthKeys(today=now()){
 
 const showDate=(value,options)=>new Intl.DateTimeFormat(currentLocale(),{...options,timeZone:'Europe/Istanbul'})
  .format(new Date(value+'T12:00:00+03:00'));
-const periodDate=(value,shortYear=false)=>{
+const periodDate=value=>{
  const [year,month,day]=value.split('-');
- return [day,month,shortYear?year.slice(-2):year].join('.');
+ return [day,month,year].join('.');
 };
 
 export function analysisPeriodButtons(period,today=now()){
  const selected=period===today.slice(0,7)?'current':period;
  const current=analysisPeriodRange('current',today);
- const currentLabel=periodDate(current.from,true)+' - '+periodDate(current.to);
+ const currentLabel=periodDate(current.from)+' - '+periodDate(current.to);
  return html`<button class="btn" type="button" data-analysis-period="current" aria-pressed="${selected==='current'}">${esc(currentLabel)}</button>
   <button class="btn" type="button" data-analysis-period="history" aria-pressed="${selected==='history'}">Tüm geçmiş</button>
   ${analysisMonthKeys(today).map(month=>html`<button class="btn" type="button" data-analysis-period="${month}" aria-pressed="${selected===month}">${esc(showDate(month+'-01',{month:'long',year:'numeric'}))}</button>`).join('')}`;

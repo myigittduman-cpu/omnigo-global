@@ -147,7 +147,7 @@ function healthChart(items,checkedAt,showStockUpdates){
   }).join('');
   return i18nHtml`<tr><th scope="row">${platform(item.channel)}</th>${cells}</tr>`;
  }).join('');
- return i18nHtml`<section class="report-panel health-overview" aria-label="Aktarım özeti"><div class="report-section-title"><h2>Aktarım özeti</h2></div>
+ return i18nHtml`<section class="report-panel health-overview" aria-label="Aktarım özeti"><div class="report-section-title health-overview-header"><h2>Aktarım özeti</h2><div class="health-overview-output" data-health-output></div></div>
  <div class="report-table-scroll"><table class="health-matrix"><thead><tr><th scope="col">Pazaryeri</th>${Object.values(services).map(title=>i18nHtml`<th scope="col">${i18nT(title)}</th>`).join('')}</tr></thead><tbody>${rows}</tbody></table></div>
  <section id="health-matrix-detail" class="health-matrix-detail" aria-label="Aktarım ayrıntısı" aria-live="polite" hidden></section></section>`;
 }
@@ -338,4 +338,3 @@ export function healthResult(report,search='',{admin=Boolean(report.commerce),se
    <div class="health-grid health-provider-grid ${key==='marketplaces'?'health-marketplace-grid':''}">${key==='marketplaces'?cards:commerceHealthCards(report.commerce,key)}</div>
   </section>`).join('')}`;
 }
-

@@ -29,9 +29,10 @@ export function transferState(line,key=''){
  return '<span class="transfer-state">'+mark+'<span class="transfer-state-text"><span>'+label+'</span>'+
   (reason?'<small class="transfer-short-reason" title="'+esc(reason)+'">'+esc(reason)+'</small>':'')+'</span></span>';
 }
+const cleanReason=message=>String(message||'').replace(/\s+/g,' ').trim();
 function shortReason(line){
  const specific=(line.details??[]).find(item=>item.message)?.message;
- return String(specific||line.message||'').replace(/\s+/g,' ').trim();
+ return cleanReason(specific||line.message);
 }
 const lineKey=(item,line)=>item.requestId+'|'+line.provider;
 function protectTransfer(node){
@@ -43,9 +44,13 @@ function showReason(item,line,trigger){
  modal.className='transfer-reason-dialog';
  modal.setAttribute('aria-label','Aktarım açıklaması');
  protectTransfer(modal);
+ const summary=cleanReason(line.message);
+ const hasDetails=line.details?.length>0;
+ const description=summary&&!line.details?.some(detail=>cleanReason(detail.message)===summary)?summary:
+  !hasDetails?'Pazaryeri ayrıntılı bir açıklama iletmedi.':'';
  modal.innerHTML='<header><h3>Aktarım açıklaması</h3><button type="button" class="btn" data-reason-close>Kapat</button></header>'+
   '<div class="transfer-reason-body"><strong>'+esc(line.provider)+' · '+esc(item.sku||item.title||'Ürün')+'</strong>'+
-  (shortReason(line)?'<p>'+esc(line.message||shortReason(line))+'</p>':'<p>Pazaryeri ayrıntılı bir açıklama iletmedi.</p>')+
+  (description?'<p>'+esc(description)+'</p>':'')+
   (line.details?.length?'<ul>'+line.details.map(detail=>{
    const title=detail.kind==='stock'?'Stok':detail.kind==='sale'?'Satış durumu':'Satış fiyatı';
    return '<li><strong>'+title+'</strong>'+(detail.sku?' · '+esc(detail.sku):'')+
@@ -77,7 +82,7 @@ export function transferTable(data,{card=false}={}){
  return '<table class="transfer-report" data-local-sticky-head><colgroup>'+(card?'':'<col class="transfer-col-product">')+
   '<col class="transfer-col-date"><col class="transfer-col-market"><col class="transfer-col-stock"><col class="transfer-col-result">'+
   '<col class="transfer-col-actions"></colgroup><thead><tr>'+(card?'':'<th scope="col">Ürün/SKU</th>')+
-  '<th scope="col">İşlem Tarih/Saati</th><th scope="col">Pazaryeri</th><th scope="col">Güncellenen adet</th>'+
+  '<th scope="col">İşlem Tarih/Saati</th><th scope="col">Pazaryeri</th><th scope="col" class="transfer-stock-heading">Güncellenen adet</th>'+
   '<th scope="col">Aktarım Durumu</th><th scope="col">İşlemler</th></tr></thead>'+items+'</table>';
 }
 

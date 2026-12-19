@@ -104,15 +104,17 @@ export function bindTablePageActions(app,state){
    group.append(...actions.children);
    return;
   }
-  const invoiceControls=view==='shipmentInvoices'?main.querySelector('[data-tracking-search] .shipment-search-controls'):null;
-  if(view==='shipmentInvoices'&&!invoiceControls){clear();return;}
-  if(toolbar?.isConnected&&original===legacy&&(!invoiceControls||toolbar.parentElement===invoiceControls))return;
+  const controls=view==='shipmentInvoices'?main.querySelector('[data-tracking-search] .shipment-search-controls'):
+   view==='returns'?main.querySelector('[data-return-output]'):
+   view==='connections'?main.querySelector('[data-health-output]'):null;
+  if(['shipmentInvoices','returns','connections'].includes(view)&&!controls){clear();return;}
+  if(toolbar?.isConnected&&original===legacy&&(!controls||toolbar.parentElement===controls))return;
   clear();
   toolbar=add(legacy?rule.missing:actionNames);
   toolbar.classList.add('table-page-outputs');
   if(legacy){
    legacy.before(toolbar);(toolbar.querySelector('.document-download-options')||toolbar).prepend(legacy);original=legacy;
-  }else if(invoiceControls)invoiceControls.append(toolbar);
+  }else if(controls)controls.append(toolbar);
   else if(main.querySelector('.workspace-date-range,.orders-filters'))main.querySelector('.workspace-date-range,.orders-filters').append(toolbar);
   else main.querySelector('.page-heading').after(toolbar);
  }

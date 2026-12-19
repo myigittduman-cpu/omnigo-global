@@ -5,7 +5,7 @@ use Omnigo\{Database,CustomerPermissions,CustomerPermissionRoutes,CustomerSensit
 function check(bool $ok,string $message):void{if(!$ok)throw new RuntimeException($message);}
 function denied(callable $action):void{try{$action();}catch(HttpError $e){check($e->getCode()===403,'403 beklenir');return;}throw new RuntimeException('Erişim reddedilmedi');}
 $db=new Database(['dsn'=>'sqlite::memory:']);$db->pdo->exec(file_get_contents(__DIR__.'/schema.sqlite.sql'));
-$db->run("INSERT INTO companies VALUES(1,'Birinci'),(2,'İkinci')");
+$db->run("INSERT INTO companies VALUES(1,'FIESTA ANKASTRE'),(2,'İkinci')");
 $db->run("INSERT INTO users VALUES(1,'admin@example.test','Omnigo','unused','admin',NULL),(2,'store@example.test','Mağaza','unused','client',1)");
 $admin=['id'=>1,'role'=>'admin'];$client=['id'=>2,'role'=>'client','company_id'=>1];
 $grants=['visibility'=>['view'=>true,'viewCancellations'=>true,'viewReturns'=>true],'returns'=>['view'=>true],'shipments'=>['view'=>true,'status'=>true]];

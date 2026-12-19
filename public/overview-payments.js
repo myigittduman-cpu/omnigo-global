@@ -12,11 +12,10 @@ export function overviewPaymentPeriods(periods,summaryCards){
    const period=periods[key];
    const other=periods[key==='month'?'previousMonth':'month'];
    return html`<article class="panel sales-period-card overview-period-visual" data-current-period="${key==='month'}"><header><h3>${t(label)}</h3><span>${date(period.from)} – ${date(period.to)}</span></header>
-    <dl><div><dt>Hesaba geçen hakediş</dt><dd>${money(period.paidCents)}${key==='month'?periodChange(period.paidCents,lastMonthPaid):''}${overviewMeasureBar(period.paidCents,other.paidCents)}</dd></div></dl>
+    <dl><div><dt>Hesaba geçen hakediş</dt><dd>${Number.isSafeInteger(period.paidCents)?overviewPaymentAmount(period.paidCents):'—'}${key==='month'?periodChange(period.paidCents,lastMonthPaid):''}${overviewMeasureBar(period.paidCents,other.paidCents)}</dd></div></dl>
    </article>`;
   }).join('')}
-  <div class="overview-payment-pair">${summaryCards}</div>
-  <article class="stat stat--money stat--paid stat--overview-payment overview-previous-payment"><span class="stat-label">Geçen Ay Hesaba Geçen Hakediş</span><strong>${Number.isSafeInteger(lastMonthPaid)?overviewPaymentAmount(lastMonthPaid):'—'}</strong></article>
+  ${summaryCards?html`<div class="overview-payment-expectation">${summaryCards}</div>`:''}
  </section>`;
 }
 

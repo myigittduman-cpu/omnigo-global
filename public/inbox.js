@@ -139,7 +139,7 @@ export function inboxContent(state){
  const data=state.inboxData;
  const available=Boolean(selectedQuestionProvider(state));
  const shown=data?.items.length||0,start=shown?(state.inboxPage||0)*10+1:0,total=data?.total??shown;
- return html`<div class="inbox-controls">
+ return html`<div class="inbox-controls workspace-control-panel">
   <div class="inbox-control-groups">${inboxStatusFilters(state)}${inboxQuestionProviderButtons(state)}</div>
   <button class="text-btn" type="button" data-inbox="local" ${!available||sameWorkspace(state,state.inboxManualRefresh||{})?'disabled':''}>Listeyi yenile</button>
  </div>

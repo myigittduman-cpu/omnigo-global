@@ -60,7 +60,7 @@ export function returnsView(model){
  const pageSize=data?.pageSize??20,pages=Math.max(1,Math.ceil((data?.total??0)/pageSize));
  const feedback=model.error||(data?i18nText`${data.total} aktarılan talep kaydı`:i18nT('Talepler yükleniyor…'));
  const placeholder=model.loading?loadingState('Talepler yükleniyor…',{compact:true}):model.error?i18nT('Liste alınamadı. Yeniden deneyin.'):i18nT(data?.sources?.length?'Bu filtrede aktarılmış talep yok. Bağlantı kapsamı için aktarım ayrıntılarına bakabilirsiniz.':'Bu filtrede aktarılmış talep yok.');
- return i18nHtml`${filters}<p class="return-feedback ${model.error?'return-error':''}" role="status">${esc(feedback)}</p>
+ return i18nHtml`<div class="return-control-panel workspace-control-panel"><div data-return-output></div>${filters}</div><p class="return-feedback ${model.error?'return-error':''}" role="status">${esc(feedback)}</p>
   <div class="return-table-wrap"><table class="return-table corporate-table" data-copyable-table>
    <colgroup><col span="5"><col class="return-sku-column"><col span="4"></colgroup>
    <thead><tr>${labels.map(label=>i18nHtml`<th scope="col">${i18nT(label)}</th>`).join('')}</tr></thead>

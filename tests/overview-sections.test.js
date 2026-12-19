@@ -66,7 +66,7 @@ test('İş Ortağım dönem kartlarını yalnız hakediş erişimi olan kullanı
  }};
  const visible=content(state);
  assert.match(visible,/class="sales-period-metrics overview-payment-periods"/);
- assert.match(visible,/Geçen Ay Hesaba Geçen Hakediş<\/span><strong>₺\u00a074\.486,49<\/strong>/);
+ assert.match(visible,/Geçen Ay<\/h3>[\s\S]*?Hesaba geçen hakediş<\/dt><dd>₺\u00a074\.486,49/);
  state.data.workspaceAccess.grants.payments.view=false;
  assert.doesNotMatch(content(state),/overview-payment-periods|74\.486,49/);
 });

@@ -10,7 +10,7 @@ test('Yenileme: açık form korunur, hatada bekleme artar, sürüm uyarısı kul
  const status={textContent:''};
  const element=()=>({children:[],dataset:{},style:{setProperty(){}},setAttribute(){},append(...nodes){this.children.push(...nodes);}});
  const mocks={
-  document:{hidden:false,documentElement:{dataset:{}},getElementById:id=>id==='webUpdateDialog'?notice:status,querySelector:selector=>dialog&&(!paymentDetails||!selector.includes(':not(.payment-day-dialog,.received-payments-dialog)'))?{}:null,querySelectorAll:selector=>selector==='dialog[open]'&&dialog?[{id:'draft'}]:[],addEventListener(){},removeEventListener(){},createElement:element,createDocumentFragment:element},
+  document:{hidden:false,documentElement:{dataset:{}},getElementById:id=>id==='webUpdateDialog'?notice:id==='connectionStatus'?status:null,querySelector:selector=>dialog&&(!paymentDetails||!selector.includes(':not(.payment-day-dialog,.received-payments-dialog)'))?{}:null,querySelectorAll:selector=>selector==='dialog[open]'&&dialog?[{id:'draft'}]:[],addEventListener(){},removeEventListener(){},createElement:element,createDocumentFragment:element},
   window:{addEventListener(){}},navigator:{onLine:true},
   requestAnimationFrame:callback=>queueMicrotask(callback),
   setTimeout:(fn,ms)=>{scheduled=fn;delay=ms;return 1;},setInterval:(fn,ms)=>{intervals.set(ms,fn);return ms;},clearTimeout(){},clearInterval:ms=>intervals.delete(ms),
