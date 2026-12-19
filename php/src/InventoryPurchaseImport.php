@@ -10,6 +10,15 @@ final class InventoryPurchaseImport
 
     public function __construct(private Database $db){}
 
+    public static function install(Database $db):void
+    {
+        $text=$db->mysql()?'LONGTEXT':'TEXT';
+        $suffix=$db->mysql()?' ENGINE=InnoDB DEFAULT CHARSET=utf8mb4':'';
+        $db->run("CREATE TABLE IF NOT EXISTS inventory_purchase_imports
+            (company_id INT NOT NULL, import_id VARCHAR(32) NOT NULL, actor_id INT NOT NULL, payload $text NOT NULL,
+            PRIMARY KEY(company_id,import_id))".$suffix);
+    }
+
     public function preview(int $company,array $input,array $actor):array
     {
         $this->requireAdmin($actor);
