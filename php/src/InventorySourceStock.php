@@ -6,23 +6,37 @@ namespace Omnigo;
 final class InventorySourceStock
 {
     public function __construct(private Database $db){}
-    public function forKeys(int $company,array $keys,bool $includeOfferPrice=false,?array $onlyListings=null,bool $includeCataloguePresence=false,bool $includeContent=false):array
+    public function forKeys(int $company,array $keys,bool $includeOfferPrice=false,?array $onlyListings=null,bool $includeCataloguePresence=false,bool $includeContent=false,bool $includeVerifiedPazaramaSale=false):array
     {
         if(!$keys)return [];
         $in=implode(',',array_fill(0,count($keys),'?'));$params=[$company,...$keys];$result=[];
         $jobs=[];foreach($this->db->all('SELECT provider,last_success,error FROM inventory_catalog_jobs WHERE company_id=?',[$company]) as $job)$jobs[InventoryCatalogPage::LABELS[$job['provider']]??$job['provider']]=$job;
         $rows=$this->db->all("SELECT l.product_key,l.provider,l.listing_key,l.remote_id,l.sku,l.source_quantity,l.observed_at,l.evidence,p.title FROM inventory_listings l LEFT JOIN inventory_products p ON p.company_id=l.company_id AND p.product_key=l.product_key WHERE l.company_id=? AND l.provider<>'Shopify' AND l.remote_id NOT LIKE 'order-sku:%' AND l.product_key IN (".$in.')',$params);
         $cutoffs=$includeCataloguePresence?InventoryMarketplaceFilter::cutoffs($this->db,$company,array_column($rows,'provider')):[];
+        $now=time();
+        $pazaramaSaleStart=null;
+        if($includeVerifiedPazaramaSale&&in_array('Pazarama',array_column($rows,'provider'),true)){
+            $proof=(new IntegrationImportCatalogSummary($this->db))->sources($company,['pazarama'],$now)['pazarama'];
+            if($proof['state']==='verified')$pazaramaSaleStart=$proof['startedAt'];
+        }
         foreach($rows as $row){
             $id=$row['provider'].':'.$row['listing_key'];
             if($onlyListings!==null&&!isset($onlyListings[$id]))continue;
             $job=$jobs[$row['provider']]??[];
-            $fresh=strtotime($row['observed_at'])>=time()-1800&&strtotime($job['last_success']??'')>=time()-1800;
+            $observedAt=strtotime($row['observed_at']);
+            $fresh=$observedAt>=$now-1800&&strtotime($job['last_success']??'')>=$now-1800;
             $health=!empty($job['error'])?'error':(!$fresh?'stale':($row['source_quantity']===null?'unknown':'current'));
             $evidence=json_decode($row['evidence'],true)?:[];
             $sale=$evidence['saleActive']??null;
+            // A general scan updates the offer without repeating its approved-sale observation.
+            if($sale===null&&$fresh&&$pazaramaSaleStart!==null&&$row['provider']==='Pazarama'
+                &&($evidence['identityVerified']??false)===true&&$row['remote_id']!==''&&trim($row['sku'])!==''){
+                $checked=$evidence['pazaramaSaleCheckedAt']??null;
+                $checkedAt=is_string($checked)?strtotime($checked):false;
+                if($checkedAt!==false&&$checkedAt>=$pazaramaSaleStart&&$checkedAt<=$observedAt&&$observedAt<=$now+300)$sale=1;
+            }
             $result[$row['product_key']][$id]=['provider'=>$row['provider'],'sku'=>$row['sku'],'quantity'=>$row['source_quantity']===null?null:(int)$row['source_quantity'],'observedAt'=>$row['observed_at'],'health'=>$health,'saleActive'=>$sale===1?true:($sale===0?false:null)];
-            if(isset($cutoffs[$row['provider']]))$result[$row['product_key']][$id]['catalogPresent']=strtotime($row['observed_at'])>=$cutoffs[$row['provider']];
+            if(isset($cutoffs[$row['provider']]))$result[$row['product_key']][$id]['catalogPresent']=$observedAt>=$cutoffs[$row['provider']];
             if(($evidence['saleState']??null)==='depleted')$result[$row['product_key']][$id]['saleState']='depleted';
             $panel=$evidence['panelObservation']??null;
             if(is_array($panel)&&isset($panel['label'],$panel['observedAt'])){

@@ -2,7 +2,7 @@
 declare(strict_types=1);
 require dirname(__DIR__).'/bootstrap.php';
 
-use Omnigo\{Database,IntegrationImportCatalogSummary,InventoryCatalog,InventoryCatalogPage,InventorySchema};
+use Omnigo\{Database,FileCenterProducts,IntegrationImportCatalogSummary,InventoryCatalog,InventoryCatalogPage,InventoryRead,InventorySchema,InventorySourceStock};
 
 $checks=0;
 function verifyCatalogSummary(bool $condition,string $message):void
@@ -139,7 +139,9 @@ $clean=$service->forProviders(1,['pttavm'],$now)['pttavm'];
 verifyCatalogSummary($clean['catalogRecords']===0&&$clean['missingNameRecords']===0&&$clean['staleRecords']===0,'Kapsam dışı bırakılan geçmiş deneme kaydı eksik veya eski olarak sayılmamalı.');
 
 $pazaramaDb=catalogSummaryDb();
-catalogSummaryConnection($pazaramaDb,1,'pazarama',$now-600,$now-60);
+catalogSummaryConnection($pazaramaDb,1,'pazarama',$now-600,$now-10);
+$pazaramaDb->run("INSERT INTO records(company_id,kind,payload,updated) VALUES(1,'channels',?,?)",
+    [json_encode(['name'=>'Pazarama','status'=>'active','selected'=>true],JSON_THROW_ON_ERROR),gmdate('c',$now-600)]);
 $pazaramaCatalog=new InventoryCatalog($pazaramaDb);
 $report=fn()=>(new IntegrationImportCatalogSummary($pazaramaDb))->forProviders(1,['pazarama'])['pazarama'];
 $row=['code'=>'8690000000001','stockCode'=>'PZR-SKU','displayName'=>'Örnek katalog ürünü','stockCount'=>5,'salePrice'=>125];
@@ -155,13 +157,39 @@ $confirmed=gmdate('Y-m-d\TH:i:s\Z',$now-30);
 $evidence=json_decode($pazaramaDb->one('SELECT evidence FROM inventory_listings')['evidence'],true,32,JSON_THROW_ON_ERROR);
 $evidence['pazaramaSaleCheckedAt']=$confirmed;
 $pazaramaDb->run('UPDATE inventory_listings SET evidence=?',[json_encode($evidence,JSON_THROW_ON_ERROR)]);
-$ingest([...$row,'stockCount'=>0],false);
-$fresh=$pazaramaDb->one('SELECT source_quantity,evidence FROM inventory_listings');
-verifyCatalogSummary($report()['saleActiveRecords']===1&&(int)$fresh['source_quantity']===0
+$pazaramaDb->run("INSERT INTO inventory_catalog_verified_passes(company_id,provider,started_at,completed_at) VALUES(1,'pazarama',?,?)",[$now-600,$now-10]);
+$pazaramaDb->run("UPDATE inventory_catalog_progress SET state='running',started_at=?,completed_at=NULL WHERE provider='pazarama'",[$now]);
+$ingest([...$row,'stockCount'=>3],false);
+$fresh=$pazaramaDb->one('SELECT product_key,source_quantity,evidence FROM inventory_listings');
+verifyCatalogSummary($report()['saleActiveRecords']===1&&(int)$fresh['source_quantity']===3
     &&json_decode($fresh['evidence'],true)['pazaramaSaleCheckedAt']===$confirmed,'Genel tarama stok okumasını yenilemeli ve ilan onayının tarihini korumalı.');
-$pazaramaDb->run("UPDATE inventory_catalog_progress SET started_at=?,completed_at=? WHERE provider='pazarama'",[$now-20,$now-5]);
+$key=$fresh['product_key'];
+$snapshots=new InventorySourceStock($pazaramaDb);
+$readStock=fn(bool $display)=>$snapshots->forKeys(1,[$key],includeVerifiedPazaramaSale:$display)[$key][0];
+$fileCenter=new FileCenterProducts($pazaramaDb);
+$fileStatus=fn()=>$fileCenter->listing(1,0,'PZR-SKU')['items'][0]['markets']['Pazarama']['status'];
+$read=new InventoryRead($pazaramaDb);
+$detailStatus=fn()=>array_column($read->productDetail(1,$key)['items'][0]['marketplaceAvailability'],'status','provider')['Pazarama'];
+$pazaramaDb->pdo->exec('PRAGMA query_only=ON');
+try{
+    verifyCatalogSummary($readStock(true)['saleActive']===true&&$readStock(true)['quantity']===3,
+        'Sıradaki genel okuma, doğrulanmış ilan durumunu ve yeni stok miktarını birlikte göstermeli.');
+    verifyCatalogSummary($readStock(false)['saleActive']===null,'Aktarımda kullanılan ham ilan verisine ekran doğrulaması eklenmemeli.');
+    verifyCatalogSummary($fileStatus()==='active'&&$detailStatus()==='active','Dosya Merkezi ve Stok Kartları tamamlanmış onayı birlikte göstermeli.');
+}finally{$pazaramaDb->pdo->exec('PRAGMA query_only=OFF');}
+$pazaramaDb->run("UPDATE inventory_listings SET evidence=JSON_SET(evidence,'$.saleActive',0)");
+verifyCatalogSummary($readStock(true)['saleActive']===false&&$fileStatus()==='closed'&&$detailStatus()==='closed',
+    'Açıkça kapanmış ilan önceki onayla satışa açık gösterilmemeli.');
+$pazaramaDb->run('UPDATE inventory_listings SET evidence=?',[$fresh['evidence']]);
+$pazaramaDb->run("UPDATE inventory_catalog_jobs SET error='Denetim yapılamadı' WHERE provider='pazarama'");
+verifyCatalogSummary($readStock(true)['saleActive']===null,'Katalog hatasında önceki onay güncel sayılmamalı.');
+$pazaramaDb->run("UPDATE inventory_catalog_jobs SET error=NULL WHERE provider='pazarama'");
+$pazaramaDb->run("UPDATE inventory_catalog_progress SET state='complete',started_at=?,completed_at=? WHERE provider='pazarama'",[$now-20,$now-5]);
 $pazaramaDb->run("UPDATE inventory_catalog_jobs SET last_success=? WHERE provider='pazarama'",[gmdate('c',$now-5)]);
+$pazaramaDb->run("UPDATE inventory_catalog_verified_passes SET started_at=?,completed_at=? WHERE provider='pazarama'",[$now-20,$now-5]);
 verifyCatalogSummary($report()['saleActiveRecords']===0,'Yeni tamamlanan taramada onaylı listede görülmeyen ilan düşmeli.');
+verifyCatalogSummary($readStock(true)['saleActive']===null&&$fileStatus()==='unknown'&&$detailStatus()==='unknown',
+    'Son onaylı tarama kapsamı dışında kalan eski satış durumu ekranlarda gösterilmemeli.');
 $ingest($row,true);
 $ingest([...$row,'stockCode'=>'PZR-NEW-SKU'],false);
 verifyCatalogSummary($report()['saleActiveRecords']===0,'Pazarama stok kodu değişince önceki eşleşme taşınmamalı.');

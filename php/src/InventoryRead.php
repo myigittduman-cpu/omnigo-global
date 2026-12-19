@@ -116,7 +116,8 @@ final class InventoryRead
             $stats=$statistics->forKeys($company,$keys,$visibility);
             $storeSales=$statistics->storeSalesForKeys($company,$keys,$visibility['returns']??true);
         }
-        $marketplaceStocks=(new InventorySourceStock($this->db))->forKeys($company,$keys,$offerPrices,includeCataloguePresence:true,includeContent:$includeContent);
+        $marketplaceStocks=(new InventorySourceStock($this->db))->forKeys($company,$keys,$offerPrices,
+            includeCataloguePresence:true,includeContent:$includeContent,includeVerifiedPazaramaSale:true);
         $availability=(new InventoryMarketplaceAvailability($this->db))->forProducts($company,$rows,$marketplaceStocks,$stats);
         $sharedStocks=$settings['mode']==='horoz'?(new InventorySharedStock($this->db))->forKeys($company,$keys):[];
         $prices=(new InventoryPurchasePrices($this->db))->forKeys($company,$keys);

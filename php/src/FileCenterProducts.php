@@ -16,7 +16,7 @@ final class FileCenterProducts
             sort: $sort, fileCenter: true, brand: $brand, fileCenterCoverage: $coverage);
         $rows = $stock['rows'];
         $keys = array_column($rows, 'product_key');
-        $snapshots = (new InventorySourceStock($this->db))->forKeys($company, $keys, includeOfferPrice: true);
+        $snapshots = (new InventorySourceStock($this->db))->forKeys($company, $keys, includeOfferPrice: true, includeVerifiedPazaramaSale: true);
         $byMarketplace = array_column($coverage, null, 'name');
         $verified = [];
         foreach ($snapshots as $key => $sources) {
