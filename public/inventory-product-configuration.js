@@ -36,20 +36,46 @@ function hasN11Catalog(details){
  return /^[1-9][0-9]*$/.test(value.trim());
 }
 
+function validSellerBarcode(value){
+ return hasValidGtin(value)||typeof value==='string'&&/^[A-Za-z0-9._-]{1,40}$/.test(value)&&/[A-Za-z]/.test(value);
+}
+
 export function validN11Barcode(value){
- return value===''||hasValidGtin(value)||typeof value==='string'&&/^[A-Za-z0-9._-]{1,40}$/.test(value)&&/[A-Za-z]/.test(value);
+ return value===''||validSellerBarcode(value);
+}
+
+export function validPttavmBarcode(value,cardBarcode){
+ return value===''?hasValidGtin(cardBarcode):validSellerBarcode(value);
+}
+
+export function pttavmDraftDefaults(item,draft){
+ const seller=draft?.sellerFields;
+ const volume=String(seller?.volume??item.manualDetails?.desi??'').trim().replace(',','.');
+ const urls=(seller?.imageUrls??'').split(/\r?\n/).map(url=>url.trim()).filter(Boolean);
+ return {
+  brandId:draft?.brandId?.trim()||item.brand||'',
+  desi:draft?.submissionFields?.desi??volume,
+  images:draft?.submissionFields?.images??(urls.length&&urls.every(url=>url.startsWith('https://'))?urls:undefined)
+ };
 }
 
 function bindChannelBarcode(details,provider,barcode,signal){
  const hasCardGtin=hasValidGtin(barcode);
  if(provider==='pttavm'){
+  if(details.querySelector('[data-publication-form]')){
+   for(const duplicate of details.querySelectorAll('[name="seller.imageUrls"],[name="seller.volume"]')){
+    duplicate.closest('label').hidden=true;
+   }
+  }
   const field=details.querySelector('[name="seller.barcode"]');
   if(!field)return;
-  field.inputMode='numeric';
-  field.maxLength=14;
-  field.placeholder=hasCardGtin?'Boşsa kart barkodu kullanılır':'Ürünün EAN barkodunu girin';
+  field.inputMode='text';
+  field.maxLength=40;
+  field.autocapitalize='off';
+  field.spellcheck=false;
+  field.placeholder=hasCardGtin?'Boşsa kart barkodu kullanılır':'Satıcı barkodu veya EAN girin';
   markRequiredLabel(field.closest('label'),!hasCardGtin);
-  const validate=()=>field.setCustomValidity(!field.value.trim()||hasValidGtin(field.value.trim())?'':'Geçerli bir EAN barkodu girin.');
+  const validate=()=>field.setCustomValidity(validPttavmBarcode(field.value.trim(),barcode)?'':'En fazla 40 karakterlik satıcı barkodu veya geçerli bir GTIN girin.');
   field.addEventListener('input',validate,{signal});
   validate();
  }
@@ -130,15 +156,25 @@ function draftForm(channel,draft,locked,item,storeRules,schema,hepsiburada,detai
  const publication=Object.hasOwn(publicationInputs,channel.id)&&!locked;
  const imageHelpId='publication-images-help-'+channel.id;
  const labels={categoryId:'Pazaryeri kategori kodu',brandId:channel.id==='hepsiburada'?'Hepsiburada marka adı':'Pazaryeri marka kodu',shippingTemplate:channel.id==='koctas'?'Koçtaş lojistik sınıfı kodu':'Teslimat şablonu'};
-
+ const ptt=channel.id==='pttavm'?pttavmDraftDefaults(item,draft):null;
+ if(ptt){
+  labels.brandId='PTT AVM marka adı';
+  submission.desi??=ptt.desi;
+  if(!submission.images?.length&&ptt.images)submission.images=ptt.images;
+ }
+ const inputValue=name=>{
+  if(name==='brandId'&&ptt)return ptt.brandId;
+  if(name==='brandId'&&channel.id==='hepsiburada')return value(name,item.brand);
+  return value(name,name==='categoryId'&&(storeRules||channel.direct)?channel.categoryId:'');
+ };
  const catalogOffer=channel.id==='koctas';
  const standardPublication=publicationChannelIds.has(channel.id)&&!catalogOffer;
  const descriptionRequired=standardPublication||channel.id==='ciceksepeti';
- const unused=channel.direct?Object.keys(labels):catalogOffer?(storeRules?['brandId']:['categoryId','brandId']):channel.id==='pttavm'?['brandId','shippingTemplate']:[];
+ const unused=channel.direct?Object.keys(labels):catalogOffer?(storeRules?['brandId']:['categoryId','brandId']):channel.id==='pttavm'?['shippingTemplate']:[];
  const requiredKeys={
   n11:['categoryId','shippingTemplate'],hepsiburada:['categoryId','brandId'],
   pazarama:['categoryId','brandId'],idefix:['categoryId','brandId'],
-  pttavm:['categoryId'],koctas:['shippingTemplate'],trendyol:['categoryId','brandId']
+  pttavm:['categoryId','brandId'],koctas:['shippingTemplate'],trendyol:['categoryId','brandId']
  }[channel.id]||[];
  return `<details class="product-channel-draft">
   <summary><span class="product-channel-brand" aria-hidden="true">${marketplaceLogo(channel.label)||icon('channels')}</span>
@@ -152,10 +188,9 @@ function draftForm(channel,draft,locked,item,storeRules,schema,hepsiburada,detai
     ${listingCardIdentity(channel,item,channel.id==='pttavm'&&schema?.barcode?.channelOnly)}
     <div class="manual-field-grid product-listing-fields">
      <label class="product-field-wide">İlan başlığı${standardPublication||channel.direct?' *':''}<input name="title" maxlength="500" value="${esc(value('title',channel.title))}"></label>
-     ${Object.entries(labels).map(([name,label])=>`<label ${unused.includes(name)&&(channel.direct||!draft?.[name])?'hidden':''}>${label}${requiredKeys.includes(name)?' *':''}<input name="${name}" maxlength="120" value="${esc(value(name,name==='categoryId'&&(storeRules||channel.direct)?channel.categoryId:name==='brandId'&&channel.id==='hepsiburada'?item.brand:''))}"></label>`).join('')}
+     ${Object.entries(labels).map(([name,label])=>`<label ${unused.includes(name)&&(channel.direct||!draft?.[name])?'hidden':''}>${label}${requiredKeys.includes(name)?' *':''}<input name="${name}" maxlength="120" value="${esc(inputValue(name))}"></label>`).join('')}
      ${catalogOffer?'<p class="form-help">Koçtaş kataloğundaki ürünü kartın EAN barkoduyla bulup teklif hazırlayın.</p>':''}
      ${channel.id==='pttavm'?'<p class="form-help">PTT AVM’nin en alt kategori kodunu girin. Bu gönderim yalnız ayrı kategori özelliği gerektirmeyen ürünleri destekler.</p>':''}
-     ${storeRules&&channel.id==='pttavm'?'<p>Ürün görseli * · '+(item.imageUrl?'Ana kartta görsel mevcut':'Ana kartın görsellerini kontrol edin')+'</p>':''}
      ${channel.direct?directDraftFields(channel,item,detailed,draft):(storeRules?storeCategories.categoryControls:categoryControls)(channel.id,item,detailed)}
      ${storeRules?sellerFields(schema,draft,item,{hideVariants:detailed,catalogSku:hepsiburada.catalogSku,hepsiburada:detailed&&channel.id==='hepsiburada'}):''}
      ${channel.id==='trendyol'?'<button type="button" class="btn secondary" data-category-load>Trendyol kategori listesini aç</button><label class="product-field-wide" hidden data-category-picker>Trendyol kategori yolu<select></select></label>':''}
@@ -410,6 +445,7 @@ export async function mountInventoryProductConfiguration(panel,item,{company,cur
 
    const saveDraft=async()=>{
     if(submissionForm?.elements.namedItem('n11Barcode')?.reportValidity()===false)return false;
+    if(channel.id==='pttavm'&&form.elements.namedItem('seller.barcode')?.reportValidity()===false)return false;
     const saved=await save(form,()=>({section:'listingDraft',draft:offer()}),'İlan taslağı kaydedildi.');
     if(saved)updateState();
     return saved;

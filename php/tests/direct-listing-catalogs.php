@@ -52,11 +52,12 @@ check($idefix->reviewStock($idefixConfig,$stockReceipt,$item,time()+20)==='appro
 check($idefix->submitStock($idefixConfig,$receipt,$item,time()+20)===null&&count($writes)===2,'Aynı doğrulanmış stok ve fiyat yeniden gönderilmez.');
 check($idefix->review($idefixConfig,$receipt,$barcode,time()+20,$item)==='approved','İdefix envanter değeri aynı stok kodu, barkod, fiyat ve adet ile doğrulanır.');
 
-$pttWrites=[];$pttPhase='duplicate';$target='42';
-$ptt=new PttavmListingPublication(function($method,$url,$headers,$body)use($barcode,&$pttWrites,&$pttPhase,&$target){
+$pttWrites=[];$pttPhase='duplicate';$target='42';$pttOffer=[];
+$ptt=new PttavmListingPublication(function($method,$url,$headers,$body)use($barcode,&$pttWrites,&$pttPhase,&$target,&$pttOffer){
     check(parse_url($url,PHP_URL_HOST)==='integration-api.pttavm.com','PttAVM bağlantısı sabit sağlayıcıda kalır.');
     $path=parse_url($url,PHP_URL_PATH);
-    if(str_ends_with($path,'/products/search'))return reply([['shopId'=>$target]]);
+    if(str_ends_with($path,'/products/search'))return reply([['shopId'=>$target,'urunId'=>123,'rowCount'=>$pttPhase==='partial'?2:1,
+        'urunKodu'=>'OLD-7','barkod'=>'OLD-7','ean'=>$pttPhase==='legacy'?'SELLER-001':null]]);
     if(str_ends_with($path,'/categories/34'))return reply(['success'=>true,'category'=>['id'=>'34','children'=>[]]]);
     if(str_ends_with($path,'/products/upsert')){
         check($method==='POST','PttAVM ürün gönderme yöntemi doğrulanır.');
@@ -75,7 +76,8 @@ $ptt=new PttavmListingPublication(function($method,$url,$headers,$body)use($barc
             'urunId'=>0,'shopId'=>0,'durum'=>'Yeni','barkod'=>null,'urunAdi'=>null,'aktif'=>false,'mevcut'=>false,
             'urunKodu'=>null,'gtin'=>$pttPhase==='inconsistent'?$barcode:null,'ean'=>null,
         ]);
-        return reply(['shopId'=>42,'urunId'=>54,'barkod'=>'SAMPLE-SKU','urunKodu'=>'SAMPLE-SKU','gtin'=>$barcode,'aktif'=>true]);
+        return reply(['shopId'=>42,'urunId'=>54,'barkod'=>'SAMPLE-SKU','urunKodu'=>'SAMPLE-SKU','gtin'=>$barcode,
+            'aktif'=>true,'mevcut'=>true,'miktar'=>2,'kdVli'=>125,...$pttOffer]);
     }
     throw new RuntimeException('Beklenmeyen PttAVM fixture isteği.');
 });
@@ -83,8 +85,17 @@ $config=['enabled'=>true,'sellerId'=>'42','apiKey'=>'fake','accessToken'=>'fake'
 $pttItem=PttavmListingPublication::payload($card,$draft,5,$images);
 $channelItem=PttavmListingPublication::payload(['sku'=>'SAMPLE-SKU','barcode'=>''],[...$draft,'sellerFields'=>['barcode'=>$barcode]],5,$images);
 check($channelItem===$pttItem,'PTT AVM kanal EAN değeri kart barkodundan bağımsız kullanılabilir.');
-try{PttavmListingPublication::payload($card,[...$draft,'sellerFields'=>['barcode'=>'NOT-AN-EAN']],5,$images);
-    throw new RuntimeException('Geçersiz EAN ile gönderim yapılamaz.');}catch(InvalidArgumentException){}
+foreach(['123456789','INVALID EAN',str_repeat('a',41)] as $badEan){
+    try{PttavmListingPublication::payload($card,[...$draft,'sellerFields'=>['barcode'=>$badEan]],5,$images);
+        throw new RuntimeException('Geçersiz EAN ile gönderim yapılamaz.');}catch(InvalidArgumentException){}
+}
+$sellerItem=PttavmListingPublication::payload($card,[...$draft,'sellerFields'=>['barcode'=>'SELLER-001']],5,$images);
+check($sellerItem['ean']==='SELLER-001'&&!isset($sellerItem['gtin'])&&$sellerItem['barcode']===$card['sku'],'Satıcı barkodu GTIN olarak gönderilmez.');
+foreach(['legacy','partial'] as $pttPhase){
+    try{$ptt->submit($config,$sellerItem,time()+20);throw new RuntimeException('Eksik katalog veya eski kayıtla yeni ilan oluşturulmamalı.');}
+    catch(DomainException){check(!$pttWrites,'Farklı SKU ile kayıtlı barkod yeni ürün olarak gönderilemez.');}
+}
+$pttPhase='duplicate';
 try{$ptt->submit($config,$pttItem,time()+20);throw new RuntimeException('PttAVM var olan ürün güncellenmemeli.');}
 catch(DomainException){check($pttWrites===[],'Mevcut ilan üzerinde upsert yapılmaz.');}
 $pttPhase='auth_error';
@@ -102,6 +113,22 @@ $pttReceipt=$ptt->submit($config,$pttItem,time()+20);
 check($pttReceipt==='test-ptt'&&$pttWrites[0]['items'][0]['ean']===$barcode&&$pttWrites[0]['items'][0]['barcode']==='SAMPLE-SKU'&&
     $pttWrites[0]['items'][0]['brand']===$draft['brandId'],'PTT AVM yeni ürün yanıtı, ticari barkod, satıcı kodu ve marka korunur.');
 $pttPhase='active';
+foreach([['aktif'=>false],['mevcut'=>false],['miktar'=>3],['kdVli'=>124.99],['kdVli'=>null],['iskonto'=>1]] as $pttOffer)
+    check($ptt->review($config,$pttReceipt,$barcode,time()+20,$pttItem)==='waiting','PttAVM fiyat, adet ve satılabilirlik doğrulanana kadar bekler.');
+foreach([['variantListesi'=>[['miktar'=>2]]],['ean'=>'OTHER'],['ean'=>$barcode,'gtin'=>'OTHER'],['gtin'=>null]] as $pttOffer){
+    try{$ptt->review($config,$pttReceipt,$barcode,time()+20,$pttItem);throw new RuntimeException('Varyantlı veya kimliği belirsiz kayıt onaylanmamalı.');}
+    catch(Omnigo\MarketplaceStockFailure){}
+}
+$pttSellerItem=[...$pttItem,'ean'=>'SAMPLE-EAN'];
+unset($pttSellerItem['gtin']);
+$pttOffer=['gtin'=>null,'ean'=>'SAMPLE-EAN'];
+check($ptt->review($config,$pttReceipt,'SAMPLE-EAN',time()+20,$pttSellerItem)==='approved','PttAVM doğrulamayı satıcı EAN değeri üzerinden yapar.');
+$pttOffer=['gtin'=>'SAMPLE-EAN','ean'=>null];
+try{$ptt->review($config,$pttReceipt,'SAMPLE-EAN',time()+20,$pttSellerItem);throw new RuntimeException('GTIN alanında satıcı kodu kabul edilmemeli.');}
+catch(Omnigo\MarketplaceStockFailure){}
+$pttOffer=['kdVli'=>0,'kdVsiz'=>104.167,'kdvOran'=>20];
+check($ptt->review($config,$pttReceipt,$barcode,time()+20,$pttItem)==='approved','PttAVM KDV hariç bedel ve oran ile brüt fiyatını doğrular.');
+$pttOffer=[];
 check($ptt->review($config,$pttReceipt,$barcode,time()+20,$pttItem)==='approved','PttAVM mağaza, barkod, satıcı kodu ve ürün kimliği eşleşir.');
 
 $db=new Database(['dsn'=>'sqlite::memory:']);
@@ -128,6 +155,17 @@ $queue=new MarketplacePublicationQueue($db,static fn($company,$provider)=>$provi
 $input=['provider'=>'pttavm','version'=>1,'desi'=>5,'images'=>$images,'confirmed'=>true];
 check($queue->connectionStatus(1,'idefix')!==null&&$queue->connectionStatus(1,'pttavm')!==null,'Var olan katalog bağlantısı ilan yazma yetkisi değildir.');
 try{$queue->enqueue(1,$key,1,$input);throw new RuntimeException('Onaysız PttAVM iş kuyruğuna girmemeli.');}catch(DomainException){}
+$pttApproval=['approved'=>true,'connectionVersion'=>1,'integrator'=>'omnigo_dev','basis'=>'merchant_integration',
+    'scope'=>'pttavm_products','companyId'=>1,'sellerId'=>'42','panelAuthorized'=>true,'actorId'=>1,'confirmedSku'=>'TEST',
+    'confirmedReceipt'=>\Omnigo\StockGatewayReceipt::make('fixture','42','TEST',0)];
+foreach([['companyId'=>2],['sellerId'=>'43'],['confirmedSku'=>'OTHER'],['connectionVersion'=>2],['panelAuthorized'=>false],
+    ['confirmedReceipt'=>''],['approved'=>false],['scope'=>'other'],['actorId'=>null],[]] as $diff){
+    $db->run("DELETE FROM application_preferences WHERE preference_key=?",[\Omnigo\MarketplacePublicationAccess::preferenceKey(1,'pttavm')]);
+    $db->run('INSERT INTO application_preferences(preference_key,preference_value,version,updated) VALUES(?,?,1,0)',[
+        \Omnigo\MarketplacePublicationAccess::preferenceKey(1,'pttavm'),json_encode([...$pttApproval,...$diff],JSON_THROW_ON_ERROR)]);
+    check(($queue->connectionStatus(1,'pttavm')===null)===($diff===[]),'PTT AVM mağaza izni yalnız onaylı hesap ve sürümü için geçerlidir.');
+}
+check(!\Omnigo\MarketplacePublicationAccess::pttMerchantApproval($pttApproval,1,'43'),'İşçi tokenı başka mağazaya aitse gönderim durur.');
 $db->run("INSERT INTO records(company_id,kind,payload,updated) VALUES(1,'pttavm_publication_access',?,?)",
     [json_encode(['approved'=>true,'stageVerified'=>true,'connectionVersion'=>1,'integrator'=>'omnigo_dev'],JSON_THROW_ON_ERROR),gmdate('c')]);
 check($queue->enqueue(1,$key,1,$input)['state']==='queued','PttAVM onaylı iş kuyruğa alınır.');
@@ -177,13 +215,14 @@ $attribute='12345678-aaaa-4bbb-8ccc-123456789abf';
 $value='12345678-aaaa-4bbb-8ccc-123456789aba';
 $pzConfig=['enabled'=>true,'sellerId'=>$seller,'apiKey'=>'fake','apiSecret'=>'fake','_publicationApproved'=>true];
 $pzAuth=new Omnigo\PazaramaAuthClient(static fn()=>reply(['access_token'=>'header.'.base64_encode(json_encode(['client_seller_id'=>$seller])).'.signature','token_type'=>'Bearer','expires_in'=>300]));
-$pzState='unapproved';$pzWrites=[];
-$pz=new Omnigo\PazaramaListingPublication(function($method,$url,$headers,$body)use($barcode,$category,$attribute,$value,&$pzState,&$pzWrites){
+$pzState='unapproved';$pzWrites=[];$pzOffer=[];$pzLookup=null;
+$pz=new Omnigo\PazaramaListingPublication(function($method,$url,$headers,$body)use($barcode,$category,$attribute,$value,&$pzState,&$pzWrites,&$pzOffer,&$pzLookup){
     check(parse_url($url,PHP_URL_HOST)==='isortagimapi.pazarama.com','Pazarama doğru API konağını kullanır.');
     $path=parse_url($url,PHP_URL_PATH);
-    $row=['code'=>$barcode,'stockCode'=>'SAMPLE-SKU','status'=>'Reddedildi'];
+    $row=['code'=>$barcode,'stockCode'=>'SAMPLE-SKU','stockCount'=>2,'salePrice'=>125,'state'=>0,'productStatus'=>1,
+        'status'=>$pzState==='unapproved'?'Reddedildi':null,...$pzOffer];
     return match($path){
-        '/product/products/approved'=>reply(['success'=>true,'data'=>['nextCursor'=>null,'sellerProducts'=>$pzState==='approved'?[$row]:[]]]),
+        '/product/products/approved'=>reply($pzLookup??['success'=>true,'data'=>['nextCursor'=>null,'sellerProducts'=>$pzState==='approved'?[$row]:[]]]),
         '/product/products/unapproved'=>reply(['success'=>true,'data'=>$pzState==='unapproved'?[$row]:[],'hasNextPage'=>false]),
         '/category/getCategoryWithAttributes'=>reply(['success'=>true,'data'=>['id'=>$category,'attributes'=>[
             ['id'=>$attribute,'isRequired'=>true,'attributeValues'=>[['id'=>$value]]]]]]),
@@ -199,13 +238,31 @@ $pzDraft=array_replace($draft,['brandId'=>$brand,'categoryId'=>$category,'attrib
 $pzItem=Omnigo\PazaramaListingPublication::payload($card,$pzDraft,4,$images);
 try{$pz->submit($pzConfig,$pzItem,time()+20);throw new RuntimeException('Pazarama onaysız mevcut ilan atlanmamalı.');}
 catch(DomainException){check($pzWrites===[],'Onay bekleyen veya reddedilmiş Pazarama ilanı yeniden oluşturulmaz.');}
+$notFound=['success'=>false,'messageCode'=>'MER-4','data'=>null,'userMessage'=>'Ürün bulunamadı.',
+    'message'=>'Communicator business exception.  Method:/product/getProductsDetailBySellerIdV2 ,Code:CAT_57 ,Message: Ürün bulunamadı.'];
+$pzLookup=$notFound;
+try{$pz->submit($pzConfig,$pzItem,time()+20);throw new RuntimeException('Onaysız Pazarama ilanı gözden kaçmamalı.');}
+catch(DomainException){check($pzWrites===[],'CAT_57 yalnız onaylı ürünlerde yokluk gösterir.');}
+check($pz->review($pzConfig,'',$barcode,time()+20,$pzItem)==='rejected','Pazarama ret nedeni onaysız listeden doğrulanır.');
 $pzState='absent';
+foreach([['messageCode'=>'MER-5'],['message'=>str_replace('CAT_57','CAT_58',$notFound['message'])],
+    ['data'=>['sellerProducts'=>[]]],['hasNextPage'=>true],['userMessage'=>'Oturum süresi doldu.']] as $override){
+    $pzLookup=[...$notFound,...$override];
+    try{$pz->submit($pzConfig,$pzItem,time()+20);throw new RuntimeException('Belirsiz Pazarama yanıtında yeni ilan açılmamalı.');}
+    catch(Omnigo\MarketplaceStockFailure){check($pzWrites===[],'Belirsiz Pazarama yanıtında yazma engellenir.');}
+}
+$pzLookup=$notFound;
 $pzReceipt=$pz->submit($pzConfig,$pzItem,time()+20);
 check($pzReceipt===''&&$pzWrites[0]['products'][0]['Code']===$barcode&&$pzWrites[0]['products'][0]['Desi']===4&&
     $pzWrites[0]['products'][0]['attributes']===[['attributeId'=>$attribute,'attributeValueId'=>$value]],
     'Tek ürün sıfır BatchId ile kabul edilir, kategori ve desi gönderilir.');
 check($pz->review($pzConfig,$pzReceipt,$barcode,time()+20,$pzItem)==='waiting','Sıfır BatchId ilan onayı anlamına gelmez.');
+$pzLookup=null;
 $pzState='approved';
+foreach([['stockCount'=>3],['salePrice'=>124.99],['salePrice'=>null],['currencyType'=>'USD'],
+    ['status'=>'Reddedildi'],['productStatus'=>null],['state'=>1],['sellerProductDetailReason'=>'İnceleniyor']] as $pzOffer)
+    check($pz->review($pzConfig,$pzReceipt,$barcode,time()+20,$pzItem)==='waiting','Pazarama fiyat, para birimi ve stoğu doğrular.');
+$pzOffer=['stockCode'=>'SAMPLE-SKU '];
 check($pz->review($pzConfig,$pzReceipt,$barcode,time()+20,$pzItem)==='approved','Pazarama satıcı listesinden barkod ve stok kodu doğrulanır.');
 $hbMerchant='6fc6d90d-ee1d-4372-b3a6-264b1275e9ff';
 $hbConfig=['enabled'=>true,'environment'=>'sandbox','merchantId'=>$hbMerchant,'username'=>'fake',
@@ -269,9 +326,9 @@ check($hb->review($hbConfig,$hbReceipt,$barcode,time()+20,$hbItem)==='approved',
 $koctasConfig=['enabled'=>true,'apiKey'=>'00000000-0000-0000-0000-000000000042','shopId'=>'42','_publicationApproved'=>true];
 $koctasDraft=array_replace($draft,['shippingTemplate'=>'SAMPLE-LOGISTICS']);
 $koctasItem=KoctasListingPublication::payload($card,$koctasDraft,'SAMPLE-NEW',2);
-$koctasCatalog=false;$koctasExisting=false;$koctasStock=0;$koctasWrites=[];
+$koctasCatalog=false;$koctasExisting=false;$koctasStock=0;$koctasWrites=[];$koctasOffer=[];
 $koctas=new KoctasListingPublication(function($method,$url,$headers,$body)use(
-    $barcode,&$koctasCatalog,&$koctasExisting,&$koctasStock,&$koctasWrites
+    $barcode,&$koctasCatalog,&$koctasExisting,&$koctasStock,&$koctasWrites,&$koctasOffer
 ){
     check(parse_url($url,PHP_URL_HOST)==='koctas.mirakl.net','Koçtaş yalnız resmi Mirakl konağını kullanır.');
     parse_str(parse_url($url,PHP_URL_QUERY),$query);
@@ -292,7 +349,8 @@ $koctas=new KoctasListingPublication(function($method,$url,$headers,$body)use(
         'import_id'=>131,'status'=>'COMPLETE','lines_in_error'=>0,'lines_in_pending'=>0,'lines_in_success'=>1,
     ]);
     if($path==='/api/offers')return reply(['total_count'=>$koctasExisting?1:0,'offers'=>$koctasExisting?[[
-        'shop_sku'=>'SAMPLE-SKU','product_sku'=>'KOCTAS-CATALOG-1','currency_iso_code'=>'TRY','quantity'=>$koctasStock,'price'=>125,
+        'shop_sku'=>'SAMPLE-SKU','product_sku'=>'KOCTAS-CATALOG-1','currency_iso_code'=>'TRY','quantity'=>$koctasStock,
+        'price'=>125,'active'=>true,'shop_id'=>42,...$koctasOffer,
     ]]:[]]);
     throw new RuntimeException('Beklenmeyen Koçtaş fixture isteği.');
 });
@@ -313,5 +371,11 @@ check(count($koctasWrites)===1&&$koctasWrites[0]===['offers'=>[$koctasItem]],'Ko
 $koctasExisting=true;
 check($koctas->review($koctasConfig,$offerReceipt,$barcode,time()+20,$koctasItem)==='waiting','Koçtaş makbuzu tek başına stok doğrulaması değildir.');
 $koctasStock=2;
+foreach([['active'=>false],['active'=>null],['applicable_pricing'=>['price'=>124.99]]] as $koctasOffer)
+    check($koctas->review($koctasConfig,$offerReceipt,$barcode,time()+20,$koctasItem)==='waiting','Koçtaş etkin teklif ve geçerli fiyatı doğrular.');
+$koctasOffer=['shop_id'=>43];
+try{$koctas->review($koctasConfig,$offerReceipt,$barcode,time()+20,$koctasItem);throw new RuntimeException('Başka Koçtaş mağazası onaylanmamalı.');}
+catch(Omnigo\MarketplaceStockFailure){}
+$koctasOffer=[];
 check($koctas->review($koctasConfig,$offerReceipt,$barcode,time()+20,$koctasItem)==='approved','Koçtaş teklifin ürün kimliğini, stoğunu ve fiyatını doğrular.');
 echo "İdefix, Hepsiburada, Koçtaş, PttAVM ve Pazarama sözleşmeleri örnek API yanıtlarıyla geçti.\n";

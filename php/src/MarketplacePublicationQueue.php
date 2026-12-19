@@ -92,8 +92,10 @@ final class MarketplacePublicationQueue
         if($provider!=='trendyol'){
             $integrator=$provider==='hepsiburada'?trim((string)($configuration['userAgent']??'')):'omnigo_dev';
             $approval=MarketplacePublicationAccess::read($this->db,$company,$provider);
+            $pttMerchant=$provider==='pttavm'&&MarketplacePublicationAccess::pttMerchantApproval(
+                $approval,$company,empty($configuration['sellerId'])?null:(string)$configuration['sellerId']);
             if(($approval['approved']??null)!==true||($approval['connectionVersion']??null)!==(int)$connection['version']||
-                $integrator===''||($approval['integrator']??null)!==$integrator||($provider!=='n11'&&($approval['stageVerified']??null)!==true)){
+                $integrator===''||($approval['integrator']??null)!==$integrator||($provider!=='n11'&&!$pttMerchant&&($approval['stageVerified']??null)!==true)){
                 $label=CustomerMarketplaces::PROVIDERS[$provider];
                 if($provider!=='hepsiburada')return 'Bu mağazada omnigo_dev için '.$label.' ilan gönderim yetkisi henüz doğrulanmadı.';
                 $scope=preg_match('/^[a-zA-Z0-9_-]{1,64}$/D',$integrator)===1?$integrator.' bağlantısının ':'Bu mağazanın ';
@@ -311,6 +313,12 @@ final class MarketplacePublicationQueue
             if(!in_array($provider,self::PROVIDERS,true)||(int)($version['version']??-1)!==(int)$row['connection_version']||$this->connectionStatus($company,$provider)!==null)
                 throw new \DomainException('İlan gönderilirken mevcut bağlantı doğrulanamadı.');
             $config=$this->configuration($company,$provider,resolveSeller:true);
+            if($provider==='pttavm'){
+                $approval=MarketplacePublicationAccess::read($this->db,$company,$provider);
+                if(($approval['stageVerified']??null)!==true&&
+                    !MarketplacePublicationAccess::pttMerchantApproval($approval,$company,(string)($config['sellerId']??'')))
+                    throw new \DomainException('PTT AVM gönderim onayı güncel satıcı hesabına ait değil.');
+            }
             $gate=MarketplaceProviderWrites::gate($this->db,$company,$provider,$provider==='pazarama'?10:0);
             $gateway=match($provider){
                 'n11'=>$this->n11Gateway??new N11ListingPublication(),

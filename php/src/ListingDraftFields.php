@@ -83,7 +83,7 @@ final class ListingDraftFields
         ],
         'pttavm'=>[
             'sellerSku'=>['label'=>'Satıcı stok kodu','type'=>'text','required'=>true],
-            'barcode'=>['label'=>'Kanal barkodu (EAN)','type'=>'text','channelOnly'=>true],
+            'barcode'=>['label'=>'Kanal barkodu (satıcı barkodu veya EAN)','type'=>'text','channelOnly'=>true],
             'warrantyProvider'=>['label'=>'Garanti sağlayıcı','type'=>'text'],
             'deliveryProfile'=>['label'=>'Teslimat profili','type'=>'text'],
             'volume'=>['label'=>'Desi','type'=>'money'],

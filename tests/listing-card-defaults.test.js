@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {cardAttribute,offerDefaults} from '../public/listing-card-defaults.js';
-import {validN11Barcode} from '../public/inventory-product-configuration.js';
+import {pttavmDraftDefaults,validN11Barcode,validPttavmBarcode} from '../public/inventory-product-configuration.js';
 import {sellerFields} from '../public/listing-draft-details.js';
 import {publicationFields} from '../public/trendyol-publication.js';
 
@@ -36,6 +36,26 @@ test('n11 allows optional seller codes and valid GTINs without accepting invalid
  for(const value of [null,123,'INVALID BARCODE','<sku>','A'.repeat(41),'4006381333932','00000000','123','.-'])assert.equal(validN11Barcode(value),false,String(value));
 });
 
+test('PTT AVM accepts an explicit seller barcode and only falls back to a valid card GTIN',()=>{
+ const gtin='4006381333931';
+ for(const value of ['Shop_1.02-A','a'.repeat(40),gtin])assert.equal(validPttavmBarcode(value,''),true,value);
+ for(const value of [null,123,'IN VALID','<sku>','a'.repeat(41),'4006381333932','00000000','123','.-','12-34.56'])
+  assert.equal(validPttavmBarcode(value,gtin),false,String(value));
+ assert.equal(validPttavmBarcode('',gtin),true);
+ for(const value of ['','Shop_1.02-A','4006381333932',null])assert.equal(validPttavmBarcode('',value),false);
+});
+
+test('PTT AVM defaults the brand from the card and keeps existing publication choices',()=>{
+ const item={brand:'Example',manualDetails:{desi:'2,75'}};
+ const draft={brandId:' ',sellerFields:{volume:'1,50',imageUrls:'https://example.org/1.png\nhttps://example.org/2.png'}};
+ assert.deepEqual(pttavmDraftDefaults(item),{brandId:'Example',desi:'2.75',images:undefined});
+ assert.deepEqual(pttavmDraftDefaults(item,draft),{brandId:'Example',desi:'1.50',images:['https://example.org/1.png','https://example.org/2.png']});
+ const existing={...draft,brandId:'Saved',submissionFields:{desi:0,images:['gallery:7']}};
+ assert.deepEqual(pttavmDraftDefaults(item,existing),{brandId:'Saved',desi:0,images:['gallery:7']});
+ assert.equal(pttavmDraftDefaults({},{}).brandId,'');
+ assert.equal(pttavmDraftDefaults({},{sellerFields:{imageUrls:'http://example.org/image.png'}}).images,undefined);
+});
+
 test('publication fields keep channel barcodes as text and allow clearing saved overrides',t=>{
  t.mock.method(globalThis,'FormData',function(entries){return new Map(entries);});
  for(const key of ['n11Barcode','trendyolBarcode']){
@@ -51,6 +71,7 @@ test('channel EAN is editable and independent of read-only card identities',()=>
  const schema={sellerSku:{type:'text',label:'SKU'},barcode:{type:'text',label:'EAN',channelOnly:true}};
  const render=draft=>sellerFields(schema,draft,card,{hideVariants:true});
  assert.match(render(),/name="seller.barcode"[^>]*value=""/);
+ assert.match(render({sellerFields:{barcode:'Shop-2.03_B'}}),/name="seller.barcode"[^>]*value="Shop-2.03_B"/);
  const markup=render({sellerFields:{barcode:'4006381333931'}});
  assert.match(markup,/name="seller.sellerSku"[^>]*readonly value="ITEM-1"/);
  assert.match(markup,/name="seller.barcode"[^>]*value="4006381333931"/);

@@ -88,17 +88,18 @@ final class KoctasListingPublication
         if(!self::importId($id)||$barcode!==$item['product_id']||$quantity!==$item['quantity'])throw new MarketplaceStockFailure();
         [$shop,$headers]=$this->connection($config);
         $result=$this->http->request('GET',self::BASE.'/offers/imports/'.$id.'?shop_id='.$shop,$headers,null,$deadline);
-        if((string)($result['import_id']??'')!==$id)throw new MarketplaceStockFailure();
+        if((string)($result['import_id']??'')!==$id||(string)($result['shop_id']??$shop)!==$shop)throw new MarketplaceStockFailure();
         if(($result['status']??null)==='FAILED'||($result['lines_in_error']??0)>0)return 'rejected';
         if(($result['status']??null)!=='COMPLETE'||($result['lines_in_pending']??null)!==0||
             ($result['lines_in_success']??null)!==1)return 'waiting';
         $rows=$this->offers($shop,$headers,['sku'=>$item['shop_sku']],$deadline);
         if($rows===[])return 'waiting';
-        if(count($rows)!==1||($rows[0]['shop_sku']??null)!==$item['shop_sku']||($rows[0]['currency_iso_code']??null)!=='TRY')
+        if(count($rows)!==1||(string)($rows[0]['shop_id']??$shop)!==$shop||
+            ($rows[0]['shop_sku']??null)!==$item['shop_sku']||($rows[0]['currency_iso_code']??null)!=='TRY')
             throw new MarketplaceStockFailure();
         $catalogCode=StockGatewayReceipt::code($rows[0]['product_sku']??null);
         if(!hash_equals($catalogTag,StockGatewayReceipt::tag($shop,$catalogCode)))throw new MarketplaceStockFailure();
-        return ($rows[0]['quantity']??null)===$item['quantity']&&
+        return ($rows[0]['active']??null)===true&&($rows[0]['quantity']??null)===$item['quantity']&&
             MarketplacePrice::cents($rows[0]['applicable_pricing']['price']??$rows[0]['price']??null)===(int)round($item['price']*100)
             ?'approved':'waiting';
     }

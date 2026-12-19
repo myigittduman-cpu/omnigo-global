@@ -19,6 +19,21 @@ final class MarketplacePublicationAccess
         return self::decode($preference['preference_value']??'');
     }
 
+    /** PTT grants access per merchant integration. Keep this separate from staging approval. */
+    public static function pttMerchantApproval(array $approval,int $company,?string $seller):bool
+    {
+        if(($approval['basis']??null)!=='merchant_integration'||($approval['scope']??null)!=='pttavm_products'||
+            ($approval['companyId']??null)!==$company||($approval['panelAuthorized']??null)!==true||
+            !is_int($approval['actorId']??null)||$approval['actorId']<1||
+            !is_string($approval['sellerId']??null)||!preg_match('/^[1-9][0-9]{0,18}$/D',$approval['sellerId'])||
+            ($seller!==null&&$seller!==$approval['sellerId'])||
+            !is_string($approval['confirmedReceipt']??null)||!is_string($approval['confirmedSku']??null))return false;
+        try{
+            [,,$tag]=StockGatewayReceipt::split($approval['confirmedReceipt']);
+            return hash_equals($tag,StockGatewayReceipt::tag($approval['sellerId'],StockGatewayReceipt::code($approval['confirmedSku'])));
+        }catch(\DomainException){return false;}
+    }
+
     private static function decode(string $value): array
     {
         $data=json_decode($value,true);

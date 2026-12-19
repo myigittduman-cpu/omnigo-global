@@ -17,10 +17,11 @@ final class PttavmListingPublication
     public static function payload(array $card,array $draft,mixed $desi,mixed $images):array
     {
         $sku=StockGatewayReceipt::code($card['sku']??null);
-        $ean=$draft['sellerFields']['barcode']??'';
-        if($ean==='')$ean=$card['barcode']??'';
-        if(!is_string($ean)||!InventoryCatalog::validGtin($ean))
-            throw new \InvalidArgumentException('PTT AVM için doğrulanmış ürün barkodunu Kanal barkodu (EAN) alanına girin.');
+        $channel=$draft['sellerFields']['barcode']??'';
+        $ean=$channel===''?($card['barcode']??''):$channel;
+        $gtin=is_string($ean)&&InventoryCatalog::validGtin($ean);
+        if(!$gtin&&(!is_string($channel)||!preg_match('/^(?=.*[A-Za-z])[A-Za-z0-9._-]{1,40}$/D',$channel)))
+            throw new \InvalidArgumentException('PTT AVM için satıcı barkodunu veya geçerli bir GTIN girin.');
         $category=$draft['categoryId']??'';$title=$draft['title']??'';$description=$draft['description']??'';
         $brand=trim($draft['brandId']??'');
         $quantity=$draft['quantity']??null;$price=$draft['priceCents']??null;$vat=$draft['vatRate']??null;
@@ -44,7 +45,7 @@ final class PttavmListingPublication
         if(isset($seller['boxType']))$shipping['singleBox']=$seller['boxType']==='Tek Kutu';
         if(isset($seller['warrantyProvider']))$shipping['warrantySupplier']=$seller['warrantyProvider'];
         $net=round($price/(100+$vat),2);
-        return ['barcode'=>$sku,'ean'=>$ean,'gtin'=>$ean,'productCode'=>$sku,'categoryId'=>(int)$category,'name'=>$title,'brand'=>$brand,
+        return ['barcode'=>$sku,'ean'=>$ean,...($gtin?['gtin'=>$ean]:[]),'productCode'=>$sku,'categoryId'=>(int)$category,'name'=>$title,'brand'=>$brand,
             'longDescription'=>$description,'priceWithoutVat'=>$net,'vatRate'=>$vat,'quantity'=>$quantity,'desi'=>$desi,
             ...($vat>0?['priceWithVat'=>$price/100]:[]),'images'=>TrendyolListingPayload::images($images),'active'=>true,...$shipping];
     }
@@ -52,7 +53,7 @@ final class PttavmListingPublication
     public function submit(array $configuration,array $item,int $deadline):string
     {
         [$seller,$headers]=$this->connection($configuration);
-        $this->stock->configuration($configuration,$deadline);
+        $this->stock->requireMissingOffer($configuration,$item['barcode'],$item['ean'],$deadline);
         $category=$this->http->request('GET',self::BASE.'categories/'.$item['categoryId'],$headers,null,$deadline);
         $node=$category['category']??[];
         if(($category['success']??null)!==true||(string)($node['id']??'')!==(string)$item['categoryId']||($node['children']??null)!==[])
@@ -86,9 +87,14 @@ final class PttavmListingPublication
         if(($row['status']??null)!=='Completed')return 'waiting';
         $listing=$this->lookup($headers,$seller,$item['barcode'],$deadline);
         if($listing===null)return 'waiting';
+        $ean=$listing['ean']??'';$gtin=$listing['gtin']??'';
         if((string)($listing['urunId']??'')!==(string)($row['productId']??'')||($listing['urunKodu']??null)!==$item['productCode']||
-            ($listing['gtin']??null)!==$barcode)throw new MarketplaceStockFailure();
-        return ($listing['aktif']??null)===true?'approved':'waiting';
+            !empty($listing['variantListesi'])||($gtin!==''&&$gtin!==$barcode)||
+            ($ean!==''?$ean!==$barcode:($gtin!==$barcode||!InventoryCatalog::validGtin($gtin))))throw new MarketplaceStockFailure();
+        $expectedPrice=MarketplacePrice::cents($item['priceWithVat']??($item['vatRate']===0?$item['priceWithoutVat']:null));
+        return ($listing['aktif']??null)===true&&($listing['mevcut']??null)===true&&
+            ($listing['miktar']??null)===$item['quantity']&&$expectedPrice!==null&&
+            InventoryCatalogOfferPrice::extract('pttavm',$listing)===$expectedPrice?'approved':'waiting';
     }
 
     private function lookup(array $headers,string $seller,string $barcode,int $deadline):?array

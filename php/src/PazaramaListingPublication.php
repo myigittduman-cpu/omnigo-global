@@ -60,23 +60,41 @@ final class PazaramaListingPublication
 
     public function review(array $configuration,string $receipt,string $barcode,int $deadline,array $item):string
     {
+        $product=$item['product'];
+        if($barcode!==$item['barcode']||$barcode!==$product['Code'])throw new MarketplaceStockFailure();
         [$seller,$headers]=$this->connection($configuration,$deadline);
         $rows=$this->listed($headers,$seller,$barcode,'approved',$deadline);
         if($rows===[]){
             $pending=$this->listed($headers,$seller,$barcode,'unapproved',$deadline);
-            if(count($pending)>1||($pending&&($pending[0]['stockCode']??null)!==$item['product']['stockCode']))
+            if(count($pending)>1||($pending&&!self::sameSku($pending[0],$product['stockCode'])))
                 throw new MarketplaceStockFailure();
             $status=$pending[0]['status']??null;
             return in_array($status,['Reddedildi','Onaylanmadı'],true)?'rejected':'waiting';
         }
-        if(count($rows)!==1||($rows[0]['stockCode']??null)!==$item['product']['stockCode'])throw new MarketplaceStockFailure();
-        return 'approved';
+        if(count($rows)!==1||!self::sameSku($rows[0],$product['stockCode']))throw new MarketplaceStockFailure();
+        $offer=$rows[0];
+        $price=MarketplacePrice::cents($product['SalePrice']);
+        return ($offer['state']??null)===0&&($offer['productStatus']??null)===1&&
+            ($offer['status']??null)===null&&($offer['sellerProductDetailReason']??null)===null&&
+            ($offer['stockCount']??null)===$product['StockCount']&&$price!==null&&
+            MarketplacePrice::cents($offer['salePrice']??null)===$price&&
+            ($offer['currencyType']??'TRY')===$product['currencyType']?'approved':'waiting';
+    }
+
+    private static function sameSku(array $row,string $sku):bool
+    {
+        return is_string($row['stockCode']??null)&&trim($row['stockCode'],' ')===$sku;
     }
 
     private function listed(array $headers,string $seller,string $barcode,string $state,int $deadline):array
     {
         $result=$this->http->request('GET',self::BASE.'product/products/'.$state.'?'.http_build_query(['code'=>$barcode,'Size'=>100]),$headers,null,$deadline);
         $data=$result['data']??null;
+        // Only the exact approved-product lookup miss allows checking the pending catalogue next.
+        if($state==='approved'&&($result['success']??null)===false&&array_key_exists('data',$result)&&$data===null&&
+            ($result['messageCode']??null)==='MER-4'&&($result['userMessage']??null)==='Ürün bulunamadı.'&&
+            ($result['message']??null)==='Communicator business exception.  Method:/product/getProductsDetailBySellerIdV2 ,Code:CAT_57 ,Message: Ürün bulunamadı.'&&
+            ($result['hasNextPage']??false)===false)return [];
         $rows=$state==='approved'?($data['sellerProducts']??null):$data;
         if(($result['success']??null)!==true||!is_array($rows)||!array_is_list($rows)||
             ($state==='approved'&&(!array_key_exists('nextCursor',$data)||$data['nextCursor']!==null))||

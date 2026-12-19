@@ -12,10 +12,7 @@ final class PttavmStockGateway implements MarketplaceStockGateway,MarketplaceAsy
 
     public function configuration(array $configuration,int $deadline):array
     {
-        $rows=$this->http->request('GET',self::BASE.'/search?'.http_build_query([
-            'categoryId'=>0,'subCategoryId'=>0,'isActive'=>'false','isInStock'=>'false',
-            'merchantCategoryId'=>0,'searchPage'=>0,
-        ]),$this->headers($configuration),null,$deadline);
+        $rows=$this->catalogPage($configuration,0,$deadline);
         if(!array_is_list($rows)||$rows===[])throw new \DomainException('PttAVM mağaza kimliği ürün kataloğundan doğrulanamadı.');
         $sellers=[];
         foreach($rows as $row)$sellers[]=StockGatewayReceipt::seller(is_array($row)?($row['shopId']??null):null);
@@ -23,6 +20,40 @@ final class PttavmStockGateway implements MarketplaceStockGateway,MarketplaceAsy
         if(count($sellers)!==1||(!empty($configuration['sellerId'])&&StockGatewayReceipt::seller($configuration['sellerId'])!==$sellers[0]))
             throw new \DomainException('PttAVM kataloğunun tek bir mağazaya ait olduğu doğrulanamadı.');
         return [...$configuration,'sellerId'=>$sellers[0]];
+    }
+
+    private function catalogPage(array $configuration,int $page,int $deadline):array
+    {
+        return $this->http->request('GET',self::BASE.'/search?'.http_build_query([
+            'categoryId'=>0,'subCategoryId'=>0,'isActive'=>'false','isInStock'=>'false',
+            'merchantCategoryId'=>0,'searchPage'=>$page,
+        ]),$this->headers($configuration),null,$deadline);
+    }
+
+    /** A barcode lookup alone misses offers listed under a legacy seller SKU. */
+    public function requireMissingOffer(array $configuration,string $sku,string $ean,int $deadline):void
+    {
+        $seller=StockGatewayReceipt::seller($configuration['sellerId']??null);
+        $targets=[strtoupper(StockGatewayReceipt::code($sku)),strtoupper(StockGatewayReceipt::code($ean))];
+        $seen=[];$total=null;
+        for($page=0;$page<100&&time()<$deadline;$page++){
+            $rows=$this->catalogPage($configuration,$page,$deadline);
+            if(!$rows||!array_is_list($rows))break;
+            $total??=$rows[0]['rowCount']??null;
+            if(!is_int($total)||$total<1||count($seen)+count($rows)>$total)break;
+            foreach($rows as $row){
+                $id=StockGatewayReceipt::seller($row['urunId']??null);
+                if((string)($row['shopId']??'')!==$seller||isset($seen[$id])||($row['rowCount']??null)!==$total)
+                    throw new \DomainException('PTT AVM mağazası veya katalog kapsamı doğrulanamadı.');
+                $seen[$id]=true;
+                foreach(['urunKodu','barkod','ean','gtin'] as $name){
+                    if(in_array(strtoupper(trim((string)($row[$name]??''))),$targets,true))
+                        throw new \DomainException('PTT AVM’de bu barkod veya stok koduyla bir ilan var. Mevcut ilanı kullanın.');
+                }
+            }
+            if(count($seen)===$total)return;
+        }
+        throw new \DomainException('PTT AVM kataloğu tamamen kontrol edilemedi. Yeni ilan gönderilmedi.');
     }
 
     public function read(array $configuration,string $sku,int $deadline,?string $remoteId=null):array
