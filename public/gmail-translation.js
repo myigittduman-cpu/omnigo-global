@@ -1,14 +1,20 @@
 const unsupported='Bu ortamda yerleşik çeviri kullanılamıyor. Güncel Chrome veya Edge’de tekrar deneyin.';
 const targetLanguage='tr';
+export const mailSourceLanguages=[
+ ['en','İngilizce'],['de','Almanca'],['ar','Arapça'],['az','Azerbaycanca'],['bg','Bulgarca'],
+ ['zh','Çince'],['ru','Rusça'],['fr','Fransızca'],['nl','Felemenkçe'],['es','İspanyolca'],
+ ['it','İtalyanca'],['pt','Portekizce'],['fa','Farsça'],['el','Yunanca'],['he','İbranice'],
+ ['ja','Japonca'],['ko','Korece'],['uk','Ukraynaca'],['ro','Rumence'],['pl','Lehçe'],['hi','Hintçe'],
+ ['id','Endonezce'],['sv','İsveççe'],['da','Danca'],['fi','Fince'],['tr','Türkçe']
+];
 
 async function identifyLanguage(text,{signal,onDownload}){
  const detectorApi=globalThis.LanguageDetector;
- if(!detectorApi||await detectorApi.availability()==='unavailable')throw new Error(unsupported);
+ if(!detectorApi||await detectorApi.availability()==='unavailable')return null;
  const detector=await detectorApi.create({signal,monitor:monitor=>monitor.addEventListener('downloadprogress',event=>onDownload(event.loaded))});
  try{
   const [result]=await detector.detect(text.slice(0,1800),{signal});
-  if(!result||result.detectedLanguage==='und')throw new Error('İletinin dili belirlenemedi.');
-  return result.detectedLanguage;
+  return result&&result.detectedLanguage!=='und'?result.detectedLanguage:null;
  }finally{detector.destroy();}
 }
 
@@ -31,7 +37,12 @@ async function translateText(translator,text,signal){
 export async function translateMailToTurkish(message,{signal,source,onLanguage=()=>{},onDownload=()=>{}}={}){
  const translatorApi=globalThis.Translator;
  if(!translatorApi)throw new Error(unsupported);
- const sourceLanguage=source||await identifyLanguage(message.body||message.subject,{signal,onDownload});
+ const sourceLanguage=source||await identifyLanguage(message.body||message.subject,{signal,onDownload}).catch(error=>{
+  if(error.name==='AbortError')throw error;
+  if(error.name==='NotAllowedError'||error.name==='NotSupportedError')return null;
+  throw error;
+ });
+ if(!sourceLanguage)return {sourceRequired:true};
  if(sourceLanguage.toLowerCase().split('-')[0]===targetLanguage)return {alreadyTurkish:true};
  onLanguage(sourceLanguage);
  const languages={sourceLanguage,targetLanguage};

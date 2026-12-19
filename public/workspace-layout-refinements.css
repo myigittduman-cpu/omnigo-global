@@ -218,17 +218,31 @@ html:root body dialog[data-workspace-page][open] [data-workspace-page-back]:hove
 html:root body dialog[data-workspace-page][open].inbox-detail-panel{
  padding:clamp(12px,2vw,32px)!important;overflow:auto;
 }
-.workspace .workspace-content-actions{position:relative}
-body .workspace.workspace-headers-polished .main > .workspace-content-actions > .workspace-page-title{padding-inline:76px}
-.workspace .workspace-content-actions > .workspace-back-button{
- position:absolute;inset-block-start:0;inset-inline-end:0;
- min-height:34px;min-width:66px;padding:5px 11px;font-size:13px;
-}
 :root[data-theme=light] dialog[data-workspace-page][open]{--workspace-page-title-color:#725334}
-@media print{.workspace-back-button,[data-workspace-page-back]{display:none!important}}
+@media print{[data-workspace-page-back]{display:none!important}}
 
 @media(max-height:540px){
  html:has(dialog[data-workspace-page][open]) body .workspace-navigation-header{
   display:block;max-block-size:40dvh;overflow-y:auto;overscroll-behavior:contain;
  }
+}
+
+html:root body :is(dialog[data-workspace-page][open],#dialog[data-workspace-page][open]) [data-workspace-page-back]{
+ column-gap:7px;inline-size:auto!important;block-size:40px!important;min-inline-size:72px!important;
+ min-block-size:40px!important;max-inline-size:none!important;padding:0 12px!important;
+ font-size:13px!important;line-height:1.2!important;transform:none!important;
+}
+html:root body dialog[data-workspace-page][open] > :is(.dialog-head,header) > [data-workspace-page-back]{
+ position:static!important;inset:auto!important;margin:0!important;justify-self:end;
+}
+html:root body dialog[data-workspace-page][open] > [data-workspace-page-back]{
+ position:absolute;inset-block-start:10px;inset-inline-end:clamp(12px,2.1vw,40px);
+}
+html:root body dialog[data-workspace-page][open] [data-workspace-page-back]::before{
+ content:"";inline-size:6px;block-size:6px;flex:none;
+ border-block-end:1.5px solid currentColor;border-inline-start:1.5px solid currentColor;
+ rotate:45deg;
+}
+html:root body dialog[data-workspace-page][open].inbox-detail-panel{
+ padding-block-start:58px!important;
 }

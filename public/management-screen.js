@@ -26,9 +26,11 @@ export function openManagementScreen(screen,title,content,options={}){
  const dialog=openDialog(title,content,{...options,dismissWithinDialog:true,className:(options.className||'')+' management-fullscreen'});
  const head=dialog.querySelector('.dialog-head'),back=head.querySelector('.close');
  back.classList.add('btn','management-screen-back');
- back.textContent='← '+t('Geri dön');
- back.setAttribute('aria-label',t('Geri dön'));
- head.prepend(back);
+ if(!dialog.hasAttribute('data-workspace-page')){
+  back.textContent='← '+t('Geri dön');
+  back.setAttribute('aria-label',t('Geri dön'));
+  head.prepend(back);
+ }
  const stopContext=retainStoreContext(head,dialog.querySelector('.dialog-body'));
  let navigating=false;
  const next=()=>{stopContext();if(dialog.contains(head))navigating=true;};

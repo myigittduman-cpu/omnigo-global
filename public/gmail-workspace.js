@@ -3,7 +3,7 @@ import {confirmAction} from './action-confirmation.js';
 import {loadingState} from './content-state.js';
 import {copyTableText} from './table-copy-button.js';
 import {esc,icon,openDialog} from './ui.js';
-import {translateMailToTurkish} from './gmail-translation.js';
+import {mailSourceLanguages,translateMailToTurkish} from './gmail-translation.js';
 import {sameWorkspace,workspaceToken} from './workspace-context.js';
 
 const folders=[['inbox','Gelen kutusu'],['sent','Gönderilenler'],['starred','Yıldızlı'],['all','Tüm postalar'],['trash','Çöp kutusu']];
@@ -22,7 +22,7 @@ export async function openGmail(state){
  const admin=state.user.role==='admin';
  if(!document.querySelector('link[data-gmail-style]')){
   const link=document.createElement('link');
-  link.rel='stylesheet';link.dataset.gmailStyle='';link.href='/gmail-workspace.css?v=845';document.head.append(link);
+  link.rel='stylesheet';link.dataset.gmailStyle='';link.href='/gmail-workspace.css?v=846';document.head.append(link);
  }
  const scope=workspaceToken(state),controller=new AbortController();
  const dialog=openDialog('E-posta','<div class="gmail-workspace" data-gmail>'+loadingState('E-posta hazırlanıyor…')+'</div>',{className:'gmail-workspace-dialog'});
@@ -148,6 +148,8 @@ export async function openGmail(state){
   const article=button.closest('article'),notice=article.querySelector('[data-translate-status]');
   const subject=article.querySelector('[data-message-subject]'),body=article.querySelector('[data-message-text]');
   const cached=translatedMessages.get(item.messageId);
+  const sourceField=article.querySelector('[data-mail-source]');
+  if(sourceField&&!sourceField.value){notice.textContent='Çevirmek için iletinin dilini seçin.';sourceField.focus();return;}
   if(button.hasAttribute('data-showing-translation')){
    subject.textContent=item.subject||'(Konu yok)';body.textContent=item.body;
    button.removeAttribute('data-showing-translation');button.textContent='Türkçeye çevir';notice.textContent='';return;
@@ -155,12 +157,26 @@ export async function openGmail(state){
   button.disabled=true;notice.textContent='Çeviri hazırlanıyor…';
   try{
    const translated=cached||await translateMailToTurkish(item,{
-    signal:controller.signal,source:sourceLanguages.get(item.messageId),
+    signal:controller.signal,source:sourceField?.value||sourceLanguages.get(item.messageId),
     onLanguage:language=>sourceLanguages.set(item.messageId,language),
     onDownload:progress=>{if(active()&&article.isConnected)notice.textContent='Dil modeli indiriliyor · %'+Math.round(progress*100);}
    });
    if(!active()||!article.isConnected)return;
+   if(translated.sourceRequired){
+    const label=document.createElement('label');
+    label.className='gmail-translation-language';
+    label.textContent='İletinin dili';
+    const select=document.createElement('select');
+    select.dataset.mailSource='';
+    select.setAttribute('aria-label','İletinin dili');
+    select.append(new Option('Dil seçin',''),...mailSourceLanguages.map(([value,caption])=>new Option(caption,value)));
+    label.append(select);article.querySelector('header').after(label);
+    notice.textContent='Çevirmek için iletinin dilini seçin.';
+    select.focus();
+    return;
+   }
    if(translated.alreadyTurkish){notice.textContent='Bu ileti zaten Türkçe.';return;}
+   sourceField?.closest('label')?.remove();
    translatedMessages.set(item.messageId,translated);
    subject.textContent=translated.subject||item.subject||'(Konu yok)';
    body.textContent=translated.body;
