@@ -54,8 +54,9 @@ $duplicate=false;
 verify($amazon->submit($amazonItem)==='amazon-123'&&$amazon->review('amazon-123',$amazonItem)==='approved','Amazon checks the returned seller SKU.');
 
 $cicekWritten=false;
+$cicekBarcode=$card['barcode'];
 $cicek=new DirectListingPublication('ciceksepeti',['apiKey'=>'fake','sellerId'=>'42','environment'=>'sandbox'],time()+25,
-    static function($method,$url,$headers,$body)use($card,&$cicekWritten){
+    static function($method,$url,$headers,$body)use($card,&$cicekWritten,&$cicekBarcode){
         verify(parse_url($url,PHP_URL_HOST)==='sandbox-apis.ciceksepeti.com','Çiçeksepeti sandbox host.');
         $path=parse_url($url,PHP_URL_PATH);
         if($path==='/api/v1/Categories')return reply(['categories'=>[['id'=>2,'name'=>'Mutfak','subCategories'=>[['id'=>42,'name'=>'Eviyeler']]]]]);
@@ -64,17 +65,19 @@ $cicek=new DirectListingPublication('ciceksepeti',['apiKey'=>'fake','sellerId'=>
         ]]);
         if($method==='POST'){
             $item=json_decode($body,true)['products'][0];
-            verify($item['attributes']===[['id'=>99,'valueId'=>14]]&&$item['barcode']===$card['barcode'],'Çiçeksepeti source identity and selected option.');
+            verify($item['attributes']===[['id'=>99,'valueId'=>14]]&&$item['barcode']===$cicekBarcode&&
+                $item['mainProductCode']===$card['sku']&&$item['stockCode']===$card['sku']&&!isset($item['listPrice']),
+                'Çiçeksepeti sends seller identity, selected option and only the verified sales price.');
             $cicekWritten=true;return reply(['batchId'=>'test-batch']);
         }
         if(str_contains($path,'/batch-status/'))return reply(['batchId'=>'test-batch','itemCount'=>1,
             'items'=>[['status'=>'Success','data'=>['stockCode'=>$card['sku']]]]]);
         return $cicekWritten?reply(['totalCount'=>1,'products'=>[['productCode'=>1,'productName'=>'Örnek eviye',
-            'stockCode'=>$card['sku'],'barcode'=>$card['barcode'],'stockQuantity'=>2,'salesPrice'=>1250.5,'productStatusType'=>3,'isActive'=>true]]])
+            'stockCode'=>$card['sku'],'barcode'=>$cicekBarcode,'stockQuantity'=>2,'salesPrice'=>1250.5,'productStatusType'=>3,'isActive'=>true]]])
             :reply(['totalCount'=>0,'products'=>[]]);
     });
 verify($cicek->categories()[0]['path']==='Mutfak / Eviyeler','Çiçeksepeti path includes ancestors.');
-$cicekDraft=array_replace($draft,['categoryId'=>'42']);
+$cicekDraft=array_replace($draft,['categoryId'=>'42','description'=>'Mutfak için tek hazneli örnek ankastre eviye.']);
 try{$cicek->prepare($card,$cicekDraft,$image+['deliveryType'=>2,'deliveryMessageType'=>18]);throw new RuntimeException('Missing field not caught.');}
 catch(DomainException $e){verify(str_contains($e->getMessage(),'Renk'),'Required Çiçeksepeti field is explicit.');}
 $cicekItem=$cicek->prepare($card,$cicekDraft,$image+['fields'=>[99=>'14'],'deliveryType'=>2,'deliveryMessageType'=>18]);
@@ -82,6 +85,22 @@ $cicekGallery=$cicek->prepare($card,$cicekDraft,
     ['images'=>$gallery,'fields'=>[99=>'14'],'deliveryType'=>2,'deliveryMessageType'=>18]);
 verify($cicekGallery['data']['products'][0]['images']===$gallery,'Çiçeksepeti receives the full ordered gallery.');
 verify($cicek->submit($cicekItem)==='test-batch'&&$cicek->review('test-batch',$cicekItem)==='approved','Çiçeksepeti verifies stock, sale price and barcode after batch success.');
+$cicekWritten=false;
+$cicekBarcode='TESTSHOP00302';
+$withoutGtin=array_replace($card,['barcode'=>'']);
+$originalFields=['images'=>$gallery,'fields'=>[99=>'14'],'deliveryType'=>2,'deliveryMessageType'=>6,'sellerBarcode'=>$cicekBarcode];
+$originalItem=$cicek->prepare($withoutGtin,$cicekDraft,$originalFields);
+verify($originalItem['barcode']===$cicekBarcode&&$originalItem['cardBarcode']===''&&
+    $originalItem['data']['products'][0]['deliveryMessageType']===6,'Original seller barcode stays separate from the stock card and the shipping window is retained.');
+verify($cicek->preview($originalItem)['status']==='prepared'&&!$cicekWritten,'Çiçeksepeti preview does not publish the listing.');
+verify($cicek->submit($originalItem)==='test-batch'&&$cicek->review('test-batch',$originalItem)==='approved',
+    'Çiçeksepeti verifies the original alphanumeric barcode with the same seller SKU, price and stock.');
+try{$cicek->prepare($withoutGtin,$cicekDraft,array_replace($originalFields,['sellerBarcode'=>'HBCVABCDEF0123']));throw new RuntimeException('Hepsiburada reference accepted.');}
+catch(InvalidArgumentException $e){verify(str_contains($e->getMessage(),'satıcı barkodunu'),'Hepsiburada catalog reference is not sent as a seller barcode.');}
+try{$cicek->prepare($withoutGtin,array_replace($cicekDraft,['description'=>'<strong>Kısa açıklama</strong>']),$originalFields);throw new RuntimeException('Short description accepted.');}
+catch(DomainException $e){verify(str_contains($e->getMessage(),'30 karakter'),'HTML markup cannot satisfy the plain description requirement.');}
+try{$amazon->prepare($withoutGtin,$draft,['images'=>$gallery,'sellerBarcode'=>$cicekBarcode]);throw new RuntimeException('Çiçeksepeti override passed to Amazon.');}
+catch(DomainException $e){verify(str_contains($e->getMessage(),'geçerli barkod'),'Amazon still requires a verified GTIN on the stock card.');}
 
 foreach(['mediamarkt'=>'mediamarkt-tr.mirakl.net','teknosa'=>'teknosatr-prod.mirakl.net'] as $provider=>$host){
     $catalog=false;$offer=false;

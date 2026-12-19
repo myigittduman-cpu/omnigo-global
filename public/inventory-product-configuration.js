@@ -4,7 +4,7 @@ import * as storeCategories from './listing-store-category-fields.js';
 import {offerDefaults} from './listing-card-defaults.js';
 import {categoryControls,bindCategoryFields} from './listing-category-fields.js';
 import {mountMarketplacePublication,publicationFields} from './trendyol-publication.js';
-import {directDraftData,directDraftFields,directDraftImages,mountDirectListing} from './direct-listing-publication.js';
+import {directDraftData,directDraftFields,directDraftImages,hasValidGtin,mountDirectListing} from './direct-listing-publication.js';
 import {listingResult,mountDeliveryChoices,mountN11CatalogMatch} from './detailed-listing.js';
 import {api} from './api.js';
 import {contentError,loadingState} from './content-state.js';
@@ -32,15 +32,6 @@ function requiredListingFields(details){
 function hasN11Catalog(details){
  const value=details.querySelector('[name="seller.catalogId"]')?.value??'';
  return /^[1-9][0-9]{0,11}$/.test(value);
-}
-
-function hasValidGtin(barcode){
- if(typeof barcode!=='string'||!/^(?:[0-9]{8}|[0-9]{12,14})$/.test(barcode)||/^0+$/.test(barcode))return false;
- let sum=0;
- for(let index=barcode.length-1;index>=0;index--){
-  sum+=Number(barcode[index])*((barcode.length-index)%2===0?3:1);
- }
- return sum%10===0;
 }
 
 function trendyolBarcodeInput(barcode){
@@ -114,13 +105,13 @@ function draftForm(channel,draft,locked,item,storeRules,schema,hepsiburada,detai
      ${catalogOffer?'<p class="form-help">Koçtaş kataloğundaki ürünü kartın EAN barkoduyla bulup teklif hazırlayın.</p>':''}
      ${channel.id==='pttavm'?'<p class="form-help">PTT AVM’nin en alt kategori kodunu girin. Bu gönderim yalnız ayrı kategori özelliği gerektirmeyen ürünleri destekler.</p>':''}
      ${storeRules&&channel.id==='pttavm'?'<p>Ürün görseli * · '+(item.imageUrl?'Ana kartta görsel mevcut':'Ana kartın görsellerini kontrol edin')+'</p>':''}
-     ${channel.direct?directDraftFields(channel,item,detailed):(storeRules?storeCategories.categoryControls:categoryControls)(channel.id,item,detailed)}
+     ${channel.direct?directDraftFields(channel,item,detailed,draft):(storeRules?storeCategories.categoryControls:categoryControls)(channel.id,item,detailed)}
      ${storeRules?sellerFields(schema,draft,item,{hideVariants:detailed,catalogSku:hepsiburada.catalogSku,hepsiburada:detailed&&channel.id==='hepsiburada'}):''}
      ${channel.id==='trendyol'?'<button type="button" class="btn secondary" data-category-load>Trendyol kategori listesini aç</button><label class="product-field-wide" hidden data-category-picker>Trendyol kategori yolu<select></select></label>':''}
      <label>${profile?'İlk ilan stok adedi':'Stok adedi'} *<input name="quantity" ${numeric} ${profile?'readonly':''} value="${esc(draft?draft.quantity:profile?.quantity??defaults.quantity)}"></label>
      <label>Satış fiyatı (₺) *<input name="price" maxlength="20" inputmode="decimal" value="${esc(displayMoneyAmount(draft?draft.priceCents:profile?.prices?.[channel.id]??defaults.priceCents))}"></label>
      <label ${channel.direct?'hidden':''}>KDV (%)${storeRules&&!catalogOffer?' *':''}<input name="vatRate" type="number" min="0" max="100" step="1" value="${esc(value('vatRate',profile?.vatRate??''))}"></label>
-     <label class="product-field-half">Pazaryerine özel açıklama${detailed||channel.id==='ciceksepeti'?' *':''}<textarea name="description" maxlength="8000" rows="4">${esc(value('description',channel.description))}</textarea></label>
+     <label class="product-field-half">Pazaryerine özel açıklama${detailed||channel.id==='ciceksepeti'?' *':''}<textarea name="description" maxlength="8000" rows="4">${esc(value('description',channel.description))}</textarea>${channel.id==='ciceksepeti'?'<small>Yayın için en az 30 karakter düz metin girin.</small>':''}</label>
      <label class="product-field-half" ${channel.direct||(catalogOffer||channel.id==='pttavm')&&!draft?.attributes?.length?'hidden':''}>Kategori özellikleri<textarea name="attributes" rows="4" maxlength="18500" placeholder="Her satıra Özellik: değer yazın.">${esc((draft?.attributes||[]).map(attribute=>attribute.name+': '+attribute.value).join('\n'))}</textarea></label>
     </div>
     ${detailed?'':'<div class="product-editor-actions"><button type="submit" class="btn primary">Taslağı kaydet</button></div>'}

@@ -197,12 +197,18 @@ final class MarketplacePublicationQueue
             $key=$card['product_key'];
             (new InventoryVisibility($this->db))->requireVisible($company,$key);
             $nowCard=InventoryProductContent::product($this->db,$company,$key);
-            if($nowCard['sku']!==$payload['sku']||$nowCard['barcode']!==$payload['barcode'])
+            if(!self::directIdentityMatches($nowCard,$payload))
                 throw new \DomainException('Stok kodu veya barkod değişti. Ekranı yenileyip tekrar deneyin.');
             $content=$this->db->one('SELECT version FROM '.InventoryProductContent::TABLE.' WHERE company_id=? AND product_key=?',[$company,$key]);
             if(!is_int($input['version']??null)||(int)($content['version']??0)!==$input['version'])
                 throw new \DomainException('İlan taslağı değişti. Ekranı yenileyip tekrar deneyin.');
             $barcode=$payload['barcode'];$now=time();
+            if($provider==='ciceksepeti'){
+                $productJob=$this->db->one('SELECT barcode FROM '.self::TABLE.' WHERE company_id=? AND product_key=? AND provider=? AND barcode<>? LIMIT 1',
+                    [$company,$key,$provider,$barcode]);
+                if($productJob!==null)
+                    throw new \DomainException('Bu stok kartı için farklı bir Çiçeksepeti barkoduyla ilan isteği var.');
+            }
             $existing=$this->db->one('SELECT product_key,provider,barcode,state,receipt FROM '.self::TABLE.' WHERE company_id=? AND provider=? AND barcode=?',[$company,$provider,$barcode]);
             if($existing){
                 if($existing['product_key']!==$key)throw new \DomainException('Bu barkod için başka bir stok kartından ilan isteği var.');
@@ -390,7 +396,7 @@ final class MarketplacePublicationQueue
                 (new CustomerPermissions($this->db,$company))->require(['id'=>$actor,'role'=>$role],'inventory');
                 (new InventoryVisibility($this->db))->requireVisible($company,$row['product_key']);
                 $card=InventoryProductContent::product($this->db,$company,$row['product_key']);
-                if($card['sku']!==$payload['sku']||$card['barcode']!==$payload['barcode'])
+                if(!self::directIdentityMatches($card,$payload))
                     throw new \DomainException('Stok kodu veya barkod değişti.');
                 $receipt=$offer?$gateway->offer($payload):$gateway->submit($payload);
                 $state=$offer?'stock_waiting':'waiting';$due=$now+60;
@@ -411,6 +417,11 @@ final class MarketplacePublicationQueue
         $this->db->run('UPDATE '.self::TABLE.' SET state=?,receipt=?,due=? WHERE company_id=? AND provider=? AND barcode=? AND state=? AND due=?',
             [$state,$receipt,$due,$company,$provider,$row['barcode'],$row['lease'],$now+90]);
         return true;
+    }
+
+    private static function directIdentityMatches(array $card,array $payload):bool
+    {
+        return $card['sku']===$payload['sku']&&($card['barcode']??'')===($payload['cardBarcode']??$payload['barcode']);
     }
 
     private function configuration(int $company,string $provider):array

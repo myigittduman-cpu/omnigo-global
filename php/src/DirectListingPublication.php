@@ -165,11 +165,16 @@ final class DirectListingPublication
 
     public function prepare(array $card,array $draft,array $input):array
     {
-        $input=self::draftFields($input);
+        $input=self::draftFields($input,$this->provider);
         $category=self::categoryCode($draft['categoryId']);
         $sku=StockGatewayReceipt::code($card['sku']);
-        $barcode=$card['barcode'];
-        if(!is_string($barcode)||!InventoryCatalog::validGtin($barcode))throw new \DomainException('Stok kartında geçerli barkod gerekiyor.');
+        $cardBarcode=$card['barcode']??'';
+        $sellerBarcode=$input['sellerBarcode']??'';
+        $barcode=$sellerBarcode!==''?$sellerBarcode:$cardBarcode;
+        if($sellerBarcode===''&&(!is_string($barcode)||!InventoryCatalog::validGtin($barcode))){
+            $message=$this->provider==='ciceksepeti'?'Çiçeksepeti için satıcı barkodunu girin.':'Stok kartında geçerli barkod gerekiyor.';
+            throw new \DomainException($message);
+        }
         $images=$input['images'];
         if(!$images)throw new \DomainException('En az bir ürün görseli seçin.');
         foreach($images as $image){
@@ -244,11 +249,14 @@ final class DirectListingPublication
         if($this->provider==='amazontr')$payload=['productType'=>$category,'requirements'=>'LISTING','attributes'=>$attributes];
         elseif($this->provider==='ciceksepeti'){
             $delivery=$input['deliveryType']??null;$message=$input['deliveryMessageType']??null;
-            if(!ctype_digit($category)||!in_array($delivery,[1,2,3],true)||!in_array($message,[1,4,5,18],true)||$description==='')
-                throw new \DomainException('Çiçeksepeti için ürün açıklaması ve teslimat seçenekleri gerekiyor.');
+            if(!ctype_digit($category)||!in_array($delivery,[1,2,3],true)||!in_array($message,[1,4,5,6,7,13,18,19],true))
+                throw new \DomainException('Çiçeksepeti için kategori ve teslimat seçenekleri gerekiyor.');
+            $plainDescription=trim(html_entity_decode(strip_tags($description),ENT_QUOTES|ENT_HTML5,'UTF-8'));
+            if(mb_strlen($plainDescription,'UTF-8')<30)
+                throw new \DomainException('Çiçeksepeti için ürün açıklaması düz metin olarak en az 30 karakter olmalıdır.');
             $payload=['products'=>[['productName'=>$title,'mainProductCode'=>$sku,'stockCode'=>$sku,'categoryId'=>(int)$category,
                 'description'=>$description,'deliveryMessageType'=>$message,'deliveryType'=>$delivery,'stockQuantity'=>$quantity,
-                'salesPrice'=>$price/100,'listPrice'=>$price/100,'barcode'=>$barcode,'images'=>$images,'attributes'=>$attributes]]];
+                'salesPrice'=>$price/100,'barcode'=>$barcode,'images'=>$images,'attributes'=>$attributes]]];
         }else{
             $condition=$input['condition'];$logistic=$input['logisticClass'];$lead=$input['leadTime'];
             if(strlen($barcode)!==13||!preg_match('/^[a-zA-Z0-9_-]{1,30}$/D',$condition)
@@ -258,7 +266,9 @@ final class DirectListingPublication
                 'state_code'=>$condition,'logistic_class'=>$logistic,'leadtime_to_ship'=>$lead,'quantity'=>$quantity,
                 'price'=>$price/100,'update_delete'=>'update']];
         }
-        return ['sku'=>$sku,'barcode'=>$barcode,'imageCount'=>count($images),'data'=>$payload];
+        $prepared=['sku'=>$sku,'barcode'=>$barcode,'imageCount'=>count($images),'data'=>$payload];
+        if($sellerBarcode!==''&&$sellerBarcode!==$cardBarcode)$prepared['cardBarcode']=$cardBarcode;
+        return $prepared;
     }
 
     private static function amazonAttribute(array $field,string $raw):array
@@ -285,11 +295,18 @@ final class DirectListingPublication
         return [$item];
     }
 
-    public static function draftFields(mixed $input):array
+    public static function draftFields(mixed $input,string $provider):array
     {
         if(!is_array($input)||!is_array($input['fields']??[])||count($input['fields']??[])>400)
             throw new \InvalidArgumentException('Kategori alanlarını kontrol edin.');
         $result=[];
+        if($provider==='ciceksepeti'){
+            $barcode=InventoryProductConfiguration::text($input['sellerBarcode']??'',40);
+            if($barcode!==''&&(!preg_match('~\A[0-9A-Za-zçÇüÜşŞöÖğĞıİ_.,;:?+!“”()* /\\\\-]{3,40}\z~uD',$barcode)
+                ||preg_match('/^HBCV[0-9A-Z]{10}$/iD',$barcode)))
+                throw new \InvalidArgumentException('Çiçeksepeti için 3–40 karakterli satıcı barkodunu girin.');
+            $result['sellerBarcode']=$barcode;
+        }
         foreach(['condition'=>30,'logisticClass'=>50] as $key=>$limit)
             $result[$key]=InventoryProductConfiguration::text($input[$key]??'',$limit);
         $result['images']=self::draftImages($input);

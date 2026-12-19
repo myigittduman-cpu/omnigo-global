@@ -14,19 +14,36 @@ const messages={queued:'Sırada',sending:'Pazaryerine gönderiliyor',waiting:'Pa
  stock_required:'Katalog eşleşti. Satış teklifi sırada.',stock_sending:'Satış teklifi gönderiliyor',
  stock_waiting:'Satış teklifi doğrulanıyor',action_required:'Pazaryeri incelemesi gerekiyor'};
 
-export function directDraftFields(channel,item,detailed=false){
+export function hasValidGtin(barcode){
+ if(typeof barcode!=='string'||!/^(?:[0-9]{8}|[0-9]{12,14})$/.test(barcode)||/^0+$/.test(barcode))return false;
+ let sum=0;
+ for(let index=barcode.length-1;index>=0;index--){
+  sum+=Number(barcode[index])*((barcode.length-index)%2===0?3:1);
+ }
+ return sum%10===0;
+}
+
+function ciceksepetiBarcodeField(item,draft){
+ const hasCardBarcode=hasValidGtin(item.barcode);
+ const hint=hasCardBarcode?'Boşsa stok kartının barkodu kullanılır':'Pazaryerine gönderilecek barkodu girin';
+ return '<label>Çiçeksepeti ürün barkodu<input name="directSellerBarcode" maxlength="40" autocomplete="off"'+
+  (hasCardBarcode?'':' aria-required="true"')+' placeholder="'+hint+'" value="'+esc(draft?.publicationDraft?.sellerBarcode??'')+'"></label>';
+}
+
+export function directDraftFields(channel,item,detailed=false,draft=null){
  const cicek=channel.id==='ciceksepeti',mirakl=['mediamarkt','teknosa'].includes(channel.id);
  const picker=detailed?'<div class="product-field-wide listing-category-bar"><p class="form-help">Pazaryeri kategorisi *</p><button type="button" class="btn" data-direct-dialog>'+
   icon('search')+' Kategori ara</button><button type="button" class="btn" data-direct-refresh>☰ Özellikleri yenile</button>'+
   '<span data-path data-direct-path></span></div><input data-direct-search type="hidden"><select data-direct-category hidden></select>':null;
  return (picker??('<label class="product-field-half">Kategori ara<input type="search" data-direct-search></label>'+
-  '<label class="product-field-half">Pazaryeri kategori yolu *<select data-direct-category aria-required="true"><option value="">Kategori seçin</option></select></label>'))+directDetails(item,cicek,mirakl);
+  '<label class="product-field-half">Pazaryeri kategori yolu *<select data-direct-category aria-required="true"><option value="">Kategori seçin</option></select></label>'))+directDetails(item,cicek,mirakl,draft);
 }
-function directDetails(item,cicek,mirakl){
+function directDetails(item,cicek,mirakl,draft){
  return '<p class="form-help product-field-wide" data-direct-category-status role="status"></p>'+
   '<label class="product-field-half">Ürün görselleri *<textarea name="directImages" rows="3" maxlength="'+(directDraftImageLimit*2049-1)+'" aria-required="true">'+esc(/^https:\/\//.test(item.imageUrl??'')?item.imageUrl:'')+'</textarea><small>Galeriden seçin veya her satıra bir HTTPS adresi girin.</small></label>'+
-  (cicek?'<label>Teslimat tipi *<select name="deliveryType" aria-required="true"><option value="">Seçin</option><option value="1">Servis aracı</option><option value="2">Kargo</option><option value="3">Kargo ve servis aracı</option></select></label>'+
-   '<label>Teslimat süresi *<select name="deliveryMessageType" aria-required="true"><option value="">Seçin</option><option value="1">Çiçek servisi</option><option value="4">Aynı gün kargo</option><option value="5">1–3 iş günü</option><option value="18">1–2 iş günü</option></select></label>':'')+
+  (cicek?ciceksepetiBarcodeField(item,draft)+'<label>Teslimat tipi *<select name="deliveryType" aria-required="true"><option value="">Seçin</option><option value="1">Servis aracı</option><option value="2">Kargo</option><option value="3">Kargo ve servis aracı</option></select></label>'+
+   '<label>Teslimat süresi *<select name="deliveryMessageType" aria-required="true"><option value="">Seçin</option><option value="1">Çiçek servisi</option><option value="4">Aynı gün kargo</option><option value="5">1–3 iş günü</option><option value="18">1–2 iş günü</option>'+
+   '<option value="6">1–5 iş günü</option><option value="7">1–7 iş günü</option><option value="13">3–5 iş günü</option><option value="19">1–10 iş günü</option></select></label>':'')+
   (mirakl?'<label>Ürün durum kodu *<input name="directCondition" maxlength="30" aria-required="true"></label>'+
    '<label>Lojistik sınıfı kodu *<input name="directLogistic" maxlength="50" aria-required="true"></label>'+
    '<label>Kargoya hazırlık süresi (gün) *<input name="directLeadTime" type="number" min="0" max="30" step="1" aria-required="true"></label>':'')+
@@ -41,6 +58,7 @@ export function directDraftData(form){
  const source=new FormData(form),number=name=>source.get(name)?Number(source.get(name)):null;
  const images=String(source.get('directImages')??'').split(/\r?\n/).map(value=>value.trim()).filter(Boolean);
  return {images,deliveryType:number('deliveryType'),deliveryMessageType:number('deliveryMessageType'),
+  ...(source.has('directSellerBarcode')?{sellerBarcode:String(source.get('directSellerBarcode')).trim()}:{}),
   condition:source.get('directCondition')??'',logisticClass:source.get('directLogistic')??'',leadTime:number('directLeadTime'),
   waitingForFields:form.querySelector('[data-direct-fields-grid]').dataset.ready!=='true',
   fields:Object.fromEntries([...source].filter(([name])=>name.startsWith('direct.')).map(([name,value])=>[name.slice(7),value]))};

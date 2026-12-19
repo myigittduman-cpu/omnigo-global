@@ -135,7 +135,9 @@ final class InventoryProductContent
                 isset($oldPublication['images'])&&($incoming['image']??null)===($oldPublication['image']??'')){
                 $incoming['images']=$oldPublication['images'];
             }
-            $publication=DirectListingPublication::draftFields($incoming);
+            if($provider==='ciceksepeti'&&is_array($incoming)&&!array_key_exists('sellerBarcode',$incoming)&&isset($oldPublication['sellerBarcode']))
+                $incoming['sellerBarcode']=$oldPublication['sellerBarcode'];
+            $publication=DirectListingPublication::draftFields($incoming,$provider);
             if($draft['categoryId']===($previous['categoryId']??null)&&!empty($input['publicationDraft']['waitingForFields']))
                 $publication['fields']=$previous['publicationDraft']['fields']??[];
             $draft['publicationDraft']=$publication;
