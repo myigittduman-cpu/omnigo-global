@@ -11,6 +11,7 @@ const headerName=value=>String(value??'').normalize('NFC').toLocaleLowerCase('tr
 const fileLimitMb=100;
 const fileLimit=fileLimitMb*1024*1024;
 const rowLimit=2500;
+const workbookMoney=new Intl.NumberFormat('en-US',{useGrouping:false,minimumFractionDigits:2,maximumFractionDigits:2});
 
 function priceColumn(name){
  const qualifier=name.match(/\bkdv (dahil|hariç)\b/u);
@@ -68,10 +69,8 @@ function purchasePriceSheet(sheet,rows){
   if(rows.length>=rowLimit)throw new Error('Bir dosyada en fazla '+rowLimit+' ürün satırı aktarılabilir.');
   let amountCents=null;
   try{
-   if(typeof amount==='number'){
-    const cents=Math.round(amount*100);
-    if(Number.isSafeInteger(cents)&&cents>=0&&cents<=100000000000&&Math.abs(amount-cents/100)<0.0000001)amountCents=cents;
-   }else if(typeof amount==='string')amountCents=parseMoneyAmount(amount);
+   if(typeof amount==='number'&&amount>=0&&amount<=1000000000)amountCents=parseMoneyAmount(workbookMoney.format(amount));
+   else if(typeof amount==='string')amountCents=parseMoneyAmount(amount);
   }catch{ /* Invalid prices stay visible for review in the report. */ }
   const invalidIdentity=['sku','barcode','title'].some(field=>cell(field)?.invalidIdentity);
   rows.push({...input,source:sheet+' · '+index,amountCents,manualIdentity:invalidIdentity});
