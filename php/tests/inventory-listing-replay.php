@@ -103,11 +103,23 @@ try{
     foreach([1,2] as $pass)check($catalog->ingestReplay(1,'Koçtaş',$koctas)===$target,'Verified Koçtaş listing must survive replay.');
     check((new InventoryOrderProduct($db))->resolve(1,['provider'=>'Koçtaş','sku'=>'SHARED'])===$target,'Koçtaş order must use its verified listing.');
     check($db->all('SELECT * FROM inventory_balances')===$history,'History must survive Koçtaş replay.');
+    $idefix=['id'=>'POOL-42','barcode'=>'POOL-42','sku'=>'MODEL-42','model'=>'MODEL-42','title'=>'Model 42','quantity'=>3];
+    $card=$catalog->ingest(1,'idefix',$idefix);
+    $db->run("UPDATE inventory_listings SET sku='POOL-42' WHERE company_id=1 AND provider='idefix' AND remote_id='POOL-42'");
+    $lookup=fn()=>$db->one("SELECT sku,product_key,source_quantity FROM inventory_listings WHERE company_id=1 AND provider='idefix' AND remote_id='POOL-42'");
+    $before=$lookup();
+    $catalog->observe(1,'idefix',array_replace($idefix,['title'=>'Other variant','quantity'=>8]));
+    check($lookup()===$before,'A different variant cannot recover the legacy pool SKU.');
+    foreach([1,2] as $pass)$catalog->observe(1,'idefix',$idefix);
+    check($lookup()===['sku'=>'MODEL-42','product_key'=>$card,'source_quantity'=>3],'Exact live pool, model and card identity recover the existing SKU.');
+    check(!$db->one("SELECT 1 FROM inventory_change_events WHERE company_id=1 AND state='catalog_review' AND product_key=?",[$card]),
+        'The corroborated listing should clear the open review.');
+    check($db->all('SELECT * FROM inventory_balances')===$history,'Catalogue correction must preserve historical sales.');
 }finally{
     foreach($workers as [$process,$pipes]){
         foreach($pipes as $pipe)if(is_resource($pipe))fclose($pipe);
         if(is_resource($process)){proc_terminate($process);proc_close($process);}
     }
-    unset($catalog,$read,$db);
+    unset($catalog,$read,$lookup,$db);
     foreach([$path,$path.'-wal',$path.'-shm'] as $file)if(is_file($file))unlink($file);
 }

@@ -28,6 +28,13 @@ final class MarketplaceStockJob
     public static function directCatalog(Database $db,int $company,string $provider,int $now):array
     {
         if(!self::writeScope($db,$company,$provider))return ['state'=>'unverified','startedAt'=>null,'cutoffAt'=>null];
+        $proof=self::directCatalogRead($db,$company,$provider,$now);
+        unset($proof['complete']);
+        return $proof;
+    }
+
+    public static function directCatalogRead(Database $db,int $company,string $provider,int $now):array
+    {
         $row=$db->one('SELECT preference_value FROM application_preferences WHERE preference_key=?',[
             DirectMarketplaceSyncAdapter::stateKey($company,$provider,'stock'),
         ]);
@@ -48,7 +55,8 @@ final class MarketplaceStockJob
         // 30 minutes before the last page. Writes still validate the exact live offer.
         $listingWindow=$provider==='amazontr'?7200:1800;
         return ['state'=>$fresh?'verified':'unverified','startedAt'=>$fresh?$start:null,
-            'cutoffAt'=>$fresh?max($start,$now-$listingWindow):null];
+            'cutoffAt'=>$fresh?max($start,$now-$listingWindow):null,
+            'complete'=>$fresh&&$start>=$now-$listingWindow&&($state['catalogFullCoverage']??false)===true];
     }
 
     public static function origin(string $request): ?string

@@ -15,21 +15,21 @@ final class FileCenterProducts
         $stock = (new InventoryRead($this->db))->productPage($company, $query, $page, filter: 'all',
             sort: $sort, fileCenter: true, brand: $brand);
         $rows = $stock['rows'];
-        $coverage = $this->coverage($company, gmdate('c', time() - self::MAX_AGE));
+        $coverage = $this->coverage($company, time());
         $keys = array_column($rows, 'product_key');
         $snapshots = (new InventorySourceStock($this->db))->forKeys($company, $keys, includeOfferPrice: true);
+        $byMarketplace = array_column($coverage, null, 'name');
         $verified = [];
-        foreach ($coverage as $provider) {
-            if (!$provider['ready']) continue;
-            foreach ($snapshots as $key => $sources) {
-                foreach ($sources as $source) {
-                    if ($source['provider'] === $provider['name'] && $source['observedAt'] >= $provider['since']) {
-                        $verified[$key][] = $source;
-                    }
+        foreach ($snapshots as $key => $sources) {
+            foreach ($sources as $source) {
+                $marketplace = $byMarketplace[$source['provider']] ?? null;
+                if (!empty($marketplace['ready']) && trim($source['sku']) !== ''
+                    && strtotime($source['observedAt']) >= strtotime($marketplace['since'])) {
+                    $verified[$key][] = $source;
                 }
             }
         }
-        $statuses = (new InventoryMarketplaceAvailability($this->db))->forProducts($company, $rows, $verified, []);
+        $statuses = (new InventoryMarketplaceAvailability($this->db))->forProducts($company, $rows, $verified, [], $coverage);
         $prices = $this->lastPrices($company, $keys);
         $orders = $this->latestOrderNumbers($company, $keys);
         $items = [];
@@ -44,7 +44,6 @@ final class FileCenterProducts
                 $current = $sources[$name] ?? [];
                 $offer = self::offerPrice($current);
                 $currentStatus = $status[$name] ?? 'unknown';
-                if ($currentStatus === 'not_found' && !$provider['complete']) $currentStatus = 'awaiting';
                 $markets[$name] = [
                     'status'=>self::marketStatus($provider['ready'], $currentStatus, $current),
                     'listed'=>$current !== [],
@@ -60,30 +59,33 @@ final class FileCenterProducts
             'total'=>$stock['total'], 'page'=>$stock['page'], 'pageSize'=>$stock['pageSize']];
     }
 
-    private function coverage(int $company, string $cutoff): array
+    private function coverage(int $company, int $now): array
     {
-        $jobs = $this->db->all("SELECT j.provider,j.last_success,j.error,p.state,p.started_at FROM inventory_catalog_jobs j
-            LEFT JOIN inventory_catalog_progress p ON p.company_id=j.company_id AND p.provider=j.provider
-            WHERE j.company_id=?", [$company]);
+        $cutoff = $now - self::MAX_AGE;
+        $jobs = $this->db->all('SELECT provider,last_success,error FROM inventory_catalog_jobs WHERE company_id=?', [$company]);
         $jobs = array_column($jobs, null, 'provider');
         $coverage = [];
         foreach ((new CustomerMarketplaces($this->db))->listing($company) as $store) {
             if (!$store['selected'] || !$store['configured'] || !in_array($store['provider'], InventoryCatalogPage::SUPPORTED, true)) continue;
             $job = $jobs[$store['provider']] ?? [];
             $checked = $job['last_success'] ?? null;
-            $ready = $checked >= $cutoff && empty($job['error']);
-            $started = (int)($job['started_at'] ?? 0);
-            // A completed run can establish absence since its start.
-            $since = $job && $job['state'] === 'complete' && $started ? max($cutoff, gmdate('c', $started)) : $cutoff;
-            $coverage[] = ['name'=>$store['name'], 'ready'=>(bool)$ready, 'checkedAt'=>$checked, 'since'=>$since, 'complete'=>$job && $job['state'] === 'complete'];
+            $started = InventoryMarketplaceFilter::verifiedPassStart($this->db, $company, $store['provider']);
+            $completed = strtotime($checked ?? '');
+            // Keep the last completed scan while the next batch is in progress.
+            $complete = $started !== null && $started >= $now - 7200
+                && $completed >= $now - 3600 && $completed <= $now && $started <= $completed;
+            $ready = empty($job['error']) && ($complete || $completed >= $cutoff);
+            $coverage[] = ['name'=>$store['name'], 'ready'=>$ready, 'checkedAt'=>$checked,
+                'since'=>gmdate('c', $complete ? $started : $cutoff), 'complete'=>$complete];
         }
         $connections=new DirectMarketplaceConnections($this->db,$this->directStore);
         foreach($connections->listing($company) as $store){
             if(!$store['selected']||!$store['configured']||$store['hidden'])continue;
             $job=$jobs[$store['provider']]??[];
             $checked=$job['last_success']??null;
-            $coverage[]=['name'=>$store['name'],'ready'=>$checked!==null&&$checked>=$cutoff&&empty($job['error']),
-                'checkedAt'=>$checked,'since'=>$cutoff,'complete'=>false];
+            $proof=MarketplaceStockJob::directCatalogRead($this->db,$company,$store['provider'],$now);
+            $coverage[]=['name'=>$store['name'],'ready'=>$proof['state']==='verified',
+                'checkedAt'=>$checked,'since'=>gmdate('c',$proof['cutoffAt']??$cutoff),'complete'=>$proof['complete']];
         }
         return $coverage;
     }

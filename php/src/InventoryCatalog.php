@@ -37,11 +37,13 @@ final class InventoryCatalog
             $before=(string)($previous['barcode']??'');
             $after=(string)($listing['barcode']??'');
             $changed=$old && InventoryLiveSkuIdentity::normalize($old['sku'])!==InventoryLiveSkuIdentity::normalize($listing['sku']);
-            if ($changed && $old['sku']!=='' && (!self::validGtin($after)||$before!==$after))
+            $correctLegacyIdefixSku=$changed && $provider==='idefix' && $before===$after
+                && $this->canCorrectIdefixSku($company,$old,$listing,$previous);
+            if ($changed && $old['sku']!=='' && !$correctLegacyIdefixSku && (!self::validGtin($after)||$before!==$after))
                 throw new CatalogIdentityConflict('Satıcı kodu değişti. Aynı ürün olduğu barkodla doğrulanamadı.');
             if (self::validGtin($before) && self::validGtin($after) && $before!==$after)
                 throw new CatalogIdentityConflict('İlan barkodu değişti. Kart eşleştirmesini kontrol edin.');
-            $this->ingest($company,$provider,$listing);
+            $this->writeListing($company,$provider,$listing,false,correctLegacyIdefixSku:$correctLegacyIdefixSku);
         } catch (CatalogIdentityConflict $error) {
             $this->db->run('ROLLBACK TO SAVEPOINT catalog_observation');
             $reason=$error->getMessage();
@@ -51,6 +53,21 @@ final class InventoryCatalog
             $listing=['id'=>$listing['id'],...MarketplaceCatalogChanges::previous($this->db->one($query,$args))];
         }
         (new MarketplaceCatalogChanges($this->db))->record($company,$provider,$listing,$old,$reason);
+    }
+
+    private function canCorrectIdefixSku(int $company,array $old,array $listing,array $previous):bool
+    {
+        $sku=InventoryLiveSkuIdentity::normalize($listing['sku']);
+        // Legacy imports used the pool identifier as the seller SKU. Correct it
+        // only on the card that already carries the newly observed seller code.
+        if ($old['sku']!==$listing['id'] || ($listing['barcode']??'')!==$listing['id']
+            || empty($previous['identityVerified']) || $sku===''
+            || $sku!==InventoryLiveSkuIdentity::normalize($listing['model']??'')
+            || $sku!==InventoryLiveSkuIdentity::normalize($previous['model']??'')
+            || ($previous['sourceTitle']??'')!==$listing['title']) return false;
+        $card=$this->db->one('SELECT sku FROM inventory_products WHERE company_id=? AND product_key=?',
+            [$company,$old['product_key']]);
+        return $card && $sku===InventoryLiveSkuIdentity::normalize($card['sku']);
     }
 
     /** Return null for previously seen source rows or hidden canonical products. */
@@ -71,14 +88,14 @@ final class InventoryCatalog
         $this->db->run('RELEASE SAVEPOINT inventory_new_listing');
         return $key;
     }
-    private function writeListing(int $company,string $provider,array $listing,bool $onlyNew,bool $preserveProduct=false): ?string
+    private function writeListing(int $company,string $provider,array $listing,bool $onlyNew,bool $preserveProduct=false,bool $correctLegacyIdefixSku=false): ?string
     {
         if($provider==='Shopify')throw new \InvalidArgumentException('Shopify ürünleri ortak stok kataloğuna eklenemez.');
         if(!in_array($provider,[...self::PROVIDERS,...array_values(DirectMarketplaceTransfers::LABELS)],true)||!is_string($listing['id']??null)||trim($listing['id'])===''||strlen($listing['id'])>180||trim($listing['title']??'')===''||mb_strlen($listing['title'])>500||strlen($listing['sku']??'')>180)throw new \InvalidArgumentException('Katalog kimliğini kontrol edin.');
         $quantity=$listing['quantity']??null;
         if($quantity!==null&&(!is_int($quantity)||$quantity<0||$quantity>100000000))throw new \InvalidArgumentException('Kaynak stok miktarı doğrulanamadı.');
         $source=hash('sha256',$listing['id']);$now=gmdate('Y-m-d\TH:i:s\Z');
-        $write=function()use($company,$provider,$listing,$quantity,$source,$now,$onlyNew,$preserveProduct){
+        $write=function()use($company,$provider,$listing,$quantity,$source,$now,$onlyNew,$preserveProduct,$correctLegacyIdefixSku){
             // Serialize concurrent catalog imports for this tenant, without touching integration settings.
             $tenant=$this->db->one('SELECT * FROM companies WHERE id=?'.$this->db->lock(),[$company]);
             if(!$tenant)throw new \OutOfBoundsException('Müşteri bulunamadı.');
@@ -116,7 +133,10 @@ final class InventoryCatalog
             $key=$resolved?($aligned??$identity->key($sku)):InventoryLiveSkuIdentity::pendingKey($provider,$source);
             $retainCard=($company===1&&in_array($tenant['name']??'',['Vizyona','VİZYONA','Vizyona Beyaz Eşya'],true))
                 ||($company===4&&($tenant['name']??'')==='FIESTA ANKASTRE');
-            if($bound===null&&$retainCard
+            if($correctLegacyIdefixSku){
+                if($key!==$old['product_key'])throw new CatalogIdentityConflict('İdefix satıcı kodu farklı bir karta bağlı.');
+                unset($evidence['retainedCard'],$evidence['retainedBarcode']);
+            }elseif($bound===null&&$retainCard
                 &&$resolved&&!str_starts_with($listing['id'],'order-sku:')){
                 $key=$identity->retainListingCard($old,$sku,$barcode,$key,$evidence);
             }

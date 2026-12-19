@@ -29,6 +29,14 @@ function pagination({page,pageSize,total}){
  </div></div>`;
 }
 
+const statusMarks={
+ present:'<path d="M3.5 8 6.5 11 12.5 5"/>',
+ missing:'<path d="m4 4 8 8m0-8-8 8"/>',
+ closed:'<path d="M8 3.25v6"/><circle cx="8" cy="12.75" r=".8" fill="currentColor" stroke="none"/>',
+ unverified:'<path d="M4.5 8h7"/>',
+};
+const statusMark=kind=>`<span class="file-market-icon" data-market-icon="${kind}" aria-hidden="true"><svg viewBox="0 0 16 16" focusable="false">${statusMarks[kind]}</svg></span>`;
+
 function marketCell(value){
  const status=value?.status;
  const listed=value?.listed===true;
@@ -37,7 +45,7 @@ function marketCell(value){
  const label=closed?t('Ürün mevcut fakat satışa kapalı.'):listed
   ?status==='active'?t('Ürün mevcut ve satışa açık.'):status==='out_of_stock'?t('Ürün mevcut, stok yok.'):t('Katalogda var')
   :status==='not_found'?t('Katalogda yok'):t('Katalog kaydı doğrulanmadı');
- return html`<td class="file-market-cell"><span class="file-market-state" data-listed="${listed}" role="img" aria-label="${esc(label)}" title="${esc(label)}"><span class="file-market-icon" data-market-icon="${marker}" aria-hidden="true">${listed?'✓':marker==='missing'?'×':'–'}</span>${closed?'<span class="file-market-icon" data-market-icon="closed" aria-hidden="true">!</span>':''}</span></td>`;
+ return html`<td class="file-market-cell"><span class="file-market-state" data-listed="${listed}" role="img" aria-label="${esc(label)}" title="${esc(label)}">${statusMark(marker)}${closed?statusMark('closed'):''}</span></td>`;
 }
 
 function productCode(item){

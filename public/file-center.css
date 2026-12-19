@@ -39,7 +39,8 @@
 .file-center .corporate-table .file-market-cell {min-width:74px;text-align:center}
 .file-market-title {justify-content:center}
 .file-market-state {display:inline-flex;align-items:center;justify-content:center;gap:5px;vertical-align:middle;white-space:nowrap}
-.file-market-icon {display:grid;place-items:center;flex:none;inline-size:20px;block-size:20px;border-radius:50%;background:#48596d;color:#fff;font-size:15px;font-weight:700;line-height:1}
+.file-market-icon {display:grid;place-items:center;flex:none;inline-size:20px;block-size:20px;border-radius:50%;background:#48596d;color:#fff}
+.file-market-icon svg {display:block;inline-size:14px;block-size:14px;fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round}
 .file-market-icon[data-market-icon="present"] {background:#267646}
 .file-market-icon:is([data-market-icon="missing"],[data-market-icon="closed"]) {background:#a8323e}
 .file-center-filename {overflow-wrap:anywhere}

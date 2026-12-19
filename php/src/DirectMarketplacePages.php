@@ -94,9 +94,13 @@ final class DirectMarketplacePages
             $totalPages=$totalItems>0&&$totalItems<=1000
                 ?(int)ceil($totalItems/DirectMarketplaceReadClient::AMAZON_LISTINGS_PAGE_SIZE):null;
         }else{
-            $totalPages=(int)ceil(self::number($data[$total]??null)/DirectMarketplaceReadClient::PAGE_SIZE);
+            $totalItems=self::number($data[$total]??null);
+            $totalPages=(int)ceil($totalItems/DirectMarketplaceReadClient::PAGE_SIZE);
         }
-        return ['items'=>$items,'next'=>$next!==null,'cursor'=>is_string($next)?$next:null,'totalPages'=>$totalPages];
+        $completeScope=is_int($totalItems)&&$totalItems>=0
+            &&($provider==='ciceksepeti'||($provider==='amazontr'&&$totalItems<1000));
+        return ['items'=>$items,'next'=>$next!==null,'cursor'=>is_string($next)?$next:null,'totalPages'=>$totalPages,
+            'expectedOfferCount'=>$completeScope?$totalItems:null];
     }
 
     private static function rows(mixed $value): array

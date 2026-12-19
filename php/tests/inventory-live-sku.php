@@ -110,6 +110,23 @@ check($fileResult['items'][0]['latestOrderNumber']==='00001234','Son sipariş ge
 $withoutOrder=(new Omnigo\FileCenterProducts($db))->listing(2,0,'YENI-1');
 check($withoutOrder['items'][0]['latestOrderNumber']===null,'Siparişi bulunmayan stok kartında numara üretilmez.');
 check($fileResult['total']===1&&$fileResult['items'][0]['key']===$named,'Dosya Merkezi kaynak adından doğru stok kartını bulur.');
+$now=time();
+$db->run("INSERT INTO records(company_id,kind,payload,updated) VALUES(2,'channels',?,?),(2,'integration_n11','{}',?)",
+    [json_encode(['name'=>'n11','status'=>'active'],JSON_THROW_ON_ERROR),gmdate('c',$now-7200),gmdate('c',$now-7200)]);
+$db->run("INSERT INTO inventory_catalog_jobs(company_id,provider,last_success) VALUES(2,'n11',?)",[gmdate('c',$now-2100)]);
+$db->run("INSERT INTO inventory_catalog_progress(company_id,provider,state,started_at) VALUES(2,'n11','running',?)",[$now-900]);
+$db->run("INSERT INTO inventory_catalog_verified_passes(company_id,provider,started_at,completed_at) VALUES(2,'n11',?,?)",[$now-3000,$now-2100]);
+$db->run("UPDATE inventory_listings SET observed_at=? WHERE company_id=2 AND provider='n11' AND product_key=?",
+    [gmdate('c',$now-2800),$named]);
+$fileCenter=new Omnigo\FileCenterProducts($db);
+$market=$fileCenter->listing(2,0,'Başka ürün adı')['items'][0]['markets']['n11'];
+check($market['listed']&&$market['status']==='active','Yeni tarama sürerken son tamamlanan katalog gösterilmeli.');
+$catalog->ingest(2,'PTT AVM',$make('only-in-ptt','ONLY-PTT'));
+$market=$fileCenter->listing(2,0,'ONLY-PTT')['items'][0]['markets']['n11'];
+check(!$market['listed']&&$market['status']==='not_found','Yok işareti tamamlanmış katalogla doğrulanmalı.');
+$db->run("DELETE FROM inventory_catalog_verified_passes WHERE company_id=2 AND provider='n11'");
+$market=$fileCenter->listing(2,0,'ONLY-PTT')['items'][0]['markets']['n11'];
+check(!$market['listed']&&$market['status']==='awaiting','Doğrulanmış katalog yokken yok işareti üretilmemeli.');
 check($catalog->ingest(2,'Trendyol',[...$make('different','FRTA122K','4242006291259'),'title'=>'Profilo FRTA122K Beyaz Ankastre Fırın'])!==$named,'Farklı ürün adı veya varyant ortak barkodla birleşmemeli.');
 check($catalog->ingest(2,'Pazarama',[...$make('variant','FRTA122J-V2','5901234123457'),'title'=>$title])!==$named,'Aynı ürün adı, farklı doğrulanmış varyantları birleştirmemeli.');
 $db->run("INSERT INTO companies VALUES(4,'Büyük katalog')");

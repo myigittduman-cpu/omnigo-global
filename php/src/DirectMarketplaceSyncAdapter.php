@@ -108,9 +108,20 @@ final class DirectMarketplaceSyncAdapter implements ScheduledReadAdapter
             $batch=DirectMarketplacePages::catalog($this->provider,$catalog,$page);
             $state['totalPages']=$batch['totalPages'];
             $next=$batch['next']?($batch['cursor']??($page+1)):null;
+            $expected=$batch['expectedOfferCount'];
+            if($page===0){
+                $state['catalogExpectedOffers']=$expected;
+                $state['catalogSeenOffers']=0;
+            }
+            if($expected!==null&&($state['catalogExpectedOffers']??null)===$expected){
+                $state['catalogSeenOffers']+=count($batch['items']);
+            }else{
+                unset($state['catalogExpectedOffers'],$state['catalogSeenOffers']);
+            }
             if($next===null){
                 $state['catalogPassStartedAt']=$state['catalogStartedAt'];
-                unset($state['catalogStartedAt']);
+                $state['catalogFullCoverage']=$expected!==null&&($state['catalogSeenOffers']??null)===$expected;
+                unset($state['catalogStartedAt'],$state['catalogExpectedOffers'],$state['catalogSeenOffers']);
             }
         }else{
             $state['through']??=$this->provider==='amazontr'?time()-180:time();

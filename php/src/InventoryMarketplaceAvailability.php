@@ -6,10 +6,15 @@ namespace Omnigo;
 final class InventoryMarketplaceAvailability
 {
  public function __construct(private Database $db){}
- public function forProducts(int $company,array $products,array $snapshots,array $sales):array
+ public function forProducts(int $company,array $products,array $snapshots,array $sales,?array $verifiedCoverage=null):array
  {
   if(!$products)return [];
-  $catalogs=[];foreach($this->db->all('SELECT provider,last_success,error FROM inventory_catalog_jobs WHERE company_id=?',[$company]) as $row)$catalogs[InventoryCatalogPage::LABELS[$row['provider']]??$row['provider']]=$row;
+  $catalogs=[];
+  if($verifiedCoverage===null){
+   foreach($this->db->all('SELECT provider,last_success,error FROM inventory_catalog_jobs WHERE company_id=?',[$company]) as $row)$catalogs[InventoryCatalogPage::LABELS[$row['provider']]??$row['provider']]=$row;
+  }else{
+   $catalogs=array_column($verifiedCoverage,null,'name');
+  }
   $codes=array_values(array_unique(array_filter(array_map(InventoryLiveSkuIdentity::normalize(...),array_column($products,'sku')),static fn($code)=>$code!=='')));
   $candidates=[];
   if($codes){
@@ -20,20 +25,21 @@ final class InventoryMarketplaceAvailability
   $result=[];foreach($products as $p){$key=$p['product_key'];$groups=[];foreach($snapshots[$key]??[] as $source)$groups[$source['provider']][]=$source;
    $providers=array_values(array_unique([...array_keys($catalogs),...array_keys($groups),...array_column($sales[$key]??[],'provider')]));
    foreach($providers as $provider){$candidate=!empty($candidates[InventoryLiveSkuIdentity::normalize($p['sku'])][$provider]);
-    $result[$key][]=self::state($provider,$groups[$provider]??[],$catalogs[$provider]??[],$candidate);
+    $result[$key][]=self::state($provider,$groups[$provider]??[],$catalogs[$provider]??[],$candidate,$verifiedCoverage!==null);
    }
   }return $result;
  }
- public static function state(string $provider,array $sources,array $catalog,bool $candidate=false):array
+ public static function state(string $provider,array $sources,array $catalog,bool $candidate=false,bool $verifiedCoverage=false):array
  {
-  $checked=$catalog['last_success']??null;$fresh=$checked&&strtotime($checked)>=time()-1800&&empty($catalog['error']);
+  $checked=$catalog['last_success']??$catalog['checkedAt']??null;
+  $fresh=$verifiedCoverage?($catalog['ready']??false):($checked&&strtotime($checked)>=time()-1800&&empty($catalog['error']));
   $status='unknown';$detail='Güncel katalog veya satış durumu henüz doğrulanamadı.';
-  if($fresh&&$sources){$current=array_values(array_filter($sources,fn($s)=>strtotime($s['observedAt']??'')>=time()-1800&&in_array($s['health']??'', ['current','unknown'],true)));
+  if($fresh&&$sources){$current=$verifiedCoverage?$sources:array_values(array_filter($sources,fn($s)=>strtotime($s['observedAt']??'')>=time()-1800&&in_array($s['health']??'', ['current','unknown'],true)));
    if(array_filter($current,fn($s)=>($s['saleActive']??null)===true)){$status='active';$detail='Pazaryeri ürünü satışa açık olarak bildiriyor.';}
    elseif(count($current)===count($sources)&&!array_filter($current,fn($s)=>($s['saleState']??null)!=='depleted')){$status='depleted';$detail='Pazaryeri ürünün stok nedeniyle satışta olmadığını bildiriyor.';}
    elseif(count($current)===count($sources)&&!array_filter($current,fn($s)=>($s['saleActive']??null)!==false)){$status='closed';$detail='Ürün tanımlı; pazaryeri satışa kapalı olarak bildiriyor.';}
    elseif($current)$detail='Ürün tanımlı; kaynak satışa açık/kapalı bilgisini doğrulamıyor.';
-  }elseif($fresh&&!$sources){
+  }elseif($fresh&&!$sources&&(!$verifiedCoverage||!empty($catalog['complete']))){
    $status=$candidate?'unmatched':'not_found';
    $detail=$candidate?'Aynı stok kodunda katalog kaydı var; ürün eşleşmesi kontrol edilmeli.':'Son tamamlanan katalogda bu ürün bulunamadı; tanımlanmamış veya henüz açılmamış olabilir.';
   }

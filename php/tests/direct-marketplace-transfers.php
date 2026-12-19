@@ -105,7 +105,7 @@ try{
         }
         if(str_starts_with($path,'/listings/')){
             ensure(str_ends_with($path,'/ASELLER001'),'Gerçek satıcı kimliği listede kullanılmalı.');
-            return ['items'=>[
+            return ['numberOfResults'=>2,'items'=>[
                 ['sku'=>'A-SKU','summaries'=>[['marketplaceId'=>'A33AVAJ2PDY3EV','itemName'=>'Amazon ürün','status'=>['BUYABLE']]],'fulfillmentAvailability'=>[['fulfillmentChannelCode'=>'DEFAULT','quantity'=>4]]],
                 ['sku'=>'A-FBA','summaries'=>[['marketplaceId'=>'A33AVAJ2PDY3EV','itemName'=>'Amazon depo ürünü','status'=>['BUYABLE'],'fnSku'=>'FBA-101']]],
             ]];
@@ -263,6 +263,27 @@ try{
     $productFile=(new Omnigo\FileCenterProducts($db,$store))->listing(1,0,'MM-SKU');
     ensure(in_array('MediaMarkt Türkiye',array_column($productFile['providers'],'name'),true),'Dosya Merkezi Stok Kartları üzerindeki MediaMarkt kataloğunu göstermeli.');
     ensure(!in_array('Çiçeksepeti',array_column($productFile['providers'],'name'),true),'Gizlenen kataloğun sütunu gösterilmemeli.');
+    $amazonStateKey=DirectMarketplaceSyncAdapter::stateKey(1,'amazontr','stock');
+    $amazonState=$db->one('SELECT preference_value FROM application_preferences WHERE preference_key=?',[$amazonStateKey])['preference_value'];
+    $proof=json_decode($amazonState,true,32,JSON_THROW_ON_ERROR);
+    ensure($proof['catalogFullCoverage']===true,'Amazon absence needs the complete seller offer count.');
+    $proof['catalogPassStartedAt']=time()-2400;
+    $amazonObserved=$db->one("SELECT observed_at FROM inventory_listings WHERE company_id=1 AND provider='Amazon Türkiye' AND sku='A-SKU'")['observed_at'];
+    $db->run('UPDATE application_preferences SET preference_value=? WHERE preference_key=?',
+        [json_encode($proof,JSON_THROW_ON_ERROR),$amazonStateKey]);
+    $db->run("UPDATE inventory_listings SET observed_at=? WHERE company_id=1 AND provider='Amazon Türkiye' AND sku='A-SKU'",[gmdate('c',time()-2200)]);
+    $amazonFile=(new Omnigo\FileCenterProducts($db,$store))->listing(1,0,'A-SKU');
+    ensure($amazonFile['items'][0]['markets']['Amazon Türkiye']['listed']===true,
+        'A verified Amazon scan can contain observations earlier than the regular thirty-minute cutoff.');
+    $noAmazonOffer=(new Omnigo\FileCenterProducts($db,$store))->listing(1,0,'MM-SKU')['items'][0]['markets']['Amazon Türkiye'];
+    ensure(!$noAmazonOffer['listed']&&$noAmazonOffer['status']==='not_found','Complete seller scope can confirm a missing listing.');
+    $proof['catalogFullCoverage']=false;
+    $db->run('UPDATE application_preferences SET preference_value=? WHERE preference_key=?',
+        [json_encode($proof,JSON_THROW_ON_ERROR),$amazonStateKey]);
+    $unknownAmazonOffer=(new Omnigo\FileCenterProducts($db,$store))->listing(1,0,'MM-SKU')['items'][0]['markets']['Amazon Türkiye'];
+    ensure(!$unknownAmazonOffer['listed']&&$unknownAmazonOffer['status']!=='not_found','A restricted seller scan cannot establish absence.');
+    $db->run('UPDATE application_preferences SET preference_value=? WHERE preference_key=?',[$amazonState,$amazonStateKey]);
+    $db->run("UPDATE inventory_listings SET observed_at=? WHERE company_id=1 AND provider='Amazon Türkiye' AND sku='A-SKU'",[$amazonObserved]);
     $orders=(new OrderList($db))->listing($actor,1,['from'=>'2026-11-01','to'=>'2026-11-30','provider'=>'mediamarkt']);
     ensure($orders['total']===1&&$orders['items'][0]['externalId']==='M-1','MediaMarkt sipariş ekranında filtrelenebilmeli.');
     $stock=(new InventoryRead($db))->listing(1,filter:'stocked',provider:'MediaMarkt Türkiye');
