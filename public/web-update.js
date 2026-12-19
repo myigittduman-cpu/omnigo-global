@@ -44,12 +44,16 @@ export async function requestWebUpdate(version){
  if(updateWorkInProgress())return false;
  const view=updateView();view.waiting();let busy=false;
  view.button.onclick=async()=>{
-  if(busy)return;busy=true;view.loading();
+  if(busy)return;busy=true;
+  const caption=captureUpdateCaption();
+  if(caption)view.dialog.style.setProperty('--desktop-bar-height',caption.height+'px');
+  view.loading();
   try{
    const latest=await readWebRelease();if(!releaseAtLeast(latest,version))throw Error('Yeni sürüm henüz erişilebilir değil. Yeniden deneyin.');
    await showLoadingFrame();
    if(updateWorkInProgress())throw Error('Açık işleminizi kaydedip veya iptal ederek tamamlayın.');
-   rememberUpdate(sessionStorage,latest,Date.now(),captureUpdateLogo(view.dialog),captureUpdateCaption());captureUpdateReturn();await reloadUpdateWindow();
+   const logo=window.__OMNIGO_DESKTOP__?null:captureUpdateLogo(view.dialog);
+   rememberUpdate(sessionStorage,latest,Date.now(),logo,caption);captureUpdateReturn();await reloadUpdateWindow();
   }catch(error){busy=false;view.error(error);}
  };
  return true;

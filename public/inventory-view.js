@@ -9,7 +9,7 @@ import {inventoryProgressView} from './inventory-progress-view.js';
 import {loadingState} from './content-state.js';
 import {inventoryModel} from './inventory-model.js';
 import {inventoryPriceCell} from './inventory-price-view.js';
-import {productMarketplaces} from './product-marketplaces.js';
+import {marketplaceStockRows,productMarketplaces} from './product-marketplaces.js';
 
 const count=value=>Number(value||0).toLocaleString('tr-TR');
 const quantity=value=>value==null?'—':count(value);
@@ -47,12 +47,13 @@ function sourceStock(item,horoz){
 }
 
 function providerStock(item,provider){
- const stocks=(item.marketplaceStocks||[]).filter(stock=>stock.provider===provider&&(item.removed||stock.catalogPresent!==false));
+ const stocks=marketplaceStockRows(item.marketplaceStocks).filter(stock=>stock.provider===provider&&(item.removed||stock.catalogPresent!==false));
  return stocks.map(stock=>`<div>${stocks.length>1?`<small>${esc(stock.sku||'—')}</small>`:''}<strong class="inventory-quantity">${marketplaceStockQuantity(stock)}</strong><small class="inventory-unit">adet</small></div>`).join('')||'<strong class="inventory-quantity">—</strong>';
 }
 
 function filters(model){
  const options=[['stocked','Stoklu ve satışa açık'],['depleted','Stoğu bitenler'],['all','Tüm ürünler']];
+ if(model.data?.settings?.mode&&model.data.settings.mode!=='store')options.push(['catalog-removed','Katalogdan çıkarılanlar']);
  if(model.data?.skuOnly)options.push(['legacy','Eşleşmemiş eski kayıtlar']);
  if(model.admin)options.push(['removed','Silinen ürünler']);
  return '<label class="inventory-filter inventory-visibility-filter">Görünüm<select name="filter" '+(model.busy?'disabled':'')+'>'+options.map(([value,label])=>'<option value="'+value+'" '+(model.filter===value?'selected':'')+'>'+label+'</option>').join('')+'</select></label>';

@@ -14,6 +14,7 @@ document.documentElement.dataset.theme||='classic-navy';
  void Promise.all([import('./entry-logo-motion.js'),import('./workspace-mobile-menu.js')])
   .then(([{bindEntryLogoMotion},{mobileMenuQuery}])=>bindEntryLogoMotion(app,{mobileQuery:mobileMenuQuery})).catch(()=>{});
  if(!welcome)return;
+ if(document.documentElement.dataset.omnigoWebUpdating==='true'){welcome.remove();return;}
  // Android's first native frame already owns the five-second welcome; its secure bridge arrives later.
  if(window.__OMNIGO_NATIVE_WELCOME__||/\bOmnigoAndroid\/\d/.test(navigator.userAgent)){welcome.remove();return;}
  const fill=welcome.querySelector('.omnigo-welcome-progress>span');

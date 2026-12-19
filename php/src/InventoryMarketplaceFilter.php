@@ -29,7 +29,7 @@ final class InventoryMarketplaceFilter
         $code=array_search($label,InventoryCatalogPage::LABELS,true);
         $where="ml.company_id=p.company_id AND ml.provider=? AND ml.remote_id NOT LIKE 'order-sku:%' AND ml.product_key=p.product_key";
         $params=[$label];
-        $pass=$filter==='removed'?null:self::verifiedPassStart($db,$company,$code);
+        $pass=in_array($filter,['removed','catalog-removed'],true)?null:self::verifiedPassStart($db,$company,$code);
         if($pass!==null){
             $where.=' AND ml.observed_at>=?';
             $params[]=gmdate('Y-m-d\TH:i:s',$pass);
@@ -85,6 +85,20 @@ final class InventoryMarketplaceFilter
             array_push($params,$label,gmdate('Y-m-d\TH:i:s',$started));
         }
         return [$conditions?' AND '.implode(' AND ',$conditions):'', $params];
+    }
+
+    public static function catalogVisibility(Database $db,array $cutoffs,bool $archived,bool $fileCenter):array
+    {
+        if(!$cutoffs)return [$archived?' AND 1=0':'',[]];
+        [$present,$params]=self::presentWhere($cutoffs,'listing');
+        $matches="listing.company_id=p.company_id AND listing.product_key=p.product_key
+            AND listing.remote_id<>'' AND listing.remote_id NOT LIKE 'order-sku:%'";
+        if($fileCenter)$matches.=" AND listing.provider<>'Shopify'";
+        $sku=InventoryStockCard::productKeySql($db,'manual');
+        $missing="EXISTS (SELECT 1 FROM inventory_listings listing WHERE $matches)
+            AND NOT EXISTS (SELECT 1 FROM inventory_listings listing WHERE $matches $present)
+            AND NOT EXISTS (SELECT 1 FROM inventory_manual_products manual WHERE manual.company_id=p.company_id AND $sku=p.product_key)";
+        return [$archived?" AND ($missing)":" AND NOT ($missing)",$params];
     }
 
     public static function cutoffs(Database $db,int $company,array $labels):array

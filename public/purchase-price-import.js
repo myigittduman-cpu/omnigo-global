@@ -18,7 +18,7 @@ function rowView(row,canApply){
  const matched=card?'<span class="purchase-import-match">'+esc(cardName(card))+'</span>':'';
  return `<article class="purchase-import-row" data-import-row="${row.id}" data-state="${esc(row.state)}">
  <div><small>${esc(row.source)}</small><strong>${esc(name)}</strong><small>${esc([row.sku,row.barcode].filter(Boolean).join(' · '))}</small></div>
- <strong class="purchase-import-price">${price(row.amountCents)}</strong>
+ <strong class="purchase-import-price"><small>KDV dahil</small> ${price(row.amountCents)}</strong>
  <div><strong>${states[row.state]}</strong><small>${esc(row.reason)}</small>${matched}</div>
  ${row.state==='review'&&canApply?`<div class="purchase-import-review">
  <form data-import-search><label>Stok kartı ara<input type="search" name="query" minlength="2" maxlength="180" placeholder="Stok kodu, barkod veya ürün adı" required></label><button class="btn secondary">Ara</button></form>
@@ -107,7 +107,7 @@ export async function mountPurchasePriceImport(body,{company,current,id=null,onA
   ${id?'':`<form class="purchase-import-upload" data-import-upload>
    <label>Alış fiyatı Excel dosyası<input name="workbook" type="file" accept=".xlsx" required></label>
    <button class="btn secondary">Dosyayı incele</button>
-   </form><p class="muted">Alış Fiyatı sütunuyla birlikte Stok Kodu, Barkod veya Ürün Adı sütununu kullanın.</p>`}
+   </form><p class="muted">KDV Dahil Alış Fiyatı sütunuyla birlikte Stok Kodu, Barkod veya Ürün Adı sütununu kullanın.</p>`}
    <div class="purchase-import-feedback"><p tabindex="-1" role="status" data-import-message></p>
    <button type="button" class="btn secondary" data-import-retry hidden>Tekrar dene</button></div>
    <div data-import-result>${id?loadingState('Aktarım ayrıntıları yükleniyor…'):''}</div>

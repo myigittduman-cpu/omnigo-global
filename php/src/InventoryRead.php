@@ -18,9 +18,15 @@ final class InventoryRead
         $where.=$filter==='legacy'?" AND TRIM(p.sku)=''":" AND TRIM(p.sku)<>''";
         $settings=(new InventorySettings($this->db))->preferences($company,$profile);
         $visibilityFilter=trim($provider)!==''&&in_array($filter,['stocked','depleted'],true)?'all':$filter;
-        $cutoffs=in_array($visibilityFilter,['stocked','depleted'],true)?InventoryMarketplaceFilter::cutoffs($this->db,$company,InventoryCatalogPage::LABELS):[];
+        $cutoffs=in_array($visibilityFilter,['stocked','depleted','all','catalog-removed'],true)&&($fileCenter||$settings['mode']!=='store')
+            ?InventoryMarketplaceFilter::cutoffs($this->db,$company,InventoryCatalogPage::LABELS):[];
         [$filterSql,$filterParams]=InventoryProductFilter::where($company,$visibilityFilter,$settings['mode'],$cutoffs);
         $where.=' AND '.$filterSql;array_push($params,...$filterParams);
+        if(in_array($visibilityFilter,['stocked','depleted','all','catalog-removed'],true)){
+            [$catalogFilter,$catalogParams]=InventoryMarketplaceFilter::catalogVisibility($this->db,$cutoffs,$visibilityFilter==='catalog-removed',$fileCenter);
+            $where.=$catalogFilter;
+            array_push($params,...$catalogParams);
+        }
         if($fileCenter&&FileCenterSchema::available($this->db,FileCenterSchema::HIDDEN_PRODUCTS)){
             $where.=' AND NOT EXISTS (SELECT 1 FROM file_center_hidden_products h WHERE h.company_id=p.company_id AND '.InventoryStockCard::productKeySql($this->db,'h').'=p.product_key)';
         }
@@ -121,7 +127,7 @@ final class InventoryRead
             // No retrospective continuity is implied by collected snapshots.
             $eligibility=InventoryCatalogEligibility::evaluate($sources,false,new \DateTimeImmutable('now',new \DateTimeZone('Europe/Istanbul')));
             $snapshots=$marketplaceStocks[$row['product_key']]??[];$quantity=$row['quantity']===null?null:(int)$row['quantity'];
-            $visibleSnapshots=$filter==='removed'?$snapshots:array_filter($snapshots,static fn(array $stock):bool=>($stock['catalogPresent']??true)!==false);
+            $visibleSnapshots=$filter==='removed'?$snapshots:array_values(array_filter($snapshots,static fn(array $stock):bool=>($stock['catalogPresent']??true)!==false));
             $items[]=['key'=>$row['product_key'],'title'=>$row['title'],'sku'=>$row['sku'],'barcode'=>$row['barcode'],'imageUrl'=>InventoryImages::url($company,$row['product_key'],$row['image_url']),'quantity'=>$quantity,'version'=>(int)$row['version'],'removed'=>$filter==='removed','pending'=>isset($pending[$row['product_key']]),'updated'=>$row['updated'],'eligibility'=>$eligibility,'identityVerified'=>$verified,'storeSales'=>$storeSales[$row['product_key']]??0,'markets'=>$stats[$row['product_key']]??[],'marketplaceStocks'=>$visibleSnapshots,'marketplaceAvailability'=>$availability[$row['product_key']]??[],'listedOn'=>InventoryStockCard::providers($visibleSnapshots),...($states[$row['product_key']]??[]),...($prices[$row['product_key']]??['purchasePriceCents'=>null,'purchasePriceVersion'=>0]),...InventoryTotals::calculate($settings['mode'],$quantity,$visibleSnapshots,$sharedStocks[$row['product_key']]??[])];
         }
         return $items;

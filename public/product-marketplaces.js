@@ -1,9 +1,13 @@
 import {marketplaceLogo} from './marketplace-branding.js';
 import {esc} from './ui.js';
 
+export function marketplaceStockRows(listings){
+ return Array.isArray(listings)?listings:listings&&typeof listings==='object'?Object.values(listings):[];
+}
+
 export function productMarketplaces(providers=[],listings){
  const statuses=new Map();
- for(const listing of listings??[]){
+ for(const listing of marketplaceStockRows(listings)){
   if(listing.catalogPresent===false)continue;
   const previous=statuses.get(listing.provider);
   const current=listing.saleActive===true?'open':listing.saleActive===false?'closed':'unknown';

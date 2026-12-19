@@ -116,11 +116,14 @@ final class InventoryPurchaseImport
                 $selected[$i]=$card;
             }
             $service=new InventoryPurchasePrices($this->db);
+            $taxByProduct=InventoryPurchaseTax::forKeys($this->db,$company,array_column($selected,'key'));
             foreach($selected as $i=>$card){
                 $row=&$rows[$i];
+                $tax=$taxByProduct[$card['key']]??null;
                 $price=$service->save($company,[
                     'productKey'=>$card['key'],'requestId'=>'price-import-'.$id.'-'.$row['id'],
                     'amountCents'=>$row['amountCents'],'version'=>$card['priceVersion'],
+                    ...($tax===null?[]:['vatBasis'=>'included','vatRateBasisPoints'=>$tax['purchaseVatRateBasisPoints']]),
                 ],$actor,false);
                 $row['appliedProduct']=$card;
                 $row['state']='applied';

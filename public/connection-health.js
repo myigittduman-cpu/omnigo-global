@@ -270,12 +270,6 @@ function marketplaceNotifications(item){
   </ul></template>`:'').join('');
  return buttons?i18nHtml`<span class="health-notice-actions">${buttons}</span>`:'';
 }
-function transferFlow(item){
- if(!item.active)return '';
- const lines=['orders','catalog'].filter(kind=>item.transfers?.[kind]?.status&&item.transfers[kind].status!=='unused');
- return lines.length?`<span class="health-transfer-flow" aria-hidden="true">${lines.map(kind=>
-  '<span'+(item.transfers[kind].status==='running'?' data-flow-active':'')+'></span>').join('')}</span>`:'';
-}
 function transferProgress(transfers={}){
  const names={orders:'Sipariş aktarımı',catalog:'Ürün ve stok aktarımı'};
  const states={unknown:'Durum bilgisi bekleniyor',waiting:'Sırada',running:'Okuma sürüyor',retry:'Yeniden deneme bekliyor',error:'Kontrol gerekli',ready:'Tamamlandı'};
@@ -294,9 +288,11 @@ function transferProgress(transfers={}){
    ?(percent===null?i18nT('Okunan sayfa')+' '+pages:pages+' / '+totalPages+' '+i18nT('sayfa')):'';
   const value=percent===null?'':`value="${percent}"`;
   return i18nHtml`<div class="health-transfer" data-health-transfer="${kind}">
-   <div><strong>${i18nT(title)}</strong><small>${esc(i18nT(caption))}${showPercent?' · '+percentage:''}</small></div>
+   <strong class="health-transfer-title">${i18nT(title)}</strong>
+   <small class="health-transfer-status">${esc(i18nT(caption))}${showPercent?' · '+percentage:''}</small>
+   <span class="health-transfer-flow" aria-hidden="true" ${reading?'data-flow-active':''}></span>
    <progress max="100" ${value} aria-label="${i18nT(title)}" class="${reading?'is-reading':'is-static'}" aria-valuetext="${esc(showPercent?percentage:i18nT(caption))}"></progress>
-   ${status!=='ready'&&detail?i18nHtml`<small>${esc(detail)}</small>`:''}
+   ${status!=='ready'&&detail?i18nHtml`<small class="health-transfer-detail">${esc(detail)}</small>`:''}
   </div>`;
  }).join('');
 }
@@ -327,7 +323,6 @@ export function healthResult(report,search='',{admin=Boolean(report.commerce),se
  const cards=items.map(i=>i18nHtml`<article class="health-card"><div class="health-card-body">
    <div class="health-card-head">
     <h3 class="health-marketplace-heading">${platform(i.channel)}${marketplaceNotifications(i)}</h3>
-    ${transferFlow(i)}
     ${i.active?i18nHtml`<div class="health-head-progress">${transferProgress(i.transfers)}</div>`:''}
    </div>
    <span class="health-badge ${i.active?esc(i.status):'inactive'}" data-health-order-channel="${esc(i.channel)}" data-health-order-status="${i.active?esc(i.status):'inactive'}">${esc(labels[i.active?i.status:'inactive'])}</span>

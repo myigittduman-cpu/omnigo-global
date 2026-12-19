@@ -7,7 +7,7 @@ final class InventoryProductFilter
 {
     public static function name(string $filter): string
     {
-        return in_array($filter,['stocked','depleted','all','removed','legacy'],true)?$filter:'stocked';
+        return in_array($filter,['stocked','depleted','all','removed','legacy','catalog-removed'],true)?$filter:'stocked';
     }
 
     public static function where(int $company, string $filter, string $mode,array $cutoffs=[]): array

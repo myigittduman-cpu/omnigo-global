@@ -10,6 +10,14 @@ const headerName=value=>String(value??'').normalize('NFC').toLocaleLowerCase('tr
 const fileLimit=8*1024*1024;
 const rowLimit=2500;
 
+function priceColumn(name){
+ const qualifier=name.match(/\bkdv (dahil|hariç)\b/u);
+ if(!qualifier)return columns.price.includes(name)?'price':null;
+ const label=name.replace(qualifier[0],'').replace(/\s+/g,' ').trim();
+ if(!columns.price.includes(label)&&!['birim fiyat','birim fiyat tl','birim fiyat try','alış','birim alış'].includes(label))return null;
+ return qualifier[1]==='dahil'?'grossPrice':'netPrice';
+}
+
 export async function readPurchasePriceWorkbook(file){
  if(!file||!file.name.toLowerCase().endsWith('.xlsx'))throw new Error('Excel dosyasını .xlsx biçiminde seçin.');
  if(file.size>fileLimit)throw new Error('Excel dosyası en fazla 8 MB olabilir.');
@@ -25,11 +33,14 @@ export async function readPurchasePriceWorkbook(file){
    fields={};
    sheet.getRow(index).eachCell((cell,column)=>{
     const name=headerName(cell.text);
-    const match=Object.entries(columns).find(([,labels])=>labels.includes(name))?.[0];
+    const match=priceColumn(name)??Object.entries(columns).find(([field,labels])=>field!=='price'&&labels.includes(name))?.[0];
     if(match)fields[match]=Object.hasOwn(fields,match)?0:column;
    });
-   if(!Object.hasOwn(fields,'price')||!['sku','barcode','title'].some(key=>Object.hasOwn(fields,key)))continue;
-   if(Object.values(fields).includes(0))throw new Error('Aynı başlığa sahip birden fazla sütun var. Excel başlıklarını kontrol edin.');
+   const priceField=Object.hasOwn(fields,'grossPrice')?'grossPrice':'price';
+   if(!Object.hasOwn(fields,priceField)||!['sku','barcode','title'].some(key=>Object.hasOwn(fields,key)))continue;
+   if(priceField==='price'&&Object.hasOwn(fields,'netPrice'))continue;
+   if([priceField,'sku','barcode','title'].some(key=>fields[key]===0))throw new Error('Aynı başlığa sahip birden fazla sütun var. Excel başlıklarını kontrol edin.');
+   fields.price=fields[priceField];
    header=index;
    break;
   }
@@ -39,7 +50,9 @@ export async function readPurchasePriceWorkbook(file){
    const unit=field=>fields[field]?row.getCell(fields[field]).value:null;
    const text=field=>fields[field]?row.getCell(fields[field]).text.trim():'';
    const input={sku:text('sku'),barcode:text('barcode'),title:text('title')};
-   const amount=unit('price');
+   const priceValue=unit('price');
+   const amount=priceValue&&typeof priceValue==='object'&&('formula' in priceValue||'sharedFormula' in priceValue)
+    ?priceValue.result:priceValue;
    if(!Object.values(input).some(Boolean)&&(amount===null||amount===''))return;
    if(rows.length>=rowLimit)throw new Error('Bir dosyada en fazla '+rowLimit+' ürün satırı aktarılabilir.');
    let amountCents=null;
@@ -57,6 +70,6 @@ export async function readPurchasePriceWorkbook(file){
    rows.push({...input,source:sheet.name+' · '+index,amountCents,manualIdentity:invalidIdentity});
   });
  }
- if(!rows.length)throw new Error('Alış Fiyatı ve Stok Kodu, Barkod veya Ürün Adı başlıklarını ve ürün satırlarını kontrol edin.');
+ if(!rows.length)throw new Error('KDV Dahil Alış Fiyatı ile Stok Kodu, Barkod veya Ürün Adı sütunlarını kontrol edin.');
  return {filename:file.name,rows};
 }

@@ -434,16 +434,14 @@ body .reporting .health-marketplace-grid>.health-card>.health-card-actions {grid
 .sales-map-detail-table :is(th,td){padding:10px;border:1px solid var(--line);text-align:start}
 @media(max-width:780px){.sales-map-layout{grid-template-columns:minmax(0,1fr)}.sales-map-sidebar .sales-map-stats{grid-template-columns:repeat(auto-fit,minmax(min(100%,135px),1fr))}.sales-map-cities{grid-template-columns:repeat(auto-fit,minmax(135px,1fr))}.sales-map-figure{padding:4px}.sales-map-labels{font-size:15px}}
 
-/* Keep live connection lanes within the marketplace card heading. */
+/* Give both progress bars matching tracks in every marketplace heading. */
 .health-marketplace-grid .health-card-head{
  display:grid;
- grid-template-columns:max-content minmax(0,1fr) minmax(0,53%);
+ grid-template-columns:88px minmax(0,1fr);
  align-items:center;
  min-block-size:65px;
- gap:7px;
+ gap:4px;
 }
-.health-marketplace-grid .health-card-head:has(.health-head-progress){min-block-size:127px}
-.health-marketplace-grid .health-card-head:has(.health-transfer > small){min-block-size:142px}
 .health-marketplace-grid .health-card-head > .health-marketplace-heading{
  display:grid;
  justify-items:start;
@@ -453,30 +451,35 @@ body .reporting .health-marketplace-grid>.health-card>.health-card-actions {grid
 }
 .health-marketplace-grid .health-card-head .health-notice-actions{margin:0}
 .health-marketplace-grid .health-head-progress{
- grid-column:3;
+ grid-column:2;
  display:grid;
- align-content:center;
+ grid-template-rows:repeat(2,67px);
  min-inline-size:0;
- gap:5px;
+ gap:6px;
 }
-.health-head-progress .health-transfer{margin:0}
-.health-head-progress .health-transfer>div{min-width:0;align-items:baseline;gap:2px 5px;flex-wrap:wrap}
-.health-head-progress .health-transfer>div>strong{flex:1 1 auto;min-width:0;overflow-wrap:anywhere}
-.health-head-progress .health-transfer>div>small{margin-inline-start:auto;text-align:end}
+.health-head-progress .health-transfer{
+ grid-template-columns:minmax(0,1fr) minmax(0,72%);
+ grid-template-rows:27px 16px 6px 15px;
+ gap:1px 0;
+ margin:0;
+}
+.health-head-progress [data-health-transfer=orders]{grid-row:1}
+.health-head-progress [data-health-transfer=catalog]{grid-row:2}
+.health-transfer-title,.health-transfer-status,.health-transfer-detail{
+ grid-column:2;min-inline-size:0;line-height:1.15;overflow-wrap:anywhere;
+}
+.health-transfer-title{grid-row:1;align-self:end}
+.health-transfer-status{grid-row:2;text-align:end;align-self:center}
+.health-transfer-detail{grid-row:4;align-self:end}
 .health-marketplace-grid .health-head-progress progress{
- inline-size:calc(100% - 12px);
- justify-self:end;
+ grid-area:3 / 2;align-self:center;inline-size:100%;block-size:6px;margin:0;
 }
 .health-marketplace-grid .health-transfer-flow{
- display:grid;
- align-content:center;
- gap:10px;
- min-inline-size:0;
- block-size:36px;
- margin-inline:clamp(0px,.45vw,7px);
+ grid-area:3 / 1;
+ align-self:center;
  pointer-events:none;
 }
-.health-transfer-flow > span{
+.health-transfer-flow{
  position:relative;
  display:block;
  overflow:hidden;
@@ -484,16 +487,16 @@ body .reporting .health-marketplace-grid>.health-card>.health-card-actions {grid
  border-radius:8px;
  background:
   radial-gradient(circle at 2px 50%,#a18c5b 0 1px,transparent 1.5px),
-  radial-gradient(circle at calc(100% - 2px) 50%,#a18c5b 0 1px,transparent 1.5px),
+  radial-gradient(circle at 100% 50%,#a18c5b 0 1px,transparent 1.5px),
   linear-gradient(90deg,#b2996159,#b2996126 78%,#b2996159) center / 100% 1px no-repeat;
 }
-.health-transfer-flow > span[data-flow-active]{
+.health-transfer-flow[data-flow-active]{
  background:
   radial-gradient(circle at 2px 50%,#e6c581 0 1px,transparent 1.5px),
-  radial-gradient(circle at calc(100% - 2px) 50%,#e6c581 0 1px,transparent 1.5px),
+  radial-gradient(circle at 100% 50%,#e6c581 0 1px,transparent 1.5px),
   linear-gradient(90deg,#b2996190,#e6c58160 78%,#b2996190) center / 100% 1px no-repeat;
 }
-.health-transfer-flow > span[data-flow-active]::before{
+.health-transfer-flow[data-flow-active]::before{
  content:"";
  position:absolute;
  inset:0;
@@ -503,9 +506,10 @@ body .reporting .health-marketplace-grid>.health-card>.health-card-actions {grid
   linear-gradient(90deg,transparent 33%,#d2a45580 52%,#ebc470 63%,transparent 67%) center / 100% 2px no-repeat;
  animation:health-transfer-flow 1.65s linear infinite;
 }
-.health-transfer-flow > span[data-flow-active]:nth-child(2)::before{animation-delay:-.8s}
+[data-health-transfer=catalog] .health-transfer-flow[data-flow-active]::before{animation-delay:-.8s}
 @keyframes health-transfer-flow{from{transform:translateX(-70%)}to{transform:translateX(67%)}}
 @media(prefers-reduced-motion:reduce){
- .health-transfer-flow > span[data-flow-active]::before{animation:none}
+ .health-transfer-flow[data-flow-active]::before{animation:none}
 }
+html[data-reduced-motion=true] .health-transfer-flow[data-flow-active]::before{animation:none}
 @media print{.health-marketplace-grid .health-transfer-flow{display:none}}

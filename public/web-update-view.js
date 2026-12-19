@@ -16,7 +16,7 @@ export function captureUpdateLogo(dialog){
 }
 const captionProperties=['color','background','border','border-radius','box-shadow','font-family','font-size','font-weight','line-height','letter-spacing',
  'white-space','text-overflow','text-align','text-transform','justify-content','align-items','gap','padding','stroke','fill',
- 'stroke-width','stroke-linecap','stroke-linejoin','object-fit'];
+ 'stroke-width','stroke-linecap','stroke-linejoin','object-fit','opacity'];
 export function captureUpdateCaption(){
  const toolbar=document.getElementById('omnigo-desktop-toolbar');
  if(toolbar?.hidden||!toolbar)return null;
@@ -51,7 +51,7 @@ export function captureUpdateCaption(){
   if(element.tagName.toLowerCase()!=='svg')for(const child of element.children)visit(child);
  };
  for(const element of toolbar.children)visit(element);
- return {width,height,background:root.background,border:root.borderBottom,elements};
+ return {width,height,background:root.background,border:root.borderBottom,shadow:root.boxShadow,elements};
 }
 export function webUpdateMarkup(admin=false){return `<dialog id="webUpdateDialog" class="mandatory-update-dialog${admin?' omnigo-welcome-admin':''}" aria-labelledby="webUpdateTitle" aria-describedby="webUpdateMessage"><section class="transition-panel web-update-card">
  <div class="transition-logo"><img src="/assets/omnigo-logo.png" alt="Omnigo Global · E-Ticaret Danışmanlığı" width="1672" height="941" decoding="async" draggable="false"></div>

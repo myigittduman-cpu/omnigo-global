@@ -61,6 +61,15 @@ $duplicate=$service->preview(1,['rows'=>[['sku'=>'A-1','amountCents'=>50],['barc
 check($duplicate['counts']['ready']===0&&$duplicate['counts']['review']===2,'Duplicate price rows require review.');
 $duplicate=$service->apply(1,$duplicate['id'],approve($duplicate['rows'][0],$duplicate['rows'][0]['suggestions'][0]),$admin);
 reject(fn()=>$service->apply(1,$duplicate['id'],approve($duplicate['rows'][1],$duplicate['rows'][1]['suggestions'][0]),$admin),'Second line cannot overwrite the same product.');
+$version=$prices->forKeys(1,[$c])[$c]['purchasePriceVersion'];
+$prices->save(1,['productKey'=>$c,'version'=>$version,'amountCents'=>8000,'requestId'=>'existing-purchase-tax-rate',
+    'vatBasis'=>'excluded','vatRateBasisPoints'=>2000],$admin);
+$gross=$service->preview(1,['rows'=>[['sku'=>'C-1','amountCents'=>12000]]],$admin);
+$service->apply(1,$gross['id'],['automatic'=>true],$admin);
+$current=$prices->forKeys(1,[$c])[$c];
+check($current['purchasePriceCents']===12000&&$current['purchaseVatBasis']==='included'
+    &&$current['purchaseNetCents']===10000&&$current['purchaseVatRateBasisPoints']===2000,
+    'Excel amount is gross and the previously known tax rate is retained.');
 $cipher=DeliveryCipher::withKey(str_repeat('i',32));
 (new InventoryChangeEvents($db))->publish(1,$cipher);
 $notification=$db->one("SELECT * FROM order_notifications WHERE json_extract(payload,'$.purchaseImportId')=? ORDER BY json_extract(payload,'$.revision') DESC LIMIT 1",[$id]);

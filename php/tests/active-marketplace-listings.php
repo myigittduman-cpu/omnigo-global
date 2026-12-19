@@ -119,5 +119,23 @@ $target=$service->writableTarget(2,$card[0],$linked[1]);
 checkPilot($target!==null&&$target['productKey']===$card[0],'Gönderim hedefi yeni kartı ve özgün ilan anahtarını kullanır.');
 checkPilot($read('QA-CROSS')['total']===2&&$read('QA-CROSS-2')['items'][0]['cardKey']===$missing[0],
     'Sonekleri farklı iki SKU ayrı kartta kalır.');
+$removed=listing($db,2,'Hepsiburada','catalogue-removed','QA-REMOVED',1,3,$now-600);
+listing($db,2,'Hepsiburada','cross-stale','QA-CROSS',1,3,$now-700,'cross-hb');
+$db->run('INSERT INTO inventory_catalog_verified_passes(company_id,provider,started_at,completed_at) VALUES(?,?,?,?)',
+    [2,'hepsiburada',$now-180,$now-15]);
+$inventoryRead=new Omnigo\InventoryRead($db);
+$activeCards=$inventoryRead->listing(2,'QA-REMOVED',filter:'all');
+$archive=$inventoryRead->listing(2,'QA-REMOVED',filter:'catalog-removed');
+checkPilot($activeCards['total']===0&&$archive['total']===1&&$archive['items'][0]['key']===$removed[0],
+    'Tam taramada kaybolan son ilan aktif listeden ayrılır ve katalog arşivinde kalır.');
+$sharedCard=$inventoryRead->listing(2,'QA-CROSS',filter:'all')['items'];
+foreach($sharedCard as $item){
+    checkPilot(array_is_list($item['marketplaceStocks']),'Filtrelenen pazaryeri stokları JSON listesi olarak kalır.');
+}
+checkPilot($inventoryRead->listing(2,'QA-CROSS',filter:'catalog-removed')['total']===0,
+    'Başka güncel ilan varken kart katalog arşivine aktarılmaz.');
+$db->run('UPDATE inventory_listings SET observed_at=? WHERE company_id=? AND listing_key=?',[gmdate('c',$now),2,$removed[1]]);
+checkPilot($inventoryRead->listing(2,'QA-REMOVED',filter:'all')['total']===1,
+    'İlan yeniden okunduğunda ürün normal listeye geri döner.');
 echo "Aktif ilan ve pilot için $checks kontrol geçti.\n";
 

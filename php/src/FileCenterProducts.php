@@ -82,7 +82,7 @@ final class FileCenterProducts
         }
         $connections=new DirectMarketplaceConnections($this->db,$this->directStore);
         foreach($connections->listing($company) as $store){
-            if(!$store['selected']||!$store['configured']||$store['hidden'])continue;
+            if($store['provider']==='shopify'||!$store['selected']||!$store['configured']||$store['hidden'])continue;
             $job=$jobs[$store['provider']]??[];
             $checked=$job['last_success']??null;
             $proof=MarketplaceStockJob::directCatalogRead($this->db,$company,$store['provider'],$now);

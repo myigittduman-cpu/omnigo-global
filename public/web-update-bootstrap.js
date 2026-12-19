@@ -4,16 +4,16 @@
   const pending=JSON.parse(sessionStorage.getItem('omnigo.web-update.v1'));
   if(!/^\d+\.\d+\.\d+$/.test(pending?.version)||!Number.isFinite(pending?.createdAt)||Date.now()-pending.createdAt<0||Date.now()-pending.createdAt>=900000)return;
   const dialog=document.getElementById('webUpdateDialog');if(!dialog)return;
-  if(window.__OMNIGO_DESKTOP__){
+  if(window.__OMNIGO_DESKTOP__||pending.caption){
    dialog.dataset.desktopUpdate='true';
    const caption=pending.caption;
    if(caption&&Number.isFinite(caption.height)&&caption.height>=35&&caption.height<=100&&Number.isFinite(caption.width)&&Array.isArray(caption.elements)){
     const bar=document.createElement('div');bar.id='omnigo-update-caption';bar.inert=true;bar.setAttribute('aria-hidden','true');
     Object.assign(bar.style,{position:'fixed',inset:'0 0 auto',height:caption.height+'px',zIndex:'1001',pointerEvents:'none',
-     background:caption.background,borderBottom:caption.border,overflow:'hidden'});
+     background:caption.background,borderBottom:caption.border,boxShadow:caption.shadow,boxSizing:'border-box',overflow:'hidden'});
     dialog.style.setProperty('--desktop-bar-height',caption.height+'px');
     const properties=['color','background','border','border-radius','box-shadow','font-family','font-size','font-weight','line-height','letter-spacing','white-space','text-overflow',
-     'text-align','text-transform','justify-content','align-items','gap','padding','stroke','fill','stroke-width','stroke-linecap','stroke-linejoin','object-fit'];
+     'text-align','text-transform','justify-content','align-items','gap','padding','stroke','fill','stroke-width','stroke-linecap','stroke-linejoin','object-fit','opacity'];
     const svg='http://www.w3.org/2000/svg';
     for(const node of caption.elements.slice(0,50)){
      if(!['div','small','span','strong','button','img','svg'].includes(node.tag)||!node.box?.every(Number.isFinite)||node.box.length!==4)continue;
@@ -44,7 +44,7 @@
   document.documentElement.dataset.omnigoWebUpdating='true';
   document.getElementById('omnigoWelcome')?.remove();
   const brand=dialog.querySelector('.transition-logo'),logo=pending.logo;
-  if(brand&&Number.isFinite(logo?.angle)&&logo.angle>=0&&logo.angle<360&&typeof logo.png==='string'&&
+  if(!dialog.dataset.desktopUpdate&&brand&&Number.isFinite(logo?.angle)&&logo.angle>=0&&logo.angle<360&&typeof logo.png==='string'&&
      logo.png.length<=240000&&/^data:image\/png;base64,[A-Za-z0-9+/]+={0,2}$/.test(logo.png)){
    const frame=new Image();
    frame.className='web-update-logo-frame';
