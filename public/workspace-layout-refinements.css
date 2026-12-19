@@ -167,3 +167,68 @@ body .workspace.workspace-headers-polished .main > .workspace-content-actions > 
  pointer-events:none;
 }
 @media print{.workspace .workspace-page-title::after{display:none}}
+
+
+/* Work surfaces share the portal layout below the live navigation. */
+html:has(dialog[data-workspace-page][open]),
+html:has(dialog[data-workspace-page][open]).omnigo-desktop-shell #app{overflow:hidden}
+html:root body dialog[data-workspace-page][open]{
+ position:fixed!important;z-index:86!important;
+ inset:var(--workspace-page-top,0px) auto var(--workspace-page-bottom,0px) var(--workspace-page-left,0px)!important;
+ width:var(--workspace-page-width,100%)!important;max-width:none!important;min-width:0!important;
+ height:auto!important;max-height:none!important;max-block-size:none!important;
+ margin:0!important;padding:0!important;transform:none!important;translate:none!important;
+ border:0!important;border-radius:0!important;box-shadow:none!important;
+ color:var(--text,#eff2f7);background:var(--surface,#1c2535);
+}
+html:root body dialog#dialog.management-fullscreen[data-workspace-page][open]{inline-size:var(--workspace-page-width,100%)!important;block-size:auto!important}
+html:root body dialog#dialog.management-fullscreen[data-workspace-page][open] .management-hidden-store{grid-column:1;grid-row:1;min-width:0}
+html:root body dialog[data-workspace-page][open]:has(> .dialog-head){
+ display:flex!important;flex-direction:column;
+}
+html:root body dialog[data-workspace-page][open] > :is(.dialog-head,header:has([data-workspace-page-back])){
+ position:relative;display:grid!important;
+ grid-template-columns:minmax(70px,1fr) minmax(0,5fr) minmax(70px,1fr)!important;
+ align-items:center;gap:8px;flex:none;
+ min-height:56px;margin:0;padding:6px clamp(12px,2.1vw,40px);
+ border-block-end:1px solid var(--control-border,#c5ad7360);
+}
+html:root body dialog[data-workspace-page][open] > :is(.dialog-head,header) > :is(h2,h3,div:has(>h3)){
+ grid-column:2;grid-row:1;margin:0;text-align:center;
+ font:600 20px/1.35 Lora,Georgia,serif;
+ color:var(--workspace-page-title-color,#e8cfb0);overflow-wrap:anywhere;
+}
+html:root body dialog[data-workspace-page][open] > :is(.dialog-body,.transfer-dialog-body,.listing-detail-body,.product-channel-content){
+ flex:1 1 auto;min-block-size:0;min-inline-size:0;width:100%;
+ max-block-size:none;overscroll-behavior:contain;
+ padding-inline:clamp(12px,2.1vw,40px);
+}
+html:root body dialog[data-workspace-page][open]:has(> .dialog-head) > .dialog-body{overflow-y:auto}
+html:root body dialog[data-workspace-page][open] [data-workspace-page-back]{
+ grid-column:3;grid-row:1;justify-self:end;display:inline-flex;align-items:center;justify-content:center;
+ min-inline-size:68px;min-block-size:40px;padding:6px 12px;
+ font:600 13px/1.2 var(--portal-font,"Segoe UI",sans-serif);white-space:nowrap;
+ color:var(--control-text,#e7d0a3);background:var(--control-surface,#212b3b);
+ border:1px solid var(--control-border,#c5ad7360);border-radius:var(--control-radius,6px);
+}
+html:root body dialog[data-workspace-page=child][open]{z-index:88!important}
+html:root body dialog[data-workspace-page][open] [data-workspace-page-back]:hover{
+ color:var(--gold,#dcc398);background:var(--control-hover,#2a3444);
+}
+html:root body dialog[data-workspace-page][open].inbox-detail-panel{
+ padding:clamp(12px,2vw,32px)!important;overflow:auto;
+}
+.workspace .workspace-content-actions{position:relative}
+body .workspace.workspace-headers-polished .main > .workspace-content-actions > .workspace-page-title{padding-inline:76px}
+.workspace .workspace-content-actions > .workspace-back-button{
+ position:absolute;inset-block-start:0;inset-inline-end:0;
+ min-height:34px;min-width:66px;padding:5px 11px;font-size:13px;
+}
+:root[data-theme=light] dialog[data-workspace-page][open]{--workspace-page-title-color:#725334}
+@media print{.workspace-back-button,[data-workspace-page-back]{display:none!important}}
+
+@media(max-height:540px){
+ html:has(dialog[data-workspace-page][open]) body .workspace-navigation-header{
+  display:block;max-block-size:40dvh;overflow-y:auto;overscroll-behavior:contain;
+ }
+}

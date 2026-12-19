@@ -1,3 +1,4 @@
+import {showDesktopDialog} from './desktop-dialog.js';
 import {esc,platform} from './ui.js';
 import {displayMoneyAmount} from './money-value.js';
 
@@ -72,7 +73,7 @@ export function mountListingWindow(dialog,closed){
   open(trigger){
    if(dialog.open)return;
    opener=trigger;
-   dialog.showModal();
+   showDesktopDialog(dialog);
    dismiss.focus({preventScroll:true});
   },
   close(){if(dialog.open)dialog.close();}

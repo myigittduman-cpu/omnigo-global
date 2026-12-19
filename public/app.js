@@ -26,7 +26,8 @@ import {loadPortalIdentity,canResumePortalIdentity} from './portal-bootstrap.js'
 import {openPaymentDetail} from './payment-details.js';
 import {bindSettings,openSettings} from './settings.js';
 import {takeSettingsReturn,pendingSettingsReturn,openSettingsAccountPage,bindDesktopNotificationSettings} from './settings-account-page.js';
-import {clearMenuSnapshot,stagePagePosition} from './workspace-page-cache.js';
+import {capturePagePosition,clearMenuSnapshot,stagePagePosition} from './workspace-page-cache.js';
+import {closeWorkspacePages} from './desktop-dialog.js';
 import {bindChatWidget} from './chat-widget.js';
 import {settingsButton} from './settings-view.js';
 import {applyPreferences,applySharedAppearance,loadPreferences} from './user-preferences.js';
@@ -149,7 +150,8 @@ const menuOrderStyles=document.createElement('link');menuOrderStyles.rel='styles
 const workspaceNavigationStyles=document.createElement('link');workspaceNavigationStyles.rel='stylesheet';workspaceNavigationStyles.href='/workspace-navigation.css';document.head.append(workspaceNavigationStyles);
 const presentationStyles=document.createElement('link');presentationStyles.rel='stylesheet';presentationStyles.href='/workspace-presentation.css';document.head.append(presentationStyles);
 const clarityStyles=document.createElement('link');clarityStyles.rel='stylesheet';clarityStyles.href='/management-clarity.css';document.head.append(clarityStyles);document.head.append(rangeStyles);
-const refinementStyles=document.createElement('link');refinementStyles.rel='stylesheet';refinementStyles.href='/workspace-layout-refinements.css?v=0.9.472';document.head.append(refinementStyles);
+const refinementStyles=document.createElement('link');refinementStyles.rel='stylesheet';refinementStyles.href='/workspace-layout-refinements.css?v=0.9.845';document.head.append(refinementStyles);
+const gmailStyles=document.createElement('link');gmailStyles.rel='stylesheet';gmailStyles.dataset.gmailStyle='';gmailStyles.href='/gmail-workspace.css?v=845';document.head.append(gmailStyles);
 const companyStyles=document.createElement('link');companyStyles.rel='stylesheet';companyStyles.href='/workspace-company.css?v=0.9.187';document.head.append(companyStyles);
 const reviewStyles=document.createElement('link');reviewStyles.rel='stylesheet';reviewStyles.href='/presentation-review.css?v=0.9.179';document.head.append(reviewStyles);
 const controlStyles=document.createElement('link');controlStyles.rel='stylesheet';controlStyles.href='/control-theme.css?v=0.9.187';document.head.append(controlStyles);
@@ -278,6 +280,25 @@ async function refreshWorkspaceNotifications(token,{background=false}={}){
  catch(error){if(sameWorkspace(state,token)&&error.status===401){state.user=null;setCsrf('');loginScreen(false,error.message);}}
 }
 let workspaceTransition=false;
+let pageHistoryScope='',pageHistory=[];
+function workspacePageHistory(){
+ const scope=JSON.stringify(workspaceToken(state));
+ if(scope!==pageHistoryScope){pageHistoryScope=scope;pageHistory=[];}
+ return pageHistory;
+}
+async function backToWorkspacePage(){
+ const trail=workspacePageHistory(),entry=trail.at(-1);
+ if(!entry)return;
+ if(!await navigate(entry.view,{position:entry.position,remember:false}))return;
+ if(workspacePageHistory()===trail&&trail.at(-1)===entry)trail.pop();
+ const back=app.querySelector('[data-workspace-back]');
+ if(back)back.disabled=!trail.length;
+ if(state.view===entry.view){
+  app.scrollTop=entry.appScroll;
+  window.scrollTo({top:entry.windowScroll,behavior:'instant'});
+ }
+}
+
 configureCustomerSwitch(id=>Number(state.company)===Number(id)?null:changeWorkspace(id,{interactive:true}));
 async function changeWorkspace(id,{view=state.view,checkChanges=true,onSelected,interactive=false}={}){
  if(workspaceTransition||state.user?.role!=='admin')return false;
@@ -292,7 +313,7 @@ async function changeWorkspace(id,{view=state.view,checkChanges=true,onSelected,
   return current();
  };
  const commit=async()=>{try{
-  document.querySelector('#dialog[open]')?.close();++loadVersion;
+  closeWorkspacePages();document.querySelector('#dialog[open]')?.close();++loadVersion;
   const company=selectCustomerWorkspace(state,id);state.view=view;setActionContext(company);
   app.innerHTML=i18nHtml('<p class="loading">')+esc(company.name)+i18nHtml(' çalışma alanı yükleniyor…</p>');
   onSelected?.();await load(true,{fromStoreSwitch:interactive});resetPageScroll();return true;
@@ -304,7 +325,7 @@ async function changeWorkspace(id,{view=state.view,checkChanges=true,onSelected,
  }catch(error){toast(error.message);return false;
  }finally{workspaceTransition=false;}
 }
-async function navigate(view,{position}={}){
+async function navigate(view,{position,remember=true}={}){
  view=stockCardViewForRole(state,view);
  const overviewTab=customerOverviewTarget(state,view);
  if(overviewTab)view='overview';
@@ -317,6 +338,8 @@ async function navigate(view,{position}={}){
  if(!await canLeaveDialogDrafts())return false;
  if(await app.querySelector('[data-shipments]')?.shipmentCanLeave?.()===false)return false;
  if(!customerModuleEnabled(state,view)&&view!==state.view&&!adminCanOpenHiddenPage(state,view))return false;
+ const previous=state.view!==view&&remember?{view:state.view,position:capturePagePosition(state),appScroll:app.scrollTop,windowScroll:window.scrollY}:null;
+ closeWorkspacePages({restorePosition:state.view===view});
  if((view==='stockCards'||view==='inventory')&&state.view===view&&!position&&app.querySelector('[data-inventory]'))return true;
  if(isFinanceReportPage(view)&&state.view===view&&!position&&app.querySelector('[data-reporting]')?.dataset.reporting===view)return true;
  const token=workspaceToken(state);
@@ -330,7 +353,10 @@ async function navigate(view,{position}={}){
  state.view=view;
  try{
   if(view==='support')state.supportPage=0;
-  if(!sameWorkspace(state,token)||state.view!==view)return false;render({menuTransition:true});resetPageScroll();if(view==='support')void loadSupport(state).then(()=>{if(sameWorkspace(state,token)&&state.view===view)updateSupportPage(app,state);}).catch(error=>{if(sameWorkspace(state,token))toast(error.message);});return true;
+  if(!sameWorkspace(state,token)||state.view!==view)return false;
+  const history=workspacePageHistory();
+  if(previous){history.push(previous);if(history.length>30)history.shift();}
+  render({menuTransition:true});resetPageScroll();if(view==='support')void loadSupport(state).then(()=>{if(sameWorkspace(state,token)&&state.view===view)updateSupportPage(app,state);}).catch(error=>{if(sameWorkspace(state,token))toast(error.message);});return true;
  }catch(error){toast(error.message);return false;}
 }
 function render(options){
@@ -360,7 +386,7 @@ function render(options){
  const headingText=i18nHtml`<h1 class="workspace-page-title">${workspaceMenuLabelMarkup(state,state.view,state.view==='inbox'?i18nT('Pazaryeri Soruları'):(visibleNames[state.view]||names[state.view]))}</h1>`;
  const overview=state.view==='overview',dateRange=workspaceDateRange(state);
  const addAction=customerCan(state,state.view,'create')&&['tasks','reports'].includes(state.view)?i18nHtml`<button class="btn primary" data-add="${state.view}">${icon('plus')} ${state.view==='tasks'?i18nT('Çalışma ekle'):i18nT('Rapor hazırla')}</button>`:'';
- const pageHeading=i18nHtml`<div class="page-heading workspace-content-actions${state.view==='customers'?' customers-page-heading':''}">${headingText}<div class="page-heading-actions">${state.view==='customers'?customerSelector(state):overview?'':dateRange}${addAction}</div></div>`;
+ const pageHeading=i18nHtml`<div class="page-heading workspace-content-actions${state.view==='customers'?' customers-page-heading':''}">${headingText}<button type="button" class="btn workspace-back-button" data-workspace-back ${workspacePageHistory().length?'':'disabled'}>${i18nT('Geri')}</button><div class="page-heading-actions">${state.view==='customers'?customerSelector(state):overview?'':dateRange}${addAction}</div></div>`;
  const crumbMarkup=i18nHtml`${admin?i18nT('Yönetici Portalı'):i18nT('İş Ortağım')} / <strong>${workspaceMenuLabelMarkup(state,state.view,state.view==='inbox'?i18nT('Pazaryeri Soruları'):(visibleNames[state.view]||names[state.view]))}</strong>`;
  const mainMarkup=i18nHtml`<main class="main">${state.demo?i18nHtml('<div class="demo-note"><strong>ÖRNEK VERİLER</strong><span>Bu inceleme alanı gerçek Vizyona satışlarını içermez. Değişiklikler ayrı örnek veritabanına kaydedilir.</span></div>'):''}${pageHeading}${overview?dateRange:''}${!moduleEnabled?i18nHtml('<section class="empty-state"><h2>Bu bölüm seçili müşteride etkin değil</h2><p>Bölüm görünürlüğü ve kullanıcı yetkileri yönetici tarafından Müşteriler sayfasından düzenlenir.</p></section>'):(state.view==='customPages'||isCustomPageView(state.view))?customPagesContent(state):state.view==='returns'?returnsContent():state.view==='storefront'?storefrontComingSoon():['inventory','stockCards'].includes(state.view)?inventoryContent(state.view):state.view==='orders'?ordersContent():state.view==='shipments'?shipmentsContent():state.view==='deliveries'?deliveryContent(state):state.view==='cityProducts'?cityProductsContent(state):(['analytics','payments','connections','overviewWork'].includes(state.view)||isShipmentDocumentPage(state.view)||isFinanceReportPage(state.view))?reportingContent(state):admin&&state.view==='customers'?customerPage(state):state.view==='support'?supportContent(state):state.view==='inbox'&&admin?inboxPage(state):content(state)}<p id="connectionStatus" class="connection-status" role="status" hidden></p><div class="footer-note"><span>Omnigo Global · E-Ticaret Danışmanlığı</span></div></main>`;
  const workspaceMarkup=()=>i18nHtml`<aside class="sidebar"><div class="brand"><img src="assets/omnigo-logo.png" alt="Omnigo Global" width="190" height="107"><span>${admin?i18nT('YÖNETİCİ PORTALI'):i18nT('İŞ ORTAĞIM')}</span></div><div class="nav-label">Çalışma alanınız</div><nav class="nav" aria-label="Ana menü">${nav()}</nav><div class="sidebar-bottom"><div class="support-label">Sizinle çalışan ekip</div><div class="team"><span class="avatar">OG</span><div><strong>Omnigo Global</strong><small>Operasyon & raporlama</small></div></div></div></aside><div class="workspace workspace-headers-polished ${state.view==='shipments'?'':'workspace-polished'}"><header class="topbar"><span class="crumb">${crumbMarkup}</span><div class="mobile-brand"><img src="assets/omnigo-logo.png" alt="Omnigo Global" width="124" height="70"></div>${admin?'':workspaceCompany(company)}<div class="top-actions">${workspaceClock()}${calculatorButton()}${notificationBell(state)}${settingsButton()}<div class="account"><span class="avatar">${userPortraitMarkup(state.user,{companyName:company?.name,fallbackName:admin?state.user.name:(Array.from(String(state.user.name||'').trim())[0]?.toLocaleUpperCase('tr-TR')||'?')})}</span><div>${esc(state.user.name)}<small>${esc(accountTitle(state.user))}</small></div></div><button class="logout" id="logout" aria-label="Çıkış yap">${icon('logout')}</button></div></header>${mainMarkup}</div><nav class="mobile-nav" aria-label="Mobil menü">${nav(true)}</nav>`;
@@ -419,6 +445,7 @@ app.addEventListener('click',async event=>{const el=event.target.closest('button
  if(el.dataset.connect==='koctas-check'&&state.user.role==='admin')koctasCheck(state);
  if(el.dataset.inbox||el.dataset.inboxThread){await inboxClick(el,state,()=>app.querySelector('[data-marketplace-questions]')?.inboxPaint?.());return;}
  if(el.dataset.support||el.dataset.supportTicket){await supportClick(el,state,render);return;}
+ if(el.hasAttribute('data-workspace-back')){await backToWorkspacePage();return;}
  if(el.dataset.nav){await navigate(el.dataset.nav);return;}
  if(el.dataset.salesChannel){await openSalesAnalytics(state,el.dataset.salesChannel,{products:!el.hasAttribute('data-sales-only')});return;}
  if(el.dataset.filter){state.filter=el.dataset.filter;render();}

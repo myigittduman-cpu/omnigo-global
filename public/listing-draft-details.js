@@ -1,3 +1,4 @@
+import {showDesktopDialog} from './desktop-dialog.js';
 import {esc} from './ui.js';
 import {t} from './i18n.js';
 import {isDialogCancel} from './dialog-cancel.js';
@@ -76,6 +77,7 @@ export function bindListingScreen(details,{signal,canClose}){
  header.append(heading,back);
  content.before(popup);popup.append(header,content);
  const dismiss=()=>{if(canClose()&&popup.open)popup.close();};
+ popup.canLeaveWorkspace=canClose;
  back.onclick=dismiss;
  popup.oncancel=event=>{if(isDialogCancel(event,popup)){event.preventDefault();dismiss();}};
  popup.addEventListener('close',()=>{
@@ -86,7 +88,7 @@ export function bindListingScreen(details,{signal,canClose}){
  const open=()=>{
   if(popup.open||signal.aborted)return;
   details.open=true;
-  popup.showModal();
+  showDesktopDialog(popup);
   content.scrollTop=0;back.focus({preventScroll:true});
  };
  let touch=false;

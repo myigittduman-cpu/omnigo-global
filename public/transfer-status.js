@@ -1,3 +1,4 @@
+import {showDesktopDialog} from './desktop-dialog.js';
 import {api} from './api.js';
 import {esc,platform} from './ui.js';
 import {loadingState,contentError} from './content-state.js';
@@ -182,7 +183,7 @@ export function mountFileCenterTransfer(button,{company,current}){
  const content=dialog.querySelector('.transfer-dialog-body');
  const close=dialog.querySelector('[data-transfer-close]');
  const report=mountTransferStatus(button,{company,current,visible:()=>dialog.open,content});
- button.onclick=()=>{if(!current()||dialog.open)return;dialog.showModal();close.focus({preventScroll:true});report.open();};
+ button.onclick=()=>{if(!current()||dialog.open)return;showDesktopDialog(dialog);close.focus({preventScroll:true});report.open();};
  close.onclick=()=>dialog.close();
  dialog.addEventListener('close',()=>{report.close();if(current())button.focus({preventScroll:true});});
  return report;

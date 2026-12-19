@@ -2,10 +2,16 @@ import {api} from './api.js';
 import {confirmAction} from './action-confirmation.js';
 import {loadingState} from './content-state.js';
 import {copyTableText} from './table-copy-button.js';
-import {esc,openDialog} from './ui.js';
+import {esc,icon,openDialog} from './ui.js';
+import {translateMailToTurkish} from './gmail-translation.js';
 import {sameWorkspace,workspaceToken} from './workspace-context.js';
 
 const folders=[['inbox','Gelen kutusu'],['sent','Gönderilenler'],['starred','Yıldızlı'],['all','Tüm postalar'],['trash','Çöp kutusu']];
+const folderIcons={inbox:'inbox',sent:'arrow',starred:'notifications',all:'reports',trash:'tasks'};
+const shortDate=value=>{
+ const date=new Date(value);
+ return value&&!Number.isNaN(date.valueOf())?new Intl.DateTimeFormat('tr-TR',{day:'numeric',month:'short',year:'numeric'}).format(date):value;
+};
 const envelope='<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/></svg>';
 export const gmailButton='<button type="button" class="workspace-gmail-button" data-open-gmail aria-label="E-posta" title="E-posta">'+envelope+'</button>';
 
@@ -14,9 +20,9 @@ export const gmailVisible=state=>!state.demo&&!globalThis.document?.getElementBy
 export async function openGmail(state){
  if(!gmailVisible(state))return;
  const admin=state.user.role==='admin';
- if(!document.querySelector('link[href="/gmail-workspace.css"]')){
+ if(!document.querySelector('link[data-gmail-style]')){
   const link=document.createElement('link');
-  link.rel='stylesheet';link.href='/gmail-workspace.css';document.head.append(link);
+  link.rel='stylesheet';link.dataset.gmailStyle='';link.href='/gmail-workspace.css?v=845';document.head.append(link);
  }
  const scope=workspaceToken(state),controller=new AbortController();
  const dialog=openDialog('E-posta','<div class="gmail-workspace" data-gmail>'+loadingState('E-posta hazırlanıyor…')+'</div>',{className:'gmail-workspace-dialog'});
@@ -25,7 +31,9 @@ export async function openGmail(state){
  dialog.addEventListener('close',()=>controller.abort(),{once:true});
  let mailbox=admin?'shared':'personal',personalAvailable=false;
  const call=(path,method='GET',body,query={})=>api('/gmail/'+path+'?'+new URLSearchParams({mailbox,...query}),method,body,{signal:controller.signal});
- const switcher=()=>admin&&personalAvailable?'<nav class="gmail-folders" aria-label="Posta kutuları">'+[['shared','Omnigo ortak posta kutusu'],['personal','Kişisel posta kutusu']].map(([id,label])=>'<button type="button" class="btn" data-mailbox="'+id+'" aria-pressed="'+(mailbox===id)+'">'+label+'</button>').join('')+'</nav>':'';
+ const switcher=()=>admin&&personalAvailable?'<nav class="gmail-mailbox-tabs" aria-label="Posta kutuları">'+[['shared','Omnigo ortak posta kutusu'],['personal','Kişisel posta kutusu']].map(([id,label])=>'<button type="button" class="btn" data-mailbox="'+id+'" aria-pressed="'+(mailbox===id)+'">'+label+'</button>').join('')+'</nav>':'';
+ let shellKey='',listKey='';
+ const translatedMessages=new Map(),sourceLanguages=new Map();
  let account=null,folder='inbox',search='',pages=[''],pageIndex=0,nextPage='',selected=null,replyId=null,busy=false,authUrl='';
  const formDirty=()=>[...root.querySelectorAll('[data-gmail-compose] :is(input,textarea)')].some(input=>input.value!==input.defaultValue);
  const allowLeave=()=>!formDirty()||confirmAction('Yazdığınız e-postadan çıkılsın mı?',{approveLabel:'Vazgeç'});
@@ -52,25 +60,51 @@ export async function openGmail(state){
    '<p class="gmail-note" data-mail-note role="status"></p></section>';
  };
  const chrome=()=>{
-  root.innerHTML=switcher()+'<div class="gmail-account-bar"><strong>'+esc(account)+'</strong><div class="gmail-actions">'+
-   '<button type="button" class="btn primary" data-mail="compose">Yeni e-posta</button><button type="button" class="btn" data-mail="reload">Yenile</button>'+(mailbox==='personal'?'<button type="button" class="btn" data-mail="disconnect">Bağlantıyı kes</button>':'')+'</div></div>'+
-   '<form class="gmail-search" data-gmail-search><label>E-postalarda ara<input type="search" name="q" maxlength="160" value="'+esc(search)+'"></label>'+
-   '<button type="submit" class="btn">Ara</button></form><nav class="gmail-folders" aria-label="Posta klasörleri">'+
-   folders.map(([id,label])=>'<button type="button" class="btn" data-folder="'+id+'" aria-pressed="'+(folder===id)+'">'+label+'</button>').join('')+
-   '</nav><p class="gmail-note" data-mail-note role="status"></p><div class="gmail-message-area" data-messages></div>';
+  const key=JSON.stringify([account,mailbox,personalAvailable]);
+  if(key!==shellKey||!root.querySelector('[data-mail-shell]')){
+   shellKey=key;listKey='';
+   root.innerHTML=switcher()+'<div class="gmail-layout" data-mail-shell>'+
+    '<aside class="gmail-sidebar" aria-label="Posta işlemleri"><button type="button" class="btn primary gmail-compose-button" data-mail="compose">'+icon('plus')+'Yeni e-posta</button>'+
+    '<nav class="gmail-folders" aria-label="Posta klasörleri">'+folders.map(([id,label])=>
+     '<button type="button" class="btn" data-folder="'+id+'" aria-pressed="false">'+icon(folderIcons[id])+'<span>'+label+'</span></button>').join('')+'</nav></aside>'+
+    '<section class="gmail-mailbox" aria-label="Postalar"><div class="gmail-mailbox-toolbar">'+
+    '<form class="gmail-search" data-gmail-search><label class="gmail-search-field">'+icon('search')+
+    '<input type="search" name="q" maxlength="160" aria-label="E-postalarda ara" placeholder="E-postalarda ara"></label><button type="submit" class="btn">Ara</button></form>'+
+    '<div class="gmail-account-bar"><strong title="'+esc(account)+'">'+esc(account)+'</strong>'+
+    '<button type="button" class="btn" data-mail="reload">Yenile</button>'+
+    (mailbox==='personal'?'<button type="button" class="btn" data-mail="disconnect">Bağlantıyı kes</button>':'')+'</div></div>'+
+    '<p class="gmail-note" data-mail-note role="status"></p><div class="gmail-message-area" data-messages></div></section></div>';
+  }
+  root.querySelector('[data-gmail-search] input').value=search;
+  for(const button of root.querySelectorAll('[data-folder]'))button.setAttribute('aria-pressed',String(button.dataset.folder===folder));
  };
  const area=()=>root.querySelector('[data-messages]');
  const loadList=async()=>{
   selected=null;
   chrome();
-  area().innerHTML=loadingState('Postalar yükleniyor…');
-  const data=await call('list','GET',undefined,{folder,q:search,page:pages[pageIndex]});
+  const target=area(),key=JSON.stringify([folder,search,pageIndex]);
+  const keep=target.dataset.gmailPane==='list'&&key===listKey;
+  target.dataset.gmailPane='list';
+  if(!keep)target.innerHTML=loadingState('Postalar yükleniyor…');
+  target.setAttribute('aria-busy','true');
+  let data;
+  try{data=await call('list','GET',undefined,{folder,q:search,page:pages[pageIndex]});}
+  finally{target.removeAttribute('aria-busy');}
   if(!active())return;
+  listKey=key;
   nextPage=data.nextPage||'';
-  area().innerHTML=(data.items.length?'<ul class="gmail-list">'+data.items.map(item=>
-   '<li><button type="button" data-thread="'+esc(item.id)+'"><strong>'+esc(item.subject||item.snippet||'(Konu yok)')+'</strong>'+
-   '<span>'+esc(item.from||item.snippet)+'</span><small>'+esc(item.date)+'</small></button></li>').join('')+'</ul>':
-   '<p class="gmail-empty">Bu klasörde e-posta bulunamadı.</p>')+
+  const title=search?'Arama sonuçları':folders.find(([id])=>id===folder)[1];
+  target.innerHTML='<h3 class="gmail-pane-title">'+title+'</h3>'+
+   (data.items.length?'<ul class="gmail-list">'+data.items.map(item=>{
+    const sender=item.from||'Gönderen belirtilmedi';
+    const subject=item.subject||'(Konu yok)';
+    const labels=item.labels||[];
+    return '<li><button type="button" data-thread="'+esc(item.id)+'" '+(labels.includes('UNREAD')?'data-unread':'')+'>'+
+     '<span class="gmail-row-sender" title="'+esc(sender)+'">'+esc(sender)+'</span>'+
+     '<span class="gmail-row-summary"><strong>'+esc(subject)+'</strong>'+
+     (item.snippet?'<small>'+esc(item.snippet)+'</small>':'')+'</span>'+
+     '<time title="'+esc(item.date)+'">'+esc(shortDate(item.date))+'</time></button></li>';
+   }).join('')+'</ul>':'<p class="gmail-empty">Bu klasörde e-posta bulunamadı.</p>')+
    '<nav class="gmail-pages" aria-label="Posta sayfaları"><button type="button" class="btn" data-mail="previous" '+(pageIndex===0?'disabled':'')+'>Önceki</button>'+
    '<button type="button" class="btn" data-mail="next" '+(!nextPage?'disabled':'')+'>Sonraki</button></nav>';
  };
@@ -84,25 +118,58 @@ export async function openGmail(state){
  };
  const compose=reply=>{
   replyId=reply?.messageId??null;
-  area().innerHTML='<form class="gmail-compose form-grid" data-gmail-compose>'+
+  area().dataset.gmailPane='compose';
+  area().innerHTML='<form class="gmail-compose form-grid" data-gmail-compose><h3>'+(reply?'Yanıtla':'Yeni e-posta')+'</h3>'+
    (reply?'<p>'+esc('Yanıt · '+(reply.from||''))+'</p>':'<label>Kime<input name="to" type="email" required maxlength="254"></label><label>Konu<input name="subject" maxlength="250"></label>')+
    '<label>Mesaj<textarea name="body" required rows="8" maxlength="14000"></textarea></label><div class="gmail-actions">'+
-   '<button class="btn primary" type="submit">Gönder</button><button class="btn" type="button" data-mail="back">Vazgeç</button></div></form>';
+   '<button class="btn primary" type="submit">Gönder</button><button class="btn" type="button" data-mail="cancel-compose">Vazgeç</button></div></form>';
   area().querySelector('input,textarea')?.focus();
  };
  const thread=async id=>{
   const data=await call('thread','GET',undefined,{id});
   if(!active())return;
-  selected=data;const labels=new Set(data.messages.flatMap(item=>item.labels));
+  selected=data;
+  area().dataset.gmailPane='thread';
+  const labels=new Set(data.messages.flatMap(item=>item.labels));
   const controls=labels.has('TRASH')?[['restore','Geri yükle']]:[
    ['reply','Yanıtla'],[labels.has('UNREAD')?'read':'unread',labels.has('UNREAD')?'Okundu':'Okunmadı'],
    [labels.has('STARRED')?'unstar':'star',labels.has('STARRED')?'Yıldızı kaldır':'Yıldızla'],['archive','Arşivle'],['trash','Çöpe taşı']
   ];
-  area().innerHTML='<div class="gmail-actions"><button class="btn" type="button" data-mail="back">Listeye dön</button>'+
+  area().innerHTML='<div class="gmail-actions gmail-thread-tools"><button class="btn" type="button" data-mail="back">Listeye dön</button>'+
    controls.map(([action,label])=>'<button class="btn" type="button" data-mail="'+action+'">'+label+'</button>').join('')+'</div>'+
-   '<div class="gmail-thread">'+data.messages.map(item=>'<article><header><h3>'+esc(item.subject||'(Konu yok)')+'</h3>'+
-   '<p>'+esc(item.from)+'</p><small>'+esc(item.date)+'</small></header><p class="gmail-message-body">'+esc(item.body||'')+'</p></article>').join('')+'</div>';
+   '<div class="gmail-thread">'+data.messages.map(item=>'<article><header><div><h3 data-message-subject>'+esc(item.subject||'(Konu yok)')+'</h3>'+
+   '<p>'+esc(item.from)+'</p><small>'+esc(item.date)+'</small></div>'+
+   (item.body?.trim()?'<button class="btn" type="button" data-translate-message="'+esc(item.messageId)+'">Türkçeye çevir</button>':'')+
+   '</header><p class="gmail-message-body" data-message-text>'+esc(item.body||'')+'</p><p data-translate-status role="status" class="gmail-note"></p></article>').join('')+'</div>';
  };
+ async function translateMessage(button){
+  const item=selected?.messages.find(message=>message.messageId===button.dataset.translateMessage);
+  if(!item)return;
+  const article=button.closest('article'),notice=article.querySelector('[data-translate-status]');
+  const subject=article.querySelector('[data-message-subject]'),body=article.querySelector('[data-message-text]');
+  const cached=translatedMessages.get(item.messageId);
+  if(button.hasAttribute('data-showing-translation')){
+   subject.textContent=item.subject||'(Konu yok)';body.textContent=item.body;
+   button.removeAttribute('data-showing-translation');button.textContent='Türkçeye çevir';notice.textContent='';return;
+  }
+  button.disabled=true;notice.textContent='Çeviri hazırlanıyor…';
+  try{
+   const translated=cached||await translateMailToTurkish(item,{
+    signal:controller.signal,source:sourceLanguages.get(item.messageId),
+    onLanguage:language=>sourceLanguages.set(item.messageId,language),
+    onDownload:progress=>{if(active()&&article.isConnected)notice.textContent='Dil modeli indiriliyor · %'+Math.round(progress*100);}
+   });
+   if(!active()||!article.isConnected)return;
+   if(translated.alreadyTurkish){notice.textContent='Bu ileti zaten Türkçe.';return;}
+   translatedMessages.set(item.messageId,translated);
+   subject.textContent=translated.subject||item.subject||'(Konu yok)';
+   body.textContent=translated.body;
+   button.dataset.showingTranslation='';button.textContent='Özgün metni göster';
+   notice.textContent='Türkçe çeviri';
+  }catch(error){
+   if(active()&&article.isConnected&&error.name!=='AbortError')notice.textContent=error.message;
+  }finally{button.disabled=false;}
+ }
  async function run(action){
   if(busy||!active())return;
   busy=true;
@@ -117,13 +184,14 @@ export async function openGmail(state){
   const button=event.target.closest('button');
   if(!button||button.disabled)return;
   const action=button.dataset.mail;
+  if(button.dataset.translateMessage){void translateMessage(button);return;}
   if(!action&&!button.dataset.folder&&!button.dataset.thread&&!button.dataset.mailbox)return;
   void run(async()=>{
    if(!await allowLeave()||!active())return;
    if(button.dataset.mailbox&&button.dataset.mailbox!==mailbox){
-    mailbox=button.dataset.mailbox;folder='inbox';search='';pages=[''];pageIndex=0;selected=null;authUrl='';await loadStatus();return;
+    mailbox=button.dataset.mailbox;folder='inbox';search='';pages=[''];pageIndex=0;selected=null;authUrl='';translatedMessages.clear();sourceLanguages.clear();await loadStatus();return;
    }
-   if(button.dataset.folder){folder=button.dataset.folder;pages=[''];pageIndex=0;await loadList();return;}
+   if(button.dataset.folder){folder=button.dataset.folder;search='';pages=[''];pageIndex=0;await loadList();return;}
    if(button.dataset.thread){await thread(button.dataset.thread);return;}
    if(action==='status'){await loadStatus();return;}
    if(action==='authorize'){
@@ -148,7 +216,8 @@ export async function openGmail(state){
     else message('Yanıtlanabilecek bir gelen ileti bulunamadı.',true);
     return;
    }
-   if(action==='back'||action==='reload'){await loadList();return;}
+   if(action==='cancel-compose'&&selected){await thread(selected.id);return;}
+   if(['cancel-compose','back','reload'].includes(action)){await loadList();return;}
    if(action==='previous'&&pageIndex>0){pageIndex--;await loadList();return;}
    if(action==='next'&&nextPage){pages[++pageIndex]=nextPage;await loadList();return;}
    if(action==='disconnect'){

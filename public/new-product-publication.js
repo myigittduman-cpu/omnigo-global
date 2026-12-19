@@ -1,3 +1,4 @@
+import {showDesktopDialog} from './desktop-dialog.js';
 import {api} from './api.js';
 import {esc} from './ui.js';
 import {marketplaceLogo} from './marketplace-branding.js';
@@ -90,6 +91,7 @@ export function mountPublicationBatch(trigger,{company,item,channels,current,sig
    controller.abort();clearTimeout(timer);dialog.remove();
    if(current())trigger.focus();
   },{once:true});
+  dialog.canLeaveWorkspace=()=>!busy;
   close.onclick=shut;
   close.autofocus=true;
   function lock(value){
@@ -155,7 +157,7 @@ export function mountPublicationBatch(trigger,{company,item,channels,current,sig
    finally{if(active())lock(false);}
   };
   document.body.append(dialog);
-  dialog.showModal();
+  showDesktopDialog(dialog);
  };
 }
 
@@ -194,7 +196,7 @@ export function mountListingGalleryPicker(trigger,{company,item,imageField,chann
    dialog.addEventListener('close',()=>{
     signal.removeEventListener('abort',close);dialog.remove();if(current())trigger.focus();
    },{once:true});
-   document.body.append(dialog);dialog.showModal();
+   document.body.append(dialog);showDesktopDialog(dialog);
   }catch(failure){if(current())status.textContent=failure.message;}
   finally{if(current())trigger.disabled=false;}
  };

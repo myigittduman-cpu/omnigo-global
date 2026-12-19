@@ -1,3 +1,4 @@
+import {showDesktopDialog} from './desktop-dialog.js';
 import {api} from './api.js';
 import {esc} from './ui.js';
 import {contentError,loadingState} from './content-state.js';
@@ -144,7 +145,7 @@ export function bindSystemHealth(panel,current,{openConnections}={}){
   };
   const link=dialog.querySelector('[data-health-connections]');
   if(link)link.onclick=()=>{dialog.close();void openConnections?.();};
-  root.append(dialog);dialog.showModal();
+  root.append(dialog);showDesktopDialog(dialog);
   syncTime();
  };
  const runSecurityScan=async button=>{

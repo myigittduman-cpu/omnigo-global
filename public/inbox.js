@@ -1,3 +1,4 @@
+import {showDesktopDialog} from './desktop-dialog.js';
 import {html,t} from './i18n.js';
 import {selectedInboxStatus,inboxStatusFilters} from './inbox-status.js';
 import {showConversation,conversationMarkup,bindConversation} from './inbox-conversation.js';
@@ -227,7 +228,7 @@ function bindInboxDetail(root,state,render){
   if(messages&&conversationTop!==undefined)messages.scrollTop=conversationTop;
   if(active?.matches('[data-question-heading]'))body.querySelector('[data-question-heading]')?.focus({preventScroll:true});
  }
- if(thread&&!dialog.open)dialog.showModal();
+ if(thread&&!dialog.open)showDesktopDialog(dialog);
  if(!thread&&dialog.open)dialog.close();
  bindConversation(root,state,render,loadInbox);
  if(!thread)return;
