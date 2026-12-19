@@ -300,7 +300,7 @@ final class MarketplacePublicationQueue
             $version=$this->db->one('SELECT version FROM records WHERE company_id=? AND kind=?',[$company,'integration_'.$provider]);
             if(!in_array($provider,self::PROVIDERS,true)||(int)($version['version']??-1)!==(int)$row['connection_version']||$this->connectionStatus($company,$provider)!==null)
                 throw new \DomainException('İlan gönderilirken mevcut bağlantı doğrulanamadı.');
-            $config=$this->configuration($company,$provider);
+            $config=$this->configuration($company,$provider,resolveSeller:true);
             $gate=MarketplaceProviderWrites::gate($this->db,$company,$provider,$provider==='pazarama'?10:0);
             $gateway=match($provider){
                 'n11'=>$this->n11Gateway??new N11ListingPublication(),
@@ -423,10 +423,13 @@ final class MarketplacePublicationQueue
         return $card['sku']===$payload['sku']&&($card['barcode']??'')===($payload['cardBarcode']??$payload['barcode']);
     }
 
-    private function configuration(int $company,string $provider):array
+    private function configuration(int $company,string $provider,bool $resolveSeller=false):array
     {
         if($this->connection)return ($this->connection)($company,$provider);
-        return (new IntegrationVault($this->db,dirname(__DIR__).'/storage/backup.key'))->get($company,$provider)??[];
+        $vault=new IntegrationVault($this->db,dirname(__DIR__).'/storage/backup.key');
+        if($resolveSeller&&in_array($provider,['n11','pttavm'],true))
+            return MarketplaceStockJob::configuration($this->db,$vault,$company,$provider)??[];
+        return $vault->get($company,$provider)??[];
     }
 
     private function record(array $row,string $state,string $receipt,int $due):void
