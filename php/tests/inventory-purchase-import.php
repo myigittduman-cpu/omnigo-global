@@ -33,7 +33,7 @@ function approve(array $row,array $card):array
     return ['approval'=>['row'=>$row['id'],'productKey'=>$card['key'],'fingerprint'=>$card['fingerprint'],'priceVersion'=>$card['priceVersion']]];
 }
 $draft=$service->preview(1,['filename'=>'Alış.xlsx','rows'=>[
-    ['sku'=>'a-1','barcode'=>'0000000000017','title'=>'Birinci ürün','amountCents'=>123456],
+    ['sku'=>'a-1','barcode'=>'0000000000017','title'=>'İkinci ürün','amountCents'=>123456],
     ['sku'=>'C-1','barcode'=>'0000000000024','amountCents'=>55900],
     ['title'=>'Üçüncü ürün','amountCents'=>78000],
     ['sku'=>'B-1','amountCents'=>null],
@@ -44,6 +44,9 @@ check(!$prices->forKeys(1,[$a,$b,$c]),'Preview never changes prices.');
 reject(fn()=>$service->read(2,$id,$admin),'Other store cannot open the import.');
 reject(fn()=>$service->read(1,$id,['id'=>3,'role'=>'client']),'Customer cannot open an administrative import.');
 reject(fn()=>$service->apply(1,$id,['automatic'=>true],$other),'Another administrator cannot apply the upload.');
+reject(fn()=>$service->refreshPreview(1,$id,$other),'Only the upload owner can refresh its saved preview.');
+check($service->refreshPreview(1,$id,$admin)['counts']===$draft['counts']&&!$prices->forKeys(1,[$a,$b,$c]),
+    'Refreshing the preview does not write purchase prices.');
 $result=$service->apply(1,$id,['automatic'=>true],$admin);
 check($result['counts']['applied']===1&&$result['counts']['review']===2,'Conflicting and title-only rows stay pending.');
 check($prices->forKeys(1,[$a,$b,$c])[$a]['purchasePriceCents']===123456&&!$prices->forKeys(2,[$a]),'Automatic price uses the correct product and tenant.');
@@ -90,4 +93,17 @@ $second=$service->apply(1,$file['id'],['automatic'=>true],$admin);
 check($second['counts']['applied']===101&&$second['counts']['ready']===0,'A resumed import processes only the next batch.');
 check((int)$db->one("SELECT COUNT(*) total FROM inventory_change_events WHERE json_extract(payload,'$.purchaseImportId')=?",[$file['id']])['total']===1,
     'A multi-batch upload generates one completion notification.');
+$now=time();
+$db->run('INSERT INTO inventory_catalog_verified_passes(company_id,provider,started_at,completed_at) VALUES(?,?,?,?)',
+    [1,'hepsiburada',$now-60,$now]);
+$db->run('UPDATE inventory_listings SET evidence=? WHERE company_id=? AND product_key=?',
+    [json_encode(['catalogBarcode'=>'0000000000048']),1,$b]);
+$catalogOnly=$service->preview(1,['rows'=>[['sku'=>'B-1','barcode'=>'0000000000048','amountCents'=>555]]],$admin);
+check($catalogOnly['rows'][0]['state']==='review'&&$catalogOnly['rows'][0]['suggestions'][0]['key']===$b,
+    'A catalogue barcode may suggest a product, but cannot replace the barcode on its stock card.');
+$db->run('UPDATE inventory_listings SET evidence=? WHERE company_id=? AND product_key=?',
+    [json_encode(['catalogBarcode'=>'0000000000017']),1,$b]);
+$collision=$service->preview(1,['rows'=>[['sku'=>'A-1','barcode'=>'0000000000017','amountCents'=>666]]],$admin);
+check($collision['rows'][0]['state']==='review'&&count($collision['rows'][0]['suggestions'])===2,
+    'A current catalogue barcode on a different card blocks automatic price changes.');
 echo "Purchase price import checks passed.\n";

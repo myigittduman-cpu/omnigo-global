@@ -37,7 +37,7 @@ final class InventoryPurchaseImport
             $rows[]=$row;
         }
         $id=bin2hex(random_bytes(16));
-        $report=$this->prepare($rows,$this->cards($company));
+        $report=$this->prepare($company,$rows,$this->cards($company));
         $filename=$this->value($input['filename']??'Excel',240);
         $this->db->run('INSERT INTO inventory_purchase_imports(company_id,import_id,actor_id,payload) VALUES(?,?,?,?)',
             [$company,$id,(int)$actor['id'],json_encode(['filename'=>$filename,'rows'=>$report,'revision'=>0],JSON_THROW_ON_ERROR)]);
@@ -48,6 +48,25 @@ final class InventoryPurchaseImport
     {
         $this->requireAdmin($actor);
         return $this->response($this->find($company,$id),$actor);
+    }
+
+    public function refreshPreview(int $company,mixed $id,array $actor):array
+    {
+        $this->requireAdmin($actor);
+        return TransactionRetry::run($this->db,function()use($company,$id,$actor){
+            $this->db->one('SELECT id FROM companies WHERE id=?'.$this->db->lock(),[$company]);
+            $record=$this->find($company,$id,true);
+            $this->requireOwner($record,$actor);
+            $report=json_decode($record['payload'],true,32,JSON_THROW_ON_ERROR);
+            $rows=$this->prepare($company,$report['rows'],$this->cards($company));
+            if($rows===$report['rows'])return $this->response($record,$actor);
+            $report['rows']=$rows;
+            ++$report['revision'];
+            $record['payload']=json_encode($report,JSON_THROW_ON_ERROR);
+            $this->db->run('UPDATE inventory_purchase_imports SET payload=? WHERE company_id=? AND import_id=?',
+                [$record['payload'],$company,$id]);
+            return $this->response($record,$actor);
+        });
     }
 
     public function search(int $company,mixed $id,mixed $query,array $actor):array
@@ -84,7 +103,7 @@ final class InventoryPurchaseImport
             $report=json_decode($record['payload'],true,32,JSON_THROW_ON_ERROR);
             $before=array_column($report['rows'],null,'id');
             $cards=$this->cards($company);
-            $rows=$this->prepare($report['rows'],$cards);
+            $rows=$this->prepare($company,$report['rows'],$cards);
             $selected=[];
             if($automatic){
                 foreach($rows as $i=>&$row){
@@ -146,15 +165,15 @@ final class InventoryPurchaseImport
         });
     }
 
-    private function prepare(array $rows,array $cards):array
+    private function prepare(int $company,array $rows,array $cards):array
     {
         $index=[];
         foreach($cards as $key=>$card){
             foreach(array_keys(self::FIELDS) as $field){
-                $value=InventoryLiveSkuIdentity::normalize($card[$field]);
-                if($value!=='')$index[$field][$value][]=$key;
+                $this->indexIdentity($index,$field,$card[$field],$key);
             }
         }
+        $this->indexCatalogueIdentities($company,$cards,$index);
         $targets=[];
         foreach($rows as $i=>&$row){
             if(($row['state']??'')==='applied'){
@@ -171,7 +190,7 @@ final class InventoryPurchaseImport
             }
             $hits=[];
             foreach(array_keys(self::FIELDS) as $field){
-                if($row[$field]!=='')$hits[$field]=$index[$field][InventoryLiveSkuIdentity::normalize($row[$field])]??[];
+                if($row[$field]!=='')$hits[$field]=array_keys($index[$field][$this->identityValue($field,$row[$field])]??[]);
             }
             $suggested=array_values(array_unique(array_merge([], ...array_values($hits))));
             $row['suggestions']=array_map(fn($key)=>$cards[$key],array_slice($suggested,0,8));
@@ -179,14 +198,17 @@ final class InventoryPurchaseImport
             $common=$identity?array_intersect(...array_values($identity)):[];
             $key=count($common)===1?reset($common):null;
             $unique=$key!==null&&max(array_map('count',$identity))===1;
-            if($unique&&(!isset($hits['title'])||in_array($key,$hits['title'],true))&&!$held){
+            $both=isset($identity['sku'],$identity['barcode']);
+            $cardValues=$unique&&$this->cardIdentityMatches($cards[$key],$row,$identity);
+            $titleSupports=count($identity)===1&&(!isset($hits['title'])||in_array($key,$hits['title'],true));
+            if($cardValues&&($both||$titleSupports)&&!$held){
                 $row['candidate']=$cards[$key];
                 $row['state']='ready';
-                $row['reason']='Stok kartı doğrulandı.';
+                $row['reason']=$both?'Ürün kodu ve barkod aynı stok kartında doğrulandı.':'Stok kartı doğrulandı.';
                 $targets[$key][]=$i;
             }else{
                 $row['state']='review';
-                $row['reason']=$held?$row['reason']:($suggested?'Ürün bilgileri tek bir stok kartını doğrulamadı.':'Eşleşen stok kartı bulunamadı.');
+                $row['reason']=$held?$row['reason']:$this->reviewReason($identity,$suggested,$both,$unique);
             }
         }
         unset($row);
@@ -197,6 +219,74 @@ final class InventoryPurchaseImport
             }
         }
         return $rows;
+    }
+
+    private function identityValue(string $field,string $value):string
+    {
+        if($field!=='barcode')return InventoryLiveSkuIdentity::normalize($value);
+        $barcode=InventoryBarcodeIdentity::barcode($value);
+        return $barcode===''?'':InventoryBarcodeIdentity::code($barcode);
+    }
+
+    private function indexIdentity(array &$index,string $field,string $value,string $key):void
+    {
+        $value=$this->identityValue($field,$value);
+        if($value!=='')$index[$field][$value][$key]=true;
+    }
+
+    private function cardIdentityMatches(array $card,array $row,array $identity):bool
+    {
+        foreach(array_keys($identity) as $field){
+            if($this->identityValue($field,$card[$field])!==$this->identityValue($field,$row[$field]))return false;
+        }
+        return true;
+    }
+
+    private function reviewReason(array $identity,array $suggested,bool $both,bool $unique):string
+    {
+        if(!$suggested)return 'Eşleşen stok kartı bulunamadı.';
+        foreach($identity as $hits)if(count($hits)>1)return 'Ürün kodu veya barkod birden fazla stok kartında bulunuyor.';
+        if($both){
+            if(!$identity['sku'])return 'Ürün kodu doğrulanamadı.';
+            if(!$identity['barcode'])return 'Barkod doğrulanamadı.';
+            return $unique?'Katalogdaki ürün kodu veya barkod stok kartındaki kayıtla farklı.':'Ürün kodu ve barkod farklı stok kartlarını gösteriyor.';
+        }
+        return 'Ürün kodu veya barkod tek bir stok kartını doğrulamadı.';
+    }
+
+    // Catalogue and linked identifiers can reveal collisions, but cannot replace the card's own identifiers.
+    private function indexCatalogueIdentities(int $company,array $cards,array &$index):void
+    {
+        if(!$cards)return;
+        $tradeKey=InventoryStockCard::productKeySql($this->db,'p',includeOrderMatches:false);
+        $fullKey=InventoryStockCard::productKeySql($this->db,'p');
+        foreach($this->db->all("SELECT p.product_key,p.sku,$tradeKey AS card_key,$fullKey AS full_key,c.payload
+            FROM inventory_products p LEFT JOIN inventory_removed_products r ON r.company_id=p.company_id AND r.product_key=p.product_key
+            LEFT JOIN ".InventoryProductContent::TABLE." c ON c.company_id=p.company_id AND c.product_key=p.product_key
+            WHERE p.company_id=? AND r.product_key IS NULL",[$company]) as $row){
+            $key=$row['card_key'];
+            if(!isset($cards[$key])||$row['full_key']!==$key)continue;
+            $this->indexIdentity($index,'sku',$row['sku'],$key);
+            $details=json_decode($row['payload']??'{}',true,32,JSON_THROW_ON_ERROR)['details']??[];
+            if(is_string($details['mpn']??null))$this->indexIdentity($index,'sku',$details['mpn'],$key);
+            if($row['product_key']===$key&&is_string($details['gtin']??null))$this->indexIdentity($index,'barcode',$details['gtin'],$key);
+        }
+        $listingKey=InventoryStockCard::productKeySql($this->db,'l',includeOrderMatches:false);
+        $listings=$this->db->all("SELECT l.sku,l.provider,l.remote_id,l.observed_at,l.evidence,$listingKey AS card_key
+            FROM inventory_listings l WHERE l.company_id=? AND l.remote_id NOT LIKE 'order-sku:%' AND l.provider<>'Shopify'",[$company]);
+        $cutoffs=InventoryMarketplaceFilter::cutoffs($this->db,$company,array_column($listings,'provider'));
+        $recent=time()-7200;
+        foreach($listings as $listing){
+            $key=$listing['card_key'];$provider=$listing['provider'];
+            if(!isset($cards[$key],$cutoffs[$provider])||strtotime($listing['observed_at'])<max($cutoffs[$provider],$recent))continue;
+            $evidence=json_decode($listing['evidence'],true,32,JSON_THROW_ON_ERROR);
+            if(!empty($evidence['catalogRemoved'])||!empty($evidence['deleted']))continue;
+            $this->indexIdentity($index,'sku',InventoryLiveSkuIdentity::listingSku($provider,$listing['remote_id'],$listing['sku']),$key);
+            foreach(['barcode','catalogBarcode','retainedBarcode','metadataBarcode'] as $field){
+                $barcode=$evidence[$field]??null;
+                if(is_string($barcode)&&InventoryCatalog::validGtin($barcode))$this->indexIdentity($index,'barcode',$barcode,$key);
+            }
+        }
     }
 
     private function hold(array &$row,string $reason):void
