@@ -41,8 +41,15 @@ test('Satış haritası iki rolde de yalnız Analiz ve Raporlar görünümünde 
   assert.match(layout,/overview-section-tabs/);
   assert.doesNotMatch(layout,/data-sales-map-root|data-overview-sales-map/);
   const analytics={...state,view:'analytics'};
-  assert.match(analysisShell(analytics),/data-sales-map-root hidden/);
-  analytics.reportFilters.viewMode='map';
-  assert.match(analysisShell(analytics),/data-sales-map-root >/);
+  const initial=analysisShell(analytics);
+  assert.match(initial,/analysis-view-controls[\s\S]*analysis-period[\s\S]*analysis-view-picker/);
+  assert.match(initial,/data-analysis-view="map" aria-pressed="true"/);
+  assert.match(initial,/data-sales-map-root\s*>/);
+  assert.match(initial,/class="report-result" aria-live="polite" hidden/);
+  analytics.reportFilters.viewMode='summary';
+  analytics.reportFilters.channel='n11';
+  const updated=analysisShell(analytics);
+  assert.match(updated,/data-analysis-view="summary" aria-pressed="true"/);
+  assert.match(updated,/data-sales-map-root hidden/);
  }
 });
