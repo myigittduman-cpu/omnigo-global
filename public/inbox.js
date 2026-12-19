@@ -78,9 +78,18 @@ export function inboxPage(state){
 </section>`;
 }
 
+
+function sizeInboxFilterColumns(list){
+ const panel=list.querySelector('.inbox-filter-panel');
+ if(!panel)return;
+ const providers=panel.querySelector('.inbox-provider-filters')?.childElementCount??0;
+ panel.style.setProperty('--inbox-column-count',String(Math.max(4,providers)));
+}
+
 export function bindInboxPage(root,state){
  const host=root.querySelector('[data-marketplace-questions]');if(!host)return;
  const list=host.querySelector('[data-inbox-list]');
+ sizeInboxFilterColumns(list);
  host.addEventListener('error',event=>{
   if(event.target.matches?.('.inbox-product-image img'))event.target.hidden=true;
  },true);
@@ -100,6 +109,7 @@ export function bindInboxPage(root,state){
    const replyId=active?.matches('textarea')&&list.contains(activeReply)?activeReply.dataset.inboxRowReply:null;
    const selection=replyId?[active.selectionStart,active.selectionEnd,active.selectionDirection]:null;
    host.inboxMarkup=next;list.innerHTML=next;
+   sizeInboxFilterColumns(list);
    restoreScroll();
    if(activeThread)host.querySelector('[data-inbox-thread="'+activeThread+'"]')?.focus({preventScroll:true});
    if(activeProvider!==undefined)host.querySelector('[data-inbox-provider-filter="'+activeProvider+'"]')?.focus({preventScroll:true});
