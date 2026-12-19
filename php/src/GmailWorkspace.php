@@ -5,6 +5,7 @@ namespace Omnigo;
 final class GmailWorkspace
 {
     private const SCOPE='https://www.googleapis.com/auth/gmail.modify';
+    private const PERMANENT_DELETE_SCOPE='https://mail.google.com/';
     private const BASE='https://gmail.googleapis.com/gmail/v1/users/me/';
     private const TOKEN='https://oauth2.googleapis.com/token';
 
@@ -15,7 +16,7 @@ final class GmailWorkspace
         $settings=$this->settings($company,$owner);
         $account=$settings?$this->account($company,$owner,$settings):null;
         return ['available'=>$settings!==null,'email'=>$account['email']??null,
-            'configuredEmail'=>$settings['email']??null];
+            'configuredEmail'=>$settings['email']??null,'canEmptyTrash'=>($account['canEmptyTrash']??false)===true];
     }
 
     public function assignment(int $company,int $owner):array
@@ -64,7 +65,7 @@ final class GmailWorkspace
         return $this->assignment($company,$owner);
     }
 
-    public function authorize(int $company,int $owner,array $actor):string
+    public function authorize(int $company,int $owner,array $actor,bool $emptyTrash=false):string
     {
         $settings=$this->settings($company,$owner);
         if(!$settings)Http::fail(503,'Bu posta kutusu için Google bağlantı ayarları tanımlı değil.');
@@ -73,7 +74,7 @@ final class GmailWorkspace
         $key=$this->stateKey($state);
         $now=time();
         $request=['company'=>$company,'owner'=>$owner,'actor'=>(int)$actor['id'],'role'=>$actor['role'],
-            'session'=>$actor['token'],'binding'=>$settings['binding'],'issued'=>$now,'verifier'=>$verifier];
+            'session'=>$actor['token'],'binding'=>$settings['binding'],'issued'=>$now,'verifier'=>$verifier,'emptyTrash'=>$emptyTrash];
         $this->db->run("DELETE FROM application_preferences WHERE preference_key LIKE 'gmail:oauth:%' AND updated<?",[($now-600)*1000]);
         $this->db->transaction(function()use($key,$company,$owner,$request){
             $this->write($key,$this->cipher->seal(0,$key,$request));
@@ -81,7 +82,7 @@ final class GmailWorkspace
         });
         return 'https://accounts.google.com/o/oauth2/v2/auth?'.http_build_query([
             'client_id'=>$settings['client_id'],'redirect_uri'=>$this->callbackUrl(),'response_type'=>'code',
-            'scope'=>self::SCOPE,'state'=>$state,'code_challenge'=>self::encode(hash('sha256',$verifier,true)),
+            'scope'=>$emptyTrash?self::PERMANENT_DELETE_SCOPE:self::SCOPE,'state'=>$state,'code_challenge'=>self::encode(hash('sha256',$verifier,true)),
             'code_challenge_method'=>'S256','access_type'=>'offline','prompt'=>'consent select_account',
             'login_hint'=>$settings['email'],
         ],'','&',PHP_QUERY_RFC3986);
@@ -111,7 +112,11 @@ final class GmailWorkspace
         if(!$settings||!hash_equals($settings['binding'],$request['binding']))Http::fail(409,'Posta kutusu ayarları değişti.');
         $tokens=$this->token($settings,['grant_type'=>'authorization_code','code'=>$code,'code_verifier'=>$request['verifier'],'redirect_uri'=>$this->callbackUrl()]);
         $refresh=$tokens['refresh_token']??null;
-        if(!is_string($refresh)||$refresh===''||!in_array(self::SCOPE,explode(' ',(string)($tokens['scope']??'')),true))
+        $scopes=explode(' ',(string)($tokens['scope']??''));
+        $canEmptyTrash=in_array(self::PERMANENT_DELETE_SCOPE,$scopes,true);
+        if(!empty($request['emptyTrash'])&&!$canEmptyTrash)
+            Http::fail(403,'Google kalıcı silme yetkisini vermedi.');
+        if(!is_string($refresh)||$refresh===''||(!$canEmptyTrash&&!in_array(self::SCOPE,$scopes,true)))
             Http::fail(409,'Google gelen kutusu ve gönderim yetkisini vermedi.');
         $profile=$this->google('GET',self::BASE.'profile',$this->access($tokens));
         $email=$profile['emailAddress']??null;
@@ -119,20 +124,24 @@ final class GmailWorkspace
         if(strcasecmp($email,$settings['email'])!==0)Http::fail(403,'Google’da tanımlı e-posta hesabını seçin.');
         $link=$this->key($company,$owner);
         $pending=$this->pendingKey($company,$owner);
-        $this->db->transaction(function()use($pending,$key,$link,$company,$email,$refresh,$settings){
+        $this->db->transaction(function()use($pending,$key,$link,$company,$email,$refresh,$settings,$canEmptyTrash){
             $row=$this->db->one('SELECT preference_value FROM application_preferences WHERE preference_key=?'.$this->db->lock(),[$pending]);
             if(($row['preference_value']??null)!==$key)Http::fail(409,'Son başlattığınız Google bağlantısını kullanın.');
-            $this->write($link,$this->cipher->seal($company,$link,['email'=>$email,'refresh'=>$refresh,'binding'=>$settings['binding']]));
+            $this->write($link,$this->cipher->seal($company,$link,['email'=>$email,'refresh'=>$refresh,'binding'=>$settings['binding'],'canEmptyTrash'=>$canEmptyTrash]));
             $this->db->run('DELETE FROM application_preferences WHERE preference_key=?',[$pending]);
         });
     }
 
-    public function gmail(int $company,int $owner):\Closure
+    public function gmail(int $company,int $owner,bool $emptyTrash=false):\Closure
     {
         $settings=$this->settings($company,$owner);
         $account=$settings?$this->account($company,$owner,$settings):null;
         if(!$account)Http::fail(409,'Önce Gmail hesabınızı bağlayın.');
-        $token=$this->access($this->token($settings,['grant_type'=>'refresh_token','refresh_token'=>$account['refresh']]));
+        if($emptyTrash&&($account['canEmptyTrash']??false)!==true)Http::fail(403,'Çöp kutusunu boşaltmak için Google’da kalıcı silme izni verin.');
+        $tokens=$this->token($settings,['grant_type'=>'refresh_token','refresh_token'=>$account['refresh']]);
+        if($emptyTrash&&isset($tokens['scope'])&&!in_array(self::PERMANENT_DELETE_SCOPE,explode(' ',(string)$tokens['scope']),true))
+            Http::fail(403,'Çöp kutusunu boşaltmak için Google’daki kalıcı silme iznini yenileyin.');
+        $token=$this->access($tokens);
         return fn(string $method,string $path,?array $data=null):array=>$this->google($method,self::BASE.$path,$token,$data);
     }
 
@@ -211,6 +220,7 @@ final class GmailWorkspace
         if(($result['status']??0)===400&&$url===self::TOKEN)Http::fail(409,'Google bağlantısını yeniden yetkilendirin.');
         if(($result['status']??0)===429)Http::fail(429,'Google geçici olarak işlem sınırına ulaştı.');
         if(($result['status']??0)<200||$result['status']>=300)Http::fail(502,'Gmail isteği tamamlanamadı.');
+        if($url===self::BASE.'messages/batchDelete'&&$result['body']==='')return [];
         try{$data=json_decode($result['body'],true,40,JSON_THROW_ON_ERROR);}
         catch(\JsonException){Http::fail(502,'Gmail yanıtı okunamadı.');}
         if(!is_array($data))Http::fail(502,'Gmail yanıtı doğrulanamadı.');

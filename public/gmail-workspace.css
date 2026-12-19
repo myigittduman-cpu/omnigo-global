@@ -39,16 +39,24 @@
 .gmail-note:empty{display:none}
 .gmail-note[data-error]{color:var(--danger,#ffb2bc)}
 .gmail-message-area{min-inline-size:0}
-.gmail-pane-title{font-size:14px;font-weight:600;padding:12px 14px;border-block-end:1px solid var(--control-border,#c5ad7360)}
+.gmail-list-heading{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:6px 14px;padding:9px 14px;border-block-end:1px solid var(--control-border,#c5ad7360)}
+.gmail-pane-title{font-size:14px;font-weight:600;margin:0}
+.gmail-select-page,.gmail-row-select{display:inline-flex;align-items:center;gap:8px;cursor:pointer}
+.gmail-select-page{font-size:12px;color:var(--control-text,#eff2f7)}
+.gmail-row-select{padding-inline:12px 0}
+.gmail-row-select input,.gmail-select-page input{inline-size:16px;block-size:16px;min-block-size:0;margin:0;accent-color:var(--gold,#dcc398)}
+.gmail-list-heading [data-mail-selection-count]{font-size:12px;color:var(--muted,#afbccc)}
+.gmail-list-heading [data-mail-selection-count]:empty{display:none}
 .gmail-list{list-style:none;padding:0;margin:0;display:grid}
+.gmail-list li{display:flex;min-inline-size:0;border-block-end:1px solid var(--control-border,#c5ad7338)}
 .gmail-list li button{
  display:grid;grid-template-columns:minmax(110px,1fr) minmax(0,3fr) max-content;align-items:center;
  width:100%;min-inline-size:0;min-block-size:48px;gap:12px;
- padding:9px 14px;text-align:start;border:0;border-block-end:1px solid var(--control-border,#c5ad7338);
+ padding:9px 14px;text-align:start;border:0;
  background:transparent;color:var(--control-text,#eff2f7);
 }
-.gmail-list li button[data-unread]{box-shadow:inset 3px 0 var(--gold,#dcc398)}
-.gmail-list li button[data-unread] :is(.gmail-row-sender,strong){font-weight:700}
+.gmail-list li[data-unread]{box-shadow:inset 3px 0 var(--gold,#dcc398)}
+.gmail-list li[data-unread] :is(.gmail-row-sender,strong){font-weight:700}
 .gmail-list li button:hover,.gmail-list li button:focus-visible{background:var(--control-hover,#2a3444)}
 .gmail-row-sender,.gmail-row-summary,.gmail-row-summary small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .gmail-row-summary{display:flex;align-items:baseline;gap:8px}

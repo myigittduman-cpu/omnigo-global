@@ -18,10 +18,12 @@ $db->run('INSERT INTO sessions VALUES(?,?,?,?),(?,?,?,?)',['fixture-session',1,'
 $security=new Security($db,[]);
 $saved=[];
 $profile='account@example.test';
-$mock=static function(string $method,string $url,array $headers,?string $body)use(&$saved,&$profile):array{
+$scope='https://www.googleapis.com/auth/gmail.modify';
+$mock=static function(string $method,string $url,array $headers,?string $body)use(&$saved,&$profile,&$scope):array{
     $saved[]=['method'=>$method,'url'=>$url];
+    if(str_ends_with($url,'/messages/batchDelete'))return ['status'=>204,'body'=>''];
     $data=match(true){
-        str_ends_with($url,'/token')=>['access_token'=>'fixture-access','scope'=>'https://www.googleapis.com/auth/gmail.modify','refresh_token'=>'fixture-refresh'],
+        str_ends_with($url,'/token')=>['access_token'=>'fixture-access','scope'=>$scope,'refresh_token'=>'fixture-refresh'],
         str_ends_with($url,'/profile')=>['emailAddress'=>$profile],
         default=>['threads'=>[]]
     };
@@ -47,10 +49,27 @@ $current=$gmail->gmail(0,0);
 check($current('GET','threads')['threads']===[],'Authenticated read uses Gmail API');
 $tokenRow=$db->one("SELECT preference_value FROM application_preferences WHERE preference_key='gmail:account:0:0'");
 check(!str_contains($tokenRow['preference_value'],'fixture-refresh'),'Refresh token is encrypted at rest');
+check(!$gmail->status(0,0)['canEmptyTrash'],'Ordinary connection has no permanent deletion scope');
+$before=count($saved);
+rejected(fn()=>$gmail->gmail(0,0,true),403);
+check(count($saved)===$before,'Permission is checked before asking Google for a token');
+parse_str(parse_url($gmail->authorize(0,0,$admin,true),PHP_URL_QUERY),$extended);
+check($extended['scope']==='https://mail.google.com/','Permanent deletion asks for its dedicated Google consent');
+rejected(fn()=>$gmail->accept($extended['state'],'no-extra-consent',$security),403);
+check($gmail->status(0,0)['email']==='account@example.test'&&!$gmail->status(0,0)['canEmptyTrash'],'Declining extra access retains the mailbox');
+$scope='https://mail.google.com/';
+parse_str(parse_url($gmail->authorize(0,0,$admin,true),PHP_URL_QUERY),$extended);
+$gmail->accept($extended['state'],'full-consent',$security);
+check($gmail->status(0,0)['canEmptyTrash']&&!$gmail->status(1,3)['canEmptyTrash'],'Permanent deletion stays on the consenting mailbox');
+check($gmail->gmail(0,0,true)('POST','messages/batchDelete',['ids'=>['fixture-trash']])===[],'Gmail batch deletion accepts HTTP 204');
+$scope='https://www.googleapis.com/auth/gmail.modify';
+rejected(fn()=>$gmail->gmail(0,0,true),403);
 
 $routes=new GmailWorkspaceRoutes($db,$security,['origin'=>'https://yonetim.omnigoglobal.com']);
 $_GET=['mailbox'=>'shared'];
 rejected(fn()=>$routes->handle('/api/gmail/status','GET',$client),403);
+rejected(fn()=>$routes->handle('/api/gmail/empty-trash','POST',$client),403);
+rejected(fn()=>$routes->handle('/api/gmail/trash-selected','POST',$client),403);
 rejected(fn()=>$routes->handle('/api/gmail/assignments/3','PUT',$client),403);
 $_GET=[];
 rejected(fn()=>$gmail->assign(1,3,['email'=>'account@example.test']),400);
@@ -87,4 +106,24 @@ check($mail->send(['replyToMessage'=>'message123','body'=>'Merhaba efendim'],'ac
 $decoded=base64_decode(strtr($sent['raw'],'-_','+/'),true);
 check(str_contains($decoded,"In-Reply-To: <original@example.test>\r\n")&&str_contains($decoded,"To: sender@example.test\r\n"),'Reply uses provider headers');
 rejected(fn()=>$mail->send(['to'=>"sample@example.test\r\nBcc: other@example.test",'body'=>'Fixture'],'account@example.test'),400);
+
+$calls=[];
+$trashPage=['messages'=>[['id'=>'trash-a','threadId'=>'mixed'],['id'=>'trash-b','threadId'=>'mixed']],'nextPageToken'=>'second-page'];
+$mail=new GmailMessages(static function(string $method,string $path,?array $data=null)use(&$calls,&$trashPage):array{
+    $calls[]=[$method,$path,$data];
+    if(str_starts_with($path,'messages?'))return $trashPage;
+    if($path==='threads/thread-b/trash')throw new HttpError('Fixture limit',429);
+    return [];
+});
+rejected(fn()=>$mail->trashSelected(['thread-a','bad/path']),400);
+check($calls===[],'All selected IDs are validated before moving any conversation');
+check($mail->trashSelected(['thread-a','thread-a','thread-b','thread-c'])===['trashed'=>['thread-a'],'remaining'=>['thread-b','thread-c'],'limited'=>true],
+    'Partial trash action preserves remaining selections and respects Google rate limits');
+$result=$mail->emptyTrash();
+check($result['processed']===2&&$result['hasMore']&&$calls[2]===['GET','messages?labelIds=TRASH&includeSpamTrash=true&maxResults=500',null]&&
+    $calls[3]===['POST','messages/batchDelete',['ids'=>['trash-a','trash-b']]],'Trash is emptied by message, never by whole thread');
+rejected(fn()=>$mail->emptyTrash($result['batch']),409);
+check(count($calls)===5,'A repeated result is not sent to deletion again');
+$trashPage=[];
+check($mail->emptyTrash()['processed']===0&&count($calls)===6,'An empty folder makes no delete request');
 echo "Gmail testleri geçti.\n";

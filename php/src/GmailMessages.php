@@ -87,6 +87,41 @@ final class GmailMessages
         return ['updated'=>true];
     }
 
+    public function trashSelected(mixed $ids):array
+    {
+        if(!is_array($ids)||!array_is_list($ids)||!$ids||count($ids)>10)Http::fail(400,'Bir sayfadan en fazla 10 konuşma seçin.');
+        $ids=array_values(array_unique(array_map(self::id(...),$ids)));
+        $trashed=[];$deadline=microtime(true)+14;$limited=false;
+        foreach($ids as $id){
+            if(microtime(true)>=$deadline)break;
+            try{
+                $this->update($id,'trash');
+                $trashed[]=$id;
+            }catch(HttpError $error){
+                if($error->getCode()===429){$limited=true;break;}
+            }
+        }
+        return ['trashed'=>$trashed,'remaining'=>array_values(array_diff($ids,$trashed)),'limited'=>$limited];
+    }
+
+    public function emptyTrash(string $previousBatch=''):array
+    {
+        // Read message IDs directly. A conversation can contain messages outside Trash.
+        $data=($this->api)('GET','messages?labelIds=TRASH&includeSpamTrash=true&maxResults=500');
+        $messages=$data['messages']??[];
+        if(!is_array($messages)||!array_is_list($messages)||count($messages)>500||(!$messages&&!empty($data['nextPageToken'])))
+            Http::fail(502,'Çöp kutusundaki iletiler doğrulanamadı.');
+        if(!$messages)return ['processed'=>0,'hasMore'=>false,'batch'=>''];
+        $ids=[];
+        foreach($messages as $message)$ids[self::id($message['id']??null)]=true;
+        $ids=array_map('strval',array_keys($ids));
+        sort($ids,SORT_STRING);
+        $batch=hash('sha256',implode(',', $ids));
+        if($batch===$previousBatch)Http::fail(409,'Google çöp kutusunu güncelliyor. Kalan iletileri biraz sonra yeniden kontrol edin.');
+        ($this->api)('POST','messages/batchDelete',['ids'=>$ids]);
+        return ['processed'=>count($ids),'hasMore'=>!empty($data['nextPageToken']),'batch'=>$batch];
+    }
+
     private static function id(mixed $value):string
     {
         if(!is_string($value)||!preg_match('/^[a-zA-Z0-9_-]{1,80}$/D',$value))Http::fail(400,'İleti kimliği geçersiz.');

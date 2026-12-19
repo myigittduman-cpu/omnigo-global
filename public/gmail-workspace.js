@@ -15,6 +15,12 @@ const shortDate=value=>{
 const envelope='<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/></svg>';
 export const gmailButton='<button type="button" class="workspace-gmail-button" data-open-gmail aria-label="E-posta" title="E-posta">'+envelope+'</button>';
 
+function googleAuthorizationUrl(value){
+ const url=new URL(value);
+ if(url.origin!=='https://accounts.google.com'||url.pathname!=='/o/oauth2/v2/auth')throw new Error('Google bağlantı adresi doğrulanamadı.');
+ return url.href;
+}
+
 export const gmailVisible=state=>!state.demo&&!globalThis.document?.getElementById('storeReviewNotice')&&!state.user?.websiteOnly&&['admin','client'].includes(state.user?.role);
 
 export async function openGmail(state){
@@ -34,6 +40,8 @@ export async function openGmail(state){
  const switcher=()=>admin&&personalAvailable?'<nav class="gmail-mailbox-tabs" aria-label="Posta kutuları">'+[['shared','Omnigo ortak posta kutusu'],['personal','Kişisel posta kutusu']].map(([id,label])=>'<button type="button" class="btn" data-mailbox="'+id+'" aria-pressed="'+(mailbox===id)+'">'+label+'</button>').join('')+'</nav>':'';
  let shellKey='',listKey='';
  const translatedMessages=new Map(),sourceLanguages=new Map();
+ const selectedThreads=new Set();
+ let canEmptyTrash=false,trashConsentUrl='';
  let account=null,folder='inbox',search='',pages=[''],pageIndex=0,nextPage='',selected=null,replyId=null,busy=false,authUrl='';
  const formDirty=()=>[...root.querySelectorAll('[data-gmail-compose] :is(input,textarea)')].some(input=>input.value!==input.defaultValue);
  const allowLeave=()=>!formDirty()||confirmAction('Yazdığınız e-postadan çıkılsın mı?',{approveLabel:'Vazgeç'});
@@ -79,11 +87,22 @@ export async function openGmail(state){
   for(const button of root.querySelectorAll('[data-folder]'))button.setAttribute('aria-pressed',String(button.dataset.folder===folder));
  };
  const area=()=>root.querySelector('[data-messages]');
+ const syncSelection=()=>{
+  const target=area(),selectAll=target.querySelector('[data-select-mail-page]');
+  if(!selectAll)return;
+  const rows=[...target.querySelectorAll('[data-select-mail]')];
+  for(const input of rows)input.checked=selectedThreads.has(input.value);
+  selectAll.checked=rows.length>0&&rows.every(input=>input.checked);
+  selectAll.indeterminate=!selectAll.checked&&rows.some(input=>input.checked);
+  target.querySelector('[data-mail=trash-selected]').disabled=!selectedThreads.size;
+  target.querySelector('[data-mail-selection-count]').textContent=selectedThreads.size?selectedThreads.size+' konuşma seçildi':'';
+ };
  const loadList=async()=>{
   selected=null;
   chrome();
   const target=area(),key=JSON.stringify([folder,search,pageIndex]);
   const keep=target.dataset.gmailPane==='list'&&key===listKey;
+  if(!keep)selectedThreads.clear();
   target.dataset.gmailPane='list';
   if(!keep)target.innerHTML=loadingState('Postalar yükleniyor…');
   target.setAttribute('aria-busy','true');
@@ -94,12 +113,20 @@ export async function openGmail(state){
   listKey=key;
   nextPage=data.nextPage||'';
   const title=search?'Arama sonuçları':folders.find(([id])=>id===folder)[1];
-  target.innerHTML='<h3 class="gmail-pane-title">'+title+'</h3>'+
+  const inTrash=folder==='trash';
+  const visibleIds=new Set(data.items.map(item=>item.id));
+  for(const id of selectedThreads)if(!visibleIds.has(id))selectedThreads.delete(id);
+  const listTools=inTrash?'<button type="button" class="btn" data-mail="empty-trash">Çöp kutusunu boşalt</button>'+
+   (trashConsentUrl?'<a class="btn" href="'+esc(trashConsentUrl)+'" target="_blank" rel="noopener noreferrer">Google’da yetkilendir</a>':''):
+   data.items.length?'<label class="gmail-select-page"><input type="checkbox" data-select-mail-page>Bu sayfayı seç</label>'+
+   '<button type="button" class="btn" data-mail="trash-selected" disabled>Çöpe taşı</button><span data-mail-selection-count role="status"></span>':'';
+  target.innerHTML='<div class="gmail-list-heading"><h3 class="gmail-pane-title">'+title+'</h3>'+ (listTools?'<div class="gmail-actions">'+listTools+'</div>':'')+'</div>'+
    (data.items.length?'<ul class="gmail-list">'+data.items.map(item=>{
     const sender=item.from||'Gönderen belirtilmedi';
     const subject=item.subject||'(Konu yok)';
     const labels=item.labels||[];
-    return '<li><button type="button" data-thread="'+esc(item.id)+'" '+(labels.includes('UNREAD')?'data-unread':'')+'>'+
+    return '<li '+(labels.includes('UNREAD')?'data-unread':'')+'>'+(!inTrash?'<label class="gmail-row-select"><input type="checkbox" data-select-mail value="'+esc(item.id)+'" aria-label="'+esc(subject+' konuşmasını seç')+'"></label>':'')+
+     '<button type="button" data-thread="'+esc(item.id)+'">'+
      '<span class="gmail-row-sender" title="'+esc(sender)+'">'+esc(sender)+'</span>'+
      '<span class="gmail-row-summary"><strong>'+esc(subject)+'</strong>'+
      (item.snippet?'<small>'+esc(item.snippet)+'</small>':'')+'</span>'+
@@ -107,14 +134,72 @@ export async function openGmail(state){
    }).join('')+'</ul>':'<p class="gmail-empty">Bu klasörde e-posta bulunamadı.</p>')+
    '<nav class="gmail-pages" aria-label="Posta sayfaları"><button type="button" class="btn" data-mail="previous" '+(pageIndex===0?'disabled':'')+'>Önceki</button>'+
    '<button type="button" class="btn" data-mail="next" '+(!nextPage?'disabled':'')+'>Sonraki</button></nav>';
+  syncSelection();
  };
  const loadStatus=async()=>{
   const status=await call('status');
   if(!active())return;
   account=status.email;
+  canEmptyTrash=status.canEmptyTrash===true;
+  if(canEmptyTrash)trashConsentUrl='';
   personalAvailable=Boolean(status.personalAvailable);
   if(account){authUrl='';await loadList();}
   else setup(status);
+ };
+ const emptyTrash=async()=>{
+  if(!canEmptyTrash&&trashConsentUrl){
+   const status=await call('status');
+   if(!active())return;
+   canEmptyTrash=status.canEmptyTrash===true;
+  }
+  if(!canEmptyTrash){
+   if(!await confirmAction('Google, çöp kutusunu boşaltmak için kalıcı silme izni istiyor.',{approveLabel:'Yetkilendirmeyi hazırla'})||!active())return;
+   const result=await call('authorize','POST',{},{purpose:'empty-trash'});
+   if(!active())return;
+   trashConsentUrl=googleAuthorizationUrl(result.url);
+   await loadList();
+   message('Google’da yetkilendirdikten sonra Çöp kutusunu boşalt düğmesine yeniden basın.');
+   if(window.__OMNIGO_DESKTOP__){
+    try{await window.__OMNIGO_OPEN_WORKSPACE_LOGIN__(trashConsentUrl);}catch{}
+   }
+   return;
+  }
+  trashConsentUrl='';
+  if(!await confirmAction('Gmail çöp kutusundaki tüm e-postalar kalıcı olarak silinecek. Bu işlem geri alınamaz.',
+   {heading:'Çöp kutusunu boşalt',approveLabel:'Kalıcı olarak sil',scope:mailbox==='shared'?'Omnigo Global':account})||!active())return;
+  let total=0,previousBatch='';
+  try{
+   let result;
+   do{
+    result=await call('empty-trash','POST',{confirmed:true,previousBatch});
+    total+=result.processed;
+    previousBatch=result.batch;
+    if(active())message('Çöp kutusu boşaltılıyor · '+total+' e-posta');
+   }while(result.hasMore&&active());
+  }catch(error){
+   if(error.status===403)canEmptyTrash=false;
+   if(!active())return;
+   if(total){pageIndex=0;pages=[''];await loadList();}
+   message((total?total+' e-posta silindi. ':'')+error.message,true);
+   return;
+  }
+  if(!active())return;
+  pageIndex=0;pages=[''];
+  await loadList();
+  message(total?'Çöp kutusu boşaltıldı. '+total+' e-posta silindi.':'Çöp kutusu zaten boş.');
+ };
+ const trashSelected=async()=>{
+  const ids=[...selectedThreads];
+  if(!ids.length||!await confirmAction(ids.length+' konuşma Gmail çöp kutusuna taşınsın mı?',{approveLabel:'Çöpe taşı'})||!active())return;
+  const result=await call('trash-selected','POST',{ids});
+  if(!active())return;
+  selectedThreads.clear();
+  for(const id of result.remaining)selectedThreads.add(id);
+  if(!result.remaining.length&&ids.length===area().querySelectorAll('[data-select-mail]').length){pageIndex=0;pages=[''];}
+  await loadList();
+  const done=result.trashed.length?result.trashed.length+' konuşma çöp kutusuna taşındı.':'';
+  const remaining=result.remaining.length?' '+result.remaining.length+' konuşma taşınamadı.': '';
+  message((done+remaining+(result.limited?' Google işlem sınırına ulaştı.':'')).trim(),result.remaining.length>0);
  };
  const compose=reply=>{
   replyId=reply?.messageId??null;
@@ -196,6 +281,18 @@ export async function openGmail(state){
   }}
   finally{busy=false;}
  }
+ root.addEventListener('change',event=>{
+  const input=event.target;
+  if(!input.matches('[data-select-mail],[data-select-mail-page]'))return;
+  if(!busy){
+   if(input.hasAttribute('data-select-mail-page')){
+    selectedThreads.clear();
+    if(input.checked)for(const row of area().querySelectorAll('[data-select-mail]'))selectedThreads.add(row.value);
+   }else if(input.checked)selectedThreads.add(input.value);
+   else selectedThreads.delete(input.value);
+  }
+  syncSelection();
+ },{signal:controller.signal});
  root.addEventListener('click',event=>{
   const button=event.target.closest('button');
   if(!button||button.disabled)return;
@@ -205,19 +302,19 @@ export async function openGmail(state){
   void run(async()=>{
    if(!await allowLeave()||!active())return;
    if(button.dataset.mailbox&&button.dataset.mailbox!==mailbox){
-    mailbox=button.dataset.mailbox;folder='inbox';search='';pages=[''];pageIndex=0;selected=null;authUrl='';translatedMessages.clear();sourceLanguages.clear();await loadStatus();return;
+    mailbox=button.dataset.mailbox;folder='inbox';search='';pages=[''];pageIndex=0;selected=null;authUrl='';trashConsentUrl='';selectedThreads.clear();translatedMessages.clear();sourceLanguages.clear();await loadStatus();return;
    }
    if(button.dataset.folder){folder=button.dataset.folder;search='';pages=[''];pageIndex=0;await loadList();return;}
    if(button.dataset.thread){await thread(button.dataset.thread);return;}
    if(action==='status'){await loadStatus();return;}
+   if(action==='trash-selected'){await trashSelected();return;}
+   if(action==='empty-trash'){await emptyTrash();return;}
    if(action==='authorize'){
-    authUrl=(await call('authorize','POST',{})).url;
-    const url=new URL(authUrl);
-    if(url.origin!=='https://accounts.google.com'||url.pathname!=='/o/oauth2/v2/auth')throw new Error('Google bağlantı adresi doğrulanamadı.');
+    authUrl=googleAuthorizationUrl((await call('authorize','POST',{})).url);
     setup(setupStatus);
     message('Google onayından sonra bağlantıyı kontrol edin.');
     if(window.__OMNIGO_DESKTOP__){
-     try{await window.__OMNIGO_OPEN_WORKSPACE_LOGIN__(url.href);}catch{}
+     try{await window.__OMNIGO_OPEN_WORKSPACE_LOGIN__(authUrl);}catch{}
     }
     return;
    }

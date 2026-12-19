@@ -64,19 +64,29 @@ final class GmailWorkspaceRoutes
             Http::json($result);
         }
         if($path==='/api/gmail/authorize'&&$method==='POST'){
+            $emptyTrash=($_GET['purpose']??null)==='empty-trash';
             $this->security->consumeAttempt(hash('sha256','gmail-authorization:'.$actor));
-            Http::json(['url'=>$connector->authorize($company,$owner,$user)]);
+            Http::json(['url'=>$connector->authorize($company,$owner,$user,$emptyTrash)]);
         }
         if($path==='/api/gmail/disconnect'&&$method==='POST'){
             if($selection==='shared')Http::fail(403,'Ortak posta kutusunu Google hesap ayarlarından yönetebilirsiniz.');
             $connector->disconnect($company,$owner);Http::json(['disconnected'=>true]);
         }
-        $options=['/api/gmail/list'=>'GET','/api/gmail/thread'=>'GET','/api/gmail/send'=>'POST','/api/gmail/update'=>'POST'];
+        $options=['/api/gmail/list'=>'GET','/api/gmail/thread'=>'GET','/api/gmail/send'=>'POST','/api/gmail/update'=>'POST',
+            '/api/gmail/trash-selected'=>'POST','/api/gmail/empty-trash'=>'POST'];
         if(($options[$path]??null)!==$method)Http::fail(404,'Gmail işlemi bulunamadı.');
+        if($path==='/api/gmail/empty-trash'){
+            $body=Http::body(1024,true);
+            if(($body['confirmed']??null)!==true)Http::fail(400,'Çöp kutusunu boşaltma işlemini onaylayın.');
+            $previous=self::field($body,'previousBatch');
+            if($previous!==''&&!preg_match('/^[a-f0-9]{64}$/D',$previous))Http::fail(400,'Silme işleminin durumu geçersiz.');
+            Http::json((new GmailMessages($connector->gmail($company,$owner,true)))->emptyTrash($previous));
+        }
         $mail=new GmailMessages($connector->gmail($company,$owner));
         if($path==='/api/gmail/list')Http::json($mail->list(self::field($_GET,'folder','inbox'),self::field($_GET,'q'),self::field($_GET,'page')));
         if($path==='/api/gmail/thread')Http::json($mail->thread(self::field($_GET,'id')));
         $body=Http::body(131072,true);
+        if($path==='/api/gmail/trash-selected')Http::json($mail->trashSelected($body['ids']??null));
         if($path==='/api/gmail/send'){
             $email=$connector->status($company,$owner)['email'];
             if(!is_string($email))Http::fail(409,'Gmail hesabı bağlantısını yenileyin.');
