@@ -21,9 +21,10 @@ test('Onay yalnız kaydedilmiş kullanıcı değişikliğine verilir; okuma ve y
  assert.equal(saveFeedbackFor('/inventory/commands?requestId=abc','GET',{state:'failed'}),null);
 });
 test('Satış ayrıntısı tanımlı olmayan pazaryerini de gösterir; satış adetlerini veya sırasını taşımaz',()=>{
- const html=inventorySalesDetails({title:'A',markets:[{provider:'n11',gross:4,net:4}],marketplaceAvailability:[{provider:'idefix',status:'not_found',label:'Ürün bulunamadı',detail:'<kaynak>'},{provider:'n11',status:'closed',label:'Satışa kapalı',detail:'Tanımlı'}]});
+ const html=inventorySalesDetails({title:'A',markets:[{provider:'n11',gross:4,net:4}],marketplaceAvailability:[{provider:'idefix',status:'not_found',label:'Pazaryerinde tanımlı değil',detail:'<kaynak>'},{provider:'n11',status:'closed',label:'Satışa kapalı',detail:'Tanımlı'}]});
  assert.match(html,/idefix<\/th><td>—/);
- assert.match(html,/title="&lt;kaynak&gt;">Ürün bulunamadı/);
+ assert.match(html,/title="&lt;kaynak&gt;">Pazaryerinde tanımlı değil/);
+ assert.match(html,/inventory-sale-legend">Pazaryerinde tanımlı değil/);
  assert.match(html,/n11<\/th><td>4<\/td><td>—<\/td><td>—<\/td><td>4/);
  assert.match(html,/Satışa kapalı/);
 });

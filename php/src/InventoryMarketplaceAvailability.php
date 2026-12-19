@@ -118,9 +118,9 @@ final class InventoryMarketplaceAvailability
    elseif($current)$detail='Ürün tanımlı; kaynak satışa açık/kapalı bilgisini doğrulamıyor.';
   }elseif($fresh&&!$sources&&($candidate||($catalog['complete']??!$verifiedCoverage))){
    $status=$candidate?'unmatched':'not_found';
-   $detail=$candidate?'Stok kodu veya barkoduyla eşleşebilecek bir katalog kaydı var; ürün eşleşmesi kontrol edilmeli.':'Son tamamlanan katalogda bu ürün bulunamadı; tanımlanmamış veya henüz açılmamış olabilir.';
+   $detail=$candidate?'Stok kodu veya barkoduyla eşleşebilecek bir katalog kaydı var; ürün eşleşmesi kontrol edilmeli.':'Son tamamlanan satıcı kataloğunda bu ürünle eşleşen ilan yok.';
   }
-  $labels=['active'=>'Satışa açık','closed'=>'Satışa kapalı','depleted'=>'Stoğu Tükenen','unmatched'=>'Eşleşme bekliyor','not_found'=>'Ürün bulunamadı','unknown'=>'Kontrol bekliyor'];
+  $labels=['active'=>'Satışa açık','closed'=>'Satışa kapalı','depleted'=>'Stoğu Tükenen','unmatched'=>'Eşleşme bekliyor','not_found'=>'Pazaryerinde tanımlı değil','unknown'=>'Kontrol bekliyor'];
   if($provider===DirectMarketplaceTransfers::LABELS['mediamarkt']&&$status==='not_found'){
    $labels['not_found']='Satıcı teklifi bulunamadı';
    $detail='Son MediaMarkt teklif listesinde bu karta bağlı teklif bulunamadı. Ürün MediaMarkt kataloğunda kayıtlı olabilir.';

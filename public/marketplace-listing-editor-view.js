@@ -55,7 +55,7 @@ function orderedListingLines(lines){
 }
 
 export function listingAvailability(line){
- if(line.listingPresence==='missing')return 'Pazaryerinde bulunamadı';
+ if(line.listingPresence==='missing')return 'Pazaryerinde tanımlı değil';
  if(line.listingPresence==='unmatched')return 'Eşleşme bekliyor';
  if(line.state==='approval_required')return 'Gönderim onayı bekleniyor';
  if(line.state==='unconnected')return 'Pazaryeri bağlantısı yok';

@@ -55,12 +55,12 @@ test('Düzenlenebilir ilanlar tabloda ve düzenleme pencerelerinde üste gelir',
   assert.match(rows[1],/Pazarama[\s\S]*Fiyat bilgisi yok/);
   assert.match(rows[2],/idefix[\s\S]*249,00/);
   assert.match(rows[3],/Amazon Türkiye[\s\S]*Satışa kapalı/);
-  assert.doesNotMatch(rows[3],/Pazaryerinde bulunamadı|<input/);
+  assert.doesNotMatch(rows[3],/Pazaryerinde tanımlı değil|<input/);
   assert.match(rows.find(row=>row.includes('Koçtaş')),/Koçtaş[\s\S]*İlan doğrulanamadı/);
   const candidate=rows.find(row=>row.includes('Trendyol'));
   assert.match(candidate,/Eşleşme bekliyor/);
-  assert.doesNotMatch(candidate,/Pazaryerinde bulunamadı|<input/);
-  assert.match(rows.find(row=>row.includes('Hepsiburada')),/Pazaryerinde bulunamadı/);
+  assert.doesNotMatch(candidate,/Pazaryerinde tanımlı değil|<input/);
+  assert.match(rows.find(row=>row.includes('Hepsiburada')),/Pazaryerinde tanımlı değil/);
   assert.ok(rows.findIndex(row=>row.includes('Amazon Türkiye'))<rows.findIndex(row=>row.includes('Hepsiburada')));
  }
 });

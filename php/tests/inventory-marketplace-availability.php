@@ -10,7 +10,8 @@ verify(InventoryMarketplaceAvailability::state('n11',[$source],$fresh)['status']
 verify(InventoryMarketplaceAvailability::state('n11',[[...$source,'saleActive'=>false]],$fresh)['status']==='closed','Açıkça kapalı bildirilen tanımlı ürün ayrılır.');
 verify(InventoryMarketplaceAvailability::state('n11',[[...$source,'saleActive'=>null]],$fresh)['status']==='unknown','Kaynak doğrulamıyorsa satış durumu tahmin edilmez.');
 verify(InventoryMarketplaceAvailability::state('n11',[$source,[...$source,'saleActive'=>false]],$fresh)['status']==='active','Birden fazla teklifte açık teklif korunur.');
-verify(InventoryMarketplaceAvailability::state('n11',[], $fresh)['status']==='not_found','Tamamlanmış katalogda olmayan ürün ayrılır.');
+$missing=InventoryMarketplaceAvailability::state('n11',[], $fresh);
+verify($missing['status']==='not_found'&&$missing['label']==='Pazaryerinde tanımlı değil','Tamamlanmış katalogda olmayan ürün ayrılır.');
 verify(InventoryMarketplaceAvailability::state('MediaMarkt Türkiye',[],$fresh)['label']==='Satıcı teklifi bulunamadı',
     'MediaMarkt teklif sonucu katalogdaki ürünün yokluğu olarak sunulmamalı.');
 $flowerListing=['productCode'=>'test-offer','productName'=>'Örnek ürün','stockCode'=>'TEST1','StockQuantity'=>0,'isActive'=>true,'salesPrice'=>125.50];
