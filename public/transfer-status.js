@@ -190,7 +190,9 @@ export function mountTransferStatus(button,{company,card,current,visible,content
    const query=new URLSearchParams({company,...(card?{card}:{})});
    const requestId=retryRequests.get(key)??crypto.randomUUID();
    retryRequests.set(key,requestId);
-   const result=await api('/inventory/transfer-status?'+query,'POST',{previousId:item.requestId,provider:line.provider,requestId,confirmed:true});
+   const result=await api('/inventory/transfer-status?'+query,'POST',{
+    previousId:item.requestId,provider:line.provider,requestId,confirmed:true,verifyOnly:verify,
+   });
    retryRequests.delete(key);
    if(current()&&!disposed){note.textContent=result.readback?'Pazaryerindeki sonucun doğrulanması sıraya alındı.':'Tekrar gönderim sıraya alındı.';page=0;void refresh();}
   }catch(error){if(current()&&!disposed)note.textContent=error.message;}

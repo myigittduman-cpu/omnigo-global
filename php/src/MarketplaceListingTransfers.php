@@ -105,6 +105,7 @@ final class MarketplaceListingTransfers
     public function retry(int $company,array $input,array $user):array
     {
         $previousId=$input['previousId']??null;$provider=$input['provider']??null;$id=$input['requestId']??null;
+        $verifyOnly=($input['verifyOnly']??false)===true;
         if(($input['confirmed']??false)!==true||!is_string($provider)||!is_string($previousId)||!is_string($id)
             ||!preg_match('/^[a-zA-Z0-9-]{16,40}$/D',$id)||!preg_match('/^[a-zA-Z0-9-]{16,40}$/D',$previousId))
             throw new \InvalidArgumentException('Tekrar gönderim onayı veya işlem numarası geçersiz.');
@@ -117,14 +118,15 @@ final class MarketplaceListingTransfers
         if($readback===['id'=>$id,'actor'=>(int)$user['id'],'provider'=>$provider])return [...$this->result($row),'readback'=>true];
         if(!(bool)$row['done'])throw new \DomainException('Aktarım hâlâ işlemde. Güncel durumu kontrol edin.');
         $line=array_column($prior['lines'],null,'provider')[$provider]??[];
-        if(self::retryMode($line,isset($prior['sale']))===null)throw new \DomainException('Bu kayıt yeniden gönderime veya sonuç doğrulamasına uygun değil.');
+        $mode=self::retryMode($line,isset($prior['sale']));
+        if($mode===null||($verifyOnly&&$mode!=='verify'))throw new \DomainException('Bu kayıt seçilen yeniden deneme işlemine uygun değil.');
         $card=InventoryStockCard::primaryKey($this->db,$company,$row['card_key']);
         if(isset($prior['sale'])){
             $sale=$prior['sale'];
             return (new MarketplaceListingSale($this->db,MarketplaceStockPilot::load(),$this->vault))->enqueue($company,$card,
                 ['confirmed'=>true,'requestId'=>$id,'active'=>$sale['active'],'listingKey'=>$sale['key'],'retryOf'=>$previousId],$user);
         }
-        return TransactionRetry::run($this->db,function()use($company,$card,$id,$provider,$previousId,$user){
+        return TransactionRetry::run($this->db,function()use($company,$card,$id,$provider,$previousId,$user,$verifyOnly){
             $this->db->one('SELECT id FROM companies WHERE id=?'.$this->db->lock(),[$company]);
             (new InventoryVisibility($this->db))->requireVisible($company,$card);
             $row=$this->db->one('SELECT * FROM marketplace_listing_transfers WHERE company_id=? AND request_id=?'.$this->db->lock(),[$company,$previousId]);
@@ -133,7 +135,8 @@ final class MarketplaceListingTransfers
             if(($prior['readbackRetry']??[])===['id'=>$id,'actor'=>(int)$user['id'],'provider'=>$provider])
                 return [...$this->result($row),'readback'=>true];
             $line=array_column($prior['lines'],null,'provider')[$provider]??[];
-            if(!(bool)$row['done']||self::retryMode($line,false)===null)
+            $mode=self::retryMode($line,false);
+            if(!(bool)$row['done']||$mode===null||($verifyOnly&&$mode!=='verify'))
                 throw new \DomainException('Aktarımın durumu değişti. Güncel sonucu kontrol edin.');
             $existing=$this->db->one('SELECT * FROM marketplace_listing_transfers WHERE company_id=? AND request_id=?',[$company,$id]);
             if($existing){
@@ -153,6 +156,7 @@ final class MarketplaceListingTransfers
             }
             $readback=$this->retryUncertainStock($company,$row,$prior,$provider,$id,(int)$user['id']);
             if($readback!==null)return $readback;
+            if($verifyOnly)throw new \DomainException('Doğrulanacak mevcut stok talebi bulunamadı.');
             $errors=[];
             foreach($line['details']??[] as $detail){
                 if(in_array($detail['state']??null,['failed','rejected'],true)&&in_array($detail['kind']??null,['stock','price'],true))

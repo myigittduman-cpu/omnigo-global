@@ -61,6 +61,12 @@ try{
     $states=array_column($last['lines'],'state','provider');
     assertTransfer($last['done']&&$states['Hepsiburada']==='failed'&&$states['n11']==='succeeded'
         &&$states['Trendyol']==='failed'&&count($stock())===2&&$states['PTT AVM']==='unconnected','Son durum kalıcıdır; bağlantı değişirse üçüncü kanal çağrılmaz.');
+    try{
+        $transfers->retry(2,['previousId'=>$last['requestId'],'provider'=>'Hepsiburada','requestId'=>'verify-only-test-0001',
+            'confirmed'=>true,'verifyOnly'=>true],$fixture->actor);
+        throw new RuntimeException('Yalnız doğrulama seçeneği tekrar gönderime dönüştü.');
+    }catch(DomainException){}
+    assertTransfer(count($stock())===2&&count($prices())===2,'Yalnız doğrulama başarısız fiyatı tekrar göndermemeli.');
     assertTransfer($transfers->latest(1,$card)['requestId']===null,'Başka mağaza önceki sonucu göremez.');
     assertTransfer($transfers->status(2,$card,null)['pending']===0,'Sonuçlanan aktarım bekleyen rozette kalmamalı.');
     $editor=$transfers->editor(2,$card);
