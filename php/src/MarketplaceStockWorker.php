@@ -108,6 +108,24 @@ final class MarketplaceStockWorker
         return true;
     }
 
+    public function pazaramaWait(int $deadline): ?int
+    {
+        $now=time();
+        if($deadline-$now<=6||!IntegrationImportSchema::tableAvailable($this->db,'provider_request_gates','company_id'))return null;
+        $next=null;
+        $rows=$this->db->all("SELECT MIN(q.next_run) AS due,g.retry_until,g.lease_until
+            FROM marketplace_stock_requests q LEFT JOIN provider_request_gates g
+            ON g.company_id=q.company_id AND g.provider='pazarama'
+            WHERE q.state='queued' AND q.request_id LIKE 'pilot:pazarama:%' AND q.lease_until<=?
+            GROUP BY q.company_id,g.retry_until,g.lease_until",[$now]);
+        foreach($rows as $row){
+            $due=max((int)$row['due'],(int)$row['retry_until'],(int)$row['lease_until']);
+            $next=$next===null?$due:min($next,$due);
+        }
+        $delay=$next===null?0:$next-$now;
+        return $delay>0&&$delay<=10&&$deadline-$next>6?$delay:null;
+    }
+
     private function requireCurrentCommonStock(int $company,array $job): void
     {
         $common=new InventoryCommonStock($this->db);

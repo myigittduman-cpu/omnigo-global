@@ -205,4 +205,14 @@ $gateway->writeDeferred=false;
 $f->tick();
 pilotCheck($f->status($first)==='accepted'&&$gateway->posts===1,'Gönderim aralığı açıldığında plan güvenli biçimde devam eder.');
 
+$f=new MarketplaceStockPilotFixture();
+Omnigo\ProviderRequestGate::install($f->db);
+$id=$f->submit('n11')['requestId'];
+$now=time();
+$f->db->run("UPDATE marketplace_stock_requests SET request_id='pilot:pazarama:fixture',next_run=? WHERE request_id=?",[$now+3,$id]);
+$f->db->run("INSERT INTO provider_request_gates(company_id,provider,retry_until) VALUES(2,'pazarama',?)",[$now+6]);
+$delay=$f->worker->pazaramaWait($now+30);
+pilotCheck($delay!==null&&$delay>0&&$delay<=6,'İşleyici boş kaldığında gönderim aralığının açılmasını süresi içinde bekler.');
+pilotCheck($f->worker->pazaramaWait($now+7)===null,'Pazaryeri isteğine yeterli süre kalmayınca işleyici beklemez.');
+
 echo "Pilot stok kuyruğu için $checks kontrol geçti.\n";

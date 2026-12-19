@@ -27,7 +27,11 @@ try{
             try{$shared=$commonStock->tick();}
             catch(Throwable $error){error_log('Omnigo ortak stok kuyruğu: '.get_class($error));}
         }
-        if(!$transfer&&!$stock&&!$price&&!$shared)break;
+        if(!$transfer&&!$stock&&!$price&&!$shared){
+            $wait=$worker->pazaramaWait($deadline);
+            if($wait===null)break;
+            sleep($wait);
+        }
     }
 }catch(Throwable $error){error_log('Omnigo pazaryeri stok kuyruğu: '.get_class($error));}
 finally{flock($lock,LOCK_UN);fclose($lock);}
