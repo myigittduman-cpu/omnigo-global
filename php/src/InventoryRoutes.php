@@ -56,8 +56,8 @@ final class InventoryRoutes
                 $id=$_GET['importId']??null;
                 if($method==='GET'&&isset($_GET['query']))Http::json($import->search($company,$id,$_GET['query'],$user));
                 if($method==='GET')Http::json($import->read($company,$id,$user));
-                if($method==='POST'&&$id===null)Http::json($import->preview($company,Http::body(4194304),$user),201);
-                if($method==='POST')Http::json($import->apply($company,$id,Http::body(),$user));
+                if($method==='POST'&&$id===null)Http::json($import->preview($company,Http::body(4194304,associative:true),$user),201);
+                if($method==='POST')Http::json($import->apply($company,$id,Http::body(associative:true),$user));
                 Http::fail(405,'Bu alış fiyatı aktarımı işlemi desteklenmiyor.');
             }
             if(($match[1]??'')==='image'){
