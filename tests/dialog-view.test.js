@@ -14,3 +14,15 @@ test('back restores the same parent nodes and scroll without closing or refetchi
 test('an actual X close disposes the detached parent and cannot reopen it',()=>{
  const f=fixture(),back=f.preserve(f.dialog);f.dialog.close();assert.equal(back(),false);assert.deepEqual(f.stats(),{restored:0,disposed:1,closed:1});
 });
+
+test('a full workspace page restores the page scroll position on return',()=>{
+ const {dialog,parent,preserve}=fixture();
+ dialog.dataset={workspacePage:'root'};
+ dialog.scrollTop=312;
+ const back=preserve(dialog);
+ dialog.replaceChildren({});
+ dialog.scrollTop=0;
+ assert.equal(back(),true);
+ assert.equal(dialog.scrollTop,312);
+ assert.equal(dialog.childNodes[0],parent);
+});

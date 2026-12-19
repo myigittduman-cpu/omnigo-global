@@ -40,6 +40,7 @@ export async function openSettings(state,options={}){
  const storeManagement=user.role==='admin'&&Boolean(activeCompany);
  const sections=user.role==='admin'?{...settingsSections,...(activeCompany?{transfers:['Veri Aktarımı','Seçili mağazanın canlı tabloları'],notificationRules:['Bildirim Kuralları','Omnigo yöneticileri ve mağaza kullanıcılarının bildirim alıcıları']}:{}),...(gmailVisible(state)?{mail:['Mail Hesapları','Posta kutusu ekleme ve Google bağlantıları']}:{}),health:['Bakım ve Sistem Sağlığı','Yedekler, aktarım görevleri ve kapasite']}:settingsSections;
  const dialog=openManagementScreen({},i18nT('Ayarlar'),i18nHtml`<p role="status">Ayarlar yükleniyor…</p>`,{className:'settings-dialog',draftGuard:drafts,loading:true}),body=dialog.querySelector('.dialog-body');
+ const scrollArea=dialog.dataset.workspacePage?dialog:body;
  const active=()=>dialog.open&&body.isConnected&&state.user===user&&sameWorkspace(state,workspace);
  try{saved=user.preferences||await loadPreferences(user);}catch(error){if(active())body.innerHTML=i18nHtml`<p class="form-error" role="alert">${esc(error.message)}</p>`;return;}
  if(!active())return;
@@ -59,7 +60,7 @@ export async function openSettings(state,options={}){
   bindCustomerActions(stores,state,{...options.customerActions,screen:{onReturn:()=>sameWorkspace(state,workspace)&&openSettings(state,{...options,initialSection:null,initialScroll:overviewScroll,initialCard:openedCard})}});
   stores.addEventListener('click',event=>{
    const card=event.target.closest('.customer-action');
-   if(card){overviewScroll=body.scrollTop;openedCard=card.id;}
+   if(card){overviewScroll=scrollArea.scrollTop;openedCard=card.id;}
   },true);
  }
  const savePreferences=async(preferences,message)=>{
@@ -129,7 +130,7 @@ export async function openSettings(state,options={}){
  const back=event=>{
   if(!active()||!section||detail)return;
   event.preventDefault();
-  section=null;paint();body.scrollTop=overviewScroll;
+  section=null;paint();scrollArea.scrollTop=overviewScroll;
   returnCard?.focus({preventScroll:true});
  };
  dialog.addEventListener('omnigo-dialog-dismiss',back);
@@ -145,30 +146,30 @@ export async function openSettings(state,options={}){
    const resetDrafts=drafts.hasOtherChanges(null);
    if(!await drafts.canLeave()||!active())return;
    if(tab){
-    overviewScroll=body.scrollTop;returnCard=tab;
+    overviewScroll=scrollArea.scrollTop;returnCard=tab;
     if(tab.dataset.settingsSection==='notificationRules'&&user.role==='admin'&&activeCompany){
      closeDialogThen(dialog,()=>sameWorkspace(state,workspace)&&customerPermissions(state,options.customerActions?.onSave,{companyId:activeCompany.id,initialTab:'notifications',screen:{onReturn:()=>openSettings(state,{...options,initialScroll:overviewScroll})}}));
      return;
     }
-    section=tab.dataset.settingsSection;paint();body.scrollTop=0;
+    section=tab.dataset.settingsSection;paint();scrollArea.scrollTop=0;
     title.tabIndex=-1;title.focus({preventScroll:true});return;
    }
-   const scroll=body.scrollTop,panelScroll=panel.scrollTop,href=link.href;
+   const scroll=scrollArea.scrollTop,panelScroll=panel.scrollTop,href=link.href;
    if(resetDrafts)paint();
    detail=openSettingsAccountPage(href,state,{host:dialog,panel,isCurrent:active,onClose:()=>{
     detail=null;
     if(!active())return;
     if(section==='management')paint();
     const restored=Array.from(panel.querySelectorAll('a.settings-account-link')).find(item=>item.href===href);
-    restored?.focus({preventScroll:true});body.scrollTop=scroll;panel.scrollTop=panelScroll;
+    restored?.focus({preventScroll:true});scrollArea.scrollTop=scroll;panel.scrollTop=panelScroll;
    }});
-   if(detail){body.scrollTop=0;panel.scrollTop=0;}
+   if(detail){scrollArea.scrollTop=0;panel.scrollTop=0;}
   }finally{switching=false;}
  });
  const cleanup=()=>{dialog.removeEventListener('omnigo-dialog-dismiss',back);dialog.removeEventListener('close',cleanup);dialog.removeEventListener('omnigo-dialog-navigation',cleanup);passwordObserver?.disconnect();stopTableSync?.();stopHealth?.();};
  dialog.addEventListener('close',cleanup,{once:true});
  dialog.addEventListener('omnigo-dialog-navigation',cleanup,{once:true});
- paint();body.scrollTop=initialScroll;
+ paint();scrollArea.scrollTop=initialScroll;
  if(initialSection==='storeManagement')focusStoreManagement();
  if(initialCard)document.getElementById(initialCard)?.focus({preventScroll:true});
  requestAnimationFrame(()=>{if(active())document.dispatchEvent(new Event('omnigo-dialog-ready'));});

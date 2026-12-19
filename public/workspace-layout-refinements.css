@@ -176,18 +176,19 @@ html:root body dialog[data-workspace-page][open]{
  position:fixed!important;z-index:86!important;
  inset:var(--workspace-page-top,0px) auto var(--workspace-page-bottom,0px) var(--workspace-page-left,0px)!important;
  width:var(--workspace-page-width,100%)!important;max-width:none!important;min-width:0!important;
- height:auto!important;max-height:none!important;max-block-size:none!important;
+ height:calc(100dvh - var(--workspace-page-top,0px) - var(--workspace-page-bottom,0px))!important;max-height:none!important;max-block-size:none!important;
  margin:0!important;padding:0!important;transform:none!important;translate:none!important;
  border:0!important;border-radius:0!important;box-shadow:none!important;
+ overflow-y:auto!important;overscroll-behavior-y:contain;
  color:var(--text,#eff2f7);background:var(--surface,#1c2535);
 }
-html:root body dialog#dialog.management-fullscreen[data-workspace-page][open]{inline-size:var(--workspace-page-width,100%)!important;block-size:auto!important}
+html:root body dialog#dialog.management-fullscreen[data-workspace-page][open]:has(>.dialog-head>#dialogTitle){inline-size:var(--workspace-page-width,100%)!important;block-size:calc(100dvh - var(--workspace-page-top,0px) - var(--workspace-page-bottom,0px))!important}
 html:root body dialog#dialog.management-fullscreen[data-workspace-page][open] .management-hidden-store{grid-column:1;grid-row:1;min-width:0}
 html:root body dialog[data-workspace-page][open]:has(> .dialog-head){
  display:flex!important;flex-direction:column;
 }
 html:root body dialog[data-workspace-page][open] > :is(.dialog-head,header:has([data-workspace-page-back])){
- position:relative;display:grid!important;
+ position:relative!important;inset-block-start:auto;display:grid!important;
  grid-template-columns:minmax(70px,1fr) minmax(0,5fr) minmax(70px,1fr)!important;
  align-items:center;gap:8px;flex:none;
  min-height:56px;margin:0;padding:6px clamp(12px,2.1vw,40px);
@@ -198,12 +199,15 @@ html:root body dialog[data-workspace-page][open] > :is(.dialog-head,header) > :i
  font:600 20px/1.35 Lora,Georgia,serif;
  color:var(--workspace-page-title-color,#e8cfb0);overflow-wrap:anywhere;
 }
-html:root body dialog[data-workspace-page][open] > :is(.dialog-body,.transfer-dialog-body,.listing-detail-body,.product-channel-content){
- flex:1 1 auto;min-block-size:0;min-inline-size:0;width:100%;
- max-block-size:none;overscroll-behavior:contain;
+/* Scroll the title and page together. Nested tables retain their own horizontal scroll. */
+html:root body dialog[data-workspace-page][open] > :is(.dialog-body,.transfer-dialog-body,.listing-detail-body,.product-channel-content,.publication-batch-body){
+ flex:1 0 auto;min-block-size:auto;min-inline-size:0;width:100%;
+ max-block-size:none;overflow:visible!important;
  padding-inline:clamp(12px,2.1vw,40px);
 }
-html:root body dialog[data-workspace-page][open]:has(> .dialog-head) > .dialog-body{overflow-y:auto}
+html:root body dialog[data-workspace-page][open]:is(.marketplace-listing-dialog,.transfer-status-dialog,.listing-detail-dialog){
+ grid-template-rows:auto minmax(min-content,1fr);
+}
 html:root body dialog[data-workspace-page][open] [data-workspace-page-back]{
  grid-column:3;grid-row:1;justify-self:end;display:inline-flex;align-items:center;justify-content:center;
  min-inline-size:68px;min-block-size:40px;padding:6px 12px;

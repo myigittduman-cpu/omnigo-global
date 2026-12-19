@@ -13,7 +13,8 @@ export function resetPreservedDialogSize(dialog){
 /** A child replaces content, never closes/reopens the top-layer dialog. */
 export function preserveDialogView(dialog){
  const nodes=[...dialog.childNodes],className=dialog.className,style=dialog.getAttribute('style');
- const body=dialog.querySelector('.dialog-body'),scroll=body?.scrollTop||0,focus=document.activeElement;
+ const body=dialog.querySelector('.dialog-body'),scrollArea=dialog.dataset?.workspacePage?dialog:body;
+ const scroll=scrollArea?.scrollTop||0,focus=document.activeElement;
  const handlers=Object.fromEntries(['onclick','oncancel','onpointerdown','onpointercancel'].map(name=>[name,dialog[name]]));
  const drafts=suspendDialogDrafts(dialog),box=dialog.getBoundingClientRect();let finished=false;
  const nested=dimensions.has(dialog);
@@ -27,7 +28,7 @@ export function preserveDialogView(dialog){
   drafts.restore();dialog.className=className;
   if(nested)restoreStyle(dialog,style);else resetPreservedDialogSize(dialog);
   dialog.replaceChildren(...nodes);Object.assign(dialog,handlers);
-  if(body)body.scrollTop=scroll;if(focus?.isConnected)focus.focus({preventScroll:true});
+  if(scrollArea)scrollArea.scrollTop=scroll;if(focus?.isConnected)focus.focus({preventScroll:true});
   revealContent(body);return true;
  };
  restore.restoresDialog=true;return restore;
