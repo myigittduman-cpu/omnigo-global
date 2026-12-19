@@ -167,7 +167,7 @@ export function openListingSale({endpoint,current,refresh}){
    providers=[...new Set([...(result.catalogs??[]).map(row=>row.providerLabel),...items.flatMap(row=>row.offers.map(offer=>offer.provider))])];
    const order=result.providers??[];
    providers.sort((a,b)=>(order.indexOf(a)+1||Infinity)-(order.indexOf(b)+1||Infinity));
-   results.innerHTML=items.length?`<table class="listing-sale-table" style="--sale-channels:${providers.length}">
+   results.innerHTML=items.length?`<table class="listing-sale-table" data-table-fit data-local-sticky-head style="--sale-channels:${providers.length}">
     <thead><tr><th scope="col">Ürün / SKU</th>${providers.map(provider=>'<th scope="col">'+esc(provider)+'</th>').join('')}<th scope="col">İşlem</th></tr></thead>
     <tbody>${items.map(row=>'<tr data-sale-row="'+esc(cardKey(row.item))+'">'+rowContents(row,providers)+'</tr>').join('')}</tbody></table>`
     :'<p class="form-help">Eşleşen stok kartı bulunamadı.</p>';

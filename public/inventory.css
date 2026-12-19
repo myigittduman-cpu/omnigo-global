@@ -374,34 +374,65 @@ body .inventory-product-identifiers .marketplace-mark{width:30px!important;heigh
 }
 html body #dialog.listing-sale-dialog{
  width:min(1440px,calc(100vw - 24px))!important;height:min(740px,calc(100dvh - var(--desktop-bar-height,0px) - 24px));
- max-width:none!important;max-height:none;padding:0;overflow:hidden;box-sizing:border-box
+ max-width:none!important;max-height:none;padding:0;overflow:hidden;scrollbar-gutter:auto;box-sizing:border-box
 }
 #dialog.listing-sale-dialog[open]{display:grid;grid-template-rows:auto minmax(0,1fr)}
 #dialog.listing-sale-dialog>.dialog-body{min-height:0;overflow:hidden;padding:clamp(12px,2.5vw,20px)}
-.listing-sale-view{height:100%;display:grid;grid-template-rows:auto minmax(0,1fr) auto;gap:10px}
-.listing-sale-search{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:end;gap:8px}
+.listing-sale-view{height:100%;min-width:0;display:grid;grid-template-rows:auto minmax(0,1fr) auto;gap:12px}
+#dialog .listing-sale-search{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:end;gap:10px}
 .listing-sale-search label{display:grid;gap:6px;min-width:0}
 #dialog .listing-sale-search :is(input,button){height:44px;min-width:0;min-height:44px;margin:0;box-sizing:border-box}
-.listing-sale-results{overflow:auto;overscroll-behavior:contain;border:1px solid var(--control-border,#c7aa724c);border-radius:8px}
+.listing-sale-results{
+ min-width:0;min-height:0;overflow:auto;overscroll-behavior:contain;scrollbar-gutter:stable;
+ border:1px solid var(--control-border,#c7aa724c);border-radius:8px;
+}
+.listing-sale-results:focus-visible{outline:2px solid var(--gold,#d4be86);outline-offset:2px}
 .listing-sale-loading .listing-sale-table{pointer-events:none}
 .listing-sale-view nav{min-height:44px;display:flex;gap:6px;flex-wrap:wrap;align-content:center}
-.listing-sale-table{width:100%;min-width:calc(21rem + var(--sale-channels) * 4.25rem);table-layout:fixed;border-collapse:separate;border-spacing:0;font-size:13px}
-.listing-sale-table :is(th,td){padding:8px 5px;text-align:center;vertical-align:middle;overflow-wrap:anywhere;border-bottom:1px solid var(--control-border,#c7aa724c)}
-.listing-sale-table thead th{position:sticky;top:0;z-index:1;background:var(--surface,#202838);color:var(--gold,#e7d0a3);font-size:12px}
-.listing-sale-table :is(th,td):first-child{box-sizing:border-box;width:14rem;text-align:start;padding-inline:12px}
-.listing-sale-table :is(th,td):last-child{box-sizing:border-box;width:7rem}
-.listing-sale-table tr+tr:nth-child(even){background:var(--surface,#202838)}
-.listing-sale-table small{display:block;color:var(--muted,#b6c4d4);margin-top:4px;overflow-wrap:anywhere;font-size:11px}
-.listing-sale-market{display:grid;justify-items:center;align-items:start;gap:4px}
+.listing-sale-table{
+ --listing-sale-product-width:clamp(13rem,21vw,18rem);
+ --listing-sale-action-width:7rem;
+ --listing-sale-market-width:5rem;
+ --listing-sale-line:var(--table-line,var(--control-border,#c7aa724c));
+ --listing-sale-surface:var(--surface,#202838);
+ display:table;width:100%;
+ min-width:calc(var(--listing-sale-product-width) + var(--listing-sale-action-width) + var(--sale-channels) * var(--listing-sale-market-width));
+ table-layout:fixed;border-collapse:separate;border-spacing:0;font-size:13px;
+}
+.listing-sale-table :is(th,td){
+ padding:10px 6px;text-align:center;vertical-align:top;line-height:1.4;
+ white-space:normal;overflow-wrap:anywhere;
+ border-inline-end:1px solid var(--listing-sale-line);border-block-end:1px solid var(--listing-sale-line);
+}
+.listing-sale-table :is(th,td):last-child{border-inline-end:0}
+.listing-sale-table thead th{
+ position:sticky;inset-block-start:0;z-index:1;vertical-align:middle;padding-inline:4px;
+ background:var(--listing-sale-surface);color:var(--control-text,#e7d0a3);font-size:12px;font-weight:600;letter-spacing:normal;
+}
+.listing-sale-table :is(th,td):first-child{text-align:start;padding-inline:12px}
+.listing-sale-table thead th:first-child{width:var(--listing-sale-product-width)}
+.listing-sale-table thead th:last-child{width:var(--listing-sale-action-width)}
+.listing-sale-table tbody th{color:var(--control-text,#e7d0a3);font-weight:400}
+.listing-sale-table tbody tr:nth-child(odd)>*{background:var(--listing-sale-surface)}
+.listing-sale-table tbody tr:nth-child(even)>*{background:var(--control-bg,#19212e)}
+.listing-sale-table tbody th>strong{display:block;font-weight:650}
+.listing-sale-table small{display:block;color:var(--muted,#b6c4d4);margin-top:4px;font-size:11px;line-height:1.4}
+.listing-sale-market{display:grid;grid-template-columns:minmax(0,1fr);justify-items:center;gap:4px}
 .listing-sale-market .marketplace-mark{inline-size:32px!important;block-size:32px!important;min-inline-size:32px!important;border-radius:6px}
 .listing-sale-market .marketplace-mark img{width:100%;height:100%;object-fit:contain}
-.listing-sale-option{display:grid;place-items:center;min-height:22px;margin:0;gap:2px}
+.listing-sale-market .listing-sale-option{
+ display:grid;grid-template-columns:minmax(0,1fr);justify-items:center;align-content:center;
+ gap:2px;width:100%;min-height:24px;margin:0;
+}
+.listing-sale-option+.listing-sale-option{padding-block-start:5px;border-block-start:1px solid var(--listing-sale-line)}
+.listing-sale-option small{max-width:100%;margin-top:0}
 #dialog .listing-sale-option input[type=checkbox]{inline-size:19px;block-size:19px;min-inline-size:19px;margin:0;padding:0;accent-color:var(--gold,#d4be86)}
 .listing-sale-option input:disabled,.listing-sale-absent{opacity:.65}
-.listing-sale-save .btn{min-block-size:44px;max-width:100%;padding-inline:10px}
+.listing-sale-absent{display:grid;place-items:center;min-height:24px}
+.listing-sale-save .btn{min-block-size:44px;width:100%;max-width:5.5rem;padding-inline:8px}
 .listing-sale-save small:empty{display:none}
 @media(max-width:1024px), (hover:none) and (pointer:coarse){
- .listing-sale-table{font-size:14px}
+ .listing-sale-table{--listing-sale-market-width:5.5rem;font-size:14px}
  .listing-sale-table thead th{font-size:13px}
  .listing-sale-table small{font-size:12px}
  #dialog .listing-sale-search input{font-size:16px}
