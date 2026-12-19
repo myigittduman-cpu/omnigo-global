@@ -1,9 +1,11 @@
 import {esc,openDialog,platform} from './ui.js';
 import {currentLocale,html,t} from './i18n.js';
 import {preserveDialogView} from './dialog-view.js';
-const catalogFieldNames={title:'Ürün adı',sku:'Satıcı stok kodu',barcode:'Barkod',quantity:'Stok adedi',offerPriceCents:'Satış fiyatı',saleActive:'Satışa açık',saleState:'Satış durumu',brand:'Marka',model:'Model',imageCandidates:'Görseller',imageBrand:'Görsel markası',invoiceCatalogId:'Fatura katalog kodu',invoiceModel:'Fatura modeli',sourceCatalogId:'Pazaryeri katalog kodu',stockBarcode:'Stok barkodu',stockHasVariants:'Varyantlı stok',stockWriteEligible:'Stok gönderimine uygun'};
+const catalogFieldNames={title:'Ürün adı',sku:'Satıcı stok kodu',barcode:'Barkod',quantity:'Stok adedi',offerPriceCents:'Satış fiyatı',saleActive:'Satışa açık',saleState:'Satış durumu',brand:'Marka',model:'Model',imageCandidates:'Görseller',imageBrand:'Görsel markası',invoiceCatalogId:'Fatura katalog kodu',invoiceModel:'Fatura modeli',sourceCatalogId:'Pazaryeri katalog kodu',stockBarcode:'Stok barkodu',stockHasVariants:'Varyantlı stok',stockWriteEligible:'Stok gönderimine uygun',
+ 'content.description':'Ürün açıklaması','content.attributes':'Ürün özellikleri','content.category':'Kategori','content.categoryId':'Kategori kodu','content.images':'İlan görselleri'};
 function catalogValue(field,value){
  if(value===null||value===undefined||value==='')return '—';
+ if(field.startsWith('content.'))return t('Kaynakta kayıtlı');
  if(field==='offerPriceCents')return (Number(value)/100).toLocaleString(currentLocale(),{style:'currency',currency:'TRY'});
  if(typeof value==='boolean')return value?'Evet':'Hayır';
  return Array.isArray(value)?value.join(', '):String(value);
@@ -24,8 +26,8 @@ function noticeRow(item){
  <time datetime="${esc(item.at)}">${Number.isFinite(date.getTime())?esc(date.toLocaleString(currentLocale(),{timeZone:'Europe/Istanbul'})):'—'}</time></p>
  ${item.reason?html`<p class="catalog-notice-reason">${esc(item.reason)}</p>`:''}
  ${changes.length?html`<dl class="catalog-notice-values">${changes.map(([field,{before,after}])=>html`<div><dt>${esc(t(catalogFieldNames[field]||field))}</dt>
- <dd><span aria-label="${esc(t('Eski değer')+' '+catalogValue(field,before))}">${esc(catalogValue(field,before))}</span>
- <span aria-hidden="true">→</span><strong aria-label="${esc(t('Yeni değer')+' '+catalogValue(field,after))}">${esc(catalogValue(field,after))}</strong></dd></div>`).join('')}</dl>`:''}</li>`;
+ ${field.startsWith('content.')?html`<dd>${esc(t('Güncellendi'))}</dd>`:html`<dd><span aria-label="${esc(t('Eski değer')+' '+catalogValue(field,before))}">${esc(catalogValue(field,before))}</span>
+ <span aria-hidden="true">→</span><strong aria-label="${esc(t('Yeni değer')+' '+catalogValue(field,after))}">${esc(catalogValue(field,after))}</strong></dd>`}</div>`).join('')}</dl>`:''}</li>`;
 }
 
 export function catalogNoticeButton(feed,channel){

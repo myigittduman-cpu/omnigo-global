@@ -49,7 +49,8 @@ final class MarketplaceStockWorker
             $gateway=$origin===null?$this->gateway:($this->pilotGateway?($this->pilotGateway)($provider):MarketplaceStockJob::gateway($provider,$this->db,$company));
             if($state==='queued'){
                 $commonPazarama=$provider==='pazarama'&&preg_match('/^pilot:pazarama:(?:sync|edit)-/D',$job['request_id']);
-                if(strtotime($job['created'])<time()-($commonPazarama?3600:900))
+                $automatic=$this->automatic($job);
+                if(strtotime($job['created'])<time()-($automatic?86400:($commonPazarama?3600:900)))
                     throw new \DomainException('Stok gönderim onayı zaman aşımına uğradı. Güncel adetle yeniden deneyin.');
                 $this->requireCurrentCommonStock($company,$job);
                 $listing=MarketplaceStockJob::read($gateway,$configuration,$job['sku'],$job['remote_id'],$deadline);$this->identity($job,$listing);
@@ -92,6 +93,12 @@ final class MarketplaceStockWorker
                 $this->update($job,['state'=>'queued','next_run'=>time()+$error->retryAfter,
                     'error'=>'Pazaryeri gönderim aralığı bekleniyor.']);
             }
+            elseif($state==='queued'&&$this->automatic($job)&&$error->retryable
+                &&strtotime($job['created'])>time()-86400){
+                $attempt=(int)$job['attempts']+1;
+                $this->update($job,['attempts'=>$attempt,'next_run'=>time()+max($error->retryAfter,min(900,30*(2**min($attempt,5)))),
+                    'error'=>'Bağlantı bekleniyor. Güncel stok doğrulandıktan sonra otomatik yeniden denenecek.']);
+            }
             elseif($state==='uncertain')$this->update($job,['next_run'=>time()+max(self::READBACK_RETRY,$error->retryAfter)]);
             elseif($origin!==null&&$state==='sending'&&!$posting&&!$error->retryable)$this->finish($job,'uncertain','Gönderim sonucu pazaryerinden doğrulanamadı; arka planda yeniden okunacak.');
             elseif($error->uncertain||($state==='sending'&&!$error->retryable))$this->update($job,['state'=>'sending','next_run'=>time()+15,'error'=>'Gönderim yanıtı kesinleşmedi; yalnız pazaryeri adedi kontrol ediliyor.']);
@@ -126,11 +133,25 @@ final class MarketplaceStockWorker
         return $delay>0&&$delay<=10&&$deadline-$next>6?$delay:null;
     }
 
+    private function automatic(array $job): bool
+    {
+        return preg_match('/^pilot:[a-z0-9]+:sync-/D',$job['request_id'])===1;
+    }
+
     private function requireCurrentCommonStock(int $company,array $job): void
     {
         $common=new InventoryCommonStock($this->db);
-        if($common->enabled($company)&&!$common->currentWrite($company,$job))
-            throw new \DomainException('Kaynak pazaryeri stoğu yeniden doğrulanacak.');
+        $automatic=$this->automatic($job);
+        $enabled=$common->enabled($company);
+        if(!$automatic&&!$enabled)return;
+        if($enabled&&$common->currentWrite($company,$job))return;
+        if($automatic&&$enabled){
+            $pending=$common->pending($company,$job['product_key']);
+            if($pending&&str_contains($job['request_id'],':sync-'.$pending['revision'].'-')
+                &&(int)$pending['next_run']!==PHP_INT_MAX&&(int)$pending['observed_after']>=$common->oldestMovement())
+                throw new MarketplaceStockFailure(retryable:true,retryAfter:90);
+        }
+        throw new \DomainException('Kaynak pazaryeri stoğu yeniden doğrulanacak.');
     }
     private function matchesQuantity(string $provider,array $listing,int $quantity):bool
     {
@@ -154,6 +175,10 @@ final class MarketplaceStockWorker
         if($destination!==$job['remote_id']||$listing['sku']!==$job['sku']||$this->db->one('SELECT product_key FROM inventory_removed_products WHERE company_id=? AND product_key=?',[$company,$job['product_key']]))throw new \DomainException('Ürün eşleşmesi değişti. Stok gönderilmedi.');
         if($origin!==null&&$job['state']==='queued'){
             $target=(new ActiveMarketplaceListings($this->db))->writableTarget($company,$job['product_key'],$job['listing_key'],MarketplaceStockJob::CHANNELS[$provider]);
+            if($target===null&&$this->automatic($job)){
+                $this->requireCurrentCommonStock($company,$job);
+                throw new MarketplaceStockFailure(retryable:true,retryAfter:90);
+            }
             $targetDestination=$target['catalogSku']??$target['remoteId']??null;
             if($targetDestination!==$job['remote_id']||$target['sku']!==$job['sku']||$target['provider']!==MarketplaceStockJob::CHANNELS[$origin]||$target['quantity']!==(int)$job['source_quantity'])throw new \DomainException('İlanın satış durumu, adedi veya eşleşmesi onaydan sonra değişti. Stok gönderilmedi.');
         }

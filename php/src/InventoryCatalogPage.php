@@ -28,6 +28,7 @@ final class InventoryCatalogPage
             if($provider==='pttavm'){$item['stockBarcode']=is_string($r['barkod']??null)?trim($r['barkod']):'';$item['stockHasVariants']=!empty($r['variantListesi']);}
             if($provider==='koctas')$item['stockWriteEligible']=KoctasStockEligibility::canWrite($r);
             $item['imageCandidates']=InventoryImageCandidates::extract($r);
+            $item['sourceContent']=InventoryListingContent::fromSource($r);
             $item['imageBrand']=is_string($r['brandName']??null)?trim($r['brandName']):'';
             if($provider==='hepsiburada')$item['sourceCatalogId']=trim((string)($r['hepsiburadaSku']??''));
             if($provider==='koctas')$item['invoiceCatalogId']=ShipmentProductCode::normalize($r['product_sku']??null);
@@ -40,7 +41,7 @@ final class InventoryCatalogPage
                 foreach($r['variantListesi'] as $variant){
                     $barcode=trim((string)($variant['variantBarkod']??''));if($barcode==='')throw new \DomainException('Varyant kimliği eksik.');
                     $quantity=filter_var($variant['miktar']??null,FILTER_VALIDATE_INT);if($quantity===false||$quantity<0)throw new \DomainException('Varyant stok adedi doğrulanamadı.');
-                    $items[]=[...$item,'id'=>$item['id'].':'.$barcode,'barcode'=>$barcode,'sku'=>$item['sku'],'quantity'=>$quantity,'title'=>$item['title'].' '.trim(($variant['variant1Deger']??'').' '.($variant['variant2Deger']??'')),'aliases'=>[$item['sku']],'imageCandidates'=>InventoryImageCandidates::extract($variant),'offerPriceCents'=>null];
+                    $items[]=[...$item,'id'=>$item['id'].':'.$barcode,'barcode'=>$barcode,'sku'=>$item['sku'],'quantity'=>$quantity,'title'=>$item['title'].' '.trim(($variant['variant1Deger']??'').' '.($variant['variant2Deger']??'')),'aliases'=>[$item['sku']],'imageCandidates'=>InventoryImageCandidates::extract($variant),'sourceContent'=>array_replace($item['sourceContent'],InventoryListingContent::fromSource($variant)),'offerPriceCents'=>null];
                 }
             }else $items[]=$item;
         }

@@ -30,6 +30,12 @@ html body #dialog.product-workspace-dialog.management-fullscreen>.dialog-body{di
 .product-workspace-panels{min-height:0;min-width:0;overflow:auto;overscroll-behavior:contain;scrollbar-gutter:stable;padding:4px 2px 16px}
 .product-workspace-panels>[role=tabpanel]{min-width:0;--product-editor-inset:clamp(12px,1.6vw,20px)}
 .product-workspace-panels>[role=tabpanel]>:is(.form-help,h3,h4){margin:0 0 12px}
+.marketplace-listing-content{margin-top:6px;max-inline-size:38ch;white-space:normal;overflow-wrap:anywhere}
+.marketplace-listing-content summary{color:var(--gold-bright,var(--gold));cursor:pointer}
+.marketplace-listing-content[open] summary{margin-bottom:8px}
+.marketplace-listing-content p{white-space:pre-line}
+.marketplace-listing-content dl{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:4px 10px}
+.marketplace-listing-content dd{margin:0}
 .product-workspace-panels .product-workspace-facts>div{background:color-mix(in srgb,currentColor 3%,transparent)}
 .product-workspace-panels [hidden],.product-workspace-tabs [hidden]{display:none!important}
 .product-workspace-facts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:0 0 12px}

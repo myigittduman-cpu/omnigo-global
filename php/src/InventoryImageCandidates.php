@@ -5,6 +5,8 @@ namespace Omnigo;
 /** Retain only image URLs from the exact product/variant row, never descriptions. */
 final class InventoryImageCandidates
 {
+    public const FIELDS=['imageUrls','images','imageUrl','image','productImage','product_images','product_image','resimler','resimListesi','resim'];
+
     public static function valid(mixed $url):bool
     {
         if(!is_string($url)||strlen($url)>2048||preg_match('/[\x00-\x20\x7f]/',$url))return false;
@@ -21,7 +23,7 @@ final class InventoryImageCandidates
             if(array_is_list($value)){foreach(array_slice($value,0,10) as $item)$collect($item);return;}
             foreach(['url','imageUrl','imageURL','resimUrl','resimAdresi','originalUrl','largeUrl'] as $field)if(isset($value[$field]))$collect($value[$field]);
         };
-        foreach(['imageUrls','images','imageUrl','image','productImage','product_images','product_image','resimler','resimListesi','resim'] as $field)if(isset($row[$field]))$collect($row[$field]);
+        foreach(self::FIELDS as $field)if(isset($row[$field]))$collect($row[$field]);
         return array_slice(array_values(array_unique($urls)),0,5);
     }
 }

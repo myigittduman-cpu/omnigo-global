@@ -82,6 +82,7 @@ final class DirectMarketplacePages
                     'offerPriceCents'=>InventoryCatalogOfferPrice::extract('mediamarkt',$row),
                 ],
             };
+            $item['sourceContent']=InventoryListingContent::fromSource($row);
             $item['id']=self::identity($item['id']);
             $item['title']=self::identity($item['title'],500);
             if($item['quantity']!==null)$item['quantity']=self::number($item['quantity']);

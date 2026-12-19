@@ -27,11 +27,12 @@ final class TrendyolCatalogPage
                 $quantity=$quantity===null?null:self::number($quantity);
                 if($quantity!==null&&$quantity>100000000)throw new SyncFailure(422);
                 $sale=$partition===1?false:self::saleStatus($variant);
-                $imageRow=$partition===1?['images'=>$content['media']??[]]:$content;
+                $imageRow=isset($content['media'])?['images'=>$content['media'],...$content]:$content;
                 $images=InventoryImageCandidates::extract($imageRow);
                 $items[]=['id'=>$barcode,'title'=>$title,'sku'=>$sku,'barcode'=>$barcode,'quantity'=>$quantity,'saleActive'=>$sale,
                     'offerPriceCents'=>$partition===0?MarketplacePrice::cents($variant['price']['salePrice']??null):null,
                     'brand'=>$brand,'model'=>'','modelVerified'=>false,'imageCandidates'=>$images,'imageBrand'=>$brand,
+                    'sourceContent'=>array_replace(InventoryListingContent::fromSource($imageRow),InventoryListingContent::fromSource($variant)),
                     'invoiceModel'=>ShipmentSourceProduct::model($variant)?:ShipmentSourceProduct::model($content),
                     'aliases'=>[$sku,$barcode]];
             }

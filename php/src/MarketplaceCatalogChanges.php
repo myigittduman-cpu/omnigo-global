@@ -22,12 +22,17 @@ final class MarketplaceCatalogChanges
     {
         $fields = ['title','sku','barcode','quantity','offerPriceCents','saleActive','saleState','brand','model',
             'imageCandidates','imageBrand','invoiceCatalogId','invoiceModel','sourceCatalogId','stockBarcode',
-            'stockHasVariants','stockWriteEligible'];
+            'stockHasVariants','stockWriteEligible','sourceContent'];
         $values = array_intersect_key($data, array_flip($fields));
         foreach (['saleActive','stockHasVariants','stockWriteEligible'] as $key)
             if (isset($values[$key])) $values[$key] = (bool)$values[$key];
         if (isset($values['imageCandidates'])) {
             $values['imageCandidates'] = array_map(static fn(string $url):string => explode('?',explode('#',$url)[0])[0],$values['imageCandidates']);
+        }
+        if(!empty($values['sourceContent'])){
+            $values['sourceContent']=array_keys($values['sourceContent']);
+            foreach($values['sourceContent'] as $field)$values['content.'.$field]=hash('sha256',json_encode($data['sourceContent'][$field],JSON_THROW_ON_ERROR));
+            unset($values['sourceContent']);
         }
         return $values;
     }

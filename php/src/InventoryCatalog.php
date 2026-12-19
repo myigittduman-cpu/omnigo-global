@@ -174,10 +174,12 @@ final class InventoryCatalog
                 &&$resolved&&!str_starts_with($listing['id'],'order-sku:')){
                 $key=$identity->retainListingCard($old,$sku,$barcode,$key,$evidence);
             }
+            $previousTitle=$evidence['sourceTitle']??null;
             $evidence['sourceTitle']=$listing['title'];
             if($provider==='Hepsiburada'){
                 $sourceId=$listing['sourceCatalogId']??'';
-                if($sourceId!==($evidence['sourceCatalogId']??''))unset($evidence['metadataBarcode'],$evidence['hepsiburadaPublicationFields']);
+                if($sourceId!==($evidence['sourceCatalogId']??''))unset($evidence['metadataBarcode'],$evidence['metadataTitle'],
+                    $evidence['metadataContent'],$evidence['sourceContent'],$evidence['imageCandidates'],$evidence['hepsiburadaPublicationFields']);
                 elseif($barcode==='')$barcode=$evidence['metadataBarcode']??'';
                 $evidence['sourceCatalogId']=$sourceId;
             }
@@ -186,6 +188,12 @@ final class InventoryCatalog
             if($onlyNew&&(new InventoryVisibility($this->db))->removed($company,$key))return null;
             if($resolved&&$aligned===null&&(!$preserveProduct||!$this->db->one('SELECT product_key FROM inventory_products WHERE company_id=? AND product_key=?',[$company,$key])))
                 $this->saveProduct($company,$key,$listing['title'],$sku,$barcode,$now,strict:false,verifiedSku:true);
+            if($resolved&&$old&&$old['product_key']===$key&&$previousTitle!==null&&$previousTitle!==$listing['title']
+                &&$listing['title']!==''&&!str_starts_with($listing['title'],'Stok kodu:')){
+                $this->db->run('UPDATE inventory_products SET title=?,updated=? WHERE company_id=? AND product_key=? AND title=?
+                    AND NOT EXISTS (SELECT 1 FROM inventory_manual_products WHERE company_id=? AND product_key=?)',
+                    [$listing['title'],$now,$company,$key,$previousTitle,$company,$key]);
+            }
             // Keep daily maximum: a later zero must not erase a positive observation on the same day.
             if($quantity!==null){
                 $observations=[];$cutoff=InventoryCatalogEligibility::windowStart(new \DateTimeImmutable($now))->getTimestamp();
@@ -202,7 +210,10 @@ final class InventoryCatalog
             if($sourceBarcode==='')unset($evidence['sourceBarcode']);
             else $evidence['sourceBarcode']=$sourceBarcode;
             $evidence['brand']=$listing['brand']??'';
-            $evidence['imageCandidates']=array_values(array_filter(array_slice(($listing['imageCandidates']??[])?:($evidence['imageCandidates']??[]),0,5),[InventoryImageCandidates::class,'valid']));
+            $content=$listing['sourceContent']??[];
+            if($content)$evidence['sourceContent']=array_replace($evidence['sourceContent']??[],$content);
+            $images=$content['images']??(($listing['imageCandidates']??[])?:($evidence['imageCandidates']??[]));
+            $evidence['imageCandidates']=array_values(array_filter(array_slice($images,0,5),[InventoryImageCandidates::class,'valid']));
             if(is_string($listing['imageBrand']??null)&&trim($listing['imageBrand'])!=='')$evidence['imageBrand']=mb_substr($listing['imageBrand'],0,180);
             $evidence['saleActive']=is_bool($listing['saleActive']??null)?(int)$listing['saleActive']:null;
             if($provider===DirectMarketplaceTransfers::LABELS['ciceksepeti'])$evidence['saleState']=$listing['saleState']??null;

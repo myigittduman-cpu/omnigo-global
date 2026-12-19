@@ -23,5 +23,22 @@ foreach ([8,8] as $qty)$catalog->observe(4,$channel,[...$item,'quantity'=>$qty])
 $feed=$events->feed(4,$channel);
 if($feed['open']||count($feed['recent'])!==4||$feed['recent'][0]['changes']['quantity']!==['before'=>2,'after'=>8])throw new RuntimeException('Recovery or deduplication failed');
 if($events->feed(5,$channel)['recent']||$events->feed(4,'n11')['recent'])throw new RuntimeException('Scope mismatch');
+$normalize=static fn(array $data):array=>Omnigo\InventoryCatalogPage::normalize('pttavm',[[...[
+    'urunId'=>'1','urunAdi'=>'Yeni Ürün','urunKodu'=>'AA','miktar'=>8],...$data]],0)['items'][0];
+$photo='https://example.com/image-new.jpg';
+$catalog->observe(4,$channel,$normalize(['urunAciklamasi'=>'<p>Net ölçüler</p><script>unsafe()</script>','images'=>[$photo],
+    'categoryName'=>'Beyaz eşya','attributes'=>[['name'=>'Renk','value'=>'Beyaz']]]));
+$catalog->observe(4,$channel,$normalize([]));
+$key=$db->one("SELECT product_key FROM inventory_listings WHERE remote_id='1'")['product_key'];
+$stocks=new Omnigo\InventorySourceStock($db);
+$content=$stocks->forKeys(4,[$key],includeContent:true)[$key][0]['content'];
+if($content['description']!=='Net ölçüler'||$content['images']!==[$photo]||$content['attributes']!==['Renk'=>'Beyaz']
+    ||$content['category']!=='Beyaz eşya'||$content['title']!=='Yeni Ürün')throw new RuntimeException('Omitted product details were lost.');
+if($db->one('SELECT title FROM inventory_products WHERE company_id=4 AND product_key=?',[$key])['title']!=='Yeni Ürün')
+    throw new RuntimeException('Marketplace-owned product title did not update.');
+$catalog->observe(4,$channel,$normalize(['urunAciklamasi'=>'','images'=>[],'attributes'=>[]]));
+$content=$stocks->forKeys(4,[$key],includeContent:true)[$key][0]['content'];
+if($content['description']!==''||$content['images']!==[]||$content['attributes']!==[])
+    throw new RuntimeException('Explicit removals were ignored.');
 echo "Catalog changes, quarantine, recovery, replay and isolation verified.\n";
 

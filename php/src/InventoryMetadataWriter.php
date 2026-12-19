@@ -27,11 +27,12 @@ final class InventoryMetadataWriter
         });
         if(!$listings)return false;
         $product=$this->db->one('SELECT * FROM inventory_products WHERE company_id=? AND product_key=?'.$this->db->lock(),[$company,$key]);
-        if(!$product||$this->db->one('SELECT product_key FROM inventory_manual_products WHERE company_id=? AND product_key=?',[$company,$key]))return false;
+        if(!$product)return false;
+        $manual=$this->db->one('SELECT product_key FROM inventory_manual_products WHERE company_id=? AND product_key=?',[$company,$key]);
         // Catalogue details must not move a row, change quantities/prices or remap a saved identity.
-        if(str_starts_with($product['title'],'Stok kodu:')||$product['title']===$product['sku'])
+        if(!$manual&&(str_starts_with($product['title'],'Stok kodu:')||$product['title']===$product['sku']))
             $this->db->run('UPDATE inventory_products SET title=?,version=version+1 WHERE company_id=? AND product_key=?',[$item['title'],$company,$key]);
-        if($product['barcode']===''&&InventoryCatalog::validGtin($item['barcode']))$this->db->run('UPDATE inventory_products SET barcode=? WHERE company_id=? AND product_key=?',[$item['barcode'],$company,$key]);
+        if(!$manual&&$product['barcode']===''&&InventoryCatalog::validGtin($item['barcode']))$this->db->run('UPDATE inventory_products SET barcode=? WHERE company_id=? AND product_key=?',[$item['barcode'],$company,$key]);
         foreach($listings as $listing){
             $evidence=json_decode($listing['evidence'],true,32,JSON_THROW_ON_ERROR);
             $evidence['metadataTitle']=$item['title'];$evidence['metadataAt']=gmdate('c');
@@ -40,11 +41,14 @@ final class InventoryMetadataWriter
             if(($evidence['sourceCatalogId']??'')!==''&&$evidence['sourceCatalogId']===($item['hbSku']??null)&&
                 InventoryCatalog::validGtin($item['barcode'])&&!empty($item['publication']))
                 $evidence['hepsiburadaPublicationFields']=['catalogId'=>$item['hbSku'],'barcode'=>$item['barcode'],'values'=>$item['publication']];
-            $evidence['imageCandidates']=array_slice(array_values(array_unique([...($evidence['imageCandidates']??[]),...$item['images']])),0,5);
+            $content=$item['content']??[];
+            if($content)$evidence['metadataContent']=array_replace($evidence['metadataContent']??[],$content);
+            if(array_key_exists('images',$content))$evidence['imageCandidates']=$content['images'];
+            elseif($item['images'])$evidence['imageCandidates']=$item['images'];
             if($item['brand']!=='')$evidence['imageBrand']=$item['brand'];
             $this->db->run("UPDATE inventory_listings SET evidence=? WHERE company_id=? AND provider='Hepsiburada' AND listing_key=?",[json_encode($evidence,JSON_THROW_ON_ERROR),$company,$listing['listing_key']]);
         }
-        if($product['image_url']===''&&$item['images']){
+        if(!$manual&&$product['image_url']===''&&$item['images']){
             (new InventoryImageQueue($this->db))->enqueue($company,$key);
             $this->db->run("UPDATE inventory_image_jobs SET next_run=0 WHERE company_id=? AND product_key=? AND state IN ('queued','retry')",[$company,$key]);
         }

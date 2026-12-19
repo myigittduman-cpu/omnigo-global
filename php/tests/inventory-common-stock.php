@@ -4,7 +4,7 @@ declare(strict_types=1);
 require dirname(__DIR__).'/bootstrap.php';
 require __DIR__.'/support/MarketplaceStockPilotFixture.php';
 
-use Omnigo\{DirectMarketplaceOrderStock,IntegrationVault,InventoryCommands,InventoryCommonStock,InventoryCommonStockDispatch,InventoryProjection,InventoryRead,MarketplaceListingTransfers,MarketplaceListingTransferWorker,MarketplaceStockPilot,MarketplaceStockSchema,ProductStockTransfer,RecentOrderSchema};
+use Omnigo\{DirectMarketplaceOrderStock,IntegrationVault,InventoryCommands,InventoryCommonStock,InventoryCommonStockDispatch,InventoryProjection,InventoryRead,MarketplaceListingTransfers,MarketplaceListingTransferWorker,MarketplaceStockJob,MarketplaceStockPilot,MarketplaceStockSchema,ProductStockTransfer,RecentOrderSchema};
 
 function check(bool $condition,string $message): void
 {
@@ -137,7 +137,8 @@ try{
     $db->run("UPDATE companies SET name='VİZYONA' WHERE id=2");
     $prior=$common->pending(2,$card);
     $projection->apply(2,[...$line,'lineKey'=>str_repeat('d',64)],6);
-    check(!$common->enabled(2)&&!$dispatch->tick()&&$common->pending(2,$card)===$prior,
+    check(!$common->enabled(2)&&!MarketplaceStockJob::allowed($db,MarketplaceStockPilot::load(),2)
+        &&!(new Omnigo\MarketplaceStockPolicy($db))->option(2)&&!$dispatch->tick()&&$common->pending(2,$card)===$prior,
         'Vizyona reads its own catalogue without enqueuing common stock sends.');
     $db->run("UPDATE companies SET name='TERZİOĞLU SHOP' WHERE id=2");
     $shopStock=(new InventoryRead($db))->productDetail(2,$card);
@@ -147,6 +148,26 @@ try{
         'Terzioğlu can send common stock and broadcast listing changes while displaying marketplace stock.');
     check($content->configuration(2,$card)['batchPublicationEnabled']&&!Omnigo\InventoryWorkflow::enabled($db,1),
         'Terzioğlu uses the detailed publication workflow without enabling it for another store.');
+    // Two marketplaces take their own orders before either transfer starts.
+    $db->run('UPDATE '.InventoryCommonStock::TABLE.' SET next_run=? WHERE company_id=2',[PHP_INT_MAX]);
+    $db->run('UPDATE marketplace_listing_transfers SET done=1 WHERE company_id=2');
+    $projection->apply(2,[...$line,'lineKey'=>str_repeat('e',64)],7);
+    $projection->apply(2,[...$line,'provider'=>'Hepsiburada','ordered'=>2,'lineKey'=>str_repeat('f',64)],8);
+    $observe(7,6);
+    $now=gmdate('c',time()-1);
+    $db->run("UPDATE inventory_listings SET source_quantity=5,observed_at=? WHERE provider='Hepsiburada'",[$now]);
+    $db->run('INSERT INTO audit(company_id,action,after_value,created) VALUES(?,?,?,?)',
+        [2,'catalog_observed:Hepsiburada',json_encode(['listing'=>'source-hepsiburada','changes'=>['quantity'=>['before'=>8,'after'=>5]]],JSON_THROW_ON_ERROR),$now]);
+    check($common->sourceQuantity(2,$common->pending(2,$card))===null,'Inconsistent starting quantities must not produce a stock write.');
+    $db->run("UPDATE audit SET after_value=? WHERE action='catalog_observed:Hepsiburada'",
+        [json_encode(['listing'=>'source-hepsiburada','changes'=>['quantity'=>['before'=>7,'after'=>5]]],JSON_THROW_ON_ERROR)]);
+    $db->run("UPDATE inventory_listings SET source_quantity=7 WHERE provider='Trendyol'");
+    $pending=$common->pending(2,$card);
+    check($common->sourceQuantity(2,$pending)===4,'Both confirmed movements must be applied to the same starting quantity.');
+    check($dispatch->tick(),'Simultaneous sales schedule a verified common quantity.');
+    $plan=$transfers->latest(2,$card);
+    check(count($plan['changes'])===3&&array_unique(array_column($plan['changes'],'quantity'))===[4],
+        'Both order sources and every compatible peer receive the correct common quantity.');
 }finally{
     unlink($key);
 }

@@ -6,7 +6,7 @@ namespace Omnigo;
 final class InventorySourceStock
 {
     public function __construct(private Database $db){}
-    public function forKeys(int $company,array $keys,bool $includeOfferPrice=false,?array $onlyListings=null,bool $includeCataloguePresence=false):array
+    public function forKeys(int $company,array $keys,bool $includeOfferPrice=false,?array $onlyListings=null,bool $includeCataloguePresence=false,bool $includeContent=false):array
     {
         if(!$keys)return [];
         $in=implode(',',array_fill(0,count($keys),'?'));$params=[$company,...$keys];$result=[];
@@ -34,6 +34,12 @@ final class InventorySourceStock
             }
             $idefix = IdefixStockEvidence::read($row, $evidence);
             if ($idefix !== null) $result[$row['product_key']][$id]['idefixStockCheck'] = $idefix;
+            if($includeContent){
+                $content=array_replace($evidence['sourceContent']??[],$evidence['metadataContent']??[]);
+                $result[$row['product_key']][$id]['content']=[...$content,'title'=>$evidence['metadataTitle']??$evidence['sourceTitle']??$row['title'],
+                    'brand'=>($evidence['brand']??'')?:($evidence['imageBrand']??''),'model'=>$evidence['model']??'',
+                    'images'=>$content['images']??($evidence['imageCandidates']??[])];
+            }
             if($includeOfferPrice){
                 $price=$evidence['offerPriceCents']??null;
                 $result[$row['product_key']][$id]['offerPriceCents']=is_int($price)&&$price>0?$price:null;

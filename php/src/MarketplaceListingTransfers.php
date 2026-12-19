@@ -373,8 +373,7 @@ final class MarketplaceListingTransfers
                 $stock=$common->pending($company,$card,true);
                 $values=array_unique(array_column($changes??[],'quantity'));
                 $wanted=$stock?$common->sourceQuantity($company,$stock):null;
-                if(!$commonEdit&&($wanted===null||$stock['revision']!==$commonRevision||array_values($values)!==[$wanted]
-                    ||isset($changes[$stock['provider']])))throw new \DomainException('Kaynak pazaryeri stoğu yeniden doğrulanacak.');
+                if(!$commonEdit&&($wanted===null||$stock['revision']!==$commonRevision||array_values($values)!==[$wanted]))throw new \DomainException('Kaynak pazaryeri stoğu yeniden doğrulanacak.');
             }
             $old=$this->db->one('SELECT * FROM marketplace_listing_transfers WHERE company_id=? AND request_id=?',[$company,$id]);
             if($old){

@@ -79,12 +79,13 @@ final class MarketplaceStockJob
 
     public static function allowed(Database $db,MarketplaceStockPilot $pilot,int $company):bool
     {
+        $row=$db->one('SELECT id,name FROM companies WHERE id=?',[$company]);
+        if(!$row||CustomerPermissions::isVizyonaName($row['name']))return false;
         if(IntegrationImportSchema::tableAvailable($db,'marketplace_model_access','enabled')){
             $override=$db->one('SELECT enabled FROM marketplace_model_access WHERE company_id=?',[$company]);
             if($override)return (bool)$override['enabled'];
         }
-        $row=$db->one('SELECT id,name FROM companies WHERE id=?',[$company]);
-        return $row&&$pilot->enabled($row);
+        return $pilot->enabled($row);
     }
 
     public static function pazaramaEnabled(Database $db,MarketplaceStockPilot $pilot,int $company):bool

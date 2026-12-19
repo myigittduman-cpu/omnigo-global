@@ -12,10 +12,15 @@ final class CustomerPermissions
     {
         $row=$db->one('SELECT c.name,p.payload,p.version FROM companies c LEFT JOIN company_profiles p ON p.company_id=c.id WHERE c.id=?',[$company]);
         $this->profile=json_decode($row['payload']??'{}',true,32,JSON_THROW_ON_ERROR);
-        $storeName=str_replace('İ','i',trim((string)($row['name']??'')));
-        $this->vizyona=in_array(mb_strtolower($storeName,'UTF-8'),
-            ['vizyona','vizyona beyaz eşya','vizyon beyaz eşya','vizyon beyaz eşya mobilya oto. ve kiralama paz. tic. ltd. şti.'],true);
+        $this->vizyona=self::isVizyonaName((string)($row['name']??''));
         $this->version=(int)($row['version']??0);
+    }
+
+    public static function isVizyonaName(string $name): bool
+    {
+        $name=str_replace('İ','i',trim($name));
+        return in_array(mb_strtolower($name,'UTF-8'),
+            ['vizyona','vizyona beyaz eşya','vizyon beyaz eşya','vizyon beyaz eşya mobilya oto. ve kiralama paz. tic. ltd. şti.'],true);
     }
     public function configuration(bool $includeNewRoleDefaults=true): array
     {

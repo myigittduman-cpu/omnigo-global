@@ -19,13 +19,21 @@ final class InventoryCommonStock
             company_id INT NOT NULL, product_key VARCHAR(64) NOT NULL,
             revision VARCHAR(24) NOT NULL, provider VARCHAR(40) NOT NULL, movement INT NOT NULL,
             event_from BIGINT NOT NULL, observed_after BIGINT NOT NULL, next_run BIGINT NOT NULL, transfer_id VARCHAR(80) NULL,
+            movements TEXT NULL, verified_base INT NULL,
             PRIMARY KEY (company_id,product_key)'.$suffix);
+        $columns=$db->mysql()?array_column($db->all('SHOW COLUMNS FROM '.self::TABLE),'Field'):
+            array_column($db->all('PRAGMA table_info('.self::TABLE.')'),'name');
+        if(!in_array('movements',$columns,true))$db->run('ALTER TABLE '.self::TABLE.' ADD COLUMN movements TEXT NULL');
+        if(!in_array('verified_base',$columns,true))$db->run('ALTER TABLE '.self::TABLE.' ADD COLUMN verified_base INT NULL');
     }
 
     public function enabled(int $company): bool
     {
-        return InventoryWorkflow::enabled($this->db,$company)
-            && IntegrationImportSchema::tableAvailable($this->db,self::TABLE,'revision');
+        if(!IntegrationImportSchema::tableAvailable($this->db,self::TABLE,'revision'))return false;
+        if(InventoryWorkflow::enabled($this->db,$company))return true;
+        $profile=CustomerSetupSelection::profile($this->db,$company);
+        return !empty($profile['workspacePolicy']['inventory']['marketplaceManagement'])
+            &&MarketplaceStockJob::allowed($this->db,MarketplaceStockPilot::load(),$company);
     }
 
     public function oldestMovement(): int
@@ -49,20 +57,23 @@ final class InventoryCommonStock
         $pending=$this->pending($company,$product,true);
         $provider=$line['provider'];
         $from=$previous?$now-600:(int)strtotime($line['placedAt']);
-        if($pending&&(int)$pending['observed_after']>=$this->oldestMovement()&&(int)$pending['next_run']!==PHP_INT_MAX){
-            if(!$this->completed($company,$pending)){
-                $provider=$pending['provider']===$provider?$provider:'';
-                $delta+=(int)$pending['movement'];
-                $from=min($from,(int)$pending['event_from']);
-            }
+        $movements=[];
+        if($pending&&(int)$pending['observed_after']>=$this->oldestMovement()&&(int)$pending['next_run']!==PHP_INT_MAX
+            &&!$this->completed($company,$pending)){
+            $movements=$this->movements($pending);
+            // Earlier releases did not identify the sources of combined movements.
+            if(!$movements&&(int)$pending['movement']!==0)$movements['']=['delta'=>(int)$pending['movement'],'from'=>(int)$pending['event_from']];
         }
-        $revision=bin2hex(random_bytes(12));
+        $prior=$movements[$provider]??['delta'=>0,'from'=>$from];
+        $movements[$provider]=['delta'=>$prior['delta']+$delta,'from'=>min($from,$prior['from'])];
+        $data=[bin2hex(random_bytes(12)),count($movements)===1?$provider:'',array_sum(array_column($movements,'delta')),
+            min(array_column($movements,'from')),$now,json_encode($movements,JSON_THROW_ON_ERROR)];
         if($pending){
-            $this->db->run('UPDATE '.self::TABLE.' SET revision=?,provider=?,movement=?,event_from=?,observed_after=?,next_run=0,transfer_id=NULL
-                WHERE company_id=? AND product_key=?',[$revision,$provider,$delta,$from,$now,$company,$product]);
+            $this->db->run('UPDATE '.self::TABLE.' SET revision=?,provider=?,movement=?,event_from=?,observed_after=?,movements=?,
+                next_run=0,transfer_id=NULL,verified_base=NULL WHERE company_id=? AND product_key=?', [...$data,$company,$product]);
         }else{
-            $this->db->run('INSERT INTO '.self::TABLE.' (company_id,product_key,revision,provider,movement,event_from,observed_after,next_run)
-                VALUES(?,?,?,?,?,?,?,0)',[$company,$product,$revision,$provider,$delta,$from,$now]);
+            $this->db->run('INSERT INTO '.self::TABLE.' (revision,provider,movement,event_from,observed_after,movements,company_id,product_key,next_run)
+                VALUES(?,?,?,?,?,?,?,?,0)',[...$data,$company,$product]);
         }
     }
 
@@ -76,31 +87,68 @@ final class InventoryCommonStock
         return in_array('succeeded',$states,true)&&!array_diff($states,['succeeded','skipped']);
     }
 
-    public function sourceQuantity(int $company,array $pending): ?int
+    /** @return array<string, array{delta: int, from: int}> */
+    public function movements(array $pending): array
     {
-        if($pending['provider']===''||!(int)$pending['movement']||(int)$pending['observed_after']<$this->oldestMovement()
-            ||(int)$pending['next_run']===PHP_INT_MAX)return null;
-        $snapshots=(new InventorySourceStock($this->db))->forKeys($company,[$pending['product_key']],includeCataloguePresence:true);
-        $source=array_values(array_filter($snapshots[$pending['product_key']]??[],static fn(array $offer):bool=>
-            $offer['provider']===$pending['provider']&&($offer['catalogPresent']??true)
-            &&$offer['health']==='current'&&strtotime($offer['observedAt'])>(int)$pending['observed_after']));
-        if(count($source)!==1)return null;
-        $quantity=$source[0]['quantity'];
-        $listing=$this->db->all("SELECT remote_id FROM inventory_listings WHERE company_id=? AND product_key=? AND provider=?
-            AND sku=? AND remote_id NOT LIKE 'order-sku:%' LIMIT 2",
-            [$company,$pending['product_key'],$pending['provider'],$source[0]['sku']]);
-        if(count($listing)!==1)return null;
-        return $this->observedMovement($company,$pending,$listing[0]['remote_id'],$quantity)?$quantity:null;
+        if(isset($pending['movements']))return json_decode($pending['movements'],true,16,JSON_THROW_ON_ERROR);
+        return $pending['provider']===''?[]:[$pending['provider']=>['delta'=>(int)$pending['movement'],'from'=>(int)$pending['event_from']]];
     }
 
-    private function observedMovement(int $company,array $pending,string $remote,int $quantity): bool
+    public function sourceQuantity(int $company,array $pending): ?int
+    {
+        $movements=$this->movements($pending);
+        if(!$movements||isset($movements[''])||(int)$pending['observed_after']<$this->oldestMovement()
+            ||(int)$pending['next_run']===PHP_INT_MAX)return null;
+        $key=$pending['product_key'];
+        $snapshots=(new InventorySourceStock($this->db))->forKeys($company,[$key],includeCataloguePresence:true);
+        $sources=[];
+        foreach($snapshots[$key]??[] as $offer){
+            if(isset($movements[$offer['provider']])&&($offer['catalogPresent']??true))$sources[$offer['provider']][]=$offer;
+        }
+        $base=isset($pending['verified_base'])?(int)$pending['verified_base']:null;
+        $verified=$base!==null;
+        foreach($movements as $provider=>$move){
+            $offers=$sources[$provider]??[];
+            if(count($offers)!==1||$offers[0]['health']!=='current'
+                ||strtotime($offers[0]['observedAt'])<=(int)$pending['observed_after'])return null;
+            $source=$offers[0];
+            $quantity=$source['quantity'];
+            $candidate=$quantity-$move['delta'];
+            if($verified&&$candidate!==$base){
+                if($quantity!==$base+(int)$pending['movement']||!$this->hasVerifiedSend($company,$pending,$provider,$quantity))return null;
+                continue;
+            }
+            if($candidate<0||($base!==null&&$candidate!==$base))return null;
+            if(!$verified&&$move['delta']!==0){
+                $listing=$this->db->all("SELECT remote_id FROM inventory_listings WHERE company_id=? AND product_key=? AND provider=?
+                    AND sku=? AND remote_id NOT LIKE 'order-sku:%' LIMIT 2",[$company,$key,$provider,$source['sku']]);
+                if(count($listing)!==1||!$this->observedMovement($company,$provider,$move,$listing[0]['remote_id'],$quantity))return null;
+            }
+            $base=$candidate;
+        }
+        $wanted=$base+(int)$pending['movement'];
+        if($wanted<0)return null;
+        if(!$verified)$this->db->run('UPDATE '.self::TABLE.' SET verified_base=? WHERE company_id=? AND product_key=? AND revision=? AND verified_base IS NULL',
+            [$base,$company,$key,$pending['revision']]);
+        return $wanted;
+    }
+
+    private function hasVerifiedSend(int $company,array $pending,string $provider,int $quantity): bool
+    {
+        $channel=array_search($provider,MarketplaceStockJob::CHANNELS,true);
+        return $channel!==false&&(bool)$this->db->one("SELECT 1 FROM marketplace_stock_requests WHERE company_id=?
+            AND product_key=? AND quantity=? AND state='succeeded' AND request_id LIKE ?",
+            [$company,$pending['product_key'],$quantity,'pilot:'.$channel.':sync-'.$pending['revision'].'-%']);
+    }
+
+    private function observedMovement(int $company,string $provider,array $move,string $remote,int $quantity): bool
     {
         $json="JSON_EXTRACT(CASE WHEN JSON_VALID(after_value) THEN after_value END,'$.listing')";
         if($this->db->mysql())$json="JSON_UNQUOTE($json)";
         $rows=$this->db->all("SELECT after_value FROM audit WHERE company_id=? AND action=? AND created>=? AND $json=?
-            ORDER BY id DESC LIMIT 20",[$company,'catalog_observed:'.$pending['provider'],gmdate('c',(int)$pending['event_from']),$remote]);
-        $wanted=$quantity-(int)$pending['movement'];
-        $direction=(int)$pending['movement']<=>0;
+            ORDER BY id DESC LIMIT 20",[$company,'catalog_observed:'.$provider,gmdate('c',$move['from']),$remote]);
+        $wanted=$quantity-$move['delta'];
+        $direction=$move['delta']<=>0;
         if($wanted<0)return false;
         foreach($rows as $row){
             $event=json_decode($row['after_value'],true,64,JSON_THROW_ON_ERROR);

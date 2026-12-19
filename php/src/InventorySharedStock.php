@@ -9,11 +9,32 @@ final class InventorySharedStock
     public function forKeys(int $company,array $keys):array
     {
         if(!$keys)return [];
-        if((new InventoryCommonStock($this->db))->enabled($company))return array_fill_keys($keys,['marketplaceOnly'=>true]);
         $in=implode(',',array_fill(0,count($keys),'?'));$result=[];
+        $common=new InventoryCommonStock($this->db);
+        if($common->enabled($company)){
+            $result=array_fill_keys($keys,['marketplaceOnly'=>true]);
+            $rows=$this->db->all('SELECT * FROM '.InventoryCommonStock::TABLE.' WHERE company_id=? AND observed_after>=?
+                AND next_run<>? AND verified_base IS NOT NULL AND product_key IN ('.$in.')',[$company,$common->oldestMovement(),PHP_INT_MAX,...$keys]);
+            foreach($rows as $row)$result[$row['product_key']]['verifiedStock']=['base'=>(int)$row['verified_base'],
+                'quantity'=>(int)$row['verified_base']+(int)$row['movement'],'movements'=>$common->movements($row)];
+            return $result;
+        }
         foreach($this->db->all('SELECT * FROM inventory_shared_stock WHERE company_id=? AND product_key IN ('.$in.')',[$company,...$keys]) as $row)$result[$row['product_key']]=$row;
         return $result;
     }
+    private static function matchesSync(array $offers,array $stock): bool
+    {
+        $reported=[];
+        foreach($offers as $offer){
+            if($offer['health']!=='current'||$offer['quantity']===null)return false;
+            $provider=$offer['provider'];
+            $expected=$stock['base']+($stock['movements'][$provider]['delta']??0);
+            if(!in_array($offer['quantity'],[$expected,$stock['quantity']],true))return false;
+            $reported[$provider]=true;
+        }
+        return !array_diff_key($stock['movements'],$reported);
+    }
+
     public static function calculate(array $snapshots,array $manual=[]):array
     {
         $selection=InventoryReferenceStock::resolve($snapshots);$reference=$selection['reference'];
@@ -28,9 +49,16 @@ final class InventorySharedStock
             $quantity=$market['different']||$reference===null?null:(int)$reference['quantity'];
             $verified=$eligible&&!array_filter($eligible,static fn(array $offer):bool=>
                 ($offer['health']??'')!=='current'||$offer['quantity']===null);
+            $synchronizing=false;
+            $stock=$manual['verifiedStock']??null;
+            if($market['different']&&$stock&&$stock['quantity']>=0&&self::matchesSync($eligible,$stock)){
+                $quantity=$stock['quantity'];
+                $synchronizing=true;
+            }
             return ['quantity'=>$quantity,'stockQuantity'=>$quantity,'storeQuantity'=>null,'totalQuantity'=>$quantity,
                 'verifiedTotalQuantity'=>$verified?$quantity:null,'marketplaceQuantity'=>$quantity,'marketplaceReference'=>$market['different']?null:$reference,
-                'marketplaceStockDifferent'=>$market['different'],'marketplaceHealth'=>$verified?'current':'unverified',
+                'marketplaceStockDifferent'=>$market['different'],'marketplaceStockSynchronizing'=>$synchronizing,
+                'marketplaceHealth'=>$verified?'current':'unverified',
                 'sourceVersion'=>null,'critical'=>$quantity===0];
         }
         $verified=(!$snapshots||($allCurrent&&!$selection['different']))?$quantity:null;

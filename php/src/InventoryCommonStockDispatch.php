@@ -13,8 +13,10 @@ final class InventoryCommonStockDispatch
         $transfers=new MarketplaceListingTransfers($this->db,$this->vault);
         if(!$transfers->installed()||!IntegrationImportSchema::tableAvailable($this->db,InventoryCommonStock::TABLE,'revision'))return false;
         $pilot=MarketplaceStockPilot::load();
-        $companies=array_values(array_filter(InventoryWorkflow::companies($this->db),
-            fn(int $company):bool=>MarketplaceStockJob::allowed($this->db,$pilot,$company)));
+        $companies=array_map('intval',array_column($this->db->all('SELECT DISTINCT company_id FROM '.InventoryCommonStock::TABLE.' WHERE next_run<=? AND observed_after>=?',
+            [time(),$common->oldestMovement()]),'company_id'));
+        $companies=array_values(array_filter($companies,fn(int $company):bool=>
+            MarketplaceStockJob::allowed($this->db,$pilot,$company)&&$common->enabled($company)));
         if(!$companies)return false;
         $ids=implode(',',array_fill(0,count($companies),'?'));
         $stock=$this->db->one('SELECT * FROM '.InventoryCommonStock::TABLE." WHERE company_id IN ($ids) AND next_run<=? AND observed_after>=?
@@ -43,12 +45,14 @@ final class InventoryCommonStockDispatch
                 $excluded[MarketplaceStockJob::CHANNELS[$provider]]=true;
             }
             $changes=[];
-            $previous=$wanted-(int)$stock['movement'];
+            $base=$wanted-(int)$stock['movement'];
+            $movements=$common->movements($stock);
             foreach($transfers->editor($company,$key)['lines'] as $line){
                 $provider=$line['provider'];
-                if($line['state']!=='waiting'||$line['closed']||$provider===$stock['provider']||$provider==='Shopify'||isset($excluded[$provider]))continue;
+                if($line['state']!=='waiting'||$line['closed']||$provider==='Shopify'||isset($excluded[$provider]))continue;
                 // A discrepancy in one listing must not stop the other verified peers.
-                if($line['quantity']!==$previous)continue;
+                $observed=$base+($movements[$provider]['delta']??0);
+                if($line['quantity']!==$observed||$line['quantity']===$wanted)continue;
                 $changes[]=['provider'=>$provider,'quantity'=>$wanted];
             }
             if($changes)$transfers->submit($company,['cardKey'=>$key,'requestId'=>bin2hex(random_bytes(16)),

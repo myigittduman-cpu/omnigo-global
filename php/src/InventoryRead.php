@@ -103,9 +103,9 @@ final class InventoryRead
         $row=$this->db->one('SELECT * FROM inventory_products WHERE company_id=? AND product_key=?',[$company,$key]);
         if(!$row)throw new \OutOfBoundsException('Ürün bu mağazada bulunamadı.');
         $settings=(new InventorySettings($this->db))->preferences($company);
-        return ['items'=>$this->items($company,[$row],$settings,$removed?'removed':'all',$visibility,true),'settings'=>$settings];
+        return ['items'=>$this->items($company,[$row],$settings,$removed?'removed':'all',$visibility,true,includeContent:true),'settings'=>$settings];
     }
-    private function items(int $company,array $rows,array $settings,string $filter,?array $visibility,bool $offerPrices=false):array
+    private function items(int $company,array $rows,array $settings,string $filter,?array $visibility,bool $offerPrices=false,bool $includeContent=false):array
     {
         $keys=array_column($rows,'product_key');$listings=[];$stats=[];$storeSales=[];$pending=[];
         if($keys){
@@ -116,7 +116,7 @@ final class InventoryRead
             $stats=$statistics->forKeys($company,$keys,$visibility);
             $storeSales=$statistics->storeSalesForKeys($company,$keys,$visibility['returns']??true);
         }
-        $marketplaceStocks=(new InventorySourceStock($this->db))->forKeys($company,$keys,$offerPrices,includeCataloguePresence:true);
+        $marketplaceStocks=(new InventorySourceStock($this->db))->forKeys($company,$keys,$offerPrices,includeCataloguePresence:true,includeContent:$includeContent);
         $availability=(new InventoryMarketplaceAvailability($this->db))->forProducts($company,$rows,$marketplaceStocks,$stats);
         $sharedStocks=$settings['mode']==='horoz'?(new InventorySharedStock($this->db))->forKeys($company,$keys):[];
         $prices=(new InventoryPurchasePrices($this->db))->forKeys($company,$keys);
