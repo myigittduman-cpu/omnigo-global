@@ -23,6 +23,7 @@ final class InventoryCommonStockDispatch
             ORDER BY next_run,company_id,product_key LIMIT 1",[...$companies,time(),$common->oldestMovement()]);
         if(!$stock)return false;
         $company=(int)$stock['company_id'];
+        $stock=$common->withDetails($company,[$stock])[0];
         $key=$stock['product_key'];
         $revision=$stock['revision'];
         $retryDelay=time()-(int)$stock['observed_after']>7200?600:90;

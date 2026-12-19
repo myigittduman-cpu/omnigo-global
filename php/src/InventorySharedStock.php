@@ -14,8 +14,8 @@ final class InventorySharedStock
         if($common->enabled($company)){
             $result=array_fill_keys($keys,['marketplaceOnly'=>true]);
             $rows=$this->db->all('SELECT * FROM '.InventoryCommonStock::TABLE.' WHERE company_id=? AND observed_after>=?
-                AND next_run<>? AND verified_base IS NOT NULL AND product_key IN ('.$in.')',[$company,$common->oldestMovement(),PHP_INT_MAX,...$keys]);
-            foreach($rows as $row)$result[$row['product_key']]['verifiedStock']=['base'=>(int)$row['verified_base'],
+                AND next_run<>? AND product_key IN ('.$in.')',[$company,$common->oldestMovement(),PHP_INT_MAX,...$keys]);
+            foreach($common->withDetails($company,$rows) as $row)if(isset($row['verified_base']))$result[$row['product_key']]['verifiedStock']=['base'=>(int)$row['verified_base'],
                 'quantity'=>(int)$row['verified_base']+(int)$row['movement'],'movements'=>$common->movements($row)];
             return $result;
         }

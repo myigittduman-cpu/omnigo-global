@@ -19,12 +19,7 @@ final class InventoryCommonStock
             company_id INT NOT NULL, product_key VARCHAR(64) NOT NULL,
             revision VARCHAR(24) NOT NULL, provider VARCHAR(40) NOT NULL, movement INT NOT NULL,
             event_from BIGINT NOT NULL, observed_after BIGINT NOT NULL, next_run BIGINT NOT NULL, transfer_id VARCHAR(80) NULL,
-            movements TEXT NULL, verified_base INT NULL,
             PRIMARY KEY (company_id,product_key)'.$suffix);
-        $columns=$db->mysql()?array_column($db->all('SHOW COLUMNS FROM '.self::TABLE),'Field'):
-            array_column($db->all('PRAGMA table_info('.self::TABLE.')'),'name');
-        if(!in_array('movements',$columns,true))$db->run('ALTER TABLE '.self::TABLE.' ADD COLUMN movements TEXT NULL');
-        if(!in_array('verified_base',$columns,true))$db->run('ALTER TABLE '.self::TABLE.' ADD COLUMN verified_base INT NULL');
     }
 
     public function enabled(int $company): bool
@@ -43,8 +38,34 @@ final class InventoryCommonStock
 
     public function pending(int $company,string $key,bool $lock=false): ?array
     {
-        return $this->db->one('SELECT * FROM '.self::TABLE.' WHERE company_id=? AND product_key=?'.($lock?$this->db->lock():''),
-            [$company,$key]);
+        $row=$this->db->one('SELECT * FROM '.self::TABLE.' WHERE company_id=? AND product_key=?'.($lock?$this->db->lock():''),[$company,$key]);
+        return $row?$this->withDetails($company,[$row])[0]:null;
+    }
+
+    private function detailKey(int $company,string $key): string
+    {
+        return hash('sha256','inventory-common-stock:'.$company.':'.$key);
+    }
+
+    public function withDetails(int $company,array $rows): array
+    {
+        if(!$rows)return [];
+        $keys=array_map(fn(array $row):string=>$this->detailKey($company,$row['product_key']),$rows);
+        $in=implode(',',array_fill(0,count($keys),'?'));
+        $details=array_column($this->db->all('SELECT preference_key,preference_value,version FROM application_preferences
+            WHERE preference_key IN ('.$in.')',$keys),null,'preference_key');
+        foreach($rows as $index=>&$row){
+            $detail=$details[$keys[$index]]??null;
+            if(!$detail)continue;
+            $payload=json_decode($detail['preference_value'],true,16,JSON_THROW_ON_ERROR);
+            if(($payload['revision']??null)===$row['revision']){
+                $row['movements']=$payload['movements'];
+                $row['verified_base']=$payload['base']??null;
+                $row['detail_version']=(int)$detail['version'];
+            }
+        }
+        unset($row);
+        return $rows;
     }
 
     public function order(int $company,array $line,?array $previous,int $net): void
@@ -67,14 +88,19 @@ final class InventoryCommonStock
         $prior=$movements[$provider]??['delta'=>0,'from'=>$from];
         $movements[$provider]=['delta'=>$prior['delta']+$delta,'from'=>min($from,$prior['from'])];
         $data=[bin2hex(random_bytes(12)),count($movements)===1?$provider:'',array_sum(array_column($movements,'delta')),
-            min(array_column($movements,'from')),$now,json_encode($movements,JSON_THROW_ON_ERROR)];
+            min(array_column($movements,'from')),$now];
         if($pending){
-            $this->db->run('UPDATE '.self::TABLE.' SET revision=?,provider=?,movement=?,event_from=?,observed_after=?,movements=?,
-                next_run=0,transfer_id=NULL,verified_base=NULL WHERE company_id=? AND product_key=?', [...$data,$company,$product]);
+            $this->db->run('UPDATE '.self::TABLE.' SET revision=?,provider=?,movement=?,event_from=?,observed_after=?,
+                next_run=0,transfer_id=NULL WHERE company_id=? AND product_key=?', [...$data,$company,$product]);
         }else{
-            $this->db->run('INSERT INTO '.self::TABLE.' (revision,provider,movement,event_from,observed_after,movements,company_id,product_key,next_run)
-                VALUES(?,?,?,?,?,?,?,?,0)',[...$data,$company,$product]);
+            $this->db->run('INSERT INTO '.self::TABLE.' (revision,provider,movement,event_from,observed_after,company_id,product_key,next_run)
+                VALUES(?,?,?,?,?,?,?,0)',[...$data,$company,$product]);
         }
+        $upsert=$this->db->mysql()?'ON DUPLICATE KEY UPDATE preference_value=VALUES(preference_value),version=version+1,updated=VALUES(updated)'
+            :'ON CONFLICT(preference_key) DO UPDATE SET preference_value=excluded.preference_value,version=version+1,updated=excluded.updated';
+        $value=json_encode(['revision'=>$data[0],'movements'=>$movements],JSON_THROW_ON_ERROR);
+        $this->db->run('INSERT INTO application_preferences(preference_key,preference_value,version,updated) VALUES(?,?,1,?) '.$upsert,
+            [$this->detailKey($company,$product),$value,$now]);
     }
 
     public function completed(int $company,array $pending): bool
@@ -90,7 +116,7 @@ final class InventoryCommonStock
     /** @return array<string, array{delta: int, from: int}> */
     public function movements(array $pending): array
     {
-        if(isset($pending['movements']))return json_decode($pending['movements'],true,16,JSON_THROW_ON_ERROR);
+        if(isset($pending['movements']))return $pending['movements'];
         return $pending['provider']===''?[]:[$pending['provider']=>['delta'=>(int)$pending['movement'],'from'=>(int)$pending['event_from']]];
     }
 
@@ -128,8 +154,11 @@ final class InventoryCommonStock
         }
         $wanted=$base+(int)$pending['movement'];
         if($wanted<0)return null;
-        if(!$verified)$this->db->run('UPDATE '.self::TABLE.' SET verified_base=? WHERE company_id=? AND product_key=? AND revision=? AND verified_base IS NULL',
-            [$base,$company,$key,$pending['revision']]);
+        if(!$verified&&isset($pending['detail_version'])){
+            $value=json_encode(['revision'=>$pending['revision'],'movements'=>$movements,'base'=>$base],JSON_THROW_ON_ERROR);
+            $this->db->run('UPDATE application_preferences SET preference_value=?,version=version+1,updated=?
+                WHERE preference_key=? AND version=?',[$value,time(),$this->detailKey($company,$key),$pending['detail_version']]);
+        }
         return $wanted;
     }
 
