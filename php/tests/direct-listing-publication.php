@@ -55,8 +55,9 @@ verify($amazon->submit($amazonItem)==='amazon-123'&&$amazon->review('amazon-123'
 
 $cicekWritten=false;
 $cicekBarcode=$card['barcode'];
+$cicekBatchStatus='Success';
 $cicek=new DirectListingPublication('ciceksepeti',['apiKey'=>'fake','sellerId'=>'42','environment'=>'sandbox'],time()+25,
-    static function($method,$url,$headers,$body)use($card,&$cicekWritten,&$cicekBarcode){
+    static function($method,$url,$headers,$body)use($card,&$cicekWritten,&$cicekBarcode,&$cicekBatchStatus){
         verify(parse_url($url,PHP_URL_HOST)==='sandbox-apis.ciceksepeti.com','Çiçeksepeti sandbox host.');
         $path=parse_url($url,PHP_URL_PATH);
         if($path==='/api/v1/Categories')return reply(['categories'=>[['id'=>2,'name'=>'Mutfak','subCategories'=>[['id'=>42,'name'=>'Eviyeler']]]]]);
@@ -71,7 +72,7 @@ $cicek=new DirectListingPublication('ciceksepeti',['apiKey'=>'fake','sellerId'=>
             $cicekWritten=true;return reply(['batchId'=>'test-batch']);
         }
         if(str_contains($path,'/batch-status/'))return reply(['batchId'=>'test-batch','itemCount'=>1,
-            'items'=>[['status'=>'Success','data'=>['stockCode'=>$card['sku']]]]]);
+            'items'=>[['status'=>$cicekBatchStatus,'data'=>['stockCode'=>$card['sku']]]]]);
         return $cicekWritten?reply(['totalCount'=>1,'products'=>[['productCode'=>1,'productName'=>'Örnek eviye',
             'stockCode'=>$card['sku'],'barcode'=>$cicekBarcode,'stockQuantity'=>2,'salesPrice'=>1250.5,'productStatusType'=>3,'isActive'=>true]]])
             :reply(['totalCount'=>0,'products'=>[]]);
@@ -85,6 +86,11 @@ $cicekGallery=$cicek->prepare($card,$cicekDraft,
     ['images'=>$gallery,'fields'=>[99=>'14'],'deliveryType'=>2,'deliveryMessageType'=>18]);
 verify($cicekGallery['data']['products'][0]['images']===$gallery,'Çiçeksepeti receives the full ordered gallery.');
 verify($cicek->submit($cicekItem)==='test-batch'&&$cicek->review('test-batch',$cicekItem)==='approved','Çiçeksepeti verifies stock, sale price and barcode after batch success.');
+$cicekBatchStatus='Fail';
+verify($cicek->review('test-batch',$cicekItem)==='rejected','Çiçeksepeti sandbox uses Fail for rejected rows.');
+$cicekBatchStatus='Failed';
+verify($cicek->review('test-batch',$cicekItem)==='rejected','Çiçeksepeti also recognizes the Failed status.');
+$cicekBatchStatus='Success';
 $cicekWritten=false;
 $cicekBarcode='TESTSHOP00302';
 $withoutGtin=array_replace($card,['barcode'=>'']);

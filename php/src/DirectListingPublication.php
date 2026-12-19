@@ -404,7 +404,7 @@ final class DirectListingPublication
             if(($reply['batchId']??null)!==$receipt||!in_array($reply['itemCount']??null,[1,'1'],true)||
                 ($reply['items'][0]['data']['stockCode']??null)!==$payload['sku'])throw new MarketplaceStockFailure();
             $status=$reply['items'][0]['status']??null;
-            if($status==='Failed')return 'rejected';
+            if(in_array($status,['Fail','Failed'],true))return 'rejected';
             if(!in_array($status,['Success','Warning'],true))return 'waiting';
             $listing=$this->cicekListing($payload['sku']);
             if(!$listing)return 'waiting';
