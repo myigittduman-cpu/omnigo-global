@@ -263,6 +263,8 @@ try{
     $productFile=(new Omnigo\FileCenterProducts($db,$store))->listing(1,0,'MM-SKU');
     ensure(in_array('MediaMarkt Türkiye',array_column($productFile['providers'],'name'),true),'Dosya Merkezi Stok Kartları üzerindeki MediaMarkt kataloğunu göstermeli.');
     ensure(!in_array('Çiçeksepeti',array_column($productFile['providers'],'name'),true),'Gizlenen kataloğun sütunu gösterilmemeli.');
+    $emptyOffers=Omnigo\DirectMarketplacePages::catalog('mediamarkt',['offers'=>[],'total_count'=>0],0);
+    ensure($emptyOffers['expectedOfferCount']===0,'An explicitly empty Mirakl seller feed can confirm absence.');
     $amazonStateKey=DirectMarketplaceSyncAdapter::stateKey(1,'amazontr','stock');
     $amazonState=$db->one('SELECT preference_value FROM application_preferences WHERE preference_key=?',[$amazonStateKey])['preference_value'];
     $proof=json_decode($amazonState,true,32,JSON_THROW_ON_ERROR);

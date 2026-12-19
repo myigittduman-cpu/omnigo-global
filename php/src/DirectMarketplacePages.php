@@ -97,8 +97,10 @@ final class DirectMarketplacePages
             $totalItems=self::number($data[$total]??null);
             $totalPages=(int)ceil($totalItems/DirectMarketplaceReadClient::PAGE_SIZE);
         }
+        // The Mirakl feed omits previously unseen inactive offers at intake.
+        // An explicitly empty seller catalogue is still conclusive.
         $completeScope=is_int($totalItems)&&$totalItems>=0
-            &&($provider==='ciceksepeti'||($provider==='amazontr'&&$totalItems<1000));
+            &&($totalItems===0||$provider==='ciceksepeti'||($provider==='amazontr'&&$totalItems<1000));
         return ['items'=>$items,'next'=>$next!==null,'cursor'=>is_string($next)?$next:null,'totalPages'=>$totalPages,
             'expectedOfferCount'=>$completeScope?$totalItems:null];
     }
