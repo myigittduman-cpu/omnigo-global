@@ -5,6 +5,7 @@ namespace Omnigo;
 final class N11StockGateway implements MarketplaceStockGateway
 {
     private const BASE='https://api.n11.com/ms/';
+    public const INTEGRATOR='OmnigoGlobal';
     private StockGatewayHttp $http;
     public function __construct(?\Closure $transport=null){$this->http=new StockGatewayHttp($transport);}
 
@@ -29,7 +30,7 @@ final class N11StockGateway implements MarketplaceStockGateway
         [$seller,$headers]=$this->connection($configuration);
         if(($listing['sellerId']??null)!==$seller||!is_int($listing['listPriceCents']??null))throw new \DomainException('n11 liste fiyatı veya satıcı doğrulanamadı.');
         $item=['stockCode'=>StockGatewayReceipt::code($listing['merchantSku']),'salePrice'=>$price/100,'listPrice'=>max($listing['listPriceCents'],$price)/100];
-        $data=$this->http->request('POST',self::BASE.'product/tasks/price-stock-update',$headers,['payload'=>['integrator'=>'OmnigoGlobal','skus'=>[$item]]],$deadline,true);
+        $data=$this->http->request('POST',self::BASE.'product/tasks/price-stock-update',$headers,['payload'=>['integrator'=>self::INTEGRATOR,'skus'=>[$item]]],$deadline,true);
         if(($data['status']??null)==='REJECT')throw new \DomainException('n11 fiyat gönderimini reddetti.');
         if(($data['status']??null)!=='IN_QUEUE'||!ctype_digit((string)($data['id']??'')))throw new MarketplaceStockFailure(uncertain:true);
         return (string)$data['id'];
@@ -41,7 +42,7 @@ final class N11StockGateway implements MarketplaceStockGateway
         $quantity=StockGatewayReceipt::quantity($quantity);$sku=StockGatewayReceipt::code($listing['merchantSku']??null);
         if(($listing['saleActive']??null)!==true||($listing['sellerId']??null)!==$seller)throw new \DomainException('n11 mağazası veya satıştaki ilan doğrulanamadı.');
         $data=$this->http->request('POST',self::BASE.'product/tasks/price-stock-update',$headers,
-            ['payload'=>['integrator'=>'OmnigoGlobal','skus'=>[['stockCode'=>$sku,'quantity'=>$quantity]]]],$deadline,true);
+            ['payload'=>['integrator'=>self::INTEGRATOR,'skus'=>[['stockCode'=>$sku,'quantity'=>$quantity]]]],$deadline,true);
         if(($data['status']??null)==='REJECT')throw new \DomainException('n11 stok güncelleme talebini reddetti.');
         $id=$data['id']??null;
         if(($data['type']??null)!=='SKU_UPDATE'||($data['status']??null)!=='IN_QUEUE'||(!is_int($id)&&!is_string($id))||!preg_match('/^[1-9][0-9]{0,18}$/D',(string)$id)||(string)(int)$id!==(string)$id)throw new MarketplaceStockFailure(uncertain:true);
@@ -61,7 +62,7 @@ final class N11StockGateway implements MarketplaceStockGateway
             ||!in_array($listing['listingStatus']??null,['Active','Suspended'],true))
             throw new \DomainException('n11 ilanı satışın açılması veya kapatılması için uygun değil.');
         $data=$this->http->request('POST',self::BASE.'product/tasks/product-update',$headers,
-            ['payload'=>['integrator'=>'OmnigoGlobal','skus'=>[['stockCode'=>$sku,'status'=>$active?'Active':'Suspended']]]],$deadline,true);
+            ['payload'=>['integrator'=>self::INTEGRATOR,'skus'=>[['stockCode'=>$sku,'status'=>$active?'Active':'Suspended']]]],$deadline,true);
         if(($data['status']??null)==='REJECT')throw new \DomainException('n11 satış durumu değişikliğini reddetti.');
         $id=$data['id']??null;
         if(($data['type']??null)!=='PRODUCT_UPDATE'||($data['status']??null)!=='IN_QUEUE'||(!is_int($id)&&!is_string($id))

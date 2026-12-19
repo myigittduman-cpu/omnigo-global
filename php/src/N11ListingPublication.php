@@ -10,10 +10,21 @@ final class N11ListingPublication
     private StockGatewayHttp $http;
     public function __construct(?\Closure $transport=null,private ?\Closure $catalogTransport=null){$this->http=new StockGatewayHttp($transport);}
 
+    public static function validBarcode(string $value):bool
+    {
+        return InventoryCatalog::validGtin($value)||preg_match('/\A(?=.*[A-Za-z])[A-Za-z0-9._-]{1,40}\z/D',$value)===1;
+    }
+
+    public static function queueKey(array $item):string
+    {
+        // A private key for barcode-free products must never reach the marketplace.
+        return $item['barcode']??'sku#'.substr(hash('sha256',$item['stockCode']),0,36);
+    }
+
     public static function payload(array $card,array $draft,mixed $days,mixed $images):array
     {
         $sku=StockGatewayReceipt::code($card['sku']??null);
-        $barcode=$card['barcode']??null;
+        $barcode=$card['barcode']??'';
         $category=self::id($draft['categoryId']??null);
         $title=$draft['title']??'';$description=$draft['description']??'';
         $quantity=$draft['quantity']??null;$price=$draft['priceCents']??null;$tax=$draft['vatRate']??null;
@@ -23,7 +34,13 @@ final class N11ListingPublication
         $catalogRaw=$seller['catalogId']??'';
         $catalog=self::id($catalogRaw);
         if(!in_array($catalogRaw,['','0'],true)&&$catalog===null)throw new \InvalidArgumentException('n11 katalog ID sayısal olmalıdır.');
-        if(!is_string($barcode)||!InventoryCatalog::validGtin($barcode)||!$category||
+        $sellerBarcode=$draft['submissionFields']['n11Barcode']??'';
+        if($catalog!==null&&(!is_string($barcode)||!InventoryCatalog::validGtin($barcode)))
+            throw new \InvalidArgumentException('n11 katalog eşleştirmesi için stok kartında geçerli GTIN gerekiyor.');
+        if($catalog===null&&$sellerBarcode!=='')$barcode=$sellerBarcode;
+        if(!is_string($barcode)||($barcode!==''&&!self::validBarcode($barcode)))
+            throw new \InvalidArgumentException('n11 satıcı barkodunu kontrol edin.');
+        if(!$category||
             mb_strlen($title)<15||mb_strlen($title)>255||$description===''||$shipping===''||
             !is_int($quantity)||$quantity<0||$quantity>999999||!is_int($price)||$price<=0||
             !in_array($tax,[0,1,10,20],true)||!is_int($days)||$days<0||$days>30)
@@ -37,11 +54,11 @@ final class N11ListingPublication
         $images=$catalog===null?TrendyolListingPayload::images($images,10):[];
         $finalPrice=self::discountedPrice($price,$draft['n11Discount']??[]);
         $maximum=$seller['maxUnits']??'';
-        return ['stockCode'=>$sku,'barcode'=>$barcode,'categoryId'=>$category,'title'=>$title,'description'=>$description,
+        return ['stockCode'=>$sku,...($barcode!==''?['barcode'=>$barcode]:[]),'categoryId'=>$category,'title'=>$title,'description'=>$description,
             'currencyType'=>'TL','productMainId'=>($seller['modelCode']??'')?:$sku,'shipmentTemplate'=>$shipping,'preparingDay'=>$days,'quantity'=>$quantity,
             'salePrice'=>$finalPrice/100,'listPrice'=>$price/100,'vatRate'=>$tax,
             ...($catalog!==null?['catalogId'=>$catalog]:[]),
-            ...($secondary||array_key_exists('n11Discount',$draft)?['verifyOffer'=>true]:[]),
+            'verifyOffer'=>true,
             ...($maximum!==''&&(int)$maximum>0?['maxPurchaseQuantity'=>(int)$maximum]:[]),
             'images'=>array_map(static fn($image,$order)=>$image+['order'=>$order],$images,array_keys($images)),
             'attributes'=>$attributes];
@@ -73,7 +90,7 @@ final class N11ListingPublication
         [$seller,$headers]=$this->connection($configuration);
         if($this->query($headers,['stockCode'=>$item['stockCode']],0,$deadline)['totalElements']!==0)
             throw new \DomainException('Bu stok kodu seçili n11 mağazasında zaten kayıtlı.');
-        $this->requireNewBarcode($headers,$seller,$item['barcode'],$deadline,$item['catalogId']??null);
+        if(isset($item['barcode']))$this->requireNewBarcode($headers,$seller,$item['barcode'],$deadline,$item['catalogId']??null);
         unset($item['verifyOffer']);
         if(isset($item['catalogId'])){
             $matches=array_column($this->catalogMatches($configuration,$item['barcode'],$deadline),null,'id');
@@ -83,7 +100,7 @@ final class N11ListingPublication
             unset($item['title'],$item['attributes'],$item['images']);
         }else $item['attributes']=$this->attributes($headers,$item['categoryId'],$item['attributes'],$deadline);
         $data=$this->http->request('POST',self::BASE.'ms/product/tasks/product-create',$headers,
-            ['payload'=>['integrator'=>'omnigo_dev','skus'=>[$item]]],$deadline,true);
+            ['payload'=>['integrator'=>N11StockGateway::INTEGRATOR,'skus'=>[$item]]],$deadline,true);
         if(($data['type']??null)==='PRODUCT_CREATE'&&($data['status']??null)==='REJECT')
             throw new \DomainException('n11 ilan gönderimini reddetti.');
         $id=self::id($data['id']??null);
@@ -116,13 +133,19 @@ final class N11ListingPublication
         $listing=$result['content'][0];
         $sourceBarcode=(string)($listing['barcode']??'');
         $catalogue=$payload['catalogId']??null;
+        $expected=$payload['barcode']??'';
+        $gtin=InventoryCatalog::validGtin($expected);
+        // n11 may discard seller-defined codes. Only a successful, seller-bound task and unique SKU can identify that listing.
+        $barcodeMatches=$sourceBarcode===''?(!$gtin||$catalogue!==null):
+            ($gtin?ltrim($sourceBarcode,'0')===ltrim($expected,'0'):$sourceBarcode===$expected);
         if($result['totalElements']!==1||(string)($listing['sellerId']??'')!==$seller||
             ($listing['stockCode']??null)!==$payload['stockCode']||
             ($catalogue!==null&&self::id($listing['catalogId']??null)!==$catalogue)||
-            ($sourceBarcode===''?$catalogue===null:ltrim($sourceBarcode,'0')!==ltrim($barcode,'0')))
+            self::queueKey($payload)!==$barcode||!$barcodeMatches)
             throw new MarketplaceStockFailure();
         if(($listing['status']??null)==='Active'&&!empty($payload['verifyOffer'])&&
             (($listing['shipmentTemplate']??null)!==$payload['shipmentTemplate']||
+             ($listing['quantity']??null)!==$payload['quantity']||
              MarketplacePrice::cents($listing['salePrice']??null)!==MarketplacePrice::cents($payload['salePrice'])||
              MarketplacePrice::cents($listing['listPrice']??null)!==MarketplacePrice::cents($payload['listPrice'])))return 'waiting';
         return match($listing['status']??null){

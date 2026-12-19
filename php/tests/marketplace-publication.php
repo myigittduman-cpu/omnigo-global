@@ -138,7 +138,9 @@ $n11Transport=function(string $method,string $url,array $headers,?string $body)u
         parse_str((string)parse_url($url,PHP_URL_QUERY),$filters);
         if($n11Phase!=='duplicate'||!isset($filters['stockCode']))
             $data=['totalElements'=>1,'totalPages'=>1,'content'=>[['sellerId'=>42,'stockCode'=>$n11Phase==='duplicate'?'OTHER-SKU':'SKU-1',
-                'barcode'=>$ean,'status'=>$n11Phase==='pending'?'InApproval':'Active']]];
+                'barcode'=>$n11Phase==='sellerCode'||$n11Phase==='stockMismatch'?null:$ean,
+                'quantity'=>$n11Phase==='stockMismatch'?2:1,'shipmentTemplate'=>'Test kargo','listPrice'=>6490,'salePrice'=>6490,
+                'status'=>$n11Phase==='pending'?'InApproval':'Active']]];
     }
     return ['status'=>200,'body'=>json_encode($data,JSON_THROW_ON_ERROR)];
 };
@@ -165,7 +167,7 @@ $n11Phase='absent';
 verify($n11Queue->enqueue(1,$key,1,$n11Input)['state']==='queued','Reddedilen n11 işi yeniden kontrol edilebilir.');
 verify($n11Queue->tick(time()+20)&&$n11Queue->status(1,$key,'n11')['state']==='waiting','n11 görev makbuzu sırada izlenir.');
 $sent=$n11Requests[0]['payload']??[];$item=$sent['skus'][0]??[];
-verify(count($n11Requests)===1&&$sent['integrator']==='omnigo_dev'&&$item['barcode']===$ean&&$item['shipmentTemplate']==='Test kargo'
+verify(count($n11Requests)===1&&$sent['integrator']===Omnigo\N11StockGateway::INTEGRATOR&&$item['barcode']===$ean&&$item['shipmentTemplate']==='Test kargo'
     &&$item['attributes']===[['id'=>45,'valueId'=>119]],'n11 istek gövdesi doğrulanır.');
 
 $n11Phase='pending';
@@ -174,6 +176,24 @@ verify($n11Queue->tick(time()+20)&&$n11Queue->status(1,$key,'n11')['state']==='a
 $n11Phase='approved';
 $db->run("UPDATE marketplace_publications SET due=0 WHERE provider='n11'");
 verify($n11Queue->tick(time()+20)&&$n11Queue->status(1,$key,'n11')['state']==='approved','n11 ürün onayı aynı mağaza, SKU ve barkodla doğrulanır.');
+$merchantCode='MERCHANT-01';
+$customDraft=['title'=>'Örnek mutfak ocağı','description'=>'Teknik açıklama','categoryId'=>'123','shippingTemplate'=>'Test kargo',
+    'quantity'=>1,'priceCents'=>649000,'vatRate'=>20,'attributes'=>[['name'=>'45','value'=>'119']],
+    'submissionFields'=>Omnigo\InventoryProductConfiguration::submissionFields(['n11Barcode'=>$merchantCode])];
+$customItem=Omnigo\N11ListingPublication::payload(['sku'=>'SKU-1','barcode'=>''],$customDraft,2,$n11Input['images']);
+verify($customItem['barcode']===$merchantCode&&Omnigo\N11ListingPublication::queueKey($customItem)===$merchantCode,'Satıcı barkodu korunur.');
+$n11Phase='sellerCode';
+verify($n11Gateway->review($n11Config,'1092',$merchantCode,time()+10,$customItem)==='approved','n11 boş barkod dönerse görev, SKU, satıcı ve teklif birlikte doğrulanır.');
+$n11Phase='stockMismatch';
+verify($n11Gateway->review($n11Config,'1092',$merchantCode,time()+10,$customItem)==='waiting','Farklı stok onaylanamaz.');
+$n11Phase='approved';
+try{$n11Gateway->review($n11Config,'1092',$merchantCode,time()+10,$customItem);throw new RuntimeException('Farklı barkod onaylanmamalı.');}
+catch(Omnigo\MarketplaceStockFailure){}
+try{Omnigo\N11ListingPublication::payload(['sku'=>'SKU-1','barcode'=>''],[...$customDraft,'sellerFields'=>['catalogId'=>'42']],2,[]);
+    throw new RuntimeException('Katalog eşleşmesi için GTIN gerekir.');}catch(InvalidArgumentException){}
+unset($customDraft['submissionFields']);
+$skuOnly=Omnigo\N11ListingPublication::payload(['sku'=>'SKU-1','barcode'=>''],$customDraft,2,$n11Input['images']);
+verify(!isset($skuOnly['barcode'])&&strlen(Omnigo\N11ListingPublication::queueKey($skuOnly))===40,'Kuyruk anahtarı barkod olarak gönderilmez.');
 $db->run("UPDATE records SET version=version+1 WHERE company_id=1 AND kind='integration_n11'");
 verify($n11Queue->connectionStatus(1,'n11')!==null,'Bağlantı değiştiğinde eski yazma onayı kullanılamaz.');
 echo "Trendyol ve n11 ilan kuyruğu, aynı barkod koruması, kiracı ayrımı ve onay akışı örnek API yanıtlarıyla doğrulandı.\n";

@@ -81,6 +81,10 @@ $ptt=new PttavmListingPublication(function($method,$url,$headers,$body)use($barc
 });
 $config=['enabled'=>true,'sellerId'=>'42','apiKey'=>'fake','accessToken'=>'fake','_publicationApproved'=>true];
 $pttItem=PttavmListingPublication::payload($card,$draft,5,$images);
+$channelItem=PttavmListingPublication::payload(['sku'=>'SAMPLE-SKU','barcode'=>''],[...$draft,'sellerFields'=>['barcode'=>$barcode]],5,$images);
+check($channelItem===$pttItem,'PTT AVM kanal EAN değeri kart barkodundan bağımsız kullanılabilir.');
+try{PttavmListingPublication::payload($card,[...$draft,'sellerFields'=>['barcode'=>'NOT-AN-EAN']],5,$images);
+    throw new RuntimeException('Geçersiz EAN ile gönderim yapılamaz.');}catch(InvalidArgumentException){}
 try{$ptt->submit($config,$pttItem,time()+20);throw new RuntimeException('PttAVM var olan ürün güncellenmemeli.');}
 catch(DomainException){check($pttWrites===[],'Mevcut ilan üzerinde upsert yapılmaz.');}
 $pttPhase='auth_error';

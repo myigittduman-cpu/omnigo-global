@@ -58,6 +58,12 @@ final class InventoryProductConfiguration
                 throw new \InvalidArgumentException('Trendyol ilan barkodunda yalnızca harf, rakam, nokta, tire ve alt çizgi kullanın.');
             $values['trendyolBarcode']=$barcode;
         }
+        if(array_key_exists('n11Barcode',$input)){
+            $barcode=self::text($input['n11Barcode'],40);
+            if($barcode!==''&&!N11ListingPublication::validBarcode($barcode))
+                throw new \InvalidArgumentException('n11 için geçerli bir GTIN veya harf içeren satıcı barkodu girin.');
+            $values['n11Barcode']=$barcode;
+        }
         if(array_key_exists('images',$input)){
             if(!is_array($input['images'])||!array_is_list($input['images'])||count($input['images'])>12)
                 throw new \InvalidArgumentException('İlan görsellerini kontrol edin.');

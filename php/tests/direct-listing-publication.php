@@ -15,8 +15,12 @@ $gallery=[$image['image'],'https://example.test/eviye-angle.jpg'];
 verify(DirectListingPublication::draftImages($image)===[reset($gallery)],'Existing one-photo drafts remain usable.');
 verify(DirectListingPublication::draftImages($image+['images'=>[]])===[],'Clearing an ordered gallery does not reuse the old first photo.');
 $submitted=false;$previewed=false;$duplicate=true;
+$amazonRead=['sku'=>$card['sku'],'summaries'=>[['marketplaceId'=>$market,'status'=>['BUYABLE']]],
+    'offers'=>[['marketplaceId'=>$market,'offerType'=>'B2C','price'=>['currency'=>'TRY','amount'=>'1250.50']]],
+    'fulfillmentAvailability'=>[['fulfillmentChannelCode'=>'DEFAULT','quantity'=>2]]];
+$omittedField=null;
 $amazon=new DirectListingPublication('amazontr',['clientId'=>'fake','clientSecret'=>'fake','refreshToken'=>'fake','sellerId'=>'ABCDE'],time()+25,
-    static function($method,$url,$headers,$body)use(&$submitted,&$previewed,&$duplicate,$card,$market){
+    static function($method,$url,$headers,$body)use(&$submitted,&$previewed,&$duplicate,&$amazonRead,&$omittedField,$card){
         $path=parse_url($url,PHP_URL_PATH);
         if($path==='/auth/o2/token')return reply(['access_token'=>'fake']);
         if(str_contains($url,'keywords='))return reply(['productTypes'=>[['name'=>'SINK','displayName'=>'Eviye']]]);
@@ -24,10 +28,13 @@ $amazon=new DirectListingPublication('amazontr',['clientId'=>'fake','clientSecre
             'schema'=>['link'=>['resource'=>'https://selling-partner-definitions-prod-dub.s3.eu-west-1.amazonaws.com/schema/SINK.json/abc?X-Amz-Signature=fake']]]);
         if(str_contains($path,'/schema/SINK.json')){
             verify(!str_contains(implode(' ',$headers),'token'),'Amazon seller token must never be attached to the schema URL.');
-            return reply(['properties'=>['brand'=>['title'=>'Marka'],'item_name'=>['title'=>'Ürün adı'],
+            $properties=['brand'=>['title'=>'Marka'],'item_name'=>['title'=>'Ürün adı'],
+                'externally_assigned_product_identifier'=>['title'=>'Barkod'],'fulfillment_availability'=>['title'=>'Stok'],
+                'bullet_point'=>['title'=>'Özellik'],'main_offer_image_locator'=>['title'=>'Teklif görseli'],
                 'main_product_image_locator'=>['title'=>'Ana görsel'],
-                'other_product_image_locator_1'=>['title'=>'Ek görsel'],'purchasable_offer'=>['title'=>'Teklif']],
-                'required'=>['brand','item_name']]);
+                'other_product_image_locator_1'=>['title'=>'Ek görsel'],'purchasable_offer'=>['title'=>'Teklif']];
+            if($omittedField!==null)unset($properties[$omittedField]);
+            return reply(['properties'=>$properties,'required'=>['brand','item_name']]);
         }
         if($method==='PUT'){
             $data=json_decode($body,true);
@@ -35,7 +42,10 @@ $amazon=new DirectListingPublication('amazontr',['clientId'=>'fake','clientSecre
             if(str_contains($url,'mode=VALIDATION_PREVIEW')){$previewed=true;return reply(['status'=>'VALID','issues'=>[]]);}
             $submitted=true;return reply(['status'=>'ACCEPTED','submissionId'=>'amazon-123']);
         }
-        if(str_contains($url,'issues'))return reply(['sku'=>$card['sku'],'summaries'=>[['marketplaceId'=>$market,'status'=>['BUYABLE']]]]);
+        if(str_contains($url,'issues')){
+            verify(str_contains($url,'offers')&&str_contains($url,'fulfillmentAvailability'),'Amazon readback requests live offer and seller stock.');
+            return reply($amazonRead);
+        }
         return $duplicate?reply(['sku'=>$card['sku']]):reply([],404);
     });
 verify($amazon->categories('eviye')[0]['id']==='SINK','Amazon product type selection.');
@@ -46,12 +56,45 @@ verify($amazonGallery['imageCount']===2&&
     $amazonGallery['data']['attributes']['main_product_image_locator'][0]['media_location']===$gallery[0]&&
     $amazonGallery['data']['attributes']['other_product_image_locator_1'][0]['media_location']===$gallery[1],
     'Amazon preserves both ordered images using the product type schema.');
+$staleFields=['externally_assigned_product_identifier'=>'[{"value":"1234567890128"}]',
+    'fulfillment_availability'=>'[{"quantity":0}]','purchasable_offer'=>'[{"currency":"USD"}]',
+    'brand'=>'[{"value":"Other brand"}]','item_name'=>'Old title',
+    'main_product_image_locator'=>'[{"media_location":"https://example.test/old.jpg"}]',
+    'other_product_image_locator_1'=>'[{"media_location":"https://example.test/old-angle.jpg"}]',
+    'main_offer_image_locator'=>'[{"media_location":"https://example.test/old-offer.jpg"}]',
+    'bullet_point'=>'[{"value":"Tek hazne"}]'];
+foreach([[$image['image']],$gallery] as $selected){
+    $prepared=$amazon->prepare($card,$draft,['images'=>$selected,'fields'=>$staleFields]);
+    $attributes=$prepared['data']['attributes'];
+    verify($prepared['sku']===$card['sku']&&$attributes['externally_assigned_product_identifier'][0]['value']===$card['barcode']&&
+        $attributes['brand'][0]['value']===$card['brand']&&$attributes['item_name'][0]['value']===$draft['title']&&
+        $attributes['fulfillment_availability'][0]['quantity']===$draft['quantity']&&
+        $attributes['purchasable_offer'][0]['our_price'][0]['schedule'][0]['value_with_tax']===1250.5&&
+        $attributes['bullet_point'][0]['value']==='Tek hazne','Amazon keeps card and offer data while accepting category attributes.');
+    verify($attributes['main_product_image_locator'][0]['media_location']===$selected[0]&&
+        ($attributes['other_product_image_locator_1'][0]['media_location']??null)===($selected[1]??null)&&
+        !isset($attributes['main_offer_image_locator']),'Amazon sends only the selected gallery, including single-photo drafts.');
+}
+foreach(['externally_assigned_product_identifier','fulfillment_availability','purchasable_offer','main_product_image_locator'] as $omittedField){
+    try{$amazon->prepare($card,$draft,$image);throw new RuntimeException('Amazon missing core field: '.$omittedField);}
+    catch(DomainException $error){verify(str_contains($error->getMessage(),'Amazon ürün tipi'),'Missing schema fields cannot be silently skipped.');}
+}
+$omittedField=null;
 try{$amazon->prepare($card,$draft,['images'=>[...$gallery,'https://example.test/third.jpg']]);throw new RuntimeException('Image slot limit not checked.');}
 catch(DomainException $error){verify(str_contains($error->getMessage(),'görsel sayısını'),'Amazon does not silently discard a photo.');}
 verify($amazon->preview($amazonItem)['status']==='valid'&&$previewed&&!$submitted,'Preview cannot submit an item.');
 try{$amazon->submit($amazonItem);throw new RuntimeException('Duplicate guard failed.');}catch(DomainException){verify(!$submitted,'Existing Amazon listing is protected.');}
 $duplicate=false;
 verify($amazon->submit($amazonItem)==='amazon-123'&&$amazon->review('amazon-123',$amazonItem)==='approved','Amazon checks the returned seller SKU.');
+$verifiedRead=$amazonRead;
+foreach([['offers'=>null],['fulfillmentAvailability'=>null],['fulfillmentAvailability'=>[['quantity'=>1]]],
+    ['offers'=>[['price'=>['amount'=>1250.49]]]],['offers'=>[['price'=>['currency'=>'USD']]]],
+    ['offers'=>[['offerType'=>'B2B']]],['summaries'=>[['status'=>['DISCOVERABLE']]]]] as $difference){
+    $amazonRead=array_replace_recursive($verifiedRead,$difference);
+    verify($amazon->review('amazon-123',$amazonItem)==='waiting','A missing or mismatched Amazon offer must not count as a confirmed sale.');
+}
+$amazonRead=$verifiedRead+['issues'=>[['severity'=>'ERROR']]];
+verify($amazon->review('amazon-123',$amazonItem)==='rejected','Amazon listing errors take priority over buyable status.');
 
 $cicekWritten=false;
 $cicekBarcode=$card['barcode'];
@@ -109,9 +152,9 @@ try{$amazon->prepare($withoutGtin,$draft,['images'=>$gallery,'sellerBarcode'=>$c
 catch(DomainException $e){verify(str_contains($e->getMessage(),'geçerli barkod'),'Amazon still requires a verified GTIN on the stock card.');}
 
 foreach(['mediamarkt'=>'mediamarkt-tr.mirakl.net','teknosa'=>'teknosatr-prod.mirakl.net'] as $provider=>$host){
-    $catalog=false;$offer=false;
+    $catalog=false;$offer=false;$offerActive=false;
     $gateway=new DirectListingPublication($provider,['shopId'=>'46','apiKey'=>'fake','apiHost'=>'https://'.$host],time()+25,
-        static function($method,$url,$headers,$body)use($card,$host,&$catalog,&$offer){
+        static function($method,$url,$headers,$body)use($card,$host,&$catalog,&$offer,&$offerActive){
             verify(parse_url($url,PHP_URL_HOST)===$host&&str_contains($url,'shop_id=46'),'Mirakl uses the exact seller host and shop.');
             $path=parse_url($url,PHP_URL_PATH);
             if($path==='/api/hierarchies')return reply(['hierarchies'=>[['code'=>'100','label'=>'Root','parent_code'=>''],
@@ -135,7 +178,7 @@ foreach(['mediamarkt'=>'mediamarkt-tr.mirakl.net','teknosa'=>'teknosatr-prod.mir
                 $offer=true;return reply(['import_id'=>99],201);
             }
             if($path==='/api/offers/imports/99')return reply(['import_id'=>99,'status'=>'COMPLETE','lines_in_success'=>1]);
-            if($path==='/api/offers')return $offer?reply(['total_count'=>1,'offers'=>[['shop_sku'=>$card['sku'],'product_sku'=>'remote','currency_iso_code'=>'TRY','quantity'=>2,'price'=>1250.5]]]):reply(['total_count'=>0,'offers'=>[]]);
+            if($path==='/api/offers')return $offer?reply(['total_count'=>1,'offers'=>[['shop_sku'=>$card['sku'],'product_sku'=>'remote','currency_iso_code'=>'TRY','active'=>$offerActive,'quantity'=>2,'price'=>1250.5]]]):reply(['total_count'=>0,'offers'=>[]]);
             throw new RuntimeException('Unexpected fixture route.');
         });
     verify($gateway->categories()===[['id'=>'101','path'=>'Root / Fırın']],'Mirakl excludes parent and uses Turkish category labels.');
@@ -148,6 +191,8 @@ foreach(['mediamarkt'=>'mediamarkt-tr.mirakl.net','teknosa'=>'teknosatr-prod.mir
     verify($gateway->preview($item)['status']==='prepared'&&!$catalog&&!$offer,'Preview does not create a product or an offer.');
     verify($gateway->submit($item)==='88'&&$gateway->review('88',$item)==='stock_required'&&!$offer,'Catalog acceptance does not mean offer approval.');
     $receipt=$gateway->offer($item);
+    verify($gateway->reviewOffer($receipt,$item)==='stock_waiting','An inactive Mirakl offer is not confirmed even when quantity and price match.');
+    $offerActive=true;
     verify($gateway->reviewOffer($receipt,$item)==='approved','Mirakl verifies import plus catalog SKU, currency, price and stock.');
 }
 echo "Four direct publication adapters passed.\n";

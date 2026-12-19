@@ -34,6 +34,7 @@ final class MarketplacePublicationQueue
             if(isset($payload['catalogSku']))$row['catalogSku']=$payload['catalogSku'];
             if(isset($payload['shippingReceipt']))$row['shippingReceipt']=$payload['shippingReceipt'];
         }
+        if($provider==='n11'&&str_starts_with($row['barcode'],'sku#'))$row['barcode']='';
         unset($row['payload']);
         return $row;
     }
@@ -139,7 +140,15 @@ final class MarketplacePublicationQueue
             InventoryPublicationProfile::requireChannel($content['publicationProduct']['profile']??null,$provider,$draft);
             $fields=MarketplacePublicationImages::fields($this->db,$company,$card,$provider,$input);
             $payload=self::listingPayload($provider,$card,$draft,$fields);
-            $barcode=$provider==='trendyol'?$payload['barcode']:$card['barcode'];
+            $barcode=match($provider){
+                'trendyol'=>$payload['barcode'],
+                'n11'=>N11ListingPublication::queueKey($payload),
+                'pttavm'=>$payload['ean'],
+                default=>$card['barcode'],
+            };
+            if(in_array($provider,['pttavm','n11'],true)&&$this->db->one('SELECT barcode FROM '.self::TABLE.
+                ' WHERE company_id=? AND product_key=? AND provider=? AND barcode<>? LIMIT 1',[$company,$key,$provider,$barcode]))
+                throw new \DomainException('Bu stok kartı için aynı pazaryerinde farklı barkodla bir gönderim zaten var.');
             $existing=$this->db->one('SELECT product_key,provider,barcode,state,receipt,payload FROM '.self::TABLE.' WHERE company_id=? AND provider=? AND barcode=?',[$company,$provider,$barcode]);
             $now=time();
             if($existing){
@@ -147,7 +156,7 @@ final class MarketplacePublicationQueue
                 if(($provider==='n11'&&$existing['state']==='rejected')||($provider==='koctas'&&$existing['state']==='catalog_required')){
                     $this->db->run('UPDATE '.self::TABLE." SET actor_id=?,connection_version=?,payload=?,state='queued',receipt='',due=?,created=? WHERE company_id=? AND provider=? AND barcode=?",
                         [$actor,(int)$connection['version'],json_encode($payload,JSON_THROW_ON_ERROR),$now,$now,$company,$provider,$barcode]);
-                    return ['provider'=>$provider,'barcode'=>$barcode,'state'=>'queued','receipt'=>''];
+                    return ['provider'=>$provider,'barcode'=>$provider==='n11'?($payload['barcode']??''):$barcode,'state'=>'queued','receipt'=>''];
                 }
                 if($provider==='hepsiburada'&&$existing['state']==='shipping_rejected'){
                     $previous=json_decode($existing['payload'],true,32,JSON_THROW_ON_ERROR);
@@ -159,6 +168,7 @@ final class MarketplacePublicationQueue
                     return ['provider'=>$provider,'barcode'=>$barcode,'state'=>'shipping_required','receipt'=>$existing['receipt'],'catalogSku'=>$previous['catalogSku']];
                 }
                 unset($existing['product_key'],$existing['payload']);
+                if($provider==='n11')$existing['barcode']=$payload['barcode']??'';
                 return $existing;
             }
             if($provider==='trendyol'){
@@ -170,7 +180,7 @@ final class MarketplacePublicationQueue
             }
             $this->db->run('INSERT INTO '.self::TABLE." (company_id,provider,barcode,product_key,actor_id,connection_version,payload,state,receipt,due,created) VALUES (?,?,?,?,?,?,?,'queued','',?,?)",
                 [$company,$provider,$barcode,$key,$actor,(int)$connection['version'],json_encode($payload,JSON_THROW_ON_ERROR),$now,$now]);
-            return ['provider'=>$provider,'barcode'=>$barcode,'state'=>'queued','receipt'=>''];
+            return ['provider'=>$provider,'barcode'=>$provider==='n11'?($payload['barcode']??''):$barcode,'state'=>'queued','receipt'=>''];
         });
     }
 

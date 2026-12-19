@@ -16,11 +16,15 @@ final class PttavmListingPublication
 
     public static function payload(array $card,array $draft,mixed $desi,mixed $images):array
     {
-        $sku=StockGatewayReceipt::code($card['sku']??null);$ean=$card['barcode']??null;
+        $sku=StockGatewayReceipt::code($card['sku']??null);
+        $ean=$draft['sellerFields']['barcode']??'';
+        if($ean==='')$ean=$card['barcode']??'';
+        if(!is_string($ean)||!InventoryCatalog::validGtin($ean))
+            throw new \InvalidArgumentException('PTT AVM için doğrulanmış ürün barkodunu Kanal barkodu (EAN) alanına girin.');
         $category=$draft['categoryId']??'';$title=$draft['title']??'';$description=$draft['description']??'';
         $brand=trim($draft['brandId']??'');
         $quantity=$draft['quantity']??null;$price=$draft['priceCents']??null;$vat=$draft['vatRate']??null;
-        if(!is_string($ean)||!InventoryCatalog::validGtin($ean)||!preg_match('/^[1-9][0-9]{0,8}$/D',$category)||
+        if(!preg_match('/^[1-9][0-9]{0,8}$/D',$category)||
             $title===''||mb_strlen($title)>200||$description===''||$brand===''||!is_int($quantity)||$quantity<1||$quantity>9999||
             !is_int($price)||$price<=100||!in_array($vat,[0,1,10,20],true)||(!is_int($desi)&&!is_float($desi))||
             !is_finite($desi)||$desi<0||$desi>300)

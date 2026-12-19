@@ -194,14 +194,16 @@ final class DirectListingPublication
                 'externally_assigned_product_identifier'=>[['type'=>match(strlen($barcode)){8=>'ean',12=>'upc',13=>'ean',default=>'gtin'},'value'=>$barcode,'marketplace_id'=>self::MARKET]],
                 'fulfillment_availability'=>[['fulfillment_channel_code'=>'DEFAULT','quantity'=>$quantity]],
                 'purchasable_offer'=>[['marketplace_id'=>self::MARKET,'currency'=>'TRY','audience'=>'ALL','our_price'=>[['schedule'=>[['value_with_tax'=>$price/100]]]]]]];
-            $secondary=array_filter(array_column($fields,'id'),static fn($id)=>preg_match('/^other_product_image_locator_[1-8]$/D',$id));
+            $fieldIds=array_column($fields,'id');
+            if(array_diff(['externally_assigned_product_identifier','fulfillment_availability','purchasable_offer'],$fieldIds))
+                throw new \DomainException('Amazon ürün tipi barkod, stok ve fiyat bilgilerinin birlikte gönderimini desteklemiyor.');
+            $secondary=array_filter($fieldIds,static fn($id)=>preg_match('/^other_product_image_locator_[1-8]$/D',$id));
             natsort($secondary);
             $slots=['main_product_image_locator',...array_values($secondary)];
-            if(count($images)>count($slots)||(count($images)>1&&!in_array($slots[0],array_column($fields,'id'),true)))
+            if(count($images)>count($slots)||!in_array($slots[0],$fieldIds,true))
                 throw new \DomainException('Amazon ürün tipi seçilen görsel sayısını desteklemiyor.');
             foreach($images as $index=>$image){
                 $id=$slots[$index];
-                $imageFields[$id]=true;
                 $auto[$id]=[['media_location'=>$image,'marketplace_id'=>self::MARKET]];
             }
             if(!empty($card['brand']))$auto['brand']=[['value'=>$card['brand'],...$locale]];
@@ -221,7 +223,9 @@ final class DirectListingPublication
             if(!is_string($raw)||strlen($raw)>16000)throw new \InvalidArgumentException('Kategori alanı geçersiz.');
             if($this->provider==='amazontr'){
                 $value=$auto[$id]??null;
-                if(trim($raw)!==''&&(count($images)===1||!isset($imageFields[$id])))$value=self::amazonAttribute($field,$raw);
+                // Stale category JSON must not replace card identity, offer terms or the selected gallery.
+                if($value===null&&trim($raw)!==''&&!preg_match('/_image_locator(?:_[0-9]+)?$/D',$id))
+                    $value=self::amazonAttribute($field,$raw);
                 if($value!==null)$attributes[$id]=$value;
                 elseif($field['required'])$missing[]=$field['label'];
                 continue;
@@ -391,13 +395,17 @@ final class DirectListingPublication
     public function review(string $receipt,array $payload):string
     {
         if($this->provider==='amazontr'){
-            try{$reply=$this->http->request('GET',$this->itemUrl($payload['sku'],['includedData'=>'summaries,issues']),$this->headers,null,$this->deadline);}
+            try{$reply=$this->http->request('GET',$this->itemUrl($payload['sku'],['includedData'=>'summaries,issues,offers,fulfillmentAvailability']),$this->headers,null,$this->deadline);}
             catch(MarketplaceStockFailure $failure){if($failure->httpStatus===404)return 'waiting';throw $failure;}
             if(($reply['sku']??null)!==$payload['sku'])throw new MarketplaceStockFailure();
             foreach($reply['issues']??[] as $issue)if(($issue['severity']??null)==='ERROR')return 'rejected';
-            foreach($reply['summaries']??[] as $summary)
-                if(($summary['marketplaceId']??null)===self::MARKET&&in_array('BUYABLE',$summary['status']??[],true))return 'approved';
-            return 'waiting';
+            $summaries=array_values(array_filter($reply['summaries']??[],static fn($row)=>($row['marketplaceId']??null)===self::MARKET));
+            if(count($summaries)!==1||!empty($summaries[0]['fnSku'])||!in_array('BUYABLE',$summaries[0]['status']??[],true))return 'waiting';
+            $attributes=$payload['data']['attributes'];
+            $quantity=$attributes['fulfillment_availability'][0]['quantity']??null;
+            $price=MarketplacePrice::cents($attributes['purchasable_offer'][0]['our_price'][0]['schedule'][0]['value_with_tax']??null);
+            return is_int($quantity)&&$price!==null&&AmazonTurkeyStockGateway::sellerStock($reply)===$quantity&&
+                AmazonTurkeyStockGateway::retailPrice($reply)===$price?'approved':'waiting';
         }
         if($this->provider==='ciceksepeti'){
             $reply=$this->get('/api/v1/Products/batch-status/'.rawurlencode($receipt));
@@ -477,7 +485,7 @@ final class DirectListingPublication
         if(count($offers)!==1||($item['shop_sku']??null)!==$payload['sku']||($item['currency_iso_code']??null)!=='TRY'||
             !hash_equals($tag,StockGatewayReceipt::tag($this->config['shopId'],StockGatewayReceipt::code($item['product_sku']??null))))
             throw new MarketplaceStockFailure();
-        return ($item['quantity']??null)===$quantity&&MarketplacePrice::cents($item['applicable_pricing']['price']??$item['price']??null)===(int)round($payload['data']['offer']['price']*100)
+        return ($item['active']??null)===true&&($item['quantity']??null)===$quantity&&MarketplacePrice::cents($item['applicable_pricing']['price']??$item['price']??null)===(int)round($payload['data']['offer']['price']*100)
             ?'approved':'stock_waiting';
     }
 }
