@@ -103,8 +103,9 @@ export function bindInventory(app,state){
   if(!current())return;
   model.layout=state.data?.inventoryLayout;
   model.capabilities=permissions();
-  importHeading.paint(model.data);
+  const restoreImportFocus=document.activeElement?.hasAttribute('data-inventory-import-dashboard');
   if(!priceForm())search.paint(()=>{paintContent(root,stockCards?stockCardsView(model):inventoryView(model,{actionMenu:true}));});
+  importHeading.paint(model.data,restoreImportFocus);
  };
  async function refreshCategories(){
   const request=categoryRead.begin();

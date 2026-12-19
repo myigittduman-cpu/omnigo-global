@@ -437,3 +437,36 @@ html body #dialog.listing-sale-dialog{
  .listing-sale-table small{font-size:12px}
  #dialog .listing-sale-search input{font-size:16px}
 }
+
+[data-inventory] .stock-cards-tabbar.workspace-control-panel{--stock-action-gap:10px}
+.stock-cards-tabbar > nav > [data-inventory-import-actions]{
+ display:flex;
+ flex:0 0 calc((100% - (var(--stock-action-columns) - 1) * var(--stock-action-gap)) / var(--stock-action-columns));
+ min-inline-size:0;
+}
+.stock-cards-tabbar > nav > [data-inventory-import-actions] > .btn{
+ flex:1;
+ inline-size:100%;
+ min-inline-size:0;
+ min-block-size:48px;
+ margin:0;
+ padding:6px 8px;
+ gap:5px;
+ flex-wrap:wrap;
+ white-space:normal;
+ text-align:center;
+ line-height:1.2;
+}
+.stock-cards-tabbar.workspace-control-panel :is(nav,.stock-cards-shortcuts)>*{position:relative}
+.stock-cards-tabbar.workspace-control-panel :is(nav,.stock-cards-shortcuts)>*:not(:last-child)::after{
+ content:"";
+ position:absolute;
+ inset:20% calc(var(--stock-action-gap) / -2) 20% auto;
+ inline-size:1px;
+ background:linear-gradient(transparent,var(--control-border,#c7aa7299),transparent);
+ pointer-events:none;
+}
+@media(min-width:1450px){
+ [data-inventory] .stock-cards-tabbar[data-listing-sale-enabled]:has([data-inventory-import-actions]){--stock-action-columns:8}
+ [data-inventory] .stock-cards-tabbar[data-listing-sale-enabled]:has([data-inventory-import-actions]):has([data-count-list]){--stock-action-columns:9}
+}

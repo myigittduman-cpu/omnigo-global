@@ -246,3 +246,52 @@ span.inbox-product-image img[hidden] {display:none}
  .inbox-template-rail {min-block-size:44px}
  .inbox-template-picker {gap:6px;padding:8px}
 }
+
+body #app .workspace .marketplace-questions .inbox-filter-panel{
+ display:grid;
+ grid-template-columns:minmax(0,1fr);
+ gap:12px;
+}
+.inbox-filter-panel .inbox-controls-head{
+ display:flex;
+ align-items:center;
+ justify-content:space-between;
+ gap:8px 14px;
+ flex-wrap:wrap;
+ min-inline-size:0;
+}
+body #app .workspace .marketplace-questions .inbox-filter-panel .inbox-status-filters{
+ flex:1 1 auto;
+ flex-wrap:wrap;
+ gap:6px;
+}
+.inbox-filter-panel .inbox-status-filters button{min-inline-size:7.2rem}
+body #app .workspace .marketplace-questions .inbox-filter-panel .inbox-controls-head .btn{
+ min-block-size:44px;
+ margin-inline-start:auto;
+}
+body #app .workspace .marketplace-questions .inbox-filter-panel .inbox-provider-filters{
+ display:grid;
+ grid-template-columns:repeat(auto-fit,minmax(min(100%,6.65rem),1fr));
+ gap:6px;
+ align-items:stretch;
+ inline-size:100%;
+ overflow:visible;
+}
+body #app .workspace .marketplace-questions .inbox-filter-panel .inbox-provider-filters button{
+ display:flex;
+ grid-column:auto;
+ justify-content:center;
+ align-items:center;
+ min-inline-size:0;
+ min-block-size:44px;
+ padding:6px 8px;
+ gap:5px;
+ white-space:normal;
+ overflow-wrap:anywhere;
+ text-align:center;
+}
+.inbox-filter-panel .inbox-provider-count{flex:none}
+@media(max-width:550px){
+ .inbox-filter-panel .inbox-status-filters button{min-inline-size:0;flex:1 1 auto}
+}

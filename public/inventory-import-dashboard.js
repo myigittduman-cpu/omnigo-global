@@ -15,15 +15,23 @@ function ensureStyles(){
 }
 if(typeof document!=='undefined')void ensureStyles();
 
-/** Mount into the real shared page heading; never add a row to the stock controls. */
+/** Keep the report control alive when stock navigation is repainted. */
 const headingMounts=new WeakMap();
 export function mountInventoryImportHeading(root,{admin,onOpen}){
  const heading=root.closest('.main')?.querySelector(':scope > .page-heading'),actions=heading?.querySelector('.page-heading-actions');
  if(!admin||!heading||!actions)return {paint(){},dispose(){}};
  headingMounts.get(heading)?.dispose();
- const host=document.createElement('div');host.dataset.inventoryImportActions='';heading.classList.add('inventory-page-heading');actions.append(host);let markup='',disposed=false;
+ const host=document.createElement('div');host.dataset.inventoryImportActions='';heading.classList.add('inventory-page-heading');let markup='',disposed=false;
  const click=event=>{if(event.target.closest('[data-inventory-import-dashboard]'))onOpen();};host.addEventListener('click',click);
- const controller={paint(data){if(disposed)return;const next=inventoryImportDashboardButton(data,admin);if(markup===next)return;const focused=host.contains(document.activeElement);host.innerHTML=next;markup=next;if(focused)host.querySelector('button')?.focus({preventScroll:true});},dispose(){if(disposed)return;disposed=true;host.removeEventListener('click',click);host.remove();if(headingMounts.get(heading)===controller){headingMounts.delete(heading);heading.classList.remove('inventory-page-heading');}}};
+ const controller={paint(data,restoreFocus=false){
+  if(disposed)return;
+  const lane=root.querySelector('.stock-cards-tabbar > nav')||actions;
+  const focused=restoreFocus||host.contains(document.activeElement);
+  if(host.parentElement!==lane)lane.append(host);
+  const next=inventoryImportDashboardButton(data,admin);
+  if(markup!==next){host.innerHTML=next;markup=next;}
+  if(focused&&!host.contains(document.activeElement))host.querySelector('button')?.focus({preventScroll:true});
+ },dispose(){if(disposed)return;disposed=true;host.removeEventListener('click',click);host.remove();if(headingMounts.get(heading)===controller){headingMounts.delete(heading);heading.classList.remove('inventory-page-heading');}}};
  headingMounts.set(heading,controller);return controller;
 }
 

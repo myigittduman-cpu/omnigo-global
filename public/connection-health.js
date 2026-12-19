@@ -270,6 +270,12 @@ function marketplaceNotifications(item){
   </ul></template>`:'').join('');
  return buttons?i18nHtml`<span class="health-notice-actions">${buttons}</span>`:'';
 }
+function transferFlow(item){
+ if(!item.active)return '';
+ const lines=['orders','catalog'].filter(kind=>item.transfers?.[kind]?.status&&item.transfers[kind].status!=='unused');
+ return lines.length?`<span class="health-transfer-flow" aria-hidden="true">${lines.map(kind=>
+  '<span'+(item.transfers[kind].status==='running'?' data-flow-active':'')+'></span>').join('')}</span>`:'';
+}
 function transferProgress(transfers={}){
  const names={orders:'Sipariş aktarımı',catalog:'Ürün ve stok aktarımı'};
  const states={unknown:'Durum bilgisi bekleniyor',waiting:'Sırada',running:'Okuma sürüyor',retry:'Yeniden deneme bekliyor',error:'Kontrol gerekli',ready:'Tamamlandı'};
@@ -319,9 +325,13 @@ export function healthResult(report,search='',{admin=Boolean(report.commerce),se
  const showStockUpdates=!/^v[iİı]zyona$/iu.test(report.company.name?.trim()??'');
  const summary=items.length?healthChart(items,report.checkedAt,showStockUpdates):i18nHtml('<p class="report-empty">Bu sayfada eşleşen bağlantı bulunmuyor.</p>');
  const cards=items.map(i=>i18nHtml`<article class="health-card"><div class="health-card-body">
-   <h3 class="health-marketplace-heading">${platform(i.channel)}${marketplaceNotifications(i)}</h3>
+   <div class="health-card-head">
+    <h3 class="health-marketplace-heading">${platform(i.channel)}${marketplaceNotifications(i)}</h3>
+    ${transferFlow(i)}
+    ${i.active?i18nHtml`<div class="health-head-progress">${transferProgress(i.transfers)}</div>`:''}
+   </div>
    <span class="health-badge ${i.active?esc(i.status):'inactive'}" data-health-order-channel="${esc(i.channel)}" data-health-order-status="${i.active?esc(i.status):'inactive'}">${esc(labels[i.active?i.status:'inactive'])}</span>
-   ${i.active?i18nHtml`<div class="health-order-summary"><p data-health-order-message ${warningStates.has(i.status)?'hidden':''}>${esc(i.message)}</p>${transferProgress(i.transfers)}</div>`:''}
+   ${i.active?i18nHtml`<div class="health-order-summary"><p data-health-order-message ${warningStates.has(i.status)?'hidden':''}>${esc(i.message)}</p></div>`:''}
    <dl><div><dt>Mağaza</dt><dd>${esc(i.storeName)||i18nT('Ad eklenmemiş')}</dd></div>
    <div><dt>Son başarılı sipariş kontrolü</dt><dd>${timestamp(i.lastSuccessAt)}</dd></div>
    <div><dt>Veri başlangıcı</dt><dd>${timestamp(i.coverageFrom)}</dd></div></dl>
