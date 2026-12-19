@@ -11,11 +11,10 @@ final class FileCenterProducts
 
     public function listing(int $company, int $page, string $query = '', string $sort = 'stable', string $brand = ''): array
     {
-        // Use the stock page's catalog identity, saved visibility and sorting rules.
-        $stock = (new InventoryRead($this->db))->productPage($company, $query, $page, filter: 'all',
-            sort: $sort, fileCenter: true, brand: $brand);
-        $rows = $stock['rows'];
         $coverage = $this->coverage($company, time());
+        $stock = (new InventoryRead($this->db))->productPage($company, $query, $page, filter: 'all',
+            sort: $sort, fileCenter: true, brand: $brand, fileCenterCoverage: $coverage);
+        $rows = $stock['rows'];
         $keys = array_column($rows, 'product_key');
         $snapshots = (new InventorySourceStock($this->db))->forKeys($company, $keys, includeOfferPrice: true);
         $byMarketplace = array_column($coverage, null, 'name');

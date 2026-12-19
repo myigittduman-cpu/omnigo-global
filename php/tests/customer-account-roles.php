@@ -6,7 +6,7 @@ use Omnigo\{
     AccountDirectory, AccountDirectorySchema, AccountDirectoryWriter, AccountSettingsSchema, AdminMfaSchema, ClientSessionOperator, CustomerAccountRoles, CustomerDashboardAccess,
     CustomerManagement, CustomerNavigationLayout, CustomerNotificationPolicy, CustomerPermissionBatch, CustomerPermissionRoutes, CustomerPermissions, CustomerSensitiveVisibility, CustomerStandardPermissions,
     CustomerUserProvisioning, Database, DeliveryCipher, DesktopClientNotifications, HttpError, InventorySchema,
-    ManagementRoutes, NotificationFeed, NotificationRoutes, NotificationSchema, Security, ShipmentDocuments, ShipmentSchema, ShipmentWriter, SupportSchema, UserPreferences, WorkspaceDesign
+    ManagementRoutes, NotificationFeed, NotificationRoutes, NotificationSchema, Repository, Security, ShipmentDocuments, ShipmentSchema, ShipmentWriter, SupportSchema, UserPreferences, WorkspaceDesign
 };
 
 function check(bool $condition, string $message): void
@@ -192,6 +192,20 @@ check($dashboard['sales'] === [] && $dashboard['marketplaceSales']['channels'] =
 $managerDashboard = CustomerDashboardAccess::filter($db, $managerActor, 1, $dashboardSource);
 check($managerDashboard['workspaceAccess']['navigationLayout'] === CustomerNavigationLayout::STANDARD
     && !isset($managerDashboard['workspaceAccess']['navigationLayouts']), 'Mağaza Yetkilisi paneli yalnız kendi menü düzenini almalı.');
+$today=new DateTimeImmutable('now',new DateTimeZone('Europe/Istanbul'));
+$previousDate=$today->modify('last day of previous month')->format('Y-m-d');
+foreach([[1,15000,true],[1,20000,false],[2,90000,true]] as [$store,$amount,$approved]){
+    $payment=['channel'=>'n11','status'=>'paid','expectedDate'=>$previousDate,'paidDate'=>$previousDate,
+        'expectedCents'=>$amount,'actualCents'=>$amount,'paymentApproval'=>$approved?['at'=>$previousDate]:null];
+    $db->run('INSERT INTO records(company_id,kind,payload,updated) VALUES(?,?,?,?)',[
+        $store,'payments',json_encode($payment,JSON_THROW_ON_ERROR),$today->format(DATE_ATOM),
+    ]);
+}
+$repository=new Repository($db);
+$month=$today->format('Y-m');
+$managerPeriods=$repository->dashboard($managerActor,1,$month)['overviewPaymentPeriods']??null;
+check($managerPeriods['previousMonth']['paidCents']===15000,'Yetkili müşteri yalnız kendi mağazasının onaylı önceki ay toplamını görmeli.');
+check(!isset($repository->dashboard($user,1,$month)['overviewPaymentPeriods']),'Hakediş izni olmayan müşteriye dönem toplamı gönderilmemeli.');
 foreach ([$admin,$managerActor,$legacy] as $allowedUser) {
     $allowed = CustomerDashboardAccess::filter($db, $allowedUser, 1, $dashboardSource);
     check($allowed['summary']['turnoverCents'] === ($allowedUser['role']==='admin'?2300:2100)

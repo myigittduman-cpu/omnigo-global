@@ -175,7 +175,10 @@ final class Repository
             $paymentChannels=array_column($reportChannels,'name');
             if($user['role']==='admin')$result['paymentChannels']=UpcomingManualPayout::channels($this->db,$company,$paymentChannels);
             $result['upcoming']=(new UpcomingPaymentForecast($this->db))->read($company,$allPayments,$reportChannels,$paymentChannels);
-            if($user['role']==='admin')$result['overviewPaymentPeriods']=OverviewPaymentPeriods::summarize($allPayments,$paymentChannels,$clock);
+            $access=$result['workspaceAccess'];
+            if($user['role']==='admin'||(!empty($access['grants']['overview']['view'])&&!isset($access['overviewSections']))){
+                $result['overviewPaymentPeriods']=OverviewPaymentPeriods::summarize($allPayments,$paymentChannels,$clock);
+            }
         }
         if($user['role']==='admin') {
             $inbox=new InboxRepository($this->db);

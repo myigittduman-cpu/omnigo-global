@@ -26,4 +26,19 @@ foreach(['sku','name_asc','name_desc','category'] as $sort){
  $rows=[...$read->listing(1,'',0,'stocked','',50,'',$sort)['items'],...$read->listing(1,'',1,'stocked','',50,'',$sort)['items']];$returned=array_values(array_filter($rows,fn($item)=>$item['key']===$target));
  verify(count($returned)===1&&$returned[0]['sku']==='SKU003'&&$returned[0]['purchasePriceCents']===3061122,'Geri gelen ürün seçili sırada tek satır ve kendi fiyatıyla görünür: '.$sort);
 }
+$db->run("INSERT INTO records(company_id,kind,payload,updated) VALUES(1,'channels',?,?),(1,'integration_hepsiburada','{}',?)",[
+ json_encode(['name'=>'Hepsiburada','status'=>'active','selected'=>true],JSON_THROW_ON_ERROR),gmdate('c'),gmdate('c'),
+]);
+$db->run("UPDATE inventory_listings SET evidence=JSON_SET(evidence,'$.saleActive',0) WHERE company_id=1 AND provider='Hepsiburada'");
+$db->run("UPDATE inventory_listings SET evidence=JSON_SET(evidence,'$.saleActive',1),source_quantity=2
+ WHERE company_id=1 AND provider='Hepsiburada' AND sku IN ('SKU001','SKU029','SKU031')");
+$db->run("UPDATE inventory_listings SET observed_at=? WHERE company_id=1 AND provider='Hepsiburada' AND sku='SKU001'",[gmdate('c',time()-10800)]);
+$center=new Omnigo\FileCenterProducts($db);
+foreach(['stable','name_asc'] as $sort){
+ $order=[];for($page=0;$page<6;$page++)$order=array_merge($order,array_column($read->productPage(1,page:$page,filter:'all',sort:$sort)['rows'],'sku'));
+ $active=array_values(array_intersect($order,['SKU029','SKU031']));
+ $expected=[...$active,...array_values(array_diff($order,$active))];
+ $actual=[];for($page=0;$page<6;$page++)$actual=array_merge($actual,array_column($center->listing(1,$page,sort:$sort)['items'],'sku'));
+ verify($actual===$expected,'Dosya Merkezi güncel, satışa açık stokları sayfalamadan önce öne alır ve seçili sırayı korur: '.$sort);
+}
 echo "Stok sıralaması: güncellenen başlık, tam sonuçta A-Z/Z-A, grup ve güvenli izin listesi geçti.\n";

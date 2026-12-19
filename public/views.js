@@ -59,12 +59,12 @@ export function stats(data,{payments=true,showDetails=true,periodMetrics=null,fo
   <article class="stat stat--money stat--paid${paymentStyle}"><span class="stat-label">${i18nT(overview?'Bu Ay Hesaba Geçen':'Hesaba geçen')}</span><strong>${paid==null?'—':amount(paid)}</strong>${receivedDetail}</article>`;
  }
  const sales=periodMetrics?'':salesStatCards(data,showDetails,!overview||!state||!manualSalesTotals(state,data.dateRange)?.open);
+ const grouped=overview&&payments&&data.overviewPaymentPeriods;
+ const cards=sales+(grouped?'':paymentStats);
  const statsClass=sales?(customerTurnover(data)?' stats--customer':''):' stats--payments-pair';
- const grouped=overview&&periodMetrics&&payments&&data.overviewPaymentPeriods;
- const summary=grouped?overviewPaymentPeriods(data.overviewPaymentPeriods,paymentStats):
-  sales||paymentStats?i18nHtml`<div class="stats${statsClass}">${sales}${paymentStats}</div>`:'';
  return (periodMetrics?salesPeriodMetrics(periodMetrics,state):'')+
-  summary+
+  (cards?i18nHtml`<div class="stats${statsClass}">${cards}</div>`:'')+
+  (grouped?overviewPaymentPeriods(data.overviewPaymentPeriods,paymentStats):'')+
   (payments?paymentCoverage(data.missingPaymentChannels):'');
 }
 export function channelTable(state){return monthlySales(state);}

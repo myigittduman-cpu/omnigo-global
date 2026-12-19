@@ -53,3 +53,20 @@ test('Satış haritası iki rolde de yalnız Analiz ve Raporlar görünümünde 
   assert.match(updated,/data-sales-map-root hidden/);
  }
 });
+
+test('İş Ortağım dönem kartlarını yalnız hakediş erişimi olan kullanıcıda gösterir',()=>{
+ const state={company:1,view:'overview',month:'2026-12',user:{role:'client'},data:{
+  channels:[],sales:[],payments:[],summary:{},
+  workspaceAccess:{pages:{overview:'shown',payments:'shown'},grants:{overview:{view:true},payments:{view:true}}},
+  upcoming:{today:'2026-12-18',periodItems:[]},
+  overviewPaymentPeriods:{
+   month:{from:'2026-12-01',to:'2026-12-18',paidCents:4123783},
+   previousMonth:{from:'2026-11-01',to:'2026-11-30',paidCents:7448649},
+  },
+ }};
+ const visible=content(state);
+ assert.match(visible,/class="sales-period-metrics overview-payment-periods"/);
+ assert.match(visible,/Geçen Ay Hesaba Geçen Hakediş<\/span><strong>₺\u00a074\.486,49<\/strong>/);
+ state.data.workspaceAccess.grants.payments.view=false;
+ assert.doesNotMatch(content(state),/overview-payment-periods|74\.486,49/);
+});

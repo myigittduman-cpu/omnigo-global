@@ -5,7 +5,7 @@ namespace Omnigo;
 final class InventoryRead
 {
     public function __construct(private Database $db){}
-    public function productPage(int $company,string $search='',int $page=0,string $filter='stocked',string $provider='',int $pageSize=10,string $category='',string $sort='stable',bool $fileCenter=false,string $brand='',array $stockCategories=[]): array
+    public function productPage(int $company,string $search='',int $page=0,string $filter='stocked',string $provider='',int $pageSize=10,string $category='',string $sort='stable',bool $fileCenter=false,string $brand='',array $stockCategories=[],array $fileCenterCoverage=[]): array
     {
         $pageSize=$pageSize===50?50:10;
         $page=max(0,min(100000,$page));$params=[$company];
@@ -67,7 +67,8 @@ final class InventoryRead
         }
         $total=(int)$this->db->one('SELECT COUNT(*) n'.$from.' WHERE '.$where,$params)['n'];
         $page=min($page,max(0,(int)ceil($total/$pageSize)-1));
-        $rows=$this->db->all('SELECT p.*'.$from.' WHERE '.$where.' ORDER BY '.InventorySort::order($sort,$positions).' LIMIT '.$pageSize.' OFFSET '.($page*$pageSize),$params);
+        [$priority,$priorityParams]=$fileCenter?InventorySort::fileCenterPriority($this->db,$fileCenterCoverage):['',[]];
+        $rows=$this->db->all('SELECT p.*'.$from.' WHERE '.$where.' ORDER BY '.$priority.InventorySort::order($sort,$positions).' LIMIT '.$pageSize.' OFFSET '.($page*$pageSize),[...$params,...$priorityParams]);
         return compact('rows','filter','category','categories','total','page','pageSize','settings','skuIdentity','brands','providerListings');
     }
     public function listing(int $company,string $search='',int $page=0,string $filter='stocked',string $provider='',int $pageSize=10,string $category='',string $sort='stable',?array $visibility=null,array $stockCategories=[]): array

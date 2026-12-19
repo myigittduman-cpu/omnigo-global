@@ -21,4 +21,24 @@ final class InventorySort
             default=>$stable
         };
     }
+
+    public static function fileCenterPriority(Database $db,array $coverage):array
+    {
+        $checks=[];$params=[];
+        foreach($coverage as $market){
+            if(!$market['ready']||$market['name']==='Shopify')continue;
+            $checks[]='(l.provider=? AND l.observed_at>=?)';
+            array_push($params,$market['name'],gmdate('Y-m-d\TH:i:s',strtotime($market['since'])));
+        }
+        if(!$checks)return ['',[]];
+
+        $type=$db->mysql()?"JSON_TYPE(JSON_EXTRACT(l.evidence,'$.saleActive'))":"JSON_TYPE(l.evidence,'$.saleActive')";
+        $integer=$db->mysql()?'INTEGER':'integer';
+        $active="CASE WHEN JSON_VALID(l.evidence) AND l.source_quantity>0 THEN
+            $type='$integer' AND JSON_EXTRACT(l.evidence,'$.saleActive')=1 ELSE 0 END";
+        // Rank all matches before LIMIT and keep the chosen sort within each group.
+        $exists="EXISTS (SELECT 1 FROM inventory_listings l WHERE l.company_id=p.company_id AND l.product_key=p.product_key
+            AND l.remote_id NOT LIKE 'order-sku:%' AND TRIM(l.sku)<>'' AND (".implode(' OR ',$checks).") AND ($active))";
+        return ["$exists DESC,",$params];
+    }
 }
