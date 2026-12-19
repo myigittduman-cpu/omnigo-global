@@ -70,7 +70,7 @@ export async function openGmail(state){
     '<section class="gmail-mailbox" aria-label="Postalar"><div class="gmail-mailbox-toolbar">'+
     '<form class="gmail-search" data-gmail-search><label class="gmail-search-field">'+icon('search')+
     '<input type="search" name="q" maxlength="160" aria-label="E-postalarda ara" placeholder="E-postalarda ara"></label><button type="submit" class="btn">Ara</button></form>'+
-    '<div class="gmail-account-bar"><strong title="'+esc(account)+'">'+esc(account)+'</strong>'+
+    '<div class="gmail-account-bar">'+(mailbox==='shared'?'<span class="btn gmail-account-name">Omnigo Global</span>':'<strong title="'+esc(account)+'">'+esc(account)+'</strong>')+
     '<button type="button" class="btn" data-mail="reload">Yenile</button>'+
     (mailbox==='personal'?'<button type="button" class="btn" data-mail="disconnect">Bağlantıyı kes</button>':'')+'</div></div>'+
     '<p class="gmail-note" data-mail-note role="status"></p><div class="gmail-message-area" data-messages></div></section></div>';
