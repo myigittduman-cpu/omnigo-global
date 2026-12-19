@@ -15,7 +15,6 @@ final class MarketplacePublicationQueue
 
     public static function install(Database $db):void
     {
-        MarketplaceConnectionSchema::installPublicationAccess($db);
         $text=$db->mysql()?'LONGTEXT':'TEXT';
         $db->run('CREATE TABLE IF NOT EXISTS '.self::TABLE." (company_id INT NOT NULL,provider VARCHAR(32) NOT NULL,barcode VARCHAR(40) NOT NULL,product_key VARCHAR(64) NOT NULL,
             actor_id INT NOT NULL,connection_version INT NOT NULL,payload $text NOT NULL,state VARCHAR(20) NOT NULL,receipt VARCHAR(100) NOT NULL,
@@ -91,8 +90,7 @@ final class MarketplacePublicationQueue
             return 'Mağazanın doğrudan pazaryeri bağlantısı etkin değil.';
         if($provider!=='trendyol'){
             $integrator=$provider==='hepsiburada'?trim((string)($configuration['userAgent']??'')):'omnigo_dev';
-            $row=$this->db->one('SELECT payload FROM records WHERE company_id=? AND kind=?',[$company,$provider.'_publication_access']);
-            $approval=json_decode($row['payload']??'null',true);
+            $approval=MarketplacePublicationAccess::read($this->db,$company,$provider);
             if(($approval['approved']??null)!==true||($approval['connectionVersion']??null)!==(int)$connection['version']||
                 $integrator===''||($approval['integrator']??null)!==$integrator||($provider!=='n11'&&($approval['stageVerified']??null)!==true)){
                 $label=CustomerMarketplaces::PROVIDERS[$provider];

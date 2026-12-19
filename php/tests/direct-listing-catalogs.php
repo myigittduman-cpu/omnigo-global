@@ -104,6 +104,16 @@ $db=new Database(['dsn'=>'sqlite::memory:']);
 $db->pdo->exec(file_get_contents(__DIR__.'/schema.sqlite.sql'));
 InventorySchema::install($db);
 $db->run("INSERT INTO companies VALUES(1,'Ayrı Test Mağazası'),(2,'Diğer')");
+$approvalRecord=['approved'=>true,'stageVerified'=>true,'connectionVersion'=>3,'integrator'=>'omnigo_dev'];
+\Omnigo\AccountSettingsSchema::install($db);
+$db->run('INSERT INTO application_preferences(preference_key,preference_value,version,updated) VALUES(?,?,1,0)',[
+    \Omnigo\MarketplacePublicationAccess::preferenceKey(1,'ciceksepeti'),json_encode($approvalRecord,JSON_THROW_ON_ERROR),
+]);
+check(\Omnigo\DirectListingRoutes::approved($db,1,'ciceksepeti',3),'Çiçeksepeti mağaza onayını kayıt türü genişletmeden okuyabilir.');
+check(!\Omnigo\DirectListingRoutes::approved($db,2,'ciceksepeti',3)&&!\Omnigo\DirectListingRoutes::approved($db,1,'ciceksepeti',4),
+    'İlan onayı başka mağazaya veya bağlantı sürümüne taşınmamalı.');
+$db->run("INSERT INTO records(company_id,kind,payload,updated) VALUES(1,'ciceksepeti_publication_access','{}',?)",[gmdate('c')]);
+check(!\Omnigo\DirectListingRoutes::approved($db,1,'ciceksepeti',3),'Mevcut onay kaydı iptali alternatif kayda üstün gelmeli.');
 $db->run("INSERT INTO users VALUES(1,'integration@example.test','Yetkili','x','admin',NULL)");
 $db->run('INSERT INTO inventory_products(company_id,product_key,title,sku,barcode,image_url,quantity,updated) VALUES(1,?,?,?,?,?,2,?)',
     [$key,$draft['title'],$card['sku'],$barcode,'',gmdate('c')]);

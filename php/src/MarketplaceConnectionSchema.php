@@ -13,16 +13,6 @@ final class MarketplaceConnectionSchema
         self::append($db,['integration_amazontr','integration_ciceksepeti','integration_mediamarkt']);
     }
 
-    public static function installPublicationAccess(Database $db): void
-    {
-        self::append($db,[
-            'n11_publication_access','idefix_publication_access','pttavm_publication_access',
-            'pazarama_publication_access','hepsiburada_publication_access','koctas_publication_access',
-            'amazontr_publication_access','ciceksepeti_publication_access','mediamarkt_publication_access',
-            'teknosa_publication_access',
-        ]);
-    }
-
     private static function append(Database $db,array $kinds): void
     {
         if(!$db->mysql())return;

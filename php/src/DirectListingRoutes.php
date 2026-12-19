@@ -22,8 +22,7 @@ final class DirectListingRoutes
 
     public static function approved(Database $db,int $company,string $provider,int $version):bool
     {
-        $record=$db->one('SELECT payload FROM records WHERE company_id=? AND kind=?',[$company,$provider.'_publication_access']);
-        $data=json_decode($record['payload']??'null',true);
+        $data=MarketplacePublicationAccess::read($db,$company,$provider);
         return ($data['approved']??null)===true&&($data['connectionVersion']??null)===$version&&
             ($data['integrator']??null)==='omnigo_dev'&&($data['stageVerified']??null)===true;
     }
