@@ -24,6 +24,29 @@ check($read->invoke($health,$two)===[],'Kuyruk sonucu müşteri bazında ayrıl�
 $db->run('INSERT INTO marketplace_price_jobs VALUES(?,?,?,?,?,?)',[$one,'amazontr',++$now,'failed','price-3',\Omnigo\MarketplacePriceWorker::AMAZON_CLOSED]);
 check($read->invoke($health,$one)['amazontr']==='price_closed','Satışa kapalı Amazon ilanı doğrulanmış fiyat göstermez');
 
+\Omnigo\InventorySchema::install($db);
+foreach(['listing_key TEXT','product_key TEXT','sku TEXT','remote_id TEXT','connection_version INTEGER'] as $column){
+    $db->run('ALTER TABLE marketplace_stock_requests ADD COLUMN '.$column);
+    $db->run('ALTER TABLE marketplace_price_jobs ADD COLUMN '.$column);
+}
+$db->run('ALTER TABLE marketplace_stock_requests ADD COLUMN quantity INTEGER');
+$db->run('ALTER TABLE marketplace_price_jobs ADD COLUMN price INTEGER');
+$product=str_repeat('a',64);$listing=str_repeat('b',64);$sent=time()-90;$observed=gmdate('c',time()-30);
+$db->run("INSERT INTO records(company_id,kind,payload,version,updated) VALUES(?,'integration_koctas','{}',1,?)",[$one,gmdate('c',$sent-30)]);
+$db->run("INSERT INTO inventory_catalog_jobs(company_id,provider,last_success) VALUES(?,'koctas',?)",[$one,$observed]);
+$db->run("INSERT INTO inventory_listings VALUES(?,'Koçtaş',?,'SOURCE1',?,'SKU1',?,4,?)",
+    [$one,$listing,$product,'{"saleActive":1,"offerPriceCents":3500}',$observed]);
+$db->run("INSERT INTO marketplace_stock_requests(company_id,request_id,created,state,listing_key,product_key,sku,remote_id,connection_version,quantity)
+    VALUES(?,'pilot:koctas:missed-response',?,'uncertain',?,?,'SKU1','SOURCE1',1,4)",[$one,gmdate('c',$sent),$listing,$product]);
+$db->run("INSERT INTO marketplace_price_jobs(company_id,provider,created,state,listing_key,product_key,sku,remote_id,connection_version,price)
+    VALUES(?,'koctas',?,'failed',?,?,'SKU1','SOURCE1',1,3500)",[$one,$sent,$listing,$product]);
+check($read->invoke($health,$one)['koctas']==='ready','A later confirmed catalogue read supersedes stale unknown stock and price responses.');
+$db->run("UPDATE inventory_listings SET observed_at=? WHERE company_id=? AND listing_key=?",[gmdate('c',$sent-1),$one,$listing]);
+check($read->invoke($health,$one)['koctas']==='error','An older catalogue row cannot clear a current transfer problem.');
+$db->run("UPDATE inventory_listings SET observed_at=? WHERE company_id=? AND listing_key=?",[$observed,$one,$listing]);
+$db->run("UPDATE records SET version=2 WHERE company_id=? AND kind='integration_koctas'",[$one]);
+check($read->invoke($health,$one)['koctas']==='error','A different connection cannot verify a previous request.');
+
 $grace=new \Omnigo\ConnectionHealthGrace($db);
 $start=time();
 $stamp=gmdate('c',$start);

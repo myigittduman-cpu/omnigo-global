@@ -7,7 +7,7 @@ final class ConnectionHealth
     public function __construct(private Database $db,private ?DeliveryCipher $cipher=null) {}
     private function latestUpdates(int $company,array &$operations=[]): array
     {
-        $latest=[];
+        $latest=[];$jobs=[];
         $record=static function(string $provider,string $operation,int $created,string $state) use (&$latest):void {
             $previous=$latest[$provider][$operation]['created']??-1;
             if($created<$previous)return;
@@ -16,23 +16,27 @@ final class ConnectionHealth
         };
         if(IntegrationImportSchema::tableAvailable($this->db,'marketplace_price_jobs','receipt')){
             $visible="(state IN ('failed','uncertain','queued','checking') OR (state='succeeded' AND NULLIF(receipt,'') IS NOT NULL))";
-            $rows=$this->db->all("SELECT DISTINCT q.provider,q.created,
-                CASE WHEN q.provider='amazontr' AND q.state='failed' AND q.message=? THEN 'closed' ELSE q.state END state
+            $rows=$this->db->all("SELECT q.*,
+                CASE WHEN q.provider='amazontr' AND q.state='failed' AND q.message=? THEN 'closed' ELSE q.state END outcome
                 FROM marketplace_price_jobs q
                 JOIN (SELECT company_id,provider,MAX(created) AS created FROM marketplace_price_jobs WHERE company_id=? AND $visible GROUP BY company_id,provider) newest
                 ON newest.company_id=q.company_id AND newest.provider=q.provider AND newest.created=q.created WHERE $visible",
                 [MarketplacePriceWorker::AMAZON_CLOSED,$company]);
-            foreach($rows as $row)$record($row['provider'],'price',(int)$row['created'],$row['state']);
+            foreach($rows as $row)$jobs[]=[...$row,'operation'=>'price','at'=>(int)$row['created']];
         }
         if(IntegrationImportSchema::tableAvailable($this->db,'marketplace_stock_requests','receipt_id')){
             $visible="(state IN ('failed','uncertain','queued','sending','accepted') OR (state='succeeded' AND NULLIF(receipt_id,'') IS NOT NULL))";
             foreach(MarketplaceStockJob::CHANNELS as $provider=>$label){
                 $filter=$provider==='hepsiburada'?"(request_id LIKE ? OR request_id NOT LIKE 'pilot:%')":"request_id LIKE ?";
                 $args=[$company,'pilot:'.$provider.':%'];
-                $rows=$this->db->all("SELECT DISTINCT created,state FROM marketplace_stock_requests WHERE company_id=? AND $visible AND $filter
+                $rows=$this->db->all("SELECT * FROM marketplace_stock_requests WHERE company_id=? AND $visible AND $filter
                     AND created=(SELECT MAX(created) FROM marketplace_stock_requests WHERE company_id=? AND $visible AND $filter)",[...$args,...$args]);
-                foreach($rows as $row)$record($provider,'stock',strtotime($row['created']),$row['state']);
+                foreach($rows as $row)$jobs[]=[...$row,'provider'=>$provider,'operation'=>'stock','outcome'=>$row['state'],'at'=>strtotime($row['created'])?:0];
             }
+        }
+        $readbacks=$this->catalogueReadbacks($company,$jobs);
+        foreach($jobs as $index=>$row){
+            $record($row['provider'],$row['operation'],$row['at'],isset($readbacks[$index])?'succeeded':$row['outcome']);
         }
         $result=[];
         foreach($latest as $provider=>$entry){
@@ -60,6 +64,39 @@ final class ConnectionHealth
             };
         }
         return $result;
+    }
+
+    private function catalogueReadbacks(int $company,array $jobs): array
+    {
+        $candidates=array_filter($jobs,static fn(array $job):bool=>
+            isset($job['listing_key'],$job['product_key'],$job['sku'],$job['remote_id'],$job['connection_version'])
+            &&in_array($job['outcome'],['failed','uncertain','closed'],true));
+        if(!$candidates||!IntegrationImportSchema::tableAvailable($this->db,'inventory_listings','observed_at'))return [];
+        $keys=array_values(array_unique(array_column($candidates,'listing_key')));
+        $marks=implode(',',array_fill(0,count($keys),'?'));
+        $cutoff=time()-1800;
+        $listings=[];
+        foreach($this->db->all("SELECT * FROM inventory_listings WHERE company_id=? AND observed_at>=? AND listing_key IN ($marks)",
+            [$company,gmdate('Y-m-d\\TH:i:s',$cutoff),...$keys]) as $row)$listings[$row['provider']][$row['listing_key']]=$row;
+        $passes=array_column($this->db->all('SELECT provider,last_success,error FROM inventory_catalog_jobs WHERE company_id=?',[$company]),null,'provider');
+        $versions=[];$verified=[];
+        foreach($candidates as $index=>$job){
+            $provider=$job['provider'];
+            $listing=$listings[MarketplaceStockJob::CHANNELS[$provider]??''][$job['listing_key']]??null;
+            $pass=$passes[$provider]??[];
+            if(!$listing||!empty($pass['error'])||$listing['sku']!==$job['sku']||$listing['product_key']!==$job['product_key'])continue;
+            $observed=strtotime($listing['observed_at']);
+            if($observed<=$job['at']||$observed>(strtotime($pass['last_success']??'')?:0))continue;
+            $destination=$provider==='hepsiburada'?HepsiburadaStockIdentity::catalogSku($listing):$listing['remote_id'];
+            $version=$versions[$provider]??=MarketplaceStockJob::connectionVersion($this->db,$company,$provider)??0;
+            if($destination!==$job['remote_id']||$version!==(int)$job['connection_version'])continue;
+            $evidence=json_decode($listing['evidence'],true,32,JSON_THROW_ON_ERROR);
+            if($job['operation']==='price'){
+                if(($evidence['saleActive']??null)!==1||($evidence['offerPriceCents']??null)!==(int)$job['price'])continue;
+            }elseif($listing['source_quantity']===null||(int)$listing['source_quantity']!==(int)$job['quantity'])continue;
+            $verified[$index]=true;
+        }
+        return $verified;
     }
 
     private function catalogWriteAvailability(int $company,array $item,array $koctasSource):?string
@@ -241,7 +278,20 @@ final class ConnectionHealth
         }
         if($selectedCompany!==null&&IntegrationImportSchema::tableAvailable($this->db,'inventory_listings','observed_at')){
             $koctas=(new IntegrationImportCatalogSummary($this->db))->sources($selectedCompany,['koctas'],time())['koctas']??[];
-            foreach($items as &$item)$item['writeAvailability']=$this->catalogWriteAvailability($selectedCompany,$item,$koctas);
+            foreach($items as &$item){
+                $item['writeAvailability']=$this->catalogWriteAvailability($selectedCompany,$item,$koctas);
+                $catalog=$item['catalogRead']??[];
+                if(!empty($item['direct'])){
+                    $service=$item['services']['catalog']??[];
+                    $catalog=['last_success'=>$service['lastSuccessAt']??null,
+                        'error'=>($service['status']??null)==='ready'?null:($service['status']??'unverified')];
+                }
+                if($item['active']&&$item['channel']!=='Shopify'&&empty($catalog['error'])
+                    &&(SyncFreshness::age($catalog['last_success']??null,time())??PHP_INT_MAX)<1800)
+                    $item['marketplaceReadAt']=$catalog['last_success'];
+                if(!$item['updatesEnabled']&&CustomerPermissions::isVizyonaName($item['companyName']))
+                    $item['externalStockOwner']='Entegra';
+            }
             unset($item);
         }
         if($selectedCompany!==null&&IntegrationImportSchema::tableAvailable($this->db,'application_preferences','preference_key')){

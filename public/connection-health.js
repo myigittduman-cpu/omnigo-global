@@ -73,17 +73,17 @@ function healthChart(items,checkedAt,showStockUpdates){
     symbol=!enabled?'Kullanılmıyor':failed?'✕':item.updateResult==='ready'?'✓':
      item.updateResult==='updating'?'Güncelleniyor':item.updateResult==='stock_only'?'Stok doğrulandı · Fiyat bekleniyor':
      item.updateResult==='price_only'?'Fiyat doğrulandı · Stok bekleniyor':'Henüz doğrulanmadı';
-    hint=failed?'Son stok veya fiyat gönderimi doğrulanamadı':symbol==='✓'?'Stok ve fiyat gönderimleri doğrulandı':symbol;
+    hint=failed?'Son stok veya fiyat işlemi kontrol bekliyor':symbol==='✓'?'Güncel stok ve fiyat doğrulandı':symbol;
     if(enabled && item.updateOperations){
      const outcomes={updating:'güncelleniyor',succeeded:'doğrulandı',failed:'başarısız',uncertain:'sonuç belirsiz',unverified:'doğrulama bekliyor',closed:'ilan kapalı olduğu için doğrulanamadı'};
      const parts=Object.entries({stock:'Stok',price:'Fiyat'}).map(([operation,label])=>label+' '+(outcomes[item.updateOperations[operation]]||outcomes.unverified));
      hint=parts.join(' · ');
      if(failed)symbol=hint;
-     if(item.updateResult==='price_closed')symbol='İlan satışa kapalı';
+     if(item.updateResult==='price_closed')symbol='Son işlemde ilan kapalı';
      if(!Object.keys(item.updateOperations).length && item.catalogEmpty && !item.catalogRead?.error && readAge(item.catalogRead?.last_success,checkedAt)<healthyWindow){
       symbol='Güncellenecek ilan yok';hint='Son tamamlanan katalog sorgusunda bu mağazaya ait ilan bulunamadı.';
      }
-     if(item.writeApprovalPending){symbol='Gönderim onayı bekleniyor';hint=symbol+' · '+hint;}
+     if(item.writeApprovalPending){symbol='Gönderim yetkisi bekleniyor';hint=symbol+' · '+hint;}
      const availability={
       no_listing:['Güncellenecek ilan yok','Son katalog okumasında güncellenebilecek bir ilan bulunamadı.'],
       no_open_listing:['Satışa açık ilan yok','Katalogdaki ilanlar satışa kapalı.'],
@@ -102,8 +102,14 @@ function healthChart(items,checkedAt,showStockUpdates){
       hint=item.writeAvailability==='zero_stock'?hint:availability[1];
      }
     }
+    if(item.marketplaceReadAt){
+     const read='Pazaryeri okuması güncel · '+timestamp(item.marketplaceReadAt);
+     if(!enabled&&item.externalStockOwner)symbol='Entegra · Güncel okuma';
+     else if(enabled&&!item.writeApprovalPending&&(!item.updateResult||['price_only','stock_only','unverified','price_closed'].includes(item.updateResult))&&!['no_listing','no_open_listing','zero_stock'].includes(item.writeAvailability))symbol='Pazaryerinden güncel';
+     hint=hint===symbol?read:hint+' · '+read;
+    }
    }
-   if(key==='catalog'&&item.direct)hint=item.services.catalog.error||hint;
+   if(key==='catalog'&&item.direct)hint=item.services?.catalog?.error||hint;
    if(key==='catalog'&&!item.direct){
     const read = item.catalogRead || {};
     const attempts=Number(read.attempts);
@@ -133,7 +139,7 @@ function healthChart(items,checkedAt,showStockUpdates){
     symbol='✕';
     failed=true;
    }
-   const last=key==='orders'?item.lastSuccessAt:key==='catalog'?(item.catalogRead?.last_success??service?.lastSuccessAt):service?.lastSuccessAt;
+   const last=key==='orders'?item.lastSuccessAt:key==='catalog'?(item.catalogRead?.last_success??service?.lastSuccessAt):key==='updates'?item.marketplaceReadAt:service?.lastSuccessAt;
    const next=key==='orders'?item.nextRunAt:service?.nextRunAt;
    const state=holding?i18nT('Yeniden kontrol ediliyor'):symbol==='✓'?i18nT('Doğrulandı'):symbol==='✕'?i18nT('Kontrol gerekli'):symbol;
    const headline=i18nText`${item.channel} · ${title}`;
@@ -258,7 +264,7 @@ function marketplaceNotifications(item){
  }
  if(item.reconciliation?.state==='healthy')successes.push(['Sipariş mutabakatı',i18nT('Kayıtlar eşleşiyor'),item.reconciliation.checkedAt]);
  if(item.updateResult==='error'&&item.updatesEnabled!==false)warnings.push(['Stok ve fiyat güncelleme',i18nT('Son stok veya fiyat işlemi başarısız')]);
- if(item.updateResult==='ready'&&item.updatesEnabled!==false)successes.push(['Stok ve fiyat güncelleme',i18nT('Stok ve fiyat gönderimleri doğrulandı')]);
+ if(item.updateResult==='ready'&&item.updatesEnabled!==false)successes.push(['Stok ve fiyat güncelleme',i18nT('Güncel stok ve fiyat doğrulandı')]);
  const buttons=[
   {tone:'warning',symbol:'!',name:i18nT('Uyarılar'),items:warnings},
   {tone:'success',symbol:'✓',name:i18nT('Olumlu bildirimler'),items:successes},
