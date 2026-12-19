@@ -144,7 +144,7 @@ final class InventoryCatalog
             if($aliasBarcode===''&&$old&&$old['sku']===$sku)$aliasBarcode=$evidence['alignedCatalogueBarcode']??$evidence['barcode']??'';
             $aligned=$resolved?$identity->alignedCatalogueKey($sku,$aliasBarcode):null;
             $bound=$resolved&&$provider==='Pazarama'?$identity->pazaramaOfferCard($listing['id'],$sku,$sourceBarcode):null;
-            if(in_array($provider,['Koçtaş','Hepsiburada'],true)&&isset($evidence['verifiedOfferCard'])){
+            if(in_array($provider,['Koçtaş','Hepsiburada','n11'],true)&&isset($evidence['verifiedOfferCard'])){
                 $binding=$evidence['verifiedOfferCard'];
                 if($provider==='Hepsiburada'){
                     if(empty($binding['sourceCatalogId'])||$binding['sourceCatalogId']!==($listing['sourceCatalogId']??null))
@@ -154,6 +154,8 @@ final class InventoryCatalog
                 }
                 if($binding['sku']!==$sku||$binding['barcode']!==$barcode||$binding['target']!==$old['product_key'])
                     throw new CatalogIdentityConflict($provider.' ilanının doğrulanmış kart bilgileri değişti.');
+                if($provider==='n11'&&($binding['sourceBarcode']??'')!==$sourceBarcode)
+                    throw new CatalogIdentityConflict('n11 ilanının kaynak barkodu değişti.');
                 $bound=$old['product_key'];
             }
             if($bound!==null)$aligned=$bound;

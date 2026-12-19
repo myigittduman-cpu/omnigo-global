@@ -102,6 +102,19 @@ try{
     $db->run('UPDATE inventory_listings SET product_key=?,evidence=? WHERE company_id=1 AND provider=? AND remote_id=?',[$target,json_encode($ev,JSON_THROW_ON_ERROR),'Koçtaş',$koctas['id']]);
     foreach([1,2] as $pass)check($catalog->ingestReplay(1,'Koçtaş',$koctas)===$target,'Verified Koçtaş listing must survive replay.');
     check((new InventoryOrderProduct($db))->resolve(1,['provider'=>'Koçtaş','sku'=>'SHARED'])===$target,'Koçtaş order must use its verified listing.');
+    $n11=['id'=>'825763174','sku'=>'BARKOD-42','title'=>'Model 42','quantity'=>1];
+    $alias=$catalog->ingest(1,'n11',$n11);
+    check($alias!==$target,'The n11 offer originally has its own SKU card.');
+    $row=$db->one("SELECT evidence FROM inventory_listings WHERE company_id=1 AND provider='n11' AND remote_id=?",[$n11['id']]);
+    $ev=json_decode($row['evidence'],true,32,JSON_THROW_ON_ERROR);
+    $ev['verifiedOfferCard']=['target'=>$target,'sku'=>$n11['sku'],'barcode'=>'','sourceBarcode'=>''];
+    $db->run("UPDATE inventory_listings SET product_key=?,evidence=? WHERE company_id=1 AND provider='n11' AND remote_id=?",
+        [$target,json_encode($ev,JSON_THROW_ON_ERROR),$n11['id']]);
+    check($catalog->ingestReplay(1,'n11',$n11)===$target,'A verified n11 offer retains the canonical card when its SKU remains the same.');
+    try{
+        $catalog->ingestReplay(1,'n11',[...$n11,'barcode'=>'DIFFERENT-42']);
+        throw new RuntimeException('An offer with a different barcode reused the n11 binding.');
+    }catch(\Omnigo\CatalogIdentityConflict){}
     check($db->all('SELECT * FROM inventory_balances')===$history,'History must survive Koçtaş replay.');
     $idefix=['id'=>'POOL-42','barcode'=>'POOL-42','sku'=>'MODEL-42','model'=>'MODEL-42','title'=>'Model 42','quantity'=>3];
     $card=$catalog->ingest(1,'idefix',$idefix);
