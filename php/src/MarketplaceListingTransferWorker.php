@@ -19,7 +19,8 @@ final class MarketplaceListingTransferWorker
             ORDER BY t.due,t.created,t.request_id LIMIT 1',[time()]);
         if(!$row)return false;
         $plan=json_decode($row['payload'],true,64,JSON_THROW_ON_ERROR);
-        foreach($plan['lines'] as &$line){
+        if(isset($plan['sale']))(new MarketplaceListingSale($this->db,$this->pilot))->advance($row,$plan);
+        else foreach($plan['lines'] as &$line){
             if(!in_array($line['state'],['waiting','sending'],true))continue;
             $provider=$line['provider'];
             $values=$plan['changes'][$provider]??['quantity'=>$row['quantity'],'priceCents'=>$row['price']];
@@ -30,7 +31,7 @@ final class MarketplaceListingTransferWorker
         $waiting=(bool)array_filter($plan['lines'],static fn($line)=>$line['state']==='waiting');
         $sending=(bool)array_filter($plan['lines'],static fn($line)=>$line['state']==='sending');
         $this->db->run('UPDATE marketplace_listing_transfers SET payload=?,done=?,due=? WHERE company_id=? AND request_id=?',
-            [json_encode($plan,JSON_THROW_ON_ERROR),(int)!($waiting||$sending),$sending?time()+5:0,$row['company_id'],$row['request_id']]);
+            [json_encode($plan,JSON_THROW_ON_ERROR),(int)!($waiting||$sending),$sending||$waiting&&isset($plan['sale'])?time()+5:0,$row['company_id'],$row['request_id']]);
         return true;
     }
 
@@ -51,8 +52,8 @@ final class MarketplaceListingTransferWorker
         foreach($approved as $target){
             $candidate=$current[$target['provider']][$target['key']]??null;
             $prior=$previous[$target['sku']]??[];
-            if($row['quantity']!==null)$line['details'][]=$this->operation($row,$target,$candidate,$actor,$canSend,'stock',$prior['stock']??null);
-            if($row['price']!==null)$line['details'][]=$this->operation($row,$target,$candidate,$actor,$canSend,'price',$prior['price']??null);
+            if($row['quantity']!==null&&in_array('stock',$target['retryKinds']??['stock'],true))$line['details'][]=$this->operation($row,$target,$candidate,$actor,$canSend,'stock',$prior['stock']??null);
+            if($row['price']!==null&&in_array('price',$target['retryKinds']??['price'],true))$line['details'][]=$this->operation($row,$target,$candidate,$actor,$canSend,'price',$prior['price']??null);
         }
         $states=array_column($line['details'],'state');
         if(array_diff($states,self::TERMINAL))$line['state']='sending';

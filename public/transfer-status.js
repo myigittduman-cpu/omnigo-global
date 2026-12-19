@@ -1,7 +1,8 @@
 import {api} from './api.js';
-import {esc,money,platform} from './ui.js';
+import {esc,platform} from './ui.js';
 import {loadingState,contentError} from './content-state.js';
 import {paginationButtons} from './pagination-controls.js';
+import {confirmAction} from './action-confirmation.js';
 
 const labels={waiting:'Sırada',queued:'Sırada',sending:'Gönderiliyor',accepted:'Onay bekleniyor',
  checking:'Doğrulanıyor',approval_required:'Gönderim onayı bekleniyor',succeeded:'Aktarıldı',failed:'Aktarılamadı',
@@ -13,38 +14,71 @@ const glyphs={
  error:'<path d="m5 5 6 6m0-6-6 6"/>',
  waiting:'<circle cx="8" cy="8" r="5"/><path d="M8 5v3l1.9 1.2"/>'
 };
+const transferRank=line=>waiting.has(line.state)?0:line.state==='succeeded'?2:1;
 const date=new Intl.DateTimeFormat('tr-TR',{dateStyle:'short',timeStyle:'short',timeZone:'Europe/Istanbul'});
 export const transferBadge='<span class="transfer-count" data-transfer-count hidden></span>';
 
-export function transferState(line){
+export function transferState(line,key=''){
  const tone=line.state==='succeeded'?'success':waiting.has(line.state)?'waiting':'error';
  const label=line.state==='missing'&&line.closed?'İlan satışa kapalı':labels[line.state]??'Sonuç doğrulanamadı';
- return '<span class="transfer-state"><span class="transfer-state-icon" data-tone="'+tone+'"><svg viewBox="0 0 16 16" aria-hidden="true">'+glyphs[tone]+'</svg></span><span>'+label+'</span></span>';
+ const icon='<svg viewBox="0 0 16 16" aria-hidden="true">'+glyphs[tone]+'</svg>';
+ const mark=tone==='error'&&key?'<button type="button" class="transfer-state-icon transfer-reason-button" data-tone="error" data-transfer-reason="'+
+  esc(key)+'" aria-label="'+esc(line.provider+' · '+label+' · Ayrıntılar')+'">'+icon+'</button>':
+  '<span class="transfer-state-icon" data-tone="'+tone+'">'+icon+'</span>';
+ const reason=shortReason(line);
+ return '<span class="transfer-state">'+mark+'<span class="transfer-state-text"><span>'+label+'</span>'+
+  (reason?'<small class="transfer-short-reason" title="'+esc(reason)+'">'+esc(reason)+'</small>':'')+'</span></span>';
 }
-function detailMarkup(line,key,expanded){
- const details=(line.details??[]).filter(operation=>operation.message||operation.sku);
- if(!details.length&&!line.message)return '—';
- return '<details data-transfer-detail="'+esc(key)+'" '+(expanded.has(key)?'open':'')+'><summary>Ayrıntıları göster</summary>'+
-  (line.message?'<p>'+esc(line.message)+'</p>':'')+(details.length?'<ul>'+details.map(item=>
-   '<li><strong>'+(item.kind==='stock'?'Stok':'Satış fiyatı')+'</strong>'+
-   (item.sku?' · '+esc(item.sku):'')+'<small>'+esc([labels[item.state],item.message].filter(Boolean).join(' · '))+'</small></li>').join('')+'</ul>':'')+'</details>';
+function shortReason(line){
+ const specific=(line.details??[]).find(item=>item.message)?.message;
+ return String(specific||line.message||'').replace(/\s+/g,' ').trim();
 }
-export function transferTable(data,{card=false,expanded=new Set()}={}){
+const lineKey=(item,line)=>item.requestId+'|'+line.provider;
+function protectTransfer(node){
+ node.setAttribute('data-transfer-protected','');
+ for(const event of ['copy','dragstart','selectstart'])node.addEventListener(event,action=>action.preventDefault());
+}
+function showReason(item,line,trigger){
+ const modal=document.createElement('dialog');
+ modal.className='transfer-reason-dialog';
+ modal.setAttribute('aria-label','Aktarım açıklaması');
+ protectTransfer(modal);
+ modal.innerHTML='<header><h3>Aktarım açıklaması</h3><button type="button" class="btn" data-reason-close>Kapat</button></header>'+
+  '<div class="transfer-reason-body"><strong>'+esc(line.provider)+' · '+esc(item.sku||item.title||'Ürün')+'</strong>'+
+  (shortReason(line)?'<p>'+esc(line.message||shortReason(line))+'</p>':'<p>Pazaryeri ayrıntılı bir açıklama iletmedi.</p>')+
+  (line.details?.length?'<ul>'+line.details.map(detail=>{
+   const title=detail.kind==='stock'?'Stok':detail.kind==='sale'?'Satış durumu':'Satış fiyatı';
+   return '<li><strong>'+title+'</strong>'+(detail.sku?' · '+esc(detail.sku):'')+
+    '<small>'+esc([labels[detail.state],detail.message].filter(Boolean).join(' · '))+'</small></li>';
+  }).join('')+'</ul>':'')+'</div>';
+ document.body.append(modal);
+ const close=modal.querySelector('[data-reason-close]');
+ close.onclick=()=>modal.close();
+ modal.addEventListener('close',()=>{modal.remove();if(trigger.isConnected)trigger.focus({preventScroll:true});},{once:true});
+ modal.showModal();close.focus();
+}
+
+export function transferTable(data,{card=false}={}){
  if(!data.items.length)return '<p class="form-help transfer-empty">Kayıtlı stok veya fiyat aktarımı bulunmuyor.</p>';
  const items=data.items.map(item=>{
   const when=esc(date.format(item.created));
   const product='<strong>'+esc(item.title||'Ürün kaydı')+'</strong><small>'+esc(item.sku||item.requestId)+'</small>';
-  const heading=!card?'<th scope="rowgroup" rowspan="'+Math.max(1,item.lines.length)+'">'+product+'</th>':'';
-  if(!item.lines.length)return '<tbody><tr>'+heading+'<td>'+when+'</td><td colspan="5">Gönderime alınan pazaryeri bulunamadı.</td></tr></tbody>';
-  return '<tbody>'+item.lines.map((line,index)=>'<tr>'+(index===0?heading+
-   '<td rowspan="'+item.lines.length+'">'+when+'</td>':'')+'<td><span class="transfer-provider">'+platform(line.provider)+
-   '<span>'+esc(line.provider)+'</span></span></td><td class="transfer-number">'+(line.quantity??'—')+
-   '</td><td class="transfer-number">'+(line.priceCents==null?'—':esc(money(line.priceCents)))+'</td><td>'+transferState(line)+
-   '</td><td>'+detailMarkup(line,item.requestId+'-'+index,expanded)+'</td></tr>').join('')+'</tbody>';
+  const heading=!card?'<th class="transfer-product" scope="rowgroup" rowspan="'+Math.max(1,item.lines.length)+'">'+product+'</th>':'';
+  if(!item.lines.length)return '<tbody><tr>'+heading+'<td class="transfer-date">'+when+'</td><td colspan="4">Gönderime alınan pazaryeri bulunamadı.</td></tr></tbody>';
+  return '<tbody>'+[...item.lines].sort((a,b)=>transferRank(a)-transferRank(b)).map((line,index)=>{
+   const key=lineKey(item,line);
+   return '<tr>'+(index===0?heading+'<td class="transfer-date" rowspan="'+item.lines.length+'">'+when+'</td>':'')+
+    '<td class="transfer-market"><span class="transfer-provider">'+platform(line.provider)+'<span>'+esc(line.provider)+'</span></span></td>'+
+    '<td class="transfer-number" data-label="Güncellenen adet">'+(line.quantity??'—')+'</td><td class="transfer-result">'+transferState(line,key)+
+    '</td><td class="transfer-actions">'+(line.retryable?'<button type="button" class="btn" data-transfer-retry="'+esc(key)+'">Tekrar dene</button>':'—')+
+    '</td></tr>';
+  }).join('')+'</tbody>';
  }).join('');
- return '<table class="corporate-table"><thead><tr>'+(card?'':'<th scope="col">Ürün / stok kodu</th>')+
-  '<th scope="col">İşlem tarihi</th><th scope="col">Pazaryeri</th><th scope="col">Stok adedi</th><th scope="col">Satış fiyatı</th>'+
-  '<th scope="col">Durum</th><th scope="col">Açıklama</th></tr></thead>'+items+'</table>';
+ return '<table class="transfer-report" data-local-sticky-head><colgroup>'+(card?'':'<col class="transfer-col-product">')+
+  '<col class="transfer-col-date"><col class="transfer-col-market"><col class="transfer-col-stock"><col class="transfer-col-result">'+
+  '<col class="transfer-col-actions"></colgroup><thead><tr>'+(card?'':'<th scope="col">Ürün/SKU</th>')+
+  '<th scope="col">İşlem Tarih/Saati</th><th scope="col">Pazaryeri</th><th scope="col">Güncellenen adet</th>'+
+  '<th scope="col">Aktarım Durumu</th><th scope="col">İşlemler</th></tr></thead>'+items+'</table>';
 }
 
 function styles(){
@@ -55,7 +89,8 @@ export function mountTransferStatus(button,{company,card,current,visible,content
  styles();
  button.classList.add('transfer-trigger');
  const badge=button.querySelector('[data-transfer-count]');
- let opened=false,timer,request,page=0,pending=0,signature='',disposed=false;
+ protectTransfer(content);
+ let opened=false,timer,request,page=0,pending=0,signature='',disposed=false,items=[],retrying=false;
  function paintCount(count){
   pending=count;
   badge.hidden=count===0;
@@ -84,20 +119,42 @@ export function mountTransferStatus(button,{company,card,current,visible,content
    if(next===signature)return;
    signature=next;
    const table=content.querySelector('[data-transfer-table]');
-   const focused=table.contains(document.activeElement)?document.activeElement.closest('details')?.dataset.transferDetail:null;
-   const expanded=new Set([...table.querySelectorAll('details[open]')].map(node=>node.dataset.transferDetail));
-   table.innerHTML=transferTable(data,{card:Boolean(card),expanded});
-   if(focused)[...table.querySelectorAll('details')].find(node=>node.dataset.transferDetail===focused)?.querySelector('summary').focus({preventScroll:true});
+   const focused=document.activeElement?.dataset?.transferReason;
+   items=data.items;
+   table.innerHTML=transferTable(data,{card:Boolean(card)});
+   if(focused)[...table.querySelectorAll('[data-transfer-reason]')].find(node=>node.dataset.transferReason===focused)?.focus({preventScroll:true});
    const pages=content.querySelector('[data-transfer-pages]');
    pages.innerHTML=data.pages>1?paginationButtons({page,count:data.pages,attribute:'data-transfer-page'}):'';
   }catch(error){
    if(detail&&!signature&&!disposed&&current()&&!own.signal.aborted)content.querySelector('[data-transfer-table]').innerHTML=contentError(error.message);
   }finally{if(request===own)schedule();}
  }
- content.onclick=event=>{
+ content.onclick=async event=>{
   const selected=event.target.closest('[data-transfer-page]');
   if(selected){page=Number(selected.dataset.transferPage);void refresh();}
   if(event.target.closest('[data-transfer-refresh]'))void refresh();
+  const reason=event.target.closest('[data-transfer-reason]');
+  const retry=event.target.closest('[data-transfer-retry]');
+  const key=reason?.dataset.transferReason??retry?.dataset.transferRetry;
+  if(!key)return;
+  const item=items.find(entry=>entry.lines.some(line=>lineKey(entry,line)===key));
+  const line=item?.lines.find(entry=>lineKey(item,entry)===key);
+  if(!line)return;
+  if(reason){showReason(item,line,reason);return;}
+  if(retrying||!line.retryable)return;
+  retrying=true;
+  const note=content.querySelector('[data-transfer-note]');
+  try{
+   const approved=await confirmAction((item.sku||item.title)+' ürününün '+line.provider+' üzerindeki başarısız işlemleri tekrar sıraya alınsın mı?',
+    {approveLabel:'Tekrar dene'});
+   if(!approved||!current()||disposed)return;
+   retry.disabled=true;
+   const query=new URLSearchParams({company,...(card?{card}:{})});
+   await api('/inventory/transfer-status?'+query,'POST',{previousId:item.requestId,provider:line.provider,requestId:crypto.randomUUID(),confirmed:true});
+   if(current()&&!disposed){note.textContent='Tekrar gönderim sıraya alındı.';page=0;void refresh();}
+  }catch(error){if(current()&&!disposed)note.textContent=error.message;}
+  finally{retry.disabled=false;retrying=false;}
+
  };
  void refresh();
  return {
@@ -108,7 +165,7 @@ export function mountTransferStatus(button,{company,card,current,visible,content
  };
 }
 
-export const transferContents='<div class="transfer-table" data-transfer-table tabindex="0" role="region" aria-label="Stok ve fiyat aktarım durumu">'+
+export const transferContents='<p data-transfer-note class="transfer-note" role="status"></p><div class="transfer-table" data-transfer-table tabindex="0" role="region" aria-label="Stok ve fiyat aktarım durumu">'+
  loadingState('Aktarımlar yükleniyor…',{compact:true})+'</div><nav class="transfer-pages" data-transfer-pages aria-label="Aktarım sayfaları"></nav>';
 
 export function mountFileCenterTransfer(button,{company,current}){

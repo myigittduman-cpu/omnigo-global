@@ -26,6 +26,7 @@ import {openStockChannelTemplates} from './stock-channel-templates.js';
 import {openSupplierXmlPreview} from './stock-supplier-xml.js';
 import {inventoryView} from './inventory-view.js';
 import {openManualProduct,openProductMatching} from './inventory-manual.js';
+import {openListingSale} from './listing-sale.js';
 import {openStockListingProductPicker} from './stock-listing-product-picker.js';
 import {openInventoryImage} from './inventory-images.js';
 import {openInventoryPurchasePrice} from './inventory-purchase-price.js';
@@ -255,6 +256,15 @@ export function bindInventory(app,state){
   if(button.hasAttribute('data-stock-history-all')){if(!permissions().viewMovements)return;openInventoryHistory({endpoint,current});return;}
   if(button.hasAttribute('data-stock-bulk')){void visibility(model.data.items.filter(x=>model.selected.has(x.key)),model.filter==='removed'?'restore':'remove');return;}
   if(button.hasAttribute('data-inventory-start')){void start();return;}
+  if(stockCards&&button.hasAttribute('data-listing-sale')){
+   if(inventoryProductWorkflow(model)&&!model.busy&&current()){
+    const existing=model.data?.items.filter(item=>model.selected.has(item.key)&&!item.removed&&!item.pending)??[];
+    if(existing.length===1)openListingSale(existing[0],{endpoint,current,refresh});
+    else openStockListingProductPicker({endpoint,current,title:'Pazaryerinde Ürün Aç/Kapat',
+     onSelect:item=>openListingSale(item,{endpoint,current,refresh})});
+   }
+   return;
+  }
   if(stockCards&&button.hasAttribute('data-stock-listing-create')){
    if(inventoryProductWorkflow(model)&&!model.busy&&current()){
     openStockListingProductPicker({endpoint,current,onSelect:item=>openEnteredProduct(item,{initialTab:'configuration'})});

@@ -13,19 +13,20 @@
 }
 .workspace-directory .workspace-shortcut-toggle[aria-expanded="true"] .workspace-shortcut-chevron{transform:rotate(180deg)}
 .workspace-directory .workspace-shortcut-options{
- --shortcut-size:28px;
+ --shortcut-size:22px;
  --shortcut-line:color-mix(in srgb,var(--control-border,#73684c) 42%,transparent);
  inline-size:min(22rem,calc(100vw - 16px));
  gap:6px;padding:8px;border-radius:12px;
 }
 #workspace-shortcuts-marketplaces{
+ --shortcut-size:30px;
  --seller-panel-gap:8px;
  inline-size:min(32rem,calc(100vw - 16px));
  grid-template-columns:repeat(2,minmax(0,1fr));
  gap:var(--seller-panel-gap);
 }
 #workspace-shortcuts-marketplaces>.workspace-shortcut-link{
- min-inline-size:0;
+ min-inline-size:0;min-block-size:44px;
 }
 #workspace-shortcuts-marketplaces>.workspace-shortcut-link:last-child:nth-child(odd){
  grid-column:1 / -1;
@@ -35,14 +36,14 @@
 #workspace-shortcuts-marketplaces>p{grid-column:1 / -1}
 .workspace-directory .workspace-shortcut-link{
  display:grid;grid-template-columns:var(--shortcut-size) minmax(0,1fr) 20px;align-items:center;
- gap:10px;min-block-size:44px;padding:7px 10px;
+ gap:8px;min-block-size:36px;padding:5px 8px;font:inherit;
  border:1px solid var(--shortcut-line);border-radius:8px;color:inherit;text-decoration:none;
  background:color-mix(in srgb,var(--control-surface,#1c2635) 93%,var(--control-text,#e4d1a4));
 }
 .workspace-directory .workspace-shortcut-link:hover,.workspace-directory .workspace-shortcut-link:focus-visible{
  border-color:var(--control-border,#73684c);background:#c7aa7214;
 }
-.workspace-directory .workspace-shortcut-label{min-inline-size:0;overflow-wrap:anywhere;font-weight:600}
+.workspace-directory .workspace-shortcut-label{min-inline-size:0;overflow-wrap:anywhere;font:inherit}
 .workspace-directory .workspace-shortcut-brand{
  display:grid;place-items:center;inline-size:var(--shortcut-size);block-size:var(--shortcut-size);
 }

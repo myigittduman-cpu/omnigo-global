@@ -42,13 +42,18 @@ final class MarketplaceListingTransfers
         $page=max(0,min($pages-1,$page));
         $offset=$page*$pageSize;
         $cardKey=InventoryStockCard::productKeySql($this->db,'t','card_key');
+        $problems=['failed','rejected','uncertain','approval_required'];
+        $problemSql=$this->db->mysql()
+            ?implode(' OR ',array_map(static fn(string $state):string=>"JSON_SEARCH(t.payload,'one','$state',NULL,'$.lines[*].state') IS NOT NULL",$problems))
+            :"EXISTS (SELECT 1 FROM json_each(t.payload,'$.lines') line
+                WHERE json_extract(line.value,'$.state') IN ('".implode("','",$problems)."'))";
         $rows=$this->db->all("SELECT t.request_id,t.payload,t.created,t.done,t.quantity,t.price,p.title,p.sku
             FROM marketplace_listing_transfers t
             LEFT JOIN inventory_products p ON p.company_id=t.company_id AND p.product_key=$cardKey
-            WHERE $where ORDER BY t.done,t.created DESC,t.request_id DESC LIMIT $pageSize OFFSET $offset",$params);
+            WHERE $where ORDER BY CASE WHEN t.done=0 THEN 0 WHEN ($problemSql) THEN 1 ELSE 2 END,t.created DESC,t.request_id DESC LIMIT $pageSize OFFSET $offset",$params);
         $items=[];
         foreach($rows as $row){
-            try{$result=$this->result($row);}
+            try{$plan=json_decode($row['payload'],true,64,JSON_THROW_ON_ERROR);$result=$this->result($row,$plan);}
             catch(\JsonException){continue;}
             $lines=[];
             foreach($result['lines'] as $line){
@@ -57,13 +62,92 @@ final class MarketplaceListingTransfers
                 $lines[]=['provider'=>$line['provider'],'state'=>$line['state'],'closed'=>$line['closed']??false,
                     'quantity'=>$result['changes']?($change['quantity']??null):($row['quantity']===null?null:(int)$row['quantity']),
                     'priceCents'=>$result['changes']?($change['priceCents']??null):($row['price']===null?null:(int)$row['price']),
-                    'message'=>$line['message']??'','details'=>array_map(static fn(array $detail):array=>
+                    'message'=>$line['message']??'','retryable'=>$result['done']&&in_array($line['state'],['failed','rejected'],true)
+                        &&(isset($plan['sale'])||!empty($line['details'])),'details'=>array_map(static fn(array $detail):array=>
                         array_intersect_key($detail,array_flip(['kind','sku','state','message'])),$line['details']??[])];
             }
             $items[]=['requestId'=>$result['requestId'],'created'=>(int)($row['created']/1000),
-                'title'=>$row['title'],'sku'=>$row['sku'],'lines'=>$lines];
+                'title'=>$row['title'],'sku'=>$row['sku'],'done'=>$result['done'],'lines'=>$lines];
         }
         return compact('pending','page','pages','items');
+    }
+
+    public function retry(int $company,array $input,array $user):array
+    {
+        $previousId=$input['previousId']??null;$provider=$input['provider']??null;$id=$input['requestId']??null;
+        if(($input['confirmed']??false)!==true||!is_string($provider)||!is_string($previousId)||!is_string($id)
+            ||!preg_match('/^[a-zA-Z0-9-]{16,40}$/D',$id)||!preg_match('/^[a-zA-Z0-9-]{16,40}$/D',$previousId))
+            throw new \InvalidArgumentException('Tekrar gönderim onayı veya işlem numarası geçersiz.');
+        if(!$this->installed()||!MarketplaceStockJob::allowed($this->db,MarketplaceStockPilot::load(),$company))
+            throw new \DomainException('Bu mağazada pazaryeri gönderimi etkin değil.');
+        $row=$this->db->one('SELECT * FROM marketplace_listing_transfers WHERE company_id=? AND request_id=?',[$company,$previousId]);
+        if(!$row||!(bool)$row['done'])throw new \OutOfBoundsException('Tamamlanmış aktarım bulunamadı.');
+        $prior=json_decode($row['payload'],true,64,JSON_THROW_ON_ERROR);
+        $line=array_column($prior['lines'],null,'provider')[$provider]??[];
+        if(!in_array($line['state']??null,['failed','rejected'],true))throw new \DomainException('Yalnız başarısız gönderimler tekrar denenebilir.');
+        $card=InventoryStockCard::primaryKey($this->db,$company,$row['card_key']);
+        if(isset($prior['sale'])){
+            $sale=$prior['sale'];
+            return (new MarketplaceListingSale($this->db,MarketplaceStockPilot::load(),$this->vault))->enqueue($company,$card,
+                ['confirmed'=>true,'requestId'=>$id,'active'=>$sale['active'],'listingKey'=>$sale['key'],'retryOf'=>$previousId],$user);
+        }
+        return TransactionRetry::run($this->db,function()use($company,$card,$id,$row,$line,$prior,$provider,$previousId,$user){
+            $this->db->one('SELECT id FROM companies WHERE id=?'.$this->db->lock(),[$company]);
+            (new InventoryVisibility($this->db))->requireVisible($company,$card);
+            $existing=$this->db->one('SELECT * FROM marketplace_listing_transfers WHERE company_id=? AND request_id=?',[$company,$id]);
+            if($existing){
+                $marker=json_decode($existing['payload'],true,64,JSON_THROW_ON_ERROR)['retryOf']??null;
+                if($marker!==$previousId||$existing['card_key']!==$card||(int)$existing['actor_id']!==(int)$user['id'])
+                    throw new \DomainException('İşlem kimliği farklı bir gönderimde kullanılmış.');
+                return $this->result($existing);
+            }
+            $key=InventoryStockCard::productKeySql($this->db,'t','card_key');
+            $newer=$this->db->all("SELECT t.done,t.payload FROM marketplace_listing_transfers t
+                WHERE t.company_id=? AND $key=? AND (t.created>? OR (t.created=? AND t.request_id>?))",
+                [$company,$card,$row['created'],$row['created'],$previousId]);
+            foreach($newer as $entry){
+                $plan=json_decode($entry['payload'],true,64,JSON_THROW_ON_ERROR);
+                if(!$entry['done']||isset($plan['targets'][$provider])||($plan['sale']['provider']??null)===array_search($provider,MarketplaceStockJob::CHANNELS,true))
+                    throw new \DomainException('Bu ürün için daha yeni bir aktarım var. Son işlem üzerinden devam edin.');
+            }
+            $errors=[];
+            foreach($line['details']??[] as $detail){
+                if(in_array($detail['state']??null,['failed','rejected'],true)&&in_array($detail['kind']??null,['stock','price'],true))
+                    $errors[$detail['sku']][$detail['kind']]=true;
+            }
+            $targets=[];$kinds=[];$current=array_column($this->plan($company,$card)['targets'][$provider]??[],null,'key');
+            foreach($prior['targets'][$provider]??[] as $target){
+                $failed=$errors[$target['sku']]??[];
+                if(!$failed)continue;
+                $same=$current[$target['key']]??null;
+                if(!$same||$same['sku']!==$target['sku']||$same['remoteId']!==$target['remoteId']||$same['connectionVersion']!==$target['connectionVersion'])
+                    throw new \DomainException('İlan veya pazaryeri bağlantısı değişti. Güncel ilanı kontrol edin.');
+                if(isset($failed['price'])&&($same['priceCents']??null)!==($target['priceCents']??null))
+                    throw new \DomainException('Pazaryerindeki fiyat değişti. Güncel ilanı kontrol edin.');
+                if(isset($failed['stock'])&&$same['quantity']!==$target['quantity'])
+                    throw new \DomainException('Pazaryerindeki stok değişti. Güncel ilanı kontrol edin.');
+                $targets[]=[...$same,'retryKinds'=>array_keys($failed)];
+                $kinds+=$failed;
+            }
+            if(!$targets)throw new \DomainException('Yeniden gönderilecek doğrulanmış başarısız işlem bulunamadı.');
+            $values=$prior['changes'][$provider]??['quantity'=>$row['quantity'],'priceCents'=>$row['price']];
+            $changes=[$provider=>['quantity'=>isset($kinds['stock'])?(int)$values['quantity']:null,'priceCents'=>isset($kinds['price'])?(int)$values['priceCents']:null]];
+            $stockToken=$prior['stockToken']??null;
+            $commonStock=new InventoryCommonStock($this->db);
+            if($changes[$provider]['quantity']!==null&&$commonStock->enabled($company)){
+                $movement=$commonStock->pending($company,$card,true);
+                if(!is_string($stockToken)||!preg_match('/^(edit|sync)-([a-f0-9]{24})$/D',$stockToken,$mode)
+                    ||$commonStock->revision($movement)!==$mode[2]||($mode[1]==='sync'&&(!$movement
+                    ||$movement['provider']===$provider||$commonStock->sourceQuantity($company,$movement)!==$changes[$provider]['quantity'])))
+                    throw new \DomainException('Ortak stok değişti. Güncel adedi Fiyat / Stok ekranından gönderin.');
+            }
+            $plan=['retryOf'=>$previousId,'changes'=>$changes,'targets'=>[$provider=>$targets],'stockToken'=>$stockToken,
+                'lines'=>[['provider'=>$provider,'state'=>'waiting','hasListing'=>true,'details'=>[]]]];
+            $json=json_encode($plan,JSON_THROW_ON_ERROR);
+            $this->db->run('INSERT INTO marketplace_listing_transfers(company_id,request_id,card_key,actor_id,payload,done,due,created)
+                VALUES(?,?,?,?,?,0,0,?)',[$company,$id,$card,$user['id'],$json,(int)(microtime(true)*1000000)]);
+            return $this->result(['request_id'=>$id,'done'=>0,'payload'=>$json]);
+        });
     }
 
     public function editor(int $company,string $card): array
@@ -114,7 +198,7 @@ final class MarketplaceListingTransfers
         $sources=[];
         foreach($pending as $row){
             $prior=json_decode($row['payload'],true,64,JSON_THROW_ON_ERROR);
-            foreach($prior['targets'] as $provider=>$targets){
+            foreach(($prior['targets']??[]) as $provider=>$targets){
                 $quantity=$prior['changes'][$provider]['quantity']??null;
                 if($quantity===null)continue;
                 foreach($targets as $target){
@@ -297,9 +381,9 @@ final class MarketplaceListingTransfers
         return compact('lines','targets');
     }
 
-    private function result(array $row): array
+    private function result(array $row,?array $plan=null): array
     {
-        $plan=json_decode($row['payload'],true,64,JSON_THROW_ON_ERROR);
+        $plan??=json_decode($row['payload'],true,64,JSON_THROW_ON_ERROR);
         return ['requestId'=>$row['request_id'],'done'=>(bool)$row['done'],
             'changes'=>$plan['changes']??[],'lines'=>$plan['lines']];
     }

@@ -4,8 +4,8 @@ import {latestPageRead} from './latest-page-read.js';
 import {paginationButtons} from './pagination-controls.js';
 import {esc,openDialog} from './ui.js';
 
-export function openStockListingProductPicker({endpoint,current,onSelect}){
- const dialog=openDialog('Yeni Pazaryeri İlanı',`<div class="stock-listing-product-picker">
+export function openStockListingProductPicker({endpoint,current,onSelect,title='Yeni Pazaryeri İlanı'}){
+ const dialog=openDialog(title,`<div class="stock-listing-product-picker">
   <form role="search"><label>Stok kartı ara<input type="search" name="query" maxlength="120" placeholder="Ürün adı, stok kodu veya barkod" autocomplete="off"></label>
    <button type="submit" class="btn">Ara</button></form>
   <div data-product-pick-results aria-busy="true"></div>

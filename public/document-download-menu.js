@@ -8,7 +8,12 @@ export function bindDocumentDownloadMenu(root){
   const viewport=root.documentElement;
   const left=Math.max(edge,Math.min(rect.left,viewport.clientWidth-panel.offsetWidth-edge));
   const below=viewport.clientHeight-rect.bottom-edge-gap,above=rect.top-edge-gap;
-  const minimumBelow=trigger.hasAttribute('data-workspace-shortcut-toggle')?Math.min(88,panel.scrollHeight):panel.scrollHeight;
+  const shortcut=trigger.hasAttribute('data-workspace-shortcut-toggle');
+  if(shortcut){
+   const look=root.defaultView.getComputedStyle(trigger.querySelector('.menu-copy')??trigger);
+   Object.assign(panel.style,{fontFamily:look.fontFamily,fontSize:look.fontSize,fontWeight:look.fontWeight,lineHeight:look.lineHeight});
+  }
+  const minimumBelow=shortcut?Math.min(88,panel.scrollHeight):panel.scrollHeight;
   const opensAbove=below<minimumBelow&&above>below;
   panel.style.maxBlockSize=`${Math.max(0,opensAbove?above:below)}px`;
   panel.style.left=`${left}px`;

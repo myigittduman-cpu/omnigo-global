@@ -1,6 +1,6 @@
 const clipping=/^(auto|scroll|hidden|clip|overlay)$/;
 const scrollable=/^(auto|scroll|overlay)$/;
-const headingSelector='table > thead';
+const headingSelector='table:not([data-local-sticky-head]) > thead';
 
 function clippingParents(head,doc,view){
  const parents=[];

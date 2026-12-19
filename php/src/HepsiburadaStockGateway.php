@@ -17,6 +17,14 @@ final class HepsiburadaStockGateway implements MarketplaceStockGateway, Marketpl
         if(!is_int($quantity)||$quantity<0||!is_string($hb)||trim($hb)===''||strlen($hb)>180)throw new MarketplaceStockFailure();
         return ['merchantSku'=>$sku,'hepsiburadaSku'=>$hb,'salePriceCents'=>MarketplacePrice::cents($row['price']??null),'listingId'=>$row['listingId']??null,'quantity'=>$quantity,'saleActive'=>InventorySaleStatus::fromSource('hepsiburada',$row),'remoteIds'=>array_values(array_filter([$hb,$row['listingId']??null], 'is_string'))];
     }
+    public function switchSale(array $configuration,array $listing,bool $active,int $deadline): ?string
+    {
+        $target=StockGatewayReceipt::code($listing['hepsiburadaSku']??null);
+        $this->request($configuration,'POST','/sku/'.rawurlencode($target).($active?'/activate':'/deactivate'),
+            new \stdClass(),$deadline,allowEmpty:true);
+        return null;
+    }
+
     public function submitPrice(array $configuration,array $listing,int $price,int $deadline):string
     {
         $data=$this->request($configuration,'POST','/price-uploads',[['hepsiburadaSku'=>$listing['hepsiburadaSku'],'merchantSku'=>$listing['merchantSku'],'price'=>$price/100]],$deadline);
@@ -48,7 +56,7 @@ final class HepsiburadaStockGateway implements MarketplaceStockGateway, Marketpl
         if(!empty($errors)||$status==='failed')return 'failed';
         return match($status){'done'=>'done','ready','inprogress','pending','processing'=>'pending',default=>throw new MarketplaceStockFailure()};
     }
-    private function request(array $configuration,string $method,string $suffix,?array $payload,int $deadline,array $query=[]):array
+    private function request(array $configuration,string $method,string $suffix,array|\stdClass|null $payload,int $deadline,array $query=[],bool $allowEmpty=false):array
     {
         if(empty($configuration['enabled']))throw new \DomainException('Hepsiburada bağlantısı kapalı.');
         $credentials=HepsiburadaCredentials::fromArray($configuration);
@@ -63,6 +71,7 @@ final class HepsiburadaStockGateway implements MarketplaceStockGateway, Marketpl
         if($payload!==null)curl_setopt($curl,CURLOPT_POSTFIELDS,json_encode($payload,JSON_UNESCAPED_UNICODE|JSON_THROW_ON_ERROR));
         $ok=curl_exec($curl);$status=(int)curl_getinfo($curl,CURLINFO_RESPONSE_CODE);curl_close($curl);
         if($ok===false||$status<200||$status>=300)throw new MarketplaceStockFailure($method==='POST'&&($ok===false||$status===408||$status>=500),$status===429||($method==='GET'&&($status===0||$status>=500)),$retry,$status);
+        if($allowEmpty&&trim($body)==='')return [];
         try{$result=json_decode($body,true,64,JSON_THROW_ON_ERROR);}catch(\Throwable){throw new MarketplaceStockFailure(uncertain:$method==='POST');}
         if(!is_array($result))throw new MarketplaceStockFailure(uncertain:$method==='POST');
         return $result;

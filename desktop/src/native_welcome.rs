@@ -3,7 +3,7 @@ use tauri::{App, AppHandle, Manager, WebviewUrl, WebviewWindowBuilder};
 
 static FINISHED: AtomicBool = AtomicBool::new(false);
 static STARTED: AtomicBool = AtomicBool::new(false);
-const DURATION_MS: u64 = 2400;
+const DURATION_MS: u64 = 5000;
 
 pub fn finished() -> bool { FINISHED.load(Ordering::Acquire) }
 

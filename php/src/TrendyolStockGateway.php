@@ -43,6 +43,33 @@ final class TrendyolStockGateway implements MarketplaceStockGateway
         return (int)$parts[0]*100+(int)str_pad($parts[1]??'',2,'0');
     }
 
+    public function switchSale(array $configuration,array $listing,bool $active,int $deadline): ?string
+    {
+        [$seller,$headers]=$this->connection($configuration);
+        $barcode=StockGatewayReceipt::code($listing['barcode']??null);
+        if(($listing['sellerId']??null)!==$seller||($listing['remoteIds']??null)!==[$barcode])
+            throw new \DomainException('Trendyol mağaza ve ilanı doğrulanamadı.');
+        $result=$this->http->request('PUT',self::BASE.'product/sellers/'.$seller.'/products/archive-state',$headers,
+            ['items'=>[['barcode'=>$barcode,'archived'=>!$active]]],$deadline,true);
+        $receipt=$result['batchRequestId']??null;
+        if(!is_string($receipt)||!preg_match('/^[a-zA-Z0-9-]{1,64}$/D',$receipt))throw new MarketplaceStockFailure(uncertain:true);
+        return $receipt;
+    }
+
+    public function saleReceipt(array $configuration,string $receipt,string $barcode,bool $active,int $deadline): string
+    {
+        [$seller,$headers]=$this->connection($configuration);
+        if(!preg_match('/^[a-zA-Z0-9-]{1,64}$/D',$receipt))throw new MarketplaceStockFailure();
+        $result=$this->http->request('GET',self::BASE.'product/sellers/'.$seller.'/products/batch-requests/'.$receipt,$headers,null,$deadline);
+        if(($result['batchRequestId']??null)!==$receipt||($result['batchRequestType']??null)!=='ProductArchiveUpdate')throw new MarketplaceStockFailure();
+        if(($result['status']??null)!=='COMPLETED')return 'pending';
+        $items=$result['items']??[];
+        $item=$items[0]??[];$target=$item['requestItem']??[];
+        if(count($items)!==1||($target['barcode']??null)!==$barcode||($target['archived']??null)!==!$active
+            ||(string)($target['supplierId']??'')!==$seller)throw new MarketplaceStockFailure();
+        return ($item['status']??null)==='SUCCESS'&&empty($item['failureReasons'])?'done':'failed';
+    }
+
     public function submitPrice(array $configuration,array $listing,int $salePriceCents,int $deadline):string
     {
         [$seller,$headers]=$this->connection($configuration);

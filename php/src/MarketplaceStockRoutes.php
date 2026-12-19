@@ -7,17 +7,36 @@ final class MarketplaceStockRoutes
     public function __construct(private Database $db,private Security $security){}
     public function handle(string $path,string $method,array $user):void
     {
+        if($path==='/api/inventory/listing-sale'){
+            Security::admin($user);
+            $company=$this->security->company($user,$_GET['company']??null);
+            (new CustomerPermissions($this->db,$company))->require($user,'inventory');
+            $sale=new MarketplaceListingSale($this->db,MarketplaceStockPilot::load());
+            $card=$_GET['card']??null;
+            if(!is_string($card))Http::fail(400,'Stok kartı geçersiz.');
+            try{
+                if($method==='GET')Http::json($sale->offers($company,$card,is_string($_GET['requestId']??null)?$_GET['requestId']:null));
+                if($method==='POST')Http::json($sale->enqueue($company,$card,Http::body(),$user),202);
+                Http::fail(405,'Bu işlem desteklenmiyor.');
+            }catch(\InvalidArgumentException $error){Http::fail(400,$error->getMessage());}
+            catch(\OutOfBoundsException $error){Http::fail(404,$error->getMessage());}
+            catch(\DomainException $error){Http::fail(409,$error->getMessage());}
+        }
         if($path==='/api/inventory/transfer-status'){
             Security::admin($user);
-            if($method!=='GET')Http::fail(405,'Bu işlem desteklenmiyor.');
+            if(!in_array($method,['GET','POST'],true))Http::fail(405,'Bu işlem desteklenmiyor.');
             $company=$this->security->company($user,$_GET['company']??null);
             $card=$_GET['card']??null;
             if($card!==null&&!is_string($card))Http::fail(400,'Stok kartı geçersiz.');
             (new CustomerPermissions($this->db,$company))->require($user,$card===null?'fileCenter':'inventory');
             try{
-                Http::json((new MarketplaceListingTransfers($this->db))->status($company,$card,
+                $transfers=new MarketplaceListingTransfers($this->db);
+                if($method==='POST')Http::json($transfers->retry($company,Http::body(),$user),202);
+                Http::json($transfers->status($company,$card,
                     array_key_exists('page',$_GET)?(int)$_GET['page']:null));
             }catch(\InvalidArgumentException $error){Http::fail(400,$error->getMessage());}
+            catch(\DomainException $error){Http::fail(409,$error->getMessage());}
+            catch(\OutOfBoundsException $error){Http::fail(404,$error->getMessage());}
         }
         if(!in_array($path,['/api/inventory/marketplace-stock','/api/inventory/active-marketplace-stock'],true))return;
         Security::admin($user);$company=$this->security->company($user,$_GET['company']??null);

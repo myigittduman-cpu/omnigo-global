@@ -42,6 +42,17 @@ final class PttavmStockGateway implements MarketplaceStockGateway,MarketplaceAsy
                 ? (int)$row['kdvOran']:null];
     }
 
+    public function switchSale(array $configuration,array $listing,bool $active,int $deadline): ?string
+    {
+        $remoteId=StockGatewayReceipt::seller($listing['remoteIds'][0]??null);
+        if(count($listing['remoteIds'])!==1||($listing['sellerId']??null)!==StockGatewayReceipt::seller($configuration['sellerId']??null))
+            throw new \DomainException('PttAVM mağaza ve ilanı doğrulanamadı.');
+        $reply=$this->http->request('PUT',self::BASE.'/'.$remoteId.'/status',$this->headers($configuration),['isActive'=>$active],$deadline,true);
+        if(($reply['success']??null)===false)throw new \DomainException('PttAVM satış durumu değişikliğini reddetti.');
+        if(($reply['success']??null)!==true)throw new MarketplaceStockFailure(uncertain:true);
+        return null;
+    }
+
     public function submit(array $configuration,array $listing,int $quantity,int $deadline):string
     {
         StockGatewayReceipt::quantity($quantity);

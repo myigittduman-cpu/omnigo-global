@@ -25,8 +25,9 @@ export function stockCardsView(model){
  const enabled=!model.busy&&(detailed||model.data)?'':'disabled';
  const addButton=(kind,label)=>'<button type="button" class="btn secondary" data-manual-add="'+kind+'" '+enabled+'>'+label+'</button>';
  const add=canAdd?addButton('card','Stok Kartı Ekle')+addButton(detailed?'product':'legacy',detailed?'Yeni Ürün Aç':'Ayrıntılı Stok Kartı Ekle'):'';
+ const sale=detailed?'<button type="button" class="btn secondary" data-listing-sale '+enabled+'>Pazaryerinde Ürün Aç/Kapat</button>':'';
  const listing=detailed?'<button type="button" class="btn secondary" data-stock-listing-create '+enabled+'>Yeni Pazaryeri İlanı</button>':'';
- const navigation=sections.map(([key,label])=>`<button type="button" class="btn ${model.section===key?'primary':'secondary'}" data-stock-cards-section="${key}" aria-pressed="${model.section===key}">${label}</button>`+(key==='cards'?add+listing:'')).join('');
+ const navigation=sections.map(([key,label])=>`<button type="button" class="btn ${model.section===key?'primary':'secondary'}" data-stock-cards-section="${key}" aria-pressed="${model.section===key}">${label}</button>`+(key==='cards'?add+listing+sale:'')).join('');
  const categoryActions=model.admin
   ? '<button type="button" class="btn secondary" data-stock-category-edit="">Kategori oluştur</button>'
    +Object.entries(stockCategoryShortcuts).map(([key,label])=>`<button type="button" class="btn secondary" data-stock-category-shortcut="${key}" ${model.busy?'disabled':''}>${label}</button>`).join('')
@@ -39,7 +40,7 @@ export function stockCardsView(model){
  else if(model.section==='categories')content=model.categoryError?contentError(model.categoryError):model.categoryOptions?managedCategories(model.managedCategories||[],model)+categories(model.categoryOptions):loadingState('Kategoriler yükleniyor…');
  else if(!model.data)content=model.error?contentError(model.error):loadingState('Stok kayıtları yükleniyor…');
  else content=settings(model.data,model);
- return `<div class="stock-cards-sections stock-cards-tabbar"><nav aria-label="Stok kartları bölümleri">${navigation}</nav><div class="stock-cards-shortcuts" role="group" aria-label="Stok kartları hızlı işlemleri">${categoryActions}${movementAction}</div><div data-stock-cards-output></div></div>${content}`;
+ return `<div class="stock-cards-sections stock-cards-tabbar" ${detailed?'data-listing-sale-enabled':''}><nav aria-label="Stok kartları bölümleri">${navigation}</nav><div class="stock-cards-shortcuts" role="group" aria-label="Stok kartları hızlı işlemleri">${categoryActions}${movementAction}</div><div data-stock-cards-output></div></div>${content}`;
 }
 
 function managedCategories(items,{desktopCategories,categorySearch=''}){
