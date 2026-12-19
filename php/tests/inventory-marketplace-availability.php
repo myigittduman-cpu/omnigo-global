@@ -36,12 +36,16 @@ $catalog->ingest(2,'n11',['id'=>'other-tenant','sku'=>'ABC','title'=>'Diğer','q
 $products=$db->all('SELECT * FROM inventory_products WHERE company_id=1');
 $service=new InventoryMarketplaceAvailability($db);
 $map=array_column($service->forProducts(1,$products,[],[])[$key],null,'provider');
+verify($map['n11']['status']==='unknown','Son başarılı sorgu tek başına tam katalog kanıtı değildir.');
+$verifiedN11=[['name'=>'n11','ready'=>true,'complete'=>true,'since'=>gmdate('c',time()-120)]];
+$map=array_column($service->forProducts(1,$products,[],[],$verifiedN11)[$key],null,'provider');
 verify($map['n11']['status']==='not_found','Diğer müşterinin kataloğu bu müşterinin eşleşmesine karışmaz.');
 // Explicit alias for a distinct identity simulates a source matching issue without merging it.
 $other=$catalog->ingest(1,'n11',['id'=>'different','sku'=>'XYZ','title'=>'Farklı ürün','quantity'=>2]);
 $db->run('INSERT INTO inventory_aliases(company_id,provider,alias_key,product_key) VALUES(?,?,?,?)',[1,'n11',hash('sha256','ABC'),$other]);
-$map=array_column($service->forProducts(1,$products,[],[$key=>[['provider'=>'Pazarama']]])[$key],null,'provider');
+$map=array_column($service->forProducts(1,$products,[],[],$verifiedN11)[$key],null,'provider');
 verify($map['n11']['status']==='not_found','Eski takma kod farklı satıcı SKU’sunu pazaryerine bağlamaz.');
+$map=array_column($service->forProducts(1,$products,[],[$key=>[['provider'=>'Pazarama']]])[$key],null,'provider');
 verify(isset($map['idefix'])&&$map['Pazarama']['status']==='unknown','Etkin kataloglar ve geçmiş satış pazaryerleri eksiksiz görünür.');
 verify((int)$db->one('SELECT COUNT(*) n FROM inventory_products WHERE company_id=1')['n']===2,'Görünüm okuması ürünleri birleştirmez veya stok değiştirmez.');
 $barcode='4006381333931';

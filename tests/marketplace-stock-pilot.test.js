@@ -46,6 +46,7 @@ test('Düzenlenebilir ilanlar tabloda ve düzenleme pencerelerinde üste gelir',
   {provider:'idefix',state:'approval_required',listingPresence:'present',quantity:2,priceCents:24900},
   {provider:'Pazarama',state:'waiting',listingPresence:'present',quantity:3},
   {provider:'Koçtaş',state:'unverified',listingPresence:'unverified'},
+  {provider:'Trendyol',state:'unverified',listingPresence:'unmatched'},
   {provider:'Amazon Türkiye',state:'missing',listingPresence:'present',closed:true,quantity:1,priceCents:3159200},
  ];
  for(const html of [listingOverviewLines(lines,99600),listingEditorLines(lines,99600)]){
@@ -56,6 +57,9 @@ test('Düzenlenebilir ilanlar tabloda ve düzenleme pencerelerinde üste gelir',
   assert.match(rows[3],/Amazon Türkiye[\s\S]*Satışa kapalı/);
   assert.doesNotMatch(rows[3],/Pazaryerinde bulunamadı|<input/);
   assert.match(rows.find(row=>row.includes('Koçtaş')),/Koçtaş[\s\S]*İlan doğrulanamadı/);
+  const candidate=rows.find(row=>row.includes('Trendyol'));
+  assert.match(candidate,/Eşleşme bekliyor/);
+  assert.doesNotMatch(candidate,/Pazaryerinde bulunamadı|<input/);
   assert.match(rows.find(row=>row.includes('Hepsiburada')),/Pazaryerinde bulunamadı/);
   assert.ok(rows.findIndex(row=>row.includes('Amazon Türkiye'))<rows.findIndex(row=>row.includes('Hepsiburada')));
  }

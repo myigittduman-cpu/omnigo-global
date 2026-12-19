@@ -280,11 +280,14 @@ try{
         'A verified Amazon scan can contain observations earlier than the regular thirty-minute cutoff.');
     $noAmazonOffer=(new Omnigo\FileCenterProducts($db,$store))->listing(1,0,'MM-SKU')['items'][0]['markets']['Amazon Türkiye'];
     ensure(!$noAmazonOffer['listed']&&$noAmazonOffer['status']==='not_found','Complete seller scope can confirm a missing listing.');
+    $marketplaceState=static fn()=>array_column((new Omnigo\InventoryRead($db))->productDetail(1,$productFile['items'][0]['key'])['items'][0]['marketplaceAvailability'],'status','provider')['Amazon Türkiye'];
+    ensure($marketplaceState()==='not_found','Stock card sales details use the complete seller scope.');
     $proof['catalogFullCoverage']=false;
     $db->run('UPDATE application_preferences SET preference_value=? WHERE preference_key=?',
         [json_encode($proof,JSON_THROW_ON_ERROR),$amazonStateKey]);
     $unknownAmazonOffer=(new Omnigo\FileCenterProducts($db,$store))->listing(1,0,'MM-SKU')['items'][0]['markets']['Amazon Türkiye'];
     ensure(!$unknownAmazonOffer['listed']&&$unknownAmazonOffer['status']!=='not_found','A restricted seller scan cannot establish absence.');
+    ensure($marketplaceState()==='unknown','Stock card sales details cannot establish absence from a partial Amazon scan.');
     $oldProof=Omnigo\InventoryMarketplaceFilter::verifiedPassStart($db,1,'amazontr');
     ensure($oldProof===$proof['catalogLastVerifiedStart'],'A partial run cannot bring back offers missing from the previous verified pass.');
     $db->run('UPDATE application_preferences SET preference_value=? WHERE preference_key=?',[$amazonState,$amazonStateKey]);

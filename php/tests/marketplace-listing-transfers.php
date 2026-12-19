@@ -130,6 +130,13 @@ try{
     assertTransfer($lines['n11']['listingPresence']==='present'&&$lines['n11']['closed']&&$lines['n11']['quantity']===0,
         'A closed zero-stock offer is still present.');
     assertTransfer($lines['PTT AVM']['listingPresence']==='unverified','A disconnected provider cannot verify that an offer is missing.');
+    $db->run('UPDATE inventory_products SET barcode=? WHERE company_id=2 AND product_key=?',['4006381333931',$keyForEditor]);
+    $candidate=$fixture->addListing('hepsiburada','editor-gtin-candidate','OTHER-SELLER-CODE');
+    $db->run('UPDATE inventory_listings SET evidence=? WHERE company_id=2 AND listing_key=?',
+        ['{"saleActive":1,"sourceBarcode":"04006381333931","sourceCatalogId":"HB-verified-candidate"}',$candidate['listingKey']]);
+    $line=$editorLines()['Hepsiburada'];
+    assertTransfer($line['listingPresence']==='unmatched'&&$line['state']==='unverified'&&!$line['hasListing']&&$line['quantity']===null,
+        'GTIN of a different stock card is a candidate and cannot become a writable target.');
     $closedResult=$transfers->submit(2,['cardKey'=>$keyForEditor,'confirmed'=>true,'requestId'=>'test-closed-editor-offer',
         'changes'=>[['provider'=>'n11','priceCents'=>3600000]]],$fixture->actor);
     $closedLine=array_column($closedResult['lines'],null,'provider')['n11'];

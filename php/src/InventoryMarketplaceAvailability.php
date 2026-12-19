@@ -11,7 +11,17 @@ final class InventoryMarketplaceAvailability
   if(!$products)return [];
   $catalogs=[];
   if($verifiedCoverage===null){
-   foreach($this->db->all('SELECT provider,last_success,error FROM inventory_catalog_jobs WHERE company_id=?',[$company]) as $row)$catalogs[InventoryCatalogPage::LABELS[$row['provider']]??$row['provider']]=$row;
+   $jobs=$this->db->all('SELECT provider,last_success,error FROM inventory_catalog_jobs WHERE company_id=?',[$company]);
+   $now=time();
+   $traditional=array_values(array_intersect(array_column($jobs,'provider'),InventoryCatalogPage::SUPPORTED));
+   $proof=(new IntegrationImportCatalogSummary($this->db))->sources($company,$traditional,$now);
+   foreach($jobs as $row){
+    $provider=$row['provider'];
+    $complete=isset(MarketplaceStockJob::DIRECT_WRITES[$provider])
+     ?MarketplaceStockJob::writeScope($this->db,$company,$provider)&&MarketplaceStockJob::directCatalogRead($this->db,$company,$provider,$now)['complete']
+     :(($proof[$provider]['state']??null)==='verified');
+    $catalogs[InventoryCatalogPage::LABELS[$provider]??$provider]=[...$row,'complete'=>$complete];
+   }
   }else{
    $catalogs=array_column($verifiedCoverage,null,'name');
   }
@@ -106,7 +116,7 @@ final class InventoryMarketplaceAvailability
    elseif(count($current)===count($sources)&&!array_filter($current,fn($s)=>($s['saleState']??null)!=='depleted')){$status='depleted';$detail='Pazaryeri ürünün stok nedeniyle satışta olmadığını bildiriyor.';}
    elseif(count($current)===count($sources)&&!array_filter($current,fn($s)=>($s['saleActive']??null)!==false)){$status='closed';$detail='Ürün tanımlı; pazaryeri satışa kapalı olarak bildiriyor.';}
    elseif($current)$detail='Ürün tanımlı; kaynak satışa açık/kapalı bilgisini doğrulamıyor.';
-  }elseif($fresh&&!$sources&&($candidate||!$verifiedCoverage||!empty($catalog['complete']))){
+  }elseif($fresh&&!$sources&&($candidate||($catalog['complete']??!$verifiedCoverage))){
    $status=$candidate?'unmatched':'not_found';
    $detail=$candidate?'Stok kodu veya barkoduyla eşleşebilecek bir katalog kaydı var; ürün eşleşmesi kontrol edilmeli.':'Son tamamlanan katalogda bu ürün bulunamadı; tanımlanmamış veya henüz açılmamış olabilir.';
   }
