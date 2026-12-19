@@ -2,6 +2,13 @@ import {UPDATE_STORAGE_KEY,UPDATE_FINALIZATION_MS,readPendingUpdate,rememberUpda
 import {updateView} from './web-update-view.js';
 import {captureUpdateReturn,waitForUpdateReturn,clearUpdateReturn} from './update-return.js';
 
+async function reloadUpdateWindow(){
+ if(window.__OMNIGO_DESKTOP__&&typeof window.__TAURI_INTERNALS__?.invoke==='function'){
+  try{if(await window.__TAURI_INTERNALS__.invoke('desktop_action',{action:'reload_web_update'}))return;}catch{/* Older desktop hosts use the ordinary reload. */}
+ }
+ location.reload();
+}
+
 function showLoadingFrame(){
  return new Promise(resolve=>{
   const timer=setTimeout(resolve,120);
@@ -42,7 +49,7 @@ export async function requestWebUpdate(version){
    const latest=await readWebRelease();if(!releaseAtLeast(latest,version))throw Error('Yeni sürüm henüz erişilebilir değil. Yeniden deneyin.');
    await showLoadingFrame();
    if(updateWorkInProgress())throw Error('Açık işleminizi kaydedip veya iptal ederek tamamlayın.');
-   rememberUpdate(sessionStorage,latest);captureUpdateReturn();location.reload();
+   rememberUpdate(sessionStorage,latest);captureUpdateReturn();await reloadUpdateWindow();
   }catch(error){busy=false;view.error(error);}
  };
  return true;
@@ -77,7 +84,7 @@ export function requestWindowsUpdate(version,audience){
 export async function resumeWebUpdate(){
  let pending;try{pending=readPendingUpdate(sessionStorage);}catch{return false;}if(!pending)return false;
  const view=updateView();view.dialog.dataset.controllerReady='true';view.loading();
- const retry=async()=>{try{await readWebRelease();rememberUpdate(sessionStorage,pending.version);location.reload();}catch(error){view.error(error);}};
+ const retry=async()=>{try{await readWebRelease();rememberUpdate(sessionStorage,pending.version);await reloadUpdateWindow();}catch(error){view.error(error);}};
  view.button.onclick=retry;
  try{
   const [,version]=await Promise.all([applicationReady(),readWebRelease()]);

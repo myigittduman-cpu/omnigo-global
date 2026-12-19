@@ -23,28 +23,33 @@ final class InventoryCommonStockDispatch
         $company=(int)$stock['company_id'];
         $key=$stock['product_key'];
         $revision=$stock['revision'];
-        $settled=$common->completed($company,$stock);
+        $retryDelay=time()-(int)$stock['observed_after']>7200?600:90;
         $this->db->run('UPDATE '.InventoryCommonStock::TABLE.' SET next_run=? WHERE company_id=? AND product_key=? AND revision=?',
-            [$settled?PHP_INT_MAX:time()+90,$company,$key,$revision]);
-        if($settled||$this->db->one('SELECT 1 FROM '.MarketplaceListingTransfers::TABLE.' WHERE company_id=? AND card_key=? AND done=0',[$company,$key]))
+            [time()+$retryDelay,$company,$key,$revision]);
+        if($this->db->one('SELECT 1 FROM '.MarketplaceListingTransfers::TABLE.' WHERE company_id=? AND card_key=? AND done=0',[$company,$key]))
             return true;
         if($this->db->one("SELECT 1 FROM marketplace_stock_requests WHERE company_id=? AND product_key=?
-            AND state IN ('queued','sending','accepted','uncertain')",[$company,$key]))return true;
+            AND state IN ('queued','sending','accepted')",[$company,$key]))return true;
         $wanted=$common->sourceQuantity($company,$stock);
         if($wanted===null)return true;
         $actor=$this->actor();
         if(!$actor)return true;
 
         try{
+            $excluded=[];
+            foreach($this->db->all("SELECT request_id FROM marketplace_stock_requests WHERE company_id=? AND product_key=?
+                AND (state='uncertain' OR request_id LIKE ?)",[$company,$key,'pilot:%:sync-'.$revision.'-%']) as $request){
+                $provider=MarketplaceStockJob::origin($request['request_id'])??'hepsiburada';
+                $excluded[MarketplaceStockJob::CHANNELS[$provider]]=true;
+            }
             $changes=[];
-            $previous=max(0,$wanted-(int)$stock['movement']);
+            $previous=$wanted-(int)$stock['movement'];
             foreach($transfers->editor($company,$key)['lines'] as $line){
-                if($line['state']!=='waiting'||$line['closed']||$line['provider']===$stock['provider']||$line['provider']==='Shopify')continue;
-                if($line['quantity']===$wanted)continue;
-                // The source must account for the entire difference. An unrelated discrepancy
-                // or an ambiguous target cannot be overwritten with this order's quantity.
-                if($line['quantity']!==$previous)return true;
-                $changes[]=['provider'=>$line['provider'],'quantity'=>$wanted];
+                $provider=$line['provider'];
+                if($line['state']!=='waiting'||$line['closed']||$provider===$stock['provider']||$provider==='Shopify'||isset($excluded[$provider]))continue;
+                // A discrepancy in one listing must not stop the other verified peers.
+                if($line['quantity']!==$previous)continue;
+                $changes[]=['provider'=>$provider,'quantity'=>$wanted];
             }
             if($changes)$transfers->submit($company,['cardKey'=>$key,'requestId'=>bin2hex(random_bytes(16)),
                 'confirmed'=>true,'changes'=>$changes],$actor,commonRevision:$revision);

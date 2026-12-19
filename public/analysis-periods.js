@@ -30,9 +30,10 @@ const showDate=(value,options)=>new Intl.DateTimeFormat(currentLocale(),{...opti
 
 export function analysisPeriodButtons(period,today=now()){
  const selected=period===today.slice(0,7)?'current':period;
- const historyLabel=showDate(historyStart,{dateStyle:'long'})+' – '+showDate(today,{dateStyle:'long'});
- return html`<button class="btn" type="button" data-analysis-period="history" aria-pressed="${selected==='history'}">${esc(historyLabel)}</button>
-  <button class="btn" type="button" data-analysis-period="current" aria-pressed="${selected==='current'}">Bu Ay</button>
+ const current=analysisPeriodRange('current',today);
+ const currentLabel=showDate(current.from,{dateStyle:'long'})+' – '+showDate(current.to,{dateStyle:'long'});
+ return html`<button class="btn" type="button" data-analysis-period="current" aria-pressed="${selected==='current'}">Bu Ay · ${esc(currentLabel)}</button>
+  <button class="btn" type="button" data-analysis-period="history" aria-pressed="${selected==='history'}">Tüm geçmiş</button>
   ${analysisMonthKeys(today).map(month=>html`<button class="btn" type="button" data-analysis-period="${month}" aria-pressed="${selected===month}">${esc(showDate(month+'-01',{month:'long',year:'numeric'}))}</button>`).join('')}`;
 }
 

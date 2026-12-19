@@ -47,7 +47,10 @@ test('Bu Ay İstanbul tarihine göre ilerler ve tamamlanan ay adlandırılmış 
  assert.deepEqual(analysisPeriodRange('2026-12','2026-12-01'),{from:'2026-12-01',to:'2026-12-01'});
  assert.deepEqual(analysisPeriodRange('2026-11','2026-12-01'),{from:'2026-11-01',to:'2026-11-30'});
  assert.deepEqual(analysisPeriodRange('2028-02','2027-12-01'),{from:'2028-02-01',to:'2028-02-29'});
- assert.match(analysisPeriodButtons('2026-12','2026-12-01'),/data-analysis-period="current" aria-pressed="true"/);
+ const january=analysisPeriodButtons('current','2027-01-09');
+ assert.match(january,/^<button[^>]*data-analysis-period="current" aria-pressed="true">Bu Ay · 1 Ocak 2027 – 9 Ocak 2027/);
+ assert.match(january,/data-analysis-period="history" aria-pressed="false">Tüm geçmiş/);
+ assert.match(january,/data-analysis-period="2026-12" aria-pressed="false">Aralık 2026/);
 });
 
 test('Gelecek ay aynı rapor alanlarını ve sıfır metriklerini gösterir',()=>{

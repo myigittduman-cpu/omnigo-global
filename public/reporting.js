@@ -93,12 +93,16 @@ export function bindReporting(app,state,{navigate}={}){
   }
   paintAnalysisPeriods(today);
  };
+ function syncAnalysisPeriod(){
+  const today=now(),filters=state.reportFilters;
+  const preset=analysisPeriodRange(filters.period,today);
+  if(preset&&(filters.from!==preset.from||filters.to!==preset.to)){
+   setAnalysisRange(preset,{today,updateInputs:!analysisForm.contains(document.activeElement)});
+  }else paintAnalysisPeriods(today);
+ }
  async function readAnalysis(){
   const today=now(),filters=state.reportFilters,range=analysisRequestRange(today);
   const preset=analysisPeriodRange(filters.period,today);
-  if(preset&&(filters.from!==range.from||filters.to!==range.to)){
-   setAnalysisRange(preset,{today,updateInputs:!analysisForm.contains(document.activeElement)});
-  }else paintAnalysisPeriods(today);
   if(preset&&range.from>today){
    const future=futureMonthReport(range,state.data.company,state.data.channels);
    return {...future,turnoverDisplayBasis:state.data.turnoverDisplayBasis,
@@ -145,6 +149,7 @@ export function bindReporting(app,state,{navigate}={}){
  };
  async function refresh(manual=false,selectedPeriod=upcomingPeriod){
   if(busy||!valid())return;
+  if(view==='analytics')syncAnalysisPeriod();
   if(showingMap())return map.refresh(mapRequestRange());
   const seq=++revision;const target=view==='analytics'?root.querySelector('.report-result'):view==='connections'?root.querySelector('.health-result'):root;
   target.setAttribute('aria-busy','true');

@@ -40,6 +40,7 @@ final class ActiveMarketplaceListingTargets
             if($provider==='idefix'&&!MarketplaceProviderWrites::idefixApproved($this->db,$company))continue;
             if($provider==='PTT AVM'&&MarketplaceProviderWrites::pttBarcode($this->db,$company,$sku,$remote)===null)continue;
             $evidence=json_decode($row['evidence']??'{}',true)?:[];
+            if($provider==='idefix'&&isset($evidence['observedSellerSku']))continue;
             if($provider==='Amazon Türkiye'&&($evidence['stockWriteEligible']??null)!==true)continue;
             if(($identities[($channelScoped?$provider.':':'').$product.':'.$key]??0)!==1||($skuCounts[$provider.':'.mb_strtoupper($sku,'UTF-8')]??0)!==1)continue;
             $identity=[];

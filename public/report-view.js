@@ -17,6 +17,7 @@ export function analysisShell(state){
   state.reportFilters={key,period,...analysisPeriodRange(period,today),channel:'all',hidden:[]};
  }
  const f=state.reportFilters;
+ Object.assign(f,analysisPeriodRange(f.period,today));
  const showMap=f.viewMode==='map'||(!f.viewMode&&!publicDemo);
  if(!marketplaceVisible(f.channel))f.channel='all';
  return i18nHtml`<section class="reporting" data-reporting="analytics"><form class="report-filter"><label>Başlangıç tarihi<input type="date" name="from" value="${f.from}" required></label><label>Bitiş tarihi<input type="date" name="to" value="${f.to}" required></label><label>Pazaryeri<select name="channel"><option value="all">Tüm pazaryerleri</option>${state.data.channels.map(c=>i18nHtml`<option ${f.channel===c.name?'selected':''} value="${esc(c.name)}">${esc(c.name)}</option>`).join('')}</select></label><button class="btn primary" type="submit">Filtrele</button></form>

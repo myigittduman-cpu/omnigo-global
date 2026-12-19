@@ -1,4 +1,12 @@
-use tauri::{AppHandle, WebviewWindow};
+use std::{
+    sync::{atomic::{AtomicU64, Ordering}, Mutex},
+    time::{Duration, Instant},
+};
+use tauri::{AppHandle, Manager, WebviewWindow};
+
+static WEB_UPDATE_RELOAD: Mutex<Option<Instant>> = Mutex::new(None);
+static CAPTION_GENERATION: AtomicU64 = AtomicU64::new(0);
+
 
 #[tauri::command]
 pub async fn desktop_action(app: AppHandle, window: WebviewWindow, action: String, viewport: Option<crate::startup_gate::Viewport>) -> Result<bool, String> {
@@ -27,10 +35,21 @@ pub async fn desktop_action(app: AppHandle, window: WebviewWindow, action: Strin
                 .await.map_err(|_| "Güncelleme kontrolü tamamlanamadı.")?;
         },
         "toolbar_ready" => {
-            // Keep the system caption until the styled, working replacement is ready.
-            window.set_decorations(false).map_err(window_error)?;
-            crate::application_icon::apply(&window).map_err(window_error)?;
+            // Avoid changing the native frame when its custom caption is already active.
+            if window.is_decorated().map_err(window_error)? {
+                window.set_decorations(false).map_err(window_error)?;
+                crate::application_icon::apply(&window).map_err(window_error)?;
+            }
+            CAPTION_GENERATION.fetch_add(1, Ordering::AcqRel);
             return crate::startup::reveal_ready(app).await;
+        },
+        "reload_web_update" => {
+            *WEB_UPDATE_RELOAD.lock().map_err(|_| "Güncelleme penceresi hazırlanamadı.")? = Some(Instant::now());
+            if let Err(error) = window.reload() {
+                if let Ok(mut requested) = WEB_UPDATE_RELOAD.lock() { requested.take(); }
+                return Err(window_error(error));
+            }
+            return Ok(true);
         },
         "content_ready" => { return crate::startup::content_ready(app,viewport).await; },
         "language:tr" | "language:en" | "language:de" => { crate::native_language::set(&app, &action[9..])?; },
@@ -56,8 +75,30 @@ pub async fn desktop_action(app: AppHandle, window: WebviewWindow, action: Strin
 
 fn window_error(_: tauri::Error) -> String { "Pencere işlemi tamamlanamadı.".into() }
 
-pub fn restore_caption(window: &WebviewWindow) {
-    // Reloads, external navigation and network errors must retain usable window controls.
+pub fn navigation_started(window: &WebviewWindow, destination: &tauri::Url) {
+    let generation = CAPTION_GENERATION.fetch_add(1, Ordering::AcqRel) + 1;
+    let requested = WEB_UPDATE_RELOAD.lock().ok().and_then(|mut pending| pending.take());
+    let app = window.app_handle().clone();
+    if !requested.is_some_and(|at| at.elapsed() <= Duration::from_secs(3))
+        || !crate::reports::allowed_origin(destination, &app.config().identifier)
+    {
+        restore_caption(window);
+        return;
+    }
+    // An update reload keeps the current frame. Failed page loads regain system controls.
+    std::thread::spawn(move || {
+        std::thread::sleep(Duration::from_secs(8));
+        let handle = app.clone();
+        let _ = app.run_on_main_thread(move || {
+            if CAPTION_GENERATION.load(Ordering::Acquire) == generation {
+                if let Some(main) = handle.get_webview_window("main") { restore_caption(&main); }
+            }
+        });
+    });
+}
+
+fn restore_caption(window: &WebviewWindow) {
+    // Ordinary navigation and network errors retain usable system controls.
     if window.is_fullscreen().ok()!=Some(true){let _ = window.set_decorations(true);}
     let _ = crate::application_icon::apply(window);
 }

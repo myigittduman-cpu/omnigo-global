@@ -51,16 +51,27 @@ try{
     };
     $observe(5,4);
     $db->run("UPDATE inventory_listings SET source_quantity=8 WHERE provider='Trendyol'");
-    check($dispatch->tick()&&$transfers->latest(2,$card)['requestId']===null,'An unexplained difference must never be overwritten.');
-    $db->run("UPDATE inventory_listings SET source_quantity=5 WHERE provider='Trendyol'");
-    $db->run('UPDATE '.InventoryCommonStock::TABLE.' SET next_run=0');
-    check($dispatch->tick(),'The verified sale is ready.');
+    check($dispatch->tick(),'The verified sale is ready for the compatible peer.');
     $plan=$transfers->latest(2,$card);
-    check(array_column($plan['changes'],'quantity')===[4,4]&&!isset($plan['changes']['n11']),'Only peers receive the source quantity.');
-    check($worker->tick(),'The durable transfer creates stock requests.');
+    check($plan['changes']===['Hepsiburada'=>['quantity'=>4,'priceCents'=>null]],
+        'An unexplained difference cannot stop the compatible peer.');
+    $worker->tick();
+    $fixture->tick();
+    $fixture->tick();
+    $db->run('UPDATE marketplace_listing_transfers SET due=0');
+    $worker->tick();
+
+    $db->run("UPDATE inventory_listings SET source_quantity=5 WHERE provider='Trendyol'");
+    $db->run('UPDATE '.InventoryCommonStock::TABLE.' SET next_run=0,observed_after=?',[time()-10800]);
+    check($dispatch->tick(),'A later catalogue read lets the second peer catch up after an interruption.');
+    $plan=$transfers->latest(2,$card);
+    check(array_keys($plan['changes'])===['Trendyol']&&$plan['changes']['Trendyol']['quantity']===4,
+        'The second peer receives the verified quantity without repeating the first send.');
+    check($worker->tick(),'The durable transfer creates the remaining stock request.');
+    $fixture->tick();
+    $fixture->tick();
     $rows=$db->all('SELECT request_id,quantity FROM marketplace_stock_requests ORDER BY request_id');
-    check(count($rows)===2&&(int)$rows[0]['quantity']===4&&(int)$rows[1]['quantity']===4,'Exact peer quantities are queued.');
-    for($attempt=0;$attempt<4;$attempt++)$fixture->tick();
+    check(count($rows)===2&&(int)$rows[0]['quantity']===4&&(int)$rows[1]['quantity']===4,'Exact peer quantities are queued once.');
     check($fixture->gateways['n11']->posts===0&&$fixture->gateways['hepsiburada']->quantity===4
         &&$fixture->gateways['trendyol']->quantity===4,'The source order is not deducted again. Both peers confirm 4.');
     $db->run("UPDATE inventory_listings SET source_quantity=4 WHERE provider IN ('Hepsiburada','Trendyol')");
@@ -123,6 +134,11 @@ try{
     $db->transaction(fn()=>$direct->apply(2,'amazontr',$amazon,[]));
     check($common->pending(2,$card)===$previous,'Amazon fulfilled orders do not affect merchant stock.');
 
+    $db->run("UPDATE companies SET name='VİZYONA' WHERE id=2");
+    $prior=$common->pending(2,$card);
+    $projection->apply(2,[...$line,'lineKey'=>str_repeat('d',64)],6);
+    check(!$common->enabled(2)&&!$dispatch->tick()&&$common->pending(2,$card)===$prior,
+        'Vizyona reads its own catalogue without enqueuing common stock sends.');
     $db->run("UPDATE companies SET name='TERZİOĞLU SHOP' WHERE id=2");
     $shopStock=(new InventoryRead($db))->productDetail(2,$card);
     $shopEditor=$transfers->editor(2,$card);

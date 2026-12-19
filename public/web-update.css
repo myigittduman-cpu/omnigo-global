@@ -2,7 +2,10 @@
 
 html body dialog.mandatory-update-dialog{animation:none!important}
 html body dialog.mandatory-update-dialog[data-desktop-update]{--transition-top:var(--desktop-bar-height,56px)}
-html:has(dialog.mandatory-update-dialog[open]){overflow:hidden;scrollbar-gutter:auto}
+@media(max-width:620px){
+ html body dialog.mandatory-update-dialog[data-desktop-update]{--transition-top:var(--desktop-bar-height,52px)}
+}
+html:has(dialog.mandatory-update-dialog[open]){overflow:hidden}
 html[data-omnigo-web-updating=true] #app{visibility:hidden}
 .web-update-indicator{
  display:grid;place-items:center;grid-template-rows:4px 42px;gap:16px;inline-size:100%;margin-top:17px;

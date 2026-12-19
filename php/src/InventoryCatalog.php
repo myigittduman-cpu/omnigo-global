@@ -39,11 +39,17 @@ final class InventoryCatalog
             $changed=$old && InventoryLiveSkuIdentity::normalize($old['sku'])!==InventoryLiveSkuIdentity::normalize($listing['sku']);
             $correctLegacyIdefixSku=$changed && $provider==='idefix' && $before===$after
                 && $this->canCorrectIdefixSku($company,$old,$listing,$previous);
-            if ($changed && $old['sku']!=='' && !$correctLegacyIdefixSku && (!self::validGtin($after)||$before!==$after))
-                throw new CatalogIdentityConflict('Satıcı kodu değişti. Aynı ürün olduğu barkodla doğrulanamadı.');
-            if (self::validGtin($before) && self::validGtin($after) && $before!==$after)
-                throw new CatalogIdentityConflict('İlan barkodu değişti. Kart eşleştirmesini kontrol edin.');
-            $this->writeListing($company,$provider,$listing,false,correctLegacyIdefixSku:$correctLegacyIdefixSku);
+            if ($changed && !$correctLegacyIdefixSku && $provider==='idefix'
+                 && $this->retainIdefixStock($company,$old,$listing,$previous)) {
+                $reason='İlan ve adedi doğrulandı. Yeni satıcı kodunun stok kartı eşleştirmesi incelenmeli.';
+            } else {
+                if ($changed && $old['sku']!=='' && !$correctLegacyIdefixSku
+                    && (($provider==='idefix'&&$old['sku']===$listing['id'])||!self::validGtin($after)||$before!==$after))
+                    throw new CatalogIdentityConflict('Satıcı kodu değişti. Aynı ürün olduğu barkodla doğrulanamadı.');
+                if (self::validGtin($before) && self::validGtin($after) && $before!==$after)
+                    throw new CatalogIdentityConflict('İlan barkodu değişti. Kart eşleştirmesini kontrol edin.');
+                $this->writeListing($company,$provider,$listing,false,correctLegacyIdefixSku:$correctLegacyIdefixSku);
+            }
         } catch (CatalogIdentityConflict $error) {
             $this->db->run('ROLLBACK TO SAVEPOINT catalog_observation');
             $reason=$error->getMessage();
@@ -53,6 +59,31 @@ final class InventoryCatalog
             $listing=['id'=>$listing['id'],...MarketplaceCatalogChanges::previous($this->db->one($query,$args))];
         }
         (new MarketplaceCatalogChanges($this->db))->record($company,$provider,$listing,$old,$reason);
+    }
+
+    private function retainIdefixStock(int $company,array $old,array $listing,array $previous):bool
+    {
+        $id=$listing['id'];
+        $quantity=$listing['quantity']??null;
+        if (!preg_match('/^[0-9]{8,14}$/D',$id) || $old['sku']!==$id
+            || ($listing['barcode']??'')!==$id || $previous['barcode']!==$id
+            || empty($previous['identityVerified']) || empty($listing['sku'])
+            || empty($listing['model']) || $listing['model']!==($previous['model']??null)
+            || $listing['title']!==($previous['sourceTitle']??null)
+            || !is_int($quantity) || $quantity<0 || $quantity>100000000) return false;
+        $card=$this->db->one('SELECT sku,barcode FROM inventory_products WHERE company_id=? AND product_key=?',
+            [$company,$old['product_key']]);
+        if (!$card || $card['sku']!==$id || !in_array($card['barcode'],['',$id],true)) return false;
+
+        // The same offer can confirm quantity while the new seller code is unresolved.
+        $evidence=json_decode($old['evidence'],true,32,JSON_THROW_ON_ERROR);
+        $evidence['observedSellerSku']=$listing['sku'];
+        $evidence['saleActive']=is_bool($listing['saleActive']??null)?(int)$listing['saleActive']:null;
+        unset($evidence['panelObservation']);
+        $this->db->run("UPDATE inventory_listings SET source_quantity=?,observed_at=?,evidence=?
+            WHERE company_id=? AND provider='idefix' AND listing_key=?",
+            [$quantity,gmdate('Y-m-d\TH:i:s\Z'),json_encode($evidence,JSON_THROW_ON_ERROR),$company,$old['listing_key']]);
+        return true;
     }
 
     private function canCorrectIdefixSku(int $company,array $old,array $listing,array $previous):bool
@@ -102,6 +133,7 @@ final class InventoryCatalog
             $old=$this->db->one('SELECT * FROM inventory_listings WHERE company_id=? AND provider=? AND listing_key=?',[$company,$provider,$source]);
             if($onlyNew&&$old)return null;
             $evidence=$old?json_decode($old['evidence'],true,32,JSON_THROW_ON_ERROR):['observations'=>[],'periods'=>[]];
+            unset($evidence['observedSellerSku']);
             $sku=trim($listing['sku']??'');
             $evidence['sellerSkuCaptured']=true;
             $sourceBarcode=InventoryBarcodeIdentity::barcode($listing['barcode']??null);

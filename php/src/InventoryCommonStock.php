@@ -7,7 +7,8 @@ final class InventoryCommonStock
 {
     public const TABLE = 'inventory_marketplace_stock_sync';
     public const COMMON_EDITOR = 'Stok adedini Fiyat / Stok ekranındaki Ortak stok alanından gönderin.';
-    private const WINDOW = 7200;
+    private const NEW_ORDER_WINDOW = 7200;
+    private const RETRY_WINDOW = 86400;
 
     public function __construct(private Database $db) {}
 
@@ -29,7 +30,7 @@ final class InventoryCommonStock
 
     public function oldestMovement(): int
     {
-        return time()-self::WINDOW;
+        return time()-self::RETRY_WINDOW;
     }
 
     public function pending(int $company,string $key,bool $lock=false): ?array
@@ -43,7 +44,7 @@ final class InventoryCommonStock
         $delta=(int)($previous['consumed']??0)-$net;
         if($delta===0||!$this->enabled($company))return;
         $now=time();
-        if(!$previous&&strtotime($line['placedAt'])<$this->oldestMovement())return;
+        if(!$previous&&strtotime($line['placedAt'])<$now-self::NEW_ORDER_WINDOW)return;
         $product=$line['productKey'];
         $pending=$this->pending($company,$product,true);
         $provider=$line['provider'];

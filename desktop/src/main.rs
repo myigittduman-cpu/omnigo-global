@@ -63,7 +63,7 @@ fn main() {
     }
     if payload.event() == tauri::webview::PageLoadEvent::Started {
       if let Some(main) = window.app_handle().get_webview_window("main") {
-        chrome::restore_caption(&main);
+        chrome::navigation_started(&main, payload.url());
       }
     }
   })

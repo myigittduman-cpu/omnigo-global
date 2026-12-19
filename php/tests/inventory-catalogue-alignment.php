@@ -51,6 +51,17 @@ $source=[
     'id'=>'seller-barcode-123','sku'=>'IF-X-123','model'=>'MODEL-X-123','barcode'=>'SELLER-BARCODE-123',
     'title'=>'60 cm siyah fırın model 123','quantity'=>2,
 ];
+$legacyId='5901234123457';
+$legacyOffer=[...$source,'id'=>$legacyId,'sku'=>$legacyId,'barcode'=>$legacyId,'model'=>'TEST-EVIYE-912','quantity'=>0];
+$legacyCard=$catalog->ingest(1,'idefix',$legacyOffer);
+$liveOffer=[...$legacyOffer,'sku'=>'FA-DIFFERENT-CARD','quantity'=>6];
+$catalog->observe(1,'idefix',$liveOffer);
+$seen=$db->one('SELECT product_key,sku,source_quantity,evidence FROM inventory_listings WHERE company_id=1 AND remote_id=?',[$legacyId]);
+$assert($seen['product_key']===$legacyCard&&$seen['sku']===$legacyId&&(int)$seen['source_quantity']===6
+    &&json_decode($seen['evidence'],true,32,JSON_THROW_ON_ERROR)['observedSellerSku']==='FA-DIFFERENT-CARD','Same legacy offer refreshes quantity without implying verified cross-channel identity.');
+$catalog->observe(1,'idefix',[...$liveOffer,'title'=>'Unverified different product','quantity'=>19]);
+$assert((int)$db->one('SELECT source_quantity FROM inventory_listings WHERE company_id=1 AND remote_id=?',[$legacyId])['source_quantity']===6,
+    'A different title cannot refresh quantity on the previous card.');
 $different=$catalog->ingest(1,'idefix',[...$source,'barcode'=>'UNRELATED-456']);
 foreach(['n11','trendyol','idefix'] as $provider)InventoryProgress::recordVerifiedPass($db,1,$provider,time()-60,time());
 $assert($alignment->run(1)['idefixModelMatches']===0,'Tek başına idefix model kodu yeterli olmamalı.');
