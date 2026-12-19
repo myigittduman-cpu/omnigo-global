@@ -83,7 +83,7 @@ body dialog.settings-page-dialog>.dialog-body{flex:1;min-height:0;overflow:auto;
 /* Keep related controls in order; a long strip scrolls independently of the page. */
 @media screen {
  body #app .workspace-top-layout :is(
-  .analysis-period,.upcoming-period-buttons,.report-downloads,.document-output-actions
+  .upcoming-period-buttons,.report-downloads,.document-output-actions
  ):not([hidden]) {
   display:flex;
   flex-flow:row nowrap;
@@ -92,7 +92,7 @@ body dialog.settings-page-dialog>.dialog-body{flex:1;min-height:0;overflow:auto;
   overflow-x:auto;
   overscroll-behavior-inline:contain;
  }
- body #app .workspace-top-layout :is(.analysis-period,.upcoming-period-buttons,.report-downloads,.document-output-actions) {
+ body #app .workspace-top-layout :is(.upcoming-period-buttons,.report-downloads,.document-output-actions) {
   justify-content:safe start;
  }
  body #app .workspace-top-layout :is(.report-downloads,.upcoming-period-buttons) {
@@ -103,7 +103,7 @@ body dialog.settings-page-dialog>.dialog-body{flex:1;min-height:0;overflow:auto;
   max-inline-size:none;
   overflow:visible;
  }
- body #app .workspace-top-layout :is(.analysis-period,.upcoming-period-buttons,.report-downloads,.document-output-actions)>.btn {
+ body #app .workspace-top-layout :is(.upcoming-period-buttons,.report-downloads,.document-output-actions)>.btn {
   flex:none;
   white-space:nowrap;
  }
