@@ -41,7 +41,10 @@ must(end($requests)===['GET','/product/products/approved','code='.$barcode,null]
 $before=count($requests);
 rejects(fn()=>$gateway->read([...$config,'sellerId'=>$other],$sku,$deadline,$barcode));
 must(count($requests)===$before,'Kimliği farklı satıcı için katalog isteği gönderilmez.');
+$response['data']['sellerProducts'][0]['stockCode']=$sku.' ';
+must($gateway->read($config,$sku,$deadline,$barcode)['merchantSku']===$sku,'Pazarama stok kodundaki uç boşluklar eşleşmeyi engellemez.');
 rejects(fn()=>$gateway->read($config,'FARKLI-STOK-KODU',$deadline,$barcode));
+$response['data']['sellerProducts'][0]['stockCode']=$sku;
 $gateway->approvedPage($config,'a+b/c=',$deadline);
 must(end($requests)[2]==='Size=100&Cursor=a%2Bb%2Fc%3D','Katalog imleci bir değer olarak aktarılır.');
 

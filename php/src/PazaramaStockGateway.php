@@ -24,8 +24,9 @@ final class PazaramaStockGateway implements MarketplaceStockGateway
         [$seller,$headers]=$this->connection($configuration,$deadline);
         $page=$this->approved($headers,['code'=>$barcode],$deadline);
         $rows=$page['sellerProducts'];
+        $remoteSku=$rows[0]['stockCode']??null;
         if(count($rows)!==1||$page['nextCursor']!==null||($rows[0]['code']??null)!==$barcode
-            ||($rows[0]['stockCode']??null)!==$sku)throw new \DomainException('Pazarama barkodu ve stok kodu satıştaki tek bir ilanla eşleşmedi.');
+            ||!is_string($remoteSku)||trim($remoteSku,' ')!==$sku)throw new \DomainException('Pazarama barkodu ve stok kodu satıştaki tek bir ilanla eşleşmedi.');
         $row=$rows[0];
         if(isset($row['sellerId'])&&strcasecmp((string)$row['sellerId'],$seller)!==0)throw new \DomainException('Pazarama ilanı seçili satıcıyla eşleşmedi.');
         return ['merchantSku'=>$sku,'remoteIds'=>[$barcode],'saleActive'=>true,'sellerId'=>$seller,
