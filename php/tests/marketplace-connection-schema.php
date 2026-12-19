@@ -53,6 +53,15 @@ namespace {
     MarketplaceConnectionSchema::installDirectConnections($direct);
     check(count($direct->writes)===1,'Yeni bağlantı şeması yalnız bir kez genişletilmeli.');
 
+    $publicationKinds=['n11_publication_access','idefix_publication_access','pttavm_publication_access',
+        'pazarama_publication_access','hepsiburada_publication_access','koctas_publication_access',
+        'amazontr_publication_access','ciceksepeti_publication_access','mediamarkt_publication_access','teknosa_publication_access'];
+    $publication=new Database($enum($directExpected));
+    MarketplaceConnectionSchema::installPublicationAccess($publication);
+    check($publication->kindType===$enum([...$directExpected,...$publicationKinds]),'İlan onayı türleri mevcut türlerin sırasını korumalı.');
+    MarketplaceConnectionSchema::installPublicationAccess($publication);
+    check(count($publication->writes)===1,'İlan onayı türleri tekrar eklenmemeli.');
+
     foreach(['',"varchar(255)","enum('sales'); DROP TABLE records; --","enum('sales','')","enum('sales','unsafe-value')"] as $type){
         $invalid=new Database($type);$failed=false;
         try{MarketplaceConnectionSchema::install($invalid);}

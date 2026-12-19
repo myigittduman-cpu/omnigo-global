@@ -15,6 +15,7 @@ final class MarketplacePublicationQueue
 
     public static function install(Database $db):void
     {
+        MarketplaceConnectionSchema::installPublicationAccess($db);
         $text=$db->mysql()?'LONGTEXT':'TEXT';
         $db->run('CREATE TABLE IF NOT EXISTS '.self::TABLE." (company_id INT NOT NULL,provider VARCHAR(32) NOT NULL,barcode VARCHAR(40) NOT NULL,product_key VARCHAR(64) NOT NULL,
             actor_id INT NOT NULL,connection_version INT NOT NULL,payload $text NOT NULL,state VARCHAR(20) NOT NULL,receipt VARCHAR(100) NOT NULL,
