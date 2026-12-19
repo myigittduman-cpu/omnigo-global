@@ -5,6 +5,8 @@ namespace Omnigo;
 /** Durable catalogue progress shared by every device, with exclusive expiring leases. */
 final class InventoryProgress
 {
+    private const PAZARAMA_EMPTY_PASS='catalog_empty_pazarama';
+
     public function __construct(private Database $db){}
     public function ensure(int $company,string $provider):void
     {
@@ -60,7 +62,13 @@ final class InventoryProgress
             $incomplete=(int)$run['unknown_quantities']+$unknown>0;$state=$next?'running':($incomplete?'incomplete':'complete');
             $error=!$next&&$incomplete?'Bazı ürünlerin stok miktarı kaynakta eksik; yeniden kontrol edilecek.':null;
             $finished=time();
-            if($state==='complete')self::recordVerifiedPass($this->db,$company,$provider,(int)$run['started_at'],$finished);
+            if($state==='complete'){
+                self::recordVerifiedPass($this->db,$company,$provider,(int)$run['started_at'],$finished);
+                if($provider==='pazarama'&&(int)$run['pages_done']===0&&(int)$job['partition_no']===0
+                    &&(int)$job['page_no']===0&&!empty($page['verifiedEmpty'])){
+                    $this->recordPazaramaEmptyPass($company,(int)$run['started_at'],$finished);
+                }
+            }
             $this->db->run('UPDATE inventory_catalog_jobs SET page_no=?,partition_no=?,next_run=?,attempts=0,error=?,last_success=? WHERE company_id=? AND provider=?',[$pageNo,$partition,time()+($next?10:300),$error,$next||$incomplete?$job['last_success']:gmdate('c',$finished),$company,$provider]);
             $this->db->run('UPDATE inventory_catalog_progress SET state=?,completed_at=?,heartbeat=?,pages_done=pages_done+1,items_done=items_done+?,total_pages=COALESCE(?,total_pages),unknown_quantities=unknown_quantities+?,lease_until=0,lease_token=NULL WHERE company_id=? AND provider=?',[$state,$next?null:time(),time(),count($page['items']),$page['totalPages']??null,$unknown,$company,$provider]);
         });
@@ -73,6 +81,26 @@ final class InventoryProgress
         if(!IntegrationImportSchema::tableAvailable($db,'inventory_catalog_verified_passes','company_id'))return;
         $db->run('DELETE FROM inventory_catalog_verified_passes WHERE company_id=? AND provider=?',[$company,$provider]);
         $db->run('INSERT INTO inventory_catalog_verified_passes(company_id,provider,started_at,completed_at) VALUES(?,?,?,?)',[$company,$provider,$start,$finish]);
+    }
+
+    private function recordPazaramaEmptyPass(int $company,int $start,int $finish):void
+    {
+        $payload=json_encode(['startedAt'=>$start,'completedAt'=>$finish],JSON_THROW_ON_ERROR);
+        $this->db->run('DELETE FROM records WHERE company_id=? AND kind=?',[$company,self::PAZARAMA_EMPTY_PASS]);
+        $this->db->run('INSERT INTO records(company_id,kind,payload,updated) VALUES(?,?,?,?)',
+            [$company,self::PAZARAMA_EMPTY_PASS,$payload,gmdate('c',$finish)]);
+    }
+
+    public function verifiedPazaramaEmptyPass(int $company,int $completed):?int
+    {
+        $row=$this->db->one("SELECT r.payload,c.updated FROM records r
+            JOIN records c ON c.company_id=r.company_id AND c.kind='integration_pazarama'
+            WHERE r.company_id=? AND r.kind=?",[$company,self::PAZARAMA_EMPTY_PASS]);
+        if(!$row)return null;
+        $proof=json_decode($row['payload'],true,16,JSON_THROW_ON_ERROR);
+        $start=$proof['startedAt']??null;
+        return ($proof['completedAt']??null)===$completed && is_int($start)
+            && $start>=strtotime($row['updated']) ? $start : null;
     }
     public function fail(int $company,array $job,\Throwable $error):void
     {

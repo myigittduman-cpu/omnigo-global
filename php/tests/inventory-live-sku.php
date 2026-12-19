@@ -127,6 +127,16 @@ check(!$market['listed']&&$market['status']==='not_found','Yok işareti tamamlan
 $db->run("DELETE FROM inventory_catalog_verified_passes WHERE company_id=2 AND provider='n11'");
 $market=$fileCenter->listing(2,0,'ONLY-PTT')['items'][0]['markets']['n11'];
 check(!$market['listed']&&$market['status']==='awaiting','Doğrulanmış katalog yokken yok işareti üretilmemeli.');
+$db->run("INSERT INTO records(company_id,kind,payload,updated) VALUES(2,'channels',?,?),(2,'integration_pazarama','{}',?)",
+    [json_encode(['name'=>'Pazarama','status'=>'active'],JSON_THROW_ON_ERROR),gmdate('c',$now-7200),gmdate('c',$now-7200)]);
+$progress=new Omnigo\InventoryProgress($db);
+$progress->ensure(2,'pazarama');
+$progress->commit(2,$progress->claim(2,'pazarama'),['items'=>[],'next'=>false,'verifiedEmpty'=>true]);
+$market=$fileCenter->listing(2,0,'ONLY-PTT')['items'][0]['markets']['Pazarama'];
+check(!$market['listed']&&$market['status']==='not_found','Pazarama açıkça sıfır ilan doğruladığında yok işareti üretilmeli.');
+$db->run("UPDATE records SET updated=? WHERE company_id=2 AND kind='integration_pazarama'",[gmdate('c',$now+60)]);
+$market=$fileCenter->listing(2,0,'ONLY-PTT')['items'][0]['markets']['Pazarama'];
+check(!$market['listed']&&$market['status']!=='not_found','Bağlantı değiştiğinde önceki boş katalog kanıtı kullanılmamalı.');
 check($catalog->ingest(2,'Trendyol',[...$make('different','FRTA122K','4242006291259'),'title'=>'Profilo FRTA122K Beyaz Ankastre Fırın'])!==$named,'Farklı ürün adı veya varyant ortak barkodla birleşmemeli.');
 check($catalog->ingest(2,'Pazarama',[...$make('variant','FRTA122J-V2','5901234123457'),'title'=>$title])!==$named,'Aynı ürün adı, farklı doğrulanmış varyantları birleştirmemeli.');
 $db->run("INSERT INTO companies VALUES(4,'Büyük katalog')");

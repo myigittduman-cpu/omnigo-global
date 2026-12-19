@@ -71,6 +71,9 @@ final class FileCenterProducts
             $checked = $job['last_success'] ?? null;
             $started = InventoryMarketplaceFilter::verifiedPassStart($this->db, $company, $store['provider']);
             $completed = strtotime($checked ?? '');
+            if($store['provider']==='pazarama'&&$started===null&&$completed!==false){
+                $started=(new InventoryProgress($this->db))->verifiedPazaramaEmptyPass($company,$completed);
+            }
             // Keep the last completed scan while the next batch is in progress.
             $complete = $started !== null && $started >= $now - 7200
                 && $completed >= $now - 3600 && $completed <= $now && $started <= $completed;
