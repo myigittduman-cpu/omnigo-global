@@ -51,7 +51,7 @@ $source=[
     'id'=>'seller-barcode-123','sku'=>'IF-X-123','model'=>'MODEL-X-123','barcode'=>'SELLER-BARCODE-123',
     'title'=>'60 cm siyah fırın model 123','quantity'=>2,
 ];
-$legacyId='5901234123457';
+$legacyId='LEGACY-IFX-912';
 $legacyOffer=[...$source,'id'=>$legacyId,'sku'=>$legacyId,'barcode'=>$legacyId,'model'=>'TEST-EVIYE-912','quantity'=>0];
 $legacyCard=$catalog->ingest(1,'idefix',$legacyOffer);
 $liveOffer=[...$legacyOffer,'sku'=>'FA-DIFFERENT-CARD','quantity'=>6];

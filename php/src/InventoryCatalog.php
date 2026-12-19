@@ -65,7 +65,7 @@ final class InventoryCatalog
     {
         $id=$listing['id'];
         $quantity=$listing['quantity']??null;
-        if (!preg_match('/^[0-9]{8,14}$/D',$id) || $old['sku']!==$id
+        if (!preg_match('/^[A-Za-z0-9][A-Za-z0-9._-]{6,63}$/D',$id) || $old['sku']!==$id
             || ($listing['barcode']??'')!==$id || $previous['barcode']!==$id
             || empty($previous['identityVerified']) || empty($listing['sku'])
             || empty($listing['model']) || $listing['model']!==($previous['model']??null)
