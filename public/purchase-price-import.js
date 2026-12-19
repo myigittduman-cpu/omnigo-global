@@ -36,7 +36,8 @@ export function openPurchasePriceImport({company,current,onApplied}){
 export async function mountPurchasePriceImport(body,{company,current,id=null,onApplied}){
  const endpoint='/inventory/purchase-price-import?company='+encodeURIComponent(company);
  const reportUrl=key=>endpoint+'&importId='+encodeURIComponent(key);
- let report=null,working=false,retryCommand=null;
+ let report=null,working=false,retryCommand=null,page=0;
+ const pageSize=25;
  const result=()=>body.querySelector('[data-import-result]');
  const changeStatus=(message,error=false)=>{
   const status=body.querySelector('[data-import-message]');
@@ -46,12 +47,20 @@ export async function mountPurchasePriceImport(body,{company,current,id=null,onA
  };
  function render(){
   const content=result();
+  const rows=report?[...report.rows].sort((a,b)=>['review','invalid','ready','applied'].indexOf(a.state)-['review','invalid','ready','applied'].indexOf(b.state)):[];
+  const pages=Math.ceil(rows.length/pageSize);
+  page=Math.max(0,Math.min(page,pages-1));
   content.innerHTML=report?`<header class="purchase-import-summary">
    <div><h3>${esc(report.filename)}</h3><div class="purchase-import-counts">
     ${Object.entries(states).map(([key,label])=>'<span>'+esc(label)+' <strong>'+report.counts[key]+'</strong></span>').join('')}
    </div></div>
    ${report.canApply&&(report.counts.ready||!report.revision)?'<button class="btn primary" type="button" data-price-import-save>Kaydet ve aktar</button>':''}
-   </header><div class="purchase-import-rows">${[...report.rows].sort((a,b)=>['review','invalid','ready','applied'].indexOf(a.state)-['review','invalid','ready','applied'].indexOf(b.state)).map(row=>rowView(row,report.canApply)).join('')}</div>`:'';
+   </header><div class="purchase-import-rows">${rows.slice(page*pageSize,(page+1)*pageSize).map(row=>rowView(row,report.canApply)).join('')}</div>
+   ${pages>1?`<nav class="purchase-import-pages" aria-label="Aktarım sayfaları">
+    <button type="button" class="btn secondary" data-import-page="${page-1}" ${page===0?'disabled':''}>Önceki</button>
+    <span>${page+1} / ${pages}</span>
+    <button type="button" class="btn secondary" data-import-page="${page+1}" ${page===pages-1?'disabled':''}>Sonraki</button>
+   </nav>`:''}`:'';
  }
  async function run(task,form,message){
   if(working||!current())return;
@@ -73,7 +82,13 @@ export async function mountPurchasePriceImport(body,{company,current,id=null,onA
   retryCommand=null;
   body.querySelector('[data-import-retry]').hidden=true;
   let updated;
-  try{updated=await api(reportUrl(report.id),'POST',command);}
+  try{
+   do{
+    updated=await api(reportUrl(report.id),'POST',command);
+    if(!current())return;
+    if(updated.continue)changeStatus(updated.counts.applied+' satır tamamlandı · '+updated.counts.ready+' satır bekliyor.');
+   }while(updated.continue);
+  }
   catch(error){
    if(current()&&(!error.status||error.status===429||error.status>=500)){
     retryCommand=command;
@@ -92,7 +107,7 @@ export async function mountPurchasePriceImport(body,{company,current,id=null,onA
   ${id?'':`<form class="purchase-import-upload" data-import-upload>
    <label>Alış fiyatı Excel dosyası<input name="workbook" type="file" accept=".xlsx" required></label>
    <button class="btn secondary">Dosyayı incele</button>
-   </form><p class="muted">Alış Fiyatı sütunuyla birlikte Stok Kodu, Barkod veya Ürün Adı sütununu kullanın. En fazla 500 satır yükleyebilirsiniz.</p>`}
+   </form><p class="muted">Alış Fiyatı sütunuyla birlikte Stok Kodu, Barkod veya Ürün Adı sütununu kullanın.</p>`}
    <div class="purchase-import-feedback"><p tabindex="-1" role="status" data-import-message></p>
    <button type="button" class="btn secondary" data-import-retry hidden>Tekrar dene</button></div>
    <div data-import-result>${id?loadingState('Aktarım ayrıntıları yükleniyor…'):''}</div>
@@ -108,6 +123,7 @@ export async function mountPurchasePriceImport(body,{company,current,id=null,onA
    const preview=await api(endpoint,'POST',data);
    if(!current())return;
    report=preview;
+   page=0;
    retryCommand=null;
    body.querySelector('[data-import-retry]').hidden=true;
    render();
@@ -120,6 +136,8 @@ export async function mountPurchasePriceImport(body,{company,current,id=null,onA
  }
  const rowCards=new WeakMap();
  body.onclick=event=>{
+  const buttonPage=event.target.closest('[data-import-page]');
+  if(buttonPage&&!working){page=Number(buttonPage.dataset.importPage);render();return;}
   const retry=event.target.closest('[data-import-retry]');
   if(retry&&retryCommand){void run(()=>apply(retryCommand),retry,'Aktarım yeniden deneniyor…');return;}
   const button=event.target.closest('[data-price-import-save]');

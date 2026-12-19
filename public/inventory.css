@@ -484,6 +484,7 @@ html body #dialog.listing-sale-dialog{
 .purchase-import-counts{display:flex;flex-wrap:wrap;gap:8px}
 .purchase-import-counts span{padding:5px 9px;border:1px solid var(--line);border-radius:6px}
 .purchase-import-rows{display:grid;gap:8px}
+.purchase-import-pages{display:flex;align-items:center;justify-content:flex-end;gap:9px;padding-block-start:12px}
 .purchase-import-row{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(90px,.45fr) minmax(0,1fr);gap:12px;padding:12px;border:1px solid var(--line);border-radius:8px;overflow-wrap:anywhere}
 .purchase-import-row>div{display:grid;gap:4px;min-inline-size:0;align-content:start}
 .purchase-import-row small,.purchase-import-match{color:var(--muted)}

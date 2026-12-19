@@ -5,7 +5,8 @@ namespace Omnigo;
 final class InventoryPurchaseImport
 {
     public const EVENT='purchase_price_import_completed';
-    private const ROW_LIMIT=500;
+    private const ROW_LIMIT=2500;
+    private const APPLY_BATCH=100;
     private const FIELDS=['sku'=>180,'barcode'=>32,'title'=>500];
 
     public function __construct(private Database $db){}
@@ -24,7 +25,7 @@ final class InventoryPurchaseImport
         $this->requireAdmin($actor);
         $source=$input['rows']??null;
         if(!is_array($source)||!array_is_list($source)||!count($source)||count($source)>self::ROW_LIMIT)
-            throw new \InvalidArgumentException('Excel dosyasında 1 ile 500 arasında ürün satırı olmalı.');
+            throw new \InvalidArgumentException('Excel dosyasında 1 ile '.self::ROW_LIMIT.' arasında ürün satırı olmalı.');
         $rows=[];
         foreach($source as $line){
             if(!is_array($line))throw new \InvalidArgumentException('Excel satır bilgisi geçersiz.');
@@ -90,7 +91,7 @@ final class InventoryPurchaseImport
                     $prior=$before[$row['id']];
                     if($row['state']!=='ready')continue;
                     if($prior['state']==='ready'&&$row['candidate']===$prior['candidate']){
-                        $selected[$i]=$row['candidate'];
+                        if(count($selected)<self::APPLY_BATCH)$selected[$i]=$row['candidate'];
                         continue;
                     }
                     $this->hold($row,'Stok kartı veya fiyatı değişti. Güncel ürünü kontrol edip onaylayın.');
@@ -126,17 +127,19 @@ final class InventoryPurchaseImport
                 $row['reason']=$price['changed']?'Alış fiyatı kaydedildi.':'Alış fiyatı zaten günceldi.';
                 unset($row);
             }
+            $counts=$this->counts($rows);
+            $more=$automatic&&$counts['ready']>0;
             if($selected||$report['revision']===0||$report['rows']!==$rows){
                 $report['rows']=$rows;
                 $revision=++$report['revision'];
                 $this->db->run('UPDATE inventory_purchase_imports SET payload=? WHERE company_id=? AND import_id=?',
                     [json_encode($report,JSON_THROW_ON_ERROR),$company,$id]);
-                (new InventoryChangeEvents($this->db))->record($company,hash('sha256','price-import:'.$id.':'.$revision),
+                if(!$more)(new InventoryChangeEvents($this->db))->record($company,hash('sha256','price-import:'.$id.':'.$revision),
                     $selected?reset($selected)['key']:str_repeat('0',64),(int)$actor['id'],
                     ['events'=>[self::EVENT],'section'=>'inventory','view'=>'inventory','purchaseImportId'=>$id,
-                        'revision'=>$revision,'counts'=>$this->counts($rows)]);
+                        'revision'=>$revision,'counts'=>$counts]);
             }
-            return $this->read($company,$id,$actor);
+            return $more?['continue'=>true,'counts'=>$counts]:$this->read($company,$id,$actor);
         });
     }
 

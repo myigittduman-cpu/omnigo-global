@@ -68,4 +68,17 @@ $detail=(new OperationalNotifications($db,$cipher))->detail(1,(int)$notification
 check($detail['purchaseImportId']===$id&&$detail['counts']['applied']===2,'Notification points to the exact report.');
 check(str_contains(MobilePushMessage::create([], $notification,'price')['url'],'view=inventory'),'Native notifications open the inventory result.');
 check((new NotificationFeed($db,$cipher))->listing(3,1,0)['counts']['all']===0,'Administrative import notices stay private.');
+$large=[];
+for($i=1;$i<=101;$i++){
+    $sku='BATCH-'.$i;
+    $inventory->ingest(1,'Hepsiburada',['id'=>$sku,'sku'=>$sku,'title'=>'Batch '.$i,'quantity'=>1,'saleActive'=>true]);
+    $large[]=['sku'=>$sku,'amountCents'=>1000+$i];
+}
+$file=$service->preview(1,['filename'=>'Toplu alış.xlsx','rows'=>$large],$admin);
+$first=$service->apply(1,$file['id'],['automatic'=>true],$admin);
+check($first['continue']&&$first['counts']['applied']===100&&$first['counts']['ready']===1,'Large reports commit in bounded batches.');
+$second=$service->apply(1,$file['id'],['automatic'=>true],$admin);
+check($second['counts']['applied']===101&&$second['counts']['ready']===0,'A resumed import processes only the next batch.');
+check((int)$db->one("SELECT COUNT(*) total FROM inventory_change_events WHERE json_extract(payload,'$.purchaseImportId')=?",[$file['id']])['total']===1,
+    'A multi-batch upload generates one completion notification.');
 echo "Purchase price import checks passed.\n";

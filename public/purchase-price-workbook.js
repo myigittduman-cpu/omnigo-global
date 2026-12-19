@@ -8,7 +8,7 @@ const columns={
 };
 const headerName=value=>String(value??'').normalize('NFC').toLocaleLowerCase('tr-TR').replace(/[^\p{L}\p{N}]+/gu,' ').trim();
 const fileLimit=8*1024*1024;
-const rowLimit=500;
+const rowLimit=2500;
 
 export async function readPurchasePriceWorkbook(file){
  if(!file||!file.name.toLowerCase().endsWith('.xlsx'))throw new Error('Excel dosyasını .xlsx biçiminde seçin.');
@@ -41,7 +41,7 @@ export async function readPurchasePriceWorkbook(file){
    const input={sku:text('sku'),barcode:text('barcode'),title:text('title')};
    const amount=unit('price');
    if(!Object.values(input).some(Boolean)&&(amount===null||amount===''))return;
-   if(rows.length>=rowLimit)throw new Error('Bir dosyada en fazla 500 ürün satırı aktarılabilir.');
+   if(rows.length>=rowLimit)throw new Error('Bir dosyada en fazla '+rowLimit+' ürün satırı aktarılabilir.');
    let amountCents=null;
    try{
     if(typeof amount==='number'){
