@@ -2,13 +2,17 @@
 declare(strict_types=1);
 namespace Omnigo;
 
-/** An idefix model code alone cannot establish which sellable variant an offer belongs to. */
+/** Corroborate an idefix offer against a verified card without changing its seller code. */
 final class InventoryIdefixCatalogueAlignment
 {
     public static function plans(array $cards,array $offers,array $cutoffs,array $protected):array
     {
-        $codes=[];
-        foreach($cards as $key=>$card)$codes[InventoryLiveSkuIdentity::normalize($card['sku'])][]=$key;
+        $codes=[];$gtinCards=[];
+        foreach($cards as $key=>$card){
+            $codes[InventoryLiveSkuIdentity::normalize($card['sku'])][]=$key;
+            $gtin=InventoryProductMatch::barcode($card['barcode']);
+            if($gtin!=='')$gtinCards[$gtin][]=$key;
+        }
         $plans=[];
         foreach($offers as $source=>$listings){
             if(!isset($cards[$source])||isset($protected[$source])||$cards[$source]['quantity']!==null||count($listings)!==1)continue;
@@ -17,19 +21,37 @@ final class InventoryIdefixCatalogueAlignment
             $proof=json_decode($listing['evidence'],true,32,JSON_THROW_ON_ERROR);
             $model=InventoryLiveSkuIdentity::normalize((string)($proof['model']??''));
             $barcode=self::identifier($proof);
-            $sourceTitle=(string)($proof['sourceTitle']??'');
-            if($model===''||$barcode===''||empty($proof['identityVerified']))continue;
-            $targetCode=$model;
-            if(!isset($codes[$model])&&preg_match('/\bTEKA\b/u',InventoryProductMatch::name($sourceTitle))
-                &&preg_match('/^(?:ANK TEKA )?([0-9]{8,12})$/D',$model,$part))
-                $targetCode='FA'.$part[1];
-            if(count($codes[$targetCode]??[])!==1)continue;
-            $target=$codes[$targetCode][0];
-            if($target===$source||isset($protected[$target]['blocked']))continue;
             $modelSku=InventoryLiveSkuIdentity::normalize($listing['sku']);
-            if($modelSku===''||$modelSku!==InventoryLiveSkuIdentity::normalize($cards[$source]['sku']))continue;
-            if(!self::corroborated($offers[$target]??[],$cutoffs,$targetCode,$barcode,$sourceTitle,$targetCode!==$model))continue;
-            $plans[$source]=['listing'=>$listing['listing_key'],'target'=>$target,'sku'=>$modelSku,'model'=>$model,'barcode'=>$barcode];
+            if($barcode===''||empty($proof['identityVerified'])||!empty($proof['catalogRemoved'])||!empty($proof['deleted'])||$modelSku===''
+                ||$modelSku!==InventoryLiveSkuIdentity::normalize($cards[$source]['sku']))continue;
+            if($model!==''){
+                $sourceTitle=(string)($proof['sourceTitle']??'');
+                $targetCode=$model;
+                if(!isset($codes[$model])&&preg_match('/\bTEKA\b/u',InventoryProductMatch::name($sourceTitle))
+                    &&preg_match('/^(?:ANK TEKA )?([0-9]{8,12})$/D',$model,$part))
+                    $targetCode='FA'.$part[1];
+                $matches=$codes[$targetCode]??[];
+                $target=count($matches)===1?$matches[0]:null;
+                if($target!==null&&$target!==$source&&!isset($protected[$target]['blocked'])
+                    &&self::corroborated($offers[$target]??[],$cutoffs,$targetCode,$barcode,$sourceTitle,$targetCode!==$model)){
+                    $plans[$source]=['listing'=>$listing['listing_key'],'target'=>$target,'sku'=>$modelSku,'model'=>$model,'barcode'=>$barcode];
+                    continue;
+                }
+            }
+            $gtin=InventoryProductMatch::barcode($modelSku);
+            $sourceBarcode=InventoryBarcodeIdentity::barcode($proof['sourceBarcode']??null);
+            if($gtin!==''&&InventoryProductMatch::barcode($sourceBarcode)===$gtin
+                &&$listing['remote_id']===$sourceBarcode&&count($gtinCards[$gtin]??[])===2
+                &&in_array($source,$gtinCards[$gtin],true)){
+                [$first,$second]=$gtinCards[$gtin];
+                $target=$first===$source?$second:$first;
+                $targetCode=InventoryLiveSkuIdentity::normalize($cards[$target]['sku']);
+                if($targetCode!==''&&InventoryProductMatch::barcode($targetCode)===''&&!isset($protected[$target]['blocked'])
+                    &&self::corroboratedGtin($offers[$target]??[],$cutoffs,$targetCode,$barcode)){
+                    $plans[$source]=['listing'=>$listing['listing_key'],'target'=>$target,'sku'=>$modelSku,
+                        'model'=>$model,'barcode'=>$barcode,'exactGtin'=>true];
+                }
+            }
         }
         $byTarget=array_count_values(array_column($plans,'target'));
         return array_filter($plans,static fn(array $plan):bool=>$byTarget[$plan['target']]===1&&!isset($plans[$plan['target']]));
@@ -48,6 +70,23 @@ final class InventoryIdefixCatalogueAlignment
             if($barcode!=='')return InventoryBarcodeIdentity::code($barcode);
         }
         return '';
+    }
+
+    private static function corroboratedGtin(array $listings,array $cutoffs,string $sku,string $barcode):bool
+    {
+        $exact=false;
+        foreach($listings as $listing){
+            if(!self::fresh($listing,$cutoffs))continue;
+            $proof=json_decode($listing['evidence'],true,32,JSON_THROW_ON_ERROR);
+            if(!empty($proof['catalogRemoved'])||!empty($proof['deleted']))continue;
+            if($listing['provider']==='idefix')return false;
+            if(empty($proof['identityVerified']))continue;
+            $other=self::identifier($proof);
+            if(!str_starts_with($other,'gtin:'))continue;
+            if($other!==$barcode)return false;
+            if(InventoryLiveSkuIdentity::normalize($listing['sku'])===$sku)$exact=true;
+        }
+        return $exact;
     }
 
     private static function corroborated(array $listings,array $cutoffs,string $model,string $barcode,string $sourceTitle,bool $expandedCode):bool

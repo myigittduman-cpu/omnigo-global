@@ -39,6 +39,41 @@ $assert($catalog->ingest(1,'idefix',$noBarcode)===$main&&$catalog->ingest(1,'ide
 $assert(InventoryLiveSkuIdentity::load($db,1)->resolveOrder(['sku'=>'8434778029512','provider'=>'idefix'])===$main,'Yeni sipariş kanal kodundan ortak karta bağlanmalı.');
 $assert($alignment->run(1)['mergedCards']===0,'Tekrar çalıştırma aynı kartı değiştirmemeli.');
 
+$gtin='8434778040067';
+$canonicalOffer=['id'=>'hb-kettle','sku'=>'FA111810004','barcode'=>$gtin,
+    'title'=>'Teka Ttm 24 Mssı Çay Makinesi Inox','quantity'=>97];
+$idefixOffer=['id'=>$gtin,'sku'=>$gtin,'barcode'=>$gtin,
+    'title'=>'TEKA TTM 24 MSSI ÇAY MAKİNESİ','quantity'=>95];
+$canonical=$catalog->ingest(1,'Hepsiburada',$canonicalOffer);
+$alternate=$catalog->ingest(1,'idefix',$idefixOffer);
+foreach(['hepsiburada','idefix','n11'] as $provider)InventoryProgress::recordVerifiedPass($db,1,$provider,time()-60,time());
+$assert($alignment->run(1)['idefixGtinMatches']===1,
+    'Unambiguous literal idefix GTIN matches despite different marketplace titles.');
+$db->pdo->beginTransaction();
+$catalog->ingest(1,'n11',[...$canonicalOffer,'id'=>'conflicting-kettle','sku'=>'FA-COMPETING']);
+$assert($alignment->run(1)['mergedCards']===0,'A second stock card with the same GTIN makes the match ambiguous.');
+$db->pdo->rollBack();
+$db->pdo->beginTransaction();
+$catalog->ingest(1,'idefix',[...$canonicalOffer,'id'=>'competing-idefix-kettle']);
+$assert($alignment->run(1)['mergedCards']===0,'An existing idefix offer on the target card blocks the alternate.');
+$db->pdo->rollBack();
+$db->run('UPDATE inventory_products SET quantity=2 WHERE company_id=1 AND product_key=?',[$alternate]);
+$assert($alignment->run(1)['mergedCards']===0,'The source card with a local quantity must not merge.');
+$db->run('UPDATE inventory_products SET quantity=NULL WHERE company_id=1 AND product_key=?',[$alternate]);
+$db->run("UPDATE inventory_listings SET observed_at=? WHERE company_id=1 AND provider='Hepsiburada' AND product_key=?",
+    [gmdate('Y-m-d\TH:i:s\Z',time()-2000),$canonical]);
+$assert($alignment->run(1)['mergedCards']===0,'A stale matching GTIN is not live proof.');
+$catalog->observe(1,'Hepsiburada',$canonicalOffer);
+$result=$alignment->run(1,static function(array $snapshot){});
+$assert($result['idefixGtinMatches']===1&&$result['idefixModelMatches']===0,'An exact barcode match is distinct from a model match.');
+$assert($read->productDetail(1,$alternate)['items'][0]['key']===$canonical,'The old stock card still resolves after alignment.');
+$catalog->observe(1,'idefix',[...$idefixOffer,'quantity'=>94]);
+$linked=$db->one("SELECT product_key,sku,source_quantity FROM inventory_listings WHERE company_id=1 AND provider='idefix' AND remote_id=?",[$gtin]);
+$assert($linked['product_key']===$canonical&&$linked['sku']===$gtin&&(int)$linked['source_quantity']===94,
+    'A later catalogue pass preserves both the card link and the original seller SKU.');
+$assert(InventoryLiveSkuIdentity::load($db,1)->resolveOrder(['sku'=>$gtin,'provider'=>'idefix'])===$canonical,
+    'A future order using the original seller SKU reaches the canonical stock card.');
+
 $core=$catalog->ingest(1,'n11',[
     'id'=>'n11-model','sku'=>'MODEL-X-123','barcode'=>'SELLER-BARCODE-123',
     'title'=>'Mutfak fırını model 123 siyah cam','quantity'=>9,

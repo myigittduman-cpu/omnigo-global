@@ -24,7 +24,7 @@ final class InventoryCatalogueAlignment
                 WHERE p.company_id=? AND ".InventoryStockCard::primaryProductSql($this->db),[$company]);
             $cards=array_column($rows,null,'product_key');
             $protected=$this->protectedCards($company,$payload);
-            $offers=$this->db->all("SELECT product_key,listing_key,provider,sku,evidence,observed_at FROM inventory_listings
+            $offers=$this->db->all("SELECT product_key,listing_key,remote_id,provider,sku,evidence,observed_at FROM inventory_listings
                 WHERE company_id=? AND remote_id NOT LIKE 'order-sku:%'",[$company]);
             $byCard=[];
             foreach($offers as $offer)$byCard[$offer['product_key']][]=$offer;
@@ -52,7 +52,9 @@ final class InventoryCatalogueAlignment
             }
             ksort($aliases);
             ksort($idefix);
-            $report=['mergedCards'=>count($aliases),'idefixModelMatches'=>count($idefix),'deferredGroups'=>count($deferred),
+            $idefixGtinMatches=count(array_filter($idefix,static fn(array $plan):bool=>!empty($plan['exactGtin'])));
+            $report=['mergedCards'=>count($aliases),'idefixModelMatches'=>count($idefix)-$idefixGtinMatches,
+                'idefixGtinMatches'=>$idefixGtinMatches,'deferredGroups'=>count($deferred),
                 'planHash'=>hash('sha256',json_encode([$company,$aliases,$idefix],JSON_THROW_ON_ERROR)),'matches'=>[]];
             foreach($aliases as $source=>$target)$report['matches'][]=['from'=>$cards[$source]['sku'],'to'=>$cards[$target]['sku']];
             if(!$backup||!$aliases)return $report;
@@ -68,7 +70,7 @@ final class InventoryCatalogueAlignment
             if($idefix){
                 $listingMembers=$payload[InventoryLiveSkuIdentity::POLICY]['idefixOffers']??[];
                 foreach($idefix as $plan){
-                    $listingMembers[$plan['listing']]=array_diff_key($plan,['listing'=>true]);
+                    $listingMembers[$plan['listing']]=array_diff_key($plan,['listing'=>true,'exactGtin'=>true]);
                 }
                 $payload[InventoryLiveSkuIdentity::POLICY]['idefixOffers']=$listingMembers;
             }

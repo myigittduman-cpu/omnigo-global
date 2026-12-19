@@ -44,4 +44,25 @@ $map=array_column($service->forProducts(1,$products,[],[$key=>[['provider'=>'Paz
 verify($map['n11']['status']==='not_found','Eski takma kod farklı satıcı SKU’sunu pazaryerine bağlamaz.');
 verify(isset($map['idefix'])&&$map['Pazarama']['status']==='unknown','Etkin kataloglar ve geçmiş satış pazaryerleri eksiksiz görünür.');
 verify((int)$db->one('SELECT COUNT(*) n FROM inventory_products WHERE company_id=1')['n']===2,'Görünüm okuması ürünleri birleştirmez veya stok değiştirmez.');
+$barcode='4006381333931';
+$reference=$catalog->ingest(1,'Hepsiburada',['id'=>'gtin-reference','sku'=>'GTIN-REFERENCE','barcode'=>$barcode,'title'=>'Referans ürün','quantity'=>4]);
+$separate=$catalog->ingest(1,'n11',['id'=>'gtin-separate','sku'=>'DIFFERENT-CODE','barcode'=>'0'.$barcode,'title'=>'Farklı stok kodu','quantity'=>2]);
+$products=$db->all('SELECT * FROM inventory_products WHERE company_id=1 AND product_key=?',[$reference]);
+$coverage=[['name'=>'n11','ready'=>true,'complete'=>true,'since'=>gmdate('c',time()-120)]];
+$result=fn(array $proof):array=>$service->forProducts(1,$products,[],[],$proof)[$reference][0];
+verify($reference!==$separate&&$result($coverage)['status']==='unmatched','Güncel ve geçerli GTIN farklı SKU ile tanımlıysa yok işareti gösterilmez.');
+$partial=[[...$coverage[0],'complete'=>false]];
+verify($result($partial)['status']==='unmatched','Kısmi taramada kesin yokluk söylenemez; güncel aday gösterilebilir.');
+verify($db->one('SELECT product_key,source_quantity FROM inventory_listings WHERE company_id=1 AND provider=? AND remote_id=?',['n11','gtin-separate'])
+    ===['product_key'=>$separate,'source_quantity'=>2],'Eşleşme adayı kendi teklif kimliğini ve stoğunu korumalı.');
+$db->run('UPDATE inventory_listings SET observed_at=? WHERE company_id=1 AND provider=? AND remote_id=?',[gmdate('c',time()-600),'n11','gtin-separate']);
+$catalog->ingest(2,'n11',['id'=>'gtin-other-tenant','sku'=>'OTHER-TENANT','barcode'=>$barcode,'title'=>'Diğer mağazanın ürünü','quantity'=>1]);
+verify($result($coverage)['status']==='not_found'&&$result($partial)['status']==='unknown','Eski ya da başka mağazaya ait barkod aday sayılmaz.');
+$known=$catalog->ingest(1,'n11',['id'=>'review-candidate','sku'=>'GTIN-REFERENCE','barcode'=>$barcode,'title'=>'Referans ürün','quantity'=>4]);
+verify($known===$reference,'Aynı satıcı stok kodu ve barkod ortak kartı bulmalı.');
+$db->run('UPDATE inventory_listings SET observed_at=? WHERE company_id=1 AND provider=? AND remote_id=?',[gmdate('c',time()-600),'n11','review-candidate']);
+$catalog->observe(1,'n11',['id'=>'review-candidate','sku'=>'CHANGED-CODE','barcode'=>'5901234123457','title'=>'İnceleme adayı','quantity'=>8]);
+verify($result($coverage)['status']==='unmatched','Son taramada kimlik çakışmasına giren ilan kayıp görünmemeli.');
+$db->run("UPDATE inventory_change_events SET created=? WHERE company_id=1 AND state='catalog_review'",[gmdate('c',time()-600)]);
+verify($result($coverage)['status']==='not_found','Geçmiş inceleme kaydı yeni tam katalogda varlık kanıtı sayılmaz.');
 echo "Marketplace availability: $checks checks passed\n";

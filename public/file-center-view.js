@@ -44,7 +44,7 @@ function marketCell(value){
  const marker=listed?'present':status==='not_found'?'missing':'unverified';
  const label=closed?t('Satışa Kapalı'):listed
   ?status==='active'?t('Satışa Açık'):status==='out_of_stock'?t('Ürün mevcut, stok yok.'):t('Katalogda var')
-  :status==='not_found'?t('Pazaryerinde bulunamadı'):t('Katalog kaydı doğrulanmadı');
+  :status==='not_found'?t('Pazaryerinde bulunamadı'):status==='unmatched'?statusLabel(status):t('Katalog kaydı doğrulanmadı');
  return html`<td class="file-market-cell"><span class="file-market-state" data-listed="${listed}" role="img" aria-label="${esc(label)}" title="${esc(label)}">${statusMark(marker,closed?t('Katalogda var'):label)}${closed?statusMark('closed',label):''}</span></td>`;
 }
 

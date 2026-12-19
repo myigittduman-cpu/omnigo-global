@@ -3,13 +3,14 @@ import assert from 'node:assert/strict';
 import {fileCenterProducts} from '../public/file-center-view.js';
 
 test('Dosya Merkezi katalogda var, kapalı, yok ve teyit bekleyen ilanları ayırır',()=>{
- const providers=['n11','Hepsiburada','idefix','Pazarama','Koçtaş'];
+ const providers=['n11','Hepsiburada','idefix','Pazarama','Koçtaş','Trendyol'];
  const states=[
   {listed:true,status:'active'},
   {listed:true,status:'closed'},
   {listed:false,status:'not_found'},
   {listed:false,status:'awaiting'},
   {listed:true,status:'out_of_stock'},
+  {listed:false,status:'unmatched'},
  ];
  const result=fileCenterProducts({
   providers:providers.map(name=>({name,ready:true})),
@@ -17,14 +18,15 @@ test('Dosya Merkezi katalogda var, kapalı, yok ve teyit bekleyen ilanları ayı
   page:0,pageSize:10,total:1,
  });
  const cells=[...result.matchAll(/<td class="file-market-cell">.*?<\/td>/g)].map(entry=>entry[0]);
- assert.equal(cells.length,5);
+ assert.equal(cells.length,6);
  const marks=cell=>[...cell.matchAll(/data-market-icon="([^"]+)"/g)].map(entry=>entry[1]);
- assert.deepEqual(cells.map(marks),[['present'],['present','closed'],['missing'],['unverified'],['present']]);
+ assert.deepEqual(cells.map(marks),[['present'],['present','closed'],['missing'],['unverified'],['present'],['unverified']]);
  const titles=cell=>[...cell.matchAll(/data-market-icon="[^"]+" aria-hidden="true" title="([^"]+)"/g)].map(entry=>entry[1]);
  assert.deepEqual(cells.map(titles),[
-  ['Satışa Açık'],['Katalogda var','Satışa Kapalı'],['Pazaryerinde bulunamadı'],['Katalog kaydı doğrulanmadı'],['Ürün mevcut, stok yok.'],
+  ['Satışa Açık'],['Katalogda var','Satışa Kapalı'],['Pazaryerinde bulunamadı'],['Katalog kaydı doğrulanmadı'],['Ürün mevcut, stok yok.'],['Ürün eşleşmesi bekliyor'],
  ]);
  assert.match(cells[1],/aria-label="Satışa Kapalı"/);
+ assert.match(cells[5],/data-listed="false"[^>]*aria-label="Ürün eşleşmesi bekliyor"/);
 });
 
 test('Dosya Merkezi yalnızca alış fiyatı görme yetkisiyle stok kartı fiyatını gösterir',()=>{
