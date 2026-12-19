@@ -257,12 +257,7 @@ export function bindInventory(app,state){
   if(button.hasAttribute('data-stock-bulk')){void visibility(model.data.items.filter(x=>model.selected.has(x.key)),model.filter==='removed'?'restore':'remove');return;}
   if(button.hasAttribute('data-inventory-start')){void start();return;}
   if(stockCards&&button.hasAttribute('data-listing-sale')){
-   if(inventoryProductWorkflow(model)&&!model.busy&&current()){
-    const existing=model.data?.items.filter(item=>model.selected.has(item.key)&&!item.removed&&!item.pending)??[];
-    if(existing.length===1)openListingSale(existing[0],{endpoint,current,refresh});
-    else openStockListingProductPicker({endpoint,current,title:'Pazaryerinde Ürün Aç/Kapat',
-     onSelect:item=>openListingSale(item,{endpoint,current,refresh})});
-   }
+   if(inventoryProductWorkflow(model)&&!model.busy&&current())openListingSale({endpoint,current,refresh});
    return;
   }
   if(stockCards&&button.hasAttribute('data-stock-listing-create')){

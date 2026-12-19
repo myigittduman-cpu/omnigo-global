@@ -56,6 +56,27 @@ try{
     $report=(new MarketplaceListingTransfers($db))->status(2,null,0);
     verifySale($report['items'][0]['requestId']===$next['requestId']&&$report['items'][0]['lines'][0]['retryable']
         &&$report['items'][1]['requestId']===$input['requestId'],'Eski hata yeni başarılı gönderimin önünde listelenmeli.');
+    verifySale($sale->offers(2,$card)['offers'][0]['active']===false,'Doğrulanan durum tekrar açılan ekranda korunmalı.');
+
+    $vault->save(2,['enabled'=>true,'supplierId'=>'100','apiKey'=>'fixture','apiSecret'=>'fixture'],'trendyol');
+    $trListing=$fixture->addListing('trendyol','999900002','SKU-32',$card)['listingKey'];
+    $batch=['confirmed'=>true,'changes'=>[
+        ['listingKey'=>$listing,'requestId'=>'test-batch-sale-open-001','active'=>true],
+        ['listingKey'=>$trListing,'requestId'=>'test-batch-sale-close-002','active'=>false],
+    ]];
+    $invalid=$batch;$invalid['changes'][1]['listingKey']=hash('sha256','other-card');
+    try{
+        $sale->enqueueBatch(2,$card,$invalid,$fixture->actor);
+        throw new RuntimeException('Başka kartın ilanı gönderilemez.');
+    }catch(OutOfBoundsException){}
+    verifySale(!$sale->offers(2,$card)['pending'],'Geçersiz satırdaki diğer değişiklikler kuyruğa girmemeli.');
+    $accepted=$sale->enqueueBatch(2,$card,$batch,$fixture->actor);
+    verifySale(count($accepted['requests'])===2&&$accepted===$sale->enqueueBatch(2,$card,$batch,$fixture->actor),
+        'Tek Kaydet iki ilanı bir kez kuyruğa almalı.');
+    $anotherCard=$fixture->inputs['n11']['productKey'];
+    $page=$sale->page(2,[$card,$anotherCard],array_column($accepted['requests'],'requestId'))['cards'];
+    verifySale(count($page[$card]['statuses'])===2&&$page[$card]['pending']&&!$page[$anotherCard]['pending']
+        &&!$page[$anotherCard]['statuses'],'İşlem durumları yalnız ilgili stok satırında okunmalı.');
 
     $pttTransport=static function($method,$url,$headers,$body){
         verifySale($method==='PUT'&&str_ends_with($url,'/35/status')&&json_decode($body,true)===['isActive'=>false],'PttAVM ayrı stok veya fiyat yazmamalı.');

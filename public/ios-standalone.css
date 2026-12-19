@@ -73,12 +73,6 @@
    #app .notification-body {min-block-size:0;max-block-size:none}
    #app .notification-controls .notification-categories {grid-template-columns:repeat(2,minmax(0,1fr))}
 
-   html body #app [data-inventory] .stock-cards-tabbar {
-    display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px;
-   }
-   #app [data-inventory] .stock-cards-tabbar>nav {
-    grid-column:1/-1;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;
-   }
    #app [data-inventory] .stock-cards-tabbar .btn {min-width:0;min-height:44px;white-space:normal}
    #app [data-inventory] .stock-cards-tabbar>[data-stock-cards-output] {
     grid-column:1/-1;inline-size:100%;margin:0;
@@ -91,6 +85,26 @@
    #app [data-inventory] .inventory-toolbar>.inventory-total {grid-template-columns:auto minmax(0,1fr)}
    #app [data-inventory] .inventory-pending-list>div {display:grid;gap:6px}
    #app [data-inventory] .inventory-pending-list button {justify-self:start}
+
+   html body #app .workspace [data-reporting=financeProfitability] .finance-report-filter:has(>[data-finance-rates]) {
+    display:grid!important;grid-template-columns:repeat(12,minmax(0,1fr));gap:8px 5px!important;align-items:end;
+   }
+   html body #app .workspace [data-reporting=financeProfitability] .finance-report-filter:has(>[data-finance-rates])>label {
+    grid-column:span 6;max-inline-size:none;min-inline-size:0;
+   }
+   html body #app .workspace [data-reporting=financeProfitability] .finance-report-filter:has(>[data-finance-rates])>label:has(>select) {
+    grid-column:span 4;
+   }
+   #app [data-reporting=financeProfitability] .finance-report-filter:has(>[data-finance-rates])>button {
+    grid-column:span 3;inline-size:100%;padding-inline:4px;white-space:normal;line-height:1.15;font-size:13px;
+   }
+   html body #app .workspace [data-reporting=financeProfitability] .finance-report-filter:has(>[data-finance-rates]) :is(select,button[type=submit],[data-finance-rates]) {
+    block-size:44px!important;min-block-size:44px!important;box-sizing:border-box;
+   }
+   #app [data-reporting=financeProfitability] .finance-report-filter>button[data-finance-rates] {grid-column:span 5}
+   #app [data-reporting=financeProfitability] .finance-report-filter:has(>[data-finance-rates])>.document-output-actions {
+    grid-column:1/-1;max-inline-size:100%;
+   }
 
    #app .delivery-workspace .delivery-order>header {display:grid;grid-template-columns:minmax(0,1fr);gap:7px}
    #app .delivery-workspace .delivery-order-choice>span {display:flex;flex-wrap:nowrap;gap:8px}

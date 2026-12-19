@@ -7,6 +7,7 @@ final class MarketplaceListingSale
 {
     private const PROVIDERS=['hepsiburada','pttavm','trendyol'];
     private const VERIFY_SECONDS=600;
+    private const MAX_CHANGES=100;
 
     public function __construct(private Database $db,private MarketplaceStockPilot $pilot,private ?IntegrationVault $vault=null,private ?\Closure $gateway=null){}
 
@@ -18,79 +19,158 @@ final class MarketplaceListingSale
     public function offers(int $company,string $card,?string $request=null):array
     {
         $this->requireCard($company,$card);
-        $pending=$this->pending($company,$card);
+        $result=$this->readCards($company,[$card],$request===null?[]:[$request])[$card];
+        $status=$request===null?null:($result['statuses'][$request]??throw new \OutOfBoundsException('Satış durumu işlemi bulunamadı.'));
+        return ['offers'=>$result['offers'],'pending'=>$result['pending'],'status'=>$status];
+    }
+
+    public function page(int $company,array $cards,array $requests):array
+    {
+        if(!$this->enabled($company))throw new \OutOfBoundsException('Bu mağazada satış durumu işlemleri etkin değil.');
+        if(!$cards||count($cards)>10||count($requests)>self::MAX_CHANGES
+            ||array_filter($cards,static fn(string $key):bool=>!preg_match('/^[a-f0-9]{64}$/D',$key))
+            ||array_filter($requests,static fn(string $id):bool=>!preg_match('/^[a-zA-Z0-9-]{16,40}$/D',$id)))
+            throw new \InvalidArgumentException('Stok kartı veya işlem numarası geçersiz.');
+        $keys=implode(',',array_fill(0,count($cards),'?'));
+        $cards=array_column($this->db->all("SELECT p.product_key FROM inventory_products p
+            WHERE p.company_id=? AND p.product_key IN ($keys) AND ".InventoryStockCard::primaryProductSql($this->db)."
+            AND NOT EXISTS (SELECT 1 FROM inventory_removed_products r WHERE r.company_id=p.company_id AND r.product_key=p.product_key)",
+            [$company,...$cards]),'product_key');
+        return ['cards'=>$cards?$this->readCards($company,$cards,$requests):[]];
+    }
+
+    private function readCards(int $company,array $cards,array $requests):array
+    {
+        $result=array_fill_keys($cards,['offers'=>[],'pending'=>false,'statuses'=>[]]);
+        $keys=implode(',',array_fill(0,count($cards),'?'));
+        if((new MarketplaceListingTransfers($this->db))->installed()){
+            $requested=$requests?' OR request_id IN ('.implode(',',array_fill(0,count($requests),'?')).')':'';
+            $rows=$this->db->all("SELECT card_key,request_id,payload,done FROM marketplace_listing_transfers
+                WHERE company_id=? AND card_key IN ($keys) AND (done=0$requested)",[$company,...$cards,...$requests]);
+            foreach($rows as $row){
+                $done=(bool)$row['done'];
+                $entry=&$result[$row['card_key']];
+                if(!$done)$entry['pending']=true;
+                if(!in_array($row['request_id'],$requests,true))continue;
+                $plan=json_decode($row['payload'],true,64,JSON_THROW_ON_ERROR);
+                if(isset($plan['sale']))$entry['statuses'][$row['request_id']]=['done'=>$done,'listingKey'=>$plan['sale']['key'],
+                    'active'=>$plan['sale']['active'],'state'=>$plan['lines'][0]['state'],'message'=>$plan['lines'][0]['message']??''];
+            }
+            unset($entry);
+        }
+        $key=InventoryStockCard::productKeySql($this->db,'l');
+        $listings=$this->db->all("SELECT $key AS card_key,l.listing_key,l.provider,l.sku,l.evidence FROM inventory_listings l
+            WHERE l.company_id=? AND $key IN ($keys) AND l.remote_id NOT LIKE 'order-sku:%' ORDER BY l.provider,l.sku,l.listing_key",
+            [$company,...$cards]);
         $labelToProvider=array_flip(MarketplaceStockJob::CHANNELS);
         $connections=[];
-        $offers=[];
-        foreach($this->listings($company,$card) as $listing){
+        foreach($listings as $listing){
             $provider=$labelToProvider[$listing['provider']]??'';
             $evidence=json_decode($listing['evidence'],true)?:[];
-            // Showing a catalog row never promises the seller's permission to modify it.
+            $pending=$result[$listing['card_key']]['pending'];
             $supported=in_array($provider,self::PROVIDERS,true);
             $connected=$supported&&($connections[$provider]??=$this->connected($company,$provider));
             $variant=$provider==='pttavm'&&(!empty($evidence['stockHasVariants'])||empty($evidence['stockBarcode']));
             $sale=$evidence['saleActive']??null;
-            $offers[]=['key'=>$listing['listing_key'],'provider'=>$listing['provider'],'sku'=>$listing['sku'],
+            $result[$listing['card_key']]['offers'][]=['key'=>$listing['listing_key'],'provider'=>$listing['provider'],'sku'=>$listing['sku'],
                 'active'=>$sale===1||$sale===true?true:($sale===0||$sale===false?false:null),
                 'writable'=>$connected&&!$variant&&!$pending,
                 'reason'=>$pending?'Bu ürünün önceki aktarımı sürüyor.':(!$supported?'Satıcı panelinden yönetilir.':
                     ($variant?'PttAVM varyantlı ilanı veya barkodu doğrulanamadı.':(!$connected?'Bağlantı etkin değil.':'')))];
         }
-        $status=null;
-        if($request!==null){
-            $row=(new MarketplaceListingTransfers($this->db))->installed()?$this->db->one(
-                'SELECT payload,done FROM marketplace_listing_transfers WHERE company_id=? AND card_key=? AND request_id=?',[$company,$card,$request]):null;
-            $plan=json_decode($row['payload']??'null',true)??[];
-            if(!isset($plan['sale']))throw new \OutOfBoundsException('Satış durumu işlemi bulunamadı.');
-            $status=['done'=>(bool)$row['done'],'listingKey'=>$plan['sale']['key'],'active'=>$plan['sale']['active'],
-                'state'=>$plan['lines'][0]['state'],'message'=>$plan['lines'][0]['message']??''];
-        }
-        return ['offers'=>$offers,'pending'=>$pending,'status'=>$status];
+        return $result;
     }
 
     public function enqueue(int $company,string $card,array $input,array $user):array
     {
+        if(($input['confirmed']??false)!==true)throw new \InvalidArgumentException('İlanı ve işlem onayını kontrol edin.');
+        return $this->queueChanges($company,$card,[$input],$user)[0];
+    }
+
+    public function enqueueBatch(int $company,string $card,array $input,array $user):array
+    {
+        $changes=$input['changes']??null;
+        if(($input['confirmed']??false)!==true||!is_array($changes)||!array_is_list($changes)||!$changes||count($changes)>self::MAX_CHANGES)
+            throw new \InvalidArgumentException('İlanları ve işlem onayını kontrol edin.');
+        foreach($changes as $change){
+            if(!is_array($change)||array_key_exists('retryOf',$change))
+                throw new \InvalidArgumentException('İlan bilgisi geçersiz.');
+        }
+        return ['requests'=>$this->queueChanges($company,$card,$changes,$user)];
+    }
+
+    private function queueChanges(int $company,string $card,array $changes,array $user):array
+    {
         $this->requireCard($company,$card);
-        $id=$input['requestId']??null;$target=$input['listingKey']??null;$active=$input['active']??null;
-        if(($input['confirmed']??false)!==true||!is_bool($active)||!is_string($id)||!preg_match('/^[a-zA-Z0-9-]{16,40}$/D',$id)
-            ||!is_string($target)||!preg_match('/^[a-f0-9]{64}$/D',$target))throw new \InvalidArgumentException('İlanı ve işlem onayını kontrol edin.');
+        $ids=[];$targets=[];
+        foreach($changes as $change){
+            $id=$change['requestId']??null;$target=$change['listingKey']??null;
+            if(!is_bool($change['active']??null)||!is_string($id)||!preg_match('/^[a-zA-Z0-9-]{16,40}$/D',$id)
+                ||!is_string($target)||!preg_match('/^[a-f0-9]{64}$/D',$target)||isset($ids[$id])||isset($targets[$target]))
+                throw new \InvalidArgumentException('İlanı ve işlem onayını kontrol edin.');
+            $ids[$id]=true;$targets[$target]=true;
+        }
         $transfers=new MarketplaceListingTransfers($this->db);
         if(!$transfers->installed())MarketplaceListingTransfers::install($this->db);
-        $retryOf=is_string($input['retryOf']??null)?$input['retryOf']:null;
-        return TransactionRetry::run($this->db,function()use($company,$card,$id,$target,$active,$user,$retryOf){
+        return TransactionRetry::run($this->db,function()use($company,$card,$changes,$user,$ids){
             $this->db->one('SELECT id FROM companies WHERE id=?'.$this->db->lock(),[$company]);
-            $prior=$this->db->one('SELECT card_key,actor_id,payload,done FROM marketplace_listing_transfers WHERE company_id=? AND request_id=?',[$company,$id]);
-            if($prior){
-                $sale=json_decode($prior['payload'],true,64,JSON_THROW_ON_ERROR)['sale']??[];
-                if($prior['card_key']!==$card||(int)$prior['actor_id']!==(int)$user['id']||($sale['key']??null)!==$target||($sale['active']??null)!==$active)
-                    throw new \DomainException('İşlem numarası farklı bir gönderimde kullanılmış.');
-                return ['requestId'=>$id,'done'=>(bool)$prior['done']];
+            $keys=implode(',',array_fill(0,count($ids),'?'));
+            $previous=array_column($this->db->all("SELECT request_id,card_key,actor_id,payload,done FROM marketplace_listing_transfers
+                WHERE company_id=? AND request_id IN ($keys)",[$company,...array_keys($ids)]),null,'request_id');
+            if($previous){
+                if(count($previous)!==count($changes))throw new \DomainException('İşlem numaraları farklı bir gönderimde kullanılmış.');
+                $results=[];
+                foreach($changes as $change){
+                    $prior=$previous[$change['requestId']];
+                    $sale=json_decode($prior['payload'],true,64,JSON_THROW_ON_ERROR)['sale']??[];
+                    if($prior['card_key']!==$card||(int)$prior['actor_id']!==(int)$user['id']
+                        ||($sale['key']??null)!==$change['listingKey']||($sale['active']??null)!==$change['active'])
+                        throw new \DomainException('İşlem numarası farklı bir gönderimde kullanılmış.');
+                    $results[]=['requestId'=>$change['requestId'],'done'=>(bool)$prior['done']];
+                }
+                return $results;
             }
             if($this->pending($company,$card))throw new \DomainException('Bu ürünün önceki aktarımı sürüyor.');
-            if($retryOf!==null){
-                $original=$this->db->one('SELECT created,payload,done FROM marketplace_listing_transfers WHERE company_id=? AND card_key=? AND request_id=?',
-                    [$company,$card,$retryOf]);
-                $old=$original?json_decode($original['payload'],true,64,JSON_THROW_ON_ERROR):[];
-                if(!$original||!$original['done']||($old['sale']['key']??null)!==$target||($old['sale']['active']??null)!==$active
-                    ||($old['lines'][0]['state']??null)!=='failed')throw new \DomainException('Yeniden gönderilecek satış işlemi doğrulanamadı.');
-                foreach($this->db->all('SELECT payload FROM marketplace_listing_transfers WHERE company_id=? AND card_key=? AND created>?',
-                    [$company,$card,$original['created']]) as $next){
-                    if((json_decode($next['payload'],true,64,JSON_THROW_ON_ERROR)['sale']['key']??null)===$target)
-                        throw new \DomainException('Bu ilan için daha yeni bir satış işlemi var.');
-                }
+            $listings=array_column($this->listings($company,$card),null,'listing_key');
+            $created=(int)(microtime(true)*1000000);
+            $results=[];
+            foreach($changes as $change){
+                $this->queueChange($company,$card,$change,$user,$listings[$change['listingKey']]??null,$created++);
+                $results[]=['requestId'=>$change['requestId'],'done'=>false];
             }
-            $listing=$this->listings($company,$card,$target)[0]??throw new \OutOfBoundsException('İlan bu stok kartında bulunamadı.');
-            $provider=array_search($listing['provider'],MarketplaceStockJob::CHANNELS,true);
-            if(!in_array($provider,self::PROVIDERS,true)||!$this->connected($company,$provider))
-                throw new \DomainException('Bu pazaryerinde satış durumu mevcut bağlantıyla değiştirilemiyor.');
-            $version=MarketplaceStockJob::connectionVersion($this->db,$company,$provider);
-            if($version===null)throw new \DomainException('Pazaryeri bağlantısı doğrulanamadı.');
-            $sale=['key'=>$target,'provider'=>$provider,'active'=>$active,'sku'=>$listing['sku'],'remoteId'=>$listing['remote_id'],'connectionVersion'=>$version];
-            $plan=['sale'=>$sale,'targets'=>[],'lines'=>[['provider'=>$listing['provider'],'state'=>'waiting','hasListing'=>true,'details'=>[]]]];
-            $this->db->run('INSERT INTO marketplace_listing_transfers(company_id,request_id,card_key,actor_id,payload,done,due,created)
-                VALUES(?,?,?,?,?,0,0,?)',[$company,$id,$card,$user['id'],json_encode($plan,JSON_THROW_ON_ERROR),(int)(microtime(true)*1000000)]);
-            return ['requestId'=>$id,'done'=>false];
+            return $results;
         });
+    }
+
+    private function queueChange(int $company,string $card,array $change,array $user,?array $listing,int $created):void
+    {
+        $id=$change['requestId'];$target=$change['listingKey'];$active=$change['active'];
+        $retryOf=is_string($change['retryOf']??null)?$change['retryOf']:null;
+        if($retryOf!==null){
+            $original=$this->db->one('SELECT created,payload,done FROM marketplace_listing_transfers WHERE company_id=? AND card_key=? AND request_id=?',
+                [$company,$card,$retryOf]);
+            $old=$original?json_decode($original['payload'],true,64,JSON_THROW_ON_ERROR):[];
+            if(!$original||!$original['done']||($old['sale']['key']??null)!==$target||($old['sale']['active']??null)!==$active
+                ||($old['lines'][0]['state']??null)!=='failed')throw new \DomainException('Yeniden gönderilecek satış işlemi doğrulanamadı.');
+            foreach($this->db->all('SELECT payload FROM marketplace_listing_transfers WHERE company_id=? AND card_key=? AND created>?',
+                [$company,$card,$original['created']]) as $next){
+                if((json_decode($next['payload'],true,64,JSON_THROW_ON_ERROR)['sale']['key']??null)===$target)
+                    throw new \DomainException('Bu ilan için daha yeni bir satış işlemi var.');
+            }
+        }
+        if(!$listing)throw new \OutOfBoundsException('İlan bu stok kartında bulunamadı.');
+        $provider=array_search($listing['provider'],MarketplaceStockJob::CHANNELS,true);
+        if(!in_array($provider,self::PROVIDERS,true)||!$this->connected($company,$provider))
+            throw new \DomainException('Bu pazaryerinde satış durumu mevcut bağlantıyla değiştirilemiyor.');
+        $evidence=json_decode($listing['evidence'],true)?:[];
+        if($provider==='pttavm'&&(!empty($evidence['stockHasVariants'])||empty($evidence['stockBarcode'])))
+            throw new \DomainException('PttAVM varyantlı ilanı veya barkodu doğrulanamadı.');
+        $version=MarketplaceStockJob::connectionVersion($this->db,$company,$provider);
+        if($version===null)throw new \DomainException('Pazaryeri bağlantısı doğrulanamadı.');
+        $sale=['key'=>$target,'provider'=>$provider,'active'=>$active,'sku'=>$listing['sku'],'remoteId'=>$listing['remote_id'],'connectionVersion'=>$version];
+        $plan=['sale'=>$sale,'targets'=>[],'lines'=>[['provider'=>$listing['provider'],'state'=>'waiting','hasListing'=>true,'details'=>[]]]];
+        $this->db->run('INSERT INTO marketplace_listing_transfers(company_id,request_id,card_key,actor_id,payload,done,due,created)
+            VALUES(?,?,?,?,?,0,0,?)',[$company,$id,$card,$user['id'],json_encode($plan,JSON_THROW_ON_ERROR),$created]);
     }
 
     /** Persist the read-back phase before making a write so connection failures cannot replay it. */
@@ -130,6 +210,12 @@ final class MarketplaceListingSale
             if(($remote['merchantSku']??null)!==$sale['sku']||!in_array($sale['remoteId'],$remote['remoteIds']??[],true))
                 throw new \DomainException('Pazaryerindeki ilan kimliği doğrulanamadı.');
             if(($remote['saleActive']??null)===$requested){
+                $evidence=json_decode($rowNow['evidence'],true);
+                if(is_array($evidence)&&($evidence['saleActive']??null)!==(int)$requested){
+                    $evidence['saleActive']=(int)$requested;
+                    $this->db->run('UPDATE inventory_listings SET evidence=? WHERE company_id=? AND listing_key=? AND evidence=?',
+                        [json_encode($evidence,JSON_THROW_ON_ERROR),$company,$sale['key'],$rowNow['evidence']]);
+                }
                 $result('succeeded',$requested?'Satışa açık olduğu doğrulandı.':'Satışa kapalı olduğu doğrulandı.');return;
             }
             if($line['state']==='sending')return;

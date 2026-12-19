@@ -12,11 +12,19 @@ final class MarketplaceStockRoutes
             $company=$this->security->company($user,$_GET['company']??null);
             (new CustomerPermissions($this->db,$company))->require($user,'inventory');
             $sale=new MarketplaceListingSale($this->db,MarketplaceStockPilot::load());
-            $card=$_GET['card']??null;
-            if(!is_string($card))Http::fail(400,'Stok kartı geçersiz.');
             try{
+                if($method==='GET'&&isset($_GET['cards'])){
+                    $cards=$_GET['cards'];$requests=$_GET['requests']??'';
+                    if(!is_string($cards)||!is_string($requests))Http::fail(400,'Stok kartı veya işlem numarası geçersiz.');
+                    Http::json($sale->page($company,explode(',',$cards),$requests===''?[]:explode(',',$requests)));
+                }
+                $card=$_GET['card']??null;
+                if(!is_string($card))Http::fail(400,'Stok kartı geçersiz.');
                 if($method==='GET')Http::json($sale->offers($company,$card,is_string($_GET['requestId']??null)?$_GET['requestId']:null));
-                if($method==='POST')Http::json($sale->enqueue($company,$card,Http::body(),$user),202);
+                if($method==='POST'){
+                    $input=Http::body(associative:true);
+                    Http::json(array_key_exists('changes',$input)?$sale->enqueueBatch($company,$card,$input,$user):$sale->enqueue($company,$card,$input,$user),202);
+                }
                 Http::fail(405,'Bu işlem desteklenmiyor.');
             }catch(\InvalidArgumentException $error){Http::fail(400,$error->getMessage());}
             catch(\OutOfBoundsException $error){Http::fail(404,$error->getMessage());}
