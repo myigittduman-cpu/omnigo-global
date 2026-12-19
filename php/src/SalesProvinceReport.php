@@ -47,7 +47,7 @@ final class SalesProvinceReport
             foreach ($channels as $market) {
                 $name = $market['name'];
                 $this->shipmentDestinations=null;
-                if (isset(MarketplaceSalesSummary::PROVIDERS[$name])) $this->loadDestinations($name);
+                $this->loadDestinations($name);
                 $result = $analytics->report($user,$this->company,$name,$from,$to,0,1,$clock,$history,$this);
                 if (!$result['available']) $missing[] = $name;
                 elseif ($result['partialHistory'] || (new \DateTimeImmutable($result['asOf']))->setTimezone($clock->getTimezone())->format('Y-m-d') < $to) $partial[] = $name;
@@ -67,11 +67,23 @@ final class SalesProvinceReport
     private function loadDestinations(string $channel): void
     {
         if (!IntegrationImportSchema::tableAvailable($this->db,'delivery_orders','city')) return;
-        $rows = $this->db->run('SELECT external_id,city FROM delivery_orders WHERE company_id=? AND provider=?',[$this->company,$channel]);
+        $rows = $this->db->run("SELECT external_id,city,CASE WHEN city IN ('','Diğer / Kontrol') THEN payload END AS payload
+            FROM delivery_orders WHERE company_id=? AND provider=?",[$this->company,$channel]);
+        $cipher = null;
         while ($row = $rows->fetch()) {
             $id = (string)$row['external_id'];
-            $city = $row['city'];
-            if ($id === '' || !in_array($city,TurkeyCities::ALL,true)) continue;
+            if ($id === '') continue;
+            $city = DeliveryMapper::city($row['city']);
+            if ($city === 'Diğer / Kontrol' && is_string($row['payload'])) {
+                try {
+                    $cipher ??= $this->cipher??new DeliveryCipher(dirname(__DIR__).'/storage/backup.key');
+                    $delivery = $cipher->open($this->company,'order:'.$channel.':'.$id,$row['payload']);
+                    $city = DeliveryMapper::city($delivery['city'] ?? null);
+                } catch (\JsonException|\RuntimeException|\TypeError) {
+                    continue;
+                }
+            }
+            if (!in_array($city,TurkeyCities::ALL,true)) continue;
             $refs=[$id];
             // Match the same package identity rules as the order details view.
             if(in_array($channel,['Hepsiburada','n11','idefix'],true)&&str_contains($id,':'))$refs[]=explode(':',$id,2)[0];
@@ -80,6 +92,22 @@ final class SalesProvinceReport
                 elseif ($this->destinations[$reference] !== $city) $this->destinations[$reference] = null;
             }
         }
+    }
+
+    private static function shippingProvince(array $source): string
+    {
+        $provinces = [$source['shippingProvince']??null,$source['deliveryProvince']??null,$source['shippingCity']??null];
+        foreach (['shippingAddress','shipmentAddress','deliveryAddress','shipping_address'] as $field) {
+            $address = $source[$field]??null;
+            if (!is_array($address)) continue;
+            array_push($provinces,$address['province']??null,$address['stateOrRegion']??$address['state']??null,
+                $address['cityName']??$address['city']??null);
+        }
+        foreach ($provinces as $value) {
+            $city = DeliveryMapper::city($value);
+            if (in_array($city,TurkeyCities::ALL,true)) return $city;
+        }
+        return self::UNKNOWN;
     }
 
     /** A marketplace-linked shipment may outlive the original delivery record. */
@@ -113,10 +141,7 @@ final class SalesProvinceReport
         $ref = (string)($source['externalId'] ?? '');
         $city = $this->destinations[$ref] ?? self::UNKNOWN;
         if ($city === self::UNKNOWN && !array_key_exists($ref,$this->destinations)) {
-            foreach(['shippingProvince','province','city'] as $field){
-                $sourceCity=DeliveryMapper::city($source[$field]??'');
-                if(in_array($sourceCity,TurkeyCities::ALL,true)){$city=$sourceCity;break;}
-            }
+            $city = self::shippingProvince($source);
             if($city===self::UNKNOWN){
                 $this->shipmentDestinations??=$this->loadShipmentDestinations($channel);
                 $city=$this->shipmentDestinations[$ref]??self::UNKNOWN;

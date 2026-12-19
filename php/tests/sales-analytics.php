@@ -28,6 +28,8 @@ $make=function(string $id,string $at,array $line):array{return KoctasOrderMapper
 $first=$make('one','2026-09-30T21:00:00Z',$line);$save($company,'order_koctas',$first);
 $second=$line;$second['quantity']=5;$second['offer_sku']='B';$second['product_title']='Örnek B';$second['cancelations']=[];$second['refunds']=[];$second['price']=250;
 $save($company,'order_koctas',$make('two','2026-10-01T20:59:59Z',$second));
+$db->run("UPDATE records SET payload=? WHERE company_id=? AND kind='order_koctas' AND json_extract(payload,'$.externalId')='two'",
+    [json_encode([...$make('two','2026-10-01T20:59:59Z',$second),'province'=>'Bursa','city'=>'Bursa','invoiceAddress'=>['city'=>'Bursa']]),$company]);
 $save($company,'order_koctas',$make('next','2026-10-01T21:00:00Z',$second));
 $save($other,'order_koctas',$make('foreign','2026-10-01T10:00:00Z',$second));
 $service=new SalesAnalytics($db);$result=$service->report($client,$company,'Koçtaş','2026-10-01','2026-10-01');
@@ -59,7 +61,7 @@ foreach([[$company,'one','Ankara'],[$company,'two','Diğer / Kontrol'],[$other,'
         [$owner,'Koçtaş',$external,$city,1,'private fixture','',gmdate('c')]);
 }
 $map=(new \Omnigo\SalesProvinceReport($db,$company))->report($admin,'2026-10-01','2026-10-01','Koçtaş');
-check($map['totals']['orders']===2&&$map['cities']['Ankara']['orders']===1&&$map['unlocated']['orders']===1
+check($map['totals']['orders']===2&&$map['cities']['Ankara']['orders']===1&&$map['unlocated']['orders']===1&&!isset($map['cities']['Bursa'])
     &&$map['cities']['Ankara']['channels']['Koçtaş']['turnoverCents']===30000&&!isset($map['cities']['İzmir']),
     'Harita satış, teslimat ili ve mağaza sınırını birlikte kullanmalı.');
 check(!str_contains(json_encode($map),'Gizli alıcı')&&!str_contains(json_encode($map),'private fixture'),
@@ -75,6 +77,11 @@ $db->run('INSERT INTO shipment_entries(id,company_id,city,provider,month,payload
 $matched=(new \Omnigo\SalesProvinceReport($db,$company,$cipher))->report($admin,'2026-10-01','2026-10-01','Koçtaş');
 check($matched['unlocated']===null&&$matched['cities']['İzmir']['orders']===1&&!str_contains(json_encode($matched),'Gizli adres'),
     'Pazaryerine bağlı eski sevkiyat, yalnız kendi mağazasında ve kişisel adresi aktarmadan eşleşmeli.');
+$payload=$cipher->seal($company,'order:Koçtaş:two',['city'=>'antalya','invoiceAddress'=>['city'=>'Bursa']]);
+$db->run("UPDATE delivery_orders SET payload=? WHERE company_id=? AND provider='Koçtaş' AND external_id='two'",[$payload,$company]);
+$routed=(new \Omnigo\SalesProvinceReport($db,$company,$cipher))->report($admin,'2026-10-01','2026-10-01','Koçtaş');
+check($routed['cities']['Antalya']['orders']===1&&!isset($routed['cities']['İzmir'])&&!isset($routed['cities']['Bursa']),
+    'Operasyon kontrolü bekleyen siparişin gerçek teslimat ili önceki sevkiyat ve fatura adresinden önce gelir.');
 $legacy=$first;unset($legacy['products']);$legacy['externalId']='legacy';$save($company,'order_koctas',$legacy);
 $result=$service->report($admin,$company,'Koçtaş','2026-10-01','2026-10-01');check($result['missingProductOrders']===1&&$result['topProducts']===[],'Eksik ürün aktarımı yanlış sıralama yayımlamaz');
 $result=$service->report($admin,$company,'Koçtaş','2026-09-01','2026-10-01');check($result['partialHistory'],'Geçmiş kapsamı açıkça bildirilir');
