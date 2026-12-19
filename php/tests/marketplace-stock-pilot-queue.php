@@ -193,4 +193,16 @@ try{
     $f->db->run("UPDATE records SET payload=? WHERE company_id=2 AND kind='sync_n11'",['{"sellerId":"123"}']);
     pilotCheck(MarketplaceStockJob::configuration($f->db,$vault,2,'n11')['sellerId']==='123','Doğrulanan n11 satıcı kimliği seçili mağazadan alınır');
 }finally{unlink($keyFile);}
+$f=new MarketplaceStockPilotFixture();
+$first=$f->submit('n11')['requestId'];
+$gateway=$f->gateways['n11'];
+$gateway->writeDeferred=true;
+for($n=0;$n<7;$n++)$f->tick();
+$queued=$f->db->one('SELECT attempts,state FROM marketplace_stock_requests WHERE request_id=?',[$first]);
+pilotCheck((int)$queued['attempts']===0&&$queued['state']==='queued'&&$gateway->posts===0,
+    'Gönderim aralığını beklemek bir deneme veya belirsiz gönderim sayılmaz.');
+$gateway->writeDeferred=false;
+$f->tick();
+pilotCheck($f->status($first)==='accepted'&&$gateway->posts===1,'Gönderim aralığı açıldığında plan güvenli biçimde devam eder.');
+
 echo "Pilot stok kuyruğu için $checks kontrol geçti.\n";

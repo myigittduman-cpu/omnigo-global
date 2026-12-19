@@ -129,7 +129,9 @@ final class MarketplaceStockJob
             $gate=new ProviderRequestGate($db);
             if(!IntegrationImportSchema::tableAvailable($db,'provider_request_gates','company_id'))throw new MarketplaceStockFailure(retryable:true);
             try{$token=$gate->acquire($company,'pazarama',$deadline);}
-            catch(ProviderRequestDeferred $error){throw new MarketplaceStockFailure(retryable:true,retryAfter:max(10,$error->retryAt-time()));}
+            catch(ProviderRequestDeferred $error){
+                throw new MarketplaceStockFailure(retryable:true,retryAfter:max(10,$error->retryAt-time()),writeDeferred:true);
+            }
             $cooldown=10;
             try{return $send();}
             catch(MarketplaceStockFailure $error){

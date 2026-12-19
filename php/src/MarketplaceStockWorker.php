@@ -14,7 +14,13 @@ final class MarketplaceStockWorker
         if(time()+3>=$deadline)return false;
         $job=TransactionRetry::run($this->db,function(){
             $now=time();
-            $job=$this->db->one("SELECT q.* FROM marketplace_stock_requests q WHERE q.next_run<=? AND q.lease_until<=?
+            $pazaramaReady='';
+            if(IntegrationImportSchema::tableAvailable($this->db,'provider_request_gates','company_id')){
+                $pazaramaReady="AND NOT (q.state='queued' AND q.request_id LIKE 'pilot:pazarama:%' AND EXISTS (
+                    SELECT 1 FROM provider_request_gates g WHERE g.company_id=q.company_id AND g.provider='pazarama'
+                    AND (g.lease_until>$now OR g.retry_until>$now)))";
+            }
+            $job=$this->db->one("SELECT q.* FROM marketplace_stock_requests q WHERE q.next_run<=? AND q.lease_until<=? $pazaramaReady
                 AND (q.state IN ('queued','sending','accepted') OR
                     (q.state='uncertain' AND (q.receipt_id IS NOT NULL OR q.next_run>0) AND q.created>=?
                     AND NOT EXISTS (SELECT 1 FROM marketplace_stock_requests newer
@@ -42,7 +48,9 @@ final class MarketplaceStockWorker
             if(!is_array($configuration)||empty($configuration['enabled']))throw new \DomainException('Pazaryeri bağlantısı kapalı; stok gönderilmedi.');
             $gateway=$origin===null?$this->gateway:($this->pilotGateway?($this->pilotGateway)($provider):MarketplaceStockJob::gateway($provider,$this->db,$company));
             if($state==='queued'){
-                if(strtotime($job['created'])<time()-900)throw new \DomainException('Stok gönderim onayı zaman aşımına uğradı. Güncel adetle yeniden deneyin.');
+                $commonPazarama=$provider==='pazarama'&&preg_match('/^pilot:pazarama:(?:sync|edit)-/D',$job['request_id']);
+                if(strtotime($job['created'])<time()-($commonPazarama?3600:900))
+                    throw new \DomainException('Stok gönderim onayı zaman aşımına uğradı. Güncel adetle yeniden deneyin.');
                 $this->requireCurrentCommonStock($company,$job);
                 $listing=MarketplaceStockJob::read($gateway,$configuration,$job['sku'],$job['remote_id'],$deadline);$this->identity($job,$listing);
                 if($origin!==null&&($listing['saleActive']??null)!==true&&!($provider==='koctas'&&($listing['writeEligible']??false)===true))throw new \DomainException('Pazaryerinde ilan satışa açık olarak doğrulanamadı.');
@@ -79,7 +87,12 @@ final class MarketplaceStockWorker
                 $this->update($job,['attempts'=>$attempt,'next_run'=>time()+max($pollDelay,min(120,15*(2**min($attempt,3)))),'error'=>$message]);
             }else $this->finish($job,$state==='sending'||$origin!==null?'uncertain':'failed','Güncel pazaryeri stoğu: '.$listing['quantity'].' adet. Gönderim sonucu beklenen adetle eşleşmedi; tekrar gönderilmedi.');
         }catch(MarketplaceStockFailure $error){
-            if($state==='uncertain')$this->update($job,['next_run'=>time()+max(self::READBACK_RETRY,$error->retryAfter)]);
+            if($posting&&$error->writeDeferred){
+                // The provider gate did not let this request reach the write endpoint.
+                $this->update($job,['state'=>'queued','next_run'=>time()+$error->retryAfter,
+                    'error'=>'Pazaryeri gönderim aralığı bekleniyor.']);
+            }
+            elseif($state==='uncertain')$this->update($job,['next_run'=>time()+max(self::READBACK_RETRY,$error->retryAfter)]);
             elseif($origin!==null&&$state==='sending'&&!$posting&&!$error->retryable)$this->finish($job,'uncertain','Gönderim sonucu pazaryerinden doğrulanamadı; arka planda yeniden okunacak.');
             elseif($error->uncertain||($state==='sending'&&!$error->retryable))$this->update($job,['state'=>'sending','next_run'=>time()+15,'error'=>'Gönderim yanıtı kesinleşmedi; yalnız pazaryeri adedi kontrol ediliyor.']);
             elseif($provider==='trendyol'&&$state==='accepted'&&strtotime($job['created'])>time()-$readbackWindow

@@ -6,7 +6,7 @@ use Omnigo\{ActiveMarketplaceListings,Database,InventorySchema,MarketplaceStockF
 final class PilotTestGateway implements MarketplaceStockGateway
 {
     public int $reads=0,$posts=0,$polls=0,$quantity=5;
-    public bool $saleActive=true,$uncertain=false;
+    public bool $saleActive=true,$uncertain=false,$writeDeferred=false;
     public string $receiptStatus='pending';
     public string $catalogSku='HB-product-32';
     public ?Closure $afterRead=null;
@@ -22,6 +22,7 @@ final class PilotTestGateway implements MarketplaceStockGateway
     public function submit(array $configuration,array $listing,int $quantity,int $deadline):string
     {
         $this->checkConfiguration($configuration);
+        if($this->writeDeferred)throw new MarketplaceStockFailure(retryable:true,writeDeferred:true);
         $this->posts++;
         if($this->uncertain)throw new MarketplaceStockFailure(uncertain:true);
         $this->quantity=$quantity;
