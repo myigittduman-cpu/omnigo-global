@@ -5,9 +5,15 @@ namespace Omnigo;
 /** Catalog GETs only. Credentials and response bodies never enter error logs. */
 final class InventoryCatalogClient
 {
+    private array $confirmedIdefixSellerSkus=[];
+
     public function __construct(private ?int $company=null,private bool $idefixSellerInventoryOnly=false){}
-    public function page(string $provider, array $config, int $page, int $deadline): array
+
+    public function confirmedIdefixSellerSkus():array{return $this->confirmedIdefixSellerSkus;}
+
+    public function page(string $provider, array $config, int $page, int $deadline,array $legacyIdefixBarcodes=[]): array
     {
+        $this->confirmedIdefixSellerSkus=[];
         if($provider==='trendyol')return (new TrendyolCatalogReadClient())->page($config,$page,(int)($config['_inventoryPartition']??0),$config['_inventoryCursor']??null,$deadline);
         if ($page < 0 || $page > 10000 || empty($config['enabled'])) throw new SyncFailure(422);
         $headers=['Accept: application/json','Content-Type: application/json'];
@@ -53,46 +59,71 @@ final class InventoryCatalogClient
         try{$data=json_decode($body,true,64,JSON_THROW_ON_ERROR);}catch(\Throwable){throw new SyncFailure(502);}
         if(!is_array($data))throw new SyncFailure(502);
         unset($data['_omnigoUnverifiedInventory']);
-        if($provider==='idefix' && $this->company!==null && !empty($data['products'])){
+        if($provider==='idefix' && $this->company!==null && is_array($data['products']??null) && $data['products']){
             $policy=dirname(__DIR__).'/storage/warehouse-reference/'.$this->company.'-idefix-inventory.json';
+            $selection=[];
             if(is_file($policy)){
                 $bytes=file_get_contents($policy);
                 if($bytes===false)throw new SyncFailure(503);
                 $selection=json_decode($bytes,true,16,JSON_THROW_ON_ERROR);
                 if(!is_array($selection))throw new SyncFailure(503);
-                $gateway=new IdefixStockGateway();
-                $verifiedOnly=($selection['source']??null)==='verified-inventory';
-                $all=$verifiedOnly||($selection['source']??null)==='inventory';
-                $index=$all?$gateway->inventoryIndex($config,$deadline):[];
-                $excluded=[];
-                foreach($data['products'] as &$product){
-                    $barcode=(string)($product['barcode']??'');
-                    $sku=$product['vendorStockCode']??null;
-                    if($all){
-                        $stock=$index[$barcode]??null;
-                        $alias=$selection['aliases'][$barcode]??null;
-                        $verifiedAlias=is_array($alias)&&$alias['poolSku']===$sku
-                            &&$alias['inventorySku']===($stock['sku']??null)&&$alias['model']===($product['productMainId']??null);
-                        $matched=$stock!==null&&($stock['sku']===$sku||$verifiedAlias);
-                        if($this->idefixSellerInventoryOnly&&!$verifiedOnly&&!$matched&&$barcode!=='')$excluded[$barcode]=true;
-                        if($verifiedOnly){
-                            if($matched){
-                                $product['inventoryQuantity']=$stock['quantity'];
-                                if($stock['priceCents']!==null)$product['price']=$stock['priceCents']/100;
-                            }
-                            continue;
-                        }
-                        $product['inventoryQuantity']=$matched?$stock['quantity']:null;
-                        $product['price']=$matched&&$stock['priceCents']!==null?$stock['priceCents']/100:null;
-                        continue;
-                    }
-                    if(!is_string($sku)||($selection['listings'][$barcode]??null)!==$sku)continue;
-                    $product['inventoryQuantity']=$gateway->inventoryQuantity($config,$sku,$deadline,$barcode);
-                }
-                unset($product);
-                $data['_omnigoUnverifiedInventory']=$excluded;
             }
+            $data['_omnigoUnverifiedInventory']=$this->idefixInventory($data['products'],$selection,$config,$deadline,$legacyIdefixBarcodes);
         }
         return $data;
+    }
+
+    private function idefixInventory(array &$products,array $selection,array $config,int $deadline,array $legacyBarcodes):array
+    {
+        $legacy=array_fill_keys($legacyBarcodes,true);
+        $barcodeCounts=[];
+        foreach($products as $product){
+            $barcode=$product['barcode']??null;
+            if(is_string($barcode)&&isset($legacy[$barcode])&&InventoryCatalog::validGtin($barcode))
+                $barcodeCounts[$barcode]=($barcodeCounts[$barcode]??0)+1;
+        }
+        $candidates=[];
+        foreach($products as $product){
+            $barcode=$product['barcode']??null;
+            $sku=$product['vendorStockCode']??null;
+            if(is_string($barcode)&&($barcodeCounts[$barcode]??0)===1&&is_string($sku)&&$sku!==''&&$sku!==$barcode)
+                $candidates[$barcode]=$sku;
+        }
+        $gateway=new IdefixStockGateway();
+        $verifiedOnly=($selection['source']??null)==='verified-inventory';
+        $all=$verifiedOnly||($selection['source']??null)==='inventory';
+        $index=[];
+        if($all||$candidates){
+            try{$index=$gateway->inventoryIndex($config,$deadline);}
+            catch(MarketplaceStockFailure|\DomainException $error){
+                if($all)throw $error;
+            }
+        }
+        $excluded=[];
+        foreach($products as &$product){
+            $barcode=(string)($product['barcode']??'');
+            $sku=$product['vendorStockCode']??null;
+            $stock=$index[$barcode]??null;
+            if(isset($candidates[$barcode])&&$candidates[$barcode]===($stock['sku']??null)){
+                $this->confirmedIdefixSellerSkus[$barcode]=$sku;
+                $product['inventoryQuantity']=$stock['quantity'];
+            }
+            if($all){
+                $alias=$selection['aliases'][$barcode]??null;
+                $verifiedAlias=is_array($alias)&&$alias['poolSku']===$sku
+                    &&$alias['inventorySku']===($stock['sku']??null)&&$alias['model']===($product['productMainId']??null);
+                $matched=$stock!==null&&($stock['sku']===$sku||$verifiedAlias);
+                if($this->idefixSellerInventoryOnly&&!$verifiedOnly&&!$matched&&$barcode!=='')$excluded[$barcode]=true;
+                if($verifiedOnly&&!$matched)continue;
+                $product['inventoryQuantity']=$matched?$stock['quantity']:null;
+                if(!$verifiedOnly||$stock['priceCents']!==null)
+                    $product['price']=$matched&&$stock['priceCents']!==null?$stock['priceCents']/100:null;
+                continue;
+            }
+            if(!is_string($sku)||($selection['listings'][$barcode]??null)!==$sku)continue;
+            $product['inventoryQuantity']=$gateway->inventoryQuantity($config,$sku,$deadline,$barcode);
+        }
+        unset($product);
+        return $excluded;
     }
 }

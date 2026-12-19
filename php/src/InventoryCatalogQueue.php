@@ -55,8 +55,12 @@ final class InventoryCatalogQueue
                 $page=$pazarama->approvedPage($job,$deadline);
             }else{
                 $sellerInventoryOnly=$provider==='idefix'&&(new UpcomingPayoutStore($this->db))->pilot()===$company;
-                $raw=(new InventoryCatalogClient($company,$sellerInventoryOnly))->page($provider,$access,(int)$job['page_no'],$deadline);
-                $page=InventoryCatalogPage::normalize($provider,$raw,(int)$job['page_no'],$partition);
+                $legacyBarcodes=$provider==='idefix'?array_column($this->db->all("SELECT remote_id FROM inventory_listings
+                    WHERE company_id=? AND provider='idefix' AND sku=remote_id",[$company]),'remote_id'):[];
+                $client=new InventoryCatalogClient($company,$sellerInventoryOnly);
+                $raw=$client->page($provider,$access,(int)$job['page_no'],$deadline,$legacyBarcodes);
+                $page=InventoryCatalogPage::normalize($provider,$raw,(int)$job['page_no'],$partition,
+                    confirmedIdefixSellerSkus:$client->confirmedIdefixSellerSkus());
                 if($sellerInventoryOnly&&!empty($raw['_omnigoUnverifiedInventory'])){
                     // Keep the pool's pagination, but do not claim a stock listing from an unmatched row.
                     $page['sourceIds']=array_column($page['items'],'id');

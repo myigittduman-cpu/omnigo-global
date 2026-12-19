@@ -37,18 +37,20 @@ final class InventoryCatalog
             $before=(string)($previous['barcode']??'');
             $after=(string)($listing['barcode']??'');
             $changed=$old && InventoryLiveSkuIdentity::normalize($old['sku'])!==InventoryLiveSkuIdentity::normalize($listing['sku']);
+            $idefixTarget=$changed&&$provider==='idefix'?$this->legacyIdefixTarget($company,$old,$listing,$previous):null;
             $correctLegacyIdefixSku=$changed && $provider==='idefix' && $before===$after
-                && $this->canCorrectIdefixSku($company,$old,$listing,$previous);
+                && $idefixTarget===null && $this->canCorrectIdefixSku($company,$old,$listing,$previous);
             if ($changed && !$correctLegacyIdefixSku && $provider==='idefix'
-                 && $this->retainIdefixStock($company,$old,$listing,$previous)) {
+                 && $idefixTarget===null && $this->retainIdefixStock($company,$old,$listing,$previous)) {
                 $reason='İlan ve adedi doğrulandı. Yeni satıcı kodunun stok kartı eşleştirmesi incelenmeli.';
             } else {
-                if ($changed && $old['sku']!=='' && !$correctLegacyIdefixSku
+                if ($changed && $old['sku']!=='' && !$correctLegacyIdefixSku && $idefixTarget===null
                     && (($provider==='idefix'&&$old['sku']===$listing['id'])||!self::validGtin($after)||$before!==$after))
                     throw new CatalogIdentityConflict('Satıcı kodu değişti. Aynı ürün olduğu barkodla doğrulanamadı.');
                 if (self::validGtin($before) && self::validGtin($after) && $before!==$after)
                     throw new CatalogIdentityConflict('İlan barkodu değişti. Kart eşleştirmesini kontrol edin.');
-                $this->writeListing($company,$provider,$listing,false,correctLegacyIdefixSku:$correctLegacyIdefixSku);
+                $this->writeListing($company,$provider,$listing,false,correctLegacyIdefixSku:$correctLegacyIdefixSku,
+                    legacyIdefixTarget:$idefixTarget);
             }
         } catch (CatalogIdentityConflict $error) {
             $this->db->run('ROLLBACK TO SAVEPOINT catalog_observation');
@@ -101,6 +103,71 @@ final class InventoryCatalog
         return $card && $sku===InventoryLiveSkuIdentity::normalize($card['sku']);
     }
 
+    private function legacyIdefixTarget(int $company,array $old,array $listing,array $previous):?string
+    {
+        $gtin=InventoryProductMatch::barcode($listing['id']);
+        $sku=$listing['sku'];
+        if($gtin===''||$sku===''||($listing['confirmedIdefixSellerSku']??null)!==$sku
+            ||$old['remote_id']!==$listing['id']||$old['sku']!==$listing['id']
+            ||($listing['barcode']??null)!==$listing['id']||($previous['barcode']??null)!==$listing['id']
+            ||empty($previous['identityVerified'])||!empty($previous['catalogRemoved'])||!empty($previous['deleted'])
+            ||isset($previous['verifiedOfferCard'])||($previous['observedSellerSku']??$sku)!==$sku
+            ||($previous['sourceTitle']??null)!==$listing['title']
+            ||($previous['model']??'')!==($listing['model']??''))return null;
+
+        $origin=$old['product_key'];
+        $legacy=$this->db->one('SELECT sku,barcode FROM inventory_products WHERE company_id=? AND product_key=?',[$company,$origin]);
+        if(!$legacy||$legacy['sku']!==$listing['id']
+            ||($legacy['barcode']!==''&&InventoryProductMatch::barcode($legacy['barcode'])!==$gtin))return null;
+        $barcodes=[];
+        foreach([8,12,13,14] as $length){
+            $value=substr($gtin,-$length);
+            if(InventoryProductMatch::barcode($value)===$gtin)$barcodes[]=$value;
+        }
+        $slots=implode(',',array_fill(0,count($barcodes),'?'));
+        $primary=InventoryStockCard::primaryProductSql($this->db);
+        $cards=$this->db->all("SELECT p.product_key,p.sku,p.barcode FROM inventory_products p
+            WHERE p.company_id=? AND p.product_key<>? AND $primary
+            AND (UPPER(TRIM(p.sku))=? OR TRIM(p.barcode) IN ($slots))",
+            [$company,$origin,InventoryLiveSkuIdentity::normalize($sku),...$barcodes]);
+        if(count($cards)!==1||$cards[0]['sku']!==$sku||InventoryProductMatch::barcode($cards[0]['barcode'])!==$gtin)return null;
+        $target=$cards[0]['product_key'];
+        if($this->db->one('SELECT 1 FROM inventory_removed_products WHERE company_id=? AND product_key IN (?,?)',[$company,$origin,$target])
+            ||$this->db->one("SELECT 1 FROM inventory_links WHERE company_id=? AND (product_key IN (?,?) OR source_product IN (?,?))",
+                [$company,$origin,$target,$origin,$target]))return null;
+        $canonical=InventoryStockCard::productKeySql($this->db,'l');
+        $observedSku="JSON_EXTRACT(CASE WHEN JSON_VALID(l.evidence) THEN l.evidence END,'$.observedSellerSku')";
+        if($this->db->mysql())$observedSku="JSON_UNQUOTE($observedSku)";
+        $competing=$this->db->all("SELECT l.evidence FROM inventory_listings l
+            WHERE l.company_id=? AND l.provider='idefix' AND l.listing_key<>? AND l.remote_id NOT LIKE 'order-sku:%' AND l.observed_at>=?
+            AND ($canonical=? OR l.remote_id=? OR UPPER(TRIM(l.sku))=? OR UPPER(TRIM($observedSku))=?)",
+            [$company,$old['listing_key'],gmdate('Y-m-d\TH:i:s\Z',time()-1800),$target,$listing['id'],
+                InventoryLiveSkuIdentity::normalize($sku),InventoryLiveSkuIdentity::normalize($sku)]);
+        foreach($competing as $row){
+            $proof=json_decode($row['evidence'],true,32,JSON_THROW_ON_ERROR);
+            if(empty($proof['catalogRemoved'])&&empty($proof['deleted']))return null;
+        }
+        if($this->idefixRepairPending($company,$origin,$target))return null;
+        return $target;
+    }
+
+    private function idefixRepairPending(int $company,string $origin,string $target):bool
+    {
+        foreach(['marketplace_stock_requests'=>['product_key',"state NOT IN ('succeeded','failed')"],
+            MarketplaceListingTransfers::TABLE=>['card_key','done=0']] as $table=>[$column,$condition]){
+            if(IntegrationImportSchema::tableAvailable($this->db,$table,$column)&&$this->db->one(
+                "SELECT 1 FROM $table WHERE company_id=? AND $column IN (?,?) AND $condition",[$company,$origin,$target]))return true;
+        }
+        $common=new InventoryCommonStock($this->db);
+        if(!$common->enabled($company))return false;
+        foreach([$origin,$target] as $product){
+            $pending=$common->pending($company,$product);
+            if($pending&&(int)$pending['observed_after']>=$common->oldestMovement()&&(int)$pending['next_run']!==PHP_INT_MAX
+                &&!$common->completed($company,$pending))return true;
+        }
+        return false;
+    }
+
     /** Return null for previously seen source rows or hidden canonical products. */
     public function ingestNew(int $company,string $provider,array $listing): ?string
     {
@@ -119,14 +186,15 @@ final class InventoryCatalog
         $this->db->run('RELEASE SAVEPOINT inventory_new_listing');
         return $key;
     }
-    private function writeListing(int $company,string $provider,array $listing,bool $onlyNew,bool $preserveProduct=false,bool $correctLegacyIdefixSku=false): ?string
+    private function writeListing(int $company,string $provider,array $listing,bool $onlyNew,bool $preserveProduct=false,
+        bool $correctLegacyIdefixSku=false,?string $legacyIdefixTarget=null): ?string
     {
         if($provider==='Shopify')throw new \InvalidArgumentException('Shopify ürünleri ortak stok kataloğuna eklenemez.');
         if(!in_array($provider,[...self::PROVIDERS,...array_values(DirectMarketplaceTransfers::LABELS)],true)||!is_string($listing['id']??null)||trim($listing['id'])===''||strlen($listing['id'])>180||trim($listing['title']??'')===''||mb_strlen($listing['title'])>500||strlen($listing['sku']??'')>180)throw new \InvalidArgumentException('Katalog kimliğini kontrol edin.');
         $quantity=$listing['quantity']??null;
         if($quantity!==null&&(!is_int($quantity)||$quantity<0||$quantity>100000000))throw new \InvalidArgumentException('Kaynak stok miktarı doğrulanamadı.');
         $source=hash('sha256',$listing['id']);$now=gmdate('Y-m-d\TH:i:s\Z');
-        $write=function()use($company,$provider,$listing,$quantity,$source,$now,$onlyNew,$preserveProduct,$correctLegacyIdefixSku){
+        $write=function()use($company,$provider,$listing,$quantity,$source,$now,$onlyNew,$preserveProduct,$correctLegacyIdefixSku,$legacyIdefixTarget){
             // Serialize concurrent catalog imports for this tenant, without touching integration settings.
             $tenant=$this->db->one('SELECT * FROM companies WHERE id=?'.$this->db->lock(),[$company]);
             if(!$tenant)throw new \OutOfBoundsException('Müşteri bulunamadı.');
@@ -144,7 +212,7 @@ final class InventoryCatalog
             if($aliasBarcode===''&&$old&&$old['sku']===$sku)$aliasBarcode=$evidence['alignedCatalogueBarcode']??$evidence['barcode']??'';
             $aligned=$resolved?$identity->alignedCatalogueKey($sku,$aliasBarcode):null;
             $bound=$resolved&&$provider==='Pazarama'?$identity->pazaramaOfferCard($listing['id'],$sku,$sourceBarcode):null;
-            if(in_array($provider,['Koçtaş','Hepsiburada','n11'],true)&&isset($evidence['verifiedOfferCard'])){
+            if(in_array($provider,['Koçtaş','Hepsiburada','n11','idefix'],true)&&isset($evidence['verifiedOfferCard'])){
                 $binding=$evidence['verifiedOfferCard'];
                 if($provider==='Hepsiburada'){
                     if(empty($binding['sourceCatalogId'])||$binding['sourceCatalogId']!==($listing['sourceCatalogId']??null))
@@ -154,12 +222,17 @@ final class InventoryCatalog
                 }
                 if($binding['sku']!==$sku||$binding['barcode']!==$barcode||$binding['target']!==$old['product_key'])
                     throw new CatalogIdentityConflict($provider.' ilanının doğrulanmış kart bilgileri değişti.');
-                if($provider==='n11'&&($binding['sourceBarcode']??'')!==$sourceBarcode)
-                    throw new CatalogIdentityConflict('n11 ilanının kaynak barkodu değişti.');
+                if(in_array($provider,['n11','idefix'],true)&&($binding['sourceBarcode']??'')!==$sourceBarcode)
+                    throw new CatalogIdentityConflict($provider.' ilanının kaynak barkodu değişti.');
                 $bound=$old['product_key'];
             }
+            if($legacyIdefixTarget!==null){
+                $bound=$legacyIdefixTarget;
+                $evidence['verifiedOfferCard']=['target'=>$bound,'sku'=>$sku,'barcode'=>$barcode,'sourceBarcode'=>$sourceBarcode];
+                unset($evidence['retainedCard'],$evidence['retainedBarcode']);
+            }
             if($bound!==null)$aligned=$bound;
-            if($resolved&&$provider==='idefix'){
+            if($bound===null&&$resolved&&$provider==='idefix'){
                 $aligned=$identity->alignedIdefixOffer($source,$sku,(string)($listing['model']??''),$sourceBarcode)??$aligned;
             }
             if($aligned===null)unset($evidence['alignedCatalogueBarcode']);

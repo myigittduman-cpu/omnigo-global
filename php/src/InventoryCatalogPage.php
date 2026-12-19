@@ -7,7 +7,8 @@ final class InventoryCatalogPage
 {
     public const LABELS=['hepsiburada'=>'Hepsiburada','n11'=>'n11','idefix'=>'idefix','pazarama'=>'Pazarama','pttavm'=>'PTT AVM','koctas'=>'Koçtaş','trendyol'=>'Trendyol',...DirectMarketplaceTransfers::LABELS];
     public const SUPPORTED=['hepsiburada','n11','idefix','pazarama','pttavm','koctas','trendyol'];
-    public static function normalize(string $provider,array $response,int $page,?int $partition=null,bool $pazaramaApproved=false):array
+    public static function normalize(string $provider,array $response,int $page,?int $partition=null,bool $pazaramaApproved=false,
+        array $confirmedIdefixSellerSkus=[]):array
     {
         if($provider==='trendyol')return TrendyolCatalogPage::normalize($response,$page,$partition??0);
         $rows=match($provider){'n11'=>$response['content']??null,'hepsiburada'=>$response['listings']??null,'pazarama'=>$response['data']??null,'idefix'=>$response['products']??null,'koctas'=>$response['offers']??null,'pttavm'=>array_is_list($response)?$response:null,default=>null};
@@ -34,6 +35,8 @@ final class InventoryCatalogPage
             if($provider==='koctas')$item['invoiceCatalogId']=ShipmentProductCode::normalize($r['product_sku']??null);
             $item['invoiceModel']=ShipmentSourceProduct::model($r);
             foreach(['id','title','sku','barcode'] as $field)$item[$field]=trim((string)$item[$field]);
+            if($provider==='idefix'&&($confirmedIdefixSellerSkus[$item['id']]??null)===$item['sku'])
+                $item['confirmedIdefixSellerSku']=$item['sku'];
             if($item['quantity']!==null){$q=filter_var($item['quantity'],FILTER_VALIDATE_INT);if($q===false||$q<0)throw new \DomainException('Kaynak stok adedi doğrulanamadı.');$item['quantity']=$q;}
             $item['aliases']=array_values(array_unique(array_filter([$item['sku'],$item['barcode'],(string)($r['hepsiburadaSku']??''),(string)($r['product_sku']??''),(string)($r['productMainId']??''),(string)($r['barkod']??'')])));
             // A parent stock quantity cannot represent several independent variants.

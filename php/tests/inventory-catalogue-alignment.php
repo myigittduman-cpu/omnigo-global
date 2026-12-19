@@ -1,7 +1,7 @@
 <?php
 declare(strict_types=1);
 require dirname(__DIR__).'/bootstrap.php';
-use Omnigo\{Database,InventoryCatalogueAlignment,InventoryCatalog,InventoryLiveSkuIdentity,InventoryProgress,InventoryRead,InventorySchema,MarketplaceListingTransfers};
+use Omnigo\{Database,InventoryCatalogueAlignment,InventoryCatalog,InventoryCatalogPage,InventoryLiveSkuIdentity,InventoryProgress,InventoryRead,InventorySchema,MarketplaceListingTransfers};
 
 $db=new Database(['dsn'=>'sqlite::memory:']);
 $db->pdo->exec(file_get_contents(__DIR__.'/schema.sqlite.sql'));
@@ -122,4 +122,51 @@ $catalog->ingest(1,'idefix',[...$teka,'sku'=>'8421152163337','model'=>'ANK TEKA 
 $assert($alignment->run(1)['idefixModelMatches']===0,'Üretici kodu eklenirken tek pazaryeri yeterli olmamalı.');
 $catalog->ingest(1,'Trendyol',[...$teka,'title'=>'TEKA Model 113345678 inox tezgah evyesi']);
 $assert($alignment->run(1)['idefixModelMatches']===1,'İki pazaryerindeki aynı GTIN ve teyitli ürün adı, TEKA üretici kodunu doğrulamalı.');
+
+$legacyBarcode='8434778031928';
+$sellerSku='FA115250000';
+$sellerTitle='TEKA CAVE 49.50 B-TQ ONYX BLACK TEZGAH ALTI MUTFAK EVİYESİ';
+$oldOffer=['id'=>$legacyBarcode,'sku'=>$legacyBarcode,'barcode'=>$legacyBarcode,
+    'title'=>$sellerTitle,'model'=>'ANK TEKA 40013549','quantity'=>5];
+$legacy=$catalog->ingest(1,'idefix',$oldOffer);
+$foreign=$catalog->ingest(2,'idefix',$oldOffer);
+$canonical=$catalog->ingest(1,'Hepsiburada',[...$oldOffer,'id'=>'hb-cave','sku'=>$sellerSku,
+    'title'=>'Teka Cave 49.50 B-Tq Onyx Black Eviye','quantity'=>2]);
+$db->run('UPDATE inventory_products SET quantity=8 WHERE company_id=1 AND product_key=?',[$legacy]);
+$lookup=static fn(int $company)=>$db->one("SELECT product_key,sku,evidence FROM inventory_listings WHERE company_id=? AND provider='idefix' AND remote_id=?",[$company,$legacyBarcode]);
+$cards=static fn()=>$db->all('SELECT * FROM inventory_products WHERE company_id=1 AND product_key IN (?,?) ORDER BY product_key',[$legacy,$canonical]);
+$beforeCards=$cards();
+$raw=['products'=>[['barcode'=>$legacyBarcode,'vendorStockCode'=>$sellerSku,'title'=>$sellerTitle,
+    'productMainId'=>'ANK TEKA 40013549','inventoryQuantity'=>2,'confirmedIdefixSellerSku'=>$sellerSku]],
+    'confirmedIdefixSellerSkus'=>[$legacyBarcode=>$sellerSku]];
+$unconfirmed=InventoryCatalogPage::normalize('idefix',$raw,0)['items'][0];
+$assert(!isset($unconfirmed['confirmedIdefixSellerSku']),'Provider payload fields cannot supply independent confirmation.');
+$catalog->observe(1,'idefix',$unconfirmed);
+$assert($lookup(1)['product_key']===$legacy&&$lookup(1)['sku']===$legacyBarcode,
+    'A pool SKU by itself cannot move an existing legacy offer.');
+$confirmed=InventoryCatalogPage::normalize('idefix',$raw,0,confirmedIdefixSellerSkus:[$legacyBarcode=>$sellerSku])['items'][0];
+$catalog->observe(2,'idefix',$confirmed);
+$assert($lookup(2)['product_key']===$foreign&&$lookup(2)['sku']===$legacyBarcode,
+    'Independent confirmation does not allow linking to a different company.');
+
+$db->pdo->beginTransaction();
+$catalog->ingest(1,'n11',[...$oldOffer,'id'=>'alternate-cave','sku'=>'FA-CAVE-OTHER']);
+$catalog->observe(1,'idefix',$confirmed);
+$assert($lookup(1)['product_key']===$legacy,'A second canonical card with the same GTIN blocks automatic repair.');
+$db->pdo->rollBack();
+$db->pdo->beginTransaction();
+$catalog->ingest(1,'idefix',[...$oldOffer,'id'=>'competing-cave-variant','sku'=>$sellerSku,'barcode'=>'4006381333931']);
+$catalog->observe(1,'idefix',$confirmed);
+$assert($lookup(1)['product_key']===$legacy,'A competing fresh idefix offer blocks automatic repair.');
+$db->pdo->rollBack();
+
+$catalog->observe(1,'idefix',$confirmed);
+$bound=$lookup(1);
+$binding=json_decode($bound['evidence'],true,32,JSON_THROW_ON_ERROR)['verifiedOfferCard']??[];
+$assert($bound['product_key']===$canonical&&$bound['sku']===$sellerSku&&$binding['sourceBarcode']===$legacyBarcode
+    &&$cards()===$beforeCards,'The verified seller offer moves to the existing canonical card without editing either card.');
+$catalog->observe(1,'idefix',$unconfirmed);
+$assert($catalog->ingestReplay(1,'idefix',$unconfirmed)===$canonical&&$lookup(1)['product_key']===$canonical
+    &&InventoryLiveSkuIdentity::load($db,1)->resolveOrder(['sku'=>$sellerSku,'provider'=>'idefix'])===$canonical,
+    'The exact seller offer remains anchored on the canonical card after later catalogue and order intake.');
 echo "Pazaryeri katalog eşleştirmesi doğrulandı.\n";
