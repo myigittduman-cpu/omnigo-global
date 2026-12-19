@@ -20,6 +20,9 @@ test('Dosya Merkezi katalogda var, kapalı, yok ve teyit bekleyen ilanları ayı
  assert.equal(cells.length,5);
  const marks=cell=>[...cell.matchAll(/data-market-icon="([^"]+)"/g)].map(entry=>entry[1]);
  assert.deepEqual(cells.map(marks),[['present'],['present','closed'],['missing'],['unverified'],['present']]);
- assert.match(cells[1],/title="Ürün mevcut fakat satışa kapalı\."/);
- assert.match(cells[4],/title="Ürün mevcut, stok yok\."/);
+ const titles=cell=>[...cell.matchAll(/data-market-icon="[^"]+" aria-hidden="true" title="([^"]+)"/g)].map(entry=>entry[1]);
+ assert.deepEqual(cells.map(titles),[
+  ['Satışa Açık'],['Katalogda var','Satışa Kapalı'],['Pazaryerinde bulunamadı'],['Katalog kaydı doğrulanmadı'],['Ürün mevcut, stok yok.'],
+ ]);
+ assert.match(cells[1],/aria-label="Satışa Kapalı"/);
 });

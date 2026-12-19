@@ -35,17 +35,17 @@ const statusMarks={
  closed:'<path d="M8 3.25v6"/><circle cx="8" cy="12.75" r=".8" fill="currentColor" stroke="none"/>',
  unverified:'<path d="M4.5 8h7"/>',
 };
-const statusMark=kind=>`<span class="file-market-icon" data-market-icon="${kind}" aria-hidden="true"><svg viewBox="0 0 16 16" focusable="false">${statusMarks[kind]}</svg></span>`;
+const statusMark=(kind,label)=>`<span class="file-market-icon" data-market-icon="${kind}" aria-hidden="true" title="${esc(label)}"><svg viewBox="0 0 16 16" focusable="false">${statusMarks[kind]}</svg></span>`;
 
 function marketCell(value){
  const status=value?.status;
  const listed=value?.listed===true;
  const closed=listed&&(status==='closed'||status==='depleted');
  const marker=listed?'present':status==='not_found'?'missing':'unverified';
- const label=closed?t('Ürün mevcut fakat satışa kapalı.'):listed
-  ?status==='active'?t('Ürün mevcut ve satışa açık.'):status==='out_of_stock'?t('Ürün mevcut, stok yok.'):t('Katalogda var')
-  :status==='not_found'?t('Katalogda yok'):t('Katalog kaydı doğrulanmadı');
- return html`<td class="file-market-cell"><span class="file-market-state" data-listed="${listed}" role="img" aria-label="${esc(label)}" title="${esc(label)}">${statusMark(marker)}${closed?statusMark('closed'):''}</span></td>`;
+ const label=closed?t('Satışa Kapalı'):listed
+  ?status==='active'?t('Satışa Açık'):status==='out_of_stock'?t('Ürün mevcut, stok yok.'):t('Katalogda var')
+  :status==='not_found'?t('Pazaryerinde bulunamadı'):t('Katalog kaydı doğrulanmadı');
+ return html`<td class="file-market-cell"><span class="file-market-state" data-listed="${listed}" role="img" aria-label="${esc(label)}" title="${esc(label)}">${statusMark(marker,closed?t('Katalogda var'):label)}${closed?statusMark('closed',label):''}</span></td>`;
 }
 
 function productCode(item){

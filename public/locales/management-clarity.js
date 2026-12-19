@@ -1,5 +1,9 @@
 // Management UI labels. Record values are never translated.
 export const managementLabels={
+ "Satışa Açık":{"en":"Available for sale","de":"Zum Verkauf verfügbar"},
+ "Satışa Kapalı":{"en":"Closed for sale","de":"Für den Verkauf gesperrt"},
+ "Katalogda var":{"en":"Listed in the catalogue","de":"Im Katalog vorhanden"},
+ "Pazaryerinde bulunamadı":{"en":"Listing not found on the marketplace","de":"Angebot auf dem Marktplatz nicht gefunden"},
  "Teslimatlar":{"en":"Deliveries","de":"Lieferungen"},
  "Teslimatlar sayfasını aç":{"en":"Open Deliveries","de":"Lieferungen öffnen"},
  "Sevkiyatlar sayfasını aç":{"en":"Open Shipments","de":"Sendungen öffnen"},
