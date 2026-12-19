@@ -213,6 +213,11 @@ export function bindInventory(app,state){
    if(model.section!=='categories'&&!model.data&&!model.loading)void refresh();
    root.querySelector(`[data-stock-cards-section="${model.section}"]`)?.focus({preventScroll:true});return;
   }
+  if(stockCards&&model.admin&&button.hasAttribute('data-purchase-price-import')){
+   void import('./purchase-price-import.js').then(({openPurchasePriceImport})=>{
+    if(current())return openPurchasePriceImport({company:token.company,current,onApplied:()=>{void refresh({quiet:true});}});
+   }).catch(error=>toast(error.message));return;
+  }
   if(stockCards&&button.hasAttribute('data-stock-cards-category')){
    model.section='cards';model.category=button.dataset.stockCardsCategory;model.stockCategory='';model.query='';model.page=0;
    model.filter=defaultInventoryFilter;model.provider='';void refresh();return;

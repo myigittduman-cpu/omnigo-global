@@ -25,7 +25,13 @@ final class GmailMessages
                     $details=($this->api)('GET','threads/'.$id.'?format=metadata');
                     $messages=$details['messages']??[];
                     $last=end($messages);
-                    if(is_array($last))$preview=self::display($last,false)+$preview;
+                    if(is_array($last)){
+                        $preview=self::display($last,false)+$preview;
+                        foreach($messages as $message)if(in_array('UNREAD',$message['labelIds']??[],true)){
+                            if(!in_array('UNREAD',$preview['labels'],true))$preview['labels'][]='UNREAD';
+                            break;
+                        }
+                    }
                 }catch(HttpError $error){if($error->getCode()===429)break;}
             }
             $items[]=$preview;

@@ -16,6 +16,8 @@ final class ActivityNotification
             return self::clean($detail['productTitle']??'Ürün').' · '.self::clean($detail['fromSku']??'').' → '.self::clean($detail['toSku']??'').' (Stok Kartı eşleştirildi)';
         if(in_array('inventory_restocked',$events,true))return self::clean($detail['productTitle']??'Ürün').' yeniden stokta · '.(int)($detail['quantity']??0).' adet.';
         if(in_array('purchase_price_updated',$events,true))return self::clean($detail['productTitle']??'Ürün').' ürününün alış fiyatı güncellendi.';
+        if(in_array(InventoryPurchaseImport::EVENT,$events,true))
+            return 'Alış fiyatı aktarımı · '.(int)($detail['counts']['applied']??0).' tamamlandı, '.(int)($detail['counts']['review']??0).' onay bekliyor.';
         if(in_array('inventory_adjusted',$events,true)&&isset($detail['stockDifference'])&&$detail['stockDifference']!==0)return self::clean($detail['productTitle']??'Ürün').' · Stok farkı: pazaryeri '.(int)$detail['marketplaceQuantity'].', Omnigo '.(int)$detail['quantity'].' adet.';
         if(in_array('inventory_adjusted',$events,true))return self::clean($detail['productTitle']??'Ürün').' · Ortak stok güncellendi: '.(int)($detail['quantity']??0).' adet.';
         if(in_array('inventory_low',$events,true))return 'Stok tükendi: '.self::clean($detail['productTitle']??'Ürün').' · '.(($detail['stockMode']??'')==='horoz'?'Ortak stok':'Toplam stok').': '.(int)($detail['quantity']??0).' adet.';
@@ -41,7 +43,7 @@ final class ActivityNotification
     public static function key(array $detail): string
     {
         $events=$detail['events']??[];
-        if(array_intersect(['inventory_low','inventory_restocked','inventory_adjusted','purchase_price_updated',InventoryOrderCatalogueMatch::EVENT],$events))return 'stock';
+        if(array_intersect(['inventory_low','inventory_restocked','inventory_adjusted','purchase_price_updated',InventoryOrderCatalogueMatch::EVENT,InventoryPurchaseImport::EVENT],$events))return 'stock';
         if(array_intersect(['cancelled','cancellation_requested'],$events))return 'cancellation';
         if(in_array('return_updated',$events,true))return 'returns';
         if(in_array('dispatched',$events,true))return 'shipment';

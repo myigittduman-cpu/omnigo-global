@@ -65,7 +65,7 @@ final class GmailWorkspace
         return $this->assignment($company,$owner);
     }
 
-    public function authorize(int $company,int $owner,array $actor,bool $emptyTrash=false):string
+    public function authorize(int $company,int $owner,array $actor,bool $emptyTrash=false,bool $managed=false):string
     {
         $settings=$this->settings($company,$owner);
         if(!$settings)Http::fail(503,'Bu posta kutusu için Google bağlantı ayarları tanımlı değil.');
@@ -74,7 +74,7 @@ final class GmailWorkspace
         $key=$this->stateKey($state);
         $now=time();
         $request=['company'=>$company,'owner'=>$owner,'actor'=>(int)$actor['id'],'role'=>$actor['role'],
-            'session'=>$actor['token'],'binding'=>$settings['binding'],'issued'=>$now,'verifier'=>$verifier,'emptyTrash'=>$emptyTrash];
+            'session'=>$actor['token'],'binding'=>$settings['binding'],'issued'=>$now,'verifier'=>$verifier,'emptyTrash'=>$emptyTrash,'managed'=>$managed];
         $this->db->run("DELETE FROM application_preferences WHERE preference_key LIKE 'gmail:oauth:%' AND updated<?",[($now-600)*1000]);
         $this->db->transaction(function()use($key,$company,$owner,$request){
             $this->write($key,$this->cipher->seal(0,$key,$request));
@@ -106,8 +106,10 @@ final class GmailWorkspace
             [$request['session'],$actor,time()]);
         if($request['issued']<time()-600||!$session||$session['role']!==$request['role']||!$security->active($actor)
             ||WebsiteSession::isSiteOnlyAccount($session)||WebsiteAccountScope::matches($this->db,$session)
-            ||($owner===0?$session['role']!=='admin':($owner!==$actor||$company!==(int)$session['company_id'])))
+            ||($owner===0?$session['role']!=='admin':empty($request['managed'])&&($owner!==$actor||$company!==(int)$session['company_id'])))
             Http::fail(403,'Gmail bağlantısını başlatan oturum sona erdi.');
+        if(!empty($request['managed'])&&($session['role']!=='admin'||!self::managedOwner($this->db,$security,$company,$owner)))
+            Http::fail(403,'Bu mağazanın posta kutusu artık yönetilemiyor.');
         $settings=$this->settings($company,$owner);
         if(!$settings||!hash_equals($settings['binding'],$request['binding']))Http::fail(409,'Posta kutusu ayarları değişti.');
         $tokens=$this->token($settings,['grant_type'=>'authorization_code','code'=>$code,'code_verifier'=>$request['verifier'],'redirect_uri'=>$this->callbackUrl()]);
@@ -148,6 +150,13 @@ final class GmailWorkspace
     public function disconnect(int $company,int $owner):void
     {
         $this->db->run('DELETE FROM application_preferences WHERE preference_key IN (?,?)',[$this->key($company,$owner),$this->pendingKey($company,$owner)]);
+    }
+
+    public static function managedOwner(Database $db,Security $security,int $company,int $owner):bool
+    {
+        if($company<1||$owner<1)return false;
+        $target=$db->one("SELECT * FROM users WHERE id=? AND company_id=? AND role='client'",[$owner,$company]);
+        return $target&&$security->active($owner)&&!WebsiteSession::isSiteOnlyAccount($target)&&!WebsiteAccountScope::matches($db,$target);
     }
 
     private function settings(int $company,int $owner):?array

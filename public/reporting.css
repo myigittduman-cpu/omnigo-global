@@ -386,8 +386,8 @@ body .reporting .health-marketplace-grid>.health-card>.health-card-actions {grid
 .health-overview-header .health-overview-output{margin-inline-start:auto;max-inline-size:100%}
 .health-overview-header .health-overview-output:empty{display:none}
 .health-overview-header .table-page-outputs{justify-content:flex-end;margin:0}
-.payment-metrics--cashflow{grid-template-columns:repeat(2,minmax(0,1fr))}
-@media(max-width:700px){.payment-metrics--cashflow{grid-template-columns:minmax(0,1fr)}}
+.reporting .report-metrics.payment-metrics--cashflow{grid-template-columns:repeat(2,minmax(0,1fr));inline-size:100%}
+@media(max-width:700px){.reporting .report-metrics.payment-metrics--cashflow{grid-template-columns:minmax(0,1fr)}}
 .analysis-view-picker{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-block:0 14px}
 .analysis-view-picker>.btn{min-inline-size:0;text-decoration:underline;text-underline-offset:3px}
 .analysis-view-picker [aria-pressed="true"]{border-color:var(--gold,#d7b873);color:var(--gold,#d7b873)}
@@ -434,13 +434,13 @@ body .reporting .health-marketplace-grid>.health-card>.health-card-actions {grid
 .sales-map-detail-table :is(th,td){padding:10px;border:1px solid var(--line);text-align:start}
 @media(max-width:780px){.sales-map-layout{grid-template-columns:minmax(0,1fr)}.sales-map-sidebar .sales-map-stats{grid-template-columns:repeat(auto-fit,minmax(min(100%,135px),1fr))}.sales-map-cities{grid-template-columns:repeat(auto-fit,minmax(135px,1fr))}.sales-map-figure{padding:4px}.sales-map-labels{font-size:15px}}
 
-/* The connection graphic uses only the spare inline space in the existing heading. */
+/* Keep live connection lanes within the marketplace card heading. */
 .health-marketplace-grid .health-card-head{
  display:grid;
- grid-template-columns:max-content minmax(9px,1fr) minmax(0,61%);
+ grid-template-columns:max-content minmax(0,1fr) minmax(0,53%);
  align-items:center;
  min-block-size:65px;
- gap:5px;
+ gap:7px;
 }
 .health-marketplace-grid .health-card-head:has(.health-head-progress){min-block-size:127px}
 .health-marketplace-grid .health-card-head:has(.health-transfer > small){min-block-size:142px}
@@ -463,34 +463,48 @@ body .reporting .health-marketplace-grid>.health-card>.health-card-actions {grid
 .health-head-progress .health-transfer>div{min-width:0;align-items:baseline;gap:2px 5px;flex-wrap:wrap}
 .health-head-progress .health-transfer>div>strong{flex:1 1 auto;min-width:0;overflow-wrap:anywhere}
 .health-head-progress .health-transfer>div>small{margin-inline-start:auto;text-align:end}
+.health-marketplace-grid .health-head-progress progress{
+ inline-size:calc(100% - 12px);
+ justify-self:end;
+}
 .health-marketplace-grid .health-transfer-flow{
  display:grid;
  align-content:center;
- gap:6px;
- flex:1 1 0;
+ gap:10px;
  min-inline-size:0;
- block-size:12px;
- margin-inline:clamp(6px,1vw,14px) 2px;
+ block-size:36px;
+ margin-inline:clamp(0px,.45vw,7px);
  pointer-events:none;
 }
 .health-transfer-flow > span{
  position:relative;
  display:block;
  overflow:hidden;
- block-size:1px;
- background:linear-gradient(90deg,#c8a56a50,#c8a56a16 94%);
+ block-size:6px;
+ border-radius:8px;
+ background:
+  radial-gradient(circle at 2px 50%,#a18c5b 0 1px,transparent 1.5px),
+  radial-gradient(circle at calc(100% - 2px) 50%,#a18c5b 0 1px,transparent 1.5px),
+  linear-gradient(90deg,#b2996159,#b2996126 78%,#b2996159) center / 100% 1px no-repeat;
+}
+.health-transfer-flow > span[data-flow-active]{
+ background:
+  radial-gradient(circle at 2px 50%,#e6c581 0 1px,transparent 1.5px),
+  radial-gradient(circle at calc(100% - 2px) 50%,#e6c581 0 1px,transparent 1.5px),
+  linear-gradient(90deg,#b2996190,#e6c58160 78%,#b2996190) center / 100% 1px no-repeat;
 }
 .health-transfer-flow > span[data-flow-active]::before{
  content:"";
  position:absolute;
- inset-block:0;
- inset-inline-start:0;
- inline-size:100%;
- background:linear-gradient(90deg,transparent 0 48%,#e7cc9380 73%,#f1d59a 96%,transparent);
- animation:health-transfer-flow 2.1s linear infinite;
+ inset:0;
+ background:
+  radial-gradient(circle at 63% 50%,#fff1c4 0 1px,#ebc470 1.5px 2px,transparent 3.5px),
+  radial-gradient(circle at 47% 50%,#d2a455b3 0 1px,transparent 2px),
+  linear-gradient(90deg,transparent 33%,#d2a45580 52%,#ebc470 63%,transparent 67%) center / 100% 2px no-repeat;
+ animation:health-transfer-flow 1.65s linear infinite;
 }
-.health-transfer-flow > span[data-flow-active]:nth-child(2)::before{animation-delay:-1.1s}
-@keyframes health-transfer-flow{from{transform:translateX(-100%)}to{transform:translateX(100%)}}
+.health-transfer-flow > span[data-flow-active]:nth-child(2)::before{animation-delay:-.8s}
+@keyframes health-transfer-flow{from{transform:translateX(-70%)}to{transform:translateX(67%)}}
 @media(prefers-reduced-motion:reduce){
  .health-transfer-flow > span[data-flow-active]::before{animation:none}
 }

@@ -13,7 +13,7 @@ final class InventoryPurchasePrices
         foreach(InventoryPurchaseTax::forKeys($this->db,$company,$keys) as $key=>$tax)if(isset($result[$key]))$result[$key]+=$tax;
         return $result;
     }
-    public function save(int $company,array $input,array $actor):array
+    public function save(int $company,array $input,array $actor,bool $notify=true):array
     {
         $key=$input['productKey']??null;$request=$input['requestId']??null;$amount=$input['amountCents']??null;$version=$input['version']??null;
         if(!is_string($key)||!preg_match('/^[a-f0-9]{64}$/D',$key)||!is_string($request)||!preg_match('/^[a-zA-Z0-9-]{16,80}$/D',$request)||!is_int($amount)||$amount<0||$amount>100000000000||!is_int($version)||$version<0)throw new \InvalidArgumentException('Ürünü ve alış fiyatını kontrol edin. En fazla iki ondalık basamak kullanın.');
@@ -28,7 +28,7 @@ final class InventoryPurchasePrices
         if($retroactive)$hashValues[]=['applyToPastOrders'=>true];
         $hash=hash('sha256',json_encode($hashValues,JSON_THROW_ON_ERROR));
         $amount=$tax['purchaseGrossCents']??$amount;
-        return TransactionRetry::run($this->db,function()use($company,$key,$request,$amount,$version,$actor,$hash,$tax,$explicit,$retroactive){
+        $save=function()use($company,$key,$request,$amount,$version,$actor,$hash,$tax,$explicit,$retroactive,$notify){
             $this->db->one('SELECT id FROM companies WHERE id=?'.$this->db->lock(),[$company]);
             $previous=$this->db->one('SELECT request_hash,result FROM inventory_price_requests WHERE company_id=? AND request_id=?',[$company,$request]);
             if($previous){if(!hash_equals($previous['request_hash'],$hash))throw new \DomainException('İşlem anahtarı farklı bir kayıt için kullanılmış.');return [...json_decode($previous['result'],true,16,JSON_THROW_ON_ERROR),'replayed'=>true];}
@@ -51,7 +51,7 @@ final class InventoryPurchasePrices
                 if($historyReady)$costHistory->record($company,$key,$next,$retroactive?0:$second,$amount);
                 if($old)$this->db->run('UPDATE inventory_purchase_prices SET amount_cents=?,version=?,actor_id=?,updated=? WHERE company_id=? AND product_key=?',[$amount,$next,$actor['id'],$now,$company,$key]);
                 else $this->db->run('INSERT INTO inventory_purchase_prices(company_id,product_key,amount_cents,version,actor_id,updated) VALUES(?,?,?,?,?,?)',[$company,$key,$amount,$next,$actor['id'],$now]);
-                if($priceChanged){
+                if($priceChanged&&$notify){
                     (new InventorySettings($this->db))->ensureJob($company);
                     (new InventoryChangeEvents($this->db))->record($company,hash('sha256','purchase-price:'.$request),$key,(int)$actor['id'],['events'=>['purchase_price_updated'],'productTitle'=>$product['title'],'sku'=>$product['sku'],'previousPriceCents'=>$old===null?null:(int)$old['amount_cents'],'purchasePriceCents'=>$amount]);
                 }
@@ -61,6 +61,7 @@ final class InventoryPurchasePrices
             $result=['productKey'=>$key,'purchasePriceCents'=>$amount,'purchasePriceVersion'=>$next,'changed'=>$changed,'replayed'=>false,'applyToPastOrders'=>$retroactive,...($tax??[])];
             $this->db->run('INSERT INTO inventory_price_requests(company_id,request_id,request_hash,result) VALUES(?,?,?,?)',[$company,$request,$hash,json_encode($result,JSON_THROW_ON_ERROR)]);
             return $result;
-        });
+        };
+        return $this->db->pdo->inTransaction()?$save():TransactionRetry::run($this->db,$save);
     }
 }

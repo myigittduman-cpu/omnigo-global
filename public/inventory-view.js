@@ -60,9 +60,10 @@ function filters(model){
 
 function selectionBar(model,items,stockCards){
  const output=stockCards?'<div data-stock-cards-output></div>':'';
+ const purchaseImport=stockCards&&model.admin?'<button class="btn secondary" type="button" data-purchase-price-import>'+icon('reports')+'<span>Excel yükle</span></button>':'';
  if(!model.admin)return output?'<div class="inventory-selection-bar"><div class="inventory-selection-actions">'+output+'</div></div>':'';
  const eligible=items.filter(item=>!item.pending),selected=eligible.filter(item=>model.selected?.has(item.key)).length;
- return '<div class="inventory-selection-bar"><label><input type="checkbox" data-stock-select-page '+(eligible.length&&selected===eligible.length?'checked':'')+' '+(model.busy||!eligible.length?'disabled':'')+'>Bu sayfadaki ürünleri seç</label><span role="status">'+selected+' ürün seçili</span><div class="inventory-selection-actions">'+output+
+ return '<div class="inventory-selection-bar"><label><input type="checkbox" data-stock-select-page '+(eligible.length&&selected===eligible.length?'checked':'')+' '+(model.busy||!eligible.length?'disabled':'')+'>Bu sayfadaki ürünleri seç</label><span role="status">'+selected+' ürün seçili</span><div class="inventory-selection-actions">'+purchaseImport+output+
   '<button type="button" class="btn secondary" data-stock-bulk '+(model.busy||!selected?'disabled':'')+'>'+(model.filter==='removed'?'Seçilenleri geri al':'Ürünleri sil')+'</button></div></div>';
 }
 

@@ -48,6 +48,10 @@ final class InventoryMarketplaceFilter
 
     public static function verifiedPassStart(Database $db,int $company,string $provider):?int
     {
+        if(isset(DirectMarketplaceTransfers::LABELS[$provider])){
+            $direct=MarketplaceStockJob::directCatalogRead($db,$company,$provider,time());
+            if($direct['complete'])return $direct['startedAt'];
+        }
         $row=$db->one('SELECT started_at,completed_at FROM inventory_catalog_verified_passes WHERE company_id=? AND provider=?',[$company,$provider]);
         $start=(int)($row['started_at']??0);
         $emptyProof=self::verifiedEmptyStart($db,$company,$provider);
@@ -62,9 +66,36 @@ final class InventoryMarketplaceFilter
 
     private static function verifiedEmptyStart(Database $db,int $company,string $provider):int
     {
+        if($provider==='pazarama'){
+            $job=$db->one("SELECT last_success FROM inventory_catalog_jobs WHERE company_id=? AND provider='pazarama'",[$company]);
+            $finished=strtotime($job['last_success']??'');
+            return $finished===false?0:((new InventoryProgress($db))->verifiedPazaramaEmptyPass($company,$finished)??0);
+        }
         if(!in_array($provider,['koctas','mediamarkt'],true))return 0;
         $path='$.'.InventoryLiveSkuIdentity::POLICY.'.emptyCatalogues.'.$provider.'.observedAt';
         $row=$db->one('SELECT JSON_EXTRACT(payload,?) checked_at FROM company_profiles WHERE company_id=?',[$path,$company]);
         return (int)($row['checked_at']??0);
+    }
+
+    public static function presentWhere(array $cutoffs,string $alias):array
+    {
+        $conditions=[];$params=[];
+        foreach($cutoffs as $label=>$started){
+            $conditions[]="($alias.provider<>? OR $alias.observed_at>=?)";
+            array_push($params,$label,gmdate('Y-m-d\TH:i:s',$started));
+        }
+        return [$conditions?' AND '.implode(' AND ',$conditions):'', $params];
+    }
+
+    public static function cutoffs(Database $db,int $company,array $labels):array
+    {
+        $result=[];
+        foreach(array_unique($labels) as $label){
+            $provider=array_search($label,InventoryCatalogPage::LABELS,true);
+            if($provider===false)continue;
+            $start=self::verifiedPassStart($db,$company,$provider);
+            if($start!==null)$result[$label]=$start;
+        }
+        return $result;
     }
 }

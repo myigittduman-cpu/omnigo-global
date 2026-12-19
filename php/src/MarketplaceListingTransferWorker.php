@@ -39,9 +39,15 @@ final class MarketplaceListingTransferWorker
     {
         $company=(int)$row['company_id'];$id=(int)$row['actor_id'];
         $actor=$this->db->one('SELECT id,role FROM users WHERE id=?',[$id])??[];
-        $canSend=($actor['role']??null)==='admin'&&(new Security($this->db,[]))->active($id)
-            &&MarketplaceStockJob::allowed($this->db,$this->pilot,$company)
-            &&time()-(int)($row['created']/1000000)<5400;
+        $blocked=match(true){
+            ($actor['role']??null)!=='admin'||!(new Security($this->db,[]))->active($id)
+                =>'Aktarımı başlatan yönetici artık etkin değil.',
+            !MarketplaceStockJob::allowed($this->db,$this->pilot,$company)
+                =>'Bu mağazada pazaryerine gönderim kapalı.',
+            time()-(int)($row['created']/1000000)>=5400
+                =>'Aktarımın onay süresi doldu. Güncel stok veya fiyatı kontrol edip yeniden gönderin.',
+            default=>null,
+        };
         $current=[];
         foreach((new ActiveMarketplaceListings($this->db))->writableCardTargets($company,$row['card_key']) as $candidate){
             $current[$candidate['provider']][$candidate['key']]=$candidate;
@@ -52,8 +58,8 @@ final class MarketplaceListingTransferWorker
         foreach($approved as $target){
             $candidate=$current[$target['provider']][$target['key']]??null;
             $prior=$previous[$target['sku']]??[];
-            if($row['quantity']!==null&&in_array('stock',$target['retryKinds']??['stock'],true))$line['details'][]=$this->operation($row,$target,$candidate,$actor,$canSend,'stock',$prior['stock']??null);
-            if($row['price']!==null&&in_array('price',$target['retryKinds']??['price'],true))$line['details'][]=$this->operation($row,$target,$candidate,$actor,$canSend,'price',$prior['price']??null);
+            if($row['quantity']!==null&&in_array('stock',$target['retryKinds']??['stock'],true))$line['details'][]=$this->operation($row,$target,$candidate,$actor,$blocked,'stock',$prior['stock']??null);
+            if($row['price']!==null&&in_array('price',$target['retryKinds']??['price'],true))$line['details'][]=$this->operation($row,$target,$candidate,$actor,$blocked,'price',$prior['price']??null);
         }
         $states=array_column($line['details'],'state');
         if(array_diff($states,self::TERMINAL))$line['state']='sending';
@@ -61,7 +67,7 @@ final class MarketplaceListingTransferWorker
         else $line['state']='succeeded';
     }
 
-    private function operation(array $row,array $target,?array $current,array $actor,bool $canSend,string $kind,?array $prior): array
+    private function operation(array $row,array $target,?array $current,array $actor,?string $blocked,string $kind,?array $prior): array
     {
         $company=(int)$row['company_id'];$channel=array_search($target['provider'],MarketplaceStockJob::CHANNELS,true);
         $id=MarketplaceStockJob::transferRequestId($row['request_id'],$kind,$channel,$target['key'],$row['stockToken']);
@@ -72,14 +78,15 @@ final class MarketplaceListingTransferWorker
         if($existing)return [...$detail,'state'=>$existing['state'],'message'=>$existing['message']??null];
         // Persist a declined operation while its companion is in flight. It must not retry after an identity or permission change.
         if(($prior['state']??null)==='failed')return $prior;
-        $safety=['provider','sku','productKey','remoteId','catalogSku'];
-        foreach($safety as $field){
-            if(($current[$field]??null)!==($target[$field]??null))$canSend=false;
-        }
         $version=MarketplaceStockJob::connectionVersion($this->db,$company,$channel);
-        if(!$canSend||$version!==$target['connectionVersion']){
-            return [...$detail,'state'=>'failed','message'=>'İlan, bağlantı, yetki veya gönderim süresi yeniden doğrulanmalı.'];
+        if($blocked===null&&!isset($target['connectionVersion']))$blocked='Aktarım onayında bağlantı sürümü kaydedilmemiş. Güncel ilanı yeniden onaylayın.';
+        if($blocked===null&&$version!==$target['connectionVersion'])$blocked='Pazaryeri bağlantısı onaydan sonra değişti. Güncel bağlantıyı doğrulayın.';
+        if($blocked===null&&$current===null)$blocked='İlan güncel satışa açık katalogda doğrulanamadı.';
+        foreach(['provider','sku','productKey','remoteId','catalogSku'] as $field){
+            if($blocked===null&&($current[$field]??null)!==($target[$field]??null))
+                $blocked='İlanın stok kodu veya pazaryeri kimliği onaydan sonra değişti.';
         }
+        if($blocked!==null)return [...$detail,'state'=>'failed','message'=>$blocked];
         $input=['productKey'=>$target['productKey'],'requestId'=>$id,'confirmed'=>true];
         try{
             if($kind==='stock'){

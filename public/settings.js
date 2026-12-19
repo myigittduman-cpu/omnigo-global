@@ -20,6 +20,8 @@ import {bindTableSync,tableSyncPanel} from './settings-table-sync.js';
 import {closeDialogThen} from './dialog-return.js';
 import {workspaceMenuLabelText} from './workspace-menu-labels.js';
 import {bindSystemHealth,systemHealthPanel} from './system-health.js';
+import {bindGmailSettings,gmailSettingsPanel} from './gmail-settings.js';
+import {gmailVisible} from './gmail-workspace.js';
 function loadSettingsLayout(){
  for(const [href,key] of [['/settings-layout.css','settingsLayout'],['/system-health.css','systemHealth']]){
   if(document.querySelector(`link[data-${key.replace(/[A-Z]/g,char=>'-'+char.toLowerCase())}]`))continue;
@@ -36,7 +38,7 @@ export async function openSettings(state,options={}){
  const activeCompany=(state.companies??[]).find(item=>Number(item.id)===Number(workspace.company));
  const company=customerPageVisible(state,'shipments')?activeCompany:null;
  const storeManagement=user.role==='admin'&&Boolean(activeCompany);
- const sections=user.role==='admin'?{...settingsSections,...(activeCompany?{transfers:['Veri Aktarımı','Seçili mağazanın canlı tabloları'],notificationRules:['Bildirim Kuralları','Omnigo yöneticileri ve mağaza kullanıcılarının bildirim alıcıları']}:{}),health:['Bakım ve Sistem Sağlığı','Yedekler, aktarım görevleri ve kapasite']}:settingsSections;
+ const sections=user.role==='admin'?{...settingsSections,...(activeCompany?{transfers:['Veri Aktarımı','Seçili mağazanın canlı tabloları'],notificationRules:['Bildirim Kuralları','Omnigo yöneticileri ve mağaza kullanıcılarının bildirim alıcıları']}:{}),...(gmailVisible(state)?{mail:['Mail Hesapları','Posta kutusu ekleme ve Google bağlantıları']}:{}),health:['Bakım ve Sistem Sağlığı','Yedekler, aktarım görevleri ve kapasite']}:settingsSections;
  const dialog=openManagementScreen({},i18nT('Ayarlar'),i18nHtml`<p role="status">Ayarlar yükleniyor…</p>`,{className:'settings-dialog',draftGuard:drafts,loading:true}),body=dialog.querySelector('.dialog-body');
  const active=()=>dialog.open&&body.isConnected&&state.user===user&&sameWorkspace(state,workspace);
  try{saved=user.preferences||await loadPreferences(user);}catch(error){if(active())body.innerHTML=i18nHtml`<p class="form-error" role="alert">${esc(error.message)}</p>`;return;}
@@ -76,9 +78,10 @@ export async function openSettings(state,options={}){
   if(!section){panel.replaceChildren();panel.removeAttribute('aria-label');return;}
   const transfers=section==='transfers'&&user.role==='admin'&&activeCompany;
   const management=section==='management'&&saved.canManageApplication===true&&user.role==='admin';
-  const content=section==='health'&&user.role==='admin'?systemHealthPanel():management?managementHome(Boolean(activeCompany),Boolean(company)):transfers?tableSyncPanel(activeCompany):settingsContent(section,user,saved.preferences,company,workspaceMenuLabelText(state,'shipments'),saved.canManageApplication===true);
+  const content=section==='mail'&&gmailVisible(state)?gmailSettingsPanel():section==='health'&&user.role==='admin'?systemHealthPanel():management?managementHome(Boolean(activeCompany),Boolean(company)):transfers?tableSyncPanel(activeCompany):settingsContent(section,user,saved.preferences,company,workspaceMenuLabelText(state,'shipments'),saved.canManageApplication===true);
   panel.setAttribute('aria-label',sectionTitle(section));
   panel.innerHTML=i18nHtml`${content}<p class="form-error" data-settings-error role="alert"></p><p data-settings-status role="status"></p>`;
+  if(section==='mail'&&gmailVisible(state))void bindGmailSettings(panel,{company:activeCompany,drafts,current:()=>active()&&section==='mail'});
   if(section==='health'&&user.role==='admin')stopHealth=bindSystemHealth(panel,()=>active()&&section==='health',{
    openConnections:()=>closeDialogThen(dialog,()=>sameWorkspace(state,workspace)&&options.onNavigatePage?.('connections')),
   });

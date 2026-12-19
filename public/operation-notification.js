@@ -18,6 +18,7 @@ const paymentOutcome=event=>event.events?.includes('payment_updated')&&['approva
 const labels=localizedLabels({new_order:'Yeni sipariş geldi',cancelled:'Sipariş iptal edildi',cancellation_requested:'Sipariş için iptal talebi geldi',delivery_added:'Teslimatlar listesine eklendi',shipment_added:'Sevkiyatlar tablosuna eklendi',reconciliation_issue:'Sipariş mutabakatında fark var',reconciliation_recovered:'Sipariş mutabakatı düzeldi'});
 export function operationNotificationLabel(item){if(isUpcomingPayoutNotice(item)&&item.payoutChannel&&item.payoutDate)return esc(i18nText`${item.payoutChannel} · ${upcomingPaymentDate(item.payoutDate)} tarihli hakediş tutarı değişti`);if(item.message)return esc(item.message);const importTitle=marketplaceImportTitle(item);if(importTitle)return esc(importTitle);const name=String(item.buyerName||'').trim();return (item.events||[]).filter(event=>labels[event]).map(event=>esc(name&&['delivery_added','shipment_added','cancelled'].includes(event)?i18nText`${name} siparişi ${event==='cancelled'?i18nT('iptal edildi'):event==='shipment_added'?i18nT('Sevkiyatlar listesine eklendi'):i18nT('Teslimatlar listesine eklendi')}`:labels[event])).join(' · ')||i18nT('Sipariş bilgileri güncellendi');}
 export function operationNotificationDetail(event){
+ if(event.purchaseImportId)return '<section data-purchase-import-notice>'+esc(i18nT('Aktarım ayrıntıları yükleniyor…'))+'</section>';
  if(event.events?.includes('store_setup_completed'))return i18nHtml`<section class="notification-detail-summary"><p>Kurulumda seçilen canlı veri aktarımları doğrulandı.</p>${notificationTime(event.createdAt)}</section>`;
  if(isUpcomingPayoutNotice(event))return upcomingPayoutNoticeDetail(event);
  if(paymentOutcome(event))return i18nHtml`<section class="notification-detail-summary"><p>${operationNotificationLabel(event)}</p>${notificationTime(event.createdAt)}</section>${notificationFields([[i18nT('Pazaryeri'),event.payoutChannel],[i18nT(event.operation==='approved'?'Hesaba geçiş tarihi':'Planlanan ödeme tarihi'),event.payoutDate?upcomingPaymentDate(event.payoutDate):'']])}<div class="operation-form-actions"><button type="button" class="btn" data-notification-payments>Hakedişlerim’i aç</button></div>`;
@@ -43,6 +44,15 @@ export async function openOperationNotification(item,state,token){
   return operationNotificationDetail(event);
  },read:()=>api(`/notifications/operation/${item.id}/read?company=${token.company}`,'POST',{})});
  const current=()=>body&&dialog.open&&dialog.querySelector('.dialog-body')===body&&sameWorkspace(state,token);
+ const purchaseImport=body?.querySelector('[data-purchase-import-notice]');
+ if(purchaseImport&&current()){
+  try{
+   const {mountPurchasePriceImport}=await import('./purchase-price-import.js');
+   if(current())await mountPurchasePriceImport(purchaseImport,{company:token.company,current,id:detail.purchaseImportId,
+    onApplied:()=>{void document.querySelector('[data-inventory]')?.inventoryRefresh?.();}});
+  }catch(error){if(current())purchaseImport.textContent=error.message;}
+  return dialog;
+ }
  const bindTarget=()=>{
   const target=body?.querySelector('[data-customer-order-notification-view],[data-notification-payments]');
   if(target&&current())target.onclick=()=>{
@@ -70,6 +80,7 @@ export async function openOperationNotification(item,state,token){
  return dialog;
 }
 export function operationNotificationTitle(event){
+ if(event.purchaseImportId||event.events?.includes('purchase_price_import_completed'))return i18nT('Alış fiyatı aktarımı');
  if(paymentOutcome(event))return i18nT(event.operation==='approved'?'Hakediş onaylandı':'Hakediş onayı bekleniyor');
  if(event.events?.includes('store_setup_completed'))return i18nT('Mağaza kurulumu tamamlandı');
  return marketplaceImportTitle(event)||inventoryNotificationTitle(event)||(isUpcomingPayoutNotice(event)?i18nT('Hakediş tutarı değişti'):event.events?.includes('payment_updated')?i18nT('Hakediş bildirimi'):event.reconciliation?i18nT('Sipariş mutabakatı'):i18nT('Sipariş işlemi'));

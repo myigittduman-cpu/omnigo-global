@@ -10,17 +10,18 @@ final class InventoryProductFilter
         return in_array($filter,['stocked','depleted','all','removed','legacy'],true)?$filter:'stocked';
     }
 
-    public static function where(int $company, string $filter, string $mode): array
+    public static function where(int $company, string $filter, string $mode,array $cutoffs=[]): array
     {
         $filter=self::name($filter);
         $removed='EXISTS (SELECT 1 FROM inventory_removed_products r WHERE r.company_id=p.company_id AND r.product_key=p.product_key)';
         $where=$filter==='removed'?$removed:'NOT '.$removed;
-        if ($filter==='depleted') {[$depleted,$params]=InventoryHorozFilter::depleted($company,$mode);return [$where.' AND '.$depleted,$params];}
+        if ($filter==='depleted') {[$depleted,$params]=InventoryHorozFilter::depleted($company,$mode,$cutoffs);return [$where.' AND '.$depleted,$params];}
         if ($filter!=='stocked') return [$where,[]];
         if ($mode==='store') return [$where.' AND p.quantity>0',[]];
-        if ($mode==='horoz') {[$stocked,$params]=InventoryHorozFilter::stocked($company);return [$where.' AND '.$stocked,$params];}
+        if ($mode==='horoz') {[$stocked,$params]=InventoryHorozFilter::stocked($company,$cutoffs);return [$where.' AND '.$stocked,$params];}
 
-        $case='CASE s.provider'; $params=[$company,$company];
+        [$presence,$seen]=InventoryMarketplaceFilter::presentWhere($cutoffs,'l');
+        $case='CASE s.provider'; $params=[$company,...$seen,$company];
         foreach (InventoryCatalogPage::LABELS as $provider=>$label) {
             $case.=' WHEN ? THEN ?'; array_push($params,$label,$provider);
         }
@@ -28,8 +29,8 @@ final class InventoryProductFilter
         // Filter before pagination. The selected reference must have a fresh,
         // positive, sale-open source; disagreement elsewhere does not hide it.
         $stocked="p.product_key IN (SELECT s.product_key FROM (
-            SELECT product_key,provider,source_quantity,observed_at,evidence FROM inventory_listings
-              WHERE company_id=? AND remote_id NOT LIKE 'order-sku:%'
+            SELECT product_key,provider,source_quantity,observed_at,evidence FROM inventory_listings l
+              WHERE company_id=? AND remote_id NOT LIKE 'order-sku:%' $presence
             ) s LEFT JOIN inventory_catalog_jobs j ON j.company_id=? AND j.provider=$case
             GROUP BY s.product_key HAVING SUM(CASE WHEN s.source_quantity>0
               AND JSON_EXTRACT(s.evidence,'$.saleActive')=1 AND s.observed_at>=?

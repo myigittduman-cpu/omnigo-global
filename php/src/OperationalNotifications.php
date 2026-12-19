@@ -41,6 +41,7 @@ final class OperationalNotifications
     public function detail(int $company,int $id): array
     {
         $summary=$this->summary($company,$id);
+        if(in_array(InventoryPurchaseImport::EVENT,$summary['events']??[],true))return $summary;
         if(in_array(InventoryOrderCatalogueMatch::EVENT,$summary['events']??[],true))return $summary;
         if(StoreSetupRun::isNotice($summary))return $summary;
         if(UpcomingPayoutNotice::isEvent($summary))return (new UpcomingPayoutNotice($this->db))->detail($company,$id,$summary);

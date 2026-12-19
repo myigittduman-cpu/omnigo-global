@@ -97,6 +97,7 @@ export function mountTransferStatus(button,{company,card,current,visible,content
  const badge=button.querySelector('[data-transfer-count]');
  protectTransfer(content);
  let opened=false,timer,request,page=0,pending=0,signature='',disposed=false,items=[],retrying=false;
+ const retryRequests=new Map();
  function paintCount(count){
   pending=count;
   badge.hidden=count===0;
@@ -156,7 +157,10 @@ export function mountTransferStatus(button,{company,card,current,visible,content
    if(!approved||!current()||disposed)return;
    retry.disabled=true;
    const query=new URLSearchParams({company,...(card?{card}:{})});
-   await api('/inventory/transfer-status?'+query,'POST',{previousId:item.requestId,provider:line.provider,requestId:crypto.randomUUID(),confirmed:true});
+   const requestId=retryRequests.get(key)??crypto.randomUUID();
+   retryRequests.set(key,requestId);
+   await api('/inventory/transfer-status?'+query,'POST',{previousId:item.requestId,provider:line.provider,requestId,confirmed:true});
+   retryRequests.delete(key);
    if(current()&&!disposed){note.textContent='Tekrar gönderim sıraya alındı.';page=0;void refresh();}
   }catch(error){if(current()&&!disposed)note.textContent=error.message;}
   finally{retry.disabled=false;retrying=false;}

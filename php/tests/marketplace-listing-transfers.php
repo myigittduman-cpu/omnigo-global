@@ -134,6 +134,20 @@ try{
     $lines=$editorLines();
     assertTransfer($lines['Hepsiburada']['listingPresence']==='present'&&$lines['Hepsiburada']['state']==='waiting'&&$lines['Hepsiburada']['quantity']===5,
         'The next catalogue import exposes the matched offer as editable.');
+    $firstPrice=$transfers->submit(2,['cardKey'=>$keyForEditor,'confirmed'=>true,'requestId'=>'retry-fixture-original-price',
+        'changes'=>[['provider'=>'Hepsiburada','priceCents'=>3600000]]],$fixture->actor);
+    $next();
+    $db->run("UPDATE marketplace_price_jobs SET state='failed',message='Geçici gönderim hatası' WHERE state NOT IN ('succeeded','failed')");
+    $next();
+    $failed=$transfers->status(2,$keyForEditor,0)['items'][0];
+    assertTransfer($failed['requestId']===$firstPrice['requestId']&&$failed['lines'][0]['retryable'],'A definite failure exposes the retry action.');
+    $retry=['previousId'=>$firstPrice['requestId'],'provider'=>'Hepsiburada','requestId'=>'retry-fixture-second-price','confirmed'=>true];
+    $retried=$transfers->retry(2,$retry,$fixture->actor);
+    assertTransfer(!$retried['done']&&$retried===$transfers->retry(2,$retry,$fixture->actor),'A lost retry response resumes the same request.');
+    $next();
+    $db->run("UPDATE marketplace_price_jobs SET state='succeeded' WHERE state NOT IN ('succeeded','failed')");
+    $next();
+    assertTransfer($transfers->latest(2,$keyForEditor,$retry['requestId'])['lines'][0]['state']==='succeeded','Retry reaches the outbox and records the result.');
 }finally{
     unlink($key);
 }

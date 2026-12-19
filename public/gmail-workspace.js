@@ -1,7 +1,6 @@
 import {api} from './api.js';
 import {confirmAction} from './action-confirmation.js';
 import {loadingState} from './content-state.js';
-import {copyTableText} from './table-copy-button.js';
 import {esc,icon,openDialog} from './ui.js';
 import {mailSourceLanguages,translateMailToTurkish} from './gmail-translation.js';
 import {sameWorkspace,workspaceToken} from './workspace-context.js';
@@ -15,34 +14,39 @@ const shortDate=value=>{
 const envelope='<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/></svg>';
 export const gmailButton='<button type="button" class="workspace-gmail-button" data-open-gmail aria-label="E-posta" title="E-posta">'+envelope+'</button>';
 
-function googleAuthorizationUrl(value){
+export function googleAuthorizationUrl(value){
  const url=new URL(value);
  if(url.origin!=='https://accounts.google.com'||url.pathname!=='/o/oauth2/v2/auth')throw new Error('Google bağlantı adresi doğrulanamadı.');
  return url.href;
 }
 
-export const gmailVisible=state=>!state.demo&&!globalThis.document?.getElementById('storeReviewNotice')&&!state.user?.websiteOnly&&['admin','client'].includes(state.user?.role);
+export const gmailVisible=state=>!state.demo&&!globalThis.document?.getElementById('storeReviewNotice')&&!state.user?.websiteOnly&&state.user?.role==='admin';
+const mailboxPreference=new Map();
 
 export async function openGmail(state){
  if(!gmailVisible(state))return;
- const admin=state.user.role==='admin';
  if(!document.querySelector('link[data-gmail-style]')){
   const link=document.createElement('link');
-  link.rel='stylesheet';link.dataset.gmailStyle='';link.href='/gmail-workspace.css?v=846';document.head.append(link);
+  link.rel='stylesheet';link.dataset.gmailStyle='';link.href='/gmail-workspace.css?v=mailboxes';document.head.append(link);
  }
  const scope=workspaceToken(state),controller=new AbortController();
  const dialog=openDialog('E-posta','<div class="gmail-workspace" data-gmail>'+loadingState('E-posta hazırlanıyor…')+'</div>',{className:'gmail-workspace-dialog'});
  const root=dialog.querySelector('[data-gmail]');
  const active=()=>dialog.open&&root.isConnected&&sameWorkspace(state,scope)&&!controller.signal.aborted;
  dialog.addEventListener('close',()=>controller.abort(),{once:true});
- let mailbox=admin?'shared':'personal',personalAvailable=false;
- const call=(path,method='GET',body,query={})=>api('/gmail/'+path+'?'+new URLSearchParams({mailbox,...query}),method,body,{signal:controller.signal});
- const switcher=()=>admin&&personalAvailable?'<nav class="gmail-mailbox-tabs" aria-label="Posta kutuları">'+[['shared','Omnigo ortak posta kutusu'],['personal','Kişisel posta kutusu']].map(([id,label])=>'<button type="button" class="btn" data-mailbox="'+id+'" aria-pressed="'+(mailbox===id)+'">'+label+'</button>').join('')+'</nav>':'';
+ const storeQuery=Number(scope.company)>0?{company:Number(scope.company)}:{};
+ const preferenceKey=state.user.id+':'+(storeQuery.company??0);
+ let mailbox=mailboxPreference.get(preferenceKey)||'shared',mailboxes=[];
+ const call=(path,method='GET',body,query={})=>api('/gmail/'+path+'?'+new URLSearchParams({mailbox,...storeQuery,...query}),method,body,{signal:controller.signal});
+ const switcher=()=>'<section class="gmail-account-picker" aria-labelledby="gmail-accounts-title"><h3 id="gmail-accounts-title">Mail Hesapları</h3><nav aria-label="Mail hesapları">'+mailboxes.map(entry=>{
+  const address=entry.id==='shared'?'Omnigo Global':entry.configuredEmail||entry.name;
+  return '<button type="button" class="btn" data-mailbox="'+esc(entry.id)+'" aria-pressed="'+(mailbox===entry.id)+'">'+esc(address)+'</button>';
+ }).join('')+'</nav></section>';
  let shellKey='',listKey='';
  const translatedMessages=new Map(),sourceLanguages=new Map();
  const selectedThreads=new Set();
  let canEmptyTrash=false,trashConsentUrl='';
- let account=null,folder='inbox',search='',pages=[''],pageIndex=0,nextPage='',selected=null,replyId=null,busy=false,authUrl='';
+ let account=null,folder='inbox',search='',pages=[''],pageIndex=0,nextPage='',selected=null,replyId=null,busy=false;
  const formDirty=()=>[...root.querySelectorAll('[data-gmail-compose] :is(input,textarea)')].some(input=>input.value!==input.defaultValue);
  const allowLeave=()=>!formDirty()||confirmAction('Yazdığınız e-postadan çıkılsın mı?',{approveLabel:'Vazgeç'});
  const message=(value,error=false)=>{
@@ -51,36 +55,28 @@ export async function openGmail(state){
   if(notice){notice.textContent=value;notice.toggleAttribute('data-error',error);}
   else root.innerHTML='<p role="alert">'+esc(value)+'</p><button type="button" class="btn" data-mail="status">Tekrar dene</button>';
  };
- let setupStatus={};
  const setup=status=>{
-  setupStatus=status;
-  const {available,configuredEmail}=status;
-  const actions=authUrl
-   ?'<a class="btn primary" href="'+esc(authUrl)+'" target="_blank" rel="noopener noreferrer">Google’da yetkilendir</a>'+
-    '<button class="btn" type="button" data-mail="status">Bağlantıyı kontrol et</button>'
-   :available?'<button class="btn primary" type="button" data-mail="authorize">Gmail hesabını bağla</button>':'';
-  root.innerHTML=switcher()+'<section class="gmail-setup" aria-label="Gmail bağlantısı">'+
+  const {configuredEmail}=status;
+  root.innerHTML='<div class="gmail-layout"><aside class="gmail-side-column">'+switcher()+'</aside><section class="gmail-setup" aria-label="Gmail bağlantısı">'+
    '<div class="gmail-setup-identity"><span class="gmail-setup-icon">'+envelope+'</span><div>'+
    '<h3>'+esc(configuredEmail||'Posta kutusu')+'</h3>'+
-   '<p>'+(available?'Posta kutunuzu Google üzerinden Omnigo’ya bağlayın.':'Posta kutunuzu Omnigo yöneticisi Ayarlar üzerinden tanımlayabilir.')+'</p></div></div>'+
-   (actions?'<div class="gmail-setup-actions">'+actions+'</div>':'')+
-   (authUrl?'<button class="gmail-copy-link" type="button" data-mail="copy-link">Yetkilendirme bağlantısını kopyala</button>':'')+
-   '<p class="gmail-note" data-mail-note role="status"></p></section>';
+   '<p>Bağlantıyı Ayarlar → Mail Hesapları bölümünden yönetebilirsiniz.</p></div></div>'+
+   '<button class="btn" type="button" data-mail="status">Bağlantıyı kontrol et</button>'+
+   '<p class="gmail-note" data-mail-note role="status"></p></section></div>';
  };
  const chrome=()=>{
-  const key=JSON.stringify([account,mailbox,personalAvailable]);
+  const key=JSON.stringify([account,mailbox,mailboxes]);
   if(key!==shellKey||!root.querySelector('[data-mail-shell]')){
    shellKey=key;listKey='';
-   root.innerHTML=switcher()+'<div class="gmail-layout" data-mail-shell>'+
-    '<aside class="gmail-sidebar" aria-label="Posta işlemleri"><button type="button" class="btn primary gmail-compose-button" data-mail="compose">'+icon('plus')+'Yeni e-posta</button>'+
+   root.innerHTML='<div class="gmail-layout" data-mail-shell>'+
+    '<aside class="gmail-side-column">'+switcher()+'<section class="gmail-sidebar" aria-label="Posta işlemleri"><button type="button" class="btn primary gmail-compose-button" data-mail="compose">'+icon('plus')+'Yeni e-posta</button>'+
     '<nav class="gmail-folders" aria-label="Posta klasörleri">'+folders.map(([id,label])=>
-     '<button type="button" class="btn" data-folder="'+id+'" aria-pressed="false">'+icon(folderIcons[id])+'<span>'+label+'</span></button>').join('')+'</nav></aside>'+
+     '<button type="button" class="btn" data-folder="'+id+'" aria-pressed="false">'+icon(folderIcons[id])+'<span>'+label+'</span></button>').join('')+'</nav></section></aside>'+
     '<section class="gmail-mailbox" aria-label="Postalar"><div class="gmail-mailbox-toolbar">'+
     '<form class="gmail-search" data-gmail-search><label class="gmail-search-field">'+icon('search')+
     '<input type="search" name="q" maxlength="160" aria-label="E-postalarda ara" placeholder="E-postalarda ara"></label><button type="submit" class="btn">Ara</button></form>'+
     '<div class="gmail-account-bar">'+(mailbox==='shared'?'<span class="btn gmail-account-name">Omnigo Global</span>':'<strong title="'+esc(account)+'">'+esc(account)+'</strong>')+
-    '<button type="button" class="btn" data-mail="reload">Yenile</button>'+
-    (mailbox==='personal'?'<button type="button" class="btn" data-mail="disconnect">Bağlantıyı kes</button>':'')+'</div></div>'+
+    '<button type="button" class="btn" data-mail="reload">Yenile</button></div></div>'+
     '<p class="gmail-note" data-mail-note role="status"></p><div class="gmail-message-area" data-messages></div></section></div>';
   }
   root.querySelector('[data-gmail-search] input').value=search;
@@ -126,7 +122,7 @@ export async function openGmail(state){
     const subject=item.subject||'(Konu yok)';
     const labels=item.labels||[];
     return '<li '+(labels.includes('UNREAD')?'data-unread':'')+'>'+(!inTrash?'<label class="gmail-row-select"><input type="checkbox" data-select-mail value="'+esc(item.id)+'" aria-label="'+esc(subject+' konuşmasını seç')+'"></label>':'')+
-     '<button type="button" data-thread="'+esc(item.id)+'">'+
+     '<button type="button" data-thread="'+esc(item.id)+'"'+(labels.includes('UNREAD')?' aria-label="'+esc('Okunmamış e-posta · '+subject)+'"':'')+'>'+
      '<span class="gmail-row-sender" title="'+esc(sender)+'">'+esc(sender)+'</span>'+
      '<span class="gmail-row-summary"><strong>'+esc(subject)+'</strong>'+
      (item.snippet?'<small>'+esc(item.snippet)+'</small>':'')+'</span>'+
@@ -142,9 +138,15 @@ export async function openGmail(state){
   account=status.email;
   canEmptyTrash=status.canEmptyTrash===true;
   if(canEmptyTrash)trashConsentUrl='';
-  personalAvailable=Boolean(status.personalAvailable);
-  if(account){authUrl='';await loadList();}
+  if(account)await loadList();
   else setup(status);
+ };
+ const loadMailboxes=async()=>{
+  const data=await call('mailboxes');
+  if(!active())return;
+  mailboxes=data.accounts.filter(entry=>entry.id==='shared'||entry.available||entry.configuredEmail);
+  if(!mailboxes.some(entry=>entry.id===mailbox))mailbox='shared';
+  await loadStatus();
  };
  const emptyTrash=async()=>{
   if(!canEmptyTrash&&trashConsentUrl){
@@ -210,9 +212,17 @@ export async function openGmail(state){
    '<button class="btn primary" type="submit">Gönder</button><button class="btn" type="button" data-mail="cancel-compose">Vazgeç</button></div></form>';
   area().querySelector('input,textarea')?.focus();
  };
- const thread=async id=>{
+ const thread=async(id,{markRead=false}={})=>{
   const data=await call('thread','GET',undefined,{id});
   if(!active())return;
+  let readError='';
+  if(markRead&&data.messages.some(item=>item.labels.includes('UNREAD'))){
+   try{
+    await call('update','POST',{id,action:'read'});
+    for(const item of data.messages)item.labels=item.labels.filter(label=>label!=='UNREAD');
+   }catch(error){readError=error.message;}
+   if(!active())return;
+  }
   selected=data;
   area().dataset.gmailPane='thread';
   const labels=new Set(data.messages.flatMap(item=>item.labels));
@@ -226,6 +236,7 @@ export async function openGmail(state){
    '<p>'+esc(item.from)+'</p><small>'+esc(item.date)+'</small></div>'+
    (item.body?.trim()?'<button class="btn" type="button" data-translate-message="'+esc(item.messageId)+'">Türkçeye çevir</button>':'')+
    '</header><p class="gmail-message-body" data-message-text>'+esc(item.body||'')+'</p><p data-translate-status role="status" class="gmail-note"></p></article>').join('')+'</div>';
+  message(readError,Boolean(readError));
  };
  async function translateMessage(button){
   const item=selected?.messages.find(message=>message.messageId===button.dataset.translateMessage);
@@ -302,23 +313,13 @@ export async function openGmail(state){
   void run(async()=>{
    if(!await allowLeave()||!active())return;
    if(button.dataset.mailbox&&button.dataset.mailbox!==mailbox){
-    mailbox=button.dataset.mailbox;folder='inbox';search='';pages=[''];pageIndex=0;selected=null;authUrl='';trashConsentUrl='';selectedThreads.clear();translatedMessages.clear();sourceLanguages.clear();await loadStatus();return;
+    mailbox=button.dataset.mailbox;mailboxPreference.set(preferenceKey,mailbox);folder='inbox';search='';pages=[''];pageIndex=0;selected=null;trashConsentUrl='';selectedThreads.clear();translatedMessages.clear();sourceLanguages.clear();await loadStatus();return;
    }
    if(button.dataset.folder){folder=button.dataset.folder;search='';pages=[''];pageIndex=0;await loadList();return;}
-   if(button.dataset.thread){await thread(button.dataset.thread);return;}
-   if(action==='status'){await loadStatus();return;}
+   if(button.dataset.thread){await thread(button.dataset.thread,{markRead:true});return;}
+   if(action==='status'){await loadMailboxes();return;}
    if(action==='trash-selected'){await trashSelected();return;}
    if(action==='empty-trash'){await emptyTrash();return;}
-   if(action==='authorize'){
-    authUrl=googleAuthorizationUrl((await call('authorize','POST',{})).url);
-    setup(setupStatus);
-    message('Google onayından sonra bağlantıyı kontrol edin.');
-    if(window.__OMNIGO_DESKTOP__){
-     try{await window.__OMNIGO_OPEN_WORKSPACE_LOGIN__(authUrl);}catch{}
-    }
-    return;
-   }
-   if(action==='copy-link'){await copyTableText(authUrl);message('Bağlantı kopyalandı. Tarayıcıda açabilirsiniz.');return;}
    if(action==='compose'){selected=null;compose(null);return;}
    if(action==='reply'&&selected){
     const latest=[...selected.messages].reverse().find(item=>{
@@ -333,12 +334,6 @@ export async function openGmail(state){
    if(['cancel-compose','back','reload'].includes(action)){await loadList();return;}
    if(action==='previous'&&pageIndex>0){pageIndex--;await loadList();return;}
    if(action==='next'&&nextPage){pages[++pageIndex]=nextPage;await loadList();return;}
-   if(action==='disconnect'){
-    if(await confirmAction('Gmail hesabının Omnigo bağlantısı kesilsin mi?',{approveLabel:'Bağlantıyı kes'})&&active()){
-     await call('disconnect','POST',{});await loadStatus();
-    }
-    return;
-   }
    if(selected&&['archive','read','unread','star','unstar','trash','restore'].includes(action)){
     if(action==='trash'&&!await confirmAction('Bu konuşma Gmail çöp kutusuna taşınsın mı?',{approveLabel:'Çöpe taşı'}))return;
     if(!active())return;
@@ -370,5 +365,5 @@ export async function openGmail(state){
    }finally{button.disabled=false;}
   });
  },{signal:controller.signal});
- await run(loadStatus);
+ await run(loadMailboxes);
 }

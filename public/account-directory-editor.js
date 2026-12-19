@@ -47,7 +47,7 @@ export function openAccountDirectoryEditor(user,companies,{current,onSaved,onDon
  return panel;
 }
 
-async function bindAccountMail(section,userId,valid,drafts){
+export async function bindAccountMail(section,userId,valid,drafts,onSaved){
  const endpoint='/gmail/assignments/'+Number(userId);
  section.innerHTML=html`<h3>Posta kutusu</h3><p class="form-help" role="status">Posta ayarları yükleniyor…</p>`;
  try{
@@ -74,8 +74,8 @@ async function bindAccountMail(section,userId,valid,drafts){
    fields.clientSecret.value='';
    fields.clientSecret.placeholder=data.hasSecret?t('Anahtar kayıtlı'):'';
    status.textContent=data.connected?t('Gmail bağlı.'):data.email
-    ?t('Kullanıcı E-posta ekranından Google yetkisi verebilir.')
-    :t('Adres kaydedildiğinde kullanıcı kendi posta kutusunu bağlayabilir.');
+    ?t('Google bağlantısını Ayarlar → Mail Hesapları bölümünden yönetebilirsiniz.')
+    :t('Google bağlantısı için önce posta adresini kaydedin.');
    if(data.clientId)form.querySelector('[data-account-mail-oauth]').open=true;
   };
   show(result);
@@ -83,7 +83,7 @@ async function bindAccountMail(section,userId,valid,drafts){
    if(!valid())return false;
    try{
     const updated=await api(endpoint,'PUT',values);
-    if(valid())show(updated);
+    if(valid()){show(updated);await onSaved?.(updated);}
     return true;
    }catch(error){
     if(valid())status.textContent=error.message;

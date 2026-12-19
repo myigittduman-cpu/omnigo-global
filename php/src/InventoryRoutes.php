@@ -7,7 +7,7 @@ final class InventoryRoutes
     public function __construct(private Database $db,private Security $security){}
     public function handle(string $path,string $method,array $user):void
     {
-        if(!preg_match('#^/api/inventory(?:/(commands|history|product|products|matching|start|visibility|image|purchase-price|price-preview|local-price|product-stock|categories|category-assignment|'.implode('|',InventoryContentRoutes::ROUTES).'))?$#D',$path,$match))return;
+        if(!preg_match('#^/api/inventory(?:/(commands|history|product|products|matching|start|visibility|image|purchase-price|purchase-price-import|price-preview|local-price|product-stock|categories|category-assignment|'.implode('|',InventoryContentRoutes::ROUTES).'))?$#D',$path,$match))return;
         $maintenance=dirname(__DIR__).'/storage/inventory-engine-maintenance.flag';
         if($method!=='GET'&&is_file($maintenance)&&filemtime($maintenance)>time()-300)Http::fail(503,'Stok altyapısı kısa süreli bakımda. Girdiğiniz bilgileri koruyup birazdan yeniden deneyin.');
         $company=$this->security->company($user,$_GET['company']??null);
@@ -50,6 +50,16 @@ final class InventoryRoutes
                 if($method==='POST')Http::json($workspace->save($company,Http::body()));
             }
             if(($match[1]??'')==='purchase-price'&&$method==='POST'){$policy->require($user,'inventory','editPurchasePrice');Http::json((new InventoryPurchasePrices($this->db))->save($company,Http::body(),$user));}
+            if(($match[1]??'')==='purchase-price-import'){
+                Security::admin($user);
+                $import=new InventoryPurchaseImport($this->db);
+                $id=$_GET['importId']??null;
+                if($method==='GET'&&isset($_GET['query']))Http::json($import->search($company,$id,$_GET['query'],$user));
+                if($method==='GET')Http::json($import->read($company,$id,$user));
+                if($method==='POST'&&$id===null)Http::json($import->preview($company,Http::body(1048576),$user),201);
+                if($method==='POST')Http::json($import->apply($company,$id,Http::body(),$user));
+                Http::fail(405,'Bu alış fiyatı aktarımı işlemi desteklenmiyor.');
+            }
             if(($match[1]??'')==='image'){
                 (new InventoryImageRoutes($this->db))->handle($company,$method,$user);
             }

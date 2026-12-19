@@ -136,8 +136,12 @@ final class MarketplaceListingTransfers
                 $failed=$errors[$target['sku']]??[];
                 if(!$failed)continue;
                 $same=$current[$target['key']]??null;
-                if(!$same||$same['sku']!==$target['sku']||$same['remoteId']!==$target['remoteId']||$same['connectionVersion']!==$target['connectionVersion'])
-                    throw new \DomainException('İlan veya pazaryeri bağlantısı değişti. Güncel ilanı kontrol edin.');
+                if(!$same||$same['sku']!==$target['sku']||$same['remoteId']!==$target['remoteId'])
+                    throw new \DomainException('Satışa açık ilan güncel katalogda aynı stok kodu ve ilan kimliğiyle doğrulanamadı.');
+                if(!isset($target['connectionVersion']))
+                    throw new \DomainException('İlk onayda bağlantı sürümü kaydedilmemiş. İşlemi güncel stok kartından yeniden başlatın.');
+                if($same['connectionVersion']!==$target['connectionVersion'])
+                    throw new \DomainException('Pazaryeri bağlantısı ilk onaydan sonra değişti. İşlemi güncel stok kartından yeniden başlatın.');
                 if(isset($failed['price'])&&($same['priceCents']??null)!==($target['priceCents']??null))
                     throw new \DomainException('Pazaryerindeki fiyat değişti. Güncel ilanı kontrol edin.');
                 if(isset($failed['stock'])&&$same['quantity']!==$target['quantity'])

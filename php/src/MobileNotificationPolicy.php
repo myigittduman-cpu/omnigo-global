@@ -16,7 +16,7 @@ final class MobileNotificationPolicy
         if($type!=='operation')return false;
         $detail=json_decode($event['payload']??'{}',true);
         if(is_array($detail)&&StoreSetupRun::isNotice($detail))return true;
-        return is_array($detail)&&(CustomerOrderNotifications::event($detail)!==null||is_array($detail['events']??null)&&(bool)array_intersect(['cancelled','cancellation_requested','return_updated','dispatched','document_uploaded','document_deleted','payment_updated','inventory_low','inventory_restocked','inventory_adjusted','purchase_price_updated',UpcomingPayoutNotice::EVENT,...IntegrationImportPresentation::EVENTS],$detail['events']));
+        return is_array($detail)&&(CustomerOrderNotifications::event($detail)!==null||is_array($detail['events']??null)&&(bool)array_intersect(['cancelled','cancellation_requested','return_updated','dispatched','document_uploaded','document_deleted','payment_updated','inventory_low','inventory_restocked','inventory_adjusted','purchase_price_updated',InventoryPurchaseImport::EVENT,UpcomingPayoutNotice::EVENT,...IntegrationImportPresentation::EVENTS],$detail['events']));
     }
 
     public static function allowsArrival(array $event): bool

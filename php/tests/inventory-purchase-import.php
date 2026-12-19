@@ -1,0 +1,71 @@
+<?php
+declare(strict_types=1);
+require dirname(__DIR__).'/bootstrap.php';
+
+use Omnigo\{Database,DeliveryCipher,InventoryCatalog,InventoryChangeEvents,InventoryPurchaseImport,InventoryPurchasePrices,InventorySchema,MobilePushMessage,NotificationFeed,NotificationSchema,OperationalNotifications};
+
+$db=new Database(['dsn'=>'sqlite::memory:']);
+$db->pdo->exec(file_get_contents(__DIR__.'/schema.sqlite.sql'));
+InventorySchema::install($db);
+NotificationSchema::migrate($db);
+\Omnigo\SupportSchema::migrate($db);
+\Omnigo\ShipmentSchema::install($db);
+\Omnigo\DeliverySchema::install($db);
+$db->run("INSERT INTO companies VALUES(1,'Bir'),(2,'İki')");
+$db->run("INSERT INTO users VALUES(1,'admin@example.test','Yönetici','hash','admin',NULL),(2,'other@example.test','Diğer','hash','admin',NULL),(3,'client@example.test','Müşteri','hash','client',1)");
+$admin=['id'=>1,'role'=>'admin'];
+$other=['id'=>2,'role'=>'admin'];
+$inventory=new InventoryCatalog($db);
+$a=$inventory->ingest(1,'Hepsiburada',['id'=>'first','sku'=>'A-1','barcode'=>'0000000000017','title'=>'Birinci ürün','quantity'=>3,'saleActive'=>true]);
+$b=$inventory->ingest(1,'Hepsiburada',['id'=>'second','sku'=>'B-1','barcode'=>'0000000000024','title'=>'İkinci ürün','quantity'=>2,'saleActive'=>true]);
+$c=$inventory->ingest(1,'Hepsiburada',['id'=>'third','sku'=>'C-1','barcode'=>'0000000000031','title'=>'Üçüncü ürün','quantity'=>0,'saleActive'=>false]);
+$inventory->ingest(2,'Hepsiburada',['id'=>'first','sku'=>'A-1','barcode'=>'0000000000017','title'=>'Birinci ürün','quantity'=>7,'saleActive'=>true]);
+$service=new InventoryPurchaseImport($db);
+$prices=new InventoryPurchasePrices($db);
+function check(bool $result,string $message):void{if(!$result)throw new RuntimeException($message);}
+function reject(callable $callback,string $message):void
+{
+    try{$callback();}catch(DomainException|OutOfBoundsException){return;}
+    throw new RuntimeException($message);
+}
+function approve(array $row,array $card):array
+{
+    return ['approval'=>['row'=>$row['id'],'productKey'=>$card['key'],'fingerprint'=>$card['fingerprint'],'priceVersion'=>$card['priceVersion']]];
+}
+$draft=$service->preview(1,['filename'=>'Alış.xlsx','rows'=>[
+    ['sku'=>'a-1','barcode'=>'0000000000017','title'=>'Birinci ürün','amountCents'=>123456],
+    ['sku'=>'C-1','barcode'=>'0000000000024','amountCents'=>55900],
+    ['title'=>'Üçüncü ürün','amountCents'=>78000],
+    ['sku'=>'B-1','amountCents'=>null],
+]],$admin);
+$id=$draft['id'];
+check($draft['counts']===['applied'=>0,'ready'=>1,'review'=>2,'invalid'=>1],'Only a single verified identity is ready.');
+check(!$prices->forKeys(1,[$a,$b,$c]),'Preview never changes prices.');
+reject(fn()=>$service->read(2,$id,$admin),'Other store cannot open the import.');
+reject(fn()=>$service->read(1,$id,['id'=>3,'role'=>'client']),'Customer cannot open an administrative import.');
+reject(fn()=>$service->apply(1,$id,['automatic'=>true],$other),'Another administrator cannot apply the upload.');
+$result=$service->apply(1,$id,['automatic'=>true],$admin);
+check($result['counts']['applied']===1&&$result['counts']['review']===2,'Conflicting and title-only rows stay pending.');
+check($prices->forKeys(1,[$a,$b,$c])[$a]['purchasePriceCents']===123456&&!$prices->forKeys(2,[$a]),'Automatic price uses the correct product and tenant.');
+$unchanged=$service->apply(1,$id,['automatic'=>true],$admin);
+check($unchanged['revision']===$result['revision'],'Retry does not write or notify again.');
+$choices=$service->search(1,$id,'B-1',$admin)['items'];
+check(count($choices)===1&&$choices[0]['key']===$b,'Manual search finds the canonical product despite conflicting identifiers.');
+$approved=$service->apply(1,$id,approve($result['rows'][1],$choices[0]),$admin);
+check($approved['counts']['applied']===2&&$approved['counts']['review']===1&&$prices->forKeys(1,[$b])[$b]['purchasePriceCents']===55900,'Approval writes only the selected stock card.');
+$stale=$service->preview(1,['rows'=>[['sku'=>'C-1','amountCents'=>3000]]],$admin);
+$prices->save(1,['productKey'=>$c,'version'=>0,'amountCents'=>4000,'requestId'=>'another-purchase-price'], $admin);
+$stale=$service->apply(1,$stale['id'],['automatic'=>true],$admin);
+check($stale['counts']['review']===1&&$prices->forKeys(1,[$c])[$c]['purchasePriceCents']===4000,'Current price is preserved after concurrent change.');
+$duplicate=$service->preview(1,['rows'=>[['sku'=>'A-1','amountCents'=>50],['barcode'=>'0000000000017','amountCents'=>60]]],$admin);
+check($duplicate['counts']['ready']===0&&$duplicate['counts']['review']===2,'Duplicate price rows require review.');
+$duplicate=$service->apply(1,$duplicate['id'],approve($duplicate['rows'][0],$duplicate['rows'][0]['suggestions'][0]),$admin);
+reject(fn()=>$service->apply(1,$duplicate['id'],approve($duplicate['rows'][1],$duplicate['rows'][1]['suggestions'][0]),$admin),'Second line cannot overwrite the same product.');
+$cipher=DeliveryCipher::withKey(str_repeat('i',32));
+(new InventoryChangeEvents($db))->publish(1,$cipher);
+$notification=$db->one("SELECT * FROM order_notifications WHERE json_extract(payload,'$.purchaseImportId')=? ORDER BY json_extract(payload,'$.revision') DESC LIMIT 1",[$id]);
+$detail=(new OperationalNotifications($db,$cipher))->detail(1,(int)$notification['id']);
+check($detail['purchaseImportId']===$id&&$detail['counts']['applied']===2,'Notification points to the exact report.');
+check(str_contains(MobilePushMessage::create([], $notification,'price')['url'],'view=inventory'),'Native notifications open the inventory result.');
+check((new NotificationFeed($db,$cipher))->listing(3,1,0)['counts']['all']===0,'Administrative import notices stay private.');
+echo "Purchase price import checks passed.\n";

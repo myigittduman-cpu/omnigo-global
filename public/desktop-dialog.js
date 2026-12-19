@@ -9,7 +9,7 @@ const widePageSelector=[
  '.order-detail-dialog','.shipment-notification-dialog','.shipment-document-dialog',
  '.delivery-additions-dialog','.payment-day-dialog','.received-payments-dialog','.profitability-rates-dialog',
  '.sales-map-dialog','.storefront-dialog','.transfer-status-dialog','.inbox-detail-panel','.event-notification-dialog',
- '.navigation-order-dialog','.system-health-detail','.new-product-publication-dialog'
+ '.navigation-order-dialog','.system-health-detail','.new-product-publication-dialog','.purchase-price-import-dialog'
 ].join(',');
 
 function labelBack(dialog){

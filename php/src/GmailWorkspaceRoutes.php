@@ -38,9 +38,9 @@ final class GmailWorkspaceRoutes
     {
         if(!str_starts_with($path,'/api/gmail/'))return;
         if(!empty($this->config['store_review'])||!empty($user['websiteOnly']))Http::fail(404,'E-posta bu hesapta kullanılmıyor.');
+        Security::admin($user);
         $connector=$this->connector();
         if(preg_match('~^/api/gmail/assignments/([1-9][0-9]*)$~D',$path,$match)){
-            Security::admin($user);
             $target=$this->db->one("SELECT * FROM users WHERE id=? AND role IN ('admin','client')",[(int)$match[1]]);
             if(!$target||!$this->security->active((int)$target['id'])||WebsiteAccountScope::matches($this->db,$target))
                 Http::fail(404,'Portal kullanıcısı bulunamadı.');
@@ -50,26 +50,42 @@ final class GmailWorkspaceRoutes
             if($method==='PUT')Http::json($connector->assign($company,$owner,Http::body(8192,true)));
             Http::fail(404,'E-posta ayarı bulunamadı.');
         }
-        $admin=$user['role']==='admin';
-        if(!$admin&&$user['role']!=='client')Http::fail(403,'E-posta erişiminiz bulunmuyor.');
         $actor=(int)$user['id'];
-        $selection=self::field($_GET,'mailbox',$admin?'shared':'personal');
-        if($selection==='shared'&&!$admin)Http::fail(403,'Ortak posta kutusu için Omnigo yönetici yetkisi gerekiyor.');
-        if(!in_array($selection,['shared','personal'],true))Http::fail(400,'Posta kutusu seçimi geçersiz.');
-        $company=$selection==='shared'?0:(int)$user['company_id'];
-        $owner=$selection==='shared'?0:$actor;
+        $store=self::field($_GET,'company');
+        if($store!==''&&!preg_match('/^[1-9][0-9]{0,9}$/D',$store))Http::fail(400,'Mağaza seçimi geçersiz.');
+        if($path==='/api/gmail/mailboxes'&&$method==='GET'){
+            $accounts=[['id'=>'shared','name'=>'Omnigo Global',...$connector->status(0,0)],
+                ['id'=>'personal','name'=>'Kişisel posta kutusu','ownerId'=>$actor,...$connector->status((int)$user['company_id'],$actor)]];
+            if($store!==''){
+                foreach($this->db->all("SELECT id,name FROM users WHERE company_id=? AND role='client' ORDER BY name,id",[(int)$store]) as $target){
+                    $owner=(int)$target['id'];
+                    if(GmailWorkspace::managedOwner($this->db,$this->security,(int)$store,$owner))
+                        $accounts[]=['id'=>'customer:'.$owner,'name'=>$target['name'],'ownerId'=>$owner,...$connector->status((int)$store,$owner)];
+                }
+            }
+            Http::json(['accounts'=>$accounts]);
+        }
+        $selection=self::field($_GET,'mailbox','shared');
+        $managed=false;
+        if(preg_match('/^customer:([1-9][0-9]{0,9})$/D',$selection,$match)){
+            $company=(int)$store;$owner=(int)$match[1];
+            if(!GmailWorkspace::managedOwner($this->db,$this->security,$company,$owner))Http::fail(404,'Bu mağazanın posta kutusu bulunamadı.');
+            $managed=true;
+        }elseif(in_array($selection,['shared','personal'],true)){
+            $company=$selection==='shared'?0:(int)$user['company_id'];
+            $owner=$selection==='shared'?0:$actor;
+        }else Http::fail(400,'Posta kutusu seçimi geçersiz.');
         if($path==='/api/gmail/status'&&$method==='GET'){
             $result=$connector->status($company,$owner);
-            if($admin)$result['personalAvailable']=$connector->status((int)$user['company_id'],$actor)['available'];
             Http::json($result);
         }
         if($path==='/api/gmail/authorize'&&$method==='POST'){
             $emptyTrash=($_GET['purpose']??null)==='empty-trash';
             $this->security->consumeAttempt(hash('sha256','gmail-authorization:'.$actor));
-            Http::json(['url'=>$connector->authorize($company,$owner,$user,$emptyTrash)]);
+            Http::json(['url'=>$connector->authorize($company,$owner,$user,$emptyTrash,$managed)]);
         }
         if($path==='/api/gmail/disconnect'&&$method==='POST'){
-            if($selection==='shared')Http::fail(403,'Ortak posta kutusunu Google hesap ayarlarından yönetebilirsiniz.');
+            if((Http::body(1024,true)['confirmed']??null)!==true)Http::fail(400,'Posta kutusundan çıkışı onaylayın.');
             $connector->disconnect($company,$owner);Http::json(['disconnected'=>true]);
         }
         $options=['/api/gmail/list'=>'GET','/api/gmail/thread'=>'GET','/api/gmail/send'=>'POST','/api/gmail/update'=>'POST',

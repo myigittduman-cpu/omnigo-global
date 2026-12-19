@@ -19,10 +19,11 @@ final class InventoryMarketplaceAvailability
   $candidates=[];
   if($codes){
    $in=implode(',',array_fill(0,count($codes),'?'));
-   foreach($this->db->all("SELECT DISTINCT l.sku,l.provider FROM inventory_listings l WHERE l.company_id=? AND ".InventoryLiveSkuIdentity::confirmedSql()." AND UPPER(TRIM(l.sku)) IN ($in)",[$company,...$codes]) as $row)
+   [$presence,$seen]=InventoryMarketplaceFilter::presentWhere(InventoryMarketplaceFilter::cutoffs($this->db,$company,array_keys($catalogs)),'l');
+   foreach($this->db->all("SELECT DISTINCT l.sku,l.provider FROM inventory_listings l WHERE l.company_id=? AND ".InventoryLiveSkuIdentity::confirmedSql()." AND UPPER(TRIM(l.sku)) IN ($in) $presence",[$company,...$codes,...$seen]) as $row)
     $candidates[InventoryLiveSkuIdentity::normalize($row['sku'])][$row['provider']]=true;
   }
-  $result=[];foreach($products as $p){$key=$p['product_key'];$groups=[];foreach($snapshots[$key]??[] as $source)$groups[$source['provider']][]=$source;
+  $result=[];foreach($products as $p){$key=$p['product_key'];$groups=[];foreach($snapshots[$key]??[] as $source)if(($source['catalogPresent']??true)!==false)$groups[$source['provider']][]=$source;
    $providers=array_values(array_unique([...array_keys($catalogs),...array_keys($groups),...array_column($sales[$key]??[],'provider')]));
    foreach($providers as $provider){$candidate=!empty($candidates[InventoryLiveSkuIdentity::normalize($p['sku'])][$provider]);
     $result[$key][]=self::state($provider,$groups[$provider]??[],$catalogs[$provider]??[],$candidate,$verifiedCoverage!==null);
