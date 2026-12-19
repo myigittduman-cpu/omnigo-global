@@ -76,19 +76,30 @@ final class MarketplaceListingTransfers
             catch(\JsonException){continue;}
             $line=$result['lines'][(int)$row['line_index']];
             $change=$result['changes'][$line['provider']]??null;
+            $retryMode=$result['done']?self::retryMode($line,isset($plan['sale'])):null;
             $display=['provider'=>$line['provider'],'state'=>$line['state'],'closed'=>$line['closed']??false,
                 'quantity'=>$result['changes']?($change['quantity']??null):($row['quantity']===null?null:(int)$row['quantity']),
                 'priceCents'=>$result['changes']?($change['priceCents']??null):($row['price']===null?null:(int)$row['price']),
-                'message'=>$line['message']??'','retryable'=>$result['done']&&in_array($line['state'],['failed','rejected'],true)
-                    &&(isset($plan['sale'])||(bool)array_filter($line['details']??[],static fn(array $detail):bool=>
-                        in_array($detail['state']??null,['failed','rejected'],true)
-                        ||($detail['state']??null)==='uncertain'&&($detail['kind']??null)==='stock')),
+                'message'=>$line['message']??'','retryable'=>$retryMode!==null,'retryMode'=>$retryMode,
                 'details'=>array_map(static fn(array $detail):array=>
                     array_intersect_key($detail,array_flip(['kind','sku','state','message'])),$line['details']??[])];
             $items[]=['requestId'=>$result['requestId'],'created'=>(int)($row['created']/1000),
-                'title'=>$row['title'],'sku'=>$row['sku'],'done'=>$result['done'],'lines'=>[$display]];
+                'productKey'=>$row['product_key'],'title'=>$row['title'],'sku'=>$row['sku'],'done'=>$result['done'],'lines'=>[$display]];
         }
         return compact('pending','page','pages','items');
+    }
+
+    private static function retryMode(array $line,bool $sale):?string
+    {
+        $state=$line['state']??'';
+        if(!in_array($state,['failed','rejected','uncertain'],true))return null;
+        if($sale)return $state==='uncertain'?null:'resend';
+        $failed=false;
+        foreach($line['details']??[] as $detail){
+            if(($detail['state']??null)==='uncertain'&&($detail['kind']??null)==='stock')return 'verify';
+            if(in_array($detail['state']??null,['failed','rejected'],true)&&in_array($detail['kind']??null,['stock','price'],true))$failed=true;
+        }
+        return $failed&&$state!=='uncertain'?'resend':null;
     }
 
     public function retry(int $company,array $input,array $user):array
@@ -106,7 +117,7 @@ final class MarketplaceListingTransfers
         if($readback===['id'=>$id,'actor'=>(int)$user['id'],'provider'=>$provider])return [...$this->result($row),'readback'=>true];
         if(!(bool)$row['done'])throw new \DomainException('Aktarım hâlâ işlemde. Güncel durumu kontrol edin.');
         $line=array_column($prior['lines'],null,'provider')[$provider]??[];
-        if(!in_array($line['state']??null,['failed','rejected'],true))throw new \DomainException('Yalnız başarısız gönderimler tekrar denenebilir.');
+        if(self::retryMode($line,isset($prior['sale']))===null)throw new \DomainException('Bu kayıt yeniden gönderime veya sonuç doğrulamasına uygun değil.');
         $card=InventoryStockCard::primaryKey($this->db,$company,$row['card_key']);
         if(isset($prior['sale'])){
             $sale=$prior['sale'];
@@ -122,7 +133,7 @@ final class MarketplaceListingTransfers
             if(($prior['readbackRetry']??[])===['id'=>$id,'actor'=>(int)$user['id'],'provider'=>$provider])
                 return [...$this->result($row),'readback'=>true];
             $line=array_column($prior['lines'],null,'provider')[$provider]??[];
-            if(!(bool)$row['done']||!in_array($line['state']??null,['failed','rejected'],true))
+            if(!(bool)$row['done']||self::retryMode($line,false)===null)
                 throw new \DomainException('Aktarımın durumu değişti. Güncel sonucu kontrol edin.');
             $existing=$this->db->one('SELECT * FROM marketplace_listing_transfers WHERE company_id=? AND request_id=?',[$company,$id]);
             if($existing){

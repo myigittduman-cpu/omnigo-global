@@ -17,7 +17,7 @@ export function workspaceOperationShortcuts(state){
 export function operationShortcutPanels(menus){
  return Object.entries(menus).map(([id,menu])=>{
   const items=menu.links.map(link=>html`<a class="workspace-shortcut-link" href="${esc(link.url)}" target="_blank" rel="noopener noreferrer" ${link.mailbox?html`data-shortcut-mailbox="${esc(link.label)}"`:''}><span class="workspace-shortcut-brand" aria-hidden="true">${link.brand?marketplaceLogo(link.label,''):icon('inbox')}</span><span class="workspace-shortcut-label">${esc(link.label)}</span><span class="workspace-shortcut-arrow" aria-hidden="true">${icon('arrow')}</span></a>`).join('');
-  return html`<div id="workspace-shortcuts-${id}" class="document-download-options workspace-shortcut-options" role="group" aria-label="${t(menu.label)}" popover="auto" hidden>${items||html`<p>Bağlı pazaryeri bulunamadı.</p>`}</div>`;
+  return html`<div id="workspace-shortcuts-${id}" class="document-download-options workspace-shortcut-options" role="group" aria-label="${t(menu.label)}" popover="manual" hidden>${items||html`<p>Bağlı pazaryeri bulunamadı.</p>`}</div>`;
  }).join('');
 }
 

@@ -4,12 +4,26 @@ import {readFileSync} from 'node:fs';
 import {transferStartFeedback} from '../public/customer-transfer-plan.js';
 import {saveFeedbackFor} from '../public/save-feedback-policy.js';
 import {sourceAnsweredLabel} from '../public/inbox-reply-delivery.js';
+import {transferTable} from '../public/transfer-status.js';
 
 import {pageSnapshot} from '../public/workspace-page-cache.js';
 
 const source=name=>readFileSync(new URL(`../public/${name}.js`,import.meta.url),'utf8').replace(/^import .*;\r?\n/gm,'').replaceAll('export ','');
 const fixture=(name,bindings,fn)=>Function(...Object.keys(bindings),source(name)+`;return ${fn};`)(...Object.values(bindings));
 const t=value=>value;
+
+test('Belirsiz stok sonucu yeniden gönderim yerine doğrulama sunar, kapalı bağlantı yönlendirir',()=>{
+ const data={items:[
+  {requestId:'result-one',productKey:'a'.repeat(64),created:1700000000000,sku:'A',
+   lines:[{provider:'Pazarama',state:'failed',retryable:true,retryMode:'verify'}]},
+  {requestId:'result-two',productKey:'a'.repeat(64),created:1700000000000,sku:'A',
+   lines:[{provider:'n11',state:'unconnected',retryable:false}]},
+ ]};
+ const html=transferTable(data);
+ assert.match(html,/Sonucu doğrula/);
+ assert.match(html,/Bağlantıyı kontrol et/);
+ assert.doesNotMatch(html,/Tekrar dene/);
+});
 
 test('Aktarım bildirimi sırayı, kısmi kabulü, tamamlanan çalışmayı ve hatayı ayırır',()=>{
  for(const [value,kind] of [

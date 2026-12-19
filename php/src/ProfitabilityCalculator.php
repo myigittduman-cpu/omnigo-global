@@ -90,6 +90,7 @@ final class ProfitabilityCalculator
         if(!$hasNet)$base['afterDeductionsCents']=null;
         return [...$base,'products'=>$products,'purchaseCents'=>$complete?$cost:null,
             'purchaseStatus'=>$complete?'known':'pending',
+            'currentPurchaseCost'=>$complete&&in_array(true,array_column($products,'currentPurchaseCost'),true),
             'status'=>$hasNet?($fresh?'reconciled':'statement_stale'):'financials_pending'];
     }
 
@@ -97,6 +98,7 @@ final class ProfitabilityCalculator
     {
         $amount=$line['unit_purchase_cents'];
         return ['sku'=>$line['sku'],'title'=>$line['title'],'quantity'=>$quantity,'unitPurchaseCents'=>$amount===null?null:(int)$amount,
+            'currentPurchaseCost'=>$line['current_purchase_cost']??false,
             'orderPricing'=>ProfitabilityOrderPricing::UNKNOWN,'storePriceBasis'=>null];
     }
 

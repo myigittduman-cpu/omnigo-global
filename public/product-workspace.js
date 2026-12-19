@@ -146,7 +146,8 @@ export function openProductWorkspace(item,{company,current,onClose=()=>{},initia
     panel.innerHTML='<div class="stock-cards-sections">'+update+'<button type="button" class="btn" data-transfer-refresh>Yenile</button></div>'+transferContents;
     const edit=panel.querySelector('[data-transfer-update]');if(edit)edit.onclick=()=>select('prices',true);
     transfers=mountTransferStatus(buttons.find(button=>button.dataset.productTab==='transfers'),{
-     company,card:data.item.key,current:alive,content:panel,visible:()=>active==='transfers'&&(!stockCard||dialog.dataset.stockPage==='detail')
+     company,card:data.item.key,current:alive,content:panel,onReview:()=>select('prices',true),
+     visible:()=>active==='transfers'&&(!stockCard||dialog.dataset.stockPage==='detail')
     });
    }
    if(stockCard&&first==='information')stockMenu();

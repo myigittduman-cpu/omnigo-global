@@ -36,11 +36,13 @@ function shortReason(line){
  return cleanReason(specific||line.message);
 }
 const lineKey=(item,line)=>item.requestId+'|'+line.provider;
+const issue=line=>line.state!=='succeeded'&&!waiting.has(line.state);
+const recoveryLabel=line=>line.state==='unconnected'?'Bağlantıyı kontrol et':'Güncel stok kartını aç';
 function protectTransfer(node){
  node.setAttribute('data-transfer-protected','');
  for(const event of ['copy','dragstart','selectstart'])node.addEventListener(event,action=>action.preventDefault());
 }
-function showReason(item,line,trigger){
+function showReason(item,line,trigger,review){
  const modal=document.createElement('dialog');
  modal.className='transfer-reason-dialog';
  modal.setAttribute('aria-label','Aktarım açıklaması');
@@ -56,10 +58,16 @@ function showReason(item,line,trigger){
    const title=detail.kind==='stock'?'Stok':detail.kind==='sale'?'Satış durumu':'Satış fiyatı';
    return '<li><strong>'+title+'</strong>'+(detail.sku?' · '+esc(detail.sku):'')+
     '<small>'+esc([labels[detail.state],detail.message].filter(Boolean).join(' · '))+'</small></li>';
-  }).join('')+'</ul>':'')+'</div>';
+  }).join('')+'</ul>':'')+
+  (review?'<p class="form-help">'+(line.retryMode==='verify'?'Önce mevcut talebin sonucunu doğrulayın.':
+   line.state==='unconnected'?'Bağlantı ve yetki düzeldikten sonra güncel kaydı kontrol edin.':
+   'İlanın durumunu ve güncel stok veya fiyatı stok kartından kontrol edin.')+'</p>'+
+   '<button type="button" class="btn secondary" data-transfer-review-open>'+recoveryLabel(line)+'</button>':'')+'</div>';
  document.body.append(modal);
  const close=modal.querySelector('[data-reason-close]');
  close.onclick=()=>modal.close();
+ const reviewButton=modal.querySelector('[data-transfer-review-open]');
+ if(reviewButton)reviewButton.onclick=()=>{modal.close();void review();};
  modal.addEventListener('close',()=>{modal.remove();if(trigger.isConnected)trigger.focus({preventScroll:true});},{once:true});
  modal.showModal();close.focus();
 }
@@ -76,7 +84,9 @@ export function transferTable(data,{card=false}={}){
    return '<tr>'+(index===0?heading+'<td class="transfer-date" rowspan="'+item.lines.length+'">'+when+'</td>':'')+
     '<td class="transfer-market"><span class="transfer-provider">'+platform(line.provider)+'<span>'+esc(line.provider)+'</span></span></td>'+
     '<td class="transfer-number" data-label="Güncellenen adet">'+(line.quantity??'—')+'</td><td class="transfer-result">'+transferState(line,key)+
-    '</td><td class="transfer-actions">'+(line.retryable?'<button type="button" class="btn" data-transfer-retry="'+esc(key)+'">Tekrar dene</button>':'—')+
+    '</td><td class="transfer-actions">'+(line.retryable?'<button type="button" class="btn" data-transfer-retry="'+esc(key)+'">'+
+     (line.retryMode==='verify'?'Sonucu doğrula':'Tekrar dene')+'</button>':issue(line)&&item.productKey?
+     '<button type="button" class="btn" data-transfer-review="'+esc(key)+'">'+recoveryLabel(line)+'</button>':'—')+
     '</td></tr>';
   }).join('')+'</tbody>';
  }).join('');
@@ -91,13 +101,30 @@ function styles(){
  if(document.querySelector('link[href="/transfer-status.css"]'))return;
  const link=document.createElement('link');link.rel='stylesheet';link.href='/transfer-status.css';document.head.append(link);
 }
-export function mountTransferStatus(button,{company,card,current,visible,content}){
+export function mountTransferStatus(button,{company,card,current,visible,content,onReview}){
  styles();
  button.classList.add('transfer-trigger');
  const badge=button.querySelector('[data-transfer-count]');
  protectTransfer(content);
  let opened=false,timer,request,page=0,pending=0,signature='',disposed=false,items=[],retrying=false;
  const retryRequests=new Map();
+ async function reviewTransfer(item,line){
+  const note=content.querySelector('[data-transfer-note]');
+  if(!current()||disposed)return;
+  try{
+   if(line.state==='unconnected'){
+    content.closest('.transfer-status-dialog')?.close();
+    window.dispatchEvent(new CustomEvent('omnigo-order-open',{detail:{type:'operation',companyId:Number(company),view:'connections'}}));
+    return;
+   }
+   if(onReview){onReview();return;}
+   if(!item.productKey)return;
+   const {openProductWorkspace}=await import('./product-workspace.js');
+   if(!current()||disposed)return;
+   content.closest('.transfer-status-dialog')?.close();
+   openProductWorkspace({key:item.productKey,sku:item.sku,title:item.title},{company,current,initialTab:'prices',stockCard:true,provider:line.provider});
+  }catch(error){if(current()&&!disposed)note.textContent=error.message;}
+ }
  function paintCount(count){
   pending=count;
   badge.hidden=count===0;
@@ -142,18 +169,22 @@ export function mountTransferStatus(button,{company,card,current,visible,content
   if(event.target.closest('[data-transfer-refresh]'))void refresh();
   const reason=event.target.closest('[data-transfer-reason]');
   const retry=event.target.closest('[data-transfer-retry]');
-  const key=reason?.dataset.transferReason??retry?.dataset.transferRetry;
+  const review=event.target.closest('[data-transfer-review]');
+  const key=reason?.dataset.transferReason??retry?.dataset.transferRetry??review?.dataset.transferReview;
   if(!key)return;
   const item=items.find(entry=>entry.lines.some(line=>lineKey(entry,line)===key));
   const line=item?.lines.find(entry=>lineKey(item,entry)===key);
   if(!line)return;
-  if(reason){showReason(item,line,reason);return;}
+  if(reason){showReason(item,line,reason,item.productKey?()=>reviewTransfer(item,line):null);return;}
+  if(review){await reviewTransfer(item,line);return;}
   if(retrying||!line.retryable)return;
   retrying=true;
   const note=content.querySelector('[data-transfer-note]');
   try{
-   const approved=await confirmAction((item.sku||item.title)+' ürününün '+line.provider+' üzerindeki başarısız işlemleri tekrar sıraya alınsın mı?',
-    {approveLabel:'Tekrar dene'});
+   const verify=line.retryMode==='verify';
+   const action=verify?' stok talebinin sonucu tekrar kontrol edilsin mi?':' üzerindeki başarısız işlemleri tekrar sıraya alınsın mı?';
+   const approved=await confirmAction((item.sku||item.title)+' ürününün '+line.provider+action,
+    {approveLabel:verify?'Sonucu doğrula':'Tekrar dene'});
    if(!approved||!current()||disposed)return;
    retry.disabled=true;
    const query=new URLSearchParams({company,...(card?{card}:{})});

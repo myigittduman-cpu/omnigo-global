@@ -26,6 +26,13 @@ export function bindDocumentDownloadMenu(root){
   panel.hidden=true;trigger.setAttribute('aria-expanded','false');
   if(restoreFocus&&trigger.isConnected)trigger.focus({preventScroll:true});
  };
+ const activeShortcut=()=>active?.trigger.hasAttribute('data-workspace-shortcut-toggle');
+ root.addEventListener('pointerdown',event=>{
+  if(activeShortcut()&&!active.trigger.contains(event.target)&&!active.panel.contains(event.target))close();
+ },true);
+ root.addEventListener('visibilitychange',()=>{
+  if(root.hidden&&activeShortcut())close();
+ });
  root.addEventListener('click',event=>{
   const trigger=event.target.closest('[data-download-menu-toggle],[data-workspace-shortcut-toggle]');
   if(active?.panel.contains(event.target)){

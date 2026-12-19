@@ -92,5 +92,16 @@ $store->save(1,$legacyBody,$actor);
 check($cost(1,'OLD')===0&&$store->save(1,[...$legacyBody,'applyToPastOrders'=>false],$actor)['replayed'],'Eski istemcinin varsayılanı ve isteğin tekrarı yanlış.');
 foreach([null,0,'true',1,[]] as $value)check(rejected(fn()=>$store->save(1,[...$body,'applyToPastOrders'=>$value],$actor)),'Kapsam kesin boolean olmalı.');
 check(rejected(fn()=>$store->save(1,[...$first,'amountCents'=>null,'version'=>6,'requestId'=>'purchase-history-empty'],$actor)),'Boş tutar geçmiş maliyeti silmemeli.');
+$latePriceSku='FIRST-COST-LATER';
+$unpriced=$catalog->ingest(1,'Hepsiburada',[...$source,'id'=>'LATE-COST-LIST','sku'=>$latePriceSku]);
+$unpricedLine=[...$line,'sku'=>$latePriceSku,'sellerStockCode'=>$latePriceSku,'sourceProduct'=>['listingId'=>'LATE-COST-LIST']];
+$observe(1,$sample('MISSING-COST',$stamp-120,[$unpricedLine,$second,$ambiguous]));
+$store->save(1,[...$first,'productKey'=>$unpriced,'amountCents'=>9900,'requestId'=>'purchase-history-newly-imported'],$actor);
+$oldOrder=$db->one("SELECT * FROM profitability_orders WHERE company_id=1 AND external_id='MISSING-COST'");
+$withCurrent=array_column($history->lines(1,$oldOrder,true,includeStockCardCost:true),null,'line_key');
+check($withCurrent[hash('sha256','1')]['unit_purchase_cents']===9900
+    &&$withCurrent[hash('sha256','1')]['current_purchase_cost']===true,'Boş maliyet doğrulanmış stok kartını okumalı.');
+check($withCurrent[hash('sha256','2')]['unit_purchase_cents']===440&&!isset($withCurrent[hash('sha256','2')]['current_purchase_cost'])
+    &&$withCurrent[hash('sha256','3')]['unit_purchase_cents']===null,'Maliyeti bilinen ve eşleşmesi belirsiz satırlar korunmalı.');
 check($db->one('SELECT COUNT(*) AS n FROM inventory_ledger')['n']===0,'Stok hareketleri değişti.');
 echo "Geçmiş ve ileri tarihli maliyet, KDV, kayıt saniyesi, geç aktarım, aynı tutar, sıfır, sürüm, tenant ve kaynak eşleme doğrulandı.\n";

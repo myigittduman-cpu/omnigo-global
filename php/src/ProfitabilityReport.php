@@ -41,7 +41,7 @@ final class ProfitabilityReport
             $rows=[];
             foreach($orders as $order){
                 $provider=$order['provider'];$id=$order['external_id'];
-                $lines=$history->lines($company,$order,$useRules);
+                $lines=$history->lines($company,$order,$useRules,includeStockCardCost:true);
                 $rows[]=ProfitabilityCalculator::row($order,$sources[$provider][$id]??null,$lines,$rates,$observed[$provider][$id]??null);
             }
             return [...$meta,...compact('page','total','rows')];

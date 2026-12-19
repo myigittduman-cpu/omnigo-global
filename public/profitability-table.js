@@ -55,7 +55,7 @@ export function profitabilityRows(rows=[]){
       ${amountCell(sale.cents??order.salesCents,sale.fromOrder?'Sipariş kaydındaki ürün tutarı':'')}
       <td class="profit-value" data-commission-rate>${Number.isSafeInteger(summary?.rateBasisPoints)?esc(new Intl.NumberFormat(currentLocale(),{style:"percent",maximumFractionDigits:2}).format(summary.rateBasisPoints/10000)):"—"}</td>
       <td class="profit-value profitability-deductions">${deductions(order)}</td>
-      ${amountCell(order.purchaseCents)}
+      ${amountCell(order.purchaseCents,order.currentPurchaseCost?'Güncel stok kartı maliyeti':'')}
       <td class="profit-value profitability-margin${marginTone}" title="${esc(t("(Hakediş − alış maliyeti) / sipariş satış tutarı"))}">
         ${margin===null?'—':html`<strong>${esc(margin)}</strong>${reported||order.status==='statement_stale'?html`<small>Geçici</small>`:''}`}
       </td>
@@ -144,8 +144,8 @@ function breakdownGroups(order,summary,inline=false){
     field(t('Ekstredeki kargo kesintisi'),order.statementShippingCents),
   ]);
   const costs=section('Alış maliyeti',[
-    ...products.filter(product=>!inline||perProduct||product.unitPurchaseCents!==order.purchaseCents).map(product=>field(product.sku||product.title||t('Ürün'),product.unitPurchaseCents,quantity(product)+' · '+t('Birim alış maliyeti'))),
-    inline?'':field(t('Toplam alış maliyeti'),order.purchaseCents),
+    ...products.filter(product=>!inline||perProduct||product.unitPurchaseCents!==order.purchaseCents).map(product=>field(product.sku||product.title||t('Ürün'),product.unitPurchaseCents,quantity(product)+' · '+t(product.currentPurchaseCost?'Güncel stok kartı maliyeti':'Birim alış maliyeti'))),
+    inline?'':field(t('Toplam alış maliyeti'),order.purchaseCents,order.currentPurchaseCost?t('Güncel stok kartı maliyeti'):''),
   ]);
   return {sales,lines,commission,fees,movements,costs};
 }
