@@ -17,8 +17,10 @@ final class ProfitabilityProductIdentity
         if($remote===''&&$catalog===''&&$gtin===''&&$model==='')return null;
         $catalogId=$this->db->mysql()?"JSON_UNQUOTE(JSON_EXTRACT(l.evidence,'$.invoiceCatalogId'))":"JSON_EXTRACT(l.evidence,'$.invoiceCatalogId')";
         $oldId=str_replace('invoiceCatalogId','sourceCatalogId',$catalogId);
+        $listedCard=InventoryStockCard::productKeySql($this->db,'l');
+        $linkedCard=InventoryStockCard::productKeySql($this->db,'k');
         $rows=$this->db->all("SELECT l.remote_id,l.sku,l.evidence,p.barcode,
-                    COALESCE(k.product_key,l.product_key) AS product_key
+                    COALESCE($linkedCard,$listedCard) AS product_key
             FROM inventory_listings l
             JOIN inventory_products p ON p.company_id=l.company_id AND p.product_key=l.product_key
             LEFT JOIN inventory_links k ON k.company_id=l.company_id AND k.provider=l.provider

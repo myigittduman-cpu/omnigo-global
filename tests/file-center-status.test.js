@@ -26,3 +26,11 @@ test('Dosya Merkezi katalogda var, kapalı, yok ve teyit bekleyen ilanları ayı
  ]);
  assert.match(cells[1],/aria-label="Satışa Kapalı"/);
 });
+
+test('Dosya Merkezi yalnızca alış fiyatı görme yetkisiyle stok kartı fiyatını gösterir',()=>{
+ const data={providers:[],items:[{key:'123',sku:'SKU',name:'Ürün',purchasePriceCents:123456}],page:0,pageSize:10,total:1};
+ const visible=fileCenterProducts({...data,showPurchasePrice:true});
+ assert.match(visible,/<th[^>]*>Alış fiyatı \(KDV dahil\)<\/th>/);
+ assert.match(visible,/<td class="file-center-purchase-price">[^<]*1[.,]234[.,]56/);
+ assert.doesNotMatch(fileCenterProducts(data),/file-center-purchase-price/);
+});

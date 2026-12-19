@@ -37,6 +37,7 @@
 .file-center-table td strong,.file-center-table td small {display:block;line-height:1.4}
 .file-center-table td small {margin-top:3px;color:var(--muted,#b6c4d4)}
 .file-center .corporate-table .file-market-cell {min-width:74px;text-align:center}
+.file-center .corporate-table .file-center-purchase-price {min-width:115px;text-align:right;font-variant-numeric:tabular-nums}
 .file-market-title {justify-content:center}
 .file-market-state {display:inline-flex;align-items:center;justify-content:center;gap:5px;vertical-align:middle;white-space:nowrap}
 .file-market-icon {display:grid;place-items:center;flex:none;inline-size:20px;block-size:20px;border-radius:50%;background:#48596d;color:#fff}

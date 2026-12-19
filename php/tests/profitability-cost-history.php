@@ -75,6 +75,12 @@ check(rejected(fn()=>$store->save(2,[...$retro,'productKey'=>$other],['id'=>3,'r
 $observe(1,$sample('LATE',$clock-180,[$line]));
 check($cost(1,'LATE')===840,'Sonradan aktarılan eski sipariş kapsam dışı kaldı.');
 check($db->all("SELECT * FROM profitability_lines WHERE external_id='OLD' ORDER BY company_id,external_id,line_key")===$snapshot,'Geçmiş sipariş satırlarının aslı değişti.');
+$alias=$catalog->ingest(1,'Hepsiburada',[...$source,'id'=>'LIST-ALIAS','sku'=>'SKU-ALIAS']);
+$db->run('INSERT INTO company_profiles(company_id,payload) VALUES(1,?)',
+    [json_encode(['inventoryStockCodeIdentity'=>['members'=>[$alias=>$key]]],JSON_THROW_ON_ERROR)]);
+$aliasLine=[...$line,'sku'=>'SKU-ALIAS','sellerStockCode'=>'SKU-ALIAS','sourceProduct'=>['listingId'=>'LIST-ALIAS']];
+$observe(1,$sample('ALIAS',$stamp,[$aliasLine]));
+check($cost(1,'ALIAS')===840,'Bağlı ilanın maliyeti ana stok kartından okunmalı.');
 $next=[...$first,'version'=>3,'amountCents'=>0,'requestId'=>'purchase-history-zero','applyToPastOrders'=>false];
 $store->save(1,$next,$actor);
 $zeroAt=(int)$db->one('SELECT starts_at FROM profitability_cost_rules WHERE company_id=1 AND product_key=? AND version=4',[$key])['starts_at'];

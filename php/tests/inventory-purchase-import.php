@@ -2,7 +2,7 @@
 declare(strict_types=1);
 require dirname(__DIR__).'/bootstrap.php';
 
-use Omnigo\{Database,DeliveryCipher,InventoryCatalog,InventoryChangeEvents,InventoryPurchaseImport,InventoryPurchasePrices,InventorySchema,MobilePushMessage,NotificationFeed,NotificationSchema,OperationalNotifications};
+use Omnigo\{CustomerInitialPolicy,CustomerNotificationPolicy,Database,DeliveryCipher,FileCenterProducts,InventoryCatalog,InventoryChangeEvents,InventoryPurchaseImport,InventoryPurchasePrices,InventorySchema,MobilePushMessage,NotificationFeed,NotificationSchema,OperationalNotifications};
 
 $db=new Database(['dsn'=>'sqlite::memory:']);
 $db->pdo->exec(file_get_contents(__DIR__.'/schema.sqlite.sql'));
@@ -13,6 +13,10 @@ NotificationSchema::migrate($db);
 \Omnigo\DeliverySchema::install($db);
 $db->run("INSERT INTO companies VALUES(1,'Bir'),(2,'İki')");
 $db->run("INSERT INTO users VALUES(1,'admin@example.test','Yönetici','hash','admin',NULL),(2,'other@example.test','Diğer','hash','admin',NULL),(3,'client@example.test','Müşteri','hash','client',1)");
+$profile=CustomerInitialPolicy::template($db);
+$profile['pages']['inventory']='shown';
+$db->run('INSERT INTO company_profiles(company_id,payload) VALUES(1,?)',
+    [json_encode(['workspacePolicy'=>$profile],JSON_THROW_ON_ERROR)]);
 $admin=['id'=>1,'role'=>'admin'];
 $other=['id'=>2,'role'=>'admin'];
 $inventory=new InventoryCatalog($db);
@@ -78,6 +82,26 @@ $cipher=DeliveryCipher::withKey(str_repeat('i',32));
 $notification=$db->one("SELECT * FROM order_notifications WHERE json_extract(payload,'$.purchaseImportId')=? ORDER BY json_extract(payload,'$.revision') DESC LIMIT 1",[$id]);
 $detail=(new OperationalNotifications($db,$cipher))->detail(1,(int)$notification['id']);
 check($detail['purchaseImportId']===$id&&$detail['counts']['applied']===2,'Notification points to the exact report.');
+check((new CustomerNotificationPolicy($db,$admin,1))->permits($notification),'The purchase import notification can be opened.');
+check(!(new CustomerNotificationPolicy($db,$admin,2))->permits($notification),'A different shop cannot open the notification.');
+check(in_array((int)$notification['id'],array_column((new NotificationFeed($db,$cipher))->listing(1,1,0,'all','stocks')['items'],'id'),true),
+    'The readable purchase import notification appears in the stock feed.');
+check($service->read(1,$id,$admin)['rows'][0]['currentPurchasePriceCents']===50,'The report shows the live stock card price.');
+$fileProducts=new FileCenterProducts($db);
+$file=$fileProducts->listing(1,0,'A-1',showPurchasePrice:true);
+check($file['showPurchasePrice']&&$file['items'][0]['purchasePriceCents']===50,'File Center uses the same gross purchase price.');
+check(!array_key_exists('purchasePriceCents',$fileProducts->listing(1,0,'A-1')['items'][0]),'File Center omits prices without a purchase price grant.');
+$db->pdo->beginTransaction();
+try{
+    $policy=$profile;
+    $policy['notifications']['stockPurchasePrice']=false;
+    $policy['notifications']['transfer']=true;
+    $db->run('INSERT INTO company_profiles(company_id,payload) VALUES(1,?) ON CONFLICT(company_id) DO UPDATE SET payload=excluded.payload',
+        [json_encode(['workspacePolicy'=>$policy],JSON_THROW_ON_ERROR)]);
+    check(!(new CustomerNotificationPolicy($db,$admin,1))->permits($notification),'Turning off price notices closes the detail.');
+    check(!in_array((int)$notification['id'],array_column((new NotificationFeed($db,$cipher))->listing(1,1,0)['items'],'id'),true),
+        'Purchase notices cannot fall through to the transfer feed.');
+}finally{$db->pdo->rollBack();}
 check(str_contains(MobilePushMessage::create([], $notification,'price')['url'],'view=inventory'),'Native notifications open the inventory result.');
 check((new NotificationFeed($db,$cipher))->listing(3,1,0)['counts']['all']===0,'Administrative import notices stay private.');
 $large=[];
@@ -106,4 +130,9 @@ $db->run('UPDATE inventory_listings SET evidence=? WHERE company_id=? AND produc
 $collision=$service->preview(1,['rows'=>[['sku'=>'A-1','barcode'=>'0000000000017','amountCents'=>666]]],$admin);
 check($collision['rows'][0]['state']==='review'&&count($collision['rows'][0]['suggestions'])===2,
     'A current catalogue barcode on a different card blocks automatic price changes.');
+$latest=$prices->forKeys(1,[$a])[$a];
+$prices->save(1,['productKey'=>$a,'version'=>$latest['purchasePriceVersion'],'amountCents'=>222222,'requestId'=>'newer-canonical-price'],$admin);
+$reported=$service->read(1,$id,$admin)['rows'][0];
+check($reported['amountCents']===123456&&$reported['currentPurchasePriceCents']===222222,
+    'An old import preserves its workbook amount and reads the latest stock card price.');
 echo "Purchase price import checks passed.\n";

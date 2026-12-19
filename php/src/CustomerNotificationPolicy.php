@@ -10,8 +10,13 @@ final class CustomerNotificationPolicy
         'orderCancellationRequests'=>true,'orderCancelled'=>true,'imports'=>true,
     ];
     private const EVENTS=[
-        'stock'=>['stockDepleted'=>'inventory_low','stockRestocked'=>'inventory_restocked','stockAdjusted'=>'inventory_adjusted','stockPurchasePrice'=>'purchase_price_updated'],
-        'cancellation'=>['orderCancellationRequests'=>'cancellation_requested','orderCancelled'=>'cancelled'],
+        'stock'=>[
+            'stockDepleted'=>['inventory_low'],
+            'stockRestocked'=>['inventory_restocked'],
+            'stockAdjusted'=>['inventory_adjusted'],
+            'stockPurchasePrice'=>['purchase_price_updated',InventoryPurchaseImport::EVENT],
+        ],
+        'cancellation'=>['orderCancellationRequests'=>['cancellation_requested'],'orderCancelled'=>['cancelled']],
     ];
     public const DEFAULTS=['stock'=>true,'newOrder'=>true,'cancellation'=>true,'returns'=>true,'documents'=>true,'payments'=>true,'transfer'=>true,'shipment'=>true,'support'=>true,'connections'=>false,'users'=>true,...CustomerOrderNotifications::DEFAULTS,...self::DETAIL_DEFAULTS];
     private array $access;
@@ -61,10 +66,12 @@ final class CustomerNotificationPolicy
     private function detailCondition(string $group,string $payload,string $id,array $floors):string
     {
         $conditions=[];
-        foreach($this->enabledEvents($group) as $key=>$event){
-            $name=str_replace('_','!_',$event);
+        foreach($this->enabledEvents($group) as $key=>$events){
             $floor=max((int)($floors[$key]['order']??-1),(int)($floors[$group]['order']??-1));
-            $conditions[]="($id>$floor AND $payload LIKE '%\"$name\"%' ESCAPE '!')";
+            foreach($events as $event){
+                $name=str_replace('_','!_',$event);
+                $conditions[]="($id>$floor AND $payload LIKE '%\"$name\"%' ESCAPE '!')";
+            }
         }
         return $conditions?'('.implode(' OR ',$conditions).')':'1=0';
     }
@@ -74,8 +81,8 @@ final class CustomerNotificationPolicy
         $floors=$id===null?[]:NotificationResumePolicy::forUser($this->db,$this->company,(int)$this->user['id']);
         if($id!==null&&$id<=(int)($floors[$group][$source]??-1))return false;
         if(!isset(self::EVENTS[$group]))return true;
-        foreach($this->enabledEvents($group) as $key=>$event){
-            if(in_array($event,$events,true)&&($id===null||$id>(int)($floors[$key][$source]??-1)))return true;
+        foreach($this->enabledEvents($group) as $key=>$allowed){
+            if(array_intersect($allowed,$events)&&($id===null||$id>(int)($floors[$key][$source]??-1)))return true;
         }
         return false;
     }
@@ -96,7 +103,7 @@ final class CustomerNotificationPolicy
         $setupAudience=$admin?'admin':'client';
         $parts[]="($setup AND $payload LIKE '%\"audience\":\"$setupAudience\"%')";
         $cancel="($payload LIKE '%\"cancelled\"%' OR $payload LIKE '%\"cancellation_requested\"%')";
-        $special=['stock'=>"($payload LIKE '%\"inventory_low\"%' OR $payload LIKE '%\"inventory_restocked\"%' OR $payload LIKE '%\"inventory_adjusted\"%' OR $payload LIKE '%\"purchase_price_updated\"%')",'returns'=>"$payload LIKE '%\"return_updated\"%'",'documents'=>"(($payload LIKE '%\"document_uploaded\"%' OR $payload LIKE '%\"document_deleted\"%') AND $payload LIKE '%\"orders\"%')",'shipment'=>"($payload LIKE '%\"dispatched\"%' OR (($payload LIKE '%\"document_uploaded\"%' OR $payload LIKE '%\"document_deleted\"%') AND $payload NOT LIKE '%\"orders\"%'))",'payments'=>"$payload LIKE '%\"payment_updated\"%'"];
+        $special=['stock'=>NotificationCategory::predicate($type,'stocks',$payload),'returns'=>"$payload LIKE '%\"return_updated\"%'",'documents'=>"(($payload LIKE '%\"document_uploaded\"%' OR $payload LIKE '%\"document_deleted\"%') AND $payload LIKE '%\"orders\"%')",'shipment'=>"($payload LIKE '%\"dispatched\"%' OR (($payload LIKE '%\"document_uploaded\"%' OR $payload LIKE '%\"document_deleted\"%') AND $payload NOT LIKE '%\"orders\"%'))",'payments'=>"$payload LIKE '%\"payment_updated\"%'"];
         foreach(['newOrder'=>'order','shipment'=>'shipment','connections'=>'integration'] as $key=>$event)if($this->enabled($key))$parts[]="$type='$event'";
         $supportChange="($payload LIKE '%\"operation\":\"created\"%' OR $payload LIKE '%\"operation\":\"closed\"%')";
         if($admin&&$this->enabled('support'))$parts[]="($type='user' AND $supportChange)";

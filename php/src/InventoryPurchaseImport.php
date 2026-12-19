@@ -324,6 +324,17 @@ final class InventoryPurchaseImport
     private function response(array $record,array $actor):array
     {
         $report=json_decode($record['payload'],true,32,JSON_THROW_ON_ERROR);
+        $keys=[];
+        foreach($report['rows'] as $row){
+            $key=$row['appliedProduct']['key']??$row['candidate']['key']??null;
+            if($key!==null)$keys[$key]=true;
+        }
+        $prices=(new InventoryPurchasePrices($this->db))->forKeys((int)$record['company_id'],array_keys($keys));
+        foreach($report['rows'] as &$row){
+            $key=$row['appliedProduct']['key']??$row['candidate']['key']??null;
+            if($key!==null)$row['currentPurchasePriceCents']=$prices[$key]['purchasePriceCents']??null;
+        }
+        unset($row);
         return ['id'=>$record['import_id'],...$report,'counts'=>$this->counts($report['rows']),
             'canApply'=>(int)$record['actor_id']===(int)$actor['id']];
     }

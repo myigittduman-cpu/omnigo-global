@@ -18,7 +18,10 @@ function rowView(row,canApply){
  const matched=card?'<span class="purchase-import-match">'+esc(cardName(card))+'</span>':'';
  return `<article class="purchase-import-row" data-import-row="${row.id}" data-state="${esc(row.state)}">
  <div><small>${esc(row.source)}</small><strong>${esc(name)}</strong><small>${esc([row.sku,row.barcode].filter(Boolean).join(' · '))}</small></div>
- <strong class="purchase-import-price"><small>KDV dahil</small> ${price(row.amountCents)}</strong>
+ <div class="purchase-import-price">
+  <div><small>Excel · KDV dahil</small> <strong>${price(row.amountCents)}</strong></div>
+  ${Object.hasOwn(row,'currentPurchasePriceCents')?`<div><small>Stok Kartı · KDV dahil</small> <strong>${price(row.currentPurchasePriceCents)}</strong></div>`:''}
+ </div>
  <div><strong>${states[row.state]}</strong><small>${esc(row.reason)}</small>${matched}</div>
  ${row.state==='review'&&canApply?`<div class="purchase-import-review">
  <form data-import-search><label>Stok kartı ara<input type="search" name="query" minlength="2" maxlength="180" placeholder="Stok kodu, barkod veya ürün adı" required></label><button class="btn secondary">Ara</button></form>

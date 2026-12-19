@@ -9,7 +9,7 @@ final class FileCenterProducts
 
     public function __construct(private Database $db,private ?DirectMarketplaceStore $directStore=null) {}
 
-    public function listing(int $company, int $page, string $query = '', string $sort = 'stable', string $brand = ''): array
+    public function listing(int $company,int $page,string $query='',string $sort='stable',string $brand='',bool $showPurchasePrice=false): array
     {
         $coverage = $this->coverage($company, time());
         $stock = (new InventoryRead($this->db))->productPage($company, $query, $page, filter: 'all',
@@ -30,6 +30,7 @@ final class FileCenterProducts
         }
         $statuses = (new InventoryMarketplaceAvailability($this->db))->forProducts($company, $rows, $verified, [], $coverage);
         $prices = $this->lastPrices($company, $keys);
+        $purchasePrices=$showPurchasePrice?(new InventoryPurchasePrices($this->db))->forKeys($company,$keys):[];
         $orders = $this->latestOrderNumbers($company, $keys);
         $items = [];
         foreach ($rows as $row) {
@@ -52,10 +53,12 @@ final class FileCenterProducts
             }
             $items[] = ['key'=>$key, 'name'=>$row['title'], 'sku'=>$row['sku'], 'barcode'=>$row['barcode'],
                 'imageUrl'=>InventoryImages::url($company, $key, $row['image_url']), 'markets'=>$markets,
-                'latestOrderNumber'=>$orders[$key] ?? null];
+                'latestOrderNumber'=>$orders[$key] ?? null,
+                ...($showPurchasePrice?['purchasePriceCents'=>$purchasePrices[$key]['purchasePriceCents']??null]:[])];
         }
         return ['items'=>$items, 'providers'=>$coverage, 'brands'=>$stock['brands'],
-            'total'=>$stock['total'], 'page'=>$stock['page'], 'pageSize'=>$stock['pageSize']];
+            'total'=>$stock['total'], 'page'=>$stock['page'], 'pageSize'=>$stock['pageSize'],
+            'showPurchasePrice'=>$showPurchasePrice];
     }
 
     private function coverage(int $company, int $now): array

@@ -52,8 +52,9 @@ final class ProfitabilityCostBinding
     {
         if($sku===''||ShipmentSourceProduct::stored($channel,$line))return null;
         $stockLine=hash('sha256',$channel.':'.$external.':'.$sku);
-        $balance=$this->db->one('SELECT product_key,placed_at FROM inventory_balances
-            WHERE company_id=? AND provider=? AND line_key=? AND order_number=? AND ordered=?',
+        $card=InventoryStockCard::productKeySql($this->db,'b');
+        $balance=$this->db->one("SELECT $card AS product_key,b.placed_at FROM inventory_balances b
+            WHERE b.company_id=? AND b.provider=? AND b.line_key=? AND b.order_number=? AND b.ordered=?",
             [$company,$channel,$stockLine,$external,$line['quantity']]);
         if($balance&&strtotime($balance['placed_at'])===$orderedAt)return $balance['product_key'];
         return null;

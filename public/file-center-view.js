@@ -1,5 +1,5 @@
 import {html,t,currentLocale} from './i18n.js';
-import {esc,icon,platform} from './ui.js';
+import {esc,icon,money,platform} from './ui.js';
 import {paginationButtons} from './pagination-controls.js';
 import {selectionHeader,selectionCell} from './file-center-selection.js';
 import {documentOutputActions} from './document-output-actions.js';
@@ -59,11 +59,13 @@ function productCode(item){
 
 export function fileCenterProducts(data){
  const providers=data.providers||[];
+ const showPurchasePrice=data.showPurchasePrice===true;
  const waiting=providers.filter(provider=>!provider.ready);
  const notes=waiting.length?html`<p class="file-center-coverage">Katalog kontrolü bekleniyor · ${esc(waiting.map(x=>x.name).join(', '))}</p>`:'';
  const fallback=t('Seçili filtrelere uygun ürün bulunamadı.');
  return html`${notes}<div class="corporate-table-viewport file-center-table" tabindex="0" aria-label="Pazaryeri ürünleri">
   <table class="corporate-table" data-copyable-table><thead><tr>${selectionHeader()}<th scope="col" class="file-center-product-column">Ürün</th>
+   ${showPurchasePrice?html`<th scope="col" class="file-center-purchase-price">Alış fiyatı (KDV dahil)</th>`:''}
    ${providers.map(provider=>html`<th scope="col" class="file-market-cell"><span class="file-market-title">${platform(provider.name)}</span></th>`).join('')}
   </tr></thead><tbody>${data.items.map(item=>html`<tr data-file-center-product="${esc(item.key)}">${selectionCell(item.key,item.sku||item.name)}<td>
    <div class="file-product">
@@ -71,8 +73,9 @@ export function fileCenterProducts(data){
      html`<span class="file-product-empty-photo" title="Görsel bekleniyor">${icon('inventory')}</span>`}
     <div class="file-product-details"><strong>${esc(item.name)}</strong>${productCode(item)}</div>
    </div>
-  </td>${providers.map(provider=>marketCell(item.markets?.[provider.name])).join('')}</tr>`).join('')||
-   html`<tr><td colspan="${providers.length+2}">${esc(fallback)}</td></tr>`}
+  </td>${showPurchasePrice?html`<td class="file-center-purchase-price">${item.purchasePriceCents==null?'—':esc(money(item.purchasePriceCents))}</td>`:''}
+  ${providers.map(provider=>marketCell(item.markets?.[provider.name])).join('')}</tr>`).join('')||
+   html`<tr><td colspan="${providers.length+2+Number(showPurchasePrice)}">${esc(fallback)}</td></tr>`}
   </tbody></table>
  </div>${pagination(data)}`;
 }
