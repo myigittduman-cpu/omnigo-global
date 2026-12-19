@@ -19,7 +19,6 @@ export function bindEntryLogoMotion(app, {mobileQuery} = {}) {
  };
 
  const canAnimate = logo => logo.visible && logo.image.naturalWidth > 0 && logo.image.isConnected &&
-  !logo.image.closest('dialog.mandatory-update-dialog[data-desktop-update]') &&
   (!app.inert || !app.contains(logo.image)) && !doc.hidden && !motionReduced(root) && !media[1].matches;
 
  function update() {

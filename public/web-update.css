@@ -8,16 +8,11 @@ html body dialog.mandatory-update-dialog[data-desktop-update]{--transition-top:v
 html:has(dialog.mandatory-update-dialog[open]){overflow:hidden}
 html[data-omnigo-web-updating=true] :is(#app,#omnigoWelcome){visibility:hidden}
 html body dialog.mandatory-update-dialog[data-desktop-update][open]::backdrop{clip-path:inset(var(--transition-top) 0 0)}
-.mandatory-update-dialog[data-desktop-update] .transition-logo::after{
- content:'';position:absolute;inset:0;pointer-events:none;
- background:url('./assets/omnigo-update-globe.png') center / contain no-repeat;
-}
-.mandatory-update-dialog[data-desktop-update] .transition-logo canvas{display:none}
 .windows-update-installer{grid-area:3/1}
 .web-update-card .transition-logo:has(>.web-update-logo-frame)>img:not(.web-update-logo-frame){visibility:hidden}
 .web-update-card .transition-logo>.web-update-logo-frame{pointer-events:none}
 @media(prefers-reduced-motion:no-preference) and (forced-colors:none){
- html:not([data-reduced-motion=true]) .mandatory-update-dialog:not([data-desktop-update]) .web-update-card .transition-logo:not(:has(>.web-update-logo-frame,>canvas:not([hidden])))::after{
+ html:not([data-reduced-motion=true]) .mandatory-update-dialog .web-update-card .transition-logo:not(:has(>.web-update-logo-frame,>canvas:not([hidden])))::after{
   content:'';position:absolute;inset:0;pointer-events:none;
   background:url('./assets/omnigo-update-globe.png') center / contain no-repeat;
  }

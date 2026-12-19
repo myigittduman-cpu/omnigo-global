@@ -52,7 +52,7 @@ export async function requestWebUpdate(version){
    const latest=await readWebRelease();if(!releaseAtLeast(latest,version))throw Error('Yeni sürüm henüz erişilebilir değil. Yeniden deneyin.');
    await showLoadingFrame();
    if(updateWorkInProgress())throw Error('Açık işleminizi kaydedip veya iptal ederek tamamlayın.');
-   const logo=window.__OMNIGO_DESKTOP__?null:captureUpdateLogo(view.dialog);
+   const logo=captureUpdateLogo(view.dialog);
    rememberUpdate(sessionStorage,latest,Date.now(),logo,caption);captureUpdateReturn();await reloadUpdateWindow();
   }catch(error){busy=false;view.error(error);}
  };
