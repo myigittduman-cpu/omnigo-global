@@ -46,7 +46,7 @@ export function sellerFields(schema,draft,item,{hideVariants=false,catalogSku=nu
  const defaults={modelCode:item.model,volume:item.manualDetails?.desi,sellerSku:item.sku,barcode:item.barcode,origin:item.manualDetails?.origin};
  const flags=[];
  const controls=entries.map(([key,field])=>{
-  const identity=hideVariants&&['sellerSku','barcode'].includes(key);
+  const identity=hideVariants&&!field.channelOnly&&['sellerSku','barcode'].includes(key);
   const value=identity?defaults[key]:(draft?.sellerFields?.[key]??(field.channelOnly?'':defaults[key]));
   const name='seller.'+key;
   if(key==='catalogSku'&&hepsiburada)

@@ -18,6 +18,7 @@ const ean13Channels=new Set(['hepsiburada','koctas','mediamarkt','teknosa']);
 function requiredListingFields(details){
  const selectingCatalog=hasN11Catalog(details);
  const names=new Set();
+ if(selectingCatalog&&details.querySelector('[data-n11-gtin="missing"]'))names.add('Stok kartında geçerli GTIN');
  for(const label of details.querySelectorAll('label:has(.listing-required-mark:not([hidden]))')){
   const field=[...label.querySelectorAll('input,textarea,select')].find(input=>!input.closest('[hidden]'));
   if(!field||(selectingCatalog&&field.closest('[data-listing-features]'))||
@@ -32,7 +33,41 @@ function requiredListingFields(details){
 }
 function hasN11Catalog(details){
  const value=details.querySelector('[name="seller.catalogId"]')?.value??'';
- return /^[1-9][0-9]{0,11}$/.test(value);
+ return /^[1-9][0-9]*$/.test(value.trim());
+}
+
+export function validN11Barcode(value){
+ return value===''||hasValidGtin(value)||typeof value==='string'&&/^[A-Za-z0-9._-]{1,40}$/.test(value)&&/[A-Za-z]/.test(value);
+}
+
+function bindChannelBarcode(details,provider,barcode,signal){
+ const hasCardGtin=hasValidGtin(barcode);
+ if(provider==='pttavm'){
+  const field=details.querySelector('[name="seller.barcode"]');
+  if(!field)return;
+  field.inputMode='numeric';
+  field.maxLength=14;
+  field.placeholder=hasCardGtin?'Boşsa kart barkodu kullanılır':'Ürünün EAN barkodunu girin';
+  markRequiredLabel(field.closest('label'),!hasCardGtin);
+  const validate=()=>field.setCustomValidity(!field.value.trim()||hasValidGtin(field.value.trim())?'':'Geçerli bir EAN barkodu girin.');
+  field.addEventListener('input',validate,{signal});
+  validate();
+ }
+ if(provider!=='n11')return;
+ const field=details.querySelector('[name="n11Barcode"]');
+ if(!field)return;
+ const catalog=details.querySelector('[name="seller.catalogId"]');
+ const hint=details.querySelector('[data-n11-gtin]');
+ if(!hasCardGtin)markRequiredLabel(hint,true);
+ const update=()=>{
+  const selected=hasN11Catalog(details);
+  field.closest('label').hidden=selected;
+  hint.hidden=!selected;
+  field.setCustomValidity(selected||validN11Barcode(field.value.trim())?'':'En fazla 40 karakterlik satıcı barkodu veya geçerli bir GTIN girin.');
+ };
+ catalog?.addEventListener('input',update,{signal});
+ field.addEventListener('input',update,{signal});
+ update();
 }
 
 function trendyolBarcodeInput(barcode){
@@ -60,9 +95,9 @@ function variantValues(form){
 function errorAndStatus(){
  return '<p class="form-error" role="alert" data-editor-error></p><p role="status" data-editor-status></p>';
 }
-function listingCardIdentity(channel,item){
+function listingCardIdentity(channel,item,hasChannelEan){
  const publishes=channel.direct||publicationChannelIds.has(channel.id);
- const needsCardGtin=publishes&&!['ciceksepeti','trendyol'].includes(channel.id);
+ const needsCardGtin=publishes&&!hasChannelEan&&!['ciceksepeti','trendyol','n11'].includes(channel.id);
  const needsEan13=ean13Channels.has(channel.id);
  const mark='<span class="listing-required-mark">* Zorunlu</span>';
  const barcode=needsCardGtin?(needsEan13?'Barkod (EAN-13)':'Barkod (GTIN)')+' '+mark:'Barkod';
@@ -81,7 +116,11 @@ function draftForm(channel,draft,locked,item,storeRules,schema,hepsiburada,detai
   ...(channel.id==='hepsiburada'?hepsiburada.values:{}),...draft?.submissionFields};
  const publicationInputs={
   trendyol:'<label>Menşe ülke kodu *<input name="origin" maxlength="2" pattern="[A-Za-z]{2}" required></label>'+trendyolBarcodeInput(item.barcode),
-  n11:'<label>Kargoya hazırlık süresi (gün) *<input name="preparingDay" type="number" min="0" max="30" step="1" required></label>',
+  n11:'<label>Kargoya hazırlık süresi (gün) *<input name="preparingDay" type="number" min="0" max="30" step="1" required></label>'+
+   '<label>n11 satıcı barkodu<input name="n11Barcode" maxlength="40" placeholder="İsteğe bağlı">'+
+   '<small>Boş bırakırsanız kart barkodu kullanılır. Barkodsuz ürünler stok koduyla gönderilir.</small></label>'+
+   (hasValidGtin(item.barcode)?'<p class="form-help" data-n11-gtin="valid" hidden>Katalog eşleştirmesinde stok kartının geçerli GTIN’i kullanılır.</p>':
+    '<p class="form-help" data-n11-gtin="missing" hidden>Stok kartı GTIN’i * · Katalog eşleştirmesi için kartta geçerli bir GTIN gerekir.</p>'),
   idefix:'<label>Kargoya hazırlık süresi (gün) *<input name="preparingDay" type="number" min="0" max="30" step="1" required></label>',
   hepsiburada:'<label>Garanti süresi (ay) *<input name="warranty" type="number" min="0" max="240" step="1" required></label><label>Paket ağırlığı (kg) *<input name="weight" type="number" min="0.01" max="300" step="0.01" required></label>',
   koctas:'<label>Koçtaş ürün durum kodu *<input name="condition" maxlength="30" pattern="[A-Za-z0-9_-]+" required></label><label>Kargoya hazırlık süresi (gün) *<input name="preparingDay" type="number" min="0" max="30" step="1" required></label>',
@@ -110,7 +149,7 @@ function draftForm(channel,draft,locked,item,storeRules,schema,hepsiburada,detai
   <form class="form-grid" id="listing-draft-${esc(channel.id)}" data-listing-draft>
    <fieldset ${locked?'disabled':''}>
     <legend>İlan bilgileri</legend>
-    ${listingCardIdentity(channel,item)}
+    ${listingCardIdentity(channel,item,channel.id==='pttavm'&&schema?.barcode?.channelOnly)}
     <div class="manual-field-grid product-listing-fields">
      <label class="product-field-wide">İlan başlığı${standardPublication||channel.direct?' *':''}<input name="title" maxlength="500" value="${esc(value('title',channel.title))}"></label>
      ${Object.entries(labels).map(([name,label])=>`<label ${unused.includes(name)&&(channel.direct||!draft?.[name])?'hidden':''}>${label}${requiredKeys.includes(name)?' *':''}<input name="${name}" maxlength="120" value="${esc(value(name,name==='categoryId'&&(storeRules||channel.direct)?channel.categoryId:name==='brandId'&&channel.id==='hepsiburada'?item.brand:''))}"></label>`).join('')}
@@ -287,6 +326,7 @@ export async function mountInventoryProductConfiguration(panel,item,{company,cur
    const bind=storeRules?storeCategories.bindCategoryFields:bindCategoryFields;
    const channel=channels[index];
    if(!channel.direct)bind(form,{company,item,provider:channel.id,hasDraft:byProvider.has(channel.id),alive,signal,detailed});
+   bindChannelBarcode(details,channel.id,item.barcode,signal);
    const load=form.querySelector('[data-category-load]');
    if(load)load.onclick=async()=>{
     load.disabled=true;
@@ -369,6 +409,7 @@ export async function mountInventoryProductConfiguration(panel,item,{company,cur
    });
 
    const saveDraft=async()=>{
+    if(submissionForm?.elements.namedItem('n11Barcode')?.reportValidity()===false)return false;
     const saved=await save(form,()=>({section:'listingDraft',draft:offer()}),'İlan taslağı kaydedildi.');
     if(saved)updateState();
     return saved;
