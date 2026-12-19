@@ -134,6 +134,8 @@ $progress->ensure(2,'pazarama');
 $progress->commit(2,$progress->claim(2,'pazarama'),['items'=>[],'next'=>false,'verifiedEmpty'=>true]);
 $market=$fileCenter->listing(2,0,'ONLY-PTT')['items'][0]['markets']['Pazarama'];
 check(!$market['listed']&&$market['status']==='not_found','Pazarama açıkça sıfır ilan doğruladığında yok işareti üretilmeli.');
+check((bool)$db->one("SELECT 1 FROM application_preferences WHERE preference_key='inventory:empty:pazarama:2'"),
+    'Boş katalog kanıtı bağlantı kayıtlarından ayrı, mağaza kapsamında kalıcı olmalı.');
 $db->run("UPDATE records SET updated=? WHERE company_id=2 AND kind='integration_pazarama'",[gmdate('c',$now+60)]);
 $market=$fileCenter->listing(2,0,'ONLY-PTT')['items'][0]['markets']['Pazarama'];
 check(!$market['listed']&&$market['status']!=='not_found','Bağlantı değiştiğinde önceki boş katalog kanıtı kullanılmamalı.');

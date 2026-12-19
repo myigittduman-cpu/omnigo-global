@@ -5,7 +5,7 @@ namespace Omnigo;
 /** Durable catalogue progress shared by every device, with exclusive expiring leases. */
 final class InventoryProgress
 {
-    private const PAZARAMA_EMPTY_PASS='catalog_empty_pazarama';
+    private const PAZARAMA_EMPTY_PASS='inventory:empty:pazarama:';
 
     public function __construct(private Database $db){}
     public function ensure(int $company,string $provider):void
@@ -85,19 +85,26 @@ final class InventoryProgress
 
     private function recordPazaramaEmptyPass(int $company,int $start,int $finish):void
     {
+        if(!IntegrationImportSchema::tableAvailable($this->db,'application_preferences','preference_key'))return;
+        $key=self::PAZARAMA_EMPTY_PASS.$company;
         $payload=json_encode(['startedAt'=>$start,'completedAt'=>$finish],JSON_THROW_ON_ERROR);
-        $this->db->run('DELETE FROM records WHERE company_id=? AND kind=?',[$company,self::PAZARAMA_EMPTY_PASS]);
-        $this->db->run('INSERT INTO records(company_id,kind,payload,updated) VALUES(?,?,?,?)',
-            [$company,self::PAZARAMA_EMPTY_PASS,$payload,gmdate('c',$finish)]);
+        if($this->db->one('SELECT 1 FROM application_preferences WHERE preference_key=?',[$key])){
+            $this->db->run('UPDATE application_preferences SET preference_value=?,version=version+1,updated=? WHERE preference_key=?',
+                [$payload,$finish,$key]);
+        }else{
+            $this->db->run('INSERT INTO application_preferences(preference_key,preference_value,version,updated) VALUES(?,?,1,?)',
+                [$key,$payload,$finish]);
+        }
     }
 
     public function verifiedPazaramaEmptyPass(int $company,int $completed):?int
     {
-        $row=$this->db->one("SELECT r.payload,c.updated FROM records r
-            JOIN records c ON c.company_id=r.company_id AND c.kind='integration_pazarama'
-            WHERE r.company_id=? AND r.kind=?",[$company,self::PAZARAMA_EMPTY_PASS]);
+        if(!IntegrationImportSchema::tableAvailable($this->db,'application_preferences','preference_key'))return null;
+        $row=$this->db->one("SELECT p.preference_value,c.updated FROM application_preferences p
+            JOIN records c ON c.company_id=? AND c.kind='integration_pazarama'
+            WHERE p.preference_key=?",[$company,self::PAZARAMA_EMPTY_PASS.$company]);
         if(!$row)return null;
-        $proof=json_decode($row['payload'],true,16,JSON_THROW_ON_ERROR);
+        $proof=json_decode($row['preference_value'],true,16,JSON_THROW_ON_ERROR);
         $start=$proof['startedAt']??null;
         return ($proof['completedAt']??null)===$completed && is_int($start)
             && $start>=strtotime($row['updated']) ? $start : null;
