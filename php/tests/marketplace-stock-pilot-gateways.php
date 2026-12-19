@@ -84,6 +84,17 @@ $nHttp->response['skus']['content'][0]['status']='FAIL';check($nGateway->status(
 $nHttp->response=$detail;$nHttp->response['skus']['content'][0]['ownerId']=555;blocked(fn()=>$nGateway->status($n11,$nReceipt,$deadline),'n11 başka satıcının görev satırı');
 $nHttp->response=$detail;$nHttp->response['skus']['content'][0]['itemCode']='S-OTHER';blocked(fn()=>$nGateway->status($n11,$nReceipt,$deadline),'n11 başka stok koduna ait görev');
 $nHttp->response=$detail;$nHttp->response['skus']['content'][0]['sku']['stock']=7;blocked(fn()=>$nGateway->status($n11,$nReceipt,$deadline),'n11 başka adede ait görev');
+$nHttp->response=['id'=>362,'type'=>'PRODUCT_UPDATE','status'=>'IN_QUEUE'];
+$saleReceipt=$nGateway->switchSale($n11,$listing,false,$deadline);
+[$method,$url,,$body]=$nHttp->last();
+check($method==='POST'&&$url==='https://api.n11.com/ms/product/tasks/product-update'
+    &&$body===['payload'=>['integrator'=>'OmnigoGlobal','skus'=>[['stockCode'=>$sku,'status'=>'Suspended']]]],'n11 kapatırken yalnız satış durumunu değiştirir');
+$nHttp->response=$detail;$nHttp->response['skus']['content'][0]['sku']['stock']=9;
+check($nGateway->saleReceipt($n11,$saleReceipt,$deadline)==='done','n11 satış durumu takip edilirken stok değiştirilmez');
+$nHttp->response=['id'=>363,'type'=>'PRODUCT_UPDATE','status'=>'IN_QUEUE'];
+$nGateway->switchSale($n11,[...$listing,'listingStatus'=>'Suspended'],true,$deadline);
+check($nHttp->last()[3]['payload']['skus']===[['stockCode'=>$sku,'status'=>'Active']],'n11 açarken yalnız satış durumunu değiştirir');
+blocked(fn()=>$nGateway->switchSale($n11,[...$listing,'listingStatus'=>'Prohibited'],true,$deadline),'n11 yasaklı ilan açılmaz');
 $nHttp->response=$nPage;$nHttp->response['content'][0]['quantity']=0;$nHttp->response['content'][0]['saleStatus']='Off_Sale';
 $zero=$nGateway->read($n11,$sku,$deadline);check($zero['quantity']===0&&$zero['saleActive']===false&&$zero['remoteIds']===$listing['remoteIds'],'n11 sıfır stok pasif ilan tekrar okundu');
 blocked(fn()=>$nGateway->submit($n11,$zero,1,$deadline),'n11 pasif ilana stok yazılmaz');

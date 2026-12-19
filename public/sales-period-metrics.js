@@ -19,25 +19,38 @@ export function periodChange(current,previous){
  return html`<small class="period-change ${ratio<0?'period-change-down':ratio>0?'period-change-up':''}" title="${t('Geçen aya göre')}" aria-label="${text`Geçen aya göre ${label}`}">${label}</small>`;
 }
 
+export function overviewMeasureBar(value,other){
+ if(!Number.isSafeInteger(value)||!Number.isSafeInteger(other)||value<0||other<0)return '';
+ const maximum=Math.max(value,other);
+ const width=maximum?Math.round(value/maximum*1000)/10:0;
+ return html`<progress class="overview-measure-track" aria-hidden="true" max="100" value="${width}"></progress>`;
+}
+
 export function salesPeriodMetrics(metrics,state){
+ const details=Object.fromEntries(periods.filter(([key])=>metrics[key]).map(([key])=>{
+  const period=metrics[key],manual=state?manualSalesTotals(state,period):null;
+  const measures=analysisMeasures(period,period.refundsVerified);
+  if(manual?.open){
+   measures.turnover=manual.turnover;
+   measures.afterReturns=manual.afterCancellations;
+   measures.combined=manual.deductions;
+  }
+  return [key,{manual,measures}];
+ }));
  return html`<section class="sales-period-metrics" aria-label="Dönemlere göre satış özeti">${periods.filter(([key])=>metrics[key]).map(([key,label])=>{
   const period=metrics[key];
   const report=state?.data||{};
-  const manual=state?manualSalesTotals(state,period):null;
+  const {manual,measures:current}=details[key];
+  const other=details[key==='month'?'previousMonth':'month'];
   const fields=manual?.open?[
    ['turnover','Toplam ciro',true],['combined','İade / iptal',true],['afterReturns','İptal/iade sonrası ciro',true],['orders','Toplam sipariş',false],
   ]:visibleSalesBreakdown(report);
   const previous=key==='month'&&!period.partial&&!metrics.previousMonth?.partial?metrics.previousMonth:null;
-  const current=analysisMeasures(period,period.refundsVerified),prior=analysisMeasures(previous,previous?.refundsVerified);
-  if(manual?.open){
-   current.turnover=manual.turnover;
-   current.afterReturns=manual.afterCancellations;
-   current.combined=manual.deductions;
-  }
-  return html`<article class="panel sales-period-card">
+  const prior=analysisMeasures(previous,previous?.refundsVerified);
+  return html`<article class="panel sales-period-card overview-period-visual" data-current-period="${key==='month'}">
    ${currentMonthCardBorder(key)}
    <header><h3>${t(label)}</h3><span>${date(period.from)} – ${date(period.to)}</span></header>
-   <dl>${fields.map(([field,name,amount])=>html`<div><dt>${t(name)}</dt><dd>${formatSalesMeasure(current[field],amount)}${manual?.open?'':periodChange(current[field],prior[field])}</dd></div>`).join('')}</dl>
+   <dl>${fields.map(([field,name,amount])=>html`<div><dt>${t(name)}</dt><dd>${formatSalesMeasure(current[field],amount)}${manual?.open?'':periodChange(current[field],prior[field])}${Boolean(manual?.open)===Boolean(other?.manual?.open)?overviewMeasureBar(current[field],other?.measures[field]):''}</dd></div>`).join('')}</dl>
    ${period.coverageFrom?html`<p class="sales-period-coverage">Aktarım başlangıcı · ${month(period.coverageFrom)}</p>`:''}
    ${period.partial?html`<p class="sales-period-coverage">Kısmi aktarım · Mevcut kayıtlar</p>`:''}
   </article>`;

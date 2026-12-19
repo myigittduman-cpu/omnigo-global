@@ -62,7 +62,7 @@ function distribution(state,amounts){
  ].filter(Boolean);
  return html`<div class="balanced-sales-distribution" data-sales-distribution>
   <div class="balanced-sales-plot">
-   <div class="balanced-sales-ring${arcs.length?' balanced-sales-ring--populated':''}" style="--sales-gradient:${gradient}">
+   <div class="balanced-sales-ring${arcs.length?' balanced-sales-ring--populated':''}" data-sales-gradient="${esc(gradient)}">
     <div class="balanced-sales-slice"></div>
     <div class="balanced-sales-center"><span data-sales-center-label data-default="${esc(totalLabel)}">${esc(totalLabel)}</span>
      <strong data-sales-center-value data-default="${esc(totalValue)}">${esc(totalValue)}</strong><small data-sales-center-share></small></div>
@@ -73,7 +73,7 @@ function distribution(state,amounts){
     const value=row.value===null?t('Veri bekleniyor'):valueOf(row.value);
     const share=row.value===null||row.value<0?'':percent.format(row.share);
     return html`<li><button type="button" class="balanced-sales-channel" data-sales-segment="${index}"
-     data-start="${row.start}" data-end="${row.end}" data-share="${esc(share)}" aria-pressed="false" style="--sales-color:${row.color}">
+     data-start="${row.start}" data-end="${row.end}" data-share="${esc(share)}" data-sales-color="${row.color}" aria-pressed="false">
       <i class="balanced-sales-dot" aria-hidden="true"></i>${marketplaceLogo(row.name,'')}
       <span class="balanced-sales-name">${esc(row.name)}</span><strong class="balanced-sales-value">${esc(value)}</strong>
       <span class="balanced-sales-pct">${esc(share||'—')}</span>
@@ -91,6 +91,8 @@ export function bindOverviewSalesDistribution(root){
   const value=chart.querySelector('[data-sales-center-value]');
   const share=chart.querySelector('[data-sales-center-share]');
   const buttons=[...chart.querySelectorAll('[data-sales-segment]')];
+  ring.style.setProperty('--sales-gradient',ring.dataset.salesGradient);
+  for(const button of buttons)button.style.setProperty('--sales-color',button.dataset.salesColor);
   let shown=null,pinned=null;
   function show(button){
    if(shown===button)return;

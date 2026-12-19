@@ -21,7 +21,7 @@ final class N11StockGateway implements MarketplaceStockGateway
         $product=$row['n11ProductId']??null;
         if((!is_int($product)&&!is_string($product))||!preg_match('/^[1-9][0-9]{0,19}$/D',(string)$product))throw new MarketplaceStockFailure();
         return ['merchantSku'=>$sku,'quantity'=>StockGatewayReceipt::quantity($row['quantity']??null),'remoteIds'=>[(string)$product],
-            'saleActive'=>InventorySaleStatus::fromSource('n11',$row),'sellerId'=>$seller,
+            'saleActive'=>InventorySaleStatus::fromSource('n11',$row),'sellerId'=>$seller,'listingStatus'=>$row['status']??null,
             'listPriceCents'=>MarketplacePrice::cents($row['listPrice']??null),'salePriceCents'=>MarketplacePrice::cents($row['salePrice']??null)];
     }
     public function submitPrice(array $configuration,array $listing,int $price,int $deadline):string
@@ -50,6 +50,33 @@ final class N11StockGateway implements MarketplaceStockGateway
 
     public function status(array $configuration,string $receipt,int $deadline):string
     {
+        return $this->taskStatus($configuration,$receipt,$deadline,true);
+    }
+
+    public function switchSale(array $configuration,array $listing,bool $active,int $deadline):string
+    {
+        [$seller,$headers]=$this->connection($configuration);
+        $sku=StockGatewayReceipt::code($listing['merchantSku']??null);
+        if(($listing['sellerId']??null)!==$seller||count($listing['remoteIds']??[])!==1
+            ||!in_array($listing['listingStatus']??null,['Active','Suspended'],true))
+            throw new \DomainException('n11 ilanı satışın açılması veya kapatılması için uygun değil.');
+        $data=$this->http->request('POST',self::BASE.'product/tasks/product-update',$headers,
+            ['payload'=>['integrator'=>'OmnigoGlobal','skus'=>[['stockCode'=>$sku,'status'=>$active?'Active':'Suspended']]]],$deadline,true);
+        if(($data['status']??null)==='REJECT')throw new \DomainException('n11 satış durumu değişikliğini reddetti.');
+        $id=$data['id']??null;
+        if(($data['type']??null)!=='PRODUCT_UPDATE'||($data['status']??null)!=='IN_QUEUE'||(!is_int($id)&&!is_string($id))
+            ||!preg_match('/^[1-9][0-9]{0,18}$/D',(string)$id)||(string)(int)$id!==(string)$id)
+            throw new MarketplaceStockFailure(uncertain:true);
+        return StockGatewayReceipt::make((string)$id,$seller,$sku,0);
+    }
+
+    public function saleReceipt(array $configuration,string $receipt,int $deadline):string
+    {
+        return $this->taskStatus($configuration,$receipt,$deadline,false);
+    }
+
+    private function taskStatus(array $configuration,string $receipt,int $deadline,bool $checkQuantity):string
+    {
         [$seller,$headers]=$this->connection($configuration);
         [$id,$quantity,$tag]=StockGatewayReceipt::split($receipt);
         if((string)(int)$id!==$id||(int)$id<1)throw new \DomainException('n11 görev numarası geçersiz.');
@@ -63,7 +90,7 @@ final class N11StockGateway implements MarketplaceStockGateway
         $row=$rows[0];$sku=$row['itemCode']??null;
         if(!is_string($sku)||!hash_equals($tag,StockGatewayReceipt::tag($seller,$sku))||(string)($row['ownerId']??'')!==$seller||(string)($row['taskId']??'')!==$id)throw new MarketplaceStockFailure();
         if(($row['status']??null)==='FAIL')return 'failed';
-        if(($row['status']??null)!=='SUCCESS'||(isset($row['sku']['stock'])&&$row['sku']['stock']!==$quantity))throw new MarketplaceStockFailure();
+        if(($row['status']??null)!=='SUCCESS'||($checkQuantity&&isset($row['sku']['stock'])&&$row['sku']['stock']!==$quantity))throw new MarketplaceStockFailure();
         return 'done';
     }
 

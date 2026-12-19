@@ -68,6 +68,56 @@
 }
 .period-change-up {color:#9ad5b7}
 .period-change-down {color:#eda7a3}
+.sales-period-card.overview-period-visual dl {
+ display:grid;
+ grid-template-columns:repeat(auto-fit,minmax(min(100%,9.5rem),1fr));
+ gap:8px;
+ padding-block-start:8px;
+}
+.sales-period-card.overview-period-visual dl div {
+ display:grid;
+ grid-template-columns:minmax(0,1fr);
+ align-content:space-between;
+ gap:4px;
+ min-width:0;
+ padding:9px 10px;
+ border:1px solid var(--line,#c7aa7230);
+ border-radius:6px;
+}
+.overview-period-visual dl dd {text-align:start}
+.overview-measure-track {
+ --overview-measure-color:#79a6c1;
+ appearance:none;
+ display:block;
+ margin-block-start:6px;
+ width:100%;
+ height:4px;
+ border:0;
+ border-radius:9px;
+ background:var(--line,#c7aa7230);
+ overflow:hidden;
+}
+.overview-measure-track::-webkit-progress-bar {
+ background:transparent;
+}
+.overview-measure-track::-webkit-progress-value {
+ background:var(--overview-measure-color);
+ border-radius:9px;
+}
+.overview-measure-track::-moz-progress-bar {
+ background:var(--overview-measure-color);
+ border-radius:9px;
+}
+.overview-period-visual[data-current-period="true"] .overview-measure-track {
+ --overview-measure-color:var(--gold,#d7b873);
+}
+@media(prefers-reduced-motion:no-preference){
+ .overview-measure-track {animation:overview-measure-fill 500ms ease-out both}
+}
+@keyframes overview-measure-fill {from {clip-path:inset(0 100% 0 0)} to {clip-path:inset(0)}}
+@media print {
+ .overview-measure-track {animation:none}
+}
 .sales-period-metrics+.overview-payment-periods {
  position:relative;
  margin-block-start:-8px;

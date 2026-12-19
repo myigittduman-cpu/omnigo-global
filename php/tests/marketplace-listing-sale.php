@@ -19,6 +19,7 @@ try{
     $vault=new IntegrationVault($db,$key);
     $vault->save(2,['enabled'=>true,'merchantId'=>'01234567-1234-1234-1234-0123456789ab',
         'username'=>'merchant-test','serviceKey'=>'fixture-key','userAgent'=>'Omnigo-Test'],'hepsiburada');
+    $vault->save(2,['enabled'=>true,'apiKey'=>'fixture','apiSecret'=>'fixture'],'n11');
     $active=true;$writes=[];
     $gateway=new HepsiburadaStockGateway(function(string $method,string $url,mixed $body)use(&$active,&$writes):array{
         if($method==='GET')return ['listings'=>[['merchantSku'=>'SKU-32','hepsiburadaSku'=>'HB-product-32',
@@ -111,6 +112,8 @@ try{
     $page=$sale->page(2,[$card,$anotherCard],array_column($accepted['requests'],'requestId'))['cards'];
     verifySale(count($page[$card]['statuses'])===2&&$page[$card]['pending']&&!$page[$anotherCard]['pending']
         &&!$page[$anotherCard]['statuses'],'İşlem durumları yalnız ilgili stok satırında okunmalı.');
+    verifySale($page[$anotherCard]['offers'][0]['provider']==='n11'&&$page[$anotherCard]['offers'][0]['writable'],
+        'Bağlı n11 ilanı açılıp kapatılabilmeli.');
 
     $pttTransport=static function($method,$url,$headers,$body){
         verifySale($method==='PUT'&&str_ends_with($url,'/35/status')&&json_decode($body,true)===['isActive'=>false],'PttAVM ayrı stok veya fiyat yazmamalı.');

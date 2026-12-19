@@ -73,7 +73,8 @@ test('Analiz seçili dönemin tutarlarını, Genel Bakış takvim dönemlerini g
  const period={from:report.from,to:report.to,turnoverCents:122000,orders:4};
  const periods=salesPeriodMetrics({month:period,previousMonth:{...period,turnoverCents:100000},year:period,threeMonths:period});
  assert.match(periods,/Bu Ay[\s\S]*\+%22[\s\S]*Geçen Ay/);assert.doesNotMatch(periods,/Bu yıl|Son 3 ay/i);
- assert.equal((periods.match(/class="panel sales-period-card"/g)||[]).length,2);
+ assert.equal((periods.match(/class="panel sales-period-card overview-period-visual"/g)||[]).length,2);
+ assert.match(periods,/<progress [^>]*max="100" value="100">/);
 });
 test('Analiz dönem karşılaştırması yerine seçili dönem metriklerini gösterir',()=>{
  const report={from:'2026-07-01',to:'2026-08-31',previousFrom:'2026-04-30',previousTo:'2026-06-30',

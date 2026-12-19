@@ -5,7 +5,7 @@ namespace Omnigo;
 /** Use the existing listing queue and connection. Never change price or quantity. */
 final class MarketplaceListingSale
 {
-    private const PROVIDERS=['hepsiburada','pttavm'];
+    private const PROVIDERS=['hepsiburada','pttavm','n11','amazontr'];
     private const HIDDEN_PROVIDER='trendyol';
     private const VERIFY_SECONDS=600;
     private const MAX_CHANGES=100;
@@ -212,10 +212,24 @@ final class MarketplaceListingSale
                 if($batch==='pending')return;
                 if($batch==='failed'){$result('failed','Trendyol satış durumu değişikliğini reddetti.');return;}
             }
-            $remote=MarketplaceStockJob::read($gateway,$config,$sale['sku'],$sale['remoteId'],$deadline);
+            if(isset($sale['receipt'])&&$gateway instanceof N11StockGateway){
+                $batch=$gateway->saleReceipt($config,$sale['receipt'],$deadline);
+                if($batch==='pending')return;
+                if($batch==='failed'){$result('failed','n11 satış durumu değişikliğini reddetti.');return;}
+            }
+            $remote=$gateway instanceof AmazonTurkeyStockGateway?$gateway->readSale($config,$sale['sku'],$deadline)
+                :MarketplaceStockJob::read($gateway,$config,$sale['sku'],$sale['remoteId'],$deadline);
             if(($remote['merchantSku']??null)!==$sale['sku']||!in_array($sale['remoteId'],$remote['remoteIds']??[],true))
                 throw new \DomainException('Pazaryerindeki ilan kimliği doğrulanamadı.');
-            if(($remote['saleActive']??null)===$requested){
+            $verified=$gateway instanceof N11StockGateway&&!$requested
+                ?($remote['listingStatus']??null)==='Suspended'
+                :($remote['saleActive']??null)===$requested;
+            if($gateway instanceof AmazonTurkeyStockGateway){
+                $end=$remote['offerEndDate']??null;
+                $verified=$verified&&($remote['saleTermsVerified']??false)
+                    &&($requested?$end===null:($end!==null&&$end<gmdate('Y-m-d')));
+            }
+            if($verified){
                 $evidence=json_decode($rowNow['evidence'],true);
                 if(is_array($evidence)&&($evidence['saleActive']??null)!==(int)$requested){
                     $evidence['saleActive']=(int)$requested;
@@ -257,6 +271,10 @@ final class MarketplaceListingSale
 
     private function connected(int $company,string $provider):bool
     {
+        if(isset(MarketplaceStockJob::DIRECT_WRITES[$provider])){
+            $connection=(new DirectMarketplaceStore($this->db))->read($company,$provider);
+            return MarketplaceStockJob::directWriteEnabled($provider,$connection['fields']??[]);
+        }
         $vault=$this->vault??new IntegrationVault($this->db,dirname(__DIR__).'/storage/backup.key');
         return !empty($vault->get($company,$provider)['enabled']);
     }

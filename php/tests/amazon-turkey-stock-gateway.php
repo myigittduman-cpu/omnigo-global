@@ -46,6 +46,20 @@ $price=json_decode(end($requests)[3],true,64,JSON_THROW_ON_ERROR);
 $operation=$price['patches'][0];
 expect($operation['path']==='/attributes/purchasable_offer'&&$operation['value'][0]['our_price'][0]['schedule'][0]['value_with_tax']===110.29,
     'Fiyat işlemi yalnız mevcut Türkiye fiyatını değiştirmeli.');
+$saleTarget=$gateway->readSale($config,$sku,$deadline);
+$gateway->switchSale($config,$saleTarget,false,$deadline);
+$stop=json_decode(end($requests)[3],true,64,JSON_THROW_ON_ERROR)['patches'];
+$end=$stop[0]['value'][0]['end_at'];
+expect($end['value']<gmdate('Y-m-d')&&$stop===[['op'=>'merge','path'=>'/attributes/purchasable_offer',
+    'value'=>[['marketplace_id'=>$market,'currency'=>'TRY','audience'=>'ALL','end_at'=>$end]]]],'Kapatma yalnız Türkiye teklif bitiş tarihini ekler.');
+$openTarget=$saleTarget;
+$openTarget['offerEndDate']=$end['value'];
+$openTarget['saleActive']=false;
+$gateway->switchSale($config,$openTarget,true,$deadline);
+$start=json_decode(end($requests)[3],true,64,JSON_THROW_ON_ERROR)['patches'];
+expect($start===[['op'=>'merge','path'=>'/attributes/purchasable_offer',
+    'value'=>[['marketplace_id'=>$market,'currency'=>'TRY','audience'=>'ALL','end_at'=>null]]]],'Açma yalnız teklif bitiş tarihini kaldırır.');
+declined(fn()=>$gateway->switchSale($config,[...$saleTarget,'offerEndDate'=>'2099-01-01'],false,$deadline),'Planlı bitiş tarihinin üzerine yazılmamalı.');
 $failure=true;
 declined(fn()=>$gateway->submit($config,$target,2,$deadline),'Amazon reddi kabul belgesi üretmemeli.');
 $failure=false;
@@ -54,6 +68,7 @@ $inactive=$gateway->read($config,$sku,$deadline);
 declined(fn()=>$gateway->submit($config,$inactive,2,$deadline),'Satışa kapalı ilana yazılmamalı.');
 $listing['fulfillmentAvailability']=[['fulfillmentChannelCode'=>'AMAZON_EU','quantity'=>4]];
 declined(fn()=>$gateway->read($config,$sku,$deadline),'Amazon tarafından gönderilen stok, satıcı stoğu sayılmamalı.');
+declined(fn()=>$gateway->readSale($config,$sku,$deadline),'Amazon tarafından gönderilen ilan açma/kapama işlemine alınmamalı.');
 $listing['fulfillmentAvailability']=[['fulfillmentChannelCode'=>'DEFAULT','quantity'=>10]];
 $listing['summaries'][0]['status']=['BUYABLE'];
 $listing['attributes']['purchasable_offer'][]=$listing['attributes']['purchasable_offer'][0];
