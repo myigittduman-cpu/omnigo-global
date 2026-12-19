@@ -3,7 +3,7 @@ import {summaryBody} from '../public/marketplace-summary.js';import {orderPricin
 test('Pazarama cirosu alıcı ödemesi yerine kaynak brüt tutarı gösterir',()=>{
  const p={available:true,turnoverCents:4234500,panelSalesCents:4021775,salesCents:4234500,amountCents:4234500,platformDiscountCents:212725,sellerDiscountCents:20000,cancelCents:0,returnCents:0};
  const html=summaryBody({available:true,displayBasis:'sales_before_returns',panelBasis:'buyer_payment',refundsVerified:true,periods:{today:p,seven:p,thirty:p},asOf:'2026-10-17T18:00:00+03:00'},'amount','2026-10');
- for(const v of ['42.345,00','2.127,25','Pazaryeri katkısı','İptaller sonrası ciro'])assert.ok(html.includes(v),v);
+ for(const v of ['42.345,00','2.127,25','Pazaryeri katkısı','İptal/iade sonrası ciro'])assert.ok(html.includes(v),v);
  assert.doesNotMatch(html,/NaN|undefined/);
 });
 test('Pazarama indirim dökümü fatura tutarını değiştirmez ve gizlenmez',()=>{

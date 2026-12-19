@@ -19,16 +19,17 @@ final class ReportingService
             $protected=$user['role']==='client'&&(new CustomerPermissions($this->db,$company))->protectsLifecycle($user,$to);
             $repo=new Repository($this->db);$markets=array_values(array_filter(CustomerMarketplaces::reportingChannels($this->db,$company,$repo->records($company,'channels',$user)),fn($c)=>MarketplaceVisibility::visible($c['name'])&&($user['role']==='admin'||$c['status']==='active'||!empty($c['historical']))&&($channel==='all'||$c['name']===$channel)));
             if($channel!=='all'&&!$markets)Http::fail(404,'Pazaryeri bulunamadı.');
-            $series=[];$products=[];$notes=[];$current=[...SalesCalendar::ZERO,...SourceSalesAmounts::ZERO,...TurnoverAmounts::ZERO,'salesOrders'=>0,'orderedUnits'=>0,'soldUnits'=>0];$previous=$current;$available=0;$comparable=0;$refundsVerified=true;
+            $series=[];$products=[];$notes=[];$current=[...SalesCalendar::ZERO,...SourceSalesAmounts::ZERO,...TurnoverAmounts::ZERO,...TurnoverAmounts::ORDER_COUNTS,'salesOrders'=>0,'orderedUnits'=>0,'soldUnits'=>0];$previous=$current;$available=0;$comparable=0;$refundsVerified=true;
             $analytics=new SalesAnalytics($this->db,archive:$this->archive);
             foreach($markets as $market) {
                 $report=$analytics->report($user,$company,$market['name'],$from,$to,0,5000,$clock,$historyPreset);
                 if($report['hasMore'])Http::fail(422,'Rapor 5.000 ürünü aşıyor. Daha kısa bir tarih aralığı seçin.');
-                $item=['channel'=>$market['name'],'panelBasis'=>$report['panelBasis']??'invoice','available'=>$report['available'],'message'=>$report['message']??'','days'=>[],'asOf'=>$report['asOf']??null,'totals'=>$report['totals']??null,'comparable'=>false];
+                $item=['channel'=>$market['name'],'panelBasis'=>$report['panelBasis']??'invoice','available'=>$report['available'],'refundsVerified'=>$report['refundsVerified']??null,'message'=>$report['message']??'','days'=>[],'asOf'=>$report['asOf']??null,'totals'=>$report['totals']??null,'comparable'=>false];
                 if($report['available']) {
                     if(($report['refundsVerified']??true)===false){$refundsVerified=false;$notes[]=$market['name'].': iptaller düşülmüştür, iadeler henüz aktarılmadı. Tutar kesin net satış değildir.';}
                     ++$available;SalesCalendar::add($current,$report['totals']);SourceSalesAmounts::add($current,$report['totals']);TurnoverAmounts::add($current,$report['totals']);
                     $current['salesOrders']+=$report['totals']['salesOrders'];
+                    self::addOrderCounts($current,$report['totals']);
                     foreach(['orderedUnits','soldUnits'] as $field)$current[$field]=SalesUnitTotals::add($current[$field],$report['totals'][$field]);
                     $coverageStart=new \DateTimeImmutable($report['coverageStart']);$asOf=(new \DateTimeImmutable($report['asOf']))->setTimezone($zone);
                     $effectiveEnd=min($end,$clock,$asOf);
@@ -41,6 +42,7 @@ final class ReportingService
                     if($prior&&$prior['available']&&!$prior['partialHistory']&&new \DateTimeImmutable($prior['asOf'])>=$priorCutoff) {
                         $item['comparable']=true;++$comparable;SalesCalendar::add($previous,$prior['totals']);SourceSalesAmounts::add($previous,$prior['totals']);TurnoverAmounts::add($previous,$prior['totals']);
                         $previous['salesOrders']+=$prior['totals']['salesOrders'];
+                        self::addOrderCounts($previous,$prior['totals']);
                         foreach(['orderedUnits','soldUnits'] as $field)$previous[$field]=SalesUnitTotals::add($previous[$field],$prior['totals'][$field]);
                     }
                     for($day=$start;$day->format('Y-m-d')<=$to;$day=$day->modify('+1 day')) {
@@ -49,10 +51,13 @@ final class ReportingService
                         $unverified=isset($unverifiedDays[$key]);
                         // Verified orders still contribute on a day the source covers only in part.
                         $verified=$report['days'][$key]??null;
-                        $value=$verified??($known&&!$unverified?[...SalesCalendar::ZERO,...SourceSalesAmounts::ZERO,...TurnoverAmounts::ZERO]:null);
+                        $value=$verified??($known&&!$unverified?[...SalesCalendar::ZERO,...SourceSalesAmounts::ZERO,...TurnoverAmounts::ZERO,...TurnoverAmounts::ORDER_COUNTS]:null);
                         $limited=$unverified||(!$known&&$verified!==null);
                         $item['days'][]=['date'=>$key,'turnoverCents'=>$value['turnoverCents']??null,'cancelledTurnoverCents'=>$value['cancelledTurnoverCents']??null,'salesTurnoverCents'=>$value['salesTurnoverCents']??null,'panelSalesCents'=>$value['panelSalesCents']??null,'grossCents'=>$value['grossCents']??null,'cancelCents'=>$value['cancelCents']??null,'returnCents'=>($report['refundsVerified']??true)?($value['returnCents']??null):null,'netCents'=>$value===null?null:$value['grossCents']-$value['cancelCents']-$value['returnCents'],'orders'=>$value['orders']??null,'partial'=>$value!==null&&($limited||$asOf<$day->setTime(23,59,59))];
-                        $item['days'][array_key_last($item['days'])]['salesOrders']=$value['salesOrders']??$value['orders']??null;
+                        $lastDay=array_key_last($item['days']);
+                        $item['days'][$lastDay]['salesOrders']=$value['salesOrders']??$value['orders']??null;
+                        $item['days'][$lastDay]['cancelledOrders']=$value['cancelledOrders']??null;
+                        $item['days'][$lastDay]['returnedOrders']=$report['refundsVerified']?($value['returnedOrders']??null):null;
                         if($limited)$item['days'][array_key_last($item['days'])]['coverageLimited']=true;
                     }
                     foreach($report['products'] as $p)$products[]=['channel'=>$market['name'],'panelBasis'=>$report['panelBasis']??'invoice','refundsVerified'=>$report['refundsVerified']??true,...$p];
@@ -71,5 +76,12 @@ final class ReportingService
                 'previousTotals'=>$comparison?$total($previous):null,'comparisonAvailable'=>$comparison,'series'=>$series,'products'=>$products,'notes'=>$notes,
                 'payments'=>(new PaymentCalendar($this->db))->report($user,$company,$from,$to,$channel,historyPreset:$historyPreset)];
         });
+    }
+
+    private static function addOrderCounts(array &$total,array $row):void
+    {
+        foreach(array_keys(TurnoverAmounts::ORDER_COUNTS) as $field){
+            $total[$field]=$total[$field]===null||($row[$field]??null)===null?null:$total[$field]+$row[$field];
+        }
     }
 }

@@ -26,6 +26,9 @@ final class SalesPeriodMetrics
                 'turnoverCents'=>$value[$customerView?'salesTurnoverCents':'turnoverCents'],
                 'returnCents'=>$refundsVerified?$value['returnCents']:null,
                 'salesTurnoverCents'=>$value['salesTurnoverCents'],
+                'cancelledTurnoverCents'=>$value['cancelledTurnoverCents'],
+                'cancelledOrders'=>$value['cancelledOrders'],
+                'returnedOrders'=>$refundsVerified?$value['returnedOrders']:null,
                 'orders'=>$value[$customerView?'salesOrders':'orders'],
                 'partial'=>$value['partial'],
                 'availableFrom'=>max($start,$from)->format('Y-m-d'),
@@ -43,7 +46,7 @@ final class SalesPeriodMetrics
             foreach($windows as $key=>[$from,$to]){
                 $available=array_column($group,$key);
                 $metrics=[];
-                foreach(['turnoverCents','salesTurnoverCents','returnCents','orders'] as $field){
+                foreach(['turnoverCents','salesTurnoverCents','cancelledTurnoverCents','returnCents','orders','cancelledOrders','returnedOrders'] as $field){
                     $values=array_map(static fn(array $period)=>$period[$field]??null,$available);
                     $metrics[$field]=$values&&!in_array(null,$values,true)?array_sum($values):null;
                 }

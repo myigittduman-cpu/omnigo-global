@@ -37,7 +37,7 @@ export function analysisPeriodButtons(period,today=now()){
 }
 
 export const emptyMonthlyTotals=Object.freeze({
- turnoverCents:0,salesTurnoverCents:0,cancelledTurnoverCents:0,returnCents:0,orders:0,soldUnits:0,
+ turnoverCents:0,salesTurnoverCents:0,cancelledTurnoverCents:0,returnCents:0,orders:0,cancelledOrders:0,returnedOrders:0,soldUnits:0,
 });
 
 export function futureMonthReport({from,to,channel},company,channels){

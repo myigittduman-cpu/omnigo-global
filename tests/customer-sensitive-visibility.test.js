@@ -13,20 +13,23 @@ test('Analiz ciroyu iki role, kesinti göstergelerini Omnigo’ya sunar',()=>{
  for(const admin of [false,true]){
   const content=analysisResult({...report,sensitiveVisibility:{cancellations:admin,returns:admin}});
   assert.match(content,/100,00/);
-  assert.equal(content.includes('İptaller Sonrası Ciro'),admin);
-  assert.equal(content.includes('İptal & İade'),admin);
+  assert.equal(content.includes('İptal/iade sonrası ciro'),admin);
+  assert.equal(content.includes('İade edilen sipariş'),admin);
  }
 });
 test('Vizyona Aralık raporu ve dışa aktarımı müşteri ve yönetici için aynı görünürlük sınırını kullanır',()=>{
  const december={...report,company:{name:'Vizyona'},from:'2026-12-01',to:'2026-12-04',payments:{items:[]},
-  totals:{...totals,salesTurnoverCents:9000},detailedTurnover:true};
+  totals:{...totals,salesTurnoverCents:9000,cancelledOrders:1,returnedOrders:1},detailedTurnover:true};
  const manager={...december,sensitiveVisibility:{cancellations:true,returns:true,afterCancellationTurnover:true}};
  const customer={...december,hideMarketplaceSalesCancellations:true,turnoverDisplayBasis:'before_cancellations',
   totals:{turnoverCents:10000,orders:2,soldUnits:2},sensitiveVisibility:{cancellations:false,returns:false,afterCancellationTurnover:false}};
- assert.match(analysisResult(manager),/İptaller Sonrası Ciro[\s\S]*İade sonrası ciro[\s\S]*₺85,00/);
+ assert.match(analysisResult(manager),/Toplam ciro[\s\S]*İptal tutarı[\s\S]*İade tutarı[\s\S]*İptal\/iade sonrası ciro[\s\S]*₺85,00[\s\S]*Toplam sipariş[\s\S]*İptal edilen sipariş[\s\S]*İade edilen sipariş/);
  assert.match(analysisResult(customer),/₺100,00/);
  assert.doesNotMatch(analysisResult(customer),/iptal|iade/i);
- assert.ok(reportTables(manager)[0].rows.some(([label,value])=>label==='İade sonrası ciro (TL)'&&value===85));
+ assert.deepEqual(reportTables(manager)[0].rows.map(([label,value])=>[label,value]),[
+  ['Toplam ciro (TL)',100],['İptal tutarı (TL)',10],['İade tutarı (TL)',5],['İptal/iade sonrası ciro (TL)',85],
+  ['Toplam sipariş',2],['İptal edilen sipariş',1],['İade edilen sipariş',1],
+ ]);
  assert.doesNotMatch(JSON.stringify(reportTables(customer)),/iptal|iade/i);
 });
 test('Müşteri stok ayrıntısı ve satış formu gizli iade seçeneği üretmez',()=>{

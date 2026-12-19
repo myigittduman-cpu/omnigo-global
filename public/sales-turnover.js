@@ -23,5 +23,5 @@ export function turnoverTotal(rows,valueOf=turnoverValue){
 }
 export const turnoverDays=(days,valueOf=turnoverValue)=>(days||[]).map(day=>({...day,amountCents:valueOf(day)}));
 export const turnoverNote='Satış tutarından iptaller çıkarılır. İadeler, komisyon ve giderler bu tutardan düşülmez; bu rakam hesaba geçen ödeme değildir. Sipariş ve sevkiyat tabloları fatura tutarını kullanır.';
-export const turnoverLabel=row=>row?.turnoverDisplayBasis==='after_cancellations'?'İptal sonrası ciro':customerTurnover(row)?'Ciro':'İptaller sonrası ciro';
+export const turnoverLabel=row=>customerTurnover(row)?'Ciro':'Satış cirosu';
 export const turnoverDescription=row=>customerTurnover(row)&&row?.turnoverDisplayBasis!=='after_cancellations'?'Ciro, pazaryerlerinden aktarılan satış tutarıdır. Sipariş ve sevkiyat tablolarında fatura tutarı gösterilir.':turnoverNote;

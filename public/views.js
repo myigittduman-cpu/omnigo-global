@@ -1,6 +1,7 @@
 import {manualSalesTotals,salesWithManualDetail} from './manual-sales-view.js';
 import {refundCoverageNote} from './sales-refund-notice.js';
-import {rawTurnoverMoney,cancelledTurnoverMoney,turnoverValue,turnoverMoney,turnoverTotal,turnoverDays,turnoverNote,salesTurnoverVisible,customerTurnover} from './sales-turnover.js';
+import {salesTurnoverVisible,customerTurnover} from './sales-turnover.js';
+import {analysisMeasures,formatSalesMeasure,visibleSalesBreakdown} from './analysis-metrics.js';
 import {salesPeriodMetrics} from './sales-period-metrics.js';
 import {customerSensitiveVisibility} from './customer-sensitive-visibility.js';
 import {customerCan} from './customer-access.js';
@@ -24,18 +25,19 @@ function pendingRefundNotice(data){
  const channels=[...new Set(data.sales.filter(row=>row.refundsVerified===false).map(row=>row.channel).filter(channel=>typeof channel==='string'&&channel.trim()))];
  return channels.length?i18nText`${channels.join(', ')} için iade verileri henüz aktarılmadı.`:i18nT('Bazı pazaryerlerinin iade verileri henüz aktarılmadı.');
 }
-function salesStatCards(data,showDetails=true,grossOnly=false,showTurnover=true){
- const s=data.summary,client=customerTurnover(data),value=fn=>data.sales.length?fn(s):'—';
+function salesStatCards(data,showDetails=true,showTurnover=true){
+ const s=data.summary,client=customerTurnover(data);
  const detail=showDetails?i18nHtml`<span class="stat-foot">Seçili dönemin kayıtları<br>${esc(salesFreshness(data))}</span>`:'';
  const selected=data.dateRange,period=selected&&(selected.from!==now().slice(0,7)+'-01'||selected.to!==now())?'Seçili dönem':'Bu Ay';
  const monthTurnover=data.marketplaceSales?.currentMonthTurnoverCents;
- let turnover='';
- if(showTurnover&&salesTurnoverVisible(data)){
-  turnover=client
-   ?i18nHtml`<article class="stat featured stat--money"><span class="stat-label">${i18nT('Bu ay')}</span><strong>${Number.isSafeInteger(monthTurnover)?money(monthTurnover):i18nT('Bekleniyor')}</strong></article>`
-   :i18nHtml`<article class="stat featured"><span class="stat-label">${i18nT(period)}</span><dl class="turnover-card-rows"><div><dt>Ciro</dt><dd>${value(rawTurnoverMoney)}</dd></div>${grossOnly?'':i18nHtml`<div><dt>İptal tutarı</dt><dd>${value(cancelledTurnoverMoney)}</dd></div><div class="turnover-card-net"><dt>İptaller sonrası ciro</dt><dd>${value(turnoverMoney)}</dd></div>`}</dl></article>`;
+ const fields=visibleSalesBreakdown(data).filter(([, ,amount])=>!amount||showTurnover);
+ const details=fields.some(([key])=>key==='cancelledOrders'||key==='returnedOrders');
+ if(details){
+  const values=analysisMeasures(data.sales.length?s:null,s?.refundsVerified);
+  return i18nHtml`<article class="stat featured"><span class="stat-label">${i18nT(period)}</span><dl class="turnover-card-rows">${fields.map(([key,label,amount])=>i18nHtml`<div><dt>${i18nT(label)}</dt><dd>${formatSalesMeasure(values[key],amount)}</dd></div>`).join('')}</dl>${detail}</article>`;
  }
- return turnover+i18nHtml`<article class="stat"><span class="stat-label">Sipariş sayısı</span><strong>${data.sales.length?s.orders:'—'}</strong>${detail}</article>`;
+ const turnover=showTurnover&&salesTurnoverVisible(data)?i18nHtml`<article class="stat featured stat--money"><span class="stat-label">${i18nT(client?'Bu ay':period)}</span><strong>${client?Number.isSafeInteger(monthTurnover)?money(monthTurnover):i18nT('Bekleniyor'):formatSalesMeasure(analysisMeasures(data.sales.length?s:null).turnover,true)}</strong></article>`:'';
+ return turnover+i18nHtml`<article class="stat"><span class="stat-label">Toplam sipariş</span><strong>${data.sales.length?s.orders:'—'}</strong>${detail}</article>`;
 }
 export function stats(data,{payments=true,showDetails=true,periodMetrics=null,forecast=null,overview=false,state=null}={}){
  const s=data.summary;
@@ -54,7 +56,7 @@ export function stats(data,{payments=true,showDetails=true,periodMetrics=null,fo
   paymentStats=i18nHtml`<article class="stat stat--money"><span class="stat-label">${i18nT(overview?'Bu Ay Beklenen Hakediş':'Beklenen hakediş')}</span><strong>${expected==null?'—':money(expected)}</strong>${expectedDetail}</article>
   <article class="stat stat--money stat--paid"><span class="stat-label">${i18nT(overview?'Bu Ay Hesaba Geçen':'Hesaba geçen')}</span><strong>${paid==null?'—':money(paid)}</strong>${receivedDetail}</article>`;
  }
- const sales=periodMetrics?'':salesStatCards(data,showDetails,overview,!overview||!state||!manualSalesTotals(state,data.dateRange)?.open);
+ const sales=periodMetrics?'':salesStatCards(data,showDetails,!overview||!state||!manualSalesTotals(state,data.dateRange)?.open);
  const statsClass=sales?(customerTurnover(data)?' stats--customer':''):' stats--payments-pair';
  const grouped=overview&&periodMetrics&&payments&&data.overviewPaymentPeriods;
  const summary=grouped?overviewPaymentPeriods(data.overviewPaymentPeriods,paymentStats):

@@ -5,7 +5,7 @@ namespace Omnigo;
 /** A company-scoped, local-snapshot monthly report; no marketplace requests or settings writes. */
 final class MonthlyClosingReport
 {
-    public const FIELDS=['turnoverCents','orders','cancelledTurnoverCents','cancelledOrders','salesTurnoverCents','salesOrders','returnCents','afterReturnsCents'];
+    public const FIELDS=['turnoverCents','cancelledTurnoverCents','returnCents','afterReturnsCents','orders','cancelledOrders','returnedOrders','salesTurnoverCents','salesOrders'];
     public function __construct(private Database $db) {}
     public function report(array $user,int $company,string $month,?\DateTimeImmutable $clock=null):array
     {
@@ -15,7 +15,7 @@ final class MonthlyClosingReport
         [$from,$to]=self::range($month,$clock);
         $access=$policy->access($user,$to);
         $protected=$policy->protectsLifecycle($user,$to);
-        $detailed=$policy->isVizyona()&&$user['role']==='admin'&&$to>=CustomerTurnoverDisplay::GROSS_FROM;
+        $detailed=$user['role']==='admin'||(!$protected&&CustomerTableVisibility::fromAccess($access,'overview')['returns']);
         $read=function()use($user,$company,$month,$clock,$from,$to,$access,$protected,$detailed){
             $channels=CustomerMarketplaces::reportingChannels($this->db,$company,(new Repository($this->db))->records($company,'channels',$user));
             $channels=array_values(array_filter($channels,static fn($c)=>MarketplaceVisibility::visible($c['name'])&&($user['role']==='admin'||$c['status']==='active'||!empty($c['historical']))));
@@ -27,8 +27,8 @@ final class MonthlyClosingReport
                 $row=['channel'=>$channel['name'],'state'=>!$available?'unavailable':($partial?'partial':'complete'),
                     'message'=>!$available?($data['message']??'Veri bekleniyor'):($partial?'Eksik tarih kapsamı':'Aktarılmış kayıtlar doğrulandı'),
                     'coverageFrom'=>$data['coverageFrom']??null,'asOf'=>$data['asOf']??null];
-                foreach(self::FIELDS as $field)$row[$field]=$available?($field==='cancelledOrders'?max(0,($totals['orders']??0)-($totals['salesOrders']??0)):($totals[$field]??null)):null;
-                if(($data['refundsVerified']??false)!==true)$row['returnCents']=null;
+                foreach(self::FIELDS as $field)$row[$field]=$available?($totals[$field]??null):null;
+                if(($data['refundsVerified']??false)!==true)$row['returnCents']=$row['returnedOrders']=null;
                 if($row['salesTurnoverCents']!==null&&$row['returnCents']!==null)$row['afterReturnsCents']=$row['salesTurnoverCents']-$row['returnCents'];
                 $rows[]=$row;
             }
@@ -60,16 +60,20 @@ final class MonthlyClosingReport
     {
         $flags=$admin?CustomerTableVisibility::ALL:CustomerTableVisibility::fromAccess($access,'overview');
         $money=$admin||CustomerTurnoverDisplay::canView($access);
+        $full=$admin||(!$protected&&$flags['cancellations']&&$flags['returns']&&$flags['afterCancellationTurnover']);
         $fields=array_values(array_filter(self::FIELDS,static fn($field)=>match($field){
-            'turnoverCents'=>$money&&($admin||$protected),
-            'orders'=>$admin||$protected,
-            'returnCents','afterReturnsCents'=>$detailed,
+            'turnoverCents'=>$money&&($full||$protected),
+            'orders'=>$full||$protected,
+            'returnCents'=>$money&&$detailed&&$flags['returns'],
+            'afterReturnsCents'=>$money&&$detailed&&$full&&$flags['returns'],
+            'returnedOrders'=>$detailed&&$flags['returns'],
             'cancelledTurnoverCents'=>$money&&$flags['cancellations'],
             'cancelledOrders'=>$flags['cancellations'],
-            'salesTurnoverCents'=>$money&&($admin||$flags['afterCancellationTurnover']),
-            'salesOrders'=>!$protected,
+            'salesTurnoverCents'=>$money&&!$full&&$flags['afterCancellationTurnover'],
+            'salesOrders'=>!$protected&&!$full,
         }));
         $result['fields']=$fields;$allowed=array_flip($fields);
+        if($admin)$allowed+=array_flip(['salesTurnoverCents','salesOrders']);
         foreach($result['rows'] as &$row)$row=array_intersect_key($row,array_flip(['channel','state','message','coverageFrom','asOf'])+$allowed);
         unset($row);$result['totals']=array_intersect_key($result['totals'],$allowed);
         return $result;

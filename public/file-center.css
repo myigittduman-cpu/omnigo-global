@@ -38,8 +38,10 @@
 .file-center-table td small {margin-top:3px;color:var(--muted,#b6c4d4)}
 .file-center .corporate-table .file-market-cell {min-width:74px;text-align:center}
 .file-market-title {justify-content:center}
-.file-market-state {display:inline-block;font-size:20px;font-weight:700;line-height:1;color:#f4a6a4}
-.file-market-state[data-listed="true"] {color:#9cdcb3}
+.file-market-state {display:inline-flex;align-items:center;justify-content:center;gap:5px;vertical-align:middle;white-space:nowrap}
+.file-market-icon {display:grid;place-items:center;flex:none;inline-size:20px;block-size:20px;border-radius:50%;background:#48596d;color:#fff;font-size:15px;font-weight:700;line-height:1}
+.file-market-icon[data-market-icon="present"] {background:#267646}
+.file-market-icon:is([data-market-icon="missing"],[data-market-icon="closed"]) {background:#a8323e}
 .file-center-filename {overflow-wrap:anywhere}
 .file-center-pages {justify-content:space-between;margin-top:10px}
 .file-center-pages>div {justify-content:flex-end}

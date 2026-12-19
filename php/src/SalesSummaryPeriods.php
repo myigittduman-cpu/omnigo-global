@@ -10,13 +10,14 @@ final class SalesSummaryPeriods
         $available=$coverageEnd>=$start&&$coverageStart<=$end;
         $value=['available'=>$available,'partial'=>$coverageStart>$start||$coverageEnd->format('Y-m-d')<$end->format('Y-m-d'),'from'=>$start->format('Y-m-d'),'to'=>$end->format('Y-m-d'),...SalesCalendar::ZERO,...SourceSalesAmounts::ZERO,'quantity'=>0,'salesQuantity'=>0];
         $value['operationalCancelCents']=0;
-        $value+=TurnoverAmounts::ZERO;
+        $value+=TurnoverAmounts::ZERO+TurnoverAmounts::ORDER_COUNTS;
         $value['salesOrders']=0;
         $value['orderedQuantity']=0;
         foreach($orders as $order){
             if($order['at']<$start||$order['at']>$end||$order['at']<$coverageStart||$order['at']>$coverageEnd)continue;
             SalesCalendar::add($value,$order);
             $value['salesOrders']+=$order['salesOrders']??$order['orders'];
+            foreach(TurnoverAmounts::orderCounts($order) as $field=>$count)$value[$field]+=$order[$field]??$count;
             $value['operationalCancelCents']+=$order['operationalCancelCents']??0;
             SourceSalesAmounts::add($value,$order);
             TurnoverAmounts::add($value,$order);

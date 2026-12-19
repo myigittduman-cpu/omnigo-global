@@ -1,13 +1,13 @@
-import {salesTurnoverVisible,customerTurnover} from './sales-turnover.js';
+import {salesTurnoverVisible} from './sales-turnover.js';
 import {loadingState} from './content-state.js';
 import {documentOutputActions} from './document-output-actions.js';
 import {t as i18nT,text as i18nText,html as i18nHtml} from './i18n.js';
 import {currentLocale} from './i18n.js';
-import {esc,money,date,now} from './ui.js';
+import {esc,date,now} from './ui.js';
 import {salesChart,chartColors} from './report-chart.js';
 import {reportProducts} from './report-products.js';
 import {marketplaceVisible} from './marketplace-visibility.js';
-import {analysisMeasures,analysisDeductionLabel,showAfterCancellationTurnover,showDetailedTurnover} from './analysis-metrics.js';
+import {analysisMeasures,formatSalesMeasure,visibleSalesBreakdown} from './analysis-metrics.js';
 import {analysisPeriodButtons,analysisPeriodRange} from './analysis-periods.js';
 import {manualSalesReport} from './manual-sales-view.js';
 export function analysisShell(state){
@@ -44,31 +44,22 @@ export function analysisOutputActions(){
 export function analysisResult(report,hidden=[],state=null){
  const amounts=salesTurnoverVisible(report);
  const sales=state?manualSalesReport(state,report):null;
- const showSummaryAmounts=amounts||Boolean(sales);
- const detailed=!sales&&showDetailedTurnover(report);
- const deduction=sales?'İptal & İade':analysisDeductionLabel(report);
- const values=analysisMeasures(report.totals,report.refundsVerified,report.sensitiveVisibility);
+ const values=analysisMeasures(report.totals,report.refundsVerified);
+ const fields=sales?[
+  ['turnover','Toplam ciro',true],['combined','İade / iptal',true],['afterReturns','İptal/iade sonrası ciro',true],['orders','Toplam sipariş',false],
+ ]:visibleSalesBreakdown(report);
  if(sales){
   values.turnover=sales.turnover;
-  values.afterCancellations=sales.afterCancellations;
-  values.deductions=sales.deductions;
-  values.average=values.orders>0?Math.round(sales.turnover/values.orders):null;
+  values.afterReturns=sales.afterCancellations;
+  values.combined=sales.deductions;
  }
- const metric=(name,value,format=money)=>i18nHtml`<div class="analysis-metric-value"><span>${i18nT(name)}</span><strong>${value===null?'—':format(value)}</strong></div>`;
- const count=value=>value.toLocaleString(currentLocale());
- const chart=amounts?i18nHtml`<section class="report-panel analysis-chart" aria-labelledby="analysis-chart-title"><div class="report-section-title"><h2 id="analysis-chart-title">Satış grafiği</h2><span>${i18nT(!report.hideMarketplaceSalesCancellations&&report.turnoverDisplayBasis==='after_cancellations'?'Günlük iptal sonrası ciro':'Günlük ciro')}</span></div><div class="chart-legend">${report.series.map((s,i)=>i18nHtml`<label><input type="checkbox" data-chart-channel="${esc(s.channel)}" ${hidden.includes(s.channel)?'':'checked'} ${s.available?'':'disabled'}><span class="chart-dot color-${i%chartColors.length}"></span>${esc(s.channel)}${s.available?'':' · veri yok'}</label>`).join('')}</div><div data-chart>${salesChart(report.series,hidden)}</div></section>`:'';
- const summary=i18nHtml`<div class="report-metrics analysis-metrics" data-analysis-amounts="${showSummaryAmounts}">
-  ${showSummaryAmounts?i18nHtml`<article class="analysis-turnover-pair">${metric(!sales&&!report.hideMarketplaceSalesCancellations&&report.turnoverDisplayBasis==='after_cancellations'?'İptal sonrası ciro':'Ciro',values.turnover)}${sales||showAfterCancellationTurnover(report)?metric('İptaller Sonrası Ciro',values.afterCancellations):''}</article>`:''}
-  <article>${metric('Sipariş sayısı',values.orders,count)}</article>
-  ${showSummaryAmounts?i18nHtml`<article>${metric('Sipariş Başına Satış',values.average)}</article>`:''}
-  ${detailed?i18nHtml`<article>${metric('İptal tutarı',values.cancellationAmount)}</article><article>${metric('İade tutarı',values.returnAmount)}</article><article>${metric('İade sonrası ciro',values.afterReturns)}</article>`:deduction?i18nHtml`<article class="analysis-metric-wide">${metric(deduction,values.deductions)}</article>`:''}
-  <article class="analysis-metric-wide${deduction?'':' analysis-metric-full'}">${metric('Satılan ürün adedi',values.units,count)}</article>
- </div>`;
+ const chart=amounts?i18nHtml`<section class="report-panel analysis-chart" aria-labelledby="analysis-chart-title"><div class="report-section-title"><h2 id="analysis-chart-title">Satış grafiği</h2><span>${i18nT('Günlük ciro')}</span></div><div class="chart-legend">${report.series.map((s,i)=>i18nHtml`<label><input type="checkbox" data-chart-channel="${esc(s.channel)}" ${hidden.includes(s.channel)?'':'checked'} ${s.available?'':'disabled'}><span class="chart-dot color-${i%chartColors.length}"></span>${esc(s.channel)}${s.available?'':' · veri yok'}</label>`).join('')}</div><div data-chart>${salesChart(report.series,hidden)}</div></section>`:'';
+ const summary=i18nHtml`<div class="report-metrics analysis-metrics" data-analysis-amounts="${amounts}">${fields.map(([key,label,monetary])=>i18nHtml`<article><div class="analysis-metric-value"><span>${i18nT(label)}</span><strong>${formatSalesMeasure(values[key],monetary)}</strong></div></article>`).join('')}</div>`;
  const notes=report.notes.filter(note=>!note.endsWith(': seçilen dönemin tamamı henüz aktarılmadı.'));
  const incomplete=report.series.some(series=>series.days.some(day=>day.coverageLimited));
  const preset=analysisPeriodRange('history');
  const range=report.from===preset.from&&report.to===preset.to?'':i18nHtml`<p class="report-note">Seçili dönem ${date(report.from)} – ${date(report.to)}</p>`;
  const distribution=sales?i18nHtml`<section class="report-panel monthly-sales"><div class="report-section-title"><h2>Pazaryeri satışları</h2></div>${sales.table}</section>`:'';
- return i18nHtml`${range}${incomplete?i18nHtml('<p class="report-note">Toplamlar doğrulanmış kayıtları içerir.</p>'):''}<p class="report-export-status" role="status"></p>${summary}${distribution}${notes.map(n=>i18nHtml`<p class="report-warning">${esc(n)}</p>`).join('')}<section class="report-panel report-products" data-report-products>${reportProducts(report.products,{amounts,gross:customerTurnover(report),neutral:report.hideMarketplaceSalesCancellations,adjusted:report.turnoverDisplayBasis==='after_cancellations',afterCancellation:customerTurnover(report)&&showAfterCancellationTurnover(report)})}</section>${chart}`;
+ return i18nHtml`${range}${incomplete?i18nHtml('<p class="report-note">Toplamlar doğrulanmış kayıtları içerir.</p>'):''}<p class="report-export-status" role="status"></p>${summary}${distribution}${notes.map(n=>i18nHtml`<p class="report-warning">${esc(n)}</p>`).join('')}<section class="report-panel report-products" data-report-products>${reportProducts(report.products,{report})}</section>${chart}`;
 }
 

@@ -32,8 +32,9 @@ export async function createWorkbook(report,tables,logos=[]){
   sheet.getRow(7).values=table.head;styleHeader(sheet.getRow(7),widths.length);
   for(const [index,values] of table.rows.entries()){
    const row=sheet.addRow(values.map((value,column)=>reportCell(value,table.head[column],table,values)));
-   const money=values[0]===i18nT('Sipariş sayısı')?[]:table.money.map(column=>column+1);
-   const integers=table.head.map((label,column)=>table.integers?.includes(column)||[i18nT('Sipariş'),i18nT('Brüt adet'),i18nT('Net adet')].includes(label)||values[0]===i18nT('Sipariş sayısı')?column+1:0).filter(Boolean);
+   const integerRow=table.integerRows?.includes(index)||values[0]===i18nT('Sipariş sayısı');
+   const money=integerRow?[]:table.money.map(column=>column+1);
+   const integers=table.head.map((label,column)=>table.integers?.includes(column)||[i18nT('Sipariş'),i18nT('Brüt adet'),i18nT('Net adet')].includes(label)||integerRow?column+1:0).filter(Boolean);
    styleBody(row,widths,{money,integers,texts:table.head.map((label,column)=>label===i18nT('Ürün kodu')?column+1:0).filter(Boolean)});
    row.eachCell((cell,column)=>{
     if(cell.value instanceof Date)cell.numFmt=table.name===i18nT('Veri kapsamı')||table.dateTimes?.includes(column-1)?workbookFormats.dateTime:workbookFormats.date;

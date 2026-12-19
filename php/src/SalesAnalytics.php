@@ -56,7 +56,7 @@ final class SalesAnalytics
             }
             $refundsVerified=(!$useLive||$provider!=='idefix'||($state['refundsVerified']??false)===true)
                 &&(!$useArchive||$archive['refundsVerified']===true);
-            $totals=[...SalesCalendar::ZERO,...SourceSalesAmounts::ZERO,...TurnoverAmounts::ZERO,'salesOrders'=>0,'orderedUnits'=>0,'soldUnits'=>0];$products=[];$missing=0;$unknownQuantities=0;$days=[];
+            $totals=[...SalesCalendar::ZERO,...SourceSalesAmounts::ZERO,...TurnoverAmounts::ZERO,...TurnoverAmounts::ORDER_COUNTS,'salesOrders'=>0,'orderedUnits'=>0,'soldUnits'=>0];$products=[];$missing=0;$unknownQuantities=0;$days=[];
             $entries=$this->reportOrders($company,$provider,$useLive?$liveStart:null,$useArchive?$archive['orders']:[],$archiveLimit);
             foreach ($entries as $entry) {
                 $order=$entry['order'];
@@ -70,9 +70,13 @@ final class SalesAnalytics
                 $sourceAmounts=SourceSalesAmounts::order($provider,$entry['source']);
                 SalesCalendar::add($totals,$order);SourceSalesAmounts::add($totals,$sourceAmounts);
                 $turnover=CustomerTurnoverDisplay::orderAmounts(TurnoverAmounts::order($provider,$entry['source']),$gross);TurnoverAmounts::add($totals,$turnover);
-                $day=SalesCalendar::day($order['createdAt']);$days[$day]??=[...SalesCalendar::ZERO,...SourceSalesAmounts::ZERO,...TurnoverAmounts::ZERO,'salesOrders'=>0];SalesCalendar::add($days[$day],$order);SourceSalesAmounts::add($days[$day],$sourceAmounts);TurnoverAmounts::add($days[$day],$turnover);
+                $day=SalesCalendar::day($order['createdAt']);$days[$day]??=[...SalesCalendar::ZERO,...SourceSalesAmounts::ZERO,...TurnoverAmounts::ZERO,...TurnoverAmounts::ORDER_COUNTS,'salesOrders'=>0];SalesCalendar::add($days[$day],$order);SourceSalesAmounts::add($days[$day],$sourceAmounts);TurnoverAmounts::add($days[$day],$turnover);
                 $salesOrders=$gross?$order['orders']:TurnoverAmounts::activeOrders($entry['source']);
                 $totals['salesOrders']+=$salesOrders;$days[$day]['salesOrders']+=$salesOrders;
+                foreach(TurnoverAmounts::orderCounts($entry['source']) as $field=>$count){
+                    $totals[$field]+=$count;
+                    $days[$day][$field]+=$count;
+                }
                 $units=$customerView&&!$gross?SalesUnitTotals::activeOrder($entry['source']):SalesUnitTotals::quantity($entry['source'],'quantity');
                 $totals['orderedUnits']=SalesUnitTotals::add($totals['orderedUnits'],$units);
                 $totals['soldUnits']=SalesUnitTotals::add($totals['soldUnits'],$customerView?$units:SalesUnitTotals::quantity($order,'netQuantity'));
@@ -101,6 +105,11 @@ final class SalesAnalytics
             usort($products,fn($a,$b)=>(($b[$units]??-1)<=>($a[$units]??-1))?:($b[$amount]<=>$a[$amount])?:strcmp($a['sku'].$a['title'],$b['sku'].$b['title']));
             $unknownQuantities=count(array_filter($products,fn($row)=>$row[$units]===null));
             $top=$missing?[]:array_slice(array_values(array_filter($products,fn($row)=>($row[$units]??0)>0)),0,10);
+            if(!$refundsVerified){
+                $totals['returnedOrders']=null;
+                foreach($days as &$value)$value['returnedOrders']=null;
+                unset($value);
+            }
             $totals['netCents']=$totals['grossCents']-$totals['cancelCents']-$totals['returnCents'];
             return [...$base,'available'=>true,'panelBasis'=>['idefix'=>'before_discounts','pazarama'=>'buyer_payment'][$provider]??'invoice','refundsVerified'=>$refundsVerified,'totals'=>$totals,'products'=>array_slice($products,$page*$limit,$limit),'topProducts'=>$top,'productCount'=>count($products),'pageSize'=>$limit,'hasMore'=>count($products)>($page+1)*$limit,'days'=>$days,
                 'missingProductOrders'=>$missing,'unknownQuantities'=>$unknownQuantities,'partialHistory'=>$coverageStart>$start||$separateCoverage||$unverifiedDays!==[],

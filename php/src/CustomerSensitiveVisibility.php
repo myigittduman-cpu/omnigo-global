@@ -15,7 +15,7 @@ final class CustomerSensitiveVisibility
     public static function redact(array $value,array $flags,bool $protected=false):array
     {
         $afterCancellation=$flags['afterCancellationTurnover']??($flags['cancellations']&&$flags['returns']);
-        if($flags['cancellations']&&$flags['returns']&&$afterCancellation)return $value;
+        if(!$protected&&$flags['cancellations']&&$flags['returns']&&$afterCancellation)return $value;
         if(array_key_exists('grossCents',$value)||array_key_exists('turnoverCents',$value)){
             if(!$flags['cancellations']||!$flags['returns'])unset($value['netCents'],$value['averageCents']);
             if(!$afterCancellation&&!self::projected($value)){
@@ -23,10 +23,10 @@ final class CustomerSensitiveVisibility
             }
         }
         foreach($value as $key=>$item){
-            $sensitive=(!$flags['cancellations']&&in_array($key,['cancelCents','cancelledTurnoverCents','operationalCancelCents','cancelQty','cancelQuantity','cancelledQuantity','cancelledProducts','cancelled','cancellation','cancellationHistory','cancellationRequestHistory','cancellationNeedsReview','operationalCancellation','marketplaceCancellation'],true))
-                ||(!$flags['returns']&&in_array($key,['returnCents','returnQty','returnQuantity','returnedQuantity','refundedQuantity','returnedOrders','returned','refundsVerified','returnAmountVerified','marketplaceReturn','returnRequests','returnItems'],true))
+            $sensitive=(!$flags['cancellations']&&in_array($key,['cancelCents','cancelledTurnoverCents','cancelledOrders','totalOrders','totalTurnoverCents','operationalCancelCents','cancelQty','cancelQuantity','cancelledQuantity','cancelledProducts','cancelled','cancellation','cancellationHistory','cancellationRequestHistory','cancellationNeedsReview','operationalCancellation','marketplaceCancellation'],true))
+                ||(!$flags['returns']&&in_array($key,['returnCents','afterReturnsCents','returnQty','returnQuantity','returnedQuantity','refundedQuantity','returnedOrders','returned','refundsVerified','returnAmountVerified','marketplaceReturn','returnRequests','returnItems'],true))
                 ||(!$afterCancellation&&in_array($key,['salesTurnoverCents','salesTurnoverAverageCents','salesOrders'],true));
-            $protectedDetail=$protected&&in_array($key,['cancelledOrders','cancelledAt','cancelledQty','cancelReason','cancellationReason',
+            $protectedDetail=$protected&&in_array($key,['cancelledOrders','returnedOrders','totalOrders','totalTurnoverCents','cancelledAt','cancelledQty','cancelReason','cancellationReason',
                 'cancellationMark','returnLines','returnReason','returnedAt','refundCoverage','refundedAt','refunds','refundCents','refundAmountCents','afterReturnsCents'],true);
             if($sensitive||$protectedDetail){unset($value[$key]);continue;}
             if(is_string($item)&&in_array($key,['state','status','rowStatus','displayRowStatus','shippingState','deliveryStatus','fulfillmentStatus','statusLabel','marketplaceStatus','marketplaceStatusText','marketplaceStatusLabel','fulfillmentStatusText','packageStatus'],true)){

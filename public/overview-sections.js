@@ -1,7 +1,8 @@
 import {closingShell,bindMonthlyClosing} from './monthly-closing.js';
-import {turnoverMoney,rawTurnoverMoney,salesTurnoverVisible,customerTurnover} from './sales-turnover.js';
+import {customerTurnover} from './sales-turnover.js';
+import {analysisMeasures,formatSalesMeasure,visibleSalesBreakdown} from './analysis-metrics.js';
 import {html,t} from './i18n.js';
-import {esc,money} from './ui.js';
+import {esc} from './ui.js';
 import {api} from './api.js';
 import {workspaceRange} from './workspace-date-range.js';
 import {workspaceToken,sameWorkspace} from './workspace-context.js';
@@ -37,9 +38,10 @@ export function overviewTopContent(state){
  return html`<section class="overview-sections" data-overview-sections>${topShell(state)}</section>`;
 }
 export function overviewTopResult(data){
- const rows=rankBestsellers(data.products),amounts=salesTurnoverVisible(data);
- const adjusted=data.turnoverDisplayBasis==='after_cancellations',raw=customerTurnover(data),after=amounts&&raw&&!adjusted&&data.sensitiveVisibility?.afterCancellationTurnover===true;
- return (data.notes||[]).map(note=>html`<p class="sales-warning">${esc(note)}</p>`).join('')+(rows.length?html`<div class="table-scroll"><table class="overview-top-table"><thead><tr><th>Sıra</th><th>Ürün / stok kodu</th><th>Pazaryerleri</th><th>${t(raw?'Satış adedi':'Net satış adedi')}</th>${amounts?html`<th>${t(adjusted?'İptal sonrası ciro':'Satış tutarı')}</th>`:''}${after?html`<th>İptaller Sonrası Ciro</th>`:''}</tr></thead><tbody>${rows.map(p=>html`<tr><td>${p.rank}</td><td><div class="sales-product-name">${productImage(p)}<div><strong>${esc(p.title)}</strong><small>${esc(p.sku)}</small></div></div></td><td>${esc(p.channels.join(', '))}</td><td>${p.netQuantity}</td>${amounts?html`<td>${raw?rawTurnoverMoney(p):turnoverMoney(p)}</td>`:''}${after?html`<td>${p.salesTurnoverCents===null?t('Bekleniyor'):money(p.salesTurnoverCents)}</td>`:''}</tr>`).join('')}</tbody></table></div>`:html`<p class="sales-blank">Seçili aralıkta satış adedi doğrulanmış ürün bulunmuyor.</p>`);
+ const rows=rankBestsellers(data.products),raw=customerTurnover(data);
+ const fields=visibleSalesBreakdown(data,{orders:false});
+ const values=rows.map(row=>analysisMeasures(row,data.refundsVerified!==false&&row.refundsVerified!==false));
+ return (data.notes||[]).map(note=>html`<p class="sales-warning">${esc(note)}</p>`).join('')+(rows.length?html`<div class="table-scroll"><table class="overview-top-table"><thead><tr><th>Sıra</th><th>Ürün / stok kodu</th><th>Pazaryerleri</th><th>${t(raw?'Satış adedi':'Net satış adedi')}</th>${fields.map(([,label])=>html`<th>${t(label)}</th>`).join('')}</tr></thead><tbody>${rows.map((p,index)=>html`<tr><td>${p.rank}</td><td><div class="sales-product-name">${productImage(p)}<div><strong>${esc(p.title)}</strong><small>${esc(p.sku)}</small></div></div></td><td>${esc(p.channels.join(', '))}</td><td>${p.netQuantity}</td>${fields.map(([field,,amount])=>html`<td>${formatSalesMeasure(values[index][field],amount)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`:html`<p class="sales-blank">Seçili aralıkta satış adedi doğrulanmış ürün bulunmuyor.</p>`);
 }
 export function bindOverviewSections(root,state,options={}){
  bindAttentionCenter(root,state,options);

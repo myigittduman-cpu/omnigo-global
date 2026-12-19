@@ -10,7 +10,7 @@ test('Sıfır veya eksik karşılaştırma sonsuz yüzde üretmez',()=>{
 test('Ciro ile dönem, iptal ve iade ayrıntısı bağımsız görünür',()=>{
  const period={available:true,from:'2026-10-10',to:'2026-10-16',turnoverCents:15000,salesCents:14000,amountCents:12000,cancelCents:1000,returnCents:2000,salesQuantity:4,quantity:3};
  const item={available:true,displayBasis:'sales_before_returns',completedPeriods:true,periods:{seven:period},days:[],asOf:'2026-10-17T17:00:00+03:00'};
- const html=summaryBody(item,'amount','2026-10');assert.match(html,/<strong>₺140,00/);assert.match(html,/<dt>İptal<\/dt><dd>₺10,00/);assert.match(html,/<dt>İade<\/dt><dd>₺20,00/);assert.match(html,/<dt>İptaller sonrası ciro<\/dt><dd>₺140,00/);assert.match(html,/10 Eki.*16 Eki/);assert.match(html,/Satış özeti/);
+ const html=summaryBody(item,'amount','2026-10');assert.match(html,/<strong>₺140,00/);assert.match(html,/<dt>İptal tutarı<\/dt><dd>₺10,00/);assert.match(html,/<dt>İade tutarı<\/dt><dd>₺20,00/);assert.match(html,/<dt>İptal\/iade sonrası ciro<\/dt><dd>₺120,00/);assert.match(html,/10 Eki.*16 Eki/);assert.match(html,/Satış özeti/);
  assert.match(summaryBody(item,'quantity','2026-10'),/4 adet/);
  assert.deepEqual(summarySeries('amount',item).map(s=>s.field),['salesCents','amountCents','cancelCents','returnCents']);
  assert(!summarySeries('amount',{refundsVerified:false}).some(s=>s.field==='returnCents'));

@@ -30,9 +30,14 @@ function pagination({page,pageSize,total}){
 }
 
 function marketCell(value){
+ const status=value?.status;
  const listed=value?.listed===true;
- const label=listed?t('Katalogda var'):value?.status==='not_found'?t('Katalogda yok'):t('Katalog kaydı doğrulanmadı');
- return html`<td class="file-market-cell"><span class="file-market-state" data-listed="${listed}" role="img" aria-label="${esc(label)}">${listed?'✓':'×'}</span></td>`;
+ const closed=listed&&(status==='closed'||status==='depleted');
+ const marker=listed?'present':status==='not_found'?'missing':'unverified';
+ const label=closed?t('Ürün mevcut fakat satışa kapalı.'):listed
+  ?status==='active'?t('Ürün mevcut ve satışa açık.'):status==='out_of_stock'?t('Ürün mevcut, stok yok.'):t('Katalogda var')
+  :status==='not_found'?t('Katalogda yok'):t('Katalog kaydı doğrulanmadı');
+ return html`<td class="file-market-cell"><span class="file-market-state" data-listed="${listed}" role="img" aria-label="${esc(label)}" title="${esc(label)}"><span class="file-market-icon" data-market-icon="${marker}" aria-hidden="true">${listed?'✓':marker==='missing'?'×':'–'}</span>${closed?'<span class="file-market-icon" data-market-icon="closed" aria-hidden="true">!</span>':''}</span></td>`;
 }
 
 function productCode(item){

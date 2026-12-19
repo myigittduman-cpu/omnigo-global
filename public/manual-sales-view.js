@@ -56,7 +56,7 @@ export function manualSalesReport(state,range){
  const channelIndex=markets.findIndex(([name])=>name===range.channel);
  const allChannels=channelIndex===-1;
  const table=`<div class="table-scroll sales-distribution-scroll" tabindex="0" role="region" aria-label="Pazaryeri satış dağılımı">
- <table class="sales-distribution-table"><thead><tr><th scope="col">Pazaryeri</th><th scope="col">Ciro</th><th scope="col">İade / iptal</th><th scope="col">İptaller Sonrası Ciro</th></tr></thead>
+ <table class="sales-distribution-table"><thead><tr><th scope="col">Pazaryeri</th><th scope="col">Ciro</th><th scope="col">İade / iptal</th><th scope="col">İptal/iade sonrası ciro</th></tr></thead>
  <tbody>${markets.map(([channel],index)=>allChannels||index===channelIndex?`<tr><th scope="row"><span class="sales-distribution-identity"><span aria-hidden="true">${marketplaceLogo(channel)}</span><span>${esc(channel)}</span></span></th><td>${money(sales[index])}</td><td>${money(refunds[index])}</td><td>${money(sales[index]-refunds[index])}</td></tr>`:'').join('')}
  ${allChannels?`<tr><th scope="row"><span class="sales-distribution-identity"><span class="marketplace-mark manual-website-mark" aria-hidden="true">${companyIdentity(state.data.company)}</span><span>Vizyona.com</span></span></th>
  <td>${money(websiteTurnover)}</td><td>—</td><td>${money(websiteTurnover)}</td></tr>`:''}</tbody></table></div>`;
@@ -75,7 +75,7 @@ function display(state,range){
  <div class="sales-distribution-totals">
  <div class="monthly-sales-total"><span>Ciro</span><strong>${money(turnover)}</strong></div>
  <div class="monthly-sales-total"><span>İade / iptal</span><strong>${money(deductions)}</strong></div>
- <div class="monthly-sales-total"><span>İptaller Sonrası Ciro</span><strong>${money(afterCancellations)}</strong></div>
+ <div class="monthly-sales-total"><span>İptal/iade sonrası ciro</span><strong>${money(afterCancellations)}</strong></div>
  </div></div>
  ${table}
  ${editable?`<form class="report-filter" data-manual-sales-form><label>Ciro (TL)<input name="turnover" inputmode="decimal" value="${formatInput(turnover)}" required></label>

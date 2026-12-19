@@ -31,6 +31,10 @@ final class CustomerTurnoverDisplay
             if(is_array($item)&&!in_array($key,['payments','invoice'],true))$value[$key]=self::project($item,$afterCancellation,$protected);
         }
         $basis=$protected?self::PROTECTED_BASIS:self::BASIS;
+        if($afterCancellation&&!$protected&&!in_array($value['turnoverDisplayBasis']??null,[self::BASIS,self::PROTECTED_BASIS],true)){
+            if(array_key_exists('turnoverCents',$value)&&array_key_exists('salesTurnoverCents',$value))$value['totalTurnoverCents']=$value['turnoverCents'];
+            if(array_key_exists('orders',$value)&&array_key_exists('salesOrders',$value))$value['totalOrders']=$value['orders'];
+        }
         if(array_key_exists('salesOrders',$value))$value['orders']=$value['salesOrders'];
         $hasUnits=array_key_exists('salesQuantity',$value)||array_key_exists('orderedQuantity',$value);
         if($hasUnits){
@@ -56,7 +60,7 @@ final class CustomerTurnoverDisplay
             if(!empty($value['integration'])&&isset($value['source']))$value['source']='Pazaryeri aktarımı';
         }
         unset($value['salesTurnoverCents'],$value['salesTurnoverAverageCents'],$value['salesOrders'],
-            $value['netCents'],$value['averageCents'],$value['unknownQuantities'],$value['refundCoverage'],$value['returnedOrders']);
+            $value['netCents'],$value['averageCents'],$value['unknownQuantities'],$value['refundCoverage']);
         if($hasTurnover||$hasUnits||isset($value['periods']))$value['turnoverDisplayBasis']=$basis;
         if(isset($value['salesBasis']))$value['salesBasis']=$protected?'marketplace_sales':'marketplace_sales_excluding_cancellations';
         return $value;

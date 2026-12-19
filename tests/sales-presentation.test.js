@@ -9,7 +9,7 @@ const item={channel:'n11',available:true,displayBasis:'sales_before_returns',pan
 test('Kapalı ayrıntı tüm dört dönemin iptaller hariç tutarlarını içerir; kaynak ve adet değişmez',()=>{
  const before=JSON.stringify(item),html=summaryBody(item,'amount','2026-10');
  assert.equal((html.match(/<strong>₺134\.456,78<\/strong>/g)||[]).length,4);
- assert.equal((html.match(/<dt>İptaller sonrası ciro<\/dt><dd>₺134\.456,78/g)||[]).length,4);
+ assert.equal((html.match(/<dt>İptal\/iade sonrası ciro<\/dt><dd>₺124\.456,78/g)||[]).length,4);
  assert.equal((html.match(/<dt>İndirim<\/dt><dd>₺12\.000,00/g)||[]).length,4);
  assert.match(html,/<details class="summary-details" data-summary-details >/);
  assert.equal((summaryBody(item,'quantity','2026-10').match(/<strong>4 adet/g)||[]).length,4);

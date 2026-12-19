@@ -56,7 +56,7 @@ test('Gelecek ay aynı rapor alanlarını ve sıfır metriklerini gösterir',()=
  assert.match(markup,/Bu ay için satış aktarımı bekleniyor/);
  assert.match(markup,/En çok satanlar[\s\S]*Satış grafiği/);
  assert.equal((markup.match(/<strong>₺0,00<\/strong>/g)||[]).length,4);
- assert.deepEqual(reportTables(report)[0].rows.map(row=>row[1]),[0,0,0,0,0,0]);
+ assert.deepEqual(reportTables(report)[0].rows.map(row=>row[1]),[0,0,0,0,0,0,0]);
  assert.deepEqual(report.series.map(series=>series.channel),['n11']);
 });
 test('Analiz seçili dönemin tutarlarını, Genel Bakış takvim dönemlerini gösterir',()=>{
@@ -65,7 +65,7 @@ test('Analiz seçili dönemin tutarlarını, Genel Bakış takvim dönemlerini g
   previousTotals:null,notes:[],products:[],series:[],comparisonAvailable:false};
  const html=analysisResult(report);
  assert.match(html,/1 Temmuz 2026 – 31 Ağustos 2026/);
- assert.match(html,/₺1\.120,00/);
+ assert.match(html,/₺1\.117,00/);
  assert.doesNotMatch(html,/Bu yıl|Son 3 ay|sales-period-metrics/);
  const period={from:report.from,to:report.to,turnoverCents:122000,orders:4};
  const periods=salesPeriodMetrics({month:period,previousMonth:{...period,turnoverCents:100000},year:period,threeMonths:period});
@@ -96,8 +96,8 @@ test('Teyit bekleyen gün grafikte eksik kalır ve dışa aktarımda belirtilir'
  assert.doesNotMatch(html,/Günlük tutarları tablo olarak göster|17\.06\.2026 · ₺0,00/);
  assert.match(html,/18\.06\.2026 · ₺0,00/);
  const tables=reportTables(report);
- assert.deepEqual(tables[1].rows[0],['Hepsiburada','2026-06-17',null,null,'Teyit bekliyor']);
- assert.deepEqual(tables[1].rows[1],['Hepsiburada','2026-06-18',0,0,'Tam gün']);
+ assert.deepEqual(tables[1].rows[0],['Hepsiburada','2026-06-17',null,null,null,null,null,null,null,'Teyit bekliyor']);
+ assert.deepEqual(tables[1].rows[1],['Hepsiburada','2026-06-18',0,null,null,null,0,null,null,'Tam gün']);
  assert.ok(tables.at(-1).rows.some(([,note])=>note==='Toplamlar doğrulanmış kayıtları içerir.'));
  const onlyLimited=salesChart([{...report.series[0],days:report.series[0].days.slice(0,1)}]);
  assert.match(onlyLimited,/Grafik için aktarılmış günlük veri bulunmuyor/);
@@ -105,7 +105,7 @@ test('Teyit bekleyen gün grafikte eksik kalır ve dışa aktarımda belirtilir'
  const knownPart={date:'2026-06-17',coverageLimited:true,partial:true,turnoverCents:7982500,orders:2};
  const partlyCovered={...report,series:[{...report.series[0],days:[knownPart]}]};
  assert.match(analysisResult(partlyCovered),/17\.06\.2026 · ₺79\.825,00 · Kısmi veri/);
- assert.deepEqual(reportTables(partlyCovered)[1].rows[0],['Hepsiburada','2026-06-17',79825,2,'Kısmi veri']);
+ assert.deepEqual(reportTables(partlyCovered)[1].rows[0],['Hepsiburada','2026-06-17',79825,null,null,null,2,null,null,'Kısmi veri']);
 });
 test('Dışa aktarımda para sayısal, bilinmeyen adet boş ve formül girdisi metin kalır',()=>{
  const r={company:{name:'Örnek'},from:'2026-10-01',to:'2026-10-09',previousFrom:'2026-09-01',previousTo:'2026-09-09',generatedAt:'2026-10-09',availableChannels:1,selectedChannels:6,totals:{netCents:100,orders:1,averageCents:100},previousTotals:null,series:[],notes:[],products:[{channel:'Koçtaş',sku:'=HYPERLINK("x")',title:'Ürün',quantity:1,netQuantity:1,grossCents:100,cancelCents:0,returnCents:0,netCents:100}],payments:{items:[]}};

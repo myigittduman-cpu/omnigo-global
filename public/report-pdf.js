@@ -35,7 +35,7 @@ export async function createPdf(report,tables,logos,{titleInHeader=false}={}){
    header(table);doc.setTextColor(25,39,57);doc.setFontSize(14);doc.text(table.name,margin,45);
   }
   const rows=table.rows.length?table.rows:[Array(table.head.length).fill('—')];
-  autoTable(doc,{startY:titleInHeader?headerHeight:50,margin:{top:titleInHeader?headerHeight:43,bottom:16,left:margin,right:margin},head:[table.head],body:rows.map(row=>row.map((cell,i)=>cell==null?'—':typeof cell==='number'?new Intl.NumberFormat(currentLocale(),{minimumFractionDigits:table.money.includes(i)&&row[0]!==i18nT('Sipariş sayısı')?2:0,maximumFractionDigits:2}).format(cell):exportText(cell))),
+  autoTable(doc,{startY:titleInHeader?headerHeight:50,margin:{top:titleInHeader?headerHeight:43,bottom:16,left:margin,right:margin},head:[table.head],body:rows.map((row,index)=>row.map((cell,i)=>cell==null?'—':typeof cell==='number'?new Intl.NumberFormat(currentLocale(),{minimumFractionDigits:table.money.includes(i)&&!table.integerRows?.includes(index)&&row[0]!==i18nT('Sipariş sayısı')?2:0,maximumFractionDigits:2}).format(cell):exportText(cell))),
    styles:{font:'NotoSans',fontStyle:'normal',fontSize:8,cellPadding:3,overflow:'linebreak',lineColor:[221,227,233],lineWidth:.1},headStyles:{fillColor:[29,44,63],textColor:[242,234,211],fontStyle:'normal'},alternateRowStyles:{fillColor:[246,248,250]},rowPageBreak:'avoid',
    didParseCell:data=>{
     if(data.section!=='body'||!receivedExportRow(table,data.row.index))return;

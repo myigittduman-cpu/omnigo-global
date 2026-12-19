@@ -55,7 +55,7 @@ final class MarketplaceSalesSummary
                     $turnover=CustomerTurnoverDisplay::orderAmounts(TurnoverAmounts::order($provider,$entry['source']),$gross);
                     $orders[]=['at'=>new \DateTimeImmutable($order['createdAt']),'quantity'=>$quantity,'salesQuantity'=>$salesQuantity,
                         'orderedQuantity'=>$orderedQuantity,
-                        'salesOrders'=>$gross?$order['orders']:TurnoverAmounts::activeOrders($entry['source']),'operationalCancelCents'=>$order['operationalCancelCents']??0,...SourceSalesAmounts::order($provider,$entry['source']),...$turnover,...array_intersect_key($order,SalesCalendar::ZERO)];
+                        'salesOrders'=>$gross?$order['orders']:TurnoverAmounts::activeOrders($entry['source']),'operationalCancelCents'=>$order['operationalCancelCents']??0,...SourceSalesAmounts::order($provider,$entry['source']),...$turnover,...TurnoverAmounts::orderCounts($entry['source']),...array_intersect_key($order,SalesCalendar::ZERO)];
                 }
                 $periods=[];foreach(['today'=>1,'seven'=>7,'thirty'=>30] as $key=>$days)$periods[$key]=SalesSummaryPeriods::rolling($orders,$days,$clock,$from,$through);
                 if($provider==='hepsiburada')foreach(['seven'=>7,'thirty'=>30] as $key=>$days)$periods[$key]=SalesSummaryPeriods::completed($orders,$days,$clock,$from,$through);

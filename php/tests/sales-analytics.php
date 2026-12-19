@@ -112,13 +112,14 @@ check($december['totals']['turnoverCents']===60000&&$december['totals']['orders'
     &&$december['series'][0]['days'][1]['turnoverCents']===30000&&$december['products'][0]['quantity']===6,
     'Aralık cirosuna tam iptaller dahil olur, toplam, günlük ve ürün rakamları eşleşir.');
 check($december['sensitiveVisibility']===\Omnigo\CustomerTableVisibility::NONE
-    &&!preg_match('/"(cancelCents|returnCents|salesTurnoverCents|netCents|cancelledTurnoverCents|salesOrders)"/',json_encode($december,JSON_THROW_ON_ERROR)),
+    &&!preg_match('/"(cancelCents|returnCents|salesTurnoverCents|netCents|cancelledTurnoverCents|salesOrders|cancelledOrders|returnedOrders|totalTurnoverCents|totalOrders)"/',json_encode($december,JSON_THROW_ON_ERROR)),
     'Önceden tanımlı yetki Aralıkta iptal veya iade bilgisini açamaz.');
 $both=$visibleReport($customer,$vizyona,'2026-11-30','2026-12-02');
 check($both['totals']['turnoverCents']===80000&&$both['products'][0]['turnoverCents']===80000,'Aylar arası toplam tarih sınırını uygular.');
 $adminDecember=$visibleReport($admin,$vizyona,'2026-12-01','2026-12-02');
 check($adminDecember['detailedTurnover']&&$adminDecember['totals']['turnoverCents']===60000
-    &&$adminDecember['totals']['salesTurnoverCents']===20000&&$adminDecember['totals']['returnCents']===10000,
+    &&$adminDecember['totals']['salesTurnoverCents']===20000&&$adminDecember['totals']['returnCents']===10000
+    &&$adminDecember['totals']['cancelledOrders']===1&&$adminDecember['totals']['returnedOrders']===1,
     'Yönetici kesinti kırılımları korunur.');
 $controlReport=$visibleReport($otherCustomer,$control,'2026-12-01','2026-12-02');
 check($controlReport['totals']['turnoverCents']===20000&&$controlReport['sensitiveVisibility']['returns'],'Diğer mağaza eskisi gibi hesaplanır.');
@@ -127,7 +128,7 @@ check($protectedMap['totals']['turnoverCents']===60000&&$protectedMap['totals'][
 $closing=(new \Omnigo\MonthlyClosingReport($db))->report($customer,$vizyona,'2026-12',$decClock);
 check($closing['fields']===['turnoverCents','orders']&&$closing['totals']['turnoverCents']===60000,'Ay kapanışı brüt ciro ve sipariş sayısını gösterir.');
 $fullClosing=(new \Omnigo\MonthlyClosingReport($db))->report($admin,$vizyona,'2026-12',$decClock);
-check($fullClosing['totals']['afterReturnsCents']===10000,'Yönetici ay kapanışında iade sonrası tutarı görür.');
+check($fullClosing['totals']['afterReturnsCents']===10000&&$fullClosing['totals']['returnedOrders']===1,'Yönetici ay kapanışında iade sonrası tutarı görür.');
 $protectedSales=(new \Omnigo\MarketplaceSalesSummary($db))->dashboard($vizyona,[['name'=>'Koçtaş']],'2026-12',$decClock,
     customerView:true,protected:true);
 check($protectedSales['currentMonthTurnoverCents']===60000,'Genel bakış cari ay tutarı ile eşleşir.');

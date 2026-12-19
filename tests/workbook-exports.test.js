@@ -49,7 +49,7 @@ test('Raporun beş sayfasındaki değerler, bilinmeyen tutarlar ve tarihsiz hake
   for(let row=7;row<=sheet.rowCount;row++)for(let column=1;column<=table.head.length;column++)for(const side of ['top','bottom','left','right'])assert.ok(sheet.getCell(row,column).border[side]?.style);
   if(table.rows.length)assert.ok(sheet.getTable('ReportTable'+sheet.id));
  }
- assert.equal(workbook.getWorksheet('Özet').getCell('B8').value,1234.56);assert.equal(workbook.getWorksheet('Özet').getCell('C8').value,null);assert.equal(workbook.getWorksheet('Özet').getCell('B10').numFmt,'#,##0');
+ assert.equal(workbook.getWorksheet('Özet').getCell('B8').value,1234.56);assert.equal(workbook.getWorksheet('Özet').getCell('C8').value,null);assert.equal(workbook.getWorksheet('Özet').getCell('B12').numFmt,'#,##0');
  assert.equal(workbook.getWorksheet('Günlük satışlar').getCell('B8').value.toISOString(),'2026-10-18T00:00:00.000Z');
  assert.equal(workbook.getWorksheet('En çok satanlar').getCell('B8').value,'001234');assert.equal(workbook.getWorksheet('En çok satanlar').getCell('E8').value,2);
  assert.equal(workbook.getWorksheet('Hakedişler').getCell('B8').value,'Tarih belirlenmedi');assert.equal(workbook.getWorksheet('Hakedişler').getCell('F8').value,null);assert.equal(JSON.stringify(report),original);

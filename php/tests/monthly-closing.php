@@ -17,8 +17,9 @@ foreach([[$company,'one','SHIPPED',$line],[$company,'two','CANCELED',[...$line,'
  $save($id,'order_koctas',KoctasOrderMapper::map(['order_id'=>$key,'currency_iso_code'=>'TRY','created_date'=>'2026-11-04T10:00:00Z','order_state'=>$state,'order_lines'=>[$item],'customer'=>['name'=>'Gizli kişi']]));
 }
 $admin=['id'=>1,'role'=>'admin'];$service=new MonthlyClosingReport($db);$report=$service->report($admin,$company,'2026-11',$clock);
-check($report['totals']['orders']===2&&$report['totals']['salesOrders']===1&&$report['totals']['cancelledOrders']===1,'Kısmi iptal tam sipariş sayısını azaltmaz');
+check($report['totals']['orders']===2&&$report['totals']['salesOrders']===1&&$report['totals']['cancelledOrders']===1&&$report['totals']['returnedOrders']===0,'Kısmi iptal tam sipariş sayısını azaltmaz');
 check($report['totals']['turnoverCents']===60000&&$report['totals']['cancelledTurnoverCents']===40000&&$report['totals']['salesTurnoverCents']===20000,'Tutarlar ve şirket yalıtımı');
+check($report['fields']===['turnoverCents','cancelledTurnoverCents','returnCents','afterReturnsCents','orders','cancelledOrders','returnedOrders'],'Döküm sırası ve iade adedi');
 check(!str_contains(json_encode($report),'Gizli kişi')&&!str_contains(json_encode($report),'Örnek'),'Kişisel bilgi ve ürün ayrıntısı rapora çıkmaz');
 $empty=$service->report($admin,$other,'2026-11',$clock);check($empty['partial']&&$empty['totals']['orders']===null,'Eksik aktarım sıfır değildir');
 $access=['pages'=>['overview'=>'shown'],'grants'=>['overview'=>['view'=>true,CustomerTableVisibility::CANCELLATIONS=>false,CustomerTableVisibility::TURNOVER=>false]]];

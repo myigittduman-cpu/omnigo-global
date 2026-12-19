@@ -6,6 +6,19 @@ namespace Omnigo;
 final class TurnoverAmounts
 {
     public const ZERO=['turnoverCents'=>0,'cancelledTurnoverCents'=>0,'salesTurnoverCents'=>0];
+    public const ORDER_COUNTS=['cancelledOrders'=>0,'returnedOrders'=>0];
+
+    /** A partly returned order counts once, regardless of the number of returned lines. */
+    public static function orderCounts(array $order): array
+    {
+        $orders=$order['orders']??0;
+        $returned=($order['returnCents']??0)>0||in_array(strtoupper($order['state']??''),['RETURNED','REFUNDED'],true);
+        if(!$returned)foreach($order['products']??[] as $line){
+            if(($line['refundedQuantity']??$line['returnedQuantity']??0)>0){$returned=true;break;}
+        }
+        return ['cancelledOrders'=>max(0,$orders-self::activeOrders($order)),'returnedOrders'=>$returned?$orders:0];
+    }
+
     public static function activeOrders(array $order): int
     {
         $gross=$order['grossCents']??0;
@@ -44,13 +57,18 @@ final class TurnoverAmounts
     }
     public static function dashboard(array $result,bool $customerView=false,bool $protected=false):array
     {
-        $channels=array_column($result['marketplaceSales']['channels']??[],null,'channel');$total=self::ZERO;$salesOrders=0;
+        $channels=array_column($result['marketplaceSales']['channels']??[],null,'channel');$total=self::ZERO;$counts=self::ORDER_COUNTS;$salesOrders=0;
         foreach($result['sales'] as &$sale){
             $source=$channels[$sale['channel']]['periods']['month']??null;
             $amounts=$source??(!empty($sale['integration'])?[]:CustomerTurnoverDisplay::orderAmounts(self::order('', $sale),
                 $protected&&$sale['month'].'-01'>=CustomerTurnoverDisplay::GROSS_FROM));
             foreach(array_keys(self::ZERO) as $field)$sale[$field]=$amounts[$field]??null;
             $sale['salesOrders']=$source['salesOrders']??$sale['orders'];
+            foreach(array_keys(self::ORDER_COUNTS) as $field){
+                $sale[$field]=$source[$field]??null;
+                if($field==='returnedOrders'&&($channels[$sale['channel']]['refundsVerified']??true)===false)$sale[$field]=null;
+                $counts[$field]=$counts[$field]===null||$sale[$field]===null?null:$counts[$field]+$sale[$field];
+            }
             $salesOrders+=$sale['salesOrders'];
             self::add($total,$sale);
         }unset($sale);
@@ -60,6 +78,6 @@ final class TurnoverAmounts
             if($customerView&&array_key_exists('salesOrders',$source))$day['salesOrders']=$source['salesOrders'];
         }
         unset($day);
-        $result['summary']=array_replace($result['summary'],$total,['salesOrders'=>$salesOrders]);$result['salesBasis']='marketplace_sales_excluding_cancellations';return $result;
+        $result['summary']=array_replace($result['summary'],$total,$counts,['salesOrders'=>$salesOrders]);$result['salesBasis']='marketplace_sales_excluding_cancellations';return $result;
     }
 }

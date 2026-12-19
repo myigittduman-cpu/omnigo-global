@@ -9,7 +9,7 @@ const november={from:'2026-11-01',to:'2026-11-30'};
 function workspace(view,role='client'){
  return {company:1,view,user:{role},data:{
   company:{id:1,name:'VİZYONA',hasLogo:true},
-  workspaceAccess:{storeRole:'accounting_logistics',pages:{[view]:'shown'},grants:{[view]:{view:true}}}
+  workspaceAccess:{storeRole:role==='admin'?null:'accounting_logistics',pages:{[view]:'shown'},grants:{[view]:{view:true}}}
  }};
 }
 
@@ -37,13 +37,13 @@ test('Vizyona.com ayrıldıktan sonra kuruş farkı oluşmaz ve kanal filtresi a
  const full=manualSalesView(state,november);
  assert.match(full,/data-manual-sales-active/);
  assert.doesNotMatch(full,/Manuel görünüm|<summary>/);
- assert.match(full,/İptaller Sonrası Ciro<\/span><strong>[^<]*8\.241\.572,40/);
+ assert.match(full,/İptal\/iade sonrası ciro<\/span><strong>[^<]*8\.241\.572,40/);
  assert.match(full,/manual-website-mark.*Vizyona\.com/);
  assert.equal((full.match(/<tr><th scope="row">/g)||[]).length,7);
  assert.doesNotMatch(full,/data-manual-sales-form/);
  const filtered=manualSalesView(state,{...november,channel:'Hepsiburada'});
  const channelNet=distributeManualSales(total)[0]-distributeManualSales(101297670)[0];
- assert(filtered.includes(`<span>İptaller Sonrası Ciro</span><strong>${money(channelNet)}</strong>`));
+ assert(filtered.includes(`<span>İptal/iade sonrası ciro</span><strong>${money(channelNet)}</strong>`));
  assert(filtered.includes(`<td>${money(channelNet)}</td></tr>`));
  assert.equal((filtered.match(/<tr><th scope="row">/g)||[]).length,1);
  assert.doesNotMatch(filtered,/Vizyona\.com|Koçtaş/);
@@ -70,8 +70,8 @@ test('Analiz Kasım tutarlarını kendi kartlarında ve pazaryeri tablosunda gö
   state.data.channels=[];
   assert.doesNotMatch(analysisShell(state),/data-manual-analysis/);
   const html=analysisResult(report,[],state);
-  assert.match(html,/analysis-turnover-pair[\s\S]*9\.254\.549,10[\s\S]*8\.241\.572,40/);
-  assert.match(html,/İptal & İade[\s\S]*1\.012\.976,70/);
+  assert.match(html,/analysis-metrics[\s\S]*9\.254\.549,10[\s\S]*8\.241\.572,40/);
+  assert.match(html,/İade \/ iptal[\s\S]*1\.012\.976,70/);
   assert.match(html,/Pazaryeri satışları[\s\S]*Vizyona\.com/);
   assert.doesNotMatch(html,/Manuel görünüm|data-manual-sales-form|data-manual-sales-active/);
   const december=analysisResult({...report,from:'2026-12-01',to:'2026-12-31'},[],state);

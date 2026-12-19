@@ -4,9 +4,7 @@ import {preserveTablePosition,scrollTableStart} from './table-page-scroll.js';
 import {syncManualDateFilters} from './manual-date-filters.js';
 import {workspaceRange} from './workspace-date-range.js';
 import {openDocumentPrint} from './document-print.js';
-import {showAfterCancellationTurnover} from './analysis-metrics.js';
 import {customerSensitiveVisibility} from './customer-sensitive-visibility.js';
-import {customerTurnover,salesTurnoverVisible} from './sales-turnover.js';
 import {customerCan} from './customer-access.js';
 import {t as i18nT,text as i18nText,html as i18nHtml} from './i18n.js';
 import {openPaymentDetail} from './payment-details.js';
@@ -307,7 +305,7 @@ export function bindReporting(app,state,{navigate}={}){
    productPage=productPageData(report.products,button.dataset.productPage).page;
    const panel=root.querySelector('[data-report-products]');
    const visible=reportWithVisibility();
-   panel.innerHTML=reportProducts(report.products,{amounts:salesTurnoverVisible(visible),gross:customerTurnover(visible),neutral:visible.hideMarketplaceSalesCancellations,adjusted:visible.turnoverDisplayBasis==='after_cancellations',afterCancellation:customerTurnover(visible)&&showAfterCancellationTurnover(visible)});
+   panel.innerHTML=reportProducts(report.products,{report:visible});
    panel.querySelector('[aria-current="page"]')?.focus({preventScroll:true});
    scrollTableStart(panel,'.report-table-scroll');
    return;

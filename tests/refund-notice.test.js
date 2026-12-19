@@ -12,7 +12,7 @@ test('eksik iade uyarısı doğru pazaryerini iki rolde gösterir; tutarları de
  for(const html of renders(data)){
   assert.ok(html.includes('PTT AVM için iade verileri henüz aktarılmadı.'));
   assert.ok(!html.includes('idefix iadeleri')&&!html.includes('idefix tutarından'));
-  assert.ok(html.includes(money(data.sales.reduce((sum,row)=>sum+row.grossCents-row.cancelCents,0))));
+  assert.doesNotMatch(html,/₺2\.800,00/);
  }
  assert.deepEqual(data,before);
 });
