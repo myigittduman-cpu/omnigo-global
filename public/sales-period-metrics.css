@@ -7,7 +7,7 @@
 .sales-period-card {
  min-inline-size:0;
  margin:0;
- padding:14px;
+ padding:12px 14px;
 }
 .sales-period-card:has(>.current-month-card-border){position:relative}
 .sales-period-card>.current-month-card-border{
@@ -34,7 +34,7 @@
  justify-content:space-between;
  align-items:baseline;
  gap:4px 12px;
- padding-block-end:10px;
+ padding-block-end:8px;
  border-block-end:1px solid var(--line,#c7aa7240);
 }
 .sales-period-card h3 {margin:0;font-size:16px}
@@ -45,10 +45,11 @@
 .sales-period-card dl {margin:0}
 .sales-period-card dl div {
  display:grid;
- grid-template-columns:minmax(0,1fr) auto;
+ grid-template-columns:minmax(0,1fr) fit-content(58%);
  align-items:baseline;
  gap:8px;
- padding-block:7px;
+ padding-block:5px;
+ line-height:1.4;
 }
 .sales-period-card dl div+div {border-block-start:1px solid var(--line,#c7aa7230)}
 .sales-period-card dt {margin:0;font-size:13px}
@@ -58,6 +59,7 @@
  font-weight:700;
  font-variant-numeric:tabular-nums;
  text-align:end;
+ overflow-wrap:anywhere;
 }
 .sales-period-coverage {margin:6px 0 0}
 .period-change {
@@ -68,8 +70,7 @@
 .period-change-down {color:#eda7a3}
 .sales-period-metrics+.overview-payment-periods {
  position:relative;
- margin-block-start:-12px;
- padding-block-start:10px;
+ margin-block-start:-8px;
 }
 .sales-period-metrics+.overview-payment-periods::before,
 .sales-period-metrics+.overview-payment-periods::after {
@@ -79,7 +80,7 @@
  background:color-mix(in srgb,var(--gold,#c7aa72) 42%,transparent);
 }
 .sales-period-metrics+.overview-payment-periods::before {
- grid-area:1 / 3 / 2 / 4;
+ grid-area:1 / 2 / 2 / 3;
  inset-block:0;
  inset-inline-start:-6px;
  inline-size:1px;
@@ -87,15 +88,23 @@
 .sales-period-metrics+.overview-payment-periods::after {
  grid-area:1 / 1 / 2 / 3;
  inset-inline:0;
- inset-block-end:-8px;
+ inset-block-end:-6px;
  block-size:1px;
 }
 .overview-payment-pair {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;min-width:0}
-.workspace :is(.overview-payment-pair>.stat,.overview-previous-payment) {min-width:0;padding:12px;margin:0}
-.workspace :is(.overview-payment-pair>.stat,.overview-previous-payment)>strong {font-size:clamp(16px,1.45vw,24px);font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.workspace .sales-period-metrics.overview-payment-periods .stat--overview-payment {min-width:0;padding:14px;margin:0}
+html body .workspace .stat.stat--money.stat--overview-payment>strong {
+ margin:6px 0 0;
+ font-size:clamp(17px,1.55vw,24px)!important;
+ font-weight:600!important;
+ font-variant-numeric:tabular-nums;
+ line-height:1.25;
+ letter-spacing:normal;
+ white-space:normal;
+ overflow-wrap:anywhere;
+}
 @media(max-width:860px) {
  .sales-period-metrics {grid-template-columns:1fr;gap:10px}
- .sales-period-card {padding:12px 14px}
  .sales-period-metrics+.overview-payment-periods::before {display:none}
  .sales-period-metrics+.overview-payment-periods::after {grid-area:2 / 1 / 3 / 2;inset-block-end:-5px}
 }

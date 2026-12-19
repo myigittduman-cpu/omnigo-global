@@ -17,7 +17,7 @@ import {monthlySales} from './monthly-sales.js';
 import {overviewSalesDistribution} from './balanced-overview.js';
 import {overviewSections,overviewTopContent} from './overview-sections.js';
 import {customerWorkContent} from './customer-work.js';
-import {overviewExpectedThisMonth,overviewPaymentForecast,overviewPaymentPeriods} from './overview-payments.js';
+import {overviewExpectedThisMonth,overviewPaymentAmount,overviewPaymentForecast,overviewPaymentPeriods} from './overview-payments.js';
 import {now,esc,money,date,platform,badge,empty,icon} from './ui.js';
 const edit=(kind,r,admin)=>admin&&!r.integration&&!r.legacyManual&&!(kind==='payments'&&paymentIsApproved(r))?i18nHtml`<button class="text-btn" data-edit="${kind}" data-id="${r.id}">Düzenle ${icon('arrow')}</button>`:'';
 function pendingRefundNotice(data){
@@ -53,8 +53,10 @@ export function stats(data,{payments=true,showDetails=true,periodMetrics=null,fo
   const paid=overview
    ?data.overviewPaymentPeriods?.month?.paidCents??forecast?.totals?.paidThisMonthCents
    :data.payments.length?s.paidCents:null;
-  paymentStats=i18nHtml`<article class="stat stat--money"><span class="stat-label">${i18nT(overview?'Bu Ay Beklenen Hakediş':'Beklenen hakediş')}</span><strong>${expected==null?'—':money(expected)}</strong>${expectedDetail}</article>
-  <article class="stat stat--money stat--paid"><span class="stat-label">${i18nT(overview?'Bu Ay Hesaba Geçen':'Hesaba geçen')}</span><strong>${paid==null?'—':money(paid)}</strong>${receivedDetail}</article>`;
+  const amount=overview?overviewPaymentAmount:money;
+  const paymentStyle=overview?' stat--overview-payment':'';
+  paymentStats=i18nHtml`<article class="stat stat--money${paymentStyle}"><span class="stat-label">${i18nT(overview?'Bu Ay Beklenen Hakediş':'Beklenen hakediş')}</span><strong>${expected==null?'—':amount(expected)}</strong>${expectedDetail}</article>
+  <article class="stat stat--money stat--paid${paymentStyle}"><span class="stat-label">${i18nT(overview?'Bu Ay Hesaba Geçen':'Hesaba geçen')}</span><strong>${paid==null?'—':amount(paid)}</strong>${receivedDetail}</article>`;
  }
  const sales=periodMetrics?'':salesStatCards(data,showDetails,!overview||!state||!manualSalesTotals(state,data.dateRange)?.open);
  const statsClass=sales?(customerTurnover(data)?' stats--customer':''):' stats--payments-pair';

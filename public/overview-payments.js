@@ -3,6 +3,8 @@ import {date,esc,icon,money,platform} from './ui.js';
 import {currentPaymentForecast} from './upcoming-payment-model.js';
 import {currentMonthCardBorder,periodChange} from './sales-period-metrics.js';
 
+export const overviewPaymentAmount=cents=>money(cents).replace(/₺(?=\d)/u,'₺\u00a0');
+
 export function overviewPaymentPeriods(periods,summaryCards){
  const lastMonthPaid=periods.previousMonth.paidCents;
  return html`<section class="sales-period-metrics overview-payment-periods" aria-label="Aylık hakediş özeti">
@@ -13,7 +15,7 @@ export function overviewPaymentPeriods(periods,summaryCards){
    </article>`;
   }).join('')}
   <div class="overview-payment-pair">${summaryCards}</div>
-  <article class="stat stat--money stat--paid overview-previous-payment"><span class="stat-label">Geçen Ay Hesaba Geçen Hakediş</span><strong>${Number.isSafeInteger(lastMonthPaid)?money(lastMonthPaid):'—'}</strong></article>
+  <article class="stat stat--money stat--paid stat--overview-payment overview-previous-payment"><span class="stat-label">Geçen Ay Hesaba Geçen Hakediş</span><strong>${Number.isSafeInteger(lastMonthPaid)?overviewPaymentAmount(lastMonthPaid):'—'}</strong></article>
  </section>`;
 }
 

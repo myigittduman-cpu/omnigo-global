@@ -25,13 +25,13 @@ test('Genel Bakış hakediş kartları açık takvim sayfası ve satış filtres
  const data={channels:[{name:'n11'}],sales:[],payments:[],summary:{paidCents:27000},upcoming};
  const forecast=overviewPaymentForecast(data);
  const rendered=stats(data,{overview:true,showDetails:false,periodMetrics:{},forecast});
- assert.match(rendered,/Bu Ay Beklenen Hakediş<\/span><strong>₺357,00<\/strong>/);
- assert.match(rendered,/Bu Ay Hesaba Geçen<\/span><strong>₺330,00<\/strong>/);
+ assert.match(rendered,/Bu Ay Beklenen Hakediş<\/span><strong>₺\u00a0357,00<\/strong>/);
+ assert.match(rendered,/Bu Ay Hesaba Geçen<\/span><strong>₺\u00a0330,00<\/strong>/);
  assert.equal(upcomingPaymentExpectedCents(forecast),92300);
  const overviewPaymentPeriods={month:{from:'2026-11-01',to:'2026-11-05',paidCents:33000},
   previousMonth:{from:'2026-10-01',to:'2026-10-31',paidCents:125400}};
  const monthly=stats({...data,overviewPaymentPeriods},{overview:true,showDetails:false,periodMetrics:{},forecast});
- assert.match(monthly,/<div class="overview-payment-pair">[\s\S]*?<\/div>\s*<article[^>]*overview-previous-payment[^>]*><span class="stat-label">Geçen Ay Hesaba Geçen Hakediş<\/span><strong>₺1\.254,00<\/strong>/);
+ assert.match(monthly,/<div class="overview-payment-pair">[\s\S]*?<\/div>\s*<article[^>]*overview-previous-payment[^>]*><span class="stat-label">Geçen Ay Hesaba Geçen Hakediş<\/span><strong>₺\u00a01\.254,00<\/strong>/);
  const noForecast=stats(data,{overview:true,showDetails:false,periodMetrics:{}});
  assert.match(noForecast,/Bu Ay Beklenen Hakediş<\/span><strong>—<\/strong>/);
 });
