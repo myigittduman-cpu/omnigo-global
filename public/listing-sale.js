@@ -164,7 +164,8 @@ export function openListingSale({endpoint,current,refresh}){
     applyResults(pageRows.filter(row=>!row.saving),state);
    }
    items=pageRows;page=result.page??page;
-   providers=[...new Set([...(result.catalogs??[]).map(row=>row.providerLabel),...items.flatMap(row=>row.offers.map(offer=>offer.provider))])];
+   providers=[...new Set([...(result.catalogs??[]).map(row=>row.providerLabel),...items.flatMap(row=>row.offers.map(offer=>offer.provider))])]
+    .filter(provider=>provider!=='Shopify');
    const order=result.providers??[];
    providers.sort((a,b)=>(order.indexOf(a)+1||Infinity)-(order.indexOf(b)+1||Infinity));
    results.innerHTML=items.length?`<table class="listing-sale-table" data-table-fit data-local-sticky-head style="--sale-channels:${providers.length}">
