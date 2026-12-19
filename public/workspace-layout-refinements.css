@@ -120,6 +120,13 @@ body .workspace.workspace-headers-polished > .main{padding-block-start:clamp(12p
 .workspace .return-control-panel .return-filters{margin-block:0}
 
 
+@font-face{
+ font-family:Lora;
+ src:url("/assets/page-title-lora.ttf") format("truetype");
+ font-style:normal;
+ font-weight:400 700;
+ font-display:swap;
+}
 /* The compact page caption separates the shared navigation from page controls. */
 body .workspace.workspace-headers-polished .main > .workspace-content-actions{
  position:relative;
@@ -128,22 +135,29 @@ body .workspace.workspace-headers-polished .main > .workspace-content-actions{
  gap:10px;
  margin-block:0 14px;
 }
-body .workspace.workspace-headers-polished .main > .workspace-content-actions > .workspace-page-title{
+html body #app .workspace.workspace-headers-polished > .main > .workspace-content-actions > .workspace-page-title{
  position:relative;
+ grid-column:1 / -1;
+ grid-row:1;
  inline-size:100%;
-
  white-space:normal;
  overflow:visible;
  overflow-wrap:anywhere;
  margin:0;
  padding:0 0 10px;
- font-size:clamp(16px,1.25vw,20px);
+ font-family:Lora,Georgia,serif;
+ font-size:20px;
  font-weight:600;
  line-height:1.35;
- letter-spacing:.015em;
+ letter-spacing:-.01em;
  text-align:center;
- color:var(--text,#eaf0f7);
+ color:var(--workspace-page-title-color,#e8cfb0);
 }
+body .workspace.workspace-headers-polished .main > .workspace-content-actions > .page-heading-actions{
+ grid-column:1 / -1;
+ grid-row:2;
+}
+:root[data-theme=light] .workspace-page-title{--workspace-page-title-color:#725334}
 .workspace .workspace-page-title::after{
  content:"";
  position:absolute;
