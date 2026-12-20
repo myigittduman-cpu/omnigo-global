@@ -1,0 +1,133 @@
+<?php
+declare(strict_types=1);
+require dirname(__DIR__).'/bootstrap.php';
+
+use Omnigo\{AccountSettingsSchema,Database,HepsiburadaPublicationCheck as Check,InventorySchema,
+    MarketplacePublicationAccess,MarketplacePublicationQueue};
+
+function verifyHbCheck(bool $ok,string $message):void
+{
+    if(!$ok)throw new RuntimeException($message);
+}
+
+function denyHbCheck(Closure $operation):void
+{
+    try{$operation();}catch(DomainException){return;}
+    throw new RuntimeException('Beklenmeyen Hepsiburada gönderim izni.');
+}
+
+$db=new Database(['dsn'=>'sqlite::memory:']);
+$schema=file_get_contents(__DIR__.'/schema.sqlite.sql');
+if($schema===false)throw new RuntimeException('SQLite test şeması okunamadı.');
+$db->pdo->exec($schema);
+InventorySchema::install($db);
+AccountSettingsSchema::install($db);
+$db->run("INSERT INTO companies VALUES(7,'FIESTA ANKASTRE'),(8,'TERZİOĞLU SHOP'),(9,'VİZYONA')");
+$db->run("INSERT INTO users VALUES (1,'owner@example.test','Admin','x','admin',NULL),
+    (2,'customer@example.test','Customer','x','client',7),(3,'paused@example.test','Paused','x','admin',NULL)");
+$db->run('INSERT INTO account_controls(user_id,active) VALUES(3,0)');
+$config=['enabled'=>true,'environment'=>'production','merchantId'=>'00000000-0000-4000-8000-000000000001',
+    'username'=>'test_user','serviceKey'=>'fixture','userAgent'=>'example_dev'];
+foreach([7,8,9] as $company){
+    $db->run("INSERT INTO records(company_id,kind,payload,version,updated) VALUES(?,'integration_hepsiburada','{}',3,?)",
+        [$company,gmdate('c')]);
+}
+$queue=new MarketplacePublicationQueue($db,static fn():array=>$config);
+$identity=Check::automatic($db,7,3,$config);
+verifyHbCheck(is_string($identity)&&$identity!=='','Mağaza bağlantısı belirlenemedi.');
+$status=static fn():array=>Check::evidence($db,7,3,$identity);
+$initial=[Check::OFFER=>'unverified',Check::IMPORT=>'unverified'];
+verifyHbCheck($status()===$initial,'Bağlantı bilgisi gönderim kanıtı olamaz.');
+verifyHbCheck($queue->connectionStatus(7,'hepsiburada')===null&&$queue->hepsiburadaVerification(7)===$initial,
+    'İlk gönderime uygun olmak doğrulanmış erişim sayılmamalı.');
+$db->run("INSERT INTO company_profiles(company_id,payload,version) VALUES(7,'{}',1)");
+$key=str_repeat('e',64);
+$db->run("INSERT INTO inventory_products(company_id,product_key,title,sku,barcode,image_url,quantity,updated) VALUES(7,?,'Example','EXAMPLE-9','','',3,?)",[$key,gmdate('c')]);
+$sample=['sku'=>'EXAMPLE-9','quantity'=>3,'priceCents'=>11099,'barcode'=>'EXAMPLE-REF','catalogSku'=>'HBCV0000ABCDEF',
+    'productName'=>'Example','connectionVersion'=>3,'catalogConfirmed'=>true,'confirmed'=>true];
+foreach(['Pazarama','idefix'] as $provider){
+    $evidence=['sourceTitle'=>'Example','sourceBarcode'=>'EXAMPLE-REF','identityVerified'=>true,'model'=>$provider==='idefix'?'HBCV0000ABCDEF':''];
+    $db->run("INSERT INTO inventory_listings(company_id,provider,listing_key,remote_id,product_key,sku,evidence,source_quantity,observed_at)
+        VALUES(7,?,?,'REF',?,'EXAMPLE-9',?,3,?)",[$provider,hash('sha256',$provider),$key,json_encode($evidence,JSON_THROW_ON_ERROR),gmdate('c')]);
+}
+foreach([['connectionVersion'=>2],['confirmed'=>false],['catalogConfirmed'=>false],['sku'=>'OTHER'],['barcode'=>'OTHER'],['catalogSku'=>'HBCV0000OTHER']] as $change)
+    denyHbCheck(static fn()=>$queue->enqueueHepsiburadaOffer(7,$key,1,array_replace($sample,$change)));
+$queued=$queue->enqueueHepsiburadaOffer(7,$key,1,$sample);
+verifyHbCheck($queued['state']==='queued'&&$queue->enqueueHepsiburadaOffer(7,$key,1,$sample)===$queued,'Kuyruk işlemi tekil kalmalı.');
+verifyHbCheck($db->one("SELECT barcode FROM inventory_products WHERE company_id=7 AND product_key=?",[$key])['barcode']==='','Stok kartı değişmemeli.');
+$db->run("DELETE FROM marketplace_publications WHERE company_id=7 AND product_key=?",[$key]);
+foreach([8,9] as $other){
+    verifyHbCheck(Check::automatic($db,$other,3,$config)===null&&$queue->connectionStatus($other,'hepsiburada')!==null&&
+        $queue->hepsiburadaVerification($other)===[],
+        'Diğer mağazaların bağlantıları otomatik olarak etkinleşmemeli.');
+}
+foreach([['environment'=>'sandbox'],['enabled'=>false],['merchantId'=>''],['serviceKey'=>'']] as $change){
+    verifyHbCheck(Check::automatic($db,7,3,array_replace($config,$change))===null,'Geçersiz bağlantı kabul edildi.');
+}
+verifyHbCheck(Check::automatic($db,7,0,$config)===null,'Sürümsüz bağlantı kabul edildi.');
+$offer=['fastListing'=>true,'catalogSku'=>'HBCV0000ABCDEF'];
+foreach([0,2,3,999] as $actor)denyHbCheck(static fn()=>Check::bind($db,7,$actor,3,$config,$offer));
+$bound=Check::bind($db,7,1,3,$config,$offer);
+verifyHbCheck(($bound['_hbConnection']??null)===$identity&&$status()===$initial,'İlk onay tek başına kanıt sayılamaz.');
+Check::requireBinding($db,7,3,$config,$bound);
+denyHbCheck(static fn()=>Check::requireBinding($db,7,3,$config,$offer));
+denyHbCheck(static fn()=>Check::requireBinding($db,8,3,$config,$bound));
+denyHbCheck(static fn()=>Check::requireBinding($db,7,4,$config,$bound));
+foreach([['merchantId'=>'00000000-0000-4000-8000-000000000002'],['username'=>'other'],['userAgent'=>'other_dev']] as $change){
+    denyHbCheck(static fn()=>Check::requireBinding($db,7,3,array_replace($config,$change),$bound));
+}
+
+$record=static function(array $item,string $state,string $receipt='',int $company=7,int $version=3,string $provider='hepsiburada')use($db):void{
+    static $sequence=0;
+    ++$sequence;
+    $db->run('INSERT INTO marketplace_publications
+        (company_id,provider,barcode,product_key,actor_id,connection_version,payload,state,receipt,due,created)
+        VALUES (?,?,?,?,1,?,?,?,?,0,?)',[$company,$provider,'EXAMPLE-'.$sequence,str_repeat('a',64),$version,
+            json_encode($item,JSON_THROW_ON_ERROR),$state,$receipt,$sequence]);
+};
+$record($bound,'approved','OTHER-COMPANY',company:8);
+$record($bound,'approved','OTHER-CHANNEL',provider:'n11');
+$record($bound,'approved','OLD-CONNECTION',version:2);
+$record([...$bound,'_hbConnection'=>'other'],'approved','OTHER-MERCHANT');
+$record($offer,'approved','UNBOUND');
+$record($bound,'approved');
+$record($bound,'rejected','PRODUCT-REJECTION');
+verifyHbCheck($status()===$initial,'Firma, pazaryeri, sürüm, onay veya makbuz uyuşmadan doğrulama yapılamaz.');
+$record($bound,'waiting','PENDING');
+verifyHbCheck($status()===[Check::OFFER=>'pending',Check::IMPORT=>'unverified'],'Bekleyen hızlı ilan bağımsız olmalı.');
+denyHbCheck(static fn()=>Check::bind($db,7,1,3,$config,$offer));
+$import=Check::bind($db,7,1,3,$config,['categoryId'=>10]);
+$record($bound,'approved','CONFIRMED');
+verifyHbCheck($status()===[Check::OFFER=>'verified',Check::IMPORT=>'unverified'],'Hızlı ilan onayı yeni katalog izni sayılmamalı.');
+verifyHbCheck(Check::bind($db,7,1,3,$config,$offer)===$bound,'Doğrulanmış bağlantı kullanılabilmeli.');
+verifyHbCheck(Check::evidence($db,7,4,Check::identity($db,7,4,$config))===$initial,'Yeni bağlantı eski kanıtı devralmamalı.');
+$record($import,'approved','IMPORT-CONFIRMED');
+$record([...$bound,'_hbDenied'=>true],'rejected');
+verifyHbCheck($status()===[Check::OFFER=>'denied',Check::IMPORT=>'verified'],'Son yetki reddi sadece ilgili işlemi durdurmalı.');
+denyHbCheck(static fn()=>Check::bind($db,7,1,3,$config,$offer));
+Check::bind($db,7,1,3,$config,['categoryId'=>10]);
+verifyHbCheck($queue->hepsiburadaVerification(7)===$status(),'Kuyruk işlem sonuçlarını ayrı göstermeli.');
+$db->run("UPDATE records SET version=4 WHERE company_id=7 AND kind='integration_hepsiburada'");
+verifyHbCheck($queue->hepsiburadaVerification(7)===$initial,'Bağlantı değişince önceki gönderim kanıtı kullanılmamalı.');
+$db->run("UPDATE records SET version=3 WHERE company_id=7 AND kind='integration_hepsiburada'");
+
+$grant=['approved'=>true,'connectionVersion'=>3,'integrator'=>'example_dev','stageVerified'=>true];
+$preference=MarketplacePublicationAccess::preferenceKey(7,'hepsiburada');
+foreach([['approved'=>false],['connectionVersion'=>2],['integrator'=>'other_dev'],['stageVerified'=>false]] as $change){
+    $db->run('INSERT OR REPLACE INTO application_preferences(preference_key,preference_value,version,updated) VALUES(?,?,1,0)',
+        [$preference,json_encode(array_replace($grant,$change),JSON_THROW_ON_ERROR)]);
+    verifyHbCheck(Check::automatic($db,7,3,$config)===null&&$queue->connectionStatus(7,'hepsiburada')!==null,
+        'Eski veya olumsuz tercih otomatik izinle aşılamaz.');
+    denyHbCheck(static fn()=>Check::requireBinding($db,7,3,$config,$import));
+}
+$db->run('UPDATE application_preferences SET preference_value=? WHERE preference_key=?',[json_encode($grant,JSON_THROW_ON_ERROR),$preference]);
+verifyHbCheck($queue->connectionStatus(7,'hepsiburada')===null,'Geçerli açık onay korunmalı.');
+$db->run("INSERT INTO records(company_id,kind,payload,updated) VALUES(7,'hepsiburada_publication_access',?,?)",
+    [json_encode(['approved'=>false],JSON_THROW_ON_ERROR),gmdate('c')]);
+verifyHbCheck(Check::automatic($db,7,3,$config)===null&&$queue->connectionStatus(7,'hepsiburada')!==null,
+    'Eski kayıt sistemindeki açık ret tercihlerden öncelikli olmalı.');
+$db->run('DELETE FROM application_preferences WHERE preference_key=?',[$preference]);
+$db->run("UPDATE records SET payload='invalid' WHERE company_id=7 AND kind='hepsiburada_publication_access'");
+verifyHbCheck(Check::automatic($db,7,3,$config)===null&&$queue->connectionStatus(7,'hepsiburada')!==null,
+    'Okunamayan açık karar otomatik izne dönüştürülmemeli.');
+echo "Hepsiburada mağaza, kullanıcı, bağlantı ve gönderim kanıtı kontrolleri geçti.\n";

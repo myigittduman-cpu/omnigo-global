@@ -89,6 +89,49 @@ final class MarketplacePublicationQueue
         return ($this->gateway??new TrendyolListingPublication())->categoryValues($this->configuration($company,'trendyol'),$category,$attribute,$page,time()+15);
     }
 
+    /** Verification is scoped to the seller, connection version and operation. */
+    public function hepsiburadaVerification(int $company):array
+    {
+        $version=MarketplaceStockJob::connectionVersion($this->db,$company,'hepsiburada');
+        $config=$version?$this->configuration($company,'hepsiburada'):[];
+        $identity=HepsiburadaPublicationCheck::automatic($this->db,$company,$version??0,$config);
+        if($identity===null||!$this->ready())return [];
+        return HepsiburadaPublicationCheck::evidence($this->db,$company,$version,$identity);
+    }
+
+    /** Operator-confirmed catalog offer. Do not accept client-supplied gallery, seller or transport fields. */
+    public function enqueueHepsiburadaOffer(int $company,string $key,int $actor,array $input):array
+    {
+        if(PHP_SAPI!=='cli'||($input['confirmed']??null)!==true||($input['catalogConfirmed']??null)!==true||
+            !$this->ready()||(new UpcomingPayoutStore($this->db))->fiesta()!==$company)
+            throw new \DomainException('Doğrulanmış katalog ürünü ve yönetici onayı gerekiyor.');
+        return TransactionRetry::run($this->db,function()use($company,$key,$actor,$input){
+            $this->db->one('SELECT id FROM companies WHERE id=?'.$this->db->lock(),[$company]);
+            HepsiburadaPublicationCheck::requireActor($this->db,$company,$actor);
+            (new InventoryVisibility($this->db))->requireVisible($company,$key);
+            if($problem=$this->connectionStatus($company,'hepsiburada'))throw new \DomainException($problem);
+            $version=MarketplaceStockJob::connectionVersion($this->db,$company,'hepsiburada');
+            if(!$version||$version!==($input['connectionVersion']??null))throw new \DomainException('Mağaza bağlantısı değişti.');
+            $item=HepsiburadaCatalogOffer::prepare($this->db,$company,$key,$input);
+            $barcode=$item['attributes']['Barcode'];
+            $existing=$this->db->all("SELECT product_key,barcode,payload,state,receipt FROM ".self::TABLE."
+                WHERE company_id=? AND provider='hepsiburada'",[$company]);
+            foreach($existing as $row){
+                $saved=json_decode($row['payload'],true,32,JSON_THROW_ON_ERROR);
+                if($row['product_key']===$key&&$row['barcode']===$barcode&&($saved['catalogSku']??null)===$item['catalogSku']&&
+                    ($saved['attributes']??null)===$item['attributes'])return $this->status($company,$key,'hepsiburada');
+                if($row['product_key']===$key||$row['barcode']===$barcode||($saved['catalogSku']??null)===$item['catalogSku'])
+                    throw new \DomainException('Bu ürün için daha önce bir Hepsiburada isteği oluşturuldu.');
+            }
+            $item=HepsiburadaPublicationCheck::bind($this->db,$company,$actor,$version,$this->configuration($company,'hepsiburada'),$item);
+            $now=time();
+            $this->db->run('INSERT INTO '.self::TABLE." (company_id,provider,barcode,product_key,actor_id,connection_version,payload,state,receipt,due,created)
+                VALUES (?,'hepsiburada',?,?,?,?,?,'queued','',?,?)",
+                [$company,$barcode,$key,$actor,$version,json_encode($item,JSON_THROW_ON_ERROR),$now,$now]);
+            return $this->status($company,$key,'hepsiburada')??throw new \RuntimeException('İlan kuyruğuna kaydedilemedi.');
+        });
+    }
+
     public function connectionStatus(int $company,string $provider):?string
     {
         $connection=$this->db->one('SELECT version FROM records WHERE company_id=? AND kind=?',[$company,'integration_'.$provider]);
@@ -98,6 +141,9 @@ final class MarketplacePublicationQueue
         if($provider!=='trendyol'){
             $integrator=$provider==='hepsiburada'?trim((string)($configuration['userAgent']??'')):'omnigo_dev';
             $approval=MarketplacePublicationAccess::read($this->db,$company,$provider);
+            if($provider==='hepsiburada'&&$approval===[]&&
+                HepsiburadaPublicationCheck::automatic($this->db,$company,(int)$connection['version'],$configuration)!==null)
+                return null; // Eligible for a confirmed first submission, not yet verified.
             $pttMerchant=$provider==='pttavm'&&MarketplacePublicationAccess::pttMerchantApproval(
                 $approval,$company,empty($configuration['sellerId'])?null:(string)$configuration['sellerId']);
             $verified=$provider==='pazarama'&&PazaramaPublicationGrant::isMerchantGrant($approval)
@@ -158,7 +204,7 @@ final class MarketplacePublicationQueue
                 'pttavm'=>$payload['ean'],
                 default=>$card['barcode'],
             };
-            if(in_array($provider,['pttavm','n11','pazarama'],true)&&$this->db->one('SELECT barcode FROM '.self::TABLE.
+            if(in_array($provider,['pttavm','n11','pazarama','hepsiburada'],true)&&$this->db->one('SELECT barcode FROM '.self::TABLE.
                 ' WHERE company_id=? AND product_key=? AND provider=? AND barcode<>? LIMIT 1',[$company,$key,$provider,$barcode]))
                 throw new \DomainException('Bu stok kartı için aynı pazaryerinde farklı barkodla bir gönderim zaten var.');
             $existing=$this->db->one('SELECT product_key,provider,barcode,state,receipt,payload FROM '.self::TABLE.' WHERE company_id=? AND provider=? AND barcode=?',[$company,$provider,$barcode]);
@@ -182,6 +228,10 @@ final class MarketplacePublicationQueue
                 unset($existing['product_key'],$existing['payload']);
                 if($provider==='n11')$existing['barcode']=$payload['barcode']??'';
                 return $existing;
+            }
+            if($provider==='hepsiburada'){
+                $payload=HepsiburadaPublicationCheck::bind($this->db,$company,$actor,(int)$connection['version'],
+                    $this->configuration($company,$provider),$payload);
             }
             if($provider==='trendyol'){
                 if($this->status($company,$key,$provider))
@@ -458,7 +508,7 @@ final class MarketplacePublicationQueue
     public function reviewWaiting(int $company,string $product,string $provider,int $deadline):bool
     {
         if($company<1||!preg_match('/^[a-f0-9]{64}$/D',$product)||
-            !in_array($provider,['ciceksepeti','pttavm','pazarama','n11','trendyol'],true))
+            !in_array($provider,['ciceksepeti','pttavm','pazarama','n11','trendyol','hepsiburada'],true))
             throw new \InvalidArgumentException('İlanın mağaza ve stok kartı bilgilerini kontrol edin.');
         return $this->advanceDue($deadline,[$company,$product,$provider,'waiting']);
     }
@@ -469,7 +519,7 @@ final class MarketplacePublicationQueue
         if($company<1||time()+4>=$deadline||!$this->ready())return 0;
         $rows=$this->db->all("SELECT product_key,provider,state FROM ".self::TABLE."
             WHERE company_id=? AND due<=? AND (
-                (provider IN ('n11','pttavm','pazarama','trendyol') AND state='waiting')
+                (provider IN ('n11','pttavm','pazarama','trendyol','hepsiburada') AND state='waiting')
                 OR (provider='n11' AND state='action_required'))
             ORDER BY due,created LIMIT 8",[$company,time()]);
         $count=0;
@@ -542,8 +592,10 @@ final class MarketplacePublicationQueue
                 'pazarama'=>$this->pazaramaGateway??new PazaramaListingPublication(gate:$gate),
                 'trendyol'=>$this->gateway??new TrendyolListingPublication(),
             };
-            if(in_array($provider,['idefix','pttavm','pazarama','hepsiburada','koctas'],true))$config['_publicationApproved']=true;
             $payload=json_decode($row['payload'],true,32,JSON_THROW_ON_ERROR);
+            if($provider==='hepsiburada')
+                HepsiburadaPublicationCheck::requireBinding($this->db,$company,(int)$row['connection_version'],$config,$payload);
+            if(in_array($provider,['idefix','pttavm','pazarama','hepsiburada','koctas'],true))$config['_publicationApproved']=true;
             if(in_array($row['state'],['queued','stock_required','match_queued','shipping_required'],true)){
                 $actor=(int)$row['actor_id'];
                 $role=$this->db->one('SELECT role FROM users WHERE id=?',[$actor])['role']??null;
@@ -552,6 +604,8 @@ final class MarketplacePublicationQueue
                     throw new \DomainException('İlanı gönderen hesap veya işlem süresi doğrulanamadı.');
                 (new CustomerPermissions($this->db,$company))->require(['id'=>$actor,'role'=>$role],'inventory');
                 (new InventoryVisibility($this->db))->requireVisible($company,$row['product_key']);
+                if($provider==='hepsiburada'&&$row['state']==='queued'&&!empty($payload['fastListing']))
+                    HepsiburadaCatalogOffer::confirmSource($this->db,$company,$row['product_key'],$payload,$deadline);
                 if($row['state']==='match_queued'&&in_array($provider,self::MATCH_PROVIDERS,true)){
                     try{
                         if($gateway instanceof KoctasListingPublication)
@@ -595,6 +649,8 @@ final class MarketplacePublicationQueue
                 if(in_array($state,['stock_required','shipping_required'],true))$due=$now+10;
             }
         }catch(MarketplaceStockFailure $failure){
+            if($provider==='hepsiburada'&&!$reviewing&&isset($payload['_hbConnection'])&&in_array($failure->httpStatus,[401,403],true))
+                $resultPayload=[...$payload,'_hbDenied'=>$failure->httpStatus];
             if($failure->uncertain){
                 $state=$shippingWork?'shipping_waiting':'uncertain';
                 $due=$shippingWork?$now+60:0;

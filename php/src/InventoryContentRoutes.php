@@ -121,7 +121,20 @@ final class InventoryContentRoutes
                 }
                 if($provider==='trendyol'&&($_GET['action']??null)==='categories')Http::json(['items'=>$queue->trendyolCategories($company)]);
                 $problem=$queue->connectionStatus($company,$provider);
-                Http::json(['ready'=>$queue->ready(),'connected'=>$problem===null,'connectionMessage'=>$problem,
+                $verification=$provider==='hepsiburada'&&$problem===null?$queue->hepsiburadaVerification($company):[];
+                $message=$problem;
+                if($verification){
+                    $message=match($verification['import']){
+                        'denied'=>'Hepsiburada yeni ürün gönderimini reddetti. Mağaza bağlantısını kontrol edin.',
+                        'pending'=>'İlk yeni ürün gönderimi için Hepsiburada yanıtı bekleniyor.',
+                        'unverified'=>$verification['fastlisting']==='verified'
+                            ?'Katalog ilanı doğrulandı. Yeni ürün oluşturma izni ilk onaylı gönderimde kontrol edilir.'
+                            :'Yeni ürün oluşturma izni ilk onaylı gönderimde kontrol edilir.',
+                        default=>null,
+                    };
+                }
+                Http::json(['ready'=>$queue->ready(),'connected'=>$problem===null&&($verification['import']??null)!=='denied',
+                    'connectionMessage'=>$message,'publicationVerification'=>$verification,
                     'job'=>$queue->status($company,$product,$provider)]);
             }
             if($method==='POST'){
