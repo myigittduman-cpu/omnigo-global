@@ -1,9 +1,69 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {cardAttribute,offerDefaults} from '../public/listing-card-defaults.js';
+import {cardAttribute,listingSourceDefaults,offerDefaults} from '../public/listing-card-defaults.js';
+import {publicationImageLimit} from '../public/new-product-publication.js';
 import {pttavmDraftDefaults,validChannelBarcode,validN11Barcode} from '../public/inventory-product-configuration.js';
 import {sellerFields,sellerValues} from '../public/listing-draft-details.js';
 import {publicationFields} from '../public/trendyol-publication.js';
+
+function listingFixture(){
+ const request={source:'hepsiburada',target:'n11'};
+ const channels=[{id:'hepsiburada',categoryId:'HB-1'},{id:'n11',categoryId:'42'},{id:'ciceksepeti',direct:true}];
+ const item={title:'Kart',sku:'CARD-SKU',barcode:'4006381333931',model:'Z-4'};
+ const source={...request,sku:'HB-0001',barcode:'999999',categoryId:'HB-1',brandId:'HB-2',brand:'Marka',model:'HB-Z',
+  title:'İlan',description:'Ana açıklama',quantity:12,priceCents:45099,vatRate:20,
+  images:Array.from({length:13},(_,index)=>'https://example.test/'+index+'.jpg'),
+  attributes:{Renk:'Kırmızı',Malzeme:'Çelik',Barkod:'111111',SKU:'HB-0001','Katalog kodu':'ABC',Menşe:'TR'}};
+ return {request,channels,item,source,imageLimit:publicationImageLimit(channels[1])};
+}
+
+test('targeted listing copies the approved source and keeps card and target identifiers isolated',()=>{
+ const input=listingFixture(),before=structuredClone(input);
+ const {card,defaults,from,target}=listingSourceDefaults(input);
+ assert.deepEqual(input,before);
+ assert.equal(from.id,'hepsiburada');assert.equal(target.id,'n11');
+ assert.equal(card.sku,input.item.sku);assert.equal(card.barcode,input.item.barcode);
+ assert.equal(card.model,'Z-4');assert.equal(card.brand,'Marka');
+ assert.equal(defaults.categoryId,'42');assert.equal(defaults.brandId,undefined);
+ assert.equal(defaults.title,'İlan');assert.equal(defaults.description,'Ana açıklama');
+ assert.equal(defaults.priceCents,45099);assert.equal(defaults.quantity,12);assert.equal(defaults.vatRate,20);
+ assert.deepEqual(defaults.submissionFields.images,input.source.images.slice(0,10));
+ assert.deepEqual([...card.sourceFeatures.keys()],['renk','malzeme']);
+});
+
+test('source attributes use only a single exact target label and option, with manual resolution of conflicts',()=>{
+ const input=listingFixture();
+ const field={label:' RENK ',options:[{id:'C',label:'KIRMIZI'}]};
+ const {card}=listingSourceDefaults(input);
+ assert.equal(cardAttribute(field,card,'42'),'C');
+ assert.equal(cardAttribute({...field,options:[...field.options,{id:'D',label:'Kırmızı'}]},card,'42'),'');
+ assert.equal(cardAttribute({label:'Malzeme',custom:true},card,'42'),'Çelik');
+ assert.equal(cardAttribute({label:'Malzeme türü',custom:true},card,'42'),'');
+ assert.equal(cardAttribute({label:'Malzeme',custom:true,remoteOptions:true},card,'42'),'');
+ input.source.attributes.RENK='Siyah';
+ assert.equal(cardAttribute(field,listingSourceDefaults(input).card,'42'),'');
+});
+
+test('targeted defaults preserve a saved target draft, explicit zeros, shared quantity and channel gallery limits',()=>{
+ const input=listingFixture();
+ input.request.target=input.source.target='ciceksepeti';
+ input.imageLimit=publicationImageLimit(input.channels[2]);
+ assert.deepEqual(listingSourceDefaults(input).defaults.publicationDraft.images,input.source.images.slice(0,5));
+ input.draft={title:'Kaydedilen',description:'',categoryId:'99',quantity:0,priceCents:50000,vatRate:0,publicationDraft:{images:['gallery:33'],fields:{color:'r'}}};
+ const before=structuredClone(input);
+ const {defaults}=listingSourceDefaults(input);
+ assert.deepEqual(input,before);
+ assert.deepEqual(defaults,{...input.draft,description:input.source.description});
+ assert.equal(listingSourceDefaults({...input,profile:{quantity:7}}).defaults.quantity,7);
+});
+
+test('missing or mismatched listing suggestions cannot silently open the wrong channel',()=>{
+ const input=listingFixture();
+ for(const source of [null,{}, {...input.source,target:'ciceksepeti'},{...input.source,source:'n11'}])
+  assert.throws(()=>listingSourceDefaults({...input,source}),/doğrulanamadı/);
+ assert.throws(()=>listingSourceDefaults({...input,item:{...input.item,removed:true}}),/doğrulanamadı/);
+ assert.throws(()=>listingSourceDefaults({...input,channels:[input.channels[0]]}),/doğrulanamadı/);
+});
 
 test('marketplace choices inherit an unambiguous exact card value',()=>{
  const field={label:'Marka',options:[{id:'x',label:'Profilo'}]};

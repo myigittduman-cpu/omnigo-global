@@ -6,7 +6,7 @@ namespace Omnigo;
 final class InventoryMarketplaceAvailability
 {
  public function __construct(private Database $db){}
- public function forProducts(int $company,array $products,array $snapshots,array $sales,?array $verifiedCoverage=null):array
+ public function forProducts(int $company,array $products,array $snapshots,array $sales,?array $verifiedCoverage=null,?array $verifiedCutoffs=null):array
  {
   if(!$products)return [];
   $catalogs=[];
@@ -25,7 +25,19 @@ final class InventoryMarketplaceAvailability
   }else{
    $catalogs=array_column($verifiedCoverage,null,'name');
   }
-  $candidates=$this->candidates($company,$products,$catalogs,$verifiedCoverage!==null);
+  $candidateProducts=$products;
+  if($verifiedCoverage!==null){
+   // Identifier matching can only change a ready cell with no attached source.
+   $ready=array_filter($catalogs,static fn(array $catalog):bool=>!empty($catalog['ready']));
+   $candidateProducts=array_filter($products,static function(array $product)use($snapshots,$ready):bool{
+    $missing=$ready;
+    foreach($snapshots[$product['product_key']]??[] as $source){
+     if(($source['catalogPresent']??true)!==false)unset($missing[$source['provider']]);
+    }
+    return $missing!==[];
+   });
+  }
+  $candidates=$candidateProducts?$this->candidates($company,$candidateProducts,$catalogs,$verifiedCoverage!==null,$verifiedCutoffs):[];
   $result=[];foreach($products as $p){$key=$p['product_key'];$groups=[];foreach($snapshots[$key]??[] as $source)if(($source['catalogPresent']??true)!==false)$groups[$source['provider']][]=$source;
    $providers=array_values(array_unique([...array_keys($catalogs),...array_keys($groups),...array_column($sales[$key]??[],'provider')]));
    foreach($providers as $provider){$candidate=isset($candidates[$key][$provider]);
@@ -34,7 +46,7 @@ final class InventoryMarketplaceAvailability
   }return $result;
  }
  /** Treat confirmed catalogue identifiers as candidates without assigning the listing. */
- private function candidates(int $company,array $products,array $catalogs,bool $verifiedCoverage):array
+ private function candidates(int $company,array $products,array $catalogs,bool $verifiedCoverage,?array $verifiedCutoffs):array
  {
   $skuKeys=[];$barcodeKeys=[];$barcodeVariants=[];
   foreach($products as $product){
@@ -66,7 +78,9 @@ final class InventoryMarketplaceAvailability
   }
   if(!$matches||!$catalogs)return [];
   $now=time();$candidates=[];
-  [$presence,$seen]=InventoryMarketplaceFilter::presentWhere(InventoryMarketplaceFilter::cutoffs($this->db,$company,array_keys($catalogs)),'l');
+  $cutoffs=$verifiedCutoffs===null?InventoryMarketplaceFilter::cutoffs($this->db,$company,array_keys($catalogs))
+      :array_intersect_key($verifiedCutoffs,$catalogs);
+  [$presence,$seen]=InventoryMarketplaceFilter::presentWhere($cutoffs,'l');
   $conditions=implode(' OR ',$matches);
   $rows=$this->db->all("SELECT l.sku,l.provider,l.evidence,l.observed_at FROM inventory_listings l WHERE l.company_id=?
     AND l.remote_id<>'' AND l.remote_id NOT LIKE 'order-sku:%' AND l.observed_at>=? AND ($conditions) $presence",

@@ -114,7 +114,18 @@ final class InventoryContentRoutes
             }
         }
         if($route==='product-configuration'){
-            if($method==='GET')Http::json($content->configuration($company,$key));
+            if($method==='GET'){
+                $configuration=$content->configuration($company,$key);
+                if(isset($_GET['sourceProvider'])||isset($_GET['targetProvider'])){
+                    $policy=new CustomerPermissions($this->db,$company);
+                    $policy->require($user,'inventory','viewMarketplaceStocks');
+                    $policy->require($user,'inventory','viewSales');
+                    $configuration['listingPrefill']=(new InventoryListingPrefill($this->db))->read(
+                        $company,$key,$configuration,$_GET['sourceProvider']??null,$_GET['targetProvider']??null
+                    );
+                }
+                Http::json($configuration);
+            }
             if($method==='PUT')Http::json($content->configure($company,$key,Http::body(350000,true)));
         }
         if($route==='channel-preview'&&$method==='GET')Http::json(['items'=>$templates->preview($company,$key,$content->read($company,$key)['descriptions'])]);

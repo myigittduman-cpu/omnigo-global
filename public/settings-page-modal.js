@@ -29,7 +29,7 @@ export function openSettingsPageModal(url,state,{onClose,host=null,panel=null,is
   dialog.innerHTML=html`<div class="dialog-head"><h2 id="dialogTitle" data-settings-page-title>${esc(t(titles[url.pathname]))}</h2><button type="button" class="close" aria-label="Kapat">×</button></div><div class="dialog-body settings-page-content">${loadingState()}</div>`;
  }
  const body=surface.querySelector('.settings-page-content'),current=()=>!finished&&dialog.open&&body.isConnected&&state.user===owner&&isCurrent();
- const scrollHosts=[...new Set([body,panel,body.closest('.dialog-body')].filter(Boolean))];
+ const scrollHosts=[...new Set([body,panel,body.closest('.dialog-body'),dialog].filter(Boolean))];
  const finish=()=>{
   if(finished)return;finished=true;abort.abort();cleanup?.();body.querySelectorAll('form').forEach(form=>form.reset());
   dialog.removeEventListener('omnigo-dialog-dismiss',dismiss);dialog.removeEventListener('close',closed);dialog.removeEventListener('cancel',cancel);

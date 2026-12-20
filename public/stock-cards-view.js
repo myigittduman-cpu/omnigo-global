@@ -33,14 +33,17 @@ export function stockCardsView(model){
    +Object.entries(stockCategoryShortcuts).map(([key,label])=>`<button type="button" class="btn secondary" data-stock-category-shortcut="${key}" ${model.busy?'disabled':''}>${label}</button>`).join('')
    +'<button type="button" class="btn secondary" data-supplier-xml-preview>Tedarikçi XML önizlemesi</button>'
   : '';
- const movementAction=inventoryModelCapabilities(model).viewMovements
+ const capabilities=inventoryModelCapabilities(model);
+ const comparison=model.admin&&capabilities.viewMarketplaceStocks
+  ? '<button type="button" class="btn secondary" data-marketplace-status '+(model.busy?'disabled':'')+'>Pazaryeri Durumları</button>':'';
+ const movementAction=capabilities.viewMovements
   ? '<button type="button" class="btn secondary" data-stock-history-all>Stok hareketleri</button>' : '';
  let content;
  if(model.section==='cards')content=(model.stockCategory?`<div class="stock-cards-sections"><strong>${esc(model.stockCategoryLabel)}</strong><button type="button" class="btn secondary" data-stock-category-clear>Kategori filtresini kaldır</button></div>`:'')+inventoryView(model,{actionMenu:true,showManualAdd:false,showHistory:false});
  else if(model.section==='categories')content=model.categoryError?contentError(model.categoryError):model.categoryOptions?managedCategories(model.managedCategories||[],model)+categories(model.categoryOptions):loadingState('Kategoriler yükleniyor…');
  else if(!model.data)content=model.error?contentError(model.error):loadingState('Stok kayıtları yükleniyor…');
  else content=settings(model.data,model);
- return `<div class="stock-cards-sections stock-cards-tabbar workspace-control-panel" ${detailed?'data-listing-sale-enabled':''}><nav aria-label="Stok kartları bölümleri">${navigation}</nav><div class="stock-cards-shortcuts" role="group" aria-label="Stok kartları hızlı işlemleri">${categoryActions}${movementAction}</div>${model.section==='cards'?'':'<div data-stock-cards-output></div>'}</div>${content}`;
+ return `<div class="stock-cards-sections stock-cards-tabbar workspace-control-panel" ${detailed?'data-listing-sale-enabled':''}><nav aria-label="Stok kartları bölümleri">${navigation}</nav><div class="stock-cards-shortcuts" role="group" aria-label="Stok kartları hızlı işlemleri">${categoryActions}${movementAction}${comparison}</div>${model.section==='cards'?'':'<div data-stock-cards-output></div>'}</div>${content}`;
 }
 
 function managedCategories(items,{desktopCategories,categorySearch=''}){

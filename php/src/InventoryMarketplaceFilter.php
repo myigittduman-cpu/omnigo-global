@@ -87,14 +87,24 @@ final class InventoryMarketplaceFilter
         return [$conditions?' AND '.implode(' AND ',$conditions):'', $params];
     }
 
-    public static function catalogVisibility(Database $db,array $cutoffs,bool $archived,bool $fileCenter):array
+    public static function catalogVisibility(Database $db,array $cutoffs,bool $archived,bool $fileCenter,?int $company=null):array
     {
         if(!$cutoffs)return [$archived?' AND 1=0':'',[]];
         [$present,$params]=self::presentWhere($cutoffs,'listing');
+        $sku=InventoryStockCard::productKeySql($db,'manual');
+        if($fileCenter&&$company!==null){
+            // A card disappears only when all of its real offers are stale and it has no manual record.
+            $missing="p.product_key IN (
+                SELECT listing.product_key FROM inventory_listings listing
+                WHERE listing.company_id=? AND listing.provider<>'Shopify'
+                    AND listing.remote_id<>'' AND listing.remote_id NOT LIKE 'order-sku:%'
+                GROUP BY listing.product_key HAVING MAX(CASE WHEN 1=1 $present THEN 1 ELSE 0 END)=0
+            ) AND p.product_key NOT IN (SELECT $sku FROM inventory_manual_products manual WHERE manual.company_id=?)";
+            return [$archived?" AND ($missing)":" AND NOT ($missing)",[$company,...$params,$company]];
+        }
         $matches="listing.company_id=p.company_id AND listing.product_key=p.product_key
             AND listing.remote_id<>'' AND listing.remote_id NOT LIKE 'order-sku:%'";
         if($fileCenter)$matches.=" AND listing.provider<>'Shopify'";
-        $sku=InventoryStockCard::productKeySql($db,'manual');
         $missing="EXISTS (SELECT 1 FROM inventory_listings listing WHERE $matches)
             AND NOT EXISTS (SELECT 1 FROM inventory_listings listing WHERE $matches $present)
             AND NOT EXISTS (SELECT 1 FROM inventory_manual_products manual WHERE manual.company_id=p.company_id AND $sku=p.product_key)";

@@ -1,0 +1,232 @@
+<?php
+declare(strict_types=1);
+namespace Omnigo;
+
+/** Read-only projection of attached seller offers. Never use order prices or guessed identifiers. */
+final class InventoryMarketplaceStatus
+{
+    private const PAGE_SIZE=10;
+
+    public function __construct(private Database $db,private ?DirectMarketplaceStore $directStore=null){}
+
+    public function listing(int $company,array $input):array
+    {
+        $page=filter_var($input['page']??0,FILTER_VALIDATE_INT,['options'=>['min_range'=>0,'max_range'=>100000]]);
+        $query=$input['query']??'';
+        $provider=$input['provider']??'';
+        $filter=$input['filter']??'all';
+        if($page===false||!is_string($query)||mb_strlen($query)>120||!is_string($provider)||!in_array($filter,['all','active','closed'],true)){
+            throw new \InvalidArgumentException('Pazaryeri, arama, durum veya sayfa bilgisini kontrol edin.');
+        }
+        return $this->read($company,trim($provider),$filter,$page,self::search($query));
+    }
+
+    public function card(int $company,string $key):array
+    {
+        if(!preg_match('/^[a-f0-9]{64}$/D',$key))throw new \InvalidArgumentException('Ürün kimliğini kontrol edin.');
+        return $this->read($company,'','all',0,'',$key)['items'][0]??throw new \OutOfBoundsException('Stok kartı bulunamadı.');
+    }
+
+    private function read(int $company,string $provider,string $filter,int $page,string $query,?string $single=null):array
+    {
+        $now=time();
+        $channels=(new InventoryStatusCoverage($this->db,$this->directStore))->channels($company,$now);
+        if($provider!==''&&!isset($channels[$provider]))throw new \InvalidArgumentException('Bağlı ve görünür bir pazaryeri seçin.');
+        $profile=CustomerSetupSelection::profile($this->db,$company);
+        $cards=$this->cards($company,$profile,$single);
+        [$offers,$uncertain,$matched]=$this->offers($company,$cards,$channels,$now,$query,InventoryStockCard::aliases($profile));
+        $keys=[];$unknown=[];
+        foreach($cards as $key=>$card){
+            $active=false;$closed=false;
+            foreach($uncertain[$key]??[] as $name=>$_)if(!isset($offers[$key][$name]))$unknown[$name]=true;
+            foreach($offers[$key]??[] as $name=>$group){
+                $amounts=[];
+                foreach($group as $offer){
+                    if($offer['status']==='active')$amounts[$offer['quantity']]=true;
+                    if($offer['status']==='unknown')$unknown[$name]=true;
+                    if(($provider===''||$provider===$name)&&in_array($offer['status'],['closed','out_of_stock'],true))$closed=true;
+                }
+                if(!$amounts)continue;
+                if($provider===''||$provider===$name)$active=true;
+                ++$channels[$name]['activeCount'];
+                if(count($amounts)>1)$channels[$name]['totalQuantity']=null;
+                elseif($channels[$name]['totalQuantity']!==null)$channels[$name]['totalQuantity']+=array_key_first($amounts);
+            }
+            if($provider!==''&&!isset($offers[$key][$provider]))continue;
+            if($filter==='active'&&!$active||$filter==='closed'&&(!$closed||$active))continue;
+            if($query!==''&&!isset($matched[$key])&&!str_contains(self::search($card['title'].' '.$card['sku'].' '.$card['barcode']),$query))continue;
+            $keys[]=$key;
+        }
+        $total=count($keys);
+        $page=min($page,max(0,(int)ceil($total/self::PAGE_SIZE)-1));
+        $items=[];
+        foreach(array_slice($keys,$page*self::PAGE_SIZE,self::PAGE_SIZE) as $key){
+            $card=$cards[$key];$markets=[];
+            foreach($channels as $name=>$channel){
+                $markets[$name]=self::market($offers[$key][$name]??[],$channel['complete'],isset($uncertain[$key][$name]));
+            }
+            $items[]=['key'=>$key,'name'=>$card['title'],'sku'=>$card['sku'],'barcode'=>$card['barcode'],
+                'imageUrl'=>InventoryImages::url($company,$key,$card['image_url']),'markets'=>$markets?:new \stdClass()];
+        }
+        $providers=[];
+        foreach($channels as $channel){
+            if($channel['activeCount']===0&&(!$channel['complete']||isset($unknown[$channel['name']]))){
+                $channel['activeCount']=null;
+                $channel['totalQuantity']=null;
+            }
+            unset($channel['saleProofStart'],$channel['since']);
+            $providers[]=$channel;
+        }
+        return ['cardCount'=>count($cards),'providers'=>$providers,'items'=>$items,'total'=>$total,'page'=>$page,
+            'pageSize'=>self::PAGE_SIZE,'provider'=>$provider,'filter'=>$filter];
+    }
+
+    private function cards(int $company,array $profile,?string $single):array
+    {
+        [$primary,$params]=InventoryStockCard::primaryProductFilter($this->db,$profile);
+        $positions=InventoryProductPosition::available($this->db);
+        $join=$positions?'LEFT JOIN inventory_product_positions o ON o.company_id=p.company_id AND o.product_key=p.product_key':'';
+        if($single!==null){$primary.=' AND p.product_key=?';$params[]=$single;}
+        $hidden=array_values(array_filter(DirectMarketplaceTransfers::LABELS,
+            static fn(string $provider):bool=>!DirectMarketplaceTransfers::readsCatalog($provider)||!MarketplaceVisibility::visible($provider),ARRAY_FILTER_USE_KEY));
+        $hiddenSlots=implode(',',array_fill(0,count($hidden),'?'));
+        $rows=$this->db->all("SELECT p.product_key,p.title,p.sku,p.barcode,p.image_url FROM inventory_products p $join
+            WHERE p.company_id=? AND $primary AND TRIM(p.sku)<>''
+            AND NOT EXISTS (SELECT 1 FROM inventory_removed_products r WHERE r.company_id=p.company_id AND r.product_key=p.product_key)
+            AND p.product_key NOT IN (SELECT l.product_key FROM inventory_listings l WHERE l.company_id=?
+                GROUP BY l.product_key HAVING MAX(CASE WHEN l.provider NOT IN ($hiddenSlots) THEN 1 ELSE 0 END)=0
+                AND l.product_key NOT IN (SELECT product_key FROM inventory_manual_products WHERE company_id=?))
+            ORDER BY ".InventorySort::order('stable',$positions),[$company,...$params,$company,...$hidden,$company]);
+        return array_column($rows,null,'product_key');
+    }
+
+    /** Walk each selected catalogue once. Similar codes can veto creation but cannot attach an offer. */
+    private function offers(int $company,array $cards,array $channels,int $now,string $query,?array $aliases):array
+    {
+        if(!$cards||!$channels)return [[],[],[]];
+        $offers=[];$uncertain=[];$matched=[];$identities=[];$links=[];
+        foreach($cards as $key=>$card){
+            $identities[self::search($card['sku'])][$key]=true;
+            foreach(self::barcodes($card['barcode']) as $barcode)$identities[$barcode][$key]=true;
+        }
+        foreach($this->db->all('SELECT product_key,provider,source_product,state FROM inventory_links WHERE company_id=?',[$company]) as $link){
+            $target=$aliases[$link['product_key']]??$link['product_key'];
+            $name=$link['provider'];
+            if($link['state']==='active'&&$link['source_product'])$links[$name][$link['source_product']]=$target;
+            $uncertain[$target][$name]=true;
+        }
+        $keyExpression=$aliases===null?InventoryStockCard::productKeySql($this->db,'l'):'l.product_key';
+        foreach($channels as $name=>$channel){
+            // The company/provider prefix of the primary key bounds each read. Process large evidence one row at a time.
+            $rows=$this->db->run("SELECT $keyExpression AS product_key,l.listing_key,l.sku,l.remote_id,l.source_quantity,l.observed_at,l.evidence
+                FROM inventory_listings l WHERE l.company_id=? AND l.provider=? ORDER BY l.listing_key",[$company,$name]);
+            while($row=$rows->fetch()){
+                $key=$links[$name][$row['product_key']]??$aliases[$row['product_key']]??$row['product_key'];
+                $evidence=json_decode($row['evidence'],true,64);
+                if(!is_array($evidence))$evidence=[];
+                $codes=[self::search($row['sku']),self::search($row['remote_id'])];
+                foreach(['barcode','metadataBarcode','sourceBarcode','catalogBarcode','stockBarcode','pttGtin','pttEan'] as $field){
+                    if(isset($evidence[$field])&&is_scalar($evidence[$field]))array_push($codes,...self::barcodes((string)$evidence[$field]));
+                }
+                foreach(array_unique($codes) as $code){
+                    foreach($identities[$code]??[] as $other=>$_)if($other!==$key)$uncertain[$other][$name]=true;
+                }
+                if(!isset($cards[$key]))continue;
+                if(str_starts_with($row['remote_id'],'order-sku:')){
+                    $uncertain[$key][$name]=true;
+                    continue;
+                }
+                if($query!==''){
+                    if(is_string($evidence['sourceTitle']??null))$codes[]=self::search($evidence['sourceTitle']);
+                    if(str_contains(implode(' ',$codes),$query))$matched[$key]=true;
+                }
+                $offers[$key][$name][]=self::offer($row,$evidence,$channel,$now);
+            }
+        }
+        foreach($this->db->all("SELECT product_key,payload,created FROM inventory_change_events WHERE company_id=? AND state='catalog_review'",[$company]) as $review){
+            $payload=json_decode($review['payload'],true);
+            $provider=$payload['provider']??'';
+            if(!is_string($provider))continue;
+            $key=$aliases[$review['product_key']]??$review['product_key'];
+            $name=InventoryCatalogPage::LABELS[$provider]??$provider;
+            $uncertain[$key][$name]=true;
+            // A newly seen offer under review can still have a provisional product key.
+            foreach([$payload['sku']??null,$payload['listing']??null,$payload['changes']['barcode']['after']??null] as $value){
+                if(!is_scalar($value))continue;
+                foreach(self::barcodes((string)$value) as $code){
+                    foreach($identities[$code]??[] as $other=>$_)$uncertain[$other][$name]=true;
+                }
+            }
+            foreach($offers[$key][$name]??[] as $index=>$offer){
+                if(strtotime($review['created'])>=strtotime($offer['observedAt']??'')){
+                    $offers[$key][$name][$index]=array_replace($offer,['status'=>'unknown','quantity'=>null,'priceCents'=>null]);
+                }
+            }
+        }
+        if((new MarketplacePublicationQueue($this->db))->ready()){
+            foreach($this->db->all('SELECT product_key,provider,barcode FROM marketplace_publications WHERE company_id=?',[$company]) as $request){
+                $name=InventoryCatalogPage::LABELS[$request['provider']]??$request['provider'];
+                $uncertain[$aliases[$request['product_key']]??$request['product_key']][$name]=true;
+                foreach(self::barcodes($request['barcode']) as $code){
+                    foreach($identities[$code]??[] as $other=>$_)$uncertain[$other][$name]=true;
+                }
+            }
+        }
+        return [$offers,$uncertain,$matched];
+    }
+
+    private static function offer(array $row,array $evidence,array $channel,int $now):array
+    {
+        $observed=strtotime($row['observed_at']);
+        $offer=['listingKey'=>$row['listing_key'],'sku'=>$row['sku'],'observedAt'=>$observed===false?null:gmdate('c',$observed),
+            'status'=>'unknown','quantity'=>null,'priceCents'=>null];
+        if(!$channel['ready']||$observed===false||$observed<$channel['since']||$observed>$now+300
+            ||!empty($evidence['deleted'])||!empty($evidence['catalogRemoved'])||($evidence['identityVerified']??false)!==true
+            ||trim($row['sku'])===''||trim($row['remote_id'])==='')return $offer;
+        $quantity=$row['source_quantity']===null?null:(int)$row['source_quantity'];
+        if($quantity!==null&&($quantity<0||$quantity>100000000))return $offer;
+        $sale=$evidence['saleActive']??null;
+        if(is_bool($sale))$sale=(int)$sale;
+        if($sale===null&&isset($channel['saleProofStart'])&&is_string($evidence['pazaramaSaleCheckedAt']??null)){
+            $checked=strtotime($evidence['pazaramaSaleCheckedAt']);
+            if($checked!==false&&$checked>=$channel['saleProofStart']&&$checked<=$observed&&$observed>=$now-1800)$sale=1;
+        }
+        $price=$evidence['offerPriceCents']??null;
+        $offer['priceCents']=is_int($price)&&$price>0&&$price<=100000000000&&!isset($evidence['observedSellerSku'])?$price:null;
+        $offer['quantity']=$quantity;
+        $offer['status']=match(true){
+            ($evidence['saleState']??null)==='depleted'=>'out_of_stock',
+            $sale===0=>'closed',
+            $quantity===0=>'out_of_stock',
+            $sale===1&&$quantity>0=>'active',
+            default=>'unknown',
+        };
+        return $offer;
+    }
+
+    private static function market(array $offers,bool $complete,bool $uncertain):array
+    {
+        $state=['status'=>$complete&&!$uncertain?'not_found':'unknown','quantity'=>null,'priceCents'=>null,'offers'=>$offers];
+        if(!$offers)return $state;
+        $state['status']=$offers[0]['status'];
+        foreach(['status','quantity','priceCents'] as $field){
+            $values=array_unique(array_column($offers,$field),SORT_STRING);
+            if(count($values)>1)$state['status']='conflict';
+            elseif($field!=='status')$state[$field]=$values[0];
+        }
+        return $state;
+    }
+
+    private static function search(string $value):string
+    {
+        return mb_strtoupper(strtr(trim($value),['İ'=>'I','ı'=>'I']),'UTF-8');
+    }
+
+    private static function barcodes(string $barcode):array
+    {
+        $barcode=self::search($barcode);
+        if($barcode==='')return [];
+        $normalized=InventoryProductMatch::barcode($barcode);
+        return $normalized!==''&&$normalized!==$barcode?[$barcode,$normalized]:[$barcode];
+    }
+}

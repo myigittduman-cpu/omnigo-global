@@ -3,6 +3,7 @@ import {bindListingCategoryDialog} from './listing-category-dialog.js';
 import {esc,icon} from './ui.js';
 import {bindN11ShippingRequirements,markRequiredLabel} from './listing-draft-details.js';
 import {cardAttribute} from './listing-card-defaults.js';
+import {acceptDialogFieldDefaults} from './dialog-drafts.js';
 
 export function categoryControls(provider,item,detailed=false,shortcut=null){
  if(!['pttavm','hepsiburada','n11','idefix','pazarama','koctas','trendyol'].includes(provider))return '';
@@ -63,6 +64,7 @@ export function bindCategoryFields(form,{company,item,provider,alive,signal,deta
  }
  let revision=0;
  let activeCategory=category.value.trim();
+ const initialCategory=activeCategory;
  const categoryValues=new Map();
  const editedCategories=new Set();
  function invalidate(){
@@ -233,6 +235,7 @@ export function bindCategoryFields(form,{company,item,provider,alive,signal,deta
     updateValues(true);showValidation();
    };
    updateValues(!unknownLines.length&&!staleValues.size);showValidation();
+   if(item.sourceFeatures&&initialCategory===code&&!editedCategories.has(code))acceptDialogFieldDefaults(form,['attributes']);
   }catch(failure){if(alive()&&request===revision){load.hidden=false;error.textContent=failure.message;}}
   finally{if(alive()&&request===revision)load.disabled=false;}
  };

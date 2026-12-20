@@ -20,13 +20,24 @@ final class InventoryProductBrands
 
     public function options(int $company,string $where,array $parameters): array
     {
+        return $this->summary($company,$where,$parameters,'')['brands'];
+    }
+
+    /** Each card joins at most one manual and one catalogue brand. The grouped counts
+     * already cover the entire filtered list, including cards of unknown brand. */
+    public function summary(int $company,string $where,array $parameters,string $selected): array
+    {
         $brandKey = $this->key(self::LABEL);
-        $rows = $this->db->all('SELECT '.$brandKey.' AS brand_key, MIN('.self::LABEL.') AS brand_label
+        $rows = $this->db->all('SELECT '.$brandKey.' AS brand_key, MIN('.self::LABEL.') AS brand_label, COUNT(*) AS card_count
             FROM inventory_products p '.$this->joins().' WHERE '.$where.'
             GROUP BY brand_key ORDER BY brand_key IS NULL,brand_label',[$company,...$parameters]);
-        return array_map(static fn(array $row): array => $row['brand_key'] === null
-            ? ['value'=>self::UNKNOWN,'label'=>'Markası belirsiz']
-            : ['value'=>self::PREFIX.$row['brand_key'],'label'=>$row['brand_label']],$rows);
+        $brands=[];$total=0;
+        foreach($rows as $row){
+            $value=$row['brand_key']===null?self::UNKNOWN:self::PREFIX.$row['brand_key'];
+            $brands[]=['value'=>$value,'label'=>$row['brand_label']??'Markası belirsiz'];
+            if($selected===''||$selected===$value)$total+=(int)$row['card_count'];
+        }
+        return compact('brands','total');
     }
 
     public function joins(): string

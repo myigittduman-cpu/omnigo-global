@@ -1,0 +1,60 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {marketplaceSummary,marketplaceMatrix,marketplacePages,marketplaceDetail,listingSources} from '../public/marketplace-status-view.js';
+import {stockCardsView} from '../public/stock-cards-view.js';
+
+function sample(){
+ const providers=['Hepsiburada','n11','idefix','Koçtaş','PTT AVM','Shopify'].map(name=>({
+  name,code:name.toLowerCase(),ready:name!=='PTT AVM',complete:name!=='PTT AVM',checkedAt:null,activeCount:5,totalQuantity:100,
+ }));
+ const offer={status:'active',quantity:3,priceCents:145020};
+ const item={key:'a'.repeat(64),name:'Örnek & <b>ürün</b>',sku:'TEST-01',barcode:'123',markets:{
+  Hepsiburada:{...offer,offers:[offer]},n11:{...offer,offers:[offer]},idefix:{status:'closed',quantity:0,priceCents:198800},
+  'Koçtaş':{status:'not_found',offers:[]},'PTT AVM':{status:'unknown'},Shopify:{status:'not_found'},
+ }};
+ return {providers,provider:'n11',cardCount:52,items:[item],pageSize:10,total:15,page:0};
+}
+
+test('the stock card comparison respects the current permission and never grants editing',()=>{
+ const model={admin:true,section:'categories',categoryOptions:[],managedCategories:[]};
+ assert.match(stockCardsView(model),/data-marketplace-status[^>]*>Pazaryeri Durumları/);
+ assert.doesNotMatch(stockCardsView({...model,admin:false}),/data-marketplace-status/);
+ assert.doesNotMatch(stockCardsView({...model,capabilities:{viewMarketplaceStocks:false}}),/data-marketplace-status/);
+ const data=sample();
+ assert.doesNotMatch(marketplaceDetail(data,data.items[0],false),/data-create-market|data-comparison-source/);
+});
+
+test('comparison separates verified absence from unavailable data, protects titles and puts the source first',()=>{
+ const data=sample(),matrix=marketplaceMatrix(data),summary=marketplaceSummary(data);
+ assert.match(summary,/5 aktif · 100 adet/);
+ assert.match(summary,/Veri bekleniyor/);
+ assert.match(summary,/data-channel="n11" aria-pressed="true"/);
+ assert.ok(matrix.indexOf('>n11</th>')<matrix.indexOf('>Hepsiburada</th>'));
+ assert.match(matrix,/&lt;b&gt;ürün&lt;\/b&gt;/);
+ assert.match(matrix,/Satışa açık/);
+ assert.match(matrix,/Satışa kapalı/);
+ assert.match(matrix,/İlan yok/);
+ assert.match(matrix,/Doğrulanamadı/);
+ assert.match(matrix,/0 adet/);
+ assert.match(matrix,/1\.450,20/);
+ assert.doesNotMatch(matrix+summary,/Shopify|<b>ürün/);
+ assert.match(marketplacePages(data),/data-comparison-page="1"/);
+ assert.doesNotMatch(marketplaceMatrix({...data,showPrices:false}),/1\.450,20/);
+});
+
+test('only a verified absent target with one active source offers the create action',()=>{
+ const data=sample(),item=data.items[0],view=()=>marketplaceDetail(data,item,true);
+ assert.deepEqual(listingSources(data,item),['n11','Hepsiburada']);
+ assert.match(view(),/data-create-market="Koçtaş"/);
+ assert.doesNotMatch(view(),/Shopify/);
+ assert.equal(view().match(/data-create-market=/g).length,1);
+ data.providers[3].complete=false;
+ assert.doesNotMatch(view(),/data-create-market/);
+ data.providers[3].complete=true;
+ item.markets.n11.offers.push({...item.markets.n11.offers[0],sku:'OTHER'});
+ assert.deepEqual(listingSources(data,item),['Hepsiburada']);
+ item.markets.Hepsiburada.status='conflict';
+ assert.deepEqual(listingSources(data,item),[]);
+ assert.doesNotMatch(view(),/data-create-market/);
+ assert.match(view(),/OTHER/);
+});

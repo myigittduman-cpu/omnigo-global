@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {fileCenterProducts} from '../public/file-center-view.js';
-import {fileCenterListPath} from '../public/file-center.js';
+import {fileCenterListPath,fileCenterPageReads} from '../public/file-center.js';
 import {capturePagePosition,clearPageSnapshots,pageSnapshot,stagePagePosition} from '../public/workspace-page-cache.js';
 
 test('Dosya Merkezi görünümü sadece ürün sorgusuna eklenir ve eski oturumda stoklu ürünlerle başlar',()=>{
@@ -30,6 +30,66 @@ test('Dosya Merkezi görünümü sayfa dönüşünde korunur ve başka mağazaya
  assert.match(fileCenterListPath(4,model),/page=3&.*availability=other$/);
 });
 
+test('Dosya Merkezi sayfalaması sessiz okumayı keser ve yalnız son tıklamayı uygular',()=>{
+ const model={fileCenterTab:'products',query:'A & B',sort:'sku',brand:'Teka',filter:'other',page:0,data:{page:0,items:[{key:'old'}]}};
+ const reads=fileCenterPageReads(model,()=>true,4);
+ const polling=reads.begin();
+ assert.equal(reads.begin(),null);
+ assert.equal(reads.move(1),true);
+ assert.equal(model.data,null);
+ const first=reads.begin();
+ assert.ok(polling.signal.aborted);
+ assert.equal(polling.active(),false);
+ assert.equal(reads.move(1),false);
+ assert.equal(reads.move(3),true);
+ const last=reads.begin();
+ assert.equal(first.signal.aborted,true);
+ assert.equal(first.finish(),false);
+ assert.equal(model.loading,true);
+ assert.equal(last.path,'/file-center/products?company=4&page=3&query=A+%26+B&brand=Teka&sort=sku&availability=other');
+ assert.equal(last.active(),true);
+ reads.show({page:3,items:[{key:'new'}]});
+ assert.equal(last.finish(),true);
+ assert.equal(model.loading,false);
+ assert.equal(model.data.items[0].key,'new');
+});
+
+test('Sayfa hatasında son geçerli liste korunur, filtre veya sekme değişince eski satırlar kullanılamaz',()=>{
+ const data={page:1,items:[{key:'old'}]};
+ const model={fileCenterTab:'products',page:1,data,busy:true};
+ const reads=fileCenterPageReads(model,()=>true,3);
+ assert.equal(reads.move(2),false);
+ model.busy=false;
+ for(const page of [-1,NaN,1.5,1])assert.equal(reads.move(page),false);
+ assert.equal(reads.move(2),true);
+ reads.restore();
+ assert.equal(model.data,data);
+ assert.equal(model.page,1);
+ reads.reset();
+ reads.restore();
+ assert.equal(model.data,null);
+ assert.equal(reads.move(2),false);
+});
+
+test('Arşiv okuması yalnız bağlı mağazada ve seçili kapsamda kalır, aynı sayfa yeniden güncellenebilir',()=>{
+ let active=true;
+ const model={fileCenterTab:'archive',page:0,data:{page:0,items:[]}};
+ const reads=fileCenterPageReads(model,()=>active,7,true);
+ const first=reads.begin();
+ assert.equal(first.path,'/file-center/archive?company=7&page=0&scope=shopify');
+ assert.equal(first.finish(),true);
+ const next=reads.begin();
+ assert.equal(next.path,first.path);
+ assert.notEqual(next.signal,first.signal);
+ active=false;
+ assert.equal(next.active(),false);
+ reads.cancel();
+ assert.ok(next.signal.aborted);
+ const general=fileCenterPageReads({...model},()=>true,8);
+ assert.equal(general.begin().path,'/file-center/archive?company=8&page=0');
+ general.cancel();
+});
+
 test('Dosya Merkezi katalogda var, kapalı, yok ve teyit bekleyen ilanları ayırır',()=>{
  const providers=['n11','Hepsiburada','idefix','Pazarama','Koçtaş','Trendyol'];
  const states=[
@@ -42,9 +102,10 @@ test('Dosya Merkezi katalogda var, kapalı, yok ve teyit bekleyen ilanları ayı
  ];
  const result=fileCenterProducts({
   providers:providers.map(name=>({name,ready:true})),
-  items:[{key:'123',sku:'SKU',name:'Ürün',markets:Object.fromEntries(providers.map((name,index)=>[name,states[index]]))}],
+  items:[{key:'123',sku:'SKU',name:'Ürün',imageUrl:'/api/inventory/image',markets:Object.fromEntries(providers.map((name,index)=>[name,states[index]]))}],
   page:0,pageSize:10,total:1,
  });
+ assert.match(result,/<img [^>]*loading="lazy"[^>]*fetchpriority="low"/);
  const cells=[...result.matchAll(/<td class="file-market-cell">.*?<\/td>/g)].map(entry=>entry[0]);
  assert.equal(cells.length,6);
  const marks=cell=>[...cell.matchAll(/data-market-icon="([^"]+)"/g)].map(entry=>entry[1]);

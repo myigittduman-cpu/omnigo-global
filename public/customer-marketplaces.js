@@ -1,3 +1,4 @@
+import {dialogScrollArea} from './dialog-view.js';
 import {openManagementScreen} from './management-screen.js';
 import {showFeedback} from './save-feedback.js';
 import {fitMarketplacePages} from './marketplace-pages.js';
@@ -47,8 +48,8 @@ export async function customerMarketplaces(state,onSave,companyId=null,screen=nu
    const refresh=async()=>{
     const fresh=await api(endpoint);
     if(current()){
-     const scroll=body.scrollTop;
-     data=fresh;paint();body.scrollTop=scroll;
+     const area=dialogScrollArea(dialog),scroll=area.scrollTop;
+     data=fresh;paint();area.scrollTop=scroll;
     }
    };
    const bindCard=card=>{

@@ -1,3 +1,4 @@
+import {dialogScrollArea} from './dialog-view.js';
 import {openManagementScreen} from './management-screen.js';
 import {customerManagementCards} from './customer-page.js';
 import {bindCustomerActions} from './customer-actions.js';
@@ -40,7 +41,7 @@ export async function openSettings(state,options={}){
  const storeManagement=user.role==='admin'&&Boolean(activeCompany);
  const sections=user.role==='admin'?{...settingsSections,...(activeCompany?{transfers:['Veri Aktarımı','Seçili mağazanın canlı tabloları'],notificationRules:['Bildirim Kuralları','Omnigo yöneticileri ve mağaza kullanıcılarının bildirim alıcıları']}:{}),...(gmailVisible(state)?{mail:['Mail Hesapları','Posta kutusu ekleme ve Google bağlantıları']}:{}),health:['Bakım ve Sistem Sağlığı','Yedekler, aktarım görevleri ve kapasite']}:settingsSections;
  const dialog=openManagementScreen({},i18nT('Ayarlar'),i18nHtml`<p role="status">Ayarlar yükleniyor…</p>`,{className:'settings-dialog',draftGuard:drafts,loading:true}),body=dialog.querySelector('.dialog-body');
- const scrollArea=dialog.dataset.workspacePage?dialog:body;
+ const scrollArea=dialogScrollArea(dialog);
  const active=()=>dialog.open&&body.isConnected&&state.user===user&&sameWorkspace(state,workspace);
  try{saved=user.preferences||await loadPreferences(user);}catch(error){if(active())body.innerHTML=i18nHtml`<p class="form-error" role="alert">${esc(error.message)}</p>`;return;}
  if(!active())return;

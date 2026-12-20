@@ -69,7 +69,7 @@ export function fileCenterProducts(data){
    ${providers.map(provider=>html`<th scope="col" class="file-market-cell"><span class="file-market-title">${platform(provider.name)}</span></th>`).join('')}
   </tr></thead><tbody>${data.items.map(item=>html`<tr data-file-center-product="${esc(item.key)}">${selectionCell(item.key,item.sku||item.name)}<td>
    <div class="file-product">
-    ${item.imageUrl?html`<img src="${esc(item.imageUrl)}" alt="" loading="lazy" decoding="async" width="52" height="52">`:
+    ${item.imageUrl?html`<img src="${esc(item.imageUrl)}" alt="" loading="lazy" decoding="async" fetchpriority="low" width="52" height="52">`:
      html`<span class="file-product-empty-photo" title="Görsel bekleniyor">${icon('inventory')}</span>`}
     <div class="file-product-details"><strong>${esc(item.name)}</strong>${productCode(item)}</div>
    </div>

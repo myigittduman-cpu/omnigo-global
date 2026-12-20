@@ -17,6 +17,8 @@ const glyphs={
 };
 const transferRank=line=>waiting.has(line.state)?0:line.state==='succeeded'?2:1;
 const date=new Intl.DateTimeFormat('tr-TR',{dateStyle:'short',timeStyle:'short',timeZone:'Europe/Istanbul'});
+const transferGroups={completed:'Aktarım Tamamlananlar',incomplete:'Aktarım Tamamlanamayanlar'};
+const loadingTransfers=loadingState('Aktarımlar yükleniyor…',{compact:true});
 export const transferBadge='<span class="transfer-count" data-transfer-count hidden></span>';
 
 export function transferState(line,key=''){
@@ -72,8 +74,11 @@ function showReason(item,line,trigger,review){
  modal.showModal();close.focus();
 }
 
-export function transferTable(data,{card=false}={}){
- if(!data.items.length)return '<p class="form-help transfer-empty">Kayıtlı stok veya fiyat aktarımı bulunmuyor.</p>';
+export function transferTable(data,{card=false,group}={}){
+ if(!data.items.length){
+  const empty=group==='completed'?'Tamamlanan aktarım bulunmuyor.':group==='incomplete'?'Tamamlanamayan veya bekleyen aktarım bulunmuyor.':'Kayıtlı stok veya fiyat aktarımı bulunmuyor.';
+  return '<p class="form-help transfer-empty">'+empty+'</p>';
+ }
  const items=data.items.map(item=>{
   const when=esc(date.format(item.created));
   const product='<strong>'+esc(item.title||'Ürün kaydı')+'</strong><small>'+esc(item.sku||item.requestId)+'</small>';
@@ -101,15 +106,44 @@ function styles(){
  if(document.querySelector('link[href="/transfer-status.css"]'))return;
  const link=document.createElement('link');link.rel='stylesheet';link.href='/transfer-status.css';document.head.append(link);
 }
+
+// Capture only the local table and its dialog. The page underneath is not a scroll owner.
+function transferScroll(table,reset){
+ const dialog=table.closest('dialog');
+ const positions=[];
+ for(let node=table;node;node=node.parentElement){
+  positions.push([node,reset?0:node.scrollTop,reset&&node===table?0:node.scrollLeft]);
+  if(!dialog||node===dialog)break;
+ }
+ return ()=>{
+  for(const [node,top,left] of positions){
+   if(node.scrollTop!==top)node.scrollTop=top;
+   if(node.scrollLeft!==left)node.scrollLeft=left;
+  }
+  if(!reset||!dialog?.matches('.transfer-status-dialog[data-workspace-page]'))return;
+  const firstRow=table.querySelector('tbody tr');
+  if(!firstRow)return;
+  const top=dialog.getBoundingClientRect().top+dialog.clientTop;
+  if(top+dialog.clientHeight-firstRow.getBoundingClientRect().top<48){
+   dialog.scrollTop=Math.max(0,table.getBoundingClientRect().top-top);
+  }
+ };
+}
+
 export function mountTransferStatus(button,{company,card,current,visible,content,onReview}){
  styles();
  button.classList.add('transfer-trigger');
  const badge=button.querySelector('[data-transfer-count]');
+ const table=content.querySelector('[data-transfer-table]');
+ const pages=content.querySelector('[data-transfer-pages]');
+ const note=content.querySelector('[data-transfer-note]');
+ const readError=content.querySelector('[data-transfer-error]');
+ const groups=content.querySelectorAll('[data-transfer-group]');
  protectTransfer(content);
  let opened=false,timer,request,page=0,pending=0,signature='',disposed=false,items=[],retrying=false;
+ let group='completed',displayedPage=0,navigation=0,jump=false;
  const retryRequests=new Map();
  async function reviewTransfer(item,line){
-  const note=content.querySelector('[data-transfer-note]');
   if(!current()||disposed)return;
   try{
    if(line.state==='unconnected'){
@@ -133,40 +167,85 @@ export function mountTransferStatus(button,{company,card,current,visible,content
   badge.setAttribute('aria-label',badge.title);
  }
  function schedule(){
+  clearTimeout(timer);
   if(!disposed&&current())timer=setTimeout(()=>void refresh(),opened&&visible()||pending?3000:15000);
+ }
+ function navigate(nextGroup,nextPage){
+  if(!Object.hasOwn(transferGroups,nextGroup)||!Number.isSafeInteger(nextPage)||nextPage<0)return;
+  if(group===nextGroup&&page===nextPage&&(signature||jump))return;
+  navigation++;
+  jump=true;
+  page=nextPage;
+  note.textContent=readError.textContent='';
+  table.inert=true;
+  table.setAttribute('aria-busy','true');
+  if(group!==nextGroup){
+   group=nextGroup;
+   for(const tab of groups)tab.setAttribute('aria-pressed',String(tab.dataset.transferGroup===group));
+   signature='';
+   items=[];
+   pages.innerHTML='';
+   table.innerHTML=loadingTransfers;
+  }
+  void refresh();
  }
  async function refresh(){
   clearTimeout(timer);
+  request?.abort();
   if(disposed||!current()||document.hidden){schedule();return;}
-  request?.abort();const own=new AbortController();request=own;
+  const own=new AbortController();request=own;
+  const active=()=>request===own&&!own.signal.aborted&&!disposed&&current();
   const query=new URLSearchParams({company});
   if(card)query.set('card',card);
   const detail=opened&&visible();
-  if(detail)query.set('page',page);
+  if(detail){query.set('page',page);query.set('group',group);}
   try{
    const data=await api('/inventory/transfer-status?'+query,'GET',undefined,{signal:own.signal});
-   if(disposed||own.signal.aborted||!current())return;
+   if(!active())return;
    paintCount(data.pending);
-   if(!detail||!visible())return;
-   page=data.page;
-   const next=JSON.stringify([page,data.pages,data.items]);
-   if(next===signature)return;
-   signature=next;
-   const table=content.querySelector('[data-transfer-table]');
-   const focused=document.activeElement?.dataset?.transferReason;
-   items=data.items;
-   table.innerHTML=transferTable(data,{card:Boolean(card)});
-   if(focused)[...table.querySelectorAll('[data-transfer-reason]')].find(node=>node.dataset.transferReason===focused)?.focus({preventScroll:true});
-   const pages=content.querySelector('[data-transfer-pages]');
-   pages.innerHTML=data.pages>1?paginationButtons({page,count:data.pages,attribute:'data-transfer-page'}):'';
+   if(!detail||!opened||!visible())return;
+   const next=JSON.stringify([group,data.page,data.pages,data.items]);
+   if(next===signature&&!jump&&!readError.textContent)return;
+   const restore=transferScroll(table,jump);
+   readError.textContent='';
+   if(next!==signature){
+    const focused=document.activeElement?.dataset?.transferReason;
+    table.innerHTML=transferTable(data,{card:Boolean(card),group});
+    if(focused)[...table.querySelectorAll('[data-transfer-reason]')].find(node=>node.dataset.transferReason===focused)?.focus({preventScroll:true});
+    const pager=data.pages>1?paginationButtons({page:data.page,count:data.pages,attribute:'data-transfer-page'}):'';
+    if(pages.innerHTML!==pager)pages.innerHTML=pager;
+    items=data.items;
+    signature=next;
+   }
+   page=displayedPage=data.page;
+   restore();
   }catch(error){
-   if(detail&&!signature&&!disposed&&current()&&!own.signal.aborted)content.querySelector('[data-transfer-table]').innerHTML=contentError(error.message);
-  }finally{if(request===own)schedule();}
+   if(!detail||!active()||!opened||!visible())return;
+   if(!signature||[401,403,404].includes(error.status)){
+    signature='';
+    items=[];
+    pages.innerHTML='';
+    table.innerHTML=contentError(error.message)+'<button class="btn" type="button" data-transfer-refresh>Yeniden dene</button>';
+   }else{
+    page=displayedPage;
+    readError.textContent=error.message;
+   }
+  }finally{
+   if(request===own){
+    request=null;
+    if(detail){jump=false;table.inert=false;table.removeAttribute('aria-busy');}
+    schedule();
+   }
+  }
  }
  content.onclick=async event=>{
+  if(!current()||disposed||!opened||!visible())return;
+  const tab=event.target.closest('[data-transfer-group]');
+  if(tab){if(tab.dataset.transferGroup!==group)navigate(tab.dataset.transferGroup,0);return;}
   const selected=event.target.closest('[data-transfer-page]');
-  if(selected){page=Number(selected.dataset.transferPage);void refresh();}
-  if(event.target.closest('[data-transfer-refresh]'))void refresh();
+  if(selected){navigate(group,Number(selected.dataset.transferPage));return;}
+  if(event.target.closest('[data-transfer-refresh]')){void refresh();return;}
+  if(jump)return;
   const reason=event.target.closest('[data-transfer-reason]');
   const retry=event.target.closest('[data-transfer-retry]');
   const review=event.target.closest('[data-transfer-review]');
@@ -179,13 +258,14 @@ export function mountTransferStatus(button,{company,card,current,visible,content
   if(review){await reviewTransfer(item,line);return;}
   if(retrying||!line.retryable)return;
   retrying=true;
-  const note=content.querySelector('[data-transfer-note]');
+  const revision=navigation;
+  const sameList=()=>revision===navigation&&current()&&!disposed&&opened&&visible();
   try{
    const verify=line.retryMode==='verify';
    const action=verify?' stok talebinin sonucu tekrar kontrol edilsin mi?':' üzerindeki başarısız işlemleri tekrar sıraya alınsın mı?';
    const approved=await confirmAction((item.sku||item.title)+' ürününün '+line.provider+action,
     {approveLabel:verify?'Sonucu doğrula':'Tekrar dene'});
-   if(!approved||!current()||disposed)return;
+   if(!approved||!sameList())return;
    retry.disabled=true;
    const query=new URLSearchParams({company,...(card?{card}:{})});
    const requestId=retryRequests.get(key)??crypto.randomUUID();
@@ -194,22 +274,28 @@ export function mountTransferStatus(button,{company,card,current,visible,content
     previousId:item.requestId,provider:line.provider,requestId,confirmed:true,verifyOnly:verify,
    });
    retryRequests.delete(key);
-   if(current()&&!disposed){note.textContent=result.readback?'Pazaryerindeki sonucun doğrulanması sıraya alındı.':'Tekrar gönderim sıraya alındı.';page=0;void refresh();}
-  }catch(error){if(current()&&!disposed)note.textContent=error.message;}
+   if(sameList()){
+    if(page!==0)navigate(group,0);else void refresh();
+    note.textContent=result.readback?'Pazaryerindeki sonucun doğrulanması sıraya alındı.':'Tekrar gönderim sıraya alındı.';
+   }
+  }catch(error){if(sameList())note.textContent=error.message;}
   finally{retry.disabled=false;retrying=false;}
 
  };
  void refresh();
  return {
   open(){opened=true;void refresh();},
-  close(){if(!opened)return;opened=false;request?.abort();clearTimeout(timer);schedule();},
+  close(){if(!opened)return;opened=false;navigation++;request?.abort();request=null;schedule();},
   refresh,
   dispose(){disposed=true;clearTimeout(timer);request?.abort();}
  };
 }
 
-export const transferContents='<p data-transfer-note class="transfer-note" role="status"></p><div class="transfer-table" data-transfer-table tabindex="0" role="region" aria-label="Stok ve fiyat aktarım durumu">'+
- loadingState('Aktarımlar yükleniyor…',{compact:true})+'</div><nav class="transfer-pages" data-transfer-pages aria-label="Aktarım sayfaları"></nav>';
+export const transferContents='<div class="transfer-groups" role="group" aria-label="Aktarım durumu filtresi">'+
+ Object.entries(transferGroups).map(([id,label])=>'<button type="button" class="btn" data-transfer-group="'+id+'" aria-pressed="'+(id==='completed')+'">'+label+'</button>').join('')+
+ '</div><p data-transfer-note class="transfer-note" role="status"></p><p data-transfer-error class="transfer-note" role="alert"></p>'+
+ '<div class="transfer-table" data-transfer-table tabindex="0" role="region" aria-label="Stok ve fiyat aktarım durumu">'+
+ loadingTransfers+'</div><nav class="transfer-pages" data-transfer-pages aria-label="Aktarım sayfaları"></nav>';
 
 export function mountFileCenterTransfer(button,{company,current}){
  const dialog=document.createElement('dialog');

@@ -13,7 +13,7 @@ const definitions=[
 ];
 
 export function bindPermissionTabs(form,{canSelect,onSelect},initialTab='accounts'){
- const body=form.closest('.dialog-body');
+ const scrollArea=form.closest('dialog[data-workspace-page]')||form.closest('.dialog-body');
  const nav=document.createElement('div');
  nav.className='permission-tabs';
  nav.setAttribute('role','tablist');
@@ -74,7 +74,7 @@ export function bindPermissionTabs(form,{canSelect,onSelect},initialTab='account
   if(selecting){queued={key,focus};return;}
   if(key===active)return;
   const old=controls.get(active??initialTab);
-  const previousPosition={body:body.scrollTop,content:(old.external?old.panel:panels).scrollTop};
+  const previousPosition={body:scrollArea.scrollTop,content:(old.external?old.panel:panels).scrollTop};
   selecting=true;
   nav.setAttribute('aria-busy','true');
   let allowed=false;
@@ -90,11 +90,11 @@ export function bindPermissionTabs(form,{canSelect,onSelect},initialTab='account
    const restore=()=>{
     if(active!==key||!form.isConnected)return;
     if(!initial||scroller.scrollTop===initial.content)scroller.scrollTop=target.content;
-    if(!initial||body.scrollTop===initial.body)body.scrollTop=target.body;
+    if(!initial||scrollArea.scrollTop===initial.body)scrollArea.scrollTop=target.body;
    };
    onSelect(key,selected.panel,restore);
    restore();
-   initial={body:body.scrollTop,content:scroller.scrollTop};
+   initial={body:scrollArea.scrollTop,content:scroller.scrollTop};
    if(focus||!document.activeElement||document.activeElement===document.body)selected.button.focus({preventScroll:true});
   }finally{
    if(!active&&form.isConnected){active='sections';refresh();}

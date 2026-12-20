@@ -40,8 +40,10 @@ final class MarketplaceStockRoutes
             try{
                 $transfers=new MarketplaceListingTransfers($this->db);
                 if($method==='POST')Http::json($transfers->retry($company,Http::body(),$user),202);
+                $group=$_GET['group']??null;
+                if($group!==null&&!is_string($group))Http::fail(400,'Aktarım grubu geçersiz.');
                 Http::json($transfers->status($company,$card,
-                    array_key_exists('page',$_GET)?(int)$_GET['page']:null));
+                    array_key_exists('page',$_GET)?(int)$_GET['page']:null,$group));
             }catch(\InvalidArgumentException $error){Http::fail(400,$error->getMessage());}
             catch(\DomainException $error){Http::fail(409,$error->getMessage());}
             catch(\OutOfBoundsException $error){Http::fail(404,$error->getMessage());}

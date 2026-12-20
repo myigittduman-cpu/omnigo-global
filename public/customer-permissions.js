@@ -1,3 +1,4 @@
+import {dialogScrollArea} from './dialog-view.js';
 import {choosePermissionStore,permissionStoreSelector,bindPermissionStore} from './customer-permission-store.js';
 import {confirmAction,confirmMutation} from './action-confirmation.js';
 import {permissionDefaults} from './permission-user-application.js';
@@ -124,7 +125,7 @@ export async function customerPermissions(state,onSave,{selectedUser='',companyI
   }},selectedUser||onBack?'sections':initialTab);
   if(setupReturn)addDialogBack(dialog,setupReturn,'Mağaza Kurulumuna dön');
 
-  const dialogBody=dialog.querySelector('.dialog-body');
+  const scrollArea=dialogScrollArea(dialog);
   const panels=form.querySelector('.permission-panels');
   const overview=form.querySelector('[data-permission-overview]');
   const accessHeading=form.querySelector('#permission-panel-sections > .permission-panel-heading');
@@ -177,11 +178,11 @@ export async function customerPermissions(state,onSave,{selectedUser='',companyI
    heading.replaceChildren();
   }
   function openAccount(id){
-   listPosition={body:dialogBody.scrollTop,panels:panels.scrollTop,left:accountTable.scrollLeft,top:accountTable.scrollTop};
+   listPosition={body:scrollArea.scrollTop,panels:panels.scrollTop,left:accountTable.scrollLeft,top:accountTable.scrollTop};
    userId=id;
    paintAccounts();
    paintMatrix({keepExpanded:false});
-   dialogBody.scrollTop=panels.scrollTop=0;
+   scrollArea.scrollTop=panels.scrollTop=0;
    heading.querySelector('#permission-personal-title').focus({preventScroll:true});
   }
   back.onclick=async()=>{
@@ -200,7 +201,7 @@ export async function customerPermissions(state,onSave,{selectedUser='',companyI
    accountList.querySelector(`[data-permission-account="${Number(previous)}"]`)?.focus({preventScroll:true});
    if(listPosition){
     panels.scrollTop=listPosition.panels;
-    dialogBody.scrollTop=listPosition.body;
+    scrollArea.scrollTop=listPosition.body;
     accountTable?.scrollTo({left:listPosition.left,top:listPosition.top,behavior:'instant'});
     listPosition=null;
    }

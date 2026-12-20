@@ -27,6 +27,7 @@ import {openSupplierXmlPreview} from './stock-supplier-xml.js';
 import {inventoryView} from './inventory-view.js';
 import {openManualProduct,openProductMatching} from './inventory-manual.js';
 import {openListingSale} from './listing-sale.js';
+import {openMarketplaceStatus} from './marketplace-status.js';
 import {openStockListingProductPicker} from './stock-listing-product-picker.js';
 import {openInventoryImage} from './inventory-images.js';
 import {openInventoryPurchasePrice} from './inventory-purchase-price.js';
@@ -34,7 +35,7 @@ import {openInventoryChannelPrice} from './inventory-channel-price.js';
 import {canRefreshInventory,inventoryRefreshDelay} from './inventory-refresh-policy.js';
 import {openInventoryImportReport} from './inventory-import-report.js';
 import {mountInventoryImportHeading,openInventoryImportDashboard} from './inventory-import-dashboard.js';
-for(const file of ['inventory.css','inventory-mobile.css']){const style=document.createElement('link');style.rel='stylesheet';style.href=new URL(file,import.meta.url).href;document.head.append(style);}
+for(const file of ['inventory.css','inventory-mobile.css','marketplace-status.css']){const style=document.createElement('link');style.rel='stylesheet';style.href=new URL(file,import.meta.url).href;document.head.append(style);}
 export const inventoryContent=(view='inventory')=>view==='stockCards'
  ?'<section data-inventory data-stock-cards-workspace aria-label="Stok Kartları"></section>'
  :'<section data-inventory aria-label="Stok Kartları"></section>';
@@ -262,6 +263,21 @@ export function bindInventory(app,state){
   if(button.hasAttribute('data-stock-history-all')){if(!permissions().viewMovements)return;openInventoryHistory({endpoint,current});return;}
   if(button.hasAttribute('data-stock-bulk')){void visibility(model.data.items.filter(x=>model.selected.has(x.key)),model.filter==='removed'?'restore':'remove');return;}
   if(button.hasAttribute('data-inventory-start')){void start();return;}
+  if(stockCards&&button.hasAttribute('data-marketplace-status')){
+   const allowed=()=>current()&&model.admin&&permissions().viewMarketplaceStocks;
+   if(!model.busy&&allowed()){
+    const create=(item,listingPrefill,done)=>{
+     productDialog=openProductWorkspace({...item,title:item.name},{company:token.company,current:allowed,
+      stockCard:true,initialTab:'configuration',listingPrefill,onClose:changed=>{
+       productDialog=null;
+       done(changed);
+       if(changed&&current())void refresh({quiet:true});
+      }});
+    };
+    openMarketplaceStatus({endpoint,current:allowed,onCreate:inventoryProductWorkflow(model)?create:null});
+   }
+   return;
+  }
   if(stockCards&&button.hasAttribute('data-listing-sale')){
    if(inventoryProductWorkflow(model)&&!model.busy&&current())openListingSale({endpoint,current,refresh});
    return;

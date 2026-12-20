@@ -22,8 +22,15 @@ final class MarketplaceListingTransfers
         return ['requestId'=>null,'done'=>true,'lines'=>$fallbackLines??$this->plan($company,$card)['lines']];
     }
 
-    public function status(int $company,?string $card,?int $page): array
+    public function status(int $company,?string $card,?int $page,?string $group=null): array
     {
+        // A request can contain both successful and incomplete lines. Its done flag only controls the badge and retries.
+        $stateFilter=match($group){
+            null=>"<>'skipped'",
+            'completed'=>"='succeeded'",
+            'incomplete'=>"NOT IN ('skipped','succeeded')",
+            default=>throw new \InvalidArgumentException('Aktarım grubu geçersiz.'),
+        };
         $empty=['pending'=>0,'page'=>0,'pages'=>1,'items'=>[]];
         if(!$this->installed())return $empty;
         $where='t.company_id=?';
@@ -58,9 +65,9 @@ final class MarketplaceListingTransfers
             $visible="(json_type($payload,'$.changes.'||json_quote($provider)) IS NOT NULL
                 OR json_extract(element.value,'$.hasListing')=1 OR json_array_length(element.value,'$.details')>0)";
         }
-        $filtered="FROM marketplace_listing_transfers t $expand WHERE $where AND $state<>'skipped' AND $visible";
+        $filtered="FROM marketplace_listing_transfers t $expand WHERE $where AND $state $stateFilter AND $visible";
         $active="'waiting','queued','sending','accepted','checking','approval_required'";
-        $rank="CASE WHEN $state IN ($active) THEN 0 WHEN $state='succeeded' THEN 2 ELSE 1 END";
+        $rank=$group==='completed'?'2':"CASE WHEN $state IN ($active) THEN 0 WHEN $state='succeeded' THEN 2 ELSE 1 END";
         $total=(int)$this->db->one("SELECT COUNT(*) AS total $filtered",$params)['total'];
         $pages=max(1,(int)ceil($total/$pageSize));
         $page=max(0,min($pages-1,$page));

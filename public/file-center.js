@@ -5,6 +5,7 @@ import {html,t,text} from './i18n.js';
 import {workspaceToken,sameWorkspace} from './workspace-context.js';
 import {loadingState,contentError} from './content-state.js';
 import {latestPageRead} from './latest-page-read.js';
+import {takeNavigationRead} from './navigation-prefetch.js';
 import {paintContent} from './content-paint.js';
 import {pageSnapshot} from './workspace-page-cache.js';
 import {scrollTableStart} from './table-page-scroll.js';
@@ -39,12 +40,44 @@ export function fileCenterListPath(company,{fileCenterTab,page,query,brand,sort,
  return '/file-center/'+fileCenterTab+'?'+new URLSearchParams({company,page,...filters});
 }
 
+/** Keep the visible pager usable during reads without allowing actions on the previous rows. */
+export function fileCenterPageReads(model,current,company,shopify=false){
+ const reads=latestPageRead(model,current);
+ let displayed=model.data,pendingPath;
+ return {
+  begin(){
+   const path=fileCenterListPath(company,model)+(shopify?'&scope=shopify':'');
+   if(model.loading&&pendingPath===path)return null;
+   pendingPath=path;
+   return {...reads.begin(),path};
+  },
+  move(page){
+   if(!displayed||model.busy||!Number.isSafeInteger(page)||page<0||page===model.page)return false;
+   model.page=page;
+   model.data=null;
+   return true;
+  },
+  reset(){displayed=model.data=null;},
+  show(data){
+   displayed=model.data=data;
+   model.page=data.page;
+  },
+  restore(){
+   if(!displayed)return;
+   model.data=displayed;
+   model.page=displayed.page;
+  },
+  cancel:reads.cancel,
+ };
+}
+
 export function bindFileCenter(app,state){
  const root=app.querySelector('[data-file-center]');
  if(!root||state.demo||!customerCan(state,'fileCenter'))return;
  const token=workspaceToken(state);
  const shopify=state.view==='shopify';
- const current=()=>root.isConnected&&sameWorkspace(state,token)&&state.view===(shopify?'shopify':'fileCenter')&&customerCan(state,'fileCenter');
+ const current=()=>root.isConnected&&sameWorkspace(state,token)&&state.view===(shopify?'shopify':'fileCenter')&&customerCan(state,'fileCenter')&&(!shopify||customerCan(state,'shopify'));
+ if(!current())return;
  const selectionScope=state.data?.workspaceAccess?.setupOptions;
  const productsEnabled=!shopify&&(!selectionScope||selectionScope.live.includes('fileCenter'));
  const views=productsEnabled?['products','archive']:['archive'];
@@ -53,7 +86,7 @@ export function bindFileCenter(app,state){
  snapshot.restore(model);
  model.filter=availabilityValue(model.filter);
  if(!views.includes(model.fileCenterTab))Object.assign(model,{fileCenterTab:views[0],page:0,query:'',data:null});
- const read=latestPageRead(model,current);
+ const read=fileCenterPageReads(model,current,token.company,shopify);
  const isArchive=()=>model.fileCenterTab==='archive';
  const company=()=>workspaceExportCompany(state,token.company);
  root.innerHTML=html`
@@ -137,32 +170,33 @@ export function bindFileCenter(app,state){
    brand.value=model.brand;
   }
   paintContent(table,isArchive()?fileCenterArchive(model.data,{canExport:customerCan(state,'fileCenter','export')}):fileCenterProducts(model.data));
-  updateSelection();
  }
  applyTab();
  search.elements.query.value=model.query;
  sort.value=model.sort;
  availability.value=model.filter;
  if(model.data)renderTable();
+ updateSelection();
 
- async function refresh({quiet=false,scroll=false,afterRemoval=false,manual=false}={}){
+ async function refresh({quiet=false,scroll=false,afterRemoval=false,manual=false,initial=false}={}){
   if(!current()||(quiet&&model.loading))return false;
   if(model.busy&&!afterRemoval){
    if(manual)throw new Error(t('Devam eden dosya işleminin tamamlanmasını bekleyin.'));
    return false;
   }
   const archive=isArchive(),request=read.begin();
+  if(!request)return false;
   if(!quiet){
    notice.textContent=t(archive?'Dosyalar yükleniyor…':'Ürünler yükleniyor…');
    table.setAttribute('aria-busy','true');
   }
-  updateSelection();
   try{
-   const data=await api(fileCenterListPath(token.company,model)+(shopify?'&scope=shopify':''),'GET',undefined,{signal:request.signal});
+   const preview=initial&&!shopify?takeNavigationRead(state,'fileCenter',request.path):null;
+   const data=await (preview??api(request.path,'GET',undefined,{signal:request.signal}));
    if(!request.active())return false;
-   model.data=data;
-   model.page=data.page;
-   renderTable();
+   const unchanged=quiet&&model.data&&JSON.stringify(model.data)===JSON.stringify(data);
+   read.show(data);
+   if(!unchanged)renderTable();
    snapshot.save(model);
    markPageUpdated();
    if(!quiet)notice.textContent='';
@@ -170,6 +204,10 @@ export function bindFileCenter(app,state){
    return true;
   }catch(error){
    if(!request.active())return false;
+   if([401,403,404].includes(error.status)){
+    resetForRead();
+    snapshot.save(model);
+   }else read.restore();
    notice.textContent=error.message;
    if(!model.data)paintContent(table,contentError(error.message));
    if(manual)throw error;
@@ -225,7 +263,10 @@ export function bindFileCenter(app,state){
    if(reload)selection.clear();
   }
   finally{
-   if(reload)await refresh({quiet:true,afterRemoval:true});
+   if(reload){
+    read.reset();
+    await refresh({quiet:true,afterRemoval:true});
+   }
    model.busy=false;
    if(current()){
     table.removeAttribute('aria-busy');
@@ -234,9 +275,9 @@ export function bindFileCenter(app,state){
   }
  }
 
- function resetForRead(){
+ function resetForRead({paging=false}={}){
   selection.clear();
-  model.data=null;
+  if(!paging)read.reset();
   updateSelection();
  }
  function applyFilters({scroll=false,commitSearch=false}={}){
@@ -257,7 +298,7 @@ export function bindFileCenter(app,state){
  root.addEventListener('click',async event=>{
   const button=event.target.closest('button');
   if(!button||!current()||model.busy||button.disabled)return;
-  if(button.hasAttribute('data-file-center-copy-order')&&!isArchive()){
+  if(button.hasAttribute('data-file-center-copy-order')&&!isArchive()&&model.data){
    const feedback=message=>{if(current()&&!isArchive())notice.textContent=t(message);};
    try{await copyTableText(button.dataset.fileCenterCopyOrder);feedback('Sipariş numarası kopyalandı.');}
    catch{feedback('Kopyalama yapılamadı. Tarayıcının pano iznini kontrol edin.');}
@@ -269,11 +310,9 @@ export function bindFileCenter(app,state){
    resetForRead();
    applyTab();
    void refresh();
-  }else if(button.hasAttribute('data-file-center-page')&&!model.loading){
-   const page=Number(button.dataset.fileCenterPage);
-   if(!Number.isSafeInteger(page)||page<0||page===model.page)return;
-   model.page=page;
-   resetForRead();
+  }else if(button.hasAttribute('data-file-center-page')){
+   if(!read.move(Number(button.dataset.fileCenterPage)))return;
+   resetForRead({paging:true});
    void refresh({scroll:true});
   }else if(isArchive()&&!model.loading&&customerCan(state,'fileCenter','export')&&button.matches('[data-file-center-download],[data-archive-share],[data-archive-print]')){
    const id=Number(button.dataset.fileCenterDownload||button.dataset.archiveShare||button.dataset.archivePrint);
@@ -339,5 +378,5 @@ export function bindFileCenter(app,state){
   removal.disconnect();
  });
  removal.observe(shopify?document.body:app,{childList:true,subtree:true});
- void refresh();
+ void refresh({initial:true});
 }

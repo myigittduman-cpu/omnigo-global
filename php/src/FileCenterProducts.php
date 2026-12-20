@@ -12,9 +12,12 @@ final class FileCenterProducts
 
     public function listing(int $company,int $page,string $query='',string $sort='stable',string $brand='',bool $showPurchasePrice=false,string $availability='all'): array
     {
-        $coverage = $this->coverage($company, time());
+        // Use one request-local verification boundary for options, cards and their status cells.
+        $cutoffs = InventoryMarketplaceFilter::cutoffs($this->db,$company,InventoryCatalogPage::LABELS);
+        $coverage = $this->coverage($company, time(), $cutoffs);
         $stock = (new InventoryRead($this->db))->productPage($company, $query, $page, filter: 'all',
-            sort: $sort, fileCenter: true, brand: $brand, fileCenterCoverage: $coverage, fileCenterAvailability: $availability);
+            sort: $sort, fileCenter: true, brand: $brand, fileCenterCoverage: $coverage,
+            fileCenterAvailability: $availability, fileCenterCutoffs: $cutoffs);
         $rows = $stock['rows'];
         $keys = array_column($rows, 'product_key');
         $snapshots = (new InventorySourceStock($this->db))->forKeys($company, $keys, includeOfferPrice: true, includeVerifiedPazaramaSale: true);
@@ -29,10 +32,10 @@ final class FileCenterProducts
                 }
             }
         }
-        $statuses = (new InventoryMarketplaceAvailability($this->db))->forProducts($company, $rows, $verified, [], $coverage);
-        $prices = $this->lastPrices($company, $keys);
+        $statuses = (new InventoryMarketplaceAvailability($this->db))->forProducts($company, $rows, $verified, [], $coverage, $cutoffs);
+        $prices = $this->lastPrices($company, $keys, $stock['balanceKeys']);
         $purchasePrices=$showPurchasePrice?(new InventoryPurchasePrices($this->db))->forKeys($company,$keys):[];
-        $orders = $this->latestOrderNumbers($company, $keys);
+        $orders = $this->latestOrderNumbers($company, $keys, $stock['balanceKeys']);
         $items = [];
         foreach ($rows as $row) {
             $key = $row['product_key'];
@@ -62,7 +65,7 @@ final class FileCenterProducts
             'showPurchasePrice'=>$showPurchasePrice];
     }
 
-    private function coverage(int $company, int $now): array
+    private function coverage(int $company, int $now, array $cutoffs): array
     {
         $cutoff = $now - self::MAX_AGE;
         $jobs = $this->db->all('SELECT provider,last_success,error FROM inventory_catalog_jobs WHERE company_id=?', [$company]);
@@ -72,7 +75,7 @@ final class FileCenterProducts
             if (!$store['selected'] || !$store['configured'] || !in_array($store['provider'], InventoryCatalogPage::SUPPORTED, true)) continue;
             $job = $jobs[$store['provider']] ?? [];
             $checked = $job['last_success'] ?? null;
-            $started = InventoryMarketplaceFilter::verifiedPassStart($this->db, $company, $store['provider']);
+            $started = $cutoffs[InventoryCatalogPage::LABELS[$store['provider']]] ?? null;
             $completed = strtotime($checked ?? '');
             if($store['provider']==='pazarama'&&$started===null&&$completed!==false){
                 $started=(new InventoryProgress($this->db))->verifiedPazaramaEmptyPass($company,$completed);
@@ -96,19 +99,20 @@ final class FileCenterProducts
         return $coverage;
     }
 
-    private function lastPrices(int $company, array $keys): array
+    private function lastPrices(int $company, array $keys, array $sourceKeys): array
     {
         if (!$keys) return [];
         $placeholders = self::placeholders($keys);
+        $sources=$sourceKeys?'AND b.product_key IN ('.self::placeholders($sourceKeys).')':'';
         $card = InventoryStockCard::productKeySql($this->db,'b');
         $rows = $this->db->all("SELECT target,provider,invoice_cents,ordered,placed_at FROM (
             SELECT $card target,b.provider,b.invoice_cents,b.ordered,b.placed_at,
               ROW_NUMBER() OVER (PARTITION BY $card,b.provider
                 ORDER BY b.placed_at DESC,b.sequence_no DESC,b.line_key DESC) price_rank
             FROM inventory_balances b
-            WHERE b.company_id=? AND $card IN ($placeholders)
+            WHERE b.company_id=? $sources AND $card IN ($placeholders)
               AND b.invoice_cents>0 AND b.ordered-b.cancelled-b.returned>0 AND b.placed_at<>''
-            ) sales WHERE sales.price_rank=1", [$company, ...$keys]);
+            ) sales WHERE sales.price_rank=1", [$company, ...$sourceKeys, ...$keys]);
         $prices = [];
         foreach ($rows as $row) {
             $prices[$row['target']][$row['provider']] = [
@@ -119,10 +123,11 @@ final class FileCenterProducts
         return $prices;
     }
 
-    private function latestOrderNumbers(int $company, array $keys): array
+    private function latestOrderNumbers(int $company, array $keys, array $sourceKeys): array
     {
         if (!$keys) return [];
         $placeholders = self::placeholders($keys);
+        $sources=$sourceKeys?'AND b.product_key IN ('.self::placeholders($sourceKeys).')':'';
         $card = InventoryStockCard::productKeySql($this->db, 'b');
         $visible = MarketplaceVisibility::sql('b.provider');
         $placed = $this->db->mysql()
@@ -134,9 +139,9 @@ final class FileCenterProducts
                 ROW_NUMBER() OVER (PARTITION BY $card
                     ORDER BY $placed DESC, b.sequence_no DESC, b.provider, b.line_key DESC) order_rank
             FROM inventory_balances b
-            WHERE b.company_id=? AND $card IN ($placeholders) AND $visible
+            WHERE b.company_id=? $sources AND $card IN ($placeholders) AND $visible
                 AND b.order_number<>'' AND b.placed_at<>'' AND b.ordered>0
-            ) orders WHERE order_rank=1", [$company, ...$keys]);
+            ) orders WHERE order_rank=1", [$company, ...$sourceKeys, ...$keys]);
         return array_map('strval', array_column($rows, 'order_number', 'target'));
     }
 

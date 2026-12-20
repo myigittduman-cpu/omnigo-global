@@ -1,8 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createNavigationPrefetch,navigationRead} from '../public/navigation-prefetch.js';
+import {createNavigationPrefetch,navigationRead,takeNavigationRead} from '../public/navigation-prefetch.js';
 import {clearPageSnapshots,pageSnapshot,stagePagePosition} from '../public/workspace-page-cache.js';
 import {paginationNumbers,paginationButtons} from '../public/pagination-controls.js';
+import {fileCenterListPath} from '../public/file-center.js';
 const state=()=>({user:{id:1,role:'admin'},company:1,contextRevision:0,view:'overview',month:'2026-11',data:{workspaceAccess:{version:1}}});
 test('Ön yükleme bir salt okuma isteğiyle sınırlıdır, şirket değişince eski yanıt saklanmaz',async()=>{
  clearPageSnapshots();const s=state(),paths=[];let complete;
@@ -15,6 +16,32 @@ test('Yetkisiz sayfa okunmaz; güncellemeden dönüşteki filtre ön yükleme ta
  const warm=createNavigationPrefetch({state:s,canOpen:v=>v!=='returns',request:async()=>{reads++;return {items:[]};}});
  assert.equal(await warm('returns'),false);s.view='orders';stagePagePosition({...s,view:'managementOrders'},{query:'Korunan arama',page:2});s.view='overview';assert.equal(await warm('orders'),false);
  const restored={};assert.equal(pageSnapshot(s,'managementOrders',['data']).restore(restored),true);assert.equal(restored.query,'Korunan arama');assert.equal(restored.page,2);assert.equal(reads,0);
+});
+test('Dosya Merkezi açılırken doğru mağazanın stoklu sayfası için aynı istek bir kez kullanılır',async()=>{
+ clearPageSnapshots();
+ const s=state(),plan=navigationRead(s,'fileCenter');
+ const path=fileCenterListPath(s.company,plan.model);
+ assert.equal(plan.model.filter,'stocked');
+ assert.equal(plan.path,path);
+ let complete;
+ const pending=new Promise(resolve=>{complete=resolve;});
+ const warm=createNavigationPrefetch({state:s,canOpen:()=>true,request:()=>pending});
+ const first=warm('fileCenter');
+ s.view='fileCenter';
+ assert.equal(takeNavigationRead(s,s.view,path.replace('stocked','all')),null);
+ s.data.workspaceAccess.version++;
+ assert.equal(takeNavigationRead(s,s.view,path),null);
+ s.data.workspaceAccess.version--;
+ s.company=2;
+ assert.equal(takeNavigationRead(s,s.view,path),null);
+ s.company=1;
+ assert.equal(takeNavigationRead(s,s.view,path),pending);
+ assert.equal(takeNavigationRead(s,s.view,path),null);
+ complete({items:[]});
+ assert.equal(await first,false);
+ s.data.workspaceAccess.setupOptions={live:[]};
+ const archive=navigationRead(s,'fileCenter');
+ assert.equal(archive.path,fileCenterListPath(s.company,archive.model));
 });
 test('Stok Kartları ön yüklemesi iki portalda stoklu ve satışa açık ürünleri A–Z okur',()=>{
  for(const role of ['admin','client']){

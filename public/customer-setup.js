@@ -1,3 +1,4 @@
+import {dialogScrollArea} from './dialog-view.js';
 import {openManagementScreen} from './management-screen.js';
 import {bindShippingScope} from './shipping-scope.js';
 import {addDialogBack,bindManagementBack,closeDialogThen} from './dialog-return.js';
@@ -124,7 +125,7 @@ export async function customerSetup(state,onSave,{provider=null,onBack=null,comp
    if(!current())return false;
    if(target===3)syncMarketChoices();
    step=target;show();
-   dialog.querySelector('.dialog-body').scrollTop=0;
+   dialogScrollArea(dialog).scrollTop=0;
    const section=activeSection();section.scrollTop=0;
    const heading=section.querySelector('h3');
    heading?.setAttribute('tabindex','-1');heading?.focus({preventScroll:true});

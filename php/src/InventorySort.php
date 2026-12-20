@@ -52,8 +52,9 @@ final class InventorySort
         }
         // Both conditions must hold on one current seller offer, before counting and paging.
         $active="CASE WHEN JSON_VALID(l.evidence) AND l.source_quantity>0 THEN ($sale) ELSE 0 END";
-        $exists="EXISTS (SELECT 1 FROM inventory_listings l WHERE l.company_id=p.company_id AND l.product_key=p.product_key
+        // Build the tenant's set once instead of rescanning listings for each candidate card.
+        $exists="p.product_key IN (SELECT l.product_key FROM inventory_listings l WHERE l.company_id=?
             AND l.remote_id<>'' AND l.remote_id NOT LIKE 'order-sku:%' AND TRIM(l.sku)<>'' AND (".implode(' OR ',$checks).") AND ($active))";
-        return [$exists,$params];
+        return [$exists,[$company,...$params]];
     }
 }

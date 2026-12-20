@@ -10,10 +10,15 @@ export function resetPreservedDialogSize(dialog){
  restoreStyle(dialog,style);
 }
 
+/** Full pages scroll below the navigation. Standalone dialogs scroll inside their body. */
+export function dialogScrollArea(dialog){
+ return dialog.dataset?.workspacePage?dialog:dialog.querySelector('.dialog-body');
+}
+
 /** A child replaces content, never closes/reopens the top-layer dialog. */
 export function preserveDialogView(dialog){
  const nodes=[...dialog.childNodes],className=dialog.className,style=dialog.getAttribute('style');
- const body=dialog.querySelector('.dialog-body'),scrollArea=dialog.dataset?.workspacePage?dialog:body;
+ const body=dialog.querySelector('.dialog-body'),scrollArea=dialogScrollArea(dialog);
  const scroll=scrollArea?.scrollTop||0,focus=document.activeElement;
  const handlers=Object.fromEntries(['onclick','oncancel','onpointerdown','onpointercancel'].map(name=>[name,dialog[name]]));
  const drafts=suspendDialogDrafts(dialog),box=dialog.getBoundingClientRect();let finished=false;

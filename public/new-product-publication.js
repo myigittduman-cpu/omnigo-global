@@ -9,6 +9,7 @@ import {directDraftImageLimit} from './direct-listing-publication.js';
 export const publicationChannelIds=new Set(['hepsiburada','n11','idefix','pttavm','pazarama','koctas','trendyol']);
 
 export function publicationImageLimit(channel){
+ if(channel.id==='ciceksepeti')return 5;
  return channel.direct?directDraftImageLimit:channel.id==='n11'?10:8;
 }
 

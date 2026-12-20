@@ -1,0 +1,100 @@
+import {esc,money} from './ui.js';
+import {html,t,currentLocale} from './i18n.js';
+import {marketplaceLogo} from './marketplace-branding.js';
+import {paginationButtons} from './pagination-controls.js';
+
+const statuses={
+ active:'Satışa açık',closed:'Satışa kapalı',out_of_stock:'Stok yok',not_found:'İlan yok',
+ unknown:'Doğrulanamadı',conflict:'Eşleşme belirsiz',unmatched:'Eşleşme bekliyor',
+};
+const count=value=>Number.isSafeInteger(value)?value.toLocaleString(currentLocale()):'—';
+const price=value=>Number.isSafeInteger(value)?money(value):'—';
+const nameOf=item=>item.name||item.sku||item.barcode||t('Ürün');
+const codes=item=>[item.sku,item.barcode!==item.sku&&item.barcode].filter(Boolean).join(' · ');
+const channels=data=>data.providers.filter(p=>p.name!=='Shopify');
+const checked=p=>{
+ const date=new Date(p.checkedAt);
+ return p.checkedAt&&Number.isFinite(date.valueOf())?date.toLocaleString(currentLocale(),{timeZone:'Europe/Istanbul',dateStyle:'short',timeStyle:'short'}):'—';
+};
+
+export function marketplaceSummary(data){
+ const all=html`<button type="button" class="comparison-channel comparison-all" data-channel="" aria-pressed="${!data.provider}">
+  <span>Tüm pazaryerleri</span><strong>${count(data.cardCount)} stok kartı</strong></button>`;
+ return all+channels(data).map(p=>html`<button type="button" class="comparison-channel" data-channel="${esc(p.name)}" aria-pressed="${p.name===data.provider}"
+  title="Son kontrol · ${esc(checked(p))}">${marketplaceLogo(p.name,'')}<span>${esc(p.name)}</span>
+  <strong>${p.ready&&p.activeCount!=null?html`${count(p.activeCount)} aktif · ${count(p.totalQuantity)} adet`:t('Veri bekleniyor')}</strong>
+  ${p.ready&&!p.complete?'<small>'+t('Kısmi katalog')+'</small>':''}</button>`).join('');
+}
+
+function indicator(status){
+ const key=Object.hasOwn(statuses,status)?status:'unknown';
+ return `<span class="comparison-state" data-state="${key}">${esc(t(statuses[key]))}</span>`;
+}
+function facts(market,showPrices){
+ if(!market||market.status==='not_found'||(market.quantity==null&&market.priceCents==null))return '';
+ return html`<span class="comparison-values"><span>${count(market.quantity)} adet</span>${showPrices?'<span>'+price(market.priceCents)+'</span>':''}</span>`;
+}
+function cell(market,showPrices){
+ const many=market?.offers?.length>1;
+ return `<td>${indicator(market?.status)}${facts(market,showPrices)}
+  ${many?html`<small>${count(market.offers.length)} ilan</small>`:''}</td>`;
+}
+
+export function marketplaceMatrix(data){
+ if(!data.items.length)return html`<p class="comparison-empty">Bu seçimle eşleşen ürün bulunamadı.</p>`;
+ const providers=channels(data);
+ const ordered=[...providers.filter(p=>p.name===data.provider),...providers.filter(p=>p.name!==data.provider)];
+ const heading=p=>`<th scope="col">${marketplaceLogo(p.name,'')}${esc(p.name)}</th>`;
+ const row=item=>`<tr data-comparison-row="${esc(item.key)}">
+  <th scope="row"><button type="button" class="comparison-product" data-comparison-product="${esc(item.key)}">
+   <strong>${esc(nameOf(item))}</strong><small>${esc(codes(item))}</small></button></th>
+  ${ordered.map(p=>cell(item.markets?.[p.name],data.showPrices!==false)).join('')}</tr>`;
+ return html`<div class="comparison-scroll" tabindex="0" role="region" aria-label="Pazaryeri karşılaştırması">
+  <table class="comparison-table"><thead><tr><th scope="col">Ürün / Stok kodu</th>${ordered.map(heading).join('')}</tr></thead>
+  <tbody>${data.items.map(row).join('')}</tbody></table></div>`;
+}
+
+export function marketplacePages(data){
+ const pages=Math.ceil(data.total/data.pageSize);
+ return pages>1?paginationButtons({page:data.page,count:pages,attribute:'data-comparison-page'}):'';
+}
+
+export function listingSources(data,item){
+ const names=channels(data).filter(p=>{
+  const market=item.markets?.[p.name];
+  return p.ready&&p.code&&market?.status==='active'&&market.offers?.filter(offer=>offer.status==='active').length===1;
+ }).map(p=>p.name);
+ const preferred=[data.provider,'Hepsiburada'].find(name=>names.includes(name));
+ return preferred?[preferred,...names.filter(n=>n!==preferred)]:names;
+}
+
+export function marketplaceDetail(data,item,allowCreate){
+ const sources=listingSources(data,item);
+ const showPrices=data.showPrices!==false;
+ const missingAt=p=>{
+  const market=item.markets?.[p.name];
+  return Boolean(p.code&&p.ready&&p.complete&&market?.status==='not_found'&&!market.offers?.length);
+ };
+ const hasTarget=allowCreate&&showPrices&&channels(data).some(missingAt);
+ const canCreate=hasTarget&&sources.length>0;
+ const options=sources.map(name=>`<option value="${esc(name)}">${esc(name)}</option>`).join('');
+ const rows=channels(data).map(p=>{
+  const market=item.markets?.[p.name];
+  const missing=missingAt(p);
+  const entries=market?.offers?.length>1?market.offers:[market];
+  return entries.map((offer,i)=>html`<tr>
+   ${i===0?`<th scope="rowgroup" rowspan="${entries.length}"><div class="comparison-identity">${marketplaceLogo(p.name,'')}<span>${esc(p.name)}<small>${esc(checked(p))}</small></span></div></th>`:''}
+   <td>${indicator(offer?.status)}${entries.length>1?`<small>${esc(offer.sku)}</small>`:''}</td>
+   <td>${count(offer?.quantity)}</td>${showPrices?`<td>${price(offer?.priceCents)}</td>`:''}
+   ${canCreate?`<td>${missing?html`<button type="button" class="btn" data-create-market="${esc(p.name)}">Ürünü bu pazaryerine aç</button>`:'—'}</td>`:''}</tr>`).join('');
+ }).join('');
+ return html`<div class="comparison-heading">
+  <div><h3>${esc(nameOf(item))}</h3><small>${esc(codes(item))}</small></div>
+  ${canCreate?html`<label>İlan bilgisi kaynağı<select data-comparison-source>${options}</select></label>`:''}
+ </div>
+ ${hasTarget&&!sources.length?html`<p class="form-help">Ön doldurma için tek bir ilana bağlı, satışa açık bir kaynak gerekli.</p>`:''}
+ <div class="comparison-scroll" tabindex="0" role="region" aria-label="Ürün pazaryeri durumları">
+  <table class="comparison-table comparison-details"><thead><tr><th scope="col">Pazaryeri / Son kontrol</th>
+  <th scope="col">Satış durumu</th><th scope="col">Stok adedi</th>${showPrices?html`<th scope="col">Satış fiyatı</th>`:''}${canCreate?html`<th scope="col">İşlem</th>`:''}
+  </tr></thead><tbody>${rows}</tbody></table></div>`;
+}

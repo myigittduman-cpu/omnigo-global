@@ -13,11 +13,13 @@ import {mountProductPurchaseField} from './product-price-fields.js';
 import {mountInventoryProductConfiguration} from './inventory-product-configuration.js';
 import {mountStockCategoryAssignment} from './stock-category-editor.js';
 
-export function openProductWorkspace(item,{company,current,onClose=()=>{},initialTab='prices',stockCard=false,provider='',newProduct=false,showConfiguration=true}){
+export function openProductWorkspace(item,{company,current,onClose=()=>{},initialTab='prices',stockCard=false,provider='',newProduct=false,showConfiguration=true,listingPrefill=null}){
  const tabs=stockCard?{...stockCardWorkspaceTabs}:productWorkspaceTabs;
  if(stockCard&&!showConfiguration)delete tabs.configuration;
+ const targeted=stockCard&&showConfiguration&&listingPrefill!==null;
+ if(targeted){initialTab='configuration';tabs.configuration='Yeni pazaryeri ilanı';}
  const first=Object.hasOwn(tabs,initialTab)?initialTab:'prices';
- const dialog=openManagementScreen({},'Ürün kartı',productWorkspaceShell(item,{tabs,initialTab:first}),{className:'inventory-dialog listing-transfer-dialog product-workspace-dialog'});
+ const dialog=openManagementScreen({},targeted?tabs.configuration:'Ürün kartı',productWorkspaceShell(item,{tabs,initialTab:first}),{className:'inventory-dialog listing-transfer-dialog product-workspace-dialog'});
  const panels=dialog.querySelector('.product-workspace-panels'),controller=new AbortController();
  const alive=()=>current()&&dialog.open&&dialog.contains(panels)&&!controller.signal.aborted;
  const buttons=[...dialog.querySelectorAll('[data-product-tab]')],views=new Map([...panels.children].map(panel=>[panel.dataset.productPanel,panel]));
@@ -37,11 +39,12 @@ export function openProductWorkspace(item,{company,current,onClose=()=>{},initia
   for(const button of buttons){button.removeAttribute('role');button.removeAttribute('aria-selected');}
   for(const panel of views.values()){panel.setAttribute('role','region');panel.setAttribute('aria-label',tabs[panel.dataset.productPanel]);panel.removeAttribute('aria-labelledby');}
   dialog.querySelector('.management-screen-back').addEventListener('click',event=>{
-   if(dialog.dataset.stockPage!=='detail')return;
+   if(targeted||dialog.dataset.stockPage!=='detail')return;
    event.preventDefault();event.stopImmediatePropagation();stockMenu(true);
   },true);
  }
- dialog.removeAttribute('data-stock-page');
+ if(targeted)dialog.dataset.stockPage='detail';
+ else dialog.removeAttribute('data-stock-page');
  if(stockCard&&first==='information')stockMenu();
  dialog.addEventListener('close',()=>dialog.removeAttribute('data-stock-page'),{once:true});
  function updateProductContentVersion(section,version){
@@ -85,7 +88,7 @@ export function openProductWorkspace(item,{company,current,onClose=()=>{},initia
   if(key==='configuration'&&!views.get(key).dataset.ready){
    const panel=views.get(key);
    panel.dataset.ready='true';
-   void mountInventoryProductConfiguration(panel,data.item,{company,current:alive,signal:controller.signal,onSaved:version=>updateProductContentVersion('media',version),newProduct,openContent:()=>select('media',true)});
+   void mountInventoryProductConfiguration(panel,data.item,{company,current:alive,signal:controller.signal,onSaved:version=>updateProductContentVersion('media',version),newProduct,openContent:()=>select('media',true),listingPrefill:targeted?listingPrefill:null});
   }
   if(key==='channelPreview')void mountStockChannelPreview(views.get(key),data.item,{company,current:alive,signal:controller.signal});
   if(key==='erp'&&!views.get(key).dataset.ready){
@@ -154,7 +157,7 @@ export function openProductWorkspace(item,{company,current,onClose=()=>{},initia
    else select(buttons.find(button=>button.dataset.productTab===first)?.hidden?'prices':first);
   }catch(error){
    if(!alive())return;
-   dialog.removeAttribute('data-stock-page');
+   if(!targeted)dialog.removeAttribute('data-stock-page');
    const panel=views.get(first);panel.innerHTML=contentError(error.message);
    const retry=document.createElement('button');retry.type='button';retry.className='btn';retry.textContent='Yeniden dene';retry.onclick=()=>void load();panel.append(retry);
   }

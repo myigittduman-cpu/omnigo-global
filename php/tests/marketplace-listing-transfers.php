@@ -32,6 +32,12 @@ try{
         &&$report['items'][0]['lines'][0]['quantity']===3&&$report['items'][0]['lines'][0]['priceCents']===99900,
         'Aktarım durumu bekleyen isteği ve gönderilen değerleri göstermeli.');
     assertTransfer($transfers->status(1,null,0)['items']===[],'Dosya Merkezi başka mağazanın aktarımını göstermemeli.');
+    assertTransfer($transfers->status(2,$card,0,'completed')===['pending'=>1,'page'=>0,'pages'=>1,'items'=>[]]
+        &&$transfers->status(2,$card,0,'incomplete')===$report,'Henüz tamamlanmayan satırlar yalnız kendi grubunda gösterilmeli.');
+    try{
+        $transfers->status(2,null,0,'unknown');
+        throw new RuntimeException('Geçersiz aktarım grubu kabul edildi.');
+    }catch(InvalidArgumentException){}
     $table=MarketplaceListingTransfers::TABLE;
     $restored=BackupArchive::restoredRow($table,$db->one('SELECT * FROM marketplace_listing_transfers'));
     assertTransfer(in_array($table,BackupArchive::TABLES,true)&&$restored['done']===1
@@ -69,6 +75,12 @@ try{
     assertTransfer(count($stock())===2&&count($prices())===2,'Yalnız doğrulama başarısız fiyatı tekrar göndermemeli.');
     assertTransfer($transfers->latest(1,$card)['requestId']===null,'Başka mağaza önceki sonucu göremez.');
     assertTransfer($transfers->status(2,$card,null)['pending']===0,'Sonuçlanan aktarım bekleyen rozette kalmamalı.');
+    $completed=$transfers->status(2,null,0,'completed');
+    $incomplete=$transfers->status(2,null,0,'incomplete');
+    assertTransfer(count($completed['items'])===1&&$completed['items'][0]['lines'][0]['provider']==='n11'
+        &&$completed['items'][0]['requestId']===$first['requestId'],'Karma istekte yalnız başarılı satır tamamlananlar arasında olmalı.');
+    assertTransfer(array_merge($incomplete['items'],$completed['items'])===$transfers->status(2,null,0)['items']
+        &&$incomplete['items'][0]['lines'][0]['state']==='failed','Sonuçlanan isteğin başarısız satırları kaybolmamalı.');
     $editor=$transfers->editor(2,$card);
     assertTransfer(count($editor['lines'])===7&&$editor['product']['sku']!=='','Düzenleme penceresi stok kartı ve yedi pazaryerini döndürmeli.');
     $changes=['cardKey'=>$card,'confirmed'=>true,'requestId'=>'test-transfer-selected-0002','changes'=>[
@@ -154,6 +166,7 @@ try{
     $next();
     $failed=$transfers->status(2,$keyForEditor,0)['items'][0];
     assertTransfer($failed['requestId']===$firstPrice['requestId']&&$failed['lines'][0]['retryable'],'A definite failure exposes the retry action.');
+    assertTransfer($transfers->status(2,$keyForEditor,0,'incomplete')['items'][0]===$failed,'Filtre tekrar gönderim bilgilerini değiştirmemeli.');
     $retry=['previousId'=>$firstPrice['requestId'],'provider'=>'Hepsiburada','requestId'=>'retry-fixture-second-price','confirmed'=>true];
     $retried=$transfers->retry(2,$retry,$fixture->actor);
     assertTransfer(!$retried['done']&&$retried===$transfers->retry(2,$retry,$fixture->actor),'A lost retry response resumes the same request.');
@@ -167,6 +180,9 @@ try{
     $db->run("UPDATE marketplace_stock_requests SET state='uncertain' WHERE product_key=? AND state='queued'",[$keyForEditor]);
     $next();
     $count=count($stock());
+    $issues=array_column($transfers->status(2,$keyForEditor,0,'incomplete')['items'],null,'requestId');
+    $uncertain=$issues[$unknown['requestId']]['lines'][0];
+    assertTransfer($uncertain['details'][0]['state']==='uncertain'&&$uncertain['retryMode']==='verify','Belirsiz stok satırı doğrulama seçeneğiyle kalmalı.');
     $readbackInput=['previousId'=>$unknown['requestId'],'provider'=>'Hepsiburada','requestId'=>'retry-fixture-only-readback','confirmed'=>true];
     $readback=$transfers->retry(2,$readbackInput,$fixture->actor);
     assertTransfer($readback['readback']&&!$readback['done']&&$readback['requestId']===$unknown['requestId']
@@ -178,5 +194,45 @@ try{
         'Recovered receipts update the original displayed result.');
 }finally{
     unlink($key);
+}
+
+// The same request can span the two groups even before the worker finishes it.
+$fixture=new MarketplaceStockPilotFixture();
+$db=$fixture->db;
+MarketplaceListingTransfers::install($db);
+$transfers=new MarketplaceListingTransfers($db);
+$card=$fixture->inputs['n11']['productKey'];
+$alias=$fixture->inputs['hepsiburada']['productKey'];
+$db->run('INSERT INTO company_profiles(company_id,payload) VALUES (2,?)',
+    [json_encode(['inventoryStockCodeIdentity'=>['members'=>[$alias=>$card]]],JSON_THROW_ON_ERROR)]);
+$insert=function(string $id,string $key,array $lines,int $created,int $done=1)use($db):void{
+    $db->run('INSERT INTO marketplace_listing_transfers (company_id,request_id,card_key,actor_id,payload,done,due,created)
+        VALUES (2,?,?,10,?,?,0,?)',[$id,$key,json_encode(['lines'=>$lines],JSON_THROW_ON_ERROR),$done,$created]);
+};
+for($i=1;$i<=21;$i++){
+    $insert('grouped-transfer-'.$i,$i%2?$alias:$card,[
+        ['provider'=>'n11','state'=>'succeeded','hasListing'=>true],
+        ['provider'=>'Hepsiburada','state'=>'succeeded','hasListing'=>true],
+        ['provider'=>'Trendyol','state'=>$i===1?'checking':'failed','hasListing'=>true],
+        ['provider'=>'Pazarama','state'=>'skipped','hasListing'=>true],
+        ['provider'=>'PTT AVM','state'=>'unconnected','hasListing'=>false],
+    ],$i*1000,$i===1?0:1);
+}
+$insert('empty-transfer-record',$card,[],22000);
+$insert('other-card-transfer',$fixture->inputs['trendyol']['productKey'],[['provider'=>'n11','state'=>'waiting','hasListing'=>true]],23000,0);
+foreach(['completed'=>[3,42],'incomplete'=>[2,21]] as $group=>[$pages,$count]){
+    $items=[];
+    for($page=0;$page<$pages;$page++){
+        $report=$transfers->status(2,$alias,$page,$group);
+        assertTransfer($report['page']===$page&&$report['pages']===$pages&&$report['pending']===1,'Gruplama sayfalama öncesinde ve tek stok kartı kapsamında yapılmalı.');
+        $items=array_merge($items,$report['items']);
+    }
+    assertTransfer(count($items)===$count&&$transfers->status(2,$card,99,$group)===$report,'Son sayfa ve bağlı stok kartları aynı olmalı.');
+    assertTransfer(count(array_unique(array_map(static fn($item)=>$item['requestId'].':'.$item['lines'][0]['provider'],$items)))===$count,'Sayfalar arasında satır tekrarlanmamalı.');
+    if($group==='incomplete')assertTransfer($items[0]['lines'][0]['state']==='checking'&&!$items[0]['done'],'Bekleyen satırın önceliği ve durumu korunmalı.');
+    foreach($items as $item){
+        assertTransfer($item['productKey']===$card&&(($item['lines'][0]['state']==='succeeded')===($group==='completed')),'Her satır yalnız kendi grubunda görünmeli.');
+    }
+    assertTransfer($transfers->status(2,null,null,$group)===['pending'=>2]&&$transfers->status(1,null,0,$group)['items']===[],'Genel bekleme rozeti filtreden bağımsız ve mağaza ile sınırlı olmalı.');
 }
 echo "Sıralı ve kalıcı stok kartı aktarımı doğrulandı.\n";

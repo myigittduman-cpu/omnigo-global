@@ -5,7 +5,7 @@ namespace Omnigo;
 final class InventoryRead
 {
     public function __construct(private Database $db){}
-    public function productPage(int $company,string $search='',int $page=0,string $filter='stocked',string $provider='',int $pageSize=10,string $category='',string $sort='stable',bool $fileCenter=false,string $brand='',array $stockCategories=[],array $fileCenterCoverage=[],string $fileCenterAvailability='all'): array
+    public function productPage(int $company,string $search='',int $page=0,string $filter='stocked',string $provider='',int $pageSize=10,string $category='',string $sort='stable',bool $fileCenter=false,string $brand='',array $stockCategories=[],array $fileCenterCoverage=[],string $fileCenterAvailability='all',?array $fileCenterCutoffs=null): array
     {
         $pageSize=$pageSize===50?50:10;
         $page=max(0,min(100000,$page));$params=[$company];
@@ -19,16 +19,17 @@ final class InventoryRead
         $settings=(new InventorySettings($this->db))->preferences($company,$profile);
         $visibilityFilter=trim($provider)!==''&&in_array($filter,['stocked','depleted'],true)?'all':$filter;
         $cutoffs=in_array($visibilityFilter,['stocked','depleted','all','catalog-removed'],true)&&($fileCenter||$settings['mode']!=='store')
-            ?InventoryMarketplaceFilter::cutoffs($this->db,$company,InventoryCatalogPage::LABELS):[];
+            ?($fileCenter&&$fileCenterCutoffs!==null?$fileCenterCutoffs:InventoryMarketplaceFilter::cutoffs($this->db,$company,InventoryCatalogPage::LABELS)):[];
         [$filterSql,$filterParams]=InventoryProductFilter::where($company,$visibilityFilter,$settings['mode'],$cutoffs);
         $where.=' AND '.$filterSql;array_push($params,...$filterParams);
         if(in_array($visibilityFilter,['stocked','depleted','all','catalog-removed'],true)){
-            [$catalogFilter,$catalogParams]=InventoryMarketplaceFilter::catalogVisibility($this->db,$cutoffs,$visibilityFilter==='catalog-removed',$fileCenter);
+            [$catalogFilter,$catalogParams]=InventoryMarketplaceFilter::catalogVisibility($this->db,$cutoffs,$visibilityFilter==='catalog-removed',$fileCenter,$company);
             $where.=$catalogFilter;
             array_push($params,...$catalogParams);
         }
         if($fileCenter&&FileCenterSchema::available($this->db,FileCenterSchema::HIDDEN_PRODUCTS)){
-            $where.=' AND NOT EXISTS (SELECT 1 FROM file_center_hidden_products h WHERE h.company_id=p.company_id AND '.InventoryStockCard::productKeySql($this->db,'h').'=p.product_key)';
+            $where.=' AND p.product_key NOT IN (SELECT '.InventoryStockCard::productKeySql($this->db,'h').' FROM file_center_hidden_products h WHERE h.company_id=?)';
+            $params[]=$company;
         }
         [$listingWhere,$listingParams]=InventoryMarketplaceFilter::listingWhere($this->db,$company,$provider,$filter);
         if($listingParams){
@@ -45,7 +46,7 @@ final class InventoryRead
         $from=' FROM inventory_products p';
         $positions=$sort==='stable'&&InventoryProductPosition::available($this->db);
         if($positions)$from.=' LEFT JOIN inventory_product_positions o ON o.company_id=p.company_id AND o.product_key=p.product_key';
-        $brands=[];
+        $brands=[];$total=null;
         $priority='';$priorityParams=[];
         if($fileCenter){
             if(!in_array($fileCenterAvailability,FileCenterProducts::AVAILABILITY,true))
@@ -58,7 +59,9 @@ final class InventoryRead
                 array_push($params,...$bindings);
             }
             $productBrands=new InventoryProductBrands($this->db);
-            $brands=$productBrands->options($company,$where,$params);
+            $summary=$productBrands->summary($company,$where,$params,$brand);
+            $brands=$summary['brands'];
+            if($category===''&&trim($search)==='')$total=$summary['total'];
             if($brand!==''){
                 [$brandSql,$brandParams]=$productBrands->filter($brand);
                 $from.=$productBrands->joins();
@@ -70,22 +73,27 @@ final class InventoryRead
         if(trim($search)!==''){
             $sourceTitle="CASE WHEN JSON_VALID(l.evidence) THEN JSON_EXTRACT(l.evidence,'$.sourceTitle') END";
             if($this->db->mysql())$sourceTitle="JSON_UNQUOTE($sourceTitle)";
+            $offers=$fileCenter?'p.product_key IN (SELECT l.product_key FROM inventory_listings l WHERE l.company_id=?'
+                :'EXISTS (SELECT 1 FROM inventory_listings l WHERE l.company_id=p.company_id AND l.product_key=p.product_key';
             $where.=" AND (p.title LIKE ? ESCAPE '!' OR p.sku LIKE ? ESCAPE '!' OR p.barcode LIKE ? ESCAPE '!'
-                OR EXISTS (SELECT 1 FROM inventory_listings l
-                    WHERE l.company_id=p.company_id AND l.product_key=p.product_key
+                OR $offers
                     AND l.remote_id NOT LIKE 'order-sku:%' AND (l.sku LIKE ? ESCAPE '!' OR $sourceTitle LIKE ? ESCAPE '!')))";
             $term='%'.str_replace(['!','%','_'],['!!','!%','!_'],trim($search)).'%';
-            array_push($params,$term,$term,$term,$term,$term);
+            array_push($params,$term,$term,$term);
+            if($fileCenter)$params[]=$company;
+            array_push($params,$term,$term);
         }
         $providerListings=null;
         if($listingParams){
             // Count source offers independently of the number of unique cards.
             $providerListings=(int)$this->db->one('SELECT SUM((SELECT COUNT(*) FROM inventory_listings ml WHERE '.$listingWhere.')) n'.$from.' WHERE '.$where,[...$listingParams,...$params])['n'];
         }
-        $total=(int)$this->db->one('SELECT COUNT(*) n'.$from.' WHERE '.$where,$params)['n'];
+        $total??=(int)$this->db->one('SELECT COUNT(*) n'.$from.' WHERE '.$where,$params)['n'];
         $page=min($page,max(0,(int)ceil($total/$pageSize)-1));
         $rows=$this->db->all('SELECT p.*'.$from.' WHERE '.$where.' ORDER BY '.$priority.InventorySort::order($sort,$positions).' LIMIT '.$pageSize.' OFFSET '.($page*$pageSize),[...$params,...$priorityParams]);
-        return compact('rows','filter','category','categories','total','page','pageSize','settings','skuIdentity','brands','providerListings');
+        $result=compact('rows','filter','category','categories','total','page','pageSize','settings','skuIdentity','brands','providerListings');
+        if($fileCenter)$result['balanceKeys']=InventoryStockCard::sourceKeys($profile,array_column($rows,'product_key'));
+        return $result;
     }
     public function listing(int $company,string $search='',int $page=0,string $filter='stocked',string $provider='',int $pageSize=10,string $category='',string $sort='stable',?array $visibility=null,array $stockCategories=[]): array
     {

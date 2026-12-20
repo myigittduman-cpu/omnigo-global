@@ -33,11 +33,22 @@ export function navigationRead(state,view,today=now()){
  if(view==='fileCenter'&&prefix&&!state.demo){
   const setup=state.data?.workspaceAccess?.setupOptions;
   const fileCenterTab=!setup||setup.live.includes('fileCenter')?'products':'archive';
-  const filters={query:'',brand:'',sort:'stable'},model={fileCenterTab,page:0,...filters};
-  return {model,path:'/file-center/'+fileCenterTab+'?'+new URLSearchParams({company,page:0,...(fileCenterTab==='products'?filters:{})})};
+  const filters={query:'',brand:'',sort:'stable'},model={fileCenterTab,page:0,...filters,filter:'stocked'};
+  const params=fileCenterTab==='products'?{...filters,availability:model.filter}:{};
+  return {model,path:'/file-center/'+fileCenterTab+'?'+new URLSearchParams({company,page:0,...params})};
  }
  return null;
 }
+// A click may arrive before the hover or keyboard preview has finished.
+const previews=new WeakMap();
+const previewKey=(state,view)=>JSON.stringify([workspaceToken(state),state.user?.role,state.data?.workspaceAccess?.version,state.month,state.dateRange,view]);
+export function takeNavigationRead(state,view,path){
+ const preview=previews.get(state);
+ if(!preview||preview.path!==path||preview.key!==previewKey(state,view))return null;
+ previews.delete(state);
+ return preview.read;
+}
+
 /** One bounded, read-only request on navigation intent. No queue writes or API keys. */
 export function createNavigationPrefetch({state,request,canOpen}){
  let running=false;const warmed=new Map();
@@ -46,18 +57,24 @@ export function createNavigationPrefetch({state,request,canOpen}){
   if(running||view===state.view||!state.data||!canOpen(view)||globalThis.navigator?.onLine===false||connection?.saveData||['slow-2g','2g'].includes(connection?.effectiveType))return false;
   const plan=navigationRead(state,view);if(!plan)return false;
   const token=workspaceToken(state),access=state.data.workspaceAccess?.version;
-  const key=JSON.stringify([token,state.user?.role,access,state.month,state.dateRange,view]);
+  const key=previewKey(state,view);
   if(Date.now()-(warmed.get(key)||0)<25000)return false;
   const snapshot=pageSnapshot(state,plan.cache??view,['data',...Object.keys(plan.model)]);
   if(snapshot.available())return false;
   running=true;
+  let preview;
   try{
-   const data=await request(plan.path);
+   preview={key,path:plan.path,read:request(plan.path)};
+   if(view==='fileCenter')previews.set(state,preview);
+   const data=await preview.read;
    if(!sameWorkspace(state,token)||state.view===view||!canOpen(view)||state.data?.workspaceAccess?.version!==access||snapshot.available())return false;
    snapshot.save({...plan.model,data});warmed.set(key,Date.now());
    while(warmed.size>12)warmed.delete(warmed.keys().next().value);
    return true;
-  }catch{return false;}finally{running=false;}
+  }catch{return false;}finally{
+   if(previews.get(state)===preview)previews.delete(state);
+   running=false;
+  }
  };
 }
 export function bindNavigationPrefetch(doc,options){

@@ -173,16 +173,17 @@ body .workspace.workspace-headers-polished .main > .workspace-content-actions > 
 html:has(dialog[data-workspace-page][open]),
 html:has(dialog[data-workspace-page][open]).omnigo-desktop-shell #app{overflow:hidden}
 html:root body dialog[data-workspace-page][open]{
+ --workspace-page-height:calc(100dvh - var(--workspace-page-top,0px) - var(--workspace-page-bottom,0px));
  position:fixed!important;z-index:86!important;
  inset:var(--workspace-page-top,0px) auto var(--workspace-page-bottom,0px) var(--workspace-page-left,0px)!important;
  width:var(--workspace-page-width,100%)!important;max-width:none!important;min-width:0!important;
- height:calc(100dvh - var(--workspace-page-top,0px) - var(--workspace-page-bottom,0px))!important;max-height:none!important;max-block-size:none!important;
+ height:var(--workspace-page-height)!important;max-height:none!important;max-block-size:none!important;
  margin:0!important;padding:0!important;transform:none!important;translate:none!important;
  border:0!important;border-radius:0!important;box-shadow:none!important;
  overflow-y:auto!important;overscroll-behavior-y:contain;
  color:var(--text,#eff2f7);background:var(--surface,#1c2535);
 }
-html:root body dialog#dialog.management-fullscreen[data-workspace-page][open]:has(>.dialog-head>#dialogTitle){inline-size:var(--workspace-page-width,100%)!important;block-size:calc(100dvh - var(--workspace-page-top,0px) - var(--workspace-page-bottom,0px))!important}
+html:root body dialog#dialog.management-fullscreen[data-workspace-page][open]:has(>.dialog-head>#dialogTitle){inline-size:var(--workspace-page-width,100%)!important;block-size:var(--workspace-page-height)!important}
 html:root body dialog#dialog.management-fullscreen[data-workspace-page][open] .management-hidden-store{grid-column:1;grid-row:1;min-width:0}
 html:root body dialog[data-workspace-page][open]:has(> .dialog-head){
  display:flex!important;flex-direction:column;
@@ -204,6 +205,11 @@ html:root body dialog[data-workspace-page][open] > :is(.dialog-body,.transfer-di
  flex:1 0 auto;min-block-size:auto;min-inline-size:0;width:100%;
  max-block-size:none;overflow:visible!important;
  padding-inline:clamp(12px,2.1vw,40px);
+}
+/* Keep the last row and its padding in the page's scroll range, even on short screens. */
+html:root body dialog[data-workspace-page][open]:is(#dialog.settings-dialog,.settings-page-dialog,.customer-settings-dialog) > .dialog-body{
+ flex:1 0 auto;block-size:auto;min-block-size:min-content;overscroll-behavior-y:auto;
+ padding-block-end:max(24px,env(safe-area-inset-bottom,0px));
 }
 html:root body dialog[data-workspace-page][open]:is(.marketplace-listing-dialog,.transfer-status-dialog,.listing-detail-dialog){
  grid-template-rows:auto minmax(min-content,1fr);

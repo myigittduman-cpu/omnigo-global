@@ -2,6 +2,8 @@ import {api} from './api.js';
 import {bindListingCategoryDialog} from './listing-category-dialog.js';
 import {esc,icon} from './ui.js';
 import {markRequiredLabel} from './listing-draft-details.js';
+import {cardAttribute} from './listing-card-defaults.js';
+import {acceptDialogFieldDefaults} from './dialog-drafts.js';
 
 export const directDraftImageLimit=12;
 
@@ -163,7 +165,15 @@ export function mountDirectListing(form,{company,item,channel,draft,alive,signal
    schemaRequiresDescription=fields.some(field=>field.required&&(isAmazon?field.id==='product_description':field.role==='DESCRIPTION'));
    const manual=fields.filter(field=>!automaticMirakl.has(field.role)&&!(isAmazon&&automaticAmazon.has(field.id)))
     .sort((a,b)=>Number(b.required)-Number(a.required));
-   const saved=categoryValues.get(selected)??{};
+   const saved={...categoryValues.get(selected)};
+   const listedFields=new Map();
+   if(item.sourceFeatures){
+    for(const field of manual){
+     if(Object.hasOwn(saved,field.id)||field.type==='json'||field.codeOnly||field.valuesList)continue;
+     const value=cardAttribute({...field,custom:!field.options?.length},item,selected);
+     if(value)saved[field.id]=value;
+    }
+   }
    const localOptions=new Map();
    grid.innerHTML=manual.map(field=>{
     const name='direct.'+esc(field.id),caption=esc(field.label)+(field.required?' *':'');
@@ -172,6 +182,7 @@ export function mountDirectListing(form,{company,item,channel,draft,alive,signal
     if(field.options?.length&&field.options.length<=60)return '<label>'+caption+'<select name="'+name+'"'+required+'><option value="">Seçin</option>'+
      field.options.map(option=>'<option value="'+esc(option.id)+'" '+(saved[field.id]===option.id?'selected':'')+'>'+esc(option.label)+'</option>').join('')+'</select></label>';
     const list=field.valuesList??(field.options?.length?'@'+field.id:'');
+    if(list)listedFields.set('direct.'+field.id,field);
     if(list.startsWith('@'))localOptions.set(list,field.options);
     if(list)return '<div data-value-picker><label>'+caption+
      '<select name="'+name+'"'+required+' data-value-list="'+esc(list)+'" data-value-role="'+esc(field.role??'')+'"><option value="">Seçin</option>'+
@@ -187,9 +198,14 @@ export function mountDirectListing(form,{company,item,channel,draft,alive,signal
    info.textContent=manual.length?'':'Bu kategori için elle doldurulacak özellik bulunamadı.';
    grid.querySelectorAll('label').forEach(label=>markRequiredLabel(label));
    markMissingFields();
+   if(item.sourceFeatures)acceptDialogFieldDefaults(form,[],{reorder:true});
    for(const select of grid.querySelectorAll('[data-value-list]')){
     const finder=select.closest('[data-value-picker]').querySelector('[data-value-search]');
     const normalize=value=>value.trim().toLocaleLowerCase('tr');
+    const field=listedFields.get(select.name);
+    let mayPrefill=item.sourceFeatures&&!field.codeOnly&&!Object.hasOwn(saved,field.id)&&
+     Boolean(cardAttribute({...field,custom:true,options:[]},item,selected));
+    select.addEventListener('input',()=>{mayPrefill=false;},{once:true});
     async function options(){
      const code=select.dataset.valueList;
      try{
@@ -203,17 +219,22 @@ export function mountDirectListing(form,{company,item,channel,draft,alive,signal
        if(found.length===60)break;
        if(!keyword||normalize(row.label).includes(keyword)||row.id.toLowerCase().includes(keyword))found.push(row);
       }
-      const brand=select.dataset.valueRole==='BRAND'&&item.brand&&!previous?
+      const match=!previous&&mayPrefill?cardAttribute({...field,options:items,custom:false},item,categoryId.value):'';
+      mayPrefill=false;
+      const brand=!match&&select.dataset.valueRole==='BRAND'&&item.brand&&!previous?
        items.filter(row=>normalize(row.label)===normalize(item.brand)): [];
-      const marked=selected??(brand.length===1?brand[0]:null);
+      const marked=selected??(match?items.find(row=>row.id===match):brand.length===1?brand[0]:null);
       if(marked&&!found.some(row=>row.id===marked.id))found.unshift(marked);
       select.replaceChildren(new Option(found.length?'Seçin':'Seçenek bulunamadı',''),...found.map(row=>new Option(row.label,row.id)));
-      if(marked)select.value=marked.id;
+      if(marked){
+       select.value=marked.id;
+       if(!previous&&item.sourceFeatures)acceptDialogFieldDefaults(form,[select.name],{reorder:true});
+      }
      }catch(error){if(alive()&&serial===categoryRequest)info.textContent=error.message;}
     }
     finder.oninput=()=>void options();
     select.onfocus=()=>{if(select.options.length<=2)void options();};
-    if(select.dataset.valueRole==='BRAND'&&item.brand)void options();
+    if(select.dataset.valueRole==='BRAND'&&item.brand||mayPrefill)void options();
    }
   }catch(error){if(alive()&&serial===categoryRequest)info.textContent=error.message;}
  }
