@@ -28,12 +28,25 @@ final class N11StockGateway implements MarketplaceStockGateway
     public function submitPrice(array $configuration,array $listing,int $price,int $deadline):string
     {
         [$seller,$headers]=$this->connection($configuration);
-        if(($listing['sellerId']??null)!==$seller||!is_int($listing['listPriceCents']??null))throw new \DomainException('n11 liste fiyatı veya satıcı doğrulanamadı.');
+        if(($listing['sellerId']??null)!==$seller||($listing['saleActive']??null)!==true||!is_int($listing['listPriceCents']??null)
+            ||$listing['listPriceCents']<1||$price<1||$price>999999999999)
+            throw new \DomainException('n11 satıcı, aktif ilan veya fiyat bilgisi doğrulanamadı.');
         $item=['stockCode'=>StockGatewayReceipt::code($listing['merchantSku']),'salePrice'=>$price/100,'listPrice'=>max($listing['listPriceCents'],$price)/100];
         $data=$this->http->request('POST',self::BASE.'product/tasks/price-stock-update',$headers,['payload'=>['integrator'=>self::INTEGRATOR,'skus'=>[$item]]],$deadline,true);
         if(($data['status']??null)==='REJECT')throw new \DomainException('n11 fiyat gönderimini reddetti.');
-        if(($data['status']??null)!=='IN_QUEUE'||!ctype_digit((string)($data['id']??'')))throw new MarketplaceStockFailure(uncertain:true);
-        return (string)$data['id'];
+        $id=$data['id']??null;
+        if(($data['type']??null)!=='SKU_UPDATE'||($data['status']??null)!=='IN_QUEUE'||(!is_int($id)&&!is_string($id))
+            ||!preg_match('/^[1-9][0-9]{0,18}$/D',(string)$id)||(string)(int)$id!==(string)$id)
+            throw new MarketplaceStockFailure(uncertain:true);
+        return (string)$id;
+    }
+
+    /** Price jobs retain the raw task ID. Bind it to the queued SKU for the shared task reader. */
+    public function priceReceipt(array $configuration,string $receipt,string $sku,int $price,int $deadline):string
+    {
+        $seller=StockGatewayReceipt::seller($configuration['sellerId']??null);
+        $target=StockGatewayReceipt::make($receipt,$seller,StockGatewayReceipt::code($sku),0);
+        return $this->taskStatus($configuration,$target,$deadline,false,$price);
     }
 
     public function submit(array $configuration,array $listing,int $quantity,int $deadline):string
@@ -76,7 +89,7 @@ final class N11StockGateway implements MarketplaceStockGateway
         return $this->taskStatus($configuration,$receipt,$deadline,false);
     }
 
-    private function taskStatus(array $configuration,string $receipt,int $deadline,bool $checkQuantity):string
+    private function taskStatus(array $configuration,string $receipt,int $deadline,bool $checkQuantity,?int $expectedPrice=null):string
     {
         [$seller,$headers]=$this->connection($configuration);
         [$id,$quantity,$tag]=StockGatewayReceipt::split($receipt);
@@ -92,6 +105,8 @@ final class N11StockGateway implements MarketplaceStockGateway
         if(!is_string($sku)||!hash_equals($tag,StockGatewayReceipt::tag($seller,$sku))||(string)($row['ownerId']??'')!==$seller||(string)($row['taskId']??'')!==$id)throw new MarketplaceStockFailure();
         if(($row['status']??null)==='FAIL')return 'failed';
         if(($row['status']??null)!=='SUCCESS'||($checkQuantity&&isset($row['sku']['stock'])&&$row['sku']['stock']!==$quantity))throw new MarketplaceStockFailure();
+        if($expectedPrice!==null&&isset($row['sku']['salePrice'])&&MarketplacePrice::cents($row['sku']['salePrice'])!==$expectedPrice)
+            throw new MarketplaceStockFailure();
         return 'done';
     }
 

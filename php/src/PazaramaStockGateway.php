@@ -30,9 +30,32 @@ final class PazaramaStockGateway implements MarketplaceStockGateway
         $row=$rows[0];
         if(isset($row['sellerId'])&&strcasecmp((string)$row['sellerId'],$seller)!==0)throw new \DomainException('Pazarama ilanı seçili satıcıyla eşleşmedi.');
         return ['merchantSku'=>$sku,'remoteIds'=>[$barcode],'saleActive'=>InventorySaleStatus::pazaramaApproved($row),'sellerId'=>$seller,
+            'productStatus'=>$row['productStatus']??null,
             'quantity'=>StockGatewayReceipt::quantity($row['stockCount']??null),
             'salePriceCents'=>MarketplacePrice::cents($row['salePrice']??null),
             'listPriceCents'=>MarketplacePrice::cents($row['listPrice']??null)];
+    }
+
+    /** Only a merchant closure (10) may be reversed. Never alter a moderation or approval state. */
+    public function switchSale(array $configuration,array $listing,bool $active,int $deadline):?string
+    {
+        [$seller,$headers]=$this->connection($configuration,$deadline);
+        if(($listing['sellerId']??null)!==$seller||count($listing['remoteIds']??[])!==1
+            ||($listing['productStatus']??null)!==($active?10:1)||($listing['saleActive']??null)!==!$active)
+            throw new \DomainException('Pazarama satıcısı veya mevcut ilan durumu doğrulanamadı.');
+        $barcode=$this->barcode($listing['remoteIds'][0]??null);
+        $status=$active?1:10;
+        $send=fn()=>$this->http->request('POST',self::BASE.'product/external-status',$headers,
+            ['productItem'=>['code'=>$barcode,'productStatus'=>$status]],$deadline,true);
+        $data=$this->writeGate?($this->writeGate)($deadline,$send):$send();
+        $rows=$data['data']['result']??null;
+        if(($data['success']??null)===false)throw new \DomainException('Pazarama satış durumu değişikliğini reddetti.');
+        if(($data['success']??null)!==true||!is_array($rows)||count($rows)!==1
+            ||($rows[0]['code']??null)!==$barcode||($rows[0]['productStatus']??null)!==$status)
+            throw new MarketplaceStockFailure(uncertain:true);
+        if(($rows[0]['success']??null)===false)throw new \DomainException('Pazarama ürünü satış durumu değişikliğine uygun bulmadı.');
+        if(($rows[0]['success']??null)!==true)throw new MarketplaceStockFailure(uncertain:true);
+        return null;
     }
 
     public function approvedPage(array $configuration,?string $cursor,int $deadline):array

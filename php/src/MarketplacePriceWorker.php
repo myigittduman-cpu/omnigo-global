@@ -9,6 +9,7 @@ final class MarketplacePriceWorker
     public const PTT_PRICE_DIFFERENT='PTT AVM işlemi tamamladı ancak yayındaki fiyat gönderilen tutarla eşleşmedi.';
     private const READBACK_RETRY=1800;
     private const READBACK_RETENTION=7*86400;
+    private const TRENDYOL_RECEIPT_WINDOW=4*3600;
 
     public function __construct(private Database $db,private MarketplaceStockPilot $pilot,private \Closure $configuration,private ?\Closure $gateways=null){}
     public function tick(int $deadline):bool
@@ -27,6 +28,7 @@ final class MarketplacePriceWorker
         $c=(int)$j['company_id'];$checking=$j['state']!=='queued';$attempt=(int)$j['attempts']+1;
         $state=$j['state'];$msg=null;$receipt=$j['receipt'];$delay=min(180,10*2**min($attempt,4));
         $readStarted=null;
+        $explicitRejections=false;
         $waiting=match($j['provider']){
             'pazarama'=>time()-(int)$j['created']<14400,
             'ciceksepeti'=>time()-(int)$j['created']<16200,
@@ -44,9 +46,19 @@ final class MarketplacePriceWorker
             $config=($this->configuration)($c,$j['provider']);$gateway=$this->gateways?($this->gateways)($j['provider']):MarketplaceStockJob::gateway($j['provider'],$this->db,$c);
             if($config===null)throw new \DomainException('Pazaryeri bağlantısı bulunamadı.');
             $pttReadback=$checking&&$j['provider']==='pttavm'&&$receipt!==null;
-            $checkReceipt=($j['state']==='checking'||$pttReadback)&&$receipt!==null;
-            $status=$checkReceipt&&($gateway instanceof PazaramaStockGateway||$gateway instanceof MarketplaceAsyncPriceGateway)
-                ?$gateway->priceStatus($config,$receipt,(int)$j['price'],$deadline):'done';
+            $price=(int)$j['price'];
+            $status='done';
+            if($checking&&$receipt!==null){
+                // Always follow a successful receipt with a fresh, seller-scoped catalogue read.
+                $status=match(true){
+                    $gateway instanceof N11StockGateway=>$gateway->priceReceipt($config,$receipt,$j['sku'],$price,$deadline),
+                    $gateway instanceof TrendyolStockGateway&&$now-(int)$j['created']<self::TRENDYOL_RECEIPT_WINDOW
+                        =>$gateway->priceReceipt($config,$receipt,$j['remote_id'],$price,$deadline),
+                    ($j['state']==='checking'||$pttReadback)&&($gateway instanceof PazaramaStockGateway||$gateway instanceof MarketplaceAsyncPriceGateway)
+                        =>$gateway->priceStatus($config,$receipt,$price,$deadline),
+                    default=>'done',
+                };
+            }
             if($status==='failed'){
                 $this->db->run("UPDATE marketplace_price_jobs SET state='failed',attempts=?,message=? WHERE company_id=? AND request_id=? AND listing_key=?",[$attempt,'Pazaryeri fiyat güncellemesini reddetti.',$c,$j['request_id'],$j['listing_key']]);
                 return true;
@@ -61,7 +73,6 @@ final class MarketplacePriceWorker
                 return true;
             }
             if($listing!==null&&(!$matches||$listing['merchantSku']!==$j['sku']||($listing['saleActive']!==true&&!($j['provider']==='koctas'&&($listing['writeEligible']??false)===true))||!is_int($listing['salePriceCents']??null)))throw new \DomainException('İlanın gönderim uygunluğu ve satış fiyatı doğrulanamadı.');
-            $price=(int)$j['price'];
             $published=($listing['salePriceCents']??null)===$price;
             // Amazon can store the submitted offer price before publishing it to customers.
             $configured=$j['provider']!=='amazontr'||($listing['configuredPriceCents']??null)===$price;
@@ -72,7 +83,9 @@ final class MarketplacePriceWorker
             elseif(!$checking){
                 $this->db->run("UPDATE marketplace_price_jobs SET state='checking' WHERE company_id=? AND request_id=? AND listing_key=?",[$c,$j['request_id'],$j['listing_key']]);
                 $checking=true;$state='checking';
-                $receipt=$gateway->submitPrice($config,$listing,(int)$j['price'],$deadline);
+                // Only these gateways distinguish validation and definite rejection from an ambiguous write.
+                $explicitRejections=$gateway instanceof N11StockGateway||$gateway instanceof TrendyolStockGateway||$gateway instanceof PazaramaStockGateway;
+                $receipt=$gateway->submitPrice($config,$listing,$price,$deadline);
                 if($j['provider']==='ciceksepeti')$delay=600;
             }else{
                 if(!$waiting)$state='uncertain';
@@ -92,10 +105,16 @@ final class MarketplacePriceWorker
             }
         }catch(MarketplaceStockFailure $e){
             if($e->retryable)$delay=max($delay,$e->retryAfter);
-            if($e->retryable&&!$e->uncertain&&$j['state']==='queued'&&$attempt<5){$state='queued';}
-            else $state=$checking?($waiting?'checking':'uncertain'):'failed';
             $msg='Pazaryeri yanıtı doğrulanamadı.';
-        }catch(\Throwable $e){$state=$checking?'uncertain':'failed';$msg=$e instanceof \DomainException?$e->getMessage():'Fiyat işlemi tamamlanamadı.';}
+            if($explicitRejections&&!$e->uncertain&&in_array($e->httpStatus,[400,401,403,422],true)){
+                $state='failed';
+                $msg=in_array($e->httpStatus,[401,403],true)?'Pazaryeri fiyat güncelleme yetkisini doğrulamadı.':'Pazaryeri fiyat güncellemesini reddetti.';
+            }elseif($e->retryable&&!$e->uncertain&&$j['state']==='queued'&&$attempt<5){$state='queued';}
+            else $state=$checking?($waiting?'checking':'uncertain'):'failed';
+        }catch(\Throwable $e){
+            $state=!$checking||($explicitRejections&&$e instanceof \DomainException)?'failed':'uncertain';
+            $msg=$e instanceof \DomainException?$e->getMessage():'Fiyat işlemi tamamlanamadı.';
+        }
         if($state==='uncertain')$delay=max($delay,self::READBACK_RETRY);
         $save=function()use($j,$state,$delay,$attempt,$receipt,$msg,$c):void {
             $this->db->run('UPDATE marketplace_price_jobs SET state=?,due=?,attempts=?,receipt=?,message=? WHERE company_id=? AND request_id=? AND listing_key=?',[$state,time()+$delay,$attempt,$receipt,$msg,$c,$j['request_id'],$j['listing_key']]);

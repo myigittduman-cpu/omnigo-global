@@ -5,7 +5,7 @@ namespace Omnigo;
 /** Use the existing listing queue and connection. Never change price or quantity. */
 final class MarketplaceListingSale
 {
-    private const PROVIDERS=['hepsiburada','pttavm','n11','amazontr'];
+    private const PROVIDERS=['hepsiburada','pttavm','n11','pazarama','amazontr'];
     private const HIDDEN_PROVIDER='trendyol';
     private const VERIFY_SECONDS=600;
     private const MAX_CHANGES=100;
@@ -194,7 +194,8 @@ final class MarketplaceListingSale
             $result('uncertain','Pazaryeri son durumu doğrulanamadı.');return;
         }
         $actor=$this->db->one('SELECT role FROM users WHERE id=?',[$row['actor_id']]);
-        if(!$this->enabled($company)||($actor['role']??null)!=='admin'||!(new Security($this->db,[]))->active((int)$row['actor_id'])
+        if(!$this->enabled($company)||($provider==='pazarama'&&!MarketplaceStockJob::pazaramaEnabled($this->db,$this->pilot,$company))
+            ||($actor['role']??null)!=='admin'||!(new Security($this->db,[]))->active((int)$row['actor_id'])
             ||$age>5400||MarketplaceStockJob::connectionVersion($this->db,$company,$provider)!==$sale['connectionVersion']){
             $result($line['state']==='waiting'?'failed':'uncertain','Mağaza, bağlantı veya gönderim yetkisi değişti.');return;
         }
@@ -224,12 +225,17 @@ final class MarketplaceListingSale
             $verified=$gateway instanceof N11StockGateway&&!$requested
                 ?($remote['listingStatus']??null)==='Suspended'
                 :($remote['saleActive']??null)===$requested;
+            if($gateway instanceof PazaramaStockGateway)
+                $verified=$verified&&($remote['productStatus']??null)===($requested?1:10);
             if($gateway instanceof AmazonTurkeyStockGateway){
                 $end=$remote['offerEndDate']??null;
                 $verified=$verified&&($remote['saleTermsVerified']??false)
                     &&($requested?$end===null:($end!==null&&$end<gmdate('Y-m-d')));
             }
             if($verified){
+                if(isset($sale['before'])&&$sale['before']!==self::terms($remote)){
+                    $result('uncertain','Satış durumu değişti ancak stok veya fiyat farklı. Güncel ilanı kontrol edin.');return;
+                }
                 $evidence=json_decode($rowNow['evidence'],true);
                 if(is_array($evidence)&&($evidence['saleActive']??null)!==(int)$requested){
                     $before=$evidence;
@@ -244,6 +250,11 @@ final class MarketplaceListingSale
             if($line['state']==='sending')return;
             if($requested&&(($remote['quantity']??0)<1||($remote['salePriceCents']??0)<1))
                 throw new \DomainException('Satışa açmak için pazaryerinde stok ve fiyat bulunmalı.');
+            if($gateway instanceof PazaramaStockGateway||$gateway instanceof N11StockGateway){
+                if(($remote['saleActive']??null)!==!$requested||($remote['salePriceCents']??0)<1||!is_int($remote['quantity']??null))
+                    throw new \DomainException('Satış durumu, fiyat veya stok doğrulanamadı.');
+                $sale['before']=self::terms($remote);
+            }
             if($gateway instanceof HepsiburadaStockGateway){
                 $catalog=HepsiburadaStockIdentity::catalogSku($rowNow);
                 if(!$catalog||($remote['hepsiburadaSku']??null)!==$catalog)throw new \DomainException('Hepsiburada katalog kodu doğrulanamadı.');
@@ -258,7 +269,15 @@ final class MarketplaceListingSale
             $sale['verifyUntil']=time()+self::VERIFY_SECONDS;
             $this->db->run('UPDATE marketplace_listing_transfers SET payload=?,due=? WHERE company_id=? AND request_id=? AND done=0',
                 [json_encode($plan,JSON_THROW_ON_ERROR),time()+5,$company,$row['request_id']]);
-            $receipt=$gateway->switchSale($config,$remote,$requested,$deadline);
+            try{
+                $receipt=$gateway->switchSale($config,$remote,$requested,$deadline);
+            }catch(MarketplaceStockFailure $error){
+                if(!$error->writeDeferred)throw $error;
+                unset($sale['before'],$sale['verifyUntil']);
+                $result($age<self::VERIFY_SECONDS?'waiting':'failed','Gönderim sırası bekleniyor.');return;
+            }catch(\DomainException $error){
+                $result('failed',$error->getMessage());return;
+            }
             if($receipt!==null)$sale['receipt']=$receipt;
         }catch(MarketplaceStockFailure $error){
             if($error->uncertain||$line['state']==='sending'&&$error->retryable)return;
@@ -272,8 +291,14 @@ final class MarketplaceListingSale
         }
     }
 
+    private static function terms(array $remote):array
+    {
+        return [$remote['quantity']??null,$remote['salePriceCents']??null,$remote['listPriceCents']??null];
+    }
+
     private function connected(int $company,string $provider):bool
     {
+        if($provider==='pazarama'&&!MarketplaceStockJob::pazaramaEnabled($this->db,$this->pilot,$company))return false;
         if(isset(MarketplaceStockJob::DIRECT_WRITES[$provider])){
             $connection=(new DirectMarketplaceStore($this->db))->read($company,$provider);
             return MarketplaceStockJob::directWriteEnabled($provider,$connection['fields']??[]);

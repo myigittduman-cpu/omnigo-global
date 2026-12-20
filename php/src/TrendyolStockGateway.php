@@ -90,6 +90,29 @@ final class TrendyolStockGateway implements MarketplaceStockGateway
         return $this->postPrice($seller,$headers,$barcode,$salePriceCents,max($listPrice,$salePriceCents),$deadline);
     }
 
+    /** Stock and price batches have per-item results and may omit the top-level status. */
+    public function priceReceipt(array $configuration,string $receipt,string $barcode,int $price,int $deadline):string
+    {
+        [$seller,$headers]=$this->connection($configuration);
+        if(!preg_match('/^[a-zA-Z0-9-]{1,64}$/D',$receipt))throw new MarketplaceStockFailure();
+        $result=$this->http->request('GET',self::BASE.'product/sellers/'.$seller.'/products/batch-requests/'.$receipt,$headers,null,$deadline);
+        if(($result['batchRequestId']??null)!==$receipt)throw new MarketplaceStockFailure();
+        if(in_array($result['status']??null,['IN_PROGRESS','CREATED','PENDING'],true))return 'pending';
+        $items=$result['items']??null;
+        if(($result['batchRequestType']??null)!=='ProductInventoryUpdate'||!is_array($items)||!array_is_list($items)||count($items)!==1)
+            throw new MarketplaceStockFailure();
+        $item=$items[0];
+        $request=$item['requestItem']??[];
+        if(($request['barcode']??null)!==StockGatewayReceipt::code($barcode)
+            ||(isset($request['supplierId'])&&(string)$request['supplierId']!==$seller)
+            ||(isset($request['salePrice'])&&MarketplacePrice::cents($request['salePrice'])!==$price))
+            throw new MarketplaceStockFailure();
+        if(!empty($item['failureReasons'])||!empty($result['failedItemCount']))return 'failed';
+        return match($item['status']??null){
+            'SUCCESS'=>'done','FAILED'=>'failed','IN_PROGRESS'=>'pending',default=>throw new MarketplaceStockFailure(),
+        };
+    }
+
     /**
      * Correct only a zeroed sale price. The caller supplies its store's live Hepsiburada read
      * with the independently verified original barcode and the time of that read (Unix seconds).

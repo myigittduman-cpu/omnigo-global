@@ -67,6 +67,21 @@ $priceReceipt=$gateway->submitPrice($config,$listing,15999,$deadline);
 must(end($requests)===['POST','/product/updatePrice-v2',null,['items'=>[['code'=>$barcode,'listPrice'=>175,'salePrice'=>159.99]]]],'Liste fiyatı korunur.');
 rejects(fn()=>$gateway->submitPrice($config,$listing,17600,$deadline));
 must($gateCalls===2,'Geçersiz fiyat gönderilmez.');
+$response=['success'=>true,'data'=>['result'=>[['code'=>$barcode,'productStatus'=>10,'success'=>true]]]];
+$gateway->switchSale($config,$listing,false,$deadline);
+must(end($requests)===['POST','/product/external-status',null,['productItem'=>['code'=>$barcode,'productStatus'=>10]]],'Kapatma yalnız barkod ve durum gönderir.');
+$closed=['productStatus'=>10,'saleActive'=>false]+$listing;
+$response['data']['result'][0]['productStatus']=1;
+$gateway->switchSale($config,$closed,true,$deadline);
+must(end($requests)===['POST','/product/external-status',null,['productItem'=>['code'=>$barcode,'productStatus'=>1]]],'Açma fiyat veya stok göndermez.');
+rejects(fn()=>$gateway->switchSale($config,['productStatus'=>0]+$closed,true,$deadline));
+rejects(fn()=>$gateway->switchSale($config,['sellerId'=>$other]+$closed,true,$deadline));
+must($gateCalls===4,'Başka mağaza veya bekleyen ilan için istek yapılmaz.');
+$response['data']['result'][0]['code']='another-barcode';
+try{$gateway->switchSale($config,$closed,true,$deadline);throw new RuntimeException('Farklı barkod onaylanmamalı.');}
+catch(MarketplaceStockFailure $error){must($error->uncertain,'Yanlış barkod için tekrar gönderim yapılmamalı.');}
+$response['data']['result'][0]=['code'=>$barcode,'productStatus'=>1,'success'=>false];
+rejects(fn()=>$gateway->switchSale($config,$closed,true,$deadline));
 $httpStatus=429;
 try{$gateway->submit($config,$listing,7,$deadline);throw new RuntimeException('Hız sınırı yakalanmadı.');}
 catch(MarketplaceStockFailure $error){must($error->retryable&&!$error->uncertain&&$error->retryAfter===27,'Hız sınırı bekleme süresini korur.');}
