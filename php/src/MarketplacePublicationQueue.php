@@ -55,10 +55,11 @@ final class MarketplacePublicationQueue
         return ($this->n11Gateway??new N11ListingPublication())->catalogMatches($this->configuration($company,'n11'),$barcode,time()+16);
     }
 
-    public function categoryFields(int $company,string $provider,string $code):array
+    public function categoryFields(int $company,string $provider,string $code,?int $deadline=null):array
     {
+        $until=min($deadline??PHP_INT_MAX,time()+15);
         if($provider==='trendyol')
-            return ($this->gateway??new TrendyolListingPublication())->categoryFields($this->configuration($company,$provider),$code,time()+15);
+            return ($this->gateway??new TrendyolListingPublication())->categoryFields($this->configuration($company,$provider),$code,$until);
         $gateway=match($provider){
             'hepsiburada'=>$this->hepsiburadaGateway??new HepsiburadaListingPublication(),
             'n11'=>$this->n11Gateway??new N11ListingPublication(),
@@ -68,7 +69,7 @@ final class MarketplacePublicationQueue
         };
         $config=$this->configuration($company,$provider);
         $fields=[];
-        foreach($gateway->categoryFields($config,$code,time()+15) as $rule){
+        foreach($gateway->categoryFields($config,$code,$until) as $rule){
             $id=$rule['attributeId']??$rule['id']??null;
             $required=$rule['isMandatory']??$rule['required']??$rule['isRequired']??$rule['mandatory']??null;
             if(!is_scalar($id)||!is_bool($required))throw new MarketplaceStockFailure();
@@ -431,7 +432,7 @@ final class MarketplacePublicationQueue
         };
     }
 
-    private function reviewLimit(string $provider):int{return in_array($provider,['hepsiburada','n11'],true)?604800:82800;}
+    private function reviewLimit(string $provider):int{return in_array($provider,['hepsiburada','n11','pttavm','pazarama','trendyol'],true)?604800:82800;}
 
     public function tick(int $deadline):bool
     {
@@ -457,9 +458,26 @@ final class MarketplacePublicationQueue
     public function reviewWaiting(int $company,string $product,string $provider,int $deadline):bool
     {
         if($company<1||!preg_match('/^[a-f0-9]{64}$/D',$product)||
-            !in_array($provider,['ciceksepeti','pttavm','pazarama'],true))
+            !in_array($provider,['ciceksepeti','pttavm','pazarama','n11','trendyol'],true))
             throw new \InvalidArgumentException('İlanın mağaza ve stok kartı bilgilerini kontrol edin.');
         return $this->advanceDue($deadline,[$company,$product,$provider,'waiting']);
+    }
+
+    /** Poll existing receipts only, without drawing a queued write or another store's work. */
+    public function refreshPending(int $company,int $deadline):int
+    {
+        if($company<1||time()+4>=$deadline||!$this->ready())return 0;
+        $rows=$this->db->all("SELECT product_key,provider,state FROM ".self::TABLE."
+            WHERE company_id=? AND due<=? AND (
+                (provider IN ('n11','pttavm','pazarama','trendyol') AND state='waiting')
+                OR (provider='n11' AND state='action_required'))
+            ORDER BY due,created LIMIT 8",[$company,time()]);
+        $count=0;
+        foreach($rows as $row){
+            if(time()+4>=$deadline)break;
+            if($this->advanceDue($deadline,[$company,$row['product_key'],$row['provider'],$row['state']]))$count++;
+        }
+        return $count;
     }
 
     private function advanceDue(int $deadline,array $target=[]):bool
@@ -569,7 +587,7 @@ final class MarketplacePublicationQueue
                 }else $state=match(true){
                     $gateway instanceof HepsiburadaListingPublication=>$gateway->reviewShipping($config,$payload,$deadline),
                     $gateway instanceof IdefixListingPublication&&$row['state']==='stock_waiting'=>$gateway->reviewStock($config,$receipt,$payload,$deadline),
-                    $gateway instanceof TrendyolListingPublication=>$gateway->review($config,$receipt,$barcode,$deadline),
+                    $gateway instanceof TrendyolListingPublication=>$gateway->review($config,$receipt,$barcode,$deadline,$payload),
                     default=>$gateway->review($config,$receipt,$barcode,$deadline,$payload),
                 };
                 if($row['state']==='match_waiting'&&in_array($state,['waiting','action_required'],true))$state='match_waiting';

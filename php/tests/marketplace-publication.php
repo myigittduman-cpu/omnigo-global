@@ -33,11 +33,20 @@ $transport=function(string $method,string $url,array $headers,?string $body)use(
     elseif(str_contains($url,'/attributes/45/values?'))$response=['totalPages'=>2,'content'=>[
         ['attributeValueId'=>119,'attributeValue'=>'Çelik']]];
     elseif(str_ends_with($url,'/batch-requests/example-1'))$response=['batchRequestId'=>'example-1','batchRequestType'=>'ProductV2OnBoarding','items'=>[['requestItem'=>['barcode'=>$expectedTrendyolBarcode],'status'=>'SUCCESS','failureReasons'=>[]]]];
+    elseif(str_contains($url,'/products/approved?')){
+        $payload=$posts[0]['items'][0];
+        parse_str((string)parse_url($url,PHP_URL_QUERY),$filters);
+        verify($filters['stockCode']===$payload['stockCode'],'Onaylı varyant yalnız satıcı stok koduyla okunur.');
+        $variant=['supplierId'=>42,'stockCode'=>$payload['stockCode'],'barcode'=>$phase==='otherBarcode'?'OTHER':$payload['barcode'],
+            'stock'=>['quantity'=>$phase==='wrongQuantity'?4:$payload['quantity']],'onSale'=>true,'locked'=>$phase==='locked',
+            'price'=>['salePrice'=>$phase==='wrongPrice'?111:$payload['salePrice'],'listPrice'=>$payload['listPrice']]];
+        $response=['totalElements'=>1,'totalPages'=>1,'size'=>100,'page'=>0,'content'=>[['title'=>$payload['title'],'variants'=>[$variant]]]];
+    }
     else{
         verify(str_ends_with($url,'/product/'.rawurlencode($expectedTrendyolBarcode)),'Barkod aynı kodlanmış yol parçasıyla sorgulanır.');
         if($phase==='absent')return ['status'=>404,'body'=>'{}'];
         $response=['barcode'=>$expectedTrendyolBarcode,'approved'=>$phase==='approved'];
-        if($phase==='approved')$response['archived']=false;
+        if(in_array($phase,['approved','locked','wrongPrice','wrongQuantity','otherBarcode'],true))$response=['barcode'=>$expectedTrendyolBarcode,'approved'=>true,'archived'=>false];
     }
     return ['status'=>200,'body'=>json_encode($response,JSON_THROW_ON_ERROR)];
 };
@@ -117,6 +126,10 @@ $db->run("UPDATE marketplace_publications SET due=0 WHERE company_id=1");
 $phase='pending';
 verify($queue->tick(time()+20)&&$queue->status(1,$key)['state']==='waiting','Onaysız ürünün eksik arşiv alanı onay takibini durdurmaz.');
 $db->run("UPDATE marketplace_publications SET due=0 WHERE company_id=1");
+foreach(['locked','wrongPrice','wrongQuantity','otherBarcode'] as $phase){
+    verify($queue->tick(time()+20)&&$queue->status(1,$key)['state']==='waiting'&&count($posts)===1,'Trendyol onayı tek başına satış kanıtı değildir.');
+    $db->run("UPDATE marketplace_publications SET due=0 WHERE company_id=1");
+}
 $phase='approved';
 verify($queue->tick(time()+20)&&$queue->status(1,$key)['state']==='approved','İlan onayı aynı barkodla doğrulanır.');
 try{
@@ -168,6 +181,7 @@ $db->run("INSERT INTO records(company_id,kind,payload,updated) VALUES(1,'n11_pub
 
 verify($n11Queue->enqueue(1,$key,1,$n11Input)['state']==='queued','n11 isteği sıraya alınır.');
 verify($n11Queue->status(1,$key)['state']==='approved','Trendyol sonucu n11 sonucu ile karışmaz.');
+verify($n11Queue->refreshPending(1,time()+20)===0&&!$n11Requests,'Onay takibi sıradaki ilan gönderimini başlatmaz.');
 $n11Phase='duplicate';
 verify($n11Queue->tick(time()+20)&&$n11Queue->status(1,$key,'n11')['state']==='rejected'&&!$n11Requests,
     'Aynı barkod başka stok koduyla listeliyse gönderim yapılmaz.');
@@ -189,7 +203,7 @@ foreach(['differentId','closed'] as $n11Phase){
 }
 $n11Phase='pending';
 $db->run("UPDATE marketplace_publications SET due=0 WHERE provider='n11'");
-verify($n11Queue->tick(time()+20)&&$n11Queue->status(1,$key,'n11')['state']==='action_required','Katalog eşleşmesi onay olarak gösterilmez.');
+verify($n11Queue->refreshPending(2,time()+20)===0&&$n11Queue->refreshPending(1,time()+20)===1&&$n11Queue->status(1,$key,'n11')['state']==='waiting','Ürün onayını bekleyen n11 kaydı, satıcı müdahalesi veya satış başarısı sayılmaz.');
 $n11Phase='approved';
 $db->run("UPDATE marketplace_publications SET due=0 WHERE provider='n11'");
 verify($n11Queue->tick(time()+20)&&$n11Queue->status(1,$key,'n11')['state']==='approved','n11 ürün onayı aynı mağaza, SKU ve barkodla doğrulanır.');

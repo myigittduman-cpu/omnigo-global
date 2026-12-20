@@ -25,7 +25,8 @@ final class InventoryCatalogPage
                 'pttavm'=>['id'=>(string)($r['urunId']??''),'title'=>$r['urunAdi']??'','sku'=>$r['urunKodu']??'','quantity'=>$r['miktar']??null,
                     ...self::pttIdentifiers($r)],
             };
-            $item['saleActive']=$provider==='pazarama'&&$pazaramaApproved?true:InventorySaleStatus::fromSource($provider,$r);
+            $item['saleActive']=$provider==='pazarama'&&$pazaramaApproved
+                ?InventorySaleStatus::pazaramaApproved($r):InventorySaleStatus::fromSource($provider,$r);
             $item['offerPriceCents']=InventoryCatalogOfferPrice::extract($provider,$r);
             if($provider==='koctas')$item['stockWriteEligible']=KoctasStockEligibility::canWrite($r);
             $item['imageCandidates']=InventoryImageCandidates::extract($r);

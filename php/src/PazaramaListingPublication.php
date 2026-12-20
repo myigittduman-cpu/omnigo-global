@@ -80,8 +80,7 @@ final class PazaramaListingPublication
         if(count($rows)!==1||!self::sameSku($rows[0],$product['stockCode']))throw new MarketplaceStockFailure();
         $offer=$rows[0];
         $price=MarketplacePrice::cents($product['SalePrice']);
-        return ($offer['state']??null)===0&&($offer['productStatus']??null)===1&&
-            ($offer['status']??null)===null&&($offer['sellerProductDetailReason']??null)===null&&
+        return InventorySaleStatus::pazaramaApproved($offer)===true&&
             ($offer['stockCount']??null)===$product['StockCount']&&$price!==null&&
             MarketplacePrice::cents($offer['salePrice']??null)===$price&&
             ($offer['currencyType']??'TRY')===$product['currencyType']?'approved':'waiting';
@@ -124,27 +123,50 @@ final class PazaramaListingPublication
     {
         $result=$this->http->request('GET',self::BASE.'category/getCategoryWithAttributes?'.http_build_query(['Id'=>$id]),$headers,null,$deadline);
         $category=$result['data']??[];
-        if(($result['success']??null)!==true||self::uuid($category['id']??null)!==$id||!is_array($category['attributes']??null))
+        if(($result['success']??null)!==true||self::uuid($category['id']??null)!==$id||
+            !is_array($category['attributes']??null)||!array_is_list($category['attributes']))
             throw new \DomainException('Pazarama kategori özellikleri doğrulanamadı.');
-        return $category['attributes'];
+        // The form and the worker must interpret the same provider identifiers and required flags.
+        $rules=[];
+        foreach($category['attributes'] as $rule){
+            if(!is_array($rule))throw new MarketplaceStockFailure();
+            $code=self::uuid($rule['attributeId']??$rule['id']??null);
+            $required=$rule['isMandatory']??$rule['required']??$rule['isRequired']??$rule['mandatory']??null;
+            if(!$code||isset($rules[$code])||!is_bool($required))throw new MarketplaceStockFailure();
+            foreach(['attributeId','id'] as $key)
+                if(isset($rule[$key])&&self::uuid($rule[$key])!==$code)throw new MarketplaceStockFailure();
+            foreach(['isMandatory','required','isRequired','mandatory'] as $key)
+                if(isset($rule[$key])&&$rule[$key]!==$required)throw new MarketplaceStockFailure();
+            $options=$rule['attributeValues']??[];
+            if(!is_array($options)||!array_is_list($options))throw new MarketplaceStockFailure();
+            $label=$rule['attributeName']??$rule['attributeTitle']??$rule['name']??$rule['displayName']??null;
+            $rules[$code]=[...$rule,'id'=>$code,'isRequired'=>$required,'attributeValues'=>$options,
+                'name'=>is_string($label)&&trim($label)!==''?trim($label):$code];
+        }
+        return array_values($rules);
     }
 
     private function attributes(array $headers,string $id,array $values,int $deadline):array
     {
-        $attributes=[];$known=[];
+        $attributes=[];$known=[];$missing=[];$invalid=[];
         foreach($this->categoryRules($headers,$id,$deadline) as $rule){
-            $code=self::uuid($rule['id']??null);$required=$rule['isRequired']??null;
-            if(!$code||!is_bool($required))throw new MarketplaceStockFailure();
+            $code=$rule['id'];
             $known[$code]=true;$value=$values[$code]??null;
             if($value===null){
-                if($required)throw new \DomainException('Zorunlu Pazarama kategori özelliği eksik: '.$code);
+                if($rule['isRequired'])$missing[]=$rule['name'];
                 continue;
             }
-            if(!in_array($value,array_map(self::uuid(...),array_column($rule['attributeValues']??[],'id')),true))
-                throw new \DomainException('Pazarama kategori özelliğinin değeri doğrulanamadı: '.$code);
+            if(!in_array($value,array_map(self::uuid(...),array_column($rule['attributeValues'],'id')),true)){
+                $invalid[]=$rule['name'];
+                continue;
+            }
             $attributes[]=['attributeId'=>$code,'attributeValueId'=>$value];
         }
-        if(array_diff_key($values,$known))throw new \DomainException('Girilen Pazarama özellik kodlarından biri bu kategoriye ait değil.');
+        $issues=[];
+        if($missing)$issues[]='Pazarama için zorunlu özellikleri doldurun: '.implode(', ',$missing).'.';
+        if($invalid)$issues[]='Güncel Pazarama seçeneklerinden tekrar seçin: '.implode(', ',$invalid).'.';
+        if(array_diff_key($values,$known))$issues[]='Girilen Pazarama özellik kodlarından biri bu kategoriye ait değil.';
+        if($issues)throw new \DomainException(implode(' ',$issues));
         return $attributes;
     }
 

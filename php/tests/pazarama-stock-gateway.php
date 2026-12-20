@@ -25,7 +25,7 @@ $deadline=time()+90;
 $token='header.'.rtrim(strtr(base64_encode(json_encode(['client_seller_id'=>$seller])),'+/','-_'),'=').'.signature';
 $auth=new PazaramaAuthClient(static fn()=>['status'=>200,'body'=>json_encode(['access_token'=>$token,'token_type'=>'Bearer','expires_in'=>600])]);
 $requests=[];$gateCalls=0;$httpStatus=200;
-$item=['code'=>$barcode,'stockCode'=>$sku,'stockCount'=>4,'listPrice'=>175.00,'salePrice'=>149.95];
+$item=['code'=>$barcode,'stockCode'=>$sku,'stockCount'=>4,'listPrice'=>175.00,'salePrice'=>149.95,'state'=>0,'productStatus'=>1];
 $response=['success'=>true,'data'=>['sellerProducts'=>[$item],'nextCursor'=>null]];
 $gateway=new PazaramaStockGateway(
     static function($method,$url,$headers,$body)use(&$requests,&$response,&$httpStatus){
@@ -38,6 +38,14 @@ $gateway=new PazaramaStockGateway(
 $listing=$gateway->read($config,$sku,$deadline,$barcode);
 must($listing['quantity']===4&&$listing['salePriceCents']===14995&&$listing['listPriceCents']===17500,'Güncel stok ve iki fiyat okunur.');
 must(end($requests)===['GET','/product/products/approved','code='.$barcode,null],'Stok kodu yerine barkodla sorgulanır.');
+must($listing['saleActive']===true,'Pazarama satış durumu satırdan okundu.');
+foreach([['state'=>1],['productStatus'=>0],['isOnSale'=>false],['isActive'=>false],['status'=>'Onay Bekliyor-İlk Onay'],['sellerProductDetailReason'=>['red']],['productStatus'=>null]] as $change){
+    $row=$change+$item;
+    $response['data']['sellerProducts']=[$row];
+    $sale=$gateway->read($config,$sku,$deadline,$barcode)['saleActive'];
+    must($sale!==true&&InventoryCatalogPage::normalize('pazarama',['success'=>true,'data'=>[$row]],0,1,true)['items'][0]['saleActive']===$sale,'Kapalı veya eksik bilgiler açık kabul edilmedi.');
+}
+$response['data']['sellerProducts']=[$item];
 $before=count($requests);
 rejects(fn()=>$gateway->read([...$config,'sellerId'=>$other],$sku,$deadline,$barcode));
 must(count($requests)===$before,'Kimliği farklı satıcı için katalog isteği gönderilmez.');

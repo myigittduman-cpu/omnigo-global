@@ -29,7 +29,7 @@ function requiredListingFields(details){
  for(const label of details.querySelectorAll('[data-listing-incomplete]'))label.removeAttribute('data-listing-incomplete');
  for(const label of details.querySelectorAll('label:has(.listing-required-mark:not([hidden]))')){
   const field=[...label.querySelectorAll('input,textarea,select')].find(input=>!input.closest('[hidden]')&&input.value!=='__custom');
-  if(!field||(selectingCatalog&&field.closest('[data-listing-features]'))||(selectingCatalog&&field===images)||
+  if(!field||(selectingCatalog&&field.closest('[data-listing-features]'))||(selectingCatalog&&(field===images||field.name==='title'))||
    (field.name==='shippingTemplate'&&details.querySelector('[name="seller.shippingChoice"]')?.value==='İkinci şablon'))continue;
   const value=field.matches('[data-direct-category], [data-category-shortcut]')
    ?category.value:field.value;
@@ -99,6 +99,14 @@ function bindChannelBarcode(details,provider,barcode,signal){
  if(!hasCardGtin)markRequiredLabel(hint,true);
  const update=()=>{
   const selected=hasN11Catalog(details);
+  const title=details.querySelector('[name=title]');
+  if(title)markRequiredLabel(title.closest('label'),!selected);
+  const images=details.querySelector('textarea[name=images]');
+  if(images){
+   if(!images.hasAttribute('data-default-required'))images.dataset.defaultRequired=String(images.required);
+   images.required=!selected&&images.dataset.defaultRequired==='true';
+   markRequiredLabel(images.closest('label'),!selected);
+  }
   field.closest('label').hidden=selected;
   hint.hidden=!selected;
   field.setCustomValidity(selected||validN11Barcode(n11BarcodeValue(field.value))?'':'En fazla 40 karakterlik satıcı barkodu veya geçerli bir GTIN girin.');
@@ -166,7 +174,7 @@ function draftForm(channel,saved,locked,item,storeRules,schema,hepsiburada,detai
   idefix:'<label>Kargoya hazırlık süresi (gün) *<input name="preparingDay" type="number" min="0" max="30" step="1" required></label>',
   hepsiburada:'<label>Garanti süresi (ay) *<input name="warranty" type="number" min="0" max="240" step="1" required></label><label>Paket ağırlığı (kg) *<input name="weight" type="number" min="0.01" max="300" step="0.01" required></label>',
   koctas:'<label>Koçtaş ürün durum kodu *<input name="condition" maxlength="30" pattern="[A-Za-z0-9_-]+" required></label><label>Kargoya hazırlık süresi (gün) *<input name="preparingDay" type="number" min="0" max="30" step="1" required></label>',
-  pttavm:'<label>Paket desisi *<input name="desi" type="number" min="0" max="300" step="0.01" required></label>',
+  pttavm:'<label>Paket desisi *<input name="desi" type="number" min="0.01" max="300" step="0.01" placeholder="Paket desisini girin" required></label>',
   pazarama:'<label>Paket desisi *<input name="desi" type="number" min="1" max="300" step="1" required></label>'
  };
  const publication=Object.hasOwn(publicationInputs,channel.id)&&!locked;
@@ -175,7 +183,7 @@ function draftForm(channel,saved,locked,item,storeRules,schema,hepsiburada,detai
  const ptt=channel.id==='pttavm'?pttavmDraftDefaults(item,draft):null;
  if(ptt){
   labels.brandId='PTT AVM marka adı';
-  submission.desi??=ptt.desi;
+  submission.desi=Number(ptt.desi)>0?ptt.desi:'';
   if(!submission.images?.length&&ptt.images)submission.images=ptt.images;
  }
  const inputValue=name=>{

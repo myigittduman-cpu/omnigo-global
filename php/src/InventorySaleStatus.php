@@ -19,6 +19,17 @@ final class InventorySaleStatus
         };
     }
 
+    /** Only the seller's approved endpoint is eligible to supply positive sale evidence. */
+    public static function pazaramaApproved(array $row): ?bool
+    {
+        foreach (['isActive', 'isOnSale'] as $flag) {
+            if (array_key_exists($flag, $row) && self::flag($row[$flag]) !== true) return self::flag($row[$flag]);
+        }
+        if (isset($row['status']) || !empty($row['sellerProductDetailReason'])) return false;
+        if (!is_int($row['state'] ?? null) || !is_int($row['productStatus'] ?? null)) return null;
+        return $row['state'] === 0 && $row['productStatus'] === 1;
+    }
+
     private static function flag(mixed $value): ?bool
     {
         return match ($value) { true, 1, '1', 'true' => true, false, 0, '0', 'false' => false, default => null };

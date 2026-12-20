@@ -37,7 +37,7 @@ final class MarketplacePublicationBatch
             $row=['provider'=>$provider,'title'=>$draft['title']??'','categoryId'=>$draft['categoryId']??'',
                 'quantity'=>$draft['quantity']??null,'priceCents'=>$draft['priceCents']??null];
             if($draft!==null){
-                $catalogImages=$provider==='koctas'||($provider==='n11'&&trim((string)($draft['sellerFields']['catalogId']??''))!=='');
+                $catalogImages=MarketplacePublicationRequirements::usesCatalog($provider,$draft);
                 $row['imageCount']=$catalogImages?0:(in_array($provider,DirectListingPublication::PROVIDERS,true)
                     ?count(DirectListingPublication::draftImages($draft['publicationDraft']??[]))
                     :count($draft['submissionFields']['images']??[]));
@@ -85,7 +85,13 @@ final class MarketplacePublicationBatch
             WHERE l.company_id=? AND l.product_key=? AND l.provider=? AND l.remote_id NOT LIKE 'order-sku:%' AND $sellerRows LIMIT 1",[$company,$card['product_key'],$label]))
             return ['state'=>'existing','message'=>'İlan zaten bu stok kartına bağlı. Fiyat ve stok için kartın Fiyat / Stok ekranını kullanın.'];
         if($draft===null)return ['state'=>'blocked','message'=>'Pazaryerinin ilan taslağını kaydedin.','missingFields'=>['İlan taslağı']];
-        $missing=MarketplacePublicationRequirements::missing($provider,$card,$draft);
+        $rules=[];
+        if(!$submit&&in_array($provider,['n11','trendyol','pazarama'],true)&&!MarketplacePublicationRequirements::usesCatalog($provider,$draft)&&
+            trim((string)($draft['categoryId']??''))!==''){
+            if(time()+3>=$deadline)throw new \DomainException('Kategori kontrolü için bu pazaryerini ayrı yeniden deneyin.');
+            $rules=$this->queue->categoryFields($company,$provider,$draft['categoryId'],$deadline);
+        }
+        $missing=MarketplacePublicationRequirements::missing($provider,$card,$draft,$rules);
         if($missing&&$provider!=='ciceksepeti')return self::incomplete($missing);
         $args=[...($draft['submissionFields']??[]),'provider'=>$provider,'confirmed'=>true,'version'=>$version];
         if(in_array($provider,DirectListingPublication::PROVIDERS,true)){
@@ -118,8 +124,8 @@ final class MarketplacePublicationBatch
         if($submit)return $this->queue->enqueue($company,$card['product_key'],$actor,$args);
         $fields=MarketplacePublicationImages::fields($this->db,$company,$card,$provider,$args);
         MarketplacePublicationQueue::listingPayload($provider,$card,$draft,$fields);
-        return ['state'=>'ready','imageCount'=>$provider==='koctas'||($provider==='n11'&&
-            trim((string)($draft['sellerFields']['catalogId']??''))!=='')?0:count($args['images']??[])];
+        return ['state'=>'ready','imageCount'=>MarketplacePublicationRequirements::usesCatalog($provider,$draft)
+            ?0:count($args['images']??[])];
     }
 
     private static function incomplete(array $missing):array

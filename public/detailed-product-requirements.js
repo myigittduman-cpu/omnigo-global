@@ -53,7 +53,7 @@ export function productRequirements(values,channels,imageCount,description){
   if(id==='trendyol'&&length(sku)>40)issue('sku','Ürün kodu (en çok 40 karakter)');
   if(id==='pazarama'&&length(sku)>100)issue('sku','Ürün kodu (en çok 100 karakter)');
   if(id==='pazarama'&&(!decimal(read('desi'),1)||!Number.isInteger(Number(read('desi').replace(',','.')))))issue('desi','Paket desisi (1–300, tam sayı)');
-  if(id==='pttavm'&&!decimal(read('desi'),0))issue('desi','Paket desisi (0–300)');
+  if(id==='pttavm'&&!decimal(read('desi'),0.01))issue('desi','Paket desisi (0,01–300)');
   if(id==='pttavm'&&read('amount')&&(amount<1||amount>9999))issue('amount','Stok (1–9.999 adet)');
   if(id==='n11'&&amount>999999)issue('amount','Stok (en çok 999.999 adet)');
   if(id==='n11'&&title&&(title<15||title>255))issue('title','İlan başlığı (15–255 karakter)');

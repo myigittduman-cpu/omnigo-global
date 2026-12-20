@@ -29,7 +29,14 @@ try{
         }
         if(!$transfer&&!$stock&&!$price&&!$shared){
             $wait=$worker->pazaramaWait($deadline);
-            if($wait===null)break;
+            if($wait===null){
+                try{
+                    $fiesta=(new Omnigo\UpcomingPayoutStore($db))->fiesta();
+                    if($fiesta && time()+5<$deadline)
+                        (new Omnigo\MarketplacePublicationQueue($db))->refreshPending($fiesta,min($deadline,time()+15));
+                }catch(Throwable $error){error_log('Omnigo ilan onay takibi '.get_class($error));}
+                break;
+            }
             sleep($wait);
         }
     }

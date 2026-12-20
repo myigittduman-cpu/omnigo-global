@@ -12,28 +12,36 @@ final class TrendyolStockGateway implements MarketplaceStockGateway
     {
         [$seller,$headers]=$this->connection($configuration);
         $sku=StockGatewayReceipt::code($sku);
+        [$listing]=$this->approvedVariant($seller,$headers,$sku,$deadline);
+        return $listing;
+    }
+
+    /** @return array{array,array} Normalized listing and the matching raw variant from one approved page. */
+    private function approvedVariant(string $seller,array $headers,string $sku,int $deadline):array
+    {
         $query=http_build_query(['supplierId'=>$seller,'stockCode'=>$sku,'size'=>100,'page'=>0]);
         $data=$this->http->request('GET',self::BASE.'product/sellers/'.$seller.'/products/approved?'.$query,$headers,null,$deadline);
         if(!is_array($data['content']??null)||!array_is_list($data['content'])||($data['totalPages']??null)!==1)throw new \DomainException('Trendyol ilanı tek katalog sayfasında doğrulanamadı.');
-        $prices=[];
+        $match=null;
         foreach($data['content'] as $content){
             foreach($content['variants']??[] as $variant){
                 if(StockGatewayReceipt::seller($variant['supplierId']??null)!==$seller)throw new \DomainException('Trendyol ilanı seçilen mağazayla eşleşmiyor.');
                 // The display catalogue trims identifiers; a write must use the exact source bytes.
                 StockGatewayReceipt::code($variant['stockCode']??null);
                 StockGatewayReceipt::code($variant['barcode']??null);
-                if(($variant['stockCode']??null)===$sku)$prices[$variant['barcode']]=$variant['price']??[];
+                if($variant['stockCode']===$sku)$match=$variant;
             }
         }
         try{$page=TrendyolCatalogPage::normalize($data,0,0);}
         catch(SyncFailure){throw new MarketplaceStockFailure();}
         $matches=array_values(array_filter($page['items'],static fn(array $item):bool=>$item['sku']===$sku));
-        if(count($matches)!==1)throw new \DomainException('Trendyol stok kodu tek bir onaylı varyantla eşleşmiyor.');
+        if(count($matches)!==1||$match===null)throw new \DomainException('Trendyol stok kodu tek bir onaylı varyantla eşleşmiyor.');
         $row=$matches[0];$barcode=StockGatewayReceipt::code($row['barcode']);
-        return ['merchantSku'=>$sku,'barcode'=>$barcode,'quantity'=>StockGatewayReceipt::quantity($row['quantity']),
+        $listing=['merchantSku'=>$sku,'barcode'=>$barcode,'quantity'=>StockGatewayReceipt::quantity($row['quantity']),
             'remoteIds'=>[$barcode],'saleActive'=>$row['saleActive'],'sellerId'=>$seller,
-            'listPriceCents'=>self::priceCents($prices[$barcode]['listPrice']??null),
-            'salePriceCents'=>self::priceCents($prices[$barcode]['salePrice']??null)];
+            'listPriceCents'=>self::priceCents($match['price']['listPrice']??null),
+            'salePriceCents'=>self::priceCents($match['price']['salePrice']??null)];
+        return [$listing,$match];
     }
 
     private static function priceCents(mixed $amount):?int
@@ -79,7 +87,53 @@ final class TrendyolStockGateway implements MarketplaceStockGateway
         $listPrice=$listing['listPriceCents']??null;
         if(!is_int($listPrice)||$listPrice<0||$salePriceCents<1||$salePriceCents>999999999999)
             throw new \DomainException('Satış fiyatını veya pazaryerindeki liste fiyatını kontrol edin.');
-        $item=['barcode'=>$barcode,'salePrice'=>$salePriceCents/100,'listPrice'=>max($listPrice,$salePriceCents)/100];
+        return $this->postPrice($seller,$headers,$barcode,$salePriceCents,max($listPrice,$salePriceCents),$deadline);
+    }
+
+    /**
+     * Correct only a zeroed sale price. The caller supplies its store's live Hepsiburada read
+     * with the independently verified original barcode and the time of that read (Unix seconds).
+     * A receipt acknowledges submission only. Unlocking and stock changes are separate operations.
+     */
+    public function submitLockedSalePrice(array $configuration,array $listing,array $reference,int $salePriceCents,int $deadline):string
+    {
+        [$seller,$headers]=$this->connection($configuration);
+        $sku=StockGatewayReceipt::code($listing['merchantSku']??null);
+        $barcode=StockGatewayReceipt::code($listing['barcode']??null);
+        $quantity=StockGatewayReceipt::quantity($listing['quantity']??null);
+        $listPrice=$listing['listPriceCents']??null;
+        if(($listing['sellerId']??null)!==$seller||($listing['remoteIds']??null)!==[$barcode]||
+            !InventoryCatalog::validGtin($barcode)||($listing['saleActive']??null)!==false||
+            ($listing['salePriceCents']??null)!==0||$quantity===0||!is_int($listPrice)||
+            $listPrice>999999999999||$salePriceCents<1||$salePriceCents>$listPrice)
+            throw new \DomainException('Trendyol ilanı, stok veya düzeltilecek satış fiyatı doğrulanamadı.');
+
+        $hbSku=StockGatewayReceipt::code($reference['hepsiburadaSku']??null);
+        $hbId=StockGatewayReceipt::code($reference['listingId']??null);
+        $checkedAt=$reference['checkedAt']??null;
+        if(($reference['remoteIds']??null)!==[$hbSku,$hbId]||($reference['merchantSku']??null)!==$sku||
+            ($reference['barcode']??null)!==$barcode||($reference['saleActive']??null)!==true||
+            ($reference['quantity']??null)!==$quantity||($reference['salePriceCents']??null)!==$salePriceCents||
+            !is_int($checkedAt)||$checkedAt>time()||$checkedAt<time()-60)
+            throw new \DomainException('Hepsiburada ilanı, barkodu, güncel fiyatı veya adedi eşleşmiyor.');
+
+        [$current,$variant]=$this->approvedVariant($seller,$headers,$sku,$deadline);
+        foreach($current as $key=>$value){
+            if(($listing[$key]??null)!==$value)throw new \DomainException('Trendyol ilan bilgileri değişti.');
+        }
+        if(($variant['locked']??null)!==true||($variant['lockReason']??null)!=='HIGH_SALE_PRICING'||
+            ($variant['onSale']??null)!==false||($variant['archived']??null)!==false||
+            ($variant['blacklisted']??null)!==false||($variant['hasViolation']??null)!==false||
+            (array_key_exists('approved',$variant)&&$variant['approved']!==true)||!empty($variant['rejected'])||
+            !empty($variant['rejectionReasons'])||!empty($variant['rejectedReasons'])||
+            !empty($variant['rejectionReason'])||!empty($variant['rejectedReason'])||$checkedAt<time()-60)
+            throw new \DomainException('Tek satış engelinin yüksek fiyat kilidi olduğu doğrulanamadı.');
+        return $this->postPrice($seller,$headers,$barcode,$salePriceCents,$listPrice,$deadline);
+    }
+
+    private function postPrice(string $seller,array $headers,string $barcode,int $salePriceCents,int $listPrice,int $deadline):string
+    {
+        $item=['barcode'=>$barcode,'salePrice'=>$salePriceCents/100,'listPrice'=>$listPrice/100];
         $result=$this->http->request('POST',self::BASE.'inventory/sellers/'.$seller.'/products/price-and-inventory',
             $headers,['items'=>[$item]],$deadline,true);
         $receipt=$result['batchRequestId']??null;

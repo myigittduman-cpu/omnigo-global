@@ -17,7 +17,15 @@ $draft=['title'=>'Örnek ürün başlığı','categoryId'=>'12','description'=>s
 $ptt=$draft;
 unset($ptt['brandId'],$ptt['vatRate']);
 checkFields(Requirements::missing('pttavm',['barcode'=>''],$ptt),
-    ['Marka','KDV oranı','Desi (0–300)','Satıcı barkodu veya GTIN'],['Ürün görselleri']);
+    ['Marka','KDV oranı','Desi (0,01–300)','Satıcı barkodu veya GTIN'],['Ürün görselleri']);
+foreach([0,-1,0.001,301] as $invalidDesi){
+    $draft['submissionFields']['desi']=$invalidDesi;
+    checkFields(Requirements::missing('pttavm',$card,$draft),['Desi (0,01–300)']);
+    try{
+        Omnigo\PttavmListingPublication::payload($card,$draft,$invalidDesi,$draft['submissionFields']['images']);
+        throw new RuntimeException('PTT geçersiz desi ile gönderilebildi.');
+    }catch(InvalidArgumentException){}
+}
 $draft['submissionFields']['desi']=0.96;
 if(Requirements::missing('pttavm',$card,$draft)!==[])throw new RuntimeException('PTT küsuratlı desi.');
 checkFields(Requirements::missing('pazarama',$card,$draft),['Desi (1–300 tam sayı)'],['KDV oranı']);
@@ -61,4 +69,21 @@ foreach(['mediamarkt','teknosa'] as $channel){
 checkFields(Requirements::missing('hepsiburada',$card,$draft),['Garanti süresi (ay)','Paket ağırlığı (kg)']);
 checkFields(Requirements::missing('amazontr',[],$draft),['Kart barkodu (GTIN)','Ürün görselleri'],['KDV oranı']);
 checkFields(Requirements::missing('idefix',[],$draft),['Kart barkodu (GTIN)','Kargoya hazırlık süresi']);
+$rules=[['id'=>'123','label'=>'Kaplama','required'=>true,'options'=>[['id'=>'99']],'custom'=>false],
+    ['id'=>'321','label'=>'Seçenek','required'=>false,'options'=>[],'custom'=>true]];
+$catalog['sellerFields']+=['shippingChoice'=>'İkinci şablon','secondShippingTemplate'=>'Şablon 2'];
+unset($catalog['shippingTemplate']);
+checkFields(Requirements::missing('n11',$card,$catalog,$rules),[],['İlan başlığı','Ürün görselleri','Kaplama','Teslimat şablonu','İkinci teslimat şablonu']);
+$catalog['sellerFields']['catalogId']='0';
+unset($catalog['sellerFields']['secondShippingTemplate']);
+checkFields(Requirements::missing('n11',$card,$catalog,$rules),['İlan başlığı','Ürün görselleri','Kaplama','İkinci teslimat şablonu'],['Seçenek']);
+foreach(['n11','pazarama','trendyol'] as $provider){
+    checkFields(Requirements::missing($provider,$card,$draft,$rules),['Kaplama'],['Seçenek']);
+    $complete=array_replace($draft,['attributes'=>[['name'=>'123','value'=>'99']]]);
+    checkFields(Requirements::missing($provider,$card,$complete,$rules),[],['Kaplama','Seçenek']);
+    $complete['attributes'][0]['value']='100';
+    checkFields(Requirements::missing($provider,$card,$complete,$rules),['Kaplama (geçerli bir seçenek seçin)']);
+}
+checkFields(Requirements::missing('pttavm',$card,array_replace($draft,['categoryId'=>'00','quantity'=>10000,'title'=>str_repeat('A',201)])),
+    ['Alt kategori kodu (1–9 rakam)','Stok adedi (1–9.999)','İlan başlığı (en çok 200 karakter)']);
 echo "Marketplace requirement checks passed\n";

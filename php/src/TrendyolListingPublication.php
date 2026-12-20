@@ -7,10 +7,12 @@ final class TrendyolListingPublication
 {
     private const BASE='https://apigw.trendyol.com/integration/';
     private StockGatewayHttp $http;
+    private TrendyolStockGateway $offers;
 
     public function __construct(?\Closure $transport=null)
     {
         $this->http=new StockGatewayHttp($transport);
+        $this->offers=new TrendyolStockGateway($transport);
     }
 
     public function lookup(array $configuration,string $barcode,int $deadline):?array
@@ -31,6 +33,10 @@ final class TrendyolListingPublication
     public function submit(array $configuration,array $item,int $deadline):string
     {
         [$seller,$headers]=self::connection($configuration);
+        $images=$item['images']??null;
+        if(!is_array($images)||!array_is_list($images)||!$images||
+            TrendyolListingPayload::images(array_column($images,'url'))!==$images)
+            throw new \DomainException('Trendyol ürün görselleri eksik, geçersiz veya tekrarlı.');
         if($this->lookup($configuration,$item['barcode'],$deadline)!==null)
             throw new \DomainException('Bu barkod seçili Trendyol mağazasında zaten kayıtlı.');
         $this->validateCategory($item,$headers,$deadline);
@@ -40,7 +46,7 @@ final class TrendyolListingPublication
         return $receipt;
     }
 
-    public function review(array $configuration,string $receipt,string $barcode,int $deadline):string
+    public function review(array $configuration,string $receipt,string $barcode,int $deadline,array $item):string
     {
         [$seller,$headers]=self::connection($configuration);
         if(!preg_match('/^[a-zA-Z0-9-]{1,100}$/D',$receipt))throw new \InvalidArgumentException('İlan işlem numarası geçersiz.');
@@ -48,8 +54,7 @@ final class TrendyolListingPublication
             $data=$this->http->request('GET',self::BASE.'product/sellers/'.$seller.'/products/batch-requests/'.$receipt,$headers,null,$deadline);
         }catch(MarketplaceStockFailure $failure){
             if($failure->httpStatus!==404)throw $failure;
-            $listing=$this->lookup($configuration,$barcode,$deadline);
-            return !empty($listing['approved'])&&empty($listing['archived'])?'approved':'waiting';
+            return $this->verifyOffer($configuration,$barcode,$deadline,$item);
         }
         if(($data['batchRequestId']??null)!==$receipt||($data['batchRequestType']??null)!=='ProductV2OnBoarding'||!is_array($data['items']??null))
             throw new \DomainException('Trendyol ilan işlem sonucu doğrulanamadı.');
@@ -60,8 +65,22 @@ final class TrendyolListingPublication
         if(!empty($row['failureReasons'])||($row['status']??null)==='FAILED')return 'rejected';
         if(($row['status']??null)==='IN_PROGRESS')return 'waiting';
         if(($row['status']??null)!=='SUCCESS')throw new \DomainException('Trendyol ilan işlem durumu doğrulanamadı.');
+        return $this->verifyOffer($configuration,$barcode,$deadline,$item);
+    }
+
+    private function verifyOffer(array $configuration,string $barcode,int $deadline,array $item):string
+    {
+        if(($item['barcode']??null)!==$barcode)throw new MarketplaceStockFailure();
         $listing=$this->lookup($configuration,$barcode,$deadline);
-        return !empty($listing['approved'])&&empty($listing['archived'])?'approved':'waiting';
+        if(empty($listing['approved'])||$listing['archived']!==false)return 'waiting';
+        // Product onboarding can finish before the seller variant is priced or unlocked.
+        try{$actual=$this->offers->read($configuration,$item['stockCode'],$deadline);}
+        catch(\DomainException){return 'waiting';}
+        $price=MarketplacePrice::cents($item['salePrice']??null);
+        if($actual['barcode']!==$barcode||$actual['merchantSku']!==$item['stockCode']||
+            $actual['quantity']!==$item['quantity']||$price===null||$price!==$actual['salePriceCents']||
+            ($item['quantity']>0&&$actual['saleActive']!==true))return 'waiting';
+        return 'approved';
     }
 
     private function validateCategory(array $item,array $headers,int $deadline):void
@@ -71,18 +90,34 @@ final class TrendyolListingPublication
         if(!in_array($category,array_column($choices,'id'),true))
             throw new \DomainException('Trendyol kategori ağacından geçerli bir en alt kategori seçin.');
         $rules=$this->rules($headers,$category,$deadline);
-        $provided=array_column($item['attributes'],null,'attributeId');$known=[];
+        $attributes=$item['attributes']??[];
+        if(!is_array($attributes)||!array_is_list($attributes))throw new \DomainException('Trendyol kategori özelliklerini kontrol edin.');
+        $provided=[];$known=[];$missing=[];
+        foreach($attributes as $entry){
+            $id=$entry['attributeId']??null;
+            if(!is_int($id)||$id<=0||isset($provided[$id]))throw new \DomainException('Trendyol kategori özellik kodu eksik veya tekrarlı.');
+            $custom=array_key_exists('attributeValue',$entry);
+            $ids=$entry['attributeValueIds']??null;
+            if($custom===array_key_exists('attributeValueIds',$entry)||
+                ($custom&&(!is_string($entry['attributeValue'])||trim($entry['attributeValue'])===''))||
+                (!$custom&&(!is_array($ids)||!array_is_list($ids)||!$ids||
+                    array_filter($ids,static fn($value)=>!is_int($value)||$value<1)||count(array_unique($ids))!==count($ids))))
+                throw new \DomainException('Trendyol kategori özelliğinin değerini kontrol edin: '.$id);
+            $provided[$id]=$entry;
+        }
         foreach($rules as $rule){
             $id=$rule['attribute']['id']??null;
-            if(!is_int($id))throw new \DomainException('Trendyol kategori özellik kodu doğrulanamadı.');
+            if(!is_int($id)||$id<1||isset($known[$id])||!is_bool($rule['required']??null))
+                throw new \DomainException('Trendyol kategori özellik kodu doğrulanamadı.');
             $known[$id]=true;
             $entry=$provided[$id]??null;
-            if(!$entry&&!empty($rule['required']))throw new \DomainException('Zorunlu Trendyol kategori özelliği eksik: '.$id);
-            if($entry&&isset($entry['attributeValue'])&&empty($rule['allowCustom']))
+            if(!$entry&&$rule['required'])$missing[]=$rule['attribute']['name']??$id;
+            if($entry&&isset($entry['attributeValue'])&&($rule['allowCustom']??false)!==true)
                 throw new \DomainException('Trendyol bu kategori özelliği için değer kodu bekliyor: '.$id);
-            if($entry&&count($entry['attributeValueIds']??[])>1&&empty($rule['allowMultipleAttributeValues']))
+            if($entry&&count($entry['attributeValueIds']??[])>1&&($rule['allowMultipleAttributeValues']??false)!==true)
                 throw new \DomainException('Trendyol bu kategori özelliği için tek değer bekliyor: '.$id);
         }
+        if($missing)throw new \DomainException('Zorunlu Trendyol kategori özellikleri eksik: '.implode(', ',$missing));
         if(array_diff_key($provided,$known))throw new \DomainException('Girilen Trendyol özellik kodlarından biri bu kategoriye ait değil.');
     }
 

@@ -41,16 +41,20 @@ final class N11ListingPublication
         if($catalog===null&&$sellerBarcode!=='')$barcode=$sellerBarcode;
         if(!is_string($barcode)||($barcode!==''&&!self::validBarcode($barcode)))
             throw new \InvalidArgumentException('n11 satıcı barkodunu kontrol edin.');
-        if(!$category||
-            mb_strlen($title)<15||mb_strlen($title)>255||$description===''||$shipping===''||
+        // A verified catalogue supplies the title, attributes and gallery itself.
+        if(!$category||($catalog===null&&(!is_string($title)||mb_strlen(trim($title))<15||mb_strlen($title)>255))||
+            !is_string($description)||trim($description)===''||!is_string($shipping)||trim($shipping)===''||
             !is_int($quantity)||$quantity<0||$quantity>999999||!is_int($price)||$price<=0||
             !in_array($tax,[0,1,10,20],true)||!is_int($days)||$days<0||$days>30)
             throw new \InvalidArgumentException('n11 başlığı, barkodu, kategori kodu, açıklaması, kargo şablonu, hazırlık süresi, fiyat, stok ve KDV bilgilerini kontrol edin.');
         $attributes=[];
-        foreach($draft['attributes']??[] as $attribute){
-            $id=self::id($attribute['name']);
+        foreach($catalog===null?($draft['attributes']??[]):[] as $attribute){
+            $id=self::id($attribute['name']??null);
             if(!$id||isset($attributes[$id]))throw new \InvalidArgumentException('n11 özellikleri için benzersiz sayısal kodlar girin.');
-            $attributes[$id]=$attribute['value'];
+            $value=$attribute['value']??null;
+            if(!is_int($value)&&(!is_string($value)||trim($value)===''))
+                throw new \InvalidArgumentException('n11 kategori özelliğine bir değer girin: '.$id);
+            $attributes[$id]=$value;
         }
         $images=$catalog===null?TrendyolListingPayload::images($images,10):[];
         $finalPrice=self::discountedPrice($price,$draft['n11Discount']??[]);
@@ -89,6 +93,17 @@ final class N11ListingPublication
     public function submit(array $configuration,array $item,int $deadline):string
     {
         [$seller,$headers]=$this->connection($configuration);
+        if(!isset($item['catalogId'])){
+            $images=$item['images']??null;
+            if(!is_array($images)||!array_is_list($images)||!$images)
+                throw new \DomainException('n11 ürün görselleri eksik.');
+            $ordered=TrendyolListingPayload::images(array_column($images,'url'),10);
+            if(count($images)!==count($ordered))throw new \DomainException('n11 ürün görselleri eksik veya tekrarlı.');
+            foreach($ordered as $index=>$image){
+                if(($images[$index]['order']??null)!==$index||$images[$index]['url']!==$image['url'])
+                    throw new \DomainException('n11 ürün görsellerinin sırası doğrulanamadı.');
+            }
+        }
         if($this->query($headers,['stockCode'=>$item['stockCode']],0,$deadline)['totalElements']!==0)
             throw new \DomainException('Bu stok kodu seçili n11 mağazasında zaten kayıtlı.');
         if(isset($item['barcode']))$this->requireNewBarcode($headers,$seller,$item['barcode'],$deadline,$item['catalogId']??null);
@@ -167,7 +182,7 @@ final class N11ListingPublication
             self::queueKey($payload)!==$barcode||!$barcodeMatches)
             throw new MarketplaceStockFailure();
         // A successful task can outlive its query window while the catalog is still under review.
-        if(($listing['status']??null)==='InCatalogApproval'&&$productId!==null)
+        if(in_array($listing['status']??null,['InCatalogApproval','InApproval'],true)&&$productId!==null)
             return ['state'=>'waiting','tracking'=>$identity+['productId'=>$productId]];
         if(($listing['status']??null)==='Active'&&!empty($payload['verifyOffer'])&&
             (($payload['quantity']>0&&($listing['saleStatus']??null)!=='On_Sale')||
@@ -178,7 +193,7 @@ final class N11ListingPublication
         return ['state'=>match($listing['status']??null){
             'Active'=>'approved',
             'CatalogRejected','Prohibited'=>'rejected',
-            'InApproval'=>'action_required',
+            'InApproval','InCatalogApproval'=>'waiting',
             default=>'waiting',
         }];
     }
@@ -230,22 +245,25 @@ final class N11ListingPublication
 
     private function attributes(array $headers,int $category,array $values,int $deadline):array
     {
-        $attributes=[];$known=[];
+        $attributes=[];$known=[];$missing=[];
         foreach($this->categoryRules($headers,$category,$deadline) as $rule){
             $id=self::id($rule['attributeId']??null);
-            if(!$id||!is_bool($rule['isMandatory']??null)||!is_bool($rule['isCustomValue']??null))
+            if(!$id||isset($known[$id])||!is_bool($rule['isMandatory']??null)||!is_bool($rule['isCustomValue']??null))
                 throw new MarketplaceStockFailure();
             $known[$id]=true;$value=$values[$id]??null;
-            if($value===null){
-                if($rule['isMandatory'])throw new \DomainException('Zorunlu n11 kategori özelliği eksik: '.$id);
+            if($value===null||(is_string($value)&&trim($value)==='')){
+                if($rule['isMandatory'])$missing[]=$rule['attributeName']??$id;
+                elseif($value!==null)throw new \DomainException('n11 kategori özelliği boş bırakılamaz: '.$id);
                 continue;
             }
+            if(!is_int($value)&&!is_string($value))throw new \DomainException('n11 kategori değeri geçersiz: '.$id);
             $valueId=self::id($value);
             $allowed=array_map(self::id(...),array_column($rule['attributeValues']??[],'id'));
             if($valueId&&in_array($valueId,$allowed,true))$attributes[]=['id'=>$id,'valueId'=>$valueId];
-            elseif($rule['isCustomValue']&&!$valueId)$attributes[]=['id'=>$id,'customValue'=>$value];
+            elseif($rule['isCustomValue']&&(!$valueId||!$allowed))$attributes[]=['id'=>$id,'customValue'=>(string)$value];
             else throw new \DomainException('n11 kategori özelliği için geçerli bir değer kodu girin: '.$id);
         }
+        if($missing)throw new \DomainException('Zorunlu n11 kategori özellikleri eksik: '.implode(', ',$missing));
         if(array_diff_key($values,$known))throw new \DomainException('Girilen n11 özellik kodlarından biri bu kategoriye ait değil.');
         return $attributes;
     }

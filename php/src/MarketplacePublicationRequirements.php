@@ -40,7 +40,7 @@ final class MarketplacePublicationRequirements
         $direct=in_array($provider,DirectListingPublication::PROVIDERS,true);
         $input=$draft[$direct?'publicationDraft':'submissionFields']??[];
         $seller=$draft['sellerFields']??[];
-        $catalog=$provider==='n11'&&!in_array(trim((string)($seller['catalogId']??'')),['','0'],true);
+        $catalog=self::usesCatalog($provider,$draft)&&$provider==='n11';
         $missing=[];
         $require=static function(bool $ok,string $label)use(&$missing):void{
             if(!$ok)$missing[]=$label;
@@ -54,7 +54,7 @@ final class MarketplacePublicationRequirements
         $require(is_int($quantity)&&$quantity>=($provider==='pttavm'?1:0),'Stok adedi');
         $require(is_int($price)&&$price>($provider==='pttavm'?100:0),'Satış fiyatı');
         if($provider!=='koctas'){
-            $require($filled($draft['title']??null),'İlan başlığı');
+            if(!$catalog)$require($filled($draft['title']??null),'İlan başlığı');
             $require($filled($draft['categoryId']??null),'Kategori');
             if(!$direct)$require($filled($draft['description']??null),'Ürün açıklaması');
             if(!$catalog)$require($direct?DirectListingPublication::draftImages($input)!==[]:!empty($input['images']),'Ürün görselleri');
@@ -78,8 +78,13 @@ final class MarketplacePublicationRequirements
                 $require($code===''?$valid:InventoryCatalog::validGtin($code)||
                     preg_match('/^(?=.*[A-Za-z])[A-Za-z0-9._-]{1,40}$/D',$code)===1,'Satıcı barkodu veya GTIN');
                 $desi=$input['desi']??null;
+                if($provider==='pttavm'){
+                    $require(preg_match('/^[1-9][0-9]{0,8}$/D',(string)($draft['categoryId']??''))===1,'Alt kategori kodu (1–9 rakam)');
+                    if(is_int($quantity)&&$quantity>9999)$missing[]='Stok adedi (1–9.999)';
+                    if(mb_strlen((string)($draft['title']??''))>200)$missing[]='İlan başlığı (en çok 200 karakter)';
+                }
                 if($provider==='pttavm')
-                    $require((is_float($desi)||is_int($desi))&&$desi>=0&&$desi<=300,'Desi (0–300)');
+                    $require((is_float($desi)||is_int($desi))&&$desi>=0.01&&$desi<=300,'Desi (0,01–300)');
                 else $require($range($desi,1,300),'Desi (1–300 tam sayı)');
                 break;
             case 'ciceksepeti':
@@ -98,7 +103,9 @@ final class MarketplacePublicationRequirements
                 $require(preg_match('/^[A-Z]{2}$/D',$input['origin']??'')===1,'Menşe ülke kodu');
                 break;
             case 'n11':
-                $require($filled($draft['shippingTemplate']??null),'Teslimat şablonu');
+                $second=($seller['shippingChoice']??'')==='İkinci şablon';
+                $require($filled($second?($seller['secondShippingTemplate']??null):($draft['shippingTemplate']??null)),
+                    $second?'İkinci teslimat şablonu':'Teslimat şablonu');
                 break;
             case 'hepsiburada':
                 $require($range($input['warranty']??null,0,240),'Garanti süresi (ay)');
@@ -113,6 +120,32 @@ final class MarketplacePublicationRequirements
                 if($direct)$require($range($input['leadTime']??null,0,30),'Kargoya hazırlık süresi');
                 break;
         }
+        if(!$catalog&&in_array($provider,['n11','trendyol','pazarama'],true)&&$categoryFields){
+            $values=[];
+            foreach($draft['attributes']??[] as $entry){
+                $values[strtolower(trim((string)($entry['name']??'')))]=trim((string)($entry['value']??''));
+            }
+            foreach($categoryFields as $field){
+                $id=strtolower((string)$field['id']);
+                $label=trim((string)$field['label'])?:$id;
+                $value=$values[$id]??'';
+                if($value===''){
+                    if($field['required'])$missing[]=$label;
+                    continue;
+                }
+                // Remote options are paginated. Only compare complete local value lists.
+                if(!empty($field['options'])&&empty($field['remoteOptions'])&&empty($field['custom'])){
+                    $allowed=array_map('strtolower',array_column($field['options'],'id'));
+                    if(!in_array(strtolower($value),$allowed,true))$missing[]=$label.' (geçerli bir seçenek seçin)';
+                }
+            }
+        }
         return array_values(array_unique($missing));
+    }
+
+    public static function usesCatalog(string $provider,array $draft):bool
+    {
+        return $provider==='koctas'||($provider==='n11'&&
+            preg_match('/^[1-9][0-9]*$/D',trim((string)($draft['sellerFields']['catalogId']??'')))===1);
     }
 }

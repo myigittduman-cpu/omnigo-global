@@ -30,11 +30,17 @@ final class PttavmStockGateway implements MarketplaceStockGateway,MarketplaceAsy
         ]),$this->headers($configuration),null,$deadline);
     }
 
+    private static function catalogueCode(string $value):string
+    {
+        return str_replace(['İ',"I\u{0307}"],'I',InventoryLiveSkuIdentity::normalize($value));
+    }
+
     /** A barcode lookup alone misses offers listed under a legacy seller SKU. */
     public function requireMissingOffer(array $configuration,string $sku,string $ean,int $deadline):void
     {
         $seller=StockGatewayReceipt::seller($configuration['sellerId']??null);
-        $targets=[strtoupper(StockGatewayReceipt::code($sku)),strtoupper(StockGatewayReceipt::code($ean))];
+        $targetSku=self::catalogueCode(StockGatewayReceipt::code($sku));
+        $targets=[$targetSku,self::catalogueCode(StockGatewayReceipt::code($ean))];
         $seen=[];$total=null;
         for($page=0;$page<100&&time()<$deadline;$page++){
             $rows=$this->catalogPage($configuration,$page,$deadline);
@@ -46,10 +52,17 @@ final class PttavmStockGateway implements MarketplaceStockGateway,MarketplaceAsy
                 if((string)($row['shopId']??'')!==$seller||isset($seen[$id])||($row['rowCount']??null)!==$total)
                     throw new \DomainException('PTT AVM mağazası veya katalog kapsamı doğrulanamadı.');
                 $seen[$id]=true;
-                foreach(['urunKodu','barkod','ean','gtin'] as $name){
-                    if(in_array(strtoupper(trim((string)($row[$name]??''))),$targets,true))
+                $sellerSku=self::catalogueCode((string)($row['urunKodu']??''));
+                $writeBarcode=self::catalogueCode((string)($row['barkod']??''));
+                foreach([$sellerSku,$writeBarcode,self::catalogueCode((string)($row['ean']??'')),self::catalogueCode((string)($row['gtin']??''))] as $code){
+                    if(in_array($code,$targets,true))
                         throw new \DomainException('PTT AVM’de bu barkod veya stok koduyla bir ilan var. Mevcut ilanı kullanın.');
                 }
+                // InventoryChannelCodeAlignment's legacy format is a collision hint only.
+                // A missing or conflicting EAN requires review, never automatic reuse.
+                if(empty($row['variantListesi'])&&$sellerSku===$writeBarcode
+                    &&preg_match('/^(.+)-[0-9]{1,6}$/D',$sellerSku,$parts)&&$parts[1]===$targetSku)
+                    throw new \DomainException('PTT AVM’de benzer bir eski satıcı kodu bulundu. Yeni ilan açmadan önce mevcut ilanın barkodunu ve modelini doğrulayın.');
             }
             if(count($seen)===$total)return;
         }

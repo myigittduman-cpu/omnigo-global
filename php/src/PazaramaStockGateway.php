@@ -29,7 +29,7 @@ final class PazaramaStockGateway implements MarketplaceStockGateway
             ||!is_string($remoteSku)||trim($remoteSku,' ')!==$sku)throw new \DomainException('Pazarama barkodu ve stok kodu satıştaki tek bir ilanla eşleşmedi.');
         $row=$rows[0];
         if(isset($row['sellerId'])&&strcasecmp((string)$row['sellerId'],$seller)!==0)throw new \DomainException('Pazarama ilanı seçili satıcıyla eşleşmedi.');
-        return ['merchantSku'=>$sku,'remoteIds'=>[$barcode],'saleActive'=>true,'sellerId'=>$seller,
+        return ['merchantSku'=>$sku,'remoteIds'=>[$barcode],'saleActive'=>InventorySaleStatus::pazaramaApproved($row),'sellerId'=>$seller,
             'quantity'=>StockGatewayReceipt::quantity($row['stockCount']??null),
             'salePriceCents'=>MarketplacePrice::cents($row['salePrice']??null),
             'listPriceCents'=>MarketplacePrice::cents($row['listPrice']??null)];

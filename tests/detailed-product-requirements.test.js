@@ -36,7 +36,7 @@ test('card EAN, GTIN, optional n11 and seller barcodes have distinct rules',()=>
 
 test('shared card fields are listed once and optional publication fields never block saving',()=>{
  const result=check({desi:'0',weightKg:'',origin:'',title:'Kısa',amount:'0'},providers,'Kısa metin');
- assert.deepEqual(fields(result,'pttavm'),['amount']);
+ assert.deepEqual(fields(result,'pttavm'),['desi','amount']);
  assert.deepEqual(fields(result,'pazarama'),['desi']);
  assert.deepEqual(fields(result,'trendyol'),['origin']);
  assert.deepEqual(fields(result,'hepsiburada'),['weightKg']);

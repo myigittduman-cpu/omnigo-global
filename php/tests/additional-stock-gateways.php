@@ -20,6 +20,38 @@ $reply=[];rejects660(fn()=>$ptt->configuration($tokenConfig,time()+20),'Boş kat
 $reply=[['shopId'=>51],['shopId'=>52]];rejects660(fn()=>$ptt->configuration($tokenConfig,time()+20),'Karışık mağaza kataloğu gönderime açılmaz.');array_pop($requests);
 $reply=[['shopId'=>null]];rejects660(fn()=>$ptt->configuration($tokenConfig,time()+20),'Kimliksiz katalog gönderime açılmaz.');array_pop($requests);
 $reply=[['shopId'=>52]];rejects660(fn()=>$ptt->configuration($pttConfig,time()+20),'Yapılandırılmış mağaza kimliği farklı token ile geçersiz kılınmaz.');array_pop($requests);
+$legacyRow=['urunId'=>15,'shopId'=>51,'rowCount'=>1,'aktif'=>false,'mevcut'=>false,'miktar'=>0];
+foreach([
+    ['MODEL-3','model-3-391',null],
+    ['MODEL-3','model-3-1','4006381333931'],
+    ['MODEL-3','model-3-000001','invalid'],
+    ['ÜRÜN-İ','ürün-i-916',null],
+    ['ÜRÜN-I','ürün-İ-1018',null],
+    ['ÜRÜN-İ',"ürün-i\u{0307}-7",null],
+] as [$requestedSku,$legacySku,$legacyEan]){
+    $reply=[ $legacyRow+['urunKodu'=>$legacySku,'barkod'=>$legacySku,'ean'=>$legacyEan] ];
+    try{
+        $ptt->requireMissingOffer($pttConfig,$requestedSku,'8434778029512',time()+20);
+        throw new RuntimeException('Eski satıcı kodu varken mükerrer ilan engellenmedi.');
+    }catch(DomainException $error){
+        check660(str_contains($error->getMessage(),'doğrulayın'),'Son ek kimlik kanıtı sayılmadan inceleme istenir.');
+    }
+    check660(array_column($requests,'method')===['GET'],'Olası kod çakışmasında sadece katalog okunur.');
+    $requests=[];
+}
+foreach([
+    ['model-30-391','model-30-391',null],
+    ['model-3-1234567','model-3-1234567',null],
+    ['model-3-blue','model-3-blue',null],
+    ['model-3-1-2','model-3-1-2',null],
+    ['model-3-391','other-seller-code',null],
+    ['model-3-391','model-3-391',[['id'=>1]]],
+] as [$otherSku,$otherCode,$variants]){
+    $reply=[$legacyRow+['urunKodu'=>$otherSku,'barkod'=>$otherCode,'variantListesi'=>$variants]];
+    $ptt->requireMissingOffer($pttConfig,'MODEL-3','8434778029512',time()+20);
+    check660(array_column($requests,'method')===['GET'],'Farklı model ve varyant kodlarından satıcı eki çıkarılmaz.');
+    $requests=[];
+}
 $reply=['urunId'=>15,'urunKodu'=>'SKU-1','shopId'=>51,'barkod'=>'seller-barcode','miktar'=>5,'aktif'=>true,'kdVsiz'=>19499.166,'kdVli'=>0,'kdvOran'=>20,'iskonto'=>0,'variantListesi'=>null];
 $source=$ptt->read($pttConfig,'SKU-1',time()+20,'15');
 check660($source['quantity']===5&&$source['salePriceCents']===2339900,'PttAVM güncel adet ve KDV dahil fiyatı okunur.');
