@@ -2,7 +2,7 @@
 declare(strict_types=1);
 require dirname(__DIR__).'/bootstrap.php';
 
-use Omnigo\{ActivityNotification,CustomerNotificationPolicy,Database,HttpError,InventoryCatalog,InventoryProgress,
+use Omnigo\{ActivityNotification,CustomerNotificationPolicy,Database,HttpError,InventoryCatalog,InventoryCatalogPage,InventoryProgress,
     InventorySchema,MarketplaceCatalogChanges,MarketplaceChangeNotice,NotificationCategory,OperationalNotifications,OrderNotificationSchema};
 
 function check(bool $ok,string $message):void{if(!$ok)throw new RuntimeException($message);}
@@ -83,4 +83,72 @@ $db->run('INSERT INTO inventory_removed_products VALUES(2,?,?,1)',[$offer()['pro
 $catalog->observe(2,'Hepsiburada',[...$changed,'quantity'=>6]);
 check($count()===5,'No notice links to a hidden card');
 check(!$db->one('SELECT 1 FROM push_deliveries'),'No external push');
+
+// The two catalogue routes share a listing, but can publish different category descriptions.
+$raw=['code'=>'4006381333931','stockCode'=>'PZ-1','displayName'=>'Fixture sink','stockCount'=>4,'salePrice'=>300];
+$a=['categoryName'=>'Kitchen','categoryId'=>'a'];
+$b=['category'=>['name'=>'Sinks','id'=>'b']];
+$page=static fn(array $row,bool $approved=false):array=>InventoryCatalogPage::normalize('pazarama',
+    ['success'=>true,'data'=>[$row]],0,$approved?1:0,$approved)['items'][0];
+$observe=static fn(array $fields,bool $approved=false)=>$catalog->observe(2,'Pazarama',$page($fields+$raw,$approved));
+$readEvidence=static fn():array=>json_decode($db->one(
+    "SELECT evidence FROM inventory_listings WHERE company_id=2 AND provider='Pazarama' AND remote_id=?",
+    [$raw['code']])['evidence'],true,64,JSON_THROW_ON_ERROR);
+$notice=static fn():array=>$notifications->detail(2,(int)$latest()['id'])['marketplaceChange'];
+$auditChanges=static fn():array=>json_decode($db->one('SELECT after_value FROM audit WHERE id=?',[$notice()['auditId']])['after_value'],
+    true,64,JSON_THROW_ON_ERROR)['changes'];
+$digest=static fn(string $value):string=>hash('sha256',json_encode($value,JSON_THROW_ON_ERROR));
+$catalog->ingest(2,'Pazarama',$page($a+$raw,true));
+check(!isset($readEvidence()['pazaramaCategoryNotice']),'Legacy listing without notice history');
+$initialCount=$count();
+for($i=0;$i<4;$i++){
+    $observe($b,true);
+    $observed=$readEvidence()['sourceContent'];
+    check($observed['category']==='Sinks'&&$observed['categoryId']==='b','The current seller facts update on the first read');
+    $observe($a);
+}
+check($count()===$initialCount,'Alternating category and category ID must not generate alerts');
+$observe($b);
+$observe([],true);
+$observe(['categoryName'=>' ','categoryId'=>'']);
+$observe(['categoryName'=>'&nbsp;','categoryId'=>null],true);
+check($count()===$initialCount,'A partial scan or empty category cannot confirm a change');
+$observe($a);
+$observe($b);
+check($count()===$initialCount,'Returning to the old category cancels the candidate');
+$db->pdo->beginTransaction();
+$observe($b,true);
+check($count()===$initialCount+1,'Second matching observation confirms the two fields');
+$db->pdo->rollBack();
+check($count()===$initialCount,'Rollback keeps the unconfirmed candidate and discards the notification');
+$observe($b,true);
+$observe($b);
+check($count()===$initialCount+1&&$notice()['fields']===['Kategori','Kategori kodu'],'One confirmation per actual transition');
+$auditFields=$auditChanges();
+check($auditFields['content.category']===['before'=>$digest('Kitchen'),'after'=>$digest('Sinks')]
+    &&$auditFields['content.categoryId']===['before'=>$digest('a'),'after'=>$digest('b')],'Audit compares confirmed values, not the last sample');
+$commercial=['displayName'=>'Updated sink','stockCount'=>1,'salePrice'=>329];
+$observe($commercial+['categoryName'=>'Bath','categoryId'=>'c'],true);
+check($count()===$initialCount+2&&$notice()['fields']===['Stok adedi','Satış fiyatı','Ürün adı'],
+    'Stock, price and title must be notified immediately without a tentative category');
+$observe($commercial+['categoryName'=>'Bath','categoryId'=>'d']);
+check($count()===$initialCount+3&&$notice()['fields']===['Kategori'],'A name can be confirmed while the category ID is unsettled');
+$observe($commercial+['categoryId'=>'d']);
+check($count()===$initialCount+4&&$notice()['fields']===['Kategori kodu']
+    &&$auditChanges()['content.categoryId']===['before'=>$digest('b'),'after'=>$digest('d')],'Replaced candidate and general-only confirmation');
+$observe($commercial+['categoryId'=>'','categoryName'=>'']);
+$observe($commercial+['categoryId'=>'d','categoryName'=>'Bath'],true);
+check($count()===$initialCount+4,'Blank source values must not produce a false removal and restoration');
+$catalog->observe(2,'n11',[...$item,'id'=>'other','sku'=>'OTHER']);
+$catalog->observe(2,'n11',[...$item,'id'=>'other','sku'=>'OTHER','sourceContent'=>['category'=>'Cookers']]);
+check($count()===$initialCount+5&&$notice()['provider']==='n11'&&$notice()['fields']===['Kategori'],
+    'Other marketplaces still notify on the first observation');
+$newRow=['code'=>'4006381333948','stockCode'=>'PZ-2']+$raw;
+$catalog->ingest(2,'Pazarama',$page(['categoryName'=>'','categoryId'=>'']+$newRow,true));
+$catalog->observe(2,'Pazarama',$page($a+$newRow,true));
+$catalog->observe(2,'Pazarama',$page($b+$newRow,true));
+check($count()===$initialCount+5,'An unknown initial category and a first candidate are silent on a separate listing');
+$catalog->observe(2,'Pazarama',$page($b+$newRow,true));
+check($count()===$initialCount+6&&$notice()['sku']==='PZ-2'&&$notice()['fields']===['Kategori','Kategori kodu'],
+    'Approved-only changes are confirmed independently per listing');
 echo "Marketplace product change notices passed\n";

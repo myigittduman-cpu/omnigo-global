@@ -18,7 +18,33 @@ final class MarketplaceCatalogChanges
         ];
     }
 
-    private static function fields(array $data): array
+    private const PAZARAMA_CATEGORY_FIELDS=['category','categoryId'];
+
+    private static function categoryHash(mixed $value):?string
+    {
+        if(!is_string($value)&&!is_int($value))return null;
+        $value=trim((string)$value);
+        return preg_match('/\S/u',$value)?hash('sha256',json_encode($value,JSON_THROW_ON_ERROR)):null;
+    }
+
+    /** The two Pazarama feeds can disagree. Count only values present in this row, never inherited content. */
+    public static function pazaramaCategoryNotice(array $previous,array $observed):array
+    {
+        $notice=[];
+        foreach(self::PAZARAMA_CATEGORY_FIELDS as $field){
+            $state=$previous['pazaramaCategoryNotice'][$field]??[];
+            $baseline=$state['confirmed']??self::categoryHash($previous['sourceContent'][$field]??null);
+            $value=self::categoryHash($observed[$field]??null);
+            if($baseline===null&&$value===null)continue;
+            if($value===null)$notice[$field]=$state?:['confirmed'=>$baseline];
+            elseif($baseline===null||$value===$baseline||$value===($state['candidate']??null))
+                $notice[$field]=['confirmed'=>$value];
+            else $notice[$field]=['confirmed'=>$baseline,'candidate'=>$value];
+        }
+        return $notice;
+    }
+
+    private static function fields(array $data,bool $usePazaramaNotice=false): array
     {
         $fields = ['title','sku','barcode','quantity','offerPriceCents','saleActive','saleState','brand','model',
             'imageCandidates','imageBrand','invoiceCatalogId','invoiceModel','sourceCatalogId','stockBarcode',
@@ -37,8 +63,12 @@ final class MarketplaceCatalogChanges
         if (isset($values['imageCandidates'])) {
             $values['imageCandidates'] = array_map(static fn(string $url):string => explode('?',explode('#',$url)[0])[0],$values['imageCandidates']);
         }
-        foreach ($values['sourceContent'] ?? [] as $field=>$value)
-            $values['content.'.$field]=hash('sha256',json_encode($value,JSON_THROW_ON_ERROR));
+        foreach ($values['sourceContent'] ?? [] as $field=>$value){
+            if($usePazaramaNotice&&in_array($field,self::PAZARAMA_CATEGORY_FIELDS,true)){
+                $digest=$data['pazaramaCategoryNotice'][$field]['confirmed']??self::categoryHash($value);
+                if($digest!==null)$values['content.'.$field]=$digest;
+            }else $values['content.'.$field]=hash('sha256',json_encode($value,JSON_THROW_ON_ERROR));
+        }
         unset($values['sourceContent']);
         return $values;
     }
@@ -56,7 +86,8 @@ final class MarketplaceCatalogChanges
 
     public function record(int $company,string $provider,array $item,?array $old,?string $reason): void
     {
-        $changes = self::diff(self::fields(self::previous($old)),self::fields($item));
+        $usePazaramaNotice=$provider==='Pazarama'&&$reason===null;
+        $changes = self::diff(self::fields(self::previous($old),$usePazaramaNotice),self::fields($item,$usePazaramaNotice));
         $key = hash('sha256',"catalog-review\0".$provider."\0".$item['id']);
         $pending = $this->db->one("SELECT payload FROM inventory_change_events WHERE company_id=? AND event_key=? AND state='catalog_review'",[$company,$key]);
         if (!$reason && !$changes && !$pending) return;

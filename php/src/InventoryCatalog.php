@@ -52,7 +52,9 @@ final class InventoryCatalog
                 if (self::validGtin($before) && self::validGtin($after) && $before!==$after)
                     throw new CatalogIdentityConflict('İlan barkodu değişti. Kart eşleştirmesini kontrol edin.');
                 $this->writeListing($company,$provider,$listing,false,correctLegacyIdefixSku:$correctLegacyIdefixSku,
-                    legacyIdefixTarget:$idefixTarget);
+                    legacyIdefixTarget:$idefixTarget,
+                    pazaramaCategoryNotice:$provider==='Pazarama'
+                        ?MarketplaceCatalogChanges::pazaramaCategoryNotice($previous,$listing['sourceContent']??[]):null);
             }
         } catch (CatalogIdentityConflict $error) {
             $this->db->run('ROLLBACK TO SAVEPOINT catalog_observation');
@@ -199,14 +201,14 @@ final class InventoryCatalog
         return $key;
     }
     private function writeListing(int $company,string $provider,array $listing,bool $onlyNew,bool $preserveProduct=false,
-        bool $correctLegacyIdefixSku=false,?string $legacyIdefixTarget=null): ?string
+        bool $correctLegacyIdefixSku=false,?string $legacyIdefixTarget=null,?array $pazaramaCategoryNotice=null): ?string
     {
         if($provider==='Shopify')throw new \InvalidArgumentException('Shopify ürünleri ortak stok kataloğuna eklenemez.');
         if(!in_array($provider,[...self::PROVIDERS,...array_values(DirectMarketplaceTransfers::LABELS)],true)||!is_string($listing['id']??null)||trim($listing['id'])===''||strlen($listing['id'])>180||trim($listing['title']??'')===''||mb_strlen($listing['title'])>500||strlen($listing['sku']??'')>180)throw new \InvalidArgumentException('Katalog kimliğini kontrol edin.');
         $quantity=$listing['quantity']??null;
         if($quantity!==null&&(!is_int($quantity)||$quantity<0||$quantity>100000000))throw new \InvalidArgumentException('Kaynak stok miktarı doğrulanamadı.');
         $source=hash('sha256',$listing['id']);$now=gmdate('Y-m-d\TH:i:s\Z');
-        $write=function()use($company,$provider,$listing,$quantity,$source,$now,$onlyNew,$preserveProduct,$correctLegacyIdefixSku,$legacyIdefixTarget){
+        $write=function()use($company,$provider,$listing,$quantity,$source,$now,$onlyNew,$preserveProduct,$correctLegacyIdefixSku,$legacyIdefixTarget,$pazaramaCategoryNotice){
             // Serialize concurrent catalog imports for this tenant, without touching integration settings.
             $tenant=$this->db->one('SELECT * FROM companies WHERE id=?'.$this->db->lock(),[$company]);
             if(!$tenant)throw new \OutOfBoundsException('Müşteri bulunamadı.');
@@ -315,6 +317,7 @@ final class InventoryCatalog
             $evidence['brand']=$listing['brand']??'';
             $content=$listing['sourceContent']??[];
             if($content)$evidence['sourceContent']=array_replace($evidence['sourceContent']??[],$content);
+            if($pazaramaCategoryNotice)$evidence['pazaramaCategoryNotice']=$pazaramaCategoryNotice;
             $images=$content['images']??(($listing['imageCandidates']??[])?:($evidence['imageCandidates']??[]));
             $evidence['imageCandidates']=array_values(array_filter(array_slice($images,0,5),[InventoryImageCandidates::class,'valid']));
             if(is_string($listing['imageBrand']??null)&&trim($listing['imageBrand'])!=='')$evidence['imageBrand']=mb_substr($listing['imageBrand'],0,180);
