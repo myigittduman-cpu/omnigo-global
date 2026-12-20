@@ -555,6 +555,7 @@ final class DirectListingPublication
             if(!in_array($status,['Success','Warning'],true))return 'waiting';
             $listing=$this->cicekListing($payload['sku']);
             if(!$listing)return 'waiting';
+            if(!isset($listing['id']))return $listing['barcode']===$payload['barcode']?'waiting':'action_required';
             $expected=$payload['data']['products'][0];
             if($listing['saleActive']!==true&&$expected['stockQuantity']>0)return 'waiting';
             return $listing['barcode']===$payload['barcode']&&$listing['quantity']===$expected['stockQuantity']&&
@@ -575,7 +576,8 @@ final class DirectListingPublication
     {
         $reply=$this->get('/api/v1/Products',['StockCode'=>$sku,'Page'=>1,'PageSize'=>2]);
         if(in_array($reply['totalCount']??null,[0,'0'],true)&&($reply['products']??null)===[])return null;
-        $items=DirectMarketplacePages::catalog('ciceksepeti',$reply,0)['items'];
+        $catalog=DirectMarketplacePages::catalog('ciceksepeti',$reply,0);
+        $items=[...$catalog['items'],...($catalog['pending']??[])];
         if(count($items)!==1||!in_array($reply['totalCount']??null,[1,'1'],true)||$items[0]['sku']!==$sku)
             throw new \DomainException('Çiçeksepeti’nde stok kodu tek bir ürünle doğrulanamadı.');
         return $items[0];

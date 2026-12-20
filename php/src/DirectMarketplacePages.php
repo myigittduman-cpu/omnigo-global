@@ -71,8 +71,16 @@ final class DirectMarketplacePages
             'teknosa','mediamarkt'=>['offers','total_count'],
         };
         $rows=self::rows($data[$key]??null);
-        $items=[];
+        $items=[];$pending=[];
         foreach($rows as $row){
+            // Çiçeksepeti counts pending submissions before assigning a catalogue ID.
+            // Keep the seller identifiers out of the inventory ID namespace.
+            if($provider==='ciceksepeti'&&array_key_exists('productCode',$row)&&$row['productCode']===null
+                &&($row['isActive']??null)===false&&in_array($row['productStatusType']??null,[2,'2','ONAY BEKLİYOR'],true)){
+                $pending[]=['sku'=>self::identity($row['stockCode']??$row['StockCode']??null),
+                    'barcode'=>self::identity($row['barcode']??null)];
+                continue;
+            }
             $item=match($provider){
                 'amazontr'=>self::amazonListing($row),
                 'ciceksepeti'=>self::flowersListing($row),
@@ -103,6 +111,7 @@ final class DirectMarketplacePages
         $completeScope=is_int($totalItems)&&$totalItems>=0
             &&($totalItems===0||$provider==='ciceksepeti'||($provider==='amazontr'&&$totalItems<1000));
         return ['items'=>$items,'next'=>$next!==null,'cursor'=>is_string($next)?$next:null,'totalPages'=>$totalPages,
+            ...($pending?['pending'=>$pending,'pageKeys'=>[...array_column($items,'id'),...$pending]]:[]),
             'expectedOfferCount'=>$completeScope?$totalItems:null];
     }
 

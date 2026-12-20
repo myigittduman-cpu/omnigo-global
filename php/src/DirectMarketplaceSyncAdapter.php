@@ -112,17 +112,22 @@ final class DirectMarketplaceSyncAdapter implements ScheduledReadAdapter
             if($page===0){
                 $state['catalogExpectedOffers']=$expected;
                 $state['catalogSeenOffers']=0;
+                unset($state['catalogPendingDraft']);
             }
+            foreach($batch['pending']??[] as $pending)$state['catalogPendingDraft'][]=$pending;
             if($expected!==null&&($state['catalogExpectedOffers']??null)===$expected){
-                $state['catalogSeenOffers']+=count($batch['items']);
+                $state['catalogSeenOffers']+=count($batch['items'])+count($batch['pending']??[]);
             }else{
                 unset($state['catalogExpectedOffers'],$state['catalogSeenOffers']);
             }
             if($next===null){
                 $state['catalogPassStartedAt']=$state['catalogStartedAt'];
                 $state['catalogFullCoverage']=$expected!==null&&($state['catalogSeenOffers']??null)===$expected;
-                if($state['catalogFullCoverage'])$state['catalogLastVerifiedStart']=$state['catalogStartedAt'];
-                unset($state['catalogStartedAt'],$state['catalogExpectedOffers'],$state['catalogSeenOffers']);
+                if($state['catalogFullCoverage']){
+                    $state['catalogLastVerifiedStart']=$state['catalogStartedAt'];
+                    if($this->provider==='ciceksepeti')$state['catalogPending']=$state['catalogPendingDraft']??[];
+                }
+                unset($state['catalogStartedAt'],$state['catalogExpectedOffers'],$state['catalogSeenOffers'],$state['catalogPendingDraft']);
             }
         }else{
             $state['through']??=$this->provider==='amazontr'?time()-180:time();

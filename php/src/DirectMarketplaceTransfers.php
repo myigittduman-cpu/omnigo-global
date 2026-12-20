@@ -170,6 +170,9 @@ final class DirectMarketplaceTransfers
                 'reportStatus'=>$progress['returnReportStatus']??null,'attempts'=>(int)($row['attempts']??0),'partial'=>isset($progress['page']),
                 'pages'=>(int)($progress['page']??0),'totalPages'=>$progress['totalPages']??null];
             if($type==='requests'&&$provider==='shopify')$result[$type]['returnDetails']=$progress['requests']['returnDetails']??false;
+            if($type==='stock'&&$provider==='ciceksepeti'&&isset($progress['catalogPending'])
+                &&($progress['connectionVersion']??null)===$this->store->version($company,$provider))
+                $result[$type]['pendingApprovalCount']=count($progress['catalogPending']);
             if($type==='amazonPayments')$result[$type]['count']=count($progress['payoutItems']??[]);
             if($type==='reconciliation'){
                 $result[$type]['comparison']=$progress['comparison']??null;
