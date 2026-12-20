@@ -1,0 +1,61 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import {healthResult} from '../public/connection-health.js';
+
+const checkedAt='2026-12-20T09:12:02Z';
+const rows=[
+ {channel:'Pazarama',services:{payouts:{status:'retry',failedScans:340,
+  nextRunAt:'2026-12-20T09:36:09Z',message:'Pazarama finans servisi MER-2 hatası bildirdi.'}}},
+ {channel:'PTT AVM',services:{payouts:{status:'stale',readVerified:false,lastSuccessAt:'2026-12-13T14:02:59Z'}},
+  healthGrace:{payouts:{issue:true,until:1797175983}}},
+ {channel:'idefix',updatesEnabled:true,writeApprovalPending:true,updateOperations:{}}
+];
+const render=(items,admin=false,company='Mağaza')=>healthResult({
+ company:{id:4,name:company},checkedAt,
+ items:items.map(item=>({companyId:4,active:true,status:'ready',companyName:company,...item}))
+},'',{admin});
+const cell=(html,id)=>html.split('data-health-matrix-cell="'+id+'"')[1].split('</td>')[0];
+const links=html=>[...html.matchAll(/<a [^>]*data-health-recovery [^>]*href="([^"]+)".*?<\/a>/g)];
+
+test('İki rolde de eylemler yalnız ilgili aktarım ayrıntısında yer alır ve sağlık durumunu değiştirmez',()=>{
+ for(const admin of [true,false]){
+  const html=render(rows,admin);
+  assert.equal(links(html).length,3);
+  const ptt=cell(html,'PTT AVM:payouts');
+  assert.equal(ptt.includes('Omnigo yönetici oturumunu açın'),admin);
+  assert.equal(ptt.includes('Omnigo ekibinden'),!admin);
+  for(const [id,expected,copy,state] of [
+   ['Pazarama:payouts','https://isortagim.pazarama.com/invoice/reconciliation-report',/MER-2.*Mutabakat raporunu/,/needs-check">✕/],
+   ['PTT AVM:payouts','https://merchant.pttavm.com/accounting/payoff/future-payments',/Hakediş Aktarımı.*Şimdi kontrol et/,/needs-check">✕/],
+   ['idefix:updates','https://satici.idefix.com/support',/eş zamanlı bağlantı.*stok\/fiyat gönderim onayı/,/health-neutral">Gönderim yetkisi bekleniyor/]
+  ]){
+   const [button,detail]=cell(html,id).split('<template>');
+   assert.match(button,state);
+   assert.doesNotMatch(button,/href=|data-health-recovery/);
+   assert.match(detail,copy);
+   const [link]=links(detail);
+   assert.equal(link[1],expected);
+   assert.match(link[0],/target="_blank" rel="noopener noreferrer"/);
+   assert.match(link[0],/Yeni sekmede açılır.*aç ↗/);
+   assert.doesNotMatch(link[0],/onclick|[?&#]|data-health-action/);
+  }
+ }
+});
+test('Başarılı aktarımda, pasif bağlantıda ve kapsam dışı bir mağazada çözüm bağlantısı çıkmaz',()=>{
+ const healthy=rows.slice(0,2).map(({channel})=>({channel,services:{payouts:{status:'probe',readVerified:true,lastSuccessAt:checkedAt}}}));
+ for(const items of [healthy,rows.map(row=>({...row,active:false})),rows.map(row=>({...row,companyId:2})),
+  [{...rows[2],updatesEnabled:false}],[{...rows[2],writeApprovalPending:false}],
+  [{...rows[0],channel:'n11'}],[{...rows[1],status:'not_configured'}]]){
+  assert.equal(links(render(items)).length,0);
+ }
+ assert.equal(links(render([rows[2]],true,'VİZYONA')).length,0);
+});
+test('MER-2 dışında ödeme bağlantısı çıkmaz ve servis mesajı hedefi belirleyemez',()=>{
+ const report=message=>render([{channel:'Pazarama',services:{payouts:{status:'error',message}}}]);
+ assert.equal(links(report('MER-20')).length,0);
+ assert.equal(links(report('Erişim engellendi')).length,0);
+ const html=report('MER-2 <a href="https://example.invalid/?key=secret">Test</a>');
+ assert.doesNotMatch(html,/<a href="https:\/\/example\.invalid/);
+ assert.deepEqual(links(html).map(match=>match[1]),['https://isortagim.pazarama.com/invoice/reconciliation-report']);
+});
+

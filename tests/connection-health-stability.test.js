@@ -60,7 +60,7 @@ test('stok ve fiyat özeti doğrulanmamış gönderim ile satışa kapalı ilan�
   items:[{companyId:1,companyName:'Fiesta Ankastre',channel,active:true,status:'ready',updatesEnabled:true,updateOperations:{},...fields}],
  },'',{admin}).match(/data-health-matrix-cell="[^"]+:updates"[\s\S]*?<\/button>/)?.[0];
  for(const admin of [false,true]){
-  assert.match(row('Amazon Türkiye',{updateResult:'price_closed',updateOperations:{stock:'succeeded',price:'closed'}},admin),/health-neutral">İlan satışa kapalı/);
+  assert.match(row('Amazon Türkiye',{updateResult:'price_closed',updateOperations:{stock:'succeeded',price:'closed'}},admin),/health-neutral">Son işlemde ilan kapalı/);
   assert.match(row('Koçtaş',{writeAvailability:'zero_stock'},admin),/health-neutral">Stok 0 · Fiyat testi bekliyor/);
   assert.match(row('Koçtaş',{writeAvailability:'zero_stock',updateResult:'price_only'},admin),/stok adedi sıfır[^>]*>✓/);
   assert.match(row('Teknosa',{writeAvailability:'no_listing'},admin),/güncellenebilecek bir ilan bulunamadı[^>]*>✓/);

@@ -43,7 +43,28 @@ function connectionPresentation(item,checkedAt){
  }));
  return {...item,status,message,services};
 }
-function healthChart(items,checkedAt,showStockUpdates){
+function recoveryAction(item,key,admin){
+ if(!item.active||item.status==='not_configured')return '';
+ if(key==='updates'&&item.channel==='idefix'&&item.updatesEnabled!==false&&item.writeApprovalPending===true){
+  return i18nHtml`<p class="report-note">İdefix desteğinden Omnigo için eş zamanlı bağlantı ve stok/fiyat gönderim onayı isteyin. Test ortamı doğrulaması da gerekir.</p>
+   <a class="btn secondary" data-health-recovery href="https://satici.idefix.com/support" target="_blank" rel="noopener noreferrer" title="Yeni sekmede açılır">İdefix desteğini aç ↗</a>`;
+ }
+ if(key!=='payouts')return '';
+ const payout=item.services?.payouts;
+ if(item.channel==='Pazarama'&&warningStates.has(payout?.status)&&/\bMER-2\b/.test(payout.message??'')){
+  return i18nHtml`<p class="report-note">MER-2 nedeniyle takvim doğrulanamadı. Mutabakat raporunu kontrol edin. Hata sürerse kodu ve tarih aralığını Pazarama desteğine iletin.</p>
+   <a class="btn secondary" data-health-recovery href="https://isortagim.pazarama.com/invoice/reconciliation-report" target="_blank" rel="noopener noreferrer" title="Yeni sekmede açılır">Pazarama’da raporu aç ↗</a>`;
+ }
+ if(item.channel==='PTT AVM'&&['stale','manual'].includes(payout?.status)&&!payout.readVerified){
+  const instruction=admin
+   ?i18nT('Aynı tarayıcı profilinde PTT AVM mağazanızı ve Omnigo yönetici oturumunu açın. Hakediş Aktarımı eklentisinde “Şimdi kontrol et” düğmesine basın.')
+   :i18nT('PTT AVM mağazanızın ödeme takvimini inceleyin. Omnigo ekibinden Hakediş Aktarımı eklentisindeki “Şimdi kontrol et” düğmesiyle veriyi yenilemesini isteyin.');
+  return i18nHtml`<p class="report-note">${esc(instruction)}</p>
+   <a class="btn secondary" data-health-recovery href="https://merchant.pttavm.com/accounting/payoff/future-payments" target="_blank" rel="noopener noreferrer" title="Yeni sekmede açılır">PTT AVM hakedişlerini aç ↗</a>`;
+ }
+ return '';
+}
+function healthChart(items,checkedAt,showStockUpdates,admin){
  const services = {orders:'Sipariş ve mutabakat',catalog:'Ürün ve katalog',updates:'Stok ve fiyat güncelleme',questions:'Müşteri iletişimi',requests:'İptal ve iade',payouts:'Finans ve hakediş'};
  if(!showStockUpdates)delete services.updates;
  const rows = items.map(item=>{
@@ -148,6 +169,7 @@ function healthChart(items,checkedAt,showStockUpdates){
    return i18nHtml`<td><small class="health-mobile-label">${i18nT(title)}</small>
     <button type="button" class="health-matrix-cell" data-health-matrix-cell="${esc(item.channel+':'+key)}" aria-pressed="false" aria-controls="health-matrix-detail" aria-label="${esc(headline+' · '+state)}"><span title="${esc(hint)}" aria-label="${esc(hint)}" class="${symbol==='✓'?'health-result is-healthy':failed?'health-result needs-check':'health-neutral'}">${esc(symbol)}</span></button>
     <template><header class="health-matrix-detail-head"><h3>${esc(headline)}</h3><span class="health-badge ${symbol==='✓'?'ready':failed?'error':'waiting'}">${esc(state)}</span></header>
+     ${recoveryAction(item,key,admin)}
      <dl><div><dt>Son başarılı kontrol</dt><dd>${timestamp(last)}</dd></div><div><dt>Kaynak durumu</dt><dd>${esc(hint)}</dd></div><div><dt>Sonraki deneme</dt><dd>${timestamp(next)}</dd></div>
      ${holding?i18nHtml`<div><dt>Yeniden kontrol süresi</dt><dd>${timestamp(grace.until*1000)}</dd></div>`:''}</dl>${amazonAction}</template></td>`;
   }).join('');
@@ -165,7 +187,8 @@ export function selectHealthMatrixCell(root,key,{reveal=false}={}){
  const detail=button?.nextElementSibling;
  if(!panel||!detail?.matches('template'))return;
  const previousSide=reveal?null:matrixNotice?.side;
- const expires=reveal?Date.now()+5000:matrixNotice?.expires;
+ const duration=detail.content.querySelector('[data-health-recovery]')?30000:5000;
+ const expires=reveal?Date.now()+duration:matrixNotice?.expires;
  matrixNotice?.close();
  if(!expires||expires<=Date.now())return;
  const listeners=new AbortController();
@@ -182,6 +205,8 @@ export function selectHealthMatrixCell(root,key,{reveal=false}={}){
  button.setAttribute('aria-pressed','true');
  panel.replaceChildren(detail.content.cloneNode(true));
  panel.hidden=false;
+ const recovery=panel.querySelector('[data-health-recovery]');
+ if(reveal&&recovery)panel.scrollTop=0;
  const container=panel.parentElement;
  const cellBounds=button.getBoundingClientRect();
  const gap=6;
@@ -201,7 +226,16 @@ export function selectHealthMatrixCell(root,key,{reveal=false}={}){
  document.addEventListener('pointerdown',event=>{
   if(!panel.contains(event.target)&&!button.contains(event.target))close();
  },{capture:true,signal:listeners.signal});
- document.addEventListener('keydown',event=>{if(event.key==='Escape')close();},{signal:listeners.signal});
+ document.addEventListener('keydown',event=>{
+  if(event.key==='Escape'){
+   if(recovery&&panel.contains(event.target))button.focus({preventScroll:true});
+   close();
+  }
+  if(recovery&&event.key==='Tab'&&!event.shiftKey&&event.target===button){
+   event.preventDefault();
+   recovery.focus();
+  }
+ },{signal:listeners.signal});
 }
 function serviceList(services={}){
 
@@ -325,7 +359,7 @@ export function healthResult(report,search='',{admin=Boolean(report.commerce),se
  const q=search.toLocaleLowerCase('tr-TR'),items=report.items.filter(i=>Number(i.companyId)===Number(report.company.id)&&(i.channel+' '+i.storeName).toLocaleLowerCase('tr-TR').includes(q))
   .map(item=>connectionPresentation(item,report.checkedAt));
  const showStockUpdates=!/^v[iİı]zyona$/iu.test(report.company.name?.trim()??'');
- const summary=items.length?healthChart(items,report.checkedAt,showStockUpdates):i18nHtml('<p class="report-empty">Bu sayfada eşleşen bağlantı bulunmuyor.</p>');
+ const summary=items.length?healthChart(items,report.checkedAt,showStockUpdates,admin):i18nHtml('<p class="report-empty">Bu sayfada eşleşen bağlantı bulunmuyor.</p>');
  const cards=items.map(i=>i18nHtml`<article class="health-card"><div class="health-card-body">
    <div class="health-card-head">
     <h3 class="health-marketplace-heading">${platform(i.channel)}${marketplaceNotifications(i)}</h3>

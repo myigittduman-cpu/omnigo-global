@@ -1,7 +1,7 @@
 <?php
 declare(strict_types=1);
 require dirname(__DIR__).'/bootstrap.php';
-use Omnigo\{Database,Repository,ConnectionHealth,HttpError,MarketplaceServiceHealth};
+use Omnigo\{Database,Repository,ConnectionHealth,HttpError,MarketplaceServiceHealth,KoctasQuestionAdapter};
 function check(bool $ok,string $message): void {if(!$ok)throw new RuntimeException($message);}
 $db=new Database(['dsn'=>'sqlite::memory:']);$db->pdo->exec(file_get_contents(__DIR__.'/schema.sqlite.sql'));
 $repository=new Repository($db);$one=$repository->createCompany('Birinci müşteri');$two=$repository->createCompany('İkinci müşteri');
@@ -17,19 +17,30 @@ try{$health->report($admin,0,999);throw new RuntimeException('Firma denetimi eks
 $service=new MarketplaceServiceHealth($db);
 $db->run("INSERT INTO users VALUES(1,'admin@example.test','Omnigo','hash','admin',NULL)");
 $now=time();$stamp=gmdate('c',$now);
-// Koçtaş preserves the existing on-demand inbox scan; no background job is enabled.
-$koctas=$service->channel($one,'koctas',[],[],true,true)['questions'];
-check($koctas['status']==='inbox_open'&&$koctas['lastSuccessAt']===null,'Koçtaş kullanıcı kontrolünü bekler.');
+// Legacy inbox scans cannot replace the scheduled question worker or its per-company checkpoint.
 $db->run("INSERT INTO inbox_jobs(id,company_id,kind,user_id,payload,state,next_run,created) VALUES('health-done',?,'scan',1,'{}','done',?,?)",[$one,$now,$stamp]);
 $db->run("INSERT INTO inbox_jobs(id,company_id,kind,user_id,payload,state,next_run,created) VALUES('health-current',?,'scan',1,'{}','pending',?,?)",[$one,$now+120,gmdate('c',$now+1)]);
-foreach([['pending',0,'scan_queued'],['pending',1,'retry'],['running',1,'running'],['failed',2,'error']]as[$jstate,$attempts,$expected]){
- $db->run("UPDATE inbox_jobs SET state=?,attempts=? WHERE id='health-current'",[$jstate,$attempts]);
- $current=$service->channel($one,'koctas',[],[],true,true)['questions'];
- check($current['status']===$expected&&$current['lastSuccessAt']===$stamp,'Kullanıcının soru kontrolü ve son başarılı taraması doğru gösterilir.');
+$readKoctas=static function(int $company)use($service,$db):array {
+ $jobs=array_column($db->all('SELECT provider,state,next_run,attempts,error FROM jobs WHERE company_id=?',[$company]),null,'provider');
+ return $service->channel($company,'koctas',[],$jobs,true,true)['questions'];
+};
+$koctas=$readKoctas($one);
+check($koctas['status']==='missing_queue'&&$koctas['lastSuccessAt']===null,'Koçtaş görevini eski gelen kutusu taraması karşılamaz.');
+foreach([$one,$two] as $company){
+ $db->run("INSERT INTO jobs(company_id,provider,state,next_run,attempts) VALUES(?,?,'pending',?,0)",[$company,KoctasQuestionAdapter::JOB,$now+120]);
+}
+check($readKoctas($one)['status']==='waiting','İlk Koçtaş soru taraması tamamlanmadan başarı gösterilmez.');
+$db->run('INSERT INTO application_preferences(preference_key,preference_value,version,updated) VALUES(?,?,1,?)',[
+ KoctasQuestionAdapter::stateKey($one),json_encode(['phase'=>'ready','lastSuccessAt'=>$stamp,'lastPageAt'=>$stamp],JSON_THROW_ON_ERROR),$now
+]);
+foreach([['pending',0,'ready'],['pending',1,'retry'],['running',1,'running'],['failed',2,'error'],['blocked',1,'error']]as[$jstate,$attempts,$expected]){
+ $db->run('UPDATE jobs SET state=?,attempts=? WHERE company_id=? AND provider=?',[$jstate,$attempts,$one,KoctasQuestionAdapter::JOB]);
+ $current=$readKoctas($one);
+ check($current['status']===$expected&&$current['lastSuccessAt']===$stamp&&$current['lastProgressAt']===$stamp,'Planlı soru kontrolü ve son başarılı taraması doğru gösterilir.');
  check($current['nextRunAt']===($jstate==='pending'?gmdate('c',$now+120):null),'Yalnız planlanmış istek zamanlanmış gösterilir.');
 }
-$other=$service->channel($two,'koctas',[],[],true,true)['questions'];
-check($other['status']==='inbox_open'&&$other['lastSuccessAt']===null,'Soru kontrolü başka mağazaya taşınmaz.');
+$other=$readKoctas($two);
+check($other['status']==='waiting'&&$other['lastSuccessAt']===null&&$other['lastProgressAt']===null,'Soru kontrolü başka mağazaya taşınmaz.');
 check($service->channel($one,'koctas',[],[],false,true)['questions']['status']==='not_configured','Bağlanmamış Koçtaş');
 check($service->channel($one,'koctas',[],[],true,false)['questions']['status']==='inactive','Pasif Koçtaş');
 $jobs=['PTT AVM'=>['state'=>'pending','next_run'=>$now+60,'attempts'=>0]];
@@ -41,7 +52,9 @@ $jobs['PTT AVM']=['state'=>'blocked','next_run'=>$now+3600,'attempts'=>2,'error'
 $denied=$service->channel($one,'pttavm',[],$jobs,true,true)['requests'];
 check($denied['status']==='error'&&str_contains($denied['message'],'erişimi reddediyor'),'Yetki hatası güvenli açıklamayla gösterilmeli');
 $jobs['PTT AVM']['error']='PRIVATE body token';
-check(!isset($service->channel($one,'pttavm',[],$jobs,true,true)['requests']['message']),'Ham kuyruk hatası dışarı sızmamalı');
+$pttFailure=$service->channel($one,'pttavm',[],$jobs,true,true)['requests'];
+check($pttFailure['status']==='error'&&$pttFailure['message']==='Siparişteki iptal ve iade durumları okunur. Açık talepler ayrıca kontrol edilir.'
+    &&!str_contains(json_encode($pttFailure,JSON_THROW_ON_ERROR),'PRIVATE'),'Ham kuyruk hatası yerine yalnız güvenli kapsam açıklaması gösterilir.');
 $jobs=['Yaklaşan: Pazarama'=>['state'=>'pending','next_run'=>$now+3600,'attempts'=>2,'error'=>Omnigo\PazaramaFinanceFailure::MESSAGE]];
 check($service->payout($one,'pazarama',$jobs,true,true)['message']===Omnigo\PazaramaFinanceFailure::MESSAGE,'Yalnız tanınan sabit finans açıklaması gösterilir');
 echo "Bağlantı kontrolü müşteri ayrımı ve yetki testleri geçti.\n";
@@ -59,11 +72,16 @@ $saveState('integration_health',['pazarama'=>[
     'waitingFor'=>['Pazarama'=>gmdate('c',$observed-60),'Pazarama Sorular'=>null],
 ]]);
 $db->run("INSERT INTO jobs(company_id,provider,state,next_run,attempts) VALUES(?,'Pazarama','pending',?,0),(?,'Pazarama Sorular','failed',?,5)",[$one,$observed+60,$one,$observed+60]);
+$db->run("INSERT INTO jobs(company_id,provider,state,next_run,attempts,error) VALUES(?,?,'pending',?,3,?)",
+    [$one,Omnigo\UpcomingPayoutAdapter::JOBS['pazarama'],$observed+3600,Omnigo\PazaramaFinanceFailure::MESSAGE]);
 $readPazarama=static function()use($health,$admin,$one):array {
     $report=$health->report($admin,0,$one);
     return array_column($report['items'],null,'channel')['Pazarama'];
 };
 $item=$readPazarama();
+$payout=$item['services']['payouts'];
+check($payout['status']==='retry'&&$payout['failedScans']===3&&$payout['message']===Omnigo\PazaramaFinanceFailure::MESSAGE,
+    'Pazarama MER-2 açıklaması aktarım özeti için hizmet alanına taşınır.');
 check($item['status']==='ready'&&$item['services']['questions']['status']==='error','Sipariş yeniden başarılı olsa da açık soru arızası kendi durumunda görünür');
 $db->run("UPDATE jobs SET state='running' WHERE company_id=? AND provider='Pazarama'",[$one]);
 check($readPazarama()['status']==='ready','Bir sonraki arka plan çalışması, son sağlıklı sipariş durumunu değiştirmez');
