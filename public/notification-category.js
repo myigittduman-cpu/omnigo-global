@@ -1,6 +1,7 @@
 import {notificationAvailable,notificationEnabled} from './customer-notifications.js';
 import {customerOrderEvent,customerOrderOptions} from './customer-order-notifications.js';
 import {labelMap as localizedLabels} from './i18n.js';
+import {isMarketplaceChangeNotice} from './notification-destination.js';
 
 export const notificationCategories=localizedLabels({
  marketplaces:'Pazaryeri Bildirimleri',
@@ -34,6 +35,7 @@ export function selectedNotificationCategory(state){
 export const notificationFeedCategory=(state,category)=>state.user?.role==='client'&&category==='marketplaces'?'setup':category;
 export function categoryForNotification(item){
  if(item.type==='operation'){
+  if(isMarketplaceChangeNotice(item))return 'stocks';
   if(item.events?.includes('store_setup_completed'))return 'marketplaces';
   if(item.events?.some(key=>['inventory_low','inventory_restocked','inventory_adjusted','purchase_price_updated','purchase_price_import_completed'].includes(key)))return 'stocks';
   if(customerOrderEvent(item))return 'customer-orders';

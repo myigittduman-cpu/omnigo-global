@@ -7,6 +7,8 @@ import {operationProducts} from './operation-notification-products.js';
 import {notificationTime} from './notification-time.js';
 import {sameWorkspace} from './workspace-context.js';
 import {loadNotificationDetail} from './notification-detail.js';
+import {isMarketplaceChangeNotice,marketplaceChangeDestination} from './notification-destination.js';
+import {openMarketplaceStatus} from './marketplace-status.js';
 import {notificationFields} from './notification-detail-view.js';
 import {inventoryNotificationDetail,inventoryNotificationTitle} from './inventory-notification.js';
 import {marketplaceImportTitle,marketplaceImportReportView} from './marketplace-import-report.js';
@@ -17,6 +19,11 @@ import {upcomingPaymentDate} from './upcoming-payment-model.js';
 const paymentOutcome=event=>event.events?.includes('payment_updated')&&['approval_overdue','approved'].includes(event.operation);
 const labels=localizedLabels({new_order:'Yeni sipariş geldi',cancelled:'Sipariş iptal edildi',cancellation_requested:'Sipariş için iptal talebi geldi',delivery_added:'Teslimatlar listesine eklendi',shipment_added:'Sevkiyatlar tablosuna eklendi',reconciliation_issue:'Sipariş mutabakatında fark var',reconciliation_recovered:'Sipariş mutabakatı düzeldi'});
 export function operationNotificationLabel(item){
+ if(isMarketplaceChangeNotice(item)){
+  const change=item.marketplaceChange,title=change?.title||item.productTitle;
+  const summary=item.message||[change?.provider,change?.sku,operationNotificationTitle(item)].filter(Boolean).join(' · ');
+  return (title?`<strong>${esc(title)}</strong> · `:'')+esc(summary);
+ }
  if(String(item.payoutChannel||'').trim().toLowerCase()==='shopify'){
   if(isUpcomingPayoutNotice(item))return esc(item.payoutDate?i18nText`${upcomingPaymentDate(item.payoutDate)} tarihli hakediş tutarı değişti`:i18nT('Hakediş tutarı değişti'));
   if(item.operation==='approval_overdue')return esc(i18nT('Hakediş onayı bekleniyor'));
@@ -41,11 +48,19 @@ export function operationNotificationDetail(event){
  return i18nHtml`<section class="notification-detail-summary ${(event.events||[]).includes('cancelled')?'is-cancelled':''}"><p>${operationNotificationLabel(event)}</p>${notificationTime(event.createdAt)}</section>${notificationFields([[i18nT('İşlemi yapan'),event.actorName],[i18nT('Sipariş sayısı'),event.orderCount],[i18nT('Parça adedi'),event.pieceCount],[i18nT('İade durumu'),event.statusLabel],[i18nT('Müşteri adı'),event.buyerName],[i18nT('Pazaryeri'),event.provider],[i18nT('Sipariş numarası'),event.orderNumber],[i18nT('Şehir'),event.city],[i18nT('Talep edilen adet'),event.quantity],[i18nT('Talep tutarı'),Number.isSafeInteger(event.claimAmountCents)?money(event.claimAmountCents):null],[i18nT('İptal edilen adet'),event.cancelledQuantity],[i18nT('Eklenen sevkiyat satırı'),event.shipmentCount]])}${operationProducts(event)}`;
 }
 export async function openOperationNotification(item,state,token){
+ if(!sameWorkspace(state,token)||isMarketplaceChangeNotice(item)&&state.user?.role!=='admin')return;
  const orderEvent=(item.events||[]).some(event=>['cancelled','cancellation_requested','return_updated','delivery_added','shipment_added'].includes(event));
  const endpoint=`/notifications/operation/${item.id}?company=${token.company}`;
  const request=signal=>api(endpoint,'GET',undefined,{signal});
  let detail,body;
- const dialog=await loadNotificationDetail(state,token,{title:operationNotificationTitle(item),className:'event-notification-dialog'+(marketplaceImportTitle(item)?' marketplace-import-dialog':'')+(orderEvent?' order-operation-dialog':''),request,titleFor:operationNotificationTitle,render:event=>{
+ const redirect=event=>{
+  if(!isMarketplaceChangeNotice(event))return;
+  const target=marketplaceChangeDestination(event,state,token);
+  if(!target)throw new Error(i18nT('Bu ürünün değişiklik geçmişine erişemiyorsunuz.'));
+  return ()=>{if(target.current())openMarketplaceStatus(target);};
+ };
+ const title=item.events?operationNotificationTitle(item):i18nT('Bildirim ayrıntıları');
+ const dialog=await loadNotificationDetail(state,token,{title,className:'event-notification-dialog'+(marketplaceImportTitle(item)?' marketplace-import-dialog':'')+(orderEvent?' order-operation-dialog':''),request,redirect,titleFor:operationNotificationTitle,render:event=>{
   detail=event;body=document.querySelector('#dialog .dialog-body');
   return operationNotificationDetail(event);
  },read:()=>api(`/notifications/operation/${item.id}/read?company=${token.company}`,'POST',{})});
@@ -86,6 +101,7 @@ export async function openOperationNotification(item,state,token){
  return dialog;
 }
 export function operationNotificationTitle(event){
+ if(isMarketplaceChangeNotice(event))return i18nT('Pazaryeri ürün bilgileri değişti');
  if(event.purchaseImportId||event.events?.includes('purchase_price_import_completed'))return i18nT('Alış fiyatı aktarımı');
  if(paymentOutcome(event))return i18nT(event.operation==='approved'?'Hakediş onaylandı':'Hakediş onayı bekleniyor');
  if(event.events?.includes('store_setup_completed'))return i18nT('Mağaza kurulumu tamamlandı');

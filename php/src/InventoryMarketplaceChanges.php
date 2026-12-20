@@ -19,6 +19,12 @@ final class InventoryMarketplaceChanges
         if($page===false||!is_string($provider)||!is_string($query)||mb_strlen($query)>120)
             throw new \InvalidArgumentException('Pazaryeri, arama veya sayfa bilgisini kontrol edin.');
         $provider=trim($provider);
+        $auditId=null;
+        if(array_key_exists('auditId',$input)){
+            $auditId=filter_var($input['auditId'],FILTER_VALIDATE_INT,['options'=>['min_range'=>1]]);
+            if($auditId===false||$provider===''||$key===null||trim($query)!=='')
+                throw new \InvalidArgumentException('Değişikliğin ürün ve pazaryeri bilgisini kontrol edin.');
+        }
         $labels=(new InventoryStatusCoverage($this->db,$this->directStore))->connected($company);
         if($provider!==''&&!in_array($provider,$labels,true))throw new \InvalidArgumentException('Bağlı ve görünür bir pazaryeri seçin.');
         if($provider!=='')$labels=[$provider];
@@ -29,11 +35,23 @@ final class InventoryMarketplaceChanges
             foreach(self::ACTIONS as $prefix)$actions[$prefix.$label]=$label;
         }
         $items=[];$skip=$page*self::PAGE_SIZE;
+        // Pin the exact event once, even when subsequent imports pushed it off the first page.
+        if($auditId!==null&&$page===0&&$actions){
+            $event=$this->db->one('SELECT action,created,after_value FROM audit WHERE company_id=? AND id=?',[$company,$auditId]);
+            if(isset($actions[$event['action']??''])){
+                $payload=json_decode($event['after_value'],true,64);
+                if(in_array($payload['listing']??null,$ids[$provider],true)){
+                    $pinned=InventoryMarketplaceChangeView::item($event,$provider,$showPrices);
+                    if($pinned!==null)$items[]=['highlighted'=>true]+$pinned;
+                }
+            }
+        }
+        $size=self::PAGE_SIZE+count($items);
         if($actions){
             $before=null;
             do{
                 $limit=min(256,max($before===null?24:128,$skip+self::PAGE_SIZE+1));
-                $rows=$this->batch($company,$actions,$ids,trim($query),$before,$limit);
+                $rows=$this->batch($company,$actions,$ids,trim($query),$before,$limit,$auditId);
                 foreach($rows as $row){
                     $before=(int)$row['id'];
                     $name=$actions[$row['action']]??null;
@@ -41,7 +59,7 @@ final class InventoryMarketplaceChanges
                     $item=InventoryMarketplaceChangeView::item($row,$name,$showPrices);
                     if($item===null)continue;
                     if($skip>0){--$skip;continue;}
-                    if(count($items)===self::PAGE_SIZE)return ['items'=>$items,'page'=>$page,'hasMore'=>true];
+                    if(count($items)===$size)return ['items'=>$items,'page'=>$page,'hasMore'=>true];
                     $items[]=$item;
                 }
             }while(count($rows)===$limit);
@@ -75,7 +93,7 @@ final class InventoryMarketplaceChanges
     }
 
     /** Bound each company/action index walk before merging channels. No full audit sort or per-event queries. */
-    private function batch(int $company,array $actions,?array $ids,string $query,?int $before,int $limit):array
+    private function batch(int $company,array $actions,?array $ids,string $query,?int $before,int $limit,?int $auditId):array
     {
         $branches=[];$params=[];
         $search=$query===''?'':$this->searchExpression();
@@ -83,6 +101,7 @@ final class InventoryMarketplaceChanges
         foreach($actions as $action=>$label){
             $where='company_id=? AND action=?';
             array_push($params,$company,$action);
+            if($auditId!==null){$where.=' AND id<>?';$params[]=$auditId;}
             if($before!==null){$where.=' AND id<?';$params[]=$before;}
             if($label==='Pazarama'&&$ids===null&&!$this->db->mysql()){
                 // Skip the writer's frequent approval-only noise before paging. Other JSON formats are checked in PHP.

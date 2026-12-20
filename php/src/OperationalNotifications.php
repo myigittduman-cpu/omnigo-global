@@ -14,14 +14,15 @@ final class OperationalNotifications
         $insert=$this->db->mysql()?'INSERT IGNORE':'INSERT OR IGNORE';
         $result=$this->db->run("$insert INTO order_notifications(company_id,provider,order_key,event_type,payload,created) VALUES(?,?,?,?,?,?)",
             [$company,$provider,hash('sha256',$type.':'.$auditId),$type,json_encode(['auditId'=>$auditId,...$summary],JSON_THROW_ON_ERROR),gmdate('c')]);
-        if($result->rowCount()===1)PushRoutes::devices($this->db)->enqueue($this->db->insertId());
+        if($result->rowCount()===1&&!in_array(MarketplaceChangeNotice::EVENT,$summary['events']??[],true))
+            PushRoutes::devices($this->db)->enqueue($this->db->insertId());
     }
     public function summary(int $company,int $id): array
     {
         $row=$this->db->one("SELECT payload,created,provider FROM order_notifications WHERE id=? AND company_id=? AND event_type='operation'",[$id,$company]);
         if(!$row)Http::fail(404,'İşlem bildirimi bulunamadı.');
         $summary=json_decode($row['payload'],true,16,JSON_THROW_ON_ERROR);
-        if(in_array(InventoryOrderCatalogueMatch::EVENT,$summary['events']??[],true))
+        if(array_intersect([InventoryOrderCatalogueMatch::EVENT,MarketplaceChangeNotice::EVENT],$summary['events']??[]))
             return [...$summary,'message'=>ActivityNotification::message($summary),'view'=>'inventory','createdAt'=>$row['created']];
         if(StoreSetupRun::isNotice($summary))return [...$summary,'message'=>StoreSetupRun::presentation()['title'],'createdAt'=>$row['created']];
         if(UpcomingPayoutNotice::isEvent($summary))return [...$summary,'message'=>UpcomingPayoutNotice::presentation()['title'],'createdAt'=>$row['created']];
@@ -42,7 +43,7 @@ final class OperationalNotifications
     {
         $summary=$this->summary($company,$id);
         if(in_array(InventoryPurchaseImport::EVENT,$summary['events']??[],true))return $summary;
-        if(in_array(InventoryOrderCatalogueMatch::EVENT,$summary['events']??[],true))return $summary;
+        if(array_intersect([InventoryOrderCatalogueMatch::EVENT,MarketplaceChangeNotice::EVENT],$summary['events']??[]))return $summary;
         if(StoreSetupRun::isNotice($summary))return $summary;
         if(UpcomingPayoutNotice::isEvent($summary))return (new UpcomingPayoutNotice($this->db))->detail($company,$id,$summary);
         if(IntegrationImportPresentation::isEvent($summary)){

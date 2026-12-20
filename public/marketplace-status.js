@@ -6,7 +6,7 @@ import {html,t} from './i18n.js';
 import {latestPageRead} from './latest-page-read.js';
 import {marketplaceSummary,marketplaceMatrix,marketplacePages,marketplaceDetail,listingSources} from './marketplace-status-view.js';
 
-export function openMarketplaceStatus({endpoint,current,onCreate}){
+export function openMarketplaceStatus({endpoint,current,onCreate,notice}){
  const dialog=document.createElement('dialog');
  dialog.className='inventory-dialog stock-comparison-dialog';
  dialog.setAttribute('aria-labelledby','comparison-title');
@@ -44,6 +44,23 @@ export function openMarketplaceStatus({endpoint,current,onCreate}){
  const changes=dialog.querySelector('[data-changes]'),comparison=dialog.querySelector('[data-summary]');
  const detailRead=latestPageRead({},()=>alive()&&Boolean(selected)&&!child&&historyPanel.hidden);
  let historyScroll=0;
+ async function openNotice(){
+  const request=read.begin();
+  try{
+   const key=notice.productKey;
+   if(!/^[a-f0-9]{64}$/.test(key)||!Number.isSafeInteger(notice.auditId)||notice.auditId<1)
+    throw new Error(t('Bildirimdeki ürün bilgisi doğrulanamadı.'));
+   const result=await api(endpoint('/marketplace-status?'+new URLSearchParams({key})),'GET',undefined,{signal:request.signal});
+   if(!request.active())return;
+   const item=result.items.find(entry=>entry.key===key);
+   if(!item||!result.providers.some(p=>p.name===notice.provider&&p.name!=='Shopify'))
+    throw new Error(t('Bu ürün veya pazaryeri artık listede görünmüyor.'));
+   list.hidden=true;
+   history.open(result,item,notice);
+  }catch(error){
+   if(request.active())table.innerHTML=contentError(error.message);
+  }finally{request.finish();}
+ }
  function switchView(open){
   if(!alive()||child||open===!historyPanel.hidden||!data)return;
   changes.setAttribute('aria-pressed',String(open));
@@ -76,6 +93,7 @@ export function openMarketplaceStatus({endpoint,current,onCreate}){
  async function refresh(){
   if(!alive()||document.hidden||child||model.loading)return;
   if(!historyPanel.hidden)return history.refresh();
+  if(notice)return openNotice();
   if(!selected)return load({},false,true);
   const request=detailRead.begin();
   try{
@@ -166,6 +184,7 @@ export function openMarketplaceStatus({endpoint,current,onCreate}){
   }
  }
  function back(){
+  if(notice){dialog.close();return;}
   if(!historyPanel.hidden){switchView(false);return;}
   if(!selected){dialog.close();return;}
   detailRead.cancel();
@@ -227,7 +246,14 @@ export function openMarketplaceStatus({endpoint,current,onCreate}){
    }
   });
  };
+ if(notice){
+  title.textContent=t('Ürün değişiklik geçmişi');
+  dialog.querySelector('.comparison-switch').hidden=true;
+  for(const el of list.children)el.hidden=el!==table;
+  table.innerHTML=loadingState('Değişiklikler yükleniyor…');
+ }
  showDesktopDialog(dialog);
- void load();
+ if(notice)void openNotice();
+ else void load();
  return dialog;
 }

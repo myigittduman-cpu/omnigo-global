@@ -70,4 +70,8 @@ test('marketplace history keeps old and new values together without exposing mar
  assert.match(output,/&lt;b&gt;Ürün/);
  assert.doesNotMatch(output,/<img onerror|<b>Ürün/);
  assert.match(changesView([]),/kayıtlı değişiklik yok/);
+ const marked=changesView([{...data,highlighted:true},data]);
+ assert.equal(marked.match(/Bildirimdeki değişiklik/g).length,1);
+ assert.match(marked,/<tbody class="comparison-highlight">/);
+ assert.doesNotMatch(output,/comparison-marker/);
 });

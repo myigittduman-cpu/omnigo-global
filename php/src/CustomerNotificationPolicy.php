@@ -13,7 +13,7 @@ final class CustomerNotificationPolicy
         'stock'=>[
             'stockDepleted'=>['inventory_low'],
             'stockRestocked'=>['inventory_restocked'],
-            'stockAdjusted'=>['inventory_adjusted'],
+            'stockAdjusted'=>['inventory_adjusted',MarketplaceChangeNotice::EVENT],
             'stockPurchasePrice'=>['purchase_price_updated',InventoryPurchaseImport::EVENT],
         ],
         'cancellation'=>['orderCancellationRequests'=>['cancellation_requested'],'orderCancelled'=>['cancelled']],
@@ -52,6 +52,12 @@ final class CustomerNotificationPolicy
         return $options;
     }
     public function enabled(string $key): bool{return $key!=='connections'&&!empty($this->settings[$key])&&!empty($this->options()[$key]);}
+
+    private function marketplaceChangesEnabled():bool
+    {
+        return ($this->user['role']??'')==='admin'&&!empty($this->access['grants']['inventory']['viewMarketplaceStocks'])
+            &&$this->enabled('stock')&&$this->enabled('stockAdjusted');
+    }
 
     private function enabledEvents(string $group):array
     {
@@ -122,6 +128,10 @@ final class CustomerNotificationPolicy
             }
         }
         $audience=$admin?"($type<>'operation' OR NOT ($clientAudience)) AND (NOT $internal OR $payload LIKE '%\"audience\":\"admin\"%')":"NOT $internal AND ($type<>'operation' OR COALESCE($payload,'{}') NOT LIKE '%\"audience\":\"admin\"%')";
+        $changed=str_replace('_','!_',MarketplaceChangeNotice::EVENT);
+        $floor=max((int)($floors['stock']['order']??-1),(int)($floors['stockAdjusted']['order']??-1));
+        $allowed=$this->marketplaceChangesEnabled()?"($id>$floor AND $payload LIKE '%\"audience\":\"admin\"%' AND JSON_EXTRACT($payload,'$.marketplaceChange.companyId')=$this->company)":'1=0';
+        $audience.=" AND ($type<>'operation' OR $payload NOT LIKE '%\"$changed\"%' ESCAPE '!' OR $allowed)";
         return $parts?'(('.implode(' OR ',$parts).") AND ($audience) AND COALESCE($payload,'{}') NOT LIKE '%\"duplicateOf\"%')":'1=0';
     }
     public function permits(array $event): bool
@@ -132,6 +142,11 @@ final class CustomerNotificationPolicy
         // Liste, ayrıntı, okunma ve cihaz bildirimi aynı alıcı grubunu kullanır.
         // Alıcı grubu olmayan eski kayıtların mevcut yetki kuralları korunur.
         if(in_array($detail['audience']??null,['admin','client'],true)&&$detail['audience']!==($this->user['role']??''))return false;
+        if(in_array(MarketplaceChangeNotice::EVENT,$detail['events']??[],true))
+            return $this->marketplaceChangesEnabled()&&($event['event_type']??'')==='operation'&&($detail['audience']??'')==='admin'
+                &&($detail['marketplaceChange']['companyId']??null)===$this->company
+                &&MarketplaceVisibility::visible((string)($event['provider']??''))
+                &&$this->allowsActivity('stock',[MarketplaceChangeNotice::EVENT],isset($event['id'])?(int)$event['id']:null);
         if(StoreSetupRun::isNotice($detail))return ($event['event_type']??'')==='operation'&&($detail['audience']??'')===($this->user['role']??'');
         if(IntegrationImportPresentation::isEvent($detail))return $this->enabled('imports')&&($this->user['role']??'')==='admin'&&($event['event_type']??'')==='operation'&&($detail['audience']??'')==='admin';
         if(in_array(InventoryOrderCatalogueMatch::EVENT,$detail['events']??[],true))

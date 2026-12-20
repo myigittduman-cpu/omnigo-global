@@ -2,7 +2,47 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
-import {notificationView,hasNotificationDetail} from '../public/notification-destination.js';
+import {notificationView,hasNotificationDetail,marketplaceChangeDestination} from '../public/notification-destination.js';
+import {workspaceToken} from '../public/workspace-context.js';
+import {categoryForNotification} from '../public/notification-category.js';
+import {notificationList} from '../public/notification-view.js';
+import {operationNotificationTitle} from '../public/operation-notification.js';
+
+const change={
+ type:'operation',id:78,companyId:1,events:['marketplace_product_changed'],
+ message:'n11 · TEST-1 · Güncellendi · Fiyat, Stok',
+ marketplaceChange:{companyId:1,auditId:91,provider:'n11',productKey:'b'.repeat(64),title:'Kahve <ürün>',sku:'TEST-1'}
+};
+test('Ürün değişikliği zilde stok grubunda ürün adı, pazaryeri, kod ve değişen alanlarıyla görünür',()=>{
+ assert.equal(categoryForNotification(change),'stocks');
+ const list=notificationList({items:[change]},'','all','stocks',true);
+ assert.match(list,/data-notification="operation:78"/);
+ assert.match(list,/Kahve &lt;ürün&gt;/);
+ assert.match(list,/n11 · TEST-1 · Güncellendi · Fiyat, Stok/);
+ assert.doesNotMatch(list,/Sipariş|<ürün>/);
+ assert.doesNotMatch(notificationList({items:[change]},'','all','marketplaces',true),/operation:78/);
+ assert.equal(operationNotificationTitle(change),'Pazaryeri ürün bilgileri değişti');
+});
+test('Değişiklik hedefi doğrulanmış stok kartı, işlem ve şirket bilgilerini korur',()=>{
+ const state={user:{role:'admin',id:2},company:1},token=workspaceToken(state);
+ const target=marketplaceChangeDestination(change,state,token);
+ assert.equal(target.endpoint('/marketplace-changes?auditId=91'),'/inventory/marketplace-changes?auditId=91&company=1');
+ assert.deepEqual(target.notice,change.marketplaceChange);
+ assert.equal(target.current(),true);
+ for(const invalid of [{companyId:2},{auditId:0},{productKey:'h'.repeat(64)},{provider:''},{provider:'Shopify'}]){
+  assert.equal(marketplaceChangeDestination({...change,marketplaceChange:{...change.marketplaceChange,...invalid}},state,token),null);
+ }
+ assert.equal(marketplaceChangeDestination({...change,companyId:2},state,token),null);
+ state.data={workspaceAccess:{grants:{inventory:{viewMarketplaceStocks:false}}}};
+ assert.equal(target.current(),false);
+ state.data=null;
+ state.user.role='client';
+ assert.equal(marketplaceChangeDestination(change,state,token),null);
+ state.user.role='admin';
+ state.contextRevision=1;
+ assert.equal(target.current(),false);
+ assert.equal(marketplaceChangeDestination(change,state,token),null);
+});
 
 test('Bildirim hedefi stok, iade ve hakediş sayfasını korur; müşteri yönetici sayfalarına yönlenmez',()=>{
  for(const view of ['payments','inventory','returns','orders','shipments','support','connections'])assert.equal(notificationView({view,type:'operation'},'admin'),view);
@@ -34,6 +74,18 @@ function handlerFixture(file,{role='client',allowed=['orders','payments','suppor
  });
  return {calls,dispatch:detail=>handler({detail})};
 }
+
+test('Pazaryeri değişikliklerinde aynı mağazadaki taslaklar korunur ve başka mağazaya yalnız yönetici geçebilir',async()=>{
+ const item={...change,noticeId:change.id};
+ for(const [role,companyId,allowDraftLeave,expected] of [
+  ['admin',1,true,['close',['detail',78]]],['admin',1,false,[]],['admin',2,true,[['switch',2,'inventory']]],
+  ['admin',3,true,[]],['client',1,true,[]]
+ ]){
+  const fixture=handlerFixture('public/app.js',{role,allowed:['inventory'],allowDraftLeave});
+  await fixture.dispatch({...item,companyId});
+  assert.deepEqual(fixture.calls,expected);
+ }
+});
 
 test('Bakım açıkken bildirim sayfa veya mağaza değiştirmez',async()=>{
  const fixture=handlerFixture('public/app.js',{role:'admin',maintenance:true});

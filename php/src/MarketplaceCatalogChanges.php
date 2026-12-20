@@ -72,6 +72,7 @@ final class MarketplaceCatalogChanges
             $this->db->run("INSERT INTO inventory_change_events(company_id,event_key,product_key,actor_id,payload,state,created) VALUES(?,?,?,0,?,'catalog_review',?)",[$company,$key,$product,$payload,$now]);
         }
         $this->db->run('INSERT INTO audit(company_id,action,after_value,created) VALUES(?,?,?,?)',[$company,'catalog_observed:'.$provider,$payload,$now]);
+        (new MarketplaceChangeNotice($this->db))->publish($company,$this->db->insertId(),$entry,$old['listing_key']??null);
     }
 
     private function readback(int $company,string $provider,array $row,array $evidence,array $changes,string $status='changed'): void
@@ -84,6 +85,7 @@ final class MarketplaceCatalogChanges
             'status'=>$status,'reason'=>null,'changes'=>$changes];
         $this->db->run('INSERT INTO audit(company_id,action,after_value,created) VALUES(?,?,?,?)',
             [$company,'catalog_readback:'.$provider,json_encode($entry,JSON_THROW_ON_ERROR|JSON_UNESCAPED_UNICODE),gmdate('c')]);
+        (new MarketplaceChangeNotice($this->db))->publish($company,$this->db->insertId(),$entry,$row['listing_key']??null);
     }
 
     public function metadata(int $company,array $row,array $before,array $after): void
@@ -153,7 +155,7 @@ final class MarketplaceCatalogChanges
             AND remote_id<>'' AND remote_id NOT LIKE 'order-sku:%' AND observed_at>=? LIMIT 1",
             [$company,$provider,gmdate('Y-m-d\TH:i:s',$start)]))return;
         $excluded=array_fill_keys(array_map([InventoryLiveSkuIdentity::class,'normalize'],$pending),true);
-        $rows=$this->db->run("SELECT l.remote_id,l.sku,l.evidence FROM inventory_listings l
+        $rows=$this->db->run("SELECT l.listing_key,l.remote_id,l.sku,l.evidence FROM inventory_listings l
             WHERE l.company_id=? AND l.provider=? AND l.observed_at>=? AND l.observed_at<?
                 AND l.remote_id<>'' AND l.remote_id NOT LIKE 'order-sku:%'",
             [$company,$provider,gmdate('Y-m-d\TH:i:s',$previous),gmdate('Y-m-d\TH:i:s',$end+1)]);

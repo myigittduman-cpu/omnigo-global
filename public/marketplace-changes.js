@@ -14,8 +14,10 @@ export function changesView(items){
  const rows=items.map(item=>{
   const time=new Date(item.at);
   const fields=item.changes.length?item.changes:[{field:labels[item.status]??'İlan durumu'}];
-  return '<tbody>'+fields.map(({field,before,after},i)=>html`<tr>
-   ${i===0?`<th scope="rowgroup" rowspan="${fields.length}"><strong>${display(item.title||item.sku)}</strong><small>${display(item.sku)}</small></th>
+  const group=item.highlighted?'<tbody class="comparison-highlight">':'<tbody>';
+  const marker=item.highlighted?'<small class="comparison-marker">'+t('Bildirimdeki değişiklik')+'</small>':'';
+  return group+fields.map(({field,before,after},i)=>html`<tr>
+   ${i===0?`<th scope="rowgroup" rowspan="${fields.length}">${marker}<strong>${display(item.title||item.sku)}</strong><small>${display(item.sku)}</small></th>
     <td rowspan="${fields.length}"><div class="comparison-identity">${marketplaceLogo(item.provider,'')}<span>${display(item.provider)}
       <small>${Number.isFinite(time.valueOf())?esc(date.format(time)):'—'}</small></span></div></td>
     <td rowspan="${fields.length}">${esc(t(labels[item.status]??'İlan değişikliği'))}</td>`:''}
@@ -48,6 +50,8 @@ export function marketplaceChanges(panel,endpoint,alive){
    }
    state.page=result.page;
    message.textContent=t('Son aktarımlarda kaydedilen değişiklikler')+' · '+t('Sayfa')+' '+(state.page+1);
+   if(context.auditId&&state.page===0&&!result.items[0]?.highlighted)
+    message.textContent=t('Bildirimdeki kayıt artık görüntülenemiyor. Ürünün erişilebilir geçmişi aşağıda.');
    nav.innerHTML=html`<button type="button" data-step="-1" class="btn" ${state.page===0?'disabled':''}>Önceki</button>
      <button type="button" data-step="1" class="btn" ${result.hasMore?'':'disabled'}>Sonraki</button>`;
    if(!quiet)panel.closest('dialog').scrollTop=0;
@@ -58,7 +62,7 @@ export function marketplaceChanges(panel,endpoint,alive){
    }
   }finally{request.finish();}
  }
- function open(data,item){
+ function open(data,item,notice){
   const options=data.providers.filter(p=>p.name!=='Shopify').map(p=>`<option value="${esc(p.name)}">${esc(p.name)}</option>`).join('');
   state.rendered=null;
   state.page=0;
@@ -71,8 +75,10 @@ export function marketplaceChanges(panel,endpoint,alive){
    </form><div class="comparison-caption" role="status"></div><div data-results>${loadingState('Değişiklikler yükleniyor…')}</div>
    <nav class="comparison-pages" aria-label="Değişiklik sayfaları"></nav>`;
   form=panel.querySelector('form');body=panel.querySelector('[data-results]');nav=panel.querySelector('nav');message=panel.querySelector('[role=status]');
+  if(notice)form.elements.provider.value=notice.provider;
   const filter=()=>{
    context={provider:form.elements.provider.value,query:form.elements.query?.value.trim()||'',...(item?{key:item.key}:{})};
+   if(notice&&context.provider===notice.provider)context.auditId=notice.auditId;
    void update(0);
   };
   form.onsubmit=event=>{event.preventDefault();filter();};

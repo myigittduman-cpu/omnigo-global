@@ -21,14 +21,16 @@ export function notificationDetailShell(state,token,title,className='event-notif
  return {dialog,body,signal:abort.signal,active,show(markup){if(active())paintContent(body,markup);},title(value){if(active())dialog.querySelector('.dialog-head h2').textContent=value;},fail(error){if(active()&&error.name!=='AbortError')paintContent(body,contentError(error.message));}};
 }
 
-export async function loadNotificationDetail(state,token,{title,className,request,render,titleFor,read}){
+export async function loadNotificationDetail(state,token,{title,className,request,render,titleFor,read,redirect}){
  const shell=notificationDetailShell(state,token,title,className);
  try{
   const detail=await request(shell.signal);if(!shell.active())return shell.dialog;
-  if(detail?.view==='shopify'&&notificationView(detail,state.user?.role)==='shopify'){
+  const openTarget=redirect?.(detail);
+  if(openTarget||detail?.view==='shopify'&&notificationView(detail,state.user?.role)==='shopify'){
    if(read)try{await read();}catch{if(shell.active())toast(t('Bildirim okundu olarak kaydedilemedi.'));}
    if(!shell.active())return shell.dialog;
    shell.dialog.close();
+   if(openTarget){openTarget();return shell.dialog;}
    window.dispatchEvent(new CustomEvent('omnigo-order-open',{detail:{type:detail.type,companyId:Number(token.company),view:'shopify',shopifySection:detail.shopifySection}}));
    return shell.dialog;
   }

@@ -1,3 +1,24 @@
+.stock-cards-tabbar .stock-cards-shortcuts>.btn[data-marketplace-status]{
+ position:relative;color:#1b2332!important;border-color:#f7d884!important;font-weight:700!important;
+ background:linear-gradient(120deg,#e5b34c,#ffe69b 43%,#f5cb6c 69%,#daaa40) #e2b44f!important;
+ box-shadow:inset 0 1px #fff6cc9c,0 2px 10px #dda63124!important;
+}
+.stock-cards-tabbar .stock-cards-shortcuts>.btn[data-marketplace-status]:enabled:hover{
+ border-color:#ffedb7!important;box-shadow:inset 0 0 0 1px #fff0b986,0 0 13px #dda63147!important;
+}
+@media(prefers-reduced-motion:no-preference) and (forced-colors:none){
+ .stock-cards-tabbar .stock-cards-shortcuts>.btn[data-marketplace-status]:enabled::before{
+  content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;
+  background:linear-gradient(113deg,transparent 42%,#fff6cd33 47%,#fffbe278 50%,#fff6cd33 53%,transparent 58%) 100% 0/320% 100% no-repeat;
+  animation:marketplace-glint 5.6s ease-in-out infinite;
+ }
+}
+@keyframes marketplace-glint{0%,68%{background-position:100% 0}98%,100%{background-position:0 0}}
+.stock-comparison-dialog .comparison-history .comparison-highlight tr>:is(th,td){
+ background:color-mix(in srgb,var(--comparison-gold) 11%,var(--comparison-surface));
+}
+.stock-comparison-dialog .comparison-highlight th{box-shadow:inset 3px 0 var(--comparison-gold)}
+.stock-comparison-dialog .comparison-highlight .comparison-marker{color:var(--comparison-gold);font-weight:700;margin-bottom:4px}
 .stock-comparison-dialog{
  --comparison-line:var(--control-border,#c7aa724f);--comparison-surface:var(--control-surface,#1c2535);
  --comparison-gold:var(--gold,#dec18a);

@@ -9,7 +9,7 @@ $stocks=$feed->listing(1,1,0,'all','stocks');$last=$feed->listing(1,1,1,'all','s
 check($stocks['counts']['all']===32&&count($stocks['items'])===30&&count($last['items'])===2,'Stok kapsamı sayfalamadan önce uygulanır.');
 check(count(array_filter($stocks['items'],fn($item)=>$item['category']==='stocks'&&array_intersect(['inventory_low','inventory_adjusted'],$item['events'])))===30,'Stok öğeleri kendi kategorisiyle döner.');
 $market=$feed->listing(1,1,0,'all','marketplaces');$usersBefore=$feed->listing(1,1,0,'all','users')['counts'];
-check($market['counts']['all']===36&&!array_filter($market['items'],fn($item)=>in_array('inventory_low',$item['events']??[],true)),'Diğer işlemler pazaryeri kategorisinde; sıfır stoklar yalnız stok sekmesinde.');
+check($market['counts']===$marketplacePage['counts']&&!array_filter($market['items'],fn($item)=>in_array('inventory_low',$item['events']??[],true)),'Diğer işlemler pazaryeri kategorisinde; sıfır stoklar yalnız stok sekmesinde.');
 check($stocks['categoryCounts']['stocks']['all']===32&&$stocks['totalUnread']===$market['totalUnread'],'Kategori ve genel zil sayaçları tutarlı.');
 check($feed->listing(2,1,0,'all','stocks')['counts']['all']===0&&$feed->listing(1,2,0,'all','stocks')['counts']['all']===0,'Müşteri rolü ve başka firma stok uyarısı kazanmaz.');
 $state->bulk(1,1,$stocks['through'],false,'stocks');
