@@ -175,10 +175,10 @@ try{
     verifyCatalogSummary($readStock(true)['saleActive']===true&&$readStock(true)['quantity']===3,
         'Sıradaki genel okuma, doğrulanmış ilan durumunu ve yeni stok miktarını birlikte göstermeli.');
     verifyCatalogSummary($readStock(false)['saleActive']===null,'Aktarımda kullanılan ham ilan verisine ekran doğrulaması eklenmemeli.');
-    verifyCatalogSummary($fileStatus()==='active'&&$detailStatus()==='active','Dosya Merkezi ve Stok Kartları tamamlanmış onayı birlikte göstermeli.');
+    verifyCatalogSummary($fileCenter->listing(1,0,'PZR-SKU',availability:'stocked')['total']===1&&$fileStatus()==='active'&&$detailStatus()==='active','Dosya Merkezi ve Stok Kartları tamamlanmış onayı birlikte göstermeli.');
 }finally{$pazaramaDb->pdo->exec('PRAGMA query_only=OFF');}
 $pazaramaDb->run("UPDATE inventory_listings SET evidence=JSON_SET(evidence,'$.saleActive',0)");
-verifyCatalogSummary($readStock(true)['saleActive']===false&&$fileStatus()==='closed'&&$detailStatus()==='closed',
+verifyCatalogSummary($fileCenter->listing(1,0,'PZR-SKU',availability:'stocked')['total']===0&&$readStock(true)['saleActive']===false&&$fileStatus()==='closed'&&$detailStatus()==='closed',
     'Açıkça kapanmış ilan önceki onayla satışa açık gösterilmemeli.');
 $pazaramaDb->run('UPDATE inventory_listings SET evidence=?',[$fresh['evidence']]);
 $pazaramaDb->run("UPDATE inventory_catalog_jobs SET error='Denetim yapılamadı' WHERE provider='pazarama'");

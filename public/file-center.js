@@ -31,6 +31,14 @@ if(typeof document!=='undefined'){
  document.head.append(style);
 }
 
+const availabilityOptions={stocked:'Stoklu ve satışa açık',other:'Diğer ürünler',all:'Tüm ürünler'};
+const availabilityValue=value=>Object.hasOwn(availabilityOptions,value)?value:'stocked';
+
+export function fileCenterListPath(company,{fileCenterTab,page,query,brand,sort,filter}){
+ const filters=fileCenterTab==='products'?{query,brand,sort,availability:availabilityValue(filter)}:{};
+ return '/file-center/'+fileCenterTab+'?'+new URLSearchParams({company,page,...filters});
+}
+
 export function bindFileCenter(app,state){
  const root=app.querySelector('[data-file-center]');
  if(!root||state.demo||!customerCan(state,'fileCenter'))return;
@@ -39,9 +47,10 @@ export function bindFileCenter(app,state){
  const selectionScope=state.data?.workspaceAccess?.setupOptions;
  const productsEnabled=!selectionScope||selectionScope.live.includes('fileCenter');
  const views=productsEnabled?['products','archive']:['archive'];
- const model={fileCenterTab:views[0],page:0,query:'',brand:'',sort:'stable',data:null,loading:false,busy:false};
- const snapshot=pageSnapshot(state,'fileCenter',['fileCenterTab','page','query','brand','sort','data']);
+ const model={fileCenterTab:views[0],page:0,query:'',brand:'',sort:'stable',filter:'stocked',data:null,loading:false,busy:false};
+ const snapshot=pageSnapshot(state,'fileCenter',['fileCenterTab','page','query','brand','sort','filter','data']);
  snapshot.restore(model);
+ model.filter=availabilityValue(model.filter);
  if(!views.includes(model.fileCenterTab))Object.assign(model,{fileCenterTab:views[0],page:0,query:'',data:null});
  const read=latestPageRead(model,current);
  const isArchive=()=>model.fileCenterTab==='archive';
@@ -64,6 +73,9 @@ export function bindFileCenter(app,state){
      <select name="sort" aria-label="Ürün sıralaması">
       ${['stable','sku','name_asc','name_desc'].map(value=>html`<option value="${value}">${t(inventorySortOptions[value])}</option>`).join('')}
      </select>
+     <select name="availability" aria-label="Ürün görünümü">
+      ${Object.entries(availabilityOptions).map(([value,label])=>html`<option value="${value}">${t(label)}</option>`).join('')}
+     </select>
     </div>
    </form>
    <div class="file-center-actions">
@@ -77,7 +89,7 @@ export function bindFileCenter(app,state){
  const transfers=transferButton?mountFileCenterTransfer(transferButton,{company:token.company,current}):null;
  const table=root.querySelector('[data-file-center-result]');
  const search=root.querySelector('form');
- const {brand,sort}=search.elements;
+ const {brand,sort,availability}=search.elements;
  const exportButton=root.querySelector('[data-file-center-export]');
  const shareButton=root.querySelector('[data-file-center-share]');
  const pdfButton=root.querySelector('[data-file-center-pdf]');
@@ -88,7 +100,7 @@ export function bindFileCenter(app,state){
  const selection=bindFileCenterSelection(root,current);
  const selectionState=()=>{
   const ready=!model.busy&&Boolean(model.data?.items.length);
-  brand.disabled=sort.disabled=model.busy;
+  brand.disabled=sort.disabled=availability.disabled=model.busy;
   return {ready,onChange:count=>{
    removeButton.hidden=!customerCan(state,'fileCenter','delete');
    removeButton.disabled=!ready||!count||!customerCan(state,'fileCenter','delete');
@@ -129,6 +141,7 @@ export function bindFileCenter(app,state){
  applyTab();
  search.elements.query.value=model.query;
  sort.value=model.sort;
+ availability.value=model.filter;
  if(model.data)renderTable();
 
  async function refresh({quiet=false,scroll=false,afterRemoval=false,manual=false}={}){
@@ -144,10 +157,7 @@ export function bindFileCenter(app,state){
   }
   updateSelection();
   try{
-   const suffix=new URLSearchParams({company:token.company,page:model.page,...(archive?{}:{
-    query:model.query,brand:model.brand,sort:model.sort,
-   })});
-   const data=await api('/file-center/'+model.fileCenterTab+'?'+suffix,'GET',undefined,{signal:request.signal});
+   const data=await api(fileCenterListPath(token.company,model),'GET',undefined,{signal:request.signal});
    if(!request.active())return false;
    model.data=data;
    model.page=data.page;
@@ -233,11 +243,12 @@ export function bindFileCenter(app,state){
   model.query=readSearchFilters(search,model,{commitSearch}).query.trim();
   model.brand=brand.value;
   model.sort=sort.value;
+  model.filter=availabilityValue(availability.value);
   model.page=0;
   resetForRead();
   void refresh({scroll});
  }
- brand.onchange=sort.onchange=()=>applyFilters();
+ brand.onchange=sort.onchange=availability.onchange=()=>applyFilters();
  search.addEventListener('submit',event=>{
   event.preventDefault();
   applyFilters({scroll:true,commitSearch:true});

@@ -22,23 +22,38 @@ final class InventorySort
         };
     }
 
-    public static function fileCenterPriority(Database $db,array $coverage):array
+    public static function fileCenterAvailable(Database $db,int $company,array $coverage):array
     {
-        $checks=[];$params=[];
+        $checks=[];$params=[];$pazarama=false;
         foreach($coverage as $market){
             if(!$market['ready']||$market['name']==='Shopify')continue;
+            if($market['name']==='Pazarama'&&strtotime($market['checkedAt']??'')>=time()-1800)$pazarama=true;
             $checks[]='(l.provider=? AND l.observed_at>=?)';
             array_push($params,$market['name'],gmdate('Y-m-d\TH:i:s',strtotime($market['since'])));
         }
-        if(!$checks)return ['',[]];
+        if(!$checks)return ['1=0',[]];
 
         $type=$db->mysql()?"JSON_TYPE(JSON_EXTRACT(l.evidence,'$.saleActive'))":"JSON_TYPE(l.evidence,'$.saleActive')";
         $integer=$db->mysql()?'INTEGER':'integer';
-        $active="CASE WHEN JSON_VALID(l.evidence) AND l.source_quantity>0 THEN
-            $type='$integer' AND JSON_EXTRACT(l.evidence,'$.saleActive')=1 ELSE 0 END";
-        // Rank all matches before LIMIT and keep the chosen sort within each group.
+        $sale="($type='$integer' AND JSON_EXTRACT(l.evidence,'$.saleActive')=1)";
+        // Mirror the verified Pazarama fallback in InventorySourceStock. Explicit closure wins.
+        if($pazarama){
+            $now=time();
+            $proof=(new IntegrationImportCatalogSummary($db))->sources($company,['pazarama'],$now)['pazarama'];
+            if($proof['state']==='verified'){
+                $checked="JSON_EXTRACT(l.evidence,'$.pazaramaSaleCheckedAt')";
+                $identity="JSON_EXTRACT(l.evidence,'$.identityVerified')";
+                $verified=$db->mysql()?"JSON_TYPE($identity)='BOOLEAN' AND JSON_UNQUOTE($identity)='true'":"JSON_TYPE(l.evidence,'$.identityVerified')='true'";
+                if($db->mysql())$checked="JSON_UNQUOTE($checked)";
+                $sale.=" OR (l.provider='Pazarama' AND ($type IS NULL OR LOWER($type)='null')
+                    AND $verified AND l.observed_at BETWEEN ? AND ? AND $checked BETWEEN ? AND l.observed_at)";
+                array_push($params,gmdate('Y-m-d\TH:i:s',$now-1800),gmdate('c',$now+300),gmdate('Y-m-d\TH:i:s',$proof['startedAt']));
+            }
+        }
+        // Both conditions must hold on one current seller offer, before counting and paging.
+        $active="CASE WHEN JSON_VALID(l.evidence) AND l.source_quantity>0 THEN ($sale) ELSE 0 END";
         $exists="EXISTS (SELECT 1 FROM inventory_listings l WHERE l.company_id=p.company_id AND l.product_key=p.product_key
-            AND l.remote_id NOT LIKE 'order-sku:%' AND TRIM(l.sku)<>'' AND (".implode(' OR ',$checks).") AND ($active))";
-        return ["$exists DESC,",$params];
+            AND l.remote_id<>'' AND l.remote_id NOT LIKE 'order-sku:%' AND TRIM(l.sku)<>'' AND (".implode(' OR ',$checks).") AND ($active))";
+        return [$exists,$params];
     }
 }

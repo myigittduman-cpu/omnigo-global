@@ -1,5 +1,5 @@
 .file-center {min-width:0;padding:16px}
-.file-center-header,.file-center-tabs,.file-center-toolbar form,.file-center-filters,.file-center-actions,.file-center-pages,.file-center-pages>div {
+.file-center-header,.file-center-tabs,.file-center-toolbar form,.file-center-actions,.file-center-pages,.file-center-pages>div {
  display:flex;align-items:center;flex-wrap:wrap;gap:8px;
 }
 .file-center-header {padding-bottom:12px;border-bottom:1px solid var(--control-border,#c7aa724c)}
@@ -10,8 +10,8 @@
 .file-center-outputs > .document-output-actions {grid-area:1/1;margin-block:0}
 .file-center-outputs > :is([data-file-output-inactive],[data-output-unavailable]) {visibility:hidden}
 .file-center-toolbar input {width:min(280px,58vw);min-width:0;min-height:44px}
-.file-center-filters {min-width:0}
-.file-center-filters select {width:clamp(135px,12vw,184px);min-height:44px}
+.file-center-filters {display:grid;gap:8px;grid-template-columns:repeat(2,minmax(150px,1fr)) minmax(180px,1.15fr);width:min(100%,568px);min-width:0}
+.file-center-filters select {width:100%;min-width:0;min-height:44px}
 .file-center-actions [data-file-center-selection-count] {font-size:13px;color:var(--muted,#b6c4d4);min-width:8ch}
 .file-center-actions [data-file-center-selection-count]:empty {display:none}
 .file-center [data-file-center-share] {display:inline-flex;align-items:center;gap:8px}
@@ -47,9 +47,19 @@
 .file-center-filename {overflow-wrap:anywhere}
 .file-center-pages {justify-content:space-between;margin-top:10px}
 .file-center-pages>div {justify-content:flex-end}
+@media(max-width:1024px),(hover:none) and (pointer:coarse) {
+ .file-center-toolbar input {flex:1;width:auto}
+ .file-center-filters {width:100%;grid-template-columns:1fr 1fr minmax(210px,1.15fr)}
+ .file-center-filters select {font-size:16px}
+}
 @media(max-width:760px) {
  .file-center {padding:12px}
- .file-center-filters {width:100%}
- .file-center-filters select {flex:1 1 135px;min-width:0;font-size:16px}
  .file-center .file-center-table .file-center-product-column {min-width:215px}
+}
+@media(max-width:680px) {
+ .file-center-filters {grid-template-columns:repeat(2,minmax(0,1fr))}
+ .file-center-filters select[name=availability] {grid-column:1/-1}
+}
+@media(max-width:360px) {
+ .file-center-filters {grid-template-columns:minmax(0,1fr)}
 }

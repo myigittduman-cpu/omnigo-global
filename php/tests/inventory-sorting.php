@@ -39,6 +39,16 @@ foreach(['stable','name_asc'] as $sort){
  $active=array_values(array_intersect($order,['SKU029','SKU031']));
  $expected=[...$active,...array_values(array_diff($order,$active))];
  $actual=[];for($page=0;$page<6;$page++)$actual=array_merge($actual,array_column($center->listing(1,$page,sort:$sort)['items'],'sku'));
+ $stocked=$center->listing(1,4,sort:$sort,availability:'stocked');
+ verify($stocked['total']===2&&$stocked['page']===0&&array_column($stocked['items'],'sku')===$active,'Dosya Merkezi stok filtresi toplam ve sıralamayı sayfalama öncesi uygular.');
+ $other=$center->listing(1,0,sort:$sort,availability:'other');
+ verify($other['total']===count($order)-2&&array_column($other['items'],'sku')===array_slice($expected,2,10),'Diğer ürünler aynı sıralı listenin tamamlayıcısıdır.');
  verify($actual===$expected,'Dosya Merkezi güncel, satışa açık stokları sayfalamadan önce öne alır ve seçili sırayı korur: '.$sort);
 }
+$db->run("UPDATE inventory_listings SET evidence=JSON_SET(evidence,'$.saleActive',1),source_quantity=0 WHERE company_id=1 AND remote_id='ID3'");
+$db->run("UPDATE inventory_listings SET source_quantity=3 WHERE company_id=1 AND remote_id='ID3-secondary'");
+verify($center->listing(1,0,'SKU003',availability:'stocked')['total']===0,'Satışa açık stok sıfırken kapalı ilanın adedi kullanılamaz.');
+$db->run("UPDATE inventory_listings SET evidence=JSON_SET(evidence,'$.saleActive',1),source_quantity=2 WHERE company_id=1 AND sku='SKU003'");
+verify($center->listing(1,0,'SKU003',availability:'stocked')['total']===1,'Birden çok uygun ilan aynı kartı çoğaltmaz.');
+verify($center->listing(2,0,availability:'stocked')['total']===0,'Bağlı güncel pazaryeri bulunmayan mağaza başka mağazanın stoğunu göstermez.');
 echo "Stok sıralaması: güncellenen başlık, tam sonuçta A-Z/Z-A, grup ve güvenli izin listesi geçti.\n";

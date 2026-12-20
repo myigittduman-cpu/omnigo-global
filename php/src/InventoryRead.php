@@ -5,7 +5,7 @@ namespace Omnigo;
 final class InventoryRead
 {
     public function __construct(private Database $db){}
-    public function productPage(int $company,string $search='',int $page=0,string $filter='stocked',string $provider='',int $pageSize=10,string $category='',string $sort='stable',bool $fileCenter=false,string $brand='',array $stockCategories=[],array $fileCenterCoverage=[]): array
+    public function productPage(int $company,string $search='',int $page=0,string $filter='stocked',string $provider='',int $pageSize=10,string $category='',string $sort='stable',bool $fileCenter=false,string $brand='',array $stockCategories=[],array $fileCenterCoverage=[],string $fileCenterAvailability='all'): array
     {
         $pageSize=$pageSize===50?50:10;
         $page=max(0,min(100000,$page));$params=[$company];
@@ -46,7 +46,17 @@ final class InventoryRead
         $positions=$sort==='stable'&&InventoryProductPosition::available($this->db);
         if($positions)$from.=' LEFT JOIN inventory_product_positions o ON o.company_id=p.company_id AND o.product_key=p.product_key';
         $brands=[];
+        $priority='';$priorityParams=[];
         if($fileCenter){
+            if(!in_array($fileCenterAvailability,FileCenterProducts::AVAILABILITY,true))
+                throw new \InvalidArgumentException('Dosya Merkezi stok filtresini kontrol edin.');
+            [$available,$bindings]=InventorySort::fileCenterAvailable($this->db,$company,$fileCenterCoverage);
+            if($fileCenterAvailability==='all'){
+                if($bindings){$priority="$available DESC,";$priorityParams=$bindings;}
+            }else{
+                $where.=($fileCenterAvailability==='other'?' AND NOT ':' AND ')."($available)";
+                array_push($params,...$bindings);
+            }
             $productBrands=new InventoryProductBrands($this->db);
             $brands=$productBrands->options($company,$where,$params);
             if($brand!==''){
@@ -74,7 +84,6 @@ final class InventoryRead
         }
         $total=(int)$this->db->one('SELECT COUNT(*) n'.$from.' WHERE '.$where,$params)['n'];
         $page=min($page,max(0,(int)ceil($total/$pageSize)-1));
-        [$priority,$priorityParams]=$fileCenter?InventorySort::fileCenterPriority($this->db,$fileCenterCoverage):['',[]];
         $rows=$this->db->all('SELECT p.*'.$from.' WHERE '.$where.' ORDER BY '.$priority.InventorySort::order($sort,$positions).' LIMIT '.$pageSize.' OFFSET '.($page*$pageSize),[...$params,...$priorityParams]);
         return compact('rows','filter','category','categories','total','page','pageSize','settings','skuIdentity','brands','providerListings');
     }

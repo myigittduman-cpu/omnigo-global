@@ -46,10 +46,12 @@ $catalog->ingest(1,'n11',['id'=>'N2','sku'=>'SKU002','title'=>'Aynı ürün','qu
 $catalog->ingest(1,'Hepsiburada',['id'=>'ID3-secondary','sku'=>'SKU003','title'=>'İkinci ilan','quantity'=>2,'saleActive'=>true]);
 verify($read->productPage(1,filter:'all',provider:'hepsiburada')['total']===30,'Tam katalogda bulunmayan kart sayılmaz ve iki ilan aynı kartı çoğaltmaz.');
 verify($read->listing(1,filter:'all',provider:'hepsiburada')['providerListings']===31,'Aynı kartın iki güncel ilanı ilan toplamında ayrı sayılır.');
-verify($read->productDetail(1,Omnigo\InventoryLiveSkuIdentity::skuKey('SKU001'))['items'][0]['marketplaceStocks'][0]['catalogPresent']===false,'Eski ilan geçmiş için tutulur ve güncel katalogdan ayrılır.');
+$oldSku=Omnigo\InventoryLiveSkuIdentity::skuKey('SKU001');
+$history=fn()=>array_column((new Omnigo\InventorySourceStock($db))->forKeys(1,[$oldSku],includeCataloguePresence:true)[$oldSku],null,'provider');
+verify($history()['Hepsiburada']['catalogPresent']===false&&$read->productDetail(1,$oldSku)['items'][0]['marketplaceStocks']===[],'Eski ilan geçmiş için tutulur ve güncel katalogdan ayrılır.');
 verify($read->productPage(1,filter:'stocked',provider:'hepsiburada')['total']===29,'n11 stoğu sıfır stoklu Hepsiburada kartını listeye sokmaz.');
 verify($read->productPage(1,filter:'depleted',provider:'hepsiburada')['total']===1,'Tükenen stok seçili pazaryerinden alınır.');
-verify($read->productPage(1,'SKU001',filter:'all')['total']===1,'Eski ilan geçmişi genel katalogdan silinmez.');
+verify($read->productPage(1,'SKU001',filter:'all')['total']===0&&$read->productPage(1,'SKU001',filter:'catalog-removed')['total']===1,'Eski ilan geçmişi genel katalogdan silinmez.');
 InventoryProgress::recordVerifiedPass($db,1,'hepsiburada',time()+10,time()+20);
 verify($read->productPage(1,filter:'all',provider:'hepsiburada')['total']===31,'Doğrulanamayan boş geçiş eski kataloğu gizlemez.');
 $catalog->ingest(1,'Koçtaş',['id'=>'koctas-legacy','sku'=>'SKU001','title'=>'Ürün 001','quantity'=>2,'saleActive'=>true]);
@@ -61,6 +63,6 @@ $db->run("UPDATE company_profiles SET payload=JSON_SET(payload,'$.inventoryStock
 verify($read->listing(1,filter:'all',provider:'koctas')['providerListings']===0,'Çapraz doğrulanmış boş katalog eski ilanı göstermemeli.');
 verify($read->listing(2,filter:'all',provider:'koctas')['providerListings']===1,'Boş katalog kararı yalnız seçili mağazaya uygulanmalı.');
 $card=$read->productDetail(1,Omnigo\InventoryLiveSkuIdentity::skuKey('SKU001'))['items'][0];
-verify(!in_array('Koçtaş',$card['listedOn'],true)&&in_array('Koçtaş',array_column($card['marketplaceStocks'],'provider'),true),
+verify(!in_array('Koçtaş',$card['listedOn'],true)&&!in_array('Koçtaş',array_column($card['marketplaceStocks'],'provider'),true)&&$history()['Koçtaş']['catalogPresent']===false,
     'Tarihsel ilan saklanmalı ve güncel pazaryeri logosu kaldırılmalı.');
 echo "inventory pagination: $checks checks passed\n";

@@ -1,6 +1,34 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {fileCenterProducts} from '../public/file-center-view.js';
+import {fileCenterListPath} from '../public/file-center.js';
+import {capturePagePosition,clearPageSnapshots,pageSnapshot,stagePagePosition} from '../public/workspace-page-cache.js';
+
+test('Dosya Merkezi görünümü sadece ürün sorgusuna eklenir ve eski oturumda stoklu ürünlerle başlar',()=>{
+ const model={fileCenterTab:'products',query:'Krom & Çelik',brand:'Teka',sort:'name_desc',page:2};
+ for(const [filter,expected] of [[undefined,'stocked'],['stocked','stocked'],['other','other'],['all','all'],['invalid','stocked']]){
+  const [path,search]=fileCenterListPath(4,{...model,filter}).split('?');
+  assert.equal(path,'/file-center/products');
+  assert.deepEqual(Object.fromEntries(new URLSearchParams(search)),{
+   company:'4',page:'2',query:model.query,brand:model.brand,sort:model.sort,availability:expected,
+  });
+ }
+ assert.equal(fileCenterListPath(4,{...model,fileCenterTab:'archive',filter:'all'}),'/file-center/archive?company=4&page=2');
+});
+
+test('Dosya Merkezi görünümü sayfa dönüşünde korunur ve başka mağazaya taşınmaz',t=>{
+ t.after(clearPageSnapshots);
+ const state={user:{id:12,role:'client'},company:4,view:'fileCenter'};
+ const snapshot=pageSnapshot(state,state.view,['filter','page']);
+ snapshot.save({filter:'other',page:3});
+ const position=capturePagePosition(state);
+ clearPageSnapshots();
+ stagePagePosition(state,position);
+ const model={fileCenterTab:'products',query:'',brand:'',sort:'stable',filter:'stocked',page:0};
+ assert.equal(pageSnapshot({...state,company:5},state.view,[]).restore(model),false);
+ assert.equal(snapshot.restore(model),true);
+ assert.match(fileCenterListPath(4,model),/page=3&.*availability=other$/);
+});
 
 test('Dosya Merkezi katalogda var, kapalı, yok ve teyit bekleyen ilanları ayırır',()=>{
  const providers=['n11','Hepsiburada','idefix','Pazarama','Koçtaş','Trendyol'];

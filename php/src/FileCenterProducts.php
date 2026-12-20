@@ -6,14 +6,15 @@ namespace Omnigo;
 final class FileCenterProducts
 {
     private const MAX_AGE = 1800;
+    public const AVAILABILITY = ['stocked','other','all'];
 
     public function __construct(private Database $db,private ?DirectMarketplaceStore $directStore=null) {}
 
-    public function listing(int $company,int $page,string $query='',string $sort='stable',string $brand='',bool $showPurchasePrice=false): array
+    public function listing(int $company,int $page,string $query='',string $sort='stable',string $brand='',bool $showPurchasePrice=false,string $availability='all'): array
     {
         $coverage = $this->coverage($company, time());
         $stock = (new InventoryRead($this->db))->productPage($company, $query, $page, filter: 'all',
-            sort: $sort, fileCenter: true, brand: $brand, fileCenterCoverage: $coverage);
+            sort: $sort, fileCenter: true, brand: $brand, fileCenterCoverage: $coverage, fileCenterAvailability: $availability);
         $rows = $stock['rows'];
         $keys = array_column($rows, 'product_key');
         $snapshots = (new InventorySourceStock($this->db))->forKeys($company, $keys, includeOfferPrice: true, includeVerifiedPazaramaSale: true);
