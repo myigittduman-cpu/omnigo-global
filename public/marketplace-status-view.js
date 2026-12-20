@@ -35,6 +35,16 @@ function facts(market,showPrices){
  if(!market||market.status==='not_found'||(market.quantity==null&&market.priceCents==null))return '';
  return html`<span class="comparison-values"><span>${count(market.quantity)} adet</span>${showPrices?'<span>'+price(market.priceCents)+'</span>':''}</span>`;
 }
+function offerCodes(offer){
+ const values=[codes(offer),offer.catalogId].filter(Boolean);
+ return values.length?`<small><bdi dir="ltr" translate="no">${esc(values.join(' · '))}</bdi></small>`:'';
+}
+function otherOfferDetails(offers,showPrices){
+ if(!offers?.length)return '';
+ return html`<details><summary>Diğer ilan kayıtları (${count(offers.length)})</summary>
+  ${offers.map(offer=>`<div>${indicator(offer.status)}${offerCodes(offer)}${facts(offer,showPrices)}</div>`).join('')}
+ </details>`;
+}
 function cell(market,showPrices){
  const many=market?.offers?.length>1;
  return `<td>${indicator(market?.status)}${facts(market,showPrices)}
@@ -63,7 +73,8 @@ export function marketplacePages(data){
 export function listingSources(data,item){
  const names=channels(data).filter(p=>{
   const market=item.markets?.[p.name];
-  return p.ready&&p.code&&market?.status==='active'&&market.offers?.filter(offer=>offer.status==='active').length===1;
+  return p.ready&&p.code&&market?.status==='active'&&!market.otherOffers?.length&&
+   market.offers?.filter(offer=>offer.status==='active').length===1;
  }).map(p=>p.name);
  const preferred=[data.provider,'Hepsiburada'].find(name=>names.includes(name));
  return preferred?[preferred,...names.filter(n=>n!==preferred)]:names;
@@ -74,7 +85,7 @@ export function marketplaceDetail(data,item,allowCreate){
  const showPrices=data.showPrices!==false;
  const missingAt=p=>{
   const market=item.markets?.[p.name];
-  return Boolean(p.code&&p.ready&&p.complete&&market?.status==='not_found'&&!market.offers?.length);
+  return Boolean(p.code&&p.ready&&p.complete&&market?.status==='not_found'&&!market.offers?.length&&!market.otherOffers?.length);
  };
  const hasTarget=allowCreate&&showPrices&&channels(data).some(missingAt);
  const canCreate=hasTarget&&sources.length>0;
@@ -82,10 +93,12 @@ export function marketplaceDetail(data,item,allowCreate){
  const rows=channels(data).map(p=>{
   const market=item.markets?.[p.name];
   const missing=missingAt(p);
-  const entries=market?.offers?.length>1?market.offers:[market];
+  const others=market?.otherOffers;
+  const entries=market?.offers?.length&&(market.offers.length>1||others?.length)?market.offers:[market];
   return entries.map((offer,i)=>html`<tr>
    ${i===0?`<th scope="rowgroup" rowspan="${entries.length}"><div class="comparison-identity">${marketplaceLogo(p.name,'')}<span>${esc(p.name)}<small>${esc(checked(p))}</small></span></div></th>`:''}
-   <td>${indicator(offer?.status)}${entries.length>1?`<small>${esc(offer.sku)}</small>`:''}</td>
+   <td>${indicator(offer?.status)}${entries.length>1||others?.length?offerCodes(offer):''}
+    ${i===0?otherOfferDetails(others,showPrices):''}</td>
    <td>${count(offer?.quantity)}</td>${showPrices?`<td>${price(offer?.priceCents)}</td>`:''}
    ${canCreate?`<td>${missing?html`<button type="button" class="btn" data-create-market="${esc(p.name)}">Ürünü bu pazaryerine aç</button>`:'—'}</td>`:''}</tr>`).join('');
  }).join('');

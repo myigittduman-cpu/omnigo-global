@@ -44,6 +44,7 @@ final class InventoryStatusCoverage
                 (($proof['state']??null)!=='verified'||$proof['startedAt']!==$start))$complete=false;
             $since=max($connected?:0,$now-1800,$start??0);
             $result[$name]=self::channel($provider,$name,$ready,$complete,$checked,$since);
+            if($complete)$result[$name]['verifiedStart']=$start;
             if($provider==='pazarama'&&($proof['state']??null)==='verified'){
                 $result[$name]['saleProofStart']=$proof['startedAt'];
             }

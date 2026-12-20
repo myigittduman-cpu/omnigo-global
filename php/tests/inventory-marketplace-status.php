@@ -98,6 +98,26 @@ $db->run("INSERT INTO inventory_change_events VALUES(2,'new',?,1,?,'catalog_revi
 check($status->card(2,keyFor(9))['markets']['n11']['status']==='unknown','Review with a provisional key prevents a duplicate listing');
 $review=$status->listing(2,['provider'=>'idefix']);
 check($review['items'][0]['markets']['idefix']['status']==='unknown'&&array_column($review['providers'],'activeCount','code')['idefix']===null,'Unresolved identity does not imply zero active products');
+$db->pdo->beginTransaction();
+try{
+    $add(2,'Hepsiburada',['sourceCatalogId'=>'LIVE','barcode'=>'8421152162729'],1,0,'current');
+    $market=$status->card(2,keyFor(2))['markets']['Hepsiburada'];
+    check($market['status']==='active'&&$market['quantity']===1&&count($market['offers'])===1&&
+        count($market['otherOffers'])===1&&$market['otherOffers'][0]['status']==='closed'&&
+        $market['offers'][0]['catalogId']==='LIVE','One active listing supplies the displayed price and stock');
+    $add(6,'Hepsiburada',['offerPriceCents'=>450000],1,0,'fresh');
+    $market=$status->card(2,keyFor(6))['markets']['Hepsiburada'];
+    check($market['status']==='active'&&$market['priceCents']===450000&&count($market['offers'])===1&&
+        !isset($market['otherOffers']),'An older scan must not shadow a confirmed active offer');
+    $add(2,'Hepsiburada',['saleActive'=>false,'barcode'=>'8434778006179'],0,0,'different');
+    check(count($status->card(2,keyFor(2))['markets']['Hepsiburada']['offers'])===3,'Keep conflicting barcodes visible');
+    $add(3,'Hepsiburada',[],1,0,'another',2,'OTHER-SKU');
+    check(count($status->card(2,keyFor(3))['markets']['Hepsiburada']['offers'])===2,'Keep separate seller codes');
+    $add(5,'Hepsiburada',[],2,0,'current');
+    check(count($status->card(2,keyFor(5))['markets']['Hepsiburada']['offers'])===2,'Unverified current rows remain visible');
+    $db->run("INSERT INTO inventory_catalog_progress(company_id,provider,state) VALUES(2,'hepsiburada','incomplete')");
+    check(count($status->card(2,keyFor(6))['markets']['Hepsiburada']['offers'])===2,'A partial scan cannot retire previous offers');
+}finally{$db->pdo->rollBack();}
 $db->run("INSERT INTO inventory_catalog_progress(company_id,provider,state) VALUES(2,'hepsiburada','incomplete')");
 check($status->card(2,keyFor(9))['markets']['Hepsiburada']['status']==='unknown','Incomplete scan takes precedence over older pass');
 $add(1,'n11',['offerPriceCents'=>9999],7);

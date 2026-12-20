@@ -60,6 +60,40 @@ test('only a verified absent target with one active source offers the create act
  assert.match(view(),/OTHER/);
 });
 
+test('the single live offer drives the matrix and other offers stay within its detail row',()=>{
+ const data=sample(),item=data.items[0];
+ const active={sku:'TEST-01',barcode:'',catalogId:'HB-LIVE',status:'active',quantity:1,priceCents:1211600};
+ const closed={...active,catalogId:'HB-OLD<svg>',status:'closed',quantity:0,priceCents:1095334};
+ item.markets.Hepsiburada={...active,offers:[active],otherOffers:[closed]};
+ data.providers=data.providers.filter(p=>['Hepsiburada','Koçtaş'].includes(p.name));
+ const matrix=marketplaceMatrix(data),detail=marketplaceDetail(data,item,true);
+ assert.match(matrix,/1 adet/);
+ assert.match(matrix,/12\.116,00/);
+ assert.doesNotMatch(matrix,/10\.953,34|HB-OLD|2 ilan|Satışa kapalı|Diğer ilan kayıtları/);
+ assert.equal(detail.match(/<tr>/g).length,3);
+ assert.doesNotMatch(detail,/rowspan="2"|data-create-market|data-comparison-source|<svg>/);
+ assert.match(detail,/HB-LIVE[\s\S]*<details><summary>Diğer ilan kayıtları \(1\)<\/summary>/);
+ assert.match(detail,/Satışa kapalı[\s\S]*HB-OLD&lt;svg&gt;[\s\S]*0 adet[\s\S]*10\.953,34[\s\S]*<\/details>[\s\S]*12\.116,00/);
+ assert.deepEqual(listingSources(data,item),[]);
+ item.markets.Hepsiburada.otherOffers.push({...closed,status:'out_of_stock',catalogId:'HB-THIRD'});
+ assert.match(marketplaceDetail(data,item,false),/Diğer ilan kayıtları \(2\)[\s\S]*Stok yok[\s\S]*HB-THIRD/);
+ data.showPrices=false;
+ assert.doesNotMatch(marketplaceMatrix(data)+marketplaceDetail(data,item,true),/10\.953,34|12\.116,00|Satış fiyatı/);
+});
+
+test('the view does not combine unresolved or multiple offers on its own',()=>{
+ const data=sample(),item=data.items[0];
+ const active={sku:'TEST-01',barcode:'000011',catalogId:'HB-LIVE',status:'active',quantity:1,priceCents:12000};
+ for(const other of [{sku:'OTHER',status:'closed'},{barcode:'000022',status:'closed'},{status:'active'},{status:'unknown'}]){
+  item.markets.Hepsiburada={status:'conflict',offers:[active,{...active,catalogId:'HB-SECOND',...other}]};
+  const detail=marketplaceDetail(data,item,false);
+  assert.match(detail,/rowspan="2"/);
+  assert.match(detail,/HB-LIVE[\s\S]*HB-SECOND/);
+  assert.doesNotMatch(detail,/Diğer ilan kayıtları/);
+  assert.match(marketplaceMatrix(data),/2 ilan/);
+ }
+});
+
 test('marketplace history keeps old and new values together without exposing markup',()=>{
  const data={at:'2026-12-20T09:40:00Z',provider:'n11',sku:'ABC',title:'<img onerror="x">',status:'changed',
   changes:[{field:'Stok adedi',before:3,after:0},{field:'Ürün adı',before:'<b>Ürün</b>',after:'Yeni ürün'}]};

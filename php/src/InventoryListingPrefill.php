@@ -25,7 +25,7 @@ final class InventoryListingPrefill
             throw new \DomainException('Hedef pazaryerinde ilanın bulunmadığı doğrulanamadı. Listeyi yenileyin.');
         $market=$markets[$channels[$source]]??[];
         $active=array_values(array_filter($market['offers']??[],static fn(array $item):bool=>$item['status']==='active'));
-        if(($market['status']??null)!=='active'||count($active)!==1)
+        if(($market['status']??null)!=='active'||!empty($market['otherOffers'])||count($active)!==1)
             throw new \DomainException('Kaynak pazaryerinde satışa açık tek bir ilan doğrulanamadı. Listeyi yenileyin.');
         $offer=$active[0];
         $row=$this->db->one('SELECT sku,source_quantity,observed_at,evidence FROM inventory_listings

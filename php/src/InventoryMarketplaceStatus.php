@@ -80,11 +80,14 @@ final class InventoryMarketplaceStatus
             $card=$cards[$key];$markets=[];$identifiers=[];
             foreach($channels as $name=>$channel){
                 $group=$offers[$key][$name]??[];
+                [$group,$other]=self::primaryOffer($group,$channel);
                 foreach($group as $index=>$offer){
                     if(isset($offer['identifiers']))$identifiers[]=$offer['identifiers'];
-                    unset($group[$index]['identifiers']);
+                    if(isset($offer['identifiers'])&&(count($group)>1||$other))$group[$index]+=self::displayCodes($offer);
+                    unset($group[$index]['identifiers'],$group[$index]['previousCodes']);
                 }
                 $markets[$name]=self::market($group,$channel['complete'],isset($uncertain[$key][$name]));
+                if($other)$markets[$name]['otherOffers']=$other;
             }
             $items[]=['key'=>$key,'name'=>$card['title'],'sku'=>$card['sku'],'barcode'=>$card['barcode'],
                 'marketplaceIdentifiers'=>$identifiers,
@@ -96,7 +99,7 @@ final class InventoryMarketplaceStatus
                 $channel['activeCount']=null;
                 $channel['totalQuantity']=null;
             }
-            unset($channel['saleProofStart'],$channel['since']);
+            unset($channel['saleProofStart'],$channel['since'],$channel['verifiedStart']);
             $providers[]=$channel;
         }
         return ['cardCount'=>count($cards),'providers'=>$providers,'items'=>$items,'total'=>$total,'page'=>$page,
@@ -203,6 +206,9 @@ final class InventoryMarketplaceStatus
         $observed=strtotime($row['observed_at']);
         $offer=['listingKey'=>$row['listing_key'],'sku'=>$row['sku'],'observedAt'=>$observed===false?null:gmdate('c',$observed),
             'status'=>'unknown','quantity'=>null,'priceCents'=>null];
+        if(isset($channel['verifiedStart'])&&$observed!==false&&$observed<$channel['verifiedStart']){
+            $offer['previousCodes']=InventoryMarketplaceIdentifiers::listing(['provider'=>$channel['name']]+$row,$evidence);
+        }
         if(!$channel['ready']||$observed===false||$observed<$channel['since']||$observed>$now+300
             ||!empty($evidence['deleted'])||!empty($evidence['catalogRemoved'])||($evidence['identityVerified']??false)!==true
             ||trim($row['sku'])===''||trim($row['remote_id'])==='')return $offer;
@@ -226,6 +232,39 @@ final class InventoryMarketplaceStatus
             default=>'unknown',
         };
         return $offer;
+    }
+
+    private static function displayCodes(array $offer):array
+    {
+        $codes=$offer['identifiers']??$offer['previousCodes']??[];
+        return ['catalogId'=>$codes['catalogId']??null,'barcode'=>$codes['gtin']??$codes['ean']??$codes['barcode']??null];
+    }
+
+    /** Group only the display. Remote listing IDs and stock operations remain separate. */
+    private static function primaryOffer(array $offers,array $channel):array
+    {
+        if(count($offers)<2||!$channel['ready'])return [$offers,[]];
+        $active=null;$sku=null;$gtin=null;$other=[];
+        foreach($offers as $offer){
+            $key=self::search($offer['sku']);
+            if($key===''||($sku!==null&&$sku!==$key))return [$offers,[]];
+            $sku=$key;
+            $codes=$offer['identifiers']??$offer['previousCodes']??[];
+            foreach(['gtin','ean','barcode'] as $field){
+                $value=$codes[$field]??'';
+                if(!is_string($value)||!InventoryCatalog::validGtin($value))continue;
+                $value=ltrim($value,'0');
+                if($gtin!==null&&$gtin!==$value)return [$offers,[]];
+                $gtin=$value;
+            }
+            if($offer['status']==='active'){
+                if($active!==null)return [$offers,[]];
+                $active=$offer;
+            }elseif(in_array($offer['status'],['closed','out_of_stock'],true)){
+                $other[]=array_intersect_key($offer,array_flip(['sku','status','quantity','priceCents','observedAt']))+self::displayCodes($offer);
+            }elseif(!isset($offer['previousCodes']))return [$offers,[]];
+        }
+        return $active===null?[$offers,[]]:[[$active],$other];
     }
 
     private static function market(array $offers,bool $complete,bool $uncertain):array
