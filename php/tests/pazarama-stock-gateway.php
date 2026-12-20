@@ -77,6 +77,22 @@ must(end($requests)===['POST','/product/external-status',null,['productItem'=>['
 rejects(fn()=>$gateway->switchSale($config,['productStatus'=>0]+$closed,true,$deadline));
 rejects(fn()=>$gateway->switchSale($config,['sellerId'=>$other]+$closed,true,$deadline));
 must($gateCalls===4,'Başka mağaza veya bekleyen ilan için istek yapılmaz.');
+$detail=['productStatus'=>10,'state'=>3]+$item;
+$closedGateway=new PazaramaStockGateway(static function($method,$url,$headers,$body)use(&$detail,$barcode){
+    if($method==='GET')$data=['nextCursor'=>null,'sellerProducts'=>[]];
+    else{
+        must(str_ends_with($url,'/product/getProductDetail')&&json_decode($body,true)===['Code'=>$barcode],'Tek ürün doğrulaması barkoda bağlı.');
+        $data=$detail;
+    }
+    return ['status'=>200,'body'=>json_encode(['success'=>true,'data'=>$data])];
+},$auth);
+rejects(fn()=>$closedGateway->read($config,$sku,$deadline,$barcode));
+$observed=$closedGateway->read($config,$sku,$deadline,$barcode,includeClosed:true);
+must($observed['saleActive']===false&&$observed['quantity']===4&&$observed['salePriceCents']===14995,'Kapalı ilan stok ve fiyatı ile doğrulanır.');
+foreach([['productStatus'=>1],['stockCode'=>'other'],['code'=>'other'],['sellerId'=>$other]] as $mismatch){
+    $detail=$mismatch+['productStatus'=>10,'state'=>3]+$item;
+    rejects(fn()=>$closedGateway->read($config,$sku,$deadline,$barcode,includeClosed:true));
+}
 $response['data']['result'][0]['code']='another-barcode';
 try{$gateway->switchSale($config,$closed,true,$deadline);throw new RuntimeException('Farklı barkod onaylanmamalı.');}
 catch(MarketplaceStockFailure $error){must($error->uncertain,'Yanlış barkod için tekrar gönderim yapılmamalı.');}

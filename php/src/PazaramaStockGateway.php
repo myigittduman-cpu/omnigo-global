@@ -17,13 +17,19 @@ final class PazaramaStockGateway implements MarketplaceStockGateway
         $this->auth=$auth??new PazaramaAuthClient();
     }
 
-    public function read(array $configuration,string $sku,int $deadline,?string $barcode=null):array
+    public function read(array $configuration,string $sku,int $deadline,?string $barcode=null,bool $includeClosed=false):array
     {
         $sku=StockGatewayReceipt::code($sku);
         $barcode=$this->barcode($barcode);
         [$seller,$headers]=$this->connection($configuration,$deadline);
         $page=$this->approved($headers,['code'=>$barcode],$deadline);
         $rows=$page['sellerProducts'];
+        if($includeClosed&&$rows===[]&&$page['nextCursor']===null){
+            // Absence from the approved page alone cannot prove that the seller closed this offer.
+            $detail=$this->http->request('POST',self::BASE.'product/getProductDetail',$headers,['Code'=>$barcode],$deadline);
+            if(($detail['success']??null)===true&&($detail['data']['productStatus']??null)===10)
+                $rows=[$detail['data']];
+        }
         $remoteSku=$rows[0]['stockCode']??null;
         if(count($rows)!==1||$page['nextCursor']!==null||($rows[0]['code']??null)!==$barcode
             ||!is_string($remoteSku)||trim($remoteSku,' ')!==$sku)throw new \DomainException('Pazarama barkodu ve stok kodu satıştaki tek bir ilanla eşleşmedi.');

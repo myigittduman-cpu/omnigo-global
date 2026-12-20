@@ -242,8 +242,11 @@ final class MarketplaceListingSale
                 if($batch==='pending')return;
                 if($batch==='failed'){$result('failed','n11 satış durumu değişikliğini reddetti.');return;}
             }
-            $remote=$gateway instanceof AmazonTurkeyStockGateway?$gateway->readSale($config,$sale['sku'],$deadline)
-                :MarketplaceStockJob::read($gateway,$config,$sale['sku'],$sale['remoteId'],$deadline);
+            $remote=match(true){
+                $gateway instanceof AmazonTurkeyStockGateway=>$gateway->readSale($config,$sale['sku'],$deadline),
+                $gateway instanceof PazaramaStockGateway=>$gateway->read($config,$sale['sku'],$deadline,$sale['remoteId'],includeClosed:true),
+                default=>MarketplaceStockJob::read($gateway,$config,$sale['sku'],$sale['remoteId'],$deadline),
+            };
             if(($remote['merchantSku']??null)!==$sale['sku']||!in_array($sale['remoteId'],$remote['remoteIds']??[],true))
                 throw new \DomainException('Pazaryerindeki ilan kimliği doğrulanamadı.');
             $verified=$gateway instanceof N11StockGateway&&!$requested
