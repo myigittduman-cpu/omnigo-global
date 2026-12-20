@@ -16,6 +16,8 @@ const render=value=>workspaceNavigation({},value,false,true);
 
 test('Home cards include the enabled seller links and the same connected sellers in the product launcher',()=>{
  const result=render(state);
+ assert.doesNotMatch(result,/\sstyle\s*=/i,'The production CSP disallows inline styles');
+ assert.match(result,/class="home-market-hint"/);
  assert.match(result,/data-menu-group="operations"/);
  assert.match(result,/data-home-stock="status"/);
  assert.match(result,/data-question-count[^>]*>4</);
@@ -28,7 +30,7 @@ test('Home cards include the enabled seller links and the same connected sellers
 
 test('No seller panel or product logo is rendered without confirmed connections to the selected store',()=>{
  for(const value of [{...state,company:5},{...state,data:{...state.data,inventoryLayout:{}}}]){
-  assert.doesNotMatch(render(value),/data-home-market=|home-sellers|so\.n11\.com|example\.test\/off/);
+  assert.doesNotMatch(render(value),/data-home-market=|home-sellers|home-market-hint|so\.n11\.com|example\.test\/off/);
  }
  assert.equal(render({...state,user:{role:'guest'}}),'');
 });
