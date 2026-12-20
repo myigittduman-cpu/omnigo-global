@@ -1,4 +1,5 @@
 import {showDesktopDialog} from './desktop-dialog.js';
+import {confirmReply} from './workspace-page-edits.js';
 import {html,t} from './i18n.js';
 import {selectedInboxStatus,inboxStatusFilters} from './inbox-status.js';
 import {showConversation,conversationMarkup,bindConversation} from './inbox-conversation.js';
@@ -232,13 +233,9 @@ function bindInboxDetail(root,state,render){
  if(!thread&&dialog.open)dialog.close();
  bindConversation(root,state,render,loadInbox);
  if(!thread)return;
- const dismiss=()=>{
-  if(hasDraft(state)){
-   warning.textContent=t('Önce yanıtınızı gönderin veya taslağı temizleyin.');
-   warning.hidden=false;
-   return;
-  }
-  closeInboxDetail(root,state,render);
+ dialog.canLeaveWorkspace=()=>confirmReply(state);
+ const dismiss=async()=>{
+  if(dialog.open)await closeInboxDetail(root,state,render);
  };
  dialog.querySelector('[data-close-inbox-dialog]').onclick=dismiss;
  const back=body.querySelector('[data-close-conversation]');
@@ -289,9 +286,10 @@ export function bindInbox(root,state,render){
  form.onsubmit=event=>{event.preventDefault();void apply();};
 }
 
-function closeInboxDetail(root,state,render){
- if(hasDraft(state)){toast(t('Önce yanıtınızı gönderin veya taslağı temizleyin.'));return;}
+async function closeInboxDetail(root,state,render){
+ const token=workspaceToken(state);
  const thread=state.inboxOpening||state.inboxConversation?.record.id;
+ if(!await confirmReply(state)||!sameWorkspace(state,token)||state.view!=='inbox'||thread!==(state.inboxOpening||state.inboxConversation?.record.id))return;
  state.inboxOpening=null;state.inboxConversation=null;render();
  if(thread)root.querySelector('[data-inbox-thread="'+thread+'"]')?.focus({preventScroll:true});
 }
@@ -311,12 +309,12 @@ async function downloadInbox(state,render){
 export async function inboxClick(el,state,render){
  if(state.user?.role!=='admin')return;
  try{
+  if(el.dataset.inbox==='close-detail'){const root=el.closest('[data-marketplace-questions]');if(root)await closeInboxDetail(root,state,render);return;}
   if(hasDraft(state)){toast(t('Önce yanıtınızı gönderin veya taslağı temizleyin.'));return;}
   if(el.dataset.inboxThread){await conversation(Number(el.dataset.inboxThread),Number(el.dataset.inboxRead)||null,state,render);return;}
   const action=el.dataset.inbox,token=workspaceToken(state);
   if(!action)return;
   if(action==='local'){await refreshInboxManually(el,state,render,token);return;}
-  if(action==='close-detail'){const root=el.closest('[data-marketplace-questions]');if(root)closeInboxDetail(root,state,render);return;}
   if(action==='download'){await downloadInbox(state,render);return;}
   if(action==='provider'&&(!questionProviders(state).some(([key])=>key===el.dataset.inboxProviderFilter)
    ||selectedQuestionProvider(state)===el.dataset.inboxProviderFilter&&selectedInboxStatus(state)==='waiting'))return;

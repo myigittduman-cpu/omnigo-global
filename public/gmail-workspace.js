@@ -1,5 +1,6 @@
 import {api} from './api.js';
 import {confirmAction} from './action-confirmation.js';
+import {confirmPendingChanges} from './pending-changes.js';
 import {loadingState} from './content-state.js';
 import {esc,icon,openDialog} from './ui.js';
 import {mailSourceLanguages,translateMailToTurkish} from './gmail-translation.js';
@@ -22,6 +23,52 @@ export function googleAuthorizationUrl(value){
 
 export const gmailVisible=state=>!state.demo&&!globalThis.document?.getElementById('storeReviewNotice')&&!state.user?.websiteOnly&&state.user?.role==='admin';
 const mailboxPreference=new Map();
+const mailSessions=new WeakMap();
+
+// Never store mail in browser storage or submit the compose form during navigation.
+export function createMailDraftGuard(state,current,confirm=confirmPendingChanges){
+ let session=mailSessions.get(state);
+ if(!session||!sameWorkspace(state,session.scope)){
+  session={scope:workspaceToken(state),entries:new Map()};
+  mailSessions.set(state,session);
+ }
+ let form,key,pending,sending=false;
+ const live=()=>current()&&sameWorkspace(state,session.scope);
+ const controls=()=>[...form.querySelectorAll('input[name],textarea[name]')];
+ const baseline=field=>session.entries.get(key)?.[field.name]??'';
+ const dirty=()=>form?.isConnected&&controls().some(field=>field.value!==baseline(field));
+ const reset=()=>{for(const field of controls())field.value=baseline(field);};
+ const unload=event=>{if(live()&&(sending||dirty())){event.preventDefault();event.returnValue='';}};
+ return {
+  attach(){window.addEventListener('beforeunload',unload);},
+  dispose(){window.removeEventListener('beforeunload',unload);},
+  restore(target,account,mailbox,replyId){
+   form=target;key=JSON.stringify([account,mailbox,replyId]);
+   if(!session.entries.has(key)||!live())return false;
+   reset();
+   return true;
+  },
+  async canLeave({source,target}={}){
+   if(sending||!live())return false;
+   if(!dirty())return true;
+   pending??=confirm({source,target,current:()=>live()&&form.isConnected&&!sending,
+    changes:['E-posta yalnızca bu mağaza oturumunda taslak olarak saklanır. Gönderilmez.'],
+    save:()=>{
+     const values=Object.fromEntries(controls().map(field=>[field.name,field.value]));
+     if(Object.values(values).some(Boolean))session.entries.set(key,values);else session.entries.delete(key);
+     return true;
+    },
+    discard:()=>{reset();return true;}
+   }).finally(()=>{pending=null;});
+   return pending;
+  },
+  beginSend(target,account,mailbox,replyId){
+   if(!live()||pending||sending||target!==form||!form.isConnected||key!==JSON.stringify([account,mailbox,replyId]))return false;
+   sending=true;return true;
+  },
+  finishSend(sent){if(sent){session.entries.delete(key);form=null;}sending=false;}
+ };
+}
 
 export async function openGmail(state){
  if(!gmailVisible(state))return;
@@ -30,7 +77,8 @@ export async function openGmail(state){
   link.rel='stylesheet';link.dataset.gmailStyle='';link.href='/gmail-workspace.css?v=mailboxes';document.head.append(link);
  }
  const scope=workspaceToken(state),controller=new AbortController();
- const dialog=openDialog('E-posta','<div class="gmail-workspace" data-gmail>'+loadingState('E-posta hazırlanıyor…')+'</div>',{className:'gmail-workspace-dialog'});
+ const draftGuard=createMailDraftGuard(state,()=>active());
+ const dialog=openDialog('E-posta','<div class="gmail-workspace" data-gmail>'+loadingState('E-posta hazırlanıyor…')+'</div>',{className:'gmail-workspace-dialog',draftGuard});
  const root=dialog.querySelector('[data-gmail]');
  const active=()=>dialog.open&&root.isConnected&&sameWorkspace(state,scope)&&!controller.signal.aborted;
  dialog.addEventListener('close',()=>controller.abort(),{once:true});
@@ -47,8 +95,7 @@ export async function openGmail(state){
  const selectedThreads=new Set();
  let canEmptyTrash=false,trashConsentUrl='';
  let account=null,folder='inbox',search='',pages=[''],pageIndex=0,nextPage='',selected=null,replyId=null,busy=false;
- const formDirty=()=>[...root.querySelectorAll('[data-gmail-compose] :is(input,textarea)')].some(input=>input.value!==input.defaultValue);
- const allowLeave=()=>!formDirty()||confirmAction('Yazdığınız e-postadan çıkılsın mı?',{approveLabel:'Vazgeç'});
+ const allowLeave=()=>draftGuard.canLeave();
  const message=(value,error=false)=>{
   if(!active())return;
   const notice=root.querySelector('[data-mail-note]');
@@ -204,13 +251,17 @@ export async function openGmail(state){
   message((done+remaining+(result.limited?' Google işlem sınırına ulaştı.':'')).trim(),result.remaining.length>0);
  };
  const compose=reply=>{
+  if(reply&&!reply.messageId){message('Yanıtlanacak ileti doğrulanamadı.',true);return;}
   replyId=reply?.messageId??null;
   area().dataset.gmailPane='compose';
   area().innerHTML='<form class="gmail-compose form-grid" data-gmail-compose><h3>'+(reply?'Yanıtla':'Yeni e-posta')+'</h3>'+
    (reply?'<p>'+esc('Yanıt · '+(reply.from||''))+'</p>':'<label>Kime<input name="to" type="email" required maxlength="254"></label><label>Konu<input name="subject" maxlength="250"></label>')+
-   '<label>Mesaj<textarea name="body" required rows="8" maxlength="14000"></textarea></label><div class="gmail-actions">'+
+   '<label>Mesaj<textarea name="body" required rows="8" maxlength="14000"></textarea></label><small class="gmail-note" data-draft-note></small><div class="gmail-actions">'+
    '<button class="btn primary" type="submit">Gönder</button><button class="btn" type="button" data-mail="cancel-compose">Vazgeç</button></div></form>';
-  area().querySelector('input,textarea')?.focus();
+  const form=area().querySelector('[data-gmail-compose]');
+  const restored=draftGuard.restore(form,account,mailbox,replyId);
+  form.querySelector('[data-draft-note]').textContent=(restored?'Oturum taslağı açıldı. ':'')+'Taslaklar yalnızca bu oturumda saklanır. Mağaza değiştiğinde veya sayfa yenilendiğinde silinir.';
+  form.querySelector('input,textarea')?.focus();
  };
  const thread=async(id,{markRead=false}={})=>{
   const data=await call('thread','GET',undefined,{id});
@@ -355,14 +406,21 @@ export async function openGmail(state){
    if(!form.hasAttribute('data-gmail-compose'))return;
    const body=Object.fromEntries(new FormData(form));
    if(replyId)body.replyToMessage=replyId;
-   const button=form.querySelector('[type=submit]');button.disabled=true;
+   if(!draftGuard.beginSend(form,account,mailbox,replyId))return;
+   let sent=false;
+   for(const field of form.elements)field.disabled=true;
    try{
     const result=await call('send','POST',body);
+    sent=true;
     if(!active())return;
+    area().innerHTML='<p role="status">E-posta gönderildi.</p>';
     if(result.threadId)await thread(result.threadId);
     else await loadList();
     message('E-posta gönderildi.');
-   }finally{button.disabled=false;}
+   }finally{
+    draftGuard.finishSend(sent);
+    if(form.isConnected)for(const field of form.elements)field.disabled=false;
+   }
   });
  },{signal:controller.signal});
  await run(loadMailboxes);

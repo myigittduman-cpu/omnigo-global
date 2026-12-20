@@ -2,6 +2,7 @@ import {showDesktopDialog} from './desktop-dialog.js';
 import {esc} from './ui.js';
 import {t} from './i18n.js';
 import {isDialogCancel} from './dialog-cancel.js';
+import {watchDialogDrafts} from './dialog-drafts.js';
 
 export function listingMissingFields(fields){
  if(!Array.isArray(fields))return [];
@@ -119,11 +120,17 @@ export function bindListingScreen(details,{signal,canClose}){
  back.type='button';back.className='btn';back.textContent=t('Geri dön');
  header.append(heading,back);
  content.before(popup);popup.append(header,content);
- const dismiss=()=>{if(canClose()&&popup.open)popup.close();};
- popup.canLeaveWorkspace=canClose;
+ let drafts;
+ popup.canLeaveWorkspace=async options=>canClose()&&await drafts?.canLeave({...options,withinDialog:true})!==false;
+ const dismiss=async()=>{
+  if(!popup.open||!await popup.canLeaveWorkspace()||!canClose()||!popup.open)return;
+  popup.close();
+ };
  back.onclick=dismiss;
  popup.oncancel=event=>{if(isDialogCancel(event,popup)){event.preventDefault();dismiss();}};
  popup.addEventListener('close',()=>{
+  if(popup.open)return;
+  drafts?.dispose();drafts=null;
   details.open=false;
   if(!signal.aborted&&summary.isConnected)summary.focus({preventScroll:true});
  });
@@ -132,6 +139,7 @@ export function bindListingScreen(details,{signal,canClose}){
   if(popup.open||signal.aborted)return;
   details.open=true;
   showDesktopDialog(popup);
+  drafts=watchDialogDrafts(popup,title);
   content.scrollTop=0;back.focus({preventScroll:true});
  };
  let touch=false;

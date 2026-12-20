@@ -65,7 +65,7 @@ export function openSettingsPageModal(url,state,{onClose,host=null,panel=null,is
  const closed=()=>finish();
  surface.querySelector(panel?'[data-settings-page-back]':'.close').onclick=back;dialog.addEventListener('cancel',cancel);dialog.addEventListener('close',closed,{once:true});
  if(previous)dialog.addEventListener('omnigo-dialog-dismiss',dismiss);
- else{document.body.append(dialog);showDesktopDialog(dialog);}
+ else{dialog.canLeaveWorkspace=canLeave;document.body.append(dialog);showDesktopDialog(dialog);}
  async function load(path,{scroll=[],href=null}={}){
   const version=++revision;cleanup?.();cleanup=null;controller=null;
   pagePath=path;
@@ -99,5 +99,5 @@ export function openSettingsPageModal(url,state,{onClose,host=null,panel=null,is
   void load(target.pathname);
  });
  if(panel)focusTitle();
- void load(url.pathname);return panel?{close}:dialog;
+ void load(url.pathname);return panel?{close,canLeave}:dialog;
 }

@@ -186,17 +186,10 @@ body .workspace.workspace-headers-polished .main > .workspace-content-actions > 
  }
 }
 @media(max-width:490px){:root{--workspace-title-size:18px}}
-@media(max-width:370px){:root{--workspace-back-width:80px;--workspace-back-size:13px}}
+@media(max-width:370px){:root{--workspace-back-width:70px;--workspace-back-size:13px;--workspace-title-size:16px}}
 html body #app:has([data-full-page-back]) :is(.workspace-navigation-header,.mobile-nav){display:none!important}
 html body #app .workspace.workspace-headers-polished > .main:has([data-full-page-back]){
  padding-block-start:env(safe-area-inset-top,0px);padding-inline:clamp(12px,2.1vw,40px);
-}
-html body #app .workspace.workspace-headers-polished > .main > .workspace-content-actions:has([data-full-page-back]) > .workspace-page-title{
- box-sizing:border-box;min-block-size:var(--workspace-heading-height);display:grid;place-items:center;
- padding:6px calc(var(--workspace-back-width) + 8px);font-size:var(--workspace-title-size);text-wrap:balance;
-}
-#app [data-full-page-back]{
- grid-row:1;grid-column:1/-1;align-self:center;justify-self:start;position:relative;z-index:1;
 }
 /* Keep the original navigation geometry for a shift-free return to the parent page. */
 html:has(dialog[data-workspace-fullscreen][open]) #app :is(.workspace-navigation-header,.mobile-nav){
@@ -247,7 +240,7 @@ html:root body dialog[data-workspace-page][open] > .marketplace-editor-heading >
  grid-column:3;grid-row:1;justify-self:end;min-inline-size:44px;
 }
 html:root body dialog[data-workspace-page][open] > .dialog-head:has(> [data-workspace-page-back]) > .dialog-back{display:none}
-/* Scroll the title and page together. Nested tables retain their own horizontal scroll. */
+/* Nested tables retain their own horizontal scroll below the sticky title. */
 html:root body dialog[data-workspace-page][open] > :is(.dialog-body,.transfer-dialog-body,.listing-detail-body,.product-channel-content,.publication-batch-body){
  flex:1 0 auto;min-block-size:auto;min-inline-size:0;width:100%;
  max-block-size:none;overflow:visible!important;
@@ -330,52 +323,111 @@ html:root body dialog[data-workspace-page][open] > [data-workspace-page-back]{
 }
 
 /* Shared outline and a clipped highlight leave the focus ring and hit area intact. */
-html:root body :is(#app [data-full-page-back],dialog[data-workspace-page][open] [data-workspace-page-back],#dialog[data-workspace-page][open] [data-workspace-page-back]){
+html:root body :is(#app :is([data-full-page-back],[data-workspace-home-exit]),dialog[data-workspace-page][open] :is([data-workspace-page-back],[data-workspace-home-exit]),#dialog[data-workspace-page][open] :is([data-workspace-page-back],[data-workspace-home-exit])){
  display:inline-flex;align-items:center;justify-content:center;gap:var(--workspace-back-gap);
  box-sizing:border-box;inline-size:var(--workspace-back-width)!important;min-inline-size:0!important;max-inline-size:none!important;
  block-size:var(--workspace-back-height)!important;min-block-size:0!important;max-block-size:none!important;
- margin:0!important;padding:0 0 0 4px!important;transform:none!important;
+ margin:0!important;padding:0 0 0 4px!important;transform:scale(var(--heading-button-zoom,1))!important;
  font:650 var(--workspace-back-size)/1.2 var(--portal-font,"Segoe UI",sans-serif)!important;
  white-space:nowrap;color:#f5d892!important;text-shadow:none!important;
  border:0!important;border-radius:10px!important;box-shadow:none!important;
  background:transparent var(--workspace-back-tip) center/100% 100% no-repeat!important;
  filter:drop-shadow(0 4px 5px #0002);
 }
-html:root body :is(#app [data-full-page-back],dialog[data-workspace-page][open] [data-workspace-page-back])::before{
+html:root body :is(#app :is([data-full-page-back],[data-workspace-home-exit]),dialog[data-workspace-page][open] :is([data-workspace-page-back],[data-workspace-home-exit]))::before{
  content:"";flex:none;inline-size:1.05em;block-size:1.1em;background:currentColor;
  clip-path:polygon(0 50%,40% 10%,48% 18%,21% 45%,100% 45%,100% 55%,21% 55%,48% 82%,40% 90%);
 }
-html:root body :is(#app [data-full-page-back],dialog[data-workspace-page][open] [data-workspace-page-back]):hover{
+html:root body :is(#app :is([data-full-page-back],[data-workspace-home-exit]),dialog[data-workspace-page][open] :is([data-workspace-page-back],[data-workspace-home-exit])):hover{
  filter:brightness(1.14) drop-shadow(0 3px 6px #d8ae502b);
 }
-html:root body :is(#app [data-full-page-back],dialog[data-workspace-page][open] [data-workspace-page-back]):focus-visible{
+html:root body :is(#app :is([data-full-page-back],[data-workspace-home-exit]),dialog[data-workspace-page][open] :is([data-workspace-page-back],[data-workspace-home-exit])):focus-visible{
  outline:2px solid var(--text,#fff)!important;outline-offset:3px!important;
 }
-@keyframes workspace-back-shine{
- 0%,64%{background-position:145% 0}
- 94%,100%{background-position:-45% 0}
+@property --workspace-rim{
+ syntax:"<angle>";initial-value:0deg;inherits:false;
 }
-@media(prefers-reduced-motion:no-preference) and (forced-colors:none){
- html:root:not([data-reduced-motion=true]) body :is(#app [data-full-page-back],dialog[data-workspace-page][open] [data-workspace-page-back])::after{
+@keyframes workspace-rim-tour{to{--workspace-rim:360deg}}
+@media(hover:hover) and (pointer:fine) and (prefers-reduced-motion:no-preference) and (forced-colors:none){
+ html:root:not([data-reduced-motion=true]) body [data-workspace-heading] > :is([data-full-page-back],[data-workspace-page-back],[data-workspace-home-exit]):enabled:is(:hover,:focus-visible){
+  translate:0 -2px;scale:1.035;
+ }
+ html:root:not([data-reduced-motion=true]) body [data-workspace-heading] > :is([data-full-page-back],[data-workspace-page-back],[data-workspace-home-exit]):enabled:is(:hover,:focus-visible)::after{
   content:"";position:absolute;inset:0;pointer-events:none;
-  mask:var(--workspace-back-tip) center/100% 100% no-repeat;
-  background:linear-gradient(115deg,transparent 39%,#fff1c22b 50%,transparent 61%) 145% 0/300% 100% no-repeat;
-  animation:workspace-back-shine 5.6s ease-in-out infinite;
+  mask:url("/assets/workspace-button-rim.svg") center/100% 100% no-repeat;
+  background:conic-gradient(from var(--workspace-rim),transparent 63%,#ffc957 85%,#fff8e1 96%,transparent);
+  animation:workspace-rim-tour .87s linear 1;
  }
 }
 @media(forced-colors:active){
- html:root body :is(#app [data-full-page-back],dialog[data-workspace-page][open] [data-workspace-page-back],#dialog[data-workspace-page][open] [data-workspace-page-back]){
+ html:root body :is(#app :is([data-full-page-back],[data-workspace-home-exit]),dialog[data-workspace-page][open] :is([data-workspace-page-back],[data-workspace-home-exit]),#dialog[data-workspace-page][open] :is([data-workspace-page-back],[data-workspace-home-exit])){
   background:ButtonFace!important;color:ButtonText!important;border:2px solid ButtonText!important;filter:none;
  }
- html:root body :is(#app [data-full-page-back],dialog[data-workspace-page][open] [data-workspace-page-back])::before{forced-color-adjust:none;color:ButtonText}
+ html:root body :is(#app :is([data-full-page-back],[data-workspace-home-exit]),dialog[data-workspace-page][open] :is([data-workspace-page-back],[data-workspace-home-exit]))::before{forced-color-adjust:none;color:ButtonText}
 }
 #app .main:has([data-full-page-back]) :is(.inbox-inline-heading [data-close-conversation],.section-page-header .section-back){display:none}
-@media(max-width:359px){
- html:root body dialog:is(#dialog,[data-workspace-page])[data-workspace-page][open] > :is(.dialog-head,header) > :is(h2,h3,div:has(>h3)){
-  grid-column:2/4;
- }
- html body #app .workspace.workspace-headers-polished > .main > .workspace-content-actions:has([data-full-page-back]) > .workspace-page-title{
-  padding-inline:calc(var(--workspace-back-width) + 8px) 0;
+
+/* Leave the date, filter and export rows in normal flow. Only the title travels. */
+html body #app .workspace.workspace-headers-polished > .main > .workspace-content-actions:has(>[data-workspace-heading]){
+ display:contents!important;
+}
+html body #app .workspace.workspace-headers-polished > .main > .workspace-content-actions:has(>[data-workspace-heading]) > .page-heading-actions{
+ margin-block-end:14px;
+}
+html:root body #app .main .workspace-content-actions > [data-workspace-heading],
+html:root body dialog:is(#dialog,[data-workspace-page])[data-workspace-page][open] > [data-workspace-heading]:is(.dialog-head,header){
+ --heading-inset:clamp(12px,2.1vw,40px);
+ position:sticky!important;top:env(safe-area-inset-top,0px)!important;z-index:48;
+ box-sizing:border-box;display:grid!important;align-items:center;flex:none;
+ grid-template-columns:var(--workspace-back-width) minmax(0,1fr) var(--workspace-back-width)!important;
+ gap:8px;min-height:calc(var(--workspace-heading-height) - var(--heading-shrink,0px))!important;
+ padding:calc(12px - var(--heading-shrink,0px) / 2) var(--heading-inset)!important;
+ margin-block:0 var(--heading-shrink,0px)!important;
+ border:0!important;isolation:isolate;overflow-anchor:none;
+ background:linear-gradient(105deg,var(--bg,#121a28),var(--surface,#1c2535))!important;
+}
+html:root body #app .main .workspace-content-actions > [data-workspace-heading]{
+ inline-size:calc(100% + 2 * var(--heading-inset));max-inline-size:none;
+ margin-inline:calc(-1 * var(--heading-inset));margin-block-end:calc(14px + var(--heading-shrink,0px))!important;
+}
+html:root body :is(#app .main .workspace-content-actions,dialog[data-workspace-page][open]) > [data-workspace-heading][data-compact]{
+ --heading-shrink:14px;--heading-button-zoom:.91;--heading-title-zoom:.91;
+ box-shadow:0 5px 12px #0002;
+}
+[data-workspace-heading]::after{
+ content:"";position:absolute;inset:auto 0 0;height:1px;pointer-events:none;
+ background:linear-gradient(90deg,transparent,#b58b4670 12%,#e0bd77 50%,#b58b4670 88%,transparent);
+}
+html body #app .main .workspace-content-actions > [data-workspace-heading] > .workspace-page-title{
+ font:600 var(--workspace-title-size)/1.35 Lora,Georgia,serif;
+ letter-spacing:-.01em;color:var(--workspace-page-title-color,#e8cfb0);
+ padding:0;margin:0;white-space:normal;text-align:center;text-wrap:balance;overflow-wrap:anywhere;
+}
+[data-workspace-heading] > .workspace-page-title::after{display:none}
+html:root body :is(#app .main,dialog[data-workspace-page][open]) [data-workspace-heading] > :is(h1,h2,h3,div:has(h2,h3)){
+ grid-column:2!important;grid-row:1;min-width:0;transform:scale(var(--heading-title-zoom,1));
+}
+html:root body [data-workspace-heading] > :is([data-workspace-page-back],[data-full-page-back],[data-workspace-home-exit]){
+ grid-column:1!important;grid-row:1!important;align-self:center;justify-self:start;position:relative!important;inset:auto!important;
+ transform-origin:center;transition:translate .14s ease,scale .14s ease,filter .14s ease;
+}
+html:root body :is(#app .main,#dialog[data-workspace-page][open],dialog[data-workspace-page][open]) [data-workspace-heading] > [data-workspace-home-exit]{
+ grid-column:3!important;justify-self:end;transform-origin:center;
+ transform:scale(calc(-1 * var(--heading-button-zoom,1)),var(--heading-button-zoom,1))!important;
+ font:500 calc(var(--workspace-back-size) * 1.7)/1 system-ui,sans-serif!important;
+}
+html:root body :is(#app,dialog[data-workspace-page][open]) [data-workspace-heading] > [data-workspace-home-exit]::before{display:none}
+html:root body dialog[data-workspace-page][open] > .marketplace-editor-heading[data-workspace-heading] > [data-close]{display:none!important}
+html:root body dialog#dialog.management-fullscreen[data-workspace-page][open] [data-workspace-heading] > .management-hidden-store{
+ grid-column:2;grid-row:2;justify-self:center;text-align:center;
+}
+html:root body dialog[data-workspace-page][open].inbox-detail-panel:has(>[data-workspace-heading]){
+ padding:env(safe-area-inset-top,0px) 0 12px!important;
+}
+dialog.inbox-detail-panel[data-workspace-page] > :is(.inbox-dialog-body,.inbox-dialog-warning){padding-inline:clamp(12px,2.1vw,40px)}
+@media(max-width:720px){
+ html:root body :is(#app .main .workspace-content-actions,dialog[data-workspace-page][open]) > [data-workspace-heading][data-compact]{
+  --heading-shrink:10px;--heading-button-zoom:1;
  }
 }
-@media print{#app [data-full-page-back]{display:none!important}}
+@media print{[data-workspace-home-exit],#app [data-full-page-back]{display:none!important}}

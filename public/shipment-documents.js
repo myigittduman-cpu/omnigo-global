@@ -153,12 +153,13 @@ export function bindShipmentDocuments({model,company,current,endpoint,refresh,in
    if(previewSource===previewLocalButton)clearPreview();
    if(autoPreview)void previewLocal();
   },{signal:events.signal});
-  uploadForm?.addEventListener('submit',async event=>{
-   event.preventDefault();if(busy||!alive())return;lock(true);model.writing=true;invalidate();feedback(i18nT('Dosya hazırlanıyor…'));
+  if(uploadForm)uploadForm.onsubmit=async event=>{
+   event.preventDefault();if(busy||!alive()||!uploadForm.elements.file.files.length)return false;
+   lock(true);model.writing=true;invalidate();feedback(i18nT('Dosya hazırlanıyor…'));
    try{
-    const blob=preparedFile??await prepareShipmentDocument(uploadForm.elements.file.files[0],{invoice});if(!alive())return;
+    const blob=preparedFile??await prepareShipmentDocument(uploadForm.elements.file.files[0],{invoice});if(!alive())return false;
     const body=new FormData();body.set('file',blob,blob.type==='application/pdf'?'belge.pdf':'belge.jpeg');body.set('version',row.version);body.set('requestId',nonce);feedback(i18nT('Yükleniyor…'));
-    const result=await upload(endpoint(row.id+'/documents/'+kind,row),body);if(!current())return;
+    const result=await upload(endpoint(row.id+'/documents/'+kind,row),body);if(!current())return false;
     row.version=result.version;row.documents??={};row.documents[kind]=true;row.documentTypes??={};row.documentTypes[kind]=blob.type;
     if(alive()){
      clearPreview();paintActions(kind);uploadForm.reset();preparedFile=undefined;nonce=requestId();
@@ -166,8 +167,9 @@ export function bindShipmentDocuments({model,company,current,endpoint,refresh,in
      if(kind==='invoice')mountPttavmInvoiceTransfer({dialog,row,model,endpoint,current:session});
      feedback(i18nT('Belge eklendi. Görüntüleyebilir veya indirebilirsiniz.'));
     }
-   }catch(error){feedback(error.message);}finally{model.writing=false;lock(false);if(current())await refresh();}
-  },{signal:events.signal});
+    return true;
+   }catch(error){feedback(error.message);return false;}finally{model.writing=false;lock(false);if(current())await refresh();}
+  };
   for(const eventName of ['cancel','omnigo-dialog-dismiss'])dialog.addEventListener(eventName,event=>{if(busy)event.preventDefault();},{signal:events.signal});
   dialog.addEventListener('close',()=>{previewRequest?.abort();events.abort();},{once:true});
   if(autoPreview)workspace.querySelector('[data-document-preview="invoice"]')?.click();

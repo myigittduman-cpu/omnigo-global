@@ -3,6 +3,7 @@ import {esc} from './ui.js';
 import {displayMoneyAmount,parseMoneyAmount} from './money-value.js';
 import {enhanceMoneyInputs} from './money-inputs.js';
 import {choosePurchasePriceScope} from './inventory-purchase-scope.js';
+import {confirmPendingChanges} from './pending-changes.js';
 import {grossPurchasePrice} from './inventory-price-view.js';
 
 function priceForm(item){
@@ -32,7 +33,7 @@ export function openInventoryPurchasePrice(item,{
  if(!button||item.removed||!canEdit())return;
  const form=priceForm(item),amount=form.elements.purchasePriceCents;
  const productKey=item.key,version=item.purchasePriceVersion||0;
- let choosing=false,saving=false,lastPayload,requestId;
+ let choosing=false,saving=false,lastPayload,requestId,pending=null;
  const editable=()=>form.isConnected&&current()&&canEdit();
  button.replaceWith(form);
  enhanceMoneyInputs(form);
@@ -59,7 +60,7 @@ export function openInventoryPurchasePrice(item,{
   amount.reportValidity();
  }
  form.canLeaveInlineEdit=()=>{
-  if(choosing)return false;
+  if(choosing||pending)return false;
   if(!saving&&amount.value===original)return true;
   if(!saving){
    amount.focus({preventScroll:true});
@@ -67,23 +68,34 @@ export function openInventoryPurchasePrice(item,{
   }
   return false;
  };
+ form.confirmLeaveInlineEdit=async(options={})=>{
+  if(pending)return pending;
+  if(choosing||saving)return false;
+  if(amount.value===original)return true;
+  pending=confirmPendingChanges({
+   source:options.source,target:options.target,changes:[(item.sku||item.title)+' · Alış fiyatı'],current:editable,
+   save:()=>save(true),
+   discard:()=>{close(false);return true;}
+  }).finally(()=>{pending=null;});
+  return pending;
+ };
  form.closeInlineEdit=()=>close(false);
  form.addEventListener('focusout',event=>{
   if(!choosing&&!saving&&event.relatedTarget&&!form.contains(event.relatedTarget)&&amount.value===original)close(false);
  });
- form.onsubmit=async event=>{
-  event.preventDefault();
-  if(choosing||saving||!editable())return;
+ form.onsubmit=async event=>{event.preventDefault();return !pending&&save(false);};
+ async function save(leaving){
+  if(choosing||saving||!editable())return false;
   amount.setCustomValidity('');
   try{
    const values=priceValues(form,item);
    const trigger=document.activeElement;
    choosing=true;
    const applyToPastOrders=await choosePurchasePriceScope(item,editable);
-   if(!editable())return;
+   if(!editable())return false;
    if(applyToPastOrders===null){
     if(form.contains(trigger))trigger.focus({preventScroll:true});
-    return;
+    return false;
    }
    const payload={...values,applyToPastOrders};
    const signature=JSON.stringify(payload);
@@ -94,15 +106,19 @@ export function openInventoryPurchasePrice(item,{
    if(current()&&form.isConnected){
     close(true);
     onSaved(result);
+    return true;
    }
+   return false;
   }catch(error){
+   if(leaving)throw error;
    if(current()&&form.isConnected){amount.disabled=false;report(error.message);}
+   return false;
   }finally{
    choosing=false;
    saving=false;
    if(form.isConnected)for(const control of form.elements)control.disabled=false;
   }
- };
+ }
  amount.focus({preventScroll:true});
  amount.select();
 }

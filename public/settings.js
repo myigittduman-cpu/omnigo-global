@@ -79,6 +79,12 @@ export async function openSettings(state,options={}){
  const categories=user.role==='admin'&&saved.canManageApplication===true?{...sections,management:['Uygulama Yönetimi','Ortak düzen ve ayarların kapsamı'],history:['Değişiklik geçmişi','Yönetim ve hesap hareketleri']}:sections;
  let section=Object.hasOwn(categories,initialSection)?initialSection:null;
  let detail=null,switching=false,passwordObserver,stopTableSync,stopHealth;
+ // Home bypasses the detail's regular Back event. Never submit a security form on exit.
+ const leaveSettings=drafts.canLeave.bind(drafts);
+ drafts.canLeave=async options=>{
+  if(options?.home&&(switching||(detail&&!await detail.canLeave())))return false;
+  return leaveSettings(options);
+ };
  const heading=i18nHtml`${esc(user.operatorName||user.name)} için kişisel ayarlar`;
  const title=dialog.querySelector('#dialogTitle');
  const sectionTitle=id=>i18nT(categories[id][0],id==='account'?'account':undefined);

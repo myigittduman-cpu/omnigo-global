@@ -1,5 +1,6 @@
 import {confirmAction} from './action-confirmation.js';
-import {acceptDialogFieldDefaults} from './dialog-drafts.js';
+import {acceptDialogFieldDefaults,canLeaveDialogDrafts} from './dialog-drafts.js';
+import {listingPriceDraft} from './listing-price-drafts.js';
 import {api} from './api.js';
 import {displayMoneyAmount,parseMoneyAmount} from './money-value.js';
 import {mountProductStockField} from './product-stock-field.js';
@@ -125,7 +126,8 @@ export function mountListingEditor(target,item,{current,company,settings,capabil
  const channelStatus=channelPanel.querySelector('[role=status]');
  const channelWindow=mountListingWindow(channelPanel,()=>{
   for(const button of channelButtons)button.setAttribute('aria-expanded','false');
- });
+  enableSubmit();
+ },()=>canLeaveDialogDrafts({withinDialog:true}));
  const sharedSale=target.querySelector('[data-product-shared-sale]');
  if(sharedSale)sharedSale.innerHTML=`<form class="form-grid product-price-field" novalidate>
   <div class="product-price-entry"><input name="sharedSalePrice" aria-label="Ortak satış fiyatı" type="text" inputmode="decimal" data-money-input data-try-prefix autocomplete="off">
@@ -140,6 +142,21 @@ export function mountListingEditor(target,item,{current,company,settings,capabil
  let broadcast=false;
  let sending=false,revision=0,ambiguous=null,refreshNeeded=false,product=null,priceFields=[];
  const fields=()=>[...form.querySelectorAll('[data-listing-field]')];
+ const channelDraft=listingPriceDraft(target.ownerDocument.getElementById('app'),company,card);
+ const editableFields=()=>sharedPrice?[...fields(),sharedPrice]:fields();
+ const priceDraftGuard={
+  notice:'Fiyat ve stok değişiklikleri yalnızca bu mağaza oturumunda taslak olarak saklanır. Pazaryerine gönderilmez.',
+  busy:()=>sending||priceFields.some(field=>field.busy()),
+  save:()=>{
+   if(!alive()||!channelDraft.save(editableFields()))return false;
+   for(const part of [form,sharedPrice?.form])if(part){
+    acceptDialogFieldDefaults(part,[...part.elements].map(field=>field.name),{reorder:true});
+   }
+   return true;
+  }
+ };
+ form.listingDraftGuard=priceDraftGuard;
+ if(sharedPrice)sharedPrice.form.listingDraftGuard=priceDraftGuard;
  const changed=input=>!input.disabled&&input.value.trim()&&input.value.trim()!==input.defaultValue.trim();
  const lock=flag=>fields().forEach(input=>{input.disabled=flag||input.closest('.listing-remote-control').hidden;});
  const setStatus=value=>{if(alive())status.textContent=channelStatus.textContent=value;};
@@ -263,6 +280,7 @@ export function mountListingEditor(target,item,{current,company,settings,capabil
    sharedPrice.value=sharedPrice.defaultValue='₺'+displayMoneyAmount(changes[0].priceCents);
    acceptDialogFieldDefaults(sharedPrice.form,[sharedPrice.name]);
   }
+  channelDraft.forget(sharedPriceSent&&sharedPrice?[...defaults,sharedPrice.name]:defaults);
   acceptDialogFieldDefaults(form,defaults);
   renderQueue();
   if(showProgress)showChannels(null);
@@ -442,7 +460,12 @@ export function mountListingEditor(target,item,{current,company,settings,capabil
    }});
    if(purchaseField)priceFields.push(purchaseField);
    snapshot=data.lines;
-   sync(data);if(refreshAgain)void refresh();void watch();
+   sync(data);
+   if(channelDraft.restore(editableFields())){
+    priceDraftGuard.save();enableSubmit();
+    setStatus('Oturum taslağı açıldı. Değişiklikler henüz pazaryerine gönderilmedi.');
+   }
+   if(refreshAgain)void refresh();void watch();
   }catch(failure){setError(failure.message);setStatus('');}
  })();
  return {refresh,editing,busy:()=>sending,submitting:()=>sending||priceFields.some(field=>field.busy()),hasChanges:()=>refreshNeeded,dispose:()=>{

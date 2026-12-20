@@ -49,3 +49,47 @@ test('Sekmeden önce Kaydet ve devam başarılı değeri korur, hata çıkışı
  f.form.onsubmit=async()=>{writes++;return true;};assert.equal(await f.canLeaveDialogDrafts({withinDialog:true}),true);assert.equal(f.field.value,'Kaydedilecek');
  assert.equal(await f.canLeaveDialogDrafts({withinDialog:true}),true);assert.equal(writes,2);
 });
+
+test('Leaving a listing saves the two related forms once and never invokes publish',async()=>{
+ const f=fixture(),shipping={name:'days',type:'number',value:'1',labels:[]};
+ let saves=0,published=0,locked=false,ok=false;
+ const publish=async()=>{published++;return true;};
+ const extra={elements:[shipping],closest:()=>f.dialog,onsubmit:publish};
+ const group={busy:()=>locked,save:async()=>{
+  saves++;
+  if(!ok)return false;
+  f.acceptDialogFieldDefaults(f.form,['name']);
+  f.acceptDialogFieldDefaults(extra,['days']);
+  return true;
+ }};
+ f.form.onsubmit=publish;
+ f.form.listingDraftGuard=extra.listingDraftGuard=group;
+ f.dialog.querySelectorAll=()=>[f.form,extra];f.dialog.contains=form=>form===f.form||form===extra;
+ f.watchDialogDrafts(f.dialog,'Listing');
+ locked=true;
+ assert.equal(await f.canLeaveDialogDrafts(),false);
+ locked=false;
+ shipping.value='2';
+ f.decide(options=>options.save());
+ assert.equal(await f.canLeaveDialogDrafts(),false);
+ assert.equal(shipping.value,'2');assert.equal(saves,1);
+ f.field.value='New title';ok=true;
+ assert.equal(await f.canLeaveDialogDrafts(),true);
+ assert.equal(await f.canLeaveDialogDrafts(),true);
+ assert.equal(saves,2);assert.equal(published,0);
+});
+
+test('Only the child listing asks before leaving and discard restores fields by name',async()=>{
+ const f=fixture(),child={...f.dialog};
+ f.form.closest=()=>child;
+ f.form.listingDraftGuard={busy:()=>false,save:async()=>false};
+ const listing=f.watchDialogDrafts(child,'Listing');
+ f.field.value='Unsaved';
+ f.form.elements.unshift({name:'brand',type:'text',value:'new',labels:[]});
+ assert.equal(await f.canLeaveDialogDrafts(),true);assert.equal(f.prompts.length,0);
+ assert.equal(await listing.canLeave({withinDialog:true}),false);assert.equal(f.field.value,'Unsaved');
+ f.decide(options=>options.discard());
+ assert.equal(await listing.canLeave({withinDialog:true}),true);
+ assert.equal(f.field.value,'İlk değer');assert.equal(f.form.elements[0].value,'');
+ assert.equal(await listing.canLeave({withinDialog:true}),true);assert.equal(f.prompts.length,2);
+});

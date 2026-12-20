@@ -1,4 +1,5 @@
 import {t} from './i18n.js';
+import {prepareDialogHeading} from './workspace-heading.js';
 
 const workspacePages=new Map();
 // Only page-sized surfaces opt in. Confirmations and compact input dialogs stay modal.
@@ -17,7 +18,9 @@ function labelBack(dialog){
  // A multi-step editor has separate back and exit actions.
  const button=dialog.querySelector(':scope > .marketplace-editor-heading > [data-prev]')||
   dialog.querySelector(':scope > .dialog-head > .close,:scope > header :is([data-transfer-close],[data-close-listing-window],[data-health-close],[data-close]),:scope > .listing-screen-header > button,:scope > [data-close-inbox-dialog]');
- if(!button||button.hasAttribute('data-workspace-page-back'))return;
+ if(!button)return;
+ prepareDialogHeading(dialog,button);
+ if(button.hasAttribute('data-workspace-page-back'))return;
  button.dataset.workspacePageBack='';
  button.textContent=t('Geri');
  button.setAttribute('aria-label',t('Geri'));
@@ -115,6 +118,10 @@ const dialogs=new Set();
 
 export function activeDesktopDialog(){
  return [...dialogs].reverse().find(dialog=>dialog.open);
+}
+
+export function openWorkspacePages(){
+ return [...workspacePages.keys()].reverse().filter(dialog=>dialog.open);
 }
 
 export function showDesktopDialog(dialog,parent=null){

@@ -17,16 +17,17 @@ export function openInventoryImage(item,{admin,endpoint,current,refresh}){
   previewUrl=URL.createObjectURL(file);preview.innerHTML=`<img src="${esc(previewUrl)}" alt="Seçilen ürün görselinin önizlemesi">`;save.disabled=false;
  });
  async function change(remove){
-  if(busy||!current()||!dialog.open)return;
-  const file=input.files[0];if(!remove&&!file)return;
+  if(busy||!current()||!dialog.open)return false;
+  const file=input.files[0];if(!remove&&!file)return false;
   busy=true;error.textContent='';form.querySelectorAll('input,button').forEach(x=>x.disabled=true);
   try{
    if(remove)await api(endpoint('/image'),'DELETE',{productKey:item.key,version:item.version});
    else{const data=new FormData();data.append('image',file);data.append('productKey',item.key);data.append('version',String(item.version));await upload(endpoint('/image'),data);}
-   if(current()){form.reset();dialog.close();await refresh();}
-  }catch(e){if(dialog.open)error.textContent=e.message;}
+   if(!current())return false;
+   form.reset();dialog.close();await refresh();return true;
+  }catch(e){if(dialog.open)error.textContent=e.message;return false;}
   finally{busy=false;if(dialog.open){form.querySelectorAll('input,button').forEach(x=>x.disabled=false);save.disabled=!input.files.length;}}
  }
- form.onsubmit=event=>{event.preventDefault();void change(false);};
+ form.onsubmit=async event=>{event.preventDefault();return change(false);};
  form.querySelector('[data-image-remove]')?.addEventListener('click',()=>void change(true));
 }

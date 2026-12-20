@@ -20,12 +20,14 @@ test('Geniş alt sayfalar araç çubuğunun altında tam açılır ve önceki sa
  const frame={isConnected:true,querySelector:selector=>selector==='.main'?main:null};
  const app={scrollTop:145,querySelector:selector=>selector==='.workspace'?frame:null};
  const win=Object.assign(new EventTarget(),{scrollY:26,scrollTo({top}){this.scrollY=top;}});
- const doc=Object.assign(new EventTarget(),{defaultView:win,getElementById:id=>id==='app'?app:null});
+ const doc=Object.assign(new EventTarget(),{defaultView:win,getElementById:id=>id==='app'?app:null,
+  createElement:()=>({dataset:{},setAttribute(name,value){this[name]=value;}})});
  assert.equal(showWorkspacePage({ownerDocument:doc,matches:()=>false}),false);
  for(const selector of ['.settings-dialog','.settings-page-dialog','.customer-settings-dialog','.customer-permissions-dialog',
   '.customer-setup-dialog','.marketplace-editor-dialog','.system-health-detail','.order-detail-dialog','.operation-dossier-dialog',
   '.inventory-dialog','.transfer-status-dialog','.gmail-workspace-dialog','.notification-detail-dialog','.sales-map-dialog']){
-  const props=new Map(),header={dataset:{},hasAttribute:()=>false,setAttribute(){}};
+  const bar={dataset:{},querySelector(){return this.exit;},append(exit){this.exit=exit;}};
+  const props=new Map(),header={parentElement:bar,dataset:{},hasAttribute:()=>false,setAttribute(){}};
   const dialog=Object.assign(new EventTarget(),{
    ownerDocument:doc,dataset:{},matches:s=>s.split(',').includes(selector),querySelector:()=>header,
    style:{setProperty:(key,value)=>props.set(key,value),removeProperty:key=>props.delete(key)},
@@ -37,6 +39,10 @@ test('Geniş alt sayfalar araç çubuğunun altında tam açılır ve önceki sa
   assert.equal(props.get('--workspace-page-bottom'),'0px');
   assert.equal(props.get('--workspace-page-width'),'100%');
   assert.equal(header.textContent,'Geri');
+  assert.equal(bar.dataset.workspaceHeading,'');
+  assert.equal(bar.exit.dataset.workspaceHomeExit,'');
+  assert.equal(bar.exit.type,'button');
+  assert.equal(bar.exit['aria-label'],'Ana ekrana dön');
   assert.equal(main.inert,true);
   dialog.close();
   assert.equal(Object.hasOwn(dialog.dataset,'workspaceFullscreen'),false);

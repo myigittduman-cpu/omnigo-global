@@ -70,6 +70,7 @@ export function createPageHistory(state){
  };
  return {
   fullPage,
+  reset(){stack.length=0;focused=null;},
   setFullPage(active){focused=active?{token:workspaceToken(state),role:state.user?.role}:null;},
   capture(app,page){
    const view=state.view;

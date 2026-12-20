@@ -125,7 +125,8 @@ function transferScroll(table,reset){
   if(!firstRow)return;
   const top=dialog.getBoundingClientRect().top+dialog.clientTop;
   if(top+dialog.clientHeight-firstRow.getBoundingClientRect().top<48){
-   dialog.scrollTop=Math.max(0,table.getBoundingClientRect().top-top);
+   const bar=dialog.querySelector?.(':scope > [data-workspace-heading]');
+   dialog.scrollTop=Math.max(0,table.getBoundingClientRect().top-(bar?.getBoundingClientRect().bottom??top));
   }
  };
 }
@@ -283,6 +284,7 @@ export function mountTransferStatus(button,{company,card,current,visible,content
  };
  void refresh();
  return {
+  canLeave:()=>!retrying,
   open(){opened=true;void refresh();},
   close(){if(!opened)return;opened=false;navigation++;request?.abort();request=null;schedule();},
   refresh,
@@ -306,7 +308,9 @@ export function mountFileCenterTransfer(button,{company,current}){
  const close=dialog.querySelector('[data-transfer-close]');
  const report=mountTransferStatus(button,{company,current,visible:()=>dialog.open&&!dialog.inert,content});
  button.onclick=()=>{if(!current()||dialog.open)return;showDesktopDialog(dialog);close.focus({preventScroll:true});report.open();};
- close.onclick=()=>dialog.close();
+ dialog.canLeaveWorkspace=report.canLeave;
+ close.onclick=()=>{if(report.canLeave())dialog.close();};
+ dialog.addEventListener('cancel',event=>{if(event.target===dialog&&!report.canLeave())event.preventDefault();});
  dialog.addEventListener('close',()=>{report.close();if(current())button.focus({preventScroll:true});});
  return report;
 }

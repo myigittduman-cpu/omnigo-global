@@ -14,6 +14,9 @@ test('Geri düğmesi yalnız ziyaret edilen yetkili ürün ekranlarına döner',
  }
  const trail=productTrail();
  trail.enter('menu');trail.enter('transfers');trail.enter('prices');
+ assert.equal(trail.hasPrevious(allowed),true);
+ assert.equal(trail.hasPrevious(()=>false),false);
+ assert.equal(trail.current(),'prices');
  assert.equal(trail.back(allowed),'transfers');
  assert.equal(trail.back(allowed),'menu');
  trail.enter('configuration');trail.enter('media');

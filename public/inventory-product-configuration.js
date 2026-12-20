@@ -410,19 +410,21 @@ export async function mountInventoryProductConfiguration(panel,item,{company,cur
    finally{if(alive())setBusy(false);}
    return false;
   }
-  if(form)form.onsubmit=event=>{event.preventDefault();return save(form,()=>({section:'variants',variants:variantValues(form)}),'Varyantlar kaydedildi.');};
+  if(form)form.onsubmit=async event=>{event.preventDefault();return save(form,()=>({section:'variants',variants:variantValues(form)}),'Varyantlar kaydedildi.');};
   const settings=panel.querySelector('[data-listing-settings]');
   if(settings)settings.onsubmit=async event=>{
    event.preventDefault();
    const data=new FormData(settings),providers=data.getAll('provider'),active=data.has('active');
    if(await save(settings,()=>({section:'publicationSettings',providers,active}),'Platform seçimi kaydedildi.')){
     profile.providers=providers;profile.active=active;
+    return true;
    }
+   return false;
   };
   for(const [index,form] of [...panel.querySelectorAll('[data-listing-draft]')].entries()){
    const details=form.closest('details');
    if(prefill)details.querySelector('summary').hidden=true;
-   const openDraft=prefill?null:bindListingScreen(details,{signal,canClose:()=>!busy});
+   const openDraft=prefill?null:bindListingScreen(details,{signal,canClose:()=>alive()&&!busy});
    const bind=storeRules?storeCategories.bindCategoryFields:bindCategoryFields;
    const channel=channels[index];
    if(!channel.direct)bind(form,{company,item,provider:channel.id,hasDraft:byProvider.has(channel.id),alive,signal,detailed});
@@ -521,11 +523,15 @@ export async function mountInventoryProductConfiguration(panel,item,{company,cur
     const saved=await save(form,()=>({section:'listingDraft',draft:offer()}),'İlan taslağı kaydedildi.');
     if(saved){
      lastReview=null;
-     if(submissionForm)acceptDialogFieldDefaults(submissionForm,[...submissionForm.elements].map(field=>field.name));
+     for(const part of [form,submissionForm])if(part)acceptDialogFieldDefaults(part,[...part.elements].map(field=>field.name),{reorder:true});
      updateState();
     }
     return saved;
    };
+   // Navigation may only save a draft, never invoke a marketplace submit handler.
+   const listingDraftGuard={busy:()=>busy||!alive(),save:saveDraft};
+   form.listingDraftGuard=listingDraftGuard;
+   if(submissionForm)submissionForm.listingDraftGuard=listingDraftGuard;
    const setPreviewIssues=channel.direct&&!locked?mountDirectListing(form,{company,item,channel,draft:prefill?.defaults??byProvider.get(channel.id),alive,signal,
     version:()=>version,ensureSaved:()=>form.reportValidity()&&saveDraft(),detailed}):null;
    const review=row=>{

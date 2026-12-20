@@ -59,10 +59,14 @@ function resultStatus(line,expanded){
  </details>`;
 }
 
-export function mountListingWindow(dialog,closed){
+export function mountListingWindow(dialog,closed,canLeave){
  const dismiss=dialog.querySelector('[data-close-listing-window]');
  let opener=null;
- dismiss.onclick=()=>dialog.close();
+ const back=async()=>{if((!canLeave||await canLeave())&&dialog.open)dialog.close();};
+ dismiss.onclick=back;
+ if(canLeave)dialog.addEventListener('cancel',event=>{
+  if(event.target===dialog){event.preventDefault();event.stopPropagation();void back();}
+ });
  dialog.addEventListener('close',()=>{
   if(dialog.open)return;
   const button=opener;

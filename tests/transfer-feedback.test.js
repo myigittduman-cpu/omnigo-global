@@ -170,8 +170,10 @@ test('Tekrar dene ayrı bir yazma isteğidir, geç gelen onay yeni sekmeyi deği
  await f.click('group','incomplete');
  f.calls[2].resolve(reportPage(0,'A','failed'));
  await Promise.resolve();
+ assert.equal(f.report.canLeave(),true);
  const retry=f.click('retry','req|n11');
  await Promise.resolve();
+ assert.equal(f.report.canLeave(),false);
  assert.equal(f.calls[3].method,'POST');
  assert.equal(f.calls[3].path,'/inventory/transfer-status?company=5');
  assert.equal(f.calls[3].body.previousId,'req');
@@ -179,9 +181,41 @@ test('Tekrar dene ayrı bir yazma isteğidir, geç gelen onay yeni sekmeyi deği
  f.calls[4].resolve(reportPage(0,'B'));
  f.calls[3].resolve({readback:true});
  await retry;
+ assert.equal(f.report.canLeave(),true);
  assert.equal(f.calls.length,5);
  assert.equal(f.note.textContent,'');
  assert.match(f.table.innerHTML,/Aktarıldı/);
+});
+
+test('Toplu ilan çıkışı değişen seçimi sorar, önizleme sırasında kapanmaz ve ilan göndermez',async()=>{
+ const fields={},trigger={focus(){}},choices=[],requests=[],pending=Promise.withResolvers();
+ const dialog=Object.assign(new EventTarget(),{
+  open:false,setAttribute(){},remove(){},close(){this.open=false;this.dispatchEvent(new Event('close'));},
+  querySelector:key=>fields[key]??={querySelectorAll:()=>[]}
+ });
+ let approve=false;
+ const mount=fixture('new-product-publication',{
+  document:{createElement:()=>dialog,body:{append(){}}},showDesktopDialog:d=>{d.open=true;},
+  confirmAction:async()=>approve,marketplaceLogo:()=>'',esc,
+  api:(_path,_method,body)=>{requests.push(body.action);return pending.promise;}
+ },'mountPublicationBatch');
+ fields['[data-selection]']={querySelectorAll:()=>choices};
+ mount(trigger,{company:2,item:{key:'test',title:'Test'},channels:[{id:'n11',label:'n11'}],
+  current:()=>true,signal:new AbortController().signal,version:()=>1,saved:new Map()});
+ trigger.onclick();
+ assert.equal(await dialog.canLeaveWorkspace(),true);
+ choices.push({value:'n11'});
+ assert.equal(await dialog.canLeaveWorkspace(),false);
+ await fields['[data-close]'].onclick();assert.ok(dialog.open);
+ const preview=fields['[data-preview]'].onclick();
+ approve=true;
+ assert.equal(await dialog.canLeaveWorkspace(),false);
+ assert.equal(dialog.dispatchEvent(new Event('cancel',{cancelable:true})),false);
+ await fields['[data-close]'].onclick();assert.ok(dialog.open);
+ pending.resolve({rows:[],version:1});await preview;
+ await fields['[data-close]'].onclick();
+ assert.equal(dialog.open,false);
+ assert.deepEqual(requests,['batch-preview']);
 });
 
 test('Belirsiz stok sonucu yeniden gönderim yerine doğrulama sunar, kapalı bağlantı yönlendirir',()=>{

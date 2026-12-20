@@ -143,11 +143,23 @@ export function mountPublicationBatch(trigger,{company,item,channels,current,sig
    if(editProvider)editDraft(editProvider);
    else trigger.focus({preventScroll:true});
   },{once:true});
-  dialog.canLeaveWorkspace=()=>!busy;
-  close.onclick=shut;
+  const selectedChannels=()=>[...selection.querySelectorAll('input:checked')].map(input=>input.value);
+  let initialSelection=JSON.stringify(selectedChannels()),checking=false;
+  async function canLeave(){
+   if(busy||checking||!active())return false;
+   if(JSON.stringify(selectedChannels())===initialSelection)return true;
+   checking=true;
+   try{
+    return await confirmAction('Pazaryeri seçimleriniz kaydedilmeyecek. Çıkmak istiyor musunuz?',{approveLabel:'Kaydetmeden çık'})&&active()&&!busy;
+   }finally{checking=false;}
+  }
+  const dismiss=async()=>{if(await canLeave()&&active()&&!busy)shut();};
+  dialog.canLeaveWorkspace=canLeave;
+  close.onclick=dismiss;
+  dialog.addEventListener('cancel',event=>{if(event.target===dialog){event.preventDefault();void dismiss();}});
   close.autofocus=true;
   function lock(value){
-   busy=value;selection.disabled=value;preview.disabled=value;
+   busy=value;selection.disabled=value;preview.disabled=value;close.disabled=value;
    output.querySelectorAll('[data-edit-draft]').forEach(button=>{button.disabled=value;});
    submit.disabled=value||!verification?.approved.length;
   }
@@ -196,7 +208,7 @@ export function mountPublicationBatch(trigger,{company,item,channels,current,sig
   };
   preview.onclick=async()=>{
    if(!active()||busy)return;
-   const selected=[...selection.querySelectorAll('input:checked')].map(input=>({provider:input.value}));
+   const selected=selectedChannels().map(provider=>({provider}));
    if(!selected.length){error.textContent='En az bir pazaryeri seçin.';return;}
    clearTimeout(timer);verification=null;error.textContent='';lock(true);
    try{
@@ -221,6 +233,7 @@ export function mountPublicationBatch(trigger,{company,item,channels,current,sig
     if(!active()||reviewed!==verification||reviewed.version!==version())return;
     const {rows:results}=await api(url,'POST',{action:'batch-submit',confirmed:true,version:reviewed.version,channels:reviewed.approved},{signal:controller.signal});
     if(!active())return;
+    initialSelection=JSON.stringify(selectedChannels());
     const sent=new Map(results.map(row=>[row.provider,row]));
     rows=rows.map(row=>sent.has(row.provider)?{...row,...sent.get(row.provider)}:row);
     onPreview?.(results);

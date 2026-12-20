@@ -188,7 +188,9 @@ export function openMarketplaceStatus({endpoint,company,current,onCreate,notice}
    if(scroll&&!Object.hasOwn(filters,'provider'))scroll.scrollLeft=left;
    if(move){
     const anchor=Object.hasOwn(filters,'provider')&&dialog.clientHeight>310?form:caption;
-    dialog.scrollTop+=anchor.getBoundingClientRect().top-dialog.getBoundingClientRect().top-10;
+    const bar=dialog.querySelector(':scope > [data-workspace-heading]');
+    const top=bar?.getBoundingClientRect().bottom??dialog.getBoundingClientRect().top;
+    dialog.scrollTop+=anchor.getBoundingClientRect().top-top-10;
    }
   }catch(error){
    if(!request.active()||pendingRefresh||!historyPanel.hidden||selected)return;

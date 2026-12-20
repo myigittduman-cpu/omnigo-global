@@ -126,6 +126,7 @@ export async function mountPurchasePriceImport(body,{company,current,id=null,onA
    const preview=await api(endpoint,'POST',data);
    if(!current())return;
    report=preview;
+   upload.reset();
    page=0;
    retryCommand=null;
    body.querySelector('[data-import-retry]').hidden=true;

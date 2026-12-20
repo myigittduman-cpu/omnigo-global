@@ -1,4 +1,5 @@
 import {labelMap as localizedLabels} from './i18n.js';
+import {confirmReply,restoreReply,forgetReply} from './workspace-page-edits.js';
 import {currentLocale} from './i18n.js';
 import {t as i18nT,html as i18nHtml} from './i18n.js';
 import {api,upload} from './api.js';
@@ -59,7 +60,7 @@ export async function showConversation(id,readId,state,render,reload){
  try{
   const record=await api(`/inbox/threads/${id}?company=${token.company}`);
   if(!current())return;
-  state.inboxOpening=null;state.inboxConversation={record,draft:'',files:[],requestId:nonce(),replyTemplates:replyTemplates(state)};render();
+  state.inboxOpening=null;state.inboxConversation={record,draft:'',files:[],requestId:nonce(),replyTemplates:replyTemplates(state),...restoreReply(state,record.id)};render();
   document.querySelector('[data-question-heading]')?.focus({preventScroll:true});
   if(readId){
    await api(`/inbox/notifications/${readId}/read?company=${token.company}`,'POST',{});
@@ -92,10 +93,8 @@ export function bindConversation(root,state,render,reload){
  const refreshLocal=async()=>{if(!current()||state.view!=='inbox')return;try{const next=await api(`/inbox/threads/${record.id}?${scope}`);if(!current())return;const changed=JSON.stringify(next)!==JSON.stringify(conversation.record);conversation.record=next;if(changed){await reload(state);if(!current())return;window.dispatchEvent(new Event('omnigo-inbox-read'));render();return;}if(next.jobs.some(job=>activeReplyState(job.state)))refreshTimer=setTimeout(refreshLocal,4000);}catch(error){if(current()){conversation.error=error.message;render();}}};
  if(record.jobs.some(job=>activeReplyState(job.state))&&!conversation.watchedReply)refreshTimer=setTimeout(refreshLocal,4000);
  container.querySelector('[data-refresh-conversation]').onclick=async event=>{event.currentTarget.disabled=true;try{await api(`/inbox/threads/${record.id}/refresh?${scope}`,'POST',{});await refreshLocal();}catch(error){if(current()){conversation.error=error.message;render();}}};
- container.querySelector('[data-close-conversation]').onclick=()=>{
-  if(conversation.draft?.trim()||conversation.files?.length||conversation.sending){
-   toast(i18nT('Önce yanıtınızı gönderin veya taslağı temizleyin.'));return;
-  }
+ container.querySelector('[data-close-conversation]').onclick=async()=>{
+  if(!await confirmReply(state)||!current())return;
   state.inboxConversation=null;render();
   root.querySelector('[data-inbox-thread="'+record.id+'"]')?.focus({preventScroll:true});
  };
@@ -139,6 +138,7 @@ export function bindConversation(root,state,render,reload){
     },
    });
    if(!current())return;
+   forgetReply(state,record.id);
    conversation.draft='';conversation.files=[];conversation.error='';conversation.watchedReply=jobId;
    conversation.record={...conversation.record,replyBody:body,jobs:[{id:jobId,kind:'reply',state:'pending'},...conversation.record.jobs.filter(job=>job.id!==jobId)]};
    void reload(state).then(()=>{if(current())render();}).catch(()=>{});

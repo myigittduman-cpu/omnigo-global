@@ -75,6 +75,8 @@ import {portalMaintenanceBlocked,registerMaintenanceWorkspace} from './portal-ma
 import {startWorkspaceSync} from './workspace-sync.js';
 import {setActionContext} from './action-confirmation.js';
 import {canLeaveDialogDrafts} from './dialog-drafts.js';
+import {installWorkspaceHeadings} from './workspace-heading.js';
+import {confirmPageEdits,watchPageEdits} from './workspace-page-edits.js';
 import {api,setCsrf,setOperatorToken} from './api.js';
 import {attachLoginIdentity} from './login-identity.js';
 import {esc,initials,money,date,now,icon,badge,openDialog,toast} from './ui.js';
@@ -184,6 +186,7 @@ document.documentElement.classList.toggle('omnigo-admin-portal',portalChannel===
 document.documentElement.classList.toggle('omnigo-login-updates',Boolean(loginUpdates));
 let loadVersion=0;
 const pageHistory=createPageHistory(state);
+installWorkspaceHeadings(app,returnWorkspaceHome);
 bindAndroidBack({hasWorkspace:()=>hasWorkspace(state),isHome:()=>!pageHistory.fullPage()&&state.view===salesHomePage(state),back:()=>leaveFullPage(app.querySelector('[data-full-page-back]'))});
 function loginScreen(setup=false,error='',sessionUser=null){
  window.dispatchEvent(new Event('omnigo-session-ended'));
@@ -318,8 +321,28 @@ function canReturnToPage(view){
  return (pages.includes(view)||customPageForView(state,view))&&!workspacePageRetired(view)&&
   (customerModuleEnabled(state,view)||adminCanOpenHiddenPage(state,view));
 }
+async function returnWorkspaceHome(){
+ if(returningToPage||!hasWorkspace(state))return;
+ returningToPage=true;
+ const token=workspaceToken(state);
+ try{
+  if(!await confirmPageEdits(app)||!sameWorkspace(state,token))return;
+  if(!await canLeaveDialogDrafts({home:true})||!sameWorkspace(state,token))return;
+  if(await app.querySelector('[data-shipments]')?.shipmentCanLeave?.()===false||!sameWorkspace(state,token))return;
+  closeWorkspacePages();
+  state.inboxOpening=null;state.inboxConversation=null;
+  pageHistory.reset();
+  const home=salesHomePage(state);
+  if(canReturnToPage(home))state.view=home;
+  render({menuTransition:true});resetPageScroll();
+  app.querySelector('#workspace-directory button:enabled')?.focus({preventScroll:true});
+ }catch(error){toast(error.message);}
+ finally{returningToPage=false;}
+}
 async function leaveFullPage(button){
  if(returningToPage||!hasWorkspace(state))return;
+ const token=workspaceToken(state);
+ if(!await confirmPageEdits(app)||!sameWorkspace(state,token)||button?.isConnected===false)return;
  const inlineBack=app.querySelector('.main [data-close-conversation],.main .section-page-header .section-back');
  if(inlineBack&&!inlineBack.closest('[hidden],dialog')){inlineBack.click();return;}
  if(state.view==='stockCards'&&app.querySelector('[data-stock-cards-workspace]')?.stockSectionBack?.())return;
@@ -405,11 +428,13 @@ function render(options){
  const overview=state.view==='overview',dateRange=workspaceDateRange(state);
  const addAction=customerCan(state,state.view,'create')&&['tasks','reports'].includes(state.view)?i18nHtml`<button class="btn primary" data-add="${state.view}">${icon('plus')} ${state.view==='tasks'?i18nT('Çalışma ekle'):i18nT('Rapor hazırla')}</button>`:'';
  const pageBack=pageHistory.fullPage()?i18nHtml`<button class="btn" type="button" data-full-page-back>Geri</button>`:'';
- const pageHeading=i18nHtml`<div class="page-heading workspace-content-actions${state.view==='customers'?' customers-page-heading':''}">${headingText}${pageBack}<div class="page-heading-actions">${state.view==='customers'?customerSelector(state):overview?'':dateRange}${addAction}</div></div>`;
+ const pageTitle=pageBack?i18nHtml`<div data-workspace-heading>${pageBack}${headingText}<button class="btn" type="button" data-workspace-home-exit aria-label="Ana ekrana dön" title="Ana ekrana dön">×</button></div>`:headingText;
+ const pageHeading=i18nHtml`<div class="page-heading workspace-content-actions${state.view==='customers'?' customers-page-heading':''}">${pageTitle}<div class="page-heading-actions">${state.view==='customers'?customerSelector(state):overview?'':dateRange}${addAction}</div></div>`;
  const crumbMarkup=i18nHtml`${admin?i18nT('Yönetici Portalı'):i18nT('İş Ortağım')} / <strong>${workspaceMenuLabelMarkup(state,state.view,state.view==='inbox'?i18nT('Pazaryeri Soruları'):(visibleNames[state.view]||names[state.view]))}</strong>`;
  const mainMarkup=i18nHtml`<main class="main">${state.demo?i18nHtml('<div class="demo-note"><strong>ÖRNEK VERİLER</strong><span>Bu inceleme alanı gerçek Vizyona satışlarını içermez. Değişiklikler ayrı örnek veritabanına kaydedilir.</span></div>'):''}${pageHeading}${overview?dateRange:''}${!moduleEnabled?i18nHtml('<section class="empty-state"><h2>Bu bölüm seçili müşteride etkin değil</h2><p>Bölüm görünürlüğü ve kullanıcı yetkileri yönetici tarafından Müşteriler sayfasından düzenlenir.</p></section>'):(state.view==='customPages'||isCustomPageView(state.view))?customPagesContent(state):state.view==='shopify'?shopifyContent(state):state.view==='returns'?returnsContent():state.view==='storefront'?storefrontComingSoon():['inventory','stockCards'].includes(state.view)?inventoryContent(state.view):state.view==='orders'?ordersContent():state.view==='shipments'?shipmentsContent():state.view==='deliveries'?deliveryContent(state):state.view==='cityProducts'?cityProductsContent(state):(['analytics','payments','connections','overviewWork'].includes(state.view)||isShipmentDocumentPage(state.view)||isFinanceReportPage(state.view))?reportingContent(state):admin&&state.view==='customers'?customerPage(state):state.view==='support'?supportContent(state):state.view==='inbox'&&admin?inboxPage(state):content(state)}<p id="connectionStatus" class="connection-status" role="status" hidden></p><div class="footer-note"><span>Omnigo Global · E-Ticaret Danışmanlığı</span></div></main>`;
  const workspaceMarkup=()=>i18nHtml`<aside class="sidebar"><div class="brand"><img src="assets/omnigo-logo.png" alt="Omnigo Global" width="190" height="107"><span>${admin?i18nT('YÖNETİCİ PORTALI'):i18nT('İŞ ORTAĞIM')}</span></div><div class="nav-label">Çalışma alanınız</div><nav class="nav" aria-label="Ana menü">${nav()}</nav><div class="sidebar-bottom"><div class="support-label">Sizinle çalışan ekip</div><div class="team"><span class="avatar">OG</span><div><strong>Omnigo Global</strong><small>Operasyon & raporlama</small></div></div></div></aside><div class="workspace workspace-headers-polished ${state.view==='shipments'?'':'workspace-polished'}"><header class="topbar"><span class="crumb">${crumbMarkup}</span><div class="mobile-brand"><img src="assets/omnigo-logo.png" alt="Omnigo Global" width="124" height="70"></div>${admin?'':workspaceCompany(company)}<div class="top-actions">${workspaceClock()}${calculatorButton()}${notificationBell(state)}${settingsButton()}<div class="account"><span class="avatar">${userPortraitMarkup(state.user,{companyName:company?.name,fallbackName:admin?state.user.name:(Array.from(String(state.user.name||'').trim())[0]?.toLocaleUpperCase('tr-TR')||'?')})}</span><div>${esc(state.user.name)}<small>${esc(accountTitle(state.user))}</small></div></div><button class="logout" id="logout" aria-label="Çıkış yap">${icon('logout')}</button></div></header>${mainMarkup}</div><nav class="mobile-nav" aria-label="Mobil menü">${nav(true)}</nav>`;
  const reusedFrame=renderWorkspaceFrame(app,{full:workspaceMarkup,main:mainMarkup,crumb:crumbMarkup,view:state.view},workspaceFrameKey(state,company,visibleNames,document.documentElement.lang));
+ watchPageEdits(app,pageHistory.fullPage(),state);
  app.querySelector('.sidebar')?.classList.add(admin?'admin-sidebar':'client-sidebar');
  const refreshWorkspaceNavigation=mountWorkspaceNavigation(app,visibleNames,state,{navigate,reuseStructure:reusedFrame&&options?.menuTransition===true});
 

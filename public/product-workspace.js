@@ -1,5 +1,6 @@
 import {api} from './api.js';
 import {openManagementScreen} from './management-screen.js';
+import {canLeaveDialogDrafts} from './dialog-drafts.js';
 import {contentError} from './content-state.js';
 import {productWorkspaceShell,productInformation,productPriceSummary,productReadOnlyPrices,productWorkspaceTabs,stockCardWorkspaceTabs,stockCardListings} from './product-workspace-view.js';
 import {bindIdentifierCopy,productIdentity,watchProductReads} from './product-identifiers.js';
@@ -20,6 +21,7 @@ export function productTrail(){
  let screen=null;
  return {
   enter(next){if(screen&&screen!==next)previous.push(screen);screen=next;},
+  hasPrevious(available){return previous.some(available);},
   back(available){while(previous.length){const key=previous.pop();if(available(key))return screen=key;}return null;},
   current:()=>screen
  };
@@ -78,12 +80,19 @@ export function openProductWorkspace(item,{company,current,onClose=()=>{},onRetu
   for(const button of buttons){button.removeAttribute('role');button.removeAttribute('aria-selected');}
   for(const panel of views.values()){panel.setAttribute('role','region');panel.setAttribute('aria-label',tabs[panel.dataset.productPanel]);panel.removeAttribute('aria-labelledby');}
  }
- function back(event){
+ let leaving=false;
+ async function back(event){
   if(!alive()||event.type==='cancel'&&event.target!==dialog)return;
-  if(submitting()){event.preventDefault();event.stopImmediatePropagation();return;}
-  const previous=trail.back(key=>key==='menu'||buttons.some(button=>button.dataset.productTab===key&&!button.hidden&&!button.disabled));
-  if(!previous)return;
+  if(leaving||submitting()){event.preventDefault();event.stopImmediatePropagation();return;}
+  const available=key=>key==='menu'||buttons.some(button=>button.dataset.productTab===key&&!button.hidden&&!button.disabled);
+  if(!trail.hasPrevious(available))return;
   event.preventDefault();event.stopImmediatePropagation();
+  leaving=true;
+  try{
+   if(!await canLeaveDialogDrafts({withinDialog:true})||!alive()||submitting())return;
+  }finally{leaving=false;}
+  const previous=trail.back(available);
+  if(!previous)return;
   if(previous==='menu'){
    views.get(active).dataset.scroll=String(panels.scrollTop);
    stockMenu(true);
