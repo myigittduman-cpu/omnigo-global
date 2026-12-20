@@ -8,13 +8,14 @@ export const manualDescriptionLabels=['Ana açıklama',...Array.from({length:5},
 const input=(name,label,attributes)=>`<label>${label}<input name="${name}" ${attributes}></label>`;
 export function quickStockCardView(){
  return `<form class="form-grid quick-stock-card-form" data-manual-product novalidate>
+  <fieldset><legend>Ürün bilgileri</legend>
   <div class="manual-field-grid">
-   ${input('title','Ürün adı <span class="listing-required-mark">* Zorunlu</span>','maxlength="500" required')}
-   ${input('sku','Stok kodu <span class="listing-required-mark">* Zorunlu</span>','maxlength="180" required')}
+   ${input('title','<span>Ürün adı <span class="listing-required-mark">* Zorunlu</span></span>','maxlength="500" required')}
+   ${input('sku','<span>Stok kodu <span class="listing-required-mark">* Zorunlu</span></span>','maxlength="180" required')}
    ${input('barcode','Barkod','maxlength="32" inputmode="numeric"')}
    ${input('brand','Marka','maxlength="180"')}
    <div><label for="detailed-categoryId">Mağaza kategorisi</label>${stockCategorySearch()}</div>
-  </div>
+  </div></fieldset>
   <footer class="manual-product-footer">
    <p class="form-error" role="alert"></p>
    <button type="submit" class="btn primary">Stok kartını oluştur</button>

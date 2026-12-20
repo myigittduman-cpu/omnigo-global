@@ -72,8 +72,8 @@ export function bindInventory(app,state){
  const importHeading=mountInventoryImportHeading(root,{admin:model.admin,onOpen:()=>{if(!model.admin||!current())return;void openInventoryImportDashboard({state,token,current,getData:()=>model.data,read:signal=>api(endpoint('?'+listParams()),'GET',undefined,{signal}),onData:data=>{if(current()&&model.data){model.data.connectionImports=data?.connectionImports||[];model.data.metadata=data?.metadata;for(const key of ['progress','initialImport'])if(data?.[key]!==undefined)model.data[key]=data[key];snapshot.save(model);paint();}}}).then(controller=>{importDashboard?.dispose();importDashboard=controller;});}});
  const permissions=()=>inventoryCapabilities(state,model.data?.capabilities);
  let productDialog=null;
- function openEnteredProduct(item,{initialTab,newProduct=false}){
-  productDialog=openProductWorkspace(item,{company:token.company,current,stockCard:true,newProduct,initialTab,
+ function openEnteredProduct(item,{initialTab,newProduct=false,onReturn}){
+  productDialog=openProductWorkspace(item,{company:token.company,current,stockCard:true,newProduct,initialTab,onReturn,
    onClose:changed=>{productDialog=null;if(changed&&current())void refresh({quiet:true});}});
  }
  function openProduct(target){
@@ -294,7 +294,9 @@ export function bindInventory(app,state){
   }
   if(stockCards&&button.hasAttribute('data-stock-listing-create')){
    if(inventoryProductWorkflow(model)&&!model.busy&&current()){
-    openStockListingProductPicker({endpoint,current,onSelect:item=>openEnteredProduct(item,{initialTab:'configuration'})});
+    openStockListingProductPicker({endpoint,current,onSelect:(item,restore)=>openEnteredProduct(item,{
+     initialTab:'configuration',onReturn:()=>{if(current()&&inventoryProductWorkflow(model))restore();}
+    })});
    }
    return;
   }

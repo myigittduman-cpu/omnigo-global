@@ -14,13 +14,15 @@ import {mountProductPurchaseField} from './product-price-fields.js';
 import {mountInventoryProductConfiguration} from './inventory-product-configuration.js';
 import {mountStockCategoryAssignment} from './stock-category-editor.js';
 
-export function openProductWorkspace(item,{company,current,onClose=()=>{},initialTab='prices',stockCard=false,provider='',newProduct=false,showConfiguration=true,listingPrefill=null}){
+export function openProductWorkspace(item,{company,current,onClose=()=>{},onReturn,initialTab='prices',stockCard=false,provider='',newProduct=false,showConfiguration=true,listingPrefill=null}){
  const tabs=stockCard?{...stockCardWorkspaceTabs}:productWorkspaceTabs;
  if(stockCard&&!showConfiguration)delete tabs.configuration;
  const targeted=stockCard&&showConfiguration&&listingPrefill!==null;
- if(targeted){initialTab='configuration';tabs.configuration='Yeni pazaryeri ilanı';}
+ const listingEntry=targeted||stockCard&&showConfiguration&&initialTab==='configuration';
+ if(listingEntry){initialTab='configuration';tabs.configuration='Yeni pazaryeri ilanı';}
  const first=Object.hasOwn(tabs,initialTab)?initialTab:'prices';
- const dialog=openManagementScreen({},targeted?tabs.configuration:'Ürün kartı',productWorkspaceShell(item,{tabs,initialTab:first}),{className:'inventory-dialog listing-transfer-dialog product-workspace-dialog'});
+ const className='inventory-dialog listing-transfer-dialog product-workspace-dialog'+(listingEntry?' listing-workspace':'');
+ const dialog=openManagementScreen({onReturn},listingEntry?tabs.configuration:'Ürün kartı',productWorkspaceShell(item,{tabs,initialTab:first}),{className});
  const panels=dialog.querySelector('.product-workspace-panels'),controller=new AbortController();
  const alive=()=>current()&&dialog.open&&dialog.contains(panels)&&!controller.signal.aborted;
  bindIdentifierCopy(dialog,alive);
@@ -37,6 +39,7 @@ export function openProductWorkspace(item,{company,current,onClose=()=>{},initia
   identifiers=information.querySelector('.product-identifiers');
  }
  function stockMenu(focus=false){
+  dialog.classList.remove('listing-workspace');
   dialog.dataset.stockPage='menu';
   if(identifiers)menu.after(identifiers);
   heading.textContent='Ürün kartı';
@@ -49,11 +52,14 @@ export function openProductWorkspace(item,{company,current,onClose=()=>{},initia
   for(const button of buttons){button.removeAttribute('role');button.removeAttribute('aria-selected');}
   for(const panel of views.values()){panel.setAttribute('role','region');panel.setAttribute('aria-label',tabs[panel.dataset.productPanel]);panel.removeAttribute('aria-labelledby');}
   dialog.querySelector('.management-screen-back').addEventListener('click',event=>{
-   if(targeted||dialog.dataset.stockPage!=='detail')return;
-   event.preventDefault();event.stopImmediatePropagation();stockMenu(true);
+   if(dialog.dataset.stockPage!=='detail')return;
+   if(listingEntry&&active!=='media')return;
+   event.preventDefault();event.stopImmediatePropagation();
+   if(listingEntry)select('configuration',true);
+   else stockMenu(true);
   },true);
  }
- if(targeted)dialog.dataset.stockPage='detail';
+ if(listingEntry)dialog.dataset.stockPage='detail';
  else dialog.removeAttribute('data-stock-page');
  if(stockCard&&first==='information')stockMenu();
  dialog.addEventListener('close',()=>dialog.removeAttribute('data-stock-page'),{once:true});
@@ -69,6 +75,7 @@ export function openProductWorkspace(item,{company,current,onClose=()=>{},initia
   if(views.has(active))views.get(active).dataset.scroll=String(position);
   active=key;
   if(stockCard){
+   dialog.classList.toggle('listing-workspace',listingEntry||key==='configuration');
    dialog.dataset.stockPage='detail';
    if(identifiers&&key==='information')views.get(key).querySelector('.product-information-table').after(identifiers);
    if(identifiers&&key==='listings')views.get(key).append(identifiers);
@@ -170,7 +177,7 @@ export function openProductWorkspace(item,{company,current,onClose=()=>{},initia
    else select(buttons.find(button=>button.dataset.productTab===first)?.hidden?'prices':first);
   }catch(error){
    if(!alive())return;
-   if(!targeted)dialog.removeAttribute('data-stock-page');
+   if(!listingEntry)dialog.removeAttribute('data-stock-page');
    const panel=views.get(first);panel.innerHTML=contentError(error.message);
    const retry=document.createElement('button');retry.type='button';retry.className='btn';retry.textContent='Yeniden dene';retry.onclick=()=>void load();panel.append(retry);
   }

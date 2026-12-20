@@ -1,6 +1,10 @@
 import {t} from './i18n.js';
 
 const workspacePages=new Map();
+const fullPageSelector=[
+ '.quick-stock-card-dialog','.manual-product-dialog','.stock-comparison-dialog','.listing-sale-dialog','.stock-listing-picker-dialog','.listing-workspace',
+ '.marketplace-listing-dialog','.new-product-publication-dialog'
+].join(',');
 const widePageSelector=[
  '.gmail-workspace-dialog','.settings-dialog','.settings-page-dialog','.customer-settings-dialog',
  '.account-directory-editor','.customer-permissions-dialog','.customer-setup-dialog','.store-creation-dialog',
@@ -54,6 +58,16 @@ export function showWorkspacePage(dialog){
   }
  };
  const bounds=()=>{
+  const full=dialog.matches(fullPageSelector)||Boolean(app.querySelector('[data-stock-page-back]'));
+  dialog.toggleAttribute('data-workspace-fullscreen',full);
+  if(full){
+   // Keep the native window controls, without reserving space for portal navigation.
+   dialog.style.setProperty('--workspace-page-top','var(--desktop-bar-height, 0px)');
+   dialog.style.setProperty('--workspace-page-bottom','0px');
+   dialog.style.setProperty('--workspace-page-left','0px');
+   dialog.style.setProperty('--workspace-page-width','100%');
+   return;
+  }
   const viewport=win.innerHeight;
   const navigation=workspace.querySelector('.workspace-navigation-header');
   const chrome=[doc.getElementById('omnigo-desktop-toolbar'),...(navigation?.getClientRects().length?[navigation]:[
@@ -72,6 +86,7 @@ export function showWorkspacePage(dialog){
   if(activeDesktopDialog()!==dialog)return;
   // Text-only clock and counter updates do not change the workspace structure.
   // ResizeObserver handles any actual change in the navigation's dimensions.
+  if(records.some(record=>record.type==='attributes'))bounds();
   if(!records.some(record=>[...record.addedNodes,...record.removedNodes].some(node=>node.nodeType===1)))return;
   protectContent();labelBack(dialog);bounds();
  };
@@ -89,6 +104,7 @@ export function showWorkspacePage(dialog){
   win.removeEventListener('resize',bounds);doc.removeEventListener('keydown',escape);
   dialog.removeEventListener('close',cleanup,true);
   delete dialog.dataset.workspacePage;
+  delete dialog.dataset.workspaceFullscreen;
   dialog.style.removeProperty('--workspace-page-top');
   dialog.style.removeProperty('--workspace-page-bottom');
   dialog.style.removeProperty('--workspace-page-left');
@@ -113,6 +129,7 @@ export function showWorkspacePage(dialog){
   if(element)size.observe(element);
  }
  structure.observe(app,{childList:true,subtree:true});
+ structure.observe(dialog,{attributes:true,attributeFilter:['class']});
  win.addEventListener('resize',bounds);
  doc.addEventListener('keydown',escape);
  dialog.addEventListener('close',cleanup,true);

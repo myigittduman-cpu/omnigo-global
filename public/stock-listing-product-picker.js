@@ -4,7 +4,7 @@ import {latestPageRead} from './latest-page-read.js';
 import {paginationButtons} from './pagination-controls.js';
 import {esc,openDialog} from './ui.js';
 
-export function openStockListingProductPicker({endpoint,current,onSelect,title='Yeni Pazaryeri İlanı'}){
+export function openStockListingProductPicker({endpoint,current,onSelect,title='Yeni Pazaryeri İlanı',resume=null}){
  const dialog=openDialog(title,`<div class="stock-listing-product-picker">
   <form role="search"><label>Stok kartı ara<input type="search" name="query" maxlength="120" placeholder="Ürün adı, stok kodu veya barkod" autocomplete="off"></label>
    <button type="submit" class="btn">Ara</button></form>
@@ -15,7 +15,8 @@ export function openStockListingProductPicker({endpoint,current,onSelect,title='
  const results=picker.querySelector('[data-product-pick-results]'),pages=picker.querySelector('[data-product-pick-pages]'),model={};
  const alive=()=>current()&&dialog.open&&picker.isConnected;
  const read=latestPageRead(model,alive);
- let items=[],query='',page=0;
+ let items=[],query=resume?.query??'',page=resume?.page??0;
+ form.elements.query.value=query;
  async function load(){
   const request=read.begin();
   results.setAttribute('aria-busy','true');results.scrollTop=0;pages.inert=true;
@@ -31,6 +32,12 @@ export function openStockListingProductPicker({endpoint,current,onSelect,title='
     <strong>${esc(item.title)}</strong><small>${esc([item.sku,item.barcode].filter(Boolean).join(' · '))}</small>
    </button></li>`).join('')}</ul>`:'<p class="form-help">Eşleşen stok kartı bulunamadı.</p>';
    pages.innerHTML=count>1?paginationButtons({page,count,attribute:'data-product-pick-page'}):'';
+   if(resume){
+    results.scrollTop=resume.scroll;
+    const index=items.findIndex(item=>item.key===resume.key);
+    results.querySelector('[data-product-pick="'+index+'"]')?.focus({preventScroll:true});
+    resume=null;
+   }
   }catch(error){if(request.active()){results.innerHTML=contentError(error.message);pages.replaceChildren();}}
   finally{if(request.finish()){results.setAttribute('aria-busy','false');pages.inert=false;}}
  }
@@ -41,7 +48,9 @@ export function openStockListingProductPicker({endpoint,current,onSelect,title='
   if(button.hasAttribute('data-product-pick-page')){page=Number(button.dataset.productPickPage);void load();return;}
   const item=items[Number(button.dataset.productPick)];
   if(!item)return;
-  dialog.addEventListener('close',()=>{if(current())onSelect(item);},{once:true});
+  const position={query,page,scroll:results.scrollTop,key:item.key};
+  const restore=()=>openStockListingProductPicker({endpoint,current,onSelect,title,resume:position});
+  dialog.addEventListener('close',()=>{if(current())onSelect(item,restore);},{once:true});
   dialog.close();
  };
  dialog.addEventListener('close',read.cancel,{once:true});

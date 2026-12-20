@@ -2,6 +2,25 @@ export function normalizeCategorySearch(value){
  return String(value??'').toLocaleLowerCase('tr').normalize('NFD').replace(/\p{M}/gu,'').replaceAll('ı','i').trim();
 }
 
+function categoryOption(host,row){
+ const option=host.createElement('button');
+ option.type='button';option.className='btn';
+ const path=String(row.label??row.path??'').split(/\s*›\s*|\s+>\s+/).filter(Boolean);
+ const name=host.createElement('strong'),code=host.createElement('small');
+ name.textContent=path.pop()||String(row.id);
+ code.textContent=String(row.id);
+ code.className='category-code';
+ const description=host.createElement('span');
+ description.append(name);
+ if(path.length){
+  const parent=host.createElement('small');
+  parent.textContent=path.join(' › ');
+  description.append(parent);
+ }
+ option.append(description,code);
+ return option;
+}
+
 export function bindListingCategoryDialog(button,{name,load,select,signal,remote=false}){
  const host=button.ownerDocument;
  let dialog=null,cached=null;
@@ -12,8 +31,9 @@ export function bindListingCategoryDialog(button,{name,load,select,signal,remote
   popup.className='product-category-dialog';
   popup.setAttribute('aria-label',name+' kategorileri');
   popup.innerHTML='<header><h3></h3><button type="button" class="btn" data-close>Kapat</button></header>'+
-   '<label>Kategori ara<input type="search" placeholder="Örn. Eviye veya kategori kodu"></label>'+
-   '<p role="status"></p><div class="product-category-scroll"><ul></ul></div>'+
+   '<div class="category-search"><label for="listing-category-query">Kategori ara</label><p role="status"></p>'+
+   '<input id="listing-category-query" type="search" autocomplete="off" placeholder="Kategori adı veya kodu"></div>'+
+   '<div class="product-category-scroll"><ul></ul></div>'+
    '<footer><button type="button" class="btn" data-retry hidden>Yeniden dene</button>'+
    '<button type="button" class="btn" data-more hidden>Daha fazla göster</button>'+
    '<button type="button" class="btn primary" data-choose disabled>Kategoriyi seç</button></footer>';
@@ -31,11 +51,10 @@ export function bindListingCategoryDialog(button,{name,load,select,signal,remote
    normalizeCategorySearch(row.label??row.path).includes(word)||String(row.id).includes(word));
   function paint(){
    const keyword=normalizeCategorySearch(query.value);
-   const matches=remote?rows:rows.filter(row=>visibleCategory(row,keyword));
+   const matches=remote||!keyword?rows:rows.filter(row=>visibleCategory(row,keyword));
    const fragment=host.createDocumentFragment();
    for(const row of matches.slice(0,limit)){
-    const li=host.createElement('li'),option=host.createElement('button');
-    option.type='button';option.className='btn';option.textContent=(row.label??row.path)+' · '+row.id;
+    const li=host.createElement('li'),option=categoryOption(host,row);
     option.setAttribute('aria-pressed',String(selected?.id===row.id));
     option.onclick=()=>{
      for(const prior of output.querySelectorAll('[aria-pressed=true]'))prior.setAttribute('aria-pressed','false');
@@ -69,6 +88,7 @@ export function bindListingCategoryDialog(button,{name,load,select,signal,remote
   }
   query.oninput=()=>{
    selected=null;choose.disabled=true;limit=100;
+   output.parentElement.scrollTop=0;
    if(!remote){paint();return;}
    clearTimeout(timer);++revision;loading=true;rows=[];status.textContent='Pazaryeri kategorileri aranıyor…';paint();
    timer=setTimeout(refresh,300);

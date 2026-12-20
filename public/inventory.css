@@ -1,5 +1,5 @@
 [data-inventory]{min-width:0}
-[data-stock-cards-workspace]{min-block-size:calc(100dvh - var(--desktop-bar-height,0px))}
+[data-stock-cards-workspace]{min-block-size:0}
 [data-inventory] .stock-cards-tabbar{--stock-action-columns:2;--stock-action-gap:8px;display:grid;grid-template-columns:minmax(0,1fr);align-items:start;gap:var(--stock-action-gap)}
 .stock-cards-tabbar>nav,.stock-cards-tabbar>.stock-cards-shortcuts{display:flex;flex-wrap:wrap;justify-content:center;align-items:stretch;gap:var(--stock-action-gap);min-inline-size:0}
 .stock-cards-tabbar :is(nav,.stock-cards-shortcuts)>.btn{
@@ -15,7 +15,7 @@
 .inventory-progress-slot{min-block-size:2.5rem;display:flow-root}
 .inventory-progress-slot>.inventory-retry-line{margin-block-end:8px}
 
-html body #dialog.stock-listing-picker-dialog{
+html body #dialog.stock-listing-picker-dialog:not([data-workspace-page]){
  width:min(620px,calc(100vw - 24px))!important;
  height:min(740px,calc(100dvh - var(--desktop-bar-height,0px) - 24px));
  max-height:none;padding:0;overflow:hidden;box-sizing:border-box
@@ -369,10 +369,10 @@ body .inventory-product-identifiers .marketplace-mark{width:30px!important;heigh
  [data-inventory] .inventory-page-controls {flex-wrap:wrap}
 }
 
-@media(min-width:1090px){
- [data-inventory] .stock-cards-tabbar[data-listing-sale-enabled]{--stock-action-columns:7}
+@media(min-width:760px){
+ [data-inventory] .stock-cards-tabbar[data-listing-sale-enabled]{--stock-action-columns:4}
 }
-html body #dialog.listing-sale-dialog{
+html body #dialog.listing-sale-dialog:not([data-workspace-page]){
  width:min(1440px,calc(100vw - 24px))!important;height:min(740px,calc(100dvh - var(--desktop-bar-height,0px) - 24px));
  max-width:none!important;max-height:none;padding:0;overflow:hidden;scrollbar-gutter:auto;box-sizing:border-box
 }
@@ -466,9 +466,12 @@ html body #dialog.listing-sale-dialog{
  background:linear-gradient(transparent,var(--control-border,#c7aa7299),transparent);
  pointer-events:none;
 }
-@media(min-width:1450px){
- [data-inventory] .stock-cards-tabbar[data-listing-sale-enabled]:has([data-inventory-import-actions]){--stock-action-columns:8}
- [data-inventory] .stock-cards-tabbar[data-listing-sale-enabled]:has([data-inventory-import-actions]):has([data-count-list]){--stock-action-columns:9}
+/* Use the actual number of permitted actions, including transfer reports and counts. */
+.stock-cards-tabbar[data-listing-sale-enabled] :is(nav,.stock-cards-shortcuts)>:is(.btn,[data-inventory-import-actions]){flex-grow:1}
+@media(min-width:1180px){
+ .stock-cards-tabbar[data-listing-sale-enabled] > :is(nav,.stock-cards-shortcuts){
+  display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);overflow-wrap:anywhere;
+ }
 }
 .purchase-import-screen{display:grid;gap:14px;min-inline-size:0}
 .purchase-import-upload,.purchase-import-review form{display:flex;align-items:end;gap:10px}
