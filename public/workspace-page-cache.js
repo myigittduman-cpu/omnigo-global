@@ -1,9 +1,9 @@
-import {workspaceToken} from './workspace-context.js';
+import {workspaceToken,sameWorkspace} from './workspace-context.js';
 const pages=new Map(),updatePositions=new Map();const lifetime=90000,limit=24;
 const productWrites=new Map();
 let revision=0;
 export const pageRevision=()=>revision;
-const stockViews=new Set(['inventory','stockCards','fileCenter','marketplaceStocks']);
+const stockViews=new Set(['inventory','stockCards','fileCenter','marketplaceStocks','financeProfitability']);
 // A pre-write read must never repopulate a cleared snapshot, even when a hover preview was already claimed.
 function stockReadGuard(company){
  const key=Number(company),version=productWrites.get(key);
@@ -19,7 +19,68 @@ export function watchStockChanges(company,refresh){
  window.addEventListener('omnigo-inventory-changed',changed);
  return ()=>{clearTimeout(timer);window.removeEventListener('omnigo-inventory-changed',changed);};
 }
-const positionFields=new Set(['query','filter','provider','category','sort','page','pageSize','city','cities','queue','from','to','status','search','month','filters']);
+// Defer a pending signal without polling the API while the user is editing.
+export function watchStockTable(root,company,{pending,ready,refresh,dispose}){
+ let timer;
+ function update(){
+  clearTimeout(timer);
+  if(!root.isConnected){stop();return;}
+  if(!pending())return;
+  if(!ready()){timer=setTimeout(update,450);return;}
+  void refresh();
+ }
+ const unsubscribe=watchStockChanges(company,update);
+ const removal=new MutationObserver(()=>{if(!root.isConnected)stop();});
+ removal.observe(root.ownerDocument.body,{childList:true,subtree:true});
+ function stop(){
+  removal.disconnect();clearTimeout(timer);unsubscribe();dispose?.();
+ }
+ return stop;
+}
+// Keep navigation state, but never revive stale stock or pricing from a previous read.
+export function invalidateStockPages(company){
+ if(!Number.isSafeInteger(company)||company<1)return;
+ for(const [key,item] of pages){
+  const [token,,,,,view]=JSON.parse(key);
+  if(Number(token.company)!==company||!stockViews.has(view))continue;
+  if(view==='fileCenter'&&item.value.fileCenterTab==='archive')continue;
+  delete item.value.data;
+  delete item.value.report;
+ }
+ notifyStockChange(company,++revision);
+}
+function notifyStockChange(company,version){
+ productWrites.set(company,version);
+ if(typeof window!=='undefined'&&typeof window.dispatchEvent==='function')window.dispatchEvent(new CustomEvent('omnigo-inventory-changed',{detail:{company}}));
+}
+const positionFields=new Set(['query','filter','provider','category','stockCategory','stockCategoryLabel','section','sort','page','pageSize','city','cities','queue','from','to','status','search','month','filters','brand','fileCenterTab']);
+
+// Keep only navigation metadata. Never restore old records or drafts after a write.
+export function createPageHistory(state){
+ const stack=[];
+ const previous=allowed=>{
+  while(stack.length){
+   const entry=stack.at(-1);
+   if(entry.role===state.user?.role&&sameWorkspace(state,entry.token)&&entry.view!==state.view&&allowed(entry.view))return entry;
+   stack.pop();
+  }
+ };
+ return {
+  capture(app,page){
+   const view=state.view;
+   return {view,token:workspaceToken(state),role:state.user?.role,position:capturePagePosition(state),app,page,
+    overview:view==='overview'&&state.overviewSections?{...state.overviewSections}:null,
+    shopify:view==='shopify'?state.shopifySection?.section:null};
+  },
+  previous,
+  commit(from,returning){
+   if(from.role!==state.user?.role||!sameWorkspace(state,from.token)||state.view===from.view)return;
+   if(returning){if(stack.at(-1)===returning)stack.pop();return;}
+   stack.push(from);
+   if(stack.length>48)stack.shift();
+  }
+ };
+}
 const positionKey=(state,view)=>JSON.stringify([Number(state.user?.id),state.user?.role,Number(state.company),view==='deliveries'?'delivery':view]);
 const cleanPosition=value=>Object.fromEntries(Object.entries(value||{}).filter(([field,item])=>positionFields.has(field)&&JSON.stringify(item)?.length<8000));
 /** Memory only. No drafts, selections, credentials or cross-customer snapshots. */
@@ -54,8 +115,7 @@ export function clearPageSnapshots(path='',data){
  const params=new URLSearchParams(path.split('?')[1]||'');
  const company=Number(params.get('company')??data?.company??data?.companyId);
  if(!Number.isSafeInteger(company)||company<1)return;
- productWrites.set(company,revision);
- if(typeof window!=='undefined')window.dispatchEvent(new CustomEvent('omnigo-inventory-changed',{detail:{company}}));
+ notifyStockChange(company,revision);
 }
 export function clearMenuSnapshot(state,view){
  revision++;

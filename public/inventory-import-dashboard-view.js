@@ -10,9 +10,13 @@ export function inventoryImportCounts(data){
  const runs=inventoryImportRuns(data),providers=new Set(runs.map(run=>String(run.provider||run.providerLabel||'').trim().toLocaleLowerCase('tr-TR')).filter(Boolean));
  return {connections:providers.size,active:new Set(runs.filter(isActiveConnectionImport).map(run=>run.provider||run.providerLabel||run.runId)).size};
 }
-export function inventoryImportDashboardButton(data,admin){
+export function inventoryImportDashboardButton(data,admin,menu=false){
  if(!admin)return '';
  const counts=inventoryImportCounts(data);
+ if(menu){
+  const summary=counts.connections?`${counts.connections} pazaryeri${counts.active?' · '+counts.active+' aktif aktarım':''}`:'Aktarım sonuçlarını inceleyin.';
+  return `<button type="button" class="btn secondary stock-operation" data-inventory-import-dashboard ${data?'':'disabled aria-busy="true"'} aria-label="Aktarım raporları"><span>Aktarım raporları</span><small>${summary}</small></button>`;
+ }
  return `<button type="button" class="btn secondary inventory-import-dashboard-button" data-inventory-import-dashboard ${data?'':'disabled aria-busy="true"'}>${icon('reports')}<span>Aktarım raporları</span>${counts.connections?`<span class="inventory-import-dashboard-count" aria-label="${counts.connections} pazaryeri bağlantısı">${counts.connections}</span>`:''}${counts.active?`<span class="inventory-import-dashboard-active">${counts.active} aktif</span>`:''}</button>`;
 }
 export function inventoryMetadataReportView(data){

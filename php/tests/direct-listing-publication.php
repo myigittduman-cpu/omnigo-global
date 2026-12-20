@@ -33,6 +33,18 @@ $amazon=new DirectListingPublication('amazontr',['clientId'=>'fake','clientSecre
                 'bullet_point'=>['title'=>'Özellik'],'main_offer_image_locator'=>['title'=>'Teklif görseli'],
                 'main_product_image_locator'=>['title'=>'Ana görsel'],
                 'other_product_image_locator_1'=>['title'=>'Ek görsel'],'purchasable_offer'=>['title'=>'Teklif']];
+            $properties['recommended_browse_nodes']=['title'=>'Kategori','items'=>['properties'=>[
+                'marketplace_id'=>['type'=>'string'],'value'=>['type'=>'string','anyOf'=>[
+                    ['type'=>'string'],
+                    ['type'=>'string','enum'=>['21353448011','6303814011'],'enumNames'=>['Mutfak > Eviye','Mutfak > Eviyeler > Tek hazneli']],
+                ]]]]];
+            $properties['country_of_origin']=['title'=>'Menşe','items'=>['properties'=>[
+                'value'=>['type'=>'string','oneOf'=>[
+                    ['enum'=>['TR'],'enumNames'=>['Türkiye']],
+                    ['enum'=>['DE','IT'],'enumNames'=>['Almanya','İtalya']],
+                ]]]]];
+            $properties['color']=['items'=>['properties'=>['value'=>['type'=>'string','enum'=>['black'],'enumNames'=>['Siyah']]]]];
+            $properties['measurement']=['items'=>['properties'=>['value'=>['type'=>'number','enum'=>[10]],'unit'=>['type'=>'string']]]];
             if($omittedField!==null)unset($properties[$omittedField]);
             return reply(['properties'=>$properties,'required'=>['brand','item_name']]);
         }
@@ -49,6 +61,23 @@ $amazon=new DirectListingPublication('amazontr',['clientId'=>'fake','clientSecre
         return $duplicate?reply(['sku'=>$card['sku']]):reply([],404);
     });
 verify($amazon->categories('eviye')[0]['id']==='SINK','Amazon product type selection.');
+$fields=array_column($amazon->fields('SINK'),null,'id');
+verify($fields['recommended_browse_nodes']['options'][1]===['id'=>'6303814011','label'=>'Mutfak > Eviyeler > Tek hazneli']&&
+    $fields['recommended_browse_nodes']['custom']===true,'Amazon browse paths label the original node IDs even with an open string branch.');
+verify($fields['country_of_origin']['options'][2]===['id'=>'IT','label'=>'İtalya']&&
+    $fields['color']['options']===[['id'=>'black','label'=>'Siyah']]&&$fields['measurement']['type']==='json',
+    'Amazon oneOf labels stay with their codes, direct enums remain intact and composite fields stay JSON.');
+$selection=['recommended_browse_nodes'=>'6303814011','country_of_origin'=>'IT'];
+$attributes=$amazon->prepare($card,$draft,$image+['fields'=>$selection])['data']['attributes'];
+verify($attributes['recommended_browse_nodes']===[['value'=>'6303814011','marketplace_id'=>$market]]&&
+    $attributes['country_of_origin']===[['value'=>'IT']]&&$attributes['brand'][0]['value']===$card['brand'],
+    'Amazon gets only the selected code, original marketplace and unchanged card brand.');
+foreach(['recommended_browse_nodes'=>'Mutfak > Eviye','country_of_origin'=>'İtalya','color'=>'white'] as $field=>$label){
+    try{$amazon->prepare($card,$draft,$image+['fields'=>[$field=>$label]]);throw new RuntimeException('Invalid Amazon option accepted.');}
+    catch(DomainException $error){verify(str_contains($error->getMessage(),'listedeki'),'Labels are not valid Amazon codes.');}
+}
+$oldDraft=$amazon->prepare($card,$draft,$image+['fields'=>['recommended_browse_nodes'=>'74123009']]);
+verify($oldDraft['data']['attributes']['recommended_browse_nodes'][0]['value']==='74123009','Open browse schemas preserve existing numeric codes.');
 $amazonItem=$amazon->prepare($card,$draft,$image);
 verify($amazonItem['imageCount']===1,'Amazon legacy draft has one image.');
 $amazonGallery=$amazon->prepare($card,$draft,['images'=>$gallery]);

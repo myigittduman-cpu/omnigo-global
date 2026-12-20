@@ -10,6 +10,8 @@ test('Aktarım raporu başlık eylemidir; filtre veya tablo içinde ayrı satır
  assert.doesNotMatch(html,/data-inventory-import-dashboard|inventory-report-actions|Mevcut bağlantıların aktarım durumu|data-inventory-import-report=/);
  const button=inventoryImportDashboardButton(data,true);assert.match(button,/2 pazaryeri bağlantısı/);assert.match(button,/1 aktif/);
  assert.match(inventoryImportDashboardButton(null,true),/disabled aria-busy="true"/);
+ assert.match(inventoryImportDashboardButton(data,true,true),/2 pazaryeri · 1 aktif aktarım/);
+ assert.equal(inventoryImportDashboardButton(data,false,true),'');
 });
 test('Müşteri rolü veri yanlışlıkla gönderilse bile aktarım raporlarına erişim düğmesi görmez',()=>{
  const html=inventoryView({admin:false,query:'',filter:'all',data});

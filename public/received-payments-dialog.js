@@ -4,7 +4,7 @@ import {api} from './api.js';
 import {confirmMutation} from './action-confirmation.js';
 import {canApprovePayment} from './payment-approval.js';
 import {workspaceToken,sameWorkspace} from './workspace-context.js';
-import {addDialogBack,closeDialogThen} from './dialog-return.js';
+import {addDialogBack,bindManagementBack,closeDialogThen} from './dialog-return.js';
 import {scrollTableStart} from './table-page-scroll.js';
 import {paintContent} from './content-paint.js';
 import {openPaymentDetail} from './payment-details.js';
@@ -59,6 +59,7 @@ export function receivedPaymentsDialog({getReport,state,onSave,onReportChanged,o
   pages[tab]=receivedPaymentPage(getReport(),pages[tab],tab).page;
   dialog=openDialog(t(notice?'Ödendi Bildirimi':'Ödeme detayları'),render(),{className:'received-payments-dialog'});
   panel=dialog.querySelector('.dialog-body');
+  if(back)bindManagementBack(dialog,()=>panel.querySelector('[data-received-back]')?.click());
   selection?.bind(panel);
   panel.addEventListener('change',async event=>{
    const filter=event.target;
@@ -93,12 +94,11 @@ export function receivedPaymentsDialog({getReport,state,onSave,onReportChanged,o
    if(button.hasAttribute('data-received-edit')){await closeDialogThen(dialog,()=>openEditor(record));return;}
    await closeDialogThen(dialog,()=>{
     if(!valid())return;
-    let child;
-    if(button.hasAttribute('data-received-detail')){
-     child=openPaymentDetail(record,{state,onSave:afterSave,current:valid});
-     if(canManage&&editablePayment(record)){const edit=document.createElement('button');edit.type='button';edit.className='btn';edit.textContent=t('Düzenle');edit.onclick=()=>closeDialogThen(child,()=>openEditor(record));child.querySelector('.dialog-body').append(edit);}
-    }else if(canManage)child=paymentReceiptForm(record,state,afterSave);
-    if(child)addDialogBack(child,open,'Ödeme detaylarına dön');
+    if(button.hasAttribute('data-received-detail'))return openDetail(id);
+    if(canManage){
+     const child=paymentReceiptForm(record,state,afterSave);
+     if(child)addDialogBack(child,open,'Ödeme detaylarına dön');
+    }
    });
   });
   return dialog;
@@ -128,6 +128,23 @@ export function receivedPaymentsDialog({getReport,state,onSave,onReportChanged,o
   }catch(error){if(!error.cancelled&&valid())toast(error.message);}
   finally{approving=false;if(button.isConnected)button.disabled=false;}
  }
- function openEditor(record){if(!valid()||!canManage||!editablePayment(record))return;const child=manualPaymentForm(record,state,afterSave);if(child)addDialogBack(child,open,'Ödeme detaylarına dön');}
+ function openDetail(id){
+  if(!valid())return;
+  const record=rows().find(item=>Number(item.id)===id);
+  if(!record)return open();
+  const child=openPaymentDetail(record,{state,onSave:afterSave,current:valid});
+  if(canManage&&editablePayment(record)){
+   const edit=document.createElement('button');
+   edit.type='button';edit.className='btn';edit.textContent=t('Düzenle');
+   edit.onclick=()=>closeDialogThen(child,()=>openEditor(record,()=>openDetail(id)));
+   child.querySelector('.dialog-body').append(edit);
+  }
+  addDialogBack(child,open,'Ödeme detaylarına dön');
+ }
+ function openEditor(record,returnToDetail){
+  if(!valid()||!canManage||!editablePayment(record))return;
+  const child=manualPaymentForm(record,state,afterSave);
+  if(child)addDialogBack(child,returnToDetail||open,returnToDetail?'Hakediş detayına dön':'Ödeme detaylarına dön');
+ }
  return {open:tab=>show(tab),openNotice:(tab='reported',back=null)=>show(tab,true,back),refresh};
 }

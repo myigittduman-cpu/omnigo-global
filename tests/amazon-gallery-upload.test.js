@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {mountListingGalleryPicker,publicationImageLimit} from '../public/new-product-publication.js';
+import {imageDescription,listingImageField,mergeGallerySelection} from '../public/listing-image-selection.js';
 
 const url='https://example.test/cover.jpg';
 const id=n=>n.toString(16).padStart(48,'0');
@@ -11,7 +12,7 @@ const originalDocument=globalThis.document;
 
 function fixture(t,{channel='amazontr',count=1,contentVersion=7,fail=0,abort=false,extra=false}={}){
  t.after(()=>{if(originalDocument===undefined)delete globalThis.document;else globalThis.document=originalDocument;});
- const mounted={},controller=new AbortController(),calls=[],updates=[];
+ const mounted={},controller=new AbortController(),calls=[],updates=[],names=new Map(),busy=[];
  const editor={inert:false},status={},section={append:el=>{mounted.status=el;},querySelector:()=>status};
  const trigger={closest:selector=>selector==='.product-channel-content'?editor:section,
   after(button,input){Object.assign(mounted,{button,input});}};
@@ -23,7 +24,8 @@ function fixture(t,{channel='amazontr',count=1,contentVersion=7,fail=0,abort=fal
  const field={value:original,matches:()=>false,dispatchEvent:event=>{assert.equal(event.type,'input');assert.ok(event.bubbles);events++;}};
  const path='/inventory/product-content?company=8&productKey=sample';
  const content={version:contentVersion,images:Array.from({length:count},(_,i)=>picture(i+1))};
- mountListingGalleryPicker(trigger,{company:8,item:{key:'sample'},imageField:field,channel:{id:channel,direct:true},
+ mountListingGalleryPicker(trigger,{company:8,item:{key:'sample'},imageField:field,names,onBusy:value=>busy.push(value),
+  channel:{id:channel,direct:['teknosa','mediamarkt','amazontr','ciceksepeti'].includes(channel)},
   signal:controller.signal,current:()=>true,version:()=>currentVersion,
   onVersion(version,images){updates.push([version,images.length]);currentVersion=version;},
   async read(endpoint,method){assert.equal(endpoint,path);assert.equal(method,'GET');return structuredClone(content);},
@@ -37,7 +39,7 @@ function fixture(t,{channel='amazontr',count=1,contentVersion=7,fail=0,abort=fal
    if(extra)content.images.push(picture(content.images.length+1));
    return structuredClone(content);
   }});
- return {field,trigger,mounted,calls,updates,controls,editor,events:()=>events,
+ return {field,trigger,mounted,calls,updates,controls,editor,names,busy,events:()=>events,
   async select(...files){mounted.input.files=files;await mounted.input.onchange();}};
 }
 
@@ -91,10 +93,39 @@ test('Uncertain responses and closed screens never append the wrong image',async
  }
 });
 
-test('Other providers retain their original controls and limits',t=>{
- for(const [channel,cap] of [['mediamarkt',12],['teknosa',12],['ciceksepeti',5]]){
-  assert.equal(fixture(t,{channel}).mounted.button,undefined);
-  assert.equal(publicationImageLimit({id:channel,direct:true}),cap);
+test('Standard and direct channels can upload without replacing the ordered draft or exceeding channel limits',async t=>{
+ for(const [channel,cap] of [['mediamarkt',12],['teknosa',12],['ciceksepeti',5],['amazontr',9],
+  ['hepsiburada',8],['pttavm',8],['pazarama',8],['idefix',8],['trendyol',8],['n11',10]]){
+  const x=fixture(t,{channel}),name='şarj & ön.jpg';
+  assert.equal(x.mounted.input.multiple,true);
+  assert.equal(publicationImageLimit({id:channel,direct:cap===12||cap===5||cap===9}),cap);
+  await x.select(file(name));
+  assert.equal(x.field.value,original+'\ngallery:'+id(2));
+  assert.equal(x.names.get(id(2)),name);
+  assert.deepEqual(x.busy,[true,false]);
+  x.field.value=Array(cap).fill(url).join('\n');
+  await x.select(file(name));
+  assert.equal(x.calls.length,1);
+  assert.match(x.mounted.status.textContent,new RegExp('en fazla '+cap+' görsel'));
  }
- assert.equal(publicationImageLimit({id:'amazontr',direct:true}),9);
+});
+
+test('Selection preserves cover, existing URLs, original ids and order',()=>{
+ const a='gallery:'+id(1),b='gallery:'+id(2),c='gallery:'+id(3);
+ assert.deepEqual(mergeGallerySelection([b,url,a],[a,b,c]),[b,url,a,c]);
+ assert.deepEqual(mergeGallerySelection([b,url,a],[c]),[url,c]);
+ assert.match(listingImageField('images',[url,a],{required:true}),/textarea hidden name="images"[^>]+ required>/);
+ assert.match(listingImageField('directImages',['</textarea><script>']),/&lt;script&gt;/);
+});
+
+test('Private gallery ids and URL credentials never become display labels or arbitrary image requests',()=>{
+ const name='seçilen fotoğraf.jpg',image=id(2),company=9,key='x';
+ const local=imageDescription('gallery:'+image,{company,key,names:new Map([[image,name]])});
+ assert.equal(local.name,name);
+ assert.equal(local.preview,'/api/inventory/gallery-image?company=9&productKey=x&image='+image);
+ assert.equal(imageDescription('gallery:'+image,{gallery:[id(1),image]}).name,'Galeri görseli 2');
+ assert.deepEqual(imageDescription('https://example.test/img/%C3%B6n.jpg?token=private'),{name:'ön.jpg',preview:null});
+ assert.equal(imageDescription('https://img.pzrmcdn.com/a.jpg').preview,'https://img.pzrmcdn.com/a.jpg');
+ assert.equal(imageDescription('javascript:bad').preview,null);
+ assert.equal(imageDescription('https://user@img.pzrmcdn.com/private.jpg').preview,null);
 });

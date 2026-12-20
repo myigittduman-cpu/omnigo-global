@@ -41,17 +41,25 @@ export function bindStockCategorySearch(container){
  function close(){
   popup.hidden=true;input.setAttribute('aria-expanded','false');input.removeAttribute('aria-activedescendant');
  }
- function show(){
-  active=-1;input.removeAttribute('aria-activedescendant');
-  results=matchingStockCategories(items,value.value?'':input.value);
-  const options=results.map((item,index)=>{
+ function append(){
+  const start=list.childElementCount;
+  const options=results.slice(start,start+10).map((item,offset)=>{
+   const index=start+offset;
    const option=document.createElement('li');
    option.id='stock-category-option-'+index;
    option.setAttribute('role','option');option.setAttribute('aria-selected',String(item.id===value.value));
    option.dataset.index=index;option.textContent=item.path;
    return option;
   });
-  list.replaceChildren(...options);popup.scrollTop=0;
+  list.append(...options);
+ }
+ popup.addEventListener('scroll',()=>{
+  if(list.childElementCount<results.length&&popup.scrollTop+popup.clientHeight>=popup.scrollHeight-24)append();
+ },{passive:true});
+ function show(){
+  active=-1;input.removeAttribute('aria-activedescendant');
+  results=matchingStockCategories(items,value.value?'':input.value);
+  list.replaceChildren();popup.scrollTop=0;append();
   popup.hidden=!results.length;input.setAttribute('aria-expanded',String(!popup.hidden));
   status.textContent=results.length?'':t(items.length?'Eşleşen kategori bulunamadı.':'Bu mağazada aktif kategori yok.');
  }
@@ -67,17 +75,20 @@ export function bindStockCategorySearch(container){
  input.addEventListener('keydown',event=>{
   if(event.isComposing)return;
   if(event.key==='Escape'&&!popup.hidden){event.preventDefault();close();return;}
-  if(event.key==='Enter'&&!popup.hidden){event.preventDefault();choose(active<0?0:active);return;}
+  if(event.key==='Enter'){event.preventDefault();if(!popup.hidden)choose(active<0?0:active);return;}
   if(event.key!=='ArrowDown'&&event.key!=='ArrowUp')return;
   event.preventDefault();
   if(popup.hidden)show();
   if(!results.length)return;
   if(active>=0)list.children[active].setAttribute('aria-selected',String(results[active].id===value.value));
-  active=active<0?(event.key==='ArrowDown'?0:results.length-1):
+  active=active<0?(event.key==='ArrowDown'?0:list.childElementCount-1):
    Math.max(0,Math.min(results.length-1,active+(event.key==='ArrowDown'?1:-1)));
+  while(active>=list.childElementCount&&list.childElementCount<results.length)append();
   const option=list.children[active];
   option.setAttribute('aria-selected','true');input.setAttribute('aria-activedescendant',option.id);
-  option.scrollIntoView({block:'nearest'});
+  const box=option.getBoundingClientRect(),bounds=popup.getBoundingClientRect();
+  if(box.bottom>bounds.bottom)popup.scrollTop+=box.bottom-bounds.bottom;
+  else if(box.top<bounds.top)popup.scrollTop-=bounds.top-box.top;
  });
  list.addEventListener('mousedown',event=>event.preventDefault());
  list.addEventListener('click',event=>{

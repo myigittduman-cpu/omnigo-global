@@ -7,6 +7,46 @@
 .submitted-search-controls>label{display:grid;gap:6px;min-width:0;margin-bottom:0}
 .submitted-search-controls input{min-width:0;width:100%;min-height:44px}
 .submitted-search-controls>.btn{min-height:44px;flex-shrink:0}
+/* Keep captions and controls on shared tracks within each visual row.
+   Do not apply the field layout to checkboxes, radio groups or file pickers. */
+:is(
+ .manual-field-grid,.stock-xml-fields,.inventory-form-pair,.settings-fields,.field-pair,
+ .payment-input-grid,.shipment-editor-grid,.shipment-filter-fields,.delivery-correction-grid,
+ dialog .form-grid:not(.admin-login-form,.manual-product-form)
+):has(> label ~ label,> .detailed-product-field,> [data-value-picker]) {
+ & > label {min-inline-size:0;overflow-wrap:anywhere}
+ @supports (grid-template-rows:subgrid) {
+  --field-tracks:2;
+  &:has(> label > :is(small,button),> label > select ~ input:not([hidden]),> [data-value-picker]) {--field-tracks:3}
+  &:has(> label > select ~ button ~ input:not([hidden]),> [data-value-picker] > input ~ small) {--field-tracks:4}
+  & > * {grid-row:span var(--field-tracks)}
+  & > :is(
+   label:has(> :is(input,select,textarea)):not(:has(> input:is([type=checkbox],[type=radio],[type=file],[type=hidden]))),
+   .detailed-product-field,div:has(> .stock-category-search),[data-value-picker]
+  ):not([hidden]) {
+   display:grid;
+   grid-template-rows:subgrid;
+   align-self:stretch;
+   align-items:start;
+   min-inline-size:0;
+  }
+  & > [data-value-picker] > label {grid-row:span 2;grid-template-rows:subgrid;overflow-wrap:anywhere}
+  & > [data-value-picker] > label:has(> small) {grid-row:span 3}
+  & > button.btn {align-self:end;margin-block:0}
+ }
+}
+/* A persistent source hint belongs in the field. Only live search results float. */
+#dialog [data-value-picker].stock-category-search > label > small.form-help {
+ position:static;
+ padding:0;
+ border:0;
+ background:none;
+ box-shadow:none;
+}
+:is(.inventory-toolbar form,.comparison-filters,.orders-filters,.return-filters,.delivery-filters,.shipment-filter-fields,.submitted-search-controls,.account-directory-filters) > button.btn {
+ align-self:end;
+ margin-block:0;
+}
 .content-state{box-sizing:border-box;display:grid;place-content:center;justify-items:center;gap:12px;min-block-size:180px;padding:24px 16px;color:var(--muted,#b0bdcc);font:400 13px/1.5 var(--corporate-font,'Segoe UI',Arial,sans-serif);text-align:center}
 .content-state p{margin:0;max-width:58ch;overflow-wrap:anywhere}
 .content-state-mark{width:64px;height:2px;border-radius:2px;background:#c7aa7260}

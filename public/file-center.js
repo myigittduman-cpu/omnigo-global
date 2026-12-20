@@ -7,7 +7,7 @@ import {loadingState,contentError} from './content-state.js';
 import {latestPageRead} from './latest-page-read.js';
 import {takeNavigationRead} from './navigation-prefetch.js';
 import {paintContent} from './content-paint.js';
-import {pageSnapshot,watchStockChanges} from './workspace-page-cache.js';
+import {pageSnapshot,watchStockTable} from './workspace-page-cache.js';
 import {scrollTableStart} from './table-page-scroll.js';
 import {markPageUpdated} from './page-refresh.js';
 import {downloadStatus,prepareReportSave,saveReportFile} from './report-download.js';
@@ -304,7 +304,7 @@ export function bindFileCenter(app,state){
   if(!button||!current()||model.busy||button.disabled)return;
   if(button.hasAttribute('data-file-center-codes')&&canViewCodes()){
    const item=model.data?.items.find(row=>row.key===button.dataset.fileCenterCodes);
-   if(item)openProductIdentifiers({...item,title:item.name},{current:canViewCodes});
+   if(item)openProductIdentifiers({...item,title:item.name},{company:token.company,source:'fileCenter',current:canViewCodes});
    return;
   }
   if(button.hasAttribute('data-file-center-copy-order')&&!isArchive()&&model.data){
@@ -373,8 +373,9 @@ export function bindFileCenter(app,state){
  });
  root.pageRefresh=()=>refresh({manual:true});
  root.fileCenterRefresh=()=>refresh({quiet:true});
- const stopWatching=watchStockChanges(token.company,()=>{
-  if(current()&&!isArchive()&&snapshot.stale())void root.fileCenterRefresh();
+ watchStockTable(root,token.company,{
+  pending:()=>current()&&!isArchive()&&snapshot.stale(),ready:()=>!model.loading&&!model.busy,
+  refresh:root.fileCenterRefresh,dispose:()=>{scope.abort();read.cancel();transfers?.dispose();}
  });
  const scope=new AbortController();
  window.addEventListener(archiveUpdateEvent,event=>{
@@ -382,14 +383,5 @@ export function bindFileCenter(app,state){
    void refresh({quiet:true});
   }
  },{signal:scope.signal});
- const removal=new MutationObserver(()=>{
-  if(root.isConnected)return;
-  stopWatching();
-  scope.abort();
-  read.cancel();
-  transfers?.dispose();
-  removal.disconnect();
- });
- removal.observe(shopify?document.body:app,{childList:true,subtree:true});
  void refresh({initial:true});
 }

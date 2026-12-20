@@ -253,6 +253,8 @@ html:root body dialog[data-workspace-page][data-workspace-fullscreen][open]{
 #dialog.inventory-history-dialog[data-workspace-fullscreen] .inventory-history-pages{
  flex-wrap:wrap;gap:8px;
 }
+/* Report details use the shared header back action inside the workspace. */
+#dialog.inventory-import-dashboard-dialog[data-workspace-page] [data-inventory-import-back]{display:none}
 /* Listing pickers reserve the search and paging rows. Only the results scroll. */
 html:root body #dialog[data-workspace-fullscreen][open]:is(.listing-sale-dialog,.stock-listing-picker-dialog) {
  overflow:hidden!important;

@@ -1,5 +1,6 @@
 import {t as i18nT,text as i18nText,html as i18nHtml} from './i18n.js';
 import {openDialog} from './ui.js';
+import {activeDesktopDialog} from './desktop-dialog.js';
 let pending=null;
 export function confirmPortalExit(){
  if(pending)return pending;
@@ -12,11 +13,16 @@ export function confirmPortalExit(){
  }).finally(()=>{pending=null;});
  return pending;
 }
-export function bindAndroidBack({hasWorkspace,home,isHome,navigate}){
+export function bindAndroidBack({hasWorkspace,isHome,back}){
  window.omnigoHandleBack=()=>{
-  const dialog=document.querySelector('dialog[open]');
-  if(dialog){if(dialog.dispatchEvent(new Event('cancel',{cancelable:true})))dialog.close();return 'handled';}
-  if(hasWorkspace()&&!isHome()){void navigate(home());return 'handled';}
+  const dialog=[...document.querySelectorAll('dialog:modal')].at(-1)??activeDesktopDialog()??document.querySelector('dialog[open]:not([inert])');
+  if(dialog){
+   const button=dialog.querySelector('[data-workspace-page-back]');
+   if(button&&button.getClientRects().length)button.click();
+   else if(dialog.dispatchEvent(new Event('cancel',{cancelable:true})))dialog.close();
+   return 'handled';
+  }
+  if(hasWorkspace()&&!isHome()){void back();return 'handled';}
   return 'exit';
  };
 }

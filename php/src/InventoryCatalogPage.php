@@ -32,6 +32,11 @@ final class InventoryCatalogPage
             $item['imageCandidates']=InventoryImageCandidates::extract($r);
             $item['sourceContent']=InventoryListingContent::fromSource($r);
             $item['imageBrand']=is_string($r['brandName']??null)?trim($r['brandName']):'';
+            if($provider==='pazarama'||$provider==='idefix'){
+                $name=$provider==='idefix'?$item['brand']:$item['imageBrand'];
+                $pair=ListingBrandDirectory::pair($provider,$r['brandId']??null,$name);
+                if($pair)$item['marketplaceBrand']=$pair;
+            }
             if($provider==='hepsiburada')$item['sourceCatalogId']=trim((string)($r['hepsiburadaSku']??''));
             if($provider==='koctas')$item['invoiceCatalogId']=ShipmentProductCode::normalize($r['product_sku']??null);
             $item['invoiceModel']=ShipmentSourceProduct::model($r);

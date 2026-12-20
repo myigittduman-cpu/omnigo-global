@@ -148,6 +148,13 @@ final class IdefixListingPublication
             MarketplacePrice::cents($inventory[0]['price']??null)===(int)round($item['price']*100)?'approved':'stock_waiting';
     }
 
+    public function searchBrands(array $config,string $name,int $deadline):array
+    {
+        [$base, ,$headers]=$this->connection($config,true);
+        $result=$this->http->request('GET',$base.'/brand/search-by-name?title='.rawurlencode($name),$headers,null,$deadline);
+        return array_is_list($result)?$result:[$result];
+    }
+
     public function categoryFields(array $config,string $code,int $deadline):array
     {
         $category=self::id($code);

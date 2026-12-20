@@ -50,7 +50,9 @@ export function openManualProduct({endpoint,current,refresh,onOpen,providers=[],
  void api(endpoint('/categories'),'GET',undefined,{signal:controller.signal}).then(({items,channels=[]})=>{
   if(!alive())return;
   categorySearch.load(items);
-  acceptDialogFieldDefaults(form,['categoryId']);detailed?.channels(channels);
+  detailed?.channels(channels);
+  // Channel controls are inserted among existing fields. Preserve edits made while the request was pending.
+  acceptDialogFieldDefaults(form,['categoryId'],{reorder:Boolean(detailed)});
  }).catch(()=>{if(alive())categorySearch.fail();});
  form.onsubmit=async event=>{
   event.preventDefault();if(busy||!alive()||detailed?.blocked())return false;error.textContent='';

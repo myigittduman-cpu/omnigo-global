@@ -315,6 +315,9 @@ final class InventoryCatalog
             if($display)$evidence['displayIdentifiers']=$display;
             else unset($evidence['displayIdentifiers']);
             $evidence['brand']=$listing['brand']??'';
+            // Keep a provider's observed name and code together, never fill the pair from another listing or a draft.
+            if($resolved&&isset($listing['marketplaceBrand']))$evidence['marketplaceBrand']=$listing['marketplaceBrand'];
+            else unset($evidence['marketplaceBrand']);
             $content=InventoryImageCandidates::captureGallery($evidence,$listing['sourceContent']??[],$listing['imageCandidates']??[]);
             if($content)$evidence['sourceContent']=array_replace($evidence['sourceContent']??[],$content);
             if($pazaramaCategoryNotice)$evidence['pazaramaCategoryNotice']=$pazaramaCategoryNotice;

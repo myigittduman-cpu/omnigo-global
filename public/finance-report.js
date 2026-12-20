@@ -15,7 +15,7 @@ import {hasTableTextSelection} from './table-text-selection.js';
 import {esc,now,toast} from './ui.js';
 import {sameWorkspace,workspaceToken} from './workspace-context.js';
 import {workspaceExportCompany} from './workspace-export-company.js';
-import {clearMenuSnapshot,pageSnapshot} from './workspace-page-cache.js';
+import {clearMenuSnapshot,pageSnapshot,watchStockTable} from './workspace-page-cache.js';
 
 function initialFilters() {
   return {...monthDateRange(now(),{throughToday:true}),channel:'all',orderNumber:''};
@@ -98,8 +98,9 @@ export function bindFinanceReport(root,state) {
   }
   syncManualDateFilters(form);
 
+  const editing=()=>outputBusy||document.querySelector('dialog[open]')||hasTableTextSelection(result)||root.contains(document.activeElement)&&document.activeElement.matches('select');
   async function refresh({filters=model.filters,page=model.page,pageSize=model.pageSize,passive=false,propagate=false,focus=''}={}) {
-    const blocked=()=>passive&&(document.querySelector('dialog[open]')||hasTableTextSelection(result)||root.contains(document.activeElement)&&document.activeElement.matches('select'));
+    const blocked=()=>passive&&editing();
     if(!valid()||passive&&(model.loading||blocked()))return;
     const request=requests.begin();
     const {from,to,channel,orderNumber}=filters;
@@ -107,8 +108,8 @@ export function bindFinanceReport(root,state) {
     if(isRefundReport(view)&&orderNumber)query.set('orderNumber',orderNumber);
     result.setAttribute('aria-busy','true');
     try{
-      const report=await api(financeReportPages[view].endpoint+'?'+query,'GET',null,{signal:request.signal});
-      if(!request.active()||blocked())return;
+      const report=await snapshot.readCurrent(()=>api(financeReportPages[view].endpoint+'?'+query,'GET',null,{signal:request.signal}),request.active);
+      if(!request.active()||snapshot.stale()||blocked())return;
       Object.assign(model,{filters,page:report.page,pageSize:report.pageSize,report});
       retry=undefined;
       displayChannels();
@@ -179,6 +180,9 @@ export function bindFinanceReport(root,state) {
     void refresh({page:1,pageSize,focus:'[data-finance-size]'});
   });
   root.reportRefresh=()=>refresh({...retry,passive:true});
+  if(view==='financeProfitability')watchStockTable(root,token.company,{
+    pending:()=>valid()&&snapshot.stale(),ready:()=>!model.loading&&!editing(),refresh:root.reportRefresh
+  });
   root.pageRefresh=()=>refresh({...retry,propagate:true});
   if(model.report)display();
   void refresh();

@@ -153,10 +153,10 @@ export function openMarketplaceStatus({endpoint,company,current,onCreate,notice}
  }
  async function load(filters={},move=false,quiet=false){
   if(!alive()||child||!historyPanel.hidden)return;
+  pendingRefresh=false;
   Object.assign(model,filters);
   const {provider,page,query,filter}=model;
   const request=read.begin();
-  const left=table.querySelector('.comparison-scroll')?.scrollLeft||0;
   table.setAttribute('aria-busy','true');
   if(!quiet){
    changes.disabled=true;
@@ -165,18 +165,24 @@ export function openMarketplaceStatus({endpoint,company,current,onCreate,notice}
   }
   try{
    const result=await api(endpoint('/marketplace-status?'+new URLSearchParams({provider,page,query,filter})),'GET',undefined,{signal:request.signal});
-   if(!request.active()||!historyPanel.hidden||selected)return;
+   if(!request.active()||pendingRefresh||!historyPanel.hidden||selected)return;
    if(!Array.isArray(result?.providers)||!Array.isArray(result.items))throw new Error(t('Pazaryeri verileri okunamadı.'));
    data=result;
    model.page=data.page;
    model.provider=data.provider;
    const focused=document.activeElement?.dataset.channel;
+   const focusedKey=document.activeElement?.dataset.comparisonProduct;
+   const left=table.querySelector('.comparison-scroll')?.scrollLeft||0;
    const channels=marketplaceSummary(data);
    if(channels!==summaryMarkup){summary.innerHTML=channels;summaryMarkup=channels;}
    if(focused!==undefined)[...summary.children].find(el=>el.dataset.channel===focused)?.focus({preventScroll:true});
    caption.textContent=(data.provider||t('Tüm pazaryerleri'))+' · '+data.total.toLocaleString('tr-TR')+' '+t('ürün');
    const matrix=marketplaceMatrix(data);
-   if(matrix!==matrixMarkup){table.innerHTML=matrix;matrixMarkup=matrix;}
+   if(matrix!==matrixMarkup){
+    table.innerHTML=matrix;matrixMarkup=matrix;
+    if(focusedKey)Array.from(table.querySelectorAll('[data-comparison-product]'))
+     .find(button=>button.dataset.comparisonProduct===focusedKey)?.focus({preventScroll:true});
+   }
    pages.innerHTML=marketplacePages(data);
    const scroll=table.querySelector('.comparison-scroll');
    if(scroll&&!Object.hasOwn(filters,'provider'))scroll.scrollLeft=left;
@@ -185,8 +191,7 @@ export function openMarketplaceStatus({endpoint,company,current,onCreate,notice}
     dialog.scrollTop+=anchor.getBoundingClientRect().top-dialog.getBoundingClientRect().top-10;
    }
   }catch(error){
-   if(!request.active())return;
-   if(!historyPanel.hidden||selected)return;
+   if(!request.active()||pendingRefresh||!historyPanel.hidden||selected)return;
    if(quiet&&data){caption.textContent=t('Son kontrol tamamlanamadı.')+' '+error.message;return;}
    data=null;
    summaryMarkup=matrixMarkup=null;
@@ -201,7 +206,8 @@ export function openMarketplaceStatus({endpoint,company,current,onCreate,notice}
     changes.disabled=!data;
     table.inert=false;
     table.removeAttribute('aria-busy');
-    if(pendingRefresh)void refresh();
+    // A write during this read invalidates its response, not the user's requested page.
+    if(pendingRefresh&&!document.hidden)void load(filters,move,quiet);
    }
   }
  }
@@ -218,7 +224,7 @@ export function openMarketplaceStatus({endpoint,company,current,onCreate,notice}
   list.hidden=false;
   dialog.scrollTop=previousScroll;
   trigger?.focus({preventScroll:true});
-  if(dirty){dirty=false;void load();}
+  if(dirty){dirty=false;void load({},false,true);}
  }
  dialog.querySelector('.close').onclick=back;
  dialog.addEventListener('cancel',event=>{event.preventDefault();back();});
@@ -227,7 +233,11 @@ export function openMarketplaceStatus({endpoint,company,current,onCreate,notice}
  const stopWatching=watchStockChanges(company,()=>{
   if(!alive())return;
   pendingRefresh=true;
-  if(selected)for(const button of detail.querySelectorAll('[data-create-market]'))button.disabled=true;
+  if(selected){
+   dirty=true;
+   detailRead.cancel();
+   for(const button of detail.querySelectorAll('[data-create-market]'))button.disabled=true;
+  }
   void refresh();
  });
  document.addEventListener('visibilitychange',resume);

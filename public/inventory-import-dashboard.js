@@ -6,6 +6,7 @@ import {inventoryImportDashboardButton,inventoryImportDashboardView,inventoryImp
 import {isLiveImportSnapshot} from './marketplace-import-report.js';
 import {contentError} from './content-state.js';
 import {revealContent} from './motion.js';
+import {dialogScrollArea} from './dialog-view.js';
 
 // Load final dialog geometry before its first visible frame, including a cold entry.
 let stylesReady;
@@ -25,10 +26,11 @@ export function mountInventoryImportHeading(root,{admin,onOpen}){
  const click=event=>{if(event.target.closest('[data-inventory-import-dashboard]'))onOpen();};host.addEventListener('click',click);
  const controller={paint(data,restoreFocus=false){
   if(disposed)return;
-  const lane=root.querySelector('.stock-cards-tabbar > nav')||actions;
+  const lane=root.hasAttribute('data-stock-cards-workspace')?root.querySelector('[data-stock-reports]'):actions;
+  if(!lane){host.remove();return;}
   const focused=restoreFocus||host.contains(document.activeElement);
   if(host.parentElement!==lane)lane.append(host);
-  const next=inventoryImportDashboardButton(data,admin);
+  const next=inventoryImportDashboardButton(data,admin,lane.hasAttribute('data-stock-reports'));
   if(markup!==next){host.innerHTML=next;markup=next;}
   if(focused&&!host.contains(document.activeElement))host.querySelector('button')?.focus({preventScroll:true});
  },dispose(){if(disposed)return;disposed=true;host.removeEventListener('click',click);host.remove();if(headingMounts.get(heading)===controller){headingMounts.delete(heading);heading.classList.remove('inventory-page-heading');}}};
@@ -53,6 +55,7 @@ export async function openInventoryImportDashboard({state,token,current,getData,
  const styled=await ensureStyles();if(!current()||!sameWorkspace(state,token))return;
  if(!styled){openDialog('Aktarım raporları',contentError('Rapor görünümü yüklenemedi. Lütfen yeniden deneyin.'),{className:'notification-detail-dialog'});return;}
  const dialog=openDialog('Aktarım raporları','',{className:'notification-detail-dialog marketplace-import-dialog inventory-import-dashboard-dialog'}),body=dialog.querySelector('.dialog-body'),abort=new AbortController();
+ const scrollArea=dialogScrollArea(dialog);
  let data=getData(),selectedId=null,detail=null,detailRequest=0,error='',timer,busy=false,disposed=false,listScroll=0;
  const active=()=>!disposed&&dialog.open&&dialog.classList.contains('inventory-import-dashboard-dialog')&&state.user?.role==='admin'&&current()&&sameWorkspace(state,token);
  const paint=()=>{if(active())paintInventoryImportDashboard(body,inventoryImportDashboardView(data,{selectedId,detail,error}));};
@@ -67,18 +70,30 @@ export async function openInventoryImportDashboard({state,token,current,getData,
  }
  async function showReport(id){
   const run=inventoryImportRuns(data).find(item=>String(item.runId)===id);if(!run)return;
-  if(selectedId==null)listScroll=body.scrollTop;selectedId=id;detail=null;error='';const request=++detailRequest;paint();body.scrollTop=0;revealContent(body.querySelector('[data-inventory-import-dashboard-content]'));
+  if(selectedId==null)listScroll=scrollArea.scrollTop;selectedId=id;detail=null;error='';const request=++detailRequest;paint();scrollArea.scrollTop=0;revealContent(body.querySelector('[data-inventory-import-dashboard-content]'));
   const noticeId=Number(run.noticeId);if(isLiveImportSnapshot(run)||!['complete','failed'].includes(run.state)||!Number.isSafeInteger(noticeId)||noticeId<=0)return;
   // Preserve the existing completed-report notification detail/read flow in this frame.
   try{const result=await api(`/notifications/operation/${noticeId}?company=${token.company}`,'GET',undefined,{signal:abort.signal});if(!active()||request!==detailRequest||selectedId!==id)return;detail=result;paint();await api(`/notifications/operation/${noticeId}/read?company=${token.company}`,'POST',{}, {signal:abort.signal});}
   catch(cause){if(active()&&request===detailRequest&&selectedId===id&&cause.name!=='AbortError'){error='Bildirim ayrıntıları yenilenemedi. Kayıtlı aktarım raporu gösteriliyor.';paint();}}
  }
+ function showList(){
+  const previousId=selectedId;
+  selectedId=null;detail=null;detailRequest++;error='';
+  paint();
+  [...body.querySelectorAll('[data-inventory-import-report]')].find(node=>node.dataset.inventoryImportReport===previousId)?.focus({preventScroll:true});
+  scrollArea.scrollTop=listScroll;
+  revealContent(body.querySelector('[data-inventory-import-dashboard-content]'));
+ }
  function onClick(event){
   const button=event.target.closest('button');if(!button||!active())return;
   if(button.hasAttribute('data-inventory-import-report')){void showReport(button.dataset.inventoryImportReport);return;}
-  if(button.hasAttribute('data-inventory-import-back')){const previousId=selectedId;selectedId=null;detail=null;detailRequest++;error='';paint();[...body.querySelectorAll('[data-inventory-import-report]')].find(node=>node.dataset.inventoryImportReport===previousId)?.focus({preventScroll:true});body.scrollTop=listScroll;revealContent(body.querySelector('[data-inventory-import-dashboard-content]'));return;}
+  if(button.hasAttribute('data-inventory-import-back')){showList();return;}
   if(button.hasAttribute('data-inventory-import-refresh'))void refresh();
  }
+ if(dialog.hasAttribute('data-workspace-page'))dialog.addEventListener('omnigo-dialog-dismiss',event=>{
+  if(!active()||selectedId==null||!dialog.contains(body))return;
+  event.preventDefault();showList();
+ },{signal:abort.signal});
  dialog.addEventListener('close',onClose);body.addEventListener('click',onClick);paint();schedule();
  return {dialog,dispose};
 }

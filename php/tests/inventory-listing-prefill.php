@@ -16,7 +16,7 @@ $db->run("INSERT INTO companies VALUES(1,'FIESTA ANKASTRE'),(2,'TERZİOĞLU SHOP
 $now=time();$updated=gmdate('c',$now);
 $key=hash('sha256','card');$other=hash('sha256','other');
 foreach([1,2,3] as $company){
-    foreach(['hepsiburada'=>'Hepsiburada','n11'=>'n11'] as $id=>$label){
+    foreach(['hepsiburada'=>'Hepsiburada','n11'=>'n11','pazarama'=>'Pazarama'] as $id=>$label){
         $db->run("INSERT INTO records(company_id,kind,payload,updated) VALUES(?,'channels',?,?),(?,?,'{}',?)",
             [$company,json_encode(['name'=>$label,'status'=>'active','selected'=>true]),$updated,$company,'integration_'.$id,gmdate('c',$now-300)]);
         $db->run("INSERT INTO inventory_catalog_jobs(company_id,provider,last_success) VALUES(?,?,?)",[$company,$id,$updated]);
@@ -34,6 +34,8 @@ foreach([1,2,3] as $company){
     $db->run("INSERT INTO inventory_listings(company_id,provider,listing_key,remote_id,product_key,sku,evidence,source_quantity,observed_at)
         VALUES (?,'Hepsiburada','same','remote1',?,'S-1',?,8,?),(?,'n11','another','remote2',?,'S-2','{}',2,?)",
         [$company,$key,json_encode($proof),$updated,$company,$other,$updated]);
+    $db->run("INSERT INTO inventory_listings(company_id,provider,listing_key,remote_id,product_key,sku,evidence,source_quantity,observed_at)
+        VALUES (?,'Pazarama','other','remote4',?,'S-2','{}',2,?)",[$company,$other,$updated]);
     if($company===1)$sourceProof=$proof;
 }
 $prefill=new InventoryListingPrefill($db);
@@ -61,6 +63,13 @@ rejects(fn()=>$read(1,'hepsiburada','shopify'));
 rejects(fn()=>$read(1,['n11']));
 $replace=fn(array $changes)=>$db->run("UPDATE inventory_listings SET evidence=? WHERE company_id=1 AND provider='Hepsiburada'",
     [json_encode(array_replace($sourceProof,$changes))]);
+$db->run("UPDATE inventory_products SET barcode='' WHERE company_id=1 AND product_key=?",[$key]);
+$replace(['metadataContent'=>['attributes'=>['Menşe'=>'Almanya','Gönderim ülkesi'=>'Türkiye']]]);
+$suggestion=$read(1,'hepsiburada','pazarama');
+check($suggestion['verifiedGtin']==='4006381333931'&&!isset($suggestion['originHints']),'Yalnızca doğrulanmış barkod önerilmeli.');
+$replace(['sourceBarcode'=>'5901234123457']);
+rejects(fn()=>$read(1,'hepsiburada','pazarama'));
+$db->run("UPDATE inventory_products SET barcode='4006381333931' WHERE company_id=1 AND product_key=?",[$key]);
 $replace(['offerPriceCents'=>null]);
 check($read()['priceCents']===null,'Eksik fiyat elle girilebilmeli.');
 $replace(['metadataContent'=>['attributes'=>['KDV Oranı'=>'20','VAT rate'=>'10']]]);

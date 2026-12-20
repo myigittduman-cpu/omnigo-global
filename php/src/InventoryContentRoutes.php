@@ -4,12 +4,17 @@ namespace Omnigo;
 
 final class InventoryContentRoutes
 {
-    public const ROUTES=['product-content','product-configuration','product-publication','gallery-image','channel-templates','channel-preview','supplier-xml-preview','warehouse-reference','product-source','publication-exchange-rate'];
+    public const ROUTES=['product-content','product-configuration','product-publication','listing-brands','gallery-image','channel-templates','channel-preview','supplier-xml-preview','warehouse-reference','product-source','publication-exchange-rate'];
     public function __construct(private Database $db){}
 
     public function handle(string $route,int $company,string $method,array $user):never
     {
         Security::admin($user);
+        if($route==='listing-brands'){
+            if($method!=='GET')Http::fail(405,'Marka dizini yalnızca görüntülenebilir.');
+            (new CustomerPermissions($this->db,$company))->require($user,'inventory','viewMarketplaceStocks');
+            Http::json((new ListingBrandDirectory($this->db))->read($company,$_GET['provider']??null,$_GET['query']??null));
+        }
         if($route==='publication-exchange-rate'&&$method==='GET'){
             if(!InventoryWorkflow::enabled($this->db,$company))Http::fail(404,'Bu mağazada dövizli ürün formu etkin değil.');
             $currency=$_GET['currency']??null;

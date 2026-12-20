@@ -61,9 +61,9 @@ export function openSettingsPageModal(url,state,{onClose,host=null,panel=null,is
   return true;
  };
  const dismiss=event=>{event.preventDefault();void back();};
- const cancel=event=>{if(!isDialogCancel(event,dialog)||previous)return;event.preventDefault();void close();};
+ const cancel=event=>{if(!isDialogCancel(event,dialog)||previous)return;event.preventDefault();void back();};
  const closed=()=>finish();
- surface.querySelector(panel?'[data-settings-page-back]':'.close').onclick=panel?back:close;dialog.addEventListener('cancel',cancel);dialog.addEventListener('close',closed,{once:true});
+ surface.querySelector(panel?'[data-settings-page-back]':'.close').onclick=back;dialog.addEventListener('cancel',cancel);dialog.addEventListener('close',closed,{once:true});
  if(previous)dialog.addEventListener('omnigo-dialog-dismiss',dismiss);
  else{document.body.append(dialog);showDesktopDialog(dialog);}
  async function load(path,{scroll=[],href=null}={}){

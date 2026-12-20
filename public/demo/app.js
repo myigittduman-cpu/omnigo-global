@@ -27,7 +27,7 @@ import {loadPortalIdentity,canResumePortalIdentity} from '/portal-bootstrap.js';
 import {openPaymentDetail} from '/payment-details.js';
 import {bindSettings,openSettings} from '/settings.js';
 import {takeSettingsReturn,pendingSettingsReturn,openSettingsAccountPage,bindDesktopNotificationSettings} from '/settings-account-page.js';
-import {capturePagePosition,clearMenuSnapshot,stagePagePosition} from '/workspace-page-cache.js';
+import {createPageHistory,clearMenuSnapshot,stagePagePosition} from '/workspace-page-cache.js';
 import {closeWorkspacePages} from '/desktop-dialog.js';
 import {bindChatWidget} from '/chat-widget.js';
 import {settingsButton} from '/settings-view.js';
@@ -183,7 +183,8 @@ const loginUpdates=portalChannel?browserLoginUpdateChecker(portalChannel):null;
 document.documentElement.classList.toggle('omnigo-admin-portal',portalChannel==='admin');
 document.documentElement.classList.toggle('omnigo-login-updates',Boolean(loginUpdates));
 let loadVersion=0;
-bindAndroidBack({hasWorkspace:()=>hasWorkspace(state),home:()=>salesHomePage(state),isHome:()=>state.view===salesHomePage(state),navigate});
+const pageHistory=createPageHistory(state);
+bindAndroidBack({hasWorkspace:()=>hasWorkspace(state),isHome:()=>state.view===salesHomePage(state),back:()=>leaveFullPage(app.querySelector('[data-full-page-back]'))});
 function loginScreen(setup=false,error='',sessionUser=null){
  window.dispatchEvent(new Event('omnigo-session-ended'));
  setCustomerLanguage(state.portalRole);
@@ -310,26 +311,31 @@ async function changeWorkspace(id,{view=state.view,checkChanges=true,onSelected,
  }finally{workspaceTransition=false;}
 }
 const isFullPage=view=>view==='stockCards'||view==='inventory'||view==='fileCenter';
-let fullPageOrigin=null;
-async function leaveFullPage(button){
- const origin=fullPageOrigin&&sameWorkspace(state,fullPageOrigin.token)?fullPageOrigin:null;
- const view=origin?.view??salesHomePage(state);
- if(isFullPage(stockCardViewForRole(state,view))){
-  // Keep account and store controls reachable when only a full-page view is available.
-  button.remove();resetPageScroll();return;
- }
- const moved=await navigate(view,{position:origin?.position});
- if(!moved){
-  if(button.isConnected&&!customerModuleEnabled(state,view)){button.remove();resetPageScroll();}
-  return;
- }
- fullPageOrigin=null;
- if(origin)requestAnimationFrame(()=>{
-  if(!sameWorkspace(state,origin.token)||state.view!==view)return;
-  app.scrollTop=origin.app;window.scrollTo({top:origin.page,behavior:'instant'});
- });
+let returningToPage=false;
+function canReturnToPage(view){
+ const pages=state.user.role==='admin'?Object.keys(names):clientPages;
+ return (pages.includes(view)||customPageForView(state,view))&&!workspacePageRetired(view)&&
+  (customerModuleEnabled(state,view)||adminCanOpenHiddenPage(state,view));
 }
-async function navigate(view,{position,shopifySection}={}){
+async function leaveFullPage(button){
+ if(returningToPage||!hasWorkspace(state))return;
+ if(state.view==='stockCards'&&app.querySelector('[data-stock-cards-workspace]')?.stockSectionBack?.())return;
+ const origin=pageHistory.previous(canReturnToPage);
+ const view=origin?.view??salesHomePage(state);
+ if(stockCardViewForRole(state,view)===state.view||!canReturnToPage(view)){
+  // A direct entry may have no other permitted destination.
+  button?.remove();resetPageScroll();return;
+ }
+ returningToPage=true;
+ try{
+  const moved=await navigate(view,{position:origin?.position,shopifySection:origin?.shopify,returning:origin??true});
+  if(moved&&origin)requestAnimationFrame(()=>{
+   if(!sameWorkspace(state,origin.token)||state.view!==view)return;
+   app.scrollTop=origin.app;window.scrollTo({top:origin.page,behavior:'instant'});
+  });
+ }finally{returningToPage=false;}
+}
+async function navigate(view,{position,shopifySection,returning}={}){
  view=stockCardViewForRole(state,view);
  const overviewTab=customerOverviewTarget(state,view);
  if(overviewTab)view='overview';
@@ -339,29 +345,27 @@ async function navigate(view,{position,shopifySection}={}){
  if(state.view==='inbox'&&view!==state.view&&(state.inboxConversation?.draft?.trim()||state.inboxConversation?.files?.length||state.inboxConversation?.sending)){
   toast(i18nT('Ayrılmadan önce yanıtınızı gönderin veya taslağı temizleyin.'));return false;
  }
+ const token=workspaceToken(state),from=pageHistory.capture(app.scrollTop,window.scrollY);
  if(!await canLeaveDialogDrafts())return false;
  if(await app.querySelector('[data-shipments]')?.shipmentCanLeave?.()===false)return false;
+ if(!sameWorkspace(state,token)||state.view!==from.view)return false;
  if(!customerModuleEnabled(state,view)&&view!==state.view&&!adminCanOpenHiddenPage(state,view))return false;
  closeWorkspacePages({restorePosition:state.view===view});
  if((view==='stockCards'||view==='inventory')&&state.view===view&&!position&&app.querySelector('[data-inventory]'))return true;
  if(isFinanceReportPage(view)&&state.view===view&&!position&&app.querySelector('[data-reporting]')?.dataset.reporting===view)return true;
- const token=workspaceToken(state);
  if(state.view!==view){
-  if(view==='overview')state.overviewSections=null;
+  if(view==='overview')state.overviewSections=returning?.overview??null;
   if(view==='inbox')Object.assign(state,{inboxPage:0,inboxStatus:'waiting',inboxUnreadOnly:false,inboxConversation:null,inboxOpening:null,inboxFiltersOpen:false,inboxDownloading:false,inboxProvider:'',inboxSearch:'',inboxData:null,inboxError:''});
   if(view!=='shipmentInvoices'&&isShipmentDocumentPage(view))clearMenuSnapshot(state,view);
  }
  if(overviewTab)state.overviewSections={company:state.company,tab:overviewTab};
  if(view==='shopify'&&shopifySection)state.shopifySection={...token,section:shopifySection};
- if(isFullPage(view)&&!isFullPage(state.view)){
-  fullPageOrigin={token,view:state.view,position:capturePagePosition(state),app:app.scrollTop,page:window.scrollY};
- }
  if(position)stagePagePosition({...state,view},position);
  state.view=view;
  try{
   if(view==='support')state.supportPage=0;
   if(!sameWorkspace(state,token)||state.view!==view)return false;
-  render({menuTransition:true});resetPageScroll();if(view==='support')void loadSupport(state).then(()=>{if(sameWorkspace(state,token)&&state.view===view)updateSupportPage(app,state);}).catch(error=>{if(sameWorkspace(state,token))toast(error.message);});return true;
+  render({menuTransition:true});pageHistory.commit(from,returning);resetPageScroll();if(view==='support')void loadSupport(state).then(()=>{if(sameWorkspace(state,token)&&state.view===view)updateSupportPage(app,state);}).catch(error=>{if(sameWorkspace(state,token))toast(error.message);});return true;
  }catch(error){toast(error.message);return false;}
 }
 function render(options){

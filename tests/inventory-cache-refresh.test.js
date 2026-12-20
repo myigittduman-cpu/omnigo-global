@@ -1,11 +1,66 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {api} from '../public/api.js';
-import {clearPageSnapshots,pageSnapshot,watchStockChanges} from '../public/workspace-page-cache.js';
+import {clearPageSnapshots,pageSnapshot,watchStockChanges,invalidateStockPages,createPageHistory,watchStockTable} from '../public/workspace-page-cache.js';
 import {createNavigationPrefetch,navigationRead,takeNavigationRead} from '../public/navigation-prefetch.js';
 
 const workspace=(role='admin')=>({user:{id:3,role},company:4,view:'overview',data:{workspaceAccess:{version:1}}});
 const save=()=>api('/inventory/product-stock?company=4','POST',{version:1},{confirmed:true});
+
+test('Workspace back remembers visited pages, filters and tabs but never crosses a store change',t=>{
+ setup(t);
+ const state=workspace(),history=createPageHistory(state),any=()=>true;
+ state.overviewSections={tab:'top',channel:'n11',company:4};
+ const move=(view,returning)=>{
+  const from=history.capture(17,20);
+  state.view=view;history.commit(from,returning);
+ };
+ move('fileCenter');
+ pageSnapshot(state,'fileCenter',['query','filter','page','data','fileCenterTab']).save({query:'test',page:2,data:['old'],fileCenterTab:'products'});
+ move('stockCards');move('stockCards');
+ const previous=history.previous(any);
+ assert.equal(previous.view,'fileCenter');
+ assert.deepEqual(previous.position,{query:'test',page:2,fileCenterTab:'products'});
+ assert.equal(history.previous(any),previous);
+ move('fileCenter',previous);
+ assert.equal(history.previous(any).overview.channel,'n11');
+ move('orders');move('stockCards');
+ assert.equal(history.previous(page=>page!=='orders').view,'fileCenter');
+ state.contextRevision=2;
+ assert.equal(history.previous(any),undefined);
+ move('inventory');state.company=9;
+ assert.equal(history.previous(any),undefined);
+});
+
+test('Remote stock checkpoints invalidate only this store, keep filters and force an in-flight read to retry',async t=>{
+ setup(t);
+ for(const view of ['inventory','fileCenter','stockCards','financeProfitability']){
+  const fields=['page','data','report','fileCenterTab'];
+  const state=workspace(),cache=pageSnapshot(state,view,fields),other=pageSnapshot({...state,company:2},view,fields);
+  const row={page:4,data:[{quantity:3}],report:{cost:45},fileCenterTab:'products'};
+  cache.save(row);other.save(row);
+  const read=cache.readCurrent(async first=>{if(first)invalidateStockPages(4);return first?3:2;},()=>true);
+  const fresh={},untouched={};cache.restore(fresh);other.restore(untouched);
+  assert.deepEqual(fresh,{page:4,fileCenterTab:'products'});
+  assert.deepEqual(untouched,row);
+  assert.equal(await read,2);
+ }
+});
+
+test('Protected edits defer refresh until safe, and removed tables unsubscribe',t=>{
+ setup(t);
+ t.mock.timers.enable({apis:['setTimeout']});
+ const prior=globalThis.window,observer=globalThis.MutationObserver;
+ globalThis.window=new EventTarget();
+ let removed,ready=false,reads=0;
+ globalThis.MutationObserver=class{constructor(fn){removed=fn;}observe(){}disconnect(){}};
+ t.after(()=>{globalThis.window=prior;globalThis.MutationObserver=observer;});
+ const root={isConnected:true,ownerDocument:{body:{}}};
+ watchStockTable(root,4,{pending:()=>true,ready:()=>ready,refresh:()=>{reads++;}});
+ invalidateStockPages(4);t.mock.timers.tick(90);assert.equal(reads,0);
+ ready=true;t.mock.timers.tick(500);assert.equal(reads,1);
+ invalidateStockPages(4);root.isConnected=false;removed();t.mock.timers.tick(500);assert.equal(reads,1);
+});
 function setup(t){
  clearPageSnapshots();
  t.after(()=>clearPageSnapshots());

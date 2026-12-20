@@ -35,7 +35,7 @@ final class InventoryListingPrefill
             ||$row['sku']!==$offer['sku']||strtotime($row['observed_at'])!==strtotime($offer['observedAt'])
             ||(int)$row['source_quantity']!==$offer['quantity']||($evidence['saleActive']??null)===0)
             throw new \DomainException('Kaynak ilan değişti. Listeyi yenileyip yeniden deneyin.');
-        self::verifyIdentity($card,$offer,$evidence);
+        $verifiedGtin=self::verifyIdentity($card,$offer,$evidence);
         $content=array_replace((array)($evidence['sourceContent']??[]),(array)($evidence['metadataContent']??[]));
         $title=self::text($evidence['metadataTitle']??$evidence['sourceTitle']??'',500);
         $attributes=self::attributes((array)($content['attributes']??[]));
@@ -49,24 +49,44 @@ final class InventoryListingPrefill
         $model=self::text($evidence['model']??'',180);
         if($model===($evidence['sourceCatalogId']??null))$model='';
         return ['source'=>$source,'target'=>$target,
+            ...($verifiedGtin!==null&&in_array($target,['pttavm','pazarama','trendyol','ciceksepeti'],true)?['verifiedGtin'=>$verifiedGtin]:[]),
+            ...(in_array($target,['trendyol','amazontr'],true)?['originHints'=>self::origins($evidence,$content)]:[]),
             'title'=>str_starts_with($title,'Stok kodu:')?'':$title,'description'=>self::text($content['description']??'',8000),
             'quantity'=>$offer['quantity'],'priceCents'=>$price,
             'brand'=>self::text(($evidence['brand']??'')?:($evidence['imageBrand']??''),180),'model'=>$model,
             'attributes'=>(object)$attributes,'images'=>array_slice(array_values($images),0,$limit),'vatRate'=>self::vatRate($attributes)];
     }
 
-    private static function verifyIdentity(array $card,array $offer,array $evidence):void
+    private static function verifyIdentity(array $card,array $offer,array $evidence):?string
     {
         $barcode=InventoryProductMatch::barcode(trim((string)$card['barcode']));
         $barcodes=[];
         foreach(['sourceBarcode','metadataBarcode','catalogBarcode','barcode','pttGtin','pttEan'] as $field){
             if(!is_scalar($evidence[$field]??null))continue;
-            $gtin=InventoryProductMatch::barcode(trim((string)$evidence[$field]));
-            if($gtin!=='')$barcodes[$gtin]=true;
+            $raw=trim((string)$evidence[$field]);
+            $gtin=InventoryProductMatch::barcode($raw);
+            if($gtin!=='')$barcodes[$gtin]??=$raw;
         }
         $sameSku=InventoryLiveSkuIdentity::normalize($card['sku'])===InventoryLiveSkuIdentity::normalize($offer['sku']);
         if(count($barcodes)>1||($barcode!==''&&$barcodes&&!isset($barcodes[$barcode]))||(!$sameSku&&!isset($barcodes[$barcode])))
             throw new \DomainException('Kaynak ilanın barkod ve stok kodu eşleşmesini kontrol edin.');
+        // Do not replace a card code or reuse a marketplace-specific seller identifier.
+        if(trim((string)$card['barcode'])!==''||!$sameSku||count($barcodes)!==1)return null;
+        return array_values($barcodes)[0];
+    }
+
+    // Only explicit origin fields on the verified offer qualify, never a dispatch country or brand.
+    private static function origins(array $evidence,array $content):array
+    {
+        $hints=[];
+        foreach ([$evidence,$content,(array)($content['attributes']??[])] as $group) {
+            foreach ($group as $key=>$value) {
+                if(!is_string($key)||!preg_match('/^(?:origin|countryOfOrigin|menşe(?:i)?(?: ülke(?:si)?(?: kodu)?)?|üretim ülkesi)$/iuD',trim($key)))continue;
+                $name=self::text($value,90);
+                if($name!=='')$hints[]=$name;
+            }
+        }
+        return array_values(array_unique($hints));
     }
 
     private static function text(mixed $value,int $limit):string

@@ -4,6 +4,62 @@ import {esc,icon} from './ui.js';
 import {bindN11ShippingRequirements,markRequiredLabel} from './listing-draft-details.js';
 import {cardAttribute} from './listing-card-defaults.js';
 import {acceptDialogFieldDefaults} from './dialog-drafts.js';
+import {bindListingOption,listingOptionField} from './direct-listing-publication.js';
+
+const brandProviders=new Set(['trendyol','pazarama','idefix']);
+const brandKey=name=>String(name??'').trim().normalize('NFC').replace(/\s+/g,' ').toLocaleLowerCase('tr-TR');
+
+export function exactMarketplaceBrand(result,name){
+ if(!brandKey(name)||!result?.complete||result.source!=='marketplace'||!Array.isArray(result.brands))return null;
+ const matches=result.brands.filter(row=>row?.id&&brandKey(row.name)===brandKey(name));
+ return matches.length===1?matches[0]:null;
+}
+
+function bindBrandSearch(form,{company,provider,item,signal,alive}){
+ const button=form.querySelector('[data-brand-dialog]');
+ if(!button)return;
+ const field=form.elements.namedItem('brandId'),details=form.closest('details');
+ const status=form.querySelector('[data-brand-match]');
+ const brand=String(item.brand??'').trim();
+ let edited=false,attempted=false;
+ const search=(query,requestSignal)=>api('/inventory/listing-brands?'+new URLSearchParams({company,provider,query}),'GET',undefined,{signal:requestSignal});
+ const show=message=>{status.textContent=message;status.hidden=!message;};
+ const set=(row,automatic=false)=>{
+  if(!alive()||signal?.aborted||field.matches(':disabled'))return;
+  field.value=String(row.id);
+  field.dispatchEvent(new Event('input',{bubbles:true}));
+  field.dispatchEvent(new Event('change',{bubbles:true}));
+  if(automatic)acceptDialogFieldDefaults(form,['brandId']);
+  show((automatic?'Pazaryerinden eşleşti · ':'Seçilen marka · ')+row.name);
+ };
+ field.addEventListener('input',()=>{edited=true;show('');},{signal});
+ bindListingCategoryDialog(button,{
+  name:details.querySelector('.product-channel-name').textContent,brand:true,remote:true,signal,
+  initial:brand||String(item.title??'').trim().match(/^[\p{L}][\p{L}\d.-]{1,40}(?=\s|$)/u)?.[0]||'',
+  async load(keyword,requestSignal){
+   const result=await search(keyword,requestSignal);
+   if(result.source==='unavailable')throw new Error('Marka listesi alınamadı. Yeniden deneyin veya satıcı panelindeki marka kodunu girin.');
+   return result.brands.map(row=>({id:row.id,label:(result.source==='catalog'?'Mağaza kataloğu › ':'')+row.name,name:row.name}));
+  },
+  select:row=>set(row)
+ });
+ async function match(){
+  if(!details.open||attempted||edited||field.value.trim()||field.matches(':disabled')||!brand)return;
+  if(item.brandConflict){show('Stok kartı ve kaynak ilanın markaları farklı. Marka ara ile seçin.');return;}
+  attempted=true;
+  try{
+   const result=await search(brand,signal);
+   if(!alive()||signal?.aborted||edited||field.value.trim())return;
+   const match=exactMarketplaceBrand(result,brand);
+   if(match)set(match,true);
+   else show('Markayı doğrulamak için Marka ara seçeneğini kullanın.');
+  }catch(error){
+   if(alive()&&!edited&&!signal?.aborted&&!field.value.trim())show('Otomatik eşleştirme yapılamadı. Marka ara ile yeniden deneyin.');
+  }
+ }
+ details.addEventListener('toggle',match,{signal});
+ void match();
+}
 
 export function categoryControls(provider,item,detailed=false,shortcut=null){
  if(!['pttavm','hepsiburada','n11','idefix','pazarama','koctas','trendyol'].includes(provider))return '';
@@ -12,7 +68,10 @@ export function categoryControls(provider,item,detailed=false,shortcut=null){
  const fields='<div class="manual-field-grid" data-category-fields></div>';
  const quick=shortcut?'<button type="button" class="btn secondary" data-category-shortcut="'+esc(shortcut[0])+'">'+esc(shortcut[1])+'</button>':'';
  return '<div class="product-field-wide listing-category-bar"><button type="button" class="btn" data-category-dialog>'+
-  icon('search')+' Kategori ara</button><button type="button" class="btn" data-category-rules aria-label="Kategori özelliklerini yeniden yükle">☰ Özellikleri yenile</button>'+
+  icon('search')+' Kategori ara</button>'+
+  (brandProviders.has(provider)?'<button type="button" class="btn" data-brand-dialog>'+icon('search')+' Marka ara</button>':'')+
+  '<button type="button" class="btn" data-category-rules aria-label="Kategori özelliklerini yeniden yükle">☰ Özellikleri yenile</button>'+
+  (brandProviders.has(provider)?'<span class="form-help" data-brand-match role="status" hidden></span>':'')+
   '<p data-path-display class="form-help" role="status"></p>'+quick+link+'</div>'+
   (detailed?'<details class="product-field-wide" data-listing-features open><summary>'+(provider==='koctas'?'Koçtaş katalog özellikleri':'Ürün özellikleri')+'</summary>'+fields+'</details>':
    '<div class="product-field-wide">'+fields+'</div>');
@@ -41,6 +100,7 @@ export function bindCategoryFields(form,{company,item,provider,alive,signal,deta
  if(provider==='n11')bindN11ShippingRequirements(form);
  const load=form.querySelector('[data-category-rules]');
  if(!load)return;
+ bindBrandSearch(form,{company,provider,item,signal,alive});
  const category=form.elements.namedItem('categoryId');
  const raw=form.elements.namedItem('attributes');
  const fields=form.querySelector('[data-category-fields]');
@@ -134,64 +194,24 @@ export function bindCategoryFields(form,{company,item,provider,alive,signal,deta
     else values.set(id,line.slice(colon+1).trim());
    }
    const controls=[];
+   const listeners=new AbortController();
+   const stop=()=>listeners.abort();
+   const current=()=>alive()&&request===revision&&!listeners.signal.aborted;
+   const once={once:true,signal:listeners.signal};
+   signal?.addEventListener('abort',stop,once);
+   category.addEventListener('input',stop,once);
+   load.addEventListener('click',stop,once);
    const fragment=document.createDocumentFragment();
    for(const field of [...result.fields].sort((a,b)=>Number(b.required)-Number(a.required))){
-    const label=document.createElement('label');
-    label.textContent=field.label+(field.codeOnly?' (pazaryeri değer kodu)':'');
-    const select=document.createElement('select');
-    select.multiple=Boolean(field.multiple&&!field.custom);
-    if(!select.multiple)select.add(new Option('Seçin',''));
-    for(const option of field.options)select.add(new Option(option.label,option.id));
     const saved=values.has(field.id)?values.get(field.id):editedCategories.has(code)||field.codeOnly?'':cardAttribute(field,item,code,Number(company)===1?provider:'');
-    if(field.remoteOptions&&saved){
-     const savedIds=select.multiple?saved.split(',').map(value=>value.trim()):[saved];
-     for(const id of savedIds)select.add(new Option(id,id,true,true));
-    }
-    const savedIds=select.multiple?saved.split(',').map(value=>value.trim()).filter(Boolean):[saved];
-    const known=field.remoteOptions||savedIds.every(id=>field.options.some(option=>option.id===id));
-    if(saved&&!known&&!field.custom)staleValues.set(field.id,saved);
-    const custom=document.createElement('input');
-    custom.maxLength=250;
-    custom.setAttribute('aria-label',field.label+' özel değer');
-    if(field.custom){
-     select.add(new Option('Özel değer gir','__custom'));
-     if(!known)custom.value=saved;
-    }
-    if(select.multiple){
-     for(const option of select.options)option.selected=known&&savedIds.includes(option.value);
-    }else select.value=field.custom&&(saved&&!known||!field.options.length)?'__custom':known?saved:'';
-    custom.hidden=select.value!=='__custom';
-    if(field.custom&&!field.options.length){select.hidden=true;}
-    label.append(select);
-    if(field.remoteOptions){
-     const more=document.createElement('button');
-     more.type='button';more.className='btn secondary';more.textContent='Seçenekleri yükle';
-     more.setAttribute('aria-label',field.label+' seçeneklerini yükle');
-     let page=0;
-     more.onclick=async()=>{
-      more.disabled=true;
-      error.textContent='';
-      try{
-       const query=new URLSearchParams({company,productKey:item.key,provider,category:code,attribute:field.id,page,action:'category-values'});
-       const {items,nextPage}=await api('/inventory/product-publication?'+query,'GET',undefined,{signal});
-       if(!alive()||request!==revision)return;
-       const options=new Map([...select.options].map(option=>[option.value,option]));
-       for(const item of items){
-        const option=options.get(item.id);
-        if(option)option.text=item.label;
-        else select.add(new Option(item.label,item.id));
-       }
-       more.hidden=nextPage===null;
-       if(nextPage!==null){page=nextPage;more.textContent='Daha fazla seçenek göster';}
-      }catch(failure){if(alive()&&request===revision)error.textContent=failure.message;}
-      finally{more.disabled=false;}
-     };
-     label.append(more);
-    }
-    if(field.custom)label.append(custom);
-    if(field.required)markRequiredLabel(label,true);
-    fragment.append(label);
-    controls.push({id:field.id,select,custom,required:field.required});
+    const readPage=page=>{
+     const query=new URLSearchParams({company,productKey:item.key,provider,category:code,attribute:field.id,page,action:'category-values'});
+     return api('/inventory/product-publication?'+query,'GET',undefined,{signal:listeners.signal});
+    };
+    const control=attributeControl(field,saved,{current,signal:listeners.signal,readPage});
+    if(control.stale)staleValues.set(field.id,saved);
+    fragment.append(control.group);
+    controls.push(control);
    }
    if(Number(company)===1&&provider==='n11'&&code==='1000208'){
     const help=document.createElement('p');
@@ -214,8 +234,9 @@ export function bindCategoryFields(form,{company,item,provider,alive,signal,deta
    };
    const updateValues=write=>{
     const lines=[];
-    for(const {id,select,custom,required} of controls){
+    for(const {id,select,custom,customLabel,required} of controls){
      custom.hidden=select.value!=='__custom';
+     if(customLabel)customLabel.hidden=custom.hidden;
      if(required){
       if(custom.hidden)custom.removeAttribute('aria-required');
       else custom.setAttribute('aria-required','true');
@@ -229,9 +250,11 @@ export function bindCategoryFields(form,{company,item,provider,alive,signal,deta
     if(write)raw.value=[...lines,...unknownLines].join('\n');
    };
    fields.oninput=event=>{
-    editedCategories.add(code);
+    if(!current())return;
     const edited=controls.find(({select,custom})=>event.target===select||event.target===custom);
-    if(edited)staleValues.delete(edited.id);
+    if(!edited)return;
+    editedCategories.add(code);
+    staleValues.delete(edited.id);
     updateValues(true);showValidation();
    };
    updateValues(!unknownLines.length&&!staleValues.size);showValidation();
@@ -264,4 +287,107 @@ export function bindCategoryFields(form,{company,item,provider,alive,signal,deta
    },
    select(row){paths.set(String(row.id),row.label??row.path);category.value=String(row.id);invalidate();void load.click();}
  });
+}
+
+export async function readAttributeOptions(readPage,current,progress){
+ const options=new Map();
+ let page=0;
+ while(current()){
+  const {items,nextPage}=await readPage(page);
+  if(!current())break;
+  for(const item of items)options.set(String(item.id),item);
+  if(nextPage==null)return [...options.values()];
+  if(!Number.isInteger(nextPage)||nextPage<=page||nextPage>1000)throw new Error('Özellik seçenekleri doğrulanamadı.');
+  progress([...options.values()]);
+  page=nextPage;
+ }
+ return [];
+}
+
+export function attributeSelection(field,saved){
+ const multiple=Boolean(field.multiple&&!field.custom);
+ const ids=multiple?Array.from(new Set(saved.split(',').map(id=>id.trim()).filter(Boolean))):[saved];
+ const known=field.remoteOptions||ids.every(id=>field.options.some(option=>String(option.id)===id));
+ const custom=field.custom&&(!field.options.length||saved&&!known);
+ return {multiple,ids:known?ids:[],value:custom?'__custom':known?saved:'',
+  customValue:custom?saved:'',stale:Boolean(saved&&!known&&!field.custom)};
+}
+
+function attributeControl(field,saved,{current,signal,readPage}){
+ const initial=attributeSelection(field,saved);
+ const caption=field.label+(field.codeOnly?' (pazaryeri değer kodu)':'');
+ const custom=document.createElement('input');
+ custom.maxLength=250;
+ custom.setAttribute('aria-label',field.label+' özel değer');
+ custom.value=initial.customValue;
+ let customLabel=null,group,select;
+ if(field.custom&&!field.options.length&&!field.remoteOptions){
+  group=document.createElement('label');
+  group.textContent=caption;
+  select=document.createElement('select');
+  select.hidden=true;
+  select.add(new Option('Özel değer gir','__custom',true,true));
+  group.append(custom,select);
+  if(field.required)markRequiredLabel(group,true);
+ }else{
+  const template=document.createElement('template');
+  template.innerHTML=listingOptionField({name:'',caption:esc(caption),value:initial.multiple?'':esc(initial.value)});
+  group=template.content.firstElementChild;
+  if(field.required)markRequiredLabel(group.querySelector('label'),true);
+  const choice=group.querySelector('select');
+  let options=field.options,picker;
+  if(field.custom){
+   options=[...options,{id:'__custom',label:'Özel değer gir'}];
+   customLabel=document.createElement('label');
+   customLabel.textContent=field.label+' özel değer';
+   customLabel.append(custom);
+   if(field.required)markRequiredLabel(customLabel,true);
+   group.append(customLabel);
+  }
+  let render=()=>{};
+  select=choice;
+  if(initial.multiple){
+   // The search selects one code at a time. Keep the full selection for validation and serialization.
+   select=document.createElement('select');
+   select.multiple=true;
+   select.hidden=true;
+   choice.before(select);
+   for(const id of initial.ids)select.add(new Option(id,id,true,true));
+   const selected=document.createElement('div');
+   group.append(selected);
+   const change=()=>{
+    render();
+    select.dispatchEvent(new Event('input',{bubbles:true}));
+   };
+   render=()=>{
+    const labels=new Map(options.map(row=>[String(row.id),row.label]));
+    selected.replaceChildren(...[...select.selectedOptions].map(option=>{
+     const button=document.createElement('button');
+     const name=labels.get(option.value)||option.value;
+     button.type='button';button.className='btn secondary';button.textContent=name+' ×';
+     button.setAttribute('aria-label',name+' seçimini kaldır');
+     button.onclick=()=>{if(current()){option.remove();change();}};
+     return button;
+    }));
+   };
+   choice.addEventListener('input',()=>{
+    const id=choice.value;
+    if(!id||!current())return;
+    if(![...select.options].some(option=>option.value===id))select.add(new Option(id,id,true,true));
+    choice.value='';
+    picker.refresh(options);
+    change();
+   },{signal});
+   render();
+  }
+  const read=async()=>{
+   options=await readAttributeOptions(readPage,current,rows=>{
+    options=rows;render();picker.refresh(rows);
+   });
+   if(current())render();
+   return options;
+  };
+  picker=bindListingOption(choice,{current,signal,...(field.remoteOptions?{read}:{items:options})});
+ }
+ return {id:field.id,group,select,custom,customLabel,required:field.required,stale:initial.stale};
 }

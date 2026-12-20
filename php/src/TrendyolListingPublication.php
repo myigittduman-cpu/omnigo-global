@@ -127,6 +127,12 @@ final class TrendyolListingPublication
         return $this->leafCategories($headers,$deadline);
     }
 
+    public function searchBrands(array $configuration,string $name,int $deadline):array
+    {
+        [, $headers]=self::connection($configuration);
+        return $this->http->request('GET',self::BASE.'product/brands/by-name?name='.rawurlencode($name),$headers,null,$deadline);
+    }
+
     public function categoryFields(array $configuration,string $code,int $deadline):array
     {
         if(!preg_match('/^[1-9][0-9]{0,9}$/D',$code))

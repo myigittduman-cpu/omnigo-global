@@ -111,6 +111,15 @@ final class PazaramaListingPublication
         return $rows;
     }
 
+    public function searchBrands(array $config,string $name,int $deadline):array
+    {
+        [, $headers]=$this->seller->connection($config,$deadline);
+        $url=self::BASE.'brand/getBrands?Page=1&Size=100&name='.rawurlencode($name);
+        $result=$this->http->request('GET',$url,$headers,null,$deadline);
+        if(($result['success']??null)!==true||!is_array($result['data']??null))throw new MarketplaceStockFailure();
+        return $result['data'];
+    }
+
     public function categoryFields(array $config,string $code,int $deadline):array
     {
         $category=self::uuid($code);

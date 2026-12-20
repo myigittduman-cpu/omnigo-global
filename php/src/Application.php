@@ -212,7 +212,9 @@ final class Application
         $company=$this->security->company($user,$_GET['company']??null);
         if ($path==='/api/workspace/revision' && $method==='GET') {
             $appearance=($_GET['appearance']??null)==='1'?['appearance'=>(new SharedWorkspacePreferences($this->db))->sharedAppearance($user)]:[];
-            Http::json(['revision'=>ShipmentRevision::read($this->db,$company),'company'=>CustomerBranding::read($this->db,$company,$user),'workspaceDesign'=>WorkspaceDesign::shared()->read(),...$appearance]);
+            Http::json(['revision'=>ShipmentRevision::read($this->db,$company),
+                'inventoryRevision'=>InventoryWorkspaceRevision::read($this->db,$company),
+                'company'=>CustomerBranding::read($this->db,$company,$user),'workspaceDesign'=>WorkspaceDesign::shared()->read(),...$appearance]);
         }
         if ($path==='/api/dashboard' && $method==='GET') Http::json($this->repository->dashboard($user,$company,Validation::month($_GET['month']??null),isset($_GET['from'],$_GET['to'])?['from'=>(string)$_GET['from'],'to'=>(string)$_GET['to']]:null,shopify:($_GET['scope']??'')==='shopify'));
         if ($path==='/api/sales/detail' && $method==='GET') {

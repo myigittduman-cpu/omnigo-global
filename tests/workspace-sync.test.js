@@ -1,6 +1,26 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {startWorkspaceSync} from '../public/workspace-sync.js';
+
+test('A sale checkpoint refreshes open stock dialogs without refreshing the whole workspace',async t=>{
+ const values={document:{hidden:false,querySelector:()=>({}),addEventListener(){}},window:new EventTarget(),navigator:{onLine:true}};
+ let tick,checkpoint=1,refreshes=0;
+ for(const [key,value] of Object.entries(values)){
+  const old=Object.getOwnPropertyDescriptor(globalThis,key);
+  Object.defineProperty(globalThis,key,{value,configurable:true});
+  t.after(()=>{if(old)Object.defineProperty(globalThis,key,old);else delete globalThis[key];});
+ }
+ t.mock.method(globalThis,'fetch',async()=>Response.json({revision:1,inventoryRevision:checkpoint}));
+ t.mock.method(globalThis,'setTimeout',fn=>{tick=fn;return 1;});
+ t.mock.method(globalThis,'clearTimeout',()=>{});
+ const events=[];
+ window.addEventListener('omnigo-inventory-changed',e=>events.push(e.detail.company));
+ const state={user:{id:10},company:2,view:'stockCards'};
+ const stop=startWorkspaceSync({state,isSignedIn:()=>true,refresh:async()=>{refreshes++;}});
+ await tick();checkpoint++;await tick();await tick();
+ state.company=3;await tick();checkpoint++;await tick();
+ stop();assert.deepEqual(events,[2,3]);assert.equal(refreshes,0);
+});
 test('İki panel: küçük sürüm sorgusu, değişiklikte yenileme, form koruması ve hata beklemesi',async()=>{
  const keys=['document','window','navigator','fetch','setTimeout','clearTimeout'];const saved=Object.fromEntries(keys.map(k=>[k,Object.getOwnPropertyDescriptor(globalThis,k)]));
  let tick,delay,revision='1',blocked=false,fail=false,refreshes=0,requests=0;

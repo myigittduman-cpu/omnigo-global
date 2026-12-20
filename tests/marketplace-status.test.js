@@ -17,8 +17,8 @@ function sample(){
 }
 
 test('the stock card comparison respects the current permission and never grants editing',()=>{
- const model={admin:true,section:'categories',categoryOptions:[],managedCategories:[]};
- assert.match(stockCardsView(model),/data-marketplace-status[^>]*>Pazaryeri Durumları/);
+ const model={admin:true,section:'menu',categoryOptions:[],managedCategories:[]};
+ assert.match(stockCardsView(model),/data-marketplace-status[^>]*>.*?Pazaryeri Durumları/);
  assert.doesNotMatch(stockCardsView({...model,admin:false}),/data-marketplace-status/);
  assert.doesNotMatch(stockCardsView({...model,capabilities:{viewMarketplaceStocks:false}}),/data-marketplace-status/);
  const data=sample();

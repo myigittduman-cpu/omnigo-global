@@ -17,6 +17,7 @@ final class TrendyolCatalogPage
         foreach($rows as $content){
             if(!is_array($content))throw new SyncFailure(422);
             $title=self::text($content['title']??null,500);$brand=is_array($content['brand']??null)?self::text($content['brand']['name']??'',180,false):'';
+            $pair=ListingBrandDirectory::pair('trendyol',$content['brand']['id']??null,$content['brand']['name']??null);
             $variants=$partition===0?($content['variants']??null):[$content];
             if(!is_array($variants)||!array_is_list($variants)||!$variants)throw new SyncFailure(422);
             foreach($variants as $variant){
@@ -34,6 +35,7 @@ final class TrendyolCatalogPage
                         ?['displayIdentifiers'=>['sku'=>$variant['stockCode'],'barcode'=>$variant['barcode']]]:[]),
                     'offerPriceCents'=>$partition===0?MarketplacePrice::cents($variant['price']['salePrice']??null):null,
                     'brand'=>$brand,'model'=>'','modelVerified'=>false,'imageCandidates'=>$images,'imageBrand'=>$brand,
+                    ...($pair?['marketplaceBrand'=>$pair]:[]),
                     'sourceContent'=>array_replace(InventoryListingContent::fromSource($imageRow),InventoryListingContent::fromSource($variant)),
                     'invoiceModel'=>ShipmentSourceProduct::model($variant)?:ShipmentSourceProduct::model($content),
                     'aliases'=>[$sku,$barcode]];

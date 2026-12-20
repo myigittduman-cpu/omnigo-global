@@ -300,26 +300,39 @@ export function mountListingEditor(target,item,{current,company,settings,capabil
   else if(!snapshot.some(canEditListing))setStatus('Güncellemeye uygun aktif ilan bulunamadı.');
   else setStatus(broadcast?'Toplu gönderimden önce kanal ve değerleri kontrol edebilirsiniz.':'Yalnız değiştirdiğiniz stok ve satış fiyatı gönderilir.');
  }
+ const editing=()=>sending||Boolean(ambiguous)||priceFields.some(field=>field.busy()||field.dirty())
+  ||fields().some(input=>input.value!==input.defaultValue)
+  ||Boolean(sharedPrice&&sharedPrice.value!==sharedPrice.defaultValue);
+ let reading=false,refreshAgain=false;
+ async function refresh(){
+  if(!alive()||document.hidden||target.hidden||editing())return;
+  if(!product||reading){refreshAgain=true;return;}
+  reading=true;refreshAgain=false;
+  const before=revision;
+  try{
+   const data=await api(editorPath,'GET',undefined,{signal});
+   if(!alive()||editing()||before!==revision||refreshAgain)return;
+   sync(data);
+   const watched=progress.requestId;
+   if(watched&&!progress.done&&!queue.some(job=>job.requestId===watched)){
+    const query=new URLSearchParams({transfer:card,requestId:watched});
+    const final=await api(path+'&'+query,'GET',undefined,{signal});
+    if(alive()&&before===revision&&!refreshAgain&&progress.requestId===watched&&final.requestId===watched)
+     progress.update(final,snapshot);
+   }
+  }catch(failure){
+   if(!alive()||before!==revision)return;
+   if([401,403,404].includes(failure.status)){setError(failure.message);return false;}
+   setStatus('Güncel sonuç okunamadı. Yeniden denenecek.');
+  }finally{
+   reading=false;
+   if(refreshAgain&&alive())void refresh();
+  }
+ }
  async function watch(){
   while(alive()){
    await pause(queue.some(job=>!job.done)?3000:9000,signal);
-   if(!alive()||document.hidden||target.hidden||sending||ambiguous)continue;
-   const before=revision;
-   try{
-    const data=await api(editorPath,'GET',undefined,{signal});
-    if(!alive()||sending||ambiguous||before!==revision)continue;
-    sync(data);
-    const watched=progress.requestId;
-    if(watched&&!progress.done&&!queue.some(job=>job.requestId===watched)){
-     const query=new URLSearchParams({transfer:card,requestId:watched});
-     const final=await api(path+'&'+query,'GET',undefined,{signal});
-     if(alive()&&before===revision&&progress.requestId===watched&&final.requestId===watched)
-      progress.update(final,snapshot);
-    }
-   }catch(failure){
-    if([401,403,404].includes(failure.status)){setError(failure.message);return;}
-    setStatus('Güncel sonuç okunamadı. Yeniden denenecek.');
-   }
+   if(await refresh()===false)return;
   }
  }
  form.addEventListener('input',enableSubmit);
@@ -429,10 +442,10 @@ export function mountListingEditor(target,item,{current,company,settings,capabil
    }});
    if(purchaseField)priceFields.push(purchaseField);
    snapshot=data.lines;
-   sync(data);void watch();
+   sync(data);if(refreshAgain)void refresh();void watch();
   }catch(failure){setError(failure.message);setStatus('');}
  })();
- return {busy:()=>sending,submitting:()=>sending||priceFields.some(field=>field.busy()),hasChanges:()=>refreshNeeded,dispose:()=>{
+ return {refresh,editing,busy:()=>sending,submitting:()=>sending||priceFields.some(field=>field.busy()),hasChanges:()=>refreshNeeded,dispose:()=>{
   controller.abort();channelWindow.close();progress.close();priceFields.forEach(field=>field.dispose?.());
  }};
 }

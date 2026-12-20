@@ -132,9 +132,9 @@ export function mountMarketplacePublication(details,{company,item,channel,curren
    if(data.job){show(data.job,data.connected);return;}
    matchButton.hidden=true;
    button.disabled=!data.ready||!data.connected;
-   const localApproval=channel.id==='koctas'&&!data.connected&&data.connectionMessage?.startsWith('Bu mağazada omnigo_dev için ');
-   button.title=localApproval?'Bu mağazada Koçtaş ilan gönderimi henüz etkinleştirilmedi.':'';
-   status.textContent=!data.ready?'İlan kuyruğu hazır değil.':localApproval?'':data.connectionMessage||'';
+   const approvalPending=!data.connected&&data.connectionMessage?.endsWith('ilan gönderim yetkisi henüz doğrulanmadı.');
+   button.title=approvalPending?'Bu mağazada ilan gönderimi henüz etkinleştirilmedi.':'';
+   status.textContent=!data.ready?'İlan kuyruğu hazır değil.':approvalPending?'':data.connectionMessage||'';
   }catch(error){if(current())status.textContent=error.message;}
  }
  matchButton.onclick=async()=>{

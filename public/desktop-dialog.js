@@ -38,7 +38,10 @@ export function showWorkspacePage(dialog){
  mounted?.cleanup();
  const doc=dialog.ownerDocument,win=doc.defaultView,app=doc.getElementById('app');
  const workspace=app?.querySelector('.workspace');
- if(!workspace?.querySelector('.workspace-navigation-header')||dialog.open||!dialog.matches(widePageSelector))return false;
+ if(!workspace||dialog.open||!dialog.matches(widePageSelector))return false;
+ // The stock menu can render before the navigation header is mounted or without it.
+ const fullscreen=()=>dialog.matches(fullPageSelector)||Boolean(workspace.querySelector('[data-full-page-back],[data-stock-cards-workspace]'));
+ if(!fullscreen()&&!workspace.querySelector('.workspace-navigation-header'))return false;
 
  const previous=activeDesktopDialog();
  const active=doc.activeElement;
@@ -58,7 +61,7 @@ export function showWorkspacePage(dialog){
   }
  };
  const bounds=()=>{
-  const full=dialog.matches(fullPageSelector)||Boolean(app.querySelector('[data-full-page-back]'));
+  const full=fullscreen();
   dialog.toggleAttribute('data-workspace-fullscreen',full);
   if(full){
    // Keep the native window controls, without reserving space for portal navigation.

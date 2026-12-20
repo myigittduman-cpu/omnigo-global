@@ -2,6 +2,55 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {productInformation,productReadOnlyPrices,productWorkspaceShell,productPriceSummary} from '../public/product-workspace-view.js';
 import {transferState,transferTable} from '../public/transfer-status.js';
+import {productTrail} from '../public/product-workspace.js';
+import {watchProductReads} from '../public/product-identifiers.js';
+
+test('Geri düğmesi yalnız ziyaret edilen yetkili ürün ekranlarına döner',()=>{
+ const allowed=()=>true;
+ for(const first of ['prices','listings','configuration']){
+  const trail=productTrail();
+  trail.enter(first);trail.enter(first);
+  assert.equal(trail.back(allowed),null);
+ }
+ const trail=productTrail();
+ trail.enter('menu');trail.enter('transfers');trail.enter('prices');
+ assert.equal(trail.back(allowed),'transfers');
+ assert.equal(trail.back(allowed),'menu');
+ trail.enter('configuration');trail.enter('media');
+ assert.equal(trail.back(allowed),'configuration');
+ trail.enter('history');trail.enter('prices');
+ assert.equal(trail.back(key=>key!=='history'),'configuration');
+ assert.equal(trail.back(allowed),'menu');
+ assert.equal(trail.back(allowed),null);
+});
+
+test('Ürün kartı yalnız kendi mağazasını yeniler, düzenleme bitmeden veya eski istekle içerik değiştirmez',async t=>{
+ const globals={window:globalThis.window,document:globalThis.document};
+ Object.assign(globalThis,{window:new EventTarget(),document:new EventTarget()});
+ t.mock.timers.enable({apis:['setTimeout']});
+ const reads=[],painted=[];
+ let editing=false,current=true;
+ const watcher=watchProductReads({company:4,current:()=>current,ready:()=>!editing,
+  read:signal=>{const task=Promise.withResolvers();reads.push({...task,signal});return task.promise;},
+  apply:result=>painted.push(result),fail:assert.fail});
+ t.after(()=>{watcher.dispose();Object.assign(globalThis,globals);});
+ const change=company=>{
+  window.dispatchEvent(new CustomEvent('omnigo-inventory-changed',{detail:{company}}));
+  t.mock.timers.tick(100);
+ };
+ const finish=async index=>{reads[index].resolve(index);await Promise.resolve();};
+ change(3);assert.equal(reads.length,0);
+ change(4);change(4);
+ assert.equal(reads[0].signal.aborted,true);
+ await finish(0);editing=true;await finish(1);
+ t.mock.timers.tick(800);assert.equal(reads.length,2);
+ editing=false;t.mock.timers.tick(800);await finish(2);
+ assert.deepEqual(painted,[2]);
+ change(4);current=false;await finish(3);
+ current=true;change(4);watcher.dispose();await finish(4);
+ change(4);assert.equal(reads.length,5);
+ assert.deepEqual(painted,[2]);
+});
 
 const item={key:'a'.repeat(64),title:'Tam <ürün> adı',sku:'SKU&1',barcode:'123',quantity:7,totalQuantity:7,updated:'2026-11-29T00:00:00Z',marketplaceStocks:[{provider:'n11',sku:'SKU&1',quantity:0,offerPriceCents:123456,health:'current',saleActive:false}]};
 const base={item,settings:{mode:'horoz'},capabilities:{view:true}};

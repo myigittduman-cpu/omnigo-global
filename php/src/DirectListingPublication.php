@@ -133,17 +133,11 @@ final class DirectListingPublication
             foreach($schema['properties'] as $id=>$entry){
                 $item=$entry['items']['properties']??[];
                 $value=$item['value']??[];
-                $type=$value['type']??'json';
-                $simple=$item&&!array_diff(array_keys($item),['marketplace_id','language_tag','value'])&&
-                    in_array($type,['string','integer','number','boolean'],true);
-                $choices=$value['enum']??[];
-                $labels=$value['enumNames']??$choices;
-                if($type==='boolean'){$choices=[0,1];$labels=['Hayır','Evet'];}
-                $options=[];
-                if($simple)foreach($choices as $index=>$choice)$options[]=['id'=>(string)$choice,'label'=>(string)($labels[$index]??$choice)];
+                $simple=is_array($value)&&is_array($item)&&!array_diff(array_keys($item),['marketplace_id','language_tag','value']);
+                [$type,$options,$custom]=$simple?self::amazonValueOptions($value):['json',[],false];
                 $fields[]=['id'=>$id,'label'=>$entry['title']??$id,'required'=>in_array($id,$schema['required'],true),
-                    'type'=>$simple?$type:'json','local'=>isset($item['language_tag']),'market'=>isset($item['marketplace_id']),
-                    'options'=>$options,'description'=>$entry['description']??''];
+                    'type'=>$type,'local'=>isset($item['language_tag']),'market'=>isset($item['marketplace_id']),
+                    'options'=>$options,...($custom?['custom'=>true]:[]),'description'=>$entry['description']??''];
             }
             return $fields;
         }
@@ -319,6 +313,39 @@ final class DirectListingPublication
         return $prepared;
     }
 
+    /** Amazon groups suggested codes and their display paths in the same anyOf branch. */
+    private static function amazonValueOptions(array $value):array
+    {
+        $type=$value['type']??null;
+        $branches=isset($value['enum'])?[$value]:($value['anyOf']??$value['oneOf']??[]);
+        if(!is_array($branches)||!array_is_list($branches))throw new MarketplaceStockFailure();
+        $options=[];$open=false;
+        foreach($branches as $branch){
+            if(!is_array($branch))continue;
+            $type??=$branch['type']??null;
+            if(isset($branch['type'])&&$branch['type']!==$type)return ['json',[],false];
+            if(!isset($branch['enum'])){
+                if(isset($value['anyOf'])&&$branch===['type'=>'string'])$open=true;
+                continue;
+            }
+            $choices=$branch['enum'];
+            if(!is_array($choices)||!array_is_list($choices))throw new MarketplaceStockFailure();
+            $labels=$branch['enumNames']??[];
+            // Mismatched indexes cannot safely identify which code a label describes.
+            if(!is_array($labels)||!array_is_list($labels)||count($labels)!==count($choices))$labels=[];
+            foreach($choices as $index=>$choice){
+                if(!is_string($choice)&&!is_int($choice)&&!is_float($choice))continue;
+                $id=(string)$choice;
+                if(trim($id)==='')continue;
+                $label=$labels[$index]??null;
+                $options[$id]??=['id'=>$id,'label'=>is_string($label)&&trim($label)!==''?$label:$id];
+            }
+        }
+        if($type==='boolean')return ['boolean',[['id'=>'0','label'=>'Hayır'],['id'=>'1','label'=>'Evet']],false];
+        if(!in_array($type,['string','integer','number'],true))return ['json',[],false];
+        return [$type,array_values($options),$open&&$options];
+    }
+
     private static function amazonAttribute(array $field,string $raw):array
     {
         if($field['type']==='json'){
@@ -328,8 +355,15 @@ final class DirectListingPublication
                 throw new \DomainException($field['label'].' alanında boş olmayan bir JSON dizisi girin.');
             return $value;
         }
-        if($field['options']&&!in_array($raw,array_column($field['options'],'id'),true))
-            throw new \DomainException($field['label'].' için listedeki değerlerden birini seçin.');
+        if($field['options']&&!in_array($raw,array_column($field['options'],'id'),true)){
+            // Keep saved codes allowed by an open schema, but never submit a display path as a code.
+            $custom=!empty($field['custom'])&&!in_array($raw,array_column($field['options'],'label'),true)&&match($field['id']){
+                'recommended_browse_nodes'=>ctype_digit($raw),
+                'country_of_origin'=>preg_match('/^[A-Z]{2}$/D',$raw)===1,
+                default=>true,
+            };
+            if(!$custom)throw new \DomainException($field['label'].' için listedeki değerlerden birini seçin.');
+        }
         $value=match($field['type']){
             'integer'=>filter_var($raw,FILTER_VALIDATE_INT,FILTER_NULL_ON_FAILURE),
             'number'=>filter_var(str_replace(',','.',$raw),FILTER_VALIDATE_FLOAT,FILTER_NULL_ON_FAILURE),

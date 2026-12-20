@@ -30,6 +30,18 @@ test('Asenkron şifre önerisi diğer kullanıcı değişikliklerini kaydedilmi�
  assert.equal(await f.canLeaveDialogDrafts(),false);assert.equal(f.prompts.length,1);
  f.field.value='İlk değer';assert.equal(await f.canLeaveDialogDrafts(),true);
 });
+test('Yeni ilan kanallarının yüklenmesi kendiliğinden taslak oluşturmaz ve önceki girdiyi korur',async()=>{
+ const f=fixture();
+ f.field.value='Daha önce yazılan ürün adı';
+ f.form.elements.unshift({name:'price-n11',type:'text',value:'',labels:[]},
+  {name:'listingProvider',type:'checkbox',checked:false,labels:[]});
+ f.acceptDialogFieldDefaults(f.form,['categoryId'],{reorder:true});
+ assert.equal(await f.canLeaveDialogDrafts(),false);
+ f.field.value='İlk değer';
+ assert.equal(await f.canLeaveDialogDrafts(),true);
+ f.form.elements[1].checked=true;
+ assert.equal(await f.canLeaveDialogDrafts(),false);
+});
 test('Sekmeden önce Kaydet ve devam başarılı değeri korur, hata çıkışı durdurur',async()=>{
  const f=fixture();f.field.value='Kaydedilecek';let writes=0;
  f.form.onsubmit=async()=>{writes++;return false;};f.decide(options=>options.save());

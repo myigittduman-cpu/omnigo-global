@@ -154,8 +154,7 @@ export function mountTransferStatus(button,{company,card,current,visible,content
    if(onReview){onReview();return;}
    if(!item.productKey)return;
    const {openProductWorkspace}=await import('./product-workspace.js');
-   if(!current()||disposed)return;
-   content.closest('.transfer-status-dialog')?.close();
+   if(!current()||disposed||!visible())return;
    openProductWorkspace({key:item.productKey,sku:item.sku,title:item.title},{company,current,initialTab:'prices',stockCard:true,provider:line.provider});
   }catch(error){if(current()&&!disposed)note.textContent=error.message;}
  }
@@ -305,7 +304,7 @@ export function mountFileCenterTransfer(button,{company,current}){
  button.closest('[data-file-center]').append(dialog);
  const content=dialog.querySelector('.transfer-dialog-body');
  const close=dialog.querySelector('[data-transfer-close]');
- const report=mountTransferStatus(button,{company,current,visible:()=>dialog.open,content});
+ const report=mountTransferStatus(button,{company,current,visible:()=>dialog.open&&!dialog.inert,content});
  button.onclick=()=>{if(!current()||dialog.open)return;showDesktopDialog(dialog);close.focus({preventScroll:true});report.open();};
  close.onclick=()=>dialog.close();
  dialog.addEventListener('close',()=>{report.close();if(current())button.focus({preventScroll:true});});

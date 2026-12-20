@@ -9,11 +9,17 @@ export async function closeDialogThen(dialog,next){
  await next?.();return true;
 }
 export function bindManagementBack(dialog,onBack){
- const header=dialog.querySelector('.management-screen-back');
+ const management=dialog.querySelector('.management-screen-back');
+ const header=management||dialog.querySelector(':scope > .dialog-head > [data-workspace-page-back]');
  if(!header)return ()=>{};
  const previous=header.onclick;
- header.onclick=onBack;
- return ()=>{if(header.onclick===onBack)header.onclick=previous;};
+ // Give an inline detail or wizard step first refusal before leaving the workspace page.
+ const route=management?onBack:async()=>{
+  if(!dialog.open||!await canLeaveDialogDrafts()||!dialog.open||!dialog.contains(header))return;
+  if(dialog.dispatchEvent(new Event('omnigo-dialog-dismiss',{cancelable:true})))return onBack();
+ };
+ header.onclick=route;
+ return ()=>{if(header.onclick===route)header.onclick=previous;};
 }
 export function addDialogBack(dialog,next,label='Geri'){
  const button=document.createElement('button');button.type='button';button.className='btn dialog-back';button.textContent='← '+t(label);
