@@ -136,6 +136,32 @@ $db->run("UPDATE records SET version=3 WHERE company_id=7 AND kind='integration_
 
 $grant=['approved'=>true,'connectionVersion'=>3,'integrator'=>'example_dev','stageVerified'=>true];
 $preference=MarketplacePublicationAccess::preferenceKey(7,'hepsiburada');
+$legacyConfig=[...$config,'userAgent'=>'vizyona_dev'];
+$currentConfig=[...$config,'userAgent'=>'omnigo_dev'];
+$legacyQueue=new MarketplacePublicationQueue($db,static fn():array=>$legacyConfig);
+$currentQueue=new MarketplacePublicationQueue($db,static fn():array=>$currentConfig);
+verifyHbCheck(Check::integratorName($db,7,3,$legacyConfig,'vizyona_dev')==='omnigo_dev'&&
+    Check::integratorName($db,7,3,[...$legacyConfig,'environment'=>'sandbox'],'vizyona_dev')==='vizyona_dev',
+    'Takma ad yalnızca canlı Fiesta bağlantısında kullanılmalı.');
+verifyHbCheck(Check::identity($db,7,3,$legacyConfig)!==Check::identity($db,7,3,$currentConfig)&&
+    $legacyQueue->hepsiburadaVerification(7)===[...$initial,'integrator'=>'omnigo_dev']&&
+    $legacyQueue->hepsiburadaVerification(7)===$currentQueue->hepsiburadaVerification(7),'Takma ad bağlantı kanıtı oluşturmamalı.');
+foreach(['omnigo_dev','vizyona_dev'] as $label){
+    foreach([[],['approved'=>false],['connectionVersion'=>2],['stageVerified'=>false],['integrator'=>'unrelated_dev']] as $change){
+        $decision=array_replace($grant,['integrator'=>$label],$change);
+        foreach([7,8,9] as $store){
+            $pref=MarketplacePublicationAccess::preferenceKey($store,'hepsiburada');
+            $db->run('INSERT OR REPLACE INTO application_preferences(preference_key,preference_value,version,updated) VALUES(?,?,1,0)',
+                [$pref,json_encode($decision,JSON_THROW_ON_ERROR)]);
+            foreach(['vizyona_dev'=>$legacyQueue,'omnigo_dev'=>$currentQueue] as $agent=>$testQueue){
+                $valid=$change===[]&&($store===7||$label===$agent);
+                verifyHbCheck(($testQueue->connectionStatus($store,'hepsiburada')===null)===$valid,
+                    'Ad eşlemesi mağaza, sürüm veya yetki sınırını değiştirdi.');
+            }
+            $db->run('DELETE FROM application_preferences WHERE preference_key=?',[$pref]);
+        }
+    }
+}
 foreach([['approved'=>false],['connectionVersion'=>2],['integrator'=>'other_dev'],['stageVerified'=>false]] as $change){
     $db->run('INSERT OR REPLACE INTO application_preferences(preference_key,preference_value,version,updated) VALUES(?,?,1,0)',
         [$preference,json_encode(array_replace($grant,$change),JSON_THROW_ON_ERROR)]);

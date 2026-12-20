@@ -97,7 +97,10 @@ final class MarketplacePublicationQueue
         $config=$version?$this->configuration($company,'hepsiburada'):[];
         $identity=HepsiburadaPublicationCheck::automatic($this->db,$company,$version??0,$config);
         if($identity===null||!$this->ready())return [];
-        return HepsiburadaPublicationCheck::evidence($this->db,$company,$version,$identity);
+        $evidence=HepsiburadaPublicationCheck::evidence($this->db,$company,$version,$identity);
+        $agent=HepsiburadaPublicationCheck::integratorName($this->db,$company,$version,$config,trim($config['userAgent']));
+        if($agent==='omnigo_dev')$evidence['integrator']=$agent;
+        return $evidence;
     }
 
     /** Operator-confirmed catalog offer. Do not accept client-supplied gallery, seller or transport fields. */
@@ -164,13 +167,20 @@ final class MarketplacePublicationQueue
             if($provider==='hepsiburada'&&$approval===[]&&
                 HepsiburadaPublicationCheck::automatic($this->db,$company,(int)$connection['version'],$configuration)!==null)
                 return null; // Eligible for a confirmed first submission, not yet verified.
+            $approvedIntegrator=$approval['integrator']??null;
+            if($provider==='hepsiburada'){
+                $version=(int)$connection['version'];
+                $integrator=HepsiburadaPublicationCheck::integratorName($this->db,$company,$version,$configuration,$integrator);
+                if(is_string($approvedIntegrator))
+                    $approvedIntegrator=HepsiburadaPublicationCheck::integratorName($this->db,$company,$version,$configuration,$approvedIntegrator);
+            }
             $pttMerchant=$provider==='pttavm'&&MarketplacePublicationAccess::pttMerchantApproval(
                 $approval,$company,empty($configuration['sellerId'])?null:(string)$configuration['sellerId']);
             $verified=$provider==='pazarama'&&PazaramaPublicationGrant::isMerchantGrant($approval)
                 ?PazaramaPublicationGrant::matches($this->db,$company,(int)$connection['version'],$configuration,$approval)
                 :($approval['stageVerified']??null)===true;
             if(($approval['approved']??null)!==true||($approval['connectionVersion']??null)!==(int)$connection['version']||
-                $integrator===''||($approval['integrator']??null)!==$integrator||
+                $integrator===''||$approvedIntegrator!==$integrator||
                 ($provider!=='n11'&&!$pttMerchant&&!$verified)){
                 $label=CustomerMarketplaces::PROVIDERS[$provider];
                 if($provider!=='hepsiburada')return 'Bu mağazada omnigo_dev için '.$label.' ilan gönderim yetkisi henüz doğrulanmadı.';

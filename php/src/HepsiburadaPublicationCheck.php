@@ -8,6 +8,14 @@ final class HepsiburadaPublicationCheck
     public const OFFER='fastlisting';
     public const IMPORT='import';
 
+    /** Normalize only Fiesta's production approval labels. The API headers and receipt identity stay unchanged. */
+    public static function integratorName(Database $db,int $company,int $version,array $config,string $name):string
+    {
+        if($name==='vizyona_dev'&&in_array(trim((string)($config['userAgent']??'')),['vizyona_dev','omnigo_dev'],true)
+            &&self::identity($db,$company,$version,$config)!==null)return 'omnigo_dev';
+        return $name;
+    }
+
     public static function identity(Database $db,int $company,int $version,array $config):?string
     {
         if($version<1||($config['enabled']??null)!==true||($config['environment']??'production')!=='production'||
