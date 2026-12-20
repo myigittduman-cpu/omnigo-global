@@ -169,20 +169,20 @@ body .workspace.workspace-headers-polished .main > .workspace-content-actions > 
 @media print{.workspace .workspace-page-title::after{display:none}}
 
 
-/* The stock page owns the viewport, including its customer-facing inventory view. */
-html body #app:has([data-stock-page-back]) :is(.workspace-navigation-header,.mobile-nav){display:none!important}
-html body #app .workspace.workspace-headers-polished > .main:has([data-stock-page-back]){
+/* Stock Cards and File Center share the viewport and the same back control. */
+html body #app:has([data-full-page-back]) :is(.workspace-navigation-header,.mobile-nav){display:none!important}
+html body #app .workspace.workspace-headers-polished > .main:has([data-full-page-back]){
  padding-block-start:env(safe-area-inset-top,0px);padding-inline:clamp(12px,2.1vw,40px);
 }
-html body #app .workspace.workspace-headers-polished > .main > .workspace-content-actions:has([data-stock-page-back]) > .workspace-page-title{
- box-sizing:border-box;min-block-size:60px;display:grid;place-items:center;padding:4px 80px;
+html body #app .workspace.workspace-headers-polished > .main > .workspace-content-actions:has([data-full-page-back]) > .workspace-page-title{
+ box-sizing:border-box;min-block-size:60px;display:grid;place-items:center;padding:3px 80px;
 }
-#app [data-stock-page-back]{
+#app [data-full-page-back]{
  grid-row:1;grid-column:1/-1;align-self:center;justify-self:end;position:relative;z-index:1;
  display:inline-flex;align-items:center;justify-content:center;gap:8px;
  min-width:72px;min-height:40px;height:40px;margin:0;padding:0 12px;font-size:13px;
 }
-#app [data-stock-page-back]::before{content:"";width:6px;height:6px;border:solid currentColor;border-width:0 0 1.5px 1.5px;rotate:45deg}
+#app [data-full-page-back]::before{content:"";width:6px;height:6px;border:solid currentColor;border-width:0 0 1.5px 1.5px;rotate:45deg}
 /* Keep the original navigation geometry for a shift-free return to the parent page. */
 html:has(dialog[data-workspace-fullscreen][open]) #app :is(.workspace-navigation-header,.mobile-nav){
  visibility:hidden;pointer-events:none;
@@ -233,10 +233,25 @@ html:root body dialog:is(#dialog,[data-workspace-page])[data-workspace-fullscree
  grid-template-columns:minmax(72px,1fr) minmax(0,5fr) minmax(72px,1fr)!important;
 }
 html:root body dialog#dialog[data-workspace-page][data-workspace-fullscreen][open]{
- inline-size:100%!important;max-inline-size:none!important;max-block-size:none!important;
+ /* Override both dimensions of fixed-size detail dialogs, including stock history. */
+ inline-size:100%!important;block-size:var(--workspace-page-height)!important;
+ max-inline-size:none!important;max-block-size:none!important;
 }
 html:root body dialog[data-workspace-page][data-workspace-fullscreen][open]{
  padding-block:env(safe-area-inset-top,0px) env(safe-area-inset-bottom,0px)!important;
+}
+/* Let the results take the remaining space after the filters and pager wrap. */
+#dialog.inventory-history-dialog[data-workspace-fullscreen] > .dialog-body{
+ display:flex;flex-direction:column;flex:1 0 auto;min-block-size:min-content;
+}
+#dialog.inventory-history-dialog[data-workspace-fullscreen] [data-inventory-history]{
+ display:flex;flex-direction:column;flex:1 0 auto;min-inline-size:0;
+}
+#dialog.inventory-history-dialog[data-workspace-fullscreen] .inventory-history-table-wrap{
+ flex:1 0 150px;min-block-size:0;max-block-size:none;
+}
+#dialog.inventory-history-dialog[data-workspace-fullscreen] .inventory-history-pages{
+ flex-wrap:wrap;gap:8px;
 }
 /* Listing pickers reserve the search and paging rows. Only the results scroll. */
 html:root body #dialog[data-workspace-fullscreen][open]:is(.listing-sale-dialog,.stock-listing-picker-dialog) {

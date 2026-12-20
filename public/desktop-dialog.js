@@ -58,7 +58,7 @@ export function showWorkspacePage(dialog){
   }
  };
  const bounds=()=>{
-  const full=dialog.matches(fullPageSelector)||Boolean(app.querySelector('[data-stock-page-back]'));
+  const full=dialog.matches(fullPageSelector)||Boolean(app.querySelector('[data-full-page-back]'));
   dialog.toggleAttribute('data-workspace-fullscreen',full);
   if(full){
    // Keep the native window controls, without reserving space for portal navigation.
