@@ -151,6 +151,8 @@ final class PazaramaListingPublication
     private function connection(array $configuration,int $deadline):array
     {
         if(($configuration['_publicationApproved']??false)!==true)throw new \DomainException('Pazarama ilan yetkisi doğrulanmadı.');
+        if(($configuration['_requireProductGrant']??false)===true)
+            return PazaramaPublicationGrant::connection($this->seller,$configuration,$deadline);
         return $this->seller->connection($configuration,$deadline);
     }
 

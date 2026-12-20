@@ -94,8 +94,12 @@ final class MarketplacePublicationQueue
             $approval=MarketplacePublicationAccess::read($this->db,$company,$provider);
             $pttMerchant=$provider==='pttavm'&&MarketplacePublicationAccess::pttMerchantApproval(
                 $approval,$company,empty($configuration['sellerId'])?null:(string)$configuration['sellerId']);
+            $verified=$provider==='pazarama'&&PazaramaPublicationGrant::isMerchantGrant($approval)
+                ?PazaramaPublicationGrant::matches($this->db,$company,(int)$connection['version'],$configuration,$approval)
+                :($approval['stageVerified']??null)===true;
             if(($approval['approved']??null)!==true||($approval['connectionVersion']??null)!==(int)$connection['version']||
-                $integrator===''||($approval['integrator']??null)!==$integrator||($provider!=='n11'&&!$pttMerchant&&($approval['stageVerified']??null)!==true)){
+                $integrator===''||($approval['integrator']??null)!==$integrator||
+                ($provider!=='n11'&&!$pttMerchant&&!$verified)){
                 $label=CustomerMarketplaces::PROVIDERS[$provider];
                 if($provider!=='hepsiburada')return 'Bu mağazada omnigo_dev için '.$label.' ilan gönderim yetkisi henüz doğrulanmadı.';
                 $scope=preg_match('/^[a-zA-Z0-9_-]{1,64}$/D',$integrator)===1?$integrator.' bağlantısının ':'Bu mağazanın ';
@@ -200,10 +204,45 @@ final class MarketplacePublicationQueue
         $payload=$gateway->prepare($card,$draft,$fields);
         if($provider==='amazontr'&&$gateway->preview($payload)['status']!=='valid')
             throw new \DomainException('Amazon doğrulaması hata verdi. Göndermeden önce alanları kontrol edin.');
+        return $this->persistDirect($company,$card,$actor,$provider,$input,$version,$payload);
+    }
+
+    /** Only a validated offer against an existing Amazon catalog item, never a catalog edit. */
+    public function enqueueAmazonOffer(int $company,array $card,int $actor,array $input,int $deadline):array
+    {
+        if(PHP_SAPI!=='cli'||!$this->ready()||($input['confirmed']??null)!==true)
+            throw new \DomainException('Amazon katalog teklif onayı gerekiyor.');
+        $role=$this->db->one('SELECT role FROM users WHERE id=?',[$actor])['role']??null;
+        if($role!=='admin'||!(new Security($this->db,[]))->active($actor))
+            throw new \DomainException('Yönetici doğrulanamadı.');
+        (new CustomerPermissions($this->db,$company))->require(['id'=>$actor,'role'=>$role],'inventory');
+        $key=$card['product_key'];
+        (new InventoryVisibility($this->db))->requireVisible($company,$key);
+        $profile=InventoryProductContent::publicationProfile($this->db,$company,$key);
+        InventoryPublicationProfile::requireChannel($profile,'amazontr',$input);
+        [$config,$version]=DirectListingRoutes::connection($this->db,$company,'amazontr');
+        $gateway=new DirectListingPublication('amazontr',$config,$deadline);
+        $payload=$gateway->prepareAmazonOffer($card,$input['asin'],$input['quantity'],$input['priceCents'],$input['brand']);
+        if(!$this->directApproved($company,'amazontr',$actor,$version,$payload))
+            throw new \DomainException('Bu teklif için gönderim onayı bulunamadı.');
+        return $this->persistDirect($company,$card,$actor,'amazontr',$input,$version,$payload);
+    }
+
+    private function directApproved(int $company,string $provider,int $actor,int $version,array $payload):bool
+    {
+        if($provider!=='amazontr'||!isset($payload['expectedAsin']))
+            return DirectListingRoutes::approved($this->db,$company,$provider,$version);
+        [$configuration,$current]=DirectListingRoutes::connection($this->db,$company,$provider);
+        return $current===$version&&AmazonCatalogOfferGrant::matches(
+            MarketplacePublicationAccess::read($this->db,$company,$provider),$company,$actor,$version,$configuration,$payload);
+    }
+
+    private function persistDirect(int $company,array $card,int $actor,string $provider,array $input,int $version,array $payload):array
+    {
         return TransactionRetry::run($this->db,function()use($company,$card,$actor,$provider,$input,$version,$payload){
             $this->db->one('SELECT id FROM companies WHERE id=?'.$this->db->lock(),[$company]);
             $current=(new DirectMarketplaceStore($this->db))->version($company,$provider);
-            if($current!==$version||!DirectListingRoutes::approved($this->db,$company,$provider,$version))
+            if($current!==$version||!$this->directApproved($company,$provider,$actor,$version,$payload))
                 throw new \DomainException('Pazaryeri bağlantısı değişti. Ekranı yenileyip tekrar deneyin.');
             $key=$card['product_key'];
             (new InventoryVisibility($this->db))->requireVisible($company,$key);
@@ -214,6 +253,11 @@ final class MarketplacePublicationQueue
             if(!is_int($input['version']??null)||(int)($content['version']??0)!==$input['version'])
                 throw new \DomainException('İlan taslağı değişti. Ekranı yenileyip tekrar deneyin.');
             $barcode=$payload['barcode'];$now=time();
+            if($provider==='amazontr'&&isset($payload['expectedAsin'])&&
+                ($this->status($company,$key,$provider)||$this->db->one("SELECT listing_key FROM inventory_listings
+                WHERE company_id=? AND provider=? AND product_key=? AND remote_id NOT LIKE 'order-sku:%' LIMIT 1",
+                [$company,'Amazon Türkiye',$key])))
+                throw new \DomainException('Amazon ilanı veya başvurusu zaten var.');
             if($provider==='ciceksepeti'){
                 $productJob=$this->db->one('SELECT barcode FROM '.self::TABLE.' WHERE company_id=? AND product_key=? AND provider=? AND barcode<>? LIMIT 1',
                     [$company,$key,$provider,$barcode]);
@@ -282,10 +326,26 @@ final class MarketplacePublicationQueue
 
     public function tick(int $deadline):bool
     {
+        return $this->advanceDue($deadline);
+    }
+
+    /** Dispatch only a specific queued submission. Never consume a review or another merchant's work. */
+    public function dispatchQueued(int $company,string $product,string $provider,int $deadline):bool
+    {
+        if($company<1||!preg_match('/^[a-f0-9]{64}$/D',$product)||
+            !in_array($provider,[...self::PROVIDERS,...DirectListingPublication::PROVIDERS],true))
+            throw new \InvalidArgumentException('İlanın mağaza, stok kartı ve kanal bilgilerini kontrol edin.');
+        return $this->advanceDue($deadline,[$company,$product,$provider]);
+    }
+
+    private function advanceDue(int $deadline,array $target=[]):bool
+    {
         if(!$this->ready()||time()+4>=$deadline)return false;
         $now=time();
-        $row=TransactionRetry::run($this->db,function()use($now){
-            $row=$this->db->one('SELECT * FROM '.self::TABLE." WHERE state IN ('queued','waiting','action_required','sending','match_queued','match_sending','match_waiting','stock_required','stock_sending','stock_waiting','shipping_required','shipping_sending','shipping_waiting') AND due<=? ORDER BY due,created LIMIT 1".$this->db->lock(),[$now]);
+        $row=TransactionRetry::run($this->db,function()use($now,$target){
+            $filter=$target?"company_id=? AND product_key=? AND provider=? AND state='queued'":
+                "state IN ('queued','waiting','action_required','sending','match_queued','match_sending','match_waiting','stock_required','stock_sending','stock_waiting','shipping_required','shipping_sending','shipping_waiting')";
+            $row=$this->db->one('SELECT * FROM '.self::TABLE." WHERE $filter AND due<=? ORDER BY due,created LIMIT 1".$this->db->lock(),[...$target,$now]);
             if($row){
                 $lease=match($row['state']){'queued'=>'sending','stock_required'=>'stock_sending','match_queued'=>'match_sending','shipping_required'=>'shipping_sending',default=>$row['state']};
                 $this->record($row,$lease,$row['receipt'],$now+90);
@@ -313,6 +373,16 @@ final class MarketplacePublicationQueue
             if(!in_array($provider,self::PROVIDERS,true)||(int)($version['version']??-1)!==(int)$row['connection_version']||$this->connectionStatus($company,$provider)!==null)
                 throw new \DomainException('İlan gönderilirken mevcut bağlantı doğrulanamadı.');
             $config=$this->configuration($company,$provider,resolveSeller:true);
+            if($provider==='pazarama'){
+                $approval=MarketplacePublicationAccess::read($this->db,$company,$provider);
+                $config['_requireProductGrant']=PazaramaPublicationGrant::isMerchantGrant($approval);
+                $valid=$config['_requireProductGrant']
+                    ?PazaramaPublicationGrant::matches($this->db,$company,(int)$row['connection_version'],$config,$approval)
+                    :($approval['approved']??null)===true&&($approval['stageVerified']??null)===true&&
+                        ($approval['integrator']??null)==='omnigo_dev'&&($approval['connectionVersion']??null)===(int)$row['connection_version'];
+                if(!$valid)
+                    throw new \DomainException('Pazarama ürün ekleme izni güncel mağazaya ait değil.');
+            }
             if($provider==='pttavm'){
                 $approval=MarketplacePublicationAccess::read($this->db,$company,$provider);
                 if(($approval['stageVerified']??null)!==true&&
@@ -406,9 +476,9 @@ final class MarketplacePublicationQueue
         $sending=$row['state']==='queued'||$offer;$state='rejected';$due=0;
         try{
             [$config,$version]=DirectListingRoutes::connection($this->db,$company,$provider);
-            if($version!==(int)$row['connection_version']||!DirectListingRoutes::approved($this->db,$company,$provider,$version))
-                throw new \DomainException('Pazaryeri yayın yetkisi değişti.');
             $payload=json_decode($row['payload'],true,32,JSON_THROW_ON_ERROR);
+            if($version!==(int)$row['connection_version']||!$this->directApproved($company,$provider,(int)$row['actor_id'],$version,$payload))
+                throw new \DomainException('Pazaryeri yayın yetkisi değişti.');
             $gateway=new DirectListingPublication($provider,$config,$deadline);
             if($sending){
                 $actor=(int)$row['actor_id'];

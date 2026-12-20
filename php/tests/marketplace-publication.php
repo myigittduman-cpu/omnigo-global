@@ -95,7 +95,12 @@ verify(array_column($queued['rows'],'state')===['queued','existing']&&$posts===[
 verify($batch->status(1,$card)['rows'][0]['state']==='queued','Kuyruk sonucu aynı stok kartından okunur.');
 verify($queue->enqueue(1,$key,1,$input)['state']==='queued','Aynı barkod ikinci iş oluşturmaz.');
 verify($queue->status(2,$key)===null,'Başka mağaza ilan sonucunu okuyamaz.');
-verify($queue->tick(time()+20),'Kuyruk aday ilanı işler.');
+verify(!$queue->dispatchQueued(2,$key,'trendyol',time()+20)
+    &&!$queue->dispatchQueued(1,$key,'n11',time()+20)
+    &&!$queue->dispatchQueued(1,hash('sha256','other-card'),'trendyol',time()+20)
+    &&!$queue->dispatchQueued(1,$key,'trendyol',time())&&!$posts,'Yanlış kapsam veya yetersiz süre başka bir ilanı göndermez.');
+verify($queue->dispatchQueued(1,$key,'trendyol',time()+20),'Kuyruk sadece seçili ilanı işler.');
+verify(!$queue->dispatchQueued(1,$key,'trendyol',time()+20),'Aynı görev tekrar gönderilmez.');
 verify(count($posts)===1&&$posts[0]['items'][0]['barcode']===$ean&&$posts[0]['items'][0]['quantity']===1,'Yalnız seçilen stok kartı ve kayıtlı miktar gönderilir.');
 foreach([1,999] as $invalidCategory){
     $item=array_replace($posts[0]['items'][0],['categoryId'=>$invalidCategory]);

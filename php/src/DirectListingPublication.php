@@ -11,10 +11,14 @@ final class DirectListingPublication
     private StockGatewayHttp $http;
     private array $headers;
     private string $host;
+    private static ?\WeakMap $cicekFields=null;
+    private static ?\stdClass $liveTransport=null;
+    private object $fieldScope;
 
     public function __construct(private string $provider,private array $config,private int $deadline,?\Closure $transport=null)
     {
         $this->http=new StockGatewayHttp($transport);
+        if($provider==='ciceksepeti')$this->fieldScope=$transport??(self::$liveTransport??=new \stdClass());
         [$this->host,$this->headers]=match($provider){
             'amazontr'=>[self::AMAZON,['x-amz-access-token: '.$this->amazonToken()]],
             'ciceksepeti'=>[$config['environment']==='sandbox'?'https://sandbox-apis.ciceksepeti.com':'https://apis.ciceksepeti.com',
@@ -123,13 +127,24 @@ final class DirectListingPublication
             }
             return $fields;
         }
+        if($this->provider==='ciceksepeti'){
+            // Use closure identity so mocks never share state with the live transport or each other.
+            self::$cicekFields??=new \WeakMap();
+            $cacheKey=implode(':',[$this->host,$this->config['sellerId'],hash('sha256',$this->config['apiKey']),$category]);
+            $cached=self::$cicekFields[$this->fieldScope][$cacheKey]??null;
+            if($cached!==null&&$cached['until']>time())return $cached['fields'];
+        }
         $rows=$this->provider==='ciceksepeti'?$this->get('/api/v1/Categories/'.$category.'/attributes')['categoryAttributes']??null
             :$this->get('/api/products/attributes',['hierarchy'=>$category,'with_roles'=>'true'])['attributes']??null;
-        if(!is_array($rows))throw new MarketplaceStockFailure();
+        if(!is_array($rows)||($this->provider==='ciceksepeti'&&!array_is_list($rows)))throw new MarketplaceStockFailure();
         $out=[];
         foreach($rows as $row){
             if(!is_bool($row['required']??null))throw new MarketplaceStockFailure();
             if($this->provider==='ciceksepeti'){
+                if(!is_scalar($row['attributeId']??null)||!is_string($row['attributeName']??null)||
+                    !is_array($row['attributeValues']??[])||!array_is_list($row['attributeValues']??[]))throw new MarketplaceStockFailure();
+                foreach($row['attributeValues']??[] as $value)
+                    if(!is_scalar($value['id']??null)||!is_string($value['name']??null))throw new MarketplaceStockFailure();
                 $options=array_map(static fn($x)=>['id'=>(string)$x['id'],'label'=>$x['name']],$row['attributeValues']??[]);
                 $out[]=['id'=>(string)$row['attributeId'],'label'=>$row['attributeName'],'required'=>$row['required'],'type'=>'option','options'=>$options];
             }else{
@@ -138,6 +153,13 @@ final class DirectListingPublication
                 $out[]=['id'=>$row['code'],'label'=>$row['label'],'required'=>$row['required'],'type'=>$row['type'],
                     'role'=>$role,'valuesList'=>$row['values_list']??null];
             }
+        }
+        if($this->provider==='ciceksepeti'){
+            $now=time();
+            $entries=array_filter(self::$cicekFields[$this->fieldScope]??[],static fn($item)=>$item['until']>$now);
+            if(count($entries)>=64)array_shift($entries);
+            $entries[$cacheKey]=['until'=>$now+120,'fields'=>$out];
+            self::$cicekFields[$this->fieldScope]=$entries;
         }
         return $out;
     }
@@ -341,6 +363,85 @@ final class DirectListingPublication
         return $images;
     }
 
+    /** Offer-only submissions must never create or modify a product detail page. */
+    public function prepareAmazonOffer(array $card,string $asin,int $qty,int $priceCents,string $brand):array
+    {
+        $sku=StockGatewayReceipt::code($card['sku']??null);
+        $barcode=StockGatewayReceipt::code($card['barcode']??null);
+        $seller=$this->config['sellerId']??null;
+        if($this->provider!=='amazontr'||!is_string($seller)||!preg_match('/^[A-Z0-9]{1,40}$/D',$seller)
+            ||!preg_match('/^[A-Z0-9]{10}$/D',$asin)||in_array($sku,['.','..'],true)
+            ||preg_match('/^HBC(?:V)?[A-Z0-9]{10,}$/iD',$sku)||strlen($barcode)!==13||!InventoryCatalog::validGtin($barcode)
+            ||StockGatewayReceipt::quantity($qty)<1||$priceCents<1||$priceCents>100000000000)
+            throw new \DomainException('Amazon satıcı, stok kodu, EAN, ASIN, adet veya fiyat bilgisi geçersiz.');
+        $brand=StockGatewayReceipt::code($brand);
+        $brandKey=mb_strtolower($brand,'UTF-8');
+        if(!empty($card['brand'])&&mb_strtolower(trim($card['brand']),'UTF-8')!==$brandKey)
+            throw new \DomainException('Amazon için belirtilen marka stok kartıyla uyuşmuyor.');
+        $catalog=$this->get('/catalog/2022-04-01/items',['identifiers'=>$barcode,'identifiersType'=>'EAN',
+            'includedData'=>'summaries,identifiers','pageSize'=>20]);
+        $items=$catalog['items']??null;
+        if(($catalog['numberOfResults']??null)!==1||!is_array($items)||count($items)!==1||($items[0]['asin']??null)!==$asin||
+            !empty($catalog['pagination']['nextToken']))
+            throw new \DomainException('Amazon kataloğunda barkod tek bir ASIN ile doğrulanamadı.');
+        $inMarket=static fn(array $row):bool=>($row['marketplaceId']??null)===self::MARKET;
+        $summaries=array_values(array_filter($items[0]['summaries']??[],$inMarket));
+        $identifiers=array_values(array_filter($items[0]['identifiers']??[],$inMarket));
+        $eans=array_values(array_filter($identifiers[0]['identifiers']??[],static fn(array $id):bool=>($id['identifierType']??null)==='EAN'));
+        if(count($summaries)!==1||mb_strtolower(trim($summaries[0]['brand']??''),'UTF-8')!==$brandKey||
+            count($identifiers)!==1||count($eans)!==1||
+            ($eans[0]['identifier']??null)!==$barcode)
+            throw new \DomainException('Amazon Türkiye kataloğundaki marka ve EAN doğrulanamadı.');
+        $existing=$this->get('/listings/2021-08-01/items/'.rawurlencode($seller),
+            ['identifiers'=>$asin,'identifiersType'=>'ASIN','includedData'=>'summaries']);
+        if(($existing['numberOfResults']??null)!==0||($existing['items']??null)!==[]||!empty($existing['pagination']['nextToken']))
+            throw new \DomainException('Amazon ASIN için mevcut teklif yokluğu doğrulanamadı.');
+        $this->requireMissingAmazonSku($sku);
+        $restrictions=$this->get('/listings/2021-08-01/restrictions',['asin'=>$asin,'conditionType'=>'new_new','sellerId'=>$seller]);
+        if(($restrictions['restrictions']??null)!==[])
+            throw new \DomainException('Amazon bu ürün için satış kısıtlaması olmadığını doğrulamadı.');
+        $data=['productType'=>'PRODUCT','requirements'=>'LISTING_OFFER_ONLY','attributes'=>[
+            'condition_type'=>[['value'=>'new_new','marketplace_id'=>self::MARKET]],
+            'merchant_suggested_asin'=>[['value'=>$asin,'marketplace_id'=>self::MARKET]],
+            'fulfillment_availability'=>[['fulfillment_channel_code'=>'DEFAULT','quantity'=>$qty]],
+            'purchasable_offer'=>[['marketplace_id'=>self::MARKET,'currency'=>'TRY','audience'=>'ALL',
+                'our_price'=>[['schedule'=>[['value_with_tax'=>$priceCents/100]]]]]]]];
+        $check=$this->http->request('PUT',$this->itemUrl($sku,['mode'=>'VALIDATION_PREVIEW','issueLocale'=>'tr_TR',
+            'includedData'=>'identifiers,issues']),$this->headers,$data,$this->deadline);
+        $id=$check['submissionId']??null;
+        if(($check['status']??null)!=='VALID'||($check['sku']??null)!==$sku||!is_string($id)||
+            !preg_match('/^[a-zA-Z0-9_-]{1,100}$/D',$id)||!is_array($check['issues']??[])||
+            array_filter($check['issues']??[],static fn($issue)=>!in_array($issue['severity']??null,['WARNING','INFO'],true)))
+            throw new \DomainException('Amazon teklif önizlemesi doğrulanamadı.');
+        if(array_key_exists('identifiers',$check)){
+            $ids=$check['identifiers'];
+            if(!is_array($ids)||count($ids)!==1||($ids[0]['marketplaceId']??null)!==self::MARKET||($ids[0]['asin']??null)!==$asin)
+                throw new \DomainException('Amazon teklif önizlemesi beklenen ASIN ile eşleşmedi.');
+        }
+        return ['sku'=>$sku,'barcode'=>$barcode,'expectedAsin'=>$asin,'offerBrand'=>$brand,'previewId'=>$id,'data'=>$data,'imageCount'=>0];
+    }
+
+    private function requireMissingAmazonSku(string $sku):void
+    {
+        try{
+            $this->http->request('GET',$this->itemUrl($sku,['includedData'=>'summaries']),$this->headers,null,$this->deadline);
+            throw new \DomainException('Bu stok koduyla mevcut Amazon ilanı var.');
+        }catch(MarketplaceStockFailure $failure){if($failure->httpStatus!==404)throw $failure;}
+    }
+
+    private function recheckAmazonOffer(array $payload):void
+    {
+        $attributes=$payload['data']['attributes']??[];
+        $quantity=$attributes['fulfillment_availability'][0]['quantity']??null;
+        $price=MarketplacePrice::cents($attributes['purchasable_offer'][0]['our_price'][0]['schedule'][0]['value_with_tax']??null);
+        if(!is_int($quantity)||$price===null||!is_string($payload['expectedAsin']??null)||!is_string($payload['offerBrand']??null)||
+            !is_string($payload['previewId']??null)||!preg_match('/^[a-zA-Z0-9_-]{1,100}$/D',$payload['previewId'])||
+            ($payload['imageCount']??null)!==0||array_key_exists('cardBarcode',$payload))
+            throw new \DomainException('Amazon teklifinin önizleme ve kimlik bilgileri eksik.');
+        $fresh=$this->prepareAmazonOffer($payload,$payload['expectedAsin'],$quantity,$price,$payload['offerBrand']);
+        if($fresh['data']!==$payload['data'])throw new \DomainException('Amazon teklifi doğrulanan içerikle uyuşmuyor.');
+    }
+
     public function preview(array $payload):array
     {
         if($this->provider!=='amazontr')return ['status'=>'prepared','issues'=>[]];
@@ -357,12 +458,12 @@ final class DirectListingPublication
     {
         $sku=$payload['sku'];$data=$payload['data'];
         if($this->provider==='amazontr'){
-            try{
-                $this->http->request('GET',$this->itemUrl($sku,['includedData'=>'summaries']),$this->headers,null,$this->deadline);
-                throw new \DomainException('Bu stok koduyla mevcut Amazon ilanı var.');
-            }catch(MarketplaceStockFailure $failure){if($failure->httpStatus!==404)throw $failure;}
+            $offer=($data['requirements']??null)==='LISTING_OFFER_ONLY'||isset($payload['expectedAsin'])||isset($payload['previewId']);
+            if($offer)$this->recheckAmazonOffer($payload);
+            else $this->requireMissingAmazonSku($sku);
             $reply=$this->http->request('PUT',$this->itemUrl($sku),$this->headers,$data,$this->deadline,true);
             if(($reply['status']??null)!=='ACCEPTED')throw new \DomainException('Amazon ilan gönderimini kabul etmedi.');
+            if($offer&&($reply['sku']??null)!==$sku)throw new MarketplaceStockFailure(uncertain:true);
             $receipt=$reply['submissionId']??null;
         }elseif($this->provider==='ciceksepeti'){
             if($this->cicekListing($sku)!==null)throw new \DomainException('Bu stok koduyla mevcut Çiçeksepeti ilanı var.');
@@ -400,6 +501,10 @@ final class DirectListingPublication
             if(($reply['sku']??null)!==$payload['sku'])throw new MarketplaceStockFailure();
             foreach($reply['issues']??[] as $issue)if(($issue['severity']??null)==='ERROR')return 'rejected';
             $summaries=array_values(array_filter($reply['summaries']??[],static fn($row)=>($row['marketplaceId']??null)===self::MARKET));
+            if(($payload['data']['requirements']??null)==='LISTING_OFFER_ONLY'||isset($payload['expectedAsin'])){
+                if(count($summaries)!==1)return 'waiting';
+                if(!isset($payload['expectedAsin'])||($summaries[0]['asin']??null)!==$payload['expectedAsin'])return 'action_required';
+            }
             if(count($summaries)!==1||!empty($summaries[0]['fnSku'])||!in_array('BUYABLE',$summaries[0]['status']??[],true))return 'waiting';
             $attributes=$payload['data']['attributes'];
             $quantity=$attributes['fulfillment_availability'][0]['quantity']??null;
