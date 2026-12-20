@@ -137,6 +137,7 @@ final class IntegrationImportCatalogSummary
         if($pazaramaCutoff===null)return "CASE WHEN JSON_VALID(l.evidence) THEN $rawStatus END";
         // A general catalogue observation cannot renew a Pazarama approved offer.
         return "CASE WHEN JSON_VALID(l.evidence) THEN CASE WHEN l.provider='Pazarama' THEN CASE
+            WHEN ($rawStatus)=0 THEN 0
             WHEN $checkedAt>=($pazaramaCutoff) AND $checkedAt<=l.observed_at THEN 1 END ELSE $rawStatus END END";
     }
 

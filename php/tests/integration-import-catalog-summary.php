@@ -152,6 +152,9 @@ $ingest=function(array $row,bool $approved)use($pazaramaCatalog){
 $ingest($row,false);
 verifyCatalogSummary($report()['saleActiveRecords']===0,'Pazarama genel katalog sonucu satış durumunu doğrulamamalı.');
 $ingest($row,true);
+verifyCatalogSummary($report()['saleActiveRecords']===0,'Eksik durum bilgisi satışa açık sayılmamalı.');
+$row+=['productStatus'=>1,'state'=>0];
+$ingest($row,true);
 verifyCatalogSummary($report()['saleActiveRecords']===1,'Onaylı Pazarama kataloğu açık ilanı doğrulamalı.');
 $confirmed=gmdate('Y-m-d\TH:i:s\Z',$now-30);
 $evidence=json_decode($pazaramaDb->one('SELECT evidence FROM inventory_listings')['evidence'],true,32,JSON_THROW_ON_ERROR);
@@ -165,6 +168,8 @@ verifyCatalogSummary($report()['saleActiveRecords']===1&&(int)$fresh['source_qua
     &&json_decode($fresh['evidence'],true)['pazaramaSaleCheckedAt']===$confirmed,'Genel tarama stok okumasını yenilemeli ve ilan onayının tarihini korumalı.');
 $key=$fresh['product_key'];
 $snapshots=new InventorySourceStock($pazaramaDb);
+$indexed=$snapshots->forKeys(1,[$key],includeVerifiedPazaramaSale:true,preserveListingKeys:true);
+verifyCatalogSummary($indexed[$key]['Pazarama:'.hash('sha256',$row['code'])]['saleActive']===true,'Satış ekranı doğrulamayı ilgili kanal ve ilanla eşlemeli.');
 $readStock=fn(bool $display)=>$snapshots->forKeys(1,[$key],includeVerifiedPazaramaSale:$display)[$key][0];
 $fileCenter=new FileCenterProducts($pazaramaDb);
 $fileStatus=fn()=>$fileCenter->listing(1,0,'PZR-SKU')['items'][0]['markets']['Pazarama']['status'];
@@ -178,6 +183,7 @@ try{
     verifyCatalogSummary($fileCenter->listing(1,0,'PZR-SKU',availability:'stocked')['total']===1&&$fileStatus()==='active'&&$detailStatus()==='active','Dosya Merkezi ve Stok Kartları tamamlanmış onayı birlikte göstermeli.');
 }finally{$pazaramaDb->pdo->exec('PRAGMA query_only=OFF');}
 $pazaramaDb->run("UPDATE inventory_listings SET evidence=JSON_SET(evidence,'$.saleActive',0)");
+verifyCatalogSummary($report()['saleActiveRecords']===0&&$report()['saleInactiveRecords']===1,'Kapatma eski onayı geçersiz kılmalı.');
 verifyCatalogSummary($fileCenter->listing(1,0,'PZR-SKU',availability:'stocked')['total']===0&&$readStock(true)['saleActive']===false&&$fileStatus()==='closed'&&$detailStatus()==='closed',
     'Açıkça kapanmış ilan önceki onayla satışa açık gösterilmemeli.');
 $pazaramaDb->run('UPDATE inventory_listings SET evidence=?',[$fresh['evidence']]);

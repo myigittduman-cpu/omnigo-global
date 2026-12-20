@@ -16,7 +16,7 @@ final class InventorySourceStock
         return "NOT (l.provider='Koçtaş' AND l.source_quantity IS NULL AND $placeholder)";
     }
 
-    public function forKeys(int $company,array $keys,bool $includeOfferPrice=false,?array $onlyListings=null,bool $includeCataloguePresence=false,bool $includeContent=false,bool $includeVerifiedPazaramaSale=false,bool $includeIdentifiers=false):array
+    public function forKeys(int $company,array $keys,bool $includeOfferPrice=false,?array $onlyListings=null,bool $includeCataloguePresence=false,bool $includeContent=false,bool $includeVerifiedPazaramaSale=false,bool $includeIdentifiers=false,bool $preserveListingKeys=false):array
     {
         if(!$keys)return [];
         $in=implode(',',array_fill(0,count($keys),'?'));$params=[$company,...$keys];$result=[];
@@ -74,6 +74,6 @@ final class InventorySourceStock
                 $result[$row['product_key']][$id]['offerPriceCents']=is_int($price)&&$price>0?$price:null;
             }
         }
-        return array_map('array_values',$result);
+        return $preserveListingKeys?$result:array_map('array_values',$result);
     }
 }

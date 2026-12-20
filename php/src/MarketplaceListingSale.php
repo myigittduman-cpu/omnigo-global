@@ -67,7 +67,7 @@ final class MarketplaceListingSale
         $labelToProvider=array_flip(MarketplaceStockJob::CHANNELS);
         $pazarama=array_filter($listings,static fn(array $l):bool=>$l['provider']==='Pazarama');
         $sources=$pazarama?(new InventorySourceStock($this->db))->forKeys($company,
-            array_values(array_unique(array_column($pazarama,'product_key'))),includeVerifiedPazaramaSale:true):[];
+            array_values(array_unique(array_column($pazarama,'product_key'))),includeVerifiedPazaramaSale:true,preserveListingKeys:true):[];
         $connections=[];
         foreach($listings as $listing){
             $provider=$labelToProvider[$listing['provider']]??'';
