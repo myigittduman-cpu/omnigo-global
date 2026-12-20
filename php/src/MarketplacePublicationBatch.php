@@ -42,6 +42,7 @@ final class MarketplacePublicationBatch
                     ?count(DirectListingPublication::draftImages($draft['publicationDraft']??[]))
                     :count($draft['submissionFields']['images']??[]));
                 if($catalogImages)$row['usesCatalogImages']=true;
+                if($provider==='ciceksepeti')$row['imageCount']=min($row['imageCount'],DirectListingPublication::CICEK_IMAGE_LIMIT);
             }
             try{
                 if($draft!==null)InventoryPublicationProfile::requireChannel($content['publicationProduct']['profile']??null,$provider,$draft);

@@ -29,6 +29,10 @@ final class MarketplacePublicationQueue
         $row=$this->db->one('SELECT provider,barcode,state,receipt,payload FROM '.self::TABLE.
             ' WHERE company_id=? AND product_key=? AND provider=? ORDER BY created DESC LIMIT 1',[$company,$product,$provider]);
         if(!$row)return null;
+        if($provider==='ciceksepeti'){
+            $payload=json_decode($row['payload'],true,32,JSON_THROW_ON_ERROR);
+            if(isset($payload['previousReceipt']))$row['previousReceipt']=$payload['previousReceipt'];
+        }
         if($provider==='hepsiburada'){
             $payload=json_decode($row['payload'],true,32,JSON_THROW_ON_ERROR);
             if(isset($payload['catalogSku']))$row['catalogSku']=$payload['catalogSku'];
@@ -207,6 +211,63 @@ final class MarketplacePublicationQueue
         return $this->persistDirect($company,$card,$actor,$provider,$input,$version,$payload);
     }
 
+    /** One explicit retry of an existing seller's rejected batch, without changing the saved draft. */
+    public function retryCiceksepetiImages(int $company,array $card,int $actor,array $input,int $deadline):array
+    {
+        $provider='ciceksepeti';
+        $key=$card['product_key']??'';
+        $receipt=$input['rejectedReceipt']??null;
+        if(PHP_SAPI!=='cli'||!$this->ready()||($input['confirmed']??null)!==true||
+            !is_string($receipt)||$receipt===''||!is_int($input['version']??null)||$deadline<=time()+4)
+            throw new \DomainException('Görsel düzeltmesi için önceki başvuru numarası ve onay gerekiyor.');
+        $role=$this->db->one('SELECT role FROM users WHERE id=?',[$actor])['role']??null;
+        if($role!=='admin'||!(new Security($this->db,[]))->active($actor))
+            throw new \DomainException('Etkin bir yönetici hesabı gerekiyor.');
+        (new CustomerPermissions($this->db,$company))->require(['id'=>$actor,'role'=>$role],'inventory');
+        (new InventoryVisibility($this->db))->requireVisible($company,$key);
+        [$configuration,$version]=DirectListingRoutes::connection($this->db,$company,$provider);
+        if(($configuration['environment']??null)!=='production'||!DirectListingRoutes::approved($this->db,$company,$provider,$version))
+            throw new \DomainException('Çiçeksepeti canlı gönderim yetkisi değişti.');
+        $old=$this->db->one('SELECT barcode,payload,receipt,connection_version,state FROM '.self::TABLE.
+            ' WHERE company_id=? AND provider=? AND product_key=?',[$company,$provider,$key]);
+        if(!$old||$old['state']!=='rejected'||$old['receipt']!==$receipt||(int)$old['connection_version']!==$version)
+            throw new \DomainException('Reddedilen başvuru bu mağazaya, bağlantıya ve ürüne ait değil.');
+        $content=(new InventoryProductContent($this->db,new InventoryImageFile(dirname(__DIR__).'/storage/inventory-images')))->configuration($company,$key);
+        $draft=array_column($content['listingDrafts'],null,'provider')[$provider]??null;
+        if(!$draft||$content['version']!==$input['version']||$content['variants'])
+            throw new \DomainException('Kayıtlı Çiçeksepeti taslağı veya varyant bilgisi değişti.');
+        InventoryPublicationProfile::requireChannel($content['publicationProduct']['profile']??null,$provider,$draft);
+        $fields=MarketplacePublicationImages::fields($this->db,$company,$card,$provider,$draft['publicationDraft']??[]);
+        $gateway=new DirectListingPublication($provider,$configuration,$deadline);
+        $prepared=$gateway->prepare($card,$draft,$fields);
+        if($prepared['barcode']!==$old['barcode'])throw new \DomainException('Başvurunun barkodu değişti.');
+        $checkedAt=self::cicekCatalogCheck($input['catalog']??[],$company,$version,$prepared['sku'],$prepared['barcode']);
+        $payload=$gateway->cicekImageRetry($receipt,json_decode($old['payload'],true,32,JSON_THROW_ON_ERROR),$prepared);
+        $payload['catalogCheckedAt']=$checkedAt;
+        return $this->persistDirect($company,$card,$actor,$provider,$input,$version,$payload,$old);
+    }
+
+    /** Products supports StockCode only. Use the last complete seller read for the barcode, then query the SKU at dispatch. */
+    private static function cicekCatalogCheck(array $catalog,int $company,int $version,string $sku,string $barcode):int
+    {
+        $items=$catalog['items']??null;
+        $at=$catalog['checkedAt']??null;
+        if(($catalog['company']??null)!==$company||($catalog['connectionVersion']??null)!==$version||
+            ($catalog['complete']??null)!==true||!is_int($at)||$at>time()||$at<time()-900||
+            !is_array($items)||!$items||count($items)!==($catalog['totalCount']??null))
+            throw new \DomainException('Bu satıcının son 15 dakikadaki tam Çiçeksepeti kataloğu gerekiyor.');
+        $keys=[strtoupper($sku),strtoupper($barcode)];$seen=[];
+        foreach($items as $item){
+            $code=$item['stockCode']??null;$ean=$item['barcode']??null;
+            if(!is_string($code)||trim($code)===''||!is_string($ean)||trim($ean)===''||isset($seen[$code]))
+                throw new \DomainException('Çiçeksepeti kataloğunda eksik veya mükerrer kayıt var.');
+            if(in_array(strtoupper(trim($code)),$keys,true)||in_array(strtoupper(trim($ean)),$keys,true))
+                throw new \DomainException('Çiçeksepeti stok kodu veya barkodu mevcut bir ilanda kullanılıyor.');
+            $seen[$code]=true;
+        }
+        return $at;
+    }
+
     /** Only a validated offer against an existing Amazon catalog item, never a catalog edit. */
     public function enqueueAmazonOffer(int $company,array $card,int $actor,array $input,int $deadline):array
     {
@@ -237,9 +298,9 @@ final class MarketplacePublicationQueue
             MarketplacePublicationAccess::read($this->db,$company,$provider),$company,$actor,$version,$configuration,$payload);
     }
 
-    private function persistDirect(int $company,array $card,int $actor,string $provider,array $input,int $version,array $payload):array
+    private function persistDirect(int $company,array $card,int $actor,string $provider,array $input,int $version,array $payload,?array $retry=null):array
     {
-        return TransactionRetry::run($this->db,function()use($company,$card,$actor,$provider,$input,$version,$payload){
+        return TransactionRetry::run($this->db,function()use($company,$card,$actor,$provider,$input,$version,$payload,$retry){
             $this->db->one('SELECT id FROM companies WHERE id=?'.$this->db->lock(),[$company]);
             $current=(new DirectMarketplaceStore($this->db))->version($company,$provider);
             if($current!==$version||!$this->directApproved($company,$provider,$actor,$version,$payload))
@@ -263,6 +324,21 @@ final class MarketplacePublicationQueue
                     [$company,$key,$provider,$barcode]);
                 if($productJob!==null)
                     throw new \DomainException('Bu stok kartı için farklı bir Çiçeksepeti barkoduyla ilan isteği var.');
+            }
+            if($retry!==null){
+                $prior=$this->db->one('SELECT product_key,state,receipt,payload FROM '.self::TABLE.
+                    ' WHERE company_id=? AND provider=? AND barcode=?'.$this->db->lock(),[$company,$provider,$barcode]);
+                if($provider!=='ciceksepeti'||!$prior||$prior['product_key']!==$key||$prior['state']!=='rejected'||
+                    $prior['receipt']!==$retry['receipt']||$prior['payload']!==$retry['payload']||
+                    $this->db->one("SELECT listing_key FROM inventory_listings WHERE company_id=? AND provider=?
+                        AND (product_key=? OR sku=?) AND remote_id NOT LIKE 'order-sku:%' LIMIT 1",
+                        [$company,DirectMarketplaceTransfers::LABELS[$provider],$key,$card['sku']]))
+                    throw new \DomainException('Başvuru değişti veya bu ürün için bir ilan zaten var.');
+                $updated=$this->db->run('UPDATE '.self::TABLE." SET actor_id=?,payload=?,state='queued',receipt='',due=?,created=?
+                    WHERE company_id=? AND product_key=? AND provider=? AND barcode=? AND state='rejected' AND receipt=? AND connection_version=?",
+                    [$actor,json_encode($payload,JSON_THROW_ON_ERROR),$now,$now,$company,$key,$provider,$barcode,$retry['receipt'],$version]);
+                if($updated->rowCount()!==1)throw new \DomainException('Başvuru değişti.');
+                return ['provider'=>$provider,'barcode'=>$barcode,'state'=>'queued','receipt'=>'','previousReceipt'=>$retry['receipt']];
             }
             $existing=$this->db->one('SELECT product_key,provider,barcode,state,receipt FROM '.self::TABLE.' WHERE company_id=? AND provider=? AND barcode=?',[$company,$provider,$barcode]);
             if($existing){
@@ -335,7 +411,15 @@ final class MarketplacePublicationQueue
         if($company<1||!preg_match('/^[a-f0-9]{64}$/D',$product)||
             !in_array($provider,[...self::PROVIDERS,...DirectListingPublication::PROVIDERS],true))
             throw new \InvalidArgumentException('İlanın mağaza, stok kartı ve kanal bilgilerini kontrol edin.');
-        return $this->advanceDue($deadline,[$company,$product,$provider]);
+        return $this->advanceDue($deadline,[$company,$product,$provider,'queued']);
+    }
+
+    /** Read one due batch status. The waiting path can never lease a create or offer operation. */
+    public function reviewWaitingCiceksepeti(int $company,string $product,int $deadline):bool
+    {
+        if($company<1||!preg_match('/^[a-f0-9]{64}$/D',$product))
+            throw new \InvalidArgumentException('İlanın mağaza ve stok kartı bilgilerini kontrol edin.');
+        return $this->advanceDue($deadline,[$company,$product,'ciceksepeti','waiting']);
     }
 
     private function advanceDue(int $deadline,array $target=[]):bool
@@ -343,7 +427,7 @@ final class MarketplacePublicationQueue
         if(!$this->ready()||time()+4>=$deadline)return false;
         $now=time();
         $row=TransactionRetry::run($this->db,function()use($now,$target){
-            $filter=$target?"company_id=? AND product_key=? AND provider=? AND state='queued'":
+            $filter=$target?"company_id=? AND product_key=? AND provider=? AND state=?":
                 "state IN ('queued','waiting','action_required','sending','match_queued','match_sending','match_waiting','stock_required','stock_sending','stock_waiting','shipping_required','shipping_sending','shipping_waiting')";
             $row=$this->db->one('SELECT * FROM '.self::TABLE." WHERE $filter AND due<=? ORDER BY due,created LIMIT 1".$this->db->lock(),[...$target,$now]);
             if($row){

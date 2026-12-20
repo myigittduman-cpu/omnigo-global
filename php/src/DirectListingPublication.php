@@ -6,6 +6,7 @@ namespace Omnigo;
 final class DirectListingPublication
 {
     public const PROVIDERS=['amazontr','ciceksepeti','mediamarkt','teknosa'];
+    public const CICEK_IMAGE_LIMIT=5;
     private const MARKET=DirectMarketplaceReadClient::AMAZON_TURKEY;
     private const AMAZON='https://sellingpartnerapi-eu.amazon.com';
     private StockGatewayHttp $http;
@@ -198,6 +199,8 @@ final class DirectListingPublication
             throw new \DomainException($message);
         }
         $images=$input['images'];
+        if($this->provider==='ciceksepeti'&&$this->config['environment']==='production')
+            $images=array_slice($images,0,self::CICEK_IMAGE_LIMIT);
         if(!$images)throw new \DomainException('En az bir ürün görseli seçin.');
         foreach($images as $image){
             if(!filter_var($image,FILTER_VALIDATE_URL)||!InventoryImageCandidates::valid($image))
@@ -454,6 +457,32 @@ final class DirectListingPublication
         return ['status'=>strtolower($status),'issues'=>$issues];
     }
 
+    /** Only the ordered image prefix may change after a seller-confirmed image-count rejection. */
+    public function cicekImageRetry(string $receipt,array $old,array $prepared):array
+    {
+        $product=$old['data']['products'][0]??[];
+        $images=$product['images']??null;
+        if($this->provider!=='ciceksepeti'||$this->config['environment']!=='production'||
+            !preg_match('/^[a-zA-Z0-9_-]{1,100}$/D',$receipt)||isset($old['previousReceipt'])||
+            !is_array($images)||!array_is_list($images)||count($images)<=self::CICEK_IMAGE_LIMIT||
+            count($images)!==($old['imageCount']??null)||($old['data']['products']??null)!==[$product]||
+            ($product['stockCode']??null)!==$old['sku']||($product['barcode']??null)!==$old['barcode'])
+            throw new \DomainException('Önceki Çiçeksepeti görsel sayısı veya ilan kimliği doğrulanamadı.');
+        $old['data']['products'][0]['images']=array_slice($images,0,self::CICEK_IMAGE_LIMIT);
+        $old['imageCount']=self::CICEK_IMAGE_LIMIT;
+        if($old!==$prepared)throw new \DomainException('İlk beş görsel veya ilan bilgileri değişti.');
+        $reply=$this->get('/api/v1/Products/batch-status/'.rawurlencode($receipt));
+        $item=$reply['items'][0]??[];
+        $reasons=$item['failureReasons']??[];
+        if(($reply['batchId']??null)!==$receipt||!in_array($reply['itemCount']??null,[1,'1'],true)||
+            ($reply['items']??null)!==[$item]||!in_array($item['status']??null,['Fail','Failed'],true)||
+            ($item['data']['stockCode']??null)!==$prepared['sku']||($item['data']['barcode']??$prepared['barcode'])!==$prepared['barcode']||
+            !empty($item['errors'])||!is_array($reasons)||!array_is_list($reasons)||count($reasons)!==1||
+            !in_array($reasons[0]['code']??null,[1030,'1030'],true)||($reasons[0]['codeStr']??'1030')!=='1030')
+            throw new \DomainException('Çiçeksepeti yalnızca görsel sayısı nedeniyle ret verdiğini doğrulamadı.');
+        return $prepared+['previousReceipt'=>$receipt,'previousErrorCode'=>1030,'previousImageCount'=>count($images)];
+    }
+
     public function submit(array $payload):string
     {
         $sku=$payload['sku'];$data=$payload['data'];
@@ -466,6 +495,11 @@ final class DirectListingPublication
             if($offer&&($reply['sku']??null)!==$sku)throw new MarketplaceStockFailure(uncertain:true);
             $receipt=$reply['submissionId']??null;
         }elseif($this->provider==='ciceksepeti'){
+            if($this->config['environment']==='production')
+                $data['products'][0]['images']=array_slice($data['products'][0]['images'],0,self::CICEK_IMAGE_LIMIT);
+            if(isset($payload['previousReceipt'])&&(!is_int($payload['catalogCheckedAt']??null)||
+                $payload['catalogCheckedAt']>time()||$payload['catalogCheckedAt']<time()-900))
+                throw new \DomainException('Çiçeksepeti tam katalog doğrulamasının süresi doldu.');
             if($this->cicekListing($sku)!==null)throw new \DomainException('Bu stok koduyla mevcut Çiçeksepeti ilanı var.');
             $reply=$this->http->request('POST',$this->url('/api/v1/Products'),$this->headers,$data,$this->deadline,true);
             $receipt=$reply['batchId']??null;
