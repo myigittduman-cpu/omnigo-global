@@ -22,7 +22,7 @@ final class MarketplaceCatalogChanges
     {
         $fields = ['title','sku','barcode','quantity','offerPriceCents','saleActive','saleState','brand','model',
             'imageCandidates','imageBrand','invoiceCatalogId','invoiceModel','sourceCatalogId','stockBarcode',
-            'stockHasVariants','stockWriteEligible','sourceContent'];
+            'stockHasVariants','stockWriteEligible','sourceContent','pttGtin','pttEan'];
         $values = array_intersect_key($data, array_flip($fields));
         foreach (['saleActive','stockHasVariants','stockWriteEligible'] as $key)
             if (isset($values[$key])) $values[$key] = (bool)$values[$key];

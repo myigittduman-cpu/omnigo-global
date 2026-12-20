@@ -36,6 +36,8 @@ final class InventoryCatalog
             $previous=MarketplaceCatalogChanges::previous($old);
             $before=(string)($previous['barcode']??'');
             $after=(string)($listing['barcode']??'');
+            if($provider==='PTT AVM'&&self::validGtin($before)&&InventoryBarcodeIdentity::code($before)===InventoryBarcodeIdentity::code($after))
+                $after=$listing['barcode']=$before;
             $changed=$old && InventoryLiveSkuIdentity::normalize($old['sku'])!==InventoryLiveSkuIdentity::normalize($listing['sku']);
             $idefixTarget=$changed&&$provider==='idefix'?$this->legacyIdefixTarget($company,$old,$listing,$previous):null;
             $correctLegacyIdefixSku=$changed && $provider==='idefix' && $before===$after
@@ -181,7 +183,17 @@ final class InventoryCatalog
     {
         if(!$this->db->pdo->inTransaction())return $this->db->transaction(fn()=>$this->protectedIntake($company,$provider,$listing,$onlyNew));
         $this->db->run('SAVEPOINT inventory_new_listing');
-        $key=$this->writeListing($company,$provider,$listing,$onlyNew,true);
+        try{
+            $key=$this->writeListing($company,$provider,$listing,$onlyNew,true);
+        }catch(CatalogIdentityConflict $error){
+            if($provider!=='PTT AVM')throw $error;
+            $this->db->run('ROLLBACK TO SAVEPOINT inventory_new_listing');
+            $this->db->run('RELEASE SAVEPOINT inventory_new_listing');
+            $old=$this->db->one('SELECT * FROM inventory_listings WHERE company_id=? AND provider=? AND listing_key=?',
+                [$company,$provider,hash('sha256',$listing['id'])]);
+            (new MarketplaceCatalogChanges($this->db))->record($company,$provider,$listing,$old,$error->getMessage());
+            return null;
+        }
         if($key===null)$this->db->run('ROLLBACK TO SAVEPOINT inventory_new_listing');
         $this->db->run('RELEASE SAVEPOINT inventory_new_listing');
         return $key;
@@ -201,6 +213,13 @@ final class InventoryCatalog
             $old=$this->db->one('SELECT * FROM inventory_listings WHERE company_id=? AND provider=? AND listing_key=?',[$company,$provider,$source]);
             if($onlyNew&&$old)return null;
             $evidence=$old?json_decode($old['evidence'],true,32,JSON_THROW_ON_ERROR):['observations'=>[],'periods'=>[]];
+            if($provider==='PTT AVM'){
+                $previous=($evidence['pttGtin']??'')?:($evidence['pttEan']??'');
+                $observed=($listing['pttGtin']??'')?:($listing['pttEan']??'');
+                if(!empty($listing['pttIdentifierConflict'])||($previous!==''&&$observed!==''
+                    &&InventoryBarcodeIdentity::code($previous)!==InventoryBarcodeIdentity::code($observed)))
+                    throw new CatalogIdentityConflict('PTT AVM ürününün EAN ve barkod bilgileri çelişiyor. İlan eşleştirmesini kontrol edin.');
+            }
             unset($evidence['observedSellerSku']);
             $sku=trim($listing['sku']??'');
             $evidence['sellerSkuCaptured']=true;
@@ -301,7 +320,14 @@ final class InventoryCatalog
                 if(!InventoryPanelObservation::current($snapshot,$panel,time()))$evidence['panelObservation']['invalidatedAt']=time();
             }
             $evidence['offerPriceCents']=$listing['offerPriceCents']??null;
-            if($provider==='PTT AVM'){$evidence['stockBarcode']=$listing['stockBarcode']??'';$evidence['stockHasVariants']=!empty($listing['stockHasVariants']);}
+            if($provider==='PTT AVM'){
+                $evidence['stockBarcode']=$listing['stockBarcode']??'';
+                $evidence['stockHasVariants']=!empty($listing['stockHasVariants']);
+                foreach(['pttGtin','pttEan'] as $field){
+                    if(empty($listing[$field]))unset($evidence[$field]);
+                    else $evidence[$field]=$listing[$field];
+                }
+            }
             if(in_array($provider,['Koçtaş','Amazon Türkiye'],true))$evidence['stockWriteEligible']=($listing['stockWriteEligible']??false)===true;
             if($resolved&&$bound===null)$this->saveAliases($company,$provider,$key,[$sku]);
             $json=json_encode($evidence,JSON_THROW_ON_ERROR);

@@ -22,11 +22,11 @@ final class InventoryCatalogPage
                 'pazarama'=>['id'=>(string)($r['code']??''),'title'=>$r['displayName']??$r['name']??'','sku'=>$r['stockCode']??'','barcode'=>$r['code']??'','quantity'=>$r['stockCount']??null],
                 'idefix'=>['id'=>(string)($r['barcode']??''),'title'=>$r['title']??'','sku'=>$r['vendorStockCode']??'','barcode'=>$r['barcode']??'','quantity'=>$r['inventoryQuantity']??null,'model'=>$r['productMainId']??'','brand'=>$r['matchedProduct']['brand']??'','modelVerified'=>true],
                 'koctas'=>['id'=>(string)($r['offer_id']??''),'title'=>$r['product_title']??'','sku'=>$r['shop_sku']??'','barcode'=>self::gtin($r['product_references']??[]),'quantity'=>$r['quantity']??null],
-                'pttavm'=>['id'=>(string)($r['urunId']??''),'title'=>$r['urunAdi']??'','sku'=>$r['urunKodu']??'','barcode'=>($r['gtin']??'')?:($r['barkod']??''),'quantity'=>$r['miktar']??null],
+                'pttavm'=>['id'=>(string)($r['urunId']??''),'title'=>$r['urunAdi']??'','sku'=>$r['urunKodu']??'','quantity'=>$r['miktar']??null,
+                    ...self::pttIdentifiers($r)],
             };
             $item['saleActive']=$provider==='pazarama'&&$pazaramaApproved?true:InventorySaleStatus::fromSource($provider,$r);
             $item['offerPriceCents']=InventoryCatalogOfferPrice::extract($provider,$r);
-            if($provider==='pttavm'){$item['stockBarcode']=is_string($r['barkod']??null)?trim($r['barkod']):'';$item['stockHasVariants']=!empty($r['variantListesi']);}
             if($provider==='koctas')$item['stockWriteEligible']=KoctasStockEligibility::canWrite($r);
             $item['imageCandidates']=InventoryImageCandidates::extract($r);
             $item['sourceContent']=InventoryListingContent::fromSource($r);
@@ -38,7 +38,7 @@ final class InventoryCatalogPage
             if($provider==='idefix'&&($confirmedIdefixSellerSkus[$item['id']]??null)===$item['sku'])
                 $item['confirmedIdefixSellerSku']=$item['sku'];
             if($item['quantity']!==null){$q=filter_var($item['quantity'],FILTER_VALIDATE_INT);if($q===false||$q<0)throw new \DomainException('Kaynak stok adedi doğrulanamadı.');$item['quantity']=$q;}
-            $item['aliases']=array_values(array_unique(array_filter([$item['sku'],$item['barcode'],(string)($r['hepsiburadaSku']??''),(string)($r['product_sku']??''),(string)($r['productMainId']??''),(string)($r['barkod']??'')])));
+            $item['aliases']=!empty($item['pttIdentifierConflict'])?[]:array_values(array_unique(array_filter([$item['sku'],$item['barcode'],(string)($r['hepsiburadaSku']??''),(string)($r['product_sku']??''),(string)($r['productMainId']??''),$item['stockBarcode']??(string)($r['barkod']??'')])));
             // A parent stock quantity cannot represent several independent variants.
             if($provider==='pttavm'&&!empty($r['variantListesi'])){
                 foreach($r['variantListesi'] as $variant){
@@ -80,6 +80,26 @@ final class InventoryCatalogPage
         }
         return $result;
     }
+    /** PTT's write barcode can be a legacy merchant key, independent of the product's EAN. */
+    private static function pttIdentifiers(array $row):array
+    {
+        $stock=is_string($row['barkod']??null)?trim($row['barkod']):'';
+        $fields=['stockBarcode'=>$stock,'stockHasVariants'=>!empty($row['variantListesi'])];
+        if($fields['stockHasVariants'])return $fields+['barcode'=>''];
+        $read=static fn(mixed $value):string=>InventoryBarcodeIdentity::barcode(is_int($value)?(string)$value:$value);
+        $gtin=$read($row['gtin']??null);
+        $ean=$read($row['ean']??null);
+        $fields+=['pttGtin'=>$gtin,'pttEan'=>$ean];
+        $explicit=$gtin!==''?$gtin:$ean;
+        $product=$explicit!==''?$explicit:$read($row['barkod']??null);
+        $conflict=($gtin!==''&&$ean!==''&&InventoryBarcodeIdentity::code($gtin)!==InventoryBarcodeIdentity::code($ean))
+            ||(InventoryCatalog::validGtin($stock)&&InventoryCatalog::validGtin($product)
+                &&InventoryBarcodeIdentity::code($stock)!==InventoryBarcodeIdentity::code($product));
+        // Keep non-GTIN merchant references as evidence. Invalid numeric identifiers cannot establish a match.
+        if($conflict||($explicit!==''&&ctype_digit($explicit)&&!InventoryCatalog::validGtin($explicit)))$product='';
+        return $fields+['barcode'=>$product,'pttIdentifierConflict'=>$conflict];
+    }
+
     private static function gtin(array $refs):string
     {
         foreach($refs as $ref)if(in_array(strtoupper((string)($ref['reference_type']??'')),['EAN','GTIN','UPC'],true)&&InventoryCatalog::validGtin((string)($ref['reference']??'')))return (string)$ref['reference'];

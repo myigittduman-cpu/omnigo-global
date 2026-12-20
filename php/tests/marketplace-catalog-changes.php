@@ -40,5 +40,54 @@ $catalog->observe(4,$channel,$normalize(['urunAciklamasi'=>'','images'=>[],'attr
 $content=$stocks->forKeys(4,[$key],includeContent:true)[$key][0]['content'];
 if($content['description']!==''||$content['images']!==[]||$content['attributes']!==[])
     throw new RuntimeException('Explicit removals were ignored.');
+
+$merchant=['urunId'=>'31','urunKodu'=>'legacy-123','barkod'=>'merchant-123','aktif'=>false];
+$catalog->observe(4,$channel,$normalize($merchant));
+$ean='4006381333931';
+$alternate='5901234123457';
+$item=$normalize($merchant+['ean'=>' '.$ean.' ']);
+if($item['barcode']!==$ean||$item['stockBarcode']!=='merchant-123'||$item['sku']!=='legacy-123')
+    throw new RuntimeException('PTT read and write identities were mixed.');
+$lookup=static fn()=> $db->one("SELECT product_key,sku,evidence,source_quantity FROM inventory_listings WHERE company_id=4 AND provider='PTT AVM' AND remote_id='31'");
+$original=$lookup()['product_key'];
+$other=$catalog->ingest(4,'n11',['id'=>'other','title'=>'Another card','sku'=>'main','barcode'=>$ean,'quantity'=>3]);
+$catalog->observe(4,$channel,$item);
+$current=$lookup();
+$facts=MarketplaceCatalogChanges::previous($current);
+if($current['product_key']!==$original||$current['product_key']===$other||$current['sku']!=='legacy-123'
+    ||$facts['pttEan']!==$ean||$facts['sourceBarcode']!==$ean||$facts['barcode']!==$ean
+    ||Omnigo\MarketplaceProviderWrites::pttBarcode($db,4,'legacy-123','31')!=='merchant-123')
+    throw new RuntimeException('PTT EAN lost or existing card and stock barcode changed.');
+$equivalent=$normalize($merchant+['gtin'=>'0'.$ean,'ean'=>(int)$ean]);
+if($equivalent['barcode']!=='0'.$ean||$equivalent['pttIdentifierConflict'])throw new RuntimeException('Equivalent identifiers not normalized.');
+$catalog->observe(4,$channel,$equivalent);
+$beforeConflict=$lookup();
+if($events->feed(4,$channel)['open']||MarketplaceCatalogChanges::previous($beforeConflict)['pttGtin']!=='0'.$ean)
+    throw new RuntimeException('Equivalent EAN reported as changed.');
+$conflict=$normalize($merchant+['ean'=>$ean,'gtin'=>$alternate,'miktar'=>2]);
+if(!$conflict['pttIdentifierConflict']||$conflict['barcode']!==''||$conflict['aliases'])throw new RuntimeException('Conflicting identifiers exposed as matchable.');
+$catalog->observe(4,$channel,$conflict);
+if($lookup()!==$beforeConflict||count($events->feed(4,$channel)['open'])!==1)
+    throw new RuntimeException('PTT identity conflict overwrote existing evidence.');
+$catalog->observe(4,$channel,$equivalent);
+if($events->feed(4,$channel)['open'])throw new RuntimeException('PTT identity review did not resolve.');
+$collision=$normalize([...$merchant,'urunId'=>'32','ean'=>$ean,'barkod'=>$alternate]);
+if($catalog->ingestNew(4,$channel,$collision)!==null||$catalog->ingestReplay(4,$channel,$collision)!==null
+    ||$db->one("SELECT 1 FROM inventory_listings WHERE company_id=4 AND remote_id='32'"))
+    throw new RuntimeException('Manual PTT import accepted conflicting product identities.');
+$reference=$normalize([...$merchant,'urunId'=>'33','urunKodu'=>'legacy-456','ean'=>'SELLER-CODE']);
+$catalog->observe(4,$channel,$reference);
+$merchantFacts=json_decode($db->one("SELECT evidence FROM inventory_listings WHERE company_id=4 AND remote_id='33'")['evidence'],true,32,JSON_THROW_ON_ERROR);
+if($merchantFacts['pttEan']!=='SELLER-CODE'||$merchantFacts['sourceBarcode']!=='SELLER-CODE'||$merchantFacts['barcode']!=='')
+    throw new RuntimeException('Merchant reference treated as valid GTIN.');
+$changed=$normalize([...$merchant,'urunId'=>'33','urunKodu'=>'legacy-456','ean'=>'OTHER-CODE']);
+if($catalog->ingestReplay(4,$channel,$changed)!==null||
+    MarketplaceCatalogChanges::previous($db->one("SELECT * FROM inventory_listings WHERE company_id=4 AND remote_id='33'"))['pttEan']!=='SELLER-CODE')
+    throw new RuntimeException('Changed merchant reference was not quarantined.');
+$invalid=$normalize($merchant+['ean'=>'4006381333932']);
+if($invalid['barcode']!==''||$invalid['pttEan']!=='4006381333932')throw new RuntimeException('Invalid EAN used as product barcode.');
+$variant=$normalize($merchant+['gtin'=>$alternate,'ean'=>$ean,'variantListesi'=>[['variantBarkod'=>'VAR1','miktar'=>2]]]);
+if($variant['barcode']!=='VAR1'||isset($variant['pttEan'])||isset($variant['pttGtin'])||!$variant['stockHasVariants'])
+    throw new RuntimeException('Parent barcode leaked into PTT variant.');
 echo "Catalog changes, quarantine, recovery, replay and isolation verified.\n";
 
