@@ -4,6 +4,8 @@ namespace Omnigo;
 
 final class ConnectionHealth
 {
+    private const PRICE_CANCELLED_BY_USER='Kullanıcı isteğiyle fiyat gönderimi durduruldu.';
+
     public function __construct(private Database $db,private ?DeliveryCipher $cipher=null) {}
     private function latestUpdates(int $company,array &$operations=[]): array
     {
@@ -15,13 +17,16 @@ final class ConnectionHealth
             $latest[$provider][$operation]['states'][]=$state;
         };
         if(IntegrationImportSchema::tableAvailable($this->db,'marketplace_price_jobs','receipt')){
-            $visible="(state IN ('failed','uncertain','queued','checking') OR (state='succeeded' AND NULLIF(receipt,'') IS NOT NULL))";
+            // Exclude unsent cancellations before MAX(created) and from tied rows.
+            // HEX keeps the marker byte-exact even with case-insensitive MySQL collations.
+            $visible="(state IN ('failed','uncertain','queued','checking') OR (state='succeeded' AND NULLIF(receipt,'') IS NOT NULL))
+                AND NOT (state='failed' AND COALESCE(LENGTH(receipt),0)=0 AND HEX(COALESCE(message,''))=HEX(?))";
             $rows=$this->db->all("SELECT q.*,
                 CASE WHEN q.provider='amazontr' AND q.state='failed' AND q.message=? THEN 'closed' ELSE q.state END outcome
                 FROM marketplace_price_jobs q
                 JOIN (SELECT company_id,provider,MAX(created) AS created FROM marketplace_price_jobs WHERE company_id=? AND $visible GROUP BY company_id,provider) newest
                 ON newest.company_id=q.company_id AND newest.provider=q.provider AND newest.created=q.created WHERE $visible",
-                [MarketplacePriceWorker::AMAZON_CLOSED,$company]);
+                [MarketplacePriceWorker::AMAZON_CLOSED,$company,self::PRICE_CANCELLED_BY_USER,self::PRICE_CANCELLED_BY_USER]);
             foreach($rows as $row)$jobs[]=[...$row,'operation'=>'price','at'=>(int)$row['created']];
         }
         if(IntegrationImportSchema::tableAvailable($this->db,'marketplace_stock_requests','receipt_id')){
