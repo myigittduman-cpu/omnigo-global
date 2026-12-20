@@ -48,9 +48,20 @@ try{
     $blocked=new MarketplaceListingSale($db,MarketplaceStockPilot::load($settings.'.missing'),$vault);
     expectStatus(!$blocked->offers(2,$card)['offers'][0]['writable'],'Pazarama yazma yetkisi gereklidir.');
     expectStatus($sale->offers(2,$card)['offers'][0]['writable'],'Pazarama izni doğrulanamadı.');
-    $sale->enqueue(2,$card,['active'=>false]+$item,$fixture->actor);
+    $fixture->addListing('trendyol',$barcode,'STATUS-1',$card);
+    $vault->save(2,['enabled'=>true,'apiKey'=>'fixture','apiSecret'=>'fixture'],'n11');
+    $fixture->addListing('n11',$barcode,'STATUS-1',$card);
+    $offers=array_column($sale->offers(2,$card)['offers'],null,'provider');
+    expectStatus(count($offers)===2&&$offers['Pazarama']['key']!==$offers['n11']['key'],'Aynı barkodlu kanallar ayrı seçilmeli.');
+    try{
+        $sale->enqueue(2,$card,['active'=>false]+$item,$fixture->actor);
+        throw new RuntimeException('Ortak barkod tek başına kanal seçmemeli.');
+    }catch(OutOfBoundsException){}
+    $sale->enqueue(2,$card,['active'=>false,'listingKey'=>$offers['Pazarama']['key']]+$item,$fixture->actor);
     $row=$db->one('SELECT * FROM marketplace_listing_transfers');
     $plan=json_decode($row['payload'],true,64,JSON_THROW_ON_ERROR);
+    expectStatus($plan['sale']['provider']==='pazarama'&&$plan['sale']['key']===$item['listingKey'],'Pazarama ilanı seçilmeli.');
+    expectStatus($sale->offers(2,$card,$item['requestId'])['status']['listingKey']===$offers['Pazarama']['key'],'İşlem doğru sütuna dönmeli.');
     $sale->advance($row,$plan);
     expectStatus($writes===0&&$plan['lines'][0]['state']==='waiting','Gönderilmemiş iş tekrar sıraya alınmalı.');
     $defer=false;
@@ -68,6 +79,10 @@ try{
     $product['stockCount']=5;
     $sale->advance($row,$plan);
     expectStatus($writes===1&&$plan['lines'][0]['state']==='succeeded','Pazaryerinden tekrar okunmalı.');
+    foreach($db->all('SELECT provider,evidence FROM inventory_listings WHERE company_id=? AND listing_key=?',[2,$item['listingKey']]) as $other){
+        $active=json_decode($other['evidence'],true,64,JSON_THROW_ON_ERROR)['saleActive'];
+        expectStatus((bool)$active===($other['provider']!=='Pazarama'),'Başka kanaldaki satış durumu değişmemeli.');
+    }
     echo "Pazarama satış durumu doğrulandı.\n";
 }finally{
     unlink($key);

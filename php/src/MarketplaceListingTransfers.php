@@ -131,7 +131,7 @@ final class MarketplaceListingTransfers
         if(isset($prior['sale'])){
             $sale=$prior['sale'];
             return (new MarketplaceListingSale($this->db,MarketplaceStockPilot::load(),$this->vault))->enqueue($company,$card,
-                ['confirmed'=>true,'requestId'=>$id,'active'=>$sale['active'],'listingKey'=>$sale['key'],'retryOf'=>$previousId],$user);
+                ['confirmed'=>true,'requestId'=>$id,'active'=>$sale['active'],'listingKey'=>MarketplaceListingSale::offerKey($sale['provider'],$sale['key']),'retryOf'=>$previousId],$user);
         }
         return TransactionRetry::run($this->db,function()use($company,$card,$id,$provider,$previousId,$user,$verifyOnly){
             $this->db->one('SELECT id FROM companies WHERE id=?'.$this->db->lock(),[$company]);
