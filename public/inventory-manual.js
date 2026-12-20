@@ -82,6 +82,12 @@ export function openManualProduct({endpoint,current,refresh,onOpen,providers=[],
    savedProduct=result;
    if(detailed)await detailed.saveContent(result.key,result.purchasePriceCents,requestId);
    if(!alive())return false;
+   // The pending-changes dialog owns navigation after a successful save.
+   if(event.detail?.saveBeforeLeave){
+    void refresh();
+    showFeedback(t(quickCard?'Stok kartı oluşturuldu.':'Ürün kaydedildi.'));
+    return true;
+   }
    const openCard=quickCard||detailed||event.submitter?.hasAttribute('data-save-and-open');
    if(openCard)dialog.addEventListener('close',()=>{if(current())onOpen?.({...payload,key:result.key},{newProduct:newProductWorkflow&&!connect});},{once:true});
    dialog.close();void refresh();

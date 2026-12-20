@@ -16,6 +16,20 @@ function fixture(){
  form.closest=()=>dialog;api.watchDialogDrafts(dialog,'Firma');
  return {...api,dialog,form,field,prompts,decide:fn=>decide=fn};
 }
+test('Saving before navigation lets the caller choose the destination without reopening the saved card',async()=>{
+ const f=fixture();
+ let saves=0;
+ f.field.value='New stock card';
+ f.form.onsubmit=async event=>{
+  assert.equal(event.type,'submit');
+  assert.equal(event.detail.saveBeforeLeave,true);
+  saves++;return true;
+ };
+ f.decide(options=>options.save());
+ assert.equal(await f.canLeaveDialogDrafts(),true);
+ assert.equal(await f.canLeaveDialogDrafts(),true);
+ assert.equal(saves,1);
+});
 test('Ayar sekmesinde kaydetmeden devam değeri geri alır, sonraki değişikliği yine korur',async()=>{
  const f=fixture();f.field.value='Taslak';
  assert.equal(await f.canLeaveDialogDrafts({withinDialog:true}),false);assert.equal(f.field.value,'Taslak');

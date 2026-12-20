@@ -96,7 +96,7 @@ export function watchDialogDrafts(dialog,title,{guard}={}){
       if(typeof form.onsubmit!=='function'||form.onsubmit.constructor.name!=='AsyncFunction')throw new Error(i18nT('Vazgeç ile forma dönüp bu işlemi kendi Kaydet düğmesinden tamamlayın.'));
       saving++;
       try{
-       const result=await form.onsubmit(new Event('submit',{cancelable:true}));
+       const result=await form.onsubmit(new CustomEvent('submit',{cancelable:true,detail:{saveBeforeLeave:true}}));
        const error=form.querySelector('.form-error,[role=alert]')?.textContent?.trim();
        if(result===false||error)throw new Error(error||i18nT('Kayıt tamamlanamadı. Bilgileriniz korunuyor.'));
        if(dialog.contains(form))forms.set(form,snapshot(form));
