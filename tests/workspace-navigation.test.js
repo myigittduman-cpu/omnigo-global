@@ -45,17 +45,17 @@ test('Bilinmeyen rol için gezinme üretilmez; başlık metni HTML olarak çalı
 });
 
 test('Masaüstü düzeni yalnız gerçekten görünen bağlantıları sayar',()=>{
- const pages=['inventory','deliveries','shipments','orders'];
+ const pages=['orders','inventory','deliveries','shipments'];
  const operationNames={orders:'Siparişler',inventory:'Stok Yönetimi',shipments:'Şehir Dışı Sevkiyat',deliveries:'Teslimat Evrakları'};
  for(let mask=0;mask<2**pages.length;mask++){
   const visible=pages.filter((_,index)=>mask&(1<<index));
   const access={pages:Object.fromEntries(pages.map(page=>[page,'shown'])),grants:Object.fromEntries(pages.map(page=>[page,{view:visible.includes(page)}]))};
   const html=workspaceNavigation(operationNames,{user:{role:'client'},view:'inventory',data:{workspaceAccess:access}});
-  assert.deepEqual(ids(html),[...visible.filter(page=>page==='orders'),...visible.filter(page=>page!=='orders')]);
+  assert.deepEqual(ids(html),visible);
   const management=html.match(/<section[^>]*data-menu-group="management"[\s\S]*?<\/section>/)?.[0]??'';
   const operations=html.match(/<section[^>]*data-menu-group="operations"[\s\S]*?<\/section>/)?.[0]??'';
-  assert.deepEqual(ids(management),visible.filter(page=>page==='orders'));
-  assert.deepEqual(ids(operations),visible.filter(page=>page!=='orders'));
+  assert.deepEqual(ids(management),[]);
+  assert.deepEqual(ids(operations),visible);
   for(const group of [management,operations].filter(Boolean))assert.ok(group.includes('data-menu-count="'+ids(group).length+'"'));
  }
 });
@@ -63,7 +63,7 @@ test('Masaüstü düzeni yalnız gerçekten görünen bağlantıları sayar',()=
 test('Yönetici stok kartları Operasyon grubunda kalır',()=>{
  const html=workspaceNavigation({overview:'Genel bakış',stockCards:'Stok Kartları'},{user:{role:'admin'},view:'stockCards'});
  const operations=html.match(/<section[^>]*data-menu-group="operations"[\s\S]*?<\/section>/)?.[0]??'';
- assert.deepEqual(ids(operations),['returns','stockCards','deliveries','shipments','cityProducts']);
+ assert.deepEqual(ids(operations),['orders','inbox','returns','stockCards','deliveries','shipments','cityProducts']);
  assert.match(operations,/data-nav="stockCards"[^>]*aria-current="page"/);
 });
 

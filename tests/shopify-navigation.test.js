@@ -19,10 +19,10 @@ function managementLinks(markup){
  return [...group.matchAll(/data-nav="([^"]+)"/g)].map(match=>match[1]);
 }
 
-test('Shopify yönetim menüsünde soruların hemen yanında ve yalnız bir kez yer alır',()=>{
+test('Shopify yönetim menüsünde Dosya Merkezi yanında ve yalnız bir kez yer alır',()=>{
  const state=workspace('admin');
  const html=workspaceNavigation(names,state);
- assert.deepEqual(managementLinks(html),['overview','fileCenter','orders','inbox','shopify']);
+ assert.deepEqual(managementLinks(html),['overview','fileCenter','shopify']);
  assert.equal(html.match(/data-nav="shopify"/g)?.length,1);
  assert.match(html,/data-nav="shopify"[^>]*aria-current="page"/);
  assert.ok(html.split('data-nav="shopify"')[1].split('</button>')[0].includes(icon('store')));
@@ -40,7 +40,8 @@ test('Yetkili müşterinin Shopify bağlantısı diğer menü ve işlem izinleri
  assert.equal(customerCan(state,'shopify','export'),false);
  assert.equal(customerCan(state,'shopify','edit'),false);
  assert.equal(adminCanOpenHiddenPage(state,'shopify'),false);
- assert.deepEqual(managementLinks(workspaceNavigation(names,state)),['orders','shopify']);
+ assert.deepEqual(managementLinks(workspaceNavigation(names,state)),['shopify']);
+ assert.match(workspaceNavigation(names,state),/data-menu-group="operations"[\s\S]*?data-nav="orders"/);
  for(const mobile of [true,false])assert.doesNotMatch(portalNavigation(names,state,{mobile}),/data-nav="shopify"/);
 });
 

@@ -14,6 +14,15 @@ const state={
 };
 const render=value=>workspaceNavigation({},value,false,true);
 
+test('Ana ekranda Siparişler ve Pazaryeri Soruları yalnız Operasyon içinde görünür',()=>{
+ const html=render({...state,data:{...state.data,shopifyAvailable:true}});
+ const groups=Object.fromEntries([...html.matchAll(/<section class="home-group" data-menu-group="([^"]+)"[\s\S]*?<\/section>/g)]
+  .map(([section,id])=>[id,[...section.matchAll(/data-nav="([^"]+)"/g)].map(m=>m[1])]));
+ assert.deepEqual(groups.management,['overview','fileCenter','shopify']);
+ assert.deepEqual(groups.operations.slice(0,2),['orders','inbox']);
+ for(const page of ['orders','inbox'])assert.equal(Object.values(groups).flat().filter(id=>id===page).length,1);
+});
+
 test('Home cards include the enabled seller links and the same connected sellers in the product launcher',()=>{
  const result=render(state);
  assert.doesNotMatch(result,/\sstyle\s*=/i,'The production CSP disallows inline styles');

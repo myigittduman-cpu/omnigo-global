@@ -372,6 +372,13 @@ html body #app [data-home-hub] .topbar>.top-actions{align-self:stretch;justify-s
  #workspace-directory:has(.home-stock-groups) .home-symbol{width:30px}
  #workspace-directory .home-stocks{gap:6px}
 }
+@media(min-width:1280px) and (max-height:960px){
+ #app #workspace-directory:has(.home-stock-groups) .home-tiles:has(> :nth-child(6)) .home-card{
+  padding-block:6px;gap:4px;justify-content:flex-start;
+ }
+ #workspace-directory:has(.home-stock-groups) .home-tiles:has(> :nth-child(6)) .home-symbol{width:30px}
+ #workspace-directory:has(.home-stock-groups) .home-tiles:has(> :nth-child(6)) .home-caption{min-height:0;flex:1}
+}
 @media(min-width:1101px) and (max-height:749px){
  html.omnigo-desktop-shell body #app .workspace > [data-home-hub]:has(.home-stock-groups){padding-block:10px}
  html.omnigo-desktop-shell #app #workspace-directory.home-directory:has(.home-stock-groups){row-gap:8px}

@@ -6,7 +6,7 @@ import {customerCan} from '../public/customer-access.js';
 import {shipmentCapabilities} from '../public/shipment-permissions.js';
 import {workspaceMenuLabelText} from '../public/workspace-menu-labels.js';
 
-const groups={management:['overview','fileCenter','orders'],operations:['returns','inventory','deliveries','shipments'],finance:['financeProfitability','analytics','payments'],system:['support']};
+const groups={management:['overview','fileCenter'],operations:['orders','returns','inventory','deliveries','shipments'],finance:['financeProfitability','analytics','payments'],system:['support']};
 const names=Object.fromEntries([...Object.values(groups).flat(),'overviewSales','overviewTop','overviewWork','tasks','reports','channels','cityProducts'].map(p=>[p,p]));
 function state(role='store_manager'){
  const visible=[...Object.values(groups).flat(),'overviewSales','overviewTop','overviewWork','shipmentInvoices'];
@@ -41,9 +41,9 @@ test('Standart rollerin destek oluşturması açık, ek işlem yetkileri kapalı
 test('Vizyona müşteri sırasını kullanır ve rol sınırları korunur',()=>{
  const s=state('accounting_logistics');delete s.data.workspaceAccess.interfacePreset;s.company=1;
  assert(!usesCustomerWorkspaceStandard(s));
- assert.deepEqual(customerWorkspaceGroups[0].pages,['overview','fileCenter','orders','inbox','shopify']);
+ assert.deepEqual(customerWorkspaceGroups[0].pages,['overview','fileCenter','shopify']);
  assert.doesNotMatch(workspaceNavigation({...names,shopify:'Shopify'},s),/data-nav="shopify"/);
- assert(!customerWorkspaceGroups[1].pages.includes('orders'));
+ assert.deepEqual(customerWorkspaceGroups[1].pages.slice(0,2),['orders','inbox']);
  assert.equal(customerCan(s,'support'),false);
  assert.equal(workspaceMenuLabelText(s,'shipments'),'Sevkiyatlar');
  const labeled=state();labeled.workspaceMenuLabels={company:2,context:0,labels:{shipments:'Özel kargo adı'}};
