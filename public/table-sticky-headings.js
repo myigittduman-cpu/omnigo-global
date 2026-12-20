@@ -1,6 +1,24 @@
 const clipping=/^(auto|scroll|hidden|clip|overlay)$/;
 const scrollable=/^(auto|scroll|overlay)$/;
 const headingSelector='table:not([data-local-sticky-head]) > thead';
+const fittedViewport='data-portal-table-fits';
+
+// An empty overflow:auto viewport still captures position:sticky in both axes.
+// Only release the table's own wrapper while it has no scroll range.
+function syncViewports(heads,previous,view){
+ const next=new Set();
+ for(const head of heads){
+  const table=head.parentElement,frame=table.parentElement;
+  if(!frame?.classList.contains('corporate-table-viewport')||!frame.clientWidth||!frame.clientHeight)continue;
+  if(!previous.has(frame)&&view.getComputedStyle(frame).overflowX!=='auto')continue;
+  if(frame.scrollWidth>frame.clientWidth||frame.scrollHeight>frame.clientHeight||
+     table.offsetWidth>frame.clientWidth||table.offsetHeight>frame.clientHeight)continue;
+  next.add(frame);
+ }
+ for(const frame of previous)if(!next.has(frame))frame.removeAttribute(fittedViewport);
+ for(const frame of next)if(!previous.has(frame))frame.setAttribute(fittedViewport,'');
+ return next;
+}
 
 function clippingParents(head,doc,view){
  const parents=[];
@@ -31,6 +49,7 @@ export function observeTableHeadings(root){
   view.CSS?.supports('animation-range: 10px 100px');
  const known=new Map(),visible=new Set();
  const timelineSources=new Set(),layoutNodes=new Set();
+ let fitted=new Set();
  const schedule=()=>{if(!scheduled)scheduled=view.requestAnimationFrame(update);};
  const intersection=new view.IntersectionObserver(entries=>{
   for(const entry of entries){
@@ -51,9 +70,10 @@ export function observeTableHeadings(root){
   const next=new Set();
   const nextSources=new Set();
   const nextLayout=new Set();
-  for(const head of root.querySelectorAll(headingSelector)){
+  const heads=[...root.querySelectorAll(headingSelector)].filter(head=>head.rows.length&&head.offsetWidth>1&&head.offsetHeight>1);
+  if(view.CSS?.supports('overflow: clip'))fitted=syncViewports(heads,fitted,view);
+  for(const head of heads){
    const table=head.parentElement;
-   if(!head.rows.length||head.offsetWidth<=1||head.offsetHeight<=1)continue;
    next.add(table);
    let item=known.get(table);
    if(!item||item.head!==head){
@@ -129,7 +149,8 @@ export function observeTableHeadings(root){
   scheduled=0;
   const layoutChanged=dirty;
   if(dirty){dirty=false;sync();}
-  const positions=[...visible].filter(item=>layoutChanged||!item.native&&!item.timeline).map(item=>[item,measure(item)]);
+  const targets=layoutChanged?[...known.values()]:[...visible].filter(item=>!item.native&&!item.timeline);
+  const positions=targets.map(item=>[item,measure(item)]);
   for(const [item,{shift,native,timeline,start,travel,top,source}] of positions){
    if(item.native===native&&item.timeline===timeline&&item.shift===shift&&item.top===top&&item.start===start&&item.travel===travel&&item.source===source)continue;
    if(item.native!==native)item.head.toggleAttribute('data-portal-table-head-native',native);
@@ -160,6 +181,7 @@ export function observeTableHeadings(root){
   view.removeEventListener('resize',onResize);
   mutations.disconnect();resize.disconnect();intersection.disconnect();
   for(const item of known.values())clear(item);
+  for(const frame of fitted)frame.removeAttribute(fittedViewport);
   for(const source of timelineSources)source.removeAttribute('data-portal-table-scroll');
  };
 }

@@ -258,12 +258,16 @@ body table > thead[data-portal-table-head-pinned] {
 }
 body table > thead[data-portal-table-head] > tr > th {top:auto!important}
 @media screen {
+ /* Keep rounded table edges without creating an idle scroll container above the header. */
+ body .corporate-table-viewport[data-portal-table-fits] {overflow:clip!important}
+ body .panel.file-center {overflow:clip}
  body table > thead[data-portal-table-head-native] {
   position:sticky!important;top:var(--portal-table-head-native-top,0px);transform:none;
  }
  @supports (animation-timeline:scroll(root block)) and (animation-range:10px 100px) {
   [data-portal-table-scroll] {scroll-timeline-name:--portal-table-scroll;scroll-timeline-axis:block}
   body table > thead[data-portal-table-head-timeline] {
+   will-change:translate;
    animation:portal-table-head-follow linear both;
    animation-timeline:var(--portal-table-head-source,scroll(root block));
    animation-range:var(--portal-table-head-start) var(--portal-table-head-end);

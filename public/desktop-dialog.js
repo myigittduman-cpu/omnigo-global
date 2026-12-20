@@ -67,9 +67,12 @@ export function showWorkspacePage(dialog){
   dialog.style.setProperty('--workspace-page-left',frame.left+'px');
   dialog.style.setProperty('--workspace-page-width',frame.width+'px');
  };
- const changed=()=>{
+ const changed=records=>{
   if(!dialog.isConnected||!workspace.isConnected){record.returnToOrigin=false;if(dialog.open)dialog.close();cleanup();return;}
   if(activeDesktopDialog()!==dialog)return;
+  // Text-only clock and counter updates do not change the workspace structure.
+  // ResizeObserver handles any actual change in the navigation's dimensions.
+  if(!records.some(record=>[...record.addedNodes,...record.removedNodes].some(node=>node.nodeType===1)))return;
   protectContent();labelBack(dialog);bounds();
  };
  const escape=event=>{
