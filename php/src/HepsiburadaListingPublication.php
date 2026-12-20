@@ -122,7 +122,7 @@ final class HepsiburadaListingPublication
         $attributes=$item['attributes'];
         $sku=$attributes['merchantSku'];
         $listingPath=$listingBase.'/listings/merchantid/'.$merchant;
-        if($this->listingsBySku($listingPath,$headers,$sku,$deadline))
+        if(empty($item['fastListing'])&&$this->listingsBySku($listingPath,$headers,$sku,$deadline))
             throw new \DomainException('Bu stok koduyla Hepsiburada mağazasında ilan bulunuyor.');
         if(($item['fastListing']??false)===true){
             $code=$item['catalogSku']??'';
@@ -133,6 +133,16 @@ final class HepsiburadaListingPublication
                 throw new \DomainException('Hepsiburada katalog ürünü, kod, fiyat veya stok geçersiz.');
             $requestSku=self::requestSku($item);
             if(!preg_match('/^HB[A-Z0-9]{6,30}$/D',$requestSku))throw new \DomainException('Katalog kodu geçersiz.');
+            $previous=$item['_hbPrevious']??null;
+            if(isset($previous['requestSku'])){
+                $last=$this->result($config,$previous['receipt'],$item,$deadline);
+                $attempt=['fastListing'=>true,'catalogSku'=>$previous['requestSku']];
+                if($last===null||$requestSku===$previous['requestSku']||!self::productMissing($last,$attempt))
+                    throw new \DomainException('Önceki katalog reddi doğrulanamadı. Yeni istek gönderilmedi.');
+            }
+            // A seller can already carry this variant under a different merchant SKU.
+            if($this->scanListings($listingPath,$headers,$sku,$deadline,[$code,$requestSku]))
+                throw new \DomainException('Bu stok veya katalog kodu Hepsiburada mağazasında zaten kayıtlı.');
             $this->requireNewCatalogItem($base,$merchant,$headers,$sku,$attributes['Barcode'],$deadline,$code,$requestSku);
             $result=$this->http->request('POST',$base.'/products/fastlisting',$headers,[[
                 'merchant'=>$merchant,'merchantSku'=>$sku,'productName'=>$attributes['UrunAdi'],
@@ -315,12 +325,30 @@ final class HepsiburadaListingPublication
             if($error->httpStatus!==404)throw $error;
         }
 
-        // SIT returns 404 when the SKU filter has no results. Confirm against the seller's list.
+        return $this->scanListings($path,$headers,$sku,$deadline);
+    }
+
+    private function scanListings(string $path,array $headers,string $sku,int $deadline,array $catalogCodes=[]):array
+    {
+        $expected=null;
+        $seen=[];
         for($offset=0;$offset<2000;){
             $response=$this->http->request('GET',$path.'?offset='.$offset.'&limit=100',$headers,null,$deadline);
             $rows=$this->listingRows($response);
-            $matches=array_values(array_filter($rows,static fn($row)=>$row['merchantSku']===$sku));
-            if($matches!==[])return $matches;
+            $expected??=$response['totalCount']??null;
+            if(!is_int($expected)||($response['totalCount']??null)!==$expected)break;
+            foreach($rows as $row){
+                $code=strtoupper(trim((string)($row['hepsiburadaSku']??'')));
+                if($catalogCodes!==[]&&$code==='')throw new MarketplaceStockFailure();
+                if($catalogCodes!==[]&&(strcasecmp(trim($row['merchantSku']),$sku)===0||in_array($code,$catalogCodes,true)))return [$row];
+                $key=$row['merchantSku']."\0".$code;
+                if(isset($seen[$key]))throw new MarketplaceStockFailure();
+                $seen[$key]=true;
+            }
+            if($catalogCodes===[]){
+                $matches=array_values(array_filter($rows,static fn($row)=>$row['merchantSku']===$sku));
+                if($matches!==[])return $matches;
+            }
             $offset+=count($rows);
             $total=$response['totalCount']??null;
             if(!is_int($total)||$total<$offset)break;

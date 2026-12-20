@@ -125,13 +125,23 @@ final class MarketplacePublicationQueue
                 $saved=json_decode($row['payload'],true,32,JSON_THROW_ON_ERROR);
                 if($row['product_key']===$key&&$row['barcode']===$barcode&&($saved['catalogSku']??null)===$item['catalogSku']&&
                     ($saved['attributes']??null)===$item['attributes']){
-                    if($row['state']!=='rejected'||empty($saved['_hbIssue'])||empty($saved['fastListing'])||
+                    $oldProof=$saved['catalogProof']??[];
+                    $proof=$item['catalogProof'];
+                    $parentCorrection=empty($oldProof['sellerCatalogSku'])&&!empty($proof['sellerCatalogSku'])&&!isset($saved['_hbPrevious']);
+                    // One explicit return to a rechecked variant after a rejected parent, never an automatic retry.
+                    $variantCorrection=($input['reconfirmVariant']??null)===true&&!empty($oldProof['sellerCatalogSku'])&&
+                        !isset($proof['sellerCatalogSku'])&&($proof['singleVariant']??null)===true&&
+                        ($proof['productId']??null)===$oldProof['sellerCatalogSku']&&($proof['sellerBarcode']??null)===$barcode&&
+                        $proof['checkedAt']>max((int)$row['created'],(int)($oldProof['checkedAt']??0))&&
+                        !empty($saved['_hbPrevious']['receipt'])&&!isset($saved['_hbPrevious']['previous']);
+                    if($row['state']!=='rejected'||empty($saved['_hbIssue'])||empty($saved['fastListing'])||!empty($saved['_hbDenied'])||
                         $row['receipt']===''||($input['rejectedReceipt']??null)!==$row['receipt']||
-                        !empty($saved['catalogProof']['sellerCatalogSku'])||empty($item['catalogProof']['sellerCatalogSku'])||
-                        (int)$row['connection_version']!==$version||isset($saved['_hbPrevious']))
+                        (int)$row['connection_version']!==$version||(!$parentCorrection&&!$variantCorrection))
                         return $this->status($company,$key,'hepsiburada');
                     HepsiburadaPublicationCheck::requireBinding($this->db,$company,$version,$this->configuration($company,'hepsiburada'),$saved);
-                    $retry=['receipt'=>$row['receipt'],'issue'=>$saved['_hbIssue'],'created'=>(int)$row['created']];
+                    $retry=['receipt'=>$row['receipt'],'issue'=>$saved['_hbIssue'],'created'=>(int)$row['created'],
+                        'requestSku'=>$oldProof['sellerCatalogSku']??$saved['catalogSku']];
+                    if($variantCorrection)$retry['previous']=$saved['_hbPrevious'];
                     continue;
                 }
                 if($row['product_key']===$key||$row['barcode']===$barcode||($saved['catalogSku']??null)===$item['catalogSku'])

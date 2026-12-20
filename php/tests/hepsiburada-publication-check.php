@@ -73,6 +73,30 @@ foreach([['productId'=>'WRONG'],['sellerBarcode'=>'WRONG'],['singleVariant'=>fal
 verifyHbCheck($queue->enqueueHepsiburadaOffer(7,$key,1,$sample)['state']==='queued','Satıcı kodu düzeltmesi kuyruğa alınamadı.');
 $raw=$db->one("SELECT payload FROM marketplace_publications WHERE company_id=7 AND product_key=?",[$key]);
 verifyHbCheck(json_decode($raw['payload'],true,32,JSON_THROW_ON_ERROR)['_hbPrevious']['receipt']==='TRACK-1','Ret geçmişi kayboldu.');
+$prior=json_decode($raw['payload'],true,32,JSON_THROW_ON_ERROR);
+$prior['_hbIssue']='Catalog mismatch';
+$prior['catalogProof']['checkedAt']=time()-120;
+$db->run("UPDATE marketplace_publications SET state='rejected',receipt='TRACK-2',created=?,payload=? WHERE company_id=7 AND product_key=?",
+    [time()-110,json_encode($prior,JSON_THROW_ON_ERROR),$key]);
+$again=$sample;
+unset($again['catalogProof']['sellerCatalogSku']);
+$again['rejectedReceipt']='TRACK-2';
+$again['reconfirmVariant']=true;
+$again['catalogProof']['checkedAt']=time();
+foreach([['reconfirmVariant'=>false],['rejectedReceipt'=>'TRACK-1'],['catalogProof'=>[...$again['catalogProof'],'productId'=>'OTHER']],
+    ['catalogProof'=>[...$again['catalogProof'],'checkedAt'=>time()-140]],['catalogProof'=>[...$again['catalogProof'],'sellerBarcode'=>'OTHER']]] as $bad)
+    verifyHbCheck($queue->enqueueHepsiburadaOffer(7,$key,1,array_replace($again,$bad))['state']==='rejected','Eski veya yanlış kod ile tekrar denendi.');
+verifyHbCheck($queue->enqueueHepsiburadaOffer(7,$key,1,$again)['state']==='queued','Doğrulanan varyant kuyruğa alınamadı.');
+$readLatest=static fn()=>json_decode($db->one("SELECT payload FROM marketplace_publications WHERE company_id=7 AND product_key=?",[$key])['payload'],true,32,JSON_THROW_ON_ERROR);
+$latest=$readLatest();
+verifyHbCheck($latest['_hbPrevious']['receipt']==='TRACK-2'&&$latest['_hbPrevious']['previous']['receipt']==='TRACK-1'&&
+    $latest['_hbPrevious']['requestSku']===$sample['catalogProof']['sellerCatalogSku']&&!isset($latest['catalogProof']['sellerCatalogSku']),
+    'Doğrulanan varyant veya ret geçmişi değişti.');
+$latest['_hbIssue']='Catalog mismatch';
+$db->run("UPDATE marketplace_publications SET state='rejected',receipt='TRACK-3',payload=? WHERE company_id=7 AND product_key=?",
+    [json_encode($latest,JSON_THROW_ON_ERROR),$key]);
+verifyHbCheck($queue->enqueueHepsiburadaOffer(7,$key,1,[...$again,'rejectedReceipt'=>'TRACK-3'])['state']==='rejected','Tekrar döngüsü başladı.');
+
 $db->run("DELETE FROM marketplace_publications WHERE company_id=7 AND product_key=?",[$key]);
 foreach([8,9] as $other){
     verifyHbCheck(Check::automatic($db,$other,3,$config)===null&&$queue->connectionStatus($other,'hepsiburada')!==null&&

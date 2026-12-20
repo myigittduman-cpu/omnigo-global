@@ -159,4 +159,30 @@ try{
     $gateway->review($config,'TRACK-1','SELLER-REF-123',time()+20,$corrected);
     throw new RuntimeException('Başka varyant kabul edildi.');
 }catch(MarketplaceStockFailure|DomainException){}
+$expectedCode=$item['catalogSku'];
+$retry=[...$item,'_hbPrevious'=>['requestSku'=>'HBC0000EXAMPLE','receipt'=>'TRACK-1']];
+$before=$writes;
+$listings=[];
+$status=$product;
+try{
+    $gateway->submit($config,$retry,time()+20);
+    throw new RuntimeException('Önceki istek artık ret durumunda değil.');
+}catch(DomainException){verifyFastListing($before===$writes,'Yeniden onaylanmış işlemde yazma yapıldı.');}
+$status=[...$product,'importStatus'=>'FAILED','hbSku'=>null,'importMessages'=>[
+    ['severity'=>'ERROR','message'=>'HB product not found by hbSku: HBC0000EXAMPLE']
+]];
+verifyFastListing($gateway->submit($config,$retry,time()+20)==='TRACK-1'&&$writes===$before+1,'Doğrulanan varyant ile tek istek gönderilmeli.');
+$scanWrites=0;
+$scan=new HepsiburadaListingPublication(static function($method,$url)use($offer,&$scanWrites){
+    if($method!=='GET')++$scanWrites;
+    if(!str_contains($url,'/listings/'))throw new RuntimeException('İkinci sayfadaki eşleşme kaçırıldı.');
+    $row=[...$offer,'merchantSku'=>'OTHER'];
+    if(!str_contains($url,'offset=1&'))$row['hepsiburadaSku']='HB-OTHER';
+    return ['status'=>200,'body'=>json_encode(['listings'=>[$row],'totalCount'=>2],JSON_THROW_ON_ERROR)];
+});
+try{
+    $scan->submit($config,$item,time()+20);
+    throw new RuntimeException('Aynı katalog koduyla ikinci ilan oluşturuldu.');
+}catch(DomainException){verifyFastListing($scanWrites===0,'Farklı satıcı kodu aynı katalog ürününü gizledi.');}
+
 echo "Hepsiburada hızlı ilan, mükerrer gönderim ve satış doğrulaması örnek yanıtlarla kontrol edildi.\n";
