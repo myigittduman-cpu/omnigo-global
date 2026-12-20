@@ -4,16 +4,23 @@ namespace Omnigo;
 
 final class PortalMaintenance
 {
-    private const DURATION_SECONDS = 3 * 60 * 60;
+    private const DURATION_SECONDS = 8 * 60 * 60;
     private const OPERATOR_USERNAME = 'yigit.duman';
 
     public static function startedAt(): ?int
     {
         $file = dirname(__DIR__).'/storage/portal-maintenance.json';
         if (!is_file($file)) return null;
-        $state = json_decode((string)file_get_contents($file), true);
-        $start = $state['startedAt'] ?? null;
-        return is_int($start) && $start > 0 ? $start : null;
+        $contents = file_get_contents($file);
+        if ($contents === false) throw new \RuntimeException('Maintenance state unavailable.');
+        $state = json_decode($contents, true, 16, JSON_THROW_ON_ERROR);
+        return self::activeStart($state['startedAt'] ?? null, time());
+    }
+
+    public static function activeStart(mixed $start, int $now): ?int
+    {
+        if (!is_int($start) || $start <= 0 || $start > $now) return null;
+        return $now - $start < self::DURATION_SECONDS ? $start : null;
     }
 
     public static function allows(array $user): bool
@@ -29,6 +36,17 @@ final class PortalMaintenance
             'endsAt' => $start === null ? null : ($start + self::DURATION_SECONDS) * 1000,
             'serverNow' => (int)floor(microtime(true) * 1000),
             'allowLogin' => $start !== null && !$bypass && $allowLogin,
+        ];
+    }
+
+    public static function announcement(int $start): array
+    {
+        $end = (new \DateTimeImmutable('@'.($start + self::DURATION_SECONDS)))
+            ->setTimezone(new \DateTimeZone('Europe/Istanbul'));
+        $hours = intdiv(self::DURATION_SECONDS, 3600);
+        return [
+            'nonce' => 'omnigo-maintenance-'.$start,
+            'text' => "Omnigo’da {$hours} saatlik planlı bakım başladı. Portalların ".$end->format('d.m.Y H:i')." (TSİ) itibarıyla yeniden açılması planlanıyor.",
         ];
     }
 

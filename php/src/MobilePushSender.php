@@ -59,6 +59,8 @@ final class MobilePushSender
         $url=$message['url'];
         $chat=preg_match(self::APPLE_CHAT_ROUTE,$url)===1;
         $body=match(true){
+            $chat && is_int($message['maintenanceStart']??null) && $message['maintenanceStart']===PortalMaintenance::startedAt()
+                => PortalMaintenance::announcement($message['maintenanceStart'])['text'],
             $chat=>'Yeni sohbet mesajınız var.',
             $url==='/' => NotificationLanguage::text('Bildirim denemesi; mobil bildirim bağlantısı çalışıyor.',$language),
             default=>NotificationLanguage::text('Yeni bir bildiriminiz var. Ayrıntıları uygulamada görüntüleyebilirsiniz.',$language),

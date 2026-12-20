@@ -28,15 +28,27 @@ final class ChatNotifications
             'body'=>'Yeni sohbet mesajınız var.','category'=>'chat','tag'=>hash('sha256',$tag),'sound'=>true,'url'=>'/?chatThread='.$thread];
     }
 
+    private function presentation(array $row,string $tag,string $role):array
+    {
+        $message=self::message((int)$row['thread_id'],$tag,$role);
+        if(!str_starts_with((string)$row['nonce'],'omnigo-maintenance-'))return $message;
+        $start=PortalMaintenance::startedAt();
+        if($start===null)return $message;
+        $notice=PortalMaintenance::announcement($start);
+        if($row['nonce']!==$notice['nonce']||(int)$row['sender_id']!==(int)(AdminLoginProfiles::applicationOwner($this->db)['id']??0))return $message;
+        // Only the public server-generated announcement may replace the private chat placeholder.
+        return [...$message,'body'=>$notice['text'],'maintenanceStart'=>$start];
+    }
+
     public function delivery(array $device,string $job):?array
     {
-        $row=$this->db->one("SELECT t.id,t.company_id,u.id recipient,u.role,u.company_id recipient_company FROM chat_push_refs r
+        $row=$this->db->one("SELECT t.id AS thread_id,b.nonce,b.sender_id,t.company_id,u.id recipient,u.role,u.company_id recipient_company FROM chat_push_refs r
             JOIN chat_messages b ON b.id=r.message_id JOIN chat_threads t ON t.id=b.thread_id
             JOIN chat_members m ON m.thread_id=t.id JOIN users u ON u.id=m.user_id ".ChatAccess::ACCOUNT_STATE."
             WHERE r.job_id=? AND m.user_id=? AND b.sender_id<>m.user_id AND b.deleted_at IS NULL AND ".ChatAccess::ACTIVE,
             [$job,$device['user_id']]);
         if(!$row||!ChatAccess::permits(['role'=>$row['role'],'company_id'=>$row['recipient_company']],$row))return null;
-        return self::message((int)$row['id'],$job,$row['role']);
+        return $this->presentation($row,$job,$row['role']);
     }
 
     public function desktop(array $user,?int $after):array
@@ -46,12 +58,12 @@ final class ChatNotifications
         $args=[$user['id'],$after,$latest];
         $scope='';
         if($user['role']==='client'){$scope=' AND t.company_id=?';$args[]=$user['company_id'];}
-        $rows=$this->db->all("SELECT b.id,b.thread_id FROM chat_messages b JOIN chat_threads t ON t.id=b.thread_id
+        $rows=$this->db->all("SELECT b.id,b.thread_id,b.nonce,b.sender_id FROM chat_messages b JOIN chat_threads t ON t.id=b.thread_id
             JOIN chat_members m ON m.thread_id=t.id WHERE m.user_id=? AND b.sender_id<>m.user_id
               AND b.id>? AND b.id<=? AND b.id>m.read_id AND b.deleted_at IS NULL$scope ORDER BY b.id LIMIT 101",$args);
         $more=count($rows)>100;
         $rows=array_slice($rows,0,100);
-        return ['items'=>array_map(static fn(array $row)=>['id'=>(int)$row['id'],...self::message((int)$row['thread_id'],'chat-'.$row['id'],$user['role'])],$rows),
+        return ['items'=>array_map(fn(array $row)=>['id'=>(int)$row['id'],...$this->presentation($row,'chat-'.$row['id'],$user['role'])],$rows),
             'cursor'=>$more?(int)end($rows)['id']:max($latest,$after)];
     }
 }

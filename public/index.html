@@ -22,19 +22,19 @@
   <button type="button" class="text-btn admin-login-forgot" id="forgotPassword">Şifremi unuttum</button>
   <small class="login-foot"><span>Omnigo Global · E-Ticaret Danışmanlığı</span><span><a href="/privacy.html">Gizlilik</a><a href="/account-deletion.html">Hesap silme</a><a href="/support.html">Destek</a></span></small>
  </div></section></main></div><dialog id="dialog" aria-labelledby="dialogTitle"></dialog><div id="toast" role="status" aria-live="polite"></div><dialog id="portalMaintenance" aria-labelledby="omnigo-maintenance-title">
-  <header class="og-maintenance-header"><span class="og-wordmark"><img src="/assets/app-admin-192-v4.png" alt="" width="24" height="24"> OMNIGO GLOBAL</span></header>
   <div class="og-maintenance-stage">
     <div class="og-maintenance-intro">
-      <h1 id="omnigo-maintenance-title">Bakım çalışması</h1>
-      <p>Omnigo portallarında planlı bakım yapıyoruz. Bakım tamamlandığında portal bu ekrandan açılacak.</p>
+      <div class="transition-logo"><img src="/assets/omnigo-logo.png" alt="Omnigo Global · E-Ticaret Danışmanlığı" width="1672" height="941" draggable="false"></div>
+      <div class="og-maintenance-rule" aria-hidden="true"></div>
+      <h1 id="omnigo-maintenance-title">Planlı bakım çalışması</h1>
+      <p>Bakım tamamlandığında portal otomatik olarak açılacak.</p>
     </div>
-    <div class="og-clock" aria-label="Tahmini kalan süre">
-      <div class="og-orbit" aria-hidden="true"></div>
-      <div class="og-clock-face">
-        <span>Tahmini kalan süre</span>
-        <time role="timer" aria-live="off" datetime="PT3H" data-countdown>03:00:00</time>
-        <span class="og-clock-units" aria-hidden="true"><span>Saat</span><span>Dakika</span><span>Saniye</span></span>
-      </div>
+    <div class="og-clock">
+      <span class="og-countdown-label">Kalan süre</span>
+      <time role="timer" aria-live="off" datetime="PT8H" data-countdown>08:00:00</time>
+      <span class="og-clock-units" aria-hidden="true"><span>Saat</span><span>Dakika</span><span>Saniye</span></span>
+      <div class="og-time-track" aria-hidden="true"></div>
+      <p class="og-reopen" hidden><svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M7 3v4m10-4v4M3 10h18m-13 5 3 3 5-5"/></svg><span>Planlanan açılış</span><time data-maintenance-end></time></p>
     </div>
     <p class="og-maintenance-status" role="status"><span class="og-maintenance-dot" aria-hidden="true"></span><span data-maintenance-status>Bakım devam ediyor</span></p>
     <button type="button" data-maintenance-login hidden>Yönetici girişi</button>

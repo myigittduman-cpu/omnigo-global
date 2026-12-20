@@ -4,6 +4,8 @@ const dialog = globalThis.document?.getElementById('portalMaintenance');
 const login = dialog?.querySelector('[data-maintenance-login]');
 const clock = dialog?.querySelector('[data-countdown]');
 const message = dialog?.querySelector('[data-maintenance-status]');
+const reopening = dialog?.querySelector('[data-maintenance-end]');
+let endCheck;
 let clockState = null;
 let blocked = false;
 let loginRequested = false;
@@ -22,13 +24,14 @@ function renderClock() {
     clock.textContent = text;
     clock.dateTime = 'PT' + seconds + 'S';
   }
-  dialog.style.setProperty('--remaining', progress + 'turn');
-  const label = seconds ? 'Bakım devam ediyor' : 'Tahmini süre doldu. Bakım devam ediyor.';
+  dialog.style.setProperty('--remaining', progress * 100 + '%');
+  const label = seconds ? 'Bakım devam ediyor' : 'Erişim kontrol ediliyor…';
   if (message.textContent !== label) message.textContent = label;
 }
 
 export function applyPortalMaintenance(status) {
   if (!dialog || typeof status?.active !== 'boolean') return;
+  clearTimeout(endCheck);
   const wasBlocked = blocked;
   blocked = status.active;
   if (!blocked) {
@@ -41,6 +44,19 @@ export function applyPortalMaintenance(status) {
   }
   if (!wasBlocked) retainedWorkspace = hasWorkspace();
   clockState = createMaintenanceClock(status);
+  const delay = status.endsAt - status.serverNow;
+  if (delay > 0) endCheck = setTimeout(checkPortalMaintenance, delay + 100);
+  if (reopening && Number.isFinite(status.endsAt)) {
+    const end = new Date(status.endsAt);
+    if (end.toISOString() !== reopening.dateTime) {
+      reopening.dateTime = end.toISOString();
+      reopening.textContent = end.toLocaleString('tr-TR', {
+        timeZone: 'Europe/Istanbul', day: 'numeric', month: 'long', year: 'numeric',
+        hour: '2-digit', minute: '2-digit',
+      }) + ' TSİ';
+      reopening.parentElement.hidden = false;
+    }
+  }
   if (loginRequested && status.allowLogin) return;
   loginRequested = false;
   login.hidden = !status.allowLogin;
