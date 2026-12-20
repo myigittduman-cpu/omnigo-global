@@ -101,21 +101,29 @@ final class Repository
         };
         return $manualForecast ? TransactionRetry::run($this->db,$save) : $this->db->transaction($save);
     }
-    public function dashboard(array $user, int $company, string $month, ?array $range=null): array
+    public function dashboard(array $user, int $company, string $month, ?array $range=null, bool $shopify=false): array
     {
         if($range!==null)ReportPeriod::range($range['from'],$range['to']);
-        if(!$this->db->pdo->inTransaction())return $this->db->transaction(fn()=>$this->dashboard($user,$company,$month,$range));
+        if(!$this->db->pdo->inTransaction())return $this->db->transaction(fn()=>$this->dashboard($user,$company,$month,$range,$shopify));
         $result = ['company'=>CustomerBranding::read($this->db,$company,$user),'modules'=>CustomerModules::read($this->db,$company),'deliveryCities'=>CustomerCities::read($this->db,$company),'shippingScope'=>CustomerShippingScope::read((new CustomerManagement($this->db))->profile($company,true))];
-        foreach (Validation::KINDS as $kind) $result[$kind] = $this->records($company,$kind,$user);
-        $result['channels']=MarketplaceVisibility::rows($result['channels'],'name');
-        $historyChannels=CustomerMarketplaces::historyChannels($this->db,$company,$result['channels'],$result['sales']);
-        foreach (['sales','payments','tasks','reports'] as $kind) $result[$kind]=MarketplaceVisibility::rows($result[$kind],'channel');
+        foreach (Validation::KINDS as $kind) {
+            if($shopify&&$kind==='channels'){
+                $result['channels']=ShopifyPageScope::salesChannels($this->db,$company,$user);
+                continue;
+            }
+            $field=$kind==='channels'?'name':'channel';
+            $rows=MarketplaceVisibility::rows($this->records($company,$kind,$user),$field);
+            $result[$kind]=ShopifyPageScope::rows($rows,$field,$shopify);
+        }
+        $historyChannels=$shopify?array_values(array_filter($result['channels'],static fn(array $row):bool=>!empty($row['historical'])))
+            :CustomerMarketplaces::historyChannels($this->db,$company,$result['channels'],$result['sales']);
+        if($shopify&&$historyChannels)$result['channels']=[];
         // A legacy placeholder does not enable a marketplace or revive its old figures.
         $unselected=array_column(array_filter($result['channels'],fn($row)=>!CustomerMarketplaces::available($row)),'name');
         $result['channels']=array_values(array_filter($result['channels'],[CustomerMarketplaces::class,'available']));
         foreach(['sales','payments','tasks','reports'] as $kind)$result[$kind]=array_values(array_filter($result[$kind],fn($row)=>!in_array($row['channel']??'',$unselected,true)));
-        $result['channels']=IntegrationRoutes::channels($this->db,$company,$result['channels']);
-        $health=(new IntegrationHealthSnapshot($this->db))->badges($company);
+        if(!$shopify)$result['channels']=IntegrationRoutes::channels($this->db,$company,$result['channels']);
+        $health=$shopify?[]:(new IntegrationHealthSnapshot($this->db))->badges($company);
         foreach($result['channels'] as &$channel)$channel['health']=$health[$channel['name']]??null;
         unset($channel);
         if ($user['role'] !== 'admin') {
@@ -140,8 +148,8 @@ final class Repository
         if($ptt){$result['sales']=array_values(array_filter($result['sales'],fn($sale)=>$sale['channel']!=='PTT AVM'||$sale['month']!==$month));$result['sales'][]=$ptt;}
         $trendyol=MarketplaceSalesSummary::idefixSale($result['marketplaceSales'],$month,'Trendyol');
         if($trendyol){$result['sales']=array_values(array_filter($result['sales'],fn($sale)=>$sale['channel']!=='Trendyol'||$sale['month']!==$month));$result['sales'][]=$trendyol;}
-        $shopify=MarketplaceSalesSummary::idefixSale($result['marketplaceSales'],$month,'Shopify');
-        if($shopify){$result['sales']=array_values(array_filter($result['sales'],fn($sale)=>$sale['channel']!=='Shopify'||$sale['month']!==$month));$result['sales'][]=$shopify;}
+        $shopifySale=MarketplaceSalesSummary::idefixSale($result['marketplaceSales'],$month,'Shopify');
+        if($shopifySale){$result['sales']=array_values(array_filter($result['sales'],fn($sale)=>$sale['channel']!=='Shopify'||$sale['month']!==$month));$result['sales'][]=$shopifySale;}
         $result['salesToday']=SalesCalendar::today($result['sales'],gross:$protected);
         foreach($result['marketplaceSales']['channels'] as $item)if(in_array($item['channel'],['idefix','PTT AVM','Trendyol','Shopify'],true)&&$item['available']){
             $today=$item['periods']['today'];$result['salesToday']['channels'][]=['channel'=>$item['channel'],'available'=>$today['available'],'netCents'=>$today['amountCents'],'orders'=>$today['orders'],'asOf'=>$item['asOf']];
@@ -169,17 +177,19 @@ final class Repository
         $summary['refundsVerified']=!array_filter($result['sales'],fn($sale)=>($sale['refundsVerified']??true)===false);
         $result['summary'] = $summary;
         $result=TurnoverAmounts::dashboard($result,customerView:$user['role']==='client',protected:$protected);
-        $result=CustomerDashboardAccess::filter($this->db,$user,$company,$result,$month);
+        $result=CustomerDashboardAccess::filter($this->db,$user,$company,$result,$month,$shopify);
         if(!empty($result['workspaceAccess']['grants']['payments']['view'])){
-            $reportChannels=CustomerMarketplaces::payoutChannels([...$reportChannels,...CustomerMarketplaces::directPayoutChannels($this->db,$company)],$allPayments);
+            $direct=$shopify?[]:ShopifyPageScope::rows(CustomerMarketplaces::directPayoutChannels($this->db,$company),'name',false);
+            $reportChannels=CustomerMarketplaces::payoutChannels([...$reportChannels,...$direct],$allPayments);
             $paymentChannels=array_column($reportChannels,'name');
-            if($user['role']==='admin')$result['paymentChannels']=UpcomingManualPayout::channels($this->db,$company,$paymentChannels);
+            if($user['role']==='admin')$result['paymentChannels']=ShopifyPageScope::names(UpcomingManualPayout::channels($this->db,$company,$paymentChannels),$shopify);
             $result['upcoming']=(new UpcomingPaymentForecast($this->db))->read($company,$allPayments,$reportChannels,$paymentChannels);
             $access=$result['workspaceAccess'];
             if($user['role']==='admin'||(!empty($access['grants']['overview']['view'])&&!isset($access['overviewSections']))){
                 $result['overviewPaymentPeriods']=OverviewPaymentPeriods::summarize($allPayments,$paymentChannels,$clock);
             }
         }
+        if($shopify)return $result;
         if($user['role']==='admin') {
             $inbox=new InboxRepository($this->db);
             $result['directQuestionSources']=InboxQuestionFilters::directSources($this->db,$company);

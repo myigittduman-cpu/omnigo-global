@@ -206,7 +206,13 @@ test('Fiesta broadcasts only changed fields across eligible channels and isolate
  assert.deepEqual(broadcastListingValues([row('n11','5','₺1.200,55'),row('Trendyol'),...skip]),[
   {provider:'n11',priceCents:120055},{provider:'Trendyol',priceCents:120055}]);
  assert.throws(()=>broadcastListingValues([row('n11','0'),row('Trendyol','6')]),/Farklı/);
- const html=listingEditorLines([{provider:'Teknosa',state:'waiting'},{provider:'Shopify',state:'waiting'}]);
+ const offers=[{provider:'Teknosa',state:'waiting'},{provider:'Shopify',state:'waiting'}];
+ const html=listingEditorLines(offers);
  assert.match(html,/data-channel="Teknosa"/);
  assert.doesNotMatch(html,/data-channel="Shopify"/);
+ assert.doesNotMatch(listingOverviewLines(offers),/Shopify/i);
+ const job={lines:offers.map(line=>({...line,state:'failed'}))};
+ for(const rows of [transferProgressRows(job,offers),blockedTransferRows(job,offers)]){
+  assert.deepEqual(rows.map(row=>row.provider),['Teknosa']);
+ }
 });

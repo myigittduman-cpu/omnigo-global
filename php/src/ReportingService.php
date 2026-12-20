@@ -17,7 +17,7 @@ final class ReportingService
         $longRange=$start->diff($end)->days>365;
         return $this->db->transaction(function()use($user,$company,$from,$to,$channel,$start,$end,$clock,$zone,$previousFrom,$previousTo,$historyPreset,$longRange) {
             $protected=$user['role']==='client'&&(new CustomerPermissions($this->db,$company))->protectsLifecycle($user,$to);
-            $repo=new Repository($this->db);$markets=array_values(array_filter(CustomerMarketplaces::reportingChannels($this->db,$company,$repo->records($company,'channels',$user)),fn($c)=>MarketplaceVisibility::visible($c['name'])&&($user['role']==='admin'||$c['status']==='active'||!empty($c['historical']))&&($channel==='all'||$c['name']===$channel)));
+            $markets=array_values(array_filter(CustomerMarketplaces::pageChannels($this->db,$company,$user,$channel),fn($c)=>MarketplaceVisibility::visible($c['name'])&&($user['role']==='admin'||$c['status']==='active'||!empty($c['historical']))&&($channel==='all'||$c['name']===$channel)));
             if($channel!=='all'&&!$markets)Http::fail(404,'Pazaryeri bulunamadı.');
             $series=[];$products=[];$notes=[];$current=[...SalesCalendar::ZERO,...SourceSalesAmounts::ZERO,...TurnoverAmounts::ZERO,...TurnoverAmounts::ORDER_COUNTS,'salesOrders'=>0,'orderedUnits'=>0,'soldUnits'=>0];$previous=$current;$available=0;$comparable=0;$refundsVerified=true;
             $analytics=new SalesAnalytics($this->db,archive:$this->archive);
@@ -71,10 +71,11 @@ final class ReportingService
             $total=function(array $r):array{$r['netCents']=$r['grossCents']-$r['cancelCents']-$r['returnCents'];$r['salesTurnoverAverageCents']=$r['orders']&&$r['salesTurnoverCents']!==null?(int)round($r['salesTurnoverCents']/$r['orders']):null;$r['turnoverAverageCents']=$r['orders']&&$r['turnoverCents']!==null?(int)round($r['turnoverCents']/$r['orders']):null;$r['averageCents']=$r['orders']? (int)round($r['netCents']/$r['orders']):null;return $r;};
             $comparison=$available>0&&$available===$comparable;
             $companyRow=$this->db->one('SELECT id,name FROM companies WHERE id=?',[$company]);
+            $includePayments=$channel!=='Shopify'||$user['role']==='admin'||(new CustomerPermissions($this->db,$company))->allows($user,'payments');
             return ['company'=>[...$companyRow,...(new CustomerManagement($this->db))->profile($company,false)],'from'=>$from,'to'=>$to,'previousFrom'=>$previousFrom,'previousTo'=>$previousTo,
                 'refundsVerified'=>$refundsVerified,'generatedAt'=>$clock->format(DATE_ATOM),'channel'=>$channel,'availableChannels'=>$available,'selectedChannels'=>count($markets),'totals'=>$available?$total($current):null,
                 'previousTotals'=>$comparison?$total($previous):null,'comparisonAvailable'=>$comparison,'series'=>$series,'products'=>$products,'notes'=>$notes,
-                'payments'=>(new PaymentCalendar($this->db))->report($user,$company,$from,$to,$channel,historyPreset:$historyPreset)];
+                'payments'=>$includePayments?(new PaymentCalendar($this->db))->report($user,$company,$from,$to,$channel,historyPreset:$historyPreset):null];
         });
     }
 

@@ -26,6 +26,11 @@ try{
     $connections->saveStore(4,'shopify',['action'=>'add','storeName'=>'Fixture','version'=>0],$actor);
     $fields=['shopDomain'=>'fixture.myshopify.com','clientId'=>'test','clientSecret'=>'fixture-secret'];
     $setup=$connections->saveAndSchedule(4,'shopify',$fields+['version'=>1],$actor);
+    $client=['role'=>'client','company_id'=>4];
+    $access=['pages'=>['orders'=>'shown'],'grants'=>['orders'=>['view'=>true]]];
+    check(\Omnigo\ShopifyPageScope::visible($db,4,$client,$access,$connections),'Client with a visible Shopify section');
+    check(!\Omnigo\ShopifyPageScope::visible($db,4,$client,[],$connections),'Client without a Shopify section');
+    check(!\Omnigo\ShopifyPageScope::visible($db,5,$client,$access,$connections),'Shopify navigation cannot cross stores');
     check($setup['transfer']['stock']['state']==='unused','Shopify shows order-only transfer scope');
     check(in_array('shopify',array_column($connections->listing(5),'provider'),true),'Customer opt-in');
     $connections->saveStore(5,'shopify',['action'=>'add','storeName'=>'Other','version'=>0],$actor);

@@ -28,6 +28,7 @@ import {openPaymentDetail} from '/payment-details.js';
 import {bindSettings,openSettings} from '/settings.js';
 import {takeSettingsReturn,pendingSettingsReturn,openSettingsAccountPage,bindDesktopNotificationSettings} from '/settings-account-page.js';
 import {clearMenuSnapshot,stagePagePosition} from '/workspace-page-cache.js';
+import {closeWorkspacePages} from '/desktop-dialog.js';
 import {bindChatWidget} from '/chat-widget.js';
 import {settingsButton} from '/settings-view.js';
 import {applyPreferences,applySharedAppearance,loadPreferences} from '/user-preferences.js';
@@ -52,6 +53,7 @@ import {editNavigation} from '/navigation-order.js';
 import {ordersContent} from '/orders-view.js';
 import {inventoryContent,bindInventory} from '/inventory.js';
 import {bindOrders} from '/orders.js';
+import {shopifyContent,bindShopify} from '/shopify-workspace.js';
 import {bindFileCenter} from '/file-center.js';
 import {bindReturns} from '/returns.js';
 import {returnsContent} from '/returns-view.js';
@@ -150,7 +152,9 @@ const menuOrderStyles=document.createElement('link');menuOrderStyles.rel='styles
 const workspaceNavigationStyles=document.createElement('link');workspaceNavigationStyles.rel='stylesheet';workspaceNavigationStyles.href='/workspace-navigation.css';document.head.append(workspaceNavigationStyles);
 const presentationStyles=document.createElement('link');presentationStyles.rel='stylesheet';presentationStyles.href='/workspace-presentation.css';document.head.append(presentationStyles);
 const clarityStyles=document.createElement('link');clarityStyles.rel='stylesheet';clarityStyles.href='/management-clarity.css';document.head.append(clarityStyles);document.head.append(rangeStyles);
-const refinementStyles=document.createElement('link');refinementStyles.rel='stylesheet';refinementStyles.href='/workspace-layout-refinements.css?v=0.9.472';document.head.append(refinementStyles);
+const refinementStyles=document.createElement('link');refinementStyles.rel='stylesheet';refinementStyles.href='/workspace-layout-refinements.css?v=0.9.846';document.head.append(refinementStyles);
+const shopifyStyles=document.createElement('link');shopifyStyles.rel='stylesheet';shopifyStyles.href='/shopify-workspace.css';document.head.append(shopifyStyles);
+const gmailStyles=document.createElement('link');gmailStyles.rel='stylesheet';gmailStyles.dataset.gmailStyle='';gmailStyles.href='/gmail-workspace.css?v=846';document.head.append(gmailStyles);
 const companyStyles=document.createElement('link');companyStyles.rel='stylesheet';companyStyles.href='/workspace-company.css?v=0.9.187';document.head.append(companyStyles);
 const reviewStyles=document.createElement('link');reviewStyles.rel='stylesheet';reviewStyles.href='/presentation-review.css?v=0.9.179';document.head.append(reviewStyles);
 const controlStyles=document.createElement('link');controlStyles.rel='stylesheet';controlStyles.href='/control-theme.css?v=0.9.187';document.head.append(controlStyles);
@@ -166,7 +170,7 @@ bindDocumentDownloadMenu(document);
 function resetPageScroll(){app.scrollTo(0,0);window.scrollTo(0,0);}
 import {salesHomePage} from '/sales-navigation.js';
 const listingEditorStyles=document.createElement('link');listingEditorStyles.rel='stylesheet';listingEditorStyles.href='/marketplace-listing-editor.css';document.head.append(listingEditorStyles);
-const names=localizedLabels({overview:'Genel bakış',fileCenter:'Dosya Merkezi',storefront:'E-Ticaret Sitesi',channels:'Pazaryerlerim',inventory:'Ürünler',stockCards:'Stok Kartları',orders:'Siparişler',returns:workspaceMenuDefaultLabel('returns'),analytics:'Analiz ve raporlar',connections:'Bağlantı kontrolü',deliveries:'Teslimatlar',shipmentInvoices:shipmentDocumentPages.shipmentInvoices.name,cityProducts:'Şehir Dışı Ürünler',shipments:workspaceMenuDefaultLabel('shipments'),inbox:'Pazaryeri Soruları',payments:'Hakedişlerim',tasks:workspaceMenuDefaultLabel('tasks'),reports:'Raporlarım',support:'Destek talepleri',customPages:'Özel Sayfalar',...Object.fromEntries(Object.entries(financeReportPages).map(([id,page])=>[id,page.label]))});
+const names=localizedLabels({overview:'Genel bakış',fileCenter:'Dosya Merkezi',shopify:'Shopify',storefront:'E-Ticaret Sitesi',channels:'Pazaryerlerim',inventory:'Ürünler',stockCards:'Stok Kartları',orders:'Siparişler',returns:workspaceMenuDefaultLabel('returns'),analytics:'Analiz ve raporlar',connections:'Bağlantı kontrolü',deliveries:'Teslimatlar',shipmentInvoices:shipmentDocumentPages.shipmentInvoices.name,cityProducts:'Şehir Dışı Ürünler',shipments:workspaceMenuDefaultLabel('shipments'),inbox:'Pazaryeri Soruları',payments:'Hakedişlerim',tasks:workspaceMenuDefaultLabel('tasks'),reports:'Raporlarım',support:'Destek talepleri',customPages:'Özel Sayfalar',...Object.fromEntries(Object.entries(financeReportPages).map(([id,page])=>[id,page.label]))});
 const state={user:null,companies:[],company:null,month:now().slice(0,7),view:'overview',filter:'all',data:null,demo:false,portalRole:null};
 bindDesktopNotificationSettings(state);
 bindChatWidget(state);
@@ -293,7 +297,7 @@ async function changeWorkspace(id,{view=state.view,checkChanges=true,onSelected,
   return current();
  };
  const commit=async()=>{try{
-  document.querySelector('#dialog[open]')?.close();++loadVersion;
+  closeWorkspacePages();document.querySelector('#dialog[open]')?.close();++loadVersion;
   const company=selectCustomerWorkspace(state,id);state.view=view;setActionContext(company);
   app.innerHTML=i18nHtml('<p class="loading">')+esc(company.name)+i18nHtml(' çalışma alanı yükleniyor…</p>');
   onSelected?.();await load(true,{fromStoreSwitch:interactive});resetPageScroll();return true;
@@ -318,6 +322,7 @@ async function navigate(view,{position}={}){
  if(!await canLeaveDialogDrafts())return false;
  if(await app.querySelector('[data-shipments]')?.shipmentCanLeave?.()===false)return false;
  if(!customerModuleEnabled(state,view)&&view!==state.view&&!adminCanOpenHiddenPage(state,view))return false;
+ closeWorkspacePages({restorePosition:state.view===view});
  if((view==='stockCards'||view==='inventory')&&state.view===view&&!position&&app.querySelector('[data-inventory]'))return true;
  if(isFinanceReportPage(view)&&state.view===view&&!position&&app.querySelector('[data-reporting]')?.dataset.reporting===view)return true;
  const token=workspaceToken(state);
@@ -331,7 +336,8 @@ async function navigate(view,{position}={}){
  state.view=view;
  try{
   if(view==='support')state.supportPage=0;
-  if(!sameWorkspace(state,token)||state.view!==view)return false;render({menuTransition:true});resetPageScroll();if(view==='support')void loadSupport(state).then(()=>{if(sameWorkspace(state,token)&&state.view===view)updateSupportPage(app,state);}).catch(error=>{if(sameWorkspace(state,token))toast(error.message);});return true;
+  if(!sameWorkspace(state,token)||state.view!==view)return false;
+  render({menuTransition:true});resetPageScroll();if(view==='support')void loadSupport(state).then(()=>{if(sameWorkspace(state,token)&&state.view===view)updateSupportPage(app,state);}).catch(error=>{if(sameWorkspace(state,token))toast(error.message);});return true;
  }catch(error){toast(error.message);return false;}
 }
 function render(options){
@@ -350,12 +356,13 @@ function render(options){
  const customPage=customPageForView(state);
  state.view=stockCardViewForRole(state,state.view);
  if(workspacePageRetired(state.view)||admin&&!Object.hasOwn(names,state.view)&&!customPage)state.view='overview';
+ if(state.view==='shopify'&&!customerModuleEnabled(state,'shopify'))state.view='overview';
  const customPageAvailable=Boolean(customPage);
  if(!admin&&((!clientPages.includes(state.view)&&!customPageAvailable)||!customerModuleEnabled(state,state.view)))state.view=clientPages.find(page=>customerModuleEnabled(state,page))||'channels';
  if(state.view==='channels')state.view=salesHomePage(state);
  const moduleEnabled=isCustomPageView(state.view)?customPageAvailable:customerModuleEnabled(state,state.view)||adminCanOpenHiddenPage(state,state.view);
  const overviewNames=Object.fromEntries(Object.entries(customerOverviewMenu).map(([id,entry])=>[id,i18nT(entry.label)]));
- const visibleNames=customerPageNames(admin?names:{fileCenter:i18nT('Dosya Merkezi'),financeProfitability:i18nT('Kârlılık Analizi'),overview:i18nT(customerOverviewTitle),storefront:i18nT('E-Ticaret Sitesi'),...overviewNames,inventory:i18nT('Ürünler'),orders:i18nT('Siparişler'),returns:i18nT(workspaceMenuDefaultLabel('returns')),channels:i18nT('Panel satışları'),analytics:i18nT('Analiz ve raporlar'),tasks:i18nT(workspaceMenuDefaultLabel('tasks')),payments:i18nT('Aktif hakedişler'),deliveries:i18nT('Teslimatlar'),shipmentInvoices:i18nT(shipmentDocumentPages.shipmentInvoices.name),cityProducts:i18nT('Şehir Dışı Ürünler'),shipments:i18nT(workspaceMenuDefaultLabel('shipments')),reports:i18nT('Raporlarım'),support:i18nT('Destek taleplerim'),customPages:i18nT('Özel Sayfalar')},state);
+ const visibleNames=customerPageNames(admin?names:{fileCenter:i18nT('Dosya Merkezi'),shopify:'Shopify',financeProfitability:i18nT('Kârlılık Analizi'),overview:i18nT(customerOverviewTitle),storefront:i18nT('E-Ticaret Sitesi'),...overviewNames,inventory:i18nT('Ürünler'),orders:i18nT('Siparişler'),returns:i18nT(workspaceMenuDefaultLabel('returns')),channels:i18nT('Panel satışları'),analytics:i18nT('Analiz ve raporlar'),tasks:i18nT(workspaceMenuDefaultLabel('tasks')),payments:i18nT('Aktif hakedişler'),deliveries:i18nT('Teslimatlar'),shipmentInvoices:i18nT(shipmentDocumentPages.shipmentInvoices.name),cityProducts:i18nT('Şehir Dışı Ürünler'),shipments:i18nT(workspaceMenuDefaultLabel('shipments')),reports:i18nT('Raporlarım'),support:i18nT('Destek taleplerim'),customPages:i18nT('Özel Sayfalar')},state);
  delete visibleNames.customPages;
  const nav=(mobile=false)=>portalNavigation(visibleNames,state,{mobile});
  const headingText=i18nHtml`<h1 class="workspace-page-title">${workspaceMenuLabelMarkup(state,state.view,state.view==='inbox'?i18nT('Pazaryeri Soruları'):(visibleNames[state.view]||names[state.view]))}</h1>`;
@@ -363,7 +370,7 @@ function render(options){
  const addAction=customerCan(state,state.view,'create')&&['tasks','reports'].includes(state.view)?i18nHtml`<button class="btn primary" data-add="${state.view}">${icon('plus')} ${state.view==='tasks'?i18nT('Çalışma ekle'):i18nT('Rapor hazırla')}</button>`:'';
  const pageHeading=i18nHtml`<div class="page-heading workspace-content-actions${state.view==='customers'?' customers-page-heading':''}">${headingText}<div class="page-heading-actions">${state.view==='customers'?customerSelector(state):overview?'':dateRange}${addAction}</div></div>`;
  const crumbMarkup=i18nHtml`${admin?i18nT('Yönetici Portalı'):i18nT('İş Ortağım')} / <strong>${workspaceMenuLabelMarkup(state,state.view,state.view==='inbox'?i18nT('Pazaryeri Soruları'):(visibleNames[state.view]||names[state.view]))}</strong>`;
- const mainMarkup=i18nHtml`<main class="main">${state.demo?i18nHtml('<div class="demo-note"><strong>ÖRNEK VERİLER</strong><span>Bu inceleme alanı gerçek Vizyona satışlarını içermez. Değişiklikler ayrı örnek veritabanına kaydedilir.</span></div>'):''}${pageHeading}${overview?dateRange:''}${!moduleEnabled?i18nHtml('<section class="empty-state"><h2>Bu bölüm seçili müşteride etkin değil</h2><p>Bölüm görünürlüğü ve kullanıcı yetkileri yönetici tarafından Müşteriler sayfasından düzenlenir.</p></section>'):(state.view==='customPages'||isCustomPageView(state.view))?customPagesContent(state):state.view==='returns'?returnsContent():state.view==='storefront'?storefrontComingSoon():['inventory','stockCards'].includes(state.view)?inventoryContent(state.view):state.view==='orders'?ordersContent():state.view==='shipments'?shipmentsContent():state.view==='deliveries'?deliveryContent(state):state.view==='cityProducts'?cityProductsContent(state):(['analytics','payments','connections','overviewWork'].includes(state.view)||isShipmentDocumentPage(state.view)||isFinanceReportPage(state.view))?reportingContent(state):admin&&state.view==='customers'?customerPage(state):state.view==='support'?supportContent(state):state.view==='inbox'&&admin?inboxPage(state):content(state)}<p id="connectionStatus" class="connection-status" role="status" hidden></p><div class="footer-note"><span>Omnigo Global · E-Ticaret Danışmanlığı</span></div></main>`;
+ const mainMarkup=i18nHtml`<main class="main">${state.demo?i18nHtml('<div class="demo-note"><strong>ÖRNEK VERİLER</strong><span>Bu inceleme alanı gerçek Vizyona satışlarını içermez. Değişiklikler ayrı örnek veritabanına kaydedilir.</span></div>'):''}${pageHeading}${overview?dateRange:''}${!moduleEnabled?i18nHtml('<section class="empty-state"><h2>Bu bölüm seçili müşteride etkin değil</h2><p>Bölüm görünürlüğü ve kullanıcı yetkileri yönetici tarafından Müşteriler sayfasından düzenlenir.</p></section>'):(state.view==='customPages'||isCustomPageView(state.view))?customPagesContent(state):state.view==='shopify'?shopifyContent(state):state.view==='returns'?returnsContent():state.view==='storefront'?storefrontComingSoon():['inventory','stockCards'].includes(state.view)?inventoryContent(state.view):state.view==='orders'?ordersContent():state.view==='shipments'?shipmentsContent():state.view==='deliveries'?deliveryContent(state):state.view==='cityProducts'?cityProductsContent(state):(['analytics','payments','connections','overviewWork'].includes(state.view)||isShipmentDocumentPage(state.view)||isFinanceReportPage(state.view))?reportingContent(state):admin&&state.view==='customers'?customerPage(state):state.view==='support'?supportContent(state):state.view==='inbox'&&admin?inboxPage(state):content(state)}<p id="connectionStatus" class="connection-status" role="status" hidden></p><div class="footer-note"><span>Omnigo Global · E-Ticaret Danışmanlığı</span></div></main>`;
  const workspaceMarkup=()=>i18nHtml`<aside class="sidebar"><div class="brand"><img src="assets/omnigo-logo.png" alt="Omnigo Global" width="190" height="107"><span>${admin?i18nT('YÖNETİCİ PORTALI'):i18nT('İŞ ORTAĞIM')}</span></div><div class="nav-label">Çalışma alanınız</div><nav class="nav" aria-label="Ana menü">${nav()}</nav><div class="sidebar-bottom"><div class="support-label">Sizinle çalışan ekip</div><div class="team"><span class="avatar">OG</span><div><strong>Omnigo Global</strong><small>Operasyon & raporlama</small></div></div></div></aside><div class="workspace workspace-headers-polished ${state.view==='shipments'?'':'workspace-polished'}"><header class="topbar"><span class="crumb">${crumbMarkup}</span><div class="mobile-brand"><img src="assets/omnigo-logo.png" alt="Omnigo Global" width="124" height="70"></div>${admin?'':workspaceCompany(company)}<div class="top-actions">${workspaceClock()}${calculatorButton()}${notificationBell(state)}${settingsButton()}<div class="account"><span class="avatar">${userPortraitMarkup(state.user,{companyName:company?.name,fallbackName:admin?state.user.name:(Array.from(String(state.user.name||'').trim())[0]?.toLocaleUpperCase('tr-TR')||'?')})}</span><div>${esc(state.user.name)}<small>${esc(accountTitle(state.user))}</small></div></div><button class="logout" id="logout" aria-label="Çıkış yap">${icon('logout')}</button></div></header>${mainMarkup}</div><nav class="mobile-nav" aria-label="Mobil menü">${nav(true)}</nav>`;
  const reusedFrame=renderWorkspaceFrame(app,{full:workspaceMarkup,main:mainMarkup,crumb:crumbMarkup,view:state.view},workspaceFrameKey(state,company,visibleNames,document.documentElement.lang));
  app.querySelector('.sidebar')?.classList.add(admin?'admin-sidebar':'client-sidebar');
@@ -385,6 +392,7 @@ function render(options){
  bindInventory(app,state);
  bindCityProducts(app,state);
  bindReturns(app,state);
+ bindShopify(app,state,{onSave:()=>load()});
  bindInboxPage(app,state);
  bindCustomPages(app,state,render);
  bindTablePageActions(app,state);
@@ -455,7 +463,7 @@ async function refreshWorkspaceData({manual=false}={}){
  const workRoot=app.querySelector('[data-customer-work]'),workTab=workRoot?.closest('[role=tabpanel]');
  const activeWork=workTab&&!workTab.hidden;
  const fileCenter=app.querySelector('[data-file-center]');
- const pageRoot=activeAttention?attentionRoot:app.querySelector('[data-reporting],[data-delivery],[data-city-products],[data-shipments],[data-orders],[data-returns],[data-inventory],[data-stock-listings],[data-marketplace-questions],[data-storefront]')||fileCenter||(!workTab||activeWork?workRoot:null);
+ const pageRoot=activeAttention?attentionRoot:app.querySelector('[data-shopify-workspace],[data-reporting],[data-delivery],[data-city-products],[data-shipments],[data-orders],[data-returns],[data-inventory],[data-stock-listings],[data-marketplace-questions],[data-storefront]')||fileCenter||(!workTab||activeWork?workRoot:null);
  if(manual&&document.querySelector('#dialog[open]'))throw new Error(i18nT('Önce açık pencereyi tamamlayın veya kapatın.'));
  if(manual&&pageRoot?.pageRefresh)return pageRoot.pageRefresh();
  try{
@@ -463,8 +471,8 @@ async function refreshWorkspaceData({manual=false}={}){
   if(!sameWorkspace(state,token)||month!==state.month||view!==state.view||rangeQuery!==dashboardQuery(state))return;
   data.customPages=state.data?.customPages;
   applyCustomerBranding(state,app,data.company);
-  if(JSON.stringify(data.workspaceAccess)!==JSON.stringify(state.data?.workspaceAccess)||JSON.stringify(data.modules)!==JSON.stringify(state.data?.modules)){
-   const inUse=document.querySelector('#dialog[open]')||app.querySelector('[data-shipment-editor],[data-shipment-session-save]');
+  if(data.shopifyAvailable!==state.data?.shopifyAvailable||JSON.stringify(data.workspaceAccess)!==JSON.stringify(state.data?.workspaceAccess)||JSON.stringify(data.modules)!==JSON.stringify(state.data?.modules)){
+   const inUse=document.querySelector('#dialog[open],dialog.marketplace-editor-dialog[open],dialog.marketplace-access-dialog[open]')||app.querySelector('[data-shipment-editor],[data-shipment-session-save]');
    if(!inUse){state.data=data;render();}
    // Wait for the current form to close so its permissions are rebound on the next refresh.
    return;
@@ -491,7 +499,7 @@ async function refreshWorkspaceData({manual=false}={}){
   // Other overview panels render the newly received data when selected.
  if(attentionRoot?.isConnected&&!attentionRoot.closest('[role=tabpanel]')?.hidden){state.data=data;attentionRoot.closest('[data-overview-sections]').dataset.refreshPending='true';await attentionRoot.attentionRefresh?.();return;}
  if(workTab?.isConnected&&!workTab.hidden){state.data=data;workTab.closest('[data-overview-sections]').dataset.refreshPending='true';await workRoot.workRefresh?.();return;}
-  const independentPage=fileCenter||app.querySelector('[data-reporting],[data-delivery],[data-city-products],[data-shipments],[data-orders],[data-returns],[data-inventory],[data-stock-listings],[data-marketplace-questions],[data-storefront]');
+  const independentPage=fileCenter||app.querySelector('[data-shopify-workspace],[data-reporting],[data-delivery],[data-city-products],[data-shipments],[data-orders],[data-returns],[data-inventory],[data-stock-listings],[data-marketplace-questions],[data-storefront]');
   if(!independentPage
    &&(manual||JSON.stringify(data)!==JSON.stringify(state.data))
    &&!app.querySelector('.notification-bell[aria-expanded="true"],.workspace-date-range:focus-within,[data-customer-work]:focus-within')
@@ -508,6 +516,7 @@ async function refreshWorkspaceData({manual=false}={}){
   const inventoryRoot=app.querySelector('[data-inventory]');if(inventoryRoot)await inventoryRoot.inventoryRefresh?.();
   const ordersRoot=app.querySelector('[data-orders]');if(ordersRoot)await ordersRoot.ordersRefresh?.();
   if(fileCenter?.isConnected)await fileCenter.fileCenterRefresh?.();
+  await app.querySelector('[data-shopify-workspace]')?.shopifyRefresh?.();
   const shipmentRoot=app.querySelector('[data-shipments]');if(shipmentRoot)await shipmentRoot.shipmentRefresh?.();
   const cityProductsRoot=app.querySelector('[data-city-products]');if(cityProductsRoot){state.data=data;await cityProductsRoot.cityProductsRefresh?.({background:true});}
   const deliveryRoot=app.querySelector('[data-delivery]');if(deliveryRoot){state.data=data;await deliveryRoot.deliveryRefresh?.();}

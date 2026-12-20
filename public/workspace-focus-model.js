@@ -4,7 +4,7 @@ import {customPageGroup} from './custom-page-navigation.js';
 
 /** Presentation groups only. The existing role and customer policy chooses the pages. */
 export const workspaceFocusGroups=Object.freeze([
- Object.freeze({id:'management',label:'Yönetim',icon:'overview',pages:Object.freeze(['overview',...customerOverviewKeys,'tasks','fileCenter','storefront','inbox'])}),
+ Object.freeze({id:'management',label:'Yönetim',icon:'overview',pages:Object.freeze(['overview',...customerOverviewKeys,'tasks','fileCenter','storefront','inbox','shopify'])}),
  Object.freeze({id:'operations',label:'Operasyon',icon:'inventory',pages:Object.freeze(['returns','inventory','stockCards','deliveries','shipments','cityProducts','orders'])}),
  Object.freeze({id:'finance',label:'Finans ve analiz',icon:'analytics',pages:Object.freeze([...financeReportKeys,'analytics','payments','channels','reports'])}),
  Object.freeze({id:'system',label:'Destek ve sistem',icon:'connections',pages:Object.freeze(['support','connections'])})
@@ -17,7 +17,7 @@ export const adminWorkspaceFocusGroups=Object.freeze(workspaceFocusGroups.map(gr
 }));
 
 const fixedAdminPages={
- management:['overview','fileCenter','orders','inbox'],
+ management:['overview','fileCenter','orders','inbox','shopify'],
  operations:['returns','stockCards','deliveries','shipments','cityProducts'],
  finance:['financeProfitability','analytics','payments'],
  system:['support','connections']

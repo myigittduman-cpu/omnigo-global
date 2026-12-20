@@ -402,6 +402,19 @@ html body .workspace-top-navigation.workspace-directory{
   background:linear-gradient(180deg,transparent,var(--directory-divider-glint),transparent) 0 -45% / 100% 28% no-repeat,var(--gold,#c7aa72);
   animation:directory-gold-divider-vertical 4.5s linear infinite;
  }
+ #workspace-directory .workspace-directory-links>[data-nav="inbox"]+[data-nav="shopify"]::before{
+  inline-size:var(--menu-gap);inset-inline-start:calc(-1px - var(--menu-gap));
+ }
+ /* The extra shared column must still fit beside both operations shortcuts. */
+ @media (1440px <= width < 1540px), (width <= 940px){
+  #workspace-directory:has([data-nav="inbox"]+[data-nav="shopify"]):has([data-menu-count="7"]) .workspace-directory-links[data-menu-layout]{--menu-gap:6px}
+  #workspace-directory:has([data-nav="inbox"]+[data-nav="shopify"]):has([data-menu-count="7"]) .workspace-directory-links[data-menu-layout]>.workspace-menu-link:nth-child(n){
+   padding-inline:2px;gap:3px;font-size:12px;
+  }
+ }
+ @media (width <= 940px){
+  #workspace-directory:has([data-nav="inbox"]+[data-nav="shopify"]):has([data-menu-count="7"]) .workspace-directory-links .workspace-menu-link:not([data-nav="shopify"]) .workspace-menu-icon{display:none}
+ }
  #workspace-directory .workspace-menu-link:nth-child(even)::before{animation-delay:-.6s}
  #workspace-directory .workspace-directory-links .workspace-menu-link .menu-copy{
   inline-size:auto;min-inline-size:0;text-align:start;white-space:normal;
@@ -464,10 +477,20 @@ html[data-reduced-motion=true] body #workspace-directory :is(.workspace-director
   background:linear-gradient(90deg,transparent,var(--directory-divider-glint),transparent) -45% 0 / 24% 100% no-repeat,var(--gold,#c7aa72);
   animation:directory-gold-divider 4.5s linear infinite;
  }
+ #workspace-directory .workspace-directory-links>[data-nav="inbox"]+[data-nav="shopify"]{margin-block-start:12px}
+ #workspace-directory .workspace-directory-links>[data-nav="inbox"]+[data-nav="shopify"]::before{
+  inset-block-start:-17px;block-size:16px;
+ }
  #workspace-directory.workspace-directory--accounting-logistics .workspace-directory-links>.workspace-menu-link{
   display:flex;justify-self:stretch;max-inline-size:none;text-align:start;
  }
  #workspace-directory.workspace-directory--accounting-logistics .workspace-menu-link .menu-copy{text-align:start}
+}
+
+/* Replace the divider only when the two entries are adjacent. */
+#workspace-directory .workspace-directory-links>[data-nav="inbox"]+[data-nav="shopify"]::before{
+ content:"/";content:"/" / "";display:grid;place-items:center;
+ background:none;animation:none;color:var(--gold,#d7c393);opacity:.95;font-size:1.1em;line-height:1;
 }
 
 @media (1280px <= width < 1440px){

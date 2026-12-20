@@ -29,8 +29,7 @@ final class SalesProvinceReport
         if ($user['role'] === 'client') (new CustomerPermissions($this->db,$this->company))->require($user,'analytics');
 
         return $this->db->transaction(function () use ($user,$from,$to,$channel,$clock,$history,$allHistory): array {
-            $repo = new Repository($this->db);
-            $sources = CustomerMarketplaces::reportingChannels($this->db,$this->company,$repo->records($this->company,'channels',$user));
+            $sources = CustomerMarketplaces::pageChannels($this->db,$this->company,$user,$channel);
             $channels = array_values(array_filter($sources,static fn (array $row): bool =>
                 MarketplaceVisibility::visible($row['name']) && ($channel === 'all' || $channel === $row['name'])
                 && ($user['role'] === 'admin' || $row['status'] === 'active' || !empty($row['historical']))));

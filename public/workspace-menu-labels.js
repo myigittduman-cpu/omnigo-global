@@ -13,7 +13,7 @@ const defaultItems={
  payments:'Hakedişlerim',reports:'Raporlarım',support:'Destek talepleri',returns:'İptal Talepleri',
  shipments:'Sevkiyatlar',deliveries:'Teslimatlar',
  shipmentInvoices:shipmentDocumentPages.shipmentInvoices.name,cityProducts:'Şehir Dışı Ürünler',
- inbox:'Pazaryeri Soruları',connections:'Bağlantı kontrolü',
+ inbox:'Pazaryeri Soruları',shopify:'Shopify',connections:'Bağlantı kontrolü',
  ...Object.fromEntries(Object.entries({...customerOverviewMenu,...financeReportPages}).map(([key,entry])=>[key,entry.label])),
 };
 export const workspaceMenuLabelGroups=adminWorkspaceFocusGroups.map(({id,label,pages})=>({id,label,items:pages.map(key=>[key,defaultItems[key]])}));

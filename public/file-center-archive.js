@@ -14,7 +14,7 @@ export function fileCenterRecorder(state,token,category){
   if(!sameWorkspace(state,token)||!customerCan(state,'fileCenter','create'))return;
   const form=new FormData();
   form.set('file',file.blob,file.filename);
-  form.set('category',category);
+  form.set('category',state.view==='shopify'?'shopify':category);
   void (async()=>{
    try{
     const send=()=>upload(archiveUrl(token.company),form,{signal:AbortSignal.timeout(25000)});
@@ -39,7 +39,7 @@ export async function downloadArchivedFile(file,company,current){
 }
 
 export async function readArchivedFile(file,company){
- const response=await fetch('/api'+archiveUrl(company,file.id),{
+ const response=await fetch('/api'+archiveUrl(company,file.id)+(file.category==='shopify'||/shopify/i.test(file.name)?'&scope=shopify':''),{
   credentials:'same-origin',cache:'no-store',signal:AbortSignal.timeout(30000),
  });
  if(!response.ok)throw new Error(t('Arşiv dosyası indirilemedi.'));

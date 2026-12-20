@@ -32,6 +32,12 @@ final class CustomerMarketplaces
         }
         return $historic;
     }
+    public static function pageChannels(Database $db,int $company,array $user,string $channel):array
+    {
+        if($channel==='Shopify')return ShopifyPageScope::salesChannels($db,$company,$user);
+        $channels=(new Repository($db))->records($company,'channels',$user);
+        return ShopifyPageScope::rows(self::reportingChannels($db,$company,$channels),'name',false);
+    }
     public static function reportingChannels(Database $db,int $company,array $channels): array
     {
         $sales=(new Repository($db))->records($company,'sales',['role'=>'admin']);

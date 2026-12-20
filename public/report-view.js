@@ -18,9 +18,11 @@ export function analysisShell(state){
  }
  const f=state.reportFilters;
  Object.assign(f,analysisPeriodRange(f.period,today));
- const showMap=f.viewMode==='map'||(!f.viewMode&&!publicDemo);
+ const shopify=state.view==='shopify';
+ if(shopify)f.channel='Shopify';
+ const showMap=f.viewMode==='map'||(!f.viewMode&&!publicDemo&&!shopify);
  if(!marketplaceVisible(f.channel))f.channel='all';
- return i18nHtml`<section class="reporting" data-reporting="analytics"><form class="report-filter"><label>Başlangıç tarihi<input type="date" name="from" value="${f.from}" required></label><label>Bitiş tarihi<input type="date" name="to" value="${f.to}" required></label><label>Pazaryeri<select name="channel"><option value="all">Tüm pazaryerleri</option>${state.data.channels.map(c=>i18nHtml`<option ${f.channel===c.name?'selected':''} value="${esc(c.name)}">${esc(c.name)}</option>`).join('')}</select></label><button class="btn primary" type="submit">Filtrele</button></form>
+ return i18nHtml`<section class="reporting" data-reporting="analytics"><form class="report-filter"><label>Başlangıç tarihi<input type="date" name="from" value="${f.from}" required></label><label>Bitiş tarihi<input type="date" name="to" value="${f.to}" required></label><label>Pazaryeri<select name="channel">${shopify?'':i18nHtml('<option value="all">Tüm pazaryerleri</option>')}${state.data.channels.map(c=>i18nHtml`<option ${f.channel===c.name?'selected':''} value="${esc(c.name)}">${esc(c.name)}</option>`).join('')}</select></label><button class="btn primary" type="submit">Filtrele</button></form>
  <div class="analysis-view-controls">
  <nav class="analysis-period" aria-label="Rapor dönemleri">${analysisPeriodButtons(f.period,today)}</nav>
  <div class="analysis-view-picker" role="group" aria-label="Satış raporu görünümü">
@@ -44,7 +46,7 @@ export function analysisOutputActions(){
 }
 export function analysisResult(report,hidden=[],state=null){
  const amounts=salesTurnoverVisible(report);
- const sales=state?manualSalesReport(state,report):null;
+ const sales=state&&state.view!=='shopify'?manualSalesReport(state,report):null;
  const values=analysisMeasures(report.totals,report.refundsVerified);
  const fields=sales?[
   ['turnover','Toplam ciro',true],['combined','İade / iptal',true],['afterReturns','İptal/iade sonrası ciro',true],['orders','Toplam sipariş',false],

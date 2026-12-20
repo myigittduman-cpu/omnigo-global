@@ -86,6 +86,7 @@ final class OrderDetails
         if($row&&$id<0)$row['kind']='order_'.$row['provider'];
         $provider=$row?OrderList::READ_PROVIDERS[substr($row['kind'],6)]??null:null;
         if(!$provider||!str_starts_with($row['kind'],'order_'))Http::fail(404,'Sipariş bulunamadı.');
+        if($provider==='Shopify')ShopifyPageScope::requireAvailable($this->db,$company,$user);
         $value=json_decode($row['payload'],true,64,JSON_THROW_ON_ERROR);
         $projection=new UndeliveredSalesReader($this->db,$this->cipher);
         $key=substr($row['kind'],6);

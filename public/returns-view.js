@@ -41,7 +41,7 @@ export function returnsView(model){
  const data=model.data,disabled=model.loading?'disabled':'';
  const types=model.types??['all','cancellation','return'];
  const filters=i18nHtml`<form class="return-filters" data-return-filters>
-  <label>Pazaryeri<select name="provider"><option value="all">Tüm pazaryerleri</option>${Object.entries(returnProviders).map(([key,label])=>i18nHtml`<option value="${key}" ${model.provider===key?'selected':''}>${label}</option>`).join('')}</select></label>
+  <label>Pazaryeri<select name="provider">${Object.entries(model.provider==='shopify'?{shopify:'Shopify'}:{all:i18nT('Tüm pazaryerleri'),...returnProviders}).map(([key,label])=>i18nHtml`<option value="${key}" ${model.provider===key?'selected':''}>${label}</option>`).join('')}</select></label>
   <label>Talep türü<select name="type">${[['all','Tüm talepler'],['cancellation','İptal'],['return','İade']].filter(([key])=>types.includes(key)).map(([key,label])=>i18nHtml`<option value="${key}" ${model.type===key?'selected':''}>${i18nT(label)}</option>`).join('')}</select></label>
   <label>Durum<select name="status">${Object.entries(returnStatuses).map(([key,label])=>i18nHtml`<option value="${key}" ${model.status===key?'selected':''}>${label}</option>`).join('')}</select></label>
   <label>Sipariş, müşteri, talep veya ürün<input type="search" name="search" maxlength="180" value="${esc(model.search)}" placeholder="Listede ara"></label>

@@ -14,6 +14,27 @@ final class ShopifyRead
         return is_array($orders)&&array_is_list($orders);
     }
 
+    /** Read-only product list. Never feed store totals into location-specific stock transfers. */
+    public function workspaceProducts(?string $cursor,string $search):array
+    {
+        $term=addcslashes($search,"\\\"");
+        $filter=$term===''?null:'sku:"'.$term.'" OR barcode:"'.$term.'" OR "'.$term.'"';
+        $data=($this->graphql)('query($after:String,$filter:String){
+            shop{currencyCode} productVariants(first:50,after:$after,query:$filter){
+                pageInfo{hasNextPage endCursor} nodes{displayName sku barcode price inventoryQuantity product{status}}
+            }}',['after'=>$cursor,'filter'=>$filter]);
+        $page=$data['productVariants']??[];
+        $currency=$data['shop']['currencyCode']??'';
+        if(!is_array($page['nodes']??null)||!preg_match('/^[A-Z]{3}$/D',$currency))throw new SyncFailure(502);
+        $items=[];
+        foreach($page['nodes'] as $variant){
+            if(!is_string($variant['displayName']??null))throw new SyncFailure(502);
+            $items[]=['name'=>$variant['displayName'],'sku'=>$variant['sku']??'','barcode'=>$variant['barcode']??'',
+                'price'=>$variant['price']??null,'quantity'=>$variant['inventoryQuantity']??null,'status'=>$variant['product']['status']??null];
+        }
+        return ['items'=>$items,'currency'=>$currency,'next'=>self::next($page)];
+    }
+
     public function catalog(?string $cursor):array
     {
         $data=($this->graphql)('query($after:String,$id:ID!){shop{currencyCode} currentAppInstallation{accessScopes{handle}} productVariants(first:50,after:$after){

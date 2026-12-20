@@ -11,7 +11,7 @@ final class InventoryMarketplaceAvailability
   if(!$products)return [];
   $catalogs=[];
   if($verifiedCoverage===null){
-   $jobs=$this->db->all('SELECT provider,last_success,error FROM inventory_catalog_jobs WHERE company_id=?',[$company]);
+   $jobs=$this->db->all("SELECT provider,last_success,error FROM inventory_catalog_jobs WHERE company_id=? AND provider<>'shopify'",[$company]);
    $now=time();
    $traditional=array_values(array_intersect(array_column($jobs,'provider'),InventoryCatalogPage::SUPPORTED));
    $proof=(new IntegrationImportCatalogSummary($this->db))->sources($company,$traditional,$now);

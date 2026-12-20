@@ -42,8 +42,9 @@ export function bindTableSync(panel,company,current,labelFor){
   try{
    const result=await api(statusOnly?path+'&statusOnly=1':path,'GET',undefined,{signal});
    if(!active())return;
-   const connectionsChanged=JSON.stringify(directTransfers.map(row=>[row.provider,row.configured]))!==JSON.stringify((result.directTransfers??[]).map(row=>[row.provider,row.configured]));
-   directTransfers=result.directTransfers??[];
+   const transfers=(result.directTransfers??[]).filter(row=>row.provider!=='shopify'&&row.name!=='Shopify');
+   const connectionsChanged=JSON.stringify(directTransfers.map(row=>[row.provider,row.configured]))!==JSON.stringify(transfers.map(row=>[row.provider,row.configured]));
+   directTransfers=transfers;
    if(!statusOnly){
     if(!Array.isArray(result.tables))throw new Error(t('Bu mağazanın aktarım seçenekleri alınamadı.'));
     const available=result.tables.map(table=>({...table,label:labelFor(table)}));

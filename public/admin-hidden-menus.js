@@ -13,6 +13,7 @@ export function adminWorkspaceMenuAvailable(state,page){
 
 export function adminCanOpenHiddenPage(state,page){
  if(workspacePageRetired(page))return false;
+ if(page==='shopify')return state.user?.role==='admin'&&adminWorkspaceMenuAvailable(state,page);
  if(page===marketplaceStockPage)return canUseMarketplaceStockPilot(state);
  return state.user?.role==='admin'&&(!['shipments','deliveries'].includes(page)||state.data?.modules?.[page]!==false);
 }

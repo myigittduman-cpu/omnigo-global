@@ -23,9 +23,13 @@ final class UpcomingPaymentReceipt
                 Http::fail(409,'Bu hakediş için ödeme kaydı zaten var. Ödeme detaylarından kontrol edin.');
             }
             $today=(new \DateTimeImmutable('today',new \DateTimeZone('Europe/Istanbul')))->format('Y-m-d');
-            $recordDate=null;
-            if(is_int($source))foreach($payments as $payment)if($payment['id']===$source){$recordDate=$payment['expectedDate'];break;}
-            $forecast=(new PaymentCalendar($this->db))->report($actor,$company,$today,$today,'all',true,periodStart:$recordDate)['upcoming'];
+            $recordDate=null;$channel='all';
+            if(is_int($source))foreach($payments as $payment)if($payment['id']===$source){
+                $recordDate=$payment['expectedDate'];
+                if($payment['channel']==='Shopify')$channel='Shopify';
+                break;
+            }
+            $forecast=(new PaymentCalendar($this->db))->report($actor,$company,$today,$today,$channel,true,periodStart:$recordDate)['upcoming'];
             $item=null;foreach($forecast['periodItems'] as $candidate)if($candidate['id']===$source){$item=$candidate;break;}
             if(!$item||!empty($item['paymentApproval']))Http::fail(409,'Hakediş değişti. Listeyi yenileyip tekrar deneyin.');
             $existing=null;

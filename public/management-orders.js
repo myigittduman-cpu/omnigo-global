@@ -17,11 +17,12 @@ import {t,text} from './i18n.js';
 import {toast} from './ui.js';
 
 export function bindManagementOrders(root,state){
+ const shopify=state.view==='shopify';
  if(root.pageRefresh||state.user?.role!=='admin'||!(Number(state.company)>0))return;
  const token=workspaceToken(state);
- const current=()=>root.isConnected&&sameWorkspace(state,token)&&state.user?.role==='admin'&&state.view==='orders';
- const model={productMode:shipmentProductMode(token.company),query:'',provider:'all',province:'all',page:0,data:null};
- const snapshot=pageSnapshot(state,'managementOrders',['query','provider','province','page','data']);
+ const current=()=>root.isConnected&&sameWorkspace(state,token)&&state.user?.role==='admin'&&state.view===(shopify?'shopify':'orders');
+ const model={productMode:shipmentProductMode(token.company),query:'',provider:shopify?'shopify':'all',province:'all',page:0,data:null};
+ const snapshot=pageSnapshot(state,shopify?'shopify-managementOrders':'managementOrders',['query','provider','province','page','data']);
  snapshot.restore(model);
  const reads=latestPageRead(model,current);
  root.innerHTML=managementOrdersShell(model);
@@ -35,7 +36,7 @@ export function bindManagementOrders(root,state){
   Object.entries(filters()).some(([key,value])=>value!==model[key]);
  function paint(data){
   const requestFilter=providerSelect.value;
-  if(paintContent(providerSelect,managementOrderProviderOptions(data))){
+  if(!shopify&&paintContent(providerSelect,managementOrderProviderOptions(data))){
    providerSelect.value=requestFilter||model.provider;
    if(!providerSelect.value)providerSelect.value='all';
   }

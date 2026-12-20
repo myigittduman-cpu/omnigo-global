@@ -3,7 +3,7 @@ import {esc} from './ui.js';
 
 export function paymentMarketplaceFilter(report){
  const marketplaces=report.marketplaces||[],selected=report.channel||'all';
- if(!marketplaces.length)return '';
+ if(!marketplaces.length||selected==='Shopify')return '';
  return html`<label class="payment-marketplace-filter"><span>Pazaryeri</span>
   <select data-payment-marketplace>
    <option value="all" ${selected==='all'?'selected':''}>Tüm pazaryerleri</option>

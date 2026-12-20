@@ -12,7 +12,7 @@ final class SalesTopProducts
         $today=(new \DateTimeImmutable('now',new \DateTimeZone('Europe/Istanbul')))->format('Y-m-d');
         if($to>$today)Http::fail(400,'Bitiş tarihi bugünden sonra olamaz.');
         return $this->db->transaction(function()use($user,$company,$from,$to,$channel){
-            $channels=CustomerMarketplaces::reportingChannels($this->db,$company,(new Repository($this->db))->records($company,'channels',$user));
+            $channels=CustomerMarketplaces::pageChannels($this->db,$company,$user,$channel);
             $channels=array_values(array_filter($channels,fn($c)=>MarketplaceVisibility::visible($c['name'])&&($user['role']==='admin'||$c['status']==='active'||!empty($c['historical']))&&($channel==='all'||$c['name']===$channel)));
             if($channel!=='all'&&!$channels)Http::fail(404,'Pazaryeri bulunamadı.');
             $products=[];$notes=[];$available=0;$rankingAvailable=true;

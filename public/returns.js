@@ -13,18 +13,19 @@ import {copyTableText} from './table-copy-button.js';
 import {hasTableTextSelection} from './table-text-selection.js';
 import {workspaceToken,sameWorkspace} from './workspace-context.js';
 export function bindReturns(app,state){
+ const shopify=state.view==='shopify';
  const root=app.querySelector('[data-returns]');if(!root||!customerCan(state,'returns'))return;
  const token=workspaceToken(state),version=state.data?.workspaceAccess?.version;
- const current=()=>root.isConnected&&sameWorkspace(state,token)&&state.view==='returns'
+ const current=()=>root.isConnected&&sameWorkspace(state,token)&&state.view===(shopify?'shopify':'returns')
   &&state.data?.workspaceAccess?.version===version&&customerCan(state,'returns');
  const types=[];
  if(customerCan(state,'returns','viewCancelledRecords'))types.push('cancellation');
  if(customerCan(state,'returns','viewReturnedRecords'))types.push('return');
  if(types.length===2)types.unshift('all');
- const model={provider:'all',type:types[0],types,status:'all',search:'',page:0,data:null,error:'',loading:false};
+ const model={provider:shopify?'shopify':'all',type:types[0],types,status:'all',search:'',page:0,data:null,error:'',loading:false};
  const filterFields=['provider','type','status','search'];
  const reads=latestPageRead(model,current);
- const snapshot=pageSnapshot(state,'returns',['data',...filterFields,'page']);snapshot.restore(model);
+ const snapshot=pageSnapshot(state,shopify?'shopify-returns':'returns',['data',...filterFields,'page']);snapshot.restore(model);
  if(!types.includes(model.type)){model.type=types[0];model.data=null;model.page=0;}
  const search=bindLiveSearch(root,{formSelector:'[data-return-filters]',fieldName:'search',current,isBusy:()=>model.loading});
  const paint=()=>{if(current())search.paint(()=>{paintContent(root,returnsView(model));});};

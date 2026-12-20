@@ -43,12 +43,13 @@ export function bindFileCenter(app,state){
  const root=app.querySelector('[data-file-center]');
  if(!root||state.demo||!customerCan(state,'fileCenter'))return;
  const token=workspaceToken(state);
- const current=()=>root.isConnected&&sameWorkspace(state,token)&&state.view==='fileCenter'&&customerCan(state,'fileCenter');
+ const shopify=state.view==='shopify';
+ const current=()=>root.isConnected&&sameWorkspace(state,token)&&state.view===(shopify?'shopify':'fileCenter')&&customerCan(state,'fileCenter');
  const selectionScope=state.data?.workspaceAccess?.setupOptions;
- const productsEnabled=!selectionScope||selectionScope.live.includes('fileCenter');
+ const productsEnabled=!shopify&&(!selectionScope||selectionScope.live.includes('fileCenter'));
  const views=productsEnabled?['products','archive']:['archive'];
  const model={fileCenterTab:views[0],page:0,query:'',brand:'',sort:'stable',filter:'stocked',data:null,loading:false,busy:false};
- const snapshot=pageSnapshot(state,'fileCenter',['fileCenterTab','page','query','brand','sort','filter','data']);
+ const snapshot=pageSnapshot(state,shopify?'shopify-archive':'fileCenter',['fileCenterTab','page','query','brand','sort','filter','data']);
  snapshot.restore(model);
  model.filter=availabilityValue(model.filter);
  if(!views.includes(model.fileCenterTab))Object.assign(model,{fileCenterTab:views[0],page:0,query:'',data:null});
@@ -60,7 +61,7 @@ export function bindFileCenter(app,state){
     <nav class="file-center-tabs" aria-label="Dosya Merkezi">
      ${productsEnabled?html`<button type="button" class="btn" data-file-center-view="products" aria-pressed="${!isArchive()}">Pazaryeri Ürünleri</button>`:''}
      <button type="button" class="btn" data-file-center-view="archive" aria-pressed="${isArchive()}">Hazırlanan Dosyalar</button>
-     ${state.user?.role==='admin'?'<button type="button" class="btn transfer-trigger" data-file-transfer aria-haspopup="dialog">Aktarım Durumu'+transferBadge+'</button>':''}
+     ${!shopify&&state.user?.role==='admin'?'<button type="button" class="btn transfer-trigger" data-file-transfer aria-haspopup="dialog">Aktarım Durumu'+transferBadge+'</button>':''}
     </nav>
     <div class="file-center-outputs" ${customerCan(state,'fileCenter','export')?'':'hidden'}>${documentOutputActions({excel:{attr:'data-file-center-export',disabled:true},pdf:{attr:'data-file-center-pdf',disabled:true},share:{attr:'data-file-center-share',disabled:true},print:{attr:'data-file-center-print',disabled:true}})}</div>
   </div>
@@ -157,7 +158,7 @@ export function bindFileCenter(app,state){
   }
   updateSelection();
   try{
-   const data=await api(fileCenterListPath(token.company,model),'GET',undefined,{signal:request.signal});
+   const data=await api(fileCenterListPath(token.company,model)+(shopify?'&scope=shopify':''),'GET',undefined,{signal:request.signal});
    if(!request.active())return false;
    model.data=data;
    model.page=data.page;
@@ -209,7 +210,7 @@ export function bindFileCenter(app,state){
     heading:t('Listeden sil'),approveLabel:t('Listeden sil'),scope:company()?.name||'',
    });
    if(!confirmed||!current())return;
-   const {removed}=await api('/file-center/'+target+'/selection?'+new URLSearchParams({company:token.company}),
+   const {removed}=await api('/file-center/'+target+'/selection?'+new URLSearchParams({company:token.company,...(shopify?{scope:'shopify'}:{})}),
     'DELETE',{items:selected.map(item=>item.key??item.id)},{confirmed:true});
    if(!current())return;
    selection.clear();
@@ -337,6 +338,6 @@ export function bindFileCenter(app,state){
   transfers?.dispose();
   removal.disconnect();
  });
- removal.observe(app,{childList:true,subtree:true});
+ removal.observe(shopify?document.body:app,{childList:true,subtree:true});
  void refresh();
 }

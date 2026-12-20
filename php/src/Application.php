@@ -214,12 +214,12 @@ final class Application
             $appearance=($_GET['appearance']??null)==='1'?['appearance'=>(new SharedWorkspacePreferences($this->db))->sharedAppearance($user)]:[];
             Http::json(['revision'=>ShipmentRevision::read($this->db,$company),'company'=>CustomerBranding::read($this->db,$company,$user),'workspaceDesign'=>WorkspaceDesign::shared()->read(),...$appearance]);
         }
-        if ($path==='/api/dashboard' && $method==='GET') Http::json($this->repository->dashboard($user,$company,Validation::month($_GET['month']??null),isset($_GET['from'],$_GET['to'])?['from'=>(string)$_GET['from'],'to'=>(string)$_GET['to']]:null));
+        if ($path==='/api/dashboard' && $method==='GET') Http::json($this->repository->dashboard($user,$company,Validation::month($_GET['month']??null),isset($_GET['from'],$_GET['to'])?['from'=>(string)$_GET['from'],'to'=>(string)$_GET['to']]:null,shopify:($_GET['scope']??'')==='shopify'));
         if ($path==='/api/sales/detail' && $method==='GET') {
             MarketplaceVisibility::requireVisible((string)($_GET['channel']??''));
             $page=filter_var($_GET['page']??0,FILTER_VALIDATE_INT);
             if ($page===false) Http::fail(400,'Sayfa numarası geçersiz.');
-            Http::json(CustomerSensitiveVisibility::financial($this->db,$user,$company,(new SalesAnalytics($this->db))->report($user,$company,Validation::choice($_GET['channel']??null,Repository::CHANNELS),Validation::date($_GET['from']??null),Validation::date($_GET['to']??null),$page),salesAmounts:true,page:'overviewSales'));
+            Http::json(CustomerSensitiveVisibility::financial($this->db,$user,$company,(new SalesAnalytics($this->db))->report($user,$company,Validation::choice($_GET['channel']??null,[...Repository::CHANNELS,'Shopify']),Validation::date($_GET['from']??null),Validation::date($_GET['to']??null),$page),salesAmounts:true,page:'overviewSales'));
         }
         if($path==='/api/sales/top-products'&&$method==='GET')Http::json(CustomerSensitiveVisibility::financial($this->db,$user,$company,(new SalesTopProducts($this->db))->report($user,$company,Validation::date($_GET['from']??null),Validation::date($_GET['to']??null),(string)($_GET['channel']??'all')),salesAmounts:true,page:'overviewTop'));
         if($path==='/api/sales/product-image'&&$method==='GET'){

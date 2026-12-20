@@ -22,8 +22,8 @@ const reasons={
 export function transferProgressRows(job,offers=[]){
  const existing=new Set(offers.filter(line=>line.hasListing||line.state==='waiting').map(line=>line.provider));
  const labelsWithChanges=new Set(Object.keys(job.changes??{}));
- return job.lines.filter(line=>line.hasListing||existing.has(line.provider)||labelsWithChanges.has(line.provider)||
-  ['waiting','sending','succeeded','failed','uncertain'].includes(line.state)||line.details?.length);
+ return job.lines.filter(line=>line.provider!=='Shopify'&&(line.hasListing||existing.has(line.provider)||labelsWithChanges.has(line.provider)||
+  ['waiting','sending','succeeded','failed','uncertain'].includes(line.state)||line.details?.length));
 }
 
 export function blockedTransferRows(job,offers=[]){
@@ -33,6 +33,7 @@ export function blockedTransferRows(job,offers=[]){
   if(!Object.hasOwn(errors,line.state))continue;
   if(line.state!=='unconnected'||line.hasListing||Object.hasOwn(job.changes??{},line.provider))blocked.set(line.provider,line);
  }
+ blocked.delete('Shopify');
  return [...blocked.values()];
 }
 

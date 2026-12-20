@@ -58,7 +58,7 @@ test('stok ve fiyat özeti doğrulanmamış gönderim ile satışa kapalı ilan�
  const row=(channel,fields,admin)=>healthResult({
   company:{id:1,name:'Fiesta Ankastre'},checkedAt:'2026-12-13T12:30:00Z',
   items:[{companyId:1,companyName:'Fiesta Ankastre',channel,active:true,status:'ready',updatesEnabled:true,updateOperations:{},...fields}],
- },'',{admin}).match(/data-health-matrix-cell="[^"]+:updates"[\s\S]*?<\/button>/)?.[0];
+ },'',{admin,shopify:channel==='Shopify'}).match(/data-health-matrix-cell="[^"]+:updates"[\s\S]*?<\/button>/)?.[0];
  for(const admin of [false,true]){
   assert.match(row('Amazon Türkiye',{updateResult:'price_closed',updateOperations:{stock:'succeeded',price:'closed'}},admin),/health-neutral">Son işlemde ilan kapalı/);
   assert.match(row('Koçtaş',{writeAvailability:'zero_stock'},admin),/health-neutral">Stok 0 · Fiyat testi bekliyor/);

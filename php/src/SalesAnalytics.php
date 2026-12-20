@@ -18,7 +18,7 @@ final class SalesAnalytics
         $allMapHistory=$map!==null&&$historyPreset&&$from===SalesProvinceReport::HISTORY_START;
         if ($from>$to || ($start->diff($end)->days>365&&!$allMapHistory&&(!$historyPreset||$from!==ReportPeriod::HISTORY_START)) || $page<0 || $page>2000 || $limit<1 || $limit>5000) Http::fail(400,'En fazla bir yıllık geçerli bir tarih aralığı seçin.');
         if ($cutoff!==null && $cutoff<$end) $end=$cutoff;
-        $channels=CustomerMarketplaces::reportingChannels($this->db,$company,(new Repository($this->db))->records($company,'channels',$user));
+        $channels=CustomerMarketplaces::pageChannels($this->db,$company,$user,$channel);
         $matched=array_values(array_filter($channels,fn($row)=>$row['name']===$channel&&($user['role']==='admin'||$row['status']==='active'||!empty($row['historical']))));
         if (!$matched) Http::fail(404,'Pazaryeri bulunamadı.');
         $base=['channel'=>$channel,'from'=>$from,'to'=>$to,'available'=>false,'products'=>[],'topProducts'=>[],'page'=>$page,'hasMore'=>false];

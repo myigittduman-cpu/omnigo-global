@@ -48,19 +48,20 @@ export function reportingContent(state){
  return state.view==='analytics'?analysisShell(state):healthShell();
 }
 export function bindReporting(app,state,{navigate}={}){
+ const shopify=state.view==='shopify';
  const root=app.querySelector('[data-reporting]');if(!root)return;
  if(isFinanceReportPage(root.dataset.reporting)){bindFinanceReport(root,state);return;}
  if(isShipmentDocumentPage(root.dataset.reporting)){bindShipmentDocumentTracking(root,state);return;}
  const actionHost=app.querySelector('.page-heading-actions');
  const view=root.dataset.reporting,token=workspaceToken(state);let revision=0,report=null,busy=false,productPage=1;
  const recordFinance=fileCenterRecorder(state,token,'finance');
- const snapshot=pageSnapshot(state,view,['report']);report=null;const remembered={report:null};snapshot.restore(remembered);report=remembered.report;
- let paymentChannel=report?.channel||'all',changingPaymentChannel=false,changingPaymentPeriod=false;
+ const snapshot=pageSnapshot(state,shopify?'shopify-'+view:view,['report']);report=null;const remembered={report:null};snapshot.restore(remembered);report=remembered.report;
+ let paymentChannel=shopify?'Shopify':report?.channel||'all',changingPaymentChannel=false,changingPaymentPeriod=false;
  // Re-enter on the current period; an archived selection belongs to this visit only.
  if(view==='payments')report=null;
  let upcomingPeriod='';
  const exportSelection={editing:false,excluded:new Set(),selectedMonths:[]};
- const valid=()=>root.isConnected&&sameWorkspace(state,token)&&state.view===view;
+ const valid=()=>root.isConnected&&sameWorkspace(state,token)&&state.view===(shopify?'shopify':view);
  const canExportUpcoming=()=>customerCan(state,'payments');
  const exportUpcomingCurrent=()=>valid()&&canExportUpcoming();
  const reportWithVisibility=()=>({...report,sensitiveVisibility:view==='analytics'&&report.sensitiveVisibility
@@ -140,7 +141,7 @@ export function bindReporting(app,state,{navigate}={}){
    target.dataset.reportHasContent='true';
    const expanded=new Set([...target.querySelectorAll('[data-health-detail][open]')].map(el=>el.dataset.healthDetail));
    const selected=target.querySelector('[data-health-matrix-cell][aria-pressed="true"]')?.dataset.healthMatrixCell;
-   if(paintContent(target,healthResult(report,'',{admin:state.user.role==='admin',section:root.dataset.healthSection}))){
+   if(paintContent(target,healthResult(report,'',{shopify,admin:state.user.role==='admin',section:root.dataset.healthSection}))){
     for(const el of target.querySelectorAll('[data-health-detail]'))el.open=expanded.has(el.dataset.healthDetail);
     if(selected)selectHealthMatrixCell(target,selected);
    }
@@ -163,9 +164,9 @@ export function bindReporting(app,state,{navigate}={}){
     const query='?company='+token.company;
     const [marketplaces,commerce]=await Promise.all([
      api('/admin/connection-health'+query),
-     state.user.role==='admin'?api('/commerce/health'+query).catch(()=>({items:[]})):Promise.resolve(null)
+     !shopify&&state.user.role==='admin'?api('/commerce/health'+query).catch(()=>({items:[]})):Promise.resolve(null)
     ]);
-    data={...marketplaces,commerce};
+    data={...marketplaces,items:marketplaces.items.filter(item=>(String(item.channel).toLowerCase()==='shopify')===shopify),commerce};
    }
    if(!valid()||revision!==seq)return;
    report=data;if(data.periodView)upcomingPeriod=selectedPeriod?data.from:'';
@@ -180,7 +181,7 @@ export function bindReporting(app,state,{navigate}={}){
   finally{if(valid()&&revision===seq)target.removeAttribute('aria-busy');}
  }
  async function changePaymentChannel(channel){
-  if(view!=='payments'||changingPaymentChannel||!valid()||!report||channel===paymentChannel)return;
+  if(shopify||view!=='payments'||changingPaymentChannel||!valid()||!report||channel===paymentChannel)return;
   if(channel!=='all'&&!report.marketplaces?.includes(channel))return;
   const previous=report;changingPaymentChannel=true;paymentChannel=channel;state.paymentDay='';
   try{await refresh(true);}

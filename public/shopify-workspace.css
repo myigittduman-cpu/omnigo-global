@@ -1,0 +1,84 @@
+.shopify-workspace {
+ display:grid;grid-template-columns:minmax(0,1fr);gap:16px;
+ container:shopify / inline-size;
+}
+.shopify-toolbar,.shopify-metrics>div {
+ background:var(--control-surface,#1c2635);
+ border:1px solid var(--control-border,#73684c);border-radius:10px;
+ padding:14px;
+}
+.shopify-toolbar {
+ display:flex;align-items:center;gap:14px;flex-wrap:wrap;
+}
+.shopify-toolbar .marketplace-mark {width:44px;height:44px}
+.shopify-switch,.shopify-actions,.shopify-pager,.shopify-search {
+ display:flex;align-items:center;flex-wrap:wrap;gap:8px;
+}
+.shopify-switch {flex:1 1 auto}
+.shopify-switch .btn {flex:1 1 auto}
+.shopify-actions:empty,.shopify-switch:empty {display:none}
+.shopify-toolbar .btn,.shopify-search .btn,.shopify-pager .btn {
+ min-height:40px;white-space:normal;justify-content:center;line-height:1.35;text-align:center;
+}
+.shopify-switch .btn[aria-pressed=true] {
+ border-color:var(--gold,#dcc398)!important;color:var(--gold,#dcc398)!important;
+ background:var(--control-hover,#2a3444)!important;
+ text-decoration:underline;text-underline-offset:4px;
+}
+.shopify-metrics {
+ display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:12px;
+ margin:18px 0 0;
+}
+.shopify-metrics dt {font-size:14px}
+.shopify-metrics dd {
+ margin:10px 0 0;font-size:22px;line-height:1.3;overflow-wrap:anywhere;
+ color:var(--gold,#dcc398);font-weight:700;font-variant-numeric:tabular-nums;
+}
+.shopify-search {align-items:end;margin-bottom:16px}
+.shopify-search label {display:grid;gap:6px;min-width:0;flex:1}
+.shopify-search input {width:100%;min-width:0;min-height:40px}
+.shopify-pager {justify-content:flex-end;margin-top:12px}
+.shopify-pager [data-shopify-download] {margin-inline-end:auto}
+[data-shopify-panel],[data-shopify-panel]>div,[data-shopify-products] {min-width:0}
+[data-shopify-products] table {min-width:790px;width:100%}
+[data-shopify-products] tbody th {width:38%;overflow-wrap:anywhere;white-space:normal;text-align:start}
+[data-shopify-products] .table-wrap {overflow-x:auto}
+[data-shopify-panel] .health-marketplace-grid {grid-template-columns:minmax(0,1fr)}
+.shopify-workspace .shopify-sales .workspace-date-range {
+ display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) minmax(100px,.45fr);
+ align-items:end;width:100%;gap:10px;
+}
+.shopify-workspace .shopify-sales .workspace-date-range :is(label,input,button) {min-width:0;width:100%}
+.shopify-workspace .shopify-sales .workspace-date-range :is(input,button) {min-height:44px!important;height:44px!important}
+.shopify-workspace .shopify-sales .workspace-date-range .btn {align-self:end}
+.shopify-workspace .file-center .file-center-header {display:none}
+.shopify-workspace .report-panel.shopify-sales {margin-block-start:0}
+#app .workspace .shopify-workspace .shopify-toolbar button.btn,
+#app .workspace .shopify-workspace .shopify-toolbar a.btn,
+#app .workspace .shopify-workspace .shopify-sales .workspace-date-range button.btn {
+ min-block-size:44px!important;block-size:auto!important;max-block-size:none!important;
+}
+#app .shopify-workspace .file-center .file-center-table .document-download-trigger {
+ min-inline-size:110px!important;inline-size:max-content!important;max-inline-size:none!important;
+}
+@container shopify (max-width:1200px) {
+ .shopify-toolbar {display:grid;grid-template-columns:auto minmax(0,1fr);gap:12px}
+ .shopify-actions {grid-row:1;grid-column:2;justify-content:end}
+ .shopify-switch {grid-column:1/-1;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));grid-auto-rows:1fr}
+ .shopify-switch:has(:nth-child(7)) {grid-template-columns:repeat(4,minmax(0,1fr))}
+ .shopify-switch:has(:nth-child(7)) .btn:last-child:nth-child(odd) {grid-column:span 2}
+ .shopify-switch .btn {min-width:0;height:100%}
+}
+@container shopify (max-width:610px) {
+ .shopify-toolbar {padding:10px;gap:10px}
+ .shopify-toolbar .btn,.shopify-pager .btn {padding:7px 8px;min-height:44px;font-size:14px}
+ .shopify-switch,.shopify-switch:has(:nth-child(7)) {grid-template-columns:repeat(2,minmax(0,1fr))}
+ .shopify-actions .btn {flex:1 1 100%}
+ .shopify-switch .btn:last-child:nth-child(odd) {grid-column:1/-1}
+ .shopify-pager {justify-content:center}
+ .shopify-pager [data-shopify-download] {flex-basis:100%}
+ .shopify-search input {font-size:16px}
+ .shopify-workspace .shopify-sales .workspace-date-range {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));width:100%}
+ .shopify-workspace .workspace-date-range label,.shopify-workspace .workspace-date-range input {min-width:0;width:100%}
+ .shopify-workspace .workspace-date-range button {grid-column:1/-1}
+}

@@ -4,17 +4,19 @@ namespace Omnigo;
 
 final class CustomerDashboardAccess
 {
-    public static function filter(Database $db,array $user,int $company,array $result,?string $selectedMonth=null): array
+    public static function filter(Database $db,array $user,int $company,array $result,?string $selectedMonth=null,bool $shopify=false): array
     {
         $policy=new CustomerPermissions($db,$company);$result['workspaceAccess']=$policy->access($user);
-        if(!empty($result['workspaceAccess']['grants']['inventory']['view'])){
+        $result['shopifyAvailable']=!$policy->isVizyona()&&ShopifyPageScope::visible($db,$company,$user,$result['workspaceAccess']);
+        if($shopify&&!$result['shopifyAvailable'])Http::fail(404,'Mağaza bulunamadı.');
+        if(!$shopify&&!empty($result['workspaceAccess']['grants']['inventory']['view'])){
             $settings=(new InventorySettings($db))->preferences($company);
             $result['inventoryLayout']=[
                 'settings'=>$settings,
                 'newProductWorkflow'=>$user['role']==='admin'&&InventoryWorkflow::enabled($db,$company),
             ];
         }
-        $shortcuts=WorkspaceOperationShortcuts::read($db,$user,$company,$result['channels']??[]);
+        $shortcuts=$shopify?null:WorkspaceOperationShortcuts::read($db,$user,$company,$result['channels']??[]);
         if($shortcuts!==null)$result['operationShortcuts']=$shortcuts;
         if($user['role']==='admin'){
             if($policy->isVizyona())$result['detailedTurnover']=true;
@@ -53,7 +55,7 @@ final class CustomerDashboardAccess
             'sensitiveVisibility'=>$tableFlags['overview'],'tableSensitiveVisibility'=>$tableFlags];
         $returns=CustomerTableVisibility::fromAccess($access,'returns');
         if(!$tableFlags['overviewSales']['cancellations'])$result['hideMarketplaceSalesCancellations']=true;
-        if($returns['cancellations']||$returns['returns']){
+        if(!$shopify&&($returns['cancellations']||$returns['returns'])){
             $result['marketplaceRequestsPending']=(new ReturnRequestList($db))->pendingCount($company,
                 includeCancellations:$returns['cancellations'],includeReturns:$returns['returns']);
         }

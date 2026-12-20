@@ -354,9 +354,9 @@ export function selectHealthSection(root,section){
 }
 
 export function healthShell(){return i18nHtml`<section class="reporting" data-reporting="connections"><div class="health-result" aria-live="polite">${loadingState('Bağlantılar kontrol ediliyor…')}</div></section>`;}
-export function healthResult(report,search='',{admin=Boolean(report.commerce),section='marketplaces'}={}){
+export function healthResult(report,search='',{admin=Boolean(report.commerce),section='marketplaces',shopify=false}={}){
  if(!report.company?.id)return i18nHtml('<p class="report-empty">Bağlantıları görmek için müşteri seçin.</p>');
- const q=search.toLocaleLowerCase('tr-TR'),items=report.items.filter(i=>Number(i.companyId)===Number(report.company.id)&&(i.channel+' '+i.storeName).toLocaleLowerCase('tr-TR').includes(q))
+ const q=search.toLocaleLowerCase('tr-TR'),items=report.items.filter(i=>(String(i.channel).toLowerCase()==='shopify')===shopify&&Number(i.companyId)===Number(report.company.id)&&(i.channel+' '+i.storeName).toLocaleLowerCase('tr-TR').includes(q))
   .map(item=>connectionPresentation(item,report.checkedAt));
  const showStockUpdates=!/^v[iİı]zyona$/iu.test(report.company.name?.trim()??'');
  const summary=items.length?healthChart(items,report.checkedAt,showStockUpdates,admin):i18nHtml('<p class="report-empty">Bu sayfada eşleşen bağlantı bulunmuyor.</p>');
@@ -374,7 +374,7 @@ export function healthResult(report,search='',{admin=Boolean(report.commerce),se
    <div class="health-catalog-notices">${catalogNoticeButton(i.catalogChanges,i.channel)}</div></div>${healthActionButtons(i)}
   </article>`).join('');
  const note=i18nHtml`<p class="report-note">${esc(report.company.name)} · Son kontrol ${timestamp(report.checkedAt)}</p>`;
- if(!admin)return `${note}${summary}<div class="health-grid health-marketplace-grid">${cards}</div>`;
+ if(!admin||shopify)return `${note}${summary}<div class="health-grid health-marketplace-grid">${cards}</div>`;
  const sections=Object.entries(healthSections);
  return i18nHtml`${note}
   <div class="health-section-picker" role="group" aria-label="Bağlantı bölümleri">${sections.map(([key,label])=>i18nHtml`<button type="button" class="btn" data-health-section-button="${key}" aria-pressed="${key===section}" aria-controls="health-section-${key}">${i18nT(label)}</button>`).join('')}</div>

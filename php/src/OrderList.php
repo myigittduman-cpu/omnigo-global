@@ -14,6 +14,9 @@ final class OrderList
         (new CustomerPermissions($this->db,$company))->require($user,'orders');$query=ShipmentSearch::query($input['query']??'');
         $provider=$input['provider']??'all';$page=filter_var($input['page']??0,FILTER_VALIDATE_INT);
         if(!in_array($provider,['all',...array_keys(self::READ_PROVIDERS)],true)||$page===false||$page<0||$page>2000)Http::fail(400,'Sipariş filtresini kontrol edin.');
+        $shopify=$provider==='shopify';
+        if($shopify)ShopifyPageScope::requireAvailable($this->db,$company,$user);
+        $providers=array_filter(self::READ_PROVIDERS,static fn(string $key):bool=>($key==='shopify')===$shopify,ARRAY_FILTER_USE_KEY);
         if($management)Security::admin($user);
         $province=$management?($input['province']??'all'):'all';
         if($province==='')$province='all';
@@ -32,7 +35,7 @@ final class OrderList
             // Completed financial snapshots take precedence; recent arrivals fill only missing orders.
             $source="(SELECT id,company_id,kind,payload,updated FROM records UNION ALL SELECT -a.id,a.company_id,$kind,a.payload,a.updated FROM recent_orders a WHERE NOT EXISTS (SELECT 1 FROM records r WHERE r.company_id=a.company_id AND r.kind=$kind AND $external=a.external_id)) order_rows";
         }
-        $webProjects=WebsiteCommonOrders::projects($this->db,$company);
+        $webProjects=$shopify?[]:WebsiteCommonOrders::projects($this->db,$company);
         $includeWebsite=$webProjects&&in_array($provider,['all','website'],true);
         if($includeWebsite){
             $source=WebsiteCommonOrders::source($this->db,$source,$webProjects);
@@ -41,7 +44,7 @@ final class OrderList
         $date=$json('createdAt');
         // Normalize mixed UTC/+03 timestamps before sorting, without decrypting/scanning every order in PHP.
         $timestamp=$this->db->mysql()?"(TIMESTAMPDIFF(SECOND,'1970-01-01',STR_TO_DATE(SUBSTRING($date,1,19),'%Y-%m-%dT%H:%i:%s'))-CASE WHEN SUBSTRING($date,20,1) IN ('+','-') THEN (CAST(SUBSTRING($date,21,2) AS SIGNED)*3600+CAST(SUBSTRING($date,24,2) AS SIGNED)*60)*CASE WHEN SUBSTRING($date,20,1)='-' THEN -1 ELSE 1 END ELSE 0 END)":"CAST(strftime('%s',$date) AS INTEGER)";
-        $kinds=array_map(fn($key)=>'order_'.$key,$provider==='all'?array_keys(self::READ_PROVIDERS):[$provider]);
+        $kinds=array_map(fn($key)=>'order_'.$key,$provider==='all'?array_keys($providers):[$provider]);
         $where='company_id=? AND kind IN ('.implode(',',array_fill(0,count($kinds),'?')).') AND '.$json('orders').'>0';
         if($dates)$where.=' AND '.$timestamp.' BETWEEN ? AND ?';
         $args=[$company,...$kinds,...$dates];
@@ -52,7 +55,7 @@ final class OrderList
         $ordering=$timestamp.' DESC,';
         if($includeWebsite)$ordering.="CASE WHEN kind<>'order_website' THEN CAST(id AS ".($this->db->mysql()?'SIGNED':'INTEGER').") END DESC,";
         $ordering.='id DESC';
-        return $this->db->transaction(function()use($user,$company,$page,$where,$args,$ordering,$source,$query,$management,$province,$webProjects,$to){
+        return $this->db->transaction(function()use($user,$company,$page,$where,$args,$ordering,$source,$query,$management,$province,$webProjects,$to,$providers){
             if($query!==''||$province!=='all'){$result=(new OrderSearch($this->db,$this->details))->page($company,$source,$where,$args,$ordering,$page,$query,$management,$province);$total=$result['total'];$page=$result['page'];$items=$result['items'];}
             else{
             $total=(int)$this->db->one('SELECT COUNT(*) AS n FROM '.$source.' WHERE '.$where,$args)['n'];$page=min($page,max(0,(int)ceil($total/self::PAGE_SIZE)-1));
@@ -60,13 +63,22 @@ final class OrderList
             $items=array_map(OrderSearch::item(...),$rows);
             }
             if($this->details)$items=$this->details->summaries($company,$items,true,$management);
-            $sync=[];
-            foreach(self::READ_PROVIDERS as $key=>$name){$row=$this->db->one('SELECT payload FROM records WHERE company_id=? AND kind=?',[$company,'sync_'.$key]);$value=$row?json_decode($row['payload'],true,64,JSON_THROW_ON_ERROR):[];if($row)$sync[]=['provider'=>$name,'lastSuccessAt'=>$value['recentOrders']['lastSuccessAt']??$value['watermark']??null,'running'=>isset($value['recentOrders'])?isset($value['recentOrders']['scan']):(isset($value['scanEnd'])||isset($value['scan'])||isset($value['page']))];}
-            $directProviders=$webProjects?['website'=>WebsiteCommonOrders::LABEL]:[];
-            foreach(DirectMarketplaceTransfers::LABELS as $key=>$label){
-                if($this->db->one('SELECT id FROM jobs WHERE company_id=? AND provider=?',[$company,$label])
-                    ||$this->db->one('SELECT id FROM records WHERE company_id=? AND kind=?',[$company,'sync_'.$key])){
-                    $directProviders[$key]=$label;
+            $sync=[];$directProviders=$webProjects?['website'=>WebsiteCommonOrders::LABEL]:[];
+            foreach($providers as $key=>$name){
+                if($key==='shopify'){
+                    $state=ShopifySales::state($this->db,$company);
+                    $job=$this->db->one('SELECT state FROM jobs WHERE company_id=? AND provider=?',[$company,$name]);
+                    if($state||$job){
+                        $sync[]=['provider'=>$name,'lastSuccessAt'=>$state['watermark']??null,'running'=>($job['state']??null)==='running'];
+                        $directProviders[$key]=$name;
+                    }
+                    continue;
+                }
+                $row=$this->db->one('SELECT payload FROM records WHERE company_id=? AND kind=?',[$company,'sync_'.$key]);
+                $value=$row?json_decode($row['payload'],true,64,JSON_THROW_ON_ERROR):[];
+                if($row)$sync[]=['provider'=>$name,'lastSuccessAt'=>$value['recentOrders']['lastSuccessAt']??$value['watermark']??null,'running'=>isset($value['recentOrders'])?isset($value['recentOrders']['scan']):(isset($value['scanEnd'])||isset($value['scan'])||isset($value['page']))];
+                if(isset(DirectMarketplaceTransfers::LABELS[$key])&&($row||$this->db->one('SELECT id FROM jobs WHERE company_id=? AND provider=?',[$company,$name]))){
+                    $directProviders[$key]=$name;
                 }
             }
             return CustomerSensitiveVisibility::financial($this->db,$user,$company,['items'=>$items,'total'=>$total,'page'=>$page,'pageSize'=>self::PAGE_SIZE,'hasMore'=>($page+1)*self::PAGE_SIZE<$total,'sync'=>$sync,'directProviders'=>(object)$directProviders],page:'orders',through:$to);

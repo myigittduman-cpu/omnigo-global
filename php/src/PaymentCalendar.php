@@ -9,14 +9,17 @@ final class PaymentCalendar
     {
         ReportPeriod::range($from,$to,$historyPreset);$repo=new Repository($this->db);
         MarketplaceVisibility::requireVisible($channel);
-        $channels=CustomerMarketplaces::reportingChannels($this->db,$company,$repo->records($company,'channels',$user));
-        $payments=$repo->records($company,'payments',$user);
-        $channels=CustomerMarketplaces::payoutChannels([...$channels,...CustomerMarketplaces::directPayoutChannels($this->db,$company)],$payments);
+        $shopify=$channel==='Shopify';
+        $channels=CustomerMarketplaces::pageChannels($this->db,$company,$user,$channel);
+        $payments=ShopifyPageScope::rows($repo->records($company,'payments',$user),'channel',$shopify);
+        $direct=$shopify?[]:ShopifyPageScope::rows(CustomerMarketplaces::directPayoutChannels($this->db,$company),'name',false);
+        $channels=CustomerMarketplaces::payoutChannels([...$channels,...$direct],$payments);
         $allowed=array_column(array_filter($channels,fn($c)=>MarketplaceVisibility::visible($c['name'])&&($user['role']==='admin'||$c['status']==='active'||!empty($c['historical']))),'name');
         $admin = $user['role'] === 'admin';
         $forecast = $includeUpcoming && ($admin || (!empty($user['id'])
             && (new CustomerPermissions($this->db,$company))->allows($user,'payments')))
             ? (new UpcomingPaymentForecast($this->db))->read($company,$payments,$channels,$allowed,$channel,$admin,$captureForecast) : null;
+        if(isset($forecast['manualChannels']))$forecast['manualChannels']=ShopifyPageScope::names($forecast['manualChannels'],$shopify);
         $payments=array_values(array_filter($payments,static fn(array $p):bool=>empty($p['integration'])
             &&empty($p['paymentStateUnknown'])&&empty($p['excludedFromTotals'])&&in_array($p['channel'],$allowed,true)));
         $periodView=$periodStart!==null&&$forecast!==null;

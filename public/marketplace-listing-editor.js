@@ -371,7 +371,7 @@ export function mountListingEditor(target,item,{current,company,settings,capabil
     change.priceCents!=null?'₺'+displayMoneyAmount(change.priceCents):''
    ].filter(Boolean).join(', ')).join('\n');
    const approved=await confirmAction(summary.split('\n').join(' • '),{
-    heading:'Canlı ilanları güncelle',scope:product.sku+' · Shopify hariç',approveLabel:'İlanlara gönder'
+    heading:'Canlı ilanları güncelle',scope:product.sku,approveLabel:'İlanlara gönder'
    });
    if(!approved||!alive()||sending)return false;
   }
@@ -409,7 +409,7 @@ export function mountListingEditor(target,item,{current,company,settings,capabil
     target.querySelector('.product-price-note').textContent='Ortak stok, uygun ve eşleşmiş pazaryeri ilanlarına gönderilir.';
    }else{
     form.querySelector('[data-open-channel="stock"]').hidden=false;
-    if(broadcast)target.querySelector('.product-price-note').textContent='Toplu gönderim Shopify hariç uygun açık ilanlara uygulanır. Pazaryeri bazlı düzenleme yalnız seçilen ilanı etkiler.';
+    if(broadcast)target.querySelector('.product-price-note').textContent='Toplu gönderim yalnızca güncellenebilen açık ilanlara uygulanır. Pazaryeri bazlı düzenleme yalnız seçilen ilanı etkiler.';
    }
    product={...item,...data.product,title:data.product.title||item.title};
    const options={company,current:()=>alive()&&!sending,onSaved:()=>{refreshNeeded=true;}};

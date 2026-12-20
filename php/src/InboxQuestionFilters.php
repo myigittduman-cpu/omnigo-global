@@ -14,7 +14,7 @@ final class InboxQuestionFilters
     {
         $sources=[];
         foreach((new DirectMarketplaceConnections($db,$store))->listing($company) as $connection){
-            if(!$connection['selected']||$connection['hidden'])continue;
+            if($connection['provider']==='shopify'||!$connection['selected']||$connection['hidden'])continue;
             $jobs=DirectMarketplaceTransfers::serviceJobs($connection['provider']);
             $status=match(true){
                 $connection['provider']!=='mediamarkt'&&!isset($jobs['productQuestions'])&&!isset($jobs['orderQuestions'])=>'unsupported',

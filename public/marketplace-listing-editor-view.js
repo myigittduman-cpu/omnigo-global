@@ -73,7 +73,7 @@ export function listingRecordedValue(line,field){
 }
 
 export function listingOverviewLines(lines,purchasePriceCents){
- const visible=lines.filter(line=>line.state!=='unconnected'||line.hasListing||line.listingPresence==='present');
+ const visible=lines.filter(line=>line.provider!=='Shopify'&&(line.state!=='unconnected'||line.hasListing||line.listingPresence==='present'));
  return orderedListingLines(visible).map(line=>`<tr><th scope="row">${platform(line.provider)}${listingDisplayPriority(line)===1?`<small class="listing-overview-availability">${esc(listingAvailability(line))}</small>`:''}</th>
   <td>${esc(displayMoneyAmount(purchasePriceCents)||'—')}</td>
   <td>${esc(listingRecordedValue(line,'priceCents'))}</td>

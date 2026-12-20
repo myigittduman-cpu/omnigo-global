@@ -24,9 +24,10 @@ final class ReturnRequestList
         if(!in_array($provider,['all',...array_keys(self::PROVIDERS)],true)||!in_array($status,['all','pending','approved','refunded','rejected','cancelled','unknown'],true)||mb_strlen($search)>180)Http::fail(400,'İade filtresi geçersiz.');
         $page=filter_var($query['page']??0,FILTER_VALIDATE_INT,['options'=>['min_range'=>0,'max_range'=>10000]]);if($page===false)Http::fail(400,'Sayfa geçersiz.');
         $items=[];$sources=[];
+        if($provider==='shopify')ShopifyPageScope::requireAvailable($this->db,$company,$user);
         $selectedTrendyol=(bool)array_filter((new Repository($this->db))->records($company,'channels',$user),fn($row)=>$row['name']==='Trendyol'&&!empty($row['selected']));
         foreach(self::PROVIDERS as $key=>$label){
-            if($provider!=='all'&&$provider!==$key)continue;
+            if($provider==='all'?$key==='shopify':$provider!==$key)continue;
             if(isset(DirectMarketplaceTransfers::LABELS[$key])){
                 $snapshot=DirectMarketplaceHealth::requestSnapshot($this->db,$company,$key);
                 if(!$snapshot)continue;
@@ -122,6 +123,7 @@ final class ReturnRequestList
             }
         }
         foreach(DirectMarketplaceTransfers::LABELS as $key=>$label){
+            if($key==='shopify')continue;
             $snapshot=DirectMarketplaceHealth::requestSnapshot($this->db,$company,$key);
             foreach($snapshot['items']??[] as $item){
                 if(($item['kind']==='return'&&!$includeReturns)||($item['kind']==='cancellation'&&!$includeCancellations))continue;

@@ -15,8 +15,17 @@ export function pendingWorkTargets(state){
 
 export const workspacePageRetired=page=>['tasks','reports','overviewWork'].includes(page);
 
+/** The dashboard already combines store scope and the signed-in user's grants. */
+export function shopifyPageVisible(state){
+ const company=Number(state.company);
+ if(state.demo||state.data?.shopifyAvailable!==true||!Number.isSafeInteger(company)||company<1)return false;
+ if(state.data.company?.id!=null&&Number(state.data.company.id)!==company)return false;
+ return state.user?.role==='admin'||(state.user?.role==='client'&&(state.user.companyId==null||Number(state.user.companyId)===company));
+}
+
 /** Mirrors the server policy for presentation; server checks remain authoritative. */
 export function customerCan(state,page,action='view'){
+ if(page==='shopify')return action==='view'&&shopifyPageVisible(state);
  if(page==='storefront')return action==='view'&&['admin','client'].includes(state.user?.role);
  if(page==='stockCards')return action==='view'&&state.user?.role==='admin'&&customerPageVisible(state,'inventory');
  if(page==='orderMessages'||workspacePageRetired(page))return false;

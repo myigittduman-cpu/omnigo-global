@@ -38,7 +38,8 @@ export function managementOrdersShell(model){
  </div><nav class="orders-footer" data-orders-pagination aria-label="Sipariş sayfaları"></nav>`;
 }
 export function managementOrderProviderOptions(data,selected){
- return html`<option value="all">Tüm pazaryerleri</option>${Object.entries({...channels,...data?.directProviders}).map(([id,label])=>
+ if(selected==='shopify')return html`<option value="shopify">Shopify</option>`;
+ return html`<option value="all">Tüm pazaryerleri</option>${Object.entries({...channels,...data?.directProviders}).filter(([id])=>id.toLowerCase()!=='shopify').map(([id,label])=>
   html`<option value="${esc(id)}" ${id===selected?'selected':''}>${esc(label)}</option>`).join('')}`;
 }
 function skuCell(order,productMode){

@@ -11,20 +11,21 @@ final class FileCenterArchive
         'pdf'=>'application/pdf',
         'xlsx'=>'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
     ];
-    private const CATEGORIES = ['orders', 'stock', 'finance'];
+    private const CATEGORIES = ['orders', 'stock', 'finance', 'shopify'];
 
-    public function __construct(private Database $db, private DeliveryCipher $cipher, private string $root) {}
+    public function __construct(private Database $db, private DeliveryCipher $cipher, private string $root, private bool $shopify=false) {}
 
     public function listing(int $company, int $actor, int $page): array
     {
         if (!$this->available()) return ['items'=>[], 'page'=>0, 'pageSize'=>self::PAGE_SIZE, 'total'=>0];
         $scope = [$company,$actor];
+        $where=$this->archiveScope();
         $total = (int)$this->db->one('SELECT COUNT(*) n FROM file_center_archives
-            WHERE company_id=? AND owner_id=? AND removed_at IS NULL', $scope)['n'];
+            WHERE company_id=? AND owner_id=? AND removed_at IS NULL AND '.$where, $scope)['n'];
         $page = max(0, min($page, (int)ceil($total / self::PAGE_SIZE) - 1));
         $offset = $page * self::PAGE_SIZE;
         $rows = $this->db->all('SELECT id,payload,updated FROM file_center_archives
-            WHERE company_id=? AND owner_id=? AND removed_at IS NULL
+            WHERE company_id=? AND owner_id=? AND removed_at IS NULL AND '.$where.'
             ORDER BY id DESC LIMIT '.self::PAGE_SIZE." OFFSET $offset", $scope);
         return ['items'=>array_map(self::metadata(...), $rows), 'page'=>$page, 'pageSize'=>self::PAGE_SIZE, 'total'=>$total];
     }
@@ -82,7 +83,7 @@ final class FileCenterArchive
     {
         if (!$this->available()) Http::fail(404, 'Dosya bulunamadı.');
         $row = $this->db->one('SELECT id,file_key,payload,updated FROM file_center_archives
-            WHERE company_id=? AND owner_id=? AND id=? AND removed_at IS NULL', [$company,$actor,$id]);
+            WHERE company_id=? AND owner_id=? AND id=? AND removed_at IS NULL AND '.$this->archiveScope(), [$company,$actor,$id]);
         if (!$row || !preg_match('/^[a-f0-9]{64}$/D', $row['file_key'])) Http::fail(404, 'Dosya bulunamadı.');
         $key = $row['file_key'];
         $path = $this->folder($company, $actor).'/'.$key.'.bin';
@@ -100,8 +101,20 @@ final class FileCenterArchive
         if (!$this->available()) return 0;
         $markers = implode(',', array_fill(0, count($ids), '?'));
         return $this->db->run("UPDATE file_center_archives SET removed_at=?
-            WHERE company_id=? AND owner_id=? AND removed_at IS NULL AND id IN ($markers)",
+            WHERE company_id=? AND owner_id=? AND removed_at IS NULL AND id IN ($markers) AND ".$this->archiveScope(),
             [gmdate('c'),$company,$actor,...$ids])->rowCount();
+    }
+
+    private function archiveScope(): string
+    {
+        // Older exports have only the marketplace name in their filename.
+        $category="JSON_EXTRACT(payload,'$.category')";
+        $name="JSON_EXTRACT(payload,'$.name')";
+        if($this->db->mysql()){
+            $category="JSON_UNQUOTE($category)";
+            $name="JSON_UNQUOTE($name)";
+        }
+        return ($this->shopify?'':'NOT '). "($category='shopify' OR LOWER($name) LIKE '%shopify%')";
     }
 
     private function available(): bool { return FileCenterSchema::available($this->db,FileCenterSchema::ARCHIVES); }

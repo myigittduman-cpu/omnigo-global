@@ -17,7 +17,7 @@ import {customerWorkspaceGroups} from './customer-workspace-standard.js';
 import {bindOperationShortcutLinks,operationShortcutPanels,workspaceOperationShortcuts} from './workspace-operation-shortcuts.js';
 
 
-export const clientPages=Object.freeze(['inventory','overview',...customerOverviewKeys,'fileCenter','storefront','financeProfitability','orders','returns','channels','analytics','tasks','payments','deliveries','cityProducts','shipments','shipmentInvoices','reports','support','customPages']);
+export const clientPages=Object.freeze(['inventory','overview',...customerOverviewKeys,'fileCenter','storefront','shopify','financeProfitability','orders','returns','channels','analytics','tasks','payments','deliveries','cityProducts','shipments','shipmentInvoices','reports','support','customPages']);
 let navigationBinding;
 const mountedNavigation=new WeakMap();
 
@@ -56,7 +56,7 @@ export function workspaceNavigation(names,state,hasCompany=false){
   const shortcut=Object.hasOwn(shortcuts,id)?shortcuts[id]:null;
   const slotData=`data-menu-row="${slot.row}" data-menu-row-span="${slot.rowSpan}" data-menu-column="${slot.column}" data-menu-span="${slot.span}"`;
   if(shortcut)return i18nHtml`<button type="button" class="workspace-menu-link workspace-shortcut-toggle" ${slotData} ${centered?'data-menu-centered':''} data-workspace-shortcut-toggle aria-expanded="false" aria-controls="workspace-shortcuts-${id}"><span class="workspace-menu-icon">${icon(shortcut.icon)}</span><span class="menu-copy">${fixedCaption(i18nT(shortcut.label))}</span><svg class="workspace-shortcut-chevron" viewBox="0 0 20 20" aria-hidden="true"><path d="m5 8 5 5 5-5"/></svg></button>`;
-  const pageIcon=customerOverviewMenu[id]?.icon||financeReportPages[id]?.icon||(['cityProducts','stockCards'].includes(id)?'inventory':id);
+  const pageIcon=id==='shopify'?'store':customerOverviewMenu[id]?.icon||financeReportPages[id]?.icon||(['cityProducts','stockCards'].includes(id)?'inventory':id);
   const disabled=admin&&!adminWorkspaceMenuAvailable(state,id);
   const active=state.view===id&&!disabled;
   const label=isFixedLogisticsMenuLabel(id)?workspaceMenuLabelText(state,id):i18nT(workspaceMenuDefaultLabel(id));

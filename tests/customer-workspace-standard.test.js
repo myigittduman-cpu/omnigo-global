@@ -41,7 +41,8 @@ test('Standart rollerin destek oluşturması açık, ek işlem yetkileri kapalı
 test('Vizyona müşteri sırasını kullanır ve rol sınırları korunur',()=>{
  const s=state('accounting_logistics');delete s.data.workspaceAccess.interfacePreset;s.company=1;
  assert(!usesCustomerWorkspaceStandard(s));
- assert.deepEqual(customerWorkspaceGroups[0].pages,['overview','fileCenter','orders','inbox']);
+ assert.deepEqual(customerWorkspaceGroups[0].pages,['overview','fileCenter','orders','inbox','shopify']);
+ assert.doesNotMatch(workspaceNavigation({...names,shopify:'Shopify'},s),/data-nav="shopify"/);
  assert(!customerWorkspaceGroups[1].pages.includes('orders'));
  assert.equal(customerCan(s,'support'),false);
  assert.equal(workspaceMenuLabelText(s,'shipments'),'Sevkiyatlar');

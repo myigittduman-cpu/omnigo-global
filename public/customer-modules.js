@@ -6,6 +6,7 @@ import {customerOverviewTarget} from './customer-overview-layout.js';
 import {workspaceExportCompany} from './workspace-export-company.js';
 export const customerModuleEnabled=(state,page)=>customerPageVisible(state,page);
 export function workspaceMenuHidden(state,page){
+ if(page==='shopify')return !customerPageVisible(state,page);
  if(page!=='deliveries'&&page!=='cityProducts')return false;
  const company=workspaceExportCompany(state,state.company);
  return String(company?.name??'').trim().replace(/\s+/g,' ').toLocaleLowerCase('tr-TR').replaceAll('ı','i')==='fiesta ankastre';

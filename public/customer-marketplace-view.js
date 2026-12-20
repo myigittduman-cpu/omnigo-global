@@ -16,6 +16,7 @@ export function marketplaceCard(item){
 const credentialStatus=item=>t(item.configured?'API bilgileri kayıtlı.':'API bilgileri bekleniyor.');
 
 export function marketplaceSettingsView(items,directConnections=[]){
+ const general=item=>item.provider!=='shopify'&&item.name!=='Shopify';
  return html`<div class="market-list-content"><p class="form-help">Kartı gizlediğinizde canlı aktarım devam eder.</p>
- <div class="marketplace-settings-list">${items.map(marketplaceCard).join('')}${directConnections.map(item=>marketplaceCard({...item,direct:true})).join('')}</div></div><footer class="market-list-footer"></footer>`;
+ <div class="marketplace-settings-list">${items.filter(general).map(marketplaceCard).join('')}${directConnections.filter(general).map(item=>marketplaceCard({...item,direct:true})).join('')}</div></div><footer class="market-list-footer"></footer>`;
 }

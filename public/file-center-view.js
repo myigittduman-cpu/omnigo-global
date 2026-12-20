@@ -10,7 +10,7 @@ const statuses={
  unmatched:'Ürün eşleşmesi bekliyor',unknown:'Satış durumu doğrulanamadı',
  awaiting:'Katalog aktarımı bekleniyor',out_of_stock:'Stok yok',unknown_stock:'Stok doğrulanamadı',
 };
-const categories={orders:'Sipariş listesi',stock:'Stok çıktısı',finance:'Finans raporu'};
+const categories={shopify:'Shopify',orders:'Sipariş listesi',stock:'Stok çıktısı',finance:'Finans raporu'};
 export const statusLabel=value=>t(statuses[value]||statuses.unknown);
 export const priceLabel=value=>t(value==='catalogue'?'Güncel katalog fiyatı':'Son satış fiyatı');
 const time=value=>{

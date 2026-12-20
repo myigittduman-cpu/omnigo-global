@@ -145,15 +145,18 @@ export async function openMarketEditor({dialog,item,company,current,button,direc
  const paintTransfer=transfer=>{
   transferStatus.replaceChildren();
   const labels={idle:'Başlatılmadı',pending:'Sırada',running:'Aktarılıyor',blocked:'Kontrol gerekli',failed:'Yeniden denenecek'};
-  for(const [type,label] of [['orders','Sipariş'],['stock','Stok']]){
+  const shopify=item.provider==='shopify';
+  const jobs=shopify?[['orders','Sipariş'],['requests','İptal ve iade'],['finance','Finans']]:[['orders','Sipariş'],['stock','Stok']];
+  for(const [type,label] of jobs){
    const job=transfer?.[type];
    const status=job?.error||t(job?.partial?'Aktarılıyor':job?.lastSuccessAt&&job.state==='pending'?'Aktarım tamamlandı':labels[job?.state||'idle']||'Durum alınamadı');
    const line=document.createElement('p');
    line.textContent=t(label)+' · '+status;
    transferStatus.append(line);
   }
-  const states=[transfer?.orders,transfer?.stock].filter(Boolean).map(job=>job.state);
-  startTransfer.hidden=!item.configured||Boolean(states.length&&states.every(state=>['pending','running'].includes(state)));
+  const states=jobs.map(([type])=>transfer?.[type]?.state).filter(Boolean);
+  // Scheduled Shopify reads stay pending between runs. Keep manual refresh available.
+  startTransfer.hidden=!item.configured||(!shopify&&states.length>0&&states.every(state=>['pending','running'].includes(state)));
  };
  const loadTransfer=async revision=>{
   try{
@@ -173,6 +176,13 @@ export async function openMarketEditor({dialog,item,company,current,button,direc
    <button type="submit" class="btn">Mağaza adını kaydet</button>
   </form>`;
   const form=nameMount.querySelector('form'),field=form.elements.storeName;
+  const syncNameStep=()=>{
+   // A new connection must have a store record before credentials can be saved.
+   for(const tab of panel.querySelectorAll('[data-go]'))tab.disabled=!item.selected&&tab.dataset.go!=='0';
+   next.disabled=!item.selected;
+   if(!item.selected)form.querySelector('[role=status]').textContent=t('API bağlantısına geçmek için önce mağaza adını kaydedin.');
+  };
+  syncNameStep();
   form.onsubmit=async event=>{
    event.preventDefault();
    const storeName=field.value.trim();
@@ -184,7 +194,7 @@ export async function openMarketEditor({dialog,item,company,current,button,direc
    try{
     const saved=await api(endpoint,'POST',{action:item.selected?'edit':'add',storeName,version:item.version});
     if(!live())return false;
-    field.defaultValue=field.value=saved.storeName;update(saved);status.textContent=saved.message;return true;
+    field.defaultValue=field.value=saved.storeName;update(saved);syncNameStep();status.textContent=saved.message;return true;
    }catch(failure){if(live())alert.textContent=failure.message;return false;}
    finally{busy=false;}
   };
@@ -294,14 +304,14 @@ export async function openMarketEditor({dialog,item,company,current,button,direc
   finally{busy=false;}
  };
  const closeWithParent=()=>{if(!dialog.open&&panel.open)panel.close();};
- dialog.addEventListener('close',closeWithParent);
+ dialog?.addEventListener('close',closeWithParent);
  panel.addEventListener('close',async()=>{
-  dialog.removeEventListener('close',closeWithParent);drafts.dispose();panel.remove();
+  dialog?.removeEventListener('close',closeWithParent);drafts.dispose();panel.remove();
   if(!current())return;
   if(refreshNeeded){
    try{await refresh();}catch(failure){showFeedback(failure.message,{kind:'error'});}
   }
-  const card=dialog.querySelector('[data-marketplace="'+item.provider+'"]');
+  const card=dialog?.querySelector('[data-marketplace="'+item.provider+'"]');
   const action=button.hasAttribute('data-marketplace-api')?'[data-marketplace-api]':'[data-marketplace-configure]';
   const activeButton=button.isConnected&&!button.disabled?button:
    card?.querySelector(action+':not(:disabled)')||card?.querySelector('[data-marketplace-add]:not(:disabled)');
