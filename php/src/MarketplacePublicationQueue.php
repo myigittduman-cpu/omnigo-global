@@ -8,6 +8,7 @@ final class MarketplacePublicationQueue
     public const PROVIDERS=['trendyol','n11','idefix','pttavm','pazarama','hepsiburada','koctas'];
     public const MATCH_PROVIDERS=['idefix','hepsiburada','koctas'];
     private const TABLE='marketplace_publications';
+    private const SEND_WINDOW=1800;
     public function __construct(private Database $db,private ?\Closure $connection=null,private ?TrendyolListingPublication $gateway=null,
         private ?N11ListingPublication $n11Gateway=null,private ?IdefixListingPublication $idefixGateway=null,
         private ?PttavmListingPublication $pttavmGateway=null,private ?PazaramaListingPublication $pazaramaGateway=null,
@@ -429,7 +430,10 @@ final class MarketplacePublicationQueue
         $row=TransactionRetry::run($this->db,function()use($now,$target){
             $filter=$target?"company_id=? AND product_key=? AND provider=? AND state=?":
                 "state IN ('queued','waiting','action_required','sending','match_queued','match_sending','match_waiting','stock_required','stock_sending','stock_waiting','shipping_required','shipping_sending','shipping_waiting')";
-            $row=$this->db->one('SELECT * FROM '.self::TABLE." WHERE $filter AND due<=? ORDER BY due,created LIMIT 1".$this->db->lock(),[...$target,$now]);
+            // Live submissions expire in minutes. A backlog of routine approval polls can take hours.
+            $row=$this->db->one('SELECT * FROM '.self::TABLE." WHERE $filter AND due<=?
+                ORDER BY CASE WHEN state='queued' AND created>=? THEN 0 ELSE 1 END,due,created LIMIT 1".
+                $this->db->lock(),[...$target,$now,$now-self::SEND_WINDOW]);
             if($row){
                 $lease=match($row['state']){'queued'=>'sending','stock_required'=>'stock_sending','match_queued'=>'match_sending','shipping_required'=>'shipping_sending',default=>$row['state']};
                 $this->record($row,$lease,$row['receipt'],$now+90);
@@ -486,7 +490,7 @@ final class MarketplacePublicationQueue
             if(in_array($row['state'],['queued','stock_required','match_queued','shipping_required'],true)){
                 $actor=(int)$row['actor_id'];
                 $role=$this->db->one('SELECT role FROM users WHERE id=?',[$actor])['role']??null;
-                $limit=$row['state']==='queued'?1800:$this->reviewLimit($provider);
+                $limit=$row['state']==='queued'?self::SEND_WINDOW:$this->reviewLimit($provider);
                 if($role!=='admin'||!(new Security($this->db,[]))->active($actor)||$now-(int)$row['created']>$limit)
                     throw new \DomainException('İlanı gönderen hesap veya işlem süresi doğrulanamadı.');
                 (new CustomerPermissions($this->db,$company))->require(['id'=>$actor,'role'=>$role],'inventory');
@@ -567,7 +571,7 @@ final class MarketplacePublicationQueue
             if($sending){
                 $actor=(int)$row['actor_id'];
                 $role=$this->db->one('SELECT role FROM users WHERE id=?',[$actor])['role']??null;
-                if($role!=='admin'||!(new Security($this->db,[]))->active($actor)||$now-(int)$row['created']>($offer?604800:1800))
+                if($role!=='admin'||!(new Security($this->db,[]))->active($actor)||$now-(int)$row['created']>($offer?604800:self::SEND_WINDOW))
                     throw new \DomainException('İlanı gönderen hesap veya işlem süresi doğrulanamadı.');
                 (new CustomerPermissions($this->db,$company))->require(['id'=>$actor,'role'=>$role],'inventory');
                 (new InventoryVisibility($this->db))->requireVisible($company,$row['product_key']);

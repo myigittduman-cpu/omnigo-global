@@ -306,7 +306,12 @@ try{
 }catch(DomainException $error){
     verify(str_contains($error->getMessage(),'farklı barkodla'),'Kuyruğa alınmış kart için ikinci Trendyol isteği engellenir.');
 }
-verify($queue->tick(time()+20)&&count($posts)===1,'Kaydedilen Trendyol ilan işi yalnız bir kez gönderilir.');
+// An overdue poll for another store must not exhaust the short lifetime of a new submission.
+$db->run("INSERT INTO marketplace_publications (company_id,provider,barcode,product_key,actor_id,connection_version,payload,state,receipt,due,created)
+    VALUES (2,'trendyol','POLL',?,1,1,'{}','waiting','original',1,?)",[hash('sha256','poll-card'),time()-7200]);
+verify($queue->tick(time()+20)&&count($posts)===1,'Kısa gönderim süresi olan yeni ilan, eski onay sorgusundan önce yalnızca bir kez gönderilir.');
+verify($queue->status(2,hash('sha256','poll-card'))['state']==='waiting','Bekleyen onay başka bir ilanın gönderimiyle değişmez.');
+$db->run("DELETE FROM marketplace_publications WHERE company_id=2 AND provider='trendyol' AND barcode='POLL'");
 $sent=$posts[0]['items'][0];
 verify($sent['barcode']===$expectedTrendyolBarcode&&$sent['stockCode']==='SKU-TR-2'&&$sent['productMainId']==='SKU-TR-2',
     'Trendyol ilan barkodu gönderilirken stok ve ana ürün kodu korunur.');
