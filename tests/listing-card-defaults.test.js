@@ -50,6 +50,7 @@ test('PTT AVM defaults the brand from the card and keeps existing publication ch
  const draft={brandId:' ',sellerFields:{volume:'1,50',imageUrls:'https://example.org/1.png\nhttps://example.org/2.png'}};
  assert.deepEqual(pttavmDraftDefaults(item),{brandId:'Example',desi:'2.75',images:undefined});
  assert.deepEqual(pttavmDraftDefaults(item,draft),{brandId:'Example',desi:'1.50',images:['https://example.org/1.png','https://example.org/2.png']});
+ assert.deepEqual(pttavmDraftDefaults(item,{...draft,submissionFields:{images:[]}}),pttavmDraftDefaults(item,draft));
  const existing={...draft,brandId:'Saved',submissionFields:{desi:0,images:['gallery:7']}};
  assert.deepEqual(pttavmDraftDefaults(item,existing),{brandId:'Saved',desi:0,images:['gallery:7']});
  assert.equal(pttavmDraftDefaults({},{}).brandId,'');

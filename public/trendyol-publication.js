@@ -56,7 +56,7 @@ export function mountMarketplacePublication(details,{company,item,channel,curren
   status.textContent=labels[job.state]||'İlan durumu okunuyor.';
   if(job.shippingReceipt)status.textContent+=' Kargo işlem no '+job.shippingReceipt;
   else if(job.receipt&&!['catalog-review','catalog-missing'].includes(job.receipt))status.textContent+=' İşlem no: '+job.receipt;
-  button.disabled=!(connected&&((channel.id==='n11'&&job.state==='rejected')||(channel.id==='koctas'&&job.state==='catalog_required')));
+  button.disabled=!(connected&&((['n11','pttavm'].includes(channel.id)&&job.state==='rejected')||(channel.id==='koctas'&&job.state==='catalog_required')));
   matchButton.hidden=!(reviewable&&job.state==='action_required'&&connected);
   stop();
   if(['queued','sending','waiting','action_required','match_queued','match_sending','match_waiting','stock_required','stock_sending','stock_waiting','shipping_required','shipping_sending','shipping_waiting'].includes(job.state)){

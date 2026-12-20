@@ -52,10 +52,11 @@ export function pttavmDraftDefaults(item,draft){
  const seller=draft?.sellerFields;
  const volume=String(seller?.volume??item.manualDetails?.desi??'').trim().replace(',','.');
  const urls=(seller?.imageUrls??'').split(/\r?\n/).map(url=>url.trim()).filter(Boolean);
+ const images=draft?.submissionFields?.images;
  return {
   brandId:draft?.brandId?.trim()||item.brand||'',
   desi:draft?.submissionFields?.desi??volume,
-  images:draft?.submissionFields?.images??(urls.length&&urls.every(url=>url.startsWith('https://'))?urls:undefined)
+  images:images?.length?images:(urls.length&&urls.every(url=>url.startsWith('https://'))?urls:undefined)
  };
 }
 

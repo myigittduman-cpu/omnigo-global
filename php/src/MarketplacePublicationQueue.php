@@ -155,7 +155,7 @@ final class MarketplacePublicationQueue
             $now=time();
             if($existing){
                 if($existing['product_key']!==$key)throw new \DomainException('Bu barkod için başka bir stok kartından ilan isteği bulunuyor.');
-                if(($provider==='n11'&&$existing['state']==='rejected')||($provider==='koctas'&&$existing['state']==='catalog_required')){
+                if((in_array($provider,['n11','pttavm'],true)&&$existing['state']==='rejected')||($provider==='koctas'&&$existing['state']==='catalog_required')){
                     $this->db->run('UPDATE '.self::TABLE." SET actor_id=?,connection_version=?,payload=?,state='queued',receipt='',due=?,created=? WHERE company_id=? AND provider=? AND barcode=?",
                         [$actor,(int)$connection['version'],json_encode($payload,JSON_THROW_ON_ERROR),$now,$now,$company,$provider,$barcode]);
                     return ['provider'=>$provider,'barcode'=>$provider==='n11'?($payload['barcode']??''):$barcode,'state'=>'queued','receipt'=>''];

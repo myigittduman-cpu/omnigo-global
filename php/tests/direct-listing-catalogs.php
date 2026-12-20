@@ -170,11 +170,17 @@ $db->run("INSERT INTO records(company_id,kind,payload,updated) VALUES(1,'pttavm_
     [json_encode(['approved'=>true,'stageVerified'=>true,'connectionVersion'=>1,'integrator'=>'omnigo_dev'],JSON_THROW_ON_ERROR),gmdate('c')]);
 check($queue->enqueue(1,$key,1,$input)['state']==='queued','PttAVM onaylı iş kuyruğa alınır.');
 check($queue->status(1,$key,'pttavm')['barcode']===$barcode,'PttAVM kuyruk anahtarı ortak GTIN olarak tutulur.');
+$writesBefore=count($pttWrites);
+$pttPhase='duplicate';
+check($queue->tick(time()+20)&&$queue->status(1,$key,'pttavm')['state']==='rejected'&&count($pttWrites)===$writesBefore,'PTT AVM mükerrer ilan göndermez.');
+check($queue->enqueue(1,$key,1,$input)['state']==='queued','PTT AVM reddedilen taslağı yeniden onayla kuyruğa alır.');
 $pttPhase='absent';
 check($queue->tick(time()+20)&&$queue->status(1,$key,'pttavm')['state']==='waiting','PttAVM işçi gönderiminden sonra makbuz bekleme durumunda kalır.');
+check($queue->enqueue(1,$key,1,$input)['state']==='waiting'&&count($pttWrites)===$writesBefore+1,'PTT AVM yanıtı beklenen başvuruyu tekrar göndermez.');
 $db->run("UPDATE marketplace_publications SET due=0 WHERE provider='pttavm'");
 $pttPhase='active';
 check($queue->tick(time()+20)&&$queue->status(1,$key,'pttavm')['state']==='approved','PttAVM işçi sonucu katalogdan doğrular.');
+check($queue->enqueue(1,$key,1,$input)['state']==='approved'&&count($pttWrites)===$writesBefore+1,'PTT AVM onaylı ilanı yeniden kuyruğa almaz.');
 check($queue->status(2,$key,'pttavm')===null,'Başka mağazada ilan işi görünmez.');
 
 $idefixState='waiting_vendor_approve';$stock=0;$writes=[];
