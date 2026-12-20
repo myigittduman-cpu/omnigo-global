@@ -66,6 +66,73 @@ export function directDraftData(form){
   fields:Object.fromEntries([...source].filter(([name])=>name.startsWith('direct.')).map(([name,value])=>[name.slice(7),value]))};
 }
 
+function bindAmazonGallery(form,{company,item,signal}){
+ const field=form.elements.namedItem('directImages');
+ const label=field.closest('label');
+ const gallery=document.createElement('div');
+ gallery.className='new-product-gallery product-field-wide';
+ gallery.setAttribute('aria-label','İlan görsel sırası');
+ gallery.setAttribute('role','group');
+ const links=document.createElement('button');
+ links.type='button';links.className='btn';
+ const tools=label.nextElementSibling;
+ if(tools?.tagName!=='SECTION')return;
+ tools.querySelector('.product-editor-actions').append(links);
+ tools.after(gallery);
+ const entries=()=>field.value.split(/\r?\n/).map(value=>value.trim()).filter(Boolean);
+ function toggle(hide){
+  field.hidden=hide;
+  links.setAttribute('aria-expanded',String(!hide));
+  links.textContent=hide?'Görsel bağlantılarını düzenle':'Bağlantı alanını kapat';
+ }
+ links.onclick=()=>{toggle(!field.hidden);if(!field.hidden)field.focus();};
+ function render(){
+  const images=entries();
+  gallery.replaceChildren();
+  gallery.hidden=!images.length;
+  if(document.activeElement!==field)toggle(images.length>0&&images.every(s=>/^gallery:[0-9a-f]{48}$/.test(s)||s.startsWith('https://')));
+  links.hidden=!images.length;
+  for(const [i,value] of images.entries()){
+   const tile=document.createElement('div'),title=document.createElement('strong');
+   tile.className='detailed-gallery-item';
+   title.textContent=i===0?'Kapak görseli':(i+1)+'. görsel';
+   const id=/^gallery:([0-9a-f]{48})$/.exec(value)?.[1];
+   if(id){
+    const img=document.createElement('img');
+    img.src='/api/inventory/gallery-image?'+new URLSearchParams({company,productKey:item.key,image:id});
+    img.alt=title.textContent;
+    img.onerror=()=>{img.alt='Önizleme alınamadı';};
+    tile.append(img);
+   }else{
+    const url=document.createElement('small');
+    try{const parsed=new URL(value);url.textContent=parsed.protocol==='https:'?parsed.hostname:'HTTPS adresini kontrol edin.';}
+    catch{url.textContent='Görsel bağlantısını kontrol edin.';}
+    tile.append(url);
+   }
+   const controls=document.createElement('div');
+   controls.className='product-editor-actions';
+   for(const caption of i?['Kapak yap','Kaldır']:['Kaldır']){
+    const button=document.createElement('button');
+    button.type='button';button.className='btn';button.textContent=caption;
+    button.setAttribute('aria-label',(i+1)+'. görsel · '+caption);
+    button.onclick=()=>{
+     images.splice(i,1);
+     if(caption==='Kapak yap')images.unshift(value);
+     field.value=images.join('\n');
+     field.dispatchEvent(new Event('input',{bubbles:true}));
+    };
+    controls.append(button);
+   }
+   tile.append(title,controls);
+   gallery.append(tile);
+  }
+ }
+ field.addEventListener('input',render,{signal});
+ const details=form.closest('details');
+ details.addEventListener('toggle',()=>{if(details.open)render();},{signal});
+ if(details.open)render();
+}
+
 export function bindAmazonTypes({form,details,category,categoryId,search,run,alive,signal}){
  const hint=document.createElement('div');
  hint.className='product-field-wide product-editor-actions';
@@ -233,7 +300,8 @@ export function mountDirectListing(form,{company,item,channel,draft,alive,signal
    const {fields}=await run('category-fields',{category:selected});
    if(!alive()||serial!==categoryRequest)return;
    schemaRequiresDescription=fields.some(field=>field.required&&(isAmazon?field.id==='product_description':field.role==='DESCRIPTION'));
-   const manual=fields.filter(field=>!automaticMirakl.has(field.role)&&!(isAmazon&&automaticAmazon.has(field.id)))
+   const manual=fields.filter(field=>!automaticMirakl.has(field.role)&&
+    !(isAmazon&&(automaticAmazon.has(field.id)||/_image_locator(?:_[0-9]+)?$/.test(field.id))))
     .sort((a,b)=>Number(b.required)-Number(a.required));
    const saved={...categoryValues.get(selected)};
    const listedFields=new Map();
@@ -308,7 +376,10 @@ export function mountDirectListing(form,{company,item,channel,draft,alive,signal
    }
   }catch(error){if(alive()&&serial===categoryRequest)info.textContent=error.message;}
  }
- if(isAmazon)bindAmazonTypes({form,details,category,categoryId,search,run,alive,signal});
+ if(isAmazon){
+  bindAmazonTypes({form,details,category,categoryId,search,run,alive,signal});
+  bindAmazonGallery(form,{company,item,signal});
+ }
  else search.oninput=renderChoices;
  category.onchange=()=>{categoryId.value=category.value;void loadFields();};
  categoryId.readOnly=true;
