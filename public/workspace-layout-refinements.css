@@ -169,7 +169,7 @@ body .workspace.workspace-headers-polished .main > .workspace-content-actions > 
 @media print{.workspace .workspace-page-title::after{display:none}}
 
 
-/* Stock Cards and File Center share the viewport and the same back control. */
+/* Menu destinations share the viewport and a single back action. */
 html body #app:has([data-full-page-back]) :is(.workspace-navigation-header,.mobile-nav){display:none!important}
 html body #app .workspace.workspace-headers-polished > .main:has([data-full-page-back]){
  padding-block-start:env(safe-area-inset-top,0px);padding-inline:clamp(12px,2.1vw,40px);
@@ -178,7 +178,7 @@ html body #app .workspace.workspace-headers-polished > .main > .workspace-conten
  box-sizing:border-box;min-block-size:60px;display:grid;place-items:center;padding:3px 80px;
 }
 #app [data-full-page-back]{
- grid-row:1;grid-column:1/-1;align-self:center;justify-self:end;position:relative;z-index:1;
+ grid-row:1;grid-column:1/-1;align-self:center;justify-self:start;position:relative;z-index:1;
  display:inline-flex;align-items:center;justify-content:center;gap:8px;
  min-width:72px;min-height:40px;height:40px;margin:0;padding:0 12px;font-size:13px;
 }
@@ -206,7 +206,7 @@ html:root body dialog[data-workspace-page][open]{
  color:var(--text,#eff2f7);background:var(--surface,#1c2535);
 }
 html:root body dialog#dialog.management-fullscreen[data-workspace-page][open]:has(>.dialog-head>#dialogTitle){inline-size:var(--workspace-page-width,100%)!important;block-size:var(--workspace-page-height)!important}
-html:root body dialog#dialog.management-fullscreen[data-workspace-page][open] .management-hidden-store{grid-column:1;grid-row:1;min-width:0}
+html:root body dialog#dialog.management-fullscreen[data-workspace-page][open] .management-hidden-store{grid-column:3;grid-row:1;min-width:0}
 html:root body dialog[data-workspace-page][open]:has(> .dialog-head){
  display:flex!important;flex-direction:column;
 }
@@ -281,7 +281,7 @@ html:root body #dialog[data-workspace-fullscreen][open]:is(.listing-sale-dialog,
 }
 @media(max-width:359px){
  html:root body dialog:is(#dialog,[data-workspace-page])[data-workspace-fullscreen][open] > :is(.dialog-head,header) > :is(h2,h3){
-  grid-column:1/3;text-align:start;
+  grid-column:2/4;text-align:center;
  }
 }
 /* Keep the last row and its padding in the page's scroll range, even on short screens. */
@@ -293,7 +293,7 @@ html:root body dialog[data-workspace-page][open]:is(.marketplace-listing-dialog,
  grid-template-rows:auto minmax(min-content,1fr);
 }
 html:root body dialog[data-workspace-page][open] [data-workspace-page-back]{
- grid-column:3;grid-row:1;justify-self:end;display:inline-flex;align-items:center;justify-content:center;
+ grid-column:1;grid-row:1;justify-self:start;display:inline-flex;align-items:center;justify-content:center;
  min-inline-size:68px;min-block-size:40px;padding:6px 12px;
  font:600 13px/1.2 var(--portal-font,"Segoe UI",sans-serif);white-space:nowrap;
  color:var(--control-text,#e7d0a3);background:var(--control-surface,#212b3b);
@@ -321,10 +321,10 @@ html:root body :is(dialog[data-workspace-page][open],#dialog[data-workspace-page
  font-size:13px!important;line-height:1.2!important;transform:none!important;
 }
 html:root body dialog[data-workspace-page][open] > :is(.dialog-head,header) > [data-workspace-page-back]{
- position:static!important;inset:auto!important;margin:0!important;justify-self:end;
+ position:static!important;inset:auto!important;margin:0!important;justify-self:start;
 }
 html:root body dialog[data-workspace-page][open] > [data-workspace-page-back]{
- position:absolute;inset-block-start:10px;inset-inline-end:clamp(12px,2.1vw,40px);
+ position:absolute;inset-block-start:10px;inset-inline-end:auto;inset-inline-start:clamp(12px,2.1vw,40px);
 }
 html:root body dialog[data-workspace-page][open] [data-workspace-page-back]::before{
  content:"";inline-size:6px;block-size:6px;flex:none;
@@ -334,3 +334,43 @@ html:root body dialog[data-workspace-page][open] [data-workspace-page-back]::bef
 html:root body dialog[data-workspace-page][open].inbox-detail-panel{
  padding-block-start:58px!important;
 }
+
+/* Highlight the back action without moving its border or label. */
+html:root body :is(#app [data-full-page-back],dialog[data-workspace-page][open] [data-workspace-page-back],#dialog[data-workspace-page][open] [data-workspace-page-back]){
+ color:#241b0b!important;
+ border:1px solid #f5d78c!important;
+ border-radius:var(--control-radius,6px)!important;
+ background-size:300% 100%,100% 100%!important;
+ background-repeat:no-repeat!important;
+ background-position:var(--workspace-back-x,145%) 0,0 0!important;
+ background-image:linear-gradient(115deg,transparent 36%,#fff8d998 49%,transparent 62%),
+  linear-gradient(110deg,#d7aa4d,#f9e4a1 55%,#dbb55f)!important;
+ box-shadow:inset 0 1px 0 #fff8d992,0 2px 10px #d8ae5026!important;
+ text-shadow:none!important;
+ font-weight:650!important;
+}
+html:root body :is(#app [data-full-page-back],dialog[data-workspace-page][open] [data-workspace-page-back]):focus-visible{
+ outline:2px solid var(--text,#fff);outline-offset:3px;
+}
+@property --workspace-back-x{syntax:"<percentage>";inherits:false;initial-value:145%}
+@keyframes workspace-back-shine{
+ 0%,64%{--workspace-back-x:145%}
+ 94%,100%{--workspace-back-x:-45%}
+}
+@media(prefers-reduced-motion:no-preference){
+ html:root body :is(#app [data-full-page-back],dialog[data-workspace-page][open] [data-workspace-page-back]){
+  animation:workspace-back-shine 5.6s ease-in-out infinite;
+ }
+}
+#app .main:has([data-full-page-back]) :is(.inbox-inline-heading [data-close-conversation],.section-page-header .section-back){display:none}
+@media(max-width:540px){
+ html body #app .workspace.workspace-headers-polished > .main > .workspace-content-actions:has([data-full-page-back]) > .workspace-page-title{
+  font-size:16px;text-wrap:balance;
+ }
+}
+@media(max-width:359px){
+ html body #app .workspace.workspace-headers-polished > .main > .workspace-content-actions:has([data-full-page-back]) > .workspace-page-title{
+  padding-inline:80px 0;
+ }
+}
+@media print{#app [data-full-page-back]{display:none!important}}

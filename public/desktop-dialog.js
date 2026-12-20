@@ -1,10 +1,7 @@
 import {t} from './i18n.js';
 
 const workspacePages=new Map();
-const fullPageSelector=[
- '.quick-stock-card-dialog','.manual-product-dialog','.stock-comparison-dialog','.listing-sale-dialog','.stock-listing-picker-dialog','.listing-workspace',
- '.marketplace-listing-dialog','.new-product-publication-dialog'
-].join(',');
+// Only page-sized surfaces opt in. Confirmations and compact input dialogs stay modal.
 const widePageSelector=[
  '.gmail-workspace-dialog','.settings-dialog','.settings-page-dialog','.customer-settings-dialog',
  '.account-directory-editor','.customer-permissions-dialog','.customer-setup-dialog','.store-creation-dialog',
@@ -39,9 +36,6 @@ export function showWorkspacePage(dialog){
  const doc=dialog.ownerDocument,win=doc.defaultView,app=doc.getElementById('app');
  const workspace=app?.querySelector('.workspace');
  if(!workspace||dialog.open||!dialog.matches(widePageSelector))return false;
- // The stock menu can render before the navigation header is mounted or without it.
- const fullscreen=()=>dialog.matches(fullPageSelector)||Boolean(workspace.querySelector('[data-full-page-back],[data-stock-cards-workspace]'));
- if(!fullscreen()&&!workspace.querySelector('.workspace-navigation-header'))return false;
 
  const previous=activeDesktopDialog();
  const active=doc.activeElement;
@@ -60,51 +54,25 @@ export function showWorkspacePage(dialog){
    for(const sibling of branch.parentElement.children)if(sibling!==branch)conceal(sibling);
   }
  };
- const bounds=()=>{
-  const full=fullscreen();
-  dialog.toggleAttribute('data-workspace-fullscreen',full);
-  if(full){
-   // Keep the native window controls, without reserving space for portal navigation.
-   dialog.style.setProperty('--workspace-page-top','var(--desktop-bar-height, 0px)');
-   dialog.style.setProperty('--workspace-page-bottom','0px');
-   dialog.style.setProperty('--workspace-page-left','0px');
-   dialog.style.setProperty('--workspace-page-width','100%');
-   return;
-  }
-  const viewport=win.innerHeight;
-  const navigation=workspace.querySelector('.workspace-navigation-header');
-  const chrome=[doc.getElementById('omnigo-desktop-toolbar'),...(navigation?.getClientRects().length?[navigation]:[
-   workspace.querySelector('.topbar'),workspace.querySelector('.workspace-directory-slot')])];
-  const top=Math.max(0,...chrome.filter(node=>node?.getClientRects().length).map(node=>node.getBoundingClientRect().bottom));
-  const mobile=app.querySelector('.mobile-nav');
-  const bottom=mobile?.getClientRects().length?Math.max(0,viewport-mobile.getBoundingClientRect().top):0;
-  dialog.style.setProperty('--workspace-page-top',Math.ceil(Math.min(top,Math.max(0,viewport-bottom)))+'px');
-  dialog.style.setProperty('--workspace-page-bottom',Math.ceil(bottom)+'px');
-  const frame=workspace.getBoundingClientRect();
-  dialog.style.setProperty('--workspace-page-left',frame.left+'px');
-  dialog.style.setProperty('--workspace-page-width',frame.width+'px');
- };
  const changed=records=>{
   if(!dialog.isConnected||!workspace.isConnected){record.returnToOrigin=false;if(dialog.open)dialog.close();cleanup();return;}
   if(activeDesktopDialog()!==dialog)return;
   // Text-only clock and counter updates do not change the workspace structure.
-  // ResizeObserver handles any actual change in the navigation's dimensions.
-  if(records.some(record=>record.type==='attributes'))bounds();
   if(!records.some(record=>[...record.addedNodes,...record.removedNodes].some(node=>node.nodeType===1)))return;
-  protectContent();labelBack(dialog);bounds();
+  protectContent();labelBack(dialog);
  };
  const escape=event=>{
   if(event.key!=='Escape'||event.defaultPrevented||activeDesktopDialog()!==dialog||doc.querySelector('dialog:modal'))return;
   event.preventDefault();
   if(dialog.dispatchEvent(new Event('cancel',{cancelable:true})))dialog.close();
  };
- const size=new ResizeObserver(bounds),structure=new MutationObserver(changed);
+ const structure=new MutationObserver(changed);
  function cleanup(event){
   if((event?.type==='close'&&dialog.open)||workspacePages.get(dialog)!==record)return;
   workspacePages.delete(dialog);
   dialogs.delete(dialog);
-  size.disconnect();structure.disconnect();
-  win.removeEventListener('resize',bounds);doc.removeEventListener('keydown',escape);
+  structure.disconnect();
+  doc.removeEventListener('keydown',escape);
   dialog.removeEventListener('close',cleanup,true);
   delete dialog.dataset.workspacePage;
   delete dialog.dataset.workspaceFullscreen;
@@ -126,14 +94,15 @@ export function showWorkspacePage(dialog){
   dialog.dataset.workspacePage='child';
  }else dialog.dataset.workspacePage='root';
  app.scrollTop=0;win.scrollTo({top:0,behavior:'instant'});
- protectContent();labelBack(dialog);bounds();
- for(const element of [workspace.querySelector('.workspace-navigation-header'),workspace.querySelector('.topbar'),
-     workspace.querySelector('.workspace-directory-slot'),app.querySelector('.mobile-nav')]){
-  if(element)size.observe(element);
- }
+ // The native toolbar and dynamic viewport resize through CSS, independent of the hidden menu.
+ dialog.dataset.workspaceFullscreen='';
+ dialog.style.setProperty('--workspace-page-top','var(--desktop-bar-height, 0px)');
+ dialog.style.setProperty('--workspace-page-bottom','0px');
+ dialog.style.setProperty('--workspace-page-left','0px');
+ dialog.style.setProperty('--workspace-page-width','100%');
+ protectContent();labelBack(dialog);
  structure.observe(app,{childList:true,subtree:true});
- structure.observe(dialog,{attributes:true,attributeFilter:['class']});
- win.addEventListener('resize',bounds);
+ structure.observe(dialog,{childList:true});
  doc.addEventListener('keydown',escape);
  dialog.addEventListener('close',cleanup,true);
  dialog.show();

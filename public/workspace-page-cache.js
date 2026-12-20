@@ -58,23 +58,28 @@ const positionFields=new Set(['query','filter','provider','category','stockCateg
 // Keep only navigation metadata. Never restore old records or drafts after a write.
 export function createPageHistory(state){
  const stack=[];
+ let focused=null;
+ // Opening the landing page from its own menu is a distinct step in the back stack.
+ const fullPage=()=>Boolean(focused&&focused.role===state.user?.role&&sameWorkspace(state,focused.token));
  const previous=allowed=>{
   while(stack.length){
    const entry=stack.at(-1);
-   if(entry.role===state.user?.role&&sameWorkspace(state,entry.token)&&entry.view!==state.view&&allowed(entry.view))return entry;
+   if(entry.role===state.user?.role&&sameWorkspace(state,entry.token)&&(entry.view!==state.view||entry.fullPage!==fullPage())&&allowed(entry.view))return entry;
    stack.pop();
   }
  };
  return {
+  fullPage,
+  setFullPage(active){focused=active?{token:workspaceToken(state),role:state.user?.role}:null;},
   capture(app,page){
    const view=state.view;
-   return {view,token:workspaceToken(state),role:state.user?.role,position:capturePagePosition(state),app,page,
+   return {view,fullPage:fullPage(),token:workspaceToken(state),role:state.user?.role,position:capturePagePosition(state),app,page,
     overview:view==='overview'&&state.overviewSections?{...state.overviewSections}:null,
     shopify:view==='shopify'?state.shopifySection?.section:null};
   },
   previous,
   commit(from,returning){
-   if(from.role!==state.user?.role||!sameWorkspace(state,from.token)||state.view===from.view)return;
+   if(from.role!==state.user?.role||!sameWorkspace(state,from.token)||(state.view===from.view&&from.fullPage===fullPage()))return;
    if(returning){if(stack.at(-1)===returning)stack.pop();return;}
    stack.push(from);
    if(stack.length>48)stack.shift();

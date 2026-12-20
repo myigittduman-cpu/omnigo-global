@@ -158,3 +158,31 @@ test('Sadece başarılı ürün yazımları doğru mağazaya tek yenileme sinyal
  t.mock.timers.tick(100);
  assert.deepEqual(calls,[4]);
 });
+
+test('Opening the default page from the menu preserves a distinct route back to the menu',()=>{
+ for(const role of ['admin','client']){
+  const state=workspace(role),history=createPageHistory(state),allowed=()=>true;
+  const visit=(view,returning)=>{
+   const from=history.capture(30,60);
+   state.view=view;history.setFullPage(returning?.fullPage??true);
+   history.commit(from,returning);
+  };
+  assert.equal(history.fullPage(),false);
+  visit('overview');
+  assert.equal(history.fullPage(),true);
+  visit('orders');
+  const full=history.previous(allowed);
+  assert.equal(full.view,'overview');
+  assert.equal(full.fullPage,true);
+  visit(full.view,full);
+  const menu=history.previous(allowed);
+  assert.equal(menu.view,'overview');
+  assert.equal(menu.fullPage,false);
+  visit(menu.view,menu);
+  assert.equal(history.fullPage(),false);
+  assert.equal(history.previous(allowed),undefined);
+  visit('returns');state.company++;
+  assert.equal(history.fullPage(),false);
+  assert.equal(history.previous(allowed),undefined);
+ }
+});

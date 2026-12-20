@@ -183,7 +183,7 @@ document.documentElement.classList.toggle('omnigo-admin-portal',portalChannel===
 document.documentElement.classList.toggle('omnigo-login-updates',Boolean(loginUpdates));
 let loadVersion=0;
 const pageHistory=createPageHistory(state);
-bindAndroidBack({hasWorkspace:()=>hasWorkspace(state),isHome:()=>state.view===salesHomePage(state),back:()=>leaveFullPage(app.querySelector('[data-full-page-back]'))});
+bindAndroidBack({hasWorkspace:()=>hasWorkspace(state),isHome:()=>!pageHistory.fullPage()&&state.view===salesHomePage(state),back:()=>leaveFullPage(app.querySelector('[data-full-page-back]'))});
 function loginScreen(setup=false,error='',sessionUser=null){
  window.dispatchEvent(new Event('omnigo-session-ended'));
  setCustomerLanguage(state.portalRole);
@@ -309,7 +309,6 @@ async function changeWorkspace(id,{view=state.view,checkChanges=true,onSelected,
  }catch(error){toast(error.message);return false;
  }finally{workspaceTransition=false;}
 }
-const isFullPage=view=>view==='stockCards'||view==='inventory'||view==='fileCenter';
 let returningToPage=false;
 function canReturnToPage(view){
  const pages=state.user.role==='admin'?Object.keys(names):clientPages;
@@ -318,12 +317,14 @@ function canReturnToPage(view){
 }
 async function leaveFullPage(button){
  if(returningToPage||!hasWorkspace(state))return;
+ const inlineBack=app.querySelector('.main [data-close-conversation],.main .section-page-header .section-back');
+ if(inlineBack&&!inlineBack.closest('[hidden],dialog')){inlineBack.click();return;}
  if(state.view==='stockCards'&&app.querySelector('[data-stock-cards-workspace]')?.stockSectionBack?.())return;
  const origin=pageHistory.previous(canReturnToPage);
  const view=origin?.view??salesHomePage(state);
- if(stockCardViewForRole(state,view)===state.view||!canReturnToPage(view)){
-  // A direct entry may have no other permitted destination.
-  button?.remove();resetPageScroll();return;
+ if(!origin&&!canReturnToPage(view)){
+  // Keep the menu accessible if this is the only permitted page.
+  pageHistory.setFullPage(false);render();resetPageScroll();return;
  }
  returningToPage=true;
  try{
@@ -350,10 +351,12 @@ async function navigate(view,{position,shopifySection,returning}={}){
  if(!sameWorkspace(state,token)||state.view!==from.view)return false;
  if(!customerModuleEnabled(state,view)&&view!==state.view&&!adminCanOpenHiddenPage(state,view))return false;
  closeWorkspacePages({restorePosition:state.view===view});
- if((view==='stockCards'||view==='inventory')&&state.view===view&&!position&&app.querySelector('[data-inventory]'))return true;
- if(isFinanceReportPage(view)&&state.view===view&&!position&&app.querySelector('[data-reporting]')?.dataset.reporting===view)return true;
+ const fullPage=!returning||returning.fullPage===true;
+ const sameSurface=state.view===view&&from.fullPage===fullPage;
+ if((view==='stockCards'||view==='inventory')&&sameSurface&&!position&&app.querySelector('[data-inventory]'))return true;
+ if(isFinanceReportPage(view)&&sameSurface&&!position&&app.querySelector('[data-reporting]')?.dataset.reporting===view)return true;
+ if(view==='overview'&&(state.view!==view||returning))state.overviewSections=returning?.overview??null;
  if(state.view!==view){
-  if(view==='overview')state.overviewSections=returning?.overview??null;
   if(view==='inbox')Object.assign(state,{inboxPage:0,inboxStatus:'waiting',inboxUnreadOnly:false,inboxConversation:null,inboxOpening:null,inboxFiltersOpen:false,inboxDownloading:false,inboxProvider:'',inboxSearch:'',inboxData:null,inboxError:''});
   if(view!=='shipmentInvoices'&&isShipmentDocumentPage(view))clearMenuSnapshot(state,view);
  }
@@ -364,8 +367,9 @@ async function navigate(view,{position,shopifySection,returning}={}){
  try{
   if(view==='support')state.supportPage=0;
   if(!sameWorkspace(state,token)||state.view!==view)return false;
+  pageHistory.setFullPage(fullPage);
   render({menuTransition:true});pageHistory.commit(from,returning);resetPageScroll();if(view==='support')void loadSupport(state).then(()=>{if(sameWorkspace(state,token)&&state.view===view)updateSupportPage(app,state);}).catch(error=>{if(sameWorkspace(state,token))toast(error.message);});return true;
- }catch(error){toast(error.message);return false;}
+ }catch(error){pageHistory.setFullPage(from.fullPage);toast(error.message);return false;}
 }
 function render(options){
  setCustomerLanguage(state.user?.role??state.portalRole);
@@ -395,7 +399,7 @@ function render(options){
  const headingText=i18nHtml`<h1 class="workspace-page-title">${workspaceMenuLabelMarkup(state,state.view,state.view==='inbox'?i18nT('Pazaryeri Soruları'):(visibleNames[state.view]||names[state.view]))}</h1>`;
  const overview=state.view==='overview',dateRange=workspaceDateRange(state);
  const addAction=customerCan(state,state.view,'create')&&['tasks','reports'].includes(state.view)?i18nHtml`<button class="btn primary" data-add="${state.view}">${icon('plus')} ${state.view==='tasks'?i18nT('Çalışma ekle'):i18nT('Rapor hazırla')}</button>`:'';
- const pageBack=isFullPage(state.view)?i18nHtml`<button class="btn" type="button" data-full-page-back>Geri</button>`:'';
+ const pageBack=pageHistory.fullPage()?i18nHtml`<button class="btn" type="button" data-full-page-back>Geri</button>`:'';
  const pageHeading=i18nHtml`<div class="page-heading workspace-content-actions${state.view==='customers'?' customers-page-heading':''}">${headingText}${pageBack}<div class="page-heading-actions">${state.view==='customers'?customerSelector(state):overview?'':dateRange}${addAction}</div></div>`;
  const crumbMarkup=i18nHtml`${admin?i18nT('Yönetici Portalı'):i18nT('İş Ortağım')} / <strong>${workspaceMenuLabelMarkup(state,state.view,state.view==='inbox'?i18nT('Pazaryeri Soruları'):(visibleNames[state.view]||names[state.view]))}</strong>`;
  const mainMarkup=i18nHtml`<main class="main">${state.demo?i18nHtml('<div class="demo-note"><strong>ÖRNEK VERİLER</strong><span>Bu inceleme alanı gerçek Vizyona satışlarını içermez. Değişiklikler ayrı örnek veritabanına kaydedilir.</span></div>'):''}${pageHeading}${overview?dateRange:''}${!moduleEnabled?i18nHtml('<section class="empty-state"><h2>Bu bölüm seçili müşteride etkin değil</h2><p>Bölüm görünürlüğü ve kullanıcı yetkileri yönetici tarafından Müşteriler sayfasından düzenlenir.</p></section>'):(state.view==='customPages'||isCustomPageView(state.view))?customPagesContent(state):state.view==='shopify'?shopifyContent(state):state.view==='returns'?returnsContent():state.view==='storefront'?storefrontComingSoon():['inventory','stockCards'].includes(state.view)?inventoryContent(state.view):state.view==='orders'?ordersContent():state.view==='shipments'?shipmentsContent():state.view==='deliveries'?deliveryContent(state):state.view==='cityProducts'?cityProductsContent(state):(['analytics','payments','connections','overviewWork'].includes(state.view)||isShipmentDocumentPage(state.view)||isFinanceReportPage(state.view))?reportingContent(state):admin&&state.view==='customers'?customerPage(state):state.view==='support'?supportContent(state):state.view==='inbox'&&admin?inboxPage(state):content(state)}<p id="connectionStatus" class="connection-status" role="status" hidden></p><div class="footer-note"><span>Omnigo Global · E-Ticaret Danışmanlığı</span></div></main>`;
