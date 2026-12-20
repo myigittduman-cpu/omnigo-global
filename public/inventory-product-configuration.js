@@ -610,11 +610,15 @@ export async function mountInventoryProductConfiguration(panel,item,{company,cur
     details.open=true;
    }
   }
-  async function prepareDrafts(host,defaults){
-   if(busy||!alive())return;
+  async function prepareDrafts(host,defaults,saveBeforeLeave=false){
+   if(busy||!alive())return false;
    const entries=[...selected()].filter(id=>editors.has(id)&&!byProvider.has(id)).map(id=>editors.get(id));
    host.querySelector('[data-editor-error]').textContent='';
-   if(!entries.length){host.querySelector('[data-editor-status]').textContent='Seçili pazaryerlerinin taslakları kayıtlı.';return;}
+   if(!entries.length){
+    if(saveBeforeLeave)host.querySelector('[data-editor-error]').textContent='Ortak bilgiler yalnızca yeni taslaklara uygulanır. Kayıtlı taslağı ilgili pazaryerinin bölümünden düzenleyin.';
+    else host.querySelector('[data-editor-status]').textContent='Seçili pazaryerlerinin taslakları kayıtlı.';
+    return false;
+   }
    const saved=await save(host,()=>({section:'newListingDrafts',drafts:entries.map(editor=>{
     const draft=editor.offer(),fields=editor.form.elements;
     if(defaults.title&&fields.title.value===fields.title.defaultValue)draft.title=defaults.title;
@@ -628,7 +632,7 @@ export async function mountInventoryProductConfiguration(panel,item,{company,cur
     }
     return draft;
    })}),entries.length+' yeni pazaryeri taslağı kaydedildi.');
-   if(!saved||!alive())return;
+   if(!saved||!alive())return false;
    for(const editor of entries){
     const draft=byProvider.get(editor.id),fields=editor.form.elements;
     fields.quantity.value=draft.quantity??'';fields.title.value=draft.title;fields.description.value=draft.description;
@@ -641,11 +645,12 @@ export async function mountInventoryProductConfiguration(panel,item,{company,cur
     }
     editor.updateState();
    }
+   return true;
   }
   if(preparation)preparation.onsubmit=async event=>{
    event.preventDefault();if(!preparation.reportValidity())return false;
-   try{await prepareDrafts(preparation,publicationDraftDefaults(preparation,publicationProduct??{}));}
-   catch(error){preparation.querySelector('[role=alert]').textContent=error.message;}
+   try{return await prepareDrafts(preparation,publicationDraftDefaults(preparation,publicationProduct??{}),event.detail?.saveBeforeLeave);}
+   catch(error){preparation.querySelector('[role=alert]').textContent=error.message;return false;}
   };
   if(prepareProfile)prepareProfile.onclick=()=>prepareDrafts(prepareProfile.parentElement,{
    quantity:profile.quantity,vatRate:profile.vatRate,origin:publicationProduct?.origin,
