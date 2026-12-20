@@ -96,6 +96,20 @@ final class PttavmStockGateway implements MarketplaceStockGateway,MarketplaceAsy
         return $this->submitItem($configuration,$listing,self::priceFields($listing,$price),0,$deadline);
     }
 
+    /** Stage quantity only for a closed offer, binding the write to its reviewed price and stock. */
+    public function prepareActivationQuantity(array $configuration,string $sku,string $remoteId,string $ean,
+        int $expectedQuantity,int $expectedPrice,int $quantity,int $deadline):?string
+    {
+        if($quantity<1||$quantity>9999)throw new \DomainException('PTT AVM açılış stoğu 1 ile 9.999 arasında olmalıdır.');
+        $current=$this->read($configuration,$sku,$deadline,$remoteId);
+        if($current['saleActive']!==false||$current['ean']!==StockGatewayReceipt::code($ean)||
+            !in_array($current['gtin'],[null,'',$ean],true)||$current['quantity']!==$expectedQuantity||
+            $current['available']!==($expectedQuantity>0)||$expectedPrice<=100||$current['salePriceCents']!==$expectedPrice)
+            throw new \DomainException('PTT AVM kapalı ilanı, barkodu, fiyatı veya mevcut adedi doğrulanamadı.');
+        if($current['quantity']===$quantity)return null;
+        return $this->submitItem($configuration,$current,['quantity'=>$quantity],$quantity,$deadline,false);
+    }
+
     /** Stage an explicitly requested price while a matched offer remains off sale. */
     public function prepareActivationPrice(array $configuration,string $sku,string $remoteId,string $ean,int $quantity,int $price,int $deadline):?string
     {

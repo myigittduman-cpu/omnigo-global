@@ -42,6 +42,24 @@ check660($priceRequests===[]&&$priceGateway->prepareActivationPrice($pttConfig,'
 $prepare();
 check660($priceRequests===[['items'=>[['barcode'=>'seller-barcode','priceWithoutVAT'=>19166.667]]]],'Kapalı ilanda yalnız KDV hariç fiyat hazırlanır.');
 rejects660(fn()=>$priceGateway->submitPrice($pttConfig,[...$source,'saleActive'=>false],2300000,time()+20),'Normal fiyat komutu kapalı ilanda çalışmaz.');
+$priceRequests=[];
+$stageQuantity=static fn(int $quantity=3,int $expected=5)=>$priceGateway->prepareActivationQuantity(
+    $pttConfig,'SKU-1','15','MERCHANT-001',$expected,2339900,$quantity,time()+20);
+foreach([['ean'=>'OTHER'],['gtin'=>'OTHER'],['aktif'=>true],['aktif'=>null],['mevcut'=>false],['miktar'=>6],
+    ['kdVsiz'=>35000],['iskonto'=>25],['variantListesi'=>[['variantBarkod'=>'v']]],['shopId'=>52],['urunId'=>16]] as $difference){
+    $inactive=[...$before,...$difference];
+    rejects660($stageQuantity,'PTT AVM yalnızca teyit edilen kapalı ilan için stok hazırlar.');
+}
+$inactive=$before;
+foreach([0,10000] as $quantity)rejects660(fn()=>$stageQuantity($quantity),'Geçersiz açılış stoğu gönderilmez.');
+rejects660(fn()=>$priceGateway->submit($pttConfig,[...$source,'saleActive'=>false],3,time()+20),'Normal stok komutu kapalı ilanda çalışmaz.');
+check660($stageQuantity(5)===null&&$priceRequests===[],'Aynı adetle tekrar yazılmaz.');
+check660(\Omnigo\StockGatewayReceipt::split($stageQuantity())[1]===3,'Takip kaydı hedef adedi içerir.');
+$inactive=[...$before,'miktar'=>0,'mevcut'=>false];
+$stageQuantity(2,0);
+check660($priceRequests===[['items'=>[['barcode'=>'seller-barcode','quantity'=>3]]],['items'=>[['barcode'=>'seller-barcode','quantity'=>2]]]],
+    'Kapalı ve stoksuz ilanlar için sadece adet yazılır, fiyat ve satış durumu korunur.');
+$inactive=$before;
 $reply['shopId']=52;rejects660(fn()=>$ptt->read($pttConfig,'SKU-1',time()+20,'15'),'Başka mağazaya yazılmaz.');$reply['shopId']=51;
 $reply['variantListesi']=[['variantBarkod'=>'v']];rejects660(fn()=>$ptt->read($pttConfig,'SKU-1',time()+20,'15'),'Varyant toplamı tek ürün sayılmaz.');
 $reply=['success'=>true,'countOfProductsToBeProcessed'=>1,'trackingId'=>'track-1'];
