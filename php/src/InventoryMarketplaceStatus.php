@@ -138,10 +138,11 @@ final class InventoryMarketplaceStatus
             $uncertain[$target][$name]=true;
         }
         $keyExpression=$aliases===null?InventoryStockCard::productKeySql($this->db,'l'):'l.product_key';
+        $sellerRows=InventorySourceStock::excludeCatalogOnlySql($this->db);
         foreach($channels as $name=>$channel){
             // The company/provider prefix of the primary key bounds each read. Process large evidence one row at a time.
             $rows=$this->db->run("SELECT $keyExpression AS product_key,l.listing_key,l.sku,l.remote_id,l.source_quantity,l.observed_at,l.evidence
-                FROM inventory_listings l WHERE l.company_id=? AND l.provider=? ORDER BY l.listing_key",[$company,$name]);
+                FROM inventory_listings l WHERE l.company_id=? AND l.provider=? AND $sellerRows ORDER BY l.listing_key",[$company,$name]);
             while($row=$rows->fetch()){
                 $key=$links[$name][$row['product_key']]??$aliases[$row['product_key']]??$row['product_key'];
                 $evidence=json_decode($row['evidence'],true,64);

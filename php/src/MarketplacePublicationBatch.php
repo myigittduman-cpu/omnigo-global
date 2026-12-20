@@ -80,7 +80,9 @@ final class MarketplacePublicationBatch
             $provider==='hepsiburada'&&($job['state']??null)==='shipping_rejected';
         if($job&&!$retry)return ['state'=>$job['state'],'receipt'=>$job['receipt'],...array_intersect_key($job,array_flip(['catalogSku','shippingReceipt']))];
         $label=CustomerMarketplaces::PROVIDERS[$provider]??DirectMarketplaceTransfers::LABELS[$provider]??null;
-        if((!$retry||$provider==='pttavm')&&$label&&$this->db->one("SELECT listing_key FROM inventory_listings WHERE company_id=? AND product_key=? AND provider=? AND remote_id NOT LIKE 'order-sku:%' LIMIT 1",[$company,$card['product_key'],$label]))
+        $sellerRows=InventorySourceStock::excludeCatalogOnlySql($this->db);
+        if((!$retry||$provider==='pttavm')&&$label&&$this->db->one("SELECT l.listing_key FROM inventory_listings l
+            WHERE l.company_id=? AND l.product_key=? AND l.provider=? AND l.remote_id NOT LIKE 'order-sku:%' AND $sellerRows LIMIT 1",[$company,$card['product_key'],$label]))
             return ['state'=>'existing','message'=>'İlan zaten bu stok kartına bağlı. Fiyat ve stok için kartın Fiyat / Stok ekranını kullanın.'];
         if($draft===null)throw new \DomainException('Pazaryerinin ilan taslağını kaydedin.');
         $args=[...($draft['submissionFields']??[]),'provider'=>$provider,'confirmed'=>true,'version'=>$version];

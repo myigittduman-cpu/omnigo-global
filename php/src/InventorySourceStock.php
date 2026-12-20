@@ -6,12 +6,23 @@ namespace Omnigo;
 final class InventorySourceStock
 {
     public function __construct(private Database $db){}
+
+    /** Legacy Koçtaş catalogue references carry metadata, never a seller offer. Alias l is inventory_listings. */
+    public static function excludeCatalogOnlySql(Database $db):string
+    {
+        $placeholder=$db->mysql()
+            ? "l.remote_id REGEXP '^catalog-koctas:[0-9a-f]{64}$'"
+            : "l.remote_id GLOB 'catalog-koctas:".str_repeat('[0-9a-f]',64)."'";
+        return "NOT (l.provider='Koçtaş' AND l.source_quantity IS NULL AND $placeholder)";
+    }
+
     public function forKeys(int $company,array $keys,bool $includeOfferPrice=false,?array $onlyListings=null,bool $includeCataloguePresence=false,bool $includeContent=false,bool $includeVerifiedPazaramaSale=false,bool $includeIdentifiers=false):array
     {
         if(!$keys)return [];
         $in=implode(',',array_fill(0,count($keys),'?'));$params=[$company,...$keys];$result=[];
         $jobs=[];foreach($this->db->all('SELECT provider,last_success,error FROM inventory_catalog_jobs WHERE company_id=?',[$company]) as $job)$jobs[InventoryCatalogPage::LABELS[$job['provider']]??$job['provider']]=$job;
-        $rows=$this->db->all("SELECT l.product_key,l.provider,l.listing_key,l.remote_id,l.sku,l.source_quantity,l.observed_at,l.evidence,p.title FROM inventory_listings l LEFT JOIN inventory_products p ON p.company_id=l.company_id AND p.product_key=l.product_key WHERE l.company_id=? AND l.provider<>'Shopify' AND l.remote_id NOT LIKE 'order-sku:%' AND l.product_key IN (".$in.')',$params);
+        $offers=self::excludeCatalogOnlySql($this->db);
+        $rows=$this->db->all("SELECT l.product_key,l.provider,l.listing_key,l.remote_id,l.sku,l.source_quantity,l.observed_at,l.evidence,p.title FROM inventory_listings l LEFT JOIN inventory_products p ON p.company_id=l.company_id AND p.product_key=l.product_key WHERE l.company_id=? AND l.provider<>'Shopify' AND l.remote_id NOT LIKE 'order-sku:%' AND $offers AND l.product_key IN (".$in.')',$params);
         $cutoffs=$includeCataloguePresence?InventoryMarketplaceFilter::cutoffs($this->db,$company,array_column($rows,'provider')):[];
         $now=time();
         $pazaramaSaleStart=null;

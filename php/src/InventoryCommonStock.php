@@ -146,8 +146,9 @@ final class InventoryCommonStock
             }
             if($candidate<0||($base!==null&&$candidate!==$base))return null;
             if(!$verified&&$move['delta']!==0){
-                $listing=$this->db->all("SELECT remote_id FROM inventory_listings WHERE company_id=? AND product_key=? AND provider=?
-                    AND sku=? AND remote_id NOT LIKE 'order-sku:%' LIMIT 2",[$company,$key,$provider,$source['sku']]);
+                $sellerRows=InventorySourceStock::excludeCatalogOnlySql($this->db);
+                $listing=$this->db->all("SELECT l.remote_id FROM inventory_listings l WHERE l.company_id=? AND l.product_key=? AND l.provider=?
+                    AND l.sku=? AND l.remote_id NOT LIKE 'order-sku:%' AND $sellerRows LIMIT 2",[$company,$key,$provider,$source['sku']]);
                 if(count($listing)!==1||!$this->observedMovement($company,$provider,$move,$listing[0]['remote_id'],$quantity))return null;
             }
             $base=$candidate;
