@@ -51,6 +51,8 @@ final class HepsiburadaPublicationCheck
             if(in_array($state[$operation],['verified','denied'],true))continue;
             if(!empty($item['_hbDenied']))$state[$operation]='denied';
             elseif($row['state']==='approved'&&$row['receipt']!=='')$state[$operation]='verified';
+            elseif($operation===self::OFFER&&$state[$operation]==='unverified'&&$row['state']==='rejected'&&
+                $row['receipt']!==''&&!empty($item['_hbIssue']))$state[$operation]='received';
             elseif(!in_array($row['state'],['rejected','approved'],true))$state[$operation]='pending';
         }
         return $state;

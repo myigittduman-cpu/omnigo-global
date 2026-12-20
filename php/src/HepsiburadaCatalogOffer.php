@@ -24,6 +24,11 @@ final class HepsiburadaCatalogOffer
             !is_string($proof['name']??null)||trim($proof['name'])===''||mb_strlen($proof['name'])>500||
             !is_int($proof['checkedAt']??null)||$proof['checkedAt']<time()-1800||$proof['checkedAt']>time()+60)
             throw new \DomainException('Hepsiburada ürün sayfasındaki güncel satıcı katalog kodu ve barkodu doğrulayın.');
+        if(isset($proof['sellerCatalogSku'])&&(
+            !is_string($proof['sellerCatalogSku'])||!preg_match('/^HBC[0-9][A-Z0-9]{6,26}$/D',$proof['sellerCatalogSku'])||
+            ($proof['productId']??null)!==$proof['sellerCatalogSku']||!str_starts_with($code,'HBCV')||
+            ($proof['sellerBarcode']??null)!==$barcode||($proof['singleVariant']??null)!==true))
+            throw new \DomainException('Satıcı kataloğunda tekil ürün ile barkod doğrulanamadı.');
         $expr=InventoryStockCard::productKeySql($db,'l');
         $rows=$db->all("SELECT $expr AS card,l.provider,l.evidence,l.observed_at FROM inventory_listings l
             WHERE l.company_id=? AND l.sku=? AND l.provider='Pazarama' AND l.remote_id NOT LIKE 'order-sku:%'",[$company,$sku]);

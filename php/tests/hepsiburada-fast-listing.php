@@ -18,9 +18,9 @@ $item=['fastListing'=>true,'catalogSku'=>'HBCV0000ABCDEF','attributes'=>[
 $product=['merchant'=>$merchant,'merchantSku'=>'EXAMPLE-SKU','hbSku'=>'HBCV0000ABCDEF',
     'productStatus'=>'MATCHED','importStatus'=>'SUCCESS'];
 $offer=['merchantSku'=>'EXAMPLE-SKU','hepsiburadaSku'=>'HBCV0000ABCDEF','availableStock'=>3,'price'=>1234.50,'isSalable'=>true];
-$catalog=[];$listings=[];$status=$product;$reads=[];$writes=0;$postStatus=200;
+$catalog=[];$listings=[];$status=$product;$reads=[];$writes=0;$postStatus=200;$expectedCode=$item['catalogSku'];
 $gateway=new HepsiburadaListingPublication(static function(string $method,string $url,array $headers,?string $body)use(
-    $merchant,&$catalog,&$listings,&$status,&$reads,&$writes,&$postStatus
+    $merchant,&$catalog,&$listings,&$status,&$reads,&$writes,&$postStatus,&$expectedCode
 ):array{
     $reply=static fn(array $data):array=>['status'=>200,'body'=>json_encode($data,JSON_THROW_ON_ERROR)];
     $success=['success'=>true,'code'=>0];
@@ -44,7 +44,7 @@ $gateway=new HepsiburadaListingPublication(static function(string $method,string
         $payload=json_decode((string)$body,true,16,JSON_THROW_ON_ERROR);
         verifyFastListing(is_array($payload)&&array_is_list($payload)&&count($payload)===1,'Tek ürün gönderilmeli.');
         $expected=['merchant'=>$merchant,'merchantSku'=>'EXAMPLE-SKU','productName'=>'Example Product',
-            'hbSku'=>'HBCV0000ABCDEF','stock'=>'3','price'=>'1234,50'];
+            'hbSku'=>$expectedCode,'stock'=>'3','price'=>'1234,50'];
         ksort($expected);
         ksort($payload[0]);
         verifyFastListing($payload[0]===$expected,'SKU, katalog kodu ve fiyat korunmalı. Satıcı referansı barkod olarak gönderilmemeli.');
@@ -145,4 +145,18 @@ verifyFastListing($recover()===null,'Belirsiz işlem eşleşti.');
 $history=[[...$history[0],'createdDate'=>gmdate('Y-m-d\TH:i:s',$created-120)]];
 verifyFastListing($recover()===null,'Eski işlem yeni isimle onaylandı.');
 
+$listings=$catalog=[];
+$postStatus=200;
+$expectedCode='HBC0000EXAMPLE';
+$corrected=[...$item,'catalogProof'=>['sellerCatalogSku'=>$expectedCode]];
+verifyFastListing($gateway->submit($config,$corrected,time()+20)==='TRACK-1','Satıcı kataloğunun kodu gönderilmeli.');
+$status=[...$product,'hbSku'=>$expectedCode];
+$listings=[$offer];
+verifyFastListing($gateway->review($config,'TRACK-1','SELLER-REF-123',time()+20,$corrected)==='approved',
+    'Satışa açılan varyant doğrulanmalı.');
+$listings=[[...$offer,'hepsiburadaSku'=>'HBCV0000OTHER']];
+try{
+    $gateway->review($config,'TRACK-1','SELLER-REF-123',time()+20,$corrected);
+    throw new RuntimeException('Başka varyant kabul edildi.');
+}catch(MarketplaceStockFailure|DomainException){}
 echo "Hepsiburada hızlı ilan, mükerrer gönderim ve satış doğrulaması örnek yanıtlarla kontrol edildi.\n";

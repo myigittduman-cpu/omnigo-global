@@ -127,9 +127,13 @@ final class InventoryContentRoutes
                     $message=match($verification['import']){
                         'denied'=>'Hepsiburada yeni ürün gönderimini reddetti. Mağaza bağlantısını kontrol edin.',
                         'pending'=>'İlk yeni ürün gönderimi için Hepsiburada yanıtı bekleniyor.',
-                        'unverified'=>$verification['fastlisting']==='verified'
-                            ?'Katalog ilanı doğrulandı. Yeni ürün oluşturma izni ilk onaylı gönderimde kontrol edilir.'
-                            :'Yeni ürün oluşturma izni ilk onaylı gönderimde kontrol edilir.',
+                        'unverified'=>match($verification['fastlisting']){
+                            'verified'=>'Katalog ilanı doğrulandı. Yeni ürün oluşturma izni ilk onaylı gönderimde kontrol edilir.',
+                            'received'=>'Hepsiburada hızlı ilan isteğini işledi. Satışa açılış ve yeni katalog ürünü oluşturma yetkisi henüz doğrulanmadı.',
+                            'denied'=>'Hepsiburada hızlı ilan isteğini reddetti. Mağaza bağlantısını kontrol edin.',
+                            'pending'=>'Hepsiburada hızlı ilan sonucu bekleniyor. Yeni ürün oluşturma izni ayrıca kontrol edilir.',
+                            default=>'Yeni ürün oluşturma izni ilk onaylı gönderimde kontrol edilir.',
+                        },
                         default=>null,
                     };
                 }

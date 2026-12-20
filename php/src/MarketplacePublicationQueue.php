@@ -115,17 +115,36 @@ final class MarketplacePublicationQueue
             if(!$version||$version!==($input['connectionVersion']??null))throw new \DomainException('Mağaza bağlantısı değişti.');
             $item=HepsiburadaCatalogOffer::prepare($this->db,$company,$key,$input);
             $barcode=$item['attributes']['Barcode'];
-            $existing=$this->db->all("SELECT product_key,barcode,payload,state,receipt FROM ".self::TABLE."
+            $retry=null;
+            $existing=$this->db->all("SELECT product_key,barcode,payload,state,receipt,connection_version,created FROM ".self::TABLE."
                 WHERE company_id=? AND provider='hepsiburada'",[$company]);
             foreach($existing as $row){
                 $saved=json_decode($row['payload'],true,32,JSON_THROW_ON_ERROR);
                 if($row['product_key']===$key&&$row['barcode']===$barcode&&($saved['catalogSku']??null)===$item['catalogSku']&&
-                    ($saved['attributes']??null)===$item['attributes'])return $this->status($company,$key,'hepsiburada');
+                    ($saved['attributes']??null)===$item['attributes']){
+                    if($row['state']!=='rejected'||empty($saved['_hbIssue'])||empty($saved['fastListing'])||
+                        $row['receipt']===''||($input['rejectedReceipt']??null)!==$row['receipt']||
+                        !empty($saved['catalogProof']['sellerCatalogSku'])||empty($item['catalogProof']['sellerCatalogSku'])||
+                        (int)$row['connection_version']!==$version||isset($saved['_hbPrevious']))
+                        return $this->status($company,$key,'hepsiburada');
+                    HepsiburadaPublicationCheck::requireBinding($this->db,$company,$version,$this->configuration($company,'hepsiburada'),$saved);
+                    $retry=['receipt'=>$row['receipt'],'issue'=>$saved['_hbIssue'],'created'=>(int)$row['created']];
+                    continue;
+                }
                 if($row['product_key']===$key||$row['barcode']===$barcode||($saved['catalogSku']??null)===$item['catalogSku'])
                     throw new \DomainException('Bu ürün için daha önce bir Hepsiburada isteği oluşturuldu.');
             }
             $item=HepsiburadaPublicationCheck::bind($this->db,$company,$actor,$version,$this->configuration($company,'hepsiburada'),$item);
             $now=time();
+            if($retry!==null){
+                $item['_hbPrevious']=$retry;
+                $changed=$this->db->run("UPDATE ".self::TABLE." SET payload=?,actor_id=?,state='queued',receipt='',due=?,created=?
+                    WHERE company_id=? AND provider='hepsiburada' AND barcode=? AND product_key=? AND state='rejected'
+                    AND connection_version=? AND receipt=? AND created=?",
+                    [json_encode($item,JSON_THROW_ON_ERROR),$actor,$now,$now,$company,$barcode,$key,$version,$retry['receipt'],$retry['created']]);
+                if($changed->rowCount()!==1)throw new \DomainException('İlanın durumu değişti. Yeniden kontrol edin.');
+                return $this->status($company,$key,'hepsiburada')??throw new \RuntimeException('İlan kuyruğuna kaydedilemedi.');
+            }
             $this->db->run('INSERT INTO '.self::TABLE." (company_id,provider,barcode,product_key,actor_id,connection_version,payload,state,receipt,due,created)
                 VALUES (?,'hepsiburada',?,?,?,?,?,'queued','',?,?)",
                 [$company,$barcode,$key,$actor,$version,json_encode($item,JSON_THROW_ON_ERROR),$now,$now]);

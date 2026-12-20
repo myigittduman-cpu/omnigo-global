@@ -59,6 +59,20 @@ foreach([['sku'=>'WRONG'],['gtin'=>'OTHER'],['checkedAt'=>time()-1900],['url'=>'
 $queued=$queue->enqueueHepsiburadaOffer(7,$key,1,$sample);
 verifyHbCheck($queued['state']==='queued'&&$queue->enqueueHepsiburadaOffer(7,$key,1,$sample)===$queued,'Kuyruk işlemi tekil kalmalı.');
 verifyHbCheck($db->one("SELECT barcode FROM inventory_products WHERE company_id=7 AND product_key=?",[$key])['barcode']==='','Stok kartı değişmemeli.');
+$raw=$db->one("SELECT payload FROM marketplace_publications WHERE company_id=7 AND product_key=?",[$key]);
+$saved=json_decode($raw['payload'],true,32,JSON_THROW_ON_ERROR);
+$saved['_hbIssue']='Catalog mismatch';
+$db->run("UPDATE marketplace_publications SET state='rejected',receipt='TRACK-1',payload=? WHERE company_id=7 AND product_key=?",
+    [json_encode($saved,JSON_THROW_ON_ERROR),$key]);
+$sample['catalogProof']+=['sellerCatalogSku'=>'HBC0000EXAMPLE','sellerBarcode'=>$sample['barcode'],
+    'productId'=>'HBC0000EXAMPLE','singleVariant'=>true];
+verifyHbCheck($queue->enqueueHepsiburadaOffer(7,$key,1,$sample)['state']==='rejected','Takip numarasız yeniden gönderim yapılamaz.');
+$sample['rejectedReceipt']='TRACK-1';
+foreach([['productId'=>'WRONG'],['sellerBarcode'=>'WRONG'],['singleVariant'=>false]] as $bad)
+    denyHbCheck(static fn()=>$queue->enqueueHepsiburadaOffer(7,$key,1,[...$sample,'catalogProof'=>array_replace($sample['catalogProof'],$bad)]));
+verifyHbCheck($queue->enqueueHepsiburadaOffer(7,$key,1,$sample)['state']==='queued','Satıcı kodu düzeltmesi kuyruğa alınamadı.');
+$raw=$db->one("SELECT payload FROM marketplace_publications WHERE company_id=7 AND product_key=?",[$key]);
+verifyHbCheck(json_decode($raw['payload'],true,32,JSON_THROW_ON_ERROR)['_hbPrevious']['receipt']==='TRACK-1','Ret geçmişi kayboldu.');
 $db->run("DELETE FROM marketplace_publications WHERE company_id=7 AND product_key=?",[$key]);
 foreach([8,9] as $other){
     verifyHbCheck(Check::automatic($db,$other,3,$config)===null&&$queue->connectionStatus($other,'hepsiburada')!==null&&
@@ -97,6 +111,11 @@ $record($offer,'approved','UNBOUND');
 $record($bound,'approved');
 $record($bound,'rejected','PRODUCT-REJECTION');
 verifyHbCheck($status()===$initial,'Firma, pazaryeri, sürüm, onay veya makbuz uyuşmadan doğrulama yapılamaz.');
+$record([...$bound,'_hbIssue'=>'Catalog mismatch'],'rejected');
+verifyHbCheck($status()===$initial,'Takip numarası olmadan istek alınmış sayılmamalı.');
+$record([...$bound,'_hbIssue'=>'Catalog mismatch'],'rejected','RECEIVED-REJECTED');
+verifyHbCheck($status()===[Check::OFFER=>'received',Check::IMPORT=>'unverified'],'Alınan istek satışa açılış kanıtı sayılmamalı.');
+verifyHbCheck(Check::bind($db,7,1,3,$config,$offer)===$bound,'Katalog reddi diğer ürünleri durdurmamalı.');
 $record($bound,'waiting','PENDING');
 verifyHbCheck($status()===[Check::OFFER=>'pending',Check::IMPORT=>'unverified'],'Bekleyen hızlı ilan bağımsız olmalı.');
 denyHbCheck(static fn()=>Check::bind($db,7,1,3,$config,$offer));

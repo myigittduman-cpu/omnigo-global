@@ -10,12 +10,17 @@ final class HepsiburadaListingPublication
 
     public function issue():?string{return $this->issue;}
 
+    private static function requestSku(array $item):string
+    {
+        return $item['catalogProof']['sellerCatalogSku']??$item['catalogSku'];
+    }
+
     private static function productMissing(array $row,array $item):bool
     {
         if(empty($item['fastListing'])||($row['importStatus']??null)!=='FAILED')return false;
         foreach($row['importMessages']??[] as $error){
             if(($error['severity']??null)==='ERROR'&&
-                ($error['message']??null)==='HB product not found by hbSku: '.$item['catalogSku'])return true;
+                ($error['message']??null)==='HB product not found by hbSku: '.self::requestSku($item))return true;
         }
         return false;
     }
@@ -44,7 +49,8 @@ final class HepsiburadaListingPublication
             $row=$rows[0];
             if(($row['merchant']??null)!==$merchant||($row['merchantSku']??null)!==$item['attributes']['merchantSku'])continue;
             if(!empty($item['fastListing'])){
-                if(($row['hbSku']??null)!==$item['catalogSku']&&!self::productMissing($row,$item))continue;
+                if(!in_array($row['hbSku']??null,[$item['catalogSku'],self::requestSku($item)],true)&&
+                    !self::productMissing($row,$item))continue;
             }elseif(empty($row['barcode'])||$row['barcode']!==$item['attributes']['Barcode'])continue;
             $matches[$id]=true;
         }
@@ -125,10 +131,12 @@ final class HepsiburadaListingPublication
                 !preg_match('/^[1-9][0-9]{0,7}$/D',$attributes['stock']??'')||
                 !preg_match('/^(?:0|[1-9][0-9]{0,8}),[0-9]{2}$/D',$attributes['price']??'')||$attributes['price']==='0,00')
                 throw new \DomainException('Hepsiburada katalog ürünü, kod, fiyat veya stok geçersiz.');
-            $this->requireNewCatalogItem($base,$merchant,$headers,$sku,$attributes['Barcode'],$deadline,$code);
+            $requestSku=self::requestSku($item);
+            if(!preg_match('/^HB[A-Z0-9]{6,30}$/D',$requestSku))throw new \DomainException('Katalog kodu geçersiz.');
+            $this->requireNewCatalogItem($base,$merchant,$headers,$sku,$attributes['Barcode'],$deadline,$code,$requestSku);
             $result=$this->http->request('POST',$base.'/products/fastlisting',$headers,[[
                 'merchant'=>$merchant,'merchantSku'=>$sku,'productName'=>$attributes['UrunAdi'],
-                'hbSku'=>$code,'stock'=>$attributes['stock'],'price'=>$attributes['price'],
+                'hbSku'=>$requestSku,'stock'=>$attributes['stock'],'price'=>$attributes['price'],
             ]],$deadline,true);
         }else{
             $this->requireNewCatalogItem($base,$merchant,$headers,$sku,$attributes['Barcode'],$deadline);
@@ -167,7 +175,11 @@ final class HepsiburadaListingPublication
         if($status==='PRE_MATCHED')return ['state'=>'action_required'];
         if($status!=='MATCHED')return ['state'=>'waiting'];
         $hbSku=$row['hbSku']??null;
-        if(!empty($item['fastListing'])&&$hbSku!==$item['catalogSku'])throw new MarketplaceStockFailure();
+        if(!empty($item['fastListing'])){
+            if(!in_array($hbSku,[$item['catalogSku'],self::requestSku($item)],true))throw new MarketplaceStockFailure();
+            // Listing responses must always identify the confirmed sellable variant.
+            $hbSku=$item['catalogSku'];
+        }
         if(!self::validReceipt($hbSku))throw new MarketplaceStockFailure();
         [$path,$headers]=$this->listingConnection($config);
         $attributes=$item['attributes'];
@@ -327,14 +339,14 @@ final class HepsiburadaListingPublication
         return $rows;
     }
 
-    private function requireNewCatalogItem(string $base,string $merchant,array $headers,string $sku,string $barcode,int $deadline,?string $catalogSku=null):void
+    private function requireNewCatalogItem(string $base,string $merchant,array $headers,string $sku,string $barcode,int $deadline,?string $catalogSku=null,?string $requestSku=null):void
     {
         $path=$base.'/products/all-products-of-merchant/'.$merchant;
         for($page=0;$page<20;$page++){
             $data=$this->http->request('GET',$path.'?'.http_build_query(['page'=>$page,'size'=>100]),$headers,null,$deadline);
             foreach($this->rows($data) as $row){
                 if(strcasecmp(trim((string)($row['merchantSku']??'')),$sku)===0||($row['barcode']??null)===$barcode||
-                    ($catalogSku!==null&&($row['hbSku']??null)===$catalogSku))
+                    ($catalogSku!==null&&in_array($row['hbSku']??'',[$catalogSku,$requestSku],true)))
                     throw new \DomainException('Bu barkod veya stok kodu Hepsiburada mağazasının ürün kataloğunda kayıtlı.');
             }
             if(($data['last']??null)===true)return;
