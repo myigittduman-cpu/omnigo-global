@@ -18,3 +18,21 @@ html[data-menu-style=gold] body #workspace-directory .workspace-menu-link.active
 html[data-menu-style=prestige] body #workspace-directory .workspace-menu-link.active:not([data-request-pending=true]){
  background:transparent;border-color:var(--gold,#d7c393);border-radius:4px;box-shadow:none;
 }
+/* Share the emphasis with the isolated settings preview without shifting cards. */
+[data-menu-style]{
+ --home-accent:var(--workspace-accent,var(--light-accent,var(--gold,#d7b873)));
+ --home-card-emphasis:inset 0 0 transparent;
+ --home-heading-emphasis:inset 0 0 transparent;
+}
+[data-menu-style=inter]{
+ --home-card-emphasis:inset 3px 0 var(--home-accent);
+ --home-heading-emphasis:inset 0 -1px color-mix(in srgb,var(--home-accent) 40%,transparent);
+}
+[data-menu-style=gold]{
+ --home-card-emphasis:inset 0 -2px var(--home-accent);
+ --home-heading-emphasis:inset 0 -2px var(--home-accent);
+}
+[data-menu-style=prestige]{
+ --home-card-emphasis:inset 0 0 0 1px var(--home-accent);
+ --home-heading-emphasis:inset 0 -1px var(--home-accent);
+}

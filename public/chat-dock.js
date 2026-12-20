@@ -53,6 +53,13 @@ export function bindChatDock(root,trigger,button,ownerId,signal){
   const bar=document.getElementById('omnigo-desktop-toolbar');
   if(toolbar!==bar)toolbar?.style.removeProperty('--chat-toolbar-space');
   toolbar=bar;
+  const slot=app?.querySelector('[data-home-chat]');
+  if(slot){
+   if(root.parentElement!==slot){restoreAccount();headerSlot?.remove();headerSlot=null;slot.append(root);}
+   if(root.dataset.dock!=='home')root.dataset.dock='home';
+   bar?.style.removeProperty('--chat-toolbar-space');button.hidden=true;
+   return;
+  }
   alignHeaderSlot();
   const accountActions=headerSlot?.parentElement.querySelector('.top-actions')
    ??(wide.matches?app?.querySelector('.workspace-directory-header .top-actions'):null);

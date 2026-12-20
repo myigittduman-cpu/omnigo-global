@@ -150,6 +150,7 @@ const shipmentStyles=document.createElement('link');shipmentStyles.rel='styleshe
 const orderStyles=document.createElement('link');orderStyles.rel='stylesheet';orderStyles.href='/orders.css?v=0.9.174';document.head.append(orderStyles);
 const menuOrderStyles=document.createElement('link');menuOrderStyles.rel='stylesheet';menuOrderStyles.href='/navigation-order.css';document.head.append(menuOrderStyles);
 const workspaceNavigationStyles=document.createElement('link');workspaceNavigationStyles.rel='stylesheet';workspaceNavigationStyles.href='/workspace-navigation.css';document.head.append(workspaceNavigationStyles);
+ const homeStyles=document.createElement('link');homeStyles.rel='stylesheet';homeStyles.href='/workspace-home.css';document.head.append(homeStyles);
 const presentationStyles=document.createElement('link');presentationStyles.rel='stylesheet';presentationStyles.href='/workspace-presentation.css';document.head.append(presentationStyles);
 const clarityStyles=document.createElement('link');clarityStyles.rel='stylesheet';clarityStyles.href='/management-clarity.css';document.head.append(clarityStyles);document.head.append(rangeStyles);
 const refinementStyles=document.createElement('link');refinementStyles.rel='stylesheet';refinementStyles.href='/workspace-layout-refinements.css?v=0.9.846';document.head.append(refinementStyles);
@@ -264,7 +265,9 @@ async function load(propagate=false,{fromStoreSwitch=false}={}){
   if(customPages.unavailable&&!state.customPagesUnavailable)toast(i18nT('Özel sayfalar şu anda yüklenemedi. Diğer bölümleri kullanabilirsiniz.'));
   state.customPagesUnavailable=Boolean(customPages.unavailable);
   const dataRefresh=!fromStoreSwitch&&Boolean(state.data)&&JSON.stringify(state.data.workspaceAccess)===JSON.stringify(data.workspaceAccess)&&JSON.stringify(state.data.modules)===JSON.stringify(data.modules);
+  const deepLink=!state.data&&!fromStoreSwitch&&!['overview','channels'].includes(state.view);
   applyCustomerBranding(state,app,data.company);state.data=data;
+  if(deepLink)pageHistory.setFullPage(true);
   if(fromStoreSwitch&&fixedAdminWorkspacePages.includes(state.view)&&!adminWorkspaceMenuAvailable(state,state.view)){
    state.view=fixedAdminWorkspacePages.find(page=>adminWorkspaceMenuAvailable(state,page))||'overview';
   }
@@ -448,6 +451,8 @@ function render(options){
   onPasswordChanged:async()=>{try{await stopBackground();}catch{}state.user=null;setCsrf('');loginScreen(false,i18nT('Şifreniz değişti. Yeni şifrenizle giriş yapın.'));},
  };
  bindSettings(app,state,settingsOptions);
+ const profile=app.querySelector('[data-home-profile]');
+ if(profile)profile.onclick=()=>openSettings(state,{...settingsOptions,initialSection:'account',fromHomeProfile:true});
  if(admin)bindCustomerActions(app,state,{...customerActions,onOpenManagement:()=>openSettings(state,{...settingsOptions,initialSection:'storeManagement'})});
  const bindMore=()=>{const button=app.querySelector('[data-more-menu]');if(button)button.onclick=()=>openMoreMenu(admin?names:visibleNames,state,navigate,refreshNavigation);};bindMore();
  bindEdit();void markStartupReady();

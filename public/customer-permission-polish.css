@@ -86,6 +86,13 @@
  display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));align-items:start;gap:12px;
 }
 #dialog.customer-permissions-dialog [data-permission-matrix] .permission-card{min-width:0;margin:0}
+#dialog.customer-permissions-dialog .permission-home-group{
+ display:flex;align-items:center;gap:12px;grid-column:1/-1;margin:6px 0 0;
+ color:var(--permission-gold);font-size:15px;line-height:1.4;overflow-wrap:anywhere;
+}
+#dialog.customer-permissions-dialog .permission-home-group::after{
+ content:"";flex:1 0 20px;height:1px;background:var(--permission-line);
+}
 #dialog.customer-permissions-dialog .permission-card .permission-view-choice{display:grid;gap:5px;padding:0}
 #dialog.customer-permissions-dialog .permission-view-choice select{min-width:0;width:100%}
 #dialog.customer-permissions-dialog .permission-actions{border-top:1px solid var(--permission-line);margin-top:12px;padding-top:8px}

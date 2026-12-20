@@ -19,14 +19,25 @@ final class InventoryStatusCoverage
         return $labels;
     }
 
-    public function channels(int $company,int $now):array
+    /** The read-only directory can show the connected Teknosa pilot without enabling any write or reporting routes. */
+    public function homeConnected(int $company):array
+    {
+        $labels=$this->connected($company);
+        if((new UpcomingPayoutStore($this->db))->fiesta()===$company){
+            $store=(new DirectMarketplaceConnections($this->db,$this->directStore))->status($company,'teknosa');
+            if($store['selected']&&$store['configured']&&!$store['hidden'])$labels['teknosa']=DirectMarketplaceConnections::TEKNOSA['name'];
+        }
+        return $labels;
+    }
+
+    public function channels(int $company,int $now,?string $homeChannel=null):array
     {
         $result=[];
         $jobs=array_column($this->db->all('SELECT provider,last_success,error FROM inventory_catalog_jobs WHERE company_id=?',[$company]),null,'provider');
         $passes=array_column($this->db->all('SELECT provider,started_at,completed_at FROM inventory_catalog_verified_passes WHERE company_id=?',[$company]),null,'provider');
         $progress=array_column($this->db->all('SELECT provider,state FROM inventory_catalog_progress WHERE company_id=?',[$company]),'state','provider');
         $records=array_column($this->db->all("SELECT kind,updated FROM records WHERE company_id=? AND (kind LIKE 'integration_%' OR kind LIKE 'catalog_fault_%')",[$company]),'updated','kind');
-        $labels=$this->connected($company);
+        $labels=$homeChannel===null?$this->connected($company):array_intersect($this->homeConnected($company),[$homeChannel]);
         $standard=array_intersect_key($labels,CustomerMarketplaces::PROVIDERS);
         $proofs=(new IntegrationImportCatalogSummary($this->db))->sources($company,array_keys($standard),$now);
         foreach($standard as $provider=>$name){
@@ -49,7 +60,7 @@ final class InventoryStatusCoverage
                 $result[$name]['saleProofStart']=$proof['startedAt'];
             }
         }
-        foreach(array_intersect_key($labels,DirectMarketplaceConnections::PROVIDERS) as $provider=>$name){
+        foreach(array_intersect_key($labels,DirectMarketplaceConnections::PROVIDERS+['teknosa'=>DirectMarketplaceConnections::TEKNOSA]) as $provider=>$name){
             $proof=MarketplaceStockJob::directCatalogRead($this->db,$company,$provider,$now);
             $checked=strtotime($jobs[$provider]['last_success']??'');
             $result[$name]=self::channel($provider,$name,$proof['state']==='verified',$proof['complete'],$checked,$proof['cutoffAt']??$now);

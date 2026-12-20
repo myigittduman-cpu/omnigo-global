@@ -9,14 +9,9 @@ import {addDialogBack} from './dialog-return.js';
 import {createSettingsDraftGuard} from './settings-drafts.js';
 import {loadingState,contentError} from './content-state.js';
 import {workspaceToken,sameWorkspace} from './workspace-context.js';
+import {permissionGroups,permissionGroupLabel} from './customer-permissions-view.js';
 
 const endpoint='/management/role-defaults';
-const groups=[
- ['Mağaza ve satış özeti',['overview','overviewSales','overviewTop','channels','tasks']],
- ['Sipariş ve stok işlemleri',['orders','returns','inventory','shipments','deliveries','cityProducts']],
- ['Finans, analiz ve belgeler',['analytics','payments','reports','shipmentInvoices']],
- ['Destek',['support']],
-];
 
 function rolePage(page,definition,grants,role,state){
  const available=role!=='accounting_logistics'||page!=='support';
@@ -38,15 +33,11 @@ function rolePage(page,definition,grants,role,state){
 function roleForm(result,role,state){
  const {roles,permissionsCatalog}=result;
  const catalog=Object.fromEntries(Object.entries(permissionsCatalog).filter(([page,definition])=>page!=='overviewWork'&&!definition.adminOnly));
- const categorized=new Set(groups.flatMap(([,pages])=>pages));
- const sections=[...groups,['Diğer izinler',Object.keys(catalog).filter(page=>!categorized.has(page))]];
+ const sections=permissionGroups(Object.keys(catalog));
  return html`<form data-role-defaults-form>
-  <div class="settings-account-grid">${sections.map(([heading,keys])=>{
-   const pages=keys.filter(page=>Object.hasOwn(catalog,page));
-   return pages.length?html`<fieldset class="settings-account-card permission-card"><legend>${esc(t(heading))}</legend>
-    ${pages.map(page=>rolePage(page,catalog[page],roles[role].grants,role,state)).join('')}
-   </fieldset>`:'';
-  }).join('')}</div>
+  <div class="settings-account-grid">${sections.map(group=>html`<fieldset class="settings-account-card permission-card"><legend>${permissionGroupLabel(group,state)}</legend>
+    ${group.pages.map(page=>rolePage(page,catalog[page],roles[role].grants,role,state)).join('')}
+   </fieldset>`).join('')}</div>
   <p class="form-error" role="alert"></p><p class="settings-note" role="status"></p>
   <div class="settings-actions"><button type="submit" class="btn primary" disabled>Varsayılan olarak ayarla</button></div>
  </form>`;

@@ -30,6 +30,90 @@ final class InventoryMarketplaceStatus
         return $this->read($company,trim($provider),$filter,$page,self::search($query));
     }
 
+    /** Seller offers, not stock-card totals. A missing local card must not hide a verified listing. */
+    public function products(int $company,array $input,bool $showPrices):array
+    {
+        $page=filter_var($input['page']??0,FILTER_VALIDATE_INT,['options'=>['min_range'=>0,'max_range'=>100000]]);
+        $pageSize=filter_var($input['pageSize']??20,FILTER_VALIDATE_INT);
+        $provider=$input['provider']??'';
+        $query=$input['query']??'';
+        $filter=$input['filter']??'active';
+        if($page===false||!in_array($pageSize,[20,50,100],true)||!is_string($query)||mb_strlen($query)>120
+            ||!in_array($filter,['active','unknown'],true)||!is_string($provider)||$provider===''||$provider==='Shopify'){
+            throw new \InvalidArgumentException('Pazaryeri, arama veya sayfa bilgisini kontrol edin.');
+        }
+        $now=time();
+        $channel=(new InventoryStatusCoverage($this->db,$this->directStore))->channels($company,$now,$provider)[$provider]??null;
+        if(!$channel)throw new \InvalidArgumentException('Bağlı ve görünür bir pazaryeri seçin.');
+        $result=compact('provider','showPrices','pageSize','filter')+array_intersect_key($channel,array_flip(['ready','complete','checkedAt']));
+        if(!$channel['ready'])return $result+['items'=>[],'total'=>0,'page'=>0,'unverifiedCount'=>null];
+
+        $query=self::search($query);
+        $reviews=[];
+        $aliases=InventoryStockCard::aliases(CustomerSetupSelection::profile($this->db,$company));
+        $pending=$this->db->run("SELECT product_key,payload,created FROM inventory_change_events WHERE company_id=? AND state='catalog_review'",[$company]);
+        while($review=$pending->fetch()){
+            $code=json_decode($review['payload'],true)['provider']??'';
+            if($code!==$provider&&$code!==$channel['code'])continue;
+            $key=$aliases[$review['product_key']]??$review['product_key'];
+            $reviews[$key]=max($reviews[$key]??0,strtotime($review['created']));
+        }
+        $sellerRows=InventorySourceStock::excludeCatalogOnlySql($this->db);
+        $rows=$this->db->run("SELECT l.product_key,l.listing_key,l.sku,l.remote_id,l.source_quantity,l.observed_at,l.evidence,p.title
+            FROM inventory_listings l LEFT JOIN inventory_products p ON p.company_id=l.company_id AND p.product_key=l.product_key
+            WHERE l.company_id=? AND l.provider=? AND l.source_quantity>0 AND l.remote_id NOT LIKE 'order-sku:%' AND $sellerRows
+            ORDER BY l.sku,l.listing_key",[$company,$provider]);
+        $total=0;$unverifiedCount=0;$items=[];$last=[];
+        while($row=$rows->fetch()){
+            $evidence=json_decode($row['evidence'],true,64);
+            if(!is_array($evidence))continue;
+            $offer=self::offer($row,$evidence,$channel,$now);
+            $key=$aliases[$row['product_key']]??$row['product_key'];
+            // Quantity is only present for fresh, identified offers. Never promote unknown stock into an active sale.
+            if(!$offer['quantity']||!in_array($offer['status'],['active','unknown'],true)
+                ||(isset($reviews[$key])&&$reviews[$key]>=strtotime($row['observed_at'])))continue;
+            if($offer['status']==='unknown'&&!isset($evidence['saleActive'])&&in_array($provider,['idefix','Pazarama'],true)){
+                $panel=$evidence['panelObservation']??null;
+                if(is_array($panel)&&($panel['source']??null)==='merchant_panel'&&is_int($panel['observedAt']??null)&&is_string($panel['fingerprint']??null)){
+                    $snapshot=['companyId'=>$company,'provider'=>$provider,'listingId'=>$row['remote_id'],'sku'=>$row['sku'],
+                        'barcode'=>$row['remote_id'],'title'=>$evidence['sourceTitle']??$row['title'],'quantity'=>$offer['quantity']];
+                    $state=InventoryPanelObservation::current($snapshot,$panel,$now)['status']??null;
+                    if(in_array($state,['off_sale','not_listed','out_of_stock'],true))continue;
+                    if($state==='on_sale')$offer['status']='active';
+                }
+            }
+            $name=self::displayText($evidence['sourceTitle']??null,$evidence['metadataTitle']??null,$row['title']);
+            $brand=self::displayText($evidence['brand']??null,$evidence['imageBrand']??null);
+            if($channel['code']==='teknosa'){
+                $offer['identifiers']=InventoryMarketplaceIdentifiers::capture($evidence)+[
+                    'sku'=>$row['sku'],'barcode'=>self::displayText($evidence['sourceBarcode']??null),
+                ];
+            }
+            // Do not reinstate a marketplace catalogue ID that the seller identifier policy removed.
+            $barcode=self::displayCodes($offer)['barcode'];
+            $sku=$offer['identifiers']['sku']??'';
+            if($query!==''&&!str_contains(self::search(implode(' ',[$name,$brand,$sku,$barcode])),$query))continue;
+            if($offer['status']==='unknown')++$unverifiedCount;
+            if($offer['status']!==$filter)continue;
+            unset($offer['identifiers'],$offer['previousCodes']);
+            $offer['sku']=$sku;
+            if(!$showPrices)unset($offer['priceCents']);
+            // Keep at most two pages in memory, including when a refresh removes the requested page.
+            if($total%$pageSize===0)$last=[];
+            $last[]=$offer+compact('name','brand','barcode');
+            ++$total;
+            if($total===($page+1)*$pageSize)$items=$last;
+        }
+        if(!$items){$items=$last;$page=intdiv(max(0,$total-1),$pageSize);}
+        return $result+compact('items','total','page','unverifiedCount');
+    }
+
+    private static function displayText(mixed ...$values):string
+    {
+        foreach($values as $value)if(is_string($value)&&trim($value)!=='')return trim($value);
+        return '';
+    }
+
     public static function selectedKey(mixed $key):?string
     {
         if($key==='')return null;

@@ -87,6 +87,7 @@ export function bindWorkspaceEmblem(brand,topbar,logo){
    mark.style.width=width+'px';
    setVisible(true);
   },
+  showHome(){setVisible(true);},
   disable(){setVisible(false);},
   dispose(){
    disposed=true;update();visibility.disconnect();preferences.disconnect();

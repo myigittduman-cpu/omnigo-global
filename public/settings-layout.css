@@ -151,6 +151,47 @@ dialog#dialog.settings-dialog .settings-account-card .btn{min-height:40px;paddin
 .management-check-list li{position:relative;padding-left:22px;line-height:1.5}
 .management-check-list li:before{content:'✓';position:absolute;left:0;color:#8fd2b2;font-weight:700}
 dialog#dialog.settings-dialog .settings-actions{margin:12px 0 0}
+dialog#dialog.settings-dialog .settings-home-fields{
+ display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:16px;
+}
+dialog#dialog.settings-dialog .settings-home-fields .settings-field{min-width:0;margin:0}
+dialog#dialog.settings-dialog .settings-home-fields select{width:100%;max-width:100%;min-width:0}
+dialog#dialog.settings-dialog [data-home-preview]:not([hidden]){
+ --sample-bg:#141b28;--sample-panel:#202735;--sample-text:#edf2f7;--sample-accent:#d7b873;
+ --home-accent:var(--workspace-accent,var(--sample-accent));
+ display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;
+ margin-top:16px;padding:clamp(12px,2vw,24px);border-radius:10px;
+ background:var(--workspace-background,var(--sample-bg));color:var(--workspace-text,var(--sample-text));
+ border:1px solid var(--workspace-border,var(--control-border));
+}
+dialog#dialog.settings-dialog [data-home-preview][data-preview-theme=light]{
+ --sample-bg:#f5f0e7;--sample-panel:#fffcf6;--sample-text:#1b293b;--sample-accent:#70501f;
+}
+dialog#dialog.settings-dialog [data-home-preview][data-preview-theme=burgundy]{
+ --sample-bg:#f2f0f3;--sample-panel:#fefcfe;--sample-text:#2c2530;--sample-accent:#752945;
+}
+dialog#dialog.settings-dialog [data-home-preview][data-preview-theme=petrol-smoke]{
+ --sample-bg:#142124;--sample-panel:#1b2c2f;--sample-text:#edf5f3;--sample-accent:#9bdfd0;
+}
+dialog#dialog.settings-dialog [data-home-preview][data-preview-theme=graphite-copper]{
+ --sample-bg:#211e1f;--sample-panel:#2b2728;--sample-text:#f7f0ec;--sample-accent:#f1ba95;
+}
+dialog#dialog.settings-dialog [data-home-preview] h3{grid-column:1/-1;margin:0;color:inherit}
+dialog#dialog.settings-dialog [data-home-preview] section{
+ display:flex;gap:6px;align-content:start;flex-wrap:wrap;min-width:0;overflow-wrap:anywhere;font-size:13px;
+}
+dialog#dialog.settings-dialog [data-home-preview] section>strong{
+ flex-basis:100%;padding-bottom:5px;box-shadow:var(--home-heading-emphasis,none);color:var(--home-accent);
+}
+dialog#dialog.settings-dialog [data-home-preview] section>span{
+ display:flex;align-items:center;padding:8px 12px;border-radius:6px;max-width:100%;min-width:0;
+ background:var(--workspace-surface,var(--sample-panel));color:inherit;box-shadow:var(--home-card-emphasis,none);
+}
+dialog#dialog.settings-dialog [data-home-preview] section>.preview-status{background:#e8cb80;color:#201b11;box-shadow:none}
+dialog#dialog.settings-dialog [data-home-preview] section>.preview-market{box-shadow:none;padding:4px;background:white;color:#172030}
+@media(max-width:760px){
+ dialog#dialog.settings-dialog [data-home-preview]:not([hidden]){grid-template-columns:minmax(0,1fr)}
+}
 dialog#dialog.settings-dialog .settings-account-links{gap:8px;margin-top:12px}
 dialog#dialog.settings-dialog .settings-account-link{box-sizing:border-box;gap:3px;min-height:44px;padding:8px 30px 8px 12px;align-content:center}
 dialog#dialog.settings-dialog .settings-account-link>span{right:12px}

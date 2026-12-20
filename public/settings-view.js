@@ -7,7 +7,7 @@ import {settingsActivityView} from './settings-activity.js';
 import {shipmentLayoutFor,shipmentLayouts} from './shipment-layout.js';
 import {themeFor,themeLabels} from './user-preferences.js';
 import {menuStyles,menuStyleFor} from './menu-appearance.js';
-export const settingsSections={account:['Hesap','Güvenlik, gizlilik ve hesap işlemleri'],sessions:['Açık oturumlar','Cihazlar ve oturum güvenliği'],tables:['Tablo düzenleri','Mağazaya göre ortak tablo görünümü'],theme:['Tema','Uygulamanın ortak renk ve menü tasarımı'],language:['Dil','Türkçe, İngilizce ve Almanca']};
+export const settingsSections={account:['Hesap','Güvenlik, gizlilik ve hesap işlemleri'],sessions:['Açık oturumlar','Cihazlar ve oturum güvenliği'],tables:['Tablo düzenleri','Mağazaya göre ortak tablo görünümü'],theme:['Tema','Ortak renkler ve ana ekran kartlarının görünümü'],language:['Dil','Türkçe, İngilizce ve Almanca']};
 const settingsIcons={account:'customers',sessions:'connections',tables:'reports',theme:'overview',language:'channels',notificationRules:'notifications',transfers:'arrow',health:'analytics',management:'tasks',history:'reports'};
 export function settingsCards(categories){
  return i18nHtml`<div class="customer-action-grid settings-card-grid">${Object.entries(categories).map(([id,[label,help]])=>i18nHtml`<button type="button" class="customer-action" data-settings-section="${id}"><span class="customer-action-icon">${icon(settingsIcons[id])}</span><strong>${i18nT(label,id==='account'?'account':undefined)}</strong><span>${i18nT(help)}</span></button>`).join('')}</div>`;
@@ -22,9 +22,12 @@ export function settingsContent(section,user,values,company,shipmentLabel=i18nT(
   return i18nHtml`<form ${canManageAppearance?'data-settings-shipment-layout':''}><h3>${esc(shipmentLabel)}</h3><p class="settings-note">Mağaza · <strong>${esc(company.name)}</strong></p>${select('shipmentLayout','Tablo düzeni',canManageAppearance?'Seçili mağazanın tablo düzeni tüm kullanıcılara uygulanır.':sharedHelp,shipmentLayouts,shipmentLayoutFor(values,company.id),canManageAppearance)}${save}</form>`;
  }
  if(section==='sessions'||section==='history'&&user.role==='admin')return settingsActivityView(section==='history'?'history':'sessions');
- if(section==='theme')return i18nHtml`<form ${canManageAppearance?'data-theme-preference':''}>
-  ${select('theme','Tema seçimi',sharedHelp,themeLabels,themeFor(values.theme),canManageAppearance)}
-  ${select('menuStyle','Menü tasarımı','Üst menünün ortak vurgu stili.',menuStyles,menuStyleFor(values.menuStyle),canManageAppearance)}
+ if(section==='theme')return i18nHtml`<form class="settings-home-appearance" ${canManageAppearance?'data-theme-preference':''}>
+  <div class="settings-home-fields">
+   ${select('theme','Tema seçimi',sharedHelp,themeLabels,themeFor(values.theme),canManageAppearance)}
+   ${select('menuStyle','Ana ekran kartları','Kartların ve bölüm başlıklarının vurgusunu belirler.',menuStyles,menuStyleFor(values.menuStyle),canManageAppearance)}
+  </div>
+  <div data-home-preview hidden><h3>Ana ekran önizlemesi</h3></div>
   ${save}
  </form>`;
  if(section==='language')return i18nHtml`<form data-language><h3>Uygulama dili</h3>${select('language',i18nT('Dil seçimi'),i18nT('Tercihiniz yalnız sizin hesabınıza uygulanır. Müşteri, ürün ve sipariş bilgileri çevrilmez.'),{tr:'Türkçe',en:'English',de:'Deutsch'},values.language||'tr')}<p class="settings-note">Dili kaydettiğinizde ekran yeni dilde açılır. Kaydedilmemiş sevkiyat değişiklikleri varsa önce nasıl devam edeceğiniz sorulur.</p><div class="settings-actions"><button class="btn primary" type="submit">Kaydet</button></div></form>`;

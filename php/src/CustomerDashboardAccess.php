@@ -15,6 +15,15 @@ final class CustomerDashboardAccess
                 'settings'=>$settings,
                 'newProductWorkflow'=>$user['role']==='admin'&&InventoryWorkflow::enabled($db,$company),
             ];
+            if(!empty($result['workspaceAccess']['grants']['inventory']['viewMarketplaceStocks'])){
+                try{
+                    $connected=(new InventoryStatusCoverage($db))->homeConnected($company);
+                    $result['inventoryLayout']['marketplaceChannels']=array_values($connected);
+                }catch(\JsonException|\RuntimeException $error){
+                    // A failed connector read must not prevent opening the dashboard.
+                    error_log('Omnigo marketplace directory: '.get_class($error));
+                }
+            }
         }
         $shortcuts=$shopify?null:WorkspaceOperationShortcuts::read($db,$user,$company,$result['channels']??[]);
         if($shortcuts!==null)$result['operationShortcuts']=$shortcuts;

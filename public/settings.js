@@ -29,6 +29,37 @@ function loadSettingsLayout(){
   const link=document.createElement('link');link.rel='stylesheet';link.href=href;link.dataset[key]='';document.head.append(link);
  }
 }
+// Only mirror visible captions and logos. Do not copy buttons, grants or event handlers.
+export function bindHomePreview(panel){
+ const doc=panel.ownerDocument,preview=panel.querySelector('[data-home-preview]');
+ if(!preview)return;
+ const form=preview.closest('form');
+ for(const group of doc.querySelectorAll('#workspace-directory .home-group:not([hidden])')){
+  const section=doc.createElement('section'),heading=doc.createElement('strong');
+  heading.textContent=group.querySelector('h2')?.textContent.trim()||'';
+  section.append(heading);
+  for(const item of group.querySelectorAll(':is(.home-card,.home-stock,[data-home-market]):not([hidden]):not(:disabled)')){
+   const tile=doc.createElement('span'),market=item.dataset.homeMarket;
+   const logo=market&&item.querySelector('.marketplace-mark');
+   if(logo){
+    tile.append(logo.cloneNode(true));
+    tile.querySelector('img').alt=market;
+   }else tile.textContent=market||(item.querySelector('.home-caption')||item).textContent.trim();
+   if(item.dataset.homeStock==='status')tile.className='preview-status';
+   if(market)tile.className='preview-market';
+   section.append(tile);
+  }
+  if(section.childElementCount>1)preview.append(section);
+ }
+ if(preview.childElementCount===1)return;
+ const update=()=>{
+  preview.dataset.menuStyle=form.elements.menuStyle.value;
+  preview.dataset.previewTheme=form.elements.theme.value;
+ };
+ update();
+ preview.hidden=false;
+ form.addEventListener('change',update);
+}
 export function bindSettings(root,state,options={}){
  const button=root.querySelector('[data-open-settings]');if(button)button.onclick=()=>openSettings(state,options);
 }
@@ -83,6 +114,7 @@ export async function openSettings(state,options={}){
   const content=section==='mail'&&gmailVisible(state)?gmailSettingsPanel():section==='health'&&user.role==='admin'?systemHealthPanel():management?managementHome(Boolean(activeCompany),Boolean(company)):transfers?tableSyncPanel(activeCompany):settingsContent(section,user,saved.preferences,company,workspaceMenuLabelText(state,'shipments'),saved.canManageApplication===true);
   panel.setAttribute('aria-label',sectionTitle(section));
   panel.innerHTML=i18nHtml`${content}<p class="form-error" data-settings-error role="alert"></p><p data-settings-status role="status"></p>`;
+  if(section==='theme')bindHomePreview(panel);
   if(section==='mail'&&gmailVisible(state))void bindGmailSettings(panel,{company:activeCompany,drafts,current:()=>active()&&section==='mail'});
   if(section==='health'&&user.role==='admin')stopHealth=bindSystemHealth(panel,()=>active()&&section==='health',{
    openConnections:()=>closeDialogThen(dialog,()=>sameWorkspace(state,workspace)&&options.onNavigatePage?.('connections')),
@@ -111,7 +143,7 @@ export async function openSettings(state,options={}){
   const languageForm=body.querySelector('[data-language]');
   const themeForm=body.querySelector('[data-theme-preference]');
   if(themeForm)drafts.track(themeForm,{label:i18nT('Tema'),save:values=>
-   savePreferences({...saved.preferences,theme:values.theme,menuStyle:values.menuStyle},i18nT('Ortak tema ve menü tasarımı kaydedildi.'))
+   savePreferences({...saved.preferences,theme:values.theme,menuStyle:values.menuStyle},i18nT('Tema ve ana ekran görünümü kaydedildi.'))
   });
   if(languageForm)drafts.track(languageForm,{label:i18nT('Dil'),save:async values=>{
    if(await beforeLanguageChange?.()===false||!active())return false;
@@ -130,6 +162,7 @@ export async function openSettings(state,options={}){
  let returnCard=null;
  const back=event=>{
   if(!active()||!section||detail)return;
+  if(options.fromHomeProfile&&section==='account')return;
   event.preventDefault();
   section=null;paint();scrollArea.scrollTop=overviewScroll;
   returnCard?.focus({preventScroll:true});
