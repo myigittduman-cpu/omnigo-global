@@ -16,7 +16,13 @@ import {upcomingPaymentDate} from './upcoming-payment-model.js';
 
 const paymentOutcome=event=>event.events?.includes('payment_updated')&&['approval_overdue','approved'].includes(event.operation);
 const labels=localizedLabels({new_order:'Yeni sipariş geldi',cancelled:'Sipariş iptal edildi',cancellation_requested:'Sipariş için iptal talebi geldi',delivery_added:'Teslimatlar listesine eklendi',shipment_added:'Sevkiyatlar tablosuna eklendi',reconciliation_issue:'Sipariş mutabakatında fark var',reconciliation_recovered:'Sipariş mutabakatı düzeldi'});
-export function operationNotificationLabel(item){if(isUpcomingPayoutNotice(item)&&item.payoutChannel&&item.payoutDate)return esc(i18nText`${item.payoutChannel} · ${upcomingPaymentDate(item.payoutDate)} tarihli hakediş tutarı değişti`);if(item.message)return esc(item.message);const importTitle=marketplaceImportTitle(item);if(importTitle)return esc(importTitle);const name=String(item.buyerName||'').trim();return (item.events||[]).filter(event=>labels[event]).map(event=>esc(name&&['delivery_added','shipment_added','cancelled'].includes(event)?i18nText`${name} siparişi ${event==='cancelled'?i18nT('iptal edildi'):event==='shipment_added'?i18nT('Sevkiyatlar listesine eklendi'):i18nT('Teslimatlar listesine eklendi')}`:labels[event])).join(' · ')||i18nT('Sipariş bilgileri güncellendi');}
+export function operationNotificationLabel(item){
+ if(String(item.payoutChannel||'').trim().toLowerCase()==='shopify'){
+  if(isUpcomingPayoutNotice(item))return esc(item.payoutDate?i18nText`${upcomingPaymentDate(item.payoutDate)} tarihli hakediş tutarı değişti`:i18nT('Hakediş tutarı değişti'));
+  if(item.operation==='approval_overdue')return esc(i18nT('Hakediş onayı bekleniyor'));
+ }
+ if(isUpcomingPayoutNotice(item)&&item.payoutChannel&&item.payoutDate)return esc(i18nText`${item.payoutChannel} · ${upcomingPaymentDate(item.payoutDate)} tarihli hakediş tutarı değişti`);if(item.message)return esc(item.message);const importTitle=marketplaceImportTitle(item);if(importTitle)return esc(importTitle);const name=String(item.buyerName||'').trim();return (item.events||[]).filter(event=>labels[event]).map(event=>esc(name&&['delivery_added','shipment_added','cancelled'].includes(event)?i18nText`${name} siparişi ${event==='cancelled'?i18nT('iptal edildi'):event==='shipment_added'?i18nT('Sevkiyatlar listesine eklendi'):i18nT('Teslimatlar listesine eklendi')}`:labels[event])).join(' · ')||i18nT('Sipariş bilgileri güncellendi');
+}
 export function operationNotificationDetail(event){
  if(event.purchaseImportId)return '<section data-purchase-import-notice>'+esc(i18nT('Aktarım ayrıntıları yükleniyor…'))+'</section>';
  if(event.events?.includes('store_setup_completed'))return i18nHtml`<section class="notification-detail-summary"><p>Kurulumda seçilen canlı veri aktarımları doğrulandı.</p>${notificationTime(event.createdAt)}</section>`;

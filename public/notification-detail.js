@@ -1,4 +1,6 @@
-import {openDialog} from './ui.js';
+import {openDialog,toast} from './ui.js';
+import {t} from './i18n.js';
+import {notificationView} from './notification-destination.js';
 import {loadingState,contentError} from './content-state.js';
 import {paintContent} from './content-paint.js';
 import {sameWorkspace} from './workspace-context.js';
@@ -23,6 +25,13 @@ export async function loadNotificationDetail(state,token,{title,className,reques
  const shell=notificationDetailShell(state,token,title,className);
  try{
   const detail=await request(shell.signal);if(!shell.active())return shell.dialog;
+  if(detail?.view==='shopify'&&notificationView(detail,state.user?.role)==='shopify'){
+   if(read)try{await read();}catch{if(shell.active())toast(t('Bildirim okundu olarak kaydedilemedi.'));}
+   if(!shell.active())return shell.dialog;
+   shell.dialog.close();
+   window.dispatchEvent(new CustomEvent('omnigo-order-open',{detail:{type:detail.type,companyId:Number(token.company),view:'shopify',shopifySection:detail.shopifySection}}));
+   return shell.dialog;
+  }
   if(titleFor)shell.title(titleFor(detail));shell.show(render(detail));
   if(read&&shell.active())try{await read();}catch{if(shell.active())shell.body.insertAdjacentHTML('beforeend',contentError('Bildirim okundu olarak kaydedilemedi.'));}
  }catch(error){shell.fail(error);}

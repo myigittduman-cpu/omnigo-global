@@ -39,6 +39,10 @@ final class NotificationRoutes
             if(in_array($type,['order','operation','integration','user','resolved'],true)){
                 $event=$this->db->one('SELECT * FROM order_notifications WHERE id=? AND company_id=? AND event_type=?',[(int)$notice[2],$company,$type]);
                 if(!$event||!$policy->permits($event))Http::fail(403,'Bu bildirime erişemezsiniz.');
+                if($method==='GET'&&!isset($notice[3])&&in_array($type,['order','operation'],true)){
+                    $destination=ShopifyNotification::destination($this->db,$user,$company,$event);
+                    if($destination!==null)Http::json($destination);
+                }
             }elseif(!$policy->enabled($type))Http::fail(403,'Bu bildirime erişemezsiniz.');
         }
         if(preg_match('#^/api/notifications/resolved/(\d+)$#D',$path,$notice)&&$method==='GET')Http::json((new SupportResolutionNotifications($this->db))->detail((int)$user['id'],$company,(int)$notice[1]));

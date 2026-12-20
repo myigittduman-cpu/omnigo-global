@@ -46,7 +46,7 @@ final class PaymentDeletion
                 if(PaymentApproval::isApproved($payment))(new UpcomingPayoutAdjustment($this->db))->removeReceiptSource($actor,$company,$payment);
                 $this->db->run("DELETE FROM records WHERE company_id=? AND kind='payments' AND id=? AND version=?",[$company,$id,$version]);
                 $this->db->run('INSERT INTO audit(user_id,company_id,action,record_id,before_value,after_value,created) VALUES(?,?,?,?,?,NULL,?)',[$actor['id'],$company,'Hakediş silindi',$id,$row['payload'],gmdate('c')]);
-                CustomerServiceNotifications::payment($this->db,$actor,$company,$id,$this->db->insertId(),true,true);
+                CustomerServiceNotifications::payment($this->db,$actor,$company,$id,$this->db->insertId(),true,true,$payment['channel']??'');
             }
             if(UpcomingPayoutReviewStore::available($this->db)) {
                 (new UpcomingPayoutReviewService($this->db))->observe($company);

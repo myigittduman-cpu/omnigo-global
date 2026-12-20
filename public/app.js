@@ -52,7 +52,7 @@ import {editNavigation} from './navigation-order.js';
 import {ordersContent} from './orders-view.js';
 import {inventoryContent,bindInventory} from './inventory.js';
 import {bindOrders} from './orders.js';
-import {shopifyContent,bindShopify} from './shopify-workspace.js';
+import {shopifyContent,bindShopify,shopifyNoticeSection} from './shopify-workspace.js';
 import {bindFileCenter} from './file-center.js';
 import {bindReturns} from './returns.js';
 import {returnsContent} from './returns-view.js';
@@ -308,7 +308,7 @@ async function changeWorkspace(id,{view=state.view,checkChanges=true,onSelected,
  }catch(error){toast(error.message);return false;
  }finally{workspaceTransition=false;}
 }
-async function navigate(view,{position}={}){
+async function navigate(view,{position,shopifySection}={}){
  view=stockCardViewForRole(state,view);
  const overviewTab=customerOverviewTarget(state,view);
  if(overviewTab)view='overview';
@@ -331,6 +331,7 @@ async function navigate(view,{position}={}){
   if(view!=='shipmentInvoices'&&isShipmentDocumentPage(view))clearMenuSnapshot(state,view);
  }
  if(overviewTab)state.overviewSections={company:state.company,tab:overviewTab};
+ if(view==='shopify'&&shopifySection)state.shopifySection={...token,section:shopifySection};
  if(position)stagePagePosition({...state,view},position);
  state.view=view;
  try{
@@ -552,6 +553,20 @@ async function openPushDetail(detail){
 }
 window.addEventListener('omnigo-order-open',async event=>{
  if(portalMaintenanceBlocked())return;
+ if(event.detail?.view==='shopify'){
+  const detail=event.detail,company=Number(detail.companyId);
+  if(notificationView(detail,state.user?.role)!=='shopify'||!Number.isSafeInteger(company)||company<=0)return;
+  if(!hasWorkspace(state)||Number(state.company)!==company){
+   if(state.user?.role!=='admin'||!state.companies.some(item=>Number(item.id)===company))return;
+   if(!await changeWorkspace(company,{view:'shopify',onSelected:()=>{
+    state.shopifySection={...workspaceToken(state),section:detail.shopifySection};
+   }}))return;
+  }else{
+   const section=shopifyNoticeSection(state,detail);
+   if(section)await navigate('shopify',{shopifySection:section});
+  }
+  return;
+ }
  if(state.user?.role==='client'){
   if(!['user','resolved','support','order','operation'].includes(event.detail?.type)||Number(event.detail?.companyId)!==Number(state.user.companyId??state.user.company_id))return;
   try{const page=notificationView(event.detail,'client');if(!page)return;if(hasWorkspace(state)&&customerCan(state,page)&&hasNotificationDetail(event.detail)){if(!await canLeaveDialogDrafts())return;document.querySelector('#dialog[open]')?.close();await openPushDetail(event.detail);}else if(await navigate(page))await openPushDetail(event.detail);}catch(error){toast(error.message);}return;

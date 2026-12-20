@@ -6,6 +6,10 @@ const pages={
 };
 export function notificationView(detail={},role,defaultView='orders'){
  const allowed=pages[role];if(!allowed)return null;
+ if(detail.view==='shopify'){
+  const section=detail.type==='order'?'orders':detail.type==='operation'?'payments':null;
+  return section&&detail.shopifySection===section?'shopify':null;
+ }
  let requested=customerOrderView(detail)||detail.view;
  if(!requested&&typeof detail.url==='string'&&detail.url.startsWith('/?')){
   try{requested=new URL(detail.url,'https://notification.invalid').searchParams.get('view');}catch{}

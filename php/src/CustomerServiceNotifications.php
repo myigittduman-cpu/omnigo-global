@@ -8,10 +8,11 @@ final class CustomerServiceNotifications
     public const APPROVED='approved';
     public const APPROVED_MESSAGE='Hakedişiniz hesaba yattı.';
 
-    public static function payment(Database $db,array $actor,int $company,int $record,int $audit,bool $updated,bool $deleted=false): void
+    public static function payment(Database $db,array $actor,int $company,int $record,int $audit,bool $updated,bool $deleted=false,string $channel=''): void
     {
         if(($actor['role']??'')!=='admin')return;
         $change=['events'=>['payment_updated'],'operation'=>$deleted?'deleted':($updated?'updated':'created'),'targetId'=>$record];
+        if(strcasecmp($channel,'Shopify')===0)$change['payoutChannel']=$channel;
         foreach(['client'=>'payment:','admin'=>'admin-payment:'] as $audience=>$prefix){
             self::publishPayment($db,$company,$prefix.$audit,['audience'=>$audience,...$change]);
         }

@@ -34,6 +34,12 @@ export function shopifySections(state){
  ].filter(([, ,visible])=>visible);
 }
 
+export function shopifyNoticeSection(state,detail){
+ const section=detail.type==='order'?'orders':detail.type==='operation'?'payments':null;
+ if(!section||detail.shopifySection!==section||Number(detail.companyId)!==Number(state.company))return null;
+ return shopifySections(state).some(([id])=>id===section)?section:null;
+}
+
 export function shopifyContent(state){
  if(!shopifyPageVisible(state))return '';
  const sections=shopifySections(state);

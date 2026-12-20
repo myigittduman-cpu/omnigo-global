@@ -93,7 +93,7 @@ final class Repository
                 $id = $this->db->insertId();
             }
             $this->db->run('INSERT INTO audit(user_id,company_id,action,record_id,before_value,after_value,created) VALUES(?,?,?,?,?,?,?)',[$user['id'],$company,$existing?'Güncellendi':'Eklendi',$id,$existing['payload']??null,$payload,$updated]);
-            if($kind==='payments')CustomerServiceNotifications::payment($this->db,$user,$company,(int)$id,$this->db->insertId(),$existing!==null);
+            if($kind==='payments')CustomerServiceNotifications::payment($this->db,$user,$company,(int)$id,$this->db->insertId(),$existing!==null,channel:$value['channel']);
             if($kind==='payments'&&UpcomingPayoutReviewStore::available($this->db)) {
                 (new UpcomingPayoutReviewService($this->db))->observe($company);
             }

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {shopifyContent,shopifySales,shopifySections} from '../public/shopify-workspace.js';
+import {shopifyContent,shopifySales,shopifySections,shopifyNoticeSection} from '../public/shopify-workspace.js';
 import {productsTable} from '../public/shopify-products.js';
 import {ordersView} from '../public/orders-view.js';
 import {managementOrderProviderOptions} from '../public/management-orders-view.js';
@@ -21,6 +21,19 @@ test('Shopify sekmeleri kişisel yetkiye ve mağaza kapsamına bağlıdır',()=>
  assert.doesNotMatch(shopifyContent(admin),/Dosya Merkezi/);
  admin.company=8;
  assert.equal(shopifyContent(admin),'');
+});
+
+test('Shopify bildirimleri yalnızca doğru mağazanın yetkili sekmesine gider',()=>{
+ const client=workspace('client'),admin=workspace();
+ const order={type:'order',shopifySection:'orders',companyId:7};
+ const payment={type:'operation',shopifySection:'payments',companyId:7};
+ assert.equal(shopifyNoticeSection(client,order),'orders');
+ assert.equal(shopifyNoticeSection(client,payment),null);
+ assert.equal(shopifyNoticeSection(admin,payment),'payments');
+ assert.equal(shopifyNoticeSection(admin,{...order,companyId:8}),null);
+ assert.equal(shopifyNoticeSection(admin,{...payment,shopifySection:'orders'}),null);
+ admin.data.shopifyAvailable=false;
+ assert.equal(shopifyNoticeSection(admin,order),null);
 });
 
 test('Sipariş ve rapor seçimleri kanal kapsamının dışına çıkmaz',()=>{

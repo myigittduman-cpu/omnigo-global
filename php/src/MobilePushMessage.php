@@ -20,7 +20,7 @@ final class MobilePushMessage
         if($type==='operation'&&in_array('return_updated',$detail['events']??[],true))$url='/?view=returns&orderCompany='.(int)$event['company_id'].'&noticeType=operation&noticeId='.(int)$event['id'];
         if(in_array('payment_updated',$detail['events']??[],true)){
             $url='/?view=payments&orderCompany='.(int)$event['company_id'];
-            if(in_array($detail['operation']??null,[CustomerServiceNotifications::APPROVED,PaymentApprovalReminder::OPERATION],true)){
+            if(strcasecmp((string)($detail['payoutChannel']??''),'Shopify')===0||in_array($detail['operation']??null,[CustomerServiceNotifications::APPROVED,PaymentApprovalReminder::OPERATION],true)){
                 $url.='&noticeType=operation&noticeId='.(int)$event['id'];
             }
         }

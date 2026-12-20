@@ -12,7 +12,8 @@ final class PaymentApprovalReminder
     public static function message(string $channel): string
     {
         $source = match(mb_strtolower($channel)) {
-            'hepsiburada','pazarama','trendyol','amazon','amazon türkiye','teknosa','shopify' => $channel.'’dan',
+            'shopify' => 'Pazaryerinden',
+            'hepsiburada','pazarama','trendyol','amazon','amazon türkiye','teknosa' => $channel.'’dan',
             'n11','ptt avm','mediamarkt','çiçeksepeti' => $channel.'’den',
             'idefix','i̇defix' => 'İdefix’ten',
             'koçtaş' => $channel.'’tan',
