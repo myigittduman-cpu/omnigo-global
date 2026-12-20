@@ -7,7 +7,7 @@ import {loadingState,contentError} from './content-state.js';
 import {latestPageRead} from './latest-page-read.js';
 import {takeNavigationRead} from './navigation-prefetch.js';
 import {paintContent} from './content-paint.js';
-import {pageSnapshot} from './workspace-page-cache.js';
+import {pageSnapshot,watchStockChanges} from './workspace-page-cache.js';
 import {scrollTableStart} from './table-page-scroll.js';
 import {markPageUpdated} from './page-refresh.js';
 import {downloadStatus,prepareReportSave,saveReportFile} from './report-download.js';
@@ -24,6 +24,7 @@ import {inventorySortOptions} from './inventory-sorting.js';
 import {fileCenterPdfFilename,fileCenterStockFilename} from './file-center-export-name.js';
 import {workspaceExportCompany} from './workspace-export-company.js';
 import {copyTableText} from './table-copy-button.js';
+import {openProductIdentifiers} from './product-identifiers.js';
 import {mountFileCenterTransfer,transferBadge} from './transfer-status.js';
 
 if(typeof document!=='undefined'){
@@ -88,6 +89,7 @@ export function bindFileCenter(app,state){
  if(!views.includes(model.fileCenterTab))Object.assign(model,{fileCenterTab:views[0],page:0,query:'',data:null});
  const read=fileCenterPageReads(model,current,token.company,shopify);
  const isArchive=()=>model.fileCenterTab==='archive';
+ const canViewCodes=()=>current()&&!isArchive()&&customerCan(state,'inventory','viewMarketplaceStocks');
  const company=()=>workspaceExportCompany(state,token.company);
  root.innerHTML=html`
   <div class="file-center-header">
@@ -169,7 +171,7 @@ export function bindFileCenter(app,state){
    }
    brand.value=model.brand;
   }
-  paintContent(table,isArchive()?fileCenterArchive(model.data,{canExport:customerCan(state,'fileCenter','export')}):fileCenterProducts(model.data));
+  paintContent(table,isArchive()?fileCenterArchive(model.data,{canExport:customerCan(state,'fileCenter','export')}):fileCenterProducts(model.data,{allowIdentifiers:canViewCodes()}));
  }
  applyTab();
  search.elements.query.value=model.query;
@@ -191,9 +193,11 @@ export function bindFileCenter(app,state){
    table.setAttribute('aria-busy','true');
   }
   try{
-   const preview=initial&&!shopify?takeNavigationRead(state,'fileCenter',request.path):null;
-   const data=await (preview??api(request.path,'GET',undefined,{signal:request.signal}));
-   if(!request.active())return false;
+   const data=await snapshot.readCurrent(first=>{
+    const preview=first&&initial&&!shopify?takeNavigationRead(state,'fileCenter',request.path):null;
+    return preview??api(request.path,'GET',undefined,{signal:request.signal});
+   },request.active);
+   if(!request.active()||snapshot.stale())return false;
    const unchanged=quiet&&model.data&&JSON.stringify(model.data)===JSON.stringify(data);
    read.show(data);
    if(!unchanged)renderTable();
@@ -298,6 +302,11 @@ export function bindFileCenter(app,state){
  root.addEventListener('click',async event=>{
   const button=event.target.closest('button');
   if(!button||!current()||model.busy||button.disabled)return;
+  if(button.hasAttribute('data-file-center-codes')&&canViewCodes()){
+   const item=model.data?.items.find(row=>row.key===button.dataset.fileCenterCodes);
+   if(item)openProductIdentifiers({...item,title:item.name},{current:canViewCodes});
+   return;
+  }
   if(button.hasAttribute('data-file-center-copy-order')&&!isArchive()&&model.data){
    const feedback=message=>{if(current()&&!isArchive())notice.textContent=t(message);};
    try{await copyTableText(button.dataset.fileCenterCopyOrder);feedback('Sipariş numarası kopyalandı.');}
@@ -364,6 +373,9 @@ export function bindFileCenter(app,state){
  });
  root.pageRefresh=()=>refresh({manual:true});
  root.fileCenterRefresh=()=>refresh({quiet:true});
+ const stopWatching=watchStockChanges(token.company,()=>{
+  if(current()&&!isArchive()&&snapshot.stale())void root.fileCenterRefresh();
+ });
  const scope=new AbortController();
  window.addEventListener(archiveUpdateEvent,event=>{
   if(current()&&isArchive()&&event.detail.user===token.user&&event.detail.company===token.company){
@@ -372,6 +384,7 @@ export function bindFileCenter(app,state){
  },{signal:scope.signal});
  const removal=new MutationObserver(()=>{
   if(root.isConnected)return;
+  stopWatching();
   scope.abort();
   read.cancel();
   transfers?.dispose();

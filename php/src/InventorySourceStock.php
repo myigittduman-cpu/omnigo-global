@@ -6,7 +6,7 @@ namespace Omnigo;
 final class InventorySourceStock
 {
     public function __construct(private Database $db){}
-    public function forKeys(int $company,array $keys,bool $includeOfferPrice=false,?array $onlyListings=null,bool $includeCataloguePresence=false,bool $includeContent=false,bool $includeVerifiedPazaramaSale=false):array
+    public function forKeys(int $company,array $keys,bool $includeOfferPrice=false,?array $onlyListings=null,bool $includeCataloguePresence=false,bool $includeContent=false,bool $includeVerifiedPazaramaSale=false,bool $includeIdentifiers=false):array
     {
         if(!$keys)return [];
         $in=implode(',',array_fill(0,count($keys),'?'));$params=[$company,...$keys];$result=[];
@@ -37,6 +37,10 @@ final class InventorySourceStock
             }
             $result[$row['product_key']][$id]=['provider'=>$row['provider'],'sku'=>$row['sku'],'quantity'=>$row['source_quantity']===null?null:(int)$row['source_quantity'],'observedAt'=>$row['observed_at'],'health'=>$health,'saleActive'=>$sale===1?true:($sale===0?false:null)];
             if(isset($cutoffs[$row['provider']]))$result[$row['product_key']][$id]['catalogPresent']=$observedAt>=$cutoffs[$row['provider']];
+            if($includeIdentifiers&&($result[$row['product_key']][$id]['catalogPresent']??true)){
+                $identifiers=InventoryMarketplaceIdentifiers::listing($row,$evidence);
+                if($identifiers!==null)$result[$row['product_key']][$id]['identifiers']=$identifiers;
+            }
             if(($evidence['saleState']??null)==='depleted')$result[$row['product_key']][$id]['saleState']='depleted';
             $panel=$evidence['panelObservation']??null;
             if(is_array($panel)&&isset($panel['label'],$panel['observedAt'])){

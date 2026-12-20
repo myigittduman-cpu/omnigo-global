@@ -24,7 +24,7 @@ final class InventoryPermissionPolicy
         foreach($data['items'] as &$item){
             if(empty($capabilities['viewPurchasePrice']))foreach(['purchasePriceCents','purchasePriceVersion','purchasePriceUpdated','purchaseInputCents','purchaseVatBasis','purchaseVatRateBasisPoints','purchaseGrossCents','purchaseNetCents'] as $field)unset($item[$field]);
             if(empty($capabilities['viewSales']))foreach(['markets','storeSales','marketplaceAvailability'] as $field)unset($item[$field]);
-            if(empty($capabilities['viewMarketplaceStocks']))foreach(['marketplaceStocks','marketplaceReference'] as $field)unset($item[$field]);
+            if(empty($capabilities['viewMarketplaceStocks']))foreach(['marketplaceStocks','marketplaceReference','marketplaceIdentifiers'] as $field)unset($item[$field]);
         }
         unset($item);return $data;
     }

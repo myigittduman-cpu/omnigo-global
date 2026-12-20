@@ -30,6 +30,8 @@ final class TrendyolCatalogPage
                 $imageRow=isset($content['media'])?['images'=>$content['media'],...$content]:$content;
                 $images=InventoryImageCandidates::extract($imageRow);
                 $items[]=['id'=>$barcode,'title'=>$title,'sku'=>$sku,'barcode'=>$barcode,'quantity'=>$quantity,'saleActive'=>$sale,
+                    ...($sku!==$variant['stockCode']||$barcode!==$variant['barcode']
+                        ?['displayIdentifiers'=>['sku'=>$variant['stockCode'],'barcode'=>$variant['barcode']]]:[]),
                     'offerPriceCents'=>$partition===0?MarketplacePrice::cents($variant['price']['salePrice']??null):null,
                     'brand'=>$brand,'model'=>'','modelVerified'=>false,'imageCandidates'=>$images,'imageBrand'=>$brand,
                     'sourceContent'=>array_replace(InventoryListingContent::fromSource($imageRow),InventoryListingContent::fromSource($variant)),

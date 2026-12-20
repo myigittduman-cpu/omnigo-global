@@ -56,6 +56,13 @@ body #dialog.product-workspace-dialog .product-workspace-table table{width:100%;
 .product-workspace-dialog .inventory-history-filters label{min-width:0}
 [data-product-open]{cursor:pointer}
 [data-product-open]:focus-visible{outline:2px solid var(--gold,#d7b873);outline-offset:3px;border-radius:2px}
+.inventory-product-cell button.inventory-product {
+ appearance:none;background:none;border:0;padding:0;margin:0;color:inherit;
+ font-family:inherit;text-align:start;white-space:normal;
+}
+.inventory-product-cell button.inventory-product:is(:hover,:focus-visible) strong {
+ text-decoration:underline;text-decoration-color:var(--gold,#d7b873);text-underline-offset:3px;
+}
 @media(min-width:900px){
  #product-panel-information>.product-workspace-facts{grid-template-columns:minmax(0,1.4fr) repeat(2,minmax(0,1fr))}
 }
@@ -406,6 +413,34 @@ html body #dialog.product-workspace-dialog[data-stock-page="menu"] > .dialog-bod
 #dialog.product-workspace-dialog[data-stock-page="detail"] .product-workspace-tabs { display: none; }
 html body #dialog.product-workspace-dialog[data-stock-page="detail"] > .dialog-body {
   grid-template-rows: auto minmax(0, 1fr);
+}
+html body #dialog.product-workspace-dialog:is(.product-identifiers-only,[data-stock-page="menu"]:has(.dialog-body > .product-identifiers)) > .dialog-body {
+  grid-template-columns:minmax(0,1fr);grid-template-rows:none;grid-auto-rows:max-content;
+  align-content:start;overflow:auto;overscroll-behavior:contain;
+}
+#dialog.product-workspace-dialog:not(.product-identifiers-only,[data-stock-page="menu"]) > .dialog-body > .product-identifiers {display:none}
+.product-identifiers{min-width:0;margin-block:6px 14px}
+.product-identifiers h4 {font-size:15px;line-height:1.4;margin:0 0 10px}
+body :is(#dialog,.stock-comparison-dialog) .product-identifiers .product-workspace-table table {
+ table-layout:fixed;min-inline-size:660px!important;width:100%;margin:0;
+}
+:is(#dialog,.stock-comparison-dialog) .product-identifiers .product-workspace-table table:has(th:nth-child(4)){min-inline-size:860px!important}
+:is(#dialog,.stock-comparison-dialog) .product-identifiers :is(th,td){padding:9px 12px;vertical-align:middle;text-align:start;white-space:normal;overflow-wrap:anywhere}
+:is(#dialog,.stock-comparison-dialog) .product-identifiers thead th:first-child{width:190px}
+:is(#dialog,.stock-comparison-dialog) .product-identifiers .table-copy-line{align-items:center}
+.product-identifiers .table-copy-line+.table-copy-line{margin-top:6px}
+.product-identifiers bdi{white-space:pre-wrap;user-select:text;font-variant-numeric:tabular-nums}
+.product-code-provider{display:flex;align-items:center;gap:10px}
+:is(#dialog,.stock-comparison-dialog) .product-code-provider .marketplace-mark{flex:0 0 32px;width:32px!important;height:32px!important;min-width:32px;padding:2px}
+@media(max-width:1024px),(hover:none) and (pointer:coarse){
+ :is(#dialog,.stock-comparison-dialog) .product-identifiers thead th{font-size:13px}
+ :is(#dialog,.stock-comparison-dialog) .product-identifiers tbody :is(th,td){font-size:14px}
+ #dialog.product-workspace-dialog[data-stock-page="menu"]:has(.dialog-body > .product-identifiers) .product-workspace-tabs{
+  grid-template-columns:repeat(auto-fit,minmax(min(144px,100%),1fr));gap:8px;padding:2px;
+ }
+ #dialog.product-workspace-dialog[data-stock-page="menu"]:has(.dialog-body > .product-identifiers) .product-workspace-tabs .btn{
+  min-height:48px;padding:7px 10px;
+ }
 }
 
 .product-workspace-panels>[role=region]{min-width:0;--product-editor-inset:clamp(12px,1.6vw,20px)}

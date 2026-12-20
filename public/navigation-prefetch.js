@@ -1,4 +1,4 @@
-import {pageSnapshot} from './workspace-page-cache.js';
+import {pageSnapshot,pageRevision} from './workspace-page-cache.js';
 import {workspaceToken,sameWorkspace} from './workspace-context.js';
 import {monthDateRange} from './filter-date-range.js';
 import {now} from './ui.js';
@@ -41,7 +41,7 @@ export function navigationRead(state,view,today=now()){
 }
 // A click may arrive before the hover or keyboard preview has finished.
 const previews=new WeakMap();
-const previewKey=(state,view)=>JSON.stringify([workspaceToken(state),state.user?.role,state.data?.workspaceAccess?.version,state.month,state.dateRange,view]);
+const previewKey=(state,view)=>JSON.stringify([workspaceToken(state),state.user?.role,state.data?.workspaceAccess?.version,state.month,state.dateRange,view,pageRevision()]);
 export function takeNavigationRead(state,view,path){
  const preview=previews.get(state);
  if(!preview||preview.path!==path||preview.key!==previewKey(state,view))return null;
@@ -67,7 +67,7 @@ export function createNavigationPrefetch({state,request,canOpen}){
    preview={key,path:plan.path,read:request(plan.path)};
    if(view==='fileCenter')previews.set(state,preview);
    const data=await preview.read;
-   if(!sameWorkspace(state,token)||state.view===view||!canOpen(view)||state.data?.workspaceAccess?.version!==access||snapshot.available())return false;
+   if(!sameWorkspace(state,token)||key!==previewKey(state,view)||state.view===view||!canOpen(view)||state.data?.workspaceAccess?.version!==access||snapshot.available())return false;
    snapshot.save({...plan.model,data});warmed.set(key,Date.now());
    while(warmed.size>12)warmed.delete(warmed.keys().next().value);
    return true;

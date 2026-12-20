@@ -324,15 +324,18 @@ final class InventoryPurchaseImport
     private function response(array $record,array $actor):array
     {
         $report=json_decode($record['payload'],true,32,JSON_THROW_ON_ERROR);
+        $company=(int)$record['company_id'];
+        // A completed import keeps its original SKU, chosen card and workbook amount for auditing.
+        $aliases=InventoryStockCard::aliases(CustomerSetupSelection::profile($this->db,$company));
         $keys=[];
         foreach($report['rows'] as $row){
             $key=$row['appliedProduct']['key']??$row['candidate']['key']??null;
-            if($key!==null)$keys[$key]=true;
+            if($key!==null)$keys[$aliases[$key]??$key]=true;
         }
-        $prices=(new InventoryPurchasePrices($this->db))->forKeys((int)$record['company_id'],array_keys($keys));
+        $prices=(new InventoryPurchasePrices($this->db))->forKeys($company,array_keys($keys));
         foreach($report['rows'] as &$row){
             $key=$row['appliedProduct']['key']??$row['candidate']['key']??null;
-            if($key!==null)$row['currentPurchasePriceCents']=$prices[$key]['purchasePriceCents']??null;
+            if($key!==null)$row['currentPurchasePriceCents']=$prices[$aliases[$key]??$key]['purchasePriceCents']??null;
         }
         unset($row);
         return ['id'=>$record['import_id'],...$report,'counts'=>$this->counts($report['rows']),

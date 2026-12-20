@@ -1,11 +1,12 @@
 import {inventoryCapabilities,inventoryProductWorkflow} from './inventory-capabilities.js';
 import {openProductWorkspace} from './product-workspace.js';
+import {openProductIdentifiers} from './product-identifiers.js';
 import {openMarketplaceStock} from './inventory-marketplace-stock.js';
 import {defaultInventorySort,inventorySortName} from './inventory-sorting.js';
 import {defaultInventoryFilter} from './inventory-list-defaults.js';
 import {latestPageRead} from './latest-page-read.js';
 import {paintContent} from './content-paint.js';
-import {pageSnapshot} from './workspace-page-cache.js';
+import {pageSnapshot,watchStockChanges} from './workspace-page-cache.js';
 import {inventoryPageSize} from './inventory-pagination.js';
 import {scrollInventoryTable} from './inventory-page-scroll.js';
 import {inventoryStockForm,stockPreview,parseStockAmount} from './inventory-stock-form.js';
@@ -76,15 +77,23 @@ export function bindInventory(app,state){
    onClose:changed=>{productDialog=null;if(changed&&current())void refresh({quiet:true});}});
  }
  function openProduct(target){
-  if(!model.admin||!current()||model.busy||productDialog?.open)return;
+  if(!current()||model.busy||productDialog?.open)return;
   const item=model.data?.items.find(row=>row.key===target.dataset.productOpen);if(!item)return;
+  if(!model.admin&&(!permissions().viewMarketplaceStocks||!Array.isArray(item.marketplaceIdentifiers)||!item.marketplaceIdentifiers.length))return;
   const draft=priceForm();if(draft?.canLeaveInlineEdit?.()===false)return;draft?.closeInlineEdit?.();
+  if(!model.admin){
+   productDialog=openProductIdentifiers(item,{current:()=>current()&&permissions().viewMarketplaceStocks,onClose:()=>{productDialog=null;}});
+   return;
+  }
   productDialog=openProductWorkspace(item,{company:token.company,current,stockCard:stockCards,provider:model.provider,
    showConfiguration:!inventoryProductWorkflow(model),initialTab:stockCards?(model.provider?'listings':'information'):'prices',
    onClose:changed=>{productDialog=null;if(changed&&current())void refresh({quiet:true});}});
  }
- root.addEventListener('dblclick',event=>{if(event.target.closest('button,a,input,select,textarea,[contenteditable="true"]'))return;const target=event.target.closest('[data-product-open]');if(target){event.preventDefault();openProduct(target);}});
- root.addEventListener('keydown',event=>{if(event.repeat||event.isComposing||!['Enter',' '].includes(event.key))return;const target=event.target.closest('strong[data-product-open]');if(target){event.preventDefault();openProduct(target);}});
+ root.addEventListener('click',event=>{
+  if(event.target.closest('button,a,input,select,textarea,[contenteditable="true"]')||window.getSelection()?.isCollapsed===false)return;
+  const cell=event.target.closest('.inventory-product-cell[data-product-open]');
+  if(cell)openProduct(cell);
+ });
  root.addEventListener('keydown',event=>{
   const actions=event.target.closest('[data-stock-card-actions][open]');
   if(event.key==='Escape'&&actions){
@@ -161,8 +170,9 @@ export function bindInventory(app,state){
   if(!quiet&&!scrollToTable)paint();
   if(scrollToTable)for(const region of root.querySelectorAll('.inventory-table-wrap,.inventory-pagination'))region.setAttribute('aria-busy','true');
   try{
-   const result=await api(endpoint('?'+listParams()),'GET',undefined,{signal:request.signal});
-   if(request.active()){
+   const path=endpoint('?'+listParams());
+   const result=await snapshot.readCurrent(()=>api(path,'GET',undefined,{signal:request.signal}),request.active);
+   if(request.active()&&!snapshot.stale()){
     model.data={...result,persistentError:inventoryRetryVisible(token.company,inventoryErrorSources(result))};
     model.page=result.page;model.pageSize=inventoryPageSize(result.pageSize);
     markPageUpdated();snapshot.save(model);loaded=true;
@@ -274,7 +284,7 @@ export function bindInventory(app,state){
        if(changed&&current())void refresh({quiet:true});
       }});
     };
-    openMarketplaceStatus({endpoint,current:allowed,onCreate:inventoryProductWorkflow(model)?create:null});
+    openMarketplaceStatus({endpoint,company:token.company,current:allowed,onCreate:inventoryProductWorkflow(model)?create:null});
    }
    return;
   }
@@ -387,7 +397,10 @@ export function bindInventory(app,state){
  };
  let timer;
  const schedule=()=>{timer=setTimeout(async()=>{if(!current())return;await root.inventoryRefresh();schedule();},inventoryRefreshDelay(model.data));};
- schedule();root.inventoryDispose=()=>{clearTimeout(timer);reads.cancel();categoryRead?.cancel();search.dispose();importDashboard?.dispose();importHeading.dispose();};
+ const stopWatching=watchStockChanges(token.company,()=>{
+  if(current()&&snapshot.stale())void root.inventoryRefresh();
+ });
+ schedule();root.inventoryDispose=()=>{stopWatching();clearTimeout(timer);reads.cancel();categoryRead?.cancel();search.dispose();importDashboard?.dispose();importHeading.dispose();};
  if(model.section==='settings')void readWarehouseReference();
  if(stockCards&&model.section==='categories'){
   paint();

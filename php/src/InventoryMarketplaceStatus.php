@@ -12,6 +12,13 @@ final class InventoryMarketplaceStatus
     public function listing(int $company,array $input):array
     {
         $single=self::selectedKey($input['key']??'');
+        if($single!==null&&($input['resolveAlias']??'')==='1'){
+            // Only a read-only detail refresh may follow a previously open card after a merge.
+            $resolved=InventoryStockCard::primaryKey($this->db,$company,$single);
+            $result=$this->read($company,'','all',0,'',$resolved);
+            $result['resolvedKey']=$result['items'][0]['key']??null;
+            return $result;
+        }
         if($single!==null)return $this->read($company,'','all',0,'',$single);
         $page=filter_var($input['page']??0,FILTER_VALIDATE_INT,['options'=>['min_range'=>0,'max_range'=>100000]]);
         $query=$input['query']??'';
@@ -70,11 +77,17 @@ final class InventoryMarketplaceStatus
         $page=min($page,max(0,(int)ceil($total/self::PAGE_SIZE)-1));
         $items=[];
         foreach(array_slice($keys,$page*self::PAGE_SIZE,self::PAGE_SIZE) as $key){
-            $card=$cards[$key];$markets=[];
+            $card=$cards[$key];$markets=[];$identifiers=[];
             foreach($channels as $name=>$channel){
-                $markets[$name]=self::market($offers[$key][$name]??[],$channel['complete'],isset($uncertain[$key][$name]));
+                $group=$offers[$key][$name]??[];
+                foreach($group as $index=>$offer){
+                    if(isset($offer['identifiers']))$identifiers[]=$offer['identifiers'];
+                    unset($group[$index]['identifiers']);
+                }
+                $markets[$name]=self::market($group,$channel['complete'],isset($uncertain[$key][$name]));
             }
             $items[]=['key'=>$key,'name'=>$card['title'],'sku'=>$card['sku'],'barcode'=>$card['barcode'],
+                'marketplaceIdentifiers'=>$identifiers,
                 'imageUrl'=>InventoryImages::url($company,$key,$card['image_url']),'markets'=>$markets?:new \stdClass()];
         }
         $providers=[];
@@ -192,6 +205,7 @@ final class InventoryMarketplaceStatus
         if(!$channel['ready']||$observed===false||$observed<$channel['since']||$observed>$now+300
             ||!empty($evidence['deleted'])||!empty($evidence['catalogRemoved'])||($evidence['identityVerified']??false)!==true
             ||trim($row['sku'])===''||trim($row['remote_id'])==='')return $offer;
+        $offer['identifiers']=InventoryMarketplaceIdentifiers::listing(['provider'=>$channel['name']]+$row,$evidence);
         $quantity=$row['source_quantity']===null?null:(int)$row['source_quantity'];
         if($quantity!==null&&($quantity<0||$quantity>100000000))return $offer;
         $sale=$evidence['saleActive']??null;

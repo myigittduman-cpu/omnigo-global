@@ -135,4 +135,9 @@ $prices->save(1,['productKey'=>$a,'version'=>$latest['purchasePriceVersion'],'am
 $reported=$service->read(1,$id,$admin)['rows'][0];
 check($reported['amountCents']===123456&&$reported['currentPurchasePriceCents']===222222,
     'An old import preserves its workbook amount and reads the latest stock card price.');
+$db->run("UPDATE company_profiles SET payload=json_set(payload,'$.inventoryStockCodeIdentity',json(?)) WHERE company_id=1",
+    [json_encode(['members'=>[$a=>$b]],JSON_THROW_ON_ERROR)]);
+$reported=$service->read(1,$id,$admin)['rows'][0];
+check($reported['appliedProduct']['key']===$a&&$reported['amountCents']===123456&&$reported['currentPurchasePriceCents']===55900,
+    'Merging a stock card leaves the historical row intact and redirects only the current purchase price.');
 echo "Purchase price import checks passed.\n";

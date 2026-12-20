@@ -2,11 +2,23 @@ import {marketplaceChanges} from './marketplace-changes.js';
 import {api} from './api.js';
 import {contentError,loadingState} from './content-state.js';
 import {showDesktopDialog} from './desktop-dialog.js';
+import {bindIdentifierCopy} from './product-identifiers.js';
 import {html,t} from './i18n.js';
 import {latestPageRead} from './latest-page-read.js';
+import {watchStockChanges} from './workspace-page-cache.js';
 import {marketplaceSummary,marketplaceMatrix,marketplacePages,marketplaceDetail,listingSources} from './marketplace-status-view.js';
 
-export function openMarketplaceStatus({endpoint,current,onCreate,notice}){
+// Only a server-confirmed alias may change the selected card. Never guess from a SKU or title.
+export function resolvedComparisonItem(result,requestedKey){
+ if(!Array.isArray(result?.providers)||!Array.isArray(result.items))throw new Error(t('Pazaryeri verileri okunamadı.'));
+ if(!result.items.length)return null;
+ const key=result.resolvedKey??requestedKey;
+ const item=result.items[0];
+ if(result.items.length!==1||!key||item?.key!==key)throw new Error(t('Ürün kimliği doğrulanamadı.'));
+ return item;
+}
+
+export function openMarketplaceStatus({endpoint,company,current,onCreate,notice}){
  const dialog=document.createElement('dialog');
  dialog.className='inventory-dialog stock-comparison-dialog';
  dialog.setAttribute('aria-labelledby','comparison-title');
@@ -38,12 +50,13 @@ export function openMarketplaceStatus({endpoint,current,onCreate,notice}){
  const summary=list.querySelector('.comparison-channels'),form=list.querySelector('form'),caption=list.querySelector('.comparison-caption');
  const table=list.querySelector('[data-comparison-table]'),pages=list.querySelector('nav');
  const alive=()=>dialog.open&&dialog.isConnected&&current();
+ bindIdentifierCopy(dialog,alive);
  const model={provider:'',query:'',filter:'all',page:0},read=latestPageRead(model,alive);
  let detailMarkup,summaryMarkup,matrixMarkup,data,selected,previousScroll=0,trigger,child=false,dirty=false;
  const historyPanel=dialog.querySelector('[data-history]'),history=marketplaceChanges(historyPanel,endpoint,alive);
  const changes=dialog.querySelector('[data-changes]'),comparison=dialog.querySelector('[data-summary]');
  const detailRead=latestPageRead({},()=>alive()&&Boolean(selected)&&!child&&historyPanel.hidden);
- let historyScroll=0;
+ let historyScroll=0,pendingRefresh=false;
  async function openNotice(){
   const request=read.begin();
   try{
@@ -83,31 +96,35 @@ export function openMarketplaceStatus({endpoint,current,onCreate,notice}){
  const applySearch=()=>({query:form.elements.query.value.trim(),filter:form.elements.filter.value,page:0});
  function showDetail(item){
   selected=item;
+  changes.disabled=true;
   title.textContent=t('Ürün Pazaryeri Durumları');
   detail.innerHTML=detailMarkup=marketplaceDetail(data,item,Boolean(onCreate));
+  for(const button of detail.querySelectorAll('[data-create-market]'))button.disabled=true;
   list.hidden=true;
   detail.hidden=false;
   dialog.scrollTop=0;
   dialog.querySelector('.close').focus({preventScroll:true});
+  void refresh();
  }
  async function refresh(){
   if(!alive()||document.hidden||child||model.loading)return;
+  pendingRefresh=false;
   if(!historyPanel.hidden)return history.refresh();
   if(notice)return openNotice();
   if(!selected)return load({},false,true);
   const request=detailRead.begin();
   try{
-   const result=await api(endpoint('/marketplace-status?'+new URLSearchParams({key:selected.key})),'GET',undefined,{signal:request.signal});
+   const result=await api(endpoint('/marketplace-status?'+new URLSearchParams({key:selected.key,resolveAlias:'1'})),'GET',undefined,{signal:request.signal});
    if(!request.active())return;
-   const item=result.items.find(i=>i.key===selected.key);
+   const item=resolvedComparisonItem(result,selected.key);
    if(!item){
     dirty=true;
-    detailMarkup=null;
-    detail.innerHTML=contentError(t('Bu ürün artık listede görünmüyor. Listeye geri dönün.'));
+    back();
     return;
    }
    const source=detail.querySelector('[data-comparison-source]')?.value;
    const left=detail.querySelector('.comparison-scroll')?.scrollLeft||0;
+   const codesLeft=detail.querySelector('.product-workspace-table')?.scrollLeft||0;
    const latest={...result,showPrices:data.showPrices!==false&&result.showPrices!==false,provider:source||data.provider};
    const markup=marketplaceDetail(latest,item,Boolean(onCreate));
    selected=item;
@@ -118,7 +135,11 @@ export function openMarketplaceStatus({endpoint,current,onCreate,notice}){
     detail.innerHTML=detailMarkup=markup;
     const scroll=detail.querySelector('.comparison-scroll');
     if(scroll)scroll.scrollLeft=left;
+    const codes=detail.querySelector('.product-workspace-table');
+    if(codes)codes.scrollLeft=codesLeft;
    }
+   changes.disabled=false;
+   for(const button of detail.querySelectorAll('[data-create-market]:not([data-awaiting-confirmation])'))button.disabled=false;
   }catch(error){
    if(request.active()){
     detail.querySelector('[data-stale]')?.remove();
@@ -180,6 +201,7 @@ export function openMarketplaceStatus({endpoint,current,onCreate,notice}){
     changes.disabled=!data;
     table.inert=false;
     table.removeAttribute('aria-busy');
+    if(pendingRefresh)void refresh();
    }
   }
  }
@@ -189,6 +211,7 @@ export function openMarketplaceStatus({endpoint,current,onCreate,notice}){
   if(!selected){dialog.close();return;}
   detailRead.cancel();
   selected=null;
+  changes.disabled=!data;
   title.textContent=t('Pazaryeri Durumları');
   detail.hidden=true;
   detail.replaceChildren();
@@ -201,9 +224,16 @@ export function openMarketplaceStatus({endpoint,current,onCreate,notice}){
  dialog.addEventListener('cancel',event=>{event.preventDefault();back();});
  const heartbeat=setInterval(()=>{if(alive())void refresh();else clearInterval(heartbeat);},45000);
  const resume=()=>{if(!document.hidden)void refresh();};
+ const stopWatching=watchStockChanges(company,()=>{
+  if(!alive())return;
+  pendingRefresh=true;
+  if(selected)for(const button of detail.querySelectorAll('[data-create-market]'))button.disabled=true;
+  void refresh();
+ });
  document.addEventListener('visibilitychange',resume);
  dialog.addEventListener('close',()=>{
   clearInterval(heartbeat);
+  stopWatching();
   document.removeEventListener('visibilitychange',resume);
   history.close();detailRead.cancel();read.cancel();dialog.remove();
  },{once:true});
@@ -229,7 +259,7 @@ export function openMarketplaceStatus({endpoint,current,onCreate,notice}){
  };
  detail.onclick=event=>{
   const create=event.target.closest('[data-create-market]');
-  if(!create||!selected||!onCreate||child||!alive())return;
+  if(!create||create.disabled||!selected||!onCreate||child||!alive())return;
   const sourceName=detail.querySelector('[data-comparison-source]')?.value;
   const source=data.providers.find(p=>p.name===sourceName),target=data.providers.find(p=>p.name===create.dataset.createMarket);
   if(!source?.code||!target?.code||!target.ready||!target.complete||target.name==='Shopify'||
@@ -242,8 +272,10 @@ export function openMarketplaceStatus({endpoint,current,onCreate,notice}){
    if(changed){
     dirty=true;
     create.disabled=true;
+    create.dataset.awaitingConfirmation='';
     create.textContent=t('Yeniden kontrol gerekli');
    }
+   void refresh();
   });
  };
  if(notice){

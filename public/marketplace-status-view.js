@@ -2,6 +2,7 @@ import {esc,money} from './ui.js';
 import {html,t,currentLocale} from './i18n.js';
 import {marketplaceLogo} from './marketplace-branding.js';
 import {paginationButtons} from './pagination-controls.js';
+import {productIdentifiers} from './product-identifiers.js';
 
 const statuses={
  active:'Satışa açık',closed:'Satışa kapalı',out_of_stock:'Stok yok',not_found:'İlan yok',
@@ -96,5 +97,5 @@ export function marketplaceDetail(data,item,allowCreate){
  <div class="comparison-scroll" tabindex="0" role="region" aria-label="Ürün pazaryeri durumları">
   <table class="comparison-table comparison-details"><thead><tr><th scope="col">Pazaryeri / Son kontrol</th>
   <th scope="col">Satış durumu</th><th scope="col">Stok adedi</th>${showPrices?html`<th scope="col">Satış fiyatı</th>`:''}${canCreate?html`<th scope="col">İşlem</th>`:''}
-  </tr></thead><tbody>${rows}</tbody></table></div>`;
+  </tr></thead><tbody>${rows}</tbody></table></div>${productIdentifiers(item)}`;
 }

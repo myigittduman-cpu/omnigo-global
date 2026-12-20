@@ -34,6 +34,16 @@ final class InventoryCatalogPage
             if($provider==='hepsiburada')$item['sourceCatalogId']=trim((string)($r['hepsiburadaSku']??''));
             if($provider==='koctas')$item['invoiceCatalogId']=ShipmentProductCode::normalize($r['product_sku']??null);
             $item['invoiceModel']=ShipmentSourceProduct::model($r);
+            $display=match($provider){
+                'koctas'=>InventoryMarketplaceIdentifiers::mirakl($r),
+                'pttavm'=>empty($r['variantListesi'])?['barcode'=>$r['barkod']??null,'ean'=>$r['ean']??null,'gtin'=>$r['gtin']??null]:[],
+                'hepsiburada'=>['barcode'=>$r['barcode']??null],
+                default=>[],
+            };
+            foreach(['sku','barcode'] as $field){
+                if(is_string($item[$field])&&trim($item[$field])!==$item[$field])$display[$field]=$item[$field];
+            }
+            if($display)$item['displayIdentifiers']=$display;
             foreach(['id','title','sku','barcode'] as $field)$item[$field]=trim((string)$item[$field]);
             if($provider==='idefix'&&($confirmedIdefixSellerSkus[$item['id']]??null)===$item['sku'])
                 $item['confirmedIdefixSellerSku']=$item['sku'];

@@ -27,6 +27,13 @@
 .file-center-select input[type=checkbox] {width:19px;height:19px;min-height:19px;accent-color:var(--gold)}
 .file-market-title,.file-product {display:flex;align-items:center;gap:10px}
 .file-product-details {flex:1;min-width:0;overflow-wrap:anywhere}
+.file-product-details button[data-file-center-codes] {
+ display:block;appearance:none;max-width:100%;border:0;padding:0;margin:0;
+ font:inherit;color:inherit;background:none;cursor:pointer;text-align:start;white-space:normal;overflow-wrap:anywhere;
+}
+.file-product-details button[data-file-center-codes]:is(:hover,:focus-visible) {
+ text-decoration:underline;text-decoration-color:var(--gold,#d7b873);text-underline-offset:3px;
+}
 #app .file-product-details .table-copy-button:disabled {opacity:.45;cursor:default}
 .file-market-title img {width:24px;height:24px;object-fit:contain}
 .file-product img,.file-product-empty-photo {

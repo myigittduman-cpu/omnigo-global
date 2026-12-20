@@ -134,7 +134,7 @@ final class InventoryRead
             $storeSales=$statistics->storeSalesForKeys($company,$keys,$visibility['returns']??true);
         }
         $marketplaceStocks=(new InventorySourceStock($this->db))->forKeys($company,$keys,$offerPrices,
-            includeCataloguePresence:true,includeContent:$includeContent,includeVerifiedPazaramaSale:true);
+            includeCataloguePresence:true,includeContent:$includeContent,includeVerifiedPazaramaSale:true,includeIdentifiers:true);
         $availability=(new InventoryMarketplaceAvailability($this->db))->forProducts($company,$rows,$marketplaceStocks,$stats);
         $sharedStocks=$settings['mode']==='horoz'?(new InventorySharedStock($this->db))->forKeys($company,$keys):[];
         $prices=(new InventoryPurchasePrices($this->db))->forKeys($company,$keys);
@@ -146,7 +146,9 @@ final class InventoryRead
             $eligibility=InventoryCatalogEligibility::evaluate($sources,false,new \DateTimeImmutable('now',new \DateTimeZone('Europe/Istanbul')));
             $snapshots=$marketplaceStocks[$row['product_key']]??[];$quantity=$row['quantity']===null?null:(int)$row['quantity'];
             $visibleSnapshots=$filter==='removed'?$snapshots:array_values(array_filter($snapshots,static fn(array $stock):bool=>($stock['catalogPresent']??true)!==false));
-            $items[]=['key'=>$row['product_key'],'title'=>$row['title'],'sku'=>$row['sku'],'barcode'=>$row['barcode'],'imageUrl'=>InventoryImages::url($company,$row['product_key'],$row['image_url']),'quantity'=>$quantity,'version'=>(int)$row['version'],'removed'=>$filter==='removed','pending'=>isset($pending[$row['product_key']]),'updated'=>$row['updated'],'eligibility'=>$eligibility,'identityVerified'=>$verified,'storeSales'=>$storeSales[$row['product_key']]??0,'markets'=>$stats[$row['product_key']]??[],'marketplaceStocks'=>$visibleSnapshots,'marketplaceAvailability'=>$availability[$row['product_key']]??[],'listedOn'=>InventoryStockCard::providers($visibleSnapshots),...($states[$row['product_key']]??[]),...($prices[$row['product_key']]??['purchasePriceCents'=>null,'purchasePriceVersion'=>0]),...InventoryTotals::calculate($settings['mode'],$quantity,$visibleSnapshots,$sharedStocks[$row['product_key']]??[])];
+            $identifiers=InventoryMarketplaceIdentifiers::ordered($visibleSnapshots);
+            foreach($visibleSnapshots as $index=>$stock)unset($visibleSnapshots[$index]['identifiers']);
+            $items[]=['key'=>$row['product_key'],'title'=>$row['title'],'sku'=>$row['sku'],'barcode'=>$row['barcode'],'imageUrl'=>InventoryImages::url($company,$row['product_key'],$row['image_url']),'quantity'=>$quantity,'version'=>(int)$row['version'],'removed'=>$filter==='removed','pending'=>isset($pending[$row['product_key']]),'updated'=>$row['updated'],'eligibility'=>$eligibility,'identityVerified'=>$verified,'storeSales'=>$storeSales[$row['product_key']]??0,'markets'=>$stats[$row['product_key']]??[],'marketplaceStocks'=>$visibleSnapshots,'marketplaceIdentifiers'=>$identifiers,'marketplaceAvailability'=>$availability[$row['product_key']]??[],'listedOn'=>InventoryStockCard::providers($visibleSnapshots),...($states[$row['product_key']]??[]),...($prices[$row['product_key']]??['purchasePriceCents'=>null,'purchasePriceVersion'=>0]),...InventoryTotals::calculate($settings['mode'],$quantity,$visibleSnapshots,$sharedStocks[$row['product_key']]??[])];
         }
         return $items;
     }

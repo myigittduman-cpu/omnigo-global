@@ -57,7 +57,13 @@ function productCode(item){
  return tableCopyLine(html`<small>${esc(item.sku||item.barcode||'—')}</small>`,copy);
 }
 
-export function fileCenterProducts(data){
+function productTitle(item,allowIdentifiers){
+ const name=html`<strong>${esc(item.name)}</strong>`;
+ if(!allowIdentifiers||!Array.isArray(item.marketplaceIdentifiers)||!item.marketplaceIdentifiers.length)return name;
+ return html`<button type="button" data-file-center-codes="${esc(item.key)}" aria-haspopup="dialog" title="Pazaryeri barkod ve stok kodlarını göster">${name}</button>`;
+}
+
+export function fileCenterProducts(data,{allowIdentifiers=false}={}){
  const providers=data.providers||[];
  const showPurchasePrice=data.showPurchasePrice===true;
  const waiting=providers.filter(provider=>!provider.ready);
@@ -71,7 +77,7 @@ export function fileCenterProducts(data){
    <div class="file-product">
     ${item.imageUrl?html`<img src="${esc(item.imageUrl)}" alt="" loading="lazy" decoding="async" fetchpriority="low" width="52" height="52">`:
      html`<span class="file-product-empty-photo" title="Görsel bekleniyor">${icon('inventory')}</span>`}
-    <div class="file-product-details"><strong>${esc(item.name)}</strong>${productCode(item)}</div>
+    <div class="file-product-details">${productTitle(item,allowIdentifiers)}${productCode(item)}</div>
    </div>
   </td>${showPurchasePrice?html`<td class="file-center-purchase-price">${item.purchasePriceCents==null?'—':esc(money(item.purchasePriceCents))}</td>`:''}
   ${providers.map(provider=>marketCell(item.markets?.[provider.name])).join('')}</tr>`).join('')||

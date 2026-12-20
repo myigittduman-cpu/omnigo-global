@@ -47,7 +47,8 @@ final class FileCenterRoutes
             $brand = InventoryProductBrands::selection($_GET['brand'] ?? '');
             $availability = Validation::choice($_GET['availability'] ?? 'stocked', FileCenterProducts::AVAILABILITY);
             $showPurchasePrice=$policy->allows($user,'inventory','viewPurchasePrice');
-            Http::json((new FileCenterProducts($this->db))->listing($company,$page,$query,$sort,$brand,$showPurchasePrice,$availability));
+            $showIdentifiers=$policy->allows($user,'inventory','viewMarketplaceStocks');
+            Http::json((new FileCenterProducts($this->db))->listing($company,$page,$query,$sort,$brand,$showPurchasePrice,$availability,$showIdentifiers));
         }
         if ($match[1] === 'products' && $target === 'selection' && $method === 'DELETE') {
             $count = FileCenterSelection::products($this->db,$company,$actor,Http::body()['items'] ?? null);

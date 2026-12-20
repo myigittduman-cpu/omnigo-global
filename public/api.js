@@ -22,7 +22,7 @@ export async function upload(path,data,{signal}={}){
  const result=await readApiResponse(response,{fallback:'Dosya yüklenemedi.'});
  if(!response.ok||!result){const error=new Error(i18nT(result?.error)||i18nT('Dosya yüklenemedi.'));error.status=response.status;throw error;}
  if(!archive){
-  clearPageSnapshots();
+  clearPageSnapshots(saveOwner===csrf&&operatorOwner===operatorToken?path:'',data);
   if(saveOwner===csrf&&operatorOwner===operatorToken)reportSaveFeedback(path,'POST',result,data);
  }
  return result;
@@ -46,7 +46,7 @@ export async function api(path,method='GET',data,{confirmed=false,signal,accessR
  if(path==='/login'||path==='/login/mfa/verify'||path==='/logout')void checkPortalMaintenance();
  applyWorkspaceDesign(result?.workspaceDesign);updateReviewNotice(result);
  const notificationStateWrite=method==='POST'&&/^\/notifications\/(?:read-all|dismiss-all|undo|[^/?]+\/\d+\/read)(?:\?|$)/.test(path);
- if(method!=='GET'&&!notificationStateWrite&&!path.startsWith('/shipments/search')&&!path.startsWith('/push/')&&!path.startsWith('/chat/')&&!path.startsWith('/admin/marketplace-access'))clearPageSnapshots();
+ if(method!=='GET'&&!notificationStateWrite&&!path.startsWith('/shipments/search')&&!path.startsWith('/push/')&&!path.startsWith('/chat/')&&!path.startsWith('/admin/marketplace-access'))clearPageSnapshots(saveOwner===csrf&&operatorOwner===operatorToken?path:'',data);
  if(saveOwner===csrf&&operatorOwner===operatorToken)reportSaveFeedback(path,method,result,data);
  return result;
 }

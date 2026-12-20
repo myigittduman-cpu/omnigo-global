@@ -1,17 +1,18 @@
 import {transferBadge} from './transfer-status.js';
-import {esc,icon,money,platform} from './ui.js';
+import {esc,money,platform} from './ui.js';
 import {manualProductDetails} from './inventory-manual-view.js';
 import {loadingState} from './content-state.js';
 import {inventoryModelDefinition} from './inventory-model-definitions.js';
 import {inventorySalesDetails} from './inventory-sales-details.js';
 import {marketplaceStockQuantity,marketplaceStockSaleLabel} from './inventory-stock-details.js';
+import {productIdentity,productIdentifiers} from './product-identifiers.js';
 
 const count=value=>Number.isSafeInteger(value)?value.toLocaleString('tr-TR'):'—';
 const date=value=>value?new Date(value).toLocaleString('tr-TR',{timeZone:'Europe/Istanbul'}):'Henüz doğrulanmadı';
 export const productWorkspaceTabs={prices:'Fiyat / Stok',information:'Ürün Bilgileri',history:'Hareketler',transfers:'Aktarım Durumu'};
 export const stockCardWorkspaceTabs={information:'Genel',category:'Kategori',media:'Görseller ve Açıklamalar',prices:'Fiyat / Stok',listings:'Pazaryeri İlanları',configuration:'Varyantlar ve Yeni İlan',channelPreview:'Kanal Önizlemesi',erp:'ERP / Paraşüt',history:'Hareketler',transfers:'Aktarım Durumu'};
 export function productWorkspaceShell(item,{tabs=productWorkspaceTabs,initialTab='prices'}={}){
- return `<header class="product-workspace-identity"><div class="product-workspace-image">${item.imageUrl?`<img src="${esc(item.imageUrl)}" alt="${esc(item.title)}">`:icon('inventory')}</div><div><h3>${esc(item.title||'Ürün')}</h3><p>Stok kodu: <strong>${esc(item.sku||'—')}</strong></p></div></header>
+ return `${productIdentity(item)}
  <nav class="product-workspace-tabs" role="tablist" aria-label="Ürün kartı bölümleri">${Object.entries(tabs).map(([key,label])=>`<button type="button" class="btn" role="tab" id="product-tab-${key}" data-product-tab="${key}" aria-controls="product-panel-${key}" aria-selected="${key===initialTab}" tabindex="${key===initialTab?0:-1}" ${key===initialTab?'':'disabled'}>${label}${key==='transfers'?transferBadge:''}</button>`).join('')}</nav>
  <div class="product-workspace-panels">${Object.keys(tabs).map(key=>`<section id="product-panel-${key}" data-product-panel="${key}" role="tabpanel" aria-labelledby="product-tab-${key}" ${key===initialTab?'':'hidden'}>${loadingState('Ürün bilgileri yükleniyor…')}</section>`).join('')}</div>`;
 }
@@ -39,6 +40,7 @@ export function productInformation(data){
   ...(item.brand?[['Marka',item.brand]]:[]),...(item.model?[['Model',item.model]]:[]),
   ['Stok modeli',settings.marketplaceStockReadOnly?'Pazaryeri kaynaklı ortak stok':inventoryModelDefinition(settings.mode).label],['Kayıt türü',item.manual?'Manuel ürün':'Pazaryerinden aktarılan ürün'],['Son güncelleme',date(item.updated)]];
  return `${item.removed?'<p class="form-help">Bu ürün tablodan kaldırılmış. Geçmiş bilgiler görüntülenir.</p>':''}<div class="product-information-table"><table class="corporate-table"><tbody>${facts.map(([label,value])=>`<tr><th scope="row">${label}</th><td>${esc(value||'—')}</td></tr>`).join('')}</tbody></table></div>
+ ${caps.viewMarketplaceStocks?productIdentifiers(item):''}
  ${caps.viewSales?`<section class="product-workspace-sales"><h4>Satış özeti</h4>${inventorySalesDetails(item)}</section>`:''}`;
 }
 export function productPriceSummary(data){

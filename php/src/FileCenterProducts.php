@@ -10,7 +10,7 @@ final class FileCenterProducts
 
     public function __construct(private Database $db,private ?DirectMarketplaceStore $directStore=null) {}
 
-    public function listing(int $company,int $page,string $query='',string $sort='stable',string $brand='',bool $showPurchasePrice=false,string $availability='all'): array
+    public function listing(int $company,int $page,string $query='',string $sort='stable',string $brand='',bool $showPurchasePrice=false,string $availability='all',bool $showIdentifiers=false): array
     {
         // Use one request-local verification boundary for options, cards and their status cells.
         $cutoffs = InventoryMarketplaceFilter::cutoffs($this->db,$company,InventoryCatalogPage::LABELS);
@@ -20,7 +20,8 @@ final class FileCenterProducts
             fileCenterAvailability: $availability, fileCenterCutoffs: $cutoffs);
         $rows = $stock['rows'];
         $keys = array_column($rows, 'product_key');
-        $snapshots = (new InventorySourceStock($this->db))->forKeys($company, $keys, includeOfferPrice: true, includeVerifiedPazaramaSale: true);
+        $snapshots = (new InventorySourceStock($this->db))->forKeys($company, $keys, includeOfferPrice: true,
+            includeVerifiedPazaramaSale: true, includeIdentifiers: $showIdentifiers);
         $byMarketplace = array_column($coverage, null, 'name');
         $verified = [];
         foreach ($snapshots as $key => $sources) {
@@ -58,6 +59,7 @@ final class FileCenterProducts
             $items[] = ['key'=>$key, 'name'=>$row['title'], 'sku'=>$row['sku'], 'barcode'=>$row['barcode'],
                 'imageUrl'=>InventoryImages::url($company, $key, $row['image_url']), 'markets'=>$markets,
                 'latestOrderNumber'=>$orders[$key] ?? null,
+                ...($showIdentifiers?['marketplaceIdentifiers'=>InventoryMarketplaceIdentifiers::ordered($verified[$key]??[])]:[]),
                 ...($showPurchasePrice?['purchasePriceCents'=>$purchasePrices[$key]['purchasePriceCents']??null]:[])];
         }
         return ['items'=>$items, 'providers'=>$coverage, 'brands'=>$stock['brands'],

@@ -231,6 +231,14 @@ final class InventoryCatalog
             if($aliasBarcode===''&&$old&&$old['sku']===$sku)$aliasBarcode=$evidence['alignedCatalogueBarcode']??$evidence['barcode']??'';
             $aligned=$resolved?$identity->alignedCatalogueKey($sku,$aliasBarcode):null;
             $bound=$resolved&&$provider==='Pazarama'?$identity->pazaramaOfferCard($listing['id'],$sku,$sourceBarcode):null;
+            if($provider==='PTT AVM'&&isset($evidence['pttSellerCard'])){
+                $binding=$evidence['pttSellerCard'];
+                if($old['product_key']!==$binding['target']||$sku!==$binding['sku']||!empty($listing['stockHasVariants'])
+                    ||($listing['stockBarcode']??null)!==$binding['stockBarcode']||($listing['pttEan']??null)!==$binding['ean']
+                    ||($sourceBarcode!==''&&$sourceBarcode!==$binding['ean'])||(!empty($listing['pttGtin'])&&$listing['pttGtin']!==$binding['ean']))
+                    throw new CatalogIdentityConflict('PTT AVM satıcı kodu veya ürün barkodu değişti. Kart eşleştirmesini kontrol edin.');
+                $bound=$binding['target'];
+            }
             if(in_array($provider,['Koçtaş','Hepsiburada','n11','idefix'],true)&&isset($evidence['verifiedOfferCard'])){
                 $binding=$evidence['verifiedOfferCard'];
                 if($provider==='Hepsiburada'){
@@ -301,6 +309,9 @@ final class InventoryCatalog
             $evidence['barcode']=$barcode;
             if($sourceBarcode==='')unset($evidence['sourceBarcode']);
             else $evidence['sourceBarcode']=$sourceBarcode;
+            $display=InventoryMarketplaceIdentifiers::observation($listing,$sku,$sourceBarcode);
+            if($display)$evidence['displayIdentifiers']=$display;
+            else unset($evidence['displayIdentifiers']);
             $evidence['brand']=$listing['brand']??'';
             $content=$listing['sourceContent']??[];
             if($content)$evidence['sourceContent']=array_replace($evidence['sourceContent']??[],$content);

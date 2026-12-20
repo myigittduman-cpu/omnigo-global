@@ -20,6 +20,7 @@ final class InventoryImages
 
     public function read(int $company,string $product): string
     {
+        $product=InventoryStockCard::primaryKey($this->db,$company,$product);
         $row=(new InventoryStock($this->db))->product($company,$product);$key=self::key($row['image_url']);
         if(!$key)throw new \OutOfBoundsException('Ürünün görseli yok.');
         return $this->files->read($company,$key);

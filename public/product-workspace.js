@@ -2,6 +2,7 @@ import {api} from './api.js';
 import {openManagementScreen} from './management-screen.js';
 import {contentError} from './content-state.js';
 import {productWorkspaceShell,productInformation,productReadOnlyPrices,productWorkspaceTabs,stockCardWorkspaceTabs,stockCardListings} from './product-workspace-view.js';
+import {bindIdentifierCopy} from './product-identifiers.js';
 import {mountStockProductContent} from './stock-product-content.js';
 import {mountStockChannelPreview} from './stock-channel-templates.js';
 import {mountStockParasutPreview} from './stock-parasut-preview.js';
@@ -22,13 +23,22 @@ export function openProductWorkspace(item,{company,current,onClose=()=>{},initia
  const dialog=openManagementScreen({},targeted?tabs.configuration:'Ürün kartı',productWorkspaceShell(item,{tabs,initialTab:first}),{className:'inventory-dialog listing-transfer-dialog product-workspace-dialog'});
  const panels=dialog.querySelector('.product-workspace-panels'),controller=new AbortController();
  const alive=()=>current()&&dialog.open&&dialog.contains(panels)&&!controller.signal.aborted;
+ bindIdentifierCopy(dialog,alive);
  const buttons=[...dialog.querySelectorAll('[data-product-tab]')],views=new Map([...panels.children].map(panel=>[panel.dataset.productPanel,panel]));
- function stockSaved(stock){Object.assign(data.item,stock);changed=true;const total=panels.querySelector('[data-product-total]');if(total)total.textContent=(stock.totalQuantity==null?'—':stock.totalQuantity.toLocaleString('tr-TR'))+' adet';views.get('information').innerHTML=productInformation(data);history?.dispose();history=null;}
+ function stockSaved(stock){Object.assign(data.item,stock);changed=true;const total=panels.querySelector('[data-product-total]');if(total)total.textContent=(stock.totalQuantity==null?'—':stock.totalQuantity.toLocaleString('tr-TR'))+' adet';paintInformation();history?.dispose();history=null;}
  let data,active=first,editor,history,transfers,changed=false,priceFields=[];
  const menu=dialog.querySelector('.product-workspace-tabs');
  const heading=dialog.querySelector('#dialogTitle');
+ let identifiers=null;
+ function paintInformation(){
+  identifiers?.remove();
+  const information=views.get('information');
+  information.innerHTML=productInformation(data);
+  identifiers=information.querySelector('.product-identifiers');
+ }
  function stockMenu(focus=false){
   dialog.dataset.stockPage='menu';
+  if(identifiers)menu.after(identifiers);
   heading.textContent='Ürün kartı';
   transfers?.close();
   for(const button of buttons)button.tabIndex=0;
@@ -59,6 +69,8 @@ export function openProductWorkspace(item,{company,current,onClose=()=>{},initia
   active=key;
   if(stockCard){
    dialog.dataset.stockPage='detail';
+   if(identifiers&&key==='information')views.get(key).querySelector('.product-information-table').after(identifiers);
+   if(identifiers&&key==='listings')views.get(key).append(identifiers);
    heading.textContent=tabs[key];
    heading.tabIndex=-1;
    heading.focus({preventScroll:true});
@@ -127,7 +139,7 @@ export function openProductWorkspace(item,{company,current,onClose=()=>{},initia
   try{
    const response=await api('/inventory/product?'+new URLSearchParams({company,productKey:item.cardKey??item.key}),'GET',undefined,{signal:controller.signal});
    if(!alive())return;
-   data=response;views.get('information').innerHTML=productInformation(data);
+   data=response;paintInformation();
    if(stockCard&&data.capabilities.viewMarketplaceStocks){
     const listings=views.get('listings');
     listings.innerHTML=stockCardListings(data.item.marketplaceStocks||[],data.item.relatedMarketplaceStocks||[],provider,data.item.removed);

@@ -86,6 +86,7 @@ final class DirectMarketplacePages
                 'ciceksepeti'=>self::flowersListing($row),
                 'teknosa','mediamarkt'=>[
                     'id'=>$row['offer_id']??null,'title'=>$row['product_title']??null,'sku'=>$row['shop_sku']??'',
+                    'displayIdentifiers'=>InventoryMarketplaceIdentifiers::mirakl($row),
                     'quantity'=>$row['quantity']??null,'saleActive'=>$row['active']??null,
                     'offerPriceCents'=>InventoryCatalogOfferPrice::extract('mediamarkt',$row),
                 ],
@@ -165,6 +166,7 @@ final class DirectMarketplacePages
         }
         return [
             'id'=>$row['sku']??null,'sku'=>$row['sku']??'',
+            'displayIdentifiers'=>['catalogId'=>$summary['asin']??null],
             'title'=>$summary['itemName']??$row['sku']??null,'quantity'=>$quantity,
             'saleActive'=>in_array('BUYABLE',$summary['status']??[],true),
             'stockWriteEligible'=>empty($summary['fnSku'])&&AmazonTurkeyStockGateway::sellerStock($row)!==null,
