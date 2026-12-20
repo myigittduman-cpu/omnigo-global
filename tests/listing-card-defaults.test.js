@@ -32,8 +32,11 @@ test('n11 washing machine dimensions use an exact cm match in the selected chann
 });
 
 test('n11 allows optional seller codes and valid GTINs without accepting invalid numeric barcodes',()=>{
- for(const value of ['','SHOP_1.02-A','A'.repeat(40),'4006381333931'])assert.equal(validN11Barcode(value),true,value);
- for(const value of [null,123,'INVALID BARCODE','<sku>','A'.repeat(41),'4006381333932','00000000','123','.-'])assert.equal(validN11Barcode(value),false,String(value));
+ for(const value of ['','SHOP_1.02-A','A'.repeat(40),'4006381333931','01İ_2','çğıöşüÇĞİÖŞÜ','İ'.repeat(40)])
+  assert.equal(validN11Barcode(value),true,value);
+ for(const value of [null,123,'INVALID BARCODE','<sku>','A'.repeat(41),'4006381333932','00000000','123','.-',
+  'İ'.repeat(41),'A\u0410','A\u0391','A\u212a','A\u0307','A\u200b','İ\n','\tİ','A\u0000B','A\u202e','Ａ1'])
+  assert.equal(validN11Barcode(value),false,String(value));
 });
 
 test('PTT AVM and Pazarama accept an explicit seller barcode and only fall back to a valid card GTIN',()=>{
@@ -76,6 +79,9 @@ test('publication fields keep channel barcodes as text and allow clearing saved 
   assert.deepEqual(publicationFields([[key,'']]),{[key]:''});
  }
  assert.deepEqual(publicationFields([['n11Barcode','SHOP_1.02-A']]),{n11Barcode:'SHOP_1.02-A'});
+ const exact='00İğ.Ş_10-ı';
+ assert.deepEqual(publicationFields([['n11Barcode',exact]]),{n11Barcode:exact});
+ assert.equal(validN11Barcode(publicationFields([['n11Barcode',exact+'\t']]).n11Barcode),false);
 });
 
 test('channel EAN is editable and independent of read-only card identities',()=>{

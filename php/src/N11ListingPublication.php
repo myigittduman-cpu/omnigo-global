@@ -12,7 +12,8 @@ final class N11ListingPublication
 
     public static function validBarcode(string $value):bool
     {
-        return InventoryCatalog::validGtin($value)||preg_match('/\A(?=.*[A-Za-z])[A-Za-z0-9._-]{1,40}\z/D',$value)===1;
+        return InventoryCatalog::validGtin($value)||
+            preg_match('/\A(?=.*[A-Za-zÇĞİÖŞÜçğıöşü])[A-Za-zÇĞİÖŞÜçğıöşü0-9._-]{1,40}\z/u',$value)===1;
     }
 
     public static function queueKey(array $item):string

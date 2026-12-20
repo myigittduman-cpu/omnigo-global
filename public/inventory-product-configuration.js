@@ -3,7 +3,7 @@ import {bindListingScreen,markRequiredLabel,sellerFields,sellerValues} from './l
 import * as storeCategories from './listing-store-category-fields.js';
 import {offerDefaults} from './listing-card-defaults.js';
 import {categoryControls,bindCategoryFields} from './listing-category-fields.js';
-import {mountMarketplacePublication,publicationFields} from './trendyol-publication.js';
+import {mountMarketplacePublication,n11BarcodeValue,publicationFields} from './trendyol-publication.js';
 import {directDraftData,directDraftFields,directDraftImages,hasValidGtin,mountDirectListing} from './direct-listing-publication.js';
 import {listingResult,mountDeliveryChoices,mountN11CatalogMatch} from './detailed-listing.js';
 import {api} from './api.js';
@@ -42,7 +42,8 @@ function validSellerBarcode(value){
 }
 
 export function validN11Barcode(value){
- return value===''||validSellerBarcode(value);
+ return value===''||hasValidGtin(value)||typeof value==='string'&&
+  /^(?=.*[A-Za-zÇĞİÖŞÜçğıöşü])[A-Za-zÇĞİÖŞÜçğıöşü0-9._-]{1,40}$/u.test(value);
 }
 
 export function validChannelBarcode(value,cardBarcode){
@@ -91,7 +92,7 @@ function bindChannelBarcode(details,provider,barcode,signal){
   const selected=hasN11Catalog(details);
   field.closest('label').hidden=selected;
   hint.hidden=!selected;
-  field.setCustomValidity(selected||validN11Barcode(field.value.trim())?'':'En fazla 40 karakterlik satıcı barkodu veya geçerli bir GTIN girin.');
+  field.setCustomValidity(selected||validN11Barcode(n11BarcodeValue(field.value))?'':'En fazla 40 karakterlik satıcı barkodu veya geçerli bir GTIN girin.');
  };
  catalog?.addEventListener('input',update,{signal});
  field.addEventListener('input',update,{signal});

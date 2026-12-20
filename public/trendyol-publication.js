@@ -22,6 +22,9 @@ const labels={
  shipping_unknown:'İlan onaylandı. Teslimat güncellemesi doğrulanamadı.',
  uncertain:'Sonuç doğrulanamadı. Aynı barkod tekrar gönderilmeyecek.'
 };
+// Leave control characters visible to the n11 validator instead of stripping them.
+export const n11BarcodeValue=value=>value.replace(/^ +| +$/g,'');
+
 export function publicationFields(form){
  const input=new FormData(form);
  const fields={};
@@ -31,9 +34,8 @@ export function publicationFields(form){
   if(value==='')continue;
   fields[key]=key==='origin'?value.toUpperCase():key==='condition'?value:Number(value);
  }
- for(const key of ['trendyolBarcode','n11Barcode']){
-  if(input.has(key))fields[key]=String(input.get(key)).trim();
- }
+ if(input.has('trendyolBarcode'))fields.trendyolBarcode=String(input.get('trendyolBarcode')).trim();
+ if(input.has('n11Barcode'))fields.n11Barcode=n11BarcodeValue(String(input.get('n11Barcode')));
  if(input.has('images'))fields.images=String(input.get('images')).split(/\r?\n/).map(value=>value.trim()).filter(Boolean);
  return fields;
 }

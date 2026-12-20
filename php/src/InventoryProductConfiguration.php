@@ -60,7 +60,7 @@ final class InventoryProductConfiguration
         }
         if(array_key_exists('n11Barcode',$input)){
             $barcode=self::text($input['n11Barcode'],40);
-            if($barcode!==''&&!N11ListingPublication::validBarcode($barcode))
+            if($barcode!==trim($input['n11Barcode'],' ')||($barcode!==''&&!N11ListingPublication::validBarcode($barcode)))
                 throw new \InvalidArgumentException('n11 için geçerli bir GTIN veya harf içeren satıcı barkodu girin.');
             $values['n11Barcode']=$barcode;
         }

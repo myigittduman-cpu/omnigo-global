@@ -200,6 +200,24 @@ $customDraft=['title'=>'Örnek mutfak ocağı','description'=>'Teknik açıklama
     'submissionFields'=>Omnigo\InventoryProductConfiguration::submissionFields(['n11Barcode'=>$merchantCode])];
 $customItem=Omnigo\N11ListingPublication::payload(['sku'=>'SKU-1','barcode'=>''],$customDraft,2,$n11Input['images']);
 verify($customItem['barcode']===$merchantCode&&Omnigo\N11ListingPublication::queueKey($customItem)===$merchantCode,'Satıcı barkodu korunur.');
+foreach(['01İ_2','00İğ.Ş_10-ı','çğıöşüÇĞİÖŞÜ',str_repeat('İ',40)] as $code){
+    $fields=Omnigo\InventoryProductConfiguration::submissionFields(['n11Barcode'=>$code]);
+    $draftWithCode=[...$customDraft,'submissionFields'=>$fields];
+    $prepared=Omnigo\N11ListingPublication::payload(['sku'=>'SKU-1','barcode'=>''],$draftWithCode,2,$n11Input['images']);
+    verify($prepared['barcode']===$code&&Omnigo\N11ListingPublication::queueKey($prepared)===$code,'Türkçe satıcı barkodu aynen korunur.');
+    try{
+        Omnigo\N11ListingPublication::payload(['sku'=>'SKU-1','barcode'=>$code],[...$draftWithCode,'sellerFields'=>['catalogId'=>'42']],2,[]);
+        throw new RuntimeException('Satıcı barkodu GTIN yerine katalog eşleştirmesinde kullanılmamalı.');
+    }catch(InvalidArgumentException){}
+}
+foreach([str_repeat('İ',41),'4006381333932','123','.-',"A\u{0410}","A\u{0391}","A\u{212A}","A\u{0307}",
+    "A\u{200B}","İ\n","\tİ","A\0B","A\u{202E}",'Ａ1'] as $invalid){
+    verify(!Omnigo\N11ListingPublication::validBarcode($invalid),'Geçersiz satıcı barkodu reddedilir.');
+    try{
+        Omnigo\InventoryProductConfiguration::submissionFields(['n11Barcode'=>$invalid]);
+        throw new RuntimeException('Geçersiz barkod taslağa kaydedilmemeli.');
+    }catch(InvalidArgumentException){}
+}
 $n11Phase='sellerCode';
 verify($n11Gateway->review($n11Config,'1092',$merchantCode,time()+10,$customItem)==='approved','n11 boş barkod dönerse görev, SKU, satıcı ve teklif birlikte doğrulanır.');
 $n11Phase='stockMismatch';
