@@ -206,6 +206,7 @@ final class DirectMarketplaceSyncAdapter implements ScheduledReadAdapter
                             [$company,$label,hash('sha256',$item['id'])]))continue;
                     $catalog->observe($company,$label,$item);
                 }
+                (new MarketplaceCatalogChanges($this->db))->directPass($company,$label,$before,$state);
                 if(!isset($state['page']))$this->db->run('UPDATE inventory_catalog_jobs SET last_success=?,error=NULL WHERE company_id=? AND provider=?',[
                     $state['lastCompletedAt'],$company,$this->provider,
                 ]);

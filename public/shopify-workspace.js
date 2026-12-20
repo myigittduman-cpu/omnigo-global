@@ -51,7 +51,10 @@ export function shopifyContent(state){
    </div>
    <div class="shopify-actions">${shopifySettings(state)}</div>
   </div>
-  <div id="shopify-panel" data-shopify-panel></div>
+  <div id="shopify-panel" data-shopify-panel>
+   <div data-shopify-output></div>
+   <div data-shopify-view></div>
+  </div>
  </section>`;
 }
 
@@ -96,7 +99,7 @@ export function bindShopify(app,state,{onSave}={}){
  if(!root||!shopifyPageVisible(state))return;
  const token=workspaceToken(state);
  const live=()=>root.isConnected&&state.view==='shopify'&&sameWorkspace(state,token)&&shopifyPageVisible(state);
- const panel=root.querySelector('[data-shopify-panel]');
+ const panel=root.querySelector('[data-shopify-view]');
  const buttons=[...root.querySelectorAll('[data-shopify-section]')];
  bindShopifySettings(root,state,{current:live,onSave});
  function show(section){

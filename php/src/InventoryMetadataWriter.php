@@ -35,6 +35,7 @@ final class InventoryMetadataWriter
         if(!$manual&&$product['barcode']===''&&InventoryCatalog::validGtin($item['barcode']))$this->db->run('UPDATE inventory_products SET barcode=? WHERE company_id=? AND product_key=?',[$item['barcode'],$company,$key]);
         foreach($listings as $listing){
             $evidence=json_decode($listing['evidence'],true,32,JSON_THROW_ON_ERROR);
+            $before=$evidence;
             $evidence['metadataTitle']=$item['title'];$evidence['metadataAt']=gmdate('c');
             if(InventoryCatalog::validGtin($item['barcode']))$evidence['metadataBarcode']=$item['barcode'];
             unset($evidence['hepsiburadaPublicationFields']);
@@ -47,6 +48,7 @@ final class InventoryMetadataWriter
             elseif($item['images'])$evidence['imageCandidates']=$item['images'];
             if($item['brand']!=='')$evidence['imageBrand']=$item['brand'];
             $this->db->run("UPDATE inventory_listings SET evidence=? WHERE company_id=? AND provider='Hepsiburada' AND listing_key=?",[json_encode($evidence,JSON_THROW_ON_ERROR),$company,$listing['listing_key']]);
+            (new MarketplaceCatalogChanges($this->db))->metadata($company,$listing,$before,$evidence);
         }
         if(!$manual&&$product['image_url']===''&&$item['images']){
             (new InventoryImageQueue($this->db))->enqueue($company,$key);
@@ -57,7 +59,7 @@ final class InventoryMetadataWriter
 
     private function listings(int $company,string $key):array
     {
-        return $this->db->all("SELECT listing_key,sku,evidence FROM inventory_listings WHERE company_id=? AND provider='Hepsiburada' AND product_key=?",[$company,$key]);
+        return $this->db->all("SELECT listing_key,remote_id,sku,evidence FROM inventory_listings WHERE company_id=? AND provider='Hepsiburada' AND product_key=?",[$company,$key]);
     }
     public function pending(int $company):int
     {

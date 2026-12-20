@@ -8,6 +8,20 @@
 .stock-comparison-dialog [data-comparison-list],.stock-comparison-dialog [data-comparison-detail]{
  display:grid;grid-template-columns:minmax(0,1fr);gap:14px;
 }
+.stock-comparison-dialog [data-history]{display:grid;grid-template-columns:minmax(0,1fr);gap:14px}
+.comparison-switch{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px;margin-bottom:14px}
+.stock-comparison-dialog .comparison-switch .btn{height:auto;white-space:normal;font-size:14px;padding:8px}
+.stock-comparison-dialog .comparison-switch [aria-pressed=true]{
+ color:var(--comparison-gold);border-color:var(--comparison-gold);box-shadow:inset 0 -2px var(--comparison-gold);
+ background:color-mix(in srgb,var(--comparison-gold) 10%,var(--comparison-surface));
+}
+.comparison-history :is(th,td),[data-history] form>div{overflow-wrap:anywhere}
+.stock-comparison-dialog .comparison-history tbody:not(:last-child) tr:last-child>:is(th,td){border-block-end:1px solid var(--comparison-line)}
+.comparison-history td:last-child{color:var(--comparison-gold);font-weight:600}
+.stock-comparison-dialog [data-history] form>div{grid-column:1/-1}
+[data-history] form>div small{display:block}
+.stock-comparison-dialog [data-history] form>div+label{grid-column:1/-3}
+@media(max-width:720px){.stock-comparison-dialog [data-history] form>div+label{grid-column:1/-1}}
 .comparison-channels{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,205px),1fr));gap:8px}
 .comparison-channels:empty,.comparison-pages:empty{display:none}
 .stock-comparison-dialog button.comparison-channel{
@@ -81,7 +95,7 @@
 }
 .comparison-identity{display:flex;align-items:center;gap:10px}
 .comparison-details td:last-child .btn{white-space:nowrap}
-.comparison-pages{display:flex;justify-content:center}
+.comparison-pages{display:flex;justify-content:center;gap:8px}
 @media(min-width:930px) and (max-width:1239px){
  .comparison-channels{grid-template-columns:repeat(4,minmax(0,1fr))}
 }

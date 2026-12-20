@@ -2,7 +2,7 @@
 declare(strict_types=1);
 namespace Omnigo;
 
-/** Called inside the catalog writer's tenant-locked transaction. */
+/** Supplementary readbacks must never displace the quantity evidence in catalog_observed. */
 final class MarketplaceCatalogChanges
 {
     public function __construct(private Database $db) {}
@@ -24,29 +24,39 @@ final class MarketplaceCatalogChanges
             'imageCandidates','imageBrand','invoiceCatalogId','invoiceModel','sourceCatalogId','stockBarcode',
             'stockHasVariants','stockWriteEligible','sourceContent','pttGtin','pttEan'];
         $values = array_intersect_key($data, array_flip($fields));
+        // Pazarama's general page omits this flag. The confirmed pass sets the
+        // marker and the writer clears it on closure or a change of seller SKU.
+        if (!isset($values['saleActive']) && !empty($data['pazaramaSaleCheckedAt']) && !empty($data['identityVerified']))
+            $values['saleActive'] = true;
         foreach (['saleActive','stockHasVariants','stockWriteEligible'] as $key)
             if (isset($values[$key])) $values[$key] = (bool)$values[$key];
+        if (isset($values['sourceContent']['images']) && is_array($values['sourceContent']['images'])) {
+            $values['imageCandidates']??=$values['sourceContent']['images'];
+            unset($values['sourceContent']['images']);
+        }
         if (isset($values['imageCandidates'])) {
             $values['imageCandidates'] = array_map(static fn(string $url):string => explode('?',explode('#',$url)[0])[0],$values['imageCandidates']);
         }
-        if(!empty($values['sourceContent'])){
-            $values['sourceContent']=array_keys($values['sourceContent']);
-            foreach($values['sourceContent'] as $field)$values['content.'.$field]=hash('sha256',json_encode($data['sourceContent'][$field],JSON_THROW_ON_ERROR));
-            unset($values['sourceContent']);
-        }
+        foreach ($values['sourceContent'] ?? [] as $field=>$value)
+            $values['content.'.$field]=hash('sha256',json_encode($value,JSON_THROW_ON_ERROR));
+        unset($values['sourceContent']);
         return $values;
     }
 
-    public function record(int $company,string $provider,array $item,?array $old,?string $reason): void
+    private static function diff(array $previous,array $next): array
     {
-        $previous = self::fields(self::previous($old));
-        $next = self::fields($item);
         $changes = [];
         foreach ($next as $field=>$value) {
             $before = $previous[$field] ?? null;
             if ($before !== $value && !(($before === null || $before === '') && ($value === null || $value === '' || $value === [])))
                 $changes[$field] = ['before'=>$before,'after'=>$value];
         }
+        return $changes;
+    }
+
+    public function record(int $company,string $provider,array $item,?array $old,?string $reason): void
+    {
+        $changes = self::diff(self::fields(self::previous($old)),self::fields($item));
         $key = hash('sha256',"catalog-review\0".$provider."\0".$item['id']);
         $pending = $this->db->one("SELECT payload FROM inventory_change_events WHERE company_id=? AND event_key=? AND state='catalog_review'",[$company,$key]);
         if (!$reason && !$changes && !$pending) return;
@@ -62,6 +72,102 @@ final class MarketplaceCatalogChanges
             $this->db->run("INSERT INTO inventory_change_events(company_id,event_key,product_key,actor_id,payload,state,created) VALUES(?,?,?,0,?,'catalog_review',?)",[$company,$key,$product,$payload,$now]);
         }
         $this->db->run('INSERT INTO audit(company_id,action,after_value,created) VALUES(?,?,?,?)',[$company,'catalog_observed:'.$provider,$payload,$now]);
+    }
+
+    private function readback(int $company,string $provider,array $row,array $evidence,array $changes,string $status='changed'): void
+    {
+        $listing=$row['remote_id'];
+        if(!$changes||$listing===''||str_starts_with($listing,'order-sku:')
+            ||!empty($evidence['deleted'])||!empty($evidence['catalogRemoved']))return;
+        $entry=['provider'=>$provider,'listing'=>$listing,'sku'=>$row['sku'],
+            'title'=>$evidence['metadataTitle']??$evidence['sourceTitle']??$row['sku'],
+            'status'=>$status,'reason'=>null,'changes'=>$changes];
+        $this->db->run('INSERT INTO audit(company_id,action,after_value,created) VALUES(?,?,?,?)',
+            [$company,'catalog_readback:'.$provider,json_encode($entry,JSON_THROW_ON_ERROR|JSON_UNESCAPED_UNICODE),gmdate('c')]);
+    }
+
+    public function metadata(int $company,array $row,array $before,array $after): void
+    {
+        if(empty($after['identityVerified']))return;
+        $fields=static fn(array $data):array=>self::fields([
+            'title'=>$data['metadataTitle']??$data['sourceTitle']??'',
+            'barcode'=>$data['metadataBarcode']??$data['sourceBarcode']??$data['barcode']??'',
+            'imageBrand'=>$data['imageBrand']??'','imageCandidates'=>$data['imageCandidates']??[],
+            'sourceContent'=>array_replace($data['sourceContent']??[],$data['metadataContent']??[]),
+        ]);
+        try{
+            $this->readback($company,'Hepsiburada',$row,$after,self::diff($fields($before),$fields($after)));
+        }catch(\Throwable){
+            error_log('Could not record marketplace metadata changes.');
+        }
+    }
+
+    public function sale(int $company,array $row,array $evidence,bool $active): void
+    {
+        $before=isset($evidence['saleActive'])?(bool)$evidence['saleActive']:null;
+        if($before===$active)return;
+        try{
+            $this->readback($company,$row['provider'],$row,$evidence,['saleActive'=>['before'=>$before,'after'=>$active]]);
+        }catch(\Throwable){
+            error_log('Could not record verified sale state.');
+        }
+    }
+
+    /** Only compare completed passes for the same connection. Never mutate listing evidence or quantities. */
+    public function completedPass(int $company,string $provider,int $start,bool $verifiedEmpty=false): void
+    {
+        if(!isset(InventoryCatalogPage::LABELS[$provider]))return;
+        try{
+            $previous=$this->db->one('SELECT p.started_at,p.completed_at,c.updated FROM inventory_catalog_verified_passes p
+                JOIN records c ON c.company_id=p.company_id AND c.kind=?
+                WHERE p.company_id=? AND p.provider=? ORDER BY c.updated DESC LIMIT 1',
+                ['integration_'.$provider,$company,$provider]);
+            $connected=strtotime($previous['updated']??'');
+            if(!$connected||$connected>=(int)$previous['started_at'])return;
+            $this->removed($company,InventoryCatalogPage::LABELS[$provider],(int)$previous['started_at'],
+                (int)$previous['completed_at'],$start,$verifiedEmpty,[]);
+        }catch(\Throwable){
+            error_log('Could not record catalogue removals.');
+        }
+    }
+
+    public function directPass(int $company,string $provider,?array $before,array $state): void
+    {
+        if(!$before||empty($state['catalogFullCoverage'])||isset($state['page']))return;
+        try{
+            $old=json_decode($before['preference_value'],true,64,JSON_THROW_ON_ERROR);
+            if(empty($old['catalogFullCoverage'])||!isset($old['connectionVersion'])
+                ||$old['connectionVersion']!==$state['connectionVersion'])return;
+            $this->removed($company,$provider,(int)($old['catalogPassStartedAt']??0),
+                (int)strtotime($old['lastCompletedAt']??''),(int)$state['catalogPassStartedAt'],true,
+                array_column($state['catalogPending']??[],'sku'));
+        }catch(\Throwable){
+            error_log('Could not record direct marketplace removals.');
+        }
+    }
+
+    private function removed(int $company,string $provider,int $previous,int $end,int $start,bool $allowEmpty,array $pending): void
+    {
+        if($previous<1||$end<$previous||$start<=$end||$start>time())return;
+        if(!$allowEmpty&&!$this->db->one("SELECT 1 FROM inventory_listings WHERE company_id=? AND provider=?
+            AND remote_id<>'' AND remote_id NOT LIKE 'order-sku:%' AND observed_at>=? LIMIT 1",
+            [$company,$provider,gmdate('Y-m-d\TH:i:s',$start)]))return;
+        $excluded=array_fill_keys(array_map([InventoryLiveSkuIdentity::class,'normalize'],$pending),true);
+        $rows=$this->db->run("SELECT l.remote_id,l.sku,l.evidence FROM inventory_listings l
+            WHERE l.company_id=? AND l.provider=? AND l.observed_at>=? AND l.observed_at<?
+                AND l.remote_id<>'' AND l.remote_id NOT LIKE 'order-sku:%'",
+            [$company,$provider,gmdate('Y-m-d\TH:i:s',$previous),gmdate('Y-m-d\TH:i:s',$end+1)]);
+        $reviews=null;
+        foreach($rows as $row){
+            // The exact listing can still be present under a disputed SKU.
+            $reviews??=array_fill_keys(array_column($this->db->all(
+                "SELECT event_key FROM inventory_change_events WHERE company_id=? AND state='catalog_review'",[$company]),'event_key'),true);
+            if(isset($reviews[hash('sha256',"catalog-review\0".$provider."\0".$row['remote_id'])]))continue;
+            if(isset($excluded[InventoryLiveSkuIdentity::normalize($row['sku'])]))continue;
+            $evidence=json_decode($row['evidence'],true,64);
+            if(!empty($evidence['identityVerified']))$this->readback($company,$provider,$row,$evidence,
+                ['catalogPresent'=>['before'=>true,'after'=>false]],'removed');
+        }
     }
 
     public function feed(int $company,string $provider): array

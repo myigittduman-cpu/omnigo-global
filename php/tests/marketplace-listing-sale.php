@@ -40,8 +40,13 @@ try{
     $sale->advance($row,$plan);
     verifySale(count($writes)===1&&str_ends_with($writes[0][0],'/sku/HB-product-32/deactivate')
         &&json_encode($writes[0][1])==='{}'&&$plan['lines'][0]['state']==='sending','Sadece seçilen ilan ve satış durumu gönderilmeli.');
+    verifySale(!$db->one("SELECT 1 FROM audit WHERE company_id=2 AND action='catalog_readback:Hepsiburada'"),
+        'Pazaryerinden onay alınmadan kapanış kaydedilmemeli.');
     $sale->advance($row,$plan);
     verifySale(count($writes)===1&&$plan['lines'][0]['state']==='succeeded','Pazaryerinden geri okuma satışı doğrular. İkinci gönderim yapılmaz.');
+    $readback=$db->one("SELECT after_value FROM audit WHERE company_id=2 AND action='catalog_readback:Hepsiburada'");
+    verifySale($readback&&json_decode($readback['after_value'],true)['changes']['saleActive']===['before'=>true,'after'=>false],
+        'Teyitli kapanış miktar kanıtından ayrı kaydedilir.');
     $db->run('UPDATE marketplace_listing_transfers SET payload=?,done=1 WHERE request_id=?',[json_encode($plan,JSON_THROW_ON_ERROR),$input['requestId']]);
     $sent=$sale->offers(2,$card,$input['requestId'])['status'];
     verifySale($sent['done']&&$sent['active']===false&&$sent['state']==='succeeded','Arayüz gerçek sonucu takip etmeli.');

@@ -40,8 +40,12 @@ export function bindTablePageActions(app,state){
  const main=app.querySelector('main.main');
  if(!main)return;
  const view=state.view,token=workspaceToken(state),rule=existing[view];
- const fileCenter=main.querySelector('[data-file-center]');
+ // Shopify replaces only the active section. Keep its output controls below the persistent tabs.
+ const shopifyOutput=view==='shopify'?main.querySelector('[data-shopify-output]'):null;
+ if(view==='shopify'&&!shopifyOutput)return;
+ const fileCenter=shopifyOutput?null:main.querySelector('[data-file-center]');
  const fileOutput=fileCenter?.querySelector('.file-center-outputs');
+ const fileBusy=()=>Boolean((shopifyOutput?main:fileCenter)?.querySelector('[data-file-center-result][aria-busy=true]'));
  const current=()=>main.isConnected&&state.view===view&&sameWorkspace(state,token)&&allowed(state,view);
  if(!current()||rule?.complete)return;
  let scheduled=0,busy=false,toolbar=null,original=null,usingExisting=null;
@@ -66,7 +70,7 @@ export function bindTablePageActions(app,state){
    }
    const inactive=fileCenter.dataset.fileCenterTab!=='archive';
    toolbar.toggleAttribute('data-file-output-inactive',inactive);
-   const unavailable=!hasTables||Boolean(fileCenter.querySelector('[data-file-center-result][aria-busy=true]'));
+   const unavailable=!hasTables||fileBusy();
    toolbar.inert=inactive||unavailable;
    toolbar.toggleAttribute('data-output-unavailable',unavailable);
    return;
@@ -84,8 +88,8 @@ export function bindTablePageActions(app,state){
    toolbar.inert=unavailable;
    return;
   }
-  if(!hasTables){
-   if(toolbar&&!original){toolbar.inert=true;toolbar.setAttribute('data-output-unavailable','');}
+  if(!hasTables||shopifyOutput&&fileBusy()){
+   if(toolbar&&!original&&!shopifyOutput){toolbar.inert=true;toolbar.setAttribute('data-output-unavailable','');}
    else clear();
    return;
   }
@@ -104,9 +108,9 @@ export function bindTablePageActions(app,state){
    group.append(...actions.children);
    return;
   }
-  const controls=view==='shipmentInvoices'?main.querySelector('[data-tracking-search] .shipment-search-controls'):
+  const controls=shopifyOutput??(view==='shipmentInvoices'?main.querySelector('[data-tracking-search] .shipment-search-controls'):
    view==='returns'?main.querySelector('[data-return-output]'):
-   view==='connections'?main.querySelector('[data-health-output]'):null;
+   view==='connections'?main.querySelector('[data-health-output]'):null);
   if(['shipmentInvoices','returns','connections'].includes(view)&&!controls){clear();return;}
   if(toolbar?.isConnected&&original===legacy&&(!controls||toolbar.parentElement===controls))return;
   clear();
@@ -127,10 +131,10 @@ export function bindTablePageActions(app,state){
    node.nodeType===1&&(node.matches('table,thead,tbody,[data-stock-cards-output],[data-inbox="download"],.document-output-actions')||node.querySelector('table,[data-stock-cards-output],[data-inbox="download"],.document-output-actions')))))schedule();
  });
  observer.observe(main,{childList:true,subtree:true,attributes:true,
-  attributeFilter:fileOutput?['hidden','aria-busy','data-file-center-tab']:view==='stockCards'?['hidden','aria-busy']:['hidden']});
+  attributeFilter:fileOutput?['hidden','aria-busy','data-file-center-tab']:view==='stockCards'||shopifyOutput?['hidden','aria-busy']:['hidden']});
  const handle=async event=>{
   const button=event.target.closest('[data-table-page-output]');
-  if(!button||button.closest('[inert],[hidden]')||busy||!current()||fileCenter?.querySelector('[data-file-center-result][aria-busy=true]'))return;
+  if(!button||button.closest('[inert],[hidden]')||busy||!current()||fileBusy())return;
   const company=workspaceExportCompany(state,token.company);
   if(!company){toast(t('Rapor firması belirlenemedi. Sayfayı yenileyin.'));return;}
   const title=main.querySelector('h1')?.innerText.trim()||t('Tablo');

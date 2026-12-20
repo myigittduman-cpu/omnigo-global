@@ -11,6 +11,8 @@ final class InventoryMarketplaceStatus
 
     public function listing(int $company,array $input):array
     {
+        $single=self::selectedKey($input['key']??'');
+        if($single!==null)return $this->read($company,'','all',0,'',$single);
         $page=filter_var($input['page']??0,FILTER_VALIDATE_INT,['options'=>['min_range'=>0,'max_range'=>100000]]);
         $query=$input['query']??'';
         $provider=$input['provider']??'';
@@ -21,9 +23,16 @@ final class InventoryMarketplaceStatus
         return $this->read($company,trim($provider),$filter,$page,self::search($query));
     }
 
+    public static function selectedKey(mixed $key):?string
+    {
+        if($key==='')return null;
+        if(!is_string($key)||!preg_match('/^[a-f0-9]{64}$/D',$key))throw new \InvalidArgumentException('Ürün kimliğini kontrol edin.');
+        return $key;
+    }
+
     public function card(int $company,string $key):array
     {
-        if(!preg_match('/^[a-f0-9]{64}$/D',$key))throw new \InvalidArgumentException('Ürün kimliğini kontrol edin.');
+        if(self::selectedKey($key)===null)throw new \InvalidArgumentException('Ürün kimliğini kontrol edin.');
         return $this->read($company,'','all',0,'',$key)['items'][0]??throw new \OutOfBoundsException('Stok kartı bulunamadı.');
     }
 

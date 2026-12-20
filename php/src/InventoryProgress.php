@@ -63,9 +63,10 @@ final class InventoryProgress
             $error=!$next&&$incomplete?'Bazı ürünlerin stok miktarı kaynakta eksik; yeniden kontrol edilecek.':null;
             $finished=time();
             if($state==='complete'){
-                self::recordVerifiedPass($this->db,$company,$provider,(int)$run['started_at'],$finished);
-                if($provider==='pazarama'&&(int)$run['pages_done']===0&&(int)$job['partition_no']===0
-                    &&(int)$job['page_no']===0&&!empty($page['verifiedEmpty'])){
+                $verifiedEmpty=$provider==='pazarama'&&(int)$run['pages_done']===0&&(int)$job['partition_no']===0
+                    &&(int)$job['page_no']===0&&!empty($page['verifiedEmpty']);
+                self::recordVerifiedPass($this->db,$company,$provider,(int)$run['started_at'],$finished,$verifiedEmpty);
+                if($verifiedEmpty){
                     $this->recordPazaramaEmptyPass($company,(int)$run['started_at'],$finished);
                 }
             }
@@ -74,11 +75,12 @@ final class InventoryProgress
         });
     }
     /** Called within the leased page transaction, only after the complete catalogue is reconciled. */
-    public static function recordVerifiedPass(Database $db,int $company,string $provider,int $start,int $finish):void
+    public static function recordVerifiedPass(Database $db,int $company,string $provider,int $start,int $finish,bool $verifiedEmpty=false):void
     {
         if($provider==='hepsiburada')(new InventoryOrderCatalogueMatch($db))->reconcile($company,$start);
         $db->run("DELETE FROM records WHERE company_id=? AND kind=?",[$company,'catalog_fault_'.$provider]);
         if(!IntegrationImportSchema::tableAvailable($db,'inventory_catalog_verified_passes','company_id'))return;
+        if($finish>=$start)(new MarketplaceCatalogChanges($db))->completedPass($company,$provider,$start,$verifiedEmpty);
         $db->run('DELETE FROM inventory_catalog_verified_passes WHERE company_id=? AND provider=?',[$company,$provider]);
         $db->run('INSERT INTO inventory_catalog_verified_passes(company_id,provider,started_at,completed_at) VALUES(?,?,?,?)',[$company,$provider,$start,$finish]);
     }

@@ -6,6 +6,7 @@ import {ordersView} from '../public/orders-view.js';
 import {managementOrderProviderOptions} from '../public/management-orders-view.js';
 import {analysisShell} from '../public/report-view.js';
 import {healthResult} from '../public/connection-health.js';
+import {bindTablePageActions} from '../public/table-page-actions.js';
 
 function workspace(role='admin'){
  return {company:7,month:'2026-12',view:'shopify',user:{id:3,role},data:{company:{id:7},shopifyAvailable:true,
@@ -21,6 +22,48 @@ test('Shopify sekmeleri kişisel yetkiye ve mağaza kapsamına bağlıdır',()=>
  assert.doesNotMatch(shopifyContent(admin),/Dosya Merkezi/);
  admin.company=8;
  assert.equal(shopifyContent(admin),'');
+});
+
+test('Shopify çıktı alanı her iki rolde sekmelerin altında, değişen içerikten bağımsızdır',()=>{
+ for(const role of ['admin','client']){
+  const html=shopifyContent(workspace(role));
+  assert.match(html,/class="shopify-toolbar"[\s\S]+class="shopify-actions"[\s\S]+data-shopify-panel>\s*<div data-shopify-output><\/div>\s*<div data-shopify-view>/);
+  assert.equal(html.match(/data-shopify-output/g).length,1);
+ }
+});
+
+test('Shopify tablo çıktısı başlığı kaydırmadan sekmeler arasında eklenir ve kaldırılır',t=>{
+ let notify,sync,hasTable=false,loading=false,toolbar;
+ const observer=globalThis.MutationObserver,raf=globalThis.requestAnimationFrame;
+ t.after(()=>{
+  if(observer)globalThis.MutationObserver=observer;else delete globalThis.MutationObserver;
+  if(raf)globalThis.requestAnimationFrame=raf;else delete globalThis.requestAnimationFrame;
+ });
+ globalThis.MutationObserver=class {constructor(fn){notify=fn;}observe(){}disconnect(){}};
+ globalThis.requestAnimationFrame=fn=>{sync=fn;return 1;};
+ const output={
+  append(element){assert.equal(toolbar,undefined);toolbar=element;element.parentElement=output;element.isConnected=true;}
+ };
+ const ownerDocument={
+  defaultView:{getComputedStyle:()=>({visibility:'visible'})},
+  createElement:()=>({content:{firstElementChild:{classList:{add(){}},removeAttribute(){},remove(){toolbar=undefined;}}}})
+ };
+ const table={tHead:{},tBodies:[{}],parentElement:{closest:()=>null},getClientRects:()=>[{}],ownerDocument};
+ const main={ownerDocument,isConnected:true,addEventListener(){},
+  querySelector:selector=>selector==='[data-shopify-output]'?output:selector==='[data-file-center-result][aria-busy=true]'&&loading,
+  querySelectorAll:selector=>selector==='table'&&hasTable?[table]:[]
+ };
+ bindTablePageActions({querySelector:()=>main},workspace());
+ sync();
+ assert.equal(toolbar,undefined);
+ const update=()=>{notify([{type:'attributes'}]);sync();};
+ hasTable=true;update();
+ assert.equal(toolbar.parentElement,output);
+ const existing=toolbar;
+ update();assert.equal(toolbar,existing);
+ loading=true;update();assert.equal(toolbar,undefined);
+ loading=false;update();assert.equal(toolbar.parentElement,output);
+ hasTable=false;update();assert.equal(toolbar,undefined);
 });
 
 test('Shopify bildirimleri yalnızca doğru mağazanın yetkili sekmesine gider',()=>{

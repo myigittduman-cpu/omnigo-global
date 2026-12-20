@@ -61,6 +61,9 @@ $next=$status->listing(2,['page'=>'99']);
 check($page['total']===13&&$page['cardCount']===13&&count($page['items'])===10&&$next['page']===1&&count($next['items'])===3,'Unique, visible, paginated cards');
 $cards=array_column([...$page['items'],...$next['items']],'markets','sku');
 check(count($cards)===13&&!str_contains(json_encode($page),'Shopify'),'No duplicated pages or separate storefront');
+$single=$status->listing(2,['key'=>keyFor(13),'page'=>5,'provider'=>'Hepsiburada','filter'=>'active','query'=>'other']);
+check($single['total']===1&&$single['items'][0]['key']===keyFor(13)&&$single['page']===0,'Selected detail is independent of the previous page, filter and search');
+foreach([14,15,16,17,99] as $id)check(!$status->listing(2,['key'=>keyFor($id)])['items'],'Aliases, hidden and unknown cards stay out of detail');
 $channels=array_column($page['providers'],null,'code');
 $hb=$channels['hepsiburada'];
 check($hb['complete']&&$hb['ready']&&$hb['activeCount']===2&&$hb['totalQuantity']===8&&$hb['checkedAt']===$updated,'Recent pass and distinct active card quantities');
@@ -99,7 +102,7 @@ check($status->card(2,keyFor(9))['markets']['Hepsiburada']['status']==='unknown'
 $routes=new InventoryRoutes($db,new Security($db,[]));
 $client=['id'=>2,'role'=>'client','company_id'=>2];$admin=['id'=>1,'role'=>'admin'];
 foreach([[$client,'GET',[],403],[$client,'GET',['company'=>3],403],[$admin,'POST',[],405],[$admin,'GET',['provider'=>'Shopify'],400],
-    [$admin,'GET',['page'=>-1],400],[$admin,'GET',['provider'=>[]],400],[$admin,'GET',['filter'=>'hidden'],400]] as [$user,$method,$fields,$expected]){
+    [$admin,'GET',['page'=>-1],400],[$admin,'GET',['provider'=>[]],400],[$admin,'GET',['filter'=>'hidden'],400],[$admin,'GET',['key'=>[]],400]] as [$user,$method,$fields,$expected]){
     $_GET=$fields+['company'=>2];
     try{$routes->handle('/api/inventory/marketplace-status',$method,$user);throw new RuntimeException('Expected route rejection');}
     catch(HttpError $error){check($error->getCode()===$expected,'HTTP '.$expected.' expected, got '.$error->getCode());}

@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {marketplaceSummary,marketplaceMatrix,marketplacePages,marketplaceDetail,listingSources} from '../public/marketplace-status-view.js';
+import {changesView} from '../public/marketplace-changes.js';
 import {stockCardsView} from '../public/stock-cards-view.js';
 
 function sample(){
@@ -57,4 +58,16 @@ test('only a verified absent target with one active source offers the create act
  assert.deepEqual(listingSources(data,item),[]);
  assert.doesNotMatch(view(),/data-create-market/);
  assert.match(view(),/OTHER/);
+});
+
+test('marketplace history keeps old and new values together without exposing markup',()=>{
+ const data={at:'2026-12-20T09:40:00Z',provider:'n11',sku:'ABC',title:'<img onerror="x">',status:'changed',
+  changes:[{field:'Stok adedi',before:3,after:0},{field:'Ürün adı',before:'<b>Ürün</b>',after:'Yeni ürün'}]};
+ const output=changesView([data,{...data,status:'removed',changes:[]}]);
+ assert.match(output,/rowspan="2"/);
+ assert.match(output,/Stok adedi<\/td><td>3<\/td><td>0<\/td>/);
+ assert.match(output,/Katalogda görünmüyor/);
+ assert.match(output,/&lt;b&gt;Ürün/);
+ assert.doesNotMatch(output,/<img onerror|<b>Ürün/);
+ assert.match(changesView([]),/kayıtlı değişiklik yok/);
 });

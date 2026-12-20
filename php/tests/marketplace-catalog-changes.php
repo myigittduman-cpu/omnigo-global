@@ -89,5 +89,70 @@ if($invalid['barcode']!==''||$invalid['pttEan']!=='4006381333932')throw new Runt
 $variant=$normalize($merchant+['gtin'=>$alternate,'ean'=>$ean,'variantListesi'=>[['variantBarkod'=>'VAR1','miktar'=>2]]]);
 if($variant['barcode']!=='VAR1'||isset($variant['pttEan'])||isset($variant['pttGtin'])||!$variant['stockHasVariants'])
     throw new RuntimeException('Parent barcode leaked into PTT variant.');
-echo "Catalog changes, quarantine, recovery, replay and isolation verified.\n";
+$readbacks=static fn(string $label):array=>array_map(
+    static fn(array $row):array=>json_decode($row['after_value'],true,64,JSON_THROW_ON_ERROR),
+    $db->all('SELECT after_value FROM audit WHERE company_id=4 AND action=? ORDER BY id',['catalog_readback:'.$label]));
+$pazarama=['id'=>'P1','sku'=>'SKU-P1','title'=>'Listing','barcode'=>'','quantity'=>3,'saleActive'=>true,
+    'offerPriceCents'=>1000,'sourceContent'=>['images'=>['https://example.org/photo.jpg?rotation=1']]];
+$catalog->observe(4,'Pazarama',$pazarama);
+$catalog->observe(4,'Pazarama',[...$pazarama,'saleActive'=>null,'sourceContent'=>['images'=>['https://example.org/photo.jpg?rotation=2']]]);
+$catalog->observe(4,'Pazarama',$pazarama);
+if(count($events->feed(4,'Pazarama')['recent'])!==1)throw new RuntimeException('Pazarama partial pass or signed images caused duplicate changes.');
+$catalog->observe(4,'Pazarama',[...$pazarama,'saleActive'=>false,'quantity'=>2,'offerPriceCents'=>900]);
+$changes=$events->feed(4,'Pazarama')['recent'][0]['changes'];
+if($changes['saleActive']!==['before'=>true,'after'=>false]||$changes['quantity']['after']!==2||$changes['offerPriceCents']['after']!==900)
+    throw new RuntimeException('Confirmed closure, price or quantity lost.');
+
+$hb=['id'=>'HB1','sku'=>'SKU-HB1','quantity'=>4,'title'=>'Item','saleActive'=>true,'sourceCatalogId'=>'CAT1'];
+$catalog->observe(4,'Hepsiburada',$hb);
+$metadata=new Omnigo\InventoryMetadataWriter($db);
+$info=['sku'=>'SKU-HB1','hbSku'=>'CAT1','barcode'=>'4006381333931','title'=>'New title','brand'=>'Example','images'=>[],
+    'content'=>['description'=>'First','images'=>['https://example.org/image.jpg?private=11']]];
+if(!$metadata->apply(4,$info))throw new RuntimeException('HB metadata fixture did not match.');
+$info['content']['images']=['https://example.org/image.jpg?private=22'];
+$metadata->apply(4,$info);
+$info['content']=['description'=>'Second','images'=>[]];
+$metadata->apply(4,$info);
+$audit=$readbacks('Hepsiburada');
+if(count($audit)!==2||$audit[0]['changes']['title']!==['before'=>'Item','after'=>'New title']
+    ||$audit[1]['changes']['imageCandidates']!==['before'=>['https://example.org/image.jpg'],'after'=>[]]
+    ||!isset($audit[1]['changes']['content.description'])||str_contains(json_encode($audit),'private=')
+    ||count($events->feed(4,'Hepsiburada')['recent'])!==1)throw new RuntimeException('HB metadata missing, duplicated or polluted quantity evidence.');
+
+$now=time();
+$db->run("INSERT INTO records(company_id,kind,payload,updated) VALUES(4,'integration_pazarama','{}',?)",[gmdate('c',$now-600)]);
+$disputed=[...$pazarama,'id'=>'P3','sku'=>'SKU-P3'];
+$catalog->observe(4,'Pazarama',$disputed);
+$db->run("UPDATE inventory_listings SET observed_at=? WHERE company_id=4 AND provider='Pazarama'",[gmdate('c',$now-330)]);
+Omnigo\InventoryProgress::recordVerifiedPass($db,4,'pazarama',$now-400,$now-300);
+$events->completedPass(4,'pazarama',$now-120);
+if($readbacks('Pazarama'))throw new RuntimeException('Uncorroborated empty pass marked listings as removed.');
+$catalog->observe(4,'Pazarama',[...$disputed,'sku'=>'SKU-CHANGED']);
+$catalog->observe(4,'Pazarama',[...$pazarama,'id'=>'P2','sku'=>'SKU-P2']);
+$db->run("UPDATE records SET updated=? WHERE company_id=4 AND kind='integration_pazarama'",[gmdate('c',$now-200)]);
+$events->completedPass(4,'pazarama',$now-120);
+if($readbacks('Pazarama'))throw new RuntimeException('A replaced connection caused a false removal.');
+$db->run("UPDATE records SET updated=? WHERE company_id=4 AND kind='integration_pazarama'",[gmdate('c',$now-600)]);
+$rowsBefore=$db->all("SELECT * FROM inventory_listings WHERE company_id=4 AND provider='Pazarama' ORDER BY listing_key");
+Omnigo\InventoryProgress::recordVerifiedPass($db,4,'pazarama',$now-120,$now-60);
+Omnigo\InventoryProgress::recordVerifiedPass($db,4,'pazarama',$now-30,$now);
+$audit=$readbacks('Pazarama');
+if(count($audit)!==1||$audit[0]['listing']!=='P1'||$audit[0]['status']!=='removed'
+    ||$audit[0]['changes']['catalogPresent']!==['before'=>true,'after'=>false]
+    ||$db->all("SELECT * FROM inventory_listings WHERE company_id=4 AND provider='Pazarama' ORDER BY listing_key")!==$rowsBefore
+    ||$db->one("SELECT 1 FROM audit WHERE company_id=5 AND action LIKE 'catalog_readback:%'"))
+    throw new RuntimeException('Removal proof, duplicate, data mutation or scope mismatch.');
+
+$label=Omnigo\DirectMarketplaceTransfers::LABELS['ciceksepeti'];
+$catalog->observe(4,$label,[...$pazarama,'id'=>'C1','sku'=>'SKU-C1']);
+$db->run('UPDATE inventory_listings SET observed_at=? WHERE company_id=4 AND provider=?',[gmdate('c',$now-330),$label]);
+$old=['preference_value'=>json_encode(['connectionVersion'=>3,'catalogFullCoverage'=>true,
+    'catalogPassStartedAt'=>$now-400,'lastCompletedAt'=>gmdate('c',$now-300)])];
+$next=['connectionVersion'=>3,'catalogFullCoverage'=>true,'catalogPassStartedAt'=>$now-120];
+foreach([['page'=>2],['catalogFullCoverage'=>false],['connectionVersion'=>4],['catalogPending'=>[['sku'=>'SKU-C1']]]] as $patch)
+    $events->directPass(4,$label,$old,[...$next,...$patch]);
+if($readbacks($label))throw new RuntimeException('Pending, partial or different connection marked as removed.');
+$events->directPass(4,$label,$old,$next);
+if(count($readbacks($label))!==1)throw new RuntimeException('Verified direct catalogue removal not reported.');
+echo "Catalog changes, quarantine, recovery, replay, metadata, removals and isolation verified.\n";
 
