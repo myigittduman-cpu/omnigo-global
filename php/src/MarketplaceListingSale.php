@@ -264,12 +264,20 @@ final class MarketplaceListingSale
                     $result('uncertain','Satış durumu değişti ancak stok veya fiyat farklı. Güncel ilanı kontrol edin.');return;
                 }
                 $evidence=json_decode($rowNow['evidence'],true);
-                if(is_array($evidence)&&($evidence['saleActive']??null)!==(int)$requested){
+                if(is_array($evidence)&&(($evidence['saleActive']??null)!==(int)$requested||$provider==='pazarama')){
                     $before=$evidence;
                     $evidence['saleActive']=(int)$requested;
-                    if($provider==='pazarama'&&!$requested)unset($evidence['pazaramaSaleCheckedAt']);
-                    $updated=$this->db->run('UPDATE inventory_listings SET evidence=? WHERE company_id=? AND provider=? AND listing_key=? AND evidence=?',
-                        [json_encode($evidence,JSON_THROW_ON_ERROR),$company,MarketplaceStockJob::CHANNELS[$provider],$sale['key'],$rowNow['evidence']]);
+                    $observed=$rowNow['observed_at'];
+                    if($provider==='pazarama'){
+                        unset($evidence['pazaramaSaleCheckedAt']);
+                        // Only refresh the observation if the approved read also confirmed this exact stock snapshot.
+                        if($requested&&$rowNow['source_quantity']!==null&&(int)$rowNow['source_quantity']===$remote['quantity']){
+                            $observed=gmdate('Y-m-d\TH:i:s\Z');
+                            $evidence['pazaramaSaleCheckedAt']=$observed;
+                        }
+                    }
+                    $updated=$this->db->run('UPDATE inventory_listings SET evidence=?,observed_at=? WHERE company_id=? AND provider=? AND listing_key=? AND evidence=? AND observed_at=?',
+                        [json_encode($evidence,JSON_THROW_ON_ERROR),$observed,$company,MarketplaceStockJob::CHANNELS[$provider],$sale['key'],$rowNow['evidence'],$rowNow['observed_at']]);
                     if($updated->rowCount()===1&&$rowNow['provider']===MarketplaceStockJob::CHANNELS[$provider])
                         (new MarketplaceCatalogChanges($this->db))->sale($company,$rowNow,$before,$requested);
                 }
@@ -352,7 +360,7 @@ final class MarketplaceListingSale
     private function listings(int $company,string $card,?string $target=null,?string $provider=null):array
     {
         $key=InventoryStockCard::productKeySql($this->db,'l');
-        return $this->db->all("SELECT l.listing_key,l.provider,l.sku,l.remote_id,l.evidence FROM inventory_listings l
+        return $this->db->all("SELECT l.listing_key,l.provider,l.sku,l.remote_id,l.evidence,l.observed_at,l.source_quantity FROM inventory_listings l
             WHERE l.company_id=? AND $key=? AND l.remote_id NOT LIKE 'order-sku:%'"
             .($target===null?' ORDER BY l.provider,l.sku,l.listing_key':' AND l.listing_key=? AND l.provider=?'),$target===null?[$company,$card]:[$company,$card,$target,$provider]);
     }

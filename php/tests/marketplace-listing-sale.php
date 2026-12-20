@@ -127,17 +127,19 @@ try{
     (new PttavmStockGateway($pttTransport))->switchSale(['enabled'=>true,'sellerId'=>'21','apiKey'=>'fixture','accessToken'=>'fixture'],
         ['sellerId'=>'21','remoteIds'=>['35']],false,time()+5);
     $trTransport=static function($method,$url,$headers,$body){
-        if($method==='PUT'){
-            verifySale(str_ends_with($url,'/products/archive-state')&&json_decode($body,true)===['items'=>[['barcode'=>'999900001','archived'=>false]]],
-                'Trendyol aynı satış API hesabıyla seçilen barkodu arşivden çıkarmalı.');
-            return ['status'=>200,'body'=>'{"batchRequestId":"test-order-archive"}'];
-        }
+        verifySale($method==='GET'&&str_ends_with($url,'/products/batch-requests/test-order-archive'),
+            'Trendyol için yalnız önceki işlem sonucu okunabilir.');
         return ['status'=>200,'body'=>json_encode(['batchRequestId'=>'test-order-archive','batchRequestType'=>'ProductArchiveUpdate','status'=>'COMPLETED',
             'items'=>[['requestItem'=>['barcode'=>'999900001','archived'=>false,'supplierId'=>100],'status'=>'SUCCESS']]])];
     };
     $tr=new TrendyolStockGateway($trTransport);
     $config=['enabled'=>true,'supplierId'=>'100','apiKey'=>'fixture','apiSecret'=>'fixture'];
-    $receipt=$tr->switchSale($config,['barcode'=>'999900001','remoteIds'=>['999900001'],'sellerId'=>'100'],true,time()+5);
-    verifySale($receipt==='test-order-archive'&&$tr->saleReceipt($config,$receipt,'999900001',true,time()+5)==='done','Trendyol onayı barkod ve hesap bazında doğrulanmalı.');
+    foreach([false,true] as $active){
+        try{
+            $tr->switchSale($config,['barcode'=>'999900001','remoteIds'=>['999900001'],'sellerId'=>'100'], $active,time()+5);
+            throw new RuntimeException('Trendyol satış durumunda arşiv işlemi kullanılmamalı.');
+        }catch(DomainException $e){verifySale(str_contains($e->getMessage(),'stok ve fiyatı'),'Koruma nedeni açık olmalı.');}
+    }
+    verifySale($tr->saleReceipt($config,'test-order-archive','999900001',true,time()+5)==='done','Trendyol onayı barkod ve hesap bazında doğrulanmalı.');
     echo "Satışa açma ve kapatma, mağaza izolasyonu, tek gönderim ve kayıt sırası doğrulandı.\n";
 }finally{unlink($key);}

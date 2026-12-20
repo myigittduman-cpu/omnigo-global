@@ -53,15 +53,8 @@ final class TrendyolStockGateway implements MarketplaceStockGateway
 
     public function switchSale(array $configuration,array $listing,bool $active,int $deadline): ?string
     {
-        [$seller,$headers]=$this->connection($configuration);
-        $barcode=StockGatewayReceipt::code($listing['barcode']??null);
-        if(($listing['sellerId']??null)!==$seller||($listing['remoteIds']??null)!==[$barcode])
-            throw new \DomainException('Trendyol mağaza ve ilanı doğrulanamadı.');
-        $result=$this->http->request('PUT',self::BASE.'product/sellers/'.$seller.'/products/archive-state',$headers,
-            ['items'=>[['barcode'=>$barcode,'archived'=>!$active]]],$deadline,true);
-        $receipt=$result['batchRequestId']??null;
-        if(!is_string($receipt)||!preg_match('/^[a-zA-Z0-9-]{1,64}$/D',$receipt))throw new MarketplaceStockFailure(uncertain:true);
-        return $receipt;
+        // Archive operations can reset the offer. Only allow receipt checks for legacy archive requests.
+        throw new \DomainException('Trendyol’da stok ve fiyatı koruyan satış durumu değişikliği doğrulanamadı.');
     }
 
     public function saleReceipt(array $configuration,string $receipt,string $barcode,bool $active,int $deadline): string

@@ -83,6 +83,16 @@ try{
         $active=json_decode($other['evidence'],true,64,JSON_THROW_ON_ERROR)['saleActive'];
         expectStatus((bool)$active===($other['provider']!=='Pazarama'),'Başka kanaldaki satış durumu değişmemeli.');
     }
+    $plan['sale']['active']=true;
+    $plan['lines'][0]['state']='waiting';
+    unset($plan['sale']['before'],$plan['sale']['verifyUntil']);
+    $sale->advance($row,$plan);
+    $product['productStatus']=1;
+    $sale->advance($row,$plan);
+    $opened=$db->one("SELECT observed_at,evidence FROM inventory_listings WHERE company_id=2 AND provider='Pazarama' AND listing_key=?",[$item['listingKey']]);
+    $proof=json_decode($opened['evidence'],true,64,JSON_THROW_ON_ERROR);
+    expectStatus($writes===2&&$plan['lines'][0]['state']==='succeeded'&&$proof['saleActive']===1
+        &&$proof['pazaramaSaleCheckedAt']===$opened['observed_at'],'Açılış kanıtı aynı stok gözlemiyle tüm ekranlarda kullanılmalı.');
     echo "Pazarama satış durumu doğrulandı.\n";
 }finally{
     unlink($key);

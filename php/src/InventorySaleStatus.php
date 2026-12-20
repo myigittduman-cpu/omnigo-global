@@ -14,7 +14,8 @@ final class InventorySaleStatus
             // PTT can return active products even in the inactive search.
             'pttavm' => self::flag($row['aktif'] ?? null),
             // Approval and catalog matching do not prove that an offer is on sale.
-            'pazarama', 'idefix' => null,
+            'pazarama' => ($row['productStatus'] ?? null) === 10 ? false : null,
+            'idefix' => null,
             default => null,
         };
     }

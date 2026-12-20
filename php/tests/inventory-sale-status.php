@@ -26,6 +26,7 @@ foreach ([0,1,2,3] as $partition) {
     same(null,InventoryCatalogPage::normalize('pttavm',[$base],0,$partition)['items'][0]['saleActive']);
 }
 same(null,InventorySaleStatus::fromSource('pazarama',['Approved'=>true,'productStatus'=>1,'stockCount'=>8]));
+same(false,InventorySaleStatus::fromSource('pazarama',['productStatus'=>10,'stockCount'=>8]));
 same(null,InventorySaleStatus::fromSource('idefix',['status'=>'ready_for_sale','matchedProduct'=>['id'=>1],'inventoryQuantity'=>8]));
 $page=InventoryCatalogPage::normalize('pttavm',[['urunId'=>4,'urunAdi'=>'Ürün','aktif'=>true,'variantListesi'=>[['variantBarkod'=>'VAR1','miktar'=>4]]]],0,2);
 same(true,$page['items'][0]['saleActive']);
