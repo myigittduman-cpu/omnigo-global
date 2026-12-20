@@ -212,7 +212,7 @@ final class MarketplacePublicationQueue
         return $this->persistDirect($company,$card,$actor,$provider,$input,$version,$payload);
     }
 
-    /** One explicit retry of an existing seller's rejected batch, without changing the saved draft. */
+    /** A seller can explicitly correct each supported image delivery failure once, keeping the draft intact. */
     public function retryCiceksepetiImages(int $company,array $card,int $actor,array $input,int $deadline):array
     {
         $provider='ciceksepeti';
@@ -233,7 +233,8 @@ final class MarketplacePublicationQueue
             ' WHERE company_id=? AND provider=? AND product_key=?',[$company,$provider,$key]);
         if(!$old||$old['state']!=='rejected'||$old['receipt']!==$receipt||(int)$old['connection_version']!==$version)
             throw new \DomainException('Reddedilen başvuru bu mağazaya, bağlantıya ve ürüne ait değil.');
-        $content=(new InventoryProductContent($this->db,new InventoryImageFile(dirname(__DIR__).'/storage/inventory-images')))->configuration($company,$key);
+        $gallery=new InventoryProductContent($this->db,new InventoryImageFile(dirname(__DIR__).'/storage/inventory-images'));
+        $content=$gallery->configuration($company,$key);
         $draft=array_column($content['listingDrafts'],null,'provider')[$provider]??null;
         if(!$draft||$content['version']!==$input['version']||$content['variants'])
             throw new \DomainException('Kayıtlı Çiçeksepeti taslağı veya varyant bilgisi değişti.');
@@ -243,12 +244,40 @@ final class MarketplacePublicationQueue
         $prepared=$gateway->prepare($card,$draft,$fields);
         if($prepared['barcode']!==$old['barcode'])throw new \DomainException('Başvurunun barkodu değişti.');
         $checkedAt=self::cicekCatalogCheck($input['catalog']??[],$company,$version,$prepared['sku'],$prepared['barcode']);
-        $payload=$gateway->cicekImageRetry($receipt,json_decode($old['payload'],true,32,JSON_THROW_ON_ERROR),$prepared,[
+        $prior=json_decode($old['payload'],true,32,JSON_THROW_ON_ERROR);
+        $originals=null;
+        if(isset($input['originalImages'])){
+            if(($prior['previousErrorCode']??null)!==1035||isset($prior['initialReceipt']))
+                throw new \DomainException('Yalnızca reddedilmiş galeri bağlantıları kaynak görsellerle değiştirilebilir.');
+            $originals=self::verifiedOriginals($gallery,$company,$key,$draft['publicationDraft']['images']??[],$input['originalImages'],$deadline);
+        }
+        $payload=$gateway->cicekImageRetry($receipt,$prior,$prepared,[
             'company'=>$company,'product'=>$key,'sourceImages'=>$input['sourceImages']??[],
             'galleryRefs'=>$draft['publicationDraft']['images']??[],'signedImages'=>$fields['images']??[],
+            'verifiedOriginals'=>$originals,
         ]);
         $payload['catalogCheckedAt']=$checkedAt;
         return $this->persistDirect($company,$card,$actor,$provider,$input,$version,$payload,$old);
+    }
+
+    /** Match each original to the same stored pixels, in order. Never follow a redirect to another asset. */
+    private static function verifiedOriginals(InventoryProductContent $gallery,int $company,string $key,array $refs,mixed $urls,int $deadline):array
+    {
+        if(!is_array($urls)||!array_is_list($urls)||!$urls||count($urls)>5||count($urls)!==count($refs)||!array_is_list($refs))
+            throw new \DomainException('Kaynak görsel sayısı galeriyle uyuşmuyor.');
+        $http=new InventoryImageHttp();
+        $verified=[];
+        foreach($urls as $index=>$url){
+            if(!is_string($url)||!preg_match('~^https://productimages\.hepsiburada\.net/s/[0-9]+/1500/[0-9]+\.jpg$~D',$url)||
+                isset($verified[$url])||!is_string($refs[$index])||!preg_match('/^gallery:([a-f0-9]{48})$/D',$refs[$index],$match))
+                throw new \DomainException('Doğrulanabilir bir Hepsiburada görseli ve galeri kaydı gerekiyor.');
+            $bytes=$http->get($url,min(time()+12,$deadline-4),5242880,static fn(string $target):bool=>$target===$url);
+            if((@getimagesizefromstring($bytes)[2]??null)!==IMAGETYPE_JPEG||
+                !hash_equals($gallery->image($company,$key,$match[1]),InventoryImageFile::normalize($bytes,1800)))
+                throw new \DomainException('Kaynak görsel galerideki '.($index+1).'. fotoğrafla eşleşmedi.');
+            $verified[$url]=$match[1];
+        }
+        return $verified;
     }
 
     /** Products supports StockCode only. Use the last complete seller read for the barcode, then query the SKU at dispatch. */

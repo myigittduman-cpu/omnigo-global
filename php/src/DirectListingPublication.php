@@ -484,19 +484,34 @@ final class DirectListingPublication
         return true;
     }
 
-    /** A rejected batch can retry once, either with its first five images or verified gallery replacements in source order. */
+    /** Keep original order. A rejected gallery may return to matching source JPEGs exactly once. */
     public function cicekImageRetry(string $receipt,array $old,array $prepared,array $context=[]):array
     {
         $product=$old['data']['products'][0]??[];
         $images=$product['images']??null;
+        $originals=$context['verifiedOriginals']??null;
+        $history=[];
         if($this->provider!=='ciceksepeti'||$this->config['environment']!=='production'||
-            !preg_match('/^[a-zA-Z0-9_-]{1,100}$/D',$receipt)||isset($old['previousReceipt'])||
+            !preg_match('/^[a-zA-Z0-9_-]{1,100}$/D',$receipt)||isset($old['initialReceipt'])||
+            (isset($old['previousReceipt'])!==($originals!==null))||
             !is_array($images)||!array_is_list($images)||!$images||
             count($images)!==($old['imageCount']??null)||($old['data']['products']??null)!==[$product]||
             ($product['stockCode']??null)!==$old['sku']||($product['barcode']??null)!==$old['barcode'])
             throw new \DomainException('Önceki Çiçeksepeti görsel sayısı veya ilan kimliği doğrulanamadı.');
         $code=count($images)>self::CICEK_IMAGE_LIMIT?1030:1035;
-        if($code===1030){
+        if($originals!==null){
+            $initial=$old['previousReceipt'];
+            $current=$prepared['data']['products'][0]['images']??null;
+            if($code!==1035||!is_string($initial)||!preg_match('/^[a-zA-Z0-9_-]{1,100}$/D',$initial)||$initial===$receipt||
+                ($old['previousErrorCode']??null)!==1035||($old['previousImageCount']??null)!==count($images)||
+                !is_int($old['catalogCheckedAt']??null)||!is_array($originals)||!is_array($current)||
+                !self::cicekGalleryRetry(array_keys($originals),$images,['sourceImages'=>$originals,'signedImages'=>$images]+$context)||
+                !self::cicekGalleryRetry(array_keys($originals),$current,['sourceImages'=>$originals]+$context))
+                throw new \DomainException('Reddedilen galeri ile doğrulanan kaynak fotoğraflar uyuşmuyor.');
+            $history=['initialReceipt'=>$initial];
+            unset($old['previousReceipt'],$old['previousErrorCode'],$old['previousImageCount'],$old['catalogCheckedAt']);
+            $old['data']['products'][0]['images']=$prepared['data']['products'][0]['images']=array_keys($originals);
+        }elseif($code===1030){
             $old['data']['products'][0]['images']=array_slice($images,0,self::CICEK_IMAGE_LIMIT);
             $old['imageCount']=self::CICEK_IMAGE_LIMIT;
         }else{
@@ -518,7 +533,7 @@ final class DirectListingPublication
             if(!in_array($reason['code']??null,[$code,(string)$code],true)||($reason['codeStr']??(string)$code)!==(string)$code)
                 throw new \DomainException('Çiçeksepeti farklı bir nedenle ret verdi. İlanı kontrol edin.');
         }
-        return $prepared+['previousReceipt'=>$receipt,'previousErrorCode'=>$code,'previousImageCount'=>count($images)];
+        return $prepared+$history+['previousReceipt'=>$receipt,'previousErrorCode'=>$code,'previousImageCount'=>count($images)];
     }
 
     public function submit(array $payload):string

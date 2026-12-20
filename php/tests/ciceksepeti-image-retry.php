@@ -208,5 +208,25 @@ namespace {
     $db->run('UPDATE marketplace_publications SET due=0');
     check($review(1,$key)&&$queue->status(1,$key,'ciceksepeti')['state']==='rejected','Remote rejection read back');
     blocked(fn()=>$run(['rejectedReceipt'=>'new-id']+$input));
+    // Only a second, confirmed image rejection may use the exact originals of the signed gallery.
+    foreach([[],['https://example.test/not-allowed.jpg'],array_fill(0,4,'https://example.test/not-allowed.jpg')] as $invalid)
+        blocked(fn()=>$run(['rejectedReceipt'=>'new-id','originalImages'=>$invalid]+$input));
+    $previous=$gateway->cicekImageRetry('remote-id',$failed,$replacement,$proof)+['catalogCheckedAt'=>time()];
+    $originals=array_combine(array_map(fn($n)=>'https://productimages.hepsiburada.net/s/777/1500/'.$n.'.jpg',range(1,4)),
+        array_values($proof['sourceImages']));
+    $evidence=['verifiedOriginals'=>$originals]+$proof;
+    blocked(fn()=>$gateway->cicekImageRetry('remote-id',$previous,$replacement,$evidence));
+    blocked(fn()=>$gateway->cicekImageRetry('new-id',$previous,$replacement,['verifiedOriginals'=>array_reverse($originals,true)]+$proof));
+    $changed=$replacement;$changed['data']['products'][0]['salesPrice']++;
+    blocked(fn()=>$gateway->cicekImageRetry('new-id',$previous,$changed,$evidence));
+    $changed=$previous;$changed['previousErrorCode']=1030;
+    blocked(fn()=>$gateway->cicekImageRetry('new-id',$changed,$replacement,$evidence));
+    StockGatewayHttp::$mode='remote-mixed';
+    blocked(fn()=>$gateway->cicekImageRetry('new-id',$previous,$replacement,$evidence));
+    StockGatewayHttp::$mode='remote-failed';
+    $last=$gateway->cicekImageRetry('new-id',$previous,$replacement,$evidence);
+    check($last['initialReceipt']==='remote-id'&&$last['previousReceipt']==='new-id','Both rejected attempts are auditable');
+    check($last['data']['products'][0]['images']===array_keys($originals),'Ordered originals only');
+    blocked(fn()=>$gateway->cicekImageRetry('last-id',$last,$replacement,$evidence));
     echo "Ciceksepeti ordered images, retry and scoped review passed.\n";
 }
