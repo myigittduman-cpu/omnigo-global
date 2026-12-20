@@ -120,8 +120,8 @@ try{
 }catch(DomainException){verify(count($posts)===1,'Listelenmiş barkod için POST gönderilmez.');}
 $content->configure(1,$key,['section'=>'listingDraft','version'=>1,'draft'=>['provider'=>'n11','title'=>'Örnek mutfak ocağı','description'=>'Teknik açıklama',
     'categoryId'=>'123','shippingTemplate'=>'Test kargo','quantity'=>1,'priceCents'=>649000,'vatRate'=>20,'attributes'=>[['name'=>'45','value'=>'119']]]]);
-$n11Requests=[];$n11Phase='absent';
-$n11Transport=function(string $method,string $url,array $headers,?string $body)use(&$n11Requests,&$n11Phase,$ean):array{
+$n11Requests=[];$n11Phase='absent';$taskChecks=0;
+$n11Transport=function(string $method,string $url,array $headers,?string $body)use(&$n11Requests,&$n11Phase,&$taskChecks,$ean):array{
     verify(parse_url($url,PHP_URL_HOST)==='api.n11.com','n11 bağlantısı doğru alanda kalır.');
     $path=parse_url($url,PHP_URL_PATH);
     $data=match($path){
@@ -134,13 +134,16 @@ $n11Transport=function(string $method,string $url,array $headers,?string $body)u
         default=>throw new RuntimeException('Beklenmeyen n11 isteği: '.$path),
     };
     if($path==='/ms/product/tasks/product-create')$n11Requests[]=json_decode($body,true,16,JSON_THROW_ON_ERROR);
+    if($path==='/ms/product/task-details/page-query')$taskChecks++;
     if($path==='/ms/product-query'&&$n11Phase!=='absent'){
         parse_str((string)parse_url($url,PHP_URL_QUERY),$filters);
         if($n11Phase!=='duplicate'||!isset($filters['stockCode']))
             $data=['totalElements'=>1,'totalPages'=>1,'content'=>[['sellerId'=>42,'stockCode'=>$n11Phase==='duplicate'?'OTHER-SKU':'SKU-1',
                 'barcode'=>$n11Phase==='sellerCode'||$n11Phase==='stockMismatch'?null:$ean,
                 'quantity'=>$n11Phase==='stockMismatch'?2:1,'shipmentTemplate'=>'Test kargo','listPrice'=>6490,'salePrice'=>6490,
-                'status'=>$n11Phase==='pending'?'InApproval':'Active']]];
+                'n11ProductId'=>$n11Phase==='differentId'?12346:12345,
+                'saleStatus'=>$n11Phase==='closed'?'Out_Of_Stock':'On_Sale',
+                'status'=>match($n11Phase){'pending'=>'InApproval','catalog'=>'InCatalogApproval',default=>'Active'}]]];
     }
     return ['status'=>200,'body'=>json_encode($data,JSON_THROW_ON_ERROR)];
 };
@@ -170,12 +173,22 @@ $sent=$n11Requests[0]['payload']??[];$item=$sent['skus'][0]??[];
 verify(count($n11Requests)===1&&$sent['integrator']===Omnigo\N11StockGateway::INTEGRATOR&&$item['barcode']===$ean&&$item['shipmentTemplate']==='Test kargo'
     &&$item['attributes']===[['id'=>45,'valueId'=>119]],'n11 istek gövdesi doğrulanır.');
 
+$n11Phase='catalog';
+$db->run("UPDATE marketplace_publications SET due=0,created=? WHERE provider='n11'",[time()-90000]);
+verify($n11Queue->tick(time()+20)&&$n11Queue->status(1,$key,'n11')['state']==='waiting'&&$taskChecks===1,
+    'Katalog onayındaki n11 ilanı bir günden sonra da izlenir, satışta sayılmaz.');
+foreach(['differentId','closed'] as $n11Phase){
+    $db->run("UPDATE marketplace_publications SET due=0 WHERE provider='n11'");
+    verify($n11Queue->tick(time()+20)&&$n11Queue->status(1,$key,'n11')['state']==='waiting',
+        'Ürün numarası değişen veya satışa kapalı n11 ilanı onaylanmaz.');
+}
 $n11Phase='pending';
 $db->run("UPDATE marketplace_publications SET due=0 WHERE provider='n11'");
 verify($n11Queue->tick(time()+20)&&$n11Queue->status(1,$key,'n11')['state']==='action_required','Katalog eşleşmesi onay olarak gösterilmez.');
 $n11Phase='approved';
 $db->run("UPDATE marketplace_publications SET due=0 WHERE provider='n11'");
 verify($n11Queue->tick(time()+20)&&$n11Queue->status(1,$key,'n11')['state']==='approved','n11 ürün onayı aynı mağaza, SKU ve barkodla doğrulanır.');
+verify($taskChecks===1&&count($n11Requests)===1,'Başarılı görevden sonra sadece satıcı ilanı izlenir, ilan tekrar gönderilmez.');
 $merchantCode='MERCHANT-01';
 $customDraft=['title'=>'Örnek mutfak ocağı','description'=>'Teknik açıklama','categoryId'=>'123','shippingTemplate'=>'Test kargo',
     'quantity'=>1,'priceCents'=>649000,'vatRate'=>20,'attributes'=>[['name'=>'45','value'=>'119']],

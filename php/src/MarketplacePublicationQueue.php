@@ -278,7 +278,7 @@ final class MarketplacePublicationQueue
         };
     }
 
-    private function reviewLimit(string $provider):int{return $provider==='hepsiburada'?604800:82800;}
+    private function reviewLimit(string $provider):int{return in_array($provider,['hepsiburada','n11'],true)?604800:82800;}
 
     public function tick(int $deadline):bool
     {
@@ -364,6 +364,11 @@ final class MarketplacePublicationQueue
                     $catalog=$gateway->reviewCatalog($config,$receipt,$barcode,$deadline,$payload);
                     $state=$catalog['state'];
                     if(isset($catalog['catalogSku']))$resultPayload=[...$payload,'catalogSku'=>$catalog['catalogSku']];
+                }elseif($gateway instanceof N11ListingPublication){
+                    $catalog=$gateway->reviewCatalog($config,$receipt,$barcode,$deadline,$payload);
+                    $state=$catalog['state'];
+                    if(isset($catalog['tracking'])&&!isset($payload['_n11Review']))
+                        $resultPayload=$payload+['_n11Review'=>$catalog['tracking']];
                 }else $state=match(true){
                     $gateway instanceof HepsiburadaListingPublication=>$gateway->reviewShipping($config,$payload,$deadline),
                     $gateway instanceof IdefixListingPublication&&$row['state']==='stock_waiting'=>$gateway->reviewStock($config,$receipt,$payload,$deadline),

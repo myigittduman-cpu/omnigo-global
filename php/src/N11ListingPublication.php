@@ -91,7 +91,7 @@ final class N11ListingPublication
         if($this->query($headers,['stockCode'=>$item['stockCode']],0,$deadline)['totalElements']!==0)
             throw new \DomainException('Bu stok kodu seçili n11 mağazasında zaten kayıtlı.');
         if(isset($item['barcode']))$this->requireNewBarcode($headers,$seller,$item['barcode'],$deadline,$item['catalogId']??null);
-        unset($item['verifyOffer']);
+        unset($item['verifyOffer'],$item['_n11Review']);
         if(isset($item['catalogId'])){
             $matches=array_column($this->catalogMatches($configuration,$item['barcode'],$deadline),null,'id');
             $matched=$matches[(string)$item['catalogId']]??null;
@@ -111,7 +111,11 @@ final class N11ListingPublication
 
     public function review(array $configuration,string $receipt,string $barcode,int $deadline,array $payload):string
     {
-        [$seller,$headers]=$this->connection($configuration);
+        return $this->reviewCatalog($configuration,$receipt,$barcode,$deadline,$payload)['state'];
+    }
+
+    private function reviewTask(array $headers,string $seller,string $receipt,string $sku,int $deadline):string
+    {
         $task=self::id($receipt);
         if(!$task)throw new \DomainException('n11 görev numarası doğrulanamadı.');
         $data=$this->http->request('POST',self::BASE.'ms/product/task-details/page-query',$headers,
@@ -124,13 +128,31 @@ final class N11ListingPublication
         if($state!=='PROCESSED'||($page['totalElements']??null)!==1||!is_array($items)||count($items)!==1)
             throw new MarketplaceStockFailure();
         $item=$items[0];
-        if(($item['itemCode']??null)!==$payload['stockCode']||(string)($item['ownerId']??'')!==$seller||(string)($item['taskId']??'')!==$receipt)
+        if(($item['itemCode']??null)!==$sku||(string)($item['ownerId']??'')!==$seller||(string)($item['taskId']??'')!==$receipt)
             throw new MarketplaceStockFailure();
         if(($item['status']??null)==='FAIL')return 'rejected';
         if(($item['status']??null)!=='SUCCESS')throw new MarketplaceStockFailure();
+        return 'processed';
+    }
+
+    /** @return array{state:string,tracking?:array{seller:string,receipt:string,sku:string,barcode:string,productId:int}} */
+    public function reviewCatalog(array $configuration,string $receipt,string $barcode,int $deadline,array $payload):array
+    {
+        [$seller,$headers]=$this->connection($configuration);
+        $tracking=$payload['_n11Review']??null;
+        $identity=['seller'=>$seller,'receipt'=>$receipt,'sku'=>$payload['stockCode'],'barcode'=>$barcode];
+        if($tracking===null){
+            $state=$this->reviewTask($headers,$seller,$receipt,$payload['stockCode'],$deadline);
+            if($state!=='processed')return ['state'=>$state];
+        }else{
+            foreach($identity as $key=>$value)if(($tracking[$key]??null)!==$value)throw new MarketplaceStockFailure();
+            if(!self::id($tracking['productId']??null))throw new MarketplaceStockFailure();
+        }
         $result=$this->query($headers,['stockCode'=>$payload['stockCode']],0,$deadline);
-        if($result['totalElements']===0)return 'waiting';
+        if($result['totalElements']===0)return ['state'=>'waiting'];
         $listing=$result['content'][0];
+        $productId=self::id($listing['n11ProductId']??null);
+        if($tracking!==null&&$productId!==$tracking['productId'])throw new MarketplaceStockFailure();
         $sourceBarcode=(string)($listing['barcode']??'');
         $catalogue=$payload['catalogId']??null;
         $expected=$payload['barcode']??'';
@@ -143,17 +165,21 @@ final class N11ListingPublication
             ($catalogue!==null&&self::id($listing['catalogId']??null)!==$catalogue)||
             self::queueKey($payload)!==$barcode||!$barcodeMatches)
             throw new MarketplaceStockFailure();
+        // A successful task can outlive its query window while the catalog is still under review.
+        if(($listing['status']??null)==='InCatalogApproval'&&$productId!==null)
+            return ['state'=>'waiting','tracking'=>$identity+['productId'=>$productId]];
         if(($listing['status']??null)==='Active'&&!empty($payload['verifyOffer'])&&
-            (($listing['shipmentTemplate']??null)!==$payload['shipmentTemplate']||
+            (($payload['quantity']>0&&($listing['saleStatus']??null)!=='On_Sale')||
+             ($listing['shipmentTemplate']??null)!==$payload['shipmentTemplate']||
              ($listing['quantity']??null)!==$payload['quantity']||
              MarketplacePrice::cents($listing['salePrice']??null)!==MarketplacePrice::cents($payload['salePrice'])||
-             MarketplacePrice::cents($listing['listPrice']??null)!==MarketplacePrice::cents($payload['listPrice'])))return 'waiting';
-        return match($listing['status']??null){
+             MarketplacePrice::cents($listing['listPrice']??null)!==MarketplacePrice::cents($payload['listPrice'])))return ['state'=>'waiting'];
+        return ['state'=>match($listing['status']??null){
             'Active'=>'approved',
             'CatalogRejected','Prohibited'=>'rejected',
             'InApproval'=>'action_required',
             default=>'waiting',
-        };
+        }];
     }
 
     private function requireNewBarcode(array $headers,string $seller,string $barcode,int $deadline,?int $catalogue):void
