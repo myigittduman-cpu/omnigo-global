@@ -74,6 +74,13 @@ final class InventoryContentRoutes
                     throw new \InvalidArgumentException('İlan gönderim pazaryeri geçersiz.');
                 if(($_GET['action']??null)==='review-match')Http::json($queue->matchDetails($company,$product,$provider));
                 $action=$_GET['action']??'';
+                if($provider==='hepsiburada'&&$action==='catalog-matches'){
+                    (new CustomerPermissions($this->db,$company))->require($user,'inventory','viewMarketplaceStocks');
+                    (new InventoryVisibility($this->db))->requireVisible($company,$product);
+                    $vault=new IntegrationVault($this->db,dirname(__DIR__).'/storage/backup.key');
+                    $config=$vault->get($company,'hepsiburada')??[];
+                    Http::json((new HepsiburadaBarcodeDirectory($this->db))->forProduct($company,$config,$product));
+                }
                 if($provider==='n11'&&$action==='catalog-matches'){
                     (new InventoryVisibility($this->db))->requireVisible($company,$product);
                     $card=InventoryProductContent::product($this->db,$company,$product);
@@ -139,6 +146,9 @@ final class InventoryContentRoutes
                 }
                 Http::json(['ready'=>$queue->ready(),'connected'=>$problem===null&&($verification['import']??null)!=='denied',
                     'connectionMessage'=>$message,'publicationVerification'=>$verification,
+                    'barcodeDirectoryAvailable'=>(bool)$verification&&
+                        (new CustomerPermissions($this->db,$company))->allows($user,'inventory','viewMarketplaceStocks')&&
+                        (new HepsiburadaBarcodeDirectory($this->db))->available($company),
                     'job'=>$queue->status($company,$product,$provider)]);
             }
             if($method==='POST'){

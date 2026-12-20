@@ -1,4 +1,5 @@
 import {api} from './api.js';
+import {loadingState,contentError} from './content-state.js';
 import {confirmAction} from './action-confirmation.js';
 
 const labels={
@@ -95,6 +96,49 @@ function bindKoctasOptions(details,url,current,signal){
  details.addEventListener('toggle',()=>{if(details.open)void load();},{signal});
  if(details.open)void load();
 }
+function barcodeDirectory(url,current,signal){
+ const panel=document.createElement('details');
+ const summary=document.createElement('summary');
+ const body=document.createElement('div');
+ panel.dataset.barcodeDirectory='';
+ panel.style.gridColumn='1 / -1';
+ panel.style.minWidth='0';
+ body.style.overflowWrap='anywhere';
+ summary.textContent='Hepsiburada barkodları';
+ panel.append(summary,body);
+ let loading=false;
+ function line(text,strong=false){
+  const element=document.createElement(strong?'strong':'div');
+  element.textContent=text;
+  body.append(element);
+ }
+ panel.addEventListener('toggle',async()=>{
+  if(!panel.open||loading||!current())return;
+  loading=true;
+  body.innerHTML=loadingState('Barkodlar karşılaştırılıyor…',{compact:true});
+  try{
+   const data=await api(url+'&action=catalog-matches','GET',undefined,{signal});
+   if(!current()||signal.aborted||!panel.isConnected)return;
+   body.replaceChildren();
+   const date=new Date(data.startedAt*1000).toLocaleDateString('tr-TR');
+   line('Katalog taraması · '+date);
+   if(!data.sources.length){line('Karşılaştırılabilecek doğrulanmış barkod yok.');return;}
+   line('Karşılaştırılan barkodlar · '+data.sources.join(' · '));
+   if(!data.items.length){line('Taranan kayıtlarda birebir eşleşme bulunamadı.');return;}
+   line(data.items.length>1?'Birden fazla ürün kodu eşleşti. Ürün seçeneklerini kontrol edin.':'Barkod eşleşmesi satış onayı anlamına gelmez.');
+   for(const item of data.items){
+    line(item.code+' · '+item.title,true);
+    line('Eşleşen · '+item.matched.join(' · '));
+    const other=item.barcodes.filter(value=>!item.matched.includes(value));
+    if(other.length)line('Aynı ürün kodundaki diğer barkodlar · '+other.join(' · '));
+   }
+  }catch(error){
+   if(current()&&!signal.aborted)body.innerHTML=contentError(error.message);
+  }finally{loading=false;}
+ },{signal});
+ return panel;
+}
+
 export function mountMarketplacePublication(details,{company,item,channel,current,signal,version,detailed=false,onRefresh=()=>{}}){
  const url='/inventory/product-publication?'+new URLSearchParams({company,productKey:item.key,provider:channel.id});
  const status=details.querySelector('[data-publication-status]');
@@ -107,6 +151,7 @@ export function mountMarketplacePublication(details,{company,item,channel,curren
  matchButton.hidden=true;
  const reviewable=['idefix','hepsiburada','koctas'].includes(channel.id);
  if(reviewable)status.after(matchButton);
+ let directory;
  let reviewingMatch=false;
  let timer;
  const stop=()=>clearTimeout(timer);
@@ -129,6 +174,15 @@ export function mountMarketplacePublication(details,{company,item,channel,curren
   try{
    const data=await api(url,'GET',undefined,{signal});
    if(!current())return;
+   if(channel.id==='hepsiburada'&&data.barcodeDirectoryAvailable){
+    if(!directory){
+     directory=barcodeDirectory(url,current,signal);
+     matchButton.after(directory);
+    }
+   }else if(directory){
+    directory.remove();
+    directory=undefined;
+   }
    onRefresh(data.job);
    if(data.job){show(data.job,data.connected);return;}
    matchButton.hidden=true;

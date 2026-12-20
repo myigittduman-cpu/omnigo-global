@@ -56,6 +56,36 @@ foreach([['connectionVersion'=>2],['confirmed'=>false],['catalogConfirmed'=>fals
     denyHbCheck(static fn()=>$queue->enqueueHepsiburadaOffer(7,$key,1,array_replace($sample,$change)));
 foreach([['sku'=>'WRONG'],['gtin'=>'OTHER'],['checkedAt'=>time()-1900],['url'=>'https://example.test/product']] as $bad)
     denyHbCheck(static fn()=>$queue->enqueueHepsiburadaOffer(7,$key,1,[...$sample,'catalogProof'=>array_replace($sample['catalogProof'],$bad)]));
+$directory=new Omnigo\HepsiburadaBarcodeDirectory($db);
+$catalogRow=['code'=>'HBCV0000ABCDEF','title'=>'Example','page'=>['EXAMPLE-REF','00012','İ-001'],'seller'=>['00012'],
+    'variant'=>'HBCV0000ABCDEF','primary'=>'00012','checkedAt'=>time()];
+$otherRow=array_replace($catalogRow,['code'=>'HBV0000OTHER','variant'=>'HBV0000OTHER','page'=>['example-ref','12'],'primary'=>'12','seller'=>[]]);
+$read=['startedAt'=>time()-10,'expected'=>2,'rows'=>[$catalogRow,$otherRow]];
+denyHbCheck(static fn()=>$directory->import(7,3,$config,$read));
+denyHbCheck(static fn()=>$directory->import(8,1,$config,$read));
+denyHbCheck(static fn()=>$directory->import(7,1,$config,array_replace($read,['expected'=>3])));
+$wrongVariant=$read;
+$wrongVariant['rows'][0]['variant']='HBV0000OTHER';
+denyHbCheck(static fn()=>$directory->import(7,1,$config,$wrongVariant));
+verifyHbCheck(!$directory->available(7),'Eksik katalog kaydedilmemeli.');
+verifyHbCheck($directory->import(7,1,$config,$read)===2&&$directory->available(7),'Dizin kaydedilemedi.');
+denyHbCheck(static fn()=>$directory->import(7,1,$config,$read));
+denyHbCheck(static fn()=>$directory->forProduct(9,$config,$key));
+denyHbCheck(static fn()=>$directory->forProduct(7,array_replace($config,['username'=>'different_user']),$key));
+$found=$directory->forProduct(7,$config,$key);
+verifyHbCheck($found['sources']===['EXAMPLE-REF']&&count($found['items'])===1&&$found['items'][0]['barcodes']===['00012','EXAMPLE-REF','İ-001'],
+    'Kaynak barkodu yalnızca tam eşleşen seçeneği bulmalı.');
+$read['startedAt']++;
+$read['rows'][1]['seller']=['EXAMPLE-REF'];
+$directory->import(7,1,$config,$read);
+verifyHbCheck(count($directory->forProduct(7,$config,$key)['items'])===2&&!$db->one('SELECT 1 FROM marketplace_publications'),
+    'Birden fazla sonuç satışa açılmadan incelenebilmeli.');
+$deleted=json_encode(['identityVerified'=>true,'deleted'=>true,'sourceBarcode'=>'12'],JSON_THROW_ON_ERROR);
+$db->run("INSERT INTO inventory_listings(company_id,provider,listing_key,remote_id,product_key,sku,evidence,source_quantity,observed_at)
+    VALUES(7,'n11',?,'OLD',?,'EXAMPLE-9',?,3,?)",[hash('sha256','old'),$key,$deleted,gmdate('c')]);
+verifyHbCheck($directory->forProduct(7,$config,$key)['sources']===['EXAMPLE-REF'],'Silinen ilanın barkodu eşleştirilmemeli.');
+denyHbCheck(static fn()=>$queue->enqueueHepsiburadaOffer(7,$key,1,array_replace($sample,['barcode'=>'00012',
+    'catalogProof'=>array_replace($sample['catalogProof'],['gtin'=>'00012'])])));
 $queued=$queue->enqueueHepsiburadaOffer(7,$key,1,$sample);
 verifyHbCheck($queued['state']==='queued'&&$queue->enqueueHepsiburadaOffer(7,$key,1,$sample)===$queued,'Kuyruk işlemi tekil kalmalı.');
 verifyHbCheck($db->one("SELECT barcode FROM inventory_products WHERE company_id=7 AND product_key=?",[$key])['barcode']==='','Stok kartı değişmemeli.');
