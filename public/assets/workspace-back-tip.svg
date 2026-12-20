@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 116 48" preserveAspectRatio="none">
+  <defs>
+    <linearGradient id="slate" x1="0" y1="0" x2="1" y2="1">
+      <stop stop-color="#39372f"/>
+      <stop offset="1" stop-color="#182131"/>
+    </linearGradient>
+  </defs>
+  <path d="M27 1H94 Q115 1 115 22V26 Q115 47 94 47 H27 Q22 47 18 43 L3 28 Q-1 24 3 20 L18 5 Q22 1 27 1Z" fill="url(#slate)" stroke="#eac477" stroke-width="1.35"/>
+</svg>

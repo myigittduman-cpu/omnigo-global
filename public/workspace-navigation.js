@@ -67,7 +67,10 @@ export function workspaceNavigation(names,state,hasCompany=false,home=false){
   return i18nHtml`<button type="button" data-nav="${id}" data-menu-row="${slot.row}" data-menu-row-span="${slot.rowSpan}" data-menu-column="${slot.column}" data-menu-span="${slot.span}" ${centered?'data-menu-centered':''} class="workspace-menu-link${active?' active':''}" ${active?'aria-current="page"':''} ${disabled?'disabled':''} ${count?'data-request-pending="true"':''}><span class="workspace-menu-icon">${icon(pageIcon)}</span><span class="menu-copy">${admin?fixedCaption(label):workspaceMenuLabelMarkup(state,id,label)}<small>${esc(i18nT(menuDescriptions[id]||''))}</small></span>${badge}</button>`;
  };
  const groups=(admin?fixedAdminWorkspaceGroups:customerWorkspaceGroups).map(group=>{
-  const groupEntries=group.pages.filter(id=>admin?!workspaceMenuHidden(state,id):Object.hasOwn(visiblePages,id));
+  const groupEntries=group.pages.filter(id=>{
+   if(home&&admin&&id==='stockCards')return false;
+   return admin?!workspaceMenuHidden(state,id):Object.hasOwn(visiblePages,id);
+  });
   if(group.id==='operations')groupEntries.push(...Object.keys(shortcuts).filter(id=>!home||id!=='marketplaces'));
   if(!groupEntries.length)return '';
   const layout=workspaceMenuLayout(groupEntries.length);
@@ -96,8 +99,11 @@ export function workspaceNavigation(names,state,hasCompany=false,home=false){
 
 export function refreshWorkspaceShortcuts(app){mountedNavigation.get(app)?.refresh();}
 
+export function resumeHomeCategory(app,categoryId){
+ return mountedNavigation.get(app)?.resumeCategory(categoryId);
+}
 // Keep the same controls mounted when navigating between full-page sections.
-export function mountWorkspaceNavigation(app,names,state,{reuseStructure=false}={}){
+export function mountWorkspaceNavigation(app,names,state,{reuseStructure=false,navigate}={}){
  const existing=mountedNavigation.get(app);
  if(existing?.holder.isConnected){
   existing.refresh(!reuseStructure,names);
@@ -117,7 +123,7 @@ export function mountWorkspaceNavigation(app,names,state,{reuseStructure=false}=
  if(state.user.role==='admin')holder.dataset.menuLabelSnapshot='';
  topbar.before(header);header.append(topbar,holder);
  const {signal}=navigationBinding;
- mountHomePanel(header,topbar,state,signal);
+ const resumeCategory=mountHomePanel(header,topbar,state,signal,navigate);
  bindOperationShortcutLinks(holder,signal);
  let previous='',currentNames=names;
  function refresh(rebuild=true,nextNames=currentNames){
@@ -129,6 +135,6 @@ export function mountWorkspaceNavigation(app,names,state,{reuseStructure=false}=
   updateRequestMenu(holder,state.data?.marketplaceRequestsPending);
   updateQuestionMenu(holder,state.data?.marketplaceQuestionsPending);
  }
- mountedNavigation.set(app,{holder,refresh});
+ mountedNavigation.set(app,{holder,refresh,resumeCategory});
  refresh();return refresh;
 }

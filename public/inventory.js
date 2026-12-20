@@ -15,7 +15,8 @@ import {bindLiveSearch} from './live-search.js';
 import {openInventorySalesDetails} from './inventory-sales-details.js';
 import {inventoryRetryVisible,inventoryErrorSources} from './inventory-retry-state.js';
 import {api} from './api.js';
-import {esc,openDialog,toast} from './ui.js';
+import {openDialog,toast} from './ui.js';
+import {openStockCategoryPicker} from './stock-category-picker.js';
 import {showFeedback} from './save-feedback.js';
 import {t} from './i18n.js';
 import {workspaceToken,sameWorkspace} from './workspace-context.js';
@@ -152,7 +153,9 @@ export function bindInventory(app,state){
   const edit=priceForm();
   if(edit&&!edit.canLeaveInlineEdit())return true;
   edit?.closeInlineEdit();
-  const parent=backStack.pop()??{section:'menu',app:0,page:0};
+  // Direct home links have no intermediate stock menu to return to.
+  const parent=backStack.pop();
+  if(!parent)return false;
   const origin=model.section;
   model.section=parent.section;
   model.selected.clear();
@@ -197,29 +200,17 @@ export function bindInventory(app,state){
    if(!current())return;
    if(model.categoryError){toast(model.categoryError);return;}
    const items=model.managedCategories??[];
-   if(!items.length){toast(t('Önce bir mağaza kategorisi oluşturun.'));return;}
-   const choices=items.map(item=>`<option value="${esc(item.id)}">${esc(item.path)}</option>`).join('');
-   const dialog=openDialog(t(stockCategoryShortcuts[action]),`<form class="form-grid" data-shortcut-category>
-    <label>Kategori<select name="category" required><option value="">Kategori seçin</option>${choices}</select></label>
-    <div class="dialog-actions"><button type="submit" class="btn primary">${esc(t(stockCategoryShortcuts[action]))}</button></div></form>`,{className:'inventory-dialog stock-category-shortcut-dialog'});
-   if(selectedId)dialog.querySelector('select[name="category"]').value=selectedId;
-   dialog.querySelector('[data-shortcut-category]').onsubmit=event=>{
-    event.preventDefault();
-    const category=items.find(item=>item.id===event.target.elements.category.value);
-    if(!category||!dialog.open||!current())return;
-    const resume=()=>{
-     const origin=root.querySelector('[data-stock-category-shortcut="'+action+'"]');
-     if(current()&&origin)void openCategoryShortcut(action,origin,category.id);
-    };
-    if(action==='products'){dialog.close();applyStockCategory(category,resume);return;}
-    if(action==='edit')editStockCategory(category,items);
-    else openStockChannelTemplates(category,{endpoint,current});
-    const child=dialog.querySelector('.dialog-body');
-    dialog.addEventListener('omnigo-dialog-dismiss',event=>{
-     if(!dialog.contains(child)||!current())return;
-     event.preventDefault();resume();
-    },{once:true});
+   const resume=category=>{
+    const origin=root.querySelector('[data-stock-category-shortcut="'+action+'"]');
+    if(current()&&origin)void openCategoryShortcut(action,origin,category.id);
    };
+   openStockCategoryPicker({title:stockCategoryShortcuts[action],items,selectedId,current,onResume:resume,
+    onSelect:(category,dialog)=>{
+     if(action==='products'){dialog.close();applyStockCategory(category,()=>resume(category));return;}
+     if(action==='edit')editStockCategory(category,items);
+     else openStockChannelTemplates(category,{endpoint,current});
+    }
+   });
   }finally{if(button.isConnected)button.disabled=false;}
  }
  async function refresh({scrollToTable=false,quiet=false}={}){

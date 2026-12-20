@@ -14,7 +14,9 @@ const widePageSelector=[
 ].join(',');
 
 function labelBack(dialog){
- const button=dialog.querySelector(':scope > .dialog-head > .close,:scope > header :is([data-transfer-close],[data-close-listing-window],[data-health-close],[data-close]),:scope > .listing-screen-header > button,:scope > [data-close-inbox-dialog]');
+ // A multi-step editor has separate back and exit actions.
+ const button=dialog.querySelector(':scope > .marketplace-editor-heading > [data-prev]')||
+  dialog.querySelector(':scope > .dialog-head > .close,:scope > header :is([data-transfer-close],[data-close-listing-window],[data-health-close],[data-close]),:scope > .listing-screen-header > button,:scope > [data-close-inbox-dialog]');
  if(!button||button.hasAttribute('data-workspace-page-back'))return;
  button.dataset.workspacePageBack='';
  button.textContent=t('Geri');

@@ -34,3 +34,27 @@ test('No seller panel or product logo is rendered without confirmed connections 
  }
  assert.equal(render({...state,user:{role:'guest'}}),'');
 });
+
+test('Home lists each permitted stock destination once and omits the intermediate admin menu',()=>{
+ const markup=render(state);
+ assert.doesNotMatch(markup,/data-nav="stockCards"|Stok ve ilan işlemleri/);
+ assert.deepEqual([...markup.matchAll(/data-stock-group="([^"]+)"/g)].map(m=>m[1]),['products','markets','categories','stock']);
+ const actions=[...markup.matchAll(/data-home-stock="([^"]+)"/g)].map(m=>m[1]);
+ assert.deepEqual(actions,[
+  'cards','card','product','xml','status','listing','sale','templates',
+  'categories','category-add','category-products','category-edit','settings','history','reports'
+ ]);
+ const restricted={...state,data:{...state.data,workspaceAccess:{pages:{inventory:'hidden'}}}};
+ assert.doesNotMatch(render(restricted),/data-home-stock=|data-stock-group=|data-nav="stockCards"/);
+});
+
+test('Customer home retains the product list without exposing admin stock tools',()=>{
+ const client={...state,user:{id:5,role:'client',companyId:2}};
+ const names={overview:'Genel bakış',inventory:'Stok Kartları',returns:'İptal Talepleri'};
+ const result=workspaceNavigation(names,client,false,true);
+ assert.match(result,/data-nav="inventory"/);
+ assert.doesNotMatch(result,/data-home-stock=|data-stock-group=|data-nav="stockCards"/);
+ const allowed={...client,data:{...client.data,workspaceAccess:{pages:{inventory:'shown'},grants:{inventory:{view:true,viewMovements:true}}}}};
+ const withHistory=workspaceNavigation(names,allowed,false,true);
+ assert.deepEqual([...withHistory.matchAll(/data-home-stock="([^"]+)"/g)].map(m=>m[1]),['history']);
+});

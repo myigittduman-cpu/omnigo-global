@@ -104,7 +104,7 @@ import {newCustomerSetup} from '/customer-setup-new.js';
 import {portalNavigation,openMoreMenu} from '/portal-navigation.js';
 import {adminCanOpenHiddenPage,adminWorkspaceMenuAvailable} from '/admin-hidden-menus.js';
 import {fixedAdminWorkspacePages} from '/workspace-focus-model.js';
-import {mountWorkspaceNavigation,clientPages,updateRequestMenu,updateQuestionMenu,refreshWorkspaceShortcuts} from '/workspace-navigation.js';
+import {mountWorkspaceNavigation,clientPages,updateRequestMenu,updateQuestionMenu,refreshWorkspaceShortcuts,resumeHomeCategory} from '/workspace-navigation.js';
 import {notificationBell} from '/notification-view.js';
 import {loadNotifications,bindNotifications,updateNotificationList} from '/notifications.js';
 import {openSupportResolution} from '/support-resolution-notification.js';
@@ -336,6 +336,7 @@ async function leaveFullPage(button){
   if(moved&&origin)requestAnimationFrame(()=>{
    if(!sameWorkspace(state,origin.token)||state.view!==view)return;
    app.scrollTop=origin.app;window.scrollTo({top:origin.page,behavior:'instant'});
+   if(origin.homeCategoryId&&!pageHistory.fullPage())void resumeHomeCategory(app,origin.homeCategoryId);
   });
  }finally{returningToPage=false;}
 }
@@ -350,6 +351,7 @@ async function navigate(view,{position,shopifySection,returning}={}){
   toast(i18nT('Ayrılmadan önce yanıtınızı gönderin veya taslağı temizleyin.'));return false;
  }
  const token=workspaceToken(state),from=pageHistory.capture(app.scrollTop,window.scrollY);
+ if(!returning&&!from.fullPage&&view==='stockCards'&&position?.section==='cards'&&position.stockCategory)from.homeCategoryId=position.stockCategory;
  if(!await canLeaveDialogDrafts())return false;
  if(await app.querySelector('[data-shipments]')?.shipmentCanLeave?.()===false)return false;
  if(!sameWorkspace(state,token)||state.view!==from.view)return false;
@@ -410,7 +412,7 @@ function render(options){
  const workspaceMarkup=()=>i18nHtml`<aside class="sidebar"><div class="brand"><img src="assets/omnigo-logo.png" alt="Omnigo Global" width="190" height="107"><span>${admin?i18nT('YÖNETİCİ PORTALI'):i18nT('İŞ ORTAĞIM')}</span></div><div class="nav-label">Çalışma alanınız</div><nav class="nav" aria-label="Ana menü">${nav()}</nav><div class="sidebar-bottom"><div class="support-label">Sizinle çalışan ekip</div><div class="team"><span class="avatar">OG</span><div><strong>Omnigo Global</strong><small>Operasyon & raporlama</small></div></div></div></aside><div class="workspace workspace-headers-polished ${state.view==='shipments'?'':'workspace-polished'}"><header class="topbar"><span class="crumb">${crumbMarkup}</span><div class="mobile-brand"><img src="assets/omnigo-logo.png" alt="Omnigo Global" width="124" height="70"></div>${admin?'':workspaceCompany(company)}<div class="top-actions">${workspaceClock()}${calculatorButton()}${notificationBell(state)}${settingsButton()}<div class="account"><span class="avatar">${userPortraitMarkup(state.user,{companyName:company?.name,fallbackName:admin?state.user.name:(Array.from(String(state.user.name||'').trim())[0]?.toLocaleUpperCase('tr-TR')||'?')})}</span><div>${esc(state.user.name)}<small>${esc(accountTitle(state.user))}</small></div></div><button class="logout" id="logout" aria-label="Çıkış yap">${icon('logout')}</button></div></header>${mainMarkup}</div><nav class="mobile-nav" aria-label="Mobil menü">${nav(true)}</nav>`;
  const reusedFrame=renderWorkspaceFrame(app,{full:workspaceMarkup,main:mainMarkup,crumb:crumbMarkup,view:state.view},workspaceFrameKey(state,company,visibleNames,document.documentElement.lang));
  app.querySelector('.sidebar')?.classList.add(admin?'admin-sidebar':'client-sidebar');
- const refreshWorkspaceNavigation=mountWorkspaceNavigation(app,visibleNames,state,{reuseStructure:reusedFrame&&options?.menuTransition===true});
+ const refreshWorkspaceNavigation=mountWorkspaceNavigation(app,visibleNames,state,{navigate,reuseStructure:reusedFrame&&options?.menuTransition===true});
 
  document.getElementById('logout').onclick=logout;
  bindNotifications(app,state,render);

@@ -88,8 +88,8 @@ html body #app .workspace .delivery-search>:is(form,.delivery-filters)>label:has
  html body #app .workspace .document-output-actions>.btn {
   inline-size:auto!important;min-inline-size:44px;min-block-size:44px!important;
  }
- html body #app .workspace .document-output-actions>.btn:has(.whatsapp-icon)>span {display:none}
- html body #app .workspace .document-output-actions>.btn .whatsapp-icon {inline-size:22px!important;block-size:22px!important}
+ html body #app .workspace .document-output-actions>.btn:is([data-table-page-output=share],:has(.whatsapp-icon))>span {display:none!important}
+ html body #app .workspace .document-output-actions>.btn:is([data-table-page-output=share],:has(.whatsapp-icon))>svg {inline-size:22px!important;block-size:22px!important}
  html body #app .workspace :is(.workspace-date-range,.orders-filters):has(>.document-output-actions:not([hidden])) {
   display:grid!important;grid-template-columns:minmax(0,1fr) minmax(0,1fr) 44px minmax(0,1fr);
   align-items:end;gap:6px!important;
