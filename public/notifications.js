@@ -69,6 +69,9 @@ export function bindNotifications(root,state,render){
  binding=new AbortController();
  bindOrderAlertControls(center,state);
  const bell=center.querySelector('.notification-bell'),panel=center.querySelector('.notification-panel'),options={signal:binding.signal};
+ // Keep the panel in the shared header for event delegation, but paint it in the browser's top layer.
+ const topLayer=typeof panel.showPopover==='function';
+ if(topLayer)panel.setAttribute('popover','manual');
  const header=center.closest('.topbar'),mobileNav=root.querySelector('.mobile-nav');
  const positionPanel=()=>{
   if(panel.hidden||!header)return;
@@ -90,7 +93,14 @@ export function bindNotifications(root,state,render){
  window.addEventListener('resize',positionPanel,options);
  window.addEventListener('scroll',positionPanel,{...options,passive:true,capture:true});
  let visit=0;
- const close=(focus=false)=>{visit++;panel.hidden=true;bell.setAttribute('aria-expanded','false');if(focus)bell.focus({preventScroll:true});};
+ const close=(focus=false)=>{
+  if(panel.hidden)return;
+  visit++;
+  if(topLayer&&panel.matches(':popover-open'))panel.hidePopover();
+  panel.hidden=true;bell.setAttribute('aria-expanded','false');
+  if(focus)bell.focus({preventScroll:true});
+ };
+ options.signal.addEventListener('abort',()=>close(),{once:true});
  const visitCategory=()=>{
   const generation=++visit,token=workspaceToken(state),category=selectedNotificationCategory(state);
   return acknowledgeCategory({
@@ -102,12 +112,18 @@ export function bindNotifications(root,state,render){
  };
  bell.addEventListener('click',()=>{
   if(!panel.hidden){close();return;}
-  panel.hidden=false;bell.setAttribute('aria-expanded','true');positionPanel();panel.querySelector('.notification-body').scrollTop=0;
+  panel.hidden=false;positionPanel();
+  if(topLayer)panel.showPopover();
+  bell.setAttribute('aria-expanded','true');
+  panel.querySelector('.notification-body').scrollTop=0;
   if(state.notificationBusy)return;
   void visitCategory();
  },options);
  document.addEventListener('pointerdown',event=>{if(!center.contains(event.target))close();},options);
- document.addEventListener('keydown',event=>{if(event.key==='Escape'&&!panel.hidden){event.preventDefault();close(true);}},options);
+ document.addEventListener('keydown',event=>{
+  if(event.key!=='Escape'||panel.hidden)return;
+  event.preventDefault();event.stopPropagation();close(true);
+ },{...options,capture:true});
  document.addEventListener('focusin',event=>{if(!center.contains(event.target))close();},options);
  center.addEventListener('keydown',event=>{if(event.target===bell&&event.key==='ArrowDown'){event.preventDefault();if(panel.hidden)bell.click();panel.querySelector('button')?.focus({preventScroll:true});}},options);
  center.addEventListener('click',async event=>{
