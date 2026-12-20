@@ -16,11 +16,17 @@ final class PazaramaListingPublication
 
     public static function payload(array $card,array $draft,mixed $desi,mixed $images):array
     {
-        $sku=StockGatewayReceipt::code($card['sku']??null);$barcode=$card['barcode']??null;
+        $sku=StockGatewayReceipt::code($card['sku']??null);
+        $channel=$draft['sellerFields']['barcode']??'';
+        $barcode=$channel===''?($card['barcode']??''):$channel;
+        if(!is_string($barcode)||(!InventoryCatalog::validGtin($barcode)&&
+            !preg_match('/^(?=.*[A-Za-z])[A-Za-z0-9._-]{1,40}$/D',$channel)))
+            throw new \InvalidArgumentException('Pazarama için satıcı barkodunu veya geçerli bir GTIN girin.');
         $category=self::uuid($draft['categoryId']??null);$brand=self::uuid($draft['brandId']??null);
         $title=$draft['title']??'';$description=$draft['description']??'';
         $quantity=$draft['quantity']??null;$price=$draft['priceCents']??null;$vat=$draft['vatRate']??null;
-        if(!is_string($barcode)||!InventoryCatalog::validGtin($barcode)||!$category||!$brand||mb_strlen($sku)>100||
+        if(!$brand)throw new \InvalidArgumentException('Pazarama kataloğundaki marka kodunu seçin.');
+        if(!$category||mb_strlen($sku)>100||
             $title===''||mb_strlen($title)>100||$description===''||!is_int($quantity)||$quantity<0||!is_int($price)||$price<=0||
             !in_array($vat,[0,1,10,20],true)||!is_int($desi)||$desi<1||$desi>300)
             throw new \InvalidArgumentException('Pazarama marka ve kategori kodu, başlık, barkod, stok, açıklama, fiyat, KDV ve desi bilgilerini kontrol edin.');

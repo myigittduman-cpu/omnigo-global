@@ -15,6 +15,7 @@ import {marketplaceLogo} from './marketplace-branding.js';
 const cell=(name,value,aria,attributes='')=>`<input name="${name}" value="${esc(value??'')}" aria-label="${aria}" ${attributes}>`;
 const numeric='type="number" min="0" max="100000000" step="1"';
 const ean13Channels=new Set(['hepsiburada','koctas','mediamarkt','teknosa']);
+const sellerBarcodeChannels=new Set(['pttavm','pazarama']);
 function requiredListingFields(details){
  const selectingCatalog=hasN11Catalog(details);
  const names=new Set();
@@ -44,7 +45,7 @@ export function validN11Barcode(value){
  return value===''||validSellerBarcode(value);
 }
 
-export function validPttavmBarcode(value,cardBarcode){
+export function validChannelBarcode(value,cardBarcode){
  return value===''?hasValidGtin(cardBarcode):validSellerBarcode(value);
 }
 
@@ -62,8 +63,8 @@ export function pttavmDraftDefaults(item,draft){
 
 function bindChannelBarcode(details,provider,barcode,signal){
  const hasCardGtin=hasValidGtin(barcode);
- if(provider==='pttavm'){
-  if(details.querySelector('[data-publication-form]')){
+ if(sellerBarcodeChannels.has(provider)){
+  if(provider==='pttavm'&&details.querySelector('[data-publication-form]')){
    for(const duplicate of details.querySelectorAll('[name="seller.imageUrls"],[name="seller.volume"]')){
     duplicate.closest('label').hidden=true;
    }
@@ -76,7 +77,7 @@ function bindChannelBarcode(details,provider,barcode,signal){
   field.spellcheck=false;
   field.placeholder=hasCardGtin?'Boşsa kart barkodu kullanılır':'Satıcı barkodu veya EAN girin';
   markRequiredLabel(field.closest('label'),!hasCardGtin);
-  const validate=()=>field.setCustomValidity(validPttavmBarcode(field.value.trim(),barcode)?'':'En fazla 40 karakterlik satıcı barkodu veya geçerli bir GTIN girin.');
+  const validate=()=>field.setCustomValidity(validChannelBarcode(field.value.trim(),barcode)?'':'En fazla 40 karakterlik satıcı barkodu veya geçerli bir GTIN girin.');
   field.addEventListener('input',validate,{signal});
   validate();
  }
@@ -186,7 +187,7 @@ function draftForm(channel,draft,locked,item,storeRules,schema,hepsiburada,detai
   <form class="form-grid" id="listing-draft-${esc(channel.id)}" data-listing-draft>
    <fieldset ${locked?'disabled':''}>
     <legend>İlan bilgileri</legend>
-    ${listingCardIdentity(channel,item,channel.id==='pttavm'&&schema?.barcode?.channelOnly)}
+    ${listingCardIdentity(channel,item,sellerBarcodeChannels.has(channel.id)&&schema?.barcode?.channelOnly)}
     <div class="manual-field-grid product-listing-fields">
      <label class="product-field-wide">İlan başlığı${standardPublication||channel.direct?' *':''}<input name="title" maxlength="500" value="${esc(value('title',channel.title))}"></label>
      ${Object.entries(labels).map(([name,label])=>`<label ${unused.includes(name)&&(channel.direct||!draft?.[name])?'hidden':''}>${label}${requiredKeys.includes(name)?' *':''}<input name="${name}" maxlength="120" value="${esc(inputValue(name))}"></label>`).join('')}
@@ -446,7 +447,7 @@ export async function mountInventoryProductConfiguration(panel,item,{company,cur
 
    const saveDraft=async()=>{
     if(submissionForm?.elements.namedItem('n11Barcode')?.reportValidity()===false)return false;
-    if(channel.id==='pttavm'&&form.elements.namedItem('seller.barcode')?.reportValidity()===false)return false;
+    if(sellerBarcodeChannels.has(channel.id)&&form.elements.namedItem('seller.barcode')?.reportValidity()===false)return false;
     const saved=await save(form,()=>({section:'listingDraft',draft:offer()}),'İlan taslağı kaydedildi.');
     if(saved)updateState();
     return saved;

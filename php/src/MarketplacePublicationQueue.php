@@ -143,12 +143,12 @@ final class MarketplacePublicationQueue
             $fields=MarketplacePublicationImages::fields($this->db,$company,$card,$provider,$input);
             $payload=self::listingPayload($provider,$card,$draft,$fields);
             $barcode=match($provider){
-                'trendyol'=>$payload['barcode'],
+                'trendyol','pazarama'=>$payload['barcode'],
                 'n11'=>N11ListingPublication::queueKey($payload),
                 'pttavm'=>$payload['ean'],
                 default=>$card['barcode'],
             };
-            if(in_array($provider,['pttavm','n11'],true)&&$this->db->one('SELECT barcode FROM '.self::TABLE.
+            if(in_array($provider,['pttavm','n11','pazarama'],true)&&$this->db->one('SELECT barcode FROM '.self::TABLE.
                 ' WHERE company_id=? AND product_key=? AND provider=? AND barcode<>? LIMIT 1',[$company,$key,$provider,$barcode]))
                 throw new \DomainException('Bu stok kartı için aynı pazaryerinde farklı barkodla bir gönderim zaten var.');
             $existing=$this->db->one('SELECT product_key,provider,barcode,state,receipt,payload FROM '.self::TABLE.' WHERE company_id=? AND provider=? AND barcode=?',[$company,$provider,$barcode]);

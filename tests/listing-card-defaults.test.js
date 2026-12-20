@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {cardAttribute,offerDefaults} from '../public/listing-card-defaults.js';
-import {pttavmDraftDefaults,validN11Barcode,validPttavmBarcode} from '../public/inventory-product-configuration.js';
-import {sellerFields} from '../public/listing-draft-details.js';
+import {pttavmDraftDefaults,validChannelBarcode,validN11Barcode} from '../public/inventory-product-configuration.js';
+import {sellerFields,sellerValues} from '../public/listing-draft-details.js';
 import {publicationFields} from '../public/trendyol-publication.js';
 
 test('marketplace choices inherit an unambiguous exact card value',()=>{
@@ -36,13 +36,24 @@ test('n11 allows optional seller codes and valid GTINs without accepting invalid
  for(const value of [null,123,'INVALID BARCODE','<sku>','A'.repeat(41),'4006381333932','00000000','123','.-'])assert.equal(validN11Barcode(value),false,String(value));
 });
 
-test('PTT AVM accepts an explicit seller barcode and only falls back to a valid card GTIN',()=>{
+test('PTT AVM and Pazarama accept an explicit seller barcode and only fall back to a valid card GTIN',()=>{
  const gtin='4006381333931';
- for(const value of ['Shop_1.02-A','a'.repeat(40),gtin])assert.equal(validPttavmBarcode(value,''),true,value);
- for(const value of [null,123,'IN VALID','<sku>','a'.repeat(41),'4006381333932','00000000','123','.-','12-34.56'])
-  assert.equal(validPttavmBarcode(value,gtin),false,String(value));
- assert.equal(validPttavmBarcode('',gtin),true);
- for(const value of ['','Shop_1.02-A','4006381333932',null])assert.equal(validPttavmBarcode('',value),false);
+ for(const value of ['A','Shop_1.02-A','a'.repeat(40),gtin])assert.equal(validChannelBarcode(value,''),true,value);
+ for(const value of [null,123,'IN VALID','<sku>','Şube','a'.repeat(41),'4006381333932','00000000','123','.-','12-34.56'])
+  assert.equal(validChannelBarcode(value,gtin),false,String(value));
+ assert.equal(validChannelBarcode('',gtin),true);
+ for(const value of ['','Shop_1.02-A','4006381333932',null])assert.equal(validChannelBarcode('',value),false);
+});
+
+test('Pazarama stores explicit seller barcodes separately from the product and publication fields',()=>{
+ const card={sku:'SKU-2',barcode:'4006381333931'};
+ const schema={barcode:{type:'text',label:'Kanal barkodu',channelOnly:true}};
+ for(const value of ['Shop_1.02-A','']){
+  const draft=sellerValues({querySelector:()=>({querySelectorAll:()=>[{name:'seller.barcode',value}]})});
+  assert.deepEqual(draft,{sellerFields:{barcode:value}});
+  assert.ok(sellerFields(schema,draft,card,{hideVariants:true}).includes('value="'+value+'"'));
+  assert.equal(card.barcode,'4006381333931');
+ }
 });
 
 test('PTT AVM defaults the brand from the card and keeps existing publication choices',()=>{

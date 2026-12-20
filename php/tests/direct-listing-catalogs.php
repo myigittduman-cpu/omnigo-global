@@ -242,6 +242,20 @@ $pz=new Omnigo\PazaramaListingPublication(function($method,$url,$headers,$body)u
 },$pzAuth);
 $pzDraft=array_replace($draft,['brandId'=>$brand,'categoryId'=>$category,'attributes'=>[['name'=>$attribute,'value'=>$value]]]);
 $pzItem=Omnigo\PazaramaListingPublication::payload($card,$pzDraft,4,$images);
+check($pzItem['barcode']===$barcode,'Pazarama kanal barkodu yoksa kartın geçerli GTIN değeri kullanılır.');
+$pzCustom=array_replace($pzDraft,['sellerFields'=>['barcode'=>'Store-2026_A.2']]);
+$pzNoGtin=array_replace($card,['barcode'=>null]);
+$pzCustomItem=Omnigo\MarketplacePublicationQueue::listingPayload('pazarama',$pzNoGtin,$pzCustom,['desi'=>4,'images'=>$images]);
+check($pzCustomItem['barcode']==='Store-2026_A.2'&&$pzCustomItem['product']['Code']==='Store-2026_A.2'&&
+    $pzCustomItem['product']['stockCode']===$card['sku']&&$pzNoGtin['barcode']===null,
+    'Pazarama satıcı barkodu kanal ile sınırlıdır, kart barkodu ve SKU korunur.');
+foreach(['','12345','BAD VALUE','***',str_repeat('A',41),['wrong']] as $pzInvalid){
+    try{
+        Omnigo\PazaramaListingPublication::payload(array_replace($card,['barcode'=>'HB-CATALOG-ID']),
+            array_replace($pzDraft,['sellerFields'=>['barcode'=>$pzInvalid]]),4,$images);
+        throw new RuntimeException('Geçersiz kanal barkodu veya kendiliğinden alınan katalog kodu kabul edildi.');
+    }catch(InvalidArgumentException){}
+}
 try{$pz->submit($pzConfig,$pzItem,time()+20);throw new RuntimeException('Pazarama onaysız mevcut ilan atlanmamalı.');}
 catch(DomainException){check($pzWrites===[],'Onay bekleyen veya reddedilmiş Pazarama ilanı yeniden oluşturulmaz.');}
 $notFound=['success'=>false,'messageCode'=>'MER-4','data'=>null,'userMessage'=>'Ürün bulunamadı.',

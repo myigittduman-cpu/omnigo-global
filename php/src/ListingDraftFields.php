@@ -96,6 +96,7 @@ final class ListingDraftFields
         ],
         'pazarama'=>[
             'sellerSku'=>['label'=>'Stok kodu','type'=>'text'],
+            'barcode'=>['label'=>'Kanal barkodu (satıcı barkodu veya EAN)','type'=>'text','channelOnly'=>true],
             'discountPrice'=>['label'=>'İndirimli satış fiyatı (₺)','type'=>'money'],
             'specialTax'=>['label'=>'ÖTV oranı (%)','type'=>'percent'],
             'instructionUrl'=>['label'=>'Kullanım kılavuzu','type'=>'url'],
