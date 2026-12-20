@@ -243,7 +243,10 @@ final class MarketplacePublicationQueue
         $prepared=$gateway->prepare($card,$draft,$fields);
         if($prepared['barcode']!==$old['barcode'])throw new \DomainException('Başvurunun barkodu değişti.');
         $checkedAt=self::cicekCatalogCheck($input['catalog']??[],$company,$version,$prepared['sku'],$prepared['barcode']);
-        $payload=$gateway->cicekImageRetry($receipt,json_decode($old['payload'],true,32,JSON_THROW_ON_ERROR),$prepared);
+        $payload=$gateway->cicekImageRetry($receipt,json_decode($old['payload'],true,32,JSON_THROW_ON_ERROR),$prepared,[
+            'company'=>$company,'product'=>$key,'sourceImages'=>$input['sourceImages']??[],
+            'galleryRefs'=>$draft['publicationDraft']['images']??[],'signedImages'=>$fields['images']??[],
+        ]);
         $payload['catalogCheckedAt']=$checkedAt;
         return $this->persistDirect($company,$card,$actor,$provider,$input,$version,$payload,$old);
     }
@@ -418,9 +421,16 @@ final class MarketplacePublicationQueue
     /** Read one due batch status. The waiting path can never lease a create or offer operation. */
     public function reviewWaitingCiceksepeti(int $company,string $product,int $deadline):bool
     {
-        if($company<1||!preg_match('/^[a-f0-9]{64}$/D',$product))
+        return $this->reviewWaiting($company,$product,'ciceksepeti',$deadline);
+    }
+
+    /** Refresh an exact seller's pending listing without consuming any other queued work. */
+    public function reviewWaiting(int $company,string $product,string $provider,int $deadline):bool
+    {
+        if($company<1||!preg_match('/^[a-f0-9]{64}$/D',$product)||
+            !in_array($provider,['ciceksepeti','pttavm','pazarama'],true))
             throw new \InvalidArgumentException('İlanın mağaza ve stok kartı bilgilerini kontrol edin.');
-        return $this->advanceDue($deadline,[$company,$product,'ciceksepeti','waiting']);
+        return $this->advanceDue($deadline,[$company,$product,$provider,'waiting']);
     }
 
     private function advanceDue(int $deadline,array $target=[]):bool

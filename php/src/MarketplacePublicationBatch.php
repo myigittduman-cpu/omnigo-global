@@ -100,6 +100,8 @@ final class MarketplacePublicationBatch
                     $missing=MarketplacePublicationRequirements::missing($provider,$card,$draft,$gateway->fields($draft['categoryId']));
                 }
                 if($missing)return self::incomplete($missing);
+                $issues=MarketplacePublicationRequirements::imageIssues($draft,$deadline);
+                if($issues)return ['state'=>'blocked','message'=>implode('. ',$issues).'.'];
             }
             if($submit)return $this->queue->enqueueDirect($company,$card,$actor,$provider,$draft,$args,$deadline);
             $fields=MarketplacePublicationImages::fields($this->db,$company,$card,$provider,$draft['publicationDraft']??[]);

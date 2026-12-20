@@ -76,15 +76,16 @@ final class PttavmListingPublication
         [$seller,$headers]=$this->connection($configuration);
         $result=$this->http->request('GET',self::BASE.'products/tracking-result/'.rawurlencode($receipt),$headers,null,$deadline);
         if(($result['trackingId']??null)!==$receipt)throw new MarketplaceStockFailure();
-        $state=$result['status']??null;
-        if(in_array($state,['Waiting','InProgress'],true))return 'waiting';
-        if($state==='Cancelled')return 'rejected';
+        $state=self::trackingState($result['status']??null);
+        if(in_array($state,['WAITING','INPROGRESS','IN_PROGRESS'],true))return 'waiting';
+        if($state==='CANCELLED')return 'rejected';
         $summary=$result['productsSubTrackingResult']??[];$rows=$summary['productBasedInfos']??null;
-        if($state!=='Completed'||($summary['countOfTotalProducts']??null)!==1||!is_array($rows)||!array_is_list($rows)||count($rows)!==1||
+        if($state!=='COMPLETED'||($summary['countOfTotalProducts']??null)!==1||!is_array($rows)||!array_is_list($rows)||count($rows)!==1||
             ($rows[0]['barcode']??null)!==$item['barcode'])throw new MarketplaceStockFailure();
         $row=$rows[0];
-        if(($row['status']??null)==='Cancelled'||!empty($row['failureReasons']))return 'rejected';
-        if(($row['status']??null)!=='Completed')return 'waiting';
+        $productState=self::trackingState($row['status']??null);
+        if($productState==='CANCELLED'||!empty($row['failureReasons']))return 'rejected';
+        if($productState!=='COMPLETED')return 'waiting';
         $listing=$this->lookup($headers,$seller,$item['barcode'],$deadline);
         if($listing===null)return 'waiting';
         $ean=$listing['ean']??'';$gtin=$listing['gtin']??'';
@@ -95,6 +96,11 @@ final class PttavmListingPublication
         return ($listing['aktif']??null)===true&&($listing['mevcut']??null)===true&&
             ($listing['miktar']??null)===$item['quantity']&&$expectedPrice!==null&&
             InventoryCatalogOfferPrice::extract('pttavm',$listing)===$expectedPrice?'approved':'waiting';
+    }
+
+    private static function trackingState(mixed $state):string
+    {
+        return is_string($state)?strtoupper($state):'';
     }
 
     private function lookup(array $headers,string $seller,string $barcode,int $deadline):?array

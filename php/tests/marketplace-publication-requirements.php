@@ -36,6 +36,22 @@ $cs['description']=$draft['description'];
 $cs['publicationDraft']=['deliveryType'=>2,'deliveryMessageType'=>5,'fields'=>['15'=>'123'],
     'sellerBarcode'=>'SKU-100','images'=>['https://example.org/photo.jpg']];
 if(Requirements::missing('ciceksepeti',[],$cs,$schema)!==[])throw new RuntimeException('Çiçeksepeti satıcı barkodu.');
+$images=$cs;
+$images['publicationDraft']['images']=['gallery:'.str_repeat('a',48),'https://example.org/offline.jpg',
+    'https://example.org/denied.jpg','https://example.org/html.jpg','https://example.org/valid.png','https://example.org/unused.jpg'];
+$fetched=[];
+$issues=Requirements::imageIssues($images,time()+15,static function(string $url)use(&$fetched):string{
+    $fetched[]=$url;
+    return match(basename($url)){
+        'offline.jpg'=>throw new Omnigo\SyncFailure(404),
+        'denied.jpg'=>throw new Omnigo\SyncFailure(429),
+        'html.jpg'=>'<html>error</html>',
+        'valid.png'=>base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=',true),
+    };
+});
+if(count($fetched)!==4||count($issues)!==3||!str_starts_with($issues[0],'2. görsel bulunamadı')
+    ||!str_starts_with($issues[1],'3. görsel doğrulanamadı')||!str_starts_with($issues[2],'4. görsel'))
+    throw new RuntimeException('Çiçeksepeti görsel kontrolü.');
 $catalog=['sellerFields'=>['catalogId'=>'235'],'shippingTemplate'=>'SHIP','quantity'=>1,'priceCents'=>300];
 checkFields(Requirements::missing('n11',[],$catalog),['Kart barkodu (GTIN)','Kargoya hazırlık süresi'],['Ürün görselleri']);
 checkFields(Requirements::missing('koctas',$card,$catalog),['Ürün durum kodu'],['İlan başlığı','Kategori','Ürün görselleri','KDV oranı']);

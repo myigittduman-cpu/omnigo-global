@@ -457,30 +457,68 @@ final class DirectListingPublication
         return ['status'=>strtolower($status),'issues'=>$issues];
     }
 
-    /** Only the ordered image prefix may change after a seller-confirmed image-count rejection. */
-    public function cicekImageRetry(string $receipt,array $old,array $prepared):array
+    /** Only stored gallery references resolved by MarketplacePublicationImages may replace failed source URLs. */
+    private static function cicekGalleryRetry(array $images,mixed $urls,array $context):bool
+    {
+        $company=$context['company']??null;$key=$context['product']??null;
+        $sources=$context['sourceImages']??null;$refs=$context['galleryRefs']??null;
+        if(PHP_SAPI!=='cli'||!is_int($company)||$company<1||!is_string($key)||!preg_match('/^[a-f0-9]{64}$/D',$key)||
+            !is_array($urls)||!array_is_list($urls)||count($urls)!==count($images)||$urls!==($context['signedImages']??null)||
+            !is_array($sources)||count($sources)!==count($images)||!is_array($refs)||!array_is_list($refs)||count($refs)!==count($images))
+            return false;
+        $seen=[];$now=time();
+        foreach($images as $index=>$source){
+            if(!InventoryImageCandidates::valid($source)||strtolower(parse_url($source,PHP_URL_HOST))==='yonetim.omnigoglobal.com')
+                return false;
+            $id=$sources[$source]??null;$url=$urls[$index];
+            if(!is_string($id)||!preg_match('/^[a-f0-9]{48}$/D',$id)||isset($seen[$id])||$refs[$index]!=='gallery:'.$id||!is_string($url))
+                return false;
+            $seen[$id]=true;
+            $prefix='https://yonetim.omnigoglobal.com/api/listing-image?'.http_build_query([
+                'company'=>$company,'product'=>$key,'image'=>$id,'provider'=>'ciceksepeti',
+            ]);
+            if(!str_starts_with($url,$prefix)||!preg_match('/^&until=([1-9][0-9]{9})&signature=[a-f0-9]{64}$/D',substr($url,strlen($prefix)),$match)||
+                (int)$match[1]<=$now||(int)$match[1]>$now+1209600)
+                return false;
+        }
+        return true;
+    }
+
+    /** A rejected batch can retry once, either with its first five images or verified gallery replacements in source order. */
+    public function cicekImageRetry(string $receipt,array $old,array $prepared,array $context=[]):array
     {
         $product=$old['data']['products'][0]??[];
         $images=$product['images']??null;
         if($this->provider!=='ciceksepeti'||$this->config['environment']!=='production'||
             !preg_match('/^[a-zA-Z0-9_-]{1,100}$/D',$receipt)||isset($old['previousReceipt'])||
-            !is_array($images)||!array_is_list($images)||count($images)<=self::CICEK_IMAGE_LIMIT||
+            !is_array($images)||!array_is_list($images)||!$images||
             count($images)!==($old['imageCount']??null)||($old['data']['products']??null)!==[$product]||
             ($product['stockCode']??null)!==$old['sku']||($product['barcode']??null)!==$old['barcode'])
             throw new \DomainException('Önceki Çiçeksepeti görsel sayısı veya ilan kimliği doğrulanamadı.');
-        $old['data']['products'][0]['images']=array_slice($images,0,self::CICEK_IMAGE_LIMIT);
-        $old['imageCount']=self::CICEK_IMAGE_LIMIT;
-        if($old!==$prepared)throw new \DomainException('İlk beş görsel veya ilan bilgileri değişti.');
+        $code=count($images)>self::CICEK_IMAGE_LIMIT?1030:1035;
+        if($code===1030){
+            $old['data']['products'][0]['images']=array_slice($images,0,self::CICEK_IMAGE_LIMIT);
+            $old['imageCount']=self::CICEK_IMAGE_LIMIT;
+        }else{
+            $urls=$prepared['data']['products'][0]['images']??null;
+            if(!self::cicekGalleryRetry($images,$urls,$context))
+                throw new \DomainException('Çiçeksepeti görselleri bu mağazanın ürün galerisinde aynı sırayla doğrulanamadı.');
+            $old['data']['products'][0]['images']=$urls;
+        }
+        if($old!==$prepared)throw new \DomainException('Görsel sırası veya ilan bilgileri değişti.');
         $reply=$this->get('/api/v1/Products/batch-status/'.rawurlencode($receipt));
         $item=$reply['items'][0]??[];
         $reasons=$item['failureReasons']??[];
         if(($reply['batchId']??null)!==$receipt||!in_array($reply['itemCount']??null,[1,'1'],true)||
             ($reply['items']??null)!==[$item]||!in_array($item['status']??null,['Fail','Failed'],true)||
             ($item['data']['stockCode']??null)!==$prepared['sku']||($item['data']['barcode']??$prepared['barcode'])!==$prepared['barcode']||
-            !empty($item['errors'])||!is_array($reasons)||!array_is_list($reasons)||count($reasons)!==1||
-            !in_array($reasons[0]['code']??null,[1030,'1030'],true)||($reasons[0]['codeStr']??'1030')!=='1030')
-            throw new \DomainException('Çiçeksepeti yalnızca görsel sayısı nedeniyle ret verdiğini doğrulamadı.');
-        return $prepared+['previousReceipt'=>$receipt,'previousErrorCode'=>1030,'previousImageCount'=>count($images)];
+            !empty($item['errors'])||!is_array($reasons)||!array_is_list($reasons)||!$reasons||($code===1030&&count($reasons)!==1))
+            throw new \DomainException('Çiçeksepeti görsel reddi doğrulanamadı.');
+        foreach($reasons as $reason){
+            if(!in_array($reason['code']??null,[$code,(string)$code],true)||($reason['codeStr']??(string)$code)!==(string)$code)
+                throw new \DomainException('Çiçeksepeti farklı bir nedenle ret verdi. İlanı kontrol edin.');
+        }
+        return $prepared+['previousReceipt'=>$receipt,'previousErrorCode'=>$code,'previousImageCount'=>count($images)];
     }
 
     public function submit(array $payload):string

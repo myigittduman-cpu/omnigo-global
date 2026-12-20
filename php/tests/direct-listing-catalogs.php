@@ -66,8 +66,9 @@ $ptt=new PttavmListingPublication(function($method,$url,$headers,$body)use($barc
     }
     if(str_ends_with($path,'/tracking-result/test-ptt')){
         check($method==='GET','PttAVM katalog sonucu stok-fiyat POST servisiyle karışmaz.');
-        return reply(['trackingId'=>'test-ptt','status'=>'Completed','productsSubTrackingResult'=>['countOfTotalProducts'=>1,
-            'productBasedInfos'=>[['barcode'=>'SAMPLE-SKU','productId'=>54,'status'=>'Completed']]]]);
+        $status=$pttPhase==='uppercase'?'COMPLETED':'Completed';
+        return reply(['trackingId'=>'test-ptt','status'=>$status,'productsSubTrackingResult'=>['countOfTotalProducts'=>1,
+            'productBasedInfos'=>[['barcode'=>'SAMPLE-SKU','productId'=>54,'status'=>$status]]]]);
     }
     if(str_ends_with($path,'/products')){
         if($pttPhase==='auth_error')return reply([],401);
@@ -130,6 +131,12 @@ $pttOffer=['kdVli'=>0,'kdVsiz'=>104.167,'kdvOran'=>20];
 check($ptt->review($config,$pttReceipt,$barcode,time()+20,$pttItem)==='approved','PttAVM KDV hariç bedel ve oran ile brüt fiyatını doğrular.');
 $pttOffer=[];
 check($ptt->review($config,$pttReceipt,$barcode,time()+20,$pttItem)==='approved','PttAVM mağaza, barkod, satıcı kodu ve ürün kimliği eşleşir.');
+$pttPhase='uppercase';
+check($ptt->review($config,$pttReceipt,$barcode,time()+20,$pttItem)==='approved','PTT AVM büyük harfli takip sonucu da doğrulanır.');
+$pttOffer=['miktar'=>3];
+check($ptt->review($config,$pttReceipt,$barcode,time()+20,$pttItem)==='waiting','Büyük harfli takip yanıtında da adet farklıysa işlem açık kalır.');
+$pttPhase='active';
+$pttOffer=[];
 
 $db=new Database(['dsn'=>'sqlite::memory:']);
 $db->pdo->exec(file_get_contents(__DIR__.'/schema.sqlite.sql'));

@@ -5,6 +5,35 @@ namespace Omnigo;
 /** Collect independent omissions before the existing channel payload and schema checks. */
 final class MarketplacePublicationRequirements
 {
+    /** Check only the ordered photos that will be sent. Gallery references are checked by the image signer. */
+    public static function imageIssues(array $draft,int $deadline,?\Closure $read=null):array
+    {
+        $input=$draft['publicationDraft']??[];
+        $images=array_slice(DirectListingPublication::draftImages($input),0,DirectListingPublication::CICEK_IMAGE_LIMIT);
+        $read??=static fn(string $url,int $until):string=>(new InventoryImageHttp())->get($url,$until);
+        $issues=[];
+        foreach($images as $index=>$url){
+            if(str_starts_with($url,'gallery:'))continue;
+            $label=($index+1).'. görsel';
+            if(time()+2>=$deadline){
+                $issues[]=$label.' ve sonraki bağlantılar kontrol edilemedi. Önizlemeyi yenileyin';
+                break;
+            }
+            try{
+                $bytes=$read($url,min($deadline,time()+5));
+                $meta=@getimagesizefromstring($bytes);
+                if(!$meta||!in_array($meta[2],[IMAGETYPE_JPEG,IMAGETYPE_PNG,IMAGETYPE_WEBP],true))
+                    $issues[]=$label.' için geçerli bir ürün fotoğrafı seçin';
+                unset($bytes);
+            }catch(SyncFailure|\DomainException $error){
+                $issues[]=$error instanceof SyncFailure&&in_array($error->httpStatus,[404,410],true)
+                    ?$label.' bulunamadı. Galeriden seçin veya bağlantıyı değiştirin'
+                    :$label.' doğrulanamadı. Bağlantıyı kontrol edip tekrar deneyin';
+            }
+        }
+        return $issues;
+    }
+
     /** @return list<string> */
     public static function missing(string $provider,array $card,array $draft,array $categoryFields=[]):array
     {
