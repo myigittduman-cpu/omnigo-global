@@ -84,15 +84,24 @@ final class MarketplacePublicationBatch
         if((!$retry||$provider==='pttavm')&&$label&&$this->db->one("SELECT l.listing_key FROM inventory_listings l
             WHERE l.company_id=? AND l.product_key=? AND l.provider=? AND l.remote_id NOT LIKE 'order-sku:%' AND $sellerRows LIMIT 1",[$company,$card['product_key'],$label]))
             return ['state'=>'existing','message'=>'İlan zaten bu stok kartına bağlı. Fiyat ve stok için kartın Fiyat / Stok ekranını kullanın.'];
-        if($draft===null)throw new \DomainException('Pazaryerinin ilan taslağını kaydedin.');
+        if($draft===null)return ['state'=>'blocked','message'=>'Pazaryerinin ilan taslağını kaydedin.','missingFields'=>['İlan taslağı']];
+        $missing=MarketplacePublicationRequirements::missing($provider,$card,$draft);
+        if($missing&&$provider!=='ciceksepeti')return self::incomplete($missing);
         $args=[...($draft['submissionFields']??[]),'provider'=>$provider,'confirmed'=>true,'version'=>$version];
         if(in_array($provider,DirectListingPublication::PROVIDERS,true)){
             if(time()+2>=$deadline)throw new \DomainException('Bu pazaryerinin doğrulamasını ayrı yeniden deneyin.');
             [$configuration,$connectionVersion]=DirectListingRoutes::connection($this->db,$company,$provider);
             if(!DirectListingRoutes::approved($this->db,$company,$provider,$connectionVersion))
                 throw new \DomainException('Canlı ilan gönderim yetkisi doğrulanmayı bekliyor.');
-            if($submit)return $this->queue->enqueueDirect($company,$card,$actor,$provider,$draft,$args,$deadline);
             $gateway=new DirectListingPublication($provider,$configuration,$deadline);
+            if($provider==='ciceksepeti'){
+                // The gateway reuses the same seller-scoped category schema during preparation.
+                if(ctype_digit($draft['categoryId']??'')){
+                    $missing=MarketplacePublicationRequirements::missing($provider,$card,$draft,$gateway->fields($draft['categoryId']));
+                }
+                if($missing)return self::incomplete($missing);
+            }
+            if($submit)return $this->queue->enqueueDirect($company,$card,$actor,$provider,$draft,$args,$deadline);
             $fields=MarketplacePublicationImages::fields($this->db,$company,$card,$provider,$draft['publicationDraft']??[]);
             $prepared=$gateway->prepare($card,$draft,$fields);
             $result=$gateway->preview($prepared);
@@ -109,5 +118,10 @@ final class MarketplacePublicationBatch
         MarketplacePublicationQueue::listingPayload($provider,$card,$draft,$fields);
         return ['state'=>'ready','imageCount'=>$provider==='koctas'||($provider==='n11'&&
             trim((string)($draft['sellerFields']['catalogId']??''))!=='')?0:count($args['images']??[])];
+    }
+
+    private static function incomplete(array $missing):array
+    {
+        return ['state'=>'blocked','missingFields'=>$missing,'message'=>'Eksik zorunlu alanlar: '.implode(', ',$missing).'.'];
     }
 }

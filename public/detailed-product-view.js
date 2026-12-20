@@ -78,7 +78,8 @@ export function detailedProductView(details,descriptions){
   '<div data-discount-field hidden>'+input('discountValue','n11 indirim değeri',money)+'</div><p class="form-help" data-price-preview role="status"></p>'+
   '<div class="detailed-channel-prices" data-channel-prices></div></div></fieldset></div><div><fieldset><legend>Stok Adedi</legend><div class="manual-field-grid">'+
   input('amount','İlk ilan stok adedi','type="number" value="0" min="0" max="100000000" step="1"',true)+
-  '</div></fieldset><fieldset><legend>Bağlantı sağlanacak platformlar</legend><div class="publication-channel-selection" data-detailed-platforms></div><p class="form-help" data-platform-status role="status"></p></fieldset></div></div>';
+  '</div></fieldset><fieldset><legend>Bağlantı sağlanacak platformlar</legend><div class="publication-channel-selection" data-detailed-platforms></div><p class="form-help" data-platform-status role="status"></p>'+
+  '<button type="button" class="btn" data-open-requirements hidden>Pazaryeri koşullarını gör</button></fieldset></div></div>';
  const content='<fieldset class="product-required-group"><legend>Görseller & Açıklamalar</legend><div class="manual-field-grid">'+
   field('images','Ürün görselleri','<input id="detailed-images" type="file" accept="image/png,image/jpeg,image/webp" multiple data-detailed-images><p class="form-help">En fazla 12 PNG, JPEG veya WebP dosyası. Dosya başına 5 MB.</p><div class="detailed-image-link"><label>Görsel bağlantısı<input type="url" maxlength="2048" placeholder="https://" data-image-link></label><button type="button" class="btn" data-add-image-link>Bağlantıyı ekle</button></div><ol class="stock-content-gallery" data-detailed-gallery></ol>',true)+
   productDescriptionEditor(descriptions)+'</div></fieldset>';
@@ -89,7 +90,7 @@ export function detailedProductView(details,descriptions){
  return '<form class="form-grid manual-product-form detailed-product-form" data-manual-product novalidate>'+
   '<nav class="product-workspace-tabs" role="tablist" aria-label="Yeni ürün bölümleri">'+tabs.map(([id,label],index)=>heading(id,label,index)).join('')+'</nav>'+
   '<div class="manual-product-panels">'+section('general',0,general)+section('content',1,content)+section('quick',1,quick)+
-  section('marketplaces',1,'<p class="form-help">Seçtiğiniz pazaryerlerinin kategori, ürün özelliği ve teslimat bilgilerini stok kartı oluşturulduktan sonra bu adımda tamamlayın.</p><div data-platform-preview></div>')+
+  section('marketplaces',1,'<p class="form-help">Bir alanı seçerek düzenleyebilirsiniz. Kaydettiğinizde stok kartı oluşturulur. İlanı göndermeden önce pazaryeri kategorisini ve o kategoriye ait zorunlu özellikleri sonraki adımda doğrulayın.</p><div data-platform-preview></div>')+
   '</div><footer class="manual-product-footer"><p class="form-error" role="alert"></p><button type="submit" class="btn primary">Kaydet ve pazaryerlerine devam et</button></footer></form>';
 }
 
@@ -100,4 +101,17 @@ export function detailedPlatformOptions(channels){
 
 export function detailedChannelPrices(channels){
  return channels.map(channel=>input('price-'+channel.id,channel.label+' satış fiyatı','maxlength="18" inputmode="decimal" placeholder="Ortak fiyatı kullan"')).join('');
+}
+
+export function detailedPlatformPreview({common,rows}){
+ const controls=list=>list.map(({field,label})=>'<button type="button" class="btn" data-correct-field="'+esc(field)+'"><span class="publication-missing">'+esc(label)+'</span></button>').join('');
+ if(!rows.length)return '<button type="button" class="btn" data-select-platforms>Genel bölümünden pazaryeri seçin</button>';
+ const shared=common.length?'<fieldset class="product-required-group"><legend>Ortak alanlar</legend><div class="manual-field-grid">'+controls(common)+'</div></fieldset>':'';
+ return shared+'<div class="manual-field-grid">'+rows.map(({channel,missing,later})=>
+  '<fieldset><legend><span class="publication-marketplace">'+(marketplaceLogo(channel.label)||'')+esc(channel.label)+'</span></legend>'+
+  '<div class="detailed-product-field">'+controls(missing)+
+  '<strong>Kaydettikten sonra doğrulayın</strong><ul class="publication-missing">'+later.map(label=>'<li>'+esc(label)+'</li>').join('')+'</ul>'+
+  (channel.id==='koctas'?'<small>Katalogda barkod eşleşmesi gerekir.</small>':
+   channel.id==='pttavm'?'<small>Yalnızca ayrı kategori özelliği gerektirmeyen ürünler.</small>':'<small>Zorunlu özellikler kategori seçilince görünür.</small>')+
+  '</div></fieldset>').join('')+'</div>';
 }

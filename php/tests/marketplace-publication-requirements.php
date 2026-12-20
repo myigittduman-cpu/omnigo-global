@@ -1,0 +1,48 @@
+<?php
+declare(strict_types=1);
+require dirname(__DIR__).'/bootstrap.php';
+
+use Omnigo\MarketplacePublicationRequirements as Requirements;
+
+function checkFields(array $missing,array $required,array $allowed=[]):void
+{
+    if(array_diff($required,$missing)||array_intersect($allowed,$missing))
+        throw new RuntimeException('Alanlar beklenenden farklı. '.implode(', ',$missing));
+}
+
+$card=['barcode'=>'4006381333931','sku'=>'SKU-100'];
+$draft=['title'=>'Örnek ürün başlığı','categoryId'=>'12','description'=>str_repeat('Ürün bilgisi. ',4),
+    'priceCents'=>88000,'quantity'=>1,'brandId'=>'Marka','vatRate'=>0,
+    'submissionFields'=>['images'=>['https://example.org/photo.jpg']]];
+$ptt=$draft;
+unset($ptt['brandId'],$ptt['vatRate']);
+checkFields(Requirements::missing('pttavm',['barcode'=>''],$ptt),
+    ['Marka','KDV oranı','Desi (0–300)','Satıcı barkodu veya GTIN'],['Ürün görselleri']);
+$draft['submissionFields']['desi']=0.96;
+if(Requirements::missing('pttavm',$card,$draft)!==[])throw new RuntimeException('PTT küsuratlı desi.');
+checkFields(Requirements::missing('pazarama',$card,$draft),['Desi (1–300 tam sayı)'],['KDV oranı']);
+$draft['submissionFields']['desi']=1;
+if(Requirements::missing('pazarama',$card,$draft)!==[])throw new RuntimeException('Pazarama tam sayı desi.');
+$draft['quantity']=0;
+checkFields(Requirements::missing('pttavm',$card,$draft),['Stok adedi']);
+checkFields(Requirements::missing('trendyol',[],$draft),['İlan barkodu veya GTIN','Menşe ülke kodu'],['Stok adedi']);
+$schema=[['id'=>'15','required'=>true,'label'=>'Renk'],['id'=>'25','required'=>false,'label'=>'Materyal']];
+$cs=$draft;
+unset($cs['vatRate'],$cs['brandId']);
+$cs['description']='<b>Kısa</b>';
+checkFields(Requirements::missing('ciceksepeti',$card,$cs,$schema),
+    ['Renk','Ürün görselleri','Ürün açıklaması (en az 30 karakter)','Teslimat tipi','Teslimat süresi'],['KDV oranı','Materyal','Marka']);
+$cs['description']=$draft['description'];
+$cs['publicationDraft']=['deliveryType'=>2,'deliveryMessageType'=>5,'fields'=>['15'=>'123'],
+    'sellerBarcode'=>'SKU-100','images'=>['https://example.org/photo.jpg']];
+if(Requirements::missing('ciceksepeti',[],$cs,$schema)!==[])throw new RuntimeException('Çiçeksepeti satıcı barkodu.');
+$catalog=['sellerFields'=>['catalogId'=>'235'],'shippingTemplate'=>'SHIP','quantity'=>1,'priceCents'=>300];
+checkFields(Requirements::missing('n11',[],$catalog),['Kart barkodu (GTIN)','Kargoya hazırlık süresi'],['Ürün görselleri']);
+checkFields(Requirements::missing('koctas',$card,$catalog),['Ürün durum kodu'],['İlan başlığı','Kategori','Ürün görselleri','KDV oranı']);
+foreach(['mediamarkt','teknosa'] as $channel){
+    checkFields(Requirements::missing($channel,$card,$draft),['Ürün durum kodu','Lojistik sınıfı kodu','Kargoya hazırlık süresi']);
+}
+checkFields(Requirements::missing('hepsiburada',$card,$draft),['Garanti süresi (ay)','Paket ağırlığı (kg)']);
+checkFields(Requirements::missing('amazontr',[],$draft),['Kart barkodu (GTIN)','Ürün görselleri'],['KDV oranı']);
+checkFields(Requirements::missing('idefix',[],$draft),['Kart barkodu (GTIN)','Kargoya hazırlık süresi']);
+echo "Marketplace requirement checks passed\n";

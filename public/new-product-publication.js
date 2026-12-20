@@ -5,6 +5,7 @@ import {marketplaceLogo} from './marketplace-branding.js';
 import {confirmAction} from './action-confirmation.js';
 import {displayMoneyAmount,parseMoneyAmount} from './money-value.js';
 import {directDraftImageLimit} from './direct-listing-publication.js';
+import {listingMissingText,listingReviewMessage,listingReviewState} from './listing-draft-details.js';
 
 export const publicationChannelIds=new Set(['hepsiburada','n11','idefix','pttavm','pazarama','koctas','trendyol']);
 
@@ -71,7 +72,7 @@ export function publicationDraftDefaults(form,product){
  };
 }
 
-export function mountPublicationBatch(trigger,{company,item,channels,current,signal,version,saved,selection:selectionDefaults,onPreview}){
+export function mountPublicationBatch(trigger,{company,item,channels,current,signal,version,saved,selection:selectionDefaults,onPreview,editDraft,draftMissing}){
  if(!trigger)return;
  const url='/inventory/product-publication?'+new URLSearchParams({company,productKey:item.key});
  const channelMap=new Map(channels.map(channel=>[channel.id,channel]));
@@ -109,29 +110,51 @@ export function mountPublicationBatch(trigger,{company,item,channels,current,sig
   const close=dialog.querySelector('[data-close]');
   const controller=new AbortController();
   const active=()=>dialog.open&&current()&&!controller.signal.aborted;
-  let verification=null,rows=[],timer,busy=false;
+  let verification=null,rows=[],timer,busy=false,editProvider=null;
   const shut=()=>{if(dialog.open)dialog.close();};
   signal.addEventListener('abort',shut,{once:true});
   dialog.addEventListener('close',()=>{
    signal.removeEventListener('abort',shut);
    controller.abort();clearTimeout(timer);dialog.remove();
-   if(current())trigger.focus();
+   if(!current()||signal.aborted)return;
+   if(editProvider)editDraft(editProvider);
+   else trigger.focus({preventScroll:true});
   },{once:true});
   dialog.canLeaveWorkspace=()=>!busy;
   close.onclick=shut;
   close.autofocus=true;
   function lock(value){
    busy=value;selection.disabled=value;preview.disabled=value;
+   output.querySelectorAll('[data-edit-draft]').forEach(button=>{button.disabled=value;});
    submit.disabled=value||!verification?.approved.length;
+  }
+  output.onclick=event=>{
+   const button=event.target.closest('[data-edit-draft]');
+   if(!button||!active()||busy||!editDraft||!channelMap.has(button.dataset.editDraft))return;
+   editProvider=button.dataset.editDraft;
+   shut();
+  };
+  function stateCell(row){
+   const initial=row.state==='blocked'&&!saved.has(row.provider)&&channelMap.has(row.provider);
+   const missing=listingMissingText(row.missingFields)||(initial?listingMissingText(draftMissing?.(row.provider)):'');
+   const failed=blocked.has(row.state)||Boolean(missing);
+   const editable=editDraft&&(missing||row.state==='blocked'||row.state==='rejected');
+   const state=listingReviewState(row);
+   const status=failed?'error':state==='approved'?'success':'pending';
+   const message=listingReviewMessage(row);
+   const detail=message&&message!==missing?`<div>${esc(message)}</div>`:'';
+   const action=editable?`<button type="button" class="btn" data-edit-draft="${esc(row.provider)}" aria-label="${esc(channelMap.get(row.provider).label)} taslağını aç" ${busy?'disabled':''}>Taslağı aç</button>`:'';
+   return `<td class="publication-state" data-state="${status}">
+    <span>${failed?'<span aria-hidden="true">×</span> ':state==='approved'?'<span aria-hidden="true">✓</span> ':''}${esc(labels[state]??state)}</span>
+    ${missing?`<strong class="publication-missing">${esc(missing)}</strong>`:''}${detail}
+    ${row.receipt?`<small>İşlem ${esc(row.receipt)}</small>`:''}${action}</td>`;
   }
   function render(){
    output.innerHTML=rows.length?`<div class="product-workspace-table publication-preview-table" tabindex="0" aria-label="İlan gönderim sonuçları"><table class="corporate-table">
     <thead><tr><th>Pazaryeri</th><th>İlan ve kategori</th><th>Stok</th><th>Satış fiyatı</th><th>Taslak görselleri</th><th>Durum</th></tr></thead><tbody>
     ${rows.map(row=>`<tr><th scope="row">${channelLogo(channelMap.get(row.provider))}</th><td>${esc(row.title||'—')}${row.categoryId?`<br><small>${esc(row.categoryId)}</small>`:''}</td>
      <td>${esc(row.quantity??'—')}</td><td>${row.priceCents==null?'—':esc(price.format(row.priceCents/100))}</td><td>${row.usesCatalogImages?'Katalog görselleri':esc(row.imageCount??'—')}</td>
-     <td class="publication-state" data-state="${row.state==='approved'?'success':blocked.has(row.state)?'error':'pending'}">
-      ${row.state==='approved'?'<span aria-hidden="true">✓</span> ':blocked.has(row.state)?'<span aria-hidden="true">×</span> ':''}${esc(labels[row.state]??row.state)}
-      ${row.message?`<div>${esc(row.message)}</div>`:''}${row.receipt?`<small>İşlem ${esc(row.receipt)}</small>`:''}</td></tr>`).join('')}</tbody></table></div>`:'';
+     ${stateCell(row)}</tr>`).join('')}</tbody></table></div>`:'';
   }
   async function refresh(){
    clearTimeout(timer);
@@ -158,7 +181,7 @@ export function mountPublicationBatch(trigger,{company,item,channels,current,sig
     if(!active())return;
     rows=result.rows;
     onPreview?.(rows);
-    const approved=rows.filter(row=>row.state==='ready').map(row=>({provider:row.provider}));
+    const approved=rows.filter(row=>listingReviewState(row)==='ready').map(row=>({provider:row.provider}));
     verification={version:result.version,approved};
     render();
     if(rows.some(row=>pending.has(row.state)))void refresh();
@@ -177,6 +200,7 @@ export function mountPublicationBatch(trigger,{company,item,channels,current,sig
     if(!active())return;
     const sent=new Map(results.map(row=>[row.provider,row]));
     rows=rows.map(row=>sent.has(row.provider)?{...row,...sent.get(row.provider)}:row);
+    onPreview?.(results);
     verification=null;
     render();
     if(rows.some(row=>pending.has(row.state)))void refresh();

@@ -3,7 +3,9 @@ import {bindProductDescriptionEditor} from './product-description-editor.js';
 import {api,upload} from './api.js';
 import {esc} from './ui.js';
 import {displayMoneyAmount} from './money-value.js';
-import {detailedChannelPrices,detailedPlatformOptions} from './detailed-product-view.js';
+import {detailedChannelPrices,detailedPlatformOptions,detailedPlatformPreview} from './detailed-product-view.js';
+import {productRequirements} from './detailed-product-requirements.js';
+import {publicationChannelIds} from './new-product-publication.js';
 
 export const detailedDetails={
  secondarySubtitle:'İkinci alt başlık',secondaryShippingPrice:'İkinci ürün kargo fiyatı (₺)',expiry:'Son kullanma tarihi',
@@ -19,13 +21,49 @@ export function bindDetailedProduct(form,{endpoint,alive,signal}){
  const importButton=form.querySelector('[data-source-preview]'),platforms=form.querySelector('[data-detailed-platforms]');
  const platformPreview=form.querySelector('[data-platform-preview]'),platformStatus=form.querySelector('[data-platform-status]');
  const prices=form.querySelector('[data-channel-prices]');
+ const openRequirements=form.querySelector('[data-open-requirements]');
  let images=[],channels=[],loading=false;
  const pricing=bindDetailedPrices(form,{endpoint,alive,signal,channels:()=>channels});
  const selected=()=>[...new FormData(form).getAll('listingProvider')];
+ const productField=name=>form.querySelector('#detailed-'+CSS.escape(name));
+ const showTab=id=>form.querySelector('[data-manual-tab="'+id+'"]').click();
+ openRequirements.onclick=()=>showTab('marketplaces');
+ platformPreview.onclick=event=>{
+  if(event.target.closest('[data-select-platforms]')){
+   showTab('general');
+   (platforms.querySelector('input')??productField('categoryId')).focus();
+   return;
+  }
+  const name=event.target.closest('[data-correct-field]')?.dataset.correctField;
+  if(!name)return;
+  const field=productField(name);
+  if(!field)return;
+  showTab(field.closest('[data-manual-panel]').dataset.manualPanel);
+  focusDescription(field);
+  field.focus();
+ };
+ let previousPreview='';
  function showPlatforms(){
-  const enabled=new Set(selected());
-  platformPreview.innerHTML=channels.filter(channel=>enabled.has(channel.id)).map(channel=>'<p>'+esc(channel.label)+'</p>').join('');
-
+  const data=new FormData(form);
+  const enabled=new Set(data.getAll('listingProvider'));
+  const selectedChannels=channels.filter(channel=>enabled.has(channel.id));
+  const plain=document.createElement('textarea');
+  plain.innerHTML=String(data.get('description0')??'').replace(/<[^>]*>/g,'').replaceAll('<','&lt;');
+  const check=productRequirements(Object.fromEntries(data),selectedChannels,images.length,plain.value.trim());
+  const preview=detailedPlatformPreview(check);
+  if(previousPreview===preview)return;
+  previousPreview=preview;
+  platformPreview.innerHTML=preview;
+  openRequirements.hidden=!selectedChannels.length;
+  const needed=new Set(check.rows.flatMap(row=>row.missing.map(issue=>issue.field)));
+  const count=needed.size+check.common.length;
+  openRequirements.innerHTML=count?'<span class="publication-missing">Eksikleri gör ('+count+')</span>':'Pazaryeri koşullarını gör';
+  for(const mark of form.querySelectorAll('[data-publication-required]'))mark.remove();
+  for(const name of needed){
+   const label=productField(name)?.closest('.detailed-product-field')?.querySelector('label');
+   if(label&&!label.querySelector('.listing-required-mark'))
+    label.insertAdjacentHTML('beforeend','<span class="listing-required-mark" data-publication-required> * Yayın için gerekli</span>');
+  }
  }
  const paint=()=>{
   gallery.innerHTML=images.map((image,index)=>'<li class="detailed-gallery-item">'+
@@ -42,6 +80,7 @@ export function bindDetailedProduct(form,{endpoint,alive,signal}){
    canvas.getContext('2d').drawImage(image.bitmap,(canvas.width-width)/2,(canvas.height-height)/2,width,height);
   }
   file.setCustomValidity(images.length?'':'En az bir ürün görseli ekleyin.');
+  showPlatforms();
  };
  const discard=image=>image?.bitmap?.close();
  signal.addEventListener('abort',()=>images.forEach(discard),{once:true});
@@ -89,7 +128,8 @@ export function bindDetailedProduct(form,{endpoint,alive,signal}){
   }
  };
  paint();
- platforms.onchange=showPlatforms;
+ form.addEventListener('input',showPlatforms,{signal});
+ form.addEventListener('change',showPlatforms,{signal});
  importButton.onclick=async()=>{
   if(loading||!alive())return;
   const input=form.elements.sourceUrl;
@@ -117,7 +157,7 @@ export function bindDetailedProduct(form,{endpoint,alive,signal}){
    if(data.sourceSku){
     const label=document.createElement('label'),use=document.createElement('input');
     use.type='checkbox';label.append(use,' Kaynak ürün kodunu kullan · '+data.sourceSku);
-    apply.addEventListener('click',()=>{if(use.checked&&!form.elements.sku.value)form.elements.sku.value=data.sourceSku;},{once:true});
+    apply.addEventListener('click',()=>{if(use.checked&&!form.elements.sku.value){form.elements.sku.value=data.sourceSku;showPlatforms();}},{once:true});
     apply.addEventListener('click',()=>label.remove(),{once:true});
     result.append(label);
    }
@@ -129,7 +169,7 @@ export function bindDetailedProduct(form,{endpoint,alive,signal}){
   blocked:()=>loading||file.disabled,
   focusDescription,
   channels(items){
-   channels=items;
+   channels=items.filter(channel=>channel.direct||publicationChannelIds.has(channel.id));
    platforms.innerHTML=detailedPlatformOptions(channels);
    prices.innerHTML=detailedChannelPrices(channels);
    platformStatus.textContent=channels.length?'':'Ürün açma bağlantısı olan pazaryeri bulunamadı.';

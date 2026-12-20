@@ -14,6 +14,34 @@ function rateUnits(value){
  return units;
 }
 
+export function previewListingPrice(read,provider){
+ let field='price-'+provider;
+ try{
+  const entered=read(field);
+  if(!entered)field='salePrice';
+  const price=parseMoneyAmount(read(field),{optional:true});
+  field='rate';
+  const units=read('currency')==='TRY'?scale:rateUnits(read('rate'));
+  if(price===null)return {cents:null};
+  let cents=toLira(price,units);
+  const type=read('discountType');
+  if(provider==='n11'&&type&&type!=='none'){
+   field='discountValue';
+   const value=parseMoneyAmount(read(field),{rate:type==='percent'});
+   const final=type==='percent'?Math.round(cents*(10000-value)/10000):
+    type==='amount'?cents-toLira(value,units):toLira(value,units);
+   if(!value||final<=0||final>cents)return {field,error:'n11 indirim değerini kontrol edin'};
+   cents=final;
+  }
+  field='criticalPrice';
+  const critical=toLira(parseMoneyAmount(read(field),{optional:true}),units);
+  if(critical!==null&&cents<critical)return {field:'price-'+provider,error:'Satış fiyatı kritik fiyatın altında'};
+  return {cents};
+ }catch(error){
+  return {field,error:error.message};
+ }
+}
+
 export function bindDetailedPrices(form,{endpoint,alive,signal,channels}){
  const fields=form.elements,currency=fields.currency,rate=fields.rate,discount=fields.discountType;
  const rateGroup=form.querySelector('[data-rate-fields]'),discountGroup=form.querySelector('[data-discount-field]');
@@ -67,6 +95,7 @@ export function bindDetailedPrices(form,{endpoint,alive,signal,channels}){
    suggested=found;
    rate.value=(found.rateUnits/scale).toLocaleString('tr-TR',{useGrouping:false,maximumFractionDigits:6});
    quote.textContent=found.date.split('-').reverse().join('.')+' tarihli TCMB döviz satış kuru';
+   rate.dispatchEvent(new Event('change',{bubbles:true}));
    preview();
   }catch(error){if(alive()&&request===revision)quote.textContent=error.message;}
   finally{if(alive()&&request===revision)refresh.disabled=false;}

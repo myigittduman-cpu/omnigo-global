@@ -317,6 +317,15 @@ html body #dialog.manual-product-dialog.management-fullscreen>.dialog-body{overf
 #dialog .publication-channel-selection .publication-marketplace{min-width:0;overflow-wrap:anywhere}
 #dialog .product-channel-draft[hidden],#dialog .publication-preparation p:empty,#dialog .publication-missing:empty{display:none}
 #dialog .publication-missing{margin:0;overflow-wrap:anywhere}
+#dialog .product-channel-draft>summary [data-draft-missing]{
+ grid-column:2/-1;min-width:0;font-size:12px;line-height:1.45;white-space:normal
+}
+#dialog .product-channel-content [data-listing-missing]:not(:empty){
+ border-inline-start:2px solid currentColor;padding:6px 10px;line-height:1.5;white-space:normal
+}
+#dialog .product-channel-content [data-listing-incomplete]>:is(select,input,textarea):not(:focus){
+ border-color:#ff8686
+}
 #dialog .listing-screen-header{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;border-bottom:1px solid var(--line);padding-bottom:12px}
 #dialog .listing-screen-header h3{margin:0}
 
@@ -458,7 +467,7 @@ dialog.new-product-publication-dialog[data-workspace-page][open]:has(> .publicat
  display:flex;flex-direction:column;overflow:hidden
 }
 .publication-batch-body{
- box-sizing:border-box;display:grid;align-content:start;gap:16px;
+ box-sizing:border-box;display:grid;grid-template-columns:minmax(0,1fr);align-content:start;gap:16px;
  min-width:0;padding:16px 0;overflow:auto
 }
 .publication-batch-product{
@@ -494,11 +503,19 @@ body .publication-batch-logo .marketplace-mark{
 }
 .publication-batch-draft{grid-column:3;grid-row:2;align-self:start;color:var(--muted,#aebbd0);font-size:12px;line-height:1.25}
 .publication-batch-body > :is([role=alert],[data-result]):empty{display:none}
+.publication-batch-body > [data-result]{min-width:0}
 .new-product-publication-dialog .publication-batch-body > .product-editor-actions{margin-block:0}
 .new-product-publication-dialog .publication-preview-table{overflow:auto;margin-block:12px}
 .new-product-publication-dialog .publication-preview-table table{min-width:760px;width:100%}
 .new-product-publication-dialog .publication-state[data-state=success]>span{color:#8ec8a3}
 .new-product-publication-dialog .publication-state[data-state=error]>span{color:#ff9d95}
+.new-product-publication-dialog .publication-preview-table .publication-state{
+ min-width:230px;white-space:normal;line-height:1.45
+}
+.new-product-publication-dialog .publication-state .publication-missing{
+ display:block;color:#ff9d95;margin-block:4px;overflow-wrap:anywhere
+}
+.new-product-publication-dialog .publication-state [data-edit-draft]{display:block;margin-top:8px}
 .new-product-publication-dialog footer{margin-top:12px}
 .new-product-gallery{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:12px;margin-block:12px}
 .new-product-gallery label{display:grid;gap:8px;padding:8px;border:1px solid var(--line);border-radius:6px}
@@ -513,3 +530,5 @@ body .publication-batch-logo .marketplace-mark{
 .new-product-publication-dialog .btn{background:#1e2532;border-color:#74684e;color:var(--gold,#c5b58b)}
 .new-product-publication-dialog .btn.primary{background:#443e33;color:#f4dfaf}
 .new-product-publication-dialog input{accent-color:#c5b58b}
+#dialog .detailed-product-form [data-platform-preview] .btn{min-width:0;white-space:normal;overflow-wrap:anywhere;height:auto}
+#dialog .detailed-product-form [data-platform-preview] ul{padding-inline-start:18px}

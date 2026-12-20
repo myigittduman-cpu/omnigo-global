@@ -167,6 +167,8 @@ $db->run("INSERT INTO inventory_products(company_id,product_key,title,sku,barcod
 $db->run("INSERT INTO marketplace_publications(company_id,provider,barcode,product_key,actor_id,connection_version,payload,state,receipt,due,created)
     VALUES(2,'hepsiburada',?,?,1,1,?,'waiting','CAT-42',0,?)",[$barcode,$otherKey,json_encode($hbPayload,JSON_THROW_ON_ERROR),time()]);
 $hbQueue=new MarketplacePublicationQueue($db,static fn()=>$hbConfig,hepsiburadaGateway:$hb);
+// Keep the earlier queued Trendyol fixture out of the shipping worker's clock window.
+$db->run("UPDATE marketplace_publications SET due=? WHERE company_id=2 AND product_key=? AND provider='trendyol'",[time()+3600,$key]);
 $tick=static function()use($db,$hbQueue){
     $db->run("UPDATE marketplace_publications SET due=0 WHERE provider='hepsiburada'");
     check($hbQueue->tick(time()+20),'Queue must advance.');

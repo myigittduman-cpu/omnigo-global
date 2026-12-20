@@ -1,5 +1,5 @@
 import {publicationChannelIds,mountListingGalleryPicker,mountPublicationBatch,publicationPreparation,publicationDraftDefaults,publicationGalleryImages,publicationImageLimit} from './new-product-publication.js';
-import {bindListingScreen,markRequiredLabel,sellerFields,sellerValues} from './listing-draft-details.js';
+import {bindListingScreen,listingMissingFields,listingMissingText,listingReviewMessage,markRequiredLabel,sellerFields,sellerValues} from './listing-draft-details.js';
 import * as storeCategories from './listing-store-category-fields.js';
 import {listingSourceDefaults,offerDefaults} from './listing-card-defaults.js';
 import {acceptDialogFieldDefaults} from './dialog-drafts.js';
@@ -20,16 +20,23 @@ const sellerBarcodeChannels=new Set(['pttavm','pazarama']);
 function requiredListingFields(details){
  const selectingCatalog=hasN11Catalog(details);
  const names=new Set();
+ const category=details.querySelector('[name=categoryId]');
+ if(details.querySelector('[data-direct-dialog]')&&!category.value.trim())names.add('Pazaryeri kategorisi');
+ const images=details.querySelector('[name=images],[name=directImages]');
+ if(images&&!selectingCatalog&&!images.value.trim())names.add('Ürün görselleri');
+ for(const identity of details.querySelectorAll('[data-missing-identity]'))names.add(identity.dataset.missingIdentity);
  if(selectingCatalog&&details.querySelector('[data-n11-gtin="missing"]'))names.add('Stok kartında geçerli GTIN');
+ for(const label of details.querySelectorAll('[data-listing-incomplete]'))label.removeAttribute('data-listing-incomplete');
  for(const label of details.querySelectorAll('label:has(.listing-required-mark:not([hidden]))')){
   const field=[...label.querySelectorAll('input,textarea,select')].find(input=>!input.closest('[hidden]')&&input.value!=='__custom');
-  if(!field||(selectingCatalog&&field.closest('[data-listing-features]'))||
+  if(!field||(selectingCatalog&&field.closest('[data-listing-features]'))||(selectingCatalog&&field===images)||
    (field.name==='shippingTemplate'&&details.querySelector('[name="seller.shippingChoice"]')?.value==='İkinci şablon'))continue;
   const value=field.matches('[data-direct-category], [data-category-shortcut]')
-   ?details.querySelector('[name=categoryId]').value:field.value;
+   ?category.value:field.value;
   if(String(value).trim()!=='')continue;
+  label.dataset.listingIncomplete='';
   const name=label.querySelector('.listing-required-mark').parentElement.textContent.replace('* Zorunlu','').trim();
-  names.add(name);
+  if(field!==images)names.add(name);
  }
  return [...names];
 }
@@ -79,7 +86,8 @@ function bindChannelBarcode(details,provider,barcode,signal){
   field.spellcheck=false;
   field.placeholder=hasCardGtin?'Boşsa kart barkodu kullanılır':'Satıcı barkodu veya EAN girin';
   markRequiredLabel(field.closest('label'),!hasCardGtin);
-  const validate=()=>field.setCustomValidity(validChannelBarcode(field.value.trim(),barcode)?'':'En fazla 40 karakterlik satıcı barkodu veya geçerli bir GTIN girin.');
+  // A missing value blocks publication, but an incomplete draft can be saved.
+  const validate=()=>field.setCustomValidity(!field.value.trim()||validChannelBarcode(field.value.trim(),barcode)?'':'En fazla 40 karakterlik satıcı barkodu veya geçerli bir GTIN girin.');
   field.addEventListener('input',validate,{signal});
   validate();
  }
@@ -130,9 +138,12 @@ function listingCardIdentity(channel,item,hasChannelEan){
  const needsCardGtin=publishes&&!hasChannelEan&&!['ciceksepeti','trendyol','n11'].includes(channel.id);
  const needsEan13=ean13Channels.has(channel.id);
  const mark='<span class="listing-required-mark">* Zorunlu</span>';
- const barcode=needsCardGtin?(needsEan13?'Barkod (EAN-13)':'Barkod (GTIN)')+' '+mark:'Barkod';
- return '<p>Stok kodu'+(publishes?' '+mark:'')+': '+esc(item.sku||'—')+' · '+barcode+': '+
-  esc(item.barcode||'—')+' · Marka: '+esc(item.brand||'—')+'</p>';
+ const barcodeLabel=needsCardGtin?(needsEan13?'Barkod (EAN-13)':'Barkod (GTIN)'):'Barkod';
+ const needsBarcode=needsCardGtin&&(!hasValidGtin(item.barcode)||(needsEan13&&item.barcode.length!==13));
+ const identity=(name,value,required,missing)=>'<span'+(missing?' class="publication-missing" data-missing-identity="'+name+'"':'')+'>'+
+  name+(required?' '+mark:'')+': '+esc(value||'—')+'</span>';
+ return '<p>'+identity('Stok kodu',item.sku,publishes,publishes&&!item.sku?.trim())+' · '+
+  identity(barcodeLabel,item.barcode,needsCardGtin,needsBarcode)+' · Marka: '+esc(item.brand||'—')+'</p>';
 }
 function draftForm(channel,saved,locked,item,storeRules,schema,hepsiburada,detailed,product,prefill){
  const draft=prefill?.defaults??saved;
@@ -185,6 +196,7 @@ function draftForm(channel,saved,locked,item,storeRules,schema,hepsiburada,detai
   <summary><span class="product-channel-brand" aria-hidden="true">${marketplaceLogo(channel.label)||icon('channels')}</span>
    <span class="product-channel-name">${esc(channel.label)}</span>
    <span class="product-channel-state" data-draft-state>${saved?'Taslak kayıtlı':'Taslak yok'}</span>
+   <span class="publication-missing" data-draft-missing></span>
    <span class="product-channel-chevron" aria-hidden="true"></span></summary>
   <div class="product-channel-content">
   <form class="form-grid" id="listing-draft-${esc(channel.id)}" data-listing-draft>
@@ -317,12 +329,9 @@ export async function mountInventoryProductConfiguration(panel,item,{company,cur
   const selected=()=>new Set(profile?.providers??new FormData(preparation).getAll('provider'));
   mountPublicationBatch(panel.querySelector('[data-publication-batch]'),{company,item,channels,current:alive,signal,
    version:()=>version,saved:byProvider,selection:selected,
-   onPreview:rows=>rows.forEach(row=>{
-    const editor=editors.get(row.provider);
-    if(!editor?.setPreviewIssues)return;
-    editor.setPreviewIssues(row.issues,row.categoryId);
-    editor.updateState();
-   })});
+   editDraft:provider=>{if(alive()&&!busy)editors.get(provider)?.openDraft?.();},
+   draftMissing:provider=>requiredListingFields(editors.get(provider).details),
+   onPreview:rows=>rows.forEach(row=>editors.get(row.provider)?.review(row))});
   const form=panel.querySelector('[data-variant-form]'),body=form?.querySelector('tbody');
   if(form){
    const add=form.querySelector('[data-add-variant]'),empty=body.querySelector('[data-variant-empty]');
@@ -378,7 +387,7 @@ export async function mountInventoryProductConfiguration(panel,item,{company,cur
   for(const [index,form] of [...panel.querySelectorAll('[data-listing-draft]')].entries()){
    const details=form.closest('details');
    if(prefill)details.querySelector('summary').hidden=true;
-   else bindListingScreen(details,{signal,canClose:()=>!busy});
+   const openDraft=prefill?null:bindListingScreen(details,{signal,canClose:()=>!busy});
    const bind=storeRules?storeCategories.bindCategoryFields:bindCategoryFields;
    const channel=channels[index];
    if(!channel.direct)bind(form,{company,item,provider:channel.id,hasDraft:byProvider.has(channel.id),alive,signal,detailed});
@@ -443,21 +452,26 @@ export async function mountInventoryProductConfiguration(panel,item,{company,cur
    const pick=details.querySelector('[data-gallery-pick]');
    if(pick&&imageField)mountListingGalleryPicker(pick,{company,item,imageField,channel,current:alive,signal});
    const state=details.querySelector('[data-draft-state]');
+   let lastReview=null;
    let updateState=()=>{state.textContent=byProvider.has(channel.id)?'Taslak kayıtlı':'Taslak yok';};
    if(detailed){
-    updateState=()=>{
-     const fields=requiredListingFields(details);
-     if(prefill&&channel.direct&&!form.elements.categoryId.value.trim())fields.unshift('Pazaryeri kategorisi');
-     state.textContent=byProvider.has(channel.id)?'Taslak kayıtlı'+(fields.length?' · '+fields.length+' zorunlu alan eksik':''):'Taslak yok';
-     state.title=fields.join(', ');
-     const missing=details.querySelector('[data-listing-missing]');
-     missing.textContent=fields.length?'Eksik alanlar: '+fields.join(', '):'';
-    };
+    const summary=details.querySelector('[data-draft-missing]');
     details.querySelector('.product-channel-content').insertAdjacentHTML('afterbegin','<p class="form-help publication-missing" data-listing-missing role="status"></p>');
-    details.addEventListener('input',updateState,{signal});
-    details.addEventListener('change',updateState,{signal});
+    const missing=details.querySelector('[data-listing-missing]');
+    updateState=()=>{
+     const reported=listingMissingFields(lastReview?.missingFields);
+     const fields=listingMissingFields([...requiredListingFields(details),...reported]);
+     const reviewed=lastReview&&lastReview.state!=='blocked'&&!reported.length;
+     state.textContent=reviewed?listingResult({state:lastReview.state}):byProvider.has(channel.id)?'Taslak kayıtlı':'Taslak yok';
+     state.title=fields.join(', ');
+     missing.textContent=listingMissingText(fields);
+     summary.textContent=reviewed?'':missing.textContent;
+    };
+    const edited=()=>{lastReview=null;updateState();};
+    details.addEventListener('input',edited,{signal});
+    details.addEventListener('change',edited,{signal});
     const observer=new MutationObserver(updateState);
-    for(const grid of details.querySelectorAll('[data-category-fields],[data-direct-fields-grid]'))observer.observe(grid,{childList:true,subtree:true});
+    for(const grid of details.querySelectorAll('[data-category-fields],[data-direct-fields-grid]'))observer.observe(grid,{childList:true,subtree:true,attributes:true,attributeFilter:['data-ready']});
     signal?.addEventListener('abort',()=>observer.disconnect(),{once:true});
    }
    const offer=()=>({
@@ -470,6 +484,7 @@ export async function mountInventoryProductConfiguration(panel,item,{company,cur
     if(sellerBarcodeChannels.has(channel.id)&&form.elements.namedItem('seller.barcode')?.reportValidity()===false)return false;
     const saved=await save(form,()=>({section:'listingDraft',draft:offer()}),'İlan taslağı kaydedildi.');
     if(saved){
+     lastReview=null;
      if(prefill&&submissionForm)acceptDialogFieldDefaults(submissionForm,[...submissionForm.elements].map(field=>field.name));
      updateState();
     }
@@ -477,7 +492,12 @@ export async function mountInventoryProductConfiguration(panel,item,{company,cur
    };
    const setPreviewIssues=channel.direct&&!locked?mountDirectListing(form,{company,item,channel,draft:prefill?.defaults??byProvider.get(channel.id),alive,signal,
     version:()=>version,ensureSaved:()=>form.reportValidity()&&saveDraft(),detailed}):null;
-   editors.set(channel.id,{id:channel.id,channel,details,form,offer,imageField,submissionForm,updateState,setPreviewIssues});
+   const review=row=>{
+    lastReview=row;
+    setPreviewIssues?.(row.issues,row.categoryId);
+    updateState();
+   };
+   editors.set(channel.id,{id:channel.id,channel,details,form,offer,imageField,submissionForm,updateState,review,openDraft});
    if(detailed&&imageField){
     if(channel.direct){
      const gallery=publicationGalleryImages(publicationProduct).slice(0,publicationImageLimit(channel));
@@ -511,26 +531,31 @@ export async function mountInventoryProductConfiguration(panel,item,{company,cur
     if(busy||!alive())return;
     const error=details.querySelector('[data-editor-error]'),status=details.querySelector('[data-editor-status]');
     const missing=requiredListingFields(details);
-    if(imageField&&!imageField.value.trim()&&!hasN11Catalog(details))missing.push('Ürün görseli');
     const code=form.elements.categoryId.value.trim();
     const grid=form.querySelector('[data-category-fields],[data-direct-fields-grid]');
-    if(channel.id!=='koctas'&&(!code||(!hasN11Catalog(details)&&grid?.dataset.ready!=='true')))missing.unshift('doğrulanmış kategori ve ürün özellikleri');
+    const checkCategory=channel.id!=='koctas'&&(!code||(!hasN11Catalog(details)&&grid?.dataset.ready!=='true'));
     if(!form.reportValidity())return;
     if(!await saveDraft()||!alive())return false;
     if(profile&&(profile.active!==true||!profile.providers.includes(channel.id))){
      error.textContent='Taslak kaydedildi. Gönderim için ilan aktarımını ve bu pazaryerini platform seçiminde etkinleştirin.';
      return;
     }
-    if(missing.length){error.textContent='Taslak kaydedildi. Gönderim için tamamlayın · '+[...new Set(missing)].join(', ');return;}
+    if(checkCategory||missing.length){
+     error.textContent='Taslak kaydedildi. '+(checkCategory?'Gönderim için kategoriyi seçip ürün özelliklerini yenileyin.':'İlanı göndermek için işaretli alanları tamamlayın.');
+     return;
+    }
     if(submissionForm&&!submissionForm.reportValidity())return;
     setBusy(true);
     try{
      const {rows}=await api(publicationUrl,'POST',{action:'batch-submit',confirmed:true,version,channels:[{provider:channel.id}]},{signal});
      if(!alive())return;
      const row=rows[0];
-     status.textContent=listingResult(row);
-     if(row?.state!=='blocked'){
-      state.textContent=status.textContent;
+     if(row)review(row);
+     if(row?.state==='blocked'){
+      status.textContent='';
+      error.textContent=listingReviewMessage(row)||'Taslak kaydedildi. İlanı göndermek için işaretli alanları tamamlayın.';
+     }else{
+      status.textContent=listingResult(row);
       void refreshJob?.();
       if(channel.direct)details.dispatchEvent(new Event('toggle'));
      }

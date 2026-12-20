@@ -3,6 +3,26 @@ import {esc} from './ui.js';
 import {t} from './i18n.js';
 import {isDialogCancel} from './dialog-cancel.js';
 
+export function listingMissingFields(fields){
+ if(!Array.isArray(fields))return [];
+ return [...new Set(fields.filter(value=>typeof value==='string').map(value=>value.trim()).filter(Boolean))];
+}
+
+export function listingMissingText(fields){
+ const names=listingMissingFields(fields);
+ return names.length?'Eksik zorunlu alanlar · '+names.join(', '):'';
+}
+
+export function listingReviewMessage(row){
+ const fields=listingMissingFields(row.missingFields);
+ const message=String(row.message??'').trim();
+ return fields.length?message.replace('Eksik zorunlu alanlar: '+fields.join(', ')+'.','').trim():message;
+}
+
+export function listingReviewState(row){
+ return row.state==='ready'&&listingMissingFields(row.missingFields).length?'blocked':row.state;
+}
+
 export function markRequiredLabel(label,required){
  const control=label.matches('label')?label.querySelector('input,select,textarea'):null;
  let mark=label.querySelector('.listing-required-mark');
@@ -121,4 +141,5 @@ export function bindListingScreen(details,{signal,canClose}){
   if(touch||event.detail===0)open();
  };
  summary.ondblclick=event=>{event.preventDefault();open();};
+ return open;
 }
