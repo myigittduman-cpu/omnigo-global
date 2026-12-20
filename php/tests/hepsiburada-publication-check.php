@@ -45,6 +45,8 @@ $key=str_repeat('e',64);
 $db->run("INSERT INTO inventory_products(company_id,product_key,title,sku,barcode,image_url,quantity,updated) VALUES(7,?,'Example','EXAMPLE-9','','',3,?)",[$key,gmdate('c')]);
 $sample=['sku'=>'EXAMPLE-9','quantity'=>3,'priceCents'=>11099,'barcode'=>'EXAMPLE-REF','catalogSku'=>'HBCV0000ABCDEF',
     'productName'=>'Example','connectionVersion'=>3,'catalogConfirmed'=>true,'confirmed'=>true];
+$sample['catalogProof']=['sku'=>$sample['catalogSku'],'gtin'=>$sample['barcode'],'name'=>'Example',
+    'url'=>'https://www.hepsiburada.com/example-p-HBCV0000ABCDEF','checkedAt'=>time()];
 foreach(['Pazarama','idefix'] as $provider){
     $evidence=['sourceTitle'=>'Example','sourceBarcode'=>'EXAMPLE-REF','identityVerified'=>true,'model'=>$provider==='idefix'?'HBCV0000ABCDEF':''];
     $db->run("INSERT INTO inventory_listings(company_id,provider,listing_key,remote_id,product_key,sku,evidence,source_quantity,observed_at)
@@ -52,6 +54,8 @@ foreach(['Pazarama','idefix'] as $provider){
 }
 foreach([['connectionVersion'=>2],['confirmed'=>false],['catalogConfirmed'=>false],['sku'=>'OTHER'],['barcode'=>'OTHER'],['catalogSku'=>'HBCV0000OTHER']] as $change)
     denyHbCheck(static fn()=>$queue->enqueueHepsiburadaOffer(7,$key,1,array_replace($sample,$change)));
+foreach([['sku'=>'WRONG'],['gtin'=>'OTHER'],['checkedAt'=>time()-1900],['url'=>'https://example.test/product']] as $bad)
+    denyHbCheck(static fn()=>$queue->enqueueHepsiburadaOffer(7,$key,1,[...$sample,'catalogProof'=>array_replace($sample['catalogProof'],$bad)]));
 $queued=$queue->enqueueHepsiburadaOffer(7,$key,1,$sample);
 verifyHbCheck($queued['state']==='queued'&&$queue->enqueueHepsiburadaOffer(7,$key,1,$sample)===$queued,'Kuyruk işlemi tekil kalmalı.');
 verifyHbCheck($db->one("SELECT barcode FROM inventory_products WHERE company_id=7 AND product_key=?",[$key])['barcode']==='','Stok kartı değişmemeli.');

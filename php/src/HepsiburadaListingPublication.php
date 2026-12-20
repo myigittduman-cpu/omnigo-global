@@ -6,6 +6,51 @@ namespace Omnigo;
 final class HepsiburadaListingPublication
 {
     private StockGatewayHttp $http;
+    private ?string $issue=null;
+
+    public function issue():?string{return $this->issue;}
+
+    private static function productMissing(array $row,array $item):bool
+    {
+        if(empty($item['fastListing'])||($row['importStatus']??null)!=='FAILED')return false;
+        foreach($row['importMessages']??[] as $error){
+            if(($error['severity']??null)==='ERROR'&&
+                ($error['message']??null)==='HB product not found by hbSku: '.$item['catalogSku'])return true;
+        }
+        return false;
+    }
+
+    /** Resolve an ambiguous POST through seller history, without resubmitting it. */
+    public function recoverReceipt(array $config,array $item,int $created,int $deadline):?string
+    {
+        if($created<=0||$created>time()||empty($item['attributes']['merchantSku']))return null;
+        [$base,$merchant,$headers]=$this->connection($config);
+        $history=$this->http->request('GET',$base.'/products/trackingId-history?version=2&page=0&size=12',$headers,null,$deadline);
+        $matches=[];
+        $start=$created-2;
+        $end=$created+1800;
+        $oldest=PHP_INT_MAX;
+        foreach($this->rows($history) as $event){
+            $id=$event['trackingId']??null;
+            $date=$event['createdDate']??null;
+            if(!self::validReceipt($id)||!is_string($date)||!preg_match('/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?Z?$/D',$date))return null;
+            $when=strtotime(rtrim($date,'Z').'Z');
+            if($when===false)return null;
+            $oldest=min($oldest,$when);
+            if($when<$start||$when>$end)continue;
+            $response=$this->http->request('GET',$base.'/products/status/'.rawurlencode($id).'?version=1&page=0&size=10',$headers,null,$deadline);
+            $rows=$this->rows($response);
+            if(count($rows)!==1||($response['totalElements']??1)!==1)continue;
+            $row=$rows[0];
+            if(($row['merchant']??null)!==$merchant||($row['merchantSku']??null)!==$item['attributes']['merchantSku'])continue;
+            if(!empty($item['fastListing'])){
+                if(($row['hbSku']??null)!==$item['catalogSku']&&!self::productMissing($row,$item))continue;
+            }elseif(empty($row['barcode'])||$row['barcode']!==$item['attributes']['Barcode'])continue;
+            $matches[$id]=true;
+        }
+        if(($history['last']??null)!==true&&$oldest>=$start)return null;
+        return count($matches)===1?(string)array_key_first($matches):null;
+    }
 
     public function __construct(?\Closure $transport=null,?\Closure $gate=null)
     {
@@ -93,7 +138,9 @@ final class HepsiburadaListingPublication
             $result=$this->http->jsonFile($base.'/products/import?version=1',$headers,$file,$deadline);
         }
         if(($result['success']??null)===false)throw new \DomainException('Hepsiburada ürün dosyasını reddetti.');
-        $receipt=$result['data']['trackingId']??$result['trackingId']??null;
+        $data=$result['data']??null;
+        $receipt=is_string($data)?$data:($data['trackingId']??$result['trackingId']??null);
+        if(is_array($data)&&array_is_list($data)&&count($data)===1)$receipt=$data[0]['trackingId']??$receipt;
         if(($result['success']??null)!==true||($result['code']??null)!==0||!self::validReceipt($receipt))
             throw new MarketplaceStockFailure(uncertain:true);
         return $receipt;
@@ -106,9 +153,12 @@ final class HepsiburadaListingPublication
 
     public function reviewCatalog(array $config,string $receipt,string $barcode,int $deadline,array $item):array
     {
+        $this->issue=null;
         if($barcode!==$item['attributes']['Barcode'])throw new MarketplaceStockFailure();
         $row=$this->result($config,$receipt,$item,$deadline);
         if($row===null)return ['state'=>'waiting'];
+        if(self::productMissing($row,$item))
+            $this->issue='Hepsiburada bu katalog koduyla ürün bulamadı. Güncel ürün kodunu kontrol edin.';
         $import=$row['importStatus']??null;
         $status=$row['productStatus']??null;
         if($import==='FAILED'||in_array($status,['MISSING_INFO','REJECTED'],true))return ['state'=>'rejected'];

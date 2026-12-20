@@ -37,6 +37,7 @@ final class MarketplacePublicationQueue
         if($provider==='hepsiburada'){
             $payload=json_decode($row['payload'],true,32,JSON_THROW_ON_ERROR);
             if(isset($payload['catalogSku']))$row['catalogSku']=$payload['catalogSku'];
+            if(isset($payload['_hbIssue']))$row['message']=$payload['_hbIssue'];
             if(isset($payload['shippingReceipt']))$row['shippingReceipt']=$payload['shippingReceipt'];
         }
         if($provider==='n11'&&str_starts_with($row['barcode'],'sku#'))$row['barcode']='';
@@ -530,6 +531,14 @@ final class MarketplacePublicationQueue
         return $count;
     }
 
+    /** Reconcile a previous submission using only the seller's tracking history. */
+    public function recoverHepsiburada(int $company,string $product,int $deadline):bool
+    {
+        if(PHP_SAPI!=='cli'||(new UpcomingPayoutStore($this->db))->fiesta()!==$company||
+            !preg_match('/^[a-f0-9]{64}$/D',$product))return false;
+        return $this->advanceDue($deadline,[$company,$product,'hepsiburada','uncertain']);
+    }
+
     private function advanceDue(int $deadline,array $target=[]):bool
     {
         if(!$this->ready()||time()+4>=$deadline)return false;
@@ -550,7 +559,7 @@ final class MarketplacePublicationQueue
         });
         if(!$row)return false;
         $company=(int)$row['company_id'];$provider=$row['provider'];$barcode=$row['barcode'];$receipt=$row['receipt'];
-        $reviewing=in_array($row['state'],['waiting','action_required','match_waiting','stock_waiting','shipping_waiting'],true);
+        $reviewing=in_array($row['state'],['uncertain','waiting','action_required','match_waiting','stock_waiting','shipping_waiting'],true);
         if($row['state']==='shipping_sending'){
             $this->record($row,'shipping_waiting',$receipt,$now+60);
             return true;
@@ -629,6 +638,10 @@ final class MarketplacePublicationQueue
                 }
                 $due=$state==='approved'?0:$now+60;
             }else{
+                if($gateway instanceof HepsiburadaListingPublication&&$receipt===''&&isset($payload['_hbConnection'])){
+                    $receipt=$gateway->recoverReceipt($config,$payload,(int)$row['created'],$deadline)
+                        ??throw new MarketplaceStockFailure(retryable:true,retryAfter:90);
+                }
                 if($gateway instanceof HepsiburadaListingPublication&&$row['state']!=='shipping_waiting'){
                     $catalog=$gateway->reviewCatalog($config,$receipt,$barcode,$deadline,$payload);
                     $state=$catalog['state'];
@@ -644,6 +657,8 @@ final class MarketplacePublicationQueue
                     $gateway instanceof TrendyolListingPublication=>$gateway->review($config,$receipt,$barcode,$deadline,$payload),
                     default=>$gateway->review($config,$receipt,$barcode,$deadline,$payload),
                 };
+                if($state==='rejected'&&$gateway instanceof HepsiburadaListingPublication&&$gateway->issue()!==null)
+                    $resultPayload=[...$payload,'_hbIssue'=>$gateway->issue()];
                 if($row['state']==='match_waiting'&&in_array($state,['waiting','action_required'],true))$state='match_waiting';
                 if(in_array($state,['waiting','action_required','match_waiting','stock_waiting','shipping_waiting'],true))$due=$now+180;
                 if(in_array($state,['stock_required','shipping_required'],true))$due=$now+10;
@@ -651,7 +666,11 @@ final class MarketplacePublicationQueue
         }catch(MarketplaceStockFailure $failure){
             if($provider==='hepsiburada'&&!$reviewing&&isset($payload['_hbConnection'])&&in_array($failure->httpStatus,[401,403],true))
                 $resultPayload=[...$payload,'_hbDenied'=>$failure->httpStatus];
-            if($failure->uncertain){
+            if($failure->uncertain&&$row['state']==='queued'&&$provider==='hepsiburada'&&isset($payload['_hbConnection'])){
+                $state='waiting';
+                $due=$now+30;
+            }
+            elseif($failure->uncertain){
                 $state=$shippingWork?'shipping_waiting':'uncertain';
                 $due=$shippingWork?$now+60:0;
             }

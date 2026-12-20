@@ -18,25 +18,26 @@ final class HepsiburadaCatalogOffer
         if($card['product_key']!==$key||$card['sku']!==$sku||(!empty($card['barcode'])&&$card['barcode']!==$barcode)||
             (new InventoryCommonStock($db))->pending($company,$key))
             throw new \DomainException('Stok kartı eşleşmesi veya ortak stok bekleyen işlemler nedeniyle doğrulanamadı.');
+        $proof=$input['catalogProof']??null;
+        if(!is_array($proof)||($proof['sku']??null)!==$code||($proof['gtin']??null)!==$barcode||
+            !is_string($proof['url']??null)||!preg_match('~^https://www\.hepsiburada\.com/[a-z0-9-]+-p-'.preg_quote($code,'~').'$~D',$proof['url'])||
+            !is_string($proof['name']??null)||trim($proof['name'])===''||mb_strlen($proof['name'])>500||
+            !is_int($proof['checkedAt']??null)||$proof['checkedAt']<time()-1800||$proof['checkedAt']>time()+60)
+            throw new \DomainException('Hepsiburada ürün sayfasındaki güncel satıcı katalog kodu ve barkodu doğrulayın.');
         $expr=InventoryStockCard::productKeySql($db,'l');
         $rows=$db->all("SELECT $expr AS card,l.provider,l.evidence,l.observed_at FROM inventory_listings l
-            WHERE l.company_id=? AND l.sku=? AND l.provider IN ('idefix','Pazarama') AND l.remote_id NOT LIKE 'order-sku:%'",[$company,$sku]);
-        $byProvider=array_column($rows,null,'provider');
-        if(count($rows)!==2||!isset($byProvider['idefix'],$byProvider['Pazarama']))
-            throw new \DomainException('Katalog kodu iki ayrı kaynaktan doğrulanamadı.');
-        $name=null;
-        foreach($rows as $row){
-            $e=json_decode($row['evidence'],true,32,JSON_THROW_ON_ERROR);
-            if($row['card']!==$key||($e['identityVerified']??null)!==true||!empty($e['deleted'])||!empty($e['catalogRemoved'])||
-                !empty($e['stockHasVariants'])||($e['sourceBarcode']??null)!==$barcode||empty($e['sourceTitle'])||
-                ($row['provider']==='idefix'&&($e['model']??null)!==$code)||
-                ($name!==null&&$name!==$e['sourceTitle'])||strtotime($row['observed_at'])<time()-7200)
-                throw new \DomainException('Kaynak ilanların katalog kodu, ürün adı veya barkodu doğrulanamadı.');
-            $name=$e['sourceTitle'];
-        }
+            WHERE l.company_id=? AND l.sku=? AND l.provider='Pazarama' AND l.remote_id NOT LIKE 'order-sku:%'",[$company,$sku]);
+        if(count($rows)!==1)throw new \DomainException('Tek bir kaynak ilan bulunamadı.');
+        $row=$rows[0];
+        $e=json_decode($row['evidence'],true,32,JSON_THROW_ON_ERROR);
+        if($row['card']!==$key||($e['identityVerified']??null)!==true||!empty($e['deleted'])||!empty($e['catalogRemoved'])||
+            !empty($e['stockHasVariants'])||($e['sourceBarcode']??null)!==$barcode||empty($e['sourceTitle'])||
+            strtotime($row['observed_at'])<time()-7200)
+            throw new \DomainException('Kaynak ilanın ürün adı veya barkodu doğrulanamadı.');
+        $name=$e['sourceTitle'];
         if($name!==($input['productName']??null)||!is_string($name)||mb_strlen($name)>250)
             throw new \DomainException('Onaylanan katalog başlığı değişti.');
-        return ['fastListing'=>true,'catalogSku'=>$code,'attributes'=>[
+        return ['fastListing'=>true,'catalogSku'=>$code,'catalogProof'=>$proof,'attributes'=>[
             'merchantSku'=>$sku,'Barcode'=>$barcode,'UrunAdi'=>$name,
             'price'=>number_format($price/100,2,',',''),'stock'=>(string)$quantity,
         ]];
@@ -46,7 +47,7 @@ final class HepsiburadaCatalogOffer
     {
         $a=$item['attributes'];$sku=$a['merchantSku'];$barcode=$a['Barcode'];
         $price=MarketplacePrice::cents(str_replace(',','.',$a['price']));
-        $current=self::prepare($db,$company,$key,['sku'=>$sku,'barcode'=>$barcode,'catalogSku'=>$item['catalogSku'],
+        $current=self::prepare($db,$company,$key,['sku'=>$sku,'barcode'=>$barcode,'catalogSku'=>$item['catalogSku'],'catalogProof'=>$item['catalogProof']??null,
             'priceCents'=>$price,'quantity'=>(int)$a['stock'],'productName'=>$a['UrunAdi']]);
         if($current['attributes']!==$a)throw new \DomainException('Onaylanan ilan değişti.');
         $vault=new IntegrationVault($db,dirname(__DIR__).'/storage/backup.key');

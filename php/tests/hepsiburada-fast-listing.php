@@ -120,4 +120,29 @@ foreach([403,504] as $postStatus){
         verifyFastListing($writes===$before+1,'Başarısız yazma otomatik tekrarlanmamalı.');
     }
 }
+
+$created=time()-60;
+$history=[['createdDate'=>gmdate('Y-m-d\TH:i:s',$created+4).'.562','trackingId'=>'TRACK-9']];
+$result=$product;
+$find=new HepsiburadaListingPublication(static function(string $method,string $url)use(&$history,&$result):array{
+    verifyFastListing($method==='GET','Takip kaydı aranırken yazma isteği atılmamalı.');
+    $data=str_contains($url,'/trackingId-history?')?$history:[$result];
+    return ['status'=>200,'body'=>json_encode(['success'=>true,'code'=>0,'last'=>true,'data'=>$data],JSON_THROW_ON_ERROR)];
+});
+$recover=static fn():?string=>$find->recoverReceipt($config,$item,$created,time()+20);
+verifyFastListing($recover()==='TRACK-9','Doğru takip kaydı bulunamadı.');
+foreach([['merchant'=>'other'],['merchantSku'=>'OTHER'],['hbSku'=>'OTHER']] as $change){
+    $result=array_replace($product,$change);
+    verifyFastListing($recover()===null,'İlgisiz işlem eşleşti.');
+}
+$result=[...$product,'importStatus'=>'FAILED','hbSku'=>null,'importMessages'=>[
+    ['severity'=>'ERROR','message'=>'HB product not found by hbSku: HBCV0000ABCDEF']
+]];
+verifyFastListing($recover()==='TRACK-9'&&$find->review($config,'TRACK-9','SELLER-REF-123',time()+20,$item)==='rejected'&&
+    str_contains((string)$find->issue(),'katalog'),'Ürün reddi ile yetki hatası ayırt edilmeli.');
+$history[]=[...$history[0],'trackingId'=>'TRACK-2'];
+verifyFastListing($recover()===null,'Belirsiz işlem eşleşti.');
+$history=[[...$history[0],'createdDate'=>gmdate('Y-m-d\TH:i:s',$created-120)]];
+verifyFastListing($recover()===null,'Eski işlem yeni isimle onaylandı.');
+
 echo "Hepsiburada hızlı ilan, mükerrer gönderim ve satış doğrulaması örnek yanıtlarla kontrol edildi.\n";
