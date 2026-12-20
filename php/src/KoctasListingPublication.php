@@ -14,6 +14,61 @@ final class KoctasListingPublication
         $this->http=new StockGatewayHttp($transport,$gate);
     }
 
+    /** Read only the authenticated shop's offer settings, without granting publication access. */
+    public function sellerOptions(array $config,int $deadline):array
+    {
+        [$shop,$headers]=$this->readConnection($config);
+        $get=fn(string $path):array=>$this->http->request('GET',self::BASE.'/'.$path.'?shop_id='.$shop,$headers,null,$deadline);
+        $account=$get('account');
+        if(StockGatewayReceipt::seller($account['shop_id']??null)!==$shop||($account['shop_state']??null)!=='OPEN'||
+            ($account['offers_enabled']??true)!==true||($account['currency_iso_code']??'TRY')!=='TRY')
+            throw new \DomainException('Koçtaş mağazası veya teklif durumu doğrulanamadı.');
+        $shipping=$account['shipping']??[];
+        if(!is_array($shipping))throw new MarketplaceStockFailure();
+        [$conditions,$new]=self::options($get('offers/states'),'offer_states',$shop);
+        [$logistics,$defaults]=self::options($get('shipping/logistic_classes'),'logistic_classes',$shop);
+        foreach([$account['default_logistic_class']??null,$shipping['default_logistic_class']??null,$shipping['logistic_class_code']??null] as $code){
+            if($code===null||$code==='')continue;
+            if(is_array($code))$code=$code['code']??null;
+            $defaults[]=is_string($code)&&in_array($code,array_column($logistics,'code'),true)?$code:null;
+        }
+        $days=[];
+        foreach([$shipping['lead_time_to_ship']??null,$shipping['leadtime_to_ship']??null,
+            $shipping['default_leadtime_to_ship']??null,$account['default_leadtime_to_ship']??null] as $day){
+            if($day!==null)$days[]=is_int($day)&&$day>=0&&$day<=30?$day:null;
+        }
+        $unique=static fn(array $values)=>$values&&count(array_unique($values,SORT_STRING))===1?$values[0]:null;
+        return ['conditions'=>$conditions,'logistics'=>$logistics,'condition'=>$unique($new),
+            'shippingTemplate'=>$unique($defaults),'preparingDay'=>$unique($days)];
+    }
+
+    private static function options(array $reply,string $key,string $shop):array
+    {
+        $rows=$reply[$key]??null;
+        if(!is_array($rows)||!array_is_list($rows)||($reply['total_count']??count($rows))!==count($rows)||
+            (isset($reply['shop_id'])&&StockGatewayReceipt::seller($reply['shop_id'])!==$shop))throw new MarketplaceStockFailure();
+        $states=$key==='offer_states';
+        $options=[];$defaults=[];
+        foreach($rows as $row){
+            if(!is_array($row)||(isset($row['shop_id'])&&StockGatewayReceipt::seller($row['shop_id'])!==$shop))
+                throw new MarketplaceStockFailure();
+            if(($row['active']??true)!==true||($row['is_active']??true)!==true)continue;
+            $code=$row['code']??$row[$states?'state_code':'logistic_class_code']??null;
+            if(is_int($code))$code=(string)$code;
+            $label=$row['label']??$row['description']??null;
+            if(!$states&&$label===$code&&is_string($row['description']??null)&&trim($row['description'])!=='')
+                $label=$row['description'];
+            if(!is_string($code)||!preg_match($states?'/^[A-Za-z0-9_-]{1,30}$/D':'/^[A-Za-z0-9_-]{1,50}$/D',$code)||
+                isset($options[$code])||!is_string($label)||trim($label)===''||mb_strlen($label)>200||preg_match('/[[:cntrl:]]/u',$label))
+                throw new MarketplaceStockFailure();
+            $options[$code]=['code'=>$code,'label'=>trim($label)];
+            $match=$states?($row['is_new']??(mb_strtolower(trim($label),'UTF-8')==='yeni')):
+                ($row['is_default']??$row['default']??(mb_strtolower(trim($label),'UTF-8')==='varsayılan lojistik sınıfı'));
+            if($match===true)$defaults[]=$code;
+        }
+        return [array_values($options),$defaults];
+    }
+
     public static function payload(array $card,array $draft,mixed $condition,mixed $leadTime):array
     {
         $barcode=$card['barcode']??null;
@@ -106,9 +161,15 @@ final class KoctasListingPublication
 
     private function connection(array $config):array
     {
-        if(empty($config['enabled'])||($config['_publicationApproved']??null)!==true||
-            !is_string($config['apiKey']??null)||!preg_match('/^[a-f0-9-]{36}$/iD',$config['apiKey']))
+        if(($config['_publicationApproved']??null)!==true)
             throw new \DomainException('Koçtaş ilan bağlantısı ve gönderim onayı doğrulanamadı.');
+        return $this->readConnection($config);
+    }
+
+    private function readConnection(array $config):array
+    {
+        if(empty($config['enabled'])||!is_string($config['apiKey']??null)||!preg_match('/^[a-f0-9-]{36}$/iD',$config['apiKey']))
+            throw new \DomainException('Koçtaş mağaza bağlantısı doğrulanamadı.');
         return [StockGatewayReceipt::seller($config['shopId']??null),['Authorization: '.$config['apiKey']]];
     }
 

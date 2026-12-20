@@ -43,7 +43,8 @@ final class DirectListingRoutes
                 $gateway=new DirectListingPublication($provider,$config,time()+20);
                 if($action==='categories'){
                     $keyword=InventoryProductConfiguration::text($input['keyword']??'',140);
-                    Http::json(['items'=>$gateway->categories($keyword)]);
+                    $itemName=$provider==='amazontr'?InventoryProductConfiguration::text($input['itemName']??'',500):'';
+                    Http::json(['items'=>$gateway->categories($keyword,$itemName)]);
                 }
                 if($action==='category-fields')
                     Http::json(['fields'=>$gateway->fields(InventoryProductConfiguration::text($input['category']??'',120))]);

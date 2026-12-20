@@ -57,9 +57,10 @@ export function openProductWorkspace(item,{company,current,onClose=()=>{},initia
  else dialog.removeAttribute('data-stock-page');
  if(stockCard&&first==='information')stockMenu();
  dialog.addEventListener('close',()=>dialog.removeAttribute('data-stock-page'),{once:true});
- function updateProductContentVersion(section,version){
+ function updateProductContentVersion(section,version,images){
   changed=true;
   views.get(section)?.dispatchEvent(new CustomEvent('stock-content-version',{detail:version}));
+  if(images)views.get(section)?.dispatchEvent(new CustomEvent('stock-gallery-appended',{detail:images}));
  }
  function select(key,focus=false){
   const button=buttons.find(el=>el.dataset.productTab===key);
@@ -100,7 +101,7 @@ export function openProductWorkspace(item,{company,current,onClose=()=>{},initia
   if(key==='configuration'&&!views.get(key).dataset.ready){
    const panel=views.get(key);
    panel.dataset.ready='true';
-   void mountInventoryProductConfiguration(panel,data.item,{company,current:alive,signal:controller.signal,onSaved:version=>updateProductContentVersion('media',version),newProduct,openContent:()=>select('media',true),listingPrefill:targeted?listingPrefill:null});
+   void mountInventoryProductConfiguration(panel,data.item,{company,current:alive,signal:controller.signal,onSaved:(version,images)=>updateProductContentVersion('media',version,images),newProduct,openContent:()=>select('media',true),listingPrefill:targeted?listingPrefill:null});
   }
   if(key==='channelPreview')void mountStockChannelPreview(views.get(key),data.item,{company,current:alive,signal:controller.signal});
   if(key==='erp'&&!views.get(key).dataset.ready){

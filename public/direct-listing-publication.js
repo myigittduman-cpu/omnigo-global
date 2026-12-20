@@ -34,7 +34,7 @@ function ciceksepetiBarcodeField(item,draft){
 
 export function directDraftFields(channel,item,detailed=false,draft=null){
  const cicek=channel.id==='ciceksepeti',mirakl=['mediamarkt','teknosa'].includes(channel.id);
- const picker=detailed?'<div class="product-field-wide listing-category-bar"><p class="form-help">Pazaryeri kategorisi *</p><button type="button" class="btn" data-direct-dialog>'+
+ const picker=detailed&&channel.id!=='amazontr'?'<div class="product-field-wide listing-category-bar"><p class="form-help">Pazaryeri kategorisi *</p><button type="button" class="btn" data-direct-dialog>'+
   icon('search')+' Kategori ara</button><button type="button" class="btn" data-direct-refresh>☰ Özellikleri yenile</button>'+
   '<span data-path data-direct-path></span></div><input data-direct-search type="hidden"><select data-direct-category hidden></select>':null;
  return (picker??('<label class="product-field-half">Kategori ara<input type="search" data-direct-search></label>'+
@@ -64,6 +64,76 @@ export function directDraftData(form){
   condition:source.get('directCondition')??'',logisticClass:source.get('directLogistic')??'',leadTime:number('directLeadTime'),
   waitingForFields:form.querySelector('[data-direct-fields-grid]').dataset.ready!=='true',
   fields:Object.fromEntries([...source].filter(([name])=>name.startsWith('direct.')).map(([name,value])=>[name.slice(7),value]))};
+}
+
+export function bindAmazonTypes({form,details,category,categoryId,search,run,alive,signal}){
+ const hint=document.createElement('div');
+ hint.className='product-field-wide product-editor-actions';
+ const summary=document.createElement('span');
+ summary.className='form-help';summary.setAttribute('role','status');
+ const action=document.createElement('button');
+ action.type='button';action.className='btn';action.hidden=true;
+ hint.append(summary,action);category.closest('label').after(hint);
+ search.placeholder='Ürün tipi veya kodu, ör. eviye';
+ search.maxLength=140;
+ const title=form.elements.namedItem('title');
+ const normalize=text=>text.toLocaleLowerCase('tr').normalize('NFD').replace(/\p{M}/gu,'').replaceAll('ı','i').replaceAll('_',' ');
+ let directory=[],suggestions=[],pending=null,revision=0,timer;
+ const active=id=>id===revision&&alive()&&!signal.aborted;
+ function display(first,rest,message){
+  const saved=categoryId.value;
+  const rows=new Map([...first,...rest].map(row=>[row.id,row]));
+  const options=[new Option('Amazon ürün tipi seçin','')];
+  for(const row of rows.values())options.push(new Option(row.path,row.id));
+  if(saved&&!rows.has(saved))options.push(new Option(directory.find(row=>row.id===saved)?.path||saved,saved));
+  category.replaceChildren(...options);
+  category.value=saved;
+  summary.textContent=message;
+  const best=first[0];
+  action.hidden=!best||best.id===saved;
+  action.textContent=best?best.path+' seç':'';
+  action.onclick=()=>{
+   if(!best)return;
+   category.value=best.id;
+   category.dispatchEvent(new Event('change',{bubbles:true}));
+  };
+ }
+ async function load(){
+  const serial=++revision;
+  const keyword=search.value.trim(),itemName=title?.value.trim().slice(0,500);
+  action.hidden=true;
+  summary.textContent='Amazon ürün tipleri alınıyor…';
+  const words=normalize(keyword).split(/\s+/);
+  const matches=()=>directory.filter(row=>words.every(word=>normalize(row.path).includes(word)));
+  if(keyword&&directory.length)display([],matches(),'Amazon’da aranıyor…');
+  // Keep the full directory available even if the recommendation service is unavailable.
+  if(!directory.length&&!pending){
+   pending=run('categories').then(({items})=>{directory=items;}).finally(()=>{pending=null;});
+  }
+  const filter=keyword.length>=2?{keyword}:!keyword&&itemName?{itemName}:null;
+  const [list,top]=await Promise.allSettled([pending,filter?run('categories',filter):null]);
+  if(!active(serial))return;
+  suggestions=top.value?.items??[];
+  const rest=keyword?matches():directory;
+  const message=suggestions.length?(keyword?'Amazon arama sonucu':'İlan başlığına göre Amazon önerisi'):
+   rest.length?rest.length+' ürün tipi listelendi.':
+   list.status==='rejected'||top.status==='rejected'?'Amazon ürün tipleri alınamadı.':'Ürün tipi bulunamadı. Arama metnini değiştirin.';
+  display(suggestions,rest,message);
+  if(!suggestions.length&&(list.status==='rejected'||top.status==='rejected')){
+   action.hidden=false;action.textContent='Yeniden dene';action.onclick=()=>void load();
+  }
+ }
+ function schedule(){
+  ++revision;clearTimeout(timer);action.hidden=true;
+  timer=setTimeout(()=>{if(alive()&&!signal.aborted)void load();},350);
+ }
+ search.oninput=schedule;
+ search.onkeydown=event=>{if(event.key==='Enter'){event.preventDefault();clearTimeout(timer);void load();}};
+ title?.addEventListener('change',()=>{if(!search.value.trim()&&!categoryId.value)schedule();},{signal});
+ category.addEventListener('change',()=>{action.hidden=true;summary.textContent=category.value?'Seçilen ürün tipi · '+category.selectedOptions[0].textContent:'';},{signal});
+ signal.addEventListener('abort',()=>clearTimeout(timer),{once:true});
+ details.addEventListener('toggle',()=>{if(details.open&&!category.options[1])void load();},{signal});
+ if(details.open)void load();
 }
 
 export function mountDirectListing(form,{company,item,channel,draft,alive,signal,version,ensureSaved,detailed=false}){
@@ -133,9 +203,9 @@ export function mountDirectListing(form,{company,item,channel,draft,alive,signal
   category.value=value;
  }
  async function loadDirectory(force=false){
+  if(isAmazon)return;
   if(directoryLoaded&&!force)return;
   const keyword=search.value.trim();
-  if(isAmazon&&keyword.length<2){info.textContent='Amazon ürün tipini aramak için en az iki karakter girin.';return;}
   const serial=++searchRequest;
   info.textContent='Pazaryeri kategorileri yükleniyor…';
   try{
@@ -238,11 +308,8 @@ export function mountDirectListing(form,{company,item,channel,draft,alive,signal
    }
   }catch(error){if(alive()&&serial===categoryRequest)info.textContent=error.message;}
  }
- let timer;
- search.oninput=()=>{
-  if(!isAmazon){renderChoices();return;}
-  clearTimeout(timer);timer=setTimeout(()=>{if(alive())void loadDirectory(true);},350);
- };
+ if(isAmazon)bindAmazonTypes({form,details,category,categoryId,search,run,alive,signal});
+ else search.oninput=renderChoices;
  category.onchange=()=>{categoryId.value=category.value;void loadFields();};
  categoryId.readOnly=true;
  details.addEventListener('toggle',()=>{
@@ -251,7 +318,7 @@ export function mountDirectListing(form,{company,item,channel,draft,alive,signal
   if(categoryId.value&&grid.dataset.ready!=='true'&&renderedCategory!==categoryId.value)void loadFields();
   void updateJob();
  });
- if(detailed){
+ if(detailed&&!isAmazon){
   const path=form.querySelector('[data-direct-path]');
   path.textContent=categoryId.value;
   form.querySelector('[data-direct-refresh]').onclick=()=>void loadFields();

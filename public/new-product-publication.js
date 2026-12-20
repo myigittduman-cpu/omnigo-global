@@ -1,5 +1,5 @@
 import {showDesktopDialog} from './desktop-dialog.js';
-import {api} from './api.js';
+import {api,upload} from './api.js';
 import {esc} from './ui.js';
 import {marketplaceLogo} from './marketplace-branding.js';
 import {confirmAction} from './action-confirmation.js';
@@ -11,6 +11,7 @@ export const publicationChannelIds=new Set(['hepsiburada','n11','idefix','pttavm
 
 export function publicationImageLimit(channel){
  if(channel.id==='ciceksepeti')return 5;
+ if(channel.id==='amazontr')return 9;
  return channel.direct?directDraftImageLimit:channel.id==='n11'?10:8;
 }
 
@@ -212,23 +213,93 @@ export function mountPublicationBatch(trigger,{company,item,channels,current,sig
  };
 }
 
-export function mountListingGalleryPicker(trigger,{company,item,imageField,channel,current,signal}){
+function imageLines(field){
+ return field.value.split(/\r?\n/).map(line=>line.trim()).filter(Boolean);
+}
+
+function updateImages(field,images){
+ field.value=images.join('\n');
+ field.dispatchEvent(new Event('input',{bubbles:true}));
+}
+
+function mountAmazonGalleryUpload(trigger,{path,imageField,cap,current,signal,version,onVersion,read,send}){
+ const button=document.createElement('button'),input=document.createElement('input'),status=document.createElement('p');
+ button.type='button';button.className='btn';button.textContent='Bilgisayardan yükle';
+ input.type='file';input.multiple=true;input.accept='image/jpeg,image/png,image/webp';input.hidden=true;
+ status.className='form-help';status.setAttribute('role','status');status.hidden=true;
+ trigger.after(button,input);
+ trigger.closest('section').append(status);
+ const active=()=>current()&&!signal.aborted;
+ button.onclick=()=>{if(active()&&!trigger.disabled&&!button.disabled)input.click();};
+ input.onchange=async()=>{
+  const files=Array.from(input.files??[]);
+  input.value='';
+  if(!active()||!files.length||trigger.disabled||button.disabled)return;
+  const editor=trigger.closest('.product-channel-content');
+  if(editor?.inert||imageField.matches(':disabled'))return;
+  button.disabled=trigger.disabled=true;
+  if(editor)editor.inert=true;
+  let added=0;
+  status.hidden=false;
+  try{
+   const selected=imageLines(imageField);
+   if(selected.length+files.length>cap)throw new Error('Amazon ilanında en fazla '+cap+' görsel seçebilirsiniz.');
+   for(const file of files){
+    if(!file.size||file.size>5242880||!['image/jpeg','image/png','image/webp'].includes(file.type))
+     throw new Error(file.name+' için en fazla 5 MB boyutunda JPEG, PNG veya WebP seçin.');
+   }
+   status.textContent='Ürün galerisi kontrol ediliyor…';
+   let content=await read(path,'GET',undefined,{signal});
+   if(!active())return;
+   if(content.images.length+files.length>12)throw new Error('Ürün galerisinde en fazla 12 görsel saklanabilir.');
+   for(const file of files){
+    if(!Number.isSafeInteger(content.version)||version()!==content.version)
+     throw new Error('Ürün içeriği değişti. Kartı yenileyip tekrar deneyin.');
+    status.textContent=(added+1)+' / '+files.length+' görsel yükleniyor…';
+    const body=new FormData();
+    body.set('version',String(content.version));body.set('image',file);body.set('uploadId',crypto.randomUUID());
+    const saved=await send(path,body,{signal});
+    if(!active())return;
+    // A concurrent edit must not be mistaken for our upload or silently overwrite the draft.
+    const last=saved.images?.at(-1)?.id;
+    if(saved.version!==content.version+1||version()!==content.version||saved.images?.length!==content.images.length+1||
+       !/^[a-f0-9]{48}$/.test(last)||content.images.some((image,i)=>image.id!==saved.images[i].id||image.id===last))
+     throw new Error('Yükleme sonucu doğrulanamadı. Tekrar yüklemeden önce ürün galerisini kontrol edin.');
+    content=saved;
+    onVersion(content.version,content.images);
+    selected.push('gallery:'+last);
+    updateImages(imageField,selected);
+    added++;
+   }
+   status.textContent=added+' görsel galeriye ve ilana eklendi. İlan taslağını kaydedin.';
+  }catch(failure){
+   if(active())status.textContent=(added?added+' görsel eklendi. İlan taslağını kaydedin. ':'')+failure.message;
+  }finally{
+   if(editor)editor.inert=false;
+   button.disabled=trigger.disabled=false;
+  }
+ };
+}
+
+export function mountListingGalleryPicker(trigger,{company,item,imageField,channel,current,signal,version,onVersion,read=api,send=upload}){
+ const path='/inventory/product-content?'+new URLSearchParams({company,productKey:item.key});
+ const amazon=channel.id==='amazontr',cap=publicationImageLimit(channel);
+ if(amazon&&version&&onVersion)mountAmazonGalleryUpload(trigger,{path,imageField,cap,current,signal,version,onVersion,read,send});
  trigger.onclick=async()=>{
   if(!current()||trigger.disabled)return;
   const section=trigger.closest('form, section');
   const status=section.querySelector('[role=status]');
   trigger.disabled=true;
   try{
-   const content=await api('/inventory/product-content?'+new URLSearchParams({company,productKey:item.key}),'GET',undefined,{signal});
+   const content=await read(path,'GET',undefined,{signal});
    if(!current())return;
-   if(!content.images.length){status.textContent='Önce Görseller ve Açıklamalar bölümüne görsel yükleyin.';return;}
-   const cap=publicationImageLimit(channel);
+   if(!content.images.length){status.textContent=amazon&&onVersion?'Galeri boş. Bilgisayardan yükle düğmesini kullanın.':'Önce Görseller ve Açıklamalar bölümüne görsel yükleyin.';return;}
    const existing=new Set(imageField.value.split(/\r?\n/).map(value=>value.trim().replace(/^gallery:/,'')));
    const dialog=document.createElement('dialog');
    dialog.className='action-confirm-dialog new-product-publication-dialog';
    dialog.setAttribute('aria-label','İlan görsellerini seç');
    dialog.innerHTML=`<header><h2>${esc(channel.label)} görselleri</h2><button type="button" class="btn" data-close>Vazgeç</button></header>
-    <p>En fazla ${cap} görsel seçin. Seçilen görseller taslağa galeri sırasıyla eklenir.</p>
+    <p>En fazla ${cap} görsel seçin. ${amazon?'Mevcut görsel bağlantıları korunur. Yeni seçimler sona eklenir.':'Seçilen görseller taslağa galeri sırasıyla eklenir.'}</p>
     <div class="new-product-gallery">${content.images.map((image,index)=>`<label><img src="${esc(image.url)}" alt="Ürün görseli ${index+1}">
      <span><input type="checkbox" name="galleryChoice" value="${esc(image.id)}" ${existing.has(image.id)?'checked':''}> ${index+1}. görsel</span></label>`).join('')}</div>
     <p class="form-error" role="alert"></p><button type="button" class="btn primary" data-use>Seçimi kullan</button>`;
@@ -236,9 +307,10 @@ export function mountListingGalleryPicker(trigger,{company,item,imageField,chann
    dialog.querySelector('[data-close]').onclick=close;
    dialog.querySelector('[data-use]').onclick=()=>{
     const selected=[...dialog.querySelectorAll('input:checked')].map(input=>'gallery:'+input.value);
-    if(!selected.length||selected.length>cap){dialog.querySelector('[role=alert]').textContent='Görsel adedini kontrol edin.';return;}
-    imageField.value=selected.join('\n');
-    imageField.dispatchEvent(new Event('input',{bubbles:true}));
+    const keep=amazon?imageLines(imageField).filter(value=>!value.startsWith('gallery:')||selected.includes(value)):[];
+    const next=[...keep,...selected.filter(value=>!keep.includes(value))];
+    if(!next.length||next.length>cap){dialog.querySelector('[role=alert]').textContent='Görsel adedini kontrol edin.';return;}
+    updateImages(imageField,next);
     status.textContent=selected.length+' galeri görseli seçildi. İlan taslağını kaydedin.';
     close();
    };

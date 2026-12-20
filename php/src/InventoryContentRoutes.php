@@ -78,6 +78,18 @@ final class InventoryContentRoutes
                     (new InventoryVisibility($this->db))->requireVisible($company,$product);
                     Http::json((new InventoryListingDelivery($this->db))->read($company,$provider));
                 }
+                if($provider==='koctas'&&$action==='seller-options'){
+                    (new InventoryVisibility($this->db))->requireVisible($company,$product);
+                    $vault=new IntegrationVault($this->db,dirname(__DIR__).'/storage/backup.key');
+                    try{
+                        $config=MarketplaceStockJob::configuration($this->db,$vault,$company,$provider);
+                        if(empty($config['enabled']))throw new \DomainException('Koçtaş bağlantısı etkin değil.');
+                        $shop=new KoctasListingPublication(null,MarketplaceProviderWrites::gate($this->db,$company,$provider));
+                        Http::json($shop->sellerOptions($config,time()+20));
+                    }catch(MarketplaceStockFailure|SyncFailure $e){
+                        Http::fail(502,'Koçtaş mağaza ayarları şu anda okunamadı.');
+                    }
+                }
                 if($provider==='trendyol'&&$action==='category-values'){
                     (new InventoryVisibility($this->db))->requireVisible($company,$product);
                     $category=$_GET['category']??null;

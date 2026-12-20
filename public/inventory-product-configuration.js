@@ -173,13 +173,13 @@ function draftForm(channel,saved,locked,item,storeRules,schema,hepsiburada,detai
     '<p class="form-help" data-n11-gtin="missing" hidden>Stok kartı GTIN’i * · Katalog eşleştirmesi için kartta geçerli bir GTIN gerekir.</p>'),
   idefix:'<label>Kargoya hazırlık süresi (gün) *<input name="preparingDay" type="number" min="0" max="30" step="1" required></label>',
   hepsiburada:'<label>Garanti süresi (ay) *<input name="warranty" type="number" min="0" max="240" step="1" required></label><label>Paket ağırlığı (kg) *<input name="weight" type="number" min="0.01" max="300" step="0.01" required></label>',
-  koctas:'<label>Koçtaş ürün durum kodu *<input name="condition" maxlength="30" pattern="[A-Za-z0-9_-]+" required></label><label>Kargoya hazırlık süresi (gün) *<input name="preparingDay" type="number" min="0" max="30" step="1" required></label>',
+  koctas:'<label>Koçtaş ürün durumu *<input name="condition" maxlength="30" pattern="[A-Za-z0-9_-]+" required></label><label>Kargoya hazırlık süresi (gün) *<input name="preparingDay" type="number" min="0" max="30" step="1" required></label>',
   pttavm:'<label>Paket desisi *<input name="desi" type="number" min="0.01" max="300" step="0.01" placeholder="Paket desisini girin" required></label>',
   pazarama:'<label>Paket desisi *<input name="desi" type="number" min="1" max="300" step="1" required></label>'
  };
  const publication=Object.hasOwn(publicationInputs,channel.id)&&!locked;
  const imageHelpId='publication-images-help-'+channel.id;
- const labels={categoryId:'Pazaryeri kategori kodu',brandId:channel.id==='hepsiburada'?'Hepsiburada marka adı':'Pazaryeri marka kodu',shippingTemplate:channel.id==='koctas'?'Koçtaş lojistik sınıfı kodu':'Teslimat şablonu'};
+ const labels={categoryId:'Pazaryeri kategori kodu',brandId:channel.id==='hepsiburada'?'Hepsiburada marka adı':'Pazaryeri marka kodu',shippingTemplate:channel.id==='koctas'?'Koçtaş lojistik sınıfı':'Teslimat şablonu'};
  const ptt=channel.id==='pttavm'?pttavmDraftDefaults(item,draft):null;
  if(ptt){
   labels.brandId='PTT AVM marka adı';
@@ -458,7 +458,21 @@ export async function mountInventoryProductConfiguration(panel,item,{company,cur
    }):null;
    const imageField=submissionForm?.elements.namedItem('images')??form.elements.namedItem('directImages');
    const pick=details.querySelector('[data-gallery-pick]');
-   if(pick&&imageField)mountListingGalleryPicker(pick,{company,item,imageField,channel,current:alive,signal});
+   if(pick&&imageField){
+    if(channel.id==='amazontr'){
+     const group=document.createElement('section');
+     group.className='product-field-half';
+     group.setAttribute('aria-label','Amazon görselleri');
+     group.innerHTML='<div class="product-editor-actions"></div><p role="status" class="form-help"></p>';
+     const label=imageField.closest('label');
+     label.after(group);
+     group.querySelector('.product-editor-actions').append(pick);
+     label.querySelector('small').textContent='İlk görsel kapak olur. En fazla 9 görsel seçin veya her satıra bir HTTPS adresi girin.';
+    }
+    mountListingGalleryPicker(pick,{company,item,imageField,channel,current:alive,signal,version:()=>version,
+     onVersion(next,images){version=next;onSaved(next,images);}
+    });
+   }
    const state=details.querySelector('[data-draft-state]');
    let lastReview=null;
    let updateState=()=>{state.textContent=byProvider.has(channel.id)?'Taslak kayıtlı':'Taslak yok';};
@@ -510,7 +524,7 @@ export async function mountInventoryProductConfiguration(panel,item,{company,cur
     if(channel.direct){
      const gallery=publicationGalleryImages(publicationProduct).slice(0,publicationImageLimit(channel));
      if(!byProvider.has(channel.id)&&gallery.length&&(!prefill||!prefill.defaults.publicationDraft?.images?.length))imageField.value=gallery.join('\n');
-     imageField.closest('label').hidden=!prefill;
+     imageField.closest('label').hidden=!prefill&&channel.id!=='amazontr';
     }
     const count=document.createElement('p');
     count.className='form-help';

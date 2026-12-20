@@ -39,10 +39,67 @@ export function publicationFields(form){
  if(input.has('images'))fields.images=String(input.get('images')).split(/\r?\n/).map(value=>value.trim()).filter(Boolean);
  return fields;
 }
+function bindKoctasOptions(details,url,current,signal){
+ const condition=details.querySelector('[name="condition"]');
+ if(!condition)return;
+ const note=document.createElement('small');
+ note.setAttribute('role','status');
+ condition.closest('label').after(note);
+ let loading=false,loaded=false;
+ function select(name,rows,preferred){
+  const field=details.querySelector('[name="'+name+'"]');
+  if(!field||!rows?.length)return;
+  const picker=document.createElement('select');
+  for(const attr of field.attributes){
+   if(!['value','maxlength','pattern','type','placeholder'].includes(attr.name))picker.setAttribute(attr.name,attr.value);
+  }
+  const saved=field.value.trim();
+  picker.add(new Option('Seçin',''));
+  for(const {label,code} of rows)picker.add(new Option(label===code?label:label+' ('+code+')',code));
+  const stale=saved&&!rows.some(row=>row.code===saved);
+  if(stale){
+   picker.add(new Option(saved+' · Yeniden seçin',saved));
+   picker.setCustomValidity('Koçtaş listesinden geçerli bir seçenek seçin.');
+   picker.addEventListener('change',()=>{if(picker.value!==saved){picker.setCustomValidity('');picker.lastElementChild.remove();}},{once:true,signal});
+  }
+  picker.value=saved||preferred||'';
+  picker.selectedOptions[0]?.setAttribute('selected','');
+  field.replaceWith(picker);
+  picker.dispatchEvent(new Event('change',{bubbles:true}));
+ }
+ async function load(){
+  if(loaded||loading||!current())return;
+  loading=true;
+  note.textContent='Koçtaş seçenekleri alınıyor…';
+  try{
+   const data=await api(url+'&action=seller-options','GET',undefined,{signal});
+   if(!current()||signal.aborted)return;
+   select('shippingTemplate',data.logistics,data.shippingTemplate);
+   select('condition',data.conditions,data.condition);
+   const days=details.querySelector('[name="preparingDay"]');
+   if(days&&!days.value&&Number.isInteger(data.preparingDay)&&data.preparingDay>=0&&data.preparingDay<=30){
+    days.value=String(data.preparingDay);
+    days.dispatchEvent(new Event('input',{bubbles:true}));
+   }
+   loaded=Boolean(data.conditions?.length&&data.logistics?.length);
+   if(loaded){note.remove();return;}
+   note.textContent='Bazı Koçtaş seçenekleri eksik. ';
+  }catch{
+   if(!current()||signal.aborted)return;
+   note.textContent='Koçtaş seçenekleri alınamadı. ';
+  }finally{loading=false;}
+  const retry=document.createElement('button');
+  retry.className='btn';retry.type='button';retry.textContent='Yeniden dene';
+  retry.onclick=load;note.append(retry);
+ }
+ details.addEventListener('toggle',()=>{if(details.open)void load();},{signal});
+ if(details.open)void load();
+}
 export function mountMarketplacePublication(details,{company,item,channel,current,signal,version,detailed=false,onRefresh=()=>{}}){
  const url='/inventory/product-publication?'+new URLSearchParams({company,productKey:item.key,provider:channel.id});
  const status=details.querySelector('[data-publication-status]');
  const form=details.querySelector('[data-publication-form]'),button=form.querySelector('[type=submit]');
+ if(channel.id==='koctas')bindKoctasOptions(details,url,current,signal);
  const matchButton=document.createElement('button');
  matchButton.type='button';
  matchButton.className='btn';
@@ -55,6 +112,7 @@ export function mountMarketplacePublication(details,{company,item,channel,curren
  const stop=()=>clearTimeout(timer);
  signal.addEventListener('abort',stop,{once:true});
  function show(job,connected=false){
+  button.removeAttribute('title');
   status.textContent=labels[job.state]||'İlan durumu okunuyor.';
   if(job.shippingReceipt)status.textContent+=' Kargo işlem no '+job.shippingReceipt;
   else if(job.receipt&&!['catalog-review','catalog-missing'].includes(job.receipt))status.textContent+=' İşlem no: '+job.receipt;
@@ -74,7 +132,9 @@ export function mountMarketplacePublication(details,{company,item,channel,curren
    if(data.job){show(data.job,data.connected);return;}
    matchButton.hidden=true;
    button.disabled=!data.ready||!data.connected;
-   status.textContent=!data.ready?'İlan kuyruğu hazır değil.':data.connectionMessage||'';
+   const localApproval=channel.id==='koctas'&&!data.connected&&data.connectionMessage?.startsWith('Bu mağazada omnigo_dev için ');
+   button.title=localApproval?'Bu mağazada Koçtaş ilan gönderimi henüz etkinleştirilmedi.':'';
+   status.textContent=!data.ready?'İlan kuyruğu hazır değil.':localApproval?'':data.connectionMessage||'';
   }catch(error){if(current())status.textContent=error.message;}
  }
  matchButton.onclick=async()=>{

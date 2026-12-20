@@ -58,13 +58,32 @@ final class DirectListingPublication
         return $value;
     }
 
-    public function categories(string $keyword=''):array
+    public function categories(string $keyword='',string $itemName=''):array
     {
         if($this->provider==='amazontr'){
-            if(trim($keyword)==='')return [];
-            $rows=$this->get('/definitions/2020-09-01/productTypes',['keywords'=>$keyword,'locale'=>'tr_TR','searchLocale'=>'tr_TR'])['productTypes']??null;
-            if(!is_array($rows))throw new MarketplaceStockFailure();
-            return array_map(static fn($x)=>['id'=>$x['name'],'path'=>$x['displayName'].' ('.$x['name'].')'],$rows);
+            $keyword=trim($keyword);
+            $itemName=trim($itemName);
+            if($keyword!==''&&$itemName!=='')
+                throw new \InvalidArgumentException('Amazon ürün tipi aramasında anahtar kelime ve ilan başlığı birlikte kullanılamaz.');
+            // With neither filter Amazon returns all product types for the selected marketplace.
+            $query=['locale'=>'tr_TR'];
+            if($itemName!=='')$query+=['itemName'=>$itemName,'searchLocale'=>'tr_TR'];
+            elseif($keyword!=='')$query+=['keywords'=>$keyword,'searchLocale'=>'tr_TR'];
+            $rows=$this->get('/definitions/2020-09-01/productTypes',$query)['productTypes']??null;
+            if(!is_array($rows)||!array_is_list($rows))throw new MarketplaceStockFailure();
+            $items=[];
+            foreach($rows as $row){
+                $code=$row['name']??null;
+                $label=$row['displayName']??'';
+                $markets=$row['marketplaceIds']??[self::MARKET];
+                if(!is_string($code)||trim($code)===''||!is_string($label)||!is_array($markets))
+                    throw new MarketplaceStockFailure();
+                if(!in_array(self::MARKET,$markets,true))continue;
+                $label=trim($label);
+                $items[]=['id'=>$code,'label'=>$label!==''?$label:$code,
+                    'path'=>$label===''||$label===$code?$code:$label.' ('.$code.')'];
+            }
+            return $items;
         }
         if($this->provider==='ciceksepeti'){
             $rows=$this->get('/api/v1/Categories')['categories']??null;

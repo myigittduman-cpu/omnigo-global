@@ -52,6 +52,14 @@ export async function mountStockProductContent(panel,item,{company,current,signa
     <button type="button" class="btn secondary" data-gallery-remove="${index}">Kaldır</button></div>`}</li>`).join('');
    if(file)file.disabled=busy||images.length>=maxImages;
   };
+  panel.addEventListener('stock-gallery-appended',event=>{
+   const existing=new Set(data.images.map(image=>image.id));
+   const cleanOrder=order.value===data.images.map(image=>image.id).join(',');
+   images.push(...event.detail.filter(image=>!existing.has(image.id)));
+   data.images=event.detail;
+   paint();
+   if(cleanOrder)acceptDialogFieldDefaults(form,['galleryOrder']);
+  },{signal});
   const lock=value=>{
    busy=value;
    panel.querySelectorAll('button').forEach(button=>{if(button.dataset.enabledBeforeBusy!==undefined){button.disabled=false;delete button.dataset.enabledBeforeBusy;}if(value&&!button.disabled){button.disabled=true;button.dataset.enabledBeforeBusy='';}});
