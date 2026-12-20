@@ -12,14 +12,14 @@ final class HepsiburadaProductMetadataPage
             $title=self::text($row['productName']??'',500);$sku=self::text($row['merchantSku']??'',180);$hbSku=self::text($row['hbSku']??'',180);
             if($title===''||($sku===''&&$hbSku===''))continue;
             $content=InventoryListingContent::fromSource($row);
-            $images=InventoryImageCandidates::extract($row);
-            foreach($row['baseAttributes']??[] as $attribute)if(preg_match('/^Image[1-5]$/D',(string)($attribute['name']??''))&&InventoryImageCandidates::valid($attribute['value']??null))$images[]=$attribute['value'];
+            $images=$content['images']??[];
+            foreach($row['baseAttributes']??[] as $attribute)if(preg_match('/^Image[1-9][0-9]*$/D',(string)($attribute['name']??''))&&InventoryImageCandidates::valid($attribute['value']??null))$images[]=$attribute['value'];
             foreach($row['baseAttributes']??[] as $attribute){
                 if(in_array($attribute['name']??null,['ProductDescription','Description','UrunAciklamasi'],true)
                     &&is_string($attribute['value']??null))$content['description']=InventoryListingContent::plainText($attribute['value'],16000);
             }
-            $images=array_slice(array_values(array_unique($images)),0,5);
-            if($images)$content['images']=$images;
+            if($images)$content['images']=array_values(array_unique($images));
+            $images=array_slice($content['images']??[],0,5);
             $items[]=['sku'=>$sku,'hbSku'=>$hbSku,'title'=>$title,'barcode'=>self::text($row['barcode']??'',32),'brand'=>self::text($row['brand']??'',180),'images'=>$images,'content'=>$content,'publication'=>self::publicationFields($row)];
         }
         if(isset($data['last'])&&is_bool($data['last']))$next=!$data['last'];

@@ -35,7 +35,7 @@ final class InventoryListingContent
         }
         foreach(InventoryImageCandidates::FIELDS as $key){
             if(!isset($row[$key])||(!is_array($row[$key])&&!is_string($row[$key])))continue;
-            $images=InventoryImageCandidates::extract($row);
+            $images=InventoryImageCandidates::extract($row,limit:null);
             if($images||$row[$key]===[]||$row[$key]==='')$result['images']=$images;
             break;
         }

@@ -42,10 +42,9 @@ final class InventoryMetadataWriter
             if(($evidence['sourceCatalogId']??'')!==''&&$evidence['sourceCatalogId']===($item['hbSku']??null)&&
                 InventoryCatalog::validGtin($item['barcode'])&&!empty($item['publication']))
                 $evidence['hepsiburadaPublicationFields']=['catalogId'=>$item['hbSku'],'barcode'=>$item['barcode'],'values'=>$item['publication']];
-            $content=$item['content']??[];
+            $content=InventoryImageCandidates::captureGallery($evidence,$item['content']??[],$item['images']??[]);
             if($content)$evidence['metadataContent']=array_replace($evidence['metadataContent']??[],$content);
             if(array_key_exists('images',$content))$evidence['imageCandidates']=$content['images'];
-            elseif($item['images'])$evidence['imageCandidates']=$item['images'];
             if($item['brand']!=='')$evidence['imageBrand']=$item['brand'];
             $this->db->run("UPDATE inventory_listings SET evidence=? WHERE company_id=? AND provider='Hepsiburada' AND listing_key=?",[json_encode($evidence,JSON_THROW_ON_ERROR),$company,$listing['listing_key']]);
             (new MarketplaceCatalogChanges($this->db))->metadata($company,$listing,$before,$evidence);

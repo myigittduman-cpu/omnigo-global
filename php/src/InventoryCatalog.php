@@ -281,7 +281,7 @@ final class InventoryCatalog
             if($provider==='Hepsiburada'){
                 $sourceId=$listing['sourceCatalogId']??'';
                 if($sourceId!==($evidence['sourceCatalogId']??''))unset($evidence['metadataBarcode'],$evidence['metadataTitle'],
-                    $evidence['metadataContent'],$evidence['sourceContent'],$evidence['imageCandidates'],$evidence['hepsiburadaPublicationFields']);
+                    $evidence['metadataContent'],$evidence['sourceContent'],$evidence['imageCandidates'],$evidence['imageTail'],$evidence['hepsiburadaPublicationFields']);
                 elseif($barcode==='')$barcode=$evidence['metadataBarcode']??'';
                 $evidence['sourceCatalogId']=$sourceId;
             }
@@ -315,10 +315,10 @@ final class InventoryCatalog
             if($display)$evidence['displayIdentifiers']=$display;
             else unset($evidence['displayIdentifiers']);
             $evidence['brand']=$listing['brand']??'';
-            $content=$listing['sourceContent']??[];
+            $content=InventoryImageCandidates::captureGallery($evidence,$listing['sourceContent']??[],$listing['imageCandidates']??[]);
             if($content)$evidence['sourceContent']=array_replace($evidence['sourceContent']??[],$content);
             if($pazaramaCategoryNotice)$evidence['pazaramaCategoryNotice']=$pazaramaCategoryNotice;
-            $images=$content['images']??(($listing['imageCandidates']??[])?:($evidence['imageCandidates']??[]));
+            $images=$content['images']??$evidence['imageCandidates']??[];
             $evidence['imageCandidates']=array_values(array_filter(array_slice($images,0,5),[InventoryImageCandidates::class,'valid']));
             if(is_string($listing['imageBrand']??null)&&trim($listing['imageBrand'])!=='')$evidence['imageBrand']=mb_substr($listing['imageBrand'],0,180);
             $evidence['saleActive']=is_bool($listing['saleActive']??null)?(int)$listing['saleActive']:null;

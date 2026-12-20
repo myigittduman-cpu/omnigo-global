@@ -36,6 +36,7 @@ final class MarketplaceChangeNotice
             if($status==='changed'){
                 // First enrichment is not a correction, and a temporary unknown observation is not a change.
                 $entry['changes']=array_filter($entry['changes'],static function(array $pair,string $key):bool{
+                    if($key==='imageCandidates')return is_array($pair['before'])&&is_array($pair['after']);
                     if(in_array($pair['before'],[null,'',[]],true)||$pair['after']===null)return false;
                     return $key!=='title'||!str_starts_with((string)$pair['before'],'Stok kodu:');
                 },ARRAY_FILTER_USE_BOTH);

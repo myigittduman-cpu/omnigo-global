@@ -59,9 +59,15 @@ final class MarketplaceCatalogChanges
         if (isset($values['sourceContent']['images']) && is_array($values['sourceContent']['images'])) {
             $values['imageCandidates']??=$values['sourceContent']['images'];
             unset($values['sourceContent']['images']);
+        } elseif (($values['imageCandidates']??null)===[]) {
+            // An adapter's empty fallback does not confirm an empty gallery.
+            unset($values['imageCandidates']);
         }
         if (isset($values['imageCandidates'])) {
-            $values['imageCandidates'] = array_map(static fn(string $url):string => explode('?',explode('#',$url)[0])[0],$values['imageCandidates']);
+            $values['imageCandidates'] = array_values(array_unique([
+                ...array_map(InventoryImageCandidates::identity(...),$values['imageCandidates']),
+                ...($data['imageTail']??[]),
+            ]));
         }
         foreach ($values['sourceContent'] ?? [] as $field=>$value){
             if($usePazaramaNotice&&in_array($field,self::PAZARAMA_CATEGORY_FIELDS,true)){
@@ -73,12 +79,24 @@ final class MarketplaceCatalogChanges
         return $values;
     }
 
-    private static function diff(array $previous,array $next): array
+    private static function sameGallery(array $before,array $after,bool $legacy):bool
+    {
+        // Older rows stored at most five images. Establish the missing tail once, without an enrichment alert.
+        if($legacy&&count($before)===5&&count($after)>5&&!array_diff($before,$after))return true;
+        if(count($before)!==count($after))return false;
+        sort($before,SORT_STRING);
+        sort($after,SORT_STRING);
+        return $before===$after;
+    }
+
+    private static function diff(array $previous,array $next,bool $legacyGallery): array
     {
         $changes = [];
         foreach ($next as $field=>$value) {
             $before = $previous[$field] ?? null;
-            if ($before !== $value && !(($before === null || $before === '') && ($value === null || $value === '' || $value === [])))
+            if($before===$value)continue;
+            if($field==='imageCandidates'&&is_array($before)&&is_array($value)&&self::sameGallery($before,$value,$legacyGallery))continue;
+            if (!(($before === null || $before === '') && ($value === null || $value === '' || $value === [])))
                 $changes[$field] = ['before'=>$before,'after'=>$value];
         }
         return $changes;
@@ -87,7 +105,13 @@ final class MarketplaceCatalogChanges
     public function record(int $company,string $provider,array $item,?array $old,?string $reason): void
     {
         $usePazaramaNotice=$provider==='Pazarama'&&$reason===null;
-        $changes = self::diff(self::fields(self::previous($old),$usePazaramaNotice),self::fields($item,$usePazaramaNotice));
+        // Identity conflicts use the unpersisted adapter row, whose candidates are only the preview.
+        if($reason!==null&&isset($item['sourceContent']['images'])){
+            $item['imageCandidates']=$item['sourceContent']['images'];
+            unset($item['imageTail']);
+        }
+        $previous=self::previous($old);
+        $changes = self::diff(self::fields($previous,$usePazaramaNotice),self::fields($item,$usePazaramaNotice),!isset($previous['imageTail']));
         $key = hash('sha256',"catalog-review\0".$provider."\0".$item['id']);
         $pending = $this->db->one("SELECT payload FROM inventory_change_events WHERE company_id=? AND event_key=? AND state='catalog_review'",[$company,$key]);
         if (!$reason && !$changes && !$pending) return;
@@ -125,11 +149,11 @@ final class MarketplaceCatalogChanges
         $fields=static fn(array $data):array=>self::fields([
             'title'=>$data['metadataTitle']??$data['sourceTitle']??'',
             'barcode'=>$data['metadataBarcode']??$data['sourceBarcode']??$data['barcode']??'',
-            'imageBrand'=>$data['imageBrand']??'','imageCandidates'=>$data['imageCandidates']??[],
+            'imageBrand'=>$data['imageBrand']??'','imageCandidates'=>$data['imageCandidates']??null,'imageTail'=>$data['imageTail']??[],
             'sourceContent'=>array_replace($data['sourceContent']??[],$data['metadataContent']??[]),
         ]);
         try{
-            $this->readback($company,'Hepsiburada',$row,$after,self::diff($fields($before),$fields($after)));
+            $this->readback($company,'Hepsiburada',$row,$after,self::diff($fields($before),$fields($after),!isset($before['imageTail'])));
         }catch(\Throwable){
             error_log('Could not record marketplace metadata changes.');
         }

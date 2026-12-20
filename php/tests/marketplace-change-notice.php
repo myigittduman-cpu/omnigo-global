@@ -151,4 +151,88 @@ check($count()===$initialCount+5,'An unknown initial category and a first candid
 $catalog->observe(2,'Pazarama',$page($b+$newRow,true));
 check($count()===$initialCount+6&&$notice()['sku']==='PZ-2'&&$notice()['fields']===['Kategori','Kategori kodu'],
     'Approved-only changes are confirmed independently per listing');
+// Compare the gallery, not the provider's display order or a rotating signature.
+$urls=array_map(static fn(int $n):string=>"https://images.example.test/$n.jpg",range(1,12));
+$gallery=static function(array $images,int $quantity=4)use($catalog):void{
+    $row=['n11ProductId'=>891,'stockCode'=>'IMG-N11','title'=>'Fixture','quantity'=>$quantity,'imageUrls'=>$images];
+    $catalog->observe(2,'n11',InventoryCatalogPage::normalize('n11',['totalPages'=>1,'content'=>[$row]],0)['items'][0]);
+};
+$five=array_slice($urls,0,5);
+$gallery($five);
+$base=$count();
+$reordered=[$urls[0],$urls[1],$urls[3],$urls[2],$urls[4].'?signature=temporary'];
+$gallery($reordered);
+$photoRow=static fn():array=>$db->one("SELECT evidence FROM inventory_listings WHERE company_id=2 AND provider='n11' AND remote_id='891'");
+check($count()===$base&&json_decode($photoRow()['evidence'],true)['imageCandidates']===$reordered,
+    'Order changes preserve the seller gallery without a notification');
+$gallery($five,2);
+check($count()===++$base&&$notice()['fields']===['Stok adedi'],'A genuine stock change survives a reorder');
+$gallery([...$five,$urls[5]],2);
+check($count()===++$base&&$notice()['fields']===['Görseller'],'A sixth image is an addition');
+$gallery($urls,2);
+check($count()===++$base&&count($auditChanges()['imageCandidates']['after'])===12,'Gallery includes images after the fifth and tenth');
+$gallery(array_reverse($urls),2);
+check($count()===$base&&json_decode($photoRow()['evidence'],true)['sourceContent']['images']===array_slice(array_reverse($urls),0,5),
+    'A reorder across the display limit stays silent and preserves the first five');
+$replacement=$urls;
+$replacement[0]='https://images.example.test/new.jpg?signature=hidden';
+$gallery(array_reverse($replacement),2);
+check($count()===++$base&&$notice()['fields']===['Görseller']&&!str_contains(json_encode($auditChanges()),'signature'),
+    'Replacing an image outside the first five is visible, without credentials');
+$gallery($five,2);
+check($count()===++$base&&$notice()['fields']===['Görseller'],'Removing images is visible');
+$gallery([],2);
+check($count()===++$base&&$auditChanges()['imageCandidates']['after']===[],'Removing every image is visible');
+$gallery([$urls[0]],2);
+check($count()===++$base&&$auditChanges()['imageCandidates']['before']===[],'An explicitly empty gallery can gain a first image');
+$gallery([$urls[0].'?first',$urls[0].'?second'],2);
+check($count()===$base,'Multiple signed references to the same image do not imply an addition');
+$gallery($five,2);
+$oldEvidence=json_decode($photoRow()['evidence'],true,64,JSON_THROW_ON_ERROR);
+unset($oldEvidence['imageTail']);
+$db->run("UPDATE inventory_listings SET evidence=? WHERE company_id=2 AND provider='n11' AND remote_id='891'",
+    [json_encode($oldEvidence,JSON_THROW_ON_ERROR)]);
+$base=$count();
+$gallery(array_reverse($urls),2);
+check($count()===$base,'A legacy five-image preview can be enriched without a spurious notification');
+$gallery(array_slice($urls,0,11),2);
+check($count()===$base+1&&$notice()['fields']===['Görseller'],'The next change uses the full baseline');
+
+// Supplementary reads must obey the same rules as the main catalogue.
+$hbItem=['id'=>'hb-gallery','sku'=>'IMG-HB','title'=>'Fixture HB','quantity'=>1,'sourceCatalogId'=>'HB-GALLERY'];
+$catalog->observe(2,'Hepsiburada',$hbItem);
+$metadata=new Omnigo\InventoryMetadataWriter($db);
+$refresh=static function(array $images)use($hbItem,$metadata):void{
+    $row=['productName'=>$hbItem['title'],'merchantSku'=>$hbItem['sku'],'hbSku'=>$hbItem['sourceCatalogId'],
+        'baseAttributes'=>array_map(static fn(int $index,string $url):array=>['name'=>'Image'.($index+1),'value'=>$url],array_keys($images),$images)];
+    $page=Omnigo\HepsiburadaProductMetadataPage::normalize(['success'=>true,'last'=>true,'data'=>[$row]],0);
+    check($metadata->apply(2,$page['items'][0]),'Metadata fixture must match');
+};
+$refresh($urls);
+$base=$count();
+$refresh(array_reverse($urls));
+check($count()===$base,'Readback reorder stays silent');
+$refresh(array_reverse($replacement));
+check($count()===$base+1&&$notice()['fields']===['Görseller'],'Readback replacement notifies');
+
+// Every catalogue provider uses the same comparison regardless of store or notification visibility.
+foreach(InventoryCatalogPage::LABELS as $code=>$label){
+    if(!Omnigo\DirectMarketplaceTransfers::readsCatalog($code))continue;
+    $listing=['id'=>'gallery-'.$code,'sku'=>'TEST-'.$code,'title'=>'Gallery','quantity'=>3,'offerPriceCents'=>15000];
+    $observeGallery=static fn(array $photos,int $price=15000)=>$catalog->observe(3,$label,
+        [...$listing,'sourceContent'=>['images'=>$photos],'offerPriceCents'=>$price]);
+    $observeGallery($five);
+    $auditCount=static fn():int=>(int)$db->one('SELECT COUNT(*) n FROM audit WHERE company_id=3 AND action=?',['catalog_observed:'.$label])['n'];
+    $initial=$auditCount();
+    $observeGallery(array_reverse($five));
+    check($auditCount()===$initial,"Order ignored for $code");
+    $observeGallery($five,16000);
+    $latestFields=static function()use($db,$label):array{
+        $audit=$db->one('SELECT after_value FROM audit WHERE company_id=3 AND action=? ORDER BY id DESC LIMIT 1',['catalog_observed:'.$label]);
+        return array_keys(json_decode($audit['after_value'],true,64,JSON_THROW_ON_ERROR)['changes']);
+    };
+    check($auditCount()===$initial+1&&$latestFields()===['offerPriceCents'],"Price retained for $code");
+    $observeGallery([$urls[5],...array_slice($five,1)],16000);
+    check($auditCount()===$initial+2&&$latestFields()===['imageCandidates'],"Replacement retained for $code");
+}
 echo "Marketplace product change notices passed\n";
