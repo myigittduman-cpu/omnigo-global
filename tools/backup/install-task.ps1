@@ -1,4 +1,9 @@
+﻿param([switch]$RepairExisting)
 $ErrorActionPreference='Stop'
+if ($RepairExisting) {
+    & (Join-Path $PSScriptRoot 'repair-tasks.ps1')
+    return
+}
 $projectPath=[IO.Path]::GetFullPath((Join-Path $PSScriptRoot '../..'))
 $runner=Join-Path $PSScriptRoot 'run-hidden.ps1'
 $statusFile=Join-Path $projectPath 'data/recovery/status.json'

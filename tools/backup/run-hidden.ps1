@@ -1,14 +1,16 @@
-param([string]$NodePath)
+﻿param([string]$NodePath, [switch]$ApplyRetention)
 $ErrorActionPreference='Stop'
 $projectPath=[IO.Path]::GetFullPath((Join-Path $PSScriptRoot '../..'))
 Set-Location -LiteralPath $projectPath
 $logPath=Join-Path $projectPath 'data/recovery/scheduled.log'
 try {
-    if (!$NodePath) { $NodePath=(Get-Command node -ErrorAction Stop).Source }
-    if (!(Test-Path -LiteralPath $NodePath -PathType Leaf)) { throw 'Yedekleme calistirma dosyasi bulunamadi.' }
-    & $NodePath (Join-Path $PSScriptRoot 'pull.mjs') *> $logPath
-    exit $LASTEXITCODE
+    . (Join-Path $PSScriptRoot 'backup-runtime.ps1')
+    if ($ApplyRetention) {
+        exit (Invoke-OmnigoBackupNode -NodePath $NodePath -ScriptPath (Join-Path $PSScriptRoot 'retention.mjs') -Argument '--apply' -LogPath $logPath)
+    }
+    # Preserve the copy-only behavior of previously installed launchers.
+    exit (Invoke-OmnigoBackupNode -NodePath $NodePath -ScriptPath (Join-Path $PSScriptRoot 'pull.mjs') -LogPath $logPath)
 } catch {
-    'Yedek kopyalama baslatilamadi. Calistirma dosyasini ve gorev ayarlarini kontrol edin.' | Set-Content -LiteralPath $logPath
+    'Yedek kopyalama başlatılamadı. Çalıştırma dosyasını ve görev ayarlarını kontrol edin.' | Set-Content -LiteralPath $logPath -Encoding UTF8
     exit 1
 }
