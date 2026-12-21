@@ -56,6 +56,12 @@ final class InventoryContentRoutes
             $queue=new MarketplacePublicationQueue($this->db);
             $input=$method==='POST'?Http::body(350000,true):$_GET;
             $action=$input['action']??null;
+            if($method==='GET'&&$action==='channel-settings'){
+                if((new UpcomingPayoutStore($this->db))->fiesta()!==$company)Http::json(['channels'=>[]]);
+                (new CustomerPermissions($this->db,$company))->require($user,'inventory','viewMarketplaceStocks');
+                $card=InventoryProductContent::product($this->db,$company,$key);
+                Http::json((new PublicationChannelSettings($this->db,$queue))->read($company,$card['product_key']));
+            }
             if($method==='GET'&&$action==='batch-status'){
                 $card=InventoryProductContent::product($this->db,$company,$key);
                 Http::json((new MarketplacePublicationBatch($this->db,$queue,$content))->status($company,$card));

@@ -14,8 +14,11 @@ final class HepsiburadaBarcodeDirectory
 
     public function available(int $company):bool
     {
-        return IntegrationImportSchema::tableAvailable($this->db,'application_preferences','preference_value')
-            && $this->db->one('SELECT 1 FROM application_preferences WHERE preference_key=?',[$this->key($company)])!==null;
+        if((new UpcomingPayoutStore($this->db))->fiesta()!==$company||
+            !IntegrationImportSchema::tableAvailable($this->db,'application_preferences','preference_value'))return false;
+        if($this->db->one('SELECT 1 FROM application_preferences WHERE preference_key=?',[$this->key($company)]))return true;
+        return $this->db->one("SELECT 1 FROM inventory_listings WHERE company_id=? AND provider='Hepsiburada'
+            AND remote_id NOT LIKE 'order-sku:%' LIMIT 1",[$company])!==null;
     }
 
     private function identity(int $company,array $config):string
@@ -77,31 +80,108 @@ final class HepsiburadaBarcodeDirectory
         });
     }
 
+    private static function eligible(array $evidence):bool
+    {
+        return ($evidence['identityVerified']??null)===true&&empty($evidence['deleted'])&&empty($evidence['catalogRemoved'])
+            &&empty($evidence['stockHasVariants'])&&empty($evidence['pttIdentifierConflict'])&&empty($evidence['barcodeConflict']);
+    }
+
+    /** Treat identifiers as opaque strings. Do not infer a barcode from a SKU, model or listing ID. */
+    private static function barcode(mixed $value):?string
+    {
+        if(!is_string($value)||$value===''||trim($value)!==$value||mb_strlen($value)>128||
+            preg_match('/[\x00-\x1F\x7F]/',$value))return null;
+        return $value;
+    }
+
+    /** Read the latest seller observations without touching the independently collected web snapshot. */
+    private function sellerMatches(int $company,array $sources,int $now):array
+    {
+        if(!$sources)return [];
+        $in=implode(',',array_fill(0,count($sources),'?'));
+        $filters=[];
+        foreach(['metadataBarcode','sourceBarcode'] as $field){
+            $value="JSON_EXTRACT(l.evidence,'$.$field')";
+            if($this->db->mysql())$value="JSON_UNQUOTE($value)";
+            $filters[]="$value IN ($in)";
+        }
+        $filter=implode(' OR ',$filters);
+        $rows=$this->db->run("SELECT l.evidence,l.observed_at FROM inventory_listings l
+            WHERE l.company_id=? AND l.provider='Hepsiburada' AND l.remote_id NOT LIKE 'order-sku:%'
+            AND ($filter) AND NOT EXISTS(SELECT 1 FROM inventory_removed_products r
+                WHERE r.company_id=l.company_id AND r.product_key=l.product_key)",[$company,...$sources,...$sources]);
+        $matches=[];
+        while($row=$rows->fetch()){
+            $e=json_decode($row['evidence'],true,32,JSON_THROW_ON_ERROR);
+            $code=$e['sourceCatalogId']??null;
+            if(!is_string($code)||!preg_match('/^[A-Z0-9]{5,34}$/D',$code)||!self::eligible($e))continue;
+            $direct=self::barcode($e['sourceBarcode']??null);
+            $metadata=self::barcode($e['metadataBarcode']??null);
+            if($metadata!==null&&$direct!==null&&$direct!==$metadata)continue;
+            $barcode=$direct??$metadata;
+            if($barcode===null||$barcode===$code||!in_array($barcode,$sources,true))continue;
+            // A stock refresh cannot revalidate a barcode saved by an earlier product import.
+            $date=$direct!==null?$row['observed_at']:($e['metadataAt']??null);
+            $at=is_string($date)&&preg_match('/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?(?:Z|[+-]\d\d:\d\d)$/D',$date)
+                ?strtotime($date):false;
+            if(!$at||$at<0||$at>$now+60)$at=null;
+            $title=$e['metadataTitle']??$e['sourceTitle']??'';
+            $title=is_string($title)?mb_substr(trim($title),0,500):'';
+            $old=$matches[$code]['observations'][$barcode]??null;
+            if(!$old||($old['at']??0)<($at??0))$matches[$code]['observations'][$barcode]=compact('barcode','at');
+            if(!isset($matches[$code]['title'])||($matches[$code]['at']??0)<($at??0)){
+                $matches[$code]['title']=$title;
+                $matches[$code]['at']=$at;
+            }
+        }
+        return $matches;
+    }
+
     public function forProduct(int $company,array $config,string $product):array
     {
         $identity=$this->identity($company,$config);
         $saved=$this->db->one('SELECT preference_value FROM application_preferences WHERE preference_key=?',[$this->key($company)]);
-        $index=$saved?json_decode($saved['preference_value'],true,16,JSON_THROW_ON_ERROR):[];
-        if(($index['identity']??null)!==$identity)throw new \DomainException('Güncel mağaza bağlantısı için barkod dizinini yenileyin.');
+        $index=$saved?json_decode($saved['preference_value'],true,16,JSON_THROW_ON_ERROR):['items'=>[],'start'=>null];
+        if($saved&&($index['identity']??null)!==$identity)throw new \DomainException('Güncel mağaza bağlantısı için barkod dizinini yenileyin.');
         $card=InventoryProductContent::product($this->db,$company,$product);
         $sources=[];
-        $barcode=trim((string)($card['barcode']??''));
-        if($barcode!=='')$sources[]=$barcode;
+        $barcode=self::barcode(trim((string)($card['barcode']??'')));
+        if($barcode!==null)$sources[]=$barcode;
         $key=InventoryStockCard::productKeySql($this->db,'l');
         $rows=$this->db->all("SELECT l.evidence FROM inventory_listings l WHERE l.company_id=? AND $key=?
-            AND l.remote_id NOT LIKE 'order-sku:%' AND l.provider<>'Shopify'",[$company,$product]);
+            AND l.remote_id NOT LIKE 'order-sku:%' AND l.provider<>'Shopify'",[$company,$card['product_key']??$product]);
         foreach($rows as $row){
             $e=json_decode($row['evidence'],true,32,JSON_THROW_ON_ERROR);
-            if(($e['identityVerified']??null)!==true||!empty($e['deleted'])||!empty($e['catalogRemoved'])||!empty($e['stockHasVariants']))continue;
-            $source=$e['sourceBarcode']??null;
-            if(is_string($source)&&trim($source)!==''&&!in_array($source,$sources,true))$sources[]=$source;
+            if(!self::eligible($e))continue;
+            $display=InventoryMarketplaceIdentifiers::capture($e);
+            foreach([$e['sourceBarcode']??null,$e['metadataBarcode']??null,$e['catalogBarcode']??null,$e['barcode']??null,
+                $e['pttEan']??null,$e['pttGtin']??null,$e['stockBarcode']??null,
+                $display['barcode']??null,$display['ean']??null,$display['gtin']??null] as $value){
+                $source=self::barcode($value);
+                if($source!==null&&!in_array($source,$sources,true))$sources[]=$source;
+            }
         }
+        $now=time();
+        $seller=$this->sellerMatches($company,$sources,$now);
+        $snapshots=array_column($index['items'],null,'code');
         $items=[];
-        foreach($index['items'] as $item){
-            $barcodes=array_values(array_unique([...$item['seller'],...$item['page']],SORT_STRING));
+        foreach($seller+$snapshots as $code=>$_){
+            $snapshot=$snapshots[$code]??null;
+            $stored=$snapshot?array_values(array_unique([...$snapshot['seller'],...$snapshot['page']],SORT_STRING)):[];
+            $snapshotMatches=array_values(array_intersect($sources,$stored));
+            $observations=array_values($seller[$code]['observations']??[]);
+            $sellerMatches=array_column($observations,'barcode');
+            if(!$sellerMatches&&!$snapshotMatches)continue;
+            $barcodes=array_values(array_unique([...$sellerMatches,...$stored],SORT_STRING));
             $matched=array_values(array_intersect($sources,$barcodes));
-            if($matched)$items[]=['code'=>$item['code'],'title'=>$item['title'],'matched'=>$matched,'barcodes'=>$barcodes,
-                'checkedAt'=>$item['at'],'seller'=>$item['seller'],'page'=>$item['page']];
+            $times=array_column($observations,'at');
+            $sellerCheckedAt=$times&&!in_array(null,$times,true)?min($times):null;
+            $snapshotAt=$snapshot['at']??null;
+            $checkedAt=max($seller[$code]['at']??null,$snapshotMatches?$snapshotAt:null);
+            $items[]=['code'=>(string)$code,'title'=>($seller[$code]['title']??'')?:($snapshot['title']??''),
+                'matched'=>$matched,'barcodes'=>$barcodes,'checkedAt'=>$checkedAt,'stale'=>($checkedAt??0)<$now-1800,
+                'sellerMatches'=>$sellerMatches,'sellerCheckedAt'=>$sellerCheckedAt,'sellerStale'=>($sellerCheckedAt??0)<$now-1800,
+                'snapshotMatches'=>$snapshotMatches,'snapshotAt'=>$snapshotAt,'seller'=>$snapshot['seller']??[],'page'=>$snapshot['page']??[]];
         }
         return ['sources'=>$sources,'items'=>$items,'startedAt'=>$index['start']];
     }

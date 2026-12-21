@@ -121,19 +121,19 @@ final class InventoryMarketplaceStatus
         return $key;
     }
 
-    public function card(int $company,string $key):array
+    public function card(int $company,string $key,bool $includeTeknosa=false):array
     {
         if(self::selectedKey($key)===null)throw new \InvalidArgumentException('Ürün kimliğini kontrol edin.');
-        return $this->read($company,'','all',0,'',$key)['items'][0]??throw new \OutOfBoundsException('Stok kartı bulunamadı.');
+        return $this->read($company,'','all',0,'',$key,$includeTeknosa)['items'][0]??throw new \OutOfBoundsException('Stok kartı bulunamadı.');
     }
 
-    private function read(int $company,string $provider,string $filter,int $page,string $query,?string $single=null):array
+    private function read(int $company,string $provider,string $filter,int $page,string $query,?string $single=null,bool $includeTeknosa=false):array
     {
         $now=time();
-        $channels=(new InventoryStatusCoverage($this->db,$this->directStore))->channels($company,$now);
+        $channels=(new InventoryStatusCoverage($this->db,$this->directStore))->channels($company,$now,includeTeknosa:$includeTeknosa);
         if($provider!==''&&!isset($channels[$provider]))throw new \InvalidArgumentException('Bağlı ve görünür bir pazaryeri seçin.');
         $profile=CustomerSetupSelection::profile($this->db,$company);
-        $cards=$this->cards($company,$profile,$single);
+        $cards=$this->cards($company,$profile,$single,$includeTeknosa&&isset($channels[DirectMarketplaceTransfers::LABELS['teknosa']]));
         [$offers,$uncertain,$matched]=$this->offers($company,$cards,$channels,$now,$query,InventoryStockCard::aliases($profile));
         $keys=[];$unknown=[];
         foreach($cards as $key=>$card){
@@ -190,14 +190,15 @@ final class InventoryMarketplaceStatus
             'pageSize'=>self::PAGE_SIZE,'provider'=>$provider,'filter'=>$filter];
     }
 
-    private function cards(int $company,array $profile,?string $single):array
+    private function cards(int $company,array $profile,?string $single,bool $includeTeknosa):array
     {
         [$primary,$params]=InventoryStockCard::primaryProductFilter($this->db,$profile);
         $positions=InventoryProductPosition::available($this->db);
         $join=$positions?'LEFT JOIN inventory_product_positions o ON o.company_id=p.company_id AND o.product_key=p.product_key':'';
         if($single!==null){$primary.=' AND p.product_key=?';$params[]=$single;}
         $hidden=array_values(array_filter(DirectMarketplaceTransfers::LABELS,
-            static fn(string $provider):bool=>!DirectMarketplaceTransfers::readsCatalog($provider)||!MarketplaceVisibility::visible($provider),ARRAY_FILTER_USE_KEY));
+            static fn(string $provider):bool=>!DirectMarketplaceTransfers::readsCatalog($provider)||
+                (!MarketplaceVisibility::visible($provider)&&!($includeTeknosa&&$provider==='teknosa')),ARRAY_FILTER_USE_KEY));
         $hiddenSlots=implode(',',array_fill(0,count($hidden),'?'));
         $rows=$this->db->all("SELECT p.product_key,p.title,p.sku,p.barcode,p.image_url FROM inventory_products p $join
             WHERE p.company_id=? AND $primary AND TRIM(p.sku)<>''

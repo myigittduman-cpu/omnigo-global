@@ -108,9 +108,9 @@ final class MarketplacePublicationRequirements
                     $second?'İkinci teslimat şablonu':'Teslimat şablonu');
                 break;
             case 'hepsiburada':
-                $require($range($input['warranty']??null,0,240),'Garanti süresi (ay)');
+                if(isset($input['warranty']))$require($range($input['warranty'],0,240),'Garanti süresi (ay)');
                 $weight=$input['weight']??null;
-                $require((is_int($weight)||is_float($weight))&&$weight>0&&$weight<=300,'Paket ağırlığı (kg)');
+                if($weight!==null)$require((is_int($weight)||is_float($weight))&&is_finite((float)$weight)&&$weight>0&&$weight<=300,'Paket desisi');
                 break;
             case 'koctas':
             case 'mediamarkt':
@@ -120,7 +120,7 @@ final class MarketplacePublicationRequirements
                 if($direct)$require($range($input['leadTime']??null,0,30),'Kargoya hazırlık süresi');
                 break;
         }
-        if(!$catalog&&in_array($provider,['n11','trendyol','pazarama'],true)&&$categoryFields){
+        if(!$catalog&&in_array($provider,['n11','trendyol','pazarama','hepsiburada'],true)&&$categoryFields){
             $values=[];
             foreach($draft['attributes']??[] as $entry){
                 $values[strtolower(trim((string)($entry['name']??'')))]=trim((string)($entry['value']??''));

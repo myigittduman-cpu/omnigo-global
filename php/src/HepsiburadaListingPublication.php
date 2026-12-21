@@ -65,20 +65,48 @@ final class HepsiburadaListingPublication
 
     public static function payload(array $card,array $draft,mixed $warranty,mixed $weight,mixed $images):array
     {
+        $barcode=$card['barcode']??null;
+        if(!is_string($barcode)||strlen($barcode)!==13||!InventoryCatalog::validGtin($barcode))
+            throw new \InvalidArgumentException('Hepsiburada için geçerli bir ürün barkodu gerekiyor.');
+        return self::build($card,$draft,$warranty,$weight,$images);
+    }
+
+    public static function afterCatalogMiss(array $previous,string $receipt,string $barcode,array $card,array $draft,array $fields):array
+    {
+        $source=$previous['attributes']??[];
+        if(($previous['fastListing']??null)!==true||empty($previous['_hbIssue'])||!empty($previous['_hbDenied'])||
+            !self::validReceipt($receipt)||!is_string($previous['catalogSku']??null)||
+            ($source['merchantSku']??null)!==($card['sku']??null)||($source['Barcode']??null)!==$barcode||
+            (!empty($card['barcode'])&&$card['barcode']!==$barcode)||!preg_match('/^[a-zA-Z0-9._-]{1,40}$/D',$barcode))
+            throw new \DomainException('Önceki katalog yanıtı bu ürünün barkodu ve satıcı koduyla uyuşmuyor.');
+        // Use the original merchant barcode. It must never be padded or advertised as a GTIN.
+        $card['barcode']=$barcode;
+        $item=self::build($card,$draft,$fields['warranty']??null,$fields['weight']??null,$fields['images']??null);
+        foreach(['merchantSku','Barcode','UrunAdi','stock','price'] as $name){
+            if(($source[$name]??null)!==$item['attributes'][$name])throw new \DomainException('İlanın kimliği, başlığı, adedi veya fiyatı değişti. Kaynağı kontrol edin.');
+        }
+        $item['_hbRejectedOffer']=['receipt'=>$receipt,'requestSku'=>self::requestSku($previous),
+            'catalogSku'=>$previous['catalogSku'],'previous'=>$previous['_hbPrevious']??null];
+        return $item;
+    }
+
+    private static function build(array $card,array $draft,mixed $warranty,mixed $weight,mixed $images):array
+    {
         $sku=StockGatewayReceipt::code($card['sku']??null);
         $barcode=$card['barcode']??null;
         $category=$draft['categoryId']??null;
         $quantity=$draft['quantity']??null;
         $price=$draft['priceCents']??null;
         $vat=$draft['vatRate']??null;
-        if(!preg_match('/^[A-Z0-9._-]{1,100}$/D',$sku)||!is_string($barcode)||strlen($barcode)!==13||!InventoryCatalog::validGtin($barcode)||
+        if(!preg_match('/^[A-Z0-9._-]{1,100}$/D',$sku)||
             !is_string($category)||!preg_match('/^[1-9][0-9]{0,9}$/D',$category)||!is_int($quantity)||$quantity<0||
-            !is_int($price)||$price<=0||!is_int($vat)||$vat<0||$vat>100||!is_int($warranty)||$warranty<0||$warranty>240||
-            !(is_float($weight)||is_int($weight))||!is_finite((float)$weight)||$weight<=0||$weight>300)
-            throw new \InvalidArgumentException('Hepsiburada stok kodu, barkod, kategori, stok, fiyat, KDV, garanti ve paket ağırlığını kontrol edin.');
+            !is_int($price)||$price<=0||!is_int($vat)||$vat<0||$vat>100||($warranty!==null&&(!is_int($warranty)||$warranty<0||$warranty>240))||
+            ($weight!==null&&(!(is_float($weight)||is_int($weight))||!is_finite((float)$weight)||$weight<=0||$weight>300)))
+            throw new \InvalidArgumentException('Hepsiburada stok kodu, barkod, kategori, stok, fiyat, KDV, garanti ve desi değerini kontrol edin.');
         $attributes=[
             'merchantSku'=>$sku,'Barcode'=>$barcode,'UrunAdi'=>$draft['title']??'','UrunAciklamasi'=>$draft['description']??'',
-            'Marka'=>$draft['brandId']??'','GarantiSuresi'=>$warranty,'kg'=>(string)$weight,'tax_vat_rate'=>(string)$vat,
+            'Marka'=>$draft['brandId']??'',...($warranty===null?[]:['GarantiSuresi'=>$warranty]),
+            ...($weight===null?[]:['kg'=>(string)$weight]),'tax_vat_rate'=>(string)$vat,
             'price'=>number_format($price/100,2,',',''),'stock'=>(string)$quantity,
         ];
         foreach(['UrunAdi','UrunAciklamasi','Marka'] as $name){
@@ -90,7 +118,7 @@ final class HepsiburadaListingPublication
             $name=$extra['name']??null;
             $value=$extra['value']??null;
             if(!is_string($name)||!preg_match('/^[A-Za-z0-9][A-Za-z0-9_-]{0,119}$/D',$name)||!is_string($value)||
-                trim($value)===''||array_key_exists($name,$attributes)||preg_match('/^(?:Image\d+|Video\d+|VaryantGroupID)$/iD',$name))
+                trim($value)===''||in_array(strtolower($name),['kg','garantisuresi'],true)||array_key_exists($name,$attributes)||preg_match('/^(?:Image\d+|Video\d+|VaryantGroupID)$/iD',$name))
                 throw new \InvalidArgumentException('Hepsiburada kategori özellik kodlarını ve değerlerini kontrol edin.');
             $attributes[$name]=$value;
         }
@@ -149,7 +177,15 @@ final class HepsiburadaListingPublication
                 'hbSku'=>$requestSku,'stock'=>$attributes['stock'],'price'=>$attributes['price'],
             ]],$deadline,true);
         }else{
-            $this->requireNewCatalogItem($base,$merchant,$headers,$sku,$attributes['Barcode'],$deadline);
+            $prior=$item['_hbRejectedOffer']??null;
+            if($prior!==null){
+                $last=$this->result($config,$prior['receipt'],$item,$deadline);
+                if(!$last||!self::productMissing($last,['fastListing'=>true,'catalogSku'=>$prior['requestSku']]))
+                    throw new \DomainException('Katalog reddi doğrulanamadı. Yeni ürün gönderilmedi.');
+                if($this->scanListings($listingPath,$headers,$sku,$deadline,[$prior['catalogSku'],$prior['requestSku']]))
+                    throw new \DomainException('Mağazada bu katalog koduyla bir ilan zaten var.');
+            }
+            $this->requireNewCatalogItem($base,$merchant,$headers,$sku,$attributes['Barcode'],$deadline,$prior['catalogSku']??null,$prior['requestSku']??null);
             $rules=$this->http->request('GET',$base.'/categories/'.$item['categoryId'].'/attributes?version=2',$headers,null,$deadline);
             $this->requireAttributes($rules,$attributes);
             $file=[['categoryId'=>$item['categoryId'],'merchant'=>$merchant,'attributes'=>$attributes]];
@@ -179,7 +215,19 @@ final class HepsiburadaListingPublication
             $this->issue='Hepsiburada bu katalog koduyla ürün bulamadı. Güncel ürün kodunu kontrol edin.';
         $import=$row['importStatus']??null;
         $status=$row['productStatus']??null;
-        if($import==='FAILED'||in_array($status,['MISSING_INFO','REJECTED'],true))return ['state'=>'rejected'];
+        if($import==='FAILED'||in_array($status,['MISSING_INFO','REJECTED'],true)){
+            if(!$this->issue&&!isset($item['fastListing'])){
+                $this->issue='Hepsiburada ürün başvurusunu reddetti. Kategori ve ürün bilgilerini kontrol edin.';
+                foreach($row['importMessages']??[] as $error){
+                    if(($error['severity']??null)!=='ERROR'||!is_string($error['message']??null))continue;
+                    $message=trim(strip_tags($error['message']));
+                    if($message!==''&&!preg_match('/token|key|secret|authorization|password|https?:/i',$message))
+                        $this->issue=mb_substr($message,0,300);
+                    break;
+                }
+            }
+            return ['state'=>'rejected'];
+        }
         if($import==='PROCESSING')return ['state'=>'waiting'];
         if($import!=='SUCCESS')throw new MarketplaceStockFailure();
         if($status==='PRE_MATCHED')return ['state'=>'action_required'];
@@ -198,7 +246,7 @@ final class HepsiburadaListingPublication
         $price=MarketplacePrice::cents(str_replace(',','.',$attributes['price']));
         if(($listing['availableStock']??null)!==(int)$attributes['stock']||MarketplacePrice::cents($listing['price']??null)!==$price)
             return ['state'=>'waiting','catalogSku'=>$hbSku];
-        if(!empty($item['fastListing'])&&InventorySaleStatus::fromSource('hepsiburada',$listing)!==true)
+        if((!empty($item['fastListing'])||isset($item['_hbRejectedOffer']))&&InventorySaleStatus::fromSource('hepsiburada',$listing)!==true)
             return ['state'=>'waiting','catalogSku'=>$hbSku];
         $shippingPending=!empty($item['shipping'])&&!self::matchesShipping($listing,$item['shipping']);
         return ['state'=>$shippingPending?'shipping_required':'approved','catalogSku'=>$hbSku];
@@ -277,12 +325,26 @@ final class HepsiburadaListingPublication
             foreach($this->rows($response) as $candidate){
                 if(($candidate['merchantSku']??null)!==$sku)continue;
                 $hbSku=$candidate['hbSku']??null;
-                $name=$candidate['productName']??null;
-                $brand=$candidate['brand']??null;
-                if(!is_string($hbSku)||$hbSku===''||$hbSku!==($row['hbSku']??null)||($candidate['barcode']??null)!==$barcode||
-                    !is_string($name)||trim($name)===''||!is_string($brand)||trim($brand)==='')
+                $catalog=$candidate['matchedHbProductInfo']??$row['matchedHbProductInfo']??$candidate;
+                $name=$catalog['productName']??$catalog['name']??$candidate['productName']??null;
+                $brand=$catalog['brand']??$catalog['brandName']??$candidate['brand']??null;
+                if(!is_array($catalog)||!is_string($hbSku)||trim($hbSku)===''||$hbSku!==($row['hbSku']??null)||
+                    ($candidate['merchant']??$merchant)!==$merchant||($candidate['barcode']??null)!==$barcode||
+                    ($row['barcode']??$barcode)!==$barcode||($catalog['hbSku']??$hbSku)!==$hbSku||
+                    ($catalog['barcode']??$barcode)!==$barcode||!is_string($name)||trim($name)===''||
+                    !is_string($brand)||trim($brand)==='')
                     throw new \DomainException('Hepsiburada eşleşmesinin barkodu, ürün adı ve markası birlikte doğrulanamadı.');
-                $details=['barcode'=>$barcode,'name'=>$name,'brand'=>$brand,'catalogCode'=>$hbSku];
+                $attributes=$item['attributes'];
+                $details=['barcode'=>$barcode,'name'=>$name,'brand'=>$brand,'catalogCode'=>$hbSku,
+                    'merchantProduct'=>[
+                        'sku'=>$sku,'barcode'=>$barcode,'name'=>$attributes['UrunAdi']??null,'brand'=>$attributes['Marka']??null,
+                        'image'=>InventoryImageCandidates::extract(['image'=>$attributes['Image1']??null],1)[0]??null,
+                    ],
+                    'catalogProduct'=>[
+                        'sku'=>$hbSku,'barcode'=>$barcode,'name'=>$name,'brand'=>$brand,
+                        'image'=>InventoryImageCandidates::extract($catalog,1)[0]??null,
+                    ],
+                ];
                 $details['fingerprint']=hash('sha256',json_encode([$merchant,$receipt,$sku,$details],JSON_THROW_ON_ERROR));
                 return $details;
             }
@@ -388,7 +450,7 @@ final class HepsiburadaListingPublication
         if(!preg_match('/^[1-9][0-9]{0,9}$/D',$code))throw new \InvalidArgumentException('Hepsiburada kategori kodu geçersiz.');
         [$base,,$headers]=$this->connection($config,true);
         $response=$this->http->request('GET',$base.'/categories/'.$code.'/attributes?version=2',$headers,null,$deadline);
-        $rules=$this->rules($response);
+        $rules=$this->allRules($response);
         $standard=['merchantSku','Barcode','UrunAdi','UrunAciklamasi','Marka','GarantiSuresi','kg','tax_vat_rate','price','stock'];
         return array_values(array_filter($rules,static fn(array $rule):bool=>!in_array($rule['id'],$standard,true)&&
             !preg_match('/^(?:Image\d+|Video\d+|VaryantGroupID)$/iD',$rule['id'])));
@@ -396,10 +458,24 @@ final class HepsiburadaListingPublication
 
     private function requireAttributes(array $response,array $attributes):void
     {
-        foreach($this->rules($response) as $rule){
+        foreach($this->allRules($response) as $rule){
             if($rule['mandatory']&&!isset($attributes[$rule['id']]))
-                throw new \DomainException('Zorunlu Hepsiburada kategori özelliği eksik: '.$rule['id']);
+                throw new \DomainException('Zorunlu Hepsiburada alanı eksik. '.($rule['name']??$rule['id']));
         }
+    }
+
+    private function allRules(array $response):array
+    {
+        $rules=$this->rules($response);
+        foreach(['baseAttributes','variantAttributes'] as $section){
+            $extra=$response['data'][$section]??[];
+            if(!is_array($extra)||!array_is_list($extra))throw new MarketplaceStockFailure();
+            foreach($extra as $row){
+                if(!is_string($row['id']??null)||!is_bool($row['mandatory']??null))throw new MarketplaceStockFailure();
+                $rules[]=$row;
+            }
+        }
+        return $rules;
     }
 
     private function rules(array $response):array

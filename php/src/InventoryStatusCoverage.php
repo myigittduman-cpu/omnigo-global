@@ -30,14 +30,15 @@ final class InventoryStatusCoverage
         return $labels;
     }
 
-    public function channels(int $company,int $now,?string $homeChannel=null):array
+    public function channels(int $company,int $now,?string $homeChannel=null,bool $includeTeknosa=false):array
     {
         $result=[];
         $jobs=array_column($this->db->all('SELECT provider,last_success,error FROM inventory_catalog_jobs WHERE company_id=?',[$company]),null,'provider');
         $passes=array_column($this->db->all('SELECT provider,started_at,completed_at FROM inventory_catalog_verified_passes WHERE company_id=?',[$company]),null,'provider');
         $progress=array_column($this->db->all('SELECT provider,state FROM inventory_catalog_progress WHERE company_id=?',[$company]),'state','provider');
         $records=array_column($this->db->all("SELECT kind,updated FROM records WHERE company_id=? AND (kind LIKE 'integration_%' OR kind LIKE 'catalog_fault_%')",[$company]),'updated','kind');
-        $labels=$homeChannel===null?$this->connected($company):array_intersect($this->homeConnected($company),[$homeChannel]);
+        $labels=$homeChannel!==null||$includeTeknosa?$this->homeConnected($company):$this->connected($company);
+        if($homeChannel!==null)$labels=array_intersect($labels,[$homeChannel]);
         $standard=array_intersect_key($labels,CustomerMarketplaces::PROVIDERS);
         $proofs=(new IntegrationImportCatalogSummary($this->db))->sources($company,array_keys($standard),$now);
         foreach($standard as $provider=>$name){

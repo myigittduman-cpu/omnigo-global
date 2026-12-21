@@ -12,6 +12,10 @@ final class MarketplacePublicationBatch
         $key=$card['product_key'];
         if(!InventoryWorkflow::enabled($this->db,$company))
             throw new \OutOfBoundsException('Toplu ilan gönderimi bu mağazada etkin değil.');
+        $current=InventoryProductContent::product($this->db,$company,$key);
+        if($current['product_key']!==$key||$current['sku']!==$card['sku']||$current['barcode']!==$card['barcode'])
+            throw new \DomainException('Ürün kimliği değişti. Stok kartını yenileyip yeniden deneyin.');
+        $card=$current;
         (new InventoryVisibility($this->db))->requireVisible($company,$key);
         $requests=$input['channels']??null;
         $version=$input['version']??null;
@@ -30,23 +34,27 @@ final class MarketplacePublicationBatch
                 throw new \InvalidArgumentException('Bu mağazanın pazaryerlerini birer kez seçin.');
             $selected[$provider]=true;
         }
+        $keys=InventoryStockCard::sourceKeys(CustomerSetupSelection::profile($this->db,$company),[$key]);
+        $owners=$this->jobOwners($company,$key,$keys);
+        $existing=$this->sellerChannels($company,$key,$keys);
         $rows=[];
         $deadline=time()+24;
         foreach(array_keys($selected) as $provider){
             $draft=$drafts[$provider]??null;
             $row=['provider'=>$provider,'title'=>$draft['title']??'','categoryId'=>$draft['categoryId']??'',
                 'quantity'=>$draft['quantity']??null,'priceCents'=>$draft['priceCents']??null];
-            if($draft!==null){
-                $catalogImages=MarketplacePublicationRequirements::usesCatalog($provider,$draft);
-                $row['imageCount']=$catalogImages?0:(in_array($provider,DirectListingPublication::PROVIDERS,true)
-                    ?count(DirectListingPublication::draftImages($draft['publicationDraft']??[]))
-                    :count($draft['submissionFields']['images']??[]));
-                if($catalogImages)$row['usesCatalogImages']=true;
-                if($provider==='ciceksepeti')$row['imageCount']=min($row['imageCount'],DirectListingPublication::CICEK_IMAGE_LIMIT);
-            }
             try{
-                if($draft!==null)InventoryPublicationProfile::requireChannel($content['publicationProduct']['profile']??null,$provider,$draft);
-                $rows[]=[...$row,...$this->process($company,$card,$actor,$version,$provider,$draft,$content['variants']!==[],$submit,$deadline)];
+                if($draft!==null){
+                    $catalogImages=MarketplacePublicationRequirements::usesCatalog($provider,$draft);
+                    $row['imageCount']=$catalogImages?0:(in_array($provider,DirectListingPublication::PROVIDERS,true)
+                        ?count(DirectListingPublication::draftImages($draft['publicationDraft']??[]))
+                        :count($draft['submissionFields']['images']??[]));
+                    if($catalogImages)$row['usesCatalogImages']=true;
+                    if($provider==='ciceksepeti')$row['imageCount']=min($row['imageCount'],DirectListingPublication::CICEK_IMAGE_LIMIT);
+                    InventoryPublicationProfile::requireChannel($content['publicationProduct']['profile']??null,$provider,$draft);
+                }
+                $rows[]=[...$row,...$this->process($company,$card,$actor,$version,$provider,$draft,$content['variants']!==[],$submit,$deadline,
+                    $owners[$provider]??$key,isset($existing[$channels[$provider]['label']]))];
             }catch(\DomainException|\InvalidArgumentException|\OutOfBoundsException|HttpError $error){
                 $rows[]=[...$row,'state'=>'blocked','message'=>$error->getMessage()];
             }catch(MarketplaceStockFailure $error){
@@ -62,31 +70,71 @@ final class MarketplacePublicationBatch
         if(!InventoryWorkflow::enabled($this->db,$company))
             throw new \OutOfBoundsException('Toplu ilan gönderimi bu mağazada etkin değil.');
         (new InventoryVisibility($this->db))->requireVisible($company,$key);
+        $owners=$this->jobOwners($company,$key,InventoryStockCard::sourceKeys(CustomerSetupSelection::profile($this->db,$company),[$key]));
         $rows=[];
         foreach((new InventoryChannelTemplates($this->db))->channels($company) as $channel){
-            $job=$this->queue->status($company,$key,$channel['id']);
+            if(!isset($owners[$channel['id']]))continue;
+            $job=$this->queue->status($company,$owners[$channel['id']],$channel['id']);
             if($job)$rows[]=$job;
         }
         return ['rows'=>$rows];
     }
 
+    /** Follow historical card references without rewriting the identity of an in-flight request. */
+    private function jobOwners(int $company,string $key,array $keys):array
+    {
+        if(!$this->queue->ready())return [];
+        $filter=$keys?'j.product_key IN ('.implode(',',array_fill(0,count($keys),'?')).')'
+            :InventoryStockCard::productKeySql($this->db,'j').'=?';
+        $rows=$this->db->all("SELECT j.provider,j.product_key FROM marketplace_publications j
+            WHERE j.company_id=? AND $filter ORDER BY j.created DESC,j.product_key",[$company,...($keys?:[$key])]);
+        $owners=[];
+        foreach($rows as $row)$owners[$row['provider']]??=$row['product_key'];
+        return $owners;
+    }
+
+    /** A linked or merged seller offer still belongs to the same card. Catalog placeholders are not offers. */
+    private function sellerChannels(int $company,string $key,array $keys):array
+    {
+        // Resolve normal profiles once per batch, not once per listing in the seller's catalog.
+        if($keys)$filter='COALESCE(b.product_key,l.product_key) IN ('.implode(',',array_fill(0,count($keys),'?')).')';
+        else{
+            $owner=InventoryStockCard::productKeySql($this->db,'l');
+            $linked=InventoryStockCard::productKeySql($this->db,'b');
+            $filter="COALESCE($linked,$owner)=?";
+        }
+        $sellerRows=InventorySourceStock::excludeCatalogOnlySql($this->db);
+        $rows=$this->db->all("SELECT DISTINCT l.provider FROM inventory_listings l
+            LEFT JOIN inventory_links b ON b.company_id=l.company_id AND b.provider=l.provider
+                AND b.source_product=l.product_key AND b.state='active'
+            WHERE l.company_id=? AND l.remote_id NOT LIKE 'order-sku:%' AND $sellerRows
+                AND $filter",[$company,...($keys?:[$key])]);
+        return array_fill_keys(array_column($rows,'provider'),true);
+    }
+
     private function process(int $company,array $card,int $actor,int $version,string $provider,?array $draft,
-        bool $hasVariants,bool $submit,int $deadline):array
+        bool $hasVariants,bool $submit,int $deadline,string $jobOwner,bool $existing):array
     {
         if(!$this->queue->ready())throw new \DomainException('İlan kuyruğu hazır değil.');
         if($hasVariants)throw new \DomainException('Bu gönderim tek barkodlu ürünleri destekliyor.');
-        $job=$this->queue->status($company,$card['product_key'],$provider);
-        $retry=in_array($provider,['n11','pttavm'],true)&&($job['state']??null)==='rejected'||$provider==='koctas'&&($job['state']??null)==='catalog_required'||
-            $provider==='hepsiburada'&&($job['state']??null)==='shipping_rejected';
-        if($job&&!$retry)return ['state'=>$job['state'],'receipt'=>$job['receipt'],...array_intersect_key($job,array_flip(['catalogSku','shippingReceipt']))];
-        $label=CustomerMarketplaces::PROVIDERS[$provider]??DirectMarketplaceTransfers::LABELS[$provider]??null;
-        $sellerRows=InventorySourceStock::excludeCatalogOnlySql($this->db);
-        if((!$retry||$provider==='pttavm')&&$label&&$this->db->one("SELECT l.listing_key FROM inventory_listings l
-            WHERE l.company_id=? AND l.product_key=? AND l.provider=? AND l.remote_id NOT LIKE 'order-sku:%' AND $sellerRows LIMIT 1",[$company,$card['product_key'],$label]))
+        $job=$this->queue->status($company,$jobOwner,$provider);
+        $retry=$jobOwner===$card['product_key']&&match($provider){
+            'n11','pttavm'=>($job['state']??null)==='rejected',
+            'koctas'=>($job['state']??null)==='catalog_required',
+            'hepsiburada'=>($job['state']??null)==='shipping_rejected',
+            default=>false,
+        };
+        if($job&&!$retry)return array_intersect_key($job,array_flip(['state','receipt','catalogSku','shippingReceipt','message']));
+        if($existing&&!($retry&&$provider==='hepsiburada'))
             return ['state'=>'existing','message'=>'İlan zaten bu stok kartına bağlı. Fiyat ve stok için kartın Fiyat / Stok ekranını kullanın.'];
+        if(!MarketplaceStockJob::writeScope($this->db,$company,$provider))
+            throw new \DomainException('Bu mağazada seçilen pazaryerine gönderim etkin değil.');
         if($draft===null)return ['state'=>'blocked','message'=>'Pazaryerinin ilan taslağını kaydedin.','missingFields'=>['İlan taslağı']];
+        $direct=in_array($provider,DirectListingPublication::PROVIDERS,true);
+        if(!$direct&&($message=$this->queue->connectionStatus($company,$provider))!==null)
+            throw new \DomainException($message);
         $rules=[];
-        if(!$submit&&in_array($provider,['n11','trendyol','pazarama'],true)&&!MarketplacePublicationRequirements::usesCatalog($provider,$draft)&&
+        if((!$submit||$provider==='hepsiburada')&&in_array($provider,['n11','trendyol','pazarama','hepsiburada'],true)&&!MarketplacePublicationRequirements::usesCatalog($provider,$draft)&&
             trim((string)($draft['categoryId']??''))!==''){
             if(time()+3>=$deadline)throw new \DomainException('Kategori kontrolü için bu pazaryerini ayrı yeniden deneyin.');
             $rules=$this->queue->categoryFields($company,$provider,$draft['categoryId'],$deadline);
@@ -94,7 +142,7 @@ final class MarketplacePublicationBatch
         $missing=MarketplacePublicationRequirements::missing($provider,$card,$draft,$rules);
         if($missing&&$provider!=='ciceksepeti')return self::incomplete($missing);
         $args=[...($draft['submissionFields']??[]),'provider'=>$provider,'confirmed'=>true,'version'=>$version];
-        if(in_array($provider,DirectListingPublication::PROVIDERS,true)){
+        if($direct){
             if(time()+2>=$deadline)throw new \DomainException('Bu pazaryerinin doğrulamasını ayrı yeniden deneyin.');
             [$configuration,$connectionVersion]=DirectListingRoutes::connection($this->db,$company,$provider);
             if(!DirectListingRoutes::approved($this->db,$company,$provider,$connectionVersion))
@@ -120,7 +168,6 @@ final class MarketplacePublicationBatch
             }
             return ['state'=>'ready','imageCount'=>$prepared['imageCount']];
         }
-        if($message=$this->queue->connectionStatus($company,$provider))throw new \DomainException($message);
         if($submit)return $this->queue->enqueue($company,$card['product_key'],$actor,$args);
         $fields=MarketplacePublicationImages::fields($this->db,$company,$card,$provider,$args);
         MarketplacePublicationQueue::listingPayload($provider,$card,$draft,$fields);

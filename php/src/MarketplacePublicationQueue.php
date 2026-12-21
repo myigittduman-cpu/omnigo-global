@@ -38,6 +38,7 @@ final class MarketplacePublicationQueue
             $payload=json_decode($row['payload'],true,32,JSON_THROW_ON_ERROR);
             if(isset($payload['catalogSku']))$row['catalogSku']=$payload['catalogSku'];
             if(isset($payload['_hbIssue']))$row['message']=$payload['_hbIssue'];
+            if($row['state']==='rejected'&&!empty($payload['fastListing'])&&!empty($payload['_hbIssue'])&&empty($payload['_hbDenied'])&&$row['receipt']!=='')$row['canImport']=true;
             if(isset($payload['shippingReceipt']))$row['shippingReceipt']=$payload['shippingReceipt'];
         }
         if($provider==='n11'&&str_starts_with($row['barcode'],'sku#'))$row['barcode']='';
@@ -165,6 +166,49 @@ final class MarketplacePublicationQueue
         });
     }
 
+    /** Reuse a final, failed fast listing only after an explicit full product confirmation. */
+    public function importRejectedOffer(int $company,string $key,int $actor,array $input,?array $draft=null):array
+    {
+        if($draft!==null&&PHP_SAPI!=='cli')throw new \DomainException('Kaydedilmiş ilan taslağı gerekiyor.');
+        if(!$this->ready()||($input['confirmed']??null)!==true||!is_string($input['rejectedReceipt']??null)||
+            $input['rejectedReceipt']===''||(new UpcomingPayoutStore($this->db))->fiesta()!==$company||
+            !MarketplaceStockJob::allowed($this->db,MarketplaceStockPilot::load(),$company))
+            throw new \DomainException('Katalog reddi ve yeni ürün gönderimi için mağaza onayı gerekiyor.');
+        return TransactionRetry::run($this->db,function()use($company,$key,$actor,$input,$draft){
+            $this->db->one('SELECT id FROM companies WHERE id=?'.$this->db->lock(),[$company]);
+            HepsiburadaPublicationCheck::requireActor($this->db,$company,$actor);
+            (new InventoryVisibility($this->db))->requireVisible($company,$key);
+            if($problem=$this->connectionStatus($company,'hepsiburada'))throw new \DomainException($problem);
+            $rows=$this->db->all('SELECT * FROM '.self::TABLE." WHERE company_id=? AND provider='hepsiburada' AND product_key=?".$this->db->lock(),[$company,$key]);
+            $row=count($rows)===1?$rows[0]:null;
+            $version=MarketplaceStockJob::connectionVersion($this->db,$company,'hepsiburada');
+            if(!$row||!$version||(int)$row['connection_version']!==$version||$row['state']!=='rejected'||$row['receipt']!==$input['rejectedReceipt'])
+                throw new \DomainException('İlan işlemi veya bağlantı değişti. Güncel durumu kontrol edin.');
+            $previous=json_decode($row['payload'],true,64,JSON_THROW_ON_ERROR);
+            $config=$this->configuration($company,'hepsiburada');
+            HepsiburadaPublicationCheck::requireBinding($this->db,$company,$version,$config,$previous);
+            $card=InventoryProductContent::product($this->db,$company,$key);
+            $content=(new InventoryProductContent($this->db,new InventoryImageFile(dirname(__DIR__).'/storage/inventory-images')))->configuration($company,$key);
+            if($draft===null){
+                $draft=array_column($content['listingDrafts'],null,'provider')['hepsiburada']??null;
+                if(!$draft||$content['version']!==($input['version']??null)||$content['variants'])
+                    throw new \DomainException('Güncel, tek barkodlu Hepsiburada ilan taslağını kaydedin.');
+            }
+            if(!empty($content['variants']))throw new \DomainException('Bu gönderim tek barkodlu ürünleri destekliyor.');
+            InventoryPublicationProfile::requireChannel($content['publicationProduct']['profile']??null,'hepsiburada',$draft);
+            $fields=MarketplacePublicationImages::fields($this->db,$company,$card,'hepsiburada',$input);
+            $item=HepsiburadaListingPublication::afterCatalogMiss($previous,$row['receipt'],$row['barcode'],$card,$draft,$fields);
+            HepsiburadaCatalogOffer::checkSource($this->db,$company,$key,$item['attributes']);
+            $item=HepsiburadaPublicationCheck::bind($this->db,$company,$actor,$version,$config,$item);
+            $now=time();
+            $changed=$this->db->run('UPDATE '.self::TABLE." SET payload=?,actor_id=?,state='queued',receipt='',created=?,due=?
+                WHERE company_id=? AND provider='hepsiburada' AND product_key=? AND barcode=? AND state='rejected' AND connection_version=? AND receipt=? AND created=?",
+                [json_encode($item,JSON_THROW_ON_ERROR),$actor,$now,$now,$company,$key,$row['barcode'],$version,$row['receipt'],$row['created']]);
+            if($changed->rowCount()!==1)throw new \DomainException('Gönderim durumu değişti. İşlem tekrarlanmadı.');
+            return $this->status($company,$key,'hepsiburada')??throw new \RuntimeException('Gönderim kaydı okunamadı.');
+        });
+    }
+
     public function connectionStatus(int $company,string $provider):?string
     {
         $connection=$this->db->one('SELECT version FROM records WHERE company_id=? AND kind=?',[$company,'integration_'.$provider]);
@@ -223,6 +267,7 @@ final class MarketplacePublicationQueue
         $provider=$input['provider']??null;
         if(!in_array($provider,self::PROVIDERS,true)||($input['confirmed']??null)!==true||!is_int($input['version']??null))
             throw new \InvalidArgumentException('Pazaryeri ilanı ve gönderim onayı gerekiyor.');
+        if($provider==='hepsiburada'&&isset($input['rejectedReceipt']))return $this->importRejectedOffer($company,$key,$actor,$input);
         return TransactionRetry::run($this->db,function()use($company,$key,$actor,$input,$provider){
             $this->db->one('SELECT id FROM companies WHERE id=?'.$this->db->lock(),[$company]);
             $card=InventoryProductContent::product($this->db,$company,$key);
@@ -652,7 +697,7 @@ final class MarketplacePublicationQueue
                     throw new \DomainException('İlanı gönderen hesap veya işlem süresi doğrulanamadı.');
                 (new CustomerPermissions($this->db,$company))->require(['id'=>$actor,'role'=>$role],'inventory');
                 (new InventoryVisibility($this->db))->requireVisible($company,$row['product_key']);
-                if($provider==='hepsiburada'&&$row['state']==='queued'&&!empty($payload['fastListing']))
+                if($provider==='hepsiburada'&&$row['state']==='queued'&&(!empty($payload['fastListing'])||isset($payload['_hbRejectedOffer'])))
                     HepsiburadaCatalogOffer::confirmSource($this->db,$company,$row['product_key'],$payload,$deadline);
                 if($row['state']==='match_queued'&&in_array($provider,self::MATCH_PROVIDERS,true)){
                     try{

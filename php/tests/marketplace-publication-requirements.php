@@ -66,7 +66,8 @@ checkFields(Requirements::missing('koctas',$card,$catalog),['Ürün durum kodu']
 foreach(['mediamarkt','teknosa'] as $channel){
     checkFields(Requirements::missing($channel,$card,$draft),['Ürün durum kodu','Lojistik sınıfı kodu','Kargoya hazırlık süresi']);
 }
-checkFields(Requirements::missing('hepsiburada',$card,$draft),['Garanti süresi (ay)','Paket ağırlığı (kg)']);
+checkFields(Requirements::missing('hepsiburada',$card,$draft,[['id'=>'color','label'=>'Renk','required'=>true]]),['Renk'],['Garanti süresi (ay)','Paket desisi']);
+checkFields(Requirements::missing('hepsiburada',$card,array_replace_recursive($draft,['submissionFields'=>['weight'=>0,'warranty'=>-1]])),['Garanti süresi (ay)','Paket desisi']);
 checkFields(Requirements::missing('amazontr',[],$draft),['Kart barkodu (GTIN)','Ürün görselleri'],['KDV oranı']);
 checkFields(Requirements::missing('idefix',[],$draft),['Kart barkodu (GTIN)','Kargoya hazırlık süresi']);
 $rules=[['id'=>'123','label'=>'Kaplama','required'=>true,'options'=>[['id'=>'99']],'custom'=>false],

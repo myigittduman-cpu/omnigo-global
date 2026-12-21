@@ -120,8 +120,8 @@ function barcodeDirectory(url,current,signal){
    const data=await api(url+'&action=catalog-matches','GET',undefined,{signal});
    if(!current()||signal.aborted||!panel.isConnected)return;
    body.replaceChildren();
-   const date=new Date(data.startedAt*1000).toLocaleDateString('tr-TR');
-   line('Katalog taraması · '+date);
+   const when=seconds=>seconds?new Date(seconds*1000).toLocaleString('tr-TR'):'Tarih bilinmiyor';
+   line(data.startedAt?'Kayıtlı katalog taraması · '+when(data.startedAt):'Satıcı ürün aktarımı');
    if(!data.sources.length){line('Karşılaştırılabilecek doğrulanmış barkod yok.');return;}
    line('Karşılaştırılan barkodlar · '+data.sources.join(' · '));
    if(!data.items.length){line('Taranan kayıtlarda birebir eşleşme bulunamadı.');return;}
@@ -129,6 +129,9 @@ function barcodeDirectory(url,current,signal){
    for(const item of data.items){
     line(item.code+' · '+item.title,true);
     line('Eşleşen · '+item.matched.join(' · '));
+    if(item.sellerMatches?.length)line('Satıcı aktarımı · '+item.sellerMatches.join(' · ')+' · '+when(item.sellerCheckedAt));
+    if(item.snapshotMatches?.length)line('Kayıtlı katalog · '+item.snapshotMatches.join(' · ')+' · '+when(item.snapshotAt));
+    if(item.stale||item.sellerStale&&item.sellerMatches?.length)line('30 dakikadan eski veya tarihi doğrulanamadı. Göndermeden önce kaynağı kontrol edin.');
     const other=item.barcodes.filter(value=>!item.matched.includes(value));
     if(other.length)line('Aynı ürün kodundaki diğer barkodlar · '+other.join(' · '));
    }
@@ -151,7 +154,17 @@ export function mountMarketplacePublication(details,{company,item,channel,curren
  matchButton.hidden=true;
  const reviewable=['idefix','hepsiburada','koctas'].includes(channel.id);
  if(reviewable)status.after(matchButton);
- let directory;
+ let directory,rejectedReceipt;
+ const originalLabel=button.textContent;
+ if(channel.id==='hepsiburada'){
+  for(const [name,caption] of [['weight','Paket desisi'],['warranty','Garanti süresi (ay)']]){
+   const control=form.querySelector('[name="'+name+'"]');
+   if(!control)continue;
+   control.required=false;
+   const text=control.closest('label')?.firstChild;
+   if(text?.nodeType===3)text.textContent=caption+' · Kategoriye göre';
+  }
+ }
  let reviewingMatch=false;
  let timer;
  const stop=()=>clearTimeout(timer);
@@ -162,7 +175,13 @@ export function mountMarketplacePublication(details,{company,item,channel,curren
   status.textContent=reason||labels[job.state]||'İlan durumu okunuyor.';
   if(job.shippingReceipt)status.textContent+=' Kargo işlem no '+job.shippingReceipt;
   else if(job.receipt&&!['catalog-review','catalog-missing'].includes(job.receipt))status.textContent+=' İşlem no: '+job.receipt;
-  button.disabled=!(connected&&((['n11','pttavm'].includes(channel.id)&&job.state==='rejected')||(channel.id==='koctas'&&job.state==='catalog_required')));
+  rejectedReceipt=channel.id==='hepsiburada'&&connected&&job.state==='rejected'&&job.canImport===true?job.receipt:null;
+  if(channel.id==='hepsiburada'){
+   button.hidden=detailed&&!rejectedReceipt;
+   button.textContent=rejectedReceipt?'Yeni ürün olarak gönder':originalLabel;
+   if(rejectedReceipt)status.textContent+=' Kaynak barkod korunur. Kategori, özellikler ve görselleri kontrol edin.';
+  }
+  button.disabled=!(connected&&(rejectedReceipt||(['n11','pttavm'].includes(channel.id)&&job.state==='rejected')||(channel.id==='koctas'&&job.state==='catalog_required')));
   matchButton.hidden=!(reviewable&&job.state==='action_required'&&connected);
   stop();
   if(['queued','sending','waiting','action_required','match_queued','match_sending','match_waiting','stock_required','stock_sending','stock_waiting','shipping_required','shipping_sending','shipping_waiting'].includes(job.state)){
@@ -198,13 +217,93 @@ export function mountMarketplacePublication(details,{company,item,channel,curren
   matchButton.disabled=true;
   try{
    const match=await api(url+'&action=review-match','GET',undefined,{signal});
-   if(!current())return;
+   if(!current()||signal.aborted||matchButton.hidden)return;
+   if(channel.id==='hepsiburada'&&match.merchantProduct&&match.catalogProduct){
+    const proceed=await new Promise(resolve=>{
+     const element=(tag,text='')=>{
+      const node=document.createElement(tag);
+      node.textContent=text;
+      return node;
+     };
+     const panel=element('section');
+     panel.setAttribute('aria-label','Katalog eşleşmesini karşılaştır');
+     panel.style.cssText='grid-column:1/-1;min-width:0;max-width:100%;overflow-wrap:anywhere';
+     const scroll=element('div');
+     scroll.style.overflowX='auto';
+     const table=element('table');
+     table.style.cssText='width:100%;min-width:34rem;table-layout:fixed';
+     const head=element('thead'),body=element('tbody'),heading=element('tr');
+     for(const label of ['Alan','Gönderilen ilan','Hepsiburada kataloğu']){
+      const cell=element('th',label);
+      cell.scope='col';
+      if(label==='Alan')cell.style.width='7rem';
+      heading.append(cell);
+     }
+     head.append(heading);
+     const products=[match.merchantProduct,match.catalogProduct];
+     for(const [key,label] of [['image','Görsel'],['sku','Kod'],['barcode','Barkod'],['brand','Marka'],['name','Ürün adı']]){
+      const row=element('tr'),title=element('th',label);
+      title.scope='row';
+      row.append(title);
+      products.forEach((product,index)=>{
+       const value=product[key];
+       const cell=element('td',value||'Bilgi yok');
+       cell.style.cssText='white-space:normal;overflow-wrap:anywhere';
+       if(key==='sku')cell.textContent=(index?'Katalog kodu · ':'Satıcı SKU · ')+value;
+       if(key==='image'){
+        cell.textContent='Görsel yok';
+        if(typeof value==='string'&&value.startsWith('https://')){
+         const image=element('img');
+         image.alt=index?'Hepsiburada katalog görseli':'Gönderilen ilan görseli';
+         image.width=96;
+         image.height=96;
+         image.style.objectFit='contain';
+         image.referrerPolicy='no-referrer';
+         image.onerror=()=>{cell.textContent='Görsel yüklenemedi';};
+         image.src=value;
+         cell.replaceChildren(image);
+        }
+       }
+       row.append(cell);
+      });
+      body.append(row);
+     }
+     table.append(head,body);
+     scroll.append(table);
+     const note=element('p','Barkod eşleşti. Marka, model ve ürün özelliklerini kontrol edin. Bekletirseniz Hepsiburada’ya yanıt gönderilmez.');
+     note.className='form-help';
+     const actions=element('div'),hold=element('button','Eşleşmiyor, beklet'),next=element('button','Aynı ürün, devam et');
+     actions.className='dialog-actions';
+     actions.style.flexWrap='wrap';
+     hold.type=next.type='button';
+     hold.className='btn';
+     next.className='btn primary';
+     const cancel=()=>finish(false);
+     const observer=new MutationObserver(()=>{if(matchButton.hidden)cancel();});
+     function finish(accepted){
+      observer.disconnect();
+      signal.removeEventListener('abort',cancel);
+      panel.remove();
+      resolve(accepted);
+     }
+     hold.onclick=cancel;
+     next.onclick=()=>finish(true);
+     actions.append(hold,next);
+     panel.append(scroll,note,actions);
+     matchButton.after(panel);
+     signal.addEventListener('abort',cancel,{once:true});
+     observer.observe(matchButton,{attributes:true,attributeFilter:['hidden']});
+     scroll.tabIndex=0;
+     scroll.focus({preventScroll:true});
+    });
+    if(!proceed||!current()||signal.aborted||matchButton.hidden)return;
+   }
    const description=[`${channel.label} kataloğu`,match.name,match.brand,match.category||match.catalogCode,`Barkod ${match.barcode}`].filter(Boolean).join(' · ');
    const approved=await confirmAction(
     `${description}. Bu ürün stok kartınızla eşleşiyorsa onaylayın. Onaydan sonra ilan taslaktaki stok ve fiyat ile satışa açılabilir.`,
     {scope:item.title,approveLabel:'Eşleşmeyi onayla'}
    );
-   if(!current()||!approved)return;
+   if(!current()||signal.aborted||matchButton.hidden||!approved)return;
    const result=await api(url,'POST',{provider:channel.id,action:'approve-match',fingerprint:match.fingerprint,confirmed:true},{signal});
    if(current())show(result);
   }catch(error){
@@ -218,9 +317,10 @@ export function mountMarketplacePublication(details,{company,item,channel,curren
   event.preventDefault();
   if(!current()||button.disabled)return false;
   const fields=publicationFields(form);
+  if(rejectedReceipt)fields.rejectedReceipt=rejectedReceipt;
   const savedVersion=version();
   button.disabled=true;
-  const confirm=channel.id==='koctas'||await confirmAction(`Kaydedilmiş ilan taslağını seçili mağazanın ${channel.label} hesabına göndermek istiyor musunuz?`,{scope:item.title});
+  const confirm=rejectedReceipt?await confirmAction('Hızlı katalog isteği reddedildi. Aynı satıcı kodu ve barkod ile kaydedilen taslak yeni ürün olarak gönderilsin mi?',{scope:item.title}):channel.id==='koctas'||await confirmAction(`Kaydedilmiş ilan taslağını seçili mağazanın ${channel.label} hesabına göndermek istiyor musunuz?`,{scope:item.title});
   if(!current())return false;
   if(!confirm){button.disabled=false;return false;}
   try{

@@ -56,6 +56,7 @@ final class HepsiburadaPublicationCheck
             $item=json_decode($row['payload'],true,32,JSON_THROW_ON_ERROR);
             if(($item['_hbConnection']??null)!==$identity)continue;
             $operation=($item['fastListing']??false)===true?self::OFFER:self::IMPORT;
+            if(isset($item['_hbRejectedOffer']['receipt'])&&$state[self::OFFER]==='unverified')$state[self::OFFER]='received';
             if(in_array($state[$operation],['verified','denied'],true))continue;
             if(!empty($item['_hbDenied']))$state[$operation]='denied';
             elseif($row['state']==='approved'&&$row['receipt']!=='')$state[$operation]='verified';

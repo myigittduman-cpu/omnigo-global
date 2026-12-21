@@ -5,7 +5,7 @@ namespace Omnigo;
 /** Read-only suggestions from one current seller offer. Never clone a provider's identifiers or draft. */
 final class InventoryListingPrefill
 {
-    public function __construct(private Database $db){}
+    public function __construct(private Database $db,private ?DirectMarketplaceStore $directStore=null){}
 
     public function read(int $company,string $key,array $configuration,mixed $source,mixed $target):array
     {
@@ -16,24 +16,41 @@ final class InventoryListingPrefill
             throw new \InvalidArgumentException('Bu mağazada bağlı iki farklı pazaryeri seçin.');
         if(empty($configuration['batchPublicationEnabled'])||!InventoryWorkflow::enabled($this->db,$company))
             throw new \DomainException('Bu mağazada ilan hazırlama etkin değil.');
+        if(!MarketplaceStockJob::writeScope($this->db,$company,$target))
+            throw new \DomainException('Bu mağazada seçilen pazaryerine gönderim etkin değil.');
         if(!empty($configuration['variants']))
             throw new \DomainException('Varyantlı üründe ilan bilgilerini stok kartından kontrol edin.');
+        $key=InventoryStockCard::primaryKey($this->db,$company,$key);
         (new InventoryVisibility($this->db))->requireVisible($company,$key);
-        $card=(new InventoryMarketplaceStatus($this->db))->card($company,$key);
+        $card=(new InventoryMarketplaceStatus($this->db,$this->directStore))->card($company,$key,
+            includeTeknosa:$source==='teknosa'||$target==='teknosa');
         $markets=(array)$card['markets'];
         if(($markets[$channels[$target]]['status']??null)!=='not_found')
             throw new \DomainException('Hedef pazaryerinde ilanın bulunmadığı doğrulanamadı. Listeyi yenileyin.');
         $market=$markets[$channels[$source]]??[];
         $active=array_values(array_filter($market['offers']??[],static fn(array $item):bool=>$item['status']==='active'));
-        if(($market['status']??null)!=='active'||!empty($market['otherOffers'])||count($active)!==1)
+        if(($market['status']??null)!=='active'||count($active)!==1)
             throw new \DomainException('Kaynak pazaryerinde satışa açık tek bir ilan doğrulanamadı. Listeyi yenileyin.');
         $offer=$active[0];
-        $row=$this->db->one('SELECT sku,source_quantity,observed_at,evidence FROM inventory_listings
-            WHERE company_id=? AND provider=? AND listing_key=?',[$company,$channels[$source],$offer['listingKey']]);
+        foreach($market['otherOffers']??[] as $other){
+            // A closed duplicate is harmless only with the same exact seller code and verified GTIN.
+            $gtin=InventoryProductMatch::barcode((string)($offer['barcode']??''));
+            if($gtin===''||$gtin!==InventoryProductMatch::barcode((string)($other['barcode']??''))||
+                $gtin!==InventoryProductMatch::barcode((string)$card['barcode'])||
+                InventoryLiveSkuIdentity::normalize($other['sku'])!==InventoryLiveSkuIdentity::normalize($offer['sku']))
+                throw new \DomainException('Kaynak pazaryerindeki diğer ilanların barkod ve stok kodlarını kontrol edin.');
+        }
+        $owner=InventoryStockCard::productKeySql($this->db,'l');
+        $linked=InventoryStockCard::productKeySql($this->db,'b');
+        $row=$this->db->one("SELECT l.sku,l.source_quantity,l.observed_at,l.evidence FROM inventory_listings l
+            LEFT JOIN inventory_links b ON b.company_id=l.company_id AND b.provider=l.provider
+                AND b.source_product=l.product_key AND b.state='active'
+            WHERE l.company_id=? AND l.provider=? AND l.listing_key=? AND COALESCE($linked,$owner)=?",
+            [$company,$channels[$source],$offer['listingKey'],$key]);
         $evidence=$row?json_decode($row['evidence'],true,64):null;
         if(!is_array($evidence)||($evidence['identityVerified']??null)!==true||!empty($evidence['deleted'])||!empty($evidence['catalogRemoved'])
             ||$row['sku']!==$offer['sku']||strtotime($row['observed_at'])!==strtotime($offer['observedAt'])
-            ||(int)$row['source_quantity']!==$offer['quantity']||($evidence['saleActive']??null)===0)
+            ||(int)$row['source_quantity']!==$offer['quantity']||in_array($evidence['saleActive']??null,[0,false],true))
             throw new \DomainException('Kaynak ilan değişti. Listeyi yenileyip yeniden deneyin.');
         $verifiedGtin=self::verifyIdentity($card,$offer,$evidence);
         $content=array_replace((array)($evidence['sourceContent']??[]),(array)($evidence['metadataContent']??[]));

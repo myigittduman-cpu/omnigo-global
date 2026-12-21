@@ -1,6 +1,7 @@
 import {showDesktopDialog} from './desktop-dialog.js';
 import {imageLines,updateImages,mergeGallerySelection} from './listing-image-selection.js';
 import {api,upload} from './api.js';
+import {contentError,loadingState} from './content-state.js';
 import {esc} from './ui.js';
 import {marketplaceLogo} from './marketplace-branding.js';
 import {confirmAction} from './action-confirmation.js';
@@ -55,6 +56,46 @@ const price=new Intl.NumberFormat('tr-TR',{style:'currency',currency:'TRY'});
 
 function channelLogo(channel){
  return '<span class="publication-marketplace">'+(marketplaceLogo(channel.label)||'')+esc(channel.label)+'</span>';
+}
+
+const historyLabels=Object.entries({...labels,approved:'Onaylanan',waiting:'Bekleyen',rejected:'Reddedilen'});
+function publicationHistory(states){
+ return historyLabels.filter(([key])=>Number.isSafeInteger(states?.[key])&&states[key]>0)
+  .map(([key,name])=>esc(name)+' '+states[key].toLocaleString('tr-TR')).join(' · ')||'—';
+}
+
+function publicationSettingsTable(rows){
+ const permission=value=>value===true?'Açık':value===false?'Kapalı':'—';
+ return `<p class="form-help">İzinler mağaza ayarlarını gösterir. Bu ürünün gönderim sonucunu önizleme tablosundan takip edebilirsiniz.</p>
+  <div class="corporate-table-viewport product-workspace-table publication-preview-table" role="region" tabindex="0" aria-label="Pazaryeri gönderim ayarları">
+   <table class="corporate-table" aria-label="Pazaryeri izinleri ve ilan kontrolleri"><thead><tr>
+    <th scope="col">Pazaryeri</th><th scope="col">İlan izni</th><th scope="col">Stok izni</th>
+    <th scope="col">Gönderim yöntemi</th><th scope="col">Bu ürün</th><th scope="col">Kanal geçmişi · Tüm ürünler</th>
+   </tr></thead><tbody>${rows.map(row=>`<tr>
+    <th scope="row">${channelLogo(row)}</th><td>${permission(row.listing)}</td><td>${permission(row.stock)}</td>
+    <td class="publication-state">${esc(row.mode||'—')}${row.issue?`<small class="publication-missing">${esc(row.issue)}</small>`:''}</td>
+    <td>${esc(row.identity||'—')}</td><td>${publicationHistory(row.states)}</td>
+   </tr>`).join('')}</tbody></table>
+  </div>`;
+}
+
+export async function loadPublicationSettings(panel,{url,channelMap,active,signal,read=api}){
+ const current=()=>panel.isConnected&&active()&&!signal.aborted;
+ if(!current())return;
+ const body=panel.querySelector('[data-settings-body]');
+ body.innerHTML=loadingState('Gönderim ayarları yükleniyor…',{compact:true});
+ try{
+  const {channels}=await read(url+'&action=channel-settings','GET',undefined,{signal});
+  if(!current())return;
+  const rows=channels.filter(row=>channelMap.has(row.provider));
+  panel.hidden=!rows.length;
+  body.innerHTML=rows.length?publicationSettingsTable(rows):'';
+ }catch(failure){
+  if(!current()||failure.name==='AbortError')return;
+  panel.hidden=false;
+  body.innerHTML=contentError('Gönderim ayarları alınamadı.')+'<button type="button" class="btn" data-retry-settings>Tekrar dene</button>';
+  body.querySelector('[data-retry-settings]').onclick=()=>loadPublicationSettings(panel,{url,channelMap,active,signal,read});
+ }
 }
 
 export function publicationPreparation(channels,item,product,drafts){
@@ -127,6 +168,10 @@ export function mountPublicationBatch(trigger,{company,item,channels,current,sig
     <div data-result aria-live="polite"></div>
     <footer class="product-editor-actions"><button type="button" class="btn" data-preview>Gönderimi önizle</button>
      <button type="button" class="btn primary" data-submit disabled>Onayla ve gönder</button></footer>
+    <details hidden class="permission-sections" data-channel-settings>
+     <summary>Pazaryeri gönderim ayarları ve kontrolleri</summary>
+     <div data-settings-body></div>
+    </details>
    </div>`;
   const selection=dialog.querySelector('[data-selection]'),output=dialog.querySelector('[data-result]');
   const error=dialog.querySelector('[role=alert]'),preview=dialog.querySelector('[data-preview]'),submit=dialog.querySelector('[data-submit]');
@@ -245,6 +290,7 @@ export function mountPublicationBatch(trigger,{company,item,channels,current,sig
   };
   document.body.append(dialog);
   showDesktopDialog(dialog);
+  void loadPublicationSettings(dialog.querySelector('[data-channel-settings]'),{url,channelMap,active,signal:controller.signal});
  };
 }
 
