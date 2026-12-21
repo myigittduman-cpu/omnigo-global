@@ -53,4 +53,13 @@ $db->run("UPDATE jobs SET error='Failed again' WHERE company_id=1 AND provider=?
 $check('retry still failing',false);
 $db->run("UPDATE jobs SET state='blocked',error=NULL WHERE company_id=1 AND provider=?",[$stockJob]);
 $check('blocked retry',false);
+$limit=\Omnigo\SyncQueue::FLOWER_CATALOG_RATE_LIMIT;
+$db->run("UPDATE inventory_catalog_jobs SET error=? WHERE company_id=1 AND provider=?",[$limit,$provider]);
+$db->run("UPDATE jobs SET state='pending',error=? WHERE company_id=1 AND provider=?",[$limit,$stockJob]);
+$check('active products retain a fresh verified pass while rate limited',true,['catalogStartedAt'=>null]);
+if(MarketplaceStockJob::directCatalogRead($db,1,$provider,$now)['state']==='verified')
+    throw new RuntimeException('Rate-limited pass was incorrectly authorized for other uses');
+$check('first page expired while rate limited',false,['catalogPassStartedAt'=>$now-1801]);
+$check('partial pass while rate limited',false,['catalogFullCoverage'=>false]);
+$check('switched account while rate limited',false,['connectionVersion'=>4]);
 echo "Çiçeksepeti katalog kurtarma kontrolleri geçti.\n";

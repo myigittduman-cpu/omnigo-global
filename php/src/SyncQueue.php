@@ -13,6 +13,8 @@ class SyncFailure extends \RuntimeException
 }
 final class SyncQueue
 {
+    public const FLOWER_CATALOG_RATE_LIMIT='Çiçeksepeti ürün sorgusu istek sınırında. İzin verilen zamanda yeniden denenecek.';
+
     public function __construct(private Database $db, private array $adapters = [],private ?\Closure $onFailure=null) {}
     public function enqueue(int $company, string $provider): void
     {
@@ -96,6 +98,8 @@ final class SyncQueue
                 catch (\Throwable) { error_log('n11 order diagnostic unavailable'); }
             }
             $message = $blocked ? 'Pazaryeri yetkisi doğrulanamadı.' : ($state==='failed'?'Veri alınamadı; kontrollü yeniden deneme sürdürülecek.':'Veri alınamadı; yeniden deneme planlandı.');
+            if($status===429&&$job['provider']===DirectMarketplaceTransfers::jobs('ciceksepeti')['stock'])
+                $message=self::FLOWER_CATALOG_RATE_LIMIT;
             if($error instanceof PazaramaFinanceFailure)$message=PazaramaFinanceFailure::MESSAGE;
             $this->finish($job,$state,max($now,time())+$delay,$message);
             // Capture even an outage that recovers before the next general monitoring tick.

@@ -70,9 +70,23 @@ final class InventoryMarketplaceStatus
             if(!is_array($evidence))continue;
             $offer=self::offer($row,$evidence,$channel,$now);
             $key=$aliases[$row['product_key']]??$row['product_key'];
+            // A legacy card match can require review even when the seller offer itself is verified.
+            // This only affects the read-only seller list, never card identity or outbound operations.
+            $seller=$provider==='idefix'?($evidence['idefixSellerOffer']??null):null;
+            $currentSeller=is_array($seller)&&$offer['status']==='active'
+                &&($seller['id']??null)===$row['remote_id']&&$row['remote_id']===$row['sku']
+                &&($seller['observedAt']??null)===$row['observed_at']
+                &&($seller['quantity']??null)===$offer['quantity']
+                &&isset($seller['sku'])&&$seller['sku']===($evidence['observedSellerSku']??null)
+                &&$seller['sku']===($offer['identifiers']['sku']??null);
+            if($currentSeller){
+                $price=$seller['priceCents']??null;
+                $offer['priceCents']=is_int($price)&&$price>0&&$price<=100000000000?$price:null;
+            }
             // Quantity is only present for fresh, identified offers. Never promote unknown stock into an active sale.
             if(!$offer['quantity']||!in_array($offer['status'],['active','unknown'],true)
-                ||(isset($reviews[$key])&&$reviews[$key]>=strtotime($row['observed_at'])))continue;
+                ||(isset($reviews[$key])&&($reviews[$key]>strtotime($row['observed_at'])
+                    ||(!$currentSeller&&$reviews[$key]===strtotime($row['observed_at'])))))continue;
             if($offer['status']==='unknown'&&!isset($evidence['saleActive'])&&in_array($provider,['idefix','Pazarama'],true)){
                 $panel=$evidence['panelObservation']??null;
                 if(is_array($panel)&&($panel['source']??null)==='merchant_panel'&&is_int($panel['observedAt']??null)&&is_string($panel['fingerprint']??null)){

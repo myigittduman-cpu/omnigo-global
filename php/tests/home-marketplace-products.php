@@ -63,6 +63,23 @@ $idefix=$read->products(2,['provider'=>'idefix'],true);
 verify($idefix['total']===1&&$idefix['items'][0]['sku']==='SKU-2'&&$idefix['unverifiedCount']===2,'Only a fresh matching panel report proves an unknown offer is for sale');
 verify($read->products(2,['provider'=>'idefix','filter'=>'unknown'],true)['total']===2,'Separate unknown sales and explicit closure');
 verify($db->one('SELECT total_changes() n')===$before,'Read only');
+$catalog=new \Omnigo\InventoryCatalog($db);
+$legacy=['id'=>'OLD-SKU-1','sku'=>'OLD-SKU-1','barcode'=>'OLD-SKU-1','model'=>'model-a','title'=>'Seller product',
+    'quantity'=>3,'saleActive'=>null,'offerPriceCents'=>100];
+$catalog->observe(2,'idefix',$legacy);
+$offer=[...$legacy,'sku'=>'SELLER-1','quantity'=>7,'saleActive'=>true,'offerPriceCents'=>12345];
+$catalog->observe(2,'idefix',$offer);
+$filter=['provider'=>'idefix','query'=>'SELLER-1'];
+$live=$read->products(2,$filter,true);
+verify($live['total']===1&&$live['items'][0]['priceCents']===12345&&$live['items'][0]['quantity']===7,
+    'A verified seller offer is visible even if matching its legacy stock card needs review');
+verify(!isset($read->products(2,$filter,false)['items'][0]['priceCents']),'Seller proof respects price visibility');
+verify($db->one("SELECT sku FROM inventory_listings WHERE company_id=2 AND remote_id='OLD-SKU-1'")['sku']==='OLD-SKU-1',
+    'Pending card identity is not rewritten');
+$db->run("UPDATE inventory_change_events SET created=? WHERE company_id=2 AND payload LIKE '%SELLER-1%'",[gmdate('c',time()+2)]);
+verify(!$read->products(2,$filter,true)['total'],'A newer conflict supersedes an earlier seller observation');
+$catalog->observe(2,'idefix',[...$offer,'saleActive'=>false]);
+verify(!$read->products(2,$filter,true)['total'],'Seller closure expires the retained snapshot');
 $db->run("UPDATE inventory_catalog_jobs SET error='failure' WHERE provider='hepsiburada'");
 verify(!$read->products(2,$hb,true)['ready']&&!$read->products(2,$hb,true)['items'],'Stale data never displayed as current');
 $routes=new InventoryRoutes($db,new Security($db,[]));

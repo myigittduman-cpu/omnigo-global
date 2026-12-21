@@ -85,10 +85,16 @@ final class InventoryCatalog
         $evidence=json_decode($old['evidence'],true,32,JSON_THROW_ON_ERROR);
         $evidence['observedSellerSku']=$listing['sku'];
         $evidence['saleActive']=is_bool($listing['saleActive']??null)?(int)$listing['saleActive']:null;
-        unset($evidence['panelObservation']);
+        unset($evidence['panelObservation'],$evidence['idefixSellerOffer']);
+        $now=gmdate('Y-m-d\TH:i:s\Z');
+        // Keep the confirmed seller offer separate from the unresolved stock-card price and SKU.
+        if(($listing['saleActive']??null)===true){
+            $evidence['idefixSellerOffer']=['id'=>$id,'sku'=>$listing['sku'],'quantity'=>$quantity,
+                'priceCents'=>$listing['offerPriceCents']??null,'observedAt'=>$now];
+        }
         $this->db->run("UPDATE inventory_listings SET source_quantity=?,observed_at=?,evidence=?
             WHERE company_id=? AND provider='idefix' AND listing_key=?",
-            [$quantity,gmdate('Y-m-d\TH:i:s\Z'),json_encode($evidence,JSON_THROW_ON_ERROR),$company,$old['listing_key']]);
+            [$quantity,$now,json_encode($evidence,JSON_THROW_ON_ERROR),$company,$old['listing_key']]);
         return true;
     }
 
@@ -231,7 +237,7 @@ final class InventoryCatalog
                     &&InventoryBarcodeIdentity::code($previous)!==InventoryBarcodeIdentity::code($observed)))
                     throw new CatalogIdentityConflict('PTT AVM ürününün EAN ve barkod bilgileri çelişiyor. İlan eşleştirmesini kontrol edin.');
             }
-            unset($evidence['observedSellerSku']);
+            unset($evidence['observedSellerSku'],$evidence['idefixSellerOffer']);
             $sku=trim($listing['sku']??'');
             $evidence['sellerSkuCaptured']=true;
             $sourceBarcode=InventoryBarcodeIdentity::barcode($listing['barcode']??null);

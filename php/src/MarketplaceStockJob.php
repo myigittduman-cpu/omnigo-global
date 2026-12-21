@@ -52,6 +52,13 @@ final class MarketplaceStockJob
             $recoveringCatalog=(bool)$db->one("SELECT 1 FROM jobs WHERE company_id=? AND provider=? AND state IN ('pending','running') AND error IS NULL",
                 [$company,DirectMarketplaceTransfers::jobs($provider)['stock']]);
         }
+        // A rate-limited request supplies no new data. Only the read-only product list may
+        // continue showing the last complete pass, with its original time and expiry.
+        if($activeProducts&&$provider==='ciceksepeti'&&is_int($start)&&$start>=$now-$completedWindow
+            &&($state['catalogFullCoverage']??false)===true&&($job['error']??null)===SyncQueue::FLOWER_CATALOG_RATE_LIMIT){
+            $recoveringCatalog=$recoveringCatalog||(bool)$db->one("SELECT 1 FROM jobs WHERE company_id=? AND provider=?
+                AND state IN ('pending','running') AND error=?",[$company,DirectMarketplaceTransfers::jobs($provider)['stock'],$job['error']]);
+        }
         $sameConnection=isset($state['connectionVersion'])&&$state['connectionVersion']===self::connectionVersion($db,$company,$provider);
         $fresh=$done!==false&&$done>=$now-$completedWindow&&$done<=$now+300&&is_int($start)&&$start<=$done
             &&$done===strtotime($job['last_success']??'')&&(empty($job['error'])||$recoveringCatalog)
