@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {attributeSelection,bindCategoryFields,readAttributeOptions} from '../public/listing-store-category-fields.js';
+import {attributeSelection,bindCategoryFields,listingColor,readAttributeOptions,verifiedAttributeOption} from '../public/listing-store-category-fields.js';
 
 test('compact channel forms keep both server-provided manual preferences visible',()=>{
  for(const provider of ['n11','pttavm']){
@@ -14,6 +14,23 @@ test('compact channel forms keep both server-provided manual preferences visible
 });
 
 const options=[{id:'01',label:'Krom'},{id:'02',label:'Siyah'}];
+
+test('A verified finish is mapped only to an exact color option or an explicit custom color field',()=>{
+ assert.equal(listingColor({label:'Web Color'},'Krom',options),'01');
+ assert.equal(listingColor({label:'Renk',custom:true},'Inox',[]),'Inox');
+ assert.equal(listingColor({label:'Renk'},'Inox',options),'');
+ assert.equal(listingColor({label:'Kaplama'},'Krom',options),'');
+ assert.equal(listingColor({label:'Renk'},'Krom',[...options,options[0]]),'');
+});
+
+test('Observed category values must match one current marketplace code, without coercing display text',()=>{
+ assert.equal(verifiedAttributeOption(options,'01'),'01');
+ assert.equal(verifiedAttributeOption(options,'1'),'');
+ assert.equal(verifiedAttributeOption(options,'Krom'),'');
+ assert.equal(verifiedAttributeOption([...options,options[0]],'01'),'');
+ assert.equal(verifiedAttributeOption([], '02'),'');
+ assert.equal(verifiedAttributeOption([{id:740,label:'Çelik'}],'740'),'740');
+});
 
 test('attribute selection preserves marketplace codes and keeps unknown draft values for review',()=>{
  assert.equal(attributeSelection({options},'01').value,'01');

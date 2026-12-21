@@ -236,13 +236,28 @@ export function bindCategoryFields(form,{company,item,provider,alive,signal,deta
    }
    for(const field of [...result.fields].sort((a,b)=>Number(b.required)-Number(a.required))){
     const option=observed.get(field.id);
-    const verified=option&&field.options?.some(row=>String(row.id)===option)?option:'';
+    const color=!editedCategories.has(code)&&field.required&&['trendyol','pazarama'].includes(provider)?
+     item.listingDefaults?.color:'';
+    const verified=option?verifiedAttributeOption(field.options??[],option):listingColor(field,color,field.options??[]);
     const saved=values.has(field.id)?values.get(field.id):editedCategories.has(code)||field.codeOnly?'':verified||cardAttribute(field,item,code,Number(company)===1?provider:'');
     const readPage=page=>{
      const query=new URLSearchParams({company,productKey:item.key,provider,category:code,attribute:field.id,page,action:'category-values'});
      return api('/inventory/product-publication?'+query,'GET',undefined,{signal:listeners.signal});
     };
-    const control=attributeControl(field,saved,{current,signal:listeners.signal,readPage});
+    const remote=field.remoteOptions&&field.required&&!field.codeOnly&&!saved&&!values.has(field.id)&&
+     (option||color&&isColorField(field));
+    const control=attributeControl(field,saved,{current,signal:listeners.signal,readPage,
+     initial:remote?rows=>{
+      if(!current()||!form.closest('details')?.open||editedCategories.has(code)||unknownLines.length||staleValues.size||
+       raw===form.ownerDocument.activeElement||fields.contains(form.ownerDocument.activeElement))return '';
+      return option?verifiedAttributeOption(rows,option):listingColor(field,color,rows);
+     }:undefined,
+     onDefault(){
+      updateValues(true);
+      raw.dispatchEvent(new Event('change',{bubbles:true}));
+      acceptDialogFieldDefaults(form,['attributes']);
+     }
+    });
     if(control.stale)staleValues.set(field.id,saved);
     fragment.append(control.group);
     controls.push(control);
@@ -380,7 +395,22 @@ export function attributeSelection(field,saved){
   customValue:custom?saved:'',stale:Boolean(saved&&!known&&!field.custom)};
 }
 
-function attributeControl(field,saved,{current,signal,readPage}){
+const isColorField=field=>['renk','web color'].includes(brandKey(field.label));
+
+export function listingColor(field,color,rows){
+ if(!color||!isColorField(field))return '';
+ if(field.custom&&!field.remoteOptions&&!rows.length)return color;
+ const matches=rows.filter(row=>brandKey(row.label)===brandKey(color));
+ return matches.length===1?String(matches[0].id):'';
+}
+
+export function verifiedAttributeOption(rows,id){
+ if(typeof id!=='string'||!/^\d+$/.test(id))return '';
+ const matches=rows.filter(row=>String(row.id)===id);
+ return matches.length===1?id:'';
+}
+
+function attributeControl(field,saved,{current,signal,readPage,initial:suggest,onDefault}){
  const initial=attributeSelection(field,saved);
  const caption=field.label+(field.codeOnly?' (pazaryeri değer kodu)':'');
  const custom=document.createElement('input');
@@ -447,14 +477,26 @@ function attributeControl(field,saved,{current,signal,readPage}){
    },{signal});
    render();
   }
+  let complete=false;
   const read=async()=>{
    options=await readAttributeOptions(readPage,current,rows=>{
     options=rows;render();picker.refresh(rows);
    });
+   complete=true;
    if(current())render();
    return options;
   };
-  picker=bindListingOption(choice,{current,signal,...(field.remoteOptions?{read}:{items:options})});
+  picker=bindListingOption(choice,{current,signal,...(field.remoteOptions?{read,
+   initial:suggest?rows=>!complete||(initial.multiple&&select.selectedOptions.length)?'':suggest(rows):undefined,
+   onDefault(){
+    if(initial.multiple){
+     select.add(new Option(choice.value,choice.value,true,true));
+     choice.value='';
+     render();
+    }
+    onDefault();
+   }
+  }:{items:options})});
  }
  return {id:field.id,group,select,custom,customLabel,required:field.required,stale:initial.stale};
 }

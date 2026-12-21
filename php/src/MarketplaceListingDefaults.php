@@ -72,6 +72,7 @@ final class MarketplaceListingDefaults
             if($offer['active']){
                 if(!empty($offer['description']))$common['description']??=$offer['description'];
                 if(!empty($offer['images']))$common['images']??=$offer['images'];
+                foreach($offer['colors']??[] as $color)$unique['color'][mb_strtolower($color)]=$color;
             }
             foreach(['brand','categoryName','vatRate','origin','desi'] as $name){
                 if(isset($offer[$name])&&$offer[$name]!=='')$unique[$name][mb_strtolower((string)$offer[$name])]=$offer[$name];
@@ -79,6 +80,10 @@ final class MarketplaceListingDefaults
         }
         foreach($unique as $name=>$choices){
             if(count($choices)===1&&(!isset($common[$name])||$common[$name]===''))$common[$name]=reset($choices);
+        }
+        if(!isset($unique['color'])&&$gtin!==''&&$common['brand']!==''&&
+            array_filter($offers,static fn(array $o):bool=>$o['exact']&&$o['active'])){
+            $common['color']=self::reviewedColor($db,$company,$key,$sku,$gtin,$common['brand']);
         }
         $origin=$data['details']['origin']??'';
         $manual=InventoryCatalogPage::verifiedListingFields('trendyol',['origin'=>$origin]);
@@ -91,6 +96,7 @@ final class MarketplaceListingDefaults
         foreach(self::TARGETS as $p){
             $offer=$offers[$p]??[];
             $defaults=$base;
+            if(in_array($p,['pazarama','trendyol'],true)&&!empty($common['color']))$defaults['color']=$common['color'];
             foreach(['categoryId','categoryName','images','description','vatRate','attributeIds'] as $name)
                 if(isset($offer[$name]))$defaults[$name]=$offer[$name];
             if(empty($defaults['brand'])&&!empty($offer['brand']))$defaults['brand']=$offer['brand'];
@@ -126,6 +132,40 @@ final class MarketplaceListingDefaults
         return $result;
     }
 
+    public static function colorKey(int $company,string $product):string
+    {
+        return hash('sha256','listing-color-v1:'.$company.':'.$product);
+    }
+
+    /** A reviewed finish is an editor hint. It never changes the product or replaces marketplace evidence. */
+    private static function reviewedColor(Database $db,int $company,string $product,string $sku,string $gtin,string $brand):?string
+    {
+        try{
+            $row=$db->one('SELECT preference_value FROM application_preferences WHERE preference_key=?',[self::colorKey($company,$product)]);
+            if(!$row)return null;
+            $proof=json_decode($row['preference_value'],true,8,JSON_THROW_ON_ERROR);
+            if(($proof['company']??null)!==$company||($proof['product']??null)!==$product||
+                ($proof['sku']??null)!==$sku||($proof['gtin']??null)!==$gtin||!is_string($proof['brand']??null)||
+                mb_strtolower($brand)!==mb_strtolower($proof['brand'])||!is_array($proof['sources']??null)||
+                count($proof['sources'])<2||!is_string($proof['color']??null))return null;
+            $references=[];
+            foreach($proof['sources'] as $url){
+                if(!is_string($url)||!str_starts_with($url,'https://')||!filter_var($url,FILTER_VALIDATE_URL))return null;
+                $references[strtolower((string)parse_url($url,PHP_URL_HOST))]=true;
+            }
+            return count($references)>1?self::color($proof['color']):null;
+        }catch(\JsonException|\PDOException){
+            return null;
+        }
+    }
+
+    private static function color(string $value):?string
+    {
+        $name=trim($value);
+        if(!preg_match('/^[\p{L}][\p{L} \-]{1,49}$/uD',$name)||preg_match('/^(?:diğer|diger|other|belirsiz|standart|yok|tanımsız|seçiniz|karışık)$/iuD',$name))return null;
+        return preg_match('/^(?:inox|paslanmaz çelik|stainless steel)$/iuD',$name)?'Inox':$name;
+    }
+
     private static function extract(string $p,array $row,array $e,bool $exact,int $time):array
     {
         $content=array_replace((array)($e['sourceContent']??[]),(array)($e['metadataContent']??[]));
@@ -156,6 +196,8 @@ final class MarketplaceListingDefaults
         foreach((array)($content['attributes']??[]) as $name=>$value){
             $value=self::text($value,250);
             if($value==='')continue;
+            if(preg_match('/^(?:renk|ürün rengi|color|colour)$/iuD',trim((string)$name))&&($color=self::color($value))!==null)
+                $result['colors'][]=$color;
             if(preg_match('/^(?:KDV Oran[ıi]|vat ?rate)(?:\s*\(%\))?$/iuD',(string)$name)&&preg_match('/^%?\s*(0|1|10|20)\s*%?$/D',$value,$m))
                 $fields['vatRate']??=(int)$m[1];
             if(preg_match('/^(?:origin|countryOfOrigin|menşe(?:i)?(?: ülke(?:si)?(?: kodu)?)?)$/iuD',(string)$name))$fields['origin']??=$value;

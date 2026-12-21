@@ -56,8 +56,24 @@ checkEditor(!isset($all['amazontr']['categoryId'],$all['amazontr']['brandId'])&&
     $all['amazontr']['quantity']===1&&$all['idefix']['priceCents']===116699,'Do not leak codes or trust a conflicting Amazon source.');
 checkEditor(!$read(['variants'=>[['sku'=>'variant']]])&&!MarketplaceListingDefaults::read($db,2,$card,$hb,[]),'Scope or variant guard failed.');
 checkEditor(!$db->one('SELECT 1 FROM inventory_product_content'),'Reading suggestions must not persist any new drafts.');
+$colorKey=MarketplaceListingDefaults::colorKey(1,$key);
+$review=['company'=>1,'product'=>$key,'sku'=>$sku,'gtin'=>str_pad($gtin,14,'0',STR_PAD_LEFT),'brand'=>'Test',
+    'sources'=>['https://one.example.org/a','https://two.example.org/b'],'color'=>'Paslanmaz çelik'];
+$db->run('INSERT INTO application_preferences VALUES(?,?,1,0)',[$colorKey,json_encode($review,JSON_THROW_ON_ERROR)]);
+checkEditor($read()['pazarama']['color']==='Inox'&&$read()['trendyol']['color']==='Inox','Verified finish must be tied to this exact card.');
+foreach([['company'=>2],['product'=>'other'],['sku'=>'other'],['brand'=>'other'],['gtin'=>'00000000000000'],
+    ['sources'=>['https://one.example.org/a','https://one.example.org/b']],['color'=>'Diğer']] as $change){
+    $db->run('UPDATE application_preferences SET preference_value=? WHERE preference_key=?',
+        [json_encode(array_replace($review,$change),JSON_THROW_ON_ERROR),$colorKey]);
+    checkEditor(!isset($read()['trendyol']['color']),'Inconclusive evidence cannot fill a color.');
+}
+$db->run('UPDATE application_preferences SET preference_value=? WHERE preference_key=?',[json_encode($review,JSON_THROW_ON_ERROR),$colorKey]);
+$add('n11',['sourceContent'=>['attributes'=>['Renk'=>'Krem']]]);
+checkEditor($read()['trendyol']['color']==='Krem','An explicit color on the matching active product has priority.');
 $db->run("DELETE FROM inventory_listings WHERE company_id=1 AND provider IN ('Pazarama','idefix')");
+$add('idefix',['sourceContent'=>['attributes'=>['Renk'=>'Beyaz']]]);
 $partial=$read();
+checkEditor(!isset($partial['trendyol']['color']),'Conflicting market colors cannot be resolved by an older review.');
 checkEditor(!isset($partial['hepsiburada']['description'])&&$partial['idefix']['submissionFields']['preparingDay']===3&&!isset($partial['pttavm']['submissionFields']['desi'])&&!isset($partial['idefix']['brandId']),
     'Never invent missing physical volume, brand codes or a description.');
 echo "Marketplace listing defaults verified.\n";
