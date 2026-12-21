@@ -200,10 +200,40 @@ final class DirectMarketplaceReadClient
         if(!preg_match('/^\d{3}-\d{7}-\d{7}$/D',$ref))return null;
         $result=$this->amazon('/orders/2026-01-01/orders/'.$ref,['includedData'=>'FULFILLMENT,RECIPIENT,PACKAGES'],$config,$deadline);
         $order=$result['order']??null;
-        return is_array($order)&&($order['orderId']??null)===$ref?AmazonOrderDelivery::evidence($order):null;
+        if(!is_array($order)||($order['orderId']??null)!==$ref)return null;
+        $source=AmazonOrderDelivery::evidence($order);
+        if(!$source)return null;
+        $source['reportLines']=[];
+        $source['orderedAt']=$order['createdTime']??'';
+        foreach($order['orderItems']??[] as $item){
+            $source['reportLines'][]=[$item['orderItemId']??'',$item['product']['sellerSku']??'',$item['quantityOrdered']??0];
+        }
+        return $source;
     }
 
-    private function amazon(string $path,array $query,array $config,int $deadline,?array $body=null): array
+    public function shippingReport(array $config,int $deadline,int $from,?string $id):array
+    {
+        $path='/reports/2021-06-30/reports';
+        if($id!==null)return $this->amazon($path.'/'.rawurlencode($id),[],$config,$deadline);
+        return $this->amazon($path,[],$config,$deadline,[
+            'reportType'=>AmazonShippingReport::TYPE,'marketplaceIds'=>[self::AMAZON_TURKEY],
+            'dataStartTime'=>gmdate('c',$from),'dataEndTime'=>gmdate('c',time()-60),
+        ]);
+    }
+
+    public function shippingDocument(array $config,string $id,int $deadline):array
+    {
+        if(!preg_match('/^[a-zA-Z0-9._:-]{1,250}$/D',$id))throw new SyncFailure(502);
+        $path='/reports/2021-06-30/documents/'.rawurlencode($id);
+        $response=$this->amazon('/tokens/2021-03-01/restrictedDataToken',[],$config,$deadline,
+            ['restrictedResources'=>[['method'=>'GET','path'=>$path]]],200);
+        $token=$response['restrictedDataToken']??null;
+        if(!is_string($token)||!preg_match('/^[!-~]{1,8192}$/D',$token))throw new SyncFailure(403);
+        return $this->request(self::AMAZON_EU.$path,['x-amz-access-token: '.$token,
+            'x-amz-date: '.gmdate('Ymd\THis\Z'),'User-Agent: OmnigoGlobal/1.0 (Language=PHP)'],$deadline);
+    }
+
+    private function amazon(string $path,array $query,array $config,int $deadline,?array $body=null,int $postStatus=202): array
     {
         $access=$this->amazonToken??$this->request('https://api.amazon.com/auth/o2/token',[
             'Content-Type: application/x-www-form-urlencoded',
@@ -216,7 +246,7 @@ final class DirectMarketplaceReadClient
         $headers=['x-amz-access-token: '.$access,'x-amz-date: '.gmdate('Ymd\THis\Z'),'User-Agent: OmnigoGlobal/1.0 (Language=PHP)'];
         if($body!==null)$headers[]='Content-Type: application/json';
         return $this->request(self::AMAZON_EU.$path.($query?'?'.http_build_query($query,'','&',PHP_QUERY_RFC3986):''),
-            $headers,$deadline,$body===null?null:json_encode($body,JSON_THROW_ON_ERROR),$body===null?200:202);
+            $headers,$deadline,$body===null?null:json_encode($body,JSON_THROW_ON_ERROR),$body===null?200:$postStatus);
     }
 
     private function flowers(string $path,array $query,array $config,int $deadline,?array $json=null): array

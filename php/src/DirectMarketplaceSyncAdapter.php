@@ -101,11 +101,16 @@ final class DirectMarketplaceSyncAdapter implements ScheduledReadAdapter
             if($requestContact){
                 $contacts=$batch['deliveries']??[];
                 if($page===0){
+                    $job=$state['shippingReport']??[];
+                    if(isset($job['cursor'])&&($job['started']??0)>time()-3600)$state['amazonDeliveryCursor']=(int)$job['cursor'];
                     $state['amazonDeliveryCursor']??=0;
                     $contacts+=AmazonOrderDelivery::retryCandidates($this->db,$companyId,$contacts,$state['amazonDeliveryCursor']);
                 }
                 $state['amazonDeliveryCursor']??=0;
                 $batch['deliveries']=AmazonOrderDelivery::completePage($contacts,$client,$config,$deadline,$state['amazonDeliveryCursor']);
+                if($page===0){
+                    (new AmazonShippingReport($client))->fill($batch['deliveries'],$config,$state,$deadline);
+                }
             }
             $next=$batch['next'];
             $state['from']=$start;$state['through']=$end;

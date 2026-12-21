@@ -120,7 +120,7 @@ final class AmazonReturnReport
             'product'=>ReturnRequestMapper::text($get('product-name'),500),'reason'=>ReturnRequestMapper::text($get('reason'),300)];
     }
 
-    private static function download(array $document,int $deadline):string
+    public static function download(array $document,int $deadline):string
     {
         $url=$document['url']??null;
         $parts=is_string($url)?parse_url($url):false;

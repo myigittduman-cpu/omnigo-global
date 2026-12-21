@@ -74,8 +74,9 @@ final class InventoryCommonStockDispatch
                 $this->db->run('UPDATE '.InventoryCommonStock::TABLE.' SET next_run=? WHERE company_id=? AND product_key=? AND revision=? AND next_run=?',
                     [PHP_INT_MAX,$company,$key,$revision,$now+$retryDelay]);
             }
-        }catch(\DomainException|\InvalidArgumentException|\OutOfBoundsException){
-            // A later catalogue pass or a newer marketplace event may resolve the mismatch.
+        }catch(\DomainException|\InvalidArgumentException|\OutOfBoundsException $error){
+            // Never log the exception message, which may contain listing data.
+            error_log('Omnigo common stock deferred revision='.$revision.' reason='.get_class($error));
         }
         return true;
     }

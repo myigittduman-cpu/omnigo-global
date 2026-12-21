@@ -3,6 +3,20 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import {healthResult} from '../public/connection-health.js';
 
+test('sistem sağlığı seçili mağaza ve yöneticiyle sınırlıdır',()=>{
+ const report={company:{id:1,name:'Fiesta Ankastre',pendingListings:3},items:[
+  {companyId:1,channel:'Amazon Türkiye',provider:'amazontr',active:true,direct:true,status:'ready',shippingReportStatus:'permission_required',updatesEnabled:true,updateResult:'error'},
+  {companyId:2,channel:'PRIVATE',active:true,status:'error'}]};
+ const html=healthResult(report,'',{admin:true});
+ assert.match(html,/Stok eşitlemesi bekleyen yeni ilan 3/);
+ assert.match(html,/Amazon teslimat raporuna erişim reddedildi/);
+ assert.match(html,/Stok veya fiyat doğrulanamadı/);
+ assert.doesNotMatch(html,/PRIVATE|Invalid Date/);
+ assert.doesNotMatch(healthResult(report,'',{admin:false}),/Sistem Sağlığı|teslimat raporuna|bekleyen yeni ilan/);
+ report.company.name='Vizyona';
+ assert.doesNotMatch(healthResult(report,'',{admin:true}),/bekleyen yeni ilan|Stok veya fiyat doğrulanamadı/);
+});
+
 test('sağlıklı aktarım kartları geçici çalışma metni yerine son kesin sonucu kullanır',()=>{
  const php=fs.readFileSync(new URL('../php/src/ConnectionHealth.php',import.meta.url),'utf8');
  assert.match(php,/default=>'Son sipariş aktarımı başarılı\.'/);

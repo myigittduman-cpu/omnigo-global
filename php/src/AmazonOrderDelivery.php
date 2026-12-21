@@ -71,7 +71,7 @@ final class AmazonOrderDelivery
     public static function retryCandidates(Database $db,int $company,array $current,int &$cursor): array
     {
         $rows=$db->all('SELECT id,external_id,version FROM delivery_orders WHERE company_id=? AND provider=? AND active=1 AND city=? AND updated>=? AND id>? ORDER BY id LIMIT 3',
-            [$company,self::PROVIDER,'Diğer / Kontrol',gmdate('c',time()-604800),$cursor]);
+            [$company,self::PROVIDER,'Diğer / Kontrol',gmdate('c',time()-30*86400),$cursor]);
         $retry=[];
         foreach($rows as $row){
             $ref=$row['external_id'];
@@ -101,7 +101,7 @@ final class AmazonOrderDelivery
                 break;
             }
             if(isset($source['retryId'])){
-                if(!empty($detail['address'])||!empty($detail['recipientName']))$deliveries[$ref]=$source+$detail;
+                if($detail)$deliveries[$ref]=$source+$detail;
                 continue;
             }
             if(!$detail||$detail['state']!==$source['state']||$detail['updatedAt']!==$source['updatedAt'])continue;
@@ -131,6 +131,13 @@ final class AmazonOrderDelivery
             ||($old['city']!=='Diğer / Kontrol'&&$old['city']!==$source['city'])
             ||($old['address']!==''&&$source['address']!==''&&$old['address']!==$source['address']))return;
         if(($old['address']!==''||$source['address']==='')&&(!empty($old['details']['recipientName'])||$source['recipientName']===''))return;
+        if(isset($source['reportMatched'])){
+            $products=$old['details']['products']??[];
+            if(!$products||count($products)!==count($source['reportLines']))return;
+            foreach($products as $product){
+                if(!in_array([$product['lineId'],$product['sku']??'',$product['quantity']],$source['reportLines'],true))return;
+            }
+        }
         $order=['externalId'=>$old['externalId'],'createdAt'=>$old['createdAt'],'products'=>$old['details']['products']];
         $this->store($company,$order,$source);
     }

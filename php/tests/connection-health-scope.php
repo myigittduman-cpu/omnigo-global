@@ -57,6 +57,20 @@ check($pttFailure['status']==='error'&&$pttFailure['message']==='Siparişteki ip
     &&!str_contains(json_encode($pttFailure,JSON_THROW_ON_ERROR),'PRIVATE'),'Ham kuyruk hatası yerine yalnız güvenli kapsam açıklaması gösterilir.');
 $jobs=['Yaklaşan: Pazarama'=>['state'=>'pending','next_run'=>$now+3600,'attempts'=>2,'error'=>Omnigo\PazaramaFinanceFailure::MESSAGE]];
 check($service->payout($one,'pazarama',$jobs,true,true)['message']===Omnigo\PazaramaFinanceFailure::MESSAGE,'Yalnız tanınan sabit finans açıklaması gösterilir');
+$fiesta=$repository->createCompany('FIESTA ANKASTRE');
+$db->run('CREATE TABLE inventory_change_events(company_id INT,event_key TEXT,state TEXT,created TEXT,payload TEXT)');
+foreach([[$one,'listing_stock'],[$fiesta,'listing_stock'],[$fiesta,'sent']] as $values)
+    $db->run('INSERT INTO inventory_change_events(company_id,state) VALUES(?,?)',$values);
+check($health->report($admin,0,$fiesta)['company']['pendingListings']===1,'Yalnız seçili mağazanın bekleyen ilanları');
+check($health->report($admin,0,$one)['company']['pendingListings']===null,'Ortak stok kapsamı dışında sayı gösterilmez');
+$status=new ReflectionMethod(ConnectionHealth::class,'amazonShippingStatus');
+$db->run("INSERT INTO application_preferences VALUES(?,'{}',3,0)",["direct_marketplace:$fiesta:amazontr"]);
+$key="direct_sync:$fiesta:amazontr:orders";
+foreach([[2,'permission_required',null],[3,'permission_required','permission_required'],[3,'PRIVATE',null]] as [$version,$raw,$expected]){
+    $sync=['connectionVersion'=>$version,'shippingReport'=>['status'=>$raw,'id'=>'PRIVATE']];
+    $db->run('INSERT OR REPLACE INTO application_preferences VALUES(?,?,1,0)',[$key,json_encode($sync,JSON_THROW_ON_ERROR)]);
+    check($status->invoke($health,$fiesta)===$expected,'Yalnız geçerli bağlantının izin verilen rapor durumu');
+}
 echo "Bağlantı kontrolü müşteri ayrımı ve yetki testleri geçti.\n";
 
 // An order stream can recover while the same store's question queue is still failing.

@@ -64,6 +64,40 @@ function recoveryAction(item,key,admin){
  }
  return '';
 }
+function systemHealth(items,company,showStockUpdates){
+ const active=items.filter(item=>item.active&&item.status!=='not_configured');
+ const latest=Math.max(...active.map(item=>Date.parse(item.lastSuccessAt)).filter(Number.isFinite));
+ const pending=active.filter(item=>['running','waiting','retry','scan_queued'].includes(item.status)).length;
+ const listings=showStockUpdates&&Number.isInteger(company.pendingListings)?company.pendingListings:null;
+ const shipping={
+  permission_required:'Amazon teslimat raporuna erişim reddedildi. Direct-to-Consumer Shipping (Restricted) rolünü kontrol edin. Rol eklendiyse Satıcı Merkezi’nde uygulamayı yeniden yetkilendirin.',
+  requested:'Amazon teslimat raporu hazırlanıyor.',
+  retry:'Amazon teslimat raporu yeniden denenecek.',
+  unavailable:'Amazon teslimat raporu alınamadı. Satıcı Merkezi’nde rapor durumunu kontrol edin.',
+  unmatched:'Amazon teslimat raporunda eşleşme bulunamadı. Alıcı bilgilerini Satıcı Merkezi’nde kontrol edin.',
+  matched:'Son Amazon teslimat raporunda eşleşme bulundu.'
+ };
+ const notes=active.flatMap(item=>{
+  const messages=[];
+  if(item.provider==='amazontr'&&Object.hasOwn(shipping,item.shippingReportStatus))messages.push(shipping[item.shippingReportStatus]);
+  if(warningStates.has(item.status))messages.push(item.status==='missing_queue'?'Sipariş aktarım kuyruğunu kontrol edin.':'Sipariş aktarımı için bağlantıyı ve son denemeyi kontrol edin.');
+  if(showStockUpdates&&item.updatesEnabled){
+   if(item.updateResult==='error')messages.push('Stok veya fiyat doğrulanamadı. Yeniden göndermeden önce pazaryeri değerlerini karşılaştırın.');
+   if(item.updateResult==='updating')messages.push('Stok veya fiyat için geri doğrulama bekleniyor.');
+   if(item.updateResult==='price_only')messages.push('Fiyat doğrulandı. Stok doğrulaması bekleniyor.');
+   if(item.updateResult==='stock_only')messages.push('Stok doğrulandı. Fiyat doğrulaması bekleniyor.');
+  }
+  return messages.map(message=>i18nHtml`<p class="report-note"><strong>${esc(item.channel)}</strong> · ${esc(i18nT(message))}</p>`);
+ });
+ const writes=showStockUpdates?active.filter(item=>item.updatesEnabled):[];
+ return i18nHtml`<section class="report-panel" aria-label="Entegrasyon ve Sistem Sağlığı">
+  <div class="report-section-title"><h2>Entegrasyon ve Sistem Sağlığı</h2></div>
+  <p class="report-note">Son başarılı sipariş kontrolü ${timestamp(Number.isFinite(latest)?latest:null)} · Aktarımı süren veya bekleyen kanal ${pending}
+  ${listings===null?'':i18nHtml` · Stok eşitlemesi bekleyen yeni ilan ${listings}`}
+  ${writes.length?i18nHtml` · Stok ve fiyat geri doğrulaması ${writes.filter(item=>item.updateResult==='ready').length}/${writes.length} kanal`:''}</p>
+  ${notes.join('')}</section>`;
+}
+
 function healthChart(items,checkedAt,showStockUpdates,admin){
  const services = {orders:'Sipariş ve mutabakat',catalog:'Ürün ve katalog',updates:'Stok ve fiyat güncelleme',questions:'Müşteri iletişimi',requests:'İptal ve iade',payouts:'Finans ve hakediş'};
  if(!showStockUpdates)delete services.updates;
@@ -379,7 +413,7 @@ export function healthResult(report,search='',{admin=Boolean(report.commerce),se
  return i18nHtml`${note}
   <div class="health-section-picker" role="group" aria-label="Bağlantı bölümleri">${sections.map(([key,label])=>i18nHtml`<button type="button" class="btn" data-health-section-button="${key}" aria-pressed="${key===section}" aria-controls="health-section-${key}">${i18nT(label)}</button>`).join('')}</div>
   ${sections.map(([key,label])=>i18nHtml`<section id="health-section-${key}" data-health-section-panel="${key}" aria-label="${esc(i18nT(label))}" ${key===section?'':'hidden'}>
-   ${key==='marketplaces'?summary:''}
+   ${key==='marketplaces'?(items.length?systemHealth(items,report.company,showStockUpdates):'')+summary:''}
    <div class="health-grid health-provider-grid ${key==='marketplaces'?'health-marketplace-grid':''}">${key==='marketplaces'?cards:commerceHealthCards(report.commerce,key)}</div>
   </section>`).join('')}`;
 }

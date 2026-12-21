@@ -131,6 +131,18 @@ final class ConnectionHealth
         return 'no_open_listing';
     }
 
+    private function amazonShippingStatus(int $company): ?string
+    {
+        $version=(new DirectMarketplaceStore($this->db))->version($company,'amazontr');
+        if($version===null)return null;
+        $row=$this->db->one('SELECT preference_value FROM application_preferences WHERE preference_key=?',
+            [DirectMarketplaceSyncAdapter::stateKey($company,'amazontr','orders')]);
+        $sync=json_decode($row['preference_value']??'{}',true,64);
+        if(($sync['connectionVersion']??null)!==$version)return null;
+        $status=$sync['shippingReport']['status']??null;
+        return in_array($status,['permission_required','retry','requested','unavailable','matched','unmatched'],true)?$status:null;
+    }
+
     public function report(array $user,int $page=0,?int $selectedCompany=null): array
     {
         Security::admin($user);
@@ -302,11 +314,23 @@ final class ConnectionHealth
         if($selectedCompany!==null&&IntegrationImportSchema::tableAvailable($this->db,'application_preferences','preference_key')){
             $items=(new ConnectionHealthGrace($this->db))->observe($selectedCompany,$items,time());
         }
+        $pendingListings=null;
+        if(!$observeOnly&&$selectedCompany!==null){
+            foreach($items as &$item){
+                if(($item['provider']??null)==='amazontr'&&!empty($item['configured']))
+                    $item['shippingReportStatus']=$this->amazonShippingStatus($selectedCompany);
+            }
+            unset($item);
+        }
         if (!$observeOnly&&$selectedCompany!==null&&IntegrationImportSchema::tableAvailable($this->db,'inventory_change_events','event_key')) {
+            if((new UpcomingPayoutStore($this->db))->fiesta()===$selectedCompany){
+                $count=$this->db->one("SELECT COUNT(*) AS total FROM inventory_change_events WHERE company_id=? AND state='listing_stock'",[$selectedCompany]);
+                $pendingListings=(int)$count['total'];
+            }
             $changes=new MarketplaceCatalogChanges($this->db);
             foreach ($items as &$item) $item['catalogChanges']=$changes->feed((int)$item['companyId'],$item['channel']);
             unset($item);
         }
-        return ['items'=>$items,'page'=>$page,'hasMore'=>$hasMore,'checkedAt'=>gmdate(DATE_ATOM),...($selectedCompany===null?[]:['company'=>['id'=>$selectedCompany,'name'=>$companies[0]['name']]])];
+        return ['items'=>$items,'page'=>$page,'hasMore'=>$hasMore,'checkedAt'=>gmdate(DATE_ATOM),...($selectedCompany===null?[]:['company'=>['id'=>$selectedCompany,'name'=>$companies[0]['name'],'pendingListings'=>$pendingListings]])];
     }
 }
