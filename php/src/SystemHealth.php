@@ -41,31 +41,35 @@ final class SystemHealth
         $delayed="(j.state='running' AND COALESCE(j.lease_until,0)<?) OR (j.state='pending' AND COALESCE(j.next_run,0)<?)";
         $automatic="j.provider NOT LIKE '% Hakediş'";
         $boundaries=[$now-300,$now-1800];
-        $totals=$this->db->one("SELECT COUNT(*) job_count,SUM(CASE WHEN j.state IN ('blocked','failed') THEN 1 ELSE 0 END) failed_count,
-            SUM(CASE WHEN $delayed THEN 1 ELSE 0 END) delayed_count FROM jobs j WHERE $automatic",$boundaries);
-        $failed=(int)$totals['failed_count'];$late=(int)$totals['delayed_count'];
-        $details=[];
-        if($failed||$late){
-            $rows=$this->db->all("SELECT j.company_id,c.name company,j.provider,j.state,j.error,j.attempts,j.next_run
-                FROM jobs j JOIN companies c ON c.id=j.company_id
-                WHERE $automatic AND (j.state IN ('blocked','failed') OR ($delayed))
-                ORDER BY CASE WHEN j.state IN ('blocked','failed') THEN 0 ELSE 1 END,j.next_run,j.id LIMIT 40",$boundaries);
-            $providers=array_flip(IntegrationImportPresentation::PROVIDERS);
-            foreach($rows as $row){
-                $provider=$providers[$row['provider']]??null;$last=null;
-                if($provider){
-                    $record=$this->db->one('SELECT payload FROM records WHERE company_id=? AND kind=?',[(int)$row['company_id'],'sync_'.$provider]);
-                    $summary=json_decode($record['payload']??'{}',true);
-                    $stamp=is_array($summary)?($summary['lastSuccessAt']??$summary['watermark']??null):null;
-                    if(is_string($stamp)&&($when=strtotime($stamp)))$last=gmdate('c',$when);
-                }
-                [$reason,$action]=$this->transferReason($row);
-                $next=(int)$row['next_run'];
-                $details[]=['company'=>$row['company'],'job'=>$row['provider'],'attempts'=>(int)$row['attempts'],
-                    'reason'=>$reason,'action'=>$action,'lastSuccessAt'=>$last,'nextRunAt'=>$next>0?gmdate('c',$next):null];
+        $count=(int)$this->db->one("SELECT COUNT(*) total FROM jobs j WHERE $automatic")['total'];
+        $rows=$this->db->all("SELECT j.company_id,c.name company,j.provider,j.state,j.error,j.attempts,j.next_run
+            FROM jobs j JOIN companies c ON c.id=j.company_id
+            WHERE $automatic AND (j.state IN ('blocked','failed') OR ($delayed))
+            ORDER BY CASE WHEN j.state IN ('blocked','failed') THEN 0 ELSE 1 END,j.next_run,j.id",$boundaries);
+        $failed=0;$late=0;$details=[];
+        $providers=array_flip(IntegrationImportPresentation::PROVIDERS);
+        foreach($rows as $row){
+            $company=(int)$row['company_id'];
+            if(in_array($row['state'],['blocked','failed'],true)){
+                $failed++;
+            }else{
+                if(!CustomerSetupSelection::jobEnabled($this->db,$company,$row['provider']))continue;
+                $late++;
             }
+            if(count($details)>=40)continue;
+            $provider=$providers[$row['provider']]??null;$last=null;
+            if($provider){
+                $record=$this->db->one('SELECT payload FROM records WHERE company_id=? AND kind=?',[$company,'sync_'.$provider]);
+                $summary=json_decode($record['payload']??'{}',true);
+                $stamp=is_array($summary)?($summary['lastSuccessAt']??$summary['watermark']??null):null;
+                if(is_string($stamp)&&($when=strtotime($stamp)))$last=gmdate('c',$when);
+            }
+            [$reason,$action]=$this->transferReason($row);
+            $next=(int)$row['next_run'];
+            $details[]=['company'=>$row['company'],'job'=>$row['provider'],'attempts'=>(int)$row['attempts'],
+                'reason'=>$reason,'action'=>$action,'lastSuccessAt'=>$last,'nextRunAt'=>$next>0?gmdate('c',$next):null];
         }
-        return [(int)$totals['job_count'],$failed,$late,$details];
+        return [$count,$failed,$late,$details];
     }
 
     private function transferReason(array $job):array

@@ -38,5 +38,18 @@ try{
     $check($jobs['restore']['state']==='failed','Eksik arşiv başarılı kabul edildi.');
     $check($db->all('SELECT * FROM jobs')===$before,'Arka plan denetimi aktarım görevlerini değiştirdi.');
     $check($actions->enqueue('disk')===$jobs['disk'],'Tamamlanan işlem hemen tekrar sıraya alındı.');
+    $db->run("INSERT INTO companies VALUES(3,'Second store')");
+    $db->run('INSERT INTO company_profiles(company_id,payload) VALUES(3,?)',[json_encode(['setupOptions'=>['live'=>[],'manual'=>[]]],JSON_THROW_ON_ERROR)]);
+    $db->run("INSERT INTO jobs(company_id,provider,state,next_run,lease_until) VALUES
+        (2,'Shopify Stok','pending',0,NULL),(2,'Shopify','pending',0,NULL),(3,'Shopify','running',0,0)");
+    $status=static fn()=>array_column($health->inspect($now)['checks'],null,'id')['transfers'];
+    $transfers=$status();
+    $check(str_contains($transfers['message'],'2 hatalı / durdurulmuş · 1 geciken / takılan')
+        &&array_column($transfers['details'],'job')===['n11','PTT AVM','Shopify']
+        &&$transfers['details'][2]['company']==='Örnek mağaza','Disabled transfers changed the delay count or hid an active job.');
+    $db->run('UPDATE company_profiles SET payload=? WHERE company_id=3',[json_encode(['setupOptions'=>['live'=>['orders'],'manual'=>[]]],JSON_THROW_ON_ERROR)]);
+    $transfers=$status();
+    $check(str_contains($transfers['message'],'2 geciken / takılan')&&end($transfers['details'])['company']==='Second store',
+        'Re-enabled transfers must be checked immediately, including expired leases.');
     echo "Bakım kontrolleri, görev kuyruğu, sonuçlar ve aktarım kayıtlarının korunması doğrulandı.\n";
 }finally{foreach(glob($dir.'/*') as $file)unlink($file);rmdir($dir);}
