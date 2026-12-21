@@ -13,22 +13,26 @@ final class InventoryCommonStockDispatch
         $transfers=new MarketplaceListingTransfers($this->db,$this->vault);
         if(!$transfers->installed()||!IntegrationImportSchema::tableAvailable($this->db,InventoryCommonStock::TABLE,'revision'))return false;
         $pilot=MarketplaceStockPilot::load();
-        $companies=array_map('intval',array_column($this->db->all('SELECT DISTINCT company_id FROM '.InventoryCommonStock::TABLE.' WHERE next_run<=? AND observed_after>=?',
-            [time(),$common->oldestMovement()]),'company_id'));
+        $now=time();
+        $companies=array_map('intval',array_column($this->db->all('SELECT DISTINCT company_id FROM '.InventoryCommonStock::TABLE.' WHERE next_run<=?',
+            [$now]),'company_id'));
         $companies=array_values(array_filter($companies,fn(int $company):bool=>
             MarketplaceStockJob::allowed($this->db,$pilot,$company)&&$common->enabled($company)));
         if(!$companies)return false;
         $ids=implode(',',array_fill(0,count($companies),'?'));
-        $stock=$this->db->one('SELECT * FROM '.InventoryCommonStock::TABLE." WHERE company_id IN ($ids) AND next_run<=? AND observed_after>=?
-            ORDER BY next_run,company_id,product_key LIMIT 1",[...$companies,time(),$common->oldestMovement()]);
+        $stock=$this->db->one('SELECT * FROM '.InventoryCommonStock::TABLE." WHERE company_id IN ($ids) AND next_run<=?
+            ORDER BY next_run,company_id,product_key LIMIT 1",[...$companies,$now]);
         if(!$stock)return false;
         $company=(int)$stock['company_id'];
         $stock=$common->withDetails($company,[$stock])[0];
         $key=$stock['product_key'];
         $revision=$stock['revision'];
-        $retryDelay=time()-(int)$stock['observed_after']>7200?600:90;
-        $this->db->run('UPDATE '.InventoryCommonStock::TABLE.' SET next_run=? WHERE company_id=? AND product_key=? AND revision=?',
-            [time()+$retryDelay,$company,$key,$revision]);
+        $aged=(int)$stock['observed_after']<$common->oldestMovement();
+        $retryDelay=$now-(int)$stock['observed_after']>7200?600:90;
+        // Claim only a still-due revision. A concurrent manual edit parks it at PHP_INT_MAX.
+        $claim=$this->db->run('UPDATE '.InventoryCommonStock::TABLE.' SET next_run=? WHERE company_id=? AND product_key=? AND revision=? AND next_run<=?',
+            [$now+$retryDelay,$company,$key,$revision,$now]);
+        if($claim->rowCount()!==1)return false;
         if($this->db->one('SELECT 1 FROM '.MarketplaceListingTransfers::TABLE.' WHERE company_id=? AND card_key=? AND done=0',[$company,$key]))
             return true;
         if($this->db->one("SELECT 1 FROM marketplace_stock_requests WHERE company_id=? AND product_key=?
@@ -40,24 +44,36 @@ final class InventoryCommonStockDispatch
 
         try{
             $excluded=[];
-            foreach($this->db->all("SELECT request_id FROM marketplace_stock_requests WHERE company_id=? AND product_key=?
+            $deferred=false;
+            foreach($this->db->all("SELECT request_id,state FROM marketplace_stock_requests WHERE company_id=? AND product_key=?
                 AND (state='uncertain' OR request_id LIKE ?)",[$company,$key,'pilot:%:sync-'.$revision.'-%']) as $request){
                 $provider=MarketplaceStockJob::origin($request['request_id'])??'hepsiburada';
                 $excluded[MarketplaceStockJob::CHANNELS[$provider]]=true;
+                if($request['state']==='uncertain')$deferred=true;
             }
             $changes=[];
             $base=$wanted-(int)$stock['movement'];
             $movements=$common->movements($stock);
             foreach($transfers->editor($company,$key)['lines'] as $line){
                 $provider=$line['provider'];
-                if($line['state']!=='waiting'||$line['closed']||$provider==='Shopify'||isset($excluded[$provider]))continue;
+                if($line['closed']||$provider==='Shopify'||isset($excluded[$provider]))continue;
+                if($line['state']!=='waiting'){
+                    if($line['hasListing'])$deferred=true;
+                    continue;
+                }
                 // A discrepancy in one listing must not stop the other verified peers.
                 $observed=$base+($movements[$provider]['delta']??0);
-                if($line['quantity']!==$observed||$line['quantity']===$wanted)continue;
+                if($line['quantity']===$wanted)continue;
+                if($line['quantity']!==$observed){$deferred=true;continue;}
                 $changes[]=['provider'=>$provider,'quantity'=>$wanted];
             }
             if($changes)$transfers->submit($company,['cardKey'=>$key,'requestId'=>bin2hex(random_bytes(16)),
                 'confirmed'=>true,'changes'=>$changes],$actor,commonRevision:$revision);
+            elseif($aged&&!$deferred){
+                // Do not keep evaluating settled historical revisions or include future listings in them.
+                $this->db->run('UPDATE '.InventoryCommonStock::TABLE.' SET next_run=? WHERE company_id=? AND product_key=? AND revision=? AND next_run=?',
+                    [PHP_INT_MAX,$company,$key,$revision,$now+$retryDelay]);
+            }
         }catch(\DomainException|\InvalidArgumentException|\OutOfBoundsException){
             // A later catalogue pass or a newer marketplace event may resolve the mismatch.
         }

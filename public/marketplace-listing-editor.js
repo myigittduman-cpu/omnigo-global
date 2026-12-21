@@ -2,6 +2,8 @@ import {confirmAction} from './action-confirmation.js';
 import {acceptDialogFieldDefaults,canLeaveDialogDrafts} from './dialog-drafts.js';
 import {listingPriceDraft} from './listing-price-drafts.js';
 import {api} from './api.js';
+import {uncertainApiOutcome} from './api-response.js';
+import {stockRequest} from './stock-request-recovery.js';
 import {displayMoneyAmount,parseMoneyAmount} from './money-value.js';
 import {mountProductStockField} from './product-stock-field.js';
 import {productPriceSummary} from './product-workspace-view.js';
@@ -140,13 +142,14 @@ export function mountListingEditor(target,item,{current,company,settings,capabil
  const card=item.cardKey??item.key;
  const alive=()=>current()&&dialog.open&&dialog.contains(form)&&!signal.aborted;
  let broadcast=false;
- let sending=false,revision=0,ambiguous=null,refreshNeeded=false,product=null,priceFields=[];
+ let sending=false,checking=false,revision=0,ambiguous=null,refreshNeeded=false,product=null,priceFields=[];
+ const submitting=()=>sending&&!checking||priceFields.some(field=>field.busy());
  const fields=()=>[...form.querySelectorAll('[data-listing-field]')];
  const channelDraft=listingPriceDraft(target.ownerDocument.getElementById('app'),company,card);
  const editableFields=()=>sharedPrice?[...fields(),sharedPrice]:fields();
  const priceDraftGuard={
   notice:'Fiyat ve stok değişiklikleri yalnızca bu mağaza oturumunda taslak olarak saklanır. Pazaryerine gönderilmez.',
-  busy:()=>sending||priceFields.some(field=>field.busy()),
+  busy:submitting,
   save:()=>{
    if(!alive()||!channelDraft.save(editableFields()))return false;
    for(const part of [form,sharedPrice?.form])if(part){
@@ -411,16 +414,21 @@ export function mountListingEditor(target,item,{current,company,settings,capabil
   sending=true;lock(true);enableSubmit();setError('');
   let result;
   try{
-   result=await api(path,'POST',{action:'transfer',cardKey:card,confirmed:true,requestId,changes,broadcastListings},{confirmed:true,signal});
+   result=await stockRequest({path,body:ambiguous?undefined:{action:'transfer',cardKey:card,confirmed:true,requestId,changes,broadcastListings},
+    statusPath:path+'&'+new URLSearchParams({transfer:card,requestId}),alive,confirmed:true,signal,
+    valid:value=>value?.requestId===requestId&&typeof value.done==='boolean'&&Array.isArray(value.lines),
+    checking:()=>{checking=true;setStatus('Gönderim sonucu aynı işlem numarasıyla kontrol ediliyor…');}
+   });
   }catch(failure){
    if(!alive())return false;
-   if(!failure.status||failure.status>=500){
-    ambiguous={changes,broadcastListings,sharedPriceSent:Boolean(commonPrice)};
-    setError('İstek sonucu alınamadı. Aynı gönderimi tekrar kontrol edebilirsiniz.');
+   setStatus('');
+   if(ambiguous||uncertainApiOutcome(failure)){
+    ambiguous??={changes,broadcastListings,sharedPriceSent:Boolean(commonPrice)};
+    setError([401,403].includes(failure.status)?failure.message:'İstek sonucu alınamadı. Aynı gönderimi tekrar kontrol edebilirsiniz.');
     submit.textContent='Aynı gönderimi kontrol et';
    }else{ambiguous=null;lock(false);setError(failure.message);}
    return false;
-  }finally{sending=false;if(alive())enableSubmit();}
+  }finally{sending=false;checking=false;if(alive())enableSubmit();}
   if(!alive())return false;
   const sharedPriceSent=ambiguous?.sharedPriceSent??Boolean(commonPrice);
   ambiguous=null;submit.textContent='Tüm ilan değişikliklerini gönder';signature=null;submit.disabled=true;refreshNeeded=true;
@@ -428,7 +436,7 @@ export function mountListingEditor(target,item,{current,company,settings,capabil
   return false;
  };
  dialog.addEventListener('omnigo-dialog-dismiss',event=>{
-  if(sending||priceFields.some(field=>field.busy()))event.preventDefault();
+  if(submitting())event.preventDefault();
  });
  dialog.addEventListener('close',()=>{controller.abort();onClose(refreshNeeded);},{once:true});
  void (async()=>{
@@ -469,7 +477,7 @@ export function mountListingEditor(target,item,{current,company,settings,capabil
    if(refreshAgain)void refresh();void watch();
   }catch(failure){setError(failure.message);setStatus('');}
  })();
- return {refresh,editing,busy:()=>sending,submitting:()=>sending||priceFields.some(field=>field.busy()),hasChanges:()=>refreshNeeded,dispose:()=>{
+ return {refresh,editing,busy:()=>sending&&!checking,submitting,hasChanges:()=>refreshNeeded,dispose:()=>{
   controller.abort();channelWindow.close();progress.close();priceFields.forEach(field=>field.dispose?.());
  }};
 }

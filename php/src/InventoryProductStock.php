@@ -39,7 +39,8 @@ final class InventoryProductStock
         $command=(new InventoryCommands($this->db))->submit($company,$input,(int)$user['id']);
         if($command['state']==='pending')$command=(new InventoryCommandCompletion($this->db))->finish($company,$command['requestId']);
         $response=$this->status($company,$command['requestId'],$user);
-        if($response['state']==='done'&&MarketplaceStockJob::allowed($this->db,MarketplaceStockPilot::load(),$company)){
+        if(!empty($response['marketplaceTransferRequired'])){
+            unset($response['marketplaceTransferRequired']);
             try{$response['marketplaceTransfer']=(new ProductStockTransfer($this->db))->submit($company,$input,$user);}
             catch(\DomainException|\InvalidArgumentException|\OutOfBoundsException $error){$response['marketplaceTransferError']=$error->getMessage();}
         }
@@ -49,12 +50,28 @@ final class InventoryProductStock
     {
         $this->authorize($company,$user);
         if(!is_string($request)||!preg_match('/^[a-zA-Z0-9-]{16,80}$/D',$request))throw new \InvalidArgumentException('Stok işlem kimliğini kontrol edin.');
-        $row=$this->db->one('SELECT product_key,mode,state,result FROM inventory_commands WHERE company_id=? AND request_id=?',[$company,$request]);
-        if(!$row||!in_array($row['mode'],['set','initialize'],true))throw new \OutOfBoundsException('Ürün kartı stok kaydı bulunamadı.');
-        $response=['requestId'=>$request,'state'=>$row['state'],'result'=>$row['result']?json_decode($row['result'],true,32,JSON_THROW_ON_ERROR):null];
-        if($row['state']==='done'){
-            $item=(new InventoryRead($this->db))->productDetail($company,$row['product_key'],null,true)['items'][0];
+        $actor=(int)$user['id'];
+        $row=$this->db->one('SELECT product_key,mode,state,result FROM inventory_commands WHERE company_id=? AND request_id=? AND actor_id=?',[$company,$request,$actor]);
+        if($row&&!in_array($row['mode'],['set','initialize'],true))throw new \OutOfBoundsException('Ürün kartı stok kaydı bulunamadı.');
+        // A common stock edit is committed directly to the transfer queue, without a local command.
+        $transfer=null;
+        $allowed=(!$row||$row['state']==='done')&&MarketplaceStockJob::allowed($this->db,MarketplaceStockPilot::load(),$company);
+        if($allowed){
+            $transfers=new MarketplaceListingTransfers($this->db);
+            $id=ProductStockTransfer::transferId($request);
+            $saved=$transfers->installed()?$this->db->one('SELECT card_key FROM marketplace_listing_transfers WHERE company_id=? AND request_id=? AND actor_id=?',[$company,$id,$actor]):null;
+            if($saved&&(!$row||$row['product_key']===$saved['card_key'])){
+                $found=$transfers->latest($company,$saved['card_key'],$id,[]);
+                if($found['requestId']===$id)$transfer=$found;
+            }
+        }
+        if(!$row&&!$transfer)throw new \OutOfBoundsException('Ürün kartı stok kaydı bulunamadı.');
+        $response=['requestId'=>$request,'state'=>$row['state']??'done','result'=>isset($row['result'])?json_decode($row['result'],true,32,JSON_THROW_ON_ERROR):null];
+        if($response['state']==='done'){
+            $item=(new InventoryRead($this->db))->productDetail($company,$row['product_key']??$saved['card_key'],null,true)['items'][0];
             $response['stock']=self::fields($item);
+            if($transfer!==null)$response['marketplaceTransfer']=$transfer;
+            elseif($allowed)$response['marketplaceTransferRequired']=true;
         }
         return $response;
     }

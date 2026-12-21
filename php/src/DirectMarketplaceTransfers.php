@@ -169,6 +169,15 @@ final class DirectMarketplaceTransfers
             $result[$type]=['state'=>$row['state']??'idle','error'=>$row['error']??null,'lastSuccessAt'=>$completed,
                 'reportStatus'=>$progress['returnReportStatus']??null,'attempts'=>(int)($row['attempts']??0),'partial'=>isset($progress['page']),
                 'pages'=>(int)($progress['page']??0),'totalPages'=>$progress['totalPages']??null];
+            if(($row['state']??null)==='pending'&&isset($progress['pageRecovery'])
+                &&($row['error']??null)!==SyncQueue::FLOWER_CATALOG_RATE_LIMIT){
+                $result[$type]['error']=match($progress['pageRecovery']){
+                    'catalogLimit'=>'Amazon sorgu sınırına ulaşıldı. İlk 1.000 ilan okundu. Kalan ilanların durumu korunuyor.',
+                    'incompleteCatalog'=>'Katalog eksiksiz doğrulanamadı. Son başarılı kayıtlar korunarak ilk sayfadan yeniden okunacak.',
+                    'invalidCursor'=>'Sayfa anahtarı geçersiz. Aynı tarih aralığı ilk sayfadan yeniden okunacak.',
+                    default=>$result[$type]['error'],
+                };
+            }
             if($type==='requests'&&$provider==='shopify')$result[$type]['returnDetails']=$progress['requests']['returnDetails']??false;
             if($type==='stock'&&$provider==='ciceksepeti'&&isset($progress['catalogPending'])
                 &&($progress['connectionVersion']??null)===$this->store->version($company,$provider))

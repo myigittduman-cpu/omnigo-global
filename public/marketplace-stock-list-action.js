@@ -1,9 +1,17 @@
-import {api} from './api.js';
+import {uncertainApiOutcome} from './api-response.js';
+import {stockRequest} from './stock-request-recovery.js';
 import {esc,openDialog} from './ui.js';
 import {marketplaceStockStates} from './inventory-marketplace-stock.js';
 
 const quantityLimit=100000000;
 const terminalStates=new Set(['succeeded','failed','uncertain']);
+
+// MarketplaceStockQueue prefixes a pilot receipt with the target channel before committing it.
+const channels={Hepsiburada:'hepsiburada',n11:'n11',Trendyol:'trendyol',Pazarama:'pazarama','PTT AVM':'pttavm',
+ 'Koçtaş':'koctas',idefix:'idefix','Çiçeksepeti':'ciceksepeti','MediaMarkt Türkiye':'mediamarkt','Amazon Türkiye':'amazontr',Teknosa:'teknosa'};
+export function stockReceiptId(provider,id){
+ return Object.hasOwn(channels,provider)?'pilot:'+channels[provider]+':'+id:null;
+}
 
 export function stockRecheckState(result){
  const uncertain=result.state==='uncertain';
@@ -34,8 +42,16 @@ export function openStockListingAction(item,{company,current,refresh}){
  const form=dialog.querySelector('form'),status=form.querySelector('[role=status]'),error=form.querySelector('[role=alert]');
  const submit=form.querySelector('[data-stock-submit]'),verify=form.querySelector('[data-stock-verify]');
  const createId=crypto.randomUUID(),path='/inventory/active-marketplace-stock?company='+encodeURIComponent(company);
+ const controller=new AbortController();
  let requestId=existing,locked=false,timer,uncertainSubmit=false,latestState='';
- const alive=()=>current()&&dialog.open&&dialog.contains(form);
+ const alive=()=>current()&&dialog.open&&dialog.contains(form)&&!controller.signal.aborted;
+ function receipt(id,body){
+  return stockRequest({path,statusPath:path+'&'+new URLSearchParams({requestId:id}),body,alive,confirmed:true,signal:controller.signal,
+   valid:value=>value?.requestId===id&&value.provider===target.provider&&value.sku===target.sku
+    &&Object.hasOwn(marketplaceStockStates,value.state)&&Number.isSafeInteger(value.quantity),
+   checking:()=>{status.textContent='Gönderim sonucu aynı işlem numarasıyla kontrol ediliyor…';}
+  });
+ }
  function preview(){
   const raw=form.elements.quantity.value;
   const valid=stockChangeBody(target,raw,createId);
@@ -54,8 +70,8 @@ export function openStockListingAction(item,{company,current,refresh}){
  }
  async function readStatus(){
   if(!alive()||!requestId)return;
-  try{show(await api(path+'&requestId='+encodeURIComponent(requestId)));}
-  catch(failure){if(alive()){error.textContent=failure.message;if(![401,403,404].includes(failure.status))readLater();}}
+  try{show(await receipt(requestId));}
+  catch(failure){if(alive()){status.textContent='';error.textContent=failure.message;}}
  }
  if(existing){status.textContent='Gönderim durumu okunuyor…';void readStatus();}
  else{
@@ -67,16 +83,19 @@ export function openStockListingAction(item,{company,current,refresh}){
   if(locked||requestId||!alive()||!form.elements.confirmed?.checked)return;
   const body=stockChangeBody(target,form.elements.quantity.value,createId);
   if(!body)return;
+  const id=stockReceiptId(target.provider,createId);
+  if(!id){error.textContent='Bu pazaryerinde stok gönderimi desteklenmiyor.';return;}
   locked=true;submit.disabled=true;form.elements.quantity.disabled=true;form.elements.confirmed.disabled=true;error.textContent='';
   try{
-   const result=await api(path,'POST',body,{confirmed:true});
+   const result=await receipt(id,uncertainSubmit?undefined:body);
    if(!alive())return;
    form.elements.quantity.closest('label').hidden=true;form.elements.confirmed.closest('label').hidden=true;submit.hidden=true;
-   locked=false;show(result);void refresh();
+   locked=false;show(result);if(!terminalStates.has(result.state))void refresh();
   }catch(failure){
    if(!alive())return;
-   uncertainSubmit=uncertainSubmit||!failure.status||failure.status>=500;
-   error.textContent=uncertainSubmit?'Gönderimin sonucu alınamadı. Aynı talebi yeniden kontrol edebilirsiniz.':failure.message;
+   status.textContent='';
+   uncertainSubmit=uncertainSubmit||uncertainApiOutcome(failure);
+   error.textContent=uncertainSubmit&&![401,403].includes(failure.status)?'Gönderimin sonucu alınamadı. Aynı talebi yeniden kontrol edebilirsiniz.':failure.message;
    locked=false;form.elements.quantity.disabled=uncertainSubmit;form.elements.confirmed.disabled=uncertainSubmit;
    submit.textContent=uncertainSubmit?'Aynı talebi kontrol et':'Onayla ve gönder';preview();
    if(failure.status===409||failure.status===404)void refresh();
@@ -85,10 +104,10 @@ export function openStockListingAction(item,{company,current,refresh}){
  verify.onclick=async()=>{
   if(!alive()||locked||!stockRecheckState({state:latestState,requestId}).available)return;
   locked=true;verify.disabled=true;
-  try{show(await api(path,'POST',{action:'retry',requestId,confirmed:true},{confirmed:true}));}
-  catch(failure){if(alive())error.textContent=failure.message;}
+  try{show(await receipt(requestId,{action:'retry',requestId,confirmed:true}));}
+  catch(failure){if(alive()){status.textContent='';error.textContent=failure.message;}}
   finally{if(alive()){locked=false;verify.disabled=false;}}
  };
- dialog.addEventListener('close',()=>clearTimeout(timer),{once:true});
+ dialog.addEventListener('close',()=>{controller.abort();clearTimeout(timer);},{once:true});
  return dialog;
 }

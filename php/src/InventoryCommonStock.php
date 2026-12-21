@@ -7,8 +7,8 @@ final class InventoryCommonStock
 {
     public const TABLE = 'inventory_marketplace_stock_sync';
     public const COMMON_EDITOR = 'Stok adedini Fiyat / Stok ekranındaki Ortak stok alanından gönderin.';
-    private const NEW_ORDER_WINDOW = 7200;
-    private const RETRY_WINDOW = 86400;
+    private const RECENT_ORDER_WINDOW = 7200;
+    private const REVERIFY_AFTER = 86400;
 
     public function __construct(private Database $db) {}
 
@@ -33,7 +33,7 @@ final class InventoryCommonStock
 
     public function oldestMovement(): int
     {
-        return time()-self::RETRY_WINDOW;
+        return time()-self::REVERIFY_AFTER;
     }
 
     public function pending(int $company,string $key,bool $lock=false): ?array
@@ -73,14 +73,27 @@ final class InventoryCommonStock
         $delta=(int)($previous['consumed']??0)-$net;
         if($delta===0||!$this->enabled($company))return;
         $now=time();
-        if(!$previous&&strtotime($line['placedAt'])<$now-self::NEW_ORDER_WINDOW)return;
+        $placed=strtotime($line['placedAt']);
+        if($placed===false)return;
         $product=$line['productKey'];
         $pending=$this->pending($company,$product,true);
         $provider=$line['provider'];
-        $from=$previous?$now-600:(int)strtotime($line['placedAt']);
+        $from=$previous?$now-600:$placed;
+        $open=$pending&&(int)$pending['next_run']!==PHP_INT_MAX&&!$this->completed($company,$pending)
+            &&!$this->superseded($company,$pending);
+        if(!$previous&&$placed<$now-self::RECENT_ORDER_WINDOW){
+            // A delayed first sighting is eligible only inside the store's live tracking period.
+            // Never turn an initial historical import or a superseded sale into a new stock edit.
+            $tracking=$this->db->one('SELECT started_at FROM inventory_tracking WHERE company_id=?',[$company]);
+            $started=strtotime($tracking['started_at']??'');
+            if($started===false||$placed<$started||($pending&&!$open&&$placed<=(int)$pending['observed_after']))return;
+            if(IntegrationImportSchema::tableAvailable($this->db,'marketplace_stock_requests','request_id')
+                &&$this->db->one("SELECT 1 FROM marketplace_stock_requests WHERE company_id=? AND product_key=?
+                    AND created>=? AND state<>'failed' AND request_id NOT LIKE 'pilot:%:sync-%' LIMIT 1",
+                    [$company,$product,gmdate('c',$placed)]))return;
+        }
         $movements=[];
-        if($pending&&(int)$pending['observed_after']>=$this->oldestMovement()&&(int)$pending['next_run']!==PHP_INT_MAX
-            &&!$this->completed($company,$pending)){
+        if($open){
             $movements=$this->movements($pending);
             // Earlier releases did not identify the sources of combined movements.
             if(!$movements&&(int)$pending['movement']!==0)$movements['']=['delta'=>(int)$pending['movement'],'from'=>(int)$pending['event_from']];
@@ -113,6 +126,16 @@ final class InventoryCommonStock
         return in_array('succeeded',$states,true)&&!array_diff($states,['succeeded','skipped']);
     }
 
+    /** A later confirmed stock edit takes priority over an interrupted automatic transfer. */
+    private function superseded(int $company,array $pending): bool
+    {
+        if((int)$pending['observed_after']>=$this->oldestMovement()
+            ||!IntegrationImportSchema::tableAvailable($this->db,'marketplace_stock_requests','request_id'))return false;
+        return (bool)$this->db->one("SELECT 1 FROM marketplace_stock_requests WHERE company_id=? AND product_key=?
+            AND state='succeeded' AND created>=? AND request_id NOT LIKE ? LIMIT 1",
+            [$company,$pending['product_key'],gmdate('c',(int)$pending['observed_after']),'pilot:%:sync-'.$pending['revision'].'-%']);
+    }
+
     /** @return array<string, array{delta: int, from: int}> */
     public function movements(array $pending): array
     {
@@ -123,9 +146,15 @@ final class InventoryCommonStock
     public function sourceQuantity(int $company,array $pending): ?int
     {
         $movements=$this->movements($pending);
-        if(!$movements||isset($movements[''])||(int)$pending['observed_after']<$this->oldestMovement()
-            ||(int)$pending['next_run']===PHP_INT_MAX)return null;
+        if(!$movements||isset($movements[''])||(int)$pending['next_run']===PHP_INT_MAX)return null;
+        // A long outage invalidates cached movement evidence, not the pending order itself.
+        $recheck=(int)$pending['observed_after']<$this->oldestMovement();
         $key=$pending['product_key'];
+        if($recheck&&$this->superseded($company,$pending)){
+            $this->db->run('UPDATE '.self::TABLE.' SET next_run=? WHERE company_id=? AND product_key=? AND revision=?',
+                [PHP_INT_MAX,$company,$key,$pending['revision']]);
+            return null;
+        }
         $snapshots=(new InventorySourceStock($this->db))->forKeys($company,[$key],includeCataloguePresence:true);
         $sources=[];
         foreach($snapshots[$key]??[] as $offer){
@@ -145,7 +174,7 @@ final class InventoryCommonStock
                 continue;
             }
             if($candidate<0||($base!==null&&$candidate!==$base))return null;
-            if(!$verified&&$move['delta']!==0){
+            if((!$verified||$recheck)&&$move['delta']!==0){
                 $sellerRows=InventorySourceStock::excludeCatalogOnlySql($this->db);
                 $listing=$this->db->all("SELECT l.remote_id FROM inventory_listings l WHERE l.company_id=? AND l.product_key=? AND l.provider=?
                     AND l.sku=? AND l.remote_id NOT LIKE 'order-sku:%' AND $sellerRows LIMIT 2",[$company,$key,$provider,$source['sku']]);

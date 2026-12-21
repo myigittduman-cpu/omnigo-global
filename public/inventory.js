@@ -10,6 +10,7 @@ import {pageSnapshot,watchStockTable} from './workspace-page-cache.js';
 import {inventoryPageSize} from './inventory-pagination.js';
 import {scrollInventoryTable} from './inventory-page-scroll.js';
 import {inventoryStockForm,stockPreview,parseStockAmount} from './inventory-stock-form.js';
+import {storeSaleCommand,waitForStockRead} from './stock-request-recovery.js';
 import {openInventoryHistory} from './inventory-history.js';
 import {bindLiveSearch} from './live-search.js';
 import {openInventorySalesDetails} from './inventory-sales-details.js';
@@ -409,21 +410,47 @@ export function bindInventory(app,state){
   const horoz=model.data.settings.mode==='horoz';
   const title='Mağaza satışı kaydet';
   const dialog=openDialog(title,inventoryStockForm(item,storeSale,{horoz,canReturn:model.admin}),{className:'inventory-dialog'});
-  const form=dialog.querySelector('[data-stock-form]'),message=form.querySelector('[data-stock-result]');let busy=false,requestId=crypto.randomUUID();
+  const form=dialog.querySelector('[data-stock-form]'),message=form.querySelector('[data-stock-result]');
+  const button=form.querySelector('[type=submit]'),error=form.querySelector('.form-error');
+  const controller=new AbortController(),requestId=crypto.randomUUID(),{signal}=controller;
+  const alive=()=>current()&&dialog.open&&dialog.contains(form)&&!signal.aborted;
+  const command=storeSaleCommand({endpoint,requestId,alive,signal,
+   checking:()=>{message.textContent='Stok hareketi aynı işlem numarasıyla kontrol ediliyor…';}
+  });
+  let busy=false,failed=false;
+  dialog.addEventListener('close',()=>controller.abort(),{once:true});
   form.noValidate=true;
   const preview=()=>{form.querySelector('[data-stock-preview]').textContent=stockPreview(item,form.elements.amount.value,storeSale,{horoz,mode:form.elements.mode.value});};
   form.elements.amount.oninput=preview;form.elements.mode.onchange=preview;
-  form.onsubmit=async event=>{event.preventDefault();if(busy||!current())return false;busy=true;form.querySelector('.form-error').textContent='';const button=form.querySelector('[type=submit]');button.disabled=true;try{const amount=parseStockAmount(form.elements.amount.value,storeSale);const result=await api(endpoint('/commands'),'POST',{productKey:item.key,requestId,version:item.version,mode:form.elements.mode.value,amount,...(horoz?{sourceVersion:item.sourceVersion}:{})});if(!current()||!dialog.open)return;if(result.state==='done'){form.reset();dialog.close();toast('Bilgileriniz kaydedildi.');await refresh();return true;}if(result.state==='failed')throw new Error(result.result?.error||'Stok kaydı tamamlanamadı.');message.textContent='Stok kaydı sıraya alındı. Sunucu kaydı tamamlayacak.';form.querySelectorAll('input,select,button').forEach(x=>x.disabled=true);await refresh();void poll(result.requestId,dialog,message,form);}catch(error){form.querySelector('.form-error').textContent=error.message;button.disabled=false;return false;}finally{busy=false;}};
- }
- async function poll(requestId,dialog,message,form){
-  for(let attempt=0;attempt<36&&current()&&dialog.open;attempt++){
-   await new Promise(resolve=>setTimeout(resolve,750));if(!current()||!dialog.open)return;
-   try{const result=await api(endpoint('/commands?'+new URLSearchParams({requestId})));if(result.state==='pending')continue;
+  form.onsubmit=async event=>{
+   event.preventDefault();if(busy||failed||!alive())return false;
+   busy=true;button.disabled=true;error.textContent='';message.textContent='';
+   try{
+    const amount=parseStockAmount(form.elements.amount.value,storeSale);
+    form.elements.amount.disabled=form.elements.mode.disabled=true;
+    let result=await command.send({productKey:item.key,requestId,version:item.version,mode:form.elements.mode.value,amount,...(horoz?{sourceVersion:item.sourceVersion}:{})});
+    if(!alive())return false;
+    for(let attempt=0;result.state==='pending'&&attempt<36;attempt++){
+     message.textContent='Stok kaydı sıraya alındı. Sunucu kaydı tamamlayacak.';
+     await waitForStockRead(750,signal);if(!alive())return false;
+     result=await command.send();if(!alive())return false;
+    }
     if(result.state==='done'){form.reset();dialog.close();toast('Bilgileriniz kaydedildi.');await refresh();return true;}
-    message.textContent=result.result?.error||'Stok kaydı tamamlanamadı. Güncel bilgileri kontrol edin.';await refresh();return;
-   }catch(error){message.textContent=error.message;return;}
-  }
-  if(current()&&dialog.open)message.textContent='İşlem sunucuda sürüyor. Tamamlandığında stok tablosuna yansıyacak.';
+    failed=result.state==='failed';
+    message.textContent=failed?(result.result?.error||'Stok kaydı tamamlanamadı. Güncel bilgileri kontrol edin.'):'İşlem sunucuda sürüyor. Tamamlandığında stok tablosuna yansıyacak.';
+    await refresh();
+   }catch(failure){
+    if(alive()){message.textContent='';error.textContent=failure.message;}
+   }finally{
+    busy=false;
+    if(alive()){
+     button.disabled=failed;
+     form.elements.amount.disabled=form.elements.mode.disabled=command.readOnly();
+     if(command.readOnly()&&!failed)button.textContent='Kontrol et';
+    }
+   }
+   return false;
+  };
  }
  // Automatic refresh does not discard a search draft or an open count form.
  const readyToRefresh=()=>{

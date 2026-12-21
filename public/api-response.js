@@ -1,5 +1,10 @@
 import {t} from './i18n.js';
 
+// A transport interruption or unreadable success is not a rejection of a write.
+export function uncertainApiOutcome(error){
+ return !error?.cancelled&&(!error?.status||error.status===408||error.status>=500||error.uncertain===true);
+}
+
 function errorMessage(status,fallback){
  if(status===401)return t('Oturumunuz sona erdi. Lütfen tekrar giriş yapın.');
  if(status===403)return t('Bu işlem için yetkiniz bulunmuyor.');
@@ -18,7 +23,7 @@ export async function readApiResponse(response,{fallback='İşlem tamamlanamadı
   if(['AbortError','TimeoutError'].includes(error?.name))throw error;
   if(!response.ok)return {error:errorMessage(response.status,fallback)};
   const failure=new Error(t('Sunucudan geçerli bir yanıt alınamadı. Lütfen tekrar deneyin.'));
-  failure.status=response.status;throw failure;
+  failure.status=response.status;failure.uncertain=true;throw failure;
  }
  if(!response.ok&&(!result||typeof result!=='object'||Array.isArray(result)||typeof result.error!=='string'||!result.error.trim()))
   return {error:errorMessage(response.status,fallback)};

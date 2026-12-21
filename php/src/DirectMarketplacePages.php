@@ -4,6 +4,8 @@ namespace Omnigo;
 
 final class DirectMarketplacePages
 {
+    public const AMAZON_LISTINGS_LIMIT=1000;
+
     public static function orders(string $provider,array $data,int $page,bool $amazonDelivery=false): array
     {
         if($provider==='shopify'){
@@ -63,7 +65,8 @@ final class DirectMarketplacePages
                     'saleActive'=>isset($row['product']['status'])?$row['product']['status']==='ACTIVE'&&!empty($row['product']['onlineStoreUrl']):null];
             }
             $next=ShopifyRead::next($data);
-            return ['items'=>$items,'next'=>$next!==null,'cursor'=>$next,'totalPages'=>null];
+            return ['items'=>$items,'next'=>$next!==null,'cursor'=>$next,'totalPages'=>null,
+                'reportedOfferCount'=>null,'expectedOfferCount'=>null];
         }
         [$key,$total]=match($provider){
             'amazontr'=>['items','numberOfResults'],
@@ -97,23 +100,23 @@ final class DirectMarketplacePages
             if($item['quantity']!==null)$item['quantity']=self::number($item['quantity']);
             $items[]=$item;
         }
+        if(!is_int($data[$total]??null)&&!is_string($data[$total]??null))throw new SyncFailure(422);
+        $totalItems=self::number($data[$total]);
         $next=self::next($provider,$data,$page,count($rows),$total);
         if($provider==='amazontr'){
-            $totalItems=filter_var($data[$total]??null,FILTER_VALIDATE_INT);
             // Listings Items can only page through the first 1,000 results of one query.
-            $totalPages=$totalItems>0&&$totalItems<=1000
+            $totalPages=$totalItems>0&&$totalItems<=self::AMAZON_LISTINGS_LIMIT
                 ?(int)ceil($totalItems/DirectMarketplaceReadClient::AMAZON_LISTINGS_PAGE_SIZE):null;
         }else{
-            $totalItems=self::number($data[$total]??null);
             $totalPages=(int)ceil($totalItems/DirectMarketplaceReadClient::PAGE_SIZE);
         }
         // The Mirakl feed omits previously unseen inactive offers at intake.
         // An explicitly empty seller catalogue is still conclusive.
-        $completeScope=is_int($totalItems)&&$totalItems>=0
-            &&($totalItems===0||$provider==='ciceksepeti'||($provider==='amazontr'&&$totalItems<1000));
+        $completeScope=$totalItems===0||$provider==='ciceksepeti'
+            ||($provider==='amazontr'&&$totalItems<self::AMAZON_LISTINGS_LIMIT);
         return ['items'=>$items,'next'=>$next!==null,'cursor'=>is_string($next)?$next:null,'totalPages'=>$totalPages,
             ...($pending?['pending'=>$pending,'pageKeys'=>[...array_column($items,'id'),...$pending]]:[]),
-            'expectedOfferCount'=>$completeScope?$totalItems:null];
+            'reportedOfferCount'=>$totalItems,'expectedOfferCount'=>$completeScope?$totalItems:null];
     }
 
     private static function rows(mixed $value): array

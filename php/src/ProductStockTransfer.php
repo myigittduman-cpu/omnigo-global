@@ -6,10 +6,14 @@ namespace Omnigo;
 final class ProductStockTransfer
 {
     public function __construct(private Database $db,private ?IntegrationVault $vault=null){}
+    public static function transferId(string $request): string
+    {
+        return substr(hash('sha256','product-stock:'.$request),0,36);
+    }
     public function submit(int $company,array $input,array $user):array
     {
         Security::admin($user);
-        $id=substr(hash('sha256','product-stock:'.$input['requestId']),0,36);
+        $id=self::transferId($input['requestId']);
         $transfers=new MarketplaceListingTransfers($this->db,$this->vault);
         $common=(new InventoryCommonStock($this->db))->enabled($company);
         $previous=$transfers->latest($company,$input['productKey'],$id);

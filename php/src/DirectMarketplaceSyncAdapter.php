@@ -62,6 +62,21 @@ final class DirectMarketplaceSyncAdapter implements ScheduledReadAdapter
             $from=min(time()-180-self::WEEK,strtotime($oldest['first_date']??'')?:time());
             $state=['connectionVersion'=>$record['version'],'salesFrom'=>$from,'lastThrough'=>$from+300];
         }
+        try{
+            $this->syncPage($companyId,$deadline,$client,$config,$key,$before,$state);
+        }catch(SyncFailure $failure){
+            // Preserve the exact time range. A timeout, throttling or an access denial must
+            // never invalidate a usable continuation or bypass the normal retry policy.
+            if($this->provider!=='amazontr'||!isset($state['cursor'])||($state['page']??0)<1
+                ||!in_array($failure->httpStatus,[400,410],true))throw $failure;
+            $this->restartPage($companyId,$key,$before,$state,$failure->retryAfter);
+        }
+    }
+
+    private function syncPage(int $companyId,int $deadline,DirectMarketplaceReadClient $client,array $config,
+        string $key,?array $before,array $state):void
+    {
+        unset($state['pageRecovery']);
         $page=(int)($state['page']??0);
         $cursor=$state['cursor']??null;
         if($this->type==='orders'){
@@ -105,32 +120,33 @@ final class DirectMarketplaceSyncAdapter implements ScheduledReadAdapter
         }elseif($this->type==='stock'){
             $state['catalogStartedAt']??=time();
             $catalog=$client->catalog($this->provider,$config,$page,$cursor,$deadline);
-            $batch=DirectMarketplacePages::catalog($this->provider,$catalog,$page);
+            try{
+                $batch=DirectMarketplacePages::catalog($this->provider,$catalog,$page);
+            }catch(SyncFailure $failure){
+                if($failure->httpStatus!==422)throw $failure;
+                $this->restartPage($companyId,$key,$before,$state);
+            }
+            if(!$this->catalogPageValid($state,$batch,$page))$this->restartPage($companyId,$key,$before,$state);
+            if($this->provider==='amazontr'&&$batch['reportedOfferCount']>DirectMarketplacePages::AMAZON_LISTINGS_LIMIT
+                &&count($state['catalogDraftKeys'])===DirectMarketplacePages::AMAZON_LISTINGS_LIMIT){
+                // Keep the final accessible page, but do not request beyond Amazon's query limit.
+                $this->restartPage($companyId,$key,$before,$state,limitedItems:$batch['items']);
+            }
             if(in_array($this->provider,['mediamarkt','teknosa'],true)){
                 MiraklActiveOffers::recordPage($state,$catalog,$batch,$page,trim((string)$config['shopId']));
             }
             $state['totalPages']=$batch['totalPages'];
             $next=$batch['next']?($batch['cursor']??($page+1)):null;
-            $expected=$batch['expectedOfferCount'];
-            if($page===0){
-                $state['catalogExpectedOffers']=$expected;
-                $state['catalogSeenOffers']=0;
-                unset($state['catalogPendingDraft']);
-            }
             foreach($batch['pending']??[] as $pending)$state['catalogPendingDraft'][]=$pending;
-            if($expected!==null&&($state['catalogExpectedOffers']??null)===$expected){
-                $state['catalogSeenOffers']+=count($batch['items'])+count($batch['pending']??[]);
-            }else{
-                unset($state['catalogExpectedOffers'],$state['catalogSeenOffers']);
-            }
             if($next===null){
                 $state['catalogPassStartedAt']=$state['catalogStartedAt'];
-                $state['catalogFullCoverage']=$expected!==null&&($state['catalogSeenOffers']??null)===$expected;
+                // A complete feed is necessary but is not always proof of absence.
+                $state['catalogFullCoverage']=$batch['expectedOfferCount']!==null;
                 if($state['catalogFullCoverage']){
                     $state['catalogLastVerifiedStart']=$state['catalogStartedAt'];
                     if($this->provider==='ciceksepeti')$state['catalogPending']=$state['catalogPendingDraft']??[];
                 }
-                unset($state['catalogStartedAt'],$state['catalogExpectedOffers'],$state['catalogSeenOffers'],$state['catalogPendingDraft']);
+                unset($state['catalogStartedAt'],$state['catalogExpectedOffers'],$state['catalogDraftKeys'],$state['catalogPendingDraft']);
             }
         }else{
             $state['through']??=$this->provider==='amazontr'?time()-180:time();
@@ -169,11 +185,13 @@ final class DirectMarketplaceSyncAdapter implements ScheduledReadAdapter
             }
         }
         if($next!==null){
-            if($page>=10000||($cursor!==null&&$cursor===$next))throw new SyncFailure(422);
             $fingerprint=hash('sha256',json_encode($batch['pageKeys']??array_map(static fn($item)=>$item['id']??[
                 $item['externalId'],array_column($item['products'],'lineId'),
             ],$batch['items']),JSON_THROW_ON_ERROR));
-            if($page>0&&hash_equals($state['fingerprint']??'',$fingerprint))throw new SyncFailure(422);
+            if($page>=10000||($cursor!==null&&$cursor===$next)||($page>0&&hash_equals($state['fingerprint']??'',$fingerprint))){
+                if($this->provider==='amazontr'||$this->type==='stock')$this->restartPage($companyId,$key,$before,$state);
+                throw new SyncFailure(422);
+            }
             $state['fingerprint']=$fingerprint;
             $state['page']=$page+1;$state['cursor']=is_string($next)?$next:null;
             $this->delay=match($this->provider.':'.$this->type){
@@ -188,6 +206,54 @@ final class DirectMarketplaceSyncAdapter implements ScheduledReadAdapter
             $state['watermark']=$state['lastCompletedAt'];
         }
         $this->commit($companyId,$key,$before,$state,$batch['items'],$batch['deliveries']??[]);
+    }
+
+    /** Count distinct seller records across all pages, including pending submissions. */
+    private function catalogPageValid(array &$state,array $batch,int $page):bool
+    {
+        $total=$batch['reportedOfferCount'];
+        if($total===null)return $this->provider==='shopify';
+        if($page===0){
+            $state['catalogExpectedOffers']=$total;
+            $state['catalogDraftKeys']=[];
+            unset($state['catalogPendingDraft'],$state['catalogSeenOffers']);
+        }
+        // Old checkpoints counted rows without recording distinct identities.
+        if(($state['catalogExpectedOffers']??null)!==$total||!isset($state['catalogDraftKeys']))return false;
+        $keys=$batch['pageKeys']??array_column($batch['items'],'id');
+        foreach($keys as $identity){
+            $hash=hash('sha256',json_encode($identity,JSON_THROW_ON_ERROR));
+            if(isset($state['catalogDraftKeys'][$hash]))return false;
+            $state['catalogDraftKeys'][$hash]=true;
+        }
+        $seen=count($state['catalogDraftKeys']);
+        if($this->provider==='amazontr'&&$total>DirectMarketplacePages::AMAZON_LISTINGS_LIMIT){
+            if($seen>=DirectMarketplacePages::AMAZON_LISTINGS_LIMIT)return $seen===DirectMarketplacePages::AMAZON_LISTINGS_LIMIT;
+        }
+        return $batch['next']?($keys!==[]&&$seen<$total):$seen===$total;
+    }
+
+    /** Commit a fenced retry checkpoint without publishing a result or advancing the watermark. */
+    private function restartPage(int $company,string $key,?array $before,array $state,int $retryAfter=0,array $limitedItems=[]):never
+    {
+        $state['page']=0;
+        $state['pageRecovery']=$this->type==='stock'?'incompleteCatalog':'invalidCursor';
+        if($this->provider==='amazontr'&&($state['catalogExpectedOffers']??0)>DirectMarketplacePages::AMAZON_LISTINGS_LIMIT){
+            // A larger feed cannot be fixed by increasing the polling frequency.
+            $retryAfter=max(900,$retryAfter);
+            if($limitedItems)$state['pageRecovery']='catalogLimit';
+        }
+        unset($state['cursor'],$state['fingerprint'],$state['totalPages'],$state['amazonDeliveryContact'],
+            $state['draft'],$state['referenceDraft'],$state['referenceStartedAt'],$state['referenceRange'],
+            $state['financeStartedAt'],$state['catalogStartedAt'],$state['catalogExpectedOffers'],
+            $state['catalogSeenOffers'],$state['catalogDraftKeys'],$state['catalogPendingDraft'],$state['catalogActiveDraft']);
+        if($this->type==='stock'){
+            $state['catalogFullCoverage']=false;
+            unset($state['catalogActiveCoverage']);
+        }
+        $this->commit($company,$key,$before,$state,$limitedItems);
+        $delay=$this->provider==='amazontr'&&in_array($this->type,['orders','requests'],true)?185:60;
+        throw new SyncFailure(502,max($delay,$retryAfter));
     }
 
     private function commit(int $company,string $key,?array $before,array $state,array $items,array $deliveries=[]): void

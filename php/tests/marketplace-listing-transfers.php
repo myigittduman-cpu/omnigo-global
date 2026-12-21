@@ -202,6 +202,74 @@ try{
     $next();
     assertTransfer($transfers->latest(2,$keyForEditor,$unknown['requestId'])['lines'][0]['state']==='succeeded',
         'Recovered receipts update the original displayed result.');
+
+    foreach(['failed','succeeded'] as $priceState){
+        $id='late-receipt-price-'.$priceState;
+        $transfers->submit(2,['cardKey'=>$keyForEditor,'confirmed'=>true,'requestId'=>$id,
+            'changes'=>[['provider'=>'Hepsiburada','quantity'=>4,'priceCents'=>120000]]],$fixture->actor);
+        $next();
+        $db->run("UPDATE marketplace_stock_requests SET state='uncertain',error='Waiting' WHERE product_key=? AND state='queued'",[$keyForEditor]);
+        $db->run("UPDATE marketplace_price_jobs SET state='uncertain',message='Waiting' WHERE product_key=? AND state='queued'",[$keyForEditor]);
+        $next();
+        $counts=[count($stock()),count($prices())];
+        $view=fn()=>$transfers->latest(2,$keyForEditor,$id)['lines'][0];
+        $recheck=function()use($db,$worker,$id){
+            $db->run('UPDATE marketplace_listing_transfers SET due=? WHERE done=1 AND due>0 AND request_id=?',[time(),$id]);
+            assertTransfer($worker->tick(),'The original receipts remain scheduled without blocking the next transfer.');
+        };
+        $recheck();
+        assertTransfer($view()['state']==='failed','An inconclusive response must not be reported as successful.');
+        $db->run("UPDATE marketplace_stock_requests SET state='succeeded',error=NULL WHERE product_key=? AND state='uncertain'",[$keyForEditor]);
+        if($priceState==='succeeded'){
+            $db->run('UPDATE marketplace_listing_transfers SET due=0 WHERE request_id=?',[$id]);
+            assertTransfer(!$worker->reconcileCompleted(1,$id)&&$view()['details'][0]['state']==='uncertain','Receipt lookup is tenant-scoped.');
+            assertTransfer($worker->reconcileCompleted(2,$id),'Read back a legacy record without reopening the queue.');
+        }else $recheck();
+        assertTransfer($view()['details'][0]['state']==='succeeded'&&$view()['details'][1]['state']==='uncertain',
+            'A late stock receipt must not validate the companion price.');
+        $db->run("UPDATE marketplace_price_jobs SET state=?,message=? WHERE product_key=? AND state='uncertain'",
+            [$priceState,$priceState==='failed'?'Rejected':null,$keyForEditor]);
+        $recheck();
+        assertTransfer($view()['state']===$priceState&&$view()['details'][1]['state']===$priceState,
+            'Only a matching, successful price and stock may complete a line.');
+        assertTransfer(!$worker->tick()&&[count($stock()),count($prices())]===$counts,'No duplicate writes or endless polling after settlement.');
+    }
+    $expired='expired-manual-request';
+    $transfers->submit(2,['cardKey'=>$keyForEditor,'confirmed'=>true,'requestId'=>$expired,
+        'changes'=>[['provider'=>'Hepsiburada','quantity'=>4]]],$fixture->actor);
+    $db->run('UPDATE marketplace_listing_transfers SET created=? WHERE request_id=?',[(time()-90000)*1000000,$expired]);
+    $next();
+    assertTransfer($transfers->latest(2,$keyForEditor,$expired)['lines'][0]['state']==='failed'&&count($stock())===$counts[0],
+        'An expired manual command cannot bypass confirmation during automatic recovery.');
+
+    // Lose the marketplace POST response. The first read still returns five, the next one returns four.
+    $fixture=new MarketplaceStockPilotFixture();
+    $db=$fixture->db;
+    MarketplaceStockSchema::installAccess($db);
+    $db->run('INSERT INTO marketplace_model_access(company_id,enabled) VALUES(2,1)');
+    $card=$fixture->inputs['hepsiburada']['productKey'];
+    $vault=new IntegrationVault($db,$key);
+    foreach(array_keys($fixture->gateways) as $channel)$vault->save(2,['enabled'=>true],$channel);
+    $db->run("UPDATE records SET updated=? WHERE company_id=2 AND kind='integration_hepsiburada'",[gmdate('c',time()-200)]);
+    $transfers=new MarketplaceListingTransfers($db,$vault);
+    $worker=new MarketplaceListingTransferWorker($db,MarketplaceStockPilot::load());
+    $delayed='delayed-stock-approval';
+    $gateway=$fixture->gateways['hepsiburada'];
+    $gateway->uncertain=true;
+    $transfers->submit(2,['cardKey'=>$card,'confirmed'=>true,'requestId'=>$delayed,
+        'changes'=>[['provider'=>'Hepsiburada','quantity'=>4]]],$fixture->actor);
+    assertTransfer($worker->tick(),'A single stock write is queued.');
+    $fixture->tick();
+    $fixture->tick();
+    $db->run('UPDATE marketplace_listing_transfers SET due=0 WHERE done=0');
+    assertTransfer($worker->tick(),'The transfer first sees the uncertain receipt.');
+    assertTransfer($gateway->posts===1&&$transfers->latest(2,$card,$delayed)['lines'][0]['details'][0]['state']==='uncertain',
+        'A lost response must wait for the original marketplace result.');
+    $gateway->quantity=4;
+    $db->run("UPDATE marketplace_stock_requests SET next_run=? WHERE state='uncertain'",[time()-1]);
+    assertTransfer($fixture->worker->tick(time()+30)&&$worker->tick(),'The background workers recover without a manual retry.');
+    assertTransfer($gateway->posts===1&&$transfers->latest(2,$card,$delayed)['lines'][0]['state']==='succeeded'&&!$worker->tick(),
+        'The original transfer is confirmed after just one marketplace write.');
 }finally{
     unlink($key);
 }

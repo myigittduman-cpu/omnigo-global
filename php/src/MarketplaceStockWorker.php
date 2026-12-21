@@ -60,7 +60,8 @@ final class MarketplaceStockWorker
             if($state==='queued'){
                 $commonPazarama=$provider==='pazarama'&&preg_match('/^pilot:pazarama:(?:sync|edit)-/D',$job['request_id']);
                 $automatic=$this->automatic($job);
-                if(strtotime($job['created'])<time()-($automatic?86400:($commonPazarama?3600:900)))
+                // Only an internal, still-current sync revision can be renewed on live evidence.
+                if(!$automatic&&strtotime($job['created'])<time()-($commonPazarama?3600:900))
                     throw new \DomainException('Stok gönderim onayı zaman aşımına uğradı. Güncel adetle yeniden deneyin.');
                 $this->requireCurrentCommonStock($company,$job);
                 $listing=MarketplaceStockJob::read($gateway,$configuration,$job['sku'],$job['remote_id'],$deadline);$this->identity($job,$listing);
@@ -103,8 +104,7 @@ final class MarketplaceStockWorker
                 $this->update($job,['state'=>'queued','next_run'=>time()+$error->retryAfter,
                     'error'=>'Pazaryeri gönderim aralığı bekleniyor.']);
             }
-            elseif($state==='queued'&&$this->automatic($job)&&$error->retryable
-                &&strtotime($job['created'])>time()-86400){
+            elseif($state==='queued'&&$this->automatic($job)&&$error->retryable){
                 $attempt=(int)$job['attempts']+1;
                 $this->update($job,['attempts'=>$attempt,'next_run'=>time()+max($error->retryAfter,min(900,30*(2**min($attempt,5)))),
                     'error'=>'Bağlantı bekleniyor. Güncel stok doğrulandıktan sonra otomatik yeniden denenecek.']);
@@ -145,7 +145,7 @@ final class MarketplaceStockWorker
 
     private function automatic(array $job): bool
     {
-        return preg_match('/^pilot:[a-z0-9]+:sync-/D',$job['request_id'])===1;
+        return preg_match('/^pilot:[a-z0-9]+:sync-[a-f0-9]{24}-[a-f0-9]{16}$/D',$job['request_id'])===1;
     }
 
     private function requireCurrentCommonStock(int $company,array $job): void
@@ -158,7 +158,7 @@ final class MarketplaceStockWorker
         if($automatic&&$enabled){
             $pending=$common->pending($company,$job['product_key']);
             if($pending&&str_contains($job['request_id'],':sync-'.$pending['revision'].'-')
-                &&(int)$pending['next_run']!==PHP_INT_MAX&&(int)$pending['observed_after']>=$common->oldestMovement())
+                &&(int)$pending['next_run']!==PHP_INT_MAX)
                 throw new MarketplaceStockFailure(retryable:true,retryAfter:90);
         }
         throw new \DomainException('Kaynak pazaryeri stoğu yeniden doğrulanacak.');
