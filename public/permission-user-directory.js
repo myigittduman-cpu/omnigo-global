@@ -42,7 +42,7 @@ export function bindPermissionDirectory(root,model,{current,openAccount}){
   const sequence=++request,scope=model.scope;
   status.textContent=t('Kullanıcılar yükleniyor…');global.setAttribute('aria-busy','true');
   try{
-   const result=await api('/admin/users?'+new URLSearchParams({page:model.page||1,pageSize:8,q:model.query||'',...(scope==='admin'?{role:'admin'}:{})}));
+   const result=await api('/admin/users?'+new URLSearchParams({page:model.page||1,pageSize:model.pageSize||8,q:model.query||'',...(scope==='admin'?{role:'admin'}:{})}));
    if(!current()||sequence!==request)return;
    data=result;model.page=result.page;list.innerHTML=directoryRows(result);pages.innerHTML=accountDirectoryPagination(result);
    status.textContent='';loaded=true;
@@ -55,6 +55,7 @@ export function bindPermissionDirectory(root,model,{current,openAccount}){
   }catch(error){if(current()&&sequence===request){data=null;list.replaceChildren();pages.replaceChildren();status.textContent=error.message;}}
   finally{if(current()&&sequence===request)global.removeAttribute('aria-busy');}
  }
+ pages.onchange=event=>{if(opening||!current())return;model.pageSize=Number(event.target.value);model.page=1;void refresh();};
  function search(){if(opening||!current())return;model.query=input.value.trim();model.page=1;void refresh();}
  input.addEventListener('keydown',event=>{if(event.key==='Enter'){event.preventDefault();search();}});
  root.addEventListener('click',async event=>{

@@ -36,9 +36,9 @@ if(typeof document!=='undefined'){
 const availabilityOptions={stocked:'Stoklu ve satışa açık',other:'Diğer ürünler',all:'Tüm ürünler'};
 const availabilityValue=value=>Object.hasOwn(availabilityOptions,value)?value:'stocked';
 
-export function fileCenterListPath(company,{fileCenterTab,page,query,brand,sort,filter}){
+export function fileCenterListPath(company,{fileCenterTab,page,pageSize,query,brand,sort,filter}){
  const filters=fileCenterTab==='products'?{query,brand,sort,availability:availabilityValue(filter)}:{};
- return '/file-center/'+fileCenterTab+'?'+new URLSearchParams({company,page,...filters});
+ return '/file-center/'+fileCenterTab+'?'+new URLSearchParams({company,page,...(pageSize&&pageSize!==10?{pageSize}:{}),...filters});
 }
 
 /** Keep the visible pager usable during reads without allowing actions on the previous rows. */
@@ -67,6 +67,7 @@ export function fileCenterPageReads(model,current,company,shopify=false){
    if(!displayed)return;
    model.data=displayed;
    model.page=displayed.page;
+   model.pageSize=displayed.pageSize??10;
   },
   cancel:reads.cancel,
  };
@@ -82,11 +83,11 @@ export function bindFileCenter(app,state){
  const selectionScope=state.data?.workspaceAccess?.setupOptions;
  const productsEnabled=!shopify&&(!selectionScope||selectionScope.live.includes('fileCenter'));
  const views=productsEnabled?['products','archive']:['archive'];
- const model={fileCenterTab:views[0],page:0,query:'',brand:'',sort:'stable',filter:'stocked',data:null,loading:false,busy:false};
- const snapshot=pageSnapshot(state,shopify?'shopify-archive':'fileCenter',['fileCenterTab','page','query','brand','sort','filter','data']);
+ const model={fileCenterTab:views[0],page:0,pageSize:10,query:'',brand:'',sort:'stable',filter:'stocked',data:null,loading:false,busy:false};
+ const snapshot=pageSnapshot(state,shopify?'shopify-archive':'fileCenter',['fileCenterTab','page','pageSize','query','brand','sort','filter','data']);
  snapshot.restore(model);
  model.filter=availabilityValue(model.filter);
- if(!views.includes(model.fileCenterTab))Object.assign(model,{fileCenterTab:views[0],page:0,query:'',data:null});
+ if(!views.includes(model.fileCenterTab))Object.assign(model,{fileCenterTab:views[0],page:0,pageSize:10,query:'',data:null});
  const read=fileCenterPageReads(model,current,token.company,shopify);
  const isArchive=()=>model.fileCenterTab==='archive';
  const canViewCodes=()=>current()&&!isArchive()&&customerCan(state,'inventory','viewMarketplaceStocks');
@@ -211,7 +212,11 @@ export function bindFileCenter(app,state){
    if([401,403,404].includes(error.status)){
     resetForRead();
     snapshot.save(model);
-   }else read.restore();
+   }else{
+    read.restore();
+    const size=table.querySelector('select[data-table-size]');
+    if(size)size.value=String(model.pageSize);
+   }
    notice.textContent=error.message;
    if(!model.data)paintContent(table,contentError(error.message));
    if(manual)throw error;
@@ -294,6 +299,12 @@ export function bindFileCenter(app,state){
   resetForRead();
   void refresh({scroll});
  }
+ table.addEventListener('change',event=>{
+  if(!current()||!event.target.matches('select[data-table-size]'))return;
+  if(model.busy){event.target.value=String(model.pageSize);return;}
+  model.pageSize=Number(event.target.value);model.page=0;model.data=null;
+  resetForRead({paging:true});void refresh({scroll:true});
+ });
  brand.onchange=sort.onchange=availability.onchange=()=>applyFilters();
  search.addEventListener('submit',event=>{
   event.preventDefault();

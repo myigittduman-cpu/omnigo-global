@@ -22,6 +22,7 @@ final class CityProducts
 
     private function read(int $company,array $query,int $page): array
     {
+        $pageSize=TablePageSize::resolve($query['pageSize']??null,self::PAGE_SIZE);
         $scope=DeliveryFilters::storeScope($this->db,$company,true);
         $configured=array_intersect($scope['allowedCities'],DeliveryMapper::CITIES);
         $cities=[...array_intersect(self::PRIORITY_CITIES,$configured),...array_diff($configured,self::PRIORITY_CITIES)];
@@ -37,22 +38,22 @@ final class CityProducts
             if(!in_array($city,DeliveryMapper::CITIES,true))Http::fail(400,'Teslimat ilini listeden seçin.');
             if(!in_array($city,$cities,true))Http::fail(403,'Bu il mağazanın sevkiyat kapsamında bulunmuyor.');
         }
-        $revision=$this->revision($company,$cities,$city,$page,$scope['hiddenProviders'],$byOrder,$sort);
+        $revision=$this->revision($company,$cities,$city,$page,$pageSize,$scope['hiddenProviders'],$byOrder,$sort);
         if(!$export&&($query['ifRevision']??null)===$revision)return ['unchanged'=>true,'revision'=>$revision];
 
         $read=fn(?array $ids=null)=>$this->packages($company,$city,$scope,$cities,$ids,$this->showCancellationMark&&!$export);
-        [$total,$items]=$byOrder?CityProductOrders::page($read,$page,self::PAGE_SIZE,$export,$sort):CityProductOrders::linePage($read(),$page,self::PAGE_SIZE);
+        [$total,$items]=$byOrder?CityProductOrders::page($read,$page,$pageSize,$export,$sort):CityProductOrders::linePage($read(),$page,$pageSize);
         $scopeInfo=['cities'=>$cities,'city'=>$city];
         if($byOrder)$scopeInfo['sort']=$sort;
         if($export)return [...$scopeInfo,'items'=>$items,'page'=>0,'pageSize'=>$total,
             'total'=>$total,'hasMore'=>false,'revision'=>$revision];
-        $lastPage=intdiv(max(0,$total-1),self::PAGE_SIZE);
+        $lastPage=intdiv(max(0,$total-1),$pageSize);
         if($page>$lastPage){
             $page=$lastPage;
-            $revision=$this->revision($company,$cities,$city,$page,$scope['hiddenProviders'],$byOrder,$sort);
+            $revision=$this->revision($company,$cities,$city,$page,$pageSize,$scope['hiddenProviders'],$byOrder,$sort);
         }
         return [...$scopeInfo,'items'=>$items,'page'=>$page,
-            'pageSize'=>self::PAGE_SIZE,'total'=>$total,'hasMore'=>$page<$lastPage,'revision'=>$revision];
+            'pageSize'=>$pageSize,'total'=>$total,'hasMore'=>$page<$lastPage,'revision'=>$revision];
     }
 
     private function packages(int $company,?string $city,array $scope,array $cities,?array $ids,bool $showCancellationMark): \Generator
@@ -85,14 +86,14 @@ final class CityProducts
             'city'=>$order['city'],'district'=>$district];
     }
 
-    private function revision(int $company,array $cities,?string $city,int $page,array $hidden,bool $byOrder,string $sort): string
+    private function revision(int $company,array $cities,?string $city,int $page,int $pageSize,array $hidden,bool $byOrder,string $sort): string
     {
         $orders=$this->db->one('SELECT COUNT(*) AS n,COALESCE(SUM(version),0) AS v FROM delivery_orders WHERE company_id=?',[$company]);
         // A return approval can affect the delivery projection before the next order import.
         $keys=array_map(static fn($provider)=>'sync_'.$provider,array_keys(ReturnRequestList::PROVIDERS));
         $marks=implode(',',array_fill(0,count($keys),'?'));
         $sources=$this->db->all("SELECT id,version FROM records WHERE company_id=? AND kind IN ($marks) ORDER BY id",[$company,...$keys]);
-        return hash('sha256',json_encode([$byOrder?'city-order-products-v4:'.$sort:'delivery-products-v4',$company,$cities,$city,$page,$hidden,
+        return hash('sha256',json_encode([$byOrder?'city-order-products-v4:'.$sort:'delivery-products-v4',$company,$cities,$city,$page,$pageSize,$hidden,
             $this->showCancellationMark,ShipmentRevision::read($this->db,$company),$orders,$sources],JSON_THROW_ON_ERROR));
     }
 }

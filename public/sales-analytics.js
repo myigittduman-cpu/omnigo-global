@@ -19,7 +19,7 @@ export async function openSalesAnalytics(state,channel,{products=true}={}) {
  const dialog=openDialog(i18nText`${channel} · Satışlar ve ürünler`,i18nHtml`<form class="sales-range-form"><div class="sales-presets"><button type="button" data-range="today">Bugün</button><button type="button" data-range="yesterday">Dün</button><button type="button" data-range="month">Bu ay</button><button type="button" data-range="selected">Seçili ay</button></div><div class="sales-range-inputs"><label>Başlangıç tarihi<input type="date" name="from" value="${range.from}" required></label><label>Bitiş tarihi<input type="date" name="to" value="${range.to}" required></label><button class="btn primary" type="submit">Göster</button></div><p class="form-error" role="alert"></p></form><div class="sales-range-result" aria-live="polite"></div>`);
  dialog.classList.add('sales-analysis-dialog');enhanceManualDateFilters(dialog);
  const form=dialog.querySelector('form'),result=dialog.querySelector('.sales-range-result'),error=dialog.querySelector('.form-error');
- let request=0,disposeSlides=()=>{};
+ let request=0,pageSize=25,disposeSlides=()=>{};
  dialog.addEventListener('close',()=>{request++;disposeSlides();},{once:true});
  async function load(page=0,{scrollToTable=false}={}) {
   if(!form.reportValidity())return;
@@ -28,10 +28,14 @@ export async function openSalesAnalytics(state,channel,{products=true}={}) {
   const id=++request;disposeSlides();error.textContent='';const complete=beginContentLoad(result,'Satışlar hazırlanıyor…');
   form.querySelector('[type=submit]').disabled=true;
   try{
-   const query=new URLSearchParams({company:token.company,channel,from,to,page});
+   const query=new URLSearchParams({company:token.company,channel,from,to,page,pageSize});
    const data=await api('/sales/detail?'+query);
    if(id!==request||!dialog.open||!sameWorkspace(state,token))return;
    result.innerHTML=salesRangeResult({...data,sensitiveVisibility:customerSensitiveVisibility(state,data.sensitiveVisibility)},{products});bindProductImages(result);disposeSlides=bindTopProducts(result);
+   pageSize=data.pageSize??pageSize;
+   result.querySelector('select[data-table-size]')?.addEventListener('change',event=>{
+    pageSize=Number(event.target.value);void load(0,{scrollToTable:true});
+   });
    result.querySelectorAll('[data-product-page]').forEach(button=>button.onclick=()=>load(Number(button.dataset.productPage),{scrollToTable:true}));
    if(scrollToTable)scrollTableStart(result,'.sales-products table');
   }catch(e){if(id===request&&dialog.open&&sameWorkspace(state,token))result.innerHTML=contentError(e.message);}

@@ -28,7 +28,7 @@ const inboxScanSource=state=>{
 };
 const paramsFor=(state,company,page=state.inboxPage||0,presentation='table')=>new URLSearchParams({
  company,page,status:selectedInboxStatus(state),
- size:presentation==='table'?'10':'50',provider:selectedQuestionProvider(state),q:state.inboxSearch||'',
+ size:presentation==='table'?String(state.inboxPageSize||10):'50',provider:selectedQuestionProvider(state),q:state.inboxSearch||'',
  sort:selectedQuestionSort(state),presentation,
 });
 const viewKey=state=>paramsFor(state,state.company).toString();
@@ -45,7 +45,7 @@ export async function loadInbox(state){
   const data=await api('/inbox/notifications?'+params);
   if(!current())return false;
   if(!data.items.length&&(state.inboxPage||0)>0){
-   state.inboxPage=Math.max(0,Math.ceil((data.total||0)/10)-1);
+   state.inboxPage=Math.max(0,Math.ceil((data.total||0)/(state.inboxPageSize||10))-1);
    return loadInbox(state);
   }
   state.inboxData=data;
@@ -134,6 +134,12 @@ export function bindInboxPage(root,state){
   return pending;
  };
  host.inboxMarkup=inboxContent(state);
+ list.addEventListener('change',async event=>{
+  if(!event.target.matches('[data-table-size]')||!current())return;
+  state.inboxPageSize=Number(event.target.value);state.inboxPage=0;
+  if(pending)await pending;
+  if(current())await refresh();
+ });
  host.inboxPaint=paint;
  host.inboxRefresh=()=>refresh({passive:true});
  host.pageRefresh=async()=>{
@@ -150,7 +156,7 @@ export function bindInboxPage(root,state){
 export function inboxContent(state){
  const data=state.inboxData;
  const available=Boolean(selectedQuestionProvider(state));
- const shown=data?.items.length||0,start=shown?(state.inboxPage||0)*10+1:0,total=data?.total??shown;
+ const shown=data?.items.length||0,start=shown?(state.inboxPage||0)*(state.inboxPageSize||10)+1:0,total=data?.total??shown;
  return html`<div class="inbox-controls inbox-filter-panel workspace-control-panel">
   <div class="inbox-controls-head">
    ${inboxStatusFilters(state)}
@@ -168,7 +174,7 @@ export function inboxContent(state){
    </div>
    ${inboxQuestionFilters(state)}
    <div class="inbox-list-scroll">${available?inboxQuestionList(data,state):html`<p class="inbox-empty" role="status">Bu mağazada soru bağlantısı bulunmuyor.</p>`}</div>
-   ${inboxQuestionPages(data,state.inboxPage||0)}
+   ${inboxQuestionPages(data,state.inboxPage||0,state.inboxPageSize||10)}
   </section>
  </div>`;
 }

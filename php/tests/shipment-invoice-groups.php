@@ -53,6 +53,8 @@ $otherCompany=importLine($db,$deliveries,2,$stamp,'Hepsiburada',$groupOrder,'oth
 
 $scope=['all','all',$month];
 $page=$shipments->listing(1,$scope,0,'',[],true);
+$wide=$shipments->listing(1,$scope,2,invoice:true,pageSize:100);
+check($wide['page']===0&&count($wide['invoiceGroups'])===16&&count($wide['items'])===18,'Büyük sayfada fatura grupları ve tüm satırlar korunur.');
 $groups=$page['invoiceGroups'];
 check(count($groups)===10&&$page['total']===16&&$page['totalRecords']===18,'Sayfalama sipariş grubu sayısını kullanır. '.json_encode([$groups,$page['total'],$page['totalRecords']]));
 check(in_array([$third,$second,$first],$groups,true),'Bir siparişin tüm satırları ham sayfa sınırının ötesinden alınır.');

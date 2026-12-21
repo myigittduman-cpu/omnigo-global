@@ -1,6 +1,7 @@
+import {tableSizeControl} from './table-size.js';
 import {html,t} from './i18n.js';
 import {esc,money,date} from './ui.js';
-import {receivedPaymentPage,paymentListItems} from './received-payments-data.js';
+import {receivedPaymentPage,paymentListItems,receivedPaymentsPerPage} from './received-payments-data.js';
 import {editablePayment,paymentSelectionToolbar,paymentSelectionInput} from './payment-selection.js';
 import {paymentMarketplaceFilter} from './payment-marketplace-filter.js';
 import {paymentDifferenceNote} from './payment-difference-note.js';
@@ -47,8 +48,8 @@ function paymentRow(item,canManage,received,selection){
   <td>${paymentActions(item,canManage)}</td></tr>`;
 }
 
-export function receivedPaymentsView(report,requestedPage=1,canManage=false,tab='received',selection=null,{notice=false,back=false}={}){
- const received=tab==='received',data=receivedPaymentPage(report,requestedPage,tab),pages=receivedPaymentNumbers(data.page,data.totalPages);
+export function receivedPaymentsView(report,requestedPage=1,canManage=false,tab='received',selection=null,{notice=false,back=false,pageSize=receivedPaymentsPerPage}={}){
+ const received=tab==='received',data=receivedPaymentPage(report,requestedPage,tab,pageSize),pages=receivedPaymentNumbers(data.page,data.totalPages);
  const toolbar=canManage?paymentSelectionToolbar(paymentListItems(report,tab),selection):'';
  const filter=paymentMarketplaceFilter(report);
  const tabs=paymentListTabs(canManage,notice,report.periodView);
@@ -70,6 +71,6 @@ export function receivedPaymentsView(report,requestedPage=1,canManage=false,tab=
    <th scope="col">Durum</th><th scope="col">İşlemler</th></tr></thead>
    <tbody>${data.items.map(item=>paymentRow(item,canManage,received,selection)).join('')||html`<tr><td colspan="${selection?.mode?7:6}" class="received-payments-empty">${empty}</td></tr>`}</tbody>
   </table></div>
-  <footer class="received-payments-footer"><span aria-live="polite">${data.from}–${data.to} / ${data.total} kayıt</span><nav class="received-payments-pages" aria-label="Ödemelerin sayfaları">${pages.map((number,index)=>html`${index&&number-pages[index-1]>1?'<span aria-hidden="true">…</span>':''}<button class="btn" type="button" data-received-page="${number}" aria-label="${number}. sayfa" ${number===data.page?'aria-current="page"':''}>${number}</button>`).join('')}</nav></footer>
+  <footer class="received-payments-footer"><span aria-live="polite">${data.from}–${data.to} / ${data.total} kayıt</span>${tableSizeControl(pageSize,10)}<nav class="received-payments-pages" aria-label="Ödemelerin sayfaları">${pages.map((number,index)=>html`${index&&number-pages[index-1]>1?'<span aria-hidden="true">…</span>':''}<button class="btn" type="button" data-received-page="${number}" aria-label="${number}. sayfa" ${number===data.page?'aria-current="page"':''}>${number}</button>`).join('')}</nav></footer>
  </section>`;
 }

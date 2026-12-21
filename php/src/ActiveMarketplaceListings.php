@@ -5,15 +5,15 @@ namespace Omnigo;
 /** Active offers grouped by the stock card assigned from their exact seller SKU. */
 final class ActiveMarketplaceListings
 {
-    private const PAGE_SIZE=15;
     private const SALE_PROVIDERS=['hepsiburada','n11','koctas','pttavm','trendyol'];
     public function __construct(private Database $db) {}
 
-    public function page(int $company,string $query,string $provider,int $page): array
+    public function page(int $company,string $query,string $provider,int $page,int $pageSize=15): array
     {
-        $read=function()use($company,$query,$provider,$page){
+        $pageSize=TablePageSize::resolve($pageSize,15);
+        $read=function()use($company,$query,$provider,$page,$pageSize){
             $scope=$this->scope($company);
-            $empty=['items'=>[],'providers'=>[],'total'=>0,'page'=>0,'pageSize'=>self::PAGE_SIZE];
+            $empty=['items'=>[],'providers'=>[],'total'=>0,'page'=>0,'pageSize'=>$pageSize];
             if(!$scope)return $empty;
             [$from,$params]=$scope;
             $providers=array_column($this->db->all('SELECT DISTINCT l.provider '.$from.' ORDER BY l.provider',$params),'provider');
@@ -26,10 +26,10 @@ final class ActiveMarketplaceListings
                 array_push($filterParams,$term,$term,$term,$term);
             }
             $total=(int)$this->db->one('SELECT COUNT(DISTINCT '.$card.') n '.$filtered,$filterParams)['n'];
-            $page=max(0,min($page,(int)ceil($total/self::PAGE_SIZE)-1));
+            $page=max(0,min($page,(int)ceil($total/$pageSize)-1));
             if(!$total)return [...$empty,'providers'=>$providers];
             $keys=array_column($this->db->all('SELECT '.$card.' card_key '.$filtered.' GROUP BY '.$card
-                .' ORDER BY MIN(l.provider),MIN(l.sku),card_key LIMIT '.self::PAGE_SIZE.' OFFSET '.($page*self::PAGE_SIZE),$filterParams),'card_key');
+                .' ORDER BY MIN(l.provider),MIN(l.sku),card_key LIMIT '.$pageSize.' OFFSET '.($page*$pageSize),$filterParams),'card_key');
             $slots=implode(',',array_fill(0,count($keys),'?'));
             $rows=$this->db->all($this->columns().$from.' AND '.$card.' IN ('.$slots.') ORDER BY l.provider,l.listing_key',[...$params,...$keys]);
             $targets=(new ActiveMarketplaceListingTargets($this->db))->forRows($company,$rows,$scope[2]);
@@ -53,7 +53,7 @@ final class ActiveMarketplaceListings
             }
             $items=[];
             foreach($keys as $key)$items[]=$this->card($key,$groups[$key]);
-            return compact('items','providers','total','page')+['pageSize'=>self::PAGE_SIZE];
+            return compact('items','providers','total','page')+['pageSize'=>$pageSize];
         };
         return $this->db->pdo->inTransaction()?$read():$this->db->transaction($read);
     }

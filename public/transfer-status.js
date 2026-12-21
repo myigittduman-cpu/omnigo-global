@@ -2,6 +2,7 @@ import {showDesktopDialog} from './desktop-dialog.js';
 import {api} from './api.js';
 import {esc,platform} from './ui.js';
 import {loadingState,contentError} from './content-state.js';
+import {tableSizeControl} from './table-size.js';
 import {paginationButtons} from './pagination-controls.js';
 import {confirmAction} from './action-confirmation.js';
 
@@ -142,7 +143,7 @@ export function mountTransferStatus(button,{company,card,current,visible,content
  const groups=content.querySelectorAll('[data-transfer-group]');
  protectTransfer(content);
  let opened=false,timer,request,page=0,pending=0,signature='',disposed=false,items=[],retrying=false;
- let group='completed',displayedPage=0,navigation=0,jump=false;
+ let group='completed',pageSize=20,displayedSize=20,displayedPage=0,navigation=0,jump=false;
  const retryRequests=new Map();
  async function reviewTransfer(item,line){
   if(!current()||disposed)return;
@@ -170,12 +171,12 @@ export function mountTransferStatus(button,{company,card,current,visible,content
   clearTimeout(timer);
   if(!disposed&&current())timer=setTimeout(()=>void refresh(),opened&&visible()||pending?3000:15000);
  }
- function navigate(nextGroup,nextPage){
+ function navigate(nextGroup,nextPage,nextSize=pageSize){
   if(!Object.hasOwn(transferGroups,nextGroup)||!Number.isSafeInteger(nextPage)||nextPage<0)return;
-  if(group===nextGroup&&page===nextPage&&(signature||jump))return;
+  if(pageSize===nextSize&&group===nextGroup&&page===nextPage&&(signature||jump))return;
   navigation++;
   jump=true;
-  page=nextPage;
+  page=nextPage;pageSize=nextSize;
   note.textContent=readError.textContent='';
   table.inert=true;
   table.setAttribute('aria-busy','true');
@@ -198,13 +199,13 @@ export function mountTransferStatus(button,{company,card,current,visible,content
   const query=new URLSearchParams({company});
   if(card)query.set('card',card);
   const detail=opened&&visible();
-  if(detail){query.set('page',page);query.set('group',group);}
+  if(detail){query.set('page',page);query.set('group',group);if(pageSize!==20)query.set('pageSize',pageSize);}
   try{
    const data=await api('/inventory/transfer-status?'+query,'GET',undefined,{signal:own.signal});
    if(!active())return;
    paintCount(data.pending);
    if(!detail||!opened||!visible())return;
-   const next=JSON.stringify([group,data.page,data.pages,data.items]);
+   const next=JSON.stringify([group,pageSize,data.page,data.pages,data.items]);
    if(next===signature&&!jump&&!readError.textContent)return;
    const restore=transferScroll(table,jump);
    readError.textContent='';
@@ -212,12 +213,12 @@ export function mountTransferStatus(button,{company,card,current,visible,content
     const focused=document.activeElement?.dataset?.transferReason;
     table.innerHTML=transferTable(data,{card:Boolean(card),group});
     if(focused)[...table.querySelectorAll('[data-transfer-reason]')].find(node=>node.dataset.transferReason===focused)?.focus({preventScroll:true});
-    const pager=data.pages>1?paginationButtons({page:data.page,count:data.pages,attribute:'data-transfer-page'}):'';
+    const pager=tableSizeControl(pageSize)+(data.pages>1?paginationButtons({page:data.page,count:data.pages,attribute:'data-transfer-page'}):'');
     if(pages.innerHTML!==pager)pages.innerHTML=pager;
     items=data.items;
     signature=next;
    }
-   page=displayedPage=data.page;
+   page=displayedPage=data.page;displayedSize=pageSize;
    restore();
   }catch(error){
    if(!detail||!active()||!opened||!visible())return;
@@ -227,7 +228,9 @@ export function mountTransferStatus(button,{company,card,current,visible,content
     pages.innerHTML='';
     table.innerHTML=contentError(error.message)+'<button class="btn" type="button" data-transfer-refresh>Yeniden dene</button>';
    }else{
-    page=displayedPage;
+    page=displayedPage;pageSize=displayedSize;
+    const size=pages.querySelector?.('select[data-table-size]');
+    if(size)size.value=String(pageSize);
     readError.textContent=error.message;
    }
   }finally{
@@ -238,6 +241,10 @@ export function mountTransferStatus(button,{company,card,current,visible,content
    }
   }
  }
+ pages.onchange=event=>{
+  if(!current()||disposed||!opened||!visible()||!event.target.matches('select[data-table-size]'))return;
+  navigate(group,0,Number(event.target.value));
+ };
  content.onclick=async event=>{
   if(!current()||disposed||!opened||!visible())return;
   const tab=event.target.closest('[data-transfer-group]');

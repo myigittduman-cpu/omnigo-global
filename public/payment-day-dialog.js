@@ -11,9 +11,9 @@ import {paintContent} from './content-paint.js';
 
 export function openPaymentDay({day,report,getReport=()=>report,state,onSave,onPaymentNotice,current=()=>true}){
  if(!current()||!validCalendarDate(day)||day<report.from||day>report.to)return;
- let rows=paymentDayItems(report,day),page=1,dialog,panel;
+ let rows=paymentDayItems(report,day),page=1,pageSize=3,dialog,panel;
  const canManage=state.user.role==='admin';
- const view=()=>paymentDayView(rows,canManage,selection,page,Boolean(onPaymentNotice));
+ const view=()=>paymentDayView(rows,canManage,selection,page,Boolean(onPaymentNotice),pageSize);
  const active=()=>dialog?.open&&dialog.classList.contains('payment-day-dialog')&&current();
  async function reload(){
   await onSave();
@@ -31,7 +31,7 @@ export function openPaymentDay({day,report,getReport=()=>report,state,onSave,onP
  function render(){
   if(!active())return;
   selection?.sync();
-  page=paymentDayPage(rows,page).page;
+  page=paymentDayPage(rows,page,pageSize).page;
   const left=panel.querySelector('.payment-day-table-wrap')?.scrollLeft||0;
   paintContent(panel,view());
   const table=panel.querySelector('.payment-day-table-wrap');if(table)table.scrollLeft=left;
@@ -47,14 +47,20 @@ export function openPaymentDay({day,report,getReport=()=>report,state,onSave,onP
  function open(){
   if(!current())return;
   const latest=getReport();if(latest)rows=paymentDayItems(latest,day);
-  page=paymentDayPage(rows,page).page;
+  page=paymentDayPage(rows,page,pageSize).page;
   dialog=openDialog(date(day)+' · Hakediş detayları',view(),{className:'payment-day-dialog'});
   panel=dialog.querySelector('.dialog-body');
   selection?.bind(panel);
+  panel.addEventListener('change',event=>{
+   if(!event.target.matches('select[data-table-size]'))return;
+   if(!active()||selection?.busy){event.target.value=String(pageSize);return;}
+   pageSize=Number(event.target.value);page=1;render();
+   panel.querySelector('[data-table-size]')?.focus({preventScroll:true});
+  });
   panel.addEventListener('click',event=>{
    const button=event.target.closest('button');if(!button||!active()||selection?.busy)return;
    if(button.hasAttribute('data-day-payment-page')){
-    page=paymentDayPage(rows,button.dataset.dayPaymentPage).page;render();
+    page=paymentDayPage(rows,button.dataset.dayPaymentPage,pageSize).page;render();
     panel.querySelector('[aria-current=page]')?.focus({preventScroll:true});return;
    }
    if(canManage&&button.hasAttribute('data-day-payment-add')){

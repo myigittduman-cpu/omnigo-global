@@ -132,7 +132,8 @@ final class ShipmentRoutes
             $revision=ShipmentRevision::read($this->db,$company);
             $invoice=($_GET['layout']??null)==='invoice';
             $includeShippingLabels=$invoice&&($_GET['cargoSlip']??null)==='1'&&$permissions->allows($user,'shipments','export');
-            $result=$repository->listing($company,$selection,$page,$body['query']??'',$body['filters']??[],$invoice,$user['role']==='admin',$includeShippingLabels);
+            $pageSize=TablePageSize::resolve($_GET['pageSize']??null,10);
+            $result=$repository->listing($company,$selection,$page,$body['query']??'',$body['filters']??[],$invoice,$user['role']==='admin',$includeShippingLabels,$pageSize);
             $respond(['revision'=>$revision,...($show?OperationalCancellationMark::shipments($result,$flags['cancellations']):$result),'undo'=>null,'deleted'=>null],through:$through);
         }
         if(preg_match('#^/api/shipments/(\d+)$#D',$path,$match)&&$method==='PUT'){

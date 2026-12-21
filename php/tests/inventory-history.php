@@ -35,6 +35,10 @@ $boundary=array_filter($day,fn($row)=>$row['note']==='Eski kayıt');check(count(
 rejects(fn()=>$history->listing(1,'','2026-02-30'));rejects(fn()=>$history->listing(1,'','2026-10-31','2026-10-30'));
 for($i=0;$i<53;$i++)$insert(1,$key,200+$i,'2026-11-01T10:00:00.000000Z');
 $first=$history->listing(1,'','2026-11-01','2026-11-01');check(count($first['items'])===50&&$first['nextCursor']!==null,'Hareketler 50 kayıtla sınırlı sayfalanır.');
+$paged=$history->listing(1,'','2026-11-01','2026-11-01',page:2,pageSize:20);
+check($paged['pages']===3&&count($paged['items'])===13&&$paged['nextCursor']===null,'20 satırda son hareketler.');
+$wide=$history->listing(1,'','2026-11-01','2026-11-01',page:2,pageSize:100);
+check($wide['page']===0&&count($wide['items'])===53,'100 satırda geçersiz sayfa sınırlanır.');
 $insert(1,$key,999,'2026-11-01T11:00:00.000000Z');
 $second=$history->listing(1,'','2026-11-01','2026-11-01',$first['nextCursor']);
 $keys=array_merge(array_column($first['items'],'event_key'),array_column($second['items'],'event_key'));

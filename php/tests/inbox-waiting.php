@@ -59,6 +59,10 @@ foreach(['pending','running','verifying','unknown'] as $phase){
  check($result['replyState']===$phase&&$result['replyBody']==="Kuyruktaki örnek yanıt.\nİkinci satır."&&!$result['canReply'],'Kuyruktaki metin firma ve soru bazında yeniden yüklenir.');
  check($repo->detail($replyThread)['replyBody']===$result['replyBody'],'Ayrıntı aynı kuyruk metnini döndürür.');
 }
+foreach([20,50,100] as $size){
+ $tableResult=$repo->summary(1,0,false,1,'approval_pending','pazarama','',$size,'oldest',true,true);
+ check(isset($tableResult['total'],$findReply($tableResult['items'])['replyBody']),'Interactive pages retain replies and counts.');
+}
 check(!isset($findReply($repo->summary(1,0,false,1,'approval_pending','pazarama','',50,'oldest',true)['items'])['replyBody']),'İndirme yanıt kuyruğu metnini içermez.');
 check(!isset($findReply($repo->summary(1,0,false,2,'approval_pending','pazarama','',10,'oldest',true)['items'])['replyBody']),'Yanıt metni diğer firmaya taşınmaz.');
 $db->run("UPDATE inbox_jobs SET state='failed' WHERE id=?",[$jobId]);

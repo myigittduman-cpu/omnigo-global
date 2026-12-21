@@ -1,3 +1,4 @@
+import {tableSizeControl} from './table-size.js';
 import {html,t,currentLocale} from './i18n.js';
 import {esc,icon,platform} from './ui.js';
 import {marketplaceVisible} from './marketplace-visibility.js';
@@ -133,12 +134,12 @@ export function inboxQuestionList(data,state){
  </table>`;
 }
 
-export function inboxQuestionPages(data,page=0){
- if(!data||(!page&&!data.hasMore))return '';
- const pages=Number.isSafeInteger(data.total)?Math.max(1,Math.ceil(data.total/10)):page+1+Number(data.hasMore);
+export function inboxQuestionPages(data,page=0,size=10){
+ if(!data||(!page&&!data.hasMore&&size===10))return '';
+ const pages=Number.isSafeInteger(data.total)?Math.max(1,Math.ceil(data.total/size)):page+1+Number(data.hasMore);
  const visible=paginationNumbers(page,pages);
  const button=index=>html`<button type="button" class="btn" data-inbox="page" data-inbox-page="${index}" ${page===index?'aria-current="page"':''}>${index+1}</button>`;
- return html`<nav class="inbox-pagination" aria-label="Soru sayfaları">
+ return html`<nav class="inbox-pagination" aria-label="Soru sayfaları">${tableSizeControl(size,10)}
  <button type="button" class="btn" data-inbox="page" data-inbox-page="${page-1}" ${!page?'disabled':''}>Önceki</button>
  ${visible.map((index,position)=>html`${position&&index-visible[position-1]>1?'<span class="pagination-gap" aria-hidden="true">…</span>':''}${button(index)}`).join('')}
  <button type="button" class="btn" data-inbox="page" data-inbox-page="${page+1}" ${!data.hasMore?'disabled':''}>Sonraki</button>

@@ -27,7 +27,7 @@ final class ShipmentDocumentQueue
     public function page(int $company,string $kind,string $bucket,int $page,int $pageSize,mixed $query=''): array
     {
         self::validate($kind,$bucket,$page);
-        if($page>100000||!in_array($pageSize,[10,50],true))Http::fail(400,'Sayfa ve kayıt adedini kontrol edin.');
+        if($page>100000||!in_array($pageSize,[10,20,50,100],true))Http::fail(400,'Sayfa ve kayıt adedini kontrol edin.');
         $query=ShipmentSearch::query($query);
         $search=$query===''?null:new ShipmentSearch($query,['orderNumber','productName','customerName']);
         $read=function()use($company,$kind,$bucket,$page,$pageSize,$search){

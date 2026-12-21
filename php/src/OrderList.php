@@ -23,6 +23,7 @@ final class OrderList
         $permissions=new CustomerPermissions($this->db,$company);
         $permissions->require($user,'orders');
         $query=ShipmentSearch::query($input['query']??'');
+        $size=TablePageSize::resolve($input['pageSize']??null,self::PAGE_SIZE);
         $provider=$input['provider']??'all';$page=filter_var($input['page']??0,FILTER_VALIDATE_INT);
         if(!in_array($provider,['all',...array_keys(self::READ_PROVIDERS)],true)||$page===false||$page<0||$page>2000)Http::fail(400,'Sipariş filtresini kontrol edin.');
         $shopify=$provider==='shopify';
@@ -82,18 +83,18 @@ final class OrderList
         $ordering=$timestamp.' DESC,';
         if($includeWebsite)$ordering.="CASE WHEN kind<>'order_website' THEN CAST(id AS ".($this->db->mysql()?'SIGNED':'INTEGER').") END DESC,";
         $ordering.='id DESC';
-        return $this->db->transaction(function()use($user,$company,$page,$where,$args,$ordering,$source,$query,$management,$province,$webProjects,$to,$providers,$history,$timestamp){
+        return $this->db->transaction(function()use($user,$company,$page,$size,$where,$args,$ordering,$source,$query,$management,$province,$webProjects,$to,$providers,$history,$timestamp){
             $historyRange=[];
             if($history&&$query!==''){
                 $oldest=$this->db->one('SELECT MIN('.$timestamp.') AS first_time FROM '.$source.' WHERE '.$where,$args)['first_time']??null;
                 $historyRange=['historyStart'=>$oldest===null?$to:SalesCalendar::day('@'.$oldest)];
             }
-            if($query!==''||$province!=='all'){$result=(new OrderSearch($this->db,$this->details))->page($company,$source,$where,$args,$ordering,$page,$query,$management,$province);$total=$result['total'];$page=$result['page'];$items=$result['items'];}
+            if($query!==''||$province!=='all'){$result=(new OrderSearch($this->db,$this->details))->page($company,$source,$where,$args,$ordering,$page,$query,$management,$province,$size);$total=$result['total'];$page=$result['page'];$items=$result['items'];}
             else{
             $aggregate=$this->db->one('SELECT COUNT(*) AS n'.($history?',MIN('.$timestamp.') AS first_time':'').' FROM '.$source.' WHERE '.$where,$args);
             if($history)$historyRange=['historyStart'=>$aggregate['first_time']===null?$to:SalesCalendar::day('@'.$aggregate['first_time'])];
-            $total=(int)$aggregate['n'];$page=min($page,max(0,(int)ceil($total/self::PAGE_SIZE)-1));
-            $rows=$this->db->all('SELECT id,kind,payload,updated FROM '.$source.' WHERE '.$where.' ORDER BY '.$ordering.' LIMIT '.self::PAGE_SIZE.' OFFSET '.($page*self::PAGE_SIZE),$args);
+            $total=(int)$aggregate['n'];$page=min($page,max(0,(int)ceil($total/$size)-1));
+            $rows=$this->db->all('SELECT id,kind,payload,updated FROM '.$source.' WHERE '.$where.' ORDER BY '.$ordering.' LIMIT '.$size.' OFFSET '.($page*$size),$args);
             $items=array_map(OrderSearch::item(...),$rows);
             }
             if($this->details)$items=$this->details->summaries($company,$items,true,$management);
@@ -115,7 +116,7 @@ final class OrderList
                     $directProviders[$key]=$name;
                 }
             }
-            return CustomerSensitiveVisibility::financial($this->db,$user,$company,[...$historyRange,'items'=>$items,'total'=>$total,'page'=>$page,'pageSize'=>self::PAGE_SIZE,'hasMore'=>($page+1)*self::PAGE_SIZE<$total,'sync'=>$sync,'directProviders'=>(object)$directProviders],page:'orders',through:$to);
+            return CustomerSensitiveVisibility::financial($this->db,$user,$company,[...$historyRange,'items'=>$items,'total'=>$total,'page'=>$page,'pageSize'=>$size,'hasMore'=>($page+1)*$size<$total,'sync'=>$sync,'directProviders'=>(object)$directProviders],page:'orders',through:$to);
         });
     }
 }

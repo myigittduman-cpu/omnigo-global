@@ -17,8 +17,8 @@ export function bindMarketplaceStockList(app,state){
  root.setAttribute('data-page-scope','');
  const token=workspaceToken(state);
  const current=()=>root.isConnected&&sameWorkspace(state,token)&&state.view===marketplaceStockPage&&canUseMarketplaceStockPilot(state);
- const model={query:'',provider:'',page:0,data:null};
- const snapshot=pageSnapshot(state,marketplaceStockPage,['query','provider','page','data']);
+ const model={query:'',provider:'',page:0,pageSize:15,data:null};
+ const snapshot=pageSnapshot(state,marketplaceStockPage,['query','provider','page','pageSize','data']);
  snapshot.restore(model);
  root.innerHTML=stockListingsShell(model);
  const form=root.querySelector('form'),body=root.querySelector('tbody'),status=root.querySelector('[data-stock-list-status]');
@@ -39,7 +39,7 @@ export function bindMarketplaceStockList(app,state){
   if(!current()||(background&&(edits.busy()||model.loading||hasTableTextSelection(root)||model.query!==form.elements.query.value.trim())))return;
   const read=reads.begin();
   if(!background)frame.setAttribute('aria-busy','true');
-  const params=new URLSearchParams({company:token.company,query:model.query,provider:model.provider,page:model.page});
+  const params=new URLSearchParams({company:token.company,query:model.query,provider:model.provider,page:model.page,...(model.pageSize===15?{}:{pageSize:model.pageSize})});
   try{
    const data=await api('/inventory/active-marketplace-listings?'+params,'GET',undefined,{signal:read.signal});
    if(!read.active())return;
@@ -49,7 +49,7 @@ export function bindMarketplaceStockList(app,state){
   }catch(failure){
    if(!read.active())return;
    if([401,403,404].includes(failure.status)){model.data=null;snapshot.save(model);paint();}
-   if(model.data)model.page=model.data.page;
+   if(model.data){model.page=model.data.page;model.pageSize=model.data.pageSize;paintContent(pager,stockListingPages(model.data));}
    status.textContent=failure.message||'Pazaryeri stokları okunamadı.';
   }finally{if(read.finish())frame.removeAttribute('aria-busy');}
  }
@@ -62,6 +62,11 @@ export function bindMarketplaceStockList(app,state){
  bindLiveSearch(root,{formSelector:'[data-stock-list-filters]',fieldName:'query',current});
  form.onsubmit=event=>{event.preventDefault();if(current())void apply();};
  form.elements.provider.onchange=()=>form.requestSubmit();
+ pager.onchange=event=>{
+  if(!current()||!model.data||!event.target.matches('select[data-table-size]'))return;
+  if(edits.busy()){event.target.value=String(model.pageSize);return;}
+  model.pageSize=Number(event.target.value);model.page=0;void refresh({scroll:true});
+ };
  root.addEventListener('click',event=>{
   const button=event.target.closest('button');
   if(!current()||!model.data||!button||button.disabled)return;

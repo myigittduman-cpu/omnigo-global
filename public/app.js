@@ -483,6 +483,13 @@ function render(options){
  const bindMore=()=>{const button=app.querySelector('[data-more-menu]');if(button)button.onclick=()=>openMoreMenu(admin?names:visibleNames,state,navigate,refreshNavigation);};bindMore();
  bindEdit();void markStartupReady();
 }
+app.addEventListener('change',async event=>{
+ if(!event.target.matches('[data-support-content] select[data-table-size]')||state.view!=='support')return;
+ state.supportPageSize=Number(event.target.value);state.supportPage=0;
+ const token=workspaceToken(state);
+ await loadSupport(state);
+ if(state.view==='support'&&sameWorkspace(state,token)){event.target.blur();updateSupportPage(app,state);}
+});
 app.addEventListener('click',async event=>{const el=event.target.closest('button');if(!el||el.disabled||!hasWorkspace(state))return;
  if(el.dataset.connect==='koctas'&&state.user.role==='admin')koctasConnection(state,load);
  if(el.dataset.connect==='pazarama'&&state.user.role==='admin')pazaramaConnection(state,load);

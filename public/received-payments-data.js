@@ -47,10 +47,10 @@ export function applyPaymentApproval(report,updated){
  return true;
 }
 
-export function receivedPaymentPage(report,requestedPage=1,tab='received'){
- const rows=paymentListItems(report,tab),total=rows.length,totalPages=Math.max(1,Math.ceil(total/receivedPaymentsPerPage));
+export function receivedPaymentPage(report,requestedPage=1,tab='received',pageSize=receivedPaymentsPerPage){
+ const rows=paymentListItems(report,tab),total=rows.length,totalPages=Math.max(1,Math.ceil(total/pageSize));
  const value=Number(requestedPage),page=Math.min(totalPages,Math.max(1,Number.isFinite(value)?Math.trunc(value):1));
- const offset=(page-1)*receivedPaymentsPerPage;
- return {items:rows.slice(offset,offset+receivedPaymentsPerPage),page,totalPages,total,from:total?offset+1:0,to:Math.min(offset+receivedPaymentsPerPage,total)};
+ const offset=(page-1)*pageSize;
+ return {items:rows.slice(offset,offset+pageSize),page,totalPages,total,from:total?offset+1:0,to:Math.min(offset+pageSize,total)};
 }
 

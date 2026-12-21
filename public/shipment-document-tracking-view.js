@@ -1,3 +1,4 @@
+import {tableSizeControl} from './table-size.js';
 import {contentError,loadingState} from './content-state.js';
 import {currentLocale,html,t,text} from './i18n.js';
 import {paginationButtons} from './pagination-controls.js';
@@ -32,7 +33,7 @@ export function shipmentTrackingSearch(view){
 function trackingFooter({data,pageSize}){
  const page=data?.page||0,total=data?.total||0,pages=Math.max(1,Math.ceil(total/pageSize));
  return html`<nav class="shipment-tracking-pager" aria-label="Belge tablosu sayfaları">
-  <label>Sayfa başına sipariş<select data-tracking-size><option value="10" ${pageSize===10?'selected':''}>10</option><option value="50" ${pageSize===50?'selected':''}>50</option></select></label>
+  ${tableSizeControl(pageSize,10)}
   <span class="shipment-tracking-count" aria-live="polite">${text`${total} kayıt`}</span>
   <div class="shipment-tracking-page-controls">
    <button type="button" class="btn" data-tracking-page="${page-1}" ${page===0?'disabled':''}>Önceki</button>

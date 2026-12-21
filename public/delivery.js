@@ -33,11 +33,11 @@ export function bindDelivery(app,state){
  const recordOrders=fileCenterRecorder(state,token,'orders');
  const model={readOnly,canExport,...deliveryWorkspaceScope(state),city:workspaceCities(state).length===81?'all':workspaceCities(state)[0]||'all',queue:'all',provider:'all',date:now(),query:'',from:'',to:'',page:0,data:null,selected:new Set(),manualSelection:false,message:'',busy:false};
  const reads=latestPageRead(model,current);
- const snapshot=pageSnapshot(state,'delivery',["data","city","cities","queue","provider","query","from","to","page","revision"]);snapshot.restore(model);
+ const snapshot=pageSnapshot(state,'delivery',["data","city","cities","queue","provider","query","from","to","page","cardSize","queueSize","revision"]);snapshot.restore(model);
  if((model.queue==='cancelled'&&!model.sensitiveVisibility.cancellations)||!['all','cancelled','delivered'].includes(model.queue)){
   model.queue='all';model.data=null;model.page=0;
  }
- if(model.queue==='all'&&model.data)model.page=Math.min(model.page,deliveryCardPageCount(model.data.items)-1);
+ if(model.queue==='all'&&model.data)model.page=Math.min(model.page,deliveryCardPageCount(model.data.items,model.cardSize)-1);
  if(model.data){model.navigation={cities:model.data.cities,queues:model.data.queues};if(!readOnly)model.selected=refreshedDeliverySelection(model,model.data.items);}
  const endpoint=path=>`${state.user.role==='admin'?'/admin':''}/delivery/${path}${path.includes('?')?'&':'?'}company=${token.company}`;
  const listQuery=()=>`city=${encodeURIComponent(model.city)}${deliveryCityQuery(model)}&provider=${encodeURIComponent(model.provider)}&query=${encodeURIComponent(model.query)}&from=${model.from}&to=${model.to}`;
@@ -51,8 +51,8 @@ export function bindDelivery(app,state){
   const request=reads.begin();
   if(!silent)paint();
   try{
-   const data=await api(endpoint(`orders?${listQuery()}&mode=${model.queue}&limit=${deliveryPageLimit(model.queue)}&page=${model.queue==='all'?0:page}`),'GET',undefined,{signal:request.signal});
-   if(!request.active()||blocked())return;model.data=data;model.navigation={cities:data.cities,queues:data.queues};model.page=model.queue==='all'?Math.min(model.page,deliveryCardPageCount(data.items)-1):data.page;model.revision=data.revision;scopeReset=applyDeliveryScope(model,data);snapshot.save(model);markPageUpdated();
+   const data=await api(endpoint(`orders?${listQuery()}&mode=${model.queue}&limit=${deliveryPageLimit(model.queue,model.queueSize)}&page=${model.queue==='all'?0:page}`),'GET',undefined,{signal:request.signal});
+   if(!request.active()||blocked())return;model.data=data;model.navigation={cities:data.cities,queues:data.queues};model.page=model.queue==='all'?Math.min(model.page,deliveryCardPageCount(data.items,model.cardSize)-1):data.page;model.revision=data.revision;scopeReset=applyDeliveryScope(model,data);snapshot.save(model);markPageUpdated();
    model.selected=readOnly?new Set():refreshedDeliverySelection(model,data.items);
    loaded=true;
   }catch(e){if(request.active()&&e.name!=='AbortError'){
@@ -98,6 +98,15 @@ export function bindDelivery(app,state){
  });
  root.addEventListener('change',async e=>{
   if(model.busy||!current())return;const el=e.target;
+  if(el.matches('select[data-table-size]')){
+   model.page=0;
+   if(model.queue==='all'){
+    model.cardSize=Number(el.value);paint();snapshot.save(model);scrollTableStart(root,'.delivery-orders');
+   }else{
+    model.queueSize=Number(el.value);model.data=null;await refresh({scrollToTable:true});
+   }
+   return;
+  }
   if(readOnly&&el.matches('[data-order],[data-select-all],[data-date]'))return;
   if(el.matches('[data-city-filter-form] input[name="cities"]')){model.cityDraft=[...root.querySelectorAll('[data-city-filter-form] input:checked')].map(input=>input.value);model.cityFilterError=false;root.querySelector('.delivery-city-error').textContent='';return;}
   if(el.matches('[data-order]')){const order=model.data.items.find(order=>String(deliverySelectionKey(order))===el.dataset.order);if(!order||!ready(order))return;const key=deliverySelectionKey(order);el.checked?model.selected.add(key):model.selected.delete(key);model.manualSelection=true;paint();return;}
@@ -152,7 +161,7 @@ export function bindDelivery(app,state){
    const page=Number(el.dataset.page);
    if(!Number.isInteger(page)||page<0||page===model.page)return;
    if(model.queue==='all'){
-    if(!model.data||page>=deliveryCardPageCount(model.data.items))return;
+    if(!model.data||page>=deliveryCardPageCount(model.data.items,model.cardSize))return;
     model.page=page;paint();snapshot.save(model);scrollTableStart(root,'.delivery-orders');
     return;
    }

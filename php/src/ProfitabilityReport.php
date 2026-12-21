@@ -16,11 +16,12 @@ final class ProfitabilityReport
         MarketplaceVisibility::requireVisible($channel);
         $page=filter_var($filters['page']??1,FILTER_VALIDATE_INT,['options'=>['min_range'=>1,'max_range'=>1000000]]);
         if($page===false)Http::fail(400,'Sayfa numarası geçersiz.');
+        $pageSize=TablePageSize::resolve($filters['pageSize']??null,self::PAGE_SIZE);
         $active=ProfitabilitySchema::startedAt($this->db);
         $startedAt=$active===null?null:gmdate('c',$active);
         $marketplaces=$this->marketplaces($company,$user);
         $effectiveStart=$active===null?null:max($active,$start->getTimestamp());
-        $meta=[...compact('from','to','channel','marketplaces','startedAt'),'pageSize'=>self::PAGE_SIZE,
+        $meta=[...compact('from','to','channel','marketplaces','startedAt'),'pageSize'=>$pageSize,
             'limitedByActivation'=>$active!==null&&$active>$start->getTimestamp(),
             'commissionBasisPoints'=>null,'shippingCents'=>null,'calculationBasis'=>'marketplace_deductions'];
         if($effectiveStart===null||$effectiveStart>$end->getTimestamp()||($channel!=='all'&&!in_array($channel,$marketplaces,true)))return [...$meta,'page'=>1,'total'=>0,'rows'=>[]];
@@ -30,11 +31,11 @@ final class ProfitabilityReport
             $scope.=' AND provider=?';
             $args[]=array_search($channel,OrderList::PROVIDERS,true);
         }
-        return $this->db->transaction(function()use($company,$scope,$args,$page,$meta){
+        return $this->db->transaction(function()use($company,$scope,$args,$page,$meta,$pageSize){
             $total=(int)$this->db->one('SELECT COUNT(*) AS n FROM profitability_orders WHERE '.$scope,$args)['n'];
-            $page=min($page,max(1,intdiv(max(0,$total-1),self::PAGE_SIZE)+1));
+            $page=min($page,max(1,intdiv(max(0,$total-1),$pageSize)+1));
             $orders=$this->db->all('SELECT * FROM profitability_orders WHERE '.$scope.
-                ' ORDER BY ordered_at DESC,provider,external_id LIMIT '.self::PAGE_SIZE.' OFFSET '.(($page-1)*self::PAGE_SIZE),$args);
+                ' ORDER BY ordered_at DESC,provider,external_id LIMIT '.$pageSize.' OFFSET '.(($page-1)*$pageSize),$args);
             $sources=(new ProfitabilityOrderSales($this->db))->read($company,$orders);
             $rates=(new ProfitabilityCommissionRates($this->db))->all($company);
             $observed=ProfitabilityCommissionSync::observations($this->db,$company,$orders);

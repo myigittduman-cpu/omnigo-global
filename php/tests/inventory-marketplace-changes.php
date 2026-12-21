@@ -46,6 +46,8 @@ $history=new InventoryMarketplaceChanges($db);
 $before=$db->one('SELECT total_changes() n');
 $first=$history->listing(2,[],true);
 $second=$history->listing(2,['page'=>'1'],true);
+$wide=$history->listing(2,['pageSize'=>'20'],true);
+check(count($wide['items'])===17&&!$wide['hasMore'],'Larger pages retain all visible changes');
 check(count($first['items'])===10&&$first['hasMore']&&$second['page']===1&&!$second['hasMore']&&count($second['items'])===7,'Paginate all valid events and exclude hidden channels');
 $entry=$first['items'][0];
 check($entry['status']==='added'&&$entry['provider']==='Hepsiburada'&&$entry['title']===$source['title'],'Read existing audit writer');

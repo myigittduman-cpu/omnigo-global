@@ -109,7 +109,7 @@ export function bindShipmentDocumentTracking(root,state){
  });
  root.addEventListener('change',event=>{
   const input=event.target;
-  if(!input.matches('[data-tracking-size]'))return;
+  if(!input.matches('select[data-table-size]'))return;
   const pageSize=Number(input.value);
   input.value=String(model.pageSize);
   if(pageSize!==model.pageSize)void refresh({query:queryValue(),page:0,pageSize,force:true,scroll:true});

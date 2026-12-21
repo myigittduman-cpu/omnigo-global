@@ -48,3 +48,12 @@ test('Canlı ve manuel gün kayıtları yöneticiye kendi silme düğmesiyle gö
  assert.match(paymentDayView([approved],true),/data-day-payment-remove="1"/);
  assert.doesNotMatch(paymentDayView([approved],false),/data-day-payment-remove/);
 });
+
+test('Günlük ödeme tablosu 20, 50 ve 100 satırla son sayfayı doğru gösterir',()=>{
+ const rows=Array.from({length:103},(_,id)=>({...report.items[0],id:id+1}));
+ for(const size of [20,50,100]){
+  const screen=paymentDayView(rows,false,null,2,false,size);
+  assert.match(screen,/data-table-size/);
+  assert.equal((screen.match(/data-day-payment-row=/g)||[]).length,Math.min(size,103-size));
+ }
+});

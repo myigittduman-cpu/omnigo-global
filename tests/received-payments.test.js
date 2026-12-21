@@ -160,3 +160,16 @@ test('Takvim kayıtları onaylanan pazaryeri tahminleri ve manuel kayıtları ay
  assert.match(markup,/data-received-edit="51"/);
  assert.doesNotMatch(markup,/data-received-detail="NaN"|data-received-edit="net-/);
 });
+
+test('Ödeme listesinde sayfa boyutu değişirken dönem ve toplam kayıt sayısı korunur',()=>{
+ const data={...report,items:Array.from({length:103},(_,id)=>({...paid,id:id+1}))};
+ for(const size of [20,50,100]){
+  const page=receivedPaymentPage(data,2,'received',size);
+  assert.equal(page.total,103);
+  assert.equal(page.from,size+1);
+  assert.equal(page.items.length,Math.min(size,103-size));
+  const screen=receivedPaymentsView(data,2,false,'received',null,{pageSize:size});
+  assert.match(screen,/data-table-size/);
+  assert.ok(screen.includes('value="'+size+'" selected'));
+ }
+});

@@ -1,5 +1,6 @@
 import {html,t,currentLocale} from './i18n.js';
 import {esc,icon,money,platform} from './ui.js';
+import {tableSizeControl} from './table-size.js';
 import {paginationButtons} from './pagination-controls.js';
 import {selectionHeader,selectionCell} from './file-center-selection.js';
 import {documentOutputActions} from './document-output-actions.js';
@@ -22,7 +23,7 @@ const time=value=>{
 
 function pagination({page,pageSize,total}){
  const count=Math.max(1,Math.ceil(total/pageSize));
- return html`<div class="file-center-pages"><span>${total} kayıt</span><div>
+ return html`<div class="file-center-pages"><span>${total} kayıt</span>${tableSizeControl(pageSize,10)}<div>
   <button class="btn" type="button" data-file-center-page="${page-1}" ${page===0?'disabled':''}>Önceki</button>
   ${paginationButtons({page,count,attribute:'data-file-center-page'})}
   <button class="btn" type="button" data-file-center-page="${page+1}" ${page>=count-1?'disabled':''}>Sonraki</button>

@@ -1,3 +1,4 @@
+import {tableSizeControl} from './table-size.js';
 import {notificationDetailShell} from './notification-detail.js';
 import {customerCan} from './customer-access.js';
 import {labelMap as localizedLabels} from './i18n.js';
@@ -16,10 +17,10 @@ const liveSupport=()=>i18nHtml`<aside class="support-live"><div><strong>Canlı d
 
 export async function loadSupport(state){
  if(state.view!=='support'||!state.user||!customerCan(state,'support'))return;
- const company=state.company,token=workspaceToken(state),page=state.supportPage||0;
+ const company=state.company,token=workspaceToken(state),page=state.supportPage||0,size=state.supportPageSize||20;
  try{
-  const data=await api(`/support/tickets?company=${company}&page=${page}`);
-  if(!sameWorkspace(state,token)||(state.supportPage||0)!==page)return;
+  const data=await api(`/support/tickets?company=${company}&page=${page}&pageSize=${size}`);
+  if(!sameWorkspace(state,token)||(state.supportPage||0)!==page||(state.supportPageSize||20)!==size)return;
   state.supportData=data;state.supportError='';
  }catch(error){if(!sameWorkspace(state,token))return;if(error.status===401)throw error;state.supportError=error.message;}
 }
@@ -30,7 +31,7 @@ function supportBody(state){
  const admin=state.user.role==='admin',data=state.supportData;
  const actions=i18nHtml`<div class="support-toolbar">${!admin&&customerCan(state,'support','create')?i18nHtml('<button type="button" class="btn primary" data-support="new">Yeni talep oluştur</button>'):''}</div>`;
  const cards=data?.items?.map(item=>i18nHtml`<article class="panel support-card" data-support-status="${esc(item.status)}"><div class="support-card-meta"><span>${item.category==='question'?'Soru':i18nT('Destek talebi')} · #${item.id}</span>${statusBadge(item.status)}</div><button type="button" class="support-open" data-support-ticket="${item.id}"><strong>${esc(item.subject)}</strong><span>Konuşmayı aç →</span></button><time>Son işlem: ${esc(stamp(item.updated))}</time></article>`).join('');
- return i18nHtml`${admin?'':liveSupport()}${actions}${state.supportError?i18nHtml`<p class="form-error" role="alert">${esc(state.supportError)}</p>`:''}<div class="support-grid">${!data&&!state.supportError?loadingState('Destek talepleri yükleniyor…'):cards||empty(i18nT('Henüz destek talebi yok'),admin?i18nT('Müşteriniz talep açtığında burada görünecek.'):i18nT('Yeni talep oluşturarak ekibimizle iletişime geçebilirsiniz.'))}</div>${data?.items?.length?i18nHtml`<div class="support-toolbar"><button type="button" class="btn" data-support="prev" ${!state.supportPage?'disabled':''}>Önceki</button><span class="pagination-current" aria-current="page">Sayfa ${(state.supportPage||0)+1}</span><button type="button" class="btn" data-support="next" ${!data.hasMore?'disabled':''}>Sonraki</button></div>`:''}`;
+ return i18nHtml`${admin?'':liveSupport()}${actions}${state.supportError?i18nHtml`<p class="form-error" role="alert">${esc(state.supportError)}</p>`:''}<div class="support-grid">${!data&&!state.supportError?loadingState('Destek talepleri yükleniyor…'):cards||empty(i18nT('Henüz destek talebi yok'),admin?i18nT('Müşteriniz talep açtığında burada görünecek.'):i18nT('Yeni talep oluşturarak ekibimizle iletişime geçebilirsiniz.'))}</div>${data?.items?.length?i18nHtml`<div class="support-toolbar">${tableSizeControl(state.supportPageSize||20)}<button type="button" class="btn" data-support="prev" ${!state.supportPage?'disabled':''}>Önceki</button><span class="pagination-current" aria-current="page">Sayfa ${(state.supportPage||0)+1}</span><button type="button" class="btn" data-support="next" ${!data.hasMore?'disabled':''}>Sonraki</button></div>`:''}`;
 }
 
 function createTicket(state,render){

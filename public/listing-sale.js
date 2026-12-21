@@ -1,3 +1,4 @@
+import {tableSizeControl} from './table-size.js';
 import {api} from './api.js';
 import {contentError,loadingState} from './content-state.js';
 import {latestPageRead} from './latest-page-read.js';
@@ -7,7 +8,7 @@ import {confirmPendingChanges} from './pending-changes.js';
 import {esc,openDialog} from './ui.js';
 import {watchStockChanges} from './workspace-page-cache.js';
 
-const pageSize=10;
+
 const saleLabel=active=>active===true?'Satışa açık':active===false?'Satışa kapalı':'Durum doğrulanamadı';
 const cardKey=item=>item.cardKey??item.key;
 const rowMessage=row=>row.error||(row.saving?'Kaydediliyor…':row.pending||row.requests.size?'Aktarım sırada':
@@ -91,7 +92,7 @@ export function listingSaleRow(row,providers){
 
 export function openListingSale({endpoint,current,refresh,company}){
  const rows=new Map(),model={};
- let dialog,view,items=[],providers=[],page=0,query='',timer,polling=false,dismissal,pageRevision=0;
+ let dialog,view,items=[],providers=[],pageSize=10,page=0,query='',timer,polling=false,dismissal,pageRevision=0;
  const lifetime=new AbortController();
  const alive=()=>current()&&dialog?.open&&view?.isConnected;
  const read=latestPageRead(model,alive);
@@ -240,7 +241,7 @@ export function openListingSale({endpoint,current,refresh,company}){
     :'<p class="form-help">Eşleşen stok kartı bulunamadı.</p>');
    results.scrollTo({top,left,behavior:'instant'});
    const count=Math.ceil(result.total/pageSize);
-   pages.innerHTML=count>1?paginationButtons({page,count,attribute:'data-sale-page'}):'';
+   pages.innerHTML=result.total>10?tableSizeControl(pageSize,10)+paginationButtons({page,count,attribute:'data-sale-page'}):'';
   }catch(error){
    if(request.active()&&(!quiet||!items.length||[401,403,404].includes(error.status))){
     items=[];results.innerHTML=contentError(error.message);pages.replaceChildren();
@@ -290,6 +291,7 @@ export function openListingSale({endpoint,current,refresh,company}){
   const button=event.target.closest('[data-listing-sale-save]');
   if(button&&!button.disabled&&!view.classList.contains('listing-sale-loading'))void save(rows.get(button.closest('[data-sale-row]').dataset.saleRow));
  };
+ pages.onchange=event=>{pageSize=Number(event.target.value);page=0;void load();};
  pages.onclick=event=>{
   const button=event.target.closest('[data-sale-page]');
   if(button&&!button.disabled&&!pages.inert){page=Number(button.dataset.salePage);void load();}

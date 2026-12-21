@@ -1,3 +1,4 @@
+import {tableSizeControl} from './table-size.js';
 import {api} from './api.js';
 import {esc} from './ui.js';
 import {currentLocale,html,t} from './i18n.js';
@@ -32,12 +33,12 @@ export function changesView(items){
 }
 
 export function marketplaceChanges(panel,endpoint,alive){
- const state={page:0},read=latestPageRead(state,()=>alive()&&!panel.hidden);
+ const state={page:0,pageSize:10},read=latestPageRead(state,()=>alive()&&!panel.hidden);
  let form,body,nav,message,context;
  async function update(page,quiet=false){
   if(!alive()||panel.hidden||(quiet&&(state.loading||state.page>0)))return;
   const request=read.begin();
-  const search=new URLSearchParams({...context,page});
+  const search=new URLSearchParams({...context,page,pageSize:state.pageSize});
   if(!quiet)message.textContent=t('Değişiklikler yükleniyor…');
   try{
    const result=await api(endpoint('/marketplace-changes?'+search),'GET',undefined,{signal:request.signal});
@@ -52,19 +53,20 @@ export function marketplaceChanges(panel,endpoint,alive){
    message.textContent=t('Son aktarımlarda kaydedilen değişiklikler')+' · '+t('Sayfa')+' '+(state.page+1);
    if(context.auditId&&state.page===0&&!result.items[0]?.highlighted)
     message.textContent=t('Bildirimdeki kayıt artık görüntülenemiyor. Ürünün erişilebilir geçmişi aşağıda.');
-   nav.innerHTML=html`<button type="button" data-step="-1" class="btn" ${state.page===0?'disabled':''}>Önceki</button>
+   const pager=html`${tableSizeControl(state.pageSize,10)}<button type="button" data-step="-1" class="btn" ${state.page===0?'disabled':''}>Önceki</button>
      <button type="button" data-step="1" class="btn" ${result.hasMore?'':'disabled'}>Sonraki</button>`;
+   if(state.pager!==pager)nav.innerHTML=state.pager=pager;
    if(!quiet)panel.closest('dialog').scrollTop=0;
   }catch(error){
    if(request.active()){
     message.textContent=error.message;
-    if(!quiet){state.rendered=null;body.innerHTML=contentError(error.message);nav.replaceChildren();}
+    if(!quiet){state.rendered=state.pager=null;body.innerHTML=contentError(error.message);nav.replaceChildren();}
    }
   }finally{request.finish();}
  }
  function open(data,item,notice){
   const options=data.providers.filter(p=>p.name!=='Shopify').map(p=>`<option value="${esc(p.name)}">${esc(p.name)}</option>`).join('');
-  state.rendered=null;
+  state.rendered=state.pager=null;
   state.page=0;
   panel.hidden=false;
   panel.innerHTML=html`<form class="comparison-filters">
@@ -84,6 +86,10 @@ export function marketplaceChanges(panel,endpoint,alive){
   form.onsubmit=event=>{event.preventDefault();filter();};
   form.elements.provider.onchange=filter;
   form.querySelector('[data-reload]').onclick=filter;
+  nav.onchange=event=>{
+   if(!event.target.matches('select[data-table-size]'))return;
+   state.pageSize=Number(event.target.value);void update(0);
+  };
   nav.onclick=event=>{
    const button=event.target.closest('button[data-step]');
    if(button&&!state.loading)void update(state.page+Number(button.dataset.step));

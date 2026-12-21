@@ -1,4 +1,5 @@
 import {esc} from './ui.js';
+import {tableSizeControl} from './table-size.js';
 import {paginationButtons} from './pagination-controls.js';
 import {marketplaceHistoryCell} from './inventory-marketplace-history.js';
 
@@ -10,7 +11,7 @@ const date=value=>new Date(value).toLocaleString('tr-TR',{timeZone:'Europe/Istan
 export function inventoryHistoryView(data,{product=false,page=0}={}){
  const rows=data.items||[];
  if(!rows.length)return '<p class="muted">Bu tarih aralığında stok hareketi yok.</p>';
- return `<div class="inventory-history-table-wrap" tabindex="0" aria-label="Stok hareketleri tablosu"><table class="inventory-history-table"><thead><tr><th>Tarih / saat</th><th>Kullanıcı</th>${product?'':'<th>Ürün / stok kodu</th>'}<th>İşlem</th><th>Önceki stok</th><th>Adet değişimi</th><th>Son stok</th></tr></thead><tbody>${rows.map(row=>historyRow(row,{product,writable:data.marketplaceManagement})).join('')}</tbody></table></div><nav class="inventory-history-pages" aria-label="Stok hareketleri sayfaları"><button type="button" class="btn secondary" data-history-page="${page-1}" ${page===0?'disabled':''}>Önceki</button>${paginationButtons({page,count:data.pages??page+1+Number(Boolean(data.nextCursor)),attribute:'data-history-page'})}<span>${rows.length} hareket</span><button type="button" class="btn secondary" data-history-page="${page+1}" ${data.nextCursor?'':'disabled'}>Sonraki</button></nav>`;
+ return `<div class="inventory-history-table-wrap" tabindex="0" aria-label="Stok hareketleri tablosu"><table class="inventory-history-table"><thead><tr><th>Tarih / saat</th><th>Kullanıcı</th>${product?'':'<th>Ürün / stok kodu</th>'}<th>İşlem</th><th>Önceki stok</th><th>Adet değişimi</th><th>Son stok</th></tr></thead><tbody>${rows.map(row=>historyRow(row,{product,writable:data.marketplaceManagement})).join('')}</tbody></table></div><nav class="inventory-history-pages" aria-label="Stok hareketleri sayfaları">${tableSizeControl(data.pageSize??50)}<button type="button" class="btn secondary" data-history-page="${page-1}" ${page===0?'disabled':''}>Önceki</button>${paginationButtons({page,count:data.pages??page+1+Number(Boolean(data.nextCursor)),attribute:'data-history-page'})}<span>${rows.length} hareket</span><button type="button" class="btn secondary" data-history-page="${page+1}" ${data.nextCursor?'':'disabled'}>Sonraki</button></nav>`;
 }
 function historyRow(row,{product,writable}){
  const request=row.marketplaceRequest;

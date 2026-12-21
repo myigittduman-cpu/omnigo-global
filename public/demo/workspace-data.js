@@ -28,7 +28,7 @@ export function orderDetail(id){
 export function returns(query){
  const row={id:'DEMO-IADE-001',provider:'n11',orderNumber:'DEMO-1001',customerName:'Örnek Alıcı 02',claimId:'ORNEK-TALEP-001',createdAt:stamp(),product:'Bulaşık makinesi 6 programlı',quantity:1,amountCents:350000,group:'pending',statusLabel:'Talep inceleniyor',reason:'Tanıtım amaçlı örnek talep'};
  const include=(!query.get('provider')||query.get('provider')==='all'||query.get('provider')===row.provider)&&(!query.get('status')||query.get('status')==='all'||query.get('status')==='pending')&&matchesText(row,query.get('search'));
- return {items:include?[row]:[],total:include?1:0,page:0,hasMore:false,sources:[]};
+ return {...paginate(include?[row]:[],query,20),sources:[]};
 }
 export function deliveries(query){
  const all=shipmentRows(today().slice(0,7),'n11').map(row=>({id:row.id,provider:'n11',orderNumber:'DEMO-'+row.id,externalId:'DEMO-'+row.id,active:true,issues:[],queue:null,city:row.province,buyerName:row.customerName,recipientName:row.recipientName,phone:row.phone,address:row.deliveryAddress,createdAt:row.orderedAt,status:'Hazırlanıyor',deliveryStatus:'Sevk bekliyor',products:[{title:row.productName,quantity:row.quantity,sku:catalog[(row.id-1000)%catalog.length].sku}],details:{recipientName:row.recipientName,district:row.district},fulfillmentChecks:[]}));

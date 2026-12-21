@@ -96,6 +96,7 @@ for ($i = 0; $i < 22; $i++) {
 }
 $db->run("UPDATE records SET payload=? WHERE company_id=1 AND kind='sync_n11'", [json_encode(['returnRequests' => $source($entries)], JSON_THROW_ON_ERROR)]);
 $paged = $report->read(1, [...$period, 'channel' => 'n11', 'page' => '2', 'pageSize' => '10']);
+same(22, count($report->read(1, [...$period, 'channel'=>'n11', 'pageSize'=>'100'])['rows']), 'All matching refunds on a large page');
 same(22, $paged['total'], 'Counts precede pagination');
 same(2, $paged['page'], 'Page starts at one');
 same(10, count($paged['rows']), 'Page size applies to matched results');

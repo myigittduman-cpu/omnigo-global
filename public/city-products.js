@@ -20,10 +20,10 @@ export function bindCityProducts(app,state){
  if(!root||root.pageRefresh||!state.user||!customerCan(state,'cityProducts'))return;
  const token=workspaceToken(state),role=state.user.role;
  const current=()=>root.isConnected&&sameWorkspace(state,token)&&state.user?.role===role&&state.view==='cityProducts';
- const model={productMode:shipmentProductMode(token.company),city:'all',sort:'newest',page:0,data:null,loading:false};
- const snapshot=pageSnapshot(state,'cityProducts',['city','sort','page','data']);
+ const model={productMode:shipmentProductMode(token.company),city:'all',sort:'newest',page:0,pageSize:10,data:null,loading:false};
+ const snapshot=pageSnapshot(state,'cityProducts',['city','sort','page','pageSize','data']);
  snapshot.restore(model);
- let requested={city:model.city,sort:model.sort,page:model.page};
+ let requested={city:model.city,sort:model.sort,page:model.page,pageSize:model.pageSize};
  let displayedCities=cityProductCities(workspaceCities(state));
  const reads=latestPageRead(model,current);
  const chooser=root.querySelector('[data-products-chooser]'),panel=root.querySelector('#city-products-panel');
@@ -46,23 +46,23 @@ export function bindCityProducts(app,state){
   paintContent(pager,cityProductsPager(data));
   outputs.sync();
  }
- async function refresh({city=requested.city,sort=requested.sort,page=requested.page,background=false,manual=false,scroll=false}={}){
+ async function refresh({city=requested.city,sort=requested.sort,page=requested.page,pageSize=requested.pageSize,background=false,manual=false,scroll=false}={}){
   if(!current()||(background&&model.loading))return false;
   if(!customerCan(state,'cityProducts')){reads.cancel();outputs.reset();model.data=null;paint(null,'Bu tabloyu görüntüleme yetkiniz yok.');return false;}
   const request=reads.begin();
-  requested={city,sort,page};
+  requested={city,sort,page,pageSize};
   if(!background)panel.setAttribute('aria-busy','true');
   if(city!==model.city||sort!==model.sort||!customerCan(state,'cityProducts','export'))outputs.reset();
   else outputs.sync();
-  const query=new URLSearchParams({company:token.company,page,sort,group:'order'});
+  const query=new URLSearchParams({company:token.company,page,pageSize,sort,group:'order'});
   if(city)query.set('city',city);
-  if(background&&model.data?.revision&&city===model.city&&sort===model.sort&&page===model.page)query.set('ifRevision',model.data.revision);
+  if(background&&model.data?.revision&&city===model.city&&sort===model.sort&&page===model.page&&pageSize===model.pageSize)query.set('ifRevision',model.data.revision);
   try{
    const data=await api('/city-products?'+query,'GET',undefined,{signal:request.signal});
    if(!request.active())return false;
    if(!customerCan(state,'cityProducts')){model.data=null;outputs.reset();paint(null,'Bu tabloyu görüntüleme yetkiniz yok.');return false;}
    if(data.unchanged&&query.has('ifRevision')){
-    if(retry?.city===city&&retry.sort===sort&&retry.page===page){retry=null;paintContent(status,cityProductsMessage(model.data,''));}
+    if(retry?.city===city&&retry.sort===sort&&retry.page===page&&retry.pageSize===pageSize){retry=null;paintContent(status,cityProductsMessage(model.data,''));}
     markPageUpdated();
     return true;
    }
@@ -72,9 +72,9 @@ export function bindCityProducts(app,state){
    const scopeMatches=data.cities.length===displayedCities.length&&data.cities.every((value,i)=>value===displayedCities[i]);
    if(background&&interacting&&model.data&&city===model.city&&sort===model.sort&&scopeMatches)return false;
    if(!scopeMatches)outputs.reset();
-   Object.assign(model,{data,city:data.city,sort,page:data.page});
-   requested={city,sort,page:data.page};
-   if(!background||(retry?.city===city&&retry.sort===sort&&retry.page===page))retry=null;
+   Object.assign(model,{data,city:data.city,sort,page:data.page,pageSize:data.pageSize});
+   requested={city,sort,page:data.page,pageSize:data.pageSize};
+   if(!background||(retry?.city===city&&retry.sort===sort&&retry.page===page&&retry.pageSize===pageSize))retry=null;
    snapshot.save(model);paint(data,retry?.error);markPageUpdated();
    if(scroll){
     scrollTableStart(root,'.city-products-scroll');
@@ -85,14 +85,14 @@ export function bindCityProducts(app,state){
    if(!request.active())return false;
    if([401,403,404].includes(error.status)){
     Object.assign(model,{city:'all',sort,page:0,data:null});outputs.reset();
-    requested={city:'all',sort,page:0};snapshot.save(model);
+    requested={city:'all',sort,page:0,pageSize:model.pageSize};snapshot.save(model);
     retry=null;
     paint(null,error.message);
     if(error.status===403&&city&&city!=='all'&&customerCan(state,'cityProducts'))return refresh({city:'all',sort,page:0,manual});
    }else{
     // A failed page switch leaves the currently displayed city and number intact.
-    if(!background||!retry)retry={city,sort,page,scroll,error:error.message};
-    requested={city:model.city,sort:model.sort,page:model.page};
+    if(!background||!retry)retry={city,sort,page,pageSize,scroll,error:error.message};
+    requested={city:model.city,sort:model.sort,page:model.page,pageSize:model.pageSize};
     filters.showValues(model,true);
     paintContent(status,cityProductsMessage(model.data,retry.error));
    }
@@ -100,6 +100,12 @@ export function bindCityProducts(app,state){
    return false;
   }finally{if(request.finish()){panel.removeAttribute('aria-busy');outputs.sync();}}
  }
+ root.addEventListener('change',event=>{
+  if(!event.target.matches('select[data-table-size]')||!current())return;
+  const pageSize=Number(event.target.value);
+  event.target.value=String(model.pageSize);
+  void refresh({page:0,pageSize,scroll:true});
+ });
  root.addEventListener('click',event=>{
   const button=event.target.closest('button');
   if(!button||!root.contains(button)||button.disabled||!current())return;

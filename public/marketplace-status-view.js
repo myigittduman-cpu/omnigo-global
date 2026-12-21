@@ -1,6 +1,7 @@
 import {esc,money} from './ui.js';
 import {html,t,currentLocale} from './i18n.js';
 import {marketplaceLogo} from './marketplace-branding.js';
+import {tableSizeControl} from './table-size.js';
 import {paginationButtons} from './pagination-controls.js';
 import {productIdentifiers} from './product-identifiers.js';
 
@@ -67,7 +68,7 @@ export function marketplaceMatrix(data){
 
 export function marketplacePages(data){
  const pages=Math.ceil(data.total/data.pageSize);
- return pages>1?paginationButtons({page:data.page,count:pages,attribute:'data-comparison-page'}):'';
+ return tableSizeControl(data.pageSize,10)+(pages>1?paginationButtons({page:data.page,count:pages,attribute:'data-comparison-page'}):'');
 }
 
 export function listingSources(data,item){

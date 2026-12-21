@@ -33,6 +33,10 @@ $started=hrtime(true);
 $page=$center->listing(2,12,availability:'stocked');
 $firstTime=(hrtime(true)-$started)/1e6;
 check($page['total']===828&&$page['page']===12&&count($page['items'])===10,'Only sale-open cards with positive stock are counted once');
+foreach([20,50,100] as $size){
+ $wide=$center->listing(2,1,availability:'stocked',pageSize:$size);
+ check($wide['total']===828&&$wide['pageSize']===$size&&count($wide['items'])===$size,'Page size must preserve filtered coverage');
+}
 $items=array_column($page['items'],null,'sku');
 check(array_keys($items)===['SKU0161','SKU0162','SKU0163','SKU0165','SKU0166','SKU0167','SKU0169','SKU0170','SKU0171','SKU0173'],'Stable page boundaries');
 foreach(['SKU0165','SKU0170'] as $code){

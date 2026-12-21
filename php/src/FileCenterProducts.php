@@ -10,12 +10,12 @@ final class FileCenterProducts
 
     public function __construct(private Database $db,private ?DirectMarketplaceStore $directStore=null) {}
 
-    public function listing(int $company,int $page,string $query='',string $sort='stable',string $brand='',bool $showPurchasePrice=false,string $availability='all',bool $showIdentifiers=false): array
+    public function listing(int $company,int $page,string $query='',string $sort='stable',string $brand='',bool $showPurchasePrice=false,string $availability='all',bool $showIdentifiers=false,int $pageSize=10): array
     {
         // Use one request-local verification boundary for options, cards and their status cells.
         $cutoffs = InventoryMarketplaceFilter::cutoffs($this->db,$company,InventoryCatalogPage::LABELS);
         $coverage = $this->coverage($company, time(), $cutoffs);
-        $stock = (new InventoryRead($this->db))->productPage($company, $query, $page, filter: 'all',
+        $stock = (new InventoryRead($this->db))->productPage($company, $query, $page, filter: 'all', pageSize: $pageSize,
             sort: $sort, fileCenter: true, brand: $brand, fileCenterCoverage: $coverage,
             fileCenterAvailability: $availability, fileCenterCutoffs: $cutoffs);
         $rows = $stock['rows'];

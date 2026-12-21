@@ -170,6 +170,10 @@ check($rows['A']['commissionSource']==='manual','Değişen bağlantının eski t
 
 foreach(range(1,12) as $index)$observe(delivery('PAGE-'.$index,$clock-40+$index,[$product]));
 $table=$report->read($actor,$company,[...$filters,'channel'=>'Hepsiburada','page'=>2]);
+foreach([20,50,100] as $size){
+    $sized=$report->read($actor,$company,[...$filters,'channel'=>'Hepsiburada','page'=>2,'pageSize'=>(string)$size]);
+    check($sized['pageSize']===$size&&$sized['total']===21&&count($sized['rows'])===($size===20?1:21),'Page size must apply before enriching profitability rows.');
+}
 check($table['total']===21&&$table['page']===2&&count($table['rows'])===10,'İkinci sayfa 10 satır olmalı.');
 check(count($report->read($actor,$company,[...$filters,'page'=>3])['rows'])===1,'Üçüncü sayfa kalanı göstermeli.');
 check($report->read($actor,$company,[...$filters,'channel'=>'Pazarama'])['total']===0,'Pazaryeri filtresi başka kaynak döndürdü.');

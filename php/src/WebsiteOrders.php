@@ -76,9 +76,9 @@ final class WebsiteOrders
         return $items;
     }
 
-    public function listing(string $project,int $page,bool $returnsOnly=false):array
+    public function listing(string $project,int $page,bool $returnsOnly=false,int $limit=25):array
     {
-        $limit=25;$offset=$page*$limit;
+        $limit=TablePageSize::resolve($limit,25);$offset=$page*$limit;
         $filter=$returnsOnly?" AND status IN ('cancelled','returned')":'';
         $scope=' FROM website_orders WHERE project_key=?'.$filter;
         $total=(int)$this->db->one('SELECT COUNT(*) AS total'.$scope,[$project])['total'];

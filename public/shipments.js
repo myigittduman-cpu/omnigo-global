@@ -41,7 +41,7 @@ export function bindShipments(app,state){
  const monthKey=JSON.stringify([token.user,token.company,state.user.role]);
  const defaultProvider=shipmentProviders[0][0];
  const selectedLayout=()=>shipmentLayoutFor(state.user?.preferences?.preferences,token.company);
- const model={...shipmentCapabilities(state),layout:selectedLayout(),productMode:shipmentProductMode(token.company),availableCities:[...workspaceCities(state)],revision:null,city:'all',provider:defaultProvider,month:defaultShipmentMonth(),draftProvider:defaultProvider,picker:null,page:0,query:'',searchDraft:'',filters:emptyShipmentFilters(),filterDraft:emptyShipmentFilters(),data:null,busy:false,exporting:false,message:'',error:false};
+ const model={...shipmentCapabilities(state),layout:selectedLayout(),productMode:shipmentProductMode(token.company),availableCities:[...workspaceCities(state)],revision:null,city:'all',provider:defaultProvider,month:defaultShipmentMonth(),draftProvider:defaultProvider,picker:null,page:0,pageSize:10,query:'',searchDraft:'',filters:emptyShipmentFilters(),filterDraft:emptyShipmentFilters(),data:null,busy:false,exporting:false,message:'',error:false};
  model.showCancellations=customerSensitiveVisibility(state,{},'shipments').cancellations;
  model.canSetCancellation=state.user.role==='admin';
  model.screen='details';
@@ -50,7 +50,7 @@ export function bindShipments(app,state){
  const entrySelection=state.shipmentSelection;
  if(entrySelection){Object.assign(model,entrySelection);model.draftProvider=model.provider;model.screen='details';delete state.shipmentSelection;}
  if(!shipmentProviders.some(([name])=>name===model.provider)){model.provider=defaultProvider;model.draftProvider=defaultProvider;}
- const snapshot=pageSnapshot(state,'shipments',["data","city","provider","month","page","query","searchDraft","filters","filterDraft","revision"]),remembered={};
+ const snapshot=pageSnapshot(state,'shipments',["data","city","provider","month","page","pageSize","query","searchDraft","filters","filterDraft","revision"]),remembered={};
  snapshot.restore(remembered);
  if(!entrySelection&&availableShipmentMonths().some(month=>month.value===remembered.month))Object.assign(model,remembered);
  const operations=bindShipmentOperations(root),fitColumns=bindShipmentColumnLayout(root);
@@ -60,6 +60,7 @@ export function bindShipments(app,state){
  const invalidateRead=()=>{readController?.abort();model.loading=false;return ++generation;};
  const endpoint=(id='')=>{
   const query=new URLSearchParams({company:token.company,city:model.city,provider:model.provider,month:model.month,page:model.page});
+  if(!id||id==='search')query.set('pageSize',model.pageSize);
   if(model.layout==='invoice'&&(!id||id==='search'))query.set('layout','invoice');
   if(query.has('layout')&&shipmentCapabilities(state).canShare)query.set('cargoSlip','1');
   return '/shipments'+(id?'/'+id:'')+'?'+query;
@@ -98,7 +99,7 @@ export function bindShipments(app,state){
  async function refresh({silent=false,background=false}={}){
   const blocked=()=>background&&hasTableTextSelection(root);
   if(!current()||blocked()||model.screen!=='details'||!model.month||saving.size||model.editor||model.writing||model.draftChanges.length)return false;const request=invalidateRead();readController=new AbortController();const signal=readController.signal;model.loading=true;model.error=false;if(!silent)paintTable();
-  try{const data=model.query||shipmentFilterCount(model.filters)?await api(endpoint('search'),'POST',{query:model.query,filters:model.filters},{signal}):await api(endpoint(),'GET',undefined,{signal});if(!current()||request!==generation||blocked())return;model.data=data;model.page=data.page;markPageUpdated();model.revision=data.revision;snapshot.save(model);}
+  try{const data=model.query||shipmentFilterCount(model.filters)?await api(endpoint('search'),'POST',{query:model.query,filters:model.filters},{signal}):await api(endpoint(),'GET',undefined,{signal});if(!current()||request!==generation||blocked())return;model.data=data;model.page=data.page;model.pageSize=data.pageSize;markPageUpdated();model.revision=data.revision;snapshot.save(model);}
   catch(error){if(current()&&request===generation&&error.name!=='AbortError'){
    if([401,403,404].includes(error.status)){model.data=null;model.selectedIds.clear();snapshot.save(model);}
    model.message=error.message;model.error=true;
@@ -219,6 +220,14 @@ export function bindShipments(app,state){
   if(pageChanged&&current()&&!model.error)scrollTableStart(root,'.shipment-scroll');
  });
  root.addEventListener('change',async event=>{
+  if(event.target.matches('select[data-table-size]')&&current()){
+   const pageSize=Number(event.target.value);event.target.value=String(model.pageSize);
+   if(model.busy||saving.size||model.exporting||!await editor.canLeave()||!current())return;
+   Object.assign(model,{pageSize,page:0,data:null,message:''});
+   model.selectedIds?.clear();paint();await refresh();
+   if(current()&&!model.error)scrollTableStart(root,'.shipment-scroll');
+   return;
+  }
   if(event.target.matches('[data-shipment-provider-filter]')&&current()){
    if(saving.size||model.exporting||!await editor.canLeave()){event.target.value=model.provider;return;}
    const provider=event.target.value;

@@ -183,6 +183,13 @@ $groupedLast=$products->listing(1,['group'=>'order','city'=>'Nevşehir','page'=>
 check($groupedLast['page']===25 && count($groupedLast['items'])===3 && $groupedLast['total']===253,'Sayfalar on sipariş üzerinden işlemeli.');
 $groupedFirst=$products->listing(1,['group'=>'order','city'=>'Nevşehir','page'=>0]);
 $exportNevsehir=$products->listing(1,['group'=>'order','city'=>'Nevşehir','export'=>'1']);
+foreach([20,50,100] as $size){
+    $query=['group'=>'order','city'=>'Nevşehir','pageSize'=>(string)$size];
+    $firstSized=$products->listing(1,$query+['ifRevision'=>$groupedFirst['revision']]);
+    check($firstSized['pageSize']===$size&&$firstSized['items']===array_slice($exportNevsehir['items'],0,$size),'A size change must invalidate the page revision.');
+    $lastSized=$products->listing(1,$query+['page'=>999]);
+    check($lastSized['page']===intdiv(252,$size)&&$lastSized['items']===array_slice($exportNevsehir['items'],$lastSized['page']*$size),'Last order page preserves export order.');
+}
 $largeOrders=array_filter($exportNevsehir['items'],static fn($item)=>count($item['deliveries'][0]['products'])===12 && $item['quantity']===12);
 check(count($groupedFirst['items'])===10 && count($largeOrders)===1 && $exportNevsehir['total']===253
     && $groupedFirst['items']===array_slice($exportNevsehir['items'],0,10)

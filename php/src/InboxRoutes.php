@@ -24,11 +24,11 @@ final class InboxRoutes
             $status=Validation::choice($_GET['status']??'waiting',InboxStatus::FILTERS);
             $provider=Validation::choice($_GET['provider']??'all',['all',...array_keys(InboxQuestionFilters::PROVIDERS),...array_keys(DirectMarketplaceConnections::PROVIDERS)]);
             $search=Validation::text($_GET['q']??'','SKU veya sipariş numarası',100,true);
-            $size=(int)Validation::choice($_GET['size']??'50',['10','50']);
+            $size=(int)Validation::choice($_GET['size']??'50',['10','20','50','100']);
             $sort=Validation::choice($_GET['sort']??'newest',['newest','oldest']);
             $table=in_array($_GET['presentation']??'',['table','download'],true);
             Http::json($repo->summary((int)$user['id'],$page,($_GET['unread']??'')==='1',$scope,$status==='all'?'waiting':$status,
-                $provider==='all'?null:$provider,$search,$size,$sort,$table));
+                $provider==='all'?null:$provider,$search,$size,$sort,$table,($_GET['presentation']??'')==='table'));
         }
         if($path==='/api/inbox/scan'&&$method==='POST'){
             $company=$this->security->company($user,$_GET['company']??null);

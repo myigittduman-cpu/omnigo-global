@@ -1,3 +1,4 @@
+import {tableSizeControl} from './table-size.js';
 import {api} from './api.js';
 import {loadingState} from './content-state.js';
 import {paintContent} from './content-paint.js';
@@ -8,7 +9,6 @@ import {paginationButtons} from './pagination-controls.js';
 import {bindShipmentSync} from './shipment-sync.js';
 import {esc,openDialog,platform} from './ui.js';
 
-const pageSize=10;
 
 function tableRows(model){
  const items=model.data?.items??[];
@@ -31,16 +31,16 @@ export function openDeliveryListAdditions({endpoint,scope,query,title,current,on
  const root=dialog.querySelector('.delivery-additions'),rows=root.querySelector('tbody'),nav=root.querySelector('nav');
  const message=root.querySelector('[data-additions-message]'),scroll=root.querySelector('.delivery-additions-scroll');
  const events=new AbortController(),active=()=>dialog.open&&root.isConnected&&current();
- const model={page:0,data:null,revision:null,error:'',message:'',loading:true,saving:false};
+ const model={page:0,pageSize:10,data:null,revision:null,error:'',message:'',loading:true,saving:false};
  const reads=latestPageRead(model,active);
  function paint(){
   if(!active())return;
   paintContent(rows,tableRows(model));
-  const pages=Math.ceil((model.data?.total??0)/pageSize);
-  paintContent(nav,pages>1?paginationButtons({page:model.page,count:pages,attribute:'data-additions-page',disabled:model.saving}):'');
+  const pages=Math.ceil((model.data?.total??0)/model.pageSize);
+  paintContent(nav,tableSizeControl(model.pageSize,10)+(pages>1?paginationButtons({page:model.page,count:pages,attribute:'data-additions-page',disabled:model.saving}):''));
   message.textContent=model.error||model.message;
  }
- async function refresh({page=model.page}={}){
+ async function refresh({page=model.page,pageSize=model.pageSize}={}){
   if(!active())return;
   const request=reads.begin();
   try{
@@ -48,10 +48,16 @@ export function openDeliveryListAdditions({endpoint,scope,query,title,current,on
    if(!request.active())return;
    const last=Math.max(0,Math.ceil(data.total/pageSize)-1);
    if(page>last){await refresh({page:last});return;}
-   model.data=data;model.page=page;model.revision=data.revision;model.error='';
+   model.data=data;model.page=page;model.pageSize=pageSize;model.revision=data.revision;model.error='';
   }catch(error){if(request.active()&&error.name!=='AbortError')model.error=error.message;}
   finally{if(request.finish())paint();}
  }
+ nav.addEventListener('change',async event=>{
+  if(!event.target.matches('select[data-table-size]'))return;
+  const pageSize=Number(event.target.value);event.target.value=String(model.pageSize);
+  if(model.saving||!active())return;
+  await refresh({page:0,pageSize});if(active())scroll.scrollTop=0;
+ },{signal:events.signal});
  root.addEventListener('click',async event=>{
   const button=event.target.closest('button');if(!button||model.saving||!active())return;
   if(button.hasAttribute('data-additions-page')){

@@ -7,7 +7,7 @@ final class InventoryRead
     public function __construct(private Database $db){}
     public function productPage(int $company,string $search='',int $page=0,string $filter='stocked',string $provider='',int $pageSize=10,string $category='',string $sort='stable',bool $fileCenter=false,string $brand='',array $stockCategories=[],array $fileCenterCoverage=[],string $fileCenterAvailability='all',?array $fileCenterCutoffs=null): array
     {
-        $pageSize=$pageSize===50?50:10;
+        $pageSize=TablePageSize::resolve($pageSize,10);
         $page=max(0,min(100000,$page));$params=[$company];
         $filter=InventoryProductFilter::name($filter);
         $skuIdentity=InventoryLiveSkuIdentity::load($this->db,$company);

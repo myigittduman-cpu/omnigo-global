@@ -18,6 +18,7 @@ final class FileCenterRoutes
             Http::fail(403,'Pazaryeri Ürünleri bu mağazanın çalışma kapsamında etkin değil.');
         }
         $page = max(0, (int)($_GET['page'] ?? 0));
+        $pageSize = (int)($_GET['pageSize'] ?? 10);
         $target = $match[2] ?? null;
         $actor = (int)$user['id'];
         if ($match[1] === 'shopify' && $target === null && $method === 'GET') {
@@ -48,7 +49,7 @@ final class FileCenterRoutes
             $availability = Validation::choice($_GET['availability'] ?? 'stocked', FileCenterProducts::AVAILABILITY);
             $showPurchasePrice=$policy->allows($user,'inventory','viewPurchasePrice');
             $showIdentifiers=$policy->allows($user,'inventory','viewMarketplaceStocks');
-            Http::json((new FileCenterProducts($this->db))->listing($company,$page,$query,$sort,$brand,$showPurchasePrice,$availability,$showIdentifiers));
+            Http::json((new FileCenterProducts($this->db))->listing($company,$page,$query,$sort,$brand,$showPurchasePrice,$availability,$showIdentifiers,$pageSize));
         }
         if ($match[1] === 'products' && $target === 'selection' && $method === 'DELETE') {
             $count = FileCenterSelection::products($this->db,$company,$actor,Http::body()['items'] ?? null);
@@ -62,7 +63,7 @@ final class FileCenterRoutes
             if ($method === 'DELETE' && $target === 'selection') {
                 Http::json(['removed'=>$archive->remove($company,$actor,Http::body()['items'] ?? null)]);
             }
-            if ($method === 'GET' && $target === null) Http::json($archive->listing($company, $actor, $page));
+            if ($method === 'GET' && $target === null) Http::json($archive->listing($company, $actor, $page, $pageSize));
             if ($method === 'GET' && $target !== null && ctype_digit($target)) {
                 $file = $archive->read($company, $actor, (int)$target);
                 header('Content-Type: '.$file['mime']);

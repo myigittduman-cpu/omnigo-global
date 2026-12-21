@@ -5,8 +5,6 @@ namespace Omnigo;
 /** Read-only projection of attached seller offers. Never use order prices or guessed identifiers. */
 final class InventoryMarketplaceStatus
 {
-    private const PAGE_SIZE=10;
-
     public function __construct(private Database $db,private ?DirectMarketplaceStore $directStore=null){}
 
     public function listing(int $company,array $input):array
@@ -27,7 +25,7 @@ final class InventoryMarketplaceStatus
         if($page===false||!is_string($query)||mb_strlen($query)>120||!is_string($provider)||!in_array($filter,['all','active','closed'],true)){
             throw new \InvalidArgumentException('Pazaryeri, arama, durum veya sayfa bilgisini kontrol edin.');
         }
-        return $this->read($company,trim($provider),$filter,$page,self::search($query));
+        return $this->read($company,trim($provider),$filter,$page,self::search($query),pageSize:TablePageSize::resolve($input['pageSize']??null,10));
     }
 
     /** Seller offers, not stock-card totals. A missing local card must not hide a verified listing. */
@@ -148,7 +146,7 @@ final class InventoryMarketplaceStatus
         return $this->read($company,'','all',0,'',$key,$includeTeknosa)['items'][0]??throw new \OutOfBoundsException('Stok kartı bulunamadı.');
     }
 
-    private function read(int $company,string $provider,string $filter,int $page,string $query,?string $single=null,bool $includeTeknosa=false):array
+    private function read(int $company,string $provider,string $filter,int $page,string $query,?string $single=null,bool $includeTeknosa=false,int $pageSize=10):array
     {
         $now=time();
         $channels=(new InventoryStatusCoverage($this->db,$this->directStore))->channels($company,$now,includeTeknosa:$includeTeknosa);
@@ -179,9 +177,9 @@ final class InventoryMarketplaceStatus
             $keys[]=$key;
         }
         $total=count($keys);
-        $page=min($page,max(0,(int)ceil($total/self::PAGE_SIZE)-1));
+        $page=min($page,max(0,(int)ceil($total/$pageSize)-1));
         $items=[];
-        foreach(array_slice($keys,$page*self::PAGE_SIZE,self::PAGE_SIZE) as $key){
+        foreach(array_slice($keys,$page*$pageSize,$pageSize) as $key){
             $card=$cards[$key];$markets=[];$identifiers=[];
             foreach($channels as $name=>$channel){
                 $group=$offers[$key][$name]??[];
@@ -208,7 +206,7 @@ final class InventoryMarketplaceStatus
             $providers[]=$channel;
         }
         return ['cardCount'=>count($cards),'providers'=>$providers,'items'=>$items,'total'=>$total,'page'=>$page,
-            'pageSize'=>self::PAGE_SIZE,'provider'=>$provider,'filter'=>$filter];
+            'pageSize'=>$pageSize,'provider'=>$provider,'filter'=>$filter];
     }
 
     private function cards(int $company,array $profile,?string $single,bool $includeTeknosa):array

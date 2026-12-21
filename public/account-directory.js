@@ -14,19 +14,21 @@ export function bindAccountDirectory(root,state,{current,openChild,drafts,compan
   filters.elements.company.replaceChildren(new Option(company.name,String(company.id)));
   filters.elements.company.disabled=true;
  }
+ let pageSize=company?8:3;
+ pages.onchange=event=>{pageSize=Number(event.target.value);page=1;void refresh();};
  let role='client',page=1,data=null,request=0,appliedQuery='';
  const valid=()=>root.isConnected&&current();
  async function refresh(){
   if(!valid())return;const sequence=++request,values={...Object.fromEntries(new FormData(filters)),q:appliedQuery};status.textContent=t('Kullanıcılar yükleniyor…');
   if(company&&role==='client')values.company=String(company.id);
-  try{const result=await api('/admin/users?'+new URLSearchParams({...values,role,page,pageSize:company?8:3}));if(!valid()||sequence!==request)return;
+  try{const result=await api('/admin/users?'+new URLSearchParams({...values,role,page,pageSize}));if(!valid()||sequence!==request)return;
    const nextTable=document.createElement('div');
    nextTable.innerHTML=accountDirectoryRows(result);
    await Promise.allSettled([...nextTable.querySelectorAll('img')].map(image=>image.decode()));
    if(!valid()||sequence!==request)return;
    const previousScroll=table.querySelector('.account-directory-scroll')?.scrollLeft??0;
    const previousPageButton=pages.contains(document.activeElement)?document.activeElement.dataset.directoryGoto:null;
-   data=result;page=result.page;table.replaceChildren(...nextTable.childNodes);status.textContent=t('Güncel hesaplar gösteriliyor.');pages.innerHTML=accountDirectoryPagination(result);
+   data=result;page=result.page;table.replaceChildren(...nextTable.childNodes);status.textContent=t('Güncel hesaplar gösteriliyor.');pages.innerHTML=accountDirectoryPagination(result,company?8:3);
    table.querySelector('.account-directory-scroll').scrollLeft=previousScroll;
    if(previousPageButton){
     const target=[...pages.querySelectorAll('button:not(:disabled)')].find(button=>button.dataset.directoryGoto===previousPageButton)||pages.querySelector('button:not(:disabled)');

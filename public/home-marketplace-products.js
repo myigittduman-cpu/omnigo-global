@@ -1,3 +1,4 @@
+import {tableSizeControl} from './table-size.js';
 import {api} from './api.js';
 import {esc,money,toast} from './ui.js';
 import {currentLocale,html,t} from './i18n.js';
@@ -104,7 +105,7 @@ export function openMarketplaceProducts(channel,state){
    frame.innerHTML=loadingState('Ürünler yükleniyor…');nav.replaceChildren();markup=pageButtons='';
   }
   try{
-   const params=new URLSearchParams({company:token.company,provider:channel,query,filter,page});
+   const params=new URLSearchParams({company:token.company,provider:channel,query,filter,page,pageSize:model.pageSize||20});
    const data=await api('/inventory/marketplace-products?'+params,'GET',undefined,{signal:read.signal});
    if(!read.active())return;
    if(data?.provider!==channel||data.filter!==filter||!Array.isArray(data.items)||!Number.isSafeInteger(data.total)||
@@ -118,7 +119,7 @@ export function openMarketplaceProducts(channel,state){
    caption.textContent=[countText,data.ready&&!data.complete?t('Kısmi katalog'):'',t('Son kontrol')+' · '+stamp(data.checkedAt)].filter(Boolean).join(' · ');
    const view=productTable(data,Boolean(query),data.showPrices===true&&inventoryCapabilities(state).viewSales);
    const pages=Math.ceil(data.total/data.pageSize);
-   const controls=pages>1?paginationButtons({page:data.page,count:pages,attribute:'data-market-page'}):'';
+   const controls=data.total>20?tableSizeControl(data.pageSize)+paginationButtons({page:data.page,count:pages,attribute:'data-market-page'}):'';
    if(view!==markup){
     const restore=preserveTablePosition(frame);
     frame.innerHTML=markup=view;
@@ -151,6 +152,7 @@ export function openMarketplaceProducts(channel,state){
  form.onsubmit=event=>{event.preventDefault();void load({query:input.value.trim(),page:0});};
  form.querySelector('[data-market-reload]').onclick=()=>void load();
  switcher.onclick=()=>void load({page:0,filter:model.filter==='active'?'unknown':'active'});
+ nav.onchange=event=>void load({pageSize:Number(event.target.value),page:0},true);
  nav.onclick=event=>{
   const button=event.target.closest('[data-market-page]');
   if(button)void load({page:Number(button.dataset.marketPage)},true);

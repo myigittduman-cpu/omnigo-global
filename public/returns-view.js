@@ -1,3 +1,4 @@
+import {tableSizeControl} from './table-size.js';
 import {paginationButtons} from './pagination-controls.js';
 import {labelMap as localizedLabels} from './i18n.js';
 import {loadingState} from './content-state.js';
@@ -57,7 +58,7 @@ export function returnsView(model){
   <td><span class="return-cell-label" aria-hidden="true">${i18nT(labels[6])}</span>${row.quantity??'—'}</td><td><span class="return-cell-label" aria-hidden="true">${i18nT(labels[7])}</span>${row.amountCents==null?'—':money(row.amountCents)}</td>
   <td><span class="return-cell-label" aria-hidden="true">${i18nT(labels[8])}</span><span class="return-status ${esc(row.group)}">${esc(i18nT(row.statusLabel))}</span></td><td><span class="return-cell-label" aria-hidden="true">${i18nT(labels[9])}</span>${esc(row.reason||'—')}</td>
  </tr>`).join('');
- const pageSize=data?.pageSize??20,pages=Math.max(1,Math.ceil((data?.total??0)/pageSize));
+ const pageSize=data?.pageSize??model.pageSize??20,pages=Math.max(1,Math.ceil((data?.total??0)/pageSize));
  const feedback=model.error||(data?i18nText`${data.total} aktarılan talep kaydı`:i18nT('Talepler yükleniyor…'));
  const placeholder=model.loading?loadingState('Talepler yükleniyor…',{compact:true}):model.error?i18nT('Liste alınamadı. Yeniden deneyin.'):i18nT(data?.sources?.length?'Bu filtrede aktarılmış talep yok. Bağlantı kapsamı için aktarım ayrıntılarına bakabilirsiniz.':'Bu filtrede aktarılmış talep yok.');
  return i18nHtml`<div class="return-control-panel workspace-control-panel"><div data-return-output></div>${filters}</div><p class="return-feedback ${model.error?'return-error':''}" role="status">${esc(feedback)}</p>
@@ -67,6 +68,7 @@ export function returnsView(model){
    <tbody>${rows||i18nHtml`<tr><td colspan="${labels.length}">${placeholder}</td></tr>`}</tbody>
   </table></div>
   <nav class="return-pagination" aria-label="Talep tablosu sayfaları">
+   ${tableSizeControl(pageSize)}
    <button class="btn" type="button" data-returns-page="${Math.max(0,model.page-1)}" ${disabled||!model.page?'disabled':''}>Önceki</button>
    ${paginationButtons({page:model.page,count:pages,attribute:'data-returns-page',disabled:model.loading})}
    <button class="btn" type="button" data-returns-page="${model.page+1}" ${disabled||!data?.hasMore?'disabled':''}>Sonraki</button>

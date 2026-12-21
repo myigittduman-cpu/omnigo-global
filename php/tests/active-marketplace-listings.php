@@ -46,6 +46,7 @@ $from('idefix','catalog','only-ready',true,88);
 $service=new ActiveMarketplaceListings($db);
 $read=fn(string $q='',string $m='',int $p=0)=>$service->page(2,$q,$m,$p);
 $first=$read();$items=array_column($first['items'],null,'sku');
+foreach([20,50,100] as $size)checkPilot($service->page(2,'','',0,$size)['pageSize']===$size,'Page size must be honored');
 checkPilot($first['total']===3&&$first['pageSize']===15,'Yalnız taze, bu ilana ait gerçek aktiflik kanıtı.');
 checkPilot($first['providers']===['Hepsiburada','PTT AVM','Trendyol'],'Doğrulanmış sağlayıcı seçenekleri.');
 checkPilot($items['ABC_50%']['quantity']===7&&$items['qty-unknown']['quantity']===null&&$items['shared-zero']['quantity']===0,'Pozitif, sıfır ve eksik kaynak stokları ayrı.');

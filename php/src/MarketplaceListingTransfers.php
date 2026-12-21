@@ -22,7 +22,7 @@ final class MarketplaceListingTransfers
         return ['requestId'=>null,'done'=>true,'lines'=>$fallbackLines??$this->plan($company,$card)['lines']];
     }
 
-    public function status(int $company,?string $card,?int $page,?string $group=null): array
+    public function status(int $company,?string $card,?int $page,?string $group=null,int $pageSize=20): array
     {
         // A request can contain both successful and incomplete lines. Its done flag only controls the badge and retries.
         $stateFilter=match($group){
@@ -43,7 +43,7 @@ final class MarketplaceListingTransfers
         $pending=(int)$this->db->one("SELECT COUNT(*) AS total FROM marketplace_listing_transfers t
             WHERE $where AND t.done=0",$params)['total'];
         if($page===null)return ['pending'=>$pending];
-        $pageSize=20;
+        $pageSize=TablePageSize::resolve($pageSize,20);
         $cardKey=InventoryStockCard::productKeySql($this->db,'t','card_key');
         // Page individual marketplace lines so completed rows cannot precede an issue on a later page.
         if($this->db->mysql()){

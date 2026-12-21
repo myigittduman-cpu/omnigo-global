@@ -21,6 +21,10 @@ $save(1,'sync_pazarama',['lastSuccessAt'=>$now]);$save(1,'order_pazarama',['exte
 $list=new ReturnRequestList($db);$result=$list->listing($admin,1,[]);check($result['total']===44&&count($result['items'])===20&&$result['hasMore'],'20li sayfalama');
 check(!str_contains(json_encode($result),'OTHER'),'Firmalar birbirine karışmaz');
 check($list->listing($admin,1,['provider'=>'n11','search'=>'000ABC'])['items'][0]['skus']===['000ABC'],'SKU yalnız eşleşen sipariş ürününden gelir ve aranabilir.');
+foreach([50,100] as $size){
+    $resized=$list->listing($admin,1,['pageSize'=>(string)$size,'page'=>2,'provider'=>'n11','search'=>'000123']);
+    check($resized['pageSize']===$size&&$resized['page']===0&&count($resized['items'])===43&&!$resized['hasMore'],'Filtreli taleplerin sayfa boyutu ve sayfa sınırı');
+}
 $second=$list->listing($admin,1,['page'=>2]);check(count($second['items'])===4&&!$second['hasMore'],'Son sayfa doğru');
 $filtered=$list->listing($admin,1,['status'=>'pending','provider'=>'n11','search'=>'000123']);check($filtered['total']===43,'Pazaryeri, durum, sipariş filtresi');
 check($list->listing($admin,1,['provider'=>'n11','search'=>'Eşleşen ürün'])['total']===43,'Ürün adı doğrulanmış sipariş satırından gelir ve aranabilir');

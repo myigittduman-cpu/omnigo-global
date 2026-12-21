@@ -7,6 +7,18 @@ import {shipmentTable,shipmentDisplayColumns} from '../public/shipments-view.js'
 const card=(id,state)=>({id,version:1,dispatchState:state,selectionKey:`${id}:${state}`,fulfillmentStatus:state,city:'Ankara',active:true,issues:[],products:[{title:'Test',quantity:1}],provider:'n11'});
 const items=[card(1,'pending'),card(1,'shipped'),card(2,'shipped'),card(3,'pending')];
 const model={queue:'all',city:'Ankara',date:'2026-10-26',selected:new Set(),manualSelection:false,data:{items,cities:[],sync:{}}};
+test('active delivery cards resize without changing selection or repeating rows',()=>{
+ const rows=Array.from({length:101},(_,index)=>card(index+1,'pending'));
+ const selected=new Set(rows.map(item=>item.selectionKey));
+ for(const cardSize of [15,20,50,100]){
+  const render=page=>deliveryView({...model,page,cardSize,selected,data:{...model.data,items:rows}});
+  const first=render(0),second=render(1);
+  assert.match(first,new RegExp('value="'+cardSize+'" selected'));
+  assert.equal(first.match(/data-order="/g).length,cardSize);
+  assert.ok(second.includes('data-order="'+(cardSize+1)+':pending"'));
+  assert.equal(selected.size,101);
+ }
+});
 test('both shipment statuses open selected and refresh preserves explicit choices',()=>{
  assert.deepEqual([...refreshedDeliverySelection(model,items)],['1:pending','1:shipped','2:shipped','3:pending']);
  assert.deepEqual([...selectPageDeliveries(items,true)],['1:pending','1:shipped','2:shipped','3:pending']);

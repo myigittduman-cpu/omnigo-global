@@ -21,8 +21,8 @@ export function bindManagementOrders(root,state){
  if(root.pageRefresh||state.user?.role!=='admin'||!(Number(state.company)>0))return;
  const token=workspaceToken(state);
  const current=()=>root.isConnected&&sameWorkspace(state,token)&&state.user?.role==='admin'&&state.view===(shopify?'shopify':'orders');
- const model={productMode:shipmentProductMode(token.company),query:'',provider:shopify?'shopify':'all',province:'all',page:0,data:null};
- const snapshot=pageSnapshot(state,shopify?'shopify-managementOrders':'managementOrders',['query','provider','province','page','data']);
+ const model={productMode:shipmentProductMode(token.company),query:'',provider:shopify?'shopify':'all',province:'all',page:0,pageSize:15,data:null};
+ const snapshot=pageSnapshot(state,shopify?'shopify-managementOrders':'managementOrders',['query','provider','province','page','pageSize','data']);
  snapshot.restore(model);
  const reads=latestPageRead(model,current);
  root.innerHTML=managementOrdersShell(model);
@@ -45,15 +45,15 @@ export function bindManagementOrders(root,state){
   paintContent(pager,data?managementOrdersPager(data):'');
   feedback.textContent=data?(data.total?text`${data.total} sipariş · En yeni siparişler üstte`:t('Bu filtrelere uygun sipariş bulunmuyor.')):t('Siparişler yükleniyor…');
  }
- async function refresh({background=false,scroll=false}={}){
+ async function refresh({background=false,scroll=false,page=model.page,pageSize=model.pageSize}={}){
   if(!current()||(background&&(model.loading||isEditing())))return;
   const request=reads.begin();
   if(!background)frame.setAttribute('aria-busy','true');
-  const query=new URLSearchParams({company:token.company,view:'management',query:model.query,provider:model.provider,province:model.province,page:model.page});
+  const query=new URLSearchParams({company:token.company,view:'management',query:model.query,provider:model.provider,province:model.province,page,pageSize});
   try{
    const data=await api('/admin/orders?'+query,'GET',undefined,{signal:request.signal});
    if(!request.active()||(background&&isEditing()))return;
-   model.page=data.page;model.data=data;snapshot.save(model);paint(data);markPageUpdated();
+   model.page=data.page;model.pageSize=data.pageSize;model.data=data;snapshot.save(model);paint(data);markPageUpdated();
    if(scroll)scrollTableStart(root,'.management-orders-scroll');
   }catch(error){
    if(!request.active())return;
@@ -73,6 +73,11 @@ export function bindManagementOrders(root,state){
  bindLiveSearch(root,{formSelector:'[data-order-filters]',fieldName:'query',current});
  form.addEventListener('submit',event=>{event.preventDefault();if(current())void applyFilters({commitSearch:true}).catch(()=>{});});
  form.addEventListener('change',event=>{if(event.target.matches('select')&&current())void applyFilters().catch(()=>{});});
+ pager.addEventListener('change',event=>{
+  if(!current()||!event.target.matches('select[data-table-size]'))return;
+  const pageSize=Number(event.target.value);event.target.value=String(model.pageSize);
+  void refresh({page:0,pageSize,scroll:true}).catch(()=>{});
+ });
  root.addEventListener('click',async event=>{
   const button=event.target.closest('button');
   if(!current()||!button||button.disabled)return;

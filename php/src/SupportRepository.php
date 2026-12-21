@@ -31,13 +31,14 @@ final class SupportRepository
             }
         }
     }
-    public function listing(array $user,int $company,int $page=0): array
+    public function listing(array $user,int $company,int $page=0,int $size=20): array
     {
         $this->authorize($user,$company);
         if($page<0||$page>10000)Http::fail(400,'Sayfa geçersiz.');
-        $offset=$page*20;
-        $rows=$this->db->all("SELECT id,subject,category,status,created,updated FROM support_tickets WHERE company_id=? AND status<>'deleted' ORDER BY updated DESC,id DESC LIMIT 21 OFFSET $offset",[$company]);
-        return ['available'=>true,'items'=>array_slice($rows,0,20),'hasMore'=>count($rows)>20];
+        $size=TablePageSize::resolve($size,20);
+        $limit=$size+1;$offset=$page*$size;
+        $rows=$this->db->all("SELECT id,subject,category,status,created,updated FROM support_tickets WHERE company_id=? AND status<>'deleted' ORDER BY updated DESC,id DESC LIMIT $limit OFFSET $offset",[$company]);
+        return ['available'=>true,'items'=>array_slice($rows,0,$size),'hasMore'=>count($rows)>$size];
     }
     private function ticket(array $user,int $company,int $id,bool $lock=false): array
     {

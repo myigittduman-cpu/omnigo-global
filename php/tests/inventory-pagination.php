@@ -27,6 +27,9 @@ verify($first['items'][9]['sku']==='SKU010'&&$second['items'][0]['sku']==='SKU01
 $seen=[];
 for($page=0;$page<6;$page++)foreach($read->listing(1,'',$page)['items'] as $item)$seen[]=$item['sku'];
 verify(count($seen)===51&&count(array_unique($seen))===51,'Altı sayfa tüm ürünleri bir kez gösterir.');
+$twenty=$read->listing(1,'',2,'stocked','',20);
+verify(count($twenty['items'])===11&&$twenty['items'][0]['sku']==='SKU041','20 ürün seçimi ve son sayfa.');
+verify(count($read->listing(1,'',0,'stocked','',100)['items'])===51,'100 ürün seçimi.');
 $fifty=$read->listing(1,'',0,'stocked','',50);
 $last=$read->listing(1,'',1,'stocked','',50);
 verify($fifty['pageSize']===50&&count($fifty['items'])===50&&$fifty['items'][49]['sku']==='SKU050','50 ürün seçimi.');

@@ -1,3 +1,4 @@
+import {tableSizeControl} from './table-size.js';
 import {contentError,loadingState} from './content-state.js';
 import {documentOutputActions} from './document-output-actions.js';
 import {currentLocale,html,t,text} from './i18n.js';
@@ -135,14 +136,12 @@ function refundItemTable(items=[],placeholder) {
   return table('İade kayıtları',refundItemHeaders,rows,{details:true,placeholder});
 }
 
-function reportPager({page,pageSize},total,{fixedSize=false}={}) {
+function reportPager({page,pageSize},total,initial=10) {
   const pending=total===undefined,pages=Math.max(1,Math.ceil((total??0)/pageSize)),position=page-1;
   // Shared buttons use zero-based data attributes. Report endpoints use one-based pages.
   const numbered=paginationButtons({page:position,count:pages,attribute:'data-finance-index',disabled:pending});
   return html`<nav class="finance-report-pager" aria-label="Rapor tablosu sayfaları">
-    ${fixedSize?'':html`<label>Sayfa başına kayıt<select data-finance-size ${pending?'disabled':''}>
-      ${[10,20,50].map(size=>html`<option value="${size}" ${size===pageSize?'selected':''}>${size}</option>`).join('')}
-    </select></label>`}
+    ${tableSizeControl(pageSize,initial)}
     <span>${pending?'—':esc(text`${count(total)} kayıt`)}</span>
     <div class="finance-page-buttons">
       <button type="button" class="btn" data-finance-page="${page-1}" ${page<=1?'disabled':''}>Önceki</button>
@@ -175,7 +174,7 @@ export function financeReportResult(view,report,model,companyName='',error='') {
     ${profit?html`
       ${report?.limitedByActivation&&report.startedAt?html`<p class="report-note">Kârlılık verileri ${esc(date(report.startedAt))} tarihinden itibaren kaydediliyor. Önceki dönemler toplama dahil edilmedi.</p>`:''}
       ${table('Sipariş bazında satış ve kesintiler',profitabilityHeaders,profitabilityRows(report?.rows),{details:true,placeholder:detailsPlaceholder})}
-      ${reportPager(model,report?.total,{fixedSize:true})}
+      ${reportPager(model,report?.total)}
     `:html`
     ${refund?refundMetrics(report??undefined):feeMetrics(report??undefined)}
     ${refund?refundCoverageTable(report?.coverage,coveragePlaceholder):feeCoverageTable(report?.channels,coveragePlaceholder)}

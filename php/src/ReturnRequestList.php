@@ -22,6 +22,7 @@ final class ReturnRequestList
         }
         if($type==='all'&&(!$includeCancellations||!$includeReturns))$type=$includeCancellations?'cancellation':'return';
         if(!in_array($provider,['all',...array_keys(self::PROVIDERS)],true)||!in_array($status,['all','pending','approved','refunded','rejected','cancelled','unknown'],true)||mb_strlen($search)>180)Http::fail(400,'İade filtresi geçersiz.');
+        $size=TablePageSize::resolve($query['pageSize']??null,20);
         $page=filter_var($query['page']??0,FILTER_VALIDATE_INT,['options'=>['min_range'=>0,'max_range'=>10000]]);if($page===false)Http::fail(400,'Sayfa geçersiz.');
         $items=[];$sources=[];
         if($provider==='shopify')ShopifyPageScope::requireAvailable($this->db,$company,$user);
@@ -99,8 +100,8 @@ final class ReturnRequestList
             }
         }
         usort($items,ReturnRequestOrder::compare(...));
-        $total=count($items);$page=min($page,max(0,(int)ceil($total/20)-1));
-        return ['items'=>$all?$items:array_slice($items,$page*20,20),'total'=>$total,'page'=>$page,'pageSize'=>20,'hasMore'=>($page+1)*20<$total,'sources'=>$sources];
+        $total=count($items);$page=min($page,max(0,(int)ceil($total/$size)-1));
+        return ['items'=>$all?$items:array_slice($items,$page*$size,$size),'total'=>$total,'page'=>$page,'pageSize'=>$size,'hasMore'=>($page+1)*$size<$total,'sources'=>$sources];
     }
 
     public function pendingCount(int $company,bool $includeCancellations=true,bool $includeReturns=true): int

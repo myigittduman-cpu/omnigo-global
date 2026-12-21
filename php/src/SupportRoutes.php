@@ -14,7 +14,7 @@ final class SupportRoutes
         if($path==='/api/support/tickets'){
             if($method==='GET'){
                 $page=filter_var($_GET['page']??0,FILTER_VALIDATE_INT,['options'=>['min_range'=>0,'max_range'=>10000]]);
-                if($page===false)Http::fail(400,'Sayfa geçersiz.');Http::json($repo->listing($user,$company,$page));
+                if($page===false)Http::fail(400,'Sayfa geçersiz.');Http::json($repo->listing($user,$company,$page,TablePageSize::resolve($_GET['pageSize']??null,20)));
             }
             if($method==='POST')Http::json(['id'=>$repo->create($user,$company,Http::body())],201);
         }

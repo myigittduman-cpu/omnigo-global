@@ -123,6 +123,10 @@ check(!$combined['items'][0]['documents']['invoice']&&$combined['items'][2]['doc
     'Bekleyen ve tamamlanan faturalar aynı listede kendi durumlarını korumalı.');
 check(count($queue->selected(1,'invoice','all',[$partial=>1,$invoiceOnActive=>1]))===2,
     'Birleşik listeden her iki durum birlikte seçilebilmeli.');
+foreach([20,100] as $size){
+    $resized=(new ShipmentDocumentQueue($db,$cipher,true))->page(1,'invoice','all',1,$size);
+    check($resized['pageSize']===$size&&$resized['page']===0&&count($resized['items'])===14,'Belge sayfası büyüdüğünde müşteri kapsamı korunur.');
+}
 check((new ShipmentDocumentQueue($db,$cipher,true))->page(1,'invoice','all',0,50)['total']===14,
     'Birleşik liste müşteri görünürlük sınırını korumalı.');
 $db->run("UPDATE shipment_entries SET row_status='cancelled', cancelled=1 WHERE id=?", [$partial]);

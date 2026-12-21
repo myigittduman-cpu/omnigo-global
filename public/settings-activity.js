@@ -1,3 +1,4 @@
+import {tableSizeControl} from './table-size.js';
 import {api} from './api.js';
 import {scrollTableStart} from './table-page-scroll.js';
 import {html,t,currentLocale} from './i18n.js';
@@ -9,14 +10,15 @@ export function settingsActivityView(kind){
 }
 const stateNote=()=>t('Mevcut oturumunuz ve kullanıcıların son giriş zamanı gösterilir. Her hesap yalnız bir kez listelenir.');
 export function bindSettingsActivity(root,state,{current}){
- if(!root)return;const kind=root.dataset.settingsActivity,endpoint=kind==='history'?'/account/activity':'/account/sessions';let page=1,sequence=0,busy=false,data,appliedQuery='';
+ if(!root)return;const kind=root.dataset.settingsActivity,endpoint=kind==='history'?'/account/activity':'/account/sessions';let page=1,pageSize=25,sequence=0,busy=false,data,appliedQuery='';
  const valid=()=>root.isConnected&&current();
  const status=root.querySelector('[data-activity-status]'),search=root.querySelector('[data-activity-query]');
+ root.querySelector('[data-activity-numbers]').onchange=event=>{pageSize=Number(event.target.value);page=1;void refresh({scrollToTable:true});};
  async function refresh({scrollToTable=false}={}){
   const request=++sequence;status.textContent=t('Kayıtlar yükleniyor…');
-  try{const result=await api(endpoint+'?'+new URLSearchParams({page,q:appliedQuery}));if(!valid()||request!==sequence)return;data=result;
+  try{const result=await api(endpoint+'?'+new URLSearchParams({page,pageSize,q:appliedQuery}));if(!valid()||request!==sequence)return;data=result;
    root.querySelector('[data-activity-list]').innerHTML=kind==='history'?historyTable(result.items):sessionsTable(result.items);
-   root.querySelector('[data-activity-numbers]').innerHTML=paginationButtons({page:page-1,count:result.pages??page+Number(result.hasMore),attribute:'data-activity-page'});root.querySelector('[data-activity-prev]').disabled=page<=1;root.querySelector('[data-activity-next]').disabled=!result.hasMore;status.textContent=t('Güncel kayıtlar gösteriliyor.');
+   root.querySelector('[data-activity-numbers]').innerHTML=tableSizeControl(pageSize,25)+paginationButtons({page:page-1,count:result.pages??page+Number(result.hasMore),attribute:'data-activity-page'});root.querySelector('[data-activity-prev]').disabled=page<=1;root.querySelector('[data-activity-next]').disabled=!result.hasMore;status.textContent=t('Güncel kayıtlar gösteriliyor.');
    if(scrollToTable)scrollTableStart(root,'.settings-activity-scroll');
   }catch(error){if(valid()&&request===sequence)status.textContent=error.message;}
  }

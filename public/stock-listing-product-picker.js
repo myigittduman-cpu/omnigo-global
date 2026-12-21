@@ -1,3 +1,4 @@
+import {tableSizeControl} from './table-size.js';
 import {api} from './api.js';
 import {contentError,loadingState} from './content-state.js';
 import {latestPageRead} from './latest-page-read.js';
@@ -16,8 +17,9 @@ export function openStockListingProductPicker({endpoint,company,current,onSelect
  const results=picker.querySelector('[data-product-pick-results]'),pages=picker.querySelector('[data-product-pick-pages]'),model={};
  const alive=()=>current()&&dialog.open&&picker.isConnected;
  const read=latestPageRead(model,alive);
- let items=[],query=resume?.query??'',page=resume?.page??0,refreshOnShow=false,rendered,pagination;
+ let items=[],pageSize=resume?.pageSize??10,query=resume?.query??'',page=resume?.page??0,refreshOnShow=false,rendered,pagination;
  form.elements.query.value=resume?.draft??query;
+ pages.onchange=event=>{pageSize=Number(event.target.value);page=0;void load();};
  async function load(quiet=false){
   if(!alive())return;
   refreshOnShow=false;
@@ -28,18 +30,18 @@ export function openStockListingProductPicker({endpoint,company,current,onSelect
    results.innerHTML=loadingState('Stok kartları aranıyor…',{compact:true});
   }
   try{
-   const params=new URLSearchParams({query,page,pageSize:10,filter:'all'});
+   const params=new URLSearchParams({query,page,pageSize,filter:'all'});
    const result=await api(endpoint('?'+params),'GET',undefined,{signal:request.signal});
    if(!request.active())return;
    const focused=quiet&&results.contains(document.activeElement)?items[Number(document.activeElement.dataset.productPick)]?.key:null;
    const scroll=results.scrollTop;
    items=result.items.filter(item=>!item.removed&&!item.pending);
-   const count=Math.ceil(result.total/10);
+   const count=Math.ceil(result.total/pageSize);
    page=result.page??page;
    const rows=items.length?`<ul>${items.map((item,index)=>`<li><button type="button" class="btn" data-product-pick="${index}">
     <strong>${esc(item.title)}</strong><small>${esc([item.sku,item.barcode].filter(Boolean).join(' · '))}</small>
    </button></li>`).join('')}</ul>`:'<p class="form-help">Eşleşen stok kartı bulunamadı.</p>';
-   const controls=count>1?paginationButtons({page,count,attribute:'data-product-pick-page'}):'';
+   const controls=result.total>10?tableSizeControl(pageSize,10)+paginationButtons({page,count,attribute:'data-product-pick-page'}):'';
    if(rows!==rendered)results.innerHTML=rendered=rows;
    if(controls!==pagination)pages.innerHTML=pagination=controls;
    if(resume||quiet){
@@ -68,7 +70,7 @@ export function openStockListingProductPicker({endpoint,company,current,onSelect
   if(button.hasAttribute('data-product-pick-page')){page=Number(button.dataset.productPickPage);void load();return;}
   const item=items[Number(button.dataset.productPick)];
   if(!item)return;
-  const position={query,draft:form.elements.query.value,page,scroll:results.scrollTop,key:item.key};
+  const position={pageSize,query,draft:form.elements.query.value,page,scroll:results.scrollTop,key:item.key};
   const restore=()=>openStockListingProductPicker({endpoint,company,current,onSelect,title,resume:position});
   dialog.addEventListener('close',()=>{if(current())onSelect(item,restore);},{once:true});
   dialog.close();

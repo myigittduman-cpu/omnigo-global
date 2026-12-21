@@ -105,6 +105,7 @@ verify($row($result, $overlapA, 'Stopaj')['subtotalExclusion'] === 'overlap'
 $paymentFallback = $row($result, $undated, 'Komisyon Kesintisi');
 verify($paymentFallback['date'] === '2026-10-10' && $paymentFallback['dateBasis'] === 'expected'
     && $paymentFallback['subtotalExclusion'] === 'no_statement_period', 'Ödeme tarihi ekstre dönemi yerine sayılmamalı.');
+verify($fees->read($admin, $first, [...$filters, 'pageSize' => '100'])['items'] === $result['items'], 'Larger pages preserve deduction rows.');
 verify($fees->read($admin, $first, [...$filters, 'pageSize' => '10', 'page' => '2'])['items']
     === array_slice($result['items'], 10), 'Sayfalama sırayı ve toplamları korumalı.');
 

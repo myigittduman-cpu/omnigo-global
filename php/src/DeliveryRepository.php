@@ -150,7 +150,7 @@ final class DeliveryRepository
         $selectedCities=array_values(array_diff($filterValues['allowedCities'],['Diğer / Kontrol']));
         $providers=AmazonOrderDelivery::enabled($this->db,$company)?[...Repository::CHANNELS,AmazonOrderDelivery::PROVIDER]:Repository::CHANNELS;
         if(!in_array($city,['all',...DeliveryMapper::CITIES,'Diğer / Kontrol'],true)||!in_array($provider,['all',...$providers],true)||!in_array($mode,['pending','prepared','all','delayed','shipped','cancelled','delivered','review',DeliveryPlan::ADDITIONS],true)||$page<0||$page>2000)Http::fail(400,'Teslimat filtresini kontrol edin.');
-        if(!in_array($limit,[10,20,50,250],true)&&!($limit===0&&$mode==='all'&&$page===0))Http::fail(400,'Liste boyutu geçersiz.');
+        if(!in_array($limit,[10,20,50,100,250],true)&&!($limit===0&&$mode==='all'&&$page===0))Http::fail(400,'Liste boyutu geçersiz.');
         if($visibleOnly)MarketplaceVisibility::requireVisible($provider);
         if($mode===DeliveryPlan::ADDITIONS)return ['items'=>[],'total'=>0,'page'=>$page,'hasMore'=>false,'revision'=>ShipmentRevision::read($this->db,$company)];
         $isQueue=in_array($mode,['delayed','shipped','cancelled','delivered','review'],true);

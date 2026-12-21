@@ -6,7 +6,7 @@ namespace Omnigo;
 final class OrderSearch
 {
     public function __construct(private Database $db,private ?OrderDetails $details){}
-    public function page(int $company,string $source,string $where,array $args,string $ordering,int $page,string $query,bool $management=false,string $province='all'):array
+    public function page(int $company,string $source,string $where,array $args,string $ordering,int $page,string $query,bool $management=false,string $province='all',int $size=OrderList::PAGE_SIZE):array
     {
         $search=new ShipmentSearch($query);$total=0;$selected=[];$tail=[];$offset=0;
         do{
@@ -27,13 +27,13 @@ final class OrderSearch
                     'district'=>implode(' ',array_column($destinations,'district')),
                     'productName'=>implode(' ',$numbers).' '.implode(' ',array_map(fn($p)=>($p['title']??'').' '.($p['sku']??''),$item['products']??[])),
                 ]))continue;
-                if($total%OrderList::PAGE_SIZE===0)$tail=[];$tail[]=$item;
-                if($total>=OrderList::PAGE_SIZE*$page&&$total<OrderList::PAGE_SIZE*($page+1))$selected[]=$item;
+                if($total%$size===0)$tail=[];$tail[]=$item;
+                if($total>=$size*$page&&$total<$size*($page+1))$selected[]=$item;
                 $total++;
             }
             $offset+=count($rows);
         }while(count($rows)===100);
-        $last=max(0,(int)ceil($total/OrderList::PAGE_SIZE)-1);
+        $last=max(0,(int)ceil($total/$size)-1);
         return ['items'=>$page>$last?$tail:$selected,'total'=>$total,'page'=>min($page,$last)];
     }
     public static function item(array $row):array

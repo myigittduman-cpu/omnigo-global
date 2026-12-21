@@ -32,8 +32,8 @@ final class AttentionCenter
             $counts['in_progress']++;if($state==='resolved')continue;
             $items[]=[...$item,'status'=>'in_progress','version'=>(int)($row['version']??0),'assigneeId'=>null,'assignee'=>'Omnigo','note'=>''];
         }
-        $page=filter_var($query['page']??0,FILTER_VALIDATE_INT,['options'=>['min_range'=>0,'max_range'=>100000]]);if($page===false)Http::fail(400,'Sayfa geçersiz.');$total=count($items);$page=min($page,max(0,(int)ceil($total/10)-1));
-        return ['items'=>array_slice($items,$page*10,10),'counts'=>$counts,'total'=>$total,'page'=>$page,'pageSize'=>10,'pageCount'=>max(1,(int)ceil($total/10)),'users'=>$users,'notes'=>$data['notes'],'checkedAt'=>$data['checkedAt']];
+        $page=filter_var($query['page']??0,FILTER_VALIDATE_INT,['options'=>['min_range'=>0,'max_range'=>100000]]);if($page===false)Http::fail(400,'Sayfa geçersiz.');$total=count($items);$size=TablePageSize::resolve($query['pageSize']??null,10);$page=min($page,max(0,(int)ceil($total/$size)-1));
+        return ['items'=>array_slice($items,$page*$size,$size),'counts'=>$counts,'total'=>$total,'page'=>$page,'pageSize'=>$size,'pageCount'=>max(1,(int)ceil($total/$size)),'users'=>$users,'notes'=>$data['notes'],'checkedAt'=>$data['checkedAt']];
     }
     public function save(array $user,int $company,array $data):array
     {

@@ -138,10 +138,11 @@ final class InboxRepository
             'attachmentsSupported'=>$thread['provider']==='koctas',
             'data'=>$payload,'messages'=>array_reverse(array_map(fn($m)=>['localId'=>(int)$m['id'],...json_decode($m['payload'],true,64,JSON_THROW_ON_ERROR)],$messages)),'jobs'=>$jobs];
     }
-    public function summary(int $user,int $page=0,bool $unreadOnly=false,?int $company=null,string $status='waiting',?string $provider=null,string $search='',int $pageSize=50,string $sort='newest',bool $table=false): array
+    public function summary(int $user,int $page=0,bool $unreadOnly=false,?int $company=null,string $status='waiting',?string $provider=null,string $search='',int $pageSize=50,string $sort='newest',bool $table=false,?bool $interactive=null): array
     {
         if($table&&!$this->db->pdo->inTransaction())
-            return $this->db->transaction(fn()=>$this->summary($user,$page,$unreadOnly,$company,$status,$provider,$search,$pageSize,$sort,$table));
+            return $this->db->transaction(fn()=>$this->summary($user,$page,$unreadOnly,$company,$status,$provider,$search,$pageSize,$sort,$table,$interactive));
+        $interactive=$table&&($interactive??($pageSize===10));
         $scope=$company===null?'':' AND t.company_id=?';$args=$company===null?[$user]:[$user,$company];
         if(!in_array($status,InboxStatus::FILTERS,true))Http::fail(400,'Mesaj durumu geçersiz.');
         $includeTombstones=$table&&$status==='rejected'&&!$unreadOnly;
@@ -157,7 +158,7 @@ final class InboxRepository
             $where.=' AND (NOT ('.InboxRejections::reviewable().') OR '.$rejections->unreviewed('?').')';
             $parameters[]=$user;
         }
-        if($pageSize!==10)$pageSize=50;
+        if($pageSize!==10)$pageSize=TablePageSize::resolve($pageSize,50);
         $offset=$page*$pageSize;
         $limit=$pageSize+1;
         $direction=$sort==='oldest'?'ASC':'DESC';
@@ -170,7 +171,7 @@ final class InboxRepository
             LEFT JOIN inbox_reads r ON r.message_id=m.id AND r.user_id=?$replyJoin WHERE $inbound$where$latest";
         $currentInbound=$unreadOnly?"(t.provider<>'hepsiburada' OR NOT EXISTS (SELECT 1 FROM inbox_messages q WHERE q.thread_id=m.thread_id AND q.inbound=1 AND (q.created>m.created OR (q.created=m.created AND q.id>m.id))))":'1';
         $activeReply=$table?','.InboxStatus::pendingReply().' AS active_reply,'.InboxHepsiburadaReplyVerification::sourceAnsweredSql('reply')." AS source_answered,$currentInbound AS current_inbound":'';
-        if($table&&$pageSize===10){
+        if($interactive){
             $activeReply.=','.self::queuedReplyPayload();
             if(in_array($status,['answered','approval_pending'],true))$activeReply.=','.self::sellerReplyPayload();
         }
@@ -182,8 +183,8 @@ final class InboxRepository
         $threads=array_map(static fn(array $row):array=>json_decode($row['thread_payload'],true,64,JSON_THROW_ON_ERROR),$rows);
         $products=new InboxQuestionProducts($this->db);
         $products->prime(array_map(static fn(array $row,array $thread):array=>[(int)$row['company_id'],$row['provider'],$thread],$rows,$threads));
-        $items=array_map(function($r,$t)use($table,$pageSize,$products){
-            $replyBody=$table&&$pageSize===10?self::tableReplyBody($r,$t):null;
+        $items=array_map(function($r,$t)use($table,$interactive,$products){
+            $replyBody=$interactive?self::tableReplyBody($r,$t):null;
             $replyText=$replyBody===null?[]:['replyBody'=>$replyBody];
             if($r['id']===null){
                 $attempted=$r['reply_state']!==null;
@@ -197,7 +198,7 @@ final class InboxRepository
             $status=$r['question_status'];
             return ['id'=>(int)$r['id'],'threadId'=>(int)$r['thread_id'],'companyId'=>(int)$r['company_id'],'company'=>$r['company_name'],
                 'provider'=>self::providerName($r['provider']),'preview'=>mb_substr($m['body'],0,180),
-                ...$products->present((int)$r['company_id'],$r['provider'],$t,$table&&$pageSize===10),
+                ...$products->present((int)$r['company_id'],$r['provider'],$t,$interactive),
                 'created'=>$r['created'],'unread'=>$r['read_id']===null,'replyNeeded'=>$status==='waiting','status'=>$status,
                 ...InboxQuestionFilters::identifiers($t),
                 ...($table?['question'=>$m['body'],'dateOnly'=>!empty($m['dateOnly']),'expiresAt'=>$t['expiresAt']??null,
@@ -207,11 +208,11 @@ final class InboxRepository
             ];
         },$rows,$threads);
         $count=(int)$this->db->one("SELECT COUNT(*) AS n FROM inbox_messages m JOIN inbox_threads t ON t.id=m.thread_id LEFT JOIN inbox_reads r ON r.message_id=m.id AND r.user_id=?$replyJoin WHERE m.inbound=1 AND r.message_id IS NULL$scope AND ($effective)='waiting' AND $active",$args)['n'];
-        $waitingByProvider=$table&&$pageSize===10?$this->waitingCounts($company):null;
+        $waitingByProvider=$interactive?$this->waitingCounts($company):null;
         $waiting=$waitingByProvider===null?$this->waitingCount($company,$table?$provider:null)
             :($provider===null?array_sum($waitingByProvider):($waitingByProvider[$provider]??0));
         $jobs=(new InboxQuestionActivity($this->db))->recent($company,$provider);
-        if($pageSize===50)return ['available'=>true,'items'=>$items,'unreadCount'=>$count,'waitingCount'=>$waiting,'hasMore'=>$more,'jobs'=>$jobs];
+        if(!$interactive&&$pageSize===50)return ['available'=>true,'items'=>$items,'unreadCount'=>$count,'waitingCount'=>$waiting,'hasMore'=>$more,'jobs'=>$jobs];
         [$total,$providerCounts]=$this->questionTotals($queryScope,[...$args,...$parameters],$provider);
         return ['available'=>true,'items'=>$items,'unreadCount'=>$count,'waitingCount'=>$waiting,'hasMore'=>$more,'jobs'=>$jobs,'total'=>$total,
             'providerCounts'=>$providerCounts,...($table?['waitingProviderCounts'=>(object)$waitingByProvider,'rejectedCount'=>$rejections->count($user,$company,$provider)]:[])];

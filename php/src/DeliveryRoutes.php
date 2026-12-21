@@ -23,7 +23,7 @@ final class DeliveryRoutes
         $cipher=$this->cipher??new DeliveryCipher(dirname(__DIR__).'/storage/backup.key');$orders=new DeliveryRepository($this->db,$cipher);$documents=new DeliveryDocuments($this->db,$cipher,$orders,true);
         $page=filter_var($_GET['page']??0,FILTER_VALIDATE_INT);if($page===false)Http::fail(400,'Sayfa numarası geçersiz.');
         $limit=($_GET['limit']??null)==='all'?0:filter_var($_GET['limit']??50,FILTER_VALIDATE_INT);
-        if(!in_array($limit,[0,10,20,50,250],true))Http::fail(400,'Liste boyutu geçersiz.');
+        if(!in_array($limit,[0,10,20,50,100,250],true))Http::fail(400,'Liste boyutu geçersiz.');
         if(preg_match('#^/api/admin/delivery/orders/(\d+)/correction$#D',$path,$match)){
             $correction=new DeliveryCorrectionService($this->db,$cipher);
             if($method==='GET')Http::json($correction->read($user,$company,(int)$match[1]));

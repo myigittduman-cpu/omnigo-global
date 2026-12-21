@@ -1,3 +1,4 @@
+import {tableSizeControl} from './table-size.js';
 import {api} from './api.js';
 import {contentError,loadingState} from './content-state.js';
 import {displayMoneyAmount} from './money-value.js';
@@ -40,7 +41,8 @@ export async function mountPurchasePriceImport(body,{company,current,id=null,onA
  const endpoint='/inventory/purchase-price-import?company='+encodeURIComponent(company);
  const reportUrl=key=>endpoint+'&importId='+encodeURIComponent(key);
  let report=null,working=false,retryCommand=null,page=0;
- const pageSize=25;
+ let pageSize=25;
+ body.addEventListener('change',event=>{if(!working&&event.target.matches('[data-table-size]')){pageSize=Number(event.target.value);page=0;render();}});
  const result=()=>body.querySelector('[data-import-result]');
  const changeStatus=(message,error=false)=>{
   const status=body.querySelector('[data-import-message]');
@@ -59,8 +61,8 @@ export async function mountPurchasePriceImport(body,{company,current,id=null,onA
    </div></div>
    ${report.canApply&&(report.counts.ready||!report.revision)?'<button class="btn primary" type="button" data-price-import-save>Kaydet ve aktar</button>':''}
    </header><div class="purchase-import-rows">${rows.slice(page*pageSize,(page+1)*pageSize).map(row=>rowView(row,report.canApply)).join('')}</div>
-   ${pages>1?`<nav class="purchase-import-pages" aria-label="Aktarım sayfaları">
-    <button type="button" class="btn secondary" data-import-page="${page-1}" ${page===0?'disabled':''}>Önceki</button>
+   ${rows.length>20?`<nav class="purchase-import-pages" aria-label="Aktarım sayfaları">
+    ${tableSizeControl(pageSize,25)}<button type="button" class="btn secondary" data-import-page="${page-1}" ${page===0?'disabled':''}>Önceki</button>
     <span>${page+1} / ${pages}</span>
     <button type="button" class="btn secondary" data-import-page="${page+1}" ${page===pages-1?'disabled':''}>Sonraki</button>
    </nav>`:''}`:'';

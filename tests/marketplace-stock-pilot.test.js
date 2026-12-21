@@ -141,7 +141,9 @@ test('Stok miktarı bilinmeyenle sıfırı ayırır ve yalnız doğrulanmış he
 });
 test('Filtre seçimi ve numaralı 15’li sayfalar korunur',()=>{
  assert.match(stockProviderOptions(['Trendyol','n11'],'n11'),/value="n11" selected/);
- assert.equal(stockListingPages({page:0,total:15,pageSize:15}),'');
+ const single=stockListingPages({page:0,total:15,pageSize:15});
+ assert.doesNotMatch(single,/data-stock-list-page/);
+ assert.match(single,/data-table-size[\s\S]*value="15" selected[\s\S]*value="20"[\s\S]*value="50"[\s\S]*value="100"/);
  assert.match(stockListingPages({page:1,total:16,pageSize:15}),/data-stock-list-page="1"[^>]+aria-current="page"/);
 });
 test('Dört pazaryeri tek stok kartında, farklı değerler düzenleme penceresinde',()=>{

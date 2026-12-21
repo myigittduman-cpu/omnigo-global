@@ -6,6 +6,7 @@ import {saveFeedbackFor} from '../public/save-feedback-policy.js';
 import {sourceAnsweredLabel} from '../public/inbox-reply-delivery.js';
 import {transferContents,transferTable} from '../public/transfer-status.js';
 import {loadingState,contentError} from '../public/content-state.js';
+import {tableSizeControl} from '../public/table-size.js';
 import {paginationButtons} from '../public/pagination-controls.js';
 import {esc,platform} from '../public/ui.js';
 
@@ -29,7 +30,7 @@ function reportFixture(context,card){
  const controls={'[data-transfer-table]':table,'[data-transfer-pages]':pages,'[data-transfer-note]':note,'[data-transfer-error]':error};
  const content={...element(),querySelector:selector=>controls[selector],querySelectorAll:()=>tabs,addEventListener(){}};
  const mount=fixture('transfer-status',{
-  document:{hidden:false,querySelector:()=>true},loadingState,contentError,paginationButtons,esc,platform,
+  document:{hidden:false,querySelector:()=>true},loadingState,contentError,paginationButtons,tableSizeControl,esc,platform,
   confirmAction:async()=>true,setTimeout:()=>0,clearTimeout:()=>{},
   api(path,method,body,options){
    const pending=Promise.withResolvers();
@@ -46,6 +47,20 @@ function reportFixture(context,card){
 const reportPage=(page,sku='A',state='succeeded')=>({page,pages:5,pending:2,items:[{
  requestId:'req',created:1700000000000,sku,lines:[{provider:'n11',state,retryable:state==='failed'}],
 }]});
+
+test('Aktarım sayfa boyutu grubu korur, ilk sayfaya döner ve sonraki isteğe taşınır',async context=>{
+ const f=reportFixture(context);
+ f.report.open();
+ f.calls[1].resolve(reportPage(0));await Promise.resolve();
+ await f.click('group','incomplete');f.calls[2].resolve(reportPage(0));await Promise.resolve();
+ await f.click('page',2);f.calls[3].resolve(reportPage(2));await Promise.resolve();
+ assert.match(f.pages.innerHTML,/data-table-size/);
+ f.pages.onchange({target:{matches:()=>true,value:'100'}});
+ assert.match(f.calls[4].path,/page=0&group=incomplete&pageSize=100$/);
+ f.calls[4].resolve(reportPage(0));await Promise.resolve();
+ await f.click('page',1);
+ assert.match(f.calls[5].path,/page=1&group=incomplete&pageSize=100$/);
+});
 
 test('Aktarım sekmeleri tamamlananlarla açılır, yalnız ayrıntı sorgusu grupludur',async context=>{
  assert.match(transferContents,/data-transfer-group="completed" aria-pressed="true">Aktarım Tamamlananlar/);

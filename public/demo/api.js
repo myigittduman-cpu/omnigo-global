@@ -46,7 +46,7 @@ export async function api(path,method='GET',data={}){
   if(route==='/shipments/export'&&Array.isArray(data.ids)){
    const selected=new Set(data.ids);items=items.filter(row=>selected.has(row.id));
   }
-  const pageSize=10,total=items.length,page=Math.min(Math.max(0,Number(q.get('page'))||0),Math.max(0,Math.ceil(total/pageSize)-1));
+  const pageSize=[20,50,100].includes(Number(q.get('pageSize')))?Number(q.get('pageSize')):10,total=items.length,page=Math.min(Math.max(0,Number(q.get('page'))||0),Math.max(0,Math.ceil(total/pageSize)-1));
   result={company,city,provider,month,total,totalRecords,page,pageSize,hasMore:(page+1)*pageSize<total,revision:'demo-1',items:route==='/shipments/export'?items:items.slice(page*pageSize,(page+1)*pageSize),query,filters,undo:false,deleted:false};
   if(route==='/shipments/export')result=activeShipmentExport(result);
  }else if(route==='/support/tickets')result={items:tickets,hasMore:false};

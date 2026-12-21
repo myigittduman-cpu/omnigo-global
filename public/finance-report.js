@@ -22,7 +22,7 @@ function initialFilters() {
 }
 
 const isRefundReport = view => view === 'financeRefunds';
-const focusKeys=['data-finance-coverage','data-finance-table','data-finance-size','data-finance-index','data-finance-page'];
+const focusKeys=['data-finance-coverage','data-finance-table','data-table-size','data-finance-index','data-finance-page'];
 const reportCompanyName=state=>state.companies?.find(company=>Number(company.id)===Number(state.company))?.name||'';
 
 function focusedControl(result) {
@@ -128,7 +128,7 @@ export function bindFinanceReport(root,state) {
         retry={filters,page,pageSize,focus};
         display(error.message);
       }else if(!passive&&!propagate){
-        const sizeControl=result.querySelector('[data-finance-size]');
+        const sizeControl=result.querySelector('[data-table-size]');
         if(sizeControl)sizeControl.value=String(model.pageSize);
         toast(error.message);
       }
@@ -174,10 +174,10 @@ export function bindFinanceReport(root,state) {
     }
   });
   result.addEventListener('change',event=>{
-    if(!event.target.matches('[data-finance-size]'))return;
+    if(!event.target.matches('[data-table-size]'))return;
     const pageSize=Number(event.target.value);
     event.target.value=String(model.pageSize);
-    void refresh({page:1,pageSize,focus:'[data-finance-size]'});
+    void refresh({page:1,pageSize,focus:'[data-table-size]'});
   });
   root.reportRefresh=()=>refresh({...retry,passive:true});
   if(view==='financeProfitability')watchStockTable(root,token.company,{

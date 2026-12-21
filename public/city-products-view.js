@@ -1,3 +1,4 @@
+import {tableSizeControl} from './table-size.js';
 import {contentError,loadingState} from './content-state.js';
 import {currentLocale,html,t,text} from './i18n.js';
 import {paginationButtons} from './pagination-controls.js';
@@ -57,7 +58,7 @@ export function cityProductsPager(data){
  const page=data.page,count=Math.ceil(data.total/data.pageSize);
  const total=data.total.toLocaleString(currentLocale());
  const countLabel=data.items?.[0]?.deliveries?text`${total} sipariş`:text`${total} kayıt`;
- return html`<span class="city-products-count">${countLabel}</span>
+ return html`<span class="city-products-count">${countLabel}</span>${tableSizeControl(data.pageSize,10)}
   <div class="city-products-page-buttons">
    <button type="button" class="btn" data-products-page="${page-1}" ${page===0?'disabled':''}>Önceki</button>
    ${paginationButtons({page,count,attribute:'data-products-page'})}

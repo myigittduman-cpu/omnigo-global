@@ -58,6 +58,10 @@ $status=new InventoryMarketplaceStatus($db);
 $before=$db->one('SELECT total_changes() n');
 $page=$status->listing(2,[]);
 $next=$status->listing(2,['page'=>'99']);
+foreach([20,50,100] as $size){
+    $wide=$status->listing(2,['page'=>'99','pageSize'=>(string)$size]);
+    check($wide['page']===0&&$wide['pageSize']===$size&&count($wide['items'])===13,'Market comparison page size and clamping');
+}
 check($page['total']===13&&$page['cardCount']===13&&count($page['items'])===10&&$next['page']===1&&count($next['items'])===3,'Unique, visible, paginated cards');
 $cards=array_column([...$page['items'],...$next['items']],'markets','sku');
 $identifiers=array_column([...$page['items'],...$next['items']],'marketplaceIdentifiers','sku');

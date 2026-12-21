@@ -5,7 +5,6 @@ namespace Omnigo;
 /** Read only already recorded catalogue observations for this store's connected sellers. */
 final class InventoryMarketplaceChanges
 {
-    private const PAGE_SIZE=10;
     private const ACTIONS=['catalog_observed:','catalog_readback:'];
 
     public function __construct(private Database $db,private ?DirectMarketplaceStore $directStore=null){}
@@ -13,6 +12,7 @@ final class InventoryMarketplaceChanges
     public function listing(int $company,array $input,bool $showPrices):array
     {
         $key=InventoryMarketplaceStatus::selectedKey($input['key']??'');
+        $pageSize=TablePageSize::resolve($input['pageSize']??null,10);
         $page=filter_var($input['page']??0,FILTER_VALIDATE_INT,['options'=>['min_range'=>0,'max_range'=>10000]]);
         $provider=$input['provider']??'';
         $query=$input['query']??'';
@@ -34,7 +34,7 @@ final class InventoryMarketplaceChanges
             if($ids!==null&&!isset($ids[$label]))continue;
             foreach(self::ACTIONS as $prefix)$actions[$prefix.$label]=$label;
         }
-        $items=[];$skip=$page*self::PAGE_SIZE;
+        $items=[];$skip=$page*$pageSize;
         // Pin the exact event once, even when subsequent imports pushed it off the first page.
         if($auditId!==null&&$page===0&&$actions){
             $event=$this->db->one('SELECT action,created,after_value FROM audit WHERE company_id=? AND id=?',[$company,$auditId]);
@@ -46,11 +46,11 @@ final class InventoryMarketplaceChanges
                 }
             }
         }
-        $size=self::PAGE_SIZE+count($items);
+        $size=$pageSize+count($items);
         if($actions){
             $before=null;
             do{
-                $limit=min(256,max($before===null?24:128,$skip+self::PAGE_SIZE+1));
+                $limit=min(256,max($before===null?24:128,$skip+$pageSize+1));
                 $rows=$this->batch($company,$actions,$ids,trim($query),$before,$limit,$auditId);
                 foreach($rows as $row){
                     $before=(int)$row['id'];

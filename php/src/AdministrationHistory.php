@@ -15,7 +15,8 @@ final class AdministrationHistory
         if($q!==''){$sql.=' WHERE (LOWER(actor_name) LIKE ? OR LOWER(target_name) LIKE ? OR LOWER(action) LIKE ?)';$term='%'.mb_strtolower($q).'%';array_push($params,$term,$term,$term);}
         $sql.=($q!==''?' AND':' WHERE').' action<>?';$params[]=AccountLoginActivity::ACTION;
         $total=(int)$this->db->one('SELECT COUNT(*) AS total FROM ('.$sql.') filtered_history',$params)['total'];
-        $rows=$this->db->all($sql.' ORDER BY occurred DESC,id DESC LIMIT 26 OFFSET '.(($page-1)*25),$params);
-        return ['items'=>array_map(fn($row)=>['id'=>$row['kind'].':'.$row['id'],'createdAt'=>gmdate('c',(int)$row['occurred']),'actor'=>$row['actor_name']??'Omnigo','target'=>$row['target_name']??'Kaldırılan hesap','action'=>$row['action'],'company'=>$row['company']],array_slice($rows,0,25)),'page'=>$page,'hasMore'=>count($rows)>25,'pages'=>max(1,(int)ceil($total/25))];
+        $size=TablePageSize::resolve($filter['pageSize']??null,25);
+        $rows=$this->db->all($sql.' ORDER BY occurred DESC,id DESC LIMIT '.($size+1).' OFFSET '.(($page-1)*$size),$params);
+        return ['items'=>array_map(fn($row)=>['id'=>$row['kind'].':'.$row['id'],'createdAt'=>gmdate('c',(int)$row['occurred']),'actor'=>$row['actor_name']??'Omnigo','target'=>$row['target_name']??'Kaldırılan hesap','action'=>$row['action'],'company'=>$row['company']],array_slice($rows,0,$size)),'page'=>$page,'hasMore'=>count($rows)>$size,'pages'=>max(1,(int)ceil($total/$size))];
     }
 }

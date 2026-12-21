@@ -31,7 +31,7 @@ final class FinanceDeductionsReport
         MarketplaceVisibility::requireVisible($channel);
         $page = self::pageNumber($filters['page'] ?? 1);
         $pageSize = self::pageNumber($filters['pageSize'] ?? 20);
-        if (!in_array($pageSize, [10, 20, 50], true)) Http::fail(400, 'Sayfa boyutu geçersiz.');
+        if (!in_array($pageSize, [10, 20, 50, 100], true)) Http::fail(400, 'Sayfa boyutu geçersiz.');
 
         $repo = new Repository($this->db);
         $registered = $repo->records($company, 'channels', $user);

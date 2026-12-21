@@ -27,7 +27,7 @@ final class FinanceRefundsReport
         $orderNumber = Validation::text($filters['orderNumber'] ?? null, 'Sipariş numarası', 180, true);
         $page = $this->pageInput($filters['page'] ?? 1);
         $pageSize = $this->pageInput($filters['pageSize'] ?? 20);
-        if (!in_array($pageSize, [10, 20, 50], true)) Http::fail(400, 'Sayfa boyutu geçersiz.');
+        if (!in_array($pageSize, [10, 20, 50, 100], true)) Http::fail(400, 'Sayfa boyutu geçersiz.');
 
         $snapshots = $this->snapshots($company);
         $channels = $this->channels($company, $snapshots);

@@ -305,6 +305,7 @@ foreach(['completed'=>[3,42],'incomplete'=>[2,21]] as $group=>[$pages,$count]){
         assertTransfer($report['page']===$page&&$report['pages']===$pages&&$report['pending']===1,'Gruplama sayfalama öncesinde ve tek stok kartı kapsamında yapılmalı.');
         $items=array_merge($items,$report['items']);
     }
+    foreach([50,100] as $size)assertTransfer($transfers->status(2,$alias,0,$group,$size)['items']===$items,'Aktarım boyutu satır sırası veya grubunu değiştirmemeli.');
     assertTransfer(count($items)===$count&&$transfers->status(2,$card,99,$group)===$report,'Son sayfa ve bağlı stok kartları aynı olmalı.');
     assertTransfer(count(array_unique(array_map(static fn($item)=>$item['requestId'].':'.$item['lines'][0]['provider'],$items)))===$count,'Sayfalar arasında satır tekrarlanmamalı.');
     if($group==='incomplete')assertTransfer($items[0]['lines'][0]['state']==='checking'&&!$items[0]['done'],'Bekleyen satırın önceliği ve durumu korunmalı.');

@@ -18,6 +18,11 @@ $first=$repo->listing(1,$selection,0,'SULE ISIK');check($first['total']===64&&$f
 check($first['items'][0]['cancelled']&&$first['items'][0]['invoiced']&&$first['items'][0]['shipped'],'Arama üç kutucuğu da korumalı.');
 $all=[];for($page=0;$page<7;$page++)$all=[...$all,...array_column($repo->listing(1,$selection,$page,'Şule Işık')['items'],'id')];
 check(count($all)===64&&count(array_unique($all))===64,'Filtreli sayfalarda kayıt kaybı/tekrarı olmamalı.');
+foreach([20,50,100] as $size){
+    $resized=$repo->listing(1,$selection,999,'Şule Işık',pageSize:$size);
+    check($resized['pageSize']===$size&&array_column($resized['items'],'id')===array_slice($all,intdiv(63,$size)*$size),'Sevkiyat aramasında boyut değiştiğinde sıralama ve son sayfa');
+    check(count($repo->listing(1,$selection,pageSize:$size)['items'])===$size,'Normal sevkiyat listesinde sayfa boyutu');
+}
 $sorted=$all;rsort($sorted);check($all===$sorted,'Aynı tarihli sonuçlar kararlı sırada olmalı.');
 check($repo->listing(1,$selection,999,'şule')['page']===6,'Arama sayfası sınır dışındaysa son sayfaya dönmeli.');
 foreach(['ayse cig','PROFILO buzdolabi','INCEK','+90 (555) 123 45 67','28.811,60','28811,60','15.09.2026','sample@example.test'] as $query)check($repo->listing(1,$selection,0,$query)['total']===320,'Görünen alan veya yazım eşleşmedi: '.$query);

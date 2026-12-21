@@ -6,7 +6,6 @@ namespace Omnigo;
 final class FileCenterArchive
 {
     public const MAX_BYTES = 32 * 1024 * 1024;
-    private const PAGE_SIZE = 10;
     private const TYPES = [
         'pdf'=>'application/pdf',
         'xlsx'=>'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
@@ -15,19 +14,20 @@ final class FileCenterArchive
 
     public function __construct(private Database $db, private DeliveryCipher $cipher, private string $root, private bool $shopify=false) {}
 
-    public function listing(int $company, int $actor, int $page): array
+    public function listing(int $company, int $actor, int $page, int $pageSize=10): array
     {
-        if (!$this->available()) return ['items'=>[], 'page'=>0, 'pageSize'=>self::PAGE_SIZE, 'total'=>0];
+        $pageSize=TablePageSize::resolve($pageSize,10);
+        if (!$this->available()) return ['items'=>[], 'page'=>0, 'pageSize'=>$pageSize, 'total'=>0];
         $scope = [$company,$actor];
         $where=$this->archiveScope();
         $total = (int)$this->db->one('SELECT COUNT(*) n FROM file_center_archives
             WHERE company_id=? AND owner_id=? AND removed_at IS NULL AND '.$where, $scope)['n'];
-        $page = max(0, min($page, (int)ceil($total / self::PAGE_SIZE) - 1));
-        $offset = $page * self::PAGE_SIZE;
+        $page = max(0, min($page, (int)ceil($total / $pageSize) - 1));
+        $offset = $page * $pageSize;
         $rows = $this->db->all('SELECT id,payload,updated FROM file_center_archives
             WHERE company_id=? AND owner_id=? AND removed_at IS NULL AND '.$where.'
-            ORDER BY id DESC LIMIT '.self::PAGE_SIZE." OFFSET $offset", $scope);
-        return ['items'=>array_map(self::metadata(...), $rows), 'page'=>$page, 'pageSize'=>self::PAGE_SIZE, 'total'=>$total];
+            ORDER BY id DESC LIMIT '.$pageSize." OFFSET $offset", $scope);
+        return ['items'=>array_map(self::metadata(...), $rows), 'page'=>$page, 'pageSize'=>$pageSize, 'total'=>$total];
     }
 
     public function save(int $company, int $actor, string $category, string $name, string $bytes): array

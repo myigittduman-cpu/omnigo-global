@@ -25,8 +25,9 @@ final class ShipmentRepository
         if($city!=='all'){$sql.=' AND city=?';$params[]=$city;}
         return [$sql,$params];
     }
-    public function listing(int $company,array $selection,int $page=0,mixed $query='',mixed $filterValues=[],bool $invoice=false,bool $includePaymentDetails=false,bool $includeShippingLabels=false): array
+    public function listing(int $company,array $selection,int $page=0,mixed $query='',mixed $filterValues=[],bool $invoice=false,bool $includePaymentDetails=false,bool $includeShippingLabels=false,int $pageSize=self::PAGE_SIZE): array
     {
+        $pageSize=TablePageSize::resolve($pageSize,self::PAGE_SIZE);
         if($page<0||$page>100000)Http::fail(400,'Sayfa numarası geçersiz.');
         $query=ShipmentSearch::query($query);
         $filters=$this->filters($filterValues);[$filterSql,$filterParams]=ShipmentFilters::predicate($filters,false,false);
@@ -35,15 +36,15 @@ final class ShipmentRepository
         $totalRecords=$this->customerView||$this->hideReturns?0:(int)$this->db->one('SELECT COUNT(*) AS total FROM shipment_entries WHERE '.$scope,$params)['total'];
         array_push($params,...$filterParams);
         if($this->customerView||$this->hideReturns||$invoice||$query!==''||$filters['customerType']!==''||$filters['rowStatus']!==''||$filters['shipped']!==''){
-            $search=fn()=>$this->search($company,$selection,$page,$query,$totalRecords,$filters,$invoice,$includePaymentDetails,$includeShippingLabels);
+            $search=fn()=>$this->search($company,$selection,$page,$query,$totalRecords,$filters,$invoice,$includePaymentDetails,$includeShippingLabels,$pageSize);
             return $invoice&&!$this->db->pdo->inTransaction()?$this->db->transaction($search):$search();
         }
         $total=$filterSql===''?$totalRecords:(int)$this->db->one('SELECT COUNT(*) AS total FROM shipment_entries WHERE '.$scope.$filterSql,$params)['total'];
-        $page=min($page,max(0,(int)ceil($total/self::PAGE_SIZE)-1));$offset=$page*self::PAGE_SIZE;
-        $rows=$this->db->all('SELECT * FROM shipment_entries WHERE '.$scope.$filterSql.' ORDER BY ordered_at DESC,id DESC LIMIT '.self::PAGE_SIZE.' OFFSET '.$offset,$params);
+        $page=min($page,max(0,(int)ceil($total/$pageSize)-1));$offset=$page*$pageSize;
+        $rows=$this->db->all('SELECT * FROM shipment_entries WHERE '.$scope.$filterSql.' ORDER BY ordered_at DESC,id DESC LIMIT '.$pageSize.' OFFSET '.$offset,$params);
         $items=array_map(fn($record)=>self::publicItem(...$record),(new ShipmentDispatchStatus($this->cipher))->read($company,$rows));
         $items=(new ShipmentDataQuality($this->db,$this->cipher))->enrich($company,$items,includePaymentDetails:$includePaymentDetails);
-        return ['items'=>$items,'total'=>$total,'totalRecords'=>$totalRecords,'query'=>'','filters'=>$filters,'page'=>$page,'pageSize'=>self::PAGE_SIZE];
+        return ['items'=>$items,'total'=>$total,'totalRecords'=>$totalRecords,'query'=>'','filters'=>$filters,'page'=>$page,'pageSize'=>$pageSize];
     }
     private function filters(mixed $value): array
     {
@@ -59,11 +60,11 @@ final class ShipmentRepository
         return [...$status,'provider'=>$row['provider'],'invoiceWorkDone'=>($payload['invoiceWorkDone']??false)===true,...array_intersect_key($payload,array_flip([...self::FIELDS,...self::OPTIONAL_FIELDS])),'marketplaceCancellation'=>$payload['marketplaceCancellation']??null,'documents'=>['invoice'=>isset($payload['documents']['invoice']),'delivery'=>isset($payload['documents']['delivery'])],'documentTypes'=>['invoice'=>$payload['documents']['invoice']['mime']??'image/jpeg','delivery'=>$payload['documents']['delivery']['mime']??'image/jpeg'],'id'=>(int)$row['id'],'cancelled'=>(bool)$row['cancelled'],'invoiced'=>(bool)$row['invoiced'],'shipped'=>!empty($status['dispatchTracked'])?$status['fulfillmentStatus']==='shipped':(bool)$row['shipped'],'rowStatus'=>ShipmentStatus::resolve($row),'version'=>(int)$row['version'],
             ...(!ShipmentCustomerVisibility::visible($row,$payload)?['customerReadOnly'=>true]:[])];
     }
-    private function search(int $company,array $selection,int $page,string $query,int $totalRecords,array $filters,bool $invoice,bool $includePaymentDetails,bool $includeShippingLabels): array
+    private function search(int $company,array $selection,int $page,string $query,int $totalRecords,array $filters,bool $invoice,bool $includePaymentDetails,bool $includeShippingLabels,int $pageSize): array
     {
         // Payloads remain encrypted at rest; scoped keyset batches keep memory bounded.
-        $matcher=new ShipmentSearch($query);$cursor=null;$total=0;$items=[];$lastPage=[];$offset=$page*self::PAGE_SIZE;
-        $invoicePage=$invoice?new ShipmentInvoicePage($page,self::PAGE_SIZE):null;
+        $matcher=new ShipmentSearch($query);$cursor=null;$total=0;$items=[];$lastPage=[];$offset=$page*$pageSize;
+        $invoicePage=$invoice?new ShipmentInvoicePage($page,$pageSize):null;
         $quality=new ShipmentDataQuality($this->db,$this->cipher);
         [$filterSql,$filterParams]=ShipmentFilters::predicate($filters,false,false);
         [$scope,$scopeParams]=CustomerCities::scope($this->db,$company,self::scope($company,$selection));
@@ -94,8 +95,8 @@ final class ShipmentRepository
                 $item=self::publicItem($row,$payload,$status);
                 if(!ShipmentFilters::matchesStatus($item,$filters))continue;
                 if($invoicePage){$invoiceItems[]=$item;$invoiceRecords[]=[$row,$payload];$invoiceMatches[$item['id']]=$matched;continue;}
-                if($total%self::PAGE_SIZE===0)$lastPage=[];$lastPage[]=$item;
-                if($total>=$offset&&$total<$offset+self::PAGE_SIZE)$items[]=$item;$total++;
+                if($total%$pageSize===0)$lastPage=[];$lastPage[]=$item;
+                if($total>=$offset&&$total<$offset+$pageSize)$items[]=$item;$total++;
             }
             if($invoicePage)$invoicePage->add($quality->enrich($company,$invoiceItems,$invoiceRecords),$invoiceMatches);
             $cursor=$rows?end($rows):null;
@@ -105,10 +106,10 @@ final class ShipmentRepository
             return [...$result,'items'=>$this->invoiceItems($company,$result['invoiceGroups'],$quality,$includePaymentDetails,$includeShippingLabels),
                 'totalRecords'=>$totalRecords,'query'=>$query,'filters'=>$filters];
         }
-        $last=max(0,(int)ceil($total/self::PAGE_SIZE)-1);
+        $last=max(0,(int)ceil($total/$pageSize)-1);
         if($page>$last){$page=$last;$items=$lastPage;}
         $items=$quality->enrich($company,$items,includePaymentDetails:$includePaymentDetails);
-        return ['items'=>$items,'total'=>$total,'totalRecords'=>$totalRecords,'query'=>$query,'filters'=>$filters,'page'=>$page,'pageSize'=>self::PAGE_SIZE];
+        return ['items'=>$items,'total'=>$total,'totalRecords'=>$totalRecords,'query'=>$query,'filters'=>$filters,'page'=>$page,'pageSize'=>$pageSize];
     }
     private function invoiceItems(int $company,array $groups,ShipmentDataQuality $quality,bool $includePaymentDetails,bool $includeShippingLabels):array
     {

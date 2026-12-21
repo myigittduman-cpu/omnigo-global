@@ -16,7 +16,7 @@ export {attentionTypes,attentionStates,attentionShell,attentionResult} from './a
 export function bindAttentionCenter(root,state,{navigate}={}){
  const host=root.querySelector('[data-attention-center]');if(!host||state.user?.role!=='admin')return;
  const token=workspaceToken(state),result=host.querySelector('[data-attention-result]'),filters=host.querySelector('form');let sequence=0,painted=null;
- const snapshot=pageSnapshot(state,'attention',['page','type','data','pendingTotal']),model={page:0,type:'all',data:null,pendingTotal:null};snapshot.restore(model);
+ const snapshot=pageSnapshot(state,'attention',['page','pageSize','type','data','pendingTotal']),model={page:0,type:'all',data:null,pendingTotal:null};snapshot.restore(model);
  if(!Object.hasOwn(attentionTypes,model.type)||model.data?.items?.some(item=>item.type==='inventory')){
   Object.assign(model,{page:0,type:'all',data:null,pendingTotal:null});
  }
@@ -52,13 +52,14 @@ export function bindAttentionCenter(root,state,{navigate}={}){
  if(model.data)paint();
  paintCount(model.pendingTotal);
  async function refresh({scrollToTable=false,passive=false,manual=false}={}){const blocked=()=>passive&&hasTableTextSelection(result);if(!current()||blocked())return false;if(!visible())return refreshCount();const request=++sequence,done=model.data?()=>{}:beginContentLoad(result,'Operasyon konuları hazırlanıyor…');let loaded=false;
-  try{const response=await api('/operations/attention?'+new URLSearchParams({company:token.company,type:filters.elements.type.value,status:filters.elements.status.value,page:model.page}));if(!current()||request!==sequence||blocked())return false;model.data=response;model.page=response.page;model.type=filters.elements.type.value;snapshot.save(model);paint();loaded=true;
+  try{const response=await api('/operations/attention?'+new URLSearchParams({company:token.company,type:filters.elements.type.value,status:filters.elements.status.value,page:model.page,pageSize:model.pageSize||10}));if(!current()||request!==sequence||blocked())return false;model.data=response;model.page=response.page;model.type=filters.elements.type.value;snapshot.save(model);paint();loaded=true;
    if(model.type==='all'){countRequest++;paintCount(response.counts.open+response.counts.in_progress);}
    else void refreshCount();
    return true;
   }
   catch(e){if(current()&&request===sequence&&!model.data){result.innerHTML=contentError(e.message);painted=null;}if(manual&&current()&&request===sequence)throw e;return false;}finally{done();if(loaded&&scrollToTable)scrollTableStart(host,'.attention-table');}
  }
+ result.onchange=event=>{if(event.target.matches('select[data-table-size]')){model.pageSize=Number(event.target.value);model.page=0;void refresh({scrollToTable:true});}};
  filters.onsubmit=event=>event.preventDefault();filters.onchange=()=>{model.page=0;void refresh();};
  host.onclick=event=>{const button=event.target.closest('[data-attention-type],[data-attention-open],[data-attention-dismiss],[data-attention-page]');if(!button||!current())return;if(button.hasAttribute('data-attention-type')){const key=button.dataset.attentionType;if(!Object.hasOwn(attentionTypes,key))return;filters.elements.type.value=key;host.querySelectorAll('[data-attention-type]').forEach(tab=>tab.setAttribute('aria-pressed',String(tab.dataset.attentionType===key)));model.page=0;void refresh();return;}if(button.hasAttribute('data-attention-page')){model.page=Number(button.dataset.attentionPage);void refresh({scrollToTable:true});return;}const item=model.data?.items.find(row=>row.key===(button.dataset.attentionOpen||button.dataset.attentionDismiss));if(item)openItem(item,{dismiss:button.hasAttribute('data-attention-dismiss')});};
  function openItem(item,{dismiss=false}={}){

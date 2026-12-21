@@ -2,6 +2,7 @@ import {esc,platform} from './ui.js';
 import {tableCopyButton,tableCopyLine} from './table-copy-button.js';
 import {productMarketplaces} from './product-marketplaces.js';
 import {orderDate} from './delivery-view.js';
+import {tableSizeControl} from './table-size.js';
 import {paginationButtons} from './pagination-controls.js';
 
 export function stockProviderOptions(providers,current){
@@ -50,5 +51,5 @@ export function stockListingRows(items){
 
 export function stockListingPages({page,pageSize,total}){
  const count=Math.ceil(total/pageSize);
- return count>1?paginationButtons({page,count,attribute:'data-stock-list-page'}):'';
+ return tableSizeControl(pageSize,15)+(count>1?paginationButtons({page,count,attribute:'data-stock-list-page'}):'');
 }

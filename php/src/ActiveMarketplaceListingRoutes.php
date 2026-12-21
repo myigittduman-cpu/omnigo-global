@@ -49,6 +49,6 @@ final class ActiveMarketplaceListingRoutes
             Http::fail(400,'Arama, pazaryeri ve sayfa bilgilerini kontrol edin.');
         try{$label=InventoryMarketplaceFilter::label($provider);}
         catch(\InvalidArgumentException){Http::fail(400,'Pazaryeri seçimini kontrol edin.');}
-        Http::json((new ActiveMarketplaceListings($this->db))->page($company,trim($query),$label,(int)$page));
+        Http::json((new ActiveMarketplaceListings($this->db))->page($company,trim($query),$label,(int)$page,(int)($_GET['pageSize']??15)));
     }
 }

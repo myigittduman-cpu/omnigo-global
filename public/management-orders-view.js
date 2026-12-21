@@ -1,3 +1,4 @@
+import {tableSizeControl} from './table-size.js';
 import {html,t,text,currentLocale} from './i18n.js';
 import {esc,money,platform} from './ui.js';
 import {orderDate} from './delivery-view.js';
@@ -84,9 +85,9 @@ export function managementOrderRows(items,productMode='skuQuantity'){
 }
 export function managementOrdersPager(data){
  const count=Math.ceil(data.total/data.pageSize);
- if(count<2)return '';
+ if(count<2)return tableSizeControl(data.pageSize,15);
  const page=data.page;
- return html`<button type="button" class="btn" data-orders-page="${page-1}" ${page===0?'disabled':''}>Önceki</button>
+ return html`${tableSizeControl(data.pageSize,15)}<button type="button" class="btn" data-orders-page="${page-1}" ${page===0?'disabled':''}>Önceki</button>
  ${paginationButtons({page,count,attribute:'data-orders-page'})}
  <button type="button" class="btn" data-orders-page="${page+1}" ${page+1>=count?'disabled':''}>Sonraki</button>`;
 }

@@ -1,3 +1,4 @@
+import {tableSizeControl} from './table-size.js';
 import {websiteLoginHref,websiteManagementHref} from './website-management-links.js';
 import {setCsrf} from './api.js';
 import {websiteSession} from './website-session.js';
@@ -13,20 +14,20 @@ const company=Number(params.get('company')),site=params.get('site');
 const root=document.querySelector('[data-web-orders]');
 const returnsOnly=root.dataset.webOrders==='returns';
 const scope='?company='+company+'&site='+site;
-let page=0,loading=false,session;
+let page=0,pageSize=25,loading=false,session;
 
 async function load(){
  if(loading)return;
  loading=true;
  if(!root.querySelector('table'))root.innerHTML=loadingState('Siparişler yükleniyor…');
  try{
-  const result=await session.request('/websites/orders'+scope+'&page='+page+(returnsOnly?'&view=returns':''));
+  const result=await session.request('/websites/orders'+scope+'&page='+page+'&pageSize='+page+(returnsOnly?'&view=returns':''));
   const rows=result.items.map(order=>`<tr><td>${esc(order.reference)}</td><td>${esc(new Date(order.created).toLocaleString('tr-TR'))}</td>
    <td>${esc(storefrontPaymentLabel(order.method))}</td><td>${money(order.totalCents)}</td><td>${esc(websiteOrderStatus[order.status])}</td>
    <td><button type="button" class="btn" data-order="${esc(order.key)}">Siparişi aç</button></td></tr>`).join('');
   root.innerHTML=`<div class="table-scroll"><table class="corporate-table"><thead><tr><th>Sipariş</th><th>Tarih</th><th>Ödeme</th><th>Toplam</th><th>Durum</th><th>İşlem</th></tr></thead>
    <tbody>${rows||`<tr><td colspan="6">${returnsOnly?'Bu sitede iptal veya iade kaydı yok.':'Bu siteye henüz sipariş gelmedi.'}</td></tr>`}</tbody></table></div>
-   <nav aria-label="Sipariş sayfaları"><button class="btn" data-step="-1" ${page?'':'disabled'}>Önceki</button>${paginationButtons({page,count:result.pages??page+1+Number(result.more),attribute:'data-website-order-page'})}<button class="btn" data-step="1" ${result.more?'':'disabled'}>Sonraki</button></nav>`;
+   <nav aria-label="Sipariş sayfaları">${tableSizeControl(pageSize,25)}<button class="btn" data-step="-1" ${page?'':'disabled'}>Önceki</button>${paginationButtons({page,count:result.pages??page+1+Number(result.more),attribute:'data-website-order-page'})}<button class="btn" data-step="1" ${result.more?'':'disabled'}>Sonraki</button></nav>`;
  }catch(error){root.innerHTML=contentError(error.message);if(error.status===401)root.insertAdjacentHTML('beforeend','<a href="'+esc(session?.required?websiteManagementHref(company,site):websiteLoginHref())+'">Omnigo’ya giriş yap</a>');}
  finally{loading=false;}
 }
@@ -55,6 +56,7 @@ async function openOrder(key){
  });
 }
 
+root.addEventListener('change',event=>{if(event.target.matches('[data-table-size]')){if(loading){event.target.value=String(pageSize);return;}pageSize=Number(event.target.value);page=0;void load();}});
 root.addEventListener('click',async event=>{
  const button=event.target.closest('button');if(!button||button.disabled||loading)return;
  if(button.hasAttribute('data-website-order-page')||button.dataset.step){

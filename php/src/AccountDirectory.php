@@ -35,7 +35,7 @@ final class AccountDirectory
         if(($filter['role']??'')!==''){$where[]='u.role=?';$params[]=Validation::choice($filter['role'],['admin','client']);}
         if(($filter['company']??'')!==''){$company=filter_var($filter['company'],FILTER_VALIDATE_INT,['options'=>['min_range'=>1]]);if(!$company)Http::fail(400,'Mağaza seçimini kontrol edin.');$where[]='u.company_id=?';$params[]=$company;}
         $requestedSize=(int)($filter['pageSize']??50);
-        $size=in_array($requestedSize,[3,8],true)?$requestedSize:50;
+        $size=in_array($requestedSize,[3,8,20,50,100],true)?$requestedSize:50;
         $sql=$this->query().' WHERE '.implode(' AND ',$where);
         $total=(int)$this->db->one('SELECT COUNT(*) AS total FROM ('.$sql.') directory_count',$params)['total'];
         $pages=max(1,(int)ceil($total/$size));$page=min($page,$pages);

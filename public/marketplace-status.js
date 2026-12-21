@@ -51,7 +51,8 @@ export function openMarketplaceStatus({endpoint,company,current,onCreate,notice}
  const table=list.querySelector('[data-comparison-table]'),pages=list.querySelector('nav');
  const alive=()=>dialog.open&&dialog.isConnected&&current();
  bindIdentifierCopy(dialog,alive);
- const model={provider:'',query:'',filter:'all',page:0},read=latestPageRead(model,alive);
+ let renderedPager='';
+ const model={provider:'',query:'',filter:'all',page:0,pageSize:10},read=latestPageRead(model,alive);
  let detailMarkup,summaryMarkup,matrixMarkup,data,selected,previousScroll=0,trigger,child=false,dirty=false;
  const historyPanel=dialog.querySelector('[data-history]'),history=marketplaceChanges(historyPanel,endpoint,alive);
  const changes=dialog.querySelector('[data-changes]'),comparison=dialog.querySelector('[data-summary]');
@@ -155,7 +156,7 @@ export function openMarketplaceStatus({endpoint,company,current,onCreate,notice}
   if(!alive()||child||!historyPanel.hidden)return;
   pendingRefresh=false;
   Object.assign(model,filters);
-  const {provider,page,query,filter}=model;
+  const {provider,page,pageSize,query,filter}=model;
   const request=read.begin();
   table.setAttribute('aria-busy','true');
   if(!quiet){
@@ -164,7 +165,7 @@ export function openMarketplaceStatus({endpoint,company,current,onCreate,notice}
    caption.textContent=t('Ürünler yükleniyor…');
   }
   try{
-   const result=await api(endpoint('/marketplace-status?'+new URLSearchParams({provider,page,query,filter})),'GET',undefined,{signal:request.signal});
+   const result=await api(endpoint('/marketplace-status?'+new URLSearchParams({provider,page,pageSize,query,filter})),'GET',undefined,{signal:request.signal});
    if(!request.active()||pendingRefresh||!historyPanel.hidden||selected)return;
    if(!Array.isArray(result?.providers)||!Array.isArray(result.items))throw new Error(t('Pazaryeri verileri okunamadı.'));
    data=result;
@@ -183,7 +184,8 @@ export function openMarketplaceStatus({endpoint,company,current,onCreate,notice}
     if(focusedKey)Array.from(table.querySelectorAll('[data-comparison-product]'))
      .find(button=>button.dataset.comparisonProduct===focusedKey)?.focus({preventScroll:true});
    }
-   pages.innerHTML=marketplacePages(data);
+   const pager=marketplacePages(data);
+   if(renderedPager!==pager)pages.innerHTML=renderedPager=pager;
    const scroll=table.querySelector('.comparison-scroll');
    if(scroll&&!Object.hasOwn(filters,'provider'))scroll.scrollLeft=left;
    if(move){
@@ -198,7 +200,7 @@ export function openMarketplaceStatus({endpoint,company,current,onCreate,notice}
    data=null;
    summaryMarkup=matrixMarkup=null;
    summary.replaceChildren();
-   pages.replaceChildren();
+   renderedPager='';pages.replaceChildren();
    caption.textContent=provider;
    table.innerHTML=contentError(error.message);
    model.provider='';
@@ -250,6 +252,9 @@ export function openMarketplaceStatus({endpoint,company,current,onCreate,notice}
   history.close();detailRead.cancel();read.cancel();dialog.remove();
  },{once:true});
  form.onsubmit=event=>{event.preventDefault();void load(applySearch(),true);};
+ pages.onchange=event=>{
+  if(event.target.matches('select[data-table-size]'))void load({page:0,pageSize:Number(event.target.value)},true);
+ };
  form.elements.filter.onchange=()=>void load(applySearch());
  list.onclick=event=>{
   if(!alive()||list.hidden)return;

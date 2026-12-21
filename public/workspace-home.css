@@ -197,17 +197,21 @@ html body #app [data-home-hub] .topbar .top-actions :is(.home-header-mail,.chat-
 @media(forced-colors:active){#app [data-home-hub] button{border:1px solid ButtonText!important}#app [data-home-hub] :is(button,select):focus-visible{outline-color:Highlight!important}}
 
 #app #workspace-directory.home-directory:has(.home-daily){grid-template-rows:minmax(min-content,1fr) auto auto;align-content:start}
-#workspace-directory .home-daily{display:flex;align-items:center;gap:clamp(6px,1vw,16px);min-width:0;min-height:38px;padding:3px 8px 3px 12px;background:var(--home-surface);border:1px solid var(--home-line);border-inline-start:2px solid var(--home-gold);border-radius:8px}
-#app #workspace-directory .home-daily h2{margin:0;color:var(--home-gold);font-size:clamp(13px,1vw,16px);white-space:nowrap}
-#workspace-directory .home-daily-flow{display:flex;align-items:center;gap:12px;min-width:0;flex:1;overflow-x:auto;scrollbar-width:thin;white-space:nowrap;font-variant-numeric:tabular-nums;font-size:13px}
+#workspace-directory .home-daily{display:flex;align-items:center;gap:clamp(6px,1vw,16px);min-width:0;min-height:52px;padding:8px 12px 8px 16px;background:var(--home-surface);border:1px solid var(--home-line);border-radius:12px;
+ --daily-rule:color-mix(in srgb,var(--home-gold) 48%,transparent);
+ border-color:var(--daily-rule);border-inline-start:2px solid var(--home-gold);
+ background-image:linear-gradient(112deg,color-mix(in srgb,var(--home-gold) 8%,transparent),transparent 32%);
+ box-shadow:inset 0 1px 0 color-mix(in srgb,var(--home-gold) 16%,transparent),0 0 16px color-mix(in srgb,var(--home-gold) 9%,transparent)}
+#app #workspace-directory .home-daily h2{margin:0;color:var(--home-gold);font-size:clamp(15px,1.1vw,18px);white-space:nowrap}
+#workspace-directory .home-daily-flow{display:flex;align-items:center;gap:12px;min-width:0;flex:1;overflow-x:auto;scrollbar-width:thin;white-space:nowrap;font-variant-numeric:tabular-nums;font-size:14px}
 #workspace-directory .home-daily-flow>*{flex:none}
-#workspace-directory .home-daily-flow span+span,#workspace-directory .home-daily-flow strong+span{border-inline-start:1px solid var(--home-line);padding-inline-start:12px}
+#workspace-directory .home-daily-flow span+span,#workspace-directory .home-daily-flow strong+span{border-inline-start:1px solid var(--daily-rule);padding-inline-start:12px}
 #workspace-directory .home-daily-flow b{font-weight:600}
 #app #workspace-directory .home-daily-orders{flex:none;width:auto;min-height:30px;margin:0;padding:4px 10px;border:1px solid var(--home-line);border-radius:6px;background:var(--home-shine);color:var(--home-gold);font-size:13px}
 @media(max-width:650px){#workspace-directory .home-daily{padding-inline:6px}#app #workspace-directory .home-daily-orders{min-height:44px;padding-inline:6px}}
 
 /* Keep the total beside two balanced rows when a store has many channels. */
-#workspace-directory .home-daily:has(.home-daily-flow>span:nth-of-type(7),~ .home-group .home-markets>:nth-child(7)){min-height:var(--daily-height,60px)}
+#workspace-directory .home-daily:has(.home-daily-flow>span:nth-of-type(7),~ .home-group .home-markets>:nth-child(7)){min-height:var(--daily-height,82px)}
 #workspace-directory .home-daily-flow:has(>span:nth-of-type(7)){
  --daily-columns:4;
  display:grid;grid-template-columns:fit-content(18ch) repeat(var(--daily-columns),minmax(0,1fr));
@@ -219,23 +223,23 @@ html body #app [data-home-hub] .topbar .top-actions :is(.home-header-mail,.chat-
 #workspace-directory .home-daily-flow:has(>span:nth-of-type(7))>span{
  display:flex;align-content:center;align-items:center;flex-wrap:wrap;column-gap:5px;padding-inline:clamp(6px,.6vw,12px) 2px;
 }
-@media(max-width:1499px){
- #workspace-directory .home-daily{--daily-height:88px}
+@media(max-width:1799px){
+ #workspace-directory .home-daily{--daily-height:110px}
  #workspace-directory .home-daily-flow:has(>span:nth-of-type(7))>span{display:grid;align-content:start;gap:2px}
 }
 @media(max-width:1150px){
  #workspace-directory .home-daily:has(.home-daily-flow>span:nth-of-type(7),~ .home-group .home-markets>:nth-child(7)){
-  --daily-height:138px;display:grid;grid-template-columns:1fr auto;padding-block:6px;
+  --daily-height:174px;display:grid;grid-template-columns:1fr auto;padding-block:6px;
  }
  #workspace-directory .home-daily-flow:has(>span:nth-of-type(7)){grid-area:2/1/3/-1;grid-template-columns:repeat(6,minmax(0,1fr));row-gap:10px}
  #workspace-directory .home-daily-flow:has(>span:nth-of-type(7))>strong{grid-area:auto;align-self:center}
 }
 @media(max-width:799px){
  #workspace-directory .home-daily-flow:has(>span:nth-of-type(7)){grid-template-columns:repeat(4,minmax(0,1fr))}
- #workspace-directory .home-daily:has(~ .home-group .home-markets>:nth-child(11)){--daily-height:184px}
+ #workspace-directory .home-daily:has(~ .home-group .home-markets>:nth-child(11)){--daily-height:212px}
 }
 @media(max-width:650px){
- #workspace-directory .home-daily:has(~ .home-group .home-markets>:nth-child(11)){--daily-height:336px}
+ #workspace-directory .home-daily:has(~ .home-group .home-markets>:nth-child(11)){--daily-height:368px}
  #workspace-directory .home-daily-flow:has(>span:nth-of-type(7)){grid-template-columns:repeat(2,minmax(0,1fr))}
 }
 

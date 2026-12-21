@@ -1,3 +1,4 @@
+import {tableSizeControl} from './table-size.js';
 import {t as i18nT,text as i18nText,html as i18nHtml,labelRows} from './i18n.js';
 import {currentLocale} from './i18n.js';
 import {workspaceIcon} from './workspace-icons.js';
@@ -122,7 +123,7 @@ export function shipmentTable(model,layout=model.layout??shipmentTableLayout){
  <caption class="shipment-sr-only">${esc(shipmentCityLabel(model.city))} ${esc(model.provider==='all'?i18nT('Tüm pazaryerleri'):model.provider)} ${esc(month)} sevkiyatları</caption>
  <thead><tr>${headers.map(([key,label])=>i18nHtml`<th scope="col" class="shipment-head-${key}">${label}${key==='rowStatus'&&!model.readOnly?shipmentSelectAll(model):''}</th>`).join('')}</tr></thead>
  <tbody>${!model.readOnly&&!model.editor?.id?editor():''}${rows||empty}</tbody></table></div>
- <div class="shipment-table-foot"><span>${shown?i18nText`${data.page*data.pageSize+1}–${data.page*data.pageSize+shown} / ${data.total} kayıt`:i18nT('Gösterilecek kayıt yok.')}</span>${shipmentPagination(data,model.busy)}</div></div>`;
+ <div class="shipment-table-foot"><span>${shown?i18nText`${data.page*data.pageSize+1}–${data.page*data.pageSize+shown} / ${data.total} kayıt`:i18nT('Gösterilecek kayıt yok.')}</span>${tableSizeControl(data?.pageSize??model.pageSize??10,10)}${shipmentPagination(data,model.busy)}</div></div>`;
 }
 export function shipmentSelection(model){
  const month=shipmentMonthLabel(model.month);
