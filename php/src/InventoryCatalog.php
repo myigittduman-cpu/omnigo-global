@@ -215,10 +215,19 @@ final class InventoryCatalog
             $old=$this->db->one('SELECT * FROM inventory_listings WHERE company_id=? AND provider=? AND listing_key=?',[$company,$provider,$source]);
             if($onlyNew&&$old)return null;
             $evidence=$old?json_decode($old['evidence'],true,32,JSON_THROW_ON_ERROR):['observations'=>[],'periods'=>[]];
+            $pttUpgrade=false;
             if($provider==='PTT AVM'){
                 $previous=($evidence['pttGtin']??'')?:($evidence['pttEan']??'');
                 $observed=($listing['pttGtin']??'')?:($listing['pttEan']??'');
-                if(!empty($listing['pttIdentifierConflict'])||($previous!==''&&$observed!==''
+                // Some legacy offers repeated the seller stock code in the EAN field.
+                // Accept a real EAN only for the same non-variant offer, never to reassign a card.
+                $pttUpgrade=$old&&$previous!==''&&!self::validGtin($previous)&&self::validGtin($observed)
+                    &&$old['remote_id']===$listing['id']&&$old['sku']===$previous&&($listing['sku']??null)===$previous
+                    &&($evidence['sourceBarcode']??null)===$previous&&($evidence['stockBarcode']??null)===$previous
+                    &&($listing['stockBarcode']??null)===$previous&&($listing['barcode']??null)===$observed
+                    &&empty($evidence['stockHasVariants'])&&empty($listing['stockHasVariants'])&&!isset($evidence['pttSellerCard'])
+                    &&($evidence['sourceTitle']??null)===$listing['title']&&empty($evidence['barcode']);
+                if(!empty($listing['pttIdentifierConflict'])||(!$pttUpgrade&&$previous!==''&&$observed!==''
                     &&InventoryBarcodeIdentity::code($previous)!==InventoryBarcodeIdentity::code($observed)))
                     throw new CatalogIdentityConflict('PTT AVM ürününün EAN ve barkod bilgileri çelişiyor. İlan eşleştirmesini kontrol edin.');
             }
@@ -276,6 +285,8 @@ final class InventoryCatalog
                 &&$resolved&&!str_starts_with($listing['id'],'order-sku:')){
                 $key=$identity->retainListingCard($old,$sku,$barcode,$key,$evidence);
             }
+            if($pttUpgrade&&$key!==$old['product_key'])
+                throw new CatalogIdentityConflict('PTT AVM ilanının yeni EAN bilgisi farklı bir karta ait.');
             $previousTitle=$evidence['sourceTitle']??null;
             $evidence['sourceTitle']=$listing['title'];
             if($provider==='Hepsiburada'){

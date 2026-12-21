@@ -154,5 +154,11 @@ foreach([['page'=>2],['catalogFullCoverage'=>false],['connectionVersion'=>4],['c
 if($readbacks($label))throw new RuntimeException('Pending, partial or different connection marked as removed.');
 $events->directPass(4,$label,$old,$next);
 if(count($readbacks($label))!==1)throw new RuntimeException('Verified direct catalogue removal not reported.');
+$seller=['id'=>'seller-1','title'=>'Product','sku'=>'sku-5','barcode'=>'seller-1','quantity'=>2,'saleActive'=>null];
+$catalog->observe(5,'idefix',$seller);
+$catalog->observe(5,'idefix',[...$seller,'saleActive'=>true]);
+if(count($events->feed(5,'idefix')['recent'])!==1)throw new RuntimeException('Initial seller state generated a change notification.');
+$catalog->observe(5,'idefix',[...$seller,'saleActive'=>false]);
+if(count($events->feed(5,'idefix')['recent'])!==2)throw new RuntimeException('Confirmed seller closure was not reported.');
 echo "Catalog changes, quarantine, recovery, replay, metadata, removals and isolation verified.\n";
 

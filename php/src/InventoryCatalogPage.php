@@ -8,7 +8,7 @@ final class InventoryCatalogPage
     public const LABELS=['hepsiburada'=>'Hepsiburada','n11'=>'n11','idefix'=>'idefix','pazarama'=>'Pazarama','pttavm'=>'PTT AVM','koctas'=>'Koçtaş','trendyol'=>'Trendyol',...DirectMarketplaceTransfers::LABELS];
     public const SUPPORTED=['hepsiburada','n11','idefix','pazarama','pttavm','koctas','trendyol'];
     public static function normalize(string $provider,array $response,int $page,?int $partition=null,bool $pazaramaApproved=false,
-        array $confirmedIdefixSellerSkus=[]):array
+        array $confirmedIdefixSellerSkus=[],array $confirmedIdefixOffers=[]):array
     {
         if($provider==='trendyol')return TrendyolCatalogPage::normalize($response,$page,$partition??0);
         $rows=match($provider){'n11'=>$response['content']??null,'hepsiburada'=>$response['listings']??null,'pazarama'=>$response['data']??null,'idefix'=>$response['products']??null,'koctas'=>$response['offers']??null,'pttavm'=>array_is_list($response)?$response:null,default=>null};
@@ -27,6 +27,14 @@ final class InventoryCatalogPage
             };
             $item['saleActive']=$provider==='pazarama'&&$pazaramaApproved
                 ?InventorySaleStatus::pazaramaApproved($r):InventorySaleStatus::fromSource($provider,$r);
+            if($provider==='idefix'){
+                // Only the separate seller index can prove availability. Pool approval alone cannot.
+                $offer=$confirmedIdefixOffers[$item['id']]??null;
+                if(is_bool($offer['active']??null)&&($offer['sku']??null)===$item['sku']){
+                    if(!$offer['active'])$item['saleActive']=false;
+                    elseif(($r['status']??null)==='ready_for_sale')$item['saleActive']=true;
+                }
+            }
             $item['offerPriceCents']=InventoryCatalogOfferPrice::extract($provider,$r);
             if($provider==='koctas')$item['stockWriteEligible']=KoctasStockEligibility::canWrite($r);
             $item['imageCandidates']=InventoryImageCandidates::extract($r);

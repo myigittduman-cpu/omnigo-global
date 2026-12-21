@@ -37,7 +37,13 @@ final class IdefixStockGateway implements MarketplaceStockGateway,MarketplaceAsy
             foreach($items as $item){
                 $barcode=StockGatewayReceipt::code($item['barcode']??null);
                 if(isset($index[$barcode]))throw new \DomainException('İdefix barkodu birden fazla kez döndü.');
-                $index[$barcode]=['sku'=>StockGatewayReceipt::code($item['stockCode']??null),
+                if(isset($item['vendorId'])&&(string)$item['vendorId']!==(string)$vendor)
+                    throw new \DomainException('İdefix envanteri bağlı satıcıyla eşleşmedi.');
+                $active=is_bool($item['active']??null)?$item['active']:null;
+                foreach(['onSale','isOnSale','isActive','isSaleActive'] as $flag){
+                    if(array_key_exists($flag,$item)&&$item[$flag]!==$active)$active=null;
+                }
+                $index[$barcode]=['active'=>$active,'sku'=>StockGatewayReceipt::code($item['stockCode']??null),
                     'quantity'=>StockGatewayReceipt::quantity($item['inventoryQuantity']??null),
                     'priceCents'=>InventoryCatalogOfferPrice::extract('idefix',$item)];
             }
