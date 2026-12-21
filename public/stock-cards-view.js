@@ -6,10 +6,7 @@ import {inventoryModelCapabilities,inventoryProductWorkflow} from './inventory-c
 import {marketplaceBrand,marketplaceLogo} from './marketplace-branding.js';
 import {esc,icon} from './ui.js';
 
-export const stockSectionTitles={cards:'Ürün Kartları',categories:'Kategoriler',settings:'Stok Ayarları'};
-export const stockCategoryShortcuts=Object.freeze({
- products:'Kategoriye göre ürünler',edit:'Kategori düzenle',templates:'Kanal şablonları',
-});
+export const stockSectionTitles={cards:'Stok Kartları',categories:'Kategori Yönetimi',settings:'Stok Ayarları'};
 const count=value=>Number(value).toLocaleString('tr-TR');
 const categoryGroups={
  'Beyaz Eşya':['washer_dryer','dryers','washing_machines','dishwashers','refrigerators','freezers'],
@@ -29,23 +26,19 @@ function stockMenu(model){
   `<button type="button" class="btn secondary stock-operation" ${attr}${available?'':' disabled'} aria-label="${esc(label)}"><span>${esc(label)}</span><small>${esc(description)}</small></button>`;
  const group=(symbol,label,actions,report=false)=>actions||report?
   `<section class="panel stock-menu-group"><h2>${icon(symbol)}${label}</h2><div class="stock-cards-shortcuts"${report?' data-stock-reports':''}>${actions}</div></section>`:'';
- const products=entry('data-stock-cards-section="cards"','Ürün Kartları','Ürünleri, stokları ve fiyatları inceleyin.')+
+ const products=entry('data-stock-cards-section="cards"','Stok Kartları','Ürünleri, stokları ve fiyatları inceleyin.')+
+  (model.admin?entry('data-supplier-xml-preview','Tedarikçi XML önizlemesi','Tedarikçi listesindeki ürünleri inceleyin.'):'')+
   (canAdd?entry('data-manual-add="card"','Stok Kartı Ekle','Temel ürün bilgileriyle kart oluşturun.',ready)+
    (detailed?entry('data-manual-add="product"','Yeni Ürün Aç','Ürün bilgilerini ve görselleri ekleyin.',ready):
-    entry('data-manual-add="legacy"','Ayrıntılı Stok Kartı Ekle','Stok ve ürün ayrıntılarını girin.',ready)):'')+
-  (model.admin?entry('data-supplier-xml-preview','Tedarikçi XML önizlemesi','Tedarikçi listesindeki ürünleri inceleyin.'):'');
- const shortcut=(key,description)=>entry('data-stock-category-shortcut="'+key+'"',stockCategoryShortcuts[key],description,!model.busy);
+    entry('data-manual-add="legacy"','Ayrıntılı Stok Kartı Ekle','Stok ve ürün ayrıntılarını girin.',ready)):'');
  const markets=(model.admin&&grants.viewMarketplaceStocks?
-  entry('data-marketplace-status','Pazaryeri Durumları','İlanları, fiyatları ve adetleri karşılaştırın.',!model.busy):'')+
+  entry('data-marketplace-status','Pazaryeri Analizi','İlanları, fiyatları ve adetleri karşılaştırın.',!model.busy):'')+
   (detailed?entry('data-stock-listing-create','Yeni Pazaryeri İlanı','Stok kartından ilan hazırlayın.',ready)+
-   entry('data-listing-sale','Pazaryerinde Ürün Aç/Kapat','İlanların satış durumunu yönetin.',ready):'')+
-  (model.admin?shortcut('templates','Pazaryeri ilan şablonlarını yönetin.'):'');
- const catalogue=entry('data-stock-cards-section="categories"','Kategoriler','Mağaza ve ürün gruplarını inceleyin.')+
-  (model.admin?entry('data-stock-category-edit=""','Kategori oluştur','Yeni bir kategori veya alt grup ekleyin.')+
-   shortcut('products','Seçtiğiniz kategorinin ürünlerini görün.')+shortcut('edit','Kategori bilgilerini güncelleyin.'):'');
+   entry('data-listing-sale','Pazaryerinde Ürün Aç/Kapat','İlanların satış durumunu yönetin.',ready):'');
+ const catalogue=entry('data-stock-cards-section="categories"','Kategori Yönetimi',model.admin?'Kategorileri oluşturun, düzenleyin ve kanal şablonlarını yönetin.':'Mağaza ve ürün gruplarını inceleyin.');
  const operations=entry('data-stock-cards-section="settings"','Stok Ayarları','Stok modelini ve aktarımı inceleyin.')+
   (grants.viewMovements?entry('data-stock-history-all','Stok hareketleri','Satışları ve stok değişikliklerini izleyin.'):'');
- return `<nav class="stock-cards-tabbar stock-menu" aria-label="Stok kartları bölümleri">${group('inventory','Ürün yönetimi',products)}${group('store','Pazaryerleri',markets)}${group('overview','Kategori yönetimi',catalogue)}${group('analytics','Stok ve aktarım',operations,model.admin)}</nav>`;
+ return `<nav class="stock-cards-tabbar stock-menu" aria-label="Stok kartları bölümleri">${group('inventory','Ürün yönetimi',products)}${group('store','Pazaryerleri',markets)}${group('overview','Kategoriler',catalogue)}${group('analytics','Stok ve aktarım',operations,model.admin)}</nav>`;
 }
 
 export function stockCardsView(model){
@@ -58,7 +51,7 @@ export function stockCardsView(model){
  return (model.section==='categories'?'<div class="stock-output" data-stock-cards-output></div>':'')+content;
 }
 
-function managedCategories(items,{desktopCategories,categorySearch=''}){
+function managedCategories(items,{admin,desktopCategories,categorySearch=''}){
  const children=new Map();
  if(desktopCategories)for(const item of items)children.set(item.parentId,(children.get(item.parentId)||0)+1);
  const query=categorySearch.trim().toLocaleLowerCase('tr');
@@ -67,7 +60,8 @@ function managedCategories(items,{desktopCategories,categorySearch=''}){
   <td>${count(item.count)}</td><td>${item.active?'Aktif':'Pasif'}</td>
   <td><div class="stock-cards-sections"><button type="button" class="btn secondary" data-stock-category-filter="${esc(item.id)}">Ürünleri göster</button><button type="button" class="btn secondary" data-stock-category-edit="${esc(item.id)}">Düzenle</button><button type="button" class="btn secondary" data-stock-channel-template="${esc(item.id)}">Kanal şablonları</button></div></td></tr>`).join('');
  return `<section class="panel stock-cards-panel" aria-labelledby="managed-category-heading">
-  <h2 id="managed-category-heading">Mağaza kategorileri</h2>
+  <div class="stock-cards-sections"><h2 id="managed-category-heading">Mağaza kategorileri</h2>
+   ${admin?'<button type="button" class="btn secondary" data-stock-category-edit="">Kategori oluştur</button>':''}</div>
   ${desktopCategories?`<label>Kategori ara<input type="search" data-category-search value="${esc(categorySearch)}"></label>`:''}
   <div class="inventory-table-wrap" tabindex="0" aria-label="Mağaza kategorileri tablosu"><table class="inventory-table">
    <thead><tr><th scope="col">Kategori yolu</th>${desktopCategories?'<th scope="col">Kategori adı</th><th scope="col">Alt kategori sayısı</th>':''}<th scope="col">Ürün sayısı</th><th scope="col">Durum</th><th scope="col">İşlemler</th></tr></thead>

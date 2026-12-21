@@ -108,7 +108,7 @@ export function marketplaceDetail(data,item,allowCreate){
   ${canCreate?html`<label>İlan bilgisi kaynağı<select data-comparison-source>${options}</select></label>`:''}
  </div>
  ${hasTarget&&!sources.length?html`<p class="form-help">Ön doldurma için tek bir ilana bağlı, satışa açık bir kaynak gerekli.</p>`:''}
- <div class="comparison-scroll" tabindex="0" role="region" aria-label="Ürün pazaryeri durumları">
+ <div class="comparison-scroll" tabindex="0" role="region" aria-label="Ürün Bazında Pazaryeri Analizi">
   <table class="comparison-table comparison-details"><thead><tr><th scope="col">Pazaryeri / Son kontrol</th>
   <th scope="col">Satış durumu</th><th scope="col">Stok adedi</th>${showPrices?html`<th scope="col">Satış fiyatı</th>`:''}${canCreate?html`<th scope="col">İşlem</th>`:''}
   </tr></thead><tbody>${rows}</tbody></table></div>${productIdentifiers(item)}`;

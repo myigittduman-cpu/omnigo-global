@@ -39,19 +39,15 @@ function stockAccess(state){
 }
 
 const actions=[
- {id:'cards',label:'Ürün Kartları',icon:'inventory',group:'products'},
+ {id:'cards',label:'Stok Kartları',icon:'inventory',group:'products'},
+ {id:'xml',label:'Tedarikçi XML önizlemesi',icon:'reports',group:'products'},
  {id:'card',label:'Stok Kartı Ekle',icon:'plus',group:'products'},
  {id:'product',label:'Yeni Ürün Aç',icon:'tasks',group:'products'},
  {id:'legacy',label:'Ayrıntılı Stok Kartı Ekle',icon:'tasks',group:'products'},
- {id:'xml',label:'Tedarikçi XML önizlemesi',icon:'reports',group:'products'},
- {id:'status',label:'Pazaryeri Durumları',icon:'overview',group:'markets'},
+ {id:'status',label:'Pazaryeri Analizi',icon:'overview',group:'markets'},
  {id:'listing',label:'Yeni Pazaryeri İlanı',icon:'store',group:'markets'},
  {id:'sale',label:'Pazaryerinde Ürün Aç/Kapat',icon:'channels',group:'markets'},
- {id:'templates',label:'Kanal şablonları',icon:'tasks',group:'markets'},
- {id:'categories',label:'Kategoriler',icon:'overview',group:'categories'},
- {id:'category-add',label:'Kategori oluştur',icon:'plus',group:'categories'},
- {id:'category-products',label:'Kategoriye göre ürünler',icon:'search',group:'categories'},
- {id:'category-edit',label:'Kategori düzenle',icon:'more',group:'categories'},
+ {id:'categories',label:'Kategori Yönetimi',icon:'overview',group:'categories'},
  {id:'settings',label:'Stok Ayarları',icon:'store',group:'stock'},
  {id:'history',label:'Stok hareketleri',icon:'analytics',group:'stock'},
  {id:'reports',label:'Aktarım raporları',icon:'reports',group:'stock'}
@@ -85,7 +81,7 @@ function launchCategory(id,{company,current,endpoint},data,refresh,navigateSecti
   endpoint,current,desktop:company===1,channels:data.channels??[],onSaved:refresh
  });
  if(id==='category-add'){edit({});return true;}
- const title=actions.find(action=>action.id===id).label;
+ const title={'category-products':'Stok Kartları','category-edit':'Kategori düzenle',templates:'Kanal şablonları'}[id];
  const choose=selectedId=>openStockCategoryPicker({
   title,items,selectedId,current,
   onSelect(category,dialog){

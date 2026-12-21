@@ -34,7 +34,7 @@ export function homeDirectory(state,groups,shortcuts,panels,showDaily=false){
  const directory=groups.filter(Boolean).map(({id,heading,items})=>
   '<section class="home-group" data-menu-group="'+id+'" aria-labelledby="workspace-menu-'+id+'"><h2 id="workspace-menu-'+id+'">'+heading+'</h2><div class="home-tiles">'+items.join('')+'</div></section>');
  return '<div class="home-sections">'+directory.join('')+'</div>'+(showDaily?dailyOrdersSection():'')+
- (markets.length?'<section class="home-group"><div class="home-market-heading"><h2>'+esc(t('Pazaryerlerim'))+'</h2>'+sellerLink+'</div><div class="home-markets">'+markets.join('')+'</div></section>'+
+ (markets.length||sellerLink?'<section class="home-group"><div class="home-market-heading"><h2>'+esc(t('Pazaryerlerim'))+'</h2>'+sellerLink+'</div>'+(markets.length?'<div class="home-markets">'+markets.join('')+'</div>':'')+'</section>':'')+(markets.length?
  '<p class="home-market-hint"><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="8"/><path d="M10 9v5m0-9v2"/></svg>'+esc(t('Satışa açık ürünleri görmek için pazaryeri logosunu seçin.'))+'</p>':'')+
  '<div class="workspace-directory home-popovers">'+panels(menus).replace(/(<div id="workspace-shortcuts-mailboxes"[^>]*>)/,value=>value+mailbox)+'</div>';
 }

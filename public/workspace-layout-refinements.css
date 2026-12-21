@@ -440,6 +440,11 @@ dialog.inbox-detail-panel[data-workspace-page] > :is(.inbox-dialog-body,.inbox-d
 
 /* Inner surfaces reuse the home palette without changing the launcher or print output. */
 @media screen and (forced-colors:none){
+ html:root[data-theme=classic-navy] body .portal-login-layout .admin-login-panel{background-color:#131a27}
+ html:root[data-theme=classic-navy] body .portal-login-layout .admin-login-surface{
+  background-color:#222d3e;
+  border-color:#3f4c60;
+ }
  html:root[data-theme=classic-navy] body #app .workspace > .topbar{
   background-color:#212c3d!important;
   border-color:#3f4c60;
@@ -447,9 +452,11 @@ dialog.inbox-detail-panel[data-workspace-page] > :is(.inbox-dialog-body,.inbox-d
  html:root[data-theme=classic-navy] body:has(#app .workspace) :is(#app .workspace > .main,dialog:not(#webUpdateDialog,.mandatory-update-dialog)){
   --inner-canvas:var(--workspace-background,#131a27);
   --inner-header:#212c3d;
-  --inner-card:#222d3e;
-  --inner-shine:#2b374b;
-  --inner-line:#3f4c60;
+  --inner-card:var(--light-paper,color-mix(in srgb,var(--workspace-surface,var(--panel,#1b2534)) 78%,#24466b));
+  --inner-shine:var(--light-soft,color-mix(in srgb,var(--inner-card),#759dcb 10%));
+  --inner-line:var(--light-line,color-mix(in srgb,var(--line,#445268) 75%,#47607b));
+  --inner-text:var(--workspace-text,var(--light-ink,var(--text,#edf2fa)));
+  --inner-muted:var(--light-muted,var(--muted,#b9c7da));
   --inner-gold:var(--workspace-accent,var(--light-accent,var(--accent,#dfc18a)));
   --workspace-page-title-color:var(--inner-gold);
   --balanced-surface:var(--inner-card);
@@ -491,10 +498,53 @@ dialog.inbox-detail-panel[data-workspace-page] > :is(.inbox-dialog-body,.inbox-d
   & tbody tr:not(:hover,[aria-selected=true],[data-status],[class]) > td:not([data-status],[style],[class]){
    border-color:var(--inner-line);
   }
-  & .inventory-table tbody tr:not(:hover,[aria-selected=true],[data-status],[class]) > td:not([data-status],[style]){
+  & .stock-menu .panel.stock-menu-group{
+   background-color:var(--inner-header)!important;
+   background-image:none!important;
+   box-shadow:none;
+  }
+  & :is(.stock-menu-group h2,.stock-menu-group h2 svg,.workspace-page-title,[data-full-page-back],[data-workspace-home-exit],[data-workspace-page-back]){
+   color:var(--inner-gold)!important;
+  }
+  & .stock-menu .stock-cards-shortcuts .btn:not([data-marketplace-status]){
+   color:var(--inner-text)!important;
+   background-image:linear-gradient(120deg,var(--inner-shine),var(--inner-card))!important;
+   border-color:var(--inner-line)!important;
+  }
+  & .stock-menu .stock-operation:not([data-marketplace-status])::after{color:var(--inner-gold)!important}
+  & .stock-menu .stock-operation:not([data-marketplace-status])>small{color:var(--inner-muted)!important}
+  & .stock-menu .stock-cards-shortcuts>.btn[data-marketplace-status]{
+   background-image:repeating-radial-gradient(ellipse at 130% 120%,transparent 0 17px,#b99b5f4d 18px,transparent 19px 29px),linear-gradient(120deg,#dfbd76,#f5e3af,#d9ba75)!important;
+   border-color:#e8d19c!important;
+   color:#25303c!important;
+   box-shadow:var(--home-card-emphasis,inset 0 0 transparent)!important;
+  }
+  & .stock-menu [data-marketplace-status]:enabled::before{background-image:none!important}
+  & .stock-menu .stock-operation>span,& .stock-menu [data-marketplace-status]>small{color:inherit!important}
+  & :is(.delivery-order,.delivery-search,.delivery-city-options,.empty-state,.inbox-controls.inbox-filter-panel,.return-control-panel,.workspace-control-panel,.shipment-table-card,.shipment-tracking-scroll,.health-matrix-detail:not([hidden]),.return-table-wrap,.summary-switch,.workspace-date-range.overview-date-range,.overview-section-tabs,.inventory-card-action-list[popover],.marketplace-listing-dialog,.stock-category-suggestions,.product-help-tooltip,.management-tabs,.setup-progress,.setup-connection,.setup-market-selection label,.marketplace-setting,.marketplace-bulk,.support-message,.management-module-card,.permission-user-popover,.order-detail-overview>section,.customer-profile-card,.portal-calendar,.period-calendar,.mobile-permission,.settings-account-card,.orders-filters,.report-filter,.health-filter,.dialog-body,.dialog-footer):not(button:hover,a:hover,[role=button]:hover,[style*="background"],[aria-selected=true],[aria-pressed=true],:has(>input:checked),.active,.selected,.danger,.warning,.success,.error,[data-status]),
+  &:is(.payment-day-dialog,.received-payments-dialog,.inventory-dialog,.inbox-detail-panel,.listing-detail-dialog,.shipment-presence-dialog,.mfa-dialog,.action-confirm-dialog,.marketplace-listing-dialog,.permission-user-popover,.portal-calendar,.period-calendar){
+   background-color:var(--inner-card)!important;
+   background-image:none!important;
+   border-color:var(--inner-line)!important;
+  }
+  & [data-shipments] .shipment-layout-grouped tr[data-shipment-row][class=""]:not(:hover,[aria-selected=true],[data-status]){
+   --shipment-grouped-bg:var(--inner-card);
+  }
+  & :is(.stock-category-suggestions [data-option-count],.stock-category-search .form-help){
+   color:var(--inner-muted);
+   background-color:var(--inner-header);
+  }
+  & :is(.calendar-day,.calendar-gap,.calendar-weekday,th.upcoming-payments-market):not(:hover,:focus-visible,.today,.selected,.active,.has-payments,.disabled,[aria-selected=true],[aria-current],[data-status],[style]){
+   background-color:var(--inner-header);
+   border-color:var(--inner-line);
+  }
+  & :is(.listing-sale-table,.corporate-table) tbody tr:nth-child(even):not(:hover,[class],[data-status],[aria-selected=true])>*:not([class],[style],[data-status]){
+   background-color:var(--inner-header);
+  }
+  & .inventory-table tbody tr:not(:hover,[aria-selected=true],[data-status],[class]) > td:not([data-status],[style],.warning,.success,.error,.danger,.selected,.active,[class*="shipment"],[class*="status"]){
    background-color:var(--inner-card);
   }
-  & .inventory-table tbody tr:nth-child(even):not(:hover,[aria-selected=true],[data-status],[class]) > td:not([data-status],[style]){
+  & .inventory-table tbody tr:nth-child(even):not(:hover,[aria-selected=true],[data-status],[class]) > td:not([data-status],[style],.warning,.success,.error,.danger,.selected,.active,[class*="shipment"],[class*="status"]){
    background-color:var(--inner-header);
   }
   & :is(input:not([type]),input:is([type=text],[type=search],[type=number],[type=date],[type=email],[type=tel],[type=url],[type=password]),select,textarea):not(:disabled,:focus,:hover,:invalid,[aria-invalid=true],.invalid,.error){

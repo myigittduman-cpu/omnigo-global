@@ -22,7 +22,7 @@ export function openMarketplaceStatus({endpoint,company,current,onCreate,notice}
  const dialog=document.createElement('dialog');
  dialog.className='inventory-dialog stock-comparison-dialog';
  dialog.setAttribute('aria-labelledby','comparison-title');
- dialog.innerHTML=html`<div class="dialog-head"><h2 id="comparison-title">Pazaryeri Durumları</h2>
+ dialog.innerHTML=html`<div class="dialog-head"><h2 id="comparison-title">Pazaryeri Analizi</h2>
   <button type="button" class="btn close" aria-label="Geri">Geri</button></div>
   <div class="dialog-body">
    <div class="comparison-switch" role="group" aria-label="Pazaryeri görünümü">
@@ -98,7 +98,7 @@ export function openMarketplaceStatus({endpoint,company,current,onCreate,notice}
  function showDetail(item){
   selected=item;
   changes.disabled=true;
-  title.textContent=t('Ürün Pazaryeri Durumları');
+  title.textContent=t('Ürün Bazında Pazaryeri Analizi');
   detail.innerHTML=detailMarkup=marketplaceDetail(data,item,Boolean(onCreate));
   for(const button of detail.querySelectorAll('[data-create-market]'))button.disabled=true;
   list.hidden=true;
@@ -222,7 +222,7 @@ export function openMarketplaceStatus({endpoint,company,current,onCreate,notice}
   detailRead.cancel();
   selected=null;
   changes.disabled=!data;
-  title.textContent=t('Pazaryeri Durumları');
+  title.textContent=t('Pazaryeri Analizi');
   detail.hidden=true;
   detail.replaceChildren();
   list.hidden=false;

@@ -9,7 +9,7 @@ import {workspaceExportCompany} from './workspace-export-company.js';
 export const workspaceMenuLabelLimit=48;
 const defaultItems={
  overview:'Genel bakış',fileCenter:'Dosya Merkezi',tasks:'Çalışma takibi',
- channels:'Pazaryerlerim',orders:'Siparişler',inventory:'Stok Kartları',stockCards:'Stok Kartları',analytics:'Analiz ve Raporlar',
+ channels:'Pazaryerlerim',orders:'Siparişler',inventory:'Stok Yönetimi',stockCards:'Stok Yönetimi',analytics:'Analiz ve Raporlar',
  payments:'Hakedişlerim',reports:'Raporlarım',support:'Destek talepleri',returns:'İptal Talepleri',
  shipments:'Sevkiyatlar',deliveries:'Teslimatlar',
  shipmentInvoices:shipmentDocumentPages.shipmentInvoices.name,cityProducts:'Şehir Dışı Ürünler',

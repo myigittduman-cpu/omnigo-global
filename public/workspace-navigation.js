@@ -57,14 +57,12 @@ export function workspaceNavigation(names,state,hasCompany=false,home=false,{liv
   shortcuts.marketplaces={...shortcuts.marketplaces,links};
  }
  const visible=id=>admin?!workspaceMenuHidden(state,id):Object.hasOwn(visiblePages,id);
- const featureShopify=home&&shortcuts.marketplaces&&visible('shopify')&&(!admin||adminWorkspaceMenuAvailable(state,'shopify'));
- const homeSlots=featureShopify?new Map([['shopify','marketplaces'],['marketplaces','shopify']]):null;
- const button=(entry,slot,centered)=>{
-  const id=homeSlots?.get(entry)??entry;
-  const feature=entry==='marketplaces'?' data-home-featured':'';
+ const featureShopify=home&&visible('shopify')&&(!admin||adminWorkspaceMenuAvailable(state,'shopify'));
+ const button=(id,slot,centered)=>{
+  const feature=id==='shopify'?' data-home-featured':'';
   const shortcut=Object.hasOwn(shortcuts,id)?shortcuts[id]:null;
   const slotData=slot?`data-menu-row="${slot.row}" data-menu-row-span="${slot.rowSpan}" data-menu-column="${slot.column}" data-menu-span="${slot.span}"`:'';
-  if(home&&shortcut)return homeCard(id,'data-workspace-shortcut-toggle aria-expanded="false" aria-controls="workspace-shortcuts-'+id+'"'+feature,shortcut.icon,esc(i18nT(shortcut.label)));
+  if(home&&shortcut)return homeCard(id,'data-workspace-shortcut-toggle aria-expanded="false" aria-controls="workspace-shortcuts-'+id+'"',shortcut.icon,esc(i18nT(shortcut.label)));
   if(shortcut)return i18nHtml`<button type="button" class="workspace-menu-link workspace-shortcut-toggle" ${slotData} ${centered?'data-menu-centered':''} data-workspace-shortcut-toggle aria-expanded="false" aria-controls="workspace-shortcuts-${id}"><span class="workspace-menu-icon">${icon(shortcut.icon)}</span><span class="menu-copy">${fixedCaption(i18nT(shortcut.label))}</span><svg class="workspace-shortcut-chevron" viewBox="0 0 20 20" aria-hidden="true"><path d="m5 8 5 5 5-5"/></svg></button>`;
   const pageIcon=id==='shopify'?'store':customerOverviewMenu[id]?.icon||financeReportPages[id]?.icon||(['cityProducts','stockCards'].includes(id)?'inventory':id);
   const disabled=admin&&!adminWorkspaceMenuAvailable(state,id);
@@ -79,8 +77,11 @@ export function workspaceNavigation(names,state,hasCompany=false,home=false,{liv
   return i18nHtml`<button type="button" data-nav="${id}" ${slotData} ${centered?'data-menu-centered':''} class="workspace-menu-link${active?' active':''}" ${active?'aria-current="page"':''} ${disabled?'disabled':''} ${count?'data-request-pending="true"':''}><span class="workspace-menu-icon">${icon(pageIcon)}</span><span class="menu-copy">${admin?fixedCaption(label):workspaceMenuLabelMarkup(state,id,label)}<small>${esc(i18nT(menuDescriptions[id]||''))}</small></span>${badge}</button>`;
  };
  const groups=(admin?fixedAdminWorkspaceGroups:customerWorkspaceGroups).map(group=>{
-  const groupEntries=group.pages.filter(visible);
-  if(group.id==='operations')groupEntries.push(...Object.keys(shortcuts));
+  const groupEntries=group.pages.filter(id=>(!home||id!=='shopify')&&visible(id));
+  if(group.id==='operations'){
+   groupEntries.push(...Object.keys(shortcuts).filter(id=>!home||id!=='marketplaces'));
+   if(featureShopify)groupEntries.push('shopify');
+  }
   if(!groupEntries.length)return '';
   if(home){
    const title=admin?fixedCaption(i18nT(group.label)):workspaceMenuLabelMarkup(state,'group.'+group.id,i18nT(group.label));

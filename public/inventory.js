@@ -17,13 +17,12 @@ import {openInventorySalesDetails} from './inventory-sales-details.js';
 import {inventoryRetryVisible,inventoryErrorSources} from './inventory-retry-state.js';
 import {api} from './api.js';
 import {openDialog,toast} from './ui.js';
-import {openStockCategoryPicker} from './stock-category-picker.js';
 import {showFeedback} from './save-feedback.js';
 import {t} from './i18n.js';
 import {workspaceToken,sameWorkspace} from './workspace-context.js';
 import {markPageUpdated} from './page-refresh.js';
 import {openMarketplaceStockDetails} from './inventory-stock-details.js';
-import {stockCardsView,stockCategoryShortcuts,stockSectionTitles} from './stock-cards-view.js';
+import {stockCardsView,stockSectionTitles} from './stock-cards-view.js';
 import {openStockCategory} from './stock-category-editor.js';
 import {openStockChannelTemplates} from './stock-channel-templates.js';
 import {openSupplierXmlPreview} from './stock-supplier-xml.js';
@@ -40,7 +39,7 @@ import {openInventoryImportReport} from './inventory-import-report.js';
 import {mountInventoryImportHeading,openInventoryImportDashboard} from './inventory-import-dashboard.js';
 for(const file of ['inventory.css','inventory-mobile.css','marketplace-status.css']){const style=document.createElement('link');style.rel='stylesheet';style.href=new URL(file,import.meta.url).href;document.head.append(style);}
 export const inventoryContent=(view='inventory')=>view==='stockCards'
- ?'<section data-inventory data-stock-cards-workspace aria-label="Stok Kartları"></section>'
+ ?'<section data-inventory data-stock-cards-workspace aria-label="Stok Yönetimi"></section>'
  :'<section data-inventory aria-label="Stok Kartları"></section>';
 export function bindInventory(app,state){
  const root=app.querySelector('[data-inventory]');if(!root)return;
@@ -187,32 +186,11 @@ export function bindInventory(app,state){
   }catch(error){if(request.active()&&error.name!=='AbortError')model.categoryError=error.message;}
   finally{if(request.finish()&&model.section==='categories')paint();}
  }
- function applyStockCategory(category,resume){
-  showSection('cards',{filters:{stockCategory:category.id,stockCategoryLabel:category.path},resume});
+ function applyStockCategory(category){
+  showSection('cards',{filters:{stockCategory:category.id,stockCategoryLabel:category.path}});
  }
  function editStockCategory(category,categories){
   openStockCategory(category,categories,{endpoint,current,desktop:model.desktopCategories,channels:model.categoryChannels,onSaved:()=>void refreshCategories()});
- }
- async function openCategoryShortcut(action,button,selectedId){
-  if(!Object.hasOwn(stockCategoryShortcuts,action)||!current()||model.busy)return;
-  button.disabled=true;
-  try{
-   if(!model.managedCategories)await refreshCategories();
-   if(!current())return;
-   if(model.categoryError){toast(model.categoryError);return;}
-   const items=model.managedCategories??[];
-   const resume=category=>{
-    const origin=root.querySelector('[data-stock-category-shortcut="'+action+'"]');
-    if(current()&&origin)void openCategoryShortcut(action,origin,category.id);
-   };
-   openStockCategoryPicker({title:stockCategoryShortcuts[action],items,selectedId,current,onResume:resume,
-    onSelect:(category,dialog)=>{
-     if(action==='products'){dialog.close();applyStockCategory(category,()=>resume(category));return;}
-     if(action==='edit')editStockCategory(category,items);
-     else openStockChannelTemplates(category,{endpoint,current});
-    }
-   });
-  }finally{if(button.isConnected)button.disabled=false;}
  }
  async function refresh({scrollToTable=false,quiet=false}={}){
   if(!current()||model.busy)return false;
@@ -281,9 +259,6 @@ export function bindInventory(app,state){
   }
   if(stockCards&&button.hasAttribute('data-stock-cards-category')){
    showSection('cards',{filters:{category:button.dataset.stockCardsCategory}});return;
-  }
-  if(stockCards&&model.admin&&button.hasAttribute('data-stock-category-shortcut')){
-   void openCategoryShortcut(button.dataset.stockCategoryShortcut,button);return;
   }
   if(stockCards&&model.admin&&button.hasAttribute('data-stock-category-edit')){
    const id=button.dataset.stockCategoryEdit;

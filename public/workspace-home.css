@@ -304,6 +304,10 @@ html body #app [data-home-hub] .topbar .top-actions :is(.home-header-mail,.chat-
   padding-inline:6px;font-size:clamp(12px,3vw,14px);
  }
 }
+@media(min-width:380px){
+ #workspace-directory [data-menu-group=operations] .home-tiles:not(:has(>[data-home-featured])):has(>:nth-child(4):last-child){grid-template-columns:repeat(2,minmax(0,1fr))}
+ #workspace-directory [data-menu-group=management] .home-tiles:has(>[data-home-item=overview])>:nth-child(4):last-child{grid-column:2/-1}
+}
 @media(max-width:379px){
  #app #workspace-directory .home-markets{--home-limit:3}
  #app #workspace-directory .home-daily-flow{grid-template-columns:minmax(0,1fr)}

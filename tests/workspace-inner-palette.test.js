@@ -4,6 +4,19 @@ import {readFileSync} from 'node:fs';
 
 const css=readFileSync(new URL('../public/workspace-layout-refinements.css',import.meta.url),'utf8');
 const home=readFileSync(new URL('../public/workspace-home.css',import.meta.url),'utf8');
+test('narrow screens keep scrollable returns and connection tables with visible headers',()=>{
+ for(const [file,table,wrap] of [['returns','return-table','return-table-wrap'],['reporting','health-matrix','report-table-scroll']]){
+  const source=readFileSync(new URL('../public/'+file+'.css',import.meta.url),'utf8');
+  const screen=source.split('@media print and')[0];
+  assert.ok(screen.includes('.'+wrap+'{min-width:0;max-width:100%;overflow-x:auto;'));
+  assert.ok(screen.includes('.'+table+'{min-width:'));
+  assert.ok(!screen.includes('.'+table+' thead{position:absolute'));
+  assert.ok(!screen.includes('.'+table+' thead {position:absolute'));
+ }
+ assert.ok(css.includes('.health-matrix-detail:not([hidden])'));
+ assert.ok(css.includes('tr[data-shipment-row][class=""]:not(:hover,[aria-selected=true],[data-status])'));
+});
+
 const palette=css.split('/* Inner surfaces reuse')[1];
 
 test('inner palette is scoped to classic screen surfaces and contains colors only',()=>{
@@ -14,13 +27,22 @@ test('inner palette is scoped to classic screen surfaces and contains colors onl
  assert.doesNotMatch(palette,/data-home-hub|\.home-card|@media print|url\(/);
  const properties=[...palette.matchAll(/^\s*([\w-]+):[^\n]+;/gm)].map(match=>match[1]);
  assert.ok(properties.length>20);
- for(const key of properties)assert.match(key,/^(?:--[\w-]+|background-color|background-image|border-color|color)$/);
+ for(const key of properties)assert.match(key,/^(?:--[\w-]+|background-color|background-image|border-color|box-shadow|color)$/);
 });
 
 test('inner panels share the launcher gold and gradient, preserving stateful controls',()=>{
  const gold=home.match(/--home-gold:([^;]+);/)[1];
  assert.ok(palette.includes('--inner-gold:'+gold+';'));
- for(const color of ['#131a27','#212c3d','#222d3e','#2b374b','#3f4c60'])assert.ok(palette.includes(color));
+ for(const color of ['#131a27','#212c3d'])assert.ok(palette.includes(color));
  assert.ok(palette.includes(home.match(/linear-gradient\(120deg,var\(--home-shine\),var\(--home-surface\)\)/)[0].replace('--home-shine','--inner-shine').replace('--home-surface','--inner-card')));
  for(const selector of ['[data-workspace-heading]','.dialog-head','.report-filter','.orders-filters','.health-card','.workspace > .topbar','.corporate-table','[data-status]','[aria-invalid=true]','[data-marketplace-status]'])assert.ok(palette.includes(selector));
+});
+
+test('stock and dialog surfaces follow the same home tokens and featured pattern',()=>{
+ for(const name of ['surface','shine','line','text','muted']){
+  const value=home.match(new RegExp('--home-'+name+':([^;]+);'))[1];
+  assert.ok(palette.includes('--inner-'+(name==='surface'?'card':name)+':'+value.replace('--home-surface','--inner-card')+';'));
+ }
+ assert.ok(palette.includes(home.match(/background:(repeating-radial-gradient[^;]+);color:#25303c/)[1]));
+ for(const key of ['.stock-menu-group','.delivery-search','.calendar-day','.payment-day-dialog','.admin-login-surface','.management-module-card','.portal-calendar','.listing-sale-table','.inventory-card-action-list[popover]'])assert.ok(palette.includes(key));
 });

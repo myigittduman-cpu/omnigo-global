@@ -21,7 +21,11 @@
 .return-sku .table-copy-line+.table-copy-line{margin-block-start:4px}
 html body [data-returns] .return-table{min-width:0!important;width:100%!important;table-layout:fixed}
 html body [data-returns] .return-table :is(th,td){min-width:0;overflow-wrap:anywhere}
-@media(max-width:1024px){
+@media screen and (max-width:1250px){
+ html body [data-returns] .return-table-wrap{min-width:0;max-width:100%;overflow-x:auto;overscroll-behavior-inline:contain}
+ html body [data-returns] .return-table{min-width:1250px!important}
+}
+@media print and (max-width:1024px){
  html body [data-returns] .return-table colgroup{display:none}
  html body [data-returns] .return-table thead{position:absolute!important;clip-path:inset(50%)!important;width:1px!important;height:1px!important;overflow:hidden!important}
  html body [data-returns] .return-table,html body [data-returns] .return-table tbody{display:block!important}
