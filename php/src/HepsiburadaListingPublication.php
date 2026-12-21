@@ -230,6 +230,10 @@ final class HepsiburadaListingPublication
         }
         if($import==='PROCESSING')return ['state'=>'waiting'];
         if($import!=='SUCCESS')throw new MarketplaceStockFailure();
+        // A successful import under catalog review proves submission only. The listing still needs a live read.
+        if(empty($item['fastListing'])&&in_array($status,['Incelenecek','İncelenecek','WAITING'],true)&&
+            ($row['barcode']??null)===$barcode&&$barcode!==''&&($row['importMessages']??null)===[])
+            return ['state'=>'waiting','acceptedReceipt'=>$receipt];
         if($status==='PRE_MATCHED')return ['state'=>'action_required'];
         if($status!=='MATCHED')return ['state'=>'waiting'];
         $hbSku=$row['hbSku']??null;

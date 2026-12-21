@@ -57,4 +57,13 @@ $catalog=[];$stock=[['merchantSku'=>'ANOTHER','hepsiburadaSku'=>'HBCV0000EXAMPLE
 refuseImport($send);
 $stock=[];
 checkImport($sent===0&&$send()==='NEW-1'&&$sent===1);
+$receiptRow=['merchant'=>$merchant,'merchantSku'=>'SELLER-1','barcode'=>$source['Barcode'],'importStatus'=>'SUCCESS',
+    'productStatus'=>'Incelenecek','importMessages'=>[]];
+$review=static function(array $row)use($config,$item,$source):array{
+    $gateway=new Listing(static fn()=>['status'=>200,'body'=>json_encode(['success'=>true,'code'=>0,'data'=>[$row]],JSON_THROW_ON_ERROR)]);
+    return $gateway->reviewCatalog($config,'NEW-1',$source['Barcode'],time()+10,$item);
+};
+checkImport($review($receiptRow)===['state'=>'waiting','acceptedReceipt'=>'NEW-1']);
+foreach([['barcode'=>'OTHER'],['importStatus'=>'PROCESSING'],['productStatus'=>'OTHER'],['importMessages'=>[['severity'=>'ERROR']]]] as $change)
+    checkImport($review($change+$receiptRow)===['state'=>'waiting']);
 echo "Rejected catalog fallback checks passed.\n";

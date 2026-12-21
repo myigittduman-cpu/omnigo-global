@@ -65,16 +65,20 @@ function publicationHistory(states){
 }
 
 function publicationSettingsTable(rows){
- const permission=value=>value===true?'Açık':value===false?'Kapalı':'—';
- return `<p class="form-help">İzinler mağaza ayarlarını gösterir. Bu ürünün gönderim sonucunu önizleme tablosundan takip edebilirsiniz.</p>
+ const permission=value=>value===true?'Açık':value===false?'Kapalı':value===null?'İlk deneme':'—';
+ const toggle=value=>value===true?'Destekleniyor':value===false?'Desteklenmiyor':'—';
+ return `<p class="form-help">İzinler mağaza ayarlarını gösterir. Stok izni fiyat gönderimini doğrulamaz. Aç/kapat desteği, Omnigo’nun stok ve fiyatı koruyarak satış durumunu değiştirebildiği kanalları gösterir. Gönderim sonucunu önizleme tablosundan takip edebilirsiniz.</p>
   <div class="corporate-table-viewport product-workspace-table publication-preview-table" role="region" tabindex="0" aria-label="Pazaryeri gönderim ayarları">
    <table class="corporate-table" aria-label="Pazaryeri izinleri ve ilan kontrolleri"><thead><tr>
-    <th scope="col">Pazaryeri</th><th scope="col">İlan izni</th><th scope="col">Stok izni</th>
-    <th scope="col">Gönderim yöntemi</th><th scope="col">Bu ürün</th><th scope="col">Kanal geçmişi · Tüm ürünler</th>
+    <th scope="col">Pazaryeri</th><th scope="col">Mağaza ayarları</th><th scope="col">Yeni ilan ve görsel</th>
+    <th scope="col">Fiyat güncelleme koşulu</th><th scope="col">Bu ürün</th><th scope="col">Kanal geçmişi · Tüm ürünler</th>
    </tr></thead><tbody>${rows.map(row=>`<tr>
-    <th scope="row">${channelLogo(row)}</th><td>${permission(row.listing)}</td><td>${permission(row.stock)}</td>
-    <td class="publication-state">${esc(row.mode||'—')}${row.issue?`<small class="publication-missing">${esc(row.issue)}</small>`:''}</td>
-    <td>${esc(row.identity||'—')}</td><td>${publicationHistory(row.states)}</td>
+    <th scope="row">${channelLogo(row)}</th>
+    <td><div>İlan izni · ${permission(row.listing)}</div><div>Stok izni · ${permission(row.stock)}</div></td>
+    <td class="publication-state">${esc(row.mode||'—')}${row.issue?`<small class="publication-missing">${esc(row.issue)}</small>`:''}
+     <div><small>Görsel · ${esc(row.media||'—')}</small></div></td>
+    <td class="publication-state">${esc(row.priceRule||'—')}</td>
+    <td>${esc(row.identity||'—')}<div><small>Aç/kapat · ${toggle(row.toggle)}</small></div></td><td>${publicationHistory(row.states)}</td>
    </tr>`).join('')}</tbody></table>
   </div>`;
 }

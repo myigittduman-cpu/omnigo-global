@@ -21,6 +21,46 @@ final class PublicationChannelSettings
 
     public function __construct(private Database $db,private MarketplacePublicationQueue $queue){}
 
+    /** Software support is independent of the store grant and of any individual offer. */
+    private static function rules(string $provider):array
+    {
+        $priceRule=match($provider){
+            'hepsiburada'=>'Satıcı kodu ile Hepsiburada kodu eşleşmeli.',
+            'pazarama'=>'Satış fiyatı, doğrulanan liste fiyatını aşamaz.',
+            'n11','trendyol'=>'Satış fiyatı liste fiyatını aşarsa liste fiyatı da yükselir.',
+            'pttavm'=>'KDV dahil fiyat ve varsa net fiyat 1 TL üzeri olmalı.',
+            'idefix'=>'Bağlantıya özel yazma onayı ve pozitif fiyat gerekli.',
+            'koctas'=>'Tek fiyat planı gerekli. Kademeli fiyat desteklenmez.',
+            'amazontr'=>'Satıcı gönderimli, tek TL fiyatı olan bir teklif gerekli.',
+            'mediamarkt','teknosa'=>'Promosyonsuz, tek temel fiyat gerekli.',
+            'ciceksepeti'=>'Tek aktif kayıt ve pozitif satış fiyatı gerekli.',
+        };
+        $media=match($provider){
+            'hepsiburada'=>'Yeni üründe 1–8 görsel',
+            'n11'=>'1–10 görsel veya katalog görselleri',
+            'koctas'=>'Eşleşen ürünün katalog görselleri',
+            'amazontr'=>'Ürün tipine göre 1 ana ve en çok 8 ek görsel',
+            'mediamarkt','teknosa'=>'Kategoriye göre 1–12 görsel',
+            'ciceksepeti'=>'İlk '.DirectListingPublication::CICEK_IMAGE_LIMIT.' görsel',
+            'trendyol','pazarama','pttavm','idefix'=>'1–8 görsel',
+        };
+        $toggle=in_array($provider,['hepsiburada','pttavm','n11','pazarama','amazontr'],true);
+        return compact('priceRule','media','toggle');
+    }
+
+    /** File acceptance and sale approval are separate outcomes. */
+    private static function hepsiburadaStatus(?string $check):array
+    {
+        return match($check){
+            null,'verified'=>[true,''],
+            'accepted'=>[true,'Ürün dosyası kabul edildi. Satış onayı ayrıca izlenir.'],
+            'unverified'=>[null,'İlk onaylı gönderimle izin kontrol edilecek.'],
+            'denied'=>[false,'Yeni ürün izni reddedildi.'],
+            'pending'=>[false,'Yeni ürün sonucu bekleniyor.'],
+            default=>[false,'İlk onaylı gönderimle izin kontrol edilecek.'],
+        };
+    }
+
     public function read(int $company,string $key):array
     {
         if((new UpcomingPayoutStore($this->db))->fiesta()!==$company||!InventoryWorkflow::enabled($this->db,$company))
@@ -66,15 +106,7 @@ final class PublicationChannelSettings
                     $listing=$ready&&$issue==='';
                     if($listing&&$provider==='hepsiburada'){
                         $verification=$this->queue->hepsiburadaVerification($company);
-                        $check=$verification['import']??null;
-                        if($check!==null&&$check!=='verified'){
-                            $issue=match($check){
-                                'denied'=>'Yeni ürün izni reddedildi.',
-                                'pending'=>'Yeni ürün sonucu bekleniyor.',
-                                default=>'İlk onaylı gönderimle izin kontrol edilecek.',
-                            };
-                            $listing=$check==='unverified';
-                        }
+                        [$listing,$issue]=self::hepsiburadaStatus($verification['import']??null);
                     }
                 }
                 $states=$history[$provider][$version]??[];
@@ -85,7 +117,7 @@ final class PublicationChannelSettings
                 error_log('Publication settings '.$provider.' '.get_class($error));
             }
             $result[]=['provider'=>$provider,'label'=>$label,'mode'=>self::MODES[$provider],'identity'=>$identity,
-                'stock'=>$stock,'listing'=>$listing,'states'=>(object)$states,'issue'=>$issue];
+                'stock'=>$stock,'listing'=>$listing,'states'=>(object)$states,'issue'=>$issue,...self::rules($provider)];
         }
         return ['channels'=>$result];
     }

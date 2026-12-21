@@ -173,6 +173,8 @@ export function mountMarketplacePublication(details,{company,item,channel,curren
   button.removeAttribute('title');
   const reason=channel.id==='hepsiburada'&&job.state==='rejected'&&typeof job.message==='string'?job.message:'';
   status.textContent=reason||labels[job.state]||'İlan durumu okunuyor.';
+  if(channel.id==='hepsiburada'&&job.state==='waiting'&&job.importAccepted===true)
+   status.textContent='Dosya kabul edildi. Hepsiburada katalog incelemesi sürüyor.';
   if(job.shippingReceipt)status.textContent+=' Kargo işlem no '+job.shippingReceipt;
   else if(job.receipt&&!['catalog-review','catalog-missing'].includes(job.receipt))status.textContent+=' İşlem no: '+job.receipt;
   rejectedReceipt=channel.id==='hepsiburada'&&connected&&job.state==='rejected'&&job.canImport===true?job.receipt:null;

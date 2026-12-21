@@ -39,8 +39,33 @@ test('batch settings use one scoped read for every visible channel and distingui
  assert.match(body.innerHTML,/Açık.*Kapalı/);
  assert.match(body.innerHTML,/Katalog ve yeni ürün.*Stok izni &lt;kapalı&gt;/);
  assert.match(body.innerHTML,/Kanal geçmişi · Tüm ürünler/);
- assert.match(body.innerHTML,/Mevcut ilan.*Bekleyen 1 · Onaylanan 2 · Reddedilen 3/);
+ assert.match(body.innerHTML,/Mevcut ilan.*Aç\/kapat · —.*Bekleyen 1 · Onaylanan 2 · Reddedilen 3/);
  assert.doesNotMatch(body.innerHTML,/Hidden|unknown|<kapalı>|başarılı/);
+});
+
+test('channel rules and software support stay distinct from grants and live results in six columns',async()=>{
+ const {calls,body,load}=fixture();
+ const loaded=load();
+ calls[0].resolve({channels:[
+  {...channel,listing:null,stock:true,issue:'',toggle:false,media:'10 görsel <img>',priceRule:'Fiyat < 15 & liste'},
+  {...channel,provider:'pttavm',label:'PTT AVM',listing:false,stock:null,toggle:true,media:'8 görsel',priceRule:'1 TL üzeri'}
+ ]});
+ await loaded;
+ assert.equal(body.innerHTML.match(/scope="col"/g).length,6);
+ assert.match(body.innerHTML,/Stok izni fiyat gönderimini doğrulamaz/);
+ assert.match(body.innerHTML,/stok ve fiyatı koruyarak/);
+ assert.match(body.innerHTML,/Yeni ilan ve görsel/);
+ assert.match(body.innerHTML,/Fiyat güncelleme koşulu/);
+ const [,n11,ptt]=body.innerHTML.split('<th scope="row">');
+ assert.match(n11,/İlan izni · İlk deneme.*Stok izni · Açık/);
+ assert.match(n11,/Aç\/kapat · Desteklenmiyor/);
+ assert.match(n11,/Görsel · 10 görsel &lt;img&gt;/);
+ assert.match(n11,/Fiyat &lt; 15 &amp; liste/);
+ assert.doesNotMatch(n11,/<img>|Fiyat <|Fiyat izni · Açık/);
+ assert.match(ptt,/İlan izni · Kapalı.*Stok izni · İlk deneme/);
+ assert.match(ptt,/Aç\/kapat · Destekleniyor/);
+ assert.match(ptt,/Görsel · 8 görsel/);
+ assert.match(ptt,/1 TL üzeri/);
 });
 
 test('stores without settings keep the panel hidden and empty',async()=>{

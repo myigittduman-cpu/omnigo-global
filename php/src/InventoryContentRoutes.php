@@ -140,6 +140,7 @@ final class InventoryContentRoutes
                     $message=match($verification['import']){
                         'denied'=>'Hepsiburada yeni ürün gönderimini reddetti. Mağaza bağlantısını kontrol edin.',
                         'pending'=>'İlk yeni ürün gönderimi için Hepsiburada yanıtı bekleniyor.',
+                        'accepted'=>'Hepsiburada yeni ürün dosyasını kabul etti. Satış durumu ayrıca doğrulanır.',
                         'unverified'=>match($verification['fastlisting']){
                             'verified'=>'Katalog ilanı doğrulandı. Yeni ürün oluşturma izni ilk onaylı gönderimde kontrol edilir.',
                             'received'=>'Hepsiburada hızlı ilan isteğini işledi. Satışa açılış ve yeni katalog ürünü oluşturma yetkisi henüz doğrulanmadı.',
