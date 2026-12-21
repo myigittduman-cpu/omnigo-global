@@ -50,6 +50,12 @@ export function installWorkspaceHeadings(app,goHome){
   event.preventDefault();event.stopImmediatePropagation();
   void goHome(button);
  };
+ // A modal may autofocus its first button even when opened by touch.
+ const root=doc.documentElement;
+ doc.addEventListener('pointerdown',()=>root.setAttribute('data-heading-pointer',''),{capture:true,passive:true});
+ doc.addEventListener('keydown',event=>{
+  if(!['Shift','Control','Alt','Meta'].includes(event.key))root.removeAttribute('data-heading-pointer');
+ },true);
  doc.addEventListener('scroll',track,{passive:true,capture:true});
  doc.addEventListener('click',click,true);
  // Replacing a view while scrolled need not dispatch a new scroll event.

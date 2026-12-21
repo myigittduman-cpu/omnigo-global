@@ -6,7 +6,13 @@ html body dialog.mandatory-update-dialog[data-desktop-update]{--transition-top:v
  html body dialog.mandatory-update-dialog[data-desktop-update]{--transition-top:var(--desktop-bar-height,52px)}
 }
 html:has(dialog.mandatory-update-dialog[open]){overflow:hidden}
-html[data-omnigo-web-updating=true] :is(#app,#omnigoWelcome){visibility:hidden}
+/* The parser can insert the welcome after the synchronous update bootstrap runs. */
+html[data-omnigo-web-updating=true] #omnigoWelcome,
+html:has(#webUpdateDialog[open]) #omnigoWelcome{display:none!important}
+html[data-omnigo-web-updating=true] #app,
+html:has(#webUpdateDialog[open]) #app{visibility:hidden}
+html body dialog#webUpdateDialog[open]{opacity:1;background-color:#101c2d}
+html body dialog#webUpdateDialog[open]::backdrop{opacity:1;background-color:#101c2d;backdrop-filter:none}
 html body dialog.mandatory-update-dialog[data-desktop-update][open]::backdrop{clip-path:inset(var(--transition-top) 0 0)}
 .windows-update-installer{grid-area:3/1}
 .web-update-card .transition-logo:has(>.web-update-logo-frame)>img:not(.web-update-logo-frame){visibility:hidden}

@@ -12,6 +12,13 @@ html.omnigo-welcome-open,html.omnigo-welcome-open body{overflow:hidden}
 .omnigo-welcome-card{isolation:isolate;position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;width:min(380px,100%,calc(100dvh - var(--desktop-bar-height,0px) - 40px));aspect-ratio:1;padding:28px;border:1px solid #c7aa7247;border-radius:20px;background:radial-gradient(ellipse at 50% 0%,#c7aa720c,transparent 65%),linear-gradient(145deg,#1e2d40,#162435);box-shadow:0 22px 70px #030b1840;text-align:center;overflow:hidden}
 .omnigo-welcome-glow{position:absolute;z-index:-1;inset:-20%;background:radial-gradient(ellipse at 5% 12%,#c7aa7228,transparent 56%),radial-gradient(ellipse at 95% 88%,#5e85b330,transparent 60%);animation:omnigo-welcome-ambient 12s ease-in-out infinite alternate}
 .omnigo-welcome-logo{position:relative;flex:0 0 auto;width:min(260px,100%)}
+.omnigo-welcome-logo{aspect-ratio:1672/941}
+@media(prefers-reduced-motion:no-preference) and (forced-colors:none){
+ html:not([data-reduced-motion=true]) .omnigo-welcome-logo:not(:has(>canvas:not([hidden])))::after{
+  content:"";position:absolute;inset:0;pointer-events:none;
+  background:url('./assets/omnigo-update-globe.png') center / contain no-repeat;
+ }
+}
 .omnigo-welcome-logo img{display:block;width:100%;height:auto;object-fit:contain}
 .omnigo-welcome-logo>span{position:absolute;inset:0;clip-path:inset(72% 0 11% 0);background:linear-gradient(105deg,transparent 40%,#fff1c960 48%,#fff8d8bd 50%,transparent 59%);background-size:250% 100%;background-position:140% 0;-webkit-mask:url('assets/omnigo-logo.png') center/100% 100% no-repeat;mask:url('assets/omnigo-logo.png') center/100% 100% no-repeat;animation:omnigo-welcome-sheen 2s ease-in-out infinite;pointer-events:none}
 .omnigo-welcome-card .omnigo-welcome-role{margin:14px 0 0;font-size:15px;line-height:1.4;font-weight:400;color:#d1dbe8;letter-spacing:.4px}

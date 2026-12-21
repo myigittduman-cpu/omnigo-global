@@ -54,6 +54,13 @@ test('Güncelleme penceresi aktif form, dosya yükleme veya sevkiyat taslağın�
   dialogs=[{id:'webUpdateDialog'}];assert.equal(updateWorkInProgress(),false);
   shipment={shipmentUpdateBlocked:()=>true};assert.equal(updateWorkInProgress(),true);shipment=null;
   forms=[{elements:[{type:'text',value:'Taslak',defaultValue:''}]}];assert.equal(updateWorkInProgress(),true);
+  forms=[{id:'loginForm',elements:[{name:'email',type:'text',value:'auto',defaultValue:''},{name:'rememberEmail',type:'checkbox',checked:true,defaultChecked:false}]}];
+  assert.equal(updateWorkInProgress(),true);
+  assert.equal(updateWorkInProgress({loginBehindModal:true}),false);
+  forms[0].elements.push({type:'submit',disabled:true});
+  assert.equal(updateWorkInProgress({loginBehindModal:true}),true);
+  forms=[{id:'editor',elements:[{type:'text',name:'email',value:'draft',defaultValue:''}]}];
+  assert.equal(updateWorkInProgress({loginBehindModal:true}),true);
   forms=[{elements:[{type:'file',files:[{}]}]}];assert.equal(updateWorkInProgress(),true);
   forms=[{elements:[{type:'text',value:'Aynı',defaultValue:'Aynı'}]}];assert.equal(updateWorkInProgress(),false);
  }finally{globalThis.document=original;}

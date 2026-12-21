@@ -342,7 +342,13 @@ html:root body :is(#app :is([data-full-page-back],[data-workspace-home-exit]),di
  filter:brightness(1.14) drop-shadow(0 3px 6px #d8ae502b);
 }
 html:root body :is(#app :is([data-full-page-back],[data-workspace-home-exit]),dialog[data-workspace-page][open] :is([data-workspace-page-back],[data-workspace-home-exit])):focus-visible{
- outline:2px solid var(--text,#fff)!important;outline-offset:3px!important;
+ outline:2px solid var(--goldBright,#f2d89c)!important;outline-offset:3px!important;
+}
+html:root body :is([data-full-page-back],[data-workspace-page-back],[data-workspace-home-exit]){
+ -webkit-tap-highlight-color:transparent;
+}
+html:root[data-heading-pointer] body :is(#app :is([data-full-page-back],[data-workspace-home-exit]),dialog[data-workspace-page][open] :is([data-workspace-page-back],[data-workspace-home-exit])):focus{
+ outline:none!important;
 }
 @property --workspace-rim{
  syntax:"<angle>";initial-value:0deg;inherits:false;

@@ -174,7 +174,6 @@ html body #app [data-home-hub] .topbar .top-actions :is(.home-header-mail,.chat-
  #workspace-directory .home-sections{grid-template-columns:minmax(0,1fr);gap:11px}
  #app #workspace-directory .home-card{padding:6px 9px;gap:4px;font-size:13px}
  #workspace-directory .home-tiles{gap:5px;grid-auto-rows:minmax(46px,auto)}
- #app #workspace-directory .home-markets{--home-limit:6}
  #app #workspace-directory .home-group h2{margin-bottom:5px}
  #app [data-home-hub] .home-profile{grid-area:1/2;justify-self:end}
  #app [data-home-hub] .home-brand .workspace-emblem{width:31px;height:31px}
@@ -243,3 +242,56 @@ html body #app [data-home-hub] .topbar .top-actions :is(.home-header-mail,.chat-
  #workspace-directory .home-daily-flow:has(>span:nth-of-type(7)){grid-template-columns:repeat(2,minmax(0,1fr))}
 }
 
+/* Let full captions determine the mobile tile width, including restricted menus. */
+@media(max-width:900px){
+ #workspace-directory .home-sections{grid-template-columns:minmax(0,1fr);row-gap:14px}
+ #app #workspace-directory [data-menu-group=finance] .home-card{flex-direction:column;align-items:flex-start;justify-content:center}
+ #app #workspace-directory .home-card{overflow-wrap:normal;word-break:normal;hyphens:none}
+ #app #workspace-directory .home-card .home-caption{white-space:normal;text-wrap:balance}
+ #app #workspace-directory .home-markets{--home-limit:6}
+ #app #workspace-directory [data-home-market]{min-height:48px}
+}
+@media(max-width:650px){
+ #app #workspace-directory .home-daily{
+  display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;
+  padding:8px 10px 10px;border-radius:12px;
+ }
+ #app #workspace-directory .home-daily h2{font-size:14px;white-space:normal}
+ #app #workspace-directory .home-daily-orders{padding-inline:9px;font-size:12px}
+ #app #workspace-directory .home-daily-flow{
+  grid-area:2/1/3/-1;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));
+  align-items:stretch;gap:6px;white-space:normal;line-height:1.35;overflow:visible;overflow-wrap:anywhere;
+ }
+ #app #workspace-directory .home-daily-flow>strong{
+  grid-area:auto/1/auto/-1;padding:8px 0 10px;border-top:1px solid var(--home-line);
+  color:var(--home-gold);font-size:15px;text-align:center;
+ }
+ #app #workspace-directory .home-daily-flow>span{
+  display:flex;flex-direction:column;align-items:stretch;justify-content:space-between;gap:4px;
+  min-width:0;padding:8px;background:var(--home-shine);border:0;border-radius:7px;color:var(--home-muted);font-size:12px;
+ }
+ #app #workspace-directory .home-daily-flow>span:only-of-type{grid-column:1/-1}
+ #app #workspace-directory .home-daily-flow b{color:var(--home-text);font-size:13px}
+ #app #workspace-directory .home-markets{--home-limit:4}
+ #app #workspace-directory .home-market-heading{gap:6px;flex-wrap:wrap}
+ #app #workspace-directory .home-sellers{padding-inline:5px;font-size:12px}
+}
+@media(max-width:520px){
+ #workspace-directory .home-tiles{grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+ #app #workspace-directory [data-menu-group] .home-card{
+  grid-area:auto;flex-direction:column;align-items:flex-start;justify-content:center;
+  min-height:58px;padding:7px 8px;font-size:clamp(12px,3.4vw,14px);
+ }
+ #app #workspace-directory .home-tiles:not(:has(>[data-home-item=overview]))>.home-card:last-child:nth-child(odd),
+ #app #workspace-directory .home-tiles:has(>:last-child:nth-child(odd))>[data-home-item=overview]{
+  grid-column:1/-1;flex-direction:row;align-items:center;justify-content:flex-start;gap:10px;
+ }
+ #app #workspace-directory [data-home-item=overview] .home-symbol{position:static;width:68px;height:40px}
+ #app #workspace-directory [data-home-item=marketplaces] .home-symbol{position:static;width:30px;border-radius:8px}
+ #app #workspace-directory :is([data-home-item=overview],[data-home-item=marketplaces]) .home-caption{font-size:inherit}
+}
+@media(max-width:379px){
+ #app #workspace-directory .home-markets{--home-limit:3}
+ #app #workspace-directory .home-daily-flow{grid-template-columns:minmax(0,1fr)}
+ #app #workspace-directory .home-daily-flow>span{flex-direction:row;align-items:center;flex-wrap:wrap}
+}

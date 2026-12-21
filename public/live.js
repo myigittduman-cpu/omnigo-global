@@ -32,7 +32,7 @@ export async function watchWebVersion({windowsAudience=()=>null}={}){
   if(portalMaintenanceBlocked()||!pending||shown||prompting||document.hidden||updateWorkInProgress())return false;
   prompting=true;
   try{
-   shown=pending.windows?requestWindowsUpdate(pending.version,pending.audience):await requestWebUpdate(pending.version);
+   shown=pending.windows?requestWindowsUpdate(pending.version,pending.audience):await requestWebUpdate(pending.version,deferPrompt);
    if(shown){clearInterval(promptTimer);promptTimer=null;document.removeEventListener('click',beforeAction,true);document.removeEventListener('keydown',beforeAction,true);}
    return shown;
   }
@@ -42,6 +42,16 @@ export async function watchWebVersion({windowsAudience=()=>null}={}){
   if(portalMaintenanceBlocked()||!pending||shown||prompting||updateWorkInProgress())return;
   if(event.type==='keydown'&&!['Enter',' '].includes(event.key))return;
   event.preventDefault();event.stopImmediatePropagation();void prompt();
+ }
+ function deferPrompt(){
+  // Keep the watcher suspended while the original view regains focus.
+  setTimeout(()=>{shown=false;armPrompt();},3000);
+ }
+ function armPrompt(){
+  if(promptTimer)return;
+  promptTimer=setInterval(()=>void prompt(),500);
+  document.addEventListener('click',beforeAction,true);
+  document.addEventListener('keydown',beforeAction,true);
  }
  async function check(){
   if(portalMaintenanceBlocked()||document.hidden||!navigator.onLine||shown||checking)return;
@@ -59,7 +69,7 @@ export async function watchWebVersion({windowsAudience=()=>null}={}){
    const required=requiredWebUpdate(release,applied);
    pending=windows?{windows:true,version:windows,audience}:required||initial!==release.version?{version:required||release.version}:null;
    if(!pending)return;
-   if(!promptTimer){promptTimer=setInterval(()=>void prompt(),500);document.addEventListener('click',beforeAction,true);document.addEventListener('keydown',beforeAction,true);}
+   armPrompt();
    await prompt();
   }catch{/* Network failures must not interrupt the current view. */}
   finally{checking=false;}

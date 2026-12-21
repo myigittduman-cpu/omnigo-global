@@ -16,7 +16,22 @@ function showLoadingFrame(){
  });
 }
 
-export function updateWorkInProgress(){
+// Login already has an explicit update action. Restore the same shell on both sides of reload.
+export async function reloadFromLogin(version){
+ const view=updateView();
+ try{
+  try{rememberUpdate(sessionStorage,version);}catch{/* Private windows still need the ordinary reload. */}
+  view.loading();
+  await showLoadingFrame();
+  await reloadUpdateWindow();
+ }catch(error){
+  if(view.dialog.open)view.close();
+  try{sessionStorage.removeItem(UPDATE_STORAGE_KEY);}catch{/* Storage may be unavailable. */}
+  throw error;
+ }
+}
+
+export function updateWorkInProgress({loginBehindModal=false}={}){
  if([...document.querySelectorAll('dialog[open]')].some(dialog=>dialog.id!=='webUpdateDialog'))return true;
  if(document.querySelector('[data-shipments]')?.shipmentUpdateBlocked?.())return true;
  // Preserve ordinary, non-dialog forms such as login and the client support editor.
@@ -24,6 +39,8 @@ export function updateWorkInProgress(){
   if(field.type==='submit'&&field.disabled)return true;
   if(field.disabled||['hidden','button','submit','reset'].includes(field.type)||field.readOnly)return false;
   if(['query','filter','category','provider','sort','month','from','to'].includes(field.name))return false;
+  // After the initial clean check, the modal prevents edits but autofill can still run.
+  if(loginBehindModal&&form.id==='loginForm'&&['email','password','rememberEmail','keepSession'].includes(field.name))return false;
   if(field.type==='file')return field.files?.length>0;
   if(['checkbox','radio'].includes(field.type))return field.checked!==field.defaultChecked;
   if(field.tagName==='SELECT')return [...field.options].some(option=>option.selected!==option.defaultSelected);
@@ -40,8 +57,9 @@ function applicationReady(){
   timer=setTimeout(()=>{clean();reject(Error('Güncelleme henüz yüklenemedi. Bağlantınızı kontrol edip yeniden deneyin.'));},30000);
  });
 }
-export async function requestWebUpdate(version){
+export async function requestWebUpdate(version,onDeferred){
  if(updateWorkInProgress())return false;
+ const previousFocus=document.activeElement;
  const view=updateView();view.waiting();let busy=false;
  view.button.onclick=async()=>{
   if(busy)return;busy=true;
@@ -51,7 +69,16 @@ export async function requestWebUpdate(version){
   try{
    const latest=await readWebRelease();if(!releaseAtLeast(latest,version))throw Error('Yeni sürüm henüz erişilebilir değil. Yeniden deneyin.');
    await showLoadingFrame();
-   if(updateWorkInProgress())throw Error('Açık işleminizi kaydedip veya iptal ederek tamamlayın.');
+   if(updateWorkInProgress({loginBehindModal:view.dialog.open})){
+    view.blocked();
+    view.button.onclick=()=>{
+     view.button.onclick=null;
+     view.close();
+     if(previousFocus?.isConnected&&!document.querySelector('dialog[open]'))previousFocus.focus({preventScroll:true});
+     onDeferred?.();
+    };
+    return;
+   }
    const logo=captureUpdateLogo(view.dialog);
    rememberUpdate(sessionStorage,latest,Date.now(),logo,caption);captureUpdateReturn();await reloadUpdateWindow();
   }catch(error){busy=false;view.error(error);}

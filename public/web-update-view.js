@@ -87,6 +87,14 @@ export function updateView(){
   },
   progress(value){progress.classList.remove('is-loading');progress.setAttribute('aria-valuenow',String(Math.round(value)));progress.setAttribute('aria-valuemin','0');progress.setAttribute('aria-valuemax','100');fill.style.width=value+'%';message.textContent='Son kontroller tamamlanıyor.';},
   success(){dialog.dataset.phase='success';title.textContent='Güncelleme tamamlandı';message.textContent='Uygulamanız güncel ve kullanıma hazır.';progress.hidden=true;check.hidden=false;},
+  blocked(){
+   dialog.dataset.phase='error';
+   title.textContent='Güncelleme bekliyor';
+   message.textContent='Açık işleminizi tamamlayın. Ardından güncelleme yeniden sunulacak.';
+   progress.hidden=true;check.hidden=true;button.hidden=false;button.disabled=false;
+   button.textContent='İşlemime geri dön';
+   button.focus();
+  },
   error(error){dialog.dataset.phase='error';open();title.textContent='Güncelleme tamamlanamadı';message.textContent=error?.message||'Bağlantınızı kontrol edip yeniden deneyin.';progress.hidden=true;check.hidden=true;button.hidden=false;button.disabled=false;button.textContent='Tekrar dene';button.focus();},
   close(){document.getElementById('omnigo-update-caption')?.remove();dialog.close();document.documentElement.removeAttribute('data-omnigo-web-updating');}
  };

@@ -19,6 +19,8 @@ test('İki uygulamanın ilk HTML yanıtı aynı açılış kartını kendi adıy
  assert.equal(admin.replaceAll('Yönetici Portalı','İş Ortağım').replace(' omnigo-welcome-admin',''),client);
  for(const [entry,markup] of [['admin-index.html',admin],['index.html',client]]){
   const page=await fs.readFile(new URL('../public/'+entry,import.meta.url),'utf8');
+  const bootstrap=page.indexOf('<script src="web-update-bootstrap.js">');
+  assert.ok(bootstrap>=0 && bootstrap<page.indexOf(markup));
   assert.ok(page.includes(markup+'<div id="app">'));
   assert.equal(page.match(/id="omnigoWelcome"/g)?.length,1);
   assert.match(markup,/class="omnigo-welcome-frame"/);

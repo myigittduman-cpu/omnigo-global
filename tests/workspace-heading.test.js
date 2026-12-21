@@ -110,3 +110,16 @@ test('Repeated back events open a single prompt and row drafts survive only a co
  assert.equal(row.body,'First reply');
  watchPageEdits(app,false,state);
 });
+
+test('Pointer focus stays quiet across modal navigation and keyboard focus returns on Tab',()=>{
+ const listeners={},flags=new Set();
+ const documentElement={setAttribute:key=>flags.add(key),removeAttribute:key=>flags.delete(key)};
+ const ownerDocument={documentElement,defaultView:{addEventListener(){}},addEventListener(key,fn){listeners[key]=fn;}};
+ installWorkspaceHeadings({ownerDocument},()=>{});
+ listeners.pointerdown({pointerType:'touch'});
+ assert.ok(flags.has('data-heading-pointer'));
+ listeners.keydown({key:'Shift'});
+ assert.ok(flags.has('data-heading-pointer'));
+ listeners.keydown({key:'Tab'});
+ assert.ok(!flags.has('data-heading-pointer'));
+});

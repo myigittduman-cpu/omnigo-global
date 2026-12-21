@@ -47,7 +47,7 @@ export function createLoginUpdateChecker({read,desktopVersion=null,nativeDesktop
     await install(); // Existing native updater verifies the signed package before installation.
     throw new Error(i18nT('Giriş için güncellemeyi tamamlayıp uygulamayı yeniden açın.'));
    }
-   if(update.kind==='web')reload();
+   if(update.kind==='web')await reload(update.version);
   },
  };
 }
@@ -60,7 +60,7 @@ export function browserLoginUpdateChecker(channel='admin'){
   androidVersion:/OmnigoAndroid\/[\d.]+ Store\b/.test(navigator.userAgent)?null:navigator.userAgent.match(/OmnigoAndroid\/(\d+\.\d+\.\d+)/)?.[1]||null,
   downloadAndroid:url=>location.assign(androidBrowserHandoff(channel,url)),
   install:()=>window.__TAURI_INTERNALS__?.invoke('desktop_action',{action:'check_updates'}),
-  reload:()=>location.reload(),
+  reload:async version=>(await import('./web-update.js')).reloadFromLogin(version),
  });
 }
 // A valid remembered customer session still passes through the update gate.

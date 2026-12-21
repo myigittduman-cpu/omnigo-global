@@ -26,7 +26,7 @@ function firstFrame(source,role){
  for(const href of ['admin-login.css','login-visibility.css','control-theme.css?v=0.9.187','corporate-design.css?v=0.9.211','welcome-screen.css'])if(!result.includes(`href="${href}"`))result=result.replace('<link rel="stylesheet" href="portal-login.css">',`<link rel="stylesheet" href="${href}"><link rel="stylesheet" href="portal-login.css">`);
  if(!result.includes('src="login-first-frame.js"'))result=result.replace('<script type="module" src="install.js">','<script src="welcome-screen.js"></script><script src="login-first-frame.js"></script><script type="module" src="install.js">');
  result=result.replace(/<dialog id="webUpdateDialog"[\s\S]*?<\/dialog>/g,'').replace(/<script src="web-update-bootstrap.js"><\/script>/g,'');
- result=result.replace('<script src="welcome-screen.js">',webUpdateMarkup()+'<script src="web-update-bootstrap.js"></script><script src="welcome-screen.js">');
+ result=result.replace('<div id="omnigoWelcome"',webUpdateMarkup()+'<script src="web-update-bootstrap.js"></script><div id="omnigoWelcome"');
  return result;
 }
 await fs.writeFile(new URL('../public/index.html', import.meta.url), firstFrame(entry,'client'), 'utf8');
