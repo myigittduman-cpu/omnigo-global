@@ -26,6 +26,22 @@ $raw=['orderId'=>$ref,'createdTime'=>gmdate('c',time()-120),'lastUpdatedTime'=>g
     'proceeds'=>['grandTotal'=>['amount'=>'1200','currencyCode'=>'TRY']]];
 $batch=DirectMarketplacePages::orders('amazontr',['orders'=>[$raw]],0,true);
 $order=$batch['items'][0];$delivery=$batch['deliveries'][$ref];
+$cancelled=$raw;
+unset($cancelled['proceeds']);
+$cancelled['fulfillment']['fulfillmentStatus']='CANCELLED';
+$cancelled['orderItems'][0]['quantityOrdered']=0;
+$cancelled['orderItems'][0]['fulfillment']=['quantityFulfilled'=>0,'quantityUnfulfilled'=>0];
+$cancelled['orderItems'][0]['product']['price']=['unitPrice'=>['currencyCode'=>'TRY','amount'=>'37.24']];
+$parse=static fn(array $row):array=>DirectMarketplacePages::orders('amazontr',['orders'=>[$row]],0)['items'][0];
+$parsed=$parse($cancelled);
+verify($parsed['state']==='CANCELED'&&$parsed['amazonRemainingCents']===0&&!isset($parsed['grossCents'])
+    &&$parsed['products'][0]['unitPriceCents']===3724,'Preserve the unit price separately from the unreported checkout total.');
+$cancelled['orderItems'][0]['fulfillment']['quantityFulfilled']=1;
+verify(!isset($parse($cancelled)['amazonRemainingCents']),'A fulfilled item must not imply a zero sale.');
+unset($cancelled['orderItems'][0]['fulfillment']);
+verify(!isset($parse($cancelled)['amazonRemainingCents']),'Missing quantities are not zero.');
+$cancelled['orderItems']=[];
+verify(!isset($parse($cancelled)['amazonRemainingCents']),'An empty item list is not evidence of zero sales.');
 verify(!isset($order['recipient'],$order['address'])&&$delivery['city']==='Sivas','Kişisel alanlar mali sipariş özetine yazılmamalı.');
 $save=fn(int $company,array $contact,array $changes=[])=>$db->transaction(fn()=>$source->store($company,$order,$contact,$changes));
 $save(2,$delivery);$save(1,$delivery);

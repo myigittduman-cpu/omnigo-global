@@ -322,6 +322,15 @@ final class DirectMarketplaceSyncAdapter implements ScheduledReadAdapter
             $company,$this->provider,$order['externalId'],
         ]);
         $previous=$row?json_decode($row['payload'],true,64,JSON_THROW_ON_ERROR):[];
+        if($this->provider==='amazontr'&&!isset($order['grossCents'])&&isset($previous['grossCents'])){
+            $quantities=static function(array $lines):array{
+                $byId=array_column($lines,'quantity','lineId');
+                ksort($byId);
+                return $byId;
+            };
+            if(isset($order['amazonRemainingCents'])||$quantities($order['products'])===$quantities($previous['products']??[]))
+                $order['grossCents']=$previous['grossCents'];
+        }
         if($this->provider==='ciceksepeti'){
             $lines=array_replace(array_column($previous['products']??[],null,'lineId'),array_column($order['products'],null,'lineId'));
             if(count($lines)>1000)throw new SyncFailure(422);

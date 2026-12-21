@@ -7,6 +7,7 @@ import {shipmentStatuses,shipmentStatusLegend} from './shipment-status.js';
 import {paginationButtons} from './pagination-controls.js';
 import {turkeyCities} from './turkey-cities.js';
 import {tableCopyButton,tableCopyLine} from './table-copy-button.js';
+import {amazonCancellationAmountView} from './table-amounts.js';
 
 const channels={hepsiburada:'Hepsiburada',n11:'n11',idefix:'idefix',pttavm:'PTT AVM',pazarama:'Pazarama',koctas:'Koçtaş',trendyol:'Trendyol'};
 const columns=['Sipariş no / Tarih ve saat','Müşteri','E-posta / Telefon','SKU/Adet','Teslimat adresi','Fatura türü','Fatura tutarı'];
@@ -56,6 +57,7 @@ export function managementOrderRows(items,productMode='skuQuantity'){
   const tone=shipmentStatuses.find(status=>status.value===order.displayRowStatus);
   const span=destinations.length;
   const amount=Number.isSafeInteger(order.invoiceCents)?money(order.invoiceCents):null;
+  const cancelledAmazon=amount===null?amazonCancellationAmountView(order):'';
   const amazonOrderAmount=order.provider==='Amazon Türkiye'&&amount===null&&Number.isSafeInteger(order.grossCents)
    ? money(order.grossCents) : null;
   const status=tone?.label||(order.provider==='Amazon Türkiye'&&order.state==='SHIPPING'?'Sevk bekliyor':order.statusLabel);
@@ -73,9 +75,9 @@ export function managementOrderRows(items,productMode='skuQuantity'){
     <td>${copyField('recipientName','Müşteri adı',recipient,recipientView)}</td><td>${value(place.email||place.phone)}${place.email&&place.phone?html`<small>${esc(place.phone)}</small>`:''}</td>
     ${index?'':html`<td class="shipment-sku-cell" rowspan="${span}">${skuCell(order,productMode)}</td>`}
     <td>${copyField('deliveryAddress','Teslimat adresi',address,addressView)}</td><td>${copyField('billingType','Fatura türü',place.invoiceType)}</td>
-    ${index?'':html`<td class="management-order-amount" rowspan="${span}">${amazonOrderAmount===null
+    ${index?'':html`<td class="management-order-amount" rowspan="${span}">${cancelledAmazon|| (amazonOrderAmount===null
      ?copyField('invoiceCents','Fatura tutarı',amount)
-     :copyField('grossCents','Sipariş tutarı',amazonOrderAmount,html`<small>${esc(t('Sipariş tutarı'))}</small>${amazonOrderAmount}`)}</td>`}
+     :copyField('grossCents','Sipariş tutarı',amazonOrderAmount,html`<small>${esc(t('Sipariş tutarı'))}</small>${amazonOrderAmount}`))}</td>`}
    </tr>`;
   }).join('');
  }).join('');

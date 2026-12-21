@@ -67,6 +67,8 @@ final class OrderList
         if($daily){
             $showAmounts=$user['role']==='admin'||CustomerTurnoverDisplay::canView($permissions->access($user,$to));
             $gross="NULLIF(".$json('grossCents').",'null')";
+            $remaining="NULLIF(".$json('amazonRemainingCents').",'null')";
+            $gross="CASE WHEN kind='order_amazontr' AND ".$json('state')."='CANCELED' THEN COALESCE($remaining,$gross) ELSE $gross END";
             $sum=$showAmounts?"CASE WHEN COUNT($gross)=COUNT(*) THEN SUM(CAST($gross AS ".($this->db->mysql()?'SIGNED':'INTEGER').")) END":'NULL';
             $rows=$this->db->all("SELECT kind,COUNT(*) AS quantity,$sum AS cents FROM $source WHERE $where GROUP BY kind ORDER BY quantity DESC,kind",$args);
             $channels=[];

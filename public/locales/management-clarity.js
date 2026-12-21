@@ -1,5 +1,6 @@
 // Management UI labels. Record values are never translated.
 export const managementLabels={
+ "Siparişteki birim fiyat":{"en":"Order unit price","de":"Stückpreis bei Bestellung"},
  "Günün özeti":{"en":"Today's summary","de":"Tagesübersicht"},
  "Siparişlerim":{"en":"My orders","de":"Meine Bestellungen"},
  "Bugün aktarılan pazaryeri siparişleri ve sipariş tutarları":{"en":"Today's imported marketplace orders and order amounts","de":"Heute übernommene Marktplatzbestellungen und Bestellbeträge"},

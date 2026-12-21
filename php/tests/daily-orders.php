@@ -30,6 +30,15 @@ if($result!==['date'=>$today,'channels'=>[
     ['channel'=>'n11','orders'=>20,'grossCents'=>19182],['channel'=>'Amazon Türkiye','orders'=>1,'grossCents'=>null]
 ],'showAmounts'=>true])throw new RuntimeException('Daily orders mismatch');
 if($list->dailyMarketplaceOrders($admin,2)['channels']!==[['channel'=>'n11','orders'=>1,'grossCents'=>775]])throw new RuntimeException('Company scope');
+$active=['createdAt'=>$date,'orders'=>1,'externalId'=>'active','state'=>'SHIPPING','grossCents'=>14100];
+$cancelled=['createdAt'=>$date,'orders'=>1,'externalId'=>'cancelled','state'=>'CANCELED','amazonRemainingCents'=>0];
+foreach([$active,$cancelled,$cancelled+['grossCents'=>12500]] as $index=>$order){
+    $order['externalId'].=$index;
+    $db->run('INSERT INTO recent_orders(company_id,provider,external_id,payload,updated) VALUES(?,?,?,?,?)',
+        [2,'amazontr',$order['externalId'],json_encode($order,JSON_THROW_ON_ERROR),$date]);
+}
+if($list->dailyMarketplaceOrders($admin,2)['channels'][0]!==['channel'=>'Amazon Türkiye','orders'=>3,'grossCents'=>14100])
+    throw new RuntimeException('Unfulfilled cancellations must not add turnover or make a known daily total unknown.');
 try{$list->dailyMarketplaceOrders(['id'=>2,'role'=>'client','company_id'=>1],1);}
 catch(HttpError $error){if($error->getCode()===403){echo "Daily marketplace orders OK\n";return;}throw $error;}
 throw new RuntimeException('Missing orders permission check');

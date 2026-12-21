@@ -91,7 +91,7 @@ final class OrderDetails
         $projection=new UndeliveredSalesReader($this->db,$this->cipher);
         $key=substr($row['kind'],6);
         if(isset(OrderList::PROVIDERS[$key])&&$projection->enabled($company))foreach($projection->orders($company,$key,[$row]) as $entry)$value=$entry['order'];
-        $order=['id'=>$id,'provider'=>$provider,...array_intersect_key($value,array_flip(['externalId','createdAt','state','grossCents','cancelCents','returnCents','refundsVerified','products'])),'updatedAt'=>$row['updated']];
+        $order=['id'=>$id,'provider'=>$provider,...array_intersect_key($value,array_flip(['externalId','createdAt','state','grossCents','amazonRemainingCents','cancelCents','returnCents','refundsVerified','products'])),'updatedAt'=>$row['updated']];
         $packages=$this->packages($company,$provider,$value['externalId']);
         $visibility=CustomerSensitiveVisibility::flags($this->db,$user,$company,'orders',SalesCalendar::day($order['createdAt']));
         $cancel=OrderCancellation::packageSummary($packages);

@@ -181,14 +181,25 @@ final class DirectMarketplacePages
     {
         if(($row['salesChannel']['marketplaceId']??null)!==DirectMarketplaceReadClient::AMAZON_TURKEY)throw new SyncFailure(422);
         $items=[];
-        foreach(self::rows($row['orderItems']??null) as $item)$items[]=self::line(
-            $item['orderItemId']??null,$item['product']['sellerSku']??'',$item['product']['title']??'',$item['quantityOrdered']??null);
+        $zeroUnits=true;
+        foreach(self::rows($row['orderItems']??null) as $item){
+            $line=self::line($item['orderItemId']??null,$item['product']['sellerSku']??'',$item['product']['title']??'',$item['quantityOrdered']??null);
+            $price=$item['product']['price']['unitPrice']??[];
+            $unitPrice=self::money($price['amount']??null,$price['currencyCode']??null);
+            if($unitPrice!==null)$line['unitPriceCents']=$unitPrice;
+            $items[]=$line;
+            $zeroUnits=$zeroUnits&&$item['quantityOrdered']===0&&($item['fulfillment']['quantityFulfilled']??null)===0
+                &&($item['fulfillment']['quantityUnfulfilled']??null)===0&&empty($item['proceeds']);
+        }
         $state=match($row['fulfillment']['fulfillmentStatus']??null){
             'PENDING','PENDING_AVAILABILITY'=>'WAITING_DEBIT_PAYMENT','UNSHIPPED'=>'SHIPPING',
             'SHIPPED','PARTIALLY_SHIPPED'=>'SHIPPED','DELIVERED'=>'RECEIVED','CANCELLED','CANCELED'=>'CANCELED',default=>'MIXED',
         };
-        return self::order($row['orderId']??null,$row['createdTime']??null,$state,$items,self::money($row['proceeds']['grandTotal']['amount']??null,$row['proceeds']['grandTotal']['currencyCode']??null))
-            +['stockFulfillment'=>$row['fulfillment']['fulfilledBy']??null];
+        $order=self::order($row['orderId']??null,$row['createdTime']??null,$state,$items,self::money($row['proceeds']['grandTotal']['amount']??null,$row['proceeds']['grandTotal']['currencyCode']??null));
+        $order['stockFulfillment']=$row['fulfillment']['fulfilledBy']??null;
+        // An unfulfilled cancellation has no sale. Its original checkout total can still be unknown.
+        if($state==='CANCELED'&&$items&&$zeroUnits&&empty($row['proceeds']))$order['amazonRemainingCents']=0;
+        return $order;
     }
 
     private static function flowersOrder(array $row): array
