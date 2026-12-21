@@ -1,0 +1,116 @@
+{
+  "AWSTemplateFormatVersion": "2010-09-09",
+  "Description": "Omnigo portal storage wrapping key. No access keys or plaintext storage material.",
+  "Parameters": {
+    "PortalRole": {
+      "Type": "String",
+      "AllowedPattern": "[A-Za-z0-9+=,.@_/-]{1,128}",
+      "Description": "Existing application IAM role path and name"
+    },
+    "MigrationRole": {
+      "Type": "String",
+      "AllowedPattern": "[A-Za-z0-9+=,.@_/-]{1,128}",
+      "Description": "Separate existing migration IAM role path and name"
+    }
+  },
+  "Rules": {
+    "SeparateRoles": {
+      "Assertions": [
+        {
+          "Assert": {
+            "Fn::Not": [
+              {
+                "Fn::Equals": [
+                  {
+                    "Ref": "PortalRole"
+                  },
+                  {
+                    "Ref": "MigrationRole"
+                  }
+                ]
+              }
+            ]
+          },
+          "AssertDescription": "Use separate application and migration roles."
+        }
+      ]
+    }
+  },
+  "Resources": {
+    "StorageKey": {
+      "Type": "AWS::KMS::Key",
+      "DeletionPolicy": "Retain",
+      "UpdateReplacePolicy": "Retain",
+      "Properties": {
+        "Description": "Omnigo portal storage wrapping key",
+        "KeySpec": "SYMMETRIC_DEFAULT",
+        "KeyUsage": "ENCRYPT_DECRYPT",
+        "KeyPolicy": {
+          "Version": "2012-10-17",
+          "Statement": [
+            {
+              "Sid": "DelegateAccountManagement",
+              "Effect": "Allow",
+              "Principal": {
+                "AWS": {
+                  "Fn::Sub": "arn:aws:iam::${AWS::AccountId}:root"
+                }
+              },
+              "Action": "kms:*",
+              "Resource": "*"
+            },
+            {
+              "Sid": "PortalRole",
+              "Effect": "Allow",
+              "Principal": {
+                "AWS": {
+                  "Fn::Sub": "arn:aws:iam::${AWS::AccountId}:role/${PortalRole}"
+                }
+              },
+              "Action": [
+                "kms:Decrypt"
+              ],
+              "Resource": "*",
+              "Condition": {
+                "StringEquals": {
+                  "kms:EncryptionContext:application": "omnigo-portal",
+                  "kms:EncryptionContext:purpose": "storage-root-v1"
+                }
+              }
+            },
+            {
+              "Sid": "MigrationRole",
+              "Effect": "Allow",
+              "Principal": {
+                "AWS": {
+                  "Fn::Sub": "arn:aws:iam::${AWS::AccountId}:role/${MigrationRole}"
+                }
+              },
+              "Action": [
+                "kms:Encrypt",
+                "kms:Decrypt"
+              ],
+              "Resource": "*",
+              "Condition": {
+                "StringEquals": {
+                  "kms:EncryptionContext:application": "omnigo-portal",
+                  "kms:EncryptionContext:purpose": "storage-root-v1"
+                }
+              }
+            }
+          ]
+        }
+      }
+    }
+  },
+  "Outputs": {
+    "StorageKeyArn": {
+      "Value": {
+        "Fn::GetAtt": [
+          "StorageKey",
+          "Arn"
+        ]
+      }
+    }
+  }
+}

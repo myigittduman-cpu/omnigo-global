@@ -43,13 +43,13 @@ final class InboxVerifiedQuestionPhotos
         $root = dirname(__DIR__);
         $keyPath = $this->keyFile ?? $root.'/storage/backup.key';
         $mapPath = $this->evidenceFile ?? $root.'/resources/inbox-verified-question-photos.json';
-        if (!is_readable($keyPath) || !is_readable($mapPath)) return;
-        $key = @file_get_contents($keyPath, false, null, 0, 33);
+        if (!is_readable($mapPath)) return;
         $bytes = @file_get_contents($mapPath, false, null, 0, 131073);
-        if (!is_string($key) || strlen($key) !== 32 || !is_string($bytes) || strlen($bytes) > 131072) return;
+        if (!is_string($bytes) || strlen($bytes) > 131072) return;
         $data = json_decode($bytes, true, 32);
         if (!is_array($data) || ($data['version'] ?? null) !== 1 || !is_array($data['entries'] ?? null)) return;
-        $this->secret = $key;
+        try { $this->secret = StorageKey::read($keyPath); }
+        catch (\RuntimeException) { return; }
         $this->entries = $data['entries'];
     }
 }

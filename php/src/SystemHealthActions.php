@@ -98,9 +98,10 @@ final class SystemHealthActions
         $path=$this->storage.'/backups/'.$file;
         $progress('Arşiv özeti ve dosya bütünlüğü kontrol ediliyor.');
         $keyPath=$this->storage.'/backup.key';
-        $key=is_file($keyPath)?file_get_contents($keyPath):false;
+        try { $key=StorageKey::read($keyPath); }
+        catch (\RuntimeException) { throw new \RuntimeException('Yedek bütünlüğü doğrulanamadı.'); }
         $checksum=is_file($path)&&!is_link($path)?hash_file('sha256',$path):false;
-        if(!is_string($key)||strlen($key)!==32||!is_string($checksum)||
+        if(!is_string($checksum)||
             !hash_equals($status['sha256']??'',$checksum))
             throw new \RuntimeException('Yedek bütünlüğü doğrulanamadı.');
         $progress('Şifreli kayıtlar ve arşivdeki belgeler doğrulanıyor.');

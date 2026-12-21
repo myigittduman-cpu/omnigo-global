@@ -82,8 +82,8 @@ final class MarketplacePublicationImages
     private static function sign(array $query):string
     {
         $path=dirname(__DIR__).'/storage/backup.key';
-        $bytes=is_file($path)?file_get_contents($path):false;
-        if(!is_string($bytes)||strlen($bytes)!==32)throw new \RuntimeException('İlan görseli imzalama anahtarı hazır değil.');
+        try { $bytes=StorageKey::read($path); }
+        catch (\RuntimeException) { throw new \RuntimeException('İlan görseli imzalama anahtarı hazır değil.'); }
         return hash_hmac('sha256',http_build_query($query),hash_hkdf('sha256',$bytes,32,'omnigo-listing-image-v1'));
     }
 

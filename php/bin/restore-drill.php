@@ -3,7 +3,7 @@ declare(strict_types=1);
 // One-time, CLI-only recovery exercise in the explicitly named isolated database.
 if (PHP_SAPI!=='cli') { http_response_code(404); exit; }
 require dirname(__DIR__).'/bootstrap.php';
-use Omnigo\{BackupArchive,Database,ManagementSchema};
+use Omnigo\{BackupArchive,Database,ManagementSchema,StorageKey};
 umask(0077);
 $root=dirname(__DIR__); $storage=$root.'/storage';
 $report=$storage.'/restore-drill-result.json';
@@ -23,7 +23,7 @@ try {
     if (!preg_match('/^portal-[0-9]{8}-[0-9]{6}-[a-f0-9]{8}\.ogbackup$/D',$name)) throw new RuntimeException('Yedek adı geçersiz.');
     $path=$storage.'/backups/'.$name;
     if (filesize($path)>16842752 || !hash_equals($status['sha256'],hash_file('sha256',$path))) throw new RuntimeException('Yedek dosyası doğrulanamadı.');
-    $archive=file_get_contents($path); $key=file_get_contents($storage.'/backup.key');
+    $archive=file_get_contents($path); $key=StorageKey::read($storage.'/backup.key');
     $snapshot=BackupArchive::read($archive,$key);
     $schema=file_get_contents($root.'/schema.mysql.sql');
     foreach(explode(';',$schema) as $statement) if (trim($statement)!=='') $target->pdo->exec($statement);

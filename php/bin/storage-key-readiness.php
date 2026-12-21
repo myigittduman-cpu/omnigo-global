@@ -15,7 +15,10 @@ $status = 'check_failed';
 try {
     require dirname(__DIR__).'/bootstrap.php';
     $path = dirname(__DIR__).'/storage/backup.key';
-    if (!StorageKey::managed()) {
+    if (StorageKey::remote()) {
+        StorageKey::read($path);
+        $status='kms_decrypt_verified';
+    } elseif (!StorageKey::managed()) {
         $status = 'pin_missing';
     } elseif (!preg_match('/^[0-9a-f]{64}$/D', (string)getenv('OMNIGO_STORAGE_KEY_SHA256', true))) {
         $status = 'pin_invalid';
@@ -32,5 +35,5 @@ try {
 } catch (Throwable) {
     $status = 'check_failed';
 }
-echo json_encode(['status'=>$status,'externalProviderVerified'=>false], JSON_THROW_ON_ERROR), PHP_EOL;
-exit($status === 'pin_matched_read_only' ? 0 : 1);
+echo json_encode(['status'=>$status,'externalProviderVerified'=>$status==='kms_decrypt_verified'], JSON_THROW_ON_ERROR), PHP_EOL;
+exit(in_array($status,['pin_matched_read_only','kms_decrypt_verified'],true) ? 0 : 1);

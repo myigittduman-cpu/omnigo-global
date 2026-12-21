@@ -6,8 +6,7 @@ require dirname(__DIR__).'/bootstrap.php';
 try {
     $configPath = getenv('OMNIGO_CONFIG') ?: dirname(__DIR__).'/config.php';
     if (!is_file($configPath)) \Omnigo\Http::fail(503,'Portal kurulum hazırlığı devam ediyor.');
-    $config = require $configPath;
-    if (is_file(dirname($configPath).'/mail.config.php')) $config['mail']=require dirname($configPath).'/mail.config.php';
+    $config = \Omnigo\PortalConfiguration::load($configPath);
     $config = \Omnigo\PortalAccess::configure($config, $_SERVER['HTTP_HOST'] ?? '');
     (new \Omnigo\Application(new \Omnigo\Database($config['database']),$config))->handle(parse_url($_SERVER['REQUEST_URI'],PHP_URL_PATH),$_SERVER['REQUEST_METHOD']);
 } catch (\Omnigo\HttpError $error) {

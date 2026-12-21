@@ -6,7 +6,11 @@ namespace Omnigo;
 final class SessionDirectory
 {
     private string $key;
-    public function __construct(private Database $db,string $keyFile){$key=@file_get_contents($keyFile);if(!is_string($key)||strlen($key)!==32)throw new \RuntimeException('Oturum güvenliği hazır değil.');$this->key=$key;}
+    public function __construct(private Database $db,string $keyFile)
+    {
+        try { $this->key=StorageKey::read($keyFile); }
+        catch (\RuntimeException) { throw new \RuntimeException('Oturum güvenliği hazır değil.'); }
+    }
     private function handle(array $row):string{return (int)$row['user_id'].'.'.hash_hmac('sha256','revoke:'.$row['token'],$this->key);}
     public function listing(array $actor,array $filter=[]):array
     {

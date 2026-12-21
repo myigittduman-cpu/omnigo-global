@@ -40,14 +40,13 @@ final class InboxQuestionOrderModels
         $root=dirname(__DIR__);
         $map=$this->mapPath??$root.'/resources/inbox-question-order-models.json';
         $key=$this->keyPath??$root.'/storage/backup.key';
-        if(!is_file($map)||!is_readable($map)||!is_readable($key))return;
+        if(!is_file($map)||!is_readable($map))return;
         $bytes=file_get_contents($map,false,null,0,524289);
         if(!is_string($bytes)||strlen($bytes)>524288)return;
         $stored=json_decode($bytes,true,32);
         if(($stored['version']??null)!==1||!is_array($stored['orders']??null))return;
-        $master=file_get_contents($key,false,null,0,33);
-        if(!is_string($master)||strlen($master)!==32)return;
-        $this->master=$master;
+        try { $this->master=StorageKey::read($key); }
+        catch (\RuntimeException) { return; }
         $this->orders=$stored['orders'];
     }
 }

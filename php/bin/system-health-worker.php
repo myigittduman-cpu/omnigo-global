@@ -5,8 +5,7 @@ require dirname(__DIR__).'/bootstrap.php';
 umask(0077);$root=dirname(__DIR__);$storage=$root.'/storage';
 try{
     $lock=fopen($storage.'/system-health.lock','c');if(!$lock)throw new RuntimeException('Bakım kilidi açılamadı.');if(!flock($lock,LOCK_EX|LOCK_NB))exit;
-    $config=require(getenv('OMNIGO_CONFIG')?:$root.'/config.php');
-    if(is_file($root.'/mail.config.php'))$config['mail']=require $root.'/mail.config.php';
+    $config = \Omnigo\PortalConfiguration::load(getenv('OMNIGO_CONFIG') ?: dirname(__DIR__).'/config.php');
     $db=new Omnigo\Database($config['database']);$health=new Omnigo\SystemHealth($db,$storage);
     (new Omnigo\SystemHealthActions($storage))->runPending($health,$db);
     $report=$health->run();

@@ -2,8 +2,7 @@
 declare(strict_types=1);
 if (PHP_SAPI !== 'cli') { http_response_code(404); exit; }
 require dirname(__DIR__).'/bootstrap.php';
-$config = require (getenv('OMNIGO_CONFIG') ?: dirname(__DIR__).'/config.php');
-if (is_file(dirname(__DIR__).'/mail.config.php')) $config['mail']=require dirname(__DIR__).'/mail.config.php';
+$config = \Omnigo\PortalConfiguration::load(getenv('OMNIGO_CONFIG') ?: dirname(__DIR__).'/config.php');
 $db = new \Omnigo\Database($config['database']);
 \Omnigo\PaymentPolicy::disableAutomaticJobs($db);
 $vault = new \Omnigo\IntegrationVault($db,dirname(__DIR__).'/storage/backup.key');

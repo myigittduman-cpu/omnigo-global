@@ -192,7 +192,7 @@ final class InboxQuestionProducts
     {
         if (!$this->deliveryAvailable || !$numbers) return [];
         $keyFile = dirname(__DIR__).'/storage/backup.key';
-        if ($this->cipher === null && !is_readable($keyFile)) return [];
+        if ($this->cipher === null && !StorageKey::available($keyFile)) return [];
         $labels = self::DELIVERY_FALLBACK;
         $params = [$company,$labels[$provider]];
         $criteria = [];
