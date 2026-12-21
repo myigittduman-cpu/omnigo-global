@@ -438,6 +438,80 @@ dialog.inbox-detail-panel[data-workspace-page] > :is(.inbox-dialog-body,.inbox-d
 }
 @media print{[data-workspace-home-exit],#app [data-full-page-back]{display:none!important}}
 
+
+/* Use the available overview width regardless of the user's visible measures. */
+@media screen {
+ html body [data-overview-sections] > .stats:has(> .stat:only-child) {
+  grid-template-columns:minmax(0,1fr);
+ }
+ html body [data-overview-sections] > .stats > .stat:has(> .turnover-card-rows) {
+  grid-column:1/-1;display:block;min-width:0;min-height:0;padding:12px 16px;
+  container-type:inline-size;
+ }
+ [data-overview-sections] .stat > .turnover-card-rows {
+  display:flex;flex-wrap:wrap;gap:1px;margin:8px 0 0;
+  border:1px solid color-mix(in srgb,var(--gold,#c7aa72) 24%,transparent);
+  border-radius:8px;overflow:hidden;
+  background:color-mix(in srgb,var(--gold,#c7aa72) 24%,transparent);
+ }
+ [data-overview-sections] .stat > .turnover-card-rows > div {
+  display:grid;align-content:start;align-items:start;justify-content:stretch;
+  flex:1 1 calc(25% - 1px);min-width:0;gap:4px;padding:10px 12px;box-sizing:border-box;
+  background:var(--inner-card,var(--panel,#222d3e));overflow-wrap:anywhere;
+ }
+ [data-overview-sections] .turnover-card-rows dd {white-space:normal;line-height:1.35}
+ @container (max-width:800px) {
+  [data-overview-sections] .stat > .turnover-card-rows > div {flex-basis:calc(50% - 1px)}
+ }
+ @container (max-width:370px) {
+  [data-overview-sections] .stat > .turnover-card-rows > div {
+   flex-basis:100%;grid-template-columns:minmax(0,1fr) fit-content(52%);align-items:center;padding:8px;
+  }
+  [data-overview-sections] .turnover-card-rows dd {text-align:end}
+ }
+}
+/* Keep larger personal text settings, touch targets and printed documents intact. */
+@media screen {
+ html:root:not([data-font-size=large],[data-font-size=larger]) {
+  --workspace-title-size:clamp(16px,2.2vw,20px);
+  & [data-overview-sections] .turnover-card-rows dd {font-size:clamp(14px,1.2vw,17px)}
+  & [data-overview-sections] .overview-payment-expectation .stat > strong {font-size:18px}
+  & :is(.workspace,.dialog-body) :is(.section-heading h2,.sales-period-card h3,.panel > h3) {font-size:15px}
+  & .report-metrics > article strong {font-size:clamp(18px,1.6vw,23px)}
+ }
+}
+@media screen and (min-width:1025px) and (hover:hover) and (pointer:fine) {
+ html:root:not([data-font-size=large],[data-font-size=larger]) {
+  & #app [data-inventory] .stock-menu .stock-menu-group h2 {font-size:15px}
+  & #app [data-inventory] .stock-menu .stock-operation > span {font-size:14px}
+  & #app [data-inventory] .stock-menu .stock-operation > small {font-size:12px}
+  & #app #workspace-directory .home-group h2 {font-size:clamp(14px,1vw,17px)}
+  & #app #workspace-directory .home-card {font-size:clamp(13px,.85vw,14px)}
+  & #app #workspace-directory :is([data-home-featured],[data-home-item=overview]) .home-caption {font-size:clamp(14px,1vw,17px)}
+  & :is(.workspace,.dialog-body,.sidebar,.reporting) {font-size:13px}
+  & :is(.workspace,.dialog-body,.sidebar,.reporting) :is(.btn,.text-btn,.nav button,.settings-field,label,select,textarea,input:not([type=checkbox],[type=radio],[type=file])) {font-size:13px}
+  & :is(.workspace,.dialog-body,.reporting) table.corporate-table :is(th,td) {font-size:13px}
+  & :is(.workspace,.dialog-body,.reporting) table.corporate-table thead th {font-size:12px}
+ }
+}
+
+/* Keep the stock shortcut arrow on ::after and draw the rim on ::before. */
+@media screen and (hover:hover) and (pointer:fine) and (prefers-reduced-motion:no-preference) and (forced-colors:none) {
+ html:root:not([data-reduced-motion=true]) #app [data-inventory] .stock-menu .stock-cards-shortcuts .btn:enabled:not([aria-busy=true],[aria-disabled=true]) {
+  transition:translate 140ms ease-out,box-shadow 140ms ease-out;
+  &:is(:hover,:focus-visible) {
+   translate:0 -2px;z-index:1;box-shadow:0 6px 14px #050a1640,0 0 0 1px #e9bc6555;
+  }
+  &:is(:hover,:focus-visible)::before {
+   content:"";position:absolute;inset:0;padding:2px;pointer-events:none;border-radius:inherit;
+   background:conic-gradient(from var(--workspace-rim),transparent 62%,#d39937 78%,#ffd579 90%,#fff9d9 97%,transparent);
+   mask:linear-gradient(#fff 0 0) content-box,linear-gradient(#fff 0 0);
+   mask-composite:exclude;
+   animation:workspace-rim-tour 640ms linear 1;
+  }
+ }
+}
+
 /* Inner surfaces reuse the home palette without changing the launcher or print output. */
 @media screen and (forced-colors:none){
  html:root[data-theme=classic-navy] body .portal-login-layout .admin-login-panel{background-color:#131a27}

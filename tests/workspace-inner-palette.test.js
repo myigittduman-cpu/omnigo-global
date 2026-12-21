@@ -46,3 +46,19 @@ test('stock and dialog surfaces follow the same home tokens and featured pattern
  assert.ok(palette.includes(home.match(/background:(repeating-radial-gradient[^;]+);color:#25303c/)[1]));
  for(const key of ['.stock-menu-group','.delivery-search','.calendar-day','.payment-day-dialog','.admin-login-surface','.management-module-card','.portal-calendar','.listing-sale-table','.inventory-card-action-list[popover]'])assert.ok(palette.includes(key));
 });
+
+test('overview expands lone summaries and adapts measures to card width',()=>{
+ assert.match(css,/\[data-overview-sections\] > \.stats:has\(> \.stat:only-child\)\s*\{\s*grid-template-columns:minmax\(0,1fr\)/);
+ assert.match(css,/\.stat:has\(> \.turnover-card-rows\)[^}]+grid-column:1\/-1/);
+ assert.match(css,/@container \(max-width:370px\)[\s\S]*?flex-basis:100%/);
+ assert.match(css,/html:root:not\(\[data-font-size=large\],\[data-font-size=larger\]\)[^{]*\{\s*--workspace-title-size:clamp/);
+});
+
+test('stock shortcuts lift and trace the rim once with motion enabled',()=>{
+ const stock=css.split('/* Keep the stock shortcut arrow')[1].split('/* Inner surfaces reuse')[0];
+ assert.match(stock,/prefers-reduced-motion:no-preference/);
+ assert.match(stock,/not\(\[data-reduced-motion=true\]\)/);
+ assert.match(stock,/btn:enabled:not\(\[aria-busy=true\],\[aria-disabled=true\]\)/);
+ assert.match(stock,/translate:0 -2px/);
+ assert.match(stock,/::before[^}]*pointer-events:none[^}]*workspace-rim-tour 640ms linear 1/);
+});
