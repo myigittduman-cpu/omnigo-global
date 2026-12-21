@@ -1,4 +1,4 @@
-import {homeCard,homeDirectory,homeGroup,homeOperations,homeStockActions,mountHomePanel} from './workspace-home.js';
+import {homeCard,homeDirectory,homeGroup,homeOperations,homeStockActions,mountHomePanel,selectHomeGroup} from './workspace-home.js';
 import {t as i18nT,text as i18nText,html as i18nHtml,currentLocale} from './i18n.js';
 import {menuDescriptions} from './menu-descriptions.js';
 import {esc,icon} from './ui.js';
@@ -72,7 +72,7 @@ export function workspaceNavigation(names,state,hasCompany=false,home=false){
    return admin?!workspaceMenuHidden(state,id):Object.hasOwn(visiblePages,id);
   });
   if(group.id==='operations')groupEntries.push(...Object.keys(shortcuts).filter(id=>!home||id!=='marketplaces'));
-  if(!groupEntries.length)return '';
+  if(!groupEntries.length&&!(home&&group.id==='operations'))return '';
   const layout=workspaceMenuLayout(groupEntries.length);
   const financeTrio=group.id==='finance'&&groupEntries.join(',')==='financeProfitability,analytics,payments';
   const links=groupEntries.map((entry,index)=>{
@@ -130,11 +130,17 @@ export function mountWorkspaceNavigation(app,names,state,{reuseStructure=false,n
   currentNames=nextNames;
   if(rebuild){
    const markup=workspaceNavigation(currentNames,state,false,true);
-   if(markup!==previous){holder.innerHTML=markup;previous=markup;}
+   if(markup!==previous){holder.innerHTML=markup;selectHomeGroup(holder,state);previous=markup;}
   }
   updateRequestMenu(holder,state.data?.marketplaceRequestsPending);
   updateQuestionMenu(holder,state.data?.marketplaceQuestionsPending);
  }
  mountedNavigation.set(app,{holder,refresh,resumeCategory});
- refresh();return refresh;
+ refresh();
+ // The company chooser may have scrolled to the selected store before mounting.
+ if(!app.querySelector('[data-full-page-back]')){
+  app.scrollTop=0;
+  window.scrollTo({top:0,behavior:'instant'});
+ }
+ return refresh;
 }

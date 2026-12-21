@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {workspaceNavigation} from '../public/workspace-navigation.js';
+import {selectHomeGroup} from '../public/workspace-home.js';
 
 const state={
  company:2,user:{id:1,role:'admin'},view:'overview',companies:[{id:2,name:'Test'}],
@@ -13,6 +14,46 @@ const state={
  }
 };
 const render=value=>workspaceNavigation({},value,false,true);
+
+test('Each section opens exactly one accessible panel and Operations starts selected',()=>{
+ const html=render(state);
+ const ids=['management','operations','finance','system','products','markets','categories','stock'];
+ assert.deepEqual([...html.matchAll(/data-home-group="([^"]+)"/g)].map(m=>m[1]),ids);
+ assert.deepEqual([...html.matchAll(/data-home-panel="([^"]+)"/g)].map(m=>m[1]),ids);
+ for(const id of ids){
+  const active=id==='operations';
+  assert.ok(html.includes('data-home-group="'+id+'" aria-controls="home-panel-'+id+'" aria-pressed="'+active+'"'));
+  assert.ok(html.includes('id="home-panel-'+id+'" aria-labelledby="workspace-menu-'+id+'" aria-hidden="'+!active+'"'+(active?'':' inert')+'>'));
+ }
+ const client={...state,user:{id:7,role:'client',companyId:2},data:{company:state.data.company,
+  workspaceAccess:{pages:{overview:'shown'},grants:{overview:{view:true}}}}};
+ const limited=workspaceNavigation({overview:'Genel bakış'},client,false,true);
+ assert.match(limited,/data-home-group="management"[^>]+aria-pressed="true"/);
+ assert.doesNotMatch(limited,/data-home-group="(?:operations|products|markets|stock)"/);
+});
+
+test('Section changes stay local to the same store and user across menu refreshes',()=>{
+ const value={...state};
+ function directory(){
+  const controls=['operations','finance'].map(id=>({
+   dataset:{homeGroup:id,homePanel:id},
+   setAttribute(name,v){this[name]=v;},toggleAttribute(name,v){this[name]=v;}
+  }));
+  return {controls,querySelectorAll(){return controls;}};
+ }
+ const first=directory();
+ selectHomeGroup(first,value,'finance');
+ assert.deepEqual(first.controls.map(c=>[c['aria-pressed'],c['aria-hidden'],c.inert]),[['false','true',true],['true','false',false]]);
+ const next=directory();
+ selectHomeGroup(next,value);
+ assert.equal(next.controls[1]['aria-pressed'],'true');
+ for(const other of [{company:3},{user:{...state.user,id:2}},{user:{...state.user,role:'client'}}]){
+  const fresh=directory();
+  Object.assign(value,state,other);
+  selectHomeGroup(fresh,value);
+  assert.equal(fresh.controls[1]['aria-pressed'],undefined);
+ }
+});
 
 test('Ana ekranda Siparişler ve Pazaryeri Soruları yalnız Operasyon içinde görünür',()=>{
  const html=render({...state,data:{...state.data,shopifyAvailable:true}});

@@ -9,6 +9,7 @@ import {homeMarketplaceChannels,openMarketplaceProducts} from './home-marketplac
 import {canLeaveDialogDrafts} from './dialog-drafts.js';
 
 const paths={
+ operations:'M2 7l10-5 10 5-10 5zM2 12l10 5 10-5M2 17l10 5 10-5',
  fileCenter:'M2 6a2 2 0 0 1 2-2h5l3 3h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2zM3 10h18',
  mailboxes:'M3 5h18v14H3z M3 6l9 7 9-7',
  returns:'M4 7l4-4m-4 4 4 4M4 7h10a7 7 0 0 1 0 14h-3M5 15l4 4m0-4-4 4',
@@ -28,23 +29,60 @@ const paths={
  settings:'M4 6h6m4 0h6M4 12h11m4 0h1M4 18h2m4 0h10M10 4h4v4h-4zM15 10h4v4h-4zM6 16h4v4H6z'
 };
 const symbol=(id,fallback)=>Object.hasOwn(paths,id)?'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="'+paths[id]+'"/></svg>':icon(fallback);
-const arrow='<span class="home-arrow" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></span>';
+const arrow='<span class="home-arrow" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></svg></span>';
 
 export function homeCard(id,attributes,graphic,label,badge=''){
  return '<button type="button" class="home-card" '+attributes+'><span class="home-symbol">'+symbol(id,graphic)+'</span><span class="home-caption">'+label+'</span>'+badge+arrow+'</button>';
 }
 export function homeGroup(id,heading,items){
- if(!items.length)return '';
- return '<section class="home-group" data-menu-group="'+id+'" aria-labelledby="workspace-menu-'+id+'"><h2 id="workspace-menu-'+id+'">'+heading+'</h2><div class="home-tiles">'+items.join('')+'</div></section>';
+ return items.length?{id,heading,items}:null;
 }
 const stockGroups={products:'Ürün yönetimi',markets:'Pazaryeri işlemleri',categories:'Kategori yönetimi',stock:'Stok ve aktarım'};
+const groupIcons={management:'templates',finance:'analytics',system:'support',products:'cards',stock:'history'};
 function stockDirectory(actions){
- const groups=Object.entries(stockGroups).map(([id,heading])=>{
-  const links=actions.filter(item=>item.group===id).map(action=>
-   '<button type="button" class="home-stock" data-home-stock="'+action.id+'">'+symbol(action.id,action.icon)+'<span>'+esc(t(action.label))+'</span></button>');
-  return links.length?'<section class="home-group" data-stock-group="'+id+'"><h2>'+esc(t(heading))+'</h2><div class="home-stocks">'+links.join('')+'</div></section>':'';
- }).join('');
- return groups?'<div class="home-stock-groups" role="group" aria-label="'+esc(t('Stok Kartları'))+'">'+groups+'</div>':'';
+ return Object.entries(stockGroups).map(([id,heading])=>{
+  const items=actions.filter(action=>action.group===id).map(action=>
+   '<button type="button" class="home-stock" data-home-stock="'+action.id+'">'+symbol(action.id,action.icon)+'<span>'+esc(t(action.label))+'</span>'+arrow+'</button>');
+  return items.length?{id,heading:esc(t(heading)),items,stock:true}:null;
+ });
+}
+
+// Selection belongs to one signed-in workspace, never to another store or user.
+const selections=new WeakMap();
+function scope(state){return JSON.stringify([state.user.id,state.user.role,state.company]);}
+function homeSections(groups){
+ const sections=groups.filter(Boolean);
+ if(!sections.length)return '';
+ const initial=sections.find(group=>group.id==='operations')||sections[0];
+ const buttons=sections.map(group=>
+  '<button type="button" class="home-rail-button" data-home-group="'+group.id+'" aria-controls="home-panel-'+group.id+'" aria-pressed="'+(initial===group)+'">'+
+  symbol(groupIcons[group.id]||group.id,'store')+'<span>'+group.heading+'</span>'+arrow+'</button>');
+ const panels=sections.map(group=>{
+  const {id,heading,items,stock}=group;
+  return '<section class="home-group" data-'+(stock?'stock':'menu')+'-group="'+id+'" data-home-panel="'+id+'" id="home-panel-'+id+
+   '" aria-labelledby="workspace-menu-'+id+'" aria-hidden="'+(initial!==group)+'"'+(initial===group?'':' inert')+'>'+
+   '<h2 id="workspace-menu-'+id+'">'+heading+'</h2><div class="'+(stock?'home-stocks':'home-tiles')+'">'+items.join('')+'</div></section>';
+ });
+ return '<div class="home-sections"><div class="home-rail" role="group" aria-labelledby="home-sections-title"><h2 id="home-sections-title">'+esc(t('Bölümler'))+
+  '</h2>'+buttons.join('')+'</div><div class="home-panels">'+panels.join('')+'</div></div>';
+}
+export function selectHomeGroup(root,state,id){
+ const key=scope(state);
+ const previous=selections.get(state);
+ const selected=id||(previous?.key===key?previous.id:null);
+ if(!selected)return;
+ const buttons=Array.from(root.querySelectorAll('[data-home-group]'));
+ if(!buttons.some(button=>button.dataset.homeGroup===selected)){
+  selections.delete(state);
+  return;
+ }
+ selections.set(state,{key,id:selected});
+ for(const button of buttons)button.setAttribute('aria-pressed',String(button.dataset.homeGroup===selected));
+ for(const panel of root.querySelectorAll('[data-home-panel]')){
+  const inactive=panel.dataset.homePanel!==selected;
+  panel.toggleAttribute('inert',inactive);
+  panel.setAttribute('aria-hidden',String(inactive));
+ }
 }
 export function homeDirectory(state,groups,actions,shortcuts,panels){
  const channels=homeMarketplaceChannels(state);
@@ -55,8 +93,7 @@ export function homeDirectory(state,groups,actions,shortcuts,panels){
  if(sellers?.length)menus.marketplaces={...menus.marketplaces,links:sellers};
  else delete menus.marketplaces;
  const sellerLink=menus.marketplaces?'<button type="button" class="home-sellers" data-workspace-shortcut-toggle aria-expanded="false" aria-controls="workspace-shortcuts-marketplaces">'+icon('store')+esc(t('Satıcı panelleri'))+'</button>':'';
- return '<div class="home-groups">'+groups.join('')+'</div>'+
- (state.user.role==='admin'?stockDirectory(actions):'')+
+ return homeSections(state.user.role==='admin'?[...groups,...stockDirectory(actions)]:groups)+
  (markets.length?'<section class="home-group"><div class="home-market-heading"><h2>'+esc(t('Pazaryerlerim'))+'</h2>'+sellerLink+'</div><div class="home-markets">'+markets.join('')+'</div></section>'+
  '<p class="home-market-hint"><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="8"/><path d="M10 9v5m0-9v2"/></svg>'+esc(t('Satışa açık ürünleri görmek için pazaryeri logosunu seçin.'))+'</p>':'')+
  '<div class="workspace-directory home-popovers">'+panels(menus).replace(/(<div id="workspace-shortcuts-mailboxes"[^>]*>)/,value=>value+mailbox)+'</div>';
@@ -108,6 +145,8 @@ export function mountHomePanel(header,topbar,state,signal,navigate){
   finally{button.removeAttribute('aria-busy');}
  }
  header.addEventListener('click',event=>{
+  const section=event.target.closest('button[data-home-group]');
+  if(section)return selectHomeGroup(header,state,section.dataset.homeGroup);
   void activate(event.target.closest('button[data-home-stock],button[data-home-market],button[data-open-gmail]'));
  },{signal});
  return categoryId=>activate(header.querySelector('button[data-home-stock="category-products"]'),categoryId);

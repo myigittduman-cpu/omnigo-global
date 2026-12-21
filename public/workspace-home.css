@@ -24,7 +24,7 @@ html body #app .workspace:has([data-full-page-back]) > [data-home-hub]{display:n
  #app [data-home-hub] :is(button,select):focus-visible{outline-color:Highlight!important}
 }
 #app [data-home-hub] [hidden]{display:none!important}
-#app [data-home-hub] :is(.home-symbol,.home-arrow,.home-stock,.home-sellers,.home-profile,.home-account,.top-actions) svg{
+#app [data-home-hub] :is(.home-rail-button,.home-symbol,.home-arrow,.home-stock,.home-sellers,.home-profile,.home-account,.top-actions) svg{
  flex:none;display:block;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round;
 }
 html body #app [data-home-hub] > .topbar{
@@ -96,39 +96,52 @@ html body #app [data-home-hub] .topbar .top-actions :is(.chat-trigger,.notificat
 }
 #app [data-home-hub] .portal-chat[data-dock=home] .chat-panel{height:min(570px,calc(100dvh - var(--desktop-bar-height,0px) - 28px))}
 html body #app [data-home-hub] .topbar>.workspace-clock{
- display:grid;text-align:center;gap:7px;justify-items:center;align-content:center;font-weight:400;
+ display:grid;order:2;text-align:center;gap:7px;justify-items:center;align-content:center;font-weight:400;
  padding:clamp(12px,2.2vh,30px) 0;position:relative;color:var(--muted,#b9c7da);font-size:14px;margin:0;
 }
 #app [data-home-hub] .workspace-clock:before{content:"";position:absolute;inset:0 0 auto;height:1px;background:linear-gradient(90deg,transparent,#bca5798c,transparent)}
 #app [data-home-hub] .workspace-clock time{font-weight:500;font-size:clamp(25px,2vw,37px);letter-spacing:1.5px;color:var(--home-gold);font-variant-numeric:tabular-nums}
 
-/* Each section keeps the user's own menu order, labels and permissions. */
+/* All authorized panels share the same grid cell so that changing the
+   current section cannot move the account panel or marketplace buttons. */
 #app #workspace-directory.home-directory{
- display:grid;grid-template-columns:repeat(5,minmax(0,1fr));align-content:space-between;min-width:0;width:100%;gap:clamp(18px,2.5vh,34px) var(--home-gap);
+ display:flex;flex-direction:column;min-width:0;width:100%;gap:clamp(18px,3.5vh,44px);
  margin:0;padding:0;background:none;border:0;box-shadow:none;position:relative;inset:auto;
 }
-#workspace-directory .home-groups{display:contents}
-#workspace-directory .home-market-hint{grid-column:1/-1;display:flex;align-items:center;gap:10px;margin:0;font-size:13px;line-height:1.3;color:var(--home-muted)}
-#workspace-directory .home-market-hint svg{flex:none;width:17px;height:17px;stroke:currentColor;fill:none;stroke-width:1.4}
-#workspace-directory .home-group{grid-column:1/-1;min-width:0;display:flex;flex-direction:column}
-#workspace-directory .home-group[data-menu-group=finance]:has(+ [data-menu-group=system]){grid-column:span 3}
-#workspace-directory [data-menu-group=finance]+[data-menu-group=system]{grid-column:span 2}
-#workspace-directory .home-group h2{
- flex:none;display:flex;align-items:center;font-size:clamp(17px,1.2vw,22px);line-height:1.3;font-weight:600;gap:16px;
- color:var(--home-gold);margin:0 0 clamp(11px,1.55vh,18px);box-shadow:var(--home-heading-emphasis,none);
+#workspace-directory .home-sections{
+ display:grid;flex:1;min-width:0;grid-template-columns:clamp(195px,18vw,305px) minmax(0,1fr);gap:clamp(20px,2.65vw,52px);
 }
-#workspace-directory .home-group h2:after{content:"";flex:1;height:1px;background:linear-gradient(90deg,#a690665e,#44516575)}
-/* Count rendered buttons in the stylesheet. The portal's CSP blocks inline style attributes. */
-#workspace-directory :is(.home-tiles,.home-markets){
- --home-count:1;display:grid;grid-template-columns:repeat(min(var(--home-count),var(--home-limit,5)),minmax(0,1fr));gap:var(--home-gap);
+#workspace-directory .home-rail{
+ display:flex;flex-direction:column;min-width:0;gap:clamp(4px,.8vh,12px);
+ border-inline-end:1px solid var(--home-line);padding-inline-end:clamp(12px,1.45vw,28px);
 }
-#workspace-directory :is(.home-tiles,.home-markets):has(> :nth-child(2)){--home-count:2}
-#workspace-directory :is(.home-tiles,.home-markets):has(> :nth-child(3)){--home-count:3}
-#workspace-directory :is(.home-tiles,.home-markets):has(> :nth-child(4)){--home-count:4}
-#workspace-directory :is(.home-tiles,.home-markets):has(> :nth-child(5)){--home-count:5}
-#workspace-directory :is(.home-tiles,.home-stocks){flex:1}
-#workspace-directory .home-tiles:has(> :nth-child(6):last-child){--home-count:3}
-#workspace-directory .home-tiles:has(> :is(:nth-child(7),:nth-child(8)):last-child){--home-count:4}
+#workspace-directory .home-panels{display:grid;grid-template-columns:minmax(0,1fr);align-items:start;min-width:0}
+#workspace-directory [data-home-panel]{grid-area:1/1;min-width:0}
+#workspace-directory [data-home-panel][inert]{visibility:hidden;pointer-events:none}
+#app #workspace-directory :is(.home-rail,.home-group) h2{
+ display:flex;align-items:center;gap:16px;min-height:clamp(32px,4.5vh,55px);color:var(--home-gold);
+ margin:0 0 clamp(9px,1.7vh,22px);box-shadow:var(--home-heading-emphasis,none);
+ font-size:clamp(17px,1.2vw,22px);line-height:1.3;font-weight:600;
+}
+#app #workspace-directory .home-rail h2{padding-inline-start:10px}
+#app #workspace-directory [data-home-panel] h2{color:var(--home-text);font-size:clamp(22px,1.65vw,32px);letter-spacing:-.025em}
+#app #workspace-directory [data-home-panel] h2>span{font:inherit}
+#app #workspace-directory .home-market-heading h2:after{content:"";flex:1;height:1px;background:linear-gradient(90deg,#a690665e,#44516575)}
+#app #workspace-directory .home-rail-button{
+ display:flex;align-items:center;justify-content:flex-start;gap:clamp(7px,.7vw,14px);
+ width:100%;min-width:0;min-height:clamp(40px,5.7vh,66px);height:auto;margin:0;padding:8px clamp(9px,.85vw,18px);
+ background:transparent;color:var(--home-text);border:0;border-radius:9px;box-shadow:none;transform:none;
+ font:600 clamp(13px,.95vw,17px)/1.35 var(--corporate-font,'Segoe UI',Arial,sans-serif);
+ text-align:start;white-space:normal;overflow-wrap:anywhere;transition:background-color .15s,color .15s;
+}
+#app #workspace-directory .home-rail-button>svg{width:1.23em;height:1.23em;color:var(--home-muted)}
+#app #workspace-directory .home-rail-button:is(:hover,:focus-visible){background-color:var(--home-shine)}
+#app #workspace-directory .home-rail-button[aria-pressed=true]{
+ color:var(--home-gold);background-color:color-mix(in srgb,var(--home-gold) 11%,var(--home-surface));box-shadow:inset 3px 0 currentColor;
+}
+#app #workspace-directory .home-rail-button[aria-pressed=true] :is(svg,.home-arrow){color:inherit}
+#app #workspace-directory .home-rail-button[aria-pressed=false] .home-arrow{visibility:hidden}
+#workspace-directory :is(.home-tiles,.home-stocks){display:grid;grid-template-columns:minmax(0,1fr);gap:clamp(8px,1.4vh,18px)}
 #app #workspace-directory :is(.home-card,.home-stock,.home-sellers,[data-home-market]){
  position:relative;display:flex;align-items:center;justify-content:flex-start;
  box-sizing:border-box;min-width:0;max-width:100%;width:100%;height:auto;margin:0;
@@ -137,16 +150,14 @@ html body #app [data-home-hub] .topbar>.workspace-clock{
  font:inherit;text-align:left;letter-spacing:normal;line-height:1.3;white-space:normal;overflow-wrap:anywhere;
  transition:border-color 160ms,background-color 160ms;transform:none;
 }
-#app #workspace-directory .home-card{
- flex-direction:column;align-items:flex-start;justify-content:center;padding:clamp(13px,1.18vw,23px);min-height:clamp(110px,13.2vh,165px);
- gap:clamp(10px,1.55vh,22px);border-radius:13px;
+#app #workspace-directory :is(.home-stock,.home-card){
+ min-height:clamp(54px,9.1vh,99px);gap:clamp(12px,1.1vw,24px);border-radius:12px;padding:10px clamp(16px,1.5vw,34px);
+ font-size:clamp(15px,1.03vw,19px);font-weight:600;
 }
-#workspace-directory .home-symbol{
- display:grid;place-items:center;width:clamp(40px,5.1vh,54px);aspect-ratio:1;flex:none;
- color:var(--home-gold);background:#f4d4840b;border:1px solid #cfb16a45;border-radius:12px;
-}
-#workspace-directory .home-symbol svg{width:56%;height:56%}
-#workspace-directory .home-caption{font-size:clamp(14px,1.03vw,19px);line-height:1.3;font-weight:600;letter-spacing:-.25px}
+#app #workspace-directory :is(.home-tiles,.home-stocks):has(>:nth-child(6))>button{min-height:clamp(44px,7.25vh,78px)}
+#app #workspace-directory .home-card .home-symbol{display:grid;place-items:center;flex:none}
+#app #workspace-directory :is(.home-symbol,.home-stock)>svg{width:1.42em;height:1.42em;color:var(--home-gold)}
+#app #workspace-directory .home-caption{font:inherit;letter-spacing:-.01em}
 #app #workspace-directory .home-stock[data-home-stock=status]{
  border-color:#e0bf72;background:linear-gradient(114deg,#dcb665,#f8e4a6 53%,#dcb664);
  box-shadow:inset 0 1px #fff4c9a1,0 3px 20px #d5af5c14;color:#251d10;overflow:hidden;
@@ -159,21 +170,17 @@ html body #app [data-home-hub] .topbar>.workspace-clock{
 #app #workspace-directory .home-stock[data-home-stock=status] svg{color:#493307}
 #workspace-directory [data-home-stock=status] span{position:relative;font-weight:650}
 #workspace-directory .home-card :is([data-request-count],[data-question-count]){
- position:absolute;top:14px;right:54px;display:grid;place-items:center;min-width:25px;
+ flex:none;margin-inline-start:auto;display:grid;place-items:center;min-width:25px;
  height:25px;padding:0 5px;color:#ffeded;background:#8e3942;border:1px solid #ed989a85;border-radius:10px;font-size:12px;font-weight:650;
 }
-#workspace-directory .home-arrow{
- position:absolute;inset:13px 14px auto auto;width:29px;height:29px;display:grid;place-items:center;
- overflow:hidden;border:1px solid #d8b97b66;border-radius:50%;color:var(--home-gold);
- background:linear-gradient(130deg,#f8dca41c,#eaba5e05);box-shadow:inset 0 1px #fff2d51f;
- transition:background-color .2s,color .2s,border-color .2s;
-}
-#app #workspace-directory .home-arrow svg{width:17px;height:17px;stroke-width:1.9}
-#app #workspace-directory button:is(:hover,:focus-visible):not(:disabled) .home-arrow{color:#271c0c;background-color:#edcf90;border-color:#ffeab1}
+#app #workspace-directory .home-arrow{display:grid;place-items:center;flex:none;margin-inline-start:auto;color:var(--home-muted)}
+#app #workspace-directory .home-card :is([data-request-count],[data-question-count]):not([hidden])+.home-arrow{margin-inline-start:0}
+#app #workspace-directory .home-arrow svg{width:1em;height:1em}
+#app #workspace-directory button:is(:hover,:focus-visible) .home-arrow{color:var(--home-gold)}
 #app #workspace-directory button:is(:hover,:focus-visible):not(:disabled),
 html body #app [data-home-hub] .topbar :is(#logout,.home-profile,.notification-bell,.chat-trigger):is(:hover,:focus-visible){border-color:var(--home-gold)}
 @media(prefers-reduced-motion:no-preference) and (forced-colors:none){
- html:not([data-reduced-motion=true]) #workspace-directory .home-card:is(:hover,:focus-visible):not(:disabled) .home-arrow svg{animation:home-direction .5s ease-in-out}
+ html:not([data-reduced-motion=true]) #workspace-directory :is(.home-card,.home-stock):is(:hover,:focus-visible):not(:disabled) .home-arrow svg{animation:home-direction .5s ease-in-out}
  html:not([data-reduced-motion=true]) #workspace-directory [data-home-stock=status]::after{content:"";pointer-events:none;position:absolute;inset:0;background:linear-gradient(111deg,transparent 32%,#fff6cf73,transparent 64%);animation:home-gold 7.5s linear infinite}
 }
 @keyframes home-direction{0%,100%{transform:translateX(0)}45%{transform:translateX(16px);opacity:0}46%{transform:translateX(-16px);opacity:0}}
@@ -204,20 +211,17 @@ html body #app [data-home-hub] .topbar :is(#logout,.home-profile,.notification-b
   animation:home-rim-pass .87s linear 1;
  }
 }
-/* Direct stock tools follow the same order as the stock workspace. */
-#workspace-directory .home-stock-groups{
- grid-column:1/-1;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:var(--home-gap);
-}
-#workspace-directory .home-stock-groups .home-group{grid-column:auto}
-#workspace-directory .home-stocks{display:grid;grid-template-columns:minmax(0,1fr);grid-auto-rows:1fr;gap:clamp(6px,1vh,12px)}
-#app #workspace-directory .home-stock{
- padding:7px clamp(10px,.92vw,20px);font-size:clamp(13px,.96vw,17px);gap:10px;min-height:clamp(44px,5.35vh,66px);
- border-radius:10px;color:color-mix(in srgb,var(--home-gold),var(--home-text) 20%);border-color:#aa986652;background:var(--home-surface);
-}
-#app #workspace-directory .home-stock svg{width:19px;height:19px;color:var(--home-gold)}
 #app #workspace-directory button[aria-busy=true]{cursor:progress}
 #app #workspace-directory button:disabled{opacity:.58;cursor:not-allowed}
-#workspace-directory .home-markets{--home-limit:11;gap:clamp(8px,.74vw,16px)}
+/* Marketplace logos follow the connected channels for this store. */
+#workspace-directory .home-markets{
+ --home-count:1;display:grid;grid-template-columns:repeat(min(var(--home-count),var(--home-limit,5)),minmax(0,1fr));gap:var(--home-gap);
+}
+#workspace-directory .home-markets:has(> :nth-child(2)){--home-count:2}
+#workspace-directory .home-markets:has(> :nth-child(3)){--home-count:3}
+#workspace-directory .home-markets:has(> :nth-child(4)){--home-count:4}
+#workspace-directory .home-markets:has(> :nth-child(5)){--home-count:5}
+#workspace-directory .home-markets{--home-limit:11;gap:clamp(6px,.65vw,15px)}
 #workspace-directory .home-markets:has(> :nth-child(6)){--home-count:6}
 #workspace-directory .home-markets:has(> :nth-child(7)){--home-count:7}
 #workspace-directory .home-markets:has(> :nth-child(8)){--home-count:8}
@@ -225,80 +229,69 @@ html body #app [data-home-hub] .topbar :is(#logout,.home-profile,.notification-b
 #workspace-directory .home-markets:has(> :nth-child(10)){--home-count:10}
 #workspace-directory .home-markets:has(> :nth-child(11)){--home-count:11}
 #app #workspace-directory [data-home-market]{
- height:clamp(68px,8.5vh,103px);background:#fff;color:#14233a;justify-content:center;padding:5px 6px;
+ height:clamp(48px,7.4vh,90px);background:#fff;color:#14233a;justify-content:center;padding:5px 6px;
  border:0;border-radius:11px;box-shadow:none;overflow:hidden;
 }
 #app #workspace-directory [data-home-market]:is(:hover,:focus-visible){outline:2px solid var(--home-gold);outline-offset:2px}
+/* Keep the shared brand dimensions within the shorter home buttons. */
 #app #workspace-directory [data-home-market] .marketplace-mark{
- display:flex;align-items:center;justify-content:center;min-width:0;min-height:0;max-width:110px;width:100%;height:74%;
+ display:flex;align-items:center;justify-content:center;min-width:0;min-height:0;max-width:min(110px,100%);width:100%!important;height:82%!important;flex:0 1 auto;
  background:transparent;border:none;border-radius:0;padding:0;margin:0;overflow:hidden;
 }
 #app #workspace-directory [data-home-market] img{object-fit:contain;max-width:100%;width:100%;height:100%;transform:none}
-#app #workspace-directory [data-home-market] .marketplace-mark--square{width:auto;aspect-ratio:1}
+#app #workspace-directory [data-home-market] .marketplace-mark--square{width:auto!important;aspect-ratio:1}
 #workspace-directory .home-market-heading{display:flex;align-items:center;gap:14px;margin-bottom:clamp(10px,1.2vh,18px)}
-#workspace-directory .home-market-heading h2{margin:0;flex:1}
+#app #workspace-directory .home-market-heading h2{margin:0;flex:1}
 #app #workspace-directory .home-sellers{width:auto;min-height:34px;padding:6px 12px;gap:8px;border-radius:8px;color:var(--home-gold);font-size:13px}
 #app #workspace-directory .home-sellers svg{width:17px;height:17px}
 #app #workspace-directory .home-popovers{display:contents}
-#app #workspace-directory .home-group h2,#app #workspace-directory .home-group h2>span{font-size:clamp(17px,1.2vw,22px);font-weight:600;line-height:1.3}
+#workspace-directory .home-market-hint{position:absolute;clip-path:inset(50%);overflow:hidden;width:1px;height:1px;margin:0}
 #app #workspace-directory [data-home-market] .marketplace-mark--wide{aspect-ratio:auto;flex:1 1 auto}
 #app #workspace-directory .home-mail{display:flex;align-items:center;gap:12px;padding:10px;color:var(--home-gold);background:transparent;border:none}
 #app #workspace-directory .home-mail svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.5}
 html body #app [data-home-hub] .topbar>.top-actions{align-self:stretch;justify-self:stretch;justify-items:stretch}
 #app [data-home-hub] .workspace-company-label::after{content:none}
-@media(min-width:1280px){
- #workspace-directory .home-tiles:has(> :nth-child(6):last-child){--home-count:6;--home-limit:6}
- #workspace-directory .home-tiles:has(> :nth-child(7):last-child){--home-count:7;--home-limit:7}
- #app #workspace-directory .home-tiles:has(> :nth-child(6)) .home-card{padding:10px;gap:8px}
- #workspace-directory .home-tiles:has(> :nth-child(6)) .home-symbol{width:36px}
- #workspace-directory .home-tiles:has(> :nth-child(6)) .home-caption{font-size:clamp(13px,1vw,17px);display:flex;align-items:center;min-height:2.6em}
- #workspace-directory .home-tiles:has(> :nth-child(6)) .home-arrow{width:23px;height:23px;inset:10px 9px auto auto}
- #workspace-directory .home-tiles:has(> :nth-child(6)) :is([data-request-count],[data-question-count]){top:10px;right:36px}
-}
 @media(min-width:981px){
  html.omnigo-desktop-shell body #app .workspace > [data-home-hub]{padding-block:clamp(13px,calc(6vh - 32px),40px)}
- html.omnigo-desktop-shell #app #workspace-directory.home-directory{row-gap:16px}
 }
 @media(max-height:865px) and (min-width:981px){
  html body #app .workspace > [data-home-hub]{padding-block:19px}
- #app #workspace-directory.home-directory{row-gap:16px}
- #workspace-directory .home-group>h2{margin-bottom:10px}
- #app #workspace-directory .home-card{min-height:clamp(92px,13.3vh,107px);gap:10px;padding-block:11px}
- #workspace-directory .home-symbol{width:37px}
  html body #app [data-home-hub]>.topbar{gap:18px}
  html body #app [data-home-hub] .topbar .top-actions :is(.chat-trigger,.notification-bell,#logout){min-height:76px}
  html body #app [data-home-hub] .home-account :is(.workspace-company,.home-profile){min-height:68px;padding:11px}
  html body #app [data-home-hub] .topbar>.workspace-clock{padding-block:14px}
 }
-@media(max-height:805px) and (min-width:981px){
- html.omnigo-desktop-shell #workspace-directory .home-market-hint{display:none}
- html.omnigo-desktop-shell #app #workspace-directory.home-directory{row-gap:12px}
- html.omnigo-desktop-shell #app #workspace-directory [data-home-market]{height:62px}
-}
 @media(max-width:1280px){
  html body #app [data-home-hub]>.topbar{padding:16px}
  html body #app [data-home-hub] .home-account :is(.workspace-company,.home-profile){gap:5px 8px;padding-inline:10px;grid-template-columns:38px minmax(0,1fr) auto}
- #app #workspace-directory .home-card{padding:12px}
- #workspace-directory .home-caption{font-size:14px}
- #app #workspace-directory .home-stock{gap:8px;padding-inline:10px}
 }
-@media(min-width:981px) and (max-width:1160px){
+@media(min-width:701px) and (max-width:1160px){
  html body #app .workspace > [data-home-hub]{grid-template-columns:225px minmax(0,1fr);gap:20px}
  html body #app [data-home-hub]>.topbar{padding:13px}
  html body #app [data-home-hub] .home-account :is(.workspace-company,.home-profile){grid-template-columns:31px minmax(0,1fr) auto;padding-inline:8px;gap:5px 7px}
  #app [data-home-hub] .home-account :is(.workspace-company strong,.home-profile>div){font-size:13px}
- #app #workspace-directory .home-card{min-height:106px;padding:10px;gap:9px}
- #workspace-directory .home-caption{font-size:13.5px}
- #app #workspace-directory .home-stock{padding-inline:8px;font-size:13px;gap:6px}
-}
-@media(max-width:1160px){
- #workspace-directory .home-markets{--home-limit:6}
- #app #workspace-directory [data-home-market]{height:62px}
- #workspace-directory .home-arrow{width:25px;height:25px;inset:10px 9px auto auto}
- #workspace-directory .home-card :is([data-request-count],[data-question-count]){inset:10px 40px auto auto}
- #workspace-directory .home-caption{min-height:36px;display:flex;align-items:center}
+ #workspace-directory .home-sections{gap:16px;grid-template-columns:190px minmax(0,1fr)}
 }
 @media(max-width:980px){
+ #workspace-directory .home-markets{--home-limit:6}
+ #app #workspace-directory [data-home-market]{height:46px}
+ #app [data-home-hub] .portal-chat[data-dock=home] .chat-panel,#app [data-home-hub] .notification-center .notification-panel{
+  inset:max(8px,env(safe-area-inset-top)) 10px auto auto;max-width:calc(100vw - 20px);max-height:calc(100dvh - 24px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+ }
+}
+@media(min-width:701px) and (max-width:980px){
+ html body #app .workspace > [data-home-hub]{grid-template-columns:198px minmax(0,1fr);padding:13px;gap:14px}
+ html body #app [data-home-hub]>.topbar{padding:10px;gap:16px}
+ html body #app [data-home-hub] .home-account :is(.workspace-company,.home-profile){padding:8px;min-height:60px}
+ html body #app [data-home-hub] .topbar .top-actions{gap:7px}
+ html body #app [data-home-hub] .topbar .top-actions :is(.chat-trigger,.notification-bell,#logout){min-height:66px;font-size:12px;padding-inline:2px}
+ #workspace-directory .home-sections{gap:12px;grid-template-columns:158px minmax(0,1fr)}
+ #workspace-directory .home-rail{padding-inline-end:8px}
+ #app #workspace-directory .home-rail-button{padding-inline:6px;gap:6px;font-size:12px}
+ #app #workspace-directory .home-rail-button .home-arrow{display:none}
+ #app #workspace-directory :is(.home-stock,.home-card){padding-inline:10px;font-size:14px}
+}
+@media(max-width:700px){
  html body #app .workspace > [data-home-hub]{display:flex;flex-direction:column;justify-content:flex-start;gap:23px;padding-bottom:max(24px,env(safe-area-inset-bottom))}
  html body #app [data-home-hub]>.topbar{display:grid;grid-template-columns:minmax(133px,1fr) 1.45fr 1.6fr;gap:20px;align-items:center;flex:none}
  #app [data-home-hub] .home-brand{max-height:none}
@@ -308,12 +301,6 @@ html body #app [data-home-hub] .topbar>.top-actions{align-self:stretch;justify-s
  html body #app [data-home-hub] .home-account :is(.workspace-company,.home-profile){min-height:65px;padding:10px 12px}
  html body #app [data-home-hub] .topbar .top-actions :is(.chat-trigger,.notification-bell,#logout){min-height:65px;gap:6px;font-size:13px}
  #app [data-home-hub] .top-actions :is(.chat-trigger,.notification-bell,#logout)>svg{width:21px;height:21px}
- #app #workspace-directory .home-card{min-height:110px;gap:7px}
- #app [data-home-hub] .portal-chat[data-dock=home] .chat-panel,#app [data-home-hub] .notification-center .notification-panel{
-  inset:max(8px,env(safe-area-inset-top)) 10px auto auto;max-width:calc(100vw - 20px);max-height:calc(100dvh - 24px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
- }
-}
-@media(max-width:760px){
  html body #app .workspace > [data-home-hub]{padding:16px 16px max(23px,env(safe-area-inset-bottom));gap:22px}
  html body #app [data-home-hub]>.topbar{grid-template-columns:minmax(120px,.95fr) 1.35fr;gap:14px;padding:15px;border-radius:15px}
  html body #app [data-home-hub] .topbar>.top-actions{grid-column:1/-1;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
@@ -321,9 +308,16 @@ html body #app [data-home-hub] .topbar>.top-actions{align-self:stretch;justify-s
  html body #app [data-home-hub] .home-account :is(.workspace-company,.home-profile){min-height:56px;grid-template-columns:34px minmax(0,1fr) auto;padding:7px 10px;gap:1px 8px}
  #app [data-home-hub] .home-account :is(.workspace-company strong,.home-profile>div){font-size:13px}
  #app [data-home-hub] .home-account :is(.workspace-company-label,small){font-size:12px}
- #app #workspace-directory.home-directory{display:flex;flex-direction:column;gap:22px}
- #workspace-directory .home-tiles{--home-limit:3;gap:10px}
- #workspace-directory .home-markets{--home-limit:4}
+ #workspace-directory .home-sections{display:flex;flex-direction:column;gap:18px}
+ #workspace-directory .home-rail{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));border:0;padding:0;gap:6px}
+ #app #workspace-directory .home-rail h2{grid-column:1/-1;padding:0;margin:0}
+ #app #workspace-directory .home-rail-button{background-color:var(--home-surface);padding-inline:8px;font-size:13px}
+ #app #workspace-directory .home-rail-button .home-arrow{display:none}
+ #app #workspace-directory [data-home-panel] h2{font-size:19px}
+ #workspace-directory .home-panels{grid-template-rows:auto}
+ #app #workspace-directory :is(.home-stock,.home-card){min-height:48px;padding:10px 12px;font-size:14px}
+ #workspace-directory .home-markets{--home-limit:6}
+ #app #workspace-directory [data-home-market]{height:44px;padding-inline:3px}
 }
 @media(max-width:510px){
  html body #app .workspace > [data-home-hub]{padding:13px 13px max(23px,env(safe-area-inset-bottom));gap:20px}
@@ -334,70 +328,13 @@ html body #app [data-home-hub] .topbar>.top-actions{align-self:stretch;justify-s
  #app [data-home-hub] .home-account :is(.workspace-company strong,.home-profile>div){font-size:12px}
  #app [data-home-hub] .home-account :is(.workspace-company,.home-profile)>svg{width:12px;height:12px}
  html body #app [data-home-hub] .topbar .top-actions :is(.chat-trigger,.notification-bell,#logout){font-size:11.5px;border-radius:9px}
- #app #workspace-directory.home-directory{gap:22px}
- #workspace-directory .home-tiles{--home-limit:2}
- #app #workspace-directory .home-card{min-height:103px;padding:12px;gap:9px}
- #app #workspace-directory .home-tiles .home-card:last-child:nth-child(odd){grid-column:1/-1;flex-direction:row;align-items:center;justify-content:flex-start;gap:12px;min-height:66px;padding-right:44px}
- #workspace-directory .home-caption{min-height:32px}
- #workspace-directory .home-symbol{width:36px;border-radius:10px}
- #workspace-directory .home-markets{--home-limit:3}
- #app #workspace-directory [data-home-market]{height:67px}
  #app #workspace-directory .home-sellers{font-size:12px;padding:5px 7px}
 }
 @media(max-width:375px){
  html body #app [data-home-hub]>.topbar{grid-template-columns:.67fr 1.33fr;padding:10px}
  html body #app [data-home-hub] .topbar>.top-actions{gap:5px}
  html body #app [data-home-hub] .topbar .top-actions :is(.chat-trigger,.notification-bell,#logout){font-size:11px}
- #workspace-directory .home-caption{font-size:13px}
-}
-
-/* Keep the four groups compact without changing the account or marketplace controls. */
-@media(min-width:981px){
- #app #workspace-directory.home-directory:has(.home-stock-groups){
-  row-gap:clamp(10px,1.55vh,22px);--home-gap:clamp(10px,.9vw,18px);
- }
- #app #workspace-directory:has(.home-stock-groups) .home-card{
-  min-height:clamp(76px,9.35vh,120px);gap:clamp(4px,.65vh,10px);padding:clamp(7px,.95vh,15px) clamp(10px,.9vw,18px);
- }
- #workspace-directory:has(.home-stock-groups) .home-symbol{width:clamp(32px,4.05vh,45px);border-radius:10px}
- #app #workspace-directory:has(.home-stock-groups) .home-group h2{margin-bottom:clamp(7px,1vh,14px)}
- #app #workspace-directory:has(.home-stock-groups) .home-market-heading h2{margin:0}
-}
-@media(min-width:1101px) and (max-height:960px){
- html.omnigo-desktop-shell #app #workspace-directory.home-directory:has(.home-stock-groups){row-gap:clamp(9px,1.35vh,13px)}
- html.omnigo-desktop-shell #workspace-directory:has(.home-stock-groups) .home-market-hint{display:none}
-}
-@media(min-width:1101px) and (max-height:805px){
- #app #workspace-directory:has(.home-stock-groups) .home-card{min-height:69px;padding-block:6px;gap:4px}
- #workspace-directory:has(.home-stock-groups) .home-symbol{width:30px}
- #workspace-directory .home-stocks{gap:6px}
-}
-@media(min-width:1280px) and (max-height:960px){
- #app #workspace-directory:has(.home-stock-groups) .home-tiles:has(> :nth-child(6)) .home-card{
-  padding-block:6px;gap:4px;justify-content:flex-start;
- }
- #workspace-directory:has(.home-stock-groups) .home-tiles:has(> :nth-child(6)) .home-symbol{width:30px}
- #workspace-directory:has(.home-stock-groups) .home-tiles:has(> :nth-child(6)) .home-caption{min-height:0;flex:1}
-}
-@media(min-width:1101px) and (max-height:749px){
- html.omnigo-desktop-shell body #app .workspace > [data-home-hub]:has(.home-stock-groups){padding-block:10px}
- html.omnigo-desktop-shell #app #workspace-directory.home-directory:has(.home-stock-groups){row-gap:8px}
- #app #workspace-directory:has(.home-stock-groups) .home-card{min-height:65px;padding-block:5px}
- #app #workspace-directory:has(.home-stock-groups) .home-market-heading{margin-bottom:7px}
- #app #workspace-directory:has(.home-stock-groups) .home-group>h2{margin-bottom:6px}
-}
-@media(max-width:1100px){
- #workspace-directory .home-stock-groups{grid-template-columns:repeat(2,minmax(0,1fr));row-gap:20px}
-}
-@media(max-width:980px){
- #app #workspace-directory:has(.home-stock-groups) .home-card{min-height:88px;padding:10px;gap:6px}
- #workspace-directory:has(.home-stock-groups) .home-symbol{width:32px}
- #workspace-directory:has(.home-stock-groups) .home-caption{min-height:0}
-}
-@media(max-width:600px){
- #workspace-directory .home-stock-groups{grid-template-columns:minmax(0,1fr)}
- #workspace-directory .home-stocks{grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
- #app #workspace-directory .home-stock{min-height:58px}
- #workspace-directory .home-stocks>:last-child:nth-child(odd){grid-column:1/-1}
+ #workspace-directory .home-markets{--home-limit:4}
+ #app #workspace-directory .home-rail-button{font-size:12px;gap:5px;padding-inline:6px}
 }
 
