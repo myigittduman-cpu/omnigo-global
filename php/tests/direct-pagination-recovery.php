@@ -2,7 +2,7 @@
 declare(strict_types=1);
 require dirname(__DIR__).'/bootstrap.php';
 
-use Omnigo\{Database,DirectMarketplaceConnections,DirectMarketplacePages,DirectMarketplaceReadClient,DirectMarketplaceStore,
+use Omnigo\{Database,DeliverySchema,DirectMarketplaceConnections,DirectMarketplacePages,DirectMarketplaceReadClient,DirectMarketplaceStore,
     DirectMarketplaceSyncAdapter,DirectMarketplaceTransfers,InventorySchema,RecentOrderSchema,SyncFailure,SyncQueue};
 
 function check(bool $ok,string $message):void
@@ -13,6 +13,7 @@ function check(bool $ok,string $message):void
 $db=new Database(['dsn'=>'sqlite::memory:']);
 $db->pdo->exec(file_get_contents(__DIR__.'/schema.sqlite.sql'));
 RecentOrderSchema::install($db);
+DeliverySchema::install($db);
 InventorySchema::install($db);
 $db->run("INSERT INTO companies VALUES(1,'FIESTA ANKASTRE'),(2,'Other')");
 $db->run("INSERT INTO users VALUES(1,'admin@example.test','Test','-', 'admin',NULL)");

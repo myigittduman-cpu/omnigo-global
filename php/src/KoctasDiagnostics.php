@@ -39,6 +39,6 @@ final class KoctasDiagnostics
             'scanInProgress'=>isset($state['scanEnd']),'lastSuccessAt'=>$state['lastSuccessAt']??null,
             'startDate'=>$state['startDate']??null,'states'=>$states,'sampleOrders'=>array_slice($samples,0,100),
             'sampleTruncated'=>count($samples)>100,
-            'job'=>$this->db->one("SELECT state,error,next_run FROM jobs WHERE company_id=? AND provider='Koçtaş'",[$company])];
+            'job'=>SyncQueue::jobStatus($this->db,$company,'Koçtaş')];
     }
 }

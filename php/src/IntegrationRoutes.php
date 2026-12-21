@@ -34,7 +34,7 @@ final class IntegrationRoutes
         $job=$db->one("SELECT state,error FROM jobs WHERE company_id=? AND provider='Koçtaş'",[$company]);
         foreach($channels as &$channel) if ($channel['name']==='Koçtaş' && $configured) {
             $channel['connection']=in_array($job['state']??'',['failed','blocked'],true)?'error':(!empty($state['lastSuccessAt'])?'connected':'syncing');
-            $channel['lastSyncAt']=$state['lastSuccessAt']??null; $channel['connectionError']=$job['error']??null;
+            $channel['lastSyncAt']=$state['lastSuccessAt']??null; $channel['connectionError']=SyncQueue::errorMessage($job['error']??null);
         }
         unset($channel);
         $pazarama=$db->one("SELECT id FROM records WHERE company_id=? AND kind='integration_pazarama'",[$company]);
@@ -44,7 +44,7 @@ final class IntegrationRoutes
             $job=$db->one("SELECT state,error FROM jobs WHERE company_id=? AND provider='Pazarama'",[$company]);
             foreach($channels as &$channel) if ($channel['name']==='Pazarama') {
                 $channel['connection']=in_array($job['state']??'',['blocked','failed'],true)?'error':(!empty($phase['lastSuccessAt'])?'connected':'syncing');
-                $channel['connectionError']=$job['error']??null;
+                $channel['connectionError']=SyncQueue::errorMessage($job['error']??null);
                 $channel['lastSyncAt']=$phase['lastSuccessAt']??null;
             }
             unset($channel);
@@ -57,7 +57,7 @@ final class IntegrationRoutes
             foreach($channels as &$channel)if($channel['name']==='n11'){
                 $channel['connection']=in_array($job['state']??'',['failed','blocked'],true)?'error':(!empty($sync['lastSuccessAt'])?'connected':(($sync['phase']??'')==='review_ready'?'review':'syncing'));
                 $channel['lastSyncAt']=$sync['lastSuccessAt']??null;
-                $channel['connectionError']=$job['error']??null;
+                $channel['connectionError']=SyncQueue::errorMessage($job['error']??null);
             }
             unset($channel);
         }
@@ -68,7 +68,7 @@ final class IntegrationRoutes
             $job=$db->one("SELECT state,error FROM jobs WHERE company_id=? AND provider='Hepsiburada'",[$company]);
             foreach($channels as &$channel)if($channel['name']==='Hepsiburada'){
                 $channel['connection']=in_array($job['state']??'',['failed','blocked'],true)?'error':(!empty($sync['ordersPublished'])?'connected':(($sync['phase']??'')==='review_ready'?'review':'checking'));
-                $channel['connectionError']=$job['error']??null;
+                $channel['connectionError']=SyncQueue::errorMessage($job['error']??null);
                 $channel['lastSyncAt']=$sync['financial']['through']??$sync['lastSuccessAt']??null;
             }
             unset($channel);

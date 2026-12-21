@@ -20,6 +20,9 @@ try{
     $r=$health->inspect($now);$transfers=array_column($r['checks'],null,'id')['transfers'];
     $check(count($transfers['details'])===2&&$transfers['details'][0]['company']==='Örnek mağaza'&&$transfers['details'][0]['job']==='n11','Sorunlu aktarım kayıtları gösterilmedi.');
     $check(str_contains($transfers['details'][0]['reason'],'API erişimini reddetti'),'Bilinen hata nedeni eksik.');
+    $db->run("UPDATE jobs SET error=? WHERE provider='n11'",[Omnigo\SyncQueue::AUTHORIZATION_ERROR]);
+    $coded=array_column($health->inspect($now)['checks'],null,'id')['transfers'];
+    $check($coded['details']===$transfers['details'],'Eski kayıt ve yetki kodu aynı açıklamayı vermeli.');
     $check(str_contains($transfers['details'][1]['reason'],'kesin neden belirtilmiyor'),'Bilinmeyen hata nedeni yanlış yorumlandı.');
     $check(!str_contains(json_encode($r,JSON_UNESCAPED_UNICODE),'özel-değer'),'Kuyruktaki ham hata metni dışarı çıktı.');
     $json=json_encode($health->run($now));$check(!str_contains($json,'dsn')&&!str_contains($json,'password')&&!str_contains($json,'backup.key'),'Hassas sistem bilgisi döndü.');

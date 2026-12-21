@@ -213,7 +213,7 @@ final class ConnectionHealth
                 }
                 if(in_array($key,['idefix','pttavm','trendyol'],true)&&$status==='ready')$message='Son sipariş aktarımı başarılı. Satış özeti son doğrulanmış siparişlerden hesaplandı.';
                 if($status==='retry')$message='Son deneme tamamlanamadı. Kuyruk gecikmeli olarak yeniden deneyecek.';
-                if($status==='error'&&($j['state']??null)==='blocked'&&($j['error']??null)==='Pazaryeri yetkisi doğrulanamadı.')
+                if($status==='error'&&($j['state']??null)==='blocked'&&SyncQueue::authorizationDenied($j['error']??null))
                     $message='Pazaryeri mevcut API bilgileriyle erişimi reddediyor. Bağlantı yetkilendirmesinin kontrolü gerekiyor; son alınan veriler korunuyor.';
                 $isolated=(new OrderImportQueue($this->db))->count($id,$key);
                 if($connected&&($isolated||!empty($s['financialSnapshotHeld']))&&!in_array($status,['error','missing_queue'],true)){

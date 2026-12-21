@@ -59,7 +59,7 @@ final class PazaramaConnection
         return ['configured'=>(bool)$config,'sellerId'=>$config['sellerId']??null,'version'=>(int)($row['version']??0),
             'sync'=>array_intersect_key($state,array_flip(['phase','checkedAt','periodStart','periodEnd','limit','preview','sellerVerified','salesPublished','sampleOnly','failure','lastSuccessAt','startDate','watermark'])),
             'questions'=>$this->questionStatus($company),
-            'job'=>$this->db->one("SELECT state,error,next_run FROM jobs WHERE company_id=? AND provider='Pazarama'",[$company])];
+            'job'=>SyncQueue::jobStatus($this->db,$company,'Pazarama')];
     }
 
     private function questionStatus(int $company): array
@@ -67,7 +67,7 @@ final class PazaramaConnection
         $row=$this->db->one("SELECT payload FROM records WHERE company_id=? AND kind='sync_pazarama_questions'",[$company]);
         $state=$row?json_decode($row['payload'],true,32,JSON_THROW_ON_ERROR):[];
         return ['sync'=>array_intersect_key($state,array_flip(['phase','lastSuccessAt','failure'])),
-            'job'=>$this->db->one("SELECT state,error,next_run FROM jobs WHERE company_id=? AND provider='Pazarama Sorular'",[$company])];
+            'job'=>SyncQueue::jobStatus($this->db,$company,'Pazarama Sorular')];
     }
 
     public static function assertReady(Database $db): void

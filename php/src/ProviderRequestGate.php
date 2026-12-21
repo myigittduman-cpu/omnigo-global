@@ -98,7 +98,7 @@ final class ProviderRequestGate
             if($at!==null)$due=$due===null?(int)$at:min($due,(int)$at);
         };
         foreach($this->db->all("SELECT provider,next_run FROM jobs WHERE company_id=? AND
-            (state IN ('pending','running','failed') OR (state='blocked' AND error='Pazaryeri yetkisi doğrulanamadı.'))",[$company]) as $job){
+            (state IN ('pending','running','failed') OR (state='blocked' AND ".SyncQueue::AUTHORIZATION_SQL."))",[$company,...SyncQueue::AUTHORIZATION_ERRORS]) as $job){
             if(self::jobProvider($job['provider'])!==$provider)continue;
             if(class_exists(CustomerSetupSelection::class)&&!CustomerSetupSelection::jobEnabled($this->db,$company,$job['provider']))continue;
             $accept($job['next_run']);

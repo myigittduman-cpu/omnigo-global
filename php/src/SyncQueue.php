@@ -13,6 +13,29 @@ class SyncFailure extends \RuntimeException
 }
 final class SyncQueue
 {
+    public const AUTHORIZATION_ERROR='marketplace.authorization_denied';
+    private const LEGACY_AUTHORIZATION_ERROR='Pazaryeri yetkisi doğrulanamadı.';
+    public const AUTHORIZATION_ERRORS=[self::AUTHORIZATION_ERROR,self::LEGACY_AUTHORIZATION_ERROR];
+    // Compare exact bytes even when the database collation ignores case or accents.
+    public const AUTHORIZATION_SQL='HEX(error) IN (HEX(?),HEX(?))';
+
+    public static function authorizationDenied(?string $error):bool
+    {
+        return in_array($error,self::AUTHORIZATION_ERRORS,true);
+    }
+
+    public static function errorMessage(?string $error):?string
+    {
+        return self::authorizationDenied($error)?'Pazaryeri yetkisi doğrulanamadı.':$error;
+    }
+
+    public static function jobStatus(Database $db,int $company,string $provider):?array
+    {
+        $job=$db->one('SELECT state,error,next_run FROM jobs WHERE company_id=? AND provider=?',[$company,$provider]);
+        if($job)$job['error']=self::errorMessage($job['error']);
+        return $job;
+    }
+
     public const FLOWER_CATALOG_RATE_LIMIT='Çiçeksepeti ürün sorgusu istek sınırında. İzin verilen zamanda yeniden denenecek.';
 
     public function __construct(private Database $db, private array $adapters = [],private ?\Closure $onFailure=null) {}
@@ -32,7 +55,7 @@ final class SyncQueue
             $scope=$company===null?'':' AND company_id=?';
             $scopeArgs=$company===null?[]:[$company];
             // Failed read jobs keep a slow recovery probe; disabled integrations remain disabled.
-            $this->db->run("UPDATE jobs SET state='pending' WHERE lease_token IS NULL AND next_run<=? AND (state='failed' OR (state='blocked' AND error='Pazaryeri yetkisi doğrulanamadı.'))".$scope,[$now,...$scopeArgs]);
+            $this->db->run("UPDATE jobs SET state='pending' WHERE lease_token IS NULL AND next_run<=? AND (state='failed' OR (state='blocked' AND ".self::AUTHORIZATION_SQL."))".$scope,[$now,...self::AUTHORIZATION_ERRORS,...$scopeArgs]);
             // Leases prevent overlapping cron runs; stale jobs receive a new fencing token.
             $this->db->run("UPDATE jobs SET state='pending',lease_token=NULL,lease_until=NULL WHERE state='running' AND lease_until<?".$scope,[$now,...$scopeArgs]);
             if($providers===[])return null;
@@ -97,10 +120,10 @@ final class SyncQueue
                 try { N11Diagnostics::recordQueueFailure((int)$job['company_id'],$error,$delay); }
                 catch (\Throwable) { error_log('n11 order diagnostic unavailable'); }
             }
-            $message = $blocked ? 'Pazaryeri yetkisi doğrulanamadı.' : ($state==='failed'?'Veri alınamadı; kontrollü yeniden deneme sürdürülecek.':'Veri alınamadı; yeniden deneme planlandı.');
+            $message = $blocked ? self::AUTHORIZATION_ERROR : ($state==='failed'?'Veri alınamadı; kontrollü yeniden deneme sürdürülecek.':'Veri alınamadı; yeniden deneme planlandı.');
             if($status===429&&$job['provider']===DirectMarketplaceTransfers::jobs('ciceksepeti')['stock'])
                 $message=self::FLOWER_CATALOG_RATE_LIMIT;
-            if($error instanceof PazaramaFinanceFailure)$message=PazaramaFinanceFailure::MESSAGE;
+            if(!$blocked&&$error instanceof PazaramaFinanceFailure)$message=PazaramaFinanceFailure::MESSAGE;
             $this->finish($job,$state,max($now,time())+$delay,$message);
             // Capture even an outage that recovers before the next general monitoring tick.
             // Notification failures must never alter the order cursor, retry or lease result.
@@ -115,7 +138,7 @@ final class SyncQueue
         if($result->rowCount()===1&&$error!==null){
             foreach(DirectMarketplaceTransfers::LABELS as $provider=>$label){
                 if($job['provider']===DirectMarketplaceTransfers::jobs($provider)['stock']){
-                    $this->db->run('UPDATE inventory_catalog_jobs SET error=? WHERE company_id=? AND provider=?',[$error,$job['company_id'],$provider]);
+                    $this->db->run('UPDATE inventory_catalog_jobs SET error=? WHERE company_id=? AND provider=?',[self::errorMessage($error),$job['company_id'],$provider]);
                     break;
                 }
             }

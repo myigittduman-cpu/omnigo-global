@@ -166,7 +166,7 @@ final class DirectMarketplaceTransfers
             $snapshot=$this->db->one('SELECT preference_value FROM application_preferences WHERE preference_key=?',[DirectMarketplaceSyncAdapter::stateKey($company,$provider,$type)]);
             $progress=$row&&$snapshot?json_decode($snapshot['preference_value'],true,64,JSON_THROW_ON_ERROR):[];
             $completed=$progress['lastCompletedAt']??null;
-            $result[$type]=['state'=>$row['state']??'idle','error'=>$row['error']??null,'lastSuccessAt'=>$completed,
+            $result[$type]=['state'=>$row['state']??'idle','error'=>SyncQueue::errorMessage($row['error']??null),'lastSuccessAt'=>$completed,
                 'reportStatus'=>$progress['returnReportStatus']??null,'attempts'=>(int)($row['attempts']??0),'partial'=>isset($progress['page']),
                 'pages'=>(int)($progress['page']??0),'totalPages'=>$progress['totalPages']??null];
             if(($row['state']??null)==='pending'&&isset($progress['pageRecovery'])

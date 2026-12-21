@@ -31,7 +31,7 @@ final class IntegrationImportReconciler
         $orderRetry=!$orders && (int)($job['attempts']??0)>0 && !empty($job['error']);
         $catalogFailed=!$catalogDone && (preg_match('/\b(?:401|403)\b/',(string)($catalogJob['error']??'')) || (int)($catalogJob['attempts']??0)>=12);
         $catalogRetry=!$catalogDone && in_array($catalog['state']??'',['retry','incomplete'],true);
-        $orderScheduled=$orderFailed && (($job['state']??'')==='failed' || ($job['error']??'')==='Pazaryeri yetkisi doğrulanamadı.') && (int)($job['next_run']??0)>0;
+        $orderScheduled=$orderFailed && (($job['state']??'')==='failed' || SyncQueue::authorizationDenied($job['error']??null)) && (int)($job['next_run']??0)>0;
         $catalogScheduled=$catalogFailed && (int)($catalogJob['next_run']??0)>0;
         $orderRetry=$orderRetry||$orderScheduled;
         $catalogRetry=$catalogRetry||$catalogScheduled;

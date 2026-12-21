@@ -3,28 +3,33 @@ import {financeReportKeys} from './finance-report-pages.js';
 import {customPageGroup} from './custom-page-navigation.js';
 
 /** Presentation groups only. The existing role and customer policy chooses the pages. */
+const overviewPages=[...customerOverviewKeys,'tasks'];
+const storePages=['fileCenter','storefront'];
+const orderPages=['orders','inbox'];
+const logisticsPages=['stockCards','deliveries','shipments','cityProducts'];
+const financePages=['analytics','payments'];
+
+const withPages=(group,pages)=>Object.freeze({...group,pages:Object.freeze(pages)});
 export const workspaceFocusGroups=Object.freeze([
- Object.freeze({id:'management',label:'Yönetim',icon:'overview',pages:Object.freeze(['overview',...customerOverviewKeys,'tasks','fileCenter','storefront','shopify'])}),
- Object.freeze({id:'operations',label:'Operasyon',icon:'inventory',pages:Object.freeze(['orders','inbox','returns','inventory','stockCards','deliveries','shipments','cityProducts'])}),
- Object.freeze({id:'finance',label:'Finans ve analiz',icon:'analytics',pages:Object.freeze([...financeReportKeys,'analytics','payments','channels','reports'])}),
- Object.freeze({id:'system',label:'Destek ve sistem',icon:'connections',pages:Object.freeze(['support','connections'])})
+ withPages({id:'management',label:'Yönetim',icon:'overview'},['overview',...overviewPages,...storePages,'shopify']),
+ withPages({id:'operations',label:'Operasyon',icon:'inventory'},[...orderPages,'returns','inventory',...logisticsPages]),
+ withPages({id:'finance',label:'Finans ve analiz',icon:'analytics'},[...financeReportKeys,...financePages,'channels','reports']),
+ withPages({id:'system',label:'Destek ve sistem',icon:'connections'},['support','connections'])
 ]);
 
 export const adminWorkspaceFocusGroups=Object.freeze(workspaceFocusGroups.map(group=>{
- if(group.id==='management')return Object.freeze({...group,pages:Object.freeze(['overview','fileCenter','storefront',...customerOverviewKeys,'tasks'])});
- if(group.id==='operations')return Object.freeze({...group,pages:Object.freeze(group.pages.filter(page=>page!=='inventory'))});
+ if(group.id==='management')return withPages(group,['overview',...storePages,...overviewPages]);
+ if(group.id==='operations')return withPages(group,group.pages.filter(page=>page!=='inventory'));
  return group;
 }));
 
-const fixedAdminPages={
- management:['overview','fileCenter','orders','inbox','shopify'],
- operations:['returns','stockCards','deliveries','shipments','cityProducts'],
- finance:['financeProfitability','analytics','payments'],
- system:['support','connections']
-};
-export const fixedAdminWorkspaceGroups=Object.freeze(adminWorkspaceFocusGroups.map(group=>Object.freeze({
- ...group,pages:Object.freeze(fixedAdminPages[group.id])
-})));
+// Fixed menus move order links to management and opt in to individual reports.
+export const fixedAdminWorkspaceGroups=Object.freeze(adminWorkspaceFocusGroups.map(group=>{
+ if(group.id==='management')return withPages(group,['overview','fileCenter',...orderPages,'shopify']);
+ if(group.id==='operations')return withPages(group,['returns',...logisticsPages]);
+ if(group.id==='finance')return withPages(group,['financeProfitability',...financePages]);
+ return group;
+}));
 export const fixedAdminWorkspacePages=Object.freeze(fixedAdminWorkspaceGroups.flatMap(group=>group.pages));
 
 export function workspaceFocusCategory(page){

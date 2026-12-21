@@ -158,7 +158,7 @@ final class MarketplaceServiceHealth
         $detail=[];
         if(in_array($status,['error','retry','running'],true)&&$attempts>0){
             if(($job['error']??null)===PazaramaFinanceFailure::MESSAGE)$detail['message']=PazaramaFinanceFailure::MESSAGE;
-            elseif($state==='blocked'&&($job['error']??null)==='Pazaryeri yetkisi doğrulanamadı.')
+            elseif($state==='blocked'&&SyncQueue::authorizationDenied($job['error']??null))
                 $detail['message']='Pazaryeri mevcut API bilgileriyle erişimi reddediyor. Son alınan veriler korunuyor.';
         }
         return ['status'=>$status,'lastSuccessAt'=>$last,'nextRunAt'=>$state==='pending'&&$next!==null?gmdate(DATE_ATOM,$next):null,

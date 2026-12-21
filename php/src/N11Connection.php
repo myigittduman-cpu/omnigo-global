@@ -57,7 +57,7 @@ final class N11Connection
         $state=$sync?json_decode($sync['payload'],true,32,JSON_THROW_ON_ERROR):[];
         return ['configured'=>(bool)$config,'sellerId'=>$state['sellerId']??$state['preview']['sellerId']??null,'version'=>(int)($row['version']??0),
             'sync'=>array_intersect_key($state,array_flip(['phase','checkedAt','periodStart','periodEnd','limit','preview','totalPages','sellerVerified','salesPublished','sampleOnly','failure','startDate','watermark','lastSuccessAt'])),
-            'job'=>$this->db->one("SELECT state,error,next_run FROM jobs WHERE company_id=? AND provider='n11'",[$company])];
+            'job'=>SyncQueue::jobStatus($this->db,$company,'n11')];
     }
 
     public static function assertReady(Database $db): void

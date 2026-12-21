@@ -12,7 +12,7 @@ final class MarketplaceConnection
         $row=$this->db->one('SELECT version FROM records WHERE company_id=? AND kind=?',[$company,'integration_'.$this->provider]);
         $sync=$this->db->one('SELECT payload FROM records WHERE company_id=? AND kind=?',[$company,'sync_'.$this->provider]);
         return ['configured'=>(bool)$row,'version'=>(int)($row['version']??0),'sync'=>$sync?json_decode($sync['payload'],true,32,JSON_THROW_ON_ERROR):[],
-            'job'=>$this->db->one('SELECT state,error,next_run FROM jobs WHERE company_id=? AND provider=?',[$company,self::PROVIDERS[$this->provider]])];
+            'job'=>SyncQueue::jobStatus($this->db,$company,self::PROVIDERS[$this->provider])];
     }
     public function save(int $company,array $input): void
     {

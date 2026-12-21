@@ -1,10 +1,39 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {workspaceFocusGroups,workspaceFocusCategory,workspaceFocusModel} from '../public/workspace-focus-model.js';
+import {workspaceFocusGroups,adminWorkspaceFocusGroups,fixedAdminWorkspaceGroups,fixedAdminWorkspacePages,workspaceFocusCategory,workspaceFocusModel} from '../public/workspace-focus-model.js';
+import {customerWorkspaceGroups} from '../public/customer-workspace-standard.js';
 import {workspaceNavigation} from '../public/workspace-navigation.js';
 
 const names={overview:'Genel bakış',customers:'Müşteriler',channels:'Pazaryerlerim',orders:'Siparişler',inventory:'Stok Yönetimi',shipments:'Şehir Dışı Sevkiyat',deliveries:'Şehir Dışı Teslimatlar',returns:'İade Talepleri',analytics:'Analiz ve raporlar',payments:'Hakedişlerim',tasks:'Çalışma takibi',reports:'Raporlarım',support:'Destek talepleri',connections:'Bağlantı kontrolü'};
 const pageIds=html=>[...html.matchAll(/data-nav="([^"]+)"/g)].map(match=>match[1]);
+
+test('Normal ve sabit menüler kategori sırasını ve role özgü sayfaları korur',()=>{
+ const normal=[
+  ['overview','overviewSales','overviewTop','tasks','fileCenter','storefront','shopify'],
+  ['orders','inbox','returns','inventory','stockCards','deliveries','shipments','cityProducts'],
+  ['financeProfitability','analytics','payments','channels','reports'],
+  ['support','connections']
+ ];
+ const fixed=[
+  ['overview','fileCenter','orders','inbox','shopify'],
+  ['returns','stockCards','deliveries','shipments','cityProducts'],
+  ['financeProfitability','analytics','payments'],normal[3]
+ ];
+ const check=(groups,pages)=>{
+  assert.deepEqual(groups.map(group=>group.id),['management','operations','finance','system']);
+  assert.deepEqual(groups.map(group=>group.pages),pages);
+  assert.ok(Object.isFrozen(groups)&&groups.every(group=>Object.isFrozen(group)&&Object.isFrozen(group.pages)));
+  assert.equal(new Set(pages.flat()).size,pages.flat().length);
+ };
+ check(workspaceFocusGroups,normal);
+ check(adminWorkspaceFocusGroups,[
+  ['overview','fileCenter','storefront','overviewSales','overviewTop','tasks'],
+  normal[1].filter(page=>page!=='inventory'),normal[2],normal[3]
+ ]);
+ check(fixedAdminWorkspaceGroups,fixed);
+ check(customerWorkspaceGroups,[fixed[0],['returns','inventory','deliveries','shipments','cityProducts'],fixed[2],fixed[3]]);
+ assert.deepEqual(fixedAdminWorkspacePages,fixed.flat());
+});
 
 test('Ana menü sayaçları değişirken rolün görünür düğmeleri korunur',()=>{
  for(const role of ['admin','client']){

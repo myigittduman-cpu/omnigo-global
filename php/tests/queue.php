@@ -4,7 +4,8 @@ require dirname(__DIR__).'/bootstrap.php';
 use Omnigo\{Database,Repository,SyncQueue,ReadOnlyAdapter,SyncFailure};
 function check(bool $value,string $label): void { if (!$value) throw new RuntimeException($label); }
 $db = new Database(['dsn'=>'sqlite::memory:']);
-$db->pdo->exec(file_get_contents(__DIR__.'/schema.sqlite.sql'));
+$db->pdo->exec(str_replace('lease_token TEXT,error TEXT,UNIQUE(company_id,provider)','lease_token TEXT,error TEXT COLLATE NOCASE,UNIQUE(company_id,provider)',file_get_contents(__DIR__.'/schema.sqlite.sql')));
+check(str_contains($db->one("SELECT sql FROM sqlite_master WHERE name='jobs'")['sql'],'error TEXT COLLATE NOCASE'),'Harf duyarsız kuyruk testi etkin değil');
 $company=(new Repository($db))->createCompany('Örnek firma');
 $queue=new SyncQueue($db);
 $queue->enqueue($company,'n11');$queue->enqueue($company,'n11');
@@ -24,6 +25,14 @@ $queue->runOne($now);check($adapter->calls===3,'Yarım kalan iş kurtarılmalı'
 $blocked=new class implements ReadOnlyAdapter { public function syncReadOnly(int $companyId,int $deadline): void { throw new SyncFailure(401); } };
 $db->run('UPDATE jobs SET next_run=?',[$now]);(new SyncQueue($db,['n11'=>$blocked]))->runOne($now);
 check($db->one('SELECT state FROM jobs')['state']==='blocked','Yetki hatası otomatik döngüye girmemeli');
+$denied=$db->one('SELECT error,next_run FROM jobs');
+check($denied['error']===SyncQueue::AUTHORIZATION_ERROR,'Yeni yetki hatası sabit kodla saklanmalı');
+check(SyncQueue::jobStatus($db,$company,'n11')['error']==='Pazaryeri yetkisi doğrulanamadı.','Makine kodu kullanıcıya gösterilmemeli');
+check(!$queue->runOne((int)$denied['next_run']-1)&&$queue->runOne((int)$denied['next_run']),'Yeni yetki kodu yalnız zamanı gelince denenmeli');
+foreach([null,'Pazaryeri bağlantısı henüz yapılandırılmadı.','marketplace.authorization_denied.other',strtoupper(SyncQueue::AUTHORIZATION_ERROR),'pazaryeri yetkisi doğrulanamadı.'] as $reason){
+ $db->run("UPDATE jobs SET state='blocked',error=?,next_run=?",[$reason,$now]);
+ check(!$queue->runOne($now)&&$db->one('SELECT state FROM jobs')['state']==='blocked','Diğer engeller korunmalı');
+}
 
 $rateLimited=new class implements ReadOnlyAdapter { public function syncReadOnly(int $companyId,int $deadline): void { throw new SyncFailure(429,7200); } };
 $db->run("UPDATE jobs SET state='pending',attempts=4,next_run=?",[$now]);
@@ -48,6 +57,7 @@ foreach([401=>'blocked',403=>'blocked',422=>'failed',0=>'failed'] as $status=>$s
  $failure=new class($status) implements ReadOnlyAdapter{public function __construct(private int $status){}public function syncReadOnly(int $companyId,int $deadline):void{if(!$this->status)throw new LogicException('Yerel doğrulama');throw new SyncFailure($this->status);}};
  $db->run("UPDATE jobs SET state='pending',attempts=4,next_run=?",[$now]);(new SyncQueue($db,['n11'=>$failure]))->runOne($now);
  check($db->one('SELECT state FROM jobs')['state']===$state,'Kalıcı veri/yetki hataları kör döngüye alınmamalı: '.$status);
+ if($state==='blocked')check($db->one('SELECT error FROM jobs')['error']===SyncQueue::AUTHORIZATION_ERROR,'Yetki kodu eksik: '.$status);
 }
 $db->run("UPDATE jobs SET state='pending',attempts=99,next_run=?",[$now]);
 (new SyncQueue($db,['n11'=>new class implements ReadOnlyAdapter{public function syncReadOnly(int $companyId,int $deadline):void{throw new SyncFailure(522);}}]))->runOne($now);
@@ -71,3 +81,15 @@ $waiting=$db->one('SELECT * FROM jobs');
 check($waiting['state']==='pending'&&(int)$waiting['next_run']>=$now+3600&&$waiting['error']===Omnigo\PazaramaFinanceFailure::MESSAGE,'MER-2 güvenli açıklamayla en az bir saat beklemeli');
 $financeFailure->recovered=true;$financeQueue->runOne((int)$waiting['next_run']);
 $recovered=$db->one('SELECT attempts,error FROM jobs');check((int)$recovered['attempts']===0&&$recovered['error']===null,'Finans servisi düzelince güvenli tanı temizlenmeli');
+$deniedFinance=new class implements ReadOnlyAdapter{
+ public function syncReadOnly(int $companyId,int $deadline):void{
+  $failure=new Omnigo\PazaramaFinanceFailure();
+  $failure->httpStatus=403;
+  throw $failure;
+ }
+};
+$db->run("UPDATE jobs SET state='pending',attempts=0,next_run=?",[$now]);
+(new SyncQueue($db,['n11'=>$deniedFinance]))->runOne($now);
+$financeJob=$db->one('SELECT state,error,next_run FROM jobs');
+check($financeJob['state']==='blocked'&&$financeJob['error']===SyncQueue::AUTHORIZATION_ERROR&&(int)$financeJob['next_run']>=$now+3600,
+ 'Finans mesajı yetki kodunu veya kaynak bekleme süresini değiştirmemeli');

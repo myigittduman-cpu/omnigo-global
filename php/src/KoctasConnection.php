@@ -13,7 +13,7 @@ final class KoctasConnection
         $state=$sync?json_decode($sync['payload'],true,64,JSON_THROW_ON_ERROR):[];
         return ['configured'=>(bool)$config,'shopId'=>$config['shopId']??null,'version'=>(int)($row['version']??0),'startDate'=>$config['startDate']??null,
             'sync'=>array_intersect_key($state,array_flip(['lastSuccessAt','lastPageAt','startDate','phase'])),
-            'job'=>$this->db->one("SELECT state,error,next_run FROM jobs WHERE company_id=? AND provider='Koçtaş'",[$company])];
+            'job'=>SyncQueue::jobStatus($this->db,$company,'Koçtaş')];
     }
     public function save(int $company,array $input,int $userId): void
     {

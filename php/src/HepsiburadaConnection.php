@@ -59,7 +59,7 @@ final class HepsiburadaConnection
         $state=$sync?json_decode($sync['payload'],true,32,JSON_THROW_ON_ERROR):[];
         return ['configured'=>(bool)$config,'merchantId'=>$config['merchantId']??null,'version'=>(int)($row['version']??0),
             'sync'=>[...array_intersect_key($state,array_flip(['phase','checkedAt','limit','preview','totalCount','merchantVerified','salesPublished','sampleOnly','failure','ordersPublished','lastSuccessAt','deliveryLastPageAt','feedCompletedAt','refundsVerified'])),'salesLastSuccessAt'=>$state['financial']['lastSuccessAt']??null],
-            'job'=>$this->db->one("SELECT state,error,next_run FROM jobs WHERE company_id=? AND provider='Hepsiburada'",[$company])];
+            'job'=>SyncQueue::jobStatus($this->db,$company,'Hepsiburada')];
     }
 
     public static function assertReady(Database $db): void

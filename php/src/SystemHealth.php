@@ -76,7 +76,7 @@ final class SystemHealth
     {
         // Kuyrukta bulunabilen serbest hata metni doğrudan arayüze gönderilmez.
         return match(true){
-            $job['error']==='Pazaryeri yetkisi doğrulanamadı.'=>[
+            SyncQueue::authorizationDenied($job['error'])=>[
                 'Pazaryeri API erişimini reddetti. Kayıt, hangi yetkinin reddedildiğini belirtmiyor.',
                 'Bağlantı kontrolünde bu mağazayı ve pazaryerini seçin. Mevcut entegratör erişimini satıcı paneli veya sağlayıcı desteği üzerinden doğrulayın.',
             ],
