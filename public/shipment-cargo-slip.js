@@ -140,11 +140,12 @@ export function shipmentCargoSlipPdf(rows,company,logos={}){
 }
 
 export async function createShipmentCargoSlip(rows,company){
- const fiesta=exportCompanyName(company).toLocaleUpperCase('tr-TR').replaceAll('İ','I')==='FIESTA ANKASTRE';
+ const storeName=exportCompanyName(company).trim().toLocaleLowerCase('tr-TR').replaceAll('ı','i');
+ const showCarrier=['fiesta ankastre','terzioğlu shop'].includes(storeName);
  const [shop,marketplace,carriers]=await Promise.all([
   companyExportLogo(company).catch(()=>null),
   deliveryMarketplaceLogo(rows[0].provider).catch(()=>null),
-  fiesta?loadDeliveryCarrierLogos(rows):null,
+  showCarrier?loadDeliveryCarrierLogos(rows):null,
  ]);
  const number=clean(rows[0].orderNumber).replace(/[^\p{L}\p{N}_.-]/gu,'-').slice(0,65);
  return {blob:shipmentCargoSlipPdf(rows,company,{company:shop,marketplace,carriers}),filename:'Kargo-fisi'+(number?'-'+number:'')+'.pdf'};

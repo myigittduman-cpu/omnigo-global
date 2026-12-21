@@ -53,7 +53,7 @@ $codes=['00123','00123'];verify($read()===label('100','00123'),'Eşleşen paket 
 
 $db=new Database(['dsn'=>'sqlite::memory:']);$db->pdo->exec(file_get_contents(__DIR__.'/schema.sqlite.sql'));
 DeliverySchema::install($db);ShipmentSchema::install($db);
-$db->run("INSERT INTO companies VALUES(1,'A'),(2,'B'),(3,'FIESTA ANKASTRE')");
+$db->run("INSERT INTO companies VALUES(1,'A'),(2,'B'),(3,'FIESTA ANKASTRE'),(4,'TERZİOĞLU SHOP')");
 $db->run("INSERT INTO users(email,name,password,role) VALUES('test@example.invalid','Test','unused','admin')");
 $repo=new DeliveryRepository($db,$cipher);$selection=new DeliverySelection($db,$repo);$docs=new DeliveryDocuments($db,$cipher,$repo);
 $products=[];$units=[];
@@ -67,8 +67,9 @@ $record=['provider'=>'Trendyol','externalId'=>'x','orderNumber'=>'shared','buyer
 $record['trendyolSourceItems']['a']['cargoCompany']='Aras Kargo';
 $record['trendyolSourceItems']['b']['cargoCompany']='Aras Kargo';
 $record['trendyolSourceItems']['c']['cargoCompany']='Yurtiçi Kargo';
-foreach([1,2,3] as $company) {
+foreach([1,2,3,4] as $company) {
     $tenantRecord=$record;
+    if($company===4)$tenantRecord['trendyolSourceItems']['c']['trackingNumber']='TERZ456';
     if($company===2)$tenantRecord['trendyolSourceItems']['a']['trackingNumber']='OTHER123';
     $db->run('INSERT INTO delivery_orders(company_id,provider,external_id,city,active,payload,source_hash,updated) VALUES(?,?,?,?,?,?,?,?)',
         [$company,'Trendyol','x','Ankara',1,$cipher->seal($company,'order:Trendyol:x',$tenantRecord),'test',gmdate('c')]);
@@ -82,6 +83,8 @@ verify($fiesta['shippingLabels']===[
     [...$expected[0],'carrier'=>'Aras Kargo'],
     [...$expected[1],'carrier'=>'Yurtiçi Kargo'],
 ],'Her taşıyıcı Fiesta çıktısında yalnız kendi paketinde gösterilir.');
+$terzioglu=$selection->snapshot(4,[...$req,'orders'=>[['id'=>4,'version'=>1]]])['orders'][0];
+verify($terzioglu['shippingLabels'][1]===[...label('P2','TERZ456'),'carrier'=>'Yurtiçi Kargo'],'Terzioğlu kendi paket barkodunu ve taşıyıcısını kullanır.');
 $grouped=DeliveryDispatchScope::exportOrders([$export,[...$export,'shippingLabels'=>[label('P2','00234'),label('P4','00089')]]]);
 verify(count($grouped)===1 && count($grouped[0]['shippingLabels'])===3,'Aynı alıcıdaki çoklu fiziksel paket tekilleştirilir.');
 try {$selection->snapshot(2,$req);throw new LogicException('Başka mağazanın kaydı görüldü.');}catch(HttpError $e){verify($e->getCode()===404,'Mağaza sınırı.');}

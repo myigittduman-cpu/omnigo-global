@@ -30,7 +30,7 @@ final class ShipmentDataQuality
         }
         $productLines=[];$priceLinks=[];$pendingInvoices=[];$exportLines=[];
         $vizyona=$company===self::VIZYONA_COMPANY_ID;
-        $includeCarrier=$includeShippingLabels&&(new UpcomingPayoutStore($this->db))->fiesta()===$company;
+        $includeCarrier=$includeShippingLabels&&DeliveryShippingLabels::usesCarrierLabels($this->db,$company);
         $items=array_map(function($item)use($payloads,$sources,$linked,$codes,$includeInvoiceIdentity,$includeProductIdentity,$includePaymentDetails,$forExport,$includeShippingLabels,$includeCarrier,$vizyona,&$exportLines,&$productLines,&$priceLinks,&$pendingInvoices){
             $p=$payloads[$item['id']]??[];$numbers=[];$recipients=[];$productCodes=[];$taxOffices=[];$invoiceOrders=[];
             $billingEdited=in_array('invoiceAddress',$p['source']['locked']??[],true);

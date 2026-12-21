@@ -5,6 +5,12 @@ namespace Omnigo;
 /** Package-level shipping references only. Product EANs and order identifiers are never label values. */
 final class DeliveryShippingLabels
 {
+    public static function usesCarrierLabels(Database $db, int $company): bool
+    {
+        $row = $db->one('SELECT name FROM companies WHERE id=?', [$company]);
+        return in_array($row['name'] ?? null, ['FIESTA ANKASTRE', 'TERZİOĞLU SHOP'], true);
+    }
+
     public static function code(mixed $raw): ?string
     {
         if (!is_string($raw) && !is_int($raw)) return null;

@@ -130,7 +130,7 @@ final class DeliveryRepository
         // A product scan only consumes each batch once. Release its shipment cache after that batch.
         $projection=$forProductRows?new DeliveryFulfillment($this->db,$this->cipher):($this->fulfillment??=new DeliveryFulfillment($this->db,$this->cipher));
         $projection->prime($company,$orders);
-        $includeCarrier=$forDocument&&(new UpcomingPayoutStore($this->db))->fiesta()===$company;
+        $includeCarrier=$forDocument&&DeliveryShippingLabels::usesCarrierLabels($this->db,$company);
         return array_map(fn($order)=>$projection->project($company,$order,$forDocument,$forProductRows,$includeCarrier),$orders);
     }
     public function operational(array $row,bool $forDocument=false): array{$this->fulfillment=null;return $this->operationalBatch([$row],$forDocument)[0];}

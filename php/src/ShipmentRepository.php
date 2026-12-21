@@ -139,7 +139,7 @@ final class ShipmentRepository
             array_push($scopeParams,...$ids);
         }
         return $this->db->transaction(function()use($company,$selection,$query,$filters,$sql,$params,$matcher,$scope,$scopeParams){
-            $cargoReceipt=(new UpcomingPayoutStore($this->db))->fiesta()===$company;
+            $cargoReceipt=DeliveryShippingLabels::usesCarrierLabels($this->db,$company);
             $items=[];$cursor=null;$quality=new ShipmentDataQuality($this->db,$this->cipher);
             do{
                 $values=[...$scopeParams,...$params];$after='';
