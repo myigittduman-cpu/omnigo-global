@@ -18,6 +18,7 @@ export function amazonCancellationAmountView(order){
 export function orderTableAmountView(order){
  const cancelledAmazon=amazonCancellationAmountView(order);
  if(cancelledAmazon)return cancelledAmazon;
+ if(order.provider==='Amazon Türkiye'&&!Number.isSafeInteger(order.grossCents))return '—';
  const cancellation=cancellationState(order);
  if(cancellation&&(!cancellation.partial||cancellation.operationalOnly))return '—';
  const partial=!!cancellation?.partial;

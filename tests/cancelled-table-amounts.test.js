@@ -17,6 +17,7 @@ test('Amazon shows the order unit price separately from the remaining sale on a 
   assert.match(html,/0,00<\/strong><small>İptal sonrası tutar/);
  }
  assert.match(managementOrderRows([order]),/İptal Edildi/);
+ assert.equal(orderTableAmountView({...order,state:'SHIPPING',amazonRemainingCents:null}),'—');
 });
 test('İptal tutarı tüm pazaryerlerinde gizlenir; kaynak değerler ve kırmızı durum korunur',()=>{
  for(const provider of ['Hepsiburada','n11','Pazarama','idefix','Koçtaş','PTT AVM']){
