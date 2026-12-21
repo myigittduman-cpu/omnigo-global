@@ -20,7 +20,10 @@ import {documentOutputActions} from './document-output-actions.js';
 const styles=document.createElement('link');styles.rel='stylesheet';styles.href='/inbox.css';document.head.append(styles);
 const hasDraft=state=>Boolean(state.inboxConversation?.draft?.trim()||state.inboxConversation?.files?.length||state.inboxConversation?.sending);
 const hasKoctas=state=>state.data?.channels?.some(channel=>channel.name==='Koçtaş'&&channel.status==='active'&&channel.connection!=='not_connected');
+const storeQuestions=state=>!state.demo&&state.user?.role==='client'&&state.data?.workspaceAccess?.storeOverview===true&&
+ Number(state.company)>0&&Number(state.company)===Number(state.user.companyId)&&Number(state.company)===Number(state.data.company?.id);
 const inboxScanSource=state=>{
+ if(state.user?.role!=='admin')return null;
  const provider=selectedQuestionProvider(state);
  if(provider==='koctas')return hasKoctas(state)?provider:null;
  return provider==='mediamarkt'&&state.data?.directQuestionSources?.some(
@@ -36,7 +39,7 @@ export const inboxNames={inbox:'Pazaryeri Soruları'};
 export const isInbox=view=>Object.hasOwn(inboxNames,view);
 
 export async function loadInbox(state){
- if(state.user?.role!=='admin'||!state.company||!selectedQuestionProvider(state))return false;
+ if((state.user?.role!=='admin'&&!storeQuestions(state))||!state.company||!selectedQuestionProvider(state))return false;
  const token=workspaceToken(state),key=viewKey(state),request=(state.inboxRequest||0)+1;
  state.inboxRequest=request;
  const current=()=>sameWorkspace(state,token)&&state.view==='inbox'&&viewKey(state)===key&&state.inboxRequest===request;
@@ -49,6 +52,7 @@ export async function loadInbox(state){
    return loadInbox(state);
   }
   state.inboxData=data;
+  if(storeQuestions(state)){state.inboxError='';return true;}
   if(data.available!==false)pageSnapshot(state,'inbox',['inboxData','inboxRequestKey']).save({inboxData:data,inboxRequestKey:key});
   state.inboxError='';
   const open=state.inboxConversation;
@@ -66,7 +70,7 @@ export async function loadInbox(state){
 }
 
 export function inboxPage(state){
- if(!state.inboxData){
+ if(!state.inboxData&&state.user?.role==='admin'){
   const saved={};pageSnapshot(state,'inbox',['inboxData','inboxRequestKey']).restore(saved);
   if(saved.inboxRequestKey===viewKey(state))state.inboxData=saved.inboxData;
  }
@@ -169,7 +173,7 @@ export function inboxContent(state){
   <section class="inbox-list-panel" aria-label="Pazaryeri soruları listesi">
    <div class="inbox-list-tools"><p role="status">${shown?html`<strong>${start}–${start+shown-1}</strong> / ${total} kayıt`:available&&(data||!state.inboxError)?t(data?'0 kayıt':'Sorular yükleniyor…'):''}</p>
     <div class="inbox-toolbar">
-     ${documentOutputActions({excel:{attr:'data-inbox',value:'download',disabled:!shown||state.inboxDownloading,label:state.inboxDownloading?'Hazırlanıyor…':undefined}})}
+     ${storeQuestions(state)?'':documentOutputActions({excel:{attr:'data-inbox',value:'download',disabled:!shown||state.inboxDownloading,label:state.inboxDownloading?'Hazırlanıyor…':undefined}})}
     </div>
    </div>
    ${inboxQuestionFilters(state)}
@@ -180,6 +184,7 @@ export function inboxContent(state){
 }
 
 export async function scanInbox(state,notify=true){
+ if(state.user?.role!=='admin')return false;
  const token=workspaceToken(state);
  const mediaMarkt=inboxScanSource(state)==='mediamarkt';
  try{
@@ -266,8 +271,10 @@ function bindInboxDetail(root,state,render){
 }
 
 export function bindInbox(root,state,render){
- bindInboxDetail(root,state,render);
- bindQuestionReplies(root,state,render,loadInbox);
+ if(state.user?.role==='admin'){
+  bindInboxDetail(root,state,render);
+  bindQuestionReplies(root,state,render,loadInbox);
+ }
  root.querySelectorAll('[data-inbox-message-copy],[data-inbox-product-copy]').forEach(button=>button.onclick=async()=>{
   const product=button.dataset.inboxProductCopy;
   try{await copyTableText(JSON.parse(product??button.dataset.inboxMessageCopy));toast(t(product?'Kopyalandı':'Mesaj kopyalandı.'));}
@@ -313,7 +320,7 @@ async function downloadInbox(state,render){
 }
 
 export async function inboxClick(el,state,render){
- if(state.user?.role!=='admin')return;
+ if(state.user?.role!=='admin'&&(!storeQuestions(state)||el.dataset.inboxThread||!['local','provider','page','status'].includes(el.dataset.inbox)))return;
  try{
   if(el.dataset.inbox==='close-detail'){const root=el.closest('[data-marketplace-questions]');if(root)await closeInboxDetail(root,state,render);return;}
   if(hasDraft(state)){toast(t('Önce yanıtınızı gönderin veya taslağı temizleyin.'));return;}

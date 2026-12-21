@@ -163,7 +163,7 @@ export function bindReporting(app,state,{navigate}={}){
    else {
     const query='?company='+token.company;
     const [marketplaces,commerce]=await Promise.all([
-     api('/admin/connection-health'+query),
+     state.user.role==='admin'?api('/admin/connection-health'+query):api('/connection-health'+query),
      !shopify&&state.user.role==='admin'?api('/commerce/health'+query).catch(()=>({items:[]})):Promise.resolve(null)
     ]);
     data={...marketplaces,items:marketplaces.items.filter(item=>(String(item.channel).toLowerCase()==='shopify')===shopify),commerce};

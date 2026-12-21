@@ -8,12 +8,35 @@ final class CustomerPermissions
     private array $profile;
     private int $version;
     private bool $vizyona;
+    private string $companyName;
+    private const OVERVIEW_STORES=[2=>'TERZİOĞLU SHOP',4=>'FIESTA ANKASTRE'];
+    private const OVERVIEW_PAGES=['overview','overviewSales','overviewTop','fileCenter','orders','inbox',
+        'returns','inventory','shipments','financeProfitability','analytics','payments','support','connections'];
     public function __construct(private Database $db,private int $company)
     {
         $row=$db->one('SELECT c.name,p.payload,p.version FROM companies c LEFT JOIN company_profiles p ON p.company_id=c.id WHERE c.id=?',[$company]);
         $this->profile=json_decode($row['payload']??'{}',true,32,JSON_THROW_ON_ERROR);
-        $this->vizyona=self::isVizyonaName((string)($row['name']??''));
+        $this->companyName=(string)($row['name']??'');
+        $this->vizyona=self::isVizyonaName($this->companyName);
         $this->version=(int)($row['version']??0);
+    }
+
+    public static function storeOverview(Database $db,array $user,int $company):bool
+    {
+        if(!self::ownStore($user,$company))return false;
+        $row=$db->one('SELECT name FROM companies WHERE id=?',[$company]);
+        return self::overviewStore($db,$company,(string)($row['name']??''));
+    }
+
+    private static function ownStore(array $user,int $company):bool
+    {
+        return isset(self::OVERVIEW_STORES[$company])&&($user['role']??null)==='client'&&(int)($user['company_id']??0)===$company;
+    }
+
+    private static function overviewStore(Database $db,int $company,string $name):bool
+    {
+        return (self::OVERVIEW_STORES[$company]??null)===$name
+            &&!self::usesEntegra($db,$company,$name);
     }
 
     /** The installation pins the inbound-only tenant independently of its display name.
@@ -146,16 +169,30 @@ final class CustomerPermissions
                 $grants['returns']=array_fill_keys(array_keys($grants['returns']),false);
             }
         }
+        $storeOverview=self::ownStore($user,$this->company)&&self::overviewStore($this->db,$this->company,$this->companyName);
+        if($storeOverview){
+            foreach(self::OVERVIEW_PAGES as $page){
+                $actions=$grants[$page]??[];
+                // A dormant grant must not become effective when the page becomes visible.
+                if(($pages[$page]??null)!=='shown'||empty($actions['view']))$actions=array_fill_keys(array_keys($actions),false);
+                $actions['view']=true;
+                foreach(CustomerTableVisibility::actions($page) as $action)$actions[$action]=true;
+                if($page==='inventory')foreach(['viewPurchasePrice','viewMovements','viewSales','viewMarketplaceStocks'] as $action)$actions[$action]=true;
+                $pages[$page]='shown';
+                $grants[$page]=$actions;
+            }
+        }
         return ['version'=>$this->version,'pages'=>$pages,'grants'=>$grants,'notifications'=>CustomerNotificationRecipients::effective($config,$user),
             'cityProductsAvailable'=>$config['cityProductsAvailable'],
             ...($config['setupOptions']===null?[]:['setupOptions'=>$config['setupOptions']]),
             ...($user['role']==='client'?[
                 'navigationLayout'=>CustomerNavigationLayout::effective($config['navigationLayouts']->{$id}??null,$storeRole),
-                'overviewLayout'=>($this->profile['overviewLayout']??null)==='tabs'?'tabs':'separate',
+                'overviewLayout'=>$storeOverview||($this->profile['overviewLayout']??null)==='tabs'?'tabs':'separate',
+                ...($storeOverview?['storeOverview'=>true]:[]),
                 ...($standard?['interfacePreset'=>CustomerWorkspaceStandard::PRESET]:[]),
             ]:[]),
             ...($storeRole!==null?['storeRole'=>$storeRole]:[]),
-            ...($logistics?['overviewSections'=>array_keys(array_filter([
+            ...($logistics&&!$storeOverview?['overviewSections'=>array_keys(array_filter([
                 'summary'=>$grants['overview']['view'],'sales'=>$grants['overviewSales']['view'],
                 'top'=>$grants['overviewTop']['view'],'work'=>$grants['overviewWork']['view'],
             ]))]:[])];

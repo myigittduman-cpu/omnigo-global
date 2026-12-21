@@ -43,6 +43,10 @@ final class ReportingRoutes
         }
         if($method!=='GET')return;
         if($path==='/api/work/pending-counts')Http::fail(410,'Bu sayfa kullanımdan kaldırıldı.');
+        if($path==='/api/connection-health'){
+            $company=$this->security->company($user,$_GET['company']??null);
+            Http::json((new ConnectionHealth($this->db))->storeReport($user,$company));
+        }
         if($path==='/api/admin/connection-health') {
             Security::admin($user);$page=filter_var($_GET['page']??0,FILTER_VALIDATE_INT);
             if($page===false)Http::fail(400,'Sayfa numarası geçersiz.');

@@ -59,3 +59,12 @@ test('MER-2 dışında ödeme bağlantısı çıkmaz ve servis mesajı hedefi be
  assert.deepEqual(links(html).map(match=>match[1]),['https://isortagim.pazarama.com/invoice/reconciliation-report']);
 });
 
+
+test('read-only store health keeps the selected marketplace matrix without management actions',()=>{
+ const items=rows.map(item=>({companyId:4,active:true,status:'ready',...item}));
+ items.push({companyId:9,channel:'other-store',active:true,status:'ready'});
+ const html=healthResult({company:{id:4,name:'Store'},checkedAt,items,readOnly:true},'',{admin:false});
+ assert.match(html,/data-health-matrix-cell="idefix:updates"/);
+ assert.match(html,/health-marketplace-grid/);
+ assert.doesNotMatch(html,/other-store|data-health-refresh|data-health-manual|data-health-recovery|data-health-section-button/);
+});

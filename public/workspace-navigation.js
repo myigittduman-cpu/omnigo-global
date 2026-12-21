@@ -10,11 +10,11 @@ import {customerOverviewKeys,customerOverviewMenu} from './customer-overview-men
 import {financeReportKeys,financeReportPages} from './finance-report-pages.js';
 import {isFixedLogisticsMenuLabel,workspaceMenuDefaultLabel,workspaceMenuLabelMarkup,workspaceMenuLabelText} from './workspace-menu-labels.js';
 import {workspaceMenuLayout} from './workspace-menu-layout.js';
-import {customerWorkspaceGroups} from './customer-workspace-standard.js';
+import {customerWorkspaceGroups,usesStoreOverview} from './customer-workspace-standard.js';
 import {bindOperationShortcutLinks,operationShortcutPanels,workspaceOperationShortcuts} from './workspace-operation-shortcuts.js';
 
 
-export const clientPages=Object.freeze(['inventory','overview',...customerOverviewKeys,'fileCenter','storefront','shopify','financeProfitability','orders','returns','channels','analytics','tasks','payments','deliveries','cityProducts','shipments','shipmentInvoices','reports','support','customPages']);
+export const clientPages=Object.freeze(['inventory','overview',...customerOverviewKeys,'fileCenter','storefront','shopify','financeProfitability','orders','returns','channels','analytics','tasks','payments','deliveries','cityProducts','shipments','shipmentInvoices','reports','support','customPages','inbox','connections']);
 let navigationBinding;
 const mountedNavigation=new WeakMap();
 
@@ -46,6 +46,7 @@ export function updateRequestMenu(app,value){
 export function workspaceNavigation(names,state,hasCompany=false,home=false,{liveBadges=false}={}){
  const admin=state.user?.role==='admin',client=state.user?.role==='client';
  if(!admin&&!client)return '';
+ const mirror=usesStoreOverview(state);
  const visiblePages=admin?{}:customerPageNames(names,state);
  if(state.demo)delete visiblePages.fileCenter;
  const sameStore=Number(state.company)>0&&Number(state.company)===Number(state.data?.company?.id)&&
@@ -59,6 +60,8 @@ export function workspaceNavigation(names,state,hasCompany=false,home=false,{liv
  const visible=id=>admin?!workspaceMenuHidden(state,id):Object.hasOwn(visiblePages,id);
  const featureShopify=home&&visible('shopify')&&(!admin||adminWorkspaceMenuAvailable(state,'shopify'));
  const button=(id,slot,centered)=>{
+  if(home&&mirror&&id==='mailboxes'&&!shortcuts.mailboxes)return homeCard(id,'disabled title="'+esc(i18nT('Mağaza e-postası tanımlı değil'))+'"','inbox',esc(i18nT('Maillerim')));
+  if(home&&mirror&&id==='shopify'&&!featureShopify)return homeCard(id,'disabled data-home-featured title="'+esc(i18nT('Shopify bağlantısı etkin değil'))+'"','store','Shopify');
   const feature=id==='shopify'?' data-home-featured':'';
   const shortcut=Object.hasOwn(shortcuts,id)?shortcuts[id]:null;
   const slotData=slot?`data-menu-row="${slot.row}" data-menu-row-span="${slot.rowSpan}" data-menu-column="${slot.column}" data-menu-span="${slot.span}"`:'';
@@ -67,24 +70,25 @@ export function workspaceNavigation(names,state,hasCompany=false,home=false,{liv
   const pageIcon=id==='shopify'?'store':customerOverviewMenu[id]?.icon||financeReportPages[id]?.icon||(['cityProducts','stockCards'].includes(id)?'inventory':id);
   const disabled=admin&&!adminWorkspaceMenuAvailable(state,id);
   const active=state.view===id&&!disabled;
-  const label=isFixedLogisticsMenuLabel(id)?workspaceMenuLabelText(state,id):i18nT(workspaceMenuDefaultLabel(id));
+  const label=mirror&&id==='shipments'?i18nT('Kargo Fişleri'):isFixedLogisticsMenuLabel(id)?workspaceMenuLabelText(state,id):i18nT(workspaceMenuDefaultLabel(id));
   const count=id==='returns'&&!disabled&&!liveBadges?pendingCount(state.data?.marketplaceRequestsPending):0;
   const questions=id==='inbox'&&!disabled&&!liveBadges?pendingCount(state.data?.marketplaceQuestionsPending):0;
   const badge=id==='inbox'
    ?i18nHtml`<span data-question-count ${questions?'':'hidden'} aria-label="${esc(questionCountLabel(questions))}">${questions?questions.toLocaleString(currentLocale()):''}</span>`
    :id==='returns'?i18nHtml`<span data-request-count ${count?'':'hidden'} aria-label="${esc(i18nText`${count} bekleyen talep`)}">${count||''}</span>`:'';
-  if(home)return homeCard(id,'data-nav="'+id+'"'+(disabled?' disabled':'')+feature,pageIcon,admin?fixedCaption(label):workspaceMenuLabelMarkup(state,id,label),badge);
+  if(home)return homeCard(id,'data-nav="'+id+'"'+(disabled?' disabled':'')+feature,pageIcon,admin||mirror?fixedCaption(label):workspaceMenuLabelMarkup(state,id,label),badge);
   return i18nHtml`<button type="button" data-nav="${id}" ${slotData} ${centered?'data-menu-centered':''} class="workspace-menu-link${active?' active':''}" ${active?'aria-current="page"':''} ${disabled?'disabled':''} ${count?'data-request-pending="true"':''}><span class="workspace-menu-icon">${icon(pageIcon)}</span><span class="menu-copy">${admin?fixedCaption(label):workspaceMenuLabelMarkup(state,id,label)}<small>${esc(i18nT(menuDescriptions[id]||''))}</small></span>${badge}</button>`;
  };
  const groups=(admin?fixedAdminWorkspaceGroups:customerWorkspaceGroups).map(group=>{
-  const groupEntries=group.pages.filter(id=>(!home||id!=='shopify')&&visible(id));
+  const groupEntries=group.pages.filter(id=>(!mirror||!['deliveries','cityProducts'].includes(id))&&(!home||id!=='shopify')&&visible(id));
   if(group.id==='operations'){
    groupEntries.push(...Object.keys(shortcuts).filter(id=>!home||id!=='marketplaces'));
-   if(featureShopify)groupEntries.push('shopify');
+   if(home&&mirror&&!shortcuts.mailboxes)groupEntries.push('mailboxes');
+   if(featureShopify||(home&&mirror))groupEntries.push('shopify');
   }
   if(!groupEntries.length)return '';
   if(home){
-   const title=admin?fixedCaption(i18nT(group.label)):workspaceMenuLabelMarkup(state,'group.'+group.id,i18nT(group.label));
+   const title=admin||mirror?fixedCaption(i18nT(group.label)):workspaceMenuLabelMarkup(state,'group.'+group.id,i18nT(group.label));
    return homeGroup(group.id,title,groupEntries.map(entry=>button(entry,null,false)));
   }
   const layout=workspaceMenuLayout(groupEntries.length);
@@ -132,7 +136,7 @@ export function mountWorkspaceNavigation(app,names,state,{reuseStructure=false,n
  header.dataset.homeHub='';
  const holder=document.createElement('nav');
  holder.id='workspace-directory';holder.className='home-directory';holder.setAttribute('aria-label',i18nT('Ana menü'));
- if(state.user.role==='admin')holder.dataset.menuLabelSnapshot='';
+ if(state.user.role==='admin'||usesStoreOverview(state))holder.dataset.menuLabelSnapshot='';
  topbar.before(header);header.append(topbar,holder);
  const {signal}=navigationBinding;
  const resumeCategory=mountHomePanel(header,topbar,state,signal,navigate);

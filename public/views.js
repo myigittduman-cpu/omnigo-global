@@ -5,6 +5,7 @@ import {analysisMeasures,formatSalesMeasure,visibleSalesBreakdown} from './analy
 import {salesPeriodMetrics} from './sales-period-metrics.js';
 import {customerSensitiveVisibility} from './customer-sensitive-visibility.js';
 import {customerCan} from './customer-access.js';
+import {usesStoreOverview} from './customer-workspace-standard.js';
 import {usesCustomerOverviewTabs} from './customer-overview-layout.js';
 import {t as i18nT,text as i18nText,html as i18nHtml} from './i18n.js';
 import {paymentRecords,paymentCoverage} from './payment-records.js';
@@ -93,8 +94,9 @@ export function content(state){const {data,view}=state;const admin=state.user.ro
   const forecast=showPayments?overviewPaymentForecast(data):null;
   const summary=salesWithManualDetail(state,data.dateRange,overviewSalesDistribution(state));
   const availablePeriods=data.marketplaceSales?.periodMetrics?.all;
-  const periodMetrics=admin?availablePeriods:null;
-  const clientManualPeriods=!admin&&availablePeriods?Object.fromEntries(Object.entries(availablePeriods).filter(([,period])=>manualSalesTotals(state,period)?.open)):null;
+  const comparePeriods=admin||usesStoreOverview(state);
+  const periodMetrics=comparePeriods?availablePeriods:null;
+  const clientManualPeriods=!comparePeriods&&availablePeriods?Object.fromEntries(Object.entries(availablePeriods).filter(([,period])=>manualSalesTotals(state,period)?.open)):null;
   const tabbed=usesCustomerOverviewTabs(state);
   const work=!admin&&!tabbed&&customerCan(state,'overviewWork')?customerWorkContent(state):'';
   const header=stats(data,{payments:showPayments,showDetails:false,periodMetrics,forecast,overview:true,state})+

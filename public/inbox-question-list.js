@@ -113,12 +113,12 @@ export function inboxQuestionList(data,state){
   <colgroup><col class="inbox-col-product"><col class="inbox-col-message"><col class="inbox-col-action"></colgroup>
   <thead><tr><th scope="col">Ürün bilgileri</th><th scope="col">Mesaj bilgileri</th><th scope="col">Yanıtlar</th></tr></thead>
   <tbody>${rows.map(row=>{
-   const message=row.canMarkRead===false||row.canInspect===false?null:row.question??row.preview;
-   const title=row.canMarkRead===false||row.canInspect===false?t(row.title):questionProductTitle(row.title);
+   const message=row.readOnly?(row.question||row.preview||null):row.canMarkRead===false||row.canInspect===false?null:row.question??row.preview;
+   const title=!row.readOnly&&(row.canMarkRead===false||row.canInspect===false)?t(row.title):questionProductTitle(row.title);
    const productName=message!==null&&row.title!=='Ürün adı bekleniyor'?row.title:null;
    const detail=row.canInspect===false?'':html`<button class="btn" type="button" data-inbox-thread="${row.threadId}" ${row.canMarkRead===false?'':`data-inbox-read="${row.id}"`} aria-controls="inbox-question-detail" ${selected===row.threadId?'aria-current="true"':''}>İncele</button>`;
    const deadline=validDate(row.expiresAt)?html`<div class="inbox-reply-deadline"><span>Son yanıt tarihi</span><time datetime="${esc(row.expiresAt)}">${esc(formatDate(row.expiresAt))}</time></div>`:'';
-   return html`<tr class="${row.unread?'unread':''}" ${selected===row.threadId?'data-selected="true"':''}>
+   return html`<tr class="${row.unread?'unread':''}" ${selected!=null&&selected===row.threadId?'data-selected="true"':''}>
    <td><div class="inbox-product">
     <div class="inbox-product-media">${questionProductPhoto(row)}<div class="inbox-product-platform">${platform(row.provider)}</div></div>
     <div class="inbox-product-text">
@@ -129,7 +129,7 @@ export function inboxQuestionList(data,state){
    <td class="inbox-message-cell"><p class="inbox-question-message">${tableCopyLine(esc(message??t('Soru metni bu kayıtta saklanmıyor.')),inboxMessageCopyButton(message))}</p>
     ${validDate(row.created)?html`<time class="inbox-question-date" datetime="${esc(row.created)}">${esc(dateText(row.created,row.dateOnly))}</time>`:''}
    </td>
-   <td class="inbox-reply-cell">${questionReplyForm(row,state,detail,deadline)}</td>
+   <td class="inbox-reply-cell">${row.readOnly&&row.status==='waiting'&&!row.replyBody&&!row.replyState?html`<div class="inbox-row-actions">${t('Yanıt bekliyor')}${deadline}</div>`:questionReplyForm(row,state,detail,deadline)}</td>
   </tr>`;}).join('')}</tbody>
  </table>`;
 }

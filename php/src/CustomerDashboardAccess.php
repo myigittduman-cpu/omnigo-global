@@ -62,6 +62,15 @@ final class CustomerDashboardAccess
         $result=[...CustomerSensitiveVisibility::financial($db,$user,$company,$result),...$sales,
             'turnoverDisplayBasis'=>$protected?CustomerTurnoverDisplay::PROTECTED_BASIS:CustomerTurnoverDisplay::BASIS,
             'sensitiveVisibility'=>$tableFlags['overview'],'tableSensitiveVisibility'=>$tableFlags];
+        if(!$shopify&&!empty($access['storeOverview'])&&$visible('inbox')){
+            try{
+                $result['directQuestionSources']=InboxQuestionFilters::directSources($db,$company);
+                $inbox=new InboxRepository($db);
+                if($inbox->ready())$result['marketplaceQuestionsPending']=$inbox->waitingCount($company);
+            }catch(\Throwable $error){
+                error_log('Store overview questions: '.get_class($error));
+            }
+        }
         $returns=CustomerTableVisibility::fromAccess($access,'returns');
         if(!$tableFlags['overviewSales']['cancellations'])$result['hideMarketplaceSalesCancellations']=true;
         if(!$shopify&&($returns['cancellations']||$returns['returns'])){

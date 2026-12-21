@@ -502,13 +502,6 @@ dialog.inbox-detail-panel[data-workspace-page] > :is(.inbox-dialog-body,.inbox-d
   &:is(:hover,:focus-visible) {
    translate:0 -2px;z-index:1;box-shadow:0 6px 14px #050a1640,0 0 0 1px #e9bc6555;
   }
-  &:is(:hover,:focus-visible)::before {
-   content:"";position:absolute;inset:0;padding:2px;pointer-events:none;border-radius:inherit;
-   background:conic-gradient(from var(--workspace-rim),transparent 62%,#d39937 78%,#ffd579 90%,#fff9d9 97%,transparent);
-   mask:linear-gradient(#fff 0 0) content-box,linear-gradient(#fff 0 0);
-   mask-composite:exclude;
-   animation:workspace-rim-tour 640ms linear 1;
-  }
  }
 }
 

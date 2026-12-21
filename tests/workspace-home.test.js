@@ -80,3 +80,23 @@ test('both roles keep the featured card in operations above the system row',()=>
   }
  }
 });
+
+test('store overview uses the requested directory without cross-store controls or new action grants',()=>{
+ const items=['overview','fileCenter','orders','inbox','returns','inventory','shipments','mailboxes','shopify','financeProfitability','analytics','payments','support','connections'];
+ const names=Object.fromEntries([...items,'cityProducts','deliveries'].map(k=>[k,k]));
+ const pages=Object.fromEntries(Object.keys(names).map(k=>[k,'shown']));
+ const grants=Object.fromEntries(Object.keys(names).map(k=>[k,{view:true,viewCancelledRecords:true}]));
+ for(const id of [2,4]){
+  const user={role:'client',id:10,companyId:id};
+  const data={...full.data,company:{id},workspaceAccess:{pages,grants,storeOverview:true,overviewLayout:'tabs'}};
+  const show=(overrides={})=>workspaceNavigation(names,{company:id,user,data,...overrides},false,true);
+  const html=show();
+  assert.deepEqual(ids(html),items);
+  assert.match(html,/Stok Yönetimi/);
+  assert.match(html,/Kargo Fişleri/);
+  assert.doesNotMatch(html,/data-nav="(?:customers|users|settings|deliveries|cityProducts)"/);
+  assert.deepEqual(ids(show({data:{...data,operationShortcuts:null,shopifyAvailable:false}})),items);
+  assert.doesNotMatch(show({user:{...user,companyId:1}}),/data-nav="inbox"/);
+  assert.doesNotMatch(show({data:{...data,workspaceAccess:{pages,grants}}}),/data-nav="inbox"/);
+ }
+});

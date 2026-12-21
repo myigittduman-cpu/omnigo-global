@@ -19,6 +19,7 @@
  html:not([data-reduced-motion=true]) #app [data-home-hub] .top-actions :is(.chat-trigger,.notification-bell,[data-open-settings],#logout):enabled:hover::before{
   content:"";position:absolute;inset:0 0 -4px;pointer-events:auto;border-radius:inherit;
  }
+ html:not([data-reduced-motion=true]) #app [data-inventory] .stock-menu .stock-cards-shortcuts .btn:enabled:not([aria-busy=true],[aria-disabled=true]):is(:hover,:focus-visible)::before,
  html:not([data-reduced-motion=true]) #app #workspace-directory :is(.home-card,.home-stock,[data-home-market]):enabled:is(:hover,:focus-visible)::after,
  html:not([data-reduced-motion=true]) #app [data-home-hub] .top-actions :is(.chat-trigger,.notification-bell,[data-open-settings],#logout):enabled:is(:hover,:focus-visible)::after{
   content:"";position:absolute;inset:0;pointer-events:none;border-radius:inherit;padding:1.5px;opacity:0;

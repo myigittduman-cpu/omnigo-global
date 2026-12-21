@@ -60,5 +60,6 @@ test('stock shortcuts lift and trace the rim once with motion enabled',()=>{
  assert.match(stock,/not\(\[data-reduced-motion=true\]\)/);
  assert.match(stock,/btn:enabled:not\(\[aria-busy=true\],\[aria-disabled=true\]\)/);
  assert.match(stock,/translate:0 -2px/);
- assert.match(stock,/::before[^}]*pointer-events:none[^}]*workspace-rim-tour 640ms linear 1/);
+ assert.match(home,/\.stock-menu [^{}]*::before,\s*html[^{}]*\.home-card[^{}]*::after,[^{}]*\{[^}]*animation:home-rim-pass \.87s linear 1/);
+ assert.doesNotMatch(stock,/animation:/);
 });

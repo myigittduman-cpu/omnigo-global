@@ -31,7 +31,7 @@ function stockMenu(model){
   (canAdd?entry('data-manual-add="card"','Stok Kartı Ekle','Temel ürün bilgileriyle kart oluşturun.',ready)+
    (detailed?entry('data-manual-add="product"','Yeni Ürün Aç','Ürün bilgilerini ve görselleri ekleyin.',ready):
     entry('data-manual-add="legacy"','Ayrıntılı Stok Kartı Ekle','Stok ve ürün ayrıntılarını girin.',ready)):'');
- const markets=(model.admin&&grants.viewMarketplaceStocks?
+ const markets=((model.admin||model.storeOverview)&&grants.viewMarketplaceStocks?
   entry('data-marketplace-status','Pazaryeri Analizi','İlanları, fiyatları ve adetleri karşılaştırın.',!model.busy):'')+
   (detailed?entry('data-stock-listing-create','Yeni Pazaryeri İlanı','Stok kartından ilan hazırlayın.',ready)+
    entry('data-listing-sale','Pazaryerinde Ürün Aç/Kapat','İlanların satış durumunu yönetin.',ready):'');

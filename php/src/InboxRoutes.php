@@ -8,8 +8,13 @@ final class InboxRoutes
     public function handle(string $path,string $method,array $user): void
     {
         if(!str_starts_with($path,'/api/inbox/'))return;
-        Security::admin($user);$repo=new InboxRepository($this->db);
+        $readOnly=$user['role']==='client'&&$path==='/api/inbox/notifications'&&$method==='GET'&&($_GET['presentation']??'')==='table';
+        if(!$readOnly)Security::admin($user);
         $scope=isset($_GET['company'])?$this->security->company($user,$_GET['company']):null;
+        if($readOnly&&($scope===null||!CustomerPermissions::storeOverview($this->db,$user,$scope))){
+            Http::fail(403,'Bu mağazanın sorularını görüntüleyemezsiniz.');
+        }
+        $repo=new InboxRepository($this->db);
         if($scope!==null&&!CustomerSetupSelection::hasLive($this->db,$scope,'inbox')
             &&!CustomerSetupSelection::hasManual($this->db,$scope,'questionReply')){
             Http::fail(403,'Pazaryeri Soruları bu mağazanın çalışma kapsamında etkin değil.');
@@ -27,8 +32,19 @@ final class InboxRoutes
             $size=(int)Validation::choice($_GET['size']??'50',['10','20','50','100']);
             $sort=Validation::choice($_GET['sort']??'newest',['newest','oldest']);
             $table=in_array($_GET['presentation']??'',['table','download'],true);
-            Http::json($repo->summary((int)$user['id'],$page,($_GET['unread']??'')==='1',$scope,$status==='all'?'waiting':$status,
-                $provider==='all'?null:$provider,$search,$size,$sort,$table,($_GET['presentation']??'')==='table'));
+            $summary=$repo->summary((int)$user['id'],$page,($_GET['unread']??'')==='1',$scope,$status==='all'?'waiting':$status,
+                $provider==='all'?null:$provider,$search,$size,$sort,$table,($_GET['presentation']??'')==='table');
+            if($readOnly){
+                $fields=array_flip(['provider','title','imageUrl','question','preview','created','dateOnly','expiresAt',
+                    'status','sku','productCode','orderNumber','replyBody','replyState']);
+                $summary=array_intersect_key($summary,array_flip(['available','items','total','hasMore','providerCounts','waitingProviderCounts','rejectedCount']));
+                foreach($summary['items'] as &$row){
+                    if(($row['companyId']??null)!==$scope)Http::fail(403,'Mağaza bilgisi doğrulanamadı.');
+                    $row=array_intersect_key($row,$fields)+['canReply'=>false,'canInspect'=>false,'canMarkRead'=>false,'readOnly'=>true];
+                }
+                unset($row);
+            }
+            Http::json($summary);
         }
         if($path==='/api/inbox/scan'&&$method==='POST'){
             $company=$this->security->company($user,$_GET['company']??null);

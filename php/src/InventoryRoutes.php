@@ -20,7 +20,7 @@ final class InventoryRoutes
                 Http::json((new InventoryMarketplaceStatus($this->db))->products($company,$_GET,$policy->allows($user,'inventory','viewSales')));
             }
             if(in_array($match[1]??'',['marketplace-status','marketplace-changes'],true)){
-                Security::admin($user);
+                if($method!=='GET'||!CustomerPermissions::storeOverview($this->db,$user,$company))Security::admin($user);
                 $policy->require($user,'inventory','viewMarketplaceStocks');
                 if($method!=='GET')Http::fail(405,'Pazaryeri durumları yalnızca görüntülenebilir.');
                 if($match[1]==='marketplace-changes'){
@@ -31,6 +31,10 @@ final class InventoryRoutes
             }
             if(in_array($match[1]??'',InventoryContentRoutes::ROUTES,true))(new InventoryContentRoutes($this->db))->handle($match[1],$company,$method,$user);
             if(in_array($match[1]??'',['categories','category-assignment'],true)){
+                if($method==='GET'&&$match[1]==='categories'&&CustomerPermissions::storeOverview($this->db,$user,$company)){
+                    $policy->require($user,'inventory');
+                    Http::json(['items'=>(new InventoryCategories($this->db))->list($company),'channels'=>[]]);
+                }
                 Security::admin($user);
                 $categories=new InventoryCategories($this->db);
                 if($match[1]==='categories'){

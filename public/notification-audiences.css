@@ -1,22 +1,110 @@
-.permission-notification-audiences{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px;align-items:start}.permission-notification-audiences>section{min-width:0}.permission-notification-audiences h4{color:var(--gold);margin:4px 0 16px;font-size:16px}body #dialog.customer-permissions-dialog .permission-notification-audiences .permission-card>.permission-notification-grid{grid-template-columns:minmax(0,1fr)}@media(max-width:900px){.permission-notification-audiences{grid-template-columns:minmax(0,1fr)}}
+#dialog .permission-notification-settings > .form-help {
+ margin:0 0 20px;
+ line-height:1.6;
+ color:var(--permission-muted);
+}
+#dialog .permission-notification-audiences {
+ display:grid;
+ grid-template-columns:repeat(2,minmax(0,1fr));
+ align-items:start;
+ gap:22px 26px;
+}
+#dialog .permission-notification-audiences > section {
+ display:grid;
+ grid-template-columns:minmax(0,1fr);
+ align-content:start;
+ gap:22px;
+ min-width:0;
+}
+#dialog .permission-notification-audiences > section > h4 {
+ margin:0;
+ padding:0 0 12px;
+ border-bottom:1px solid var(--permission-line);
+ color:var(--permission-gold);
+ font-size:16px;
+ line-height:1.45;
+}
+#dialog .permission-notification-audiences > section > .settings-field {
+ display:grid;
+ align-content:end;
+ gap:8px;
+ min-width:0;
+ margin:0;
+}
+#dialog .permission-notification-audiences select {
+ width:100%;
+ min-width:0;
+ max-width:100%;
+ text-overflow:ellipsis;
+}
+#dialog.customer-permissions-dialog .permission-panels .permission-notification-audiences fieldset.permission-card {
+ display:block;
+ align-self:stretch;
+ height:auto;
+ box-sizing:border-box;
+ margin:0;
+ min-inline-size:0;
+ padding:16px;
+ border-radius:12px;
+}
+#dialog.customer-permissions-dialog .permission-panels .permission-notification-audiences .permission-card > legend {
+ max-width:100%;
+ font-weight:600;
+ line-height:1.5;
+}
+#dialog.customer-permissions-dialog .permission-panels .permission-notification-audiences .permission-card > .permission-notification-grid {
+ grid-template-columns:minmax(0,1fr);
+ align-content:start;
+ gap:12px;
+}
+#dialog.customer-permissions-dialog .permission-panels .permission-notification-audiences .permission-notification-grid > label {
+ display:grid;
+ grid-template-columns:auto minmax(0,1fr);
+ gap:12px;
+ align-items:start;
+ padding:16px!important;
+ margin:0;
+ border-radius:8px;
+ line-height:1.45;
+ font-size:14px;
+ font-weight:600;
+ overflow-wrap:anywhere;
+}
+#dialog.customer-permissions-dialog .permission-panels .permission-notification-audiences .permission-notification-grid > label.settings-field {
+ grid-template-columns:minmax(0,1fr);
+ gap:8px;
+}
+#dialog .permission-notification-grid input[type=checkbox] {margin:1px 0 0}
+#dialog.customer-permissions-dialog .permission-panels .permission-notification-audiences .permission-card :is(.permission-help,.permission-notification-recipient) {
+ display:block;
+ margin:6px 0 0!important;
+ color:var(--permission-muted);
+ font-size:12px;
+ line-height:1.6;
+ font-weight:400;
+}
+#dialog.customer-permissions-dialog .permission-panels .permission-notification-audiences .permission-card .permission-notification-recipient {
+ color:var(--permission-gold);
+}
 @media (min-width:901px) {
- @supports (grid-template-rows:subgrid) {
-  #dialog .permission-notification-audiences {
-   grid-template-rows:repeat(var(--notification-rows),auto);
+ @supports (grid-template-rows:subgrid) and selector(:has(*)) {
+  /* A subgrid cannot grow implicit rows. Fall back to independent columns for longer forms. */
+  #dialog .permission-notification-audiences:not(:has(> section > :nth-child(11))) {
+   grid-template-rows:repeat(9,auto);
    align-items:stretch;
-   row-gap:14px;
   }
-  #dialog .permission-notification-audiences > section {
-   display:grid;grid-row:1/-1;grid-template-rows:subgrid;grid-template-columns:minmax(0,1fr);
+  #dialog .permission-notification-audiences:has(> section > :nth-child(10)):not(:has(> section > :nth-child(11))) {
+   grid-template-rows:repeat(10,auto);
   }
-  #dialog .permission-notification-audiences > section > :is(h4,.settings-field) {margin:0}
-  #dialog .permission-notification-audiences > section > .settings-field {display:grid;align-content:end;min-width:0}
-  #dialog .permission-notification-audiences select {width:100%;min-width:0;max-width:100%}
-  #dialog.customer-permissions-dialog .permission-panels .permission-notification-audiences fieldset.permission-card {
-   display:block;align-self:stretch;margin:0;min-width:0;height:auto;
+  #dialog .permission-notification-audiences:not(:has(> section > :nth-child(11))) > section {
+   grid-row:1/-1;
+   grid-template-rows:subgrid;
   }
  }
 }
-#dialog.customer-permissions-dialog .permission-panels .permission-notification-audiences fieldset.permission-card > .permission-notification-grid {
- grid-template-columns:minmax(0,1fr);align-content:start;
+@media (max-width:900px) {
+ #dialog .permission-notification-audiences {grid-template-columns:minmax(0,1fr);gap:32px}
+ #dialog .permission-notification-audiences > section {gap:16px}
+ #dialog.customer-permissions-dialog .permission-panels .permission-notification-audiences fieldset.permission-card {padding:10px}
+ #dialog.customer-permissions-dialog .permission-panels .permission-notification-audiences .permission-notification-grid > label {padding:12px!important}
 }

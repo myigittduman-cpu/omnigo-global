@@ -44,6 +44,7 @@ function connectionPresentation(item,checkedAt){
  return {...item,status,message,services};
 }
 function recoveryAction(item,key,admin){
+ if(item.readOnly)return '';
  if(!item.active||item.status==='not_configured')return '';
  if(key==='updates'&&item.channel==='idefix'&&item.updatesEnabled!==false&&item.writeApprovalPending===true){
   return i18nHtml`<p class="report-note">İdefix desteğinden Omnigo için eş zamanlı bağlantı ve stok/fiyat gönderim onayı isteyin. Test ortamı doğrulaması da gerekir.</p>
@@ -198,7 +199,7 @@ function healthChart(items,checkedAt,showStockUpdates,admin){
    const next=key==='orders'?item.nextRunAt:service?.nextRunAt;
    const state=holding?i18nT('Yeniden kontrol ediliyor'):symbol==='✓'?i18nT('Doğrulandı'):symbol==='✕'?i18nT('Kontrol gerekli'):symbol;
    const headline=i18nText`${item.channel} · ${title}`;
-   const amazonAction=item.channel==='Amazon Türkiye'&&['questions','requests'].includes(key)
+   const amazonAction=!item.readOnly&&item.channel==='Amazon Türkiye'&&['questions','requests'].includes(key)
     ?i18nHtml`<p class="report-note">${i18nT(key==='questions'?'Seller Central → Alıcı-satıcı mesajları':'Seller Central → Siparişler → İadeleri yönet')} <a href="https://sellercentral.amazon.com.tr/" target="_blank" rel="noopener noreferrer">Seller Central’ı aç</a></p>`:'';
    return i18nHtml`<td><small class="health-mobile-label">${i18nT(title)}</small>
     <button type="button" class="health-matrix-cell" data-health-matrix-cell="${esc(item.channel+':'+key)}" aria-pressed="false" aria-controls="health-matrix-detail" aria-label="${esc(headline+' · '+state)}"><span title="${esc(hint)}" aria-label="${esc(hint)}" class="${symbol==='✓'?'health-result is-healthy':failed?'health-result needs-check':'health-neutral'}">${esc(symbol)}</span></button>
@@ -391,7 +392,7 @@ export function healthShell(){return i18nHtml`<section class="reporting" data-re
 export function healthResult(report,search='',{admin=Boolean(report.commerce),section='marketplaces',shopify=false}={}){
  if(!report.company?.id)return i18nHtml('<p class="report-empty">Bağlantıları görmek için müşteri seçin.</p>');
  const q=search.toLocaleLowerCase('tr-TR'),items=report.items.filter(i=>(String(i.channel).toLowerCase()==='shopify')===shopify&&Number(i.companyId)===Number(report.company.id)&&(i.channel+' '+i.storeName).toLocaleLowerCase('tr-TR').includes(q))
-  .map(item=>connectionPresentation(item,report.checkedAt));
+  .map(item=>connectionPresentation(report.readOnly?{...item,readOnly:true,message:labels[item.status]??''}:item,report.checkedAt));
  const showStockUpdates=!/^v[iİı]zyona$/iu.test(report.company.name?.trim()??'');
  const summary=items.length?healthChart(items,report.checkedAt,showStockUpdates,admin):i18nHtml('<p class="report-empty">Bu sayfada eşleşen bağlantı bulunmuyor.</p>');
  const cards=items.map(i=>i18nHtml`<article class="health-card"><div class="health-card-body">
@@ -405,7 +406,7 @@ export function healthResult(report,search='',{admin=Boolean(report.commerce),se
    <div><dt>Son başarılı sipariş kontrolü</dt><dd>${timestamp(i.lastSuccessAt)}</dd></div>
    <div><dt>Veri başlangıcı</dt><dd>${timestamp(i.coverageFrom)}</dd></div></dl>
    ${serviceList(i.services)}${reconciliationStatus(i.reconciliation)}
-   <div class="health-catalog-notices">${catalogNoticeButton(i.catalogChanges,i.channel)}</div></div>${healthActionButtons(i)}
+   <div class="health-catalog-notices">${catalogNoticeButton(i.catalogChanges,i.channel)}</div></div>${admin&&!report.readOnly?healthActionButtons(i):''}
   </article>`).join('');
  const note=i18nHtml`<p class="report-note">${esc(report.company.name)} · Son kontrol ${timestamp(report.checkedAt)}</p>`;
  if(!admin||shopify)return `${note}${summary}<div class="health-grid health-marketplace-grid">${cards}</div>`;

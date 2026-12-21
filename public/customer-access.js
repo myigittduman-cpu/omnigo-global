@@ -1,6 +1,6 @@
 import {isShipmentDocumentPage} from './shipment-document-pages.js';
 import {customerOverviewMenu} from './customer-overview-menu.js';
-import {usesCustomerWorkspaceStandard} from './customer-workspace-standard.js';
+import {usesCustomerWorkspaceStandard,usesStoreOverview} from './customer-workspace-standard.js';
 import {isFinanceReportPage} from './finance-report-pages.js';
 import {isCustomPageView,customPageForView,customPageItems} from './custom-page-navigation.js';
 
@@ -32,6 +32,10 @@ export function customerCan(state,page,action='view'){
  if(isCustomPageView(page)||page==='customPages')return action==='view'&&(page==='customPages'?customPageItems(state).length>0:Boolean(customPageForView(state,page)));
  if(page===marketplaceStockPage)return action==='view'&&canUseMarketplaceStockPilot(state);
  if(page==='orders'&&action==='view'&&state.user?.role==='admin'&&Number(state.company)>0)return true;
+ if((page==='inbox'||page==='connections')&&usesStoreOverview(state)){
+  const access=state.data.workspaceAccess;
+  return action==='view'&&access.pages?.[page]==='shown'&&access.grants?.[page]?.view===true;
+ }
  if(page==='inbox'||isFinanceReportPage(page)&&page!=='financeProfitability')return state.user?.role==='admin'&&action==='view';
  if(page==='financeProfitability'&&state.user?.role==='admin')return ['view','export'].includes(action);
  const access=state.data?.workspaceAccess;
@@ -41,7 +45,7 @@ export function customerCan(state,page,action='view'){
  if(tableDataActions.has(action)){
   return state.user?.role==='admin'||(access?.pages?.[page]==='shown'&&access.grants?.[page]?.view===true&&access.grants[page][action]===true);
  }
- if(page==='support'&&state.user?.role==='client'&&access?.storeRole==='accounting_logistics'&&!usesCustomerWorkspaceStandard(state))return false;
+ if(page==='support'&&state.user?.role==='client'&&access?.storeRole==='accounting_logistics'&&!usesCustomerWorkspaceStandard(state)&&!usesStoreOverview(state))return false;
  if(isShipmentDocumentPage(page)){
   if(state.user?.role==='admin')return true;
   if(!access?.grants?.[page])return customerCan(state,'shipments',['view','documents'].includes(action)?'documents':action);

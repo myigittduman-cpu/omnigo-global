@@ -149,6 +149,36 @@ final class ConnectionHealth
         return $this->collect($user,$page,$selectedCompany,false);
     }
 
+    public function storeReport(array $user,int $company):array
+    {
+        if(!CustomerPermissions::storeOverview($this->db,$user,$company))Http::fail(403,'Bu ekrana erişemezsiniz.');
+        // Skip shipment, sales and catalog details. Never return provider error payloads.
+        $report=$this->collect($user,0,$company,true,true);
+        $fields=array_flip(['companyId','companyName','channel','storeName','active','status','lastSuccessAt',
+            'coverageFrom','nextRunAt','queueState','attempts','catalogEmpty','updateOperations','writeApprovalPending',
+            'updateResult','updatesEnabled','provider','direct','marketplaceReadAt','externalStockOwner','writeAvailability','healthGrace']);
+        $serviceFields=array_flip(['status','lastSuccessAt','nextRunAt','lastProgressAt','failedScans','readVerified','attempts']);
+        $transferFields=array_flip(['status','pages','totalPages']);
+        $items=[];
+        foreach($report['items'] as $item){
+            if((int)$item['companyId']!==$company||$item['channel']==='Shopify')continue;
+            $card=array_intersect_key($item,$fields);
+            $card['services']=$card['transfers']=[];
+            foreach(['catalog','questions','requests','payouts'] as $key){
+                if(isset($item['services'][$key]))$card['services'][$key]=array_intersect_key($item['services'][$key],$serviceFields);
+            }
+            foreach(['orders','catalog'] as $key){
+                if(isset($item['transfers'][$key]))$card['transfers'][$key]=array_intersect_key($item['transfers'][$key],$transferFields);
+            }
+            $catalog=$item['catalogRead']??[];
+            $card['catalogRead']=array_intersect_key($catalog,array_flip(['last_success','attempts']));
+            if(!empty($catalog['error']))$card['catalogRead']['error']='Katalog okuması doğrulanamadı.';
+            $card['reconciliation']=array_intersect_key($item['reconciliation']??[],array_flip(['state','total','directCheck','checkedAt']));
+            $items[]=$card;
+        }
+        return ['company'=>$report['company'],'checkedAt'=>$report['checkedAt'],'items'=>$items,'readOnly'=>true];
+    }
+
     public function observeGrace(int $deadline,int $afterCompany=0):int
     {
         $companies=$this->db->all('SELECT DISTINCT company_id FROM jobs WHERE company_id>? ORDER BY company_id LIMIT 10',[$afterCompany]);
@@ -162,7 +192,7 @@ final class ConnectionHealth
         return count($companies)===10?$cursor:0;
     }
 
-    private function collect(array $user,int $page,?int $selectedCompany,bool $observeOnly):array
+    private function collect(array $user,int $page,?int $selectedCompany,bool $observeOnly,bool $readOnly=false):array
     {
         if($page<0||$page>10000)Http::fail(400,'Sayfa numarası geçersiz.');
         $offset=$page*20;$companies=$selectedCompany===null?$this->db->all('SELECT id,name FROM companies ORDER BY id LIMIT 21 OFFSET '.$offset):$this->db->all('SELECT id,name FROM companies WHERE id=?',[$selectedCompany]);
@@ -312,7 +342,7 @@ final class ConnectionHealth
             }
             unset($item);
         }
-        if($selectedCompany!==null&&IntegrationImportSchema::tableAvailable($this->db,'application_preferences','preference_key')){
+        if(!$readOnly&&$selectedCompany!==null&&IntegrationImportSchema::tableAvailable($this->db,'application_preferences','preference_key')){
             $items=(new ConnectionHealthGrace($this->db))->observe($selectedCompany,$items,time());
         }
         $pendingListings=null;
