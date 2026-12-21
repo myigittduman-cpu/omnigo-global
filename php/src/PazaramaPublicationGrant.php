@@ -87,11 +87,19 @@ final class PazaramaPublicationGrant
         if(($claims['iss']??null)!==self::ISSUER||
             !is_array($audience)||!array_is_list($audience)||!in_array(self::AUDIENCE,$audience,true)||
             !is_array($scope)||!array_is_list($scope)||!in_array(self::REQUIRED_SCOPE,$scope,true)||
-            !is_int($claims['nbf']??null)||$claims['nbf']>$now||
+            !is_int($claims['nbf']??null)||$claims['nbf']>$now+2||
             !is_int($claims['exp']??null)||$claims['exp']<=$now+15||
             !is_string($claims['client_seller_id']??null)||strtolower($claims['client_seller_id'])!==$credentials->sellerId||
             ($claims['client_id']??null)!==$credentials->apiKey||$seller!==$credentials->sellerId)
             throw new \DomainException('Pazarama ürün ekleme kapsamı veya satıcı doğrulanamadı.');
+        // Do not use a new token before its validity window, even for a catalogue read.
+        if($claims['nbf']>$now){
+            if($claims['nbf']>=$deadline)throw new MarketplaceStockFailure(retryable:true,writeDeferred:true);
+            sleep($claims['nbf']-$now);
+        }
+        $checkedAt=time();
+        if($checkedAt<$claims['nbf']||$checkedAt+15>=$claims['exp']||$checkedAt>=$deadline)
+            throw new MarketplaceStockFailure(retryable:true,writeDeferred:true);
         return [$seller,$headers];
     }
 }

@@ -4,7 +4,7 @@ require dirname(__DIR__).'/bootstrap.php';
 
 use Omnigo\{AccountSettingsSchema,Database,IntegrationVault,InventoryImageFile,InventoryProductContent,
     InventorySchema,MarketplacePublicationAccess,MarketplacePublicationQueue,MarketplaceStockFailure,
-    PazaramaAuthClient,PazaramaListingPublication,PazaramaPublicationGrant};
+    PazaramaAuthClient,PazaramaListingPublication,PazaramaPublicationGrant,PazaramaStockGateway};
 
 function expectPazarama(bool $ok,string $message):void
 {
@@ -52,6 +52,15 @@ try{
         $actual=array_replace($claims,$change);
         denyPazarama($issue);
     }
+    // A newly issued token can become valid one second after the seller receives it.
+    $actual=array_replace($claims,['nbf'=>time()+1]);
+    $timedGrant=$issue();
+    expectPazarama($timedGrant['verifiedAt']>=$actual['nbf'],'Grant used before validity began.');
+    $actual=array_replace($claims,['nbf'=>time()+2]);
+    $deferred=false;
+    try{PazaramaPublicationGrant::connection(new PazaramaStockGateway(auth:$auth),$config,$actual['nbf']);}
+    catch(MarketplaceStockFailure $failure){$deferred=$failure->retryable&&$failure->writeDeferred;}
+    expectPazarama($deferred,'Do not use a token that becomes valid at the deadline.');
     $actual=array_replace($claims,['aud'=>['merchantgatewayapi'],'scope'=>'merchantgatewayapi.fullaccess']);
     $grant=$issue();
     $actual=$claims;
@@ -113,6 +122,13 @@ try{
     $reviewed=$queue->status(1,$product,'pazarama');
     expectPazarama($reviewed['state']==='waiting'&&$reviewed['receipt']===''&&str_contains($reviewed['message']??'','onay')&&
         count($posts)===1,'Zero UUID must remain a pending review without a second post.');
+    $queue=new MarketplacePublicationQueue($db,static fn($company,$provider)=>$vault->get($company,$provider),
+        pazaramaGateway:new PazaramaListingPublication($transport,$auth));
+    $db->run("UPDATE marketplace_publications SET due=0 WHERE provider='pazarama' AND company_id=1");
+    $actual=array_replace($claims,['nbf'=>time()+1]);
+    expectPazarama($queue->reviewWaiting(1,$product,'pazarama',time()+20)&&
+        $queue->status(1,$product,'pazarama')['state']==='waiting'&&count($posts)===1,
+        'A short issuer clock difference must not end a pending review or trigger another create.');
     $vault->save(1,$config,'pazarama');
     expectPazarama($queue->connectionStatus(1,'pazarama')!==null,'Changed version must invalidate grant.');
     echo "Pazarama seller grant checks passed.\n";
