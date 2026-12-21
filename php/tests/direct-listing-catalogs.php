@@ -431,9 +431,11 @@ $koctas=new KoctasListingPublication(function($method,$url,$headers,$body)use(
     }
     if($path==='/api/offers/imports/131')return reply([
         'import_id'=>131,'status'=>'COMPLETE','lines_in_error'=>0,'lines_in_pending'=>0,'lines_in_success'=>1,
+        'lines_read'=>1,'offer_inserted'=>1,'offer_updated'=>0,'offer_deleted'=>0,'has_error_report'=>false,
     ]);
     if($path==='/api/offers')return reply(['total_count'=>$koctasExisting?1:0,'offers'=>$koctasExisting?[[
         'shop_sku'=>'SAMPLE-SKU','product_sku'=>'KOCTAS-CATALOG-1','currency_iso_code'=>'TRY','quantity'=>$koctasStock,
+        'product_references'=>[['reference_type'=>'EAN','reference'=>$barcode]],
         'price'=>125,'active'=>true,'shop_id'=>42,...$koctasOffer,
     ]]:[]]);
     throw new RuntimeException('Beklenmeyen Koçtaş fixture isteği.');
@@ -446,20 +448,35 @@ $catalogReceipt=$koctas->submit($koctasConfig,$koctasItem,time()+20);
 check($koctas->review($koctasConfig,$catalogReceipt,$barcode,time()+20,$koctasItem)==='action_required'&&$koctasWrites===[],
     'Katalog ürünü için teklif açılması açık onay bekler.');
 $match=$koctas->matchDetails($koctasConfig,$catalogReceipt,$koctasItem,time()+20);
+// The queue persists the reviewed fingerprint alongside the original OF24 fields.
+$queuedOffer=json_decode(json_encode([...$koctasItem,'matchFingerprint'=>$match['fingerprint']],JSON_THROW_ON_ERROR),true,32,JSON_THROW_ON_ERROR);
+check($koctas->matchDetails($koctasConfig,$catalogReceipt,$queuedOffer,time()+20)===$match,
+    'Kuyruğun onay bilgisi Koçtaş katalog eşleşmesini değiştirmemeli.');
+check($koctas->submit($koctasConfig,$queuedOffer,time()+20)===$catalogReceipt&&
+    $koctas->review($koctasConfig,$catalogReceipt,$barcode,time()+20,$queuedOffer)==='action_required'&&$koctasWrites===[],
+    'Kuyruktaki eşleşme bilgisi tek başına Koçtaş gönderim izni sağlamaz.');
+foreach([['matchFingerprint'=>str_repeat('0',64)],['price'=>124.99],['quantity'=>1],['product_id_type'=>'SKU'],
+    ['update_delete'=>'delete'],['unknown'=>true],['state_code'=>['11']]] as $invalid){
+    try{
+        $koctas->approveMatch($koctasConfig,$catalogReceipt,array_replace($queuedOffer,$invalid),$match['fingerprint'],time()+20);
+        throw new RuntimeException('Değişmiş veya hatalı Koçtaş teklifi gönderilmemeli.');
+    }catch(DomainException){check($koctasWrites===[],'Koçtaş onayı değişiklikleri ve yabancı alanları engellemeli.');}
+}
 $koctasExisting=true;
 try{$koctas->approveMatch($koctasConfig,$catalogReceipt,$koctasItem,$match['fingerprint'],time()+20);throw new RuntimeException('Mevcut Koçtaş teklifi güncellenmemeli.');}
 catch(DomainException){check($koctasWrites===[],'Katalog incelemesinden sonra oluşan Koçtaş teklifi korunur.');}
 $koctasExisting=false;
-$offerReceipt=$koctas->approveMatch($koctasConfig,$catalogReceipt,$koctasItem,$match['fingerprint'],time()+20);
-check(count($koctasWrites)===1&&$koctasWrites[0]===['offers'=>[$koctasItem]],'Koçtaş tek onaylı teklif alır.');
+$offerReceipt=$koctas->approveMatch($koctasConfig,$catalogReceipt,$queuedOffer,$queuedOffer['matchFingerprint'],time()+20);
+check(count($koctasWrites)===1&&$koctasWrites[0]===['offers'=>[$koctasItem]],'Koçtaş yalnız onaylı teklif alanlarını alır.');
 $koctasExisting=true;
 check($koctas->review($koctasConfig,$offerReceipt,$barcode,time()+20,$koctasItem)==='waiting','Koçtaş makbuzu tek başına stok doğrulaması değildir.');
 $koctasStock=2;
-foreach([['active'=>false],['active'=>null],['applicable_pricing'=>['price'=>124.99]]] as $koctasOffer)
+foreach([['active'=>false],['active'=>null],['applicable_pricing'=>['price'=>124.99]],['product_references'=>[]],
+    ['price'=>126,'applicable_pricing'=>['price'=>125]]] as $koctasOffer)
     check($koctas->review($koctasConfig,$offerReceipt,$barcode,time()+20,$koctasItem)==='waiting','Koçtaş etkin teklif ve geçerli fiyatı doğrular.');
 $koctasOffer=['shop_id'=>43];
 try{$koctas->review($koctasConfig,$offerReceipt,$barcode,time()+20,$koctasItem);throw new RuntimeException('Başka Koçtaş mağazası onaylanmamalı.');}
 catch(Omnigo\MarketplaceStockFailure){}
 $koctasOffer=[];
-check($koctas->review($koctasConfig,$offerReceipt,$barcode,time()+20,$koctasItem)==='approved','Koçtaş teklifin ürün kimliğini, stoğunu ve fiyatını doğrular.');
+check($koctas->review($koctasConfig,$offerReceipt,$barcode,time()+20,$queuedOffer)==='approved','Koçtaş teklifin ürün kimliğini, stoğunu ve fiyatını doğrular.');
 echo "İdefix, Hepsiburada, Koçtaş, PttAVM ve Pazarama sözleşmeleri örnek API yanıtlarıyla geçti.\n";

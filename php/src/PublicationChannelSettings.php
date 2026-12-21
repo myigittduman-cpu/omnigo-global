@@ -122,6 +122,10 @@ final class PublicationChannelSettings
                     }
                 }
                 $states=$history[$provider][$version]??[];
+                if($provider==='koctas'&&$listing&&($evidence[$provider]['offer']??null)==='unverified'&&
+                    (MarketplacePublicationAccess::read($this->db,$company,$provider)['basis']??null)===KoctasOfferGrant::BASIS){
+                    $evidence[$provider]['offer']='verified';
+                }
                 if(!$listing&&$issue==='')$issue=$ready?'Yeni ürün onayı doğrulanmadı.':'Gönderim kuyruğu hazır değil.';
             }catch(\Throwable $error){
                 $issue='Bağlantı ayarları doğrulanamadı.';

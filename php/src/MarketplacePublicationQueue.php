@@ -262,9 +262,13 @@ final class MarketplacePublicationQueue
             }
             $pttMerchant=$provider==='pttavm'&&MarketplacePublicationAccess::pttMerchantApproval(
                 $approval,$company,empty($configuration['sellerId'])?null:(string)$configuration['sellerId']);
-            $verified=$provider==='pazarama'&&PazaramaPublicationGrant::isMerchantGrant($approval)
-                ?PazaramaPublicationGrant::matches($this->db,$company,(int)$connection['version'],$configuration,$approval)
-                :($approval['stageVerified']??null)===true;
+            $verified=match(true){
+                $provider==='pazarama'&&PazaramaPublicationGrant::isMerchantGrant($approval)=>
+                    PazaramaPublicationGrant::matches($this->db,$company,(int)$connection['version'],$configuration,$approval),
+                $provider==='koctas'&&($approval['basis']??null)===KoctasOfferGrant::BASIS=>
+                    KoctasOfferGrant::matches($this->db,$company,(int)$connection['version'],$configuration,$approval),
+                default=>($approval['stageVerified']??null)===true,
+            };
             if(($approval['approved']??null)!==true||($approval['connectionVersion']??null)!==(int)$connection['version']||
                 $integrator===''||$approvedIntegrator!==$integrator||
                 ($provider!=='n11'&&!$pttMerchant&&!$verified)){
@@ -781,9 +785,10 @@ final class MarketplacePublicationQueue
                         $resultPayload=$payload;
                     }
                     $receipt=$gateway->submit($config,$payload,$deadline);
-                    $state='waiting';
+                    $state=$gateway instanceof KoctasListingPublication
+                        ?$gateway->review($config,$receipt,$barcode,$deadline,$payload):'waiting';
                 }
-                $due=$state==='approved'?0:$now+60;
+                $due=match($state){'approved','catalog_required'=>0,'action_required'=>PHP_INT_MAX,default=>$now+60};
             }else{
                 $receiptKnown=$row['state']==='waiting'&&PublicationPendingReview::acknowledged($provider,$payload,$receipt);
                 if($gateway instanceof HepsiburadaListingPublication&&$receipt===''&&isset($payload['_hbConnection'])){
