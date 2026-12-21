@@ -494,8 +494,24 @@ final class MarketplacePublicationQueue
         return $this->persistDirect($company,$card,$actor,'amazontr',$input,$version,$payload);
     }
 
-    private function directApproved(int $company,string $provider,int $actor,int $version,array $payload):bool
+    /** Confirm one immutable seller preview. Legacy CLI and general staging approvals remain independent. */
+    public function enqueueConfirmedAmazon(int $company,string $productKey,int $actorId,array $input):array
     {
+        if(!$this->ready()||!AmazonListingConfirmation::available($this->db,$company,$actorId))
+            throw new \DomainException('Amazon gönderim bağlantısı doğrulanamadı.');
+        $payload=AmazonListingConfirmation::confirmed($this->db,$company,$actorId,$productKey,$input);
+        $card=InventoryProductContent::product($this->db,$company,$productKey);
+        $version=$payload['_amazonConfirmation']['connectionVersion']??null;
+        if(!is_int($version)||$card['product_key']!==$productKey)
+            throw new \DomainException('Amazon bağlantısı veya ürün değişti. Yeniden doğrulayın.');
+        return $this->persistDirect($company,$card,$actorId,'amazontr',$input,$version,$payload);
+    }
+
+    private function directApproved(int $company,string $provider,int $actor,int $version,array $payload,
+        string $product='',bool $queued=false,bool $sending=true):bool
+    {
+        if($provider==='amazontr'&&array_key_exists('_amazonConfirmation',$payload))
+            return AmazonListingConfirmation::matches($this->db,$company,$actor,$product,$version,$payload,$queued,$sending);
         if($provider!=='amazontr'||!isset($payload['expectedAsin']))
             return DirectListingRoutes::approved($this->db,$company,$provider,$version);
         [$configuration,$current]=DirectListingRoutes::connection($this->db,$company,$provider);
@@ -508,7 +524,7 @@ final class MarketplacePublicationQueue
         return TransactionRetry::run($this->db,function()use($company,$card,$actor,$provider,$input,$version,$payload,$retry){
             $this->db->one('SELECT id FROM companies WHERE id=?'.$this->db->lock(),[$company]);
             $current=(new DirectMarketplaceStore($this->db))->version($company,$provider);
-            if($current!==$version||!$this->directApproved($company,$provider,$actor,$version,$payload))
+            if($current!==$version||!$this->directApproved($company,$provider,$actor,$version,$payload,$card['product_key']))
                 throw new \DomainException('Pazaryeri bağlantısı değişti. Ekranı yenileyip tekrar deneyin.');
             $key=$card['product_key'];
             (new InventoryVisibility($this->db))->requireVisible($company,$key);
@@ -519,7 +535,7 @@ final class MarketplacePublicationQueue
             if(!is_int($input['version']??null)||(int)($content['version']??0)!==$input['version'])
                 throw new \DomainException('İlan taslağı değişti. Ekranı yenileyip tekrar deneyin.');
             $barcode=$payload['barcode'];$now=time();
-            if($provider==='amazontr'&&isset($payload['expectedAsin'])&&
+            if($provider==='amazontr'&&(isset($payload['expectedAsin'])||isset($payload['_amazonConfirmation']))&&
                 ($this->status($company,$key,$provider)||$this->db->one("SELECT listing_key FROM inventory_listings
                 WHERE company_id=? AND provider=? AND product_key=? AND remote_id NOT LIKE 'order-sku:%' LIMIT 1",
                 [$company,'Amazon Türkiye',$key])))
@@ -546,6 +562,10 @@ final class MarketplacePublicationQueue
                 return ['provider'=>$provider,'barcode'=>$barcode,'state'=>'queued','receipt'=>'','previousReceipt'=>$retry['receipt']];
             }
             $existing=$this->db->one('SELECT product_key,provider,barcode,state,receipt FROM '.self::TABLE.' WHERE company_id=? AND provider=? AND barcode=?',[$company,$provider,$barcode]);
+            if($provider==='amazontr'&&isset($payload['_amazonConfirmation'])){
+                if($existing)throw new \DomainException('Amazon ilan başvurusu zaten var.');
+                AmazonListingConfirmation::consume($this->db,$company,$actor,$key,$payload['_amazonConfirmation']);
+            }
             if($existing){
                 if($existing['product_key']!==$key)throw new \DomainException('Bu barkod için başka bir stok kartından ilan isteği var.');
                 return ['provider'=>$provider,'barcode'=>$barcode,'state'=>$existing['state'],'receipt'=>$existing['receipt']];
@@ -878,7 +898,8 @@ final class MarketplacePublicationQueue
         try{
             [$config,$version]=DirectListingRoutes::connection($this->db,$company,$provider);
             $payload=json_decode($row['payload'],true,32,JSON_THROW_ON_ERROR);
-            if($version!==(int)$row['connection_version']||!$this->directApproved($company,$provider,(int)$row['actor_id'],$version,$payload))
+            if($version!==(int)$row['connection_version']||!$this->directApproved($company,$provider,(int)$row['actor_id'],$version,$payload,
+                $row['product_key'],true,$sending))
                 throw new \DomainException('Pazaryeri yayın yetkisi değişti.');
             $gateway=new DirectListingPublication($provider,$config,$deadline);
             if($sending){

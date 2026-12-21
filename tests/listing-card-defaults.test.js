@@ -2,9 +2,162 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {cardAttribute,listingSourceDefaults,offerDefaults} from '../public/listing-card-defaults.js';
 import {publicationImageLimit} from '../public/new-product-publication.js';
-import {pttavmDraftDefaults,validChannelBarcode,validN11Barcode} from '../public/inventory-product-configuration.js';
+import {listingEditorDefaults,pttavmDraftDefaults,validChannelBarcode,validN11Barcode} from '../public/inventory-product-configuration.js';
+import {bindCategoryFields,exactMarketplaceCategory} from '../public/listing-store-category-fields.js';
 import {sellerFields,sellerValues} from '../public/listing-draft-details.js';
 import {publicationFields} from '../public/trendyol-publication.js';
+
+function editorFixture(id='hepsiburada'){
+ const item={key:'card',sku:'SELLER-1',barcode:'4006381333931',title:'Kayıtlı başlık'};
+ const channel={id,label:id,direct:['amazontr','mediamarkt','teknosa'].includes(id)};
+ const data={brand:'Örnek',brandId:'77',categoryId:'42',categoryName:'Eviye',description:'Kaynak açıklama',
+  vatRate:20,quantity:3,priceCents:10000,attributes:[{name:'color',value:'silver'}],
+  images:Array.from({length:13},(_,i)=>'https://example.org/'+i+'.jpg')};
+ return {item,channel,detailed:true,listingDefaults:{[id]:data},hepsiburada:{
+  matchesCard:true,barcode:item.barcode,prefill:{...data,brandId:'Örnek'}
+ }};
+}
+
+test('Hepsiburada fills only missing fields for the verified card and leaves offer terms and identity untouched',()=>{
+ const input=editorFixture();
+ const before=structuredClone(input);
+ const {item,draft}=listingEditorDefaults(input);
+ assert.deepEqual(input,before);
+ assert.equal(item.brand,'Örnek');
+ assert.equal(item.sku,input.item.sku);
+ assert.equal(item.barcode,input.item.barcode);
+ assert.equal(draft.categoryId,'42');
+ assert.equal(draft.brandId,'Örnek');
+ assert.equal(draft.description,'Kaynak açıklama');
+ assert.equal(draft.vatRate,20);
+ assert.equal(draft.quantity,null);
+ assert.equal(draft.priceCents,null);
+ assert.deepEqual(draft.attributes,input.hepsiburada.prefill.attributes);
+ assert.deepEqual(draft.submissionFields.images,input.hepsiburada.prefill.images.slice(0,8));
+ const blank=listingEditorDefaults({...input,draft:{quantity:null,priceCents:null},product:{profile:{quantity:2,prices:{hepsiburada:900}}}});
+ assert.equal(blank.draft.quantity,null);
+ assert.equal(blank.draft.priceCents,null);
+ for(const change of [{matchesCard:false},{barcode:'5901234123457'},{prefill:null}]){
+  assert.equal(listingEditorDefaults({...input,hepsiburada:{...input.hepsiburada,...change}}).draft,undefined);
+ }
+});
+
+test('Existing draft values, zeroes, category-specific answers, gallery and shipping settings take precedence',()=>{
+ const input=editorFixture('pazarama');
+ const source=input.listingDefaults.pazarama;
+ source.shippingTemplate='new';
+ source.submissionFields={desi:5,sellerBarcode:'DO-NOT-REPLACE'};
+ source.attributes.push({name:'finish',value:'matte'});
+ input.draft={title:'Özel başlık',brandId:'123',categoryId:'42',description:'Manuel açıklama',vatRate:0,
+  quantity:0,priceCents:0,attributes:[{name:'color',value:'blue'}],shippingTemplate:'old',
+  submissionFields:{images:['gallery:chosen'],desi:3},sellerFields:{barcode:'my-code'}};
+ const before=structuredClone(input);
+ const {draft}=listingEditorDefaults(input);
+ assert.deepEqual(draft,{...input.draft,attributes:[...input.draft.attributes,source.attributes[1]]});
+ assert.deepEqual(input,before);
+ input.draft.categoryId='other';
+ assert.deepEqual(listingEditorDefaults(input).draft,input.draft);
+});
+
+test('Automatic channel suggestions are isolated, keep card and profile defaults, and never populate an unrelated channel',()=>{
+ for(const id of ['idefix','pttavm','pazarama','trendyol']){
+  const input=editorFixture(id);
+  const source=input.listingDefaults[id];
+  source.values={preparingDay:0};
+  input.draft={vatRate:null,brandId:'',categoryId:'',description:'',submissionFields:{images:[]}};
+  const {draft,item}=listingEditorDefaults(input);
+  assert.equal(item.listingDefaults,source);
+  assert.equal(draft.quantity,3);
+  assert.equal(draft.priceCents,10000);
+  assert.equal(draft.vatRate,20);
+  assert.equal(draft.submissionFields.preparingDay,0);
+  assert.deepEqual(draft.submissionFields.images,source.images.slice(0,8));
+  input.product={images:['local'],profile:{prices:{[id]:12100},quantity:1,vatRate:0}};
+  const {draft:profile}=listingEditorDefaults(input);
+  assert.equal(profile.vatRate,0);
+  assert.equal(profile.priceCents,12100);
+  assert.equal(profile.quantity,1);
+  assert.deepEqual(profile.submissionFields.images,['gallery:local']);
+  for(const update of [{detailed:false},{listingDefaults:{}},{item:{...input.item,removed:true}}]){
+   assert.equal(listingEditorDefaults({...input,...update}).draft,input.draft);
+  }
+ }
+ for(const id of ['n11','koctas','ciceksepeti'])assert.equal(listingEditorDefaults(editorFixture(id)).draft,undefined);
+});
+
+test('Direct editors get channel-specific media and fields only for the matching category',()=>{
+ for(const id of ['amazontr','mediamarkt','teknosa']){
+  const input=editorFixture(id);
+  input.listingDefaults[id].publicationDraft={fields:{size:'XL',color:'silver'},condition:'new',leadTime:2};
+  input.draft={publicationDraft:{fields:{size:'S'},leadTime:0}};
+  const {draft,item}=listingEditorDefaults(input);
+  assert.equal(item.brand,'Örnek');
+  assert.deepEqual(draft.publicationDraft.fields,{color:'silver',size:'S'});
+  assert.equal(draft.publicationDraft.leadTime,0);
+  assert.equal(draft.publicationDraft.condition,'new');
+  assert.equal(draft.publicationDraft.images.length,id==='amazontr'?9:12);
+  input.draft.categoryId='other';
+  assert.deepEqual(listingEditorDefaults(input).draft.publicationDraft.fields,{size:'S'});
+ }
+});
+
+test('Category matching accepts an exact path or single exact leaf, never an ambiguous or partial match',()=>{
+ const first={id:1,path:'Mutfak › Eviye'},second={id:'2',label:'Bahçe › Eviye'};
+ assert.equal(exactMarketplaceCategory([first],' EVİYE '),first);
+ assert.equal(exactMarketplaceCategory([first,second],'Eviye'),null);
+ assert.equal(exactMarketplaceCategory([first,second],'Mutfak > Eviye'),first);
+ assert.equal(exactMarketplaceCategory([first],'Başka › Eviye'),null);
+ assert.equal(exactMarketplaceCategory([first],'Evi'),null);
+ assert.equal(exactMarketplaceCategory([first],''),null);
+});
+
+test('Async category and brand lookups respect manual edits, focus, closure and all pages',async t=>{
+ const wait=()=>new Promise(resolve=>setImmediate(resolve));
+ for(const scenario of ['exact','ambiguous','incomplete','focused','edited','closed','typing']){
+  const controller=new AbortController(),document={activeElement:null};
+  const element=()=>Object.assign(new EventTarget(),{
+   ownerDocument:document,value:'',dataset:{},matches:()=>false,contains:()=>false,
+   closest:()=>({}),replaceChildren(){},click(){if(!this.disabled)this.onclick?.();}
+  });
+  const details=Object.assign(element(),{open:true,querySelector:()=>({textContent:'Pazarama'})});
+  const fields={categoryId:element(),brandId:element(),attributes:element()};
+  const nodes=Object.fromEntries(['[data-category-rules]','[data-category-dialog]','[data-category-fields]',
+   '[data-brand-dialog]','[data-brand-match]','[data-path-display]','[role=alert]'].map(k=>[k,element()]));
+  const form={ownerDocument:document,elements:{namedItem:k=>fields[k]},querySelector:k=>nodes[k],closest:()=>details};
+  const pending=Promise.withResolvers(),calls=[];
+  const fetch=t.mock.method(globalThis,'fetch',async(path,options)=>{
+   const {pathname,searchParams}=new URL(path,'https://example.org');
+   calls.push(options.method);
+   if(searchParams.get('action')==='category-fields'){
+    if(scenario==='typing'){fields.attributes.value='note: mine';fields.attributes.dispatchEvent(new Event('input'));}
+    return Response.json({notice:'Ready'});
+   }
+   await pending.promise;
+   if(pathname.endsWith('/listing-brands'))return Response.json({complete:true,source:'marketplace',brands:[{id:'42',name:'Örnek'}]});
+   if(searchParams.get('page')==='0')return Response.json({items:[{id:'123',label:'Mutfak › Eviye'}],nextPage:1});
+   return Response.json({items:scenario==='ambiguous'?[{id:'789',label:'Dış Mekân › Eviye'}]:[],complete:scenario!=='incomplete'});
+  });
+  try{
+   const item={key:'fixture',brand:'Örnek',listingDefaults:{categoryName:'Eviye'}};
+   bindCategoryFields(form,{item,company:4,provider:'pazarama',alive:()=>true,signal:controller.signal,detailed:true});
+   await wait();
+   if(scenario==='focused')for(const field of [fields.categoryId,fields.brandId])field.dispatchEvent(new Event('focus'));
+   if(scenario==='edited')for(const field of [fields.categoryId,fields.brandId]){
+    field.value='manual';field.dispatchEvent(new Event('input'));
+   }
+   if(scenario==='closed')details.open=false;
+   pending.resolve();
+   await wait();
+   const untouched=['exact','ambiguous','incomplete','typing'].includes(scenario);
+   const manual=scenario==='edited'?'manual':'';
+   assert.equal(fields.brandId.value,untouched?'42':manual,scenario);
+   assert.equal(fields.categoryId.value,['exact','typing'].includes(scenario)?'123':manual,scenario);
+   assert.equal(fields.attributes.value,scenario==='typing'?'note: mine':'',scenario);
+   assert.ok(calls.length>=2&&calls.every(method=>method==='GET'));
+   if(scenario==='exact')assert.equal(nodes['[data-category-fields]'].dataset.ready,'true');
+  }finally{controller.abort();fetch.mock.restore();}
+ }
+});
 
 function listingFixture(){
  const request={source:'hepsiburada',target:'n11'};

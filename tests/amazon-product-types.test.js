@@ -5,7 +5,7 @@ import {bindDirectCategories,directDraftFields} from '../public/direct-listing-p
 const sink={id:'SINK',path:'Lavabo (SINK)'},chair={id:'CHAIR',path:'Sandalye (CHAIR)'};
 const tick=()=>new Promise(resolve=>setImmediate(resolve));
 
-function fixture(t,run,saved='',isAmazon=true){
+function fixture(t,run,saved='',isAmazon=true,{listingDefaults,open=true,shipping}={}){
  const controller=new AbortController(),changes=[];
  const priorDocument=globalThis.document;
  t.after(()=>{controller.abort();globalThis.document=priorDocument;});
@@ -15,17 +15,24 @@ function fixture(t,run,saved='',isAmazon=true){
  });
  globalThis.document={createElement:control};
  const categoryId=Object.assign(control(),{value:saved});
- const details=Object.assign(control(),{open:true});
+ const details=Object.assign(control(),{open});
  const title=Object.assign(control(),{value:'Siyah granit eviye'});
  const popup=Object.assign(control(),{hidden:true}),summary=control(),count=control();
  const list=Object.assign(control(),{id:'results',children:[],replaceChildren(...rows){this.children=rows;},
   append(...items){this.children.push(...items);},contains(row){return this.children.includes(row);}});
  const group={querySelector:key=>({'.stock-category-suggestions':popup,'[role=listbox]':list,'[role=status]':summary,'[data-option-count]':count})[key]};
  const search=Object.assign(control(),{value:'',closest:()=>group,select(){},setCustomValidity(text){this.issue=text;}});
- bindDirectCategories({form:{elements:{namedItem:()=>title}},details,categoryId,search,run,alive:()=>true,signal:controller.signal,isAmazon,
+ const fields={title,categoryId};
+ if(shipping)for(const [name,maxLength] of Object.entries({directCondition:30,directLogistic:50,directLeadTime:-1})){
+  const list={children:[],replaceChildren(...rows){this.children=rows;}};
+  fields[name]=Object.assign(control(),{name,maxLength,value:String(shipping[name]??''),list});
+ }
+ const form={elements:{namedItem:name=>fields[name]},closest:()=>null};
+ bindDirectCategories({form,details,categoryId,search,run,alive:()=>true,signal:controller.signal,isAmazon,listingDefaults,
   onSelect:()=>changes.push(categoryId.value)});
- search.dispatchEvent(new Event('focus'));
- return {search,categoryId,popup,summary,changes,controller,details,list,count,
+ if(open)search.dispatchEvent(new Event('focus'));
+ return {search,categoryId,popup,summary,changes,controller,details,list,count,fields,
+  toggle(value){details.open=value;details.dispatchEvent(new Event('toggle'));},
   choices:()=>list.children.map(row=>row.textContent),
   type(text){search.value=text;search.dispatchEvent(new Event('input'));},
   key(key){return search.dispatchEvent(Object.assign(new Event('keydown',{cancelable:true}),{key}));}};
@@ -38,6 +45,99 @@ test('Each direct channel has one editable category path in both listing forms',
   assert.equal(form.match(/data-direct-search/g).length,1);
   assert.doesNotMatch(form,/data-direct-category[ >]|Kategori ara|data-direct-dialog/);
  }
+});
+
+test('Seller code choices are scoped to separate MediaMarkt and Teknosa forms',()=>{
+ const html=['mediamarkt','teknosa'].map(id=>directDraftFields({id},{listingDefaults:{}},true)).join('');
+ const ids=Array.from(html.matchAll(/<input name="direct(?:Condition|Logistic)"[^>]+ list="([^"]+)"/g),row=>row[1]);
+ assert.equal(new Set(ids).size,4);
+ for(const id of ids)assert.ok(html.includes('<datalist id="'+id+'"></datalist>'));
+ assert.doesNotMatch(directDraftFields({id:'amazontr'},{},true),/<datalist/);
+});
+
+test('Seller defaults load once for the open listing, preserve zero, and select only its confirmed category',async t=>{
+ const reads=[];
+ const run=async action=>{
+  reads.push(action);
+  return action==='seller-defaults'?{categoryId:'SINK',categoryName:'Lavabo',condition:'11',logisticClass:'L',leadTime:3,
+   conditions:[{code:'11',label:'Yeni'},{code:'11',label:'Yeni'}],logistics:[{code:'L',label:'Büyük'}]}:{items:[sink,chair]};
+ };
+ const ui=fixture(t,run,'',false,{open:false,listingDefaults:{},shipping:{directLeadTime:0}});
+ const other=fixture(t,run,'',true,{open:false,listingDefaults:{}});
+ await tick();
+ assert.deepEqual(reads,[]);
+ ui.toggle(true);await tick();
+ assert.deepEqual(ui.changes,['SINK']);
+ assert.equal(ui.search.value,sink.path);
+ assert.equal(ui.fields.directCondition.value,'11');
+ assert.equal(ui.fields.directLogistic.value,'L');
+ assert.equal(ui.fields.directLeadTime.value,'0');
+ assert.deepEqual(ui.fields.directCondition.list.children.map(row=>[row.value,row.label]),[['11','Yeni']]);
+ assert.equal(ui.fields.directLogistic.list.children[0].label,'Büyük');
+ ui.toggle(false);ui.toggle(true);await tick();
+ assert.equal(reads.filter(action=>action==='seller-defaults').length,1);
+ assert.deepEqual(other.changes,[]);
+ assert.deepEqual(ui.changes,['SINK']);
+});
+
+test('Manual input, cleared shipping terms and a category choice win against late seller options',async t=>{
+ const seller=Promise.withResolvers();
+ const ui=fixture(t,async action=>action==='seller-defaults'?seller.promise:{items:[sink,chair]},'',false,
+  {listingDefaults:{},shipping:{directCondition:'new',directLeadTime:2}});
+ await tick();
+ ui.type('sandalye');ui.key('Enter');
+ ui.fields.directLogistic.value='M';
+ ui.fields.directLogistic.dispatchEvent(new Event('input'));
+ ui.fields.directLeadTime.value='';
+ ui.fields.directLeadTime.dispatchEvent(new Event('change'));
+ seller.resolve({categoryId:'SINK',condition:'11',logisticClass:'L',leadTime:5,logistics:[{code:'L',label:'Büyük'}]});
+ await tick();
+ assert.deepEqual(ui.changes,['CHAIR']);
+ assert.equal(ui.search.value,chair.path);
+ assert.equal(ui.fields.directCondition.value,'new');
+ assert.equal(ui.fields.directLogistic.value,'M');
+ assert.equal(ui.fields.directLogistic.list.children[0].label,'Büyük');
+ assert.equal(ui.fields.directLeadTime.value,'');
+});
+
+test('Only an exact unique name in the full directory can replace a missing seller category code',async t=>{
+ const categories=[{id:'1',path:'Mutfak / Eviye'},{id:'2',path:'Bahçe / Eviye'}];
+ for(const [name,id] of [['Mutfak › Eviye','1'],['Eviye',''],['Evi',''],['','']]){
+  const ui=fixture(t,async(action,params)=>action==='seller-defaults'?{}:{items:params?[categories[0]]:categories},
+   '',true,{listingDefaults:{categoryName:name}});
+  await tick();
+  assert.equal(ui.categoryId.value,id);
+  if(!id){
+   ui.type('bahçe');ui.key('Enter');
+   assert.equal(ui.categoryId.value,'2');
+  }
+ }
+});
+
+test('Missing settings, failed lookups, inactive forms and existing values never force a new selection',async t=>{
+ const reads=[];
+ const run=async action=>{
+  if(action==='seller-defaults'){reads.push(action);throw Error('offline');}
+  return {items:[sink]};
+ };
+ fixture(t,run,'',true);
+ fixture(t,run,'SINK',true,{listingDefaults:{}});
+ fixture(t,run,'SINK',false,{listingDefaults:{},shipping:{directCondition:'11',directLogistic:'L',directLeadTime:0}});
+ const ui=fixture(t,run,'',true,{listingDefaults:{}});
+ await tick();
+ assert.deepEqual(reads,['seller-defaults']);
+ assert.deepEqual(ui.changes,[]);
+ ui.type('lavabo');ui.key('Enter');
+ assert.equal(ui.categoryId.value,'SINK');
+ const seller=Promise.withResolvers();
+ const old=fixture(t,async action=>action==='seller-defaults'?seller.promise:{items:[]},'',false,{listingDefaults:{},shipping:{}});
+ old.toggle(false);
+ seller.resolve({categoryId:'SINK',condition:'11',leadTime:0});await tick();
+ assert.deepEqual(old.changes,[]);
+ assert.equal(old.fields.directCondition.value,'');
+ old.toggle(true);await tick();
+ assert.deepEqual(old.changes,['SINK']);
+ assert.equal(old.fields.directLeadTime.value,'0');
 });
 
 test('Çiçeksepeti filters the directory locally and Enter never submits the listing form',async t=>{

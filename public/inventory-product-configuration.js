@@ -71,6 +71,71 @@ export function pttavmDraftDefaults(item,draft){
  };
 }
 
+const assistedChannels=new Set(['hepsiburada','idefix','pttavm','pazarama','trendyol','amazontr','mediamarkt','teknosa']);
+const firstText=(...values)=>values.find(value=>typeof value==='string'&&value.trim())??'';
+const marketplaceCode=value=>Number.isSafeInteger(value)&&value>0?String(value):firstText(value);
+// Resolve a channel-local view before rendering. Do not mutate the card or reapply
+// suggestions when a publication job refreshes while the user is editing.
+export function listingEditorDefaults({channel,item,draft,product,hepsiburada,listingDefaults,detailed}){
+ const hb=channel.id==='hepsiburada';
+ const source=hb?hepsiburada?.prefill:listingDefaults?.[channel.id];
+ if(!detailed||item.removed||!assistedChannels.has(channel.id)||!source||typeof source!=='object'||Array.isArray(source)||
+  (hb&&(hepsiburada.matchesCard!==true||!item.barcode||hepsiburada.barcode!==item.barcode)))return {item,draft};
+ const brand=firstText(item.brand,source.brand,hb||channel.id==='pttavm'?source.brandId:'');
+ const saved=draft??{};
+ const profile=product?.profile;
+ const offer=offerDefaults(item,channel,true);
+ const terms=hb?{}:source;
+ const sourceCategory=marketplaceCode(source.categoryId);
+ const categoryId=firstText(saved.categoryId,channel.categoryId,sourceCategory);
+ const sameCategory=Boolean(categoryId&&categoryId===sourceCategory);
+ const initial={...saved,
+  title:firstText(saved.title,channel.title,item.title),
+  brandId:firstText(saved.brandId,hb||channel.id==='pttavm'?brand:marketplaceCode(source.brandId)),
+  categoryId,description:firstText(saved.description,channel.description,source.description),
+  shippingTemplate:firstText(saved.shippingTemplate,source.shippingTemplate),
+  vatRate:saved.vatRate??profile?.vatRate??source.vatRate??null,
+  quantity:hb&&draft?draft.quantity:saved.quantity??profile?.quantity??offer.quantity??terms.quantity??null,
+  priceCents:hb&&draft?draft.priceCents:saved.priceCents??profile?.prices?.[channel.id]??offer.priceCents??terms.priceCents??null
+ };
+ const section=channel.direct?'publicationDraft':'submissionFields';
+ const original=saved[section]??{};
+ const fields={...original};
+ const inputs=channel.direct?['condition','logisticClass','leadTime']:['preparingDay','desi','origin','warranty','weight'];
+ for(const key of inputs){
+  const suggested=source[section]?.[key]??source.values?.[key];
+  if(suggested!=null&&(fields[key]==null||fields[key]===''))fields[key]=suggested;
+ }
+ if(sameCategory){
+  if(channel.direct){
+   fields.fields={...source.publicationDraft?.fields,...original.fields};
+  }else if(Array.isArray(source.attributes)){
+   const attributes=[...(saved.attributes??[])];
+   const names=new Set(attributes.map(row=>row.name));
+   for(const row of source.attributes){
+    if(attributes.length>=50)break;
+    if(row?.name&&row.value!=null&&!names.has(row.name)){
+     attributes.push({name:row.name,value:row.value});names.add(row.name);
+    }
+   }
+   initial.attributes=attributes;
+  }
+ }
+ const cap=publicationImageLimit(channel);
+ const gallery=publicationGalleryImages(product);
+ const previous=directDraftImages(original);
+ const legacy=channel.id==='pttavm'?pttavmDraftDefaults(item,draft).images:null;
+ const suggested=source[section]?.images??source.images;
+ const urls=Array.isArray(suggested)?suggested.filter(url=>typeof url==='string'&&/^https:\/\/\S+$/i.test(url)):[];
+ if(!previous.length){
+  const images=legacy?.length?legacy:gallery.length?gallery:[...new Set(urls)];
+  if(images.length)fields.images=images.slice(0,cap);
+  else if(channel.direct&&!original.images&&/^https:\/\//.test(item.imageUrl??''))fields.images=[item.imageUrl];
+ }
+ initial[section]=fields;
+ return {item:{...item,brand,listingDefaults:source},draft:initial};
+}
+
 function bindChannelBarcode(details,provider,item,signal){
  const {barcode,channelGtinSource}=item;
  const hasCardGtin=hasValidGtin(barcode);
@@ -179,8 +244,7 @@ function listingCardIdentity(channel,item,hasChannelEan){
  return '<p>'+identity('Stok kodu',item.sku,publishes,publishes&&!item.sku?.trim())+' · '+
   identity(barcodeLabel,item.barcode,needsCardGtin,needsBarcode)+' · Marka: '+esc(item.brand||'—')+'</p>';
 }
-function draftForm(channel,saved,locked,item,storeRules,schema,hepsiburada,detailed,product,prefill){
- const draft=prefill?.defaults??saved;
+function draftForm(channel,saved,locked,item,storeRules,schema,hepsiburada,detailed,product,prefill,draft){
  const defaults=prefill?.defaults??offerDefaults(item,channel,storeRules);
  const profile=product?.profile;
  const details=product?.details??{};
@@ -291,7 +355,7 @@ export async function mountInventoryProductConfiguration(panel,item,{company,cur
  panel.innerHTML=loadingState('İlan bilgileri yükleniyor…');
  const alive=()=>current()&&panel.isConnected;
  try{
-  let {version,variants,channels,listingDrafts,sellerFieldSchema,batchPublicationEnabled,publicationProduct,hepsiburadaPublication={values:{}},listingPrefill:source}=await api(readUrl,'GET',undefined,{signal});
+  let {version,variants,channels,listingDrafts,sellerFieldSchema,batchPublicationEnabled,publicationProduct,hepsiburadaPublication={values:{}},listingDefaults,listingPrefill:source}=await api(readUrl,'GET',undefined,{signal});
   if(!alive())return;
   const storeRules=batchPublicationEnabled||Object.keys(sellerFieldSchema??{}).length>0;
   const locked=Boolean(item.removed);
@@ -316,6 +380,8 @@ export async function mountInventoryProductConfiguration(panel,item,{company,cur
   const canPrepare=detailed&&!locked&&!prefill&&channels.length>0;
   let next=variants.length,busy=false;
   const editors=new Map();
+  const initial=channels.map(channel=>listingEditorDefaults({channel,item,product:publicationProduct,detailed,listingDefaults,
+   hepsiburada:hepsiburadaPublication,draft:prefill?.defaults??byProvider.get(channel.id)}));
   const imageNames=new Map(),galleryIds=[...(publicationProduct?.images??[])];
   panel.addEventListener('stock-content-version',event=>{version=Math.max(version,event.detail);},{signal});
   panel.innerHTML=`<div class="stock-product-config">
@@ -354,7 +420,7 @@ export async function mountInventoryProductConfiguration(panel,item,{company,cur
      '</div><button class="btn" type="submit">Platform seçimini kaydet</button></fieldset>'+errorAndStatus()+'</form>':''}
     ${canPrepare&&!profile?publicationPreparation(channels,item,publicationProduct??{},listingDrafts):''}
     ${canPrepare&&profile?'<div class="product-editor-actions"><button class="btn" type="button" data-prepare-profile>Seçili yeni taslakları hazırla</button>'+errorAndStatus()+'</div>':''}
-    <div class="product-channel-list">${channels.map(channel=>draftForm(channel,byProvider.get(channel.id),locked,item,storeRules,sellerFieldSchema?.[channel.id],hepsiburadaPublication,detailed,publicationProduct,prefill)).join('')||'<p class="form-help">Bu mağazada pazaryeri tanımlı değil.</p>'}</div>
+    <div class="product-channel-list">${channels.map((channel,index)=>draftForm(channel,byProvider.get(channel.id),locked,initial[index].item,storeRules,sellerFieldSchema?.[channel.id],hepsiburadaPublication,detailed,publicationProduct,prefill,initial[index].draft)).join('')||'<p class="form-help">Bu mağazada pazaryeri tanımlı değil.</p>'}</div>
    </section></div>`;
   panel.querySelectorAll('[data-new-listing] label,[data-listing-draft] p').forEach(label=>markRequiredLabel(label));
   if(!prefill)panel.querySelector('[data-open-product-content]').onclick=openContent;
@@ -422,6 +488,7 @@ export async function mountInventoryProductConfiguration(panel,item,{company,cur
    return false;
   };
   for(const [index,form] of [...panel.querySelectorAll('[data-listing-draft]')].entries()){
+   const {item,draft:initialDraft}=initial[index];
    const details=form.closest('details');
    if(prefill)details.querySelector('summary').hidden=true;
    const openDraft=prefill?null:bindListingScreen(details,{signal,canClose:()=>alive()&&!busy});
@@ -532,7 +599,7 @@ export async function mountInventoryProductConfiguration(panel,item,{company,cur
    const listingDraftGuard={busy:()=>busy||!alive(),save:saveDraft};
    form.listingDraftGuard=listingDraftGuard;
    if(submissionForm)submissionForm.listingDraftGuard=listingDraftGuard;
-   const setPreviewIssues=channel.direct&&!locked?mountDirectListing(form,{company,item,channel,draft:prefill?.defaults??byProvider.get(channel.id),alive,signal,
+   const setPreviewIssues=channel.direct&&!locked?mountDirectListing(form,{company,item,channel,draft:initialDraft,alive,signal,
     version:()=>version,ensureSaved:()=>form.reportValidity()&&saveDraft(),detailed}):null;
    const review=row=>{
     lastReview=row;
@@ -543,7 +610,7 @@ export async function mountInventoryProductConfiguration(panel,item,{company,cur
    if(pick&&imageField){
     if(detailed&&channel.direct){
      const gallery=publicationGalleryImages(publicationProduct).slice(0,publicationImageLimit(channel));
-     if(!byProvider.has(channel.id)&&gallery.length&&!prefill?.defaults.publicationDraft?.images?.length)imageField.value=gallery.join('\n');
+     if(!byProvider.has(channel.id)&&gallery.length&&!initialDraft?.publicationDraft?.images?.length)imageField.value=gallery.join('\n');
     }
     mountImageSelection(imageField,{company,key:item.key,current:alive,signal,names:imageNames,gallery:galleryIds,cap:publicationImageLimit(channel)});
     if(!locked)mountListingGalleryPicker(pick,{company,item,imageField,channel,current:alive,signal,version:()=>version,names:imageNames,

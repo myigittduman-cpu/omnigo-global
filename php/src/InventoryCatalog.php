@@ -26,7 +26,7 @@ final class InventoryCatalog
             $this->db->transaction(fn()=>$this->observe($company,$provider,$listing));
             return;
         }
-        $this->db->one('SELECT id FROM companies WHERE id=?'.$this->db->lock(),[$company]);
+        $tenant=$this->db->one('SELECT id,name FROM companies WHERE id=?'.$this->db->lock(),[$company]);
         $args=[$company,$provider,hash('sha256',$listing['id'])];
         $query='SELECT * FROM inventory_listings WHERE company_id=? AND provider=? AND listing_key=?';
         $old=$this->db->one($query,$args);
@@ -43,7 +43,7 @@ final class InventoryCatalog
             $correctLegacyIdefixSku=$changed && $provider==='idefix' && $before===$after
                 && $idefixTarget===null && $this->canCorrectIdefixSku($company,$old,$listing,$previous);
             if ($changed && !$correctLegacyIdefixSku && $provider==='idefix'
-                 && $idefixTarget===null && $this->retainIdefixStock($company,$old,$listing,$previous)) {
+                 && $idefixTarget===null && $this->retainIdefixStock($company,$old,$listing,$previous,self::fiesta($company,$tenant))) {
                 $reason='İlan ve adedi doğrulandı. Yeni satıcı kodunun stok kartı eşleştirmesi incelenmeli.';
             } else {
                 if ($changed && $old['sku']!=='' && !$correctLegacyIdefixSku && $idefixTarget===null
@@ -67,7 +67,12 @@ final class InventoryCatalog
         (new MarketplaceCatalogChanges($this->db))->record($company,$provider,$listing,$old,$reason);
     }
 
-    private function retainIdefixStock(int $company,array $old,array $listing,array $previous):bool
+    private static function fiesta(int $company,?array $tenant):bool
+    {
+        return $company===4&&($tenant['name']??null)==='FIESTA ANKASTRE';
+    }
+
+    private function retainIdefixStock(int $company,array $old,array $listing,array $previous,bool $fiesta):bool
     {
         $id=$listing['id'];
         $quantity=$listing['quantity']??null;
@@ -86,6 +91,7 @@ final class InventoryCatalog
         $evidence['observedSellerSku']=$listing['sku'];
         $evidence['saleActive']=is_bool($listing['saleActive']??null)?(int)$listing['saleActive']:null;
         unset($evidence['panelObservation'],$evidence['idefixSellerOffer']);
+        if($fiesta)unset($evidence['listingFields']);
         $now=gmdate('Y-m-d\TH:i:s\Z');
         // Keep the confirmed seller offer separate from the unresolved stock-card price and SKU.
         if(($listing['saleActive']??null)===true){
@@ -283,7 +289,7 @@ final class InventoryCatalog
             else $evidence['alignedCatalogueBarcode']=$aliasBarcode;
             $key=$resolved?($aligned??$identity->key($sku)):InventoryLiveSkuIdentity::pendingKey($provider,$source);
             $retainCard=($company===1&&in_array($tenant['name']??'',['Vizyona','VİZYONA','Vizyona Beyaz Eşya'],true))
-                ||($company===4&&($tenant['name']??'')==='FIESTA ANKASTRE');
+                ||self::fiesta($company,$tenant);
             if($correctLegacyIdefixSku){
                 if($key!==$old['product_key'])throw new CatalogIdentityConflict('İdefix satıcı kodu farklı bir karta bağlı.');
                 unset($evidence['retainedCard'],$evidence['retainedBarcode']);
@@ -335,6 +341,15 @@ final class InventoryCatalog
             // Keep a provider's observed name and code together, never fill the pair from another listing or a draft.
             if($resolved&&isset($listing['marketplaceBrand']))$evidence['marketplaceBrand']=$listing['marketplaceBrand'];
             else unset($evidence['marketplaceBrand']);
+            if(self::fiesta($company,$tenant)&&in_array($provider,['idefix','PTT AVM','Pazarama','Trendyol'],true)){
+                // Listing defaults must reflect only this observation, never retained catalog content.
+                unset($evidence['listingFields']);
+                if($resolved&&!str_starts_with($listing['id'],'order-sku:')&&empty($listing['stockHasVariants'])
+                    &&!isset($listing['idefixPoolStatus'])&&is_array($listing['listingFields']??null)){
+                    $fields=InventoryCatalogPage::verifiedListingFields(array_search($provider,InventoryCatalogPage::LABELS,true),$listing['listingFields']);
+                    if($fields)$evidence['listingFields']=$fields;
+                }
+            }
             $content=InventoryImageCandidates::captureGallery($evidence,$listing['sourceContent']??[],$listing['imageCandidates']??[]);
             if($content)$evidence['sourceContent']=array_replace($evidence['sourceContent']??[],$content);
             if($pazaramaCategoryNotice)$evidence['pazaramaCategoryNotice']=$pazaramaCategoryNotice;

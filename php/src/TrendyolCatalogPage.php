@@ -30,12 +30,14 @@ final class TrendyolCatalogPage
                 $sale=$partition===1?false:self::saleStatus($variant);
                 $imageRow=isset($content['media'])?['images'=>$content['media'],...$content]:$content;
                 $images=InventoryImageCandidates::extract($imageRow);
+                $listingFields=InventoryCatalogPage::listingFields('trendyol',$content,$partition===0?$variant:null);
                 $items[]=['id'=>$barcode,'title'=>$title,'sku'=>$sku,'barcode'=>$barcode,'quantity'=>$quantity,'saleActive'=>$sale,
                     ...($sku!==$variant['stockCode']||$barcode!==$variant['barcode']
                         ?['displayIdentifiers'=>['sku'=>$variant['stockCode'],'barcode'=>$variant['barcode']]]:[]),
                     'offerPriceCents'=>$partition===0?MarketplacePrice::cents($variant['price']['salePrice']??null):null,
                     'brand'=>$brand,'model'=>'','modelVerified'=>false,'imageCandidates'=>$images,'imageBrand'=>$brand,
                     ...($pair?['marketplaceBrand'=>$pair]:[]),
+                    ...($listingFields?['listingFields'=>$listingFields]:[]),
                     'sourceContent'=>array_replace(InventoryListingContent::fromSource($imageRow),InventoryListingContent::fromSource($variant)),
                     'invoiceModel'=>ShipmentSourceProduct::model($variant)?:ShipmentSourceProduct::model($content),
                     'aliases'=>[$sku,$barcode]];

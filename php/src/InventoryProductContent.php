@@ -66,12 +66,17 @@ final class InventoryProductContent
         $data=$this->stored($company,$card['product_key']);
         $batchEnabled=InventoryWorkflow::enabled($this->db,$company);
         $fiesta=$batchEnabled&&(new UpcomingPayoutStore($this->db))->fiesta()===$company;
+        $assisted=$fiesta&&empty($data['variants']);
+        $hb=HepsiburadaPublicationDefaults::read($this->db,$company,$card,$assisted);
+        $defaults=$assisted?MarketplaceListingDefaults::read($this->db,$company,$card,$hb,$data):[];
+        if(isset($defaults['hepsiburada']))$hb['prefill']=array_replace($defaults['hepsiburada'],$hb['prefill']);
         return ['version'=>$data['version'],'variants'=>$data['variants']??[],'listingDrafts'=>array_values($data['listingDrafts']??[]),
             'batchPublicationEnabled'=>$batchEnabled,
             ...($batchEnabled?['publicationProduct'=>['origin'=>$data['details']['origin']??'','image'=>$data['images'][0]??null,
                 'folderSelectionEnabled'=>empty($data['variants'])&&$fiesta,
                 'description'=>$data['descriptions'][0]??'','images'=>$data['images'],'profile'=>$data['publication']??null,'details'=>$data['details']??[]]]:[]),
-            'hepsiburadaPublication'=>HepsiburadaPublicationDefaults::read($this->db,$company,$card),
+            'hepsiburadaPublication'=>$hb,
+            ...($defaults?['listingDefaults'=>$defaults]:[]),
             'sellerFieldSchema'=>($company===1||$batchEnabled)?ListingDraftFields::schema($fiesta):[],
             'channels'=>(new InventoryChannelTemplates($this->db))->preview($company,$card['product_key'],$data['descriptions'])];
     }

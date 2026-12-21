@@ -5,6 +5,8 @@ import {esc} from './ui.js';
 import {markRequiredLabel} from './listing-draft-details.js';
 import {amazonFieldHelp,amazonListingDefaults,cardAttribute} from './listing-card-defaults.js';
 import {acceptDialogFieldDefaults} from './dialog-drafts.js';
+import {parseMoneyAmount,displayMoneyAmount} from './money-value.js';
+import {confirmAction} from './action-confirmation.js';
 
 export const directDraftImageLimit=12;
 
@@ -52,6 +54,11 @@ const deliveryOptions={
  deliveryType:{caption:'Teslimat tipi',choices:{1:'Servis aracı',2:'Kargo',3:'Kargo ve servis aracı'}},
  deliveryMessageType:{caption:'Teslimat süresi',choices:{1:'Çiçek servisi',4:'Aynı gün kargo',5:'1–3 iş günü',6:'1–5 iş günü',7:'1–7 iş günü',13:'3–5 iş günü',18:'1–2 iş günü',19:'1–10 iş günü'}}
 };
+function sellerCodeField(name,caption,maxLength){
+ const list='listing-seller-values-'+(++optionSequence);
+ return '<label>'+caption+' *<input name="'+name+'" maxlength="'+maxLength+'" list="'+list+'" aria-required="true">'+
+  '<datalist id="'+list+'"></datalist></label>';
+}
 function directDetails(item,cicek,mirakl,draft){
  return '<p class="form-help product-field-wide" data-direct-category-status role="status"></p>'+
   listingImageField('directImages',/^https:\/\//.test(item.imageUrl??'')?[item.imageUrl]:[],{maxLength:directDraftImageLimit*2049-1})+
@@ -59,8 +66,8 @@ function directDetails(item,cicek,mirakl,draft){
    const saved=draft?.publicationDraft?.[name];
    return listingOptionField({name,caption:caption+' *',required:' aria-required="true"',value:Object.hasOwn(choices,saved)?String(saved):''});
   }).join(''):'')+
-  (mirakl?'<label>Ürün durum kodu *<input name="directCondition" maxlength="30" aria-required="true"></label>'+
-   '<label>Lojistik sınıfı kodu *<input name="directLogistic" maxlength="50" aria-required="true"></label>'+
+  (mirakl?sellerCodeField('directCondition','Ürün durum kodu',30)+
+   sellerCodeField('directLogistic','Lojistik sınıfı kodu',50)+
    '<label>Kargoya hazırlık süresi (gün) *<input name="directLeadTime" type="number" min="0" max="30" step="1" aria-required="true"></label>':'')+
   '<fieldset data-direct-fields class="product-field-wide"><legend>Kategori özellikleri</legend><div class="manual-field-grid" data-direct-fields-grid></div></fieldset>';
 }
@@ -244,7 +251,76 @@ function bindListingSearch(search,{field,current,signal,onSelect,onSearch,onOpen
  return {refresh,close,summary};
 }
 
-export function bindDirectCategories({form,details,categoryId,search,run,alive,signal,onSelect,isAmazon}){
+function exactSellerCategory(rows,name){
+ const normalize=value=>String(value??'').normalize('NFC').trim().toLocaleLowerCase('tr-TR').replace(/\s+/g,' ');
+ const parts=value=>normalize(value).split(/\s*›\s*|\s+[>/]\s+/);
+ const desired=parts(name);
+ if(!desired.at(-1))return null;
+ const matches=rows.filter(row=>{
+  const path=parts(row.path);
+  return desired.length===1?(path.at(-1)===desired[0]||normalize(row.label)===desired[0]):
+   path.join(' › ')===desired.join(' › ');
+ });
+ return matches.length===1?matches[0]:null;
+}
+
+// Resolve only this expanded channel's seller settings. Late results may offer choices,
+// but must never replace saved values, manual edits or a deliberately cleared field.
+function bindSellerDefaults({form,categoryId,search,run,signal,active,listingDefaults,directory,select}){
+ if(!listingDefaults)return null;
+ const fields=[
+  ['directCondition','condition','conditions'],['directLogistic','logisticClass','logistics'],['directLeadTime','leadTime']
+ ].map(([name,key,choices])=>({field:form.elements.namedItem(name),key,choices})).filter(({field})=>field);
+ const edited=new Set();
+ for(const field of [search,categoryId,...fields.map(row=>row.field)]){
+  for(const type of ['input','change'])field.addEventListener(type,()=>edited.add(field),{signal});
+ }
+ const missing=field=>!edited.has(field)&&!field.value.trim()&&!field.matches(':disabled');
+ const available=field=>missing(field)&&field.ownerDocument?.activeElement!==field;
+ let attempted=false,settings=null,applied=false;
+ return async function apply(){
+  if(!active())return;
+  if(!attempted){
+   attempted=true;
+   if(!missing(categoryId)&&!fields.some(({field})=>missing(field)))return;
+   try{settings=await run('seller-defaults')??{};}
+   catch{settings={};}
+  }
+  if(!active()||!settings)return;
+  if(!applied){
+   applied=true;
+   for(const {field,key,choices} of fields){
+    if(choices&&field.list&&Array.isArray(settings[choices])){
+     const options=new Map();
+     for(const row of settings[choices]){
+      const code=typeof row?.code==='string'?row.code.trim():'';
+      if(!code||code.length>field.maxLength||options.has(code))continue;
+      const option=document.createElement('option');
+      option.value=code;option.label=String(row.label||code);
+      options.set(code,option);
+     }
+     field.list.replaceChildren(...options.values());
+    }
+    const value=settings[key];
+    if(!available(field)||(key==='leadTime'?(!Number.isInteger(value)||value<0||value>30):
+     (typeof value!=='string'||!value.trim()||value.trim().length>field.maxLength)))continue;
+    field.value=String(value).trim();
+    field.dispatchEvent(new Event('change',{bubbles:true}));
+    acceptDialogFieldDefaults(form,[field.name],{reorder:true});
+   }
+  }
+  if(!available(categoryId)||!available(search))return;
+  const id=typeof settings.categoryId==='string'?settings.categoryId.trim():'';
+  const name=settings.categoryName||listingDefaults.categoryName;
+  const match=id?{id,path:settings.categoryName||id}:exactSellerCategory(directory(),name);
+  if(!match?.id||typeof match.id!=='string'||match.id.length>120)return;
+  select(match);
+  categoryId.dispatchEvent(new Event('change',{bubbles:true}));
+  acceptDialogFieldDefaults(form,['categoryId'],{reorder:true});
+ };
+}
+
+export function bindDirectCategories({form,details,categoryId,search,run,alive,signal,onSelect,isAmazon,listingDefaults}){
  const title=form.elements.namedItem('title');
  const active=()=>alive()&&!signal.aborted&&details.open;
  let directory=[],pending=null,revision=0,timer;
@@ -256,6 +332,11 @@ export function bindDirectCategories({form,details,categoryId,search,run,alive,s
   },
   onSearch:schedule
  });
+ const applyDefaults=bindSellerDefaults({form,categoryId,search,run,signal,active,listingDefaults,directory:()=>directory,select(row){
+  categoryId.value=row.id;
+  searchBox.refresh(directory,[row]);
+  onSelect();
+ }});
  async function load(){
   if(!active())return;
   const serial=++revision;
@@ -270,6 +351,7 @@ export function bindDirectCategories({form,details,categoryId,search,run,alive,s
   const message=all.status==='rejected'||top.status==='rejected'?
    'Kategoriler alınamadı. Tekrar aramak için Enter’a basın.':'Eşleşen kategori bulunamadı.';
   searchBox.refresh(directory,top.value?.items??[],message);
+  void applyDefaults?.();
  }
  function schedule(immediate=false){
   if(!isAmazon&&(directory.length||pending))return;
@@ -281,6 +363,7 @@ export function bindDirectCategories({form,details,categoryId,search,run,alive,s
  signal.addEventListener('abort',()=>clearTimeout(timer),{once:true});
  function initialize(){
   if(!details.open){++revision;clearTimeout(timer);searchBox.close();return;}
+  void applyDefaults?.();
   if(!directory.length||isAmazon&&!categoryId.value)void load();
   else searchBox.refresh(directory);
  }
@@ -334,6 +417,106 @@ export function bindListingOption(select,{items,current,signal,read,initial,onDe
  return {...picker,refresh:fill};
 }
 
+const amazonFingerprint=value=>typeof value==='string'&&/^[a-f0-9]{64}$/.test(value);
+
+// Offer-only publication uses the card and the displayed terms, never the catalog editor's draft.
+export function bindAmazonPublication({form,details,actions,item,preview,submit,result,detailed,alive,signal,version,
+ request,confirm=confirmAction,refresh}){
+ const panel=document.createElement('fieldset');
+ panel.hidden=true;
+ panel.innerHTML='<legend>Amazon kataloğundaki ürünü satışa aç</legend>'+
+  '<div class="manual-field-grid"><p class="form-help">Kartın barkoduyla eşleşen ürünü arayın. Yukarıdaki stok ve satış fiyatı kullanılır. Amazon’daki görseller ve özellikler korunur.</p>'+
+  '<label>Marka <input data-amazon-offer-brand aria-required="true" maxlength="180" autocomplete="off"></label>'+
+  '<button type="button" class="btn secondary" data-amazon-offer-preview>Amazon’da eşleşme ara</button>'+
+  '<p class="form-help" role="status" data-amazon-offer-result></p></div>';
+ actions.prepend(panel);
+ const brand=panel.querySelector('[data-amazon-offer-brand]'),lookup=panel.querySelector('[data-amazon-offer-preview]');
+ const note=panel.querySelector('[data-amazon-offer-result]');
+ brand.value=item.brandConflict?'':String(item.brand??'').trim();
+ brand.readOnly=Boolean(brand.value);
+ let state=null,proof=null,revision=0,busy=false;
+ const active=()=>alive()&&!signal.aborted&&details.open;
+ const snapshot=()=>JSON.stringify([version(),revision,...Array.from(form.elements,field=>[field.name,field.value,field.checked])]);
+ const validProof=()=>proof&&proof.snapshot===snapshot();
+ function render(){
+  const full=state?.amazonListingPreviewAvailable===true;
+  const blocked=busy||!state||Boolean(state.job);
+  panel.hidden=state?.amazonOfferAvailable!==true||Boolean(state.job);
+  lookup.disabled=blocked||panel.hidden;
+  preview.hidden=submit.hidden=detailed&&!full;
+  preview.disabled=blocked;
+  submit.disabled=blocked||!(state?.ready===true||full&&validProof());
+  if(full){
+   preview.textContent='Yeni ürünü doğrula';
+   submit.textContent='Yeni ürünü gönder';
+   submit.title=submit.disabled&&!blocked?'Önce güncel taslağı Amazon’da doğrulayın.':'';
+  }
+ }
+ function invalidate(){
+  revision++;
+  if(proof)result.textContent='Taslak değişti. Yeni ürünü tekrar doğrulayın.';
+  proof=null;
+  note.textContent='';
+  render();
+ }
+ for(const type of ['input','change'])form.addEventListener(type,invalidate,{signal});
+ details.addEventListener('toggle',()=>{if(!details.open){state=null;invalidate();}},{signal});
+ function terms(){
+  const quantity=Number(form.elements.namedItem('quantity').value);
+  const priceCents=parseMoneyAmount(form.elements.namedItem('price').value);
+  if(!brand.value.trim())throw new Error('Ürünün markasını girin.');
+  if(item.barcode?.length!==13||!hasValidGtin(item.barcode))throw new Error('Kartta geçerli bir EAN-13 barkodu gerekiyor.');
+  if(!Number.isInteger(quantity)||quantity<1||quantity>100000000||priceCents<1)
+   throw new Error('Stok adedi ve satış fiyatı sıfırdan büyük olmalı.');
+  return {version:version(),quantity,priceCents,brand:brand.value.trim()};
+ }
+ lookup.onclick=async()=>{
+  if(!active()||busy||lookup.disabled||panel.hidden)return;
+  busy=true;render();
+  try{
+   const input=terms(),stamp=snapshot();
+   const current=()=>active()&&!panel.hidden&&stamp===snapshot()&&input.brand===brand.value.trim();
+   note.textContent='Amazon Türkiye kataloğu ve satış koşulları kontrol ediliyor…';
+   const match=await request({action:'amazon-offer-preview',...input});
+   if(!current())return;
+   if(match?.status!=='valid'||!amazonFingerprint(match.fingerprint)||typeof match.asin!=='string'||!/^[A-Z0-9]{10}$/.test(match.asin)||
+    match.sku!==item.sku||match.barcode!==item.barcode||match.quantity!==input.quantity||match.priceCents!==input.priceCents||
+    typeof match.brand!=='string'||match.brand.trim().toLowerCase()!==input.brand.toLowerCase()||
+    typeof match.title!=='string'||!match.title.trim())throw new Error('Amazon eşleşmesi stok kartı ve satış bilgileriyle doğrulanamadı.');
+   const summary=match.title+' · '+match.brand+' · ASIN '+match.asin+' · SKU '+match.sku+' · EAN '+match.barcode+
+    ' · '+match.quantity+' adet · '+displayMoneyAmount(match.priceCents)+' ₺';
+   note.textContent=summary;
+   const confirmed=await confirm(summary+'. Aynı ürün olduğunu doğruluyor ve bu koşullarla Amazon Türkiye’de satışa açmak istiyor musunuz?',
+    {heading:'Amazon ürününü karşılaştırın',scope:item.title,approveLabel:'Onayla ve satışa gönder'});
+   if(!confirmed||!current())return;
+   note.textContent='Amazon satış isteği gönderiliyor…';
+   const job=await request({action:'amazon-offer-submit',...input,confirmed:true,fingerprint:match.fingerprint,asin:match.asin});
+   if(active()){state={...state,job};note.textContent=messages[job?.state]??'Gönderim sonucu kontrol ediliyor.';void refresh();}
+  }catch(error){if(active())note.textContent=error.message;}
+  finally{busy=false;if(alive())render();}
+ };
+ return {
+  update(next){state=next;if(!state?.amazonListingPreviewAvailable||state.job)proof=null;render();},
+  start(action){
+   if(!active()||busy||(action==='submit'?submit:preview).disabled)return null;
+   const verified=action==='submit'&&validProof();
+   if(action==='submit'&&!verified&&!state?.ready){invalidate();result.textContent='Önce güncel taslağı tekrar doğrulayın.';return null;}
+   const grant=verified?{fingerprint:proof.fingerprint,submissionId:proof.submissionId}:{};
+   proof=null;busy=true;render();
+   return grant;
+  },
+  snapshot,
+  review(data,stamp){
+   if(!active()||stamp!==snapshot())throw new Error('Taslak değişti. Yeni ürünü tekrar doğrulayın.');
+   if(data.status!=='valid'||!state?.amazonListingPreviewAvailable)return;
+   if(!amazonFingerprint(data.fingerprint)||typeof data.submissionId!=='string'||!/^[a-zA-Z0-9_-]{1,100}$/.test(data.submissionId))
+    throw new Error('Amazon ürün doğrulama kaydı alınamadı.');
+   proof={fingerprint:data.fingerprint,submissionId:data.submissionId,snapshot:stamp};
+  },
+  finish(){busy=false;render();}
+ };
+}
+
 export function mountDirectListing(form,{company,item,channel,draft,alive,signal,version,ensureSaved,detailed=false}){
  const details=form.closest('details');
  const search=form.querySelector('[data-direct-search]');
@@ -352,7 +535,7 @@ export function mountDirectListing(form,{company,item,channel,draft,alive,signal
  signal.addEventListener('abort',()=>optionListeners?.abort(),{once:true});
  const categoryValues=new Map(draft?.categoryId?[[draft.categoryId,defaults.fields??{}]]:[]);
  let validationCategory='',missingFields=new Set();
- let renderedCategory='';
+ let renderedCategory='',loadingCategory='';
  let schemaRequiresDescription=false;
  let categoryRequest=0,publishing=false;
  const run=(action,extra={},requestSignal=signal)=>api(base+'&'+new URLSearchParams({action,...extra}),'GET',undefined,{signal:requestSignal});
@@ -402,7 +585,9 @@ export function mountDirectListing(form,{company,item,channel,draft,alive,signal
   }
  },{signal});
  async function loadFields(){
+  if(categoryId.value&&categoryId.value===loadingCategory)return;
   const selected=categoryId.value,serial=++categoryRequest;
+  loadingCategory=selected;
   optionListeners?.abort();
   if(selected!==validationCategory){validationCategory='';missingFields.clear();}
   if(renderedCategory){
@@ -454,7 +639,7 @@ export function mountDirectListing(form,{company,item,channel,draft,alive,signal
    info.textContent=manual.length?'':'Bu kategori için elle doldurulacak özellik bulunamadı.';
    grid.querySelectorAll('label').forEach(label=>markRequiredLabel(label));
    markMissingFields();
-   if(item.sourceFeatures)acceptDialogFieldDefaults(form,[],{reorder:true});
+   if(item.sourceFeatures||item.listingDefaults)acceptDialogFieldDefaults(form,[],{reorder:true});
    for(const select of grid.querySelectorAll('[data-value-list]')){
     const field=listedFields.get(select.name),code=select.dataset.valueList;
     const allowDefault=!Object.hasOwn(saved,field.id)&&!(isAmazon&&amazonVerifiedFields.has(field.id))&&
@@ -483,9 +668,10 @@ export function mountDirectListing(form,{company,item,channel,draft,alive,signal
    retry.type='button';retry.className='btn';retry.textContent='Özellikleri yeniden yükle';
    retry.onclick=()=>void loadFields();
    info.replaceChildren(error.message+' ',retry);
-  }
+  }finally{if(serial===categoryRequest)loadingCategory='';}
  }
- bindDirectCategories({form,details,categoryId,search,run,alive,signal,isAmazon,onSelect:()=>void loadFields()});
+ bindDirectCategories({form,details,categoryId,search,run,alive,signal,isAmazon,onSelect:()=>void loadFields(),
+  listingDefaults:['amazontr','mediamarkt','teknosa'].includes(channel.id)?item.listingDefaults:null});
  function clearSavedStatus(){
   const status=details.querySelector('[data-editor-status]');
   if(status?.textContent==='İlan taslağı kaydedildi.')status.textContent='';
@@ -497,19 +683,23 @@ export function mountDirectListing(form,{company,item,channel,draft,alive,signal
   if(categoryId.value&&grid.dataset.ready!=='true'&&renderedCategory!==categoryId.value)void loadFields();
   void updateJob();
  },{signal});
- let checkTimer;
+ const amazon=isAmazon?bindAmazonPublication({form,details,actions,item,preview,submit,result,detailed,alive,signal,version,
+  request:body=>api(base,'POST',{provider:channel.id,...body},{signal}),refresh:updateJob}):null;
+ let checkTimer,jobRead=0;
  async function updateJob(){
   if(!alive()||!details.open)return;
+  const read=++jobRead;
   try{
    const state=await api(base,'GET',undefined,{signal});
-   if(!alive())return;
+   if(!alive()||!details.open||read!==jobRead)return;
    const status=state.job?.state;
    job.textContent=status?(messages[status]??'Gönderim sonucu bekleniyor'):'';
    submit.title=!state.ready&&!status?'Bu mağazada ilan gönderimi henüz etkinleştirilmedi.':'';
    submit.disabled=!state.ready||Boolean(status);
+   amazon?.update(state);
    if(['queued','sending','waiting','stock_required','stock_sending','stock_waiting'].includes(status))
     {clearTimeout(checkTimer);checkTimer=setTimeout(updateJob,10000);}
-  }catch(error){if(alive())job.textContent=error.message;}
+  }catch(error){if(alive()&&read===jobRead){job.textContent=error.message;amazon?.update(null);}}
  }
  async function perform(action){
   if(!alive()||publishing)return;
@@ -517,11 +707,15 @@ export function mountDirectListing(form,{company,item,channel,draft,alive,signal
    result.textContent='Kategori alanları yüklenince doğrulamayı yeniden başlatın.';
    return;
   }
+  const grant=amazon?amazon.start(action):{};
+  if(!grant)return;
   publishing=true;preview.disabled=true;submit.disabled=true;result.replaceChildren();
   try{
-   if(!await ensureSaved()||!alive())return;
-   const changed=await api(base,'POST',{provider:channel.id,action,version:version(),confirmed:action==='submit'},{signal});
+   if((!grant.fingerprint&&!await ensureSaved())||!alive())return;
+   const stamp=amazon?.snapshot();
+   const changed=await api(base,'POST',{provider:channel.id,action,version:version(),confirmed:action==='submit',...grant},{signal});
    if(!alive())return;
+   if(action==='preview')amazon?.review(changed,stamp);
    if(action==='preview')setPreviewIssues(changed.issues);
    const p=document.createElement('p');
    p.textContent=action==='submit'?'İlan gönderimi sıraya alındı.':{
@@ -536,7 +730,7 @@ export function mountDirectListing(form,{company,item,channel,draft,alive,signal
     result.append(list);
    }
   }catch(error){if(alive())result.textContent=error.message;}
-  finally{publishing=false;if(alive()){preview.disabled=false;void updateJob();}}
+  finally{publishing=false;if(alive()){preview.disabled=false;amazon?.finish();void updateJob();}}
  }
  preview.onclick=()=>void perform('preview');
  submit.hidden=detailed;

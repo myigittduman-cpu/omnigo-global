@@ -420,13 +420,13 @@ final class DirectListingPublication
     }
 
     /** Offer-only submissions must never create or modify a product detail page. */
-    public function prepareAmazonOffer(array $card,string $asin,int $qty,int $priceCents,string $brand):array
+    public function prepareAmazonOffer(array $card,?string $asin,int $qty,int $priceCents,string $brand):array
     {
         $sku=StockGatewayReceipt::code($card['sku']??null);
         $barcode=StockGatewayReceipt::code($card['barcode']??null);
         $seller=$this->config['sellerId']??null;
         if($this->provider!=='amazontr'||!is_string($seller)||!preg_match('/^[A-Z0-9]{1,40}$/D',$seller)
-            ||!preg_match('/^[A-Z0-9]{10}$/D',$asin)||in_array($sku,['.','..'],true)
+            ||($asin!==null&&!preg_match('/^[A-Z0-9]{10}$/D',$asin))||in_array($sku,['.','..'],true)
             ||preg_match('/^HBC(?:V)?[A-Z0-9]{10,}$/iD',$sku)||strlen($barcode)!==13||!InventoryCatalog::validGtin($barcode)
             ||StockGatewayReceipt::quantity($qty)<1||$priceCents<1||$priceCents>100000000000)
             throw new \DomainException('Amazon satıcı, stok kodu, EAN, ASIN, adet veya fiyat bilgisi geçersiz.');
@@ -437,7 +437,9 @@ final class DirectListingPublication
         $catalog=$this->get('/catalog/2022-04-01/items',['identifiers'=>$barcode,'identifiersType'=>'EAN',
             'includedData'=>'summaries,identifiers','pageSize'=>20]);
         $items=$catalog['items']??null;
-        if(($catalog['numberOfResults']??null)!==1||!is_array($items)||count($items)!==1||($items[0]['asin']??null)!==$asin||
+        $asin??=$items[0]['asin']??null;
+        if(!is_string($asin)||!preg_match('/^[A-Z0-9]{10}$/D',$asin)||($catalog['numberOfResults']??null)!==1||
+            !is_array($items)||count($items)!==1||($items[0]['asin']??null)!==$asin||
             !empty($catalog['pagination']['nextToken']))
             throw new \DomainException('Amazon kataloğunda barkod tek bir ASIN ile doğrulanamadı.');
         $inMarket=static fn(array $row):bool=>($row['marketplaceId']??null)===self::MARKET;
@@ -465,6 +467,10 @@ final class DirectListingPublication
         $check=$this->http->request('PUT',$this->itemUrl($sku,['mode'=>'VALIDATION_PREVIEW','issueLocale'=>'tr_TR',
             'includedData'=>'identifiers,issues']),$this->headers,$data,$this->deadline);
         $id=$check['submissionId']??null;
+        foreach(is_array($check['issues']??null)?$check['issues']:[] as $issue){
+            if((string)($issue['code']??'')==='5886'&&($issue['severity']??null)==='ERROR')
+                throw new \DomainException('Amazon 5886 — '.$asin.' kısıtlanmış jenerik bir ürün. Amazon bu ürüne yeni satıcı eklenmesine izin vermiyor.');
+        }
         if(($check['status']??null)!=='VALID'||($check['sku']??null)!==$sku||!is_string($id)||
             !preg_match('/^[a-zA-Z0-9_-]{1,100}$/D',$id)||!is_array($check['issues']??[])||
             array_filter($check['issues']??[],static fn($issue)=>!in_array($issue['severity']??null,['WARNING','INFO'],true)))
@@ -474,7 +480,8 @@ final class DirectListingPublication
             if(!is_array($ids)||count($ids)!==1||($ids[0]['marketplaceId']??null)!==self::MARKET||($ids[0]['asin']??null)!==$asin)
                 throw new \DomainException('Amazon teklif önizlemesi beklenen ASIN ile eşleşmedi.');
         }
-        return ['sku'=>$sku,'barcode'=>$barcode,'expectedAsin'=>$asin,'offerBrand'=>$brand,'previewId'=>$id,'data'=>$data,'imageCount'=>0];
+        return ['sku'=>$sku,'barcode'=>$barcode,'expectedAsin'=>$asin,'offerBrand'=>$brand,'offerTitle'=>$summaries[0]['itemName']??'',
+            'previewId'=>$id,'data'=>$data,'imageCount'=>0];
     }
 
     private function requireMissingAmazonSku(string $sku):void
@@ -495,10 +502,25 @@ final class DirectListingPublication
             ($payload['imageCount']??null)!==0||array_key_exists('cardBarcode',$payload))
             throw new \DomainException('Amazon teklifinin önizleme ve kimlik bilgileri eksik.');
         $fresh=$this->prepareAmazonOffer($payload,$payload['expectedAsin'],$quantity,$price,$payload['offerBrand']);
-        if($fresh['data']!==$payload['data'])throw new \DomainException('Amazon teklifi doğrulanan içerikle uyuşmuyor.');
+        if($fresh['data']!==$payload['data']||(isset($payload['offerTitle'])&&$fresh['offerTitle']!==$payload['offerTitle']))
+            throw new \DomainException('Amazon teklifi doğrulanan içerikle uyuşmuyor.');
     }
 
-    public function preview(array $payload):array
+    public function previewNewAmazonProduct(array $payload):array
+    {
+        $ean=$payload['barcode']??'';
+        if($this->provider!=='amazontr'||($payload['data']['requirements']??null)!=='LISTING'||
+            !is_string($ean)||strlen($ean)!==13||!InventoryCatalog::validGtin($ean)||isset($payload['cardBarcode'])||
+            ($payload['data']['attributes']['externally_assigned_product_identifier'][0]['value']??null)!==$ean)
+            throw new \DomainException('Yeni Amazon ürününde karttaki doğrulanmış EAN-13 barkodu gerekiyor.');
+        $this->requireMissingAmazonSku($payload['sku']);
+        $catalog=$this->get('/catalog/2022-04-01/items',['identifiers'=>$ean,'identifiersType'=>'EAN','includedData'=>'summaries','pageSize'=>20]);
+        if(($catalog['numberOfResults']??null)!==0||($catalog['items']??null)!==[]||!empty($catalog['pagination']['nextToken']))
+            throw new \DomainException('Bu barkodun Amazon kataloğunda bulunmadığı doğrulanamadı. Önce Amazon’da eşleşme arayın.');
+        return $this->preview($payload,true);
+    }
+
+    public function preview(array $payload,bool $proof=false):array
     {
         if($this->provider!=='amazontr')return ['status'=>'prepared','issues'=>[]];
         $reply=$this->http->request('PUT',$this->itemUrl($payload['sku'],['mode'=>'VALIDATION_PREVIEW','issueLocale'=>'tr_TR']),
@@ -507,6 +529,13 @@ final class DirectListingPublication
         if(!in_array($status,['VALID','INVALID'],true))throw new MarketplaceStockFailure();
         $issues=array_map(static fn($issue)=>['severity'=>$issue['severity']??'','code'=>$issue['code']??'',
             'message'=>$issue['message']??'','fields'=>$issue['attributeNames']??[]],$reply['issues']??[]);
+        if($proof&&$status==='VALID'){
+            $id=$reply['submissionId']??null;
+            if(($reply['sku']??null)!==$payload['sku']||!is_string($id)||!preg_match('/^[a-zA-Z0-9_-]{1,100}$/D',$id)||
+                array_filter($issues,static fn($i)=>!in_array($i['severity'],['WARNING','INFO'],true)))
+                throw new \DomainException('Amazon önizleme kimliğini doğrulamadı.');
+            return ['status'=>'valid','issues'=>$issues,'submissionId'=>$id];
+        }
         return ['status'=>strtolower($status),'issues'=>$issues];
     }
 
@@ -595,6 +624,10 @@ final class DirectListingPublication
         if($this->provider==='amazontr'){
             $offer=($data['requirements']??null)==='LISTING_OFFER_ONLY'||isset($payload['expectedAsin'])||isset($payload['previewId']);
             if($offer)$this->recheckAmazonOffer($payload);
+            elseif(isset($payload['_amazonConfirmation'])){
+                if(($this->previewNewAmazonProduct($payload)['status']??null)!=='valid')
+                    throw new \DomainException('Amazon ürün kontrolü değişti. Alanları yeniden doğrulayın.');
+            }
             else $this->requireMissingAmazonSku($sku);
             $reply=$this->http->request('PUT',$this->itemUrl($sku),$this->headers,$data,$this->deadline,true);
             if(($reply['status']??null)!=='ACCEPTED')throw new \DomainException('Amazon ilan gönderimini kabul etmedi.');
@@ -734,5 +767,182 @@ final class DirectListingPublication
             throw new MarketplaceStockFailure();
         return ($item['active']??null)===true&&($item['quantity']??null)===$quantity&&MarketplacePrice::cents($item['applicable_pricing']['price']??$item['price']??null)===(int)round($payload['data']['offer']['price']*100)
             ?'approved':'stock_waiting';
+    }
+
+    /** Read only the authenticated shop's settings. No grant or draft is created. */
+    public function sellerDefaults(array $card,string $categoryName='',int|float|null $desi=null):array
+    {
+        if($this->provider!=='amazontr'&&!self::mirakl($this->provider))return [];
+        $sku=StockGatewayReceipt::code($card['sku']??null);
+        $barcode=$card['barcode']??'';
+        if(!is_string($barcode)||($barcode!==''&&!InventoryCatalog::validGtin($barcode)))return [];
+        if($this->provider==='amazontr')return $this->amazonSellerDefaults($sku,$barcode,$card);
+
+        $shop=StockGatewayReceipt::seller($this->config['shopId']??null);
+        $account=$this->get('/api/account');
+        if(StockGatewayReceipt::seller($account['shop_id']??null)!==$shop||($account['shop_state']??null)!=='OPEN'||
+            ($account['offers_enabled']??true)!==true||($account['currency_iso_code']??null)!=='TRY')
+            throw new \DomainException('Pazaryeri mağazası veya teklif durumu doğrulanamadı.');
+        [$conditions,$new]=self::sellerChoices($this->get('/api/offers/states'),'offer_states',$shop);
+        [$logistics,$classes]=self::sellerChoices($this->get('/api/shipping/logistic_classes'),'logistic_classes',$shop);
+        $result=['conditions'=>$conditions,'logistics'=>$logistics];
+        $offers=self::sellerRows($this->get('/api/offers',['sku'=>$sku,'max'=>25]),'offers',$shop);
+        $offer=$offers[0]??[];
+        if(count($offers)>1||($offers&&!self::sameMiraklOffer($offer,$sku,$barcode)))return $result;
+
+        $shipping=$account['shipping']??[];
+        if(!is_array($shipping))throw new MarketplaceStockFailure();
+        $classes[]=$account['default_logistic_class']??null;
+        $classes[]=$shipping['default_logistic_class']??null;
+        $classes[]=$shipping['logistic_class_code']??null;
+        $logistic=$offer['logistic_class']??$offer['logistic_class_code']??null;
+        $condition=$offer['state_code']??$offer['state']['code']??null;
+        $class=self::confirmedChoice($logistics,$logistic!==null?[$logistic]:$classes);
+        if($this->provider==='mediamarkt'&&$class===null&&$logistic===null&&!array_filter($classes,static fn($code)=>$code!==null)
+            &&$desi!==null&&$desi>0&&$desi<=300){
+            $packages=[];
+            foreach($logistics as $entry){
+                if(!preg_match('/\bpaket\b.*?(\d+)\s*[-–]\s*(\d+)\s+desi\b/iu',$entry['label'],$range))continue;
+                if($desi>=(int)$range[1]&&$desi<=(int)$range[2])$packages[]=$entry['code'];
+            }
+            if(count($packages)===1)$class=$packages[0];
+        }
+        $state=self::confirmedChoice($conditions,$condition!==null?[$condition]:$new);
+        if($state!==null)$result['condition']=$state;
+        if($class!==null)$result['logisticClass']=$class;
+        $days=[];
+        foreach([$offer,$shipping,$account] as $index=>$settings){
+            foreach(['leadtime_to_ship','lead_time_to_ship','default_leadtime_to_ship','default_lead_time_to_ship'] as $key){
+                $value=$settings[$key]??null;
+                if($value!==null)$days[]=is_int($value)&&$value>=0&&$value<=30?$value:null;
+            }
+            if($index===0&&$days)break;
+        }
+        if(isset($days[0])&&count(array_unique($days,SORT_STRING))===1)$result['leadTime']=$days[0];
+
+        $code=$offer['category_code']??$offer['product_category_code']??null;
+        if($code!==null&&$code!==''){
+            if(!is_string($code)&&!is_int($code))throw new MarketplaceStockFailure();
+            $result['categoryId']=self::categoryCode((string)$code);
+            $label=$offer['category_label']??$offer['product_category_label']??null;
+            if(is_string($label)&&trim($label)!=='')$result['categoryName']=trim($label);
+        }elseif(trim($categoryName)!==''){
+            $normalize=static fn(string $name):string=>mb_strtolower(str_replace('İ','i',trim($name)),'UTF-8');
+            $wanted=$normalize($categoryName);
+            $matches=[];
+            foreach($this->categories() as $row){
+                $path=explode(' / ',$row['path']);
+                if($normalize(end($path))===$wanted||$normalize($row['path'])===$wanted)$matches[]=$row;
+            }
+            if(count($matches)===1){
+                $result['categoryId']=self::categoryCode($matches[0]['id']);
+                $result['categoryName']=$matches[0]['path'];
+            }
+        }
+        return $result;
+    }
+
+    private static function sellerRows(array $response,string $key,string $shop):array
+    {
+        $rows=$response[$key]??null;
+        if(!is_array($rows)||!array_is_list($rows)||($response['total_count']??count($rows))!==count($rows)||
+            (isset($response['shop_id'])&&StockGatewayReceipt::seller($response['shop_id'])!==$shop))throw new MarketplaceStockFailure();
+        foreach($rows as $row){
+            if(!is_array($row)||(isset($row['shop_id'])&&StockGatewayReceipt::seller($row['shop_id'])!==$shop))
+                throw new MarketplaceStockFailure();
+        }
+        return $rows;
+    }
+
+    private static function sellerChoices(array $response,string $key,string $shop):array
+    {
+        $states=$key==='offer_states';
+        $choices=[];$defaults=[];
+        foreach(self::sellerRows($response,$key,$shop) as $row){
+            if(($row['active']??true)!==true||($row['is_active']??true)!==true)continue;
+            $code=$row['code']??$row[$states?'state_code':'logistic_class_code']??null;
+            if(is_int($code))$code=(string)$code;
+            $label=$row['label']??$row['description']??null;
+            if(!is_string($code)||!preg_match($states?'/^[A-Za-z0-9_-]{1,30}$/D':'/^[A-Za-z0-9_-]{1,50}$/D',$code)||
+                isset($choices[$code])||!is_string($label)||trim($label)===''||mb_strlen($label)>200||preg_match('/[[:cntrl:]]/u',$label))
+                throw new MarketplaceStockFailure();
+            $choices[$code]=['code'=>$code,'label'=>trim($label)];
+            $default=$states?($row['is_new']??in_array(mb_strtolower(str_replace('İ','i',trim($label))),['yeni','new'],true)):
+                ($row['is_default']??$row['default']??false);
+            if($default===true)$defaults[]=$code;
+        }
+        return [array_values($choices),$defaults];
+    }
+
+    private static function confirmedChoice(array $choices,array $candidates):?string
+    {
+        $unique=null;
+        $codes=array_column($choices,'code');
+        foreach($candidates as $candidate){
+            if($candidate===null||$candidate==='')continue;
+            if(is_array($candidate))$candidate=$candidate['code']??null;
+            if(is_int($candidate))$candidate=(string)$candidate;
+            if(!in_array($candidate,$codes,true)||($unique!==null&&$unique!==$candidate))return null;
+            $unique=$candidate;
+        }
+        return $unique;
+    }
+
+    private static function sameMiraklOffer(array $offer,string $sku,string $barcode):bool
+    {
+        if(($offer['shop_sku']??null)!==$sku||($offer['currency_iso_code']??'TRY')!=='TRY')return false;
+        $references=$offer['product_references']??[];
+        if(!is_array($references)||!array_is_list($references))return false;
+        foreach($references as $ref){
+            if(!is_array($ref))return false;
+            if(in_array($ref['reference_type']??null,['EAN','EAN13','GTIN'],true)&&($ref['reference']??null)!==$barcode)return false;
+        }
+        return ($offer['product_id_type']??null)!=='EAN'||($offer['product_id']??null)===$barcode;
+    }
+
+    private function amazonSellerDefaults(string $sku,string $barcode,array $card):array
+    {
+        $seller=$this->config['sellerId']??null;
+        if(!is_string($seller)||!preg_match('/^[A-Z0-9]{1,40}$/D',$seller))throw new \DomainException('Amazon satıcı kimliği doğrulanamadı.');
+        $inMarket=static fn($row):bool=>is_array($row)&&($row['marketplaceId']??null)===self::MARKET;
+        $asin=null;
+        try{
+            $listing=$this->http->request('GET',$this->itemUrl($sku,['includedData'=>'summaries,attributes']),$this->headers,null,$this->deadline);
+            if(($listing['sku']??null)!==$sku||($listing['sellerId']??$seller)!==$seller)return [];
+            $summaries=array_values(array_filter((array)($listing['summaries']??[]),$inMarket));
+            if(count($summaries)!==1)return [];
+            $ids=$listing['attributes']['externally_assigned_product_identifier']??[];
+            if(!is_array($ids)||!array_is_list($ids))return [];
+            foreach($ids as $id){
+                if(($id['marketplace_id']??self::MARKET)===self::MARKET&&($id['value']??null)!==$barcode)return [];
+            }
+            $asin=$summaries[0]['asin']??null;
+            $type=$summaries[0]['productType']??'';
+            if(is_string($type)&&$type!=='')return ['categoryId'=>self::categoryCode($type)];
+        }catch(MarketplaceStockFailure $failure){
+            if($failure->httpStatus!==404)throw $failure;
+        }
+        if(strlen($barcode)===13){
+            $reply=$this->get('/catalog/2022-04-01/items',['identifiers'=>$barcode,'identifiersType'=>'EAN',
+                'includedData'=>'identifiers,productTypes','pageSize'=>20]);
+            $items=$reply['items']??null;
+            if(!is_array($items)||!array_is_list($items)||($reply['numberOfResults']??null)!==count($items)||
+                count($items)>1||!empty($reply['pagination']['nextToken']))return [];
+            if($items){
+                $entry=$items[0];
+                if(!is_string($entry['asin']??null)||!preg_match('/^[A-Z0-9]{10}$/D',$entry['asin'])||
+                    ($asin!==null&&$entry['asin']!==$asin))return [];
+                $ids=array_values(array_filter((array)($entry['identifiers']??[]),$inMarket));
+                $types=array_values(array_filter((array)($entry['productTypes']??[]),$inMarket));
+                if(count($ids)!==1||count($types)!==1)return [];
+                $eans=array_values(array_filter((array)($ids[0]['identifiers']??[]),static fn($id)=>($id['identifierType']??null)==='EAN'));
+                if(count($eans)!==1||($eans[0]['identifier']??null)!==$barcode||!is_string($types[0]['productType']??null))return [];
+                return ['categoryId'=>self::categoryCode($types[0]['productType'])];
+            }
+        }
+        $title=trim($card['title']??'');
+        if($title==='')return [];
+        $types=$this->categories('',$title);
+        return count($types)===1?['categoryId'=>self::categoryCode($types[0]['id']),'categoryName'=>$types[0]['label']]:[];
     }
 }

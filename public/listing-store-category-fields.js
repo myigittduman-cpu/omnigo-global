@@ -15,6 +15,23 @@ export function exactMarketplaceBrand(result,name){
  return matches.length===1?matches[0]:null;
 }
 
+// Only a unique leaf (or an exact full path when provided) is safe to select.
+export function exactMarketplaceCategory(rows,name){
+ const parts=value=>brandKey(value).split(/\s*›\s*|\s+>\s+/);
+ const desired=parts(name);
+ if(!desired.at(-1)||!Array.isArray(rows))return null;
+ const matches=rows.filter(row=>{
+  if(!row?.id)return false;
+  const path=parts(row.label??row.path);
+  return desired.length===1?path.at(-1)===desired[0]:path.join(' › ')===desired.join(' › ');
+ });
+ return matches.length===1?matches[0]:null;
+}
+
+export function canSuggestListingValue(field){
+ return !field.value.trim()&&field.ownerDocument.activeElement!==field&&!field.matches(':disabled');
+}
+
 function bindBrandSearch(form,{company,provider,item,signal,alive}){
  const button=form.querySelector('[data-brand-dialog]');
  if(!button)return;
@@ -33,6 +50,11 @@ function bindBrandSearch(form,{company,provider,item,signal,alive}){
   show((automatic?'Pazaryerinden eşleşti · ':'Seçilen marka · ')+row.name);
  };
  field.addEventListener('input',()=>{edited=true;show('');},{signal});
+ if(item.listingDefaults){
+  const keepManual=()=>{edited=true;};
+  field.addEventListener('focus',keepManual,{signal});
+  button.addEventListener('click',keepManual,{signal});
+ }
  bindListingCategoryDialog(button,{
   name:details.querySelector('.product-channel-name').textContent,brand:true,remote:true,signal,
   initial:brand||String(item.title??'').trim().match(/^[\p{L}][\p{L}\d.-]{1,40}(?=\s|$)/u)?.[0]||'',
@@ -49,7 +71,8 @@ function bindBrandSearch(form,{company,provider,item,signal,alive}){
   attempted=true;
   try{
    const result=await search(brand,signal);
-   if(!alive()||signal?.aborted||edited||field.value.trim())return;
+   if(!alive()||signal?.aborted||edited||field.value.trim()||
+    (item.listingDefaults&&(!canSuggestListingValue(field)||!details.open)))return;
    const match=exactMarketplaceBrand(result,brand);
    if(match)set(match,true);
    else show('Markayı doğrulamak için Marka ara seçeneğini kullanın.');
@@ -124,7 +147,7 @@ export function bindCategoryFields(form,{company,item,provider,alive,signal,deta
  }
  let revision=0;
  let activeCategory=category.value.trim();
- const initialCategory=activeCategory;
+ let initialCategory=activeCategory;
  const categoryValues=new Map();
  const editedCategories=new Set();
  function invalidate(){
@@ -156,6 +179,7 @@ export function bindCategoryFields(form,{company,item,provider,alive,signal,deta
   const code=category.value.trim();
   if(!code){category.focus();return;}
   const request=++revision;
+  const previous=raw.value;
   fields.dataset.ready='false';
   load.disabled=true;
   error.textContent='';
@@ -163,6 +187,10 @@ export function bindCategoryFields(form,{company,item,provider,alive,signal,deta
    const query=new URLSearchParams({company,productKey:item.key,provider,category:code,action:'category-fields'});
    const result=await api('/inventory/product-publication?'+query,'GET',undefined,{signal});
    if(!alive()||request!==revision)return;
+   if(item.listingDefaults&&(raw.value!==previous||form.ownerDocument.activeElement===raw||fields.contains(form.ownerDocument.activeElement))){
+    error.textContent='Girdiğiniz özellikler korundu. Düzenlemeyi bitirdiğinizde özellikleri yenileyin.';
+    return;
+   }
    if(result.catalogOnly){
     const notes=document.createDocumentFragment();
     const description=document.createElement('p');
@@ -202,8 +230,14 @@ export function bindCategoryFields(form,{company,item,provider,alive,signal,deta
    category.addEventListener('input',stop,once);
    load.addEventListener('click',stop,once);
    const fragment=document.createDocumentFragment();
+   const observed=new Map();
+   if(provider==='trendyol'&&code===item.listingDefaults?.categoryId&&!editedCategories.has(code)){
+    for(const pair of item.listingDefaults.attributeIds??[])observed.set(pair.name,pair.value);
+   }
    for(const field of [...result.fields].sort((a,b)=>Number(b.required)-Number(a.required))){
-    const saved=values.has(field.id)?values.get(field.id):editedCategories.has(code)||field.codeOnly?'':cardAttribute(field,item,code,Number(company)===1?provider:'');
+    const option=observed.get(field.id);
+    const verified=option&&field.options?.some(row=>String(row.id)===option)?option:'';
+    const saved=values.has(field.id)?values.get(field.id):editedCategories.has(code)||field.codeOnly?'':verified||cardAttribute(field,item,code,Number(company)===1?provider:'');
     const readPage=page=>{
      const query=new URLSearchParams({company,productKey:item.key,provider,category:code,attribute:field.id,page,action:'category-values'});
      return api('/inventory/product-publication?'+query,'GET',undefined,{signal:listeners.signal});
@@ -258,34 +292,67 @@ export function bindCategoryFields(form,{company,item,provider,alive,signal,deta
     updateValues(true);showValidation();
    };
    updateValues(!unknownLines.length&&!staleValues.size);showValidation();
-   if(item.sourceFeatures&&initialCategory===code&&!editedCategories.has(code))acceptDialogFieldDefaults(form,['attributes']);
+   if((item.sourceFeatures||item.listingDefaults)&&initialCategory===code&&!editedCategories.has(code))acceptDialogFieldDefaults(form,['attributes']);
   }catch(failure){if(alive()&&request===revision){load.hidden=false;error.textContent=failure.message;}}
   finally{if(alive()&&request===revision)load.disabled=false;}
  };
  const details=form.closest('details');
+ const categoryName=item.listingDefaults?.categoryName;
+ const suggestCategory=categoryName&&['idefix','pttavm','pazarama','trendyol'].includes(provider);
+ let manual=false,attempted=false;
+ if(suggestCategory){
+  const keepManual=()=>{manual=true;};
+  for(const field of [category,raw])for(const event of ['focus','input'])field.addEventListener(event,keepManual,{signal});
+  form.querySelector('[data-category-dialog]').addEventListener('click',keepManual,{signal});
+ }
+ async function matchCategory(){
+  const available=()=>alive()&&!signal?.aborted&&!manual&&details.open&&!revision&&canSuggestListingValue(category)&&canSuggestListingValue(raw);
+  if(!suggestCategory||attempted||!available())return;
+  attempted=true;
+  try{
+   const rows=await directory('',signal);
+   if(!available())return;
+   const row=exactMarketplaceCategory(rows,categoryName);
+   if(!row){pathStatus.textContent='Tek bir kategori eşleşmedi. Kategori ara ile seçin.';return;}
+   initialCategory=String(row.id);
+   paths.set(initialCategory,row.label??row.path);
+   category.value=initialCategory;
+   invalidate();
+   acceptDialogFieldDefaults(form,['categoryId']);
+   category.dispatchEvent(new Event('change',{bubbles:true}));
+  }catch{
+   if(available())pathStatus.textContent='Kategori listesi alınamadı. Kategori ara ile yeniden deneyin.';
+  }
+ }
  function openCategory(){
   if(category.value&&!revision&&!load.disabled)load.click();
+  else if(!category.value)void matchCategory();
  }
  details.addEventListener('toggle',()=>{if(details.open)openCategory();});
  if(details.open)openCategory();
+ async function directory(_keyword,requestSignal){
+  const action={trendyol:'categories',pttavm:'category-tree'}[provider]??'category-directory';
+  let page=0;
+  const list=new Map();
+  do{
+   const query=new URLSearchParams({company,productKey:item.key,provider,action,page});
+   const result=await api('/inventory/product-publication?'+query,'GET',undefined,{signal:requestSignal});
+   if(result.complete===false&&result.nextPage==null)throw new Error('Kategori listesinin tamamı doğrulanamadı.');
+   for(const row of result.items)list.set(String(row.id),row);
+   const next=result.nextPage;
+   if(next==null)break;
+   if(!Number.isInteger(next)||next<=page||next>100)throw new Error('Kategori listesinin tamamı doğrulanamadı.');
+   page=next;
+  }while(!requestSignal?.aborted);
+  return [...list.values()];
+ }
+ function selectCategory(row){
+  paths.set(String(row.id),row.label??row.path);
+  category.value=String(row.id);invalidate();load.click();
+ }
  bindListingCategoryDialog(form.querySelector('[data-category-dialog]'),{
    name:details.querySelector('.product-channel-name').textContent,signal,
-   async load(_keyword,requestSignal){
-    const action={trendyol:'categories',pttavm:'category-tree'}[provider]??'category-directory';
-    let page=0;
-    const list=new Map();
-    do{
-     const query=new URLSearchParams({company,productKey:item.key,provider,action,page});
-     const result=await api('/inventory/product-publication?'+query,'GET',undefined,{signal:requestSignal});
-     for(const row of result.items)list.set(String(row.id),row);
-     const next=result.nextPage;
-     if(next==null)break;
-     if(!Number.isInteger(next)||next<=page||next>100)throw new Error('Kategori listesinin tamamı doğrulanamadı.');
-     page=next;
-    }while(!requestSignal.aborted);
-    return [...list.values()];
-   },
-   select(row){paths.set(String(row.id),row.label??row.path);category.value=String(row.id);invalidate();void load.click();}
+   load:directory,select:selectCategory
  });
 }
 

@@ -47,6 +47,10 @@ final class InventoryCatalogPage
             if($provider==='koctas')$item['stockWriteEligible']=KoctasStockEligibility::canWrite($r);
             $item['imageCandidates']=InventoryImageCandidates::extract($r);
             $item['sourceContent']=InventoryListingContent::fromSource($r);
+            if(in_array($provider,['idefix','pttavm','pazarama'],true)&&empty($item['stockHasVariants'])&&!isset($item['idefixPoolStatus'])){
+                $fields=self::listingFields($provider,$r);
+                if($fields)$item['listingFields']=$fields;
+            }
             $item['imageBrand']=is_string($r['brandName']??null)?trim($r['brandName']):'';
             if($provider==='pazarama'||$provider==='idefix'){
                 $name=$provider==='idefix'?$item['brand']:$item['imageBrand'];
@@ -112,6 +116,125 @@ final class InventoryCatalogPage
         }
         return $result;
     }
+
+    // Only explicit catalog values qualify. Shipping countries, dimensions, names and
+    // delivery estimates are not evidence of origin, package volume or dispatch time.
+    public static function listingFields(string $provider,array $row,?array $variant=null):array
+    {
+        $values=[];$codes=[];
+        foreach($variant===null?[$row]:[$row,$variant] as $source){
+            // PTT's old main and subcategory IDs are placeholders, not the current leaf.
+            if($provider==='pttavm'&&array_key_exists('yeniKategoriId',$source)){
+                $values['categoryId'][]=$source['yeniKategoriId'];
+            }else{
+                $values['categoryId'][]=$source['categoryId']??null;
+                $values['categoryId'][]=$source['category_id']??null;
+                $values['categoryId'][]=$source['category']['id']??null;
+            }
+            $values['vatRate'][]=$source['vatRate']??null;
+            if($provider==='pttavm')$values['vatRate'][]=$source['kdvOran']??null;
+            if($provider==='pazarama'){
+                $values['categoryId'][]=$source['CategoryId']??null;
+                $values['vatRate'][]=$source['VatRate']??null;
+                $values['desi'][]=$source['Desi']??null;
+            }
+            if(in_array($provider,['pttavm','pazarama','idefix'],true))$values['desi'][]=$source['desi']??null;
+            if($provider==='idefix')$values['preparingDay'][]=$source['deliveryDuration']??null;
+            $values['origin'][]=$source['origin']??null;
+            $values['origin'][]=$source['countryOfOrigin']??null;
+            if($provider==='trendyol'&&is_array($source['attributes']??null)&&array_is_list($source['attributes'])){
+                foreach($source['attributes'] as $attribute){
+                    if(is_array($attribute)&&is_int($attribute['attributeId']??null)&&is_int($attribute['attributeValueId']??null)
+                        &&$attribute['attributeId']>0&&$attribute['attributeId']!==1192&&$attribute['attributeValueId']>0){
+                        $codes[$attribute['attributeId']][$attribute['attributeValueId']]=true;
+                    }
+                    if(!is_array($attribute)||($attribute['attributeId']??null)!==1192||
+                        !in_array($attribute['attributeName']??null,['Menşei','Menşe'],true))continue;
+                    $values['origin'][]=$attribute['attributeValue']??null;
+                }
+            }
+        }
+        $result=[];
+        foreach($values as $key=>$candidates){
+            foreach($candidates as $raw){
+                if($raw===null||$raw==='')continue;
+                $value=self::listingField($provider,$key,$raw);
+                if($value===null||(isset($result[$key])&&$result[$key]!==$value)){
+                    // A conflicting variant, duplicate alias or invalid value disqualifies just this field.
+                    unset($result[$key]);
+                    break;
+                }
+                $result[$key]=$value;
+            }
+        }
+        if(isset($result['categoryId'])&&count($codes)<=50)foreach($codes as $id=>$options){
+            if(count($options)===1)$result['attributeIds'][]=['name'=>(string)$id,'value'=>(string)array_key_first($options)];
+        }
+        return $result;
+    }
+
+    // Validate the normalized payload at the storage boundary as well as during import.
+    public static function verifiedListingFields(string $provider,array $fields):array
+    {
+        $result=[];
+        foreach(['categoryId','desi','preparingDay','origin','vatRate'] as $key){
+            if(!isset($fields[$key]))continue;
+            $value=self::listingField($provider,$key,$fields[$key]);
+            if($value!==null)$result[$key]=$value;
+        }
+        if($provider==='trendyol'&&isset($result['categoryId'])&&is_array($fields['attributeIds']??null)
+            &&count($fields['attributeIds'])<=50){
+            $seen=[];
+            foreach($fields['attributeIds'] as $pair){
+                if(!is_string($pair['name']??null)||!is_string($pair['value']??null)
+                    ||!preg_match('/^[1-9][0-9]{0,9}$/D',$pair['name'])||!preg_match('/^[1-9][0-9]{0,9}$/D',$pair['value'])
+                    ||$pair['name']==='1192'||isset($seen[$pair['name']]))return $result;
+                $seen[$pair['name']]=['name'=>$pair['name'],'value'=>$pair['value']];
+            }
+            if($seen)$result['attributeIds']=array_values($seen);
+        }
+        return $result;
+    }
+
+    private static function listingField(string $provider,string $key,mixed $raw):string|int|float|null
+    {
+        if(!is_string($raw)&&!is_int($raw)&&!is_float($raw))return null;
+        $text=trim((string)$raw);
+        if($key==='categoryId'){
+            if(is_float($raw))return null;
+            return match($provider){
+                'pazarama'=>preg_match('/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/iD',$text)
+                    &&$text!=='00000000-0000-0000-0000-000000000000'?strtolower($text):null,
+                'pttavm'=>preg_match('/^[1-9][0-9]{0,8}$/D',$text)?$text:null,
+                'idefix','trendyol'=>preg_match('/^[1-9][0-9]{0,9}$/D',$text)?$text:null,
+                default=>null,
+            };
+        }
+        if($key==='origin'){
+            $code=strtoupper($text);
+            return preg_match('/^[A-Z]{2}$/D',$code)&&str_contains(self::COUNTRIES,' '.$code.' ')?$code:null;
+        }
+        if(!preg_match('/^(?:0|[1-9][0-9]{0,2})(?:[.,][0-9]{1,6})?$/D',$text))return null;
+        $number=(float)str_replace(',','.',$text);
+        if(is_float($raw)&&$number!==$raw)return null;
+        if($number!==floor($number))return $key==='desi'&&in_array($provider,['pttavm','idefix'],true)&&$number>=0.01&&$number<=300?$number:null;
+        $value=(int)$number;
+        return match($key){
+            'vatRate'=>in_array($value,[0,1,10,20],true)?$value:null,
+            'desi'=>in_array($provider,['pttavm','pazarama','idefix'],true)&&$value>=1&&$value<=300?$value:null,
+            'preparingDay'=>$provider==='idefix'&&$value<=30?$value:null,
+            default=>null,
+        };
+    }
+
+    private const COUNTRIES=' AD AE AF AG AI AL AM AO AQ AR AS AT AU AW AX AZ BA BB BD BE BF BG BH BI BJ BL BM BN BO BQ BR BS BT BV BW BY BZ'
+        .' CA CC CD CF CG CH CI CK CL CM CN CO CR CU CV CW CX CY CZ DE DJ DK DM DO DZ EC EE EG EH ER ES ET FI FJ FK FM FO FR'
+        .' GA GB GD GE GF GG GH GI GL GM GN GP GQ GR GS GT GU GW GY HK HM HN HR HT HU ID IE IL IM IN IO IQ IR IS IT JE JM JO JP'
+        .' KE KG KH KI KM KN KP KR KW KY KZ LA LB LC LI LK LR LS LT LU LV LY MA MC MD ME MF MG MH MK ML MM MN MO MP MQ MR MS MT MU MV MW MX MY MZ'
+        .' NA NC NE NF NG NI NL NO NP NR NU NZ OM PA PE PF PG PH PK PL PM PN PR PS PT PW PY QA RE RO RS RU RW'
+        .' SA SB SC SD SE SG SH SI SJ SK SL SM SN SO SR SS ST SV SX SY SZ TC TD TF TG TH TJ TK TL TM TN TO TR TT TV TW TZ'
+        .' UA UG UM US UY UZ VA VC VE VG VI VN VU WF WS YE YT ZA ZM ZW ';
+
     /** PTT's write barcode can be a legacy merchant key, independent of the product's EAN. */
     private static function pttIdentifiers(array $row):array
     {

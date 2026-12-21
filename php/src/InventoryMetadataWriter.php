@@ -42,9 +42,13 @@ final class InventoryMetadataWriter
             if(!$barcodeDirectory||$validBarcode||empty($evidence['metadataBarcode']))$evidence['metadataAt']=gmdate('c');
             if($validBarcode)$evidence['metadataBarcode']=$item['barcode'];
             unset($evidence['hepsiburadaPublicationFields']);
+            $defaults=$barcodeDirectory?array_intersect_key((array)($item['sellerDefaults']??[]),
+                array_flip(['sellerSku','brandId','vatRate','categoryId','attributes','additionalImages'])):[];
+            $verified=!$barcodeDirectory||!array_key_exists('sellerDefaults',$item)||($defaults['sellerSku']??null)===$item['sku'];
             if(($evidence['sourceCatalogId']??'')!==''&&$evidence['sourceCatalogId']===($item['hbSku']??null)&&
-                $validBarcode&&!empty($item['publication']))
-                $evidence['hepsiburadaPublicationFields']=['catalogId'=>$item['hbSku'],'barcode'=>$item['barcode'],'values'=>$item['publication']];
+                $validBarcode&&$verified&&(!empty($item['publication'])||$defaults))
+                $evidence['hepsiburadaPublicationFields']=['catalogId'=>$item['hbSku'],'barcode'=>$item['barcode'],
+                    'values'=>$item['publication']??[],...$defaults];
             $content=InventoryImageCandidates::captureGallery($evidence,$item['content']??[],$item['images']??[]);
             if($content)$evidence['metadataContent']=array_replace($evidence['metadataContent']??[],$content);
             if(array_key_exists('images',$content))$evidence['imageCandidates']=$content['images'];
