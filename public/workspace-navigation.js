@@ -1,4 +1,4 @@
-import {homeCard,homeDirectory,homeGroup,homeOperations,homeStockActions,mountHomePanel,selectHomeGroup} from './workspace-home.js';
+import {homeCard,homeDirectory,homeGroup,mountHomePanel} from './workspace-home.js';
 import {t as i18nT,text as i18nText,html as i18nHtml,currentLocale} from './i18n.js';
 import {menuDescriptions} from './menu-descriptions.js';
 import {esc,icon} from './ui.js';
@@ -47,8 +47,14 @@ export function workspaceNavigation(names,state,hasCompany=false,home=false){
  if(!admin&&!client)return '';
  const visiblePages=admin?{}:customerPageNames(names,state);
  if(state.demo)delete visiblePages.fileCenter;
- const shortcuts=workspaceOperationShortcuts(state);
- const actions=home?homeStockActions(state):[];
+ const sameStore=Number(state.company)>0&&Number(state.company)===Number(state.data?.company?.id)&&
+  (!client||state.user.companyId==null||Number(state.company)===Number(state.user.companyId));
+ const shortcuts=!home||sameStore?workspaceOperationShortcuts(state):{};
+ if(home&&shortcuts.marketplaces){
+  const channels=state.data?.inventoryLayout?.marketplaceChannels;
+  const links=Array.isArray(channels)?shortcuts.marketplaces.links.filter(link=>channels.includes(link.label)):shortcuts.marketplaces.links;
+  shortcuts.marketplaces={...shortcuts.marketplaces,links};
+ }
  const button=(id,slot,centered)=>{
   const shortcut=Object.hasOwn(shortcuts,id)?shortcuts[id]:null;
   const slotData=`data-menu-row="${slot.row}" data-menu-row-span="${slot.rowSpan}" data-menu-column="${slot.column}" data-menu-span="${slot.span}"`;
@@ -68,11 +74,10 @@ export function workspaceNavigation(names,state,hasCompany=false,home=false){
  };
  const groups=(admin?fixedAdminWorkspaceGroups:customerWorkspaceGroups).map(group=>{
   const groupEntries=group.pages.filter(id=>{
-   if(home&&admin&&id==='stockCards')return false;
    return admin?!workspaceMenuHidden(state,id):Object.hasOwn(visiblePages,id);
   });
-  if(group.id==='operations')groupEntries.push(...Object.keys(shortcuts).filter(id=>!home||id!=='marketplaces'));
-  if(!groupEntries.length&&!(home&&group.id==='operations'))return '';
+  if(group.id==='operations')groupEntries.push(...Object.keys(shortcuts));
+  if(!groupEntries.length)return '';
   const layout=workspaceMenuLayout(groupEntries.length);
   const financeTrio=group.id==='finance'&&groupEntries.join(',')==='financeProfitability,analytics,payments';
   const links=groupEntries.map((entry,index)=>{
@@ -80,7 +85,6 @@ export function workspaceNavigation(names,state,hasCompany=false,home=false){
    return button(entry,slot,groupEntries.length===1||groupEntries.length===3&&index===2);
   });
   if(home){
-   if(group.id==='operations')homeOperations(state,actions,links,shortcuts);
    const title=admin?fixedCaption(i18nT(group.label)):workspaceMenuLabelMarkup(state,'group.'+group.id,i18nT(group.label));
    return homeGroup(group.id,title,links);
   }
@@ -92,7 +96,7 @@ export function workspaceNavigation(names,state,hasCompany=false,home=false){
    </div>
   </section>`;
  });
- if(home)return homeDirectory(state,groups,actions,shortcuts,operationShortcutPanels);
+ if(home)return homeDirectory(state,groups,shortcuts,operationShortcutPanels);
  return i18nHtml`<nav class="workspace-top-navigation workspace-directory" data-menu-weighted data-fixed-workspace-layout ${admin?'data-admin-fixed-menu data-menu-label-snapshot':''} id="workspace-directory" aria-label="Ana menü">${hasCompany?'<div class="workspace-menu-customer"></div>':''}<div class="workspace-directory-grid">${groups.join('')}</div>${operationShortcutPanels(shortcuts)}</nav>`;
 }
 
@@ -130,7 +134,7 @@ export function mountWorkspaceNavigation(app,names,state,{reuseStructure=false,n
   currentNames=nextNames;
   if(rebuild){
    const markup=workspaceNavigation(currentNames,state,false,true);
-   if(markup!==previous){holder.innerHTML=markup;selectHomeGroup(holder,state);previous=markup;}
+   if(markup!==previous){holder.innerHTML=markup;previous=markup;}
   }
   updateRequestMenu(holder,state.data?.marketplaceRequestsPending);
   updateQuestionMenu(holder,state.data?.marketplaceQuestionsPending);

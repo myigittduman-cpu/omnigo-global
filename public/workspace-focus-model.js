@@ -17,8 +17,8 @@ export const adminWorkspaceFocusGroups=Object.freeze(workspaceFocusGroups.map(gr
 }));
 
 const fixedAdminPages={
- management:['overview','fileCenter','shopify'],
- operations:['orders','inbox','returns','stockCards','deliveries','shipments','cityProducts'],
+ management:['overview','fileCenter','orders','inbox','shopify'],
+ operations:['returns','stockCards','deliveries','shipments','cityProducts'],
  finance:['financeProfitability','analytics','payments'],
  system:['support','connections']
 };

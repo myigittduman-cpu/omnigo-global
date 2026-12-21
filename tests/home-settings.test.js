@@ -21,7 +21,7 @@ test('Tema seçimi ana ekranı önizler, ortak görünüm yetkisi olmayan hesap 
 test('Yetki bölümleri ana ekran düzenini izler, eksik gruplar gizlenir ve diğer izinler korunur',()=>{
  const keys=['custom','support','inventory','payments','fileCenter','orders','overview','analytics','inventory'];
  assert.deepEqual(permissionGroups(keys).map(({id,pages})=>[id,pages]),[
-  ['management',['overview','fileCenter']],['operations',['orders','inventory']],
+  ['management',['overview','fileCenter','orders']],['operations',['inventory']],
   ['finance',['analytics','payments']],['system',['support']],['',['custom']]
  ]);
  assert.deepEqual(permissionGroups(['inventory']).map(group=>group.label),['Operasyon']);
@@ -38,13 +38,13 @@ test('Rol ve kişi ayarları aynı adları kullanır, sabit ve kişisel yetkiler
  const configuration={pages:{orders:'shown',inventory:'shown'},users:{7:grants},roles:{7:'store_manager'}};
  const initial=structuredClone(configuration);
  const sections=permissionSections(catalog,configuration,{includeInventoryMode:false,state});
- assert.match(sections,/Yönetim[\s\S]+Dosya Merkezi[\s\S]+select disabled[\s\S]+Lojistik &lt;A&gt;[\s\S]+Siparişler/);
+ assert.match(sections,/Yönetim[\s\S]+Dosya Merkezi[\s\S]+select disabled[\s\S]+Siparişler[\s\S]+Lojistik &lt;A&gt;/);
  assert.doesNotMatch(sections,/data-section="fileCenter"/);
  const actions={viewSales:'Satışlar',viewMarketplaceStocks:'Pazaryeri stokları',viewMovements:'Stok hareketleri'};
  const matrix=permissionMatrix(catalog,actions,configuration,'7',{state});
  const defaults=roleDefaultsView({permissionsCatalog:catalog,roles:{store_manager:{label:'Yetkili',grants}}},{state});
  for(const view of [matrix,defaults]){
-  assert.match(view,/Lojistik &lt;A&gt;[\s\S]+Siparişler[\s\S]+Stok Kartları/);
+  assert.match(view,/Siparişler[\s\S]+Lojistik &lt;A&gt;[\s\S]+Stok Kartları/);
   assert.doesNotMatch(view,/Dosya Merkezi/);
  }
  assert.match(matrix,/pazaryeri logolarından satışa açık ürünleri/);

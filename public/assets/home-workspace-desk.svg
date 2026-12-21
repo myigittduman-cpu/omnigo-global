@@ -1,0 +1,120 @@
+<svg viewBox="0 0 300 213" width="300" height="213" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" focusable="false">
+ <defs>
+  <linearGradient id="ppSun" x2=".9" y2="1"><stop stop-color="#d9bb82" stop-opacity="0"/><stop offset=".6" stop-color="#ecd3a2" stop-opacity=".43"/><stop offset="1" stop-color="#d3b57d" stop-opacity="0"/></linearGradient>
+  <linearGradient id="ppShade" x2="1" y2=".22"><stop stop-color="#183254" stop-opacity=".36"/><stop offset="1" stop-color="#243f5a" stop-opacity="0"/></linearGradient>
+  <linearGradient id="ppOak" x2="1" y2=".3"><stop stop-color="#fff8e8"/><stop offset="1" stop-color="#e1c899"/></linearGradient>
+  <linearGradient id="ppMetal" x2="1" y2=".2"><stop stop-color="#7c8a97"/><stop offset=".35" stop-color="#354e67"/><stop offset=".86" stop-color="#112b46"/></linearGradient>
+  <linearGradient id="ppGlass" x1=".15" y1="0" x2=".9" y2="1"><stop stop-color="#365878"/><stop offset=".7" stop-color="#132b45"/><stop offset="1" stop-color="#1d3e59"/></linearGradient>
+  <linearGradient id="ppFoil" x2="1" y2=".5"><stop stop-color="#b88c4b"/><stop offset=".4" stop-color="#e8c57d"/><stop offset=".58" stop-color="#fff2c8"/><stop offset="1" stop-color="#bd8f4e"/></linearGradient>
+  <linearGradient id="ppBox" x2=".1" y2="1"><stop stop-color="#f1d290"/><stop offset="1" stop-color="#cea05c"/></linearGradient>
+  <linearGradient id="ppDark" x2="1" y2=".6"><stop stop-color="#925f32"/><stop offset="1" stop-color="#c19056"/></linearGradient>
+  <linearGradient id="ppLeaf" x2=".6" y2=".7"><stop stop-color="#73908c"/><stop offset="1" stop-color="#1d424a"/></linearGradient>
+  <linearGradient id="ppPot"><stop stop-color="#b9b4a9"/><stop offset=".3" stop-color="#fffdf1"/><stop offset=".7" stop-color="#e0d6be"/><stop offset="1" stop-color="#a79b82"/></linearGradient>
+  <radialGradient id="ppFloor"><stop stop-color="#223851" stop-opacity=".19"/><stop offset="1" stop-color="#475b6a" stop-opacity="0"/></radialGradient>
+  <filter id="ppSoft" x="-20%" y="-40%" width="140%" height="180%"><feGaussianBlur stdDeviation="2"/></filter>
+  <g id="ppBar">
+   <rect width="15" height="10" rx=".5" fill="#fffaf0"/>
+   <path d="M1 1.8h6m-6 1.5h4m3.6 0h5" stroke="#917a55" stroke-width=".55"/>
+   <path d="M1.4 4.5v4m2-4v4m1-4v4m2.6-4v4m1-4v4m2-4v4m1.7-4v4m1.9-4v4" stroke="#132940" stroke-width=".58"/>
+   <path d="M2.4 4.5v4m3.3-4v4m3.1-4v4m3.8-4v4" stroke="#132940" stroke-width=".94"/>
+  </g>
+  <g id="ppParcel" stroke-linejoin="round">
+   <path d="m0 0 32-13.44v-29L0-29Z" fill="url(#ppDark)" stroke="#925f37" stroke-width=".42"/>
+   <path d="m0 0-32-13.44v-29L0-29Z" fill="url(#ppBox)" stroke="#aa7e49" stroke-width=".42"/>
+   <path d="m0-29 32-13.44L0-55.88-32-42.44Z" fill="url(#ppOak)" stroke="#bd9559" stroke-width=".5"/>
+   <path d="m-20-47.48 32 13.44v8.8l3.7-2.7 4.3-.66v-8.8l-32-13.44Z" fill="#f7e0ab"/>
+   <path d="m-16-49.16 32 13.44" stroke="#a98041" stroke-width=".53"/>
+   <path d="M0-28.8v28M-31-42l31 13 31-13" stroke="#fff0c3" stroke-width=".69"/>
+   <use href="#ppBar" transform="matrix(1 .42 0 1 -28 -35)"/>
+   <path d="M-10-12v5m-1.6-4 1.6-1.6 1.6 3M-5-10v5m-1.6-4 1.6-1.6 1.6 3m-8.4.8 10 4.2" stroke="#75522e" stroke-width=".8"/>
+   <path d="m23-34 6-2.5v6L23-28Z" fill="#473727" opacity=".43"/>
+  </g>
+  <g id="ppLeg">
+   <path d="m0 0 5 2v61l-5-2Z" fill="url(#ppMetal)"/>
+   <path d="m5 2 4-1.68v61L5 63Z" fill="#12283c"/>
+   <path d="m.5 56 4.5 2 3.5-1.5v4L5 62 .5 60Z" fill="url(#ppFoil)"/>
+  </g>
+  <g id="ppSeed">
+   <path d="M0 0C-9-11-5-24-1-29 6-20 8-6 0 0Z" fill="url(#ppLeaf)"/>
+   <path d="M0 5Q1-11-1-25" stroke="#c9c9a4" stroke-width=".48"/>
+  </g>
+ </defs>
+ <g stroke-linejoin="round" stroke-linecap="round" transform="translate(0 9)">
+  <g filter="url(#ppSoft)">
+   <path d="m13 107 38-16 149 70-38 16Zm46-19 44-18 148 71-42 17Zm51-21 42-18 148 71-40 17Z" fill="url(#ppSun)"/>
+   <ellipse cx="158" cy="145" rx="134" ry="49" fill="url(#ppFloor)" transform="rotate(10 158 145)"/>
+   <path d="m44 136 79-35 161 70-76 33ZM149 178l13-5 62 27-13 5Zm76-2 30-15 40 20-26 13Z" fill="url(#ppShade)" opacity=".61"/>
+   <path d="m34 144 22-8 42 22-24 7Z" fill="url(#ppShade)"/>
+  </g>
+  <use href="#ppLeg" x="120" y="45"/>
+  <use href="#ppLeg" x="226" y="90"/>
+  <path d="m58 120 67-28 107 45v5L125 97l-67 28Z" fill="#172e46"/>
+  <path d="m58 120 67-28 107 45" stroke="#627383" stroke-width="1.8"/>
+  <use href="#ppLeg" x="52" y="74"/>
+  <path d="m80 142 29-11 47 18-31 12Z" fill="url(#ppShade)" filter="url(#ppSoft)" opacity=".78"/>
+  <use href="#ppParcel" transform="translate(110 153) scale(.895)"/>
+  <path d="m167 164 64-27v5l-64 27Z" fill="#162e48"/>
+  <path d="m167 164 64-27" stroke="#4b627b" stroke-width="1.5"/>
+  <use href="#ppLeg" x="159" y="118"/>
+  <path d="M50 73v11l114 48 75-31.6v-11Z" fill="#0e263d"/>
+  <path d="m50 84 114 47.8" stroke="#b39663" stroke-width=".9"/>
+  <path d="M44 72.6 164 123l80-33.6v6.2l-80 33.6L44 78.8Z" fill="url(#ppMetal)" stroke="#16314b" stroke-width=".6"/>
+  <path d="m164 123 80-33.6v6.2l-80 33.6Z" fill="#12293f"/>
+  <path d="M44 72.6 124 39l120 50.4-80 33.6Z" fill="url(#ppOak)" stroke="#bc9966" stroke-width=".62"/>
+  <path d="M45 73.3 164 123.3l79-33.2" stroke="#ffeec5" stroke-width="1.16"/>
+  <path d="m48 77.5 116 48.7 76-32" stroke="#d4b071" stroke-width=".8"/>
+  <path d="m88 57 29-12 84 35-30 13Z" fill="url(#ppShade)" filter="url(#ppSoft)"/>
+  <path d="m98 62 13-5.5 23 9.7-13 5.5Z" fill="#213b54" stroke="#14283d"/>
+  <path d="m99 61 13-5.5 23 9.7-13 5.5Z" fill="#93a1ad"/>
+  <path d="m110 61 5-19 9 4-3 17 4 3Z" fill="url(#ppMetal)" stroke="#213649" stroke-width=".5"/>
+  <g transform="matrix(1 .42 .075 1 84 5)">
+   <rect width="65" height="41" rx="2" x="2.5" y="-2" fill="url(#ppMetal)" stroke="#162e43" stroke-width=".65"/>
+   <rect width="65" height="41" rx="2" fill="#11233b" stroke="#39516b" stroke-width=".6"/>
+   <rect x="2.1" y="2.2" width="60.8" height="34.4" rx=".7" fill="url(#ppGlass)"/>
+   <path d="M6 7h8M6 11h5M6 15h6M6 19h4M6 23h5" stroke="#f1d394" stroke-width="1.1"/>
+   <path d="M17 5v28" stroke="#8196ae" stroke-width=".5"/>
+   <path d="M22 8h15m-15 3h9" stroke="#e0e7ec" stroke-width="1.1"/>
+   <path d="M22 18h36m-36 6h36m-36 6h36" stroke="#7b98b4" stroke-width=".4"/>
+   <path d="m22 28 9-5 6 1 7-6 6 1 8-8" stroke="#edcf8d" stroke-width="1.3"/>
+   <path d="m22 28 9-5 6 1 7-6 6 1 8-8v20H22Z" fill="#e8c679" opacity=".1"/>
+   <circle cx="58" cy="11" r="1.5" fill="#ffeab2"/>
+   <path d="M2 2h39L16 37H2Z" fill="#e6f6ff" opacity=".045"/>
+   <circle cx="33" cy="38.6" r=".7" fill="#f4db9c"/>
+  </g>
+  <g transform="matrix(1 .42 -1 .42 89 68)">
+   <rect y="1.7" width="43" height="13" rx="1.6" fill="#12273b"/>
+   <rect width="43" height="13" rx="1.6" fill="#cbd1d4" stroke="#627488" stroke-width=".58"/>
+   <path d="M2 2h39M2 5h39M2 8h39m-39 3h39" stroke="#273d55" stroke-width="1.9" stroke-dasharray="2.5 1"/>
+   <path d="M14 11h15" stroke="#273d55" stroke-width="1.9"/>
+   <rect x="49" y="2" width="6.7" height="9" rx="3.2" fill="#2c4457"/>
+   <rect x="49" y="1" width="6.7" height="8.6" rx="3.2" fill="#f9f4e9" stroke="#61768a" stroke-width=".45"/>
+   <path d="M52 2v2" stroke="#6e7881" stroke-width=".9"/>
+  </g>
+  <path d="m165 89 37-15 38 17-35 14Z" fill="url(#ppShade)" filter="url(#ppSoft)"/>
+  <use href="#ppParcel" transform="translate(195 101) scale(.93)"/>
+  <g transform="translate(157 105)">
+   <ellipse cx="3" cy=".8" rx="12" ry="4" fill="#514531" opacity=".19"/>
+   <path d="M-9-6v6a9 3.9 0 0 0 18 0v-6Z" fill="url(#ppFoil)" stroke="#a16c2c" stroke-width=".5"/>
+   <ellipse cy="-6" rx="9" ry="3.9" fill="#fae6ac" stroke="#ba9458" stroke-width=".5"/>
+   <ellipse cy="-6" rx="5" ry="2.2" fill="#604528"/>
+   <path d="M-5-5.8Q-.3-8 5-5.8Q0-2.2-5-5.8" fill="#d7b782"/>
+  </g>
+  <use href="#ppParcel" transform="translate(224 181) scale(1.14 1)"/>
+  <path d="m200 139 24-10 30 12-24 10Z" fill="url(#ppShade)"/>
+  <use href="#ppParcel" transform="translate(224 148) scale(.72 .57)"/>
+  <g transform="translate(36 145)">
+   <ellipse cx="3" rx="16" ry="5" fill="#52616a" opacity=".15"/>
+   <path d="M-13-24-9 0C-8 5 8 5 9 0l4-24Z" fill="url(#ppPot)" stroke="#ab996f" stroke-width=".56"/>
+   <path d="M-12-18c4 5 20 5 24 0" stroke="#c1954d" stroke-width="1.4"/>
+   <ellipse cy="-24" rx="13" ry="5" fill="#f7e7ba" stroke="#a98a5a" stroke-width=".58"/>
+   <ellipse cy="-24" rx="10.7" ry="3.5" fill="#56493b"/>
+   <path d="m0-23 2-26M0-23l-10-21M1-24l7-12M0-24l-15-7" stroke="#23413f"/>
+   <use href="#ppSeed" transform="translate(-5 -36) rotate(-34) scale(.86)"/>
+   <use href="#ppSeed" transform="translate(1 -40) rotate(6) scale(.91)"/>
+   <use href="#ppSeed" transform="translate(6 -32) rotate(41) scale(.84)"/>
+   <use href="#ppSeed" transform="translate(-8 -29) rotate(-63) scale(.72)"/>
+   <use href="#ppSeed" transform="translate(2 -26) rotate(61) scale(.59)"/>
+   <use href="#ppSeed" transform="translate(-1 -23) rotate(-11) scale(.8)"/>
+  </g>
+ </g>
+</svg>

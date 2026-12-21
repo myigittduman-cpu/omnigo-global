@@ -34,7 +34,7 @@ test('Müşteri menü yerleşimi her izin alt kümesinde görünür bağlantıla
     assert.ok(slots.length);
     assert(section.includes(`data-menu-count="${slots.length}"`));assert(section.includes('data-menu-layout="two-row"'));
     assert.deepEqual(slots.map(([,id,row,rowSpan,column,span])=>({row:+row,rowSpan:+rowSpan,column:+column,span:+span})),workspaceMenuLayout(slots.length).slots);
-    assert(section.includes('data-menu-group="operations"'));
+    assert(section.includes(`data-menu-group="${slots[0][1]==='orders'?'management':'operations'}"`));
   }
  }
 });
