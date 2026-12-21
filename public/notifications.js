@@ -22,6 +22,27 @@ import {isMarketplaceChangeNotice} from './notification-destination.js';
 const styles=document.createElement('link');styles.rel='stylesheet';styles.href='/notifications.css';document.head.append(styles);
 let binding,boundCenter;
 const feedReads=new WeakMap();
+const resolutionCursors=new WeakMap();
+function updateResolutionCursor(state,token,next){
+ if(state.user.role!=='client'||!Number.isSafeInteger(next))return;
+ const saved=resolutionCursors.get(state);
+ const previous=state.notificationData?.through?.resolved;
+ const baseline=saved&&sameWorkspace(state,saved.token)?saved.value:previous;
+ const seen=Number.isSafeInteger(previous)&&Number.isSafeInteger(baseline)?Math.max(previous,baseline):baseline;
+ resolutionCursors.set(state,{token,value:Number.isSafeInteger(seen)?Math.max(seen,next):next});
+ if(Number.isSafeInteger(seen)&&next>seen&&canInterruptWithNotification('resolved'))toast(i18nT('Destek talebiniz çözüldü.'));
+}
+function recentNotifications(items){
+ const seen=new Set(),recent=[];
+ for(const item of items){
+  const key=JSON.stringify([item.companyId??item.company,item.type,String(item.id)]);
+  if(item.id!=null&&seen.has(key))continue;
+  seen.add(key);
+  recent.push(item);
+  if(recent.length===10)break;
+ }
+ return recent;
+}
 const bellScope=(state,company)=>state.user?.role==='admin'?'scope=all':'company='+encodeURIComponent(company);
 export function loadNotifications(state,{force=false}={}){
  if(!['admin','client'].includes(state.user?.role)||!state.company||state.notificationBusy&&!force)return;
@@ -41,23 +62,33 @@ export function loadNotifications(state,{force=false}={}){
  try{
   const data=await api(`/notifications?${bellScope(state,token.company)}&page=${page}&filter=${filter}&category=${notificationFeedCategory(state,category)}`,'GET',undefined,{signal:controller.signal});
   if(!current())return;
-  const previous=state.notificationData?.through?.resolved;
-  if(state.user.role==='client'&&canInterruptWithNotification('resolved')&&Number.isSafeInteger(previous)&&data.through?.resolved>previous)toast(i18nT('Destek talebiniz çözüldü.'));
-  data.items=(data.items||[]).slice(0,10);data.hasMore=false;
+  updateResolutionCursor(state,token,data.through?.resolved);
+  data.items=recentNotifications(data.items||[]);data.hasMore=false;
   (state.notificationFeeds??={})[category]=data;
   state.notificationData=data;state.notificationPage=page;state.notificationError='';
  }catch(error){if(!current()||controller.signal.aborted)return;state.notificationError=error.message;if(error.status===401)throw error;}
  }
 }
+const renderedNotifications=new WeakMap();
+// Compare source markup because browsers normalize serialized attributes.
+// A remounted alert would be announced again on every background poll.
+function paintNotifications(element,markup){
+ if(renderedNotifications.get(element)===markup)return;
+ const scroll=element.scrollTop;
+ element.innerHTML=markup;
+ element.scrollTop=scroll;
+ renderedNotifications.set(element,markup);
+}
 export function updateNotificationList(root,state){
  const bell=root.querySelector('.notification-bell'),count=notificationCount(state),badge=bell?.querySelector('.notification-count');
  if(badge){badge.textContent=count||'';badge.hidden=!count;bell.setAttribute('aria-label',i18nText`Bildirimler${count?i18nText`, ${count} okunmamış`:''}`);}
  const active=document.activeElement,key=['notification','notificationFilter','notificationCategory','notificationAction'].find(key=>active?.dataset?.[key]),value=key?active.dataset[key]:null;
- const controls=root.querySelector('.notification-controls');if(controls){const html=notificationControls(state);if(controls.innerHTML!==html)controls.innerHTML=html;}
+ const controls=root.querySelector('.notification-controls');
+ if(controls)paintNotifications(controls,notificationControls(state));
  const body=root.querySelector('.notification-body');if(!body)return;
  const data=state.notificationData?.counts?state.notificationData:null;
  const markup=notificationList(data,state.notificationError,state.notificationFilter,selectedNotificationCategory(state),state.user?.role==='admin');
- if(body.innerHTML!==markup){const scroll=body.scrollTop;body.innerHTML=markup;body.scrollTop=scroll;}
+ paintNotifications(body,markup);
  if(key){const target=Array.from(root.querySelectorAll('.notification-panel button')).find(button=>button.dataset[key]===value&&!button.disabled)||controls?.querySelector('[aria-pressed="true"]');target?.focus({preventScroll:true});}
 }
 export function bindNotifications(root,state,render){

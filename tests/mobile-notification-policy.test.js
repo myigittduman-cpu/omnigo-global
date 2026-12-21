@@ -61,4 +61,32 @@ for(const mobile of [true,false])test(`Müşteri çözüm kaydı ve sayacı koru
  const context=vm.createContext({AbortController,i18nT,i18nText,i18nHtml,document:{createElement:()=>({}),head:{append(){}}},workspaceToken:()=>({company:1}),sameWorkspace:()=>true,selectedNotificationCategory:()=> 'resolved',notificationFeedCategory:(_state,category)=>category,api:async()=>data,toast:message=>toasts.push(message),canInterruptWithNotification:type=>canInterruptWithNotification(type,surface),state});
  vm.runInContext(feedSource,context);await vm.runInContext('loadNotifications(state)',context);
  assert.equal(state.notificationData,data);assert.equal(state.notificationData.totalUnread,1);assert.equal(toasts.length,1);
+ state.notificationData={through:{resolved:1}};
+ await vm.runInContext('loadNotifications(state)',context);
+ assert.equal(toasts.length,1);
+ data.through.resolved=3;
+ state.notificationData={through:{resolved:2}};
+ await vm.runInContext('loadNotifications(state)',context);
+ assert.equal(toasts.length,2);
+});
+
+test('Aynı kaydı bir kez gösterir, mağaza ve olay türleri ayrıdır, hata tekrar okunmaz',()=>{
+ const row={companyId:1,type:'order',id:1};
+ const items=[row,row,{...row,type:'shipment'},{...row,companyId:2},...Array.from({length:10},(_,i)=>({...row,id:i+2}))];
+ let writes=0;
+ const body={scrollTop:4,set innerHTML(value){writes++;}};
+ const context=vm.createContext({items,document:{createElement:()=>({}),head:{append(){}}},notificationCount:()=>0,
+  root:{querySelector:key=>key==='.notification-body'?body:null},state:{notificationError:'offline'},
+  selectedNotificationCategory:()=> 'all',notificationList:(_,error)=>error||'ok'});
+ vm.runInContext(feedSource,context);
+ const recent=vm.runInContext('recentNotifications(items)',context);
+ assert.equal(recent.length,10);
+ assert.equal(recent[1].type,'shipment');
+ assert.equal(recent[2].companyId,2);
+ assert.equal(recent[9].id,8);
+ for(const error of ['offline','offline','','offline']){
+  context.state.notificationError=error;
+  vm.runInContext('updateNotificationList(root,state)',context);
+ }
+ assert.equal(writes,3);
 });

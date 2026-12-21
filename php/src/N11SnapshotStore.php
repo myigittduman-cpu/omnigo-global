@@ -41,7 +41,7 @@ final class N11SnapshotStore
                 }
                 $orders=N11SalesMapper::orders($packages,$claims,$state['scan']['from'],$state['scan']['through']);
                 ReconciliationReference::complete($state,$orders,$state['scan']['from'],$state['scan']['through']);
-                $this->publish($company,$orders,$state['scan']['from'],$state['scan']['through']);
+                (new MarketplaceSalesSnapshot($this->db))->publish($company,'n11',$orders,$state['scan']['from'],$state['scan']['through']);
                 $requests=N11ReturnIdentity::requests($claims,$packages);
                 foreach($requests as &$request)if(isset($identities[$request['id']]))$request['buyerIdentity']=$identities[$request['id']];
                 unset($request);
@@ -54,31 +54,6 @@ final class N11SnapshotStore
             }
             $this->save($company,'sync_n11',$state,$current['id']??null);
         });
-    }
-    private function publish(int $company,array $orders,string $from,string $through): void
-    {
-        $months=[];
-        foreach(SalesCalendar::months($from,$through) as $month){
-            $months[$month]=['channel'=>'n11','month'=>$month,...SalesCalendar::ZERO,'integration'=>'n11',
-                'source'=>'n11 API · Mağaza fatura tutarı · İptal ve onaylı iadeler düşülür · Komisyon düşülmemiştir',
-                'dailySales'=>['from'=>$from,'through'=>$through,'days'=>[]]];
-        }
-        foreach ($orders as $order) {
-            if (!isset($months[$order['month']])) throw new SyncFailure(422);
-            SalesCalendar::add($months[$order['month']],$order);$day=SalesCalendar::day($order['createdAt']);
-            $months[$order['month']]['dailySales']['days'][$day]??=SalesCalendar::ZERO;
-            SalesCalendar::add($months[$order['month']]['dailySales']['days'][$day],$order);
-        }
-        $existing=[];
-        foreach ($this->db->all("SELECT id,payload FROM records WHERE company_id=? AND kind='sales'",[$company]) as $row) {
-            $sale=json_decode($row['payload'],true,32,JSON_THROW_ON_ERROR);
-            if ($sale['channel']!=='n11'||!isset($months[$sale['month']])) continue;
-            if (($sale['integration']??null)!=='n11'||isset($existing[$sale['month']])) throw new SyncFailure(409);
-            $existing[$sale['month']]=$row['id'];
-        }
-        $this->db->run("DELETE FROM records WHERE company_id=? AND kind='order_n11'",[$company]);
-        foreach ($orders as $order) $this->save($company,'order_n11',$order);
-        foreach ($months as $month=>$summary) $this->save($company,'sales',$summary,$existing[$month]??null);
     }
     private function save(int $company,string $kind,array $value,?int $id=null): void
     {

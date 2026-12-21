@@ -18,4 +18,13 @@ $payload=json_decode($db->one('SELECT payload FROM records WHERE id=?',[$added[0
 check($payload['connection']==='not_connected','Bağlantı kurulmuş gibi gösterilmemeli');
 $id=(new Repository($db))->createCompany('Yeni müşteri');
 check(count($db->all('SELECT * FROM records WHERE company_id=?',[$id]))===8,'Yeni müşteri sekiz pazaryeri almalı');
+check(count(MarketplaceCatalog::LABELS)===12&&count(array_unique(MarketplaceCatalog::LABELS))===12,'Distinct marketplace identifiers and names');
+check(array_keys(MarketplaceCatalog::IMPORT_LABELS)===\Omnigo\InventoryCatalogPage::SUPPORTED,'Import order remains stable');
+check(array_intersect_key(MarketplaceCatalog::IMPORT_LABELS,MarketplaceCatalog::DIRECT_LABELS)===[],'Provider groups remain disjoint');
+check(\Omnigo\InventoryCatalogPage::LABELS===MarketplaceCatalog::LABELS,'Inventory includes both groups');
+$connections=\Omnigo\DirectMarketplaceConnections::PROVIDERS+['teknosa'=>\Omnigo\DirectMarketplaceConnections::TEKNOSA,'shopify'=>\Omnigo\DirectMarketplaceConnections::SHOPIFY];
+foreach(\Omnigo\DirectMarketplaceTransfers::LABELS as $provider=>$name){
+    check($connections[$provider]['name']===$name,'Connection and transfer names match');
+    check(!isset(\Omnigo\IntegrationImportPresentation::PROVIDERS[$provider]),'Direct connections do not enable import notifications');
+}
 echo "Pazaryeri katalog testleri geçti.\n";

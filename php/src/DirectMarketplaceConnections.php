@@ -6,31 +6,31 @@ namespace Omnigo;
 final class DirectMarketplaceConnections
 {
     public const PROVIDERS = [
-        'amazontr'=>['name'=>'Amazon Türkiye','fields'=>[
+        'amazontr'=>['name'=>MarketplaceCatalog::DIRECT_LABELS['amazontr'],'fields'=>[
             ['clientId','LWA uygulama kimliği','text',512],
             ['clientSecret','LWA uygulama gizli anahtarı','password',4096],
             ['refreshToken','Satıcı yetkilendirme yenileme belirteci','password',4096],
             ['sellerId','Amazon Satıcı Kimliği','optional',32],
         ]],
-        'ciceksepeti'=>['name'=>'Çiçeksepeti','fields'=>[
+        'ciceksepeti'=>['name'=>MarketplaceCatalog::DIRECT_LABELS['ciceksepeti'],'fields'=>[
             ['sellerId','Satıcı ID','text',32],
             ['apiKey','API anahtarı','password',4096],
             ['environment','API ortamı','select',0],
         ]],
-        'mediamarkt'=>['name'=>'MediaMarkt Türkiye','fields'=>[
+        'mediamarkt'=>['name'=>MarketplaceCatalog::DIRECT_LABELS['mediamarkt'],'fields'=>[
             ['apiHost','MediaMarkt Mirakl satıcı paneli adresi','url',180],
             ['shopId','Mağaza ID (Shop ID)','text',18],
             ['apiKey','API anahtarı','password',4096],
         ]],
     ];
 
-    public const SHOPIFY = ['name'=>'Shopify','fields'=>[
+    public const SHOPIFY = ['name'=>MarketplaceCatalog::DIRECT_LABELS['shopify'],'fields'=>[
         ['shopDomain','Kalıcı mağaza adresi (*.myshopify.com)','text',100],
         ['clientId','Uygulama Client ID','text',128],
         ['clientSecret','Uygulama Client secret','password',512],
     ]];
 
-    public const TEKNOSA = ['name'=>'Teknosa','fields'=>[
+    public const TEKNOSA = ['name'=>MarketplaceCatalog::DIRECT_LABELS['teknosa'],'fields'=>[
         ['shopId','Mağaza ID (Shop ID)','text',18],
         ['apiKey','API anahtarı','password',4096],
     ]];

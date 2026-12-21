@@ -173,6 +173,7 @@ export function financeReportResult(view,report,model,companyName='',error='') {
     </div>
     ${notes[view]?html`<p class="report-warning">${esc(t(notes[view]))}</p>`:''}
     ${profit?html`
+      ${report?.limitedByActivation&&report.startedAt?html`<p class="report-note">Kârlılık verileri ${esc(date(report.startedAt))} tarihinden itibaren kaydediliyor. Önceki dönemler toplama dahil edilmedi.</p>`:''}
       ${table('Sipariş bazında satış ve kesintiler',profitabilityHeaders,profitabilityRows(report?.rows),{details:true,placeholder:detailsPlaceholder})}
       ${reportPager(model,report?.total,{fixedSize:true})}
     `:html`

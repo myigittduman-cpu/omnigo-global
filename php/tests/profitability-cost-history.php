@@ -104,4 +104,15 @@ check($withCurrent[hash('sha256','1')]['unit_purchase_cents']===9900
 check($withCurrent[hash('sha256','2')]['unit_purchase_cents']===440&&!isset($withCurrent[hash('sha256','2')]['current_purchase_cost'])
     &&$withCurrent[hash('sha256','3')]['unit_purchase_cents']===null,'Maliyeti bilinen ve eşleşmesi belirsiz satırlar korunmalı.');
 check($db->one('SELECT COUNT(*) AS n FROM inventory_ledger')['n']===0,'Stok hareketleri değişti.');
+$ordered=(int)$oldOrder['ordered_at'];
+$db->run('INSERT INTO profitability_price_versions VALUES(?,?,?,?,?)',[1,$unpriced,10,($ordered-100)*1000000,7100]);
+$lookup=fn()=>array_column($history->lines(1,$oldOrder,true,true),null,'line_key')[hash('sha256','1')];
+check($lookup()['unit_purchase_cents']===7100&&!isset($lookup()['current_purchase_cost']),'Eksik satır için önceki fiyat sürümü güncel karttan öncelikli olmalı.');
+$db->run('INSERT INTO profitability_price_versions VALUES(?,?,?,?,?)',[1,$unpriced,11,($ordered+59)*1000000,8200]);
+check($lookup()['unit_purchase_cents']===null,'Sipariş dakikasında değişen fiyat kesin maliyet kabul edilmemeli.');
+$orders=$db->all("SELECT * FROM profitability_orders WHERE company_id=1 AND external_id IN ('MISSING-COST','OLD')");
+$page=$history->forOrders(1,$orders,true,true);
+check(count($page['hepsiburada'])===2&&array_column($page['hepsiburada']['OLD'],null,'line_key')[hash('sha256','1')]['unit_purchase_cents']===0,
+    'Toplu sorgu aynı numaralı diğer mağazanın maliyetini almamalı ve sıfır korunmalı.');
+check($history->forOrders(1,[],true,true)===[],'Boş sayfa için maliyet okunmamalı.');
 echo "Geçmiş ve ileri tarihli maliyet, KDV, kayıt saniyesi, geç aktarım, aynı tutar, sıfır, sürüm, tenant ve kaynak eşleme doğrulandı.\n";

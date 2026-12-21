@@ -5,7 +5,7 @@ namespace Omnigo;
 /** Normalize stock data and retain image candidates without any image I/O. */
 final class InventoryCatalogPage
 {
-    public const LABELS=['hepsiburada'=>'Hepsiburada','n11'=>'n11','idefix'=>'idefix','pazarama'=>'Pazarama','pttavm'=>'PTT AVM','koctas'=>'Koçtaş','trendyol'=>'Trendyol',...DirectMarketplaceTransfers::LABELS];
+    public const LABELS=MarketplaceCatalog::LABELS;
     public const SUPPORTED=['hepsiburada','n11','idefix','pazarama','pttavm','koctas','trendyol'];
     public const IDEFIX_POOL_STATES=['ready_for_sale','waiting_vendor_approve','vendor_declined','platform_declined','decline','missing_info'];
 

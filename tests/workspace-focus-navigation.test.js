@@ -6,6 +6,18 @@ import {workspaceNavigation} from '../public/workspace-navigation.js';
 const names={overview:'Genel bakış',customers:'Müşteriler',channels:'Pazaryerlerim',orders:'Siparişler',inventory:'Stok Yönetimi',shipments:'Şehir Dışı Sevkiyat',deliveries:'Şehir Dışı Teslimatlar',returns:'İade Talepleri',analytics:'Analiz ve raporlar',payments:'Hakedişlerim',tasks:'Çalışma takibi',reports:'Raporlarım',support:'Destek talepleri',connections:'Bağlantı kontrolü'};
 const pageIds=html=>[...html.matchAll(/data-nav="([^"]+)"/g)].map(match=>match[1]);
 
+test('Ana menü sayaçları değişirken rolün görünür düğmeleri korunur',()=>{
+ for(const role of ['admin','client']){
+  const state={user:{id:1,role},view:'orders',data:{marketplaceRequestsPending:1,marketplaceQuestionsPending:2}};
+  const markup=()=>workspaceNavigation(names,state,false,true,{liveBadges:true});
+  const initial=markup();
+  assert.deepEqual(pageIds(initial),pageIds(workspaceNavigation(names,state,false,true)));
+  state.data.marketplaceRequestsPending=3;
+  state.data.marketplaceQuestionsPending=4;
+  assert.equal(markup(),initial);
+ }
+});
+
 test('Odak grupları finans, operasyon ve talep menülerini yerleştirir',()=>{
  assert.equal(workspaceFocusCategory('inventory'),'operations');
  assert.equal(workspaceFocusCategory('payments'),'finance');

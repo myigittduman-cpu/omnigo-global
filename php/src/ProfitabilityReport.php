@@ -19,11 +19,13 @@ final class ProfitabilityReport
         $active=ProfitabilitySchema::startedAt($this->db);
         $startedAt=$active===null?null:gmdate('c',$active);
         $marketplaces=$this->marketplaces($company,$user);
+        $effectiveStart=$active===null?null:max($active,$start->getTimestamp());
         $meta=[...compact('from','to','channel','marketplaces','startedAt'),'pageSize'=>self::PAGE_SIZE,
+            'limitedByActivation'=>$active!==null&&$active>$start->getTimestamp(),
             'commissionBasisPoints'=>null,'shippingCents'=>null,'calculationBasis'=>'marketplace_deductions'];
-        if($active===null||($channel!=='all'&&!in_array($channel,$marketplaces,true)))return [...$meta,'page'=>1,'total'=>0,'rows'=>[]];
+        if($effectiveStart===null||$effectiveStart>$end->getTimestamp()||($channel!=='all'&&!in_array($channel,$marketplaces,true)))return [...$meta,'page'=>1,'total'=>0,'rows'=>[]];
         $scope='company_id=? AND ordered_at BETWEEN ? AND ? AND '.MarketplaceVisibility::sql();
-        $args=[$company,max($active,$start->getTimestamp()),$end->getTimestamp()];
+        $args=[$company,$effectiveStart,$end->getTimestamp()];
         if($channel!=='all'){
             $scope.=' AND provider=?';
             $args[]=array_search($channel,OrderList::PROVIDERS,true);
@@ -37,11 +39,11 @@ final class ProfitabilityReport
             $rates=(new ProfitabilityCommissionRates($this->db))->all($company);
             $observed=ProfitabilityCommissionSync::observations($this->db,$company,$orders);
             $history=new ProfitabilityCostHistory($this->db);
-            $useRules=$history->available();
+            $costs=$history->forOrders($company,$orders,$history->available(),includeStockCardCost:true);
             $rows=[];
             foreach($orders as $order){
                 $provider=$order['provider'];$id=$order['external_id'];
-                $lines=$history->lines($company,$order,$useRules,includeStockCardCost:true);
+                $lines=$costs[$provider][$id]??[];
                 $rows[]=ProfitabilityCalculator::row($order,$sources[$provider][$id]??null,$lines,$rates,$observed[$provider][$id]??null);
             }
             return [...$meta,...compact('page','total','rows')];

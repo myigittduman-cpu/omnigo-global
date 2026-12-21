@@ -5,7 +5,7 @@ namespace Omnigo;
 /** Schedule store-scoped order and catalogue reads. */
 final class DirectMarketplaceTransfers
 {
-    public const LABELS=['shopify'=>'Shopify','teknosa'=>'Teknosa','amazontr'=>'Amazon Türkiye','ciceksepeti'=>'Çiçeksepeti','mediamarkt'=>'MediaMarkt Türkiye'];
+    public const LABELS=MarketplaceCatalog::DIRECT_LABELS;
 
     public function __construct(private Database $db,private DirectMarketplaceStore $store){}
 

@@ -5,7 +5,7 @@ namespace Omnigo;
 /** Public, credential-free event contract shared by feed, native push and report dialog. */
 final class IntegrationImportPresentation
 {
-    public const PROVIDERS=['hepsiburada'=>'Hepsiburada','n11'=>'n11','idefix'=>'idefix','pazarama'=>'Pazarama','pttavm'=>'PTT AVM','koctas'=>'Koçtaş','trendyol'=>'Trendyol'];
+    public const PROVIDERS=MarketplaceCatalog::IMPORT_LABELS;
     public const EVENTS=['marketplace_import_started','marketplace_import_completed','marketplace_import_failed'];
     public static function isEvent(array $detail):bool{return (bool)array_intersect(self::EVENTS,$detail['events']??[]);}
     public static function presentation(array $detail):array

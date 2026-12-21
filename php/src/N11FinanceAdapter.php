@@ -50,21 +50,12 @@ final class N11FinanceAdapter implements ScheduledReadAdapter
             $this->delay=$complete?1800:60;$state['phase']=$complete?'ready':'syncing';$state['nextRequestAt']=time()+$this->delay;
             unset($state['failure'],$state['failureHttp']);
             if($complete){$state['lastSuccessAt']=gmdate('c');$state['coverageFrom']=$scan['from'];$state['coverageTo']=$scan['to'];unset($state['scan']);}else $state['scan']=$scan;
-            $this->commit($companyId,$before,$revision,$state,$complete?$scan:null);
+            $store->commitScan($companyId,'n11',$this->vault,$before,$revision,$state,$complete?$scan:null);
         }catch(\Throwable $error){
             $wait=max(60,$error instanceof SyncFailure?$error->retryAfter:0);
             $state['phase']='retry';$state['failure']='Finans kayıtları alınamadı; son başarılı aktarım korunuyor.';$state['failureHttp']=$error instanceof SyncFailure?$error->httpStatus:503;$state['nextRequestAt']=time()+$wait;
-            $this->commit($companyId,$before,$revision,$state,null);
+            $store->commitScan($companyId,'n11',$this->vault,$before,$revision,$state,null);
             throw new SyncFailure($state['failureHttp'],$wait);
         }
-    }
-    private function commit(int $company,?array $before,string $revision,array $state,?array $scan):void
-    {
-        $this->db->transaction(function()use($company,$before,$revision,$state,$scan){
-            $this->db->one('SELECT id FROM companies WHERE id=?'.$this->db->lock(),[$company]);$store=new FinanceStore($this->db);$current=$store->state($company,'n11');
-            if(($current['version']??0)!==($before['version']??0)||hash('sha256',json_encode($this->vault->get($company,'n11'),JSON_THROW_ON_ERROR))!==$revision)throw new SyncFailure(409);
-            if($scan)$store->publish($company,'n11',array_values($scan['entries']),$scan['from'],$scan['to']);
-            $store->writeState($company,'n11',$state,$current);
-        });
     }
 }

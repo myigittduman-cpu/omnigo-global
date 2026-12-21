@@ -43,7 +43,7 @@ export function updateRequestMenu(app,value){
 }
 
 /** UI allowlists are separate from, and do not replace, server authorization. */
-export function workspaceNavigation(names,state,hasCompany=false,home=false){
+export function workspaceNavigation(names,state,hasCompany=false,home=false,{liveBadges=false}={}){
  const admin=state.user?.role==='admin',client=state.user?.role==='client';
  if(!admin&&!client)return '';
  const visiblePages=admin?{}:customerPageNames(names,state);
@@ -58,20 +58,20 @@ export function workspaceNavigation(names,state,hasCompany=false,home=false){
  }
  const button=(id,slot,centered)=>{
   const shortcut=Object.hasOwn(shortcuts,id)?shortcuts[id]:null;
-  const slotData=`data-menu-row="${slot.row}" data-menu-row-span="${slot.rowSpan}" data-menu-column="${slot.column}" data-menu-span="${slot.span}"`;
+  const slotData=slot?`data-menu-row="${slot.row}" data-menu-row-span="${slot.rowSpan}" data-menu-column="${slot.column}" data-menu-span="${slot.span}"`:'';
   if(home&&shortcut)return homeCard(id,'data-workspace-shortcut-toggle aria-expanded="false" aria-controls="workspace-shortcuts-'+id+'"',shortcut.icon,esc(i18nT(shortcut.label)));
   if(shortcut)return i18nHtml`<button type="button" class="workspace-menu-link workspace-shortcut-toggle" ${slotData} ${centered?'data-menu-centered':''} data-workspace-shortcut-toggle aria-expanded="false" aria-controls="workspace-shortcuts-${id}"><span class="workspace-menu-icon">${icon(shortcut.icon)}</span><span class="menu-copy">${fixedCaption(i18nT(shortcut.label))}</span><svg class="workspace-shortcut-chevron" viewBox="0 0 20 20" aria-hidden="true"><path d="m5 8 5 5 5-5"/></svg></button>`;
   const pageIcon=id==='shopify'?'store':customerOverviewMenu[id]?.icon||financeReportPages[id]?.icon||(['cityProducts','stockCards'].includes(id)?'inventory':id);
   const disabled=admin&&!adminWorkspaceMenuAvailable(state,id);
   const active=state.view===id&&!disabled;
   const label=isFixedLogisticsMenuLabel(id)?workspaceMenuLabelText(state,id):i18nT(workspaceMenuDefaultLabel(id));
-  const count=id==='returns'&&!disabled?pendingCount(state.data?.marketplaceRequestsPending):0;
-  const questions=id==='inbox'&&!disabled?pendingCount(state.data?.marketplaceQuestionsPending):0;
+  const count=id==='returns'&&!disabled&&!liveBadges?pendingCount(state.data?.marketplaceRequestsPending):0;
+  const questions=id==='inbox'&&!disabled&&!liveBadges?pendingCount(state.data?.marketplaceQuestionsPending):0;
   const badge=id==='inbox'
    ?i18nHtml`<span data-question-count ${questions?'':'hidden'} aria-label="${esc(questionCountLabel(questions))}">${questions?questions.toLocaleString(currentLocale()):''}</span>`
    :id==='returns'?i18nHtml`<span data-request-count ${count?'':'hidden'} aria-label="${esc(i18nText`${count} bekleyen talep`)}">${count||''}</span>`:'';
   if(home)return homeCard(id,'data-nav="'+id+'"'+(disabled?' disabled':''),pageIcon,admin?fixedCaption(label):workspaceMenuLabelMarkup(state,id,label),badge);
-  return i18nHtml`<button type="button" data-nav="${id}" data-menu-row="${slot.row}" data-menu-row-span="${slot.rowSpan}" data-menu-column="${slot.column}" data-menu-span="${slot.span}" ${centered?'data-menu-centered':''} class="workspace-menu-link${active?' active':''}" ${active?'aria-current="page"':''} ${disabled?'disabled':''} ${count?'data-request-pending="true"':''}><span class="workspace-menu-icon">${icon(pageIcon)}</span><span class="menu-copy">${admin?fixedCaption(label):workspaceMenuLabelMarkup(state,id,label)}<small>${esc(i18nT(menuDescriptions[id]||''))}</small></span>${badge}</button>`;
+  return i18nHtml`<button type="button" data-nav="${id}" ${slotData} ${centered?'data-menu-centered':''} class="workspace-menu-link${active?' active':''}" ${active?'aria-current="page"':''} ${disabled?'disabled':''} ${count?'data-request-pending="true"':''}><span class="workspace-menu-icon">${icon(pageIcon)}</span><span class="menu-copy">${admin?fixedCaption(label):workspaceMenuLabelMarkup(state,id,label)}<small>${esc(i18nT(menuDescriptions[id]||''))}</small></span>${badge}</button>`;
  };
  const groups=(admin?fixedAdminWorkspaceGroups:customerWorkspaceGroups).map(group=>{
   const groupEntries=group.pages.filter(id=>{
@@ -79,16 +79,16 @@ export function workspaceNavigation(names,state,hasCompany=false,home=false){
   });
   if(group.id==='operations')groupEntries.push(...Object.keys(shortcuts));
   if(!groupEntries.length)return '';
+  if(home){
+   const title=admin?fixedCaption(i18nT(group.label)):workspaceMenuLabelMarkup(state,'group.'+group.id,i18nT(group.label));
+   return homeGroup(group.id,title,groupEntries.map(entry=>button(entry,null,false)));
+  }
   const layout=workspaceMenuLayout(groupEntries.length);
   const financeTrio=group.id==='finance'&&groupEntries.join(',')==='financeProfitability,analytics,payments';
   const links=groupEntries.map((entry,index)=>{
    const slot=financeTrio&&entry==='payments'?{...layout.slots[index],column:1,span:layout.units}:layout.slots[index];
    return button(entry,slot,groupEntries.length===1||groupEntries.length===3&&index===2);
   });
-  if(home){
-   const title=admin?fixedCaption(i18nT(group.label)):workspaceMenuLabelMarkup(state,'group.'+group.id,i18nT(group.label));
-   return homeGroup(group.id,title,links);
-  }
   const label=icon(group.icon)+(admin?fixedCaption(i18nT(group.label)):workspaceMenuLabelMarkup(state,'group.'+group.id,i18nT(group.label)));
   return i18nHtml`<section class="workspace-directory-group" data-menu-group="${group.id}" data-menu-columns="${layout.columns}" aria-labelledby="workspace-menu-${group.id}">
    <h2 id="workspace-menu-${group.id}"><span class="workspace-directory-heading-desktop">${label}</span><button type="button" class="workspace-directory-toggle" data-mobile-menu-toggle="${group.id}" aria-expanded="false" aria-controls="workspace-menu-panel-${group.id}">${label}<svg class="workspace-directory-chevron" viewBox="0 0 20 20" aria-hidden="true"><path d="m5 8 5 5 5-5"/></svg></button></h2>
@@ -138,7 +138,8 @@ export function mountWorkspaceNavigation(app,names,state,{reuseStructure=false,n
  function refresh(rebuild=true,nextNames=currentNames){
   currentNames=nextNames;
   if(rebuild){
-   const markup=workspaceNavigation(currentNames,state,false,true);
+   // Badge refreshes keep focus, open shortcuts and the daily order list intact.
+   const markup=workspaceNavigation(currentNames,state,false,true,{liveBadges:true});
    if(markup!==previous){holder.innerHTML=markup;previous=markup;}
   }
   updateRequestMenu(holder,state.data?.marketplaceRequestsPending);

@@ -33,7 +33,7 @@ final class PazaramaSnapshotStore
                 }
                 $orders=PazaramaSalesMapper::unique($items,$state['scan']['from'],$state['scan']['through']);
                 ReconciliationReference::complete($state,$orders,$state['scan']['from'],$state['scan']['through']);
-                $this->publish($company,$orders,$state['scan']['from'],$state['scan']['through']);
+                (new MarketplaceSalesSnapshot($this->db))->publish($company,'pazarama',$orders,$state['scan']['from'],$state['scan']['through']);
                 $state['startDate']=$state['scan']['from'];$state['watermark']=$state['scan']['through'];
                 $state['lastSuccessAt']=gmdate('c');$state['phase']='ready';$state['salesPublished']=true;$state['sampleOnly']=false;
                 $state['snapshotRevision']=$config['revision'];unset($state['scan'],$state['failure'],$state['preview']);
@@ -42,31 +42,6 @@ final class PazaramaSnapshotStore
             }
             $this->save($company,'sync_pazarama',$state,$current['id']??null);
         });
-    }
-    private function publish(int $company,array $orders,string $from,string $through): void
-    {
-        $months=[];
-        foreach(SalesCalendar::months($from,$through) as $month){
-            $months[$month]=['channel'=>'Pazarama','month'=>$month,...SalesCalendar::ZERO,'integration'=>'pazarama',
-                'source'=>'Pazarama API · İndirim sonrası ürün tutarı · İptal ve iade durumları düşülür · Komisyon düşülmemiştir',
-                'dailySales'=>['from'=>$from,'through'=>$through,'days'=>[]]];
-        }
-        foreach ($orders as $order) {
-            if (!isset($months[$order['month']])) throw new SyncFailure(422);
-            SalesCalendar::add($months[$order['month']],$order);$day=SalesCalendar::day($order['createdAt']);
-            $months[$order['month']]['dailySales']['days'][$day]??=SalesCalendar::ZERO;
-            SalesCalendar::add($months[$order['month']]['dailySales']['days'][$day],$order);
-        }
-        $existing=[];
-        foreach ($this->db->all("SELECT id,payload FROM records WHERE company_id=? AND kind='sales'",[$company]) as $row) {
-            $sale=json_decode($row['payload'],true,32,JSON_THROW_ON_ERROR);
-            if ($sale['channel']!=='Pazarama'||!isset($months[$sale['month']])) continue;
-            if (($sale['integration']??null)!=='pazarama'||isset($existing[$sale['month']])) throw new SyncFailure(409);
-            $existing[$sale['month']]=$row['id'];
-        }
-        $this->db->run("DELETE FROM records WHERE company_id=? AND kind='order_pazarama'",[$company]);
-        foreach ($orders as $order) $this->save($company,'order_pazarama',$order);
-        foreach ($months as $month=>$summary) $this->save($company,'sales',$summary,$existing[$month]??null);
     }
     private function save(int $company,string $kind,array $value,?int $id=null): void
     {

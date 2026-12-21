@@ -46,6 +46,13 @@ $db->run("INSERT INTO jobs(company_id,provider,state,next_run) VALUES(?,'n11 Hak
  check($payments===archived($db,$company),'Kesinti eski hakedişi değiştirmez');
  $failure=false;$duplicate=true;$reset();try{$adapter->syncReadOnly($company,time()+20);throw new RuntimeException('Tekillik hatası bekleniyordu');}catch(SyncFailure $e){check($e->httpStatus===409,'Aynı uzlaşma günü iki kez sayılmaz');}
  check($payments===archived($db,$company),'Mükerrer kaynakta son tamamlanmış toplam korunur');
+ $before=$store->state($company,'n11');
+ $revision=hash('sha256',json_encode($vault->get($company,'n11'),JSON_THROW_ON_ERROR));
+ foreach([[null,$revision],[$before,'stale']] as [$version,$connection]){
+    try{$store->commitScan($company,'n11',$vault,$version,$connection,[],null);throw new RuntimeException('Stale scan committed');}
+    catch(SyncFailure $e){check($e->httpStatus===409,'Reject stale scan state or credentials');}
+    check($before===$store->state($company,'n11')&&$payments===archived($db,$company),'Preserve the last committed financial snapshot');
+ }
  echo "n11 hakediş: net tutar, tarih/durum kimliği, SOAP güvenliği, sayfa bütünlüğü, atomik yayın, mükerrer ve kesinti kontrolleri geçti.\n";
 }finally{unlink($key);}
 

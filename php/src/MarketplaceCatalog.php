@@ -5,6 +5,11 @@ namespace Omnigo;
 /** Explicit, idempotent catalog additions; never modifies existing store settings. */
 final class MarketplaceCatalog
 {
+    // Display names only. Each feature retains its own eligibility and visibility rules.
+    public const IMPORT_LABELS=['hepsiburada'=>'Hepsiburada','n11'=>'n11','idefix'=>'idefix','pazarama'=>'Pazarama','pttavm'=>'PTT AVM','koctas'=>'Koçtaş','trendyol'=>'Trendyol'];
+    public const DIRECT_LABELS=['shopify'=>'Shopify','teknosa'=>'Teknosa','amazontr'=>'Amazon Türkiye','ciceksepeti'=>'Çiçeksepeti','mediamarkt'=>'MediaMarkt Türkiye'];
+    public const LABELS=self::IMPORT_LABELS+self::DIRECT_LABELS;
+
     public function __construct(private Database $db) {}
 
     public function addMissing(int $company, array $names): array

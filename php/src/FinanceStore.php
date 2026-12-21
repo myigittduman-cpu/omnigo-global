@@ -6,6 +6,20 @@ final class FinanceStore
 {
     public function __construct(private Database $db) {}
     public function state(int $company,string $provider): ?array{return $this->db->one('SELECT payload,version FROM finance_sync WHERE company_id=? AND provider=?',[$company,$provider]);}
+    /** Publish a completed settlement scan only while its state and connection still match. */
+    public function commitScan(int $company,string $provider,IntegrationVault $vault,?array $before,string $revision,array $state,?array $scan):void
+    {
+        $this->db->transaction(function()use($company,$provider,$vault,$before,$revision,$state,$scan){
+            $this->db->one('SELECT id FROM companies WHERE id=?'.$this->db->lock(),[$company]);
+            $current=$this->state($company,$provider);
+            if(($current['version']??0)!==($before['version']??0))throw new SyncFailure(409);
+            $config=$vault->get($company,$provider);
+            if(hash('sha256',json_encode($config,JSON_THROW_ON_ERROR))!==$revision)throw new SyncFailure(409);
+            if($scan)$this->publish($company,$provider,array_values($scan['entries']),$scan['from'],$scan['to']);
+            $this->writeState($company,$provider,$state,$current);
+        });
+    }
+
     public function writeState(int $company,string $provider,array $state,?array $before): void
     {
         $json=json_encode($state,JSON_THROW_ON_ERROR|JSON_UNESCAPED_UNICODE);

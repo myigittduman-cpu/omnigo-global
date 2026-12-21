@@ -117,6 +117,10 @@ $end=gmdate('Y-m-d',$clock+86400);
 $filters=['from'=>$start,'to'=>$end,'channel'=>'all'];
 $report=new ProfitabilityReport($db);
 $data=$report->read($actor,$company,$filters);
+check($data['limitedByActivation']&&$data['startedAt']===gmdate('c',$clock-500),'Kısmi rapor başlangıcı korunmalı.');
+$beforeStart=gmdate('Y-m-d',$clock-172800);
+$beforeReport=$report->read($actor,$company,[...$filters,'from'=>$beforeStart,'to'=>$beforeStart]);
+check($beforeReport['limitedByActivation']&&$beforeReport['total']===0&&$beforeReport['rows']===[],'Başlangıç öncesi aralık boş dönmeli.');
 $rows=array_column($data['rows'],null,'orderNumber');
 check($data['total']===9&&$data['pageSize']===10,'Rapor sayısı veya sayfa boyutu yanlış.');
 check($rows['A']['purchaseCents']===55000&&$rows['A']['commissionCents']===null&&$rows['A']['shippingCents']===null
