@@ -71,11 +71,45 @@ final class PublicationPendingReview
         };
     }
 
+    /** Let a complete catalogue pass or an in-flight recovery take precedence over per-item polling. */
+    public function retryAt(int $company,array $row,array $payload,int $now):?int
+    {
+        if($row['provider']!=='ciceksepeti'||$row['state']!=='waiting'||$row['receipt']===''||
+            (int)$row['company_id']!==$company||(new UpcomingPayoutStore($this->db))->fiesta()!==$company||
+            (int)$row['connection_version']!==MarketplaceStockJob::connectionVersion($this->db,$company,'ciceksepeti'))return null;
+        $snapshot=$this->snapshot($company,$now);
+        if($snapshot&&self::matches($snapshot,$row,$payload))return $snapshot['at']+1800;
+        if((int)$row['created']<$now-604800)return null;
+        return $this->catalogRetryAt($company,$now);
+    }
+
+    private function catalogRetryAt(int $company,int $now):?int
+    {
+        if(!IntegrationImportSchema::tableAvailable($this->db,'jobs','next_run'))return null;
+        $job=$this->db->one('SELECT state,next_run,error FROM jobs WHERE company_id=? AND provider=?',
+            [$company,DirectMarketplaceTransfers::jobs('ciceksepeti')['stock']]);
+        if(!$job)return null;
+        if($job['state']==='running')return $now+90;
+        if($job['state']!=='pending'||empty($job['error'])||(int)$job['next_run']<$now-120)return null;
+        return min($now+3600,max($now+90,(int)$job['next_run']+90));
+    }
+
     /** Only postpone already due polls. Never take over active leases or change a receipt. */
     public function refresh(int $company,int $now):int
     {
         $snapshot=$this->snapshot($company,$now);
-        if(!$snapshot||!$snapshot['pairs'])return 0;
+        if(!$snapshot){
+            if((new UpcomingPayoutStore($this->db))->fiesta()!==$company||!InventoryWorkflow::enabled($this->db,$company))return 0;
+            $retry=$this->catalogRetryAt($company,$now);
+            if($retry===null)return 0;
+            $version=MarketplaceStockJob::connectionVersion($this->db,$company,'ciceksepeti');
+            if(!$version||!DirectListingRoutes::approved($this->db,$company,'ciceksepeti',$version))return 0;
+            // Back off the whole overdue group. A retry is not evidence of a seller decision.
+            return $this->db->run("UPDATE marketplace_publications SET due=? WHERE company_id=? AND provider='ciceksepeti'
+                AND connection_version=? AND state='waiting' AND receipt<>'' AND due<=? AND created>=?",
+                [$retry,$company,$version,$now,$now-604800])->rowCount();
+        }
+        if(!$snapshot['pairs'])return 0;
         $where="company_id=? AND provider='ciceksepeti' AND connection_version=? AND state='waiting' AND due<=? AND created<?";
         $args=[$company,$snapshot['version'],$now,$snapshot['at']];
         $rows=$this->db->run("SELECT barcode,product_key,created,receipt,connection_version,state,payload,due FROM marketplace_publications

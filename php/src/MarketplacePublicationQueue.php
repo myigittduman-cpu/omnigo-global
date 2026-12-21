@@ -53,7 +53,7 @@ final class MarketplacePublicationQueue
                     $snapshot=(new PublicationPendingReview($this->db))->snapshot($company,time());
                     if($snapshot&&PublicationPendingReview::matches($snapshot,$row,$payload))
                         $row['message']='Çiçeksepeti kataloğunda barkod ve stok kodu eşleşti. Ürün onay bekliyor.';
-                }catch(Throwable $error){error_log('Publication status unavailable: '.get_class($error));}
+                }catch(\Throwable $error){error_log('Publication status unavailable: '.get_class($error));}
             }
             if(isset($payload['previousReceipt']))$row['previousReceipt']=$payload['previousReceipt'];
         }
@@ -635,7 +635,7 @@ final class MarketplacePublicationQueue
     {
         if($company<1||time()+4>=$deadline||!$this->ready())return 0;
         try{(new PublicationPendingReview($this->db))->refresh($company,time());}
-        catch(Throwable $error){error_log('Pending publication refresh: '.get_class($error));}
+        catch(\Throwable $error){error_log('Pending publication refresh: '.get_class($error));}
         $rows=$this->db->all("SELECT product_key,provider,state FROM ".self::TABLE."
             WHERE company_id=? AND due<=? AND (
                 (provider IN ('n11','pttavm','pazarama','trendyol','hepsiburada') AND state='waiting')
@@ -869,7 +869,7 @@ final class MarketplacePublicationQueue
     {
         $company=(int)$row['company_id'];$provider=$row['provider'];$receipt=$row['receipt'];
         $offer=$row['state']==='stock_required';$resultPayload=null;
-        $sending=$row['state']==='queued'||$offer;$state='rejected';$due=0;
+        $sending=$row['state']==='queued'||$offer;$state='rejected';$due=0;$postpone=null;
         try{
             [$config,$version]=DirectListingRoutes::connection($this->db,$company,$provider);
             $payload=json_decode($row['payload'],true,32,JSON_THROW_ON_ERROR);
@@ -891,6 +891,17 @@ final class MarketplacePublicationQueue
                     (new UpcomingPayoutStore($this->db))->fiesta()===$company)
                     $resultPayload=[...$payload,'_catalogReceipt'=>$row['receipt']];
                 $state=$offer?'stock_waiting':'waiting';$due=$now+60;
+            }elseif($provider==='ciceksepeti'&&$row['state']==='waiting'&&(new UpcomingPayoutStore($this->db))->fiesta()===$company){
+                $postpone=(new PublicationPendingReview($this->db))->retryAt($company,$row,$payload,$now);
+                if($postpone!==null){
+                    $state='waiting';
+                    $due=$postpone;
+                }else{
+                    // Batch status and seller product lookup are read-only. Both share the catalogue request slot.
+                    $gate=MarketplaceProviderWrites::gate($this->db,$company,$provider);
+                    $state=$gate($deadline,false,static fn()=>$gateway->review($receipt,$payload));
+                    if($state==='waiting')$due=$now+610;
+                }
             }else{
                 $state=$row['state']==='stock_waiting'?$gateway->reviewOffer($receipt,$payload):$gateway->review($receipt,$payload);
                 if(in_array($state,['waiting','stock_waiting'],true))$due=$now+180;
@@ -903,7 +914,7 @@ final class MarketplacePublicationQueue
             if(!$sending)$state='uncertain';
             error_log('Omnigo doğrudan ilan aktarımı: '.get_class($failure));
         }
-        if(!$sending&&$now-(int)$row['created']>604800&&in_array($state,['waiting','stock_waiting'],true)){$state='uncertain';$due=0;}
+        if(!$sending&&$postpone===null&&$now-(int)$row['created']>604800&&in_array($state,['waiting','stock_waiting'],true)){$state='uncertain';$due=0;}
         if($state==='action_required')$due=PHP_INT_MAX;
         $this->db->run('UPDATE '.self::TABLE.' SET state=?,receipt=?,due=?,payload=COALESCE(?,payload) WHERE company_id=? AND provider=? AND barcode=? AND state=? AND due=?',
             [$state,$receipt,$due,$resultPayload===null?null:json_encode($resultPayload,JSON_THROW_ON_ERROR),$company,$provider,$row['barcode'],$row['lease'],$now+90]);
