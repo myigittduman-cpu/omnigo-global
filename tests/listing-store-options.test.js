@@ -1,6 +1,17 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {attributeSelection,readAttributeOptions} from '../public/listing-store-category-fields.js';
+import {attributeSelection,bindCategoryFields,readAttributeOptions} from '../public/listing-store-category-fields.js';
+
+test('compact channel forms keep both server-provided manual preferences visible',()=>{
+ for(const provider of ['n11','pttavm']){
+  const controls=['stockOnly','priceOnly','unrelated'].map(field=>{
+   const label={hidden:false,textContent:field};
+   return {name:'seller.'+field,closest:()=>label};
+  });
+  bindCategoryFields({querySelectorAll:()=>controls,querySelector:()=>null,elements:{namedItem:()=>null}},{company:1,provider});
+  assert.deepEqual(controls.map(control=>control.closest('label').hidden),[false,false,true]);
+ }
+});
 
 const options=[{id:'01',label:'Krom'},{id:'02',label:'Siyah'}];
 

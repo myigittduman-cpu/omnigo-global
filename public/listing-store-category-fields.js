@@ -88,7 +88,7 @@ const entegraSellerFields={
 function alignSellerFields(form,provider){
  const fields=entegraSellerFields[provider];
  if(!fields)return;
- const visible=new Set(fields.split(' '));
+ const visible=new Set([...fields.split(' '),'stockOnly','priceOnly']);
  for(const control of form.querySelectorAll('[data-seller-fields] [name^="seller."]')){
   const label=control.closest('label');
   if(label && !visible.has(control.name.slice(7)) && !label.textContent.includes('*'))label.hidden=true;

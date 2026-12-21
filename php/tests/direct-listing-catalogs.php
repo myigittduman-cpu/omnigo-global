@@ -348,9 +348,9 @@ $hbConfig=['enabled'=>true,'environment'=>'sandbox','merchantId'=>$hbMerchant,'u
     'serviceKey'=>'fake','userAgent'=>'test','_publicationApproved'=>true];
 $hbDraft=array_replace($draft,['brandId'=>'Örnek marka','attributes'=>[['name'=>'00000MU','value'=>$images[0]]]]);
 $hbItem=HepsiburadaListingPublication::payload($card,$hbDraft,24,1.25,$images);
-$hbWrites=[];$hbStatus='PRE_MATCHED';$hbListed=false;$hbStock=0;$hbName='Tekil test ürünü';
+$hbWrites=[];$hbStatus='PRE_MATCHED';$hbListed=false;$hbStock=0;$hbName='Tekil test ürünü';$hbSale=[];
 $hb=new HepsiburadaListingPublication(function($method,$url,$headers,$body)use(
-    $hbMerchant,$barcode,&$hbWrites,&$hbStatus,&$hbListed,&$hbStock,&$hbName
+    $hbMerchant,$barcode,&$hbWrites,&$hbStatus,&$hbListed,&$hbStock,&$hbName,&$hbSale
 ){
     check(in_array(parse_url($url,PHP_URL_HOST),['mpop-sit.hepsiburada.com','listing-external-sit.hepsiburada.com'],true),
         'Hepsiburada sandbox canlı ortama sapmaz.');
@@ -361,7 +361,7 @@ $hb=new HepsiburadaListingPublication(function($method,$url,$headers,$body)use(
     if(str_contains($path,'/listings/')){
         if(!$hbListed&&str_contains($url,'merchantSkuList='))return ['status'=>404];
         return reply(['totalCount'=>$hbListed?1:0,'listings'=>$hbListed?[[
-        'merchantSku'=>'SAMPLE-SKU','hepsiburadaSku'=>'HBTEST000001','availableStock'=>$hbStock,'price'=>125.00,
+        'merchantSku'=>'SAMPLE-SKU','hepsiburadaSku'=>'HBTEST000001','availableStock'=>$hbStock,'price'=>125.00,...$hbSale,
         ]]:[]]);
     }
     if(str_contains($path,'/all-products-of-merchant/'))return reply($success+['data'=>[],'number'=>0,'last'=>true]);
@@ -398,8 +398,13 @@ $hbName=$hbMatch['name'];
 $hb->approveMatch($hbConfig,$hbReceipt,$hbItem,$hbMatch['fingerprint'],time()+20);
 check($hbWrites[1]===[['merchant'=>$hbMerchant,'merchantSkuList'=>['SAMPLE-SKU']]],'Onay yalnız doğrulanmış stok koduna gider.');
 $hbStatus='MATCHED';$hbListed=true;
+$hbSale=['isSalable'=>true];
 check($hb->review($hbConfig,$hbReceipt,$barcode,time()+20,$hbItem)==='waiting','Onay tek başına stok doğrulaması değildir.');
 $hbStock=2;
+foreach([[],['isSalable'=>false],['isSalable'=>true,'isLocked'=>true],['isSalable'=>true,'price'=>125.01],
+    ['isSalable'=>true,'barcode'=>'OTHER'],['isSalable'=>true,'merchantId'=>'OTHER']] as $hbSale)
+    check($hb->review($hbConfig,$hbReceipt,$barcode,time()+20,$hbItem)==='waiting','Normal Hepsiburada gönderiminde etkin satıcı ilanı ve tutarlar doğrulanmalı.');
+$hbSale=['isSalable'=>true];
 check($hb->review($hbConfig,$hbReceipt,$barcode,time()+20,$hbItem)==='approved','Hepsiburada satıcı ilanında stok ve fiyat doğrulanır.');
 
 $koctasConfig=['enabled'=>true,'apiKey'=>'00000000-0000-0000-0000-000000000042','shopId'=>'42','_publicationApproved'=>true];

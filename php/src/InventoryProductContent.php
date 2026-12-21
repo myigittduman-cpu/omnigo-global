@@ -65,13 +65,14 @@ final class InventoryProductContent
         $card=self::product($this->db,$company,$key);
         $data=$this->stored($company,$card['product_key']);
         $batchEnabled=InventoryWorkflow::enabled($this->db,$company);
+        $fiesta=$batchEnabled&&(new UpcomingPayoutStore($this->db))->fiesta()===$company;
         return ['version'=>$data['version'],'variants'=>$data['variants']??[],'listingDrafts'=>array_values($data['listingDrafts']??[]),
             'batchPublicationEnabled'=>$batchEnabled,
             ...($batchEnabled?['publicationProduct'=>['origin'=>$data['details']['origin']??'','image'=>$data['images'][0]??null,
-                'folderSelectionEnabled'=>empty($data['variants'])&&(new UpcomingPayoutStore($this->db))->fiesta()===$company,
+                'folderSelectionEnabled'=>empty($data['variants'])&&$fiesta,
                 'description'=>$data['descriptions'][0]??'','images'=>$data['images'],'profile'=>$data['publication']??null,'details'=>$data['details']??[]]]:[]),
             'hepsiburadaPublication'=>HepsiburadaPublicationDefaults::read($this->db,$company,$card),
-            'sellerFieldSchema'=>($company===1||$batchEnabled)?ListingDraftFields::CHANNELS:[],
+            'sellerFieldSchema'=>($company===1||$batchEnabled)?ListingDraftFields::schema($fiesta):[],
             'channels'=>(new InventoryChannelTemplates($this->db))->preview($company,$card['product_key'],$data['descriptions'])];
     }
 
@@ -104,6 +105,8 @@ final class InventoryProductContent
                 if(!is_array($entries)||!array_is_list($entries)||!$entries||count($entries)>11)
                     throw new \InvalidArgumentException('Kaydedilecek pazaryeri taslaklarını kontrol edin.');
                 $channels=(new InventoryChannelTemplates($this->db))->channels($company);
+                $schema=($company===1||$publicationEnabled)
+                    ?ListingDraftFields::schema($publicationEnabled&&(new UpcomingPayoutStore($this->db))->fiesta()===$company):null;
                 foreach($entries as $entry){
                     $draft=InventoryProductConfiguration::draft($entry,$channels);
                     $provider=$draft['provider'];
@@ -113,7 +116,7 @@ final class InventoryProductContent
                         throw new \DomainException('Bu pazaryerinin taslağı zaten var. Mevcut taslağı düzenleyin.');
                     if($publicationEnabled)$draft['description']=InventoryDescriptionMarkup::clean($draft['description']);
                     if($provider==='n11'&&isset($data['publication']['n11Discount']))$draft['n11Discount']=$data['publication']['n11Discount'];
-                    $data['listingDrafts'][$provider]=self::channelDraft($company===1||$publicationEnabled,$draft,$entry,$data['listingDrafts'][$provider]??[]);
+                    $data['listingDrafts'][$provider]=self::channelDraft($schema,$draft,$entry,$data['listingDrafts'][$provider]??[]);
                 }
             }
             $this->save($company,$product,$version,$data);
@@ -121,11 +124,11 @@ final class InventoryProductContent
         return $this->configuration($company,$key);
     }
 
-    private static function channelDraft(bool $sellerFieldsEnabled,array $draft,array $input,array $previous):array
+    private static function channelDraft(?array $schema,array $draft,array $input,array $previous):array
     {
         $provider=$draft['provider'];
-        if($sellerFieldsEnabled&&array_key_exists('sellerFields',$input)){
-            $draft['sellerFields']=ListingDraftFields::values($provider,$input['sellerFields']);
+        if($schema!==null&&array_key_exists('sellerFields',$input)){
+            $draft['sellerFields']=ListingDraftFields::values($provider,$input['sellerFields'],$schema);
         }elseif(isset($previous['sellerFields'])){
             $draft['sellerFields']=$previous['sellerFields'];
         }

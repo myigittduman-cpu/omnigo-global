@@ -8,6 +8,10 @@ final class PazaramaListingPublication
     private const EMPTY_BATCH='00000000-0000-0000-0000-000000000000';
     private StockGatewayHttp $http;
     private PazaramaStockGateway $seller;
+    private bool $pendingApproval=false;
+
+    public function pendingApproval():bool{return $this->pendingApproval;}
+
     public function __construct(?\Closure $transport=null,?PazaramaAuthClient $auth=null,?\Closure $gate=null)
     {
         $this->http=new StockGatewayHttp($transport,$gate);
@@ -66,6 +70,7 @@ final class PazaramaListingPublication
 
     public function review(array $configuration,string $receipt,string $barcode,int $deadline,array $item):string
     {
+        $this->pendingApproval=false;
         $product=$item['product'];
         if($barcode!==$item['barcode']||$barcode!==$product['Code'])throw new MarketplaceStockFailure();
         [$seller,$headers]=$this->connection($configuration,$deadline);
@@ -75,6 +80,7 @@ final class PazaramaListingPublication
             if(count($pending)>1||($pending&&!self::sameSku($pending[0],$product['stockCode'])))
                 throw new MarketplaceStockFailure();
             $status=$pending[0]['status']??null;
+            $this->pendingApproval=in_array($status,['Onay Bekliyor-İlk Onay','Onay Bekliyor'],true);
             return in_array($status,['Reddedildi','Onaylanmadı'],true)?'rejected':'waiting';
         }
         if(count($rows)!==1||!self::sameSku($rows[0],$product['stockCode']))throw new MarketplaceStockFailure();

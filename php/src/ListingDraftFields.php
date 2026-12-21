@@ -4,6 +4,11 @@ namespace Omnigo;
 
 final class ListingDraftFields
 {
+    private const MANUAL_OPTIONS=[
+        'stockOnly'=>['label'=>'Sadece adet güncelle','type'=>'flag'],
+        'priceOnly'=>['label'=>'Sadece fiyat güncelle','type'=>'flag'],
+    ];
+
     public const CHANNELS=[
         'koctas'=>[
             'offerCondition'=>['label'=>'Ürün koşulu','type'=>'select','options'=>['Yeni']],
@@ -36,8 +41,7 @@ final class ListingDraftFields
             'maxUnits'=>['label'=>'Maksimum satış adedi','type'=>'number'],
             'videoUrl'=>['label'=>'Video bağlantısı','type'=>'url'],
             'separateVariants'=>['label'=>'Seçenekleri ayrı ürün oluştur','type'=>'flag'],
-            'stockOnly'=>['label'=>'Sadece adet güncelle','type'=>'flag'],
-            'priceOnly'=>['label'=>'Sadece fiyat güncelle','type'=>'flag'],
+            ...self::MANUAL_OPTIONS,
             'automaticListing'=>['label'=>'Otonom listelemeye dahil et','type'=>'flag'],
         ],
         'n11'=>[
@@ -77,7 +81,7 @@ final class ListingDraftFields
             'bundleEligible'=>['label'=>'Birlikte satışa uygun','type'=>'flag'],
             'secondHand'=>['label'=>'İkinci el ürün','type'=>'flag'],
             'separateVariants'=>['label'=>'Seçenekleri ayrı ürün oluştur','type'=>'flag'],
-            'stockOnly'=>['label'=>'Sadece adet güncelle','type'=>'flag'],
+            'stockOnly'=>self::MANUAL_OPTIONS['stockOnly'],
             'colorInTitle'=>['label'=>'Renk varyantını ürün adına ekle','type'=>'flag'],
             'automaticListing'=>['label'=>'Otonom listelemeye dahil et','type'=>'flag'],
         ],
@@ -113,8 +117,7 @@ final class ListingDraftFields
             'city'=>['label'=>'Şehir','type'=>'text'],
             'maxUnits'=>['label'=>'Maksimum satış adedi','type'=>'number'],
             'supplyTemplate'=>['label'=>'Temin şablonu','type'=>'text'],
-            'stockOnly'=>['label'=>'Sadece adet güncelle','type'=>'flag'],
-            'priceOnly'=>['label'=>'Sadece fiyat güncelle','type'=>'flag'],
+            ...self::MANUAL_OPTIONS,
             'separateVariants'=>['label'=>'Seçenekleri ayrı ürün oluştur','type'=>'flag'],
             'automaticListing'=>['label'=>'Otonom listelemeye dahil et','type'=>'flag'],
         ],
@@ -141,11 +144,20 @@ final class ListingDraftFields
             'dispatchAddress'=>['label'=>'Sevk adresi','type'=>'text'],
             'returnAddress'=>['label'=>'İade adresi','type'=>'text'],
             'separateVariants'=>['label'=>'Seçenekleri ayrı ürün oluştur','type'=>'flag'],
-            'stockOnly'=>['label'=>'Sadece adet güncelle','type'=>'flag'],
-            'priceOnly'=>['label'=>'Sadece fiyat güncelle','type'=>'flag'],
+            ...self::MANUAL_OPTIONS,
             'automaticListing'=>['label'=>'Otonom listelemeye dahil et','type'=>'flag'],
         ],
     ];
+
+    public static function schema(bool $fiesta):array
+    {
+        $channels=self::CHANNELS;
+        if($fiesta){
+            foreach([...MarketplacePublicationQueue::PROVIDERS,...DirectListingPublication::PROVIDERS] as $provider)
+                $channels[$provider]=($channels[$provider]??[])+self::MANUAL_OPTIONS;
+        }
+        return $channels;
+    }
 
     private static function validUrls(string $value):bool
     {
@@ -157,9 +169,9 @@ final class ListingDraftFields
         return true;
     }
 
-    public static function values(string $provider,mixed $input):array
+    public static function values(string $provider,mixed $input,array $schema=self::CHANNELS):array
     {
-        $fields=self::CHANNELS[$provider]??[];
+        $fields=$schema[$provider]??[];
         if(!is_array($input)||array_diff_key($input,$fields))throw new \InvalidArgumentException('Pazaryeri taslak alanları geçersiz.');
         $result=[];
         foreach($input as $key=>$value){

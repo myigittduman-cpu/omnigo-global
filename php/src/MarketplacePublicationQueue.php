@@ -32,7 +32,14 @@ final class MarketplacePublicationQueue
         if(!$row)return null;
         if($provider==='pttavm'){
             $item=json_decode($row['payload'],true,32,JSON_THROW_ON_ERROR);
-            if(isset($item['_pttIssue']))$row['message']=$item['_pttIssue'];
+            if(isset($item['_pttIssue']))$row['message']=$row['state']==='approved'
+                ?'İlan satışa açık. Stok ve fiyat doğrulandı. PTT AVM marka adında uyarı verdi.'
+                :$item['_pttIssue'];
+        }
+        if($provider==='pazarama'&&$row['state']==='waiting'){
+            $data=json_decode($row['payload'],true,32,JSON_THROW_ON_ERROR);
+            if(PublicationPendingReview::acknowledged($provider,$data,$row['receipt']))
+                $row['message']='Ürün Pazarama kataloğunda bulundu. İlk onay bekleniyor.';
         }
         if($provider==='n11'&&$row['state']==='waiting'){
             $data=json_decode($row['payload'],true,32,JSON_THROW_ON_ERROR);
@@ -59,6 +66,7 @@ final class MarketplacePublicationQueue
                 $images=$payload['_hbValidationImages']??[];
                 $notes=[];
                 if(!empty($payload['_hbStaged']))$notes[]='Ön katalog eşleşmesi incelemede.';
+                elseif(!empty($payload['catalogSku']))$notes[]='Katalog eşleşti. Aktif ilan, stok ve fiyat doğrulaması bekleniyor.';
                 if($images)$notes[]='Görsel kontrolü gereken sıra numaraları '.implode(', ',$images).'.';
                 if($notes)$row['message']=implode(' ',$notes);
             }
@@ -703,6 +711,7 @@ final class MarketplacePublicationQueue
             return true;
         }
         $shippingWork=in_array($row['state'],['shipping_required','shipping_waiting'],true);
+        $receiptKnown=false;
         $state=$shippingWork?'shipping_rejected':'rejected';$due=0;$resultPayload=null;$confirmedReview=false;
         try{
             if(in_array($provider,DirectListingPublication::PROVIDERS,true))
@@ -776,6 +785,7 @@ final class MarketplacePublicationQueue
                 }
                 $due=$state==='approved'?0:$now+60;
             }else{
+                $receiptKnown=$row['state']==='waiting'&&PublicationPendingReview::acknowledged($provider,$payload,$receipt);
                 if($gateway instanceof HepsiburadaListingPublication&&$receipt===''&&isset($payload['_hbConnection'])){
                     $receipt=$gateway->recoverReceipt($config,$payload,(int)$row['created'],$deadline)
                         ??throw new MarketplaceStockFailure(retryable:true,retryAfter:90);
@@ -783,10 +793,13 @@ final class MarketplacePublicationQueue
                 if($gateway instanceof HepsiburadaListingPublication&&$row['state']!=='shipping_waiting'){
                     $catalog=$gateway->reviewCatalog($config,$receipt,$barcode,$deadline,$payload);
                     $state=$catalog['state'];
-                    if(isset($catalog['catalogSku']))$resultPayload=[...$payload,'catalogSku'=>$catalog['catalogSku']];
+                    if(isset($catalog['catalogSku'])){
+                        $resultPayload=[...$payload,'catalogSku'=>$catalog['catalogSku'],'_hbStaged'=>false];
+                        $confirmedReview=$receiptKnown&&$state==='waiting';
+                    }elseif($state==='waiting'&&$receiptKnown)$confirmedReview=true;
                     if(($catalog['acceptedReceipt']??null)===$receipt&&$receipt!==''){
                         $confirmedReview=true;
-                        $resultPayload=[...$payload,'_hbAcceptedReceipt'=>$receipt,'_hbStaged'=>$catalog['staged']??false];
+                        $resultPayload=[...($resultPayload??$payload),'_hbAcceptedReceipt'=>$receipt,'_hbStaged'=>$catalog['staged']??false];
                         if(isset($catalog['validationImages']))$resultPayload['_hbValidationImages']=$catalog['validationImages'];
                     }
                 }elseif($gateway instanceof N11ListingPublication){
@@ -801,6 +814,14 @@ final class MarketplacePublicationQueue
                     $gateway instanceof TrendyolListingPublication=>$gateway->review($config,$receipt,$barcode,$deadline,$payload),
                     default=>$gateway->review($config,$receipt,$barcode,$deadline,$payload),
                 };
+                if($gateway instanceof PazaramaListingPublication&&$state==='waiting'){
+                    $confirmedReview=$receipt!==''&&$gateway->pendingApproval();
+                    if($confirmedReview)$resultPayload=[...$payload,'_pzPendingReceipt'=>$receipt];
+                    elseif($receiptKnown){
+                        $resultPayload=$payload;
+                        unset($resultPayload['_pzPendingReceipt']);
+                    }
+                }
                 if($gateway instanceof PttavmListingPublication&&$gateway->issue()!==null)
                     $resultPayload=[...$payload,'_pttIssue'=>$gateway->issue()];
                 if($state==='rejected'&&$gateway instanceof HepsiburadaListingPublication&&$gateway->issue()!==null)
@@ -812,6 +833,9 @@ final class MarketplacePublicationQueue
         }catch(MarketplaceStockFailure $failure){
             if($provider==='hepsiburada'&&!$reviewing&&isset($payload['_hbConnection'])&&in_array($failure->httpStatus,[401,403],true))
                 $resultPayload=[...$payload,'_hbDenied'=>$failure->httpStatus];
+            if($receiptKnown&&$row['state']==='waiting'&&!$failure->uncertain&&
+                ($failure->retryable||in_array($failure->httpStatus,[404,408,429,500,502,503,504],true))&&
+                !in_array($failure->httpStatus,[401,403],true))$confirmedReview=true;
             if($failure->uncertain&&$row['state']==='queued'&&$provider==='hepsiburada'&&isset($payload['_hbConnection'])){
                 $state='waiting';
                 $due=$now+30;
@@ -828,9 +852,9 @@ final class MarketplacePublicationQueue
             error_log('Omnigo ilan aktarımı: '.get_class($failure));
         }
         if(in_array($state,['waiting','match_waiting','stock_waiting'],true)&&$now-(int)$row['created']>$this->reviewLimit($provider)){
-            // Keep checking an acknowledged application while the seller API still confirms a pending decision.
+            // Keep polling confirmed receipts, including after a transient read failure.
             // Never extend the authorization window for a write.
-            if($state==='waiting'&&$confirmedReview&&(new UpcomingPayoutStore($this->db))->fiesta()===$company)$due=$now+1800;
+            if($state==='waiting'&&$confirmedReview&&(new UpcomingPayoutStore($this->db))->fiesta()===$company)$due=max($due,$now+1800);
             else{$state='uncertain';$due=0;}
         }
         if($state==='shipping_waiting'&&$now-(int)$row['created']>$this->reviewLimit($provider)){$state='shipping_unknown';$due=0;}

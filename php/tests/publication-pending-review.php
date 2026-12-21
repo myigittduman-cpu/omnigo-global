@@ -49,4 +49,11 @@ pendingCheck((int)$db->one("SELECT COUNT(*) n FROM marketplace_publications WHER
 pendingCheck(isset($queue->status(7,hash('sha256','S1'),$p)['message']),'Confirmed pending status missing.');
 pendingCheck(!isset($queue->status(7,hash('sha256','S162'),$p)['message']),'Wrong identity shown as confirmed.');
 pendingCheck(!$queue->reconcilePttavm(8,hash('sha256','S1'),time()+20),'Cross-company recheck permitted.');
+foreach(['hepsiburada'=>['_hbConnection'=>'connection','_hbAcceptedReceipt'=>'job'],
+    'pazarama'=>['_pzPendingReceipt'=>'job'],'n11'=>['_n11Review'=>['productId'=>'10','receipt'=>'job']]] as $provider=>$proof){
+    pendingCheck(PublicationPendingReview::acknowledged($provider,$proof,'job'),'Valid acknowledgement ignored.');
+    pendingCheck(!PublicationPendingReview::acknowledged($provider,$proof,'other'),'Unrelated acknowledgement accepted.');
+    pendingCheck(!PublicationPendingReview::acknowledged($provider,$proof,''),'Empty acknowledgement accepted.');
+}
+pendingCheck(!PublicationPendingReview::acknowledged('hepsiburada',['_hbAcceptedReceipt'=>'job'],'job'),'Unbound receipt accepted.');
 echo "Publication review coverage, identity and repeat safety verified.\n";

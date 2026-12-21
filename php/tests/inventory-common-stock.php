@@ -32,6 +32,30 @@ try{
     foreach($fixture->gateways as $gateway)$gateway->receiptStatus='done';
     $common=new InventoryCommonStock($db);
     $dispatch=new InventoryCommonStockDispatch($db,$vault);
+    $content=new Omnigo\InventoryProductContent($db,new Omnigo\InventoryImageFile(sys_get_temp_dir()));
+    $schema=$content->configuration(2,$card)['sellerFieldSchema'];
+    $channels=array_diff_key(MarketplaceStockJob::CHANNELS,['shopify'=>true]);
+    check(count($schema)===11&&!array_diff_key($channels,$schema),'Only the eleven publication channels receive the Fiesta manual options.');
+    $drafts=[];
+    foreach($channels as $provider=>$label){
+        $flags=['stockOnly'=>true,'priceOnly'=>true];
+        check($schema[$provider]['stockOnly']['type']==='flag'&&$schema[$provider]['priceOnly']['type']==='flag','Both choices must be checkboxes.');
+        $drafts[$provider]=['provider'=>$provider,'sellerFields'=>Omnigo\ListingDraftFields::values($provider,$flags,$schema)];
+    }
+    $db->run('INSERT INTO inventory_product_content(company_id,product_key,payload,version) VALUES(2,?,?,1)',
+        [$card,json_encode(['listingDrafts'=>$drafts],JSON_THROW_ON_ERROR)]);
+    $blocks=$transfers->manualBlocks(2,$card);
+    foreach($channels as $label)check($blocks[$label]===['priceCents'=>true,'quantity'=>true],'Every selected channel must enforce both saved choices.');
+    $db->run('DELETE FROM inventory_product_content WHERE company_id=2 AND product_key=?',[$card]);
+    $saved=$content->configure(2,$card,['version'=>0,'section'=>'newListingDrafts','drafts'=>[
+        ['provider'=>'n11','sellerFields'=>['priceOnly'=>true]],['provider'=>'trendyol','sellerFields'=>['stockOnly'=>true]]
+    ]]);
+    $blocks=$transfers->manualBlocks(2,$card);
+    check(count($blocks)===2&&!empty($blocks['n11']['quantity'])&&!empty($blocks['Trendyol']['priceCents']),
+        'The saved choices on two different channels must not affect each other.');
+    $content->configure(2,$card,['version'=>$saved['version'],'section'=>'listingDraft',
+        'draft'=>['provider'=>'trendyol','sellerFields'=>['stockOnly'=>false]]]);
+    check($transfers->manualBlocks(2,$card)===['n11'=>['quantity'=>true]],'Clearing a checkbox must release only its own channel.');
     $preferences=static function(bool $stockOnly,bool $priceOnly)use($db,$card):void{
         $draft=['provider'=>'hepsiburada','sellerFields'=>compact('stockOnly','priceOnly')];
         $payload=['images'=>[],'descriptions'=>array_fill(0,6,''),'listingDrafts'=>['hepsiburada'=>$draft]];
@@ -162,6 +186,7 @@ try{
     check($common->pending(2,$card)===$previous,'Amazon fulfilled orders do not affect merchant stock.');
 
     $db->run("UPDATE companies SET name='VİZYONA' WHERE id=2");
+    check($content->configuration(2,$card)['sellerFieldSchema']===[],'Vizyona must not acquire the Fiesta options.');
     $prior=$common->pending(2,$card);
     $projection->apply(2,[...$line,'lineKey'=>str_repeat('d',64)],6);
     check(!$common->enabled(2)&&!MarketplaceStockJob::allowed($db,MarketplaceStockPilot::load(),2)
@@ -173,7 +198,12 @@ try{
     $db->run('DELETE FROM inventory_product_content WHERE company_id=2 AND product_key=?',[$card]);
     $shopStock=(new InventoryRead($db))->productDetail(2,$card);
     $shopEditor=$transfers->editor(2,$card);
-    $content=new Omnigo\InventoryProductContent($db,new Omnigo\InventoryImageFile(sys_get_temp_dir()));
+    check($content->configuration(2,$card)['sellerFieldSchema']===Omnigo\ListingDraftFields::CHANNELS,
+        'The other store retains its original field schema.');
+    try{
+        $content->configure(2,$card,['version'=>0,'section'=>'listingDraft','draft'=>['provider'=>'n11','sellerFields'=>['priceOnly'=>true]]]);
+        throw new RuntimeException('A Fiesta-only option was accepted in a different store.');
+    }catch(InvalidArgumentException $error){check(str_contains($error->getMessage(),'taslak alanları'),'Another store must enforce its original schema.');}
     check($shopStock['settings']['marketplaceStockReadOnly']===true&&$shopEditor['commonStockOnly']&&$shopEditor['broadcastListings'],
         'Terzioğlu can send common stock and broadcast listing changes while displaying marketplace stock.');
     check($content->configuration(2,$card)['batchPublicationEnabled']&&!Omnigo\InventoryWorkflow::enabled($db,1),

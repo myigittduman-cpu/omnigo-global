@@ -30,8 +30,8 @@ $auth=new PazaramaAuthClient(static fn()=>pazaramaFieldReply([
     'access_token'=>'fixture.'.base64_encode(json_encode(['client_seller_id'=>$seller],JSON_THROW_ON_ERROR)).'.fixture',
     'token_type'=>'Bearer','expires_in'=>300,
 ]));
-$writes=[];
-$gateway=new PazaramaListingPublication(static function($method,$url,$headers,$body)use(&$writes,&$rules,$category){
+$writes=[];$pending=[];
+$gateway=new PazaramaListingPublication(static function($method,$url,$headers,$body)use(&$writes,&$rules,$category,&$pending){
     $path=parse_url($url,PHP_URL_PATH);
     if($path==='/product/create'&&$method==='POST'){
         $writes[]=json_decode($body,true,32,JSON_THROW_ON_ERROR)['products'][0];
@@ -40,7 +40,7 @@ $gateway=new PazaramaListingPublication(static function($method,$url,$headers,$b
     expectPazaramaFields($method==='GET','Beklenmeyen istek.');
     return pazaramaFieldReply(match($path){
         '/product/products/approved'=>['success'=>true,'data'=>['nextCursor'=>null,'sellerProducts'=>[]]],
-        '/product/products/unapproved'=>['success'=>true,'data'=>[],'hasNextPage'=>false],
+        '/product/products/unapproved'=>['success'=>true,'data'=>$pending,'hasNextPage'=>false],
         '/category/getCategoryWithAttributes'=>['success'=>true,'data'=>['id'=>$category,'attributes'=>$rules]],
         default=>throw new RuntimeException('Beklenmeyen Pazarama isteği.'),
     });
@@ -80,4 +80,13 @@ expectPazaramaFields($writes[0]['images']===array_map(static fn($url)=>['imageur
 expectPazaramaFields($writes[0]['Code']==='STORE-123'&&$writes[0]['stockCode']===$card['sku']&&
     $writes[0]['StockCount']===2&&$writes[0]['SalePrice']===129.99&&$writes[0]['Desi']===4,
     'Otomatik doldurulan kanal alanları korunmalı.');
+$pending=[['code'=>'STORE-123','stockCode'=>$card['sku'],'status'=>'Onay Bekliyor-İlk Onay']];
+$review=static fn()=>$gateway->review($config,'batch','STORE-123',time()+15,$item);
+expectPazaramaFields($review()==='waiting'&&$gateway->pendingApproval(),'Pending item not recognized.');
+$pending[0]['stockCode']='OTHER';
+try{$review();throw new RuntimeException('Different SKU accepted.');}catch(MarketplaceStockFailure){}
+expectPazaramaFields(!$gateway->pendingApproval(),'Stale pending state.');
+$pending=[];
+expectPazaramaFields($review()==='waiting'&&!$gateway->pendingApproval(),'Missing item is not a confirmed application.');
+expectPazaramaFields(count($writes)===1,'Unexpected write during review.');
 echo "Pazarama özellikleri ve görsel sırası doğrulandı.\n";

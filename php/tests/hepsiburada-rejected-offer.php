@@ -72,7 +72,9 @@ $candidate=['barcode'=>$source['Barcode'],'merchantSku'=>'SELLER-1'];
 $checks=['validationResults'=>array_map(static fn($name)=>['attributeName'=>$name,'message'=>'Fixture'],
     ['Image5','Image3','Image5','Image0','Image9','Other','Image11'])]+$candidate;
 $status='İncelenecek';$rows=[];$readCount=0;
-$lookup=new Listing(static function($method,$url)use($merchant,$receiptRow,&$rows,&$status,&$readCount){
+$offer=['merchantSku'=>'SELLER-1','hepsiburadaSku'=>$receiptRow['hbSku'],'isSalable'=>true,'availableStock'=>3,'price'=>25.50];
+$listings=[$offer];$offerStatus=200;$offerReads=0;
+$lookup=new Listing(static function($method,$url)use($merchant,$receiptRow,&$rows,&$status,&$readCount,&$listings,&$offerStatus,&$offerReads){
     $ok=static fn($result)=>['status'=>200,'body'=>json_encode($result+['success'=>true,'code'=>0],JSON_THROW_ON_ERROR)];
     checkImport($method==='GET');
     if(str_contains($url,'/products/status/NEW-1?'))return $ok(['data'=>[['productStatus'=>$status]+$receiptRow]]);
@@ -82,8 +84,10 @@ $lookup=new Listing(static function($method,$url)use($merchant,$receiptRow,&$row
     }
     if(str_contains($url,'productStatus=MATCHED_WITH_STAGED'))return $ok(['data'=>$rows]);
     if(str_contains($url,'productStatus=PRE_MATCHED'))return $ok(['data'=>[$receiptRow+['brand'=>'Demo','productName'=>'Set']]]);
-    if(str_contains($url,'/listings/merchantid/'))return $ok(['listings'=>[['merchantSku'=>'SELLER-1',
-        'hepsiburadaSku'=>$receiptRow['hbSku'],'isSalable'=>true,'availableStock'=>3,'price'=>25.50]]]);
+    if(str_contains($url,'/listings/merchantid/')){
+        ++$offerReads;
+        return $offerStatus===200?$ok(['listings'=>$listings,'totalCount'=>count($listings)]):['status'=>$offerStatus,'body'=>'{}'];
+    }
     throw new LogicException('Unexpected lookup.');
 });
 $poll=fn()=>$lookup->reviewCatalog($config,'NEW-1',$source['Barcode'],time()+10,$item);
@@ -93,6 +97,23 @@ foreach(['İncelenecek','INCELENECEK','incelenecek','WAITING'] as $status)
     checkImport($poll()===$waiting+['validationImages'=>[3,5]]);
 foreach(['Ön Katalog Eşleşen','ON KATALOG ESLESEN','MATCHED_WITH_STAGED'] as $status)
     checkImport($poll()===$waiting+['staged'=>true,'validationImages'=>[3,5]]);
+$clear=$candidate+['merchant'=>$merchant,'trackingId'=>'NEW-1','hbSku'=>$receiptRow['hbSku'],'validationResults'=>[]];
+$staged=$waiting+['staged'=>true,'validationImages'=>[]];
+$rows=[['hbSku'=>'OTHER']+$clear];
+checkImport($poll()===$staged&&$offerReads===0);
+$rows=[['validationResults'=>[['attributeName'=>'Brand']]]+$clear];
+checkImport($poll()===$staged&&$offerReads===0);
+$rows=[$clear];
+foreach([404,503] as $offerStatus)checkImport($poll()===$staged);
+checkImport($offerReads===2);
+$offerStatus=200;
+foreach([[],[$offer,$offer],[['merchantSku'=>'OTHER']+$offer],[['hepsiburadaSku'=>'OTHER']+$offer],
+         [['availableStock'=>1]+$offer],[['price'=>25.51]+$offer],[['isSalable'=>false]+$offer],
+         [['isLocked'=>true]+$offer],[['barcode'=>'OTHER']+$offer]] as $listings)
+    checkImport($poll()===$staged);
+$listings=[$offer];
+checkImport($lookup->reviewCatalog($config,'NEW-1',$source['Barcode'],time()+10,$item+['shipping'=>['dispatchTime'=>3]])===$staged);
+checkImport($poll()===['state'=>'approved','catalogSku'=>$receiptRow['hbSku']]);
 $status='WAITING';
 $rows=[['validationResults'=>[]]+$candidate];
 checkImport($poll()===$waiting+['validationImages'=>[]]);

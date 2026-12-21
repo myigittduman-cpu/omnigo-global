@@ -145,8 +145,8 @@ $hbPayload=HepsiburadaListingPublication::payload(['sku'=>'HB-FIXTURE','barcode'
     'sellerFields'=>['dispatchDays'=>'3','dispatchAddress'=>'Merkez','returnAddress'=>'İade','deliveryProfile'=>'Hızlı teslimat',
         'videoUrl'=>'https://example.test/demo.mp4']],24,2,['https://example.test/photo.jpg']);
 check($hbPayload['attributes']['Video1']==='https://example.test/demo.mp4','The documented HB video field belongs to the catalog payload.');
-$hbPosted=[];$shippingPhase='new';
-$hb=new HepsiburadaListingPublication(function($method,$url,$headers,$body)use(&$hbPosted,&$shippingPhase,$merchant,$barcode){
+$hbPosted=[];$shippingPhase='new';$saleChanges=[];
+$hb=new HepsiburadaListingPublication(function($method,$url,$headers,$body)use(&$hbPosted,&$shippingPhase,$merchant,$barcode,&$saleChanges){
     check(in_array(parse_url($url,PHP_URL_HOST),['mpop-sit.hepsiburada.com','listing-external-sit.hepsiburada.com'],true),'Sandbox stays isolated.');
     $path=parse_url($url,PHP_URL_PATH);
     if(str_contains($path,'/products/status/'))$data=['success'=>true,'code'=>0,'data'=>[['merchant'=>$merchant,'merchantSku'=>'HB-FIXTURE',
@@ -157,7 +157,7 @@ $hb=new HepsiburadaListingPublication(function($method,$url,$headers,$body)use(&
         $data=['id'=>'SHP-42'];
     }elseif(str_contains($path,'/shipping-info-uploads/id/')){
         $data=['id'=>'SHP-42','status'=>$shippingPhase==='new'?'InProgress':'Done','errors'=>[]];
-    }else $data=['listings'=>[['merchantSku'=>'HB-FIXTURE','hepsiburadaSku'=>'HB-CODE','price'=>1750,'availableStock'=>3,
+    }else $data=['listings'=>[['merchantSku'=>'HB-FIXTURE','hepsiburadaSku'=>'HB-CODE','price'=>1750,'availableStock'=>3,'isSalable'=>true,...$saleChanges,
         'dispatchTime'=>$shippingPhase==='updated'?3:2,'shippingAddressLabel'=>'Merkez','claimAddressLabel'=>'İade','shippingProfileName'=>'Hızlı teslimat']]];
     return ['status'=>200,'body'=>json_encode($data,JSON_THROW_ON_ERROR)];
 });
@@ -176,6 +176,11 @@ $tick=static function()use($db,$hbQueue){
 $tick();
 check($hbQueue->status(2,$otherKey,'hepsiburada')['catalogSku']==='HB-CODE'&&$hbPosted===[],
     'Catalog SKU is shown before the shipping update and no write happens in a review.');
+$saleChanges=['availableStock'=>1];
+$tick();
+check($hbQueue->status(2,$otherKey,'hepsiburada')['state']==='shipping_required'&&$hbPosted===[],
+    'Do not send shipping settings after a concurrent stock change.');
+$saleChanges=[];
 $tick();
 check($hbQueue->status(2,$otherKey,'hepsiburada')['state']==='shipping_waiting'&&$hbPosted===[[[
     'hepsiburadaSku'=>'HB-CODE','merchantSku'=>'HB-FIXTURE','dispatchTime'=>3,'shippingAddressLabel'=>'Merkez',
@@ -186,6 +191,12 @@ $shippingPhase='done';
 $tick();
 check($hbQueue->status(2,$otherKey,'hepsiburada')['state']==='shipping_waiting','A completed job still needs a storefront read-back.');
 $shippingPhase='updated';
+foreach([['isSalable'=>false],['isFrozen'=>true],['price'=>1750.01],['availableStock'=>2]] as $saleChanges){
+    $tick();
+    check($hbQueue->status(2,$otherKey,'hepsiburada')['state']==='shipping_waiting'&&count($hbPosted)===1,
+        'A shipping receipt must not approve a closed offer or stale stock and price.');
+}
+$saleChanges=[];
 $tick();
 check($hbQueue->status(2,$otherKey,'hepsiburada')['state']==='approved'&&count($hbPosted)===1,'Approval requires all submitted shipping values to match.');
 echo "Fiesta: creation, FX, discounts, safe copy, n11 catalogue matching and HB shipping read-back verified.\n";

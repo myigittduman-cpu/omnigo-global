@@ -264,7 +264,7 @@ final class MarketplaceListingTransfers
         try{$content=json_decode($row['payload'],true,32,JSON_THROW_ON_ERROR);}
         catch(\JsonException){throw new \DomainException('Ürünün kayıtlı gönderim tercihleri okunamadı. İlan taslağını kontrol edin.');}
         $blocks=[];
-        foreach(ListingDraftFields::CHANNELS as $provider=>$schema){
+        foreach(ListingDraftFields::schema(fiesta:true) as $provider=>$schema){
             $label=MarketplaceStockJob::CHANNELS[$provider]??null;
             $draft=$content['listingDrafts'][$provider]??null;
             if(!$label||!is_array($draft)||($draft['provider']??$provider)!==$provider)continue;

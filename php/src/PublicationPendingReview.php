@@ -43,6 +43,18 @@ final class PublicationPendingReview
             ($snapshot['pairs'][$sku]??null)===$row['barcode']&&($payload['barcode']??null)===$row['barcode'];
     }
 
+    /** Only extend reads of the exact receipt already acknowledged by this connection. */
+    public static function acknowledged(string $provider,array $payload,string $receipt):bool
+    {
+        if(trim($receipt)==='')return false;
+        return match($provider){
+            'hepsiburada'=>!empty($payload['_hbConnection'])&&($payload['_hbAcceptedReceipt']??null)===$receipt,
+            'n11'=>!empty($payload['_n11Review']['productId'])&&($payload['_n11Review']['receipt']??null)===$receipt,
+            'pazarama'=>($payload['_pzPendingReceipt']??null)===$receipt,
+            default=>false,
+        };
+    }
+
     /** Only postpone already due polls. Never take over active leases or change a receipt. */
     public function refresh(int $company,int $now):int
     {

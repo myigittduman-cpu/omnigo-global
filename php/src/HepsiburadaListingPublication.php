@@ -235,8 +235,11 @@ final class HepsiburadaListingPublication
             ($row['barcode']??null)===$barcode&&$barcode!==''&&($row['importMessages']??null)===[]){
             $review=['state'=>'waiting','acceptedReceipt'=>$receipt];
             if($status==='MATCHED_WITH_STAGED')$review['staged']=true;
-            $images=$this->validationImages($config,$receipt,$row['merchantSku'],$barcode,$status,$deadline);
+            $candidate=$this->validationCandidate($config,$receipt,$row['merchantSku'],$barcode,$status,$deadline);
+            $images=self::imageFields($candidate['validationResults']??null);
             if($images!==null)$review['validationImages']=$images;
+            if($status==='MATCHED_WITH_STAGED'&&$this->verifiedStagedSale($config,$row,$candidate,$item,$deadline))
+                return ['state'=>'approved','catalogSku'=>$row['hbSku']];
             return $review;
         }
         if($status==='PRE_MATCHED')return ['state'=>'action_required'];
@@ -246,16 +249,14 @@ final class HepsiburadaListingPublication
             if(!in_array($hbSku,[$item['catalogSku'],self::requestSku($item)],true))throw new MarketplaceStockFailure();
             // Listing responses must always identify the confirmed sellable variant.
             $hbSku=$item['catalogSku'];
-        }
+        }elseif(($row['barcode']??null)!==$barcode||$barcode===''||($item['catalogSku']??$hbSku)!==$hbSku)
+            throw new MarketplaceStockFailure();
         if(!self::validReceipt($hbSku))throw new MarketplaceStockFailure();
         [$path,$headers]=$this->listingConnection($config);
         $attributes=$item['attributes'];
         $listing=$this->exactListing($path,$headers,$attributes['merchantSku'],$hbSku,$deadline);
         if($listing===null)return ['state'=>'waiting'];
-        $price=MarketplacePrice::cents(str_replace(',','.',$attributes['price']));
-        if(($listing['availableStock']??null)!==(int)$attributes['stock']||MarketplacePrice::cents($listing['price']??null)!==$price)
-            return ['state'=>'waiting','catalogSku'=>$hbSku];
-        if((!empty($item['fastListing'])||isset($item['_hbRejectedOffer']))&&InventorySaleStatus::fromSource('hepsiburada',$listing)!==true)
+        if(!self::matchesSale($listing,$attributes,$config))
             return ['state'=>'waiting','catalogSku'=>$hbSku];
         $shippingPending=!empty($item['shipping'])&&!self::matchesShipping($listing,$item['shipping']);
         return ['state'=>$shippingPending?'shipping_required':'approved','catalogSku'=>$hbSku];
@@ -275,8 +276,39 @@ final class HepsiburadaListingPublication
         };
     }
 
+    private static function matchesSale(array $listing,array $attributes,array $config):bool
+    {
+        $stock=$attributes['stock']??null;
+        $price=MarketplacePrice::cents(str_replace(',','.',(string)($attributes['price']??'')));
+        return is_string($stock)&&preg_match('/^[1-9][0-9]*$/D',$stock)===1&&($listing['availableStock']??null)===(int)$stock&&
+            $price!==null&&$price>0&&MarketplacePrice::cents($listing['price']??null)===$price&&
+            ($listing['merchantId']??$config['merchantId'])===$config['merchantId']&&
+            ($listing['barcode']??$attributes['Barcode'])===$attributes['Barcode']&&
+            InventorySaleStatus::fromSource('hepsiburada',$listing)===true;
+    }
+
+    /** Staging is not a sale. Read only the exact seller offer and never schedule writes on a staged match. */
+    private function verifiedStagedSale(array $config,array $row,?array $candidate,array $item,int $deadline):bool
+    {
+        $hbSku=$row['hbSku']??null;
+        if(!is_string($hbSku)||!preg_match('/^HB[A-Z0-9]{6,30}$/D',$hbSku)||($item['catalogSku']??$hbSku)!==$hbSku||
+            ($candidate['hbSku']??null)!==$hbSku||($candidate['validationResults']??null)!==[])return false;
+        try{
+            [$path,$headers]=$this->listingConnection($config);
+            $sku=$item['attributes']['merchantSku'];
+            $query=http_build_query(['merchantSkuList'=>$sku,'offset'=>0,'limit'=>100]);
+            $response=$this->http->request('GET',$path.'?'.$query,$headers,null,min($deadline,time()+5));
+            $rows=$this->listingRows($response);
+            return ($response['totalCount']??1)===1&&count($rows)===1&&$rows[0]['merchantSku']===$sku&&
+                ($rows[0]['hepsiburadaSku']??null)===$hbSku&&self::matchesSale($rows[0],$item['attributes'],$config)&&
+                self::matchesShipping($rows[0],$item['shipping']??[]);
+        }catch(MarketplaceStockFailure){
+            return false;
+        }
+    }
+
     /** A failed advisory read must never undo an accepted receipt. */
-    private function validationImages(array $config,string $receipt,string $sku,string $barcode,string $status,int $deadline):?array
+    private function validationCandidate(array $config,string $receipt,string $sku,string $barcode,string $status,int $deadline):?array
     {
         try{
             [$base,$merchant,$headers]=$this->connection($config);
@@ -293,7 +325,7 @@ final class HepsiburadaListingPublication
                     if($match!==null)return null;
                     $match=$candidate;
                 }
-                if($match!==null)return self::imageFields($match['validationResults']??null);
+                if($match!==null)return $match;
                 if(($response['last']??null)!==false||!in_array($response['number']??null,[$page,(string)$page],true))break;
             }
         }catch(\Throwable){
@@ -321,9 +353,9 @@ final class HepsiburadaListingPublication
         $sku=$item['attributes']['merchantSku'];
         $hbSku=$item['catalogSku'];
         $shipping=$item['shipping']??[];
-        if(!$shipping)return null;
         $listing=$this->exactListing($path,$headers,$sku,$hbSku,$deadline);
-        if($listing===null)throw new MarketplaceStockFailure(retryable:true);
+        if($listing===null||!self::matchesSale($listing,$item['attributes'],$config))
+            throw new MarketplaceStockFailure(retryable:true);
         if(self::matchesShipping($listing,$shipping))return null;
         $response=$this->http->request('POST',$path.'/shipping-info-uploads',$headers,
             [['hepsiburadaSku'=>$hbSku,'merchantSku'=>$sku,...$shipping]],$deadline,true);
@@ -346,7 +378,8 @@ final class HepsiburadaListingPublication
             if(!in_array($status,['Done','COMPLETED'],true))throw new MarketplaceStockFailure();
         }
         $listing=$this->exactListing($path,$headers,$item['attributes']['merchantSku'],$item['catalogSku'],$deadline);
-        return $listing!==null&&self::matchesShipping($listing,$shipping)?'approved':'shipping_waiting';
+        return $listing!==null&&self::matchesSale($listing,$item['attributes'],$config)&&
+            self::matchesShipping($listing,$shipping)?'approved':'shipping_waiting';
     }
 
     private function listingConnection(array $config):array
