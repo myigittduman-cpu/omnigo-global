@@ -5,7 +5,7 @@ namespace Omnigo;
 /** Aggregate only. A successful preflight cannot prove actual mail delivery. */
 final class PortalAccessReadiness
 {
-    public static function inspect(Database $db, array $config): array
+    public static function inspect(Database $db, array $config, ?int $since=null): array
     {
         $now=time();
         $mfa=new AdminMfaStore($db,$config);
@@ -28,12 +28,27 @@ final class PortalAccessReadiness
         if($sessions) $params[]=$now;
         $where=$sessions?'AND m.token IS NULL':'';
         $params[]=$now;
+        $loginColumns='';
+        $loginJoin='';
+        $logins=null;
+        if($since!==null){
+            if($since<=0 || $since>$now) throw new \InvalidArgumentException('Invalid login audit interval.');
+            if(IntegrationImportSchema::tableAvailable($db,'account_audit','created')){
+                $loginColumns=', l.success_count';
+                $loginJoin='LEFT JOIN (SELECT target_id, COUNT(*) AS success_count FROM account_audit
+                    WHERE action=? AND actor_id=target_id AND created BETWEEN ? AND ?
+                    GROUP BY target_id) l ON l.target_id=u.id';
+                array_push($params,AccountLoginActivity::ACTION,$since,$now);
+                $totals=['events'=>0,'accounts'=>0];
+                $logins=['since'=>$since,'until'=>$now,'admin'=>$totals,'client'=>$totals];
+            }
+        }
         $rows=$db->run("SELECT u.id,u.role,u.company_id,u.email,u.password,$columns,
-            COALESCE(t.unverified,0) AS unverified
+            COALESCE(t.unverified,0) AS unverified $loginColumns
             FROM users u LEFT JOIN account_controls c ON c.user_id=u.id
             LEFT JOIN account_profiles a ON a.user_id=u.id $join
             LEFT JOIN (SELECT s.user_id, COUNT(*) AS unverified FROM sessions s $verified
-                WHERE s.expires>? $where GROUP BY s.user_id) t ON t.user_id=u.id
+                WHERE s.expires>? $where GROUP BY s.user_id) t ON t.user_id=u.id $loginJoin
             WHERE COALESCE(c.active,1)=1 AND a.deleted_at IS NULL AND u.role IN ('admin','client')",$params);
         $counts=['active'=>0,'invalidEmail'=>0,'unknownAge'=>0,'expired'=>0,'unverifiedSessions'=>0];
         $roles=['admin'=>$counts,'client'=>$counts];
@@ -43,6 +58,10 @@ final class PortalAccessReadiness
             if(WebsiteSession::isSiteOnlyAccount($row)) continue;
             $role=$row['role'];
             ++$roles[$role]['active'];
+            if($logins!==null && (int)$row['success_count']>0){
+                ++$logins[$role]['accounts'];
+                $logins[$role]['events']+=(int)$row['success_count'];
+            }
             $roles[$role]['unverifiedSessions']+=(int)$row['unverified'];
             if(!filter_var($row['email'],FILTER_VALIDATE_EMAIL)
                 ||preg_match('/\.(invalid|test|example|localhost)$/i',$row['email'])) ++$roles[$role]['invalidEmail'];
@@ -59,6 +78,7 @@ final class PortalAccessReadiness
             'expiryMandatory'=>empty($config['store_review']) &&
                 ($config['require_password_expiry']??(getenv('OMNIGO_REQUIRE_PASSWORD_EXPIRY')==='1'))===true,
             'roles'=>$roles,
+            ...($since===null?[]:['successfulLogins'=>$logins]),
         ];
     }
 }

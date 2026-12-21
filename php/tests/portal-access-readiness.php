@@ -27,10 +27,19 @@ $issued=time()-365*86400;
 $db->run('UPDATE user_preferences SET updated=?,payload=? WHERE user_id=2',[
     $issued,json_encode(['tag'=>hash('sha256','2|'.$issued.'|fixture')],JSON_THROW_ON_ERROR)
 ]);
+$since=time()-60;
+foreach([1,1,2,3,4] as $id) Omnigo\AccountLoginActivity::record($db,$id);
+foreach([[1,1,Omnigo\AccountLoginActivity::ACTION,$since-1],[2,2,'other',$since],[1,2,Omnigo\AccountLoginActivity::ACTION,$since]] as $event){
+    $db->run('INSERT INTO account_audit(actor_id,target_id,action,created) VALUES(?,?,?,?)',$event);
+}
 $db->pdo->exec('PRAGMA query_only=ON');
 $result=PortalAccessReadiness::inspect($db,$config);
 if(!$result['blockingConditions']||!$result['mailConfigured']||$result['mailDeliveryVerified']||$result['missingTables']
     ||$result['roles']['admin']!==['active'=>1,'invalidEmail'=>0,'unknownAge'=>0,'expired'=>0,'unverifiedSessions'=>1]
     ||$result['roles']['client']!==['active'=>1,'invalidEmail'=>1,'unknownAge'=>0,'expired'=>1,'unverifiedSessions'=>0]
     ||preg_match('/fixture|example.org/',json_encode($result,JSON_THROW_ON_ERROR))) throw new RuntimeException('Unexpected counts');
+$audit=PortalAccessReadiness::inspect($db,$config,$since)['successfulLogins'];
+if(array_key_exists('successfulLogins',$result) || $audit['since']!==$since
+    || $audit['admin']!==['events'=>2,'accounts'=>1] || $audit['client']!==['events'=>1,'accounts'=>1]
+    || count($audit)!==4) throw new RuntimeException('Unexpected login totals');
 echo "Portal access readiness passed.\n";
