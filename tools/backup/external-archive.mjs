@@ -15,7 +15,7 @@ function requireValid(condition, code) {
 
 // Trust only a receipt kept on the PC. A replaced file or a different disk
 // invalidates it, even when the replacement preserves the original write time.
-async function fingerprint(file) {
+export async function fingerprint(file) {
   try {
     const stat = await fs.lstat(file, {bigint:true});
     requireValid(stat.isFile(), 'NOT_REGULAR_FILE');
@@ -47,7 +47,7 @@ async function verify(file, bytes, sha256) {
 
 // Stage and read back each new copy before publishing it. Existing archives,
 // legacy part files, and old verification records are never overwritten.
-async function publish(source, target, bytes, sha256) {
+export async function publish(source, target, bytes, sha256) {
   const staged = target + '.' + randomUUID() + '.partial';
   await fs.copyFile(source, staged, constants.COPYFILE_EXCL);
   const output = await fs.open(staged, 'r+');

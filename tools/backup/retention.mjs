@@ -21,7 +21,8 @@ async function writeSummary(run) {
   }else{
     lines.push('Yedek denetimi tamamlanamadı. İşlem durdu.','Son aşama  '+run.stage,'Hata kodu  '+run.code);
   }
-  lines.push('','Son 7 sunucu yedeği korunur. Yerel yedekler otomatik silinmez.',
+  lines.push('','Son 7 sunucu ve bilgisayar yedeği korunur.',
+    'Bilgisayardaki eski kopyalar harici diskte doğrulandıktan sonra kaldırılır.',
     'Harici disk durumu için external-archive-task.log dosyasına bakın.');
   const dest=local('Yedek-durumu.txt'),temp=dest+'.tmp';
   await fs.writeFile(temp,'\uFEFF'+lines.join('\r\n')+'\r\n',{flush:true});

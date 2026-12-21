@@ -13,7 +13,7 @@ $plans = @(
         Legacy = 'external-archive-local.vbs'
         Launcher = 'data/external-archive.vbs'
         Runner = 'external-archive-task.ps1'
-        Module = 'external-archive.mjs'
+        Module = 'local-retention.mjs'
         Retention = $false
     }
     @{
