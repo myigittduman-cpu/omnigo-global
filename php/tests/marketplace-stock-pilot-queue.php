@@ -66,6 +66,33 @@ $n11=$f->submit('n11');
 pilotCheck($hb['requestId']!==$n11['requestId']&&count($f->db->all('SELECT request_id FROM marketplace_stock_requests'))===2,'Explicit channels keep distinct jobs for the same listing key.');
 pilotRejects(fn()=>$f->queue->submit(2,[...$input,'requestId'=>'another-hb-request-1234'],$f->actor),'A pending job still blocks its own channel.');
 
+// Different sellers and marketplaces can use the same barcode as the remote listing ID.
+foreach([
+    ['trendyol',2,'pilot:pazarama:later',true],
+    ['n11',1,'pilot:n11:later',true],
+    ['n11',2,'pilot:n11:later',false],
+    ['hepsiburada',2,'legacy-hb-later-0001',false],
+    ['trendyol',2,'legacy-hb-later-0001',true],
+] as [$channel,$company,$later,$shouldRead]){
+    $f=new MarketplaceStockPilotFixture();
+    $gateway=$f->gateways[$channel];
+    $id=$f->submit($channel)['requestId'];
+    $gateway->uncertain=true;
+    $f->tick();
+    $f->tick();
+    pilotCheck($f->status($id)==='uncertain'&&$gateway->posts===1,'The initial write remains unconfirmed.');
+    $f->db->run('UPDATE marketplace_stock_requests SET next_run=1,created=? WHERE request_id=?',[gmdate('c',time()-60),$id]);
+    $f->db->run("INSERT INTO marketplace_stock_requests
+        (company_id,request_id,product_key,listing_key,sku,remote_id,quantity,source_quantity,connection_version,request_hash,state,actor_id,created,updated)
+        SELECT ?,?,product_key,listing_key,sku,remote_id,1,source_quantity,connection_version,request_hash,'succeeded',actor_id,?,updated
+        FROM marketplace_stock_requests WHERE request_id=?",[$company,$later,gmdate('c'),$id]);
+    $gateway->quantity=0;
+    $reads=$gateway->reads;
+    pilotCheck($f->worker->tick(time()+30)===$shouldRead&&$gateway->reads===$reads+(int)$shouldRead
+        &&$f->status($id)===($shouldRead?'succeeded':'uncertain'),"Readback scope for $channel and $company/$later");
+    pilotCheck($gateway->posts===1&&$gateway->polls===0,'Automatic reconciliation must never repeat the write.');
+}
+
 foreach(['adet','uzak kimlik','uzak satış kapalı','bağlantı','ikinci okuma sırasında bağlantı','yetki'] as $change){
     $f=new MarketplaceStockPilotFixture();
     $id=$f->submit('trendyol')['requestId'];

@@ -9,6 +9,14 @@ final class MarketplaceStockWorker
     private const READBACK_RETENTION=7*86400;
 
     public function __construct(private Database $db,private MarketplaceStockPolicy $policy,private MarketplaceStockGateway $gateway,private \Closure $configuration,private ?MarketplaceStockPilot $pilot=null,private ?\Closure $pilotGateway=null){}
+
+    /** Mirror MarketplaceStockJob::origin for pilot:<provider>:<id> and legacy Hepsiburada jobs. */
+    private static function providerSql(string $alias):string
+    {
+        $tail="SUBSTR($alias.request_id,7)";
+        return "CASE WHEN $alias.request_id LIKE 'pilot:%' THEN SUBSTR($tail,1,INSTR($tail,':')-1) ELSE 'hepsiburada' END";
+    }
+
     public function tick(int $deadline):bool
     {
         if(time()+3>=$deadline)return false;
@@ -20,12 +28,14 @@ final class MarketplaceStockWorker
                     SELECT 1 FROM provider_request_gates g WHERE g.company_id=q.company_id AND g.provider='pazarama'
                     AND (g.lease_until>$now OR g.retry_until>$now)))";
             }
+            // The listing key hashes only the remote ID, which may be shared across marketplaces.
+            $sameProvider=self::providerSql('newer').'='.self::providerSql('q');
             $job=$this->db->one("SELECT q.* FROM marketplace_stock_requests q WHERE q.next_run<=? AND q.lease_until<=? $pazaramaReady
                 AND (q.state IN ('queued','sending','accepted') OR
                     (q.state='uncertain' AND (q.receipt_id IS NOT NULL OR q.next_run>0) AND q.created>=?
                     AND NOT EXISTS (SELECT 1 FROM marketplace_stock_requests newer
                         WHERE newer.company_id=q.company_id AND newer.listing_key=q.listing_key
-                        AND newer.request_id<>q.request_id AND newer.created>=q.created)))
+                        AND newer.request_id<>q.request_id AND newer.created>=q.created AND $sameProvider)))
                 ORDER BY CASE WHEN q.state='uncertain' THEN 1 ELSE 0 END,q.next_run,q.created,q.request_id LIMIT 1",
                 [$now,$now,gmdate('c',$now-self::READBACK_RETENTION)]);
             if(!$job)return null;
