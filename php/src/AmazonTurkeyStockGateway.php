@@ -56,20 +56,27 @@ final class AmazonTurkeyStockGateway implements MarketplaceStockGateway
         $seller=$this->seller($configuration);$sku=StockGatewayReceipt::code($sku);
         $url=$this->url($seller,$sku).'&includedData=summaries,attributes,offers,fulfillmentAvailability';
         $row=$this->http->request('GET',$url,$this->headers($configuration,$deadline),null,$deadline);
+        if($sale&&(!is_array($row['summaries']??null)||!is_array($row['offers']??[])))
+            throw new \DomainException('Amazon Türkiye satış durumu veya teklif bilgisi doğrulanamadı.');
         $summaries=array_values(array_filter($row['summaries']??[],static fn($entry)=>($entry['marketplaceId']??null)===self::MARKET));
+        $status=$summaries[0]['status']??null;
+        if($sale&&(!is_array($status)||!array_is_list($status)||array_filter($status,'is_string')!==$status))
+            throw new \DomainException('Amazon Türkiye satış durumu doğrulanamadı.');
         $configuredQuantity=self::configuredStock($row);
-        $useConfiguredStock=$sale&&($row['fulfillmentAvailability']??[])===[];
+        $active=in_array('BUYABLE',$status??[],true);
+        // Amazon may omit the live offer while it is closed. Never infer a live, buyable offer from saved attributes.
+        $useConfiguredStock=$sale&&!$active&&($row['fulfillmentAvailability']??[])===[];
         $quantity=self::sellerStock($row)??($useConfiguredStock?$configuredQuantity:null);
         if(($row['sku']??null)!==$sku||count($summaries)!==1||$quantity===null||!empty($summaries[0]['fnSku']))
             throw new \DomainException('Amazon Türkiye satıcının gönderdiği ilan doğrulanamadı.');
-        $active=in_array('BUYABLE',$summaries[0]['status']??[],true);
         $type=$summaries[0]['productType']??null;
-        $priceAttribute=$this->priceAttribute($row);
+        $priceAttribute=$sale?null:$this->priceAttribute($row);
         $configuredPrice=$priceAttribute['our_price'][0]['schedule'][0]['value_with_tax']??null;
-        $saleTerms=$sale?$this->saleTerms($row):[];
+        $saleTerms=$sale?$this->saleTerms($row)+['asin'=>$summaries[0]['asin']??null]:[];
+        $useConfiguredPrice=$sale&&!$active&&($row['offers']??[])===[];
         return ['merchantSku'=>$sku,'sellerId'=>$seller,'remoteIds'=>[$sku],'quantity'=>$quantity,
             'configuredQuantity'=>$configuredQuantity,
-            'saleActive'=>$active,'salePriceCents'=>self::retailPrice($row)??($sale?($saleTerms['configuredPriceCents']??null):null),
+            'saleActive'=>$active,'salePriceCents'=>self::retailPrice($row)??($useConfiguredPrice?($saleTerms['configuredPriceCents']??null):null),
             'productType'=>$type,'configuredPriceCents'=>$configuredPrice===null?null:(int)round((float)$configuredPrice*100),
             'priceAttribute'=>$priceAttribute,'mfn'=>true,...$saleTerms];
     }
@@ -79,26 +86,66 @@ final class AmazonTurkeyStockGateway implements MarketplaceStockGateway
         $offers=$row['attributes']['purchasable_offer']??null;
         if(!is_array($offers)||!array_is_list($offers)||count($offers)!==1)return [];
         $offer=$offers[0];
-        if(($offer['marketplace_id']??null)!==self::MARKET||($offer['currency']??null)!=='TRY'||($offer['audience']??null)!=='ALL')
+        if(!is_array($offer)||($offer['marketplace_id']??null)!==self::MARKET||($offer['currency']??null)!=='TRY'||($offer['audience']??null)!=='ALL'
+            ||array_diff_key($offer,array_flip(['marketplace_id','currency','audience','our_price','start_at','end_at'])))
             return [];
-        $price=$offer['our_price'][0]['schedule'][0]['value_with_tax']??null;
-        $end=$offer['end_at']??null;
-        $endDate=$end['value']??null;
-        if($end!==null&&(!is_string($endDate)||!preg_match('/^\d{4}-\d{2}-\d{2}$/D',$endDate)))return [];
-        return ['saleTermsVerified'=>true,'offerEndDate'=>$endDate,'configuredPriceCents'=>MarketplacePrice::cents($price)];
+        $prices=$offer['our_price']??null;
+        $schedule=$prices[0]['schedule']??null;
+        if(!is_array($prices)||array_keys($prices)!==[0]||!is_array($prices[0])||array_keys($prices[0])!==['schedule']
+            ||!is_array($schedule)||array_keys($schedule)!==[0]||!is_array($schedule[0])||array_keys($schedule[0])!==['value_with_tax'])return [];
+        foreach(['start_at','end_at'] as $field){
+            if(!isset($offer[$field]))continue;
+            $date=$offer[$field]['value']??null;
+            if(!is_string($date)||!preg_match('/^(\d{4})-(\d{2})-(\d{2})$/D',$date,$parts)
+                ||!checkdate((int)$parts[2],(int)$parts[3],(int)$parts[1]))return [];
+        }
+        $start=$offer['start_at']['value']??null;
+        if($start!==null&&$start>gmdate('Y-m-d'))return [];
+        return ['saleTermsVerified'=>true,'offerStartDate'=>$start,'offerEndDate'=>$offer['end_at']['value']??null,
+            'configuredPriceCents'=>MarketplacePrice::cents($schedule[0]['value_with_tax'])];
     }
 
-    public function switchSale(array $configuration,array $listing,bool $active,int $deadline):string
+    /** Only a single seller-fulfilled, fixed-price offer can be suspended and restored safely. */
+    public static function saleSnapshot(array $listing):array
     {
         $type=$listing['productType']??null;
+        $price=$listing['salePriceCents']??null;
+        $quantity=$listing['quantity']??null;
+        $asin=$listing['asin']??null;
+        if(($listing['saleTermsVerified']??false)!==true||($listing['mfn']??null)!==true||!is_bool($listing['saleActive']??null)
+            ||!is_string($type)||!preg_match('/^[A-Z0-9_]{1,128}$/D',$type)||!is_string($asin)||!preg_match('/^[A-Z0-9]{10}$/D',$asin))
+            throw new \DomainException('Amazon Türkiye ilanı veya tek sabit fiyat planı doğrulanamadı.');
+        if(!is_int($quantity)||$quantity<1||$quantity!==($listing['configuredQuantity']??null)
+            ||!is_int($price)||$price<1||$price!==($listing['configuredPriceCents']??null))
+            throw new \DomainException('Amazon Türkiye stok veya fiyat bilgisi eksik ya da tutarsız. Güncel ilanı kontrol edin.');
+        return ['seller'=>$listing['sellerId'],'sku'=>$listing['merchantSku'],'asin'=>$asin,'type'=>$type,
+            'start'=>$listing['offerStartDate']??null,'quantity'=>$quantity,'price'=>$price];
+    }
+
+    public static function closeDate():string
+    {
+        return gmdate('Y-m-d',time()-172800);
+    }
+
+    public function switchSale(array $configuration,array $listing,bool $active,int $deadline,?array $closure=null,?string $closeDate=null):string
+    {
+        $snapshot=self::saleSnapshot($listing);
         $end=$listing['offerEndDate']??null;
-        $today=gmdate('Y-m-d');
-        if(($listing['saleTermsVerified']??false)!==true||!is_string($type)||!preg_match('/^[A-Z0-9_]{1,128}$/D',$type)
-            ||($active?($end===null||$end>=$today):($end!==null||($listing['saleActive']??null)!==true)))
-            throw new \DomainException('Amazon Türkiye ilanının satış tarihi bu işlem için uygun değil.');
+        if($active){
+            if($listing['saleActive']||!is_string($end)||$end>=gmdate('Y-m-d')||$end!==($closure['amazonEndDate']??null)
+                ||($closure['amazonBefore']??null)!==$snapshot||($closure['active']??null)!==false||!is_string($closure['receipt']??null))
+                throw new \DomainException('Bu Amazon ilanı için Omnigo üzerinden doğrulanan aynı koşullarda bir kapanış bulunamadı.');
+            [,,$tag]=StockGatewayReceipt::split($closure['receipt']);
+            if(!hash_equals(StockGatewayReceipt::tag($snapshot['seller'],$snapshot['sku']),$tag))
+                throw new \DomainException('Amazon Türkiye kapanış belgesi bu ilana ait değil.');
+        }else{
+            $closeDate??=self::closeDate();
+            if(!$listing['saleActive']||$end!==null||$closeDate!==self::closeDate())
+                throw new \DomainException('Amazon Türkiye ilanının satış tarihi bu işlem için uygun değil.');
+        }
         $offer=['marketplace_id'=>self::MARKET,'currency'=>'TRY','audience'=>'ALL',
-            'end_at'=>$active?null:['value'=>gmdate('Y-m-d',time()-172800)]];
-        return $this->patch($configuration,$listing,$type,'merge','purchasable_offer',[$offer],0,$deadline,false);
+            'end_at'=>$active?null:['value'=>$closeDate]];
+        return $this->patch($configuration,$listing,$snapshot['type'],'merge','purchasable_offer',[$offer],0,$deadline,false);
     }
 
     public function submit(array $configuration,array $listing,int $quantity,int $deadline):string

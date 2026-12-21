@@ -204,6 +204,7 @@ final class MarketplaceListingSale
     {
         $company=(int)$row['company_id'];$sale=&$plan['sale'];$line=&$plan['lines'][0];
         $requested=(bool)$sale['active'];$provider=$sale['provider'];
+        $amazonReadback=$provider==='amazontr'&&$line['state']==='sending';
         $result=static function(string $state,string $message)use(&$line,$sale):void{
             $line['state']=$state;
             $line['message']=$message;
@@ -254,10 +255,27 @@ final class MarketplaceListingSale
                 :($remote['saleActive']??null)===$requested;
             if($gateway instanceof PazaramaStockGateway)
                 $verified=$verified&&($remote['productStatus']??null)===($requested?1:10);
+            $closure=null;
             if($gateway instanceof AmazonTurkeyStockGateway){
+                $snapshot=AmazonTurkeyStockGateway::saleSnapshot($remote);
                 $end=$remote['offerEndDate']??null;
-                $verified=$verified&&($remote['saleTermsVerified']??false)
-                    &&($requested?$end===null:($end!==null&&$end<gmdate('Y-m-d')));
+                if($amazonReadback){
+                    if(($sale['amazonBefore']??null)!==$snapshot){
+                        $result('uncertain','Amazon Türkiye ilanı, stok veya fiyatı işlem sırasında değişti. Güncel ilanı kontrol edin.');return;
+                    }
+                    if(!$requested&&$end!==null&&$end!==($sale['amazonEndDate']??null)){
+                        $result('uncertain','Amazon Türkiye teklif bitiş tarihi gönderilen tarihle uyuşmuyor.');return;
+                    }
+                }
+                $verified=$verified&&($requested?$end===null:($end!==null&&$end<gmdate('Y-m-d')));
+                if($verified&&$amazonReadback&&!isset($sale['receipt'])){
+                    $result('uncertain','Amazon Türkiye satış durumu değişti ancak gönderim belgesi doğrulanamadı.');return;
+                }
+                if(!$verified&&!$amazonReadback){
+                    $sale['amazonBefore']=$snapshot;
+                    if($requested)$closure=$this->amazonClosure($row,$sale);
+                    else $sale['amazonEndDate']=AmazonTurkeyStockGateway::closeDate();
+                }
             }
             if($verified){
                 if(isset($sale['before'])&&$sale['before']!==self::terms($remote)){
@@ -306,10 +324,12 @@ final class MarketplaceListingSale
             $this->db->run('UPDATE marketplace_listing_transfers SET payload=?,due=? WHERE company_id=? AND request_id=? AND done=0',
                 [json_encode($plan,JSON_THROW_ON_ERROR),time()+5,$company,$row['request_id']]);
             try{
-                $receipt=$gateway->switchSale($config,$remote,$requested,$deadline);
+                $receipt=$gateway instanceof AmazonTurkeyStockGateway
+                    ?$gateway->switchSale($config,$remote,$requested,$deadline,$closure,$sale['amazonEndDate']??null)
+                    :$gateway->switchSale($config,$remote,$requested,$deadline);
             }catch(MarketplaceStockFailure $error){
                 if(!$error->writeDeferred)throw $error;
-                unset($sale['before'],$sale['verifyUntil']);
+                unset($sale['before'],$sale['verifyUntil'],$sale['amazonBefore'],$sale['amazonEndDate']);
                 $result($age<self::VERIFY_SECONDS?'waiting':'failed','Gönderim sırası bekleniyor.');return;
             }catch(\DomainException $error){
                 $result('failed',$error->getMessage());return;
@@ -317,6 +337,9 @@ final class MarketplaceListingSale
             if($receipt!==null)$sale['receipt']=$receipt;
         }catch(MarketplaceStockFailure $error){
             if($error->uncertain||$line['state']==='sending'&&$error->retryable)return;
+            if($amazonReadback){
+                $result('uncertain','Amazon Türkiye satış durumu, stok ve fiyatı yeniden doğrulanamadı.');return;
+            }
             if($line['state']==='waiting'&&$error->retryable&&$age<self::VERIFY_SECONDS){
                 // A lookup failed before any write. Retry only that lookup.
                 $result('waiting','Pazaryeri ilanı yeniden kontrol edilecek.');return;
@@ -325,6 +348,28 @@ final class MarketplaceListingSale
         }catch(\DomainException|\OutOfBoundsException $error){
             $result($line['state']==='sending'?'uncertain':'failed',$error->getMessage());
         }
+    }
+
+    /** Only the last completed action on this exact seller connection and listing can authorize reopening. */
+    private function amazonClosure(array $row,array $sale):?array
+    {
+        $provider="JSON_EXTRACT(payload,'$.sale.provider')";
+        $key="JSON_EXTRACT(payload,'$.sale.key')";
+        if($this->db->mysql()){
+            $provider="JSON_UNQUOTE($provider)";
+            $key="JSON_UNQUOTE($key)";
+        }
+        $previous=$this->db->one("SELECT payload FROM marketplace_listing_transfers
+            WHERE company_id=? AND card_key=? AND done=1 AND created<? AND $provider='amazontr' AND $key=?
+            ORDER BY created DESC,request_id DESC LIMIT 1",[$row['company_id'],$row['card_key'],$row['created'],$sale['key']]);
+        if(!$previous)return null;
+        $plan=json_decode($previous['payload'],true,64,JSON_THROW_ON_ERROR);
+        $close=$plan['sale']??null;
+        if(!is_array($close)||($plan['lines'][0]['state']??null)!=='succeeded'||($close['active']??null)!==false)return null;
+        foreach(['key','provider','sku','remoteId','connectionVersion'] as $field){
+            if(($close[$field]??null)!==$sale[$field])return null;
+        }
+        return $close;
     }
 
     private static function terms(array $remote):array

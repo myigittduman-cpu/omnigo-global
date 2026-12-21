@@ -19,7 +19,7 @@ $deadline=time()+60;
 $sku='MFN / ABC';
 $market=DirectMarketplaceReadClient::AMAZON_TURKEY;
 $config=['sellerId'=>'AFAKE123','clientId'=>'client','clientSecret'=>'secret','refreshToken'=>'refresh'];
-$listing=['sku'=>$sku,'summaries'=>[['marketplaceId'=>$market,'status'=>['BUYABLE'],'productType'=>'APPLIANCE']],
+$listing=['sku'=>$sku,'summaries'=>[['marketplaceId'=>$market,'status'=>['BUYABLE'],'productType'=>'APPLIANCE','asin'=>'B001234567']],
     'fulfillmentAvailability'=>[['fulfillmentChannelCode'=>'DEFAULT','quantity'=>10]],
     'offers'=>[['marketplaceId'=>$market,'offerType'=>'B2C','price'=>['currency'=>'TRY','amount'=>'100.01']]],
     'attributes'=>['fulfillment_availability'=>[['fulfillment_channel_code'=>'DEFAULT','quantity'=>9]],'purchasable_offer'=>[['marketplace_id'=>$market,'currency'=>'TRY','audience'=>'ALL',
@@ -47,19 +47,40 @@ $operation=$price['patches'][0];
 expect($operation['path']==='/attributes/purchasable_offer'&&$operation['value'][0]['our_price'][0]['schedule'][0]['value_with_tax']===110.29,
     'Fiyat işlemi yalnız mevcut Türkiye fiyatını değiştirmeli.');
 $saleTarget=$gateway->readSale($config,$sku,$deadline);
-$gateway->switchSale($config,$saleTarget,false,$deadline);
+declined(fn()=>$gateway->switchSale($config,$saleTarget,false,$deadline),'Yayındaki ve kayıtlı miktar farklıysa işlem yapılmamalı.');
+$listing['attributes']['fulfillment_availability'][0]['quantity']=10;
+$saleTarget=$gateway->readSale($config,$sku,$deadline);
+$closedReceipt=$gateway->switchSale($config,$saleTarget,false,$deadline);
 $stop=json_decode(end($requests)[3],true,64,JSON_THROW_ON_ERROR)['patches'];
 $end=$stop[0]['value'][0]['end_at'];
 expect($end['value']<gmdate('Y-m-d')&&$stop===[['op'=>'merge','path'=>'/attributes/purchasable_offer',
     'value'=>[['marketplace_id'=>$market,'currency'=>'TRY','audience'=>'ALL','end_at'=>$end]]]],'Kapatma yalnız Türkiye teklif bitiş tarihini ekler.');
-$openTarget=$saleTarget;
-$openTarget['offerEndDate']=$end['value'];
-$openTarget['saleActive']=false;
-$gateway->switchSale($config,$openTarget,true,$deadline);
+$live=$listing;
+$listing['summaries'][0]['status']=['DISCOVERABLE'];
+$listing['attributes']['purchasable_offer'][0]['end_at']=$end;
+unset($listing['offers'],$listing['fulfillmentAvailability']);
+$openTarget=$gateway->readSale($config,$sku,$deadline);
+$closure=['amazonEndDate'=>$end['value'],'active'=>false,'receipt'=>$closedReceipt,
+    'amazonBefore'=>AmazonTurkeyStockGateway::saleSnapshot($saleTarget)];
+declined(fn()=>$gateway->switchSale($config,$openTarget,true,$deadline),'Kapanış kaydı olmayan süreli teklif açılmamalı.');
+declined(fn()=>$gateway->switchSale($config,$openTarget,true,$deadline,[...$closure,'amazonEndDate'=>'2020-01-01']),'Farklı bitiş tarihi açılmamalı.');
+declined(fn()=>$gateway->switchSale($config,$openTarget,true,$deadline,[...$closure,'receipt'=>Omnigo\StockGatewayReceipt::make('test','OTHER',$sku,0)]),'Başka mağaza belgesi kullanılmamalı.');
+declined(fn()=>$gateway->switchSale($config,[...$openTarget,'asin'=>'B009876543'],true,$deadline,$closure),'Başka bir ASIN açılmamalı.');
+$gateway->switchSale($config,$openTarget,true,$deadline,$closure);
 $start=json_decode(end($requests)[3],true,64,JSON_THROW_ON_ERROR)['patches'];
 expect($start===[['op'=>'merge','path'=>'/attributes/purchasable_offer',
     'value'=>[['marketplace_id'=>$market,'currency'=>'TRY','audience'=>'ALL','end_at'=>null]]]],'Açma yalnız teklif bitiş tarihini kaldırır.');
 declined(fn()=>$gateway->switchSale($config,[...$saleTarget,'offerEndDate'=>'2099-01-01'],false,$deadline),'Planlı bitiş tarihinin üzerine yazılmamalı.');
+$listing=$live;
+$listing['attributes']['purchasable_offer'][0]['discounted_price']=$listing['attributes']['purchasable_offer'][0]['our_price'];
+declined(fn()=>$gateway->switchSale($config,$gateway->readSale($config,$sku,$deadline),false,$deadline),'Kampanyalı teklif kapanmamalı.');
+$listing=$live;
+unset($listing['offers']);
+declined(fn()=>$gateway->switchSale($config,$gateway->readSale($config,$sku,$deadline),false,$deadline),'Satışa açık ilanda yayındaki fiyat doğrulanmalı.');
+$listing=$live;
+unset($listing['summaries'][0]['status']);
+declined(fn()=>$gateway->readSale($config,$sku,$deadline),'Durum bilgisi yoksa kapalı varsayılmamalı.');
+$listing=$live;
 $failure=true;
 declined(fn()=>$gateway->submit($config,$target,2,$deadline),'Amazon reddi kabul belgesi üretmemeli.');
 $failure=false;
