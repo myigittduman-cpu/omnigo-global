@@ -117,4 +117,53 @@ $check($mismatch['saleActive'] === null && $mismatch['quantity'] !== 7 && $misma
 $wrongSku = InventoryCatalogPage::normalize('idefix', ['products'=>[$poolRow(0)]], 0,
     confirmedIdefixOffers:['B-0'=>['sku'=>'SKU-1','active'=>true]]);
 $check($wrongSku['items'][0]['saleActive'] === null, 'Başka stok koduna ait satış kanıtı kullanılamaz.');
+
+$poolOnly = $items['B-101'];
+$check($poolOnly['idefixPoolStatus']==='ready_for_sale' && $poolOnly['quantity']===null && $poolOnly['offerPriceCents']===null,
+    'Havuzda hazır görünen ürünün adedi ve fiyatı satıcı ilanına ait olamaz.');
+foreach (['vendor_declined','waiting_vendor_approve'] as $status) {
+    $pending=$normalize([array_replace($poolRow(101),['status'=>$status])],$inventory)['B-101'];
+    $check($pending['idefixPoolStatus']===$status && $pending['quantity']===null && $pending['offerPriceCents']===null,
+        'Satıcı bekleme veya ret bilgisi korunmalı.');
+}
+$otherSku=$normalize([array_replace($poolRow(101),['vendorStockCode'=>'sku-1'])],$inventory)['B-101'];
+$check(!isset($otherSku['idefixPoolStatus'])&&!isset($items['B-8']['idefixPoolStatus'])&&!isset($ambiguous['B-0']['idefixPoolStatus']),
+    'Çakışan barkod veya satıcı kodunda ilan yok kararı verilemez.');
+$empty=$normalize([$poolRow(101)],[])['B-101'];
+$check(!isset($empty['idefixPoolStatus']), 'Boş bir indeks bütün mağazayı kapatmamalı.');
+
+$db=new \Omnigo\Database(['dsn'=>'sqlite::memory:']);
+$db->pdo->exec(file_get_contents(__DIR__.'/schema.sqlite.sql'));
+\Omnigo\InventorySchema::install($db);
+$db->run("INSERT INTO companies VALUES(2,'Test')");
+$progress=new \Omnigo\InventoryProgress($db);
+$progress->ensure(2,'idefix');
+$ingest=static function(array $item)use($db,$progress):array{
+    $db->run("UPDATE inventory_catalog_jobs SET next_run=0 WHERE company_id=2 AND provider='idefix'");
+    $job=$progress->claim(2,'idefix');
+    $progress->commit(2,$job,['items'=>[$item],'next'=>false]);
+    return $db->one("SELECT * FROM inventory_listings WHERE company_id=2 AND provider='idefix' AND remote_id=?",[$item['id']]);
+};
+$state=static fn()=>$db->one("SELECT state FROM inventory_catalog_progress WHERE company_id=2 AND provider='idefix'")['state'];
+$ingest($normalize([$poolRow(101)],[])['B-101']);
+$events=static fn()=>(int)$db->one("SELECT count(*) AS n FROM audit WHERE action='catalog_observed:idefix'")['n'];
+$baseline=$events();
+$row=$ingest($poolOnly);
+$check($baseline>0 && $events()===$baseline, 'Havuz düzeltmesi satıcı fiyat ve stok değişikliği bildirimi üretmemeli.');
+$proof=json_decode($row['evidence'],true,32,JSON_THROW_ON_ERROR);
+$check($state()==='complete' && $row['source_quantity']===null && $proof['saleActive']===0 && $proof['idefixPoolStatus']==='ready_for_sale',
+    'Satıcı envanterinde olmayan havuz kaydı katalog taramasını bozmamalı.');
+$source=new \Omnigo\InventorySourceStock($db);
+$check(!$source->forKeys(2,[$row['product_key']]), 'Havuz adedi ortak stoğa girmemeli.');
+$index=$inventory;
+$index['B-101']=array_replace($inventory['B-0'],['sku'=>'SKU-101']);
+$opened=$normalize([$poolRow(101)],$index)['B-101'];
+$row=$ingest($opened);
+$check($events()>$baseline, 'Gerçek satışa açılış kayda girmeli.');
+$proof=json_decode($row['evidence'],true,32,JSON_THROW_ON_ERROR);
+$check(!isset($proof['idefixPoolStatus']) && $proof['saleActive']===1 && $proof['offerPriceCents']===12535 && (int)$row['source_quantity']===7
+    && !empty($source->forKeys(2,[$row['product_key']])), 'İlan açılınca aynı kartta güncel envanter görünmeli.');
+$ingest(array_replace($opened,['quantity'=>null]));
+$check($state()==='incomplete', 'Gerçek ilanın eksik adedi eksik aktarım sayılmalı.');
+
 echo "$checks İdefix satıcı kataloğu kontrolü geçti.\n";

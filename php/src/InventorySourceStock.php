@@ -38,6 +38,8 @@ final class InventorySourceStock
             $fresh=$observedAt>=$now-1800&&strtotime($job['last_success']??'')>=$now-1800;
             $health=!empty($job['error'])?'error':(!$fresh?'stale':($row['source_quantity']===null?'unknown':'current'));
             $evidence=json_decode($row['evidence'],true)?:[];
+            // Retain the pool record for catalogue history, never as a shared stock source.
+            if($row['provider']==='idefix'&&$row['source_quantity']===null&&isset($evidence['idefixPoolStatus']))continue;
             $sale=$evidence['saleActive']??null;
             // A general scan updates the offer without repeating its approved-sale observation.
             if($sale===null&&$fresh&&$pazaramaSaleStart!==null&&$row['provider']==='Pazarama'

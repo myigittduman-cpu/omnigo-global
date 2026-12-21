@@ -114,7 +114,12 @@ final class MarketplaceCatalogChanges
         $changes = self::diff(self::fields($previous,$usePazaramaNotice),self::fields($item,$usePazaramaNotice),!isset($previous['imageTail']));
         // The first seller-status observation establishes a baseline, not a change made at the marketplace.
         if($provider==='idefix'&&$old&&$reason===null&&!isset($previous['saleActive'])
-            &&$old['sku']===$item['sku']&&isset($item['saleActive']))unset($changes['saleActive']);
+            &&$old['sku']===$item['sku']&&isset($item['saleActive'])){
+            unset($changes['saleActive']);
+            // Dropping unverified pool values is a correction to our source, not a seller edit.
+            if(isset($item['idefixPoolStatus'])&&$item['quantity']===null&&$item['offerPriceCents']===null)
+                unset($changes['quantity'],$changes['offerPriceCents']);
+        }
         $key = hash('sha256',"catalog-review\0".$provider."\0".$item['id']);
         $pending = $this->db->one("SELECT payload FROM inventory_change_events WHERE company_id=? AND event_key=? AND state='catalog_review'",[$company,$key]);
         if (!$reason && !$changes && !$pending) return;

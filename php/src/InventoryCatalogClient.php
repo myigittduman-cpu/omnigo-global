@@ -81,6 +81,8 @@ final class InventoryCatalogClient
     {
         $legacy=array_fill_keys($legacyBarcodes,true);
         $index=$inventory??(new IdefixStockGateway())->inventoryIndex($config,$deadline);
+        $sellerSkus=[];
+        foreach($index as $offer)$sellerSkus[InventoryLiveSkuIdentity::normalize($offer['sku'])]=true;
         $barcodeCounts=[];
         foreach($products as $entry){
             $code=$entry['barcode']??null;
@@ -99,7 +101,14 @@ final class InventoryCatalogClient
             $matched=$barcode!==''&&($barcodeCounts[$barcode]??0)===1&&is_string($sku)&&trim($sku)!==''
                 &&$stock!==null&&($stock['sku']===$sku||$verifiedAlias);
             if(!$matched){
-                // Pool stock is not proof of an active seller listing. Preserve existing catalogue-only handling.
+                // Only a complete seller index can establish the absence of both identifiers.
+                // A different SKU, a duplicate or a configured alias still needs investigation.
+                if($index&&$stock===null&&$barcode!==''&&$barcodeCounts[$barcode]===1
+                    &&is_string($sku)&&trim($sku)!==''&&!isset($sellerSkus[InventoryLiveSkuIdentity::normalize($sku)])
+                    &&$alias===null&&($selection['source']??null)!=='inventory'
+                    &&in_array($product['status']??null,InventoryCatalogPage::IDEFIX_POOL_STATES,true)){
+                    $this->confirmedIdefixOffers[$barcode]=['sku'=>$sku,'poolOnly'=>$product['status']];
+                }
                 if($this->idefixSellerInventoryOnly&&($selection['source']??null)==='inventory'&&$barcode!=='')$excluded[$barcode]=true;
                 if(($selection['source']??null)==='inventory'){
                     $product['inventoryQuantity']=null;

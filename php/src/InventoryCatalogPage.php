@@ -7,6 +7,8 @@ final class InventoryCatalogPage
 {
     public const LABELS=['hepsiburada'=>'Hepsiburada','n11'=>'n11','idefix'=>'idefix','pazarama'=>'Pazarama','pttavm'=>'PTT AVM','koctas'=>'Koçtaş','trendyol'=>'Trendyol',...DirectMarketplaceTransfers::LABELS];
     public const SUPPORTED=['hepsiburada','n11','idefix','pazarama','pttavm','koctas','trendyol'];
+    public const IDEFIX_POOL_STATES=['ready_for_sale','waiting_vendor_approve','vendor_declined','platform_declined','decline','missing_info'];
+
     public static function normalize(string $provider,array $response,int $page,?int $partition=null,bool $pazaramaApproved=false,
         array $confirmedIdefixSellerSkus=[],array $confirmedIdefixOffers=[]):array
     {
@@ -27,15 +29,21 @@ final class InventoryCatalogPage
             };
             $item['saleActive']=$provider==='pazarama'&&$pazaramaApproved
                 ?InventorySaleStatus::pazaramaApproved($r):InventorySaleStatus::fromSource($provider,$r);
+            $item['offerPriceCents']=InventoryCatalogOfferPrice::extract($provider,$r);
             if($provider==='idefix'){
                 // Only the separate seller index can prove availability. Pool approval alone cannot.
                 $offer=$confirmedIdefixOffers[$item['id']]??null;
-                if(is_bool($offer['active']??null)&&($offer['sku']??null)===$item['sku']){
+                if(isset($offer['poolOnly'])&&!array_key_exists('active',$offer)
+                    &&($offer['sku']??null)===$item['sku']&&$offer['poolOnly']===($r['status']??null)
+                    &&in_array($offer['poolOnly'],self::IDEFIX_POOL_STATES,true)){
+                    // Planned pool values are not the seller's last known quantity or price.
+                    $item['idefixPoolStatus']=$offer['poolOnly'];
+                    $item['quantity']=$item['offerPriceCents']=null;
+                }elseif(is_bool($offer['active']??null)&&($offer['sku']??null)===$item['sku']){
                     if(!$offer['active'])$item['saleActive']=false;
                     elseif(($r['status']??null)==='ready_for_sale')$item['saleActive']=true;
                 }
             }
-            $item['offerPriceCents']=InventoryCatalogOfferPrice::extract($provider,$r);
             if($provider==='koctas')$item['stockWriteEligible']=KoctasStockEligibility::canWrite($r);
             $item['imageCandidates']=InventoryImageCandidates::extract($r);
             $item['sourceContent']=InventoryListingContent::fromSource($r);

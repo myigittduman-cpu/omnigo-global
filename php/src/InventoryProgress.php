@@ -52,7 +52,11 @@ final class InventoryProgress
             if((int)$job['page_no']===0)$this->db->run('DELETE FROM inventory_catalog_pages WHERE company_id=? AND provider=? AND partition_no=?',[$company,$provider,$job['partition_no']]);
             if($sourceIds&&$this->db->one('SELECT page_no FROM inventory_catalog_pages WHERE company_id=? AND provider=? AND partition_no=? AND fingerprint=? AND page_no<?',[$company,$provider,$job['partition_no'],$fingerprint,$job['page_no']]))throw new \DomainException('Katalog servisi aynı sayfayı tekrar döndürdü; eksiksizlik doğrulanamadı.');
             $catalog=new InventoryCatalog($this->db);$unknown=0;
-            foreach($page['items'] as $item){$catalog->observe($company,InventoryCatalogPage::LABELS[$provider],$item);if(($item['quantity']??null)===null)$unknown++;}
+            foreach($page['items'] as $item){
+                $catalog->observe($company,InventoryCatalogPage::LABELS[$provider],$item);
+                $poolOnly=$provider==='idefix'&&in_array($item['idefixPoolStatus']??null,InventoryCatalogPage::IDEFIX_POOL_STATES,true);
+                if(($item['quantity']??null)===null&&!$poolOnly)$unknown++;
+            }
             $this->db->run('DELETE FROM inventory_catalog_pages WHERE company_id=? AND provider=? AND partition_no=? AND page_no=?',[$company,$provider,$job['partition_no'],$job['page_no']]);
             $this->db->run('INSERT INTO inventory_catalog_pages(company_id,provider,partition_no,page_no,fingerprint) VALUES(?,?,?,?,?)',[$company,$provider,$job['partition_no'],$job['page_no'],$fingerprint]);
             $partition=(int)$job['partition_no'];$next=$page['next'];$pageNo=$next?(int)$job['page_no']+1:0;
