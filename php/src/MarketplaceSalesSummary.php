@@ -6,7 +6,7 @@ namespace Omnigo;
 final class MarketplaceSalesSummary
 {
     public const PROVIDERS=['Koçtaş'=>'koctas','n11'=>'n11','Pazarama'=>'pazarama','idefix'=>'idefix','Hepsiburada'=>'hepsiburada','PTT AVM'=>'pttavm','Trendyol'=>'trendyol','Shopify'=>'shopify'];
-    public function __construct(private Database $db,private ?UndeliveredSalesReader $projection=null){}
+    public function __construct(private Database $db,private ?UndeliveredSalesReader $projection=null,private ?HistoricalSalesArchive $archive=null){}
     public function dashboard(int $company,array $channels,string $month,?\DateTimeImmutable $clock=null,?array $range=null,bool $includePeriodMetrics=false,bool $customerView=false,bool $protected=false): array
     {
         $zone=new \DateTimeZone('Europe/Istanbul');$clock=($clock??new \DateTimeImmutable('now',$zone))->setTimezone($zone);
@@ -23,24 +23,41 @@ final class MarketplaceSalesSummary
                 if(!$provider){$items[]=$base;continue;}
                 $row=$this->db->one('SELECT payload FROM records WHERE company_id=? AND kind=?',[$company,'sync_'.$provider]);$state=$row?json_decode($row['payload'],true,64,JSON_THROW_ON_ERROR):[];
                 if($provider==='shopify')$state=ShopifySales::state($this->db,$company);
-            if($provider==='hepsiburada')$state=HepsiburadaSalesOrders::reportingState($state);
-                if(empty($state['watermark'])||empty($state['startDate'])||($provider==='idefix'&&empty($state['ordersPublished']))){$items[]=$base;continue;}
-                $from=(new \DateTimeImmutable($state['startDate']))->setTimezone($zone);
-                $watermark=(new \DateTimeImmutable($state['watermark']))->setTimezone($zone);
-                // In-place scan pages must stay out of the report until the scan commits.
-                if(isset($state['scanEnd'])){
-                    if($provider==='koctas')$metrics[$channel['name']]=(new KoctasCompletedPeriodMetrics($this->db))->read($company,$windows,$from,$watermark,$clock);
-                    $items[]=[...$base,'message'=>'Satış aktarımı tamamlanıyor.'];
-                    continue;
+                if($provider==='hepsiburada')$state=HepsiburadaSalesOrders::reportingState($state);
+                $ready=!empty($state['watermark'])&&!empty($state['startDate'])&&($provider!=='idefix'||!empty($state['ordersPublished']));
+                $liveStart=$ready?(new \DateTimeImmutable($state['startDate']))->setTimezone($zone):null;
+                $watermark=$ready?(new \DateTimeImmutable($state['watermark']))->setTimezone($zone):null;
+                $live=$ready&&!isset($state['scanEnd']);
+                $history=null;
+                if(!$live||$monthStart<$liveStart){
+                    $history=($this->archive??=new HistoricalSalesArchive($this->db))->snapshot($company,$provider,$monthStart,$monthEnd);
+                    if($live&&$history&&$history['from']>=$liveStart)$history=null;
                 }
-                $through=min($clock,$watermark);
-                $historyStart=$provider==='n11'?$oldest->modify('-4 days'):$oldest;
-                $date=$this->db->mysql()?"SUBSTRING(JSON_UNQUOTE(JSON_EXTRACT(payload,'$.createdAt')),1,10)":"SUBSTR(JSON_EXTRACT(payload,'$.createdAt'),1,10)";
-                $rows=$provider==='hepsiburada'?(new HepsiburadaSalesOrders($this->db))->rows($company):$this->db->run("SELECT payload FROM records WHERE company_id=? AND kind=? AND (($date BETWEEN ? AND ?) OR ($date BETWEEN ? AND ?))",[$company,'order_'.$provider,$historyStart->modify('-1 day')->format('Y-m-d'),$clock->modify('+1 day')->format('Y-m-d'),$monthStart->modify('-1 day')->format('Y-m-d'),$monthEnd->modify('+1 day')->format('Y-m-d')]);
-                if(in_array($provider,['pttavm','trendyol'],true))$rows=$this->db->run("SELECT payload FROM recent_orders WHERE company_id=? AND provider=? AND (($date BETWEEN ? AND ?) OR ($date BETWEEN ? AND ?))",[$company,$provider,$historyStart->modify('-1 day')->format('Y-m-d'),$clock->modify('+1 day')->format('Y-m-d'),$monthStart->modify('-1 day')->format('Y-m-d'),$monthEnd->modify('+1 day')->format('Y-m-d')]);
-                if($provider==='shopify')$rows=ShopifySales::rows($this->db,$company,min($historyStart,$monthStart)->modify('-1 day')->format('Y-m-d'),$clock->modify('+1 day')->format('Y-m-d'));
+                if(!$live){
+                    if($ready&&$provider==='koctas')$metrics[$channel['name']]=(new KoctasCompletedPeriodMetrics($this->db))->read($company,$windows,$liveStart,$watermark,$clock);
+                    if(!$history){
+                        if($ready)$base['message']='Satış aktarımı tamamlanıyor.';
+                        $items[]=$base;
+                        continue;
+                    }
+                }
+                $from=$history['from']??$liveStart;
+                $through=min($clock,$live?$watermark:$history['untilExclusive']->modify('-1 microsecond'));
+                $gap=$history&&$live&&$history['untilExclusive']<$liveStart;
+                $unknown=[];
+                foreach($history['unverifiedOrderTimes']??[] as $at){
+                    if(!$live||new \DateTimeImmutable($at)<$liveStart)$unknown[SalesCalendar::day($at)]=true;
+                }
+                $rows=[];
+                if($live){
+                    $historyStart=$provider==='n11'?$oldest->modify('-4 days'):$oldest;
+                    $date=$this->db->mysql()?"SUBSTRING(JSON_UNQUOTE(JSON_EXTRACT(payload,'$.createdAt')),1,10)":"SUBSTR(JSON_EXTRACT(payload,'$.createdAt'),1,10)";
+                    $rows=$provider==='hepsiburada'?(new HepsiburadaSalesOrders($this->db))->rows($company):$this->db->run("SELECT payload FROM records WHERE company_id=? AND kind=? AND (($date BETWEEN ? AND ?) OR ($date BETWEEN ? AND ?))",[$company,'order_'.$provider,$historyStart->modify('-1 day')->format('Y-m-d'),$clock->modify('+1 day')->format('Y-m-d'),$monthStart->modify('-1 day')->format('Y-m-d'),$monthEnd->modify('+1 day')->format('Y-m-d')]);
+                    if(in_array($provider,['pttavm','trendyol'],true))$rows=$this->db->run("SELECT payload FROM recent_orders WHERE company_id=? AND provider=? AND (($date BETWEEN ? AND ?) OR ($date BETWEEN ? AND ?))",[$company,$provider,$historyStart->modify('-1 day')->format('Y-m-d'),$clock->modify('+1 day')->format('Y-m-d'),$monthStart->modify('-1 day')->format('Y-m-d'),$monthEnd->modify('+1 day')->format('Y-m-d')]);
+                    if($provider==='shopify')$rows=ShopifySales::rows($this->db,$company,min($historyStart,$monthStart)->modify('-1 day')->format('Y-m-d'),$clock->modify('+1 day')->format('Y-m-d'));
+                }
                 $orders=[];
-                foreach(($this->projection??=new UndeliveredSalesReader($this->db))->orders($company,$provider,$rows) as $entry){
+                foreach($this->entries($company,$provider,$rows,$history,$live?$liveStart:null) as $entry){
                     $order=$entry['order'];if(($order['orders']??0)<=0)continue;
                     $quantity=isset($order['products'])?0:null;
                     foreach($order['products']??[] as $product)$quantity=$quantity===null||($product['netQuantity']??null)===null?null:$quantity+$product['netQuantity'];
@@ -61,17 +78,21 @@ final class MarketplaceSalesSummary
                 if($provider==='hepsiburada')foreach(['seven'=>7,'thirty'=>30] as $key=>$days)$periods[$key]=SalesSummaryPeriods::completed($orders,$days,$clock,$from,$through);
                 if($provider==='n11')foreach(['seven','thirty'] as $key)$periods[$key]=N11SummaryPeriods::window($orders,$key,$clock,$from,$through);
                 $periods['month']=SalesSummaryPeriods::window($orders,$monthStart,$monthEnd,$from,$through);
+                if($gap&&$monthStart<$liveStart&&$monthEnd>=$history['untilExclusive'])$periods['month']['partial']=true;
+                if($unknown)$periods['month']['partial']=true;
                 $chartEnd=$provider==='hepsiburada'?$clock->setTime(0,0)->modify('-1 second'):$clock;
                 $chartStart=$chartEnd->setTime(0,0)->modify('-29 days');$chartLabel='Son 30 gün';
                 if($provider==='n11'){$chartStart=new \DateTimeImmutable($periods['thirty']['from'].' 00:00:00',$zone);$chartLabel='Son 1 aylık satış';}
                 if($range!==null||$month!==$clock->format('Y-m')){$chartStart=$monthStart;$chartEnd=$monthEnd;$chartLabel=$range!==null?'Seçili tarih aralığı':'Seçili ay';}
                 $chart=[];for($day=$chartStart;$day<=$chartEnd;$day=$day->modify('+1 day')){
                     $value=SalesSummaryPeriods::window($orders,$day,min($clock,$day->setTime(23,59,59)),$from,$through);
-                    $known=$value['available']&&!$value['partial'];$entry=['date'=>$day->format('Y-m-d')];
+                    $known=$value['available']&&!$value['partial']&&!isset($unknown[$day->format('Y-m-d')])
+                        &&!($gap&&$day>=$history['untilExclusive']&&$day<$liveStart);$entry=['date'=>$day->format('Y-m-d')];
                     foreach([...array_keys(TurnoverAmounts::ZERO),'amountCents','salesCents','panelSalesCents','platformDiscountCents','sellerDiscountCents','grossCents','cancelCents','returnCents','quantity','salesQuantity','orderedQuantity'] as $key)$entry[$key]=$known?$value[$key]:null;
                     $chart[]=$entry;
                 }
-                $refundsVerified=$provider!=='idefix'||($state['refundsVerified']??false)===true;
+                $refundsVerified=(!$live||$provider!=='idefix'||($state['refundsVerified']??false)===true)
+                    &&(!$history||($history['refundsVerified']??false)===true);
                 $metrics[$channel['name']]=SalesPeriodMetrics::marketplace($orders,$windows,$from,$through,$refundsVerified,$customerView);
                 // PTT return/net figures come from validated order statuses, not bank repayment confirmation.
                 $items[]=['channel'=>$channel['name'],'selectedRange'=>$range,'available'=>true,'displayBasis'=>'sales_before_returns','panelBasis'=>['idefix'=>'before_discounts','pazarama'=>'buyer_payment'][$provider]??'invoice','periodPolicy'=>$provider==='n11'?'n11_inclusive':null,'completedPeriods'=>$provider==='hepsiburada','chartLabel'=>$chartLabel,'refundsVerified'=>$refundsVerified,'periods'=>$periods,'days'=>$chart,'coverageFrom'=>$from->format('Y-m-d'),'asOf'=>$through->format(DATE_ATOM)];
@@ -83,6 +104,22 @@ final class MarketplaceSalesSummary
             ?['periodMetrics'=>$summary]
             :['currentMonthTurnoverCents'=>$summary['all']['month']['turnoverCents']])];
     }
+    /** Financial archives stop at the first live instant, even if the source windows overlap. */
+    private function entries(int $company,string $provider,iterable $rows,?array $history,?\DateTimeImmutable $liveStart): \Generator
+    {
+        if($history){
+            $limit=$liveStart?min($liveStart,$history['untilExclusive']):$history['untilExclusive'];
+            foreach($history['orders'] as $order){
+                $at=new \DateTimeImmutable($order['createdAt']);
+                if($at>=$history['from']&&$at<$limit)yield ['source'=>$order,'order'=>$order];
+            }
+        }
+        if(!$liveStart)return;
+        foreach(($this->projection??=new UndeliveredSalesReader($this->db))->orders($company,$provider,$rows) as $entry){
+            if(!$history||new \DateTimeImmutable($entry['order']['createdAt'])>=$liveStart)yield $entry;
+        }
+    }
+
     public static function idefixSale(array $summary,string $month,string $channel='idefix'): ?array
     {
         foreach($summary['channels'] as $item)if($item['channel']===$channel&&!empty($item['periods']['month']['available'])){

@@ -5,6 +5,11 @@ namespace Omnigo;
 final class ReportPeriod
 {
     public const HISTORY_START='2026-06-01';
+    public static function isHistory(string $from,string $to): bool
+    {
+        return $from===self::HISTORY_START&&$to===SalesCalendar::day('now');
+    }
+
     public static function range(string $from,string $to,bool $historyPreset=false): array
     {
         Validation::date($from);Validation::date($to);

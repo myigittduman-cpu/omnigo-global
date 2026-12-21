@@ -19,3 +19,11 @@ test('yenilenen veri listeyi ve sayacı değiştirir; boş miktar uydurulmaz',()
  assert.doesNotMatch(deliveryView({...model,queue:'all'}),/delivery-order-delivered/);
  assert.doesNotMatch(deliveryView({...model,data:{...model.data,items:[{...order,queue:'cancelled'}]}}),/Sevkiyat kaydı #42/);
 });
+
+test('completed records remain read-only when cancellations are hidden',()=>{
+ const html=deliveryView({...model,queue:'delivered',shippingMode:'nationwide',sensitiveVisibility:{cancellations:false}});
+ assert.match(html,/Teslimat geçmişi/);
+ assert.match(html,/Sevkiyat kaydı #42/);
+ assert.match(html,/Aktif teslimatlara dön/);
+ assert.doesNotMatch(html,/data-create|data-order=|data-delivery-queue="cancelled"|<script>|<img>/);
+});

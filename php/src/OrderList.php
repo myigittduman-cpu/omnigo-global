@@ -36,7 +36,7 @@ final class OrderList
         if(!$management||($input['from']??'')!==''||($input['to']??'')!==''){
             $from=Validation::date($input['from']??null);$to=Validation::date($input['to']??null);$zone=new \DateTimeZone('Europe/Istanbul');
             $start=new \DateTimeImmutable($from.' 00:00:00',$zone);$end=new \DateTimeImmutable($to.' 23:59:59',$zone);
-            if($from>$to||(!$management&&$start->diff($end)->days>365))Http::fail(400,'Tarih aralığını kontrol edin.');
+            if($from>$to||(!$management&&$start->diff($end)->days>365&&!ReportPeriod::isHistory($from,$to)))Http::fail(400,'Tarih aralığını kontrol edin.');
             $dates=[$start->getTimestamp(),$end->getTimestamp()];
         }
         $source='records';

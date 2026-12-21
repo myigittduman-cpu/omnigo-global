@@ -43,4 +43,26 @@ check(array_column($admin['reports'],'month')===['2026-10'],'Aylık raporlar ara
 check(!DashboardDateRange::includes('','2026-10-01','2026-10-28'),'Tarihsiz kayıt gün aralığına dahil edilmez');
 try{$repo->dashboard(dashboardTestActor($db,'admin'),$company,'2026-10',['from'=>'2026-10-12','to'=>'2026-10-11']);throw new RuntimeException('Ters aralık reddedilmedi');}catch(HttpError $e){check($e->getCode()===400,'Geçersiz aralık hatası');}
 check($before===json_encode($db->all('SELECT * FROM records ORDER BY id')),'Tarih filtresi sipariş ve bağlantı kayıtlarını değiştirmez');
+$archivePath=tempnam(sys_get_temp_dir(),'overview-');
+if($archivePath===false)throw new RuntimeException('Arşiv testi için geçici dosya açılamadı.');
+try{
+    $order=static fn(string $at,int $gross):array=>[
+        'externalId'=>$at,'createdAt'=>$at,'orders'=>1,'grossCents'=>$gross,'cancelCents'=>0,'returnCents'=>0,
+    ];
+    $boundary='2026-07-31T21:00:00Z';
+    $snapshot=['from'=>'2026-07-01T00:00:00+03:00','untilExclusive'=>'2026-08-02T00:00:00+03:00',
+        'refundsVerified'=>true,'orders'=>[$order('2026-07-31T20:59:59Z',3000),$order($boundary,99999)]];
+    $fixture=['version'=>1,'companyId'=>$company,'companyName'=>'Örnek','providers'=>['koctas'=>$snapshot]];
+    if(file_put_contents($archivePath,json_encode($fixture,JSON_THROW_ON_ERROR))===false)throw new RuntimeException('Arşiv yazılamadı.');
+    $save($company,'order_koctas',$order($boundary,4000));
+    $history=new MarketplaceSalesSummary($db,archive:new \Omnigo\HistoricalSalesArchive($db,$archivePath));
+    $read=static fn(int $id,string $to):array=>$history->dashboard($id,[['name'=>'Koçtaş']],'2026-07',$clock,
+        ['from'=>'2026-07-31','to'=>$to])['channels'][0];
+    $archived=$read($company,'2026-07-31');
+    check($archived['periods']['month']['orders']===1&&$archived['days'][0]['grossCents']===3000,'Arşiv günü tek başına okunur');
+    $merged=$read($company,'2026-08-01');
+    check($merged['periods']['month']['orders']===2&&$merged['periods']['month']['grossCents']===7000,'Gece yarısı sınırında yalnız canlı değer sayılır');
+    check(array_column($merged['days'],'grossCents')===[3000,4000],'Arşiv ve canlı grafik günleri ayrılır');
+    check(!$read($other,'2026-08-01')['available'],'Arşiv diğer mağazaya taşınmaz');
+}finally{unlink($archivePath);}
 echo "Tarih aralığı: gün/ay sınırları, iptal/iade neti, müşteri yalıtımı, iki panel eşliği ve salt okunurluk geçti.\n";

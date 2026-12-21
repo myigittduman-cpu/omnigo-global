@@ -34,7 +34,7 @@ export function bindDelivery(app,state){
  const model={readOnly,canExport,...deliveryWorkspaceScope(state),city:workspaceCities(state).length===81?'all':workspaceCities(state)[0]||'all',queue:'all',provider:'all',date:now(),query:'',from:'',to:'',page:0,data:null,selected:new Set(),manualSelection:false,message:'',busy:false};
  const reads=latestPageRead(model,current);
  const snapshot=pageSnapshot(state,'delivery',["data","city","cities","queue","provider","query","from","to","page","revision"]);snapshot.restore(model);
- if((model.queue==='cancelled'&&!model.sensitiveVisibility.cancellations)||!['all','cancelled'].includes(model.queue)){
+ if((model.queue==='cancelled'&&!model.sensitiveVisibility.cancellations)||!['all','cancelled','delivered'].includes(model.queue)){
   model.queue='all';model.data=null;model.page=0;
  }
  if(model.queue==='all'&&model.data)model.page=Math.min(model.page,deliveryCardPageCount(model.data.items)-1);

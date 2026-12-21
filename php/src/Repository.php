@@ -103,7 +103,7 @@ final class Repository
     }
     public function dashboard(array $user, int $company, string $month, ?array $range=null, bool $shopify=false): array
     {
-        if($range!==null)ReportPeriod::range($range['from'],$range['to']);
+        if($range!==null)ReportPeriod::range($range['from'],$range['to'],ReportPeriod::isHistory($range['from'],$range['to']));
         if(!$this->db->pdo->inTransaction())return $this->db->transaction(fn()=>$this->dashboard($user,$company,$month,$range,$shopify));
         $result = ['company'=>CustomerBranding::read($this->db,$company,$user),'modules'=>CustomerModules::read($this->db,$company),'deliveryCities'=>CustomerCities::read($this->db,$company),'shippingScope'=>CustomerShippingScope::read((new CustomerManagement($this->db))->profile($company,true))];
         foreach (Validation::KINDS as $kind) {

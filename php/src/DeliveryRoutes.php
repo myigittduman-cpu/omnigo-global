@@ -40,7 +40,7 @@ final class DeliveryRoutes
         if($path==='/api/admin/delivery/orders'&&$method==='GET'){
             $flags=CustomerSensitiveVisibility::flags($this->db,$user,$company,'deliveries');
             if(($_GET['mode']??'')==='cancelled'&&!$flags['cancellations'])Http::fail(403,'İptal kayıtlarını görüntüleme yetkiniz yok.');
-            $mode=Validation::choice($_GET['mode']??'all',['all','pending','prepared','cancelled']);
+            $mode=Validation::choice($_GET['mode']??'all',['all','pending','prepared','cancelled','delivered']);
             $filters=array_intersect_key($_GET,array_flip(['query','from','to','cities']));
             $filters['showCancellationMark']=$user['role']==='admin'||CustomerTableVisibility::canSeeCancelledStatus($policy->access($user),'deliveries');
             $result=$orders->listing($company,(string)($_GET['city']??'all'),(string)($_GET['provider']??'all'),$mode,$page,$limit,true,$filters);

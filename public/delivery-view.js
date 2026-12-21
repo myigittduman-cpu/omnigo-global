@@ -31,7 +31,7 @@ function deliveryCityChoices(model){
  const selected=city=>!isDeliveryQueue(model)&&(model.cities?model.cities.includes(city):model.city===city);
  return i18nHtml`<div class="delivery-cities" aria-label="Teslimat ili">${['all',...deliveryCardCities(model),'Diğer / Kontrol'].map(city=>i18nHtml`<button data-city="${esc(city)}" aria-pressed="${selected(city)}" class="${selected(city)?'selected':''}"><span class="delivery-city-icon">${workspaceIcon(city==='Diğer / Kontrol'?'warning':'truck')}</span><span class="delivery-city-name">${esc(city==='all'?i18nT(model.shippingMode==='nationwide'?'Tüm Türkiye':'Tüm Şehirler'):i18nT(city))}</span><strong>${data?.cities.find(c=>c.name===city)?.count??'—'} sipariş · ${data?.cities.find(c=>c.name===city)?.productCount??'—'} parça</strong><small>${city==='all'?i18nT('Tüm illerdeki aktif siparişler'):city==='Diğer / Kontrol'?i18nT('Eksik bilgi veya kapsam dışı il'):i18nT('Bu ile ait aktif siparişler')}</small></button>`).join('')}${deliveryQueueButtons(model)}</div>`;
 }
-const deliveryPageTitle=model=>isDeliveryQueue(model)?i18nT('İptal Edilen Siparişler'):deliveryCityLabel(model);
+const deliveryPageTitle=model=>model.queue==='delivered'?i18nT('Teslimat geçmişi'):isDeliveryQueue(model)?i18nT('İptal Edilen Siparişler'):deliveryCityLabel(model);
 export function deliveryView(model){
  const queue=isDeliveryQueue(model);
  const requestedPage=model.page??0;

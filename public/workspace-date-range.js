@@ -1,3 +1,5 @@
+import {syncManualDateFilters} from './manual-date-filters.js';
+import {analysisPeriodRange} from './analysis-periods.js';
 import {defaultWorkspaceRange} from './filter-date-range.js';
 import {html} from './i18n.js';
 import {now,toast} from './ui.js';
@@ -16,11 +18,18 @@ export function workspaceDateRange(state){
  if(!rangePages.includes(state.view))return '';
  if(state.view==='payments')return paymentMonthFilter(state);
  const {from,to}=workspaceRange(state);
- return html`<form class="workspace-date-range${state.view==='overview'?' overview-date-range':''}" aria-label="Tarih aralığı"><label>Başlangıç tarihi<input type="date" name="from" value="${from}" required></label><label>Bitiş tarihi<input type="date" name="to" value="${to}" required></label><button type="submit" class="btn">Filtrele</button></form>`;
+ return html`<form class="workspace-date-range${state.view==='overview'?' overview-date-range':''}" aria-label="Tarih aralığı"><label>Başlangıç tarihi<input type="date" name="from" value="${from}" required></label><label>Bitiş tarihi<input type="date" name="to" value="${to}" required></label><button type="submit" class="btn">Filtrele</button><button type="button" class="btn" data-range-history>Tüm geçmiş</button></form>`;
 }
 export function bindWorkspaceDateRange(root,state,load){
  if(state.view==='payments'){bindPaymentMonthFilter(root,state,load);return;}
  const form=root.querySelector('.workspace-date-range');if(!form)return;
+ form.querySelector('[data-range-history]')?.addEventListener('click',()=>{
+  if(form.querySelector('button[type="submit"]').disabled)return;
+  const {from,to}=analysisPeriodRange('history');
+  form.elements.from.value=from;form.elements.to.value=to;
+  syncManualDateFilters(form);
+  form.requestSubmit();
+ });
  form.addEventListener('submit',async event=>{
   event.preventDefault();if(!form.reportValidity())return;
   const from=form.elements.from.value,to=form.elements.to.value;

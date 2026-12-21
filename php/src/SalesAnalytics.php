@@ -15,6 +15,7 @@ final class SalesAnalytics
         Validation::date($from);Validation::date($to);
         $zone=new \DateTimeZone('Europe/Istanbul');
         $start=new \DateTimeImmutable($from.' 00:00:00',$zone);$end=new \DateTimeImmutable($to.' 23:59:59.999999',$zone);
+        $historyPreset=$historyPreset||ReportPeriod::isHistory($from,$to);
         $allMapHistory=$map!==null&&$historyPreset&&$from===SalesProvinceReport::HISTORY_START;
         if ($from>$to || ($start->diff($end)->days>365&&!$allMapHistory&&(!$historyPreset||$from!==ReportPeriod::HISTORY_START)) || $page<0 || $page>2000 || $limit<1 || $limit>5000) Http::fail(400,'En fazla bir yıllık geçerli bir tarih aralığı seçin.');
         if ($cutoff!==null && $cutoff<$end) $end=$cutoff;
@@ -34,7 +35,7 @@ final class SalesAnalytics
             $hasLive=!empty($state['watermark'])&&!empty($state['startDate'])&&!isset($state['scanEnd']);
             $liveStart=$hasLive?new \DateTimeImmutable($state['startDate']):null;
             $liveEnd=$hasLive?new \DateTimeImmutable($state['watermark']):null;
-            $archive=$this->archive?->snapshot($company,$provider,$start,$end);
+            $archive=(!$hasLive||$start<$liveStart)?($this->archive??=new HistoricalSalesArchive($this->db))->snapshot($company,$provider,$start,$end):null;
             $useLive=$hasLive&&$liveStart<=$end&&$liveEnd>=$start;
             $useArchive=$archive!==null&&(!$useLive||$liveStart>$archive['from']);
             if (!$useLive&&!$useArchive) {

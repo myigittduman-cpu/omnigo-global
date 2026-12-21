@@ -17,7 +17,7 @@ import {bindShipmentOperations} from './shipment-operations.js';
 import {bindShipmentEditSession} from './shipment-edit-session.js';
 import {bindShipmentPresence} from './shipment-presence.js';
 import {bindShipmentSync} from './shipment-sync.js';
-import {defaultShipmentMonth} from './shipment-calendar.js';
+import {availableShipmentMonths,defaultShipmentMonth} from './shipment-calendar.js';
 import {shipmentRowStatus} from './shipment-status.js';
 import {shipmentLayoutFor} from './shipment-layout.js';
 import {confirmShipmentInvoice,confirmShipmentStatus} from './shipment-status-confirmation.js';
@@ -33,22 +33,26 @@ import {workspaceExportCompany} from './workspace-export-company.js';
 import {shipmentTable,shipmentRow,shipmentsView,shipmentSelection,shipmentProviders} from './shipments-view.js';
 import {emptyShipmentFilters,shipmentFilterCount,bindShipmentFilters} from './shipment-filters.js';
 import {bindShipmentSidebar} from './shipment-sidebar.js';
+const selectedMonths=new Map();
 export function bindShipments(app,state){
  const root=app.querySelector('[data-shipments]');if(!root||!['admin','client'].includes(state.user?.role))return;
  const token=workspaceToken(state),current=()=>root.isConnected&&sameWorkspace(state,token)&&state.view==='shipments';
  const recordOrders=fileCenterRecorder(state,token,'orders');
+ const monthKey=JSON.stringify([token.user,token.company,state.user.role]);
  const defaultProvider=shipmentProviders[0][0];
  const selectedLayout=()=>shipmentLayoutFor(state.user?.preferences?.preferences,token.company);
  const model={...shipmentCapabilities(state),layout:selectedLayout(),productMode:shipmentProductMode(token.company),availableCities:[...workspaceCities(state)],revision:null,city:'all',provider:defaultProvider,month:defaultShipmentMonth(),draftProvider:defaultProvider,picker:null,page:0,query:'',searchDraft:'',filters:emptyShipmentFilters(),filterDraft:emptyShipmentFilters(),data:null,busy:false,exporting:false,message:'',error:false};
  model.showCancellations=customerSensitiveVisibility(state,{},'shipments').cancellations;
  model.canSetCancellation=state.user.role==='admin';
  model.screen='details';
+ const priorMonth=selectedMonths.get(monthKey);
+ if(priorMonth&&availableShipmentMonths().some(month=>month.value===priorMonth))model.month=priorMonth;
  const entrySelection=state.shipmentSelection;
  if(entrySelection){Object.assign(model,entrySelection);model.draftProvider=model.provider;model.screen='details';delete state.shipmentSelection;}
  if(!shipmentProviders.some(([name])=>name===model.provider)){model.provider=defaultProvider;model.draftProvider=defaultProvider;}
  const snapshot=pageSnapshot(state,'shipments',["data","city","provider","month","page","query","searchDraft","filters","filterDraft","revision"]),remembered={};
  snapshot.restore(remembered);
- if(!entrySelection&&remembered.month===model.month)Object.assign(model,remembered);
+ if(!entrySelection&&availableShipmentMonths().some(month=>month.value===remembered.month))Object.assign(model,remembered);
  const operations=bindShipmentOperations(root),fitColumns=bindShipmentColumnLayout(root);
  bindShipmentSidebar(app,root);
  bindShipmentFilters(root,current);
@@ -209,7 +213,7 @@ export function bindShipments(app,state){
   if(button.hasAttribute('data-shipment-refresh')){try{await root.pageRefresh();}catch(error){model.message=error.message;paintTable();}return;}
   const pageChanged=button.hasAttribute('data-shipment-page');
   if(pageChanged){if(button.disabled||model.busy||!await editor.canLeave())return;model.page=Number(button.dataset.shipmentPage);}
-  else if(button.dataset.shipmentMonth){if(!await editor.canLeave())return;model.city='all';model.provider=model.draftProvider;model.month=button.dataset.shipmentMonth;model.page=0;model.query='';model.searchDraft='';model.filters=emptyShipmentFilters();model.filterDraft=emptyShipmentFilters();closePicker();}
+  else if(button.dataset.shipmentMonth){if(!await editor.canLeave())return;model.city='all';model.provider=model.draftProvider;model.month=button.dataset.shipmentMonth;selectedMonths.set(monthKey,model.month);model.page=0;model.query='';model.searchDraft='';model.filters=emptyShipmentFilters();model.filterDraft=emptyShipmentFilters();closePicker();}
   else return;
   model.data=null;model.message='';paint();await refresh();
   if(pageChanged&&current()&&!model.error)scrollTableStart(root,'.shipment-scroll');
@@ -223,7 +227,7 @@ export function bindShipments(app,state){
   }
   if(event.target.matches('[data-shipment-month-filter]')&&current()){
    if(saving.size||model.exporting||!await editor.canLeave()){event.target.value=model.month;return;}
-   model.month=event.target.value;model.page=0;model.query='';model.searchDraft='';model.filters=emptyShipmentFilters();model.filterDraft=emptyShipmentFilters();model.data=null;model.message='';paint();await refresh();return;
+   model.month=event.target.value;selectedMonths.set(monthKey,model.month);model.page=0;model.query='';model.searchDraft='';model.filters=emptyShipmentFilters();model.filterDraft=emptyShipmentFilters();model.data=null;model.message='';paint();await refresh();return;
   }
   if(event.target.matches('[data-shipment-city-filter]')&&current()){
    if(saving.size||model.exporting||!await editor.canLeave()){event.target.value=model.city;return;}
