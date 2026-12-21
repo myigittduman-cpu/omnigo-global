@@ -6,6 +6,7 @@ namespace Omnigo;
 final class MarketplaceStockWorker
 {
     private ?bool $submissionTiming=null;
+    private ?string $legacyKeySql=null;
     private const READBACK_RETRY=1800;
     private const READBACK_RETENTION=7*86400;
 
@@ -18,6 +19,20 @@ final class MarketplaceStockWorker
         return "CASE WHEN $alias.request_id LIKE 'pilot:%' THEN SUBSTR($tail,1,INSTR($tail,':')-1) ELSE 'hepsiburada' END";
     }
 
+    private static function submissionKey(int $company,string $request):string
+    {
+        return 'stock_sent:'.substr(hash('sha256',$company.':'.$request),0,52);
+    }
+
+    private function submissionKeySql():string
+    {
+        if($this->db->mysql()){
+            return "CONCAT('stock_sent:',LEFT(SHA2(CONCAT(q.company_id,':',q.request_id),256),52))";
+        }
+        $this->db->pdo->sqliteCreateFunction('stock_submission_key',self::submissionKey(...),2);
+        return 'stock_submission_key(q.company_id,q.request_id)';
+    }
+
     public function tick(int $deadline):bool
     {
         if(time()+3>=$deadline)return false;
@@ -25,9 +40,15 @@ final class MarketplaceStockWorker
             $now=time();
             $this->submissionTiming??=MarketplaceStockSchema::hasSubmissionTiming($this->db);
             $cutoff=$now-self::READBACK_RETENTION;
-            $recent=$this->submissionTiming
-                ?"(q.submitted_at>=$cutoff OR (q.submitted_at IS NULL AND q.created>=?))"
-                :'q.created>=?';
+            $join=$extra='';
+            $submitted='q.submitted_at';
+            if(!$this->submissionTiming){
+                $key=$this->legacyKeySql??=$this->submissionKeySql();
+                $join="LEFT JOIN application_preferences sent ON sent.preference_key=$key";
+                $extra=',sent.updated AS submitted_at';
+                $submitted='sent.updated';
+            }
+            $recent="($submitted>=$cutoff OR ($submitted IS NULL AND q.created>=?))";
             $pazaramaReady='';
             if(IntegrationImportSchema::tableAvailable($this->db,'provider_request_gates','company_id')){
                 $pazaramaReady="AND NOT (q.state='queued' AND q.request_id LIKE 'pilot:pazarama:%' AND EXISTS (
@@ -36,7 +57,7 @@ final class MarketplaceStockWorker
             }
             // The listing key hashes only the remote ID, which may be shared across marketplaces.
             $sameProvider=self::providerSql('newer').'='.self::providerSql('q');
-            $job=$this->db->one("SELECT q.* FROM marketplace_stock_requests q WHERE q.next_run<=? AND q.lease_until<=? $pazaramaReady
+            $job=$this->db->one("SELECT q.*$extra FROM marketplace_stock_requests q $join WHERE q.next_run<=? AND q.lease_until<=? $pazaramaReady
                 AND NOT EXISTS (SELECT 1 FROM marketplace_stock_requests busy
                     WHERE busy.company_id=q.company_id AND busy.lease_until>$now)
                 AND (q.state IN ('queued','sending','accepted') OR
@@ -50,7 +71,10 @@ final class MarketplaceStockWorker
             $company=(int)$job['company_id'];$this->db->one('SELECT id FROM companies WHERE id=?'.$this->db->lock(),[$company]);
             if($this->db->one("SELECT request_id FROM marketplace_stock_requests WHERE company_id=? AND lease_until>?",[$company,time()]))return null;
             $token=bin2hex(random_bytes(16));
-            $changed=$this->db->run("UPDATE marketplace_stock_requests SET lease_until=?,lease_token=? WHERE company_id=? AND request_id=? AND lease_until<=?",[time()+65,$token,$company,$job['request_id'],time()]);
+            // A worker waiting for the company lock must not claim a now-completed request.
+            $changed=$this->db->run("UPDATE marketplace_stock_requests SET lease_until=?,lease_token=?
+                WHERE company_id=? AND request_id=? AND lease_until<=? AND state=? AND next_run=?",
+                [time()+65,$token,$company,$job['request_id'],time(),$job['state'],$job['next_run']]);
             if($changed->rowCount()!==1)return null;
             return [...$job,'lease_token'=>$token];
         });
@@ -209,7 +233,32 @@ final class MarketplaceStockWorker
     }
     private function update(array $job,array $values):void
     {
-        if(!$this->submissionTiming)unset($values['submitted_at']);
+        $legacy=!$this->submissionTiming;
+        $sent=$values['submitted_at']??null;
+        $clear=in_array($values['state']??null,['succeeded','failed','queued'],true);
+        if($legacy)unset($values['submitted_at']);
+        if(!$legacy||($sent===null&&!$clear)){
+            $this->updateRequest($job,$values);
+            return;
+        }
+
+        // The send marker must commit with the leased transition, before network I/O.
+        $write=function()use($job,$values,$sent){
+            $this->updateRequest($job,$values);
+            $key=self::submissionKey((int)$job['company_id'],$job['request_id']);
+            if($sent===null){
+                $this->db->run('DELETE FROM application_preferences WHERE preference_key=?',[$key]);
+                return;
+            }
+            $this->db->run("INSERT INTO application_preferences(preference_key,preference_value,version,updated)
+                VALUES(?,'1',1,?)",[$key,$sent]);
+        };
+        if($this->db->pdo->inTransaction())$write();
+        else TransactionRetry::run($this->db,$write);
+    }
+
+    private function updateRequest(array $job,array $values):void
+    {
         $values['updated']=gmdate('c');$sets=implode(',',array_map(static fn($field)=>$field.'=?',array_keys($values)));
         $changed=$this->db->run('UPDATE marketplace_stock_requests SET '.$sets.' WHERE company_id=? AND request_id=? AND lease_token=?',[...array_values($values),(int)$job['company_id'],$job['request_id'],$job['lease_token']]);
         if($changed->rowCount()!==1)throw new \RuntimeException('Stok görevinin sahipliği değişti.');

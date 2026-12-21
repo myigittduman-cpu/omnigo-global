@@ -259,6 +259,69 @@ $f->gateways['trendyol']->receiptStatus='done';
 $f->tick();
 pilotCheck($f->status($id)==='succeeded'&&$f->gateways['trendyol']->posts===1,'Legacy receipt is reconciled once.');
 
+// A submission on the legacy schema survives an eight-day backlog and a lost receipt.
+$f=new MarketplaceStockPilotFixture();
+$f->db->run('ALTER TABLE marketplace_stock_requests DROP COLUMN submitted_at');
+$id=$f->submit('trendyol')['requestId'];
+$gateway=$f->gateways['trendyol'];
+$f->tick();
+$key='stock_sent:'.substr(hash('sha256','2:'.$id),0,52);
+$other='stock_sent:'.substr(hash('sha256','1:'.$id),0,52);
+$f->db->run("INSERT INTO application_preferences VALUES(?,'1',1,?)",[$other,time()-9*86400]);
+$marker=static fn()=> $f->db->one('SELECT updated FROM application_preferences WHERE preference_key=?',[$key]);
+pilotCheck(abs(time()-(int)$marker()['updated'])<10,'Legacy timestamp is scoped by company and request.');
+$f->db->run('UPDATE marketplace_stock_requests SET created=?',[gmdate('c',time()-8*86400)]);
+$f->tick();
+pilotCheck($gateway->polls===1&&$f->status($id)==='accepted','Legacy receipt does not expire during queue delay.');
+$f->db->run("UPDATE marketplace_stock_requests SET state='sending',receipt_id=NULL");
+$gateway->quantity=5;
+$f->tick();
+pilotCheck($f->status($id)==='uncertain'&&$gateway->posts===1&&$marker()!==null,'Legacy interruption retains submission time.');
+$f->db->run("UPDATE marketplace_stock_requests SET next_run=1");
+$f->db->run('UPDATE application_preferences SET updated=? WHERE preference_key=?',[time()-7*86400-1,$key]);
+pilotCheck(!$f->worker->tick(time()+30),'Legacy readback stops after seven days.');
+$f->db->run('UPDATE application_preferences SET updated=? WHERE preference_key=?',[time()-60,$key]);
+$gateway->quantity=0;
+pilotCheck($f->worker->tick(time()+30)&&$f->status($id)==='succeeded'&&$gateway->posts===1
+    &&$marker()===null&&$f->db->one('SELECT updated FROM application_preferences WHERE preference_key=?',[$other])!==null,
+    'Readback reconciles once and clears only the matching legacy marker.');
+
+// A failed marker write must roll back the leased state change as well.
+$f=new MarketplaceStockPilotFixture();
+$f->db->run('ALTER TABLE marketplace_stock_requests DROP COLUMN submitted_at');
+$id=$f->submit('trendyol')['requestId'];
+$f->db->run("UPDATE marketplace_stock_requests SET lease_token='owned'");
+$key='stock_sent:'.substr(hash('sha256','2:'.$id),0,52);
+$leased=$f->db->one('SELECT * FROM marketplace_stock_requests');
+$transition=new ReflectionMethod($f->worker,'update');
+$f->db->run("CREATE TRIGGER reject_marker BEFORE INSERT ON application_preferences
+    BEGIN SELECT RAISE(ABORT,'marker rejected'); END");
+try{
+    $transition->invoke($f->worker,$leased,['state'=>'sending','submitted_at'=>time()]);
+    throw new RuntimeException('Marker insertion was expected to fail.');
+}catch(PDOException $error){
+    pilotCheck(str_contains($error->getMessage(),'marker rejected')&&$f->status($id)==='queued'
+        &&!$f->db->pdo->inTransaction(),'Marker failure rolls back the sending transition.');
+}
+$f->db->run('DROP TRIGGER reject_marker');
+$f->db->pdo->beginTransaction();
+try{
+    $transition->invoke($f->worker,$leased,['state'=>'sending','submitted_at'=>time()]);
+    pilotCheck($f->db->pdo->inTransaction()&&$f->status($id)==='sending'
+        &&$f->db->one('SELECT updated FROM application_preferences WHERE preference_key=?',[$key])!==null,
+        'Both writes join an existing transaction.');
+}finally{
+    $f->db->pdo->rollBack();
+}
+pilotCheck($f->status($id)==='queued'&&!$f->db->one('SELECT updated FROM application_preferences WHERE preference_key=?',[$key]),
+    'Caller rollback restores both records.');
+$f->tick();
+$f->gateways['trendyol']->receiptStatus='failed';
+$f->tick();
+pilotCheck($f->status($id)==='failed'&&$f->gateways['trendyol']->posts===1
+    &&!$f->db->one('SELECT updated FROM application_preferences WHERE preference_key=?',[$key]),
+    'A confirmed failure clears the legacy marker.');
+
 // Earlier due jobs for leased tenants cannot starve a ready tenant.
 $f=new MarketplaceStockPilotFixture();
 $id=$f->submit('trendyol')['requestId'];
