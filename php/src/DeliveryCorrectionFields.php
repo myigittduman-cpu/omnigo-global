@@ -18,6 +18,9 @@ final class DeliveryCorrectionFields
             $missing=$required&&trim($value)==='';
             $outside=$key==='city'&&$value!==''&&DeliveryMapper::city($value)==='Diğer / Kontrol';
             $message=$missing?$label.' eksik.':'';
+            if($missing&&$key==='recipientName'&&($order['provider']??'')===AmazonOrderDelivery::PROVIDER){
+                $message='Amazon alıcı adını iletmedi. Satıcı Merkezi’nde aynı siparişin Alıcı bölümündeki adı kullanın.';
+            }
             if($missing&&$key==='address'&&($order['provider']??'')===AmazonOrderDelivery::PROVIDER){
                 $message='Amazon açık adresi iletmedi. Satıcı Merkezi’nde aynı siparişin Alıcı bölümünden teslimat adresini ve alıcı adını doğrulayın.';
             }

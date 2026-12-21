@@ -75,9 +75,10 @@ verify(!AmazonOrderDelivery::evidence($duplicate)['amazonLabels'],'Ambiguous pac
 $duplicate['packages'][0]['packageStatus']['status']='CANCELLED';
 verify(AmazonOrderDelivery::evidence($duplicate)['amazonLabels']===$masked['amazonLabels'],'A void label must not hide the replacement.');
 $config=['clientId'=>'fixture','clientSecret'=>'fixture','refreshToken'=>'fixture'];
-$client=new Omnigo\DirectMarketplaceReadClient(static function($url)use(&$detail,$second){
+$expectedRef=$second;
+$client=new Omnigo\DirectMarketplaceReadClient(static function($url)use(&$detail,&$expectedRef){
     if(str_contains($url,'auth/o2/token'))return ['access_token'=>'fixture'];
-    verify(str_contains($url,'/orders/'.$second.'?')&&str_contains($url,'PACKAGES'),'Wrong detail request.');
+    verify(str_contains($url,'/orders/'.$expectedRef.'?')&&str_contains($url,'PACKAGES'),'Wrong detail request.');
     return ['order'=>$detail];
 });
 $complete=static fn($entries)=>AmazonOrderDelivery::completePage($entries,$client,$config,time()+15);
@@ -95,7 +96,11 @@ $db->transaction(fn()=>$source->store(1,$secondOrder,$masked));
 $cursor=0;
 $retry=AmazonOrderDelivery::retryCandidates($db,1,[],$cursor);
 verify(isset($retry[$second]),'An incomplete order must be retried even on an empty page.');
+unset($detail['recipient']['deliveryAddress']['addressLine1']);
 $retry=$complete($retry);
+verify(!empty($retry[$second]['recipientName'])&&$retry[$second]['address']==='','Accept a recipient-only retry.');
+$db->transaction(fn()=>$source->recover(1,['address'=>'Other street']+$retry[$second]));
+verify(!$db->one("SELECT id FROM shipment_entries WHERE row_status='shipped'"),'Reject conflicting streets.');
 $db->transaction(fn()=>$source->recover(1,['retryVersion'=>0]+$retry[$second]));
 verify(!$db->one("SELECT id FROM shipment_entries WHERE row_status='shipped'"),'Ignore stale snapshots.');
 $db->transaction(fn()=>$source->recover(1,$retry[$second]));
@@ -118,9 +123,23 @@ $saveThird();
 $readThird=fn()=>$repo->operational($db->one('SELECT * FROM delivery_orders WHERE external_id=?',[$thirdRef]),true);
 $fields=array_column(Omnigo\DeliveryCorrectionFields::describe($readThird()),null,'key');
 verify(str_contains($fields['address']['message'],'Satıcı Merkezi'),'Show the seller panel fallback when Amazon masks the address.');
+verify(str_contains($fields['recipientName']['message'],'Satıcı Merkezi'),'Show the recipient fallback.');
 $saveThird(array_diff_key($correction,['buyerName'=>true]));
 $saveThird();
 $corrected=$readThird();
 verify(!$corrected['issues']&&$corrected['buyerName']===''&&$corrected['recipientName']===$correction['recipientName']&&$corrected['address']===$correction['address'],'Keep verified shipping details separate from the buyer.');
 verify((int)$db->one("SELECT COUNT(*) AS n FROM shipment_entries WHERE row_status='shipped'")['n']===2,'Only one additional receipt is allowed.');
+$fourth=$shipped;$fourth['orderId']=$fourthRef='403-4444444-5555555';
+$expectedRef=$fourthRef;
+$fourthOrder=$parse($fourth);
+$db->transaction(fn()=>$source->store(1,$fourthOrder,AmazonOrderDelivery::evidence($fourth)));
+foreach(['name'=>'Test Recipient','addressLine1'=>'Test Street 1'] as $key=>$field){
+    $detail=$fourth;
+    $detail['recipient']['deliveryAddress'][$key]=$field;
+    $cursor=0;
+    $batch=$complete(AmazonOrderDelivery::retryCandidates($db,1,[],$cursor));
+    $db->transaction(fn()=>$source->recover(1,$batch[$fourthRef]));
+}
+$filled=$repo->operational($db->one('SELECT * FROM delivery_orders WHERE external_id=?',[$fourthRef]),true);
+verify(!$filled['issues']&&$filled['recipientName']==='Test Recipient'&&$filled['address']==='Test Street 1','Merge a street-only retry into the unchanged recipient.');
 echo "Amazon scope, withheld address, verified correction, encrypted records, order search, deduplication and cancellation passed.\n";

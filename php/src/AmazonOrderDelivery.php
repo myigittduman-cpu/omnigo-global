@@ -101,7 +101,7 @@ final class AmazonOrderDelivery
                 break;
             }
             if(isset($source['retryId'])){
-                if(!empty($detail['address'])&&!empty($detail['recipientName']))$deliveries[$ref]=$source+$detail;
+                if(!empty($detail['address'])||!empty($detail['recipientName']))$deliveries[$ref]=$source+$detail;
                 continue;
             }
             if(!$detail||$detail['state']!==$source['state']||$detail['updatedAt']!==$source['updatedAt'])continue;
@@ -126,10 +126,11 @@ final class AmazonOrderDelivery
         $old=(new DeliveryRepository($this->db,$this->cipher))->decode($row);
         if($old['shippingState']!==$source['state']||empty($source['updatedAt'])||($old['details']['sourceUpdatedAt']??'')!==$source['updatedAt']
             ||(!empty($old['details']['postalCode'])&&$source['postalCode']!==''&&$old['details']['postalCode']!==$source['postalCode'])
-            ||(!empty($old['details']['recipientName'])&&$old['details']['recipientName']!==$source['recipientName'])
+            ||(!empty($old['details']['recipientName'])&&$source['recipientName']!==''&&$old['details']['recipientName']!==$source['recipientName'])
             ||(!empty($old['district'])&&$source['district']!==''&&$old['district']!==$source['district'])
             ||($old['city']!=='Diğer / Kontrol'&&$old['city']!==$source['city'])
-            ||($old['address']!==''&&$old['address']!==$source['address']))return;
+            ||($old['address']!==''&&$source['address']!==''&&$old['address']!==$source['address']))return;
+        if(($old['address']!==''||$source['address']==='')&&(!empty($old['details']['recipientName'])||$source['recipientName']===''))return;
         $order=['externalId'=>$old['externalId'],'createdAt'=>$old['createdAt'],'products'=>$old['details']['products']];
         $this->store($company,$order,$source);
     }
