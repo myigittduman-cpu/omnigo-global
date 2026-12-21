@@ -37,6 +37,12 @@ const groups=[
  ['Hakedişlerim',['payments']],
  ['Destek ve kullanıcı işlemleri',['support','users']],
 ];
+const audienceGroups=['admin','client'].map(audience=>groups.map(([label,keys])=>[
+ label,keys.filter(key=>audience==='admin'?!Object.hasOwn(customerOrderOptions,key):Object.hasOwn(customerOrderOptions,key)||['payments','support'].includes(key))
+]).filter(([,keys])=>keys.length));
+// Pair shared categories first, then keep the remaining categories in their original order.
+const sharedGroups=new Set(audienceGroups[1].map(([label])=>label));
+audienceGroups[0].sort(([a],[b])=>Number(sharedGroups.has(b))-Number(sharedGroups.has(a)));
 const parentSettings={orderCancellationRequests:'cancellation',orderCancelled:'cancellation',
  stockDepleted:'stock',stockRestocked:'stock',stockAdjusted:'stock',stockPurchasePrice:'stock'};
 const customerOnly=key=>Object.hasOwn(customerOrderOptions,key);
@@ -78,9 +84,9 @@ export function customerNotificationSettings(configuration,{accounts=[],selected
  configuration.notificationAudiences??={admin:{...configuration.notifications},client:{...configuration.notifications}};
  return html`<section class="permission-notification-settings" aria-label="Uygulama bildirimleri">
   <p class="form-help">Grup varsayılanını veya bir kullanıcıyı seçin. Kişiye özel tercihler, kullanıcının mevcut sayfa ve işlem yetkileri içinde uygulanır.</p>
-  <div class="permission-notification-audiences">${[['admin','Omnigo Yöneticileri'],['client','Mağaza Kullanıcıları']].map(([audience,title])=>html`<section aria-label="${t(title)}"><h4>${t(title)} bildirimleri</h4>
+  <div class="permission-notification-audiences" style="--notification-rows:${groups.length+2}">${[['admin','Omnigo Yöneticileri'],['client','Mağaza Kullanıcıları']].map(([audience,title],index)=>html`<section aria-label="${t(title)}"><h4>${t(title)} bildirimleri</h4>
    ${recipientSelector(accounts,audience,selected[audience])}
-   ${groups.map(([label,keys])=>[label,keys.filter(key=>audience==='admin'?!customerOnly(key):customerOnly(key)||['payments','support'].includes(key))]).filter(([,keys])=>keys.length).map(([label,keys])=>html`<fieldset class="permission-card permission-notification-area">
+   ${audienceGroups[index].map(([label,keys])=>html`<fieldset class="permission-card permission-notification-area">
     <legend>${t(label)}</legend><div class="permission-notification-grid">${keys.map(key=>selected[audience]?recipientSetting(configuration,key,selected[audience]):notificationSetting(configuration,key,audience)).join('')}</div>
    </fieldset>`).join('')}</section>`).join('')}</div>
  </section>`;

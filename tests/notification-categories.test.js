@@ -84,3 +84,15 @@ test('Müşteri zilinde siparişler, hakedişler ve destek ayrı sekmelerde gör
  assert.doesNotMatch(notificationControls(state),/data-notification-category="customer-orders"/);
  assert.doesNotMatch(notificationControls({user:{role:'admin'}}),/data-notification-category="customer-orders"/);
 });
+
+test('shared notification groups align without inserting administrator choices for customers',()=>{
+ const view=customerNotificationSettings({pages:{},notifications:{}});
+ const columns=[...view.matchAll(/<section aria-label="[^"]+"><h4>([\s\S]*?)<\/section>/g)].map(m=>m[1]);
+ assert.equal(columns.length,2);
+ const headings=columns.map(col=>[...col.matchAll(/<legend>(.*?)<\/legend>/g)].map(m=>m[1]));
+ assert.deepEqual(headings[0].slice(0,3),headings[1]);
+ assert.equal(headings[0].length,8);
+ assert.equal(headings[1].length,3);
+ assert.doesNotMatch(columns[1],/data-notification-audience="admin"/);
+ assert.doesNotMatch(columns[0],/data-notification-audience="client"/);
+});
