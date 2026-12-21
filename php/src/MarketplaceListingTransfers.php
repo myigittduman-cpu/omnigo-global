@@ -381,7 +381,7 @@ final class MarketplaceListingTransfers
         return $changes;
     }
 
-    public function submit(int $company,array $input,array $actor,?array $sharedStock=null,?string $commonRevision=null,bool $commonEdit=false): array
+    public function submit(int $company,array $input,array $actor,?array $sharedStock=null,?string $commonRevision=null,bool $commonEdit=false,?string $openingKey=null): array
     {
         $card=$input['cardKey']??'';$id=$input['requestId']??'';
         $quantity=$input['quantity']??null;$price=$input['priceCents']??null;
@@ -401,7 +401,7 @@ final class MarketplaceListingTransfers
             }
         }
         if(!$this->installed())self::install($this->db);
-        return TransactionRetry::run($this->db,function()use($company,$card,$id,$quantity,$price,$changes,$actor,$sharedStock,$commonRevision,$commonEdit){
+        return TransactionRetry::run($this->db,function()use($company,$card,$id,$quantity,$price,$changes,$actor,$sharedStock,$commonRevision,$commonEdit,$openingKey){
             $this->db->one('SELECT id FROM companies WHERE id=?'.$this->db->lock(),[$company]);
             Security::admin($actor);
             if(!MarketplaceStockJob::allowed($this->db,MarketplaceStockPilot::load(),$company))throw new \DomainException('Bu mağazada pazaryeri stok yönetimi kapalı.');
@@ -425,10 +425,13 @@ final class MarketplaceListingTransfers
                 return $this->result($old);
             }
             $pending=$this->pending($company,$card);
-            if($pending&&($changes===null||$sharedStock!==null)){
+            if($pending&&($changes===null||$sharedStock!==null||$openingKey!==null)){
                 throw new \DomainException('Bu stok kartının önceki aktarımı devam ediyor. Sonucu düzenleme penceresinden izleyebilirsiniz.');
             }
             $plan=$this->plan($company,$card);
+            if($openingKey!==null){
+                (new InventoryListingOpening($this->db))->verify($company,$card,$openingKey,$id,$changes??[],$plan,$stock);
+            }
             if($commonEdit)$plan['stockToken']='edit-'.$common->revision($stock);
             elseif($commonRevision!==null)$plan['stockToken']='sync-'.$commonRevision;
             if($changes!==null){
@@ -460,7 +463,7 @@ final class MarketplaceListingTransfers
                 VALUES(?,?,?,?,?,?,?,?,0,?)',[$company,$id,$card,$actor['id'],$quantity,$price,$row['payload'],$done,(int)(microtime(true)*1000000)]);
             if($commonRevision!==null)$this->db->run('UPDATE '.InventoryCommonStock::TABLE.' SET transfer_id=? WHERE company_id=? AND product_key=? AND revision=?',
                 [$id,$company,$card,$commonRevision]);
-            if($commonEdit&&$stock)$this->db->run('UPDATE '.InventoryCommonStock::TABLE.' SET next_run=?,transfer_id=NULL WHERE company_id=? AND product_key=? AND revision=?',
+            if($commonEdit&&$stock&&$openingKey===null)$this->db->run('UPDATE '.InventoryCommonStock::TABLE.' SET next_run=?,transfer_id=NULL WHERE company_id=? AND product_key=? AND revision=?',
                 [PHP_INT_MAX,$company,$card,$stock['revision']]);
             return $this->result($row);
         });

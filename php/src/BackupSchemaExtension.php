@@ -19,7 +19,7 @@ final class BackupSchemaExtension
         if($table==='inventory_catalog_progress')$row=[...$row,'lease_until'=>0,'lease_token'=>null];
         if($table==='inventory_image_jobs')$row=[...$row,'state'=>$row['state']==='running'?'retry':$row['state'],'lease_until'=>0,'lease_token'=>null];
         if($table==='inventory_commands'&&$row['state']==='pending')$row=[...$row,'state'=>'failed','result'=>json_encode(['error'=>'Yedekten gelen bekleyen stok işlemi uygulanmadı. Güncel miktarı kontrol ederek yeniden kaydedin.'],JSON_THROW_ON_ERROR)];
-        if($table==='inventory_change_events'&&$row['state']==='pending')$row['state']='cancelled';
+        if($table==='inventory_change_events'&&in_array($row['state'],['pending','listing_stock'],true))$row['state']='cancelled';
         return $row;
     }
 }

@@ -285,6 +285,10 @@ final class MarketplaceListingSale
                 if(is_array($evidence)&&(($evidence['saleActive']??null)!==(int)$requested||$provider==='pazarama')){
                     $before=$evidence;
                     $evidence['saleActive']=(int)$requested;
+                    if($requested&&($before['saleActive']??null)===0&&(new UpcomingPayoutStore($this->db))->fiesta()===$company){
+                        // Wait for a fresh catalogue quantity after the seller confirms reopening.
+                        $evidence['openingCheckUntil']=time()+7200;
+                    }
                     $observed=$rowNow['observed_at'];
                     if($provider==='pazarama'){
                         unset($evidence['pazaramaSaleCheckedAt']);

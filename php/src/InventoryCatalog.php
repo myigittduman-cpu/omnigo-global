@@ -227,6 +227,9 @@ final class InventoryCatalog
             $old=$this->db->one('SELECT * FROM inventory_listings WHERE company_id=? AND provider=? AND listing_key=?',[$company,$provider,$source]);
             if($onlyNew&&$old)return null;
             $evidence=$old?json_decode($old['evidence'],true,32,JSON_THROW_ON_ERROR):['observations'=>[],'periods'=>[]];
+            $opening=($evidence['openingCheckUntil']??0)>=time();
+            if(!$opening)unset($evidence['openingCheckUntil']);
+            $wasClosed=in_array($evidence['saleActive']??null,[0,false],true);
             $pttUpgrade=false;
             if($provider==='PTT AVM'){
                 $previous=($evidence['pttGtin']??'')?:($evidence['pttEan']??'');
@@ -386,10 +389,19 @@ final class InventoryCatalog
             }
             if(in_array($provider,['Koçtaş','Amazon Türkiye'],true))$evidence['stockWriteEligible']=($listing['stockWriteEligible']??false)===true;
             if($resolved&&$bound===null)$this->saveAliases($company,$provider,$key,[$sku]);
+            // Preserve a new or reopened offer until the seller feed actually confirms its status.
+            $checkOpening=($tenant['name']??null)==='FIESTA ANKASTRE'&&(!$old||$wasClosed||$opening)
+                &&!str_starts_with($listing['id'],'order-sku:');
+            $ready=$resolved&&$evidence['saleActive']===1&&$quantity!==null;
+            if($checkOpening&&!$ready&&$evidence['saleActive']!==0)$evidence['openingCheckUntil']??=time()+7200;
+            else unset($evidence['openingCheckUntil']);
             $json=json_encode($evidence,JSON_THROW_ON_ERROR);
             if($old)$this->db->run('UPDATE inventory_listings SET product_key=?,sku=?,evidence=?,source_quantity=?,observed_at=? WHERE company_id=? AND provider=? AND listing_key=?',[$key,$sku,$json,$quantity,$now,$company,$provider,$source]);
             else $this->db->run('INSERT INTO inventory_listings(company_id,provider,listing_key,remote_id,product_key,sku,evidence,source_quantity,observed_at) VALUES(?,?,?,?,?,?,?,?,?)',[$company,$provider,$source,$listing['id'],$key,$sku,$json,$quantity,$now]);
             (new ProductStockRebase($this->db))->observe($company,$key,$provider,$listing['id'],$sku,$quantity);
+            if($checkOpening&&$ready){
+                (new InventoryListingOpening($this->db))->record($company,$key,$provider,$source,$sku,$quantity);
+            }
             return $key;
         };
         return $this->db->pdo->inTransaction()?$write():$this->db->transaction($write);

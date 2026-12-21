@@ -18,7 +18,7 @@ final class InventoryCommonStockDispatch
             [$now]),'company_id'));
         $companies=array_values(array_filter($companies,fn(int $company):bool=>
             MarketplaceStockJob::allowed($this->db,$pilot,$company)&&$common->enabled($company)));
-        if(!$companies)return false;
+        if(!$companies)return (new InventoryListingOpening($this->db))->dispatch($transfers,$this->actor(...));
         $ids=implode(',',array_fill(0,count($companies),'?'));
         $stock=$this->db->one('SELECT * FROM '.InventoryCommonStock::TABLE." WHERE company_id IN ($ids) AND next_run<=?
             ORDER BY next_run,company_id,product_key LIMIT 1",[...$companies,$now]);
