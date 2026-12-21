@@ -132,6 +132,7 @@ final class CustomerPermissions
             }
         }
         return ['version'=>$this->version,'pages'=>$pages,'grants'=>$grants,'notifications'=>CustomerNotificationRecipients::effective($config,$user),
+            'cityProductsAvailable'=>$config['cityProductsAvailable'],
             ...($config['setupOptions']===null?[]:['setupOptions'=>$config['setupOptions']]),
             ...($user['role']==='client'?[
                 'navigationLayout'=>CustomerNavigationLayout::effective($config['navigationLayouts']->{$id}??null,$storeRole),

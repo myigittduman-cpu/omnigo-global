@@ -26,7 +26,7 @@ test('Faturalar ana menüden kalkar, şehir dışı teslimatlar ve ürünler sev
  const documentNames={shipmentInvoices:'Faturalar',shipments:'Şehir Dışı Sevkiyatlar',deliveries:'Şehir Dışı Teslimatlar',cityProducts:'Şehir Dışı Ürünler'};
  const data={modules:{shipments:true,deliveries:true},workspaceAccess:{pages:{shipments:'shown',deliveries:'shown',shipmentInvoices:'shown',cityProducts:'shown'},grants:{shipments:{view:true,documents:true},deliveries:{view:true},shipmentInvoices:{view:true},cityProducts:{view:true}}}};
  for(const role of ['admin','client']){
-  const view='shipmentInvoices',html=workspaceNavigation(documentNames,{user:{role},view,data});
+  const view='shipmentInvoices',html=workspaceNavigation(documentNames,{user:{role},company:1,view,data:{...data,company:{id:1},workspaceAccess:{...data.workspaceAccess,cityProductsAvailable:true}}});
   assert.doesNotMatch(html,/data-nav="shipmentInvoices"/);
   const operations=html.match(/<section[^>]*data-menu-group="operations"[\s\S]*?<\/section>/)?.[0]??'';
   assert.deepEqual(pageIds(operations).slice(-3),['deliveries','shipments','cityProducts']);

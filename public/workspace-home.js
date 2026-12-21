@@ -58,6 +58,8 @@ export function mountHomePanel(header,topbar,state,signal,navigate){
  const store=document.createElement('div');store.className='home-account';
  store.innerHTML=workspaceCompany(company,{companies:state.companies,canSwitch:admin,selectLabel:t('Mağaza değiştir'),storeIcon:true});
  const name=store.querySelector('.workspace-company-label');if(name)name.textContent=t('Seçili mağaza');
+ clock.insertAdjacentHTML('afterbegin',icon('payments'));
+ store.append(clock);
 
  const slot=document.createElement('div');slot.dataset.homeChat='';
  actions.replaceChildren(slot,...controls);
@@ -67,9 +69,6 @@ export function mountHomePanel(header,topbar,state,signal,navigate){
   mail.setAttribute('aria-label',t('E-posta'));mail.title=t('E-posta');mail.innerHTML=icon('inbox');
   actions.prepend(mail);
  }
- const footer=document.createElement('footer');
- footer.className='home-footer';footer.append(clock);
- header.append(footer);
  topbar.replaceChildren(brand,store,actions,account);
  const emblem=bindWorkspaceEmblem(brand,topbar,logo);
  brand.append(wordmark);

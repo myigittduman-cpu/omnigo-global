@@ -7,7 +7,13 @@ import {workspaceExportCompany} from './workspace-export-company.js';
 export const customerModuleEnabled=(state,page)=>customerPageVisible(state,page);
 export function workspaceMenuHidden(state,page){
  if(page==='shopify')return !customerPageVisible(state,page);
- if(page!=='deliveries'&&page!=='cityProducts')return false;
+ if(page==='cityProducts'){
+  const company=Number(state.company);
+  return !Number.isSafeInteger(company)||company<=0||Number(state.data?.company?.id)!==company||
+   (state.user?.role==='client'&&state.user.companyId!=null&&Number(state.user.companyId)!==company)||
+   state.data.workspaceAccess?.cityProductsAvailable!==true||!customerPageVisible(state,page);
+ }
+ if(page!=='deliveries')return false;
  const company=workspaceExportCompany(state,state.company);
  return String(company?.name??'').trim().replace(/\s+/g,' ').toLocaleLowerCase('tr-TR').replaceAll('ı','i')==='fiesta ankastre';
 }

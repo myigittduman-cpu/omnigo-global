@@ -17,10 +17,27 @@ test('Fiesta lojistik menüleri gizlenirken mağaza izinleri ve diğer mağazala
    assert.doesNotMatch(fiesta,/data-nav="(?:deliveries|cityProducts)"/);
    assert.match(fiesta,/data-nav="shipments"/);
    assert.match(otherStore,/data-nav="deliveries"/);
-   assert.match(otherStore,/data-nav="cityProducts"/);
+   assert.doesNotMatch(otherStore,/data-nav="cityProducts"/);
   }
   assert.equal(customerModuleEnabled(state,'deliveries'),true);
   assert.equal(customerModuleEnabled(state,'cityProducts'),true);
+ }
+});
+
+test('City products needs both the selected store capability and the signed-in user grant',()=>{
+ const names={cityProducts:'Şehir Dışı Ürünler'};
+ for(const role of ['admin','client']){
+  const user={role,companyId:role==='client'?1:null};
+  const state={company:1,user,data:{company:{id:1},workspaceAccess:{cityProductsAvailable:true,pages:{cityProducts:'shown'},grants:{cityProducts:{view:true}}}}};
+  for(const render of [portalNavigation,workspaceNavigation,(names,state)=>workspaceNavigation(names,state,false,true)]){
+   assert.match(render(names,state),/data-nav="cityProducts"/);
+   const blocked=[
+    {...state,company:2},
+    {...state,data:{...state.data,workspaceAccess:{...state.data.workspaceAccess,cityProductsAvailable:false}}},
+    {...state,data:{...state.data,workspaceAccess:{...state.data.workspaceAccess,grants:{cityProducts:{view:false}}}}}
+   ];
+   for(const value of blocked)assert.doesNotMatch(render(names,value),/data-nav="cityProducts"/);
+  }
  }
 });
 

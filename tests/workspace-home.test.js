@@ -32,7 +32,7 @@ test('store-specific logistics links and personal page visibility match the orig
  const company={id:3,name:'Terzioğlu Shop'};
  const value={...full,company:3,companies:[company],data:{...full.data,company}};
  assert.deepEqual(legacyIds(workspaceNavigation({},value)),ids(render(value)));
- assert(ids(render(value)).includes('deliveries'));assert(ids(render(value)).includes('cityProducts'));
+ assert(ids(render(value)).includes('deliveries'));assert(!ids(render(value)).includes('cityProducts'));
  const names={overview:'Genel bakış',inventory:'Stok Kartları',orders:'Siparişler',shopify:'Shopify'};
  const client={...value,user:{id:7,role:'client',companyId:3},data:{...value.data,workspaceAccess:{pages:{overview:'shown',inventory:'hidden',orders:'hidden'},grants:{overview:{view:true}}},operationShortcuts:null,shopifyAvailable:false}};
  const html=workspaceNavigation(names,client,false,true);
