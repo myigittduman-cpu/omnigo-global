@@ -64,6 +64,7 @@ final class InventoryMarketplaceStatus
             WHERE l.company_id=? AND l.provider=? AND l.source_quantity>0 AND l.remote_id NOT LIKE 'order-sku:%' AND $sellerRows
             ORDER BY l.sku,l.listing_key",[$company,$provider]);
         $total=0;$unverifiedCount=0;$items=[];$last=[];
+        $activeOffers=[];
         while($row=$rows->fetch()){
             $evidence=json_decode($row['evidence'],true,64);
             if(!is_array($evidence))continue;
@@ -92,6 +93,9 @@ final class InventoryMarketplaceStatus
             // Do not reinstate a marketplace catalogue ID that the seller identifier policy removed.
             $barcode=self::displayCodes($offer)['barcode'];
             $sku=$offer['identifiers']['sku']??'';
+            if(isset($channel['activeOffers'])&&$offer['status']==='active'){
+                $activeOffers[$offer['listingKey']]=MiraklActiveOffers::signature($sku,$offer['quantity'],$offer['priceCents']??0);
+            }
             if($query!==''&&!str_contains(self::search(implode(' ',[$name,$brand,$sku,$barcode])),$query))continue;
             if($offer['status']==='unknown')++$unverifiedCount;
             if($offer['status']!==$filter)continue;
@@ -105,6 +109,9 @@ final class InventoryMarketplaceStatus
             if($total===($page+1)*$pageSize)$items=$last;
         }
         if(!$items){$items=$last;$page=intdiv(max(0,$total-1),$pageSize);}
+        if($filter==='active'&&isset($channel['activeOffers'])){
+            $result['complete']=MiraklActiveOffers::matches($channel['activeOffers'],$activeOffers);
+        }
         return $result+compact('items','total','page','unverifiedCount');
     }
 

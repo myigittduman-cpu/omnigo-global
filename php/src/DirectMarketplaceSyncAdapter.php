@@ -106,6 +106,9 @@ final class DirectMarketplaceSyncAdapter implements ScheduledReadAdapter
             $state['catalogStartedAt']??=time();
             $catalog=$client->catalog($this->provider,$config,$page,$cursor,$deadline);
             $batch=DirectMarketplacePages::catalog($this->provider,$catalog,$page);
+            if(in_array($this->provider,['mediamarkt','teknosa'],true)){
+                MiraklActiveOffers::recordPage($state,$catalog,$batch,$page,trim((string)$config['shopId']));
+            }
             $state['totalPages']=$batch['totalPages'];
             $next=$batch['next']?($batch['cursor']??($page+1)):null;
             $expected=$batch['expectedOfferCount'];

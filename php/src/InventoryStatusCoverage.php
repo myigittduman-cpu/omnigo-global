@@ -62,9 +62,10 @@ final class InventoryStatusCoverage
             }
         }
         foreach(array_intersect_key($labels,DirectMarketplaceConnections::PROVIDERS+['teknosa'=>DirectMarketplaceConnections::TEKNOSA]) as $provider=>$name){
-            $proof=MarketplaceStockJob::directCatalogRead($this->db,$company,$provider,$now);
+            $proof=MarketplaceStockJob::directCatalogRead($this->db,$company,$provider,$now,$homeChannel!==null);
             $checked=strtotime($jobs[$provider]['last_success']??'');
             $result[$name]=self::channel($provider,$name,$proof['state']==='verified',$proof['complete'],$checked,$proof['cutoffAt']??$now);
+            if(isset($proof['activeOffers']))$result[$name]['activeOffers']=$proof['activeOffers'];
         }
         return $result;
     }

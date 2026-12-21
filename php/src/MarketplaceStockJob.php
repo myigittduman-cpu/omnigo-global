@@ -33,7 +33,7 @@ final class MarketplaceStockJob
         return $proof;
     }
 
-    public static function directCatalogRead(Database $db,int $company,string $provider,int $now):array
+    public static function directCatalogRead(Database $db,int $company,string $provider,int $now,bool $activeProducts=false):array
     {
         $row=$db->one('SELECT preference_value FROM application_preferences WHERE preference_key=?',[
             DirectMarketplaceSyncAdapter::stateKey($company,$provider,'stock'),
@@ -57,7 +57,11 @@ final class MarketplaceStockJob
         // A completed Amazon pass can contain early pages read more than
         // 30 minutes before the last page. Writes still validate the exact live offer.
         $listingWindow=$provider==='amazontr'?7200:1800;
+        $active=$state['catalogActiveCoverage']??null;
+        $includeActive=$activeProducts&&$fresh&&$start>=$now-$listingWindow
+            &&in_array($provider,['mediamarkt','teknosa'],true)&&is_array($active)&&($active['startedAt']??null)===$start;
         return ['state'=>$fresh?'verified':'unverified','startedAt'=>$fresh?$start:null,
+            ...($includeActive?['activeOffers'=>$active]:[]),
             'cutoffAt'=>$fresh?max($start,$now-$listingWindow):null,
             'complete'=>$fresh&&$start>=$now-$listingWindow&&$complete,
             'lastVerifiedStart'=>$sameConnection&&$done!==false&&is_int($verified)&&$verified>0&&$verified<=$done&&$done<=$now+300?$verified:null];

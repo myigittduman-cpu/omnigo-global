@@ -185,6 +185,12 @@ try{
         ensure($inventory->listing(2,$sku,filter:'all',provider:$label)['items']===[],'Pazaryeri rozeti farklı mağazada görünmemeli.');
     }
     ensure($inventory->listing(1,'MM-DRAFT',filter:'all')['items']===[],'İlk kez görülen satışa kapalı MediaMarkt teklifi kart açmamalı.');
+    $mediaKey=DirectMarketplaceSyncAdapter::stateKey(1,'mediamarkt','stock');
+    $mediaProof=static function()use($db,$mediaKey):?array{
+        $row=$db->one('SELECT preference_value FROM application_preferences WHERE preference_key=?',[$mediaKey]);
+        return json_decode($row['preference_value'],true,64,JSON_THROW_ON_ERROR)['catalogActiveCoverage']??null;
+    };
+    ensure($mediaProof()===null,'An active offer without a verified price must keep the list partial.');
     $flowerCard=$inventory->listing(1,'CS-1',filter:'all')['items'][0];
     ensure($flowerCard['marketplaceStocks'][0]['saleActive']===false&&$flowerCard['marketplaceStocks'][0]['quantity']===0,
         'Fiesta yanıtındaki PASİF durumu, isActive=true alanından öncelikli olmalı.');
@@ -299,6 +305,7 @@ try{
     $mediaOfferActive=false;
     $mediaDraftActive=true;
     $run('mediamarkt','stock');
+    ensure($mediaProof()['count']===1&&$mediaProof()['total']===2,'The complete seller scan must cover its one priced, in-stock offer.');
     $savedOffer=$inventory->listing(1,'MM-SKU',filter:'all')['items'][0]['marketplaceStocks'][0];
     ensure($savedOffer['saleActive']===false&&$savedOffer['quantity']===0,'Daha önce açılan teklif kapanınca mevcut kart güncellenmeli.');
     $activated=$inventory->listing(1,'MM-DRAFT',filter:'stocked',provider:'MediaMarkt Türkiye')['items'];

@@ -87,6 +87,52 @@ try{
     verify(isset($coverage->homeConnected(2)['teknosa'])&&!isset($coverage->connected(2)['teknosa']),'Read-only home pilot');
     $products=(new InventoryMarketplaceStatus($db,$store))->products(2,['provider'=>'Teknosa'],true);
     verify($products['total']===1&&!$products['complete'],'Partial coverage with a confirmed listing');
+    $key=DirectMarketplaceSyncAdapter::stateKey(2,'teknosa','stock');
+    $state['catalogStartedAt']=$state['catalogPassStartedAt'];
+    $source=['offers'=>[
+        ['offer_id'=>'listing1','shop_id'=>'123','shop_sku'=>'SKU-1','product_title'=>'Ürün 1','quantity'=>5,'active'=>true,'price'=>100.20,'currency_iso_code'=>'TRY'],
+        ['offer_id'=>'closed','shop_id'=>'123','shop_sku'=>'OTHER','product_title'=>'Kapalı','quantity'=>6,'active'=>false],
+    ],'total_count'=>2];
+    $record=static function(array &$state,array $source,int $page=0):void{
+        $batch=Omnigo\DirectMarketplacePages::catalog('teknosa',$source,$page);
+        Omnigo\MiraklActiveOffers::recordPage($state,$source,$batch,$page,'123');
+    };
+    $record($state,$source);
+    $db->run('UPDATE inventory_listings SET remote_id=?,listing_key=? WHERE company_id=2 AND provider=?',
+        ['listing1',hash('sha256','listing1'),'Teknosa']);
+    $save=static function(array $snapshot)use($db,$key):void{
+        $db->run('UPDATE application_preferences SET preference_value=? WHERE preference_key=?',[json_encode($snapshot),$key]);
+    };
+    $save($state);
+    $view=static fn(array $input=[],bool $prices=true)=>(new InventoryMarketplaceStatus($db,$store))->products(2,['provider'=>'Teknosa']+$input,$prices);
+    verify($view()['complete']&&$view()['total']===1,'Closed offers must not invalidate a complete active seller list');
+    verify(!$view(['filter'=>'unknown'])['complete']&&!$coverage->channels(2,$now,'Teknosa')['Teknosa']['complete'],'No claim for unknown or absent listings');
+    verify($view(['query'=>'missing'])['complete']&&$view(['query'=>'missing'])['total']===0,'Completeness is computed before search');
+    verify($view([],false)['complete']&&!isset($view([],false)['items'][0]['priceCents']),'Price grants stay in force');
+    foreach(['quantity'=>6,'price'=>100.25,'shop_sku'=>'OTHER','offer_id'=>'replaced','active'=>false] as $field=>$value){
+        $different=$source;
+        $different['offers'][0][$field]=$value;
+        $record($state,$different);
+        $save($state);
+        verify(!$view()['complete'],'A changed field must fail the comparison: '.$field);
+    }
+    $page1=['total_count'=>51,'offers'=>[]];
+    for($i=0;$i<50;$i++)$page1['offers'][]=['offer_id'=>'p'.$i]+$source['offers'][1];
+    $page2=['total_count'=>51,'offers'=>[$source['offers'][0]]];
+    $record($state,$page1);$record($state,$page2,1);$save($state);
+    verify($view()['complete'],'Verify multiple pages including inactive records');
+    $stale=$state;
+    $stale['catalogActiveCoverage']['startedAt']--;
+    $save($stale);
+    verify(!$view()['complete'],'A prior scan cannot certify a later scan');
+    $duplicates=$page2;
+    $duplicates['offers'][0]['offer_id']='p0';
+    $record($state,$page1);$record($state,$duplicates,1);
+    verify(!isset($state['catalogActiveCoverage']),'Reject duplicate offer IDs across pages');
+    $record($state,$page1);$page2['total_count']=52;$page2['offers'][]=$source['offers'][1];$record($state,$page2,1);
+    verify(!isset($state['catalogActiveCoverage']),'Reject a changing seller count');
+    $source['offers'][0]['shop_id']='124';
+    try{$record($state,$source);throw new RuntimeException('Wrong seller');}catch(Omnigo\SyncFailure $error){verify($error->httpStatus===422,'Reject unexpected seller');}
     $store->save(2,'teknosa',1,['hidden'=>true],$admin,'Fixture');
     verify(!isset($coverage->homeConnected(2)['teknosa']),'Hidden connections stay hidden');
 }finally{unlink($file);}
