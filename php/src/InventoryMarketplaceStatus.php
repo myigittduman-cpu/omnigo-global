@@ -189,7 +189,7 @@ final class InventoryMarketplaceStatus
                 foreach($group as $index=>$offer){
                     if(isset($offer['identifiers']))$identifiers[]=$offer['identifiers'];
                     if(isset($offer['identifiers'])&&(count($group)>1||$other))$group[$index]+=self::displayCodes($offer);
-                    unset($group[$index]['identifiers'],$group[$index]['previousCodes']);
+                    unset($group[$index]['identifiers'],$group[$index]['previousCodes'],$group[$index]['poolOnly']);
                 }
                 $markets[$name]=self::market($group,$channel['complete'],isset($uncertain[$key][$name]));
                 if($other)$markets[$name]['otherOffers']=$other;
@@ -272,7 +272,12 @@ final class InventoryMarketplaceStatus
                     if(is_string($evidence['sourceTitle']??null))$codes[]=self::search($evidence['sourceTitle']);
                     if(str_contains(implode(' ',$codes),$query))$matched[$key]=true;
                 }
-                $offers[$key][$name][]=self::offer($row,$evidence,$channel,$now);
+                $offer=self::offer($row,$evidence,$channel,$now);
+                if($name==='idefix'&&$offer['status']==='closed'&&$offer['quantity']===null
+                    &&in_array($evidence['idefixPoolStatus']??null,InventoryCatalogPage::IDEFIX_POOL_STATES,true)){
+                    $offer['poolOnly']=true;
+                }
+                $offers[$key][$name][]=$offer;
             }
         }
         foreach($this->db->all("SELECT product_key,payload,created FROM inventory_change_events WHERE company_id=? AND state='catalog_review'",[$company]) as $review){
@@ -352,6 +357,11 @@ final class InventoryMarketplaceStatus
         if(count($offers)<2||!$channel['ready'])return [$offers,[]];
         $active=null;$sku=null;$gtin=null;$other=[];
         foreach($offers as $offer){
+            // A rejected or pending pool entry on this card is not a second seller offer.
+            if(!empty($offer['poolOnly'])&&$offer['status']==='closed'){
+                $other[]=array_intersect_key($offer,array_flip(['sku','status','quantity','priceCents','observedAt']))+self::displayCodes($offer);
+                continue;
+            }
             $key=self::search($offer['sku']);
             if($key===''||($sku!==null&&$sku!==$key))return [$offers,[]];
             $sku=$key;

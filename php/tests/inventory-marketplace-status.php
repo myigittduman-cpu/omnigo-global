@@ -93,6 +93,17 @@ check($status->listing(2,['query'=>'sku-14'])['items'][0]['key']===keyFor(1)&&$s
 check($before===$db->one('SELECT total_changes() n'),'No changes on reads');
 $db->run("INSERT INTO marketplace_publications VALUES(2,'n11','8434778029504',?,1,1,'{}','pending','',?,?)",[keyFor(5),$now,$now]);
 foreach([4,5] as $id)check($status->card(2,keyFor($id))['markets']['n11']['status']==='unknown','Existing publication by barcode or product key');
+$db->pdo->beginTransaction();
+try{
+    InventoryProgress::recordVerifiedPass($db,2,'idefix',$now-120,$now);
+    $add(1,'idefix',['saleActive'=>0,'offerPriceCents'=>null,'idefixPoolStatus'=>'vendor_declined'],0,0,'pool',2,'OTHER-SKU');
+    $db->run("UPDATE inventory_listings SET source_quantity=NULL WHERE company_id=2 AND provider='idefix' AND sku='OTHER-SKU'");
+    $seller=$status->card(2,keyFor(1))['markets']['idefix'];
+    check($seller['status']==='active'&&$seller['quantity']===4&&$seller['priceCents']===12095
+        &&count($seller['offers'])===1&&$seller['otherOffers'][0]['sku']==='OTHER-SKU','Preserve the separate pool row without hiding a confirmed seller offer');
+    $add(1,'idefix',[],5,0,'extra',2,'ANOTHER-SKU');
+    check($status->card(2,keyFor(1))['markets']['idefix']['status']==='conflict','Two different seller offers still require review');
+}finally{$db->pdo->rollBack();}
 $db->run("INSERT INTO inventory_change_events VALUES(2,'review',?,1,?,'catalog_review',?)",[keyFor(1),json_encode(['provider'=>'idefix']),$updated]);
 $db->run("INSERT INTO inventory_change_events VALUES(2,'new',?,1,?,'catalog_review',?)",[keyFor(90),json_encode(['provider'=>'n11','sku'=>'SKU-9']),$updated]);
 check($status->card(2,keyFor(9))['markets']['n11']['status']==='unknown','Review with a provisional key prevents a duplicate listing');
