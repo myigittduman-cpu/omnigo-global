@@ -11,6 +11,7 @@ try {
     $lock=fopen($storage.'/restore-drill.lock','c');
     if (!$lock || !flock($lock,LOCK_EX|LOCK_NB)) exit(0);
     if (is_file($report)) exit(0);
+    $measurement=new \Omnigo\BackupRestoreMeasurement();
     $config=require $root.'/config.php';
     $settings=$config['database'];
     if (!preg_match('/(?:^|;)dbname=omnigogl_portal(?:;|$)/',$settings['dsn'])) throw new RuntimeException('Kaynak adı beklenenden farklı.');
@@ -53,7 +54,7 @@ try {
         if ($fingerprints($actual)!==$fingerprints($expected)) throw new RuntimeException('Geri yüklenen içerik eşleşmedi.');
         $counts[$table]=count($actual);
     }
-    $result=['success'=>true,'completedAt'=>gmdate('c'),'target'=>'omnigogl_portal_restore','backup'=>$name,'verifiedTableCounts'=>$counts,'productionChanged'=>false];
+    $result=['success'=>true,...$measurement->complete($snapshot['createdAt']??null),'target'=>'omnigogl_portal_restore','backup'=>$name,'verifiedTableCounts'=>$counts,'productionChanged'=>false];
     if (file_put_contents($report,json_encode($result,JSON_THROW_ON_ERROR),LOCK_EX)===false) throw new RuntimeException('Rapor kaydedilemedi.');
     echo "Ayrı MySQL hedefinde kurtarma ve tüm satırların içerik doğrulaması başarılı.\n";
 } catch(Throwable $error) {

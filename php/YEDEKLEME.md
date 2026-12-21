@@ -48,6 +48,15 @@ Dolu veritabanına veya mevcut evrak dizinine yazılmaz. Bozuk arşiv/SQL hatas�
 
 Oturumlar, sıfırlama jetonları, e-posta kuyruğu ve cihaz/push teslimatları geri yüklenmez. Pazaryeri işleri engellenir, bekleyen mesajlar otomatik gönderilmez. Operatör bağlantıları doğrulayarak işçileri açmalıdır. Config, SMTP parolası ve masaüstü imzalama anahtarları kapsam dışıdır; ayrı güvenli kurtarma gerekir.
 
+## Kurtarma provası ölçümleri
+
+Boş ve yalıtılmış hedefte yukarıdaki geri yükleme komutuna `--measure` eklenirse başarı halinde JSON döner. Bu seçenek **gerçek geri yükleme yapar**. Hedefi önceden hazırlayın ve üretim bağlantısı kullanmayın. V1 ve V2 desteklenir. Ayrı MySQL hedefinde çalışan eski `bin/restore-drill.php` yalnızca V1 arşivlerini destekler. Aynı ölçümleri içerik karşılaştırması tamamlandığında `storage/restore-drill-result.json` dosyasına kaydeder. Önceki rapor varsa yeniden çalışmaz.
+
+- `restoreDurationMs` aracın başladığı andan başarılı geri yükleme ve araç içindeki kontroller bitene kadar geçen süreyi milisaniye olarak gösterir. Hedefin dışarıda hazırlanması, yedek aktarımı, uygulamayı açma ve hizmete dönüş süresi ölçümün dışındadır.
+- `backupAgeAtStartSeconds` prova başlangıcı ile doğrulanmış arşivdeki oluşturma zamanı arasındaki farkı saniye olarak verir. Eksik, bozuk veya gelecekteki oluşturma zamanında yaş ve `backupCreatedAt` alanları `null` döner.
+
+Her provada `startedAt`, `completedAt`, `backupCreatedAt` ve iki ölçümü birlikte saklayın. Bu değerler tek çalışmaya ait gözlemlerdir. Kurumun RTO ve RPO hedefleri ayrıca belirlenip onaylanmalıdır.
+
 ## Kontroller
 
 - `tests/backup.php`: eski arşivler ve geri alma.

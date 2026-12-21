@@ -97,7 +97,7 @@ final class BackupArchive
     }
 
     /** Target must be a freshly migrated, unused database. No overwrite mode exists. */
-    public static function restore(Database $target, string $archive, string $key): void
+    public static function restore(Database $target, string $archive, string $key): ?string
     {
         $data=self::read($archive,$key);
         if(isset($data['tables']['profitability_activation']))ProfitabilitySchema::install($target);
@@ -137,6 +137,7 @@ final class BackupArchive
                 }
             }
         });
+        return is_string($data['createdAt']??null)?$data['createdAt']:null;
     }
 
     public static function restoredRow(string $table,array $row): array

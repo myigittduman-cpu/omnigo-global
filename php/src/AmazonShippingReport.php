@@ -16,6 +16,7 @@ final class AmazonShippingReport
         if(($job['next']??0)>$now||$deadline<=$now+4)return;
         $until=min($deadline-3,$now+9);
         $targets=[];
+        $id=null;
         try{
             foreach($contacts as $ref=>$row){
                 if(!isset($row['retryId'],$row['orderNumber'])||$row['orderNumber']!==$ref
@@ -38,7 +39,11 @@ final class AmazonShippingReport
             if(($result['reportType']??null)!==self::TYPE||($result['reportId']??null)!==$id
                 ||($result['marketplaceIds']??[])!==[DirectMarketplaceReadClient::AMAZON_TURKEY])throw new SyncFailure(502);
             $status=$result['processingStatus']??'';
-            if(in_array($status,['IN_QUEUE','IN_PROGRESS'],true))return;
+            if(in_array($status,['IN_QUEUE','IN_PROGRESS'],true)){
+                $state['shippingReport']=['started'=>$job['started'],'id'=>$id,'next'=>$now+60,
+                    'status'=>'requested','cursor'=>$job['cursor']??0];
+                return;
+            }
             if($status!=='DONE'){
                 $state['shippingReport']=['status'=>'unavailable','next'=>$now+1800];
                 return;
@@ -53,6 +58,13 @@ final class AmazonShippingReport
             $denied=in_array($code,[401,403],true);
             $state['shippingReport']=['status'=>$denied?'permission_required':'retry','http'=>$code,
                 'next'=>$now+max($denied?21600:900,$e instanceof SyncFailure?$e->retryAfter:0)];
+            // Resume the same report and order range after temporary transport failures.
+            if($e instanceof SyncFailure && ($code===429 || $code>=500 || $code===408)
+                && is_string($id) && preg_match('/^[0-9]{1,64}$/D',$id)
+                && is_int($job['started']??null) && is_int($job['cursor']??null)
+                && $job['started']<=$now && $state['shippingReport']['next']<$job['started']+3600){
+                $state['shippingReport']+=['id'=>$id,'started'=>$job['started'],'cursor'=>$job['cursor']];
+            }
         }
     }
 
