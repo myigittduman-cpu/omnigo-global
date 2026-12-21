@@ -95,7 +95,7 @@ final class MarketplaceStockJob
     public static function allowed(Database $db,MarketplaceStockPilot $pilot,int $company):bool
     {
         $row=$db->one('SELECT id,name FROM companies WHERE id=?',[$company]);
-        if(!$row||CustomerPermissions::isVizyonaName($row['name']))return false;
+        if(!$row||CustomerPermissions::usesEntegra($db,$company,$row['name']))return false;
         if(IntegrationImportSchema::tableAvailable($db,'marketplace_model_access','enabled')){
             $override=$db->one('SELECT enabled FROM marketplace_model_access WHERE company_id=?',[$company]);
             if($override)return (bool)$override['enabled'];
@@ -106,7 +106,7 @@ final class MarketplaceStockJob
     public static function pazaramaEnabled(Database $db,MarketplaceStockPilot $pilot,int $company):bool
     {
         $row=$db->one('SELECT id,name FROM companies WHERE id=?',[$company]);
-        return $row&&$pilot->pazaramaEnabled($row);
+        return $row&&!CustomerPermissions::usesEntegra($db,$company,$row['name'])&&$pilot->pazaramaEnabled($row);
     }
 
     public static function read(object $gateway,array $config,string $sku,string $remoteId,int $deadline):array

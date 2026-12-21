@@ -18,7 +18,7 @@ final class MarketplaceStockPolicy
     public function option(int $company):?array
     {
         $row=$this->db->one('SELECT name FROM companies WHERE id=?',[$company]);
-        if(!$row||CustomerPermissions::isVizyonaName($row['name']))return null;
+        if(!$row||CustomerPermissions::usesEntegra($this->db,$company,$row['name']))return null;
         $entry=$this->configuration===null?self::onboardingOption():$this->configuration['companies'][(string)$company]??null;
         if(!is_array($entry)||!in_array($entry['baseMode']??'', ['horoz','both'],true))return null;
         if(isset($entry['nameHash'])&&!hash_equals((string)$entry['nameHash'],hash('sha256',$row['name'])))return null;

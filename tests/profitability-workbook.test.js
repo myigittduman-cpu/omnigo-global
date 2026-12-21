@@ -27,3 +27,25 @@ test('Bilinmeyen tutarlar sıfır yapılmaz; bildirilen ve eski ekstre tutarı a
  const row={...item(1),afterDeductionsCents:undefined,reportedPayoutCents:0,purchaseCents:null,commissionCents:null,commissionRateBasisPoints:null,serviceCents:undefined,status:'statement_stale'};
  const table=profitabilityWorkbookTable([row],'n11');assert.equal(table.rows[0][15],null);assert.equal(table.rows[0][16],null);assert.equal(table.rows[0][17],0);assert.match(table.rows[0][18],/Pazaryerinin bildirdiği hakediş/);
 });
+
+test('PDF, baskı ve Excel maliyetin kaynağını tek ve karma siparişlerde korur',async()=>{
+ const line=(sku,unitPurchaseCents,currentPurchaseCost)=>({sku,quantity:1,unitPurchaseCents,currentPurchaseCost});
+ const current=line('ABC',500,true),prior=line('DEF',300,false),missing=line('XYZ',null,false);
+ const rows=[[current],[prior],[current,prior],[current,missing],[missing]].map((products,index)=>({
+  ...item(index),products,purchaseCents:[500,300,800,null,null][index],currentPurchaseCost:index===0||index===2
+ }));
+ const pdf=profitabilityDocumentTable(rows,'all').rows.map(row=>row[7]);
+ const book=new Workbook();
+ await book.xlsx.load(await(await createProfitabilityWorkbook({company,...filters,generatedAt:'2026-11-28T09:00:00Z'},rows,'all')).arrayBuffer());
+ const sheet=book.getWorksheet(1);
+ for(const values of [pdf,rows.map((_,i)=>sheet.getCell('S'+(8+i)).value)]){
+  assert.match(values[0],/Güncel stok kartı maliyeti/);
+  assert.match(values[1],/Geçmiş alış maliyeti/);
+  assert.doesNotMatch(values[1],/Güncel stok/);
+  assert.match(values[2],/ABC .*Güncel stok kartı maliyeti.*5,00\nDEF .*Geçmiş alış maliyeti.*3,00/);
+  assert.match(values[3],/Toplam maliyet bilinmiyor\nABC .*Güncel stok kartı maliyeti.*\nXYZ .*Maliyet bilinmiyor/);
+  assert.match(values[4],/Toplam maliyet bilinmiyor/);
+  assert.doesNotMatch(values[4],/Güncel stok|Geçmiş alış/);
+ }
+ assert.deepEqual(rows.map((_,i)=>sheet.getCell('P'+(8+i)).value),[5,3,8,null,null]);
+});

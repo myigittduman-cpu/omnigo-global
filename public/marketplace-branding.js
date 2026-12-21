@@ -19,3 +19,15 @@ export function marketplaceLogo(name,label=name){
  const brand=marketplaceBrand(name);
  return brand?i18nHtml`<span class="marketplace-mark marketplace-mark--${brand.shape}${brand.framing?` marketplace-mark--${brand.framing}`:''}"><img src="assets/${brand.file}" alt="${label}" title="${label}" decoding="async"></span>`:'';
 }
+
+const orderBrands={
+ hepsiburada:['Hepsiburada','dan'],n11:['n11','den'],idefix:['idefix','ten'],pttavm:['PTT AVM','den'],
+ pazarama:['Pazarama','dan'],koctas:['Koçtaş','tan'],teknosa:['Teknosa','dan'],trendyol:['Trendyol','dan'],
+ amazontr:['Amazon Türkiye','den'],amazon:['Amazon Türkiye','den'],ciceksepeti:['Çiçeksepeti','nden'],mediamarkt:['MediaMarkt Türkiye','den']
+};
+export const orderProviders=Object.freeze(Object.fromEntries(Object.entries(orderBrands).map(([key,[name]])=>[key,name])));
+export function orderProviderSource(code){
+ if(!Object.hasOwn(orderBrands,code))return 'Pazaryerinden';
+ const [name,suffix]=orderBrands[code];
+ return name+'’'+suffix;
+}

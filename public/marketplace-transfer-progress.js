@@ -152,6 +152,6 @@ export const transferProgressPanel=`<dialog class="listing-detail-dialog transfe
  <button type="button" class="btn secondary" data-close-listing-window>Kapat</button></header>
  <div class="listing-detail-body">
  <p class="transfer-progress-overview" data-transfer-overview role="status"></p>
- <div class="transfer-progress-table" tabindex="0" aria-label="Pazaryeri gönderim sonuçları"><table class="corporate-table">
+ <div class="transfer-progress-table corporate-table-viewport" tabindex="0" aria-label="Pazaryeri gönderim sonuçları"><table class="corporate-table" data-local-sticky-head>
  <thead><tr><th scope="col">Pazaryeri</th><th scope="col">İstenen değişiklik</th><th scope="col">Durum</th></tr></thead><tbody></tbody></table></div>
  </div></dialog>`;

@@ -43,7 +43,6 @@ async function announce(items){
   if(window.__OMNIGO_ORDER_NOTIFY__){
    if(['support','user'].includes(group.type)&&!window.__OMNIGO_USER_NOTIFY__)continue;
    if(['operation','shipment'].includes(group.type)&&!window.__OMNIGO_OPERATION_NOTIFY__)continue;
-   if(group.type==='integration'&&(!window.__OMNIGO_INTEGRATION_NOTIFY__||group.status==='recovered'&&!window.__OMNIGO_RECOVERY_NOTIFY__))continue;
    const status=group.type==='operation'?desktopOperationStatus(group,window.__OMNIGO_NOTICE_SCHEMA__??1):['shipment','support','user'].includes(group.type)?group.operation:group.status;
    if(group.type==='operation'&&!status)continue;
    try{await window.__OMNIGO_ORDER_NOTIFY__({provider:group.provider,company:group.company,count:group.count,sound,presentation:desktopNotificationPresentation(group),destination:group.url||null,eventType:group.type||'order',status});sound=false;}catch{/* The permanent bell event is still available. */}

@@ -3,21 +3,21 @@ import {operationNotificationLabel} from './operation-notification.js';
 import {shipmentNotificationLabel} from './shipment-notification.js';
 import {notificationTime} from './notification-time.js';
 import {esc,icon,money} from './ui.js';
-import {marketplaceLogo} from './marketplace-branding.js';
+import {marketplaceVisible} from './marketplace-visibility.js';
+import {marketplaceLogo,orderProviders,orderProviderSource} from './marketplace-branding.js';
 import {notificationCategoryLabel,availableNotificationCategories,selectedNotificationCategory,categoryForNotification,notificationFeedCategory} from './notification-category.js';
 import {cancellationNotice} from './customer-order-notifications.js';
 
-const providers={koctas:['Koçtaş','koctas.png',"Koçtaş’tan"],hepsiburada:['Hepsiburada','hepsiburada.png',"Hepsiburada’dan"],n11:['n11','n11.jpg',"n11’den"],pazarama:['Pazarama','pazarama.webp',"Pazarama’dan"],idefix:['idefix','idefix.png',"idefix’ten"],pttavm:['PTT AVM','pttavm-official-09118.svg',"PTT AVM’den"],trendyol:['Trendyol','trendyol-provided-09144.webp',"Trendyol’dan"]};
 export function notificationList(data,error='',filter='all',category='all',showCompany=false){
  const items=(data?.items||[]).filter(item=>['support','order','shipment','operation','user','resolved'].includes(item.type)&&(category==='all'||categoryForNotification(item)===category)).slice(0,10);
  const rows=items.map(item=>{
-  const provider=providers[item.provider],support=['support','user','resolved'].includes(item.type);
+  const provider=marketplaceVisible(item.provider)&&Object.hasOwn(orderProviders,item.provider)?orderProviders[item.provider]:null,support=['support','user','resolved'].includes(item.type);
   const omnigo=['operation','resolved'].includes(item.type);
-  const symbol=omnigo?'<img class="notification-omnigo-logo" src="/assets/omnigo-notification-logo-v3.png" alt="Omnigo Global">':item.type==='shipment'?icon('shipments'):support?icon('support'):provider?marketplaceLogo(provider[0]):icon('inbox');
-  const label=item.type==='resolved'?i18nHtml`<strong>${esc(item.message||i18nT('Omnigo, destek talebinizi güncelledi.'))}</strong> Talep #${Number(item.targetId)}`:item.type==='user'?i18nHtml`<strong>${esc(item.actorName||item.company)}</strong> ${esc(({created:i18nT('destek talebi oluşturdu.'),reply:i18nT('destek mesajı gönderdi.'),closed:i18nT('destek talebini kapattı.'),reopened:i18nT('destek talebini yeniden açtı.')})[item.operation]||i18nT('destek talebini güncelledi.'))}`:item.type==='integration'?i18nHtml`<strong>${esc(provider?.[0]||i18nT('Pazaryeri'))}</strong> ${item.status==='recovered'?i18nT('bağlantısı düzeldi.'):i18nT('bağlantı / aktarım sorunu.')}`:item.type==='operation'?operationNotificationLabel(item):item.type==='shipment'?shipmentNotificationLabel(item):support?i18nHtml`<strong>${esc(item.actorName||item.company)}</strong> destek talebi oluşturdu.`:i18nHtml`<strong>${esc(currentLanguage()==='tr'?(provider?.[2]||'Pazaryerinden'):(provider?.[0]||i18nT('Pazaryeri')))}</strong> ${item.type==='order'?i18nT('yeni sipariş geldi.'):i18nT('müşterinizin sorusu var.')}`;
+  const symbol=omnigo?'<img class="notification-omnigo-logo" src="/assets/omnigo-notification-logo-v3.png" alt="Omnigo Global">':item.type==='shipment'?icon('shipments'):support?icon('support'):provider?marketplaceLogo(provider):icon('inbox');
+  const label=item.type==='resolved'?i18nHtml`<strong>${esc(item.message||i18nT('Omnigo, destek talebinizi güncelledi.'))}</strong> Talep #${Number(item.targetId)}`:item.type==='user'?i18nHtml`<strong>${esc(item.actorName||item.company)}</strong> ${esc(({created:i18nT('destek talebi oluşturdu.'),reply:i18nT('destek mesajı gönderdi.'),closed:i18nT('destek talebini kapattı.'),reopened:i18nT('destek talebini yeniden açtı.')})[item.operation]||i18nT('destek talebini güncelledi.'))}`:item.type==='operation'?operationNotificationLabel(item):item.type==='shipment'?shipmentNotificationLabel(item):support?i18nHtml`<strong>${esc(item.actorName||item.company)}</strong> destek talebi oluşturdu.`:i18nHtml`<strong>${esc(currentLanguage()==='tr'?(provider?orderProviderSource(item.provider):'Pazaryerinden'):(provider||i18nT('Pazaryeri')))}</strong> ${item.type==='order'?i18nT('yeni sipariş geldi.'):i18nT('müşterinizin sorusu var.')}`;
   const company=showCompany&&item.company?i18nHtml`<strong class="notification-company">${esc(item.company)}</strong>`:'';
   const details=showCompany&&item.type==='order'?[item.buyerName,Number.isSafeInteger(item.amountCents)?money(item.amountCents):''].filter(Boolean).join(' · '):'';
-  return i18nHtml`<li><button type="button" class="notification-item ${cancellationNotice(item)?'notification-cancelled':''} ${item.read?'is-read':'is-unread'}" data-notification="${esc(item.type)}:${Number(item.id)}"><span class="notification-symbol ${omnigo?'omnigo-symbol':support||item.type==='shipment'?'support-symbol':''}">${symbol}</span><span>${company}${label}${details?i18nHtml`<small class="notification-shipment-fields">${esc(details)}</small>`:''}${!showCompany&&['support','user','shipment'].includes(item.type)?i18nHtml`<small class="notification-shipment-fields">${esc(item.company)}</small>`:''}${notificationTime(item.createdAt)}</span><span class="notification-arrow">${icon('arrow')}</span></button></li>`;
+  return i18nHtml`<li><button type="button" class="notification-item ${cancellationNotice(item)?'notification-cancelled':''} ${item.read?'is-read':'is-unread'}" data-notification="${esc(item.type)}:${esc(String(item.id))}" data-notification-scope="${esc(notificationScopeKey(item))}"><span class="notification-symbol ${omnigo?'omnigo-symbol':support||item.type==='shipment'?'support-symbol':''}">${symbol}</span><span>${company}${label}${details?i18nHtml`<small class="notification-shipment-fields">${esc(details)}</small>`:''}${!showCompany&&['support','user','shipment'].includes(item.type)?i18nHtml`<small class="notification-shipment-fields">${esc(item.company)}</small>`:''}${notificationTime(item.createdAt)}</span><span class="notification-arrow">${icon('arrow')}</span></button></li>`;
  }).join('');
  const emptyMessages=category==='resolved'
   ?{all:'Henüz çözülen destek talebi bildirimi yok.',unread:'Okunmamış destek bildirimi yok.',read:'Okunan destek bildirimi yok.'}
@@ -39,3 +39,8 @@ export function notificationBell(state){
 }
 export function notificationCount(state){const count=state.notificationData?.totalUnread??state.notificationData?.counts?.unread;return Number.isSafeInteger(count)&&count>0?count:0;}
 
+
+export function notificationScopeKey(item){
+ if(item.companyId!=null)return String(item.companyId);
+ return 'label-'+Array.from(String(item.company??''),c=>c.codePointAt(0)).join('-');
+}

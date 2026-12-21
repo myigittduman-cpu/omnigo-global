@@ -62,8 +62,20 @@ body dialog.listing-transfer-dialog .listing-editor-table table{min-inline-size:
 .listing-detail-dialog>header>div{min-inline-size:0;overflow-wrap:anywhere}
 .listing-detail-dialog>header>.btn{flex:none;margin:0}
 .listing-detail-body{
+ display:flex;flex-direction:column;
  min-block-size:0;min-inline-size:0;padding:.65rem clamp(.75rem,2vw,1.25rem) 1rem;
  overflow:auto;overscroll-behavior:contain;scrollbar-gutter:stable
+}
+/* Keep both scroll axes in the table viewport, including when a status message wraps. */
+.listing-detail-body>p{flex:none}
+.listing-detail-body>:is(.transfer-progress-table,.listing-editor-table){
+ min-block-size:min(8rem,100%);min-inline-size:0;overflow:auto;isolation:isolate;scroll-padding-block-start:5rem
+}
+.listing-detail-body table[data-local-sticky-head]{border-collapse:separate;border-spacing:0}
+@media screen{
+ .listing-detail-body table[data-local-sticky-head]>thead{
+  position:sticky!important;inset-block-start:0;z-index:3;background:var(--light-deep,var(--settings-deep,#182231))
+ }
 }
 .listing-detail-body [role=alert]:empty{display:none}
 body #dialog.product-workspace-dialog .listing-detail-dialog .listing-editor-table table{min-inline-size:38rem!important}

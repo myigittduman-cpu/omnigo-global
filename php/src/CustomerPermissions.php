@@ -16,6 +16,21 @@ final class CustomerPermissions
         $this->version=(int)($row['version']??0);
     }
 
+    /** The installation pins the inbound-only tenant independently of its display name.
+     * Legacy stores without the registration retain their existing name guard. */
+    public static function usesEntegra(Database $db,int $company,string $name): bool
+    {
+        if(self::isVizyonaName($name))return true;
+        try{
+            $row=$db->one("SELECT preference_value FROM application_preferences WHERE preference_key=?",['stock_owner:entegra:'.$company]);
+            return $row!==null;
+        }catch(\PDOException $error){
+            if(($db->mysql()&&(int)($error->errorInfo[1]??0)===1146)
+                ||(!$db->mysql()&&str_contains($error->getMessage(),'no such table')))return false;
+            throw $error;
+        }
+    }
+
     public static function isVizyonaName(string $name): bool
     {
         $name=str_replace('İ','i',trim($name));

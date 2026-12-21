@@ -5,6 +5,7 @@ namespace Omnigo;
 /** At most one leased stock write per tenant; ambiguous submissions are never blindly retried. */
 final class MarketplaceStockWorker
 {
+    private ?bool $submissionTiming=null;
     private const READBACK_RETRY=1800;
     private const READBACK_RETENTION=7*86400;
 
@@ -22,6 +23,11 @@ final class MarketplaceStockWorker
         if(time()+3>=$deadline)return false;
         $job=TransactionRetry::run($this->db,function(){
             $now=time();
+            $this->submissionTiming??=MarketplaceStockSchema::hasSubmissionTiming($this->db);
+            $cutoff=$now-self::READBACK_RETENTION;
+            $recent=$this->submissionTiming
+                ?"(q.submitted_at>=$cutoff OR (q.submitted_at IS NULL AND q.created>=?))"
+                :'q.created>=?';
             $pazaramaReady='';
             if(IntegrationImportSchema::tableAvailable($this->db,'provider_request_gates','company_id')){
                 $pazaramaReady="AND NOT (q.state='queued' AND q.request_id LIKE 'pilot:pazarama:%' AND EXISTS (
@@ -31,13 +37,15 @@ final class MarketplaceStockWorker
             // The listing key hashes only the remote ID, which may be shared across marketplaces.
             $sameProvider=self::providerSql('newer').'='.self::providerSql('q');
             $job=$this->db->one("SELECT q.* FROM marketplace_stock_requests q WHERE q.next_run<=? AND q.lease_until<=? $pazaramaReady
+                AND NOT EXISTS (SELECT 1 FROM marketplace_stock_requests busy
+                    WHERE busy.company_id=q.company_id AND busy.lease_until>$now)
                 AND (q.state IN ('queued','sending','accepted') OR
-                    (q.state='uncertain' AND (q.receipt_id IS NOT NULL OR q.next_run>0) AND q.created>=?
+                    (q.state='uncertain' AND (q.receipt_id IS NOT NULL OR q.next_run>0) AND $recent
                     AND NOT EXISTS (SELECT 1 FROM marketplace_stock_requests newer
                         WHERE newer.company_id=q.company_id AND newer.listing_key=q.listing_key
                         AND newer.request_id<>q.request_id AND newer.created>=q.created AND $sameProvider)))
                 ORDER BY CASE WHEN q.state='uncertain' THEN 1 ELSE 0 END,q.next_run,q.created,q.request_id LIMIT 1",
-                [$now,$now,gmdate('c',$now-self::READBACK_RETENTION)]);
+                [$now,$now,gmdate('c',$cutoff)]);
             if(!$job)return null;
             $company=(int)$job['company_id'];$this->db->one('SELECT id FROM companies WHERE id=?'.$this->db->lock(),[$company]);
             if($this->db->one("SELECT request_id FROM marketplace_stock_requests WHERE company_id=? AND lease_until>?",[$company,time()]))return null;
@@ -51,6 +59,7 @@ final class MarketplaceStockWorker
         try{
             $origin=MarketplaceStockJob::origin($job['request_id']);
             $provider=$origin??'hepsiburada';
+            $submittedAt=(int)($job['submitted_at']??strtotime($job['created']));
             $readbackWindow=match($provider){'pazarama'=>14400,'ciceksepeti'=>16200,default=>900};
             $pollDelay=isset(MarketplaceStockJob::DIRECT_WRITES[$provider])?60:15;
             $this->validate($job,$origin);
@@ -71,18 +80,18 @@ final class MarketplaceStockWorker
                 // Commit sending before I/O. A crash after this point resumes with readback only.
                 $this->validate($job,$origin);
                 $this->requireCurrentCommonStock($company,$job);
-                $this->update($job,['state'=>'sending','error'=>null]);$state='sending';
+                $this->update($job,['state'=>'sending','submitted_at'=>time(),'error'=>null]);$state='sending';
                 $posting=true;$receipt=$gateway->submit($configuration,$listing,(int)$job['quantity'],$deadline);$posting=false;
                 $this->update($job,['state'=>'accepted','receipt_id'=>$receipt,'next_run'=>time()+(match($provider){'ciceksepeti'=>600,'mediamarkt'=>60,default=>5}),'attempts'=>0,'error'=>null]);return true;
             }
             if($state==='accepted'){
                 // Trendyol retains a stock batch result for four hours. An older
                 // accepted request can still be reconciled against the exact variant.
-                $receiptExpired=$provider==='trendyol'&&!empty($job['receipt_id'])&&strtotime($job['created'])<=time()-14400;
+                $receiptExpired=$provider==='trendyol'&&!empty($job['receipt_id'])&&$submittedAt<=time()-14400;
                 $status=$receiptExpired?'done':$gateway->status($configuration,(string)$job['receipt_id'],$deadline);
                 if($status==='failed'){$this->finish($job,'failed','Pazaryeri stok güncellemesini reddetti. Mağaza panelinden kontrol edin.');return true;}
                 if($status!=='done'){
-                    if(strtotime($job['created'])<time()-$readbackWindow){$this->finish($job,'uncertain','Pazaryeri sonucu henüz kesinleşmedi. Yeniden dene yalnız önceki talebin sonucunu kontrol eder; ikinci gönderim yapılmaz.');return true;}
+                    if($submittedAt<=time()-$readbackWindow){$this->finish($job,'uncertain','Pazaryeri sonucu henüz kesinleşmedi. Yeniden dene yalnız önceki talebin sonucunu kontrol eder; ikinci gönderim yapılmaz.');return true;}
                     $this->update($job,['next_run'=>time()+$pollDelay]);return true;
                 }
             }
@@ -90,7 +99,7 @@ final class MarketplaceStockWorker
             $listing=MarketplaceStockJob::read($gateway,$configuration,$job['sku'],$job['remote_id'],$deadline);$this->identity($job,$listing);
             if($this->matchesQuantity($provider,$listing,(int)$job['quantity']))$this->finish($job,'succeeded',readStarted:$readStarted);
             elseif($state==='uncertain')$this->finish($job,'uncertain','Pazaryeri adedi henüz eşleşmiyor. Sonuç arka planda yeniden okunacak.');
-            elseif($origin!==null&&$state==='accepted'&&strtotime($job['created'])>time()-$readbackWindow){
+            elseif($origin!==null&&$state==='accepted'&&$submittedAt>time()-$readbackWindow){
                 // The marketplace job may complete before its catalog exposes the new stock.
                 $attempt=(int)$job['attempts']+1;
                 $message=$provider==='amazontr'&&($listing['configuredQuantity']??null)===(int)$job['quantity']
@@ -101,7 +110,7 @@ final class MarketplaceStockWorker
         }catch(MarketplaceStockFailure $error){
             if($posting&&$error->writeDeferred){
                 // The provider gate did not let this request reach the write endpoint.
-                $this->update($job,['state'=>'queued','next_run'=>time()+$error->retryAfter,
+                $this->update($job,['state'=>'queued','submitted_at'=>null,'next_run'=>time()+$error->retryAfter,
                     'error'=>'Pazaryeri gönderim aralığı bekleniyor.']);
             }
             elseif($state==='queued'&&$this->automatic($job)&&$error->retryable){
@@ -112,7 +121,7 @@ final class MarketplaceStockWorker
             elseif($state==='uncertain')$this->update($job,['next_run'=>time()+max(self::READBACK_RETRY,$error->retryAfter)]);
             elseif($origin!==null&&$state==='sending'&&!$posting&&!$error->retryable)$this->finish($job,'uncertain','Gönderim sonucu pazaryerinden doğrulanamadı; arka planda yeniden okunacak.');
             elseif($error->uncertain||($state==='sending'&&!$error->retryable))$this->update($job,['state'=>'sending','next_run'=>time()+15,'error'=>'Gönderim yanıtı kesinleşmedi; yalnız pazaryeri adedi kontrol ediliyor.']);
-            elseif($provider==='trendyol'&&$state==='accepted'&&strtotime($job['created'])>time()-$readbackWindow
+            elseif($provider==='trendyol'&&$state==='accepted'&&$submittedAt>time()-$readbackWindow
                 &&in_array($error->httpStatus,[null,404],true)){
                 $this->update($job,['attempts'=>(int)$job['attempts']+1,'next_run'=>time()+30,
                     'error'=>'Trendyol işlem sonucunu henüz göstermiyor. Gönderim tekrarlanmadan kontrol ediliyor.']);
@@ -200,6 +209,7 @@ final class MarketplaceStockWorker
     }
     private function update(array $job,array $values):void
     {
+        if(!$this->submissionTiming)unset($values['submitted_at']);
         $values['updated']=gmdate('c');$sets=implode(',',array_map(static fn($field)=>$field.'=?',array_keys($values)));
         $changed=$this->db->run('UPDATE marketplace_stock_requests SET '.$sets.' WHERE company_id=? AND request_id=? AND lease_token=?',[...array_values($values),(int)$job['company_id'],$job['request_id'],$job['lease_token']]);
         if($changed->rowCount()!==1)throw new \RuntimeException('Stok görevinin sahipliği değişti.');

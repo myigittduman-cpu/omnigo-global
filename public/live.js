@@ -1,30 +1,27 @@
+import {startLiveSchedule} from './live-schedule.js';
 import {t as i18nT} from './i18n.js';
 import {checkPortalMaintenance,portalMaintenanceBlocked} from './portal-maintenance.js';
 import {requestWebUpdate,requestWindowsUpdate,resumeWebUpdate,updateWorkInProgress} from './web-update.js';
 import {APPLIED_REQUIRED_WEB,requiredWebUpdate,requiredWindowsUpdate} from './web-update-state.js';
 // Refresh customer data without interrupting forms or overlapping requests.
 export function startLiveRefresh({isSignedIn,refresh,notify}) {
- let running=false,failures=0;
+ let failures=0;
  const display=message=>{const target=document.getElementById('connectionStatus');if(target){target.textContent=message;target.hidden=!message;}};
- async function tick(){
-  if(portalMaintenanceBlocked()||running||!isSignedIn()||document.hidden||document.querySelector('dialog[open]:not(.payment-day-dialog,.received-payments-dialog)'))return;
-  if(!navigator.onLine){display(i18nT('İnternet bağlantısı yok · Veriler güncel olmayabilir.'));return;}
-  running=true;
+ async function tick(signal){
+  if(portalMaintenanceBlocked()||!isSignedIn()||document.querySelector('dialog[open]:not(.payment-day-dialog,.received-payments-dialog)'))return;
   try{
-   await refresh();failures=0;display('');
+   await refresh();if(signal.aborted)return;failures=0;display('');
   }catch(error){
+   if(signal.aborted)return;
    failures++;
    display(i18nT('Veriler yenilenemedi · Son görünen bilgiler güncel olmayabilir.'));
    if(error.status===401)notify(i18nT('Oturumunuz sona erdi. Yeniden giriş yapın.'));
-  }finally{running=false;}
+  }
  }
- let timer;
- const schedule=()=>{timer=setTimeout(async()=>{await tick();schedule();},Math.min(120000,30000*2**Math.min(failures,2)));};
- schedule();
- window.addEventListener('online',tick);
- window.addEventListener('offline',()=>display(i18nT('İnternet bağlantısı yok · Veriler güncel olmayabilir.')));
- document.addEventListener('visibilitychange',()=>{if(!document.hidden)tick();});
- return ()=>clearTimeout(timer);
+ return startLiveSchedule({
+  run:tick,delay:()=>Math.min(120000,30000*2**Math.min(failures,2)),
+  onOffline:()=>display(i18nT('İnternet bağlantısı yok · Veriler güncel olmayabilir.'))
+ });
 }
 
 export async function watchWebVersion({windowsAudience=()=>null}={}){

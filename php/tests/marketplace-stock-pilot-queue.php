@@ -158,7 +158,7 @@ foreach([true,false] as $eventuallyConfirmed){
     $f->tick();
     pilotCheck($f->status($id)==='accepted'&&$gateway->posts===1,'İşlem tamamlandığı halde geciken katalog ikinci gönderim oluşturmaz');
     if($eventuallyConfirmed)$gateway->quantity=0;
-    else $f->db->run('UPDATE marketplace_stock_requests SET created=?',[gmdate('c',time()-910)]);
+    else $f->db->run('UPDATE marketplace_stock_requests SET submitted_at=?',[time()-910]);
     $f->tick();
     pilotCheck($f->status($id)===($eventuallyConfirmed?'succeeded':'uncertain')&&$gateway->posts===1,'Katalog sürede yetişirse başarı, aksi halde belirsizlik');
 }
@@ -168,7 +168,7 @@ foreach([0,1] as $quantity){
     $id=$f->submit('trendyol')['requestId'];
     $gateway=$f->gateways['trendyol'];
     $f->tick();
-    $f->db->run("UPDATE marketplace_stock_requests SET state='uncertain',created=? WHERE request_id=?",[gmdate('c',time()-14401),$id]);
+    $f->db->run("UPDATE marketplace_stock_requests SET state='uncertain',submitted_at=? WHERE request_id=?",[time()-14401,$id]);
     $gateway->quantity=$quantity;
     $f->queue->retry(2,$id,$f->actor);
     $f->tick();
@@ -241,5 +241,50 @@ $f->db->run("INSERT INTO provider_request_gates(company_id,provider,retry_until)
 $delay=$f->worker->pazaramaWait($now+30);
 pilotCheck($delay!==null&&$delay>0&&$delay<=6,'İşleyici boş kaldığında gönderim aralığının açılmasını süresi içinde bekler.');
 pilotCheck($f->worker->pazaramaWait($now+7)===null,'Pazaryeri isteğine yeterli süre kalmayınca işleyici beklemez.');
+
+// An older queue can still submit and reconcile across an additive migration.
+$f=new MarketplaceStockPilotFixture();
+$f->db->run('DROP INDEX marketplace_stock_lease');
+$f->db->run('ALTER TABLE marketplace_stock_requests DROP COLUMN submitted_at');
+$id=$f->submit('trendyol')['requestId'];
+$f->tick();
+pilotCheck($f->status($id)==='accepted','Legacy queue must remain operational.');
+Omnigo\MarketplaceStockSchema::installSubmissionTiming($f->db);
+Omnigo\MarketplaceStockSchema::installSubmissionTiming($f->db);
+pilotCheck(Omnigo\MarketplaceStockSchema::hasSubmissionTiming($f->db)
+    &&$f->db->one('SELECT submitted_at FROM marketplace_stock_requests')['submitted_at']===null
+    &&$f->db->one("SELECT name FROM sqlite_master WHERE type='index' AND name='marketplace_stock_lease'"),
+    'Migration is idempotent and preserves unknown legacy timestamps.');
+$f->gateways['trendyol']->receiptStatus='done';
+$f->tick();
+pilotCheck($f->status($id)==='succeeded'&&$f->gateways['trendyol']->posts===1,'Legacy receipt is reconciled once.');
+
+// Earlier due jobs for leased tenants cannot starve a ready tenant.
+$f=new MarketplaceStockPilotFixture();
+$id=$f->submit('trendyol')['requestId'];
+$f->db->run('UPDATE marketplace_stock_requests SET next_run=1');
+$f->db->run("WITH RECURSIVE tenants(n) AS (SELECT 3 UNION ALL SELECT n+1 FROM tenants WHERE n<202),
+    jobs(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM jobs WHERE i<20)
+    INSERT INTO marketplace_stock_requests(company_id,request_id,product_key,listing_key,sku,remote_id,quantity,
+        source_quantity,connection_version,request_hash,state,actor_id,created,updated,lease_until)
+    SELECT n,'job-'||i,product_key,listing_key,sku,remote_id,quantity,source_quantity,connection_version,request_hash,
+        state,actor_id,created,updated,CASE WHEN i=1 THEN ? ELSE 0 END
+    FROM marketplace_stock_requests CROSS JOIN tenants CROSS JOIN jobs WHERE company_id=2",[time()+120]);
+pilotCheck($f->worker->tick(time()+30)&&$f->status($id)==='accepted'
+    &&(int)$f->db->one("SELECT COUNT(*) AS n FROM marketplace_stock_requests WHERE company_id<>2 AND state='queued'")['n']===4000,
+    'One ready tenant progresses across 200 leased queues without touching their 4000 jobs.');
+$gateway=$f->gateways['trendyol'];
+$sent=$f->db->one('SELECT submitted_at FROM marketplace_stock_requests WHERE company_id=2')['submitted_at'];
+pilotCheck(abs(time()-(int)$sent)<10,'Submission time was persisted.');
+$f->db->run('UPDATE marketplace_stock_requests SET created=? WHERE company_id=2',[gmdate('c',time()-8*86400)]);
+$f->tick();
+pilotCheck($gateway->polls===1&&$f->status($id)==='accepted','Pending receipt uses submission time even after an eight day queue delay.');
+$f->db->run("UPDATE marketplace_stock_requests SET state='sending',receipt_id=NULL WHERE company_id=2");
+$gateway->quantity=5;
+$f->tick();
+pilotCheck($f->status($id)==='uncertain'&&$gateway->posts===1,'Interrupted submission reads back without a second write.');
+$gateway->quantity=0;
+$f->db->run('UPDATE marketplace_stock_requests SET next_run=1 WHERE company_id=2');
+pilotCheck($f->worker->tick(time()+30)&&$f->status($id)==='succeeded'&&$gateway->posts===1,'Seven day reconciliation starts at submission.');
 
 echo "Pilot stok kuyruğu için $checks kontrol geçti.\n";

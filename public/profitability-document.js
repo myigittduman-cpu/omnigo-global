@@ -70,8 +70,22 @@ export function profitabilityDocumentTable(rows,channel){
     amountLine('Komisyon sonrası ara tutar',commission?.remainingCents)]);
    const fees=profitabilityFeeEntries(row).map(({label,cents})=>amountLine(label,cents));
    fees.push(amountLine('Ekstredeki kupon hareketi',row.statementCouponCents),amountLine('Ekstredeki kargo kesintisi',row.statementShippingCents));
-   const productCosts=(row.products||[]).filter(product=>product.quantity>1||row.products.length>1||product.unitPurchaseCents!==row.purchaseCents)
-    .map(product=>Number.isSafeInteger(product.unitPurchaseCents)?(product.sku||product.title||t('Ürün'))+' × '+product.quantity+' · '+t('Birim alış maliyeti')+' '+formatted.format(product.unitPurchaseCents/100):'');
+   const products=row.products||[];
+   const costSource=current=>current?t('Güncel stok kartı maliyeti'):t('Geçmiş alış maliyeti');
+   const productCosts=[];
+   const single=products.length===1?products[0]:null;
+   const compact=single?.quantity===1&&single.unitPurchaseCents===row.purchaseCents;
+   const aggregateOnly=!products.length||(single&&single.unitPurchaseCents===undefined);
+   if(currency(row.purchaseCents)===null)productCosts.push(t('Toplam maliyet bilinmiyor'));
+   else if(compact||(aggregateOnly&&typeof row.currentPurchaseCost==='boolean')){
+    productCosts.push(costSource(single?.currentPurchaseCost??row.currentPurchaseCost));
+   }
+   for(const product of compact||aggregateOnly?[]:products){
+    const prefix=(product.sku||product.title||t('Ürün'))+' × '+product.quantity+' · ';
+    productCosts.push(prefix+(Number.isSafeInteger(product.unitPurchaseCents)
+     ?costSource(product.currentPurchaseCost??(products.length===1&&row.currentPurchaseCost))+' · '+t('Birim alış maliyeti')+' '+formatted.format(product.unitPurchaseCents/100)
+     :t('Maliyet bilinmiyor')));
+   }
    return [row.orderNumber+'\n'+day(row.orderedAt),row.channel,(row.products||[]).map(product=>([...new Set([product.title,product.sku].filter(Boolean))].join('\n')||'—')+' × '+product.quantity).join('\n'),
     display,currency(pricing.buyerPaidCents),commissionValue,fees.filter(Boolean).join('\n')||null,lines(currency(row.purchaseCents),productCosts),orderMargin(row,currentLocale()),payable];
   })};

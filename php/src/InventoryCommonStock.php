@@ -25,6 +25,8 @@ final class InventoryCommonStock
     public function enabled(int $company): bool
     {
         if(!IntegrationImportSchema::tableAvailable($this->db,self::TABLE,'revision'))return false;
+        $store=$this->db->one('SELECT name FROM companies WHERE id=?',[$company]);
+        if(!$store||CustomerPermissions::usesEntegra($this->db,$company,$store['name']))return false;
         if(InventoryWorkflow::enabled($this->db,$company))return true;
         $profile=CustomerSetupSelection::profile($this->db,$company);
         return !empty($profile['workspacePolicy']['inventory']['marketplaceManagement'])

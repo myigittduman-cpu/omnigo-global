@@ -1,0 +1,118 @@
+{
+  "connection-health.js": {
+    "source": "8e7d0ee7ed551ac4c4565799b08559d2bb4cef4ae46cf7a1865bdcbe0a4c3811",
+    "expected": "f8371ce334f329b7529b9385dee804c8853fdc5f6e2b52d2f1e60760bac248e2",
+    "changes": [
+      {
+        "line": 9,
+        "remove": 1,
+        "insert": [
+          "import {commerceHealthCard} from './commerce-health-card.js';"
+        ]
+      },
+      {
+        "line": 382,
+        "remove": 8,
+        "insert": []
+      },
+      {
+        "line": 391,
+        "remove": 1,
+        "insert": [
+          "export function healthResult(report,search='',{shopify=false}={}){"
+        ]
+      },
+      {
+        "line": 395,
+        "remove": 3,
+        "insert": [
+          " return i18nHtml`<p class=\"report-note\">${esc(report.company.name)} · Son kontrol ${timestamp(report.checkedAt)}</p>",
+          "  ${items.length&&report.commerce&&!shopify?systemHealth(items,report.company,!/^v[iİı]zyona$/iu.test(report.company.name?.trim()??'')):''}",
+          "  ${items.length?healthChart(items,report.checkedAt,!/^v[iİı]zyona$/iu.test(report.company.name?.trim()??''),Boolean(report.commerce)):i18nHtml('<p class=\"report-empty\">Bu sayfada eşleşen bağlantı bulunmuyor.</p>')}",
+          "  <div class=\"health-grid health-marketplace-grid\">${items.map(i=>i18nHtml`<article class=\"health-card\"><div class=\"health-card-body\">"
+        ]
+      },
+      {
+        "line": 409,
+        "remove": 10,
+        "insert": [
+          "  </article>`).join('')}</div><div class=\"health-grid\">${shopify?'':commerceHealthCard(report.commerce)}</div>",
+          "  `;"
+        ]
+      }
+    ]
+  },
+  "reporting.js": {
+    "source": "4186168a73bba62aa4a13f82108bb5f6429b5e2fb6ecf2fb628bc981e6d059d0",
+    "expected": "2f98515b53e92d0fef526449d57decac2efadf747b513e9a34661626a17784ae",
+    "changes": [
+      {
+        "line": 28,
+        "remove": 1,
+        "insert": [
+          "import {healthShell,healthResult,selectHealthMatrixCell} from './connection-health.js';"
+        ]
+      },
+      {
+        "line": 144,
+        "remove": 1,
+        "insert": [
+          "   if(paintContent(target,healthResult(report,'',{shopify}))){"
+        ]
+      },
+      {
+        "line": 301,
+        "remove": 2,
+        "insert": []
+      }
+    ]
+  },
+  "locales/catalog.js": {
+    "source": "c920d1f6c0ee1ee7f3c4db680a71e97ca44b40d3dd86c80abc438cbb8d70f29f",
+    "expected": "fea8393aa81008f86ef4f67be8ae6df1430e534a20ec5dfb68ae6ac3b4b2d270",
+    "changes": [
+      {
+        "line": 347,
+        "remove": 4,
+        "insert": []
+      }
+    ]
+  },
+  "locales/management-clarity.js": {
+    "source": "9ebec17e20284539b6468b73a7ef545b5cbd1915751e16a4b0057322d769a2ac",
+    "expected": "d62fe235e62d967b9c4996461ecc42232b357278418b817c80dd47ae866dcfa9",
+    "changes": [
+      {
+        "line": 10,
+        "remove": 0,
+        "insert": [
+          " \"Pazaryerinde bulunamadı\":{\"en\":\"Listing not found on the marketplace\",\"de\":\"Angebot auf dem Marktplatz nicht gefunden\"},"
+        ]
+      },
+      {
+        "line": 11,
+        "remove": 8,
+        "insert": []
+      },
+      {
+        "line": 103,
+        "remove": 0,
+        "insert": [
+          " \"Şehir Dışı Teslimatlar ve Şehir Dışı Ürünler için kullanılacak illeri seçin.\":{\"en\":\"Select provinces for out-of-city deliveries and products.\",\"de\":\"Provinzen für auswärtige Lieferungen und Produkte auswählen.\"},"
+        ]
+      },
+      {
+        "line": 104,
+        "remove": 0,
+        "insert": [
+          " \"Şehir Dışı Teslimatlar listesine eklendi\":{\"en\":\"Added to out-of-city deliveries\",\"de\":\"Zu den auswärtigen Lieferungen hinzugefügt\"},"
+        ]
+      },
+      {
+        "line": 178,
+        "remove": 1,
+        "insert": []
+      }
+    ]
+  }
+}

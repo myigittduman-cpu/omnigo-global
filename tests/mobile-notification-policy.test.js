@@ -90,3 +90,44 @@ test('Aynı kaydı bir kez gösterir, mağaza ve olay türleri ayrıdır, hata t
  }
  assert.equal(writes,3);
 });
+
+test('Aynı sipariş kimliğinde ikinci satıra tıklanınca ikinci mağaza açılır',async()=>{
+ const {notificationList}=await import('../public/notification-view.js');
+ const items=[1,2].map(companyId=>({companyId,type:'order',id:42,provider:'amazontr'}));
+ assert.deepEqual(orderAlertGroups(items).map(item=>item.companyId),[1,2]);
+ const html=notificationList({items},'','all','all',true);
+ const buttons=[...html.matchAll(/data-notification="([^"]+)" data-notification-scope="([^"]+)"/g)];
+ assert.equal(buttons.length,2);
+ const [,notification,notificationScope]=buttons[1];
+ const listeners={},opened=[],noop=()=>{};
+ const panel={hidden:false},bell={addEventListener:noop,setAttribute:noop,focus:noop};
+ const center={closest:()=>null,querySelector:key=>key==='.notification-bell'?bell:panel,addEventListener:(name,fn)=>{listeners[name]=fn;}};
+ const context=vm.createContext({
+  AbortController,CustomEvent:class{constructor(type,{detail}){this.type=type;this.detail=detail;}},
+  root:{querySelector:key=>key==='.notification-center'?center:null},
+  state:{company:1,user:{role:'admin'},notificationData:{items}},
+  window:{addEventListener:noop,dispatchEvent:event=>opened.push(event)},
+  document:{createElement:()=>({}),head:{append:noop},addEventListener:noop},
+  bindOrderSoundPreview:noop,bindOrderAlertControls:noop,workspaceToken:()=>({company:1}),
+  notificationScopeKey:(await import('../public/notification-view.js')).notificationScopeKey,
+  isMarketplaceChangeNotice:()=>false,toast:assert.fail
+ });
+ vm.runInContext(feedSource,context);
+ vm.runInContext('bindNotifications(root,state)',context);
+ await listeners.click({target:{closest:()=>({dataset:{notification,notificationScope}})}});
+ assert.equal(opened.length,1);
+ assert.equal(opened[0].type,'omnigo-order-open');
+ assert.equal(opened[0].detail.companyId,2);
+ assert.equal(opened[0].detail.noticeId,42);
+});
+
+test('Zil ve sipariş uyarısı aynı pazaryeri adını kullanır, kapalı olaylar açılmaz',async()=>{
+ const {notificationList}=await import('../public/notification-view.js');
+ for(const [provider,name] of Object.entries({amazontr:'Amazon Türkiye',ciceksepeti:'Çiçeksepeti',mediamarkt:'MediaMarkt Türkiye',n11:'n11',idefix:'idefix',pttavm:'PTT AVM',trendyol:'Trendyol',hepsiburada:'Hepsiburada',koctas:'Koçtaş',pazarama:'Pazarama'})){
+  const item={id:1,provider,type:'order'};
+  const html=notificationList({items:[item]});
+  assert.ok(html.includes('alt="'+name+'"'),name);
+  assert.ok(orderAlertText(orderAlertGroups([item])[0]).title.includes(name));
+  assert.deepEqual(orderAlertGroups([{...item,type:'integration'}]),[]);
+ }
+});

@@ -1,15 +1,12 @@
-import {t as i18nT,text as i18nText,html as i18nHtml} from './i18n.js';
-import {currentLocale} from './i18n.js';
+import {t as i18nT,text as i18nText} from './i18n.js';
 import {openOperationNotification} from './operation-notification.js';
 import {openOrderNotification} from './order-detail.js';
-import {loadNotificationDetail} from './notification-detail.js';
-import {notificationFields} from './notification-detail-view.js';
 import {customerCan} from './customer-access.js';
 import {openShipmentNotification} from './shipment-notification.js';
 import {api} from './api.js';
-import {toast,openDialog,esc} from './ui.js';
+import {toast} from './ui.js';
 import {workspaceToken,sameWorkspace} from './workspace-context.js';
-import {notificationList,notificationControls,notificationCount} from './notification-view.js';
+import {notificationScopeKey,notificationList,notificationControls,notificationCount} from './notification-view.js';
 import {bindOrderAlertControls,bindOrderSoundPreview} from './order-alerts.js';
 import {openTicket} from './support.js';
 import {selectedNotificationCategory,notificationFeedCategory} from './notification-category.js';
@@ -199,13 +196,12 @@ export function bindNotifications(root,state,render){
     return;
    }
    if(button.dataset.notification){
-    const item=state.notificationData?.items.find(item=>`${item.type}:${item.id}`===button.dataset.notification);if(!item)return;
+    const item=state.notificationData?.items.find(item=>`${item.type}:${item.id}`===button.dataset.notification&&notificationScopeKey(item)===button.dataset.notificationScope);if(!item)return;
     close(true);
     // The shared opener checks unsaved dialogs even when the store has not changed.
     if(state.user.role==='admin'&&item.companyId&&(isMarketplaceChangeNotice(item)||Number(item.companyId)!==Number(state.company))){
      window.dispatchEvent(new CustomEvent('omnigo-order-open',{detail:{...item,noticeId:item.type==='support'?item.targetId:item.id}}));return;
     }
-    if(item.type==='integration')await loadNotificationDetail(state,token,{title:i18nT('Bağlantı bilgisi'),className:'event-notification-dialog',request:signal=>api(`/notifications/integration/${item.id}?company=${token.company}`,'GET',undefined,{signal}),titleFor:detail=>`${detail.service} · ${detail.status==='recovered'?i18nT('Bağlantı düzeldi'):i18nT('Bağlantı uyarısı')}`,render:detail=>i18nHtml`<section class="notification-detail-summary"><p>${esc(detail.message)}</p></section>${notificationFields([['Pazaryeri',detail.service],['Tarih',new Date(detail.createdAt).toLocaleString(currentLocale(),{timeZone:'Europe/Istanbul'})]])}<p>Bağlantı kontrolü bölümünden güncel durumu inceleyebilirsiniz.</p>`,read:()=>api(`/notifications/integration/${item.id}/read?company=${token.company}`,'POST',{})});
     if(item.type==='operation')await openOperationNotification(item,state,token);
     if(item.type==='shipment')await openShipmentNotification(item,state,token);
     if(item.type==='support')await openTicket(item.targetId,state,render);

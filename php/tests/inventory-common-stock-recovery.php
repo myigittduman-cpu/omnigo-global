@@ -4,12 +4,32 @@ declare(strict_types=1);
 require dirname(__DIR__).'/bootstrap.php';
 require __DIR__.'/support/MarketplaceStockPilotFixture.php';
 
-use Omnigo\{IntegrationVault,InventoryCommonStock,InventoryCommonStockDispatch,InventoryProjection,MarketplaceListingTransfers,MarketplaceListingTransferWorker,MarketplaceStockPilot,MarketplaceStockSchema};
+use Omnigo\{IntegrationVault,InventoryCommonStock,InventoryCommonStockDispatch,InventoryProjection,MarketplaceListingTransfers,MarketplaceListingTransferWorker,MarketplaceStockJob,MarketplaceStockPilot,MarketplaceStockPolicy,MarketplaceStockSchema};
 
 function requireRecovery(bool $condition,string $message):void
 {
     if(!$condition)throw new RuntimeException($message);
 }
+
+// A queued request predates registration. Matching names must not transfer ownership.
+$pinned=new MarketplaceStockPilotFixture();
+$ownerDb=$pinned->db;
+MarketplaceStockSchema::installAccess($ownerDb);
+$ownerDb->run('INSERT INTO marketplace_model_access VALUES (1,1),(2,1)');
+$queuedId=$pinned->submit('trendyol')['requestId'];
+$ownerDb->run("UPDATE companies SET name='VİZYONA' WHERE id=2");
+$ownerDb->run("INSERT INTO application_preferences(preference_key,preference_value,version,updated)
+    VALUES('stock_owner:entegra:2','1',1,?)",[time()]);
+$ownerDb->run("UPDATE companies SET name='Renamed store' WHERE id IN (1,2)");
+$pilot=MarketplaceStockPilot::load();
+$policy=new MarketplaceStockPolicy($ownerDb);
+requireRecovery(!MarketplaceStockJob::allowed($ownerDb,$pilot,2)&&$policy->option(2)===null
+    &&!(new InventoryCommonStock($ownerDb))->enabled(2),'Registered Entegra owner remains inbound-only after rename.');
+requireRecovery(MarketplaceStockJob::allowed($ownerDb,$pilot,1)&&$policy->option(1)!==null,
+    'Another company with the same display name retains its own permissions.');
+$pinned->tick();
+requireRecovery($pinned->status($queuedId)==='failed'&&$pinned->gateways['trendyol']->posts===0,
+    'A request queued before registration must not reach the marketplace.');
 
 $fixture=new MarketplaceStockPilotFixture();
 $db=$fixture->db;

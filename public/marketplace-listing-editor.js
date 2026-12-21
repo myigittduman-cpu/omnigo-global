@@ -107,7 +107,7 @@ export function mountListingEditor(target,item,{current,company,settings,capabil
    <div class="listing-detail-body">
    <p class="form-error" role="alert"></p>
    <p class="listing-transfer-message" role="status" aria-live="polite"></p>
-   <div class="listing-editor-table" tabindex="0" aria-label="Pazaryerine göre düzenleme"><table class="corporate-table">
+   <div class="listing-editor-table corporate-table-viewport" tabindex="0" aria-label="Pazaryerine göre düzenleme"><table class="corporate-table" data-local-sticky-head>
     <thead><tr><th scope="col">Pazaryeri</th><th scope="col">Alış fiyatı (₺)</th><th scope="col">Kayıtlı satış fiyatı (₺)</th><th scope="col">Yeni satış fiyatı (₺)</th><th scope="col">Kayıtlı stok</th><th scope="col">Yeni stok</th><th scope="col">Durum</th><th scope="col">İşlem</th></tr></thead>
     <tbody>${listingEditorLines([])}</tbody>
    </table></div>

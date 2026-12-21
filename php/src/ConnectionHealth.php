@@ -295,6 +295,7 @@ final class ConnectionHealth
         }
         if($selectedCompany!==null&&IntegrationImportSchema::tableAvailable($this->db,'inventory_listings','observed_at')){
             $koctas=(new IntegrationImportCatalogSummary($this->db))->sources($selectedCompany,['koctas'],time())['koctas']??[];
+            $externalOwner=null;
             foreach($items as &$item){
                 $item['writeAvailability']=$this->catalogWriteAvailability($selectedCompany,$item,$koctas);
                 $catalog=$item['catalogRead']??[];
@@ -306,7 +307,7 @@ final class ConnectionHealth
                 if($item['active']&&$item['channel']!=='Shopify'&&empty($catalog['error'])
                     &&(SyncFreshness::age($catalog['last_success']??null,time())??PHP_INT_MAX)<1800)
                     $item['marketplaceReadAt']=$catalog['last_success'];
-                if(!$item['updatesEnabled']&&CustomerPermissions::isVizyonaName($item['companyName']))
+                if(!$item['updatesEnabled']&&($externalOwner??=CustomerPermissions::usesEntegra($this->db,$selectedCompany,$item['companyName'])))
                     $item['externalStockOwner']='Entegra';
             }
             unset($item);
