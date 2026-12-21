@@ -22,3 +22,19 @@ test('Ürün slaytı kaynak metinlerini kaçırır, gerçek sayı kadar ürün g
  assert.match(productImage({imageUrl:'https://images.example.test/a.jpg',title:'test'}),/referrerpolicy="no-referrer"/);
  assert.match(topProductsView([]),/doğrulanmış ürün satışı bulunmuyor/);
 });
+
+test('Eksik tutarlar sıfır gösterilmez, doğrulanmış sıfır korunur',async()=>{
+ const {analysisMeasures,formatSalesMeasure}=await import('../public/analysis-metrics.js');
+ const {salesRangeResult}=await import('../public/sales-analytics-view.js');
+ const row={grossCents:null,cancelCents:null,returnCents:null,netCents:null,netQuantity:2,title:'Örnek',sku:'A'};
+ const measures=analysisMeasures(row,false);
+ for(const key of ['turnover','cancellationAmount','returnAmount','afterReturns'])assert.equal(formatSalesMeasure(measures[key],true),'—');
+ assert.equal(formatSalesMeasure(analysisMeasures({grossCents:0,cancelCents:0}).turnover,true),money(0));
+ const report={channel:'Amazon Türkiye',available:true,refundsVerified:false,from:'2026-10-01',to:'2026-10-02',products:[row],topProducts:[row],totals:row,productCount:1,page:0,pageSize:25};
+ const html=salesRangeResult(report);
+ assert.match(html,/Tutar bekleniyor/);
+ assert.match(html,/İade verileri henüz doğrulanmadı/);
+ assert.doesNotMatch(html,/idefix/i);
+ assert.ok(!html.includes(money(0)));
+ assert.doesNotMatch(salesRangeResult({...report,sensitiveVisibility:{returns:false,cancellations:false}}),/İade verileri/);
+});

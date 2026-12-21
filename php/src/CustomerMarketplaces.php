@@ -36,8 +36,21 @@ final class CustomerMarketplaces
     {
         if($channel==='Shopify')return ShopifyPageScope::salesChannels($db,$company,$user);
         $channels=(new Repository($db))->records($company,'channels',$user);
-        return ShopifyPageScope::rows(self::reportingChannels($db,$company,$channels),'name',false);
+        return ShopifyPageScope::rows(self::salesChannels($db,$company,self::reportingChannels($db,$company,$channels)),'name',false);
     }
+    public static function salesChannels(Database $db,int $company,array $channels):array
+    {
+        $known=array_column($channels,'name');
+        $connections=new DirectMarketplaceConnections($db);
+        foreach(DirectOrderSales::PROVIDERS as $name=>$provider){
+            if(!MarketplaceVisibility::visible($name)||in_array($name,$known,true))continue;
+            $store=$connections->status($company,$provider);
+            if(!$store['selected']||$store['hidden']||!$store['configured'])continue;
+            $channels[]=['name'=>$name,'storeName'=>$store['storeName'],'status'=>'active','selected'=>true];
+        }
+        return $channels;
+    }
+
     public static function reportingChannels(Database $db,int $company,array $channels): array
     {
         $sales=(new Repository($db))->records($company,'sales',['role'=>'admin']);

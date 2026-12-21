@@ -24,7 +24,7 @@ final class SalesProvinceReport
         $today = $clock->format('Y-m-d');
         if ($from > $to || $to > $today) Http::fail(400,'Geçerli bir satış dönemi seçin.');
         if($allHistory)$from=self::HISTORY_START;
-        $history=$allHistory||($from===ReportPeriod::HISTORY_START&&$to===$today);
+        $history=$allHistory||ReportPeriod::isHistory($from,$to,$this->db,$this->company,$user,$channel);
         if(!$allHistory)ReportPeriod::range($from,$to,$history);
         if ($user['role'] === 'client') (new CustomerPermissions($this->db,$this->company))->require($user,'analytics');
 

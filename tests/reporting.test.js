@@ -35,7 +35,9 @@ test('Satış haritası tüm mağazalarda İstanbul tarihine göre bu ay açıl�
 
  const demo=workspace('Örnek',2);
  demo.data.publicDemo=true;
+ demo.data.marketplaceSales={historyStart:'2024-02-29'};
  const sample=analysisShell(demo);
+ assert.match(sample,/name="from" value="2024-02-29"/);
  assert.match(sample,/data-analysis-period="history" aria-pressed="true"/);
  assert.match(sample,/data-sales-map-root hidden/);
 });

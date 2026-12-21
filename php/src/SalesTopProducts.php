@@ -8,17 +8,18 @@ final class SalesTopProducts
     public function __construct(private Database $db){}
     public function report(array $user,int $company,string $from,string $to,string $channel='all'):array
     {
-        ReportPeriod::range($from,$to,ReportPeriod::isHistory($from,$to));
+        $history=ReportPeriod::isHistory($from,$to,$this->db,$company,$user,$channel);
+        ReportPeriod::range($from,$to,$history);
         $today=(new \DateTimeImmutable('now',new \DateTimeZone('Europe/Istanbul')))->format('Y-m-d');
         if($to>$today)Http::fail(400,'Bitiş tarihi bugünden sonra olamaz.');
-        return $this->db->transaction(function()use($user,$company,$from,$to,$channel){
+        return $this->db->transaction(function()use($user,$company,$from,$to,$channel,$history){
             $channels=CustomerMarketplaces::pageChannels($this->db,$company,$user,$channel);
             $channels=array_values(array_filter($channels,fn($c)=>MarketplaceVisibility::visible($c['name'])&&($user['role']==='admin'||$c['status']==='active'||!empty($c['historical']))&&($channel==='all'||$c['name']===$channel)));
             if($channel!=='all'&&!$channels)Http::fail(404,'Pazaryeri bulunamadı.');
             $products=[];$notes=[];$available=0;$rankingAvailable=true;
             $analytics=new SalesAnalytics($this->db);
             foreach($channels as $market){
-                $report=$analytics->report($user,$company,$market['name'],$from,$to,0,5000);
+                $report=$analytics->report($user,$company,$market['name'],$from,$to,0,5000,historyPreset:$history);
                 if($report['hasMore'])Http::fail(422,'Daha kısa bir tarih aralığı seçin.');
                 if(!$report['available']){$notes[]=$market['name'].': '.$report['message'];continue;}
                 $available++;

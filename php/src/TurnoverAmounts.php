@@ -28,7 +28,7 @@ final class TurnoverAmounts
     }
     public static function order(string $provider,array $order):array
     {
-        $amount=$order['grossCents']??null;$cancelled=$order['cancelCents']??0;
+        $amount=$order['grossCents']??null;$cancelled=array_key_exists('cancelCents',$order)?$order['cancelCents']:0;
         if($provider==='pttavm'){
             $amount=empty($order['products'])?null:0;$cancelled=$amount;
             foreach($order['products']??[] as $product){

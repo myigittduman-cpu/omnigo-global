@@ -13,7 +13,7 @@ export function turnoverValue(row){
  return gross===null||cancelled===null?null:gross-cancelled;
 }
 export function rawTurnoverValue(row){const value=Object.hasOwn(row||{},'turnoverCents')?row.turnoverCents:(row?.grossCents??row?.salesCents??row?.amountCents??row?.netCents);return Number.isSafeInteger(value)?value:null;}
-export function cancelledTurnoverValue(row){if(!row)return null;const value=Object.hasOwn(row,'cancelledTurnoverCents')?row.cancelledTurnoverCents:(row.cancelCents??0);return Number.isSafeInteger(value)?value:null;}
+export function cancelledTurnoverValue(row){if(!row)return null;const value=Object.hasOwn(row,'cancelledTurnoverCents')?row.cancelledTurnoverCents:(Object.hasOwn(row,'cancelCents')?row.cancelCents:0);return Number.isSafeInteger(value)?value:null;}
 export const cancelledTurnoverMoney=row=>cancelledTurnoverValue(row)===null?t('Bekleniyor'):money(cancelledTurnoverValue(row));
 export const rawTurnoverMoney=row=>rawTurnoverValue(row)===null?t('Bekleniyor'):money(rawTurnoverValue(row));
 export const turnoverAverage=row=>row?.orders&&turnoverValue(row)!==null?Math.round(turnoverValue(row)/row.orders):null;

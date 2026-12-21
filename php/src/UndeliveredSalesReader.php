@@ -25,7 +25,7 @@ final class UndeliveredSalesReader
     private function batch(int $company,string $provider,array $orders):\Generator
     {
         if(!$this->enabled($company)){foreach($orders as $order)yield ['source'=>$order,'order'=>$order];return;}
-        $label=array_search($provider,MarketplaceSalesSummary::PROVIDERS,true);
+        $label=array_search($provider,MarketplaceSalesSummary::REPORT_PROVIDERS,true);
         if($label===false)throw new \LogicException('Satış kaynağı tanımlı değil.');
         $clauses=[];$args=[$company,$label];$split=in_array($provider,['n11','idefix','hepsiburada'],true);
         foreach(array_unique(array_column($orders,'externalId')) as $id){

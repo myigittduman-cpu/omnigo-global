@@ -1,6 +1,6 @@
-import {turnoverValue,turnoverMoney,turnoverTotal,turnoverDays,turnoverNote} from './sales-turnover.js';
+import {turnoverValue,turnoverMoney} from './sales-turnover.js';
 import {t as i18nT,text as i18nText,html as i18nHtml} from './i18n.js';
-import {esc,money} from './ui.js';
+import {esc} from './ui.js';
 import {curatedProductImage} from './product-media.js';
 
 export function productImage(product) {
@@ -14,7 +14,7 @@ export function salesProductImage(value){
 }
 export function topProductsView(products,amountLabel=i18nT('satış tutarı')) {
  if(!products.length)return i18nHtml('<div class="sales-blank">Bu tarih aralığında TOP 10 için doğrulanmış ürün satışı bulunmuyor.</div>');
- return i18nHtml`<section class="top-products" aria-live="off" aria-label="En çok satılan ürünler slaytı" aria-roledescription="slayt gösterisi"><header><div><span class="eyebrow">TOP 10</span><h3>En çok satılan ürünler</h3><p>Seçili pazaryeri ve tarih aralığı · Satış adedine göre</p></div><div class="top-product-controls"><button type="button" data-slide-prev aria-label="Önceki ürün">‹</button><button type="button" data-slide-play>Duraklat</button><button type="button" data-slide-next aria-label="Sonraki ürün">›</button></div></header><div class="top-product-slides">${products.map((p,i)=>i18nHtml`<article class="top-product-slide" ${i?'hidden':''} aria-label="${i+1} / ${products.length}" aria-roledescription="slayt">${productImage(p)}<div><span class="top-product-rank">${String(i+1).padStart(2,'0')} / ${String(products.length).padStart(2,'0')}</span><h4>${esc(p.title)}</h4><p>${esc(p.sku||i18nT('Ürün kodu paylaşılmadı'))}</p><strong>${esc(p.netQuantity)} adet</strong><span>${turnoverMoney(p)} ${esc(amountLabel)}</span></div></article>`).join('')}</div><div class="top-product-dots">${products.map((p,i)=>i18nHtml`<button type="button" data-slide-index="${i}" aria-label="${i+1}. ürünü göster" aria-pressed="${i===0}"></button>`).join('')}</div></section>`;
+ return i18nHtml`<section class="top-products" aria-live="off" aria-label="En çok satılan ürünler slaytı" aria-roledescription="slayt gösterisi"><header><div><span class="eyebrow">TOP 10</span><h3>En çok satılan ürünler</h3><p>Seçili pazaryeri ve tarih aralığı · Satış adedine göre</p></div><div class="top-product-controls"><button type="button" data-slide-prev aria-label="Önceki ürün">‹</button><button type="button" data-slide-play>Duraklat</button><button type="button" data-slide-next aria-label="Sonraki ürün">›</button></div></header><div class="top-product-slides">${products.map((p,i)=>i18nHtml`<article class="top-product-slide" ${i?'hidden':''} aria-label="${i+1} / ${products.length}" aria-roledescription="slayt">${productImage(p)}<div><span class="top-product-rank">${String(i+1).padStart(2,'0')} / ${String(products.length).padStart(2,'0')}</span><h4>${esc(p.title)}</h4><p>${esc(p.sku||i18nT('Ürün kodu paylaşılmadı'))}</p><strong>${esc(p.netQuantity)} adet</strong><span>${turnoverValue(p)===null?i18nT('Tutar bekleniyor'):turnoverMoney(p)+' '+esc(amountLabel)}</span></div></article>`).join('')}</div><div class="top-product-dots">${products.map((p,i)=>i18nHtml`<button type="button" data-slide-index="${i}" aria-label="${i+1}. ürünü göster" aria-pressed="${i===0}"></button>`).join('')}</div></section>`;
 }
 export function bindProductImages(root) {
  root.querySelectorAll('.product-image img').forEach(image=>{

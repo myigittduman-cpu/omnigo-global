@@ -8,6 +8,7 @@ final class SourceSalesAmounts
     public const ZERO=['panelSalesCents'=>0,'platformDiscountCents'=>0,'sellerDiscountCents'=>0];
     public static function order(string $provider,array $order): array
     {
+        if(DirectOrderSales::supports($provider))return ['panelSalesCents'=>isset($order['grossCents'],$order['cancelCents'])?$order['grossCents']-$order['cancelCents']:null,'platformDiscountCents'=>null,'sellerDiscountCents'=>null];
         if(!in_array($provider,['idefix','pazarama'],true))return [...self::ZERO,'panelSalesCents'=>$order['grossCents']-$order['cancelCents']];
         if(empty($order['products']))return array_fill_keys(array_keys(self::ZERO),null);
         $total=self::ZERO;

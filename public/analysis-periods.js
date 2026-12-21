@@ -2,7 +2,6 @@ import {monthDateRange} from './filter-date-range.js';
 import {currentLocale,html,t} from './i18n.js';
 import {esc,now} from './ui.js';
 
-const historyStart='2026-06-01';
 const firstNamedMonth='2026-11';
 const futureMonthCount=12;
 const namedMonth=period=>/^\d{4}-(?:0[1-9]|1[0-2])$/.test(period??'');
@@ -11,8 +10,8 @@ const shiftMonth=(month,offset)=>{
  return new Date(Date.UTC(year,index-1+offset,1)).toISOString().slice(0,7);
 };
 
-export function analysisPeriodRange(period,today=now()){
- if(period==='history')return {from:historyStart,to:today};
+export function analysisPeriodRange(period,today=now(),historyStart){
+ if(period==='history')return {from:historyStart||today.slice(0,7)+'-01',to:today};
  if(period==='current'||period===today.slice(0,7))return monthDateRange(today,{throughToday:true});
  return namedMonth(period)?monthDateRange(period+'-01'):null;
 }

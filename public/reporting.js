@@ -77,7 +77,7 @@ export function bindReporting(app,state,{navigate}={}){
  const paintAnalysisPeriods=today=>paintContent(analysisToolbar,analysisPeriodButtons(state.reportFilters.period,today));
  const analysisRequestRange=(today=now())=>{
   const {period,from,to,channel}=state.reportFilters;
-  return {...(analysisPeriodRange(period,today)??{from,to:to>today?today:to}),channel};
+  return {...(analysisPeriodRange(period,today,state.data?.marketplaceSales?.historyStart)??{from,to:to>today?today:to}),channel};
  };
  const matchesAnalysisReport=value=>{
   const selected=analysisRequestRange();
@@ -95,14 +95,14 @@ export function bindReporting(app,state,{navigate}={}){
  };
  function syncAnalysisPeriod(){
   const today=now(),filters=state.reportFilters;
-  const preset=analysisPeriodRange(filters.period,today);
+  const preset=analysisPeriodRange(filters.period,today,state.data?.marketplaceSales?.historyStart);
   if(preset&&(filters.from!==preset.from||filters.to!==preset.to)){
    setAnalysisRange(preset,{today,updateInputs:!analysisForm.contains(document.activeElement)});
   }else paintAnalysisPeriods(today);
  }
  async function readAnalysis(){
   const today=now(),filters=state.reportFilters,range=analysisRequestRange(today);
-  const preset=analysisPeriodRange(filters.period,today);
+  const preset=analysisPeriodRange(filters.period,today,state.data?.marketplaceSales?.historyStart);
   if(preset&&range.from>today){
    const future=futureMonthReport(range,state.data.company,state.data.channels);
    return {...future,turnoverDisplayBasis:state.data.turnoverDisplayBasis,
@@ -218,7 +218,7 @@ export function bindReporting(app,state,{navigate}={}){
  analysisToolbar?.addEventListener('click',event=>{
   const button=event.target.closest('[data-analysis-period]');
   if(!button||busy||!valid())return;
-  const period=button.dataset.analysisPeriod,today=now(),range=analysisPeriodRange(period,today);
+  const period=button.dataset.analysisPeriod,today=now(),range=analysisPeriodRange(period,today,state.data?.marketplaceSales?.historyStart);
   if(!range)return;
   productPage=1;setAnalysisRange({...range,period,hidden:[]},{today});
   [...analysisToolbar.querySelectorAll('[data-analysis-period]')].find(item=>item.dataset.analysisPeriod===period)?.focus({preventScroll:true});

@@ -221,7 +221,12 @@ final class Application
             MarketplaceVisibility::requireVisible((string)($_GET['channel']??''));
             $page=filter_var($_GET['page']??0,FILTER_VALIDATE_INT);
             if ($page===false) Http::fail(400,'Sayfa numarası geçersiz.');
-            Http::json(CustomerSensitiveVisibility::financial($this->db,$user,$company,(new SalesAnalytics($this->db))->report($user,$company,Validation::choice($_GET['channel']??null,[...Repository::CHANNELS,'Shopify']),Validation::date($_GET['from']??null),Validation::date($_GET['to']??null),$page),salesAmounts:true,page:'overviewSales'));
+            $channel=Validation::choice($_GET['channel']??null,array_keys(MarketplaceSalesSummary::REPORT_PROVIDERS));
+            $from=Validation::date($_GET['from']??null);$to=Validation::date($_GET['to']??null);
+            $archive=new HistoricalSalesArchive($this->db);
+            $history=ReportPeriod::isHistory($from,$to,$this->db,$company,$user,$channel,archive:$archive);
+            $detail=(new SalesAnalytics($this->db,archive:$archive))->report($user,$company,$channel,$from,$to,$page,historyPreset:$history);
+            Http::json(CustomerSensitiveVisibility::financial($this->db,$user,$company,$detail,salesAmounts:true,page:'overviewSales'));
         }
         if($path==='/api/sales/top-products'&&$method==='GET')Http::json(CustomerSensitiveVisibility::financial($this->db,$user,$company,(new SalesTopProducts($this->db))->report($user,$company,Validation::date($_GET['from']??null),Validation::date($_GET['to']??null),(string)($_GET['channel']??'all')),salesAmounts:true,page:'overviewTop'));
         if($path==='/api/sales/product-image'&&$method==='GET'){

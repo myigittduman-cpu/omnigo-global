@@ -25,8 +25,8 @@ final class SalesSummaryPeriods
             $value['salesQuantity']=$value['salesQuantity']===null||($order['salesQuantity']??null)===null?null:$value['salesQuantity']+$order['salesQuantity'];
             $value['orderedQuantity']=SalesUnitTotals::add($value['orderedQuantity'],$order['orderedQuantity']??null);
         }
-        $value['amountCents']=$value['grossCents']-$value['cancelCents']-$value['returnCents'];
-        $value['salesCents']=$value['grossCents']-$value['cancelCents'];
+        $value['salesCents']=isset($value['grossCents'],$value['cancelCents'])?$value['grossCents']-$value['cancelCents']:null;
+        $value['amountCents']=isset($value['salesCents'],$value['returnCents'])?$value['salesCents']-$value['returnCents']:null;
         return $value;
     }
     public static function rolling(array $orders,int $days,\DateTimeImmutable $clock,\DateTimeImmutable $from,\DateTimeImmutable $through): array

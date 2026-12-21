@@ -11,7 +11,7 @@ final class ReportingService
         $zone=new \DateTimeZone('Europe/Istanbul');$clock=($clock??new \DateTimeImmutable('now',$zone))->setTimezone($zone);
         $today=$clock->format('Y-m-d');
         if($to>$today)Http::fail(400,'Satış raporunun bitiş tarihi bugünden sonra olamaz.');
-        $historyPreset=$from===ReportPeriod::HISTORY_START&&$to===$today;
+        $historyPreset=ReportPeriod::isHistory($from,$to,$this->db,$company,$user,$channel,$today,$this->archive);
         [$start,$end]=ReportPeriod::range($from,$to,$historyPreset);
         [$previousFrom,$previousTo]=ReportPeriod::previous($from,$to,$historyPreset);
         $longRange=$start->diff($end)->days>365;
@@ -45,15 +45,16 @@ final class ReportingService
                         self::addOrderCounts($previous,$prior['totals']);
                         foreach(['orderedUnits','soldUnits'] as $field)$previous[$field]=SalesUnitTotals::add($previous[$field],$prior['totals'][$field]);
                     }
+                    $orderOnly=isset(DirectOrderSales::PROVIDERS[$market['name']]);
                     for($day=$start;$day->format('Y-m-d')<=$to;$day=$day->modify('+1 day')) {
                         $key=$day->format('Y-m-d');$known=$coverageStart<=$day&&$asOf>=$day
                             &&($gapStart===null||$day<$gapStart||$day>=$gapEnd);
                         $unverified=isset($unverifiedDays[$key]);
                         // Verified orders still contribute on a day the source covers only in part.
                         $verified=$report['days'][$key]??null;
-                        $value=$verified??($known&&!$unverified?[...SalesCalendar::ZERO,...SourceSalesAmounts::ZERO,...TurnoverAmounts::ZERO,...TurnoverAmounts::ORDER_COUNTS]:null);
+                        $value=$verified??($known&&!$unverified&&!$orderOnly?[...SalesCalendar::ZERO,...SourceSalesAmounts::ZERO,...TurnoverAmounts::ZERO,...TurnoverAmounts::ORDER_COUNTS]:null);
                         $limited=$unverified||(!$known&&$verified!==null);
-                        $item['days'][]=['date'=>$key,'turnoverCents'=>$value['turnoverCents']??null,'cancelledTurnoverCents'=>$value['cancelledTurnoverCents']??null,'salesTurnoverCents'=>$value['salesTurnoverCents']??null,'panelSalesCents'=>$value['panelSalesCents']??null,'grossCents'=>$value['grossCents']??null,'cancelCents'=>$value['cancelCents']??null,'returnCents'=>($report['refundsVerified']??true)?($value['returnCents']??null):null,'netCents'=>$value===null?null:$value['grossCents']-$value['cancelCents']-$value['returnCents'],'orders'=>$value['orders']??null,'partial'=>$value!==null&&($limited||$asOf<$day->setTime(23,59,59))];
+                        $item['days'][]=['date'=>$key,'turnoverCents'=>$value['turnoverCents']??null,'cancelledTurnoverCents'=>$value['cancelledTurnoverCents']??null,'salesTurnoverCents'=>$value['salesTurnoverCents']??null,'panelSalesCents'=>$value['panelSalesCents']??null,'grossCents'=>$value['grossCents']??null,'cancelCents'=>$value['cancelCents']??null,'returnCents'=>($report['refundsVerified']??true)?($value['returnCents']??null):null,'netCents'=>$value===null||in_array(null,[$value['grossCents'],$value['cancelCents'],$value['returnCents']],true)?null:$value['grossCents']-$value['cancelCents']-$value['returnCents'],'orders'=>$value['orders']??null,'partial'=>$value!==null&&($limited||$asOf<$day->setTime(23,59,59))];
                         $lastDay=array_key_last($item['days']);
                         $item['days'][$lastDay]['salesOrders']=$value['salesOrders']??$value['orders']??null;
                         $item['days'][$lastDay]['cancelledOrders']=$value['cancelledOrders']??null;
@@ -68,7 +69,7 @@ final class ReportingService
                 $series[]=$item;
             }
             if(count($products)>5000)Http::fail(422,'Rapor çok fazla ürün içeriyor. Pazaryeri veya tarih aralığını daraltın.');
-            $total=function(array $r):array{$r['netCents']=$r['grossCents']-$r['cancelCents']-$r['returnCents'];$r['salesTurnoverAverageCents']=$r['orders']&&$r['salesTurnoverCents']!==null?(int)round($r['salesTurnoverCents']/$r['orders']):null;$r['turnoverAverageCents']=$r['orders']&&$r['turnoverCents']!==null?(int)round($r['turnoverCents']/$r['orders']):null;$r['averageCents']=$r['orders']? (int)round($r['netCents']/$r['orders']):null;return $r;};
+            $total=function(array $r):array{$r['netCents']=in_array(null,[$r['grossCents'],$r['cancelCents'],$r['returnCents']],true)?null:$r['grossCents']-$r['cancelCents']-$r['returnCents'];$r['salesTurnoverAverageCents']=$r['orders']&&$r['salesTurnoverCents']!==null?(int)round($r['salesTurnoverCents']/$r['orders']):null;$r['turnoverAverageCents']=$r['orders']&&$r['turnoverCents']!==null?(int)round($r['turnoverCents']/$r['orders']):null;$r['averageCents']=$r['orders']&&$r['netCents']!==null? (int)round($r['netCents']/$r['orders']):null;return $r;};
             $comparison=$available>0&&$available===$comparable;
             $companyRow=$this->db->one('SELECT id,name FROM companies WHERE id=?',[$company]);
             $includePayments=$channel!=='Shopify'||$user['role']==='admin'||(new CustomerPermissions($this->db,$company))->allows($user,'payments');

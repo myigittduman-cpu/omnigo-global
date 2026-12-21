@@ -103,7 +103,6 @@ final class Repository
     }
     public function dashboard(array $user, int $company, string $month, ?array $range=null, bool $shopify=false): array
     {
-        if($range!==null)ReportPeriod::range($range['from'],$range['to'],ReportPeriod::isHistory($range['from'],$range['to']));
         if(!$this->db->pdo->inTransaction())return $this->db->transaction(fn()=>$this->dashboard($user,$company,$month,$range,$shopify));
         $result = ['company'=>CustomerBranding::read($this->db,$company,$user),'modules'=>CustomerModules::read($this->db,$company),'deliveryCities'=>CustomerCities::read($this->db,$company),'shippingScope'=>CustomerShippingScope::read((new CustomerManagement($this->db))->profile($company,true))];
         foreach (Validation::KINDS as $kind) {
@@ -136,22 +135,32 @@ final class Repository
         }
         $projection=$this->salesProjection??new UndeliveredSalesReader($this->db);
         $reportChannels=[...$result['channels'],...$historyChannels];
+        if(!$shopify)$reportChannels=CustomerMarketplaces::salesChannels($this->db,$company,$reportChannels);
         $allPayments=$result['payments'];
         $clock=new \DateTimeImmutable('now',new \DateTimeZone('Europe/Istanbul'));
         $protected=$user['role']==='client'&&(new CustomerPermissions($this->db,$company))->protectsLifecycle($user,$clock->format('Y-m-d'));
-        $result['marketplaceSales']=(new MarketplaceSalesSummary($this->db,$projection))->dashboard($company,$reportChannels,$month,$clock,$range,includePeriodMetrics:$user['role']==='admin',customerView:$user['role']==='client',protected:$protected);
+        $archive=new HistoricalSalesArchive($this->db);
+        $today=$clock->format('Y-m-d');
+        $historyStart=ReportPeriod::historyStart($this->db,$company,$reportChannels,$today,$archive);
+        if($range!==null){
+            unset($range['history']);
+            if($range['from']===$historyStart&&$range['to']===$today)$range['history']=true;
+            ReportPeriod::range($range['from'],$range['to'],!empty($range['history']));
+        }
+        $result['marketplaceSales']=(new MarketplaceSalesSummary($this->db,$projection,$archive))->dashboard($company,$reportChannels,$month,$clock,$range,includePeriodMetrics:$user['role']==='admin',customerView:$user['role']==='client',protected:$protected);
         // Hiding/deleting a store changes presentation and connectivity, never historical totals.
         $result['channels']=array_values(array_filter($result['channels'],[CustomerMarketplaces::class,'shown']));
-        $idefix=MarketplaceSalesSummary::idefixSale($result['marketplaceSales'],$month);
-        if($idefix){$result['sales']=array_values(array_filter($result['sales'],fn($sale)=>$sale['channel']!=='idefix'||$sale['month']!==$month));$result['sales'][]=$idefix;}
-        $ptt=MarketplaceSalesSummary::idefixSale($result['marketplaceSales'],$month,'PTT AVM');
-        if($ptt){$result['sales']=array_values(array_filter($result['sales'],fn($sale)=>$sale['channel']!=='PTT AVM'||$sale['month']!==$month));$result['sales'][]=$ptt;}
-        $trendyol=MarketplaceSalesSummary::idefixSale($result['marketplaceSales'],$month,'Trendyol');
-        if($trendyol){$result['sales']=array_values(array_filter($result['sales'],fn($sale)=>$sale['channel']!=='Trendyol'||$sale['month']!==$month));$result['sales'][]=$trendyol;}
-        $shopifySale=MarketplaceSalesSummary::idefixSale($result['marketplaceSales'],$month,'Shopify');
-        if($shopifySale){$result['sales']=array_values(array_filter($result['sales'],fn($sale)=>$sale['channel']!=='Shopify'||$sale['month']!==$month));$result['sales'][]=$shopifySale;}
+        unset($range['history']);
+        $result['marketplaceSales']['historyStart']=$historyStart;
+        $snapshotChannels=['idefix','PTT AVM','Trendyol','Shopify',...array_keys(DirectOrderSales::PROVIDERS)];
+        foreach(array_unique($snapshotChannels) as $channelName){
+            $sale=MarketplaceSalesSummary::idefixSale($result['marketplaceSales'],$month,$channelName);
+            if(!$sale)continue;
+            $result['sales']=array_values(array_filter($result['sales'],fn($row)=>$row['channel']!==$channelName||$row['month']!==$month));
+            $result['sales'][]=$sale;
+        }
         $result['salesToday']=SalesCalendar::today($result['sales'],gross:$protected);
-        foreach($result['marketplaceSales']['channels'] as $item)if(in_array($item['channel'],['idefix','PTT AVM','Trendyol','Shopify'],true)&&$item['available']){
+        foreach($result['marketplaceSales']['channels'] as $item)if(in_array($item['channel'],$snapshotChannels,true)&&$item['available']){
             $today=$item['periods']['today'];$result['salesToday']['channels'][]=['channel'=>$item['channel'],'available'=>$today['available'],'netCents'=>$today['amountCents'],'orders'=>$today['orders'],'asOf'=>$item['asOf']];
         }
         if($range===null&&$projection->enabled($company))$result=UndeliveredSales::dashboard($result,$month);
@@ -165,7 +174,7 @@ final class Repository
         $result['missingPaymentChannels']=PaymentPolicy::missing($result['payments'],array_column($result['channels'],'name'));
         $result['payments'] = array_values(array_filter($result['payments'],fn($r)=>$r['expectedDate']===''||$inRange($r['expectedDate'])||$inRange($r['paidDate'])));
         $summary = array_fill_keys(['grossCents','cancelCents','returnCents','orders','expectedCents','paidCents','sentCents','undatedCents','undatedCount'],0);
-        foreach ($result['sales'] as $row) foreach (['grossCents','cancelCents','returnCents','orders'] as $key) $summary[$key] += $row[$key];
+        foreach ($result['sales'] as $row) foreach (['grossCents','cancelCents','returnCents','orders'] as $key) $summary[$key]=$summary[$key]===null||$row[$key]===null?null:$summary[$key]+$row[$key];
         foreach ($result['payments'] as $row) {
             if($row['excludedFromTotals'])continue;
             if($row['status']!=='paid'&&$row['expectedDate']===''){$summary['undatedCents']+=$row['expectedCents'];$summary['undatedCount']++;}
@@ -173,7 +182,7 @@ final class Repository
             if ($row['status'] === 'sent' && $inRange($row['expectedDate'])) $summary['sentCents'] += $row['expectedCents'];
             if ($row['status'] === 'paid' && $inRange($row['paidDate'])) $summary[PaymentApproval::isApproved($row)?'paidCents':'sentCents'] += $row['actualCents'];
         }
-        $summary['netCents'] = $summary['grossCents']-$summary['cancelCents']-$summary['returnCents'];
+        $summary['netCents'] = in_array(null,[$summary['grossCents'],$summary['cancelCents'],$summary['returnCents']],true)?null:$summary['grossCents']-$summary['cancelCents']-$summary['returnCents'];
         $summary['refundsVerified']=!array_filter($result['sales'],fn($sale)=>($sale['refundsVerified']??true)===false);
         $result['summary'] = $summary;
         $result=TurnoverAmounts::dashboard($result,customerView:$user['role']==='client',protected:$protected);

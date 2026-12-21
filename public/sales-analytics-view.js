@@ -13,7 +13,7 @@ export function salesRangeResult(data,{products=true}={}) {
  const fields=visibleSalesBreakdown(data),productFields=fields.filter(([, ,amount])=>amount);
  const summary=analysisMeasures(data.totals,data.refundsVerified);
  const amountLabel=i18nT(productFields.find(([field])=>field==='turnover')?.[1]||'Ciro');
- const warnings=[amounts&&unverified&&visibility.returns?(customerTurnover(data)?i18nT('idefix iade verisi henüz aktarılmadı.'):i18nT('idefix iptalleri düşülmüştür; iade verisi henüz aktarılmadığı için tutar kesin net satış değildir.')):'',data.partialHistory?i18nText`Aktarım ${date(data.coverageFrom)} tarihinde başlıyor. Önceki günler bu toplama dahil değil.`:'',data.missingProductOrders?i18nT('Eski siparişlerin ürün bilgileri aktarılıyor. Ürün listesi henüz eksiksiz değil.'):'',data.unknownQuantities?i18nT('Adedi doğrulanamayan ürünler TOP 10 sıralamasına alınmadı.'):''].filter(Boolean);
+ const warnings=[amounts&&unverified&&visibility.returns?i18nT('İade verileri henüz doğrulanmadı. Gösterilen tutarlar kesin net satışı yansıtmayabilir.'):'',data.partialHistory?i18nText`Aktarım ${date(data.coverageFrom)} tarihinde başlıyor. Önceki günler bu toplama dahil değil.`:'',data.missingProductOrders?i18nT('Eski siparişlerin ürün bilgileri aktarılıyor. Ürün listesi henüz eksiksiz değil.'):'',data.unknownQuantities?i18nT('Adedi doğrulanamayan ürünler TOP 10 sıralamasına alınmadı.'):''].filter(Boolean);
  const metrics=fields.map(([key,label,amount])=>[i18nT(label),formatSalesMeasure(summary[key],amount)]);
  const headers=productFields.map(([,label])=>i18nHtml`<th>${i18nT(label)}</th>`).join('');
  const amountCells=p=>{

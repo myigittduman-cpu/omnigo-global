@@ -6,12 +6,14 @@ namespace Omnigo;
 final class MarketplaceSalesSummary
 {
     public const PROVIDERS=['Koçtaş'=>'koctas','n11'=>'n11','Pazarama'=>'pazarama','idefix'=>'idefix','Hepsiburada'=>'hepsiburada','PTT AVM'=>'pttavm','Trendyol'=>'trendyol','Shopify'=>'shopify'];
+    // Order-only feeds extend reporting without becoming invoice or notification sources.
+    public const REPORT_PROVIDERS=self::PROVIDERS+DirectOrderSales::PROVIDERS;
     public function __construct(private Database $db,private ?UndeliveredSalesReader $projection=null,private ?HistoricalSalesArchive $archive=null){}
     public function dashboard(int $company,array $channels,string $month,?\DateTimeImmutable $clock=null,?array $range=null,bool $includePeriodMetrics=false,bool $customerView=false,bool $protected=false): array
     {
         $zone=new \DateTimeZone('Europe/Istanbul');$clock=($clock??new \DateTimeImmutable('now',$zone))->setTimezone($zone);
         $monthStart=new \DateTimeImmutable($month.'-01 00:00:00',$zone);$monthEnd=min($clock,$monthStart->modify('last day of this month')->setTime(23,59,59));
-        if($range!==null){[$monthStart,$requestedEnd]=ReportPeriod::range($range['from'],$range['to']);$monthEnd=min($clock,$requestedEnd);}
+        if($range!==null){[$monthStart,$requestedEnd]=ReportPeriod::range($range['from'],$range['to'],!empty($range['history']));$monthEnd=min($clock,$requestedEnd);}
         $oldest=$clock->setTime(0,0)->modify('-60 days');$items=[];
         $windows=SalesPeriodMetrics::windows($clock);
         if(!$includePeriodMetrics)$windows=['month'=>$windows['month']];
@@ -19,9 +21,11 @@ final class MarketplaceSalesSummary
         if($includePeriodMetrics)$oldest=min($oldest,...array_column($windows,0));
         $read=function()use($company,$channels,$clock,$month,$monthStart,$monthEnd,$oldest,$zone,$range,$windows,$customerView,$protected,&$metrics,&$items){
             foreach($channels as $channel){
-                $provider=self::PROVIDERS[$channel['name']]??null;$base=['channel'=>$channel['name'],'available'=>false,'message'=>'Günlük satış aktarımı bekleniyor.'];
+                $provider=self::REPORT_PROVIDERS[$channel['name']]??null;$base=['channel'=>$channel['name'],'available'=>false,'message'=>'Günlük satış aktarımı bekleniyor.'];
                 if(!$provider){$items[]=$base;continue;}
                 $row=$this->db->one('SELECT payload FROM records WHERE company_id=? AND kind=?',[$company,'sync_'.$provider]);$state=$row?json_decode($row['payload'],true,64,JSON_THROW_ON_ERROR):[];
+                $direct=DirectOrderSales::supports($provider);
+                if($direct)$state=DirectOrderSales::state($this->db,$company,$provider);
                 if($provider==='shopify')$state=ShopifySales::state($this->db,$company);
                 if($provider==='hepsiburada')$state=HepsiburadaSalesOrders::reportingState($state);
                 $ready=!empty($state['watermark'])&&!empty($state['startDate'])&&($provider!=='idefix'||!empty($state['ordersPublished']));
@@ -52,7 +56,8 @@ final class MarketplaceSalesSummary
                 if($live){
                     $historyStart=$provider==='n11'?$oldest->modify('-4 days'):$oldest;
                     $date=$this->db->mysql()?"SUBSTRING(JSON_UNQUOTE(JSON_EXTRACT(payload,'$.createdAt')),1,10)":"SUBSTR(JSON_EXTRACT(payload,'$.createdAt'),1,10)";
-                    $rows=$provider==='hepsiburada'?(new HepsiburadaSalesOrders($this->db))->rows($company):$this->db->run("SELECT payload FROM records WHERE company_id=? AND kind=? AND (($date BETWEEN ? AND ?) OR ($date BETWEEN ? AND ?))",[$company,'order_'.$provider,$historyStart->modify('-1 day')->format('Y-m-d'),$clock->modify('+1 day')->format('Y-m-d'),$monthStart->modify('-1 day')->format('Y-m-d'),$monthEnd->modify('+1 day')->format('Y-m-d')]);
+                    if($direct)$rows=DirectOrderSales::rows($this->db,$company,$provider,min($historyStart,$monthStart)->modify('-1 day')->format('Y-m-d'),$clock->modify('+1 day')->format('Y-m-d'));
+                    elseif(!in_array($provider,['pttavm','trendyol','shopify'],true))$rows=$provider==='hepsiburada'?(new HepsiburadaSalesOrders($this->db))->rows($company):$this->db->run("SELECT payload FROM records WHERE company_id=? AND kind=? AND (($date BETWEEN ? AND ?) OR ($date BETWEEN ? AND ?))",[$company,'order_'.$provider,$historyStart->modify('-1 day')->format('Y-m-d'),$clock->modify('+1 day')->format('Y-m-d'),$monthStart->modify('-1 day')->format('Y-m-d'),$monthEnd->modify('+1 day')->format('Y-m-d')]);
                     if(in_array($provider,['pttavm','trendyol'],true))$rows=$this->db->run("SELECT payload FROM recent_orders WHERE company_id=? AND provider=? AND (($date BETWEEN ? AND ?) OR ($date BETWEEN ? AND ?))",[$company,$provider,$historyStart->modify('-1 day')->format('Y-m-d'),$clock->modify('+1 day')->format('Y-m-d'),$monthStart->modify('-1 day')->format('Y-m-d'),$monthEnd->modify('+1 day')->format('Y-m-d')]);
                     if($provider==='shopify')$rows=ShopifySales::rows($this->db,$company,min($historyStart,$monthStart)->modify('-1 day')->format('Y-m-d'),$clock->modify('+1 day')->format('Y-m-d'));
                 }
@@ -63,7 +68,7 @@ final class MarketplaceSalesSummary
                     foreach($order['products']??[] as $product)$quantity=$quantity===null||($product['netQuantity']??null)===null?null:$quantity+$product['netQuantity'];
                     $salesQuantity=isset($order['products'])?0:null;
                     foreach($order['products']??[] as $p){
-                        $count=isset($p['cancelledQuantity'])?($p['quantity']===null?null:$p['quantity']-$p['cancelledQuantity']):($p['cancelCents']===0?$p['quantity']:($p['cancelCents']===$p['grossCents']?0:($p['returnCents']===0?$p['netQuantity']:null)));
+                        $count=$direct?SalesUnitTotals::activeLine($p):(isset($p['cancelledQuantity'])?($p['quantity']===null?null:$p['quantity']-$p['cancelledQuantity']):($p['cancelCents']===0?$p['quantity']:($p['cancelCents']===$p['grossCents']?0:($p['returnCents']===0?$p['netQuantity']:null))));
                         $salesQuantity=$salesQuantity===null||$count===null?null:$salesQuantity+$count;
                     }
                     $gross=CustomerTurnoverDisplay::grossOrder($protected,$order['createdAt']);
@@ -78,6 +83,7 @@ final class MarketplaceSalesSummary
                 if($provider==='hepsiburada')foreach(['seven'=>7,'thirty'=>30] as $key=>$days)$periods[$key]=SalesSummaryPeriods::completed($orders,$days,$clock,$from,$through);
                 if($provider==='n11')foreach(['seven','thirty'] as $key)$periods[$key]=N11SummaryPeriods::window($orders,$key,$clock,$from,$through);
                 $periods['month']=SalesSummaryPeriods::window($orders,$monthStart,$monthEnd,$from,$through);
+                if($direct)$periods=array_map([DirectOrderSales::class,'period'],$periods);
                 if($gap&&$monthStart<$liveStart&&$monthEnd>=$history['untilExclusive'])$periods['month']['partial']=true;
                 if($unknown)$periods['month']['partial']=true;
                 $chartEnd=$provider==='hepsiburada'?$clock->setTime(0,0)->modify('-1 second'):$clock;
@@ -86,14 +92,14 @@ final class MarketplaceSalesSummary
                 if($range!==null||$month!==$clock->format('Y-m')){$chartStart=$monthStart;$chartEnd=$monthEnd;$chartLabel=$range!==null?'Seçili tarih aralığı':'Seçili ay';}
                 $chart=[];for($day=$chartStart;$day<=$chartEnd;$day=$day->modify('+1 day')){
                     $value=SalesSummaryPeriods::window($orders,$day,min($clock,$day->setTime(23,59,59)),$from,$through);
-                    $known=$value['available']&&!$value['partial']&&!isset($unknown[$day->format('Y-m-d')])
+                    $known=(!$direct||$value['orders']>0)&&$value['available']&&!$value['partial']&&!isset($unknown[$day->format('Y-m-d')])
                         &&!($gap&&$day>=$history['untilExclusive']&&$day<$liveStart);$entry=['date'=>$day->format('Y-m-d')];
                     foreach([...array_keys(TurnoverAmounts::ZERO),'amountCents','salesCents','panelSalesCents','platformDiscountCents','sellerDiscountCents','grossCents','cancelCents','returnCents','quantity','salesQuantity','orderedQuantity'] as $key)$entry[$key]=$known?$value[$key]:null;
                     $chart[]=$entry;
                 }
-                $refundsVerified=(!$live||$provider!=='idefix'||($state['refundsVerified']??false)===true)
+                $refundsVerified=!$direct&&(!$live||$provider!=='idefix'||($state['refundsVerified']??false)===true)
                     &&(!$history||($history['refundsVerified']??false)===true);
-                $metrics[$channel['name']]=SalesPeriodMetrics::marketplace($orders,$windows,$from,$through,$refundsVerified,$customerView);
+                $metrics[$channel['name']]=SalesPeriodMetrics::marketplace($orders,$windows,$from,$through,$refundsVerified,$customerView,$direct);
                 // PTT return/net figures come from validated order statuses, not bank repayment confirmation.
                 $items[]=['channel'=>$channel['name'],'selectedRange'=>$range,'available'=>true,'displayBasis'=>'sales_before_returns','panelBasis'=>['idefix'=>'before_discounts','pazarama'=>'buyer_payment'][$provider]??'invoice','periodPolicy'=>$provider==='n11'?'n11_inclusive':null,'completedPeriods'=>$provider==='hepsiburada','chartLabel'=>$chartLabel,'refundsVerified'=>$refundsVerified,'periods'=>$periods,'days'=>$chart,'coverageFrom'=>$from->format('Y-m-d'),'asOf'=>$through->format(DATE_ATOM)];
             }
@@ -125,7 +131,7 @@ final class MarketplaceSalesSummary
         foreach($summary['channels'] as $item)if($item['channel']===$channel&&!empty($item['periods']['month']['available'])){
             $value=$item['periods']['month'];
             $verified=($item['refundsVerified']??false)===true;
-            return ['channel'=>$channel,'month'=>$month,...array_intersect_key($value,SalesCalendar::ZERO),'integration'=>self::PROVIDERS[$channel],'refundsVerified'=>$verified,'source'=>in_array($channel,['Shopify','Trendyol'],true)?$channel.' sipariş aktarımı':($channel==='PTT AVM'?'PTT AVM sipariş aktarımı · İndirimler, iptaller ve sipariş durumuyla doğrulanan iadeler düşülür.':($verified?'idefix sipariş ve onaylı iade aktarımı':'idefix sipariş aktarımı · İptaller düşülür; iadeler henüz aktarılmadı.')),'updated'=>$item['asOf']];
+            return ['channel'=>$channel,'month'=>$month,...array_intersect_key($value,SalesCalendar::ZERO),'integration'=>self::REPORT_PROVIDERS[$channel],'refundsVerified'=>$verified,'source'=>(isset(DirectOrderSales::PROVIDERS[$channel])||in_array($channel,['Shopify','Trendyol'],true))?$channel.' sipariş aktarımı':($channel==='PTT AVM'?'PTT AVM sipariş aktarımı · İndirimler, iptaller ve sipariş durumuyla doğrulanan iadeler düşülür.':($verified?'idefix sipariş ve onaylı iade aktarımı':'idefix sipariş aktarımı · İptaller düşülür; iadeler henüz aktarılmadı.')),'updated'=>$item['asOf']];
         }
         return null;
     }

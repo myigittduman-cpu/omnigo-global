@@ -58,5 +58,16 @@ $item=$idefixHealth();check($item['status']==='ready'&&$item['salesPublished'],'
 foreach(['ordersPublished','watermark','startDate'] as $missing){$incomplete=$idefixState;unset($incomplete[$missing]);$db->run("UPDATE records SET payload=? WHERE company_id=? AND kind='sync_idefix'",[json_encode($incomplete),$company]);check(!$idefixHealth()['salesPublished'],'Eksik idefix kaynağı yayımlanmış sayılmaz: '.$missing);}
 $db->run("UPDATE records SET payload=? WHERE company_id=? AND kind='sync_idefix'",[json_encode(['phase'=>'verified','checkedAt'=>gmdate('c'),'sampleOnly'=>true]),$company]);
 $item=$idefixHealth();check($item['status']==='probe'&&!$item['salesPublished']&&$item['coverageFrom']===null,'Yalnızca bağlantı denemesi satış özeti sayılmaz');
+\Omnigo\RecentOrderSchema::install($db);
+$directCompany=$repo->createCompany('Direct',array_keys(\Omnigo\DirectOrderSales::PROVIDERS));
+foreach(\Omnigo\DirectOrderSales::PROVIDERS as $name=>$provider){
+    if(!\Omnigo\MarketplaceVisibility::visible($name))continue;
+    $key=\Omnigo\DirectMarketplaceSyncAdapter::stateKey($directCompany,$provider,'orders');
+    $db->run('INSERT INTO application_preferences VALUES(?,?,1,0)',[$key,json_encode(['lastThrough'=>$clock->getTimestamp()])]);
+    $payload=['externalId'=>'sample','state'=>'SHIPPED','createdAt'=>'2026-10-07T08:00:00+03:00','grossCents'=>1000,'orders'=>1];
+    $db->run('INSERT INTO recent_orders(company_id,provider,external_id,payload,updated) VALUES(?,?,?,?,?)',[$directCompany,$provider,'sample',json_encode($payload),gmdate('c')]);
+    $series=$service->report($admin,$directCompany,'2026-10-07','2026-10-09',$name,$clock)['series'][0];
+    check($series['days'][0]['grossCents']===1000&&$series['days'][1]['grossCents']===null&&$series['days'][1]['orders']===null,'Order-only gaps remain unknown');
+}
 echo "Raporlama: dönem sınırları, karşılaştırma, firma yalıtımı, kaynak ayrımı ve yönetici erişimi geçti.\n";
 

@@ -25,7 +25,7 @@ export function bindWorkspaceDateRange(root,state,load){
  const form=root.querySelector('.workspace-date-range');if(!form)return;
  form.querySelector('[data-range-history]')?.addEventListener('click',()=>{
   if(form.querySelector('button[type="submit"]').disabled)return;
-  const {from,to}=analysisPeriodRange('history');
+  const {from,to}=analysisPeriodRange('history',now(),state.data?.marketplaceSales?.historyStart);
   form.elements.from.value=from;form.elements.to.value=to;
   syncManualDateFilters(form);
   form.requestSubmit();

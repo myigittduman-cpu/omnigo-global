@@ -20,7 +20,7 @@ final class SalesCalendar
     }
     public static function add(array &$totals,array $order): void
     {
-        foreach (self::ZERO as $key=>$unused) $totals[$key]+=$order[$key];
+        foreach (self::ZERO as $key=>$unused) $totals[$key]=$totals[$key]===null||$order[$key]===null?null:$totals[$key]+$order[$key];
     }
     public static function today(array $sales,?\DateTimeImmutable $clock=null,bool $gross=false): array
     {

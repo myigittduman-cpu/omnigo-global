@@ -15,21 +15,21 @@ final class SalesAnalytics
         Validation::date($from);Validation::date($to);
         $zone=new \DateTimeZone('Europe/Istanbul');
         $start=new \DateTimeImmutable($from.' 00:00:00',$zone);$end=new \DateTimeImmutable($to.' 23:59:59.999999',$zone);
-        $historyPreset=$historyPreset||ReportPeriod::isHistory($from,$to);
-        $allMapHistory=$map!==null&&$historyPreset&&$from===SalesProvinceReport::HISTORY_START;
-        if ($from>$to || ($start->diff($end)->days>365&&!$allMapHistory&&(!$historyPreset||$from!==ReportPeriod::HISTORY_START)) || $page<0 || $page>2000 || $limit<1 || $limit>5000) Http::fail(400,'En fazla bir yıllık geçerli bir tarih aralığı seçin.');
+        if ($from>$to || ($start->diff($end)->days>365&&!$historyPreset) || $page<0 || $page>2000 || $limit<1 || $limit>5000) Http::fail(400,'En fazla bir yıllık geçerli bir tarih aralığı seçin.');
         if ($cutoff!==null && $cutoff<$end) $end=$cutoff;
         $channels=CustomerMarketplaces::pageChannels($this->db,$company,$user,$channel);
         $matched=array_values(array_filter($channels,fn($row)=>$row['name']===$channel&&($user['role']==='admin'||$row['status']==='active'||!empty($row['historical']))));
         if (!$matched) Http::fail(404,'Pazaryeri bulunamadı.');
         $base=['channel'=>$channel,'from'=>$from,'to'=>$to,'available'=>false,'products'=>[],'topProducts'=>[],'page'=>$page,'hasMore'=>false];
-        $provider=MarketplaceSalesSummary::PROVIDERS[$channel]??null;
+        $provider=MarketplaceSalesSummary::REPORT_PROVIDERS[$channel]??null;
         if ($provider===null) return [...$base,'message'=>'Bu pazaryerinin günlük satış ve ürün aktarımı henüz hazır değil.'];
         $customerView=$user['role']==='client';
         $protected=$customerView&&(new CustomerPermissions($this->db,$company))->protectsLifecycle($user,$to);
         $read=function() use($company,$base,$start,$end,$from,$to,$page,$limit,$provider,$customerView,$protected,$map,$channel) {
             $sync=$this->db->one('SELECT payload FROM records WHERE company_id=? AND kind=?',[$company,'sync_'.$provider]);
             $state=$sync?json_decode($sync['payload'],true,32,JSON_THROW_ON_ERROR):[];
+            $direct=DirectOrderSales::supports($provider);
+            if($direct)$state=DirectOrderSales::state($this->db,$company,$provider);
             if($provider==='shopify')$state=ShopifySales::state($this->db,$company);
             if($provider==='hepsiburada')$state=HepsiburadaSalesOrders::reportingState($state);
             $hasLive=!empty($state['watermark'])&&!empty($state['startDate'])&&!isset($state['scanEnd']);
@@ -55,10 +55,10 @@ final class SalesAnalytics
                     if($time>=$start&&$time<=$end&&$time<$archiveLimit)$unverifiedDays[SalesCalendar::day($at)]=true;
                 }
             }
-            $refundsVerified=(!$useLive||$provider!=='idefix'||($state['refundsVerified']??false)===true)
+            $refundsVerified=!$direct&&(!$useLive||$provider!=='idefix'||($state['refundsVerified']??false)===true)
                 &&(!$useArchive||$archive['refundsVerified']===true);
             $totals=[...SalesCalendar::ZERO,...SourceSalesAmounts::ZERO,...TurnoverAmounts::ZERO,...TurnoverAmounts::ORDER_COUNTS,'salesOrders'=>0,'orderedUnits'=>0,'soldUnits'=>0];$products=[];$missing=0;$unknownQuantities=0;$days=[];
-            $entries=$this->reportOrders($company,$provider,$useLive?$liveStart:null,$useArchive?$archive['orders']:[],$archiveLimit);
+            $entries=$this->reportOrders($company,$provider,$useLive?$liveStart:null,$useArchive?$archive['orders']:[],$archiveLimit,$start,$end);
             foreach ($entries as $entry) {
                 $order=$entry['order'];
                 $created=new \DateTimeImmutable($order['createdAt']);
@@ -91,7 +91,7 @@ final class SalesAnalytics
                     $lineTurnover=TurnoverAmounts::order($provider,['grossCents'=>$sourceProduct['grossCents'],'cancelCents'=>$sourceProduct['cancelCents'],'products'=>[$sourceProduct]]);
                     TurnoverAmounts::add($products[$key],CustomerTurnoverDisplay::orderAmounts($lineTurnover,$gross));
                     SourceSalesAmounts::add($products[$key],SourceSalesAmounts::order($provider,['grossCents'=>$sourceProduct['grossCents'],'cancelCents'=>$sourceProduct['cancelCents'],'products'=>[$sourceProduct]]));
-                    foreach (['grossCents','cancelCents','returnCents','netCents'] as $field) $products[$key][$field]+=$product[$field];
+                    foreach (['grossCents','cancelCents','returnCents','netCents'] as $field) $products[$key][$field]=SalesUnitTotals::add($products[$key][$field],$product[$field]);
                     foreach (['quantity','netQuantity'] as $field) $products[$key][$field]=$products[$key][$field]===null||$product[$field]===null?null:$products[$key][$field]+$product[$field];
                     if (!$products[$key]['imageUrl']) $products[$key]['imageUrl']=KoctasProductMapper::imageUrl($product['imageUrl']??null);
                 }
@@ -111,7 +111,8 @@ final class SalesAnalytics
                 foreach($days as &$value)$value['returnedOrders']=null;
                 unset($value);
             }
-            $totals['netCents']=$totals['grossCents']-$totals['cancelCents']-$totals['returnCents'];
+            if($direct)$totals=DirectOrderSales::period($totals);
+            $totals['netCents']=$direct?null:$totals['grossCents']-$totals['cancelCents']-$totals['returnCents'];
             return [...$base,'available'=>true,'panelBasis'=>['idefix'=>'before_discounts','pazarama'=>'buyer_payment'][$provider]??'invoice','refundsVerified'=>$refundsVerified,'totals'=>$totals,'products'=>array_slice($products,$page*$limit,$limit),'topProducts'=>$top,'productCount'=>count($products),'pageSize'=>$limit,'hasMore'=>count($products)>($page+1)*$limit,'days'=>$days,
                 'missingProductOrders'=>$missing,'unknownQuantities'=>$unknownQuantities,'partialHistory'=>$coverageStart>$start||$separateCoverage||$unverifiedDays!==[],
                 ...($unverifiedDays?['unverifiedDays'=>array_keys($unverifiedDays)]:[]),
@@ -123,14 +124,15 @@ final class SalesAnalytics
         return $this->db->pdo->inTransaction()?$read():$this->db->transaction($read);
     }
 
-    private function reportOrders(int $company,string $provider,?\DateTimeImmutable $liveStart,array $archive,?\DateTimeImmutable $archiveLimit): \Generator
+    private function reportOrders(int $company,string $provider,?\DateTimeImmutable $liveStart,array $archive,?\DateTimeImmutable $archiveLimit,\DateTimeImmutable $start,\DateTimeImmutable $end): \Generator
     {
         foreach ($archive as $source) {
             if (new \DateTimeImmutable($source['createdAt']) < $archiveLimit) yield ['source'=>$source,'order'=>$source];
         }
         if ($liveStart === null) return;
 
-        $rows=$provider==='hepsiburada'?(new HepsiburadaSalesOrders($this->db))->rows($company):$this->db->run('SELECT payload FROM records WHERE company_id=? AND kind=? ORDER BY id',[$company,'order_'.$provider]);
+        if(DirectOrderSales::supports($provider))$rows=DirectOrderSales::rows($this->db,$company,$provider,$start->modify('-1 day')->format('Y-m-d'),$end->modify('+1 day')->format('Y-m-d'));
+        elseif(!in_array($provider,['pttavm','trendyol','shopify'],true))$rows=$provider==='hepsiburada'?(new HepsiburadaSalesOrders($this->db))->rows($company):$this->db->run('SELECT payload FROM records WHERE company_id=? AND kind=? ORDER BY id',[$company,'order_'.$provider]);
         if(in_array($provider,['pttavm','trendyol'],true))$rows=$this->db->run('SELECT payload FROM recent_orders WHERE company_id=? AND provider=? ORDER BY id',[$company,$provider]);
         if($provider==='shopify')$rows=ShopifySales::rows($this->db,$company,$liveStart->modify('-1 day')->format('Y-m-d'),'9999-12-31');
         foreach (($this->projection??=new UndeliveredSalesReader($this->db))->orders($company,$provider,$rows) as $entry) {

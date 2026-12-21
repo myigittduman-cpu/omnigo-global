@@ -14,10 +14,10 @@ export function analysisShell(state){
  const key=state.company+':'+state.month,today=now(),publicDemo=state.data.publicDemo===true;
  if(state.reportFilters?.key!==key){
   const period=publicDemo?'history':'current';
-  state.reportFilters={key,period,...analysisPeriodRange(period,today),channel:'all',hidden:[]};
+  state.reportFilters={key,period,...analysisPeriodRange(period,today,state.data?.marketplaceSales?.historyStart),channel:'all',hidden:[]};
  }
  const f=state.reportFilters;
- Object.assign(f,analysisPeriodRange(f.period,today));
+ Object.assign(f,analysisPeriodRange(f.period,today,state.data?.marketplaceSales?.historyStart));
  const shopify=state.view==='shopify';
  if(shopify)f.channel='Shopify';
  const showMap=f.viewMode==='map'||(!f.viewMode&&!publicDemo&&!shopify);
@@ -60,8 +60,7 @@ export function analysisResult(report,hidden=[],state=null){
  const summary=i18nHtml`<div class="report-metrics analysis-metrics" data-analysis-amounts="${amounts}">${fields.map(([key,label,monetary])=>i18nHtml`<article><div class="analysis-metric-value"><span>${i18nT(label)}</span><strong>${formatSalesMeasure(values[key],monetary)}</strong></div></article>`).join('')}</div>`;
  const notes=report.notes.filter(note=>!note.endsWith(': seçilen dönemin tamamı henüz aktarılmadı.'));
  const incomplete=report.series.some(series=>series.days.some(day=>day.coverageLimited));
- const preset=analysisPeriodRange('history');
- const range=report.from===preset.from&&report.to===preset.to?'':i18nHtml`<p class="report-note">Seçili dönem ${date(report.from)} – ${date(report.to)}</p>`;
+ const range=report.from===state?.data?.marketplaceSales?.historyStart&&report.to===now()?'':i18nHtml`<p class="report-note">Seçili dönem ${date(report.from)} – ${date(report.to)}</p>`;
  const distribution=sales?i18nHtml`<section class="report-panel monthly-sales"><div class="report-section-title"><h2>Pazaryeri satışları</h2></div>${sales.table}</section>`:'';
  return i18nHtml`${range}${incomplete?i18nHtml('<p class="report-note">Toplamlar doğrulanmış kayıtları içerir.</p>'):''}<p class="report-export-status" role="status"></p>${summary}${distribution}${notes.map(n=>i18nHtml`<p class="report-warning">${esc(n)}</p>`).join('')}<section class="report-panel report-products" data-report-products>${reportProducts(report.products,{report})}</section>${chart}`;
 }

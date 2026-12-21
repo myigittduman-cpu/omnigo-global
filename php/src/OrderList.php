@@ -32,12 +32,13 @@ final class OrderList
         $province=$management?($input['province']??'all'):'all';
         if($province==='')$province='all';
         if($province!=='all'&&!in_array($province,TurkeyCities::ALL,true))Http::fail(400,'Geçerli bir il seçin.');
-        $dates=[];$to=null;
+        $dates=[];$to=null;$history=false;
         if(!$management||($input['from']??'')!==''||($input['to']??'')!==''){
             $from=Validation::date($input['from']??null);$to=Validation::date($input['to']??null);$zone=new \DateTimeZone('Europe/Istanbul');
             $start=new \DateTimeImmutable($from.' 00:00:00',$zone);$end=new \DateTimeImmutable($to.' 23:59:59',$zone);
-            if($from>$to||(!$management&&$start->diff($end)->days>365&&!ReportPeriod::isHistory($from,$to)))Http::fail(400,'Tarih aralığını kontrol edin.');
-            $dates=[$start->getTimestamp(),$end->getTimestamp()];
+            $history=!$daily&&!$management&&($input['history']??'')==='1'&&$to<=SalesCalendar::day('now');
+            if($from>$to||(!$management&&$start->diff($end)->days>365&&!$history))Http::fail(400,'Tarih aralığını kontrol edin.');
+            $dates=[$history?PHP_INT_MIN:$start->getTimestamp(),$end->getTimestamp()];
         }
         $source='records';
         if(RecentOrderSchema::available($this->db)){
@@ -81,10 +82,17 @@ final class OrderList
         $ordering=$timestamp.' DESC,';
         if($includeWebsite)$ordering.="CASE WHEN kind<>'order_website' THEN CAST(id AS ".($this->db->mysql()?'SIGNED':'INTEGER').") END DESC,";
         $ordering.='id DESC';
-        return $this->db->transaction(function()use($user,$company,$page,$where,$args,$ordering,$source,$query,$management,$province,$webProjects,$to,$providers){
+        return $this->db->transaction(function()use($user,$company,$page,$where,$args,$ordering,$source,$query,$management,$province,$webProjects,$to,$providers,$history,$timestamp){
+            $historyRange=[];
+            if($history&&$query!==''){
+                $oldest=$this->db->one('SELECT MIN('.$timestamp.') AS first_time FROM '.$source.' WHERE '.$where,$args)['first_time']??null;
+                $historyRange=['historyStart'=>$oldest===null?$to:SalesCalendar::day('@'.$oldest)];
+            }
             if($query!==''||$province!=='all'){$result=(new OrderSearch($this->db,$this->details))->page($company,$source,$where,$args,$ordering,$page,$query,$management,$province);$total=$result['total'];$page=$result['page'];$items=$result['items'];}
             else{
-            $total=(int)$this->db->one('SELECT COUNT(*) AS n FROM '.$source.' WHERE '.$where,$args)['n'];$page=min($page,max(0,(int)ceil($total/self::PAGE_SIZE)-1));
+            $aggregate=$this->db->one('SELECT COUNT(*) AS n'.($history?',MIN('.$timestamp.') AS first_time':'').' FROM '.$source.' WHERE '.$where,$args);
+            if($history)$historyRange=['historyStart'=>$aggregate['first_time']===null?$to:SalesCalendar::day('@'.$aggregate['first_time'])];
+            $total=(int)$aggregate['n'];$page=min($page,max(0,(int)ceil($total/self::PAGE_SIZE)-1));
             $rows=$this->db->all('SELECT id,kind,payload,updated FROM '.$source.' WHERE '.$where.' ORDER BY '.$ordering.' LIMIT '.self::PAGE_SIZE.' OFFSET '.($page*self::PAGE_SIZE),$args);
             $items=array_map(OrderSearch::item(...),$rows);
             }
@@ -107,7 +115,7 @@ final class OrderList
                     $directProviders[$key]=$name;
                 }
             }
-            return CustomerSensitiveVisibility::financial($this->db,$user,$company,['items'=>$items,'total'=>$total,'page'=>$page,'pageSize'=>self::PAGE_SIZE,'hasMore'=>($page+1)*self::PAGE_SIZE<$total,'sync'=>$sync,'directProviders'=>(object)$directProviders],page:'orders',through:$to);
+            return CustomerSensitiveVisibility::financial($this->db,$user,$company,[...$historyRange,'items'=>$items,'total'=>$total,'page'=>$page,'pageSize'=>self::PAGE_SIZE,'hasMore'=>($page+1)*self::PAGE_SIZE<$total,'sync'=>$sync,'directProviders'=>(object)$directProviders],page:'orders',through:$to);
         });
     }
 }

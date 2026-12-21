@@ -12,7 +12,7 @@ final class DashboardDateRange
             $period=$item['periods']['month']??null;
             if(empty($period['available']))continue;
             $rows[]=['channel'=>$item['channel'],'month'=>$month,...array_intersect_key($period,SalesCalendar::ZERO),
-                'integration'=>MarketplaceSalesSummary::PROVIDERS[$item['channel']]??'',
+                'integration'=>MarketplaceSalesSummary::REPORT_PROVIDERS[$item['channel']]??'',
                 'refundsVerified'=>$item['refundsVerified']??true,'source'=>'Seçili tarih aralığındaki sipariş kayıtları','updated'=>$item['asOf']];
         }
         return $rows;

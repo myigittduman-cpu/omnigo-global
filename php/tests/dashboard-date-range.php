@@ -58,6 +58,9 @@ try{
     $history=new MarketplaceSalesSummary($db,archive:new \Omnigo\HistoricalSalesArchive($db,$archivePath));
     $read=static fn(int $id,string $to):array=>$history->dashboard($id,[['name'=>'Koçtaş']],'2026-07',$clock,
         ['from'=>'2026-07-31','to'=>$to])['channels'][0];
+    $verifiedArchive=new \Omnigo\HistoricalSalesArchive($db,$archivePath);
+    check(\Omnigo\ReportPeriod::historyStart($db,$company,$channels,'2026-10-11',$verifiedArchive)==='2026-07-01','Archive extends the live period');
+    check(\Omnigo\ReportPeriod::historyStart($db,$other,$channels,'2026-10-11',$verifiedArchive)==='2026-10-01','History start remains company scoped');
     $archived=$read($company,'2026-07-31');
     check($archived['periods']['month']['orders']===1&&$archived['days'][0]['grossCents']===3000,'Arşiv günü tek başına okunur');
     $merged=$read($company,'2026-08-01');
@@ -65,4 +68,18 @@ try{
     check(array_column($merged['days'],'grossCents')===[3000,4000],'Arşiv ve canlı grafik günleri ayrılır');
     check(!$read($other,'2026-08-01')['available'],'Arşiv diğer mağazaya taşınmaz');
 }finally{unlink($archivePath);}
+$today=\Omnigo\SalesCalendar::day('now');
+$first=(new DateTimeImmutable($today))->modify('-400 days')->format('Y-m-d');
+$db->run("UPDATE records SET payload=? WHERE company_id=? AND kind='sync_koctas'",[json_encode(['startDate'=>$first.'T00:00:00+03:00','watermark'=>gmdate('c')]),$company]);
+$actor=dashboardTestActor($db,'admin');
+$all=$repo->dashboard($actor,$company,substr($today,0,7),['from'=>$first,'to'=>$today]);
+check($all['marketplaceSales']['historyStart']===$first,'Long history remains valid at the second range check');
+check(\Omnigo\ReportPeriod::isHistory($first,$today,$db,$company,$actor),'Long history is recognized on reports');
+$history=\Omnigo\ReportPeriod::isHistory($first,$today,$db,$company,$actor,'Koçtaş');
+$detail=(new \Omnigo\SalesAnalytics($db))->report($actor,$company,'Koçtaş',$first,$today,0,historyPreset:$history);
+check($detail['available'],'Sales detail accepts validated long history');
+check(!\Omnigo\ReportPeriod::isHistory($first,$today,$db,$other,$actor),'Long history is not valid for another store');
+$save($company,'order_n11',['externalId'=>'before','createdAt'=>$first.'T06:00:00+03:00','orders'=>1,'grossCents'=>1,'cancelCents'=>0,'returnCents'=>0]);
+$list=(new \Omnigo\OrderList($db))->listing($actor,$company,['from'=>$today,'to'=>$today,'history'=>'1','provider'=>'n11']);
+check($list['total']===1&&$list['historyStart']===$first,'Order history retains the provider and finds older orders');
 echo "Tarih aralığı: gün/ay sınırları, iptal/iade neti, müşteri yalıtımı, iki panel eşliği ve salt okunurluk geçti.\n";
