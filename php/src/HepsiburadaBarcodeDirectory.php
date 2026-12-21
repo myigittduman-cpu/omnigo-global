@@ -100,22 +100,31 @@ final class HepsiburadaBarcodeDirectory
         if(!$sources)return [];
         $in=implode(',',array_fill(0,count($sources),'?'));
         $filters=[];
-        foreach(['metadataBarcode','sourceBarcode'] as $field){
+        foreach(['metadataBarcode','sourceBarcode','displayIdentifiers.barcode'] as $field){
             $value="JSON_EXTRACT(l.evidence,'$.$field')";
             if($this->db->mysql())$value="JSON_UNQUOTE($value)";
             $filters[]="$value IN ($in)";
         }
         $filter=implode(' OR ',$filters);
+        $connection=$this->db->one("SELECT updated FROM records WHERE company_id=? AND kind='integration_hepsiburada'",[$company]);
+        $connectedAt=strtotime($connection['updated']??'');
+        if($connectedAt===false)return [];
         $rows=$this->db->run("SELECT l.evidence,l.observed_at FROM inventory_listings l
             WHERE l.company_id=? AND l.provider='Hepsiburada' AND l.remote_id NOT LIKE 'order-sku:%'
             AND ($filter) AND NOT EXISTS(SELECT 1 FROM inventory_removed_products r
-                WHERE r.company_id=l.company_id AND r.product_key=l.product_key)",[$company,...$sources,...$sources]);
+                WHERE r.company_id=l.company_id AND r.product_key=l.product_key)",[$company,...$sources,...$sources,...$sources]);
         $matches=[];
         while($row=$rows->fetch()){
             $e=json_decode($row['evidence'],true,32,JSON_THROW_ON_ERROR);
             $code=$e['sourceCatalogId']??null;
             if(!is_string($code)||!preg_match('/^[A-Z0-9]{5,34}$/D',$code)||!self::eligible($e))continue;
-            $direct=self::barcode($e['sourceBarcode']??null);
+            // The listing API keeps the seller's original barcode in a display-only field.
+            $display=InventoryMarketplaceIdentifiers::capture($e);
+            if((!empty($e['invoiceCatalogId'])&&$e['invoiceCatalogId']!==$code)||($display['catalogId']??$code)!==$code)continue;
+            $source=self::barcode($e['sourceBarcode']??null);
+            $reported=self::barcode($display['barcode']??null);
+            if($source!==null&&$reported!==null&&$source!==$reported)continue;
+            $direct=$source??$reported;
             $metadata=self::barcode($e['metadataBarcode']??null);
             if($metadata!==null&&$direct!==null&&$direct!==$metadata)continue;
             $barcode=$direct??$metadata;
@@ -125,6 +134,7 @@ final class HepsiburadaBarcodeDirectory
             $at=is_string($date)&&preg_match('/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?(?:Z|[+-]\d\d:\d\d)$/D',$date)
                 ?strtotime($date):false;
             if(!$at||$at<0||$at>$now+60)$at=null;
+            if($at!==null&&$at<$connectedAt)continue;
             $title=$e['metadataTitle']??$e['sourceTitle']??'';
             $title=is_string($title)?mb_substr(trim($title),0,500):'';
             $old=$matches[$code]['observations'][$barcode]??null;

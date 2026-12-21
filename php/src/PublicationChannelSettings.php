@@ -61,6 +61,17 @@ final class PublicationChannelSettings
         };
     }
 
+    public static function missingAccess(string $provider):string
+    {
+        return match($provider){
+            'idefix'=>'İlan için bağlantı testi, stok ve fiyat için ayrıca İdefix eş zamanlı bağlantı onayı gerekiyor.',
+            'amazontr'=>'Yeni ürün için bağlantı testi gerekiyor. Mevcut ASIN için satış onayı ayrıca değerlendirilir.',
+            'mediamarkt','teknosa'=>'Ürün ve teklif gönderimi için bu mağazanın bağlantı testi onayı eksik.',
+            'koctas'=>'Katalogdaki ürünü satışa açmak için EAN eşleşmesi ve bu bağlantının gönderim onayı gerekiyor.',
+            default=>'Bu mağaza bağlantısının ilan gönderim onayı eksik.',
+        };
+    }
+
     public function read(int $company,string $key):array
     {
         if((new UpcomingPayoutStore($this->db))->fiesta()!==$company||!InventoryWorkflow::enabled($this->db,$company))
@@ -72,6 +83,7 @@ final class PublicationChannelSettings
         $enabled=MarketplaceStockJob::allowed($this->db,$pilot,$company);
         $ready=$this->queue->ready();
         $history=[];
+        $evidence=PublicationOperationEvidence::read($this->db,$company);
         if($ready){
             $rows=$this->db->all('SELECT provider,connection_version,state,COUNT(*) total FROM marketplace_publications
                 WHERE company_id=? GROUP BY provider,connection_version,state',[$company]);
@@ -116,7 +128,10 @@ final class PublicationChannelSettings
                 $stock=$listing=false;
                 error_log('Publication settings '.$provider.' '.get_class($error));
             }
-            $result[]=['provider'=>$provider,'label'=>$label,'mode'=>self::MODES[$provider],'identity'=>$identity,
+            if(!$listing&&$listing!==null&&($issue==='Yeni ürün onayı doğrulanmadı.'||str_contains($issue,'omnigo_dev için'))){
+                $issue=self::missingAccess($provider);
+            }
+            $result[]=['evidence'=>$evidence[$provider]??(object)[],'provider'=>$provider,'label'=>$label,'mode'=>self::MODES[$provider],'identity'=>$identity,
                 'stock'=>$stock,'listing'=>$listing,'states'=>(object)$states,'issue'=>$issue,...self::rules($provider)];
         }
         return ['channels'=>$result];

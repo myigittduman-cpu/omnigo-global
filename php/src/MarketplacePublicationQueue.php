@@ -27,11 +27,27 @@ final class MarketplacePublicationQueue
     public function status(int $company,string $product,string $provider='trendyol'):?array
     {
         if(!$this->ready())return null;
-        $row=$this->db->one('SELECT provider,barcode,state,receipt,payload FROM '.self::TABLE.
+        $row=$this->db->one('SELECT provider,barcode,state,receipt,payload,connection_version,created FROM '.self::TABLE.
             ' WHERE company_id=? AND product_key=? AND provider=? ORDER BY created DESC LIMIT 1',[$company,$product,$provider]);
         if(!$row)return null;
+        if($provider==='pttavm'){
+            $item=json_decode($row['payload'],true,32,JSON_THROW_ON_ERROR);
+            if(isset($item['_pttIssue']))$row['message']=$item['_pttIssue'];
+        }
+        if($provider==='n11'&&$row['state']==='waiting'){
+            $data=json_decode($row['payload'],true,32,JSON_THROW_ON_ERROR);
+            if(!empty($data['_n11Review']['productId'])&&($data['_n11Review']['receipt']??null)===$row['receipt'])
+                $row['message']='n11 ürünü aldı. Katalog onayı bekleniyor.';
+        }
         if($provider==='ciceksepeti'){
             $payload=json_decode($row['payload'],true,32,JSON_THROW_ON_ERROR);
+            if($row['state']==='waiting'){
+                try{
+                    $snapshot=(new PublicationPendingReview($this->db))->snapshot($company,time());
+                    if($snapshot&&PublicationPendingReview::matches($snapshot,$row,$payload))
+                        $row['message']='Çiçeksepeti kataloğunda barkod ve stok kodu eşleşti. Ürün onay bekliyor.';
+                }catch(Throwable $error){error_log('Publication status unavailable: '.get_class($error));}
+            }
             if(isset($payload['previousReceipt']))$row['previousReceipt']=$payload['previousReceipt'];
         }
         if($provider==='hepsiburada'){
@@ -50,7 +66,7 @@ final class MarketplacePublicationQueue
             if(isset($payload['shippingReceipt']))$row['shippingReceipt']=$payload['shippingReceipt'];
         }
         if($provider==='n11'&&str_starts_with($row['barcode'],'sku#'))$row['barcode']='';
-        unset($row['payload']);
+        unset($row['payload'],$row['connection_version'],$row['created']);
         return $row;
     }
 
@@ -610,6 +626,8 @@ final class MarketplacePublicationQueue
     public function refreshPending(int $company,int $deadline):int
     {
         if($company<1||time()+4>=$deadline||!$this->ready())return 0;
+        try{(new PublicationPendingReview($this->db))->refresh($company,time());}
+        catch(Throwable $error){error_log('Pending publication refresh: '.get_class($error));}
         $rows=$this->db->all("SELECT product_key,provider,state FROM ".self::TABLE."
             WHERE company_id=? AND due<=? AND (
                 (provider IN ('n11','pttavm','pazarama','trendyol','hepsiburada') AND state='waiting')
@@ -621,6 +639,30 @@ final class MarketplacePublicationQueue
             if($this->advanceDue($deadline,[$company,$row['product_key'],$row['provider'],$row['state']]))$count++;
         }
         return $count;
+    }
+
+    /** Re-evaluate a terminal PTT receipt. A rejected job can never authorize an upsert. */
+    public function reconcilePttavm(int $company,string $key,int $deadline):bool
+    {
+        if(PHP_SAPI!=='cli'||!preg_match('/^[a-f0-9]{64}$/D',$key)||time()+5>=$deadline||
+            (new UpcomingPayoutStore($this->db))->fiesta()!==$company||!InventoryWorkflow::enabled($this->db,$company)||
+            !$this->ready()||$this->connectionStatus($company,'pttavm')!==null)return false;
+        $row=$this->db->one("SELECT * FROM ".self::TABLE." WHERE company_id=? AND product_key=? AND provider='pttavm' AND state='rejected'",[$company,$key]);
+        if(!$row||$row['receipt']===''||MarketplaceStockJob::connectionVersion($this->db,$company,'pttavm')!==(int)$row['connection_version'])return false;
+        $config=$this->configuration($company,'pttavm',true);
+        $approval=MarketplacePublicationAccess::read($this->db,$company,'pttavm');
+        if(($approval['stageVerified']??null)!==true&&
+            !MarketplacePublicationAccess::pttMerchantApproval($approval,$company,(string)($config['sellerId']??'')))return false;
+        $config['_publicationApproved']=true;
+        $payload=json_decode($row['payload'],true,32,JSON_THROW_ON_ERROR);
+        $gateway=$this->pttavmGateway??new PttavmListingPublication(gate:MarketplaceProviderWrites::gate($this->db,$company,'pttavm'));
+        $state=$gateway->review($config,$row['receipt'],$row['barcode'],$deadline,$payload);
+        if(!in_array($state,['approved','rejected'],true)||$gateway->issue()===null)return false;
+        $payload['_pttIssue']=$gateway->issue();
+        return $this->db->run("UPDATE ".self::TABLE." SET state=?,payload=? WHERE company_id=? AND provider='pttavm'
+            AND product_key=? AND barcode=? AND receipt=? AND state='rejected' AND connection_version=? AND created=? AND payload=?",
+            [$state,json_encode($payload,JSON_THROW_ON_ERROR),$company,$key,$row['barcode'],$row['receipt'],
+             $row['connection_version'],$row['created'],$row['payload']])->rowCount()===1;
     }
 
     /** Reconcile a previous submission using only the seller's tracking history. */
@@ -661,7 +703,7 @@ final class MarketplacePublicationQueue
             return true;
         }
         $shippingWork=in_array($row['state'],['shipping_required','shipping_waiting'],true);
-        $state=$shippingWork?'shipping_rejected':'rejected';$due=0;$resultPayload=null;
+        $state=$shippingWork?'shipping_rejected':'rejected';$due=0;$resultPayload=null;$confirmedReview=false;
         try{
             if(in_array($provider,DirectListingPublication::PROVIDERS,true))
                 return $this->tickDirect($row,$deadline,$now);
@@ -725,6 +767,10 @@ final class MarketplacePublicationQueue
                     $state=$stockReceipt===null?'approved':'stock_waiting';
                     $receipt=$stockReceipt??$receipt;
                 }else{
+                    if($gateway instanceof PttavmListingPublication){
+                        $payload=PttavmListingPublication::withApprovedBrand($this->db,$company,(int)$row['connection_version'],$payload);
+                        $resultPayload=$payload;
+                    }
                     $receipt=$gateway->submit($config,$payload,$deadline);
                     $state='waiting';
                 }
@@ -739,12 +785,14 @@ final class MarketplacePublicationQueue
                     $state=$catalog['state'];
                     if(isset($catalog['catalogSku']))$resultPayload=[...$payload,'catalogSku'=>$catalog['catalogSku']];
                     if(($catalog['acceptedReceipt']??null)===$receipt&&$receipt!==''){
+                        $confirmedReview=true;
                         $resultPayload=[...$payload,'_hbAcceptedReceipt'=>$receipt,'_hbStaged'=>$catalog['staged']??false];
                         if(isset($catalog['validationImages']))$resultPayload['_hbValidationImages']=$catalog['validationImages'];
                     }
                 }elseif($gateway instanceof N11ListingPublication){
                     $catalog=$gateway->reviewCatalog($config,$receipt,$barcode,$deadline,$payload);
                     $state=$catalog['state'];
+                    $confirmedReview=isset($catalog['tracking']);
                     if(isset($catalog['tracking'])&&!isset($payload['_n11Review']))
                         $resultPayload=$payload+['_n11Review'=>$catalog['tracking']];
                 }else $state=match(true){
@@ -753,6 +801,8 @@ final class MarketplacePublicationQueue
                     $gateway instanceof TrendyolListingPublication=>$gateway->review($config,$receipt,$barcode,$deadline,$payload),
                     default=>$gateway->review($config,$receipt,$barcode,$deadline,$payload),
                 };
+                if($gateway instanceof PttavmListingPublication&&$gateway->issue()!==null)
+                    $resultPayload=[...$payload,'_pttIssue'=>$gateway->issue()];
                 if($state==='rejected'&&$gateway instanceof HepsiburadaListingPublication&&$gateway->issue()!==null)
                     $resultPayload=[...$payload,'_hbIssue'=>$gateway->issue()];
                 if($row['state']==='match_waiting'&&in_array($state,['waiting','action_required'],true))$state='match_waiting';
@@ -777,7 +827,12 @@ final class MarketplacePublicationQueue
             if($reviewing){$state=$shippingWork?'shipping_waiting':'uncertain';$due=$shippingWork?$now+180:0;}
             error_log('Omnigo ilan aktarımı: '.get_class($failure));
         }
-        if(in_array($state,['waiting','match_waiting','stock_waiting'],true)&&$now-(int)$row['created']>$this->reviewLimit($provider)){$state='uncertain';$due=0;}
+        if(in_array($state,['waiting','match_waiting','stock_waiting'],true)&&$now-(int)$row['created']>$this->reviewLimit($provider)){
+            // Keep checking an acknowledged application while the seller API still confirms a pending decision.
+            // Never extend the authorization window for a write.
+            if($state==='waiting'&&$confirmedReview&&(new UpcomingPayoutStore($this->db))->fiesta()===$company)$due=$now+1800;
+            else{$state='uncertain';$due=0;}
+        }
         if($state==='shipping_waiting'&&$now-(int)$row['created']>$this->reviewLimit($provider)){$state='shipping_unknown';$due=0;}
         if($state==='action_required'&&$now-(int)$row['created']>$this->reviewLimit($provider))$due=PHP_INT_MAX;
         $this->db->run('UPDATE '.self::TABLE.' SET state=?,receipt=?,due=?,payload=COALESCE(?,payload) WHERE company_id=? AND provider=? AND barcode=? AND state=? AND due=?',
@@ -788,7 +843,7 @@ final class MarketplacePublicationQueue
     private function tickDirect(array $row,int $deadline,int $now):bool
     {
         $company=(int)$row['company_id'];$provider=$row['provider'];$receipt=$row['receipt'];
-        $offer=$row['state']==='stock_required';
+        $offer=$row['state']==='stock_required';$resultPayload=null;
         $sending=$row['state']==='queued'||$offer;$state='rejected';$due=0;
         try{
             [$config,$version]=DirectListingRoutes::connection($this->db,$company,$provider);
@@ -807,6 +862,9 @@ final class MarketplacePublicationQueue
                 if(!self::directIdentityMatches($card,$payload))
                     throw new \DomainException('Stok kodu veya barkod değişti.');
                 $receipt=$offer?$gateway->offer($payload):$gateway->submit($payload);
+                if($offer&&in_array($provider,['mediamarkt','teknosa'],true)&&$row['receipt']!==''&&
+                    (new UpcomingPayoutStore($this->db))->fiesta()===$company)
+                    $resultPayload=[...$payload,'_catalogReceipt'=>$row['receipt']];
                 $state=$offer?'stock_waiting':'waiting';$due=$now+60;
             }else{
                 $state=$row['state']==='stock_waiting'?$gateway->reviewOffer($receipt,$payload):$gateway->review($receipt,$payload);
@@ -822,8 +880,8 @@ final class MarketplacePublicationQueue
         }
         if(!$sending&&$now-(int)$row['created']>604800&&in_array($state,['waiting','stock_waiting'],true)){$state='uncertain';$due=0;}
         if($state==='action_required')$due=PHP_INT_MAX;
-        $this->db->run('UPDATE '.self::TABLE.' SET state=?,receipt=?,due=? WHERE company_id=? AND provider=? AND barcode=? AND state=? AND due=?',
-            [$state,$receipt,$due,$company,$provider,$row['barcode'],$row['lease'],$now+90]);
+        $this->db->run('UPDATE '.self::TABLE.' SET state=?,receipt=?,due=?,payload=COALESCE(?,payload) WHERE company_id=? AND provider=? AND barcode=? AND state=? AND due=?',
+            [$state,$receipt,$due,$resultPayload===null?null:json_encode($resultPayload,JSON_THROW_ON_ERROR),$company,$provider,$row['barcode'],$row['lease'],$now+90]);
         return true;
     }
 

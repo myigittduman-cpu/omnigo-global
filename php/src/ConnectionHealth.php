@@ -22,11 +22,11 @@ final class ConnectionHealth
             $visible="(state IN ('failed','uncertain','queued','checking') OR (state='succeeded' AND NULLIF(receipt,'') IS NOT NULL))
                 AND NOT (state='failed' AND COALESCE(LENGTH(receipt),0)=0 AND HEX(COALESCE(message,''))=HEX(?))";
             $rows=$this->db->all("SELECT q.*,
-                CASE WHEN q.provider='amazontr' AND q.state='failed' AND q.message=? THEN 'closed' ELSE q.state END outcome
+                CASE WHEN q.provider='amazontr' AND q.state='failed' AND q.message LIKE ? THEN 'closed' ELSE q.state END outcome
                 FROM marketplace_price_jobs q
                 JOIN (SELECT company_id,provider,MAX(created) AS created FROM marketplace_price_jobs WHERE company_id=? AND $visible GROUP BY company_id,provider) newest
                 ON newest.company_id=q.company_id AND newest.provider=q.provider AND newest.created=q.created WHERE $visible",
-                [MarketplacePriceWorker::AMAZON_CLOSED,$company,self::PRICE_CANCELLED_BY_USER,self::PRICE_CANCELLED_BY_USER]);
+                [MarketplacePriceWorker::AMAZON_CLOSED.'%',$company,self::PRICE_CANCELLED_BY_USER,self::PRICE_CANCELLED_BY_USER]);
             foreach($rows as $row)$jobs[]=[...$row,'operation'=>'price','at'=>(int)$row['created']];
         }
         if(IntegrationImportSchema::tableAvailable($this->db,'marketplace_stock_requests','receipt_id')){

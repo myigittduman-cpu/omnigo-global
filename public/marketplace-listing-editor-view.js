@@ -43,6 +43,15 @@ function remoteControl(line,field,label,value){
 }
 
 export const canEditListing=line=>line.state==='waiting';
+export const canEditListingField=(line,field)=>canEditListing(line)&&line.manualBlocks?.[field]!==true;
+
+export function manualListingNote(line){
+ const {quantity,priceCents}=line.manualBlocks??{};
+ if(quantity&&priceCents)return 'İki tercih de seçili. Yeni Pazaryeri İlanı → Pazaryerine özel taslak bilgileri bölümünde birini veya ikisini kaldırıp taslağı kaydedin.';
+ if(quantity)return 'Manuel gönderim yalnız fiyatla sınırlı.';
+ if(priceCents)return 'Manuel gönderim yalnız adetle sınırlı.';
+ return '';
+}
 
 export function listingDisplayPriority(line){
  if(canEditListing(line))return 0;
@@ -74,7 +83,7 @@ export function listingRecordedValue(line,field){
 
 export function listingOverviewLines(lines,purchasePriceCents){
  const visible=lines.filter(line=>line.provider!=='Shopify'&&(line.state!=='unconnected'||line.hasListing||line.listingPresence==='present'));
- return orderedListingLines(visible).map(line=>`<tr><th scope="row">${platform(line.provider)}${listingDisplayPriority(line)===1?`<small class="listing-overview-availability">${esc(listingAvailability(line))}</small>`:''}</th>
+ return orderedListingLines(visible).map(line=>`<tr><th scope="row">${platform(line.provider)}${listingDisplayPriority(line)===1?`<small class="listing-overview-availability">${esc(listingAvailability(line))}</small>`:''}${manualListingNote(line)?`<small class="listing-overview-availability">${esc(manualListingNote(line))}</small>`:''}</th>
   <td>${esc(displayMoneyAmount(purchasePriceCents)||'—')}</td>
   <td>${esc(listingRecordedValue(line,'priceCents'))}</td>
   <td>${esc(listingRecordedValue(line,'quantity'))}</td></tr>`).join('')||
@@ -85,12 +94,14 @@ export function listingEditorLines(lines=[],purchasePriceCents=null){
  const channels=byProvider.has('Teknosa')?[...providers,'Teknosa']:providers;
  const rows=channels.map(provider=>byProvider.get(provider)??{provider,state:lines.length?'unconnected':'loading'});
  return orderedListingLines(rows).map(line=>{
-  const editable=canEditListing(line);
-  const availability=`<span data-listing-availability${editable?' hidden':''}>${editable?'':esc(listingAvailability(line))}</span>`;
+  const editable=canEditListingField(line,'priceCents')||canEditListingField(line,'quantity');
+  const editor=(field,label,value)=>canEditListingField(line,field)
+   ?`<span data-listing-availability="${field}" hidden></span>${remoteControl(line,field,label,value)}`
+   :`<span data-listing-availability="${field}">${esc(canEditListing(line)?manualListingNote(line):listingAvailability(line))}</span>`;
   return `<tr class="listing-transfer-line" data-sale-closed="${line.closed===true}" data-channel="${esc(line.provider)}" data-state="${esc(line.state)}">
    <th scope="row">${platform(line.provider)}</th><td data-listing-cost>${esc(displayMoneyAmount(purchasePriceCents)||'—')}</td>
-   <td>${esc(listingRecordedValue(line,'priceCents'))}</td><td>${availability}${editable?remoteControl(line,'priceCents','satış fiyatı',displayMoneyAmount(line.priceCents)):''}</td>
-   <td>${esc(listingRecordedValue(line,'quantity'))}</td><td class="listing-remote-stock">${availability}${editable?remoteControl(line,'quantity','stok adedi',Number.isSafeInteger(line.quantity)?String(line.quantity):''):''}</td>
+   <td>${esc(listingRecordedValue(line,'priceCents'))}</td><td>${editor('priceCents','satış fiyatı',displayMoneyAmount(line.priceCents))}</td>
+   <td>${esc(listingRecordedValue(line,'quantity'))}</td><td class="listing-remote-stock">${editor('quantity','stok adedi',Number.isSafeInteger(line.quantity)?String(line.quantity):'')}</td>
    <td data-listing-state>${listingEditorStatus(line)}</td><td><button type="button" class="btn" data-listing-send-channel disabled${editable?'':' hidden'}>Güncelle</button></td></tr>`;
  }).join('');
 }

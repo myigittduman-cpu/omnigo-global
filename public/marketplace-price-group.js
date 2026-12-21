@@ -2,8 +2,9 @@ import {api} from './api.js';
 import {openDialog,esc} from './ui.js';
 
 const states={queued:'Sırada',checking:'Pazaryerinden doğrulanıyor',succeeded:'Fiyat doğrulandı',uncertain:'Kontrol gerekiyor',failed:'Başarısız',cancelled:'İptal edildi'};
-export function priceResultLabel({state}){
- return Object.hasOwn(states,state)?states[state]:state;
+export function priceResultLabel({state,message}){
+ const label=Object.hasOwn(states,state)?states[state]:state;
+ return state==='succeeded'&&message?label+' · '+message:label;
 }
 
 export async function openPriceGroup(item,company,current){
@@ -14,11 +15,11 @@ export async function openPriceGroup(item,company,current){
  let timer;
  dialog.addEventListener('close',()=>clearTimeout(timer),{once:true});
  function show(rows){
-  status.textContent=rows.map(r=>r.provider+' · '+priceResultLabel(r)+(r.message?' · '+r.message:'')).join(' / ');
+  status.textContent=rows.map(r=>r.provider+' · '+priceResultLabel(r)+(r.state!=='succeeded'&&r.message?' · '+r.message:'')).join(' / ');
   if(rows.some(r=>['queued','checking'].includes(r.state)))timer=setTimeout(poll,5000);
  }
  async function poll(){if(!alive())return;try{const r=await api(path+'&priceRequest='+id);if(alive())show(r.results);}catch(e){if(alive())status.textContent=e.message;}}
- try{const r=await api('/inventory/active-marketplace-listings'+suffix+'&productKey='+encodeURIComponent(item.writeTarget.productKey));
+ try{const r=await api('/inventory/active-marketplace-listings'+suffix+'&priceTargets=1&productKey='+encodeURIComponent(item.writeTarget.productKey));
   if(!alive())return;status.textContent=r.targets.map(t=>t.provider+' · '+t.sku).join(' / ')||'Uygun aktif ilan yok.';button.disabled=!r.targets.length;
   if(r.latestPrice){const history=document.createElement('p');history.textContent='Son fiyat gönderimi · '+(Number(r.latestPrice.price)/100).toLocaleString('tr-TR',{style:'currency',currency:'TRY'})+' · '+r.latestPrice.results.map(x=>x.provider+': '+priceResultLabel(x)).join(' / ');form.prepend(history);}
  }catch(e){if(alive())status.textContent=e.message;return;}

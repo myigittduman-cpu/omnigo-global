@@ -3,9 +3,27 @@ import assert from 'node:assert/strict';
 import {stockCardsView} from '../public/stock-cards-view.js';
 import {inventoryView} from '../public/inventory-view.js';
 import {matchingStockCategories} from '../public/stock-category-search.js';
+import {categoryMappingFields,changedCategoryMappings} from '../public/stock-category-editor.js';
 import {workspaceNavigation} from '../public/workspace-navigation.js';
 import {stockCardViewForRole} from '../public/customer-modules.js';
 import {productWorkspaceShell,stockCardWorkspaceTabs,stockCardListings} from '../public/product-workspace-view.js';
+
+test('Yalnız sunucunun etkinleştirdiği kanallar için değişen kategori kodları gönderilir',()=>{
+ const category={terms:{channels:{n11:{categoryId:'00055'}}}};
+ const allowed=[{id:'n11',label:'n11',categoryMapping:true},{id:'amazontr',label:'Amazon',categoryMapping:true}];
+ const others=[{id:'other',label:'Other'},{id:'hidden',label:'Hidden',categoryMapping:false}];
+ const channels=[...allowed,...others];
+ assert.equal(categoryMappingFields(category,others),'');
+ const html=categoryMappingFields(category,channels);
+ assert.match(html,/name="category-n11"[^>]*value="00055"/);
+ assert.match(html,/name="category-amazontr"/);
+ assert.doesNotMatch(html,/commission|shippingCents|category-other|category-hidden/);
+ const values=new Map([['category-n11','00055'],['category-amazontr',''],['category-hidden','99']]);
+ assert.equal(changedCategoryMappings(category,channels,values),null);
+ values.set('category-amazontr',' SINK ');
+ values.set('category-n11','');
+ assert.deepEqual(changedCategoryMappings(category,channels,values),{channels:{n11:{categoryId:''},amazontr:{categoryId:'SINK'}}});
+});
 
 test('Ürün sayısı ve stok modeli yeni sonuçlar beklenirken yerinde kalır',()=>{
  const data={settings:{mode:'horoz',marketplaceManagement:true},total:751};

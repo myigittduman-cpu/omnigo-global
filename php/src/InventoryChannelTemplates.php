@@ -15,13 +15,19 @@ final class InventoryChannelTemplates
 
     public function channels(int $company):array
     {
-        $channels=array_values(array_map(static fn($item)=>['id'=>$item['provider'],'label'=>$item['name']],array_filter(
-            (new CustomerMarketplaces($this->db))->listing($company),static fn($item)=>$item['selected']||$item['configured']
-        )));
-        if(InventoryWorkflow::enabled($this->db,$company)){
+        $workflow=InventoryWorkflow::enabled($this->db,$company);
+        $mapping=$workflow&&$company!==1&&(new UpcomingPayoutStore($this->db))->fiesta()===$company;
+        $channels=[];
+        foreach((new CustomerMarketplaces($this->db))->listing($company) as $item){
+            if(!$item['selected']&&!$item['configured'])continue;
+            // Koçtaş resolves an existing catalogue offer by EAN, not by seller category.
+            $eligible=$mapping&&$item['selected']&&$item['configured']&&!$item['hidden']&&$item['provider']!=='koctas';
+            $channels[]=['id'=>$item['provider'],'label'=>$item['name'],...($eligible?['categoryMapping'=>true]:[])];
+        }
+        if($workflow){
             foreach((new DirectMarketplaceConnections($this->db))->listing($company) as $item)
                 if(in_array($item['provider'],DirectListingPublication::PROVIDERS,true)&&$item['selected']&&$item['configured']&&!$item['hidden'])
-                    $channels[]=['id'=>$item['provider'],'label'=>$item['name'],'direct'=>true];
+                    $channels[]=['id'=>$item['provider'],'label'=>$item['name'],'direct'=>true,...($mapping?['categoryMapping'=>true]:[])];
         }
         return $channels;
     }
@@ -69,7 +75,8 @@ final class InventoryChannelTemplates
         $product=InventoryProductContent::product($this->db,$company,$key);
         $categories=new InventoryCategories($this->db);
         $path=$categories->assignment($company,$product['product_key'])['categoryId'];
-        $lookup=array_column($categories->list($company),null,'id');
+        $channels=$this->channels($company);
+        $lookup=array_column($categories->list($company,$channels),null,'id');
         $variables=['[name]'=>$product['title'],'[sku]'=>$product['sku'],'[barcode]'=>$product['barcode'],'[description]'=>$descriptions[0]];
         for($i=1;$i<6;$i++)$variables['[description'.$i.']']=$descriptions[$i];
         return array_map(function($channel)use($company,$path,$lookup,$variables){
@@ -80,7 +87,7 @@ final class InventoryChannelTemplates
             $mapped=$lookup[$path]??null;
             return [...$channel,'categoryId'=>($mapped['active']??false)?($mapped['terms']['channels'][$channel['id']]['categoryId']??''):'','templateCategory'=>$template?$lookup[$key]['path']:'',
                 'title'=>self::render($template['title']??'[name]',$variables,500),'description'=>self::render($template['description']??'[description]',$variables,8000)];
-        },$this->channels($company));
+        },$channels);
     }
 
     private static function render(string $template,array $variables,int $limit):string

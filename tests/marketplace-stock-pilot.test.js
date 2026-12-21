@@ -8,6 +8,19 @@ import {workspaceNavigation} from '../public/workspace-navigation.js';
 import {stockListingPages,stockListingRows,stockProviderOptions} from '../public/marketplace-stock-list-view.js';
 import {changedListingValues} from '../public/marketplace-listing-edits.js';
 import {listingTransferLines,listingEditorLines,listingOverviewLines,listingTransferStatus} from '../public/marketplace-listing-editor-view.js';
+
+test('Kayıtlı kanal tercihleri yalnız kısıtlanan alanı kapatır, çakışma taslağa yönlendirir',()=>{
+ const row={provider:'Hepsiburada',state:'waiting',quantity:5,priceCents:12345,hasListing:true};
+ for(const [blocked,allowed] of [['priceCents','quantity'],['quantity','priceCents']]){
+  const html=listingEditorLines([{...row,manualBlocks:{[blocked]:true}}]);
+  assert.ok(!html.includes('data-listing-field="'+blocked+'"'));
+  assert.ok(html.includes('data-listing-field="'+allowed+'"'));
+ }
+ const both=[{...row,manualBlocks:{quantity:true,priceCents:true}}];
+ assert.doesNotMatch(listingEditorLines(both),/data-listing-field=/);
+ for(const html of [listingEditorLines(both),listingOverviewLines(both)])
+  assert.match(html,/İki tercih de seçili.*Yeni Pazaryeri İlanı.*taslağı kaydedin/);
+});
 import {stockSettingsReports} from '../public/marketplace-stock-settings.js';
 import {stockChangeBody,stockRecheckState} from '../public/marketplace-stock-list-action.js';
 import {blockedTransferRows,transferProgressRows,transferProgressPanel} from '../public/marketplace-transfer-progress.js';

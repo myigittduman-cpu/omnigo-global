@@ -168,6 +168,16 @@ try{
     assertTransfer($failed['requestId']===$firstPrice['requestId']&&$failed['lines'][0]['retryable'],'A definite failure exposes the retry action.');
     assertTransfer($transfers->status(2,$keyForEditor,0,'incomplete')['items'][0]===$failed,'Filtre tekrar gönderim bilgilerini değiştirmemeli.');
     $retry=['previousId'=>$firstPrice['requestId'],'provider'=>'Hepsiburada','requestId'=>'retry-fixture-second-price','confirmed'=>true];
+    $db->run("UPDATE companies SET name='FIESTA ANKASTRE' WHERE id=2");
+    $drafts=['hepsiburada'=>['sellerFields'=>['stockOnly'=>true]]];
+    $db->run('INSERT INTO inventory_product_content(company_id,product_key,payload,version) VALUES(2,?,?,1)',
+        [$keyForEditor,json_encode(['listingDrafts'=>$drafts],JSON_THROW_ON_ERROR)]);
+    try{
+        $transfers->retry(2,$retry,$fixture->actor);
+        throw new RuntimeException('A manual retry ignored the saved stock-only preference.');
+    }catch(DomainException $error){assertTransfer(str_contains($error->getMessage(),'manuel gönderim'),'Retry must explain the manual restriction.');}
+    $db->run('DELETE FROM inventory_product_content WHERE company_id=2 AND product_key=?',[$keyForEditor]);
+    $db->run("UPDATE companies SET name='Örnek B' WHERE id=2");
     $retried=$transfers->retry(2,$retry,$fixture->actor);
     assertTransfer(!$retried['done']&&$retried===$transfers->retry(2,$retry,$fixture->actor),'A lost retry response resumes the same request.');
     $next();

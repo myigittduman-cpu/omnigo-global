@@ -9,13 +9,13 @@ final class InventoryMetadataWriter
     public function apply(int $company,array $item):bool
     {
         $write=function()use($company,$item):bool{
-            $this->db->one('SELECT id FROM companies WHERE id=?'.$this->db->lock(),[$company]);
-            return $this->applyLocked($company,$item);
+            $store=$this->db->one('SELECT id,name FROM companies WHERE id=?'.$this->db->lock(),[$company]);
+            return $this->applyLocked($company,$item,($store['name']??null)==='FIESTA ANKASTRE');
         };
         return $this->db->pdo->inTransaction()?$write():$this->db->transaction($write);
     }
 
-    private function applyLocked(int $company,array $item):bool
+    private function applyLocked(int $company,array $item,bool $barcodeDirectory):bool
     {
         if(trim($item['sku'])==='')return false;
         $key=InventoryLiveSkuIdentity::load($this->db,$company)->key($item['sku']);
@@ -32,15 +32,18 @@ final class InventoryMetadataWriter
         // Catalogue details must not move a row, change quantities/prices or remap a saved identity.
         if(!$manual&&(str_starts_with($product['title'],'Stok kodu:')||$product['title']===$product['sku']))
             $this->db->run('UPDATE inventory_products SET title=?,version=version+1 WHERE company_id=? AND product_key=?',[$item['title'],$company,$key]);
-        if(!$manual&&$product['barcode']===''&&InventoryCatalog::validGtin($item['barcode']))$this->db->run('UPDATE inventory_products SET barcode=? WHERE company_id=? AND product_key=?',[$item['barcode'],$company,$key]);
+        $validBarcode=InventoryCatalog::validGtin($item['barcode']);
+        if(!$manual&&$product['barcode']===''&&$validBarcode)$this->db->run('UPDATE inventory_products SET barcode=? WHERE company_id=? AND product_key=?',[$item['barcode'],$company,$key]);
         foreach($listings as $listing){
             $evidence=json_decode($listing['evidence'],true,32,JSON_THROW_ON_ERROR);
             $before=$evidence;
-            $evidence['metadataTitle']=$item['title'];$evidence['metadataAt']=gmdate('c');
-            if(InventoryCatalog::validGtin($item['barcode']))$evidence['metadataBarcode']=$item['barcode'];
+            $evidence['metadataTitle']=$item['title'];
+            // A title-only refresh must not renew an earlier barcode observation in the directory.
+            if(!$barcodeDirectory||$validBarcode||empty($evidence['metadataBarcode']))$evidence['metadataAt']=gmdate('c');
+            if($validBarcode)$evidence['metadataBarcode']=$item['barcode'];
             unset($evidence['hepsiburadaPublicationFields']);
             if(($evidence['sourceCatalogId']??'')!==''&&$evidence['sourceCatalogId']===($item['hbSku']??null)&&
-                InventoryCatalog::validGtin($item['barcode'])&&!empty($item['publication']))
+                $validBarcode&&!empty($item['publication']))
                 $evidence['hepsiburadaPublicationFields']=['catalogId'=>$item['hbSku'],'barcode'=>$item['barcode'],'values'=>$item['publication']];
             $content=InventoryImageCandidates::captureGallery($evidence,$item['content']??[],$item['images']??[]);
             if($content)$evidence['metadataContent']=array_replace($evidence['metadataContent']??[],$content);

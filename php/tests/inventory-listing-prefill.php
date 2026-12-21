@@ -44,6 +44,10 @@ $read=fn(int $company=1,mixed $source='hepsiburada',mixed $target='n11')=>$prefi
     $company,$key,$content->configuration($company,$key),$source,$target
 );
 $before=$db->one('SELECT total_changes() n');
+check($content->configuration(1,$key)['publicationProduct']['folderSelectionEnabled']===true&&
+    !$content->configuration(2,$key)['publicationProduct']['folderSelectionEnabled']&&
+    !isset($content->configuration(3,$key)['publicationProduct']['folderSelectionEnabled']),
+    'Klasör seçimi yalnız Fiesta ilanlarında açılmalı.');
 $result=$read();
 check($result['title']==='Güncel başlık 1'&&$read(2)['title']==='Güncel başlık 2','Aynı anahtar diğer mağazanın ürününü taşımamalı.');
 check($result['quantity']===8&&$result['priceCents']===12345&&$result['vatRate']===20,'Güncel ilan tutarı, KDV ve adedi korunmalı.');
@@ -53,6 +57,10 @@ check((array)$result['attributes']===['Renk'=>'Siyah','KDV Oranı'=>'%20','Geni�
     !str_contains(json_encode($result),'HBC12345')&&!isset($result['categoryId'])&&!isset($result['barcode']),
     'Kaynak kategori ve kimlikler aktarılmamalı.');
 check($before===$db->one('SELECT total_changes() n'),'Ön dolum veritabanına yazmamalı.');
+$db->run("INSERT INTO inventory_product_content(company_id,product_key,payload,version) VALUES(1,?,?,1)",[$other,
+    json_encode(['variants'=>[['sku'=>'S-3']],'descriptions'=>array_fill(0,6,''),'images'=>[]])]);
+check(!$content->configuration(1,$other)['publicationProduct']['folderSelectionEnabled'],
+    'Ayrı bir kart seçilmeden çok varyantlı ürüne klasör bağlanmamalı.');
 $_GET=['productKey'=>$key,'sourceProvider'=>'hepsiburada','targetProvider'=>'n11'];
 try{(new InventoryContentRoutes($db))->handle('product-configuration',1,'GET',['role'=>'client','company_id'=>1]);}
 catch(HttpError $error){$status=$error->getCode();}

@@ -185,7 +185,7 @@ function draftForm(channel,saved,locked,item,storeRules,schema,hepsiburada,detai
  const profile=product?.profile;
  const details=product?.details??{};
  const gallery=(product?.images??[]).map(id=>'gallery:'+id);
- const galleryLimit=channel.id==='n11'?10:8;
+ const galleryLimit=publicationImageLimit(channel);
  const dimensions={origin:product?.origin,weight:details.weightKg?.replace(',','.'),desi:details.desi?.replace(',','.')};
  const value=(key,fallback='')=>draft?.[key]??fallback;
  const submission={...(detailed?{...dimensions,images:gallery.slice(0,galleryLimit)}:{}),
@@ -547,6 +547,7 @@ export async function mountInventoryProductConfiguration(panel,item,{company,cur
     }
     mountImageSelection(imageField,{company,key:item.key,current:alive,signal,names:imageNames,gallery:galleryIds,cap:publicationImageLimit(channel)});
     if(!locked)mountListingGalleryPicker(pick,{company,item,imageField,channel,current:alive,signal,version:()=>version,names:imageNames,
+     folderSelectionEnabled:detailed&&publicationProduct?.folderSelectionEnabled===true&&variants.length===0,
      onBusy:setBusy,
      onVersion(next,images){
       version=next;

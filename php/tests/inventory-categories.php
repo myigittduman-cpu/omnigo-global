@@ -1,7 +1,7 @@
 <?php
 declare(strict_types=1);
 require dirname(__DIR__).'/bootstrap.php';
-use Omnigo\{Database,InventoryCategories,InventoryRead,InventorySchema};
+use Omnigo\{Database,InventoryCategories,InventoryChannelTemplates,InventoryRead,InventorySchema};
 
 function check(bool $value,string $message):void
 {
@@ -46,4 +46,36 @@ rejected(fn()=>$categories->assign(1,['productKey'=>$rootKey,'categoryId'=>'','v
 $cleared=$categories->assign(1,['productKey'=>$rootKey,'categoryId'=>'','version'=>$assigned['version']]);
 check($cleared===['categoryId'=>'','version'=>2],'Atama kaldırılınca sürüm korunmalı.');
 check(array_map('intval',array_column($db->all('SELECT quantity FROM inventory_products ORDER BY company_id,product_key'),'quantity'))===[9,7,15],'Stok adetleri korunmalı.');
+$db->run("INSERT INTO companies VALUES (3,'TERZİOĞLU SHOP'),(4,'FIESTA ANKASTRE'),(5,'VİZYONA')");
+$when=gmdate('c');
+foreach([3,4,5] as $company){
+    foreach(['n11'=>'n11','pazarama'=>'Pazarama','hepsiburada'=>'Hepsiburada','koctas'=>'Koçtaş'] as $provider=>$label){
+        $db->run("INSERT INTO records(company_id,kind,payload,updated) VALUES (?,'channels',?,?)",[$company,
+            json_encode(['name'=>$label,'selected'=>true,'status'=>'active','hidden'=>$provider==='pazarama']),$when]);
+        if($provider!=='hepsiburada')$db->run("INSERT INTO records(company_id,kind,payload,updated) VALUES (?,?,'{}',?)",
+            [$company,'integration_'.$provider,$when]);
+    }
+}
+$templates=new InventoryChannelTemplates($db);
+$eligible=fn(int $company)=>array_values(array_column(array_filter($templates->channels($company),
+    static fn(array $row)=>!empty($row['categoryMapping'])),'id'));
+check($eligible(4)===['n11']&&!$eligible(3)&&!$eligible(5),'Yalnız görünür, bağlı ve kategoriyle yayınlanan Fiesta kanalı seçilebilmeli.');
+$new=['name'=>'Ürün','terms'=>['channels'=>['n11'=>['categoryId'=>'00055']]]];
+foreach([2,3,5] as $company)rejected(fn()=>$categories->save($company,$new),InvalidArgumentException::class);
+foreach(['koctas','shopify','pazarama','hepsiburada','amazontr'] as $provider)
+    rejected(fn()=>$categories->save(4,['name'=>'Hatalı','terms'=>['channels'=>[$provider=>['categoryId'=>'9']]]]),InvalidArgumentException::class);
+foreach([['shippingCents'=>25,...$new['terms']],['channels'=>['n11'=>['categoryId'=>'4','commissionBasisPoints'=>10]]]] as $terms)
+    rejected(fn()=>$categories->save(4,['name'=>'Hatalı','terms'=>$terms]),InvalidArgumentException::class);
+check(!$categories->list(4),'Hatalı kategori eşlemeleri kısmen kaydedilmemeli.');
+$category=$categories->save(4,$new);
+$db->run("INSERT INTO inventory_products(company_id,product_key,title,sku,barcode,image_url,quantity,updated) VALUES (4,?,'Kart','SKU-1','','',7,?)",[$rootKey,$when]);
+$categories->assign(4,['productKey'=>$rootKey,'categoryId'=>$category['id'],'version'=>0]);
+$mapping=fn()=>array_column($templates->preview(4,$rootKey,array_fill(0,6,'')),'categoryId','id');
+check($mapping()['n11']==='00055'&&$categories->list(4)[0]['terms']===$new['terms'],'Kategori kodu yalnız ilgili kart ve kanalda metin olarak önerilmeli.');
+$db->run("DELETE FROM records WHERE company_id=4 AND kind='integration_n11'");
+check($mapping()['n11']===''&&!isset($categories->list(4)[0]['terms']),'Bağlantı kesilince kayıtlı kod görünmemeli veya önerilmemeli.');
+rejected(fn()=>$categories->save(4,[...$category,...$new]),InvalidArgumentException::class);
+$db->run("INSERT INTO records(company_id,kind,payload,updated) VALUES (4,'integration_n11','{}',?)",[$when]);
+$categories->save(4,[...$category,'name'=>'Ürün','terms'=>['channels'=>['n11'=>['categoryId'=>'']]]]);
+check($mapping()['n11']==='','Kullanıcı eşlemeyi kaldırabilmeli.');
 echo "Kategori ağacı, kart ataması, alt kategori filtresi, mağaza sınırı ve stok koruması geçti.\n";

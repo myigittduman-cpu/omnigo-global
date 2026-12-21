@@ -55,7 +55,7 @@ final class MarketplaceStockRoutes
         $queue=new MarketplaceStockQueue($this->db,new MarketplaceStockPolicy($this->db),$pilot);
         try{
             if($method==='GET'&&$pilot&&isset($_GET['editor'])){
-                Http::json((new MarketplaceListingTransfers($this->db))->editor($company,(string)$_GET['editor']));
+                Http::json((new MarketplaceListingTransfers($this->db))->editor($company,(string)$_GET['editor'],manual:true));
             }
             if($method==='GET'&&$pilot&&isset($_GET['transfer'])){
                 Http::json((new MarketplaceListingTransfers($this->db))->latest($company,(string)$_GET['transfer'],isset($_GET['requestId'])?(string)$_GET['requestId']:null));

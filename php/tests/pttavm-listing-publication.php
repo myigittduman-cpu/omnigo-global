@@ -1,7 +1,7 @@
 <?php
 declare(strict_types=1);
 require dirname(__DIR__).'/bootstrap.php';
-use Omnigo\PttavmListingPublication;
+use Omnigo\{Database,MarketplacePublicationQueue,PttavmListingPublication};
 
 $check=static function(bool $ok,string $message):void{
     if(!$ok)throw new RuntimeException($message);
@@ -37,4 +37,42 @@ foreach([
         foreach($unexpected as $field)$check(!str_contains($error->getMessage(),$field),'Geçerli alan tekrar istendi — '.$field);
     }
 }
+$config=['enabled'=>true,'sellerId'=>'42','apiKey'=>'fake','accessToken'=>'fake','_publicationApproved'=>true];
+$calls=0;
+$gateway=new PttavmListingPublication(static function()use(&$calls){
+    $calls++;
+    throw new RuntimeException('Geçersiz paket bilgisiyle istek yapılamaz.');
+});
+foreach([0,0.0,-1,0.009,'0',null,INF,NAN,301] as $invalidDesi){
+    try{
+        $gateway->submit($config,[...$item,'desi'=>$invalidDesi],time()+10);
+        throw new RuntimeException('Eski kuyrukta hatalı desi ile gönderim yapılmamalı.');
+    }catch(DomainException $error){
+        $check(str_contains($error->getMessage(),'desi')&&$calls===0,'Desi gönderimden önce tekrar doğrulanmalı.');
+    }
+}
+$db=new Database(['dsn'=>'sqlite::memory:']);
+$db->run('CREATE TABLE companies(id INTEGER PRIMARY KEY,name TEXT NOT NULL)');
+$db->run("INSERT INTO companies VALUES(1,'FIESTA ANKASTRE'),(2,'Başka mağaza')");
+MarketplacePublicationQueue::install($db);
+$sample=[...$item,'brand'=>'TEKA'];
+$addHistory=static function(string $key,string $brand,array $changes=[],int $company=1,int $version=1,string $state='approved')use($db){
+    $payload=['brand'=>$brand,'categoryId'=>34,...$changes];
+    $db->run("INSERT INTO marketplace_publications(company_id,provider,barcode,product_key,actor_id,connection_version,payload,state,receipt,due,created)
+        VALUES(?,'pttavm',?,?,1,?,?,?,'receipt-test',0,0)",[$company,$key,$key,$version,json_encode($payload,JSON_THROW_ON_ERROR),$state]);
+};
+$addHistory('other-company','TeKA',company:2);
+$addHistory('other-version','TeKA',version:2);
+$addHistory('other-category','TeKA',['categoryId'=>35]);
+$addHistory('other-state','TeKA',state:'rejected');
+$addHistory('warning','TeKA',['_pttIssue'=>'Marka doğrulanamadı.']);
+$addHistory('different-brand','Teka Plus');
+$check(PttavmListingPublication::withApprovedBrand($db,1,1,$sample)===$sample,'İlgisiz ve uyarılı markalar örnek alınmamalı.');
+$addHistory('approved-1','Teka');
+$addHistory('approved-2','Teka');
+$check(PttavmListingPublication::withApprovedBrand($db,1,1,$sample)===[...$sample,'brand'=>'Teka'],
+    'Aynı bağlantı ve kategorideki tek doğrulanmış yazım kullanılmalı.');
+$check(PttavmListingPublication::withApprovedBrand($db,2,1,$sample)===$sample,'Başka mağazanın gönderimine dokunulmamalı.');
+$addHistory('approved-3','TeKa');
+$check(PttavmListingPublication::withApprovedBrand($db,1,1,$sample)===$sample,'Çelişkili yazımlar varsa otomatik değişiklik yapılmamalı.');
 echo "PTT AVM otomatik değerler ve alan bazlı gönderim kontrolleri geçti.\n";

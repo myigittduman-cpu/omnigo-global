@@ -23,6 +23,8 @@ check($read->invoke($health,$one)['n11']==='error','Sonucu belirsiz stok gönder
 check($read->invoke($health,$two)===[],'Kuyruk sonucu müşteri bazında ayrılır');
 $db->run('INSERT INTO marketplace_price_jobs VALUES(?,?,?,?,?,?)',[$one,'amazontr',++$now,'failed','price-3',\Omnigo\MarketplacePriceWorker::AMAZON_CLOSED]);
 check($read->invoke($health,$one)['amazontr']==='price_closed','Satışa kapalı Amazon ilanı doğrulanmış fiyat göstermez');
+$db->run("UPDATE marketplace_price_jobs SET message=? WHERE provider='amazontr'",[\Omnigo\MarketplacePriceWorker::AMAZON_CLOSED.' Stok 1 adetten 0 adede değişti.']);
+check($read->invoke($health,$one)['amazontr']==='price_closed','Stok uyarısı Amazon kapanış sonucunu değiştirmemeli.');
 
 \Omnigo\InventorySchema::install($db);
 foreach(['listing_key TEXT','product_key TEXT','sku TEXT','remote_id TEXT','connection_version INTEGER'] as $column){

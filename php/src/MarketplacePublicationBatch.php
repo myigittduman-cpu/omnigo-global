@@ -38,6 +38,7 @@ final class MarketplacePublicationBatch
         $owners=$this->jobOwners($company,$key,$keys);
         $existing=$this->sellerChannels($company,$key,$keys);
         $rows=[];
+        $fiesta=(new UpcomingPayoutStore($this->db))->fiesta()===$company;
         $deadline=time()+24;
         foreach(array_keys($selected) as $provider){
             $draft=$drafts[$provider]??null;
@@ -54,7 +55,7 @@ final class MarketplacePublicationBatch
                     InventoryPublicationProfile::requireChannel($content['publicationProduct']['profile']??null,$provider,$draft);
                 }
                 $rows[]=[...$row,...$this->process($company,$card,$actor,$version,$provider,$draft,$content['variants']!==[],$submit,$deadline,
-                    $owners[$provider]??$key,isset($existing[$channels[$provider]['label']]))];
+                    $owners[$provider]??$key,isset($existing[$channels[$provider]['label']]),$fiesta)];
             }catch(\DomainException|\InvalidArgumentException|\OutOfBoundsException|HttpError $error){
                 $rows[]=[...$row,'state'=>'blocked','message'=>$error->getMessage()];
             }catch(MarketplaceStockFailure $error){
@@ -113,7 +114,7 @@ final class MarketplacePublicationBatch
     }
 
     private function process(int $company,array $card,int $actor,int $version,string $provider,?array $draft,
-        bool $hasVariants,bool $submit,int $deadline,string $jobOwner,bool $existing):array
+        bool $hasVariants,bool $submit,int $deadline,string $jobOwner,bool $existing,bool $fiesta=false):array
     {
         if(!$this->queue->ready())throw new \DomainException('İlan kuyruğu hazır değil.');
         if($hasVariants)throw new \DomainException('Bu gönderim tek barkodlu ürünleri destekliyor.');
@@ -131,8 +132,13 @@ final class MarketplacePublicationBatch
             throw new \DomainException('Bu mağazada seçilen pazaryerine gönderim etkin değil.');
         if($draft===null)return ['state'=>'blocked','message'=>'Pazaryerinin ilan taslağını kaydedin.','missingFields'=>['İlan taslağı']];
         $direct=in_array($provider,DirectListingPublication::PROVIDERS,true);
-        if(!$direct&&($message=$this->queue->connectionStatus($company,$provider))!==null)
+        if(!$direct&&($message=$this->queue->connectionStatus($company,$provider))!==null){
+            if($fiesta&&str_contains($message,'omnigo_dev için')){
+                return ['state'=>'blocked','message'=>PublicationChannelSettings::missingAccess($provider),
+                    'missingFields'=>MarketplacePublicationRequirements::missing($provider,$card,$draft)];
+            }
             throw new \DomainException($message);
+        }
         $rules=[];
         if((!$submit||$provider==='hepsiburada')&&in_array($provider,['n11','trendyol','pazarama','hepsiburada'],true)&&!MarketplacePublicationRequirements::usesCatalog($provider,$draft)&&
             trim((string)($draft['categoryId']??''))!==''){
@@ -140,13 +146,16 @@ final class MarketplacePublicationBatch
             $rules=$this->queue->categoryFields($company,$provider,$draft['categoryId'],$deadline);
         }
         $missing=MarketplacePublicationRequirements::missing($provider,$card,$draft,$rules);
-        if($missing&&$provider!=='ciceksepeti')return self::incomplete($missing);
+        if($missing&&$provider!=='ciceksepeti'&&!($fiesta&&$direct))return self::incomplete($missing);
         $args=[...($draft['submissionFields']??[]),'provider'=>$provider,'confirmed'=>true,'version'=>$version];
         if($direct){
             if(time()+2>=$deadline)throw new \DomainException('Bu pazaryerinin doğrulamasını ayrı yeniden deneyin.');
             [$configuration,$connectionVersion]=DirectListingRoutes::connection($this->db,$company,$provider);
-            if(!DirectListingRoutes::approved($this->db,$company,$provider,$connectionVersion))
+            if(!DirectListingRoutes::approved($this->db,$company,$provider,$connectionVersion)){
+                if($fiesta)return ['state'=>'blocked','message'=>PublicationChannelSettings::missingAccess($provider),'missingFields'=>$missing];
                 throw new \DomainException('Canlı ilan gönderim yetkisi doğrulanmayı bekliyor.');
+            }
+            if($missing&&$provider!=='ciceksepeti')return self::incomplete($missing);
             $gateway=new DirectListingPublication($provider,$configuration,$deadline);
             if($provider==='ciceksepeti'){
                 // The gateway reuses the same seller-scoped category schema during preparation.

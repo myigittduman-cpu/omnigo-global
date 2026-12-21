@@ -27,7 +27,7 @@ final class MarketplacePriceWorker
         if(!$j)return false;
         $c=(int)$j['company_id'];$checking=$j['state']!=='queued';$attempt=(int)$j['attempts']+1;
         $state=$j['state'];$msg=null;$receipt=$j['receipt'];$delay=min(180,10*2**min($attempt,4));
-        $readStarted=null;
+        $readStarted=null;$stockKey=null;$stockWarning=null;
         $explicitRejections=false;
         $waiting=match($j['provider']){
             'pazarama'=>time()-(int)$j['created']<14400,
@@ -45,6 +45,10 @@ final class MarketplacePriceWorker
             }
             $config=($this->configuration)($c,$j['provider']);$gateway=$this->gateways?($this->gateways)($j['provider']):MarketplaceStockJob::gateway($j['provider'],$this->db,$c);
             if($config===null)throw new \DomainException('Pazaryeri bağlantısı bulunamadı.');
+            if((new UpcomingPayoutStore($this->db))->fiesta()===$c){
+                $stockKey=hash('sha256',implode("\0",['price-stock-v1',$c,$j['provider'],$j['connection_version'],
+                    $j['request_id'],$j['listing_key'],$j['sku'],$j['remote_id']]));
+            }
             $pttReadback=$checking&&$j['provider']==='pttavm'&&$receipt!==null;
             $price=(int)$j['price'];
             $status='done';
@@ -60,17 +64,19 @@ final class MarketplacePriceWorker
                 };
             }
             if($status==='failed'){
-                $this->db->run("UPDATE marketplace_price_jobs SET state='failed',attempts=?,message=? WHERE company_id=? AND request_id=? AND listing_key=?",[$attempt,'Pazaryeri fiyat güncellemesini reddetti.',$c,$j['request_id'],$j['listing_key']]);
-                return true;
+                $checking=false;
+                throw new \DomainException('Pazaryeri fiyat güncellemesini reddetti.');
             }
             $readStarted=time();
             $listing=$status==='pending'?null:MarketplaceStockJob::read($gateway,$config,$j['sku'],$j['remote_id'],$deadline);
             $matches=$listing!==null&&($j['provider']==='hepsiburada'?HepsiburadaStockIdentity::matchesRead($j,$listing):in_array($j['remote_id'],$listing['remoteIds'],true));
+            if($checking&&$stockKey!==null&&$matches&&$listing['merchantSku']===$j['sku']){
+                $stockWarning=$this->compareStock($stockKey,$listing['quantity']??null);
+            }
             if($j['provider']==='amazontr'&&$checking&&$receipt!==null&&$matches&&$listing['merchantSku']===$j['sku']
                 &&$listing['saleActive']===false&&$listing['quantity']===0&&time()-(int)$j['created']>=3600){
-                $this->db->run("UPDATE marketplace_price_jobs SET state='failed',attempts=?,message=? WHERE company_id=? AND request_id=? AND listing_key=?",
-                    [$attempt,self::AMAZON_CLOSED,$c,$j['request_id'],$j['listing_key']]);
-                return true;
+                $checking=false;
+                throw new \DomainException(self::AMAZON_CLOSED);
             }
             if($listing!==null&&(!$matches||$listing['merchantSku']!==$j['sku']||($listing['saleActive']!==true&&!($j['provider']==='koctas'&&($listing['writeEligible']??false)===true))||!is_int($listing['salePriceCents']??null)))throw new \DomainException('İlanın gönderim uygunluğu ve satış fiyatı doğrulanamadı.');
             $published=($listing['salePriceCents']??null)===$price;
@@ -81,7 +87,7 @@ final class MarketplacePriceWorker
             }
             if($status==='done'&&$published&&$configured)$state='succeeded';
             elseif(!$checking){
-                $this->db->run("UPDATE marketplace_price_jobs SET state='checking' WHERE company_id=? AND request_id=? AND listing_key=?",[$c,$j['request_id'],$j['listing_key']]);
+                if(!$this->beginWrite($j,$stockKey,$listing))return true;
                 $checking=true;$state='checking';
                 // Only these gateways distinguish validation and definite rejection from an ambiguous write.
                 $explicitRejections=$gateway instanceof N11StockGateway||$gateway instanceof TrendyolStockGateway||$gateway instanceof PazaramaStockGateway;
@@ -116,16 +122,46 @@ final class MarketplacePriceWorker
             $msg=$e instanceof \DomainException?$e->getMessage():'Fiyat işlemi tamamlanamadı.';
         }
         if($state==='uncertain')$delay=max($delay,self::READBACK_RETRY);
-        $save=function()use($j,$state,$delay,$attempt,$receipt,$msg,$c):void {
+        if($stockWarning!==null)$msg=trim(($msg??'').' '.$stockWarning);
+        $clearStock=$stockKey!==null&&($j['state']!=='queued'||$checking)&&in_array($state,['queued','failed','succeeded'],true);
+        $save=function()use($j,$state,$delay,$attempt,$receipt,$msg,$c,$clearStock,$stockKey):void {
             $this->db->run('UPDATE marketplace_price_jobs SET state=?,due=?,attempts=?,receipt=?,message=? WHERE company_id=? AND request_id=? AND listing_key=?',[$state,time()+$delay,$attempt,$receipt,$msg,$c,$j['request_id'],$j['listing_key']]);
+            if($clearStock)$this->db->run('DELETE FROM application_preferences WHERE preference_key=?',[$stockKey]);
         };
         if($state==='succeeded'&&$readStarted!==null){
             TransactionRetry::run($this->db,function()use($save,$j,$readStarted){
                 $save();
                 $this->saveVerifiedPrice($j,$readStarted);
             });
-        }else $save();
+        }elseif($clearStock)TransactionRetry::run($this->db,$save);
+        else $save();
         return true;
+    }
+
+    /** Persist the exact live quantity with the claim, before making any external call. */
+    private function beginWrite(array $job,?string $stockKey,array $listing):bool
+    {
+        $params=[$job['company_id'],$job['request_id'],$job['listing_key']];
+        $claim=fn()=>$this->db->run("UPDATE marketplace_price_jobs SET state='checking' WHERE company_id=? AND request_id=? AND listing_key=? AND state='queued'",$params)->rowCount()===1;
+        if($stockKey===null)return $claim();
+        $quantity=StockGatewayReceipt::quantity($listing['quantity']??null);
+        return TransactionRetry::run($this->db,function()use($claim,$stockKey,$quantity){
+            if(!$claim())return false;
+            $this->db->run('INSERT INTO application_preferences(preference_key,preference_value,version,updated) VALUES(?,?,1,?)',
+                [$stockKey,(string)$quantity,time()]);
+            return true;
+        });
+    }
+
+    /** A sale or another stock update may have occurred. A price job must never restore stock. */
+    private function compareStock(string $key,mixed $after):?string
+    {
+        $row=$this->db->one('SELECT preference_value FROM application_preferences WHERE preference_key=?',[$key]);
+        $before=filter_var($row['preference_value']??null,FILTER_VALIDATE_INT,['options'=>['min_range'=>0,'max_range'=>100000000]]);
+        if($before===false||!is_int($after)||$after<0||$after>100000000)
+            return 'Stok karşılaştırılamadı. Pazaryerindeki güncel adedi kontrol edin.';
+        if($before===$after)return null;
+        return "Fiyat işlemi sırasında stok $before adetten $after adede değişti. Eski stok geri yazılmadı. Son satışları ve stok hareketlerini kontrol edin.";
     }
 
     private function saveVerifiedPrice(array $job,int $readStarted):void

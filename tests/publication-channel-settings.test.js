@@ -110,3 +110,14 @@ test('closing a batch or changing stores prevents late results and errors from a
   assert.equal(body.innerHTML,previous);
  }
 });
+
+test('operation receipts remain distinct from seller permissions and untrusted status values',async()=>{
+ const {calls,body,load}=fixture();
+ const loaded=load();
+ calls[0].resolve({channels:[{...channel,evidence:{
+  listing:'unverified',offer:'verified',stock:'unchanged',price:'uncertain',open:'unsupported',close:'<img>'
+ }}]});
+ await loaded;
+ assert.match(body.innerHTML,/Yeni ürün.*Kayıt yok.*Katalogdan satış.*Doğrulandı.*Stok.*Değer zaten aynı.*Fiyat.*Sonuç belirsiz.*Desteklenmiyor.*Bilinmiyor/s);
+ assert.doesNotMatch(body.innerHTML,/<img>/);
+});

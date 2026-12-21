@@ -32,6 +32,27 @@ try{
     foreach($fixture->gateways as $gateway)$gateway->receiptStatus='done';
     $common=new InventoryCommonStock($db);
     $dispatch=new InventoryCommonStockDispatch($db,$vault);
+    $preferences=static function(bool $stockOnly,bool $priceOnly)use($db,$card):void{
+        $draft=['provider'=>'hepsiburada','sellerFields'=>compact('stockOnly','priceOnly')];
+        $payload=['images'=>[],'descriptions'=>array_fill(0,6,''),'listingDrafts'=>['hepsiburada'=>$draft]];
+        $db->run('INSERT OR REPLACE INTO inventory_product_content(company_id,product_key,payload,version) VALUES(2,?,?,1)',[$card,json_encode($payload,JSON_THROW_ON_ERROR)]);
+    };
+    $preferences(false,false);
+    check($transfers->manualBlocks(2,$card)===[],'Unchecked preferences must not restrict a manual edit.');
+    $preferences(true,true);
+    $restricted=array_column($transfers->editor(2,$card,manual:true)['lines'],null,'provider');
+    check($restricted['Hepsiburada']['manualBlocks']===['priceCents'=>true,'quantity'=>true]
+        &&!isset($restricted['n11']['manualBlocks'])&&!array_column($transfers->editor(2,$card)['lines'],'manualBlocks'),
+        'Only the selected provider and the manual editor may expose these restrictions.');
+    foreach([['priceCents'=>10000],['quantity'=>0]] as $change){
+        try{
+            $transfers->submit(2,['cardKey'=>$card,'confirmed'=>true,'requestId'=>'test-manual-guard-001',
+                'changes'=>[['provider'=>'Hepsiburada',...$change]]],$fixture->actor,commonEdit:true);
+            throw new RuntimeException('A blocked manual field reached the queue.');
+        }catch(DomainException $error){check(str_contains($error->getMessage(),'manuel gönderim'),'The saved preference must reject the manual field.');}
+    }
+    $preferences(false,true);
+    check($transfers->manualBlocks(2,$card)===['Hepsiburada'=>['quantity'=>true]],'Price only must still allow a manual price.');
     $line=['provider'=>'n11','lineKey'=>str_repeat('a',64),'productKey'=>$card,'orderNumber'=>'N11-ORDER',
         'placedAt'=>gmdate('c',time()-100),'ordered'=>1,'cancelled'=>0,'returned'=>0];
 
@@ -96,7 +117,12 @@ try{
 
     $manual=['productKey'=>$card,'amount'=>7,'requestId'=>'test-stock-absolute-001'];
     $service=new ProductStockTransfer($db,$vault);
+    $filtered=$service->submit(2,[...$manual,'requestId'=>'test-manual-guard-002'],$fixture->actor);
+    check(!isset($filtered['changes']['Hepsiburada'])&&count($filtered['changes'])===2,'Manual stock must skip price-only offers without disturbing automatic stock.');
+    $db->run('DELETE FROM marketplace_listing_transfers WHERE company_id=2 AND request_id=?',[$filtered['requestId']]);
+    $preferences(false,false);
     $edit=$service->submit(2,$manual,$fixture->actor);
+    $preferences(false,true);
     check(array_column($edit['changes'],'quantity')===[7,7,7]&&$service->submit(2,$manual,$fixture->actor)===$edit,
         'A shared edit queues one identical amount for all eligible channels and is idempotent.');
     $detail=(new InventoryRead($db))->productDetail(2,$card)['items'][0];
@@ -116,6 +142,7 @@ try{
     $worker->tick();
     check((new InventoryRead($db))->productDetail(2,$card)['items'][0]['quantity']===7,'Omnigo displays the verified marketplace count.');
 
+    $preferences(false,false);
     $service->submit(2,[...$manual,'amount'=>8,'requestId'=>'test-stock-absolute-002'],$fixture->actor);
     $worker->tick();
     $projection->apply(2,[...$line,'lineKey'=>str_repeat('c',64)],5);
@@ -141,6 +168,9 @@ try{
         &&!(new Omnigo\MarketplaceStockPolicy($db))->option(2)&&!$dispatch->tick()&&$common->pending(2,$card)===$prior,
         'Vizyona reads its own catalogue without enqueuing common stock sends.');
     $db->run("UPDATE companies SET name='TERZİOĞLU SHOP' WHERE id=2");
+    $preferences(true,true);
+    check($transfers->manualBlocks(2,$card)===[],'A different tenant with the same settings remains unaffected.');
+    $db->run('DELETE FROM inventory_product_content WHERE company_id=2 AND product_key=?',[$card]);
     $shopStock=(new InventoryRead($db))->productDetail(2,$card);
     $shopEditor=$transfers->editor(2,$card);
     $content=new Omnigo\InventoryProductContent($db,new Omnigo\InventoryImageFile(sys_get_temp_dir()));

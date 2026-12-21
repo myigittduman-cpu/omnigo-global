@@ -7,7 +7,7 @@ import {mountProductStockField} from './product-stock-field.js';
 import {productPriceSummary} from './product-workspace-view.js';
 import {mountProductPurchaseField} from './product-price-fields.js';
 import {enhanceMoneyInputs} from './money-inputs.js';
-import {canEditListing,listingAvailability,listingDisplayPriority,listingEditorLines,listingEditorStatus,listingOverviewLines,listingRecordedValue} from './marketplace-listing-editor-view.js';
+import {canEditListing,canEditListingField,manualListingNote,listingAvailability,listingDisplayPriority,listingEditorLines,listingEditorStatus,listingOverviewLines,listingRecordedValue} from './marketplace-listing-editor-view.js';
 import {mountListingWindow,mountTransferProgress,transferProgressPanel} from './marketplace-transfer-progress.js';
 
 const quantityLimit=100000000;
@@ -171,7 +171,7 @@ export function mountListingEditor(target,item,{current,company,settings,capabil
   channelWindow.open(channelButtons.find(button=>button.dataset.openChannel===mode));
  }
  for(const button of channelButtons)button.onclick=()=>showChannels(button.dataset.openChannel);
- const sharedTargets=()=>snapshot.filter(line=>canEditListing(line)&&!line.closed&&line.provider!=='Shopify');
+ const sharedTargets=()=>snapshot.filter(line=>canEditListingField(line,'priceCents')&&!line.closed&&line.provider!=='Shopify');
  function enableSubmit(){
   const sharedChanged=sharedPrice&&changed(sharedPrice);
   submit.disabled=sending||!product||!ambiguous&&!sharedChanged&&!fields().some(input=>changed(input)&&(!broadcast||input.closest('tr').dataset.channel!=='Shopify'&&input.closest('tr').dataset.saleClosed!=='true'));
@@ -246,12 +246,13 @@ export function mountListingEditor(target,item,{current,company,settings,capabil
    row.cells[2].textContent=listingRecordedValue(line,'priceCents');
    row.cells[4].textContent=listingRecordedValue(line,'quantity');
    for(const note of row.querySelectorAll('[data-listing-availability]')){
-    note.hidden=editable;
-    note.textContent=editable?'':listingAvailability(line);
+    note.hidden=canEditListingField(line,note.dataset.listingAvailability);
+    note.textContent=note.hidden?'':editable?manualListingNote(line):listingAvailability(line);
    }
-   for(const control of row.querySelectorAll('.listing-remote-control,[data-listing-send-channel]'))control.hidden=!editable;
+   row.querySelector('[data-listing-send-channel]').hidden=!(canEditListingField(line,'priceCents')||canEditListingField(line,'quantity'));
    for(const input of row.querySelectorAll('[data-listing-field]')){
-    input.disabled=!editable;
+    input.disabled=!canEditListingField(line,input.dataset.listingField);
+    input.closest('.listing-remote-control').hidden=input.disabled;
     if(input.value!==input.defaultValue||input===document.activeElement)continue;
     const key=input.dataset.listingField,value=state.values[key];
     const formatted=value==null?'':key==='quantity'?String(value):'₺'+displayMoneyAmount(value);
@@ -291,7 +292,7 @@ export function mountListingEditor(target,item,{current,company,settings,capabil
   const incoming=[...(data.pending??[])];
   if(data.latest?.requestId&&!incoming.some(job=>job.requestId===data.latest.requestId))incoming.push(data.latest);
   if(JSON.stringify(snapshot)!==JSON.stringify(data.lines))refreshNeeded=true;
-  const nextLayout=JSON.stringify(data.lines.map(line=>[line.provider,listingDisplayPriority(line)]));
+  const nextLayout=JSON.stringify(data.lines.map(line=>[line.provider,listingDisplayPriority(line),line.manualBlocks]));
   if(layout!==nextLayout){
    renderChannelLayout(data.lines);
    layout=nextLayout;

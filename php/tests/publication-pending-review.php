@@ -1,0 +1,52 @@
+<?php
+declare(strict_types=1);
+require dirname(__DIR__).'/bootstrap.php';
+use Omnigo\{Database,DirectMarketplaceSyncAdapter,MarketplacePublicationQueue,PublicationPendingReview,MarketplacePublicationAccess};
+
+function pendingCheck(bool $ok,string $message):void
+{
+    if(!$ok)throw new RuntimeException($message);
+}
+$db=new Database(['dsn'=>'sqlite::memory:']);
+$schema=file_get_contents(__DIR__.'/schema.sqlite.sql');
+if($schema===false)throw new RuntimeException('Fixture unavailable.');
+$db->pdo->exec($schema);
+$db->run("INSERT INTO companies VALUES(7,'FIESTA ANKASTRE'),(8,'OTHER')");
+$db->run('CREATE TABLE inventory_catalog_jobs(company_id INT,provider TEXT,last_success TEXT,error TEXT)');
+MarketplacePublicationQueue::install($db);
+$now=time();
+$p='ciceksepeti';
+$key=DirectMarketplaceSyncAdapter::stateKey(7,$p,'stock');
+$write=static function(string $key,array $data)use($db):void{
+    $db->run("INSERT OR REPLACE INTO application_preferences VALUES(?,?,3,1)",[$key,json_encode($data,JSON_THROW_ON_ERROR)]);
+};
+$write('direct_marketplace:7:'.$p,[]);
+$write(MarketplacePublicationAccess::preferenceKey(7,$p),['approved'=>true,'connectionVersion'=>3,'integrator'=>'omnigo_dev','stageVerified'=>true]);
+$state=['connectionVersion'=>3,'lastCompletedAt'=>gmdate('c',$now-5),'catalogPassStartedAt'=>$now-60,'catalogFullCoverage'=>true,'catalogPending'=>[]];
+$db->run("INSERT INTO inventory_catalog_jobs VALUES(7,?,?,NULL)",[$p,$state['lastCompletedAt']]);
+for($i=0;$i<170;++$i){
+    $pair=['sku'=>'S'.$i,'barcode'=>'CODE'.$i];
+    $state['catalogPending'][]=$pair;
+    if($i===161)$pair['sku']='different';
+    if($i===162)$pair['barcode']='different';
+    $db->run("INSERT INTO marketplace_publications VALUES(?,?,?,?,1,?,?,?,?,?,?)",
+        [$i===163?8:7,$p,'CODE'.$i,hash('sha256','S'.$i),$i===164?2:3,json_encode($pair,JSON_THROW_ON_ERROR),
+            $i===165?'queued':'waiting',$i===166?'':'receipt'.$i,$i===167?$now+70:$now-15,$i>=168?$now-5:$now-240]);
+}
+$review=new PublicationPendingReview($db);
+$queue=new MarketplacePublicationQueue($db);
+foreach([['catalogFullCoverage'=>false],['connectionVersion'=>4],['catalogPassStartedAt'=>$now-1805],
+    ['catalogPending'=>[...$state['catalogPending'],$state['catalogPending'][0]]]] as $invalid){
+    $write($key,$invalid+$state);
+    pendingCheck($review->refresh(7,$now)===0,'Partial, stale, ambiguous or mismatched snapshot reused.');
+}
+$write($key,$state);
+pendingCheck($review->refresh(8,$now)===0,'Company boundary failed.');
+pendingCheck($review->refresh(7,$now)===161,'Unexpected number of deferred polls.');
+pendingCheck($review->refresh(7,$now)===0,'Same snapshot must be idempotent.');
+pendingCheck((int)$db->one('SELECT COUNT(*) n FROM marketplace_publications WHERE due=? AND state=?',[$now+1740,'waiting'])['n']===161,'Ineligible rows changed.');
+pendingCheck((int)$db->one("SELECT COUNT(*) n FROM marketplace_publications WHERE state='waiting'")['n']===169,'A poll changed a publication status.');
+pendingCheck(isset($queue->status(7,hash('sha256','S1'),$p)['message']),'Confirmed pending status missing.');
+pendingCheck(!isset($queue->status(7,hash('sha256','S162'),$p)['message']),'Wrong identity shown as confirmed.');
+pendingCheck(!$queue->reconcilePttavm(8,hash('sha256','S1'),time()+20),'Cross-company recheck permitted.');
+echo "Publication review coverage, identity and repeat safety verified.\n";

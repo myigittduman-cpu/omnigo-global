@@ -158,3 +158,13 @@ $pttWorker->tick(time()+30);
 $pttResult=$q->results(2,'ptt-price-mismatch')[0];
 if($pttResult['state']!=='failed'||$pttResult['message']!==MarketplacePriceWorker::PTT_PRICE_DIFFERENT)
     throw new RuntimeException('Tamamlanan PTT işleminin yayındaki fiyat farkı kaydedilmeli.');
+
+$db->run("UPDATE companies SET name='FIESTA ANKASTRE' WHERE id=2");
+$drafts=['hepsiburada'=>['sellerFields'=>['stockOnly'=>true]],'n11'=>['sellerFields'=>['stockOnly'=>false]]];
+$db->run('INSERT INTO inventory_product_content(company_id,product_key,payload,version) VALUES(2,?,?,1)',
+    [$key,json_encode(['listingDrafts'=>$drafts],JSON_THROW_ON_ERROR)]);
+$manual=[...$body,'requestId'=>'manual-price-filter-001'];
+$filtered=$q->add(2,$manual,$f->actor);
+if(array_column($filtered,'provider')!==['n11','trendyol'])throw new RuntimeException('Sadece adet güncellenen ilan toplu fiyata eklendi.');
+$db->run('UPDATE inventory_product_content SET payload=? WHERE company_id=2 AND product_key=?',['{}',$key]);
+if($q->add(2,$manual,$f->actor)!==$filtered)throw new RuntimeException('Tercih değişikliği önceki gönderimin hedeflerini değiştirdi.');

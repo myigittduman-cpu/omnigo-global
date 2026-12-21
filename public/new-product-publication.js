@@ -64,10 +64,23 @@ function publicationHistory(states){
   .map(([key,name])=>esc(name)+' '+states[key].toLocaleString('tr-TR')).join(' · ')||'—';
 }
 
+function publicationOperations(evidence){
+ if(!evidence||!Object.keys(evidence).length)return '';
+ const operations={listing:'Yeni ürün',offer:'Katalogdan satış',stock:'Stok',price:'Fiyat',open:'Açma',close:'Kapatma'};
+ const states={verified:'Doğrulandı',pending:'Bekliyor',rejected:'Reddedildi',uncertain:'Sonuç belirsiz',
+  failed:'Doğrulanamadı',unverified:'Kayıt yok',unsupported:'Desteklenmiyor',unchanged:'Değer zaten aynı'};
+ return '<div class="publication-proof">'+Object.entries(operations).filter(([key])=>Object.hasOwn(evidence,key))
+  .map(([key,label])=>{
+   const value=evidence[key],attention=['failed','uncertain','rejected'].includes(value);
+   const text=Object.hasOwn(states,value)?states[value]:'Bilinmiyor';
+   return '<div'+(attention?' class="publication-missing"':'')+'><span>'+esc(label)+'</span> <span>'+esc(text)+'</span></div>';
+  }).join('')+'</div>';
+}
+
 function publicationSettingsTable(rows){
  const permission=value=>value===true?'Açık':value===false?'Kapalı':value===null?'İlk deneme':'—';
  const toggle=value=>value===true?'Destekleniyor':value===false?'Desteklenmiyor':'—';
- return `<p class="form-help">İzinler mağaza ayarlarını gösterir. Stok izni fiyat gönderimini doğrulamaz. Aç/kapat desteği, Omnigo’nun stok ve fiyatı koruyarak satış durumunu değiştirebildiği kanalları gösterir. Gönderim sonucunu önizleme tablosundan takip edebilirsiniz.</p>
+ return `<p class="form-help">İzinler mağaza ayarlarını gösterir. Stok izni fiyat gönderimini doğrulamaz. Aç/kapat desteği, Omnigo’nun stok ve fiyatı koruyarak satış durumunu değiştirebildiği kanalları gösterir. Geçmiş, bu bağlantıdaki ürün ve katalog başvurularını ve son stok, fiyat, açma ve kapatma işlemlerini gösterir. “Değer zaten aynı” durumunda gönderim doğrulanmamıştır.</p>
   <div class="corporate-table-viewport product-workspace-table publication-preview-table" role="region" tabindex="0" aria-label="Pazaryeri gönderim ayarları">
    <table class="corporate-table" aria-label="Pazaryeri izinleri ve ilan kontrolleri"><thead><tr>
     <th scope="col">Pazaryeri</th><th scope="col">Mağaza ayarları</th><th scope="col">Yeni ilan ve görsel</th>
@@ -78,7 +91,7 @@ function publicationSettingsTable(rows){
     <td class="publication-state">${esc(row.mode||'—')}${row.issue?`<small class="publication-missing">${esc(row.issue)}</small>`:''}
      <div><small>Görsel · ${esc(row.media||'—')}</small></div></td>
     <td class="publication-state">${esc(row.priceRule||'—')}</td>
-    <td>${esc(row.identity||'—')}<div><small>Aç/kapat · ${toggle(row.toggle)}</small></div></td><td>${publicationHistory(row.states)}</td>
+    <td>${esc(row.identity||'—')}<div><small>Aç/kapat · ${toggle(row.toggle)}</small></div></td><td><div>${publicationHistory(row.states)}</div>${publicationOperations(row.evidence)}</td>
    </tr>`).join('')}</tbody></table>
   </div>`;
 }
@@ -298,19 +311,167 @@ export function mountPublicationBatch(trigger,{company,item,channels,current,sig
  };
 }
 
-function mountGalleryUpload(trigger,{path,imageField,cap,current,signal,version,onVersion,read,send,names,onBusy}){
+const galleryTypes=['image/jpeg','image/png','image/webp'];
+const validGalleryFile=file=>file.size>0&&file.size<=5242880&&galleryTypes.includes(file.type);
+
+// A folder is a local selection aid, never a product or variant identifier.
+export function listingImageFolders(files){
+ const folders=new Map(),order=new Intl.Collator('tr',{numeric:true});
+ for(const file of files){
+  if(!validGalleryFile(file))continue;
+  const path=file.webkitRelativePath??'';
+  const folder=path.slice(0,Math.max(0,path.lastIndexOf('/')));
+  if(!folders.has(folder))folders.set(folder,[]);
+  folders.get(folder).push(file);
+ }
+ return [...folders].sort(([a],[b])=>order.compare(a,b)).map(([name,entries])=>({
+  name,images:entries.sort((a,b)=>order.compare(a.name,b.name))
+ }));
+}
+
+function openImageFolder(files,{item,channel,available,existing,active,signal,uploadFiles,button}){
+ const folders=listingImageFolders(files);
+ if(!folders.length)throw new Error('Klasörde 5 MB sınırına uygun JPEG, PNG veya WebP bulunamadı.');
+ const skipped=files.length-folders.reduce((sum,folder)=>sum+folder.images.length,0);
+ const dialog=document.createElement('dialog');
+ dialog.className='action-confirm-dialog new-product-publication-dialog';
+ dialog.setAttribute('aria-label','Klasörden görsel seç');
+ dialog.innerHTML=`<header><h2>${esc(channel.label)} · Klasörden görsel seç</h2><button type="button" class="btn" data-close>Vazgeç</button></header>
+  <p>${[item.title,item.sku,item.barcode].filter(Boolean).map(value=>esc(value)).join(' · ')}</p>
+  <p>Yalnız bu stok kartına ait görselleri seçin. ${existing?'Seçtikleriniz mevcut sıranın sonuna eklenir.':'İlk seçtiğiniz görsel kapak olur.'} ${skipped?skipped+' dosya türü veya boyutu nedeniyle atlandı.':''}</p>
+  <label>Ürün veya varyant klasörü
+   <select data-folder>${folders.length>1?'<option value="">Klasör seçin</option>':''}${folders.map(({name,images},index)=>
+    '<option value="'+index+'">'+esc(name||'Seçilen klasör')+' ('+images.length+')</option>').join('')}</select>
+  </label>
+  <div class="new-product-gallery"></div>
+  <div class="product-editor-actions">
+   <button type="button" class="btn" data-previous>Önceki</button><span data-folder-page></span><button type="button" class="btn" data-next>Sonraki</button>
+  </div>
+  <p class="form-help" role="status"></p>
+  <button type="button" class="btn primary" data-upload disabled>Galeriye yükle ve ilana ekle</button>`;
+ const select=dialog.querySelector('[data-folder]'),gallery=dialog.querySelector('.new-product-gallery');
+ const submit=dialog.querySelector('[data-upload]'),status=dialog.querySelector('[role=status]');
+ const previous=dialog.querySelector('[data-previous]'),next=dialog.querySelector('[data-next]'),page=dialog.querySelector('[data-folder-page]');
+ const selected=[],pageSize=12;
+ let offset=0,revision=0;
+ function update(){
+  for(const input of gallery.querySelectorAll('input')){
+   const index=selected.indexOf(input.file);
+   input.checked=index>=0;
+   input.disabled=!input.ready||(!input.checked&&selected.length>=available);
+   input.nextElementSibling.textContent=input.checked?(existing+index===0?'Kapak':(existing+index+1)+'. görsel'):input.ready?'Seç':'';
+  }
+  submit.disabled=selected.length===0;
+  status.textContent=selected.length+' / '+available+' görsel seçildi. Yükledikten sonra görsel sırasını değiştirebilirsiniz.';
+ }
+ async function render(){
+  const batch=++revision;
+  const images=folders[select.value]?.images??[];
+  previous.hidden=next.hidden=page.hidden=images.length<=pageSize;
+  previous.disabled=offset===0;next.disabled=offset+pageSize>=images.length;
+  page.textContent=(1+offset/pageSize)+' / '+Math.ceil(images.length/pageSize);
+  const slice=images.slice(offset,offset+pageSize);
+  gallery.innerHTML=slice.map(file=>`<label><canvas width="108" height="108" aria-hidden="true"></canvas>
+   <span><input type="checkbox" disabled><span></span></span><span>${esc(file.name)}</span></label>`).join('');
+  const rows=[...gallery.querySelectorAll('label')];
+  update();
+  // Decode one preview at a time. No blob URL or external request is needed.
+  for(const [i,row] of rows.entries()){
+   if(!dialog.open||!active()||revision!==batch)return;
+   const input=row.querySelector('input'),file=slice[i],canvas=row.querySelector('canvas');
+   let image;
+   try{
+    image=await createImageBitmap(file);
+    if(!dialog.open||!active()||revision!==batch)return;
+    if(image.width>4096||image.height>4096||image.width*image.height>16000000){
+     canvas.hidden=true;
+     input.replaceWith('En fazla 4096 × 4096 piksel ve 16 megapiksel seçin.');continue;
+    }
+    const scale=Math.min(canvas.width/image.width,canvas.height/image.height);
+    const width=image.width*scale,height=image.height*scale;
+    canvas.getContext('2d').drawImage(image,(canvas.width-width)/2,(canvas.height-height)/2,width,height);
+    input.file=file;input.ready=true;
+    input.onchange=()=>{
+     if(!dialog.open||!active()||revision!==batch)return;
+     const index=selected.indexOf(file);
+     if(input.checked&&index<0&&selected.length<available)selected.push(file);
+     if(!input.checked&&index>=0)selected.splice(index,1);
+     update();
+    };
+    update();
+   }catch{
+    canvas.hidden=true;
+    input.replaceWith('Görsel okunamadı.');
+   }finally{image?.close();}
+  }
+ }
+ select.onchange=()=>{selected.length=0;offset=0;void render();};
+ previous.onclick=()=>{offset-=pageSize;void render();};
+ next.onclick=()=>{offset+=pageSize;void render();};
+ const close=()=>{if(dialog.open)dialog.close();};
+ dialog.querySelector('[data-close]').onclick=close;
+ submit.onclick=()=>{
+  if(!dialog.open||!active()||!selected.length||selected.length>available)return;
+  close();
+  return uploadFiles([...selected]);
+ };
+ signal.addEventListener('abort',close,{once:true});
+ dialog.addEventListener('close',()=>{
+  signal.removeEventListener('abort',close);dialog.remove();
+  if(active())button.focus({preventScroll:true});
+ },{once:true});
+ document.body.append(dialog);showDesktopDialog(dialog);void render();
+}
+
+function mountGalleryUpload(trigger,{path,imageField,cap,current,signal,version,onVersion,read,send,names,onBusy,folderSelectionEnabled,item,channel}){
  const button=document.createElement('button'),input=document.createElement('input'),status=document.createElement('p');
  button.type='button';button.className='btn';button.textContent='Bilgisayardan yükle';
- input.type='file';input.multiple=true;input.accept='image/jpeg,image/png,image/webp';input.hidden=true;
+ input.type='file';input.multiple=true;input.accept=galleryTypes.join(',');input.hidden=true;
  status.className='form-help';status.setAttribute('role','status');status.hidden=true;
  trigger.after(button,input);
  trigger.closest('section').append(status);
  imageField.addEventListener?.('input',()=>{status.hidden=true;},{signal});
  const active=()=>current()&&!signal.aborted;
  button.onclick=()=>{if(active()&&!trigger.disabled&&!button.disabled)input.click();};
- input.onchange=async()=>{
+ input.onchange=()=>{
   const files=Array.from(input.files??[]);
   input.value='';
+  return uploadFiles(files);
+ };
+ if(folderSelectionEnabled&&'webkitdirectory' in input&&typeof createImageBitmap==='function'){
+  const folder=input.cloneNode(),pick=document.createElement('button');
+  folder.webkitdirectory=true;
+  pick.type='button';pick.className='btn';pick.textContent='Klasörden seç';
+  input.after(pick,folder);
+  pick.onclick=()=>{if(active()&&!trigger.disabled&&!button.disabled)folder.click();};
+  folder.onchange=async()=>{
+   const files=Array.from(folder.files??[]);
+   folder.value='';
+   if(!active()||!files.length||pick.disabled||trigger.disabled||button.disabled||imageField.matches(':disabled'))return;
+   const draft=imageField.value,before=version(),existing=imageLines(imageField).length;
+   pick.disabled=true;
+   try{
+    if(existing>=cap)throw new Error('İlanda en fazla '+cap+' görsel seçilebilir. Önce bir görsel kaldırın.');
+    const content=await read(path,'GET',undefined,{signal});
+    if(!active()||trigger.disabled||imageField.matches(':disabled')||trigger.closest('details')?.open===false)return;
+    if(content.version!==before||before!==version()||draft!==imageField.value)
+     throw new Error('Ürün içeriği değişti. Kartı yenileyip tekrar deneyin.');
+    if(content.images.length>=12)throw new Error('Ürün galerisinde yer kalmadı. Görseller ve Açıklamalar bölümünü kontrol edin.');
+    status.hidden=true;
+    openImageFolder(files,{item,channel,available:Math.min(12-content.images.length,cap-existing),existing,active,signal,button:pick,
+     uploadFiles:selection=>{
+      if(!active())return;
+      if(before!==version()||draft!==imageField.value){
+       status.hidden=false;status.textContent='Ürün veya görseller değişti. Klasörü tekrar seçin.';return;
+      }
+      return uploadFiles(selection,content);
+     }
+    });
+   }catch(failure){if(active()){status.hidden=false;status.textContent=failure.message;}}
+   finally{pick.disabled=false;}
+  };
+ }
+ async function uploadFiles(files,content=null){
   if(!active()||!files.length||trigger.disabled||button.disabled)return;
   const editor=trigger.closest('.product-channel-content');
   if(editor?.inert||imageField.matches(':disabled'))return;
@@ -323,11 +484,11 @@ function mountGalleryUpload(trigger,{path,imageField,cap,current,signal,version,
    const selected=imageLines(imageField);
    if(selected.length+files.length>cap)throw new Error('Bu ilanda en fazla '+cap+' görsel seçebilirsiniz.');
    for(const file of files){
-    if(!file.size||file.size>5242880||!['image/jpeg','image/png','image/webp'].includes(file.type))
+    if(!validGalleryFile(file))
      throw new Error(file.name+' için en fazla 5 MB boyutunda JPEG, PNG veya WebP seçin.');
    }
    status.textContent='Ürün galerisi kontrol ediliyor…';
-   let content=await read(path,'GET',undefined,{signal});
+   content??=await read(path,'GET',undefined,{signal});
    if(!active())return;
    if(content.images.length+files.length>12)throw new Error('Ürün galerisinde en fazla 12 görsel saklanabilir.');
    for(const file of files){
@@ -359,13 +520,13 @@ function mountGalleryUpload(trigger,{path,imageField,cap,current,signal,version,
    status.hidden=false;
    button.disabled=trigger.disabled=false;
   }
- };
+ }
 }
 
-export function mountListingGalleryPicker(trigger,{company,item,imageField,channel,current,signal,version,onVersion,read=api,send=upload,names=new Map(),onBusy}){
+export function mountListingGalleryPicker(trigger,{company,item,imageField,channel,current,signal,version,onVersion,read=api,send=upload,names=new Map(),onBusy,folderSelectionEnabled=false}){
  const path='/inventory/product-content?'+new URLSearchParams({company,productKey:item.key});
  const cap=publicationImageLimit(channel);
- if(version&&onVersion)mountGalleryUpload(trigger,{path,imageField,cap,current,signal,version,onVersion,read,send,names,onBusy});
+ if(version&&onVersion)mountGalleryUpload(trigger,{path,imageField,cap,current,signal,version,onVersion,read,send,names,onBusy,folderSelectionEnabled,item,channel});
  trigger.onclick=async()=>{
   if(!current()||signal.aborted||trigger.disabled||imageField.matches(':disabled'))return;
   const draft=imageField.value;

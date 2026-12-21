@@ -44,10 +44,15 @@ function changeText(change){
  return values.join(' · ');
 }
 
-function resultStatus(line,expanded){
+export function resultStatus(line,expanded){
  const closed=line.state==='missing'&&line.closed===true;
  const label=closed?'Gönderilmedi · İlan satışa kapalı':labels[line.state]??'Kontrol ediliyor';
- if(line.state==='succeeded')return '<span class="transfer-progress-status" data-tone="success"><b aria-hidden="true">✓</b> Doğrulandı</span>';
+ if(line.state==='succeeded'){
+  const warnings=(line.details??[]).filter(entry=>entry.kind==='price'&&entry.state==='succeeded'&&entry.message);
+  if(warnings.length)return '<span class="transfer-progress-status" data-tone="working">Fiyat doğrulandı · Stoğu kontrol edin</span>'+
+   warnings.map(entry=>'<div><small>'+esc([entry.sku,entry.message].filter(Boolean).join(' · '))+'</small></div>').join('');
+  return '<span class="transfer-progress-status" data-tone="success"><b aria-hidden="true">✓</b> Doğrulandı</span>';
+ }
  if(!Object.hasOwn(errors,line.state))return `<span class="transfer-progress-status" data-tone="${line.state==='skipped'?'neutral':'working'}">${esc(label)}</span>`;
  const operations=line.details??[];
  return `<details class="transfer-progress-error" data-provider="${esc(line.provider)}" ${expanded?'open':''}>

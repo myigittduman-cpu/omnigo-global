@@ -40,6 +40,8 @@ final class ActiveMarketplaceListingRoutes
                 if($latest)$latest['results']=(new MarketplacePriceQueue($this->db))->results($company,$latest['request_id']);
             }
             $coverage=(new MarketplaceListingCoverage($this->db))->unavailable($company,$key,$targets);
+            if(($_GET['priceTargets']??null)==='1'&&(new UpcomingPayoutStore($this->db))->fiesta()===$company)
+                $targets=(new MarketplacePriceQueue($this->db))->manualTargets($company,$key,$targets);
             Http::json(['targets'=>$targets,'latestPrice'=>$latest,'unavailable'=>$coverage]);
         }
         $query=$_GET['query']??'';$provider=$_GET['provider']??'';$page=$_GET['page']??'0';

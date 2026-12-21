@@ -52,8 +52,8 @@ check($idefix->reviewStock($idefixConfig,$stockReceipt,$item,time()+20)==='appro
 check($idefix->submitStock($idefixConfig,$receipt,$item,time()+20)===null&&count($writes)===2,'Aynı doğrulanmış stok ve fiyat yeniden gönderilmez.');
 check($idefix->review($idefixConfig,$receipt,$barcode,time()+20,$item)==='approved','İdefix envanter değeri aynı stok kodu, barkod, fiyat ve adet ile doğrulanır.');
 
-$pttWrites=[];$pttPhase='duplicate';$target='42';$pttOffer=[];
-$ptt=new PttavmListingPublication(function($method,$url,$headers,$body)use($barcode,&$pttWrites,&$pttPhase,&$target,&$pttOffer){
+$pttWrites=[];$pttPhase='duplicate';$target='42';$pttOffer=[];$trackingItem=[];
+$ptt=new PttavmListingPublication(function($method,$url,$headers,$body)use($barcode,&$pttWrites,&$pttPhase,&$target,&$pttOffer,&$trackingItem){
     check(parse_url($url,PHP_URL_HOST)==='integration-api.pttavm.com','PttAVM bağlantısı sabit sağlayıcıda kalır.');
     $path=parse_url($url,PHP_URL_PATH);
     if(str_ends_with($path,'/products/search'))return reply([['shopId'=>$target,'urunId'=>123,'rowCount'=>$pttPhase==='partial'?2:1,
@@ -66,9 +66,9 @@ $ptt=new PttavmListingPublication(function($method,$url,$headers,$body)use($barc
     }
     if(str_ends_with($path,'/tracking-result/test-ptt')){
         check($method==='GET','PttAVM katalog sonucu stok-fiyat POST servisiyle karışmaz.');
-        $status=$pttPhase==='uppercase'?'COMPLETED':'Completed';
+        $status=match($pttPhase){'uppercase'=>'COMPLETED','cancelled'=>'CANCELLED',default=>'Completed'};
         return reply(['trackingId'=>'test-ptt','status'=>$status,'productsSubTrackingResult'=>['countOfTotalProducts'=>1,
-            'productBasedInfos'=>[['barcode'=>'SAMPLE-SKU','productId'=>54,'status'=>$status]]]]);
+            'productBasedInfos'=>[['barcode'=>'SAMPLE-SKU','productId'=>54,'status'=>$status,...$trackingItem]]]]);
     }
     if(str_ends_with($path,'/products')){
         if($pttPhase==='auth_error')return reply([],401);
@@ -133,8 +133,29 @@ $pttOffer=[];
 check($ptt->review($config,$pttReceipt,$barcode,time()+20,$pttItem)==='approved','PttAVM mağaza, barkod, satıcı kodu ve ürün kimliği eşleşir.');
 $pttPhase='uppercase';
 check($ptt->review($config,$pttReceipt,$barcode,time()+20,$pttItem)==='approved','PTT AVM büyük harfli takip sonucu da doğrulanır.');
+$brandItem=[...$pttItem,'brand'=>'TEKA'];
+$trackingItem=['failureReasons'=>['Geçersiz marka: TEKA']];
+check($ptt->review($config,$pttReceipt,$barcode,time()+20,$brandItem)==='approved'&&str_contains($ptt->issue()??'','marka'),
+    'Tek marka uyarısı ile tamamlanan satış, tüm değerler mağazada doğrulanırsa uyarıyla onaylanır.');
+foreach([['aktif'=>false],['mevcut'=>false],['miktar'=>1],['kdVli'=>120]] as $pttOffer)
+    check($ptt->review($config,$pttReceipt,$barcode,time()+20,$brandItem)==='waiting','Marka uyarısı stok, fiyat ve satış kontrolünü atlamaz.');
+foreach([['urunId'=>99],['shopId'=>43],['urunKodu'=>'OTHER'],['gtin'=>'OTHER']] as $pttOffer){
+    try{$ptt->review($config,$pttReceipt,$barcode,time()+20,$brandItem);throw new RuntimeException('Kimliği uyuşmayan marka uyarılı ilan onaylanmamalı.');}
+    catch(Omnigo\MarketplaceStockFailure|DomainException){}
+}
+$pttOffer=[];
+foreach([['Geçersiz marka: TEKA','Başka hata'],['Geçersiz marka: DİĞER'],['Desi 0'],['Başka hata']] as $reasons){
+    $trackingItem=['failureReasons'=>$reasons];
+    check($ptt->review($config,$pttReceipt,$barcode,time()+20,$brandItem)==='uncertain',
+        'Çelişkili takip sonucu yeni ilan denemesine veya onaya izin vermemeli.');
+}
+$trackingItem=['status'=>'CANCELLED','failureReasons'=>['Desi 0 geçersiz. <unsafe>']];
+check($ptt->review($config,$pttReceipt,$barcode,time()+20,$brandItem)==='rejected'&&str_contains($ptt->issue()??'','desi')
+    &&!str_contains($ptt->issue(),'<unsafe>'),'İptal edilen geçersiz desi için güvenli açıklama sunulmalı.');
+$trackingItem=[];
 $pttOffer=['miktar'=>3];
-check($ptt->review($config,$pttReceipt,$barcode,time()+20,$pttItem)==='waiting','Büyük harfli takip yanıtında da adet farklıysa işlem açık kalır.');
+check($ptt->review($config,$pttReceipt,$barcode,time()+20,$pttItem)==='waiting'&&$ptt->issue()===null,
+    'Büyük harfli takip yanıtında da adet farklıysa işlem açık kalır. Önceki uyarı taşınmaz.');
 $pttPhase='active';
 $pttOffer=[];
 
@@ -189,6 +210,37 @@ $pttPhase='active';
 check($queue->tick(time()+20)&&$queue->status(1,$key,'pttavm')['state']==='approved','PttAVM işçi sonucu katalogdan doğrular.');
 check($queue->enqueue(1,$key,1,$input)['state']==='approved'&&count($pttWrites)===$writesBefore+1,'PTT AVM onaylı ilanı yeniden kuyruğa almaz.');
 check($queue->status(2,$key,'pttavm')===null,'Başka mağazada ilan işi görünmez.');
+
+$db->pdo->beginTransaction();
+try{
+    $pttPhase='uppercase';
+    $trackingItem=['failureReasons'=>['Geçersiz marka: TEKA']];
+    $db->run("UPDATE marketplace_publications SET state='rejected', payload=? WHERE provider='pttavm'",[json_encode($brandItem,JSON_THROW_ON_ERROR)]);
+    check(!$queue->reconcilePttavm(1,$key,time()+20),'PTT AVM makbuz kontrolü pilot mağaza dışına taşmamalı.');
+    $db->run("UPDATE companies SET name='FIESTA ANKASTRE' WHERE id=1");
+    $pttOffer=['miktar'=>1];
+    check(!$queue->reconcilePttavm(1,$key,time()+20),'Stok uyuşmazlığında eski makbuz onaylanmamalı.');
+    $pttOffer=[];
+    check($queue->reconcilePttavm(1,$key,time()+20),'Uyarı içeren eski makbuz yeniden okunmalı.');
+    $status=$queue->status(1,$key,'pttavm');
+    check($status['state']==='approved'&&str_contains($status['message']??'','marka')&&$status['receipt']==='test-ptt',
+        'Satış onayı marka uyarısını ve ilk makbuzu korumalı.');
+    check(!$queue->reconcilePttavm(1,$key,time()+20),'Onaylı iş ikinci kez ele alınmamalı.');
+    $trackingItem=['status'=>'CANCELLED','failureReasons'=>["Desi 0 desi'den küçük veya eşit olamaz."]];
+    foreach(['uppercase','cancelled'] as $pttPhase){
+        $db->run("UPDATE marketplace_publications SET state='rejected', payload=? WHERE provider='pttavm'",
+            [json_encode([...$pttItem,'desi'=>0],JSON_THROW_ON_ERROR)]);
+        check($queue->reconcilePttavm(1,$key,time()+20),'İptal edilen eski gönderimin desi uyarısı okunmalı.');
+        $status=$queue->status(1,$key,'pttavm');
+        check($status['state']==='rejected'&&str_contains($status['message']??'','desi')&&$status['receipt']==='test-ptt',
+            'Geçersiz desi ile iptal edilen ilan satışa açılmış görünmemeli.');
+    }
+    check(count($pttWrites)===$writesBefore+1,'PTT AVM makbuz incelemesi ikinci ürün yazmamalı.');
+}finally{
+    $db->pdo->rollBack();
+    $pttPhase='active';
+    $trackingItem=[];
+}
 
 $idefixState='waiting_vendor_approve';$stock=0;$writes=[];
 $service->configure(1,$key,['section'=>'listingDraft','version'=>1,'draft'=>[

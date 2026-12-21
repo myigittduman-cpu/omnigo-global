@@ -68,6 +68,7 @@ final class InventoryProductContent
         return ['version'=>$data['version'],'variants'=>$data['variants']??[],'listingDrafts'=>array_values($data['listingDrafts']??[]),
             'batchPublicationEnabled'=>$batchEnabled,
             ...($batchEnabled?['publicationProduct'=>['origin'=>$data['details']['origin']??'','image'=>$data['images'][0]??null,
+                'folderSelectionEnabled'=>empty($data['variants'])&&(new UpcomingPayoutStore($this->db))->fiesta()===$company,
                 'description'=>$data['descriptions'][0]??'','images'=>$data['images'],'profile'=>$data['publication']??null,'details'=>$data['details']??[]]]:[]),
             'hepsiburadaPublication'=>HepsiburadaPublicationDefaults::read($this->db,$company,$card),
             'sellerFieldSchema'=>($company===1||$batchEnabled)?ListingDraftFields::CHANNELS:[],

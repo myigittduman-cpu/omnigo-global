@@ -191,6 +191,7 @@ final class MarketplaceListingTransfers
             $values=$prior['changes'][$provider]??['quantity'=>$row['quantity'],'priceCents'=>$row['price']];
             $changes=[$provider=>['quantity'=>isset($kinds['stock'])?(int)$values['quantity']:null,'priceCents'=>isset($kinds['price'])?(int)$values['priceCents']:null]];
             $stockToken=$prior['stockToken']??null;
+            if(!is_string($stockToken)||!str_starts_with($stockToken,'sync-'))$this->requireManualFields($company,$card,$changes);
             $commonStock=new InventoryCommonStock($this->db);
             if($changes[$provider]['quantity']!==null&&$commonStock->enabled($company)){
                 $movement=$commonStock->pending($company,$card,true);
@@ -252,7 +253,37 @@ final class MarketplaceListingTransfers
         return [...$this->result([...$row,'payload'=>$payload,'done'=>0]),'readback'=>true];
     }
 
-    public function editor(int $company,string $card): array
+    /** Only explicit flags on the current card's saved draft affect new manual approvals. */
+    public function manualBlocks(int $company,string $card):array
+    {
+        if((new UpcomingPayoutStore($this->db))->fiesta()!==$company||
+            !IntegrationImportSchema::tableAvailable($this->db,InventoryProductContent::TABLE,'payload'))return [];
+        $key=InventoryStockCard::primaryKey($this->db,$company,$card);
+        $row=$this->db->one('SELECT payload FROM '.InventoryProductContent::TABLE.' WHERE company_id=? AND product_key=?',[$company,$key]);
+        if(!$row)return [];
+        try{$content=json_decode($row['payload'],true,32,JSON_THROW_ON_ERROR);}
+        catch(\JsonException){throw new \DomainException('Ürünün kayıtlı gönderim tercihleri okunamadı. İlan taslağını kontrol edin.');}
+        $blocks=[];
+        foreach(ListingDraftFields::CHANNELS as $provider=>$schema){
+            $label=MarketplaceStockJob::CHANNELS[$provider]??null;
+            $draft=$content['listingDrafts'][$provider]??null;
+            if(!$label||!is_array($draft)||($draft['provider']??$provider)!==$provider)continue;
+            foreach(['stockOnly'=>'priceCents','priceOnly'=>'quantity'] as $option=>$field){
+                if(isset($schema[$option])&&($draft['sellerFields'][$option]??false)===true)$blocks[$label][$field]=true;
+            }
+        }
+        return $blocks;
+    }
+
+    private function requireManualFields(int $company,string $card,array $changes):void
+    {
+        foreach($this->manualBlocks($company,$card) as $provider=>$blocked){
+            if(array_intersect_key(array_filter($changes[$provider]??[],'is_int'),$blocked))
+                throw new \DomainException($provider.' için manuel gönderim kısıtlı. Yeni Pazaryeri İlanı bölümünde bu kartın pazaryerine özel taslak tercihlerini kontrol edin.');
+        }
+    }
+
+    public function editor(int $company,string $card,bool $manual=false): array
     {
         if(!preg_match('/^[a-f0-9]{64}$/D',$card))throw new \InvalidArgumentException('Stok kartı geçersiz.');
         (new InventoryVisibility($this->db))->requireVisible($company,$card);
@@ -265,8 +296,10 @@ final class MarketplaceListingTransfers
         $totals=InventoryTotals::calculate($mode,$quantity,$snapshots,$shared);
         $snapshotsByProvider=[];
         foreach($snapshots as $offer)$snapshotsByProvider[$offer['provider']][]=$offer;
+        $blocks=$manual?$this->manualBlocks($company,$card):[];
         $lines=[];
         foreach($plan['lines'] as $line){
+            if(isset($blocks[$line['provider']]))$line['manualBlocks']=$blocks[$line['provider']];
             $offers=array_values(array_filter($snapshotsByProvider[$line['provider']]??[],
                 static fn(array $offer):bool=>($offer['catalogPresent']??true)!==false));
             // Keep the approved offer family distinct from closed or obsolete records.
@@ -413,6 +446,12 @@ final class MarketplaceListingTransfers
                 unset($plan['targets']['Pazarama']);
                 foreach($plan['lines'] as &$line)if($line['provider']==='Pazarama')$line['state']='skipped';
                 unset($line);
+            }
+            // The common-stock revision is supplied internally, never accepted from the HTTP request.
+            if($commonRevision===null&&$plan['targets']){
+                $manual=$changes===null?array_fill_keys(array_keys($plan['targets']),['quantity'=>$quantity,'priceCents'=>$price])
+                    :array_intersect_key($changes,$plan['targets']);
+                $this->requireManualFields($company,$card,$manual);
             }
             if(array_sum(array_map('count',$plan['targets']))>100)throw new \DomainException('Bu kartta tek seferde gönderilebilecek ilan sınırı aşıldı.');
             $done=(int)!$plan['targets'];

@@ -35,12 +35,18 @@ final class InventoryCategories
         return $rows;
     }
 
-    public function list(int $company):array
+    public function list(int $company,?array $activeChannels=null):array
     {
         $children=[];
         foreach($this->rows($company,true) as $row)$children[$row['parentId']][]=$row;
         $ordered=[];
-        $terms=$company===1?array_column($this->db->all('SELECT category_key,payload FROM inventory_category_terms WHERE company_id=?',[$company]),'payload','category_key'):[];
+        $terms=($company===1||(new UpcomingPayoutStore($this->db))->fiesta()===$company)
+            ?array_column($this->db->all('SELECT category_key,payload FROM inventory_category_terms WHERE company_id=?',[$company]),'payload','category_key'):[];
+        $allowed=null;
+        if($terms&&$company!==1){
+            $activeChannels??=(new InventoryChannelTemplates($this->db))->channels($company);
+            $allowed=array_column(array_filter($activeChannels,static fn($row)=>!empty($row['categoryMapping'])),null,'id');
+        }
         $visit=static function(string $id,int $depth,string $prefix)use(&$visit,&$ordered,$children):int{
             $count=0;
             foreach($children[$id]??[] as $row){
@@ -52,7 +58,11 @@ final class InventoryCategories
             return $count;
         };
         $visit('',0,'');
-        foreach($ordered as &$item)if(isset($terms[$item['id']]))$item['terms']=json_decode($terms[$item['id']],true,16,JSON_THROW_ON_ERROR);
+        foreach($ordered as &$item)if(isset($terms[$item['id']])){
+            $stored=json_decode($terms[$item['id']],true,16,JSON_THROW_ON_ERROR);
+            if($allowed===null)$item['terms']=$stored;
+            elseif($visible=array_intersect_key($stored['channels'],$allowed))$item['terms']=['channels'=>$visible];
+        }
         return $ordered;
     }
 
@@ -103,20 +113,28 @@ final class InventoryCategories
     {
         if($terms instanceof \stdClass)$terms=(array)$terms;
         if(is_array($terms)&&($terms['channels']??null) instanceof \stdClass)$terms['channels']=(array)$terms['channels'];
-        if($company!==1||!is_array($terms)||!is_array($terms['channels']??null))throw new \InvalidArgumentException('Kategori ayarlarını kontrol edin.');
+        if(!is_array($terms)||!is_array($terms['channels']??null))throw new \InvalidArgumentException('Kategori ayarlarını kontrol edin.');
+        $mappingOnly=$company!==1;
+        if($mappingOnly&&(!$terms['channels']||array_diff_key($terms,['channels'=>true])||(new UpcomingPayoutStore($this->db))->fiesta()!==$company))
+            throw new \InvalidArgumentException('Bu mağazada yalnız pazaryeri kategori kodları eşleştirilebilir.');
         $cost=$terms['shippingCents']??null;
         if($cost!==null&&(!is_int($cost)||$cost<0||$cost>100000000000))throw new \InvalidArgumentException('Kargo maliyetini kontrol edin.');
-        $allowed=array_column((new InventoryChannelTemplates($this->db))->channels($company),'id');
+        $available=(new InventoryChannelTemplates($this->db))->channels($company);
+        $allowed=array_column($mappingOnly?array_filter($available,static fn($row)=>!empty($row['categoryMapping'])):$available,'id');
         $previous=$this->db->one('SELECT payload FROM inventory_category_terms WHERE company_id=? AND category_key=?',[$company,$key]);
         $channels=$previous?json_decode($previous['payload'],true,16,JSON_THROW_ON_ERROR)['channels']:[];
         foreach($terms['channels'] as $provider=>$entry){
             if($entry instanceof \stdClass)$entry=(array)$entry;
             if(!in_array($provider,$allowed,true)||!is_array($entry))throw new \InvalidArgumentException('Mağazanın pazaryeri seçimini kontrol edin.');
+            if($mappingOnly&&array_keys($entry)!==['categoryId'])throw new \InvalidArgumentException('Yalnız pazaryeri kategori kodunu girin.');
             $code=$entry['categoryId']??'';$rate=$entry['commissionBasisPoints']??null;
             if(!is_string($code)||!preg_match('/^[^\p{C}]{0,120}$/uD',$code)||($rate!==null&&(!is_int($rate)||$rate<0||$rate>10000)))throw new \InvalidArgumentException('Kategori kodunu ve komisyon oranını kontrol edin.');
-            $channels[$provider]=['categoryId'=>trim($code),'commissionBasisPoints'=>$rate];
+            if($mappingOnly){
+                if(trim($code)==='')unset($channels[$provider]);
+                else $channels[$provider]=['categoryId'=>trim($code)];
+            }else $channels[$provider]=['categoryId'=>trim($code),'commissionBasisPoints'=>$rate];
         }
-        $payload=json_encode(['channels'=>$channels,'shippingCents'=>$cost],JSON_THROW_ON_ERROR);
+        $payload=json_encode(['channels'=>$channels,...($mappingOnly?[]:['shippingCents'=>$cost])],JSON_THROW_ON_ERROR);
         if($previous)$this->db->run('UPDATE inventory_category_terms SET payload=? WHERE company_id=? AND category_key=?',[$payload,$company,$key]);
         else $this->db->run('INSERT INTO inventory_category_terms (payload,company_id,category_key) VALUES (?,?,?)',[$payload,$company,$key]);
     }

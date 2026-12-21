@@ -8,6 +8,10 @@ final class PttavmListingPublication
     private const BASE='https://integration-api.pttavm.com/api/v1/';
     private StockGatewayHttp $http;
     private PttavmStockGateway $stock;
+    private ?string $issue=null;
+
+    public function issue():?string{return $this->issue;}
+
     public function __construct(?\Closure $transport=null,?\Closure $gate=null)
     {
         $this->http=new StockGatewayHttp($transport,$gate);
@@ -34,7 +38,7 @@ final class PttavmListingPublication
         if(!is_int($quantity)||$quantity<1||$quantity>9999)$issues[]='Stok adedi (1–9.999)';
         if(!is_int($price)||$price<=100)$issues[]='Satış fiyatı (1 TL üzeri)';
         if(!in_array($vat,[0,1,10,20],true))$issues[]='KDV oranı (%0, %1, %10 veya %20)';
-        if((!is_int($desi)&&!is_float($desi))||!is_finite($desi)||$desi<0.01||$desi>300)$issues[]='Paket desisi (0,01–300)';
+        if(!self::validDesi($desi))$issues[]='Paket desisi (0,01–300)';
         $photos=[];
         try{$photos=TrendyolListingPayload::images($images);}
         catch(\InvalidArgumentException){$issues[]='Ürün görselleri (1–8 herkese açık HTTPS adresi)';}
@@ -58,9 +62,50 @@ final class PttavmListingPublication
             ...($vat>0?['priceWithVat'=>$price/100]:[]),'images'=>$photos,'active'=>true,...$shipping];
     }
 
+    private static function validDesi(mixed $value):bool
+    {
+        return (is_int($value)||is_float($value))&&is_finite($value)&&$value>=0.01&&$value<=300;
+    }
+
+    /** Reuse only a unique spelling from confirmed, warning-free submissions on this seller connection. */
+    public static function withApprovedBrand(Database $db,int $company,int $version,array $item):array
+    {
+        $brand=$item['brand']??null;
+        $category=$item['categoryId']??null;
+        if(!is_string($brand)||trim($brand)===''||!is_int($category)||$category<1||$version<1)return $item;
+        try{
+            if((new UpcomingPayoutStore($db))->fiesta()!==$company)return $item;
+            $field="JSON_EXTRACT(payload,'$.brand')";
+            if($db->mysql())$field="JSON_UNQUOTE($field)";
+            $rows=$db->run("SELECT $field AS brand FROM marketplace_publications
+                WHERE company_id=? AND provider='pttavm' AND connection_version=? AND state='approved' AND receipt<>''
+                AND CASE WHEN JSON_VALID(payload) THEN
+                    CAST(JSON_EXTRACT(payload,'$.categoryId') AS CHAR)=? AND JSON_EXTRACT(payload,'$._pttIssue') IS NULL
+                ELSE 0 END",[$company,$version,(string)$category]);
+            $match=null;
+            $key=mb_strtolower($brand,'UTF-8');
+            foreach($rows as $row){
+                $value=$row['brand']??null;
+                if(!is_string($value)||mb_strtolower($value,'UTF-8')!==$key)continue;
+                if($match!==null&&$match!==$value)return $item;
+                $match=$value;
+            }
+            if($match!==null)$item['brand']=$match;
+            return $item;
+        }catch(\PDOException $failure){
+            throw new \DomainException('PTT AVM marka geçmişi doğrulanamadı.',0,$failure);
+        }
+    }
+
     public function submit(array $configuration,array $item,int $deadline):string
     {
+        $this->issue=null;
         [$seller,$headers]=$this->connection($configuration);
+        // Old queued payloads may predate the current draft checks.
+        if(!self::validDesi($item['desi']??null))
+            throw new \DomainException('PTT AVM paket desisini 0,01–300 aralığında girin.');
+        if(!is_string($item['brand']??null)||trim($item['brand'])==='')
+            throw new \DomainException('PTT AVM marka bilgisini kontrol edin.');
         $this->stock->requireMissingOffer($configuration,$item['barcode'],$item['ean'],$deadline);
         $category=$this->http->request('GET',self::BASE.'categories/'.$item['categoryId'],$headers,null,$deadline);
         $node=$category['category']??[];
@@ -80,19 +125,31 @@ final class PttavmListingPublication
 
     public function review(array $configuration,string $receipt,string $barcode,int $deadline,array $item):string
     {
+        $this->issue=null;
         if(!self::validReceipt($receipt)||$item['ean']!==$barcode)throw new MarketplaceStockFailure();
         [$seller,$headers]=$this->connection($configuration);
         $result=$this->http->request('GET',self::BASE.'products/tracking-result/'.rawurlencode($receipt),$headers,null,$deadline);
         if(($result['trackingId']??null)!==$receipt)throw new MarketplaceStockFailure();
         $state=self::trackingState($result['status']??null);
         if(in_array($state,['WAITING','INPROGRESS','IN_PROGRESS'],true))return 'waiting';
-        if($state==='CANCELLED')return 'rejected';
         $summary=$result['productsSubTrackingResult']??[];$rows=$summary['productBasedInfos']??null;
-        if($state!=='COMPLETED'||($summary['countOfTotalProducts']??null)!==1||!is_array($rows)||!array_is_list($rows)||count($rows)!==1||
-            ($rows[0]['barcode']??null)!==$item['barcode'])throw new MarketplaceStockFailure();
+        if(!in_array($state,['COMPLETED','CANCELLED'],true)||($summary['countOfTotalProducts']??null)!==1||
+            !is_array($rows)||!array_is_list($rows)||count($rows)!==1||($rows[0]['barcode']??null)!==$item['barcode']){
+            if($state==='CANCELLED')return 'rejected';
+            throw new MarketplaceStockFailure();
+        }
         $row=$rows[0];
         $productState=self::trackingState($row['status']??null);
-        if($productState==='CANCELLED'||!empty($row['failureReasons']))return 'rejected';
+        $reasons=$row['failureReasons']??[];
+        if(is_string($reasons))$reasons=$reasons===''?[]:[$reasons];
+        $reason=is_array($reasons)&&count($reasons)===1&&is_string($reasons[0]??null)?trim($reasons[0]):'';
+        $brandWarning=is_string($item['brand']??null)&&trim($item['brand'])!==''&&
+            preg_match('/^Geçersiz marka:\s*'.preg_quote($item['brand'],'/').'$/iuD',$reason)===1;
+        if($brandWarning)$this->issue='PTT AVM gönderilen marka adını kabul etmedi. İlandaki markayı kontrol edin.';
+        elseif(preg_match('/\bdesi\b/iu',$reason))$this->issue='PTT AVM paket desisini kabul etmedi. Gerçek paket desisini girin.';
+        if($state==='CANCELLED'||$productState==='CANCELLED')return 'rejected';
+        // A completed item with field errors may already exist. Do not unlock a second upsert.
+        if($reasons!==[]&&!$brandWarning)return 'uncertain';
         if($productState!=='COMPLETED')return 'waiting';
         $listing=$this->lookup($headers,$seller,$item['barcode'],$deadline);
         if($listing===null)return 'waiting';

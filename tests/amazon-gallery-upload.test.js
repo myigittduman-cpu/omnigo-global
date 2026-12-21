@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {mountListingGalleryPicker,publicationImageLimit} from '../public/new-product-publication.js';
+import {listingImageFolders,mountListingGalleryPicker,publicationImageLimit} from '../public/new-product-publication.js';
 import {imageDescription,listingImageField,mergeGallerySelection} from '../public/listing-image-selection.js';
 
 const url='https://example.test/cover.jpg';
@@ -10,21 +10,22 @@ const file=name=>new File(['fixture'],name,{type:'image/jpeg'});
 const original=url+'\ngallery:'+id(1);
 const originalDocument=globalThis.document;
 
-function fixture(t,{channel='amazontr',count=1,contentVersion=7,fail=0,abort=false,extra=false}={}){
+function fixture(t,{channel='amazontr',count=1,contentVersion=7,fail=0,abort=false,extra=false,folderSelectionEnabled=false}={}){
  t.after(()=>{if(originalDocument===undefined)delete globalThis.document;else globalThis.document=originalDocument;});
  const mounted={},controller=new AbortController(),calls=[],updates=[],names=new Map(),busy=[];
  const editor={inert:false},status={},section={append:el=>{mounted.status=el;},querySelector:()=>status};
  const trigger={closest:selector=>selector==='.product-channel-content'?editor:section,
   after(button,input){Object.assign(mounted,{button,input});}};
  const controls={},doc={getElementById:()=>null,documentElement:{classList:{contains:()=>false}},body:{append(){}},
-  createElement:tag=>({ownerDocument:doc,setAttribute(){},addEventListener(){},showModal(){},close(){},
+  createElement:tag=>({ownerDocument:doc,setAttribute(){},addEventListener(){},showModal(){this.open=true;},close(){this.open=false;},
+   webkitdirectory:false,cloneNode:()=>({}),after:(pick,folder)=>Object.assign(mounted,{pick,folder}),
    querySelector:key=>controls[key]??={},querySelectorAll:()=>mounted.checked.map(value=>({value}))})};
  globalThis.document=doc;
  let currentVersion=7,events=0;
  const field={value:original,matches:()=>false,dispatchEvent:event=>{assert.equal(event.type,'input');assert.ok(event.bubbles);events++;}};
  const path='/inventory/product-content?company=8&productKey=sample';
  const content={version:contentVersion,images:Array.from({length:count},(_,i)=>picture(i+1))};
- mountListingGalleryPicker(trigger,{company:8,item:{key:'sample'},imageField:field,names,onBusy:value=>busy.push(value),
+ mountListingGalleryPicker(trigger,{company:8,item:{key:'sample'},imageField:field,names,onBusy:value=>busy.push(value),folderSelectionEnabled,
   channel:{id:channel,direct:['teknosa','mediamarkt','amazontr','ciceksepeti'].includes(channel)},
   signal:controller.signal,current:()=>true,version:()=>currentVersion,
   onVersion(version,images){updates.push([version,images.length]);currentVersion=version;},
@@ -42,6 +43,48 @@ function fixture(t,{channel='amazontr',count=1,contentVersion=7,fail=0,abort=fal
  return {field,trigger,mounted,calls,updates,controls,editor,names,busy,events:()=>events,
   async select(...files){mounted.input.files=files;await mounted.input.onchange();}};
 }
+
+test('Folder import keeps variant paths separate, uses natural order and ignores invalid files',()=>{
+ const local=(path,name)=>Object.assign(file(name),{webkitRelativePath:path+'/'+name});
+ const black=local('Set/Siyah','10.jpg'),first=local('Set/Siyah','2.jpg'),white=local('Set/Beyaz','2.jpg');
+ const folders=listingImageFolders([black,white,first,new File(['bad'],'wrong.gif',{type:'image/gif'}),
+  {name:'empty',type:'image/png',size:0},{name:'large',type:'image/png',size:5242881}]);
+ assert.deepEqual(folders.map(({name,images})=>[name,images.map(image=>image.name)]),
+  [['Set/Beyaz',['2.jpg']],['Set/Siyah',['2.jpg','10.jpg']]]);
+ assert.equal(folders[0].images[0],white);
+ assert.equal(folders[1].images[0],first);
+});
+
+test('Folder preview requires the store feature and explicit confirmation of the unchanged draft',async t=>{
+ const originalBitmap=globalThis.createImageBitmap;
+ t.after(()=>{if(originalBitmap===undefined)delete globalThis.createImageBitmap;else globalThis.createImageBitmap=originalBitmap;});
+ globalThis.createImageBitmap=async()=>({width:100,height:50,close(){}});
+ assert.equal(fixture(t).mounted.folder,undefined);
+ for(const scenario of ['cancel','stale','full','upload']){
+  const x=fixture(t,{channel:'ciceksepeti',folderSelectionEnabled:true,count:scenario==='full'?12:1});
+  const input={nextElementSibling:{}},canvas={width:108,height:108,getContext:()=>({drawImage(){}})};
+  const row={querySelector:key=>key==='input'?input:canvas};
+  x.controls['.new-product-gallery']={querySelectorAll:key=>key==='label'?[row]:[input]};
+  x.controls['[data-folder]']={value:'0'};
+  assert.equal(x.mounted.folder.webkitdirectory,true);
+  x.mounted.folder.files=[file('01.jpg')];
+  await x.mounted.folder.onchange();
+  assert.equal(x.calls.length,0);
+  if(scenario==='full'){
+   assert.match(x.mounted.status.textContent,/yer kalmadı/);
+   continue;
+  }
+  assert.equal(input.disabled,false);
+  assert.equal(x.controls['[data-upload]'].disabled,true);
+  input.checked=true;input.onchange();
+  assert.equal(x.calls.length,0);
+  if(scenario==='stale')x.field.value=url;
+  if(scenario==='cancel')x.controls['[data-close]'].onclick();
+  await x.controls['[data-upload]'].onclick();
+  assert.equal(x.calls.length,scenario==='upload'?1:0);
+  if(scenario==='upload')assert.equal(x.field.value,original+'\ngallery:'+id(2));
+ }
+});
 
 test('Amazon appends uploads to the ordered draft and keeps server versions in sync',async t=>{
  const x=fixture(t);

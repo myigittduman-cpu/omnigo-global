@@ -14,6 +14,12 @@ final class MarketplacePriceQueue
     {
         return $this->db->all('SELECT provider,sku,state,message FROM marketplace_price_jobs WHERE company_id=? AND request_id=? ORDER BY provider,sku',[$company,$id]);
     }
+    public function manualTargets(int $company,string $key,array $targets):array
+    {
+        $blocks=(new MarketplaceListingTransfers($this->db))->manualBlocks($company,$key);
+        return array_values(array_filter($targets,static fn($target)=>$target['provider']!=='Pazarama'
+            &&empty($blocks[$target['provider']]['priceCents'])));
+    }
     public function add(int $company,array $input,array $actor,?array $approvedTarget=null):array
     {
         $price=$input['priceCents']??null;$id=$input['requestId']??null;$key=$input['productKey']??null;
@@ -30,7 +36,7 @@ final class MarketplacePriceQueue
             }
             $listings=new ActiveMarketplaceListings($this->db);
             $targets=$approvedTarget===null?$listings->writableProductTargets($company,$key):$listings->writableCardTargets($company,$key);
-            if($approvedTarget===null)$targets=array_filter($targets,static fn($target)=>$target['provider']!=='Pazarama');
+            if($approvedTarget===null)$targets=$this->manualTargets($company,$key,$targets);
             if($approvedTarget!==null){
                 $targets=array_filter($targets,static fn($target)=>$target['key']===$approvedTarget['key']
                     &&$target['provider']===$approvedTarget['provider']&&$target['sku']===$approvedTarget['sku']
