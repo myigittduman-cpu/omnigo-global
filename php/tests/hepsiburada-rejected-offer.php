@@ -66,4 +66,62 @@ $review=static function(array $row)use($config,$item,$source):array{
 checkImport($review($receiptRow)===['state'=>'waiting','acceptedReceipt'=>'NEW-1']);
 foreach([['barcode'=>'OTHER'],['importStatus'=>'PROCESSING'],['productStatus'=>'OTHER'],['importMessages'=>[['severity'=>'ERROR']]]] as $change)
     checkImport($review($change+$receiptRow)===['state'=>'waiting']);
+$receiptRow['hbSku']='HBCV0000OTHER';
+$waiting=['state'=>'waiting','acceptedReceipt'=>'NEW-1'];
+$candidate=['barcode'=>$source['Barcode'],'merchantSku'=>'SELLER-1'];
+$checks=['validationResults'=>array_map(static fn($name)=>['attributeName'=>$name,'message'=>'Fixture'],
+    ['Image5','Image3','Image5','Image0','Image9','Other','Image11'])]+$candidate;
+$status='İncelenecek';$rows=[];$readCount=0;
+$lookup=new Listing(static function($method,$url)use($merchant,$receiptRow,&$rows,&$status,&$readCount){
+    $ok=static fn($result)=>['status'=>200,'body'=>json_encode($result+['success'=>true,'code'=>0],JSON_THROW_ON_ERROR)];
+    checkImport($method==='GET');
+    if(str_contains($url,'/products/status/NEW-1?'))return $ok(['data'=>[['productStatus'=>$status]+$receiptRow]]);
+    if(str_ends_with($url,"/products/products-by-merchant-and-status?merchantId=$merchant&productStatus=WAITING&version=1&page=0&size=100")){
+        ++$readCount;
+        return $rows===null?['status'=>503]:$ok(['data'=>$rows]);
+    }
+    if(str_contains($url,'productStatus=PRE_MATCHED'))return $ok(['data'=>[$receiptRow+['brand'=>'Demo','productName'=>'Set']]]);
+    if(str_contains($url,'/listings/merchantid/'))return $ok(['listings'=>[['merchantSku'=>'SELLER-1',
+        'hepsiburadaSku'=>$receiptRow['hbSku'],'isSalable'=>true,'availableStock'=>3,'price'=>25.50]]]);
+    throw new LogicException('Unexpected lookup.');
+});
+$poll=fn()=>$lookup->reviewCatalog($config,'NEW-1',$source['Barcode'],time()+10,$item);
+$excluded=[['merchantSku'=>'OTHER']+$checks,['barcode'=>'OTHER']+$checks,['merchant'=>'OTHER']+$checks,['trackingId'=>'OLD-1']+$checks];
+$rows=[...$excluded,$checks];
+foreach(['İncelenecek','INCELENECEK','incelenecek','WAITING'] as $status)
+    checkImport($poll()===$waiting+['validationImages'=>[3,5]]);
+$rows=[['validationResults'=>[]]+$candidate];
+checkImport($poll()===$waiting+['validationImages'=>[]]);
+foreach([null,[],$excluded,[$candidate],[$checks,$checks],[['validationResults'=>'invalid']+$candidate]] as $rows)
+    checkImport($poll()===$waiting);
+checkImport($readCount===11);
+foreach(['Eslesen','Eşleşen','EŞLEŞEN','PRE_MATCHED'] as $status){
+    checkImport($poll()===['state'=>'action_required']);
+    checkImport($lookup->matchDetails($config,'NEW-1',$item,time()+10)['catalogCode']===$receiptRow['hbSku']);
+}
+foreach(['Satisa Hazir','Satışa Hazır','SATIŞA HAZIR','MATCHED'] as $status)
+    checkImport($poll()===['state'=>'approved','catalogSku'=>$receiptRow['hbSku']]);
+foreach(['Urun Bilgileri Eksik','ÜRÜN BİLGİLERİ EKSİK','ürün bilgileri eksik','MISSING_INFO'] as $status)
+    checkImport($poll()===['state'=>'rejected']);
+checkImport($readCount===11);
+$pages=[];$nextPage=1;$firstNumber=0;
+$batch=new Listing(static function($method,$url,$headers,$body,$deadline)use($receiptRow,$checks,&$pages,&$nextPage,&$firstNumber){
+    checkImport($method==='GET');
+    $data=['data'=>[$receiptRow],'success'=>true,'code'=>0];
+    if(str_contains($url,'/products/products-by-merchant-and-status?')){
+        parse_str(parse_url($url,PHP_URL_QUERY),$query);
+        $page=(int)$query['page'];
+        $pages[$page]=$deadline;
+        $data['number']=$page===0?$firstNumber:$page;
+        $data['last']=$page===$nextPage;
+        $data['data']=$data['last']?[$checks]:[['merchantSku'=>'OTHER']+$checks];
+    }
+    return ['status'=>200,'body'=>json_encode($data,JSON_THROW_ON_ERROR)];
+});
+$batchPoll=fn()=>$batch->reviewCatalog($config,'NEW-1',$source['Barcode'],time()+15,$item);
+checkImport($batchPoll()===$waiting+['validationImages'=>[3,5]]&&array_keys($pages)===[0,1]&&$pages[0]===$pages[1]&&$pages[0]<=time()+5);
+$pages=[];$firstNumber=9;
+checkImport($batchPoll()===$waiting&&array_keys($pages)===[0]);
+$pages=[];$firstNumber=0;$nextPage=14;
+checkImport($batchPoll()===$waiting&&array_keys($pages)===range(0,9)&&count(array_unique($pages))===1);
 echo "Rejected catalog fallback checks passed.\n";

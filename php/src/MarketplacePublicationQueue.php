@@ -38,8 +38,11 @@ final class MarketplacePublicationQueue
             $payload=json_decode($row['payload'],true,32,JSON_THROW_ON_ERROR);
             if(isset($payload['catalogSku']))$row['catalogSku']=$payload['catalogSku'];
             if(isset($payload['_hbIssue']))$row['message']=$payload['_hbIssue'];
-            if($row['state']==='waiting'&&$row['receipt']!==''&&($payload['_hbAcceptedReceipt']??null)===$row['receipt'])
+            if($row['state']==='waiting'&&$row['receipt']!==''&&($payload['_hbAcceptedReceipt']??null)===$row['receipt']){
                 $row['importAccepted']=true;
+                $images=$payload['_hbValidationImages']??[];
+                if($images)$row['message']='Hepsiburada, '.implode(', ',$images).' numaralı görsellerin kontrol edilmesini istiyor.';
+            }
             if($row['state']==='rejected'&&!empty($payload['fastListing'])&&!empty($payload['_hbIssue'])&&empty($payload['_hbDenied'])&&$row['receipt']!=='')$row['canImport']=true;
             if(isset($payload['shippingReceipt']))$row['shippingReceipt']=$payload['shippingReceipt'];
         }
@@ -732,8 +735,10 @@ final class MarketplacePublicationQueue
                     $catalog=$gateway->reviewCatalog($config,$receipt,$barcode,$deadline,$payload);
                     $state=$catalog['state'];
                     if(isset($catalog['catalogSku']))$resultPayload=[...$payload,'catalogSku'=>$catalog['catalogSku']];
-                    if(($catalog['acceptedReceipt']??null)===$receipt&&$receipt!=='')
+                    if(($catalog['acceptedReceipt']??null)===$receipt&&$receipt!==''){
                         $resultPayload=[...$payload,'_hbAcceptedReceipt'=>$receipt];
+                        if(isset($catalog['validationImages']))$resultPayload['_hbValidationImages']=$catalog['validationImages'];
+                    }
                 }elseif($gateway instanceof N11ListingPublication){
                     $catalog=$gateway->reviewCatalog($config,$receipt,$barcode,$deadline,$payload);
                     $state=$catalog['state'];

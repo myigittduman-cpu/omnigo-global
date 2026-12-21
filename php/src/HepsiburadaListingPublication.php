@@ -214,7 +214,7 @@ final class HepsiburadaListingPublication
         if(self::productMissing($row,$item))
             $this->issue='Hepsiburada bu katalog koduyla ürün bulamadı. Güncel ürün kodunu kontrol edin.';
         $import=$row['importStatus']??null;
-        $status=$row['productStatus']??null;
+        $status=self::productStatus($row['productStatus']??null);
         if($import==='FAILED'||in_array($status,['MISSING_INFO','REJECTED'],true)){
             if(!$this->issue&&!isset($item['fastListing'])){
                 $this->issue='Hepsiburada ürün başvurusunu reddetti. Kategori ve ürün bilgilerini kontrol edin.';
@@ -231,9 +231,13 @@ final class HepsiburadaListingPublication
         if($import==='PROCESSING')return ['state'=>'waiting'];
         if($import!=='SUCCESS')throw new MarketplaceStockFailure();
         // A successful import under catalog review proves submission only. The listing still needs a live read.
-        if(empty($item['fastListing'])&&in_array($status,['Incelenecek','İncelenecek','WAITING'],true)&&
-            ($row['barcode']??null)===$barcode&&$barcode!==''&&($row['importMessages']??null)===[])
-            return ['state'=>'waiting','acceptedReceipt'=>$receipt];
+        if(empty($item['fastListing'])&&$status==='WAITING'&&
+            ($row['barcode']??null)===$barcode&&$barcode!==''&&($row['importMessages']??null)===[]){
+            $review=['state'=>'waiting','acceptedReceipt'=>$receipt];
+            $images=$this->validationImages($config,$receipt,$row['merchantSku'],$barcode,$deadline);
+            if($images!==null)$review['validationImages']=$images;
+            return $review;
+        }
         if($status==='PRE_MATCHED')return ['state'=>'action_required'];
         if($status!=='MATCHED')return ['state'=>'waiting'];
         $hbSku=$row['hbSku']??null;
@@ -254,6 +258,59 @@ final class HepsiburadaListingPublication
             return ['state'=>'waiting','catalogSku'=>$hbSku];
         $shippingPending=!empty($item['shipping'])&&!self::matchesShipping($listing,$item['shipping']);
         return ['state'=>$shippingPending?'shipping_required':'approved','catalogSku'=>$hbSku];
+    }
+
+    private static function productStatus(mixed $value):string
+    {
+        if(!is_string($value))return '';
+        $status=strtoupper(strtr(trim($value),['İ'=>'I','ı'=>'I','Ş'=>'S','ş'=>'S','Ü'=>'U','ü'=>'U']));
+        return match($status){
+            'INCELENECEK'=>'WAITING',
+            'ESLESEN'=>'PRE_MATCHED',
+            'SATISA HAZIR'=>'MATCHED',
+            'URUN BILGILERI EKSIK'=>'MISSING_INFO',
+            default=>$status,
+        };
+    }
+
+    /** A failed advisory read must never undo an accepted receipt. */
+    private function validationImages(array $config,string $receipt,string $sku,string $barcode,int $deadline):?array
+    {
+        try{
+            [$base,$merchant,$headers]=$this->connection($config);
+            $deadline=min($deadline,time()+5);
+            for($page=0;$page<10;$page++){
+                $query=['merchantId'=>$merchant,'productStatus'=>'WAITING','version'=>1,'page'=>$page,'size'=>100];
+                $url=$base.'/products/products-by-merchant-and-status?'.http_build_query($query);
+                $response=$this->http->request('GET',$url,$headers,null,$deadline);
+                $rows=$this->rows($response);
+                $match=null;
+                foreach($rows as $candidate){
+                    if(($candidate['merchantSku']??null)!==$sku||($candidate['barcode']??null)!==$barcode||
+                        ($candidate['merchant']??$merchant)!==$merchant||($candidate['trackingId']??$receipt)!==$receipt)continue;
+                    if($match!==null)return null;
+                    $match=$candidate;
+                }
+                if($match!==null)return self::imageFields($match['validationResults']??null);
+                if(($response['last']??null)!==false||!in_array($response['number']??null,[$page,(string)$page],true))break;
+            }
+        }catch(\Throwable){
+            return null;
+        }
+        return null;
+    }
+
+    private static function imageFields(mixed $results):?array
+    {
+        if(!is_array($results)||!array_is_list($results))return null;
+        $images=[];
+        foreach($results as $result){
+            $field=$result['attributeName']??null;
+            if(!is_string($field))return null;
+            if(preg_match('/^Image([1-8])$/D',$field,$match))$images[(int)$match[1]]=true;
+        }
+        ksort($images);
+        return array_keys($images);
     }
 
     public function submitShipping(array $config,array $item,int $deadline):?string
@@ -318,7 +375,7 @@ final class HepsiburadaListingPublication
     public function matchDetails(array $config,string $receipt,array $item,int $deadline):array
     {
         $row=$this->result($config,$receipt,$item,$deadline);
-        if(($row['productStatus']??null)!=='PRE_MATCHED'||($row['importStatus']??null)!=='SUCCESS')
+        if(self::productStatus($row['productStatus']??null)!=='PRE_MATCHED'||($row['importStatus']??null)!=='SUCCESS')
             throw new \DomainException('Hepsiburada eşleşmesi artık onay beklemiyor. Durumu yenileyin.');
         [$base,$merchant,$headers]=$this->connection($config);
         $path=$base.'/products/products-by-merchant-and-status';
