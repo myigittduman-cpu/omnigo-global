@@ -27,11 +27,12 @@ function fixture(t,run,saved='',isAmazon=true,{listingDefaults,open=true,shippin
   const list={children:[],replaceChildren(...rows){this.children=rows;}};
   fields[name]=Object.assign(control(),{name,maxLength,value:String(shipping[name]??''),list});
  }
- const form={elements:{namedItem:name=>fields[name]},closest:()=>null};
+ const warning=Object.assign(control(),{hidden:true});
+ const form={elements:{namedItem:name=>fields[name]},closest:()=>null,querySelector:key=>key==='[data-seller-conflict]'?warning:null};
  bindDirectCategories({form,details,categoryId,search,run,alive:()=>true,signal:controller.signal,isAmazon,listingDefaults,
   onSelect:()=>changes.push(categoryId.value)});
  if(open)search.dispatchEvent(new Event('focus'));
- return {search,categoryId,popup,summary,changes,controller,details,list,count,fields,
+ return {search,categoryId,popup,summary,changes,controller,details,list,count,fields,warning,
   toggle(value){details.open=value;details.dispatchEvent(new Event('toggle'));},
   choices:()=>list.children.map(row=>row.textContent),
   type(text){search.value=text;search.dispatchEvent(new Event('input'));},
@@ -112,6 +113,15 @@ test('Only an exact unique name in the full directory can replace a missing sell
    assert.equal(ui.categoryId.value,'2');
   }
  }
+});
+
+test('A conflicting Amazon barcode is visible even when the card category matches the directory',async t=>{
+ const ui=fixture(t,async action=>action==='seller-defaults'?{conflictBarcode:'5901234123457'}:{items:[sink]},'',true,
+  {listingDefaults:{categoryName:sink.path}});
+ await tick();
+ assert.deepEqual(ui.changes,[]);
+ assert.equal(ui.warning.hidden,false);
+ assert.match(ui.warning.textContent,/5901234123457/);
 });
 
 test('Missing settings, failed lookups, inactive forms and existing values never force a new selection',async t=>{

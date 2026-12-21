@@ -102,7 +102,7 @@ final class MarketplaceListingDefaults
                 $value=$offer[$name]??$terms[$name]??null;
                 if($value!==null)$defaults[$name]=$value;
             }
-            if($p==='idefix'&&isset($offer['preparingDay']))$defaults['submissionFields']['preparingDay']=$offer['preparingDay'];
+            if($p==='idefix')$defaults['submissionFields']['preparingDay']=$offer['preparingDay']??3;
             if($p==='trendyol'){
                 $country=$manual['origin']??$offer['origin']??$common['origin']??null;
                 if($country!==null)$defaults['submissionFields']['origin']=$country;
@@ -113,7 +113,16 @@ final class MarketplaceListingDefaults
             }
             $result[$p]=$defaults;
         }
-        if($source&&!empty($common['description']))$result['hepsiburada']=['description'=>$common['description']];
+        if($source){
+            $extra=array_intersect_key($common,array_flip(['description','vatRate','images','categoryName']));
+            if(!empty($common['brand']))$extra['brandId']=$common['brand'];
+            $extra=array_diff_key($extra,$source);
+            if($extra)$result['hepsiburada']=$extra;
+        }
+        if($terms)$result['hepsiburadaTerms']=array_intersect_key($terms,array_flip(['quantity','priceCents']));
+        if(!$source&&$gtin!==''&&array_filter($offers,static fn(array $o):bool=>$o['exact']&&$o['active'])){
+            $result['newHepsiburada']=['barcode'=>$card['barcode'],...$base];
+        }
         return $result;
     }
 

@@ -48,7 +48,9 @@ export function directDraftFields(channel,item,detailed=false,draft=null){
   'aria-autocomplete="list" aria-controls="'+id+'" aria-expanded="false" autocomplete="off" '+
   'placeholder="Kategori adı veya kodu ile arayın" maxlength="140"></label>'+
   '<div class="stock-category-suggestions" hidden><ul id="'+id+'" role="listbox" aria-label="Pazaryeri kategorileri"></ul><small data-option-count></small></div>'+
-  '<small role="status" class="form-help"></small></div>'+directDetails(item,cicek,mirakl,draft);
+  '<small role="status" class="form-help"></small></div>'+
+  (amazon&&item.listingDefaults?'<p class="publication-missing product-field-wide" data-seller-conflict role="alert" hidden></p>':'')+
+  directDetails(item,cicek,mirakl,draft);
 }
 const deliveryOptions={
  deliveryType:{caption:'Teslimat tipi',choices:{1:'Servis aracı',2:'Kargo',3:'Kargo ve servis aracı'}},
@@ -277,16 +279,25 @@ function bindSellerDefaults({form,categoryId,search,run,signal,active,listingDef
  }
  const missing=field=>!edited.has(field)&&!field.value.trim()&&!field.matches(':disabled');
  const available=field=>missing(field)&&field.ownerDocument?.activeElement!==field;
- let attempted=false,settings=null,applied=false;
- return async function apply(){
+ let attempted=false,settings=null,applied=false,failed=false;
+ return async function apply(reopened=false){
   if(!active())return;
+  if(reopened&&failed){attempted=false;failed=false;}
   if(!attempted){
    attempted=true;
    if(!missing(categoryId)&&!fields.some(({field})=>missing(field)))return;
    try{settings=await run('seller-defaults')??{};}
-   catch{settings={};}
+   catch{failed=true;return;}
   }
   if(!active()||!settings)return;
+  if(settings.conflictBarcode){
+   const warning=form.querySelector('[data-seller-conflict]');
+   if(warning){
+    warning.hidden=false;
+    warning.textContent='Amazon bu stok kodu için '+settings.conflictBarcode+' barkodunu döndürdü. Kartın barkodu farklı. Ürün eşleşmesini kontrol edin.';
+   }
+   return;
+  }
   if(!applied){
    applied=true;
    for(const {field,key,choices} of fields){
@@ -313,7 +324,13 @@ function bindSellerDefaults({form,categoryId,search,run,signal,active,listingDef
   const id=typeof settings.categoryId==='string'?settings.categoryId.trim():'';
   const name=settings.categoryName||listingDefaults.categoryName;
   const match=id?{id,path:settings.categoryName||id}:exactSellerCategory(directory(),name);
-  if(!match?.id||typeof match.id!=='string'||match.id.length>120)return;
+  if(!match?.id||typeof match.id!=='string'||match.id.length>120){
+   if(Array.isArray(settings.conditions)&&directory().length){
+    const hint=form.querySelector('[data-direct-category-status]');
+    if(hint&&!hint.textContent)hint.textContent='Bu ürün için tek bir kategori doğrulanamadı. Kategori adı veya koduyla arayın.';
+   }
+   return;
+  }
   select(match);
   categoryId.dispatchEvent(new Event('change',{bubbles:true}));
   acceptDialogFieldDefaults(form,['categoryId'],{reorder:true});
@@ -363,7 +380,7 @@ export function bindDirectCategories({form,details,categoryId,search,run,alive,s
  signal.addEventListener('abort',()=>clearTimeout(timer),{once:true});
  function initialize(){
   if(!details.open){++revision;clearTimeout(timer);searchBox.close();return;}
-  void applyDefaults?.();
+  void applyDefaults?.(true);
   if(!directory.length||isAmazon&&!categoryId.value)void load();
   else searchBox.refresh(directory);
  }

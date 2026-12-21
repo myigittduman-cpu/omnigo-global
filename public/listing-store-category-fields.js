@@ -298,7 +298,7 @@ export function bindCategoryFields(form,{company,item,provider,alive,signal,deta
  };
  const details=form.closest('details');
  const categoryName=item.listingDefaults?.categoryName;
- const suggestCategory=categoryName&&['idefix','pttavm','pazarama','trendyol'].includes(provider);
+ const suggestCategory=categoryName&&['hepsiburada','idefix','pttavm','pazarama','trendyol'].includes(provider);
  let manual=false,attempted=false;
  if(suggestCategory){
   const keepManual=()=>{manual=true;};

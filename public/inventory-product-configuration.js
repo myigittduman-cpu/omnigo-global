@@ -78,14 +78,15 @@ const marketplaceCode=value=>Number.isSafeInteger(value)&&value>0?String(value):
 // suggestions when a publication job refreshes while the user is editing.
 export function listingEditorDefaults({channel,item,draft,product,hepsiburada,listingDefaults,detailed}){
  const hb=channel.id==='hepsiburada';
- const source=hb?hepsiburada?.prefill:listingDefaults?.[channel.id];
+ const newHb=hb&&!hepsiburada?.prefill&&hepsiburada?.matchesCard==null&&item.barcode&&listingDefaults?.newHepsiburada?.barcode===item.barcode;
+ const source=hb?(newHb?listingDefaults.newHepsiburada:hepsiburada?.prefill):listingDefaults?.[channel.id];
  if(!detailed||item.removed||!assistedChannels.has(channel.id)||!source||typeof source!=='object'||Array.isArray(source)||
-  (hb&&(hepsiburada.matchesCard!==true||!item.barcode||hepsiburada.barcode!==item.barcode)))return {item,draft};
+  (hb&&!newHb&&(hepsiburada?.matchesCard!==true||!item.barcode||hepsiburada.barcode!==item.barcode)))return {item,draft};
  const brand=firstText(item.brand,source.brand,hb||channel.id==='pttavm'?source.brandId:'');
  const saved=draft??{};
  const profile=product?.profile;
  const offer=offerDefaults(item,channel,true);
- const terms=hb?{}:source;
+ const terms=hb?(listingDefaults?.hepsiburadaTerms??{}):source;
  const sourceCategory=marketplaceCode(source.categoryId);
  const categoryId=firstText(saved.categoryId,channel.categoryId,sourceCategory);
  const sameCategory=Boolean(categoryId&&categoryId===sourceCategory);

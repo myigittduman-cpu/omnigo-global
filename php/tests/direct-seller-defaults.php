@@ -40,7 +40,7 @@ $listing['sku']='WRONG';
 check($amazon->sellerDefaults($card)===[]&&count($calls)===2,'Wrong SKU cannot fall back to title.');
 $listing['sku']=$card['sku'];
 $listing['attributes']=['externally_assigned_product_identifier'=>[['value'=>'5901234123457']]];
-check($amazon->sellerDefaults($card)===[],'Conflicting EAN must not be used.');
+check($amazon->sellerDefaults($card)===['conflictBarcode'=>'5901234123457'],'Conflicting EAN must be reported without a category.');
 $status=403;
 unavailable(fn()=>$amazon->sellerDefaults($card));
 $status=404;
@@ -85,6 +85,8 @@ foreach(['mediamarkt','teknosa'] as $provider){
     check(!isset($client->sellerDefaults($card,'',15)['logisticClass']),'Overlapping package classes require review.');
     $classes=$regular;
     $defaults=$client->sellerDefaults($card,'Eviye');
+    check(($defaults['leadTime']??null)===($provider==='teknosa'?3:null),'Only a missing Teknosa lead time uses the Fiesta fallback.');
+    unset($defaults['leadTime']);
     check(array_keys($defaults)===['conditions','logistics','condition'],'One available class is not a seller default. Ambiguous leaf is ignored.');
     $shop['shipping']=['lead_time_to_ship'=>2,'default_logistic_class'=>'STD'];
     $classes[]=['code'=>'HVY','label'=>'Ağır'];

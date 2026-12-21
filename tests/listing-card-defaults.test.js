@@ -42,6 +42,24 @@ test('Hepsiburada fills only missing fields for the verified card and leaves off
  }
 });
 
+test('Hepsiburada uses verified terms for a new form and requires the original barcode for shared data',()=>{
+ const input=editorFixture();
+ input.listingDefaults.hepsiburadaTerms={quantity:1,priceCents:125000};
+ const {draft}=listingEditorDefaults(input);
+ assert.equal(draft.quantity,1);
+ assert.equal(draft.priceCents,125000);
+ input.listingDefaults.newHepsiburada={barcode:input.item.barcode,brand:'Örnek',categoryName:'Eviye',description:'Açıklama'};
+ input.hepsiburada={matchesCard:false};
+ assert.equal(listingEditorDefaults(input).draft,undefined);
+ input.hepsiburada={};
+ const added=listingEditorDefaults(input);
+ assert.equal(added.draft.brandId,'Örnek');
+ assert.equal(added.item.listingDefaults.categoryName,'Eviye');
+ assert.equal(added.draft.categoryId,'');
+ input.item.barcode='5901234123457';
+ assert.equal(listingEditorDefaults(input).draft,undefined);
+});
+
 test('Existing draft values, zeroes, category-specific answers, gallery and shipping settings take precedence',()=>{
  const input=editorFixture('pazarama');
  const source=input.listingDefaults.pazarama;

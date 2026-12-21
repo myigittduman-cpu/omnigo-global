@@ -819,6 +819,7 @@ final class DirectListingPublication
             if($index===0&&$days)break;
         }
         if(isset($days[0])&&count(array_unique($days,SORT_STRING))===1)$result['leadTime']=$days[0];
+        if(!$days&&$this->provider==='teknosa')$result['leadTime']=3;
 
         $code=$offer['category_code']??$offer['product_category_code']??null;
         if($code!==null&&$code!==''){
@@ -914,7 +915,13 @@ final class DirectListingPublication
             $ids=$listing['attributes']['externally_assigned_product_identifier']??[];
             if(!is_array($ids)||!array_is_list($ids))return [];
             foreach($ids as $id){
-                if(($id['marketplace_id']??self::MARKET)===self::MARKET&&($id['value']??null)!==$barcode)return [];
+                if(($id['marketplace_id']??self::MARKET)!==self::MARKET)continue;
+                $external=$id['value']??null;
+                if($external!==$barcode){
+                    if(!is_string($external)||!InventoryCatalog::validGtin($external)||$barcode==='')return [];
+                    if(InventoryProductMatch::barcode($external)!==InventoryProductMatch::barcode($barcode))
+                        return ['conflictBarcode'=>$external];
+                }
             }
             $asin=$summaries[0]['asin']??null;
             $type=$summaries[0]['productType']??'';

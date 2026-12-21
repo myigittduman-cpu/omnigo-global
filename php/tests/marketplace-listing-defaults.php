@@ -41,7 +41,7 @@ $add('Amazon Türkiye',['sourceBarcode'=>'5901234123457','sourceContent'=>['cate
 $add('MediaMarkt Türkiye',['sourceContent'=>['description'=>'Expired']],86401);
 $add('Teknosa',['deleted'=>true,'sourceContent'=>['description'=>'Removed']]);
 $all=$read();
-checkEditor(count($all)===8,'All target channels and the Hepsiburada description supplement are expected.');
+checkEditor(count($all)===9&&$all['hepsiburadaTerms']===['quantity'=>1,'priceCents'=>120099],'Verified Hepsiburada sale terms should survive an incomplete UI card.');
 foreach(['amazontr','mediamarkt','teknosa','pazarama','pttavm','trendyol','idefix'] as $p){
     checkEditor($all[$p]['vatRate']===20&&$all[$p]['brand']==='Test'&&$all[$p]['description']==='Stainless sink'
         &&$all[$p]['images']===['https://cdn.example.org/main.jpg'],'Shared verified information missing for '.$p);
@@ -58,6 +58,6 @@ checkEditor(!$read(['variants'=>[['sku'=>'variant']]])&&!MarketplaceListingDefau
 checkEditor(!$db->one('SELECT 1 FROM inventory_product_content'),'Reading suggestions must not persist any new drafts.');
 $db->run("DELETE FROM inventory_listings WHERE company_id=1 AND provider IN ('Pazarama','idefix')");
 $partial=$read();
-checkEditor(!isset($partial['hepsiburada'])&&!isset($partial['pttavm']['submissionFields']['desi'])&&!isset($partial['idefix']['brandId']),
+checkEditor(!isset($partial['hepsiburada']['description'])&&$partial['idefix']['submissionFields']['preparingDay']===3&&!isset($partial['pttavm']['submissionFields']['desi'])&&!isset($partial['idefix']['brandId']),
     'Never invent missing physical volume, brand codes or a description.');
 echo "Marketplace listing defaults verified.\n";
