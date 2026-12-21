@@ -105,6 +105,16 @@ final class DirectMarketplaceSyncAdapter implements ScheduledReadAdapter
                     if(isset($job['cursor'])&&($job['started']??0)>time()-3600)$state['amazonDeliveryCursor']=(int)$job['cursor'];
                     $state['amazonDeliveryCursor']??=0;
                     $contacts+=AmazonOrderDelivery::retryCandidates($this->db,$companyId,$contacts,$state['amazonDeliveryCursor']);
+                    if(!$contacts&&$deadline>time()+5&&($state['labelCheckAfter']??0)<=time()){
+                        $state['labelCursor']??=0;
+                        try{
+                            $labels=new AmazonOrderDelivery($this->db,new DeliveryCipher(dirname(__DIR__).'/storage/backup.key'));
+                            $contacts=$labels->labelCandidate($companyId,[],$state['labelCursor']);
+                        }catch(\Throwable){
+                            error_log('Amazon shipment label review deferred.');
+                        }
+                        $state['labelCheckAfter']=time()+900;
+                    }
                 }
                 $state['amazonDeliveryCursor']??=0;
                 $batch['deliveries']=AmazonOrderDelivery::completePage($contacts,$client,$config,$deadline,$state['amazonDeliveryCursor']);

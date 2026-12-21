@@ -19,7 +19,7 @@ final class AmazonShippingReport
         $id=null;
         try{
             foreach($contacts as $ref=>$row){
-                if(!isset($row['retryId'],$row['orderNumber'])||$row['orderNumber']!==$ref
+                if(!empty($row['labelOnly'])||!isset($row['retryId'],$row['orderNumber'])||$row['orderNumber']!==$ref
                     ||!in_array($row['state'],['pending','shipped'],true)||empty($row['reportLines'])
                     ||($row['address']!==''&&$row['recipientName']!==''))continue;
                 $created=strtotime($row['orderedAt']??'');

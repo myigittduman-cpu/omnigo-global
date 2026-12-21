@@ -76,6 +76,46 @@ final class AmazonOrderDelivery
         return $labels;
     }
 
+    /** Rotate through recent complete addresses separately so missing labels cannot starve address retries. */
+    public function labelCandidate(int $company,array $current,int &$cursor):array
+    {
+        if(!self::enabled($this->db,$company))return [];
+        $rows=$this->db->all('SELECT id,external_id,version,payload FROM delivery_orders WHERE company_id=? AND provider=? AND active=1 AND city<>? AND updated>=? AND id>? ORDER BY id LIMIT 20',
+            [$company,self::PROVIDER,'Diğer / Kontrol',gmdate('c',time()-30*86400),$cursor]);
+        foreach($rows as $row){
+            $cursor=(int)$row['id'];
+            $ref=$row['external_id'];
+            if(isset($current[$ref]))continue;
+            $old=$this->cipher->open($company,'order:'.self::PROVIDER.':'.$ref,$row['payload']);
+            if(($old['shippingState']??null)!=='shipped'||!empty($old['details']['amazonLabels'])
+                ||strtotime($old['createdAt']??'')<time()-30*86400)continue;
+            return [$ref=>['retryId'=>$cursor,'retryVersion'=>(int)$row['version'],'labelOnly'=>true]];
+        }
+        if(count($rows)<20)$cursor=0;
+        return [];
+    }
+
+    /** Under the company lock, only attach fully verified package labels to the unchanged encrypted snapshot. */
+    private function attachLabels(int $company,array $row,array $source):void
+    {
+        if(!$this->db->pdo->inTransaction()||!self::enabled($this->db,$company)
+            ||$source['state']!=='shipped'||empty($source['amazonLabels']))return;
+        $scope='order:'.self::PROVIDER.':'.$row['external_id'];
+        $value=$this->cipher->open($company,$scope,$row['payload']);
+        $items=$value['details']['products']??[];
+        if(!$items||!empty($value['details']['amazonLabels'])||count($items)!==count($source['reportLines']??[])
+            ||count($items)!==count($source['amazonLabels']))return;
+        foreach($items as $item){
+            $line=$item['lineId'];
+            if(empty($source['amazonLabels'][$line]['value'])||empty($source['amazonLabels'][$line]['carrier'])
+                ||!in_array([$line,$item['sku']??'',$item['quantity']],$source['reportLines'],true))return;
+        }
+        $value['details']['amazonLabels']=$source['amazonLabels'];
+        $hash=hash('sha256',json_encode($value,JSON_UNESCAPED_UNICODE|JSON_THROW_ON_ERROR));
+        $this->db->run('UPDATE delivery_orders SET payload=?,source_hash=?,version=version+1,updated=? WHERE company_id=? AND id=? AND version=?',
+            [$this->cipher->seal($company,$scope,$value),$hash,gmdate('c'),$company,$row['id'],$row['version']]);
+    }
+
     /** Retry incomplete deliveries even after the order watermark advances. Only the cursor is checkpointed. */
     public static function retryCandidates(Database $db,int $company,array $current,int &$cursor): array
     {
@@ -102,7 +142,7 @@ final class AmazonOrderDelivery
                 if($source['address']!==''&&$source['recipientName']!==''&&($source['state']==='pending'||$source['amazonLabels']))continue;
             }
             --$remaining;
-            if(isset($source['retryId']))$cursor=$source['retryId'];
+            if(isset($source['retryId'])&&empty($source['labelOnly']))$cursor=$source['retryId'];
             try{
                 $detail=$client->amazonDeliveryDetail($config,$ref,$until);
             }catch(SyncFailure $failure){
@@ -139,6 +179,10 @@ final class AmazonOrderDelivery
             ||(!empty($old['district'])&&$source['district']!==''&&$old['district']!==$source['district'])
             ||($old['city']!=='Diğer / Kontrol'&&$old['city']!==$source['city'])
             ||($old['address']!==''&&$source['address']!==''&&$old['address']!==$source['address']))return;
+        if(!empty($source['labelOnly'])){
+            $this->attachLabels($company,$row,$source);
+            return;
+        }
         if(($old['address']!==''||$source['address']==='')&&(!empty($old['details']['recipientName'])||$source['recipientName']===''))return;
         if(isset($source['reportMatched'])){
             $products=$old['details']['products']??[];
