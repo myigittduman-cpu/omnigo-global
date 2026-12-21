@@ -56,4 +56,9 @@ foreach(['hepsiburada'=>['_hbConnection'=>'connection','_hbAcceptedReceipt'=>'jo
     pendingCheck(!PublicationPendingReview::acknowledged($provider,$proof,''),'Empty acknowledgement accepted.');
 }
 pendingCheck(!PublicationPendingReview::acknowledged('hepsiburada',['_hbAcceptedReceipt'=>'job'],'job'),'Unbound receipt accepted.');
+$pz=['product'=>['Code'=>'code','stockCode'=>'sku'],'barcode'=>'code'];
+$pz['_pzPendingIdentity']=PublicationPendingReview::pazaramaReviewIdentity($pz,'');
+pendingCheck(PublicationPendingReview::acknowledged('pazarama',$pz,''),'Missing provider receipt should use confirmed pending identity.');
+$pz['product']['stockCode']='other';
+pendingCheck(!PublicationPendingReview::acknowledged('pazarama',$pz,''),'Mismatched seller SKU accepted.');
 echo "Publication review coverage, identity and repeat safety verified.\n";

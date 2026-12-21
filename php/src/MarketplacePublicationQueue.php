@@ -815,11 +815,12 @@ final class MarketplacePublicationQueue
                     default=>$gateway->review($config,$receipt,$barcode,$deadline,$payload),
                 };
                 if($gateway instanceof PazaramaListingPublication&&$state==='waiting'){
-                    $confirmedReview=$receipt!==''&&$gateway->pendingApproval();
-                    if($confirmedReview)$resultPayload=[...$payload,'_pzPendingReceipt'=>$receipt];
+                    $identity=PublicationPendingReview::pazaramaReviewIdentity($payload,$receipt);
+                    $confirmedReview=$gateway->pendingApproval()&&$identity!==null;
+                    if($confirmedReview)$resultPayload=[...$payload,'_pzPendingIdentity'=>$identity];
                     elseif($receiptKnown){
                         $resultPayload=$payload;
-                        unset($resultPayload['_pzPendingReceipt']);
+                        unset($resultPayload['_pzPendingReceipt'],$resultPayload['_pzPendingIdentity']);
                     }
                 }
                 if($gateway instanceof PttavmListingPublication&&$gateway->issue()!==null)

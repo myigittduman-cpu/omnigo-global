@@ -43,9 +43,25 @@ final class PublicationPendingReview
             ($snapshot['pairs'][$sku]??null)===$row['barcode']&&($payload['barcode']??null)===$row['barcode'];
     }
 
-    /** Only extend reads of the exact receipt already acknowledged by this connection. */
+    /** A successful Pazarama batch can have a zero UUID. Bind its pending review to the exact seller SKU and barcode. */
+    public static function pazaramaReviewIdentity(array $payload,string $receipt):?array
+    {
+        $sku=$payload['product']['stockCode']??null;
+        $barcode=$payload['barcode']??null;
+        if(!is_string($sku)||trim($sku)===''||!is_string($barcode)||trim($barcode)===''||
+            ($payload['product']['Code']??null)!==$barcode)return null;
+        return compact('sku','barcode','receipt');
+    }
+
+    /** Only extend reads of a request already acknowledged by this connection. */
     public static function acknowledged(string $provider,array $payload,string $receipt):bool
     {
+        if($provider==='pazarama'&&isset($payload['_pzPendingIdentity'])){
+            $expected=self::pazaramaReviewIdentity($payload,$receipt);
+            $known=$payload['_pzPendingIdentity'];
+            return $expected!==null&&is_array($known)&&($known['sku']??null)===$expected['sku']&&
+                ($known['barcode']??null)===$expected['barcode']&&($known['receipt']??null)===$receipt;
+        }
         if(trim($receipt)==='')return false;
         return match($provider){
             'hepsiburada'=>!empty($payload['_hbConnection'])&&($payload['_hbAcceptedReceipt']??null)===$receipt,

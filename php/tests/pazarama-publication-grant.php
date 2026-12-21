@@ -75,7 +75,7 @@ try{
         'provider'=>'pazarama','brandId'=>'44444444-2222-3333-4444-555555555555','categoryId'=>$category,'title'=>'Test',
         'description'=>'Product description','quantity'=>2,'priceCents'=>12500,'vatRate'=>20]]);
     $posts=[];
-    $transport=static function($method,$url,$headers,$body)use(&$posts,$category){
+    $transport=static function($method,$url,$headers,$body)use(&$posts,$category,$barcode){
         expectPazarama(parse_url($url,PHP_URL_HOST)==='isortagimapi.pazarama.com','Unexpected Pazarama host.');
         if($method==='POST'){
             expectPazarama(parse_url($url,PHP_URL_PATH)==='/product/create','Only create may write.');
@@ -84,7 +84,8 @@ try{
         }
         return match(parse_url($url,PHP_URL_PATH)){
             '/product/products/approved'=>pazaramaReply(['success'=>true,'data'=>['nextCursor'=>null,'sellerProducts'=>[]]]),
-            '/product/products/unapproved'=>pazaramaReply(['success'=>true,'data'=>[],'hasNextPage'=>false]),
+            '/product/products/unapproved'=>pazaramaReply(['success'=>true,'data'=>$posts?[
+                ['code'=>$barcode,'stockCode'=>'SKU1','status'=>'Onay Bekliyor-İlk Onay']]:[],'hasNextPage'=>false]),
             '/category/getCategoryWithAttributes'=>pazaramaReply(['success'=>true,'data'=>['id'=>$category,'attributes'=>[]]]),
             default=>throw new RuntimeException('Unexpected Pazarama request.'),
         };
@@ -107,6 +108,11 @@ try{
     $queue->enqueue(1,$product,1,$input);
     expectPazarama($queue->tick(time()+20)&&count($posts)===1&&$queue->status(1,$product,'pazarama')['state']==='waiting','Expected exactly one create.');
     expectPazarama($queue->enqueue(1,$product,1,$input)['state']==='waiting'&&count($posts)===1,'Do not duplicate pending listings.');
+    $db->run("UPDATE marketplace_publications SET due=0 WHERE provider='pazarama' AND company_id=1");
+    expectPazarama($queue->reviewWaiting(1,$product,'pazarama',time()+20),'Missing review.');
+    $reviewed=$queue->status(1,$product,'pazarama');
+    expectPazarama($reviewed['state']==='waiting'&&$reviewed['receipt']===''&&str_contains($reviewed['message']??'','onay')&&
+        count($posts)===1,'Zero UUID must remain a pending review without a second post.');
     $vault->save(1,$config,'pazarama');
     expectPazarama($queue->connectionStatus(1,'pazarama')!==null,'Changed version must invalidate grant.');
     echo "Pazarama seller grant checks passed.\n";
