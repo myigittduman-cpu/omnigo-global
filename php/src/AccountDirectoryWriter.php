@@ -26,7 +26,7 @@ final class AccountDirectoryWriter
         $password=$data['password']??'';if(!is_string($password))Http::fail(400,'Şifreyi kontrol edin.');
         if(!$id||$password!=='')$password=Validation::account(['name'=>$name,'email'=>$email,'password'=>$password],$role==='client')['password'];
         $hash=$password!==''?Security::hashPassword($password):null;
-        return TransactionRetry::run($this->db,function()use($actor,$id,$data,$role,$company,$name,$email,$username,$hash,$storeRole){
+        return TransactionRetry::run($this->db,function()use($actor,$id,$data,$role,$company,$name,$email,$username,$hash,$storeRole,$password){
             $this->lock();$before=$id?$this->directory->row($id):null;
             if($before)$this->directory->assertRevision($before,$data['revision']??null);
             if($before&&$before['role']==='client'&&$role==='admin'&&!$hash)
@@ -42,11 +42,13 @@ final class AccountDirectoryWriter
             }else{
                 $from=$before['company_id']===null?null:(int)$before['company_id'];$companies=array_unique(array_filter([$from,$company]));sort($companies);
                 foreach($companies as $tenant)$this->db->one('SELECT id FROM companies WHERE id=?'.$this->db->lock(),[$tenant]);
-                $this->db->one('SELECT id FROM users WHERE id=?'.$this->db->lock(),[$id]);$this->directory->assertRevision($this->directory->row($id),$data['revision']??null);
+                $current=$this->db->one('SELECT password FROM users WHERE id=?'.$this->db->lock(),[$id]);$this->directory->assertRevision($this->directory->row($id),$data['revision']??null);
+                if ($hash && $current && Security::verifyPassword($password,$current['password'])) Http::fail(400,'Yeni şifreniz mevcut şifrenizden farklı olmalı.');
                 $this->directory->assign($id,$from,$company);
                 $this->db->run('UPDATE users SET email=?,name=?,role=?,company_id=? WHERE id=?',[$email,$name,$role,$company,$id]);
                 if($hash)$this->db->run('UPDATE users SET password=? WHERE id=?',[$hash,$id]);
             }
+            if ($hash) PasswordAge::record($this->db,$id,$hash);
             LoginIdentity::save($this->db,$id,$username);
             $this->db->run('DELETE FROM account_controls WHERE user_id=?',[$id]);$this->db->run('INSERT INTO account_controls(user_id,active) VALUES(?,?)',[$id,$data['active']?1:0]);
             if($hash&&$before)StoreAccountCredentials::clear($this->db,$id);

@@ -11,8 +11,17 @@ final class AdminMfaStore
         // Review data is isolated and must never send codes to real mailboxes.
         return empty($this->config['store_review'])&&($this->config['admin_mfa']??is_file(dirname(__DIR__).'/storage/admin-mfa.enabled'));
     }
+    public function mandatory(): bool
+    {
+        return empty($this->config['store_review']) &&
+            ($this->config['require_portal_mfa'] ?? (getenv('OMNIGO_REQUIRE_PORTAL_MFA') === '1')) === true;
+    }
     public function enabled(array $user): bool
     {
+        if ($this->mandatory() && in_array($user['role'], ['admin','client'], true)) {
+            if (!$this->available()) Http::fail(503,'Zorunlu doğrulama hizmeti henüz hazır değil.');
+            return true;
+        }
         if($user['role']!=='admin'||!$this->available())return false;
         return (int)($this->db->one('SELECT enabled FROM admin_mfa_accounts WHERE user_id=?',[$user['id']])['enabled']??0)===1;
     }
@@ -37,6 +46,7 @@ final class AdminMfaStore
     }
     public function change(array $user,bool $enabled): void
     {
+        if (!$enabled && $this->mandatory()) Http::fail(403,'İki aşamalı doğrulama zorunludur.');
         $this->db->run('DELETE FROM admin_mfa_accounts WHERE user_id=?',[$user['id']]);
         $this->db->run('INSERT INTO admin_mfa_accounts(user_id,email,enabled,updated) VALUES(?,?,?,?)',[$user['id'],$user['email'],$enabled?1:0,time()]);
         $this->db->run('DELETE FROM admin_mfa_sessions WHERE user_id=?',[$user['id']]);

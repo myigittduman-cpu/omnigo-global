@@ -46,6 +46,38 @@ check(count($db->all('SELECT token FROM admin_mfa_sessions'))===$count+1,'Doğru
 denied(fn()=>$security->confirmMfa(['challenge'=>$pending['challenge'],'code'=>$second]),401);
 $resetBudget();$pending=$security->login(['email'=>$admin['email'],'password'=>$password]);$code=$send();$db->run('UPDATE admin_mfa_challenges SET expires=?',[time()-1]);
 denied(fn()=>$security->confirmMfa(['challenge'=>$pending['challenge'],'code'=>$code]),401);
+// Enforce both controls without changing the existing opt-in configuration.
+$strict=[...$config,'require_portal_mfa'=>true,'require_password_expiry'=>true];
+$strictClient=[...$strict,'portal_role'=>'client','origin'=>'https://client.example.test'];
+$login=new Security($db,$strictClient);
+$credentials=['email'=>$client['email'],'password'=>$password];
+$resetBudget();
+denied(fn()=>(new Security($db,[...$strictClient,'require_portal_mfa'=>false]))->login($credentials),401);
+Omnigo\PasswordAge::record($db,2,$hash);
+Omnigo\PasswordAge::enforce($db,$strictClient,$client);
+denied(fn()=>Omnigo\PasswordAge::enforce($db,$strictClient,[...$client,'password'=>'changed']),401);
+denied(fn()=>(new AdminMfaStore($db,$strict))->change($admin,false),403);
+denied(fn()=>(new AdminMfaStore($db,[...$strict,'admin_mfa'=>false]))->enabled($client),503);
+$pendingClient=$login->login($credentials);
+check(!empty($pendingClient['mfaRequired'])&&!isset($pendingClient['csrf']),'Zorunlu müşteri doğrulaması');
+$clientCode=null;
+(new MailQueue($db,$strictClient))->runOne(function($to,$subject,$body)use(&$clientCode){
+    check($to==='client@example.test','Müşteri hesabına gönderim');
+    preg_match('/\b(\d{6})\b/',$body,$match);
+    $clientCode=$match[1];
+    return true;
+});
+$answer=['challenge'=>$pendingClient['challenge'],'code'=>$clientCode];
+denied(fn()=>(new Security($db,[...$strictClient,'portal_role'=>'admin']))->confirmMfa($answer),403);
+$confirmed=$login->confirmMfa($answer);
+check($confirmed['user']['role']==='client'&&$confirmed['mfaEnabled'],'Müşteri doğrulama tamamlandı');
+denied(fn()=>$login->confirmMfa($answer),401);
+$issued=time()-365*86400;
+$db->run('UPDATE user_preferences SET updated=?,payload=? WHERE user_id=? AND profile_key=?',[
+    $issued,json_encode(['tag'=>hash('sha256','2|'.$issued.'|'.$hash)],JSON_THROW_ON_ERROR),2,hash('sha256','portal-password-issued-at-v1')
+]);
+denied(fn()=>Omnigo\PasswordAge::enforce($db,$strictClient,$client),401);
+Omnigo\PasswordAge::record($db,2,$hash);
 $store->cancelChallenges(1);$resetBudget();
 $pending=$security->login(['email'=>$admin['email'],'password'=>$password]);$code=$send();$db->run('UPDATE users SET password=? WHERE id=1',[Security::hashPassword('New-Test-Password-957!')]);
 denied(fn()=>$security->confirmMfa(['challenge'=>$pending['challenge'],'code'=>$code]),401);

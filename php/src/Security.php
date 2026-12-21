@@ -30,7 +30,7 @@ final class Security
     {
         setcookie(PortalAccess::cookieName($this->config),$token,['expires'=>$expires,'path'=>'/','secure'=>str_starts_with($this->config['origin'],'https://'),'httponly'=>true,'samesite'=>'Strict']);
     }
-    public function user(): array
+    public function user(bool $allowRenewal=false): array
     {
         $token = $_COOKIE[PortalAccess::cookieName($this->config)] ?? '';
         if (!is_string($token) || !preg_match('/^[a-f0-9]{64}$/D',$token)) Http::fail(401,'Giriş yapmanız gerekiyor.');
@@ -39,7 +39,9 @@ final class Security
         PortalAccess::assertRole($this->config, $user['role'], 401);
         (new AdminMfaStore($this->db,$this->config))->assertSession($user);
         if (SessionLifetime::persistent((int)$user['session_expires'])) $this->cookie($token,SessionLifetime::cookieExpiry(true));
-        $user['mustChangePassword']=CustomerInitialPassword::required($this->db,$user);
+        $renew = PasswordAge::due($this->db,$this->config,$user);
+        if ($renew && (!$allowRenewal || !(new AdminMfaStore($this->db,$this->config))->mandatory())) PasswordAge::rejectExpired();
+        $user['mustChangePassword']=$renew || CustomerInitialPassword::required($this->db,$user);
         $user['username']=LoginIdentity::read($this->db,(int)$user['id']);
         $user['websiteOnly']=WebsiteAccountScope::matches($this->db,$user);
         $user['avatarVersion']=(new AccountPortraitSource($this->db))->metadata($user);
@@ -83,6 +85,7 @@ final class Security
             return $user&&$valid&&!WebsiteSession::isSiteOnlyAccount($user)&&$this->active((int)$user['id'])?$user:null;
         });
         if(!$user)Http::fail(401,'E-posta, kullanıcı adı veya şifre hatalı.');
+        if (!(new AdminMfaStore($this->db,$this->config))->mandatory()) PasswordAge::enforce($this->db,$this->config,$user);
         $user['mustChangePassword']=CustomerInitialPassword::required($this->db,$user);
         $user['username']=LoginIdentity::read($this->db,(int)$user['id']);
         $user['websiteOnly']=WebsiteAccountScope::matches($this->db,$user);
@@ -111,13 +114,18 @@ final class Security
     }
     public function confirmMfa(array $data,?array $actor=null): array
     {
-        PortalAccess::assertRole($this->config,'admin');
+        if ($actor!==null) PortalAccess::assertRole($this->config,'admin');
         $session=(new AdminEmailMfa($this->db,$this->config))->verify($data,$actor,function($user,$persistent,$verified){
+            PortalAccess::assertRole($this->config,$user['role']);
+            $renew = PasswordAge::due($this->db,$this->config,$user);
+            if ($renew && (!$verified || !(new AdminMfaStore($this->db,$this->config))->mandatory())) PasswordAge::rejectExpired();
+            $user['mustChangePassword']=$renew || CustomerInitialPassword::required($this->db,$user);
+            if ($renew) $persistent=false;
             $user['username']=LoginIdentity::read($this->db,(int)$user['id']);
-        $user['websiteOnly']=WebsiteAccountScope::matches($this->db,$user);
+            $user['websiteOnly']=WebsiteAccountScope::matches($this->db,$user);
             $maintenance = empty($this->config['store_review']) ? PortalMaintenance::startedAt() : null;
             if ($maintenance !== null && !PortalMaintenance::allows($user)) PortalMaintenance::fail();
-            $token=bin2hex(random_bytes(32));$hash=hash('sha256',$token);$csrf=bin2hex(random_bytes(32));$expires=SessionLifetime::expiry($persistent);
+            $token=bin2hex(random_bytes(32));$hash=hash('sha256',$token);$csrf=bin2hex(random_bytes(32));$expires=$renew ? time()+600 : SessionLifetime::expiry($persistent);
             PushSession::prune($this->db);
             $this->db->run('INSERT INTO sessions(token,user_id,csrf,expires) VALUES(?,?,?,?)',[$hash,$user['id'],$csrf,$expires]);
             AccountLoginActivity::record($this->db,(int)$user['id']);
@@ -141,7 +149,7 @@ final class Security
             if (!$account || !$session || (int)$session['expires']<=time() || !$this->active((int)$user['id'])) Http::fail(401,'Oturumunuz sona erdi. Tekrar giriş yapın.');
             (new AdminMfaStore($this->db,$this->config))->assertSession($user);
             $this->db->run('UPDATE sessions SET expires=? WHERE token=? AND user_id=?',[SessionLifetime::UNTIL_REVOKED,$user['token'],$user['id']]);
-            if ($user['role']==='admin' && (new AdminMfaStore($this->db,$this->config))->enabled($user)) {
+            if ((new AdminMfaStore($this->db,$this->config))->enabled($user)) {
                 $this->db->run('UPDATE admin_mfa_sessions SET expires=? WHERE token=? AND user_id=?',[SessionLifetime::UNTIL_REVOKED,$user['token'],$user['id']]);
             }
         });

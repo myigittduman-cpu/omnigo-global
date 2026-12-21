@@ -77,6 +77,7 @@ final class PasswordChange
                 $this->db->run('UPDATE password_change_challenges SET attempts=attempts+1 WHERE user_id=?',[$user['id']]);return false;
             }
             $this->db->run('UPDATE users SET password=? WHERE id=?',[$row['password_hash'],$user['id']]);
+            PasswordAge::record($this->db,(int)$user['id'],$row['password_hash']);
             (new CustomerManagement($this->db))->revoke((int)$user['id']);
             $this->db->run('UPDATE notification_devices SET enabled=0 WHERE user_id=?',[$user['id']]);
             $this->db->run('DELETE FROM password_change_challenges WHERE user_id=?',[$user['id']]);

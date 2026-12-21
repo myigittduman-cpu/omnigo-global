@@ -12,8 +12,7 @@ final class DeliveryCipher
     }
     private function key(): string
     {
-        $key=$this->keyMaterial??(is_file($this->keyPath)?file_get_contents($this->keyPath):'');
-        if(strlen($key)!==32)throw new \RuntimeException('Teslimat bilgileri için şifreleme anahtarı hazır değil.');
+        $key=$this->keyMaterial??StorageKey::read($this->keyPath);
         return hash_hkdf('sha256',$key,32,'omnigo-delivery-v1');
     }
     public function seal(int $company,string $scope,array $value,int $jsonFlags=0): string

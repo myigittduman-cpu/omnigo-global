@@ -35,5 +35,27 @@ test('HTTP: email factor has no session before code; settings require CSRF; old 
   const second=await request('/login/mfa/verify',{data:{challenge:pendingLogin.data.challenge,code:otp}});assert.equal(second.status,200);assert.ok(second.cookie);
   assert.equal((await request('/me',{cookie:second.cookie})).status,200);
   assert.equal((await request('/login/mfa/verify',{data:{challenge:pendingLogin.data.challenge,code:otp}})).status,401);
+  run(`\\Omnigo\\AccountSettingsSchema::install($db);
+   $db->run("INSERT INTO companies VALUES(1,'Fixture')");
+   $db->run("INSERT INTO users VALUES(2,'client@example.test','Client',?,'client',1)",[\\Omnigo\\Security::hashPassword(${literal(password)})]);`);
+  for (const role of ['admin','client']) {
+   writeFileSync(config,`<?php return ['origin'=>${literal(base)},'portal_role'=>'${role}','admin_mfa'=>true,'require_portal_mfa'=>true,'require_password_expiry'=>true,'database'=>['dsn'=>${literal('sqlite:'+db)}],'mail'=>['enabled'=>true,'from'=>'no-reply@example.test','transport'=>'mail','key'=>base64_encode(str_repeat('k',32))]];`);
+   const email=role+'@example.test', next='Changed-Test-Password!937';
+   const challenge=await request('/login',{data:{email,password,keepSession:true}});
+   assert.equal(challenge.data.mfaRequired,true,role+JSON.stringify(challenge.data.message));
+   const renewal=await request('/login/mfa/verify',{data:{challenge:challenge.data.challenge,code:code()}});
+   assert.equal(renewal.data.user?.mustChangePassword,true,role+JSON.stringify(renewal.data.message));
+   assert.equal((await request('/me',{cookie:renewal.cookie})).data.keepSession,false);
+   assert.equal((await request('/companies',{cookie:renewal.cookie})).status,401);
+   const changed=await request('/account/initial-password',{cookie:renewal.cookie,csrf:renewal.data.csrf,data:{password:next,currentPassword:password}});
+   assert.equal(changed.status,200,role+JSON.stringify(changed.data.message));
+   assert.equal((await request('/me',{cookie:renewal.cookie})).status,401);
+   const again=await request('/login',{data:{email,password:next}});
+   assert.equal(again.data.mfaRequired,true);
+   const full=await request('/login/mfa/verify',{data:{challenge:again.data.challenge,code:code()}});
+   assert.equal(full.data.user?.mustChangePassword,false);
+   assert.equal(full.data.user.role,role);
+   assert.equal((await request('/me',{cookie:full.cookie})).status,200);
+  }
  }finally{server.kill();await once(server,'exit').catch(()=>{});rmSync(folder,{recursive:true,force:true,maxRetries:8,retryDelay:100});}
 });

@@ -488,9 +488,9 @@ export const catalog=Object.freeze({
   "en": "Full name",
   "de": "Vor- und Nachname"
  },
- "En az 12 karakter kullanın. Şifrenizi bu ekran üzerinden kendiniz belirleyin.": {
-  "en": "Use at least 12 characters. Set your own password on this screen.",
-  "de": "Verwenden Sie mindestens 12 Zeichen. Legen Sie Ihr Passwort auf dieser Seite selbst fest."
+ "En az 12 karakter ve bir özel karakter kullanın. Şifrenizi bu ekran üzerinden kendiniz belirleyin.": {
+  "en": "Use at least 12 characters including a special character. Set your own password on this screen.",
+  "de": "Verwenden Sie mindestens 12 Zeichen inklusive eines Sonderzeichens. Legen Sie Ihr Passwort auf dieser Seite selbst fest."
  },
  "Yönetici hesabını oluştur": {
   "en": "Create administrator account",
@@ -716,9 +716,9 @@ export const catalog=Object.freeze({
   "en": "Verifies that you are the account holder.",
   "de": "Bestätigt, dass Sie der Kontoinhaber sind."
  },
- "En az 12 karakter; mevcut şifrenizden farklı olmalı.": {
-  "en": "At least 12 characters; must differ from your current password.",
-  "de": "Mindestens 12 Zeichen; muss sich vom aktuellen Passwort unterscheiden."
+ "En az 12 karakter ve bir özel karakter içermeli, mevcut şifrenizden farklı olmalı.": {
+  "en": "At least 12 characters including a special character. Must differ from your current password.",
+  "de": "Mindestens 12 Zeichen mit Sonderzeichen. Muss sich vom aktuellen Passwort unterscheiden."
  },
  "Yazım hatalarını önlemek için yeni şifrenizi tekrar girin.": {
   "en": "Re-enter your new password to prevent typing errors.",
@@ -4628,9 +4628,9 @@ export const catalog=Object.freeze({
   "en": "Repeat new password",
   "de": "Neues Passwort wiederholen"
  },
- "En az 12 karakter kullanın. İşlemden sonra açık oturumlarınız kapatılır.": {
-  "en": "Use at least 12 characters. Your active sessions will be ended after this action.",
-  "de": "Verwenden Sie mindestens 12 Zeichen. Anschließend werden Ihre aktiven Sitzungen beendet."
+ "En az 12 karakter ve bir özel karakter kullanın. İşlemden sonra açık oturumlarınız kapatılır.": {
+  "en": "Use at least 12 characters including a special character. Your active sessions will be ended after this action.",
+  "de": "Verwenden Sie mindestens 12 Zeichen inklusive eines Sonderzeichens. Anschließend werden Ihre aktiven Sitzungen beendet."
  },
  "Şifreyi yenile": {
   "en": "Reset password",

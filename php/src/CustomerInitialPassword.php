@@ -8,24 +8,15 @@ final class CustomerInitialPassword
     private const KEY='customer-initial-password';
     public static function suggestion(Database $db,int $company): array
     {
-        $row=$db->one('SELECT name FROM companies WHERE id=?',[$company]);if(!$row)Http::fail(404,'Müşteri bulunamadı.');
-        $profile=$db->one('SELECT payload FROM company_profiles WHERE company_id=?',[$company]);$data=$profile?json_decode($profile['payload'],true,32,JSON_THROW_ON_ERROR):[];
-        $name=strtr($row['name'],['İ'=>'I','ı'=>'i','Ş'=>'S','ş'=>'s','Ğ'=>'G','ğ'=>'g','Ü'=>'U','ü'=>'u','Ö'=>'O','ö'=>'o','Ç'=>'C','ç'=>'c']);
-        $prefix=preg_split('/\s+/',trim($name))[0];$prefix=preg_replace('/[^a-zA-Z0-9]/','',$prefix);$prefix=ucfirst(strtolower($prefix?:'Musteri'));
-        if(strlen($prefix)<5)$prefix.='Portal';
-        $sequence=(int)($data['initialPasswordSequence']??0)+1;
-        return ['sequence'=>$sequence,'password'=>$prefix.'.'.$sequence.'*'];
+        return StoreAccountCredentials::suggestion($db,$company);
     }
     public static function validate(mixed $password): string
     {
-        if(!is_string($password)||mb_strlen($password)<8||strlen($password)>128||str_contains($password,"\0"))Http::fail(400,'Geçici şifre 8–128 karakter olmalı.');
-        return $password;
+        return StoreAccountCredentials::validate($password);
     }
     public static function account(array $data): array
     {
-        $password=self::validate($data['password']??null);
-        $account=Validation::account([...$data,'password'=>str_repeat('x',12)]);
-        return [...$account,'password'=>$password,'temporaryPassword'=>true,'passwordSequence'=>$data['passwordSequence']??null];
+        return [...Validation::account($data,true),'temporaryPassword'=>true,'passwordSequence'=>$data['passwordSequence']??null];
     }
     public static function mark(Database $db,int $id,string $hash): void
     {
@@ -40,24 +31,34 @@ final class CustomerInitialPassword
     }
     public static function set(Database $db,array $actor,int $company,int $id,array $data): void
     {
-        Security::admin($actor);$hash=Security::hashPassword(self::validate($data['password']??null));
-        TransactionRetry::run($db,function()use($db,$actor,$company,$id,$hash){
-            $management=new CustomerManagement($db);$db->one('SELECT id FROM users WHERE id=?'.$db->lock(),[$id]);$management->customer($company,$id);
-            $db->run('UPDATE users SET password=? WHERE id=?',[$hash,$id]);self::mark($db,$id,$hash);$management->revoke($id);
+        Security::admin($actor);$password=self::validate($data['password']??null);$hash=Security::hashPassword($password);
+        TransactionRetry::run($db,function()use($db,$actor,$company,$id,$hash,$password){
+            $management=new CustomerManagement($db);$current=$db->one('SELECT password FROM users WHERE id=?'.$db->lock(),[$id]);$management->customer($company,$id);
+            if ($current && Security::verifyPassword($password,$current['password'])) Http::fail(400,'Yeni şifreniz mevcut şifrenizden farklı olmalı.');
+            $db->run('UPDATE users SET password=? WHERE id=?',[$hash,$id]);self::mark($db,$id,$hash);
+            PasswordAge::record($db,$id,$hash);$management->revoke($id);
             $db->run('UPDATE notification_devices SET enabled=0 WHERE user_id=?',[$id]);
             $management->audit($actor,$company,'Müşteri için geçici şifre belirlendi',$id);
         });
     }
-    public static function complete(Database $db,array $user,array $data): void
+    public static function complete(Database $db,array $user,array $data,array $config=[]): void
     {
         $account=Validation::account(['email'=>$user['email'],'name'=>$user['name'],'password'=>$data['password']??null]);
-        if(!is_string($data['currentPassword']??null)||!Security::verifyPassword($data['currentPassword'],$user['password']))Http::fail(401,'Geçici şifrenizi kontrol edin.');
-        if(Security::verifyPassword($account['password'],$user['password']))Http::fail(400,'Geçici şifrenizden farklı bir şifre seçin.');
+        if(!is_string($data['currentPassword']??null)||!Security::verifyPassword($data['currentPassword'],$user['password']))Http::fail(401,'Mevcut şifrenizi kontrol edin.');
+        if(Security::verifyPassword($account['password'],$user['password']))Http::fail(400,'Mevcut şifrenizden farklı bir şifre seçin.');
         $hash=Security::hashPassword($account['password']);
-        TransactionRetry::run($db,function()use($db,$user,$hash){
+        TransactionRetry::run($db,function()use($db,$user,$hash,$config){
             $current=$db->one('SELECT * FROM users WHERE id=?'.$db->lock(),[$user['id']]);
-            if(!$current||!hash_equals($current['password'],$user['password'])||!self::required($db,$current))Http::fail(409,'Şifre bilgisi değişti. Yeniden giriş yapın.');
+            if(!$current||!hash_equals($current['password'],$user['password']))Http::fail(409,'Şifre bilgisi değişti. Yeniden giriş yapın.');
+            if (!self::required($db,$current)) {
+                $mfa=new AdminMfaStore($db,$config);
+                if (!$mfa->mandatory() || !PasswordAge::due($db,$config,$current)
+                    || !$db->one('SELECT token FROM sessions WHERE token=? AND user_id=? AND expires>?',[$user['token']??'',$current['id'],time()]))
+                    Http::fail(409,'Şifre yenileme isteği geçersiz. Yeniden giriş yapın.');
+                $mfa->assertSession($user);
+            }
             $db->run('UPDATE users SET password=? WHERE id=?',[$hash,$user['id']]);
+            PasswordAge::record($db,(int)$user['id'],$hash);
             $db->run('DELETE FROM user_preferences WHERE user_id=? AND profile_key=?',[$user['id'],hash('sha256',self::KEY)]);
             (new CustomerManagement($db))->revoke((int)$user['id']);
         });

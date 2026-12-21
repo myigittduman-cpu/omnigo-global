@@ -17,7 +17,7 @@ final class SystemBackupJob
             if(!is_dir($directory)&&!mkdir($directory,0700,true))
                 throw new \RuntimeException('Yedek dizini oluşturulamadı.');
             $keyFile=$storage.'/backup.key';
-            if(!is_file($keyFile)){
+            if(!StorageKey::managed() && !is_file($keyFile)){
                 if(glob($directory.'/*.ogbackup'))
                     throw new \RuntimeException('Mevcut yedeklerin anahtarı eksik; yeni anahtar oluşturulmadı.');
                 $handle=fopen($keyFile,'x');
@@ -27,7 +27,7 @@ final class SystemBackupJob
                 }finally{fclose($handle);}
                 chmod($keyFile,0600);
             }
-            $key=file_get_contents($keyFile);
+            $key=StorageKey::read($keyFile);
             $path=$directory.'/portal-'.gmdate('Ymd-His').'-'.bin2hex(random_bytes(4)).'.ogbackup';
             $temporary=$path.'.tmp';
             if($progress)$progress('Şifreli arşiv oluşturuluyor ve doğrulanıyor.');

@@ -78,13 +78,13 @@ export const managementLabels={
  "Şifre öner":{"en":"Suggest a password","de":"Passwort vorschlagen"},
  "Yeni şifre belirle":{"en":"Set a new password","de":"Neues Passwort festlegen"},
  "Şifreyi kaydet":{"en":"Save password","de":"Passwort speichern"},
- "Belirlediğiniz şifre ilk girişten sonra da geçerlidir.":{"en":"The password you set remains valid after the first sign-in.","de":"Das festgelegte Passwort gilt auch nach der ersten Anmeldung."},
+ "En az 12 karakter ve bir özel karakter kullanın. Şifreniz ilk girişten sonra da geçerlidir.":{"en":"Use at least 12 characters including a special character. This password remains valid after the first sign-in.","de":"Mindestens 12 Zeichen mit Sonderzeichen verwenden. Das Passwort gilt auch nach der ersten Anmeldung."},
  "Yeni şifre kaydedildiğinde açık oturumlar kapanır. Kullanıcı belirlediğiniz şifreyle giriş yapar.":{"en":"Saving the password signs the user out of open sessions. They can then sign in with the new password.","de":"Beim Speichern werden alle Sitzungen beendet. Die Anmeldung erfolgt dann mit dem neuen Passwort."},
  "Önce şifre değişikliğini kaydedin veya alanlarını temizleyin.":{"en":"Save the password change or clear the password fields first.","de":"Speichern Sie zuerst die Passwortänderung oder leeren Sie die Passwortfelder."},
  "Bu kullanıcının şifresi değiştirilsin mi? Açık oturumları kapanacak.":{"en":"Change this user's password? Their open sessions will end.","de":"Das Passwort dieses Benutzers ändern? Alle offenen Sitzungen werden beendet."},
- "Omnigo yöneticisi için en az 12 karakterli yeni bir şifre belirleyin.":{"en":"Set a new password of at least 12 characters for the Omnigo administrator.","de":"Legen Sie für den Omnigo-Administrator ein neues Passwort mit mindestens 12 Zeichen fest."},
- "Yönetici şifresi en az 12 karakter olmalı.":{"en":"An administrator password must have at least 12 characters.","de":"Ein Administratorpasswort muss mindestens 12 Zeichen enthalten."},
- "Şifre boş olamaz ve UTF-8 biçiminde 128 baytı aşamaz.":{"en":"Enter a password of up to 128 UTF-8 bytes.","de":"Geben Sie ein Passwort mit höchstens 128 UTF-8-Bytes ein."},
+ "Omnigo yöneticisi için en az 12 karakter ve bir özel karakter içeren yeni bir şifre belirleyin.":{"en":"Set a new password of at least 12 characters including a special character for the Omnigo administrator.","de":"Legen Sie für den Omnigo-Administrator ein neues Passwort mit mindestens 12 Zeichen inklusive eines Sonderzeichens fest."},
+ "Yönetici şifresi en az 12 karakter ve bir özel karakter içermeli.":{"en":"An administrator password must have at least 12 characters including a special character.","de":"Ein Administratorpasswort muss mindestens 12 Zeichen inklusive eines Sonderzeichens enthalten."},
+ "Şifre en az 12 karakter ve bir özel karakter içermeli, UTF-8 biçiminde 128 baytı aşmamalı.":{"en":"Use at least 12 characters including a special character and at most 128 UTF-8 bytes.","de":"Mindestens 12 Zeichen mit Sonderzeichen und höchstens 128 UTF-8-Bytes verwenden."},
  "Paket no: {0}":{"en":"Package no.: {0}","de":"Paket-Nr.: {0}"},
  "Paket barkodu":{"en":"Package barcode","de":"Paketbarcode"},
  "Pazaryerinden paket barkodu gelmedi":{"en":"The marketplace did not supply a package barcode","de":"Der Marktplatz hat keinen Paketbarcode übermittelt"},
@@ -647,21 +647,21 @@ export const managementLabels={
   "en": "Back to marketplace settings",
   "de": "Zurück zu den Marktplatzeinstellungen"
  },
- "İlk giriş şifrenizi değiştirin": {
-  "en": "Change your initial password",
-  "de": "Anfangspasswort ändern"
+ "Hesap şifrenizi yenileyin": {
+  "en": "Update your account password",
+  "de": "Kontopasswort ändern"
  },
- "Size verilen şifre geçicidir. Hesabınıza devam etmek için yalnız sizin bildiğiniz yeni bir şifre belirleyin.": {
-  "en": "Your assigned password is temporary. Choose a new password known only to you to continue.",
-  "de": "Ihr zugewiesenes Passwort ist vorläufig. Wählen Sie zum Fortfahren ein neues Passwort, das nur Sie kennen."
+ "Devam etmek için mevcut şifrenizi girin ve yeni bir şifre belirleyin.": {
+  "en": "Enter your current password and choose a new one to continue.",
+  "de": "Geben Sie Ihr aktuelles Passwort ein und wählen Sie ein neues, um fortzufahren."
  },
  "Geçici şifre": {
   "en": "Temporary password",
   "de": "Vorläufiges Passwort"
  },
- "En az 12 karakter kullanın.": {
-  "en": "Use at least 12 characters.",
-  "de": "Verwenden Sie mindestens 12 Zeichen."
+ "En az 12 karakter ve bir özel karakter kullanın.": {
+  "en": "Use at least 12 characters including a special character.",
+  "de": "Verwenden Sie mindestens 12 Zeichen inklusive eines Sonderzeichens."
  },
  "İş takibi": {
   "en": "Work tracking",

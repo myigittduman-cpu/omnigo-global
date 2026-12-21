@@ -106,7 +106,7 @@ export function forgotPassword(email=''){
 export function resetPasswordFromLink(){
  const match=location.hash.match(/^#reset=([a-f0-9]{64})$/);if(!match)return;
  const token=match[1];history.replaceState(null,'',location.pathname+location.search);
- const dialog=openManagementScreen(screen,i18nT('Yeni şifrenizi belirleyin'),i18nHtml`<form class="form-grid"><label>Yeni şifre<input name="password" type="password" minlength="12" maxlength="128" autocomplete="new-password" required></label><label>Yeni şifre tekrar<input name="confirm" type="password" minlength="12" maxlength="128" autocomplete="new-password" required></label><p class="form-help">En az 12 karakter kullanın. İşlemden sonra açık oturumlarınız kapatılır.</p>${message}<button class="btn primary" type="submit">Şifreyi yenile</button></form>`);
+ const dialog=openManagementScreen(screen,i18nT('Yeni şifrenizi belirleyin'),i18nHtml`<form class="form-grid"><label>Yeni şifre<input name="password" type="password" minlength="12" maxlength="128" autocomplete="new-password" required></label><label>Yeni şifre tekrar<input name="confirm" type="password" minlength="12" maxlength="128" autocomplete="new-password" required></label><p class="form-help">En az 12 karakter ve bir özel karakter kullanın. İşlemden sonra açık oturumlarınız kapatılır.</p>${message}<button class="btn primary" type="submit">Şifreyi yenile</button></form>`);
  bindForm(dialog.querySelector('form'),async data=>{if(data.password!==data.confirm)throw new Error(i18nT('Şifreler aynı değil.'));const result=await api('/password/reset','POST',{token,password:data.password});dialog.close();toast(result.message);});
 }
 

@@ -75,6 +75,19 @@ verify(!AmazonOrderDelivery::evidence($duplicate)['amazonLabels'],'Ambiguous pac
 $duplicate['packages'][0]['packageStatus']['status']='CANCELLED';
 verify(AmazonOrderDelivery::evidence($duplicate)['amazonLabels']===$masked['amazonLabels'],'A void label must not hide the replacement.');
 $config=['clientId'=>'fixture','clientSecret'=>'fixture','refreshToken'=>'fixture'];
+$read=new Omnigo\DirectMarketplaceReadClient(static function(string $url)use($detail):array{
+    if(str_contains($url,'auth/o2/token'))return ['access_token'=>'fixture'];
+    parse_str(parse_url($url,PHP_URL_QUERY),$query);
+    verify($query['includedData']==='FULFILLMENT,PROCEEDS,RECIPIENT,PACKAGES','Do not request the separate purchaser data set.');
+    return ['orders'=>[$detail+['buyer'=>['buyerName'=>'UnneededBuyer','buyerEmail'=>'unused@example.invalid']]]];
+});
+$shippingBatch=DirectMarketplacePages::orders('amazontr',$read->orders('amazontr',$config,time()-3600,time()-120,0,null,time()+15,false,true),0,true);
+$shippingContact=$shippingBatch['deliveries'][$second];
+verify(!str_contains(json_encode($shippingBatch,JSON_THROW_ON_ERROR),'UnneededBuyer')
+    &&!str_contains(json_encode($shippingBatch,JSON_THROW_ON_ERROR),'unused@example.invalid')
+    &&$shippingContact['recipientName']===$detail['recipient']['deliveryAddress']['name']
+    &&$shippingContact['address']===$detail['recipient']['deliveryAddress']['addressLine1']
+    &&$shippingContact['amazonLabels']===$masked['amazonLabels'],'Preserve shipping fields only, even if the service returns buyer details.');
 $expectedRef=$second;
 $client=new Omnigo\DirectMarketplaceReadClient(static function($url)use(&$detail,&$expectedRef){
     if(str_contains($url,'auth/o2/token'))return ['access_token'=>'fixture'];
@@ -142,4 +155,22 @@ foreach(['name'=>'Test Recipient','addressLine1'=>'Test Street 1'] as $key=>$fie
 }
 $filled=$repo->operational($db->one('SELECT * FROM delivery_orders WHERE external_id=?',[$fourthRef]),true);
 verify(!$filled['issues']&&$filled['recipientName']==='Test Recipient'&&$filled['address']==='Test Street 1','Merge a street-only retry into the unchanged recipient.');
+$terminal=$fourth;
+$terminal['recipient']['deliveryAddress']=['name'=>'Discard','addressLine1'=>'Discard','city'=>'Ankara','postalCode'=>'06000'];
+$terminal['lastUpdatedTime']=gmdate('c');
+foreach (['CANCELLED','DELIVERED'] as $status) {
+    $terminal['fulfillment']['fulfillmentStatus']=$status;
+    $event=AmazonOrderDelivery::evidence($terminal);
+    verify($event['recipientName']===''&&$event['address']===''&&$event['postalCode']===''&&$event['amazonLabels']===null,'No contact refresh on terminal states.');
+}
+$db->transaction(fn()=>$source->store(1,$fourthOrder,$event));
+$stored=$repo->decode($db->one('SELECT * FROM delivery_orders WHERE external_id=?',[$fourthRef]));
+verify($stored['shippingState']==='delivered'&&$stored['address']==='Test Street 1'&&$stored['details']['recipientName']==='Test Recipient','Keep the original shipping snapshot.');
+$report=fn()=>Omnigo\AmazonDeliveryRetention::summarize($db,$cipher,1);
+verify($report()['ageUnconfirmed']===1,'A recent observation is not a delivery timestamp.');
+$db->run('UPDATE delivery_orders SET updated=? WHERE external_id=?',[gmdate('c',time()-31*86400),$fourthRef]);
+$history=fn()=>$db->all('SELECT * FROM delivery_orders ORDER BY id');
+$before=$history();
+verify($report()===['delivered'=>1,'observedAtLeast30Days'=>1,'ageUnconfirmed'=>0,'contactStillPresentAfter30Days'=>1],'Count aged snapshots only.');
+verify($history()===$before,'Retention reporting must be read-only.');
 echo "Amazon scope, withheld address, verified correction, encrypted records, order search, deduplication and cancellation passed.\n";

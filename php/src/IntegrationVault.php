@@ -8,8 +8,7 @@ final class IntegrationVault
     public function __construct(private Database $db, private string $keyPath, private ?\Closure $beforeSave=null) {}
     private function key(): string
     {
-        $key = is_file($this->keyPath) ? file_get_contents($this->keyPath) : '';
-        if (strlen($key)!==32) throw new \RuntimeException('Güvenli anahtar deposu hazır değil.');
+        $key = StorageKey::read($this->keyPath);
         return hash_hkdf('sha256',$key,32,'omnigo-marketplace-v1');
     }
     private function provider(string $provider): string

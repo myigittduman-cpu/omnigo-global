@@ -16,8 +16,8 @@ export function bindAccountPassword(input){
   });
   const validate=()=>{
     const value=input.value;
-    const invalid=value.length>0&&(!value.trim()||value.includes('\0')||new TextEncoder().encode(value).length>128);
-    input.setCustomValidity(invalid?t('Şifre boş olamaz ve UTF-8 biçiminde 128 baytı aşamaz.'):'');
+    const invalid=value.length>0&&(Array.from(value.trim()).length<12||!/[\p{P}\p{S}]/u.test(value)||value.includes('\0')||new TextEncoder().encode(value).length>128);
+    input.setCustomValidity(invalid?t('Şifre en az 12 karakter ve bir özel karakter içermeli, UTF-8 biçiminde 128 baytı aşmamalı.'):'');
   };
   input.addEventListener('input',validate);
   input.addEventListener('change',validate);

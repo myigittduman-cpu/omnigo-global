@@ -88,3 +88,16 @@ test('Hesap düzenleyicisinin varsayılan mağazası ve şifre uç noktası penc
  edit(s,{id:22,name:'İkinci',active:1},{companyId:2,onSaved:async()=>{},onBack(){}});
  assert.deepEqual(bound,[password.elements.password,password.elements.confirm]);assert.match(rendered,/<option value="2" selected>/);assert.equal(await password.onsubmit({preventDefault(){}}),true);assert.deepEqual(requests,[{path:'/management/users/22/password?company=2',method:'POST'}]);assert.equal(s.company,1);
 });
+
+test('Yeni parolada özel karakter, Unicode uzunluğu ve bayt sınırı uygulanır, boş düzenleme korunur',()=>{
+ const document={createElement:()=>({setAttribute(){},addEventListener(){}})};
+ const bind=new Function('document','t',source('account-credential-input.js')+';return bindAccountPassword;')(document,x=>x);
+ const input={closest:()=>({append(){}}),addEventListener(){},setCustomValidity(text){this.message=text;}};
+ const validate=bind(input);
+ for(const value of ['','test1234567!', 'ş'.repeat(63)+'!!','a'.repeat(11)+'€']){
+  input.value=value;validate();assert.equal(input.message,'');
+ }
+ for(const value of ['AşİĞ12345678','abc def ghij7','ş'.repeat(64)+'!', 'a'.repeat(10)+'😀','a'.repeat(12)+'!\0']){
+  input.value=value;validate();assert.match(input.message,/özel karakter/);
+ }
+});

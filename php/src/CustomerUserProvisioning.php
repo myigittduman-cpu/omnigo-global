@@ -13,9 +13,10 @@ final class CustomerUserProvisioning
         return TransactionRetry::run($db,function()use($db,$actor,$company,$account,$hash,$role){
             $db->one('SELECT id FROM companies WHERE id=?'.$db->lock(),[$company]);
             if(($account['passwordSequence']??null)!==null){$suggestion=StoreAccountCredentials::suggestion($db,$company);if($account['passwordSequence']!==$suggestion['sequence'])Http::fail(409,'Bu müşteride yeni bir kullanıcı oluşturuldu. Şifre önerisini yenileyin.');}
-            if(!empty($account['legacySuggestion'])&&hash_equals(CustomerInitialPassword::suggestion($db,$company)['password'],$account['password']))
+            if(!empty($account['legacySuggestion']))
                 Http::fail(409,'Kullanıcı formunu yeniden açıp şifrenizi belirleyin.');
             $db->run('INSERT INTO users(email,name,password,role,company_id) VALUES(?,?,?,?,?)',[$account['email'],$account['name'],$hash,'client',$company]);$id=$db->insertId();
+            PasswordAge::record($db,$id,$hash);
             if(isset($account['username']))LoginIdentity::save($db,$id,$account['username']);
             $row=$db->one('SELECT payload FROM company_profiles WHERE company_id=?',[$company]);$profile=$row?json_decode($row['payload'],true,32,JSON_THROW_ON_ERROR):[];
             if(($account['passwordSequence']??null)!==null)$profile['initialPasswordSequence']=(int)($profile['initialPasswordSequence']??0)+1;

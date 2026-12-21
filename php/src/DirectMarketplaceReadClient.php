@@ -23,7 +23,7 @@ final class DirectMarketplaceReadClient
             'shopify'=>$this->shopify($config,$deadline)->orders($cursor,$start,$end),
             'amazontr'=>$this->amazon('/orders/2026-01-01/orders',[
                 'marketplaceIds'=>self::AMAZON_TURKEY,'lastUpdatedAfter'=>$start,'lastUpdatedBefore'=>$end,
-                'maxResultsPerPage'=>$size,'includedData'=>$amazonDelivery?'FULFILLMENT,PROCEEDS,BUYER,RECIPIENT,PACKAGES':'FULFILLMENT,PROCEEDS',
+                'maxResultsPerPage'=>$size,'includedData'=>$amazonDelivery?'FULFILLMENT,PROCEEDS,RECIPIENT,PACKAGES':'FULFILLMENT,PROCEEDS',
                 'paginationToken'=>$cursor,
             ],$config,$deadline),
             'ciceksepeti'=>$this->flowers('/Order/GetOrders',[],$config,$deadline,[

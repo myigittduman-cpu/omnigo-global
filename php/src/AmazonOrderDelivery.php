@@ -27,13 +27,22 @@ final class AmazonOrderDelivery
         if($state===null)return null;
         $number=(string)($raw['orderId']??'');
         if(!preg_match('/^\d{3}-\d{7}-\d{7}$/D',$number))return null;
+        // Terminal orders need a status update only. Do not collect new contact or tracking data.
+        if (in_array($state, ['delivered', 'cancelled'], true)) {
+            return [
+                'orderNumber'=>$number, 'state'=>$state, 'updatedAt'=>DeliveryMapper::text($raw['lastUpdatedTime']??'',40),
+                'buyerName'=>'', 'recipientName'=>'', 'amazonLabels'=>null, 'address'=>'',
+                'city'=>'Diğer / Kontrol', 'district'=>'', 'postalCode'=>''
+            ];
+        }
         $city=DeliveryMapper::city($address['stateOrRegion']??'');
         if($city==='Diğer / Kontrol')$city=DeliveryMapper::city($address['city']??'');
         $street=self::contact($address['addressLine1']??'',1500);
         if($street!=='')$street=implode(', ',array_filter([$street,self::contact($address['addressLine2']??'',1500),self::contact($address['addressLine3']??'',1500)]));
         $district=DeliveryDistrict::verified($city,[$address['districtOrCounty']??'',$address['municipality']??'',$address['city']??''],$street);
         return ['orderNumber'=>$number,'state'=>$state,'updatedAt'=>DeliveryMapper::text($raw['lastUpdatedTime']??'',40),
-            'buyerName'=>self::contact($raw['buyer']['buyerName']??'',240),
+            // The purchaser can differ from the addressee. Only collect the shipping recipient.
+            'buyerName'=>'',
             'recipientName'=>self::contact($address['name']??'',240),
             'amazonLabels'=>self::packageLabels($raw),
             'address'=>$street,'city'=>$city,'district'=>$district,'postalCode'=>DeliveryMapper::text($address['postalCode']??'',25)];

@@ -152,8 +152,8 @@ function showEmailSetup(challenge){
   const password=form.elements.password.value;
   if(Date.now()>=challenge.expiresAt*1000){feedback.textContent='Kodun süresi doldu. Yeni kod gönderin.';return;}
   if(!/^\d{6}$/.test(code)){feedback.textContent='E-postadaki 6 haneli kodu girin.';form.elements.code.focus();return;}
-  if([...password].length<12||new TextEncoder().encode(password).length>128){
-   feedback.textContent='Yeni site şifresi en az 12 karakter ve en fazla 128 bayt olmalıdır.';
+  if([...password.trim()].length<12||!/[\p{P}\p{S}]/u.test(password)||new TextEncoder().encode(password).length>128){
+   feedback.textContent='Yeni site şifresi en az 12 karakter ve bir özel karakter içermeli, 128 baytı aşmamalı.';
    form.elements.password.focus();return;
   }
   busy(true);

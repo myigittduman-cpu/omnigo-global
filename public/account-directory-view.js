@@ -68,10 +68,9 @@ export function bindAccountDirectoryScope(form){
   const customer=form.elements.role.value==='client';
   const promoting=form.dataset.savedRole==='client'&&!customer;
   password.required=!form.dataset.savedRole||promoting;
-  if(customer)password.removeAttribute('minlength');
-  else password.minLength=12;
-  help.textContent=t(customer?'Belirlediğiniz şifre ilk girişten sonra da geçerlidir.':
-    promoting?'Omnigo yöneticisi için en az 12 karakterli yeni bir şifre belirleyin.':'Yönetici şifresi en az 12 karakter olmalı.');
+  password.minLength=12;
+  help.textContent=t(customer?'En az 12 karakter ve bir özel karakter kullanın. Şifreniz ilk girişten sonra da geçerlidir.':
+    promoting?'Omnigo yöneticisi için en az 12 karakter ve bir özel karakter içeren yeni bir şifre belirleyin.':'Yönetici şifresi en az 12 karakter ve bir özel karakter içermeli.');
   company.closest('label').hidden=!customer;
   company.required=customer;
   if(storeRole){

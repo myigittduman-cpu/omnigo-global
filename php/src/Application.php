@@ -62,13 +62,14 @@ final class Application
                 if ($this->db->one('SELECT id FROM users LIMIT 1')) Http::fail(409,'Kurulum zaten tamamlandı.');
                 $this->repository->createCompany('Vizyona');
                 $this->db->run('INSERT INTO users(email,name,password,role,company_id) VALUES(?,?,?,?,NULL)',[$account['email'],$account['name'],$hash,'admin']);
+            PasswordAge::record($this->db,$this->db->insertId(),$hash);
             });
             Http::json(['message'=>'Yönetici hesabı oluşturuldu. Giriş yapabilirsiniz.'],201);
         }
         if ($path==='/api/login' && $method==='POST') Http::json([...$this->security->login(Http::body()),'reviewEnvironment'=>!empty($this->config['store_review'])]);
         if($path==='/api/login/mfa/verify'&&$method==='POST')Http::json($this->security->confirmMfa(Http::body()));
         if($path==='/api/login/mfa/resend'&&$method==='POST'){
-            PortalAccess::assertRole($this->config,'admin');Http::json((new AdminEmailMfa($this->db,$this->config))->resend(Http::body()));
+            Http::json((new AdminEmailMfa($this->db,$this->config))->resend(Http::body()));
         }
         if ($path==='/api/password/forgot' && $method==='POST') {
             $data=Http::body(); $email=mb_strtolower(Validation::text($data['email']??null,'E-posta',200));
@@ -86,12 +87,13 @@ final class Application
         if($maintenance===null)(new WebsiteSessionRoutes($this->db,$this->security,$this->config))->handle($path,$method);
         elseif(str_starts_with($path,'/api/website-session/'))PortalMaintenance::reject($maintenance);
         if($maintenance===null)(new GmailWorkspaceRoutes($this->db,$this->security,$this->config))->callback($path,$method);
-        $user = $this->security->user();
+        $renewalRoute=in_array($path,['/api/me','/api/logout','/api/account/initial-password'],true);
+        $user = $this->security->user($renewalRoute);
         if ($maintenance !== null && !PortalMaintenance::allows($user) && $path!=='/api/logout') PortalMaintenance::reject($maintenance);
         if ($method!=='GET') $this->security->csrf($user);
-        if(!empty($user['mustChangePassword'])&&!in_array($path,['/api/me','/api/logout','/api/account/initial-password'],true))Http::fail(403,'Devam etmek için geçici şifrenizi değiştirin.');
+        if(!empty($user['mustChangePassword'])&&!$renewalRoute)Http::fail(403,'Devam etmek için şifrenizi yenileyin.');
         if($path==='/api/account/initial-password'&&$method==='POST'){
-            $this->security->consumeAttempt(hash('sha256','initial-password:'.$user['id']));CustomerInitialPassword::complete($this->db,$user,Http::body());$this->security->logout($user);Http::json(['changed'=>true]);
+            $this->security->consumeAttempt(hash('sha256','initial-password:'.$user['id']));CustomerInitialPassword::complete($this->db,$user,Http::body(),$this->config);$this->security->logout($user);Http::json(['changed'=>true]);
         }
         WebsiteAccountScope::enforce($user,$path);
         CustomerPermissionRoutes::enforce($this->db,$this->security,$user,$path,$method);

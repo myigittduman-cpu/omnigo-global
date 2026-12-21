@@ -39,8 +39,7 @@ final class Validation
         $name = self::text($data['name'] ?? null, 'Ad', 100);
         $password = $data['password'] ?? null;
         if (!filter_var($email, FILTER_VALIDATE_EMAIL)) Http::fail(400, 'Geçerli bir e-posta yazın.');
-        if ($storeUser) $password=StoreAccountCredentials::validate($password);
-        elseif (!is_string($password) || mb_strlen($password) < 12 || strlen($password) > 128 || str_contains($password, "\0")) Http::fail(400, 'Şifre 12–128 karakter aralığında olmalı.');
+        $password=StoreAccountCredentials::validate($password);
         return compact('email','name','password');
     }
     public static function record(string $kind, array $p): array

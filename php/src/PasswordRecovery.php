@@ -36,15 +36,18 @@ final class PasswordRecovery
         if (!is_string($token) || !preg_match('/^[a-f0-9]{64}$/D',$token)) Http::fail(400,'Bağlantı geçersiz veya süresi dolmuş.');
         $account=Validation::account(['email'=>'validation@example.test','name'=>'Kontrol','password'=>$data['password']??null]);
         $hash=Security::hashPassword($account['password']);
-        $this->db->transaction(function() use($token,$hash) {
+        $this->db->transaction(function() use($token,$hash,$account) {
             $reset=$this->db->one('SELECT * FROM password_resets WHERE token_hash=?',[hash('sha256',$token)]);
             if (!$reset) Http::fail(400,'Bağlantı geçersiz veya süresi dolmuş.');
             $user=$this->db->one('SELECT * FROM users WHERE id=?'.$this->db->lock(),[$reset['user_id']]);
+            if (!$user) Http::fail(400,'Bağlantı geçersiz veya süresi dolmuş.');
             $reset=$this->db->one('SELECT * FROM password_resets WHERE token_hash=? AND expires>?',[hash('sha256',$token),time()]);
             $control=$this->db->one('SELECT active FROM account_controls WHERE user_id=?',[$user['id']]);
-            if (!$reset || !$user || WebsiteSession::isSiteOnlyAccount($user) || ($control && !(int)$control['active'])) Http::fail(400,'Bağlantı geçersiz veya süresi dolmuş.');
+            if (!$reset || WebsiteSession::isSiteOnlyAccount($user) || ($control && !(int)$control['active'])) Http::fail(400,'Bağlantı geçersiz veya süresi dolmuş.');
             PortalAccess::assertRole($this->config,$user['role']);
+            if(Security::verifyPassword($account['password'],$user['password']))Http::fail(400,'Yeni şifreniz mevcut şifrenizden farklı olmalı.');
             $this->db->run('UPDATE users SET password=? WHERE id=?',[$hash,$user['id']]);
+            PasswordAge::record($this->db,(int)$user['id'],$hash);
             (new CustomerManagement($this->db))->revoke((int)$user['id']);
             if ($user['company_id']) (new CustomerManagement($this->db))->audit($user,(int)$user['company_id'],'Müşteri şifresi yenilendi',(int)$user['id']);
         });
