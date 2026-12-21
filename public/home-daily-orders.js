@@ -1,0 +1,62 @@
+import {api} from './api.js';
+import {calendarToday} from './calendar-date.js';
+import {currentLocale,t} from './i18n.js';
+import {esc,money} from './ui.js';
+import {sameWorkspace,workspaceToken} from './workspace-context.js';
+
+const minute=60_000;
+export function dailyOrdersSection(){
+ return '<section class="home-daily" aria-labelledby="home-daily-title"><h2 id="home-daily-title">'+esc(t('Günün özeti'))+'</h2>'+
+  '<div class="home-daily-flow" data-daily-orders aria-live="polite" title="'+esc(t('Bugün aktarılan pazaryeri siparişleri ve sipariş tutarları'))+'">'+esc(t('Siparişler yükleniyor…'))+'</div>'+
+  '<button type="button" data-nav="orders" class="home-daily-orders">'+esc(t('Siparişlerim'))+' <span aria-hidden="true">→</span></button></section>';
+}
+
+export function dailyOrderFigures(data,connected=[]){
+ const amount=cents=>data.showAmounts?' · '+(cents===null?'—':esc(money(cents))):'';
+ const number=n=>esc(n.toLocaleString(currentLocale()));
+ const channels=[...data.channels];
+ const present=new Set(channels.map(row=>row.channel));
+ for(const name of new Set(connected)){
+  if(!present.has(name)&&name.toLowerCase()!=='shopify')channels.push({channel:name,orders:0,grossCents:0});
+ }
+ const count=channels.reduce((sum,row)=>sum+row.orders,0);
+ const total=channels.every(row=>Number.isSafeInteger(row.grossCents))?channels.reduce((sum,row)=>sum+row.grossCents,0):null;
+ return '<strong>'+number(count)+' '+esc(t('sipariş'))+amount(total)+'</strong>'+
+  channels.map(row=>'<span>'+esc(row.channel)+' <b>'+number(row.orders)+amount(row.grossCents)+'</b></span>').join('');
+}
+
+export function bindDailyOrders(holder,state,signal){
+ let scope='',markup='',expires=0,request=null;
+ function paint(){
+  const output=holder.querySelector('[data-daily-orders]');
+  if(output&&markup&&output.innerHTML!==markup)output.innerHTML=markup;
+ }
+ async function refresh(){
+  const token=workspaceToken(state),day=calendarToday();
+  const key=[token.user,token.company,token.revision,day].join('/');
+  if(scope!==key||!holder.querySelector('[data-daily-orders]')){
+   request?.abort();request=null;scope=key;expires=0;markup=esc(t('Siparişler yükleniyor…'));paint();
+  }
+  if(signal.aborted||!holder.isConnected||Number(state.data?.company?.id)!==Number(token.company)||!holder.querySelector('[data-daily-orders]')||document.hidden||holder.closest('.workspace')?.querySelector('[data-full-page-back]'))return;
+  paint();
+  if(request||Date.now()<expires)return;
+  const pending=new AbortController();request=pending;
+  const active=()=>!signal.aborted&&request===pending&&sameWorkspace(state,token)&&calendarToday()===day;
+  try{
+   const endpoint=state.user.role==='admin'?'/admin/orders':'/orders';
+   const data=await api(endpoint+'?'+new URLSearchParams({company:token.company,view:'daily'}),'GET',undefined,{signal:pending.signal});
+   if(!active())return;
+   if(data.date!==day||!Array.isArray(data.channels))throw new Error(t('Siparişler yüklenemedi.'));
+   markup=dailyOrderFigures(data,state.data?.inventoryLayout?.marketplaceChannels??[]);expires=Date.now()+minute;
+  }catch(error){
+   if(!active())return;
+   markup=esc(error.message||t('Siparişler yüklenemedi.'));expires=Date.now()+15_000;
+  }finally{
+   if(request===pending){if(active())paint();request=null;}
+  }
+ }
+ const timer=setInterval(refresh,15_000);
+ document.addEventListener('visibilitychange',refresh,{signal});
+ signal.addEventListener('abort',()=>{clearInterval(timer);request?.abort();},{once:true});
+ return refresh;
+}

@@ -11,7 +11,18 @@ final class OrderList
     public function __construct(private Database $db,private ?OrderDetails $details=null){}
     public function listing(array $user,int $company,array $input,bool $management=false): array
     {
-        (new CustomerPermissions($this->db,$company))->require($user,'orders');$query=ShipmentSearch::query($input['query']??'');
+        return $this->read($user,$company,$input,$management,false);
+    }
+    public function dailyMarketplaceOrders(array $user,int $company,?string $day=null):array
+    {
+        $day??=SalesCalendar::day('now');
+        return $this->read($user,$company,['from'=>$day,'to'=>$day],false,true);
+    }
+    private function read(array $user,int $company,array $input,bool $management,bool $daily):array
+    {
+        $permissions=new CustomerPermissions($this->db,$company);
+        $permissions->require($user,'orders');
+        $query=ShipmentSearch::query($input['query']??'');
         $provider=$input['provider']??'all';$page=filter_var($input['page']??0,FILTER_VALIDATE_INT);
         if(!in_array($provider,['all',...array_keys(self::READ_PROVIDERS)],true)||$page===false||$page<0||$page>2000)Http::fail(400,'Sipariş filtresini kontrol edin.');
         $shopify=$provider==='shopify';
@@ -35,7 +46,8 @@ final class OrderList
             // Completed financial snapshots take precedence; recent arrivals fill only missing orders.
             $source="(SELECT id,company_id,kind,payload,updated FROM records UNION ALL SELECT -a.id,a.company_id,$kind,a.payload,a.updated FROM recent_orders a WHERE NOT EXISTS (SELECT 1 FROM records r WHERE r.company_id=a.company_id AND r.kind=$kind AND $external=a.external_id)) order_rows";
         }
-        $webProjects=$shopify?[]:WebsiteCommonOrders::projects($this->db,$company);
+        if($daily)unset($providers['website']);
+        $webProjects=$shopify||$daily?[]:WebsiteCommonOrders::projects($this->db,$company);
         $includeWebsite=$webProjects&&in_array($provider,['all','website'],true);
         if($includeWebsite){
             $source=WebsiteCommonOrders::source($this->db,$source,$webProjects);
@@ -52,6 +64,18 @@ final class OrderList
         $amount=fn($field)=>'CAST(COALESCE('.$json($field).',0) AS '.($this->db->mysql()?'SIGNED':'INTEGER').')';
         if(!$visibility['cancellations'])$where.=" AND UPPER(COALESCE(".$json('state').",'')) NOT IN ('CANCELED','CANCELLED','REFUSED') AND (".$amount('grossCents')."<=0 OR ".$amount('cancelCents')."<".$amount('grossCents').")";
         if(!$visibility['returns'])$where.=" AND UPPER(COALESCE(".$json('state').",'')) NOT IN ('RETURNED','REFUNDED') AND (".$amount('grossCents')."<=0 OR ".$amount('returnCents')."<".$amount('grossCents').")";
+        if($daily){
+            $showAmounts=$user['role']==='admin'||CustomerTurnoverDisplay::canView($permissions->access($user,$to));
+            $gross="NULLIF(".$json('grossCents').",'null')";
+            $sum=$showAmounts?"CASE WHEN COUNT($gross)=COUNT(*) THEN SUM(CAST($gross AS ".($this->db->mysql()?'SIGNED':'INTEGER').")) END":'NULL';
+            $rows=$this->db->all("SELECT kind,COUNT(*) AS quantity,$sum AS cents FROM $source WHERE $where GROUP BY kind ORDER BY quantity DESC,kind",$args);
+            $channels=[];
+            foreach($rows as $row){
+                $channels[]=['channel'=>$providers[substr($row['kind'],6)],'orders'=>(int)$row['quantity'],
+                    'grossCents'=>$row['cents']===null?null:(int)$row['cents']];
+            }
+            return ['date'=>$to,'channels'=>$channels,'showAmounts'=>$showAmounts];
+        }
         $ordering=$timestamp.' DESC,';
         if($includeWebsite)$ordering.="CASE WHEN kind<>'order_website' THEN CAST(id AS ".($this->db->mysql()?'SIGNED':'INTEGER').") END DESC,";
         $ordering.='id DESC';

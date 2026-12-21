@@ -1,4 +1,5 @@
 import {homeCard,homeDirectory,homeGroup,mountHomePanel} from './workspace-home.js';
+import {bindDailyOrders} from './home-daily-orders.js';
 import {t as i18nT,text as i18nText,html as i18nHtml,currentLocale} from './i18n.js';
 import {menuDescriptions} from './menu-descriptions.js';
 import {esc,icon} from './ui.js';
@@ -96,7 +97,10 @@ export function workspaceNavigation(names,state,hasCompany=false,home=false){
    </div>
   </section>`;
  });
- if(home)return homeDirectory(state,groups,shortcuts,operationShortcutPanels);
+ if(home){
+  const showDaily=sameStore&&!state.demo&&(admin?!workspaceMenuHidden(state,'orders')&&adminWorkspaceMenuAvailable(state,'orders'):Object.hasOwn(visiblePages,'orders'));
+  return homeDirectory(state,groups,shortcuts,operationShortcutPanels,showDaily);
+ }
  return i18nHtml`<nav class="workspace-top-navigation workspace-directory" data-menu-weighted data-fixed-workspace-layout ${admin?'data-admin-fixed-menu data-menu-label-snapshot':''} id="workspace-directory" aria-label="Ana menü">${hasCompany?'<div class="workspace-menu-customer"></div>':''}<div class="workspace-directory-grid">${groups.join('')}</div>${operationShortcutPanels(shortcuts)}</nav>`;
 }
 
@@ -128,6 +132,7 @@ export function mountWorkspaceNavigation(app,names,state,{reuseStructure=false,n
  topbar.before(header);header.append(topbar,holder);
  const {signal}=navigationBinding;
  const resumeCategory=mountHomePanel(header,topbar,state,signal,navigate);
+ const refreshDaily=bindDailyOrders(holder,state,signal);
  bindOperationShortcutLinks(holder,signal);
  let previous='',currentNames=names;
  function refresh(rebuild=true,nextNames=currentNames){
@@ -138,6 +143,7 @@ export function mountWorkspaceNavigation(app,names,state,{reuseStructure=false,n
   }
   updateRequestMenu(holder,state.data?.marketplaceRequestsPending);
   updateQuestionMenu(holder,state.data?.marketplaceQuestionsPending);
+  refreshDaily();
  }
  mountedNavigation.set(app,{holder,refresh,resumeCategory});
  refresh();

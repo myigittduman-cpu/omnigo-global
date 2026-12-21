@@ -10,6 +10,7 @@ final class OrderRoutes
         if(str_starts_with($path,'/api/admin/'))Security::admin($user);
         $company=$this->security->company($user,$_GET['company']??null);
         if($method!=='GET')Http::fail(405,'Sipariş listesi yalnızca görüntülenebilir.');
+        if(!isset($match[1])&&($_GET['view']??'')==='daily')Http::json((new OrderList($this->db))->dailyMarketplaceOrders($user,$company));
         $details=new OrderDetails($this->db,$this->cipher??new DeliveryCipher(dirname(__DIR__).'/storage/backup.key'));
         if(isset($match[1]))Http::json($details->detail($user,$company,is_numeric($match[1])?(int)$match[1]:$match[1]));
         $management=($_GET['view']??'')==='management';

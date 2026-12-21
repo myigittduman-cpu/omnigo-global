@@ -7,6 +7,7 @@ import {marketplaceLogo} from './marketplace-branding.js';
 import {homeMarketplaceChannels,openMarketplaceProducts} from './home-marketplace-products.js';
 import {canLeaveDialogDrafts} from './dialog-drafts.js';
 import {openHomeStockAction} from './home-stock-actions.js';
+import {dailyOrdersSection} from './home-daily-orders.js';
 
 const paths={
  fileCenter:'M2 6a2 2 0 0 1 2-2h5l3 3h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2zM3 10h18',
@@ -24,7 +25,7 @@ export function homeCard(id,attributes,graphic,label,badge=''){
 export function homeGroup(id,heading,items){
  return items.length?{id,heading,items}:null;
 }
-export function homeDirectory(state,groups,shortcuts,panels){
+export function homeDirectory(state,groups,shortcuts,panels,showDaily=false){
  const channels=homeMarketplaceChannels(state);
  const markets=channels.map(name=>'<button type="button" data-home-market="'+esc(name)+'" aria-label="'+esc(name+' · '+t('Satışa açık ürünler'))+'">'+(marketplaceLogo(name,'')||esc(name))+'</button>');
  const menus=shortcuts;
@@ -32,7 +33,7 @@ export function homeDirectory(state,groups,shortcuts,panels){
  const sellerLink=menus.marketplaces?.links.length?'<button type="button" class="home-sellers" data-workspace-shortcut-toggle aria-expanded="false" aria-controls="workspace-shortcuts-marketplaces">'+icon('store')+esc(t('Satıcı panelleri'))+'</button>':'';
  const directory=groups.filter(Boolean).map(({id,heading,items})=>
   '<section class="home-group" data-menu-group="'+id+'" aria-labelledby="workspace-menu-'+id+'"><h2 id="workspace-menu-'+id+'">'+heading+'</h2><div class="home-tiles">'+items.join('')+'</div></section>');
- return '<div class="home-sections">'+directory.join('')+'</div>'+
+ return '<div class="home-sections">'+directory.join('')+'</div>'+(showDaily?dailyOrdersSection():'')+
  (markets.length?'<section class="home-group"><div class="home-market-heading"><h2>'+esc(t('Pazaryerlerim'))+'</h2>'+sellerLink+'</div><div class="home-markets">'+markets.join('')+'</div></section>'+
  '<p class="home-market-hint"><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="8"/><path d="M10 9v5m0-9v2"/></svg>'+esc(t('Satışa açık ürünleri görmek için pazaryeri logosunu seçin.'))+'</p>':'')+
  '<div class="workspace-directory home-popovers">'+panels(menus).replace(/(<div id="workspace-shortcuts-mailboxes"[^>]*>)/,value=>value+mailbox)+'</div>';
