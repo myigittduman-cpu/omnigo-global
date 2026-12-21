@@ -137,14 +137,14 @@ html body #app [data-home-hub] .topbar .top-actions :is(.home-header-mail,.chat-
 #app #workspace-directory .home-symbol{display:grid;place-items:center;color:var(--home-gold)}
 #app #workspace-directory .home-symbol svg{width:21px;height:21px}
 #app #workspace-directory .home-arrow{display:none}
-#app #workspace-directory [data-home-item=overview],#app #workspace-directory [data-home-item=marketplaces]{grid-row:1 / span 2;justify-content:flex-end;overflow:hidden}
+#app #workspace-directory [data-home-item=overview],#app #workspace-directory [data-home-featured]{grid-row:1 / span 2;justify-content:flex-end;overflow:hidden}
 #app #workspace-directory [data-home-item=overview]{grid-column:1;background:radial-gradient(ellipse at 65% 10%,#416382,#264463 55%,#18324c);color:#fff0cd}
 #app #workspace-directory [data-home-item=overview] .home-symbol{position:absolute;inset:3px 6px 29px;background:url('assets/home-workspace-desk.svg') center/contain no-repeat}
 #app #workspace-directory [data-home-item=overview] .home-symbol svg{display:none}
-#app #workspace-directory [data-home-item=marketplaces]{grid-column:3;background:repeating-radial-gradient(ellipse at 130% 120%,transparent 0 17px,#b99b5f4d 18px,transparent 19px 29px),linear-gradient(120deg,#dfbd76,#f5e3af,#d9ba75);color:#25303c;border-color:#e8d19c}
-#app #workspace-directory [data-home-item=marketplaces] .home-symbol{position:absolute;inset:12px auto auto 12px;width:clamp(34px,4vw,57px);aspect-ratio:1;border:1px solid #8b743b66;border-radius:13px;color:#374349}
-#app #workspace-directory [data-home-item=marketplaces] .home-symbol svg{width:60%;height:60%}
-#app #workspace-directory :is([data-home-item=marketplaces],[data-home-item=overview]) .home-caption{font-size:clamp(15px,1.3vw,22px)}
+#app #workspace-directory [data-home-featured]{grid-column:3;background:repeating-radial-gradient(ellipse at 130% 120%,transparent 0 17px,#b99b5f4d 18px,transparent 19px 29px),linear-gradient(120deg,#dfbd76,#f5e3af,#d9ba75);color:#25303c;border-color:#e8d19c}
+#app #workspace-directory [data-home-featured] .home-symbol{position:absolute;inset:12px auto auto 12px;width:clamp(34px,4vw,57px);aspect-ratio:1;border:1px solid #8b743b66;border-radius:13px;color:#374349}
+#app #workspace-directory [data-home-featured] .home-symbol svg{width:60%;height:60%}
+#app #workspace-directory :is([data-home-featured],[data-home-item=overview]) .home-caption{font-size:clamp(15px,1.3vw,22px)}
 #app #workspace-directory .home-card :is([data-request-count],[data-question-count]){position:absolute;top:6px;right:7px;padding:1px 5px;min-width:18px;line-height:16px;border-radius:11px;font-size:11px;background:#883e47;color:#fff4e8;text-align:center}
 #app #workspace-directory .home-card:disabled{opacity:.56}
 #app #workspace-directory :is([data-menu-group=finance],[data-menu-group=system]) .home-card{flex-direction:row;align-items:center;justify-content:flex-start}
@@ -190,8 +190,8 @@ html body #app [data-home-hub] .topbar .top-actions :is(.home-header-mail,.chat-
  #app #workspace-directory .home-card{flex-direction:row;align-items:center;justify-content:flex-start;padding:4px 6px;gap:4px;font-size:12px}
  #app #workspace-directory .home-group h2{margin-bottom:3px;font-size:14px}
  #app #workspace-directory .home-symbol svg{width:15px;height:15px}
- #app #workspace-directory [data-home-item=marketplaces] .home-symbol{position:static;width:24px;margin-bottom:3px}
- #app #workspace-directory :is([data-home-item=overview],[data-home-item=marketplaces]){flex-direction:column;align-items:flex-start;justify-content:flex-end}
+ #app #workspace-directory [data-home-featured] .home-symbol{position:static;width:24px;margin-bottom:3px}
+ #app #workspace-directory :is([data-home-item=overview],[data-home-featured]){flex-direction:column;align-items:flex-start;justify-content:flex-end}
 }
 @media(forced-colors:active){#app [data-home-hub] button{border:1px solid ButtonText!important}#app [data-home-hub] :is(button,select):focus-visible{outline-color:Highlight!important}}
 
@@ -287,8 +287,8 @@ html body #app [data-home-hub] .topbar .top-actions :is(.home-header-mail,.chat-
   grid-column:1/-1;flex-direction:row;align-items:center;justify-content:flex-start;gap:10px;
  }
  #app #workspace-directory [data-home-item=overview] .home-symbol{position:static;width:68px;height:40px}
- #app #workspace-directory [data-home-item=marketplaces] .home-symbol{position:static;width:30px;border-radius:8px}
- #app #workspace-directory :is([data-home-item=overview],[data-home-item=marketplaces]) .home-caption{font-size:inherit}
+ #app #workspace-directory [data-home-featured] .home-symbol{position:static;width:30px;border-radius:8px}
+ #app #workspace-directory :is([data-home-item=overview],[data-home-featured]) .home-caption{font-size:inherit}
 }
 @media(max-width:379px){
  #app #workspace-directory .home-markets{--home-limit:3}
