@@ -437,3 +437,69 @@ dialog.inbox-detail-panel[data-workspace-page] > :is(.inbox-dialog-body,.inbox-d
  }
 }
 @media print{[data-workspace-home-exit],#app [data-full-page-back]{display:none!important}}
+
+/* Inner surfaces reuse the home palette without changing the launcher or print output. */
+@media screen and (forced-colors:none){
+ html:root[data-theme=classic-navy] body #app .workspace > .topbar{
+  background-color:#212c3d!important;
+  border-color:#3f4c60;
+ }
+ html:root[data-theme=classic-navy] body:has(#app .workspace) :is(#app .workspace > .main,dialog:not(#webUpdateDialog,.mandatory-update-dialog)){
+  --inner-canvas:var(--workspace-background,#131a27);
+  --inner-header:#212c3d;
+  --inner-card:#222d3e;
+  --inner-shine:#2b374b;
+  --inner-line:#3f4c60;
+  --inner-gold:var(--workspace-accent,var(--light-accent,var(--accent,#dfc18a)));
+  --workspace-page-title-color:var(--inner-gold);
+  --balanced-surface:var(--inner-card);
+  --balanced-deep:var(--inner-header);
+  --balanced-line:var(--inner-line);
+  --balanced-gold:var(--inner-gold);
+  --settings-surface:var(--inner-card);
+  --settings-deep:var(--inner-header);
+  --settings-border:var(--inner-line);
+  --settings-accent:var(--inner-gold);
+  --control-surface:var(--inner-card);
+  --control-border:var(--inner-line);
+  --control-hover:var(--inner-shine);
+  --control-text:var(--inner-gold);
+  background-color:var(--inner-canvas);
+  border-color:var(--inner-line);
+
+  &.main{background-image:none}
+  &#dialog:not([style*="background"],[class*="print"],[class*="update"]){background-image:none!important}
+  & :is([data-workspace-heading],.dialog-head,.page-heading,.client-context,.topbar){
+   background-color:var(--inner-header)!important;
+   background-image:none!important;
+   border-color:var(--inner-line);
+  }
+  & :is(.panel,.report-panel,.stat,.health-card,.customer-action,.report-metrics>article,.settings-account-card,.stock-operation:not([data-marketplace-status])):not(button:hover,button:active,[aria-selected=true],[data-status],.active,.selected,.danger,.warning,.success,.error){
+   background-color:var(--inner-card)!important;
+   background-image:linear-gradient(120deg,var(--inner-shine),var(--inner-card))!important;
+   border-color:var(--inner-line)!important;
+  }
+  & :is(.dialog-body,.dialog-footer,.orders-filters,.health-filter,.report-filter,.table-wrap,.inventory-table-wrap,.shipment-scroll,table){
+   background-color:var(--inner-card);
+   border-color:var(--inner-line);
+  }
+  & :is(table,.corporate-table) thead th:not([data-status],[aria-sort],.active,.selected){
+   background-color:var(--inner-header);
+   color:var(--inner-gold);
+   border-color:var(--inner-line);
+  }
+  & tbody tr:not(:hover,[aria-selected=true],[data-status],[class]) > td:not([data-status],[style],[class]){
+   border-color:var(--inner-line);
+  }
+  & .inventory-table tbody tr:not(:hover,[aria-selected=true],[data-status],[class]) > td:not([data-status],[style]){
+   background-color:var(--inner-card);
+  }
+  & .inventory-table tbody tr:nth-child(even):not(:hover,[aria-selected=true],[data-status],[class]) > td:not([data-status],[style]){
+   background-color:var(--inner-header);
+  }
+  & :is(input:not([type]),input:is([type=text],[type=search],[type=number],[type=date],[type=email],[type=tel],[type=url],[type=password]),select,textarea):not(:disabled,:focus,:hover,:invalid,[aria-invalid=true],.invalid,.error){
+   background-color:var(--inner-canvas);
+   border-color:var(--inner-line);
+  }
+ }
+}
