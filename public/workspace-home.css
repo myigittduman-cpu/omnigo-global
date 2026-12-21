@@ -282,13 +282,27 @@ html body #app [data-home-hub] .topbar .top-actions :is(.home-header-mail,.chat-
   grid-area:auto;flex-direction:column;align-items:flex-start;justify-content:center;
   min-height:58px;padding:7px 8px;font-size:clamp(12px,3.4vw,14px);
  }
- #app #workspace-directory .home-tiles:not(:has(>[data-home-item=overview]))>.home-card:last-child:nth-child(odd),
- #app #workspace-directory .home-tiles:has(>:last-child:nth-child(odd))>[data-home-item=overview]{
+ #app #workspace-directory .home-tiles:not(:has(>[data-home-item=overview],>[data-home-featured]))>.home-card:last-child:nth-child(odd){
   grid-column:1/-1;flex-direction:row;align-items:center;justify-content:flex-start;gap:10px;
  }
- #app #workspace-directory [data-home-item=overview] .home-symbol{position:static;width:68px;height:40px}
+ #app #workspace-directory [data-menu-group] .home-card:is([data-home-item=overview],[data-home-featured]){
+  grid-row:1 / span 2;justify-content:flex-end;
+ }
+ #app #workspace-directory [data-menu-group] [data-home-item=overview]{grid-column:1}
+ #app #workspace-directory [data-menu-group] [data-home-featured]{grid-column:-2}
+ #app #workspace-directory [data-home-item=overview] .home-symbol{position:static;width:100%;height:78px}
+ #app #workspace-directory .home-card .home-caption{overflow-wrap:anywhere}
+
  #app #workspace-directory [data-home-featured] .home-symbol{position:static;width:30px;border-radius:8px}
  #app #workspace-directory :is([data-home-item=overview],[data-home-featured]) .home-caption{font-size:inherit}
+}
+@media(min-width:380px) and (max-width:520px){
+ #workspace-directory .home-tiles:has(> :is([data-home-item=overview],[data-home-featured])):has(> :nth-child(4)){
+  grid-template-columns:repeat(3,minmax(0,1fr));
+ }
+ #app #workspace-directory :is([data-menu-group=management],[data-menu-group=operations]) .home-card{
+  padding-inline:6px;font-size:clamp(12px,3vw,14px);
+ }
 }
 @media(max-width:379px){
  #app #workspace-directory .home-markets{--home-limit:3}

@@ -64,3 +64,20 @@ test('home preserves original positions without both cards and keeps the logo st
  assert.match(render(noShopify),/data-menu-group="operations"[^]*data-home-item="marketplaces"[^>]*data-home-featured/);
  assert.equal(render(noShopify).split('class="home-markets"')[1],render(full).split('class="home-markets"')[1]);
 });
+
+test('both roles keep the featured card in operations above the system row',()=>{
+ for(const role of ['admin','client']){
+  const user={id:1,role,companyId:2};
+  for(const shopifyAvailable of [true,false]){
+   const value={...full,user,data:{...full.data,shopifyAvailable}};
+   const html=workspaceNavigation({overview:'Genel bakış',shopify:'Shopify',inventory:'Stok Kartları',support:'Destek',connections:'Bağlantı kontrolü'},value,false,true);
+   const group=id=>html.split('data-menu-group="'+id+'"')[1]?.split('</section>')[0]||'';
+   assert.equal(ids(group('management')).includes('marketplaces'),shopifyAvailable);
+   const target=shopifyAvailable?'shopify':'marketplaces';
+   assert.match(group('operations'),new RegExp('data-home-item="'+target+'"[^>]*data-home-featured'));
+   assert.equal(ids(html).filter(id=>id==='marketplaces').length,1);
+   assert.equal(ids(html).includes('shopify'),shopifyAvailable);
+   assert.doesNotMatch(html,/data-aligned-home/);
+  }
+ }
+});
