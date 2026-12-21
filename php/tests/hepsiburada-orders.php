@@ -83,7 +83,12 @@ try{
   $db->transaction(fn()=>$deliveries->ingest(1,$historical['deliveries'][0],false));check($db->one('SELECT COUNT(*) n FROM shipment_entries')['n']===$rows,'Tekrarlı tarihçe aktarımı mükerrer üretmez');
   check(!$historical['deliveries'][0]['active']&&$historical['order']['cancelCents']===0,'Kontrol/teslim durumu iptal sayılmaz veya teslimat evrağı üretmez');
  }
- $db->run("INSERT INTO companies VALUES(3,'FIESTA ANKASTRE')");
+ $db->run("INSERT INTO companies VALUES(3,'FIESTA ANKASTRE'),(4,'TERZİOĞLU SHOP')");
+ ShipmentOrderIngestor::activate($db,4,time()-86400);
+ $db->transaction(fn()=>$deliveries->ingest(4,$otherAddress,false));
+ $terzRow=$db->one("SELECT * FROM delivery_orders WHERE company_id=4 AND provider='Hepsiburada'");
+ check($terzRow['city']==='Ankara'&&$deliveries->operational($terzRow,true)['issues']===[],'Terzioğlu telefon beklemeden normal teslimat listesine girer');
+ check($db->one('SELECT COUNT(*) n FROM shipment_entries WHERE company_id=4')['n']===1,'Terzioğlu telefon olmadan sevkiyata geçer');
  ShipmentOrderIngestor::activate($db,3,time()-86400);
  $db->transaction(fn()=>$deliveries->ingest(3,$otherAddress,false));
  $fiestaRow=$db->one("SELECT * FROM delivery_orders WHERE company_id=3 AND provider='Hepsiburada'");

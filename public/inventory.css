@@ -23,14 +23,33 @@
 #app [data-inventory] .stock-settings-head{display:flex;align-items:center;gap:14px;flex-wrap:wrap;justify-content:space-between;margin-block-end:16px}
 #app [data-inventory] .stock-settings-head h2{display:flex;align-items:center;gap:10px;font-size:1.05rem;margin:0}
 .stock-settings-head h2 svg{width:23px;height:23px;fill:none;stroke:var(--gold,#dec18a);stroke-width:1.5}
-.stock-settings-panel .inventory-table-wrap{border-radius:9px}
-.stock-settings-panel .inventory-table th{width:29%}
+.stock-settings-panel .inventory-table-wrap{border-radius:10px;scrollbar-gutter:auto}
+#app [data-inventory] .stock-settings-head .stock-output{margin:0;max-width:100%}
+#app [data-inventory] .stock-model-table :is(th,td){vertical-align:middle;padding:12px 16px}
+.stock-settings-panel .inventory-table tbody th{border-top:1px solid var(--line,#394452)}
+.warehouse-channel{display:flex;align-items:center;gap:10px}
+.warehouse-channel .marketplace-mark{flex:none;width:48px;height:30px;padding:3px;background:white;border-radius:6px;box-sizing:border-box}
+.warehouse-channel .marketplace-mark img{width:100%;height:100%;object-fit:contain}
+.stock-settings-panel .stock-model-table th{width:29%}
+.stock-settings-panel .warehouse-heading{
+ display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px 20px;
+ margin-top:26px;padding-top:20px;border-top:1px solid var(--line,#3d4858);color:var(--muted,#b9c3d3);font-size:.9rem
+}
+.stock-settings-panel .warehouse-heading h3{margin:0;font-size:1.06rem;color:var(--gold,#dec18a)}
+.stock-settings-panel .warehouse-depots{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0 16px;font-size:.92rem}
+.stock-settings-panel .warehouse-depots span{padding:7px 12px;border:1px solid var(--line,#3d4858);border-radius:8px}
+#app [data-inventory] .stock-settings-panel .warehouse-rules{min-width:1040px;width:100%;table-layout:fixed}
+#app [data-inventory] .warehouse-rules :is(th,td){width:auto;vertical-align:middle;padding:12px 16px;overflow-wrap:break-word}
+#app [data-inventory] .warehouse-rules :is(th,td):nth-child(n+4){text-align:center}
+#app [data-inventory] .warehouse-rules th:first-child{width:22%}
+#app [data-inventory] .warehouse-rules th:nth-child(5){width:12%}
+#app [data-inventory] .warehouse-rules thead th{white-space:normal;word-break:normal;overflow-wrap:normal}
 .stock-settings-panel .inventory-table td strong{display:block;font-size:1.05rem;margin-block-end:5px}
 .stock-settings-panel .inventory-table td p{margin:0;color:var(--muted,#b9c3d3);max-inline-size:80ch}
 .stock-setting-state{display:inline-flex;gap:8px;align-items:center;font-weight:650;color:var(--muted,#bac3d2)}
 .stock-setting-state.is-enabled{color:var(--success,#98d6ba)}
 .stock-setting-state::before{content:'';inline-size:8px;block-size:8px;border-radius:50%;background:currentColor}
-@media(max-width:640px){.stock-settings-panel .inventory-table th{width:38%}}
+@media(max-width:640px){.stock-settings-panel .stock-model-table th{width:38%}}
 #app [data-inventory] .stock-menu .btn.stock-operation{
  display:grid;grid-template-columns:minmax(0,1fr) 8px;gap:8px 14px;justify-items:start;align-content:center;text-align:start
 }

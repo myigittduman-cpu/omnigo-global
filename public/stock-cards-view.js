@@ -3,6 +3,7 @@ import {inventoryModelDefinition} from './inventory-model-definitions.js';
 import {inventoryModel} from './inventory-model.js';
 import {inventoryView} from './inventory-view.js';
 import {inventoryModelCapabilities,inventoryProductWorkflow} from './inventory-capabilities.js';
+import {marketplaceBrand,marketplaceLogo} from './marketplace-branding.js';
 import {esc,icon} from './ui.js';
 
 export const stockSectionTitles={cards:'Ürün Kartları',categories:'Kategoriler',settings:'Stok Ayarları'};
@@ -102,7 +103,7 @@ function settings(data,workspace){
  const state=enabled=>`<span class="stock-setting-state${enabled?' is-enabled':''}">${enabled?'Etkin':'Kapalı'}</span>`;
  return `<section class="panel stock-cards-panel stock-settings-panel" aria-labelledby="stock-card-settings-heading">
   <div class="stock-settings-head"><h2 id="stock-card-settings-heading">${icon('store')}Mağazanın stok ayarları</h2><div class="stock-output" data-stock-cards-output></div></div>
-  <div class="inventory-table-wrap" tabindex="0" aria-label="Mağazanın stok ayarları tablosu"><table class="inventory-table"><tbody>
+  <div class="inventory-table-wrap" tabindex="0" aria-label="Mağazanın stok ayarları tablosu"><table class="inventory-table stock-model-table"><tbody>
    <tr><th scope="row">Stok modeli</th><td><strong>${esc(model.label)}</strong><p>${esc(model.description)}</p></td></tr>
    <tr><th scope="row">Stok aktarımı</th><td>${state(data.sync?.enabled)}</td></tr>
    <tr><th scope="row">Pazaryeri stok ve fiyat yönetimi</th><td>${state(data.marketplaceManagement)}</td></tr>
@@ -116,10 +117,12 @@ function warehouseReference(workspace){
  if(workspace.warehouseError)return contentError(workspace.warehouseError);
  if(reference===undefined)return loadingState('Depo bilgileri okunuyor…',{compact:true});
  if(!reference)return '';
- const state=flag=>flag?'Açık':'Kapalı';
- return `<h3>Depo/Şube · Entegra</h3><p>Son doğrulama · ${esc(reference.date)}</p>
-  <p>${reference.depots.map(d=>esc(d.name)+' · '+(d.active?'Aktif':'Pasif')+' (ID '+esc(d.id)+')').join(', ')}</p>
-  <div class="inventory-table-wrap" tabindex="0" aria-label="Entegra depo kuralları"><table class="inventory-table"><thead><tr>
-  <th>Pazaryeri</th><th>Ürün deposu</th><th>Sipariş deposu</th><th>Kritik stok kullan</th><th>Kritik stok</th><th>Sanal stok kullan</th>
-  </tr></thead><tbody>${reference.rules.map(row=>`<tr><th scope="row">${esc(row.channel)}</th><td>${esc(row.productDepot)}</td><td>${esc(row.orderDepot)}</td><td>${state(row.criticalEnabled)}</td><td>${esc(row.threshold)}</td><td>${state(row.virtualEnabled)}</td></tr>`).join('')}</tbody></table></div>`;
+ const state=flag=>`<span class="stock-setting-state${flag?' is-enabled':''}">${flag?'Açık':'Kapalı'}</span>`;
+ return `<div class="warehouse-heading">
+  <h3>Depo/Şube · Entegra</h3><span>Son doğrulama · ${esc(reference.date)}</span>
+  </div>
+  <div class="warehouse-depots">${reference.depots.map(d=>`<span><strong>${esc(d.name)}</strong> · ${d.active?'Aktif':'Pasif'} (ID ${esc(d.id)})</span>`).join('')}</div>
+  <div class="inventory-table-wrap" tabindex="0" aria-label="Entegra depo kuralları"><table class="inventory-table warehouse-rules"><thead><tr>
+  <th scope="col">Pazaryeri</th><th scope="col">Ürün deposu</th><th scope="col">Sipariş deposu</th><th scope="col">Kritik stok kullan</th><th scope="col">Kritik stok</th><th scope="col">Sanal stok kullan</th>
+  </tr></thead><tbody>${reference.rules.map(row=>`<tr><th scope="row"><span class="warehouse-channel">${marketplaceBrand(row.channel)?marketplaceLogo(row.channel,''):''}${esc(row.channel)}</span></th><td>${esc(row.productDepot)}</td><td>${esc(row.orderDepot)}</td><td>${state(row.criticalEnabled)}</td><td>${esc(row.threshold)}</td><td>${state(row.virtualEnabled)}</td></tr>`).join('')}</tbody></table></div>`;
 }

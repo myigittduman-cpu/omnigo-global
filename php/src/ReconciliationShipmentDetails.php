@@ -30,7 +30,7 @@ final class ReconciliationShipmentDetails
         $reference=$state['reconciliationReference']['shipments']??[];
         $rows=[];
         $reasonsByIssue=self::REASONS;
-        if((new UpcomingPayoutStore($this->db))->fiesta()===$company)unset($reasonsByIssue['Teslimat telefonu eksik']);
+        if(DeliveryMapper::phoneOptional($this->db,$company))unset($reasonsByIssue['Teslimat telefonu eksik']);
         foreach($orders as $order=>$count){
             $order=(string)$order;
             $reasons=[];

@@ -79,7 +79,7 @@ final class HepsiburadaOrderMapper
             $lowerCode=ShipmentProductCode::normalize($line['merchantSku']??null);
             $sellerStockCode=$upperCode===''?$lowerCode:$upperCode;
             if($upperCode!==''&&$lowerCode!==''&&$upperCode!==$lowerCode)$sellerStockCode='';
-            $labelPackage=in_array($line['status'],['Packaged','InTransit','ClaimCreated'],true)&&preg_match('/^[0-9]{1,30}$/D',$package)?$package:'';
+            $labelPackage=in_array($line['status'],['Packaged','InTransit','ClaimCreated','Delivered'],true)&&preg_match('/^[0-9]{1,30}$/D',$package)?$package:'';
             $delivery['details']=[...$contact,'province'=>self::text($address['city']??'',100),
                 'labelPackageId'=>$labelPackage,'shippingBarcode'=>$labelPackage!==''?$labels?->read($expectedNumber,$labelPackage):null,
                 'cargoCompany'=>($labelPackage!==''?$labels?->readCarrier($expectedNumber,$labelPackage):'')

@@ -84,10 +84,16 @@ final class DeliveryMapper
         return $value;
     }
 
+    public static function phoneOptional(Database $db, int $company): bool
+    {
+        $row = $db->one('SELECT name FROM companies WHERE id=?', [$company]);
+        return in_array($row['name'] ?? null, ['FIESTA ANKASTRE', 'TERZİOĞLU SHOP'], true);
+    }
+
     public static function applyContactRequirements(Database $db, int $company, array $delivery): array
     {
         $phoneIssue = 'Teslimat telefonu eksik';
-        if ((new UpcomingPayoutStore($db))->fiesta() === $company) {
+        if (self::phoneOptional($db, $company)) {
             $delivery['issues'] = array_values(array_diff($delivery['issues'] ?? [], [$phoneIssue]));
             $delivery['deliveryPhoneOptional'] = true;
         }

@@ -35,6 +35,14 @@ final class DeliveryRepository
         CancellationHistory::assertCurrent($value,$previous['old']);
         $value=DeliveryCorrections::apply($value,$value['manualCorrections']??$old['manualCorrections']??[]);
         $value=DeliveryMapper::applyContactRequirements($this->db,$company,$value);
+        // A delivered order can outlive the package feed. Keep evidence only for the same physical package.
+        if ($value['provider']==='Hepsiburada' && !empty($value['details']['labelPackageId'])
+            && $value['details']['labelPackageId']===($old['details']['labelPackageId']??null)
+            && ($value['details']['products'][0]['shippingState']??null)==='delivered'
+            && !empty($old['details']['shippingBarcode'])) {
+            $value['details']['shippingBarcode']??=$old['details']['shippingBarcode']??null;
+            if (empty($value['details']['cargoCompany'])) $value['details']['cargoCompany']=$old['details']['cargoCompany']??'';
+        }
         $value=ShipmentSourceProduct::retain($value,$old);
         $profitabilityPlacedAt=$value['profitabilityPlacedAt']??null;
         unset($value['profitabilityPlacedAt']);
