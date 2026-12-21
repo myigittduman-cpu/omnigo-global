@@ -80,6 +80,7 @@ $lookup=new Listing(static function($method,$url)use($merchant,$receiptRow,&$row
         ++$readCount;
         return $rows===null?['status'=>503]:$ok(['data'=>$rows]);
     }
+    if(str_contains($url,'productStatus=MATCHED_WITH_STAGED'))return $ok(['data'=>$rows]);
     if(str_contains($url,'productStatus=PRE_MATCHED'))return $ok(['data'=>[$receiptRow+['brand'=>'Demo','productName'=>'Set']]]);
     if(str_contains($url,'/listings/merchantid/'))return $ok(['listings'=>[['merchantSku'=>'SELLER-1',
         'hepsiburadaSku'=>$receiptRow['hbSku'],'isSalable'=>true,'availableStock'=>3,'price'=>25.50]]]);
@@ -90,6 +91,9 @@ $excluded=[['merchantSku'=>'OTHER']+$checks,['barcode'=>'OTHER']+$checks,['merch
 $rows=[...$excluded,$checks];
 foreach(['İncelenecek','INCELENECEK','incelenecek','WAITING'] as $status)
     checkImport($poll()===$waiting+['validationImages'=>[3,5]]);
+foreach(['Ön Katalog Eşleşen','ON KATALOG ESLESEN','MATCHED_WITH_STAGED'] as $status)
+    checkImport($poll()===$waiting+['staged'=>true,'validationImages'=>[3,5]]);
+$status='WAITING';
 $rows=[['validationResults'=>[]]+$candidate];
 checkImport($poll()===$waiting+['validationImages'=>[]]);
 foreach([null,[],$excluded,[$candidate],[$checks,$checks],[['validationResults'=>'invalid']+$candidate]] as $rows)

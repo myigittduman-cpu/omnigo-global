@@ -41,7 +41,10 @@ final class MarketplacePublicationQueue
             if($row['state']==='waiting'&&$row['receipt']!==''&&($payload['_hbAcceptedReceipt']??null)===$row['receipt']){
                 $row['importAccepted']=true;
                 $images=$payload['_hbValidationImages']??[];
-                if($images)$row['message']='Hepsiburada, '.implode(', ',$images).' numaralı görsellerin kontrol edilmesini istiyor.';
+                $notes=[];
+                if(!empty($payload['_hbStaged']))$notes[]='Ön katalog eşleşmesi incelemede.';
+                if($images)$notes[]='Görsel kontrolü gereken sıra numaraları '.implode(', ',$images).'.';
+                if($notes)$row['message']=implode(' ',$notes);
             }
             if($row['state']==='rejected'&&!empty($payload['fastListing'])&&!empty($payload['_hbIssue'])&&empty($payload['_hbDenied'])&&$row['receipt']!=='')$row['canImport']=true;
             if(isset($payload['shippingReceipt']))$row['shippingReceipt']=$payload['shippingReceipt'];
@@ -736,7 +739,7 @@ final class MarketplacePublicationQueue
                     $state=$catalog['state'];
                     if(isset($catalog['catalogSku']))$resultPayload=[...$payload,'catalogSku'=>$catalog['catalogSku']];
                     if(($catalog['acceptedReceipt']??null)===$receipt&&$receipt!==''){
-                        $resultPayload=[...$payload,'_hbAcceptedReceipt'=>$receipt];
+                        $resultPayload=[...$payload,'_hbAcceptedReceipt'=>$receipt,'_hbStaged'=>$catalog['staged']??false];
                         if(isset($catalog['validationImages']))$resultPayload['_hbValidationImages']=$catalog['validationImages'];
                     }
                 }elseif($gateway instanceof N11ListingPublication){

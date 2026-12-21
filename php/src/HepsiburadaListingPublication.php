@@ -231,10 +231,11 @@ final class HepsiburadaListingPublication
         if($import==='PROCESSING')return ['state'=>'waiting'];
         if($import!=='SUCCESS')throw new MarketplaceStockFailure();
         // A successful import under catalog review proves submission only. The listing still needs a live read.
-        if(empty($item['fastListing'])&&$status==='WAITING'&&
+        if(empty($item['fastListing'])&&in_array($status,['WAITING','MATCHED_WITH_STAGED'],true)&&
             ($row['barcode']??null)===$barcode&&$barcode!==''&&($row['importMessages']??null)===[]){
             $review=['state'=>'waiting','acceptedReceipt'=>$receipt];
-            $images=$this->validationImages($config,$receipt,$row['merchantSku'],$barcode,$deadline);
+            if($status==='MATCHED_WITH_STAGED')$review['staged']=true;
+            $images=$this->validationImages($config,$receipt,$row['merchantSku'],$barcode,$status,$deadline);
             if($images!==null)$review['validationImages']=$images;
             return $review;
         }
@@ -263,9 +264,10 @@ final class HepsiburadaListingPublication
     private static function productStatus(mixed $value):string
     {
         if(!is_string($value))return '';
-        $status=strtoupper(strtr(trim($value),['İ'=>'I','ı'=>'I','Ş'=>'S','ş'=>'S','Ü'=>'U','ü'=>'U']));
+        $status=strtoupper(strtr(trim($value),['İ'=>'I','ı'=>'I','Ş'=>'S','ş'=>'S','Ü'=>'U','ü'=>'U','Ö'=>'O','ö'=>'O']));
         return match($status){
             'INCELENECEK'=>'WAITING',
+            'ON KATALOG ESLESEN'=>'MATCHED_WITH_STAGED',
             'ESLESEN'=>'PRE_MATCHED',
             'SATISA HAZIR'=>'MATCHED',
             'URUN BILGILERI EKSIK'=>'MISSING_INFO',
@@ -274,13 +276,13 @@ final class HepsiburadaListingPublication
     }
 
     /** A failed advisory read must never undo an accepted receipt. */
-    private function validationImages(array $config,string $receipt,string $sku,string $barcode,int $deadline):?array
+    private function validationImages(array $config,string $receipt,string $sku,string $barcode,string $status,int $deadline):?array
     {
         try{
             [$base,$merchant,$headers]=$this->connection($config);
             $deadline=min($deadline,time()+5);
             for($page=0;$page<10;$page++){
-                $query=['merchantId'=>$merchant,'productStatus'=>'WAITING','version'=>1,'page'=>$page,'size'=>100];
+                $query=['merchantId'=>$merchant,'productStatus'=>$status,'version'=>1,'page'=>$page,'size'=>100];
                 $url=$base.'/products/products-by-merchant-and-status?'.http_build_query($query);
                 $response=$this->http->request('GET',$url,$headers,null,$deadline);
                 $rows=$this->rows($response);
