@@ -23,7 +23,7 @@ final class DirectMarketplaceReadClient
             'shopify'=>$this->shopify($config,$deadline)->orders($cursor,$start,$end),
             'amazontr'=>$this->amazon('/orders/2026-01-01/orders',[
                 'marketplaceIds'=>self::AMAZON_TURKEY,'lastUpdatedAfter'=>$start,'lastUpdatedBefore'=>$end,
-                'maxResultsPerPage'=>$size,'includedData'=>$amazonDelivery?'FULFILLMENT,PROCEEDS,BUYER,RECIPIENT':'FULFILLMENT,PROCEEDS',
+                'maxResultsPerPage'=>$size,'includedData'=>$amazonDelivery?'FULFILLMENT,PROCEEDS,BUYER,RECIPIENT,PACKAGES':'FULFILLMENT,PROCEEDS',
                 'paginationToken'=>$cursor,
             ],$config,$deadline),
             'ciceksepeti'=>$this->flowers('/Order/GetOrders',[],$config,$deadline,[
@@ -192,6 +192,15 @@ final class DirectMarketplaceReadClient
     public function amazonReturnDocument(array $config,string $id,int $deadline): array
     {
         return $this->amazon('/reports/2021-06-30/documents/'.rawurlencode($id),[],$config,$deadline);
+    }
+
+    /** Read only missing operational data, never replace the financial order from the list. */
+    public function amazonDeliveryDetail(array $config,string $ref,int $deadline): ?array
+    {
+        if(!preg_match('/^\d{3}-\d{7}-\d{7}$/D',$ref))return null;
+        $result=$this->amazon('/orders/2026-01-01/orders/'.$ref,['includedData'=>'FULFILLMENT,RECIPIENT,PACKAGES'],$config,$deadline);
+        $order=$result['order']??null;
+        return is_array($order)&&($order['orderId']??null)===$ref?AmazonOrderDelivery::evidence($order):null;
     }
 
     private function amazon(string $path,array $query,array $config,int $deadline,?array $body=null): array

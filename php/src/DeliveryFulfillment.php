@@ -118,7 +118,7 @@ final class DeliveryFulfillment
         $validation=DeliveryMapper::finish([...$value,'products'=>$activeProducts?:$groups['delivered']]);
         $validation=DeliveryMapper::applyContactRequirements($this->db,$company,$validation);
         $validation['recipientName']=trim($order['details']['recipientName']??$order['recipientName']??'');
-        if($validation['recipientName']==='')$validation['issues'][]='Alıcı adı eksik';
+        if($validation['recipientName']===''&&!in_array('Alıcı adı eksik',$validation['issues'],true))$validation['issues'][]='Alıcı adı eksik';
         if($forDocument)$validation['shippingLabels']=DeliveryShippingLabels::merge($labels);
         return [...$validation,'products'=>$activeProducts];
     }

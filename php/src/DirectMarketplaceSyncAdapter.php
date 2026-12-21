@@ -98,6 +98,15 @@ final class DirectMarketplaceSyncAdapter implements ScheduledReadAdapter
             }
             if($amazonDelivery)$state['amazonDeliveryContact']=$requestContact;
             $batch=DirectMarketplacePages::orders($this->provider,$raw,$page,$amazonDelivery);
+            if($requestContact){
+                $contacts=$batch['deliveries']??[];
+                if($page===0){
+                    $state['amazonDeliveryCursor']??=0;
+                    $contacts+=AmazonOrderDelivery::retryCandidates($this->db,$companyId,$contacts,$state['amazonDeliveryCursor']);
+                }
+                $state['amazonDeliveryCursor']??=0;
+                $batch['deliveries']=AmazonOrderDelivery::completePage($contacts,$client,$config,$deadline,$state['amazonDeliveryCursor']);
+            }
             $next=$batch['next'];
             $state['from']=$start;$state['through']=$end;
         }elseif($this->type==='reconciliation'){
@@ -285,6 +294,7 @@ final class DirectMarketplaceSyncAdapter implements ScheduledReadAdapter
                     $this->saveOrder($company,$order);
                     if(isset($deliveries[$order['externalId']]))$deliveryStore->store($company,$order,$deliveries[$order['externalId']]);
                 }
+                foreach($deliveries as $source)if(isset($source['retryId']))$deliveryStore->recover($company,$source);
                 if(!isset($state['page'])&&in_array($this->provider,DirectOrderReconciliation::PROFILES,true)){
                     (new SyncQueue($this->db))->enqueue($company,DirectMarketplaceTransfers::serviceJobs($this->provider)['reconciliation']);
                 }

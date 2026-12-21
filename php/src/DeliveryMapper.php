@@ -79,6 +79,7 @@ final class DeliveryMapper
             if($key==='buyerName'&&($value['provider']??'')===AmazonOrderDelivery::PROVIDER)continue;
             if($value[$key]==='')$value['issues'][]=$label.' eksik';
         }
+        if(($value['provider']??'')===AmazonOrderDelivery::PROVIDER&&trim($value['details']['recipientName']??$value['recipientName']??'')==='')$value['issues'][]='Alıcı adı eksik';
         if(!in_array($value['city'],self::CITIES,true))$value['issues'][]='Teslimat ili kontrol edilmeli';
         if((!$value['products']&&empty($value['cancelledProducts']))||array_filter($value['products'],fn($p)=>$p['title']===''||$p['quantity']<1))$value['issues'][]='Ürün bilgisi eksik';
         return $value;

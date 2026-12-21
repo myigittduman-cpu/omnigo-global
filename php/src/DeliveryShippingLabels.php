@@ -23,7 +23,9 @@ final class DeliveryShippingLabels
     {
         $details = $order['details'] ?? [];
         $unit = $order['trendyolSourceItems'][$product['lineId'] ?? ''] ?? [];
+        $amazon=$details['amazonLabels'][$product['lineId']??'']??[];
         [$package, $code] = match ($order['provider']) {
+            AmazonOrderDelivery::PROVIDER => $includeCarrier?[$amazon['packageId']??'', $amazon['value']??null]:['',null],
             'Hepsiburada' => [$details['labelPackageId'] ?? '', $details['shippingBarcode'] ?? null],
             'Trendyol' => [$unit['package'] ?? '', $unit['trackingNumber'] ?? null],
             'n11' => [$details['packageId'] ?? '', $details['trackingNumber'] ?? null],
@@ -35,6 +37,7 @@ final class DeliveryShippingLabels
         $label=['packageId'=>(string)$package, 'value'=>self::code($code), 'format'=>'CODE128'];
         if(!$includeCarrier)return $label;
         $carrier=match($order['provider']){
+            AmazonOrderDelivery::PROVIDER=>$amazon['carrier']??'',
             'Trendyol'=>$unit['cargoCompany']??'',
             'Pazarama'=>self::carrier($product['cargoCompany']??'')?:($details['cargoCompany']??''),
             default=>$details['cargoCompany']??'',

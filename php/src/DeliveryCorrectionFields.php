@@ -17,7 +17,11 @@ final class DeliveryCorrectionFields
                 &&($key!=='buyerName'||($order['provider']??'')!==AmazonOrderDelivery::PROVIDER);
             $missing=$required&&trim($value)==='';
             $outside=$key==='city'&&$value!==''&&DeliveryMapper::city($value)==='Diğer / Kontrol';
-            $fields[]=['key'=>$key,'label'=>$label,'value'=>$value,'limit'=>$limit,'error'=>$missing||$outside,'message'=>$outside?'Kapsam dışı — bu ile teslimat yapılmıyor.':($missing?$label.' eksik.':''),'required'=>$required];
+            $message=$missing?$label.' eksik.':'';
+            if($missing&&$key==='address'&&($order['provider']??'')===AmazonOrderDelivery::PROVIDER){
+                $message='Amazon açık adresi iletmedi. Satıcı Merkezi’nde aynı siparişin Alıcı bölümünden teslimat adresini ve alıcı adını doğrulayın.';
+            }
+            $fields[]=['key'=>$key,'label'=>$label,'value'=>$value,'limit'=>$limit,'error'=>$missing||$outside,'message'=>$outside?'Kapsam dışı — bu ile teslimat yapılmıyor.':$message,'required'=>$required];
         }
         if(empty($order['orderNumber']))$fields[]=['key'=>'orderNumber','label'=>'Sipariş numarası','value'=>'','limit'=>180,'error'=>true,'message'=>'Sipariş numarası eksik.','required'=>true];
         foreach($order['details']['products']??[] as $index=>$product){
