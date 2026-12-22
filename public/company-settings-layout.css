@@ -196,3 +196,32 @@ html body #dialog.customer-management-dialog .company-settings-shell #customerPr
   #dialog.customer-management-dialog .company-settings-shell > .management-tabs > :last-child {grid-column:1 / -1}
   html body #dialog.customer-management-dialog .company-settings-shell :is(#customerProfile,#customerLogo) :is(input,textarea,select) {font-size:16px}
 }
+
+@media(max-width:700px) {
+  #dialog.customer-management-dialog .company-settings-shell #customerProfile textarea[name="address"] {
+    box-sizing:border-box;
+    max-height:none;
+    overflow-wrap:anywhere;
+  }
+  #dialog.customer-management-dialog .company-settings-shell .company-logo-preview {
+    inline-size:min(100%,128px);
+    min-block-size:56px;
+  }
+  #dialog.customer-management-dialog .company-settings-shell .company-logo-preview > img {
+    block-size:54px !important;
+    object-fit:contain !important;
+  }
+  #dialog.customer-management-dialog #customerLogo {--logo-action-width:120px}
+  #dialog.customer-management-dialog #customerLogo input[type=file] {
+    direction:rtl;
+    padding-inline:0;
+  }
+  #dialog.customer-management-dialog #customerLogo input[type=file]::file-selector-button {
+    direction:ltr;
+    margin:0 0 0 8px !important;
+    width:var(--logo-action-width);
+  }
+  #dialog.customer-management-dialog #customerLogo #removeLogo {
+    width:var(--logo-action-width);
+  }
+}

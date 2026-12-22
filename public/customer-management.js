@@ -17,6 +17,37 @@ function bindForm(form,action){
  form.onsubmit=async event=>{event.preventDefault();const button=form.querySelector('[type=submit]');button.disabled=true;try{await action(Object.fromEntries(new FormData(form)));}catch(error){form.querySelector('.form-error').textContent=error.message;}finally{button.disabled=false;}};
 }
 
+function bindAddressHeight(dialog){
+ const address=dialog.querySelector('#customerProfile textarea[name="address"]');
+ if(!address)return ()=>{};
+ const mobile=window.matchMedia('(max-width: 700px)');
+ let width=-1;
+ function fit(){
+  if(!mobile.matches){address.style.removeProperty('height');return;}
+  if(!address.isConnected||!address.clientWidth)return;
+  address.style.height='auto';
+  const border=address.offsetHeight-address.clientHeight;
+  address.style.height=(address.scrollHeight+border)+'px';
+ }
+ const observer=new ResizeObserver(([entry])=>{
+  if(!address.isConnected){dispose();return;}
+  if(entry.contentRect.width===width)return;
+  width=entry.contentRect.width;
+  fit();
+ });
+ observer.observe(address);
+ address.addEventListener('input',fit);
+ mobile.addEventListener('change',fit);
+ function dispose(){
+  observer.disconnect();
+  mobile.removeEventListener('change',fit);
+  address.removeEventListener('input',fit);
+  dialog.removeEventListener('close',dispose);
+ }
+ dialog.addEventListener('close',dispose,{once:true});
+ return fit;
+}
+
 export async function customerManagement(state,onSave,selectedTab='profile',companyId=null,screen=null){
  if(state.user?.role!=='admin')return;
  try{
@@ -82,12 +113,14 @@ export async function customerManagement(state,onSave,selectedTab='profile',comp
    current:()=>current()&&dialog.open&&dialog.contains(menuLabels)});
   const shippingForm=dialog.querySelector('#customerShipping'),shipping=bindShippingScope(shippingForm);
   bindForm(shippingForm,async()=>{if(!current())return;await api(endpoint('customer'),'PUT',{...p,name:company.name,shippingScope:shipping.value(),version:p.version});Object.assign(p,(await api(endpoint('customer'))).profile);await onSave();});
+  const fitAddress=bindAddressHeight(dialog);
   dialog.querySelectorAll('[data-tab]').forEach(button=>button.onclick=async()=>{
    if(button.getAttribute('aria-selected')!=='true'&&!await canLeaveDialogDrafts({withinDialog:true}))return;
    if(!dialog.contains(button)||!sameWorkspace(state,token))return;
    selectedTab=button.dataset.tab;
    dialog.querySelectorAll('[data-tab]').forEach(b=>b.setAttribute('aria-selected',String(b===button)));
    dialog.querySelectorAll('[data-section]').forEach(s=>s.hidden=s.dataset.section!==button.dataset.tab);
+   if(selectedTab==='profile')fitAddress();
    if(selectedTab==='menu-labels')void loadMenuLabels();
   });
   dialog.querySelector(`[data-tab="${['profile','logo','mail','shipping','menu-labels'].includes(selectedTab)?selectedTab:'profile'}"]`).click();

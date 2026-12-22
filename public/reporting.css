@@ -518,3 +518,11 @@ body .reporting .health-marketplace-grid>.health-card>.health-card-actions {grid
 }
 html[data-reduced-motion=true] .health-transfer-flow[data-flow-active]::before{animation:none}
 @media print{.health-marketplace-grid .health-transfer-flow{display:none}}
+
+@media(max-width:700px) {
+  .report-metrics .payment-received-card > .payment-received-card-footer {
+    grid-column:1 / -1;
+    justify-self:stretch;
+  }
+  .report-metrics .payment-received-card > strong {justify-self:end}
+}
