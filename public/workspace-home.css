@@ -434,3 +434,13 @@ html body #app [data-home-hub] .topbar .top-actions :is(.home-header-mail,.chat-
  #workspace-directory .home-sales-summary .balanced-sales-distribution{grid-template-columns:minmax(0,1fr)}
  #workspace-directory .home-sales-summary .balanced-sales-channel{font-size:13px;padding:6px;column-gap:5px}
 }
+
+/* Scale only the artwork, keeping card and caption geometry fixed. */
+#app .workspace-top-layout--admin #workspace-directory .home-card:not([data-home-item=overview],[data-home-featured]) .home-symbol svg {
+ scale:1.5
+}
+@media(max-width:900px),(max-height:750px) {
+ #app .workspace-top-layout--admin #workspace-directory .home-card:not([data-home-item=overview],[data-home-featured]) .home-symbol svg {
+  scale:1.25
+ }
+}
