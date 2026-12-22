@@ -148,13 +148,40 @@ html body #dialog.customer-management-dialog .company-settings-shell #customerPr
 
 #dialog.customer-management-dialog .company-profile-actions > .form-error {flex:1;min-inline-size:0}
 #dialog.customer-management-dialog .company-settings-shell .form-error:empty {display:none}
-#dialog.customer-management-dialog .company-logo-preview {aspect-ratio:5 / 2}
+#dialog.customer-management-dialog .company-logo-settings {
+  grid-template-columns:180px minmax(0,1fr);
+}
+#dialog.customer-management-dialog .company-logo-preview {
+  inline-size:min(100%,180px);
+  min-block-size:80px;
+  grid-template-columns:minmax(0,1fr);
+}
+#dialog.customer-management-dialog .company-logo-preview > img {
+  block-size:78px !important;
+  min-inline-size:0;
+}
 #dialog.customer-management-dialog .company-logo-preview > p {margin:12px;text-align:center}
 
 #dialog.customer-management-dialog .company-settings-shell #customerLogo #logoRecommendation {
   margin:0;
   grid-column:auto;
   line-height:1.5;
+}
+
+@media(min-width:960px) {
+  html:root body #dialog.customer-management-dialog .dialog-body .company-settings-shell #customerLogo {
+    grid-template-columns:minmax(0,1fr) auto;
+    gap:8px 16px;
+  }
+  #dialog.customer-management-dialog #customerLogo > :is(h3,.form-error) {grid-column:1 / -1}
+  html body #dialog.customer-management-dialog .company-settings-shell #customerLogo .customer-logo-actions {
+    grid-column:2;
+    grid-row:2;
+  }
+  #dialog.customer-management-dialog .company-settings-shell #customerLogo #logoRecommendation {
+    grid-column:1 / -1;
+    grid-row:3;
+  }
 }
 
 @media(max-width:700px) {
