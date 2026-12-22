@@ -65,6 +65,43 @@ blocked(fn()=>$trGateway->read($tr,$sku,$deadline),'Kaynak barkodu kırparak yaz
 $trHttp->response=$catalog;$trHttp->response['content'][0]['variants'][0]['stock']['quantity']=null;
 blocked(fn()=>$trGateway->read($tr,$sku,$deadline),'Eksik adet sıfır gibi alınmaz');
 
+// Exercise the exact shared preflight used by stock and price workers without sending live requests.
+$empty=['content'=>[],'totalPages'=>0,'totalElements'=>0,'page'=>0,'size'=>100];
+$padded=$catalog;
+$padded['content'][0]['variants'][0]['stockCode']=$sku.' ';
+$padded['content'][0]['variants'][0]['price']['listPrice']=150;
+$lookup=new TrendyolStockGateway(static function($method,$url,$headers,$body,$deadline)use(&$empty,&$padded,$sku,$barcode,$trHttp){
+    if($method==='GET'){
+        parse_str(parse_url($url,PHP_URL_QUERY),$params);
+        if(($params['stockCode']??null)===$sku&&!isset($params['barcode']))$trHttp->response=$empty;
+        elseif(($params['barcode']??null)===$barcode&&!isset($params['stockCode']))$trHttp->response=$padded;
+        else throw new RuntimeException('Unexpected lookup');
+    }
+    return $trHttp->call($method,$url,$headers,$body,$deadline);
+});
+$readVariant=fn()=>Omnigo\MarketplaceStockJob::read($lookup,$tr,$sku,$barcode,$deadline);
+$resolved=$readVariant();
+check($resolved['barcode']===$barcode&&$resolved['merchantSku']===$sku&&$resolved['quantity']===4&&$resolved['salePriceCents']===12050,'Padded SKU verified by stored barcode');
+$trHttp->response=['batchRequestId'=>$id];
+$lookup->submit($tr,$resolved,4,$deadline);
+check($trHttp->last()[3]['items']===[['barcode'=>$barcode,'quantity'=>4]],'Stock request preserves price');
+$lookup->submitPrice($tr,$resolved,12050,$deadline);
+$sent=$trHttp->last()[3]['items'][0];
+check($sent['barcode']===$barcode&&!isset($sent['quantity'])&&(float)$sent['salePrice']===120.50,'Price request preserves stock');
+$original=$padded;
+foreach([['supplierId'=>102],['barcode'=>' '.$barcode],['barcode'=>'OTHER','stockCode'=>$sku],['stockCode'=>'OTHER '],['stockCode'=>$sku."\t"]] as $invalid){
+    $padded=$original;
+    $padded['content'][0]['variants'][0]=array_replace($padded['content'][0]['variants'][0],$invalid);
+    blocked($readVariant,'Reject invalid variant identity');
+}
+$padded=$original;
+$padded['content'][0]['variants'][]=array_replace($variant,['barcode'=>'OTHER']);
+blocked($readVariant,'Reject duplicate SKU');
+$padded=$original;
+$empty['totalPages']=2;
+blocked($readVariant,'Do not retry ambiguous responses');
+blocked(fn()=>$lookup->read($tr,$sku,$deadline),'No barcode fallback without stored identity');
+
 $n11=['enabled'=>true,'apiKey'=>'test-key','apiSecret'=>'test-secret','sellerId'=>'103'];
 $nHttp=new StockFixtureHttp();$nGateway=new N11StockGateway($nHttp->call(...));
 $item=['n11ProductId'=>10203040506,'sellerId'=>103,'stockCode'=>$sku,'quantity'=>9,'sender'=>'SELLER','status'=>'Active','saleStatus'=>'On_Sale'];
