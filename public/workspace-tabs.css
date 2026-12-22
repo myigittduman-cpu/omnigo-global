@@ -36,6 +36,26 @@
  html:root body:has(#app[data-workspace-tabs]) dialog:is(#dialog,[data-workspace-page])[data-workspace-page=root][open] > [data-workspace-heading] > :is([data-workspace-page-back],[data-workspace-home-exit]){
   display:none!important;
  }
+ /* Keep the dialog's own dismiss handler, including its draft guard and return path. */
+ html:root body:has(#app[data-workspace-tabs]) dialog:is(#dialog,[data-workspace-page])[data-workspace-page][open]:is(
+  [data-workspace-page=child],.management-fullscreen:not(:has(.settings-overview:not([hidden]))),
+  .settings-page-dialog,.customer-permissions-dialog,.account-directory-editor,.customer-setup-dialog,
+  .customer-settings-dialog,.marketplace-editor-dialog,:has(.settings-overview[hidden])
+ ) > [data-workspace-heading]{
+  --workspace-back-width:clamp(68px,10vw,84px);
+  --workspace-back-height:32px;
+  --workspace-back-gap:5px;
+  --workspace-back-size:13px;
+  --heading-button-zoom:1;
+  @media (pointer:coarse){--workspace-back-height:38px}
+  & > [data-workspace-page-back]:not([hidden]){
+   display:inline-flex!important;
+   font-family:var(--corporate-font,'Segoe UI',Arial,sans-serif)!important;
+   border-radius:8px!important;
+   background:linear-gradient(115deg,#d7b977,#f3dfa9 50%,#debf7e)!important;
+   overflow:hidden;
+  }
+ }
 }
 
 :is(#app[data-workspace-tabs],dialog[data-workspace-page]) nav.workspace-tabbar{
