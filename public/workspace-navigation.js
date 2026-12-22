@@ -96,6 +96,10 @@ export function workspaceNavigation(names,state,hasCompany=false,home=false,{liv
    groupEntries.push(...Object.keys(shortcuts).filter(id=>!home||id!=='marketplaces'));
    if(home&&mirror&&!shortcuts.mailboxes)groupEntries.push('mailboxes');
    if(featureShopify||(home&&mirror))groupEntries.push('shopify');
+   if(home&&admin&&!state.demo&&sameStore&&groupEntries.includes('cityProducts')){
+    const order=['shipments','deliveries','stockCards','returns','cityProducts'];
+    if(groupEntries.length===order.length&&order.every(id=>groupEntries.includes(id)))groupEntries.sort((a,b)=>order.indexOf(a)-order.indexOf(b));
+   }
   }
   if(!groupEntries.length)return '';
   if(home){

@@ -31,6 +31,15 @@ test('home features Shopify and retains only the seller panel toggle',()=>{
  assert.match(html,/data-question-count[^>]*>4</);
 });
 
+test('Vizyona admin home places shipments and deliveries first without reordering the fixed menu',()=>{
+ const company={id:1,name:'VİZYONA'};
+ const value={company:1,user:{id:2,role:'admin'},companies:[company],data:{company,
+  workspaceAccess:{cityProductsAvailable:true,pages:{cityProducts:'shown'},grants:{cityProducts:{view:true}}}}};
+ const operations=items=>items.filter(id=>['shipments','deliveries','stockCards','returns','cityProducts'].includes(id));
+ assert.deepEqual(operations(ids(render(value))),['shipments','deliveries','stockCards','returns','cityProducts']);
+ assert.deepEqual(operations(legacyIds(workspaceNavigation({},value))),['returns','stockCards','deliveries','shipments','cityProducts']);
+});
+
 test('store-specific logistics links and personal page visibility match the original directory',()=>{
  const company={id:3,name:'Terzioğlu Shop'};
  const value={...full,company:3,companies:[company],data:{...full.data,company}};

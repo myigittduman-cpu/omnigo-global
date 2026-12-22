@@ -310,7 +310,7 @@ html body #app [data-home-hub] .topbar .top-actions :is(.home-header-mail,.chat-
  #workspace-directory [data-menu-group=management] .home-tiles:has(>[data-home-item=overview])>:nth-child(4):last-child{grid-column:2/-1}
 }
 @media(min-width:521px){
- #workspace-directory[data-menu-label-snapshot] [data-menu-group=operations] .home-tiles:has(>[data-home-item=deliveries]:nth-child(3))>[data-home-item=cityProducts]:nth-child(5):last-child{
+ #workspace-directory[data-menu-label-snapshot] [data-menu-group=operations] .home-tiles:has(>[data-home-item=stockCards]:nth-child(3))>[data-home-item=cityProducts]:nth-child(5):last-child{
   grid-column:2/-1
  }
 }
