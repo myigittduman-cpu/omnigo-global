@@ -47,7 +47,7 @@
  --tab-gap:clamp(5px,.45vw,8px);
  --tab-inset:var(--edge,var(--workspace-gutter,18px));
  position:sticky;top:0;z-index:55;display:grid;align-items:center;flex:none;
- grid-template-columns:auto minmax(0,1fr) auto;gap:var(--tab-gap);
+ grid-template-columns:auto minmax(0,1fr);gap:var(--tab-gap);
  box-sizing:border-box;min-width:0;width:100%;margin:0;
  padding:0 max(var(--tab-inset),env(safe-area-inset-right)) 0 max(var(--tab-inset),env(safe-area-inset-left));
  background:linear-gradient(120deg,var(--tab-surface),var(--light-paper,var(--bg,#131a27)));
@@ -73,9 +73,6 @@
 :is(#app[data-workspace-tabs],dialog[data-workspace-page]) nav.workspace-tabbar > button{
  height:var(--tab-height);border-radius:999px;border:1px solid var(--tab-gold);
  color:var(--tab-gold);background:color-mix(in srgb,var(--tab-gold) 7%,var(--tab-surface));
-}
-:is(#app[data-workspace-tabs],dialog[data-workspace-page]) nav.workspace-tabbar > [data-tabs-home]{
- width:calc(var(--tab-height) + 12px);padding:0;font-size:22px;line-height:1;
 }
 :is(#app[data-workspace-tabs],dialog[data-workspace-page]) nav.workspace-tabbar > button:disabled{
  opacity:.48;cursor:default;
@@ -124,7 +121,6 @@ html:root body :is(#app[data-workspace-tabs],dialog[data-workspace-page]) nav.wo
   --tab-height:44px;--tab-inset:8px;font-size:13px;
  }
  :is(#app[data-workspace-tabs],dialog[data-workspace-page]) nav.workspace-tabbar button{padding-inline:9px}
- :is(#app[data-workspace-tabs],dialog[data-workspace-page]) nav.workspace-tabbar > [data-tabs-home]{width:44px;padding:0}
 }
 html body #app[data-workspace-tabs] nav.workspace-tabbar .workspace-tablist{
  & [data-tab-select]{flex:1 1 auto;text-decoration:none!important}
