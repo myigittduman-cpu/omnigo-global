@@ -57,7 +57,7 @@ final class MarketplaceProviderWrites
             (isset($data['expiresAt'])&&(!is_int($data['expiresAt'])||$data['expiresAt']<=time()));
     }
 
-    /** A catalog read or a listing grant never proves parallel inventory write access. */
+    /** Fiesta's signed decision identifies the writer separately from the Stage receipt. */
     private static function matchesIdefixEvidence(array $data,array $config,int $company):bool
     {
         if(self::revoked($data)||($data['approved']??null)!==true||($data['stageVerified']??null)!==true||
@@ -69,10 +69,14 @@ final class MarketplaceProviderWrites
             !is_int($data['verifiedAt']??null)||$data['verifiedAt']<1||$data['verifiedAt']>time())return false;
         $platform=$data['platform']??null;
         $stage=$data['stage']??null;
-        if(!is_array($platform)||self::revoked($platform)||($platform['parallelApproved']??null)!==true||
+        if(!is_array($platform)||self::revoked($platform)||
             ($platform['vendorId']??null)!==StockGatewayReceipt::seller($config['vendorId']??null)||
-            !is_string($platform['reference']??null)||!preg_match('/^[a-zA-Z0-9._-]{1,100}$/D',$platform['reference'])||
             !is_array($stage)||($stage['environment']??null)!=='stage'||!is_string($stage['receipt']??null))return false;
+        if(array_key_exists('writer',$platform)){
+            if($platform['writer']!=='omnigo_only'||$platform['vendorId']!=='3168'||
+                array_key_exists('parallelApproved',$platform))return false;
+        }elseif(($platform['parallelApproved']??null)!==true||!is_string($platform['reference']??null)||
+            !preg_match('/^[a-zA-Z0-9._-]{1,100}$/D',$platform['reference']))return false;
         [$id,,$tag]=StockGatewayReceipt::split($stage['receipt']);
         $result=$stage['result']??[];
         $items=$result['items']??null;

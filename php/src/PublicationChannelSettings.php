@@ -64,7 +64,7 @@ final class PublicationChannelSettings
     public static function missingAccess(string $provider):string
     {
         return match($provider){
-            'idefix'=>'İlan için bağlantı testi, stok ve fiyat için ayrıca İdefix eş zamanlı bağlantı onayı gerekiyor.',
+            'idefix'=>'İlan ve stok/fiyat gönderim yetkileri test sonuçlarıyla ayrı ayrı doğrulanır.',
             'amazontr'=>'Yeni ürün için bağlantı testi gerekiyor. Mevcut ASIN için satış onayı ayrıca değerlendirilir.',
             'mediamarkt','teknosa'=>'Ürün ve teklif gönderimi için bu mağazanın bağlantı testi onayı eksik.',
             'koctas'=>'Katalogdaki ürünü satışa açmak için EAN eşleşmesi ve bu bağlantının gönderim onayı gerekiyor.',

@@ -278,7 +278,7 @@ final class MarketplacePublicationQueue
                 return $scope.$label.' ilan gönderim yetkisi henüz doğrulanmadı.';
             }
             if($provider==='idefix'&&!MarketplaceProviderWrites::idefixApproved($this->db,$company))
-                return 'İdefix’in eş zamanlı doğrudan bağlantı onayı bekleniyor.';
+                return 'İdefix stok ve fiyat gönderim yetkisi henüz doğrulanmadı.';
         }
         return null;
     }

@@ -69,6 +69,19 @@ try{
     $db->run("DELETE FROM records WHERE company_id=7 AND kind='idefix_write_access'");
     $vault->save(7,$config,'idefix');
     requireIdefixResult(!$check(),'A new connection version must invalidate the preference.');
+    $single=array_replace($approval,['platform'=>['vendorId'=>'3168','writer'=>'omnigo_only'],'connectionVersion'=>3]);
+    $vault->save(7,['vendorId'=>'3168']+$config,'idefix');
+    $store($single);
+    requireIdefixResult($check(),'A verified sole writer needs no parallel integration approval.');
+    foreach([['stageVerified'=>false],['stage'=>['result'=>['status'=>'FAILED']]],['platform'=>['writer'=>'unknown']],
+        ['platform'=>['parallelApproved'=>true]],['platform'=>['revoked'=>true]],['actorId'=>2],['companyId'=>8],
+        ['connectionVersion'=>2],['clientFingerprint'=>'wrong'],['approved'=>false]] as $change){
+        $store(array_replace_recursive($single,$change));
+        requireIdefixResult(!$check(),'Single writer access requires valid evidence and a matching account.');
+    }
+    $vault->save(7,$config,'idefix');
+    $store(array_replace_recursive($single,['connectionVersion'=>4,'platform'=>['vendorId'=>'5678']]));
+    requireIdefixResult(!$check(),'The sole writer decision is specific to Fiesta vendor 3168.');
     echo "Idefix write evidence OK\n";
 }finally{
     if(is_file($path))unlink($path);

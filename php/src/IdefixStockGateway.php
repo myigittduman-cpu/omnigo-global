@@ -95,7 +95,7 @@ final class IdefixStockGateway implements MarketplaceStockGateway,MarketplaceAsy
     {
         if(empty($config['enabled']))throw new \DomainException('İdefix bağlantısı kapalı.');
         $stage=($config['environment']??'prod')==='stage';
-        if($write&&!$stage&&($config['_idefixWriteApproved']??false)!==true)throw new \DomainException('İdefix için Stage testi ve eş zamanlı bağlantı onayı bekleniyor. Entegra bağlantısı korunuyor.');
+        if($write&&!$stage&&($config['_idefixWriteApproved']??false)!==true)throw new \DomainException('İdefix için test ortamı doğrulaması ve stok/fiyat gönderim yetkisi gerekiyor.');
         foreach(['apiKey','apiSecret'] as $field)if(!is_string($config[$field]??null)||$config[$field]===''||preg_match('/[\r\n]/',$config[$field]))throw new \DomainException('İdefix bağlantı bilgileri eksik.');
         $base=$stage?'https://ide-pimapi.idefiks.net/api/connector':'https://merchantapi.idefix.com/pim';
         return [$base,StockGatewayReceipt::seller($config['vendorId']??null),['X-API-KEY: '.base64_encode($config['apiKey'].':'.$config['apiSecret'])]];

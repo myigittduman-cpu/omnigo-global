@@ -48,7 +48,7 @@ test('İki rolde de eylemler yalnız ilgili aktarım ayrıntısında yer alır v
   for(const [id,expected,copy,state] of [
    ['Pazarama:payouts','https://isortagim.pazarama.com/invoice/reconciliation-report',/MER-2.*Mutabakat raporunu/,/needs-check">✕/],
    ['PTT AVM:payouts','https://merchant.pttavm.com/accounting/payoff/future-payments',/Hakediş Aktarımı.*Şimdi kontrol et/,/needs-check">✕/],
-   ['idefix:updates','https://satici.idefix.com/support',/eş zamanlı bağlantı.*stok\/fiyat gönderim onayı/,/health-neutral">Gönderim yetkisi bekleniyor/]
+   ['idefix:updates','https://satici.idefix.com/support',/test ortamında stok\/fiyat gönderimini doğrulayın/,/health-neutral">Gönderim yetkisi bekleniyor/]
   ]){
    const [button,detail]=cell(html,id).split('<template>');
    assert.match(button,state);

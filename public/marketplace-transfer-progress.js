@@ -11,7 +11,7 @@ const errors={
 const labels={waiting:'Sırada',queued:'Sırada',sending:'Gönderiliyor',accepted:'Onay bekleniyor',
  checking:'Doğrulanıyor',succeeded:'Doğrulandı',skipped:'Bu gönderimde değişiklik yok',...errors};
 const reasons={
- approval_required:'Stage testi ve eş zamanlı doğrudan bağlantı onayı bekleniyor.',
+ approval_required:'Test ortamı ve gönderim yetkisi doğrulaması bekleniyor.',
  missing:'İşlem sırasında güncellenebilir aktif ilan bulunamadığı için istenen değişiklik pazaryerine iletilmedi.',
  unverified:'Pazaryerindeki ilanın güncel durumu doğrulanamadı.',
  ineligible:'İlan satışa kapalı veya bağlantı bu ilan için değişiklik kabul etmiyor.',

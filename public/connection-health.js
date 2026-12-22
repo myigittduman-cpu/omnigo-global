@@ -47,7 +47,7 @@ function recoveryAction(item,key,admin){
  if(item.readOnly)return '';
  if(!item.active||item.status==='not_configured')return '';
  if(key==='updates'&&item.channel==='idefix'&&item.updatesEnabled!==false&&item.writeApprovalPending===true){
-  return i18nHtml`<p class="report-note">İdefix desteğinden Omnigo için eş zamanlı bağlantı ve stok/fiyat gönderim onayı isteyin. Test ortamı doğrulaması da gerekir.</p>
+  return i18nHtml`<p class="report-note">İdefix test ortamında stok/fiyat gönderimini doğrulayın. İşlem sonucunu kontrol edip gönderim yetkisini etkinleştirin.</p>
    <a class="btn secondary" data-health-recovery href="https://satici.idefix.com/support" target="_blank" rel="noopener noreferrer" title="Yeni sekmede açılır">İdefix desteğini aç ↗</a>`;
  }
  if(key!=='payouts')return '';

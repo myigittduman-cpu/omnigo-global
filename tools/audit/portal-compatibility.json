@@ -1,7 +1,7 @@
 {
   "connection-health.js": {
-    "source": "aedb6849b33cda1d38d31910c59ed8f9ec0d8b792ea1a99c4bcbe89d37598fa1",
-    "expected": "499160b2300a1674d4ee3dfa445369f9b38327214dc719afa01ad65eac5d9d27",
+    "source": "d2125c28eaa0cfb8b7452fa38d0e891b2f732af28fb09ffc8686db01d1870f61",
+    "expected": "396ecd3a4456a7ea23fe6ddaa6bdfc9bbc1133f6d22545c037c25ea7ce1a3aba",
     "changes": [
       {
         "line": 9,
@@ -16,14 +16,14 @@
         "insert": []
       },
       {
-        "line": 392,
+        "line": 393,
         "remove": 1,
         "insert": [
-          "export function healthResult(report,search='',{shopify=false}={}){"
+          " const {admin=Boolean(report.commerce),shopify=false}=options;"
         ]
       },
       {
-        "line": 396,
+        "line": 397,
         "remove": 3,
         "insert": [
           " return i18nHtml`<p class=\"report-note\">${esc(report.company.name)} · Son kontrol ${timestamp(report.checkedAt)}</p>",
@@ -33,7 +33,7 @@
         ]
       },
       {
-        "line": 410,
+        "line": 411,
         "remove": 10,
         "insert": [
           "  </article>`).join('')}</div><div class=\"health-grid\">${shopify?'':commerceHealthCard(report.commerce)}</div>",

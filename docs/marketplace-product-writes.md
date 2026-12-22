@@ -27,7 +27,7 @@ Kaynaklar: [STO01](https://developer.mirakl.com/content/product/mmp/rest/seller/
 
 İdefix'in ilettiği bilgiye göre mevcut Entegra bağlantısı aktifken aynı API bilgileriyle eş zamanlı Omnigo işlemi yapılamaz. Bu nedenle başarılı bir GET yanıtı yazma izni kabul edilmez. Vizyona dahil mevcut canlı bağlantılar değiştirilmez; yeni anahtar üretilmez.
 
-Gönderim adaptörü, ayrı Stage kimlik bilgileriyle `https://ide-pimapi.idefiks.net/api/connector` adresinde test edilebilir. Canlıda ancak Stage doğrulaması ve platformun eş zamanlı bağlantı onayı kayıtlı bağlantı sürümüne bağlanınca açılır (`idefix_write_access`: `approved`, `stageVerified`, `connectionVersion`). Bu yayın böyle bir onay kaydı oluşturmaz.
+Gönderim adaptörü, ayrı Stage kimlik bilgileriyle `https://ide-pimapi.idefiks.net/api/connector` adresinde test edilebilir. Fiesta Ankastre (3168) yalnız Omnigo kullanır. Şifreli gönderim kararında `platform.writer=omnigo_only` seçildiğinde paralel entegrasyon onayı ve referansı aranmaz. Bu karar satıcıya, API anahtarına, etkin yöneticiye, bağlantı sürümüne ve başarılı Stage işlem sonucuna bağlıdır. İlan için ayrı doğrulama gerekir. Eski kararlar otomatik dönüştürülmez.
 
 Envanter `inventory/list` üzerinden barkod ve SKU birlikte doğrulanarak okunur. `inventory-upload` yalnız değişen fiyat veya stok alanını gönderir; `inventory-result` satır sonucu ayrıca doğrulanır. Stage ve canlı sunucuları birbirine yönlendirilmez.
 
