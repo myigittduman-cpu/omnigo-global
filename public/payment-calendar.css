@@ -655,3 +655,59 @@ body .upcoming-payments:has(.upcoming-row-actions) .corporate-table{
  .upcoming-payment-table-scroll{overflow:visible!important}
  body .upcoming-payments .upcoming-payments-table-frame .corporate-table{--table-mobile-width:0px}
 }
+/* Keep the management and output controls on aligned mobile rows. */
+@media screen and (max-width:760px), screen and (max-width:1024px) and (pointer:coarse) {
+ html body #app .workspace [data-reporting=payments] {
+  & .upcoming-payments-actions:not([hidden]),
+  & .upcoming-payments-actions>.document-output-actions:not([hidden]) {
+   display:grid!important;
+   grid-template-columns:repeat(3,minmax(0,1fr));
+   gap:6px;
+   inline-size:100%;
+   margin-inline:0!important;
+   overflow:visible;
+   align-items:stretch;
+  }
+  & .upcoming-payments-actions:not(:has(>[data-upcoming-manual])):has(>[data-payment-notice]) {
+   grid-template-columns:repeat(2,minmax(0,1fr));
+  }
+  & .upcoming-payments-actions>.btn:only-of-type {grid-column:1/-1!important}
+  & .upcoming-payments-actions>.document-output-actions {grid-column:1/-1}
+  & .upcoming-payments-actions .document-download {grid-column:auto!important;padding:0;min-inline-size:0}
+  & .upcoming-payments-actions :is(.document-output-actions>.btn,.document-download-trigger),
+  & .upcoming-payments-actions>.btn {
+   inline-size:100%!important;
+   min-inline-size:0;
+   grid-column:auto!important;
+   min-block-size:44px!important;
+   padding-inline:3px!important;
+   gap:4px;
+   justify-content:center;
+  }
+  & .upcoming-payments-actions>.btn {
+   white-space:normal;
+   text-align:center;
+   overflow-wrap:anywhere;
+   block-size:auto!important;
+  }
+  & .payment-calendar-panel>.report-section-title {flex-wrap:wrap}
+  & .payment-calendar-actions,
+  & .payment-calendar-actions>.payment-marketplace-filter {
+   display:grid;
+   grid-template-columns:minmax(0,1fr);
+   gap:6px;
+   inline-size:100%;
+   min-inline-size:0;
+   flex-basis:100%;
+  }
+  & .payment-calendar-actions :is(select,[data-calendar-payment-selection]) {
+   inline-size:100%!important;
+   min-inline-size:0;
+   min-block-size:44px!important;
+   box-sizing:border-box;
+  }
+ }
+}
+@media screen and (max-width:420px){
+ html body #app .workspace [data-reporting=payments] .upcoming-payments-actions :is([data-upcoming-manual],.document-download-trigger,[data-upcoming-print])>svg:first-child {display:none}
+}
