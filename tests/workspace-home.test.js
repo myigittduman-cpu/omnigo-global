@@ -100,3 +100,37 @@ test('store overview uses the requested directory without cross-store controls o
   assert.doesNotMatch(show({data:{...data,workspaceAccess:{pages,grants}}}),/data-nav="inbox"/);
  }
 });
+
+import {homeMarketplacePrices} from '../public/home-marketplace-products.js';
+import {customerCan} from '../public/customer-access.js';
+import {stockCardsView} from '../public/stock-cards-view.js';
+
+test('Vizyona clients open stock cards and categories directly and see connected channels without prices',()=>{
+ for(const storeRole of ['accounting_logistics','store_manager','store_admin']){
+  const client=structuredClone(state);
+  client.user={role:'client',id:3,companyId:2};
+  const access=client.data.workspaceAccess;
+  Object.assign(access,{storeRole,vizyonaClient:true});
+  Object.assign(access.grants.inventory,{viewMarketplaceStocks:false,viewSales:true,editStock:true,editPurchasePrice:true,recordStoreSale:true});
+  for(const page of ['inbox','returns','financeProfitability']){
+   access.pages[page]='shown';
+   access.grants[page]={view:true,viewCancelledRecords:true};
+   assert.equal(customerCan(client,page),false);
+  }
+  const home=workspaceNavigation({inventory:'Stok Yönetimi'},client,false,true);
+  assert.match(home,/data-inventory-entry="cards"/);
+  assert.match(home,/data-inventory-entry="categories"/);
+  assert.doesNotMatch(home,/data-nav="inventory"|Stok Yönetimi/);
+  assert.match(home,/data-home-market="n11"/);
+  for(const action of ['editStock','editPurchasePrice','recordStoreSale'])assert.equal(customerCan(client,'inventory',action),false);
+  assert.equal(customerCan(client,'inventory','viewSales'),true);
+  assert.equal(homeMarketplacePrices(client,{showPrices:true}),false);
+  access.vizyonaClient=false;
+  assert.equal(homeMarketplacePrices(client,{showPrices:true}),true);
+  assert.doesNotMatch(workspaceNavigation({inventory:'Stok Yönetimi'},client,false,true),/data-inventory-entry|data-home-market=/);
+ }
+ const model={section:'categories',categoryOptions:[],managedCategories:[{id:1,path:'Test'}]};
+ assert.match(stockCardsView(model),/data-stock-category-filter/);
+ assert.doesNotMatch(stockCardsView(model),/data-stock-category-edit|data-stock-channel-template/);
+ assert.match(stockCardsView({...model,admin:true}),/data-stock-category-edit/);
+});

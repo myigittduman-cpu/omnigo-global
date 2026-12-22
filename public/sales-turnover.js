@@ -1,7 +1,9 @@
 import {money} from './ui.js';
-import {t} from './i18n.js';
+import {t,currentLocale} from './i18n.js';
 
 /** Display projection only; never replaces invoice/net fields in source data. */
+export const totalTurnoverLabel=()=>currentLocale()==='tr-TR'?'Toplam Ciro':'Toplam ciro';
+export const isVizyonaReport=data=>data?.workspaceAccess?.vizyonaClient===true||data?.vizyonaClient===true;
 export const salesTurnoverVisible=data=>data?.sensitiveVisibility?.turnover!==false&&data?.workspaceAccess?.storeRole!=='accounting_logistics';
 export const customerTurnover=row=>row?.turnoverDisplayBasis==='after_cancellations'||row?.turnoverDisplayBasis==='before_cancellations'||row?.sensitiveVisibility?.cancellations===false;
 

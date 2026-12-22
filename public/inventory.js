@@ -1,3 +1,4 @@
+import {usesVizyonaInventory} from './customer-workspace-standard.js';
 import {inventoryCapabilities,inventoryProductWorkflow} from './inventory-capabilities.js';
 import {openProductWorkspace} from './product-workspace.js';
 import {openProductIdentifiers} from './product-identifiers.js';
@@ -44,7 +45,7 @@ export const inventoryContent=(view='inventory')=>view==='stockCards'
  :'<section data-inventory aria-label="Stok Kartları"></section>';
 export function bindInventory(app,state){
  const root=app.querySelector('[data-inventory]');if(!root)return;
- const view=state.view,storeOverview=view==='inventory'&&usesStoreOverview(state),stockCards=view==='stockCards'||storeOverview;
+ const view=state.view,storeOverview=view==='inventory'&&usesStoreOverview(state),direct=view==='inventory'&&usesVizyonaInventory(state),stockCards=view==='stockCards'||storeOverview||direct;
  const token=workspaceToken(state),current=()=>root.isConnected&&sameWorkspace(state,token)&&state.view===view;
  const model={storeOverview,admin:state.user.role==='admin',layout:state.data?.inventoryLayout,query:'',section:stockCards?'menu':'cards',filter:defaultInventoryFilter,provider:'',category:'',sort:defaultInventorySort,page:0,pageSize:10,data:null,error:'',busy:false,selected:new Set()};
  const reads=latestPageRead(model,current);
@@ -59,6 +60,7 @@ export function bindInventory(app,state){
  });
  let importDashboard=null;
  const snapshot=pageSnapshot(state,view,["data","section","query","filter","provider","category","stockCategory","stockCategoryLabel","sort","page","pageSize"]);snapshot.restore(model);
+ if(direct&&!['cards','categories'].includes(model.section))model.section='cards';
  if(stockCards&&model.section!=='menu'&&!Object.hasOwn(stockSectionTitles,model.section))model.section='menu';
  if(model.filter!==defaultInventoryFilter){model.filter=defaultInventoryFilter;model.data=null;model.page=0;}
  const endpoint=path=>'/inventory'+path+(path.includes('?')?'&':'?')+new URLSearchParams({company:token.company});
@@ -136,7 +138,7 @@ export function bindInventory(app,state){
   else titles.textContent=t(stockSectionTitles[model.section]);
  };
  function showSection(section,{resume=null,filters=null}={}){
-  if(!current()||!Object.hasOwn(stockSectionTitles,section))return;
+  if(!current()||(direct&&!['cards','categories'].includes(section))||!Object.hasOwn(stockSectionTitles,section))return;
   remember(resume);
   model.section=section;
   if(filters){

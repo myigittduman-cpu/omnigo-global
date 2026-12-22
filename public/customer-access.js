@@ -1,3 +1,4 @@
+import {usesVizyonaInventory} from './customer-workspace-standard.js';
 import {isShipmentDocumentPage} from './shipment-document-pages.js';
 import {customerOverviewMenu} from './customer-overview-menu.js';
 import {usesCustomerWorkspaceStandard,usesStoreOverview} from './customer-workspace-standard.js';
@@ -25,6 +26,10 @@ export function shopifyPageVisible(state){
 
 /** Mirrors the server policy for presentation; server checks remain authoritative. */
 export function customerCan(state,page,action='view'){
+ if(usesVizyonaInventory(state)){
+  if(['returns','financeProfitability','inbox'].includes(page))return false;
+  if(page==='inventory'&&['editPurchasePrice','editStock','recordStoreSale'].includes(action))return false;
+ }
  if(page==='shopify')return action==='view'&&shopifyPageVisible(state);
  if(page==='storefront')return action==='view'&&['admin','client'].includes(state.user?.role);
  if(page==='stockCards')return action==='view'&&state.user?.role==='admin'&&customerPageVisible(state,'inventory');

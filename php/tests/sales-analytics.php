@@ -113,16 +113,16 @@ $visibleReport=static function(array $actor,int $store,string $from,string $to)u
     return \Omnigo\CustomerSensitiveVisibility::financial($db,$actor,$store,$raw,salesAmounts:true,page:'analytics');
 };
 $older=$visibleReport($customer,$vizyona,'2026-11-30','2026-11-30');
-check($older['totals']['turnoverCents']===20000&&$older['sensitiveVisibility']['cancellations'],'Kasımın tutarı ve mevcut izinleri değişmez.');
+check($older['totals']['turnoverCents']===20000&&!$older['sensitiveVisibility']['cancellations'],'November is protected.');
 $december=$visibleReport($customer,$vizyona,'2026-12-01','2026-12-02');
-check($december['totals']['turnoverCents']===60000&&$december['totals']['orders']===2&&$december['products'][0]['turnoverCents']===60000
-    &&$december['series'][0]['days'][1]['turnoverCents']===30000&&$december['products'][0]['quantity']===6,
-    'Aralık cirosuna tam iptaller dahil olur, toplam, günlük ve ürün rakamları eşleşir.');
+check($december['totals']['turnoverCents']===20000&&$december['totals']['orders']===1&&$december['products'][0]['turnoverCents']===20000
+    &&$december['series'][0]['days'][1]['turnoverCents']===0&&$december['products'][0]['quantity']===2,
+    'Active orders only.');
 check($december['sensitiveVisibility']===\Omnigo\CustomerTableVisibility::NONE
     &&!preg_match('/"(cancelCents|returnCents|salesTurnoverCents|netCents|cancelledTurnoverCents|salesOrders|cancelledOrders|returnedOrders|totalTurnoverCents|totalOrders)"/',json_encode($december,JSON_THROW_ON_ERROR)),
     'Önceden tanımlı yetki Aralıkta iptal veya iade bilgisini açamaz.');
 $both=$visibleReport($customer,$vizyona,'2026-11-30','2026-12-02');
-check($both['totals']['turnoverCents']===80000&&$both['products'][0]['turnoverCents']===80000,'Aylar arası toplam tarih sınırını uygular.');
+check($both['totals']['turnoverCents']===40000&&$both['products'][0]['turnoverCents']===40000,'Aylar arası toplam tarih sınırını uygular.');
 $adminDecember=$visibleReport($admin,$vizyona,'2026-12-01','2026-12-02');
 check($adminDecember['detailedTurnover']&&$adminDecember['totals']['turnoverCents']===60000
     &&$adminDecember['totals']['salesTurnoverCents']===20000&&$adminDecember['totals']['returnCents']===10000
@@ -131,14 +131,14 @@ check($adminDecember['detailedTurnover']&&$adminDecember['totals']['turnoverCent
 $controlReport=$visibleReport($otherCustomer,$control,'2026-12-01','2026-12-02');
 check($controlReport['totals']['turnoverCents']===20000&&$controlReport['sensitiveVisibility']['returns'],'Diğer mağaza eskisi gibi hesaplanır.');
 $protectedMap=(new \Omnigo\SalesProvinceReport($db,$vizyona))->report($customer,'2026-12-01','2026-12-02','Koçtaş');
-check($protectedMap['totals']['turnoverCents']===60000&&$protectedMap['totals']['orders']===2,'Harita da aynı brüt ciroyu kullanır.');
+check($protectedMap['totals']['turnoverCents']===20000&&$protectedMap['totals']['orders']===1,'Map turnover.');
 $closing=(new \Omnigo\MonthlyClosingReport($db))->report($customer,$vizyona,'2026-12',$decClock);
-check($closing['fields']===['turnoverCents','orders']&&$closing['totals']['turnoverCents']===60000,'Ay kapanışı brüt ciro ve sipariş sayısını gösterir.');
+check($closing['fields']===['turnoverCents','orders']&&$closing['totals']['turnoverCents']===20000&&$closing['totals']['orders']===1,'Closing turnover.');
 $fullClosing=(new \Omnigo\MonthlyClosingReport($db))->report($admin,$vizyona,'2026-12',$decClock);
 check($fullClosing['totals']['afterReturnsCents']===10000&&$fullClosing['totals']['returnedOrders']===1,'Yönetici ay kapanışında iade sonrası tutarı görür.');
 $protectedSales=(new \Omnigo\MarketplaceSalesSummary($db))->dashboard($vizyona,[['name'=>'Koçtaş']],'2026-12',$decClock,
-    customerView:true,protected:true);
-check($protectedSales['currentMonthTurnoverCents']===60000,'Genel bakış cari ay tutarı ile eşleşir.');
+    customerView:true);
+check($protectedSales['currentMonthTurnoverCents']===20000,'Genel bakış cari ay tutarı ile eşleşir.');
 check(!(new \Omnigo\CustomerPermissions($db,$vizyona))->allows($customer,'returns')
     &&(new \Omnigo\CustomerPermissions($db,$control))->allows($otherCustomer,'returns'),'İptal iade menüsü mağaza rolünden açılamaz.');
 $overviewOnly=$grants;$overviewOnly['analytics']['view']=false;

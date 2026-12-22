@@ -1,10 +1,12 @@
+import {totalTurnoverLabel} from './sales-turnover.js';
 import {t as i18nT,text as i18nText,html as i18nHtml} from './i18n.js';
 import {currentLocale} from './i18n.js';
 import {esc,money} from './ui.js';
 
 const day=value=>new Date(value+'T12:00:00+03:00').toLocaleDateString(currentLocale(),{day:'numeric',month:'short',timeZone:'Europe/Istanbul'});
 const count=value=>new Intl.NumberFormat(currentLocale(),{maximumFractionDigits:0}).format(value)+' adet';
-export function summarySeries(metric,{displayBasis,panelBasis,refundsVerified=true,deductionsOnly=false,turnoverDisplayBasis}={}){
+export function summarySeries(metric,{displayBasis,panelBasis,refundsVerified=true,deductionsOnly=false,turnoverDisplayBasis,vizyonaClient}={}){
+ if(vizyonaClient&&metric==='amount')return [{field:'amountCents',label:i18nT(totalTurnoverLabel()),color:'#dfc38a',dash:''}];
  if(metric==='quantity')return [{field:displayBasis==='sales_before_returns'?'salesQuantity':'quantity',label:i18nT('Satış adedi'),color:'#91b8e4',dash:''}];
  if(displayBasis==='turnover'&&!deductionsOnly)return [{field:'amountCents',label:i18nT(turnoverDisplayBasis?'Ciro':'İptaller sonrası ciro'),color:'#dfc38a',dash:''}];
  const series=[];

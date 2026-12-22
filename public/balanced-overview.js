@@ -1,4 +1,4 @@
-import {rawTurnoverValue,salesTurnoverVisible} from './sales-turnover.js';
+import {totalTurnoverLabel,rawTurnoverValue,salesTurnoverVisible} from './sales-turnover.js';
 import {html,t,currentLocale} from './i18n.js';
 import {marketplaceLogo} from './marketplace-branding.js';
 import {esc,money} from './ui.js';
@@ -54,7 +54,7 @@ function distribution(state,amounts){
  const gradient=arcs.length
   ? 'conic-gradient('+arcs.map(row=>`${row.color} ${row.start}turn ${row.end}turn`).join(',')+')'
   : 'var(--balanced-line,#445169)';
- const totalLabel=t(negative?(amounts?'Grafikteki ciro':'Grafikteki sipariş sayısı'):partial?(amounts?'Bilinen ciro':'Bilinen sipariş sayısı'):(amounts?'Toplam ciro':'Toplam sipariş'));
+ const totalLabel=t(negative?(amounts?'Grafikteki ciro':'Grafikteki sipariş sayısı'):partial?(amounts?'Bilinen ciro':'Bilinen sipariş sayısı'):(amounts?(state.data.workspaceAccess?.vizyonaClient?totalTurnoverLabel():'Toplam ciro'):'Toplam sipariş'));
  const totalValue=segments.every(row=>row.value===null)?t('Veri bekleniyor'):valueOf(total);
  const notes=[
   partial?t('Bazı pazaryerlerinin verisi bekleniyor. Paylar mevcut verilere göre hesaplandı.'):'',

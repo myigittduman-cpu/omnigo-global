@@ -1,3 +1,4 @@
+import {usesVizyonaInventory} from './customer-workspace-standard.js';
 import {homeCard,homeDirectory,homeGroup,mountHomePanel} from './workspace-home.js';
 import {bindDailyOrders} from './home-daily-orders.js';
 import {t as i18nT,text as i18nText,html as i18nHtml,currentLocale} from './i18n.js';
@@ -60,6 +61,10 @@ export function workspaceNavigation(names,state,hasCompany=false,home=false,{liv
  const visible=id=>admin?!workspaceMenuHidden(state,id):Object.hasOwn(visiblePages,id);
  const featureShopify=home&&visible('shopify')&&(!admin||adminWorkspaceMenuAvailable(state,'shopify'));
  const button=(id,slot,centered)=>{
+  if(home&&id==='inventory'&&usesVizyonaInventory(state)){
+   return homeCard('inventory','data-inventory-entry="cards"','inventory',esc(i18nT('Stok Kartları')))+
+    homeCard('categories','data-inventory-entry="categories"','overview',esc(i18nT('Kategori Yönetimi')));
+  }
   if(home&&mirror&&id==='mailboxes'&&!shortcuts.mailboxes)return homeCard(id,'disabled title="'+esc(i18nT('Mağaza e-postası tanımlı değil'))+'"','inbox',esc(i18nT('Maillerim')));
   if(home&&mirror&&id==='shopify'&&!featureShopify)return homeCard(id,'disabled data-home-featured title="'+esc(i18nT('Shopify bağlantısı etkin değil'))+'"','store','Shopify');
   const feature=id==='shopify'?' data-home-featured':'';

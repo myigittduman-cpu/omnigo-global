@@ -6,7 +6,9 @@ import {inventorySalesDetails} from '../public/inventory-sales-details.js';
 import {inventoryStockForm} from '../public/inventory-stock-form.js';
 import {salesChart} from '../public/report-chart.js';
 import {inventoryPermissionAvailable} from '../public/inventory-permission-model.js';
-import {overviewSectionOptions} from '../public/overview-sections.js';
+import {closingResult} from '../public/monthly-closing.js';
+import {summarySeries} from '../public/sales-summary-chart.js';
+import {overviewTopContent,overviewSectionOptions} from '../public/overview-sections.js';
 const totals={turnoverCents:10000,turnoverAverageCents:5000,panelSalesCents:10000,netCents:8500,orders:2,averageCents:4250,cancelCents:1000,returnCents:500};
 const report={from:'2026-11-01',to:'2026-11-04',previousFrom:'2026-10-01',previousTo:'2026-10-04',totals,previousTotals:totals,notes:[],products:[],series:[],availableChannels:0,selectedChannels:0,comparisonAvailable:true};
 test('Analiz ciroyu iki role, kesinti göstergelerini Omnigo’ya sunar',()=>{
@@ -21,10 +23,19 @@ test('Vizyona Aralık raporu ve dışa aktarımı müşteri ve yönetici için a
  const december={...report,company:{name:'Vizyona'},from:'2026-12-01',to:'2026-12-04',payments:{items:[]},
   totals:{...totals,salesTurnoverCents:9000,cancelledOrders:1,returnedOrders:1},detailedTurnover:true};
  const manager={...december,sensitiveVisibility:{cancellations:true,returns:true,afterCancellationTurnover:true}};
- const customer={...december,hideMarketplaceSalesCancellations:true,turnoverDisplayBasis:'before_cancellations',
-  totals:{turnoverCents:10000,orders:2,soldUnits:2},sensitiveVisibility:{cancellations:false,returns:false,afterCancellationTurnover:false}};
+ const customer={...december,hideMarketplaceSalesCancellations:true,vizyonaClient:true,turnoverDisplayBasis:'after_cancellations',
+  totals:{turnoverCents:9000,orders:1,soldUnits:2},previousTotals:{turnoverCents:9000,orders:1},sensitiveVisibility:{cancellations:false,returns:false,afterCancellationTurnover:false}};
  assert.match(analysisResult(manager),/Toplam ciro[\s\S]*İptal tutarı[\s\S]*İade tutarı[\s\S]*İptal\/iade sonrası ciro[\s\S]*₺85,00[\s\S]*Toplam sipariş[\s\S]*İptal edilen sipariş[\s\S]*İade edilen sipariş/);
- assert.match(analysisResult(customer),/₺100,00/);
+ assert.match(analysisResult(customer),/Toplam Ciro[\s\S]*₺90,00/);
+ assert.doesNotMatch(analysisResult(customer),/₺100,00|₺85,00/);
+ assert.deepEqual(reportTables(customer)[0].rows.map(([label,value])=>[label,value]),[['Toplam Ciro (TL)',90],['Sipariş sayısı',1]]);
+ assert.equal(summarySeries('amount',customer)[0].label,'Toplam Ciro');
+ const closing=closingResult({...customer,fields:['turnoverCents','orders','cancelledOrders','returnCents'],rows:[]});
+ assert.match(closing,/Toplam Ciro[\s\S]*₺90,00/);
+ assert.doesNotMatch(closing,/iptal|iade/iu);
+ assert.doesNotMatch(overviewTopContent({data:{channels:[],workspaceAccess:{vizyonaClient:true},turnoverDisplayBasis:'after_cancellations'}}),/İptal|İade/);
+ const logistics={...customer,sensitiveVisibility:{turnover:false}};
+ assert.doesNotMatch(JSON.stringify(reportTables(logistics)[0]),/Ciro/);
  assert.doesNotMatch(analysisResult(customer),/iptal|iade/i);
  assert.deepEqual(reportTables(manager)[0].rows.map(([label,value])=>[label,value]),[
   ['Toplam ciro (TL)',100],['İptal tutarı (TL)',10],['İade tutarı (TL)',5],['İptal/iade sonrası ciro (TL)',85],

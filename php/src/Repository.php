@@ -147,7 +147,7 @@ final class Repository
             if($range['from']===$historyStart&&$range['to']===$today)$range['history']=true;
             ReportPeriod::range($range['from'],$range['to'],!empty($range['history']));
         }
-        $result['marketplaceSales']=(new MarketplaceSalesSummary($this->db,$projection,$archive))->dashboard($company,$reportChannels,$month,$clock,$range,includePeriodMetrics:$user['role']==='admin',customerView:$user['role']==='client',protected:$protected);
+        $result['marketplaceSales']=(new MarketplaceSalesSummary($this->db,$projection,$archive))->dashboard($company,$reportChannels,$month,$clock,$range,includePeriodMetrics:$user['role']==='admin',customerView:$user['role']==='client');
         // Hiding/deleting a store changes presentation and connectivity, never historical totals.
         $result['channels']=array_values(array_filter($result['channels'],[CustomerMarketplaces::class,'shown']));
         unset($range['history']);
@@ -159,7 +159,7 @@ final class Repository
             $result['sales']=array_values(array_filter($result['sales'],fn($row)=>$row['channel']!==$channelName||$row['month']!==$month));
             $result['sales'][]=$sale;
         }
-        $result['salesToday']=SalesCalendar::today($result['sales'],gross:$protected);
+        $result['salesToday']=SalesCalendar::today($result['sales'],includeTurnover:$protected);
         foreach($result['marketplaceSales']['channels'] as $item)if(in_array($item['channel'],$snapshotChannels,true)&&$item['available']){
             $today=$item['periods']['today'];$result['salesToday']['channels'][]=['channel'=>$item['channel'],'available'=>$today['available'],'netCents'=>$today['amountCents'],'orders'=>$today['orders'],'asOf'=>$item['asOf']];
         }
@@ -185,7 +185,7 @@ final class Repository
         $summary['netCents'] = in_array(null,[$summary['grossCents'],$summary['cancelCents'],$summary['returnCents']],true)?null:$summary['grossCents']-$summary['cancelCents']-$summary['returnCents'];
         $summary['refundsVerified']=!array_filter($result['sales'],fn($sale)=>($sale['refundsVerified']??true)===false);
         $result['summary'] = $summary;
-        $result=TurnoverAmounts::dashboard($result,customerView:$user['role']==='client',protected:$protected);
+        $result=TurnoverAmounts::dashboard($result,customerView:$user['role']==='client');
         $result=CustomerDashboardAccess::filter($this->db,$user,$company,$result,$month,$shopify);
         if(!empty($result['workspaceAccess']['grants']['payments']['view'])){
             $direct=$shopify?[]:ShopifyPageScope::rows(CustomerMarketplaces::directPayoutChannels($this->db,$company),'name',false);

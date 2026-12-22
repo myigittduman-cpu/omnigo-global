@@ -58,7 +58,7 @@ function managedCategories(items,{admin,desktopCategories,categorySearch=''}){
  const rows=items.map(item=>`<tr data-category-path="${esc(item.path)}"${desktopCategories&&!item.path.toLocaleLowerCase('tr').includes(query)?' hidden':''}><th scope="row" title="${esc(item.path)}">${esc(item.path)}</th>
   ${desktopCategories?`<td>${esc(item.name)}</td><td>${count(children.get(item.id)||0)}</td>`:''}
   <td>${count(item.count)}</td><td>${item.active?'Aktif':'Pasif'}</td>
-  <td><div class="stock-cards-sections"><button type="button" class="btn secondary" data-stock-category-filter="${esc(item.id)}">Ürünleri göster</button><button type="button" class="btn secondary" data-stock-category-edit="${esc(item.id)}">Düzenle</button><button type="button" class="btn secondary" data-stock-channel-template="${esc(item.id)}">Kanal şablonları</button></div></td></tr>`).join('');
+  <td><div class="stock-cards-sections"><button type="button" class="btn secondary" data-stock-category-filter="${esc(item.id)}">Ürünleri göster</button>${admin?`<button type="button" class="btn secondary" data-stock-category-edit="${esc(item.id)}">Düzenle</button><button type="button" class="btn secondary" data-stock-channel-template="${esc(item.id)}">Kanal şablonları</button>` : ''}</div></td></tr>`).join('');
  return `<section class="panel stock-cards-panel" aria-labelledby="managed-category-heading">
   <div class="stock-cards-sections"><h2 id="managed-category-heading">Mağaza kategorileri</h2>
    ${admin?'<button type="button" class="btn secondary" data-stock-category-edit="">Kategori oluştur</button>':''}</div>

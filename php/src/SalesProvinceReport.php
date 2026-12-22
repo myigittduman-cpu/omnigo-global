@@ -133,7 +133,7 @@ final class SalesProvinceReport
         return $destinations;
     }
 
-    public function add(string $channel,string $provider,array $source,array $order,bool $customerView,bool $gross=false): void
+    public function add(string $channel,string $provider,array $source,array $order,bool $customerView): void
     {
         $day=SalesCalendar::day($order['createdAt']);
         if($this->earliestOrderDate===null||$day<$this->earliestOrderDate)$this->earliestOrderDate=$day;
@@ -149,10 +149,10 @@ final class SalesProvinceReport
         $zero = [...TurnoverAmounts::ZERO,'orders'=>0,'salesOrders'=>0,'units'=>0];
         $this->cities[$city] ??= $zero+['channels'=>[]];
         $this->cities[$city]['channels'][$channel] ??= $zero;
-        $amount = CustomerTurnoverDisplay::orderAmounts(TurnoverAmounts::order($provider,$source),$gross);
+        $amount = TurnoverAmounts::order($provider,$source);
         $orders = (int)$order['orders'];
-        $active = $gross ? $orders : TurnoverAmounts::activeOrders($source);
-        $units = $customerView && !$gross ? SalesUnitTotals::activeOrder($source) : SalesUnitTotals::quantity($source,'quantity');
+        $active = TurnoverAmounts::activeOrders($source);
+        $units = $customerView?SalesUnitTotals::activeOrder($source) : SalesUnitTotals::quantity($source,'quantity');
         $totals = [&$this->totals,&$this->cities[$city],&$this->cities[$city]['channels'][$channel]];
         foreach ($totals as &$total) {
             TurnoverAmounts::add($total,$amount);

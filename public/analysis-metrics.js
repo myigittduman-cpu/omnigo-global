@@ -1,6 +1,6 @@
 import {currentLocale} from './i18n.js';
 import {money} from './ui.js';
-import {cancelledTurnoverValue,customerTurnover,rawTurnoverValue,salesTurnoverVisible} from './sales-turnover.js';
+import {totalTurnoverLabel,isVizyonaReport,cancelledTurnoverValue,customerTurnover,rawTurnoverValue,salesTurnoverVisible} from './sales-turnover.js';
 
 const integer=value=>Number.isSafeInteger(value)?value:null;
 
@@ -38,6 +38,10 @@ export function analysisMeasures(totals,refundsVerified=true){
 
 export function visibleSalesBreakdown(report,{orders=true}={}){
  const moneyVisible=salesTurnoverVisible(report);
+ if(isVizyonaReport(report))return [
+  ...(moneyVisible?[['turnover',totalTurnoverLabel(),true]]:[]),
+  ...(orders?[['orders','Sipariş sayısı',false]]:[]),
+ ];
  const flags=report?.sensitiveVisibility;
  const cancellation=flags?.cancellations??!customerTurnover(report);
  const returns=flags?.returns??!customerTurnover(report);

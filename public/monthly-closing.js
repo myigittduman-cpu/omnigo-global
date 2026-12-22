@@ -1,3 +1,4 @@
+import {totalTurnoverLabel} from './sales-turnover.js';
 import {esc} from './ui.js';
 import {formatSalesMeasure} from './analysis-metrics.js';
 import {t} from './i18n.js';
@@ -10,9 +11,9 @@ export function closingShell(){
  return '<section class="panel monthly-closing"><div class="panel-heading"><h2>Ay Kapanışı</h2><form class="monthly-closing-filter" data-closing-form><label>Rapor ayı<input type="month" data-closing-month required aria-label="Rapor ayı"></label><button class="btn" type="submit">Raporu getir</button></form></div><div data-closing-result aria-live="polite"></div></section>';
 }
 export function closingResult(data){
- const fields=(data.fields||[]).filter(f=>Object.hasOwn(labels,f));
+ const fields=(data.fields||[]).filter(f=>Object.hasOwn(labels,f)&&(!data.vizyonaClient||['turnoverCents','orders'].includes(f)));
  const cell=(row,f)=>formatSalesMeasure(row[f],f.endsWith('Cents'));
- return '<p class="panel-note">'+esc(data.from)+' – '+esc(data.to)+(data.inProgress?' · Devam eden ay':' · Ay kapanışı')+'</p>'+(data.partial?'<p class="sales-warning">Bazı pazaryerlerinde tarih kapsamı eksik veya aktarım bekleniyor. Toplam, yalnız aktarılmış verileri içerir; eksik kayıtlar sıfır kabul edilmez.</p>':'')+'<div class="table-scroll"><table class="corporate-table monthly-closing-table"><thead><tr><th>Pazaryeri</th>'+fields.map(f=>'<th>'+esc(t(labels[f]))+'</th>').join('')+'<th>Veri durumu</th></tr></thead><tbody>'+data.rows.map(row=>'<tr><td>'+esc(row.channel)+'</td>'+fields.map(f=>'<td class="numeric">'+cell(row,f)+'</td>').join('')+'<td>'+esc(row.message)+'</td></tr>').join('')+'</tbody><tfoot><tr><th>'+(data.partial?'Aktarılmış toplam':'Toplam')+'</th>'+fields.map(f=>'<th class="numeric">'+cell(data.totals,f)+'</th>').join('')+'<th></th></tr></tfoot></table></div>'+(fields.includes('cancelledOrders')?'<p class="panel-note">İptal edilen sipariş sayısına tamamen iptal edilenler dahildir. Kısmi iptaller iptal tutarına yansır.</p>':'');
+ return '<p class="panel-note">'+esc(data.from)+' – '+esc(data.to)+(data.inProgress?' · Devam eden ay':' · Ay kapanışı')+'</p>'+(data.partial?'<p class="sales-warning">Bazı pazaryerlerinde tarih kapsamı eksik veya aktarım bekleniyor. Toplam, yalnız aktarılmış verileri içerir; eksik kayıtlar sıfır kabul edilmez.</p>':'')+'<div class="table-scroll"><table class="corporate-table monthly-closing-table"><thead><tr><th>Pazaryeri</th>'+fields.map(f=>'<th>'+esc(t(data.vizyonaClient&&f==='turnoverCents'?totalTurnoverLabel():labels[f]))+'</th>').join('')+'<th>Veri durumu</th></tr></thead><tbody>'+data.rows.map(row=>'<tr><td>'+esc(row.channel)+'</td>'+fields.map(f=>'<td class="numeric">'+cell(row,f)+'</td>').join('')+'<td>'+esc(row.message)+'</td></tr>').join('')+'</tbody><tfoot><tr><th>'+(data.partial?'Aktarılmış toplam':'Toplam')+'</th>'+fields.map(f=>'<th class="numeric">'+cell(data.totals,f)+'</th>').join('')+'<th></th></tr></tfoot></table></div>'+(fields.includes('cancelledOrders')?'<p class="panel-note">İptal edilen sipariş sayısına tamamen iptal edilenler dahildir. Kısmi iptaller iptal tutarına yansır.</p>':'');
 }
 export function bindMonthlyClosing(root,state){
  const form=root.querySelector('[data-closing-form]'),result=root.querySelector('[data-closing-result]');if(!form||!result)return ()=>{};

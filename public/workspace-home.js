@@ -81,13 +81,14 @@ export function mountHomePanel(header,topbar,state,signal,navigate){
   button.setAttribute('aria-busy','true');
   try{
    if(!await canLeaveDialogDrafts()||!current())return;
-   if(button.hasAttribute('data-open-gmail'))await openGmail(state);
+   if(['cards','categories'].includes(button.dataset.inventoryEntry))await navigate('inventory',{position:{section:button.dataset.inventoryEntry}});
+   else if(button.hasAttribute('data-open-gmail'))await openGmail(state);
    else if(button.dataset.homeMarket)await openMarketplaceProducts(button.dataset.homeMarket,state);
   }catch(error){if(current())toast(error.message||t('İşlem tamamlanamadı.'));}
   finally{button.removeAttribute('aria-busy');}
  }
  header.addEventListener('click',event=>{
-  void activate(event.target.closest('button[data-home-market],button[data-open-gmail]'));
+  void activate(event.target.closest('button[data-home-market],button[data-open-gmail],button[data-inventory-entry]'));
  },{signal});
  return categoryId=>openHomeStockAction('category-products',state,
   ()=>header.isConnected&&!signal.aborted&&!header.parentElement?.querySelector('[data-full-page-back]'),

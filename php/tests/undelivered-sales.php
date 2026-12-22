@@ -59,7 +59,7 @@ foreach($summary['channels'] as $item)if($item['available']){
 }
 allowFinancialVisibility($db,$one);
 $admin=$repo->dashboard(dashboardTestActor($db,'admin'),$one,'2026-10');$client=$repo->dashboard(dashboardTestActor($db,'client',$one),$one,'2026-10');
-check($admin['summary']['netCents']===0&&\Omnigo\CustomerSensitiveVisibility::redact(\Omnigo\CustomerTurnoverDisplay::project($admin['summary']),['cancellations'=>false,'returns'=>false])===$client['summary'],'Yönetici ve müşteri genel bakış tutarları eşit; müşteri iptal/iade kırılımını almaz');
+check($admin['summary']['netCents']===0&&$admin['summary']['salesTurnoverCents']===$client['summary']['turnoverCents']&&array_intersect_key($client['summary'],array_flip(['cancelCents','returnCents','netCents','grossCents','salesTurnoverCents']))===[],'Yönetici ve müşteri genel bakış tutarları eşit; müşteri iptal/iade kırılımını almaz');
 check($repo->dashboard(dashboardTestActor($db,'admin'),$two,'2026-10')['summary']['netCents']===7*2029900,'Diğer müşteri genel bakışı değişmez');
 $daySummary=(new MarketplaceSalesSummary($db,$reader))->dashboard($one,$channels,'2026-10',new DateTimeImmutable('2026-10-21T18:00:00+03:00'));
 $pazarama=array_column($daySummary['channels'],null,'channel')['Pazarama'];

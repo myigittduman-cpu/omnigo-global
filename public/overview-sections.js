@@ -1,5 +1,5 @@
 import {closingShell,bindMonthlyClosing} from './monthly-closing.js';
-import {customerTurnover} from './sales-turnover.js';
+import {customerTurnover,isVizyonaReport} from './sales-turnover.js';
 import {analysisMeasures,formatSalesMeasure,visibleSalesBreakdown} from './analysis-metrics.js';
 import {html,t} from './i18n.js';
 import {esc} from './ui.js';
@@ -35,7 +35,7 @@ export function overviewSections(state,{summary,sales,header=''}){
  return html`<section class="overview-sections" data-overview-sections>${header}<nav class="overview-section-tabs ${state.user?.role==='admin'?'overview-section-tabs--admin':usesCustomerOverviewTabs(state)?'overview-section-tabs--customer':''}" role="tablist" aria-label="Genel bakış bölümleri">${tabs}</nav>${panels}</section>`;
 }
 function topShell(state){
- return html`<section class="panel overview-top-products"><div class="panel-heading"><h2>En Çok Satan 10</h2><label class="overview-top-filter">Pazaryeri<select data-overview-top-channel><option value="all">Tüm pazaryerleri</option>${state.data.channels.filter(c=>c.status==='active').map(c=>html`<option value="${esc(c.name)}">${esc(c.name)}</option>`).join('')}</select></label></div><p class="panel-note">${t(state.data.turnoverDisplayBasis==='after_cancellations'?'Üstte seçtiğiniz tarih aralığı · İptal sonrası satış adedine göre ilk 10 ürün':state.data.turnoverDisplayBasis==='before_cancellations'?'Üstte seçtiğiniz tarih aralığı · Satış adedine göre ilk 10 ürün':'Üstte seçtiğiniz tarih aralığı · Net satış adedine göre ilk 10 ürün')}</p><div data-overview-top-result></div></section>`;
+ return html`<section class="panel overview-top-products"><div class="panel-heading"><h2>En Çok Satan 10</h2><label class="overview-top-filter">Pazaryeri<select data-overview-top-channel><option value="all">Tüm pazaryerleri</option>${state.data.channels.filter(c=>c.status==='active').map(c=>html`<option value="${esc(c.name)}">${esc(c.name)}</option>`).join('')}</select></label></div><p class="panel-note">${t(!isVizyonaReport(state.data)&&state.data.turnoverDisplayBasis==='after_cancellations'?'Üstte seçtiğiniz tarih aralığı · İptal sonrası satış adedine göre ilk 10 ürün':isVizyonaReport(state.data)||state.data.turnoverDisplayBasis==='before_cancellations'?'Üstte seçtiğiniz tarih aralığı · Satış adedine göre ilk 10 ürün':'Üstte seçtiğiniz tarih aralığı · Net satış adedine göre ilk 10 ürün')}</p><div data-overview-top-result></div></section>`;
 }
 export function overviewTopContent(state){
  return html`<section class="overview-sections" data-overview-sections>${topShell(state)}</section>`;

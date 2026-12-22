@@ -59,6 +59,17 @@ final class MonthlyClosingReport
     public static function visible(array $result,bool $admin,array $access,bool $protected=false,bool $detailed=false):array
     {
         $flags=$admin?CustomerTableVisibility::ALL:CustomerTableVisibility::fromAccess($access,'overview');
+        if($protected&&!$admin){
+            $flags=CustomerTableVisibility::NONE;
+            $result['vizyonaClient']=true;
+            $project=static function(array $row):array{
+                $row['turnoverCents']=$row['salesTurnoverCents']??null;
+                $row['orders']=$row['salesOrders']??null;
+                return $row;
+            };
+            $result['rows']=array_map($project,$result['rows']);
+            $result['totals']=$project($result['totals']);
+        }
         $money=$admin||CustomerTurnoverDisplay::canView($access);
         $full=$admin||(!$protected&&$flags['cancellations']&&$flags['returns']&&$flags['afterCancellationTurnover']);
         $fields=array_values(array_filter(self::FIELDS,static fn($field)=>match($field){

@@ -55,13 +55,12 @@ final class TurnoverAmounts
     {
         foreach(array_keys(self::ZERO) as $field)$total[$field]=($total[$field]??null)===null||($value[$field]??null)===null?null:$total[$field]+$value[$field];
     }
-    public static function dashboard(array $result,bool $customerView=false,bool $protected=false):array
+    public static function dashboard(array $result,bool $customerView=false):array
     {
         $channels=array_column($result['marketplaceSales']['channels']??[],null,'channel');$total=self::ZERO;$counts=self::ORDER_COUNTS;$salesOrders=0;
         foreach($result['sales'] as &$sale){
             $source=$channels[$sale['channel']]['periods']['month']??null;
-            $amounts=$source??(!empty($sale['integration'])?[]:CustomerTurnoverDisplay::orderAmounts(self::order('', $sale),
-                $protected&&$sale['month'].'-01'>=CustomerTurnoverDisplay::GROSS_FROM));
+            $amounts=$source??(!empty($sale['integration'])?[]:self::order('', $sale));
             foreach(array_keys(self::ZERO) as $field)$sale[$field]=$amounts[$field]??null;
             $sale['salesOrders']=$source['salesOrders']??$sale['orders'];
             foreach(array_keys(self::ORDER_COUNTS) as $field){

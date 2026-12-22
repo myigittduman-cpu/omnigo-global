@@ -1,6 +1,6 @@
 import {manualSalesTotals,salesWithManualDetail} from './manual-sales-view.js';
 import {refundCoverageNote} from './sales-refund-notice.js';
-import {salesTurnoverVisible,customerTurnover} from './sales-turnover.js';
+import {totalTurnoverLabel,salesTurnoverVisible,customerTurnover,isVizyonaReport} from './sales-turnover.js';
 import {analysisMeasures,formatSalesMeasure,visibleSalesBreakdown} from './analysis-metrics.js';
 import {salesPeriodMetrics} from './sales-period-metrics.js';
 import {customerSensitiveVisibility} from './customer-sensitive-visibility.js';
@@ -27,7 +27,7 @@ function pendingRefundNotice(data){
  return channels.length?i18nText`${channels.join(', ')} için iade verileri henüz aktarılmadı.`:i18nT('Bazı pazaryerlerinin iade verileri henüz aktarılmadı.');
 }
 function salesStatCards(data,showDetails=true,showTurnover=true){
- const s=data.summary,client=customerTurnover(data);
+ const s=data.summary,client=customerTurnover(data),projected=isVizyonaReport(data);
  const detail=showDetails?i18nHtml`<span class="stat-foot">Seçili dönemin kayıtları<br>${esc(salesFreshness(data))}</span>`:'';
  const selected=data.dateRange,period=selected&&(selected.from!==now().slice(0,7)+'-01'||selected.to!==now())?'Seçili dönem':'Bu Ay';
  const monthTurnover=data.marketplaceSales?.currentMonthTurnoverCents;
@@ -37,7 +37,7 @@ function salesStatCards(data,showDetails=true,showTurnover=true){
   const values=analysisMeasures(data.sales.length?s:null,s?.refundsVerified);
   return i18nHtml`<article class="stat featured"><span class="stat-label">${i18nT(period)}</span><dl class="turnover-card-rows">${fields.map(([key,label,amount])=>i18nHtml`<div><dt>${i18nT(label)}</dt><dd>${formatSalesMeasure(values[key],amount)}</dd></div>`).join('')}</dl>${detail}</article>`;
  }
- const turnover=showTurnover&&salesTurnoverVisible(data)?i18nHtml`<article class="stat featured stat--money"><span class="stat-label">${i18nT(client?'Bu ay':period)}</span><strong>${client?Number.isSafeInteger(monthTurnover)?money(monthTurnover):i18nT('Bekleniyor'):formatSalesMeasure(analysisMeasures(data.sales.length?s:null).turnover,true)}</strong></article>`:'';
+ const turnover=showTurnover&&salesTurnoverVisible(data)?i18nHtml`<article class="stat featured stat--money"><span class="stat-label">${i18nT(projected?totalTurnoverLabel():client?'Bu ay':period)}</span><strong>${client&&!projected?Number.isSafeInteger(monthTurnover)?money(monthTurnover):i18nT('Bekleniyor'):formatSalesMeasure(analysisMeasures(data.sales.length?s:null).turnover,true)}</strong></article>`:'';
  return turnover+i18nHtml`<article class="stat"><span class="stat-label">Toplam sipariş</span><strong>${data.sales.length?s.orders:'—'}</strong>${detail}</article>`;
 }
 export function stats(data,{payments=true,showDetails=true,periodMetrics=null,forecast=null,overview=false,state=null}={}){
@@ -96,11 +96,9 @@ export function content(state){const {data,view}=state;const admin=state.user.ro
   const availablePeriods=data.marketplaceSales?.periodMetrics?.all;
   const comparePeriods=admin||usesStoreOverview(state);
   const periodMetrics=comparePeriods?availablePeriods:null;
-  const clientManualPeriods=!comparePeriods&&availablePeriods?Object.fromEntries(Object.entries(availablePeriods).filter(([,period])=>manualSalesTotals(state,period)?.open)):null;
   const tabbed=usesCustomerOverviewTabs(state);
   const work=!admin&&!tabbed&&customerCan(state,'overviewWork')?customerWorkContent(state):'';
-  const header=stats(data,{payments:showPayments,showDetails:false,periodMetrics,forecast,overview:true,state})+
-   (clientManualPeriods&&Object.keys(clientManualPeriods).length?salesPeriodMetrics(clientManualPeriods,state):'');
+  const header=stats(data,{payments:showPayments,showDetails:false,periodMetrics,forecast,overview:true,state});
   return overviewSections(state,{sales:admin?(restricted?'':marketplaceOverview(state)):customerCan(state,'overviewSales')?marketplaceOverview(state):'',summary:admin||tabbed?summary:work+summary,header});
  }
  if(view==='channels')return salesWithManualDetail(state,data.dateRange,i18nHtml`<div class="stats sales-overview-stats">${salesStatCards(data)}</div>`+channelCards(state)+(admin?salesDetails(state,channelTable(state)):monthlySales(state)));

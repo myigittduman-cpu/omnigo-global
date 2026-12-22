@@ -147,21 +147,33 @@ final class CustomerPermissions
         }
         if($config['setupOptions']!==null)CustomerSetupSelection::restrict($config['setupOptions'],$pages,$grants);
         if($logistics)$grants['inventory']['viewMarketplaceStocks']=false;
-        if($this->inventoryViewOnly($user)){
+        if($this->inventoryViewOnly($user)&&!$this->isVizyona()){
             $pages['inventory']='shown';
             $grants['inventory']=array_fill_keys(CustomerPermissionCatalog::pages()['inventory']['actions'],false);
             $grants['inventory']['view']=true;
         }
         if(($user['role']??'')!=='admin'){
             if($this->protectsLifecycle($user,$through)){
-                foreach($grants as &$actions){
+                foreach($grants as $page=>&$actions){
+                    // Leave historical operational document permissions independent of financial reports.
+                    if(!$this->protectsDocuments($user,$through)&&in_array($page,['orders','inventory','deliveries','shipments','shipmentInvoices','cityProducts'],true))continue;
                     foreach([CustomerTableVisibility::CANCELLATIONS,CustomerTableVisibility::RETURNS,CustomerTableVisibility::TURNOVER,CustomerTableVisibility::CANCELLED_STATUS] as $action){
                         if(array_key_exists($action,$actions))$actions[$action]=false;
                     }
                 }
                 unset($actions);
-                $pages['financeProfitability']='hidden';
-                $grants['financeProfitability']=array_fill_keys(array_keys($grants['financeProfitability']),false);
+                foreach(['inbox','returns','financeProfitability'] as $blocked){
+                    $pages[$blocked]='hidden';
+                    if(isset($grants[$blocked]))$grants[$blocked]=array_fill_keys(array_keys($grants[$blocked]),false);
+                }
+                $pages['inventory']='shown';
+                $inventory=&$grants['inventory'];
+                if(empty($inventory['view'])||($this->profile['inventoryViewOnly']??false)===true){
+                    $inventory=array_fill_keys(array_keys($inventory),false);
+                }
+                $inventory['view']=true;
+                foreach(['editPurchasePrice','editStock','recordStoreSale'] as $action)$inventory[$action]=false;
+                unset($inventory);
             }
             $returns=CustomerTableVisibility::fromAccess(compact('pages','grants'),'returns');
             if(!$returns['cancellations']&&!$returns['returns']){
@@ -186,6 +198,7 @@ final class CustomerPermissions
             'cityProductsAvailable'=>$config['cityProductsAvailable'],
             ...($config['setupOptions']===null?[]:['setupOptions'=>$config['setupOptions']]),
             ...($user['role']==='client'?[
+                ...($this->isVizyona()?['vizyonaClient'=>true]:[]),
                 'navigationLayout'=>CustomerNavigationLayout::effective($config['navigationLayouts']->{$id}??null,$storeRole),
                 'overviewLayout'=>$storeOverview||($this->profile['overviewLayout']??null)==='tabs'?'tabs':'separate',
                 ...($storeOverview?['storeOverview'=>true]:[]),
@@ -204,8 +217,12 @@ final class CustomerPermissions
 
     public function protectsLifecycle(array $user,?string $through=null):bool
     {
-        return ($user['role']??null)==='client'&&$this->isVizyona()
-            &&($through??SalesCalendar::day('now'))>=CustomerTurnoverDisplay::GROSS_FROM;
+        return ($user['role']??null)==='client'&&$this->isVizyona();
+    }
+
+    private function protectsDocuments(array $user,?string $through):bool
+    {
+        return $this->protectsLifecycle($user)&&($through===null||$through>='2026-12-01');
     }
 
     public function archivedDeliveryFlags(array $user,?string $through=null): array
@@ -213,11 +230,11 @@ final class CustomerPermissions
         ShipmentAccess::company($user,$this->company);
         $flags=ArchivedShipmentDelivery::flags($this->profile,$user);
         if($flags===null)Http::fail(403,'Bu belgeyi görüntüleme yetkiniz bulunmuyor.');
-        return $this->protectsLifecycle($user,$through)?CustomerTableVisibility::NONE:$flags;
+        return $this->protectsDocuments($user,$through)?CustomerTableVisibility::NONE:$flags;
     }
     public function inventoryViewOnly(array $user):bool
     {
-        return ($user['role']??'')==='client'&&($this->profile['inventoryViewOnly']??false)===true;
+        return ($user['role']??'')==='client'&&($this->isVizyona()||($this->profile['inventoryViewOnly']??false)===true);
     }
     public function allows(array $user,string $page,string $action='view'): bool
     {

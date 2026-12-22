@@ -22,7 +22,7 @@ final class SalesCalendar
     {
         foreach (self::ZERO as $key=>$unused) $totals[$key]=$totals[$key]===null||$order[$key]===null?null:$totals[$key]+$order[$key];
     }
-    public static function today(array $sales,?\DateTimeImmutable $clock=null,bool $gross=false): array
+    public static function today(array $sales,?\DateTimeImmutable $clock=null,bool $includeTurnover=false): array
     {
         $today=($clock??new \DateTimeImmutable('now',new \DateTimeZone('Europe/Istanbul')))->setTimezone(new \DateTimeZone('Europe/Istanbul'))->format('Y-m-d');
         $channels=[];
@@ -33,7 +33,7 @@ final class SalesCalendar
             $covered=new \DateTimeImmutable($snapshot['through'])>=$dayStart && new \DateTimeImmutable($snapshot['from'])<=$dayStart;
             $totals=$covered?($snapshot['days'][$today]??self::ZERO):null;
             $channels[]=['channel'=>$sale['channel'],'available'=>$covered,'netCents'=>$totals===null?null:$totals['grossCents']-$totals['cancelCents']-$totals['returnCents'],'orders'=>$totals['orders']??null,'asOf'=>$snapshot['through'],
-                ...($gross&&$totals!==null?CustomerTurnoverDisplay::orderAmounts(TurnoverAmounts::order('',$totals),true):[])];
+                ...($includeTurnover&&$totals!==null?TurnoverAmounts::order('',$totals):[])];
         }
         return ['date'=>$today,'channels'=>$channels];
     }

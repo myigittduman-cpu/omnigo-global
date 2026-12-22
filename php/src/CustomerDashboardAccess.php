@@ -15,7 +15,7 @@ final class CustomerDashboardAccess
                 'settings'=>$settings,
                 'newProductWorkflow'=>$user['role']==='admin'&&InventoryWorkflow::enabled($db,$company),
             ];
-            if(!empty($result['workspaceAccess']['grants']['inventory']['viewMarketplaceStocks'])){
+            if($policy->protectsLifecycle($user)||!empty($result['workspaceAccess']['grants']['inventory']['viewMarketplaceStocks'])){
                 try{
                     $connected=(new InventoryStatusCoverage($db))->homeConnected($company);
                     $result['inventoryLayout']['marketplaceChannels']=array_values($connected);
@@ -46,21 +46,18 @@ final class CustomerDashboardAccess
         }
         $salesSections=['summary'=>'overview','sales'=>'overviewSales','salesToday'=>'overview','marketplaceSales'=>'overviewSales'];
         $sales=[];
-        $currentProtected=$policy->protectsLifecycle($user);
-        $historical=$through!==null&&!$protected&&$currentProtected?$policy->access($user,$through):$access;
         foreach($salesSections as $section=>$page){
             $periodOnly=in_array($section,['summary','sales'],true);
-            $flags=CustomerTableVisibility::fromAccess($periodOnly?$historical:$access,$page);
-            $protectedSection=$periodOnly?$protected:$currentProtected;
+            $flags=CustomerTableVisibility::fromAccess($access,$page);
             $sales[$section]=CustomerSensitiveVisibility::redact(
-                CustomerTurnoverDisplay::project($result[$section],$flags['afterCancellationTurnover'],$protectedSection),$flags,$protectedSection);
+                CustomerTurnoverDisplay::project($result[$section],$flags['afterCancellationTurnover'],$protected),$flags,$protected);
             unset($result[$section]);
             if($periodOnly)$result['tableSensitiveVisibility'][$page]=$flags;
         }
         $tableFlags=$result['tableSensitiveVisibility'];
         unset($result['tableSensitiveVisibility']);
         $result=[...CustomerSensitiveVisibility::financial($db,$user,$company,$result),...$sales,
-            'turnoverDisplayBasis'=>$protected?CustomerTurnoverDisplay::PROTECTED_BASIS:CustomerTurnoverDisplay::BASIS,
+            'turnoverDisplayBasis'=>CustomerTurnoverDisplay::BASIS,
             'sensitiveVisibility'=>$tableFlags['overview'],'tableSensitiveVisibility'=>$tableFlags];
         if(!$shopify&&!empty($access['storeOverview'])&&$visible('inbox')){
             try{

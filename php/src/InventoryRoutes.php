@@ -15,9 +15,10 @@ final class InventoryRoutes
         if($method!=='GET'&&$policy->inventoryViewOnly($user))Http::fail(403,'Bu mağazada Stok Kartları yalnızca görüntülenebilir.');
         try{
             if(($match[1]??'')==='marketplace-products'){
-                $policy->require($user,'inventory','viewMarketplaceStocks');
+                $catalogOnly=$policy->protectsLifecycle($user);
+                if(!$catalogOnly)$policy->require($user,'inventory','viewMarketplaceStocks');
                 if($method!=='GET')Http::fail(405,'Pazaryeri ürünleri yalnızca görüntülenebilir.');
-                Http::json((new InventoryMarketplaceStatus($this->db))->products($company,$_GET,$policy->allows($user,'inventory','viewSales')));
+                Http::json((new InventoryMarketplaceStatus($this->db))->products($company,$_GET,!$catalogOnly&&$policy->allows($user,'inventory','viewSales')));
             }
             if(in_array($match[1]??'',['marketplace-status','marketplace-changes'],true)){
                 if($method!=='GET'||!CustomerPermissions::storeOverview($this->db,$user,$company))Security::admin($user);
@@ -31,7 +32,7 @@ final class InventoryRoutes
             }
             if(in_array($match[1]??'',InventoryContentRoutes::ROUTES,true))(new InventoryContentRoutes($this->db))->handle($match[1],$company,$method,$user);
             if(in_array($match[1]??'',['categories','category-assignment'],true)){
-                if($method==='GET'&&$match[1]==='categories'&&CustomerPermissions::storeOverview($this->db,$user,$company)){
+                if($method==='GET'&&$match[1]==='categories'&&($policy->protectsLifecycle($user)||CustomerPermissions::storeOverview($this->db,$user,$company))){
                     $policy->require($user,'inventory');
                     Http::json(['items'=>(new InventoryCategories($this->db))->list($company),'channels'=>[]]);
                 }
@@ -96,7 +97,7 @@ final class InventoryRoutes
                 $flags=CustomerSensitiveVisibility::flags($this->db,$user,$company,'inventory');
                 $categoryIds=[];
                 if(isset($_GET['stockCategory'])){
-                    Security::admin($user);
+                    if(!$policy->protectsLifecycle($user))Security::admin($user);
                     $categoryIds=(new InventoryCategories($this->db))->subtree($company,$_GET['stockCategory']);
                 }
                 $data=(new InventoryRead($this->db))->listing($company,(string)($_GET['query']??''),(int)($_GET['page']??0),$filter,(string)($_GET['provider']??''),(int)($_GET['pageSize']??10),(string)($_GET['category']??''),(string)($_GET['sort']??'stable'),$flags,$categoryIds);

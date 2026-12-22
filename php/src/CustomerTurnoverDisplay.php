@@ -6,20 +6,6 @@ namespace Omnigo;
 final class CustomerTurnoverDisplay
 {
     public const BASIS='after_cancellations';
-    public const PROTECTED_BASIS='before_cancellations';
-    public const GROSS_FROM='2026-12-01';
-
-    public static function grossOrder(bool $protected,string $orderedAt):bool
-    {
-        return $protected&&SalesCalendar::day($orderedAt)>=self::GROSS_FROM;
-    }
-
-    /** Select the customer amount before aggregating orders from different months. */
-    public static function orderAmounts(array $amounts,bool $gross):array
-    {
-        if($gross)$amounts['salesTurnoverCents']=$amounts['turnoverCents'];
-        return $amounts;
-    }
     public static function canView(array $access): bool
     {
         return ($access['storeRole'] ?? null) !== CustomerAccountRoles::LOGISTICS;
@@ -30,8 +16,8 @@ final class CustomerTurnoverDisplay
         foreach($value as $key=>$item){
             if(is_array($item)&&!in_array($key,['payments','invoice'],true))$value[$key]=self::project($item,$afterCancellation,$protected);
         }
-        $basis=$protected?self::PROTECTED_BASIS:self::BASIS;
-        if($afterCancellation&&!$protected&&!in_array($value['turnoverDisplayBasis']??null,[self::BASIS,self::PROTECTED_BASIS],true)){
+        $basis=self::BASIS;
+        if($afterCancellation&&!$protected&&($value['turnoverDisplayBasis']??null)!==self::BASIS){
             if(array_key_exists('turnoverCents',$value)&&array_key_exists('salesTurnoverCents',$value))$value['totalTurnoverCents']=$value['turnoverCents'];
             if(array_key_exists('orders',$value)&&array_key_exists('salesOrders',$value))$value['totalOrders']=$value['orders'];
         }
@@ -53,6 +39,7 @@ final class CustomerTurnoverDisplay
             foreach(['grossCents','salesCents','amountCents','panelSalesCents'] as $field){
                 if(array_key_exists($field,$value))$value[$field]=$amount;
             }
+            if($protected)unset($value['grossCents']);
             if(array_key_exists('turnoverAverageCents',$value)){
                 $count=$value['orders']??null;
                 $value['turnoverAverageCents']=$amount!==null&&is_int($count)&&$count>0?(int)round($amount/$count):null;
@@ -68,7 +55,7 @@ final class CustomerTurnoverDisplay
 
     private static function salesAmount(array $row):?int
     {
-        $projected=in_array($row['turnoverDisplayBasis']??null,[self::BASIS,self::PROTECTED_BASIS],true);
+        $projected=($row['turnoverDisplayBasis']??null)===self::BASIS;
         if($projected||array_key_exists('salesTurnoverCents',$row)){
             $amount=$projected?($row['turnoverCents']??null):$row['salesTurnoverCents'];
             return is_int($amount)&&$amount>=0?$amount:null;

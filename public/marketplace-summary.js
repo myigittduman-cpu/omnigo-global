@@ -63,7 +63,7 @@ function summaryItem(state,channel,grossOnly=false){
  if(!item?.available&&monthly)item={...item,message:i18nT('Paylaşılan aylık özet mevcut; günlük aktarım bekleniyor.'),periods:{month:{...monthly,available:true,turnoverCents:rawTurnoverValue(monthly),quantity:null}}};
  const sensitiveVisibility=state.data.tableSensitiveVisibility?.overviewSales||state.data.sensitiveVisibility||customerSensitiveVisibility(state,{},'overviewSales');
  const view={...item,sensitiveVisibility};
- return grossOnly||state.user?.role==='client'?{...view,hideMarketplaceSalesCancellations:state.data.hideMarketplaceSalesCancellations===true,turnoverDisplayBasis:state.data.turnoverDisplayBasis||'before_cancellations'}:view;
+ return grossOnly||state.user?.role==='client'?{...view,vizyonaClient:state.data.workspaceAccess?.vizyonaClient===true,hideMarketplaceSalesCancellations:state.data.hideMarketplaceSalesCancellations===true,turnoverDisplayBasis:state.data.turnoverDisplayBasis||'after_cancellations'}:view;
 }
 export function marketplaceSummary(state,channel,grossOnly=false,{chartOnly=false}={}){
  const amounts=salesTurnoverVisible(state.data);

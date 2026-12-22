@@ -1,3 +1,4 @@
+import {usesVizyonaInventory} from './customer-workspace-standard.js';
 import {tableSizeControl} from './table-size.js';
 import {api} from './api.js';
 import {esc,money,toast} from './ui.js';
@@ -30,7 +31,7 @@ export function homeMarketplaceChannels(state){
     !Number.isSafeInteger(company)||company<1||Number(state.data.company?.id)!==company||
     (state.user.role==='client'&&state.user.companyId!=null&&Number(state.user.companyId)!==company))return [];
  const rights=inventoryCapabilities(state);
- return rights.view&&rights.viewMarketplaceStocks?order.filter(name=>channels.includes(name)&&(marketplaceVisible(name)||name==='Teknosa')):[];
+ return rights.view&&(rights.viewMarketplaceStocks||usesVizyonaInventory(state))?order.filter(name=>channels.includes(name)&&(marketplaceVisible(name)||name==='Teknosa')):[];
 }
 
 const count=n=>n.toLocaleString(currentLocale());
@@ -40,6 +41,9 @@ function stamp(value){
 }
 function code(value,label){
  return value?tableCopyLine(`<bdi dir="ltr" translate="no">${esc(value)}</bdi>`,tableCopyButton({label:t(label),data:{'product-code-copy':value}})):'—';
+}
+export function homeMarketplacePrices(state,data){
+ return !usesVizyonaInventory(state)&&data.showPrices===true&&inventoryCapabilities(state).viewSales;
 }
 export function productTable(data,hasSearch,prices){
  if(!data.ready)return contentError(t('Güncel katalog henüz doğrulanamadı. Son aktarımdan sonra yenileyin.'));
@@ -117,7 +121,7 @@ export function openMarketplaceProducts(channel,state){
    switcher.textContent=filter==='unknown'?t('Satışa açık ürünleri göster'):t('Satış durumu doğrulanamayanlar')+' ('+count(data.unverifiedCount||0)+')';
    const countText=data.ready&&(data.total||data.complete&&!data.unverifiedCount)?count(data.total)+' '+t('ilan'):'';
    caption.textContent=[countText,data.ready&&!data.complete?t('Kısmi katalog'):'',t('Son kontrol')+' · '+stamp(data.checkedAt)].filter(Boolean).join(' · ');
-   const view=productTable(data,Boolean(query),data.showPrices===true&&inventoryCapabilities(state).viewSales);
+   const view=productTable(data,Boolean(query),homeMarketplacePrices(state,data));
    const pages=Math.ceil(data.total/data.pageSize);
    const controls=data.total>20?tableSizeControl(data.pageSize)+paginationButtons({page:data.page,count:pages,attribute:'data-market-page'}):'';
    if(view!==markup){

@@ -51,7 +51,7 @@ final class CustomerSensitiveVisibility
     }
     private static function projected(array $row):bool
     {
-        return in_array($row['turnoverDisplayBasis']??null,[CustomerTurnoverDisplay::BASIS,CustomerTurnoverDisplay::PROTECTED_BASIS],true);
+        return ($row['turnoverDisplayBasis']??null)===CustomerTurnoverDisplay::BASIS;
     }
     private static function hiddenText(string $text,array $flags):bool
     {
@@ -67,14 +67,15 @@ final class CustomerSensitiveVisibility
         $protected=$policy?->protectsLifecycle($user,$through)??false;
         $flags=$user['role']==='admin'?CustomerTableVisibility::ALL
             :($page===null?CustomerTableVisibility::NONE:CustomerTableVisibility::fromAccess($access,$page));
-        if($salesAmounts&&$user['role']==='admin'&&$policy->isVizyona()&&($through??SalesCalendar::day('now'))>=CustomerTurnoverDisplay::GROSS_FROM)$value['detailedTurnover']=true;
+        if($salesAmounts&&$user['role']==='admin'&&$policy->isVizyona()&&($through??SalesCalendar::day('now'))>='2026-12-01')$value['detailedTurnover']=true;
         if(!$salesAmounts||$user['role']!=='client')$access=null;
         if($salesAmounts&&!$flags['cancellations']&&in_array($page,['analytics','overviewSales'],true)){
             $value['hideMarketplaceSalesCancellations']=true;
         }
         if($access!==null){
+            if($protected)$value['vizyonaClient']=true;
             $value=CustomerTurnoverDisplay::project($value,$flags['afterCancellationTurnover'],$protected);
-            $value['turnoverDisplayBasis']=$protected?CustomerTurnoverDisplay::PROTECTED_BASIS:CustomerTurnoverDisplay::BASIS;
+            $value['turnoverDisplayBasis']=CustomerTurnoverDisplay::BASIS;
         }
         if($access!==null&&!CustomerTurnoverDisplay::canView($access)){
             $payments=$value['payments']??null;
