@@ -690,6 +690,18 @@ body .upcoming-payments:has(.upcoming-row-actions) .corporate-table{
    overflow-wrap:anywhere;
    block-size:auto!important;
   }
+  /* Keep the full label in the third column, independent of toolbar load order. */
+  & .upcoming-payments-actions .document-output-actions>[data-upcoming-share] {
+   block-size:auto!important;
+   & >svg {display:none!important}
+   & >span {
+    display:block!important;
+    min-inline-size:0;
+    white-space:normal!important;
+    overflow-wrap:anywhere!important;
+    text-align:center;
+   }
+  }
   & .payment-calendar-panel>.report-section-title {flex-wrap:wrap}
   & .payment-calendar-actions,
   & .payment-calendar-actions>.payment-marketplace-filter {

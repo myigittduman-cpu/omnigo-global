@@ -12,8 +12,10 @@ self.addEventListener('fetch', event => {
  const url = new URL(event.request.url);
  if (event.request.method !== 'GET' || url.origin !== self.location.origin || url.pathname.startsWith('/api/')) return;
  if (event.request.mode === 'navigate') {
-  event.respondWith(fetch(event.request).catch(() => caches.match('/offline.html')));
+  event.respondWith(fetch(event.request,{cache:'no-store'}).catch(() => caches.match('/offline.html')));
  } else if (offlineAssets.includes(url.pathname)) {
-  event.respondWith(fetch(event.request).catch(() => caches.match(url.pathname)));
+  event.respondWith(fetch(event.request,{cache:'no-cache'}).catch(() => caches.match(url.pathname)));
+ } else if (['script','style'].includes(event.request.destination) && /\.(js|css)$/.test(url.pathname) && event.request.cache==='default') {
+  event.respondWith(fetch(event.request,{cache:'no-cache'}));
  }
 });

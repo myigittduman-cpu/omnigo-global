@@ -7,10 +7,11 @@ export function newerVersion(available,current){
  if(!a||!b)throw new Error(i18nT('Sürüm bilgisi doğrulanamadı. Yeniden deneyin.'));
  for(let i=0;i<3;i++){if(a[i]!==b[i])return a[i]>b[i];}return false;
 }
-export function createLoginUpdateChecker({read,desktopVersion=null,nativeDesktopUpdates=false,androidVersion=null,channel='admin',install,downloadAndroid,reload}){
+export function createLoginUpdateChecker({read,launch=null,desktopVersion=null,nativeDesktopUpdates=false,androidVersion=null,channel='admin',install,downloadAndroid,reload}){
  if(!['admin','client'].includes(channel))throw new Error(i18nT('Uygulama türü doğrulanamadı.'));
  // Capture the web release once, when this page starts, not on each login attempt.
- const initial=read('/version.json').then(value=>value.version).catch(()=>null);
+ const readInitial=()=>read('/version.json').then(value=>value.version).catch(()=>null);
+ const initial=launch?launch.then(value=>versionParts(value)?value:readInitial()):readInitial();
  return {
   async check(){
    const loaded=await initial,current=await read('/version.json');
@@ -53,7 +54,7 @@ export function createLoginUpdateChecker({read,desktopVersion=null,nativeDesktop
 }
 export function browserLoginUpdateChecker(channel='admin'){
  return createLoginUpdateChecker({
-  channel,
+  channel,launch:window.__omnigoMobileLaunch,
   read:async path=>{const response=await fetch(path,{cache:'no-store',credentials:'omit',signal:AbortSignal.timeout(20000)});if(!response.ok)throw new Error(i18nT('Güncelleme kontrolü tamamlanamadı. Bağlantınızı kontrol edip yeniden deneyin.'));return response.json();},
   desktopVersion:window.__OMNIGO_DESKTOP__?window.__OMNIGO_DESKTOP_VERSION__:null,
   nativeDesktopUpdates:Boolean(window.__OMNIGO_DESKTOP__),

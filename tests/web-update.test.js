@@ -65,3 +65,26 @@ test('Güncelleme penceresi aktif form, dosya yükleme veya sevkiyat taslağın�
   forms=[{elements:[{type:'text',value:'Aynı',defaultValue:'Aynı'}]}];assert.equal(updateWorkInProgress(),false);
  }finally{globalThis.document=original;}
 });
+
+test('Mobile launch checks use the current document even with missing or shared storage',()=>{
+ const release={version:'0.9.929',requiredWeb:'0.9.929'};
+ assert.equal(requiredWebUpdate(release,null,release.version),null);
+ assert.equal(requiredWebUpdate(release,'0.9.928',release.version),null);
+ assert.equal(requiredWebUpdate(release,release.version,'0.9.928'),release.version);
+ assert.equal(requiredWebUpdate(release,null,undefined),release.version);
+});
+
+test('Standalone launch reads the release before login and removes only the reload marker',async()=>{
+ const {runInNewContext}=await import('node:vm');
+ const {readFile}=await import('node:fs/promises');
+ const source=await readFile(new URL('../public/web-update-bootstrap.js',import.meta.url),'utf8');
+ const window={},requests=[];
+ let cleaned;
+ runInNewContext(source,{window,URL,AbortSignal,navigator:{standalone:true,userAgent:'iPhone'},
+  location:{href:'https://example.test/?view=orders&ogWebUpdate=123#list'},
+  history:{replaceState:(_,title,url)=>{cleaned=url;}},
+  fetch:async(url,options)=>{requests.push([url,options.cache]);return {ok:true,json:async()=>({version:'1.2.3'})};}});
+ assert.equal(await window.__omnigoMobileLaunch,'1.2.3');
+ assert.deepEqual(requests,[['/version.json','no-store']]);
+ assert.equal(cleaned,'https://example.test/?view=orders#list');
+});

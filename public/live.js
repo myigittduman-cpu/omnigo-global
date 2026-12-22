@@ -27,6 +27,7 @@ export function startLiveRefresh({isSignedIn,refresh,notify}) {
 export async function watchWebVersion({windowsAudience=()=>null}={}){
  await checkPortalMaintenance();
  if(!portalMaintenanceBlocked())await resumeWebUpdate();
+ const launch=await window.__omnigoMobileLaunch;
  let initial=null,shown=false,pending=null,prompting=false,checking=false,promptTimer;
  async function prompt(){
   if(portalMaintenanceBlocked()||!pending||shown||prompting||document.hidden||updateWorkInProgress())return false;
@@ -66,7 +67,7 @@ export async function watchWebVersion({windowsAudience=()=>null}={}){
    const windows=window.__OMNIGO_DESKTOP__&&window.__OMNIGO_WINDOWS_UPDATE_CHANNEL__!=='store'&&/Windows/i.test(navigator.userAgent)
     ?requiredWindowsUpdate(release,audience,window.__OMNIGO_DESKTOP_VERSION__,window.__OMNIGO_WINDOWS_UPDATE_CHANNEL__||'legacy'):null;
    let applied;try{applied=localStorage.getItem(APPLIED_REQUIRED_WEB);}catch{/* Private mode may disable storage. */}
-   const required=requiredWebUpdate(release,applied);
+   const required=requiredWebUpdate(release,applied,launch);
    pending=windows?{windows:true,version:windows,audience}:required||initial!==release.version?{version:required||release.version}:null;
    if(!pending)return;
    armPrompt();

@@ -1,5 +1,18 @@
 /* Restore the fixed update shell before the first application frame. No draft or credential data. */
 (()=>{
+ // Capture the release before the module graph loads, not after the welcome screen.
+ if(!window.__OMNIGO_DESKTOP__ && !/OmnigoAndroid\//.test(navigator.userAgent) &&
+    (navigator.standalone || window.matchMedia?.('(display-mode: standalone), (pointer: coarse)')?.matches || /Android|iPhone|iPad|iPod/.test(navigator.userAgent))){
+  try{
+   window.__omnigoMobileLaunch=fetch('/version.json',{cache:'no-store',credentials:'omit',signal:AbortSignal.timeout(10000)})
+    .then(response=>response.ok?response.json():null).then(data=>data?.version).catch(()=>null);
+   const url=new URL(location.href);
+   if(url.searchParams.has('ogWebUpdate')){
+    url.searchParams.delete('ogWebUpdate');
+    history.replaceState(history.state,'',url.href);
+   }
+  }catch{/* Unsupported browsers keep the existing update checks. */}
+ }
  try{
   const pending=JSON.parse(sessionStorage.getItem('omnigo.web-update.v1'));
   if(!/^\d+\.\d+\.\d+$/.test(pending?.version)||!Number.isFinite(pending?.createdAt)||Date.now()-pending.createdAt<0||Date.now()-pending.createdAt>=900000)return;

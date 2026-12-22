@@ -2,7 +2,13 @@ import {APPLIED_REQUIRED_WEB,UPDATE_STORAGE_KEY,UPDATE_FINALIZATION_MS,readPendi
 import {captureUpdateLogo,captureUpdateCaption,updateView} from './web-update-view.js';
 import {captureUpdateReturn,waitForUpdateReturn,clearUpdateReturn} from './update-return.js';
 
-async function reloadUpdateWindow(){
+async function reloadUpdateWindow(version){
+ if(window.__omnigoMobileLaunch&&!window.__OMNIGO_DESKTOP__){
+  const url=new URL(location.href);
+  url.searchParams.set('ogWebUpdate',version+'-'+Date.now());
+  location.replace(url.href);
+  return;
+ }
  if(window.__OMNIGO_DESKTOP__&&typeof window.__TAURI_INTERNALS__?.invoke==='function'){
   try{if(await window.__TAURI_INTERNALS__.invoke('desktop_action',{action:'reload_web_update'}))return;}catch{/* Older desktop hosts use the ordinary reload. */}
  }
@@ -23,7 +29,7 @@ export async function reloadFromLogin(version){
   try{rememberUpdate(sessionStorage,version);}catch{/* Private windows still need the ordinary reload. */}
   view.loading();
   await showLoadingFrame();
-  await reloadUpdateWindow();
+  await reloadUpdateWindow(version);
  }catch(error){
   if(view.dialog.open)view.close();
   try{sessionStorage.removeItem(UPDATE_STORAGE_KEY);}catch{/* Storage may be unavailable. */}
@@ -80,7 +86,9 @@ export async function requestWebUpdate(version,onDeferred){
     return;
    }
    const logo=captureUpdateLogo(view.dialog);
-   rememberUpdate(sessionStorage,latest,Date.now(),logo,caption);captureUpdateReturn();await reloadUpdateWindow();
+   try{rememberUpdate(sessionStorage,latest,Date.now(),logo,caption);captureUpdateReturn();}
+   catch(error){if(!window.__omnigoMobileLaunch||!['SecurityError','QuotaExceededError'].includes(error?.name))throw error;}
+   await reloadUpdateWindow(latest);
   }catch(error){busy=false;view.error(error);}
  };
  return true;
@@ -116,15 +124,17 @@ export function requestWindowsUpdate(version,audience){
 export async function resumeWebUpdate(){
  let pending;try{pending=readPendingUpdate(sessionStorage);}catch{return false;}if(!pending)return false;
  const view=updateView();view.dialog.dataset.controllerReady='true';view.loading();
- const retry=async()=>{try{await readWebRelease();rememberUpdate(sessionStorage,pending.version,Date.now(),captureUpdateLogo(view.dialog)||pending.logo,pending.caption);await reloadUpdateWindow();}catch(error){view.error(error);}};
+ const retry=async()=>{try{await readWebRelease();rememberUpdate(sessionStorage,pending.version,Date.now(),captureUpdateLogo(view.dialog)||pending.logo,pending.caption);await reloadUpdateWindow(pending.version);}catch(error){view.error(error);}};
  view.button.onclick=retry;
  try{
-  const [,version]=await Promise.all([applicationReady(),readWebRelease()]);
+  const [,available,launch]=await Promise.all([applicationReady(),readWebRelease(),window.__omnigoMobileLaunch]);
+  const version=launch||available;
+  if(!releaseAtLeast(available,pending.version))throw Error('Yeni sürüm henüz erişilebilir değil. Yeniden deneyin.');
   if(!releaseAtLeast(version,pending.version))throw Error('Yeni sürüm henüz yüklenemedi. Yeniden deneyin.');
   await waitForUpdateReturn();
+  try{localStorage.setItem(APPLIED_REQUIRED_WEB,version);}catch{/* Mobile launch checks work without persistent storage. */}
   // These five seconds follow verified loading; they do not predict download speed.
   await new Promise(resolve=>{const started=performance.now();const tick=()=>{const elapsed=Math.min(1,(performance.now()-started)/UPDATE_FINALIZATION_MS);view.progress(80+elapsed*20);if(elapsed<1)setTimeout(tick,40);else resolve();};tick();});
-  try{localStorage.setItem(APPLIED_REQUIRED_WEB,version);}catch{/* Session restore still succeeds when storage is unavailable. */}
   sessionStorage.removeItem(UPDATE_STORAGE_KEY);clearUpdateReturn();view.success();await new Promise(resolve=>setTimeout(resolve,1000));view.close();return true;
  }catch(error){view.error(error);return true;}
 }

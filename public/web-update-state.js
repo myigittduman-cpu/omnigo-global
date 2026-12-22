@@ -26,7 +26,9 @@ export function requiredWindowsUpdate(release,audience,installed,channel='setup'
  const required=release?.requiredWindows?.[audience]??(audience==='fiesta'?release?.requiredWindows?.client:null);
  return validRelease(required)&&!releaseAtLeast(installed,required)?required:null;
 }
-export function requiredWebUpdate(release,applied){
+export function requiredWebUpdate(release,applied,launch){
+ // A fresh mobile document owns its version even when iOS clears website storage.
+ if(validRelease(launch)&&validRelease(release?.version))return releaseAtLeast(launch,release.version)?null:release.version;
  const required=release?.requiredWeb;
  return validRelease(required)&&releaseAtLeast(release.version,required)&&!releaseAtLeast(applied,required)?release.version:null;
 }
