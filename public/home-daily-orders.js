@@ -7,8 +7,14 @@ import {esc,money} from './ui.js';
 import {sameWorkspace,workspaceToken} from './workspace-context.js';
 
 const minute=60_000;
+// Normalized lengths keep the highlight moving evenly around wide and narrow cards.
+const dailyRim='<svg class="home-daily-rim" aria-hidden="true" focusable="false" fill="none">'+
+ '<rect width="100%" height="100%" rx="11.5" pathLength="1000" stroke="#e9bb65" stroke-opacity=".42" stroke-dasharray="90 910"/>'+
+ '<rect width="100%" height="100%" rx="11.5" pathLength="1000" stroke="#ffcf72" stroke-dasharray="0 42 46 912"/>'+
+ '<rect width="100%" height="100%" rx="11.5" pathLength="1000" stroke="#fff6ce" stroke-dasharray="0 72 12 916"/>'+
+ '</svg>';
 export function dailyOrdersSection(){
- return '<section class="home-daily" aria-labelledby="home-daily-title"><h2 id="home-daily-title">'+esc(t('Günün özeti'))+'</h2>'+
+ return '<section class="home-daily" aria-labelledby="home-daily-title">'+dailyRim+'<h2 id="home-daily-title">'+esc(t('Günün özeti'))+'</h2>'+
   '<div class="home-daily-flow" data-daily-orders aria-live="polite" title="'+esc(t('Bugün aktarılan pazaryeri siparişleri ve sipariş tutarları'))+'">'+esc(t('Siparişler yükleniyor…'))+'</div>'+
   '<button type="button" data-nav="orders" class="home-daily-orders">'+esc(t('Siparişlerim'))+' <span aria-hidden="true">→</span></button></section>';
 }
@@ -78,7 +84,7 @@ export function vizyonaDaySection(state,ordersLink){
  const series=month?.month===calendarToday().slice(0,7)&&Array.isArray(month.channels)?month.channels.map(row=>({
   name:row.channel,value:Number.isSafeInteger(row[metric])?row[metric]:null
  })):[];
- return '<section class="vizyona-summary"><div class="home-daily" aria-labelledby="home-daily-title"><h2 id="home-daily-title">'+esc(t('Günün özeti'))+'</h2>'+
+ return '<section class="vizyona-summary"><div class="home-daily" aria-labelledby="home-daily-title">'+dailyRim+'<h2 id="home-daily-title">'+esc(t('Günün özeti'))+'</h2>'+
   '<div class="home-daily-flow">'+total+rows.map(row=>'<span>'+esc(row.channel)+' <b>'+count(row.orders)+
    (moneyAllowed?' · '+price(row.turnoverCents):'')+'</b></span>').join('')+'</div>'+
   (ordersLink?'<button type="button" data-nav="orders" class="home-daily-orders">'+esc(t('Siparişlerim'))+' <span aria-hidden="true">→</span></button>':'')+'</div><h2>'+esc(t('Bu Ay'))+' · '+esc(t(amounts?'Satış dağılımı':'Sipariş dağılımı'))+'</h2>'+

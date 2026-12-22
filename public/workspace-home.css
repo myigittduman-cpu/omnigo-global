@@ -25,7 +25,7 @@
   content:"";position:absolute;inset:0;pointer-events:none;border-radius:inherit;padding:1.5px;opacity:0;
   background:conic-gradient(from var(--home-rim-angle),transparent 68%,#d3933226 76%,#edba55 90%,#fff8d9 96%,#ffd274 98%,transparent);
   mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);mask-composite:exclude;
-  animation:home-rim-pass .87s linear 1;
+  animation:home-rim-pass 1.8s linear 1;
  }
 }
 #app #workspace-directory button[aria-busy=true]{cursor:progress}
@@ -129,7 +129,24 @@ html body #app [data-home-hub] .topbar .top-actions :is(.home-header-mail,.chat-
 #workspace-directory .home-sections{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:clamp(14px,2.5vh,30px) clamp(16px,2.2vw,36px)}
 #workspace-directory .home-group{min-width:0}
 #app #workspace-directory .home-group h2{display:flex;align-items:center;gap:12px;margin:0 0 9px;padding:0;font:600 clamp(15px,1.15vw,21px)/1.3 var(--corporate-font,'Segoe UI',sans-serif);color:var(--home-gold);box-shadow:var(--home-heading-emphasis,none)}
-#app #workspace-directory .home-group h2::after{content:"";flex:1;height:1px;background:linear-gradient(90deg,color-mix(in srgb,var(--home-gold) 38%,transparent),transparent)}
+#app #workspace-directory .vizyona-summary>h2{display:flex;align-items:center;gap:12px}
+#app #workspace-directory :is(.home-group,.vizyona-summary)>h2::after,
+#app #workspace-directory .home-market-heading h2::after{
+ content:"";flex:1;height:1px;background-color:color-mix(in srgb,var(--home-gold) 38%,transparent);
+ mask-image:linear-gradient(90deg,#000,transparent)
+}
+@keyframes home-heading-glint{
+ 0%{background-position:-50% 0}
+ 55%,100%{background-position:150% 0}
+}
+@media screen and (prefers-reduced-motion:no-preference) and (forced-colors:none){
+ html:not([data-reduced-motion=true]) #app #workspace-directory :is(.home-group,.vizyona-summary)>h2::after,
+ html:not([data-reduced-motion=true]) #app #workspace-directory .home-market-heading h2::after{
+  background-image:linear-gradient(90deg,transparent,#edbe6480 48%,#fff1becc 74%,transparent);
+  background-size:32% 100%;background-repeat:no-repeat;
+  animation:home-heading-glint 10s linear infinite
+ }
+}
 #workspace-directory .home-tiles{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));grid-auto-flow:row dense;gap:7px;grid-auto-rows:minmax(clamp(55px,8.1vh,91px),auto)}
 #workspace-directory [data-menu-group=system] .home-tiles{grid-template-columns:repeat(2,minmax(0,1fr))}
 #workspace-directory :is([data-menu-group=finance],[data-menu-group=system]) .home-tiles{grid-auto-rows:minmax(clamp(45px,6.6vh,65px),auto)}
@@ -138,14 +155,14 @@ html body #app [data-home-hub] .topbar .top-actions :is(.home-header-mail,.chat-
 #app #workspace-directory .home-symbol{display:grid;place-items:center;color:var(--home-gold)}
 #app #workspace-directory .home-symbol svg{width:21px;height:21px}
 #app #workspace-directory .home-arrow{display:none}
-#app #workspace-directory [data-home-item=overview],#app #workspace-directory [data-home-featured]{grid-row:1 / span 2;justify-content:flex-end;overflow:hidden}
-#app #workspace-directory [data-home-item=overview]{grid-column:1;background:radial-gradient(ellipse at 65% 10%,#416382,#264463 55%,#18324c);color:#fff0cd}
-#app #workspace-directory [data-home-item=overview] .home-symbol{position:absolute;inset:3px 6px 29px;background:url('assets/home-workspace-desk.svg') center/contain no-repeat}
-#app #workspace-directory [data-home-item=overview] .home-symbol svg{display:none}
+#app #workspace-directory :where(.home-tiles)>[data-home-item=overview],#app #workspace-directory [data-home-featured]{grid-row:1 / span 2;justify-content:flex-end;overflow:hidden}
+#app #workspace-directory :where(.home-tiles)>[data-home-item=overview]{grid-column:1;background:radial-gradient(ellipse at 65% 10%,#416382,#264463 55%,#18324c);color:#fff0cd}
+#app #workspace-directory :where(.home-tiles)>[data-home-item=overview] .home-symbol{position:absolute;inset:3px 6px 29px;background:url('assets/home-workspace-desk.svg') center/contain no-repeat}
+#app #workspace-directory :where(.home-tiles)>[data-home-item=overview] .home-symbol svg{display:none}
 #app #workspace-directory [data-home-featured]{grid-column:3;background:repeating-radial-gradient(ellipse at 130% 120%,transparent 0 17px,#b99b5f4d 18px,transparent 19px 29px),linear-gradient(120deg,#dfbd76,#f5e3af,#d9ba75);color:#25303c;border-color:#e8d19c}
 #app #workspace-directory [data-home-featured] .home-symbol{position:absolute;inset:12px auto auto 12px;width:clamp(34px,4vw,57px);aspect-ratio:1;border:1px solid #8b743b66;border-radius:13px;color:#374349}
 #app #workspace-directory [data-home-featured] .home-symbol svg{width:60%;height:60%}
-#app #workspace-directory :is([data-home-featured],[data-home-item=overview]) .home-caption{font-size:clamp(15px,1.3vw,22px)}
+#app #workspace-directory :where(.home-tiles)>:is([data-home-featured],[data-home-item=overview]) .home-caption{font-size:clamp(15px,1.3vw,22px)}
 #app #workspace-directory .home-card :is([data-request-count],[data-question-count]){position:absolute;top:6px;right:7px;padding:1px 5px;min-width:18px;line-height:16px;border-radius:11px;font-size:11px;background:#883e47;color:#fff4e8;text-align:center}
 #app #workspace-directory .home-card:disabled{opacity:.56}
 #app #workspace-directory :is([data-menu-group=finance],[data-menu-group=system]) .home-card{flex-direction:row;align-items:center;justify-content:flex-start}
@@ -192,12 +209,21 @@ html body #app [data-home-hub] .topbar .top-actions :is(.home-header-mail,.chat-
  #app #workspace-directory .home-group h2{margin-bottom:3px;font-size:14px}
  #app #workspace-directory .home-symbol svg{width:15px;height:15px}
  #app #workspace-directory [data-home-featured] .home-symbol{position:static;width:24px;margin-bottom:3px}
- #app #workspace-directory :is([data-home-item=overview],[data-home-featured]){flex-direction:column;align-items:flex-start;justify-content:flex-end}
+ #app #workspace-directory :where(.home-tiles)>:is([data-home-item=overview],[data-home-featured]){flex-direction:column;align-items:flex-start;justify-content:flex-end}
 }
 @media(forced-colors:active){#app [data-home-hub] button{border:1px solid ButtonText!important}#app [data-home-hub] :is(button,select):focus-visible{outline-color:Highlight!important}}
 
 #app #workspace-directory.home-directory:has(.home-daily){grid-template-rows:minmax(min-content,1fr) auto auto;align-content:start}
-#workspace-directory .home-daily{display:flex;align-items:center;gap:clamp(6px,1vw,16px);min-width:0;min-height:52px;padding:8px 12px 8px 16px;background:var(--home-surface);border:1px solid var(--home-line);border-radius:12px;
+@keyframes daily-rim-orbit{from{stroke-dashoffset:0}to{stroke-dashoffset:-1000}}
+#workspace-directory .home-daily-rim{display:none}
+@media screen and (prefers-reduced-motion:no-preference) and (forced-colors:none){
+ html:not([data-reduced-motion=true]) #workspace-directory .home-daily-rim{
+  display:block;position:absolute;inset:-.5px auto auto -1px;width:calc(100% + 1.5px);height:calc(100% + 1px);
+  overflow:visible;pointer-events:none;stroke-width:1.3px;filter:drop-shadow(0 0 3px #ffc65e80);
+  animation:daily-rim-orbit 12s linear infinite
+ }
+}
+#workspace-directory .home-daily{position:relative;display:flex;align-items:center;gap:clamp(6px,1vw,16px);min-width:0;min-height:52px;padding:8px 12px 8px 16px;background:var(--home-surface);border:1px solid var(--home-line);border-radius:12px;
  --daily-rule:color-mix(in srgb,var(--home-gold) 48%,transparent);
  border-color:var(--daily-rule);border-inline-start:2px solid var(--home-gold);
  background-image:linear-gradient(112deg,color-mix(in srgb,var(--home-gold) 8%,transparent),transparent 32%);
@@ -291,11 +317,11 @@ html body #app [data-home-hub] .topbar .top-actions :is(.home-header-mail,.chat-
  }
  #app #workspace-directory [data-menu-group] [data-home-item=overview]{grid-column:1}
  #app #workspace-directory [data-menu-group] [data-home-featured]{grid-column:-2}
- #app #workspace-directory [data-home-item=overview] .home-symbol{position:static;width:100%;height:78px}
+ #app #workspace-directory :where(.home-tiles)>[data-home-item=overview] .home-symbol{position:static;width:100%;height:78px}
  #app #workspace-directory .home-card .home-caption{overflow-wrap:anywhere}
 
  #app #workspace-directory [data-home-featured] .home-symbol{position:static;width:30px;border-radius:8px}
- #app #workspace-directory :is([data-home-item=overview],[data-home-featured]) .home-caption{font-size:inherit}
+ #app #workspace-directory :where(.home-tiles)>:is([data-home-item=overview],[data-home-featured]) .home-caption{font-size:inherit}
 }
 @media(min-width:380px) and (max-width:520px){
  #workspace-directory .home-tiles:has(> :is([data-home-item=overview],[data-home-featured])):has(> :nth-child(4)){
@@ -340,9 +366,6 @@ html body #app [data-home-hub] .topbar .top-actions :is(.home-header-mail,.chat-
  background-color:color-mix(in srgb,var(--home-gold) 6%,transparent)
 }
 #app #workspace-directory .vizyona-home .home-symbol svg{width:57%;height:57%}
-#app #workspace-directory .vizyona-home [data-home-item=overview] .home-symbol{
- width:clamp(58px,6vw,102px);aspect-ratio:1.35;border:0;background-color:transparent
-}
 #app #workspace-directory .vizyona-home .vizyona-priority .home-card{
  flex-basis:calc((100% - var(--tile-gap))/2 - .5px);min-height:clamp(116px,19dvh,230px);
  padding-inline:clamp(18px,2.4vw,48px);overflow:hidden;
@@ -368,7 +391,6 @@ html body #app [data-home-hub] .topbar .top-actions :is(.home-header-mail,.chat-
   font-size:13px;line-height:1.3;text-align:center;text-wrap:balance
  }
  #app #workspace-directory .vizyona-home .home-symbol{width:32px}
- #app #workspace-directory .vizyona-home [data-home-item=overview] .home-symbol{width:44px}
  #app #workspace-directory .vizyona-home .vizyona-priority .home-card{min-height:108px;padding:12px 6px;font-size:15px}
  #app #workspace-directory .vizyona-home .vizyona-priority .home-symbol{position:static;width:94%;height:clamp(64px,19vw,108px)}
 }

@@ -487,7 +487,7 @@ dialog.inbox-detail-panel[data-workspace-page] > :is(.inbox-dialog-body,.inbox-d
   & #app [data-inventory] .stock-menu .stock-operation > small {font-size:12px}
   & #app #workspace-directory .home-group h2 {font-size:clamp(14px,1vw,17px)}
   & #app #workspace-directory .home-card {font-size:clamp(13px,.85vw,14px)}
-  & #app #workspace-directory :is([data-home-featured],[data-home-item=overview]) .home-caption {font-size:clamp(14px,1vw,17px)}
+  & #app #workspace-directory :where(.home-tiles)>:is([data-home-featured],[data-home-item=overview]) .home-caption {font-size:clamp(14px,1vw,17px)}
   & :is(.workspace,.dialog-body,.sidebar,.reporting) {font-size:13px}
   & :is(.workspace,.dialog-body,.sidebar,.reporting) :is(.btn,.text-btn,.nav button,.settings-field,label,select,textarea,input:not([type=checkbox],[type=radio],[type=file])) {font-size:13px}
   & :is(.workspace,.dialog-body,.reporting) table.corporate-table :is(th,td) {font-size:13px}

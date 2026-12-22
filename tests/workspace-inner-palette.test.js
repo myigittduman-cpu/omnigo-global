@@ -60,6 +60,18 @@ test('stock shortcuts lift and trace the rim once with motion enabled',()=>{
  assert.match(stock,/not\(\[data-reduced-motion=true\]\)/);
  assert.match(stock,/btn:enabled:not\(\[aria-busy=true\],\[aria-disabled=true\]\)/);
  assert.match(stock,/translate:0 -2px/);
- assert.match(home,/\.stock-menu [^{}]*::before,\s*html[^{}]*\.home-card[^{}]*::after,[^{}]*\{[^}]*animation:home-rim-pass \.87s linear 1/);
+ assert.match(home,/\.stock-menu [^{}]*::before,\s*html[^{}]*\.home-card[^{}]*::after,[^{}]*\{[^}]*animation:home-rim-pass 1\.8s linear 1/);
  assert.doesNotMatch(stock,/animation:/);
+});
+
+test('home heading and daily highlights respect both motion settings',()=>{
+ for(const name of ['daily-rim-orbit','home-heading-glint']){
+  const rule=home.slice(0,home.indexOf('animation:'+name)).split('@media').at(-1);
+  assert.match(rule,/prefers-reduced-motion:no-preference/);
+  assert.match(rule,/forced-colors:none/);
+  assert.match(rule,/not\(\[data-reduced-motion=true\]\)/);
+ }
+ assert.match(home,/\.home-daily-rim\{display:none\}/);
+ assert.match(home,/pointer-events:none;[^}]*animation:daily-rim-orbit 12s linear infinite/);
+ assert.match(home,/animation:home-heading-glint 10s linear infinite/);
 });
