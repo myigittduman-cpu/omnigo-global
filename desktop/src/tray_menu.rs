@@ -156,7 +156,7 @@ fn show_error(app: &AppHandle, result: Result<(), String>) {
     }
 }
 
-fn dispatch(app: &AppHandle, action: &str) {
+pub(crate) fn dispatch(app: &AppHandle, action: &str) {
     let mode = match action {
         "windowed" => Some(WindowMode::Windowed),
         "maximized" => Some(WindowMode::Maximized),
@@ -165,6 +165,8 @@ fn dispatch(app: &AppHandle, action: &str) {
     };
     if let Some(mode) = mode {
         let result = application_preferences::change_window_mode(app, mode);
+        // Selecting a display mode is also an explicit request to open the portal.
+        background::open(app);
         sync_checks(app);
         show_error(app, result);
         return;

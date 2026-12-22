@@ -64,6 +64,15 @@ fn activate_on_main_thread(app: &AppHandle) -> tauri::Result<()> {
     }
     let background_launch = crate::background::end_silent_start();
     if pending() {
+        #[cfg(windows)]
+        if background_launch {
+            if let Some(window) = app.get_webview_window("main") {
+                let mode = crate::application_preferences::get(app).window_mode;
+                if let Err(error) = crate::window_presentation::apply_mode(&window, mode) {
+                    eprintln!("Pencere modu uygulanamadı: {error}");
+                }
+            }
+        }
         reveal_on_main_thread(app, background_launch || crate::native_welcome::finished())?;
     } else if let Some(window) = app.get_webview_window("main") {
         crate::window_presentation::activate(&window)?;

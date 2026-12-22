@@ -10,6 +10,7 @@ pub enum WindowMode {
 }
 
 pub fn apply_mode(window: &WebviewWindow, mode: WindowMode) -> tauri::Result<()> {
+    if window.is_minimized()? { window.unminimize()?; }
     match mode {
         WindowMode::Fullscreen => window.set_fullscreen(true),
         WindowMode::Windowed | WindowMode::Maximized => {
@@ -63,13 +64,15 @@ fn maximize_cloaked(window: &WebviewWindow) -> tauri::Result<()> {
 pub fn prepare_hidden(window: &WebviewWindow, mode: WindowMode, background_launch: bool) -> tauri::Result<()> {
     cloak(window,true)?;
     transitions(window,true);
+    // SetWindowPlacement(SW_SHOWMAXIMIZED) can show a native window while
+    // the toolkit still considers it hidden. Defer sizing until activation.
+    if background_launch { return window.hide(); }
     match mode {
         WindowMode::Maximized => maximize_cloaked(window)?,
         WindowMode::Fullscreen => window.set_fullscreen(true)?,
         WindowMode::Windowed => (),
     }
-    // A cloaked but visible window can leave a taskbar button which never requests activation.
-    if background_launch { window.hide() } else { window.show() }
+    window.show()
 }
 
 #[cfg(not(windows))]
@@ -87,13 +90,19 @@ pub fn settle_chrome(window: &WebviewWindow) -> tauri::Result<()> {
 pub fn settle_chrome(_window: &WebviewWindow) -> tauri::Result<()> { Ok(()) }
 
 fn restore_visibility(window: &WebviewWindow) -> tauri::Result<()> {
-    if !window.is_visible()? { window.show()?; }
+    window.show()?;
     if window.is_minimized()? { window.unminimize()?; }
     Ok(())
 }
 
 pub fn activate(window: &WebviewWindow) -> tauri::Result<()> {
     restore_visibility(window)?;
+    #[cfg(windows)]
+    {
+        // A restored taskbar window may still carry the startup cloak.
+        cloak(window, false)?;
+        transitions(window, false);
+    }
     window.set_focus()
 }
 
