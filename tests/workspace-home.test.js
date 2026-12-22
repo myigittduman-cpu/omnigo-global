@@ -183,6 +183,13 @@ test('Vizyona daily totals precede markets, with amounts and order links indepen
  assert.doesNotMatch(logistics,/Toplam Ciro|8,00|₺/);
 });
 
+test('shared home follows the available width even on ultrawide displays',async()=>{
+ const css=await readFile(new URL('../public/workspace-home.css',import.meta.url),'utf8');
+ const hub=css.match(/html body #app \.workspace>\[data-home-hub\]\s*\{([^}]+)\}/)?.[1]??'';
+ assert.match(hub,/;width:100%;/);
+ assert.match(hub,/;max-width:none;/);
+});
+
 test('Vizyona priority scenes are local assets scoped to their own actions',async()=>{
  const base=new URL('../public/',import.meta.url);
  const css=await readFile(new URL('workspace-home.css',base),'utf8');

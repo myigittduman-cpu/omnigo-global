@@ -96,7 +96,7 @@ html body #app .workspace>[data-home-hub]{
  --home-surface:var(--light-paper,color-mix(in srgb,var(--workspace-surface,var(--panel,#1b2534)) 78%,#24466b));
  --home-shine:var(--light-soft,color-mix(in srgb,var(--home-surface),#759dcb 10%));--home-muted:var(--light-muted,var(--muted,#b9c7da));
  --edge:var(--workspace-gutter,clamp(10px,1.45vw,26px));display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:auto 1fr;gap:0;
- position:relative;inset:auto;margin:0 auto;padding:0;width:100%;height:auto;min-height:calc(100dvh - var(--desktop-bar-height,0px));max-height:none;max-width:2100px;
+ position:relative;inset:auto;margin:0 auto;padding:0;width:100%;height:auto;min-height:calc(100dvh - var(--desktop-bar-height,0px));max-height:none;max-width:none;
  border:0;overflow:visible;box-shadow:none;background:none;backdrop-filter:none;isolation:auto;z-index:auto;
  font-family:var(--corporate-font,'Segoe UI',sans-serif);color:var(--home-text)
 }
