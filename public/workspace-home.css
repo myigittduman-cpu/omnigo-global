@@ -309,6 +309,11 @@ html body #app [data-home-hub] .topbar .top-actions :is(.home-header-mail,.chat-
  #workspace-directory [data-menu-group=operations] .home-tiles:not(:has(>[data-home-featured])):has(>:nth-child(4):last-child){grid-template-columns:repeat(2,minmax(0,1fr))}
  #workspace-directory [data-menu-group=management] .home-tiles:has(>[data-home-item=overview])>:nth-child(4):last-child{grid-column:2/-1}
 }
+@media(min-width:521px){
+ #workspace-directory[data-menu-label-snapshot] [data-menu-group=operations] .home-tiles:has(>[data-home-item=deliveries]:nth-child(3))>[data-home-item=cityProducts]:nth-child(5):last-child{
+  grid-column:2/-1
+ }
+}
 @media(max-width:379px){
  #app #workspace-directory .home-markets{--home-limit:3}
  #app #workspace-directory .home-daily-flow{grid-template-columns:minmax(0,1fr)}
