@@ -158,12 +158,11 @@ test('Vizyona home prioritizes only enabled shipment and delivery actions',()=>{
   const html=workspaceNavigation(Object.fromEntries([...ids,'overview','inventory'].reverse().map(id=>[id,id])),client,false,true);
   assert.match(html,/home-sections vizyona-home/);
   assert.deepEqual([...html.matchAll(/data-nav="(shipments|deliveries)"/g)].map(match=>match[1]),ids);
-  assert.match(html,/data-menu-group="management"/);
-  if(ids.length)assert.ok(html.indexOf('data-menu-group="operations"')<html.indexOf('data-nav="'+ids[0]+'"'));
+  assert.equal(html.includes('vizyona-priority'),!!ids.length);
   assert.equal(html.includes('Şehir Dışı Sevkiyatlar'),ids.includes('shipments'));
   assert.equal(html.includes('Teslimatlar'),ids.includes('deliveries'));
-  assert.ok(html.indexOf('home-markets')>html.indexOf('home-sales-summary'));
-  assert.doesNotMatch(html,/vizyona-tools|vizyona-priority/);
+  assert.ok(html.indexOf('vizyona-tools')>html.indexOf('vizyona-priority'));
+  assert.ok(html.indexOf('home-markets')>html.indexOf('vizyona-tools'));
  }
  assert.doesNotMatch(render(state),/vizyona-home/);
 });
@@ -191,7 +190,7 @@ test('Vizyona priority scenes are local assets scoped to their own actions',asyn
   const asset='assets/home-vizyona-'+id+'.svg';
   const rules=css.split('}').filter(rule=>rule.includes(asset));
   assert.equal(rules.length,1);
-  assert.ok(rules[0].includes('.vizyona-home [data-home-item='+id+']'));
+  assert.ok(rules[0].includes('.vizyona-home .vizyona-priority [data-home-item='+id+']'));
   const scene=await readFile(new URL(asset,base),'utf8');
   assert.match(scene,/<svg[^>]+viewBox=["']0 0 420 230["']/);
   assert.doesNotMatch(scene,/<(?:script|foreignObject)\b|href=["'](?:http|data:)/i);

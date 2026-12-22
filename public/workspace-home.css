@@ -367,18 +367,58 @@ html body #app [data-home-hub] .topbar .top-actions :is(.home-header-mail,.chat-
  #app #workspace-directory .home-daily-flow>span{flex-direction:row;align-items:center;flex-wrap:wrap}
 }
 
-/* Keep the store's shipment artwork within the shared card geometry. */
-#app #workspace-directory .vizyona-home [data-home-item=shipments]{--scene:url('assets/home-vizyona-shipments.svg')}
-#app #workspace-directory .vizyona-home [data-home-item=deliveries]{--scene:url('assets/home-vizyona-deliveries.svg')}
-#app #workspace-directory .vizyona-home :is([data-home-item=shipments],[data-home-item=deliveries]) .home-symbol{
- background:var(--scene) center/contain no-repeat;width:40px;height:22px
+/* Vizyona uses direct read-only entries. Each row shares its remaining space. */
+#workspace-directory .home-sections.vizyona-home{
+ --tile-gap:clamp(10px,1.1vw,20px);
+ grid-template-columns:minmax(0,1fr);align-content:stretch;gap:var(--tile-gap)
 }
-#app #workspace-directory .vizyona-home :is([data-home-item=shipments],[data-home-item=deliveries]) .home-symbol svg{display:none}
-#app #workspace-directory .vizyona-home [data-home-item=overview]{
- background:var(--home-surface);color:var(--home-text);justify-content:center
+#workspace-directory .vizyona-home>:is(.vizyona-priority,.vizyona-tools){
+ display:flex;flex-wrap:wrap;gap:var(--tile-gap);min-width:0
 }
-#app #workspace-directory .vizyona-home [data-home-item=overview] .home-symbol{position:static;background:none;width:auto;height:auto}
-#app #workspace-directory .vizyona-home [data-home-item=overview] .home-symbol svg{display:block}
+#app #workspace-directory .vizyona-home .home-card{
+ box-sizing:border-box;flex:1 1 calc((100% - 2 * var(--tile-gap))/3 - .5px);width:auto;height:auto;
+ min-height:clamp(76px,12dvh,155px);padding:clamp(12px,1.5vw,26px);
+ flex-direction:row;align-items:center;justify-content:flex-start;gap:clamp(12px,1.4vw,24px);
+ border-radius:15px
+}
+#app #workspace-directory .vizyona-home .home-symbol{
+ position:static;flex:none;width:clamp(38px,3.5vw,60px);height:auto;aspect-ratio:1;
+ border-radius:28%;border:1px solid color-mix(in srgb,var(--home-gold) 25%,transparent);
+ background-color:color-mix(in srgb,var(--home-gold) 6%,transparent)
+}
+#app #workspace-directory .vizyona-home .home-symbol svg{width:57%;height:57%}
+#app #workspace-directory .vizyona-home .vizyona-priority .home-card{
+ flex-basis:calc((100% - var(--tile-gap))/2 - .5px);min-height:clamp(116px,19dvh,230px);
+ padding-inline:clamp(18px,2.4vw,48px);overflow:hidden;
+ border-color:color-mix(in srgb,var(--home-gold) 65%,var(--home-line));color:#fff0cd;
+ background:radial-gradient(ellipse at 72% 15%,#416382,#264463 55%,#18324c)
+}
+#app #workspace-directory .vizyona-home .vizyona-priority [data-home-item=shipments]{--scene:url('assets/home-vizyona-shipments.svg')}
+#app #workspace-directory .vizyona-home .vizyona-priority [data-home-item=deliveries]{--scene:url('assets/home-vizyona-deliveries.svg')}
+#app #workspace-directory .vizyona-home .vizyona-priority .home-symbol{
+ position:absolute;inset:5% 2% 5% auto;width:45%;aspect-ratio:auto;
+ background:var(--scene) center/contain no-repeat;border:0;border-radius:0;pointer-events:none
+}
+#app #workspace-directory .vizyona-home .vizyona-priority .home-symbol svg{display:none}
+@media(min-width:721px){
+ #app #workspace-directory .vizyona-home .vizyona-priority .home-card .home-caption{max-width:51%;text-wrap:balance}
+}
+@media(max-width:720px){
+ #workspace-directory .home-sections.vizyona-home{--tile-gap:8px}
+ #app #workspace-directory .vizyona-home .home-card{
+  flex-basis:calc((100% - var(--tile-gap))/2 - .5px);min-height:86px;
+  flex-direction:column;justify-content:center;padding:10px 6px;gap:7px;
+  text-align:center;text-wrap:balance
+ }
+ #app #workspace-directory .vizyona-home .home-symbol{width:32px}
+ #app #workspace-directory .vizyona-home .vizyona-priority .home-card{min-height:108px;padding:12px 6px}
+ #app #workspace-directory .vizyona-home .vizyona-priority .home-symbol{position:static;width:94%;height:clamp(64px,19vw,108px)}
+}
+@media(max-width:350px){
+ #app #workspace-directory .vizyona-home .vizyona-priority .home-card{flex-basis:100%;min-height:110px}
+}
+
+#app #workspace-directory.home-directory:has(.vizyona-home){grid-template-rows:auto;align-content:start;gap:clamp(12px,1.5vh,20px)}
 #workspace-directory .home-sales-summary{
  display:grid;gap:14px;min-width:0;padding:clamp(10px,1.2vw,22px);
  background:var(--home-surface);border:1px solid var(--home-line);border-radius:14px

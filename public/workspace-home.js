@@ -25,7 +25,7 @@ export function homeCard(id,attributes,graphic,label,badge=''){
 export function homeGroup(id,heading,items){
  return items.length?{id,heading,items}:null;
 }
-export function homeDirectory(state,groups,shortcuts,panels,showDaily=false,vizyonaClient=false,showSummary=false){
+export function homeDirectory(state,groups,shortcuts,panels,showDaily=false,priority=null,showSummary=false){
  const channels=homeMarketplaceChannels(state);
  const markets=channels.map(name=>'<button type="button" data-home-market="'+esc(name)+'" aria-label="'+esc(name+' · '+t('Satışa açık ürünler'))+'">'+(marketplaceLogo(name,'')||esc(name))+'</button>');
  const menus=shortcuts;
@@ -33,8 +33,12 @@ export function homeDirectory(state,groups,shortcuts,panels,showDaily=false,vizy
  const sellerLink=menus.marketplaces?.links.length?'<button type="button" class="home-sellers" data-workspace-shortcut-toggle aria-expanded="false" aria-controls="workspace-shortcuts-marketplaces">'+icon('store')+esc(t('Satıcı panelleri'))+'</button>':'';
  const directory=groups.filter(Boolean).map(({id,heading,items})=>
   '<section class="home-group" data-menu-group="'+id+'" aria-labelledby="workspace-menu-'+id+'"><h2 id="workspace-menu-'+id+'">'+heading+'</h2><div class="home-tiles">'+items.join('')+'</div></section>');
- const sections='<div class="home-sections'+(vizyonaClient?' vizyona-home':'')+'">'+directory.join('')+'</div>';
- return sections+(showSummary?homeSalesSection(state,showDaily,vizyonaClient):'')+
+ const tools=priority?groups.filter(Boolean).flatMap(group=>group.items):[];
+ const sections=priority?'<div class="home-sections vizyona-home">'+
+  (priority.length?'<div class="vizyona-priority">'+priority.join('')+'</div>':'')+
+  (tools.length?'<div class="vizyona-tools">'+tools.join('')+'</div>':'')+'</div>':
+  '<div class="home-sections">'+directory.join('')+'</div>';
+ return sections+(showSummary?homeSalesSection(state,showDaily,Boolean(priority)):'')+
  (markets.length||sellerLink?'<section class="home-group"><div class="home-market-heading"><h2>'+esc(t('Pazaryerlerim'))+'</h2>'+sellerLink+'</div>'+(markets.length?'<div class="home-markets">'+markets.join('')+'</div>':'')+'</section>':'')+(markets.length?
  '<p class="home-market-hint"><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="8"/><path d="M10 9v5m0-9v2"/></svg>'+esc(t('Satışa açık ürünleri görmek için pazaryeri logosunu seçin.'))+'</p>':'')+
  '<div class="workspace-directory home-popovers">'+panels(menus).replace(/(<div id="workspace-shortcuts-mailboxes"[^>]*>)/,value=>value+mailbox)+'</div>';
