@@ -38,10 +38,14 @@ export async function reloadFromLogin(version){
 }
 
 export function updateWorkInProgress({loginBehindModal=false}={}){
+ if(document.querySelector('#app')?.workspaceTabsBusy?.(formsInProgress))return true;
  if([...document.querySelectorAll('dialog[open]')].some(dialog=>dialog.id!=='webUpdateDialog'))return true;
  if(document.querySelector('[data-shipments]')?.shipmentUpdateBlocked?.())return true;
  // Preserve ordinary, non-dialog forms such as login and the client support editor.
- return [...document.querySelectorAll('#app form')].some(form=>[...form.elements].some(field=>{
+ return formsInProgress(document.querySelectorAll('#app form'),loginBehindModal);
+}
+function formsInProgress(forms,loginBehindModal=false){
+ return [...forms].some(form=>[...form.elements].some(field=>{
   if(field.type==='submit'&&field.disabled)return true;
   if(field.disabled||['hidden','button','submit','reset'].includes(field.type)||field.readOnly)return false;
   if(['query','filter','category','provider','sort','month','from','to'].includes(field.name))return false;

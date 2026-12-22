@@ -44,10 +44,10 @@ for(const file of ['inventory.css','inventory-mobile.css','marketplace-status.cs
 export const inventoryContent=(view='inventory')=>view==='stockCards'
  ?'<section data-inventory data-stock-cards-workspace aria-label="Stok Yönetimi"></section>'
  :'<section data-inventory aria-label="Stok Kartları"></section>';
-export function bindInventory(app,state){
+export function bindInventory(app,state,{openSection}={}){
  const root=app.querySelector('[data-inventory]');if(!root)return;
  const view=state.view,storeOverview=view==='inventory'&&usesStoreOverview(state),direct=view==='inventory'&&usesVizyonaInventory(state),stockCards=view==='stockCards'||storeOverview||direct;
- const token=workspaceToken(state),current=()=>root.isConnected&&sameWorkspace(state,token)&&state.view===view;
+ const token=workspaceToken(state),current=()=>root.isConnected&&app.contains(root)&&sameWorkspace(state,token)&&state.view===view;
  const storeOperator=storeOverview&&state.data.workspaceAccess.storeOperator===true;
  const model={storeOverview,storeOperator,admin:state.user.role==='admin'||storeOperator,layout:state.data?.inventoryLayout,query:'',section:stockCards?'menu':'cards',filter:defaultInventoryFilter,provider:'',category:'',sort:defaultInventorySort,page:0,pageSize:10,data:null,error:'',busy:false,selected:new Set()};
  const reads=latestPageRead(model,current);
@@ -254,6 +254,9 @@ export function bindInventory(app,state){
   }
   if(stockCards&&button.dataset.stockCardsSection){
    const section=button.dataset.stockCardsSection;
+   if(openSection&&Object.hasOwn(stockSectionTitles,section)&&(!direct||['cards','categories'].includes(section))){
+    void openSection({section,stockCategory:'',stockCategoryLabel:''});return;
+   }
    showSection(section,{filters:section==='cards'&&model.stockCategory?{}:null});
    return;
   }

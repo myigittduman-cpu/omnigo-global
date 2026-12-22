@@ -1,0 +1,133 @@
+/* The hub owns the masthead, tab row and home directory in that order. */
+@media screen {
+ html:root:has(dialog[data-workspace-page=root][open]) #app[data-workspace-tabs] .workspace-navigation-header:has(.workspace-tabbar){
+  visibility:visible;pointer-events:auto;max-block-size:none;overflow:visible;
+ }
+ html:root:has(dialog[data-workspace-page=root][open]) #app[data-workspace-tabs] #workspace-directory{
+  visibility:hidden;pointer-events:none;
+ }
+ html body #app[data-workspace-tabs] .workspace > [data-home-hub]:has(>.workspace-tabbar){
+  grid-template-rows:auto auto 1fr;
+ }
+ html body #app[data-workspace-tabs] .workspace:has(>.main [data-full-page-back]) > [data-home-hub]{
+  display:grid!important;grid-template-rows:auto auto;min-height:0;flex:none;
+ }
+ html body #app[data-workspace-tabs] .workspace:has(>.main [data-full-page-back]) > [data-home-hub] > #workspace-directory,
+ html:root body #app[data-workspace-tabs] .workspace > .main > .workspace-content-actions > [data-workspace-heading]{
+  display:none!important;
+ }
+ html body #app[data-workspace-tabs] .workspace.workspace-headers-polished > .main:has([data-full-page-back]){
+  padding-block-start:clamp(12px,1vw,20px);
+ }
+ /* Keep only the tabs pinned on short screens, leaving room for content. */
+ @media (max-width:760px),(max-height:600px){
+  html body #app[data-workspace-tabs] .workspace:has(>.main [data-full-page-back]) > [data-home-hub]{
+   display:contents!important;
+  }
+ }
+ @media (min-width:761px) and (min-height:601px){
+  html body #app[data-workspace-tabs] .workspace:has(>.main [data-full-page-back]) > [data-home-hub]{
+   position:sticky;top:0;z-index:60;
+  }
+ }
+ html:root body:has(#app[data-workspace-tabs]) dialog:is(#dialog,[data-workspace-page])[data-workspace-page=root][open] > [data-workspace-heading]:is(.dialog-head,header){
+  position:relative!important;top:auto!important;min-height:0!important;padding-block:8px!important;
+ }
+ html:root body:has(#app[data-workspace-tabs]) dialog:is(#dialog,[data-workspace-page])[data-workspace-page=root][open] > [data-workspace-heading] > :is([data-workspace-page-back],[data-workspace-home-exit]){
+  display:none!important;
+ }
+}
+
+:is(#app[data-workspace-tabs],dialog[data-workspace-page]) nav.workspace-tabbar{
+ --tab-surface:var(--home-surface,var(--surface,#212c3d));
+ --tab-line:var(--home-line,var(--line,#3f4c60));
+ --tab-ink:var(--home-text,var(--text,#edf2fa));
+ --tab-gold:var(--home-gold,var(--accent,#dfc18a));
+ --tab-height:36px;
+ --tab-gap:clamp(6px,.75vw,12px);
+ --tab-inset:var(--edge,var(--workspace-gutter,18px));
+ position:sticky;top:0;z-index:55;display:grid;align-items:center;flex:none;
+ grid-template-columns:auto minmax(0,1fr) auto;gap:var(--tab-gap);
+ box-sizing:border-box;min-width:0;width:100%;margin:0;
+ padding:0 max(var(--tab-inset),env(safe-area-inset-right)) 0 max(var(--tab-inset),env(safe-area-inset-left));
+ background:linear-gradient(120deg,var(--tab-surface),var(--light-paper,var(--bg,#131a27)));
+ color:var(--tab-ink);border-bottom:1px solid var(--tab-line);
+ font:600 14px/1.25 var(--corporate-font,'Segoe UI',Arial,sans-serif);
+}
+:is(#app[data-workspace-tabs],dialog[data-workspace-page]) nav.workspace-tabbar .workspace-tablist{
+ display:flex;align-items:center;gap:var(--tab-gap);min-width:0;padding:7px 2px;
+ overflow-x:auto;overflow-y:hidden;overscroll-behavior-inline:contain;scrollbar-width:none;
+}
+.workspace-tablist::-webkit-scrollbar{display:none}
+:is(#app[data-workspace-tabs],dialog[data-workspace-page]) nav.workspace-tabbar .workspace-tab{
+ position:relative;isolation:isolate;box-sizing:border-box;display:flex;flex:none;
+ align-items:center;max-width:min(100%,clamp(210px,20vw,350px));height:var(--tab-height);
+ border:1px solid var(--tab-line);border-radius:10px;overflow:hidden;
+ background:var(--tab-surface);color:var(--tab-ink);
+}
+:is(#app[data-workspace-tabs],dialog[data-workspace-page]) nav.workspace-tabbar button{
+ appearance:none;cursor:pointer;box-sizing:border-box;min-width:0;width:auto;
+ min-height:0;height:100%;margin:0;padding:0 14px;display:block;
+ border:0;border-radius:inherit;background:transparent;color:inherit;box-shadow:none;
+ font:inherit;letter-spacing:normal;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+}
+:is(#app[data-workspace-tabs],dialog[data-workspace-page]) nav.workspace-tabbar > button{
+ height:var(--tab-height);border-radius:999px;border:1px solid var(--tab-gold);
+ color:var(--tab-gold);background:color-mix(in srgb,var(--tab-gold) 7%,var(--tab-surface));
+}
+:is(#app[data-workspace-tabs],dialog[data-workspace-page]) nav.workspace-tabbar > [data-tabs-home]{
+ width:calc(var(--tab-height) + 12px);padding:0;font-size:22px;line-height:1;
+}
+:is(#app[data-workspace-tabs],dialog[data-workspace-page]) nav.workspace-tabbar > button:disabled{
+ opacity:.48;cursor:default;
+}
+:is(#app[data-workspace-tabs],dialog[data-workspace-page]) nav.workspace-tabbar .workspace-tab:has([data-tab-close]) > [data-tab-select]{
+ padding-inline-end:2px;
+}
+:is(#app[data-workspace-tabs],dialog[data-workspace-page]) nav.workspace-tabbar button[data-tab-close]{
+ flex:none;width:calc(var(--tab-height) - 8px);height:calc(var(--tab-height) - 8px);
+ margin-inline:3px;padding:0;border-radius:8px;font-size:19px;line-height:1;
+}
+html:root body :is(#app[data-workspace-tabs],dialog[data-workspace-page]) nav.workspace-tabbar .workspace-tab[data-active] > button,
+html:root body :is(#app[data-workspace-tabs],dialog[data-workspace-page]) nav.workspace-tabbar > button:enabled:hover{
+ color:#142034!important;-webkit-text-fill-color:#142034!important;text-decoration:none!important;opacity:1;
+}
+@media (hover:hover) and (pointer:fine){
+ .workspace-tabbar .workspace-tab:not(:hover,:focus-within) [data-tab-close]{visibility:hidden}
+}
+:is(#app[data-workspace-tabs],dialog[data-workspace-page]) nav.workspace-tabbar .workspace-tab:is(:hover,:focus-within){
+ border-color:var(--tab-gold);
+}
+:is(#app[data-workspace-tabs],dialog[data-workspace-page]) nav.workspace-tabbar > button:enabled:is(:hover,:focus-visible),
+:is(#app[data-workspace-tabs],dialog[data-workspace-page]) nav.workspace-tabbar .workspace-tab[data-active]:not([data-active=false]){
+ background:linear-gradient(115deg,#d8b46b,#f8e6af 46%,#e1c17c);
+ border-color:#f7dfa2;color:#182234;box-shadow:0 1px 8px #e5be6938,inset 0 1px 0 #fff6;
+}
+:is(#app[data-workspace-tabs],dialog[data-workspace-page]) nav.workspace-tabbar [data-tab-close]:is(:hover,:focus-visible){
+ background:color-mix(in srgb,currentColor 14%,transparent);
+}
+html:root body :is(#app[data-workspace-tabs],dialog[data-workspace-page]) nav.workspace-tabbar button:focus-visible{
+ outline:2px solid currentColor!important;outline-offset:-3px!important;
+}
+@keyframes workspace-tab-shimmer{
+ 0%{transform:translateX(-120%)}
+ 36%,100%{transform:translateX(120%)}
+}
+@media (prefers-reduced-motion:no-preference){
+ html:not([data-reduced-motion=true]) nav.workspace-tabbar .workspace-tab[data-active]:not([data-active=false])::before{
+  content:"";pointer-events:none;position:absolute;inset:0;z-index:-1;
+  background:linear-gradient(112deg,transparent 35%,#fff9 50%,transparent 65%);
+  animation:workspace-tab-shimmer 5.6s ease-in-out infinite;
+ }
+}
+@media (max-width:760px),(pointer:coarse){
+ :is(#app[data-workspace-tabs],dialog[data-workspace-page]) nav.workspace-tabbar{
+  --tab-height:44px;--tab-inset:8px;font-size:13px;
+ }
+ :is(#app[data-workspace-tabs],dialog[data-workspace-page]) nav.workspace-tabbar button{padding-inline:9px}
+ :is(#app[data-workspace-tabs],dialog[data-workspace-page]) nav.workspace-tabbar > [data-tabs-home]{width:44px;padding:0}
+}
+@media(forced-colors:active){
+ nav.workspace-tabbar .workspace-tab[data-active]:not([data-active=false]){outline:2px solid Highlight;outline-offset:-2px}
+}
+@media print{html body :is(#app[data-workspace-tabs],dialog[data-workspace-page]) nav.workspace-tabbar{display:none!important}}

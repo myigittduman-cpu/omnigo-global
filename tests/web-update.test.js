@@ -53,6 +53,8 @@ test('Güncelleme penceresi aktif form, dosya yükleme veya sevkiyat taslağın�
   dialogs=[{id:'dialog'}];assert.equal(updateWorkInProgress(),true);
   dialogs=[{id:'webUpdateDialog'}];assert.equal(updateWorkInProgress(),false);
   shipment={shipmentUpdateBlocked:()=>true};assert.equal(updateWorkInProgress(),true);shipment=null;
+  shipment={workspaceTabsBusy:check=>check([{elements:[{type:'text',value:'Taslak',defaultValue:''}]}])};
+  assert.equal(updateWorkInProgress(),true);shipment=null;
   forms=[{elements:[{type:'text',value:'Taslak',defaultValue:''}]}];assert.equal(updateWorkInProgress(),true);
   forms=[{id:'loginForm',elements:[{name:'email',type:'text',value:'auto',defaultValue:''},{name:'rememberEmail',type:'checkbox',checked:true,defaultChecked:false}]}];
   assert.equal(updateWorkInProgress(),true);

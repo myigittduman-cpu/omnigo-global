@@ -5,6 +5,7 @@ import {workspaceToken,sameWorkspace} from './workspace-context.js';
 import {bindListingPriceDrafts} from './listing-price-drafts.js';
 
 const bindings=new WeakMap();
+const pageForms=new WeakMap();
 const savedReplies=new WeakMap();
 const snapshot=form=>JSON.stringify(draftValues(form));
 
@@ -14,7 +15,9 @@ export function watchPageEdits(app,enabled,state){
  bindings.get(app)?.abort();
  bindings.delete(app);
  if(!enabled)return;
- const controller=new AbortController(),forms=new Map();
+ const main=app.querySelector?.('.main');
+ const controller=new AbortController(),forms=pageForms.get(main)??new Map();
+ if(main)pageForms.set(main,forms);
  const options={capture:true,signal:controller.signal};
  const capture=event=>{
   const form=event.target.form;

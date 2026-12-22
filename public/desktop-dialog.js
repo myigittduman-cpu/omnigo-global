@@ -34,13 +34,23 @@ export function closeWorkspacePages({restorePosition=false}={}){
  }
 }
 
-export function showWorkspacePage(dialog){
+// Detach only the desktop page shell. Form handlers and draft guards need
+// to remain bound to the same open dialog until the tab actually closes.
+export function suspendWorkspacePage(dialog){
+ const record=workspacePages.get(dialog);
+ if(!record)return false;
+ record.returnToOrigin=false;
+ record.cleanup();
+ return true;
+}
+
+export function showWorkspacePage(dialog,{resuming=false}={}){
  const mounted=workspacePages.get(dialog);
  if(mounted&&dialog.open){labelBack(dialog);return true;}
  mounted?.cleanup();
  const doc=dialog.ownerDocument,win=doc.defaultView,app=doc.getElementById('app');
  const workspace=app?.querySelector('.workspace');
- if(!workspace||dialog.open||!dialog.matches(widePageSelector))return false;
+ if(!workspace||(!resuming&&dialog.open)||(!resuming&&!dialog.matches(widePageSelector)))return false;
 
  const previous=activeDesktopDialog();
  const active=doc.activeElement;
@@ -110,7 +120,12 @@ export function showWorkspacePage(dialog){
  structure.observe(dialog,{childList:true});
  doc.addEventListener('keydown',escape);
  dialog.addEventListener('close',cleanup,true);
- dialog.show();
+ if(!resuming){
+  dialog.show();
+  if(dialog.dataset.workspacePage==='root'&&win.CustomEvent){
+   doc.dispatchEvent(new win.CustomEvent('omnigo-workspace-page-open',{detail:dialog}));
+  }
+ }
  return true;
 }
 

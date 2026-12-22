@@ -80,6 +80,7 @@ import {setActionContext} from './action-confirmation.js';
 import {canLeaveDialogDrafts} from './dialog-drafts.js';
 import {installWorkspaceHeadings} from './workspace-heading.js';
 import {confirmPageEdits,watchPageEdits} from './workspace-page-edits.js';
+import {createWorkspaceTabs} from './workspace-tabs.js';
 import {api,setCsrf,setOperatorToken} from './api.js';
 import {attachLoginIdentity} from './login-identity.js';
 import {esc,initials,money,date,now,icon,badge,openDialog,toast} from './ui.js';
@@ -167,6 +168,7 @@ const corporateStyles=document.createElement('link');corporateStyles.rel='styles
 observeTables();
 const accountDirectoryStyles=document.createElement('link');accountDirectoryStyles.rel='stylesheet';accountDirectoryStyles.href='/account-directory.css?v=0.9.211';document.head.append(accountDirectoryStyles);
 const managementScreenStyles=document.createElement('link');managementScreenStyles.rel='stylesheet';managementScreenStyles.href='/management-screen.css';document.head.append(managementScreenStyles);
+const tabStyles=document.createElement('link');tabStyles.rel='stylesheet';tabStyles.href='/workspace-tabs.css';document.head.append(tabStyles);
 const portalStylesReady=preparePortalStyles();
 const app=document.getElementById('app');
 bindPortalContentProtection(document.body);
@@ -189,9 +191,20 @@ document.documentElement.classList.toggle('omnigo-admin-portal',portalChannel===
 document.documentElement.classList.toggle('omnigo-login-updates',Boolean(loginUpdates));
 let loadVersion=0;
 const pageHistory=createPageHistory(state);
+const tabs=createWorkspaceTabs(app,state,{pageHistory,allowed:canReturnToPage,notify:toast,
+ showHome:()=>{
+  pageHistory.reset();state.view=salesHomePage(state);
+  render({menuTransition:true});resetPageScroll();
+ },
+ refresh:main=>{
+  const page=[...main.querySelectorAll('section,div')].find(el=>el.pageRefresh);
+  if(page)void Promise.resolve(page.pageRefresh()).catch(error=>toast(error.message));
+ }
+});
 installWorkspaceHeadings(app,returnWorkspaceHome);
 bindAndroidBack({hasWorkspace:()=>hasWorkspace(state),isHome:()=>!pageHistory.fullPage()&&state.view===salesHomePage(state),back:()=>leaveFullPage(app.querySelector('[data-full-page-back]'))});
 function loginScreen(setup=false,error='',sessionUser=null){
+ tabs.reset();
  resetWorkspaceProfile();
  window.dispatchEvent(new Event('omnigo-session-ended'));
  setCustomerLanguage(state.portalRole);
@@ -245,9 +258,10 @@ function loginScreen(setup=false,error='',sessionUser=null){
  };
  form.dataset.loginBound='true';window.dispatchEvent(new Event('omnigo-login-bound'));void markStartupReady();
 }
-async function logout(){if(await app.querySelector('[data-shipments]')?.shipmentCanLeave?.()===false)return;if(!await confirmPortalExit())return;try{await api('/logout','POST',{});try{await stopBackground();}catch{}clearUpdateReturn();state.user=null;setCsrf('');loginScreen();}catch(error){toast(error.message);}}
+async function logout(){if(!await tabs.canExit()||!await confirmPortalExit())return;try{await api('/logout','POST',{});try{await stopBackground();}catch{}clearUpdateReturn();state.user=null;setCsrf('');loginScreen();}catch(error){toast(error.message);}}
 async function refreshCompanies(){state.companies=await api('/companies');}
 function showEntry(nextView='overview'){
+ tabs.reset();
  if(typeof nextView!=='string')nextView='overview';
  setActionContext(null);++loadVersion;clearWorkspace(state);document.querySelector('#dialog[open]')?.close();
  mountCompanyEntry(app,{companies:state.companies,onLogout:logout,onSelect:async id=>{
@@ -303,11 +317,13 @@ async function changeWorkspace(id,{view=state.view,checkChanges=true,onSelected,
  if(!target)return false;
  const token=workspaceToken(state),current=()=>sameWorkspace(state,token);
  const canLeave=async()=>{
+  if(checkChanges&&!await tabs.canExit())return false;
   if(checkChanges&&!await canLeaveDialogDrafts({source:state.companies.find(c=>Number(c.id)===Number(state.company))?.name,target:target.name}))return false;
   if(checkChanges&&await app.querySelector('[data-shipments]')?.shipmentCanLeave?.({target:target.name})===false)return false;
   return current();
  };
  const commit=async()=>{try{
+  tabs.reset();
   closeWorkspacePages();document.querySelector('#dialog[open]')?.close();++loadVersion;
   const company=selectCustomerWorkspace(state,id);state.view=view;setActionContext(company);
   app.innerHTML=i18nHtml('<p class="loading">')+esc(company.name)+i18nHtml(' çalışma alanı yükleniyor…</p>');
@@ -328,6 +344,7 @@ function canReturnToPage(view){
 }
 async function returnWorkspaceHome(){
  if(returningToPage||!hasWorkspace(state))return;
+ if(tabs.active()&&tabs.home())return;
  returningToPage=true;
  const token=workspaceToken(state);
  try{
@@ -346,6 +363,7 @@ async function returnWorkspaceHome(){
 }
 async function leaveFullPage(button){
  if(returningToPage||!hasWorkspace(state))return;
+ if(tabs.active()&&tabs.previous())return;
  const token=workspaceToken(state);
  if(!await confirmPageEdits(app)||!sameWorkspace(state,token)||button?.isConnected===false)return;
  const inlineBack=app.querySelector('.main [data-close-conversation],.main .section-page-header .section-back');
@@ -374,15 +392,18 @@ async function navigate(view,{position,shopifySection,returning}={}){
  if(view==='channels')view=salesHomePage(state);
  if(!hasWorkspace(state))return false;
  const allowed=state.user.role==='admin'?Object.keys(names):clientPages;if(!allowed.includes(view)&&!customPageForView(state,view))return false;
- if(state.view==='inbox'&&view!==state.view&&(state.inboxConversation?.draft?.trim()||state.inboxConversation?.files?.length||state.inboxConversation?.sending)){
+ const openingTab=tabs.active()&&!returning;
+ if(!openingTab&&state.view==='inbox'&&view!==state.view&&(state.inboxConversation?.draft?.trim()||state.inboxConversation?.files?.length||state.inboxConversation?.sending)){
   toast(i18nT('Ayrılmadan önce yanıtınızı gönderin veya taslağı temizleyin.'));return false;
  }
  const token=workspaceToken(state),from=pageHistory.capture(app.scrollTop,window.scrollY);
  if(!returning&&!from.fullPage&&view==='stockCards'&&position?.section==='cards'&&position.stockCategory)from.homeCategoryId=position.stockCategory;
- if(!await canLeaveDialogDrafts())return false;
- if(await app.querySelector('[data-shipments]')?.shipmentCanLeave?.()===false)return false;
+ if(!openingTab&&!await canLeaveDialogDrafts())return false;
+ if(!openingTab&&await app.querySelector('[data-shipments]')?.shipmentCanLeave?.()===false)return false;
  if(!sameWorkspace(state,token)||state.view!==from.view)return false;
  if(!customerModuleEnabled(state,view)&&view!==state.view&&!adminCanOpenHiddenPage(state,view))return false;
+ const section=overviewTab||(view==='shopify'&&shopifySection);
+ if(openingTab&&!tabs.begin(view,section?{section}:position))return state.view===view;
  closeWorkspacePages({restorePosition:state.view===view});
  const fullPage=!returning||returning.fullPage===true;
  const sameSurface=state.view===view&&from.fullPage===fullPage;
@@ -456,7 +477,7 @@ function render(options){
  bindShipments(app,state,{navigate});
  bindOrders(app,state);
  bindFileCenter(app,state);
- bindInventory(app,state);
+ bindInventory(app,state,{openSection:position=>navigate(state.view,{position})});
  bindCityProducts(app,state);
  bindReturns(app,state);
  bindShopify(app,state,{onSave:()=>load()});
@@ -487,6 +508,7 @@ function render(options){
  if(admin)bindCustomerActions(app,state,{...customerActions,onOpenManagement:()=>openSettings(state,{...settingsOptions,initialSection:'storeManagement'})});
  const bindMore=()=>{const button=app.querySelector('[data-more-menu]');if(button)button.onclick=()=>openMoreMenu(admin?names:visibleNames,state,navigate,refreshNavigation);};bindMore();
  bindEdit();void markStartupReady();
+ tabs.mount();
 }
 app.addEventListener('change',async event=>{
  if(!event.target.matches('[data-support-content] select[data-table-size]')||state.view!=='support')return;
