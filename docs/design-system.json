@@ -1,5 +1,6 @@
 {
-  "approvedAt": "2026-11-01",
+  "approvedAt": "2026-12-22",
+  "sharedDesign": "Yönetici portalı tüm mağazalar için tek tasarım kaynağıdır. Mevcut ve yeni hesaplar aynı düzen, renk, yazı, kart ve hareket kurallarını izler. Menü sıraları, mağaza verileri, yetkiler ve erişilebilirlik tercihleri korunur.",
   "name": "Omnigo Klasik Lacivert",
   "scope": "Tüm mevcut ve yeni hesaplar, yönetici ve müşteri uygulamaları",
   "palette": {
@@ -128,7 +129,7 @@
       "guard": "Her sayfa seçimi mevcut taslak ve yetki denetiminden geçer.",
       "typography": {
         "default": "modern",
-        "scope": "Yalnız üst menü; kullanıcı hesabına kaydedilir, renk teması ve tablolar korunur.",
+        "scope": "Üst menü stili tüm hesaplarda ortak olarak uygulanır.",
         "size": 14,
         "weight": 500,
         "categoryWeight": 600,

@@ -59,16 +59,16 @@ test('Ciro erişimi olmayan kullanıcı için satış halkası yalnızca sipari�
  assert.doesNotMatch(markup,/₺|ciro/i);
 });
 
-test('workspace profiles follow store and audience, not individual users or slow responses',()=>{
+test('one global version across valid store contexts rejects slow responses',()=>{
  const admin={user:{role:'admin'},company:1},client={user:{role:'client',companyId:1},company:1};
  const profile={company:1,audience:'admin',mode:'classic',version:7};
  assert.equal(applyWorkspaceProfile(admin,profile),true);
  assert.equal(applyWorkspaceProfile(client,profile),false);
  assert.equal(applyWorkspaceProfile(admin,{...profile,version:6}),false);
  assert.equal(applyWorkspaceProfile({...admin,company:2},profile),false);
- assert.equal(applyWorkspaceProfile(client,{...profile,version:1,audience:'client',mode:'balanced'}),true);
- assert.equal(applyWorkspaceDesign({mode:'classic',version:8}),false);
+ assert.equal(applyWorkspaceProfile(client,{...profile,version:1,audience:'client',mode:'balanced'}),false);
+ assert.equal(applyWorkspaceDesign({mode:'balanced',version:8}),true);
  assert.equal(workspaceDesign().mode,'balanced');
  resetWorkspaceProfile();
- assert.equal(workspaceDesign().mode,'classic');
+ assert.equal(workspaceDesign().mode,'balanced');
 });

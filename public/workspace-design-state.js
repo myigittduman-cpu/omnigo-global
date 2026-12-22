@@ -1,19 +1,14 @@
 import {applyPalette} from './workspace-palette.js';
 const modes=new Set(['balanced','classic']);
-let activeScope=null;
-let shared={mode:'balanced',version:0};
-let current=shared;
+let current={mode:'balanced',version:0};
 export const workspaceDesign=()=>({...current});
 export function applyWorkspaceDesign(value){
  if(!value||!modes.has(value.mode)||!Number.isSafeInteger(value.version)||value.version<0)return false;
- if(value.version<shared.version)return false;
- shared=value;
- if(activeScope!==null)return false;
+ if(value.version<current.version)return false;
  return renderDesign(value);
 }
 export function resetWorkspaceProfile(){
- activeScope=null;
- renderDesign(shared);
+ renderDesign(current);
 }
 export function applyWorkspaceProfile(state,value){
  const company=Number(state.company),audience=state.user?.role;
@@ -21,10 +16,8 @@ export function applyWorkspaceProfile(state,value){
     !['client','admin'].includes(audience)||value.audience!==audience||
     (audience==='client'&&Number(state.user.companyId)!==company)||
     !modes.has(value.mode)||!Number.isSafeInteger(value.version)||value.version<0)return false;
- const scope=company+'/'+audience;
- if(scope===activeScope&&value.version<=current.version)return false;
- activeScope=scope;
- return renderDesign(value);
+ if(value.version<=current.version)return false;
+ return applyWorkspaceDesign(value);
 }
 function renderDesign(value){
  const changed=current.mode!==value.mode;current={mode:value.mode,version:value.version,...(value.palette?{palette:value.palette}:{})};

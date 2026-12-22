@@ -23,16 +23,14 @@ try{
  $initial=$client->read();
  check($initial===['company'=>7,'audience'=>'client','mode'=>'balanced','version'=>2],'Yeni mağaza ortak tasarımı devralmalı');
  denied(fn()=>$client->save(['role'=>'client'],$initial),403);
- $pinned=$client->save($admin,$initial);
- check($pinned['version']===3&&$client->save($admin,$pinned)===$pinned,'İlk kayıt tasarımı sabitlemeli');
- $store->save($admin,['mode'=>'classic','version'=>2]);
- denied(fn()=>$manager->save($admin,$initial),409);
- check($manager->read()['mode']==='classic'&&$other->read()['mode']==='classic','Kaydedilmeyen profiller ortak tasarımı izlemeli');
- check((new WorkspaceDesign($file))->profile(7,'client')->read()===$pinned,'Müşteri profili yeniden yüklenmeli');
- $updated=$manager->save(['role'=>'admin','id'=>4],['mode'=>'balanced','version'=>3,'palette'=>['accent'=>'#987654']]);
- check($updated['audience']==='admin'&&$updated['company']===7&&$updated['version']===4&&$manager->read()===$updated,'Yönetici tasarımı mağazaya özgü olmalı');
- check($client->read()===$pinned&&$other->read()['mode']==='classic'&&!isset($store->read()['palette']),'Profil değişikliği başka mağazaya veya role taşmamalı');
- denied(fn()=>$manager->save($admin,['mode'=>'classic','version'=>3]),409);
+ file_put_contents($file.'.7.client.json',json_encode(['mode'=>'classic','version'=>91]));
+ check($client->read()===$initial,'Old profile cannot override the common design');
+ denied(fn()=>$client->save($admin,$initial),409);
+ $updated=$store->save($admin,['mode'=>'classic','version'=>2,'palette'=>['accent'=>'#987654']]);
+ foreach([$client,$manager,$other,$store->profile(99,'admin')] as $profile){
+    check(array_diff_key($profile->read(),['company'=>1,'audience'=>1])===$updated,'All existing and new workspaces must match');
+ }
+ denied(fn()=>$store->save($admin,['mode'=>'balanced','version'=>2]),409);
  file_put_contents($file,'{"mode":');check($store->read()===['mode'=>'classic','version'=>0],'Bozuk ayar uygulama açılışını engellememeli');
  check($store->save($admin,['mode'=>'balanced','version'=>0])===['mode'=>'balanced','version'=>1],'Ayar güvenli biçimde onarılabilmeli');
  echo "Ortak tasarım: varsayılan, yönetici yetkisi, önceki düzene dönüş, tüm hesaplarda kalıcılık, sürüm çakışması ve bozuk ayarda güvenli açılış geçti.\n";

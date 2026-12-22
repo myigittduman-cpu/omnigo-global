@@ -27,19 +27,19 @@ test('kaldırılan ayarlar girişleri yoktur; diğer kategoriler korunur',async(
  assert.match(settingsSource,/history:\['Değişiklik geçmişi'/);
  assert.match(settingsSource,/transfers:\['Veri Aktarımı'/);
 });
-test('Aktif mağazada ortak tasarım ve iki ayrı kullanıcı grubu bulunur',()=>{
+test('Her mağazada tek ortak tasarım formu bulunur',()=>{
  const forms=markup=>[...markup.matchAll(/data-workspace-design-form="([^"]*)"/g)].map(match=>match[1]);
  assert.deepEqual(forms(managementHome()),['']);
  const markup=managementHome({id:15,name:'<Test>'});
- assert.deepEqual(forms(markup),['','client','admin']);
- assert.match(markup,/&lt;Test&gt;/);
+ assert.deepEqual(forms(markup),['']);
+ assert.match(markup,/tüm mağazalarda/);
  assert.doesNotMatch(markup,/<Test>/);
 });
 
-test('Tasarım taslakları mağaza, kullanıcı grubu ve sürüme bağlıdır',async()=>{
+test('Ortak tasarım taslağı sürümü ve açık ekranı doğrular',async()=>{
  const {bindWorkspaceDesignSettings}=await import('../public/workspace-design-settings.js');
  const {colorFields}=await import('../public/workspace-palette.js');
- for(const audience of ['admin','client']){
+ for(const audience of ['']){
   let draft,active=true;
   const elements={mode:{}},feedback={};
   for(const key of Object.keys(colorFields)){elements[key]={addEventListener(){}};elements['use_'+key]={};}
@@ -49,17 +49,17 @@ test('Tasarım taslakları mağaza, kullanıcı grubu ve sürüme bağlıdır',a
   const options={current:()=>active,activeCompany:{id:15,name:'Test'},drafts:{track(_,value){draft=value;}},
    request:async(path,method,data)=>{
     calls.push({path,method,data});
-    return {workspaceProfile:{...scope,version:method==='PUT'?9:8}};
+    return {workspaceDesign:{...scope,version:method==='PUT'?9:scope.version}};
    }};
   await bindWorkspaceDesignSettings(form,options);
   assert.equal(elements.mode.value,'balanced');
   assert.equal(await draft.save({mode:'classic',use_accent:'on',accent:'#d5b871'}),true);
-  assert.equal(calls[0].path,'/account/workspace-design?company=15&audience='+audience);
+  assert.equal(calls[0].path,'/account/workspace-design');
   assert.deepEqual(calls[1],{path:calls[0].path,method:'PUT',data:{mode:'classic',version:8,palette:{accent:'#d5b871'}}});
   active=false;
   assert.equal(await draft.save({mode:'classic'}),false);
   assert.equal(calls.length,2);
-  active=true;draft=null;scope.company=17;
+  active=true;draft=null;scope.version=-1;
   await bindWorkspaceDesignSettings(form,options);
   assert.equal(draft,null);
   assert.match(feedback.textContent,/doğrulanamadı/);

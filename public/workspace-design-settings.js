@@ -2,18 +2,13 @@ import {colorFields} from './workspace-palette.js';
 import {applyWorkspaceDesign} from './workspace-design-state.js';
 import {api} from './api.js';
 import {html,t} from './i18n.js';
-import {esc} from './ui.js';
-
-const audiences={client:'Mağaza kullanıcıları',admin:'Omnigo yöneticileri'};
-const validCompany=id=>Number.isSafeInteger(Number(id))&&Number(id)>0;
-
 function paletteControls(){
  return Object.entries(colorFields).map(([key,[label,color]])=>html`<div class="workspace-color-field"><label><input type="checkbox" name="use_${key}"> ${t(label)}</label><input type="color" name="${key}" value="${color}" aria-label="${t(label)}"></div>`).join('');
 }
 
-function designForm(audience=''){
- const note=audience?'İşaretlediğiniz renkler yalnızca bu mağazadaki seçili gruba uygulanır.':'Bu ayarlar mağaza ve kullanıcı grubuna özel tasarım kaydedilmemişse uygulanır.';
- return html`<form data-workspace-design-form="${audience}">
+function designForm(){
+ const note='Düzen ve renkler tüm mağazalarda mevcut ve yeni kullanıcılar ile Omnigo yöneticilerine uygulanır. İşlem yetkileri değişmez.';
+ return html`<form data-workspace-design-form="">
   <label class="settings-field">Düzen<select name="mode" disabled><option value="balanced">Dengeli düzen</option><option value="classic">Önceki düzen</option></select></label>
   <fieldset disabled data-palette-fields><legend>Ortak renk paleti</legend><p class="settings-note">${t(note)}</p>${paletteControls()}</fieldset>
   <div class="settings-actions"><button class="btn" type="submit" disabled>Kaydet</button></div>
@@ -21,24 +16,18 @@ function designForm(audience=''){
  </form>`;
 }
 
-export function workspaceDesignSettings(company){
- const profiles=validCompany(company?.id)?html`<h3>${esc(company.name)}</h3>
-  <p class="settings-note">Bu mağazanın mevcut ve yeni kullanıcıları için her grubun tasarımını ayrı kaydedebilirsiniz. Ekran ve işlem izinleri değişmez.</p>
-  ${Object.entries(audiences).map(([key,label])=>html`<details><summary>${t(label)}</summary>${designForm(key)}</details>`).join('')}`:'';
- return html`<section class="workspace-design-settings"><h3>Uygulama düzeni</h3>${designForm()}${profiles}</section>`;
+export function workspaceDesignSettings(){
+ return html`<section class="workspace-design-settings"><h3>Uygulama düzeni</h3>${designForm()}</section>`;
 }
 
-export async function bindWorkspaceDesignSettings(form,{drafts,current,activeCompany,request=api}){
+export async function bindWorkspaceDesignSettings(form,{drafts,current,request=api}){
  if(!form||!current())return;
  const valid=()=>form.isConnected&&current(),status=form.querySelector('[role=status]'),error=form.querySelector('[role=alert]');
- const audience=form.dataset.workspaceDesignForm,company=Number(activeCompany?.id);
- if(audience&&(!Object.hasOwn(audiences,audience)||!validCompany(company)))return;
- const endpoint='/account/workspace-design'+(audience?'?company='+company+'&audience='+audience:'');
- const label=audience?activeCompany.name+' · '+t(audiences[audience]):t('Uygulama düzeni');
+ if(form.dataset.workspaceDesignForm)return;
+ const endpoint='/account/workspace-design',label=t('Uygulama düzeni');
  function readDesign(result){
-  const design=audience?result.workspaceProfile:result.workspaceDesign;
-  if(!design||(audience&&(Number(design.company)!==company||design.audience!==audience))||
-    !['balanced','classic'].includes(design.mode)||!Number.isSafeInteger(design.version)||design.version<0)throw new Error(t('Tasarım kaydı doğrulanamadı. Ayarları yeniden açın.'));
+  const design=result.workspaceDesign;
+  if(!design||!['balanced','classic'].includes(design.mode)||!Number.isSafeInteger(design.version)||design.version<0)throw new Error(t('Tasarım kaydı doğrulanamadı. Ayarları yeniden açın.'));
   return design;
  }
  try{
@@ -61,7 +50,7 @@ export async function bindWorkspaceDesignSettings(form,{drafts,current,activeCom
     const saved=readDesign(await request(endpoint,'PUT',{mode:values.mode,version:revision,palette}));
     if(!valid())return true;
     revision=saved.version;
-    if(!audience)applyWorkspaceDesign(saved);
+    applyWorkspaceDesign(saved);
     status.textContent=label+' · '+t('Tasarım kaydedildi.');
     return true;
    }catch(failure){if(valid())error.textContent=failure.message;return false;}
