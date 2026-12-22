@@ -9,8 +9,8 @@ final class MarketplaceStockQueue
     public function __construct(private Database $db,private MarketplaceStockPolicy $policy,private ?MarketplaceStockPilot $pilot=null){}
     private function requireAccess(int $company,array $actor):void
     {
-        if($this->pilot===null){$this->policy->requireAdmin($company,$actor);return;}
-        Security::admin($actor);
+        if($this->pilot===null){$this->policy->requireEnabledOperator($company,$actor);return;}
+        MarketplaceStockPolicy::requireOperator($this->db,$company,$actor);
         if(!MarketplaceStockJob::allowed($this->db,$this->pilot,$company))throw new \DomainException('Bu mağaza için pazaryeri stok yönetimi etkin değil.');
     }
     public function targets(int $company,array $keys):array
@@ -85,7 +85,7 @@ final class MarketplaceStockQueue
     }
     public function get(int $company,string $request,array $actor):array
     {
-        Security::admin($actor);$row=$this->db->one('SELECT * FROM marketplace_stock_requests WHERE company_id=? AND request_id=?',[$company,$request]);
+        MarketplaceStockPolicy::requireOperator($this->db,$company,$actor);$row=$this->db->one('SELECT * FROM marketplace_stock_requests WHERE company_id=? AND request_id=?',[$company,$request]);
         if(!$row)throw new \OutOfBoundsException('Bu müşteriye ait stok gönderimi bulunamadı.');
         return $this->result($row);
     }
@@ -99,7 +99,7 @@ final class MarketplaceStockQueue
             $this->db->run("UPDATE marketplace_stock_requests SET state=CASE WHEN receipt_id IS NULL THEN 'sending' ELSE 'accepted' END,next_run=0,attempts=0,updated=? WHERE company_id=? AND request_id=? AND state='uncertain'",[gmdate('c'),$company,$request]);
             return $this->get($company,$request,$actor);
         }
-        $this->policy->requireAdmin($company,$actor);
+        $this->policy->requireEnabledOperator($company,$actor);
         if(!preg_match('/^[a-zA-Z0-9-]{16,80}$/D',$request))throw new \InvalidArgumentException('Stok talebi geçersiz.');
         return TransactionRetry::run($this->db,function()use($company,$request,$actor){
             $this->db->one('SELECT id FROM companies WHERE id=?'.$this->db->lock(),[$company]);

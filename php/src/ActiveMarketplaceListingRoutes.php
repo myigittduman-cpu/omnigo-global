@@ -9,8 +9,9 @@ final class ActiveMarketplaceListingRoutes
     public function handle(string $path,string $method,array $user): void
     {
         if($path!=='/api/inventory/active-marketplace-listings')return;
-        Security::admin($user);
+        if(isset($_GET['model']))Security::admin($user);
         $company=$this->security->company($user,$_GET['company']??null);
+        MarketplaceStockPolicy::requireOperator($this->db,$company,$user);
         $pilot=MarketplaceStockPilot::load();
         if(isset($_GET['model'])){
             if($method==='GET')Http::json(['enabled'=>MarketplaceStockJob::allowed($this->db,$pilot,$company)]);

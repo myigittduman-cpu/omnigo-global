@@ -203,7 +203,7 @@ final class Application
         }
         if ($path==='/api/users' && $method==='POST') {
             Security::admin($user); $data=Http::body(); $account=StoreAccountCredentials::account($data);$account['username']=LoginIdentity::validate($data['username']??null);
-            $account['storeRole']=$data['storeRole']??null;
+            $account['storeRole']=CustomerAccountRoles::requestedRole($data['storeRole']??null);
             $account['websiteOnly']=($data['websiteOnly']??null)==='on';
             $company=$this->security->company($user,$data['companyId']??null);
             if ($this->db->one('SELECT id FROM users WHERE email=?',[$account['email']])) Http::fail(409,'Bu e-posta zaten kayıtlı.');
@@ -216,9 +216,10 @@ final class Application
             $appearance=($_GET['appearance']??null)==='1'?['appearance'=>(new SharedWorkspacePreferences($this->db))->sharedAppearance($user)]:[];
             Http::json(['revision'=>ShipmentRevision::read($this->db,$company),
                 'inventoryRevision'=>InventoryWorkspaceRevision::read($this->db,$company),
-                'company'=>CustomerBranding::read($this->db,$company,$user),'workspaceDesign'=>WorkspaceDesign::shared()->read(),...$appearance]);
+                'company'=>CustomerBranding::read($this->db,$company,$user),'workspaceProfile'=>WorkspaceDesign::shared()->profile($company,$user['role'])->read(),...$appearance]);
         }
-        if ($path==='/api/dashboard' && $method==='GET') Http::json($this->repository->dashboard($user,$company,Validation::month($_GET['month']??null),isset($_GET['from'],$_GET['to'])?['from'=>(string)$_GET['from'],'to'=>(string)$_GET['to']]:null,shopify:($_GET['scope']??'')==='shopify'));
+        if ($path==='/api/dashboard' && $method==='GET') Http::json([...$this->repository->dashboard($user,$company,Validation::month($_GET['month']??null),isset($_GET['from'],$_GET['to'])?['from'=>(string)$_GET['from'],'to'=>(string)$_GET['to']]:null,shopify:($_GET['scope']??'')==='shopify'),
+            'workspaceProfile'=>WorkspaceDesign::shared()->profile($company,$user['role'])->read()]);
         if ($path==='/api/sales/detail' && $method==='GET') {
             MarketplaceVisibility::requireVisible((string)($_GET['channel']??''));
             $page=filter_var($_GET['page']??0,FILTER_VALIDATE_INT);

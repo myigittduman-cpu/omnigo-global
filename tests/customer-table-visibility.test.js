@@ -1,3 +1,5 @@
+import {customerAccountRoleLabel,customerAccountRoleField} from '../public/customer-account-roles.js';
+import {personalPermissionSettings} from '../public/customer-permission-accounts.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {roleDefaultsView,previewCancellationChoices} from '../public/application-role-defaults.js';
@@ -68,4 +70,22 @@ test('Only active and applicable pages are editable',()=>{
  const scope=onboardingOptions({pages:{}},{hideDeliveries:true});
  assert.doesNotMatch(scope,/workNotes|manualReports|value="deliveries"/);
  assert.match(scope,/value="shipmentInvoices"/);
+});
+
+test('Yeni hesaplar tek mağaza rolünü kullanır, önceki izin profilleri değişmez',()=>{
+ const field=customerAccountRoleField();
+ assert.match(field,/name="storeRole" type="hidden" value="store_manager"/);
+ assert.doesNotMatch(field,/<select/);
+ const roles={accounting_logistics:{label:'Eski profil',grants},store_manager:{label:'Mağaza Yetkilisi',grants}};
+ assert.doesNotMatch(roleDefaultsView({roles,permissionsCatalog,actions}),/Eski profil|data-role-defaults-role/);
+ for(const storeRole of ['accounting_logistics','store_admin','store_manager']){
+  const account={id:7,role:'client',storeRole,name:'Test'};
+  const configuration={roles:{7:storeRole}};
+  assert.equal(customerAccountRoleLabel(account),'Mağaza Yetkilisi');
+  const settings=personalPermissionSettings(account,configuration);
+  assert.doesNotMatch(settings,/data-user-store-role/);
+  assert.match(settings,/data-load-role-defaults/);
+  assert.equal(configuration.roles[7],storeRole);
+ }
+ assert.equal(customerAccountRoleLabel({role:'admin'}),'Omnigo');
 });

@@ -50,7 +50,11 @@ export function permissionSections(catalog,configuration,{includeInventoryMode=t
    return html`<label class="permission-section"><span>${state?workspaceMenuLabelMarkup(state,page,label):esc(t(label))}</span><select disabled aria-label="${esc(state?workspaceMenuLabelText(state,page,label):t(label))}"><option>${esc(t(audienceLabel))}</option></select></label>`;
   }
   const stored=configuration.pages[page],selected=sectionAudienceSelection(page,stored);
-  const options=Object.entries(sectionAudiences).filter(([value])=>sectionAudienceSelection(page,value)===value).map(([value,[label]])=>{
+  // Keep a legacy audience selected until the administrator explicitly changes it.
+  const choices=['admin',sectionAudienceSelection(page,'store_roles'),sectionAudienceSelection(page,'all_roles'),'hidden'];
+  const options=[...new Set([...choices,selected])].map(value=>{
+   const label=choices.includes(value)?sectionAudiences[value][0]:
+    (sectionAllowsRole(page,value,'admin')?'Omnigo / mevcut özel kapsam':'Mevcut özel kapsam');
    const optionValue=value==='hidden'&&stored==='removed'?'removed':value;
    return html`<option value="${optionValue}" ${value===selected?'selected':''}>${esc(t(label))}</option>`;
   }).join('');

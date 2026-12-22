@@ -507,6 +507,16 @@ final class MarketplacePublicationQueue
         return $this->persistDirect($company,$card,$actorId,'amazontr',$input,$version,$payload);
     }
 
+    /** Reload the actor at dispatch so a revoked grant or store change stops pending work. */
+    private function requireSender(int $company,int $actor,int $age,int $limit):void
+    {
+        $user=$this->db->one('SELECT id,role,company_id FROM users WHERE id=?',[$actor]);
+        if(!$user||$age>$limit||!(new Security($this->db,[]))->active($actor)
+            ||($user['role']!=='admin'&&!CustomerPermissions::storeOperator($this->db,$user,$company)))
+            throw new \DomainException('İlanı gönderen hesap veya işlem süresi doğrulanamadı.');
+        (new CustomerPermissions($this->db,$company))->require($user,'inventory');
+    }
+
     private function directApproved(int $company,string $provider,int $actor,int $version,array $payload,
         string $product='',bool $queued=false,bool $sending=true):bool
     {
@@ -774,11 +784,8 @@ final class MarketplacePublicationQueue
             if(in_array($provider,['idefix','pttavm','pazarama','hepsiburada','koctas'],true))$config['_publicationApproved']=true;
             if(in_array($row['state'],['queued','stock_required','match_queued','shipping_required'],true)){
                 $actor=(int)$row['actor_id'];
-                $role=$this->db->one('SELECT role FROM users WHERE id=?',[$actor])['role']??null;
                 $limit=$row['state']==='queued'?self::SEND_WINDOW:$this->reviewLimit($provider);
-                if($role!=='admin'||!(new Security($this->db,[]))->active($actor)||$now-(int)$row['created']>$limit)
-                    throw new \DomainException('İlanı gönderen hesap veya işlem süresi doğrulanamadı.');
-                (new CustomerPermissions($this->db,$company))->require(['id'=>$actor,'role'=>$role],'inventory');
+                $this->requireSender($company,$actor,$now-(int)$row['created'],$limit);
                 (new InventoryVisibility($this->db))->requireVisible($company,$row['product_key']);
                 if($provider==='hepsiburada'&&$row['state']==='queued'&&(!empty($payload['fastListing'])||isset($payload['_hbRejectedOffer'])))
                     HepsiburadaCatalogOffer::confirmSource($this->db,$company,$row['product_key'],$payload,$deadline);
@@ -904,10 +911,7 @@ final class MarketplacePublicationQueue
             $gateway=new DirectListingPublication($provider,$config,$deadline);
             if($sending){
                 $actor=(int)$row['actor_id'];
-                $role=$this->db->one('SELECT role FROM users WHERE id=?',[$actor])['role']??null;
-                if($role!=='admin'||!(new Security($this->db,[]))->active($actor)||$now-(int)$row['created']>($offer?604800:self::SEND_WINDOW))
-                    throw new \DomainException('İlanı gönderen hesap veya işlem süresi doğrulanamadı.');
-                (new CustomerPermissions($this->db,$company))->require(['id'=>$actor,'role'=>$role],'inventory');
+                $this->requireSender($company,$actor,$now-(int)$row['created'],($offer?604800:self::SEND_WINDOW));
                 (new InventoryVisibility($this->db))->requireVisible($company,$row['product_key']);
                 $card=InventoryProductContent::product($this->db,$company,$row['product_key']);
                 if(!self::directIdentityMatches($card,$payload))

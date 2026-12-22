@@ -273,8 +273,8 @@ function bindInboxDetail(root,state,render){
 export function bindInbox(root,state,render){
  if(state.user?.role==='admin'){
   bindInboxDetail(root,state,render);
-  bindQuestionReplies(root,state,render,loadInbox);
  }
+ if(state.user?.role==='admin'||storeQuestions(state))bindQuestionReplies(root,state,render,loadInbox);
  root.querySelectorAll('[data-inbox-message-copy],[data-inbox-product-copy]').forEach(button=>button.onclick=async()=>{
   const product=button.dataset.inboxProductCopy;
   try{await copyTableText(JSON.parse(product??button.dataset.inboxMessageCopy));toast(t(product?'Kopyalandı':'Mesaj kopyalandı.'));}

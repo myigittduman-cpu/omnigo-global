@@ -4,7 +4,7 @@ import {workspaceToken,sameWorkspace} from './workspace-context.js';
 import {invalidateStockPages} from './workspace-page-cache.js';
 
 // A small indexed revision lookup refreshes shared data only after a committed change.
-export function startWorkspaceSync({state,isSignedIn,refresh,onIdentity=()=>{},onAppearance=()=>{}}){
+export function startWorkspaceSync({state,isSignedIn,refresh,onProfile=()=>{},onIdentity=()=>{},onAppearance=()=>{}}){
  let failures=0,seen=null;
  let appearanceCheck=0,pendingAppearance=null,stock=null;
  const editing=()=>document.hidden||!navigator.onLine||document.querySelector('dialog[open]')||document.activeElement?.matches('input,textarea,select,[contenteditable="true"]');
@@ -18,6 +18,7 @@ export function startWorkspaceSync({state,isSignedIn,refresh,onIdentity=()=>{},o
    const checkAppearance=preferences&&Date.now()>=appearanceCheck;
    const data=await api('/workspace/revision?company='+token.company+(checkAppearance?'&appearance=1':''));
    if(signal.aborted||!sameWorkspace(state,token))return;
+   if(data.workspaceProfile)onProfile(data.workspaceProfile);
    // Open stock dialogs own their refresh and draft guards. Do not block their signal
    // while the main workspace is waiting for an editor to close.
    const version=JSON.stringify([data.revision,data.inventoryRevision]);

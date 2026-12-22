@@ -8,8 +8,8 @@ final class MarketplaceStockRoutes
     public function handle(string $path,string $method,array $user):void
     {
         if($path==='/api/inventory/listing-sale'){
-            Security::admin($user);
             $company=$this->security->company($user,$_GET['company']??null);
+            MarketplaceStockPolicy::requireOperator($this->db,$company,$user);
             (new CustomerPermissions($this->db,$company))->require($user,'inventory');
             $sale=new MarketplaceListingSale($this->db,MarketplaceStockPilot::load());
             try{
@@ -31,9 +31,9 @@ final class MarketplaceStockRoutes
             catch(\DomainException $error){Http::fail(409,$error->getMessage());}
         }
         if($path==='/api/inventory/transfer-status'){
-            Security::admin($user);
             if(!in_array($method,['GET','POST'],true))Http::fail(405,'Bu işlem desteklenmiyor.');
             $company=$this->security->company($user,$_GET['company']??null);
+            MarketplaceStockPolicy::requireOperator($this->db,$company,$user);
             $card=$_GET['card']??null;
             if($card!==null&&!is_string($card))Http::fail(400,'Stok kartı geçersiz.');
             (new CustomerPermissions($this->db,$company))->require($user,$card===null?'fileCenter':'inventory');
@@ -49,7 +49,8 @@ final class MarketplaceStockRoutes
             catch(\OutOfBoundsException $error){Http::fail(404,$error->getMessage());}
         }
         if(!in_array($path,['/api/inventory/marketplace-stock','/api/inventory/active-marketplace-stock'],true))return;
-        Security::admin($user);$company=$this->security->company($user,$_GET['company']??null);
+        $company=$this->security->company($user,$_GET['company']??null);
+        MarketplaceStockPolicy::requireOperator($this->db,$company,$user);
         $pilot=$path==='/api/inventory/active-marketplace-stock'?MarketplaceStockPilot::load():null;
         if($pilot&&!MarketplaceStockJob::allowed($this->db,$pilot,$company))Http::fail(403,'Bu mağaza için pazaryeri stok yönetimi etkin değil.');
         $queue=new MarketplaceStockQueue($this->db,new MarketplaceStockPolicy($this->db),$pilot);

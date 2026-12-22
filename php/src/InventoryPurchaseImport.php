@@ -22,7 +22,7 @@ final class InventoryPurchaseImport
 
     public function preview(int $company,array $input,array $actor):array
     {
-        $this->requireAdmin($actor);
+        $this->requireOperator($company,$actor);
         $source=$input['rows']??null;
         if(!is_array($source)||!array_is_list($source)||!count($source)||count($source)>self::ROW_LIMIT)
             throw new \InvalidArgumentException('Excel dosyasında 1 ile '.self::ROW_LIMIT.' arasında ürün satırı olmalı.');
@@ -46,13 +46,13 @@ final class InventoryPurchaseImport
 
     public function read(int $company,mixed $id,array $actor):array
     {
-        $this->requireAdmin($actor);
+        $this->requireOperator($company,$actor);
         return $this->response($this->find($company,$id),$actor);
     }
 
     public function refreshPreview(int $company,mixed $id,array $actor):array
     {
-        $this->requireAdmin($actor);
+        $this->requireOperator($company,$actor);
         return TransactionRetry::run($this->db,function()use($company,$id,$actor){
             $this->db->one('SELECT id FROM companies WHERE id=?'.$this->db->lock(),[$company]);
             $record=$this->find($company,$id,true);
@@ -71,7 +71,7 @@ final class InventoryPurchaseImport
 
     public function search(int $company,mixed $id,mixed $query,array $actor):array
     {
-        $this->requireAdmin($actor);
+        $this->requireOperator($company,$actor);
         $this->requireOwner($this->find($company,$id),$actor);
         $query=InventoryLiveSkuIdentity::normalize($this->value($query,180));
         if(mb_strlen($query)<2)throw new \InvalidArgumentException('Aramak için en az iki karakter girin.');
@@ -89,7 +89,7 @@ final class InventoryPurchaseImport
 
     public function apply(int $company,mixed $id,array $input,array $actor):array
     {
-        $this->requireAdmin($actor);
+        $this->requireOperator($company,$actor);
         $automatic=$input['automatic']??false;
         $approval=$input['approval']??null;
         if(!is_bool($automatic)||$automatic===($approval!==null))
@@ -347,9 +347,9 @@ final class InventoryPurchaseImport
         return array_replace(['applied'=>0,'ready'=>0,'review'=>0,'invalid'=>0],array_count_values(array_column($rows,'state')));
     }
 
-    private function requireAdmin(array $actor):void
+    private function requireOperator(int $company,array $actor):void
     {
-        if(($actor['role']??null)!=='admin'||(int)($actor['id']??0)<=0)throw new \DomainException('Bu işlemi Omnigo yöneticisi yapabilir.');
+        if((int)($actor['id']??0)<=0||(($actor['role']??null)!=='admin'&&!CustomerPermissions::storeOperator($this->db,$actor,$company)))throw new \DomainException('Alış fiyatı aktarımı için yetkiniz yok.');
     }
 
     private function requireOwner(array $record,array $actor):void

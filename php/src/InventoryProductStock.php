@@ -8,7 +8,7 @@ final class InventoryProductStock
     public function __construct(private Database $db){}
     private function authorize(int $company,array $user):void
     {
-        Security::admin($user);
+        if(($user['role']??'')!=='admin'&&!CustomerPermissions::storeOperator($this->db,$user,$company))Http::fail(403,'Bu mağazada ürün yönetimi yetkiniz yok.');
         (new CustomerPermissions($this->db,$company))->require($user,'inventory','editStock');
     }
     public static function requireSaleCommand(array $input,array $user):void

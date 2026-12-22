@@ -114,6 +114,7 @@ final class MarketplaceListingSale
 
     private function queueChanges(int $company,string $card,array $changes,array $user):array
     {
+        MarketplaceStockPolicy::requireOperator($this->db,$company,$user);
         $this->requireCard($company,$card);
         $ids=[];$targets=[];
         foreach($changes as $change){
@@ -218,9 +219,9 @@ final class MarketplaceListingSale
         if($line['state']==='sending'&&time()>($sale['verifyUntil']??0)){
             $result('uncertain','Pazaryeri son durumu doğrulanamadı.');return;
         }
-        $actor=$this->db->one('SELECT role FROM users WHERE id=?',[$row['actor_id']]);
+        $actor=MarketplaceStockPolicy::activeOperator($this->db,$company,(int)$row['actor_id']);
         if(!$this->enabled($company)||($provider==='pazarama'&&!MarketplaceStockJob::pazaramaEnabled($this->db,$this->pilot,$company))
-            ||($actor['role']??null)!=='admin'||!(new Security($this->db,[]))->active((int)$row['actor_id'])
+            ||!$actor
             ||$age>5400||MarketplaceStockJob::connectionVersion($this->db,$company,$provider)!==$sale['connectionVersion']){
             $result($line['state']==='waiting'?'failed':'uncertain','Mağaza, bağlantı veya gönderim yetkisi değişti.');return;
         }

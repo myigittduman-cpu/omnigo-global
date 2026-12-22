@@ -14,7 +14,7 @@ final class InventoryImageRoutes
             header('Content-Type: image/png');header('Cache-Control: private, no-store');
             header('X-Content-Type-Options: nosniff');echo $bytes;exit;
         }
-        Security::admin($user);
+        if(($user['role']??'')!=='admin'&&!CustomerPermissions::storeOperator($this->db,$user,$company))Http::fail(403,'Bu mağazada ürün yönetimi yetkiniz yok.');
         if($method==='POST'){
             $input=$_POST;$file=$_FILES['image']??null;
             if(!is_array($file)||($file['error']??null)!==UPLOAD_ERR_OK||!is_string($file['tmp_name']??null)||!is_uploaded_file($file['tmp_name']))throw new \InvalidArgumentException('Görsel yüklenemedi. En fazla 5 MB boyutunda PNG, JPEG veya WebP seçin.');

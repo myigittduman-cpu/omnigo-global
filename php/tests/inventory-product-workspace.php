@@ -32,4 +32,20 @@ $rights['viewMarketplaceStocks']=true;profile($rights);rejects(fn()=>$workspace-
 profile($all);(new InventoryVisibility($db))->change(1,['products'=>[['productKey'=>$key,'version'=>$listing['version']]],'action'=>'remove'],1);
 verify($workspace->read(1,$key,$admin)['item']['removed']&&!$workspace->read(1,$key,$admin)['marketplaceEditing'],'Kaldırılan ürün yönetici için salt okunur.');
 rejects(fn()=>$workspace->read(1,$key,$client));
+function forbidInventoryAction(callable $operation):void{
+    try{$operation();}catch(HttpError $error){verify($error->getCode()===403,'İşlem veri doğrulamasından önce engellenmeli.');return;}
+    throw new RuntimeException('Yetki kontrolü başarısız.');
+}
+$db->run("UPDATE companies SET name='TERZİOĞLU SHOP' WHERE id=2");
+$profile=['storeAccessTemplate'=>true,'workspacePolicy'=>['pages'=>['inventory'=>'shown'],'inventory'=>['mode'=>'horoz'],'defaults'=>['inventory'=>$all]]];
+$db->run('UPDATE company_profiles SET payload=? WHERE company_id=2',[json_encode($profile,JSON_THROW_ON_ERROR)]);
+verify($workspace->read(2,$otherKey,$other)['marketplaceEditing'],'Kendi mağazasında tam yetkili hesap ürün işlemlerine erişebilir.');
+forbidInventoryAction(fn()=>$workspace->read(2,$otherKey,$client));
+forbidInventoryAction(fn()=>(new Omnigo\InventoryContentRoutes($db))->handle('warehouse-reference',2,'GET',$other));
+forbidInventoryAction(fn()=>(new Omnigo\InventoryContentRoutes($db))->handle('channel-templates',2,'PUT',$other));
+$profile['workspacePolicy']['users'][3]['inventory']=[...$all,'editStock'=>false];
+$db->run('UPDATE company_profiles SET payload=? WHERE company_id=2',[json_encode($profile,JSON_THROW_ON_ERROR)]);
+forbidInventoryAction(fn()=>$workspace->read(2,$otherKey,$other));
+forbidInventoryAction(fn()=>(new Omnigo\InventoryImageRoutes($db))->handle(2,'DELETE',$other));
+forbidInventoryAction(fn()=>(new Omnigo\InventoryProductStock($db))->save(2,[],$other));
 echo "Ürün kartı: $checks kontrol geçti.\n";

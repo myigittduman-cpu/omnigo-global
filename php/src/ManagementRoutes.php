@@ -11,8 +11,12 @@ final class ManagementRoutes
         if($path==='/api/management/role-defaults'){
             Security::admin($user);
             $defaults=new CustomerRoleDefaults($this->db);
-            if($method==='GET')Http::json($defaults->read());
-            if($method==='PUT')Http::json($defaults->save($user,Http::body()));
+            if($method==='GET')Http::json(CustomerAccountRoles::visiblePresets($defaults->read()));
+            if($method==='PUT'){
+                $body=Http::body();
+                CustomerAccountRoles::requestedRole($body['role']??null);
+                Http::json(CustomerAccountRoles::visiblePresets($defaults->save($user,$body)));
+            }
             Http::fail(405,'İşlem desteklenmiyor.');
         }
         if(in_array($path,['/api/management/permission-template','/api/management/permissions-bulk'],true)){
@@ -67,7 +71,7 @@ final class ManagementRoutes
                     'menuLabels'=>CustomerMenuLabelScopes::previews($this->db,$company,$users),
                 ]);
             }
-            if($method==='PUT')Http::json(['configuration'=>$permissions->save($user,Http::body()),'message'=>'Müşteri yetkileri kaydedildi.']);
+            if($method==='PUT')Http::json(['configuration'=>$permissions->save($user,CustomerAccountRoles::permissionRequest(Http::body())),'message'=>'Müşteri yetkileri kaydedildi.']);
         }
         if(preg_match('#^/api/management/marketplaces/([a-z0-9]+)/credentials$#D',$path,$credential)){
             if($method!=='POST')Http::fail(405,'İşlem desteklenmiyor.');

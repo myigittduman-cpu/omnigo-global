@@ -117,7 +117,7 @@ export async function openSettings(state,options={}){
   if(!section){panel.replaceChildren();panel.removeAttribute('aria-label');return;}
   const transfers=section==='transfers'&&user.role==='admin'&&activeCompany;
   const management=section==='management'&&saved.canManageApplication===true&&user.role==='admin';
-  const content=section==='mail'&&gmailVisible(state)?gmailSettingsPanel():section==='health'&&user.role==='admin'?systemHealthPanel():management?managementHome(Boolean(activeCompany),Boolean(company)):transfers?tableSyncPanel(activeCompany):settingsContent(section,user,saved.preferences,company,workspaceMenuLabelText(state,'shipments'),saved.canManageApplication===true);
+  const content=section==='mail'&&gmailVisible(state)?gmailSettingsPanel():section==='health'&&user.role==='admin'?systemHealthPanel():management?managementHome(activeCompany):transfers?tableSyncPanel(activeCompany):settingsContent(section,user,saved.preferences,company,workspaceMenuLabelText(state,'shipments'),saved.canManageApplication===true);
   panel.setAttribute('aria-label',sectionTitle(section));
   panel.innerHTML=i18nHtml`${content}<p class="form-error" data-settings-error role="alert"></p><p data-settings-status role="status"></p>`;
   if(section==='theme')bindHomePreview(panel);
@@ -126,6 +126,7 @@ export async function openSettings(state,options={}){
    openConnections:()=>closeDialogThen(dialog,()=>sameWorkspace(state,workspace)&&options.onNavigatePage?.('connections')),
   });
   if(management)bindManagementHome(panel,{
+   activeCompany,
    drafts,
    current:()=>active()&&section==='management',
    openCustomers:async()=>{if(active()&&await drafts.canLeave()&&active()){section=null;paint();focusStoreManagement();}}

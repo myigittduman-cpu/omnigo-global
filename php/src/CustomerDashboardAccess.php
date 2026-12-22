@@ -13,7 +13,7 @@ final class CustomerDashboardAccess
             $settings=(new InventorySettings($db))->preferences($company);
             $result['inventoryLayout']=[
                 'settings'=>$settings,
-                'newProductWorkflow'=>$user['role']==='admin'&&InventoryWorkflow::enabled($db,$company),
+                'newProductWorkflow'=>($user['role']==='admin'||!empty($result['workspaceAccess']['storeOperator']))&&InventoryWorkflow::enabled($db,$company),
             ];
             if($policy->protectsLifecycle($user)||!empty($result['workspaceAccess']['grants']['inventory']['viewMarketplaceStocks'])){
                 try{

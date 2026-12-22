@@ -75,6 +75,7 @@ import {attachLoginPreferences,saveLoginPreferences} from '/login-preferences.js
 import {forgotPassword,resetPasswordFromLink} from '/customer-management.js';
 import {startLiveRefresh,watchWebVersion} from '/live.js';
 import {portalMaintenanceBlocked,registerMaintenanceWorkspace} from '/portal-maintenance.js';
+import {applyWorkspaceProfile,resetWorkspaceProfile} from '/workspace-design-state.js';
 import {startWorkspaceSync} from '/workspace-sync.js';
 import {setActionContext} from '/action-confirmation.js';
 import {canLeaveDialogDrafts} from '/dialog-drafts.js';
@@ -192,6 +193,7 @@ const pageHistory=createPageHistory(state);
 installWorkspaceHeadings(app,returnWorkspaceHome);
 bindAndroidBack({hasWorkspace:()=>hasWorkspace(state),isHome:()=>!pageHistory.fullPage()&&state.view===salesHomePage(state),back:()=>leaveFullPage(app.querySelector('[data-full-page-back]'))});
 function loginScreen(setup=false,error='',sessionUser=null){
+ resetWorkspaceProfile();
  window.dispatchEvent(new Event('omnigo-session-ended'));
  setCustomerLanguage(state.portalRole);
  applyPreferences();setOperatorToken('');closeCalculator();clearWorkspace(state);document.body.classList.remove('workspace-entry-open');
@@ -266,6 +268,7 @@ async function load(propagate=false,{fromStoreSwitch=false}={}){
  if(!state.user||!state.company)return;
  const version=++loadVersion,token=workspaceToken(state);
  try{const [data,customPages]=await Promise.all([api(dashboardQuery(state)),loadCustomPages(api,state.company)]);if(version!==loadVersion||!sameWorkspace(state,token))return;
+  applyWorkspaceProfile(state,data.workspaceProfile);
   data.customPages=customPages;
   if(customPages.unavailable&&!state.customPagesUnavailable)toast(i18nT('Özel sayfalar şu anda yüklenemedi. Diğer bölümleri kullanabilirsiniz.'));
   state.customPagesUnavailable=Boolean(customPages.unavailable);
@@ -603,6 +606,7 @@ async function refreshWorkspaceData({manual=false}={}){
 startLiveRefresh({isSignedIn:()=>hasWorkspace(state),notify:toast,refresh:refreshWorkspace});
 startWorkspaceSync({
  state,isSignedIn:()=>hasWorkspace(state)&&!portalMaintenanceBlocked(),refresh:refreshWorkspace,
+ onProfile:value=>applyWorkspaceProfile(state,value),
  onIdentity:value=>applyCustomerBranding(state,app,value),
  onAppearance:values=>{
   if(applySharedAppearance(state.user,values))app.querySelector('[data-shipments]')?.shipmentLayoutChanged?.();

@@ -36,9 +36,9 @@ final class MarketplacePriceWorker
         };
         if(isset(MarketplaceStockJob::DIRECT_WRITES[$j['provider']]))$delay=max(60,$delay);
         try{
-            $user=$this->db->one('SELECT role FROM users WHERE id=?',[$j['actor_id']]);
+            $user=MarketplaceStockPolicy::activeOperator($this->db,$c,(int)$j['actor_id']);
             $version=MarketplaceStockJob::connectionVersion($this->db,$c,$j['provider']);
-            if(!MarketplaceStockJob::allowed($this->db,$this->pilot,$c)||($j['provider']==='pazarama'&&!MarketplaceStockJob::pazaramaEnabled($this->db,$this->pilot,$c))||($user['role']??null)!=='admin'||!(new Security($this->db,[]))->active((int)$j['actor_id'])||$version!==(int)$j['connection_version'])throw new \DomainException('Yetki veya mağaza bağlantısı değişti.');
+            if(!MarketplaceStockJob::allowed($this->db,$this->pilot,$c)||($j['provider']==='pazarama'&&!MarketplaceStockJob::pazaramaEnabled($this->db,$this->pilot,$c))||!$user||$version!==(int)$j['connection_version'])throw new \DomainException('Yetki veya mağaza bağlantısı değişti.');
             if(!$checking){
                 $target=(new ActiveMarketplaceListings($this->db))->writableTarget($c,$j['product_key'],$j['listing_key'],MarketplaceStockJob::CHANNELS[$j['provider']]);
                 if(($target['sku']??null)!==$j['sku']||($target['catalogSku']??$target['remoteId']??null)!==$j['remote_id']||time()-(int)$j['created']>900)throw new \DomainException('İlan veya gönderim süresi yeniden doğrulanmalı.');

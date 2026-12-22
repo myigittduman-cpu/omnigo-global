@@ -4,6 +4,29 @@ namespace Omnigo;
 
 final class InboxReplyPolicy
 {
+    public static function storeAccess(Database $db,array $user,int $company): bool
+    {
+        return CustomerPermissions::storeOverview($db,$user,$company)
+            && (new CustomerPermissions($db,$company))->allows($user,'orders','view');
+    }
+
+    /** The inline editor needs a freshness check and reply status, never the full thread. */
+    public static function storeDetail(array $record): array
+    {
+        $inbound=[];
+        foreach ($record['messages'] as $message) {
+            if (($message['sender']??null)==='CUSTOMER_USER') {
+                $inbound=[['sender'=>'CUSTOMER_USER','localId'=>(int)$message['localId']]];
+            }
+        }
+        $jobs=[];
+        foreach ($record['jobs'] as $job) {
+            if ($job['kind']==='reply') $jobs[]=array_intersect_key($job,array_flip(['id','kind','state']));
+        }
+        return ['id'=>$record['id'],'companyId'=>$record['companyId'],'canReply'=>$record['canReply'],
+            'data'=>['fingerprint'=>$record['data']['fingerprint']??null],'messages'=>$inbound,'jobs'=>$jobs];
+    }
+
     public static function productQuestions(string $provider): bool
     {
         return in_array($provider, ['hepsiburada','n11','idefix','trendyol','pttavm'], true);

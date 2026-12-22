@@ -39,7 +39,7 @@ function replyDraft(state,row){
 }
 
 export function questionReplyForm(row,state,detailButton,deadline){
- const draft=row.canMarkRead===false?undefined:replyDraft(state,row);
+ const draft=row.canMarkRead===false&&!row.storeQuestion?undefined:replyDraft(state,row);
  const phase=row.status==='rejected'?row.replyState:draft?.phase||row.replyState;
  const editable=draft?.canReply??rowCanReply(row);
  const hasEditor=row.status==='waiting'&&editable&&!locked(phase);
@@ -70,7 +70,8 @@ ${esc(draft?.body??'')}</textarea>
 }
 
 export function bindQuestionReplies(root,state,render,reload){
- if(state.user?.role!=='admin')return;
+ if(state.user?.role!=='admin'&&!(state.user?.role==='client'&&!state.demo&&state.data?.workspaceAccess?.storeOverview===true&&
+    state.data.workspaceAccess.grants?.orders?.view===true&&Number(state.company)>0&&Number(state.company)===Number(state.user.companyId)&&Number(state.company)===Number(state.data.company?.id)))return;
  const drafts=state.inboxRowReplies??=new Map();
  const token=workspaceToken(state);
  const current=()=>state.view==='inbox'&&sameWorkspace(state,token);

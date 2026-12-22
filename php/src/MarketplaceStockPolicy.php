@@ -35,9 +35,28 @@ final class MarketplaceStockPolicy
         $settings=(new InventorySettings($this->db))->preferences($company);$option=$this->option($company);
         return $option&&!empty($settings['marketplaceManagement'])&&$settings['mode']===$option['baseMode'];
     }
-    public function requireAdmin(int $company,array $user):void
+    private static function authorized(Database $db,int $company,array $user):bool
     {
-        Security::admin($user);
+        return ($user['role']??null)==='admin'||CustomerPermissions::storeOperator($db,$user,$company);
+    }
+
+    public static function requireOperator(Database $db,int $company,array $user):void
+    {
+        if(!self::authorized($db,$company,$user))Http::fail(403,'Bu mağazanın pazaryeri işlemleri için yetkiniz yok.');
+    }
+
+    /** Re-read the original operator before dispatch, including transfers queued by another worker. */
+    public static function activeOperator(Database $db,int $company,int $id):?array
+    {
+        if($id<1||$company<1)return null;
+        $actor=$db->one('SELECT id,role,company_id FROM users WHERE id=?',[$id]);
+        if(!$actor||(int)$actor['id']!==$id||!(new Security($db,[]))->active($id))return null;
+        return self::authorized($db,$company,$actor)?$actor:null;
+    }
+
+    public function requireEnabledOperator(int $company,array $user):void
+    {
+        self::requireOperator($this->db,$company,$user);
         if(!$this->enabled($company))throw new \DomainException('Bu müşteri için pazaryeri stok yönetimi açık değil.');
     }
 }

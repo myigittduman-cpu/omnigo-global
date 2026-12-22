@@ -111,6 +111,7 @@ final class MarketplaceListingTransfers
 
     public function retry(int $company,array $input,array $user):array
     {
+        MarketplaceStockPolicy::requireOperator($this->db,$company,$user);
         $previousId=$input['previousId']??null;$provider=$input['provider']??null;$id=$input['requestId']??null;
         $verifyOnly=($input['verifyOnly']??false)===true;
         if(($input['confirmed']??false)!==true||!is_string($provider)||!is_string($previousId)||!is_string($id)
@@ -403,7 +404,7 @@ final class MarketplaceListingTransfers
         if(!$this->installed())self::install($this->db);
         return TransactionRetry::run($this->db,function()use($company,$card,$id,$quantity,$price,$changes,$actor,$sharedStock,$commonRevision,$commonEdit,$openingKey){
             $this->db->one('SELECT id FROM companies WHERE id=?'.$this->db->lock(),[$company]);
-            Security::admin($actor);
+            MarketplaceStockPolicy::requireOperator($this->db,$company,$actor);
             if(!MarketplaceStockJob::allowed($this->db,MarketplaceStockPilot::load(),$company))throw new \DomainException('Bu mağazada pazaryeri stok yönetimi kapalı.');
             $common=new InventoryCommonStock($this->db);
             $stockChange=$quantity!==null||array_filter($changes??[],static fn(array $change):bool=>$change['quantity']!==null);

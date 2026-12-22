@@ -11,7 +11,7 @@ final class FakeStockGateway implements MarketplaceStockGateway{
  public function status(array $configuration,string $receipt,int $deadline):string{return $this->statusValue;}
 }
 function fixture():array{
- $db=new Database(['dsn'=>'sqlite::memory:']);$db->run('CREATE TABLE companies(id INTEGER PRIMARY KEY,name TEXT NOT NULL)');$db->run('CREATE TABLE company_profiles(company_id INTEGER PRIMARY KEY,payload TEXT,version INT DEFAULT 1)');$db->run('CREATE TABLE users(id INTEGER PRIMARY KEY,role TEXT,name TEXT,email TEXT)');$db->run('CREATE TABLE records(company_id INT,kind TEXT,version INT)');$db->run('CREATE TABLE account_controls(user_id INT,active INT)');$db->run('CREATE TABLE account_profiles(user_id INT,deleted_at TEXT)');$db->run('CREATE TABLE audit(user_id INT,company_id INT,action TEXT,record_id INT,after_value TEXT,created TEXT)');
+ $db=new Database(['dsn'=>'sqlite::memory:']);$db->run('CREATE TABLE companies(id INTEGER PRIMARY KEY,name TEXT NOT NULL)');$db->run('CREATE TABLE company_profiles(company_id INTEGER PRIMARY KEY,payload TEXT,version INT DEFAULT 1)');$db->run('CREATE TABLE users(id INTEGER PRIMARY KEY,role TEXT,name TEXT,email TEXT,company_id INT)');$db->run('CREATE TABLE records(company_id INT,kind TEXT,version INT)');$db->run('CREATE TABLE account_controls(user_id INT,active INT)');$db->run('CREATE TABLE account_profiles(user_id INT,deleted_at TEXT)');$db->run('CREATE TABLE audit(user_id INT,company_id INT,action TEXT,record_id INT,after_value TEXT,created TEXT)');
  InventorySchema::install($db);MarketplaceStockSchema::install($db);
  foreach([1=>'Örnek A',2=>'Örnek B'] as $id=>$name){
   $inventory=['mode'=>'horoz'];
@@ -20,7 +20,7 @@ function fixture():array{
   $db->run('INSERT INTO company_profiles(company_id,payload) VALUES(?,?)',[$id,json_encode(['workspacePolicy'=>['inventory'=>$inventory]])]);
   $db->run('INSERT INTO records VALUES(?,?,1)',[$id,'integration_hepsiburada']);
  }
- $db->run("INSERT INTO users VALUES(10,'admin','Örnek yönetici','admin@example.test')");$db->run("INSERT INTO users VALUES(20,'client','Örnek müşteri','client@example.test')");$key=str_repeat('a',64);$listing=str_repeat('b',64);
+ $db->run("INSERT INTO users(id,role,name,email) VALUES(10,'admin','Örnek yönetici','admin@example.test')");$db->run("INSERT INTO users(id,role,name,email) VALUES(20,'client','Örnek müşteri','client@example.test')");$key=str_repeat('a',64);$listing=str_repeat('b',64);
  $db->run('INSERT INTO inventory_products(company_id,product_key,title,sku,barcode,image_url,quantity,updated) VALUES(2,?,?,?,?,?,5,?)',[$key,'Örnek ürün','SKU-A','','',gmdate('c')]);
  $db->run("INSERT INTO inventory_listings VALUES(2,'Hepsiburada',?,'HBCVTEST1',?,'SKU-A','{}',7,?)",[$listing,$key,gmdate('c')]);
  $db->run('INSERT INTO inventory_shared_stock(company_id,product_key,adjustment) VALUES(2,?,-2)',[$key]);

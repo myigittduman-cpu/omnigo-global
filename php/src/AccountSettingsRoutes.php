@@ -31,6 +31,14 @@ final class AccountSettingsRoutes
         if($path==='/api/account/session'&&$method==='PUT')Http::json((new Security($this->db,$this->config))->sessionPreference($user,Http::body()));
         if($path==='/api/account/preferences'&&$method==='GET')Http::json([...(new SharedWorkspacePreferences($this->db))->account($user),'workspaceDesign'=>WorkspaceDesign::shared()->read()]);
         if($path==='/api/account/workspace-design'&&!AdminLoginProfiles::canManageApplication($user))Http::fail(403,'Bu alan için erişim yetkiniz yok.');
+        if($path==='/api/account/workspace-design'&&(isset($_GET['company'])||isset($_GET['audience']))){
+            $company=(new Security($this->db,$this->config))->company($user,$_GET['company']??null);
+            $audience=Validation::choice($_GET['audience']??null,['admin','client']);
+            $profile=WorkspaceDesign::shared()->profile($company,$audience);
+            if($method==='GET')Http::json(['workspaceProfile'=>$profile->read()]);
+            if($method==='PUT')Http::json(['workspaceProfile'=>$profile->save($user,Http::body())]);
+            Http::fail(405,'Bu işlem desteklenmiyor.');
+        }
         if($path==='/api/account/workspace-design'&&$method==='GET')Http::json(['workspaceDesign'=>WorkspaceDesign::shared()->read()]);
         if($path==='/api/account/workspace-design'&&$method==='PUT')Http::json(['workspaceDesign'=>WorkspaceDesign::shared()->save($user,Http::body())]);
         if($path==='/api/account/preferences'&&$method==='PUT')Http::json((new SharedWorkspacePreferences($this->db))->account($user,Http::body()));

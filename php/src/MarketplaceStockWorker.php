@@ -207,8 +207,7 @@ final class MarketplaceStockWorker
         $enabled=$origin===null?$this->policy->enabled($company):($this->pilot&&MarketplaceStockJob::allowed($this->db,$this->pilot,$company));
         if($origin==='pazarama'&&(!$this->pilot||!MarketplaceStockJob::pazaramaEnabled($this->db,$this->pilot,$company)))$enabled=false;
         if(!$enabled)throw new \DomainException('Pazaryeri yönetimi kapatıldı; yeni stok gönderilmedi.');
-        $actor=$this->db->one('SELECT id,role FROM users WHERE id=?',[(int)$job['actor_id']]);
-        if(!$actor||$actor['role']!=='admin'||!(new Security($this->db,[]))->active((int)$actor['id']))throw new \DomainException('İşlemi onaylayan yönetici hesabı artık yetkili değil.');
+        if(!MarketplaceStockPolicy::activeOperator($this->db,$company,(int)$job['actor_id']))throw new \DomainException('İşlemi onaylayan hesap artık yetkili değil.');
         $provider=$origin??'hepsiburada';
         $version=MarketplaceStockJob::connectionVersion($this->db,$company,$provider);
         if($version!==(int)$job['connection_version'])throw new \DomainException('Mağaza bağlantısı değişti. Önce yeni bağlantıyı kontrol edin.');

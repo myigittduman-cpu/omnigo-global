@@ -1,6 +1,6 @@
 import {html} from './i18n.js';
 import {esc} from './ui.js';
-import {customerAccountRoleLabel,customerAccountRoleOptions} from './customer-account-roles.js';
+import {customerAccountRoleLabel} from './customer-account-roles.js';
 
 export const permissionAccountRole=(configuration,id)=>configuration.roles?.[id]||'store_manager';
 const roleLabel=(account,configuration)=>customerAccountRoleLabel({...account,storeRole:permissionAccountRole(configuration,account.id)});
@@ -30,10 +30,9 @@ export function updatePermissionAccountRole(list,account,configuration){
 }
 
 export function personalPermissionSettings(account,configuration){
- const role=permissionAccountRole(configuration,account.id);
  return html`<header class="permission-personal-heading">
   <div><h3 id="permission-personal-title" tabindex="-1">Kişiye özel ayarlar</h3><p>${esc(account.name)}</p></div>
-  <label><span>Mağaza rolü</span><select data-user-store-role>${customerAccountRoleOptions(role)}</select></label>
+  <div><p>Mağaza rolü</p><strong>${esc(customerAccountRoleLabel(account))}</strong></div>
   <button type="button" class="btn" data-load-role-defaults>Varsayılana dön</button>
  </header>`;
 }

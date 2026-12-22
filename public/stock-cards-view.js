@@ -38,7 +38,7 @@ function stockMenu(model){
  const catalogue=entry('data-stock-cards-section="categories"','Kategori Yönetimi',model.admin?'Kategorileri oluşturun, düzenleyin ve kanal şablonlarını yönetin.':'Mağaza ve ürün gruplarını inceleyin.');
  const operations=entry('data-stock-cards-section="settings"','Stok Ayarları','Stok modelini ve aktarımı inceleyin.')+
   (grants.viewMovements?entry('data-stock-history-all','Stok hareketleri','Satışları ve stok değişikliklerini izleyin.'):'');
- return `<nav class="stock-cards-tabbar stock-menu" aria-label="Stok kartları bölümleri">${group('inventory','Ürün yönetimi',products)}${group('store','Pazaryerleri',markets)}${group('overview','Kategoriler',catalogue)}${group('analytics','Stok ve aktarım',operations,model.admin)}</nav>`;
+ return `<nav class="stock-cards-tabbar stock-menu" aria-label="Stok kartları bölümleri">${group('inventory','Ürün yönetimi',products)}${group('store','Pazaryerleri',markets)}${group('overview','Kategoriler',catalogue)}${group('analytics','Stok ve aktarım',operations,model.admin&&!model.storeOperator)}</nav>`;
 }
 
 export function stockCardsView(model){
@@ -51,14 +51,14 @@ export function stockCardsView(model){
  return (model.section==='categories'?'<div class="stock-output" data-stock-cards-output></div>':'')+content;
 }
 
-function managedCategories(items,{admin,desktopCategories,categorySearch=''}){
+function managedCategories(items,{admin,storeOperator,desktopCategories,categorySearch=''}){
  const children=new Map();
  if(desktopCategories)for(const item of items)children.set(item.parentId,(children.get(item.parentId)||0)+1);
  const query=categorySearch.trim().toLocaleLowerCase('tr');
  const rows=items.map(item=>`<tr data-category-path="${esc(item.path)}"${desktopCategories&&!item.path.toLocaleLowerCase('tr').includes(query)?' hidden':''}><th scope="row" title="${esc(item.path)}">${esc(item.path)}</th>
   ${desktopCategories?`<td>${esc(item.name)}</td><td>${count(children.get(item.id)||0)}</td>`:''}
   <td>${count(item.count)}</td><td>${item.active?'Aktif':'Pasif'}</td>
-  <td><div class="stock-cards-sections"><button type="button" class="btn secondary" data-stock-category-filter="${esc(item.id)}">Ürünleri göster</button>${admin?`<button type="button" class="btn secondary" data-stock-category-edit="${esc(item.id)}">Düzenle</button><button type="button" class="btn secondary" data-stock-channel-template="${esc(item.id)}">Kanal şablonları</button>` : ''}</div></td></tr>`).join('');
+  <td><div class="stock-cards-sections"><button type="button" class="btn secondary" data-stock-category-filter="${esc(item.id)}">Ürünleri göster</button>${admin?`<button type="button" class="btn secondary" data-stock-category-edit="${esc(item.id)}">Düzenle</button>${storeOperator?'':'<button type="button" class="btn secondary" data-stock-channel-template="'+esc(item.id)+'">Kanal şablonları</button>'}` : ''}</div></td></tr>`).join('');
  return `<section class="panel stock-cards-panel" aria-labelledby="managed-category-heading">
   <div class="stock-cards-sections"><h2 id="managed-category-heading">Mağaza kategorileri</h2>
    ${admin?'<button type="button" class="btn secondary" data-stock-category-edit="">Kategori oluştur</button>':''}</div>
@@ -102,7 +102,7 @@ function settings(data,workspace){
    <tr><th scope="row">Stok aktarımı</th><td>${state(data.sync?.enabled)}</td></tr>
    <tr><th scope="row">Pazaryeri stok ve fiyat yönetimi</th><td>${state(data.marketplaceManagement)}</td></tr>
   </tbody></table></div>
-  ${workspace.desktopCategories&&workspace.admin?warehouseReference(workspace):''}
+  ${workspace.desktopCategories&&workspace.admin&&!workspace.storeOperator?warehouseReference(workspace):''}
  </section>`;
 }
 

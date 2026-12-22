@@ -46,13 +46,11 @@ function roleForm(result,role,state){
 }
 
 export function roleDefaultsView(result,{state}={}){
- const entries=Object.entries(result?.roles??{}),role=entries[0]?.[0];
+ const role=result?.roles?.store_manager?'store_manager':null;
  if(!role)return html`<p class="form-error" role="alert">Rol varsayılanları yüklenemedi.</p>`;
  return html`<section data-application-role-defaults>
   <p class="settings-note">Burada kaydettiğiniz rol izinleri tüm mağazalarda bundan sonra oluşturulan kullanıcılar için geçerlidir. Mevcut bir kullanıcıya uygulamak için o kullanıcının yetkilerinde Varsayılana dön seçeneğini kullanın ve kaydedin.</p>
-  <label class="settings-field"><span>Mağaza rolü</span><select data-role-defaults-role>
-   ${entries.map(([key,preset])=>html`<option value="${esc(key)}">${esc(preset.label)}</option>`).join('')}
-  </select></label>
+  <p class="settings-field"><strong>Mağaza Yetkilisi</strong></p>
   <div data-role-defaults-editor>${roleForm(result,role,state)}</div>
  </section>`;
 }
@@ -74,13 +72,9 @@ export function previewCancellationChoices(grants,source,catalog){
 export function bindRoleDefaults(root,result,{drafts,current,state,onUpdated,roleSource}){
  const panel=root?.matches('[data-application-role-defaults]')?root:root?.querySelector('[data-application-role-defaults]');
  if(!panel)return;
- const selector=panel.querySelector('[data-role-defaults-role]'),editor=panel.querySelector('[data-role-defaults-editor]');
+ const editor=panel.querySelector('[data-role-defaults-editor]');
  const active=()=>panel.isConnected&&current();
- let role=selector.value;
- if(roleSource&&Object.hasOwn(result.roles,roleSource.role)){
-  role=selector.value=roleSource.role;
-  editor.innerHTML=roleForm(result,role,state);
- }
+ const role='store_manager';
 
  function bindForm(){
   const form=editor.querySelector('[data-role-defaults-form]'),preset=result.roles[role];
@@ -141,16 +135,7 @@ export function bindRoleDefaults(root,result,{drafts,current,state,onUpdated,rol
   }
  }
 
- selector.onchange=async()=>{
-  const next=selector.value;
-  selector.value=role;
-  if(next===role||!Object.hasOwn(result.roles,next)||!active())return;
-  selector.disabled=true;
-  try{
-   if(!await drafts.canLeave()||!active())return;
-   role=next;selector.value=role;editor.innerHTML=roleForm(result,role,state);bindForm();
-  }finally{selector.disabled=false;}
- };
+
  bindForm();
 }
 

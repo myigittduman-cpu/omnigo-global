@@ -267,25 +267,18 @@ export async function customerPermissions(state,onSave,{selectedUser='',companyI
    }
    paintAccounts();paintMatrix();tabs.refresh();updateStatus();
   }
-  function selectRole(role,{restore=false}={}){
-   if(!userId||!Object.hasOwn(configuration.newRoleDefaults,role))return;
-   if(restore)roleResets.add(userId);
-   else roleResets.delete(userId);
-   const previous=JSON.parse(baseline);
-   configuration.roles[userId]=role;
-   if(!restore&&previous.roles[userId]===role){
-    if(Object.hasOwn(previous.users,userId))configuration.users[userId]=previous.users[userId];
-    else delete configuration.users[userId];
-   }else configuration.users[userId]=structuredClone(configuration.newRoleDefaults[role]);
-   paintAccounts();paintMatrix();updateStatus();
-   heading.querySelector(restore?'[data-load-role-defaults]':'[data-user-store-role]')?.focus({preventScroll:true});
-  }
   async function restoreRoleDefaults(){
    const account=accounts.get(userId);
-   const role=heading.querySelector('[data-user-store-role]').value;
-   const message=text`${account.name} için kişiye özel izinler seçili rolün varsayılanlarıyla değiştirilsin mi? Yeni izinler Kaydet ile uygulanır.`;
+   const role=configuration.roles[userId]||'store_manager';
+   const defaults=configuration.newRoleDefaults?.[role];
+   if(!account||!defaults)return;
+   const message=text`${account.name} için kişiye özel izinler hesabın başlangıç izinleriyle değiştirilsin mi? Yeni izinler Kaydet ile uygulanır.`;
    if(!await confirmAction(message,{heading:t('Varsayılana dön'),approveLabel:t('Varsayılanı uygula')}))return;
-   if(current()&&!busy&&accounts.get(userId)===account)selectRole(role,{restore:true});
+   if(!current()||busy||accounts.get(userId)!==account)return;
+   roleResets.add(userId);
+   configuration.users[userId]=structuredClone(defaults);
+   paintAccounts();paintMatrix();updateStatus();
+   heading.querySelector('[data-load-role-defaults]')?.focus({preventScroll:true});
   }
   async function save(){
    if(busy||!current())return false;
@@ -343,7 +336,6 @@ export async function customerPermissions(state,onSave,{selectedUser='',companyI
     else configuration.notifications[input.dataset.customerNotification]=input.checked;
    }
    if(input.hasAttribute('data-city-setting'))configuration.cities=[...form.querySelectorAll('[data-city-setting]:checked')].map(el=>el.value);
-   if(input.hasAttribute('data-user-store-role'))selectRole(input.value);
    if(input.hasAttribute('data-inventory-mode')){
     configuration.inventory=inventoryModeSelection(input.value,configuration.inventoryManagement);
     form.querySelector('[data-selected-inventory-description]').innerHTML=selectedInventoryDescription(configuration);

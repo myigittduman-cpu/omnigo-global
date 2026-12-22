@@ -13,6 +13,7 @@ final class InventoryRoutes
         $company=$this->security->company($user,$_GET['company']??null);
         $policy=new CustomerPermissions($this->db,$company);$policy->require($user,'inventory');
         if($method!=='GET'&&$policy->inventoryViewOnly($user))Http::fail(403,'Bu mağazada Stok Kartları yalnızca görüntülenebilir.');
+        $operator=($user['role']??'')==='admin'||CustomerPermissions::storeOperator($this->db,$user,$company);
         try{
             if(($match[1]??'')==='marketplace-products'){
                 $catalogOnly=$policy->protectsLifecycle($user);
@@ -32,11 +33,11 @@ final class InventoryRoutes
             }
             if(in_array($match[1]??'',InventoryContentRoutes::ROUTES,true))(new InventoryContentRoutes($this->db))->handle($match[1],$company,$method,$user);
             if(in_array($match[1]??'',['categories','category-assignment'],true)){
-                if($method==='GET'&&$match[1]==='categories'&&($policy->protectsLifecycle($user)||CustomerPermissions::storeOverview($this->db,$user,$company))){
+                if(!$operator&&$method==='GET'&&$match[1]==='categories'&&($policy->protectsLifecycle($user)||CustomerPermissions::storeOverview($this->db,$user,$company))){
                     $policy->require($user,'inventory');
                     Http::json(['items'=>(new InventoryCategories($this->db))->list($company),'channels'=>[]]);
                 }
-                Security::admin($user);
+                if(!$operator)Security::admin($user);
                 $categories=new InventoryCategories($this->db);
                 if($match[1]==='categories'){
                     if($method==='GET')Http::json(['items'=>$categories->list($company),'channels'=>($company===1||InventoryWorkflow::enabled($this->db,$company))?(new InventoryChannelTemplates($this->db))->channels($company):[]]);
@@ -71,7 +72,7 @@ final class InventoryRoutes
             }
             if(($match[1]??'')==='purchase-price'&&$method==='POST'){$policy->require($user,'inventory','editPurchasePrice');Http::json((new InventoryPurchasePrices($this->db))->save($company,Http::body(),$user));}
             if(($match[1]??'')==='purchase-price-import'){
-                Security::admin($user);
+                if(!$operator)Security::admin($user);
                 $import=new InventoryPurchaseImport($this->db);
                 $id=$_GET['importId']??null;
                 if($method==='GET'&&isset($_GET['query']))Http::json($import->search($company,$id,$_GET['query'],$user));
@@ -93,11 +94,11 @@ final class InventoryRoutes
                     Http::json(['items'=>[]]);
                 }
                 $filter=(string)($_GET['filter']??'stocked');
-                if($filter==='removed')Security::admin($user);
+                if(!$operator&&$filter==='removed')Security::admin($user);
                 $flags=CustomerSensitiveVisibility::flags($this->db,$user,$company,'inventory');
                 $categoryIds=[];
                 if(isset($_GET['stockCategory'])){
-                    if(!$policy->protectsLifecycle($user))Security::admin($user);
+                    if(!$operator&&!$policy->protectsLifecycle($user))Security::admin($user);
                     $categoryIds=(new InventoryCategories($this->db))->subtree($company,$_GET['stockCategory']);
                 }
                 $data=(new InventoryRead($this->db))->listing($company,(string)($_GET['query']??''),(int)($_GET['page']??0),$filter,(string)($_GET['provider']??''),(int)($_GET['pageSize']??10),(string)($_GET['category']??''),(string)($_GET['sort']??'stable'),$flags,$categoryIds);
@@ -107,24 +108,24 @@ final class InventoryRoutes
                 $data['channelPricePreview']=$data['capabilities']['editPurchasePrice']
                     && (new InventoryPricePreviewWorkspace($this->db))->enabled($company);
                 $data['sensitiveVisibility']=$flags;
-                $data['newProductWorkflow']=($user['role']??'')==='admin'&&InventoryWorkflow::enabled($this->db,$company);
+                $data['newProductWorkflow']=$operator&&InventoryWorkflow::enabled($this->db,$company);
                 $stockPolicy=new MarketplaceStockPolicy($this->db);
-                $data['marketplaceManagement']=($user['role']??'')==='admin'&&$stockPolicy->enabled($company);
+                $data['marketplaceManagement']=$operator&&$stockPolicy->enabled($company);
                 $targets=$data['marketplaceManagement']&&empty($data['settings']['marketplaceStockReadOnly'])
                     ?(new MarketplaceStockQueue($this->db,$stockPolicy))->targets($company,array_column($data['items'],'key')):[];
                 foreach($data['items'] as &$item){$item['sensitiveVisibility']=$data['sensitiveVisibility'];if($data['marketplaceManagement'])$item['marketplaceStockTargets']=$targets[$item['key']]??[];}unset($item);
                 Http::json($data);
             }
             if(($match[1]??'')==='products'&&$method==='POST'){
-                Security::admin($user);
+                if(!$operator)Security::admin($user);
                 Http::json((new InventoryManual($this->db))->create($company,Http::body(associative:true),(int)$user['id']),201);
             }
             if(($match[1]??'')==='visibility'&&$method==='POST'){
-                Security::admin($user);
+                if(!$operator)Security::admin($user);
                 Http::json((new InventoryVisibility($this->db))->change($company,Http::body(),(int)$user['id']));
             }
             if(($match[1]??'')==='matching'&&$method==='POST'){
-                Security::admin($user);$input=Http::body();
+                if(!$operator)Security::admin($user);$input=Http::body();
                 if(!is_string($input['productKey']??null)||!is_array($input['providers']??null))throw new \InvalidArgumentException('Ürün ve pazaryerlerini kontrol edin.');
                 Http::json((new InventoryMatching($this->db))->request($company,$input['productKey'],$input['providers']),202);
             }
@@ -146,7 +147,7 @@ final class InventoryRoutes
             }
             if(($match[1]??'')==='history'&&$method==='GET'){
                 $policy->require($user,'inventory','viewMovements');
-                $stockPolicy=new MarketplaceStockPolicy($this->db);$marketplace=$user['role']==='admin'&&$stockPolicy->option($company)!==null;
+                $stockPolicy=new MarketplaceStockPolicy($this->db);$marketplace=$operator&&$stockPolicy->option($company)!==null;
                 $through=($_GET['to']??'')!==''?Validation::date($_GET['to']):null;
                 $flags=CustomerSensitiveVisibility::flags($this->db,$user,$company,'inventory',$through);
                 $history=(new InventoryHistory($this->db))->listing($company,(string)($_GET['productKey']??''),(string)($_GET['from']??''),(string)($_GET['to']??''),(string)($_GET['before']??''),$flags,$marketplace,isset($_GET['page'])?(int)$_GET['page']:null,(int)($_GET['pageSize']??50));

@@ -25,6 +25,18 @@ function expectDenied(callable $action, int $status = 403): void
     throw new RuntimeException('Yetkisiz işlem kabul edildi.');
 }
 
+foreach ([null,CustomerAccountRoles::MANAGER] as $role) {
+    check(CustomerAccountRoles::requestedRole($role) === CustomerAccountRoles::MANAGER, 'Yeni hesap rolü Mağaza Yetkilisi olmalı.');
+}
+foreach ([CustomerAccountRoles::LOGISTICS,CustomerAccountRoles::STORE_ADMIN,'admin','',false] as $role) {
+    expectDenied(fn() => CustomerAccountRoles::requestedRole($role), 400);
+}
+$presets = CustomerAccountRoles::visiblePresets(['roles'=>CustomerAccountRoles::LABELS,'actions'=>['view']]);
+check(array_keys($presets['roles']) === [CustomerAccountRoles::MANAGER] && $presets['actions'] === ['view'], 'Eski profiller yeni rol seçiminde görünmemeli.');
+$permissionEdit=['roleChanges'=>(object)[],'userChanges'=>[2=>['orders'=>['view'=>false]]],'roleResets'=>[3]];
+check(CustomerAccountRoles::permissionRequest($permissionEdit) === $permissionEdit,'Yetki düzenleme ve kişisel varsayılanları yükleme korunmalı.');
+expectDenied(fn() => CustomerAccountRoles::permissionRequest(['roleChanges'=>[2=>CustomerAccountRoles::MANAGER]]),400);
+
 $db = new Database(['dsn' => 'sqlite::memory:']);
 $db->pdo->exec(file_get_contents(__DIR__.'/schema.sqlite.sql'));
 InventorySchema::install($db);

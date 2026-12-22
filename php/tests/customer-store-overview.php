@@ -27,6 +27,8 @@ foreach([2=>'TERZİOĞLU SHOP',4=>'FIESTA ANKASTRE'] as $id=>$name){
     verify(CustomerPermissions::storeOverview($db,$user,$id)&&$after['storeOverview']&&$after['overviewLayout']==='tabs','Store view');
     verify(!CustomerPermissions::storeOverview($db,$admin,$id)&&!isset($policy->access($admin)['storeOverview']),'Admin unaffected');
     verify(!CustomerPermissions::storeOverview($db,$user,6-$id),'Tenant boundary');
+    verify(Omnigo\InboxReplyPolicy::storeAccess($db,$user,$id),'Own store inline reply');
+    verify(!Omnigo\InboxReplyPolicy::storeAccess($db,$user,6-$id),'Deny another store reply');
     foreach(['overview','overviewSales','overviewTop','fileCenter','orders','inbox','returns','inventory','shipments','analytics','financeProfitability','payments','support','connections'] as $page){
         verify($after['pages'][$page]==='shown'&&$after['grants'][$page]['view'],$page);
     }
@@ -38,7 +40,22 @@ foreach([2=>'TERZİOĞLU SHOP',4=>'FIESTA ANKASTRE'] as $id=>$name){
         verify((!empty($actions['view'])&&$enabled)===(!empty($prior['view'])&&!empty($prior[$action])),"Unexpected action change $page.$action");
     }
 }
+foreach([2,4] as $id){
+    $user=['id'=>9,'role'=>'client','company_id'=>$id];
+    $all=\Omnigo\CustomerPermissionCatalog::pages()['inventory']['actions'];
+    $template=['storeAccessTemplate'=>true,'workspacePolicy'=>['inventory'=>['mode'=>'horoz'],'pages'=>['inventory'=>'shown'],
+        'users'=>[9=>['inventory'=>array_fill_keys($all,true),'orders'=>['view'=>false]]]]];
+    $set=fn($value)=>$db->run('UPDATE company_profiles SET payload=? WHERE company_id=?',[json_encode($value,JSON_THROW_ON_ERROR),$id]);
+    $set($template);
+    verify(CustomerPermissions::storeOperator($db,$user,$id),'Store operator');
+    verify(!(new CustomerPermissions($db,$id))->allows($user,'orders'),'Personal revocation');
+    verify(!CustomerPermissions::storeOperator($db,$user,6-$id),'No other company');
+    $template['workspacePolicy']['users'][9]['inventory']['editStock']=false;
+    $set($template);
+    verify(!CustomerPermissions::storeOperator($db,$user,$id),'No operator after revocation');
+}
 foreach([1,5] as $id){
+    verify(!Omnigo\InboxReplyPolicy::storeAccess($db,['id'=>9,'role'=>'client','company_id'=>$id],$id),'Keep other stores out');
     $user=['id'=>9,'role'=>'client','company_id'=>$id];
     verify(!isset((new CustomerPermissions($db,$id))->access($user)['storeOverview']),'Other stores unaffected');
 }

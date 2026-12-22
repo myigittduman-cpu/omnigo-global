@@ -12,8 +12,9 @@ final class InboxWorker
         $now??=time();$job=$this->claim($now);if(!$job)return false;
         $provider=null;$gate=new ProviderRequestGate($this->db);$token=null;$failure=null;
         try{
-            $actor=$this->db->one("SELECT u.role,COALESCE(c.active,1) AS active FROM users u LEFT JOIN account_controls c ON c.user_id=u.id WHERE u.id=?",[$job['user_id']]);
-            if(!$actor||$actor['role']!=='admin'||!(int)$actor['active'])throw new InboxFailure(403);
+            $actor=$this->db->one("SELECT u.id,u.role,u.company_id,COALESCE(c.active,1) AS active FROM users u LEFT JOIN account_controls c ON c.user_id=u.id WHERE u.id=?",[$job['user_id']]);
+            if(!$actor||!(int)$actor['active'])throw new InboxFailure(403);
+            if($actor['role']!=='admin'&&($job['kind']!=='reply'||!InboxReplyPolicy::storeAccess($this->db,$actor,(int)$job['company_id'])))throw new InboxFailure(403);
             if($job['kind']===MediaMarktInbox::JOB){
                 $provider='mediamarkt';
                 $company=(int)$job['company_id'];

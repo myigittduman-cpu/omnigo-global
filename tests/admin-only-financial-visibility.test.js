@@ -30,18 +30,18 @@ test('Ayarlar iptal/iade alanları için müşteriye açılabilir bir kontrol su
  assert.match(sections,/data-section="orders"/);
 });
 
-test('Bölüm seçimleri üç rolü ayırır ve eski görünürlük değerlerini doğru gösterir',()=>{
+test('Bölümlerde tek müşteri rolü seçilir ve önceki kapsam korunur',()=>{
  const catalog={orders:{label:'Siparişler',actions:['view']},payments:{label:'Hakedişler',actions:['view']}};
  const defaults={orders:{view:true},payments:{view:false}};
  const config={pages:{orders:'shown',payments:'shown'},defaults,users:{7:defaults},roles:{7:'accounting_logistics'},roleDefaults:{accounting_logistics:defaults}};
  const options=page=>permissionSections({[page]:catalog[page]},config);
- assert.equal((options('payments').match(/<option /g)||[]).length,8);
+ assert.equal((options('payments').match(/<option /g)||[]).length,5);
  assert.doesNotMatch(options('payments'),/>Müşteri(?:\s*\/[^<]*)?<\/option>/);
  assert.match(options('payments'),/value="admin_manager" selected/);
  assert.match(options('orders'),/value="all_roles" selected/);
  assert.match(permissionMatrix(catalog,{view:'Görüntüleme'},config,'7'),/fieldset class="permission-card" disabled><legend>Hakedişler/);
  config.pages.payments='accounting_logistics';
- assert.match(options('payments'),/value="accounting_logistics" selected>[^<]*Muhasebe/);
+ assert.match(options('payments'),/value="accounting_logistics" selected>Mevcut özel kapsam/);
  assert.match(permissionMatrix(catalog,{view:'Görüntüleme'},config,'7'),/fieldset class="permission-card" ><legend>Hakedişler/);
  config.pages.payments='removed';
  assert.match(options('payments'),/value="removed" selected/);

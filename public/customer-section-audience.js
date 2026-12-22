@@ -5,12 +5,12 @@ const supportAudiences={accounting_logistics:'hidden',admin_logistics:'admin',st
 
 export const sectionAudiences={
  admin:['Omnigo',['admin']],
- accounting_logistics:['Muhasebe & Lojistik',[logistics]],
+ accounting_logistics:['Mevcut özel kapsam',[logistics]],
  store_manager:['Mağaza Yetkilisi',[manager]],
- admin_logistics:['Omnigo / Muhasebe & Lojistik',['admin',logistics]],
+ admin_logistics:['Omnigo / mevcut özel kapsam',['admin',logistics]],
  admin_manager:['Omnigo / Mağaza Yetkilisi',['admin',manager]],
- store_roles:['Muhasebe & Lojistik / Mağaza Yetkilisi',[logistics,manager]],
- all_roles:['Tüm roller',['admin',logistics,manager]],
+ store_roles:['Mağaza Yetkilisi',[logistics,manager]],
+ all_roles:['Omnigo / Mağaza Yetkilisi',['admin',logistics,manager]],
  hidden:['Hiçbir rolde gösterme',[]]
 };
 

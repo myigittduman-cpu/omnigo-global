@@ -12,7 +12,7 @@ final class ProductStockTransfer
     }
     public function submit(int $company,array $input,array $user):array
     {
-        Security::admin($user);
+        if(($user['role']??'')!=='admin'&&!CustomerPermissions::storeOperator($this->db,$user,$company))Http::fail(403,'Bu mağazada ürün yönetimi yetkiniz yok.');
         $id=self::transferId($input['requestId']);
         $transfers=new MarketplaceListingTransfers($this->db,$this->vault);
         $common=(new InventoryCommonStock($this->db))->enabled($company);

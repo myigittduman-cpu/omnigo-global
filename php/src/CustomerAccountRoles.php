@@ -21,6 +21,29 @@ final class CustomerAccountRoles
         return self::validate($value ?? self::MANAGER);
     }
 
+    /** Historical profile keys still control grants. Never promote a stale logistics request. */
+    public static function requestedRole(mixed $value): string
+    {
+        if ($value !== null && $value !== self::MANAGER) {
+            Http::fail(400, 'Yeni müşteri hesapları yalnızca Mağaza Yetkilisi olarak açılabilir. Sayfayı yenileyin.');
+        }
+        return self::MANAGER;
+    }
+
+    public static function permissionRequest(array $data): array
+    {
+        if ((array)($data['roleChanges'] ?? []) !== []) {
+            Http::fail(400, 'Mağaza rolü değiştirilemez. Sayfayı yenileyip kullanıcı yetkilerini düzenleyin.');
+        }
+        return $data;
+    }
+
+    public static function visiblePresets(array $data): array
+    {
+        $data['roles'] = array_intersect_key($data['roles'], [self::MANAGER => true]);
+        return $data;
+    }
+
     public static function validate(mixed $value): string
     {
         if (!is_string($value) || !isset(self::LABELS[$value])) {
@@ -76,13 +99,13 @@ final class CustomerAccountRoles
         ];
         $effectiveRole=$role??self::MANAGER;
         $useStore=$effectiveRole===self::MANAGER&&!empty($config['usesStoreDefaultsForNewAccounts'])
-            &&empty($config['newRoleDefaultVersions'][$effectiveRole]);
+            &&(empty($config['newRoleDefaultVersions'][$effectiveRole])||($profile['storeAccessTemplate']??false)===true);
         $roleDefaults=$newAccount?$config['newRoleDefaults']:self::newDefaults($config['defaults'],false);
         $standard=CustomerWorkspaceStandard::enabled($profile);
         $grants = CustomerPermissionCatalog::validateGrants($standard||$role===null||($newAccount&&$useStore)
             ?$config['defaults']:$roleDefaults[$effectiveRole],$effectiveRole);
         // Explicit store opt-in applies only at creation, never to saved personal permissions.
-        if(!$standard&&$newAccount&&($profile['overviewLayout']??null)==='tabs'&&($profile['newAccountOverviewTabs']??false)===true){
+        if(!$standard&&!$useStore&&$newAccount&&($profile['overviewLayout']??null)==='tabs'&&($profile['newAccountOverviewTabs']??false)===true){
             foreach(['overview','overviewSales','overviewTop','overviewWork'] as $page)$grants[$page]['view']=true;
         }
         $policy['users'][$id] = InventoryModelPermissions::apply($grants, $config['inventory']['mode']);

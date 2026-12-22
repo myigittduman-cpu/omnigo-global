@@ -9,7 +9,11 @@ final class InventoryContentRoutes
 
     public function handle(string $route,int $company,string $method,array $user):never
     {
-        Security::admin($user);
+        if(($user['role']??'')!=='admin'){
+            // Warehouse administration and channel template settings stay administrator-only.
+            if($route==='warehouse-reference'||($route==='channel-templates'&&$method!=='GET')
+                ||!CustomerPermissions::storeOperator($this->db,$user,$company))Security::admin($user);
+        }
         if($route==='listing-brands'){
             if($method!=='GET')Http::fail(405,'Marka dizini yalnızca görüntülenebilir.');
             (new CustomerPermissions($this->db,$company))->require($user,'inventory','viewMarketplaceStocks');

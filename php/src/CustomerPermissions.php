@@ -28,6 +28,13 @@ final class CustomerPermissions
         return self::overviewStore($db,$company,(string)($row['name']??''));
     }
 
+    public static function storeOperator(Database $db,array $user,int $company):bool
+    {
+        if(!self::ownStore($user,$company)||(int)($user['id']??0)<1)return false;
+        $policy=new self($db,$company);
+        return !empty($policy->access($user)['storeOperator']);
+    }
+
     private static function ownStore(array $user,int $company):bool
     {
         return isset(self::OVERVIEW_STORES[$company])&&($user['role']??null)==='client'&&(int)($user['company_id']??0)===$company;
@@ -207,7 +214,10 @@ final class CustomerPermissions
             }
         }
         if($storeOverview){
+            $catalog=CustomerPermissionCatalog::pages();
             foreach(self::OVERVIEW_PAGES as $page){
+                // Once the store template is installed, personal changes take precedence.
+                if(($this->profile['storeAccessTemplate']??false)===true&&isset($catalog[$page]))continue;
                 $actions=$grants[$page]??[];
                 // A dormant grant must not become effective when the page becomes visible.
                 if(($pages[$page]??null)!=='shown'||empty($actions['view']))$actions=array_fill_keys(array_keys($actions),false);
@@ -218,7 +228,13 @@ final class CustomerPermissions
                 $grants[$page]=$actions;
             }
         }
-        return ['version'=>$this->version,'pages'=>$pages,'grants'=>$grants,'notifications'=>CustomerNotificationRecipients::effective($config,$user),
+        if($storeOverview&&($this->profile['storeAccessTemplate']??false)===true&&!$this->inventoryViewOnly($user)){
+            $storeOperator=(int)($user['id']??0)>0;
+            foreach($catalog['inventory']['actions'] as $action){
+                if(empty($grants['inventory'][$action]))$storeOperator=false;
+            }
+        }
+        return [...(!empty($storeOperator)?['storeOperator'=>true]:[]),'version'=>$this->version,'pages'=>$pages,'grants'=>$grants,'notifications'=>CustomerNotificationRecipients::effective($config,$user),
             'cityProductsAvailable'=>$config['cityProductsAvailable'],
             ...($config['setupOptions']===null?[]:['setupOptions'=>$config['setupOptions']]),
             ...($user['role']==='client'?[

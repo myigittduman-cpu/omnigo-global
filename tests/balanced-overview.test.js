@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {overviewDailyData,overviewSalesDistribution} from '../public/balanced-overview.js';
-import {applyWorkspaceDesign,workspaceDesign} from '../public/workspace-design-state.js';
+import {applyWorkspaceDesign,workspaceDesign,applyWorkspaceProfile,resetWorkspaceProfile} from '../public/workspace-design-state.js';
 test('Günlük grafik aktarılan verileri kullanır, eksik bir günü sıfıra dönüştürmez',()=>{
  const data={channels:[{name:'Hepsiburada',status:'active'},{name:'n11',status:'active'},{name:'Koçtaş',status:'inactive'}],marketplaceSales:{channels:[
   {channel:'Hepsiburada',available:true,days:[{date:'2026-10-30',turnoverCents:11550,amountCents:10050},{date:'2026-10-31',turnoverCents:5000}]},
@@ -57,4 +57,18 @@ test('Ciro erişimi olmayan kullanıcı için satış halkası yalnızca sipari�
  assert.match(markup,/data-default="4"/);
  assert.match(markup,/data-share="%75"/);
  assert.doesNotMatch(markup,/₺|ciro/i);
+});
+
+test('workspace profiles follow store and audience, not individual users or slow responses',()=>{
+ const admin={user:{role:'admin'},company:1},client={user:{role:'client',companyId:1},company:1};
+ const profile={company:1,audience:'admin',mode:'classic',version:7};
+ assert.equal(applyWorkspaceProfile(admin,profile),true);
+ assert.equal(applyWorkspaceProfile(client,profile),false);
+ assert.equal(applyWorkspaceProfile(admin,{...profile,version:6}),false);
+ assert.equal(applyWorkspaceProfile({...admin,company:2},profile),false);
+ assert.equal(applyWorkspaceProfile(client,{...profile,version:1,audience:'client',mode:'balanced'}),true);
+ assert.equal(applyWorkspaceDesign({mode:'classic',version:8}),false);
+ assert.equal(workspaceDesign().mode,'balanced');
+ resetWorkspaceProfile();
+ assert.equal(workspaceDesign().mode,'classic');
 });

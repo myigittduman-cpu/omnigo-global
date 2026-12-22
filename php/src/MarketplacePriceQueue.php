@@ -27,7 +27,7 @@ final class MarketplacePriceQueue
         $this->install();
         return TransactionRetry::run($this->db,function()use($company,$id,$key,$price,$actor,$approvedTarget){
             $this->db->one('SELECT id FROM companies WHERE id=?'.$this->db->lock(),[$company]);
-            Security::admin($actor);
+            MarketplaceStockPolicy::requireOperator($this->db,$company,$actor);
             if(!MarketplaceStockJob::allowed($this->db,MarketplaceStockPilot::load(),$company))throw new \DomainException('Model bu mağazada kapalı.');
             $old=$this->db->one('SELECT price,product_key,actor_id FROM marketplace_price_jobs WHERE company_id=? AND request_id=?',[$company,$id]);
             if($old){

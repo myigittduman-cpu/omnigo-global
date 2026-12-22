@@ -12,7 +12,11 @@ final class AccountDirectoryRoutes
         Security::admin($actor);$directory=new AccountDirectory($this->db);$writer=new AccountDirectoryWriter($this->db);
         if($path==='/api/admin/users'){
             if($method==='GET')Http::json($directory->listing($actor,$_GET));
-            if($method==='POST')Http::json(['user'=>$writer->save($actor,null,Http::body())],201);
+            if($method==='POST'){
+                $body=Http::body();
+                if(($body['role']??null)==='client')$body['storeRole']=CustomerAccountRoles::requestedRole($body['storeRole']??null);
+                Http::json(['user'=>$writer->save($actor,null,$body)],201);
+            }
         }
         if(preg_match('#^/api/admin/users/(\d+)(?:/(portrait|sessions))?$#D',$path,$match)){
             $id=(int)$match[1];$action=$match[2]??'';

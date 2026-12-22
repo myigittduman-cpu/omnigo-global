@@ -143,10 +143,10 @@ final class MarketplaceListingTransferWorker
     private function advance(array $row,array &$line,array $approved): void
     {
         $company=(int)$row['company_id'];$id=(int)$row['actor_id'];
-        $actor=$this->db->one('SELECT id,role FROM users WHERE id=?',[$id])??[];
+        $actor=MarketplaceStockPolicy::activeOperator($this->db,$company,$id)??[];
         $blocked=match(true){
-            ($actor['role']??null)!=='admin'||!(new Security($this->db,[]))->active($id)
-                =>'Aktarımı başlatan yönetici artık etkin değil.',
+            !$actor
+                =>'Aktarımı başlatan hesabın yetkisi artık geçerli değil.',
             !MarketplaceStockJob::allowed($this->db,$this->pilot,$company)
                 =>'Bu mağazada pazaryerine gönderim kapalı.',
             time()-(int)($row['created']/1000000)>=5400&&!$this->currentSync($row)

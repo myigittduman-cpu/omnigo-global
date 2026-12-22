@@ -47,7 +47,8 @@ export function bindInventory(app,state){
  const root=app.querySelector('[data-inventory]');if(!root)return;
  const view=state.view,storeOverview=view==='inventory'&&usesStoreOverview(state),direct=view==='inventory'&&usesVizyonaInventory(state),stockCards=view==='stockCards'||storeOverview||direct;
  const token=workspaceToken(state),current=()=>root.isConnected&&sameWorkspace(state,token)&&state.view===view;
- const model={storeOverview,admin:state.user.role==='admin',layout:state.data?.inventoryLayout,query:'',section:stockCards?'menu':'cards',filter:defaultInventoryFilter,provider:'',category:'',sort:defaultInventorySort,page:0,pageSize:10,data:null,error:'',busy:false,selected:new Set()};
+ const storeOperator=storeOverview&&state.data.workspaceAccess.storeOperator===true;
+ const model={storeOverview,storeOperator,admin:state.user.role==='admin'||storeOperator,layout:state.data?.inventoryLayout,query:'',section:stockCards?'menu':'cards',filter:defaultInventoryFilter,provider:'',category:'',sort:defaultInventorySort,page:0,pageSize:10,data:null,error:'',busy:false,selected:new Set()};
  const reads=latestPageRead(model,current);
  model.desktopCategories=Number(token.company)===1;
  root.addEventListener('input',event=>{
@@ -68,7 +69,7 @@ export function bindInventory(app,state){
  const categoryRead=stockCards?latestPageRead(categoryState,current):null;
  const categorySnapshot=stockCards?pageSnapshot(state,view,[]):null;
  async function readWarehouseReference(){
-  if(!stockCards||!model.admin||!model.desktopCategories||model.warehouseReference!==undefined||model.warehouseLoading)return;
+  if(!stockCards||!model.admin||model.storeOperator||!model.desktopCategories||model.warehouseReference!==undefined||model.warehouseLoading)return;
   model.warehouseLoading=true;
   try{const data=await api(endpoint('/warehouse-reference'));if(current()){model.warehouseReference=data.reference;model.warehouseError='';}}
   catch(error){if(current())model.warehouseError=error.message;}
@@ -76,7 +77,7 @@ export function bindInventory(app,state){
  }
  const listParams=()=>new URLSearchParams({query:model.query,page:model.page,pageSize:model.pageSize,filter:model.filter,provider:model.provider,category:model.category,sort:inventorySortName(model.sort),...(stockCards&&model.stockCategory?{stockCategory:model.stockCategory}:{})});
  const search=bindLiveSearch(root,{formSelector:'[data-inventory-search]',fieldName:'query',current,isBusy:()=>model.busy});
- const importHeading=mountInventoryImportHeading(root,{admin:model.admin,onOpen:()=>{if(!model.admin||!current())return;void openInventoryImportDashboard({state,token,current,getData:()=>model.data,read:signal=>api(endpoint('?'+listParams()),'GET',undefined,{signal}),onData:data=>{if(current()&&model.data){model.data.connectionImports=data?.connectionImports||[];model.data.metadata=data?.metadata;for(const key of ['progress','initialImport'])if(data?.[key]!==undefined)model.data[key]=data[key];snapshot.save(model);paint();}}}).then(controller=>{importDashboard?.dispose();importDashboard=controller;});}});
+ const importHeading=mountInventoryImportHeading(root,{admin:model.admin&&!storeOperator,onOpen:()=>{if(!model.admin||!current())return;void openInventoryImportDashboard({state,token,current,getData:()=>model.data,read:signal=>api(endpoint('?'+listParams()),'GET',undefined,{signal}),onData:data=>{if(current()&&model.data){model.data.connectionImports=data?.connectionImports||[];model.data.metadata=data?.metadata;for(const key of ['progress','initialImport'])if(data?.[key]!==undefined)model.data[key]=data[key];snapshot.save(model);paint();}}}).then(controller=>{importDashboard?.dispose();importDashboard=controller;});}});
  const permissions=()=>inventoryCapabilities(state,model.data?.capabilities);
  let productDialog=null;
  function openEnteredProduct(item,{initialTab,newProduct=false,onReturn}){

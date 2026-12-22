@@ -350,4 +350,31 @@ $gateway->quantity=0;
 $f->db->run('UPDATE marketplace_stock_requests SET next_run=1 WHERE company_id=2');
 pilotCheck($f->worker->tick(time()+30)&&$f->status($id)==='succeeded'&&$gateway->posts===1,'Seven day reconciliation starts at submission.');
 
+foreach(['authorized','moved','revoked','inactive'] as $case){
+    $f=new MarketplaceStockPilotFixture();
+    \Omnigo\MarketplaceStockSchema::installAccess($f->db);
+    $f->db->run('INSERT OR REPLACE INTO marketplace_model_access(company_id,enabled) VALUES(2,1)');
+    $user=['id'=>20,'role'=>'client','company_id'=>2];
+    $f->db->run("UPDATE companies SET name='TERZİOĞLU SHOP' WHERE id=2");
+    $all=\Omnigo\CustomerPermissionCatalog::pages()['inventory']['actions'];
+    $template=['storeAccessTemplate'=>true,'workspacePolicy'=>['inventory'=>['mode'=>'horoz'],'pages'=>['inventory'=>'shown'],
+        'users'=>[20=>['inventory'=>array_fill_keys($all,true)]]]];
+    $save=fn(array $settings)=>$f->db->run('INSERT OR REPLACE INTO company_profiles(company_id,payload) VALUES(2,?)',[json_encode($settings,JSON_THROW_ON_ERROR)]);
+    $save($template);
+    pilotRejects(fn()=>$f->queue->submit(1,$f->inputs['n11'],$user),'Customer scope excludes other companies.');
+    $submitted=$f->queue->submit(2,$f->inputs['n11'],$user);
+    $record=$f->db->one('SELECT actor_id FROM marketplace_stock_requests WHERE company_id=2 AND request_id=?',[$submitted['requestId']]);
+    pilotCheck((int)$record['actor_id']===20,'Keep original client identity.');
+    if($case==='moved')$f->db->run('UPDATE users SET company_id=1 WHERE id=20');
+    if($case==='inactive')$f->db->run('INSERT OR REPLACE INTO account_controls(user_id,active) VALUES(20,0)');
+    if($case==='revoked'){
+        $template['workspacePolicy']['users'][20]['inventory']['editStock']=false;
+        $save($template);
+    }
+    $f->tick();
+    $result=$f->queue->get(2,$submitted['requestId'],$f->actor);
+    $expected=$case==='authorized'?'Kaynak pazaryeri stoğu yeniden doğrulanacak.':'İşlemi onaylayan hesap artık yetkili değil.';
+    pilotCheck($result['error']===$expected&&$f->gateways['n11']->posts===0,'Recheck original actor before enforcing common stock: '.$case);
+}
+
 echo "Pilot stok kuyruğu için $checks kontrol geçti.\n";
