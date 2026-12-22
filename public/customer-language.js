@@ -1,5 +1,6 @@
 // Only code-owned interface text is transformed. Names, documents and data stay intact.
 let customer=false;
+export const usesCustomerWording=()=>customer;
 export function setCustomerLanguage(role){customer=role==='client';}
 export function customerLanguage(source){
  if(typeof source!=='string')return source;

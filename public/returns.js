@@ -1,3 +1,4 @@
+import {takeNavigationRead} from './navigation-prefetch.js';
 import {latestPageRead} from './latest-page-read.js';
 import {paintContent} from './content-paint.js';
 import {pageSnapshot} from './workspace-page-cache.js';
@@ -38,7 +39,9 @@ export function bindReturns(app,state){
   root.setAttribute('aria-busy','true');
   if(!model.data)paint();
   const path=state.user?.role==='admin'?'/admin/returns':'/returns';
-  try{const data=await api(path+'?'+query,'GET',undefined,{signal:request.signal});if(request.active()&&!blocked()){
+  try{const url=path+'?'+query;
+   const preview=!shopify&&!model.data&&takeNavigationRead(state,'returns',url);
+   const data=await (preview||api(url,'GET',undefined,{signal:request.signal}));if(request.active()&&!blocked()){
    for(const name of filterFields)model[name]=filters[name];
    model.data=data;markPageUpdated();model.page=data.page;model.pageSize=data.pageSize;snapshot.save(model);loaded=true;
   }}

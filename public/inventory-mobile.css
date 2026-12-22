@@ -46,3 +46,12 @@
  [data-inventory] .inventory-page-controls>span{font-size:12px}
  [data-inventory] .inventory-coverage{font-size:12px;line-height:1.6;overflow-wrap:anywhere}
 }
+
+/* Keep each product hint within its own field, including the last landscape column. */
+@media screen and (max-width:1024px), screen and (pointer:coarse){
+ #dialog .detailed-product-form .detailed-product-label{position:relative}
+ #dialog .detailed-product-label>.detailed-product-help{position:static}
+ #dialog .detailed-product-label .detailed-product-help .product-help-tooltip{
+  box-sizing:border-box;inset-inline:0 auto;width:min(220px,100%);max-width:100%;overflow-wrap:anywhere
+ }
+}

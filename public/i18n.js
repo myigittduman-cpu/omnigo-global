@@ -1,5 +1,5 @@
 // Presentation only: never translate record values, request parameters or status codes.
-import {customerLanguage} from './customer-language.js';
+import {customerLanguage,usesCustomerWording} from './customer-language.js';
 import {catalog as baseCatalog} from './locales/catalog.js';
 import {managementLabels} from './locales/management-clarity.js';
 const catalog={...baseCatalog,...managementLabels};
@@ -40,9 +40,20 @@ export function labelList(labels){
 export function labelRows(rows){
  return rows.map(row=>{const copy=[...row];Object.defineProperty(copy,1,{enumerable:true,get:()=>t(row[1])});return copy;});
 }
-export function text(strings,...values){
+// Cache only immutable source templates. Record values are interpolated on every render.
+const textTemplates=new WeakMap(),htmlTemplates=new WeakMap();
+function template(cache,strings,values,translate){
+ const reusable=strings.raw&&strings.length===values.length+1&&Object.isFrozen(strings);
+ const customer=usesCustomerWording();
+ const previous=reusable&&cache.get(strings);
+ if(previous&&previous.language===language&&previous.customer===customer)return previous.markup;
  const source=strings.reduce((result,part,index)=>result+part+(index<values.length?`{${index}}`:''),'');
- return t(source).replace(/\{(\d+)\}/g,(match,index)=>index<values.length?String(values[index]):match);
+ const markup=translate(source);
+ if(reusable)cache.set(strings,{language,customer,markup});
+ return markup;
+}
+export function text(strings,...values){
+ return template(textTemplates,strings,values,t).replace(/\{(\d+)\}/g,(match,index)=>index<values.length?String(values[index]):match);
 }
 const escapeAttribute=value=>String(value).replace(/[&"<>]/g,char=>({'&':'&amp;','"':'&quot;','<':'&lt;','>':'&gt;'}[char]));
 export function translateMarkup(source){
@@ -58,7 +69,7 @@ export function translateMarkup(source){
  });
 }
 export function html(strings,...values){
- const source=typeof strings==='string'?strings:strings.reduce((result,part,index)=>result+part+(index<values.length?`{${index}}`:''),'');
- return translateMarkup(source).replace(/\{(\d+)\}/g,(match,index)=>index<values.length?String(values[index]):match);
+ const markup=typeof strings==='string'?translateMarkup(strings):template(htmlTemplates,strings,values,translateMarkup);
+ return markup.replace(/\{(\d+)\}/g,(match,index)=>index<values.length?String(values[index]):match);
 }
 setLanguage(language,{persist:false});

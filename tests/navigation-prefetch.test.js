@@ -55,3 +55,18 @@ test('Sayfa numarası etkin konumu ve baş/son sayfayı korur, uzun listede sın
  assert.deepEqual(paginationNumbers(0,1),[0]);assert.deepEqual(paginationNumbers(50,100),[0,48,49,50,51,52,99]);
  const markup=paginationButtons({page:2,count:4,attribute:'data-orders-page'});assert.match(markup,/data-orders-page="2"[^>]*aria-current="page"/);assert.equal((markup.match(/aria-current="page"/g)||[]).length,1);assert.throws(()=>paginationButtons({attribute:'onclick'}));
 });
+test('Intent and first page share one exact read across order, return and inventory views',async()=>{
+ for(const role of ['admin','client'])for(const view of ['inventory','stockCards','orders','returns']){
+  clearPageSnapshots();
+  const s=state();s.user.role=role;
+  const plan=navigationRead(s,view);if(!plan){assert.equal(view,'returns');continue;}
+  let finish;
+  const request=new Promise(resolve=>{finish=resolve;});
+  const warm=createNavigationPrefetch({state:s,canOpen:()=>true,request:()=>request});
+  const work=warm(view);s.view=view;
+  assert.equal(takeNavigationRead(s,view,plan.path+'&other=1'),null);
+  assert.equal(takeNavigationRead(s,view,plan.path),request);
+  assert.equal(takeNavigationRead(s,view,plan.path),null);
+  finish({items:[]});await work;
+ }
+});

@@ -12,9 +12,10 @@ function wheelDistance(event,viewport){
 }
 
 function findViewport(event,doc,view,distance){
- for(const node of event.composedPath()){
+ const path=event.composedPath();
+ if(path[0]?.closest?.(nativeControls))return null;
+ for(const node of path){
   if(!(node instanceof view.Element))continue;
-  if(node.closest(nativeControls))return null;
   const root=node===doc.scrollingElement,limit=node.scrollHeight-node.clientHeight;
   if(node===doc.body&&!root)continue;
   if(limit>1){
@@ -50,7 +51,7 @@ export function observeVerticalWheel(doc,reduced){
   const elapsed=Math.max(1,Math.min(48,time-scroll.time));
   const remaining=scroll.goal-scroll.position;
   const done=Math.abs(remaining)<.8;
-  scroll.position=done?scroll.goal:scroll.position+remaining*(-Math.expm1(-elapsed/46));
+  scroll.position=done?scroll.goal:scroll.position+remaining*(-Math.expm1(-elapsed/30));
   scroll.time=time;
   scroll.node.scrollTo({top:scroll.position,behavior:'instant'});
   scroll.written=scroll.node.scrollTop;

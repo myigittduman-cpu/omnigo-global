@@ -1,3 +1,4 @@
+import {takeNavigationRead} from './navigation-prefetch.js';
 import {latestPageRead} from './latest-page-read.js';
 import {paintContent} from './content-paint.js';
 import {pageSnapshot} from './workspace-page-cache.js';
@@ -31,8 +32,10 @@ export function bindOrders(app,state){
  const menus=bindShipmentOperations(root);
  const paint=()=>{if(current())search.paint(()=>{menus.close();paintContent(root,ordersView(model));});};
  async function refresh({page=model.page,pageSize=model.pageSize,silent=false}={}){
-  if(!current()||model.busy)return;const request=reads.begin();let loaded=false;model.error='';if(!silent)paint();
-  try{const data=await api((state.user.role==='admin'?'/admin':'')+'/orders?'+new URLSearchParams({company:token.company,provider:model.provider,query:model.query,from:model.from,to:model.to,history:model.history?1:0,page,pageSize}),'GET',undefined,{signal:request.signal});if(request.active()){model.data=data;if(model.history&&data.historyStart)model.from=data.historyStart;markPageUpdated();model.page=data.page;model.pageSize=data.pageSize;snapshot.save(model);loaded=true;}}
+  if(!current()||model.busy)return;const request=reads.begin();let loaded=false;model.error='';if(!silent&&!model.data)paint();
+  try{const url=(state.user.role==='admin'?'/admin':'')+'/orders?'+new URLSearchParams({company:token.company,provider:model.provider,query:model.query,from:model.from,to:model.to,history:model.history?1:0,page,pageSize});
+   const preview=!shopify&&!model.data&&takeNavigationRead(state,'orders',url);
+   const data=await (preview||api(url,'GET',undefined,{signal:request.signal}));if(request.active()){model.data=data;if(model.history&&data.historyStart)model.from=data.historyStart;markPageUpdated();model.page=data.page;model.pageSize=data.pageSize;snapshot.save(model);loaded=true;}}
   catch(error){if(request.active()){
    if([401,403,404].includes(error.status)){model.data=null;snapshot.save(model);}
    model.error=error.message;

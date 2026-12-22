@@ -104,7 +104,20 @@ html body #app .workspace .delivery-search>:is(form,.delivery-filters)>label:has
  html body #app .workspace :is(.workspace-date-range,.orders-filters)>.document-output-actions>[data-table-page-output=print] {grid-area:var(--action-row)/2}
  html body #app .workspace :is(.workspace-date-range,.orders-filters)>.document-output-actions>[data-table-page-output=share] {grid-area:var(--action-row)/3}
  html body #app .workspace :is(.workspace-date-range,.orders-filters) .document-download-trigger {width:100%!important;gap:3px;padding-inline:2px!important}
- html body #app .workspace .workspace-date-range {--action-row:2}
+ /* Keep the two date actions side by side and reserve a row for exports. */
+ html body #app .workspace .workspace-date-range:has(>.document-output-actions:not([hidden])) {
+  grid-template-columns:repeat(2,minmax(0,1fr));
+  & >label:has(>input), & >.btn {grid-area:auto}
+  & >.document-output-actions:not([hidden]) {
+   grid-column:1/-1;
+   display:flex!important;
+   flex-wrap:wrap!important;
+   justify-self:start;
+  }
+ }
+ @media (max-width:380px) {
+  html body #app .workspace .orders-filters .document-download-trigger>svg:first-child {display:none}
+ }
  html body #app .workspace .orders-filters {--action-row:4}
  html body #app .workspace .orders-filters:has(>label:nth-of-type(4)) {--action-row:5}
  html body #app .workspace .shipment-status-legend {display:grid;grid-auto-columns:minmax(0,1fr);grid-auto-flow:column;gap:4px;width:100%}

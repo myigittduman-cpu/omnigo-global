@@ -1,6 +1,11 @@
 import {t as i18nT,text as i18nText,html as i18nHtml,currentLocale} from './i18n.js';
 import {esc} from './ui.js';
-const formatter=()=>new Intl.DateTimeFormat(currentLocale(),{timeZone:'Europe/Istanbul',day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
+const formats=new Map();
+function formatter(){
+ const locale=currentLocale();
+ if(!formats.has(locale))formats.set(locale,new Intl.DateTimeFormat(locale,{timeZone:'Europe/Istanbul',day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}));
+ return formats.get(locale);
+}
 export function notificationTime(value){
  if(typeof value!=='string'||!value)return '';
  // Legacy SQL timestamps, like the ISO timestamps in the feed, are stored in UTC.

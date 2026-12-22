@@ -1,5 +1,6 @@
 import {api} from './api.js';
 import {paintContent} from './content-paint.js';
+import {takeNavigationRead} from './navigation-prefetch.js';
 import {latestPageRead} from './latest-page-read.js';
 import {bindLiveSearch} from './live-search.js';
 import {readSearchFilters} from './search-input.js';
@@ -51,7 +52,9 @@ export function bindManagementOrders(root,state){
   if(!background)frame.setAttribute('aria-busy','true');
   const query=new URLSearchParams({company:token.company,view:'management',query:model.query,provider:model.provider,province:model.province,page,pageSize});
   try{
-   const data=await api('/admin/orders?'+query,'GET',undefined,{signal:request.signal});
+   const url='/admin/orders?'+query;
+   const preview=!shopify&&!model.data&&takeNavigationRead(state,'orders',url);
+   const data=await (preview||api(url,'GET',undefined,{signal:request.signal}));
    if(!request.active()||(background&&isEditing()))return;
    model.page=data.page;model.pageSize=data.pageSize;model.data=data;snapshot.save(model);paint(data);markPageUpdated();
    if(scroll)scrollTableStart(root,'.management-orders-scroll');

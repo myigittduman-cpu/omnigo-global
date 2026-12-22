@@ -5,7 +5,7 @@ export function enhanceTables(root=document){
  for(const table of root.querySelectorAll('table:not([data-print-only],[data-table-fit])')){
   if(table.closest('[data-print-only],.print-document'))continue;
   table.classList.add('corporate-table');
-  const columns=Math.max(1,...[...table.rows].slice(0,2).map(row=>[...row.cells].reduce((n,cell)=>n+cell.colSpan,0)));
+  const columns=Math.max(1,...[table.rows[0],table.rows[1]].filter(Boolean).map(row=>[...row.cells].reduce((n,cell)=>n+cell.colSpan,0)));
   table.style.setProperty('--table-mobile-width',Math.max(560,Math.min(2400,columns*145))+'px');
   let viewport=table.parentElement;
   if(!viewport.matches('.corporate-table-viewport,.inventory-stock-details-wrap,[class*="scroll"],[class*="table-wrap"],[class*="table-container"]')){
@@ -21,11 +21,13 @@ export function observeTables(root=document.body){
  enhanceTables(root);
  const pageHeights=observePageHeights(root);
  const observer=new MutationObserver(records=>{
+  const scopes=new Set();
   for(const record of records)for(const node of record.addedNodes){
-   if(node.nodeType!==1)continue;
-   if(node.matches('table,thead,tbody,tr,td,th'))enhanceTables(node.closest('table')?.parentElement||node);
-   else if(node.querySelector('table'))enhanceTables(node);
+   if(node.nodeType!==1||!node.isConnected)continue;
+   if(node.matches('table,thead,tbody,tr,td,th'))scopes.add(node.closest('table')?.parentElement||node);
+   else if(node.querySelector('table'))scopes.add(node);
   }
+  for(const scope of scopes)enhanceTables(scope);
   pageHeights.sync();
  });
  observer.observe(root,{childList:true,subtree:true});

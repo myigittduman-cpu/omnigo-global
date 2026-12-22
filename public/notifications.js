@@ -78,7 +78,9 @@ function paintNotifications(element,markup){
 }
 export function updateNotificationList(root,state){
  const bell=root.querySelector('.notification-bell'),count=notificationCount(state),badge=bell?.querySelector('.notification-count');
- if(badge){badge.textContent=count||'';badge.hidden=!count;bell.setAttribute('aria-label',i18nText`Bildirimler${count?i18nText`, ${count} okunmamış`:''}`);}
+ if(badge){if(badge.textContent!==String(count||''))badge.textContent=count||'';badge.hidden=!count;bell.setAttribute('aria-label',i18nText`Bildirimler${count?i18nText`, ${count} okunmamış`:''}`);}
+ // Opening the panel paints the latest feed synchronously before acknowledging it.
+ if(root.querySelector('.notification-panel')?.hidden)return;
  const active=document.activeElement,key=['notification','notificationFilter','notificationCategory','notificationAction'].find(key=>active?.dataset?.[key]),value=key?active.dataset[key]:null;
  const controls=root.querySelector('.notification-controls');
  if(controls)paintNotifications(controls,notificationControls(state));
@@ -119,7 +121,11 @@ export function bindNotifications(root,state,render){
   options.signal.addEventListener('abort',()=>observer.disconnect(),{once:true});
  }
  window.addEventListener('resize',positionPanel,options);
- window.addEventListener('scroll',positionPanel,{...options,passive:true,capture:true});
+ let positionFrame=0;
+ window.addEventListener('scroll',event=>{
+  if(panel.hidden||positionFrame||panel.contains(event.target))return;
+  positionFrame=requestAnimationFrame(()=>{positionFrame=0;if(!options.signal.aborted)positionPanel();});
+ },{...options,passive:true,capture:true});
  let visit=0;
  const close=(focus=false)=>{
   if(panel.hidden)return;
@@ -138,13 +144,20 @@ export function bindNotifications(root,state,render){
    update:()=>updateNotificationList(root,state)
   });
  };
+ // Start only a read on press. Marking items still requires the panel to be visible.
+ bell.addEventListener('pointerdown',event=>{
+  if(!event.isPrimary||event.button!==0||!panel.hidden||state.notificationBusy||navigator.connection?.saveData)return;
+  void loadNotifications(state)?.then(()=>{
+   if(center.isConnected&&panel.hidden)updateNotificationList(root,state);
+  }).catch(()=>{/* The normal click path retries and displays any error. */});
+ },{...options,passive:true});
  bell.addEventListener('click',()=>{
   if(!panel.hidden){close();return;}
   panel.hidden=false;positionPanel();
   if(topLayer)panel.showPopover();
   bell.setAttribute('aria-expanded','true');
   panel.querySelector('.notification-body').scrollTop=0;
-  if(state.notificationBusy)return;
+  if(state.notificationBusy){updateNotificationList(root,state);return;}
   void visitCategory();
  },options);
  document.addEventListener('pointerdown',event=>{if(!center.contains(event.target))close();},options);

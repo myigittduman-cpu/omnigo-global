@@ -7,7 +7,9 @@ export function preparePortalStyles(doc=globalThis.document){
  if(!doc?.head)return Promise.resolve();
  bindSelectionCaptions(doc);
  bindCompanyLogoFrames(doc);
- for(const href of earlyStyles)if(![...doc.querySelectorAll('link[rel=stylesheet]')].some(link=>new URL(link.href,doc.baseURI).pathname===href)){
+ const linked=new Set(Array.from(doc.querySelectorAll('link[rel=stylesheet]'),link=>new URL(link.href,doc.baseURI).pathname));
+ for(const href of earlyStyles)if(!linked.has(href)){
+  linked.add(href);
   const link=doc.createElement('link');link.rel='stylesheet';link.href=href;doc.head.append(link);
  }
  const pending=[...doc.querySelectorAll('link[rel=stylesheet]')].filter(link=>!link.sheet).map(link=>new Promise(resolve=>{

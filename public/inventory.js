@@ -5,6 +5,7 @@ import {openProductIdentifiers} from './product-identifiers.js';
 import {openMarketplaceStock} from './inventory-marketplace-stock.js';
 import {defaultInventorySort,inventorySortName} from './inventory-sorting.js';
 import {defaultInventoryFilter} from './inventory-list-defaults.js';
+import {takeNavigationRead} from './navigation-prefetch.js';
 import {latestPageRead} from './latest-page-read.js';
 import {paintContent} from './content-paint.js';
 import {pageSnapshot,watchStockTable} from './workspace-page-cache.js';
@@ -205,7 +206,7 @@ export function bindInventory(app,state){
   if(scrollToTable)for(const region of root.querySelectorAll('.inventory-table-wrap,.inventory-pagination'))region.setAttribute('aria-busy','true');
   try{
    const path=endpoint('?'+listParams());
-   const result=await snapshot.readCurrent(()=>api(path,'GET',undefined,{signal:request.signal}),request.active);
+   const result=await snapshot.readCurrent(first=>(first&&!model.data&&takeNavigationRead(state,state.view,path))||api(path,'GET',undefined,{signal:request.signal}),request.active);
    if(request.active()&&!snapshot.stale()){
     model.data={...result,persistentError:inventoryRetryVisible(token.company,inventoryErrorSources(result))};
     model.page=result.page;model.pageSize=inventoryPageSize(result.pageSize);

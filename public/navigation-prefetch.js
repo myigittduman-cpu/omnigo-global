@@ -9,22 +9,22 @@ export function navigationRead(state,view,today=now()){
  const company=Number(state.company);if(!company)return null;
  const prefix=state.user?.role==='admin'?'/admin':'';
  if(view==='orders'&&prefix){
-  const model={query:'',provider:'all',province:'all',page:0};
+  const model={query:'',provider:'all',province:'all',page:0,pageSize:15};
   return {cache:'managementOrders',model,path:'/admin/orders?'+new URLSearchParams({company,view:'management',...model})};
  }
  if(view==='orders'){
-  const model={provider:'all',query:'',...monthDateRange(today),page:0};
-  return {model,path:prefix+'/orders?'+new URLSearchParams({company,...model})};
+  const model={provider:'all',query:'',...monthDateRange(today),history:false,page:0,pageSize:15};
+  return {model,path:prefix+'/orders?'+new URLSearchParams({company,...model,history:0})};
  }
  if(view==='inventory'||view==='stockCards'){
   const model={query:'',filter:defaultInventoryFilter,provider:'',category:'',sort:defaultInventorySort,page:0,pageSize:10};
-  return {model,path:'/inventory?'+new URLSearchParams({company,...model})};
+  return {model,path:'/inventory?'+new URLSearchParams({query:model.query,page:model.page,pageSize:model.pageSize,filter:model.filter,provider:model.provider,category:model.category,sort:model.sort,company})};
  }
  if(view==='returns'){
   const cancelled=customerCan(state,'returns','viewCancelledRecords'),returned=customerCan(state,'returns','viewReturnedRecords');
   if(!cancelled&&!returned)return null;
-  const model={provider:'all',type:cancelled&&returned?'all':cancelled?'cancellation':'return',status:'all',search:'',page:0};
-  return {model,path:prefix+'/returns?'+new URLSearchParams({company,...model})};
+  const model={provider:'all',type:cancelled&&returned?'all':cancelled?'cancellation':'return',status:'all',search:'',page:0,pageSize:20};
+  return {model,path:prefix+'/returns?'+new URLSearchParams({company,page:model.page,pageSize:model.pageSize,...model})};
  }
  if(view==='cityProducts'){
   const model={city:'all',sort:'newest',page:0};
@@ -65,7 +65,7 @@ export function createNavigationPrefetch({state,request,canOpen}){
   let preview;
   try{
    preview={key,path:plan.path,read:request(plan.path)};
-   if(view==='fileCenter')previews.set(state,preview);
+   if(view!=='cityProducts')previews.set(state,preview);
    const data=await preview.read;
    if(!sameWorkspace(state,token)||key!==previewKey(state,view)||state.view===view||!canOpen(view)||state.data?.workspaceAccess?.version!==access||snapshot.available())return false;
    snapshot.save({...plan.model,data});warmed.set(key,Date.now());
@@ -83,5 +83,5 @@ export function bindNavigationPrefetch(doc,options){
  doc.addEventListener('pointerover',event=>{const view=selected(event);clearTimeout(timer);if(view)timer=setTimeout(()=>void warm(view),90);},{passive:true});
  doc.addEventListener('focusin',event=>{const view=selected(event);if(view)void warm(view);});
  doc.addEventListener('pointerout',event=>{if(selected(event)!==selected({target:event.relatedTarget}))clearTimeout(timer);},{passive:true});
- doc.addEventListener('pointerdown',()=>clearTimeout(timer),{passive:true});
+ doc.addEventListener('pointerdown',event=>{clearTimeout(timer);const view=selected(event);if(view&&event.isPrimary&&event.button===0)void warm(view);},{passive:true});
 }
