@@ -89,3 +89,12 @@ test('read-only store health keeps the selected marketplace matrix without manag
  assert.match(html,/health-marketplace-grid/);
  assert.doesNotMatch(html,/other-store|data-health-refresh|data-health-manual|data-health-recovery|data-health-section-button/);
 });
+
+test('Trendyol connection cards support legacy portal calls and explicit customer scope',()=>{
+ const report={company:{id:4,name:'Fixture'},checkedAt,items:[{companyId:4,active:true,status:'ready',channel:'Trendyol'}]};
+ assert.doesNotMatch(healthResult(report,'',{shopify:false}),/data-health-refresh/);
+ const managed={...report,commerce:{items:[]}};
+ assert.match(healthResult(managed,'',{shopify:false}),/data-health-refresh/);
+ assert.doesNotMatch(healthResult(managed,'',{admin:false}),/data-health-refresh/);
+ assert.doesNotMatch(healthResult({...managed,readOnly:true}),/data-health-refresh/);
+});
