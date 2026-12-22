@@ -4,6 +4,12 @@ namespace Omnigo;
 
 final class NotificationAudience
 {
+    public static function deliverable(Database $db,array $user,?array $event):bool
+    {
+        if(!$event)return true;
+        $clientSummary=$user['role']==='client'&&ClientNotice::code($event['event_type']??'',json_decode($event['payload']??'{}',true,32,JSON_THROW_ON_ERROR))!==null;
+        return ($clientSummary||self::permits($user,$event))&&CustomerNotificationPolicy::recipient($db,$user,$event);
+    }
     public static function permits(array $user,?array $event): bool
     {
         if(!$event)return true; // Explicit device test only.

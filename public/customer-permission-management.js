@@ -10,7 +10,7 @@ const loaders={
 };
 
 /** Manage independent forms in the persistent store settings shell. */
-export function permissionManagementPanels(state,{companyId,dialog,current,blocked,canLeaveStore,reloadStore,onUpdated,onAccountUpdated}){
+export function permissionManagementPanels(state,{companyId,dialog,current,blocked,canLeaveStore,reloadStore,roleSource,onUpdated,onAccountUpdated}){
  let session=null,refreshRequired=false,transition=false;
  function unmount(){
   const old=session;
@@ -54,7 +54,7 @@ export function permissionManagementPanels(state,{companyId,dialog,current,block
    try{
     const mount=await loaders[key]();
     if(!present())return;
-    const dispose=await mount(panel,state,{companyId,drafts,current:present,onReady:()=>{if(present())onReady();},onAccountUpdated,onUpdated:()=>{
+    const dispose=await mount(panel,state,{companyId,drafts,roleSource:key==='defaults'?roleSource?.():null,current:present,onReady:()=>{if(present())onReady();},onAccountUpdated,onUpdated:()=>{
      if(present()){refreshRequired=true;onUpdated(key);}
     }});
     if(present())view.dispose=dispose;

@@ -13,6 +13,7 @@ final class NotificationCategory
         'customer-orders'=>['operation'],
         'payments'=>['operation'],
         'setup'=>['operation'],
+        'client-marketplaces'=>['order','operation'],
     ];
     public const CLIENT_MARKETPLACE_CATEGORIES=['customer-orders','setup'];
     private const PAYMENT_EVENTS=['payment_updated',UpcomingPayoutNotice::EVENT];
@@ -81,6 +82,10 @@ final class NotificationCategory
         self::column($column);if($payload!==null)self::column($payload);
         $base=$category==='all'?'1=1':$column." IN ('".implode("','",self::TYPES[$category])."')";
         if($payload===null)return $base;
+        if($category==='client-marketplaces'){
+            $excluded=self::nonMarketplaceOperation($column,$payload).' OR '.self::operationCondition($column,$payload,'customer-orders');
+            return "($base AND NOT ($excluded))";
+        }
         if($category==='marketplaces'){
             $excluded=$legacyClient?self::operationCondition($column,$payload,'stocks'):self::nonMarketplaceOperation($column,$payload);
             return "($base AND NOT $excluded)";
@@ -90,6 +95,10 @@ final class NotificationCategory
     public static function statePredicate(string $category,bool $legacyClient=false):string
     {
         $base=self::predicate('event_type',$category);
+        if($category==='client-marketplaces'){
+            $match=self::predicate('o.event_type',$category,'o.payload');
+            return "($base AND event_id IN (SELECT o.id FROM order_notifications o WHERE o.company_id=notification_states.company_id AND $match))";
+        }
         $condition=$category==='marketplaces'&&!$legacyClient
             ?self::nonMarketplaceOperation('o.event_type','o.payload')
             :self::operationCondition('o.event_type','o.payload',$category==='marketplaces'?'stocks':$category);

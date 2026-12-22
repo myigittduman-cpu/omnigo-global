@@ -30,9 +30,8 @@ final class PushWorker
    if($job['event_id']&&!$event){$this->finish($job,'cancelled');return true;}
    if($event)$event=$devices->enrichEvent($event);
    // Recheck at delivery time so previously queued connection alerts stay quiet too.
-   if(!MobileNotificationPolicy::allows($device,$event)){$this->finish($job,'cancelled');return true;}
    $recipient=$this->db->one('SELECT id,role,company_id FROM users WHERE id=?',[$device['user_id']]);
-   if(!$recipient||!NotificationAudience::permits($recipient,$event)||!CustomerNotificationPolicy::recipient($this->db,$recipient,$event)){$this->finish($job,'cancelled');return true;}
+   if(!$recipient||!MobileNotificationPolicy::allows([...$device,'role'=>$recipient['role']],$event)||!NotificationAudience::deliverable($this->db,$recipient,$event)){$this->finish($job,'cancelled');return true;}
    $names=['koctas'=>'Koçtaş','pazarama'=>'Pazarama','n11'=>'n11','hepsiburada'=>'Hepsiburada','idefix'=>'İdefix','pttavm'=>'PttAvm','teknosa'=>'Teknosa','trendyol'=>'Trendyol'];
    $payload=['title'=>$event?($names[$event['provider']]??'Pazaryeri').' · Yeni sipariş':'OmniGoGlobal · Bildirim denemesi',
     'body'=>$event?$event['company'].' · Yeni sipariş geldi.':'Uygulama kapalıyken bildirim almaya hazırsınız.',
@@ -64,7 +63,7 @@ final class PushWorker
    }else {
     $payload['presentation']=MobileNotificationPresentation::create($event,$recipient['role'],$language);
     $payload['title']=$payload['presentation']['title'];$payload['body']=$payload['presentation']['body'];
-    if(in_array($event['event_type']??'',['order','operation'],true))$payload['url']=MobilePushMessage::create($device,$event,$job['id'],$recipient['role'],$language)['url'];
+    if($recipient['role']==='client'||in_array($event['event_type']??'',['order','operation'],true))$payload['url']=MobilePushMessage::create($device,$event,$job['id'],$recipient['role'],$language)['url'];
     $result=$this->sender?($this->sender)($devices->subscription($device),$payload):(new PushSender())->send($devices->subscription($device),$payload);
    }
    $this->completeDelivery($job,$device,$result,$mobile);

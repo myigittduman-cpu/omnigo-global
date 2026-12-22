@@ -1,4 +1,5 @@
 // Resolve notification destinations without broadening the account's page permissions.
+import {customerCan} from './customer-access.js';
 import {customerOrderView} from './customer-order-notifications.js';
 import {sameWorkspace} from './workspace-context.js';
 export const isMarketplaceChangeNotice=item=>Array.isArray(item?.events)&&item.events.includes('marketplace_product_changed');
@@ -16,12 +17,23 @@ export function marketplaceChangeDestination(detail,state,token){
  const endpoint=path=>'/inventory'+path+(path.includes('?')?'&':'?')+new URLSearchParams({company});
  return {notice,endpoint,current};
 }
+const summaryPages=new Set(['orders','returns','shipments','deliveries','inventory','support']);
+
+// Rebuild a page-only intent. Store summaries never open the administrator's event detail.
+export function clientSummaryDestination(item,state){
+ const companyId=Number(state.company);
+ if(item?.clientSummary!==true||state.user?.role!=='client'||!Number.isSafeInteger(companyId)||companyId<=0||
+    companyId!==Number(item.companyId)||companyId!==Number(state.user.companyId??state.user.company_id)||
+    !summaryPages.has(item.view)||!customerCan(state,item.view))return null;
+ return {companyId,type:item.view==='returns'?'order':'operation',view:item.view};
+}
 const pages={
  admin:new Set(['orders','shipments','support','payments','returns','inventory','connections','overview']),
  client:new Set(['orders','shipments','deliveries','support','payments','inventory','overview'])
 };
 export function notificationView(detail={},role,defaultView='orders'){
  const allowed=pages[role];if(!allowed)return null;
+ if(role==='client'&&detail.view==='returns'&&detail.type==='order'&&!hasNotificationDetail(detail))return 'returns';
  if(isMarketplaceChangeNotice(detail))return role==='admin'&&detail.type==='operation'?'inventory':null;
  if(detail.view==='shopify'){
   const section=detail.type==='order'?'orders':detail.type==='operation'?'payments':null;

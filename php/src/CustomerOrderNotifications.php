@@ -63,7 +63,11 @@ final class CustomerOrderNotifications
         }
         [$setting,$page]=self::EVENTS[$event];
         $policy=$this->profile['workspacePolicy']??[];
-        return ($policy['notifications'][$setting]??false)===true&&($this->profile['modules'][$page]??true)===true
+        $enabled=CustomerNotificationPolicy::audiences($policy)['client'][$setting];
+        if(!$enabled)foreach((array)($policy['notificationRecipients']??[]) as $settings){
+            if(($settings[$setting]??false)===true){$enabled=true;break;}
+        }
+        return $enabled&&($this->profile['modules'][$page]??true)===true
             &&CustomerSectionAudience::hasStoreRole($page,$policy['pages'][$page]??'shown');
     }
 

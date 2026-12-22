@@ -1,8 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {roleDefaultsView} from '../public/application-role-defaults.js';
+import {roleDefaultsView,previewCancellationChoices} from '../public/application-role-defaults.js';
 import {customerCan,customerPageVisible} from '../public/customer-access.js';
-import {permissionMatrix} from '../public/customer-permissions-view.js';
+import {onboardingOptions} from '../public/customer-onboarding-options.js';
+import {permissionMatrix,permissionPageEntries} from '../public/customer-permissions-view.js';
 import {workspaceNavigation} from '../public/workspace-navigation.js';
 import {returnsView} from '../public/returns-view.js';
 
@@ -16,12 +17,12 @@ const grants={analytics:{view:true,viewCancelledRecords:false,viewReturnedRecord
  returns:{view:false,viewCancelledRecords:false,viewReturnedRecords:false}};
 const pages={analytics:'shown',returns:'shown'};
 
-test('Rol varsayılanı tablo seçeneklerini ayrı pencerede açar, kullanıcı ayarı izinleri kapalı gösterir',()=>{
+test('Rol varsayılanı ve kişisel izinler her zaman açıktır',()=>{
  const roles={store_manager:{label:'Mağaza Yetkilisi',version:0,grants}};
  const roleView=roleDefaultsView({roles,permissionsCatalog,actions});
- assert.match(roleView,/data-role-permission-open="analytics" aria-haspopup="dialog"/);
- assert.match(roleView,/data-role-permission-open="returns" aria-haspopup="dialog"/);
- assert.doesNotMatch(roleView,/data-role-default-action="viewReturnedRecords"|<details/);
+ assert.match(roleView,/data-role-default-page="analytics" data-role-default-action="viewReturnedRecords"/);
+ assert.match(roleView,/data-role-default-page="returns" data-role-default-action="viewCancelledRecords"\s+disabled/);
+ assert.doesNotMatch(roleView,/data-role-permission-open|<details/);
  const view=permissionMatrix(permissionsCatalog,actions,{pages,defaults:grants,users:{},roles:{}},'7');
  assert.match(view,/data-page="analytics" data-permission="viewAfterCancellationTurnover"\s+>/);
  assert.match(view,/Yalnızca bu tablodaki iptal sonrası ciroyu gösterir/);
@@ -48,4 +49,23 @@ test('Talep filtresi yalnızca yetkili türü gösterir',()=>{
  const view=returnsView({type:'cancellation',types:['cancellation'],page:0,data:{items:[],sources:[]}});
  assert.match(view,/option value="cancellation" selected/);
  assert.doesNotMatch(view,/option value="return"|Tüm talepler|Aktarım kapsamı/);
+});
+
+test('Cancellation preview is isolated from saved role and unrelated permissions',()=>{
+ const user={returns:{view:true,viewCancelledRecords:true,viewReturnedRecords:false},analytics:{view:true,viewCancelledRecords:true,viewReturnedRecords:true}};
+ const next=previewCancellationChoices(grants,user,permissionsCatalog);
+ assert.deepEqual(next.returns,user.returns);
+ assert.equal(next.analytics.viewCancelledRecords,true);
+ assert.equal(next.analytics.viewReturnedRecords,false);
+ assert.equal(grants.returns.view,false);
+ assert.deepEqual(previewCancellationChoices(next,grants,permissionsCatalog),grants);
+});
+
+test('Only active and applicable pages are editable',()=>{
+ const catalog=Object.fromEntries(['overview','tasks','reports','overviewWork','channels','deliveries','cityProducts','shipmentInvoices','inventory'].map(page=>[page,{label:page,actions:['view']}]));
+ const pages=permissionPageEntries(catalog,{cityProductsAvailable:false},{company:1,companies:[{id:1,name:'Fiesta Ankastre'}]});
+ assert.deepEqual(pages.map(([page])=>page),['overview','shipmentInvoices','inventory']);
+ const scope=onboardingOptions({pages:{}},{hideDeliveries:true});
+ assert.doesNotMatch(scope,/workNotes|manualReports|value="deliveries"/);
+ assert.match(scope,/value="shipmentInvoices"/);
 });

@@ -2,7 +2,7 @@ import {dialogScrollArea} from './dialog-view.js';
 import {choosePermissionStore,permissionStoreSelector,bindPermissionStore} from './customer-permission-store.js';
 import {confirmAction,confirmMutation} from './action-confirmation.js';
 import {permissionDefaults} from './permission-user-application.js';
-import {bindPermissionDirectory,permissionDirectoryShell} from './permission-user-directory.js';
+import {permissionDirectoryReturn,bindPermissionDirectory,permissionDirectoryShell} from './permission-user-directory.js';
 import {isFixedLogisticsMenuLabel,workspaceMenuLabelText} from './workspace-menu-labels.js';
 import {bindPermissionTabs} from './customer-permission-tabs.js';
 import {permissionManagementPanels} from './customer-permission-management.js';
@@ -24,10 +24,12 @@ import {applyPermissionChoice,permissionChoiceValue} from './permission-grant-ch
 import {inventoryModeSelection} from './inventory-management-model.js';
 import {ensureMarketplaceAccess,finishAccessCover} from './marketplace-access.js';
 import {sectionAllowsRole} from './customer-section-audience.js';
+import {workspaceMenuHidden} from './customer-modules.js';
 import {onboardingOptions,selectedOnboardingOptions} from './customer-onboarding-options.js';
 
 function permissionForm(companies,companyId,configuration,{directory,personalOnly}){
- const scope=configuration.setupOptions==null?'':html`<div class="form-grid" data-permission-work-scope>${onboardingOptions(configuration)}</div>`;
+ const hideDeliveries=workspaceMenuHidden({companies,company:companyId},'deliveries');
+ const scope=configuration.setupOptions==null?'':html`<div class="form-grid" data-permission-work-scope>${onboardingOptions(configuration,{hideDeliveries})}<section class="full-width permission-sections"><h4>Özet ve analiz erişimi</h4><div data-scope-pages></div><p class="form-help">Shopify için mağaza bağlantısı ve ilgili rapor veya sipariş sayfalarına erişim gerekir.</p></section></div>`;
  return html`${permissionStoreSelector(companies,companyId)}
   <form class="permission-form" ${personalOnly?'data-cross-store-permission':''}>
    <div data-permission-overview>
@@ -81,6 +83,14 @@ export async function customerPermissions(state,onSave,{selectedUser='',companyI
   let configuration=structuredClone(data.configuration),baseline=JSON.stringify(configuration);
   let captionRequest=0;const captionEvents=new AbortController();
   let userId=accounts.has(String(selectedUser))?String(selectedUser):'',busy=false,pending=null,dialog,form,management,changed=false;
+  let previewUser=directoryState.preview?.company===Number(companyId)?directoryState.preview.id:'';
+  delete directoryState.preview;
+  function roleSource(){
+   const id=userId||previewUser;
+   previewUser='';
+   if(!id||!accounts.has(id))return null;
+   return {role:configuration.roles[id],name:accounts.get(id).name,grants:configuration.users[id]||permissionDefaults(configuration,id)};
+  }
   const roleResets=new Set();
   const selectedRecipients={admin:'',client:''};
   const directory=!setupReturn&&!personalOnly;
@@ -116,6 +126,7 @@ export async function customerPermissions(state,onSave,{selectedUser='',companyI
   const heading=form.querySelector('[data-personal-heading]');
   const matrix=form.querySelector('[data-permission-matrix]');
   management=permissionManagementPanels(state,{companyId,dialog,current,blocked:()=>busy,canLeaveStore,reloadStore,
+   roleSource,
    onAccountUpdated,onUpdated:key=>{if(key==='accounts')changed=true;}});
   if(personalOnly)dialog.querySelector('[data-permission-store]').disabled=true;
   else bindPermissionStore(dialog,state,companyId,{blocked:()=>busy||management.switching(),onSelect:openStore});
@@ -138,7 +149,7 @@ export async function customerPermissions(state,onSave,{selectedUser='',companyI
     if(!await ensureMarketplaceAccess(state,target)||!current())return;
     directoryState.focusId=Number(user.id);
     directoryState.scrollTop=panels.scrollTop;
-    const reopen=()=>customerPermissions(state,onSave,{companyId,screen,initialTab:'sections',directoryState});
+    const reopen=()=>customerPermissions(state,onSave,{screen,...permissionDirectoryReturn(user,directoryState)});
     movingToUser=true;
     await closeDialogThen(dialog,()=>{
      directoryState.changed ||= changed;
@@ -179,9 +190,9 @@ export async function customerPermissions(state,onSave,{selectedUser='',companyI
   }
   function openAccount(id){
    listPosition={body:scrollArea.scrollTop,panels:panels.scrollTop,left:accountTable.scrollLeft,top:accountTable.scrollTop};
-   userId=id;
+   previewUser=id;userId=id;
    paintAccounts();
-   paintMatrix({keepExpanded:false});
+   paintMatrix();
    scrollArea.scrollTop=panels.scrollTop=0;
    heading.querySelector('#permission-personal-title').focus({preventScroll:true});
   }
@@ -197,7 +208,7 @@ export async function customerPermissions(state,onSave,{selectedUser='',companyI
    if(previous)updatePermissionAccountRole(accountList,accounts.get(previous),configuration);
    userId='';
    paintAccounts();
-   paintMatrix({keepExpanded:false});
+   paintMatrix();
    accountList.querySelector(`[data-permission-account="${Number(previous)}"]`)?.focus({preventScroll:true});
    if(listPosition){
     panels.scrollTop=listPosition.panels;
@@ -229,10 +240,9 @@ export async function customerPermissions(state,onSave,{selectedUser='',companyI
    const names=(id?data.menuLabels?.users?.[id]:data.menuLabels?.store)||{version:0,labels:{}};
    return {...state,company:Number(companyId),workspaceMenuLabels:{company:Number(companyId),context:state.contextRevision||0,revision:names.version,labels:names.labels}};
   }
-  function paintMatrix({keepExpanded=true}={}){
-   const expanded=new Set(keepExpanded?[...matrix.querySelectorAll('[data-permission-actions][open]')].map(el=>el.dataset.permissionActions):[]);
+  function paintMatrix(){
    const focused=matrix.contains(document.activeElement)?document.activeElement.dataset:null;
-   matrix.innerHTML=userId?permissionMatrix(data.catalog,data.actions,configuration,userId,{expanded,state:permissionLabelState(userId)}):'';
+   matrix.innerHTML=userId?permissionMatrix(data.catalog,data.actions,configuration,userId,{state:permissionLabelState(userId)}):'';
    void refreshPermissionCaptions();
    if(focused?.permission)[...matrix.querySelectorAll('[data-permission]')].find(el=>el.dataset.page===focused.page&&el.dataset.permission===focused.permission)?.focus({preventScroll:true});
   }
@@ -247,6 +257,10 @@ export async function customerPermissions(state,onSave,{selectedUser='',companyI
    form.querySelector('[data-inventory-model-settings]').innerHTML=inventoryModeChoices(configuration);
    form.querySelector('[data-permission-sections]').innerHTML=permissionSections(data.catalog,configuration,{includeInventoryMode:false,state:permissionLabelState()});
    void refreshPermissionCaptions();
+   if(workScope){
+    const pages=Object.fromEntries(Object.entries(data.catalog).filter(([page])=>['overview','overviewSales','overviewTop','financeProfitability','analytics'].includes(page)));
+    workScope.querySelector('[data-scope-pages]').innerHTML=permissionSections(pages,configuration,{includeInventoryMode:false,state:permissionLabelState()});
+   }
    if(workScope)for(const input of workScope.querySelectorAll('input[type=checkbox]')){
     const selected=input.name==='liveSetupScreen'?configuration.setupOptions.live:configuration.setupOptions.manual;
     input.checked=selected.includes(input.value);
@@ -263,7 +277,7 @@ export async function customerPermissions(state,onSave,{selectedUser='',companyI
     if(Object.hasOwn(previous.users,userId))configuration.users[userId]=previous.users[userId];
     else delete configuration.users[userId];
    }else configuration.users[userId]=structuredClone(configuration.newRoleDefaults[role]);
-   paintAccounts();paintMatrix({keepExpanded:false});updateStatus();
+   paintAccounts();paintMatrix();updateStatus();
    heading.querySelector(restore?'[data-load-role-defaults]':'[data-user-store-role]')?.focus({preventScroll:true});
   }
   async function restoreRoleDefaults(){
@@ -283,6 +297,7 @@ export async function customerPermissions(state,onSave,{selectedUser='',companyI
     const changes=permissionChanges(configuration,JSON.parse(baseline),roleResets);
     const {version,userChanges,roleChanges,roleResets:resets}=changes;
     const outgoing=personalOnly?{version,userChanges,roleChanges,roleResets:resets}:changes;
+    if(outgoing.notificationAudiences||outgoing.notificationRecipients)outgoing.notificationClientOptIn=true;
     const targetName=personalOnly?`${company.name} · ${accounts.get(userId).name}`:company.name;
     await confirmMutation(endpoint,'PUT',{targetName,notificationRules:!!(outgoing.notificationRecipients||outgoing.notificationAudiences)});
     if(!current())return false;
@@ -298,8 +313,13 @@ export async function customerPermissions(state,onSave,{selectedUser='',companyI
   form.addEventListener('change',event=>{
    if(busy)return;
    const input=event.target;
-   if(workScope?.contains(input)){
+   if(workScope?.contains(input)&&input.type==='checkbox'){
+    const previous=configuration.setupOptions;
     configuration.setupOptions=selectedOnboardingOptions(new FormData(form));
+    for(const key of ['workNotes','manualReports']){
+     if(previous.manual.includes(key)&&!configuration.setupOptions.manual.includes(key))configuration.setupOptions.manual.push(key);
+    }
+    if(previous.live.includes('deliveries')&&!workScope.querySelector('[value=deliveries]'))configuration.setupOptions.live.push('deliveries');
     updateStatus();
     return;
    }
@@ -332,6 +352,7 @@ export async function customerPermissions(state,onSave,{selectedUser='',companyI
    if(input.dataset.section){
     const page=input.dataset.section;
     configuration.pages[page]=input.value;
+    for(const select of form.querySelectorAll('[data-section]'))if(select.dataset.section===page)select.value=input.value;
     if(sectionAllowsRole(page,input.value,'store_manager'))configuration.defaults[page].view=true;
     paintNotifications();
     paintMatrix();

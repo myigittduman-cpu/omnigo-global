@@ -11,6 +11,7 @@ final class MobileNotificationPresentation
         if(!$event)return ['title'=>$title,'body'=>$t('Bildirim denemesi; mobil bildirim bağlantısı çalışıyor.')];
         $type=$event['event_type']??'order';
         $detail=json_decode($event['payload']??'{}',true,32,JSON_THROW_ON_ERROR);
+        if($role==='client'&&($summary=ClientNotice::summary($type,$detail,(int)($event['company_id']??0))))return ['title'=>$title,'body'=>$t($summary['message'])];
         if($type==='order'){
             $source=match(strtolower($event['provider']??'')){
                 'hepsiburada'=>'Hepsiburada’dan','n11'=>'n11’den','idefix'=>'idefix’ten',

@@ -25,6 +25,11 @@ final class NotificationState
         $policy=new CustomerNotificationPolicy($this->db,$actor,$company);
         if($type==='operation')$sql.=' AND '.NotificationCategory::predicate('o.event_type',$category,'o.payload',$actor['role']==='client');
         if(in_array($type,['order','operation','integration','user','resolved'],true))$sql.=' AND '.$policy->predicate('o.event_type','o.payload','o.id');
+        elseif($actor['role']==='client'&&$type==='support')$sql.=' AND 1=0';
+        elseif($actor['role']==='client'&&$type==='shipment'){
+            $floor=(int)(NotificationResumePolicy::forUser($this->db,$company,$user)['shipment']['audit']??-1);
+            $sql.=$policy->enabled('shipment')?" AND a.id>$floor":' AND 1=0';
+        }
         elseif(!$policy->enabled(['support'=>'support','shipment'=>'shipment','marketplace'=>'connections'][$type]))$sql.=' AND 1=0';
         return $sql.($type==='support'?'':' AND '.MarketplaceVisibility::sql(match($type){'marketplace'=>'t.provider','shipment'=>'se.provider',default=>'o.provider'}));
     }

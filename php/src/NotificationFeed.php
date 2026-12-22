@@ -57,6 +57,7 @@ final class NotificationFeed
             if(isset($through[$kind]))$through[$kind]=max($through[$kind],(int)$group['last_id']);
         }
         $totalUnread=array_sum(array_column($categoryCounts,'unread'));
+        if($client)foreach($categoryCounts['setup'] as $key=>$count)$categoryCounts['client-marketplaces'][$key]=$categoryCounts['marketplaces'][$key]+$count;
         $legacySubsets=$client?[...NotificationCategory::CLIENT_MARKETPLACE_CATEGORIES,'payments']:NotificationCategory::CLIENT_MARKETPLACE_CATEGORIES;
         foreach($legacySubsets as $subset){
             foreach($categoryCounts[$subset] as $key=>$count)$categoryCounts['marketplaces'][$key]+=$count;
@@ -87,10 +88,16 @@ final class NotificationFeed
             ?(new AdminOrderBellSummary($this->db,$this->cipher??new DeliveryCipher(dirname(__DIR__).'/storage/backup.key')))->collect($company,$rows):[];
         $statuses=[];$ids=array_column(array_filter($rows,fn($r)=>$r['kind']==='integration'),'id');
         if($ids)foreach($this->db->all('SELECT id,payload FROM order_notifications WHERE company_id=? AND id IN ('.implode(',',array_fill(0,count($ids),'?')).')',[$company,...$ids]) as $event)$statuses[$event['id']]=json_decode($event['payload'],true)['status']??'error';
-        return array_map(fn($row)=>[
+        return array_map(function($row)use($actor,$company,$orderFields,$users,$operations,$shipments,$statuses){
+            if(($actor['role']??'')==='client'){
+                $summary=ClientNotice::summary($row['kind'],json_decode($row['payload']??'{}',true,32,JSON_THROW_ON_ERROR),$company);
+                if($summary)return [...$summary,'type'=>$row['kind'],'id'=>(int)$row['id'],'provider'=>$row['provider'],'company'=>$row['company'],'read'=>(bool)$row['is_read'],'createdAt'=>$row['created']];
+            }
+            return [
             ...($row['kind']==='order'?($orderFields[$row['id']]??[]):[]),
             ...($row['kind']==='resolved'?['message'=>SupportResolutionNotifications::presentation(json_decode($row['payload'],true))['body']]:[]),...($row['kind']==='support'?$users->supportActor($company,(int)$row['id']):[]),'type'=>$row['kind'],'category'=>NotificationCategory::forEvent($row['kind'],json_decode((string)($row['payload']??'{}'),true)??[]),'id'=>(int)$row['id'],'targetId'=>$row['kind']==='resolved'?(int)(json_decode($row['payload'],true)['targetId']??0):(int)$row['target_id'],...($row['kind']==='user'?array_intersect_key($users->detail($company,(int)$row['id']),array_flip(['targetId','actorName','operation'])):[]),
             'provider'=>$row['provider'],'company'=>$row['company'],'read'=>(bool)$row['is_read'],'createdAt'=>$row['created'],...($row['kind']==='integration'?['status'=>$statuses[$row['id']]??'error']:[]),...($row['kind']==='operation'?$operations->summary($company,(int)$row['id']):[]),...($row['kind']==='shipment'?$shipments->summary($company,(int)$row['id']):[])
-        ],$rows);
+            ];
+        },$rows);
     }
 }

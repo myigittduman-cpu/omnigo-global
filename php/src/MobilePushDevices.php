@@ -43,7 +43,7 @@ final class MobilePushDevices
     public function recipient(array $device,?array $event): bool
     {
         $user=$this->db->one('SELECT id,role,company_id FROM users WHERE id=?',[$device['user_id']]);
-        return $user&&NotificationAudience::permits($user,$event)&&CustomerNotificationPolicy::recipient($this->db,$user,$event);
+        return $user&&NotificationAudience::deliverable($this->db,$user,$event);
     }
     public function subscription(array $device): array
     {

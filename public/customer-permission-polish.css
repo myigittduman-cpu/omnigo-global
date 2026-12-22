@@ -314,3 +314,31 @@ body #dialog.customer-permissions-dialog :is(.permission-tabs,.permission-user-b
  body #dialog.customer-permissions-dialog .permission-account-table thead th {font-size:13px}
  body #dialog.customer-permissions-dialog .account-directory-table {min-width:700px}
 }
+
+/* Keep page settings and operation grants readable in both editors. */
+html body #dialog.customer-permissions-dialog :is([data-permission-matrix]>.permission-grid,[data-role-defaults-form]>.settings-account-grid){
+ display:grid;grid-template-columns:minmax(0,1fr);gap:20px;margin-block:20px;
+}
+html body #dialog :is([data-permission-matrix],[data-role-defaults-form],[data-initial-matrix]) .permission-card{
+ min-width:0;padding:16px;border:1px solid var(--permission-line,#c7aa7240);border-radius:12px;
+}
+html body #dialog [data-role-defaults-form] .permission-card>section{
+ display:block;min-width:0;padding:15px;margin-block:12px;border:1px solid var(--permission-line,#c7aa7240);border-radius:10px;
+}
+html body #dialog [data-role-defaults-form] .role-permission-row{display:block}
+html body #dialog [data-role-defaults-form] .role-permission-row label{display:flex;align-items:center;gap:10px;font-weight:600}
+html body #dialog :is([data-permission-matrix],[data-role-defaults-form],[data-initial-matrix]) .permission-card .permission-actions{
+ display:block;margin-top:16px;padding:0;border:0;
+}
+html body #dialog .permission-card .permission-actions h6{margin:0 0 12px;color:var(--permission-gold,inherit);font-size:14px}
+html body #dialog :is([data-permission-matrix],[data-role-defaults-form],[data-initial-matrix]) .permission-card .permission-actions>div{
+ display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,265px),1fr));gap:12px;border:0;padding:0;
+}
+html body #dialog :is([data-permission-matrix],[data-role-defaults-form],[data-initial-matrix]) .permission-card .permission-actions>div>label{
+ display:grid;grid-template-columns:auto minmax(0,1fr);align-items:start;gap:12px;margin:0;padding:15px;line-height:1.5;
+ border:1px solid var(--permission-line,#c7aa7240);border-radius:9px;overflow-wrap:anywhere;
+}
+html body #dialog .permission-card .permission-actions input{margin:3px 0 0}
+html body #dialog .permission-card .permission-actions .permission-help:not(:empty){display:block;margin-top:6px;line-height:1.55;color:var(--permission-muted,inherit)}
+html body #dialog .permission-card .permission-actions .permission-help:empty{display:none}
+html body #dialog.customer-permissions-dialog :is([data-permission-sections],[data-scope-pages]){display:grid;gap:12px}

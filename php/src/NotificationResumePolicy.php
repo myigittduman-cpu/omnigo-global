@@ -5,36 +5,23 @@ namespace Omnigo;
 /** Resume delivery only after the current event boundary. Historical inbox rows are untouched. */
 final class NotificationResumePolicy
 {
-    private static function enabled(array $profile,array $user,string $key):bool
+    private static function enabled(array $settings,string $key):bool
     {
-        $policy=$profile['workspacePolicy']??[];$role=$user['role'];
-        $settings=CustomerNotificationRecipients::effective($policy,$user);
-        if(($settings[$key]??CustomerNotificationPolicy::DEFAULTS[$key])!==true)return false;
-        $group=CustomerNotificationPolicy::eventGroup($key);
-        if(($settings[$group]??CustomerNotificationPolicy::DEFAULTS[$group])!==true)return false;
-        if(in_array($key,['newOrder','imports'],true))return $role==='admin';
-        $customerPage=CustomerOrderNotifications::options()[$key]??null;
-        if($role!=='admin'&&!in_array($key,['payments','support'],true)&&$customerPage===null)return false;
-        if($role==='admin'&&($key==='payments'||$customerPage!==null))return false;
-        $pages=$customerPage!==null?[$customerPage]:match($group){'cancellation','documents'=>['orders'],'stock'=>['inventory'],'returns'=>['returns'],'payments'=>['payments'],'transfer'=>['shipments','deliveries'],'shipment'=>['shipments'],'connections'=>['channels'],default=>['support']};
-        $storeRole=CustomerAccountRoles::roles($profile)[$user['id']]??null;
-        $grants=(array)($policy['users']??[]);$grants=$grants[$user['id']]??CustomerAccountRoles::defaultsFor($storeRole,$policy['defaults']??CustomerPermissionCatalog::defaults());
-        foreach($pages as $page){
-            if(($profile['modules'][$page]??true)===false)continue;
-            if(CustomerSectionAudience::allows($page,$policy['pages'][$page]??'shown',$role,$storeRole)
-                &&($role==='admin'||!empty($grants[$page]['view'])))return true;
-        }
-        return false;
+        return !empty($settings[$key])&&!empty($settings[CustomerNotificationPolicy::eventGroup($key)]);
     }
     public static function update(Database $db,int $company,array $before,array $after):array
     {
         $floors=$before['notificationResume']??[];$boundary=null;
-        foreach($db->all("SELECT id,role FROM users WHERE role='admin' OR company_id=?",[$company]) as $user)foreach(array_keys(CustomerNotificationPolicy::DEFAULTS) as $key){
-            if(self::enabled($before,$user,$key)||!self::enabled($after,$user,$key))continue;
+        $users=$db->all("SELECT id,role,company_id FROM users WHERE role='admin' OR (role='client' AND company_id=?)",[$company]);
+        $permissions=new CustomerPermissions($db,$company);
+        $previous=$permissions->notificationSnapshot($before,$users);
+        $current=$permissions->notificationSnapshot($after,$users);
+        foreach($current as $userId=>$settings)foreach(array_keys($settings) as $key){
+            if(self::enabled($previous[$userId]??[],$key)||!self::enabled($settings,$key))continue;
             if($boundary===null){
                 try{$order=(int)($db->one('SELECT MAX(id) AS id FROM order_notifications WHERE company_id=?',[$company])['id']??0);}catch(\PDOException $e){if(!in_array((string)$e->getCode(),['42S02','HY000'],true))throw $e;$order=0;}
                 $boundary=['order'=>$order,'audit'=>(int)($db->one('SELECT MAX(id) AS id FROM audit WHERE company_id=?',[$company])['id']??0)];
-            }$floors[$user['id']][$key]=$boundary;
+            }$floors[$userId][$key]=$boundary;
         }return $floors;
     }
     public static function afterBoundary(Database $db,int $company,int $user,string $key,int $id,string $source='order'):bool

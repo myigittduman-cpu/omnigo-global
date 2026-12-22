@@ -30,8 +30,6 @@ const manualScreens=[
  ['questionReply','Soruya yanıt yazma','Desteklenen pazaryerindeki soruya portal üzerinden yanıt göndermenizi sağlar.'],
  ['replyTemplates','Hazır yanıt seçimi','Soru yanıtına eklemek üzere kayıtlı bir yanıt metnini seçmenizi sağlar. Son metni göndermeden önce düzenleyebilirsiniz.'],
  ['support','Destek talepleri','Yetkili mağaza kullanıcılarının Omnigo ile destek talepleri üzerinden iletişim kurmasını sağlar.'],
- ['workNotes','Çalışma notları','Mağazanın işleri için portalda çalışma notu oluşturup takip etmenizi sağlar.'],
- ['manualReports','Elle hazırlanan raporlar','Mağazanın elle hazırladığı raporları yetkili kullanıcıların erişebileceği şekilde kaydeder.'],
 ];
 
 const fixedSections=[
@@ -60,12 +58,12 @@ function choice(name,[key,label,description],checked){
  </div>`;
 }
 
-export function onboardingOptions(configuration){
+export function onboardingOptions(configuration,{hideDeliveries=false}={}){
  const saved=configuration.setupOptions;
  return html`<fieldset class="customer-module-choices store-setup-options full-width">
   <legend>Canlı Ekran Seçimi</legend>
   <p class="form-help">Mağazada kullanılacak canlı aktarım ekranlarını seçin. Veriler ilgili pazaryerinin API desteğine ve bağlantı durumuna göre gelir.</p>
-  <div class="store-setup-grid">${liveScreens.filter(([key])=>key!=='cityProducts'||configuration.cityProductsAvailable===true).map(entry=>choice('liveSetupScreen',entry,
+  <div class="store-setup-grid">${liveScreens.filter(([key])=>(key!=='deliveries'||!hideDeliveries)&&(key!=='cityProducts'||configuration.cityProductsAvailable===true)).map(entry=>choice('liveSetupScreen',entry,
    saved?saved.live.includes(entry[0]):sectionEnabled(entry[0],configuration.pages[entry[0]]??'admin'))).join('')}</div>
  </fieldset>
  <fieldset class="customer-module-choices store-setup-options full-width">

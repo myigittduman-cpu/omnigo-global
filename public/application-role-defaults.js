@@ -2,41 +2,43 @@ import {workspaceMenuLabelMarkup,workspaceMenuLabelText} from './workspace-menu-
 import {api} from './api.js';
 import {confirmAction} from './action-confirmation.js';
 import {html,t,text} from './i18n.js';
-import {openRolePermissionDialog} from './role-permission-dialog.js';
 import {applyPermissionChoice} from './permission-grant-choice.js';
 import {esc,openDialog} from './ui.js';
 import {addDialogBack} from './dialog-return.js';
 import {createSettingsDraftGuard} from './settings-drafts.js';
 import {loadingState,contentError} from './content-state.js';
 import {workspaceToken,sameWorkspace} from './workspace-context.js';
-import {permissionGroups,permissionGroupLabel} from './customer-permissions-view.js';
+import {permissionGroups,permissionGroupLabel,permissionPageEntries,permissionHelp} from './customer-permissions-view.js';
 
 const endpoint='/management/role-defaults';
 
-function rolePage(page,definition,grants,role,state){
+function rolePage(page,definition,grants,role,state,actions){
  const available=role!=='accounting_logistics'||page!=='support';
  const rights=grants[page]??{};
  const pageLabel=workspaceMenuLabelText(state,page,t(definition.label));
- const hasActions=available&&definition.actions.some(action=>action!=='view');
+ const options=definition.actions.filter(action=>action!=='view');
  return html`<section>
   <div class="role-permission-row"><label><input type="checkbox" name="${esc(page+'.view')}"
    data-role-default-page="${esc(page)}" data-role-default-action="view"
    ${rights.view&&available?'checked':''} ${available?'':'disabled'}>
    <span>${state?workspaceMenuLabelMarkup(state,page,t(definition.label)):esc(pageLabel)}</span></label>
-   ${hasActions?html`<span class="role-permission-arrow" aria-hidden="true"></span>
-    <button type="button" class="btn" data-role-permission-open="${esc(page)}" aria-haspopup="dialog" aria-label="${esc(pageLabel)} · İşlem izinleri">İşlem izinleri</button>`:''}
   </div>
+  ${available&&options.length?html`<section class="permission-actions"><h6>İşlem izinleri</h6><div>${options.map(action=>html`
+   <label><input type="checkbox" name="${esc(page+'.'+action)}" data-role-default-page="${esc(page)}" data-role-default-action="${esc(action)}"
+    ${rights[action]?'checked':''} ${rights.view?'':'disabled'}><span>${esc(t(actions?.[action]||action))}
+    <small class="permission-help">${esc(t(permissionHelp[action]||''))}</small></span></label>`).join('')}</div></section>`:''}
   ${available?'':html`<small>Bu rol için destek taleplerine erişim kapalı.</small>`}
  </section>`;
 }
 
 function roleForm(result,role,state){
  const {roles,permissionsCatalog}=result;
- const catalog=Object.fromEntries(Object.entries(permissionsCatalog).filter(([page,definition])=>page!=='overviewWork'&&!definition.adminOnly));
+ const catalog=Object.fromEntries(permissionPageEntries(permissionsCatalog));
  const sections=permissionGroups(Object.keys(catalog));
  return html`<form data-role-defaults-form>
+  <p class="settings-note" data-role-source hidden></p>
   <div class="settings-account-grid">${sections.map(group=>html`<fieldset class="settings-account-card permission-card"><legend>${permissionGroupLabel(group,state)}</legend>
-    ${group.pages.map(page=>rolePage(page,catalog[page],roles[role].grants,role,state)).join('')}
+    ${group.pages.map(page=>rolePage(page,catalog[page],roles[role].grants,role,state,result.actions)).join('')}
    </fieldset>`).join('')}</div>
   <p class="form-error" role="alert"></p><p class="settings-note" role="status"></p>
   <div class="settings-actions"><button type="submit" class="btn primary" disabled>Varsayılan olarak ayarla</button></div>
@@ -55,12 +57,30 @@ export function roleDefaultsView(result,{state}={}){
  </section>`;
 }
 
-export function bindRoleDefaults(root,result,{drafts,current,state,onUpdated}){
+export function previewCancellationChoices(grants,source,catalog){
+ const next=structuredClone(grants);
+ for(const [page,definition] of permissionPageEntries(catalog)){
+  const selected=source?.[page],target=next[page];
+  if(!selected||!target||!definition.actions.includes('viewCancelledRecords'))continue;
+  if(page==='returns'){
+   applyPermissionChoice(next,page,'view',Boolean(selected.view));
+   if(target.view&&definition.actions.includes('viewReturnedRecords'))target.viewReturnedRecords=Boolean(selected.viewReturnedRecords);
+  }
+  if(target.view)target.viewCancelledRecords=Boolean(selected.view&&selected.viewCancelledRecords);
+ }
+ return next;
+}
+
+export function bindRoleDefaults(root,result,{drafts,current,state,onUpdated,roleSource}){
  const panel=root?.matches('[data-application-role-defaults]')?root:root?.querySelector('[data-application-role-defaults]');
  if(!panel)return;
  const selector=panel.querySelector('[data-role-defaults-role]'),editor=panel.querySelector('[data-role-defaults-editor]');
  const active=()=>panel.isConnected&&current();
  let role=selector.value;
+ if(roleSource&&Object.hasOwn(result.roles,roleSource.role)){
+  role=selector.value=roleSource.role;
+  editor.innerHTML=roleForm(result,role,state);
+ }
 
  function bindForm(){
   const form=editor.querySelector('[data-role-defaults-form]'),preset=result.roles[role];
@@ -68,14 +88,22 @@ export function bindRoleDefaults(root,result,{drafts,current,state,onUpdated}){
   const controls=[...form.querySelectorAll('[data-role-default-action]')];
   let grants=structuredClone(preset.grants);
   const valid=()=>active()&&form.isConnected;
+  function sync(){
+   for(const control of controls){
+    const {roleDefaultPage:page,roleDefaultAction:action}=control.dataset;
+    if(action==='view'&&control.disabled)continue;
+    control.checked=Boolean(grants[page]?.[action]);
+    if(action!=='view')control.disabled=!grants[page]?.view;
+   }
+  }
   form.addEventListener('change',event=>{
    if(!event.target.matches('[data-role-default-action]'))return;
    const page=event.target.dataset.roleDefaultPage;
-   if(event.target.checked)grants[page]={...result.roles[role].grants[page],view:true};
-   else{
-    grants[page]??={};
-    applyPermissionChoice(grants,page,'view',false);
-   }
+   const action=event.target.dataset.roleDefaultAction;
+   grants[page]??={};
+   if(action==='view'&&event.target.checked)grants[page]={...result.roles[role].grants[page],view:true};
+   else applyPermissionChoice(grants,page,action,event.target.checked);
+   sync();
    status.textContent='';error.textContent='';
   });
   async function persist(value){
@@ -86,7 +114,7 @@ export function bindRoleDefaults(root,result,{drafts,current,state,onUpdated}){
    onUpdated?.();
    return structuredClone(saved.roles[role].grants);
   }
-  const entry=drafts.track(form,{label:preset.label,save:async()=>{
+  const draft=drafts.track(form,{label:preset.label,save:async()=>{
    if(!valid())return false;
    error.textContent='';status.textContent='';
    const approved=await confirmAction(text`${preset.label} rolü için yeni başlangıç izinlerini kaydetmek istiyor musunuz? Bu seçim yeni mağaza hesaplarında kullanılır.`,{
@@ -96,32 +124,21 @@ export function bindRoleDefaults(root,result,{drafts,current,state,onUpdated}){
    try{
     const saved=await persist(grants);
     if(!saved)return true;
-    grants=saved;
-    for(const control of controls)control.checked=Boolean(grants[control.dataset.roleDefaultPage]?.view);
+    grants=saved;form.querySelector('[data-role-source]').hidden=true;
+    sync();
     return true;
    }catch(failure){if(valid())error.textContent=failure.message;return false;}
   }});
-  form.addEventListener('click',event=>{
-   const trigger=event.target.closest('[data-role-permission-open]');
-   if(!trigger||!valid())return;
-   const page=trigger.dataset.rolePermissionOpen;
-   const definition=result.permissionsCatalog[page];
-   const options=definition.actions.filter(action=>action!=='view').map(action=>[action,result.actions[action]]);
-   openRolePermissionDialog({trigger,page,options,rights:grants[page]??{},current:valid,
-    title:workspaceMenuLabelText(state,page,t(definition.label)),roleLabel:preset.label,
-    save:rights=>drafts.runOperation(async()=>{
-     const stored=result.roles[role].grants;
-     const pending=controls.filter(control=>control.dataset.roleDefaultPage!==page&&control.checked!==Boolean(stored[control.dataset.roleDefaultPage]?.view));
-     const saved=await persist({...stored,[page]:rights});
-     if(!saved)return;
-     for(const control of pending)saved[control.dataset.roleDefaultPage]=grants[control.dataset.roleDefaultPage];
-     grants=saved;
-     const view=controls.find(control=>control.dataset.roleDefaultPage===page);
-     view.checked=Boolean(grants[page]?.view);
-     entry.accept(view.name);
-    }),
-   });
-  });
+  if(roleSource?.role===role){
+   grants=previewCancellationChoices(grants,roleSource.grants,result.permissionsCatalog);
+   sync();draft.refresh();
+   if(draft.changed()){
+    const notice=form.querySelector('[data-role-source]');
+    notice.hidden=false;
+    notice.textContent=text`${roleSource.name} için seçilen iptal ve talep izinleri bu taslağa aktarıldı. Kaydederseniz tüm mağazalarda bu rolle açılacak yeni hesaplara uygulanır.`;
+   }
+   roleSource=null;
+  }
  }
 
  selector.onchange=async()=>{
@@ -137,7 +154,7 @@ export function bindRoleDefaults(root,result,{drafts,current,state,onUpdated}){
  bindForm();
 }
 
-export function mountPermissionRoleDefaults(content,state,{drafts,current,onUpdated,onReady}){
+export function mountPermissionRoleDefaults(content,state,{drafts,current,onUpdated,onReady,roleSource}){
  if(state.user?.role!=='admin'||!current())return;
  const active=()=>content.isConnected&&state.user?.role==='admin'&&current();
  async function load(){
@@ -147,7 +164,7 @@ export function mountPermissionRoleDefaults(content,state,{drafts,current,onUpda
    const result=await api(endpoint);
    if(!active())return;
    content.innerHTML=roleDefaultsView(result,{state});
-   bindRoleDefaults(content,result,{drafts,current:active,state,onUpdated});
+   bindRoleDefaults(content,result,{drafts,current:active,state,onUpdated,roleSource});
    onReady?.();
   }catch(error){
    if(!active())return;

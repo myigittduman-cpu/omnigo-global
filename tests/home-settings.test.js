@@ -44,7 +44,7 @@ test('Rol ve kişi ayarları aynı adları kullanır, sabit ve kişisel yetkiler
  const matrix=permissionMatrix(catalog,actions,configuration,'7',{state});
  const defaults=roleDefaultsView({permissionsCatalog:catalog,roles:{store_manager:{label:'Yetkili',grants}}},{state});
  for(const view of [matrix,defaults]){
-  assert.match(view,/Siparişler[\s\S]+Lojistik &lt;A&gt;[\s\S]+Stok Kartları/);
+  assert.match(view,/Siparişler[\s\S]+Lojistik &lt;A&gt;[\s\S]+Stok Yönetimi/);
   assert.doesNotMatch(view,/Dosya Merkezi/);
  }
  assert.match(matrix,/pazaryeri logolarından satışa açık ürünleri/);

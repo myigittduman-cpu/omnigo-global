@@ -55,7 +55,18 @@ final class ManagementRoutes
         if($path==='/api/management/initial-password'&&$method==='GET')Http::json(StoreAccountCredentials::suggestion($this->db,$company));
         if($path==='/api/management/permissions'){
             $permissions=new CustomerPermissions($this->db,$company);
-            if($method==='GET'){$users=$management->users($company);Http::json(['configuration'=>$permissions->configuration(),'catalog'=>CustomerPermissionCatalog::managementPages(),'actions'=>CustomerPermissionCatalog::ACTIONS,'users'=>$users,'notificationAccounts'=>CustomerNotificationRecipients::accounts($this->db,$company),'menuLabels'=>CustomerMenuLabelScopes::previews($this->db,$company,$users)]);}
+            if($method==='GET'){
+                $users=$management->users($company);
+                $notificationAccounts=CustomerNotificationRecipients::accounts($this->db,$company);
+                Http::json([
+                    'configuration'=>$permissions->configuration(),
+                    'catalog'=>CustomerPermissionCatalog::managementPages(),
+                    'actions'=>CustomerPermissionCatalog::ACTIONS,
+                    'users'=>$users,
+                    'notificationAccounts'=>$notificationAccounts,
+                    'menuLabels'=>CustomerMenuLabelScopes::previews($this->db,$company,$users),
+                ]);
+            }
             if($method==='PUT')Http::json(['configuration'=>$permissions->save($user,Http::body()),'message'=>'Müşteri yetkileri kaydedildi.']);
         }
         if(preg_match('#^/api/management/marketplaces/([a-z0-9]+)/credentials$#D',$path,$credential)){

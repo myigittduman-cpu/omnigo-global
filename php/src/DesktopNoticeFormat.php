@@ -14,6 +14,7 @@ final class DesktopNoticeFormat
 
     public static function supports(array $item,string $role,bool $current): bool
     {
+        if($role==='client'&&($item['clientSummary']??false)===true)return $current;
         if(($item['type']??'')!=='operation')return true;
         $events=$item['events']??null;
         if(!is_array($events))return false;

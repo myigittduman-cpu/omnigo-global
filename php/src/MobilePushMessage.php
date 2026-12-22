@@ -29,6 +29,9 @@ final class MobilePushMessage
         if($type==='operation'&&IntegrationImportPresentation::isEvent($detail))$url='/?view=inventory&orderCompany='.(int)$event['company_id'].'&noticeType=operation&noticeId='.(int)$event['id'];
         if($type==='operation'&&UpcomingPayoutNotice::isEvent($detail))$url='/?view=payments&orderCompany='.(int)$event['company_id'].'&noticeType=operation&noticeId='.(int)$event['id'];
         if($type==='operation'&&StoreSetupRun::isNotice($detail))$url='/?view=overview&orderCompany='.(int)$event['company_id'].'&noticeType=operation&noticeId='.(int)$event['id'];
+        if($event&&$role==='client'&&($summary=ClientNotice::summary($type,$detail,(int)($event['company_id']??0)))){
+            $url='/?view='.$summary['view'].'&orderCompany='.$summary['companyId'].'&noticeType='.($summary['view']==='returns'?'order':'operation');
+        }
         return [...MobileNotificationPresentation::create($event,$role,$language),'url'=>$url,'tag'=>$tag,'sound'=>true];
     }
 }

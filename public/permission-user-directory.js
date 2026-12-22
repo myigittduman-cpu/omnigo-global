@@ -76,3 +76,8 @@ export function bindPermissionDirectory(root,model,{current,openAccount}){
  sync();
  return ()=>{if(!loaded&&model.scope!=='store'&&!global.hasAttribute('aria-busy'))void refresh();};
 }
+
+export function permissionDirectoryReturn(user,directoryState){
+ const companyId=Number(user.companyId);
+ return {companyId,initialTab:"sections",directoryState:{...directoryState,preview:{company:companyId,id:String(user.id)}}};
+}

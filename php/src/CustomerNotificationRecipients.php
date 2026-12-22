@@ -21,7 +21,22 @@ final class CustomerNotificationRecipients
         $audience=($user['role']??'')==='admin'?'admin':'client';
         $audiences=CustomerNotificationPolicy::audiences($policy);
         $overrides=(array)($policy['notificationRecipients']??[]);
-        return array_replace($audiences[$audience],(array)($overrides[$user['id']??0]??[]));
+        $personal=(array)($overrides[$user['id']??0]??[]);
+        if($audience==='client'&&($policy['notificationClientOptIn']??false)!==true)$personal=array_diff_key($personal,array_flip(CustomerNotificationPolicy::CLIENT_OPT_INS));
+        return array_replace($audiences[$audience],$personal);
+    }
+
+    public static function stored(Database $db,int $company,array $policy):object
+    {
+        $settings=(array)($policy['notificationRecipients']??[]);
+        if(!$settings||($policy['notificationClientOptIn']??false)===true)return (object)$settings;
+        $admins=array_flip(array_column($db->all("SELECT id FROM users WHERE role='admin'"),'id'));
+        foreach($settings as $id=>$values){
+            if(isset($admins[$id]))continue;
+            $settings[$id]=array_diff_key((array)$values,array_flip(CustomerNotificationPolicy::CLIENT_OPT_INS));
+            if(!$settings[$id])unset($settings[$id]);
+        }
+        return (object)$settings;
     }
 
     public static function validate(Database $db,int $company,mixed $input,object $previous): object

@@ -14,7 +14,7 @@ import {acknowledgeCategory} from './notification-visit.js';
 import {openUserNotification} from './user-notification.js';
 import {openSupportResolution} from './support-resolution-notification.js';
 import {canInterruptWithNotification} from './mobile-notification-policy.js';
-import {isMarketplaceChangeNotice} from './notification-destination.js';
+import {clientSummaryDestination,isMarketplaceChangeNotice} from './notification-destination.js';
 
 const styles=document.createElement('link');styles.rel='stylesheet';styles.href='/notifications.css';document.head.append(styles);
 let binding,boundCenter;
@@ -198,6 +198,11 @@ export function bindNotifications(root,state,render){
    if(button.dataset.notification){
     const item=state.notificationData?.items.find(item=>`${item.type}:${item.id}`===button.dataset.notification&&notificationScopeKey(item)===button.dataset.notificationScope);if(!item)return;
     close(true);
+    if(item.clientSummary===true){
+     const detail=clientSummaryDestination(item,state);
+     if(!detail){toast(i18nT('Bu bölümü görüntüleme yetkiniz yok.'));return;}
+     window.dispatchEvent(new CustomEvent('omnigo-order-open',{detail}));return;
+    }
     // The shared opener checks unsaved dialogs even when the store has not changed.
     if(state.user.role==='admin'&&item.companyId&&(isMarketplaceChangeNotice(item)||Number(item.companyId)!==Number(state.company))){
      window.dispatchEvent(new CustomEvent('omnigo-order-open',{detail:{...item,noticeId:item.type==='support'?item.targetId:item.id}}));return;

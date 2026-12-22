@@ -19,13 +19,18 @@ final class CustomerNotificationPolicy
         'cancellation'=>['orderCancellationRequests'=>['cancellation_requested'],'orderCancelled'=>['cancelled']],
     ];
     public const DEFAULTS=['stock'=>true,'newOrder'=>true,'cancellation'=>true,'returns'=>true,'documents'=>true,'payments'=>true,'transfer'=>true,'shipment'=>true,'support'=>true,'connections'=>false,'users'=>true,...CustomerOrderNotifications::DEFAULTS,...self::DETAIL_DEFAULTS];
+    public const CLIENT_OPT_INS=['stock','newOrder','cancellation','returns','documents','transfer','shipment','users','stockDepleted','stockRestocked','stockAdjusted','stockPurchasePrice','orderCancellationRequests','orderCancelled','imports'];
     private array $access;
     private array $settings;
+    private ?array $options=null;
     public static function audiences(array $configuration):array
     {
         $legacy=array_replace(self::DEFAULTS,$configuration['notifications']??[]);
+        $client=array_replace($legacy,array_fill_keys(self::CLIENT_OPT_INS,false));
+        $overrides=(array)($configuration['notificationAudiences']['client']??[]);
+        if(($configuration['notificationClientOptIn']??false)!==true)$overrides=array_diff_key($overrides,array_flip(self::CLIENT_OPT_INS));
         return ['admin'=>array_replace($legacy,(array)($configuration['notificationAudiences']['admin']??[])),
-            'client'=>array_replace($legacy,(array)($configuration['notificationAudiences']['client']??[]))];
+            'client'=>array_replace($client,$overrides)];
     }
     public function __construct(private Database $db,private array $user,private int $company)
     {
@@ -41,14 +46,32 @@ final class CustomerNotificationPolicy
         foreach(self::DEFAULTS as $key=>$default)if(!is_bool($value[$key]??null))Http::fail(400,'Her bildirim için seçim yapın.');
         return $value;
     }
-    private function page(string $page): bool{return ($this->access['pages'][$page]??'hidden')==='shown'&&!empty($this->access['grants'][$page]['view']);}
+    public function canView(string $page,string $action='view'):bool
+    {
+        return self::allowed($this->access,$page,$action);
+    }
+    private static function allowed(array $access,string $page,string $action='view'):bool
+    {
+        return ($access['pages'][$page]??'hidden')==='shown'&&!empty($access['grants'][$page]['view'])&&!empty($access['grants'][$page][$action]);
+    }
     public function options(): array
     {
-        $admin=($this->user['role']??'')==='admin';
-        $options=['stock'=>$admin&&$this->page('inventory'),'newOrder'=>$admin,'cancellation'=>$admin&&$this->page('orders'),'returns'=>$admin&&$this->page('returns'),'documents'=>$admin&&$this->page('orders'),'payments'=>$this->page('payments'),'transfer'=>$admin&&($this->page('shipments')||$this->page('deliveries')),'shipment'=>$admin&&$this->page('shipments'),'support'=>$this->page('support'),'connections'=>false,'users'=>$admin&&$this->page('support')];
-        foreach(CustomerOrderNotifications::options() as $key=>$page)$options[$key]=!$admin&&$this->page($page);
-        $options['imports']=$admin;
+        return $this->options??=self::optionsFor($this->access,($this->user['role']??'')==='admin');
+    }
+    public static function optionsFor(array $access,bool $admin):array
+    {
+        $options=[
+            'stock'=>self::allowed($access,'inventory'),'newOrder'=>$admin||self::allowed($access,'orders'),
+            'cancellation'=>self::allowed($access,'orders',CustomerTableVisibility::CANCELLATIONS),
+            'returns'=>self::allowed($access,'returns',CustomerTableVisibility::RETURNS),
+            'documents'=>self::allowed($access,'orders','documents'),'payments'=>self::allowed($access,'payments'),
+            'transfer'=>self::allowed($access,'shipments')||self::allowed($access,'deliveries'),'shipment'=>self::allowed($access,'shipments'),
+            'support'=>self::allowed($access,'support'),'connections'=>false,'users'=>self::allowed($access,'support'),
+            'imports'=>$admin||self::allowed($access,'inventory')
+        ];
+        foreach(CustomerOrderNotifications::options() as $key=>$page)$options[$key]=!$admin&&self::allowed($access,$page);
         foreach(self::EVENTS as $group=>$events)foreach($events as $key=>$event)$options[$key]=$options[$group];
+        if(!$admin)$options['stockPurchasePrice']=self::allowed($access,'inventory','viewPurchasePrice');
         return $options;
     }
     public function enabled(string $key): bool{return $key!=='connections'&&!empty($this->settings[$key])&&!empty($this->options()[$key]);}
@@ -108,6 +131,16 @@ final class CustomerNotificationPolicy
         $setup=NotificationCategory::setupCondition($type,$payload);
         $setupAudience=$admin?'admin':'client';
         $parts[]="($setup AND $payload LIKE '%\"audience\":\"$setupAudience\"%')";
+        if(!$admin){
+            if($this->enabled('support'))$parts[]="$type='resolved'";
+            if($this->enabled('payments'))$parts[]="($type='operation' AND $clientAudience AND $payload LIKE '%\"payment_updated\"%')";
+            foreach(CustomerOrderNotifications::options() as $key=>$page)if($this->enabled($key)){
+                $floor=(int)($floors[$key]['order']??0);
+                $parts[]="($type='operation' AND $id>$floor AND ".CustomerOrderNotifications::condition($payload,$key).')';
+            }
+            $parts[]=ClientNotice::predicate($this,$type,$payload,$id,$floors,$this->company);
+            return '(('.implode(' OR ',$parts).") AND COALESCE($payload,'{}') NOT LIKE '%\"duplicateOf\"%')";
+        }
         $cancel="($payload LIKE '%\"cancelled\"%' OR $payload LIKE '%\"cancellation_requested\"%')";
         $special=['stock'=>NotificationCategory::predicate($type,'stocks',$payload),'returns'=>"$payload LIKE '%\"return_updated\"%'",'documents'=>"(($payload LIKE '%\"document_uploaded\"%' OR $payload LIKE '%\"document_deleted\"%') AND $payload LIKE '%\"orders\"%')",'shipment'=>"($payload LIKE '%\"dispatched\"%' OR (($payload LIKE '%\"document_uploaded\"%' OR $payload LIKE '%\"document_deleted\"%') AND $payload NOT LIKE '%\"orders\"%'))",'payments'=>"$payload LIKE '%\"payment_updated\"%'"];
         foreach(['newOrder'=>'order','shipment'=>'shipment','connections'=>'integration'] as $key=>$event)if($this->enabled($key))$parts[]="$type='$event'";
@@ -121,12 +154,6 @@ final class CustomerNotificationPolicy
             $parts[]="($type='operation' AND $condition)";
         }
         if($this->enabled('transfer'))$parts[]="($type='operation' AND NOT $internal AND NOT $setup AND NOT $cancel AND NOT (".implode(' OR ',$special)."))";
-        if(!$admin){
-            foreach(CustomerOrderNotifications::options() as $key=>$page)if($this->enabled($key)){
-                $floor=(int)($floors[$key]['order']??0);
-                $parts[]="($type='operation' AND $id>$floor AND ".CustomerOrderNotifications::condition($payload,$key).')';
-            }
-        }
         $audience=$admin?"($type<>'operation' OR NOT ($clientAudience)) AND (NOT $internal OR $payload LIKE '%\"audience\":\"admin\"%')":"NOT $internal AND ($type<>'operation' OR COALESCE($payload,'{}') NOT LIKE '%\"audience\":\"admin\"%')";
         $changed=str_replace('_','!_',MarketplaceChangeNotice::EVENT);
         $floor=max((int)($floors['stock']['order']??-1),(int)($floors['stockAdjusted']['order']??-1));
@@ -139,6 +166,16 @@ final class CustomerNotificationPolicy
         if((int)($event['company_id']??0)!==$this->company)return false;
         $detail=json_decode($event['payload']??'{}',true,32,JSON_THROW_ON_ERROR);
         if(isset($detail['duplicateOf']))return false;
+        if(($this->user['role']??'')==='client'){
+            $code=ClientNotice::code($event['event_type']??'',$detail);
+            if($code!==null){
+                if(!MarketplaceVisibility::visible((string)($event['provider']??'')))return false;
+                if($code===MarketplaceChangeNotice::EVENT&&($detail['marketplaceChange']['companyId']??null)!==$this->company)return false;
+                return ClientNotice::permits($this,$code,(int)($event['id']??0),NotificationResumePolicy::forUser($this->db,$this->company,(int)$this->user['id']));
+            }
+            if(($detail['audience']??'')!=='client')return false;
+            if(($event['event_type']??'')!=='resolved'&&!StoreSetupRun::isNotice($detail)&&CustomerOrderNotifications::event($detail)===null&&!in_array('payment_updated',$detail['events']??[],true))return false;
+        }
         // Liste, ayrıntı, okunma ve cihaz bildirimi aynı alıcı grubunu kullanır.
         // Alıcı grubu olmayan eski kayıtların mevcut yetki kuralları korunur.
         if(in_array($detail['audience']??null,['admin','client'],true)&&$detail['audience']!==($this->user['role']??''))return false;

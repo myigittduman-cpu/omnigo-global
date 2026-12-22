@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {notificationList,notificationControls,notificationCount} from '../public/notification-view.js';
-import {categoryForNotification} from '../public/notification-category.js';
+import {categoryForNotification,notificationFeedCategory} from '../public/notification-category.js';
 import {customerNotificationSettings,notificationEnabled} from '../public/customer-notifications.js';
 test('Omnigo yeni sipariş bildirimi müşteri menüsünden bağımsız ve mağaza bazında seçilebilir',()=>{
  for(const audience of ['hidden','client','shown']){
@@ -85,14 +85,49 @@ test('Müşteri zilinde siparişler, hakedişler ve destek ayrı sekmelerde gör
  assert.doesNotMatch(notificationControls({user:{role:'admin'}}),/data-notification-category="customer-orders"/);
 });
 
-test('shared notification groups align without inserting administrator choices for customers',()=>{
+test('shared notification groups align and offer all admin choices to store users',()=>{
  const view=customerNotificationSettings({pages:{},notifications:{}});
  const columns=[...view.matchAll(/<section aria-label="[^"]+"><h4>([\s\S]*?)<\/section>/g)].map(m=>m[1]);
  assert.equal(columns.length,2);
  const headings=columns.map(col=>[...col.matchAll(/<legend>(.*?)<\/legend>/g)].map(m=>m[1]));
- assert.deepEqual(headings[0].slice(0,3),headings[1]);
+ assert.deepEqual(headings[0],headings[1]);
  assert.equal(headings[0].length,8);
- assert.equal(headings[1].length,3);
+ const keys=columns.map(col=>[...col.matchAll(/data-customer-notification="([^"]+)"/g)].map(m=>m[1]));
+ assert.deepEqual(keys[1].filter(key=>!['shipmentAdded','deliveryAdded'].includes(key)),keys[0]);
  assert.doesNotMatch(columns[1],/data-notification-audience="admin"/);
  assert.doesNotMatch(columns[0],/data-notification-audience="client"/);
+});
+
+test('store notification defaults preserve existing settings without inheriting admin preferences',()=>{
+ const config={pages:{inventory:'shown',orders:'shown'},notifications:{stock:true,newOrder:true,payments:false,support:true,shipmentAdded:true}};
+ const clientSettings=()=>customerNotificationSettings(config).match(/<input[^>]+data-notification-audience="client"[^>]*>/g);
+ const inputs=clientSettings();
+ assert.deepEqual(inputs.filter(input=>input.includes('checked')).map(input=>input.match(/data-customer-notification="([^"]+)"/)[1]),['shipmentAdded','support']);
+ config.notificationAudiences.client.newOrder=true;
+ assert.ok(clientSettings().some(input=>input.includes('"newOrder"')&&input.includes('checked')&&!input.includes('disabled')));
+ const individual=customerNotificationSettings(config,{accounts:[{role:'client',id:23,name:'A'}],selected:{client:'23'}});
+ assert.match(individual,/data-recipient-event="newOrder" data-notification-account="23">\s*<option value="" selected>/);
+ config.notificationRecipients={23:{newOrder:false}};
+ assert.match(customerNotificationSettings(config,{selected:{client:'23'}}),/data-recipient-event="newOrder"[^>]*>[^]*?<option value="false" selected>/);
+});
+test('store notices require opt-in, page access and applicable action rights',()=>{
+ const access={pages:{inventory:'shown',orders:'shown',returns:'shown',support:'shown'},grants:{inventory:{view:true},orders:{view:true},returns:{view:true},support:{view:true}},notifications:{}};
+ const state={user:{role:'client'},data:{workspaceAccess:access}};
+ assert.equal(notificationFeedCategory(state,'marketplaces'),'setup');
+ for(const key of ['stock','newOrder','users','imports','cancellation']){
+  assert.equal(notificationEnabled(state,key),false);
+  access.notifications[key]=true;
+ }
+ for(const [key,page,action] of [['stockPurchasePrice','inventory','viewPurchasePrice'],['orderCancelled','orders','viewCancelledRecords'],['returns','returns','viewReturnedRecords'],['documents','orders','documents']]){
+  access.notifications[key]=true;
+  assert.equal(notificationEnabled(state,key),false);
+  access.grants[page][action]=true;
+  assert.equal(notificationEnabled(state,key),true);
+ }
+ for(const category of ['marketplaces','stocks','users'])assert.ok(notificationControls(state).includes('data-notification-category="'+category+'"'));
+ assert.equal(notificationFeedCategory(state,'marketplaces'),'client-marketplaces');
+ access.notifications.stock=false;
+ assert.equal(notificationEnabled(state,'stockPurchasePrice'),false);
+ access.pages.orders='hidden';
+ assert.equal(notificationEnabled(state,'newOrder'),false);
 });

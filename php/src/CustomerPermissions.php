@@ -107,7 +107,8 @@ final class CustomerPermissions
             'usesStoreDefaultsForNewAccounts'=>!empty($policy['useStoreDefaultsForNewAccounts']),
             'setupOptions'=>$selection,'cityProductsAvailable'=>$this->vizyona,
             'notificationAudiences'=>CustomerNotificationPolicy::audiences($policy),
-            'notificationRecipients'=>(object)($policy['notificationRecipients']??[])];
+            'notificationClientOptIn'=>true,
+            'notificationRecipients'=>CustomerNotificationRecipients::stored($this->db,$this->company,$policy)];
     }
 
     private function newRoleConfiguration(array $defaults): array
@@ -127,7 +128,31 @@ final class CustomerPermissions
     public function access(array $user,?string $through=null): array
     {
         if(($user['role']??'')!=='admin'&&(int)($user['company_id']??0)!==$this->company)Http::fail(403,'Bu müşteriye erişemezsiniz.');
-        $config=$this->configuration(false);$overrides=(array)$config['users'];$id=(int)($user['id']??0);
+        $overview=self::ownStore($user,$this->company)&&self::overviewStore($this->db,$this->company,$this->companyName);
+        return $this->resolveAccess($user,$through,$this->configuration(false),$overview);
+    }
+
+    /** Evaluate a pending profile without changing the stored or current access policy. */
+    public function notificationSnapshot(array $profile,array $users):array
+    {
+        $snapshot=clone $this;
+        $snapshot->profile=$profile;
+        $snapshot->profile['workspacePolicy']['users']=(array)($profile['workspacePolicy']['users']??[]);
+        $configuration=$snapshot->configuration(false);
+        $overview=self::overviewStore($this->db,$this->company,$this->companyName);
+        $result=[];
+        foreach($users as $user){
+            $admin=$user['role']==='admin';
+            if(!$admin&&($user['role']!=='client'||(int)$user['company_id']!==$this->company))continue;
+            $access=$snapshot->resolveAccess($user,null,$configuration,$overview&&self::ownStore($user,$this->company));
+            $result[$user['id']]=array_intersect_key(array_filter($access['notifications']),array_filter(CustomerNotificationPolicy::optionsFor($access,$admin)));
+        }
+        return $result;
+    }
+
+    private function resolveAccess(array $user,?string $through,array $config,bool $storeOverview):array
+    {
+        $overrides=(array)$config['users'];$id=(int)($user['id']??0);
         $storeRole=($user['role']??'')==='client'?(((array)$config['roles'])[$id]??null):null;
         $standard=CustomerWorkspaceStandard::enabled($this->profile);
         $logistics=$storeRole===CustomerAccountRoles::LOGISTICS&&!$standard;
@@ -181,7 +206,6 @@ final class CustomerPermissions
                 $grants['returns']=array_fill_keys(array_keys($grants['returns']),false);
             }
         }
-        $storeOverview=self::ownStore($user,$this->company)&&self::overviewStore($this->db,$this->company,$this->companyName);
         if($storeOverview){
             foreach(self::OVERVIEW_PAGES as $page){
                 $actions=$grants[$page]??[];
@@ -317,10 +341,14 @@ final class CustomerPermissions
         if($audiences!==null){
             $audiences=(array)$audiences;
             if(array_diff(array_keys($audiences),['admin','client'])||count($audiences)!==2)Http::fail(400,'İki bildirim grubunu da kontrol edin.');
+            if(is_array($audiences['client'])||$audiences['client'] instanceof \stdClass){
+                $audiences['client']=(array)$audiences['client']+array_intersect_key($previous['notificationAudiences']['client'],array_flip(CustomerNotificationPolicy::CLIENT_OPT_INS));
+            }
             $policy['notificationAudiences']=array_map(CustomerNotificationPolicy::validate(...),$audiences);
             // Legacy callers still send one shared map. Carry over only changed values
             // that have no independent audience override; never erase a later role choice.
             foreach($notifications as $key=>$value)if($value!==$previousNotifications[$key])foreach(['admin','client'] as $audience){
+                if($audience==='client'&&in_array($key,CustomerNotificationPolicy::CLIENT_OPT_INS,true))continue;
                 $old=$previous['notificationAudiences'][$audience][$key];
                 if($old===$previousNotifications[$key]&&$policy['notificationAudiences'][$audience][$key]===$old)$policy['notificationAudiences'][$audience][$key]=$value;
             }
@@ -328,6 +356,21 @@ final class CustomerPermissions
         if(array_key_exists('notificationRecipients',$data)){
             $policy['notificationRecipients']=CustomerNotificationRecipients::validate($this->db,$this->company,$data['notificationRecipients'],$previous['notificationRecipients']);
         }elseif((array)$previous['notificationRecipients'])$policy['notificationRecipients']=$previous['notificationRecipients'];
+        // An older editor may echo formerly hidden defaults. It cannot opt anyone in.
+        $policy['notificationClientOptIn']=true;
+        if(($data['notificationClientOptIn']??false)!==true){
+            $keys=array_flip(CustomerNotificationPolicy::CLIENT_OPT_INS);
+            $policy['notificationAudiences']['client']=array_replace($policy['notificationAudiences']['client'],array_intersect_key($previous['notificationAudiences']['client'],$keys));
+            $personal=(array)($policy['notificationRecipients']??[]);
+            if($personal||(array)$previous['notificationRecipients']){
+                foreach($this->db->all("SELECT id FROM users WHERE company_id=? AND role='client'",[$this->company]) as $client){
+                    $id=$client['id'];
+                    $values=array_diff_key((array)($personal[$id]??[]),$keys)+array_intersect_key((array)($previous['notificationRecipients']->{$id}??[]),$keys);
+                    if($values)$personal[$id]=$values;else unset($personal[$id]);
+                }
+                $policy['notificationRecipients']=(object)$personal;
+            }
+        }
         if($useStoreDefaults)$policy['useStoreDefaultsForNewAccounts']=true;
         (new MarketplaceStockPolicy($this->db))->validate($this->company,$policy['inventory']);
         $policy['defaults']=InventoryModelPermissions::apply($policy['defaults'],$policy['inventory']['mode']);

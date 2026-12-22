@@ -86,7 +86,9 @@ final class PushDevices
  private function localizeFeed(array $feed,array $device,string $role):array{
   $language=$this->language($device);
   foreach($feed['items'] as &$item){
-   if($language!=='tr'){
+   if($language!=='tr'&&($item['clientSummary']??false)===true){
+    $item['presentation']['body']=NotificationLanguage::text($item['message'],$language);
+   }elseif($language!=='tr'){
    $event=['company'=>$item['company'],'provider'=>$item['provider'],'event_type'=>$item['type'],'amountCents'=>$item['amountCents']??null,'payload'=>json_encode($item,JSON_THROW_ON_ERROR)];
    $item['presentation']=MobileNotificationPresentation::create($event,$role,$language);
    }
@@ -108,7 +110,7 @@ final class PushDevices
   if(!$notification)return;
   $scope=$clientCompany===null?'':" AND user_id IN (SELECT id FROM users WHERE company_id=? AND role='client')";
   $args=$clientCompany===null?[time()]:[time(),$clientCompany];
-  foreach($this->db->all("SELECT id,kind,generation FROM notification_devices WHERE kind IN ('web','android','ios') AND enabled=1 AND expires>?$scope",$args) as $device){
+  foreach($this->db->all("SELECT id,kind,generation,(SELECT role FROM users WHERE users.id=notification_devices.user_id) AS role FROM notification_devices WHERE kind IN ('web','android','ios') AND enabled=1 AND expires>?$scope",$args) as $device){
    if(!MobileNotificationPolicy::allows($device,$notification))continue;
    $insert=$this->db->mysql()?'INSERT IGNORE':'INSERT OR IGNORE';
    $this->db->run("$insert INTO push_deliveries(id,device_id,event_id,generation,next_run,created) VALUES(?,?,?,?,?,?)",[bin2hex(random_bytes(32)),$device['id'],$event,$device['generation'],time(),time()]);
