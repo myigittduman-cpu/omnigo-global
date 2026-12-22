@@ -75,3 +75,14 @@ test('home heading and daily highlights respect both motion settings',()=>{
  assert.match(home,/pointer-events:none;[^}]*animation:daily-rim-orbit 12s linear infinite/);
  assert.match(home,/animation:home-heading-glint 10s linear infinite/);
 });
+
+test('shared page gutters, pill actions and scrolling search surfaces stay coordinated',()=>{
+ assert.ok(home.includes('--edge:var(--workspace-gutter,'));
+ assert.ok(css.includes('--heading-inset:var(--workspace-gutter)'));
+ assert.match(css,/dialog#dialog\[data-workspace-page\]\[open\][^{]* > \.dialog-body\{\s*flex:1 0 auto;min-block-size:auto;max-block-size:none/);
+ assert.match(palette,/&\[data-workspace-page\][^{]*\{\s*background-color:var\(--inner-card\)!important/);
+ assert.match(palette,/& input:is\(\[type=search\][^{]*\{\s*background-color:var\(--inner-shine\)/);
+ assert.match(palette,/form\[role=search\][^{]*\{\s*background-color:var\(--inner-shine\)/);
+ assert.match(css,/border-radius:999px!important;[^}]*background:linear-gradient/);
+ assert.match(home,/prefers-reduced-motion:no-preference\) and \(forced-colors:none\)\{\s*html:not\(\[data-reduced-motion=true\]\) \.inventory-connection-snapshot[^@]*animation:home-caption-glint 1.8s/);
+});

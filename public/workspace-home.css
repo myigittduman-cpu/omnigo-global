@@ -28,6 +28,24 @@
   animation:home-rim-pass 1.8s linear 1;
  }
 }
+.inventory-connection-snapshot .inventory-snapshot-summary > strong{justify-self:start;max-width:100%;--caption-line-bottom:0px}
+@keyframes home-caption-glint{
+ from{clip-path:inset(-4px 100% -4px 0);background-position:100% 0}
+ to{clip-path:inset(-4px 0);background-position:0 0}
+}
+@media (hover:hover) and (pointer:fine) and (prefers-reduced-motion:no-preference) and (forced-colors:none){
+ html:not([data-reduced-motion=true]) .inventory-connection-snapshot:is(:hover,:focus-within) .inventory-snapshot-summary > strong,
+ html:not([data-reduced-motion=true]) #app #workspace-directory .home-card:enabled:not([aria-busy=true],[aria-disabled=true]):is(:hover,:focus-visible) > .home-caption,
+ html:not([data-reduced-motion=true]) #app [data-inventory] .stock-menu .stock-operation:enabled:not([aria-busy=true],[aria-disabled=true]):is(:hover,:focus-visible) > span{
+  position:relative;
+  &::after{
+   content:"";position:absolute;pointer-events:none;inset:auto 0 var(--caption-line-bottom,-3px);height:1.5px;
+   background:linear-gradient(90deg,#c99441,#efca7b 40%,#fff8d6 49%,#edbd61 52%,#b9822b) 0 0 / 220% 100%;
+   box-shadow:0 0 4px #efc36550;
+   animation:home-caption-glint 1.8s ease-in-out both;
+  }
+ }
+}
 #app #workspace-directory button[aria-busy=true]{cursor:progress}
 #app #workspace-directory button:disabled{opacity:.58;cursor:not-allowed}
 /* Marketplace logos follow the connected channels for this store. */
@@ -77,7 +95,7 @@ html body #app .workspace>[data-home-hub]{
  --home-line:var(--light-line,color-mix(in srgb,var(--line,#445268) 75%,#47607b));
  --home-surface:var(--light-paper,color-mix(in srgb,var(--workspace-surface,var(--panel,#1b2534)) 78%,#24466b));
  --home-shine:var(--light-soft,color-mix(in srgb,var(--home-surface),#759dcb 10%));--home-muted:var(--light-muted,var(--muted,#b9c7da));
- --edge:clamp(14px,2.4vw,46px);display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:auto 1fr;gap:0;
+ --edge:var(--workspace-gutter,clamp(10px,1.45vw,26px));display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:auto 1fr;gap:0;
  position:relative;inset:auto;margin:0 auto;padding:0;width:100%;height:auto;min-height:calc(100dvh - var(--desktop-bar-height,0px));max-height:none;max-width:2100px;
  border:0;overflow:visible;box-shadow:none;background:none;backdrop-filter:none;isolation:auto;z-index:auto;
  font-family:var(--corporate-font,'Segoe UI',sans-serif);color:var(--home-text)
@@ -87,7 +105,7 @@ html body #app .workspace>[data-home-hub]{
 #app [data-home-hub] :is(.home-symbol,.home-arrow,.home-sellers,.topbar) svg{fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round;flex:none}
 html body #app [data-home-hub]>.topbar{
  position:relative;inset:auto;display:flex;align-items:center;justify-content:flex-start;gap:clamp(8px,1.3vw,22px);
- width:100%;height:auto;min-height:64px;max-height:none;margin:0;padding:6px var(--edge);grid-area:auto;overflow:visible;
+ width:100%;height:auto;min-height:64px;max-height:none;margin:0;padding:6px var(--edge) 6px max(8px,env(safe-area-inset-left,0px));grid-area:auto;overflow:visible;
  background:var(--home-surface);color:var(--home-text);border:0;border-bottom:1px solid var(--home-line);border-radius:0;box-shadow:none;transform:none;backdrop-filter:none
 }
 #app [data-home-hub]>.topbar::before,#app [data-home-hub]>.topbar::after{content:none}
@@ -125,7 +143,7 @@ html body #app [data-home-hub] .topbar .top-actions :is(.home-header-mail,.chat-
 #app [data-home-hub] .top-actions :is(.notification-count,.chat-badge){position:absolute;inset:0 0 auto auto}
 #app [data-home-hub] :is(.portal-chat[data-dock=home] .chat-panel,.notification-center .notification-panel){position:fixed;inset:calc(var(--desktop-bar-height,0px) + 60px) 12px auto auto;max-height:calc(100dvh - var(--desktop-bar-height,0px) - 74px);max-width:calc(100vw - 24px);margin:0;z-index:1200}
 #app [data-home-hub] .portal-chat[data-dock=home] .chat-panel{height:min(570px,calc(100dvh - var(--desktop-bar-height,0px) - 74px))}
-#app #workspace-directory.home-directory{box-sizing:border-box;position:relative;inset:auto;display:grid;grid-template-columns:minmax(0,1fr);width:100%;min-width:0;padding:clamp(14px,2.6vh,32px) var(--edge);gap:clamp(13px,2.5vh,27px);border:0;box-shadow:none;background:transparent;margin:0}
+#app #workspace-directory.home-directory{box-sizing:border-box;position:relative;inset:auto;display:grid;grid-template-columns:minmax(0,1fr);width:100%;min-width:0;padding:clamp(10px,1.8vh,22px) var(--edge);gap:clamp(13px,2.5vh,27px);border:0;box-shadow:none;background:transparent;margin:0}
 #workspace-directory .home-sections{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:clamp(14px,2.5vh,30px) clamp(16px,2.2vw,36px)}
 #workspace-directory .home-group{min-width:0}
 #app #workspace-directory .home-group h2{display:flex;align-items:center;gap:12px;margin:0 0 9px;padding:0;font:600 clamp(15px,1.15vw,21px)/1.3 var(--corporate-font,'Segoe UI',sans-serif);color:var(--home-gold);box-shadow:var(--home-heading-emphasis,none)}
@@ -185,7 +203,7 @@ html body #app [data-home-hub] .topbar .top-actions :is(.home-header-mail,.chat-
 #app [data-home-hub] button:hover:enabled{border-color:var(--home-gold)}
 @media(max-width:900px){#app #workspace-directory .home-card{font-size:13px}#app [data-home-hub] .home-profile small{display:none}}
 @media(max-width:650px){
- html body #app [data-home-hub]>.topbar{display:grid;grid-template-columns:minmax(0,1fr) auto;min-height:0;padding:6px var(--edge);gap:4px 8px}
+ html body #app [data-home-hub]>.topbar{display:grid;grid-template-columns:minmax(0,1fr) auto;min-height:0;padding-block:6px;gap:4px 8px}
  #app [data-home-hub] .home-brand{grid-area:1/1}
  #app [data-home-hub] .home-account{grid-area:2/1/3/-1}
  html body #app [data-home-hub] .topbar>.top-actions{grid-area:3/1/4/-1;justify-self:end;margin:0}
