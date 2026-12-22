@@ -25,7 +25,7 @@ export function openAccountDirectoryEditor(user,companies,{current,onSaved,onDon
  }
  bindAccountDirectoryScope(form);
  if(user&&Number(user.active))void bindAccountMail(panel.querySelector('[data-account-mail]'),user.id,valid,drafts);
- const done=async result=>{if(!valid())return;form.elements.password.value='';panel.querySelectorAll('input[type=file]').forEach(input=>input.value='');await onSaved(result?.user);if(!valid())return;if(onDone)await onDone();else if(!host){panel.dispatchEvent(new Event('omnigo-management-saved'));panel.close();}toast(t('Kullanıcı bilgileri güncellendi.'));};
+ const done=async result=>{if(!valid())return;form.elements.password.value='';panel.querySelectorAll('input[type=file]').forEach(input=>input.value='');await onSaved(result?.revoked?user:result?.user);if(!valid())return;if(onDone)await onDone();else if(!host){panel.dispatchEvent(new Event('omnigo-management-saved'));panel.close();}toast(t('Kullanıcı bilgileri güncellendi.'));};
  drafts.track(form,{label:t('Kullanıcı bilgileri'),manageButton:Boolean(user),save:async values=>{
   if(!valid())return false;
   try{const result=await api('/admin/users'+(user?'/'+user.id:''),user?'PUT':'POST',{...values,active:values.active==='true',companyId:values.role==='client'?Number(values.companyId):null,...(user?{revision:user.revision}:{})});await done(result);return true;}catch(error){if(valid())form.querySelector('[role=alert]').textContent=error.message;return false;}

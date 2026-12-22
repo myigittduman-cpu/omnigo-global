@@ -16,20 +16,17 @@ export function bindAccountDirectory(root,state,{current,openChild,drafts,compan
  }
  let pageSize=company?8:3;
  pages.onchange=event=>{pageSize=Number(event.target.value);page=1;void refresh();};
+ let renderedRows=null;
  let role='client',page=1,data=null,request=0,appliedQuery='';
  const valid=()=>root.isConnected&&current();
  async function refresh(){
   if(!valid())return;const sequence=++request,values={...Object.fromEntries(new FormData(filters)),q:appliedQuery};status.textContent=t('Kullanıcılar yükleniyor…');
   if(company&&role==='client')values.company=String(company.id);
   try{const result=await api('/admin/users?'+new URLSearchParams({...values,role,page,pageSize}));if(!valid()||sequence!==request)return;
-   const nextTable=document.createElement('div');
-   nextTable.innerHTML=accountDirectoryRows(result);
-   await Promise.allSettled([...nextTable.querySelectorAll('img')].map(image=>image.decode()));
-   if(!valid()||sequence!==request)return;
-   const previousScroll=table.querySelector('.account-directory-scroll')?.scrollLeft??0;
+   renderRows(result);
    const previousPageButton=pages.contains(document.activeElement)?document.activeElement.dataset.directoryGoto:null;
-   data=result;page=result.page;table.replaceChildren(...nextTable.childNodes);status.textContent=t('Güncel hesaplar gösteriliyor.');pages.innerHTML=accountDirectoryPagination(result,company?8:3);
-   table.querySelector('.account-directory-scroll').scrollLeft=previousScroll;
+   data=result;page=result.page;
+   status.textContent=t('Güncel hesaplar gösteriliyor.');pages.innerHTML=accountDirectoryPagination(result,company?8:3);
    if(previousPageButton){
     const target=[...pages.querySelectorAll('button:not(:disabled)')].find(button=>button.dataset.directoryGoto===previousPageButton)||pages.querySelector('button:not(:disabled)');
     target?.focus({preventScroll:true});
@@ -50,7 +47,7 @@ export function bindAccountDirectory(root,state,{current,openChild,drafts,compan
   root.querySelector('#directory-panel').setAttribute('aria-labelledby','directory-tab-'+role);
   filters.querySelector('[data-directory-store-filter]').hidden=role==='admin';
   filters.elements.company.disabled=Boolean(company)||role==='admin';
-  table.replaceChildren();pages.replaceChildren();
+  renderedRows=null;table.replaceChildren();pages.replaceChildren();
   await refresh();
  }
  root.querySelector('[role=tablist]').onkeydown=event=>{
@@ -59,18 +56,42 @@ export function bindAccountDirectory(root,state,{current,openChild,drafts,compan
   const next=event.key==='Home'?'client':event.key==='End'?'admin':role==='client'?'admin':'client';
   void selectRole(next,{focus:true});
  };
- const saved=async user=>{onUpdated();if(user&&user.id===state.user.id)await onAccountUpdated(user);};
- const create=bindInlineAccountCreation(root,{drafts,current:valid,fixedAccountType:company?'admin':null,onSaved:async accountType=>{onUpdated();await selectRole(accountType,{reload:true});}});
+ function renderRows(result){
+  const rows=accountDirectoryRows(result);
+  if(rows===renderedRows)return;
+  const previousEdit=table.contains(document.activeElement)?document.activeElement.dataset.directoryEdit:null;
+  const left=table.querySelector('.account-directory-scroll')?.scrollLeft??0;
+  table.innerHTML=rows;
+  renderedRows=rows;
+  table.querySelector('.account-directory-scroll').scrollLeft=left;
+  if(previousEdit)table.querySelector('[data-directory-edit="'+CSS.escape(previousEdit)+'"]')?.focus({preventScroll:true});
+ }
+ function returnToDirectory(back){
+  if(!valid())return;
+  back();
+  void refresh();
+ }
+ async function saved(id,user){
+  onUpdated();
+  if(user&&user.id===state.user.id)await onAccountUpdated(user);
+  if(!valid()||!data)return;
+  // Apply only the committed revision before refreshing page counts and filters.
+  ++request;
+  const visible=user?.id===id&&user.role===role&&(!company||role==='admin'||Number(user.companyId)===Number(company.id));
+  data={...data,items:data.items.flatMap(item=>item.id!==id?[item]:visible?[user]:[])};
+  renderRows(data);
+ }
+ const create=bindInlineAccountCreation(root,{drafts,current:valid,fixedAccountType:company?'admin':null,onSaved:accountType=>{onUpdated();void selectRole(accountType,{reload:true});}});
  filters.onsubmit=event=>{event.preventDefault();if(!valid())return;appliedQuery=filters.elements.q.value.trim();page=1;void refresh();};
  filters.onchange=()=>{page=1;void refresh();};
  root.onclick=event=>{const button=event.target.closest('button');if(!button||!valid())return;
   if(button.dataset.directoryTab){void selectRole(button.dataset.directoryTab);return;}
   if(button.hasAttribute('data-directory-create')){
-   if(company&&role==='client')void openChild(options=>createCustomerAccount(state,onUpdated,{companyId:company.id,...options,onDone:async()=>{await refresh();await options.onDone();}}),button,t('Yeni kullanıcı ekle'));
+   if(company&&role==='client')void openChild(options=>createCustomerAccount(state,onUpdated,{companyId:company.id,...options,onDone:()=>returnToDirectory(options.onDone)}),button,t('Yeni kullanıcı ekle'));
    else create(company?[company]:(data?.companies||state.companies),role);
   }
   const id=Number(button.dataset.directoryEdit),user=data?.items.find(u=>u.id===id);
-  if(button.hasAttribute('data-directory-edit')&&user)void openChild(options=>openAccountDirectoryEditor(user,data.companies,{current,onSaved:saved,...options,onDone:async()=>{await refresh();await options?.onDone?.();}}),button,t('Kullanıcıyı düzenle')+' · '+user.name);
+  if(button.hasAttribute('data-directory-edit')&&user)void openChild(options=>openAccountDirectoryEditor(user,data.companies,{current,onSaved:updated=>saved(id,updated),...options,onDone:()=>returnToDirectory(options.onDone)}),button,t('Kullanıcıyı düzenle')+' · '+user.name);
   if(button.hasAttribute('data-directory-goto')&&!button.disabled){const next=Number(button.dataset.directoryGoto);if(Number.isInteger(next)&&next>=1&&next<=data?.pageCount&&next!==page){page=next;void refresh();}}
  };
  const interval=setInterval(()=>{if(!current()){clearInterval(interval);return;}if(root.isConnected&&!root.hidden&&!root.querySelector('[data-directory-index]')?.hidden&&!document.hidden&&!root.contains(document.activeElement)&&document.querySelectorAll('dialog[open]').length===1)void refresh();},15000);
