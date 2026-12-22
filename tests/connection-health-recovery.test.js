@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {healthResult} from '../public/connection-health.js';
+import {payoutSourceWarning} from '../public/payout-source-warning.js';
 
 const checkedAt='2026-12-20T09:12:02Z';
 const rows=[
@@ -16,6 +17,26 @@ const render=(items,admin=false,company='Mağaza')=>healthResult({
 },'',{admin});
 const cell=(html,id)=>html.split('data-health-matrix-cell="'+id+'"')[1].split('</td>')[0];
 const links=html=>[...html.matchAll(/<a [^>]*data-health-recovery [^>]*href="([^"]+)".*?<\/a>/g)];
+
+test('Pazarama empty payout stays neutral while other payment source failures remain visible',()=>{
+ const empty={channel:'Pazarama',status:'no_records'};
+ const note=payoutSourceWarning([empty]);
+ assert.match(note,/report-note.*Pazarama · Henüz hakediş kaydı bulunmuyor/);
+ assert.doesNotMatch(note,/report-warning|Hakediş API bağlantısı/);
+ const combined=payoutSourceWarning([empty,{channel:'n11',status:'retry'}]);
+ assert.ok(combined.includes(note));
+ assert.match(combined,/Hakediş API bağlantısı: n11 · yeniden deneme bekliyor<\/p>/);
+ assert.match(payoutSourceWarning([{channel:'Pazarama',status:'error'}]),/Pazarama · bağlantı kontrolü gerekli/);
+ assert.equal(payoutSourceWarning([]),'');
+ for(const admin of [true,false]){
+  const html=render([{channel:empty.channel,healthGrace:{payouts:{issue:true}},
+   services:{payouts:{status:empty.status,failedScans:20,message:'Henüz hakediş kaydı bulunmuyor.'}}}],admin);
+  const detail=cell(html,'Pazarama:payouts');
+  assert.match(detail,/health-neutral">Hakediş kaydı yok/);
+  assert.match(detail,/Henüz hakediş kaydı bulunmuyor/);
+  assert.doesNotMatch(detail,/needs-check|is-healthy|MER-2|data-health-recovery/);
+ }
+});
 
 test('İki rolde de eylemler yalnız ilgili aktarım ayrıntısında yer alır ve sağlık durumunu değiştirmez',()=>{
  for(const admin of [true,false]){

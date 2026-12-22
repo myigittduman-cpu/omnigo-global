@@ -107,19 +107,49 @@ final class MarketplaceServiceHealth
         $out=$this->status($jobs[UpcomingPayoutAdapter::JOBS[$provider]]??null,$last,$configured,$active,
             2*UpcomingPayoutAdapter::REFRESH_INTERVAL,isset($state['scan']));
         $out['count']=$valid?count($published['days']??[]):null;
+        // Support case 3587773 applies only to Fiesta's empty accounting feed.
+        // Keep the worker's retry schedule and the last verified snapshot intact.
+        if($provider==='pazarama'&&$current!==null&&$out['status']==='retry'
+            &&($out['message']??null)===PazaramaFinanceFailure::MESSAGE
+            &&$out['nextRunAt']!==null&&strtotime($out['nextRunAt'])>=time()-SyncFreshness::ALERT_SECONDS
+            &&$this->fiestaWithoutPayouts($company,$state)){
+            $out['status']='no_records';
+            $out['message']='Henüz hakediş kaydı bulunmuyor.';
+            $out['failedScans']=0;
+        }
         return $out;
+    }
+
+    private function fiestaWithoutPayouts(int $company,array $state): bool
+    {
+        try{
+            if(!empty($state['published']['days'])||!empty($state['scan']['days'])
+                ||(new UpcomingPayoutStore($this->db))->fiesta()!==$company
+                ||!PazaramaCommissionStore::available($this->db)||!RecentOrderSchema::available($this->db))return false;
+            $sales=$this->state($company,'sync_pazarama');
+            $last=SyncFreshness::recentOrderSuccess($sales,$sales['watermark']??null);
+            if(($sales['salesPublished']??false)!==true||!empty($sales['failure'])||!empty($sales['financialSnapshotHeld'])
+                ||(SyncFreshness::age($last,time())??PHP_INT_MAX)>SyncFreshness::ALERT_SECONDS)return false;
+            if($this->db->one("SELECT 1 FROM records WHERE company_id=? AND kind='order_pazarama' LIMIT 1",[$company])
+                ||$this->db->one("SELECT 1 FROM recent_orders WHERE company_id=? AND provider='pazarama' LIMIT 1",[$company]))return false;
+            $supplement=$this->financeState($company,NewPayoutRecords::stateKey('pazarama'));
+            return empty($supplement['fullPublished']['days'])&&empty($supplement['newDates']);
+        }catch(\Throwable){
+            // Inconclusive evidence must leave the original retry visible.
+            return false;
+        }
     }
 
     public function payoutWarnings(int $company,array $channels): array
     {
-        $jobs=array_column($this->db->all('SELECT provider,state,attempts,next_run FROM jobs WHERE company_id=?',[$company]),null,'provider');
+        $jobs=array_column($this->db->all('SELECT provider,state,attempts,next_run,error FROM jobs WHERE company_id=?',[$company]),null,'provider');
         $store=new UpcomingPayoutStore($this->db);
         $warnings=[];
         foreach(UpcomingPayoutAdapter::JOBS as $provider=>$unused){
             $channel=CustomerMarketplaces::PROVIDERS[$provider];
             if(!in_array($channel,$channels,true)||!$store->connection($company,$provider))continue;
             $status=$this->payout($company,$provider,$jobs,true,true)['status'];
-            if(in_array($status,['error','retry','stale','missing_queue'],true))$warnings[]=['channel'=>$channel,'status'=>$status];
+            if(in_array($status,['error','retry','stale','missing_queue','no_records'],true))$warnings[]=['channel'=>$channel,'status'=>$status];
         }
         return $warnings;
     }

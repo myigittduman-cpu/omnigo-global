@@ -126,3 +126,37 @@ $idefix=array_column($health->report($admin,0,$one)['items'],null,'channel')['id
 check($idefix['status']==='ready'&&$idefix['lastSuccessAt']===$stamp,'Yeni sipariş kontrolü başarılıysa eski arşiv saati bağlantıyı arızalı göstermez.');
 check(\Omnigo\SyncFreshness::recentOrderSuccess(['recentOrders'=>['lastSuccessAt'=>$stamp,'watermark'=>$now-3600]],$old)===$old,'Geçmişe yetişen tarama güncel aktarım sayılmaz.');
 check(\Omnigo\SyncFreshness::recentOrderSuccess(['recentOrders'=>['lastSuccessAt'=>$stamp]],$old)===$old,'Tamamlanmış kapsama kanıtı olmadan saat güncellenmez.');
+
+// Pazarama support case 3587773: an empty feed is not a verified zero payout.
+Omnigo\RecentOrderSchema::install($db);
+$db->run("DELETE FROM application_preferences WHERE preference_key=?",["direct_marketplace:$fiesta:amazontr"]);
+$job=Omnigo\UpcomingPayoutAdapter::JOBS['pazarama'];
+$db->run("INSERT INTO records(company_id,kind,payload,updated) VALUES(?,'integration_pazarama','{}',?)",[$fiesta,$stamp]);
+$db->run("INSERT INTO jobs(company_id,provider,state,next_run,attempts,error) VALUES(?,?,'pending',?,400,?)",
+    [$fiesta,$job,$now+3600,Omnigo\PazaramaFinanceFailure::MESSAGE]);
+$warnings=static fn():array=>$service->payoutWarnings($fiesta,['Pazarama']);
+check($warnings()[0]['status']==='retry','Doğrulanmış sipariş taraması yoksa MER-2 korunur.');
+$db->run("INSERT INTO records(company_id,kind,payload,updated) VALUES(?,'sync_pazarama',?,?)",
+    [$fiesta,json_encode(['salesPublished'=>true,'watermark'=>$old]),$stamp]);
+check($warnings()[0]['status']==='retry','Eski sipariş kontrolü boş dönem kanıtı sayılmaz.');
+$db->run("UPDATE records SET payload=? WHERE company_id=? AND kind='sync_pazarama'",
+    [json_encode(['salesPublished'=>true,'watermark'=>$old,'recentOrders'=>['lastSuccessAt'=>$stamp,'watermark'=>$now]]),$fiesta]);
+check($warnings()===[['channel'=>'Pazarama','status'=>'no_records']],'Boş Fiesta hakedişleri yalnız ilgili kanalda bilgi olarak gösterilir.');
+$payout=array_column($health->report($admin,0,$fiesta)['items'],null,'channel')['Pazarama']['services']['payouts'];
+check($payout['status']==='no_records'&&$payout['failedScans']===0&&$payout['nextRunAt']===gmdate('c',$now+3600)
+    &&$payout['lastSuccessAt']===null&&$payout['count']===null,'Sahte başarı veya sıfır tutar üretilmeden tarama sürer.');
+$pending=$db->one('SELECT state,next_run,attempts,error FROM jobs WHERE company_id=? AND provider=?',[$fiesta,$job]);
+check($pending['attempts']===400&&$pending['next_run']===$now+3600,'Kuyruk değiştirilmez.');
+foreach([['state'=>'blocked'],['error'=>'other'],['next_run'=>$now-3600]] as $change){
+    $result=$service->payout($fiesta,'pazarama',[$job=>$change+$pending],true,true);
+    check($result['status']===($change===['state'=>'blocked']?'error':'retry'),'Gerçek arızalar ve gecikmiş kuyruk korunur.');
+}
+$db->run("INSERT INTO recent_orders(company_id,provider,external_id,payload,updated) VALUES(?,'pazarama','test','{}',?)",[$fiesta,$stamp]);
+check($warnings()[0]['status']==='retry','İlk güncel sipariş geldiğinde MER-2 yeniden görünür.');
+$db->run('DELETE FROM recent_orders WHERE company_id=?',[$fiesta]);
+$db->run("INSERT INTO records(company_id,kind,payload,updated) VALUES(?,'order_pazarama','{}',?)",[$fiesta,$stamp]);
+check($warnings()[0]['status']==='retry','Kayıtlı satış varsa boş hakediş varsayılmaz.');
+$db->run("DELETE FROM records WHERE company_id=? AND kind='order_pazarama'",[$fiesta]);
+$db->run('INSERT INTO finance_sync(company_id,provider,payload,version) VALUES(?,?,?,1)',
+    [$fiesta,Omnigo\UpcomingPayoutAdapter::stateKey('pazarama'),json_encode(['published'=>['days'=>['2026-12-22'=>100]]])]);
+check($warnings()[0]['status']==='retry','Önceden alınmış hakedişler varsa hata görünür kalır.');

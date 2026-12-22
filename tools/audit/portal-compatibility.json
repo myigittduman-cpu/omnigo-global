@@ -1,7 +1,7 @@
 {
   "connection-health.js": {
-    "source": "291b3ac0b433e8ed9ca3e1585840a21f27cc7e10d8c0c59ecff69c8c3f538e64",
-    "expected": "a42bdd49fde12cd3baa307f64bab3488295580ad68f7b1cf5f0b667383a6051a",
+    "source": "aedb6849b33cda1d38d31910c59ed8f9ec0d8b792ea1a99c4bcbe89d37598fa1",
+    "expected": "499160b2300a1674d4ee3dfa445369f9b38327214dc719afa01ad65eac5d9d27",
     "changes": [
       {
         "line": 9,
