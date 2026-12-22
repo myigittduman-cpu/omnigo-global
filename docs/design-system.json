@@ -308,7 +308,7 @@
   "menuTypography": {
     "reference": "26 Kasım 2026 ekranı: Segoe UI, bağlantılar 13 px / 500, başlıklar 13 px / 600, satır aralığı 1.35. Menü yerleşimi korunur.",
     "fontFamily": "var(--corporate-font), Segoe UI, Arial, sans-serif",
-    "scope": "Tüm kullanıcıların menülerinde tasarım değişikliğinden önceki özgün uygulama yazı tipi",
+    "scope": "Yönetici ve müşteri portallarında mevcut ve yeni menüler, özel sayfalar ve önizlemeler aynı yönetici tipografisini kullanır. Gövde metni masaüstünde 13 px, mobilde 14 px. Sayfa başlıkları Lora.",
     "preserve": "Mevcut menü yerleşimi, boyutları, vurguları, tema ve yetkiler korunur."
   }
 }

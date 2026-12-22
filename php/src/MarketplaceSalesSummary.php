@@ -99,14 +99,14 @@ final class MarketplaceSalesSummary
                 $refundsVerified=!$direct&&(!$live||$provider!=='idefix'||($state['refundsVerified']??false)===true)
                     &&(!$history||($history['refundsVerified']??false)===true);
                 $metrics[$channel['name']]=SalesPeriodMetrics::marketplace($orders,$windows,$from,$through,$refundsVerified,$customerView,$direct);
-                if($homeMonth&&$customerView){
+                if($homeMonth){
                     // Reuse the Istanbul calendar snapshot, independent of the selected reporting period.
                     $current=$metrics[$channel['name']]['month']??null;
                     $incomplete=$gap&&$windows['month'][0]<$liveStart&&$clock>=$history['untilExclusive'];
                     foreach($unknown as $day=>$_)if(str_starts_with($day,$clock->format('Y-m')))$incomplete=true;
                     $periods['homeMonth']=[
                         'available'=>$current!==null,'partial'=>$incomplete||!empty($current['partial']),
-                        'salesOrders'=>$current['orders']??null,'salesTurnoverCents'=>$current['salesTurnoverCents']??null,
+                        'salesOrders'=>$current['salesOrders']??null,'salesTurnoverCents'=>$current['salesTurnoverCents']??null,
                     ];
                 }
                 // PTT return/net figures come from validated order statuses, not bank repayment confirmation.

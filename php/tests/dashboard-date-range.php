@@ -43,6 +43,12 @@ foreach([true,false] as $money){
 allowFinancialVisibility($db,$company);
 $admin=$repo->dashboard(dashboardTestActor($db,'admin'),$company,'2026-10',$range);
 $client=$repo->dashboard(dashboardTestActor($db,'client',$company),$company,'2026-10',$range);
+foreach([$admin,$client] as $dashboard){
+    check(isset($dashboard['homeMonth']['channels']),'Shared home chart exists for both portals');
+    foreach($dashboard['marketplaceSales']['channels'] as $channel)check(!isset($channel['periods']['homeMonth']),'Private aggregation must not escape');
+}
+$currentAdmin=$service->dashboard($company,$channels,'2026-09',$clock,includePeriodMetrics:true,homeMonth:true);
+check(\Omnigo\CustomerDashboardAccess::homeMonth($currentAdmin['channels'],true,$currentAdmin['date'])===\Omnigo\CustomerDashboardAccess::homeMonth($current['channels'],true,$current['date']),'Shared monthly totals stay scoped and match across roles');
 $a=array_column($admin['sales'],null,'channel')['Koçtaş'];$c=array_column($client['sales'],null,'channel')['Koçtaş'];
 check($a['grossCents']===10000&&$a['cancelCents']===1000&&$a['returnCents']===500&&\Omnigo\CustomerSensitiveVisibility::redact(\Omnigo\CustomerTurnoverDisplay::project($a),['cancellations'=>false,'returns'=>false])===$c,'İki panel aynı fatura bazlı aralığı gösterir; müşteri iptal/iade kırılımını almaz');
 check($admin['dateRange']===$range,'Yanıt uygulanan aralığı taşır');

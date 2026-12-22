@@ -30,6 +30,7 @@ final class SalesPeriodMetrics
                 'cancelledTurnoverCents'=>$value['cancelledTurnoverCents'],
                 'cancelledOrders'=>$value['cancelledOrders'],
                 'returnedOrders'=>$refundsVerified?$value['returnedOrders']:null,
+                'salesOrders'=>$value['salesOrders'],
                 'orders'=>$value[$customerView?'salesOrders':'orders'],
                 'partial'=>$value['partial'],
                 'availableFrom'=>max($start,$from)->format('Y-m-d'),

@@ -84,5 +84,14 @@ test('shared page gutters, pill actions and scrolling search surfaces stay coord
  assert.match(palette,/& input:is\(\[type=search\][^{]*\{\s*background-color:var\(--inner-shine\)/);
  assert.match(palette,/form\[role=search\][^{]*\{\s*background-color:var\(--inner-shine\)/);
  assert.match(css,/border-radius:999px!important;[^}]*background:linear-gradient/);
- assert.match(home,/prefers-reduced-motion:no-preference\) and \(forced-colors:none\)\{\s*html:not\(\[data-reduced-motion=true\]\) \.inventory-connection-snapshot[^@]*animation:home-caption-glint 1.8s/);
+ assert.match(home,/prefers-reduced-motion:no-preference\) and \(forced-colors:none\)\{\s*html:not\(\[data-reduced-motion=true\]\) \.inventory-connection-snapshot[^@]*animation:home-caption-glint 1\.2s/);
+});
+
+test('gold navigation pills use dark ink and dynamic menus share the portal font',()=>{
+ assert.ok(css.includes('color:#172237!important;-webkit-text-fill-color:currentColor!important'));
+ assert.doesNotMatch(css,/workspace-page-title,[^}]*data-full-page-back[^}]*color:var\(--inner-gold\)/);
+ assert.ok(css.includes('.custom-pages,.page-builder-workspace)>nav button'));
+ assert.ok(css.includes('font:500 var(--portal-menu-size)/1.35 var(--corporate-font)'));
+ assert.ok(css.includes('font:400 var(--portal-copy-size)/1.45 var(--corporate-font)'));
+ assert.ok(home.includes('stroke-width:1px;stroke-linecap:round'));
 });

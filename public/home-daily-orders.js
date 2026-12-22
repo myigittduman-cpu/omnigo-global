@@ -9,9 +9,7 @@ import {sameWorkspace,workspaceToken} from './workspace-context.js';
 const minute=60_000;
 // Normalized lengths keep the highlight moving evenly around wide and narrow cards.
 const dailyRim='<svg class="home-daily-rim" aria-hidden="true" focusable="false" fill="none">'+
- '<rect width="100%" height="100%" rx="11.5" pathLength="1000" stroke="#e9bb65" stroke-opacity=".42" stroke-dasharray="90 910"/>'+
- '<rect width="100%" height="100%" rx="11.5" pathLength="1000" stroke="#ffcf72" stroke-dasharray="0 42 46 912"/>'+
- '<rect width="100%" height="100%" rx="11.5" pathLength="1000" stroke="#fff6ce" stroke-dasharray="0 72 12 916"/>'+
+ '<rect width="100%" height="100%" rx="11.5" pathLength="1000" stroke="#f1ce83" stroke-dasharray="55 945"/>'+
  '</svg>';
 export function dailyOrdersSection(){
  return '<section class="home-daily" aria-labelledby="home-daily-title">'+dailyRim+'<h2 id="home-daily-title">'+esc(t('Günün özeti'))+'</h2>'+
@@ -55,7 +53,7 @@ export function bindDailyOrders(holder,state,signal){
    const data=await api(endpoint+'?'+new URLSearchParams({company:token.company,view:'daily'}),'GET',undefined,{signal:pending.signal});
    if(!active())return;
    if(data.date!==day||!Array.isArray(data.channels))throw new Error(t('Siparişler yüklenemedi.'));
-   markup=dailyOrderFigures(data,state.data?.inventoryLayout?.marketplaceChannels??[]);expires=Date.now()+minute;
+   markup=dailyOrderFigures({...data,showAmounts:data.showAmounts===true&&salesTurnoverVisible(state.data)},state.data?.inventoryLayout?.marketplaceChannels??[]);expires=Date.now()+minute;
   }catch(error){
    if(!active())return;
    markup=esc(error.message||t('Siparişler yüklenemedi.'));expires=Date.now()+15_000;
@@ -69,7 +67,7 @@ export function bindDailyOrders(holder,state,signal){
  return refresh;
 }
 
-export function vizyonaDaySection(state,ordersLink){
+function dashboardDaySection(state,ordersLink){
  const day=state.data?.homeDay;
  const rows=day?.date===calendarToday()&&Array.isArray(day.channels)?day.channels:[];
  const moneyAllowed=day?.showAmounts===true&&salesTurnoverVisible(state.data);
@@ -78,15 +76,21 @@ export function vizyonaDaySection(state,ordersLink){
  const sum=key=>rows.length&&rows.every(row=>Number.isSafeInteger(row[key]))?rows.reduce((total,row)=>total+row[key],0):null;
  const total=rows.length?'<strong>'+count(sum('orders'))+' '+esc(t('sipariş'))+
   (moneyAllowed?' · '+esc(t('Toplam Ciro'))+' '+price(sum('turnoverCents')):'')+'</strong>':esc(t('Günlük özet verisi yok.'));
+ return '<div class="home-daily" aria-labelledby="home-daily-title">'+dailyRim+'<h2 id="home-daily-title">'+esc(t('Günün özeti'))+'</h2>'+
+  '<div class="home-daily-flow">'+total+rows.map(row=>'<span>'+esc(row.channel)+' <b>'+count(row.orders)+
+   (moneyAllowed?' · '+price(row.turnoverCents):'')+'</b></span>').join('')+'</div>'+
+  (ordersLink?'<button type="button" data-nav="orders" class="home-daily-orders">'+esc(t('Siparişlerim'))+' <span aria-hidden="true">→</span></button>':'')+'</div>';
+}
+
+export function homeSalesSection(state,ordersLink,restricted){
+ const daily=ordersLink&&!restricted?dailyOrdersSection():dashboardDaySection(state,ordersLink);
  const month=state.data?.homeMonth;
+ if(!month&&!restricted)return '<section class="home-sales-summary">'+daily+'<p class="report-empty">'+esc(t('Aylık satış dağılımı bu hesap için kullanılamıyor.'))+'</p></section>';
  const amounts=month?.showAmounts===true&&salesTurnoverVisible(state.data);
  const metric=amounts?'turnoverCents':'orders';
  const series=month?.month===calendarToday().slice(0,7)&&Array.isArray(month.channels)?month.channels.map(row=>({
   name:row.channel,value:Number.isSafeInteger(row[metric])?row[metric]:null
  })):[];
- return '<section class="vizyona-summary"><div class="home-daily" aria-labelledby="home-daily-title">'+dailyRim+'<h2 id="home-daily-title">'+esc(t('Günün özeti'))+'</h2>'+
-  '<div class="home-daily-flow">'+total+rows.map(row=>'<span>'+esc(row.channel)+' <b>'+count(row.orders)+
-   (moneyAllowed?' · '+price(row.turnoverCents):'')+'</b></span>').join('')+'</div>'+
-  (ordersLink?'<button type="button" data-nav="orders" class="home-daily-orders">'+esc(t('Siparişlerim'))+' <span aria-hidden="true">→</span></button>':'')+'</div><h2>'+esc(t('Bu Ay'))+' · '+esc(t(amounts?'Satış dağılımı':'Sipariş dağılımı'))+'</h2>'+
+ return '<section class="home-sales-summary">'+daily+'<h2>'+esc(t('Bu Ay'))+' · '+esc(t(amounts?'Satış dağılımı':'Sipariş dağılımı'))+'</h2>'+
   salesDistribution(series,amounts,true)+'</section>';
 }

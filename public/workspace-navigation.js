@@ -93,6 +93,7 @@ export function workspaceNavigation(names,state,hasCompany=false,home=false,{liv
  const groups=(admin?fixedAdminWorkspaceGroups:customerWorkspaceGroups).map(group=>{
   const groupEntries=group.pages.filter(id=>!priority?.includes(id)&&(!mirror||!['deliveries','cityProducts'].includes(id))&&(!home||id!=='shopify')&&visible(id));
   if(group.id==='operations'){
+   if(priority)groupEntries.unshift(...priority);
    groupEntries.push(...Object.keys(shortcuts).filter(id=>!home||id!=='marketplaces'));
    if(home&&mirror&&!shortcuts.mailboxes)groupEntries.push('mailboxes');
    if(featureShopify||(home&&mirror))groupEntries.push('shopify');
@@ -122,7 +123,7 @@ export function workspaceNavigation(names,state,hasCompany=false,home=false,{liv
  });
  if(home){
   const showDaily=sameStore&&!state.demo&&(admin?!workspaceMenuHidden(state,'orders')&&adminWorkspaceMenuAvailable(state,'orders'):Object.hasOwn(visiblePages,'orders'));
-  return homeDirectory(state,groups,shortcuts,operationShortcutPanels,showDaily,priority?.map(id=>button(id,null,false)));
+  return homeDirectory(state,groups,shortcuts,operationShortcutPanels,showDaily,Boolean(priority),sameStore&&!state.demo);
  }
  return i18nHtml`<nav class="workspace-top-navigation workspace-directory" data-menu-weighted data-fixed-workspace-layout ${admin?'data-admin-fixed-menu data-menu-label-snapshot':''} id="workspace-directory" aria-label="Ana menü">${hasCompany?'<div class="workspace-menu-customer"></div>':''}<div class="workspace-directory-grid">${groups.join('')}</div>${operationShortcutPanels(shortcuts)}</nav>`;
 }
@@ -165,7 +166,7 @@ export function mountWorkspaceNavigation(app,names,state,{reuseStructure=false,n
    const markup=workspaceNavigation(currentNames,state,false,true,{liveBadges:true});
    if(markup!==previous){
     holder.innerHTML=markup;
-    if(usesVizyonaInventory(state))bindOverviewSalesDistribution(holder);
+    bindOverviewSalesDistribution(holder);
     previous=markup;
    }
   }

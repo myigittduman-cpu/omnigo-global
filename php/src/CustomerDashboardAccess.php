@@ -27,32 +27,36 @@ final class CustomerDashboardAccess
         }
         $shortcuts=$shopify?null:WorkspaceOperationShortcuts::read($db,$user,$company,$result['channels']??[]);
         if($shortcuts!==null)$result['operationShortcuts']=$shortcuts;
-        if($user['role']==='admin'){
+        $access=$result['workspaceAccess'];
+        $through=$result['dateRange']['to']??($selectedMonth===null?null:$selectedMonth.'-01');
+        $protected=$user['role']==='client'&&$policy->protectsLifecycle($user,$through);
+        $visible=static fn(string $page):bool=>!empty($access['grants'][$page]['view']);
+        $admin=$user['role']==='admin';
+        $canReadSales=$admin||$visible('overview')||$visible('overviewSales')||$visible('analytics');
+        if(!$shopify&&$canReadSales){
+            $money=$admin||CustomerTurnoverDisplay::canView($access);
+            $channels=$result['marketplaceSales']['channels']??[];
+            $date=$result['marketplaceSales']['date']??SalesCalendar::day('now');
+            if($protected||(!$admin&&!$visible('orders')))$result['homeDay']=self::homeDay($channels,$money,$date);
+            $result['homeMonth']=self::homeMonth($channels,$money,$date);
+            unset($channels);
+            foreach($result['marketplaceSales']['channels'] as &$channel)unset($channel['periods']['homeMonth']);
+            unset($channel);
+        }
+        if($admin){
             if($policy->isVizyona())$result['detailedTurnover']=true;
             return $result;
         }
-        $access=$result['workspaceAccess'];
-        $through=$result['dateRange']['to']??($selectedMonth===null?null:$selectedMonth.'-01');
-        $protected=$policy->protectsLifecycle($user,$through);
-        $visible=static fn(string $page):bool=>!empty($access['grants'][$page]['view']);
         foreach(['payments','tasks','reports'] as $page)if(!$visible($page))$result[$page]=[];
         if(!$visible('payments')){
             $result['missingPaymentChannels']=[];
             foreach(['expectedCents','paidCents','sentCents','undatedCents','undatedCount'] as $key)$result['summary'][$key]=0;
         }
-        if(!$visible('overview')&&!$visible('overviewSales')&&!$visible('analytics')){
+        if(!$canReadSales){
             $result['sales']=[];$result['salesToday']=['channels'=>[]];$result['marketplaceSales']=['channels'=>[]];
             foreach([...array_keys(TurnoverAmounts::ZERO),'grossCents','cancelCents','returnCents','netCents','orders','salesOrders'] as $key)$result['summary'][$key]=0;
         }
         $salesSections=['summary'=>'overview','sales'=>'overviewSales','salesToday'=>'overview','marketplaceSales'=>'overviewSales'];
-        if($protected&&($visible('overview')||$visible('overviewSales')||$visible('analytics'))){
-            $money=CustomerTurnoverDisplay::canView($access);
-            $channels=$result['marketplaceSales']['channels']??[];
-            $result['homeDay']=self::homeDay($channels,$money,$result['marketplaceSales']['date']??null);
-            $result['homeMonth']=self::homeMonth($channels,$money,$result['marketplaceSales']['date']??SalesCalendar::day('now'));
-            foreach($result['marketplaceSales']['channels'] as &$channel)unset($channel['periods']['homeMonth']);
-            unset($channel);
-        }
         $sales=[];
         foreach($salesSections as $section=>$page){
             $periodOnly=in_array($section,['summary','sales'],true);

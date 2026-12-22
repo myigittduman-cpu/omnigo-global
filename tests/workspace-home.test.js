@@ -158,11 +158,12 @@ test('Vizyona home prioritizes only enabled shipment and delivery actions',()=>{
   const html=workspaceNavigation(Object.fromEntries([...ids,'overview','inventory'].reverse().map(id=>[id,id])),client,false,true);
   assert.match(html,/home-sections vizyona-home/);
   assert.deepEqual([...html.matchAll(/data-nav="(shipments|deliveries)"/g)].map(match=>match[1]),ids);
-  assert.equal(html.includes('vizyona-priority'),!!ids.length);
+  assert.match(html,/data-menu-group="management"/);
+  if(ids.length)assert.ok(html.indexOf('data-menu-group="operations"')<html.indexOf('data-nav="'+ids[0]+'"'));
   assert.equal(html.includes('Şehir Dışı Sevkiyatlar'),ids.includes('shipments'));
   assert.equal(html.includes('Teslimatlar'),ids.includes('deliveries'));
-  assert.ok(html.indexOf('vizyona-tools')>html.indexOf('vizyona-priority'));
-  assert.ok(html.indexOf('home-markets')>html.indexOf('vizyona-tools'));
+  assert.ok(html.indexOf('home-markets')>html.indexOf('home-sales-summary'));
+  assert.doesNotMatch(html,/vizyona-tools|vizyona-priority/);
  }
  assert.doesNotMatch(render(state),/vizyona-home/);
 });
@@ -190,7 +191,7 @@ test('Vizyona priority scenes are local assets scoped to their own actions',asyn
   const asset='assets/home-vizyona-'+id+'.svg';
   const rules=css.split('}').filter(rule=>rule.includes(asset));
   assert.equal(rules.length,1);
-  assert.ok(rules[0].includes('.vizyona-home .vizyona-priority [data-home-item='+id+']'));
+  assert.ok(rules[0].includes('.vizyona-home [data-home-item='+id+']'));
   const scene=await readFile(new URL(asset,base),'utf8');
   assert.match(scene,/<svg[^>]+viewBox=["']0 0 420 230["']/);
   assert.doesNotMatch(scene,/<(?:script|foreignObject)\b|href=["'](?:http|data:)/i);
@@ -220,4 +221,21 @@ test('Vizyona current month is independent of historical selection and never mix
  assert.match(render(client),/Veri bekleniyor/);
  client.data.homeMonth.month='2020-01';
  assert.doesNotMatch(render(client),/data-sales-segment/);
+});
+
+test('one sales card per selected store follows menu groups and respects amount visibility',()=>{
+ for(const role of ['admin','client']){
+  const view=structuredClone(state);
+  view.user={role,id:12,companyId:2};
+  view.data.homeMonth={month:calendarToday().slice(0,7),showAmounts:true,channels:[{channel:'n11',orders:3,turnoverCents:98765}]};
+  const html=render(view);
+  assert.equal(html.match(/class="home-sales-summary"/g)?.length,1);
+  assert.equal(html.match(/pathLength="1000"/g)?.length,1);
+  assert.ok(html.indexOf('home-sections')<html.indexOf('home-sales-summary'));
+  assert.match(html,/987,65/);
+  view.data.sensitiveVisibility={turnover:false};
+  assert.doesNotMatch(render(view),/987,65/);
+  view.company=33;
+  assert.doesNotMatch(render(view),/home-sales-summary|987,65/);
+ }
 });
