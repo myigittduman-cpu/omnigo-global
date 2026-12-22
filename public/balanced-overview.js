@@ -31,6 +31,9 @@ function distributionRows(state,amounts){
   const value=amounts?rawTurnoverValue(sale):sale?.orders;
   return {name:channel.name,value:Number.isFinite(value)?value:null};
  });
+ return rows;
+}
+function distributionSegments(rows){
  const total=rows.reduce((sum,row)=>sum+Math.max(0,row.value??0),0);
  let end=0,otherIndex=0;
  const segments=rows.map(row=>{
@@ -46,7 +49,11 @@ function distributionRows(state,amounts){
 }
 
 function distribution(state,amounts){
- const {segments,total,partial,negative}=distributionRows(state,amounts);
+ return salesDistribution(distributionRows(state,amounts),amounts,state.data.workspaceAccess?.vizyonaClient);
+}
+
+export function salesDistribution(rows,amounts,vizyona=false){
+ const {segments,total,partial,negative}=distributionSegments(rows);
  if(!segments.length)return html`<p class="report-empty">Pazaryeri satış verisi bekleniyor.</p>`;
  const valueOf=amounts?money:value=>value.toLocaleString(currentLocale());
  const percent=new Intl.NumberFormat(currentLocale(),{style:'percent',maximumFractionDigits:1});
@@ -54,7 +61,7 @@ function distribution(state,amounts){
  const gradient=arcs.length
   ? 'conic-gradient('+arcs.map(row=>`${row.color} ${row.start}turn ${row.end}turn`).join(',')+')'
   : 'var(--balanced-line,#445169)';
- const totalLabel=t(negative?(amounts?'Grafikteki ciro':'Grafikteki sipariş sayısı'):partial?(amounts?'Bilinen ciro':'Bilinen sipariş sayısı'):(amounts?(state.data.workspaceAccess?.vizyonaClient?totalTurnoverLabel():'Toplam ciro'):'Toplam sipariş'));
+ const totalLabel=t(negative?(amounts?'Grafikteki ciro':'Grafikteki sipariş sayısı'):partial?(amounts?'Bilinen ciro':'Bilinen sipariş sayısı'):(amounts?(vizyona?totalTurnoverLabel():'Toplam ciro'):'Toplam sipariş'));
  const totalValue=segments.every(row=>row.value===null)?t('Veri bekleniyor'):valueOf(total);
  const notes=[
   partial?t('Bazı pazaryerlerinin verisi bekleniyor. Paylar mevcut verilere göre hesaplandı.'):'',
@@ -84,8 +91,11 @@ function distribution(state,amounts){
  </div>`;
 }
 
+const mountedCharts=new WeakSet();
 export function bindOverviewSalesDistribution(root){
  for(const chart of root.querySelectorAll('[data-sales-distribution]')){
+  if(mountedCharts.has(chart))continue;
+  mountedCharts.add(chart);
   const ring=chart.querySelector('.balanced-sales-ring');
   const label=chart.querySelector('[data-sales-center-label]');
   const value=chart.querySelector('[data-sales-center-value]');

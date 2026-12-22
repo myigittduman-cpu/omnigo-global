@@ -9,7 +9,7 @@ final class MarketplaceSalesSummary
     // Order-only feeds extend reporting without becoming invoice or notification sources.
     public const REPORT_PROVIDERS=self::PROVIDERS+DirectOrderSales::PROVIDERS;
     public function __construct(private Database $db,private ?UndeliveredSalesReader $projection=null,private ?HistoricalSalesArchive $archive=null){}
-    public function dashboard(int $company,array $channels,string $month,?\DateTimeImmutable $clock=null,?array $range=null,bool $includePeriodMetrics=false,bool $customerView=false): array
+    public function dashboard(int $company,array $channels,string $month,?\DateTimeImmutable $clock=null,?array $range=null,bool $includePeriodMetrics=false,bool $customerView=false,bool $homeMonth=false): array
     {
         $zone=new \DateTimeZone('Europe/Istanbul');$clock=($clock??new \DateTimeImmutable('now',$zone))->setTimezone($zone);
         $monthStart=new \DateTimeImmutable($month.'-01 00:00:00',$zone);$monthEnd=min($clock,$monthStart->modify('last day of this month')->setTime(23,59,59));
@@ -19,7 +19,7 @@ final class MarketplaceSalesSummary
         if(!$includePeriodMetrics)$windows=['month'=>$windows['month']];
         $metrics=array_fill_keys(array_column($channels,'name'),[]);
         if($includePeriodMetrics)$oldest=min($oldest,...array_column($windows,0));
-        $read=function()use($company,$channels,$clock,$month,$monthStart,$monthEnd,$oldest,$zone,$range,$windows,$customerView,&$metrics,&$items){
+        $read=function()use($company,$channels,$clock,$month,$monthStart,$monthEnd,$oldest,$zone,$range,$windows,$customerView,$homeMonth,&$metrics,&$items){
             foreach($channels as $channel){
                 $provider=self::REPORT_PROVIDERS[$channel['name']]??null;$base=['channel'=>$channel['name'],'available'=>false,'message'=>'Günlük satış aktarımı bekleniyor.'];
                 if(!$provider){$items[]=$base;continue;}
@@ -99,6 +99,16 @@ final class MarketplaceSalesSummary
                 $refundsVerified=!$direct&&(!$live||$provider!=='idefix'||($state['refundsVerified']??false)===true)
                     &&(!$history||($history['refundsVerified']??false)===true);
                 $metrics[$channel['name']]=SalesPeriodMetrics::marketplace($orders,$windows,$from,$through,$refundsVerified,$customerView,$direct);
+                if($homeMonth&&$customerView){
+                    // Reuse the Istanbul calendar snapshot, independent of the selected reporting period.
+                    $current=$metrics[$channel['name']]['month']??null;
+                    $incomplete=$gap&&$windows['month'][0]<$liveStart&&$clock>=$history['untilExclusive'];
+                    foreach($unknown as $day=>$_)if(str_starts_with($day,$clock->format('Y-m')))$incomplete=true;
+                    $periods['homeMonth']=[
+                        'available'=>$current!==null,'partial'=>$incomplete||!empty($current['partial']),
+                        'salesOrders'=>$current['orders']??null,'salesTurnoverCents'=>$current['salesTurnoverCents']??null,
+                    ];
+                }
                 // PTT return/net figures come from validated order statuses, not bank repayment confirmation.
                 $items[]=['channel'=>$channel['name'],'selectedRange'=>$range,'available'=>true,'displayBasis'=>'sales_before_returns','panelBasis'=>['idefix'=>'before_discounts','pazarama'=>'buyer_payment'][$provider]??'invoice','periodPolicy'=>$provider==='n11'?'n11_inclusive':null,'completedPeriods'=>$provider==='hepsiburada','chartLabel'=>$chartLabel,'refundsVerified'=>$refundsVerified,'periods'=>$periods,'days'=>$chart,'coverageFrom'=>$from->format('Y-m-d'),'asOf'=>$through->format(DATE_ATOM)];
             }

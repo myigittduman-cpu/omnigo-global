@@ -31,6 +31,15 @@ $span=$service->dashboard($company,$channels,'2026-10',$clock,['from'=>'2026-09-
 $item=array_column($span['channels'],null,'channel')['Koçtaş'];
 check($item['periods']['month']['amountCents']===23000,'Ay aşan aralık tüm günleri içerir, sonraki güne taşmaz');
 check($span['currentMonthTurnoverCents']===22000,'Satış tablosunun tarih seçimi cari ay cirosunu değiştirmez');
+$current=$service->dashboard($company,$channels,'2026-09',$clock,['from'=>'2026-09-12','to'=>'2026-09-12'],customerView:true,homeMonth:true);
+foreach([true,false] as $money){
+    $home=\Omnigo\CustomerDashboardAccess::homeMonth($current['channels'],$money,$current['date']);
+    $channel=array_column($home['channels'],null,'channel')['Koçtaş'];
+    check($home['month']==='2026-10'&&$home['showAmounts']===$money,'Current month is independent of the selected range');
+    check($channel===['channel'=>'Koçtaş','orders'=>3]+($money?['turnoverCents'=>21000]:[]),'Monthly orders and permitted turnover after cancellations, before returns');
+    $incomplete=\Omnigo\CustomerDashboardAccess::homeMonth([['channel'=>'A','periods'=>['homeMonth'=>['available'=>true,'partial'=>true,'salesOrders'=>3,'salesTurnoverCents'=>21000]]],['channel'=>'B']],$money,$current['date']);
+    foreach($incomplete['channels'] as $row)check($row===['channel'=>$row['channel'],'orders'=>null]+($money?['turnoverCents'=>null]:[]),'No made-up zeroes for missing or partial data');
+}
 allowFinancialVisibility($db,$company);
 $admin=$repo->dashboard(dashboardTestActor($db,'admin'),$company,'2026-10',$range);
 $client=$repo->dashboard(dashboardTestActor($db,'client',$company),$company,'2026-10',$range);

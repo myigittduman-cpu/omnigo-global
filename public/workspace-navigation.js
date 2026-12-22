@@ -1,3 +1,4 @@
+import {bindOverviewSalesDistribution} from './balanced-overview.js';
 import {usesVizyonaInventory} from './customer-workspace-standard.js';
 import {homeCard,homeDirectory,homeGroup,mountHomePanel} from './workspace-home.js';
 import {bindDailyOrders} from './home-daily-orders.js';
@@ -60,7 +61,12 @@ export function workspaceNavigation(names,state,hasCompany=false,home=false,{liv
  }
  const visible=id=>admin?!workspaceMenuHidden(state,id):Object.hasOwn(visiblePages,id);
  const featureShopify=home&&visible('shopify')&&(!admin||adminWorkspaceMenuAvailable(state,'shopify'));
+ const priority=home&&usesVizyonaInventory(state)?['shipments','deliveries'].filter(visible):null;
  const button=(id,slot,centered)=>{
+  if(priority?.includes(id)){
+   const title=id==='shipments'?'Şehir Dışı Sevkiyatlar':'Teslimatlar';
+   return homeCard(id,'data-nav="'+id+'"',id==='shipments'?'shipments':'inventory',esc(i18nT(title)));
+  }
   if(home&&id==='inventory'&&usesVizyonaInventory(state)){
    return homeCard('inventory','data-inventory-entry="cards"','inventory',esc(i18nT('Stok Kartları')))+
     homeCard('categories','data-inventory-entry="categories"','overview',esc(i18nT('Kategori Yönetimi')));
@@ -85,7 +91,7 @@ export function workspaceNavigation(names,state,hasCompany=false,home=false,{liv
   return i18nHtml`<button type="button" data-nav="${id}" ${slotData} ${centered?'data-menu-centered':''} class="workspace-menu-link${active?' active':''}" ${active?'aria-current="page"':''} ${disabled?'disabled':''} ${count?'data-request-pending="true"':''}><span class="workspace-menu-icon">${icon(pageIcon)}</span><span class="menu-copy">${admin?fixedCaption(label):workspaceMenuLabelMarkup(state,id,label)}<small>${esc(i18nT(menuDescriptions[id]||''))}</small></span>${badge}</button>`;
  };
  const groups=(admin?fixedAdminWorkspaceGroups:customerWorkspaceGroups).map(group=>{
-  const groupEntries=group.pages.filter(id=>(!mirror||!['deliveries','cityProducts'].includes(id))&&(!home||id!=='shopify')&&visible(id));
+  const groupEntries=group.pages.filter(id=>!priority?.includes(id)&&(!mirror||!['deliveries','cityProducts'].includes(id))&&(!home||id!=='shopify')&&visible(id));
   if(group.id==='operations'){
    groupEntries.push(...Object.keys(shortcuts).filter(id=>!home||id!=='marketplaces'));
    if(home&&mirror&&!shortcuts.mailboxes)groupEntries.push('mailboxes');
@@ -112,7 +118,7 @@ export function workspaceNavigation(names,state,hasCompany=false,home=false,{liv
  });
  if(home){
   const showDaily=sameStore&&!state.demo&&(admin?!workspaceMenuHidden(state,'orders')&&adminWorkspaceMenuAvailable(state,'orders'):Object.hasOwn(visiblePages,'orders'));
-  return homeDirectory(state,groups,shortcuts,operationShortcutPanels,showDaily);
+  return homeDirectory(state,groups,shortcuts,operationShortcutPanels,showDaily,priority?.map(id=>button(id,null,false)));
  }
  return i18nHtml`<nav class="workspace-top-navigation workspace-directory" data-menu-weighted data-fixed-workspace-layout ${admin?'data-admin-fixed-menu data-menu-label-snapshot':''} id="workspace-directory" aria-label="Ana menü">${hasCompany?'<div class="workspace-menu-customer"></div>':''}<div class="workspace-directory-grid">${groups.join('')}</div>${operationShortcutPanels(shortcuts)}</nav>`;
 }
@@ -153,7 +159,11 @@ export function mountWorkspaceNavigation(app,names,state,{reuseStructure=false,n
   if(rebuild){
    // Badge refreshes keep focus, open shortcuts and the daily order list intact.
    const markup=workspaceNavigation(currentNames,state,false,true,{liveBadges:true});
-   if(markup!==previous){holder.innerHTML=markup;previous=markup;}
+   if(markup!==previous){
+    holder.innerHTML=markup;
+    if(usesVizyonaInventory(state))bindOverviewSalesDistribution(holder);
+    previous=markup;
+   }
   }
   updateRequestMenu(holder,state.data?.marketplaceRequestsPending);
   updateQuestionMenu(holder,state.data?.marketplaceQuestionsPending);

@@ -45,6 +45,14 @@ final class CustomerDashboardAccess
             foreach([...array_keys(TurnoverAmounts::ZERO),'grossCents','cancelCents','returnCents','netCents','orders','salesOrders'] as $key)$result['summary'][$key]=0;
         }
         $salesSections=['summary'=>'overview','sales'=>'overviewSales','salesToday'=>'overview','marketplaceSales'=>'overviewSales'];
+        if($protected&&($visible('overview')||$visible('overviewSales')||$visible('analytics'))){
+            $money=CustomerTurnoverDisplay::canView($access);
+            $channels=$result['marketplaceSales']['channels']??[];
+            $result['homeDay']=self::homeDay($channels,$money,$result['marketplaceSales']['date']??null);
+            $result['homeMonth']=self::homeMonth($channels,$money,$result['marketplaceSales']['date']??SalesCalendar::day('now'));
+            foreach($result['marketplaceSales']['channels'] as &$channel)unset($channel['periods']['homeMonth']);
+            unset($channel);
+        }
         $sales=[];
         foreach($salesSections as $section=>$page){
             $periodOnly=in_array($section,['summary','sales'],true);
@@ -76,6 +84,31 @@ final class CustomerDashboardAccess
         }
         if(!$visible('overviewSales')&&!$visible('analytics'))$result=self::overviewSummary($result);
         return CustomerTurnoverDisplay::canView($access)?$result:CustomerTurnoverDisplay::dashboardWithoutAmounts($result);
+    }
+
+    /** Expose only the authorized daily aggregates, never the source lifecycle fields. */
+    public static function homeDay(array $channels,bool $money,?string $date=null):array
+    {
+        return ['date'=>$date??SalesCalendar::day('now'),...self::homePeriod($channels,$money,'today')];
+    }
+
+    public static function homeMonth(array $channels,bool $money,string $date):array
+    {
+        return ['month'=>substr($date,0,7),...self::homePeriod($channels,$money,'homeMonth')];
+    }
+
+    private static function homePeriod(array $channels,bool $money,string $key):array
+    {
+        $rows=[];
+        foreach($channels as $item){
+            $period=$item['periods'][$key]??null;
+            if(!is_string($item['channel']??null))continue;
+            $known=!empty($period['available'])&&empty($period['partial']);
+            $row=['channel'=>$item['channel'],'orders'=>$known?($period['salesOrders']??null):null];
+            if($money)$row['turnoverCents']=$known?($period['salesTurnoverCents']??null):null;
+            $rows[]=$row;
+        }
+        return ['channels'=>$rows,'showAmounts'=>$money];
     }
 
     private static function overviewSummary(array $data): array

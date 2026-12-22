@@ -43,4 +43,10 @@ foreach([[$policy,$admin],[$other,$client]] as [$scope,$actor]){
     verify(!$scope->protectsLifecycle($actor)&&!$scope->inventoryViewOnly($actor),'Scope isolation');
     verify(!isset($scope->access($actor)['vizyonaClient']),'Other accounts unchanged');
 }
+$today=['available'=>true,'salesOrders'=>2,'orders'=>3,'salesTurnoverCents'=>800,'grossCents'=>1000,'returnCents'=>100,'cancelCents'=>200];
+foreach([true,false] as $money){
+    verify(Omnigo\CustomerDashboardAccess::homeDay([],$money,'2026-11-30')['date']==='2026-11-30','Snapshot date');
+    $day=Omnigo\CustomerDashboardAccess::homeDay([['channel'=>'A','periods'=>['today'=>$today]]],$money);
+    verify($day['channels']===[['channel'=>'A','orders'=>2]+($money?['turnoverCents'=>800]:[])],'Daily safe totals');
+}
 echo "Vizyona client scope passed.\n";

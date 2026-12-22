@@ -147,7 +147,7 @@ final class Repository
             if($range['from']===$historyStart&&$range['to']===$today)$range['history']=true;
             ReportPeriod::range($range['from'],$range['to'],!empty($range['history']));
         }
-        $result['marketplaceSales']=(new MarketplaceSalesSummary($this->db,$projection,$archive))->dashboard($company,$reportChannels,$month,$clock,$range,includePeriodMetrics:$user['role']==='admin',customerView:$user['role']==='client');
+        $result['marketplaceSales']=(new MarketplaceSalesSummary($this->db,$projection,$archive))->dashboard($company,$reportChannels,$month,$clock,$range,includePeriodMetrics:$user['role']==='admin',customerView:$user['role']==='client',homeMonth:$protected);
         // Hiding/deleting a store changes presentation and connectivity, never historical totals.
         $result['channels']=array_values(array_filter($result['channels'],[CustomerMarketplaces::class,'shown']));
         unset($range['history']);

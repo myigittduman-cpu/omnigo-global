@@ -1,3 +1,4 @@
+import {readFile} from 'node:fs/promises';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {workspaceNavigation} from '../public/workspace-navigation.js';
@@ -133,4 +134,81 @@ test('Vizyona clients open stock cards and categories directly and see connected
  assert.match(stockCardsView(model),/data-stock-category-filter/);
  assert.doesNotMatch(stockCardsView(model),/data-stock-category-edit|data-stock-channel-template/);
  assert.match(stockCardsView({...model,admin:true}),/data-stock-category-edit/);
+});
+
+test('Vizyona home prioritizes only enabled shipment and delivery actions',()=>{
+ const client=structuredClone(state);
+ client.user={role:'client',companyId:2,id:8};
+ client.data.company.name=client.companies[0].name='VİZYONA';
+ client.data.workspaceAccess.vizyonaClient=true;
+ for(const ids of [['shipments','deliveries'],['deliveries'],['shipments'],[]]){
+  for(const id of ['overview','shipments','deliveries']){
+   client.data.workspaceAccess.pages[id]='shown';
+   client.data.workspaceAccess.grants[id]={view:id==='overview'||ids.includes(id)};
+  }
+  const html=workspaceNavigation(Object.fromEntries([...ids,'overview','inventory'].reverse().map(id=>[id,id])),client,false,true);
+  assert.match(html,/home-sections vizyona-home/);
+  assert.deepEqual([...html.matchAll(/data-nav="(shipments|deliveries)"/g)].map(match=>match[1]),ids);
+  assert.equal(html.includes('vizyona-priority'),!!ids.length);
+  assert.equal(html.includes('Şehir Dışı Sevkiyatlar'),ids.includes('shipments'));
+  assert.equal(html.includes('Teslimatlar'),ids.includes('deliveries'));
+  assert.ok(html.indexOf('vizyona-tools')>html.indexOf('vizyona-priority'));
+  assert.ok(html.indexOf('home-markets')>html.indexOf('vizyona-tools'));
+ }
+ assert.doesNotMatch(render(state),/vizyona-home/);
+});
+
+import {calendarToday} from '../public/calendar-date.js';
+test('Vizyona daily totals precede markets, with amounts and order links independently restricted',()=>{
+ const client=structuredClone(state);
+ client.user={role:'client',companyId:2,id:10};
+ client.data.workspaceAccess.vizyonaClient=true;
+ client.data.homeDay={date:calendarToday(),showAmounts:true,channels:[{channel:'n11',orders:2,turnoverCents:800,grossCents:1000,cancelCents:200}]};
+ const html=render(client);
+ assert.match(html,/Toplam Ciro/);
+ assert.ok(html.indexOf('home-daily')<html.indexOf('home-markets'));
+ assert.doesNotMatch(html,/data-nav="orders"|data-daily-orders|10,00|İptal|İade/);
+ client.data.workspaceAccess.storeRole='accounting_logistics';
+ const logistics=render(client);
+ assert.match(logistics,/Günün özeti/);
+ assert.doesNotMatch(logistics,/Toplam Ciro|8,00|₺/);
+});
+
+test('Vizyona priority scenes are local assets scoped to their own actions',async()=>{
+ const base=new URL('../public/',import.meta.url);
+ const css=await readFile(new URL('workspace-home.css',base),'utf8');
+ for(const id of ['shipments','deliveries']){
+  const asset='assets/home-vizyona-'+id+'.svg';
+  const rules=css.split('}').filter(rule=>rule.includes(asset));
+  assert.equal(rules.length,1);
+  assert.ok(rules[0].includes('.vizyona-home .vizyona-priority [data-home-item='+id+']'));
+  const scene=await readFile(new URL(asset,base),'utf8');
+  assert.match(scene,/<svg[^>]+viewBox=["']0 0 420 230["']/);
+  assert.doesNotMatch(scene,/<(?:script|foreignObject)\b|href=["'](?:http|data:)/i);
+ }
+});
+
+test('Vizyona current month is independent of historical selection and never mixes turnover and counts',()=>{
+ const client=structuredClone(state);
+ client.user={role:'client',companyId:2,id:10};
+ client.month='2020-01';
+ client.data.workspaceAccess.vizyonaClient=true;
+ client.data.homeMonth={month:calendarToday().slice(0,7),showAmounts:true,channels:[
+  {channel:'n11',orders:1,turnoverCents:7500,cancelCents:500,returnCents:400},
+  {channel:'Trendyol',orders:4,turnoverCents:2500}
+ ]};
+ const chart=render(client);
+ assert.match(chart,/Bu Ay · Satış dağılımı/);
+ assert.match(chart,/data-end="0.75"/);
+ assert.match(chart,/100,00/);
+ assert.doesNotMatch(chart,/İptal|İade|cancelCents|returnCents/);
+ client.data.workspaceAccess.storeRole='accounting_logistics';
+ const counts=render(client);
+ assert.match(counts,/data-end="0.2"/);
+ assert.match(counts,/Sipariş dağılımı/);
+ assert.doesNotMatch(counts,/Ciro|₺|100,00|0\.75/);
+ client.data.homeMonth.channels[0].orders=null;
+ assert.match(render(client),/Veri bekleniyor/);
+ client.data.homeMonth.month='2020-01';
+ assert.doesNotMatch(render(client),/data-sales-segment/);
 });

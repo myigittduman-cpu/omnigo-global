@@ -1,3 +1,5 @@
+import {salesDistribution} from './balanced-overview.js';
+import {salesTurnoverVisible} from './sales-turnover.js';
 import {api} from './api.js';
 import {calendarToday} from './calendar-date.js';
 import {currentLocale,t} from './i18n.js';
@@ -59,4 +61,26 @@ export function bindDailyOrders(holder,state,signal){
  document.addEventListener('visibilitychange',refresh,{signal});
  signal.addEventListener('abort',()=>{clearInterval(timer);request?.abort();},{once:true});
  return refresh;
+}
+
+export function vizyonaDaySection(state,ordersLink){
+ const day=state.data?.homeDay;
+ const rows=day?.date===calendarToday()&&Array.isArray(day.channels)?day.channels:[];
+ const moneyAllowed=day?.showAmounts===true&&salesTurnoverVisible(state.data);
+ const count=value=>Number.isSafeInteger(value)?esc(value.toLocaleString(currentLocale())):'—';
+ const price=value=>Number.isSafeInteger(value)?esc(money(value)):'—';
+ const sum=key=>rows.length&&rows.every(row=>Number.isSafeInteger(row[key]))?rows.reduce((total,row)=>total+row[key],0):null;
+ const total=rows.length?'<strong>'+count(sum('orders'))+' '+esc(t('sipariş'))+
+  (moneyAllowed?' · '+esc(t('Toplam Ciro'))+' '+price(sum('turnoverCents')):'')+'</strong>':esc(t('Günlük özet verisi yok.'));
+ const month=state.data?.homeMonth;
+ const amounts=month?.showAmounts===true&&salesTurnoverVisible(state.data);
+ const metric=amounts?'turnoverCents':'orders';
+ const series=month?.month===calendarToday().slice(0,7)&&Array.isArray(month.channels)?month.channels.map(row=>({
+  name:row.channel,value:Number.isSafeInteger(row[metric])?row[metric]:null
+ })):[];
+ return '<section class="vizyona-summary"><div class="home-daily" aria-labelledby="home-daily-title"><h2 id="home-daily-title">'+esc(t('Günün özeti'))+'</h2>'+
+  '<div class="home-daily-flow">'+total+rows.map(row=>'<span>'+esc(row.channel)+' <b>'+count(row.orders)+
+   (moneyAllowed?' · '+price(row.turnoverCents):'')+'</b></span>').join('')+'</div>'+
+  (ordersLink?'<button type="button" data-nav="orders" class="home-daily-orders">'+esc(t('Siparişlerim'))+' <span aria-hidden="true">→</span></button>':'')+'</div><h2>'+esc(t('Bu Ay'))+' · '+esc(t(amounts?'Satış dağılımı':'Sipariş dağılımı'))+'</h2>'+
+  salesDistribution(series,amounts,true)+'</section>';
 }
