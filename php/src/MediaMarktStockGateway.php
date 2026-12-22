@@ -39,13 +39,27 @@ final class MediaMarktStockGateway implements MarketplaceStockGateway,Marketplac
     {
         $prices=$row['all_prices']??null;
         if(!is_array($prices)||!array_is_list($prices)||count($prices)!==1||!is_array($prices[0]))return false;
+        $amount=InventoryCatalogOfferPrice::extract('mediamarkt',$row);
+        if(!$amount||MarketplacePrice::cents($row['price']??null)!==$amount||!empty($row['retail_prices'])||($row['discount_price']??null)!==null)return false;
         $price=$prices[0];
-        if(InventoryCatalogOfferPrice::extract('mediamarkt',$row)===null
-            ||!is_numeric($price['unit_origin_price']??null)||!is_numeric($row['price']??null)
-            ||(float)$price['unit_origin_price']!==(float)$row['price']||!empty($row['retail_prices']))return false;
-        // Mirakl replaces the complete price schedule, so only a verified flat price can be sent.
-        foreach($price as $field=>$value)
-            if($field!=='unit_origin_price'&&$value!==null&&$value!==[]&&$value!=='')return false;
+        $tiers=$price['volume_prices']??[];
+        unset($price['volume_prices']);
+        if(!self::flatAmount($price,$amount)||!is_array($tiers))return false;
+        if(!$tiers)return true;
+        // Mirakl may repeat the base price as a single one-unit tier.
+        if(!array_is_list($tiers)||count($tiers)!==1||!is_array($tiers[0])||($tiers[0]['quantity_threshold']??null)!==1)return false;
+        $tier=$tiers[0];
+        unset($tier['quantity_threshold']);
+        return self::flatAmount($tier,$amount);
+    }
+
+    private static function flatAmount(array $price,int $amount):bool
+    {
+        if(MarketplacePrice::cents($price['unit_origin_price']??null)!==$amount
+            ||(isset($price['price'])&&MarketplacePrice::cents($price['price'])!==$amount))return false;
+        unset($price['price'],$price['unit_origin_price']);
+        // A price import replaces the schedule. Reject discounts and unknown nonempty fields.
+        foreach($price as $value)if($value!==null&&$value!==[]&&$value!=='')return false;
         return true;
     }
 

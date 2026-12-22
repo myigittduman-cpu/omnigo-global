@@ -194,10 +194,20 @@ final class AmazonTurkeyStockGateway implements MarketplaceStockGateway
             ||($offer['audience']??'ALL')!=='ALL')return null;
         $prices=$offer['our_price']??[];
         $schedule=$prices[0]['schedule']??[];
-        if(count($prices)!==1||count($schedule)!==1||!is_numeric($schedule[0]['value_with_tax']??null)
-            ||array_diff_key($schedule[0],['value_with_tax'=>true]))return null;
+        if(!is_array($prices)||array_keys($prices)!==[0]||!is_array($prices[0])||array_keys($prices[0])!==['schedule']
+            ||!is_array($schedule)||array_keys($schedule)!==[0]||!is_array($schedule[0])||array_keys($schedule[0])!==['value_with_tax']
+            ||!MarketplacePrice::cents($schedule[0]['value_with_tax']))return null;
+        // Amazon also represents an open-ended offer as an explicit empty end date.
+        if(($offer['end_at']??null)===['value'=>null])unset($offer['end_at']);
         if(array_diff_key($offer,array_flip(['marketplace_id','currency','audience','our_price','start_at'])))return null;
-        return ['marketplace_id'=>self::MARKET,'currency'=>'TRY','audience'=>'ALL','our_price'=>$prices];
+        if(array_key_exists('start_at',$offer)){
+            $start=$offer['start_at'];
+            if(!is_array($start)||array_keys($start)!==['value']||!is_string($start['value'])
+                ||!preg_match('/^(\d{4})-(\d{2})-(\d{2})(?:T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z)?$/D',$start['value'],$date)
+                ||!checkdate((int)$date[2],(int)$date[3],(int)$date[1])
+                ||($at=strtotime($start['value']))===false||$at>time())return null;
+        }
+        return $offer+['audience'=>'ALL'];
     }
 
     private function patch(array $configuration,array $listing,string $type,string $op,string $attribute,array $values,int $quantity,int $deadline,bool $requireActive=true):string

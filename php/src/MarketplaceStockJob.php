@@ -111,7 +111,7 @@ final class MarketplaceStockJob
 
     public static function read(object $gateway,array $config,string $sku,string $remoteId,int $deadline):array
     {
-        if($gateway instanceof ShopifyStockGateway||$gateway instanceof TrendyolStockGateway)return $gateway->read($config,$sku,$deadline,$remoteId);
+        if($gateway instanceof ShopifyStockGateway||$gateway instanceof TrendyolStockGateway||$gateway instanceof HepsiburadaStockGateway)return $gateway->read($config,$sku,$deadline,$remoteId);
         return $gateway instanceof PazaramaStockGateway||$gateway instanceof PttavmStockGateway||$gateway instanceof KoctasStockGateway||$gateway instanceof IdefixStockGateway||$gateway instanceof CiceksepetiStockGateway||$gateway instanceof MediaMarktStockGateway?$gateway->read($config,$sku,$deadline,$remoteId):$gateway->read($config,$sku,$deadline);
     }
 

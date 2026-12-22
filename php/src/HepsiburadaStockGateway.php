@@ -6,12 +6,18 @@ namespace Omnigo;
 final class HepsiburadaStockGateway implements MarketplaceStockGateway, MarketplaceAsyncPriceGateway
 {
     public function __construct(private ?\Closure $transport=null,private HepsiburadaEnvironment $environment=HepsiburadaEnvironment::Production){}
-    public function read(array $configuration,string $sku,int $deadline):array
+    public function read(array $configuration,string $sku,int $deadline,?string $remoteId=null):array
     {
+        if($remoteId!==null)StockGatewayReceipt::code($remoteId);
         $data=$this->request($configuration,'GET','',null,$deadline,['offset'=>0,'limit'=>100,'merchantSkuList'=>$sku]);
         $rows=$data['listings']??null;
         if(!is_array($rows)||!array_is_list($rows))throw new MarketplaceStockFailure();
-        $matches=array_values(array_filter($rows,static fn($row)=>is_array($row)&&($row['merchantSku']??null)===$sku));
+        // Stock and price jobs target the catalog code, sale actions target the listing ID.
+        // Never infer a sibling from the shared merchant SKU or from the order of results.
+        $matches=array_values(array_filter($rows,static fn($row)=>is_array($row)&&($row['merchantSku']??null)===$sku
+            &&($remoteId===null||($row['hepsiburadaSku']??null)===$remoteId||($row['listingId']??null)===$remoteId)));
+        if($remoteId!==null&&isset($data['totalCount'])&&(string)$data['totalCount']!==(string)count($rows))
+            throw new \DomainException('Hepsiburada ilan listesi tek sayfada doğrulanamadı.');
         if(count($matches)!==1)throw new \DomainException('Pazaryerinde tek ve kesin bir ürün eşleşmesi bulunamadı. Stok gönderilmedi.');
         $row=$matches[0];$quantity=$row['availableStock']??null;$hb=$row['hepsiburadaSku']??null;
         if(!is_int($quantity)||$quantity<0||!is_string($hb)||trim($hb)===''||strlen($hb)>180)throw new MarketplaceStockFailure();

@@ -216,6 +216,22 @@ $mediaListing=$media->read($mediaConfig,$sku,$deadline,'99');
 check($mediaListing['globalStock']&&$mediaListing['simplePricing']&&$mediaListing['salePriceCents']===12995
     &&$mediaCalls[0][1]==='https://mediamarkt-test.mirakl.net/api/offers/99?shop_id=44',
     'MediaMarkt mevcut teklifi seçili mağazada stok koduyla doğrular.');
+$basePrice=['price'=>129.95,'unit_origin_price'=>129.95,'unit_discount_price'=>null];
+$oneUnit=$basePrice+['quantity_threshold'=>1];
+$flat=$basePrice+['channel_code'=>null,'volume_prices'=>[$oneUnit]];
+$mediaResponse['all_prices']=[$flat];
+check($media->read($mediaConfig,$sku,$deadline,'99')['simplePricing'],'Mirakl repeats the flat price at quantity one');
+foreach ([
+    ['price'=>120],['channel_code'=>'B2B'],['discount_start_date'=>'2027-01-01'],
+    ['volume_prices'=>[$oneUnit,$oneUnit]],['volume_prices'=>'bad'],
+    ...array_map(static fn(array $diff)=>['volume_prices'=>[array_replace($oneUnit,$diff)]],
+        [['quantity_threshold'=>2],['unit_discount_price'=>100],['price'=>120],['unit_origin_price'=>120],['group'=>'custom']])
+] as $diff){
+    $mediaResponse['all_prices']=[array_replace($flat,$diff)];
+    $restricted=$media->read($mediaConfig,$sku,$deadline,'99');
+    blocked(fn()=>$media->submitPrice($mediaConfig,$restricted,13599,$deadline),'Do not replace complex Mirakl prices');
+}
+$mediaResponse=$mediaOffer;
 blocked(fn()=>$media->read($mediaConfig,'OTHER',$deadline,'99'),'MediaMarkt eşleşmeyen stok kodunu kabul etmez.');
 $mediaResponse=['import_id'=>'receipt-123'];
 $mediaStockReceipt=$media->submit($mediaConfig,$mediaListing,0,$deadline);

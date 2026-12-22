@@ -163,11 +163,50 @@ final class InventoryCatalog
             $proof=json_decode($row['evidence'],true,32,JSON_THROW_ON_ERROR);
             if(empty($proof['catalogRemoved'])&&empty($proof['deleted']))return null;
         }
-        if($this->idefixRepairPending($company,$origin,$target))return null;
+        if($this->cardRepairPending($company,$origin,$target))return null;
         return $target;
     }
 
-    private function idefixRepairPending(int $company,string $origin,string $target):bool
+    /** Accept a removed seller suffix only when the same open offer now identifies one existing card. */
+    private function pttCodeCorrection(int $company,array $old,array $listing,array $evidence,string $target):bool
+    {
+        $sku=$listing['sku'];
+        $ean=$listing['barcode']??'';
+        $origin=$old['product_key'];
+        if($origin===$target||$old['remote_id']!==$listing['id']||!ctype_digit($listing['id'])
+            ||!preg_match('/^'.preg_quote($sku,'/').'-[0-9]{1,6}$/iD',$old['sku'])
+            ||($old['sku']!==($evidence['stockBarcode']??null))||$sku!==($listing['stockBarcode']??null)
+            ||($evidence['identityVerified']??false)!==true||($evidence['saleActive']??null)!==1
+            ||($listing['saleActive']??null)!==true||($listing['quantity']??0)<=0
+            ||($evidence['sourceTitle']??null)!==$listing['title']
+            ||!self::validGtin($ean)||($evidence['barcode']??null)!==$ean||($evidence['sourceBarcode']??null)!==$ean
+            ||array_intersect_key($evidence,array_flip(['pttSellerCard','verifiedOfferCard','retainedCard','retainedBarcode',
+                'observedSellerSku','alignedCatalogueBarcode','openingPending','openingCheckUntil']))
+            ||!empty($evidence['deleted'])||!empty($evidence['catalogRemoved']))return false;
+        foreach([$listing,$evidence] as $item){
+            if(($item['stockHasVariants']??null)!==false||!empty($item['pttIdentifierConflict'])
+                ||($item['pttEan']??null)!==$ean||(!empty($item['pttGtin'])&&$item['pttGtin']!==$ean))return false;
+        }
+        $cards=$this->db->all('SELECT product_key,sku,barcode FROM inventory_products WHERE company_id=?
+            AND (product_key=? OR UPPER(TRIM(sku))=? OR barcode=?)',
+            [$company,$origin,InventoryLiveSkuIdentity::normalize($sku),$ean]);
+        if(count($cards)!==2)return false;
+        $byKey=array_column($cards,null,'product_key');
+        foreach([$origin=>$old['sku'],$target=>$sku] as $key=>$code){
+            if(($byKey[$key]['sku']??null)!==$code||$byKey[$key]['barcode']!==$ean
+                ||InventoryStockCard::primaryKey($this->db,$company,$key)!==$key)return false;
+        }
+        $canonical=InventoryStockCard::productKeySql($this->db,'l');
+        if($this->db->one("SELECT 1 FROM inventory_listings l WHERE l.company_id=? AND l.provider='PTT AVM'
+            AND l.listing_key<>? AND ($canonical=? OR UPPER(TRIM(l.sku))=? OR l.remote_id=?)",
+            [$company,$old['listing_key'],$target,InventoryLiveSkuIdentity::normalize($sku),$listing['id']])
+            ||$this->db->one('SELECT 1 FROM inventory_removed_products WHERE company_id=? AND product_key IN (?,?)',[$company,$origin,$target])
+            ||$this->db->one('SELECT 1 FROM inventory_links WHERE company_id=? AND (product_key IN (?,?) OR source_product IN (?,?))',
+                [$company,$origin,$target,$origin,$target]))return false;
+        return !$this->cardRepairPending($company,$origin,$target);
+    }
+
+    private function cardRepairPending(int $company,string $origin,string $target):bool
     {
         foreach(['marketplace_stock_requests'=>['product_key',"state NOT IN ('succeeded','failed')"],
             MarketplaceListingTransfers::TABLE=>['card_key','done=0']] as $table=>[$column,$condition]){
@@ -297,6 +336,10 @@ final class InventoryCatalog
             if($correctLegacyIdefixSku){
                 if($key!==$old['product_key'])throw new CatalogIdentityConflict('İdefix satıcı kodu farklı bir karta bağlı.');
                 unset($evidence['retainedCard'],$evidence['retainedBarcode']);
+            }elseif($provider==='PTT AVM'&&self::fiesta($company,$tenant)&&$old&&$resolved&&$bound===null
+                &&$old['sku']!==$sku&&$this->pttCodeCorrection($company,$old,$listing,$evidence,$key)){
+                // Keep both product records and any closed sibling on its original card.
+                $aligned=$bound=$key;
             }elseif($bound===null&&$retainCard
                 &&$resolved&&!str_starts_with($listing['id'],'order-sku:')){
                 $key=$identity->retainListingCard($old,$sku,$barcode,$key,$evidence);

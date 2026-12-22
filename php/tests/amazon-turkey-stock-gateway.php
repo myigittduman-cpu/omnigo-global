@@ -46,6 +46,19 @@ $price=json_decode(end($requests)[3],true,64,JSON_THROW_ON_ERROR);
 $operation=$price['patches'][0];
 expect($operation['path']==='/attributes/purchasable_offer'&&$operation['value'][0]['our_price'][0]['schedule'][0]['value_with_tax']===110.29,
     'Fiyat işlemi yalnız mevcut Türkiye fiyatını değiştirmeli.');
+$original=$listing;
+$start=['value'=>'2025-11-28T14:04:35.79Z'];
+$listing['attributes']['purchasable_offer'][0]+=['end_at'=>['value'=>null],'start_at'=>$start];
+$dated=$gateway->read($config,$sku,$deadline);
+expect($dated['configuredPriceCents']===10001,'An empty end date must not block the base price');
+$gateway->submitPrice($config,$dated,11029,$deadline);
+$updated=json_decode(end($requests)[3],true,64,JSON_THROW_ON_ERROR)['patches'][0]['value'][0];
+expect($updated['start_at']===$start&&!isset($updated['end_at']),'Preserve the start of an open-ended offer');
+foreach([['end_at'=>['value'=>'2099-01-01']],['end_at'=>[]],['start_at'=>['value'=>'2099-01-01']],['discounted_price'=>[]]] as $invalid){
+    $listing['attributes']['purchasable_offer'][0]=array_replace($original['attributes']['purchasable_offer'][0],$invalid);
+    declined(fn()=>$gateway->submitPrice($config,$gateway->read($config,$sku,$deadline),11029,$deadline),'Protect scheduled or complex prices');
+}
+$listing=$original;
 $saleTarget=$gateway->readSale($config,$sku,$deadline);
 declined(fn()=>$gateway->switchSale($config,$saleTarget,false,$deadline),'Yayındaki ve kayıtlı miktar farklıysa işlem yapılmamalı.');
 $listing['attributes']['fulfillment_availability'][0]['quantity']=10;

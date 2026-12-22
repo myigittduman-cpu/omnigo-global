@@ -87,6 +87,11 @@ final class MarketplacePriceWorker
             }
             if($status==='done'&&$published&&$configured)$state='succeeded';
             elseif(!$checking){
+                // A local schedule rejection is definitive and must precede the write claim.
+                if($gateway instanceof MediaMarktStockGateway&&($listing['simplePricing']??null)!==true)
+                    throw new \DomainException('Teklifin fiyat planı korunmalı. Fiyat gönderilmedi.');
+                if($gateway instanceof AmazonTurkeyStockGateway&&!is_array($listing['priceAttribute']??null))
+                    throw new \DomainException('Amazon fiyat planı korunmalı. Fiyat gönderilmedi.');
                 if(!$this->beginWrite($j,$stockKey,$listing))return true;
                 $checking=true;$state='checking';
                 // Only these gateways distinguish validation and definite rejection from an ambiguous write.
