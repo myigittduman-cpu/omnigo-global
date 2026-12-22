@@ -20,8 +20,7 @@ export function createWorkspaceTabs(app,state,{pageHistory,showHome,allowed,noti
   el.type='button';el.setAttribute(attr,value);el.textContent=label;
   el.title=description;el.setAttribute('aria-label',description);return el;
  }
- const back=button('data-tabs-back','','← '+t('Geri'));
- bar.append(back,list);
+ bar.append(list);
  let scope='',base=home,busy=false;
  app.workspaceTabsBusy=checkForms=>surfaces.size>0||[...pages.values()].some(({main})=>main&&(
   main.querySelector('[data-shipments]')?.shipmentUpdateBlocked?.()||
@@ -66,7 +65,6 @@ export function createWorkspaceTabs(app,state,{pageHistory,showHome,allowed,noti
   const active=history.current();
   dock();
   bar.setAttribute('aria-label',t('Açık sayfalar'));
-  back.disabled=active===home&&history.previous()===home;
   const focus=bar.contains(document.activeElement)?document.activeElement.dataset.tabSelect:null;
   const existing=new Map([...list.children].map(item=>[item.firstElementChild.dataset.tabSelect,item]));
   for(const key of history.keys()){
@@ -225,7 +223,6 @@ export function createWorkspaceTabs(app,state,{pageHistory,showHome,allowed,noti
   event.preventDefault();event.stopPropagation();busy=true;
   try{
    if(el.dataset.tabClose)await close(el.dataset.tabClose);
-   else if(el.hasAttribute('data-tabs-back'))previous();
    else select(el.dataset.tabSelect||home);
   }catch(error){notify(error.message);}finally{busy=false;}
  });

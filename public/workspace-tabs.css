@@ -47,7 +47,7 @@
  --tab-gap:clamp(5px,.45vw,8px);
  --tab-inset:var(--edge,var(--workspace-gutter,18px));
  position:sticky;top:0;z-index:55;display:grid;align-items:center;flex:none;
- grid-template-columns:auto minmax(0,1fr);gap:var(--tab-gap);
+ grid-template-columns:minmax(0,1fr);
  box-sizing:border-box;min-width:0;width:100%;margin:0;
  padding:0 max(var(--tab-inset),env(safe-area-inset-right)) 0 max(var(--tab-inset),env(safe-area-inset-left));
  background:linear-gradient(120deg,var(--tab-surface),var(--light-paper,var(--bg,#131a27)));
@@ -70,13 +70,6 @@
  border:0;border-radius:inherit;background:transparent;color:inherit;box-shadow:none;
  font:inherit;letter-spacing:normal;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
 }
-:is(#app[data-workspace-tabs],dialog[data-workspace-page]) nav.workspace-tabbar > button{
- height:var(--tab-height);border-radius:999px;border:1px solid var(--tab-gold);
- color:var(--tab-gold);background:color-mix(in srgb,var(--tab-gold) 7%,var(--tab-surface));
-}
-:is(#app[data-workspace-tabs],dialog[data-workspace-page]) nav.workspace-tabbar > button:disabled{
- opacity:.48;cursor:default;
-}
 :is(#app[data-workspace-tabs],dialog[data-workspace-page]) nav.workspace-tabbar .workspace-tab:has([data-tab-close]) > [data-tab-select]{
  padding-inline-end:2px;
 }
@@ -84,8 +77,7 @@
  flex:none;width:calc(var(--tab-height) - 10px);height:calc(var(--tab-height) - 10px);
  margin-inline:2px;padding:0;border-radius:5px;font-size:17px;line-height:1;
 }
-html:root body :is(#app[data-workspace-tabs],dialog[data-workspace-page]) nav.workspace-tabbar .workspace-tab[data-active] > button,
-html:root body :is(#app[data-workspace-tabs],dialog[data-workspace-page]) nav.workspace-tabbar > button:enabled:hover{
+html:root body :is(#app[data-workspace-tabs],dialog[data-workspace-page]) nav.workspace-tabbar .workspace-tab[data-active] > button{
  color:#142034!important;-webkit-text-fill-color:#142034!important;text-decoration:none!important;opacity:1;
 }
 @media (hover:hover) and (pointer:fine){
@@ -94,7 +86,6 @@ html:root body :is(#app[data-workspace-tabs],dialog[data-workspace-page]) nav.wo
 :is(#app[data-workspace-tabs],dialog[data-workspace-page]) nav.workspace-tabbar .workspace-tab:is(:hover,:focus-within){
  border-color:var(--tab-gold);
 }
-:is(#app[data-workspace-tabs],dialog[data-workspace-page]) nav.workspace-tabbar > button:enabled:is(:hover,:focus-visible),
 :is(#app[data-workspace-tabs],dialog[data-workspace-page]) nav.workspace-tabbar .workspace-tab[data-active]:not([data-active=false]){
  background:linear-gradient(115deg,#d7b977,#f3dfa9 50%,#debf7e);
  border-color:#f7dfa2;color:#182234;box-shadow:0 1px 5px #e5be6926,inset 0 1px 0 #fff6;
