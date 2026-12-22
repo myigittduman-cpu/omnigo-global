@@ -19,15 +19,12 @@ final class TrendyolStockGateway implements MarketplaceStockGateway
     /** @return array{array,array} Normalized listing and the matching raw variant from one approved page. */
     private function approvedVariant(string $seller,array $headers,string $sku,int $deadline,?string $remoteId=null):array
     {
-        $query=http_build_query(['supplierId'=>$seller,'stockCode'=>$sku,'size'=>100,'page'=>0]);
+        // Seller SKUs can be reused across listings. A stored barcode identifies the intended variant.
+        $byBarcode=$remoteId!==null;
+        $filter=$byBarcode?['barcode'=>StockGatewayReceipt::code($remoteId)]:['stockCode'=>$sku];
+        $query=http_build_query(['supplierId'=>$seller,...$filter,'size'=>100,'page'=>0]);
         $endpoint=self::BASE.'product/sellers/'.$seller.'/products/approved?';
         $data=$this->http->request('GET',$endpoint.$query,$headers,null,$deadline);
-        $byBarcode=$remoteId!==null && ($data['content']??null)===[] && ($data['totalPages']??null)===0
-            && ($data['totalElements']??null)===0 && ($data['page']??null)===0 && ($data['size']??null)===100;
-        if($byBarcode){
-            $query=http_build_query(['supplierId'=>$seller,'barcode'=>StockGatewayReceipt::code($remoteId),'size'=>100,'page'=>0]);
-            $data=$this->http->request('GET',$endpoint.$query,$headers,null,$deadline);
-        }
         if(!is_array($data['content']??null)||!array_is_list($data['content'])||($data['totalPages']??null)!==1)throw new \DomainException('Trendyol ilanı tek katalog sayfasında doğrulanamadı.');
         $match=null;
         foreach($data['content'] as $content){

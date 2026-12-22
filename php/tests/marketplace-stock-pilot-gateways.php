@@ -65,6 +65,15 @@ blocked(fn()=>$trGateway->read($tr,$sku,$deadline),'Kaynak barkodu kırparak yaz
 $trHttp->response=$catalog;$trHttp->response['content'][0]['variants'][0]['stock']['quantity']=null;
 blocked(fn()=>$trGateway->read($tr,$sku,$deadline),'Eksik adet sıfır gibi alınmaz');
 
+// Each closed sibling must resolve independently without opening a listing.
+foreach (['CLOSED1','CLOSED2'] as $sibling) {
+    $trHttp->response=$catalog;
+    $trHttp->response['content'][0]['variants'][0]=array_replace($variant,['barcode'=>$sibling,'onSale'=>false]);
+    $closed=Omnigo\MarketplaceStockJob::read($trGateway,$tr,$sku,$sibling,$deadline);
+    check($closed['barcode']===$sibling&&!$closed['saleActive']&&$trHttp->last()[0]==='GET'
+        &&str_contains($trHttp->last()[1],'barcode='.$sibling),'Read only the selected closed sibling');
+}
+
 // Exercise the exact shared preflight used by stock and price workers without sending live requests.
 $empty=['content'=>[],'totalPages'=>0,'totalElements'=>0,'page'=>0,'size'=>100];
 $padded=$catalog;
@@ -80,7 +89,9 @@ $lookup=new TrendyolStockGateway(static function($method,$url,$headers,$body,$de
     return $trHttp->call($method,$url,$headers,$body,$deadline);
 });
 $readVariant=fn()=>Omnigo\MarketplaceStockJob::read($lookup,$tr,$sku,$barcode,$deadline);
+$start=count($trHttp->requests);
 $resolved=$readVariant();
+check(count($trHttp->requests)===$start+1&&str_contains($trHttp->last()[1],'barcode='.$barcode),'A known barcode must not resolve a sibling by shared SKU');
 check($resolved['barcode']===$barcode&&$resolved['merchantSku']===$sku&&$resolved['quantity']===4&&$resolved['salePriceCents']===12050,'Padded SKU verified by stored barcode');
 $trHttp->response=['batchRequestId'=>$id];
 $lookup->submit($tr,$resolved,4,$deadline);
@@ -98,7 +109,7 @@ $padded=$original;
 $padded['content'][0]['variants'][]=array_replace($variant,['barcode'=>'OTHER']);
 blocked($readVariant,'Reject duplicate SKU');
 $padded=$original;
-$empty['totalPages']=2;
+$padded['totalPages']=2;
 blocked($readVariant,'Do not retry ambiguous responses');
 blocked(fn()=>$lookup->read($tr,$sku,$deadline),'No barcode fallback without stored identity');
 
