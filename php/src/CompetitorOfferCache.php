@@ -5,8 +5,9 @@ namespace Omnigo;
 /** Optional, local-only projection. Never place marketplace responses or credentials on disk. */
 final class CompetitorOfferCache
 {
-    private const IMPORTED = ['trendyol','hepsiburada','koctas'];
-    private const DIRECT = ['amazontr','mediamarkt','teknosa'];
+    private const IMPORTED = ['trendyol','hepsiburada','koctas','n11','idefix','pttavm','pazarama'];
+    private const DIRECT = ['amazontr','mediamarkt','teknosa','ciceksepeti'];
+    public const FEED_CHANNELS = ['n11','idefix','pttavm','pazarama','ciceksepeti'];
     private const TTL = 21600;
     private const MAX_ITEMS = 4096;
     private const MAX_BYTES = 524288;
@@ -106,6 +107,10 @@ final class CompetitorOfferCache
     /** Only decorate an authorized InventoryMarketplaceStatus::products response. */
     public function decorate(int $company,array $page): array
     {
+        unset($page['competitorSource']);
+        $feed = in_array(array_search($page['provider']??null,MarketplaceCatalog::LABELS,true),self::FEED_CHANNELS,true);
+        if ($feed && ($page['showPrices']??false)===true && ($page['companyId']??$company)===$company
+            && ($page['filter']??null)==='active') $page['competitorSource']='waiting';
         if (!is_array($page['items']??null) || !$page['items']) return $page;
         foreach ($page['items'] as $i=>$row) {
             if (is_array($row)) foreach (self::FIELDS as $field) unset($page['items'][$i][$field]);
@@ -121,6 +126,7 @@ final class CompetitorOfferCache
             $now = time();
             $items = $this->load($path,$revision,$provider,$now);
             if (!$items) return $page;
+            if ($feed) $page['competitorSource']='ready';
             $history = $this->history($path,$revision,$now);
             foreach ($page['items'] as $i=>$row) {
                 if (!is_array($row) || ($row['companyId']??$company)!==$company

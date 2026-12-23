@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import {buyboxChanges,competitorChannels,competitorTable} from '../public/competitor-analysis.js';
 import {money} from '../public/ui.js';
 
-const providers=['Trendyol','Amazon Türkiye','Hepsiburada','Koçtaş','MediaMarkt Türkiye','Teknosa'];
+const sourceChannels=['n11','idefix','PTT AVM','Pazarama','Çiçeksepeti'];
+const providers=['Trendyol','Amazon Türkiye','Hepsiburada','Koçtaş','MediaMarkt Türkiye','Teknosa',...sourceChannels];
 const state=(role='client',inventory={},vizyonaClient=false,channels=providers)=>({
  company:91,user:{role,id:123,companyId:91},data:{company:{id:91},inventoryLayout:{marketplaceChannels:channels},
   workspaceAccess:{vizyonaClient,pages:{inventory:'shown'},grants:{inventory:{view:true,viewSales:true,viewMarketplaceStocks:true,...inventory}}}}
@@ -54,14 +55,44 @@ test('Buybox notifications require the same page, workspace, grants and a fresh 
 test('Only connected supported channels with both inventory and price access, prioritizing Trendyol and Amazon',()=>{
  for(const role of ['admin','client']){
   assert.deepEqual(competitorChannels(state(role,{},false,['n11',...providers.toReversed(),'Trendyol'])),providers);
-  assert.deepEqual(competitorChannels(state(role,{},false,['PTT AVM','Koçtaş','Amazon Türkiye'])),['Amazon Türkiye','Koçtaş']);
+  assert.deepEqual(competitorChannels(state(role,{},false,['PTT AVM','Koçtaş','Amazon Türkiye'])),['Amazon Türkiye','Koçtaş','PTT AVM']);
  }
  assert.deepEqual(competitorChannels(state('admin',{},true)),providers);
  for(const user of [state('client',{},true),state('client',{viewSales:false}),state('client',{viewMarketplaceStocks:false}),
     state('client',{view:false}),{...state(),demo:true},{...state(),company:10},{...state(),user:{role:'client',companyId:10}},
-    state('client',{},false,['idefix','Shopify']),state('guest')]){
+    state('client',{},false,['Shopify']),state('guest')]){
   assert.deepEqual(competitorChannels(user),[]);
   assert.equal(render({},user),null);
+ }
+});
+
+test('Additional marketplaces distinguish pending sources from verified prices without leaking offers',()=>{
+ for(const provider of sourceChannels){
+  const user=state('client',{},false,[provider]);
+  const data={...page,provider,competitorSource:'waiting'};
+  assert.deepEqual(competitorChannels(user),[provider]);
+  const view=competitorTable(user,provider,data,now);
+  assert.match(view,/Doğrulanmış veri kaynağı bekleniyor\. Otomatik fiyat değişikliği kapalı\./);
+  assert.doesNotMatch(view,/ABC-02|<table|data-open-price|Buybox/);
+  assert.equal(competitorTable(user,provider,{...data,total:0,items:[]},now,'priced'),view);
+  for(const changes of [{showPrices:false},{companyId:3},{competitorSource:undefined},{competitorSource:'invalid'}]){
+   assert.equal(competitorTable(user,provider,{...data,...changes},now),null);
+  }
+  const ready={...data,competitorSource:'ready'};
+  for(const role of ['admin','client']){
+   const markup=competitorTable(state(role),provider,ready,now);
+   assert.match(markup,/En düşük rakip/);
+   assert.ok(markup.includes(money(row.competitorCents)));
+  }
+  for(const denied of [state('client',{},true),state('client',{viewSales:false}),state('client',{},false,['Trendyol'])]){
+   assert.equal(competitorTable(denied,provider,ready,now),null);
+   assert.equal(competitorTable(denied,provider,data,now),null);
+  }
+  const refresh=buyboxChanges(user);
+  refresh(provider,ready,false,now);
+  const win={...row,buyboxWon:true,buyboxChange:'won',competitorAt:stamp(-1),buyboxChangedAt:stamp(-10)};
+  assert.equal(refresh(provider,{...data,items:[win]},false,now),'');
+  assert.equal(refresh(provider,{...ready,items:[win]},false,now),'');
  }
 });
 

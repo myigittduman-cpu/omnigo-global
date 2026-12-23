@@ -45,7 +45,11 @@ function code(value,label){
 export function homeMarketplacePrices(state,data){
  return !usesVizyonaInventory(state)&&data.showPrices===true&&inventoryCapabilities(state).viewSales;
 }
-export const offerChannels=Object.freeze(['Trendyol','Amazon Türkiye','Hepsiburada','Koçtaş','MediaMarkt Türkiye','Teknosa']);
+const sourceChannels=['n11','idefix','PTT AVM','Pazarama','Çiçeksepeti'];
+export const offerChannels=Object.freeze(['Trendyol','Amazon Türkiye','Hepsiburada','Koçtaş','MediaMarkt Türkiye','Teknosa',...sourceChannels]);
+export function offerSourceReady(data){
+ return offerChannels.includes(data.provider)&&(!sourceChannels.includes(data.provider)||data.competitorSource==='ready');
+}
 const positive=value=>Number.isSafeInteger(value)&&value>0;
 const clocks=new Map();
 function quoteTime(value,now){
@@ -96,7 +100,7 @@ export function productTable(data,hasSearch,prices){
   return unknown?html`<p>Doğrulama bekleyen ürün bulunamadı.</p>`:html`<p>Bu pazaryerinde satışa açık ve stoklu ürün bulunamadı.</p>`;
  }
  const label=unknown?t('Doğrulanamadı'):t('Satışa açık');
- const compare=prices===true&&data.showPrices===true&&data.filter==='active'&&offerChannels.includes(data.provider);
+ const compare=prices===true&&data.showPrices===true&&data.filter==='active'&&offerSourceReady(data);
  const now=Date.now();
  return html`<table><thead><tr><th scope="col">Ürün</th><th scope="col">Marka</th><th scope="col">Stok kodu</th>
   <th scope="col">Barkod</th><th scope="col" class="market-number">Stok</th>

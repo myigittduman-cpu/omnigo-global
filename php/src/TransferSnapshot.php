@@ -1,0 +1,121 @@
+<?php
+declare(strict_types=1);
+namespace Omnigo;
+
+/** Bounded, non-financial health evidence for the background monitor. */
+final class TransferSnapshot
+{
+    private const LIMIT = 200;
+    private const JOB_LIMIT = 32000;
+    private const STATES = [
+        'inactive','not_configured','ready','running','missing_queue','waiting','probe','retry','error',
+        'stale','no_records','manual','partial','unsupported','disabled','blocked','failed','pending',
+        'no_listing','stock_only','price_only','price_closed','uncertain','checking','succeeded','queued',
+        'not_supported','unavailable','unverified','complete','catalog_running','external','delayed',
+    ];
+
+    public static function collect(Database $db): array
+    {
+        $ownsTransaction = $db->mysql() && !$db->pdo->inTransaction();
+        if ($ownsTransaction) $db->run('START TRANSACTION READ ONLY');
+        try {
+            return self::read($db);
+        } finally {
+            if ($ownsTransaction && $db->pdo->inTransaction()) $db->pdo->rollBack();
+        }
+    }
+
+    private static function read(Database $db): array
+    {
+        $now = time();
+        $complete = true;
+        $stores = [];
+        foreach ($db->all('SELECT id FROM companies ORDER BY id LIMIT '.(self::LIMIT + 1)) as $row) {
+            if (count($stores) === self::LIMIT) { $complete = false; break; }
+            $stores[(int)$row['id']] = [
+                'channels'=>[], 'queueErrors'=>[], 'skippedLegacy'=>0, 'unconfigured'=>0, 'inactive'=>0,
+            ];
+        }
+        // Both flags are required to suppress reconciliation side effects and grace updates.
+        $health = new ConnectionHealth($db);
+        $collect = new \ReflectionMethod($health, 'collect');
+        $providers = array_flip(MarketplaceCatalog::LABELS);
+        $page = 0;
+        do {
+            $batch = $collect->invoke($health, ['role'=>'system'], $page++, null, true, true);
+            foreach ($batch['items'] as $item) {
+                $id = (int)$item['companyId'];
+                if (!isset($stores[$id])) { $complete = false; continue; }
+                if (empty($item['active'])) { ++$stores[$id]['inactive']; continue; }
+                if (($item['configured'] ?? true) === false || ($item['status'] ?? null) === 'not_configured') {
+                    ++$stores[$id]['unconfigured'];
+                    continue;
+                }
+                $key = $providers[$item['channel']] ?? $item['provider'] ?? '';
+                if (!isset(MarketplaceCatalog::LABELS[$key]) || isset($stores[$id]['channels'][$key])) {
+                    $complete = false;
+                    continue;
+                }
+                $catalog = $item['catalogRead'] ?? [];
+                $services = $item['services'] ?? [];
+                $channel = ['orders'=>self::service($item)];
+                foreach (['catalog','questions','requests','payouts'] as $type) {
+                    $service = $services[$type] ?? $item['transfers'][$type] ?? [];
+                    if ($type === 'catalog') $service['lastSuccessAt'] ??= $catalog['last_success'] ?? null;
+                    $channel[$type] = self::service($service);
+                }
+                $channel['catalogFailure'] = !empty($catalog['error'])
+                    || in_array($channel['catalog']['status'], ['failed','error','retry','blocked'], true);
+                $channel['mer2'] = $key === 'pazarama' && self::mer2($services['payouts']['message'] ?? null);
+                $channel['updates'] = isset($item['updateResult']) ? self::status($item['updateResult']) : null;
+                $stores[$id]['channels'][$key] = $channel;
+            }
+        } while ($batch['hasMore'] && $page < self::LIMIT / 20);
+        if ($batch['hasMore']) $complete = false;
+
+        $query = "SELECT company_id,provider,state,attempts,error FROM jobs
+            WHERE state IN ('failed','blocked') OR (state='pending' AND (next_run<? OR attempts>0 OR COALESCE(error,'')<>''))
+            OR (state='running' AND (lease_until IS NULL OR lease_until<?)) OR provider LIKE '% Hakediş'
+            ORDER BY company_id,id LIMIT ".(self::JOB_LIMIT + 1);
+        $rows = $db->all($query, [$now - 120, $now]);
+        foreach ($rows as $index=>$row) {
+            $id = (int)$row['company_id'];
+            if ($index === self::JOB_LIMIT || !isset($stores[$id])) { $complete = false; break; }
+            $name = (string)$row['provider'];
+            if (PaymentPolicy::automaticJob($name)) { ++$stores[$id]['skippedLegacy']; continue; }
+            $key = self::jobProvider($name);
+            $mer2 = $key === 'pazarama' && self::mer2($row['error']);
+            if ($mer2 && isset($stores[$id]['channels'][$key])) $stores[$id]['channels'][$key]['mer2'] = true;
+            if (count($stores[$id]['queueErrors']) >= 160) { $complete = false; continue; }
+            $stores[$id]['queueErrors'][] = [
+                'provider'=>$key,'state'=>self::status($row['state']),'attempts'=>(int)$row['attempts'],'mer2'=>$mer2,
+            ];
+        }
+        return ['capturedAt'=>gmdate('c',$now),'complete'=>$complete,'stores'=>$stores];
+    }
+
+    private static function jobProvider(string $name): string
+    {
+        foreach (MarketplaceCatalog::LABELS as $slug=>$label) {
+            if ($name === $label || str_starts_with($name, $label.' ') || $name === 'Yaklaşan: '.$label) return $slug;
+        }
+        return 'unknown';
+    }
+
+    private static function mer2(mixed $message): bool
+    {
+        return is_string($message) && preg_match('/\bMER-2\b/', $message) === 1;
+    }
+
+    private static function status(mixed $value): string
+    {
+        return in_array($value, self::STATES, true) ? $value : 'unknown';
+    }
+
+    private static function service(array $item): array
+    {
+        $at = $item['lastSuccessAt'] ?? null;
+        $time = is_numeric($at) ? (int)$at : (is_string($at) ? strtotime($at) : false);
+        return ['status'=>self::status($item['status'] ?? null), 'lastSuccessAt'=>$time > 0 ? gmdate('c',$time) : null];
+    }
+}

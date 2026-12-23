@@ -1,4 +1,4 @@
-import {homeMarketplaceChannels,homeMarketplacePrices,offerChannels as channels} from './home-marketplace-products.js';
+import {homeMarketplaceChannels,homeMarketplacePrices,offerChannels as channels,offerSourceReady} from './home-marketplace-products.js';
 import {api} from './api.js';
 import {bindOfferTabs} from './competitor-tabs.js';
 import {previewControl} from './competitor-price-preview.js';
@@ -111,7 +111,7 @@ export function buyboxChanges(state){
  const token=workspaceToken(state);
  let previous=new Map(),channel,page;
  return (provider,data,reset=false,now=Date.now())=>{
-  if(!sameWorkspace(state,token)||!validPage(state,provider,data)){
+  if(!sameWorkspace(state,token)||!validPage(state,provider,data)||!offerSourceReady(data)){
    previous.clear();
    return '';
   }
@@ -137,6 +137,8 @@ export function buyboxChanges(state){
 
 export function competitorTable(state,provider,data,now=Date.now(),filter='all'){
  if(!validPage(state,provider,data))return null;
+ if(!offerSourceReady(data))return data.competitorSource==='waiting'
+  ?html`<p role="status">Doğrulanmış veri kaynağı bekleniyor. Otomatik fiyat değişikliği kapalı.</p>`:null;
  if(!data.items.length)return html`<p>Satışa açık ve stoklu ürün bulunamadı.</p>`;
  const rows=data.items.map(row=>({row,offer:quote(row,now)})).filter(({offer})=>
   filter==='all'||filter==='priced'&&offer?.price||filter==='missing'&&!offer?.price||
@@ -202,7 +204,7 @@ export function openCompetitorAnalysis(state){
   if(!view)throw new Error(t('Pazaryeri verileri doğrulanamadı.'));
   model.page=data.page;
   const summary=[model.provider,data.total.toLocaleString(currentLocale())+' '+t('ilan'),!data.complete&&t('Kısmi katalog')].filter(Boolean).join(' · ');
-  const count=Math.ceil(data.total/pageSize);
+  const count=offerSourceReady(data)?Math.ceil(data.total/pageSize):0;
   render(view,summary,count>1?paginationButtons({page:data.page,count,attribute:'data-competitor-page'}):'');
  }
  async function load(change,move=false){

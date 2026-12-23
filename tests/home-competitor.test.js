@@ -29,6 +29,25 @@ test('The current competitor offer occupies the next column in Istanbul time',ct
  }
 });
 
+test('Additional channels expose a separate price column only with an explicitly ready source',ctx=>{
+ ctx.mock.timers.enable({apis:['Date'],now});
+ for(const provider of ['n11','idefix','PTT AVM','Pazarama','Çiçeksepeti']){
+  const data={...page,provider,competitorSource:'ready'};
+  for(const role of ['admin','client']){
+   const user=state(role);
+   assert.match(table(data,user),/Satış fiyatı<\/th><th [^>]*>En düşük rakip<\/th>/);
+   assert.ok(table(data,user).includes(money(row.competitorCents)));
+   for(const competitorSource of [undefined,null,'waiting','invalid',true]){
+    assert.doesNotMatch(table({...data,competitorSource},user),/data-competitor-price|En düşük rakip|Buybox/);
+   }
+  }
+  for(const denied of [state('client',true),state('client',false,false)]){
+   assert.doesNotMatch(table(data,denied),/data-competitor-price|En düşük rakip|data-price-cents/);
+  }
+ }
+ assert.doesNotMatch(table({...page,provider:'Shopify',competitorSource:'ready'},state('admin')),/En düşük rakip/);
+});
+
 test('Both price permissions are required and Vizyona customer prices stay hidden',ctx=>{
  ctx.mock.timers.enable({apis:['Date'],now});
  const ranked={...page,items:[{...row,ownOfferRank:1,buyboxWon:true,buyboxChange:'won',buyboxChangedAt:row.competitorAt}]};
