@@ -115,12 +115,18 @@ async function run() {
   process.umask(0o077);
   const uid=process.getuid?.();
   const {directory,options,store}=sessionRuntime(process.platform,uid,process.env);
-  await checkServerProfile(directory,uid);
+  let launch={profile:join(directory,'profile'),options};
+  if(process.env.OMNIGO_VAULT==='1'){
+    const {vaultBrowser}=await import('./vault-browser.mjs');
+    launch=await vaultBrowser(directory,options,uid);
+  }else{
+    await checkServerProfile(directory,uid);
+  }
   const path=join(directory,'reader.sock');
   const scripts=await Promise.all(['panel-format.js','panel-reader.js'].map(
     name=>readFile(new URL('./browser/'+name,import.meta.url),'utf8')));
   const {chromium}=await import('playwright-core');
-  const context=await chromium.launchPersistentContext(join(directory,'profile'),options);
+  const context=await chromium.launchPersistentContext(launch.profile,launch.options);
   const read=sessionReader(store,()=>sellerReader(context,scripts,'linux'));
   const clients=new Set();
   const server=createServer({allowHalfOpen:true},socket=>{

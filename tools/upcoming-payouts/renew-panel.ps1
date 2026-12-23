@@ -10,7 +10,7 @@ $names=@{fiesta='Fiesta Ankastre';terzioglu='Terzioğlu Shop';vizyona='Vizyona';
 $title="Omnigo · $($names[$Store]) · $($names[$Provider])"
 if(!$Check){
  Add-Type -AssemblyName System.Windows.Forms
- $answer=[Windows.Forms.MessageBox]::Show("Bu mağaza için sunucudaki özel tarayıcıyı açmak istiyor musunuz? Yalnızca kendiniz başlattıysanız onaylayın. Giriş için en fazla 10 dakikanız var. İşlem bitince yalnızca özel Edge penceresini kapatın.",$title,'YesNo','Question','Button2')
+ $answer=[Windows.Forms.MessageBox]::Show("Bu mağazanın özel Chrome profilini açmak istiyor musunuz? İlk girişte Chrome sorarsa Kaydet düğmesine basın. Sonraki girişte kayıtlı hesabınızı seçerek parolayı doldurabilirsiniz. Yalnızca kendiniz başlattıysanız onaylayın. Giriş için en fazla 10 dakikanız var. İşlem bitince yalnızca özel Edge penceresini kapatın.",$title,'YesNo','Question','Button2')
  if($answer -ne 'Yes'){return}
 }
 try{
@@ -33,7 +33,7 @@ try{
  if($i -eq 20){throw 'Viewer unavailable'}
  $edge=Get-ChildItem 'C:/Program Files*/Microsoft/Edge/Application/msedge.exe' | Select-Object -First 1
  Start-Process $edge.FullName -ArgumentList '--inprivate','--new-window',"""$endpoint#autoconnect=1&resize=scale"""
- [void][Windows.Forms.MessageBox]::Show("Özel pencerenin ilk bağlantı kodu: $pin`n`nBu tek kullanımlık bağlantı kodunu yalnızca 127.0.0.1 adresindeki noVNC penceresinde kullanın. Sonra mağazayı ve pazaryerinin adresini kontrol edin. Şifre ve SMS kodunu yalnızca pazaryerine girin. İşlem bittiğinde Edge penceresini kapatın.",$title)
+ [void][Windows.Forms.MessageBox]::Show("Özel pencerenin ilk bağlantı kodu: $pin`n`nBu tek kullanımlık bağlantı kodunu yalnızca 127.0.0.1 adresindeki noVNC penceresinde kullanın. Sonra mağazayı ve pazaryerinin adresini kontrol edin. Şifre ve SMS kodunu yalnızca pazaryerine girin. Chrome parola kaydı önerirse Kaydet düğmesine basın. İşlem bittiğinde Edge penceresini kapatın.",$title)
 } catch {
  if($Check){throw 'Panel check failed'}
  [void][Windows.Forms.MessageBox]::Show('Bağlantı açılamadı. Aktarım veya başka bir giriş işlemi sürüyor olabilir. Birkaç dakika sonra tekrar deneyin.',$title)

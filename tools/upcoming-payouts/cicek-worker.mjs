@@ -65,6 +65,24 @@ async function main(){
 export async function openCicekSession(chromium,HOME){
  const {DISPLAY,XAUTHORITY}=process.env;
  ensure(process.getuid?.()>0&&HOME==='/var/lib/og-rpt-fiesta','runtime');
+ if(process.env.OMNIGO_VAULT==='1'){
+  const {vaultBrowser}=await import('./vault-browser.mjs');
+  const launch=await vaultBrowser(HOME,{headless:false,chromiumSandbox:true,executablePath:'/usr/bin/google-chrome-stable',
+   locale:'tr-TR',timezoneId:'Europe/Istanbul',acceptDownloads:false});
+  const context=await chromium.launchPersistentContext(launch.profile,launch.options);
+  try{
+   const page=context.pages()[0]??await context.newPage();
+   let busy=false;
+   return {context,close:async()=>context.close(),read:async identity=>{
+    ensure(!busy,'busy');
+    busy=true;
+    try{
+     const rows=await readReport(page,identity);
+     return {rows,observedAt:Math.floor(Date.now()/1000)};
+    }finally{busy=false;}
+   }};
+  }catch(error){await context.close();throw error;}
+ }
  const file=HOME+'/panel.json';
  let info=await lstat(file);
  const checkProfile=current=>{

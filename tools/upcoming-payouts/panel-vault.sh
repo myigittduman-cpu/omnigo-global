@@ -1,0 +1,63 @@
+#!/bin/bash
+set -euo pipefail
+umask 077
+mode=$1
+provider=$2
+account=$(id -un)
+[[ $(id -u) != 0 && $XDG_RUNTIME_DIR == /run/omnigo-vault-"$account" ]]
+case "$account:$provider" in
+ omnigo-ptt:ptt|omnigo-vizyona-ptt:ptt|omnigo-terzioglu-ptt:ptt) url=https://merchant.pttavm.com/; worker=ptt-session ;;
+ og-fin-fiesta:idefix|og-fin-terzioglu:idefix|og-fin-vizyona:idefix) url=https://satici.idefix.com/finance/future-estimated-payments; worker=payout-session ;;
+ og-rpt-fiesta:cicek) url=https://seller.ciceksepeti.com/finansal-bilgiler/hakedis-raporlari; worker=payout-session ;;
+ *) exit 64 ;;
+esac
+[[ $HOME == "$(getent passwd "$account" | cut -d: -f6)" ]]
+[[ $(stat -c '%a:%U' "$XDG_RUNTIME_DIR") == 700:"$account" ]]
+export LD_LIBRARY_PATH=/opt/omnigo/panel-vault/lib
+export PATH=/opt/omnigo/panel-vault/bin:/usr/bin:/bin
+export DBUS_SESSION_BUS_ADDRESS=unix:path=$XDG_RUNTIME_DIR/bus
+export GNOME_KEYRING_CONTROL=$XDG_RUNTIME_DIR/keyring
+dbus-daemon --session --address="$DBUS_SESSION_BUS_ADDRESS" --fork --nopidfile
+gnome-keyring-daemon --unlock --components=secrets <"$CREDENTIALS_DIRECTORY/vault" >/dev/null
+unset CREDENTIALS_DIRECTORY
+gnome-keyring-daemon --start --components=secrets >/dev/null
+collection(){
+ gdbus call --session --dest org.freedesktop.secrets --object-path /org/freedesktop/secrets/aliases/default --method org.freedesktop.DBus.Properties.Get org.freedesktop.Secret.Collection "$1"
+}
+[[ $(collection Locked) == '(<false>,)' ]]
+cd /opt/omnigo/fiesta-ptt
+profile="$HOME/secure-profile"
+if [[ $mode == session ]]; then
+ export OMNIGO_VAULT=1
+ exec /opt/omnigo/node24/bin/node "$worker.mjs"
+fi
+[[ $mode == login || $mode == probe ]]
+[[ ! -L $profile ]]
+mkdir -p -m700 "$profile"
+[[ $(stat -c '%a:%U' "$profile") == 700:"$account" ]]
+# Start offline. A new vault must have a native Chrome key before a seller page is accessible.
+chrome=(/usr/bin/google-chrome-stable --user-data-dir="$profile" --no-first-run --no-default-browser-check --password-store=gnome-libsecret --disable-sync --disable-background-mode --lang=tr --window-position=0,0 --window-size=1320,870)
+"${chrome[@]}" about:blank >/dev/null 2>&1 &
+browser=$!
+for i in {1..25}; do
+ kill -0 "$browser"
+ if [[ $(collection Items) == *'/org/freedesktop/secrets/collection/'* ]]; then break; fi
+ sleep 0.4
+done
+[[ $(collection Locked) == '(<false>,)' && $(collection Items) == *'/org/freedesktop/secrets/collection/'* ]]
+[[ -d $profile/Default && ! -L $profile/Default ]]
+chmod 700 "$profile/Default"
+if [[ $mode == probe ]]; then
+ kill -TERM "$browser"
+ wait "$browser" || true
+ exit 0
+fi
+"${chrome[@]}" "$url" >/dev/null 2>&1
+websockify --web=/usr/share/novnc 127.0.0.1:16080 127.0.0.1:15901 >/dev/null 2>&1 &
+ws=$!
+sleep 1
+kill -0 "$ws" "$browser"
+x11vnc -localhost -no6 -rfbport 15901 -passwdfile /run/omnigo-panel-renew/code -afteraccept 'touch "$XDG_RUNTIME_DIR/viewer-connected"' -once -timeout 120 -noshared -dontdisconnect -nosel -noxdamage -quiet >/dev/null 2>&1
+kill -TERM "$browser" 2>/dev/null || true
+wait "$browser" || true
+[[ -f $XDG_RUNTIME_DIR/viewer-connected ]]

@@ -88,15 +88,21 @@ async function main(){
 export async function openIdefixSession(chromium,HOME){
  const uid=process.getuid?.();
  requireValue(process.platform==='linux'&&uid>0&&isAbsolute(HOME??''),'runtime');
- const profile=join(HOME,'profile');
- for(const folder of [HOME,profile,join(profile,'Default')]){
-  const entry=await lstat(folder);
-  requireValue(entry.isDirectory()&&entry.uid===uid&&(entry.mode&0o077)===0,'profile');
- }
- const context=await chromium.launchPersistentContext(profile,{
+ const options={
   executablePath:'/usr/bin/google-chrome-stable',headless:true,locale:'tr-TR',timezoneId:'Europe/Istanbul',
   chromiumSandbox:true,acceptDownloads:false,env:{HOME,PATH:'/usr/local/bin:/usr/bin:/bin',LANG:'C.UTF-8'}
- });
+ };
+ let launch={profile:join(HOME,'profile'),options};
+ if(process.env.OMNIGO_VAULT==='1'){
+  const {vaultBrowser}=await import('./vault-browser.mjs');
+  launch=await vaultBrowser(HOME,options,uid);
+ }else{
+  for(const folder of [HOME,launch.profile,join(launch.profile,'Default')]){
+   const entry=await lstat(folder);
+   requireValue(entry.isDirectory()&&entry.uid===uid&&(entry.mode&0o077)===0,'profile');
+  }
+ }
+ const context=await chromium.launchPersistentContext(launch.profile,launch.options);
  try{
   const page=context.pages()[0]??await context.newPage();
   return {context,close:async()=>context.close(),read:async identity=>{
