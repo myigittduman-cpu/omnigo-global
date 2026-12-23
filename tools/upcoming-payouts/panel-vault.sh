@@ -52,13 +52,17 @@ chmod 700 "$profile/Default"
 kill -TERM "$browser"
 wait "$browser" || true
 if [[ $mode == probe ]]; then exit 0; fi
-"${chrome[@]}" "$url" >/dev/null 2>&1 &
+# Keep the keyboard outside the login form. No clipboard or key logging.
+setxkbmap -layout tr -variant '' -option ''
+"${chrome[@]}" --window-size=1320,676 "$url" >/dev/null 2>&1 &
 browser=$!
 websockify --web=/usr/share/novnc 127.0.0.1:16080 127.0.0.1:15901 >/dev/null 2>&1 &
 ws=$!
 sleep 1
 kill -0 "$ws" "$browser"
-x11vnc -localhost -no6 -rfbport 15901 -passwdfile /run/omnigo-panel-renew/code -afteraccept 'touch "$XDG_RUNTIME_DIR/viewer-connected"' -once -timeout 120 -noshared -dontdisconnect -nosel -noxdamage -quiet >/dev/null 2>&1
+keyboard=/opt/omnigo/panel-vault/keyboard
+XFILESEARCHPATH="$keyboard/%N" "$keyboard/xvkbd" -secure -no-keypad -no-functionkey -geometry 880x180+220+682 >/dev/null 2>&1 &
+x11vnc -localhost -no6 -rfbport 15901 -passwdfile /run/omnigo-panel-renew/code -afteraccept 'touch "$XDG_RUNTIME_DIR/viewer-connected"' -input KMB -clear_mods -clear_keys -nomodtweak -add_keysyms -once -timeout 120 -noshared -dontdisconnect -nosel -noxdamage -quiet >/dev/null 2>&1
 kill -TERM "$browser" 2>/dev/null || true
 wait "$browser" || true
 [[ -f $XDG_RUNTIME_DIR/viewer-connected ]]
