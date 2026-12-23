@@ -5,6 +5,8 @@ namespace Omnigo;
 final class PortalMaintenance
 {
     private const DURATION_SECONDS = 8 * 60 * 60;
+    private const CUSTOMER_START = 1798025610;
+    private const CUSTOMER_END = self::CUSTOMER_START + 14 * 60 * 60;
     private const OPERATOR_USERNAME = 'yigit.duman';
 
     public static function startedAt(): ?int
@@ -27,7 +29,12 @@ final class PortalMaintenance
     public static function customerWindow(?string $portal, int $now): ?int
     {
         if ($portal !== 'client') return null;
-        return self::activeStart(1798025610, $now);
+        return $now >= self::CUSTOMER_START && $now < self::CUSTOMER_END ? self::CUSTOMER_START : null;
+    }
+
+    public static function customerStatus(int $start): array
+    {
+        return ['endsAt' => self::CUSTOMER_END * 1000, 'customerScreen' => true] + self::status($start);
     }
 
     public static function allows(array $user): bool
