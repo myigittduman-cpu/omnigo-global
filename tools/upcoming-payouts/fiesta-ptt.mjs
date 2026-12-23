@@ -73,9 +73,17 @@ export async function readSellerPage(page, scripts, kind, identity=identities.fi
   if (!res?.ok() || !onExpectedPage()) throw new TaskError('seller-login');
   try {
     await page.evaluate(scripts.join('\n'));
-    const result=await page.evaluate(([reader,name])=>globalThis.omnigoReadPayouts(reader,name),[kind,identity]);
+    const read=()=>page.evaluate(([reader,name])=>globalThis.omnigoReadPayouts(reader,name),[kind,identity]);
+    const result=await read();
     await page.waitForLoadState('networkidle',{timeout:5000});
     if (!onExpectedPage()) throw new TaskError('seller-login');
+    // A slow schedule request can replace the temporary empty state during network idle.
+    // Confirm it on the same authenticated page before replacing any saved payments.
+    if (kind==='pttavm' && result?.ok===true && Array.isArray(result.rows) && result.rows.length===0) {
+      const confirmed=await read();
+      if (!onExpectedPage()) throw new TaskError('seller-login');
+      return confirmed;
+    }
     return result;
   } catch (error) {
     // An expired SPA session can navigate away while the reader waits for the table.

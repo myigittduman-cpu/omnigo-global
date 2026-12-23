@@ -153,6 +153,12 @@ function isolatedReads(faults=[]) {
       if (!args) return;
       step.kind=args[0];
       step.identity=args[1];
+      step.scans=(step.scans??0)+1;
+      if (step.waited && fault==='late-payments') {
+        return {ok:true,rows:[{date:'2030-01-01',amountCents:9876}],observedAt:Math.floor(Date.now()/1000)};
+      }
+      if (step.waited && fault==='late-invalid') return {ok:false};
+      if (step.waited && fault==='late-login') step.url='https://merchant.pttavm.com/login';
       return {ok:true,rows:[],observedAt:Math.floor(Date.now()/1000)};
     };
     page.waitForLoadState=async (state,options)=>{
@@ -173,6 +179,24 @@ function isolatedReads(faults=[]) {
     return page;
   }};
   return {read:sellerReader(context,[]),log};
+}
+
+test('A slow payout response supersedes the provisional empty list before publication',async()=>{
+  const {read,log}=isolatedReads([null,'late-payments']);
+  const {writes,api}=fixture();
+  await syncFiesta(api,read);
+  assert.deepEqual(log.map(step=>step.scans),[1,2,1]);
+  assert.deepEqual(writes.map(data=>data.rows),[[{date:'2030-01-01',amountCents:9876}]]);
+});
+
+for (const [failure,error] of [['late-invalid',/payments/],['late-login',/seller-login/]]) {
+  test('An unconfirmed empty schedule never replaces previous payments: '+failure,async()=>{
+    const {read,log}=isolatedReads([null,failure]);
+    const {writes,api}=fixture();
+    await assert.rejects(syncFiesta(api,read),error);
+    assert.deepEqual(log.map(step=>step.scans),[1,2]);
+    assert.equal(writes.length,0);
+  });
 }
 
 for (const [store,identity] of Object.entries({
