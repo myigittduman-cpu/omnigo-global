@@ -1,0 +1,135 @@
+<?php
+declare(strict_types=1);
+
+require_once dirname(__DIR__).'/bootstrap.php';
+
+use Omnigo\{CompetitorOfferReader, Database, MarketplaceCatalog, StockGatewayHttp, SyncFailure};
+
+$checks = 0;
+$check = static function (bool $ok, string $reason) use (&$checks): void {
+    if (!$ok) throw new RuntimeException('Failed: '.$reason);
+    ++$checks;
+};
+$reject = static function (callable $run, int $expected) use ($check): void {
+    try {
+        $run();
+        throw new RuntimeException('Expected a rejected read');
+    } catch (SyncFailure $error) {
+        $check($error->httpStatus === $expected, 'Expected '.$expected.', received '.$error->httpStatus);
+    }
+};
+
+$db = new Database(['dsn' => 'sqlite::memory:']);
+$db->run('CREATE TABLE inventory_listings(company_id INTEGER,provider TEXT,listing_key TEXT,sku TEXT,
+    evidence TEXT,remote_id TEXT,source_quantity INTEGER)');
+$db->run('CREATE TABLE records(company_id INTEGER,kind TEXT,payload TEXT)');
+$key = hash('sha256','item');
+$second = hash('sha256','second');
+$closed = hash('sha256','closed');
+foreach (['trendyol','hepsiburada','amazontr','koctas','mediamarkt','teknosa'] as $provider) {
+    $label = MarketplaceCatalog::LABELS[$provider];
+    $db->run("INSERT INTO records VALUES (17,'channels',?)", [
+        json_encode(['name' => $label, 'status' => 'active', 'selected' => true], JSON_THROW_ON_ERROR),
+    ]);
+    foreach ([$key => '001', $second => '002', $closed => '003'] as $listing => $code) {
+        $evidence = ['saleActive' => (int)($listing !== $closed), 'barcode' => $code,
+            'sourceCatalogId' => 'H'.$code, 'displayIdentifiers' => ['catalogId' => 'P'.$code]];
+        $db->run("INSERT INTO inventory_listings VALUES (17,?,?,?,?,?,2)", [
+            $label,$listing,'A / '.$code,json_encode($evidence,JSON_THROW_ON_ERROR),$code,
+        ]);
+    }
+}
+$db->run('PRAGMA query_only=ON');
+$load = static function (int $company, string $provider): array {
+    if ($company !== 17) throw new RuntimeException('Credentials requested for wrong tenant.');
+    $sample = 'fixture';
+    return ['enabled' => true, 'storeName' => 'Example', 'apiKey' => $sample, 'apiSecret' => $sample] + match ($provider) {
+        'trendyol' => ['supplierId' => '765'],
+        'hepsiburada' => ['merchantId' => '00000000-0000-0000-0000-000000000017',
+            'username' => $sample, 'userAgent' => $sample, 'serviceKey' => $sample],
+        'amazontr' => ['clientId' => $sample, 'clientSecret' => $sample, 'refreshToken' => $sample, 'sellerId' => 'SHOP17'],
+        default => ['shopId' => '17', 'apiHost' => 'https://mediamarkt-example.mirakl.net'],
+    };
+};
+$calls = [];
+$writes = [];
+$queue = [];
+$http = new StockGatewayHttp(
+    static function (string $method, string $url, array $headers, ?string $body, int $deadline) use (&$calls, &$queue): array {
+        $calls[] = [$method, $url, $deadline, str_contains($url, 'buybox-information') ? $body : null];
+        return array_shift($queue);
+    },
+    static function (int $deadline, bool $write, Closure $send) use (&$writes): array {
+        $writes[] = $write;
+        return $send();
+    }
+);
+$mock = static fn(array $data): array => ['status' => 200,'body' => json_encode($data, JSON_THROW_ON_ERROR)];
+$reader = new CompetitorOfferReader($db,17,$http,$load);
+$deadline = time()+600;
+$reject(fn() => (new CompetitorOfferReader($db,18,$http,$load))->read('trendyol',[$key],$deadline),404);
+$reject(fn() => $reader->read('trendyol',[$closed],$deadline),409);
+$reject(fn() => $reader->read('trendyol',[$key],time()),408);
+$reject(fn() => $reader->read('amazontr',[$key,$second],$deadline),422);
+$reject(fn() => $reader->read('trendyol',array_fill(0,11,$key),$deadline),422);
+$reject(fn() => $reader->read('trendyol',['any-code'],$deadline),422);
+$reject(fn() => $reader->read('other',[$key],$deadline),422);
+$reject(fn() => (new CompetitorOfferReader($db,17,$http,fn()=>['removed'=>true]))->read('amazontr',[$key],$deadline),403);
+$reject(fn() => (new CompetitorOfferReader($db,17,$http,fn()=>['hidden'=>true]))->read('teknosa',[$key],$deadline),403);
+$reject(fn() => (new CompetitorOfferReader($db,17,$http,fn()=>['apiHost'=>'https://example.invalid',
+    'shopId'=>'17','apiKey'=>'fixture']))->read('mediamarkt',[$key],$deadline),422);
+$check(!$calls, 'Invalid reads blocked before transport');
+
+$queue[] = $mock(['buyboxInfo'=>[
+    ['barcode'=>'002','buyboxOrder'=>1,'buyboxPrice'=>2,'secondBuyboxPrice'=>3],
+    ['barcode'=>'001','buyboxOrder'=>2,'buyboxPrice'=>1.5,'secondBuyboxPrice'=>5],
+]]);
+$rows = $reader->read('trendyol',[$key,$second],$deadline);
+$check($rows[$key]['lowestCompetitorCents'] === 150 && $rows[$second]['lowestCompetitorCents'] === 300, 'Product mapping');
+$check($calls[0][0]==='POST' && str_ends_with($calls[0][1],'/765/products/buybox-information'), 'Trendyol route');
+$check(json_decode($calls[0][3],true)['barcodes'] === ['001','002'], 'Leading zeroes');
+$check($calls[0][2] <= time()+20, 'Deadline capped');
+
+$queue[] = $mock(['variants'=>[['sku'=>'H001','buyboxOrders'=>[
+    ['merchantName'=>'Example','price'=>1],['merchantName'=>'Other','price'=>2],
+]]]]);
+$rows = $reader->read('hepsiburada',[$key],$deadline);
+$check(count($rows[$key]['offers'])===1 && $rows[$key]['lowestCompetitorCents']===null, 'HB merchant ambiguity');
+$check($calls[1][0]==='GET' && str_ends_with($calls[1][1],'?skuList=H001'), 'HB SKU');
+
+$queue[] = $mock(['access_token'=>'fixture']);
+$queue[] = $mock(['payload'=>['Offers'=>[
+    ['SellerId'=>'SHOP17','ListingPrice'=>['Amount'=>1,'CurrencyCode'=>'TRY']],
+    ['SellerId'=>'OTHER','ListingPrice'=>['Amount'=>10,'CurrencyCode'=>'TRY']],
+]]]);
+$rows = $reader->read('amazontr',[$key],$deadline);
+$check($calls[2][0]==='POST' && $calls[2][1]==='https://api.amazon.com/auth/o2/token', 'Amazon auth');
+$check($calls[3][0]==='GET' && str_contains($calls[3][1],'/A%20%2F%20001/offers?MarketplaceId=A33AVAJ2PDY3EV'), 'Seller SKU');
+$check($rows[$key]['lowestCompetitorCents']===1000, 'Amazon own seller omitted');
+
+foreach (['koctas'=>'koctas','mediamarkt'=>'mediamarkt-example','teknosa'=>'teknosatr-prod'] as $provider=>$host) {
+    $queue[] = $mock(['products'=>[['product_sku'=>'P001','offers'=>[
+        ['active'=>true,'currency_iso_code'=>'TRY','price'=>7,'shop_id'=>'17'],
+        ['active'=>true,'currency_iso_code'=>'TRY','price'=>12,'shop_id'=>null],
+    ]]]]);
+    $rows = $reader->read($provider,[$key],$deadline);
+    $last = end($calls);
+    $check($last[0]==='GET' && $last[1]==="https://$host.mirakl.net/api/products/offers?product_ids=P001&all_offers=true&shop_id=17", 'Scoped Mirakl');
+    $check(count($rows[$key]['offers'])===1 && $rows[$key]['offers'][0]['relationship']==='uncertain', 'Masked shop');
+}
+$queue[] = $mock(['buyboxInfo'=>[['barcode'=>'002','buyboxPrice'=>12]]]);
+$reject(fn()=>$reader->read('trendyol',[$key],$deadline),502);
+$queue[] = $mock(['buyboxInfo'=>[['barcode'=>'001']]]);
+$reject(fn()=>$reader->read('trendyol',[$key],$deadline),502);
+$queue[] = $mock(['products'=>[['product_sku'=>'P001']]]);
+$reject(fn()=>$reader->read('teknosa',[$key],$deadline),502);
+$queue[] = $mock(['variants'=>[['sku'=>'H001','buyboxOrders'=>[]]]]);
+$check($reader->read('hepsiburada',[$key],$deadline)[$key]['offers']===[], 'Explicit empty list');
+$queue[] = $mock(['variants'=>[]]);
+$reject(fn()=>$reader->read('hepsiburada',[$key],$deadline),502);
+$queue[] = ['status'=>429, 'retryAfter'=>90];
+$reject(fn()=>$reader->read('koctas',[$key],$deadline),429);
+$queue[] = ['status'=>200, 'body'=>'invalid'];
+$reject(fn()=>$reader->read('koctas',[$key],$deadline),502);
+$check(!$queue && count($writes)===count($calls) && !in_array(true,$writes,true), 'No write requests');
+echo "Competitor reader: $checks checks passed.\n";

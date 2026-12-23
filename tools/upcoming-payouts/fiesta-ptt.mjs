@@ -1,5 +1,5 @@
-import { readFile, writeFile } from 'node:fs/promises';
-import { join, resolve } from 'node:path';
+import { lstat, readFile, writeFile } from 'node:fs/promises';
+import { join, resolve, win32 } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 const portal = 'https://yonetim.omnigoglobal.com';
@@ -7,6 +7,32 @@ const seller = 'https://merchant.pttavm.com';
 const endpoint = '/api/payments/upcoming-panel';
 const identity = 'Fiesta Ankastre';
 class TaskError extends Error {}
+
+export function taskRuntime(platform, localAppData, uid) {
+  const options = {
+    headless:true, chromiumSandbox:true, acceptDownloads:false,
+    args:['--disable-background-mode','--no-first-run','--no-default-browser-check']
+  };
+  if (platform==='win32' && localAppData && win32.isAbsolute(localAppData)) {
+    return {directory:win32.join(localAppData,'Omnigo','FiestaPtt'),options:{...options,channel:'msedge'}};
+  }
+  if (platform==='linux' && Number.isSafeInteger(uid) && uid>0) {
+    return {directory:'/var/lib/omnigo-fiesta-ptt',options:{...options,channel:'chrome'}};
+  }
+  throw new TaskError('runtime');
+}
+
+// Never create an empty server profile in place of the separately authenticated one.
+export async function checkServerProfile(directory, uid, inspect=lstat) {
+  try {
+    for (const location of [directory,join(directory,'profile'),join(directory,'profile','Default')]) {
+      const entry=await inspect(location);
+      if (!entry.isDirectory() || entry.uid!==uid || (entry.mode & 0o077)!==0) throw new TaskError('profile');
+    }
+  } catch {
+    throw new TaskError('profile');
+  }
+}
 
 export async function syncFiesta(api, read, checkOnly=false) {
   const config = await api(endpoint);
@@ -30,16 +56,54 @@ export async function syncFiesta(api, read, checkOnly=false) {
   return {status:'updated',count:response.count};
 }
 
-async function run(directory) {
+export async function readSellerPage(page, scripts, kind) {
+  const url=seller+(kind==='pttavm' ? '/accounting/payoff/future-payments' : '/');
+  const onExpectedPage=()=>{
+    const current=new URL(page.url());
+    return current.origin+current.pathname===url;
+  };
+  const res=await page.goto(url,{waitUntil:'domcontentloaded',timeout:30000});
+  if (!res?.ok() || !onExpectedPage()) throw new TaskError('seller-login');
+  try {
+    await page.evaluate(scripts.join('\n'));
+    const result=await page.evaluate(([reader,name])=>globalThis.omnigoReadPayouts(reader,name),[kind,identity]);
+    if (!onExpectedPage()) throw new TaskError('seller-login');
+    return result;
+  } catch (error) {
+    // An expired SPA session can navigate away while the reader waits for the table.
+    if (!onExpectedPage()) throw new TaskError('seller-login');
+    throw error;
+  }
+}
+
+export function workerApi(token, request=fetch) {
+  if (!/^[a-f0-9]{64}$/.test(token)) throw new TaskError('worker-credential');
+  return async (path,data)=>{
+    if (path!==endpoint) throw new TaskError('worker-scope');
+    const response=await request(portal+'/api/workers/fiesta-ptt',{
+      method:'POST',redirect:'error',credentials:'omit',signal:AbortSignal.timeout(15000),
+      headers:{'Content-Type':'application/json','X-Omnigo-Fiesta-Ptt':token},
+      body:JSON.stringify(data??{mode:'config'})
+    });
+    if (!response.ok) throw new TaskError('worker-portal');
+    const payload=await response.json();
+    return data ? payload : {storeSources:{fiesta:{pttavm:payload}}};
+  };
+}
+
+async function run({directory,options}) {
+  let worker;
+  if (process.platform==='linux') {
+    const location=process.env.CREDENTIALS_DIRECTORY;
+    if (!location?.startsWith('/')) throw new TaskError('worker-credential');
+    worker=workerApi((await readFile(join(location,'ptt-token'),'utf8')).trim());
+  }
   const {chromium} = await import('playwright-core');
   const scripts = await Promise.all(['panel-format.js','panel-reader.js'].map(
     file=>readFile(new URL('./browser/'+file,import.meta.url),'utf8')));
-  const context = await chromium.launchPersistentContext(join(directory,'profile'),{
-    channel:'msedge',headless:true,chromiumSandbox:true,acceptDownloads:false,
-    args:['--disable-background-mode','--no-first-run','--no-default-browser-check']
-  });
+  const context = await chromium.launchPersistentContext(join(directory,'profile'),options);
   try {
-    const api = async (path,data)=>{
+    const api = worker ?? (async (path,data)=>{
       const options={headers:{Accept:'application/json',Origin:portal,'Cache-Control':'no-cache'},maxRedirects:0,timeout:15000};
       if (data) {
         const session=await context.request.get(portal+'/api/me',options);
@@ -53,7 +117,7 @@ async function run(directory) {
       if ([401,403].includes(res.status())) throw new TaskError('portal-login');
       if (!res.ok()) throw new TaskError('portal');
       return res.json();
-    };
+    });
     if (process.argv.includes('--health')) {
       const report=await api('/api/admin/connection-health?company=4');
       const item=report.items?.find(row=>Number(row.companyId)===4 && row.channel==='PTT AVM');
@@ -70,13 +134,7 @@ async function run(directory) {
     page.on('requestfailed',request=>{if(relevant(request))failed=true;});
     page.on('response',response=>{if(relevant(response.request())&&response.status()>=400)failed=true;});
     const read=async kind=>{
-      const url=seller+(kind==='pttavm' ? '/accounting/payoff/future-payments' : '/');
-      const res=await page.goto(url,{waitUntil:'domcontentloaded',timeout:30000});
-      if (!res?.ok() || new URL(page.url()).origin!==seller) throw new TaskError('seller-login');
-      await page.evaluate(scripts.join('\n'));
-      const result=await page.evaluate(([reader,name])=>globalThis.omnigoReadPayouts(reader,name),[kind,identity]);
-      const current=new URL(page.url());
-      if (current.origin+current.pathname!==url) throw new TaskError('seller-login');
+      const result=await readSellerPage(page,scripts,kind);
       if (failed) throw new TaskError('seller-request');
       return result;
     };
@@ -87,17 +145,26 @@ async function run(directory) {
 }
 
 if (process.argv[1] && pathToFileURL(resolve(process.argv[1])).href===import.meta.url) {
-  const directory=join(process.env.LOCALAPPDATA,'Omnigo','FiestaPtt');
-  let result;
+  let result, directory;
   try {
-    result=await run(directory);
+    const uid=process.getuid?.();
+    const runtime=taskRuntime(process.platform,process.env.LOCALAPPDATA,uid);
+    if (process.platform==='linux') {
+      process.umask(0o077);
+      await checkServerProfile(runtime.directory,uid);
+    }
+    directory=runtime.directory;
+    result=await run(runtime);
   } catch (error) {
     result={status:error instanceof TaskError ? error.message : 'unavailable'};
+    if (process.platform==='linux') console.error(result.status);
     process.exitCode=1;
   }
-  try {
-    await writeFile(join(directory,'status.json'),JSON.stringify({...result,checkedAt:new Date().toISOString()}));
-  } catch {
-    process.exitCode=1;
+  if (directory) {
+    try {
+      await writeFile(join(directory,'status.json'),JSON.stringify({...result,checkedAt:new Date().toISOString()}),{mode:0o600});
+    } catch {
+      process.exitCode=1;
+    }
   }
 }

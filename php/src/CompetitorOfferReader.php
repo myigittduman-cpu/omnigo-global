@@ -1,0 +1,192 @@
+<?php
+declare(strict_types=1);
+namespace Omnigo;
+
+/** Background worker only. Resolve product IDs and credentials for the same company on each read. */
+final class CompetitorOfferReader
+{
+    private const IMPORTED = ['trendyol', 'hepsiburada', 'koctas'];
+    private const DIRECT = ['amazontr', 'teknosa', 'mediamarkt'];
+
+    public function __construct(
+        private readonly Database $db,
+        private readonly int $company,
+        private readonly StockGatewayHttp $http = new StockGatewayHttp(),
+        private readonly ?\Closure $loadConnection = null
+    ) {
+        if ($company <= 0) throw new \InvalidArgumentException('Invalid company.');
+    }
+
+    /**
+     * @param list<string> $listingKeys
+     * @return array<string,array> Read-only summaries by inventory listing key.
+     * @throws SyncFailure Never treat a failed batch as an empty market.
+     */
+    public function read(string $provider, array $listingKeys, int $deadline): array
+    {
+        if (!in_array($provider, self::IMPORTED, true) && !in_array($provider, self::DIRECT, true)) {
+            throw new SyncFailure(422);
+        }
+        $limit = $provider === 'amazontr' ? 1 : 10;
+        if (!$listingKeys || !array_is_list($listingKeys) || count($listingKeys) > $limit) throw new SyncFailure(422);
+        foreach ($listingKeys as $key) {
+            if (!is_string($key) || !preg_match('/^[a-f0-9]{64}$/D', $key)) throw new SyncFailure(422);
+        }
+        $deadline = min(time() + 20, $deadline);
+        self::checkTime($deadline);
+        try {
+            $ids = $this->products($provider, $listingKeys);
+            $config = $this->connection($provider);
+            self::checkTime($deadline);
+            [$data, $seller] = $this->fetch($provider, $config, array_values(array_unique($ids)), $deadline);
+            self::checkTime($deadline);
+            $name = is_string($config['storeName'] ?? null) ? $config['storeName'] : null;
+            $result = [];
+            foreach ($ids as $key => $id) {
+                $result[$key] = CompetitorOfferSummary::summarize($provider, $data, $id, $seller, $name);
+            }
+            return $result;
+        } catch (SyncFailure $e) {
+            throw $e;
+        } catch (MarketplaceStockFailure $e) {
+            throw new SyncFailure($e->httpStatus ?: 502, $e->retryAfter);
+        } catch (\InvalidArgumentException|\DomainException|HttpError) {
+            throw new SyncFailure(422);
+        } catch (\Throwable) {
+            // Avoid exposing response bodies, authorization headers, or database details.
+            throw new SyncFailure(503);
+        }
+    }
+
+    private static function checkTime(int $deadline): void
+    {
+        if (time() >= $deadline) throw new SyncFailure(408);
+    }
+
+    private function products(string $provider, array $keys): array
+    {
+        $marks = implode(',', array_fill(0, count($keys), '?'));
+        $rows = $this->db->all("SELECT listing_key,sku,evidence FROM inventory_listings
+            WHERE company_id=? AND provider=? AND listing_key IN ($marks)
+            AND remote_id NOT LIKE 'order-sku:%' AND source_quantity>0",
+            [$this->company, MarketplaceCatalog::LABELS[$provider], ...$keys]);
+        if (count($rows) !== count($keys)) throw new SyncFailure(404);
+        $ids = [];
+        foreach ($rows as $row) {
+            $evidence = json_decode($row['evidence'], true, 64, JSON_THROW_ON_ERROR);
+            if (!in_array($evidence['saleActive'] ?? null, [1,true], true)) throw new SyncFailure(409);
+            $id = match ($provider) {
+                'trendyol' => $evidence['barcode'] ?? null,
+                'hepsiburada' => $evidence['sourceCatalogId'] ?? null,
+                'amazontr' => $row['sku'],
+                default => $evidence['displayIdentifiers']['catalogId'] ?? $evidence['invoiceCatalogId'] ?? null,
+            };
+            if (!is_string($id) || trim($id) !== $id || strlen($id) > 180 || in_array($id, ['', '.', '..'], true)
+                || preg_match('/[,\x00-\x1F\x7F]/', $id)) throw new SyncFailure(422);
+            $ids[$row['listing_key']] = $id;
+        }
+        return $ids;
+    }
+
+    private function connection(string $provider): array
+    {
+        $import = in_array($provider, self::IMPORTED, true);
+        if ($import) {
+            $enabled = false;
+            foreach ($this->db->all("SELECT payload FROM records WHERE company_id=? AND kind='channels'", [$this->company]) as $row) {
+                $channel = json_decode($row['payload'], true, 32, JSON_THROW_ON_ERROR);
+                if (($channel['name'] ?? '') !== MarketplaceCatalog::LABELS[$provider]) continue;
+                $enabled = ($channel['status'] ?? null) === 'active' && empty($channel['hidden'])
+                    && ($provider !== 'trendyol' || !empty($channel['selected']));
+                break;
+            }
+            if (!$enabled) throw new SyncFailure(403);
+        }
+        $config = match (true) {
+            $this->loadConnection !== null => ($this->loadConnection)($this->company, $provider),
+            $import => (new IntegrationVault($this->db, dirname(__DIR__).'/storage/backup.key'))->get($this->company, $provider),
+            default => (new DirectMarketplaceStore($this->db))->read($this->company, $provider)['fields'] ?? null,
+        };
+        if (!$config || !empty($config['hidden']) || !empty($config['removed'])
+            || (array_key_exists('enabled', $config) ? !$config['enabled'] : $import)
+            || ($config['environment'] ?? 'production') !== 'production') throw new SyncFailure(403);
+        return $import ? $config : DirectMarketplaceConnections::validate($provider, $config) + $config;
+    }
+
+    private static function credential(mixed $value): string
+    {
+        if (!is_string($value) || !preg_match('/^[\x21-\x7E]{1,4096}$/D', $value)) throw new SyncFailure(422);
+        return $value;
+    }
+
+    /** @return array{array,?string} */
+    private function fetch(string $provider, array $config, array $ids, int $deadline): array
+    {
+        if ($provider === 'amazontr') {
+            // No token cache shared across companies.
+            $auth = $this->http->amazonAccessToken([
+                'grant_type' => 'refresh_token', 'client_id' => $config['clientId'],
+                'client_secret' => $config['clientSecret'], 'refresh_token' => $config['refreshToken'],
+            ], $deadline);
+            self::checkTime($deadline);
+            $token = self::credential($auth['access_token'] ?? null);
+            $url = 'https://sellingpartnerapi-eu.amazon.com/products/pricing/v0/listings/'.rawurlencode($ids[0])
+                .'/offers?MarketplaceId=A33AVAJ2PDY3EV&ItemCondition=New';
+            $response = $this->http->request('GET', $url, ['x-amz-access-token: '.$token,
+                'x-amz-date: '.gmdate('Ymd\THis\Z'), 'User-Agent: OmnigoGlobal/1.0 (Language=PHP)'], null, $deadline);
+            $payload = $response['payload'] ?? null;
+            if (!is_array($payload) || ($payload['status'] ?? 'Success') !== 'Success'
+                || !is_array($payload['Offers'] ?? null) || !array_is_list($payload['Offers'])
+                || ($payload['Identifier']['MarketplaceId'] ?? 'A33AVAJ2PDY3EV') !== 'A33AVAJ2PDY3EV'
+                || ($payload['SKU'] ?? $ids[0]) !== $ids[0]
+                || ($payload['Identifier']['SellerSKU'] ?? $ids[0]) !== $ids[0]) throw new SyncFailure(502);
+            return [$response, $config['sellerId'] ?? null];
+        }
+        if ($provider === 'trendyol') {
+            $seller = StockGatewayReceipt::seller($config['supplierId'] ?? null);
+            $auth = self::credential($config['apiKey'] ?? null).':'.self::credential($config['apiSecret'] ?? null);
+            $url = 'https://apigw.trendyol.com/integration/product/sellers/'.$seller.'/products/buybox-information';
+            $data = $this->http->request('POST', $url, ['Authorization: Basic '.base64_encode($auth),
+                'User-Agent: '.$seller.' - OmnigoGlobal'], ['barcodes' => $ids], $deadline);
+            $group = 'buyboxInfo';
+            $field = 'barcode';
+        } elseif ($provider === 'hepsiburada') {
+            $hb = HepsiburadaCredentials::fromArray($config);
+            $seller = $hb->merchantId;
+            $url = HepsiburadaEnvironment::Production->listingOrigin().'/buybox-orders/merchantid/'
+                .$seller.'?skuList='.rawurlencode(implode(',', $ids));
+            $data = $this->http->request('GET', $url, ['Authorization: Basic '.base64_encode($hb->username.':'.$hb->serviceKey),
+                'User-Agent: '.$hb->userAgent], null, $deadline);
+            $group = 'variants';
+            $field = 'sku';
+        } else {
+            $host = match ($provider) {
+                'koctas' => 'https://koctas.mirakl.net',
+                'teknosa' => 'https://teknosatr-prod.mirakl.net',
+                'mediamarkt' => $config['apiHost'],
+            };
+            $seller = StockGatewayReceipt::seller($config['shopId'] ?? null);
+            $url = $host.'/api/products/offers?'.http_build_query(['product_ids' => implode(',', $ids),
+                'all_offers' => 'true', 'shop_id' => $seller], '', '&', PHP_QUERY_RFC3986);
+            $data = $this->http->request('GET', $url, ['Authorization: '.self::credential($config['apiKey'] ?? null)], null, $deadline);
+            $group = 'products';
+            $field = 'product_sku';
+        }
+
+        if (!is_array($data[$group] ?? null) || !array_is_list($data[$group])) throw new SyncFailure(502);
+        $pending = array_fill_keys($ids, true);
+        foreach ($data[$group] as $product) {
+            $id = $product[$field] ?? null;
+            if ((!is_int($id) && !is_string($id)) || !isset($pending[$id])) throw new SyncFailure(502);
+            if ($provider === 'trendyol') {
+                if (!array_key_exists('buyboxPrice', $product)) throw new SyncFailure(502);
+            } else {
+                $offers = $product[$provider === 'hepsiburada' ? 'buyboxOrders' : 'offers'] ?? null;
+                if (!is_array($offers) || !array_is_list($offers)) throw new SyncFailure(502);
+            }
+            unset($pending[$id]);
+        }
+        if ($pending) throw new SyncFailure(502);
+        return [$data, $seller];
+    }
+}

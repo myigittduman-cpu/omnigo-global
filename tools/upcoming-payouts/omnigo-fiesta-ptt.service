@@ -1,0 +1,22 @@
+[Unit]
+Description=Omnigo Fiesta PTT AVM payout reader
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+User=omnigo-ptt
+Group=omnigo-ptt
+WorkingDirectory=/opt/omnigo/fiesta-ptt
+StateDirectory=omnigo-fiesta-ptt
+StateDirectoryMode=0700
+Environment=HOME=/var/lib/omnigo-fiesta-ptt
+Environment=TZ=Europe/Istanbul
+LoadCredential=ptt-token:/etc/omnigo/fiesta-ptt.token
+UMask=0077
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+LimitCORE=0
+TimeoutStartSec=4min
+ExecStart=/opt/omnigo/node24/bin/node /opt/omnigo/fiesta-ptt/fiesta-ptt.mjs

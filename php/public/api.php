@@ -8,6 +8,14 @@ try {
     if (!is_file($configPath)) \Omnigo\Http::fail(503,'Portal kurulum hazırlığı devam ediyor.');
     $config = \Omnigo\PortalConfiguration::load($configPath);
     $config = \Omnigo\PortalAccess::configure($config, $_SERVER['HTTP_HOST'] ?? '');
+    if (parse_url($_SERVER['REQUEST_URI'],PHP_URL_PATH)==='/api/workers/fiesta-ptt') {
+        \Omnigo\Http::protect($config);
+        if ($_SERVER['REQUEST_METHOD'] !== 'POST' || !empty($config['store_review'])
+            || ($config['portal_role'] ?? null) !== 'admin' || \Omnigo\PortalMaintenance::startedAt() !== null) {
+            \Omnigo\Http::fail(403, 'Erişim reddedildi.');
+        }
+        \Omnigo\FiestaPttWorker::handle(new \Omnigo\Database($config['database']));
+    }
     (new \Omnigo\Application(new \Omnigo\Database($config['database']),$config))->handle(parse_url($_SERVER['REQUEST_URI'],PHP_URL_PATH),$_SERVER['REQUEST_METHOD']);
 } catch (\Omnigo\HttpError $error) {
     \Omnigo\Http::json(['error'=>$error->getMessage()],$error->getCode());

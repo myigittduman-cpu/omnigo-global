@@ -1,6 +1,84 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {syncFiesta} from './fiesta-ptt.mjs';
+import {readFile} from 'node:fs/promises';
+import {checkServerProfile,syncFiesta,taskRuntime,readSellerPage,workerApi} from './fiesta-ptt.mjs';
+
+test('Server worker only submits to the dedicated endpoint without session cookies',async()=>{
+  assert.throws(()=>workerApi(''),/worker-credential/);
+  let calls=0;
+  const api=workerApi('a'.repeat(64),async(url,options)=>{
+    calls++;
+    assert.equal(url,'https://yonetim.omnigoglobal.com/api/workers/fiesta-ptt');
+    assert.equal(options.credentials,'omit');
+    assert.equal(options.redirect,'error');
+    assert.equal(options.headers['X-Omnigo-Fiesta-Ptt'],'a'.repeat(64));
+    assert.deepEqual(JSON.parse(options.body),{mode:'config'});
+    return {ok:true,json:async()=>({connection:'test'})};
+  });
+  await assert.rejects(api('/api/me'),/worker-scope/);
+  assert.equal((await api('/api/payments/upcoming-panel')).storeSources.fiesta.pttavm.connection,'test');
+  assert.equal(calls,1);
+});
+
+test('A login redirect during a read never publishes an empty schedule',async()=>{
+  let url;
+  const page={
+    goto:async target=>{url=target;return {ok:()=>true};},
+    url:()=>url,
+    evaluate:async()=>{url='https://merchant.pttavm.com/login';throw new Error('navigation');}
+  };
+  await assert.rejects(readSellerPage(page,[],'pttavm'),/seller-login/);
+  page.evaluate=async()=>{throw new Error('transport');};
+  await assert.rejects(readSellerPage(page,[],'pttavm'),/transport/);
+});
+
+test('Windows retains its dedicated Edge installation, Linux uses an isolated Chrome profile',()=>{
+  const windows=taskRuntime('win32','C:\\LocalAppData');
+  const linux=taskRuntime('linux','C:\\LocalAppData',1001);
+  assert.equal(windows.directory,'C:\\LocalAppData\\Omnigo\\FiestaPtt');
+  assert.equal(windows.options.channel,'msedge');
+  assert.equal(linux.directory,'/var/lib/omnigo-fiesta-ptt');
+  assert.equal(linux.options.channel,'chrome');
+  for (const {options} of [linux,windows]) {
+    assert.equal(options.chromiumSandbox,true);
+    assert.equal(options.headless,true);
+    assert.equal(options.acceptDownloads,false);
+    assert.ok(!options.args.includes('--no-sandbox'));
+  }
+  assert.throws(()=>taskRuntime('linux',undefined,0),/runtime/);
+  assert.throws(()=>taskRuntime('linux'),/runtime/);
+  assert.throws(()=>taskRuntime('win32',''),/runtime/);
+});
+
+test('A Linux profile must be provisioned privately for the worker',async()=>{
+  const entry={uid:1001,mode:0o40700,isDirectory:()=>true};
+  const directory=taskRuntime('linux',undefined,1001).directory;
+  let reads=0;
+  await checkServerProfile(directory,1001,async()=>{reads++;return entry;});
+  assert.equal(reads,3);
+  for (const bad of [{uid:1002},{mode:0o40750},{isDirectory:()=>false}]) {
+    await assert.rejects(checkServerProfile(directory,1001,async()=>({...entry,...bad})),/profile/);
+  }
+  await assert.rejects(checkServerProfile(directory,1001,async path=>{
+    if (path.endsWith('Default')) throw new Error('private path');
+    return entry;
+  }),{message:'profile'});
+});
+
+test('The timer schedules one non-root, time-limited worker every quarter hour',async()=>{
+  const unit=type=>readFile(new URL('./omnigo-fiesta-ptt.'+type,import.meta.url),'utf8');
+  const [service,timer]=await Promise.all([unit('service'),unit('timer')]);
+  for (const setting of ['User=omnigo-ptt','Group=omnigo-ptt','Type=oneshot','UMask=0077',
+    'TimeoutStartSec=4min','StateDirectoryMode=0700','StateDirectory=omnigo-fiesta-ptt',
+    'Environment=HOME='+taskRuntime('linux',undefined,1001).directory,
+    'ExecStart=/opt/omnigo/node24/bin/node /opt/omnigo/fiesta-ptt/fiesta-ptt.mjs']) {
+    assert.ok(service.split(/\r?\n/).includes(setting),setting);
+  }
+  for (const setting of ['OnCalendar=*-*-* *:00,15,30,45:00','Persistent=true',
+    'Unit=omnigo-fiesta-ptt.service','WantedBy=timers.target']) {
+    assert.ok(timer.split(/\r?\n/).includes(setting),setting);
+  }
+});
 
 function fixture() {
   const config={storeSources:{fiesta:{pttavm:{identity:'Fiesta Ankastre',connection:'fixture'}}}};
