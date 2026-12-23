@@ -36,6 +36,10 @@
  html:root body:has(#app[data-workspace-tabs]) dialog:is(#dialog,[data-workspace-page])[data-workspace-page=root][open] > [data-workspace-heading] > :is([data-workspace-page-back],[data-workspace-home-exit]){
   display:none!important;
  }
+ /* Reserve the title row even when the table exceeds the viewport. */
+ html:root body:has(#app[data-workspace-tabs]) dialog[data-workspace-page=root][open]:is(.transfer-status-dialog,.marketplace-listing-dialog,.listing-detail-dialog){
+  grid-template-rows:max-content minmax(min-content,1fr);
+ }
  /* Keep the dialog's own dismiss handler, including its draft guard and return path. */
  html:root body:has(#app[data-workspace-tabs]) dialog:is(#dialog,[data-workspace-page])[data-workspace-page][open]:is(
   [data-workspace-page=child],.management-fullscreen:not(:has(.settings-overview:not([hidden]))),
