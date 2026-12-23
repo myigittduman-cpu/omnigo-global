@@ -137,18 +137,29 @@ final class DirectMarketplaceHealth
             $requests['message']='Bu bağlantı iade taleplerini okur.';
         }
         if(isset($stages['requests'])&&$transfer['provider']==='amazontr'){
-            $returns=$stages['amazonReturns']??[];
-            $fba=$stages['amazonFbaReturns']??[];
+            $reportState=static function(array $stage):array{
+                if(!in_array($stage['status']??null,['error','retry','not_configured'],true)){
+                    $stage['status']=match($stage['reportStatus']??null){
+                        'fatal'=>'error','cancelled'=>'probe',default=>$stage['status']??'waiting',
+                    };
+                }
+                return $stage;
+            };
+            $returns=$reportState($stages['amazonReturns']??[]);
+            $fba=$reportState($stages['amazonFbaReturns']??[]);
             if($requests['status']==='ready'){
                 if(in_array($returns['status']??null,['error','retry'],true))$requests['status']=$returns['status'];
+                elseif(in_array($fba['status']??null,['error','retry'],true))$requests['status']=$fba['status'];
                 elseif(($returns['status']??null)!=='ready'||($fba['status']??null)!=='ready')$requests['status']='probe';
             }
             $requests['message']=match($returns['status']??null){
                 'ready'=>match(true){
+                    in_array($fba['status']??null,['error','retry'],true)=>'Amazon depo iade raporu okunamadı. Son alınan kayıtlar korunuyor.',
                     ($fba['reportStatus']??null)==='cancelled'=>'Sipariş iptalleri ve satıcı gönderimli iadeler okunur. Amazon depo iade raporu belge üretmedi.',
                     ($fba['status']??null)==='ready'=>'Sipariş iptalleri, satıcı gönderimli iadeler ve Amazon deposuna ulaşan iadeler okunur.',
                     default=>'Sipariş iptalleri ve satıcı gönderimli iadeler okunur. Amazon depo iade raporu bekleniyor.',
                 },
+                'probe'=>'Amazon satıcı gönderimli iade raporu belge üretmedi. Son alınan kayıtlar korunuyor.',
                 'running','waiting'=>'Amazon satıcı gönderimli iade raporu hazırlanıyor.',
                 'retry','error'=>'Amazon satıcı gönderimli iade raporu okunamadı. Son alınan kayıtlar korunuyor.',
                 default=>'Sipariş iptalleri okunur. İlk Amazon iade raporu bekleniyor.',

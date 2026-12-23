@@ -51,4 +51,20 @@ $fba=AmazonReturnReport::parse("order-id\treturn-date\tsku\tquantity\tproduct-na
     ."100-1234567-1234567\t2026-12-05T12:34:56Z\tSKU-1\t1\tÜrün\tLABEL-123\tÖzel yorum\n",true);
 requireValue(count($fba)===1&&$fba[0]['status']==='fba:received'&&$fba[0]['quantity']===1,'FBA satırı ayrı kaynak olmalı.');
 requireValue(!str_contains(json_encode($fba,JSON_UNESCAPED_UNICODE),'LABEL-123')&&!str_contains(json_encode($fba,JSON_UNESCAPED_UNICODE),'Özel yorum'),'Depo raporu özel alanları saklamamalı.');
+foreach([false,true] as $warehouse){
+    foreach(['CANCELLED','FATAL'] as $terminal){
+        $reader=new DirectMarketplaceReadClient(static function(string $url,array $headers,int $deadline,?string $body)use($warehouse,$terminal):array{
+            if(str_contains($url,'api.amazon.com/auth/'))return ['access_token'=>'test-access'];
+            if($body!==null)return ['reportId'=>'report-02'];
+            return ['reportType'=>$warehouse?AmazonReturnReport::FBA_TYPE:AmazonReturnReport::TYPE,'processingStatus'=>$terminal];
+        });
+        $retry=new AmazonReturnReport($reader);
+        $old=$ready+['returnScan'=>['id'=>$reportId,'through'=>time()-180,'from'=>time()-86400],'page'=>1];
+        $stopped=$retry->step($config,$old,time()+15,$warehouse);
+        requireValue($stopped['requests']===$ready['requests']&&$stopped['lastCompletedAt']===$ready['lastCompletedAt']
+            &&!isset($stopped['returnScan'])&&$stopped['returnReportStatus']===strtolower($terminal),'Preserve previous snapshot');
+        $next=$retry->step($config,$stopped,time()+15,$warehouse);
+        requireValue($next['returnScan']['id']==='report-02'&&!isset($next['returnReportStatus']),'Start a new report');
+    }
+}
 echo "Amazon iade raporları, asenkron durum, boş sonuç ve kişisel veri kapsamı doğrulandı.\n";

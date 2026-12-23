@@ -140,6 +140,26 @@ try{
     $done=$run('stock',['totalCount'=>1,'products'=>[$pending]],'ciceksepeti');
     check(!$done['partial']&&$done['pendingApprovalCount']===1,'Pending product not counted exactly once.');
     check(!$db->one("SELECT 1 FROM application_preferences WHERE preference_key LIKE 'direct_sync:2:%'"),'Store boundary crossed.');
+    $start=time();
+    $run('requests',['orders'=>[]]);
+    $next=static function(string $type)use($db):int{
+        return (int)$db->one('SELECT next_run FROM jobs WHERE company_id=1 AND provider=?',
+            [DirectMarketplaceTransfers::allJobs('amazontr')[$type]])['next_run'];
+    };
+    check($next('requests')>=$start+600&&$next('requests')<=time()+600,'Fiesta cancellation refresh');
+    foreach(['amazonReturns'=>900,'amazonFbaReturns'=>21600] as $type=>$delay){
+        $start=time();
+        $run($type,['reportId'=>'report-01']);
+        check($next($type)>=$start+60&&$next($type)<=time()+60,'Poll pending report');
+        $start=time();
+        $run($type,['reportType'=>$type==='amazonReturns'?Omnigo\AmazonReturnReport::TYPE:Omnigo\AmazonReturnReport::FBA_TYPE,
+            'processingStatus'=>'CANCELLED']);
+        check($next($type)>=$start+$delay&&$next($type)<=time()+$delay,'Schedule a new report for '.$type);
+        check($read($type)['returnReportStatus']==='cancelled'&&!isset($read($type)['returnScan']),'Release terminal ID');
+    }
+    $cards=(new Omnigo\DirectMarketplaceHealth($db,$store))->cards(1,'FIESTA ANKASTRE');
+    $amazon=array_column($cards,null,'provider')['amazontr'];
+    check($amazon['services']['requests']['status']==='probe','A cancelled report must not certify zero returns');
     echo "Direct pagination recovery and distinct catalogue coverage passed.\n";
 }finally{
     if(is_file($key))unlink($key);

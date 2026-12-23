@@ -46,7 +46,14 @@ final class DirectMarketplaceSyncAdapter implements ScheduledReadAdapter
         if(in_array($this->type,['amazonReturns','amazonFbaReturns'],true)){
             $fba=$this->type==='amazonFbaReturns';
             $state=(new AmazonReturnReport($client))->step($config,$state,$deadline,$fba);
-            $this->delay=isset($state['returnScan'])?90:($fba?86400:3600);
+            $fiesta=(new UpcomingPayoutStore($this->db))->fiesta()===$companyId;
+            $this->delay=match(true){
+                isset($state['returnScan'])=>$fiesta?60:90,
+                ($state['returnReportStatus']??null)==='fatal'=>3600,
+                $fba&&$fiesta&&($state['returnReportStatus']??null)==='cancelled'=>21600,
+                $fba=>86400,
+                default=>$fiesta?900:3600,
+            };
             $this->commit($companyId,$key,$before,$state,[]);
             return;
         }
@@ -192,7 +199,9 @@ final class DirectMarketplaceSyncAdapter implements ScheduledReadAdapter
                         unset($state['draftDetails']);
                     }
                     unset($state['draft']);
-                    if($this->provider==='amazontr')$this->delay=3600;
+                    if($this->provider==='amazontr'){
+                        $this->delay=(new UpcomingPayoutStore($this->db))->fiesta()===$companyId?600:3600;
+                    }
                 }
             }
             if($this->type==='finance'){

@@ -35,12 +35,12 @@ final class AmazonReturnReport
                 $state['returnScan']['document']=self::identifier($result['reportDocumentId']??null);
                 return $state;
             }
-            if($status==='CANCELLED'&&$fba){
-                $state['returnReportStatus']='cancelled';
+            if(in_array($status,['CANCELLED','FATAL'],true)){
+                // A terminal report ID cannot yield a later document. Keep the last good snapshot.
+                $state['returnReportStatus']=strtolower($status);
                 unset($state['returnScan'],$state['page']);
                 return $state;
             }
-            // A cancelled report is never published as zero returns.
             throw new SyncFailure(502);
         }
         $document=$this->client->amazonReturnDocument($config,$scan['document'],$deadline);
