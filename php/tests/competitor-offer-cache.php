@@ -42,6 +42,8 @@ try {
     $cache->save(7,'trendyol',$rev,[$b=>$summary(55)],$at);
     $out=$cache->decorate(7,$page);
     $check($price($out)===12300 && $price($out,1)===5500,'successive batches');
+    $check($out['items'][0]['ownOfferRank']===1 && $out['items'][0]['buyboxWon']===true
+        && !isset($out['items'][0]['competitorDeltaCents']) && !isset($out['items'][0]['buyboxChange']),'first rank without change');
     $check($out['items'][0]['competitorAt']===gmdate('c',$at) && $out['items'][0]['priceCents']===3000,'own price unchanged');
     $paths=glob($dir.'/*.json');
     $check(count($paths)===1 && !glob($dir.'/*.tmp'),'atomic snapshot');
@@ -78,6 +80,48 @@ try {
         file_put_contents($path,$bad);
         $check($cache->decorate(7,$page)===$page,'malformed/expired cache ignored');
     }
+    file_put_contents($path,json_encode(['revision'=>$rev,'items'=>[$a=>[12300,$at]]],JSON_THROW_ON_ERROR));
+    $row=$cache->decorate(7,$page)['items'][0];
+    $check($row['competitorCents']===12300 && !isset($row['buyboxWon']) && !isset($row['ownOfferRank']),'legacy price row');
+    $cache->save(7,'trendyol',$rev,[$a=>['ownRank'=>2]+$summary(119)],$at+1);
+    $row=$cache->decorate(7,$page)['items'][0];
+    $check($row['buyboxWon']===false && !isset($row['buyboxChange']) && $row['competitorDeltaCents']===-400,'known price but no previous rank');
+    $cache->save(7,'trendyol',$rev,[$a=>$summary(119)],$at+2);
+    $cache->save(7,'trendyol',$rev,[$a=>$summary(119)],$at+3);
+    $row=$cache->decorate(7,$page)['items'][0];
+    $check($row['buyboxChange']==='won' && $row['buyboxChangedAt']===gmdate('c',$at+2)
+        && $row['competitorDeltaCents']===-400 && $row['competitorAt']===gmdate('c',$at+3),'independent event timestamps');
+    $cache->save(7,'trendyol',$rev,[$a=>['ownRank'=>3]+$summary(120)],$at+4);
+    $cache->save(7,'trendyol',$rev,[$a=>$summary(600)],$at+3);
+    $row=$cache->decorate(7,$page)['items'][0];
+    $check($row['buyboxChange']==='lost' && !$row['buyboxWon'] && $row['buyboxChangedAt']===gmdate('c',$at+4)
+        && $row['competitorDeltaCents']===100 && $row['ownOfferRank']===3,'loss and price rise survive delayed writer');
+    $hidden=$cache->decorate(7,['showPrices'=>false,'items'=>[$row]]+$page);
+    $check($hidden['items'][0]===$page['items'][0],'never leak rank or delta on denied page');
+    $unknown=['autoPricingAllowed'=>false,'offers'=>[],'lowestCompetitorCents'=>null];
+    $cache->save(7,'trendyol',$rev,[$a=>['ownRank'=>3]+$unknown],$at+5);
+    $row=$cache->decorate(7,$page)['items'][0];
+    $check($row['buyboxChange']==='lost' && $row['competitorAt']===gmdate('c',$at+5)
+        && !isset($row['competitorCents']) && !isset($row['competitorDeltaCents']),'known rank without competitor');
+    $cache->save(7,'trendyol',$rev,[$a=>['ownRank'=>null,'ownBuyBoxWinner'=>true]+$summary(124)],$at+6);
+    $row=$cache->decorate(7,$page)['items'][0];
+    $check(!isset($row['buyboxWon']) && !isset($row['buyboxChange']) && !isset($row['competitorDeltaCents']),'unknown trend rank breaks chain');
+    $cache->save(7,'trendyol',$rev,[$a=>$summary(124)],$at+7);
+    $check(!isset($cache->decorate(7,$page)['items'][0]['buyboxChange']),'no comparison across ambiguous prior state');
+    $cache->save(7,'trendyol',$rev,[$a=>['ownRank'=>2]+$summary(125)],$at+7);
+    $row=$cache->decorate(7,$page)['items'][0];
+    $check(!isset($row['competitorDeltaCents']) && !isset($row['buyboxChange']),'same-second conflict is not proof of change');
+    $cache->save(7,'trendyol',$rev,[$a=>$unknown],$at+8);
+    $check($cache->decorate(7,$page)===$page,'nothing is displayed when all signals become uncertain');
+    foreach ([time()-21601,time()+60] as $invalidAt) {
+        file_put_contents($path,json_encode(['revision'=>$rev,'items'=>[$a=>[12300,$at,2,false,$invalidAt,-400,$invalidAt]]]));
+        $row=$cache->decorate(7,$page)['items'][0];
+        $check($row['buyboxWon']===false && !isset($row['buyboxChange']) && !isset($row['competitorDeltaCents']),'expired or future events excluded');
+    }
+    file_put_contents($path,json_encode(['revision'=>$rev,'items'=>[$a=>[12000,time()-21601,2,false,null,null,null]]]));
+    $cache->save(7,'trendyol',$rev,[$a=>$offer],$at);
+    $row=$cache->decorate(7,$page)['items'][0];
+    $check(!isset($row['buyboxChange']) && !isset($row['competitorDeltaCents']),'stale comparator discarded');
     file_put_contents($path,$raw);
     $db->run('UPDATE records SET version=2 WHERE id=1');
     $new=$cache->revision(7,'trendyol');
@@ -99,13 +143,25 @@ try {
     $amazon=['provider'=>'Amazon Türkiye']+$page;
     $cache->save(7,'amazontr',$direct,[$a=>$offer],$at);
     $check($price($cache->decorate(7,$amazon))===12300,'direct offer');
+    $check(!isset($cache->decorate(7,$amazon)['items'][0]['buyboxWon']),'Amazon does not infer winner from rank');
+    $cache->save(7,'amazontr',$direct,[$a=>['ownBuyBoxWinner'=>false]+$unknown],$at+1);
+    $row=$cache->decorate(7,$amazon)['items'][0];
+    $check($row['buyboxWon']===false && !isset($row['buyboxChange']) && !isset($row['competitorCents']),'Amazon explicit false with no price');
+    $cache->save(7,'amazontr',$direct,[$a=>['ownBuyBoxWinner'=>true]+$unknown],$at+2);
+    $row=$cache->decorate(7,$amazon)['items'][0];
+    $check($row['buyboxWon'] && $row['buyboxChange']==='won' && !isset($row['competitorDeltaCents']),'Amazon winner only');
+    $cache->save(7,'amazontr',$direct,[$a=>['ownBuyBoxWinner'=>'false']+$unknown],$at+3);
+    $check($cache->decorate(7,$amazon)===$amazon,'string is not boolean');
+    $cache->save(7,'amazontr',$direct,[$a=>['ownBuyBoxWinner'=>true]+$offer],$at+4);
     $db->run('UPDATE application_preferences SET version=2');
     $check($cache->decorate(7,$amazon)===$amazon,'direct version changed');
     $current=$cache->revision(7,'amazontr');
     $batch=[];
     for ($i=0;$i<4100;++$i) $batch[hash('sha256','capacity-'.$i)]=$offer;
     $cache->save(7,'amazontr',$current,$batch,$at);
-    $cache->save(7,'amazontr',$current,[$a=>$offer],$at+2);
+    $cache->save(7,'amazontr',$current,array_fill_keys(array_keys($batch),['ownBuyBoxWinner'=>false]+$summary(1000000000)),$at+1);
+    $cache->save(7,'amazontr',$current,array_fill_keys(array_keys($batch),['ownBuyBoxWinner'=>true]+$summary(9999999)),$at+2);
+    $cache->save(7,'amazontr',$current,[$a=>$offer],$at+3);
     $check($price($cache->decorate(7,$amazon))===12300,'most recent entry retained');
     foreach (glob($dir.'/*.json') as $file) {
         clearstatcache(true,$file);

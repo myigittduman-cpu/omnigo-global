@@ -10,6 +10,8 @@ import {marketplaceVisible} from './marketplace-visibility.js';
 import {analysisMeasures,formatSalesMeasure,visibleSalesBreakdown} from './analysis-metrics.js';
 import {analysisPeriodButtons,analysisPeriodRange} from './analysis-periods.js';
 import {manualSalesReport} from './manual-sales-view.js';
+import {calendarToday,shiftCalendarDay} from './calendar-date.js';
+import {customerCan} from './customer-access.js';
 export function analysisShell(state){
  const key=state.company+':'+state.month,today=now(),publicDemo=state.data.publicDemo===true;
  if(state.reportFilters?.key!==key){
@@ -39,6 +41,52 @@ export function comparisonLabel(current,previous){
  const change=(current-previous)/Math.abs(previous)*100;
  return i18nText`${change>0?'+':''}${new Intl.NumberFormat(currentLocale(),{maximumFractionDigits:1}).format(change)}% · önceki döneme göre`;
 }
+export function dailyManagerAllowed(state){
+ return state?.view==='analytics'&&state.user?.role==='admin'&&!state.demo&&!state.data?.publicDemo&&
+  Number(state.company)>0&&Number(state.data?.company?.id)===Number(state.company)&&customerCan(state,'analytics');
+}
+
+export function managerRange(today=calendarToday()){
+ return {from:shiftCalendarDay(today,-2),to:shiftCalendarDay(today,-1),channel:'all'};
+}
+
+// Never treat missing orders or incomplete source days as verified zero sales.
+export function dailyManagerFigures(state,report,range=managerRange()){
+ if(!dailyManagerAllowed(state)||Number(report?.company?.id)!==Number(state.company)||report.channel!=='all'||
+  !(report.from<=range.from&&report.to>=range.to)||!Array.isArray(report.series))return '';
+ const amounts=salesTurnoverVisible(state.data)&&salesTurnoverVisible(report);
+ const days=[range.from,range.to];
+ const rows=report.series.map(series=>{
+  const values=days.map(key=>{
+   const matches=series.days?.filter(day=>day.date===key)??[];
+   const day=matches.length===1?matches[0]:null;
+   if(!series.available||!day||day.partial||day.coverageLimited)return null;
+   return analysisMeasures(day);
+  });
+  return {name:series.channel,values};
+ });
+ const complete=rows.length>0&&rows.length===report.selectedChannels&&new Set(rows.map(row=>row.name)).size===rows.length;
+ const sum=(index,field)=>{
+  if(!complete||!rows.every(row=>Number.isSafeInteger(row.values[index]?.[field])))return null;
+  const total=rows.reduce((sum,row)=>sum+row.values[index][field],0);
+  return Number.isSafeInteger(total)?total:null;
+ };
+ const totals=days.map((_,index)=>({orders:sum(index,'orders'),turnover:sum(index,'turnover')}));
+ const partial=totals.some(day=>day.orders===null||amounts&&day.turnover===null);
+ const cells=([previous,current],field,monetary)=>{
+  const before=previous?.[field]??null,after=current?.[field]??null;
+  const falling=monetary&&before!==null&&after!==null&&after<before;
+  const delta=after===null||before===null?'—':comparisonLabel(after,before);
+  return i18nHtml`<td>${formatSalesMeasure(before,monetary)}</td><td>${formatSalesMeasure(after,monetary)}</td><td>${falling?i18nHtml('<strong>Ciro düşüşü</strong><br>'):''}${esc(delta)}</td>`;
+ };
+ const line=({name,values})=>i18nHtml`<tr><th scope="row">${esc(name)}</th>${cells(values,'orders',false)}${amounts?cells(values,'turnover',true):''}</tr>`;
+ const rangeLabel=days.map(date).join(' → ');
+ return i18nHtml`<p class="report-note">${esc(state.data.company.name)} · ${esc(rangeLabel)} · İstanbul saati · Tüm pazaryerleri</p>
+ ${partial?i18nHtml('<p class="report-warning">Eksik veya kısmi günler karşılaştırmaya alınmadı. Doğrulanamayan toplamlar gösterilmiyor.</p>'):''}
+ <div class="report-table-scroll" tabindex="0"><table><thead><tr><th scope="col">Pazaryeri</th><th>Sipariş · ${date(range.from)}</th><th>Sipariş · ${date(range.to)}</th><th>Sipariş değişimi</th>${amounts?i18nHtml`<th>Ciro · ${date(range.from)}</th><th>Ciro · ${date(range.to)}</th><th>Ciro değişimi</th>`:''}</tr></thead>
+ <tbody>${line({name:i18nT('Mağaza toplamı'),values:totals})}${rows.map(line).join('')}</tbody></table></div>`;
+}
+
 export function analysisOutputActions(){
  return i18nHtml`<div class="report-downloads">${documentOutputActions({
   excel:{attr:'data-export',value:'xlsx'},pdf:{attr:'data-export',value:'pdf'},share:{attr:'data-report-share'},print:{attr:'data-report-print'},
@@ -62,6 +110,7 @@ export function analysisResult(report,hidden=[],state=null){
  const incomplete=report.series.some(series=>series.days.some(day=>day.coverageLimited));
  const range=report.from===state?.data?.marketplaceSales?.historyStart&&report.to===now()?'':i18nHtml`<p class="report-note">Seçili dönem ${date(report.from)} – ${date(report.to)}</p>`;
  const distribution=sales?i18nHtml`<section class="report-panel monthly-sales"><div class="report-section-title"><h2>Pazaryeri satışları</h2></div>${sales.table}</section>`:'';
- return i18nHtml`${range}${incomplete?i18nHtml('<p class="report-note">Toplamlar doğrulanmış kayıtları içerir.</p>'):''}<p class="report-export-status" role="status"></p>${summary}${distribution}${notes.map(n=>i18nHtml`<p class="report-warning">${esc(n)}</p>`).join('')}<section class="report-panel report-products" data-report-products>${reportProducts(report.products,{report})}</section>${chart}`;
+ const daily=dailyManagerAllowed(state)?i18nHtml('<details class="report-panel" data-manager-summary><summary><strong>Günlük yönetici raporu</strong> · Son iki tam gün</summary><div data-manager-figures aria-live="polite"></div></details>'):'';
+ return i18nHtml`${range}${incomplete?i18nHtml('<p class="report-note">Toplamlar doğrulanmış kayıtları içerir.</p>'):''}<p class="report-export-status" role="status"></p>${summary}${daily}${distribution}${notes.map(n=>i18nHtml`<p class="report-warning">${esc(n)}</p>`).join('')}<section class="report-panel report-products" data-report-products>${reportProducts(report.products,{report})}</section>${chart}`;
 }
 

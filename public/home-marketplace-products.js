@@ -45,17 +45,45 @@ function code(value,label){
 export function homeMarketplacePrices(state,data){
  return !usesVizyonaInventory(state)&&data.showPrices===true&&inventoryCapabilities(state).viewSales;
 }
+const positive=value=>Number.isSafeInteger(value)&&value>0;
+const clocks=new Map();
+function quoteTime(value,now){
+ if(typeof value!=='string'||!/^\d{4}-\d\d-\d\dT(?:[01]\d|2[0-3]):\d\d:\d\d(?:\.\d+)?(?:Z|[+-]\d\d:\d\d)$/.test(value))return null;
+ const ms=Date.parse(value);
+ if(!Number.isFinite(ms)||ms>now||now-ms>6*3600000)return null;
+ const day=value.slice(0,10);
+ if(new Date(day).toISOString().slice(0,10)!==day)return null;
+ const locale=currentLocale();
+ if(!clocks.has(locale))clocks.set(locale,new Intl.DateTimeFormat(locale,{timeZone:'Europe/Istanbul',hour:'2-digit',minute:'2-digit'}));
+ return {ms,markup:`<time datetime="${esc(value)}">${clocks.get(locale).format(ms)}</time>`};
+}
+function priceDifference(delta,own){
+ if(delta===0)return esc(t(own?'Fiyatınız eşit':'Rakip fiyatı sabit'));
+ const trend=own?(delta>0?'daha yüksek':'daha düşük'):(delta>0?'arttı':'düştü');
+ return html`${own?t('Fiyatınız'):t('Rakip fiyatı')}<br>${money(Math.abs(delta))} ${esc(t(trend))}`;
+}
 function competitorNote(row,now){
- const {competitorCents,competitorAt}=row;
- if(row.status!=='active'||!Number.isSafeInteger(row.quantity)||row.quantity<1||
-    !Number.isSafeInteger(competitorCents)||competitorCents<1||typeof competitorAt!=='string'||
-    !/^\d{4}-\d\d-\d\dT(?:[01]\d|2[0-3]):\d\d:\d\d(?:\.\d+)?(?:Z|[+-]\d\d:\d\d)$/.test(competitorAt))return '';
- const observed=Date.parse(competitorAt);
- if(!Number.isFinite(observed)||observed>now||now-observed>6*3600000)return '';
- const day=competitorAt.slice(0,10);
- if(new Date(day).toISOString().slice(0,10)!==day)return '';
- const clock=new Date(observed).toLocaleTimeString(currentLocale(),{timeZone:'Europe/Istanbul',hour:'2-digit',minute:'2-digit'});
- return html`<br><small>En düşük rakip<br>${money(competitorCents)}<br><time datetime="${esc(competitorAt)}">${clock}</time> · Kargo hariç</small>`;
+ if(row.status!=='active'||!positive(row.quantity))return '';
+ const {competitorCents:price,competitorDeltaCents:delta,ownOfferRank:rank,buyboxWon:won,buyboxChange:change}=row;
+ const quoted=positive(price),ranked=positive(rank),known=typeof won==='boolean';
+ if(!quoted&&!ranked&&!known)return '';
+ const observed=quoteTime(row.competitorAt,now);
+ if(!observed)return '';
+ const changed=known&&change===(won?'won':'lost')?quoteTime(row.buyboxChangedAt,now):null;
+ const event=changed&&changed.ms<=observed.ms;
+ const status=known?esc(t(won?'Buybox sizde':'Buybox sizde değil')):'';
+ const position=ranked?html`Sıranız · ${count(rank)}`:'';
+ const headline=quoted?html`En düşük rakip<br>${money(price)}`:[position,status].filter(Boolean).join('<br>');
+ const notice=event?`<br><strong>${esc(t(won?'Buybox kazanıldı':'Buybox kaybedildi'))}</strong>`:'';
+ const facts=[
+  quoted&&positive(row.priceCents)&&priceDifference(row.priceCents-price,true),
+  quoted&&Number.isSafeInteger(delta)&&positive(price-delta)&&priceDifference(delta,false),
+  quoted&&position,quoted&&status,
+  event&&html`Değişim · ${changed.markup}`,
+  html`Son kontrol · ${observed.markup}`,
+  quoted&&t('Kargo hariç')
+ ].filter(Boolean).join('<br>');
+ return html`<details><summary><small><strong>Rakip Fiyat Analizi</strong><br>${headline}${notice}</small></summary><small>${facts}</small></details>`;
 }
 export function productTable(data,hasSearch,prices){
  if(!data.ready)return contentError(t('Güncel katalog henüz doğrulanamadı. Son aktarımdan sonra yenileyin.'));
@@ -140,7 +168,11 @@ export function openMarketplaceProducts(channel,state){
    const controls=data.total>20?tableSizeControl(data.pageSize)+paginationButtons({page:data.page,count:pages,attribute:'data-market-page'}):'';
    if(view!==markup){
     const restore=preserveTablePosition(frame);
+    const expanded=new Set(Array.from(frame.querySelectorAll('tr[data-listing-key] details[open]'),item=>item.closest('tr').dataset.listingKey));
     frame.innerHTML=markup=view;
+    if(expanded.size)for(const item of frame.querySelectorAll('tr[data-listing-key] details')){
+     if(expanded.has(item.closest('tr').dataset.listingKey))item.open=true;
+    }
     restore();
    }
    if(controls!==pageButtons){

@@ -11,7 +11,8 @@ import {openPaymentDetail} from './payment-details.js';
 import {api} from './api.js';
 import {esc,now,openDialog,toast} from './ui.js';
 import {workspaceToken,sameWorkspace} from './workspace-context.js';
-import {analysisShell,analysisResult,analysisOutputActions} from './report-view.js';
+import {analysisShell,analysisResult,analysisOutputActions,dailyManagerAllowed,dailyManagerFigures,managerRange} from './report-view.js';
+import {salesTurnoverVisible} from './sales-turnover.js';
 import {bindSalesMap} from './sales-map.js';
 import {analysisPeriodButtons,analysisPeriodRange,emptyMonthlyTotals,futureMonthReport} from './analysis-periods.js';
 import {productPageData,reportProducts} from './report-products.js';
@@ -47,6 +48,48 @@ export function reportingContent(state){
  if(state.view==='payments')return calendarShell(state.user.role==='admin',state.data?.channels?.map(channel=>channel.name),state.data?.company,customerCan(state,'payments'));
  return state.view==='analytics'?analysisShell(state):healthShell();
 }
+// The management comparison never writes to report filters, page snapshots or exports.
+export function managerComparison(state,current,host,read=api){
+ const token=workspaceToken(state);
+ let pending=null,markup='',dateKey='',expires=0,visibility=false;
+ const active=()=>current()&&sameWorkspace(state,token)&&dailyManagerAllowed(state);
+ const unavailable=i18nHtml('<p class="report-note">Günlük karşılaştırma verisi alınamadı.</p>');
+ function paint(){
+  const target=host();
+  if(!target)return;
+  if(!active()){target.closest('[data-manager-summary]')?.remove();return;}
+  const valid=dateKey===managerRange().to&&visibility===salesTurnoverVisible(state.data);
+  paintContent(target,valid&&markup?markup:i18nHtml('<p class="report-note">Günlük karşılaştırma hazırlanıyor…</p>'));
+ }
+ async function update(report,force=false){
+  if(!active()){pending?.abort();pending=null;return;}
+  const range=managerRange();
+  const visible=salesTurnoverVisible(state.data);
+  if(range.to!==dateKey||visibility!==visible){
+   pending?.abort();pending=null;dateKey=range.to;visibility=visible;expires=0;markup='';
+   paint();
+  }
+  const covers=report?.channel==='all'&&report.from<=range.from&&report.to>=range.to;
+  if(!covers&&(pending||!force&&expires>Date.now()))return;
+  pending?.abort();
+  const request=new AbortController();
+  pending=request;
+  const relevant=()=>active()&&request===pending&&managerRange().to===range.to&&salesTurnoverVisible(state.data)===visible;
+  try{
+   const data=covers?report:await read('/analytics/report?'+new URLSearchParams({company:token.company,...range}),'GET',undefined,{signal:request.signal});
+   if(!relevant())return;
+   markup=dailyManagerFigures(state,data,range)||unavailable;
+   expires=Date.now()+60_000;
+   paint();
+  }catch{
+   if(relevant()){markup=unavailable;expires=Date.now()+15_000;paint();}
+  }finally{
+   if(pending===request)pending=null;
+  }
+ }
+ return {paint,update};
+}
+
 export function bindReporting(app,state,{navigate}={}){
  const shopify=state.view==='shopify';
  const root=app.querySelector('[data-reporting]');if(!root)return;
@@ -73,6 +116,7 @@ export function bindReporting(app,state,{navigate}={}){
  const mapRoot=root.querySelector('[data-sales-map-root]');
  const map=mapRoot?bindSalesMap(mapRoot,{company:token.company,current:valid}):null;
  const showingMap=()=>mapRoot&&!mapRoot.hidden;
+ const manager=view==='analytics'&&!shopify?managerComparison(state,()=>valid()&&!showingMap(),()=>root.querySelector('[data-manager-figures]')):null;
  const mapRequestRange=()=>({...analysisRequestRange(),...(state.reportFilters.period==='history'?{history:1}:{})});
  const paintAnalysisPeriods=today=>paintContent(analysisToolbar,analysisPeriodButtons(state.reportFilters.period,today));
  const analysisRequestRange=(today=now())=>{
@@ -124,7 +168,11 @@ export function bindReporting(app,state,{navigate}={}){
    productPage=productPageData(report.products,productPage).page;
    const result=root.querySelector('.report-result');
    result.dataset.reportHasContent='true';
+   const expanded=result.querySelector('[data-manager-summary]')?.open;
    paintContent(result,analysisResult(reportWithVisibility(),state.reportFilters.hidden,state));
+   const details=result.querySelector('[data-manager-summary]');
+   if(details&&expanded)details.open=true;
+   manager?.paint();
    const downloads=analyticsActionsHost.querySelector('.report-downloads');
    if(!canExportAnalysis())downloads?.remove();
    else if(!downloads)analyticsActionsHost.insertAdjacentHTML('beforeend',analysisOutputActions());
@@ -171,6 +219,7 @@ export function bindReporting(app,state,{navigate}={}){
    if(!valid()||revision!==seq)return;
    report=data;if(data.periodView)upcomingPeriod=selectedPeriod?data.from:'';
    snapshot.save({report});display();
+   if(manager)void manager.update(report,manual);
   }catch(e){
    if(valid()&&revision===seq&&!report){
     report=null;analyticsActionsHost.querySelector('.report-downloads')?.remove();

@@ -20,20 +20,54 @@ test('Current competitor offer is shown under the existing sale price in Istanbu
   const price=markup.match(/data-price-cents="1649000">(.+?)<\/td>/)?.[1];
   assert.ok(price.startsWith(money(row.priceCents)));
   assert.ok(price.includes('En düşük rakip')&&price.includes(money(row.competitorCents)));
-  assert.match(price,/04:51<\/time> · Kargo hariç/);
+  assert.match(price,/<details><summary>.*Rakip Fiyat Analizi.*En düşük rakip.*<\/summary>.*04:51<\/time><br>Kargo hariç/);
   assert.equal(markup.match(/<th /g).length,7);
  }
 });
 
 test('Both price permissions are required and Vizyona customer prices stay hidden',ctx=>{
  ctx.mock.timers.enable({apis:['Date'],now});
+ const ranked={...page,items:[{...row,ownOfferRank:1,buyboxWon:true,buyboxChange:'won',buyboxChangedAt:row.competitorAt}]};
  for(const user of [state('client',true),state('client',false,false)]){
-  assert.doesNotMatch(table(page,user),/data-price-cents|En düşük rakip|Kargo hariç|datetime/);
+  assert.doesNotMatch(table(ranked,user),/data-price-cents|En düşük rakip|Kargo hariç|datetime|details|Buybox|Sıranız/);
  }
  for(const showPrices of [false,null,undefined,1]){
-  assert.doesNotMatch(productTable({...page,showPrices},false,true),/En düşük rakip|Kargo hariç|datetime/);
+  assert.doesNotMatch(productTable({...ranked,showPrices},false,true),/details|Buybox|Sıranız|datetime/);
  }
- assert.doesNotMatch(productTable({...page,filter:'unknown'},false,true),/En düşük rakip/);
+ assert.doesNotMatch(productTable({...ranked,filter:'unknown'},false,true),/details|Buybox|Sıranız|datetime/);
+});
+
+const renderOffer=fields=>productTable({...page,items:[{...row,...fields}]},false,true);
+test('Buybox changes and price movements are independently verified',ctx=>{
+ ctx.mock.timers.enable({apis:['Date'],now});
+ const changed={ownOfferRank:2,buyboxWon:false,buyboxChange:'lost',buyboxChangedAt:'2026-03-01T01:11:00Z',competitorDeltaCents:-500};
+ const note=renderOffer(changed);
+ assert.match(note,/<summary>.*Buybox kaybedildi.*<\/summary>/);
+ assert.match(note,/Sıranız · 2.*Buybox sizde değil.*04:11<\/time>.*04:51<\/time>/);
+ assert.ok(note.includes(money(99012)+' daha yüksek'));
+ assert.ok(note.includes(money(500)+' düştü'));
+ const lower=renderOffer({...changed,priceCents:row.competitorCents-1,competitorDeltaCents:700});
+ assert.ok(lower.includes(money(1)+' daha düşük'));
+ assert.ok(lower.includes(money(700)+' arttı'));
+ assert.match(renderOffer({priceCents:row.competitorCents,competitorDeltaCents:0}),/Fiyatınız eşit.*Rakip fiyatı sabit/);
+ for(const buyboxChangedAt of ['2026-03-01T02:00:00Z','2026-02-28T19:00:00Z','invalid',null]){
+  assert.doesNotMatch(renderOffer({...changed,buyboxChangedAt}),/kaybedildi|Değişim/);
+ }
+ assert.doesNotMatch(renderOffer({...changed,buyboxChange:'won'}),/kaybedildi|kazanıldı|Değişim/);
+ assert.doesNotMatch(renderOffer({...changed,competitorDeltaCents:row.competitorCents}),/arttı/);
+});
+
+test('Verified rank and buybox without a competing price do not imply an amount',ctx=>{
+ ctx.mock.timers.enable({apis:['Date'],now});
+ const solo={competitorCents:null,ownOfferRank:1,buyboxWon:true,buyboxChange:'won',buyboxChangedAt:row.competitorAt,competitorDeltaCents:10};
+ const note=renderOffer(solo);
+ assert.match(note,/<summary>.*Sıranız · 1.*Buybox sizde.*Buybox kazanıldı.*<\/summary>/);
+ assert.doesNotMatch(note,/Kargo hariç|En düşük rakip|arttı|düştü|Fiyatınız/);
+ assert.doesNotMatch(renderOffer({...solo,buyboxWon:undefined}),/Buybox/);
+ assert.doesNotMatch(renderOffer({...solo,ownOfferRank:null}),/Sıranız/);
+ for(const change of [{ownOfferRank:0,buyboxWon:'true'},{quantity:0},{status:'unknown'},{competitorAt:'2026-02-28T19:00:00Z'}]){
+  assert.equal(renderOffer({...solo,...change}),renderOffer({...solo,...change,competitorAt:undefined}));
+ }
 });
 
 test('Inactive, missing, invalid, stale and future quotes render exactly as before',ctx=>{

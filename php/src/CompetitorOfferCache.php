@@ -10,6 +10,8 @@ final class CompetitorOfferCache
     private const TTL = 21600;
     private const MAX_ITEMS = 4096;
     private const MAX_BYTES = 524288;
+    private const FIELDS = ['competitorCents','competitorAt','ownOfferRank','buyboxWon',
+        'buyboxChange','buyboxChangedAt','competitorDeltaCents'];
     private readonly string $directory;
 
     public function __construct(private readonly Database $db, ?string $directory = null)
@@ -59,18 +61,23 @@ final class CompetitorOfferCache
         try {
             if (!flock($lock,LOCK_EX)) throw new \RuntimeException('Offer cache lock failed.');
             if ($this->revision($company,$provider)!==$revision) return;
-            $items = $this->load($path,$revision,time());
+            $items = $this->load($path,$revision,$provider,time());
             foreach ($summaries as $key=>$summary) {
                 if (!self::validKey($key) || ($items[$key][1]??0)>$observedAt) continue;
-                $price = self::confirmedPrice($summary);
-                if ($price===null) unset($items[$key]);
-                else $items[$key] = [$price,$observedAt];
+                $entry = self::observe($provider,$summary,$observedAt,$items[$key]??null);
+                if ($entry===null) unset($items[$key]);
+                else $items[$key] = $entry;
             }
-            if (count($items)>self::MAX_ITEMS) {
-                uasort($items,static fn(array $a,array $b): int=>$b[1]<=>$a[1]);
-                $items = array_slice($items,0,self::MAX_ITEMS,true);
+            // Newest first. Account for the larger rows with two independent change timestamps.
+            uasort($items,static fn(array $a,array $b): int=>$b[1]<=>$a[1]);
+            $bounded = [];
+            $budget = self::MAX_BYTES - 128;
+            foreach ($items as $key=>$entry) {
+                $budget -= 68 + strlen(json_encode($entry,JSON_THROW_ON_ERROR));
+                if ($budget<0 || count($bounded)>=self::MAX_ITEMS) break;
+                $bounded[$key] = $entry;
             }
-            $data = json_encode(['revision'=>$revision,'items'=>$items],JSON_THROW_ON_ERROR);
+            $data = json_encode(['revision'=>$revision,'items'=>$bounded],JSON_THROW_ON_ERROR);
             if (strlen($data)>self::MAX_BYTES) throw new \LengthException('Offer cache exceeds size limit.');
             $this->replace($path,$data);
         } finally {
@@ -83,7 +90,7 @@ final class CompetitorOfferCache
     {
         if (!is_array($page['items']??null) || !$page['items']) return $page;
         foreach ($page['items'] as $i=>$row) {
-            if (is_array($row)) unset($page['items'][$i]['competitorCents'],$page['items'][$i]['competitorAt']);
+            if (is_array($row)) foreach (self::FIELDS as $field) unset($page['items'][$i][$field]);
         }
         if (($page['showPrices']??null)!==true || ($page['ready']??null)!==true || ($page['filter']??null)!=='active') return $page;
         try {
@@ -91,14 +98,22 @@ final class CompetitorOfferCache
             if (!is_string($provider)) return $page;
             $revision = $this->revision($company,$provider);
             if ($revision===null) return $page;
-            $items = $this->load($this->path($company,$provider),$revision,time());
+            $items = $this->load($this->path($company,$provider),$revision,$provider,time());
             foreach ($page['items'] as $i=>$row) {
                 if (!is_array($row) || ($row['status']??null)!=='active' || !is_int($row['quantity']??null)
                     || $row['quantity']<=0 || !self::validKey($row['listingKey']??null)) continue;
                 $entry = $items[$row['listingKey']]??null;
                 if ($entry===null) continue;
-                $page['items'][$i]['competitorCents'] = $entry[0];
-                $page['items'][$i]['competitorAt'] = gmdate('c',$entry[1]);
+                [$price,$at,$rank,$won,$changed,$delta] = $entry;
+                $page['items'][$i]['competitorAt'] = gmdate('c',$at);
+                if ($price!==null) $page['items'][$i]['competitorCents'] = $price;
+                if ($rank!==null) $page['items'][$i]['ownOfferRank'] = $rank;
+                if ($won!==null) $page['items'][$i]['buyboxWon'] = $won;
+                if ($changed!==null) {
+                    $page['items'][$i]['buyboxChange'] = $won ? 'won' : 'lost';
+                    $page['items'][$i]['buyboxChangedAt'] = gmdate('c',$changed);
+                }
+                if ($delta!==null) $page['items'][$i]['competitorDeltaCents'] = $delta;
             }
         } catch (\Throwable) {
             // The inventory page remains usable without this optional cache.
@@ -141,8 +156,42 @@ final class CompetitorOfferCache
         return $minimum===$summary['lowestCompetitorCents'] ? $minimum : null;
     }
 
-    /** @return array<string,array{int,int}> */
-    private function load(string $path,string $revision,int $now): array
+    private static function winner(string $provider,?int $rank,mixed $ownWinner): ?bool
+    {
+        if ($provider==='trendyol' && $rank!==null) return $rank===1;
+        return $provider==='amazontr' && is_bool($ownWinner) ? $ownWinner : null;
+    }
+
+    /** @return array{?int,int,?int,?bool,?int,?int,?int}|null */
+    private static function observe(string $provider,mixed $summary,int $at,?array $prior): ?array
+    {
+        if (!is_array($summary) || ($summary['autoPricingAllowed']??null)!==false) return null;
+        $price = self::confirmedPrice($summary);
+        $rank = $summary['ownRank']??null;
+        if (!is_int($rank) || $rank<1) $rank = null;
+        $won = self::winner($provider,$rank,$summary['ownBuyBoxWinner']??null);
+        if ($rank===null && $price===null && $won===null) return null;
+
+        // Equal observations preserve the times of real changes, not the time of the last poll.
+        $changed = $delta = $deltaAt = null;
+        if ($won!==null && isset($prior[3])) {
+            if ($won===$prior[3]) $changed = $prior[4];
+            elseif ($at>$prior[1]) $changed = $at;
+        }
+        if ($price!==null && isset($prior[0])) {
+            if ($price===$prior[0]) {
+                $delta = $prior[5];
+                $deltaAt = $prior[6];
+            } elseif ($at>$prior[1]) {
+                $delta = $price-$prior[0];
+                $deltaAt = $at;
+            }
+        }
+        return [$price,$at,$rank,$won,$changed,$delta,$deltaAt];
+    }
+
+    /** @return array<string,array{?int,int,?int,?bool,?int,?int,?int}> */
+    private function load(string $path,string $revision,string $provider,int $now): array
     {
         if ($this->directory==='' || is_link($this->directory) || is_link($path) || !is_file($path)) return [];
         $raw = @file_get_contents($path,false,null,0,self::MAX_BYTES+1);
@@ -156,9 +205,17 @@ final class CompetitorOfferCache
             || count($snapshot['items'])>self::MAX_ITEMS) return [];
         $items=[];
         foreach ($snapshot['items'] as $key=>$entry) {
-            if (!self::validKey($key) || !is_array($entry) || count($entry)!==2
-                || !self::validPrice($entry[0]??null) || !self::fresh($entry[1]??null,$now)) continue;
-            $items[$key] = [$entry[0],$entry[1]];
+            if (!self::validKey($key) || !is_array($entry) || !array_is_list($entry)
+                || !in_array(count($entry),[2,7],true) || !self::fresh($entry[1],$now)) continue;
+            // Old snapshots only carried a verified price and its observation time.
+            [$price,$at,$rank,$won,$changed,$delta,$deltaAt] = array_pad($entry,7,null);
+            if (($price!==null && !self::validPrice($price)) || ($rank!==null && (!is_int($rank) || $rank<1))
+                || $won!==self::winner($provider,$rank,$won)
+                || ($price===null && $rank===null && $won===null)) continue;
+            if ($won===null || !self::fresh($changed,$now) || $changed>$at) $changed = null;
+            if ($price===null || !is_int($delta) || $delta===0 || !self::validPrice($price-$delta)
+                || !self::fresh($deltaAt,$now) || $deltaAt>$at) $delta = $deltaAt = null;
+            $items[$key] = [$price,$at,$rank,$won,$changed,$delta,$deltaAt];
         }
         return $items;
     }
