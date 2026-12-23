@@ -102,6 +102,16 @@ try{
     $add(1,'Teknosa');
     $coverage=new InventoryStatusCoverage($db,$store);
     verify(isset($coverage->homeConnected(2)['teknosa'])&&!isset($coverage->connected(2)['teknosa']),'Read-only home pilot');
+    $db->run("INSERT INTO inventory_products(company_id,product_key,title,sku,barcode,image_url,updated) VALUES(2,?,'Fixture','SKU-1','','',?)",[hash('sha256','sku1'),$updated]);
+    $analysis=new InventoryMarketplaceStatus($db,$store);
+    $history=new Omnigo\InventoryMarketplaceChanges($db,$store);
+    $visible=$analysis->listing(2,['provider'=>'Teknosa','filter'=>'active']);
+    verify($visible['total']===1&&array_column($visible['providers'],null,'code')['teknosa']['activeCount']===1,'Connected Teknosa in analysis');
+    foreach(['0','1'] as $resolve){
+        $detail=$analysis->listing(2,['key'=>hash('sha256','sku1'),'resolveAlias'=>$resolve]);
+        verify($detail['items'][0]['markets']['Teknosa']['status']==='active','Teknosa card detail');
+    }
+    verify(isset($history->listing(2,['provider'=>'Teknosa'],false)['items']),'Connected history filter');
     $products=(new InventoryMarketplaceStatus($db,$store))->products(2,['provider'=>'Teknosa'],true);
     verify($products['total']===1&&!$products['complete'],'Partial coverage with a confirmed listing');
     $key=DirectMarketplaceSyncAdapter::stateKey(2,'teknosa','stock');
@@ -152,5 +162,8 @@ try{
     try{$record($state,$source);throw new RuntimeException('Wrong seller');}catch(Omnigo\SyncFailure $error){verify($error->httpStatus===422,'Reject unexpected seller');}
     $store->save(2,'teknosa',1,['hidden'=>true],$admin,'Fixture');
     verify(!isset($coverage->homeConnected(2)['teknosa']),'Hidden connections stay hidden');
+    verify(!in_array('teknosa',array_column($analysis->listing(2,[])['providers'],'code'),true),'Hidden Teknosa excluded from analysis');
+    try{$history->listing(2,['provider'=>'Teknosa'],true);throw new RuntimeException('Hidden history exposed');}
+    catch(InvalidArgumentException $expected){}
 }finally{unlink($file);}
 echo "Home marketplace products passed\n";

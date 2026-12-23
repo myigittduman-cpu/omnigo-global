@@ -13,11 +13,11 @@ final class InventoryMarketplaceStatus
         if($single!==null&&($input['resolveAlias']??'')==='1'){
             // Only a read-only detail refresh may follow a previously open card after a merge.
             $resolved=InventoryStockCard::primaryKey($this->db,$company,$single);
-            $result=$this->read($company,'','all',0,'',$resolved);
+            $result=$this->read($company,'','all',0,'',$resolved,includeTeknosa:true);
             $result['resolvedKey']=$result['items'][0]['key']??null;
             return $result;
         }
-        if($single!==null)return $this->read($company,'','all',0,'',$single);
+        if($single!==null)return $this->read($company,'','all',0,'',$single,includeTeknosa:true);
         $page=filter_var($input['page']??0,FILTER_VALIDATE_INT,['options'=>['min_range'=>0,'max_range'=>100000]]);
         $query=$input['query']??'';
         $provider=$input['provider']??'';
@@ -25,7 +25,7 @@ final class InventoryMarketplaceStatus
         if($page===false||!is_string($query)||mb_strlen($query)>120||!is_string($provider)||!in_array($filter,['all','active','closed'],true)){
             throw new \InvalidArgumentException('Pazaryeri, arama, durum veya sayfa bilgisini kontrol edin.');
         }
-        return $this->read($company,trim($provider),$filter,$page,self::search($query),pageSize:TablePageSize::resolve($input['pageSize']??null,10));
+        return $this->read($company,trim($provider),$filter,$page,self::search($query),includeTeknosa:true,pageSize:TablePageSize::resolve($input['pageSize']??null,10));
     }
 
     /** Seller offers, not stock-card totals. A missing local card must not hide a verified listing. */
@@ -316,12 +316,12 @@ final class InventoryMarketplaceStatus
         $offer=['listingKey'=>$row['listing_key'],'sku'=>$row['sku'],'observedAt'=>$observed===false?null:gmdate('c',$observed),
             'status'=>'unknown','quantity'=>null,'priceCents'=>null];
         if(isset($channel['verifiedStart'])&&$observed!==false&&$observed<$channel['verifiedStart']){
-            $offer['previousCodes']=InventoryMarketplaceIdentifiers::listing(['provider'=>$channel['name']]+$row,$evidence);
+            $offer['previousCodes']=InventoryMarketplaceIdentifiers::listing(['provider'=>$channel['name']]+$row,$evidence,$channel['code']==='teknosa');
         }
         if(!$channel['ready']||$observed===false||$observed<$channel['since']||$observed>$now+300
             ||!empty($evidence['deleted'])||!empty($evidence['catalogRemoved'])||($evidence['identityVerified']??false)!==true
             ||trim($row['sku'])===''||trim($row['remote_id'])==='')return $offer;
-        $offer['identifiers']=InventoryMarketplaceIdentifiers::listing(['provider'=>$channel['name']]+$row,$evidence);
+        $offer['identifiers']=InventoryMarketplaceIdentifiers::listing(['provider'=>$channel['name']]+$row,$evidence,$channel['code']==='teknosa');
         $quantity=$row['source_quantity']===null?null:(int)$row['source_quantity'];
         if($quantity!==null&&($quantity<0||$quantity>100000000))return $offer;
         $sale=$evidence['saleActive']??null;

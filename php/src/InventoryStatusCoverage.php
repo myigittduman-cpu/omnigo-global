@@ -19,15 +19,19 @@ final class InventoryStatusCoverage
         return $labels;
     }
 
-    /** The read-only directory can show the connected Teknosa pilot without enabling any write or reporting routes. */
+    /** Shared by read-only stock views. No change to write permissions. */
     public function homeConnected(int $company):array
     {
         $labels=$this->connected($company);
-        if((new UpcomingPayoutStore($this->db))->fiesta()===$company){
-            $store=(new DirectMarketplaceConnections($this->db,$this->directStore))->status($company,'teknosa');
-            if($store['selected']&&$store['configured']&&!$store['hidden'])$labels['teknosa']=DirectMarketplaceConnections::TEKNOSA['name'];
-        }
+        if($this->teknosaConnected($company))$labels['teknosa']=DirectMarketplaceConnections::TEKNOSA['name'];
         return $labels;
+    }
+
+    public function teknosaConnected(int $company):bool
+    {
+        if((new UpcomingPayoutStore($this->db))->fiesta()!==$company)return false;
+        $store=(new DirectMarketplaceConnections($this->db,$this->directStore))->status($company,'teknosa');
+        return $store['selected']&&$store['configured']&&!$store['hidden'];
     }
 
     public function channels(int $company,int $now,?string $homeChannel=null,bool $includeTeknosa=false):array

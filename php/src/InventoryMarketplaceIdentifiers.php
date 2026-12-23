@@ -56,10 +56,10 @@ final class InventoryMarketplaceIdentifiers
         return $display;
     }
 
-    public static function listing(array $row,array $evidence):?array
+    public static function listing(array $row,array $evidence,bool $includeTeknosa=false):?array
     {
         $provider=$row['provider'];
-        if(!in_array($provider,InventoryCatalogPage::LABELS,true)||$provider==='Shopify'||!MarketplaceVisibility::visible($provider)
+        if(!in_array($provider,InventoryCatalogPage::LABELS,true)||$provider==='Shopify'||(!MarketplaceVisibility::visible($provider)&&!($includeTeknosa&&$provider==='Teknosa'))
             ||$row['remote_id']===''||str_starts_with($row['remote_id'],'order-sku:')
             ||!empty($evidence['deleted'])||!empty($evidence['catalogRemoved']))return null;
         $display=self::capture($evidence);

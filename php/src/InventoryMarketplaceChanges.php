@@ -25,7 +25,7 @@ final class InventoryMarketplaceChanges
             if($auditId===false||$provider===''||$key===null||trim($query)!=='')
                 throw new \InvalidArgumentException('Değişikliğin ürün ve pazaryeri bilgisini kontrol edin.');
         }
-        $labels=(new InventoryStatusCoverage($this->db,$this->directStore))->connected($company);
+        $labels=(new InventoryStatusCoverage($this->db,$this->directStore))->homeConnected($company);
         if($provider!==''&&!in_array($provider,$labels,true))throw new \InvalidArgumentException('Bağlı ve görünür bir pazaryeri seçin.');
         if($provider!=='')$labels=[$provider];
         $ids=$key===null?null:$this->identifiers($company,$key);

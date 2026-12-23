@@ -24,6 +24,8 @@ final class InventorySourceStock
         $offers=self::excludeCatalogOnlySql($this->db);
         $rows=$this->db->all("SELECT l.product_key,l.provider,l.listing_key,l.remote_id,l.sku,l.source_quantity,l.observed_at,l.evidence,p.title FROM inventory_listings l LEFT JOIN inventory_products p ON p.company_id=l.company_id AND p.product_key=l.product_key WHERE l.company_id=? AND l.provider<>'Shopify' AND l.remote_id NOT LIKE 'order-sku:%' AND $offers AND l.product_key IN (".$in.')',$params);
         $cutoffs=$includeCataloguePresence?InventoryMarketplaceFilter::cutoffs($this->db,$company,array_column($rows,'provider')):[];
+        $includeTeknosa=$includeIdentifiers&&in_array('Teknosa',array_column($rows,'provider'),true)
+            &&(new InventoryStatusCoverage($this->db))->teknosaConnected($company);
         $now=time();
         $pazaramaSaleStart=null;
         if($includeVerifiedPazaramaSale&&in_array('Pazarama',array_column($rows,'provider'),true)){
@@ -51,7 +53,7 @@ final class InventorySourceStock
             $result[$row['product_key']][$id]=['provider'=>$row['provider'],'sku'=>$row['sku'],'quantity'=>$row['source_quantity']===null?null:(int)$row['source_quantity'],'observedAt'=>$row['observed_at'],'health'=>$health,'saleActive'=>$sale===1?true:($sale===0?false:null)];
             if(isset($cutoffs[$row['provider']]))$result[$row['product_key']][$id]['catalogPresent']=$observedAt>=$cutoffs[$row['provider']];
             if($includeIdentifiers&&($result[$row['product_key']][$id]['catalogPresent']??true)){
-                $identifiers=InventoryMarketplaceIdentifiers::listing($row,$evidence);
+                $identifiers=InventoryMarketplaceIdentifiers::listing($row,$evidence,$includeTeknosa);
                 if($identifiers!==null)$result[$row['product_key']][$id]['identifiers']=$identifiers;
             }
             if(($evidence['saleState']??null)==='depleted')$result[$row['product_key']][$id]['saleState']='depleted';
