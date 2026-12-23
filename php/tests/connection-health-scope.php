@@ -184,3 +184,26 @@ $db->run("INSERT INTO recent_orders(company_id,provider,external_id,payload,upda
 check($service->payout($terzi,'pazarama',[$job=>$waiting],true,true)['status']==='retry','First order must surface outstanding finance errors immediately');
 check($queue->runOne((int)$waiting['next_run'],[$name],null,[],$terzi),'Follow-up probe not claimed');
 check((int)$db->one("SELECT attempts FROM jobs WHERE company_id=? AND provider=?",[$terzi,$name])['attempts']===1,'Active periods count failures');
+
+// Only an actual, current panel observation is evidence of estimated payouts.
+$finance=new Omnigo\FinanceStore($db);
+$panelHealth=new MarketplaceServiceHealth($db,[],static fn():int=>$now);
+foreach(['idefix','pttavm'] as $provider){
+    $db->run("INSERT INTO records(company_id,kind,payload,updated) VALUES(?,?,'{}',?)",[$fiesta,'integration_'.$provider,$stamp]);
+    $connection=(new Omnigo\UpcomingPayoutStore($db))->connection($fiesta,$provider);
+    $key=Omnigo\UpcomingPayoutAdapter::stateKey($provider);
+    $valid=['connection'=>$connection,'checkedAt'=>$now-75,'days'=>[gmdate('Y-m-d',$now+86400)=>2500]];
+    foreach([['connection'=>'obsolete'],['checkedAt'=>$now+1],['checkedAt'=>$now-3601],['days'=>[]],['days'=>['invalid'=>0]],[]] as $override){
+        $finance->writeState($fiesta,$key,['published'=>$override+$valid],$finance->state($fiesta,$key));
+        $result=$panelHealth->channel($fiesta,$provider,[],[],true,true)['payouts'];
+        if($override){
+            check(empty($result['readVerified'])&&!isset($result['coverage']),$provider.' must not verify invalid panel data');
+            continue;
+        }
+        check($result['status']==='probe'&&$result['readVerified']&&$result['coverage']==='estimated_payouts'
+            &&$result['lastSuccessAt']===gmdate('c',$now-75)&&$result['count']===1
+            &&str_contains($result['message'],'tahmini hakediş')&&str_contains($result['message'],'Banka tahsilatı ayrıca doğrulanır'),
+            $provider.' must retain exact panel time and distinguish estimated payments');
+        check(!isset($panelHealth->channel($terzi,$provider,[],[],true,true)['payouts']['coverage']),'No cross-store evidence');
+    }
+}

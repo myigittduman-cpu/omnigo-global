@@ -200,6 +200,10 @@ final class DirectMarketplaceHealth
             };
         }
         $payouts=$stages['finance']??($transfer['provider']==='teknosa'?$unchecked:['status'=>'manual']);
+        if($transfer['provider']==='ciceksepeti' && $transfer['configured']){
+            $panel=CicekPayoutPanel::health($this->db,$company,$this->store);
+            if($panel!==null)$payouts=$panel+['coverage'=>'estimated_payouts'];
+        }
         if(isset($stages['finance'])){
             if($transfer['provider']==='amazontr'&&$payouts['status']==='ready')$payouts['status']='probe';
             $payouts['message']=$payouts['error']??($transfer['provider']==='amazontr'

@@ -16,6 +16,33 @@ const render=(items,admin=false,company='Mağaza')=>healthResult({
  items:items.map(item=>({companyId:4,active:true,status:'ready',companyName:company,...item}))
 },'',{admin});
 const cell=(html,id)=>html.split('data-health-matrix-cell="'+id+'"')[1].split('</td>')[0];
+const payoutCard=html=>html.match(/<li data-service="payouts">[\s\S]*?<\/li>/)[0];
+
+test('Finans hücresi ve kartı yalnızca hakediş kontrol saatini İstanbul saatinde gösterir',()=>{
+ for(const admin of [true,false])for(const channel of ['idefix','PTT AVM','Çiçeksepeti']){
+  const payouts={status:channel==='Çiçeksepeti'?'ready':'probe',coverage:'estimated_payouts',readVerified:true,lastSuccessAt:'2026-12-19T22:32:01Z'};
+  const html=render([{channel,lastSuccessAt:checkedAt,services:{payouts}}],admin);
+  const detail=cell(html,channel+':payouts');
+  const card=payoutCard(html);
+  assert.match(detail,/is-healthy">✓/);
+  assert.match(card,/health-badge ready/);
+  for(const content of [detail.split('</button>')[0],card]){
+   assert.match(content,/<small[^>]*>[^<]*20\.12\.2026.*01:32/);
+   assert.doesNotMatch(content,/12:12|Kısmi kapsam/);
+  }
+ }
+});
+
+test('Boş rapor, doğrulanmamış takvim ve geçersiz saat başarı olarak sunulmaz',()=>{
+ const channel='Çiçeksepeti';
+ const html=render([{channel,lastSuccessAt:checkedAt,services:{payouts:{status:'no_records',coverage:'estimated_payouts',lastSuccessAt:'invalid'}}}]);
+ for(const content of [cell(html,channel+':payouts'),payoutCard(html)]){
+  assert.match(content,/Taranan dönemde hakediş kaydı bulunmuyor/);
+  assert.doesNotMatch(content,/12:12|Invalid Date|is-healthy|health-badge ready/);
+ }
+ const apiOnly=render([{channel:'idefix',services:{payouts:{status:'probe',readVerified:true,lastSuccessAt:checkedAt}}}]);
+ assert.match(payoutCard(apiOnly),/Kısmi kapsam/);
+});
 const links=html=>[...html.matchAll(/<a [^>]*data-health-recovery [^>]*href="([^"]+)".*?<\/a>/g)];
 
 test('Pazarama empty payout stays neutral while other payment source failures remain visible',()=>{

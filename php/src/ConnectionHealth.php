@@ -164,7 +164,7 @@ final class ConnectionHealth
         $fields=array_flip(['companyId','companyName','channel','storeName','active','status','lastSuccessAt',
             'coverageFrom','nextRunAt','queueState','attempts','catalogEmpty','updateOperations','writeApprovalPending',
             'updateResult','updatesEnabled','provider','direct','marketplaceReadAt','externalStockOwner','writeAvailability','healthGrace']);
-        $serviceFields=array_flip(['status','lastSuccessAt','nextRunAt','lastProgressAt','failedScans','readVerified','attempts']);
+        $serviceFields=array_flip(['coverage','status','lastSuccessAt','nextRunAt','lastProgressAt','failedScans','readVerified','attempts']);
         $transferFields=array_flip(['status','pages','totalPages']);
         $items=[];
         foreach($report['items'] as $item){

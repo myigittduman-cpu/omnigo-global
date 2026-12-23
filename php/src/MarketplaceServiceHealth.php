@@ -38,7 +38,7 @@ final class MarketplaceServiceHealth
             $sources['payouts']=$panel!==null&&empty($status['readVerified'])?$panel:
                 [...$status,'message'=>$status['message']??($provider==='idefix'
                     ?($panel===null?'API sipariş satırı kazancını bildiriyor. Ödeme takvimi satıcı panelinden doğrulanır.'
-                        :'API sipariş kazançları güncel. Ödeme takvimi, satıcı panelindeki bir sonraki başarılı okumada yenilenecek.')
+                        :'Satıcı panelindeki tahmini hakedişler doğrulanamadı. API sipariş kazançları güncel. Gösterilen saat yalnızca sipariş kazançlarına aittir.')
                     :'Koçtaş’ın finans dönemi kayıtları okunur. Banka tahsilatı ayrıca doğrulanır.')];
         }elseif(isset(UpcomingPayoutAdapter::JOBS[$provider])||isset(UpcomingPayoutSource::PANEL_CHANNELS[$provider])){
             $sources['payouts']=$this->payout($company,$provider,$jobs,$configured,$active);
@@ -71,6 +71,11 @@ final class MarketplaceServiceHealth
         $now=$this->clock ? ($this->clock)() : time();
         if(!$connection)return null;
         $valid=($published['connection']??null)===$connection&&is_int($checked)&&$checked<=$now&&$checked>0;
+        $days=$published['days']??[];
+        $hasPayouts=is_array($days)&&array_filter($days,static fn($amount):bool=>is_int($amount)&&$amount>0)!==[];
+        $carry=$provider==='pttavm'&&is_array($published['carryForward']??null)
+            &&array_filter($published['carryForward'],static fn($amount):bool=>is_int($amount)&&$amount<0)!==[];
+        $hasReceipt=$valid&&is_array($days)&&($hasPayouts||$carry);
         if($provider==='pttavm'){
             $slug=FiestaPttWorker::scheduledStore($company,$connection,$this->pttPolicy);
             $offset=match([$slug,$panel['shop']]){
@@ -79,16 +84,19 @@ final class MarketplaceServiceHealth
                 ['terzioglu','Terzioğlu Shop']=>600,
                 default=>null,
             };
-            if($offset!==null)return self::pttTimer($now,$offset,$valid?$published:null);
+            if($offset!==null)return self::pttTimer($now,$offset,$hasReceipt?$published:null,$hasPayouts);
         }
         if(!$valid)return null;
-        $fresh=$now-$checked<=2*UpcomingPayoutAdapter::REFRESH_INTERVAL;
-        return ['status'=>$fresh?'probe':'stale','readVerified'=>$fresh,'lastSuccessAt'=>gmdate(DATE_ATOM,$checked),'nextRunAt'=>null,
-            'attempts'=>0,'count'=>count($published['days']??[]),
-            'message'=>!empty($published['carryForward'])?'Panelde sonraki döneme devreden bakiye var. Bu tutar beklenen ödemeye eklenmez.':'Satıcı panelindeki tahmini ödeme tarihleri ve tutarları okunuyor. Banka tahsilatı ayrıca doğrulanır.'];
+        $fresh=$hasReceipt&&$now-$checked<=2*UpcomingPayoutAdapter::REFRESH_INTERVAL;
+        $message=$fresh?'Satıcı panelindeki tahmini hakediş tarihleri ve tutarları okundu. Banka tahsilatı ayrıca doğrulanır.'
+            :'Satıcı panelindeki tahmini hakedişler güncel olarak doğrulanamadı.';
+        if($carry)$message.=' Devreden bakiye beklenen ödemeye eklenmez.';
+        return ['status'=>$fresh?'probe':'stale','readVerified'=>$fresh,'lastSuccessAt'=>$hasReceipt?gmdate(DATE_ATOM,$checked):null,'nextRunAt'=>null,
+            'attempts'=>0,'count'=>$hasReceipt?count($days):null,'message'=>$message,
+            ...($fresh&&$hasPayouts?['coverage'=>'estimated_payouts']:[])];
     }
 
-    private static function pttTimer(int $now,int $offset,?array $published):array
+    private static function pttTimer(int $now,int $offset,?array $published,bool $hasPayouts):array
     {
         // Each receipt belongs to the last scheduled slot. Allow the second missed run its full timeout.
         $next=static fn(int $at):int=>intdiv($at-$offset,900)*900+$offset+900;
@@ -98,12 +106,13 @@ final class MarketplaceServiceHealth
         $message.=match(true){
             $checked===null=>'İlk doğrulanmış okuma bekleniyor.',
             $stale=>'Son iki kontrolde yeni kayıt alınamadı. Sunucu görevini ve satıcı oturumunu kontrol edin.',
-            default=>'Ödeme takvimi tahminidir. Banka tahsilatı ayrıca doğrulanır.',
+            default=>'Satıcı panelindeki tahmini hakediş takvimi okundu. Banka tahsilatı ayrıca doğrulanır.',
         };
         if(!empty($published['carryForward']))$message.=' Devreden bakiye beklenen ödemeye eklenmez.';
         return [
             'status'=>$checked===null?'waiting':($stale?'stale':'probe'),
             'readVerified'=>$checked!==null&&!$stale,
+            ...($checked!==null&&!$stale&&$hasPayouts?['coverage'=>'estimated_payouts']:[]),
             'lastSuccessAt'=>$checked===null?null:gmdate(DATE_ATOM,$checked),
             'nextRunAt'=>gmdate(DATE_ATOM,$next($now)),
             'attempts'=>0,'count'=>$checked===null?null:count($published['days']??[]),'message'=>$message,

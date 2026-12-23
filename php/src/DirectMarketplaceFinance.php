@@ -94,6 +94,7 @@ final class DirectMarketplaceFinance
     public static function upcoming(Database $db,int $company,array $channels,string $today):array
     {
         return array_merge(
+            CicekPayoutPanel::upcoming($db,$company,$channels,$today),
             self::upcomingCycles($db,$company,$channels,$today,'mediamarkt'),
             self::upcomingCycles($db,$company,$channels,$today,'teknosa')
         );

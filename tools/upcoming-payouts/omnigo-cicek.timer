@@ -1,0 +1,10 @@
+[Unit]
+Description=Read Fiesta Ciceksepeti upcoming payouts every 15 minutes
+
+[Timer]
+OnCalendar=*-*-* *:07,22,37,52:00
+Persistent=true
+AccuracySec=10s
+
+[Install]
+WantedBy=timers.target

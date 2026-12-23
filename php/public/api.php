@@ -8,6 +8,14 @@ try {
     if (!is_file($configPath)) \Omnigo\Http::fail(503,'Portal kurulum hazırlığı devam ediyor.');
     $config = \Omnigo\PortalConfiguration::load($configPath);
     $config = \Omnigo\PortalAccess::configure($config, $_SERVER['HTTP_HOST'] ?? '');
+    if (parse_url($_SERVER['REQUEST_URI'],PHP_URL_PATH)==='/api/cicek-panel-worker') {
+        \Omnigo\Http::protect($config);
+        if (!empty($config['store_review']) || ($config['portal_role'] ?? null) !== 'admin'
+            || \Omnigo\PortalMaintenance::startedAt() !== null) {
+            \Omnigo\Http::fail(403,'Erişim reddedildi.');
+        }
+        \Omnigo\CicekPayoutPanel::handle(new \Omnigo\Database($config['database']));
+    }
     if (parse_url($_SERVER['REQUEST_URI'],PHP_URL_PATH)==='/api/idefix-panel-worker') {
         \Omnigo\Http::protect($config);
         if (!empty($config['store_review']) || ($config['portal_role'] ?? null) !== 'admin'
