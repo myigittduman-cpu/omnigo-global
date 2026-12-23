@@ -84,7 +84,16 @@ final class MarketplaceServiceHealth
                 ['terzioglu','Terzioğlu Shop']=>600,
                 default=>null,
             };
-            if($offset!==null)return self::pttTimer($now,$offset,$hasReceipt?$published:null,$hasPayouts);
+            if($offset!==null){
+                // A scheduled PTT reader verifies both seller and report even for an explicit empty list.
+                $empty=$valid&&($published['days']??null)===[]&&($published['carryForward']??null)===[];
+                $result=self::pttTimer($now,$offset,($hasReceipt||$empty)?$published:null,$hasPayouts);
+                if($empty&&$result['readVerified']){
+                    $result['status']='no_records';
+                    $result['message']='PTT AVM raporu doğrulandı. Yaklaşan ödeme kaydı bulunmuyor.';
+                }
+                return $result;
+            }
         }
         if(!$valid)return null;
         $fresh=$hasReceipt&&$now-$checked<=2*UpcomingPayoutAdapter::REFRESH_INTERVAL;

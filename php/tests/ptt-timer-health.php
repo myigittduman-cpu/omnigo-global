@@ -41,8 +41,15 @@ foreach($stores as $slug=>[$company,$name,$offset]){
         continue;
     }
     expectTimer($initial['status']==='waiting'&&!$initial['readVerified']&&$initial['lastSuccessAt']===null&&$initial['count']===null,'No invented receipt');
+    $key=UpcomingPayoutAdapter::stateKey('pttavm');
+    $empty=['checkedAt'=>$slot+10,'connection'=>$company.':1','days'=>[],'carryForward'=>[]];
+    $finance->writeState($company,$key,['published'=>$empty],null);
+    $seen=$inspect($company,$slot+60,$policy);
+    expectTimer($seen['status']==='no_records'&&$seen['readVerified']&&strtotime($seen['lastSuccessAt'])===$slot+10
+        &&$seen['count']===0&&!isset($seen['coverage']),'Verified empty schedule keeps its real read time');
+    expectTimer($inspect($company,$slot+2200,$policy)['status']==='stale','Empty reports also expire');
     $snapshot=['checkedAt'=>$slot+25,'connection'=>$company.':1','days'=>[],'carryForward'=>['2026-12-24'=>-100]];
-    $finance->writeState($company,UpcomingPayoutAdapter::stateKey('pttavm'),['published'=>$snapshot],null);
+    $finance->writeState($company,UpcomingPayoutAdapter::stateKey('pttavm'),['published'=>$snapshot],$finance->state($company,$key));
     foreach([25,899,900,1799,1800,2039,2040,2700,3599] as $seconds){
         $now=$slot+$seconds;
         $result=$inspect($company,$now,$policy);
