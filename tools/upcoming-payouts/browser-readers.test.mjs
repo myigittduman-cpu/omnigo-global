@@ -70,13 +70,13 @@ test('Koçtaş devreden bakiye dahil nihai tahmini okur ve sıfırı ayrı tutar
 
 test('idefix ödeme tarihlerini tek tek okur ve panel toplamıyla doğrular',async()=>{
   const payments={'23/11/2026':'13.598,30 TL','30/11/2026':'242.325,60 TL'};
-  let selected='',expanded=false,total='255.923,90 TL';
+  let selected='',expanded=false,loading=true,total='255.923,90 TL';
   const field={...node(''),focus(){},dispatchEvent(){expanded=true;},getAttribute(name){
     return name==='aria-expanded'?String(expanded):'menu';
   }};
   const button=()=>({...node(''),getAttribute:()=> 'Remove '+selected,click(){selected='';expanded=true;}});
-  const form={...node('',{'[role="combobox"]':[field],'button[aria-label^="Remove "]':()=>selected?[button()]:[]}),
-    get innerText(){return 'Toplam Gelecek Tahmini Ödeme: '+total;}};
+  const form={...node('',{'[role="combobox"]':[field],'[aria-label^="Remove "]':()=>selected?[button()]:[]}),
+    get innerText(){if(loading){loading=false;return 'Toplam Gelecek Tahmini Ödeme:';}return 'Toplam Gelecek Tahmini Ödeme: '+total;}};
   const amountLabel={...node('Tutar Bilgisi'),parentElement:{parentElement:form,
     get innerText(){return 'Tutar Bilgisi\n'+(payments[selected]??'');}}};
   const opts=()=>Object.keys(payments).filter(label=>label!==selected).map(label=>({...node(label),click(){

@@ -109,10 +109,12 @@
       const line=form.innerText.split('\n').map(clean).find(item=>item.startsWith(phrase));
       return cents(line?.slice(phrase.length));
     };
-    const expectedCents=total();
+    const expectedCents=(await wait(()=>{
+      try{return {value:total()};}catch{return null;}
+    },'idefix toplam tutarı yüklenemedi.')).value;
     const field=visible('[role="combobox"]',form)[0];
     if (!field || !heading.isConnected) abort('idefix ödeme seçimi okunamadı.');
-    const selected=()=>visible('button[aria-label^="Remove "]',form);
+    const selected=()=>visible('[aria-label^="Remove "]',form).filter(el=>/^Remove \d{1,2}[./]\d{1,2}[./]\d{4}$/.test(el.getAttribute('aria-label')));
     for (const button of selected()) button.click();
     chooseOption(field);
     const menu=await wait(()=> {
