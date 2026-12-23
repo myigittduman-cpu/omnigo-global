@@ -85,7 +85,10 @@ test('Fresh prices, comparisons, rank, explicit buybox loss and Istanbul time',(
 
 test('Unverified offers, invalid identifiers, stale and future observations have no inferred amounts or status',()=>{
  const absent=changed({competitorAt:undefined});
- for(const patch of [{listingKey:'bad'},{competitorCents:'123',ownOfferRank:0,buyboxWon:'true'},
+ const invalid=changed({listingKey:'bad'});
+ assert.doesNotMatch(invalid,/data-open-price|data-price-preview|Sizde|<time /);
+ assert.ok(!invalid.includes(money(row.competitorCents)));
+ for(const patch of [{competitorCents:'123',ownOfferRank:0,buyboxWon:'true'},
   ...[stamp(-21600001),stamp(1),'2026-02-29T03:30:00Z','2026-03-01T03:30:00',null].map(competitorAt=>({competitorAt}))]){
   assert.equal(changed(patch),absent);
  }
@@ -109,9 +112,10 @@ test('History is tied to the fresh minimum and one validated observation per Ist
  const patch={competitorSellerName:'Örnek & Eşya',competitorHistory:[earlier,latest]};
  const table=changed(patch);
  assert.match(table,/data-open-price="[a-f0-9]{64}"/);
- assert.match(table,/data-open-history[^>]+aria-haspopup="dialog"/);
+ assert.doesNotMatch(table,/data-open-history|aria-haspopup="dialog"/);
+ assert.match(table,/<template data-observations>/);
  assert.doesNotMatch(table,/<details data-price-history/);
- assert.doesNotMatch(changed({competitorCents:null}),/data-open-price|data-open-history/);
+ assert.doesNotMatch(changed({competitorCents:null}),/data-price-preview|data-open-history/);
  assert.match(table,/Örnek &amp; Eşya/);
  assert.ok(table.includes(money(earlier.priceCents)));
  assert.match(table,/Fiyat geçmişi \(2\)/);

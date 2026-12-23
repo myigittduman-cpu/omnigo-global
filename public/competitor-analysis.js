@@ -71,7 +71,8 @@ function competitorPrice(row,offer,clock){
  if(!offer?.price)return '—';
  const name=offer.seller?`<small class="competitor-seller">${esc(offer.seller)}</small>`:'';
  if(!offer.history.length)return amount(offer.price)+name;
- return html`<button type="button" data-open-history data-sku="${esc(row.sku)}" aria-haspopup="dialog" title="Fiyat geçmişi (${offer.history.length})">${amount(offer.price)}</button><template><div data-price-history>
+ return html`${amount(offer.price)}<template data-observations><div data-price-history>
+  <strong>Fiyat geçmişi (${offer.history.length})</strong>
   <small>Son 30 gün · Günün son gözlemi</small>
   <ol>${offer.history.slice().reverse().map(point=>`<li><time datetime="${esc(point.at)}">${clock.format(Date.parse(point.at))}</time> <strong>${money(point.priceCents)}</strong></li>`).join('')}</ol>
  </div></template>${name}`;
@@ -85,7 +86,7 @@ function productRow({row,offer},clock){
  const status=offer?.won==null?'—':esc(t(offer.won?'Sizde':'Sizde değil'));
  const alert=offer?.change?`<strong class="competitor-event" data-buybox-change="${offer.change}">${esc(t(offer.won?'Buybox kazanıldı':'Buybox kaybedildi'))}</strong><time datetime="${esc(row.buyboxChangedAt)}">${clock.format(Date.parse(row.buyboxChangedAt))}</time>`:'';
  const preview=previewControl(row,offer),label=esc(row.name||sku||'—');
- const product=preview?html`<button type="button" data-open-price="${row.listingKey}" data-sku="${esc(sku)}" data-prices="Satış fiyatı · ${amount(row.priceCents)} / En düşük rakip · ${amount(offer.price)}" title="Fiyat önerisi">${label}</button><template>${preview}</template>`:`<strong>${label}</strong>`;
+ const product=/^[a-f0-9]{64}$/.test(row.listingKey)?html`<button type="button" data-open-price="${row.listingKey}" data-sku="${esc(sku)}" data-prices="Satış fiyatı · ${amount(row.priceCents)} / En düşük rakip · ${amount(offer?.price)}" title="Fiyat önerisi ve geçmişi">${label}</button><template>${preview}</template>`:`<strong>${label}</strong>`;
  return html`<tr>
   <td>${product}</td><td>${code}</td>
   <td>${amount(row.priceCents)}</td><td>${competitorPrice(row,offer,clock)}</td><td>${gap}</td>

@@ -1,21 +1,21 @@
-.competitor-analysis :is([data-open-price],[data-open-history]){
+.competitor-analysis [data-open-price]{
  background:none;border:0;padding:5px 0;color:inherit;cursor:pointer;text-align:start;font:inherit;font-weight:600;white-space:normal;overflow-wrap:anywhere
 }
-.competitor-analysis :is([data-open-price]:hover,[data-open-history]){color:var(--analysis-gold);text-decoration:underline;text-underline-offset:4px}
+.competitor-analysis [data-open-price]:hover{color:var(--analysis-gold);text-decoration:underline;text-underline-offset:4px}
 .competitor-analysis .offer-tabs:not([hidden]){display:flex;gap:8px;padding-block:6px;overflow:auto}
 .competitor-analysis .offer-tabs span{display:flex;border:1px solid var(--analysis-line);border-radius:10px;flex:none}
-.competitor-analysis .offer-tabs span button,.competitor-analysis [data-history-popup] button{background:none;border:0;color:inherit;font:inherit;cursor:pointer;padding:10px;border-radius:8px}
+.competitor-analysis .offer-tabs span button{background:none;border:0;color:inherit;font:inherit;cursor:pointer;padding:10px;border-radius:8px}
 .competitor-analysis .offer-tabs [data-offer-tab]{max-width:min(42vw,240px);white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
 .competitor-analysis .offer-tabs button[aria-pressed=true]{background:linear-gradient(115deg,#dabe7c,#f8e6ad);color:#161d2a}
 .competitor-analysis .offer-editing>:not(.offer-tabs,.offer-panels),.competitor-analysis .dialog-body [hidden]{display:none!important}
-.competitor-analysis [data-offer-panel]{width:min(100%,690px);margin:auto;padding:clamp(12px,3vw,32px);border:1px solid var(--analysis-line);border-radius:16px;overflow-wrap:anywhere}
+.competitor-analysis [data-offer-panel]{width:min(100%,1120px);margin:auto;padding:clamp(12px,3vw,32px);border:1px solid var(--analysis-line);border-radius:16px;overflow-wrap:anywhere}
 .competitor-analysis [data-offer-panel] h3{margin-block:12px;color:var(--analysis-gold)}
 .competitor-analysis [data-offer-panel] .competitor-calculator{padding:16px;gap:14px;margin-block:18px}
 .competitor-analysis [data-offer-panel] :is(input,select){min-width:0;width:100%}
 .competitor-analysis [data-offer-panel] output{color:var(--analysis-gold);font-weight:600}
-.competitor-analysis dialog[data-history-popup]{position:fixed;inset:0;margin:auto;width:min(440px,94vw);height:fit-content;max-height:85dvh;padding:20px;border-radius:16px;background:var(--surface,#212c3d);color:var(--text,#eff2f7);border:1px solid var(--analysis-line);overflow:auto}
-.competitor-analysis [data-history-popup]::backdrop{background:#061022aa}
-.competitor-analysis [data-history-popup]>div:first-child{display:flex;justify-content:space-between;align-items:center;color:var(--analysis-gold)}
+
+
+
 @media(max-width:600px){.competitor-analysis [data-offer-panel] .competitor-calculator label{grid-template-columns:minmax(0,1fr)}}
 dialog.competitor-analysis{
  --analysis-line:var(--control-border,#3f4c60);
@@ -71,7 +71,14 @@ dialog.competitor-analysis{
 .competitor-analysis .competitor-event[data-buybox-change=lost]{color:var(--danger,#f89988)}
 .competitor-analysis .competitor-seller{max-width:220px;white-space:normal;overflow-wrap:anywhere;color:var(--muted,#bac7d5)}
 .competitor-analysis [data-price-history]{font-size:12px;font-weight:400}
-.competitor-analysis [data-price-history] summary{cursor:pointer;color:var(--analysis-gold);padding-block:5px}
+.competitor-analysis .offer-columns{display:grid;grid-template-columns:1.25fr 1fr;gap:24px;margin-block:22px}
+.competitor-analysis .offer-columns>div{min-width:0}
+.competitor-analysis .offer-columns :is(.offer-history,.offer-fields){padding-top:4px}
+.competitor-analysis .offer-columns strong{font-size:16px;color:var(--analysis-gold)}
+.competitor-analysis .offer-history small{display:block;margin-block:10px}
+.competitor-analysis .offer-history [data-price-history] ol{max-height:420px;padding:12px}
+.competitor-analysis .offer-history li strong{font-size:14px}
+@media(max-width:900px){.competitor-analysis .offer-columns{grid-template-columns:minmax(0,1fr)}}
 .competitor-analysis [data-price-history] small{font-size:12px}
 .competitor-analysis [data-price-history] ol{
  max-height:220px;overflow:auto;list-style:none;padding:0 8px;margin:6px 0 0;border:1px solid var(--analysis-line);border-radius:8px;
