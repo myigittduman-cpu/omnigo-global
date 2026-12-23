@@ -39,6 +39,32 @@ dialog.competitor-analysis{
  font-size:13px;line-height:1.5;
 }
 .competitor-analysis .competitor-info strong{color:var(--analysis-gold);font-size:14px}
+.competitor-analysis .competitor-filters{display:flex;align-items:center;flex-wrap:wrap;gap:8px;font-size:13px}
+.competitor-analysis .competitor-filters strong{margin-inline-end:6px}
+.competitor-analysis .competitor-filters .btn{min-height:38px;font-size:13px;padding:8px 12px}
+.competitor-analysis .competitor-filters .btn[aria-pressed=true]{
+ color:var(--analysis-gold);border-color:currentColor;box-shadow:inset 0 -2px currentColor;
+ background:color-mix(in srgb,var(--analysis-gold) 10%,transparent);
+}
+.competitor-analysis .competitor-event,.competitor-analysis .competitor-seller{
+ display:block;font-size:12px;margin-block:4px;color:var(--success,#90deba);
+}
+.competitor-analysis .competitor-event[data-buybox-change=lost]{color:var(--danger,#f89988)}
+.competitor-analysis .competitor-seller{max-width:220px;white-space:normal;overflow-wrap:anywhere;color:var(--muted,#bac7d5)}
+.competitor-analysis [data-price-history]{font-size:12px;font-weight:400}
+.competitor-analysis [data-price-history] summary{cursor:pointer;color:var(--analysis-gold);padding-block:5px}
+.competitor-analysis [data-price-history] small{font-size:12px}
+.competitor-analysis [data-price-history] ol{
+ max-height:220px;overflow:auto;list-style:none;padding:0 8px;margin:6px 0 0;border:1px solid var(--analysis-line);border-radius:8px;
+}
+.competitor-analysis [data-price-history] li{display:flex;justify-content:space-between;gap:12px;padding-block:6px}
+.competitor-analysis [data-price-history] li+li{border-top:1px solid var(--analysis-line)}
+.competitor-analysis [data-price-preview] summary{color:var(--analysis-gold);cursor:pointer;padding-block:6px;font-size:13px}
+.competitor-analysis .competitor-calculator{display:grid;gap:8px;padding:10px;border:1px solid var(--analysis-line);border-radius:10px}
+.competitor-analysis .competitor-calculator :is(label,small){font-size:12px;white-space:normal}
+.competitor-analysis .competitor-calculator label{display:grid;grid-template-columns:minmax(0,1fr) minmax(95px,43%);gap:6px;align-items:center}
+.competitor-analysis .competitor-calculator input{min-width:0;width:100%;height:42px;font-size:16px;text-align:end}
+.competitor-analysis .competitor-calculator output{font-size:13px;font-weight:600;color:var(--analysis-gold)}
 .competitor-analysis .competitor-scroll{
  min-width:0;max-width:100%;overflow:auto;border-radius:12px;border:1px solid var(--analysis-line);
 }
@@ -68,5 +94,7 @@ dialog.competitor-analysis{
  .competitor-analysis .competitor-channels .btn{flex-direction:column;justify-content:center;gap:5px;text-align:center;padding:8px;font-size:13px}
  .competitor-analysis form input{grid-column:1/-1}
  .competitor-analysis .competitor-info{font-size:12px}
+ .competitor-analysis .competitor-filters{flex-wrap:nowrap;overflow-x:auto;white-space:nowrap}
+ .competitor-analysis .competitor-filters .btn{flex:none;min-height:44px}
  .competitor-analysis .competitor-scroll :is(th,td){padding:13px 10px}
 }

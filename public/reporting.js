@@ -13,6 +13,7 @@ import {esc,now,openDialog,toast} from './ui.js';
 import {workspaceToken,sameWorkspace} from './workspace-context.js';
 import {analysisShell,analysisResult,analysisOutputActions,dailyManagerAllowed,dailyManagerFigures,managerRange} from './report-view.js';
 import {salesTurnoverVisible} from './sales-turnover.js';
+import {bindStockInsights} from './report-stock-insights.js';
 import {bindSalesMap} from './sales-map.js';
 import {analysisPeriodButtons,analysisPeriodRange,emptyMonthlyTotals,futureMonthReport} from './analysis-periods.js';
 import {productPageData,reportProducts} from './report-products.js';
@@ -117,6 +118,7 @@ export function bindReporting(app,state,{navigate}={}){
  const map=mapRoot?bindSalesMap(mapRoot,{company:token.company,current:valid}):null;
  const showingMap=()=>mapRoot&&!mapRoot.hidden;
  const manager=view==='analytics'&&!shopify?managerComparison(state,()=>valid()&&!showingMap(),()=>root.querySelector('[data-manager-figures]')):null;
+ const stockInsights=view==='analytics'&&!shopify?bindStockInsights(root,state,()=>valid()&&!showingMap()&&matchesAnalysisReport(report)):null;
  const mapRequestRange=()=>({...analysisRequestRange(),...(state.reportFilters.period==='history'?{history:1}:{})});
  const paintAnalysisPeriods=today=>paintContent(analysisToolbar,analysisPeriodButtons(state.reportFilters.period,today));
  const analysisRequestRange=(today=now())=>{
@@ -169,10 +171,12 @@ export function bindReporting(app,state,{navigate}={}){
    const result=root.querySelector('.report-result');
    result.dataset.reportHasContent='true';
    const expanded=result.querySelector('[data-manager-summary]')?.open;
+   const stockExpanded=result.querySelector('[data-stock-insights]')?.open;
    paintContent(result,analysisResult(reportWithVisibility(),state.reportFilters.hidden,state));
    const details=result.querySelector('[data-manager-summary]');
    if(details&&expanded)details.open=true;
    manager?.paint();
+   stockInsights?.(report,stockExpanded);
    const downloads=analyticsActionsHost.querySelector('.report-downloads');
    if(!canExportAnalysis())downloads?.remove();
    else if(!downloads)analyticsActionsHost.insertAdjacentHTML('beforeend',analysisOutputActions());

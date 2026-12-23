@@ -10,6 +10,7 @@ import {marketplaceVisible} from './marketplace-visibility.js';
 import {analysisMeasures,formatSalesMeasure,visibleSalesBreakdown} from './analysis-metrics.js';
 import {analysisPeriodButtons,analysisPeriodRange} from './analysis-periods.js';
 import {manualSalesReport} from './manual-sales-view.js';
+import {insightSection} from './report-stock-insights.js';
 import {calendarToday,shiftCalendarDay} from './calendar-date.js';
 import {customerCan} from './customer-access.js';
 export function analysisShell(state){
@@ -111,6 +112,6 @@ export function analysisResult(report,hidden=[],state=null){
  const range=report.from===state?.data?.marketplaceSales?.historyStart&&report.to===now()?'':i18nHtml`<p class="report-note">Seçili dönem ${date(report.from)} – ${date(report.to)}</p>`;
  const distribution=sales?i18nHtml`<section class="report-panel monthly-sales"><div class="report-section-title"><h2>Pazaryeri satışları</h2></div>${sales.table}</section>`:'';
  const daily=dailyManagerAllowed(state)?i18nHtml('<details class="report-panel" data-manager-summary><summary><strong>Günlük yönetici raporu</strong> · Son iki tam gün</summary><div data-manager-figures aria-live="polite"></div></details>'):'';
- return i18nHtml`${range}${incomplete?i18nHtml('<p class="report-note">Toplamlar doğrulanmış kayıtları içerir.</p>'):''}<p class="report-export-status" role="status"></p>${summary}${daily}${distribution}${notes.map(n=>i18nHtml`<p class="report-warning">${esc(n)}</p>`).join('')}<section class="report-panel report-products" data-report-products>${reportProducts(report.products,{report})}</section>${chart}`;
+ return i18nHtml`${range}${incomplete?i18nHtml('<p class="report-note">Toplamlar doğrulanmış kayıtları içerir.</p>'):''}<p class="report-export-status" role="status"></p>${summary}${daily}${insightSection(state,report)}${distribution}${notes.map(n=>i18nHtml`<p class="report-warning">${esc(n)}</p>`).join('')}<section class="report-panel report-products" data-report-products>${reportProducts(report.products,{report})}</section>${chart}`;
 }
 

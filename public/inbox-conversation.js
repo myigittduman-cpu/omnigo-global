@@ -7,6 +7,7 @@ import {esc,toast} from './ui.js';
 import {workspaceToken,sameWorkspace} from './workspace-context.js';
 import {activeReplyState,enqueueInboxReply,replyJobDetail,replyRequestId as nonce,sourceAnsweredLabel,watchReplyDelivery} from './inbox-reply-delivery.js';
 import {confirmAction} from './action-confirmation.js';
+import {bindReplyAssistant} from './inbox-assistant.js';
 import {bindReplyTemplates,hasReplyPlaceholder,replyTemplateMarkup,replyTemplates} from './inbox-reply-templates.js';
 
 import {inboxMessageCopyButton,inboxQuestionMetadata} from './inbox-question-list.js';
@@ -90,6 +91,11 @@ export function bindConversation(root,state,render,reload){
   if(!event.repeat&&form.elements.body.value.trim())form.requestSubmit();
  };
  bindReplyTemplates(container,state,conversation,form.elements.body);
+ bindReplyAssistant(form,()=>{
+  const r=conversation.record;
+  if(state.demo||r!==record||r.data?.partial||r.readOnly||r.canReply===false)return null;
+  return {question:r.messages?.findLast(m=>m.sender==='CUSTOMER_USER')?.body,title:r.data?.title};
+ },current,state);
  const refreshLocal=async()=>{if(!current()||state.view!=='inbox')return;try{const next=await api(`/inbox/threads/${record.id}?${scope}`);if(!current())return;const changed=JSON.stringify(next)!==JSON.stringify(conversation.record);conversation.record=next;if(changed){await reload(state);if(!current())return;window.dispatchEvent(new Event('omnigo-inbox-read'));render();return;}if(next.jobs.some(job=>activeReplyState(job.state)))refreshTimer=setTimeout(refreshLocal,4000);}catch(error){if(current()){conversation.error=error.message;render();}}};
  if(record.jobs.some(job=>activeReplyState(job.state))&&!conversation.watchedReply)refreshTimer=setTimeout(refreshLocal,4000);
  container.querySelector('[data-refresh-conversation]').onclick=async event=>{event.currentTarget.disabled=true;try{await api(`/inbox/threads/${record.id}/refresh?${scope}`,'POST',{});await refreshLocal();}catch(error){if(current()){conversation.error=error.message;render();}}};

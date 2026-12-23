@@ -1,4 +1,5 @@
 import {dialogScrollArea} from './dialog-view.js';
+import {bindAssistantSettings} from './assistant-settings.js';
 import {openManagementScreen} from './management-screen.js';
 import {customerManagementCards} from './customer-page.js';
 import {bindCustomerActions} from './customer-actions.js';
@@ -76,7 +77,8 @@ export async function openSettings(state,options={}){
  const active=()=>dialog.open&&body.isConnected&&state.user===user&&sameWorkspace(state,workspace);
  try{saved=user.preferences||await loadPreferences(user);}catch(error){if(active())body.innerHTML=i18nHtml`<p class="form-error" role="alert">${esc(error.message)}</p>`;return;}
  if(!active())return;
- const categories=user.role==='admin'&&saved.canManageApplication===true?{...sections,management:['Uygulama Yönetimi','Ortak düzen ve ayarların kapsamı'],history:['Değişiklik geçmişi','Yönetim ve hesap hareketleri']}:sections;
+ const categories=user.role==='admin'&&saved.canManageApplication===true?{...sections,management:['Uygulama Yönetimi','Ortak düzen ve ayarların kapsamı'],history:['Değişiklik geçmişi','Yönetim ve hesap hareketleri']}: { ...sections };
+ if(Number(state.company)>0&&!state.demo)categories.assistant=['Yapay zekâ ve otomasyon','Bu cihazdaki yanıt önerileri ve işlem kuralları'];
  let section=Object.hasOwn(categories,initialSection)?initialSection:null;
  let detail=null,switching=false,passwordObserver,stopTableSync,stopHealth;
  // Home bypasses the detail's regular Back event. Never submit a security form on exit.
@@ -117,9 +119,14 @@ export async function openSettings(state,options={}){
   if(!section){panel.replaceChildren();panel.removeAttribute('aria-label');return;}
   const transfers=section==='transfers'&&user.role==='admin'&&activeCompany;
   const management=section==='management'&&saved.canManageApplication===true&&user.role==='admin';
-  const content=section==='mail'&&gmailVisible(state)?gmailSettingsPanel():section==='health'&&user.role==='admin'?systemHealthPanel():management?managementHome(activeCompany):transfers?tableSyncPanel(activeCompany):settingsContent(section,user,saved.preferences,company,workspaceMenuLabelText(state,'shipments'),saved.canManageApplication===true);
+  const content=section==='assistant'?i18nHtml`<section class="panel"><h3>Yanıt önerileri</h3>
+   <label><input type="checkbox" data-reply-enabled> Bu cihazda seçili mağaza için yerel yanıt önerilerini kullan</label>
+   <p>Yalnızca yanıt yetkiniz olan sorularda çalışır. Taslaklar otomatik gönderilmez.</p>
+   <h3>Otomasyon</h3><p>Ürün eşleştirmeleri ve fiyat önerileri inceleme amaçlıdır. Otomatik fiyat değişikliği kapalı.</p>
+   ${user.role==='admin'?i18nT('Aktarım görevlerini Bakım ve Sistem Sağlığı bölümünden izleyebilirsiniz.'):''}</section>`:section==='mail'&&gmailVisible(state)?gmailSettingsPanel():section==='health'&&user.role==='admin'?systemHealthPanel():management?managementHome(activeCompany):transfers?tableSyncPanel(activeCompany):settingsContent(section,user,saved.preferences,company,workspaceMenuLabelText(state,'shipments'),saved.canManageApplication===true);
   panel.setAttribute('aria-label',sectionTitle(section));
   panel.innerHTML=i18nHtml`${content}<p class="form-error" data-settings-error role="alert"></p><p data-settings-status role="status"></p>`;
+  if(section==='assistant')bindAssistantSettings(panel,state,()=>active()&&section==='assistant');
   if(section==='theme')bindHomePreview(panel);
   if(section==='mail'&&gmailVisible(state))void bindGmailSettings(panel,{company:activeCompany,drafts,current:()=>active()&&section==='mail'});
   if(section==='health'&&user.role==='admin')stopHealth=bindSystemHealth(panel,()=>active()&&section==='health',{

@@ -365,7 +365,13 @@ export function bindInventory(app,state,{openSection}={}){
   if(button.hasAttribute('data-stock-sources')){if(!permissions().viewMarketplaceStocks)return;openMarketplaceStockDetails(item);return;}
   if(button.hasAttribute('data-stock-image')){openInventoryImage(item,{admin:model.admin,endpoint,current,refresh});return;}
   if(button.hasAttribute('data-stock-remove')||button.hasAttribute('data-stock-restore')){void visibility(item,button.hasAttribute('data-stock-restore')?'restore':'remove');return;}
-  if(button.hasAttribute('data-store-sale'))recordSale(item);else if(button.hasAttribute('data-stock-matching'))openProductMatching(item,{endpoint,current,refresh,providers:model.data.providers});else if(permissions().viewMovements)openInventoryHistory({company:token.company,item,endpoint,current});
+  if(button.hasAttribute('data-store-sale'))recordSale(item);
+  else if(button.hasAttribute('data-stock-matching')){
+   const canSuggest=provider=>current()&&item.manual&&!item.removed&&!direct&&!state.demo&&
+    (state.user.role==='admin'||(usesStoreOverview(state)&&state.data.workspaceAccess.storeOperator===true))&&
+    permissions().viewMarketplaceStocks&&state.data?.inventoryLayout?.marketplaceChannels?.includes(provider)===true;
+   openProductMatching(item,{endpoint,current,refresh,providers:model.data.providers,canSuggest});
+  }else if(permissions().viewMovements)openInventoryHistory({company:token.company,item,endpoint,current});
  });
  async function visibility(selection,action){
   const items=Array.isArray(selection)?selection:[selection];

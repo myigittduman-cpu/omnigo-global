@@ -53,6 +53,46 @@ try {
     $check($cache->decorate(8,$page)===$page,'no cross-store access');
     $other=['provider'=>'Hepsiburada']+$page;
     $check($cache->decorate(7,$other)===$other,'no cross-provider access');
+    $hb = $cache->revision(7,'hepsiburada');
+    $named = ['relationship'=>'competitor','identity'=>'identified','priceCents'=>9500,'sellerName'=>'Örnek & Eşya'];
+    $analysis = ['autoPricingAllowed'=>false,'lowestCompetitorCents'=>9500,'offers'=>[
+        ['priceCents'=>8500,'relationship'=>'uncertain','sellerName'=>'Unknown']+$named,
+        ['priceCents'=>11000,'sellerName'=>'Expensive']+$named,$named]];
+    $hbPath=$dir.'/'.hash('sha256','7:hepsiburada').'.json';
+    $days=[];
+    for ($i=30;$i>0;--$i) $days[]=[$at-86400*$i,9000+$i];
+    file_put_contents($hbPath.'.history',json_encode(['revision'=>$hb,'items'=>[$a=>$days]]));
+    $cache->save(7,'hepsiburada',$hb,[$a=>$analysis],$at);
+    $record=$cache->decorate(7,$other)['items'][0];
+    $history=$record['competitorHistory'];
+    $check($record['competitorSellerName']==='Örnek & Eşya','only verified minimum merchant');
+    $check(count($history)===min(30,intdiv($at+10800,86400)-intdiv(time()+10800,86400)+30)
+        && end($history)===['at'=>gmdate('c',$at),'priceCents'=>9500],'bounded Istanbul daily history');
+    $check(!str_contains(json_encode($history),'seller'),'history has prices and dates only');
+    $check($cache->decorate(7,['showPrices'=>false,'items'=>[$record]]+$other)['items'][0]===$other['items'][0],
+        'revoke history and name when sales permission is removed');
+    $check($cache->decorate(8,$other)===$other,'history isolated by store');
+    $check(!isset($cache->decorate(7,['companyId'=>8]+$other)['items'][0]['competitorHistory']),'foreign page');
+    foreach ([[$named,$named], [['identity'=>'anonymous']+$named], [['sellerName'=>'<script>']+$named],
+        [['sellerName'=>str_repeat('x',200)]+$named]] as $offers) {
+        $cache->save(7,'hepsiburada',$hb,[$a=>['offers'=>$offers]+$analysis],$at);
+        $record=$cache->decorate(7,$other)['items'][0];
+        $check(!isset($record['competitorSellerName']) && $record['competitorHistory']===$history,'ties, anonymous, invalid names and repeated day');
+    }
+    $cache->save(7,'hepsiburada',$hb,[$a=>null],$at+1);
+    $check($cache->decorate(7,$other)===$other,'loss of observation hides entire history');
+    $cache->save(7,'hepsiburada',$hb,[$a=>$analysis],$at+2);
+    $record=$cache->decorate(7,$other)['items'][0];
+    $check(count($record['competitorHistory'])===count($history),'fresh return restores valid prior days');
+    file_put_contents($hbPath.'.history','{');
+    $record=$cache->decorate(7,$other)['items'][0];
+    $check(!isset($record['competitorHistory']) && $record['competitorCents']===9500,'corrupt history does not suppress price');
+    file_put_contents($hbPath.'.history',json_encode(['revision'=>$hb,'items'=>[$a=>[[$at+2,9999]]]]));
+    $check(!isset($cache->decorate(7,$other)['items'][0]['competitorHistory']),'mismatched price hidden');
+    $db->run('UPDATE records SET version=2 WHERE id=5');
+    $check($cache->decorate(7,$other)===$other,'reconnected account cannot see prior seller');
+    $cache->save(7,'hepsiburada',$cache->revision(7,'hepsiburada'),[$a=>$analysis],$at+4);
+    $check(count($cache->decorate(7,$other)['items'][0]['competitorHistory'])===1,'history restarts on revision change');
     foreach ([['ready'=>false],['filter'=>'unknown'],['showPrices'=>false],['showPrices'=>1],['provider'=>'../trendyol']] as $override) {
         $filtered=$cache->decorate(7,$override+$out);
         $check(!isset($filtered['items'][0]['competitorCents'])&&!isset($filtered['items'][0]['competitorAt']),'denied or stale view');
@@ -166,6 +206,10 @@ try {
     foreach (glob($dir.'/*.json') as $file) {
         clearstatcache(true,$file);
         $check(filesize($file)<=524288 && count(json_decode(file_get_contents($file),true)['items'])<=4096,'bounded files');
+    }
+    foreach (glob($dir.'/*.history') as $file) {
+        clearstatcache(true,$file);
+        $check(filesize($file)<=4194304 && count(json_decode(file_get_contents($file),true)['items']??[])<=4096,'bounded history');
     }
     $db->run('DROP TABLE application_preferences');
     $check($cache->decorate(7,$amazon)===$amazon,'database failure does not break inventory');

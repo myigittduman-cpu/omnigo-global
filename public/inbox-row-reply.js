@@ -1,3 +1,4 @@
+import {bindReplyAssistant} from './inbox-assistant.js';
 import {confirmAction} from './action-confirmation.js';
 import {api} from './api.js';
 import {html,t} from './i18n.js';
@@ -97,6 +98,12 @@ export function bindQuestionReplies(root,state,render,reload){
    drafts.set(id,{...draft,body:field.value,error:''});
    form.querySelector('[role=alert]')?.remove();
   };
+  bindReplyAssistant(form,()=>{
+   const row=currentRow();
+   if(!row||state.demo||!rowCanReply(row)||row.readOnly||row.status!=='waiting'||locked(draftForRow(row).phase))return null;
+   if(!row.storeQuestion&&(row.canInspect===false||row.canMarkRead===false))return null;
+   return {question:row.question||row.preview,title:row.title};
+  },current,state);
   form.onsubmit=async event=>{
    event.preventDefault();
    const row=currentRow(),body=field.value.trim();

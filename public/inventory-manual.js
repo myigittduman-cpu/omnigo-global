@@ -8,6 +8,7 @@ import {bindStockCategorySearch} from './stock-category-search.js';
 import {detailedProductView} from './detailed-product-view.js';
 import {bindDetailedProduct,detailedDetails} from './detailed-product.js';
 import {acceptDialogFieldDefaults} from './dialog-drafts.js';
+import {bindMatchSuggestions} from './inventory-match-suggestions.js';
 
 const providerFields=(providers,links=[])=>providers.map((provider,index)=>{
  const link=links.find(x=>x.provider===provider),active=link?.state==='active';
@@ -101,9 +102,10 @@ export function openManualProduct({endpoint,current,refresh,onOpen,providers=[],
  };
 }
 
-export function openProductMatching(item,{endpoint,current,refresh,providers=[]}){
+export function openProductMatching(item,{endpoint,current,refresh,providers=[],canSuggest=()=>false}){
  const dialog=openDialog('Pazaryerleri ile eşleştir',`<form class="form-grid" data-product-matching><p><strong>${esc(item.title)}</strong></p><p class="muted">Stok kodu: ${esc(item.sku)}${item.barcode?' · Barkod: '+esc(item.barcode):''}</p><fieldset><legend>Pazaryerlerini seçin</legend>${providerFields(providers,item.links)}</fieldset>${note}<p class="muted">Eşleşmeyen pazaryerinin nedeni ürünün yanında gösterilir. Diğer aktif bağlantılar devam eder; yeniden denemek başlangıç zamanlarını değiştirmez.</p><p class="form-error" role="alert"></p><button type="submit">Canlı aktarımı başlat</button></form>`,{className:'inventory-dialog'});
  const form=dialog.querySelector('form');let busy=false;
+ bindMatchSuggestions(dialog,item,{providers,canSuggest,endpoint});
  form.onsubmit=async event=>{event.preventDefault();if(busy||!current())return false;const error=form.querySelector('[role=alert]');error.textContent='';const selected=selection(form,providers);if(!selected.length){error.textContent='Eşleştirilecek en az bir pazaryeri seçin.';return false;}busy=true;form.querySelector('button').disabled=true;
   try{
    const result=await api(endpoint('/matching'),'POST',{productKey:item.key,providers:selected});

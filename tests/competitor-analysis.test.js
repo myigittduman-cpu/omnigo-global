@@ -67,3 +67,36 @@ test('Current observations first, escaping names and identifiers without changin
  assert.doesNotMatch(view,/<script>|<img src=x>/);
  assert.equal(items[0],first);
 });
+
+test('History is tied to the fresh minimum and one validated observation per Istanbul day',()=>{
+ const latest={priceCents:row.competitorCents,at:row.competitorAt};
+ const earlier={priceCents:110100,at:stamp(-29*86400000)};
+ const patch={competitorSellerName:'Örnek & Eşya',competitorHistory:[earlier,latest]};
+ const table=changed(patch);
+ assert.match(table,/Örnek &amp; Eşya/);
+ assert.ok(table.includes(money(earlier.priceCents)));
+ assert.match(table,/Fiyat geçmişi \(2\)/);
+ for(const competitorHistory of [[earlier],[earlier,earlier,latest],[{...earlier,at:stamp(-30*86400000)},latest],
+  [{...earlier,priceCents:-1},latest],[{...latest,priceCents:1200}],Array(31).fill(latest)]){
+  assert.doesNotMatch(changed({competitorHistory}),/data-price-history/);
+ }
+ for(const diff of [{competitorAt:stamp(-21601000)},{competitorCents:null},{sku:''}]){
+  assert.doesNotMatch(changed({...patch,...diff}),/data-price-history|Örnek/);
+ }
+ assert.doesNotMatch(changed({competitorSellerName:'<script>'}),/competitor-seller|<script>/);
+});
+
+test('Page filters separate current Buybox status, verified changes and absent data',()=>{
+ const lost={...row,buyboxChange:'lost',buyboxChangedAt:stamp(-45000)};
+ const won={...lost,buyboxChange:'won',buyboxWon:true,ownOfferRank:1};
+ const filter=(item,key)=>competitorTable(state(),'Trendyol',{...page,items:[item]},now,key);
+ for(const [item,key] of [[lost,'lost'],[won,'won'],[row,'other'],[won,'mine'],[row,'priced'],[{...row,competitorCents:null},'missing']]){
+  assert.match(filter(item,key),/<table>/);
+ }
+ assert.match(filter(lost,'lost'),/Buybox kaybedildi/);
+ assert.match(filter(won,'won'),/Buybox kazanıldı/);
+ for(const item of [won,row,{...lost,buyboxWon:true},{...lost,buyboxChangedAt:stamp(-1000)},
+   {...lost,buyboxChangedAt:stamp(-21601000)},{...lost,buyboxChangedAt:stamp(5000)}]){
+  assert.doesNotMatch(filter(item,'lost'),/<table>/);
+ }
+});

@@ -55,6 +55,9 @@ final class ReportingRoutes
         }
         if(!in_array($path,['/api/analytics/report','/api/analytics/sales-map','/api/payments/calendar'],true))return;
         $company=$this->security->company($user,$_GET['company']??null);
+        if($path==='/api/analytics/report'&&($_GET['stockInsights']??null)==='1'){
+            Http::json((new ReportStockInsights($this->db))->report($user,$company));
+        }
         $from=Validation::date($_GET['from']??null);$to=Validation::date($_GET['to']??null);
         $channels=in_array($path,['/api/payments/calendar','/api/analytics/sales-map'],true)
             ?[...Repository::CHANNELS,...array_values(DirectMarketplaceTransfers::LABELS)]:array_keys(MarketplaceSalesSummary::REPORT_PROVIDERS);
