@@ -54,13 +54,18 @@ test('overview expands lone summaries and adapts measures to card width',()=>{
  assert.match(css,/html:root:not\(\[data-font-size=large\],\[data-font-size=larger\]\)[^{]*\{\s*--workspace-title-size:clamp/);
 });
 
-test('stock shortcuts lift and trace the rim once with motion enabled',()=>{
+test('menu shortcuts keep their lift and use four static gold corners',()=>{
  const stock=css.split('/* Keep the stock shortcut arrow')[1].split('/* Inner surfaces reuse')[0];
  assert.match(stock,/prefers-reduced-motion:no-preference/);
  assert.match(stock,/not\(\[data-reduced-motion=true\]\)/);
  assert.match(stock,/btn:enabled:not\(\[aria-busy=true\],\[aria-disabled=true\]\)/);
  assert.match(stock,/translate:0 -2px/);
- assert.match(home,/\.stock-menu [^{}]*::before,\s*html[^{}]*\.home-card[^{}]*::after,[^{}]*\{[^}]*animation:home-rim-pass 1\.8s linear 1/);
+ const corners=home.split('/* Static accents')[1].split('.inventory-connection-snapshot')[0];
+ for(const target of ['.stock-menu','.home-card','[data-home-market]','.top-actions'])assert.ok(corners.includes(target));
+ for(const edge of ['top left','top right','bottom left','bottom right'])assert.ok(corners.includes('radial-gradient(circle at '+edge+',var(--corner-gold))'));
+ assert.match(corners,/mask-composite:exclude/);
+ assert.doesNotMatch(corners,/animation:|conic-gradient/);
+ assert.doesNotMatch(home,/home-rim-pass|home-rim-angle/);
  assert.doesNotMatch(stock,/animation:/);
 });
 

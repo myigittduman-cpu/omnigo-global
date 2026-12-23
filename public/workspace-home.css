@@ -1,10 +1,3 @@
-/* The rim makes a single pass on entry. The grid and the original hit area stay put. */
-@property --home-rim-angle{syntax:"<angle>";inherits:false;initial-value:0deg}
-@keyframes home-rim-pass{
- 0%{--home-rim-angle:0deg;opacity:0}
- 9%,88%{opacity:1}
- 100%{--home-rim-angle:360deg;opacity:0}
-}
 @media (hover:hover) and (pointer:fine) and (prefers-reduced-motion:no-preference) and (forced-colors:none){
  html:not([data-reduced-motion=true]) #app #workspace-directory :is(.home-card,.home-stock,[data-home-market]):enabled,
  html:not([data-reduced-motion=true]) #app [data-home-hub] .top-actions :is(.chat-trigger,.notification-bell,[data-open-settings],#logout):enabled{
@@ -13,19 +6,27 @@
  html:not([data-reduced-motion=true]) #app #workspace-directory :is(.home-card,.home-stock,[data-home-market]):enabled:is(:hover,:focus-visible),
  html:not([data-reduced-motion=true]) #app [data-home-hub] .top-actions :is(.chat-trigger,.notification-bell,[data-open-settings],#logout):enabled:is(:hover,:focus-visible){
   transform:translateY(var(--home-hover-lift,-3px));z-index:1;overflow:visible;
-  box-shadow:0 9px 18px #04091238,0 0 12px #edbf571c,var(--home-card-emphasis,inset 0 0 transparent);
+  box-shadow:0 9px 18px #04091238,var(--home-card-emphasis,inset 0 0 transparent);
  }
  html:not([data-reduced-motion=true]) #app #workspace-directory :is(.home-card,.home-stock,[data-home-market]):enabled:hover::before,
  html:not([data-reduced-motion=true]) #app [data-home-hub] .top-actions :is(.chat-trigger,.notification-bell,[data-open-settings],#logout):enabled:hover::before{
   content:"";position:absolute;inset:0 0 -4px;pointer-events:auto;border-radius:inherit;
  }
- html:not([data-reduced-motion=true]) #app [data-inventory] .stock-menu .stock-cards-shortcuts .btn:enabled:not([aria-busy=true],[aria-disabled=true]):is(:hover,:focus-visible)::before,
- html:not([data-reduced-motion=true]) #app #workspace-directory :is(.home-card,.home-stock,[data-home-market]):enabled:is(:hover,:focus-visible)::after,
- html:not([data-reduced-motion=true]) #app [data-home-hub] .top-actions :is(.chat-trigger,.notification-bell,[data-open-settings],#logout):enabled:is(:hover,:focus-visible)::after{
-  content:"";position:absolute;inset:0;pointer-events:none;border-radius:inherit;padding:1.5px;opacity:0;
-  background:conic-gradient(from var(--home-rim-angle),transparent 68%,#d3933226 76%,#edba55 90%,#fff8d9 96%,#ffd274 98%,transparent);
+}
+/* Static accents follow the button radius without covering the label or changing layout. */
+@media (hover:hover) and (pointer:fine) and (forced-colors:none){
+ html #app [data-inventory] .stock-menu .stock-cards-shortcuts .btn:enabled:not([aria-busy=true],[aria-disabled=true]):is(:hover,:focus-visible)::before,
+ html #app #workspace-directory :is(.home-card,.home-stock,[data-home-market]):enabled:not([aria-busy=true],[aria-disabled=true]):is(:hover,:focus-visible)::after,
+ html #app [data-home-hub] .top-actions :is(.chat-trigger,.notification-bell,[data-open-settings],#logout):enabled:not([aria-busy=true],[aria-disabled=true]):is(:hover,:focus-visible)::after{
+  content:"";position:absolute;inset:0;pointer-events:none;border-radius:inherit;padding:1.5px;
+  --corner-gold:#dfbd7b99 0 28%,transparent 100%;
+  background:
+   radial-gradient(circle at top left,var(--corner-gold)) top left,
+   radial-gradient(circle at top right,var(--corner-gold)) top right,
+   radial-gradient(circle at bottom left,var(--corner-gold)) bottom left,
+   radial-gradient(circle at bottom right,var(--corner-gold)) bottom right;
+  background-size:min(24px,45%) min(24px,45%);background-repeat:no-repeat;
   mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);mask-composite:exclude;
-  animation:home-rim-pass 1.8s linear 1;
  }
 }
 .inventory-connection-snapshot .inventory-snapshot-summary > strong{justify-self:start;max-width:100%;--caption-line-bottom:0px}
@@ -67,7 +68,7 @@
  height:clamp(48px,7.4vh,90px);background:#fff;color:#14233a;justify-content:center;padding:5px 6px;
  border:0;border-radius:11px;box-shadow:none;overflow:hidden;
 }
-#app #workspace-directory [data-home-market]:is(:hover,:focus-visible){outline:2px solid var(--home-gold);outline-offset:2px}
+#app #workspace-directory [data-home-market]:focus-visible{outline:2px solid var(--home-gold);outline-offset:2px}
 /* Keep the shared brand dimensions within the shorter home buttons. */
 #app #workspace-directory [data-home-market] .marketplace-mark{
  display:flex;align-items:center;justify-content:center;min-width:0;min-height:0;max-width:min(110px,100%);width:100%!important;height:82%!important;flex:0 1 auto;
