@@ -17,13 +17,13 @@ const state={
 const render=value=>workspaceNavigation({},value,false,true);
 
 const ids=html=>[...html.matchAll(/data-home-item="([^"]+)"/g)].map(m=>m[1]);
-const pageIds=html=>ids(html).filter(id=>id!=='profitEstimate');
+const pageIds=html=>ids(html).filter(id=>!['profitEstimate','competitorAnalysis'].includes(id));
 const legacyIds=html=>[...html.matchAll(/<button [^>]*(?:data-nav="([^"]+)"|aria-controls="workspace-shortcuts-([^"]+)")[^>]*>/g)].map(m=>m[1]||m[2]);
 const full={...state,data:{...state.data,shopifyAvailable:true}};
 
 test('home features Shopify and retains only the seller panel toggle',()=>{
  const html=render(full);
- assert.deepEqual(ids(html),['overview','fileCenter','orders','inbox','returns','stockCards','shipments','mailboxes','shopify','financeProfitability','analytics','payments','profitEstimate','support','connections']);
+ assert.deepEqual(ids(html),['overview','fileCenter','orders','inbox','returns','stockCards','shipments','mailboxes','shopify','financeProfitability','analytics','payments','profitEstimate','competitorAnalysis','support','connections']);
  assert.deepEqual(legacyIds(workspaceNavigation({},full)).filter(id=>id!=='marketplaces').sort(),pageIds(html).sort());
  assert.match(html,/data-home-item="shopify" data-nav="shopify" data-home-featured/);
  assert.match(html,/class="home-sellers" data-workspace-shortcut-toggle[^>]*aria-controls="workspace-shortcuts-marketplaces"/);

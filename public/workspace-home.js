@@ -9,9 +9,11 @@ import {canLeaveDialogDrafts} from './dialog-drafts.js';
 import {openHomeStockAction} from './home-stock-actions.js';
 import {homeSalesSection} from './home-daily-orders.js';
 import {openProfitEstimate} from './inventory-profit-estimate.js';
+import {competitorChannels,openCompetitorAnalysis} from './competitor-analysis.js';
 import {sameWorkspace,workspaceToken} from './workspace-context.js';
 
 const paths={
+ competitorAnalysis:'M17 10a7 7 0 1 1-14 0 7 7 0 0 1 14 0ZM15 15l6 6M6 12l3-3 2 2 3-4',
  profitEstimate:'M6 2h12a2 2 0 0 1 2 2v16a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2zM8 7h8M8 12h1m3 0h1m3 0h1M8 17h1m3 0h1m3 0h1',
  fileCenter:'M2 6a2 2 0 0 1 2-2h5l3 3h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2zM3 10h18',
  mailboxes:'M3 5h18v14H3z M3 6l9 7 9-7',
@@ -38,9 +40,15 @@ export function homeDirectory(state,groups,shortcuts,panels,showDaily=false,prio
  const menus=shortcuts;
  const mailbox=menus.mailboxes&&gmailVisible(state)?'<button type="button" class="workspace-shortcut-link home-mail" data-open-gmail>'+icon('inbox')+esc(t('E-posta'))+'</button>':'';
  const sellerLink=menus.marketplaces?.links.length?'<button type="button" class="home-sellers" data-workspace-shortcut-toggle aria-expanded="false" aria-controls="workspace-shortcuts-marketplaces">'+icon('store')+esc(t('Satıcı panelleri'))+'</button>':'';
- const directory=groups.filter(Boolean).map(({id,heading,items})=>{
-  const calculator=id==='finance'&&canEstimateProfit(state)?homeCard('profitEstimate','data-profit-estimate','analytics',esc(t('Tahmini Kâr'))):'';
-  return '<section class="home-group" data-menu-group="'+id+'" aria-labelledby="workspace-menu-'+id+'"><h2 id="workspace-menu-'+id+'">'+heading+'</h2><div class="home-tiles">'+items.join('')+calculator+'</div></section>';
+ const analysis=competitorChannels(state).length?homeCard('competitorAnalysis','data-competitor-analysis','analytics',esc(t('Rakip Fiyat Analizi'))):'';
+ const sectionsToRender=groups.filter(Boolean);
+ if(analysis&&!sectionsToRender.some(group=>group.id==='finance')){
+  const system=sectionsToRender.findIndex(group=>group.id==='system');
+  sectionsToRender.splice(system<0?sectionsToRender.length:system,0,{id:'finance',heading:esc(t('Finans ve analiz')),items:[]});
+ }
+ const directory=sectionsToRender.map(({id,heading,items})=>{
+  const calculator=id==='finance'&&items.length&&canEstimateProfit(state)?homeCard('profitEstimate','data-profit-estimate','analytics',esc(t('Tahmini Kâr'))):'';
+  return '<section class="home-group" data-menu-group="'+id+'" aria-labelledby="workspace-menu-'+id+'"><h2 id="workspace-menu-'+id+'">'+heading+'</h2><div class="home-tiles">'+items.join('')+calculator+(id==='finance'?analysis:'')+'</div></section>';
  });
  const tools=priority?groups.filter(Boolean).flatMap(group=>group.items):[];
  const sections=priority?'<div class="home-sections vizyona-home">'+
@@ -96,7 +104,10 @@ export function mountHomePanel(header,topbar,state,signal,navigate){
   button.setAttribute('aria-busy','true');
   try{
    if(!await canLeaveDialogDrafts()||!current())return;
-   if(button.hasAttribute('data-profit-estimate')){
+   if(button.hasAttribute('data-competitor-analysis')){
+    if(sameWorkspace(state,token)&&competitorChannels(state).length)await openCompetitorAnalysis(state);
+   }
+   else if(button.hasAttribute('data-profit-estimate')){
     const active=()=>current()&&sameWorkspace(state,token)&&canEstimateProfit(state);
     if(!active())return;
     const endpoint=query=>'/inventory'+query+'&'+new URLSearchParams({company:token.company});
@@ -109,7 +120,7 @@ export function mountHomePanel(header,topbar,state,signal,navigate){
   finally{button.removeAttribute('aria-busy');}
  }
  header.addEventListener('click',event=>{
-  void activate(event.target.closest('button[data-home-market],button[data-open-gmail],button[data-inventory-entry],button[data-profit-estimate]'));
+  void activate(event.target.closest('button[data-home-market],button[data-open-gmail],button[data-inventory-entry],button[data-profit-estimate],button[data-competitor-analysis]'));
  },{signal});
  return categoryId=>openHomeStockAction('category-products',state,
   ()=>header.isConnected&&!signal.aborted&&!header.parentElement?.querySelector('[data-full-page-back]'),

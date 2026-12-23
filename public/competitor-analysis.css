@@ -1,0 +1,72 @@
+dialog.competitor-analysis{
+ --analysis-line:var(--control-border,#3f4c60);
+ --analysis-gold:var(--gold,#e5c483);
+ color:var(--text,#eff2f7);background:var(--surface,#212c3d);
+}
+.competitor-analysis .dialog-body{
+ display:grid;grid-template-columns:minmax(0,1fr);align-content:start;
+ gap:16px;padding-block:clamp(14px,1.5vw,26px) 30px;
+}
+.competitor-analysis .competitor-channels{
+ display:grid;grid-template-columns:repeat(auto-fit,minmax(min(195px,100%),1fr));gap:10px;
+}
+.competitor-analysis .competitor-channels .btn{
+ display:flex;justify-content:flex-start;align-items:center;gap:12px;
+ min-width:0;height:auto;min-height:62px;padding:10px 12px;
+ font-weight:600;text-align:start;white-space:normal;
+ border-radius:12px;border:1px solid var(--analysis-line);
+ background:color-mix(in srgb,currentColor 3%,transparent);
+}
+.competitor-analysis .competitor-channels .btn[aria-pressed=true]{
+ color:var(--analysis-gold);border-color:currentColor;
+ background:color-mix(in srgb,var(--analysis-gold) 10%,transparent);box-shadow:inset 0 -3px currentColor;
+}
+.competitor-analysis .marketplace-mark{
+ display:grid;place-items:center;flex:none;width:56px;height:38px;
+ border-radius:7px;background:#fff;padding:4px;
+}
+.competitor-analysis .marketplace-mark img{width:100%;height:30px;object-fit:contain}
+.competitor-analysis form{
+ display:grid;grid-template-columns:minmax(0,1fr) repeat(2,auto);align-items:center;gap:10px;margin:0;
+}
+.competitor-analysis form input{
+ width:100%;min-width:0;height:46px;font-size:16px;padding-inline:14px;
+ border:1px solid var(--analysis-line);border-radius:8px;color:inherit;background:var(--control-surface,#172132);
+}
+.competitor-analysis form .btn{height:46px;min-width:94px}
+.competitor-analysis .competitor-info{
+ display:flex;align-items:center;flex-wrap:wrap;gap:6px 20px;color:var(--muted,#bac7d5);
+ font-size:13px;line-height:1.5;
+}
+.competitor-analysis .competitor-info strong{color:var(--analysis-gold);font-size:14px}
+.competitor-analysis .competitor-scroll{
+ min-width:0;max-width:100%;overflow:auto;border-radius:12px;border:1px solid var(--analysis-line);
+}
+.competitor-analysis .competitor-scroll>p{padding:24px;margin:0}
+.competitor-analysis .competitor-scroll table{
+ display:table;table-layout:auto;width:100%;min-width:1140px;border-spacing:0;
+ border-collapse:separate;font-size:14px;line-height:1.45;
+}
+.competitor-analysis .competitor-scroll :is(th,td){
+ padding:15px 14px;text-align:start;vertical-align:middle;white-space:nowrap;
+}
+.competitor-analysis .competitor-scroll th{
+ background:var(--control-surface,#182233);color:var(--analysis-gold);font-size:13px;font-weight:600;
+}
+.competitor-analysis .competitor-scroll td{border-top:1px solid var(--analysis-line)}
+.competitor-analysis .competitor-scroll tr:nth-child(even) td{background:color-mix(in srgb,currentColor 3%,transparent)}
+.competitor-analysis .competitor-scroll tr>:first-child{min-width:245px;width:30%;white-space:normal;overflow-wrap:anywhere}
+.competitor-analysis .competitor-scroll tr>:nth-child(2){min-width:145px;max-width:230px;white-space:normal;overflow-wrap:anywhere}
+.competitor-analysis .competitor-scroll tr>:nth-child(n+3):nth-child(-n+6){text-align:end;font-variant-numeric:tabular-nums}
+.competitor-analysis .competitor-scroll time{font-size:12px}
+.competitor-analysis nav{display:flex;justify-content:center;max-width:100%;overflow:auto}
+.competitor-analysis nav:empty{display:none}
+.competitor-analysis .pagination-numbers{justify-content:center;flex-wrap:wrap}
+@media(max-width:700px){
+ .competitor-analysis .dialog-body{gap:12px}
+ .competitor-analysis .competitor-channels,.competitor-analysis form{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+ .competitor-analysis .competitor-channels .btn{flex-direction:column;justify-content:center;gap:5px;text-align:center;padding:8px;font-size:13px}
+ .competitor-analysis form input{grid-column:1/-1}
+ .competitor-analysis .competitor-info{font-size:12px}
+ .competitor-analysis .competitor-scroll :is(th,td){padding:13px 10px}
+}

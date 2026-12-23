@@ -1,0 +1,69 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {competitorChannels,competitorTable} from '../public/competitor-analysis.js';
+import {money} from '../public/ui.js';
+
+const providers=['Trendyol','Amazon Türkiye','Hepsiburada','Koçtaş','MediaMarkt Türkiye','Teknosa'];
+const state=(role='client',inventory={},vizyonaClient=false,channels=providers)=>({
+ company:91,user:{role,id:123,companyId:91},data:{company:{id:91},inventoryLayout:{marketplaceChannels:channels},
+  workspaceAccess:{vizyonaClient,pages:{inventory:'shown'},grants:{inventory:{view:true,viewSales:true,viewMarketplaceStocks:true,...inventory}}}}
+});
+const now=Date.parse('2026-03-01T04:00:00Z');
+const stamp=offset=>new Date(now+offset).toISOString();
+const row={name:'Product',sku:'ABC-02',listingKey:'a'.repeat(64),quantity:2,status:'active',
+ priceCents:166600,competitorCents:155500,ownOfferRank:2,buyboxWon:false,competitorAt:stamp(-30000)};
+const page={provider:'Trendyol',filter:'active',ready:true,showPrices:true,pageSize:100,page:0,total:1,items:[row]};
+const render=(changes,user=state())=>competitorTable(user,'Trendyol',{...page,...changes},now);
+const changed=patch=>render({items:[{...row,...patch}]});
+
+test('Only connected supported channels with both inventory and price access, prioritizing Trendyol and Amazon',()=>{
+ for(const role of ['admin','client']){
+  assert.deepEqual(competitorChannels(state(role,{},false,['n11',...providers.toReversed(),'Trendyol'])),providers);
+  assert.deepEqual(competitorChannels(state(role,{},false,['PTT AVM','Koçtaş','Amazon Türkiye'])),['Amazon Türkiye','Koçtaş']);
+ }
+ assert.deepEqual(competitorChannels(state('admin',{},true)),providers);
+ for(const user of [state('client',{},true),state('client',{viewSales:false}),state('client',{viewMarketplaceStocks:false}),
+    state('client',{view:false}),{...state(),demo:true},{...state(),company:10},{...state(),user:{role:'client',companyId:10}},
+    state('client',{},false,['idefix','Shopify']),state('guest')]){
+  assert.deepEqual(competitorChannels(user),[]);
+  assert.equal(render({},user),null);
+ }
+});
+
+test('Wrong marketplace, company, catalogue or permission never renders a price',()=>{
+ for(const patch of [{provider:'Amazon Türkiye'},{filter:'unknown'},{ready:false},{showPrices:false},{companyId:9},
+   {pageSize:20},{page:-1},{items:null},{items:[null]},...[{status:'unknown'},{quantity:0},{companyId:9}].map(p=>({items:[{...row,...p}]}))]){
+  assert.equal(render(patch),null);
+ }
+});
+
+test('Fresh prices, comparisons, rank, explicit buybox loss and Istanbul time',()=>{
+ const view=render({});
+ assert.equal(view.match(/<th scope="col">/g).length,8);
+ for(const value of [money(166600),money(155500),'+'+money(11100),'<td>2</td>','Sizde değil','06:59'])assert.ok(view.includes(value),value);
+ assert.ok(changed({priceCents:144400}).includes('−'+money(11100)));
+ assert.ok(changed({priceCents:155500}).includes(money(0)));
+ const rankOnly=changed({competitorCents:null,ownOfferRank:1,buyboxWon:true});
+ assert.match(rankOnly,/<td>—<\/td><td>—<\/td>\s*<td>1<\/td><td>Sizde<\/td>/);
+ assert.match(changed({competitorAt:stamp(-21600000)}),/<time /);
+});
+
+test('Unverified offers, invalid identifiers, stale and future observations have no inferred amounts or status',()=>{
+ const absent=changed({competitorAt:undefined});
+ for(const patch of [{listingKey:'bad'},{competitorCents:'123',ownOfferRank:0,buyboxWon:'true'},
+  ...[stamp(-21600001),stamp(1),'2026-02-29T03:30:00Z','2026-03-01T03:30:00',null].map(competitorAt=>({competitorAt}))]){
+  assert.equal(changed(patch),absent);
+ }
+ assert.doesNotMatch(changed({sku:' '}),/<time |Sizde/);
+ assert.ok(!absent.includes(money(row.competitorCents)));
+ assert.ok(absent.includes(money(row.priceCents)));
+});
+
+test('Current observations first, escaping names and identifiers without changing the response',()=>{
+ const first={...row,competitorAt:null,name:'Unknown'};
+ const items=[first,{...row,name:'<img src=x>',sku:'"><script>'}];
+ const view=render({items,total:2});
+ assert.ok(view.includes('&lt;img')&&view.indexOf('&lt;img')<view.indexOf('Unknown'));
+ assert.doesNotMatch(view,/<script>|<img src=x>/);
+ assert.equal(items[0],first);
+});

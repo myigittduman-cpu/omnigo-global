@@ -6,22 +6,26 @@ import {money} from '../public/ui.js';
 const now=Date.parse('2026-03-01T03:00:00Z');
 const row={name:'Test',brand:'Test',listingKey:'sku',quantity:2,status:'active',priceCents:1649000,
  competitorCents:1549988,competitorAt:'2026-03-01T04:51:00+03:00'};
-const page={ready:true,showPrices:true,filter:'active',items:[row]};
+const page={provider:'Trendyol',ready:true,showPrices:true,filter:'active',items:[row]};
 const state=(role,vizyonaClient=false,viewSales=true)=>({
  company:1,user:{role,companyId:1},
  data:{company:{id:1},workspaceAccess:{vizyonaClient,pages:{inventory:'shown'},grants:{inventory:{view:true,viewSales}}}}
 });
 const table=(data,user)=>productTable(data,false,homeMarketplacePrices(user,data));
 
-test('Current competitor offer is shown under the existing sale price in Istanbul time',ctx=>{
+test('The current competitor offer occupies the next column in Istanbul time',ctx=>{
  ctx.mock.timers.enable({apis:['Date'],now});
  for(const user of [state('admin'),state('client'),state('admin',true)]){
   const markup=table(page,user);
   const price=markup.match(/data-price-cents="1649000">(.+?)<\/td>/)?.[1];
-  assert.ok(price.startsWith(money(row.priceCents)));
-  assert.ok(price.includes('En düşük rakip')&&price.includes(money(row.competitorCents)));
-  assert.match(price,/<details><summary>.*Rakip Fiyat Analizi.*En düşük rakip.*<\/summary>.*04:51<\/time><br>Kargo hariç/);
-  assert.equal(markup.match(/<th /g).length,7);
+  assert.equal(price,money(row.priceCents));
+  assert.match(markup,/Satış fiyatı<\/th><th [^>]*>En düşük rakip<\/th>/);
+  assert.match(markup,/data-price-cents="1649000">[^<]+<\/td>\s*<td [^>]*data-competitor-price>/);
+  const competitor=markup.match(/data-competitor-price>(.+?)<\/td>/)?.[1];
+  assert.ok(competitor.includes(money(row.competitorCents)));
+  assert.match(competitor,/<details><summary>.*Rakip Fiyat Analizi.*<\/summary>.*04:51<\/time><br>Kargo hariç/);
+  assert.equal(markup.match(/<th /g).length,8);
+  assert.doesNotMatch(table({...page,provider:'n11'},user),/data-competitor-price|En düşük rakip/);
  }
 });
 
@@ -62,7 +66,7 @@ test('Verified rank and buybox without a competing price do not imply an amount'
  const solo={competitorCents:null,ownOfferRank:1,buyboxWon:true,buyboxChange:'won',buyboxChangedAt:row.competitorAt,competitorDeltaCents:10};
  const note=renderOffer(solo);
  assert.match(note,/<summary>.*Sıranız · 1.*Buybox sizde.*Buybox kazanıldı.*<\/summary>/);
- assert.doesNotMatch(note,/Kargo hariç|En düşük rakip|arttı|düştü|Fiyatınız/);
+ assert.doesNotMatch(note,/Kargo hariç|arttı|düştü|Fiyatınız/);
  assert.doesNotMatch(renderOffer({...solo,buyboxWon:undefined}),/Buybox/);
  assert.doesNotMatch(renderOffer({...solo,ownOfferRank:null}),/Sıranız/);
  for(const change of [{ownOfferRank:0,buyboxWon:'true'},{quantity:0},{status:'unknown'},{competitorAt:'2026-02-28T19:00:00Z'}]){
