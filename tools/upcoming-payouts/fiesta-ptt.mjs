@@ -1,6 +1,7 @@
 import { lstat, readFile, writeFile } from 'node:fs/promises';
 import { join, resolve, win32 } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { setTimeout as delay } from 'node:timers/promises';
 
 const portal = 'https://yonetim.omnigoglobal.com';
 const seller = 'https://merchant.pttavm.com';
@@ -63,14 +64,16 @@ export async function syncFiesta(api, read, checkOnly=false, store='fiesta') {
   return {status:'updated',count:response.count};
 }
 
-export async function readSellerPage(page, scripts, kind, identity=identities.fiesta) {
+export async function readSellerPage(page, scripts, kind, identity=identities.fiesta, server=false) {
   const url=seller+(kind==='pttavm' ? '/accounting/payoff/future-payments' : '/');
   const onExpectedPage=()=>{
     const current=new URL(page.url());
     return current.origin+current.pathname===url;
   };
   const res=await page.goto(url,{waitUntil:'domcontentloaded',timeout:30000});
-  if (!res?.ok() || !onExpectedPage()) throw new TaskError('seller-login');
+  if (!onExpectedPage()) throw new TaskError('seller-login');
+  if (server && res?.status?.()>=500) throw new TaskError('seller-request');
+  if (!res?.ok()) throw new TaskError('seller-login');
   try {
     await page.evaluate(scripts.join('\n'));
     const read=()=>page.evaluate(([reader,name])=>globalThis.omnigoReadPayouts(reader,name),[kind,identity]);
@@ -94,8 +97,10 @@ export async function readSellerPage(page, scripts, kind, identity=identities.fi
 
 // Each attempt owns its page and request events. The only retry budget is shared
 // across both identity checks and the schedule read, never the portal write.
-export function sellerReader(context, scripts) {
-  let retried=false;
+export function sellerReader(context, scripts, platform=process.platform, wait=delay) {
+  const server=platform==='linux';
+  const backoff=server ? [2000,6000,12000] : [0];
+  let retries=0;
   const relevant=request=>['xhr','fetch'].includes(request.resourceType()) &&
     /(^|\.)pttavm\.com$/.test(new URL(request.url()).hostname);
   return async (kind,identity)=>{
@@ -112,17 +117,19 @@ export function sellerReader(context, scripts) {
           failed=true;
           if (response.status()<500) rejected=true;
         });
-        const result=await readSellerPage(page,scripts,kind,identity);
+        const result=await readSellerPage(page,scripts,kind,identity,server);
         if (failed || pending.size) throw new TaskError('seller-request');
         return result;
       } catch (error) {
         if (error instanceof TaskError && error.message==='seller-login') throw error;
-        if (!failed && error.name!=='TimeoutError' && !(error instanceof TaskError)) throw error;
-        if (rejected || retried) throw new TaskError('seller-request');
-        retried=true;
+        const transient=server && /net::ERR_(CONNECTION_RESET|CONNECTION_CLOSED|TIMED_OUT|NETWORK_CHANGED|NAME_NOT_RESOLVED)\b/.test(error.message);
+        if (!failed && !transient && error.name!=='TimeoutError' && !(error instanceof TaskError)) throw error;
+        if (rejected || retries>=backoff.length) throw new TaskError('seller-request');
       } finally {
         await page.close();
       }
+      const pause=backoff[retries++];
+      if (pause) await wait(pause);
     }
   };
 }

@@ -134,8 +134,8 @@ test('Check mode never posts to Omnigo',async()=>{
   assert.equal(writes.length,0);
 });
 
-function isolatedReads(faults=[]) {
-  const log=[];
+function isolatedReads(faults=[],platform='win32') {
+  const log=[],pauses=[];
   const context={newPage:async()=>{
     const fault=faults[log.length];
     const step={closed:false};
@@ -146,6 +146,8 @@ function isolatedReads(faults=[]) {
       assert.equal(step.url,undefined);
       step.url=url;
       page.emit('request',xhr);
+      if (fault==='reset') throw new Error('page.goto: net::ERR_CONNECTION_RESET');
+      if (fault==='http503' || fault==='http403') return {ok:()=>false,status:()=>Number(fault.slice(4))};
       return {ok:()=>true};
     };
     page.url=()=>step.url;
@@ -172,14 +174,59 @@ function isolatedReads(faults=[]) {
       if (fault!=='pending') page.emit('requestfinished',xhr);
     };
     page.close=async ()=>{
-      assert.equal(step.waited,true);
+      if (!['reset','http503','http403'].includes(fault)) assert.equal(step.waited,true);
       step.closed=true;
       page.emit('requestfailed',xhr);
     };
     return page;
   }};
-  return {read:sellerReader(context,[]),log};
+  const wait=async ms=>{
+    assert.ok(log.every(step=>step.closed));
+    pauses.push(ms);
+  };
+  return {read:sellerReader(context,[],platform,wait),log,pauses};
 }
+
+test('Linux closes each page before backing off across the three seller reads',async()=>{
+  const {read,log,pauses}=isolatedReads(['pending',null,503,null,'timeout'],'linux');
+  const {writes,api}=fixture();
+  await syncFiesta(api,read);
+  assert.deepEqual(pauses,[2000,6000,12000]);
+  assert.equal(log.length,6);
+  assert.equal(writes.length,1);
+});
+
+test('Linux exhausts a single session budget even for navigation errors',async()=>{
+  const {read,log,pauses}=isolatedReads(['reset','http503',null,'failed','pending'],'linux');
+  const {writes,api}=fixture();
+  await assert.rejects(syncFiesta(api,read),/seller-request/);
+  assert.deepEqual(pauses,[2000,6000,12000]);
+  assert.equal(log.length,5);
+  assert.equal(writes.length,0);
+});
+
+for (const fault of [403,429,'http403','redirect']) {
+  test('Linux refuses retry on '+fault,async()=>{
+    const {read,log,pauses}=isolatedReads([fault],'linux');
+    const {writes,api}=fixture();
+    await assert.rejects(syncFiesta(api,read),/seller-(request|login)/);
+    assert.deepEqual(pauses,[]);
+    assert.equal(log.length,1);
+    assert.equal(writes.length,0);
+  });
+}
+
+test('Linux never retries an ambiguous write even with remaining read budget',async()=>{
+  const {read,pauses}=isolatedReads(['failed'],'linux');
+  const {writes,api}=fixture();
+  await assert.rejects(syncFiesta(async(path,data)=>{
+    const result=await api(path,data);
+    if (data) throw new Error('portal timeout');
+    return result;
+  },read),/portal timeout/);
+  assert.equal(writes.length,1);
+  assert.deepEqual(pauses,[2000]);
+});
 
 test('A slow payout response supersedes the provisional empty list before publication',async()=>{
   const {read,log}=isolatedReads([null,'late-payments']);
