@@ -24,12 +24,17 @@
     if (location.origin+location.pathname!==hosts[provider]) abort('Satıcı panelinde oturum açın.');
   };
 
+  // PTT uses an ASCII I in this seller's registered uppercase display name.
+  const hasPttSeller = (selector,expected,root=document) =>
+    hasLabel(selector,expected,root) ||
+    (expected==='Terzioğlu Shop' && hasLabel(selector,'TERZIOĞLU SHOP',root));
+
   async function pttavmIdentity(expected) {
     const cards=await wait(()=> {
       const list=visible('[class*="_store-card-body_"]');
       return list.length ? list : null;
     },'PTT AVM mağaza kimliği okunamadı.');
-    if (cards.length!==1 || !hasLabel('p',expected,cards[0])) abort('PTT AVM mağazasını doğrulayın.');
+    if (cards.length!==1 || !hasPttSeller('p',expected,cards[0])) abort('PTT AVM mağazasını doğrulayın.');
     return true;
   }
 
@@ -54,7 +59,7 @@
       if (!count) return null;
       return Number(count[1])===Number(count[2]) && Number(count[2])===entries.length ? entries : null;
     },'PTT AVM ödeme listesi tamamlanmadı.');
-    if (!hasLabel('button p',expected)) abort('PTT AVM ödeme hesabını doğrulayın.');
+    if (!hasPttSeller('button p',expected)) abort('PTT AVM ödeme hesabını doğrulayın.');
     return cards.map(card=> {
       const lines=card.innerText.split('\n').map(clean).filter(Boolean);
       const label=lines.indexOf('Ödeme Günü:');

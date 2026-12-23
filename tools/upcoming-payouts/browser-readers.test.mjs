@@ -107,6 +107,20 @@ test('Para ve tarih yanlış biçimleri, yinelenen tarihler ve ondalık hatalar�
   assert.throws(()=>parser.finalize([{date:'2026-11-16'},{date:'2026-11-16'}]));
 });
 
+test('PTT accepts the Terzioğlu panel spelling only for the correct seller on both pages',async()=>{
+  const label='TERZIOĞLU SHOP';
+  const card=node(label,{p:[node(label)]});
+  const dashboard=reader('pttavmIdentity',{'[class*="_store-card-body_"]':[card]});
+  const schedule=reader('pttavm',{'button p':[node(label)],h3:[node('Hakediş Ödemeleri')]},node('Ödeme kaydı bulunmuyor.'));
+  for(const [page,kind] of [[dashboard,'pttavmIdentity'],[schedule,'pttavm']]){
+    for(const name of ['Terzioğlu Shop','Fiesta Ankastre','Vizyona','Terzioğlu']){
+      assert.equal((await page.omnigoReadPayouts(kind,name)).ok,name==='Terzioğlu Shop');
+    }
+  }
+  const multiple=reader('pttavmIdentity',{'[class*="_store-card-body_"]':[card,card]});
+  assert.equal((await multiple.omnigoReadPayouts('pttavmIdentity','Terzioğlu Shop')).ok,false);
+});
+
 test('Fiesta boş ödeme listesi mağaza kimliğiyle doğrulanır',async()=>{
   const main=node('Ödeme kaydı bulunmuyor.');
   const page=reader('pttavm',{'button p':[node('Fiesta Ankastre')],h3:[node('Hakediş Ödemeleri')]},main);
