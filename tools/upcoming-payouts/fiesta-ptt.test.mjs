@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
-import {checkServerProfile,syncFiesta,taskRuntime,readSellerPage,workerApi} from './fiesta-ptt.mjs';
+import {EventEmitter} from 'node:events';
+import {checkServerProfile,syncFiesta,taskRuntime,readSellerPage,sellerReader,workerApi} from './fiesta-ptt.mjs';
 
 test('Server worker only submits to the dedicated endpoint without session cookies',async()=>{
   assert.throws(()=>workerApi(''),/worker-credential/);
@@ -127,4 +128,87 @@ test('Check mode never posts to Omnigo',async()=>{
   const {writes,api,read}=fixture();
   assert.equal((await syncFiesta(api,read,true)).status,'checked');
   assert.equal(writes.length,0);
+});
+
+function isolatedReads(faults=[]) {
+  const log=[];
+  const context={newPage:async()=>{
+    const fault=faults[log.length];
+    const step={closed:false};
+    log.push(step);
+    const xhr={resourceType:()=>'xhr',url:()=>'https://merchant.pttavm.com/api'};
+    const page=new EventEmitter();
+    page.goto=async url=>{
+      assert.equal(step.url,undefined);
+      step.url=url;
+      page.emit('request',xhr);
+      return {ok:()=>true};
+    };
+    page.url=()=>step.url;
+    page.evaluate=async (_,args)=>{
+      if (!args) return;
+      step.kind=args[0];
+      return {ok:true,rows:[],observedAt:Math.floor(Date.now()/1000)};
+    };
+    page.waitForLoadState=async (state,options)=>{
+      assert.equal(state,'networkidle');
+      assert.equal(options.timeout,5000);
+      step.waited=true;
+      if (fault==='timeout') throw Object.assign(new Error('idle timeout'),{name:'TimeoutError'});
+      if (fault==='redirect') step.url='https://merchant.pttavm.com/login';
+      if (fault==='failed') page.emit('requestfailed',xhr);
+      if (typeof fault==='number') page.emit('response',{request:()=>xhr,status:()=>fault});
+      if (fault!=='pending') page.emit('requestfinished',xhr);
+    };
+    page.close=async ()=>{
+      assert.equal(step.waited,true);
+      step.closed=true;
+      page.emit('requestfailed',xhr);
+    };
+    return page;
+  }};
+  return {read:sellerReader(context,[]),log};
+}
+
+test('Late cancellation on closing an isolated page never invalidates the next read',async()=>{
+  const {read,log}=isolatedReads();
+  const {writes,api}=fixture();
+  await syncFiesta(api,read);
+  assert.deepEqual(log.map(step=>step.kind),['pttavmIdentity','pttavm','pttavmIdentity']);
+  assert.ok(log.every(step=>step.closed));
+  assert.equal(writes.length,1);
+});
+
+for (const fault of ['failed','pending','timeout',503]) {
+  test('A transient read failure retries only that step once: '+fault,async()=>{
+    const {read,log}=isolatedReads([null,fault]);
+    const {writes,api}=fixture();
+    await syncFiesta(api,read);
+    assert.deepEqual(log.map(step=>step.kind),['pttavmIdentity','pttavm','pttavm','pttavmIdentity']);
+    assert.ok(log.every(step=>step.closed));
+    assert.equal(writes.length,1);
+  });
+}
+
+for (const faults of [[403],['redirect'],['failed',null,503],['pending','pending']]) {
+  test('Invalid or repeatedly failing reads never write: '+faults.join(','),async()=>{
+    const {read,log}=isolatedReads(faults);
+    const {writes,api}=fixture();
+    await assert.rejects(syncFiesta(api,read),/seller-(login|request)/);
+    assert.equal(log.length,faults.length);
+    assert.ok(log.every(step=>step.closed));
+    assert.equal(writes.length,0);
+  });
+}
+
+test('An ambiguous portal write is never retried',async()=>{
+  const {read,log}=isolatedReads();
+  const {writes,api}=fixture();
+  await assert.rejects(syncFiesta(async (path,data)=>{
+    const result=await api(path,data);
+    if (data) throw new Error('portal timeout');
+    return result;
+  },read),/portal timeout/);
+  assert.equal(log.length,3);
+  assert.equal(writes.length,1);
 });

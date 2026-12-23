@@ -67,6 +67,7 @@ export async function readSellerPage(page, scripts, kind) {
   try {
     await page.evaluate(scripts.join('\n'));
     const result=await page.evaluate(([reader,name])=>globalThis.omnigoReadPayouts(reader,name),[kind,identity]);
+    await page.waitForLoadState('networkidle',{timeout:5000});
     if (!onExpectedPage()) throw new TaskError('seller-login');
     return result;
   } catch (error) {
@@ -74,6 +75,41 @@ export async function readSellerPage(page, scripts, kind) {
     if (!onExpectedPage()) throw new TaskError('seller-login');
     throw error;
   }
+}
+
+// Each attempt owns its page and request events. The only retry budget is shared
+// across both identity checks and the schedule read, never the portal write.
+export function sellerReader(context, scripts) {
+  let retried=false;
+  const relevant=request=>['xhr','fetch'].includes(request.resourceType()) &&
+    /(^|\.)pttavm\.com$/.test(new URL(request.url()).hostname);
+  return async kind=>{
+    for (;;) {
+      const page=await context.newPage();
+      const pending=new Set();
+      let failed=false, rejected=false;
+      try {
+        page.on('request',request=>{if (relevant(request)) pending.add(request);});
+        page.on('requestfinished',request=>pending.delete(request));
+        page.on('requestfailed',request=>{if (relevant(request)) failed=true;});
+        page.on('response',response=>{
+          if (!relevant(response.request()) || response.status()<400) return;
+          failed=true;
+          if (response.status()<500) rejected=true;
+        });
+        const result=await readSellerPage(page,scripts,kind);
+        if (failed || pending.size) throw new TaskError('seller-request');
+        return result;
+      } catch (error) {
+        if (error instanceof TaskError && error.message==='seller-login') throw error;
+        if (!failed && error.name!=='TimeoutError' && !(error instanceof TaskError)) throw error;
+        if (rejected || retried) throw new TaskError('seller-request');
+        retried=true;
+      } finally {
+        await page.close();
+      }
+    }
+  };
 }
 
 export function workerApi(token, request=fetch) {
@@ -127,18 +163,7 @@ async function run({directory,options}) {
         throw new TaskError('health');
       return {status:'verified',lastSuccessAt:payout.lastSuccessAt,count:payout.count};
     }
-    const page=await context.newPage();
-    let failed=false;
-    const relevant=request=>['xhr','fetch'].includes(request.resourceType()) &&
-      /(^|\.)pttavm\.com$/.test(new URL(request.url()).hostname);
-    page.on('requestfailed',request=>{if(relevant(request))failed=true;});
-    page.on('response',response=>{if(relevant(response.request())&&response.status()>=400)failed=true;});
-    const read=async kind=>{
-      const result=await readSellerPage(page,scripts,kind);
-      if (failed) throw new TaskError('seller-request');
-      return result;
-    };
-    return await syncFiesta(api,read,process.argv.includes('--check'));
+    return await syncFiesta(api,sellerReader(context,scripts),process.argv.includes('--check'));
   } finally {
     await context.close();
   }
