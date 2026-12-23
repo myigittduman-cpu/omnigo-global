@@ -28,6 +28,12 @@ try {
             $directQueue->runOne(null,$directJobs,$directDeadline);
             $fiesta=(new \Omnigo\UpcomingPayoutStore($db))->fiesta();
             if($fiesta!==null){
+                // Keep report polling out of the general backlog without bypassing leases or the shared deadline.
+                if(time()+5<$directDeadline){
+                    $amazon=\Omnigo\DirectMarketplaceTransfers::serviceJobs('amazontr');
+                    $directQueue->runOne(null,[$amazon['requests'],$amazon['amazonReturns'],$amazon['amazonFbaReturns']],
+                        $directDeadline,company:$fiesta);
+                }
                 $stockJobs=array_map(static fn(string $provider):string=>\Omnigo\DirectMarketplaceTransfers::jobs($provider)['stock'],
                     array_keys(\Omnigo\DirectMarketplaceTransfers::LABELS));
                 // Keep the existing budget and let Fiesta complete its catalogue passes between order reads.
