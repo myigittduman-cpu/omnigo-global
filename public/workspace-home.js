@@ -8,8 +8,11 @@ import {homeMarketplaceChannels,openMarketplaceProducts} from './home-marketplac
 import {canLeaveDialogDrafts} from './dialog-drafts.js';
 import {openHomeStockAction} from './home-stock-actions.js';
 import {homeSalesSection} from './home-daily-orders.js';
+import {openProfitEstimate} from './inventory-profit-estimate.js';
+import {sameWorkspace,workspaceToken} from './workspace-context.js';
 
 const paths={
+ profitEstimate:'M6 2h12a2 2 0 0 1 2 2v16a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2zM8 7h8M8 12h1m3 0h1m3 0h1M8 17h1m3 0h1m3 0h1',
  fileCenter:'M2 6a2 2 0 0 1 2-2h5l3 3h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2zM3 10h18',
  mailboxes:'M3 5h18v14H3z M3 6l9 7 9-7',
  returns:'M4 7l4-4m-4 4 4 4M4 7h10a7 7 0 0 1 0 14h-3M5 15l4 4m0-4-4 4',
@@ -25,14 +28,20 @@ export function homeCard(id,attributes,graphic,label,badge=''){
 export function homeGroup(id,heading,items){
  return items.length?{id,heading,items}:null;
 }
+function canEstimateProfit(state){
+ const company=Number(state.company);
+ return state.user?.role==='admin'&&!state.demo&&Number.isSafeInteger(company)&&company>0&&company===Number(state.data?.company?.id);
+}
 export function homeDirectory(state,groups,shortcuts,panels,showDaily=false,priority=null,showSummary=false){
  const channels=homeMarketplaceChannels(state);
  const markets=channels.map(name=>'<button type="button" data-home-market="'+esc(name)+'" aria-label="'+esc(name+' · '+t('Satışa açık ürünler'))+'">'+(marketplaceLogo(name,'')||esc(name))+'</button>');
  const menus=shortcuts;
  const mailbox=menus.mailboxes&&gmailVisible(state)?'<button type="button" class="workspace-shortcut-link home-mail" data-open-gmail>'+icon('inbox')+esc(t('E-posta'))+'</button>':'';
  const sellerLink=menus.marketplaces?.links.length?'<button type="button" class="home-sellers" data-workspace-shortcut-toggle aria-expanded="false" aria-controls="workspace-shortcuts-marketplaces">'+icon('store')+esc(t('Satıcı panelleri'))+'</button>':'';
- const directory=groups.filter(Boolean).map(({id,heading,items})=>
-  '<section class="home-group" data-menu-group="'+id+'" aria-labelledby="workspace-menu-'+id+'"><h2 id="workspace-menu-'+id+'">'+heading+'</h2><div class="home-tiles">'+items.join('')+'</div></section>');
+ const directory=groups.filter(Boolean).map(({id,heading,items})=>{
+  const calculator=id==='finance'&&canEstimateProfit(state)?homeCard('profitEstimate','data-profit-estimate','analytics',esc(t('Tahmini Kâr'))):'';
+  return '<section class="home-group" data-menu-group="'+id+'" aria-labelledby="workspace-menu-'+id+'"><h2 id="workspace-menu-'+id+'">'+heading+'</h2><div class="home-tiles">'+items.join('')+calculator+'</div></section>';
+ });
  const tools=priority?groups.filter(Boolean).flatMap(group=>group.items):[];
  const sections=priority?'<div class="home-sections vizyona-home">'+
   (priority.length?'<div class="vizyona-priority">'+priority.join('')+'</div>':'')+
@@ -82,18 +91,25 @@ export function mountHomePanel(header,topbar,state,signal,navigate){
  signal.addEventListener('abort',()=>emblem?.dispose(),{once:true});
  async function activate(button){
   if(!button||button.disabled||button.hasAttribute('aria-busy'))return;
+  const token=workspaceToken(state);
   const current=()=>button.isConnected&&!signal.aborted&&!header.parentElement?.querySelector('[data-full-page-back]');
   button.setAttribute('aria-busy','true');
   try{
    if(!await canLeaveDialogDrafts()||!current())return;
-   if(['cards','categories'].includes(button.dataset.inventoryEntry))await navigate('inventory',{position:{section:button.dataset.inventoryEntry}});
+   if(button.hasAttribute('data-profit-estimate')){
+    const active=()=>current()&&sameWorkspace(state,token)&&canEstimateProfit(state);
+    if(!active())return;
+    const endpoint=query=>'/inventory'+query+'&'+new URLSearchParams({company:token.company});
+    openProfitEstimate({endpoint,current:active});
+   }
+   else if(['cards','categories'].includes(button.dataset.inventoryEntry))await navigate('inventory',{position:{section:button.dataset.inventoryEntry}});
    else if(button.hasAttribute('data-open-gmail'))await openGmail(state);
    else if(button.dataset.homeMarket)await openMarketplaceProducts(button.dataset.homeMarket,state);
   }catch(error){if(current())toast(error.message||t('İşlem tamamlanamadı.'));}
   finally{button.removeAttribute('aria-busy');}
  }
  header.addEventListener('click',event=>{
-  void activate(event.target.closest('button[data-home-market],button[data-open-gmail],button[data-inventory-entry]'));
+  void activate(event.target.closest('button[data-home-market],button[data-open-gmail],button[data-inventory-entry],button[data-profit-estimate]'));
  },{signal});
  return categoryId=>openHomeStockAction('category-products',state,
   ()=>header.isConnected&&!signal.aborted&&!header.parentElement?.querySelector('[data-full-page-back]'),

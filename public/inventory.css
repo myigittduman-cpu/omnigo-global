@@ -545,7 +545,7 @@ html body #dialog.profit-estimate-dialog:not([data-workspace-page]){
 .profit-estimate .estimate-tools input{width:min(340px,65%);min-width:0}
 .profit-estimate [data-pages]{justify-content:space-between}
 .profit-estimate p{color:var(--muted);line-height:1.5}
-.profit-estimate .inventory-table-wrap{height:100%;box-sizing:border-box}
+.profit-estimate .inventory-table-wrap{height:auto;box-sizing:border-box}
 .profit-estimate .inventory-table th{position:sticky;top:0;z-index:1}
 .profit-estimate .inventory-table :is(th,td){font-size:13px;padding:9px 8px}
 .profit-estimate .inventory-table td:first-child{min-width:195px;max-width:300px;overflow-wrap:anywhere}
@@ -561,3 +561,24 @@ html body #dialog.profit-estimate-dialog:not([data-workspace-page]){
  .profit-estimate input{font-size:16px}
  .profit-estimate p{font-size:12px}
 }
+
+.profit-estimate .inventory-table{table-layout:fixed;min-width:1310px}
+.profit-estimate .inventory-table th:first-child{width:18%}
+.profit-estimate .inventory-table th:nth-child(2){width:10%}
+.profit-estimate .inventory-table th:last-child{width:12%}
+.profit-estimate [data-estimate-results],.profit-estimate-dialog>.dialog-body{overflow-anchor:none}
+.profit-estimate .estimate-margin{display:block;position:relative}
+.profit-estimate button[data-profit]{
+ font:inherit;font-weight:700;font-variant-numeric:tabular-nums;
+ min-height:34px;width:100%;border:none;background:transparent;text-align:right;padding:0;
+ text-decoration:underline dotted;text-underline-offset:4px;cursor:help
+}
+.profit-estimate button[data-profit]:disabled{text-decoration:none;cursor:default}
+.profit-estimate [data-profit-amount]{
+ position:absolute;inset:0;display:none;align-items:center;justify-content:flex-end;
+ color:#f2d89c;background:#213149;border-radius:6px;font-weight:700;padding-inline:5px;pointer-events:none
+}
+.profit-estimate [data-profit].loss+[data-profit-amount]{color:#ef988b}
+.profit-estimate [data-profit]:enabled:is(:hover,:focus)+[data-profit-amount]{display:flex}
+#dialog.profit-estimate-dialog>.dialog-body,
+#dialog.profit-estimate-dialog .inventory-table-wrap{scrollbar-gutter:stable!important}

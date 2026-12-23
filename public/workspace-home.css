@@ -168,6 +168,19 @@ html body #app [data-home-hub] .topbar .top-actions :is(.home-header-mail,.chat-
 }
 #workspace-directory .home-tiles{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));grid-auto-flow:row dense;gap:7px;grid-auto-rows:minmax(clamp(55px,8.1vh,91px),auto)}
 #workspace-directory [data-menu-group=system] .home-tiles{grid-template-columns:repeat(2,minmax(0,1fr))}
+#workspace-directory [data-menu-group=finance] .home-tiles:has(>[data-profit-estimate]:nth-child(4)){
+ grid-template-columns:repeat(4,minmax(0,1fr))
+}
+@media(max-width:900px){
+ #workspace-directory [data-menu-group=finance] .home-tiles:has(>[data-profit-estimate]:nth-child(4)){
+  grid-template-columns:repeat(2,minmax(0,1fr));grid-auto-rows:1fr
+ }
+}
+@media(min-width:901px) and (max-width:1240px){
+ #app #workspace-directory [data-menu-group=finance] .home-tiles:has(>[data-profit-estimate]:nth-child(4)) .home-card{
+  flex-direction:column;align-items:flex-start;padding-inline:7px
+ }
+}
 #workspace-directory :is([data-menu-group=finance],[data-menu-group=system]) .home-tiles{grid-auto-rows:minmax(clamp(45px,6.6vh,65px),auto)}
 #app #workspace-directory .home-card{position:relative;isolation:isolate;display:flex;flex-direction:column;align-items:flex-start;justify-content:center;gap:7px;width:100%;height:100%;max-width:none;min-width:0;min-height:0;margin:0;padding:9px clamp(10px,1vw,19px);border:1px solid var(--home-line);border-radius:11px;background:linear-gradient(120deg,var(--home-shine),var(--home-surface));color:var(--home-text);box-shadow:var(--home-card-emphasis,inset 0 0 transparent);font:600 clamp(13px,1vw,17px)/1.25 var(--corporate-font,'Segoe UI',sans-serif);text-align:start;white-space:normal;overflow-wrap:anywhere}
 #app #workspace-directory .home-card :is(.home-caption,.home-caption span){position:static;font:inherit;min-width:0;max-width:100%;color:inherit}

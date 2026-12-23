@@ -17,18 +17,35 @@ const state={
 const render=value=>workspaceNavigation({},value,false,true);
 
 const ids=html=>[...html.matchAll(/data-home-item="([^"]+)"/g)].map(m=>m[1]);
+const pageIds=html=>ids(html).filter(id=>id!=='profitEstimate');
 const legacyIds=html=>[...html.matchAll(/<button [^>]*(?:data-nav="([^"]+)"|aria-controls="workspace-shortcuts-([^"]+)")[^>]*>/g)].map(m=>m[1]||m[2]);
 const full={...state,data:{...state.data,shopifyAvailable:true}};
 
 test('home features Shopify and retains only the seller panel toggle',()=>{
  const html=render(full);
- assert.deepEqual(ids(html),['overview','fileCenter','orders','inbox','returns','stockCards','shipments','mailboxes','shopify','financeProfitability','analytics','payments','support','connections']);
- assert.deepEqual(legacyIds(workspaceNavigation({},full)).filter(id=>id!=='marketplaces').sort(),ids(html).sort());
+ assert.deepEqual(ids(html),['overview','fileCenter','orders','inbox','returns','stockCards','shipments','mailboxes','shopify','financeProfitability','analytics','payments','profitEstimate','support','connections']);
+ assert.deepEqual(legacyIds(workspaceNavigation({},full)).filter(id=>id!=='marketplaces').sort(),pageIds(html).sort());
  assert.match(html,/data-home-item="shopify" data-nav="shopify" data-home-featured/);
  assert.match(html,/class="home-sellers" data-workspace-shortcut-toggle[^>]*aria-controls="workspace-shortcuts-marketplaces"/);
  assert.deepEqual([...html.matchAll(/data-menu-group="([^"]+)"/g)].map(m=>m[1]),['management','operations','finance','system']);
  assert.doesNotMatch(html,/data-home-group=|data-home-stock=|\sstyle\s*=/i);
  assert.match(html,/data-question-count[^>]*>4</);
+});
+
+test('profit estimate opens from Finance for administrators of the selected store only',()=>{
+ for(const id of [1,2,3,99]){
+  const company={id,name:'Store '+id};
+  const value={...full,company:id,companies:[company],data:{...full.data,company}};
+  const html=render(value);
+  assert.equal(html.match(/data-profit-estimate/g)?.length,1);
+  assert.match(html.split('data-menu-group="finance"')[1].split('</section>')[0],/data-home-item="profitEstimate" data-profit-estimate[^>]*>.*Tahmini Kâr/);
+  assert.doesNotMatch(render({...value,demo:true}),/data-profit-estimate/);
+  assert.doesNotMatch(render({...value,company:id+1}),/data-profit-estimate/);
+  for(const storeRole of ['store_manager','store_admin','accounting_logistics']){
+   const user={id:23,role:'client',storeRole,companyId:id};
+   assert.doesNotMatch(workspaceNavigation({payments:'Hakedişlerim',analytics:'Analiz ve Raporlar'},{...value,user},false,true),/data-profit-estimate|Tahmini Kâr/);
+  }
+ }
 });
 
 test('Vizyona admin home places shipments and deliveries first without reordering the fixed menu',()=>{
@@ -43,7 +60,7 @@ test('Vizyona admin home places shipments and deliveries first without reorderin
 test('store-specific logistics links and personal page visibility match the original directory',()=>{
  const company={id:3,name:'Terzioğlu Shop'};
  const value={...full,company:3,companies:[company],data:{...full.data,company}};
- assert.deepEqual(legacyIds(workspaceNavigation({},value)).filter(id=>id!=='marketplaces').sort(),ids(render(value)).sort());
+ assert.deepEqual(legacyIds(workspaceNavigation({},value)).filter(id=>id!=='marketplaces').sort(),pageIds(render(value)).sort());
  assert(ids(render(value)).includes('deliveries'));assert(!ids(render(value)).includes('cityProducts'));
  const names={overview:'Genel bakış',inventory:'Stok Kartları',orders:'Siparişler',shopify:'Shopify'};
  const client={...value,user:{id:7,role:'client',companyId:3},data:{...value.data,workspaceAccess:{pages:{overview:'shown',inventory:'hidden',orders:'hidden'},grants:{overview:{view:true}}},operationShortcuts:null,shopifyAvailable:false}};
@@ -69,7 +86,7 @@ test('product logos require a matching store, a connected catalogue and inventor
 test('home preserves original positions without both cards and keeps the logo strip',()=>{
  const noShopify={...state,data:{...state.data,shopifyAvailable:false}};
  const noMarkets={...full,data:{...full.data,operationShortcuts:null}};
- assert.deepEqual(ids(render(noShopify)),legacyIds(workspaceNavigation({},noShopify)).filter(id=>id!=='marketplaces'));
+ assert.deepEqual(pageIds(render(noShopify)),legacyIds(workspaceNavigation({},noShopify)).filter(id=>id!=='marketplaces'));
  assert.doesNotMatch(render(noShopify),/data-home-featured/);
  assert.match(render(noMarkets),/data-home-item="shopify" data-nav="shopify" data-home-featured/);
  assert.equal(render(noShopify).split('class="home-markets"')[1],render(full).split('class="home-markets"')[1]);

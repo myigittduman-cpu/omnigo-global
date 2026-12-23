@@ -14,7 +14,6 @@ import {openStockCategory} from './stock-category-editor.js';
 import {openStockCategoryPicker} from './stock-category-picker.js';
 import {openStockChannelTemplates} from './stock-channel-templates.js';
 import {openStockListingProductPicker} from './stock-listing-product-picker.js';
-import {openProfitEstimate} from './inventory-profit-estimate.js';
 import {openSupplierXmlPreview} from './stock-supplier-xml.js';
 import {hasWorkspace,sameWorkspace,workspaceToken} from './workspace-context.js';
 import {invalidateStockPages} from './workspace-page-cache.js';
@@ -33,7 +32,7 @@ function stockAccess(state){
  const canAdd=admin&&Boolean(settings)&&(detailed||inventoryModel(settings.mode,settings).store);
  return {
   cards:admin,card:canAdd,product:canAdd&&detailed,legacy:canAdd&&!detailed,xml:admin,
-  status:admin&&grants.viewMarketplaceStocks,listing:detailed,sale:detailed,estimate:admin,templates:admin,
+  status:admin&&grants.viewMarketplaceStocks,listing:detailed,sale:detailed,templates:admin,
   categories:admin,'category-add':admin,'category-products':admin,'category-edit':admin,
   settings:admin,history:grants.viewMovements,reports:admin
  };
@@ -48,7 +47,6 @@ const actions=[
  {id:'status',label:'Pazaryeri Analizi',icon:'overview',group:'markets'},
  {id:'listing',label:'Yeni Pazaryeri İlanı',icon:'store',group:'markets'},
  {id:'sale',label:'Pazaryerinde Ürün Aç/Kapat',icon:'channels',group:'markets'},
- {id:'estimate',label:'Tahmini Kâr',icon:'analytics',group:'markets'},
  {id:'categories',label:'Kategori Yönetimi',icon:'overview',group:'categories'},
  {id:'settings',label:'Stok Ayarları',icon:'store',group:'stock'},
  {id:'history',label:'Stok hareketleri',icon:'analytics',group:'stock'},
@@ -123,7 +121,6 @@ export async function openHomeStockAction(id,state,isHome=()=>true,navigateSecti
    const categories=signal=>api(endpoint('/categories'),'GET',undefined,{signal});
    return loadForHome(state,current,categories,data=>launchCategory(id,context,data,refresh,navigateSection,selectedCategoryId));
   }
-  case 'estimate':openProfitEstimate({endpoint,current});break;
   case 'xml':openSupplierXmlPreview(context);break;
   case 'status':{
    const create=(item,listingPrefill,done)=>{

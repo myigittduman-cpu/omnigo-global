@@ -5,7 +5,7 @@ namespace Omnigo;
 final class InventoryRead
 {
     public function __construct(private Database $db){}
-    public function productPage(int $company,string $search='',int $page=0,string $filter='stocked',string $provider='',int $pageSize=10,string $category='',string $sort='stable',bool $fileCenter=false,string $brand='',array $stockCategories=[],array $fileCenterCoverage=[],string $fileCenterAvailability='all',?array $fileCenterCutoffs=null): array
+    public function productPage(int $company,string $search='',int $page=0,string $filter='stocked',string $provider='',int $pageSize=10,string $category='',string $sort='stable',bool $fileCenter=false,string $brand='',array $stockCategories=[],array $fileCenterCoverage=[],string $fileCenterAvailability='all',?array $fileCenterCutoffs=null,bool $includeCategoryOptions=true): array
     {
         $pageSize=TablePageSize::resolve($pageSize,10);
         $page=max(0,min(100000,$page));$params=[$company];
@@ -42,7 +42,7 @@ final class InventoryRead
             array_push($params,...$stockCategories);
         }
         $category=InventoryProductCategory::name($category);
-        $categories=$fileCenter?[]:InventoryProductCategory::options($this->db,$where,$params,$category);
+        $categories=($fileCenter||!$includeCategoryOptions)?[]:InventoryProductCategory::options($this->db,$where,$params,$category);
         $from=' FROM inventory_products p';
         $positions=$sort==='stable'&&InventoryProductPosition::available($this->db);
         if($positions)$from.=' LEFT JOIN inventory_product_positions o ON o.company_id=p.company_id AND o.product_key=p.product_key';

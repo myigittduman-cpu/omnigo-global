@@ -14,7 +14,7 @@ final class InventoryProfitEstimate
     {
         $page=(new InventoryRead($this->db))->productPage(
             $company,is_string($query['query']??null)?$query['query']:'',(int)($query['page']??0),
-            'all',pageSize:TablePageSize::resolve($query['pageSize']??null,20)
+            'all',pageSize:TablePageSize::resolve($query['pageSize']??null,20),includeCategoryOptions:false
         );
         $keys=array_column($page['rows'],'product_key');
         $prices=(new InventoryPurchasePrices($this->db))->forKeys($company,$keys);

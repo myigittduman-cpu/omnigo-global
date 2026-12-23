@@ -34,8 +34,7 @@ function stockMenu(model){
  const markets=((model.admin||model.storeOverview)&&grants.viewMarketplaceStocks?
   entry('data-marketplace-status','Pazaryeri Analizi','İlanları, fiyatları ve adetleri karşılaştırın.',!model.busy):'')+
   (detailed?entry('data-stock-listing-create','Yeni Pazaryeri İlanı','Stok kartından ilan hazırlayın.',ready)+
-   entry('data-listing-sale','Pazaryerinde Ürün Aç/Kapat','İlanların satış durumunu yönetin.',ready):'')+
-  (model.admin&&!model.storeOperator?entry('data-profit-estimate','Tahmini Kâr','Alış, komisyon ve kargoya göre kârı hesaplayın.'):'');
+   entry('data-listing-sale','Pazaryerinde Ürün Aç/Kapat','İlanların satış durumunu yönetin.',ready):'');
  const catalogue=entry('data-stock-cards-section="categories"','Kategori Yönetimi',model.admin?'Kategorileri oluşturun, düzenleyin ve kanal şablonlarını yönetin.':'Mağaza ve ürün gruplarını inceleyin.');
  const operations=entry('data-stock-cards-section="settings"','Stok Ayarları','Stok modelini ve aktarımı inceleyin.')+
   (grants.viewMovements?entry('data-stock-history-all','Stok hareketleri','Satışları ve stok değişikliklerini izleyin.'):'');
