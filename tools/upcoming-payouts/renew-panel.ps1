@@ -8,9 +8,44 @@ $ErrorActionPreference='Stop'
 if($Provider -eq 'cicek' -and $Store -ne 'fiesta'){throw 'Unsupported account'}
 $names=@{fiesta='Fiesta Ankastre';terzioglu='Terzioğlu Shop';vizyona='Vizyona';ptt='PTT AVM';idefix='İdefix';cicek='Çiçeksepeti'}
 $title="Omnigo · $($names[$Store]) · $($names[$Provider])"
+function Open-PanelViewer([string]$Browser,[int]$Port,[string]$AccessCode){
+ if($Port -lt 31000 -or $Port -ge 46000 -or $AccessCode -cnotmatch '^[A-Za-z0-9+/]{8}$'){throw 'Invalid viewer'}
+ # A one-use loopback redirect keeps the disposable viewer code out of command lines.
+ $ticket=[Convert]::ToHexString([Security.Cryptography.RandomNumberGenerator]::GetBytes(32))
+ $listener=[Net.Sockets.TcpListener]::new([Net.IPAddress]::Loopback,0)
+ $listener.ExclusiveAddressUse=$true
+ try{
+  $listener.Start(2)
+  $localPort=$listener.LocalEndpoint.Port
+  Start-Process $Browser -ArgumentList '--inprivate','--new-window',"http://127.0.0.1:$localPort/$ticket"
+  $deadline=[Diagnostics.Stopwatch]::StartNew()
+  while($deadline.Elapsed.TotalSeconds -lt 25){
+   if(!$listener.Pending()){Start-Sleep -Milliseconds 50;continue}
+   $connection=$listener.AcceptTcpClient()
+   try{
+    $stream=$connection.GetStream()
+    $stream.ReadTimeout=1500
+    $stream.WriteTimeout=1500
+    $buffer=[byte[]]::new(8192)
+    $offset=0
+    do{
+     $n=$stream.Read($buffer,$offset,$buffer.Length-$offset)
+     $offset+=$n
+     $request=[Text.Encoding]::ASCII.GetString($buffer,0,$offset)
+    }while($n -gt 0 -and $offset -lt $buffer.Length -and !$request.Contains("`r`n`r`n"))
+    if(!$request.StartsWith("GET /$ticket HTTP/1.1`r`n") -or !$request.Contains("`r`nHost: 127.0.0.1:$localPort`r`n")){continue}
+    $url="http://127.0.0.1:$Port/vnc.html#autoconnect=1&resize=scale&password="+[uri]::EscapeDataString($AccessCode)
+    $response=[Text.Encoding]::ASCII.GetBytes("HTTP/1.1 303 See Other`r`nLocation: $url`r`nCache-Control: no-store`r`nReferrer-Policy: no-referrer`r`nContent-Length: 0`r`nConnection: close`r`n`r`n")
+    $stream.Write($response,0,$response.Length)
+    return
+   }catch [IO.IOException]{continue}finally{$connection.Dispose()}
+  }
+  throw 'Viewer timeout'
+ }finally{$listener.Stop()}
+}
 if(!$Check){
  Add-Type -AssemblyName System.Windows.Forms
- $answer=[Windows.Forms.MessageBox]::Show("Bu mağazanın özel Chrome profilini açmak istiyor musunuz? İlk girişte Chrome sorarsa Kaydet düğmesine basın. Sonraki girişte kayıtlı hesabınızı seçerek parolayı doldurabilirsiniz. Yalnızca kendiniz başlattıysanız onaylayın. Giriş için en fazla 10 dakikanız var. İşlem bitince yalnızca özel Edge penceresini kapatın.",$title,'YesNo','Question','Button2')
+ $answer=[Windows.Forms.MessageBox]::Show("Bu mağazanın özel Chrome profilini açmak istiyor musunuz? Bağlantı kodu otomatik girilir. Parolanızı ve SMS kodunu yalnızca resmi satıcı sayfasında kullanın. İlk girişte Chrome sorarsa Kaydet düğmesine basın. Sonraki girişte kayıtlı hesabınızı seçerek parolayı doldurabilirsiniz. Yalnızca kendiniz başlattıysanız onaylayın. Giriş için en fazla 10 dakikanız var. İşlem bitince yalnızca özel Edge penceresini kapatın.",$title,'YesNo','Question','Button2')
  if($answer -ne 'Yes'){return}
 }
 try{
@@ -32,8 +67,7 @@ try{
  }
  if($i -eq 20){throw 'Viewer unavailable'}
  $edge=Get-ChildItem 'C:/Program Files*/Microsoft/Edge/Application/msedge.exe' | Select-Object -First 1
- Start-Process $edge.FullName -ArgumentList '--inprivate','--new-window',"""$endpoint#autoconnect=1&resize=scale"""
- [void][Windows.Forms.MessageBox]::Show("Özel pencerenin ilk bağlantı kodu: $pin`n`nBu tek kullanımlık bağlantı kodunu yalnızca 127.0.0.1 adresindeki noVNC penceresinde kullanın. Sonra mağazayı ve pazaryerinin adresini kontrol edin. Şifre ve SMS kodunu yalnızca pazaryerine girin. Chrome parola kaydı önerirse Kaydet düğmesine basın. İşlem bittiğinde Edge penceresini kapatın.",$title)
+ Open-PanelViewer -Browser $edge.FullName -Port $port -AccessCode $pin
 } catch {
  if($Check){throw 'Panel check failed'}
  [void][Windows.Forms.MessageBox]::Show('Bağlantı açılamadı. Aktarım veya başka bir giriş işlemi sürüyor olabilir. Birkaç dakika sonra tekrar deneyin.',$title)
