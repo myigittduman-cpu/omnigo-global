@@ -163,11 +163,12 @@ final class MarketplaceServiceHealth
         // An empty sales period can return MER-2. Never infer a successful payout read.
         $job=$jobs[UpcomingPayoutAdapter::JOBS[$provider]]??null;
         if($provider==='pazarama'&&$current!==null&&$configured&&$active
-            &&($job['state']??null)==='pending'&&($job['error']??null)===PazaramaFinanceFailure::MESSAGE
+            &&($job['state']??null)==='pending'
+            &&in_array($job['error']??null,[PazaramaFinanceFailure::MESSAGE,PazaramaFinanceFailure::NO_CONTENT],true)
             &&$out['nextRunAt']!==null&&strtotime($out['nextRunAt'])>=time()-SyncFreshness::ALERT_SECONDS){
-            if($this->emptyPazaramaPeriod($company)){
+            if($job['error']===PazaramaFinanceFailure::NO_CONTENT && $this->emptyPazaramaPeriod($company)){
                 $out['status']='no_records';
-                $out['message']='Taranan dönemde sipariş yok. Pazarama finans verisi doğrulanamadı (MER-2). Kontroller sürüyor.';
+                $out['message']=PazaramaFinanceFailure::NO_CONTENT;
                 $out['failedScans']=0;
             }else{
                 $out['status']='retry';

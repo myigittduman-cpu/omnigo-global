@@ -21,4 +21,12 @@ foreach(['pazaramaUpcoming','pazaramaCommission']as$method){
     check($error instanceof Omnigo\PazaramaFinanceFailure&&$error->retryAfter===3600&&!str_contains($error->getMessage(),'PRIVATE'),'Finans arızası güvenli tanı ile kontrollü yeniden denenmeli, yanıt metni sızmamalı.');
 }
 rejected(fn()=>$finance->pazaramaOrder('test','12345',time()+30),503);
+foreach([['Reason: No Content',null,true],['Gateway Reason=No Content.',null,true],
+    ['No Content',null,false],['Reason: No Content',['transactionList'=>[]],false],
+    ['Unauthorized',null,false],[['reason'=>'No Content'],null,false]] as [$message,$data,$expected]){
+    $failure=rejected(fn()=>Omnigo\PazaramaResponse::checkFinance([
+        'success'=>false,'messageCode'=>'MER-2','message'=>$message,'data'=>$data,
+    ]),503);
+    check($failure instanceof Omnigo\PazaramaFinanceFailure && $failure->noContent===$expected,'Incorrect no-content classification');
+}
 echo "Pazarama: başarılı boş soru, eksik/çelişkili yanıt reddi ve finans servis arızasının sıfır tutara dönüşmemesi geçti.\n";

@@ -20,6 +20,7 @@ final class PazaramaCommissionAdapter implements ScheduledReadAdapter
     public static function schedule(Database $db, IntegrationVault $vault, SyncQueue $queue): void
     {
         if (!PazaramaCommissionStore::available($db)) return;
+        self::resumeAfterFirstOrder($db);
         $candidates = $db->all("SELECT r.company_id FROM records r
             LEFT JOIN jobs j ON j.company_id=r.company_id AND j.provider=?
             WHERE r.kind='integration_pazarama' AND j.id IS NULL ORDER BY r.company_id", [self::JOB]);
@@ -31,6 +32,19 @@ final class PazaramaCommissionAdapter implements ScheduledReadAdapter
                 error_log('Omnigo komisyon bağlantısı: '.get_class($error));
             }
         }
+    }
+
+    /** Wake only independently verified idle probes. Never clear a diagnostic before a successful read. */
+    public static function resumeAfterFirstOrder(Database $db): void
+    {
+        if (!RecentOrderSchema::available($db)) return;
+        $now = time();
+        $db->run("UPDATE jobs SET next_run=?,error=?
+            WHERE provider IN (?,?) AND state='pending' AND attempts=0 AND error=?
+              AND lease_token IS NULL AND lease_until IS NULL AND next_run>?
+              AND (EXISTS (SELECT 1 FROM recent_orders o WHERE o.company_id=jobs.company_id AND o.provider='pazarama')
+                OR EXISTS (SELECT 1 FROM records r WHERE r.company_id=jobs.company_id AND r.kind='order_pazarama'))",
+            [$now,PazaramaFinanceFailure::MESSAGE,self::JOB,UpcomingPayoutAdapter::JOBS['pazarama'],PazaramaFinanceFailure::NO_CONTENT,$now]);
     }
 
     public function syncReadOnly(int $companyId, int $deadline): void
