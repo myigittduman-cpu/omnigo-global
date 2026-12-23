@@ -5,6 +5,7 @@ import {currentLocale,html,t,text} from './i18n.js';
 import {paginationButtons} from './pagination-controls.js';
 import {date,esc,money} from './ui.js';
 import {profitabilityRows,profitabilityHeaders} from './profitability-table.js';
+import {profitLeadersPanel} from './profit-leaders.js';
 
 const amount = value => Number.isSafeInteger(value)?money(value):'—';
 const count = value => Number.isSafeInteger(value)?value.toLocaleString(currentLocale()):'—';
@@ -173,6 +174,7 @@ export function financeReportResult(view,report,model,companyName='',error='') {
     ${notes[view]?html`<p class="report-warning">${esc(t(notes[view]))}</p>`:''}
     ${profit?html`
       ${report?.limitedByActivation&&report.startedAt?html`<p class="report-note">Kârlılık verileri ${esc(date(report.startedAt))} tarihinden itibaren kaydediliyor. Önceki dönemler toplama dahil edilmedi.</p>`:''}
+      ${profitLeadersPanel(report)}
       ${table('Sipariş bazında satış ve kesintiler',profitabilityHeaders,profitabilityRows(report?.rows),{details:true,placeholder:detailsPlaceholder})}
       ${reportPager(model,report?.total)}
     `:html`

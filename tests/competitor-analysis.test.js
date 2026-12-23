@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {competitorChannels,competitorTable} from '../public/competitor-analysis.js';
+import {buyboxChanges,competitorChannels,competitorTable} from '../public/competitor-analysis.js';
 import {money} from '../public/ui.js';
 
 const providers=['Trendyol','Amazon Türkiye','Hepsiburada','Koçtaş','MediaMarkt Türkiye','Teknosa'];
@@ -15,6 +15,41 @@ const row={name:'Product',sku:'ABC-02',listingKey:'a'.repeat(64),quantity:2,stat
 const page={provider:'Trendyol',filter:'active',ready:true,showPrices:true,pageSize:100,page:0,total:1,items:[row]};
 const render=(changes,user=state())=>competitorTable(user,'Trendyol',{...page,...changes},now);
 const changed=patch=>render({items:[{...row,...patch}]});
+
+test('One anonymous Buybox notice on a confirmed page refresh, no replay on filters or late reads',()=>{
+ const b={...row,listingKey:'b'.repeat(64),buyboxWon:true};
+ const before={...page,total:2,items:[row,b]};
+ const after={...before,items:before.items.map(item=>({...item,competitorAt:stamp(-100),
+  buyboxWon:!item.buyboxWon,buyboxChangedAt:stamp(-1000),buyboxChange:item.buyboxWon?'lost':'won'}))};
+ for(const role of ['admin','client']){
+  const user=state(role),changes=buyboxChanges(user);
+  const refresh=(data,reset=false)=>changes('Trendyol',data,reset,now);
+  assert.equal(refresh(before),'');
+  assert.equal(refresh(after),'1 Buybox kazanıldı · 1 Buybox kaybedildi');
+  for(const filter of ['won','lost','all'])competitorTable(user,'Trendyol',after,now,filter);
+  assert.equal(refresh(after),'');
+  assert.equal(refresh(before),'');
+  assert.equal(refresh(after),'');
+  assert.equal(refresh(before,true),'');
+  assert.equal(refresh(after,true),'');
+ }
+});
+
+test('Buybox notifications require the same page, workspace, grants and a fresh source event',()=>{
+ const win={...row,buyboxWon:true,buyboxChange:'won',competitorAt:stamp(-1),buyboxChangedAt:stamp(-10)};
+ for(const patch of [{buyboxChange:null},{buyboxChangedAt:stamp(-30001)},{buyboxChangedAt:stamp(5)},
+  {status:'closed'},{companyId:8},{listingKey:'c'.repeat(64)},{buyboxWon:false}]){
+  const refresh=buyboxChanges(state());
+  refresh('Trendyol',page,false,now);
+  assert.equal(refresh('Trendyol',{...page,items:[{...win,...patch}]},false,now),'');
+ }
+ for(const revoke of [u=>u.company++,u=>u.user.id++,u=>u.data.workspaceAccess.grants.inventory.viewSales=false]){
+  const user=state(),refresh=buyboxChanges(user);
+  refresh('Trendyol',page,false,now);
+  revoke(user);
+  assert.equal(refresh('Trendyol',{...page,items:[win]},false,now),'');
+ }
+});
 
 test('Only connected supported channels with both inventory and price access, prioritizing Trendyol and Amazon',()=>{
  for(const role of ['admin','client']){

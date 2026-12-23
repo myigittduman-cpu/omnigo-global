@@ -92,14 +92,48 @@ function productRow({row,offer},clock){
  </tr>`;
 }
 
-export function competitorTable(state,provider,data,now=Date.now(),filter='all'){
+function validPage(state,provider,data){
  const belongs=row=>row.companyId===undefined||Number(row.companyId)===Number(state.company);
  if(!competitorChannels(state).includes(provider)||data?.provider!==provider||!belongs(data)||
     data.filter!=='active'||!homeMarketplacePrices(state,data)||data.ready!==true||
     !Number.isSafeInteger(data.total)||data.total<0||data.pageSize!==pageSize||
     !Number.isSafeInteger(data.page)||data.page<0||data.page>Math.max(0,Math.ceil(data.total/pageSize)-1)||
     !Array.isArray(data.items)||data.items.length>pageSize||data.items.length>data.total||
-    data.items.some(row=>row?.status!=='active'||!positive(row.quantity)||!belongs(row)))return null;
+    data.items.some(row=>row?.status!=='active'||!positive(row.quantity)||!belongs(row)))return false;
+ return true;
+}
+
+// Only compare confirmed observations on consecutive reads of this dialog's page.
+export function buyboxChanges(state){
+ const token=workspaceToken(state);
+ let previous=new Map(),channel,page;
+ return (provider,data,reset=false,now=Date.now())=>{
+  if(!sameWorkspace(state,token)||!validPage(state,provider,data)){
+   previous.clear();
+   return '';
+  }
+  if(reset||channel!==provider||page!==data.page)previous.clear();
+  channel=provider;
+  page=data.page;
+  const next=new Map();
+  let wins=0,losses=0;
+  for(const row of data.items){
+   const offer=quote(row,now);
+   if(offer?.won==null)continue;
+   const key=row.listingKey;
+   if(next.has(key)){previous.clear();return '';}
+   const old=previous.get(key),at=Date.parse(offer.at);
+   next.set(key,old&&at<=old.at?old:{at,won:offer.won});
+   if(!old||!offer.change||offer.won===old.won||Date.parse(row.buyboxChangedAt)<=old.at)continue;
+   if(offer.won)wins++;else losses++;
+  }
+  previous=next;
+  return [wins&&wins+' '+t('Buybox kazanıldı'),losses&&losses+' '+t('Buybox kaybedildi')].filter(Boolean).join(' · ');
+ };
+}
+
+export function competitorTable(state,provider,data,now=Date.now(),filter='all'){
+ if(!validPage(state,provider,data))return null;
  if(!data.items.length)return html`<p>Satışa açık ve stoklu ürün bulunamadı.</p>`;
  const rows=data.items.map(row=>({row,offer:quote(row,now)})).filter(({offer})=>
   filter==='all'||filter==='priced'&&offer?.price||filter==='missing'&&!offer?.price||
@@ -148,6 +182,7 @@ export function openCompetitorAnalysis(state){
  const visible=()=>dialog.open&&dialog.getRootNode()===document&&!document.hidden;
  const current=()=>visible()&&allowed();
  const reads=latestPageRead(model,current);
+ const changes=buyboxChanges(state);
  let markup='',buttons='',lastPage,filter='all';
  function render(view,summary='',controls=''){
   if(view!==markup){
@@ -195,7 +230,9 @@ export function openCompetitorAnalysis(state){
    const data=await api('/inventory/marketplace-products?'+params,'GET',undefined,{signal:read.signal});
    if(!read.active())return;
    paint(data);
+   const notice=changes(provider,data,!lastPage);
    lastPage=data;
+   if(notice&&read.active())toast(notice);
    if(move)scrollTableStart(dialog,'[data-page-frame]');
   }catch{
    if(!read.active())return;
