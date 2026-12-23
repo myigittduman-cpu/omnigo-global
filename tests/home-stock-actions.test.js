@@ -12,7 +12,7 @@ const workspace=(role='admin')=>({
 const ids=state=>homeStockActions(state).map(action=>action.id);
 const groups={
  products:['cards','xml','card','product'],
- markets:['status','listing','sale'],
+ markets:['status','listing','sale','estimate'],
  categories:['categories'],
  stock:['settings','history','reports']
 };
@@ -35,7 +35,7 @@ test('Ana ekran stok işlemleri etkin iş akışı ve stok modeliyle aynı yetki
  const state=workspace();
  const actions=homeStockActions(state);
  assert.deepEqual(ids(state),all);
- assert.equal(new Set(actions.map(action=>action.label)).size,11);
+ assert.equal(new Set(actions.map(action=>action.label)).size,12);
  for(const [group,expected] of Object.entries(groups)){
   assert.deepEqual(actions.filter(action=>action.group===group).map(action=>action.id),expected);
  }

@@ -533,3 +533,31 @@ html body #dialog.listing-sale-dialog:not([data-workspace-page]){
  .purchase-import-review{grid-template-columns:minmax(0,1fr)}
 }
 @media(max-width:390px){.purchase-import-upload{align-items:stretch;flex-direction:column}}
+
+html body #dialog.profit-estimate-dialog:not([data-workspace-page]){
+ width:min(1440px,calc(100vw - 24px))!important;height:min(740px,calc(100dvh - var(--desktop-bar-height,0px) - 24px));
+ max-width:none!important;max-height:none;padding:0;overflow:hidden;box-sizing:border-box
+}
+#dialog.profit-estimate-dialog[open]{display:grid;grid-template-rows:auto minmax(0,1fr)}
+#dialog.profit-estimate-dialog>.dialog-body{min-height:0;overflow:auto;padding:clamp(12px,2vw,20px)}
+.profit-estimate{display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:auto auto minmax(220px,1fr) auto;gap:12px;height:100%;font-size:13px}
+.profit-estimate .estimate-tools{display:flex;align-items:center;flex-wrap:wrap;gap:8px}
+.profit-estimate .estimate-tools input{width:min(340px,65%);min-width:0}
+.profit-estimate [data-pages]{justify-content:space-between}
+.profit-estimate p{color:var(--muted);line-height:1.5}
+.profit-estimate .inventory-table-wrap{height:100%;box-sizing:border-box}
+.profit-estimate .inventory-table th{position:sticky;top:0;z-index:1}
+.profit-estimate .inventory-table :is(th,td){font-size:13px;padding:9px 8px}
+.profit-estimate .inventory-table td:first-child{min-width:195px;max-width:300px;overflow-wrap:anywhere}
+.profit-estimate .inventory-table td:nth-child(2){max-width:140px;overflow-wrap:anywhere}
+.profit-estimate .inventory-table :is(td,th):nth-child(n+3){text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+.profit-estimate .inventory-table input{width:116px;min-width:0;padding:6px;text-align:right}
+.profit-estimate .inventory-table input[data-field=rate]{width:85px}
+.profit-estimate input[aria-invalid=true]{outline:1px solid #ef988b}
+.profit-estimate [data-profit]{color:#e9ca8d}
+.profit-estimate [data-profit].loss{color:#ef988b}
+@media(max-width:900px){
+ .profit-estimate .inventory-table td{font-size:14px}
+ .profit-estimate input{font-size:16px}
+ .profit-estimate p{font-size:12px}
+}

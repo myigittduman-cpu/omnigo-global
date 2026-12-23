@@ -51,6 +51,9 @@ test('İlk yüklemede mağazanın gerçek stok başlıkları ve kısayolları ye
  assert.doesNotMatch(headings(pending),/Toplam stok|Pazaryeri stoğu/);
  assert.doesNotMatch(pending+loaded,/data-manual-add|data-stock-listing-create|stock-cards-tabbar/);
  const menu=changes=>stockCardsView({...model,section:'menu',...changes});
+ assert.match(menu(),/data-profit-estimate/);
+ assert.doesNotMatch(menu({admin:false}),/data-profit-estimate/);
+ assert.doesNotMatch(menu({storeOperator:true}),/data-profit-estimate/);
  assert.equal(menu(),menu({loading:false,data:{...model.layout,items:[],total:198}}));
  assert.match(menu(),/data-manual-add="card"[^>]*>.*?Stok Kartı Ekle/);
  assert.match(menu(),/data-manual-add="product"[^>]*>.*?Yeni Ürün Aç/);

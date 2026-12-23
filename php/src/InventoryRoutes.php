@@ -90,6 +90,10 @@ final class InventoryRoutes
                 Http::json((new InventoryActivation($this->db,new IntegrationVault($this->db,dirname(__DIR__).'/storage/backup.key')))->start($company,(int)$user['id'],$input['profileVersion']),202);
             }
             if($method==='GET'&&!isset($match[1])){
+                if(($_GET['detail']??'')==='profit-estimate'){
+                    Security::admin($user);
+                    Http::json((new InventoryProfitEstimate($this->db))->listing($company,$_GET));
+                }
                 if(($_GET['detail']??'')==='sku-conflicts'){
                     Http::json(['items'=>[]]);
                 }

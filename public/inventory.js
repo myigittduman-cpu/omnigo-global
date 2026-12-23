@@ -28,6 +28,7 @@ import {usesStoreOverview} from './customer-workspace-standard.js';
 import {stockCardsView,stockSectionTitles} from './stock-cards-view.js';
 import {openStockCategory} from './stock-category-editor.js';
 import {openStockChannelTemplates} from './stock-channel-templates.js';
+import {openProfitEstimate} from './inventory-profit-estimate.js';
 import {openSupplierXmlPreview} from './stock-supplier-xml.js';
 import {inventoryView} from './inventory-view.js';
 import {openManualProduct,openProductMatching} from './inventory-manual.js';
@@ -288,6 +289,9 @@ export function bindInventory(app,state,{openSection}={}){
    const category=model.managedCategories?.find(item=>item.id===button.dataset.stockChannelTemplate);
    if(category&&current())openStockChannelTemplates(category,{endpoint,current});
    return;
+  }
+  if(stockCards&&state.user.role==='admin'&&button.hasAttribute('data-profit-estimate')&&current()){
+   openProfitEstimate({endpoint,current:()=>current()&&state.user?.role==='admin'});return;
   }
   if(stockCards&&model.admin&&button.hasAttribute('data-supplier-xml-preview')&&current()){
    openSupplierXmlPreview({endpoint,current});return;
