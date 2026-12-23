@@ -1,0 +1,28 @@
+[Unit]
+Description=Omnigo Fiesta Ciceksepeti seller browser
+After=network-online.target
+Wants=network-online.target
+ConditionPathExists=/var/lib/og-rpt-fiesta/panel.json
+
+[Service]
+Type=simple
+User=og-rpt-fiesta
+Group=og-rpt-fiesta
+Environment=HOME=/var/lib/og-rpt-fiesta
+Environment=TZ=Europe/Istanbul
+WorkingDirectory=/opt/omnigo/fiesta-ptt
+UMask=0077
+PrivateTmp=yes
+ProtectHome=yes
+ProtectSystem=strict
+ReadWritePaths=/var/lib/og-rpt-fiesta
+NoNewPrivileges=yes
+LimitCORE=0
+KillMode=mixed
+Restart=on-failure
+RestartSec=30
+TimeoutStopSec=25
+ExecStart=/usr/bin/xvfb-run -a /opt/omnigo/node24/bin/node /opt/omnigo/fiesta-ptt/payout-session.mjs
+
+[Install]
+WantedBy=multi-user.target

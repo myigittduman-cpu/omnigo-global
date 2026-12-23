@@ -1,6 +1,8 @@
-import {readFile,lstat,writeFile,rename} from 'node:fs/promises';
+import {readFile,lstat,writeFile,rename,unlink} from 'node:fs/promises';
+import {randomUUID} from 'node:crypto';
 import {pathToFileURL} from 'node:url';
 import {parseReport} from './cicek-report.mjs';
+import {requestReport} from './payout-session.mjs';
 
 const origin='https://seller.ciceksepeti.com';
 const report=origin+'/finansal-bilgiler/hakedis-raporlari';
@@ -39,7 +41,7 @@ export async function readReport(page,id){
  return validateReport(table,data,today);
 }
 async function main(){
- const {HOME,CREDENTIALS_DIRECTORY,DISPLAY,XAUTHORITY}=process.env;
+ const {HOME,CREDENTIALS_DIRECTORY}=process.env;
  ensure(process.getuid?.()>0&&HOME==='/var/lib/og-rpt-fiesta','runtime');
  const key=(await readFile(CREDENTIALS_DIRECTORY+'/cicek-token','utf8')).trim();
  ensure(/^[a-f0-9]{64}$/.test(key),'config');
@@ -53,27 +55,53 @@ async function main(){
  const args=process.argv.slice(2);
  ensure(!args.length||(args.length===1&&['--config','--check'].includes(args[0])),'arguments');
  if(args[0]==='--config'){console.log('config OK');return;}
+ const {rows,observedAt}=await requestReport(HOME,identity);
+ ensure(Array.isArray(rows)&&Number.isSafeInteger(observedAt),'report');
+ if(args[0]==='--check'){console.log('checked',rows.length);return;}
+ const receipt=await send({store,identity,connection,observedAt,rows});
+ ensure(receipt.accepted===true&&receipt.count===rows.length,'receipt');
+ console.log('received',rows.length);
+}
+export async function openCicekSession(chromium,HOME){
+ const {DISPLAY,XAUTHORITY}=process.env;
+ ensure(process.getuid?.()>0&&HOME==='/var/lib/og-rpt-fiesta','runtime');
  const file=HOME+'/panel.json';
- const info=await lstat(file);
- ensure(info.isFile()&&info.uid===process.getuid()&&!(info.mode&0o077),'profile');
- const {chromium}=await import('playwright-core');
+ let info=await lstat(file);
+ const checkProfile=current=>{
+  ensure(current.isFile()&&current.uid===process.getuid()&&!(current.mode&0o077)
+   &&current.dev===info.dev&&current.ino===info.ino,'profile');
+ };
+ checkProfile(info);
  const browser=await chromium.launch({headless:false,chromiumSandbox:true,executablePath:'/usr/bin/google-chrome-stable',env:{HOME,DISPLAY,XAUTHORITY,PATH:'/usr/local/bin:/usr/bin:/bin',LANG:'C.UTF-8'}});
  try{
-  const ctx=await browser.newContext({locale:'tr-TR',timezoneId:'Europe/Istanbul',storageState:file,acceptDownloads:false});
-  const rows=await readReport(await ctx.newPage(),identity);
-  if(args[0]==='--check'){console.log('checked',rows.length);return;}
-  const receipt=await send({store,identity,connection,observedAt:Math.floor(Date.now()/1000),rows});
-  ensure(receipt.accepted===true&&receipt.count===rows.length,'receipt');
-  const state=await ctx.storageState();
-  state.cookies=state.cookies.filter(c=>/^(?:seller\.)?ciceksepeti\.com$/.test(c.domain.replace(/^\./,'')));
-  state.origins=state.origins.filter(o=>o.origin===origin);
-  if((await lstat(file)).ino===info.ino){
-   const tmp=file+'.'+process.pid;
-   await writeFile(tmp,JSON.stringify(state),{mode:0o600,flag:'wx'});
-   await rename(tmp,file);
-  }
-  console.log('received',rows.length);
- }finally{await browser.close();}
+  const context=await browser.newContext({locale:'tr-TR',timezoneId:'Europe/Istanbul',storageState:file,acceptDownloads:false});
+  const page=await context.newPage();
+  let busy=false;
+  return {context,close:async()=>browser.close(),read:async identity=>{
+   ensure(!busy,'busy');
+   busy=true;
+   try{
+    checkProfile(await lstat(file));
+    const rows=await readReport(page,identity);
+    const observedAt=Math.floor(Date.now()/1000);
+    const state=await context.storageState();
+    state.cookies=state.cookies.filter(c=>/^(?:seller\.)?ciceksepeti\.com$/.test(c.domain.replace(/^\./,'')));
+    state.origins=state.origins.filter(o=>o.origin===origin);
+    const tmp=file+'.'+randomUUID();
+    await writeFile(tmp,JSON.stringify(state),{mode:0o600,flag:'wx'});
+    try{
+     const next=await lstat(tmp);
+     checkProfile(await lstat(file));
+     await rename(tmp,file);
+     info=next;
+    }catch(error){
+     await unlink(tmp).catch(()=>{});
+     throw error;
+    }
+    return {rows,observedAt};
+   }finally{busy=false;}
+  }};
+ }catch(error){await browser.close();throw error;}
 }
 if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
  process.umask(0o077);

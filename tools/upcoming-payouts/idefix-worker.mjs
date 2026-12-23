@@ -1,6 +1,7 @@
 import {lstat,readFile} from 'node:fs/promises';
 import {isAbsolute,join} from 'node:path';
 import {pathToFileURL} from 'node:url';
+import {requestReport} from './payout-session.mjs';
 
 const endpoint='https://yonetim.omnigoglobal.com/api/idefix-panel-worker';
 const panel='https://satici.idefix.com/finance/future-estimated-payments';
@@ -80,21 +81,33 @@ async function main(){
   console.log('config OK');
   return;
  }
+ const result=await synchronize(store,api,async identity=>({ok:true,...await requestReport(HOME,identity)}),args[0]==='--check');
+ console.log(JSON.stringify(result));
+}
+
+export async function openIdefixSession(chromium,HOME){
+ const uid=process.getuid?.();
+ requireValue(process.platform==='linux'&&uid>0&&isAbsolute(HOME??''),'runtime');
  const profile=join(HOME,'profile');
  for(const folder of [HOME,profile,join(profile,'Default')]){
   const entry=await lstat(folder);
   requireValue(entry.isDirectory()&&entry.uid===uid&&(entry.mode&0o077)===0,'profile');
  }
- const result=await synchronize(store,api,async identity=>{
-  const {chromium}=await import('playwright-core');
-  const context=await chromium.launchPersistentContext(profile,{
-   executablePath:'/usr/bin/google-chrome-stable',headless:true,locale:'tr-TR',timezoneId:'Europe/Istanbul',
-   chromiumSandbox:true,acceptDownloads:false,env:{HOME,PATH:'/usr/local/bin:/usr/bin:/bin',LANG:'C.UTF-8'}
-  });
-  try{return await readPanel(context.pages()[0]??await context.newPage(),identity);}
-  finally{await context.close();}
- },args[0]==='--check');
- console.log(JSON.stringify(result));
+ const context=await chromium.launchPersistentContext(profile,{
+  executablePath:'/usr/bin/google-chrome-stable',headless:true,locale:'tr-TR',timezoneId:'Europe/Istanbul',
+  chromiumSandbox:true,acceptDownloads:false,env:{HOME,PATH:'/usr/local/bin:/usr/bin:/bin',LANG:'C.UTF-8'}
+ });
+ try{
+  const page=context.pages()[0]??await context.newPage();
+  return {context,close:async()=>context.close(),read:async identity=>{
+   const result=await readPanel(page,identity);
+   requireValue(result?.ok===true&&Array.isArray(result.rows)&&result.rows.length>0&&Number.isSafeInteger(result.observedAt),'unverified');
+   return {rows:result.rows,observedAt:result.observedAt};
+  }};
+ }catch(error){
+  await context.close();
+  throw error;
+ }
 }
 
 if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){

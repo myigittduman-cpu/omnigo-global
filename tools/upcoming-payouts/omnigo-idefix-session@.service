@@ -1,0 +1,28 @@
+[Unit]
+Description=Omnigo Idefix %i seller browser
+After=network-online.target
+Wants=network-online.target
+ConditionPathExists=/var/lib/og-fin-%i/profile/Default
+
+[Service]
+Type=simple
+User=og-fin-%i
+Group=og-fin-%i
+Environment=HOME=/var/lib/og-fin-%i
+Environment=TZ=Europe/Istanbul
+WorkingDirectory=/opt/omnigo/fiesta-ptt
+UMask=0077
+PrivateTmp=yes
+ProtectHome=yes
+ProtectSystem=strict
+ReadWritePaths=/var/lib/og-fin-%i
+NoNewPrivileges=yes
+LimitCORE=0
+KillMode=mixed
+Restart=on-failure
+RestartSec=30
+TimeoutStopSec=25
+ExecStart=/opt/omnigo/node24/bin/node /opt/omnigo/fiesta-ptt/payout-session.mjs
+
+[Install]
+WantedBy=multi-user.target

@@ -1,6 +1,7 @@
 [Unit]
 Description=Omnigo Fiesta Ciceksepeti estimated payments
-After=network-online.target
+After=network-online.target omnigo-cicek-session.service
+Requires=omnigo-cicek-session.service
 ConditionPathExists=/var/lib/og-rpt-fiesta/panel.json
 
 [Service]
@@ -9,7 +10,7 @@ User=og-rpt-fiesta
 Group=og-rpt-fiesta
 Environment=HOME=/var/lib/og-rpt-fiesta
 LoadCredential=cicek-token:/etc/omnigo/cicek-fiesta.token
-ExecStart=/usr/bin/xvfb-run -a /opt/omnigo/node24/bin/node /opt/omnigo/fiesta-ptt/cicek-worker.mjs
+ExecStart=/opt/omnigo/node24/bin/node /opt/omnigo/fiesta-ptt/cicek-worker.mjs
 TimeoutStartSec=210
 UMask=0077
 PrivateTmp=yes
