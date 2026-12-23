@@ -1,0 +1,120 @@
+<?php
+declare(strict_types=1);
+
+use Omnigo\{CompetitorOfferJob, Database, MarketplaceCatalog, SyncFailure};
+
+require dirname(__DIR__).'/bootstrap.php';
+
+$check = static function (bool $ok, string $why): void {
+    if (!$ok) throw new RuntimeException($why);
+};
+$db = new Database(['dsn'=>'sqlite::memory:']);
+$db->run('CREATE TABLE companies (id INTEGER PRIMARY KEY)');
+$db->run('INSERT INTO companies VALUES(1),(2),(3)');
+$db->run('CREATE TABLE inventory_listings (company_id INTEGER,provider TEXT,listing_key TEXT,
+    sku TEXT,evidence TEXT,remote_id TEXT,source_quantity INTEGER)');
+$items = [];
+$providers = ['trendyol','hepsiburada','amazontr','koctas','teknosa','mediamarkt'];
+for ($i=0; $i<101; ++$i) {
+    $key = hash('sha256', 'item'.$i);
+    $items[] = ['listingKey'=>$key,'quantity'=>$i===0?0:1,'status'=>$i===1?'closed':'active'];
+    $evidence = ['identityVerified'=>$i!==2, 'saleActive'=>$i!==3, 'deleted'=>$i===4, 'catalogRemoved'=>$i===5,
+        'barcode'=>'barcode'.$i, 'sourceCatalogId'=>'catalog'.$i, 'invoiceCatalogId'=>'invoice'.$i];
+    foreach ($providers as $provider) {
+        $db->run('INSERT INTO inventory_listings VALUES(?,?,?,?,?,?,?)', [
+            $i===6?2:1, MarketplaceCatalog::LABELS[$provider], $key, 'sku'.$i,
+            json_encode($evidence, JSON_THROW_ON_ERROR), $i===7?'order-sku:7':'id'.$i, $i===8?0:1,
+        ]);
+    }
+}
+
+$db->run('PRAGMA query_only=ON');
+$mode = 'normal';
+$reads = $saves = [];
+$revision = 'private-revision';
+$amazonOnly = false;
+$job = new CompetitorOfferJob(
+    $db,
+    static function (int $id) use (&$amazonOnly): array {
+        if ($amazonOnly) return $id === 1 ? ['amazontr'=>'Amazon Türkiye'] : [];
+        return match ($id) {
+        1 => MarketplaceCatalog::LABELS,
+        2 => ['trendyol'=>'Trendyol'],
+        default => ['shopify'=>'Shopify'],
+        };
+    },
+    static function (int $company, array $input, bool $prices) use ($items, &$mode): array {
+        if ($prices || $input['filter'] !== 'active' || $input['pageSize'] !== 100) throw new RuntimeException();
+        $page = $input['page'];
+        return ['ready'=>$mode!=='stale', 'page'=>$page, 'total'=>101, 'items'=>array_slice($items,$page*100,100)];
+    },
+    static function () use (&$revision): string { return $revision; },
+    static function (int $company, string $provider, array $keys, int $end) use (&$mode, &$reads, &$revision): array {
+        $reads[] = compact('company','provider','keys','end');
+        if ($mode==='limited') throw new SyncFailure(429, 9000);
+        if ($mode==='failure') throw new RuntimeException('private-credential');
+        if ($mode==='partial') array_pop($keys);
+        if ($mode==='change') $revision = 'changed';
+        return array_fill_keys($keys, ['autoPricingAllowed'=>$mode==='unsafe']);
+    },
+    static function (int $company, string $provider, string $version, array $summaries, int $when) use (&$saves): void {
+        $saves[] = compact('company','provider','version','summaries','when');
+    },
+);
+
+$state = [];
+$now = time();
+foreach (['trendyol','hepsiburada','amazontr','koctas','teknosa','amazontr','mediamarkt'] as $index=>$provider) {
+    if (isset($state['amazonAt'])) $state['amazonAt'] -= 60;
+    $report = $job->run($state, $now+500);
+    $check($report['state']==='saved' && $report['connected']===7 && $report['provider']===$provider, 'rotation');
+    $check(end($reads)['end']<=time()+20, 'deadline cap');
+    $expected = array_slice($items, $index===5?10:9, $provider==='amazontr'?1:10);
+    $check(array_keys(end($saves)['summaries'])===array_column($expected,'listingKey'), 'eligible keys');
+}
+$state['amazonAt'] -= 60;
+$report = $job->run($state, time()+20);
+$check($report['company']===2 && $report['count']===1 && end($reads)['keys']===[$items[6]['listingKey']], 'isolation');
+$state['amazonAt'] -= 60;
+$check($job->run($state,time()+20)['provider']==='amazontr', 'third turn');
+$job->run($state, time()+20);
+$check(end($reads)['keys'][0]===$items[19]['listingKey'], 'resume first page');
+$state = ['pairs'=>['1:trendyol'=>['page'=>0,'offset'=>99]]];
+$job->run($state, time()+20);
+$check($state['pairs']['1:trendyol']['page']===1 && end($reads)['keys']===[$items[99]['listingKey']], 'advance page');
+unset($state['last']);
+$job->run($state, time()+20);
+$check($state['pairs']['1:trendyol']['page']===0 && end($reads)['keys']===[$items[100]['listingKey']], 'wrap page');
+$before = count($saves);
+foreach (['unsafe','change','failure','limited'] as $mode) {
+    $state = [];
+    $report = $job->run($state, time()+20);
+    $check($report['state']==='backoff' && count($saves)===$before, 'no save on failure');
+    $check(!str_contains(json_encode([$report,$state],JSON_THROW_ON_ERROR),'private-'), 'redaction');
+}
+$check($report['retryAt']>=time()+3598 && $report['retryAt']<=time()+3600, 'retry cap');
+$mode = 'normal';
+unset($state['last']);
+$check($job->run($state,time()+20)['provider']==='hepsiburada', 'skip backoff');
+$before = count($reads);
+$mode = 'stale';
+$check($job->run($state,time()+20)['state']==='not_fresh', 'stale listing');
+$check($job->run($state,time())['state']==='deadline' && count($reads)===$before, 'expired');
+$state = [];
+$mode = 'partial';
+foreach ([10,5,2,1] as $expectedSize) {
+    unset($state['last'], $state['turn'], $state['pairs']['1:trendyol']['retryAt']);
+    $check($job->run($state,time()+20)['state']==='backoff' && count(end($reads)['keys'])===$expectedSize, 'batch split');
+}
+$check($state['pairs']['1:trendyol']['offset']===10, 'skip broken listing');
+$mode = 'normal';
+$state = [];
+$amazonOnly = true;
+foreach (['saved','idle','idle','saved'] as $expectedState) {
+    if (isset($state['amazonAt'])) $state['amazonAt'] -= 60;
+    $check($job->run($state,time()+20)['state']===$expectedState, 'single Amazon seller');
+}
+$amazonOnly = false;
+$state = ['turn'=>2,'pairs'=>['1:amazontr'=>['retryAt'=>time()+600]]];
+$check($job->run($state,time()+20)['provider']==='trendyol', 'fallback from unavailable Amazon');
+echo "competitor-offer-job OK\n";

@@ -19,7 +19,10 @@ final class InventoryRoutes
                 $catalogOnly=$policy->protectsLifecycle($user);
                 if(!$catalogOnly)$policy->require($user,'inventory','viewMarketplaceStocks');
                 if($method!=='GET')Http::fail(405,'Pazaryeri ürünleri yalnızca görüntülenebilir.');
-                Http::json((new InventoryMarketplaceStatus($this->db))->products($company,$_GET,!$catalogOnly&&$policy->allows($user,'inventory','viewSales')));
+                $prices=!$catalogOnly&&$policy->allows($user,'inventory','viewSales');
+                $page=(new InventoryMarketplaceStatus($this->db))->products($company,$_GET,$prices);
+                if($prices)$page=(new CompetitorOfferCache($this->db))->decorate($company,$page);
+                Http::json($page);
             }
             if(in_array($match[1]??'',['marketplace-status','marketplace-changes'],true)){
                 if($method!=='GET'||!CustomerPermissions::storeOverview($this->db,$user,$company))Security::admin($user);

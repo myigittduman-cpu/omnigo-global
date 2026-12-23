@@ -1,0 +1,183 @@
+<?php
+declare(strict_types=1);
+
+namespace Omnigo;
+
+/** One read-only seller batch per tick. Only numeric cursors and safe counters persist. */
+final class CompetitorOfferJob
+{
+    private const PROVIDERS = ['trendyol','hepsiburada','amazontr','koctas','teknosa','mediamarkt'];
+    private const PAGE_SIZE = 100;
+
+    public function __construct(
+        private readonly Database $db,
+        private readonly \Closure $connected,
+        private readonly \Closure $products,
+        private readonly \Closure $revision,
+        private readonly \Closure $read,
+        private readonly \Closure $save,
+    ) {}
+
+    public static function create(Database $db): self
+    {
+        $coverage = new InventoryStatusCoverage($db);
+        $market = new InventoryMarketplaceStatus($db);
+        $cache = new CompetitorOfferCache($db);
+        return new self($db, $coverage->homeConnected(...), $market->products(...), $cache->revision(...),
+            static function (int $company, string $provider, array $keys, int $end) use ($db): array {
+                $remaining = $provider === 'amazontr' ? 2 : 1;
+                $gate = static function (int $deadline, bool $writes, \Closure $send) use (&$remaining, $end): array {
+                    if ($writes || --$remaining < 0 || $deadline > $end) throw new SyncFailure(403);
+                    if (time() >= $deadline) throw new SyncFailure(408);
+                    return $send();
+                };
+                return (new CompetitorOfferReader($db, $company, new StockGatewayHttp(gate: $gate)))
+                    ->read($provider, $keys, $end);
+            }, $cache->save(...));
+    }
+
+    public function run(array &$state, int $deadline): array
+    {
+        $now = time();
+        $deadline = min($deadline, $now + 20);
+        $pairs = [];
+        $unavailable = 0;
+        foreach ($this->db->all('SELECT id FROM companies ORDER BY id') as $row) {
+            if (time() >= $deadline) return ['state'=>'deadline'];
+            $company = (int)$row['id'];
+            if ($company <= 0) continue;
+            try {
+                $labels = ($this->connected)($company);
+            } catch (\Throwable) {
+                ++$unavailable;
+                continue;
+            }
+            foreach (self::PROVIDERS as $provider) {
+                if (($labels[$provider] ?? null) === MarketplaceCatalog::LABELS[$provider]) {
+                    $pairs[$company.':'.$provider] = [$company, $provider];
+                }
+            }
+        }
+        $groups = ['amazon'=>[], 'others'=>[]];
+        foreach ($pairs as $id => [, $provider]) {
+            $groups[$provider === 'amazontr' ? 'amazon' : 'others'][] = $id;
+        }
+        $turn = $state['turn'] ?? ($groups['others'] ? 0 : 2);
+        $state['turn'] = ($turn + 1) % 3;
+        $base = ['connected'=>count($pairs), 'unavailable'=>$unavailable];
+        $order = $turn === 2 ? ['amazon','others'] : ['others','amazon'];
+        $id = null;
+        foreach ($order as $group) {
+            $ids = $groups[$group];
+            $last = array_search($state['last'][$group] ?? null, $ids, true);
+            if ($last !== false) $ids = [...array_slice($ids,$last+1), ...array_slice($ids,0,$last+1)];
+            foreach ($ids as $candidate) {
+                if (($state['pairs'][$candidate]['retryAt'] ?? 0) > $now) continue;
+                if ($group === 'amazon' && count($ids) === 1
+                    && ($state['amazonAt'] ?? 0) > $now - 180) continue;
+                $id = $candidate;
+                break 2;
+            }
+        }
+        if ($id === null) return ['state'=>'idle'] + $base;
+        return $this->process($state, $id, $group, $pairs[$id], $deadline, $base);
+    }
+
+    private function process(array &$state, string $id, string $group, array $pair, int $deadline, array $base): array
+    {
+        $cursor = $state['pairs'][$id] ?? [];
+        if (time() >= $deadline) return ['state'=>'deadline'] + $base;
+        [$company, $provider] = $pair;
+        $state['last'][$group] = $id;
+        $status = compact('company','provider') + $base;
+        try {
+            $revision = ($this->revision)($company, $provider);
+            if (!$revision) return ['state'=>'not_connected'] + $status;
+            $page = ($this->products)($company, [
+                'provider'=>MarketplaceCatalog::LABELS[$provider], 'filter'=>'active',
+                'pageSize'=>self::PAGE_SIZE, 'page'=>$cursor['page'] ?? 0,
+            ], false);
+            if (($page['ready'] ?? false) !== true) return ['state'=>'not_fresh'] + $status;
+            $next = $this->batch($company, $provider, $page, $cursor);
+            $keys = $next['keys'];
+            unset($next['keys']);
+            if (!$keys) {
+                $state['pairs'][$id] = $next;
+                return ['state'=>'no_eligible_in_page'] + $status;
+            }
+            if (time() >= $deadline - 1) throw new SyncFailure(408);
+            if ($provider === 'amazontr') $state['amazonAt'] = time();
+            $summaries = ($this->read)($company, $provider, $keys, $deadline - 1);
+            if (count($summaries) !== count($keys)) throw new SyncFailure(502);
+            foreach ($keys as $key) {
+                if (($summaries[$key]['autoPricingAllowed'] ?? null) !== false) throw new SyncFailure(502);
+            }
+            if (time() >= $deadline) throw new SyncFailure(408);
+            if (($this->revision)($company, $provider) !== $revision) throw new SyncFailure(409);
+            ($this->save)($company, $provider, $revision, $summaries, time());
+            $state['pairs'][$id] = $next;
+            return ['state'=>'saved', 'count'=>count($keys)] + $status;
+        } catch (\Throwable $error) {
+            $failures = min(7, 1 + ($cursor['failures'] ?? 0));
+            $retry = $error instanceof SyncFailure ? $error->retryAfter : 0;
+            $retryAt = time() + min(3600, max($retry, 60 * (2 ** ($failures - 1))));
+            // Never let a single bad listing starve the rest of this seller's catalogue.
+            if (isset($next) && count($keys)>1) {
+                $cursor['limit'] = intdiv(count($keys),2);
+            } elseif (isset($next) && $failures >= 2) {
+                $cursor = $next;
+            }
+            $state['pairs'][$id] = compact('failures','retryAt') + $cursor;
+            return ['state'=>'backoff', 'retryAt'=>$retryAt] + $status;
+        }
+    }
+
+    private function batch(int $company, string $provider, array $page, array $cursor): array
+    {
+        $number = (int)$page['page'];
+        $offset = ($cursor['page'] ?? 0) === $number ? ($cursor['offset'] ?? 0) : 0;
+        $items = $page['items'];
+        if ($offset >= count($items)) $offset = 0;
+        $positions = [];
+        foreach ($items as $index => $item) {
+            $key = $item['listingKey'] ?? null;
+            if ($index >= $offset && ($item['status'] ?? null) === 'active' && ($item['quantity'] ?? 0) > 0
+                && is_string($key) && preg_match('/^[a-f0-9]{64}$/D', $key)) $positions[$key] = $index;
+        }
+        $keys = [];
+        if ($positions) {
+            $marks = implode(',', array_fill(0, count($positions), '?'));
+            $rows = $this->db->all("SELECT listing_key,sku,evidence FROM inventory_listings
+                WHERE company_id=? AND provider=? AND listing_key IN ($marks)
+                AND remote_id NOT LIKE 'order-sku:%' AND source_quantity>0",
+                [$company, MarketplaceCatalog::LABELS[$provider], ...array_keys($positions)]);
+            $byKey = array_column($rows, null, 'listing_key');
+            foreach ($positions as $key => $index) {
+                $row = $byKey[$key] ?? null;
+                if (!$row || !self::eligible($provider, $row)) continue;
+                $keys[] = $key;
+                if (count($keys) === ($provider === 'amazontr' ? 1 : max(1,min(10,$cursor['limit'] ?? 10)))) {
+                    if ($index + 1 < count($items)) return ['page'=>$number, 'offset'=>$index + 1, 'keys'=>$keys];
+                    break;
+                }
+            }
+        }
+        $more = ($number + 1) * self::PAGE_SIZE < $page['total'];
+        return ['page'=>$more ? $number + 1 : 0, 'offset'=>0, 'keys'=>$keys];
+    }
+
+    private static function eligible(string $provider, array $row): bool
+    {
+        $e = json_decode((string)$row['evidence'], true, 64);
+        if (($e['identityVerified'] ?? false) !== true || !in_array($e['saleActive'] ?? null, [1,true], true)
+            || !empty($e['deleted']) || !empty($e['catalogRemoved'])) return false;
+        $id = match ($provider) {
+            'trendyol' => $e['barcode'] ?? null,
+            'hepsiburada' => $e['sourceCatalogId'] ?? null,
+            'amazontr' => $row['sku'],
+            default => $e['displayIdentifiers']['catalogId'] ?? $e['invoiceCatalogId'] ?? null,
+        };
+        return is_string($id) && trim($id) === $id && strlen($id) <= 180
+            && !in_array($id, ['', '.', '..'], true) && !preg_match('/[,\x00-\x1F\x7F]/', $id);
+    }
+}

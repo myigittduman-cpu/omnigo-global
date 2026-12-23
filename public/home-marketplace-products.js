@@ -45,6 +45,18 @@ function code(value,label){
 export function homeMarketplacePrices(state,data){
  return !usesVizyonaInventory(state)&&data.showPrices===true&&inventoryCapabilities(state).viewSales;
 }
+function competitorNote(row,now){
+ const {competitorCents,competitorAt}=row;
+ if(row.status!=='active'||!Number.isSafeInteger(row.quantity)||row.quantity<1||
+    !Number.isSafeInteger(competitorCents)||competitorCents<1||typeof competitorAt!=='string'||
+    !/^\d{4}-\d\d-\d\dT(?:[01]\d|2[0-3]):\d\d:\d\d(?:\.\d+)?(?:Z|[+-]\d\d:\d\d)$/.test(competitorAt))return '';
+ const observed=Date.parse(competitorAt);
+ if(!Number.isFinite(observed)||observed>now||now-observed>6*3600000)return '';
+ const day=competitorAt.slice(0,10);
+ if(new Date(day).toISOString().slice(0,10)!==day)return '';
+ const clock=new Date(observed).toLocaleTimeString(currentLocale(),{timeZone:'Europe/Istanbul',hour:'2-digit',minute:'2-digit'});
+ return html`<br><small>En düşük rakip<br>${money(competitorCents)}<br><time datetime="${esc(competitorAt)}">${clock}</time> · Kargo hariç</small>`;
+}
 export function productTable(data,hasSearch,prices){
  if(!data.ready)return contentError(t('Güncel katalog henüz doğrulanamadı. Son aktarımdan sonra yenileyin.'));
  const unknown=data.filter==='unknown';
@@ -55,6 +67,8 @@ export function productTable(data,hasSearch,prices){
   return unknown?html`<p>Doğrulama bekleyen ürün bulunamadı.</p>`:html`<p>Bu pazaryerinde satışa açık ve stoklu ürün bulunamadı.</p>`;
  }
  const label=unknown?t('Doğrulanamadı'):t('Satışa açık');
+ const compare=prices===true&&data.showPrices===true&&data.filter==='active';
+ const now=Date.now();
  return html`<table><thead><tr><th scope="col">Ürün</th><th scope="col">Marka</th><th scope="col">Stok kodu</th>
   <th scope="col">Barkod</th><th scope="col" class="market-number">Stok</th>
   ${prices?html`<th scope="col" class="market-number">Satış fiyatı</th>`:''}<th scope="col">İlan durumu</th></tr></thead><tbody>
@@ -62,7 +76,7 @@ export function productTable(data,hasSearch,prices){
    <td><strong>${esc(row.name||row.sku||'—')}</strong></td><td>${esc(row.brand||'—')}</td>
    <td>${code(row.sku,'Stok kodunu kopyala')}</td><td>${code(row.barcode,'Barkodu kopyala')}</td>
    <td class="market-number" data-quantity="${row.quantity}">${count(row.quantity)} adet</td>
-   ${prices?`<td class="market-number" data-price-cents="${Number.isSafeInteger(row.priceCents)?row.priceCents:''}">${Number.isSafeInteger(row.priceCents)?money(row.priceCents):esc(t('Doğrulanamadı'))}</td>`:''}
+   ${prices?`<td class="market-number" data-price-cents="${Number.isSafeInteger(row.priceCents)?row.priceCents:''}">${Number.isSafeInteger(row.priceCents)?money(row.priceCents):esc(t('Doğrulanamadı'))}${compare?competitorNote(row,now):''}</td>`:''}
    <td><span class="market-product-status" data-status="${data.filter}">${esc(label)}</span></td></tr>`).join('')}
  </tbody></table>`;
 }
