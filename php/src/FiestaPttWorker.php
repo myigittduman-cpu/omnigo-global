@@ -6,28 +6,54 @@ final class FiestaPttWorker
 {
     public static function allowed(array $server, array $policy): bool
     {
+        return self::scope($server, $policy) !== null;
+    }
+
+    /** @return array{store:string,companyId:int,connection:string}|null */
+    public static function scope(array $server, array $policy): ?array
+    {
         $token = $server['HTTP_X_OMNIGO_FIESTA_PTT'] ?? '';
         $ip = $server['REMOTE_ADDR'] ?? '';
-        return ($server['HTTPS'] ?? '') === 'on'
-            && is_string($ip) && filter_var($ip, FILTER_VALIDATE_IP) !== false
-            && $ip === ($policy['address'] ?? null)
-            && is_string($token) && preg_match('/^[0-9a-f]{64}$/D', $token) === 1
-            && is_string($policy['digest'] ?? null)
-            && hash_equals($policy['digest'], hash('sha256', $token));
+        if (($server['HTTPS'] ?? '') !== 'on' || !is_string($ip) || !filter_var($ip, FILTER_VALIDATE_IP)
+            || !is_string($token) || !preg_match('/^[0-9a-f]{64}$/D', $token)
+            || count($policy) !== 1 || !is_array($policy['stores'] ?? null)) return null;
+
+        $received = hash('sha256', $token);
+        $match = null;
+        $digests = $companies = $connections = [];
+        foreach ($policy['stores'] as $store => $entry) {
+            if (!is_string($store) || !FiestaPttIngest::supports($store) || !is_array($entry)
+                || count($entry) !== 4 || !is_string($entry['digest'] ?? null)
+                || !preg_match('/^[a-f0-9]{64}$/D', $entry['digest'])
+                || !is_string($entry['address'] ?? null) || !filter_var($entry['address'], FILTER_VALIDATE_IP)
+                || !is_int($entry['companyId'] ?? null) || $entry['companyId'] < 1
+                || !is_string($entry['connection'] ?? null)
+                || !preg_match('/^([1-9][0-9]{0,18}):[1-9][0-9]{0,18}$/D', $entry['connection'], $parts)
+            ) return null;
+            $record = $parts[1];
+            if (isset($digests[$entry['digest']]) || isset($companies[$entry['companyId']])
+                || isset($connections[$record])) return null;
+            $digests[$entry['digest']] = $companies[$entry['companyId']] = $connections[$record] = true;
+            if (hash_equals($entry['digest'], $received) && $entry['address'] === $ip) {
+                $match = ['store'=>$store, 'companyId'=>$entry['companyId'], 'connection'=>$entry['connection']];
+            }
+        }
+        return $match;
     }
 
     public static function handle(Database $db): never
     {
         $path = dirname(__DIR__).'/storage/fiesta-ptt-worker.json';
         try {
-            $raw = is_file($path) ? file_get_contents($path, false, null, 0, 1025) : false;
-            $policy = is_string($raw) && strlen($raw)<=1024 ? json_decode($raw, true, 4, JSON_THROW_ON_ERROR) : null;
+            $raw = is_file($path) ? file_get_contents($path, false, null, 0, 4097) : false;
+            $policy = is_string($raw) && strlen($raw)<=4096 ? json_decode($raw, true, 4, JSON_THROW_ON_ERROR) : null;
         } catch (\Throwable) {
             $policy = null;
         }
-        if (!is_array($policy) || !self::allowed($_SERVER, $policy)) Http::fail(403, 'Erişim reddedildi.');
+        $scope = is_array($policy) ? self::scope($_SERVER, $policy) : null;
+        if ($scope === null) Http::fail(403, 'Erişim reddedildi.');
         $input = Http::body(24000);
-        $worker = new FiestaPttIngest($db, new IntegrationVault($db, dirname(__DIR__).'/storage/backup.key'));
+        $worker = new FiestaPttIngest($db, new IntegrationVault($db, dirname(__DIR__).'/storage/backup.key'), $scope);
         Http::json($input === ['mode'=>'config'] ? $worker->config() : $worker->receive($input));
     }
 }

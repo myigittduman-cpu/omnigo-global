@@ -14,7 +14,7 @@ test('Server worker only submits to the dedicated endpoint without session cooki
     assert.equal(options.redirect,'error');
     assert.equal(options.headers['X-Omnigo-Fiesta-Ptt'],'a'.repeat(64));
     assert.deepEqual(JSON.parse(options.body),{mode:'config'});
-    return {ok:true,json:async()=>({connection:'test'})};
+    return {ok:true,json:async()=>({identity:'Fiesta Ankastre',connection:'test'})};
   });
   await assert.rejects(api('/api/me'),/worker-scope/);
   assert.equal((await api('/api/payments/upcoming-panel')).storeSources.fiesta.pttavm.connection,'test');
@@ -49,6 +49,10 @@ test('Windows retains its dedicated Edge installation, Linux uses an isolated Ch
   assert.throws(()=>taskRuntime('linux',undefined,0),/runtime/);
   assert.throws(()=>taskRuntime('linux'),/runtime/);
   assert.throws(()=>taskRuntime('win32',''),/runtime/);
+  assert.deepEqual(taskRuntime('win32','C:\\LocalAppData',undefined,'vizyona'),windows);
+  for (const store of ['','../fiesta','unknown','constructor','__proto__','Fiesta',null]) {
+    assert.throws(()=>taskRuntime('linux',undefined,1001,store),/worker-store/);
+  }
 });
 
 test('A Linux profile must be provisioned privately for the worker',async()=>{
@@ -148,6 +152,7 @@ function isolatedReads(faults=[]) {
     page.evaluate=async (_,args)=>{
       if (!args) return;
       step.kind=args[0];
+      step.identity=args[1];
       return {ok:true,rows:[],observedAt:Math.floor(Date.now()/1000)};
     };
     page.waitForLoadState=async (state,options)=>{
@@ -168,6 +173,36 @@ function isolatedReads(faults=[]) {
     return page;
   }};
   return {read:sellerReader(context,[]),log};
+}
+
+for (const [store,identity] of Object.entries({
+  fiesta:'Fiesta Ankastre',vizyona:'Vizyona',terzioglu:'Terzioğlu Shop'
+})) {
+  test('Server scopes the profile, config, seller checks and write to '+store,async()=>{
+    const runtime=taskRuntime('linux',undefined,1001,store);
+    assert.equal(runtime.store,store);
+    assert.equal(runtime.directory,'/var/lib/omnigo-'+store+'-ptt');
+    const {read,log}=isolatedReads();
+    const calls=[];
+    const api=workerApi('b'.repeat(64),async(url,options)=>{
+      assert.equal(url,'https://yonetim.omnigoglobal.com/api/workers/fiesta-ptt');
+      calls.push(JSON.parse(options.body));
+      return {ok:true,json:async()=>calls.length===1 ? {identity,connection:'fixture'} : {accepted:true,count:0}};
+    },store);
+    assert.equal((await syncFiesta(api,read,false,store)).status,'updated');
+    assert.deepEqual(log.map(step=>step.identity),[identity,identity,identity]);
+    assert.equal(calls.length,2);
+    assert.deepEqual(calls[0],{mode:'config'});
+    assert.deepEqual(calls[1],{provider:'pttavm',store,identity,connection:'fixture',rows:[],observedAt:calls[1].observedAt});
+    const other=store==='fiesta'?'vizyona':'fiesta';
+    await assert.rejects(api('/api/payments/upcoming-panel',{...calls[1],store:other}),/worker-scope/);
+    assert.equal(calls.length,2);
+    for (const invalid of [{identity:'Other'},{identity,store:other}]) {
+      const wrong=workerApi('c'.repeat(64),async()=>({ok:true,json:async()=>({...invalid,connection:'fixture'})}),store);
+      await assert.rejects(syncFiesta(wrong,read,false,store),/connection/);
+      assert.equal(log.length,3);
+    }
+  });
 }
 
 test('Late cancellation on closing an isolated page never invalidates the next read',async()=>{

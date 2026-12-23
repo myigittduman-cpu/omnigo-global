@@ -48,9 +48,51 @@ try {
     $published = json_decode($finance->state($fiesta,$state)['payload'],true,16,JSON_THROW_ON_ERROR)['published'];
     if ($finance->state($other,$state) || $published['carryForward'][$carry->date] !== -150
         || $published['days'][$row->date] !== 1400) throw new RuntimeException('Unexpected payout state');
+    $vizyona = $repo->createCompany('VİZYONA', ['PTT AVM']);
+    $vault->save($vizyona, ['enabled'=>true], 'pttavm');
+    $stores = ['fiesta'=>[$fiesta,'Fiesta Ankastre'], 'terzioglu'=>[$other,'Terzioğlu Shop'], 'vizyona'=>[$vizyona,'Vizyona']];
+    $workers = $inputs = $scopes = [];
+    foreach ($stores as $store=>[$id,$identity]) {
+        $connection = (new Omnigo\UpcomingPayoutStore($db))->connection($id,'pttavm');
+        $scopes[$store] = ['store'=>$store,'companyId'=>$id,'connection'=>$connection];
+        $worker = $workers[$store] = new FiestaPttIngest($db,$vault,$scopes[$store]);
+        if ($worker->config() !== ['identity'=>$identity,'connection'=>$connection]) throw new RuntimeException('Config mismatch');
+        $inputs[$store] = ['store'=>$store,'identity'=>$identity,'connection'=>$connection,'observedAt'=>time()-3,
+            'rows'=>[(object)['date'=>$row->date,'amountCents'=>1000+$id]]] + $input;
+    }
+    foreach ($workers as $store=>$worker) {
+        foreach ($inputs as $otherStore=>$data) {
+            if ($otherStore === $store) continue;
+            mustReject(fn()=>$worker->receive($data));
+            foreach (['store','identity','connection'] as $field) {
+                mustReject(fn()=>$worker->receive([$field=>$data[$field]] + $inputs[$store]));
+            }
+        }
+        foreach ([null, false, ['bad'=>$row]] as $rows) mustReject(fn()=>$worker->receive(['rows'=>$rows]+$inputs[$store]));
+        if ($worker->receive($inputs[$store]) !== ['accepted'=>true,'count'=>1]) throw new RuntimeException('Scoped payout failed');
+    }
+    foreach ($stores as [$id,$identity]) {
+        $snapshot = json_decode($finance->state($id,$state)['payload'],true,16,JSON_THROW_ON_ERROR)['published'];
+        if ($snapshot['days'] !== [$row->date=>1000+$id]) throw new RuntimeException('Cross-company overwrite');
+    }
+    mustReject(fn()=>$ingest->receive($inputs['terzioglu']));
+    mustReject(fn()=>(new FiestaPttIngest($db,$vault,['companyId'=>$other]+$scopes['fiesta']))->config());
+    mustReject(fn()=>(new FiestaPttIngest($db,$vault,['store'=>'other']+$scopes['fiesta']))->config());
+    mustReject(fn()=>(new FiestaPttIngest($db,$vault,[]))->config());
+    $empty = ['rows'=>[],'observedAt'=>time()] + $inputs['vizyona'];
+    if ($workers['vizyona']->receive($empty) !== ['accepted'=>true,'count'=>0]) throw new RuntimeException('Explicit empty list rejected');
+    $db->run("UPDATE records SET payload=? WHERE company_id=? AND kind='channels'",[json_encode(['status'=>'inactive','name'=>'PTT AVM']),$vizyona]);
+    mustReject($workers['vizyona']->config(...));
+    mustReject(fn()=>$workers['vizyona']->receive($empty));
+    $vault->save($other,['enabled'=>true],'pttavm');
+    mustReject($workers['terzioglu']->config(...));
+    mustReject(fn()=>$workers['terzioglu']->receive($inputs['terzioglu']));
     $vault->save($fiesta, ['enabled'=>false], 'pttavm');
     mustReject($ingest->config(...));
     mustReject(fn()=>$ingest->receive($input));
+    $vault->save($fiesta, ['enabled'=>true], 'pttavm');
+    $repo->createCompany('FIESTA ANKASTRE', ['PTT AVM']);
+    mustReject($ingest->config(...));
     echo "Fiesta PTT ingest passed\n";
 } finally {
     unlink($key);
