@@ -81,7 +81,7 @@
 }
 :is(#app[data-workspace-tabs],dialog[data-workspace-page]) nav.workspace-tabbar .workspace-tab{
  position:relative;isolation:isolate;box-sizing:border-box;display:flex;min-width:max-content;
- align-items:center;height:var(--tab-height);
+ align-items:center;height:calc(var(--tab-height) + 4px);
  border:1px solid color-mix(in srgb,var(--tab-line) 85%,transparent);border-radius:7px;overflow:hidden;
  background:color-mix(in srgb,var(--tab-surface) 86%,var(--tab-line));color:var(--tab-ink);
 }
