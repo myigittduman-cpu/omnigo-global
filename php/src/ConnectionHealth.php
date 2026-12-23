@@ -6,7 +6,7 @@ final class ConnectionHealth
 {
     private const PRICE_CANCELLED_BY_USER='Kullanıcı isteğiyle fiyat gönderimi durduruldu.';
 
-    public function __construct(private Database $db,private ?DeliveryCipher $cipher=null) {}
+    public function __construct(private Database $db,private ?DeliveryCipher $cipher=null,private ?InventoryMarketplaceStatus $inventory=null) {}
     private function latestUpdates(int $company,array &$operations=[]): array
     {
         $latest=[];$jobs=[];
@@ -67,6 +67,13 @@ final class ConnectionHealth
                 $price===['succeeded']=>'price_only',
                 default=>'unverified',
             };
+            // No price job to acknowledge. Verify current prices independently of write receipts.
+            if($result[$provider]==='stock_only'&&!$price&&in_array($provider,['mediamarkt','teknosa'],true)
+                &&($this->inventory??=new InventoryMarketplaceStatus($this->db))->activePricesMatch($company,$provider)){
+                $operations[$provider]['price']='succeeded';
+                $operations[$provider]['priceSource']='active_catalog_readback';
+                $result[$provider]='ready';
+            }
         }
         return $result;
     }

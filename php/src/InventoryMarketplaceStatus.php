@@ -31,6 +31,25 @@ final class InventoryMarketplaceStatus
     /** Seller offers, not stock-card totals. A missing local card must not hide a verified listing. */
     public function products(int $company,array $input,bool $showPrices):array
     {
+        return $this->sellerProducts($company,$input,$showPrices,false);
+    }
+
+    /** Verify the entire active seller set, never an individual write or a closed offer. */
+    public function activePricesMatch(int $company,string $provider):bool
+    {
+        if(!in_array($provider,['mediamarkt','teknosa'],true)
+            ||(new UpcomingPayoutStore($this->db))->fiesta()!==$company)return false;
+        try{
+            $result=$this->sellerProducts($company,['provider'=>DirectMarketplaceTransfers::LABELS[$provider]],false,true);
+            return $result['ready']&&$result['complete']&&$result['total']>0&&$result['unverifiedCount']===0;
+        }catch(\InvalidArgumentException){
+            // A disconnected or hidden seller cannot provide a readback.
+            return false;
+        }
+    }
+
+    private function sellerProducts(int $company,array $input,bool $showPrices,bool $requireDigest):array
+    {
         $page=filter_var($input['page']??0,FILTER_VALIDATE_INT,['options'=>['min_range'=>0,'max_range'=>100000]]);
         $pageSize=filter_var($input['pageSize']??20,FILTER_VALIDATE_INT);
         $provider=$input['provider']??'';
@@ -43,6 +62,7 @@ final class InventoryMarketplaceStatus
         $now=time();
         $channel=(new InventoryStatusCoverage($this->db,$this->directStore))->channels($company,$now,$provider)[$provider]??null;
         if(!$channel)throw new \InvalidArgumentException('Bağlı ve görünür bir pazaryeri seçin.');
+        if($requireDigest&&!isset($channel['activeOffers']))return ['ready'=>false];
         $result=compact('provider','showPrices','pageSize','filter')+array_intersect_key($channel,array_flip(['ready','complete','checkedAt']));
         if(!$channel['ready'])return $result+['items'=>[],'total'=>0,'page'=>0,'unverifiedCount'=>null];
 

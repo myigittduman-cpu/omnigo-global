@@ -136,11 +136,38 @@ try{
     verify(!$view(['filter'=>'unknown'])['complete']&&!$coverage->channels(2,$now,'Teknosa')['Teknosa']['complete'],'No claim for unknown or absent listings');
     verify($view(['query'=>'missing'])['complete']&&$view(['query'=>'missing'])['total']===0,'Completeness is computed before search');
     verify($view([],false)['complete']&&!isset($view([],false)['items'][0]['priceCents']),'Price grants stay in force');
+    Omnigo\MarketplaceStockSchema::installAccess($db);
+    Omnigo\MarketplaceStockSchema::install($db);
+    (new Omnigo\MarketplacePriceQueue($db))->install();
+    $db->run("INSERT INTO marketplace_stock_requests(company_id,request_id,product_key,listing_key,sku,remote_id,
+        quantity,source_quantity,connection_version,request_hash,state,receipt_id,actor_id,created,updated)
+        VALUES(2,'pilot:teknosa:stock','product','listing','sku','remote',4,4,1,'hash','succeeded','stock-1',1,?,?)",
+        [$updated,$updated]);
+    $health=new Omnigo\ConnectionHealth($db,inventory:$analysis);
+    $readHealth=static function()use($health):array{
+        $ops=[];
+        $results=(new ReflectionMethod($health,'latestUpdates'))->invokeArgs($health,[2,&$ops]);
+        return [$results['teknosa'],$ops['teknosa']['priceSource']??null];
+    };
+    verify($readHealth()===['ready','active_catalog_readback'],'Fresh complete prices verify without a price submission');
+    verify(!$analysis->activePricesMatch(3,'teknosa')&&!$analysis->activePricesMatch(2,'n11'),'Scope stays restricted');
+    $db->run("INSERT INTO marketplace_price_jobs(company_id,request_id,listing_key,product_key,provider,sku,remote_id,
+        price,actor_id,connection_version,state,due,created) VALUES(2,'test','listing','product','teknosa','sku','remote',4900,1,1,'queued',0,?)",[$now]);
+    foreach(['queued'=>'updating','checking'=>'updating','uncertain'=>'error','failed'=>'error','cancelled'=>'ready'] as $job=>$expected){
+        $db->run("UPDATE marketplace_price_jobs SET state=? WHERE request_id='test'",[$job]);
+        verify($readHealth()[0]===$expected,'Preserve the price job outcome: '.$job);
+    }
+    $noProof=$state;
+    unset($noProof['catalogActiveCoverage']);
+    $noProof['catalogFullCoverage']=true;
+    $save($noProof);
+    verify($readHealth()===['stock_only',null],'A full scan alone does not verify prices');
     foreach(['quantity'=>6,'price'=>100.25,'shop_sku'=>'OTHER','offer_id'=>'replaced','active'=>false] as $field=>$value){
         $different=$source;
         $different['offers'][0][$field]=$value;
         $record($state,$different);
         $save($state);
+        verify($readHealth()===['stock_only',null],'Mismatch must retain warning: '.$field);
         verify(!$view()['complete'],'A changed field must fail the comparison: '.$field);
     }
     $page1=['total_count'=>51,'offers'=>[]];
