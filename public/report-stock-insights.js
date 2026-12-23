@@ -62,7 +62,14 @@ export function stockFigures(data,company,today=calendarToday()){
   <td>${row.days===null?'—':row.days>0&&row.days<0.1?'&lt; 0,1':number(row.days,1)}</td><td><strong>${esc(t(row.status))}</strong></td>
   <td>${row.needed===null?'—':number(row.needed)}</td></tr>`).join('');
  const time=new Date(data.asOf).toLocaleTimeString(currentLocale(),{hour:'2-digit',minute:'2-digit',timeZone:'Europe/Istanbul'});
+ const labels={closed:'Stok var, satış kapalı',identity:'İlan eşleşmesi doğrulanamadı',different:'Stok adetleri farklı',idle:'14 günde net satış kaydı yok'};
+ const alerts=(data.alerts??[]).filter(row=>Object.hasOwn(labels,row.kind));
+ const warnings=alerts.length?html`<details><summary>Stok uyarıları (${number(alerts.length)})</summary>
+  <div class="report-table-scroll" tabindex="0"><table><thead><tr><th>Stok kodu</th><th>Pazaryeri</th><th>Uyarı</th></tr></thead><tbody>
+  ${alerts.map(row=>html`<tr><td>${esc(row.sku)}</td><td>${esc(row.channel)}</td><td>${esc(t(labels[row.kind]))}</td></tr>`).join('')}
+  </tbody></table></div></details>`:'';
  return html`<p class="report-note">İstanbul saati · Önceki hafta ${date(day(14))} – ${date(day(8))} · Son hafta ${date(day(7))} – ${date(day(1))}</p>
+  ${warnings}
   ${omitted}<div class="report-table-scroll" tabindex="0"><table><thead><tr><th>Pazaryeri</th><th>Önceki adet</th><th>Son adet</th><th>Değişim</th></tr></thead><tbody>${performance}</tbody></table></div>
   <p class="report-note">Güncel stok · ${date(today)} ${esc(time)}. Satış hızı izlenen kanallardaki son 7 günün günlük ortalamasıdır. En fazla 7 günlük stok kritik sayılır. Öneri 14 günlük ihtiyacı tamamlar. Beklenen teslimatlar hesaba katılmaz. Doğrulanamayan stok için öneri verilmez.</p>
   ${rows?html`<div class="report-table-scroll" tabindex="0"><table><thead><tr><th>Ürün / stok kodu</th><th>Önceki adet</th><th>Son adet</th><th>Eğilim</th><th>Adet / gün</th><th>Güncel stok</th><th>Kalan gün</th><th>Durum</th><th>Önerilen ek adet</th></tr></thead><tbody>${rows}</tbody></table></div>`:html('<p class="report-empty">Karşılaştırılacak satış bulunamadı.</p>')}`;

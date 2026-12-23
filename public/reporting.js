@@ -13,6 +13,7 @@ import {esc,now,openDialog,toast} from './ui.js';
 import {workspaceToken,sameWorkspace} from './workspace-context.js';
 import {analysisShell,analysisResult,analysisOutputActions,dailyManagerAllowed,dailyManagerFigures,managerRange} from './report-view.js';
 import {salesTurnoverVisible} from './sales-turnover.js';
+import {mountPriceVolume} from './price-volume.js';
 import {bindStockInsights} from './report-stock-insights.js';
 import {bindSalesMap} from './sales-map.js';
 import {analysisPeriodButtons,analysisPeriodRange,emptyMonthlyTotals,futureMonthReport} from './analysis-periods.js';
@@ -177,6 +178,7 @@ export function bindReporting(app,state,{navigate}={}){
    if(details&&expanded)details.open=true;
    manager?.paint();
    stockInsights?.(report,stockExpanded);
+   if(!shopify)mountPriceVolume(result,state,report,()=>valid()&&!showingMap()&&matchesAnalysisReport(report));
    const downloads=analyticsActionsHost.querySelector('.report-downloads');
    if(!canExportAnalysis())downloads?.remove();
    else if(!downloads)analyticsActionsHost.insertAdjacentHTML('beforeend',analysisOutputActions());

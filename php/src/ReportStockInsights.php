@@ -50,11 +50,11 @@ final class ReportStockInsights
                     }
                 }
             }
-            $sold=array_filter($products,static fn(array $row):bool=>$row['recent']>0);
-            $stock=$sold?$this->stock($company,array_column($sold,'sku')):[];
+            $alerts=[];
+            $stock=$channels?$this->stock($company,$products,$channels+$excluded,!$excluded,$alerts):[];
             foreach($products as $key=>$row)$products[$key]['stock']=$stock[$key]??null;
             return ['company'=>$company,'ranges'=>$ranges,'asOf'=>$clock->format(DATE_ATOM),
-                'channels'=>array_values($channels),'excluded'=>array_keys($excluded),'products'=>array_values($products)];
+                'alerts'=>$alerts,'channels'=>array_values($channels),'excluded'=>array_keys($excluded),'products'=>array_values($products)];
         });
     }
 
@@ -83,7 +83,7 @@ final class ReportStockInsights
         return $result;
     }
 
-    private function stock(int $company,array $skus):array
+    private function stock(int $company,array $products,array $allowed,bool $complete,array &$alerts):array
     {
         $profile=CustomerSetupSelection::profile($this->db,$company);
         $mode=(new InventorySettings($this->db))->preferences($company,$profile)['mode'];
@@ -93,36 +93,58 @@ final class ReportStockInsights
         $cutoffs=InventoryMarketplaceFilter::cutoffs($this->db,$company,InventoryCatalogPage::LABELS);
         [$catalog,$catalogArgs]=InventoryMarketplaceFilter::catalogVisibility($this->db,$cutoffs,false,false,$company);
         $matches=[];
-        foreach(array_chunk($skus,100) as $batch){
-            $marks=implode(',',array_fill(0,count($batch),'?'));
-            $cards=$this->db->all("SELECT p.product_key,p.sku,p.quantity FROM inventory_products p
-                WHERE p.company_id=? AND ($primary) AND ($visible) $catalog AND p.sku IN ($marks)",
-                [$company,...$primaryArgs,...$visibleArgs,...$catalogArgs,...$batch]);
-            foreach($cards as $card)$matches['sku:'.$card['sku']][$card['product_key']]=$card;
+        $visibleCards=$this->db->all("SELECT p.product_key,p.sku,p.quantity FROM inventory_products p
+            WHERE p.company_id=? AND ($primary) AND ($visible) $catalog ORDER BY p.sku,p.product_key",
+            [$company,...$primaryArgs,...$visibleArgs,...$catalogArgs]);
+        foreach($visibleCards as $card){
+            if(trim((string)$card['sku'])!=='')$matches['sku:'.$card['sku']][$card['product_key']]=$card;
         }
         $cards=array_map(static fn(array $rows):array=>reset($rows),array_filter($matches,static fn(array $rows):bool=>count($rows)===1));
         $result=[];
-        foreach(array_chunk($cards,100,true) as $batch){
+        foreach(array_chunk($cards,300,true) as $batch){
             $keys=array_column($batch,'product_key');
             $marks=implode(',',array_fill(0,count($keys),'?'));
             $blocked=array_fill_keys(array_column($this->db->all("SELECT product_key FROM inventory_commands
                 WHERE company_id=? AND state='pending' AND product_key IN ($marks)",[$company,...$keys]),'product_key'),true);
-            foreach($this->db->all("SELECT product_key,evidence FROM inventory_listings
+            $unverified=[];
+            foreach($this->db->all("SELECT product_key,provider,listing_key,evidence FROM inventory_listings
                 WHERE company_id=? AND product_key IN ($marks)",[$company,...$keys]) as $listing){
-                if((json_decode($listing['evidence'],true)['identityVerified']??null)!==true)$blocked[$listing['product_key']]=true;
+                if((json_decode($listing['evidence'],true)['identityVerified']??null)!==true)
+                    $unverified[$listing['product_key']][$listing['provider'].':'.$listing['listing_key']]=true;
             }
             $sources=(new InventorySourceStock($this->db))->forKeys($company,$keys,
-                includeCataloguePresence:true,includeVerifiedPazaramaSale:true);
+                includeCataloguePresence:true,includeVerifiedPazaramaSale:true,preserveListingKeys:true);
             $shared=$mode==='horoz'?(new InventorySharedStock($this->db))->forKeys($company,$keys):[];
             foreach($batch as $key=>$card){
                 $id=$card['product_key'];
                 if(isset($blocked[$id]))continue;
-                $snapshots=array_values(array_filter($sources[$id]??[],static fn($s)=>($s['catalogPresent']??true)!==false));
+                $snapshots=array_filter($sources[$id]??[],static fn($s)=>($s['catalogPresent']??true)!==false);
                 if(!$snapshots)continue;
+                $checked=[];
+                foreach($snapshots as $ref=>$s){
+                    if(!isset($allowed[$s['provider']])||$s['health']!=='current')continue;
+                    $info=['sku'=>$card['sku'],'channel'=>$s['provider']];
+                    if(isset($unverified[$id][$ref])){
+                        $alerts[]=$info+['kind'=>'identity'];
+                        continue;
+                    }
+                    if($s['saleActive']===false&&$s['quantity']>0)$alerts[]=$info+['kind'=>'closed'];
+                    $checked[]=$s;
+                }
+                if(isset($unverified[$id])||count($checked)!==count($snapshots))continue;
+                $snapshots=$checked;
                 $store=$card['quantity']===null?null:(int)$card['quantity'];
                 $totals=InventoryTotals::calculate($mode,$store,$snapshots,$shared[$id]??[]);
                 $quantity=$totals['verifiedTotalQuantity'];
-                if($totals['marketplaceHealth']==='current'&&!$totals['marketplaceStockDifferent']
+                $target=$shared[$id]['verifiedStock']['quantity']??null;
+                $commonMismatch=is_int($target)&&$target>=0&&array_filter($snapshots,
+                    static fn($s)=>$s['saleActive']===true&&$s['quantity']!==$target);
+                if(empty($totals['marketplaceStockSynchronizing'])&&($commonMismatch||count(array_unique(array_column($snapshots,'quantity')))>1))
+                    $alerts[]=['sku'=>$card['sku'],'channel'=>implode(', ',array_unique(array_column($snapshots,'provider'))),'kind'=>'different'];
+                if($complete&&!isset($products[$key])&&$quantity>0&&array_filter($snapshots,static fn($s)=>$s['saleActive']===true)
+                    &&!array_filter($snapshots,static fn($s)=>$s['sku']!==$card['sku']))
+                    $alerts[]=['sku'=>$card['sku'],'channel'=>implode(', ',array_unique(array_column($snapshots,'provider'))),'kind'=>'idle'];
+                if(!$commonMismatch&&$totals['marketplaceHealth']==='current'&&!$totals['marketplaceStockDifferent']
                     &&is_int($quantity)&&$quantity>=0)$result[$key]=$quantity;
             }
         }

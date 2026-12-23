@@ -1,4 +1,5 @@
 import {replyAssistantEnabled} from './assistant-settings.js';
+import {turkeyCities} from './turkey-cities.js';
 
 // Local nearest-neighbour intent classifier. Only allowlisted product facts enter drafts.
 const samples={
@@ -49,9 +50,9 @@ function classify(question){
 const responses={
  delivery:'Teslimat seçeneğini kontrol edebilmemiz için il ve ilçe bilgisini paylaşabilir misiniz?',
  timing:'Tahmini teslimat aralığını pazaryerindeki sipariş veya ürün sayfasından kontrol edebilirsiniz.',
- stock:'Güncel stok durumunu kontrol edebilmemiz için ilgilendiğiniz modelin kodunu paylaşabilir misiniz?',
- warranty:'Garanti kapsamını doğru kontrol edebilmemiz için ürünün tam model kodunu iletebilir misiniz?',
- install:'Kurulum koşullarını kontrol edebilmemiz için ürünün model kodunu ve bulunduğunuz ili paylaşabilir misiniz?',
+ stock:'Güncel stok bilgisini doğrulamadan ürünün satışa hazır olduğunu teyit edemiyoruz.',
+ warranty:'Garanti süresi ve kapsamı için ürünün garanti belgesini kontrol etmemiz gerekiyor.',
+ install:'Kurulum ve montaj koşulları modele ve servis bölgesine göre değişebilir.',
  damage:'Yaşadığınız sorun için üzgünüz. Siparişinizin destek bölümünden ürünün ve ambalajın fotoğraflarını iletebilir misiniz?',
  size:'Hangi ölçüye ihtiyacınız olduğunu belirtir misiniz? Ürün ve montaj ölçüleri farklı olabilir.',
  compatibility:'Uyumluluğu kontrol edebilmemiz için kullanacağınız cihazın marka ve tam model kodunu iletebilir misiniz?',
@@ -60,18 +61,74 @@ const responses={
 const facts={
  color:/\b(?:beyaz|siyah|inox|gri|kirmizi|antrasit|bej|gumus)\b/g,
  capacity:/\b\d{1,4}(?:[.,]\d{1,2})?\s*(?:kg|litre|lt|l)\b/g,
- programs:/\b\d{1,2}\s*programli\b/g
+ programs:/\b\d{1,2}\s*programli\b/g,
+ size:/\b\d{1,3}(?:[.,]\d)?\s*[x×]\s*\d{1,3}(?:[.,]\d)?\s*[x×]\s*\d{1,3}(?:[.,]\d)?\s*(?:cm|mm)\b/g,
+ warranty:/\b(?:[1-5]\s*yil|(?:12|24|36|48|60)\s*ay)\s+garantili\b/g
 };
-export function suggestReply(question,title){
- const intent=classify(question);
- let body=responses[intent];
- if(Object.hasOwn(facts,intent)){
-  const values=[...new Set(normalize(title).match(facts[intent]))];
-  const value=values[0];
-  const display=({kirmizi:'kırmızı',gumus:'gümüş',inox:'Inox'})[value]||value?.replace('programli','programlı');
-  body=values.length===1?'Ürün başlığında “'+display+'” olarak belirtilmiştir.':'Doğru ürün bilgisini kontrol edebilmemiz için tam model kodunu paylaşabilir misiniz?';
+const cityPattern=new RegExp('\\b(?:'+turkeyCities.map(normalize).join('|')+'|afyon|maras|urfa)(?:[yn]?[ae]|[dt][ae]n?)?\\b');
+const cues={
+ damage:/\b(?:hasarli|kirik|bozuk|calismiyor)\b/,
+ compatibility:/\b(?:uyumlu\w*|uyar mi|sigar mi|modele olur mu)\b/,
+ color:/\b(?:reng\w*|renk\w*|beyaz mi|siyah mi|inox mu)\b/,
+ capacity:/\b(?:kapasite\w*|hacmi|kac\s*(?:kg|kilogram|litre|lt))\b/,
+ programs:/\bprogram(?:li|i| sayisi)?\b/,
+ size:/\b(?:olcu\w*|boyut\w*|genislik|genisligi|derinligi|yuksekligi|kac cm)\b/,
+ warranty:/\bgaranti\w*/,
+ install:/\b(?:kurulum\w*|montaj\w*)/,
+ timing:/\b(?:kac gun\w*|ne zaman (?:teslim|kargo\w*|gelir)|kargo suresi)\b/,
+ delivery:/\b(?:teslimat\w*|gonderim\w*|teslim|kargo\w*|gonderiyor\w*)\b/,
+ stock:/\bstok\w*/
+};
+const modelRequest='Doğru ürün bilgisini kontrol edebilmemiz için tam model kodunu paylaşabilir misiniz?';
+function attribute(intent,title,question){
+ if(/[<>]|\b(?:degil|haric|yok|garantisiz|veya)\b/.test(title))return null;
+ if(intent==='color'&&/\bbeyaz esya\b/.test(title))return null;
+ if(intent==='capacity'&&/\d\s*[-/+]\s*\d/.test(title))return null;
+ const values=[...new Set(title.match(facts[intent]))];
+ if(values.length!==1)return null;
+ const value=values[0];
+ if(intent==='capacity'){
+  if(/\b(?:agirlik|agirligi|paket|kargo|ambalaj)\b/.test(title))return null;
+  if(/kg|kilogram/.test(question)&&!value.endsWith('kg'))return null;
+  if(/litre|\blt\b/.test(question)&&value.endsWith('kg'))return null;
  }
- return 'Merhaba efendim, '+body+' İyi günler dileriz.';
+ if(intent==='size'&&/montaj|nis olcu|kutu|ambalaj/.test(title+' '+question))return null;
+ if(intent==='warranty'&&(/\b(?:motor\w*|kompresor\w*|ek|ilave|uzatilmis|parca\w*)\b/.test(title+' '+question)||
+  /\d\s*[.,+/-]\s*\d+\s*(?:yil|ay)|\d\s*(?:yil|ay)\s*[+/-]/.test(title)))return null;
+ return ({kirmizi:'kırmızı',gumus:'gümüş',inox:'Inox'})[value]||value.replace('programli','programlı').replace('yil','yıl').replace(/\s+/g,' ');
+}
+export function suggestReply(question,title){
+ const q=normalize(question);
+ const product=typeof title==='string'&&title.length<=2000?normalize(title):'';
+ const intents=Object.keys(cues).filter(key=>cues[key].test(q));
+ if(cityPattern.test(q)&&/\b(?:gelir mi|var mi|geliyor mu)\b/.test(q)&&!intents.length)intents.push('delivery');
+ if(!intents.length){
+  const inferred=classify(q);
+  // A weak lexical match must never introduce an unrequested attribute.
+  intents.push(Object.hasOwn(facts,inferred)?'unknown':inferred);
+ }
+ const parts=new Set();
+ if(intents.includes('damage'))return 'Merhaba efendim, '+responses.damage+' İyi günler dileriz.';
+ for(const intent of intents){
+  if(intent==='delivery'&&intents.includes('timing')&&!cityPattern.test(q))continue;
+  if(intent==='delivery'&&cityPattern.test(q)){
+   parts.add('Belirttiğiniz bölgenin teslimat kapsamı kontrol edilmeden kesin bilgi veremiyoruz.');
+   continue;
+  }
+  if(Object.hasOwn(facts,intent)){
+   const display=attribute(intent,product,q);
+   if(display){
+    parts.add('Ürün başlığında “'+display+'” ifadesi yer alıyor.');
+    continue;
+   }
+   if(intent==='size'&&/genislig|yukseklig|derinlig|montaj/.test(q)){
+    parts.add('İstenen ölçünün teknik çizimden doğrulanması gerekiyor.');
+    continue;
+   }
+  }
+  parts.add(responses[intent]||modelRequest);
+ }
+ return 'Merhaba efendim, '+[...parts].join(' ')+' İyi günler dileriz.';
 }
 export function bindReplyAssistant(form,source,current,state){
  const field=form.elements.body;

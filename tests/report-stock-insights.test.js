@@ -61,6 +61,15 @@ test('Two exact weeks, no financial fields, unknown stocks stay unpriced and par
  assert.throws(()=>stockFigures(result,3));
 });
 
+test('stock alerts describe only known categories with escaped identifiers',()=>{
+ const alerts=['closed','identity','different','idle','unknown'].map(kind=>({kind,sku:'<sku>',channel:'A&B'}));
+ const view=stockFigures({...data(),alerts},3);
+ assert.match(view,/Stok uyarıları \(4\)/);
+ assert.match(view,/&lt;sku&gt;/);
+ assert.match(view,/A&amp;B/);
+ assert.doesNotMatch(view,/<sku>|unknown/);
+});
+
 test('Lazy stock request ignores late data after context change and keeps filters untouched',async()=>{
  const user=state('admin');
  user.reportFilters={from:day(20),to:today,hidden:['Example']};

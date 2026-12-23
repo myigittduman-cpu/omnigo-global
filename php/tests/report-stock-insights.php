@@ -67,6 +67,15 @@ $db->run('UPDATE inventory_listings SET observed_at=?,source_quantity=0 WHERE co
 check($service->report($admin,$company)['products'][0]['stock']===0,'verified zero stock');
 $db->run("UPDATE inventory_listings SET evidence='{}' WHERE company_id=?",[$company]);
 check($service->report($admin,$company)['products'][0]['stock']===null,'unverified stock');
+check(array_column($service->report($admin,$company)['alerts'],'kind')===['identity'],'identity alert');
+$db->run('UPDATE inventory_listings SET evidence=?,source_quantity=4 WHERE company_id=?',['{"identityVerified":true,"saleActive":0}',$company]);
+check(array_column($service->report($admin,$company)['alerts'],'kind')===['closed'],'closed while stocked');
+$db->run("UPDATE inventory_products SET sku='SKU-2' WHERE company_id=?",[$other]);
+$db->run("UPDATE inventory_listings SET sku='SKU-2' WHERE company_id=?",[$other]);
+check(array_column($service->report($admin,$other)['alerts'],'kind')===['idle'],'idle in complete period');
+$db->run("INSERT INTO inventory_listings(company_id,provider,listing_key,remote_id,product_key,sku,evidence,source_quantity,observed_at)
+    VALUES(?,'Koçtaş','key2','offer2',?,'SKU-2',?,3,?)",[$other,$key,'{"identityVerified":true,"saleActive":1}',$stamp]);
+check(array_column($service->report($admin,$other)['alerts'],'kind')===['different'],'conflicting quantities');
 check(ReportStockInsights::quantities([['sku'=>'S','netQuantity'=>null]])===null,'unknown quantities');
 check(ReportStockInsights::quantities([['sku'=>'','netQuantity'=>1]])===null,'no title matching');
 echo "report stock insights OK\n";
