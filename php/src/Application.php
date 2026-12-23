@@ -38,6 +38,10 @@ final class Application
         }
         $maintenance = empty($this->config['store_review']) ? PortalMaintenance::startedAt() : null;
         if ($path==='/api/maintenance' && $method==='GET') {
+            if ($maintenance === null && empty($this->config['store_review'])) {
+                $window = PortalMaintenance::customerWindow($this->config['portal_role'] ?? null, time());
+                if ($window !== null) Http::json(PortalMaintenance::status($window) + ['customerScreen'=>true]);
+            }
             $operator = null;
             $adminPortal = ($this->config['portal_role'] ?? null) === 'admin';
             if ($maintenance !== null && $adminPortal) {

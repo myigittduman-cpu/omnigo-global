@@ -12,6 +12,25 @@ let loginRequested = false;
 let request = null;
 let hasWorkspace = () => false;
 let retainedWorkspace = false;
+let premium;
+function customerScreen(enabled) {
+  if (enabled && !premium) {
+    const host = document.createElement('div');
+    premium = host.attachShadow({mode:'open'});
+    premium.innerHTML = `<link rel="stylesheet" href="/customer-maintenance.css"><div class="screen">
+<header><strong>OMNIGO GLOBAL</strong><span><i></i><span role="status">Bakım devam ediyor</span></span></header>
+<main><article><aside>PLANLI BAKIM</aside><h1>Omnigo’yu<br><em>güncelliyoruz.</em></h1><p>Yeni özellikleri devreye alıyoruz. Çalışma tamamlandığında panelinize yeniden erişebilirsiniz.</p><small>Tahmini kalan süre</small><section><div><b>08</b>Saat</div><u>:</u><div><b>00</b>Dakika</div><u>:</u><div><b>00</b>Saniye</div></section></article>
+<figure><i></i><img src="/assets/omnigo-logo.png" alt="Omnigo Global"><i></i></figure></main>
+<footer>Bakım sona erdiğinde bu ekran otomatik olarak kapanacak.<span>Omnigo Global &nbsp; • &nbsp; Müşteri Portalı</span></footer>
+    </div>`;
+    dialog.append(host);
+  }
+  if (!premium) return;
+  premium.host.hidden = !enabled;
+  dialog.querySelector('.og-maintenance-stage').style.display = enabled ? 'none' : '';
+  if (enabled) dialog.setAttribute('aria-label','Planlı bakım');
+  else dialog.removeAttribute('aria-label');
+}
 
 export function registerMaintenanceWorkspace(isMounted) { hasWorkspace = isMounted; }
 
@@ -20,6 +39,14 @@ export function portalMaintenanceBlocked() { return blocked; }
 function renderClock() {
   if (!clockState || !dialog.open) return;
   const {seconds, text, progress} = clockState();
+  if (premium && !premium.host.hidden) {
+    const digits = text.split(':');
+    premium.querySelectorAll('b').forEach((node,i)=>{
+      if (node.textContent !== digits[i]) node.textContent = digits[i];
+    });
+    const status = premium.querySelector('[role=status]');
+    if (!seconds) status.textContent = 'Erişim kontrol ediliyor…';
+  }
   if (clock.textContent !== text) {
     clock.textContent = text;
     clock.dateTime = 'PT' + seconds + 'S';
@@ -34,6 +61,7 @@ export function applyPortalMaintenance(status) {
   clearTimeout(endCheck);
   const wasBlocked = blocked;
   blocked = status.active;
+  customerScreen(blocked && status.customerScreen === true);
   if (!blocked) {
     clockState = null;
     loginRequested = false;

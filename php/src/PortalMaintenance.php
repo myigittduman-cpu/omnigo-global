@@ -23,6 +23,13 @@ final class PortalMaintenance
         return $now - $start < self::DURATION_SECONDS ? $start : null;
     }
 
+    // A customer UI window must not block server jobs, login callbacks or saves in flight.
+    public static function customerWindow(?string $portal, int $now): ?int
+    {
+        if ($portal !== 'client') return null;
+        return self::activeStart(1798025610, $now);
+    }
+
     public static function allows(array $user): bool
     {
         return ($user['role'] ?? '') === 'admin' && ($user['username'] ?? '') === self::OPERATOR_USERNAME;

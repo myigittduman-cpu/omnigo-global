@@ -5,6 +5,15 @@ use Omnigo\PortalMaintenance;
 
 require dirname(__DIR__).'/src/PortalMaintenance.php';
 
+$scheduled = 1798025610;
+foreach ([-1, 0, 28799, 28800] as $delta) {
+    foreach (['client', 'admin', null] as $role) {
+        $expected = $role === 'client' && $delta >= 0 && $delta < 28800 ? $scheduled : null;
+        if (PortalMaintenance::customerWindow($role, $scheduled + $delta) !== $expected) {
+            throw new RuntimeException('Invalid customer maintenance window.');
+        }
+    }
+}
 $start = 1797768000;
 $end = $start + 28800;
 foreach ([[$start - 1, null], [$start, $start], [$end - 1, $start], [$end, null], [$end + 1, null]] as [$now, $expected]) {
