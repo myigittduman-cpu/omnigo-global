@@ -47,12 +47,13 @@ done
 [[ $(collection Locked) == '(<false>,)' && $(collection Items) == *'/org/freedesktop/secrets/collection/'* ]]
 [[ -d $profile/Default && ! -L $profile/Default ]]
 chmod 700 "$profile/Default"
-if [[ $mode == probe ]]; then
- kill -TERM "$browser"
- wait "$browser" || true
- exit 0
-fi
-"${chrome[@]}" "$url" >/dev/null 2>&1
+# Close the offline probe before starting the interactive process. A second
+# foreground Chrome launch may not return until the seller window closes.
+kill -TERM "$browser"
+wait "$browser" || true
+if [[ $mode == probe ]]; then exit 0; fi
+"${chrome[@]}" "$url" >/dev/null 2>&1 &
+browser=$!
 websockify --web=/usr/share/novnc 127.0.0.1:16080 127.0.0.1:15901 >/dev/null 2>&1 &
 ws=$!
 sleep 1
