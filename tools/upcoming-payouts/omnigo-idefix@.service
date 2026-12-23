@@ -1,0 +1,22 @@
+[Unit]
+Description=Omnigo Idefix estimated payouts for %i
+After=network-online.target
+ConditionPathExists=/var/lib/og-fin-%i/profile/Default
+ConditionPathExists=!/var/lib/og-fin-%i/profile/SingletonLock
+
+[Service]
+Type=oneshot
+User=og-fin-%i
+Group=og-fin-%i
+Environment=HOME=/var/lib/og-fin-%i
+Environment=OMNIGO_STORE=%i
+LoadCredential=idefix-token:/etc/omnigo/idefix-%i.token
+ExecCondition=/usr/bin/test ! -L /var/lib/og-fin-%i/profile/SingletonLock
+ExecStart=/opt/omnigo/node24/bin/node /opt/omnigo/fiesta-ptt/idefix-worker.mjs
+TimeoutStartSec=180
+UMask=0077
+PrivateTmp=yes
+ProtectHome=yes
+ProtectSystem=strict
+ReadWritePaths=/var/lib/og-fin-%i
+NoNewPrivileges=yes

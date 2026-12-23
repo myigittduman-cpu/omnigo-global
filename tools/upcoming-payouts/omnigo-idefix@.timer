@@ -1,0 +1,10 @@
+[Unit]
+Description=Refresh Omnigo Idefix estimated payouts for %i
+
+[Timer]
+OnCalendar=*-*-* *:03,18,33,48:00
+Persistent=true
+AccuracySec=10s
+
+[Install]
+WantedBy=timers.target

@@ -1,0 +1,50 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {synchronize,workerApi,readPanel} from './idefix-worker.mjs';
+
+const date=n=>new Date(Date.now()+n*86400000).toISOString().slice(0,10);
+const row={date:date(2),amountCents:500};
+const source={store:'fiesta',identity:'123',connection:'77:5'};
+const result={ok:true,rows:[row],observedAt:Math.floor(Date.now()/1000)};
+
+test('one read per store, no extra fields, zero entries omitted',async()=>{
+ for(const store of ['fiesta','terzioglu','vizyona']){
+  const calls=[];
+  let reads=0;
+  const api=async body=>{calls.push(body);return body.mode?{...source,store}:{accepted:true,count:1};};
+  const read=async id=>{reads++;assert.equal(id,source.identity);return {...result,rows:[{...row,extra:1},{date:date(3),amountCents:0}]};};
+  assert.deepEqual(await synchronize(store,api,read),{status:'updated',count:1});
+  assert.equal(reads,1);
+  assert.deepEqual(calls,[{mode:'config'},{...source,store,rows:[row],observedAt:result.observedAt}]);
+ }
+});
+
+test('check mode does not submit and refuses an empty panel',async()=>{
+ const api=async body=>{assert.deepEqual(body,{mode:'config'});return source;};
+ assert.deepEqual(await synchronize('fiesta',api,async()=>result,true),{status:'checked',count:1});
+ for(const patch of [{ok:false},{observedAt:0},{rows:[]},{rows:[row,row]},{rows:[{...row,amountCents:0}]},
+  {rows:[{...row,date:date(-2)}]},{rows:[{...row,date:date(183)}]},{rows:[{...row,amountCents:-5}]},{rows:[null]}]){
+  await assert.rejects(synchronize('fiesta',api,async()=>({...result,...patch})),/unverified/);
+ }
+});
+
+test('wrong seller, store, route or receipt fails closed',async()=>{
+ await assert.rejects(synchronize('other',async()=>source),/store/);
+ await assert.rejects(synchronize('vizyona',async()=>source),/scope/);
+ await assert.rejects(synchronize('fiesta',async()=>source,async()=>result),/receipt/);
+ await assert.rejects(readPanel({goto:async()=>({ok:()=>true}),url:()=> 'https://satici.idefix.com/login'},'123'),/seller-login/);
+ const evaluate=async (fn,id)=>typeof fn==='string'?null:String(fn).includes('omnigoReadPayouts')?result:false;
+ await assert.rejects(readPanel({goto:async()=>({ok:()=>true}),url:()=> 'https://satici.idefix.com/finance/future-estimated-payments',evaluate},'123'),/seller-login/);
+});
+
+test('scoped request, no redirects, no leaked response',async()=>{
+ assert.throws(()=>workerApi('test'),/credential/);
+ const key='b'.repeat(64);
+ let seen;
+ const api=workerApi(key,async(url,options)=>{seen={url,...options};throw Error('private');});
+ await assert.rejects(api({mode:'config'}),{message:'portal'});
+ assert.equal(seen.url,'https://yonetim.omnigoglobal.com/api/idefix-panel-worker');
+ assert.equal(seen.headers['X-Omnigo-Idefix'],key);
+ assert.equal(seen.redirect,'error');
+ assert.equal(seen.method,'POST');
+});
