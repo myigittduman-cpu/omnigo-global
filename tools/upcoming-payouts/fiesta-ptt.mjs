@@ -204,6 +204,25 @@ export function sessionReader(directory, connect=createConnection) {
   });
 }
 
+// A browser session can finish renewing between scheduled observations.
+// Only a failed seller read can trigger one independent recheck, never a portal submission.
+export async function scheduledRead(worker,read,store,wait=delay) {
+  let submitted=false;
+  const api=(path,data)=>{
+    if(data)submitted=true;
+    return worker(path,data);
+  };
+  const started=Date.now();
+  try {
+    return await syncFiesta(api,read,false,store);
+  } catch(error) {
+    if(submitted || !(error instanceof TaskError) || error.message!=='seller-request' ||
+        Date.now()-started>45000)throw error;
+    await wait(60000);
+    return syncFiesta(api,read,false,store);
+  }
+}
+
 async function run({directory,options,store}) {
   let worker;
   if (process.platform==='linux') {
@@ -211,7 +230,9 @@ async function run({directory,options,store}) {
     if (!location?.startsWith('/')) throw new TaskError('worker-credential');
     worker=workerApi((await readFile(join(location,'ptt-token'),'utf8')).trim(),fetch,store);
     if(process.env.OMNIGO_PTT_SESSION==='persistent'){
-      return syncFiesta(worker,sessionReader(directory),process.argv.includes('--check'),store);
+      const read=sessionReader(directory);
+      if(process.argv.includes('--check'))return syncFiesta(worker,read,true,store);
+      return scheduledRead(worker,read,store);
     }
   }
   const {chromium} = await import('playwright-core');

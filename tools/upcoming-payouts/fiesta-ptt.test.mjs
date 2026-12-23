@@ -364,3 +364,33 @@ for(const fault of ['network','server','json','mismatch','denied']){
     assert.equal(calls.length,fault==='denied'?1:fault==='mismatch'?3:2);
   });
 }
+
+import {scheduledRead} from './fiesta-ptt.mjs';
+for(const failure of ['seller-request','seller-login','always','write']){
+  test('A scheduled second observation is bounded and never replays a submission: '+failure,async()=>{
+    let failed=0,posts=0,delays=0;
+    const api=async(path,data)=>{
+      if(!data)return {storeSources:{fiesta:{pttavm:{identity:'Fiesta Ankastre',connection:'1:1'}}}};
+      posts++;
+      if(failure==='write')throw Error('seller-request');
+      return {accepted:true,count:0};
+    };
+    const read=sessionReader('/tmp',()=>{
+      const socket=new EventEmitter();
+      socket.setTimeout=socket.setEncoding=()=>{};
+      socket.destroy=()=>socket.emit('close');
+      socket.write=()=>{
+        const reject=failure==='always'||(failure!=='write'&&failed++===0);
+        const result=reject?{ok:false,message:failure==='seller-login'?failure:'seller-request'}:{ok:true,rows:[],observedAt:Math.floor(Date.now()/1000)};
+        socket.emit('data',JSON.stringify(result)+'\n');
+      };
+      queueMicrotask(()=>socket.emit('connect'));
+      return socket;
+    });
+    const run=scheduledRead(api,read,'fiesta',async ms=>{assert.equal(ms,60000);delays++});
+    if(failure==='seller-request')assert.equal((await run).status,'updated');
+    else await assert.rejects(run,/seller-/);
+    assert.equal(posts,['write','seller-request'].includes(failure)?1:0);
+    assert.equal(delays,['always','seller-request'].includes(failure)?1:0);
+  });
+}
