@@ -160,6 +160,46 @@ try{
     $cards=(new Omnigo\DirectMarketplaceHealth($db,$store))->cards(1,'FIESTA ANKASTRE');
     $amazon=array_column($cards,null,'provider')['amazontr'];
     check($amazon['services']['requests']['status']==='probe','A cancelled report must not certify zero returns');
+    $warehouse=['payload'=>['inventorySummaries'=>[['totalQuantity'=>0,'inventoryDetails'=>['fulfillableQuantity'=>0]]]]];
+    $catalog=['numberOfResults'=>2,'items'=>[$a,$b]];
+    $reader=new DirectMarketplaceReadClient(static function(string $url)use(&$warehouse,&$catalog):array{
+        if(parse_url($url,PHP_URL_PATH)==='/auth/o2/token')return ['access_token'=>'test-token'];
+        if(str_contains($url,'/fba/inventory/'))return $warehouse;
+        return $catalog;
+    });
+    $scan=new DirectMarketplaceSyncAdapter($db,$store,'amazontr','stock',$reader);
+    $db->run("UPDATE recent_orders SET payload=? WHERE company_id=1 AND provider='amazontr'",[json_encode(['stockFulfillment'=>'MERCHANT'])]);
+    $put=static function(string $type,array $state)use($db):void{
+        $db->run('UPDATE application_preferences SET preference_value=? WHERE preference_key=?',
+            [json_encode($state,JSON_THROW_ON_ERROR),DirectMarketplaceSyncAdapter::stateKey(1,'amazontr',$type)]);
+    };
+    $db->run("UPDATE jobs SET error=NULL,state='pending',attempts=0 WHERE company_id=1 AND provider=?",[DirectMarketplaceTransfers::allJobs('amazontr')['stock']]);
+    $put('stock',['connectionVersion'=>$store->version(1,'amazontr')]);
+    $put('amazonReturns',['connectionVersion'=>$store->version(1,'amazontr'),'lastCompletedAt'=>gmdate('c')]);
+    $status=static function()use($db,$store):string{
+        $cards=(new Omnigo\DirectMarketplaceHealth($db,$store))->cards(1,'FIESTA ANKASTRE');
+        return array_column($cards,null,'provider')['amazontr']['services']['requests']['status'];
+    };
+    check($status()==='probe','Missing inventory proof');
+    $scan->syncReadOnly(1,time()+30);
+    check($status()==='ready','Confirmed merchant-only fulfillment');
+    $proof=$read('stock');
+    $put('stock',['merchantOnlyAt'=>time()-7300]+$proof);
+    check($status()==='probe','Stale proof');
+    $put('stock',$proof);
+    $db->run("UPDATE recent_orders SET payload=? WHERE company_id=1 AND provider='amazontr'",[json_encode(['stockFulfillment'=>'AMAZON'])]);
+    check($status()==='probe','A warehouse order invalidates seller-only coverage');
+    $db->run("UPDATE recent_orders SET payload=? WHERE company_id=1 AND provider='amazontr'",[json_encode(['stockFulfillment'=>'MERCHANT'])]);
+    $warehouse['payload']['inventorySummaries'][0]['inventoryDetails']['inboundWorkingQuantity']=1;
+    $scan->syncReadOnly(1,time()+30);
+    check($status()==='probe','Inbound units require FBA coverage');
+    $warehouse=['payload'=>['inventorySummaries'=>[]],'pagination'=>['nextToken'=>'more']];
+    $scan->syncReadOnly(1,time()+30);
+    check($status()==='probe','Partial inventory cannot certify absence');
+    unset($warehouse['pagination']);
+    $catalog['items'][1]['summaries'][0]['fnSku']='fba';
+    $scan->syncReadOnly(1,time()+30);
+    check($status()==='probe','FBA listing must restore the warning');
     echo "Direct pagination recovery and distinct catalogue coverage passed.\n";
 }finally{
     if(is_file($key))unlink($key);

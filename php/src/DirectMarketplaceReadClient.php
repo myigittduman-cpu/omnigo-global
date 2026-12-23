@@ -95,6 +95,34 @@ final class DirectMarketplaceReadClient
             ->setTimezone(new \DateTimeZone('Europe/Istanbul'))->format('Y-m-d');
     }
 
+    /** An incomplete inventory response cannot establish absence of warehouse stock. */
+    public function amazonWarehouseEmpty(array $config,int $deadline):bool
+    {
+        if($deadline<=time()+2)return false;
+        try{
+            $result=$this->amazon('/fba/inventory/v1/summaries',[
+                'details'=>'true','granularityType'=>'Marketplace','granularityId'=>self::AMAZON_TURKEY,
+                'marketplaceIds'=>self::AMAZON_TURKEY,
+            ],$config,min($deadline,time()+6));
+        }catch(SyncFailure){
+            // An optional warehouse check must not interrupt the listing refresh.
+            return false;
+        }
+        $rows=$result['payload']['inventorySummaries']??null;
+        if(!is_array($rows)||!array_is_list($rows)||isset($result['pagination']['nextToken'])||!empty($result['errors']))return false;
+        foreach($rows as $row){
+            if(($row['totalQuantity']??null)!==0||!is_array($row['inventoryDetails']??null))return false;
+            $details=$row['inventoryDetails'];
+            if(($details['fulfillableQuantity']??null)!==0)return false;
+            $positive=false;
+            array_walk_recursive($details,static function($value,$key)use(&$positive){
+                if(str_ends_with(strtolower((string)$key),'quantity')&&$value!==0)$positive=true;
+            });
+            if($positive)return false;
+        }
+        return true;
+    }
+
     private function amazonCatalog(array $config,?string $cursor,int $deadline): array
     {
         $list=$this->amazon('/listings/2021-08-01/items/'.$this->amazonSeller($config),[

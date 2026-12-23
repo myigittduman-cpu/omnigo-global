@@ -166,6 +166,20 @@ final class DirectMarketplaceSyncAdapter implements ScheduledReadAdapter
             if(in_array($this->provider,['mediamarkt','teknosa'],true)){
                 MiraklActiveOffers::recordPage($state,$catalog,$batch,$page,trim((string)$config['shopId']));
             }
+            if($this->provider==='amazontr'&&(new UpcomingPayoutStore($this->db))->fiesta()===$companyId){
+                // Only a complete pass from page zero can prove that every SKU is merchant fulfilled.
+                if($page===0)$state['merchantDraft']=$batch['expectedOfferCount']>0;
+                foreach($batch['items'] as $offer){
+                    if(($offer['stockWriteEligible']??false)!==true)$state['merchantDraft']=false;
+                }
+                if(empty($state['merchantDraft']))unset($state['merchantOnlyAt']);
+                if(!$batch['next']){
+                    unset($state['merchantOnlyAt']);
+                    if(!empty($state['merchantDraft'])&&$client->amazonWarehouseEmpty($config,$deadline))
+                        $state['merchantOnlyAt']=time();
+                    unset($state['merchantDraft']);
+                }
+            }
             $state['totalPages']=$batch['totalPages'];
             $next=$batch['next']?($batch['cursor']??($page+1)):null;
             foreach($batch['pending']??[] as $pending)$state['catalogPendingDraft'][]=$pending;
@@ -282,7 +296,7 @@ final class DirectMarketplaceSyncAdapter implements ScheduledReadAdapter
             $state['catalogSeenOffers'],$state['catalogDraftKeys'],$state['catalogPendingDraft'],$state['catalogActiveDraft']);
         if($this->type==='stock'){
             $state['catalogFullCoverage']=false;
-            unset($state['catalogActiveCoverage']);
+            unset($state['catalogActiveCoverage'],$state['merchantOnlyAt'],$state['merchantDraft']);
         }
         $this->commit($company,$key,$before,$state,$limitedItems);
         $delay=$this->provider==='amazontr'&&in_array($this->type,['orders','requests'],true)?185:60;

@@ -102,6 +102,35 @@ final class DirectMarketplaceHealth
             'checkedAt'=>min(array_column($snapshots,'checkedAt')),'coverage'=>$coverage];
     }
 
+    private function merchantOnly(int $company):bool
+    {
+        if((new UpcomingPayoutStore($this->db))->fiesta()!==$company||!RecentOrderSchema::available($this->db))return false;
+        $version=$this->store->version($company,'amazontr');
+        if($version===null)return false;
+        foreach(['stock','amazonFbaReturns','orders'] as $type){
+            $row=$this->db->one('SELECT preference_value FROM application_preferences WHERE preference_key=?',[
+                DirectMarketplaceSyncAdapter::stateKey($company,'amazontr',$type),
+            ]);
+            $state=json_decode($row['preference_value']??'{}',true);
+            if(($state['connectionVersion']??null)!==$version)return false;
+            if($type==='stock'){
+                $at=$state['merchantOnlyAt']??null;
+                if(!is_int($at)||$at<time()-7200||$at>time()+60||empty($state['catalogFullCoverage']))return false;
+            }
+            if($type==='amazonFbaReturns'&&!empty($state['requests']['items']))return false;
+            if($type==='orders'&&(strtotime($state['lastCompletedAt']??'')?:0)<time()-7200)return false;
+        }
+        $orders=$this->db->run("SELECT payload FROM recent_orders WHERE company_id=? AND provider='amazontr' AND updated>=?",
+            [$company,gmdate('Y-m-d',time()-90*86400)]);
+        $seen=false;
+        while($row=$orders->fetch()){
+            $order=json_decode($row['payload'],true);
+            if(($order['stockFulfillment']??null)!=='MERCHANT')return false;
+            $seen=true;
+        }
+        return $seen;
+    }
+
     private function services(int $company,array $transfer):array
     {
         $status=$transfer['configured']?'unverified':'not_configured';
@@ -147,13 +176,18 @@ final class DirectMarketplaceHealth
             };
             $returns=$reportState($stages['amazonReturns']??[]);
             $fba=$reportState($stages['amazonFbaReturns']??[]);
+            $merchantOnly=in_array($fba['status'],['probe','running','waiting'],true)
+                &&$requests['status']==='ready'&&in_array($returns['status'],['ready','running'],true)
+                &&!in_array($transfer['stock']['status']??null,['error','retry'],true)&&$this->merchantOnly($company);
             if($requests['status']==='ready'){
                 if(in_array($returns['status']??null,['error','retry'],true))$requests['status']=$returns['status'];
                 elseif(in_array($fba['status']??null,['error','retry'],true))$requests['status']=$fba['status'];
-                elseif(($returns['status']??null)!=='ready'||($fba['status']??null)!=='ready')$requests['status']='probe';
+                elseif($merchantOnly&&$returns['status']==='running')$requests['status']='running';
+                elseif(($returns['status']??null)!=='ready'||(!$merchantOnly&&$fba['status']!=='ready'))$requests['status']='probe';
             }
             $requests['message']=match($returns['status']??null){
                 'ready'=>match(true){
+                    $merchantOnly=>'Sipariş iptalleri ve satıcı gönderimli iadeler okunur. Amazon deposu kullanılmıyor.',
                     in_array($fba['status']??null,['error','retry'],true)=>'Amazon depo iade raporu okunamadı. Son alınan kayıtlar korunuyor.',
                     ($fba['reportStatus']??null)==='cancelled'=>'Sipariş iptalleri ve satıcı gönderimli iadeler okunur. Amazon depo iade raporu belge üretmedi.',
                     ($fba['status']??null)==='ready'=>'Sipariş iptalleri, satıcı gönderimli iadeler ve Amazon deposuna ulaşan iadeler okunur.',
