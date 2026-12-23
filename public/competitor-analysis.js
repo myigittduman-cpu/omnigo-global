@@ -1,6 +1,7 @@
 import {homeMarketplaceChannels,homeMarketplacePrices,offerChannels as channels} from './home-marketplace-products.js';
 import {api} from './api.js';
-import {bindPricePreview,previewControl} from './competitor-price-preview.js';
+import {bindOfferTabs} from './competitor-tabs.js';
+import {previewControl} from './competitor-price-preview.js';
 import {esc,money,toast} from './ui.js';
 import {currentLocale,html,t} from './i18n.js';
 import {contentError,loadingState} from './content-state.js';
@@ -69,12 +70,11 @@ function quote(row,now){
 function competitorPrice(row,offer,clock){
  if(!offer?.price)return '—';
  const name=offer.seller?`<small class="competitor-seller">${esc(offer.seller)}</small>`:'';
- const history=offer.history.length?html`<details data-price-history="${esc(row.listingKey)}">
-  <summary>Fiyat geçmişi (${offer.history.length})</summary>
+ if(!offer.history.length)return amount(offer.price)+name;
+ return html`<button type="button" data-open-history data-sku="${esc(row.sku)}" aria-haspopup="dialog" title="Fiyat geçmişi (${offer.history.length})">${amount(offer.price)}</button><template><div data-price-history>
   <small>Son 30 gün · Günün son gözlemi</small>
   <ol>${offer.history.slice().reverse().map(point=>`<li><time datetime="${esc(point.at)}">${clock.format(Date.parse(point.at))}</time> <strong>${money(point.priceCents)}</strong></li>`).join('')}</ol>
- </details>`:'';
- return amount(offer.price)+name+history;
+ </div></template>${name}`;
 }
 
 function productRow({row,offer},clock){
@@ -84,8 +84,10 @@ function productRow({row,offer},clock){
  const gap=diff===null?'—':(diff>0?'+':diff<0?'−':'')+money(Math.abs(diff));
  const status=offer?.won==null?'—':esc(t(offer.won?'Sizde':'Sizde değil'));
  const alert=offer?.change?`<strong class="competitor-event" data-buybox-change="${offer.change}">${esc(t(offer.won?'Buybox kazanıldı':'Buybox kaybedildi'))}</strong><time datetime="${esc(row.buyboxChangedAt)}">${clock.format(Date.parse(row.buyboxChangedAt))}</time>`:'';
+ const preview=previewControl(row,offer),label=esc(row.name||sku||'—');
+ const product=preview?html`<button type="button" data-open-price="${row.listingKey}" data-sku="${esc(sku)}" data-prices="Satış fiyatı · ${amount(row.priceCents)} / En düşük rakip · ${amount(offer.price)}" title="Fiyat önerisi">${label}</button><template>${preview}</template>`:`<strong>${label}</strong>`;
  return html`<tr>
-  <td><strong>${esc(row.name||sku||'—')}</strong>${previewControl(row,offer)}</td><td>${code}</td>
+  <td>${product}</td><td>${code}</td>
   <td>${amount(row.priceCents)}</td><td>${competitorPrice(row,offer,clock)}</td><td>${gap}</td>
   <td>${offer?.rank??'—'}</td><td>${status}${alert}</td>
   <td>${offer?`<time datetime="${esc(offer.at)}">${clock.format(Date.parse(offer.at))}</time>`:'—'}</td>
@@ -187,20 +189,8 @@ export function openCompetitorAnalysis(state){
  function render(view,summary='',controls=''){
   if(view!==markup){
    const restore=preserveTablePosition(frame);
-   const opened=new Set([...frame.querySelectorAll('[data-price-history][open]')].map(el=>el.dataset.priceHistory));
-   const previews=new Map([...frame.querySelectorAll('[data-price-preview][open]')].map(el=>[el.dataset.pricePreview,el]));
-   const focused=document.activeElement;
    frame.innerHTML=markup=view;
-   for(const control of frame.querySelectorAll('[data-price-preview]')){
-    const previous=previews.get(control.dataset.pricePreview);
-    if(!previous||previous.dataset.offer!==control.dataset.offer)continue;
-    previous.dataset.observed=control.dataset.observed;
-    control.replaceWith(previous);
-    if(previous.contains(focused))focused.focus({preventScroll:true});
-   }
-   if(opened.size)for(const detail of frame.querySelectorAll('[data-price-history]')){
-    if(opened.has(detail.dataset.priceHistory))detail.open=true;
-   }
+   syncTabs();
    restore();
   }
   if(summary!==caption.textContent)caption.textContent=summary;
@@ -248,7 +238,7 @@ export function openCompetitorAnalysis(state){
   if(!model.loading)void load();
  }
  configureSearchInput(input);
- bindPricePreview(frame,current);
+ const syncTabs=bindOfferTabs(dialog,frame,current,()=>model.provider);
  bindIdentifierCopy(dialog,current);
  dialog.querySelector('.close').onclick=()=>dialog.close();
  const filters=dialog.querySelectorAll('[data-competitor-filter]');

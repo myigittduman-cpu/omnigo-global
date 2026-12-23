@@ -108,6 +108,10 @@ test('History is tied to the fresh minimum and one validated observation per Ist
  const earlier={priceCents:110100,at:stamp(-29*86400000)};
  const patch={competitorSellerName:'Örnek & Eşya',competitorHistory:[earlier,latest]};
  const table=changed(patch);
+ assert.match(table,/data-open-price="[a-f0-9]{64}"/);
+ assert.match(table,/data-open-history[^>]+aria-haspopup="dialog"/);
+ assert.doesNotMatch(table,/<details data-price-history/);
+ assert.doesNotMatch(changed({competitorCents:null}),/data-open-price|data-open-history/);
  assert.match(table,/Örnek &amp; Eşya/);
  assert.ok(table.includes(money(earlier.priceCents)));
  assert.match(table,/Fiyat geçmişi \(2\)/);
