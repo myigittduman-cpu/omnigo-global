@@ -16,7 +16,8 @@ final class CompetitorOfferSummary
         array $response,
         string $productId,
         ?string $ownSellerId = null,
-        ?string $ownSellerName = null
+        ?string $ownSellerName = null,
+        ?string $accountName = null
     ): array {
         $productId = trim($productId);
         if ($productId === '') throw new \InvalidArgumentException('Missing product identifier.');
@@ -26,7 +27,24 @@ final class CompetitorOfferSummary
         $ownWinner = null;
         $offers = [];
         $lowest = null;
-        foreach (self::rows($provider, $response, $productId, $ownRank) as $row) {
+        $rows = self::rows($provider, $response, $productId, $ownRank);
+        $anchor = self::label($accountName);
+        $field = $provider === 'hepsiburada' ? 'merchantName' : 'shop_name';
+        $matched = 0;
+        if ($anchor !== null && $ownSellerId !== null && !str_contains($anchor, '*')
+            && in_array($provider, ['hepsiburada','koctas','teknosa','mediamarkt'], true)) {
+            foreach ($rows as $row) {
+                if (self::label($row[$field] ?? null) !== $anchor) continue;
+                $id = $row[$provider === 'hepsiburada' ? 'merchantId' : 'shop_id'] ?? null;
+                if (($id !== null && self::sellerId($provider, $id) !== $ownSellerId)
+                    || !self::available($row) || self::cents($row['price'] ?? null) === null) {
+                    $matched = 0;
+                    break;
+                }
+                ++$matched;
+            }
+        }
+        foreach ($rows as $row) {
             $price = self::cents($row['price'] ?? null);
             if ($price === null || !self::available($row)) continue;
 
@@ -43,6 +61,15 @@ final class CompetitorOfferSummary
             $winner = $provider === 'amazontr' && is_bool($row['IsBuyBoxWinner'] ?? null)
                 ? $row['IsBuyBoxWinner'] : null;
             $sameSeller = $comparable && $sellerId === $ownSellerId;
+            // Require a unique account offer on this exact product. Anonymous offers remain uncertain.
+            if ($matched === 1 && !$comparable && $name !== null && !str_contains($name, '*')
+                && !isset($row['shop_id']) && !isset($row['merchantId'])) {
+                if (strcasecmp($name, $anchor) === 0) {
+                    if ($rank !== null) $ownRank = $rank;
+                    continue;
+                }
+                if (self::label($row[$field] ?? null) === $name) $mine = false;
+            }
             $conflict = $comparable && is_bool($mine) && $sameSeller !== $mine;
             // Matching names alone may hide an offer, but never establish a competitor.
             if ($mine === true || $sameSeller

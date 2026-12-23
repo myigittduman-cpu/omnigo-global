@@ -39,6 +39,8 @@ foreach (['trendyol','hepsiburada','amazontr','koctas','mediamarkt','teknosa'] a
         ]);
     }
 }
+$db->run('CREATE TABLE companies(id INTEGER, name TEXT)');
+$db->run("INSERT INTO companies VALUES (17,'Örnek Mağaza')");
 $db->run('PRAGMA query_only=ON');
 $load = static function (int $company, string $provider): array {
     if ($company !== 17) throw new RuntimeException('Credentials requested for wrong tenant.');
@@ -117,6 +119,22 @@ foreach (['koctas'=>'koctas','mediamarkt'=>'mediamarkt-example','teknosa'=>'tekn
     $check($last[0]==='GET' && $last[1]==="https://$host.mirakl.net/api/products/offers?product_ids=P001&all_offers=true&shop_id=17", 'Scoped Mirakl');
     $check(count($rows[$key]['offers'])===1 && $rows[$key]['offers'][0]['relationship']==='uncertain', 'Masked shop');
 }
+$hbOffers = [['merchantName'=>'OrnekMagaza','price'=>2,'rank'=>1],['merchantName'=>'Other','price'=>3,'rank'=>2]];
+$queue[] = $mock(['variants'=>[['sku'=>'H001','buyboxOrders'=>$hbOffers],['sku'=>'H002','buyboxOrders'=>$hbOffers]]]);
+$check($reader->read('hepsiburada',[$key,$second],$deadline)[$key]['lowestCompetitorCents']===300, 'Tenant and multiple merchant SKUs');
+$queue[] = $mock(['variants'=>[['sku'=>'H001','buyboxOrders'=>$hbOffers],['sku'=>'H002','buyboxOrders'=>[]]]]);
+$check($reader->read('hepsiburada',[$key,$second],$deadline)[$key]['lowestCompetitorCents']===null, 'Insufficient merchant evidence');
+$masked = $mock(['products'=>[['product_sku'=>'P001','offers'=>[
+    ['active'=>true,'currency_iso_code'=>'TRY','price'=>4,'shop_name'=>'Own'],
+    ['active'=>true,'currency_iso_code'=>'TRY','price'=>7,'shop_name'=>'Other'],
+    ['active'=>true,'currency_iso_code'=>'TRY','price'=>2,'shop_name'=>null],
+]]]]);
+$queue[] = $masked;
+$queue[] = $mock(['shop_id'=>17,'shop_name'=>'Own']);
+$check($reader->read('koctas',[$key],$deadline)[$key]['lowestCompetitorCents']===700, 'Confirmed account, anonymous offer excluded');
+$queue[] = $masked;
+$queue[] = $mock(['shop_id'=>18,'shop_name'=>'Own']);
+$reject(fn()=>$reader->read('koctas',[$key],$deadline),403);
 $queue[] = $mock(['buyboxInfo'=>[['barcode'=>'002','buyboxPrice'=>12]]]);
 $reject(fn()=>$reader->read('trendyol',[$key],$deadline),502);
 $queue[] = $mock(['buyboxInfo'=>[['barcode'=>'001']]]);

@@ -38,12 +38,12 @@ final class CompetitorOfferReader
             $ids = $this->products($provider, $listingKeys);
             $config = $this->connection($provider);
             self::checkTime($deadline);
-            [$data, $seller] = $this->fetch($provider, $config, array_values(array_unique($ids)), $deadline);
+            [$data, $seller, $account] = $this->fetch($provider, $config, array_values(array_unique($ids)), $deadline);
             self::checkTime($deadline);
             $name = is_string($config['storeName'] ?? null) ? $config['storeName'] : null;
             $result = [];
             foreach ($ids as $key => $id) {
-                $result[$key] = CompetitorOfferSummary::summarize($provider, $data, $id, $seller, $name);
+                $result[$key] = CompetitorOfferSummary::summarize($provider, $data, $id, $seller, $name, $account);
             }
             return $result;
         } catch (SyncFailure $e) {
@@ -119,7 +119,7 @@ final class CompetitorOfferReader
         return $value;
     }
 
-    /** @return array{array,?string} */
+    /** @return array{array,?string,?string} */
     private function fetch(string $provider, array $config, array $ids, int $deadline): array
     {
         if ($provider === 'amazontr') {
@@ -140,7 +140,7 @@ final class CompetitorOfferReader
                 || ($payload['Identifier']['MarketplaceId'] ?? 'A33AVAJ2PDY3EV') !== 'A33AVAJ2PDY3EV'
                 || ($payload['SKU'] ?? $ids[0]) !== $ids[0]
                 || ($payload['Identifier']['SellerSKU'] ?? $ids[0]) !== $ids[0]) throw new SyncFailure(502);
-            return [$response, $config['sellerId'] ?? null];
+            return [$response, $config['sellerId'] ?? null, null];
         }
         if ($provider === 'trendyol') {
             $seller = StockGatewayReceipt::seller($config['supplierId'] ?? null);
@@ -187,6 +187,42 @@ final class CompetitorOfferReader
             unset($pending[$id]);
         }
         if ($pending) throw new SyncFailure(502);
-        return [$data, $seller];
+        if ($provider === 'hepsiburada' && count($ids) >= 2) {
+            // Cross-check the tenant label against distinct SKUs in this authenticated merchant batch.
+            $company = $this->db->one('SELECT name FROM companies WHERE id=?', [$this->company]);
+            $normalize = static fn(string $s): string => preg_replace('/[\s._-]+/u', '',
+                mb_strtolower(strtr($s, ['İ'=>'i','ı'=>'i','Ğ'=>'g','ğ'=>'g','Ç'=>'c','ç'=>'c',
+                    'Ş'=>'s','ş'=>'s','Ü'=>'u','ü'=>'u','Ö'=>'o','ö'=>'o']), 'UTF-8'));
+            $expected = $normalize($company['name'] ?? '');
+            $matches = [];
+            if (strlen($expected) >= 5) {
+                foreach ($data['variants'] as $variant) {
+                    foreach ($variant['buyboxOrders'] as $order) {
+                        $label = $order['merchantName'] ?? null;
+                        if (!is_string($label) || $normalize($label) !== $expected) continue;
+                        if (isset($order['merchantId']) && strcasecmp((string)$order['merchantId'], $seller) !== 0) {
+                            return [$data, $seller, null];
+                        }
+                        $matches[trim($label)][$variant['sku']] = true;
+                    }
+                }
+            }
+            if (count($matches) === 1 && count(current($matches)) >= 2) {
+                return [$data, $seller, (string)array_key_first($matches)];
+            }
+        }
+        if ($group === 'products') {
+            foreach ($data['products'] as $product) {
+                foreach ($product['offers'] as $offer) {
+                    if (!isset($offer['shop_id']) && !empty($offer['shop_name'])) {
+                        $account = $this->http->request('GET', $host.'/api/account?shop_id='.rawurlencode((string)$seller),
+                            ['Authorization: '.self::credential($config['apiKey'] ?? null)], null, $deadline);
+                        if ((string)($account['shop_id'] ?? '') !== (string)$seller) throw new SyncFailure(403);
+                        return [$data, $seller, is_string($account['shop_name'] ?? null) ? $account['shop_name'] : null];
+                    }
+                }
+            }
+        }
+        return [$data, $seller, null];
     }
 }

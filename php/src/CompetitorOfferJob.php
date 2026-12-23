@@ -25,7 +25,7 @@ final class CompetitorOfferJob
         $cache = new CompetitorOfferCache($db);
         return new self($db, $coverage->homeConnected(...), $market->products(...), $cache->revision(...),
             static function (int $company, string $provider, array $keys, int $end) use ($db): array {
-                $remaining = $provider === 'amazontr' ? 2 : 1;
+                $remaining = in_array($provider, ['amazontr','koctas','teknosa','mediamarkt'], true) ? 2 : 1;
                 $gate = static function (int $deadline, bool $writes, \Closure $send) use (&$remaining, $end): array {
                     if ($writes || --$remaining < 0 || $deadline > $end) throw new SyncFailure(403);
                     if (time() >= $deadline) throw new SyncFailure(408);
