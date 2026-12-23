@@ -70,11 +70,11 @@ test('İki rolde de eylemler yalnız ilgili aktarım ayrıntısında yer alır v
   const html=render(rows,admin);
   assert.equal(links(html).length,3);
   const ptt=cell(html,'PTT AVM:payouts');
-  assert.equal(ptt.includes('Omnigo yönetici oturumunu açın'),admin);
+  assert.equal(ptt.includes('Oturumu Yenile'),admin);
   assert.equal(ptt.includes('Omnigo ekibinden'),!admin);
   for(const [id,expected,copy,state] of [
    ['Pazarama:payouts','https://isortagim.pazarama.com/invoice/reconciliation-report',/MER-2.*Mutabakat raporunu/,/needs-check">✕/],
-   ['PTT AVM:payouts','https://merchant.pttavm.com/accounting/payoff/future-payments',/Hakediş Aktarımı.*Şimdi kontrol et/,/needs-check">✕/],
+   ['PTT AVM:payouts','https://merchant.pttavm.com/accounting/payoff/future-payments',admin?/Oturumu Yenile/:/Hakediş Aktarımı.*Şimdi kontrol et/,/needs-check">✕/],
    ['idefix:updates','https://satici.idefix.com/support',/test ortamında stok\/fiyat gönderimini doğrulayın/,/health-neutral">Gönderim yetkisi bekleniyor/]
   ]){
    const [button,detail]=cell(html,id).split('<template>');
@@ -124,4 +124,23 @@ test('Trendyol connection cards support legacy portal calls and explicit custome
  assert.match(healthResult(managed,'',{shopify:false}),/data-health-refresh/);
  assert.doesNotMatch(healthResult(managed,'',{admin:false}),/data-health-refresh/);
  assert.doesNotMatch(healthResult({...managed,readOnly:true}),/data-health-refresh/);
+});
+
+test('Panel renewal is scoped to active managed stores and never appears to customers',()=>{
+ for(const [id,store] of [[4,'fiesta'],[1,'vizyona'],[2,'terzioglu'],[9,'']]){
+  const items=['idefix','PTT AVM','Çiçeksepeti'].map(channel=>({companyId:id,channel,active:true,status:'ready',
+   services:{payouts:{lastSuccessAt:checkedAt,status:'ready',coverage:'estimated_payouts'}}}));
+  const view=(admin,readOnly=false)=>healthResult({company:{id,name:'Test'},items,checkedAt,readOnly},'',{admin});
+  assert.doesNotMatch(view(false)+view(true,true),/data-panel-session/);
+  const html=view(true);
+  assert.equal((html.match(/data-panel-session/g)||[]).length,id===4?3:store?2:0);
+  if(store){
+   assert.ok(html.includes('omnigo-'+store+'-idefix://renew/'));
+   assert.match(html,/Hakediş kontrolü güncel/);
+   items[0].services.payouts.status='retry';
+   assert.match(view(true),/Hakediş oturumunu kontrol edin/);
+   items.forEach(item=>item.active=false);
+   assert.doesNotMatch(view(true),/data-panel-session/);
+  }
+ }
 });

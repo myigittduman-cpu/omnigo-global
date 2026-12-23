@@ -53,6 +53,30 @@ function connectionPresentation(item,checkedAt){
  }));
  return {...item,status,message,services};
 }
+function panelTarget(item){
+ const store=new Map([[1,'vizyona'],[2,'terzioglu'],[4,'fiesta']]).get(Number(item.companyId));
+ const provider=new Map([['PTT AVM','ptt'],['idefix','idefix'],['Çiçeksepeti','cicek']]).get(item.channel);
+ if(!store||!provider||(provider==='cicek'&&store!=='fiesta')||!item.active||item.readOnly||
+  item.status==='not_configured'||!item.services?.payouts)return '';
+ return 'omnigo-'+store+'-'+provider+'://renew/';
+}
+
+function panelControl(item,checkedAt){
+ const target=panelTarget(item);
+ if(!target)return '';
+ const service=item.services.payouts;
+ const info=payoutInfo(service);
+ const age=Date.parse(checkedAt)-Date.parse(info.last);
+ const fresh=age>=0&&age<=30*60*1000&&['ready','probe','no_records'].includes(service.status)
+  &&(service.readVerified===true||service.coverage==='estimated_payouts'&&service.status!=='probe');
+ return i18nHtml`<section data-panel-session class="report-note">
+  <strong role="status">${fresh?i18nT('Hakediş kontrolü güncel'):i18nT('Hakediş oturumunu kontrol edin')}</strong>
+  <p>${esc(info.description||i18nT('Henüz doğrulanmış okuma yok.'))}</p>
+  <a class="btn secondary" href="${target}">Oturumu Yenile</a>
+  <p>Yetkili Windows bilgisayarında açılır. Mağazayı kontrol edin. SMS kodunu yalnızca pazaryerinin kendi ekranına girin. Girişten sonra özel pencereyi kapatın.</p>
+ </section>`;
+}
+
 function recoveryAction(item,key,admin){
  if(item.readOnly)return '';
  if(!item.active||item.status==='not_configured')return '';
@@ -68,7 +92,7 @@ function recoveryAction(item,key,admin){
  }
  if(item.channel==='PTT AVM'&&['stale','manual'].includes(payout?.status)&&!payout.readVerified){
   const instruction=admin
-   ?i18nT('Aynı tarayıcı profilinde PTT AVM mağazanızı ve Omnigo yönetici oturumunu açın. Hakediş Aktarımı eklentisinde “Şimdi kontrol et” düğmesine basın.')
+   ?i18nT('Sunucu oturumu için pazaryeri kartında Oturumu Yenile düğmesini kullanın.')
    :i18nT('PTT AVM mağazanızın ödeme takvimini inceleyin. Omnigo ekibinden Hakediş Aktarımı eklentisindeki “Şimdi kontrol et” düğmesiyle veriyi yenilemesini isteyin.');
   return i18nHtml`<p class="report-note">${esc(instruction)}</p>
    <a class="btn secondary" data-health-recovery href="https://merchant.pttavm.com/accounting/payoff/future-payments" target="_blank" rel="noopener noreferrer" title="Yeni sekmede açılır">PTT AVM hakedişlerini aç ↗</a>`;
@@ -421,6 +445,7 @@ export function healthResult(report,search='',options={}){
    <dl><div><dt>Mağaza</dt><dd>${esc(i.storeName)||i18nT('Ad eklenmemiş')}</dd></div>
    <div><dt>Son başarılı sipariş kontrolü</dt><dd>${timestamp(i.lastSuccessAt)}</dd></div>
    <div><dt>Veri başlangıcı</dt><dd>${timestamp(i.coverageFrom)}</dd></div></dl>
+   ${admin&&!report.readOnly?panelControl(i,report.checkedAt):''}
    ${serviceList(i.services)}${reconciliationStatus(i.reconciliation)}
    <div class="health-catalog-notices">${catalogNoticeButton(i.catalogChanges,i.channel)}</div></div>${admin&&!report.readOnly?healthActionButtons(i):''}
   </article>`).join('');
