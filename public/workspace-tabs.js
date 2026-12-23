@@ -2,14 +2,38 @@ import {createTabHistory} from './workspace-tab-history.js';
 import {createTabDialogs} from './workspace-tab-dialogs.js';
 import {confirmPageEdits,confirmReply,watchPageEdits} from './workspace-page-edits.js';
 import {canLeaveDialogDrafts} from './dialog-drafts.js';
+import {clearMenuSnapshot} from './workspace-page-cache.js';
 import {workspaceToken} from './workspace-context.js';
 import {t} from './i18n.js';
 
 const home='home';
 const scopeOf=state=>JSON.stringify([workspaceToken(state),state.user?.role,state.data?.workspaceAccess,state.data?.modules,state.data?.shopifyAvailable]);
 const pageKey=(view,position)=>position?.section?[view,position.section,position.stockCategory||position.category||''].join(':'):view;
-const localKeys=['view','filter','overviewSections','shopifySection','reportFilters','paymentDay','healthPage','healthSearch'];
-const capture=state=>Object.fromEntries(localKeys.map(key=>[key,state[key]]));
+// Park only controls owned by this page. A sibling must not revive a closed page's filters.
+const localKeys=new Map([
+ ['overview',['overviewSections']],['shopify',['shopifySection','healthPage','healthSearch']],
+ ['analytics',['reportFilters']],['payments',['filter','paymentDay']],['connections',['healthPage','healthSearch']]
+]);
+const capture=state=>Object.fromEntries(['view',...(localKeys.get(state.view)??[])].map(key=>[key,state[key]]));
+
+// Closing a tab discards its navigation state only after the user accepts leaving.
+export function resetClosedPage(state,view){
+ clearMenuSnapshot(state,view);
+ if(view==='orders')clearMenuSnapshot(state,'managementOrders');
+ if(view==='shopify'){
+  for(const section of ['archive','orders','managementOrders','returns','analytics','payments','connections']){
+   clearMenuSnapshot(state,'shopify-'+section);
+  }
+  state.shopifySection=null;
+ }
+ if(view==='overview')state.overviewSections=null;
+ if(view==='payments')Object.assign(state,{filter:'all',paymentDay:''});
+ if(view==='analytics')state.reportFilters=null;
+ if(view==='connections')Object.assign(state,{healthPage:0,healthSearch:''});
+ if(view==='support')state.supportPage=0;
+ if(view==='inbox')Object.assign(state,{inboxSearch:'',inboxPage:0,inboxProvider:'',inboxSort:'newest',inboxStatus:'waiting',
+  inboxUnreadOnly:false,inboxFiltersOpen:false,inboxConversation:null,inboxOpening:null,inboxData:null,inboxRequestKey:null});
+}
 
 export function createWorkspaceTabs(app,state,{pageHistory,showHome,allowed,notify,refresh}){
  const history=createTabHistory(),pages=new Map(),titles=new Map(),surfaces=new Map();
@@ -46,9 +70,11 @@ export function createWorkspaceTabs(app,state,{pageHistory,showHome,allowed,noti
   if(dialog.style.getPropertyValue('--workspace-page-top')!==top)dialog.style.setProperty('--workspace-page-top',top);
  }
  function fitTabs(){
-  const slot=list.clientWidth/Math.max(1,list.childElementCount);
-  const density=slot<62?'mini':slot<114?'narrow':slot<165?'compact':'normal';
-  if(list.dataset.density!==density)list.dataset.density=density;
+  const tab=list.querySelector('[data-active]');
+  if(!tab||bar.scrollWidth<=bar.clientWidth)return;
+  const box=tab.getBoundingClientRect(),bounds=bar.getBoundingClientRect();
+  if(box.left<bounds.left)bar.scrollLeft+=box.left-bounds.left;
+  else if(box.right>bounds.right)bar.scrollLeft+=box.right-bounds.right;
  }
  const sizes=new ResizeObserver(()=>{fitTabs();alignDialog();});
  let masthead=null;
@@ -74,7 +100,6 @@ export function createWorkspaceTabs(app,state,{pageHistory,showHome,allowed,noti
    if(!item||item.firstElementChild.textContent!==title){
     const next=document.createElement('span');
     const label=button('data-tab-select',key,title);
-    label.dataset.short=title.trim().split(/\s+/).slice(0,2).map(word=>word[0]).join('');
     next.append(label);
     if(key!==home)next.append(button('data-tab-close',key,'×',title+' · '+t('Kapat')));
     if(item)item.replaceWith(next);else list.append(next);
@@ -188,6 +213,7 @@ export function createWorkspaceTabs(app,state,{pageHistory,showHome,allowed,noti
   if(key===home||!select(key))return;
   if(dialogs.active()){await dialogs.close();return;}
   if(!await safeToClose()||key!==history.current()||scope!==scopeOf(state))return;
+  resetClosedPage(state,pages.get(key).view);
   for(const entry of surfaces.values())if(entry.base===key)entry.base=home;
   pages.delete(key);titles.delete(key);history.remove(key);
   base=null;
