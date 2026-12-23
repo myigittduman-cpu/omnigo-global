@@ -160,3 +160,27 @@ $db->run("DELETE FROM records WHERE company_id=? AND kind='order_pazarama'",[$fi
 $db->run('INSERT INTO finance_sync(company_id,provider,payload,version) VALUES(?,?,?,1)',
     [$fiesta,Omnigo\UpcomingPayoutAdapter::stateKey('pazarama'),json_encode(['published'=>['days'=>['2026-12-22'=>100]]])]);
 check($warnings()[0]['status']==='retry','Önceden alınmış hakedişler varsa hata görünür kalır.');
+$terzi=$repository->createCompany('TERZİOĞLU SHOP');
+foreach([$terzi,$two] as $id){
+    $db->run("INSERT INTO records(company_id,kind,payload,updated) VALUES(?,'sync_pazarama',?,?)",
+        [$id,json_encode(['salesPublished'=>true,'watermark'=>gmdate('c')]),$stamp]);
+}
+$db->run("INSERT INTO records(company_id,kind,payload,updated) VALUES(?,'integration_pazarama','{}',?)",[$terzi,$stamp]);
+check(!$service->emptyPazaramaPeriod($two),'Out-of-scope stores cannot enter the empty period path.');
+$failure=new class implements Omnigo\ReadOnlyAdapter {
+    public function syncReadOnly(int $companyId,int $deadline): void {throw new Omnigo\PazaramaFinanceFailure();}
+};
+foreach([$job, Omnigo\PazaramaCommissionAdapter::JOB] as $name){
+    $db->run("INSERT INTO jobs(company_id,provider,state,next_run,attempts) VALUES(?,?,'pending',?,400)",[$terzi,$name,$now]);
+    $queue=new Omnigo\SyncQueue($db,[$name=>$failure]);
+    check($queue->runOne($now,[$name],null,[],$terzi),'Finance probe not claimed');
+    $waiting=$db->one("SELECT * FROM jobs WHERE company_id=? AND provider=?",[$terzi,$name]);
+    check($waiting['state']==='pending'&&(int)$waiting['attempts']===0&&$waiting['next_run']>=$now+3600
+        &&$waiting['error']===Omnigo\PazaramaFinanceFailure::MESSAGE,'Empty period must retain diagnostic and retry');
+}
+$payout=$service->payout($terzi,'pazarama',[$job=>$waiting],true,true);
+check($payout['status']==='no_records'&&$payout['count']===null&&$payout['lastSuccessAt']===null,'No false payout confirmation');
+$db->run("INSERT INTO recent_orders(company_id,provider,external_id,payload,updated) VALUES(?,'pazarama','first','{}',?)",[$terzi,$stamp]);
+check($service->payout($terzi,'pazarama',[$job=>$waiting],true,true)['status']==='retry','First order must surface outstanding finance errors immediately');
+check($queue->runOne((int)$waiting['next_run'],[$name],null,[],$terzi),'Follow-up probe not claimed');
+check((int)$db->one("SELECT attempts FROM jobs WHERE company_id=? AND provider=?",[$terzi,$name])['attempts']===1,'Active periods count failures');

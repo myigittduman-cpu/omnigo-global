@@ -107,31 +107,42 @@ final class MarketplaceServiceHealth
         $out=$this->status($jobs[UpcomingPayoutAdapter::JOBS[$provider]]??null,$last,$configured,$active,
             2*UpcomingPayoutAdapter::REFRESH_INTERVAL,isset($state['scan']));
         $out['count']=$valid?count($published['days']??[]):null;
-        // Support case 3587773 applies only to Fiesta's empty accounting feed.
-        // Keep the worker's retry schedule and the last verified snapshot intact.
-        if($provider==='pazarama'&&$current!==null&&$out['status']==='retry'
-            &&($out['message']??null)===PazaramaFinanceFailure::MESSAGE
-            &&$out['nextRunAt']!==null&&strtotime($out['nextRunAt'])>=time()-SyncFreshness::ALERT_SECONDS
-            &&$this->fiestaWithoutPayouts($company,$state)){
-            $out['status']='no_records';
-            $out['message']='Henüz hakediş kaydı bulunmuyor.';
-            $out['failedScans']=0;
+        // An empty sales period can return MER-2. Never infer a successful payout read.
+        $job=$jobs[UpcomingPayoutAdapter::JOBS[$provider]]??null;
+        if($provider==='pazarama'&&$current!==null&&$configured&&$active
+            &&($job['state']??null)==='pending'&&($job['error']??null)===PazaramaFinanceFailure::MESSAGE
+            &&$out['nextRunAt']!==null&&strtotime($out['nextRunAt'])>=time()-SyncFreshness::ALERT_SECONDS){
+            if($this->emptyPazaramaPeriod($company)){
+                $out['status']='no_records';
+                $out['message']='Taranan dönemde sipariş yok. Pazarama finans verisi doğrulanamadı (MER-2). Kontroller sürüyor.';
+                $out['failedScans']=0;
+            }else{
+                $out['status']='retry';
+                $out['message']=PazaramaFinanceFailure::MESSAGE;
+                $out['failedScans']=max(1,$out['failedScans']);
+            }
         }
         return $out;
     }
 
-    private function fiestaWithoutPayouts(int $company,array $state): bool
+    public function emptyPazaramaPeriod(int $company): bool
     {
         try{
-            if(!empty($state['published']['days'])||!empty($state['scan']['days'])
-                ||(new UpcomingPayoutStore($this->db))->fiesta()!==$company
+            if(!InventoryWorkflow::enabled($this->db,$company)
                 ||!PazaramaCommissionStore::available($this->db)||!RecentOrderSchema::available($this->db))return false;
+            foreach([UpcomingPayoutAdapter::stateKey('pazarama'),PazaramaCommissionStore::PROVIDER] as $key){
+                $state=$this->financeState($company,$key);
+                if(!empty($state['published'])||!empty($state['scan']['days'])||!empty($state['scan']['unreconciled']))return false;
+            }
             $sales=$this->state($company,'sync_pazarama');
             $last=SyncFreshness::recentOrderSuccess($sales,$sales['watermark']??null);
-            if(($sales['salesPublished']??false)!==true||!empty($sales['failure'])||!empty($sales['financialSnapshotHeld'])
+            if(($sales['salesPublished']??false)!==true||!empty($sales['sampleOnly'])||!empty($sales['failure'])||!empty($sales['financialSnapshotHeld'])
+                ||strtotime($last??'')>time()+30
                 ||(SyncFreshness::age($last,time())??PHP_INT_MAX)>SyncFreshness::ALERT_SECONDS)return false;
             if($this->db->one("SELECT 1 FROM records WHERE company_id=? AND kind='order_pazarama' LIMIT 1",[$company])
                 ||$this->db->one("SELECT 1 FROM recent_orders WHERE company_id=? AND provider='pazarama' LIMIT 1",[$company]))return false;
+            if(IntegrationImportSchema::tableAvailable($this->db,'profitability_orders','ordered_at')
+                &&$this->db->one("SELECT 1 FROM profitability_orders WHERE company_id=? AND provider='pazarama' LIMIT 1",[$company]))return false;
             $supplement=$this->financeState($company,NewPayoutRecords::stateKey('pazarama'));
             return empty($supplement['fullPublished']['days'])&&empty($supplement['newDates']);
         }catch(\Throwable){

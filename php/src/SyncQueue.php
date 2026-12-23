@@ -124,6 +124,14 @@ final class SyncQueue
             if($status===429&&$job['provider']===DirectMarketplaceTransfers::jobs('ciceksepeti')['stock'])
                 $message=self::FLOWER_CATALOG_RATE_LIMIT;
             if(!$blocked&&$error instanceof PazaramaFinanceFailure)$message=PazaramaFinanceFailure::MESSAGE;
+            // Keep the original diagnostic and hourly probe. Do not treat an inactive period
+            // as repeated outages, manufacture a successful scan or write a zero balance.
+            if($error instanceof PazaramaFinanceFailure && $status===503
+                && in_array($job['provider'],[PazaramaCommissionAdapter::JOB,UpcomingPayoutAdapter::JOBS['pazarama']],true)
+                && (new MarketplaceServiceHealth($this->db))->emptyPazaramaPeriod((int)$job['company_id'])){
+                $this->finish($job,'pending',max($now,time())+$delay,$message,true);
+                return true;
+            }
             $this->finish($job,$state,max($now,time())+$delay,$message);
             // Capture even an outage that recovers before the next general monitoring tick.
             // Notification failures must never alter the order cursor, retry or lease result.
