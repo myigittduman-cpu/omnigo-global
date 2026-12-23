@@ -205,7 +205,7 @@ export function sessionReader(directory, connect=createConnection) {
 }
 
 // A browser session can finish renewing between scheduled observations.
-// Only a failed seller read can trigger one independent recheck, never a portal submission.
+// Bound recovery to the current timer slot. A submission is never replayed.
 export async function scheduledRead(worker,read,store,wait=delay) {
   let submitted=false;
   const api=(path,data)=>{
@@ -213,13 +213,15 @@ export async function scheduledRead(worker,read,store,wait=delay) {
     return worker(path,data);
   };
   const started=Date.now();
-  try {
-    return await syncFiesta(api,read,false,store);
-  } catch(error) {
-    if(submitted || !(error instanceof TaskError) || error.message!=='seller-request' ||
-        Date.now()-started>45000)throw error;
-    await wait(60000);
-    return syncFiesta(api,read,false,store);
+  const waits=[60000,45000];
+  for(let attempt=0;;attempt++){
+    try {
+      return await syncFiesta(api,read,false,store);
+    } catch(error) {
+      if(submitted || !(error instanceof TaskError) || error.message!=='seller-request' ||
+          attempt>=waits.length || Date.now()-started+waits[attempt]>160000)throw error;
+      await wait(waits[attempt]);
+    }
   }
 }
 
