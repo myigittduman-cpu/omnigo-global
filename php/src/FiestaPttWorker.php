@@ -54,6 +54,14 @@ final class FiestaPttWorker
         if ($scope === null) Http::fail(403, 'Erişim reddedildi.');
         $input = Http::body(24000);
         $worker = new FiestaPttIngest($db, new IntegrationVault($db, dirname(__DIR__).'/storage/backup.key'), $scope);
-        Http::json($input === ['mode'=>'config'] ? $worker->config() : $worker->receive($input));
+        Http::json(self::dispatch($worker, $input));
+    }
+
+    public static function dispatch(FiestaPttIngest $worker, array $input): array
+    {
+        if (!array_key_exists('mode', $input)) return $worker->receive($input);
+        if ($input === ['mode'=>'config']) return $worker->config();
+        if ($input['mode'] === 'receipt') return $worker->receipt($input);
+        Http::fail(400, 'Hakediş isteği geçersiz.');
     }
 }

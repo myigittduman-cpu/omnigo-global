@@ -340,3 +340,27 @@ test('An ambiguous portal write is never retried',async()=>{
   assert.equal(log.length,3);
   assert.equal(writes.length,1);
 });
+
+for(const fault of ['network','server','json','mismatch','denied']){
+  test('Ambiguous worker response never replays the write: '+fault,async()=>{
+    const calls=[];
+    const data={store:'fiesta',identity:'Fiesta Ankastre',provider:'pttavm',connection:'123:1',observedAt:321,rows:[]};
+    const api=workerApi('c'.repeat(64),async(url,options)=>{
+      const body=JSON.parse(options.body);
+      calls.push(body);
+      if(body.mode==='receipt'){
+        assert.deepEqual(body,{mode:'receipt',connection:'123:1',observedAt:321,rows:[]});
+        return {ok:true,json:async()=>({accepted:fault!=='mismatch',count:0})};
+      }
+      if(fault==='json')return {ok:true,json:async()=>{throw Error('truncated')}};
+      if(fault==='server'||fault==='denied')return {ok:false,status:fault==='server'?503:403};
+      throw Error('timeout');
+    },'fiesta',async()=>{});
+    const result=api('/api/payments/upcoming-panel',data);
+    if(fault==='denied')await assert.rejects(result,/worker-portal/);
+    else if(fault==='mismatch')await assert.rejects(result,/write-unconfirmed/);
+    else assert.equal((await result).accepted,true);
+    assert.equal(calls.filter(body=>!body.mode).length,1);
+    assert.equal(calls.length,fault==='denied'?1:fault==='mismatch'?3:2);
+  });
+}

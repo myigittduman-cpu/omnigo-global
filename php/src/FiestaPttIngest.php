@@ -68,11 +68,22 @@ final class FiestaPttIngest
     public function receive(array $data): array
     {
         $identity = self::STORES[$this->store]['identity'];
-        // Only an explicit list from the authenticated double-identity reader may be empty.
         if (count($data) !== 6 || ($data['store'] ?? null) !== $this->store
-            || ($data['provider'] ?? null) !== 'pttavm' || ($data['identity'] ?? null) !== $identity
-            || !is_string($data['connection'] ?? null) || strlen($data['connection']) > 50
-            || ($this->scope !== null && $this->scope['connection'] !== $data['connection'])
+            || ($data['provider'] ?? null) !== 'pttavm' || ($data['identity'] ?? null) !== $identity) {
+            Http::fail(400, 'Hakediş bildirimi geçersiz.');
+        }
+        if ($this->scope !== null && ($data['connection'] ?? null) !== $this->scope['connection']) {
+            Http::fail(400, 'Hakediş bildirimi geçersiz.');
+        }
+        $this->validateObservation($data);
+        return $this->source->receive($this->company(), 'pttavm', $identity,
+            $data['connection'], $data['rows'], $data['observedAt']);
+    }
+
+    private function validateObservation(array $data): void
+    {
+        // Only an explicit list from the authenticated double-identity reader may be empty.
+        if (!is_string($data['connection'] ?? null) || strlen($data['connection']) > 50
             || !is_int($data['observedAt'] ?? null) || !is_array($data['rows'] ?? null)
             || !array_is_list($data['rows']) || count($data['rows']) > 120) Http::fail(400, 'Hakediş bildirimi geçersiz.');
         foreach ($data['rows'] as $row) {
@@ -81,7 +92,50 @@ final class FiestaPttIngest
                 Http::fail(400, 'Hakediş satırı geçersiz.');
             }
         }
-        return $this->source->receive($this->company(), 'pttavm', $identity,
-            $data['connection'], $data['rows'], $data['observedAt']);
+    }
+
+    /** Read-only confirmation after an ambiguous write. Never return the stored rows.
+     * @return array{accepted:bool,count:int}
+     */
+    public function receipt(array $data): array
+    {
+        if ($this->scope === null) Http::fail(403, 'Mağaza kapsamı doğrulanamadı.');
+        if (count($data) !== 4 || ($data['mode'] ?? null) !== 'receipt') {
+            Http::fail(400, 'Hakediş isteği geçersiz.');
+        }
+        $this->validateObservation($data);
+        if ($this->scope['connection'] !== $data['connection']) Http::fail(403, 'Mağaza bağlantısı doğrulanamadı.');
+        $this->config();
+        $missing = ['accepted'=>false,'count'=>0];
+        $now = time();
+        if ($data['observedAt'] < $now-360 || $data['observedAt'] > $now+30) return $missing;
+        $today = new \DateTimeImmutable('today', new \DateTimeZone('Europe/Istanbul'));
+        $from = $today->format('Y-m-d');
+        $through = $today->modify('+180 days')->format('Y-m-d');
+        $days = $carry = [];
+        foreach ($data['rows'] as $row) {
+            $date = Validation::date($row->date);
+            Validation::integer(abs($row->amountCents));
+            if ($date < $from || $date > $through || isset($days[$date]) || isset($carry[$date])) {
+                Http::fail(400, 'Hakediş tarihi geçersiz veya yinelenmiş.');
+            }
+            if ($row->amountCents < 0) $carry[$date] = $row->amountCents;
+            else $days[$date] = $row->amountCents;
+        }
+        $state = (new FinanceStore($this->db))->state($this->scope['companyId'], UpcomingPayoutAdapter::stateKey('pttavm'));
+        try {
+            $published = json_decode($state['payload'] ?? '{}', true, 32, JSON_THROW_ON_ERROR)['published'] ?? null;
+        } catch (\JsonException) {
+            return $missing;
+        }
+        if (($published['connection'] ?? null) !== $data['connection']
+            || ($published['checkedAt'] ?? null) !== $data['observedAt']
+            || !is_array($published['days'] ?? null) || !is_array($published['carryForward'] ?? null)) return $missing;
+        ksort($days);
+        ksort($carry);
+        ksort($published['days']);
+        ksort($published['carryForward']);
+        if ($published['days'] !== $days || $published['carryForward'] !== $carry) return $missing;
+        return ['accepted'=>true,'count'=>count(array_filter($days))];
     }
 }

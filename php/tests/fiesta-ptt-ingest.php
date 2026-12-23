@@ -2,6 +2,7 @@
 declare(strict_types=1);
 
 use Omnigo\{Database, FiestaPttIngest, FinanceSchema, FinanceStore, HttpError, IntegrationVault, Repository, UpcomingPayoutAdapter};
+use Omnigo\FiestaPttWorker;
 require dirname(__DIR__).'/bootstrap.php';
 
 function mustReject(callable $action): void
@@ -79,13 +80,42 @@ try {
     mustReject(fn()=>(new FiestaPttIngest($db,$vault,['companyId'=>$other]+$scopes['fiesta']))->config());
     mustReject(fn()=>(new FiestaPttIngest($db,$vault,['store'=>'other']+$scopes['fiesta']))->config());
     mustReject(fn()=>(new FiestaPttIngest($db,$vault,[]))->config());
+    $zero = (object)['date'=>$day->modify('+2 days')->format('Y-m-d'),'amountCents'=>0];
+    $next = (object)['date'=>$day->modify('+3 days')->format('Y-m-d'),'amountCents'=>-10];
+    $saved = ['rows'=>[$zero,$next,$row,$carry],'observedAt'=>time()-1]+$inputs['terzioglu'];
+    $worker = $workers['terzioglu'];
+    $receipt = ['mode'=>'receipt','rows'=>array_reverse($saved['rows']),'observedAt'=>$saved['observedAt'],
+        'connection'=>$saved['connection']];
+    $missing = ['accepted'=>false,'count'=>0];
+    $accepted = ['accepted'=>true,'count'=>1];
+    if (FiestaPttWorker::dispatch($worker,['mode'=>'config']) !== $worker->config()
+        || FiestaPttWorker::dispatch($worker,$receipt) !== $missing
+        || FiestaPttWorker::dispatch($worker,$saved) !== $accepted) throw new RuntimeException('Worker dispatch mismatch');
+    $db->pdo->exec('PRAGMA query_only=ON');
+    if (FiestaPttWorker::dispatch($worker,$receipt) !== $accepted) throw new RuntimeException('Receipt verification failed');
+    foreach ([['observedAt'=>$saved['observedAt']-1],['observedAt'=>$saved['observedAt']+1],
+        ['rows'=>[]], ['rows'=>[$row,$carry,$next]], ['rows'=>[$zero,$row,$next]], ['rows'=>[$carry,$next,$zero]],
+        ['rows'=>[$zero,$next,$row,(object)['date'=>$carry->date,'amountCents'=>-151]]]] as $change) {
+        if ($worker->receipt($change+$receipt) !== $missing) throw new RuntimeException('Wrong receipt matched');
+    }
+    foreach ([[$row,$row],[(object)['date'=>$row->date,'amountCents'=>100000000001]],
+        [(object)['date'=>'2030-02-30','amountCents'=>10]],[(object)['date'=>$row->date,'amountCents'=>1,'extra'=>0]]] as $rows) {
+        mustReject(fn()=>$worker->receipt(['rows'=>$rows]+$receipt));
+    }
+    mustReject(fn()=>$workers['fiesta']->receipt($receipt));
+    mustReject(fn()=>$ingest->receipt($receipt));
+    $db->pdo->exec('PRAGMA query_only=OFF');
     $empty = ['rows'=>[],'observedAt'=>time()] + $inputs['vizyona'];
     if ($workers['vizyona']->receive($empty) !== ['accepted'=>true,'count'=>0]) throw new RuntimeException('Explicit empty list rejected');
+    $emptyReceipt = ['mode'=>'receipt','rows'=>[],'connection'=>$empty['connection'],'observedAt'=>$empty['observedAt']];
+    if ($workers['vizyona']->receipt($emptyReceipt) !== ['accepted'=>true,'count'=>0]) throw new RuntimeException('Empty receipt rejected');
     $db->run("UPDATE records SET payload=? WHERE company_id=? AND kind='channels'",[json_encode(['status'=>'inactive','name'=>'PTT AVM']),$vizyona]);
     mustReject($workers['vizyona']->config(...));
+    mustReject(fn()=>$workers['vizyona']->receipt($emptyReceipt));
     mustReject(fn()=>$workers['vizyona']->receive($empty));
     $vault->save($other,['enabled'=>true],'pttavm');
     mustReject($workers['terzioglu']->config(...));
+    mustReject(fn()=>$workers['terzioglu']->receipt($receipt));
     mustReject(fn()=>$workers['terzioglu']->receive($inputs['terzioglu']));
     $vault->save($fiesta, ['enabled'=>false], 'pttavm');
     mustReject($ingest->config(...));

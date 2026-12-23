@@ -31,4 +31,14 @@ foreach ([['digest'=>$entry['digest'],'address'=>'192.0.2.18'],['companyId'=>4],
     $broken['stores']['terzioglu'] = $override + $broken['stores']['terzioglu'];
     if (FiestaPttWorker::allowed($request,$broken)) throw new RuntimeException('Ambiguous worker policy accepted');
 }
+$db = new Omnigo\Database(['dsn'=>'sqlite::memory:']);
+$scope = FiestaPttWorker::scope($request,$policy);
+$worker = new Omnigo\FiestaPttIngest($db,new Omnigo\IntegrationVault($db,''),$scope);
+$receipt = ['mode'=>'receipt','connection'=>$scope['connection'],'observedAt'=>time(),'rows'=>[]];
+foreach ([['mode'=>'unknown'],['mode'=>'config'],['company'=>2],['mode'=>null],['connection'=>'2:3'],
+          ['observedAt'=>'1'],['rows'=>[null]],['rows'=>array_fill(0,121,null)]] as $override) {
+    try { FiestaPttWorker::dispatch($worker,$override+$receipt); }
+    catch (Omnigo\HttpError) { continue; }
+    throw new RuntimeException('Malformed worker receipt accepted');
+}
 echo "Worker authentication checks passed.\n";

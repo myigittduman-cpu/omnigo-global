@@ -135,19 +135,41 @@ export function sellerReader(context, scripts, platform=process.platform, wait=d
   };
 }
 
-export function workerApi(token, request=fetch, store='fiesta') {
+export function workerApi(token, request=fetch, store='fiesta', wait=delay) {
   const identity=storeIdentity(store);
   if (!/^[a-f0-9]{64}$/.test(token)) throw new TaskError('worker-credential');
   return async (path,data)=>{
     if (path!==endpoint || (data!==undefined && (data?.store!==store ||
         data.identity!==identity || data.provider!=='pttavm'))) throw new TaskError('worker-scope');
-    const response=await request(portal+'/api/workers/fiesta-ptt',{
-      method:'POST',redirect:'error',credentials:'omit',signal:AbortSignal.timeout(15000),
-      headers:{'Content-Type':'application/json','X-Omnigo-Fiesta-Ptt':token},
-      body:JSON.stringify(data??{mode:'config'})
-    });
-    if (!response.ok) throw new TaskError('worker-portal');
-    const payload=await response.json();
+    const send=async body=>{
+      const response=await request(portal+'/api/workers/fiesta-ptt',{
+        method:'POST',redirect:'error',credentials:'omit',signal:AbortSignal.timeout(20000),
+        headers:{'Content-Type':'application/json','X-Omnigo-Fiesta-Ptt':token},
+        body:JSON.stringify(body)
+      });
+      if (!response.ok && response.status>=500) throw new Error('temporary');
+      if (!response.ok) throw new TaskError('worker-portal');
+      return response.json();
+    };
+    let payload;
+    try {
+      payload=await send(data??{mode:'config'});
+      if (data && typeof payload?.accepted!=='boolean') throw new Error('missing receipt');
+    } catch(error) {
+      if(error instanceof TaskError)throw error;
+      // Never replay a payout write after a lost response.
+      const query=data ? {mode:'receipt',connection:data.connection,observedAt:data.observedAt,rows:data.rows} : {mode:'config'};
+      for(const ms of [2000,6000]){
+        await wait(ms);
+        try {
+          payload=await send(query);
+          if(!data || payload?.accepted===true)break;
+        } catch(readError) {
+          if(readError instanceof TaskError)throw readError;
+        }
+      }
+      if(data && payload?.accepted!==true)throw new TaskError('write-unconfirmed');
+    }
     if (data) return payload;
     if (payload?.identity!==identity || (payload.store!==undefined && payload.store!==store))
       throw new TaskError('connection');
