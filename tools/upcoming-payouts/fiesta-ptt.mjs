@@ -2,6 +2,7 @@ import { lstat, readFile, writeFile } from 'node:fs/promises';
 import { join, resolve, win32 } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { setTimeout as delay } from 'node:timers/promises';
+import { createConnection } from 'node:net';
 
 const portal = 'https://yonetim.omnigoglobal.com';
 const seller = 'https://merchant.pttavm.com';
@@ -9,7 +10,7 @@ const endpoint = '/api/payments/upcoming-panel';
 const identities = Object.freeze({fiesta:'Fiesta Ankastre',vizyona:'Vizyona',terzioglu:'Terzioğlu Shop'});
 class TaskError extends Error {}
 
-function storeIdentity(store) {
+export function storeIdentity(store) {
   if (typeof store!=='string'||!Object.hasOwn(identities,store)) throw new TaskError('worker-store');
   return identities[store];
 }
@@ -154,12 +155,42 @@ export function workerApi(token, request=fetch, store='fiesta') {
   };
 }
 
+export function sessionReader(directory, connect=createConnection) {
+  return (kind,identity)=>new Promise((resolve,reject)=>{
+    const socket=connect(join(directory,'reader.sock'));
+    let buffer='';
+    const fail=(reason='session-unavailable')=>{
+      reject(new TaskError(reason));
+      socket.destroy();
+    };
+    socket.setEncoding('utf8');
+    socket.setTimeout(105000,()=>fail());
+    socket.once('error',()=>fail());
+    socket.once('close',()=>reject(new TaskError('session-closed')));
+    socket.once('connect',()=>socket.write(JSON.stringify({kind,identity})+'\n'));
+    socket.on('data',chunk=>{
+      buffer+=chunk;
+      if(buffer.length>24000)return fail();
+      if(!buffer.includes('\n'))return;
+      try {
+        const result=JSON.parse(buffer);
+        if(result?.ok!==true)return fail(['seller-login','seller-request'].includes(result?.message)?result.message:'seller');
+        resolve(result);
+        socket.destroy();
+      } catch { fail(); }
+    });
+  });
+}
+
 async function run({directory,options,store}) {
   let worker;
   if (process.platform==='linux') {
     const location=process.env.CREDENTIALS_DIRECTORY;
     if (!location?.startsWith('/')) throw new TaskError('worker-credential');
     worker=workerApi((await readFile(join(location,'ptt-token'),'utf8')).trim(),fetch,store);
+    if(process.env.OMNIGO_PTT_SESSION==='persistent'){
+      return syncFiesta(worker,sessionReader(directory),process.argv.includes('--check'),store);
+    }
   }
   const {chromium} = await import('playwright-core');
   const scripts = await Promise.all(['panel-format.js','panel-reader.js'].map(

@@ -2,6 +2,28 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {EventEmitter} from 'node:events';
+import {sessionReader} from './fiesta-ptt.mjs';
+
+test('Private session forwards only the seller read and handles split frames',async()=>{
+  for(const reply of ['{"ok":true,"rows":[]}', '{"ok":false,"message":"seller-login"}','bad']){
+    const socket=new EventEmitter();
+    socket.setTimeout=socket.setEncoding=()=>{};
+    socket.destroy=()=>socket.emit('close');
+    socket.write=data=>{
+      assert.deepEqual(JSON.parse(data),{kind:'pttavm',identity:'Vizyona'});
+      socket.emit('data',reply.slice(0,3));
+      socket.emit('data',reply.slice(3)+'\n');
+    };
+    const read=sessionReader('/test',path=>{
+      assert.ok(path.endsWith('reader.sock'));
+      queueMicrotask(()=>socket.emit('connect'));
+      return socket;
+    });
+    const result=read('pttavm','Vizyona');
+    if(reply.includes('true'))assert.deepEqual((await result).rows,[]);
+    else await assert.rejects(result,reply==='bad'?/session-unavailable/:/seller-login/);
+  }
+});
 import {checkServerProfile,syncFiesta,taskRuntime,readSellerPage,sellerReader,workerApi} from './fiesta-ptt.mjs';
 
 test('Server worker only submits to the dedicated endpoint without session cookies',async()=>{
