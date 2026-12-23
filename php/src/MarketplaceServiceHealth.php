@@ -9,7 +9,7 @@ final class MarketplaceServiceHealth
         'hepsiburada'=>HepsiburadaQuestionClient::JOB,'n11'=>'n11 Sorular','pazarama'=>'Pazarama Sorular',
         'idefix'=>'idefix Sorular','trendyol'=>TrendyolQuestionClient::JOB,'koctas'=>KoctasQuestionAdapter::JOB,
     ];
-    public function __construct(private Database $db) {}
+    public function __construct(private Database $db, private ?array $pttPolicy=null, private ?\Closure $clock=null) {}
 
     public function channel(int $company,string $provider,array $sync,array $jobs,bool $configured,bool $active):array
     {
@@ -63,16 +63,51 @@ final class MarketplaceServiceHealth
     {
         if(!$configured||!$active||!in_array($provider,['idefix','pttavm'],true))return null;
         $store=new UpcomingPayoutStore($this->db);
-        if(!isset(UpcomingPayoutSource::panels($this->db,$company)[$provider]))return null;
+        $panel=UpcomingPayoutSource::panels($this->db,$company)[$provider]??null;
+        if(!$panel)return null;
         $published=$this->financeState($company,UpcomingPayoutAdapter::stateKey($provider))['published']??[];
         $connection=$store->connection($company,$provider);
         $checked=$published['checkedAt']??null;
-        $now=time();
-        if(!$connection||($published['connection']??null)!==$connection||!is_int($checked)||$checked>$now||$checked<=0)return null;
+        $now=$this->clock ? ($this->clock)() : time();
+        if(!$connection)return null;
+        $valid=($published['connection']??null)===$connection&&is_int($checked)&&$checked<=$now&&$checked>0;
+        if($provider==='pttavm'){
+            $slug=FiestaPttWorker::scheduledStore($company,$connection,$this->pttPolicy);
+            $offset=match([$slug,$panel['shop']]){
+                ['fiesta','Fiesta Ankastre']=>0,
+                ['vizyona','Vizyona']=>300,
+                ['terzioglu','Terzioğlu Shop']=>600,
+                default=>null,
+            };
+            if($offset!==null)return self::pttTimer($now,$offset,$valid?$published:null);
+        }
+        if(!$valid)return null;
         $fresh=$now-$checked<=2*UpcomingPayoutAdapter::REFRESH_INTERVAL;
         return ['status'=>$fresh?'probe':'stale','readVerified'=>$fresh,'lastSuccessAt'=>gmdate(DATE_ATOM,$checked),'nextRunAt'=>null,
             'attempts'=>0,'count'=>count($published['days']??[]),
             'message'=>!empty($published['carryForward'])?'Panelde sonraki döneme devreden bakiye var. Bu tutar beklenen ödemeye eklenmez.':'Satıcı panelindeki tahmini ödeme tarihleri ve tutarları okunuyor. Banka tahsilatı ayrıca doğrulanır.'];
+    }
+
+    private static function pttTimer(int $now,int $offset,?array $published):array
+    {
+        // Each receipt belongs to the last scheduled slot. Allow the second missed run its full timeout.
+        $next=static fn(int $at):int=>intdiv($at-$offset,900)*900+$offset+900;
+        $checked=$published['checkedAt']??null;
+        $stale=$checked!==null&&$now>=$next($checked)+900+240;
+        $message='PTT AVM hakedişleri 15 dakikada bir otomatik kontrol edilir. ';
+        $message.=match(true){
+            $checked===null=>'İlk doğrulanmış okuma bekleniyor.',
+            $stale=>'Son iki kontrolde yeni kayıt alınamadı. Sunucu görevini ve satıcı oturumunu kontrol edin.',
+            default=>'Ödeme takvimi tahminidir. Banka tahsilatı ayrıca doğrulanır.',
+        };
+        if(!empty($published['carryForward']))$message.=' Devreden bakiye beklenen ödemeye eklenmez.';
+        return [
+            'status'=>$checked===null?'waiting':($stale?'stale':'probe'),
+            'readVerified'=>$checked!==null&&!$stale,
+            'lastSuccessAt'=>$checked===null?null:gmdate(DATE_ATOM,$checked),
+            'nextRunAt'=>gmdate(DATE_ATOM,$next($now)),
+            'attempts'=>0,'count'=>$checked===null?null:count($published['days']??[]),'message'=>$message,
+        ];
     }
 
     private function requests(int $company,string $provider,array $sync,array $jobs,bool $configured,bool $active):array

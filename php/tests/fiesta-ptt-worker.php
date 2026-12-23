@@ -20,6 +20,9 @@ foreach (['terzioglu'=>2,'vizyona'=>1] as $store=>$id) {
 $policy = json_decode(json_encode($policy,JSON_THROW_ON_ERROR),true,4,JSON_THROW_ON_ERROR);
 foreach ($tokens as $store=>$secret) {
     $expected = ['store'=>$store,'companyId'=>$policy['stores'][$store]['companyId'],'connection'=>$policy['stores'][$store]['connection']];
+    if (FiestaPttWorker::scheduledStore($expected['companyId'],$expected['connection'],$policy)!==$store ||
+        FiestaPttWorker::scheduledStore($expected['companyId'],$expected['connection'].'0',$policy)!==null)
+        throw new RuntimeException('Invalid timer scope');
     if (FiestaPttWorker::scope([$header=>$secret]+$request,$policy) !== $expected) throw new RuntimeException('Token scope mismatch');
 }
 foreach ([[], $entry, ['stores'=>['bad'=>$entry]], ['stores'=>['fiesta'=>null]], ['stores'=>['fiesta'=>['digest'=>$entry['digest']]]]] as $invalid) {
@@ -29,6 +32,7 @@ foreach ([['digest'=>$entry['digest'],'address'=>'192.0.2.18'],['companyId'=>4],
           ['companyId'=>'2'],['companyId'=>0],['address'=>'invalid'],['digest'=>null],['extra'=>'unsupported']] as $override) {
     $broken = $policy;
     $broken['stores']['terzioglu'] = $override + $broken['stores']['terzioglu'];
+    if (FiestaPttWorker::scheduledStore(4,'112:9',$broken)!==null) throw new RuntimeException('Invalid policy advertised a schedule');
     if (FiestaPttWorker::allowed($request,$broken)) throw new RuntimeException('Ambiguous worker policy accepted');
 }
 $db = new Omnigo\Database(['dsn'=>'sqlite::memory:']);
