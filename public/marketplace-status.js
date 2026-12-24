@@ -6,6 +6,7 @@ import {bindIdentifierCopy} from './product-identifiers.js';
 import {html,t} from './i18n.js';
 import {latestPageRead} from './latest-page-read.js';
 import {watchStockChanges} from './workspace-page-cache.js';
+import {saveReportFile,downloadStatus} from './report-download.js';
 import {marketplaceSummary,marketplaceMatrix,marketplacePages,marketplaceDetail,listingSources} from './marketplace-status-view.js';
 
 // Only a server-confirmed alias may change the selected card. Never guess from a SKU or title.
@@ -54,7 +55,11 @@ export function openMarketplaceStatus({endpoint,company,current,onCreate,notice}
      <button class="btn" type="button" data-result="present">Tam <strong></strong></button>
      <button class="btn" type="button" data-result="review">Kontrol / Veri yok <strong></strong></button>
     </div>
-    <div class="comparison-caption" role="status" aria-live="polite"></div>
+    <div class="comparison-report">
+     <div class="comparison-caption" role="status" aria-live="polite"></div>
+     <button type="button" class="btn" data-listing-excel hidden disabled>Excel’e aktar</button>
+     <small data-export-feedback role="status" hidden></small>
+    </div>
     <div data-comparison-table>${loadingState('Pazaryerleri kontrol ediliyor…')}</div>
     <nav class="comparison-pages" aria-label="Ürün sayfaları"></nav>
    </div>
@@ -70,6 +75,60 @@ export function openMarketplaceStatus({endpoint,company,current,onCreate,notice}
  const model={provider:'',target:'',presence:'',query:'',filter:'all',page:0,pageSize:10},read=latestPageRead(model,alive);
  const pair=list.querySelector('.listing-pair'),counts=list.querySelector('.listing-counts');
  const origin=pair.querySelector('[data-origin]'),destination=pair.querySelector('[data-destination]');
+ const excel=list.querySelector('[data-listing-excel]'),feedback=list.querySelector('[data-export-feedback]');
+ let exporting=null;
+ function updateExport(){
+  excel.hidden=!model.presence;
+  excel.disabled=Boolean(exporting||model.loading||!data?.presence||(!data.total&&form.elements.query.value.trim()===model.query));
+  excel.textContent=t(exporting?'Excel hazırlanıyor…':'Excel’e aktar');
+ }
+ function cancelExport(){
+  exporting?.abort();
+  feedback.hidden=true;
+ }
+ excel.onclick=async()=>{
+  if(excel.disabled||!alive()||list.hidden||!model.presence)return;
+  if(form.elements.query.value.trim()!==model.query){
+   await load(applySearch());
+   if(!alive()||list.hidden||excel.disabled||!data?.presence||!data.total||form.elements.query.value.trim()!==model.query)return;
+  }
+  const {provider,target,filter,presence,query}=model;
+  const controller=new AbortController();
+  const valid=()=>alive()&&!list.hidden&&!controller.signal.aborted;
+  exporting=controller;
+  feedback.hidden=true;
+  updateExport();
+  try{
+   const params=new URLSearchParams({provider,target,filter,presence,query,export:'xlsx'});
+   const [result,{comparisonWorkbook}]=await Promise.all([
+    api(endpoint('/marketplace-status?'+params),'GET',undefined,{signal:controller.signal}),
+    import('./marketplace-status-xlsx.js')
+   ]);
+   if(!valid())return;
+   if(result?.company!==Number(company)||result.provider!==provider||result.target!==target||
+      result.presence!==presence||result.filter!==filter||!Array.isArray(result.items)||result.items.length!==result.total){
+    throw new Error(t('Excel için ürün listesi doğrulanamadı. Yenileyip tekrar deneyin.'));
+   }
+   if(!result.total)throw new Error(t('Bu filtrelerle aktarılacak ürün bulunamadı.'));
+   const blob=await comparisonWorkbook({...result,query,showPrices:data.showPrices!==false&&result.showPrices!==false});
+   if(!valid())return;
+   const filename='Omnigo-Ilan-'+result.company+'-'+new Date().toISOString().slice(0,10)+'.xlsx';
+   const saved=await saveReportFile(blob,filename,valid,globalThis,null,{browserDownload:true});
+   if(valid()){
+    feedback.textContent=downloadStatus(saved);
+    feedback.hidden=false;
+   }
+  }catch(error){
+   if(valid()){
+    feedback.textContent=error.message||t('Excel dosyası hazırlanamadı.');
+    feedback.hidden=false;
+   }
+  }finally{
+   exporting=null;
+   updateExport();
+   if(pendingRefresh&&alive())void refresh();
+  }
+ };
  function syncScope(){
   for(const button of list.querySelectorAll('[data-scope]')){
    button.setAttribute('aria-pressed',String((button.dataset.scope==='offers')===Boolean(model.presence)));
@@ -115,6 +174,7 @@ export function openMarketplaceStatus({endpoint,company,current,onCreate,notice}
  }
  function switchView(open){
   if(!alive()||child||open===!historyPanel.hidden||!data)return;
+  cancelExport();
   changes.setAttribute('aria-pressed',String(open));
   comparison.setAttribute('aria-pressed',String(!open));
   if(open){historyScroll=dialog.scrollTop;read.cancel();table.removeAttribute('aria-busy');}
@@ -134,6 +194,7 @@ export function openMarketplaceStatus({endpoint,company,current,onCreate,notice}
  comparison.onclick=()=>switchView(false);
  const applySearch=()=>({query:form.elements.query.value.trim(),filter:form.elements.filter.value,page:0});
  function showDetail(item){
+  cancelExport();
   selected=item;
   changes.disabled=true;
   title.textContent=t('Ürün Bazında Pazaryeri Analizi');
@@ -146,7 +207,7 @@ export function openMarketplaceStatus({endpoint,company,current,onCreate,notice}
   void refresh();
  }
  async function refresh(){
-  if(!alive()||document.hidden||child||model.loading)return;
+  if(!alive()||document.hidden||child||model.loading||exporting)return;
   pendingRefresh=false;
   if(!historyPanel.hidden)return history.refresh();
   if(notice)return openNotice();
@@ -200,6 +261,8 @@ export function openMarketplaceStatus({endpoint,company,current,onCreate,notice}
   if(presence){params.set('presence',presence);params.set('target',target);}
   const request=read.begin();
   table.setAttribute('aria-busy','true');
+  if(!quiet)cancelExport();
+  updateExport();
   if(!quiet){
    changes.disabled=true;
    table.inert=true;
@@ -263,6 +326,7 @@ export function openMarketplaceStatus({endpoint,company,current,onCreate,notice}
    model.page=0;
   }finally{
    if(request.finish()){
+    updateExport();
     changes.disabled=!data;
     table.inert=false;
     table.removeAttribute('aria-busy');
@@ -302,12 +366,14 @@ export function openMarketplaceStatus({endpoint,company,current,onCreate,notice}
  });
  document.addEventListener('visibilitychange',resume);
  dialog.addEventListener('close',()=>{
+  cancelExport();
   clearInterval(heartbeat);
   stopWatching();
   document.removeEventListener('visibilitychange',resume);
   history.close();detailRead.cancel();read.cancel();dialog.remove();
  },{once:true});
  form.onsubmit=event=>{event.preventDefault();void load(applySearch(),true);};
+ form.elements.query.addEventListener('input',()=>{cancelExport();updateExport();});
  pages.onchange=event=>{
   if(event.target.matches('select[data-table-size]'))void load({page:0,pageSize:Number(event.target.value)},true);
  };

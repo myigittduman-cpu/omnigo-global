@@ -71,6 +71,13 @@
 .stock-comparison-dialog :is(input,select){width:100%;min-width:0;min-height:40px}
 .stock-comparison-dialog .btn{margin:0;min-height:40px}
 .comparison-caption,.comparison-heading h3{color:var(--comparison-gold);font-weight:600;margin:0}
+.stock-comparison-dialog .comparison-report{display:flex;align-items:center;gap:10px 16px;flex-wrap:wrap}
+.stock-comparison-dialog .comparison-report .comparison-caption{flex:1 1 420px;min-width:0;overflow-wrap:anywhere}
+.stock-comparison-dialog .comparison-report [data-listing-excel]{margin-inline-start:auto;white-space:nowrap}
+.stock-comparison-dialog .comparison-report [data-export-feedback]{flex:1 0 100%;overflow-wrap:anywhere}
+@media(max-width:600px){
+ .stock-comparison-dialog .comparison-report [data-listing-excel]{width:100%;min-height:44px}
+}
 .comparison-heading{display:flex;justify-content:space-between;gap:14px;align-items:center;overflow-wrap:anywhere}
 .comparison-heading label{min-width:min(100%,220px)}
 .comparison-scroll{min-width:0;max-width:100%;overflow-x:auto;overscroll-behavior-inline:contain;border:1px solid var(--comparison-line);border-radius:9px}

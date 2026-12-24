@@ -10,6 +10,10 @@ final class InventoryMarketplaceStatus
     public function listing(int $company,array $input):array
     {
         $single=self::selectedKey($input['key']??'');
+        $export=($input['export']??'')==='xlsx';
+        if($export&&($single!==null||($input['presence']??'')==='')){
+            throw new \InvalidArgumentException('Excel için ilan karşılaştırması seçin.');
+        }
         if($single!==null&&($input['resolveAlias']??'')==='1'){
             // Only a read-only detail refresh may follow a previously open card after a merge.
             $resolved=InventoryStockCard::primaryKey($this->db,$company,$single);
@@ -31,7 +35,7 @@ final class InventoryMarketplaceStatus
             throw new \InvalidArgumentException('Pazaryeri, arama, durum veya sayfa bilgisini kontrol edin.');
         }
         return $this->read($company,trim($provider),$filter,$page,self::search($query),includeTeknosa:true,
-            pageSize:TablePageSize::resolve($input['pageSize']??null,10),presence:$presence,target:trim($target));
+            pageSize:TablePageSize::resolve($input['pageSize']??null,10),presence:$presence,target:trim($target),export:$export);
     }
 
     /** Seller offers, not stock-card totals. A missing local card must not hide a verified listing. */
@@ -173,7 +177,7 @@ final class InventoryMarketplaceStatus
     }
 
     private function read(int $company,string $provider,string $filter,int $page,string $query,?string $single=null,bool $includeTeknosa=false,
-        int $pageSize=10,string $presence='',string $target=''):array
+        int $pageSize=10,string $presence='',string $target='',bool $export=false):array
     {
         $now=time();
         $channels=(new InventoryStatusCoverage($this->db,$this->directStore))->channels($company,$now,includeTeknosa:$includeTeknosa);
@@ -224,6 +228,8 @@ final class InventoryMarketplaceStatus
             $keys[]=$key;
         }
         $total=count($keys);
+        // Export the same filtered snapshot without rereading catalogues for each page.
+        if($export)$pageSize=max(1,$total);
         $page=min($page,max(0,(int)ceil($total/$pageSize)-1));
         $items=[];
         foreach(array_slice($keys,$page*$pageSize,$pageSize) as $key){
@@ -231,6 +237,14 @@ final class InventoryMarketplaceStatus
             foreach($channels as $name=>$channel){
                 $group=$offers[$key][$name]??[];
                 [$group,$other]=self::primaryOffer($group,$channel);
+                if($export){
+                    $cell=self::market($group,$channel['complete'],isset($uncertain[$key][$name]));
+                    unset($cell['offers']);
+                    $cell['offerCount']=count($group);
+                    $cell['presence']=self::presence($offers[$key][$name]??[],$channel,isset($uncertain[$key][$name]));
+                    $markets[$name]=$cell;
+                    continue;
+                }
                 foreach($group as $index=>$offer){
                     if(isset($offer['identifiers']))$identifiers[]=$offer['identifiers'];
                     if(isset($offer['identifiers'])&&(count($group)>1||$other))$group[$index]+=self::displayCodes($offer);
@@ -239,6 +253,10 @@ final class InventoryMarketplaceStatus
                 $markets[$name]=self::market($group,$channel['complete'],isset($uncertain[$key][$name]));
                 if($compare)$markets[$name]['presence']=self::presence($offers[$key][$name]??[],$channel,isset($uncertain[$key][$name]));
                 if($other)$markets[$name]['otherOffers']=$other;
+            }
+            if($export){
+                $items[]=['key'=>$key,'name'=>$card['title'],'sku'=>$card['sku'],'barcode'=>$card['barcode'],'markets'=>$markets];
+                continue;
             }
             $items[]=['key'=>$key,'name'=>$card['title'],'sku'=>$card['sku'],'barcode'=>$card['barcode'],
                 'marketplaceIdentifiers'=>$identifiers,
@@ -254,7 +272,8 @@ final class InventoryMarketplaceStatus
             $providers[]=$channel;
         }
         return ['cardCount'=>count($cards),'providers'=>$providers,'items'=>$items,'total'=>$total,'page'=>$page,
-            'pageSize'=>$pageSize,'provider'=>$provider,'filter'=>$filter]+($compare?compact('presence','target','presenceCounts'):[]);
+            'pageSize'=>$pageSize,'provider'=>$provider,'filter'=>$filter]+($compare?compact('presence','target','presenceCounts'):[])
+            +($export?['company'=>$company,'companyName'=>$this->db->one('SELECT name FROM companies WHERE id=?',[$company])['name']??'']:[]);
     }
 
     /** Presence is independent of sale state, stock quantity and price conflicts. */

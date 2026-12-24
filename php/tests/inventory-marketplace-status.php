@@ -120,6 +120,15 @@ try{
         &&$partialCells['SKU-8']['idefix']['status']==='unknown','Unknown sale state does not hide an existing listing');
     foreach([11,12,13] as $id)check($partialCells['SKU-'.$id]['n11']['presence']==='review','Ambiguous identity is not missing');
     $paged=$status->listing(2,['presence'=>'all','target'=>'n11','page'=>1]);
+    $export=$status->listing(2,['presence'=>'all','target'=>'n11','page'=>1,'export'=>'xlsx']);
+    check($export['company']===2&&$export['companyName']==='Fixture'&&count($export['items'])===11
+        &&$export['items'][10]['key']===$paged['items'][0]['key'],'Export all filtered pages of one company');
+    $exportCells=array_column($export['items'],'markets','sku');
+    check($exportCells['SKU-1']['Hepsiburada']['offerCount']===2&&!isset($exportCells['SKU-1']['Hepsiburada']['offers']),
+        'Only return the offer summary for Excel');
+    $subset=$status->listing(2,['export'=>'xlsx','presence'=>'missing','filter'=>'closed','query'=>'SKU-3']+$compare);
+    check($subset['total']===1&&$subset['items'][0]['sku']==='SKU-3'
+        &&$subset['items'][0]['markets']['n11']['presence']==='missing','Excel respects all comparison filters');
     check($paged['total']===11&&count($paged['items'])===1&&$paged['presenceCounts']['all']===11,'Counts cover every page');
     $filtered=$status->listing(2,['presence'=>'missing','target'=>'n11','page'=>1]);
     check($filtered['page']===0&&$filtered['total']===7&&count($filtered['items'])===7,'Filter before slicing or clamping');
