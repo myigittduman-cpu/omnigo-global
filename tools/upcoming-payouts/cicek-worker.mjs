@@ -2,7 +2,7 @@ import {readFile,lstat,writeFile,rename,unlink} from 'node:fs/promises';
 import {randomUUID} from 'node:crypto';
 import {pathToFileURL} from 'node:url';
 import {parseReport} from './cicek-report.mjs';
-import {requestReport} from './payout-session.mjs';
+import {requestReport,ReportError,checkStatus,loginVisible,panelFailure} from './payout-session.mjs';
 
 const origin='https://seller.ciceksepeti.com';
 const report=origin+'/finansal-bilgiler/hakedis-raporlari';
@@ -11,7 +11,7 @@ const day=()=>new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Istanbul'}).form
 class Failure extends Error {}
 function ensure(value,error){if(!value)throw new Failure(error);}
 export function verifyBranch(branch,id){
- ensure(branch?.isActive===true&&branch.isBlocked===false&&Number.isSafeInteger(branch.id)&&String(branch.id)===id,'seller');
+ if(branch?.isActive!==true||branch.isBlocked!==false||!Number.isSafeInteger(branch.id)||String(branch.id)!==id)throw new ReportError('wrong-seller');
 }
 export function validateReport({headers,rows,empty},data,today){
  ensure(data?.hasNextPage===false&&Array.isArray(data.allowance)&&rows.length===data.allowance.length,'incomplete');
@@ -20,17 +20,35 @@ export function validateReport({headers,rows,empty},data,today){
  return parseReport({headers,rows,today});
 }
 export async function readReport(page,id){
- const waitFor=path=>page.waitForResponse(r=>r.url().split('?')[0]===api+path&&r.status()===200,{timeout:35000});
- const [account]=await Promise.all([waitFor('accounts'),page.goto(report,{waitUntil:'domcontentloaded',timeout:30000})]);
+ try{return await readVerifiedReport(page,id);}
+ catch(error){
+  if(error instanceof Failure||error instanceof SyntaxError)throw new ReportError('invalid-report');
+  throw await panelFailure(page,error);
+ }
+}
+async function readVerifiedReport(page,id){
+ const waitFor=async path=>{
+  const response=await page.waitForResponse(r=>r.url().split('?')[0]===api+path&&r.request().method()!=='OPTIONS',{timeout:24000});
+  checkStatus(response.status());
+  ensure(response.status()===200,'panel');
+  return response;
+ };
+ const goto=async()=>{
+  const response=await page.goto(report,{waitUntil:'domcontentloaded',timeout:22000});
+  checkStatus(response?.status());
+  if(await loginVisible(page))throw new ReportError('seller-login');
+  if(page.url().split('?')[0]!==report)throw new ReportError('panel-route');
+ };
+ const [account]=await Promise.all([waitFor('accounts'),goto()]);
  verifyBranch((await account.json()).branch,id);
- await page.waitForFunction(()=>[...document.querySelectorAll('button')].some(e=>e.innerText.trim()==='Hak Ediş Raporu'&&e.getClientRects().length&&!e.disabled));
+ await page.waitForFunction(()=>[...document.querySelectorAll('button')].some(e=>e.innerText.trim()==='Hak Ediş Raporu'&&e.getClientRects().length&&!e.disabled),undefined,{timeout:18000});
  ensure(page.url().split('?')[0]===report,'seller');
  const [response]=await Promise.all([waitFor('reports/allowance'),page.evaluate(()=>[...document.querySelectorAll('button')].find(e=>e.innerText.trim()==='Hak Ediş Raporu'&&e.getClientRects().length).click())]);
  const data=await response.json();
  const query=new URL(response.url()).searchParams,today=day();
  ensure(query.get('Page')==='1'&&query.get('dateType')==='2'&&query.get('endDate')===today.replaceAll('-','/')&&query.get('startDate')<query.get('endDate')&&/^\d{4}\/\d{2}\/\d{2}$/.test(query.get('startDate')),'period');
  ensure(Array.isArray(data.allowance)&&!data.hasNextPage,'incomplete');
- await page.waitForFunction(n=>[...document.querySelectorAll('table')].some(t=>t.innerText.includes('Planlanan Ödeme Tarihi')&&t.querySelectorAll('tbody tr').length===n&&(n||document.body.innerText.includes('Sonuç bulunamadı'))),data.allowance.length);
+ await page.waitForFunction(n=>[...document.querySelectorAll('table')].some(t=>t.innerText.includes('Planlanan Ödeme Tarihi')&&t.querySelectorAll('tbody tr').length===n&&(n||document.body.innerText.includes('Sonuç bulunamadı'))),data.allowance.length,{timeout:18000});
  const table=await page.evaluate(()=>{
   const tables=[...document.querySelectorAll('table')].filter(t=>t.getClientRects().length&&t.innerText.includes('Planlanan Ödeme Tarihi'));
   if(tables.length!==1)return null;
@@ -38,7 +56,7 @@ export async function readReport(page,id){
   return {headers:cells(tables[0].tHead.rows[0]),rows:[...tables[0].querySelectorAll('tbody tr')].map(cells),empty:document.body.innerText.includes('Sonuç bulunamadı')};
  });
  ensure(table&&page.url().split('?')[0]===report,'panel');
- return validateReport(table,data,today);
+ try{return validateReport(table,data,today);}catch{throw new ReportError('invalid-report');}
 }
 async function main(){
  const {HOME,CREDENTIALS_DIRECTORY}=process.env;
@@ -123,5 +141,5 @@ export async function openCicekSession(chromium,HOME){
 }
 if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
  process.umask(0o077);
- main().catch(e=>{console.error(e instanceof Failure?e.message:'report-unavailable');process.exitCode=1;});
+ main().catch(e=>{console.error(e instanceof Failure||e instanceof ReportError?e.message:'report-unavailable');process.exitCode=1;});
 }

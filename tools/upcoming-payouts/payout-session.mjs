@@ -7,6 +7,47 @@ import {pathToFileURL} from 'node:url';
 import {clearStaleSocket,serveRequest} from './ptt-session.mjs';
 
 const unavailable={ok:false};
+const reasons=new Set(['seller-login','wrong-seller','seller-401','seller-403','seller-429','seller-5xx',
+ 'seller-network','seller-timeout','invalid-report','panel-route','panel-unavailable']);
+export class ReportError extends Error {
+ constructor(reason){super(reasons.has(reason)?reason:'panel-unavailable');}
+}
+export function checkStatus(status){
+ if([401,403,429].includes(status))throw new ReportError('seller-'+status);
+ if(status>=500&&status<600)throw new ReportError('seller-5xx');
+}
+export async function loginVisible(page){
+ try{
+  if(/(?:^|[/#])(?:login|sign-in|signin|giris|otp|two-factor)(?:[/#?]|$)/i.test(new URL(page.url()).pathname))return true;
+  return await page.locator('input[type=password]:visible,input[autocomplete=one-time-code]:visible').first().isVisible();
+ }catch{return false;}
+}
+export async function panelFailure(page,error){
+ if(error instanceof ReportError)return error;
+ if(await loginVisible(page))return new ReportError('seller-login');
+ if(error?.name==='TimeoutError')return new ReportError('seller-timeout');
+ if(/net::ERR_(?:CONNECTION_|TIMED_OUT|NETWORK_|NAME_NOT_RESOLVED|INTERNET_DISCONNECTED)|Execution context was destroyed|navigation is interrupted/i.test(error?.message))
+  return new ReportError('seller-network');
+ return new ReportError('panel-unavailable');
+}
+
+// Never repeat a submission. The same verified browser and seller are used for both reads.
+export async function readWithRetry(read,timeoutMs=110000){
+ const deadline=Date.now()+Math.min(110000,timeoutMs);
+ let timer;
+ const timeout=new Promise((_,reject)=>{
+  timer=setTimeout(()=>reject(new ReportError('seller-timeout')),Math.max(0,deadline-Date.now()));
+ });
+ try{
+  try{return await Promise.race([timeout,read()]);}
+  catch(error){
+   if(!(error instanceof ReportError)||!['seller-timeout','seller-5xx','seller-network'].includes(error.message)
+    ||deadline-Date.now()<15000)throw error;
+   await delay(1500);
+   return await Promise.race([timeout,read()]);
+  }
+ }finally{clearTimeout(timer);}
+}
 const socketPath=home=>join(home,'payout-reader.sock');
 function identityValid(value){
  return typeof value==='string'&&/^[1-9]\d{0,31}$/.test(value);
@@ -23,7 +64,7 @@ export function sessionReader(read){
   if(busy||!identityValid(request?.identity)||Object.keys(request).length!==1)return unavailable;
   busy=true;
   try{return resultForWire(await read(request.identity));}
-  catch{return unavailable;}
+  catch(error){return error instanceof ReportError&&reasons.has(error.message)?{ok:false,reason:error.message}:unavailable;}
   finally{busy=false;}
  };
 }
@@ -52,7 +93,8 @@ export async function requestReport(home,identity){
    if(text.length>16384)throw new Error('oversized report');
   }
   const reply=JSON.parse(text);
-  if(reply?.ok!==true||!resultForWire(reply).ok)throw new Error('unverified report');
+  if(reply?.ok!==true)throw new ReportError(reply?.reason);
+  if(!resultForWire(reply).ok)throw new ReportError('invalid-report');
   return {rows:reply.rows,observedAt:reply.observedAt};
  }finally{socket.destroy();}
 }
@@ -73,10 +115,17 @@ async function run(){
  const ended=new Promise(resolve=>{finish=resolve;});
  const shutdown=()=>finish(true);
  const lost=()=>finish(false);
+ let draining=false;
  const handle=sessionReader(async identity=>{
+  if(draining)throw new ReportError('seller-timeout');
   const watchdog=setTimeout(lost,120000);
-  try{return await session.read(identity);}
-  finally{clearTimeout(watchdog);}
+  // Retain the lock and watchdog if an in-flight read outlives the reply deadline.
+  let inFlight=false;
+  try{return await readWithRetry(async()=>{
+   inFlight=true;
+   try{return await session.read(identity);}finally{inFlight=false;}
+  });}
+  finally{if(inFlight)draining=true;else clearTimeout(watchdog);}
  });
  const server=createServer({allowHalfOpen:true},socket=>{
   clients.add(socket);

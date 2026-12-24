@@ -361,12 +361,12 @@ for(const fault of ['network','server','json','mismatch','denied']){
     else if(fault==='mismatch')await assert.rejects(result,/write-unconfirmed/);
     else assert.equal((await result).accepted,true);
     assert.equal(calls.filter(body=>!body.mode).length,1);
-    assert.equal(calls.length,fault==='denied'?1:fault==='mismatch'?3:2);
+    assert.equal(calls.length,fault==='denied'?1:fault==='mismatch'?5:2);
   });
 }
 
 import {scheduledRead} from './fiesta-ptt.mjs';
-for(const failure of ['seller-request','seller-login','always','write','late']){
+for(const failure of ['seller-request','seller-login','always','write','late','renewal']){
   test('Scheduled recovery is bounded and never replays a submission: '+failure,async()=>{
     let failed=0,posts=0,delays=0;
     const api=async(path,data)=>{
@@ -380,17 +380,60 @@ for(const failure of ['seller-request','seller-login','always','write','late']){
       socket.setTimeout=socket.setEncoding=()=>{};
       socket.destroy=()=>socket.emit('close');
       socket.write=()=>{
-        const reject=failure==='always'||(failure!=='write'&&failed++<(failure==='late'?2:1));
+        const reject=failure==='always'||(failure!=='write'&&failed++<(failure==='renewal'?3:failure==='late'?2:1));
         const result=reject?{ok:false,message:failure==='seller-login'?failure:'seller-request'}:{ok:true,rows:[],observedAt:Math.floor(Date.now()/1000)};
         socket.emit('data',JSON.stringify(result)+'\n');
       };
       queueMicrotask(()=>socket.emit('connect'));
       return socket;
     });
-    const run=scheduledRead(api,read,'fiesta',async ms=>{assert.equal(ms,[60000,45000][delays++])});
-    if(['seller-request','late'].includes(failure))assert.equal((await run).status,'updated');
+    const run=scheduledRead(api,read,'fiesta',async ms=>{assert.equal(ms,[20000,40000,50000][delays++])});
+    if(['seller-request','late','renewal'].includes(failure))assert.equal((await run).status,'updated');
     else await assert.rejects(run,/seller-/);
-    assert.equal(posts,['write','seller-request','late'].includes(failure)?1:0);
-    assert.equal(delays,['always','late'].includes(failure)?2:failure==='seller-request'?1:0);
+    assert.equal(posts,['write','seller-request','late','renewal'].includes(failure)?1:0);
+    assert.equal(delays,['always','renewal'].includes(failure)?3:failure==='late'?2:failure==='seller-request'?1:0);
   });
 }
+
+test('A late Vizyona receipt confirms only the original observation',async()=>{
+  const calls=[],waits=[];
+  const data={store:'vizyona',identity:'Vizyona',provider:'pttavm',connection:'123:1',observedAt:321,rows:[]};
+  const api=workerApi('d'.repeat(64),async(url,options)=>{
+    const body=JSON.parse(options.body);
+    calls.push(body);
+    if(calls.length===1)throw Error('timeout');
+    assert.deepEqual(body,{mode:'receipt',connection:'123:1',observedAt:321,rows:[]});
+    return {ok:true,json:async()=>({accepted:calls.length===5,count:0})};
+  },'vizyona',async ms=>waits.push(ms));
+  assert.equal((await api('/api/payments/upcoming-panel',data)).accepted,true);
+  assert.deepEqual(waits,[2000,6000,12000,20000]);
+  assert.deepEqual(calls[0],data);
+});
+
+test('A tight deadline prevents receipt retries, even after a lost response',async()=>{
+  let calls=0;
+  const api=workerApi('d'.repeat(64),async()=>{calls++;throw Error('timeout')},'fiesta',async()=>assert.fail('late retry'));
+  const data={store:'fiesta',identity:'Fiesta Ankastre',provider:'pttavm',connection:'123:1',observedAt:321,rows:[]};
+  await assert.rejects(api('/api/payments/upcoming-panel',data,Date.now()+2500),/write-unconfirmed/);
+  assert.equal(calls,1);
+  const reader=sessionReader('/tmp',()=>assert.fail('late socket'));
+  await assert.rejects(reader('pttavm','Fiesta Ankastre',Date.now()),/seller-budget/);
+});
+
+test('Scheduled reads and configuration share a deadline with a reserved submission window',async()=>{
+  const limits=[];
+  const api=async(path,data,deadline)=>{
+    limits.push(deadline);
+    if(!data)return {storeSources:{terzioglu:{pttavm:{identity:'Terzioğlu Shop',connection:'1:1'}}}};
+    return {accepted:true,count:0};
+  };
+  const read=async(kind,identity,deadline)=>{
+    limits.push(deadline);
+    return {ok:true,rows:[],observedAt:Math.floor(Date.now()/1000)};
+  };
+  const started=Date.now();
+  assert.equal((await scheduledRead(api,read,'terzioglu')).status,'updated');
+  const write=limits.pop();
+  assert.ok(write>=started+230000&&write<=Date.now()+230000);
+  assert.deepEqual(limits,Array(4).fill(write-60000));
+});

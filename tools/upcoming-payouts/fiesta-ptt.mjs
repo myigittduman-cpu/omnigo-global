@@ -138,12 +138,14 @@ export function sellerReader(context, scripts, platform=process.platform, wait=d
 export function workerApi(token, request=fetch, store='fiesta', wait=delay) {
   const identity=storeIdentity(store);
   if (!/^[a-f0-9]{64}$/.test(token)) throw new TaskError('worker-credential');
-  return async (path,data)=>{
+  return async (path,data,deadline=Infinity)=>{
     if (path!==endpoint || (data!==undefined && (data?.store!==store ||
         data.identity!==identity || data.provider!=='pttavm'))) throw new TaskError('worker-scope');
     const send=async body=>{
+      const timeout=Math.min(body.mode ? 20000 : 28000,deadline-Date.now());
+      if(timeout<1000)throw new Error('budget');
       const response=await request(portal+'/api/workers/fiesta-ptt',{
-        method:'POST',redirect:'error',credentials:'omit',signal:AbortSignal.timeout(20000),
+        method:'POST',redirect:'error',credentials:'omit',signal:AbortSignal.timeout(timeout),
         headers:{'Content-Type':'application/json','X-Omnigo-Fiesta-Ptt':token},
         body:JSON.stringify(body)
       });
@@ -159,7 +161,9 @@ export function workerApi(token, request=fetch, store='fiesta', wait=delay) {
       if(error instanceof TaskError)throw error;
       // Never replay a payout write after a lost response.
       const query=data ? {mode:'receipt',connection:data.connection,observedAt:data.observedAt,rows:data.rows} : {mode:'config'};
-      for(const ms of [2000,6000]){
+      const delays=data ? [2000,6000,12000,20000] : [2000,6000];
+      for(const ms of delays){
+        if(Date.now()+ms+1000>deadline)break;
         await wait(ms);
         try {
           payload=await send(query);
@@ -169,6 +173,7 @@ export function workerApi(token, request=fetch, store='fiesta', wait=delay) {
         }
       }
       if(data && payload?.accepted!==true)throw new TaskError('write-unconfirmed');
+      if(!data && !payload)throw new TaskError('worker-config-unavailable');
     }
     if (data) return payload;
     if (payload?.identity!==identity || (payload.store!==undefined && payload.store!==store))
@@ -178,7 +183,9 @@ export function workerApi(token, request=fetch, store='fiesta', wait=delay) {
 }
 
 export function sessionReader(directory, connect=createConnection) {
-  return (kind,identity)=>new Promise((resolve,reject)=>{
+  return (kind,identity,deadline=Infinity)=>new Promise((resolve,reject)=>{
+    const timeout=Math.min(105000,deadline-Date.now());
+    if(timeout<1000)return reject(new TaskError('seller-budget'));
     const socket=connect(join(directory,'reader.sock'));
     let buffer='';
     const fail=(reason='session-unavailable')=>{
@@ -186,7 +193,7 @@ export function sessionReader(directory, connect=createConnection) {
       socket.destroy();
     };
     socket.setEncoding('utf8');
-    socket.setTimeout(105000,()=>fail());
+    socket.setTimeout(timeout,()=>fail());
     socket.once('error',()=>fail());
     socket.once('close',()=>reject(new TaskError('session-closed')));
     socket.once('connect',()=>socket.write(JSON.stringify({kind,identity})+'\n'));
@@ -207,19 +214,23 @@ export function sessionReader(directory, connect=createConnection) {
 // A browser session can finish renewing between scheduled observations.
 // Bound recovery to the current timer slot. A submission is never replayed.
 export async function scheduledRead(worker,read,store,wait=delay) {
+  // systemd allows four minutes. Reserve time for one submission and its receipt.
+  const end=Date.now()+230000;
+  const readEnd=end-60000;
   let submitted=false;
   const api=(path,data)=>{
+    if(Date.now()>=readEnd)throw new TaskError('seller-budget');
     if(data)submitted=true;
-    return worker(path,data);
+    return worker(path,data,data ? end : readEnd);
   };
-  const started=Date.now();
-  const waits=[60000,45000];
+  const observe=(kind,identity)=>read(kind,identity,readEnd);
+  const waits=[20000,40000,50000];
   for(let attempt=0;;attempt++){
     try {
-      return await syncFiesta(api,read,false,store);
+      return await syncFiesta(api,observe,false,store);
     } catch(error) {
       if(submitted || !(error instanceof TaskError) || error.message!=='seller-request' ||
-          attempt>=waits.length || Date.now()-started+waits[attempt]>160000)throw error;
+          attempt>=waits.length || Date.now()+waits[attempt]+20000>readEnd)throw error;
       await wait(waits[attempt]);
     }
   }

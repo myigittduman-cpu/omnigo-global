@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { sessionReader } from './payout-session.mjs';
+import { sessionReader, ReportError, readWithRetry } from './payout-session.mjs';
 
 const request={identity:'123'};
 const observedAt=Math.floor(Date.now()/1000);
@@ -59,4 +59,32 @@ test('Malformed timestamps, rows or partial reports are rejected in full',async(
     const read=sessionReader(async()=>invalid);
     assert.deepEqual(await read(request),{ok:false});
   }
+});
+
+test('only allowlisted report codes cross the session boundary',async()=>{
+ for(const reason of ['seller-login','wrong-seller','seller-401','seller-403','seller-429','seller-5xx','seller-network','seller-timeout','invalid-report','panel-route']){
+  const read=sessionReader(async()=>{throw new ReportError(reason);});
+  assert.deepEqual(await read(request),{ok:false,reason});
+ }
+ const read=sessionReader(async()=>{throw new ReportError('secret');});
+ assert.deepEqual(await read(request),{ok:false,reason:'panel-unavailable'});
+});
+test('one retry for a transient read, no retries for authentication or invalid data',async()=>{
+ let calls=0;
+ assert.equal(await readWithRetry(async()=>{
+  if(!calls++)throw new ReportError('seller-network');
+  return report;
+ }),report);
+ assert.equal(calls,2);
+ for(const reason of ['wrong-seller','seller-login','seller-401','seller-403','seller-429','invalid-report','panel-route']){
+  let attempts=0;
+  await assert.rejects(readWithRetry(async()=>{attempts++;throw new ReportError(reason);}),{message:reason});
+  assert.equal(attempts,1);
+ }
+});
+test('second transient failure does not trigger more reads, hanging read is bounded',async()=>{
+ let calls=0;
+ await assert.rejects(readWithRetry(async()=>{calls++;throw new ReportError('seller-5xx');}),{message:'seller-5xx'});
+ assert.equal(calls,2);
+ await assert.rejects(readWithRetry(()=>new Promise(()=>{}),10),{message:'seller-timeout'});
 });

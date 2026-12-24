@@ -34,7 +34,7 @@ test('wrong seller, store, route or receipt fails closed',async()=>{
  await assert.rejects(synchronize('fiesta',async()=>source,async()=>result),/receipt/);
  await assert.rejects(readPanel({goto:async()=>({ok:()=>true}),url:()=> 'https://satici.idefix.com/login'},'123'),/seller-login/);
  const evaluate=async (fn,id)=>typeof fn==='string'?null:String(fn).includes('omnigoReadPayouts')?result:false;
- await assert.rejects(readPanel({goto:async()=>({ok:()=>true}),url:()=> 'https://satici.idefix.com/finance/future-estimated-payments',evaluate},'123'),/seller-login/);
+ await assert.rejects(readPanel({goto:async()=>({ok:()=>true}),url:()=> 'https://satici.idefix.com/finance/future-estimated-payments',evaluate},'123'),/wrong-seller/);
 });
 
 test('scoped request, no redirects, no leaked response',async()=>{
@@ -47,4 +47,20 @@ test('scoped request, no redirects, no leaked response',async()=>{
  assert.equal(seen.headers['X-Omnigo-Idefix'],key);
  assert.equal(seen.redirect,'error');
  assert.equal(seen.method,'POST');
+});
+
+test('seller auth, network and seller page states remain distinct and sanitized',async()=>{
+ const page={
+  url:()=> 'https://satici.idefix.com/finance/future-estimated-payments',
+  goto:async()=>({ok:()=>true,status:()=>200}),
+  evaluate:async fn=>String(fn).includes('omnigoReadPayouts')?{ok:false,message:'private seller information'}:true
+ };
+ await assert.rejects(readPanel(page,'123'),{message:'invalid-report'});
+ const locator=()=>({first:()=>({isVisible:async()=>true})});
+ await assert.rejects(readPanel({...page,locator},'123'),{message:'seller-login'});
+ for(const [status,code] of [[401,'401'],[403,'403'],[429,'429'],[504,'5xx']]){
+  await assert.rejects(readPanel({...page,goto:async()=>({status:()=>status})},'123'),{message:'seller-'+code});
+ }
+ await assert.rejects(readPanel({...page,goto:async()=>{throw Error('net::ERR_CONNECTION_RESET private');}},'123'),{message:'seller-network'});
+ await assert.rejects(readPanel({...page,url:()=> 'https://satici.idefix.com/reports'},'123'),{message:'panel-route'});
 });

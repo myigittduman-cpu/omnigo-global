@@ -1,7 +1,7 @@
 import {lstat,readFile} from 'node:fs/promises';
 import {isAbsolute,join} from 'node:path';
 import {pathToFileURL} from 'node:url';
-import {requestReport} from './payout-session.mjs';
+import {requestReport,ReportError,checkStatus,loginVisible,panelFailure} from './payout-session.mjs';
 
 const endpoint='https://yonetim.omnigoglobal.com/api/idefix-panel-worker';
 const panel='https://satici.idefix.com/finance/future-estimated-payments';
@@ -57,16 +57,21 @@ export async function readPanel(page,identity){
   const scripts=await Promise.all(['panel-format.js','panel-reader.js'].map(file=>readFile(new URL('./browser/'+file,import.meta.url),'utf8')));
   const response=await page.goto(panel,{waitUntil:'domcontentloaded',timeout:30000});
   const matches=()=>{const url=new URL(page.url());return url.origin+url.pathname===panel;};
-  requireValue(matches()&&response?.ok(),'seller-login');
+  checkStatus(response?.status?.());
+  if(await loginVisible(page))throw new ReportError('seller-login');
+  if(!matches()||!response?.ok())throw new ReportError('panel-route');
   await page.evaluate(scripts.join('\n'));
   const result=await page.evaluate(expected=>globalThis.omnigoReadPayouts('idefix',expected),identity);
   const verified=await page.evaluate(expected=>{
    const links=[...document.querySelectorAll('a[href^="https://www.idefix.com/satici/"]')].filter(el=>el.getClientRects().length);
-   return links.length===1&&links[0].pathname.endsWith('-'+expected);
+   return links.length===1 ? links[0].pathname.endsWith('-'+expected) : null;
   },identity);
-  requireValue(matches()&&verified,'seller-login');
+  if(await loginVisible(page))throw new ReportError('seller-login');
+  if(!matches())throw new ReportError('panel-route');
+  if(verified===false)throw new ReportError('wrong-seller');
+  if(verified!==true||result?.ok!==true)throw new ReportError('invalid-report');
   return result;
- }catch(error){throw error instanceof WorkerError?error:new WorkerError('panel');}
+ }catch(error){throw await panelFailure(page,error);}
 }
 
 async function main(){
@@ -107,7 +112,7 @@ export async function openIdefixSession(chromium,HOME){
   const page=context.pages()[0]??await context.newPage();
   return {context,close:async()=>context.close(),read:async identity=>{
    const result=await readPanel(page,identity);
-   requireValue(result?.ok===true&&Array.isArray(result.rows)&&result.rows.length>0&&Number.isSafeInteger(result.observedAt),'unverified');
+   if(!Array.isArray(result.rows)||!result.rows.length||!Number.isSafeInteger(result.observedAt))throw new ReportError('invalid-report');
    return {rows:result.rows,observedAt:result.observedAt};
   }};
  }catch(error){
@@ -119,7 +124,7 @@ export async function openIdefixSession(chromium,HOME){
 if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
  process.umask(0o077);
  main().catch(error=>{
-  console.error(error instanceof WorkerError?error.message:'runtime');
+  console.error(error instanceof WorkerError||error instanceof ReportError?error.message:'runtime');
   process.exitCode=1;
  });
 }
