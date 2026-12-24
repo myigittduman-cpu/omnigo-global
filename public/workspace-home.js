@@ -87,7 +87,7 @@ export function mountHomePanel(header,topbar,state,signal,navigate){
 
  const slot=document.createElement('div');slot.dataset.homeChat='';
  actions.replaceChildren(slot,...controls);
- if(company&&!state.data?.publicDemo)actions.prepend(createAiButton(state,signal));
+ if(company&&!state.data?.publicDemo)store.append(createAiButton(state,signal));
  if(gmailVisible(state)&&!state.data?.operationShortcuts?.mailboxes?.length){
   const mail=document.createElement('button');
   mail.type='button';mail.dataset.openGmail='';mail.className='home-header-mail';

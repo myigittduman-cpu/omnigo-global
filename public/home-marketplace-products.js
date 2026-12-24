@@ -120,6 +120,7 @@ export function openMarketplaceProducts(channel,state){
  const token=workspaceToken(state);
  const dialog=document.createElement('dialog');
  dialog.className='inventory-dialog home-marketplace-products';
+ dialog.dataset.marketChannel=channel;
  dialog.setAttribute('aria-labelledby','market-products-heading');
  dialog.innerHTML=html`<div class="dialog-head"><h2 id="market-products-heading"></h2>
   <button type="button" class="btn close">Geri</button></div>

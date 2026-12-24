@@ -69,14 +69,7 @@ export function createWorkspaceTabs(app,state,{pageHistory,showHome,allowed,noti
   const top=Math.max(0,bar.getBoundingClientRect().bottom)+'px';
   if(dialog.style.getPropertyValue('--workspace-page-top')!==top)dialog.style.setProperty('--workspace-page-top',top);
  }
- function fitTabs(){
-  const tab=list.querySelector('[data-active]');
-  if(!tab||bar.scrollWidth<=bar.clientWidth)return;
-  const box=tab.getBoundingClientRect(),bounds=bar.getBoundingClientRect();
-  if(box.left<bounds.left)bar.scrollLeft+=box.left-bounds.left;
-  else if(box.right>bounds.right)bar.scrollLeft+=box.right-bounds.right;
- }
- const sizes=new ResizeObserver(()=>{fitTabs();alignDialog();});
+ const sizes=new ResizeObserver(alignDialog);
  let masthead=null;
  function dock(){
   const header=app.querySelector('[data-home-hub] > .topbar');
@@ -110,7 +103,7 @@ export function createWorkspaceTabs(app,state,{pageHistory,showHome,allowed,noti
    else item.firstElementChild.removeAttribute('aria-current');
   }
   for(const item of existing.values())item.remove();
-  fitTabs();
+  list.style.setProperty('--tab-count',String(Math.max(1,list.childElementCount)));
   alignDialog();
   const current=list.querySelector('[aria-current]');
   if(focus)current?.focus({preventScroll:true});
@@ -198,6 +191,24 @@ export function createWorkspaceTabs(app,state,{pageHistory,showHome,allowed,noti
   if(returning)history.back();else history.select(key);
   activate(key);return true;
  }
+ // Resolve only identified launcher destinations, never translated titles or record editors.
+ app.addEventListener('click',event=>{
+  const item=event.target.closest?.('button');
+  if(!item||item.disabled||!scope||scope!==scopeOf(state))return;
+  const market=item.dataset.homeMarket;
+  const selector=item.hasAttribute('data-competitor-analysis')?'.competitor-analysis':
+   item.hasAttribute('data-profit-estimate')?'.profit-estimate-dialog':
+   item.hasAttribute('data-open-settings')?'.settings-dialog':
+   item.hasAttribute('data-open-gmail')?'[data-gmail]':'';
+  if(!market&&!selector)return;
+  for(const [key,entry] of surfaces){
+   const dialog=entry.saved?.page.dialog;
+   if(!dialog?.open)continue;
+   if(market?dialog.dataset.marketChannel!==market:!dialog.matches(selector)&&!dialog.querySelector(selector))continue;
+   if(select(key)){event.preventDefault();event.stopImmediatePropagation();}
+   break;
+  }
+ },true);
  function begin(view,position){
   const key=pageKey(view,position);
   if(history.keys().includes(key)){select(key);return false;}

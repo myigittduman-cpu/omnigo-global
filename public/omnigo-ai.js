@@ -13,9 +13,47 @@ if(typeof document!=='undefined'){
 
 const daily='Günlük özet';
 const spark='<svg width="22" height="22" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round"><path d="M10 3Q11.3 11 19.5 12.5Q11.3 14 10 22Q8.7 14 .5 12.5Q8.7 11 10 3ZM19 1v7m-3.5-3.5h7M20 17v4m-2-2h4"/></svg>';
+const captions=new Map([
+ ['Bugün öncelikle hangi sorunlarla ilgilenmeliyim?','Öncelikler'],
+ ['Bugün hangi pazaryerinde ne kadar satış yaptık?','Günlük satış'],
+ ['Mağazaları karşılaştır','Mağazalar'],
+ ['Hangi ürünlerin stoğu tükenmek üzere?','Kritik stok'],
+ ['Bu hafta ne kadar hakediş bekliyoruz?','Hakedişler'],
+ ['Rakip fiyatlarına göre hangi ürünleri incelemeliyim?','Rakipler'],
+ ['Kârlılığımız nasıl?','Kârlılık'],
+ ['Hangi bağlantılarda aktarım sorunu var?','Aktarımlar'],
+ ['Olağandışı bir durum var mı?','Olağandışı'],
+ ['Fiyat sapmaları','Sapmalar']
+]);
+const titles={sales:'Satış özeti',summary:'Günlük özet',priorities:'Öncelikler',health:'Bağlantılar',stock:'Stok durumu',price:'Fiyat önerisi',competitors:'Rakip analizi',price_anomaly:'Fiyat sapmaları',anomaly:'Satış analizi',compare:'Mağaza karşılaştırması',payouts:'Hakedişler',profit:'Kârlılık'};
+function renderReport(container,result){
+ const add=(parent,tag,value)=>{
+  const element=document.createElement(tag);
+  element.textContent=value;
+  parent.append(element);
+  return element;
+ };
+ if(result.status==='ok'&&Object.hasOwn(titles,result.intent))add(container,'h3',t(titles[result.intent]));
+ const lines=result.answer.replace(/\. +(?=\d{4}-\d{2}-\d{2} |Kısmi kapsam|Karşılaştırma için|Sipariş sayısı |Ciro )/g,'.\n').split(/\r?\n/);
+ for(const line of lines){
+  if(!line.trim())continue;
+  if(line==='Seçilen dönemde pazaryeri performansı'){
+   add(container,'h3',line);
+   continue;
+  }
+  const parts=line.split(' · ');
+  if(parts.length>1&&parts.length<=3&&/^(?:\d+ sipariş|Toplam Ciro |[\d.,]+ TL)/.test(parts[1])){
+   const row=add(container,'div','');
+   row.className='ai-metric';
+   const label=parts.shift();
+   add(row,'span',label).classList.toggle('ai-period',/^\d{4}-\d{2}-\d{2}/.test(label));
+   add(row,'b',parts.join(' · '));
+  }else add(container,'p',line);
+ }
+}
 function renderAnswer(reply,result){
  reply.innerHTML='<div class="ai-speaker">'+spark+'Omnigo AI</div><div class="ai-text"></div>';
- reply.lastElementChild.textContent=result.answer;
+ renderReport(reply.lastElementChild,result);
  if(!Array.isArray(result.bars))return;
  const bars=result.bars.filter(b=>typeof b?.label==='string'&&Number.isSafeInteger(b.cents)&&b.cents>0).slice(0,5);
  if(!bars.length)return;
@@ -112,7 +150,7 @@ function openAi(state,app){
  let pendingScroll=null;
  function scrollToReply(){
   if(dialog.hidden||!pendingScroll)return;
-  log.scrollTop=pendingScroll.offsetTop-log.offsetTop;
+  log.scrollTop=pendingScroll.offsetTop-log.offsetTop-12;
   pendingScroll=null;
  }
  function dispose(){
@@ -145,19 +183,45 @@ function openAi(state,app){
  app.addEventListener('omnigo-workspace-reset',dispose,{signal});
  window.addEventListener('omnigo-session-ended',dispose,{signal});
  window.addEventListener('pagehide',dispose,{signal});
+ const compact=matchMedia('(max-width:650px)');
+ const narrow=matchMedia('(max-width:480px)');
+ let questions=[],page=0;
  function renderQuestions(suggestions){
-  options.replaceChildren(...aiQuestions(suggestions).map(question=>{
+  if(suggestions!==undefined){questions=aiQuestions(suggestions);page=0;}
+  if(!questions.length)questions=[daily];
+  const limit=narrow.matches?4:compact.matches?6:12;
+  const pages=Math.ceil(questions.length/limit);
+  page%=pages;
+  const visible=questions.slice(page*limit,(page+1)*limit);
+  const grid=document.createElement('div');
+  grid.className='ai-question-grid';
+  grid.style.setProperty('--columns',String(Math.ceil(visible.length/2)));
+  options.replaceChildren(grid);
+  grid.append(...visible.map(question=>{
    const button=document.createElement('button');
-   button.type='button';button.className='btn';button.textContent=question;
+   button.type='button';button.className='btn';button.textContent=t(captions.get(question)??question);
+   button.title=question;
+   button.setAttribute('aria-label',question);
+   button.disabled=send.disabled;
    button.onclick=()=>void ask(question);
    return button;
   }));
+  if(pages>1){
+   const next=document.createElement('button');
+   next.type='button';next.className='btn ai-next';
+   next.textContent=(page+1)+'/'+pages+' ›';
+   next.setAttribute('aria-label',t('Sonraki öneriler')+' '+(page+1)+'/'+pages);
+   next.disabled=send.disabled;
+   next.onclick=()=>{page++;renderQuestions();options.querySelector('.ai-next')?.focus({preventScroll:true});};
+   options.append(next);
+  }
  }
+ for(const query of [compact,narrow])query.addEventListener('change',()=>{if(questions.length)renderQuestions();},{signal});
  async function ask(question,typed=false){
   if(!session.current())return dispose();
   if(dialog.hidden||send.disabled||!question||question.length>400)return;
   send.disabled=true;
-  for(const button of options.children)button.disabled=true;
+  for(const button of options.querySelectorAll('button'))button.disabled=true;
   const entry=document.createElement('article');
   entry.innerHTML='<strong>'+esc(question)+'</strong><div class="ai-reply">'+loadingState('',{compact:true})+'</div>';
   const reply=entry.lastElementChild;
@@ -174,7 +238,7 @@ function openAi(state,app){
    if(typeof result?.answer!=='string'||!result.answer.trim())throw new Error();
    renderAnswer(reply,result);
    if(!result.status||result.status==='ok')session.answered(question);
-   renderQuestions(result.suggestions);
+   renderQuestions(result.suggestions??[]);
   }catch(error){
    if(!session.current()||signal.aborted)return;
    if([401,403].includes(error?.status))return dispose();
@@ -185,6 +249,7 @@ function openAi(state,app){
    if(!session.current())dispose();
    if(!signal.aborted){
     send.disabled=false;
+    for(const button of options.querySelectorAll('button'))button.disabled=false;
     pendingScroll=entry;
     scrollToReply();
    }
@@ -193,6 +258,11 @@ function openAi(state,app){
  form.onsubmit=event=>{event.preventDefault();void ask(input.value.trim(),true);};
  dialog.querySelector('[data-ai-close]').onclick=()=>display(false,true);
  dialog.querySelector('[data-ai-minimize]').onclick=()=>display(false,true,true);
+ document.addEventListener('click',event=>{
+  if(dialog.hidden||event.defaultPrevented||!(event.target instanceof Element))return;
+  if(event.target.closest('aside.omnigo-ai,.ai-restore,button,a,input,select,textarea,label,summary,[contenteditable],[role="button"],[role="tab"],[data-tab-select],[data-omnigo-ai]'))return;
+  display(false);
+ },{capture:true,signal});
  dialog.addEventListener('keydown',event=>{
   if(event.key==='Escape'){event.preventDefault();event.stopPropagation();display(false,true);}
  });

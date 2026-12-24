@@ -71,8 +71,8 @@
 
  --tab-gap:clamp(5px,.45vw,8px);
  --tab-inset:var(--edge,var(--workspace-gutter,18px));
- position:sticky;top:0;z-index:55;display:grid;overflow-x:auto;scrollbar-width:thin;align-items:center;flex:none;
- grid-template-columns:max-content;
+ position:sticky;top:0;z-index:55;display:grid;overflow-x:clip;align-items:center;flex:none;
+ grid-template-columns:minmax(0,1fr);
  box-sizing:border-box;min-width:0;width:100%;margin:0;
  padding:0 max(var(--tab-inset),env(safe-area-inset-right)) 0 max(var(--tab-inset),env(safe-area-inset-left));
  background:linear-gradient(120deg,var(--tab-surface),var(--light-paper,var(--bg,#131a27)));
@@ -80,11 +80,11 @@
  font:600 13px/1.25 var(--corporate-font,'Segoe UI',Arial,sans-serif);
 }
 :is(#app[data-workspace-tabs],dialog[data-workspace-page]) nav.workspace-tabbar .workspace-tablist{
- display:grid;grid-auto-flow:column;grid-auto-columns:1fr;align-items:center;gap:var(--tab-gap);min-width:0;padding:10px 2px;
+ display:flex;align-items:center;gap:min(var(--tab-gap),calc(20% / var(--tab-count,1)));min-width:0;padding:10px 2px;
  overflow:clip;
 }
 :is(#app[data-workspace-tabs],dialog[data-workspace-page]) nav.workspace-tabbar .workspace-tab{
- position:relative;isolation:isolate;box-sizing:border-box;display:flex;min-width:max-content;
+ position:relative;isolation:isolate;box-sizing:border-box;display:flex;min-width:0;flex:0 1 148px;container-type:inline-size;
  align-items:center;height:calc(var(--tab-height) + 4px);
  border:1px solid color-mix(in srgb,var(--tab-line) 85%,transparent);border-radius:7px;overflow:hidden;
  background:color-mix(in srgb,var(--tab-surface) 86%,var(--tab-line));color:var(--tab-ink);
@@ -138,8 +138,16 @@ html:root body :is(#app[data-workspace-tabs],dialog[data-workspace-page]) nav.wo
  }
  :is(#app[data-workspace-tabs],dialog[data-workspace-page]) nav.workspace-tabbar button{padding-inline:9px}
 }
-html body #app[data-workspace-tabs] nav.workspace-tabbar .workspace-tablist{
+html body :is(#app[data-workspace-tabs],dialog[data-workspace-page]) nav.workspace-tabbar .workspace-tablist{
  & [data-tab-select]{flex:1 1 auto;text-decoration:none!important}
+}
+@container (max-width:100px){
+ html body :is(#app[data-workspace-tabs],dialog[data-workspace-page]) nav.workspace-tabbar button[data-tab-select]{padding-inline:4px}
+ html body :is(#app[data-workspace-tabs],dialog[data-workspace-page]) nav.workspace-tabbar button[data-tab-close]{width:20px;margin-inline:0}
+}
+@container (max-width:54px){
+ html body :is(#app[data-workspace-tabs],dialog[data-workspace-page]) nav.workspace-tabbar .workspace-tab:not([data-active]) button[data-tab-close]{display:none}
+ html body :is(#app[data-workspace-tabs],dialog[data-workspace-page]) nav.workspace-tabbar button[data-tab-select]{padding-inline:0}
 }
 @media(forced-colors:active){
  nav.workspace-tabbar .workspace-tab[data-active]:not([data-active=false]){outline:2px solid Highlight;outline-offset:-2px}

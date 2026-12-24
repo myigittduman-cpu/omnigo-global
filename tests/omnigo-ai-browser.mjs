@@ -26,12 +26,13 @@ export async function api(url,method='GET',...rest){
  if(pathname==='/omnigo-ai'){
   window.__reads.push([method,rest[0]]);
   if(rest[0].question==='draft')await new Promise(resolve=>{window.__answer=resolve;});
-  return {answer:'<img src=x>'+rest[0].question+' abc'.repeat(600),model:'test',bars:[{label:'Trendyol',cents:4520000},{label:'<img src=x>',cents:3100000}],suggestions:['Sales','Bu ay kaç sipariş aldık?']};
+  return {status:'ok',intent:'sales',answer:'2026-12-24 · 7 sipariş, Toplam Ciro 195.344,96 TL. 2026-12-23 · 0 sipariş, Toplam Ciro 0,00 TL.\nSeçilen dönemde pazaryeri performansı\nHepsiburada · 7 sipariş, Toplam Ciro 195.344,96 TL\n<img src=x>'+rest[0].question+' abc'.repeat(600),model:'test',bars:[{label:'Trendyol',cents:4520000},{label:'<img src=x>',cents:3100000}],suggestions:['Bugün öncelikle hangi sorunlarla ilgilenmeliyim?','Bugün hangi pazaryerinde ne kadar satış yaptık?','Mağazaları karşılaştır','Hangi ürünlerin stoğu tükenmek üzere?','Bu hafta ne kadar hakediş bekliyoruz?','Rakip fiyatlarına göre hangi ürünleri incelemeliyim?','Kârlılığımız nasıl?','Hangi bağlantılarda aktarım sorunu var?','Olağandışı bir durum var mı?','Fiyat önerisi','Fiyat sapmaları']};
  }
  try{
   const result=await demo(url.replace(/^\/admin\//,'/'),method,...rest);
   if(pathname.endsWith('/dashboard')){
    result.publicDemo=false;
+   result.inventoryLayout={...result.inventoryLayout,marketplaceChannels:['Trendyol','Hepsiburada']};
   }
   return result;
  }catch(e){if(pathname.endsWith('/dashboard'))throw e;return {items:[],total:0,rows:[],summary:{},counts:{}};}
@@ -65,25 +66,48 @@ async function run(scope,width,height,store){
   const open=page.locator('[data-omnigo-ai]');
   const tabs=page.locator('[data-tab-select]');
   const count=await tabs.count();
+  const clock=await page.locator('.home-account .workspace-clock').boundingBox();
+  const ai=await open.boundingBox();
+  const storeBox=await page.locator('.home-account .workspace-company').boundingBox();
+  assert.ok(storeBox.height===clock.height&&Math.abs(storeBox.width-clock.width)<1);
+  await page.waitForFunction(()=>/^\d{2}\/\d{2}\/\d{4}$/.test(document.querySelector('.home-account [data-workspace-date]')?.textContent));
+  assert.ok(await page.locator('.home-account .workspace-company strong').evaluate(el=>el.clientWidth>=el.scrollWidth),tag+' store clipped');
+  assert.ok(ai.x>=clock.x+clock.width&&ai.y===clock.y&&Math.abs(ai.width-clock.width)<1&&ai.height===clock.height&&ai.width>65,JSON.stringify({clock,ai}));
   await open.click();
   const dialog=page.locator('aside.omnigo-ai');
   const close=dialog.locator('[data-ai-close]');
   await dialog.locator('article').waitFor();
-  await dialog.getByText('Sales',{exact:true}).waitFor();
+  await dialog.getByText('Öncelikler',{exact:true}).waitFor();
+  assert.equal(await dialog.locator('.ai-metric').count(),3);
+  assert.equal(await dialog.locator('.ai-text h3').count(),2);
+  const seen=new Set();
+  for(let i=0;i<(width<=480?3:width<=650?2:1);i++){
+   const buttons=await dialog.locator('.ai-question-grid button').evaluateAll(items=>items.map(b=>[b.title,b.offsetTop,b.clientWidth>=b.scrollWidth]));
+   assert.equal(new Set(buttons.map(b=>b[1])).size,2);
+   for(const [title,,fits] of buttons){assert.ok(fits,title);seen.add(title);}
+   if(width<=650)await dialog.locator('.ai-next').click();
+  }
+  assert.equal(seen.size,12);
   assert.equal(await dialog.locator('article img').count(),0);
   const input=dialog.locator('input');
   assert.equal(await dialog.locator('header strong').textContent(),store);
   assert.equal(await dialog.locator('.ai-bar').count(),2);
   const box=await dialog.boundingBox();
   assert.ok(box.y>=0&&box.height<height*.91&&box.width<=width);
-  if(width>1200)assert.ok(box.width>=500&&box.height>=600);
+  if(width>1200)assert.ok(box.width===662&&box.height>=750);
+  if(height>=1050)assert.equal(box.height,887);
+  assert.ok(await dialog.locator('.ai-log').evaluate(el=>el.clientHeight>60));
   await input.fill('draft');
+  await page.evaluate(()=>document.body.click());
+  await dialog.waitFor({state:'hidden'});
+  await open.click();
+  assert.equal(await input.inputValue(),'draft');
   await dialog.locator('[data-ai-minimize]').click();
   await page.locator('button.ai-restore').click();
   assert.equal(await input.inputValue(),'draft');
   const dims=await page.evaluate(()=>Array.from(document.querySelectorAll('.topbar,.ai-panel,.ai-log,.ai-options,.ai-panel header,.ai-panel form,aside.omnigo-ai,.omnigo-ai input')).map(x=>[x.className,x.clientWidth,x.scrollWidth,x.getBoundingClientRect().top,x.getBoundingClientRect().bottom]));
   for(const [name,width,scroll,,bottom] of dims){
-   assert.ok(name==='ai-options'||scroll<=width+1,name+' overflow');
+   assert.ok(scroll<=width+1,name+' overflow');
    assert.ok(bottom<=height+1,name+' extends beyond viewport');
   }
   await close.click();
@@ -120,10 +144,42 @@ async function run(scope,width,height,store){
   await close.click();
   await page.locator('[data-home-item="overview"]').click();
   await page.locator('[data-tab-select="overview"]').waitFor();
+  const layout=await page.locator('.workspace-tablist').evaluate(list=>{
+   const measure=()=>{
+    const rects=Array.from(list.children,item=>item.getBoundingClientRect());
+    const widths=rects.map(rect=>rect.width);
+    return {width:widths[0],aligned:Math.max(...widths)-Math.min(...widths)<1&&rects.every(r=>r.top===rects[0].top&&r.width>0)&&list.scrollWidth<=list.clientWidth+1&&list.parentElement.scrollWidth<=list.parentElement.clientWidth+1};
+   };
+   const initial=measure(),count=list.childElementCount;
+   while(list.childElementCount<18){
+    const copy=list.lastElementChild.cloneNode(true);
+    copy.firstElementChild.textContent='Rakip Fiyat Analizi ve Raporlar';
+    list.append(copy);
+   }
+   list.style.setProperty('--tab-count','18');
+   const packed=measure();
+   while(list.childElementCount>count)list.lastElementChild.remove();
+   list.style.setProperty('--tab-count',String(count));
+   return [initial,packed,measure()];
+  });
+  assert.ok(layout.every(v=>v.aligned)&&Math.abs(layout[0].width-148)<1&&layout[1].width<layout[0].width&&layout[2].width===layout[0].width,JSON.stringify(layout));
   await open.click();
   assert.equal(await input.inputValue(),'new draft');
   await page.locator('[data-tab-select="home"]').click();
   assert.equal(await input.inputValue(),'new draft');
+  await close.click();
+  if(role==='admin'&&width===1920){
+   const launch=page.locator('button[data-competitor-analysis]');
+   await launch.click();
+   const query=page.locator('.competitor-analysis input[name=query]');
+   await query.fill('keep');
+   const active=await tabs.count();
+   await page.locator('[data-tab-select="home"]').click();
+   await launch.click();
+   assert.equal(await query.inputValue(),'keep');
+   assert.equal(await tabs.count(),active);
+   await page.locator('[data-tab-select="home"]').click();
+  }
   await page.evaluate(()=>document.querySelector('#app').dispatchEvent(new Event('omnigo-workspace-reset')));
   assert.equal(await dialog.count(),0);
   assert.deepEqual(await page.evaluate(()=>window.__reads),[['POST',{company:900001,question:'Günlük özet'}],['POST',{company:900001,question:'draft',previousQuestion:'Günlük özet'}]]);
@@ -134,7 +190,7 @@ async function run(scope,width,height,store){
  }finally{await page.close();}
 }
 try{
- for(const store of (process.argv.includes('--one')?['FIESTA ANKASTRE']:['FIESTA ANKASTRE','TERZİOĞLU SHOP','VİZYONA']))for(const [width,height] of [[1536,864],[390,844],[844,390],[320,620]]){
+ for(const store of (process.argv.includes('--one')?['FIESTA ANKASTRE']:['FIESTA ANKASTRE','TERZİOĞLU SHOP','VİZYONA']))for(const [width,height] of [[1920,1080],[1536,864],[390,844],[844,390],[320,620]]){
   await Promise.all((process.argv.includes('--one')?['admin']:['admin','client']).map(scope=>run(scope,width,height,store)));
   if(process.argv.includes('--one'))break;
  }
