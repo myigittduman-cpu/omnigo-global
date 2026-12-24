@@ -55,7 +55,15 @@ check($service->answer($admin+['company_id'=>$company],$company,'compare','')===
 check(str_contains($service->answer($admin,$company,'compare',''),'Diğer mağaza'),'Administrator comparison');
 check($service->answer($client,$company,'profit','')==='','Protected profit');
 check(str_contains($service->answer($admin,$company,'profit',''),'yeterli'),'No profit estimate without orders');
+$due=$today->modify('+6 days');
+foreach([10000,2500] as $amount){
+    $save($company,'payments',Validation::record('payments',['channel'=>'Hepsiburada','expectedDate'=>$due->format('Y-m-d'),
+        'expectedCents'=>$amount,'status'=>'pending','source'=>'Fixture']));
+}
 $payouts=$service->answer($admin,$company,'payouts','');
+$stamp=$due->format('d/m/Y');
+check(str_contains($payouts,"Hepsiburada, $stamp · 125,00 TL")&&str_contains($payouts,"Koçtaş, $stamp · 123,45 TL")
+    &&str_contains($payouts,"Gün toplamı, $stamp · 248,45 TL"),'Grouped payouts '.$payouts);
 check(str_contains($payouts,'Beklenen ödeme tarihleri')&&str_contains($payouts,$today->modify('+6 days')->format('d/m/Y').' · 123,45 TL')&&!str_contains($payouts,$date),'Payout dates');
 check(str_contains($payouts,'123,45 TL')&&!str_contains($payouts,'990,00 TL'),'Payout range '.$payouts);
 $summary=$service->answer($client,$company,'summary','');

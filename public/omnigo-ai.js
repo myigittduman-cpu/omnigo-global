@@ -46,7 +46,13 @@ function renderReport(container,result){
    const row=add(container,'div','');
    row.className='ai-metric';
    const label=parts.shift();
-   add(row,'span',label).classList.toggle('ai-period',/^(?:\d{2}\/\d{2}\/\d{4}|\d{4}-\d{2}-\d{2})/.test(label));
+   const payout=/^(.+), (\d{2}\/\d{2}\/\d{4})$/.exec(label);
+   if(payout){
+    row.classList.add('ai-payout');
+    row.classList.toggle('ai-day-total',payout[1]==='Gün toplamı');
+    const name=add(row,'span',payout[1]+', ');
+    add(name,'span',payout[2]).className='ai-period';
+   }else add(row,'span',label).classList.toggle('ai-period',/^(?:\d{2}\/\d{2}\/\d{4}|\d{4}-\d{2}-\d{2})/.test(label));
    add(row,'b',parts.join(' · '));
   }else add(container,'p',line);
  }

@@ -91,6 +91,9 @@ aside.omnigo-ai[hidden],body button.ai-restore[hidden]{display:none!important}
 .omnigo-ai .ai-metric{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.7fr);gap:12px;align-items:center;padding:8px 0;border-bottom:1px solid #354458}
 .omnigo-ai .ai-metric b{text-align:right;font-weight:500;color:#f4f7fc}
 .omnigo-ai .ai-period{color:#9ddac9;font-weight:600}
+.omnigo-ai .ai-payout{grid-template-columns:minmax(0,1.6fr) minmax(0,1fr)}
+.omnigo-ai .ai-payout .ai-period{white-space:nowrap}
+.omnigo-ai .ai-day-total,.omnigo-ai .ai-day-total b{font-weight:600;color:#efd18e}
 @media(max-width:650px){
  .omnigo-ai .ai-text{font-size:14px}
  .omnigo-ai .ai-metric{grid-template-columns:1fr;gap:2px}

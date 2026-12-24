@@ -157,13 +157,21 @@ final class AssistantSales
             if($day<$from||$day>$to||!is_int($amount)||$amount<=0||PaymentApproval::isApproved($item))continue;
             if($item['verification']==='confirmed')$confirmed+=$amount;
             else $estimated+=$amount;
-            $dates[$day]=($dates[$day]??0)+$amount;
+            $channel=trim((string)($item['channel']??''));
+            if($channel==='')$channel='Pazaryeri belirtilmemiş';
+            $dates[$day][$channel]=($dates[$day][$channel]??0)+$amount;
         }
         if(!$dates)return "$from – $to için takvimde bekleyen hakediş kaydı görünmüyor.";
         ksort($dates);
         $lines=["$from – $to beklenen hakedişler. Kesinleşen ".self::money($confirmed).', tahmini '.self::money($estimated).'.'];
         $lines[]='Beklenen ödeme tarihleri';
-        foreach($dates as $day=>$amount)$lines[]=$day.' · '.self::money($amount);
+        foreach($dates as $day=>$channels){
+            ksort($channels,SORT_NATURAL|SORT_FLAG_CASE);
+            foreach($channels as $channel=>$amount){
+                $lines[]="$channel, $day · ".self::money($amount);
+            }
+            if(count($channels)>1)$lines[]="Gün toplamı, $day · ".self::money(array_sum($channels));
+        }
         $lines[]='Günlük toplamlar tahmini ödemeleri de içerebilir. Bankaya yatış günü değişebilir.';
         return implode("\n",$lines);
     }

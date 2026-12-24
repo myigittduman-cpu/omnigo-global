@@ -26,6 +26,7 @@ export async function api(url,method='GET',...rest){
  if(pathname==='/omnigo-ai'){
   window.__reads.push([method,rest[0]]);
   if(rest[0].question==='draft')await new Promise(resolve=>{window.__answer=resolve;});
+  if(rest[0].question==='draft')return {intent:'payouts',status:'ok',answer:'draft\nBeklenen ödeme tarihleri\nHepsiburada, 28/12/2026 · 125,00 TL\nKoçtaş, 28/12/2026 · 123,45 TL\nGün toplamı, 28/12/2026 · 248,45 TL'};
   return {status:'ok',intent:'sales',answer:'24/12/2026 · 7 sipariş, Toplam Ciro 195.344,96 TL. 23/12/2026 · 0 sipariş, Toplam Ciro 0,00 TL.\nSeçilen dönemde pazaryeri performansı\nHepsiburada · 7 sipariş, Toplam Ciro 195.344,96 TL\n<img src=x>'+rest[0].question+' abc'.repeat(600),model:'test',bars:[{label:'Trendyol',cents:4520000},{label:'<img src=x>',cents:3100000}],suggestions:['Bugün öncelikle hangi sorunlarla ilgilenmeliyim?','Bugün hangi pazaryerinde ne kadar satış yaptık?','Mağazaları karşılaştır','Hangi ürünlerin stoğu tükenmek üzere?','Bu hafta ne kadar hakediş bekliyoruz?','Rakip fiyatlarına göre hangi ürünleri incelemeliyim?','Kârlılığımız nasıl?','Hangi bağlantılarda aktarım sorunu var?','Olağandışı bir durum var mı?','Fiyat önerisi','Fiyat sapmaları']};
  }
  try{
@@ -129,6 +130,9 @@ async function run(scope,width,height,store){
   assert.equal(await input.inputValue(),'new draft');
   assert.equal(await tabs.count(),count);
   assert.ok((await dialog.locator('article .ai-text').nth(1).textContent()).includes('draft'));
+  assert.equal(await dialog.locator('.ai-payout > span').first().textContent(),'Hepsiburada, 28/12/2026');
+  assert.equal(await dialog.locator('.ai-day-total b').textContent(),'248,45 TL');
+  assert.ok(await dialog.locator('.ai-payout').evaluateAll(rows=>rows.every(r=>r.scrollWidth<=r.clientWidth)));
   await page.evaluate(()=>{
    const chat=document.createElement('div');
    chat.className='portal-chat';chat.dataset.open='true';
