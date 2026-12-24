@@ -50,6 +50,39 @@ final class DirectMarketplaceTransfers
         return array_merge(...array_map(static fn(string $provider)=>array_values(self::allJobs($provider)),array_keys(self::LABELS)));
     }
 
+    /** Share the existing worker deadline without changing channel-specific refresh intervals. */
+    public static function runDue(SyncQueue $queue, int $deadline, ?int $fiesta): void
+    {
+        if (time()+5 >= $deadline) return;
+        $requests = [];
+        $stock = [];
+        foreach (array_keys(self::LABELS) as $provider) {
+            $service = self::serviceJobs($provider);
+            if (isset($service['requests'])) $requests[] = $service['requests'];
+            $stock[] = self::jobs($provider)['stock'];
+        }
+
+        // Protect the oldest job first, then give returns a separate turn across all stores.
+        $all = self::jobNames();
+        if (!$queue->runOne(null, $all, $deadline)) return;
+        if (time()+5 < $deadline) $queue->runOne(null, $requests, $deadline);
+
+        if ($fiesta !== null) {
+            if (time()+5 < $deadline) {
+                $amazon = self::serviceJobs('amazontr');
+                $queue->runOne(null, [$amazon['requests'], $amazon['amazonReturns'], $amazon['amazonFbaReturns']],
+                    $deadline, company: $fiesta);
+            }
+            for ($page=0; $page<2 && time()+5 < $deadline; ++$page) {
+                if (!$queue->runOne(null, $stock, $deadline, company: $fiesta)) break;
+            }
+        }
+        // Drain bursts in due order. Bound even fast deferrals and keep time for other queues.
+        for ($extra=0; $extra<5 && time()+5 < $deadline; ++$extra) {
+            if (!$queue->runOne(null, $all, $deadline)) break;
+        }
+    }
+
     public static function adapters(Database $db,DirectMarketplaceStore $store): array
     {
         $result=[];

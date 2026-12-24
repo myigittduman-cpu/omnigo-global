@@ -356,3 +356,43 @@ try{
         'A scoped worker leaves the other tenant queue untouched.');
     echo "Üç pazaryerinde sipariş, stok, sayfalama, test ortamı ve mağaza ayrımı geçti.\n";
 }finally{unlink($key);}
+
+// Simulate simultaneous due jobs in two stores without using marketplace credentials.
+$queueDb=new Database(['dsn'=>'sqlite::memory:']);
+$queueDb->pdo->exec(file_get_contents(__DIR__.'/schema.sqlite.sql'));
+InventorySchema::install($queueDb);
+RecentOrderSchema::install($queueDb);
+ProviderRequestGate::install($queueDb);
+$queueDb->run("INSERT INTO companies VALUES(1,'A'),(2,'B')");
+$queueDb->run('INSERT INTO inventory_tracking(company_id,started_at) VALUES(1,?)',[gmdate('c')]);
+$log=new ArrayObject();
+$readers=[];
+foreach(DirectMarketplaceTransfers::jobNames() as $jobName){
+    $readers[$jobName]=new class($jobName,$log) implements Omnigo\ReadOnlyAdapter {
+        public function __construct(private string $name,private ArrayObject $log){}
+        public function syncReadOnly(int $companyId,int $deadline):void{
+            $this->log[]=[$this->name,$companyId,$deadline];
+        }
+    };
+}
+$direct=new SyncQueue($queueDb,$readers);
+$returns=DirectMarketplaceTransfers::serviceJobs('mediamarkt')['requests'];
+$orders=DirectMarketplaceTransfers::jobs('teknosa')['orders'];
+$finance=DirectMarketplaceTransfers::serviceJobs('shopify')['finance'];
+$stock=DirectMarketplaceTransfers::jobs('ciceksepeti')['stock'];
+$amazon=DirectMarketplaceTransfers::serviceJobs('amazontr')['amazonReturns'];
+$now=time();
+foreach([[$orders,1],[$finance,1],[$returns,2],[$stock,1],[$amazon,1],[$returns,1]] as $pos=>[$jobName,$tenant]){
+    $queueDb->run("INSERT INTO jobs(company_id,provider,state,next_run) VALUES(?,?,'pending',?)",[$tenant,$jobName,$now-100+$pos]);
+}
+$queueDb->run("INSERT INTO provider_request_gates(company_id,provider,retry_until) VALUES(1,'mediamarkt',?)",[$now+300]);
+DirectMarketplaceTransfers::runDue($direct,$now+4,1);
+ensure(count($log)===0,'An exhausted deadline must not claim jobs');
+$deadline=$now+14;
+DirectMarketplaceTransfers::runDue($direct,$deadline,1);
+ensure($log->getArrayCopy()===[[$orders,1,$deadline],[$returns,2,$deadline],[$amazon,1,$deadline],[$stock,1,$deadline],[$finance,1,$deadline]],
+    'Oldest job, cross-store returns, reserved jobs and remaining work should all advance');
+$held=$queueDb->one('SELECT next_run,attempts FROM jobs WHERE company_id=1 AND provider=?',[$returns]);
+ensure((int)$held['next_run']>=$now+300&&(int)$held['attempts']===0,'The provider cooldown must be respected');
+DirectMarketplaceTransfers::runDue($direct,$deadline,null);
+ensure(count($log)===5,'Completed and deferred jobs must not run twice');
