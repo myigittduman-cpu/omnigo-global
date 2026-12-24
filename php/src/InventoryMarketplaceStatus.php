@@ -22,10 +22,16 @@ final class InventoryMarketplaceStatus
         $query=$input['query']??'';
         $provider=$input['provider']??'';
         $filter=$input['filter']??'all';
+        $presence=$input['presence']??'';
+        $target=$input['target']??'';
+        if(!in_array($presence,['','all','missing','present','review'],true)||!is_string($target)||($presence===''&&$target!=='')){
+            throw new \InvalidArgumentException('İlan görünümünü ve hedef pazaryerini kontrol edin.');
+        }
         if($page===false||!is_string($query)||mb_strlen($query)>120||!is_string($provider)||!in_array($filter,['all','active','closed'],true)){
             throw new \InvalidArgumentException('Pazaryeri, arama, durum veya sayfa bilgisini kontrol edin.');
         }
-        return $this->read($company,trim($provider),$filter,$page,self::search($query),includeTeknosa:true,pageSize:TablePageSize::resolve($input['pageSize']??null,10));
+        return $this->read($company,trim($provider),$filter,$page,self::search($query),includeTeknosa:true,
+            pageSize:TablePageSize::resolve($input['pageSize']??null,10),presence:$presence,target:trim($target));
     }
 
     /** Seller offers, not stock-card totals. A missing local card must not hide a verified listing. */
@@ -166,19 +172,27 @@ final class InventoryMarketplaceStatus
         return $this->read($company,'','all',0,'',$key,$includeTeknosa)['items'][0]??throw new \OutOfBoundsException('Stok kartı bulunamadı.');
     }
 
-    private function read(int $company,string $provider,string $filter,int $page,string $query,?string $single=null,bool $includeTeknosa=false,int $pageSize=10):array
+    private function read(int $company,string $provider,string $filter,int $page,string $query,?string $single=null,bool $includeTeknosa=false,
+        int $pageSize=10,string $presence='',string $target=''):array
     {
         $now=time();
         $channels=(new InventoryStatusCoverage($this->db,$this->directStore))->channels($company,$now,includeTeknosa:$includeTeknosa);
         if($provider!==''&&!isset($channels[$provider]))throw new \InvalidArgumentException('Bağlı ve görünür bir pazaryeri seçin.');
+        if($target!==''&&($target===$provider||!isset($channels[$target])))throw new \InvalidArgumentException('Kaynak dışında, bağlı ve görünür bir hedef pazaryeri seçin.');
+        $compare=$presence!=='';
+        $targets=$target!==''?[$target]:array_diff(array_keys($channels),[$provider]);
+        $presenceCounts=['all'=>0,'missing'=>0,'present'=>0,'review'=>0];
+        if($compare)foreach($channels as $name=>$channel)$channels[$name]['listingCount']=$channel['ready']?0:null;
         $profile=CustomerSetupSelection::profile($this->db,$company);
         $cards=$this->cards($company,$profile,$single,$includeTeknosa&&isset($channels[DirectMarketplaceTransfers::LABELS['teknosa']]));
-        [$offers,$uncertain,$matched]=$this->offers($company,$cards,$channels,$now,$query,InventoryStockCard::aliases($profile));
+        [$offers,$uncertain,$matched]=$this->offers($company,$cards,$channels,$now,$query,InventoryStockCard::aliases($profile),$compare);
         $keys=[];$unknown=[];
         foreach($cards as $key=>$card){
             $active=false;$closed=false;
+            if($compare&&empty($offers[$key]))continue;
             foreach($uncertain[$key]??[] as $name=>$_)if(!isset($offers[$key][$name]))$unknown[$name]=true;
             foreach($offers[$key]??[] as $name=>$group){
+                if($compare&&self::presence($group,$channels[$name],false)==='present')++$channels[$name]['listingCount'];
                 $amounts=[];
                 foreach($group as $offer){
                     if($offer['status']==='active')$amounts[$offer['quantity']]=true;
@@ -194,6 +208,19 @@ final class InventoryMarketplaceStatus
             if($provider!==''&&!isset($offers[$key][$provider]))continue;
             if($filter==='active'&&!$active||$filter==='closed'&&(!$closed||$active))continue;
             if($query!==''&&!isset($matched[$key])&&!str_contains(self::search($card['title'].' '.$card['sku'].' '.$card['barcode']),$query))continue;
+            if($compare){
+                if($provider!==''&&self::presence($offers[$key][$provider],$channels[$provider],false)!=='present')continue;
+                // A card may be missing on one channel and still need review on another.
+                $matches=['all'=>true,'missing'=>false,'present'=>!empty($targets),'review'=>false];
+                foreach($targets as $name){
+                    $cell=self::presence($offers[$key][$name]??[],$channels[$name],isset($uncertain[$key][$name]));
+                    if($cell!=='present')$matches['present']=false;
+                    if($cell==='missing')$matches['missing']=true;
+                    if($cell==='unknown'||$cell==='review')$matches['review']=true;
+                }
+                foreach($matches as $mode=>$match)if($match)++$presenceCounts[$mode];
+                if(!$matches[$presence])continue;
+            }
             $keys[]=$key;
         }
         $total=count($keys);
@@ -207,9 +234,10 @@ final class InventoryMarketplaceStatus
                 foreach($group as $index=>$offer){
                     if(isset($offer['identifiers']))$identifiers[]=$offer['identifiers'];
                     if(isset($offer['identifiers'])&&(count($group)>1||$other))$group[$index]+=self::displayCodes($offer);
-                    unset($group[$index]['identifiers'],$group[$index]['previousCodes'],$group[$index]['poolOnly']);
+                    unset($group[$index]['identifiers'],$group[$index]['previousCodes'],$group[$index]['poolOnly'],$group[$index]['attached']);
                 }
                 $markets[$name]=self::market($group,$channel['complete'],isset($uncertain[$key][$name]));
+                if($compare)$markets[$name]['presence']=self::presence($offers[$key][$name]??[],$channel,isset($uncertain[$key][$name]));
                 if($other)$markets[$name]['otherOffers']=$other;
             }
             $items[]=['key'=>$key,'name'=>$card['title'],'sku'=>$card['sku'],'barcode'=>$card['barcode'],
@@ -226,7 +254,16 @@ final class InventoryMarketplaceStatus
             $providers[]=$channel;
         }
         return ['cardCount'=>count($cards),'providers'=>$providers,'items'=>$items,'total'=>$total,'page'=>$page,
-            'pageSize'=>$pageSize,'provider'=>$provider,'filter'=>$filter];
+            'pageSize'=>$pageSize,'provider'=>$provider,'filter'=>$filter]+($compare?compact('presence','target','presenceCounts'):[]);
+    }
+
+    /** Presence is independent of sale state, stock quantity and price conflicts. */
+    private static function presence(array $offers,array $channel,bool $uncertain):string
+    {
+        if(!$channel['ready'])return 'unknown';
+        foreach($offers as $offer)if(!empty($offer['attached']))return 'present';
+        if($offers||$uncertain)return 'review';
+        return $channel['complete']?'missing':'unknown';
     }
 
     private function cards(int $company,array $profile,?string $single,bool $includeTeknosa):array
@@ -250,7 +287,7 @@ final class InventoryMarketplaceStatus
     }
 
     /** Walk each selected catalogue once. Similar codes can veto creation but cannot attach an offer. */
-    private function offers(int $company,array $cards,array $channels,int $now,string $query,?array $aliases):array
+    private function offers(int $company,array $cards,array $channels,int $now,string $query,?array $aliases,bool $compare):array
     {
         if(!$cards||!$channels)return [[],[],[]];
         $offers=[];$uncertain=[];$matched=[];$identities=[];$links=[];
@@ -274,6 +311,11 @@ final class InventoryMarketplaceStatus
                 $key=$links[$name][$row['product_key']]??$aliases[$row['product_key']]??$row['product_key'];
                 $evidence=json_decode($row['evidence'],true,64);
                 if(!is_array($evidence))$evidence=[];
+                if($compare){
+                    if(trim($row['remote_id'])===''||!empty($evidence['deleted'])||!empty($evidence['catalogRemoved']))continue;
+                    $observed=strtotime($row['observed_at']);
+                    if($channel['complete']&&$observed!==false&&$observed<($channel['verifiedStart']??$channel['since']))continue;
+                }
                 $codes=[self::search($row['sku']),self::search($row['remote_id'])];
                 foreach(['barcode','metadataBarcode','sourceBarcode','catalogBarcode','stockBarcode','pttGtin','pttEan'] as $field){
                     if(isset($evidence[$field])&&is_scalar($evidence[$field]))array_push($codes,...self::barcodes((string)$evidence[$field]));
@@ -291,6 +333,9 @@ final class InventoryMarketplaceStatus
                     if(str_contains(implode(' ',$codes),$query))$matched[$key]=true;
                 }
                 $offer=self::offer($row,$evidence,$channel,$now);
+                // A full pass may take longer than the price freshness threshold.
+                if($compare)$offer['attached']=$observed!==false&&$observed>=($channel['verifiedStart']??$channel['since'])
+                    &&$observed<=$now+300&&($evidence['identityVerified']??false)===true;
                 if($name==='idefix'&&$offer['status']==='closed'&&$offer['quantity']===null
                     &&in_array($evidence['idefixPoolStatus']??null,InventoryCatalogPage::IDEFIX_POOL_STATES,true)){
                     $offer['poolOnly']=true;
@@ -315,6 +360,7 @@ final class InventoryMarketplaceStatus
             foreach($offers[$key][$name]??[] as $index=>$offer){
                 if(strtotime($review['created'])>=strtotime($offer['observedAt']??'')){
                     $offers[$key][$name][$index]=array_replace($offer,['status'=>'unknown','quantity'=>null,'priceCents'=>null]);
+                    if($compare)$offers[$key][$name][$index]['attached']=false;
                 }
             }
         }

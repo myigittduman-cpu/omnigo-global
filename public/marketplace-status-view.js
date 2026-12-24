@@ -9,6 +9,7 @@ const statuses={
  active:'Satışa açık',closed:'Satışa kapalı',out_of_stock:'Stok yok',not_found:'İlan yok',
  unknown:'Doğrulanamadı',conflict:'Eşleşme belirsiz',unmatched:'Eşleşme bekliyor',
 };
+const presenceLabels={present:'Var',missing:'Yok',review:'Kontrol',unknown:'Veri yok'};
 const count=value=>Number.isSafeInteger(value)?value.toLocaleString(currentLocale()):'—';
 const price=value=>Number.isSafeInteger(value)?money(value):'—';
 const nameOf=item=>item.name||item.sku||item.barcode||t('Ürün');
@@ -18,14 +19,19 @@ const checked=p=>{
  const date=new Date(p.checkedAt);
  return p.checkedAt&&Number.isFinite(date.valueOf())?date.toLocaleString(currentLocale(),{timeZone:'Europe/Istanbul',dateStyle:'short',timeStyle:'short'}):'—';
 };
+function channelCount(p,presence){
+ if(presence)return p.listingCount==null?t('Veri bekleniyor'):html`${count(p.listingCount)} ürün`;
+ return p.ready&&p.activeCount!=null?html`${count(p.activeCount)} aktif · ${count(p.totalQuantity)} adet`:t('Veri bekleniyor');
+}
 
 export function marketplaceSummary(data){
  const all=html`<button type="button" class="comparison-channel comparison-all" data-channel="" aria-pressed="${!data.provider}">
   <span>Tüm pazaryerleri</span><strong>${count(data.cardCount)} stok kartı</strong></button>`;
  return all+channels(data).map(p=>html`<button type="button" class="comparison-channel" data-channel="${esc(p.name)}" aria-pressed="${p.name===data.provider}"
   title="Son kontrol · ${esc(checked(p))}">${marketplaceLogo(p.name,'')}<span>${esc(p.name)}</span>
-  <strong>${p.ready&&p.activeCount!=null?html`${count(p.activeCount)} aktif · ${count(p.totalQuantity)} adet`:t('Veri bekleniyor')}</strong>
-  ${p.ready&&!p.complete?'<small>'+t('Kısmi katalog')+'</small>':''}</button>`).join('');
+  <strong>${channelCount(p,data.presence)}</strong>
+  ${p.ready&&!p.complete?'<small>'+t('Kısmi katalog')+'</small>':''}
+  ${data.presence?html`<small class="comparison-checked">Son kontrol · ${esc(checked(p))}</small>`:''}</button>`).join('');
 }
 
 function indicator(status){
@@ -46,21 +52,27 @@ function otherOfferDetails(offers,showPrices){
   ${offers.map(offer=>`<div>${indicator(offer.status)}${offerCodes(offer)}${facts(offer,showPrices)}</div>`).join('')}
  </details>`;
 }
-function cell(market,showPrices){
+function cell(market,showPrices,comparePresence){
  const many=market?.offers?.length>1;
- return `<td>${indicator(market?.status)}${facts(market,showPrices)}
+ const presence=Object.hasOwn(presenceLabels,market?.presence)?market.presence:'unknown';
+ const opening=comparePresence
+  ?`<td data-presence="${presence}"><strong class="comparison-presence">${esc(t(presenceLabels[presence]))}</strong>`
+  :'<td>';
+ const sale=!comparePresence||presence==='present'?indicator(market?.status):'';
+ return `${opening}${sale}${facts(market,showPrices)}
   ${many?html`<small>${count(market.offers.length)} ilan</small>`:''}</td>`;
 }
 
 export function marketplaceMatrix(data){
  if(!data.items.length)return html`<p class="comparison-empty">Bu seçimle eşleşen ürün bulunamadı.</p>`;
  const providers=channels(data);
- const ordered=[...providers.filter(p=>p.name===data.provider),...providers.filter(p=>p.name!==data.provider)];
+ const priority=p=>p.name===data.provider?0:data.presence&&p.name===data.target?1:2;
+ const ordered=providers.sort((a,b)=>priority(a)-priority(b));
  const heading=p=>`<th scope="col">${marketplaceLogo(p.name,'')}${esc(p.name)}</th>`;
  const row=item=>`<tr data-comparison-row="${esc(item.key)}">
   <th scope="row"><button type="button" class="comparison-product" data-comparison-product="${esc(item.key)}">
    <strong>${esc(nameOf(item))}</strong><small>${esc(codes(item))}</small></button></th>
-  ${ordered.map(p=>cell(item.markets?.[p.name],data.showPrices!==false)).join('')}</tr>`;
+  ${ordered.map(p=>cell(item.markets?.[p.name],data.showPrices!==false,data.presence)).join('')}</tr>`;
  return html`<div class="comparison-scroll" tabindex="0" role="region" aria-label="Pazaryeri karşılaştırması">
   <table class="comparison-table"><thead><tr><th scope="col">Ürün / Stok kodu</th>${ordered.map(heading).join('')}</tr></thead>
   <tbody>${data.items.map(row).join('')}</tbody></table></div>`;

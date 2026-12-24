@@ -43,6 +43,49 @@ test('comparison separates verified absence from unavailable data, protects titl
  assert.doesNotMatch(marketplaceMatrix({...data,showPrices:false}),/1\.450,20/);
 });
 
+test('presence comparison pins the source and target, including closed and ambiguous listings',()=>{
+ const data={...sample(),presence:'all',target:'idefix',showPrices:false};
+ const {markets}=data.items[0];
+ markets.n11.presence='present';
+ markets.idefix.presence='present';
+ markets['Koçtaş'].presence='missing';
+ markets.Hepsiburada={status:'unmatched',presence:'review'};
+ markets['PTT AVM'].presence='unknown';
+ const matrix=marketplaceMatrix(data);
+ assert.match(matrix,/>n11<\/th>[\s\S]*>idefix<\/th>[\s\S]*>Hepsiburada<\/th>/);
+ assert.equal(matrix.match(/data-presence="present"/g).length,2);
+ assert.match(matrix,/data-presence="present"><strong[^>]*>Var<\/strong>.*Satışa kapalı[\s\S]*0 adet/);
+ assert.match(matrix,/data-presence="missing"><strong[^>]*>Yok<\/strong>/);
+ assert.match(matrix,/data-presence="review"><strong[^>]*>Kontrol<\/strong>/);
+ assert.match(matrix,/data-presence="unknown"><strong[^>]*>Veri yok<\/strong>/);
+ assert.doesNotMatch(matrix,/Shopify|1\.450,20|1\.988,00|İlan yok|Doğrulanamadı|data-create-market/);
+ markets.n11.status='out_of_stock';
+ markets.n11.offers.push({...markets.n11.offers[0]});
+ markets['PTT AVM'].presence='bad"><script>';
+ const updated=marketplaceMatrix(data);
+ assert.match(updated,/Var<\/strong>.*Stok yok[\s\S]*2 ilan/);
+ assert.match(updated,/data-presence="unknown"/);
+ assert.doesNotMatch(updated,/<script>/);
+ assert.doesNotMatch(marketplaceMatrix({...data,presence:''}),/data-presence=/);
+});
+
+test('presence summary exposes Istanbul check times, partial reads and unavailable channels',()=>{
+ const data={...sample(),presence:'missing'};
+ data.providers[0].checkedAt='2026-12-24T09:04:00Z';
+ data.providers[0].complete=false;
+ data.providers[0].listingCount=17;
+ data.providers[1].listingCount=0;
+ data.providers[4].listingCount=null;
+ const summary=marketplaceSummary(data);
+ assert.match(summary,/<strong>17 ürün<\/strong>/);
+ assert.match(summary,/<strong>0 ürün<\/strong>/);
+ assert.doesNotMatch(summary,/5 aktif/);
+ assert.match(summary,/Kısmi katalog[\s\S]*<small class="comparison-checked">Son kontrol · [^<]*12:04<\/small>/);
+ assert.match(summary,/Veri bekleniyor[\s\S]*Son kontrol · —<\/small>/);
+ assert.equal(summary.match(/class="comparison-checked"/g).length,5);
+ assert.doesNotMatch(marketplaceSummary({...data,presence:''}),/class="comparison-checked"/);
+});
+
 test('only a verified absent target with one active source offers the create action',()=>{
  const data=sample(),item=data.items[0],view=()=>marketplaceDetail(data,item,true);
  assert.deepEqual(listingSources(data,item),['n11','Hepsiburada']);

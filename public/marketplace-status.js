@@ -31,6 +31,15 @@ export function openMarketplaceStatus({endpoint,company,current,onCreate,notice}
    </div>
    <div data-history hidden></div>
    <div data-comparison-list>
+    <div class="listing-scope" role="group" aria-label="Karşılaştırma kapsamı">
+     <button type="button" class="btn" data-scope="cards" aria-pressed="true">Stok kartları</button>
+     <button type="button" class="btn" data-scope="offers" aria-pressed="false">İlan karşılaştırması</button>
+    </div>
+    <div class="listing-pair" hidden>
+     <label>Kaynak pazaryeri<select data-origin></select></label>
+     <label>Hedef pazaryeri<select data-destination></select></label>
+     <small>Satışa kapalı ve stoksuz ilanlar dahildir. Bu ekran 45 saniyede bir son katalog kayıtlarını okur.</small>
+    </div>
     <div class="comparison-channels" role="group" aria-label="Kaynak pazaryeri"></div>
     <form class="comparison-filters" role="search">
      <label>Ürün ara<input type="search" name="query" maxlength="120" placeholder="Ürün adı, stok kodu veya barkod" autocomplete="off"></label>
@@ -39,6 +48,12 @@ export function openMarketplaceStatus({endpoint,company,current,onCreate,notice}
      <button type="submit" class="btn">Ara</button>
      <button type="button" class="btn secondary" data-comparison-refresh>Yenile</button>
     </form>
+    <div class="listing-counts" hidden role="group" aria-label="İlan durumu">
+     <button class="btn" type="button" data-result="all">Tümü <strong></strong></button>
+     <button class="btn" type="button" data-result="missing">Eksik <strong></strong></button>
+     <button class="btn" type="button" data-result="present">Tam <strong></strong></button>
+     <button class="btn" type="button" data-result="review">Kontrol / Veri yok <strong></strong></button>
+    </div>
     <div class="comparison-caption" role="status" aria-live="polite"></div>
     <div data-comparison-table>${loadingState('Pazaryerleri kontrol ediliyor…')}</div>
     <nav class="comparison-pages" aria-label="Ürün sayfaları"></nav>
@@ -52,7 +67,30 @@ export function openMarketplaceStatus({endpoint,company,current,onCreate,notice}
  const alive=()=>dialog.open&&dialog.isConnected&&current();
  bindIdentifierCopy(dialog,alive);
  let renderedPager='';
- const model={provider:'',query:'',filter:'all',page:0,pageSize:10},read=latestPageRead(model,alive);
+ const model={provider:'',target:'',presence:'',query:'',filter:'all',page:0,pageSize:10},read=latestPageRead(model,alive);
+ const pair=list.querySelector('.listing-pair'),counts=list.querySelector('.listing-counts');
+ const origin=pair.querySelector('[data-origin]'),destination=pair.querySelector('[data-destination]');
+ function syncScope(){
+  for(const button of list.querySelectorAll('[data-scope]')){
+   button.setAttribute('aria-pressed',String((button.dataset.scope==='offers')===Boolean(model.presence)));
+  }
+  pair.hidden=!model.presence;
+  counts.hidden=!model.presence||!data?.presenceCounts;
+  if(!model.presence)return;
+  const names=(data?.providers??[]).map(p=>p.name).filter(name=>name!=='Shopify');
+  for(const select of [origin,destination]){
+   const values=['',...names.filter(name=>select===origin||name!==model.provider)];
+   if(values.length!==select.options.length||values.some((v,i)=>v!==select.options[i].value)){
+    select.replaceChildren(...values.map(v=>new Option(v||t(select===origin?'Tüm pazaryerleri':'Tüm diğer pazaryerleri'),v)));
+   }
+   select.value=select===origin?model.provider:model.target;
+  }
+  for(const button of counts.querySelectorAll('[data-result]')){
+   const key=button.dataset.result;
+   button.setAttribute('aria-pressed',String(key===model.presence));
+   button.querySelector('strong').textContent=data?.presenceCounts?.[key]?.toLocaleString('tr-TR')??'—';
+  }
+ }
  let detailMarkup,summaryMarkup,matrixMarkup,data,selected,previousScroll=0,trigger,child=false,dirty=false;
  const historyPanel=dialog.querySelector('[data-history]'),history=marketplaceChanges(historyPanel,endpoint,alive);
  const changes=dialog.querySelector('[data-changes]'),comparison=dialog.querySelector('[data-summary]');
@@ -156,7 +194,10 @@ export function openMarketplaceStatus({endpoint,company,current,onCreate,notice}
   if(!alive()||child||!historyPanel.hidden)return;
   pendingRefresh=false;
   Object.assign(model,filters);
-  const {provider,page,pageSize,query,filter}=model;
+  if(model.provider===model.target)model.target='';
+  const {provider,page,pageSize,query,filter,presence,target}=model;
+  const params=new URLSearchParams({provider,page,pageSize,query,filter});
+  if(presence){params.set('presence',presence);params.set('target',target);}
   const request=read.begin();
   table.setAttribute('aria-busy','true');
   if(!quiet){
@@ -165,12 +206,14 @@ export function openMarketplaceStatus({endpoint,company,current,onCreate,notice}
    caption.textContent=t('Ürünler yükleniyor…');
   }
   try{
-   const result=await api(endpoint('/marketplace-status?'+new URLSearchParams({provider,page,pageSize,query,filter})),'GET',undefined,{signal:request.signal});
+   const result=await api(endpoint('/marketplace-status?'+params),'GET',undefined,{signal:request.signal});
    if(!request.active()||pendingRefresh||!historyPanel.hidden||selected)return;
    if(!Array.isArray(result?.providers)||!Array.isArray(result.items))throw new Error(t('Pazaryeri verileri okunamadı.'));
+   if(presence&&(!result.presenceCounts||result.presence!==presence||result.target!==target))throw new Error(t('Pazaryeri verileri okunamadı.'));
    data=result;
    model.page=data.page;
    model.provider=data.provider;
+   syncScope();
    const focused=document.activeElement?.dataset.channel;
    const focusedKey=document.activeElement?.dataset.comparisonProduct;
    const left=table.querySelector('.comparison-scroll')?.scrollLeft||0;
@@ -178,6 +221,17 @@ export function openMarketplaceStatus({endpoint,company,current,onCreate,notice}
    if(channels!==summaryMarkup){summary.innerHTML=channels;summaryMarkup=channels;}
    if(focused!==undefined)[...summary.children].find(el=>el.dataset.channel===focused)?.focus({preventScroll:true});
    caption.textContent=(data.provider||t('Tüm pazaryerleri'))+' · '+data.total.toLocaleString('tr-TR')+' '+t('ürün');
+   if(presence){
+    const source=data.providers.find(p=>p.name===provider);
+    const destinationChannel=data.providers.find(p=>p.name===target);
+    const scope=[provider||t('Tüm pazaryerleri'),target].filter(Boolean).join(' → ');
+    const lines=[scope,data.total.toLocaleString('tr-TR')+' '+t('ürün')];
+    if(provider&&!source?.ready)lines.push(t('Kaynak kataloğu doğrulanamadı.'));
+    if(target&&!destinationChannel?.complete)lines.push(t('Hedef kataloğu eksik. Doğrulanamayan ürünler eksik sayılmaz.'));
+    if(!target)lines.push(t('Eksik: en az bir pazaryerinde yok. Tam: tümünde var.'));
+    lines.push(t('Turuncu: var · Kırmızı: yok · Mavi: eşleşme kontrolü · Gri: veri yok'));
+    caption.textContent=lines.join(' · ');
+   }
    const matrix=marketplaceMatrix(data);
    if(matrix!==matrixMarkup){
     table.innerHTML=matrix;matrixMarkup=matrix;
@@ -187,7 +241,7 @@ export function openMarketplaceStatus({endpoint,company,current,onCreate,notice}
    const pager=marketplacePages(data);
    if(renderedPager!==pager)pages.innerHTML=renderedPager=pager;
    const scroll=table.querySelector('.comparison-scroll');
-   if(scroll&&!Object.hasOwn(filters,'provider'))scroll.scrollLeft=left;
+   if(scroll&&!Object.hasOwn(filters,'provider')&&!Object.hasOwn(filters,'target'))scroll.scrollLeft=left;
    if(move){
     const anchor=Object.hasOwn(filters,'provider')&&dialog.clientHeight>310?form:caption;
     const bar=dialog.querySelector(':scope > [data-workspace-heading]');
@@ -204,6 +258,8 @@ export function openMarketplaceStatus({endpoint,company,current,onCreate,notice}
    caption.textContent=provider;
    table.innerHTML=contentError(error.message);
    model.provider='';
+   model.target='';
+   syncScope();
    model.page=0;
   }finally{
    if(request.finish()){
@@ -256,15 +312,30 @@ export function openMarketplaceStatus({endpoint,company,current,onCreate,notice}
   if(event.target.matches('select[data-table-size]'))void load({page:0,pageSize:Number(event.target.value)},true);
  };
  form.elements.filter.onchange=()=>void load(applySearch());
+ origin.onchange=()=>void load({...applySearch(),provider:origin.value,presence:'all'});
+ destination.onchange=()=>void load({...applySearch(),target:destination.value});
  list.onclick=event=>{
   if(!alive()||list.hidden)return;
   const button=event.target.closest('button');
+  if(button?.hasAttribute('data-scope')){
+   if(button.getAttribute('aria-pressed')==='true'&&data)return;
+   form.elements.filter.value='all';
+   void load({...applySearch(),target:'',presence:button.dataset.scope==='offers'?'all':''});
+   return;
+  }
+  if(button?.hasAttribute('data-result')){
+   void load({...applySearch(),presence:button.dataset.result});
+   return;
+  }
   if(button?.hasAttribute('data-comparison-refresh')){
    const search=applySearch();
    void load(search.query===model.query&&search.filter===model.filter?{}:search);
    return;
   }
-  if(button?.hasAttribute('data-channel')){void load({...applySearch(),provider:button.dataset.channel},dialog.clientHeight<480);return;}
+  if(button?.hasAttribute('data-channel')){
+   void load({...applySearch(),provider:button.dataset.channel,presence:model.presence?'all':''},dialog.clientHeight<480);
+   return;
+  }
   if(button?.hasAttribute('data-comparison-page')){void load({page:Number(button.dataset.comparisonPage)},true);return;}
   const row=event.target.closest('[data-comparison-row]');
   if(!row||model.loading||!data||(!button&&window.getSelection()?.toString()))return;

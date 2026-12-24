@@ -94,7 +94,36 @@ check($cards['SKU-1']['n11']['quantity']===9&&$status->listing(2,['provider'=>'n
 foreach([11,12,13] as $id)check($status->card(2,keyFor($id))['markets']['n11']['status']==='unknown','Possible SKU, barcode or unresolved link prevents creation');
 check($status->listing(2,['provider'=>'Hepsiburada','filter'=>'active'])['total']===2&&$status->listing(2,['provider'=>'Hepsiburada','filter'=>'closed'])['total']===2,'Provider and state filters');
 check($status->listing(2,['query'=>'sku-14'])['items'][0]['key']===keyFor(1)&&$status->listing(2,['query'=>'8434778029509'])['total']===1,'Search seller code and barcode');
+$compare=['presence'=>'all','provider'=>'Hepsiburada','target'=>'n11'];
+$presence=$status->listing(2,$compare);
+check(!isset($page['presenceCounts'])&&$presence['presenceCounts']===['all'=>4,'missing'=>3,'present'=>1,'review'=>0],
+    'Compare real offers including closed and depleted without counting aliases, stale, removed or duplicate listings');
+check($presence['provider']==='Hepsiburada'&&$presence['target']==='n11'&&$presence['presence']==='all','Comparison filters round trip');
+$listingCounts=array_column($presence['providers'],'listingCount','code');
+check($listingCounts['hepsiburada']===4&&$listingCounts['pazarama']===null&&!isset($listingCounts['shopify']),'Per-channel count and visibility');
+$cells=array_column($presence['items'],'markets','sku');
+check($cells['SKU-1']['n11']['presence']==='present'&&$cells['SKU-1']['idefix']['presence']==='present'
+    &&$cells['SKU-1']['Pazarama']['presence']==='unknown'&&$cells['SKU-2']['idefix']['presence']==='unknown'
+    &&$cells['SKU-2']['n11']['presence']==='missing','Only verified complete scans can prove absence');
+check($status->listing(2,['presence'=>'missing','query'=>'SKU-3']+$compare)['total']===1,'Search combines with absence');
+check($status->listing(2,['presence'=>'review','target'=>'idefix']+$compare)['total']===3,'Partial scans are not missing');
+check($status->listing(2,['presence'=>'all'])['total']===5,'Exclude unlisted, foreign, removed, deleted, order-only, stale, and storefront-only rows');
+check($status->listing(2,['presence'=>'all','provider'=>'Hepsiburada'])['presenceCounts']===['all'=>4,'missing'=>3,'present'=>0,'review'=>4],
+    'Across channels an unknown and a missing offer can coexist');
 check($before===$db->one('SELECT total_changes() n'),'No changes on reads');
+$db->pdo->beginTransaction();
+try{
+    foreach([8,9,10,11,12,13] as $id)$add($id,'idefix',['saleActive'=>null]);
+    $partial=$status->listing(2,['presence'=>'all','provider'=>'idefix','target'=>'n11']);
+    $partialCells=array_column($partial['items'],'markets','sku');
+    check($partial['total']===7&&$partialCells['SKU-8']['idefix']['presence']==='present'
+        &&$partialCells['SKU-8']['idefix']['status']==='unknown','Unknown sale state does not hide an existing listing');
+    foreach([11,12,13] as $id)check($partialCells['SKU-'.$id]['n11']['presence']==='review','Ambiguous identity is not missing');
+    $paged=$status->listing(2,['presence'=>'all','target'=>'n11','page'=>1]);
+    check($paged['total']===11&&count($paged['items'])===1&&$paged['presenceCounts']['all']===11,'Counts cover every page');
+    $filtered=$status->listing(2,['presence'=>'missing','target'=>'n11','page'=>1]);
+    check($filtered['page']===0&&$filtered['total']===7&&count($filtered['items'])===7,'Filter before slicing or clamping');
+}finally{$db->pdo->rollBack();}
 $db->run("INSERT INTO marketplace_publications VALUES(2,'n11','8434778029504',?,1,1,'{}','pending','',?,?)",[keyFor(5),$now,$now]);
 foreach([4,5] as $id)check($status->card(2,keyFor($id))['markets']['n11']['status']==='unknown','Existing publication by barcode or product key');
 $db->pdo->beginTransaction();
@@ -145,6 +174,9 @@ check($status->card(2,keyFor(9))['markets']['Hepsiburada']['status']==='unknown'
 $routes=new InventoryRoutes($db,new Security($db,[]));
 $client=['id'=>2,'role'=>'client','company_id'=>2];$admin=['id'=>1,'role'=>'admin'];
 foreach([[$client,'GET',[],403],[$client,'GET',['company'=>3],403],[$admin,'POST',[],405],[$admin,'GET',['provider'=>'Shopify'],400],
+    [$admin,'GET',['presence'=>'all','target'=>'Shopify'],400],[$admin,'GET',['presence'=>'invalid'],400],
+    [$admin,'GET',['presence'=>'all','target'=>'n11','provider'=>'n11'],400],[$admin,'GET',['presence'=>'all','target'=>[]],400],
+    [$client,'GET',['company'=>3,'presence'=>'all'],403],
     [$admin,'GET',['page'=>-1],400],[$admin,'GET',['provider'=>[]],400],[$admin,'GET',['filter'=>'hidden'],400],[$admin,'GET',['key'=>[]],400]] as [$user,$method,$fields,$expected]){
     $_GET=$fields+['company'=>2];
     try{$routes->handle('/api/inventory/marketplace-status',$method,$user);throw new RuntimeException('Expected route rejection');}
