@@ -14,6 +14,7 @@ final class StructuredData
         $organization = [
             '@type' => 'Organization', '@id' => $organizationId,
             'name' => 'Omnigo Global',
+            'foundingDate' => '2026',
             'legalName' => 'Omnigo Global E-Ticaret Operasyon ve Danışmanlık Limited Şirketi',
             'founder' => [
                 ['@type' => 'Person', 'name' => 'Yiğit Duman'],

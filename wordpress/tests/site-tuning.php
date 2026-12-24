@@ -13,6 +13,9 @@ namespace {
     function wp_dequeue_style($handle) { $GLOBALS['removed'][] = $handle; }
     function wp_dequeue_script($handle) { $GLOBALS['removed'][] = $handle; }
     function is_404() { return false; }
+    function get_option($name, $fallback = false) { return $name === 'blog_public' ? true : $fallback; }
+    function esc_attr($value) { return htmlspecialchars($value, ENT_QUOTES); }
+    function esc_url($value) { return esc_attr($value); }
     function is_singular(...$args) { return false; }
     function get_query_var($key) { return 1; }
     function get_post_type_archive_link($type) { return 'https://omnigoglobal.com/blog/'; }
@@ -29,7 +32,7 @@ namespace {
     function add_query_arg($key, $value, $url) { return rewrite_query($url, [$key => $value]); }
 }
 namespace Omnigo\Blog {
-    final class SitePages { public static function details() { return $GLOBALS['state']['known'] ?? true; } }
+    final class SitePages { public static function details(): ?array { return ($GLOBALS['state']['known'] ?? true) ? ['title' => 'Test'] : null; } }
     final class Frontend {
         public static function active() { return $GLOBALS['state']['blog'] ?? false; }
         public static function parameter($key) { return $GLOBALS['state']['params'][$key] ?? ''; }
@@ -61,13 +64,21 @@ namespace {
     foreach ([[], ['admin' => true], ['preview' => true], ['known' => false], ['content' => '[latepoint_book_button]'], ['builder' => '{"widgetType":"latepoint-booking-form"}'], ['keep' => true]] as $case) {
         $state = $case; $removed = [];
         \Omnigo\Blog\PublicAssets::trimBookingAssets();
-        check($removed === ($case === [] ? ['latepoint-main-front', 'latepoint-main-front', 'latepoint-vendor-front'] : []), 'Randevu dosyası koruma koşulu hatalı');
+        $fonts = isset($case['admin']) || isset($case['preview']) || isset($case['known'])
+            ? [] : ['astra-google-fonts', 'elementor-gf-roboto', 'elementor-gf-robotoslab'];
+        $booking = $case === [] ? ['latepoint-main-front', 'latepoint-main-front', 'latepoint-vendor-front'] : [];
+        check($removed === array_merge($fonts, $booking), 'Yazı tipi veya randevu dosyası koruma koşulu hatalı');
     }
     foreach ([['arama' => 'stok', 'kategori' => 'musteri-portali'], ['kategori' => 'musteri-portali'], []] as $params) {
         $state = ['known' => false, 'blog' => true, 'params' => $params];
         $url = \Omnigo\Blog\Seo::data()['url'];
-        $expected = 'https://omnigoglobal.com/blog/' . ($params ? '?' . http_build_query($params) : '');
-        check($url === $expected, 'Canonical sorgu parametreleri bozuldu: ' . $url);
+        $expected = 'https://omnigoglobal.com/blog/';
+        check($url === $expected, 'Arşivin kalıcı adresi değişti: ' . $url);
+        ob_start();
+        \Omnigo\Blog\Seo::head();
+        $head = ob_get_clean();
+        check(str_contains($head, '<link rel="canonical" href="' . $expected . '">'), 'Arşiv adresi eksik');
+        check(str_contains($head, '<meta name="robots" content="' . ($params ? 'noindex, follow"' : 'index, follow,')), 'Filtreli sayfa indeksleme kuralı hatalı');
     }
     echo "7 gerçek sayfa: tek main, korunan bağlantı/form/scriptler, randevu korumaları ve 3 canonical senaryosu geçti.\n";
 }

@@ -46,7 +46,7 @@ final class Seo
             return $page + ['image' => Images::url('omnigo-analiz-masasi', 1440), 'socialTitle' => $page['title'], 'socialDescription' => $page['description']];
         }
         if (PortalPage::active()) {
-            $description = 'Panel satışları, analiz ve raporlar, aktif çalışmalar, hakedişler, şehir dışı sevkiyat ve destek taleplerinizi Omnigo müşteri portalından takip edin.';
+            $description = 'OG İş Ortağım ile sipariş, stok ve hakedişlerinizi takip edin. Rakip fiyatlarını ve kârlılığı karşılaştırın, Omnigo AI’ı örnek verilerle deneyin.';
             return ['title' => self::title(''), 'description' => $description, 'url' => home_url('/musteri-portali/'), 'image' => Images::url('omnigo-analiz-masasi', 1440), 'socialTitle' => self::title(''), 'socialDescription' => $description];
         }
         $id = is_singular() ? get_queried_object_id() : 0;

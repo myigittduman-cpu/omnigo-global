@@ -38,7 +38,13 @@ $sample = '<div class="og-site"><main><p>Başka sayfa</p></main><footer class="o
 if (\Omnigo\Blog\ServicePortfolio::update($sample) !== $sample) throw new RuntimeException('İlgisiz sayfaya hizmet eklendi.');
 $references = file_get_contents(dirname(__DIR__) . '/omnigo-blog/templates/references.php');
 foreach (['portal.omnigoglobal','yonetim.omnigoglobal','api/','iframe','₺','hakediş','vergi','@','screenshot','uploads/'] as $private) if (str_contains(mb_strtolower($references), $private)) throw new RuntimeException('Referans sayfasında özel veri veya ekran kaynağı var: ' . $private);
-if (!str_contains($references, "plugins_url('assets/references/'") || substr_count($references, '<img ') !== 8) throw new RuntimeException('Referans görselleri izin listesine uymuyor.');
+$allowedImages = ['fiesta-logo.png', 'terzioglu-logo.png', 'vizyona-logo.webp', 'fiesta-web-preview.jpg',
+    'vizyona-web-v1.png', 'vizyona-online-launch-v1.png', 'vizyona-online-categories-v1.png', 'vizyona-online-menu-v1.png'];
+preg_match_all('~<img src="<\?php echo esc_url\(\$referenceAssets \. \x27([^\x27]+)\x27\); \?>"~', $references, $sources);
+if (!str_contains($references, "plugins_url('assets/references/'") || $sources[1] !== $allowedImages
+    || substr_count($references, '<img ') !== count($allowedImages) + 1
+    || substr_count($references, "<img src=\"<?php echo esc_url(plugins_url('assets/portal-overview-20261102.webp', ROOT . '/omnigo-blog.php')); ?>\"") !== 1)
+    throw new RuntimeException('Referans görselleri izin listesine uymuyor.');
 if (str_contains($references, 'https://') || preg_match('/<a\b/i', $references)) throw new RuntimeException('Referanslara dış bağlantı eklenmemeli.');
 if (substr_count($references, '<article class="ogp-reference-brand">') !== 3 || !str_contains($references, 'Temsili verilerle örnek görünüm')) throw new RuntimeException('Üç marka ve doğru görsel açıklamaları korunmalı.');
 echo "Hizmet ekleme, mevcut içerik/script koruma, menü ve referans gizlilik kontrolleri geçti.\n";

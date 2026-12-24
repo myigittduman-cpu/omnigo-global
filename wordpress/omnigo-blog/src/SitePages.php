@@ -48,7 +48,7 @@ final class SitePages
             'referanslarimiz' => ['E-Ticaret, Web ve Mobil Proje Referansları', 'Vizyona için e-ticaret sitesi, Vizyona Online mobil uygulaması, kurumsal web sitesi ve pazaryeri yönetimi çalışmalarımızın kapsamını inceleyin.'],
             'omnigo-yaklasimi' => ['Omnigo Yaklaşımı', 'Mevcut durumu analiz ediyor, öncelikleri birlikte belirliyor ve e-ticaret operasyonunu düzenli takip ediyoruz. Omnigo Global çalışma yaklaşımını inceleyin.'],
             'is-birligi-modelimiz' => ['İş Birliği Modelimiz', 'Pazaryeri yönetimi, web ve mobil projelerde ihtiyaç analizi, tasarım, geliştirme, yayın ve takip adımlarımızı keşfedin.'],
-            'hakkimizda' => ['Hakkımızda: E-Ticaret ve Dijital Çözümler', 'Omnigo Global E-Ticaret Operasyon ve Danışmanlık Limited Şirketi. Pazaryeri yönetimi, e-ticaret, mobil ve kurumsal web projelerinde çalışma biçimimizi tanıyın.'],
+            'hakkimizda' => ['Omnigo Hakkında', 'Omnigo Global, 2026’da Ankara’da Yiğit Duman ve Mertkal Tekkaya tarafından kuruldu. Pazaryeri yönetimi, e-ticaret, web ve mobil projelerimizi tanıyın.'],
             'iletisim' => ['İletişim ve Ankara Ofisimiz', 'Pazaryeri yönetimi, e-ticaret sitesi veya mobil uygulama projenizi konuşalım. Omnigo Global iletişim bilgileri ve Çankaya, Ankara ofis adresi.'],
             'gorusme-talebi' => ['Görüşme Talebi', 'Markanızın satış kanallarını ve ihtiyaçlarını paylaşın. Omnigo Global ile pazaryeri yönetimi, e-ticaret sitesi, mobil uygulama veya kurumsal web projeniz için görüşme planlayın.'],
             'gizlilik-ve-kisisel-veriler' => ['Gizlilik ve Kişisel Veriler', 'Omnigo Global web sitesi ve görüşme formunda kişisel verilerin işlenmesi, kullanım amaçları ve başvuru yolları hakkında bilgilendirme.'],
