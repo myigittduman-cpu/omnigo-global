@@ -58,7 +58,17 @@ final class InventoryMarketplaceStatus
         }
     }
 
-    private function sellerProducts(int $company,array $input,bool $showPrices,bool $requireDigest):array
+    /** Internal-only batch. Never take this filter from the public product request. */
+    public function simulationProducts(int $company,string $provider,array $listingKeys):array
+    {
+        if(!$listingKeys||count($listingKeys)>50)throw new \InvalidArgumentException('En fazla 50 ilan seçin.');
+        foreach($listingKeys as $key){
+            if(!is_string($key)||!preg_match('/^[a-f0-9]{64}$/D',$key))throw new \InvalidArgumentException('Geçersiz ilan.');
+        }
+        return $this->sellerProducts($company,['provider'=>$provider,'pageSize'=>50],true,false,array_values($listingKeys));
+    }
+
+    private function sellerProducts(int $company,array $input,bool $showPrices,bool $requireDigest,array $listingKeys=[]):array
     {
         $page=filter_var($input['page']??0,FILTER_VALIDATE_INT,['options'=>['min_range'=>0,'max_range'=>100000]]);
         $pageSize=filter_var($input['pageSize']??20,FILTER_VALIDATE_INT);
@@ -87,10 +97,11 @@ final class InventoryMarketplaceStatus
             $reviews[$key]=max($reviews[$key]??0,strtotime($review['created']));
         }
         $sellerRows=InventorySourceStock::excludeCatalogOnlySql($this->db);
+        $scope=$listingKeys?' AND l.listing_key IN ('.implode(',',array_fill(0,count($listingKeys),'?')).')':'';
         $rows=$this->db->run("SELECT l.product_key,l.listing_key,l.sku,l.remote_id,l.source_quantity,l.observed_at,l.evidence,p.title
             FROM inventory_listings l LEFT JOIN inventory_products p ON p.company_id=l.company_id AND p.product_key=l.product_key
-            WHERE l.company_id=? AND l.provider=? AND l.source_quantity>0 AND l.remote_id NOT LIKE 'order-sku:%' AND $sellerRows
-            ORDER BY l.sku,l.listing_key",[$company,$provider]);
+            WHERE l.company_id=? AND l.provider=? AND l.source_quantity>0 AND l.remote_id NOT LIKE 'order-sku:%' AND $sellerRows$scope
+            ORDER BY l.sku,l.listing_key",[$company,$provider,...$listingKeys]);
         $total=0;$unverifiedCount=0;$items=[];$last=[];
         $activeOffers=[];
         while($row=$rows->fetch()){
@@ -143,6 +154,10 @@ final class InventoryMarketplaceStatus
             if($offer['status']!==$filter)continue;
             unset($offer['identifiers'],$offer['previousCodes']);
             $offer['sku']=$sku;
+            if($listingKeys){
+                $offer['campaign']=!empty($evidence['campaignActive'])||!empty($evidence['campaignId'])
+                    ||!empty($evidence['campaignPriceCents'])||!empty($evidence['promotionActive']);
+            }
             if(!$showPrices)unset($offer['priceCents']);
             // Keep at most two pages in memory, including when a refresh removes the requested page.
             if($total%$pageSize===0)$last=[];
@@ -151,7 +166,7 @@ final class InventoryMarketplaceStatus
             if($total===($page+1)*$pageSize)$items=$last;
         }
         if(!$items){$items=$last;$page=intdiv(max(0,$total-1),$pageSize);}
-        if($filter==='active'&&isset($channel['activeOffers'])){
+        if(!$listingKeys&&$filter==='active'&&isset($channel['activeOffers'])){
             $result['complete']=MiraklActiveOffers::matches($channel['activeOffers'],$activeOffers);
         }
         return $result+compact('items','total','page','unverifiedCount');

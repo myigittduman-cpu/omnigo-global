@@ -95,3 +95,9 @@ try{
     file_put_contents($checkpoint,json_encode(['cursor'=>$cursor],JSON_THROW_ON_ERROR),LOCK_EX);
 }catch(\Throwable $error){error_log('Omnigo bağlantı kontrolü kuyruğu: '.get_class($error));}
 
+
+try {
+    \Omnigo\SmartPriceSimulation::create($db)->tick(time());
+} catch (\Throwable $error) {
+    error_log('Omnigo smart price simulation: '.get_class($error));
+}

@@ -181,6 +181,7 @@ export function openCompetitorAnalysis(state){
     ${[['all','Tümü'],['won','Buybox kazanıldı'],['lost','Buybox kaybedildi'],['mine','Sizde'],['other','Sizde değil'],['priced','Rakip fiyatı var'],['missing','Rakip fiyatı yok']].map(([key,label])=>`<button class="btn" type="button" data-competitor-filter="${key}" aria-pressed="${key==='all'}">${esc(t(label))}</button>`).join('')}
    </div>
    <div class="competitor-info"><strong role="status"></strong>
+    ${state.user?.role==='admin'&&!state.user.websiteOnly&&!state.data?.publicDemo?html`<button type="button" class="btn" data-smart-prices>Akıllı Fiyat Yönetimi</button>`:''}
     <span>Kargo hariç · Fark = satış fiyatı − en düşük rakip. Fiyatlarınız değişmez.</span>
     <span>Son 6 saatte rakip fiyatı doğrulananlar sayfada önce gösterilir. Saatler Türkiye saatidir.</span>
    </div>
@@ -250,6 +251,19 @@ export function openCompetitorAnalysis(state){
   if(!model.loading)void load();
  }
  configureSearchInput(input);
+ const smart=dialog.querySelector('[data-smart-prices]');
+ if(smart)smart.onclick=async()=>{
+  if(!current()||state.user?.role!=='admin')return;
+  smart.disabled=true;
+  try{
+   const {openSmartPrices}=await import('./smart-price.js');
+   if(!current())return;
+   const provider=model.provider;
+   const rows=lastPage&&validPage(state,provider,lastPage)&&offerSourceReady(lastPage)?lastPage.items:[];
+   openSmartPrices(state,dialog,provider,rows,()=>allowed()&&model.provider===provider);
+  }catch{if(current())toast(t('Simülasyon ekranı açılamadı. Yeniden deneyin.'));}
+  finally{smart.disabled=false;}
+ };
  const syncTabs=bindOfferTabs(dialog,frame,current,()=>model.provider);
  bindIdentifierCopy(dialog,current);
  dialog.querySelector('.close').onclick=()=>dialog.close();

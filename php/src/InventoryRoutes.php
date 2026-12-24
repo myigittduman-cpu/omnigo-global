@@ -7,6 +7,7 @@ final class InventoryRoutes
     public function __construct(private Database $db,private Security $security){}
     public function handle(string $path,string $method,array $user):void
     {
+        if($path==='/api/smart-prices')SmartPriceSimulation::create($this->db)->handle($this->security,$user,$method);
         if(!preg_match('#^/api/inventory(?:/(commands|history|product|products|matching|start|visibility|image|purchase-price|purchase-price-import|price-preview|local-price|product-stock|marketplace-products|marketplace-status|marketplace-changes|categories|category-assignment|'.implode('|',InventoryContentRoutes::ROUTES).'))?$#D',$path,$match))return;
         $maintenance=dirname(__DIR__).'/storage/inventory-engine-maintenance.flag';
         if($method!=='GET'&&is_file($maintenance)&&filemtime($maintenance)>time()-300)Http::fail(503,'Stok altyapısı kısa süreli bakımda. Girdiğiniz bilgileri koruyup birazdan yeniden deneyin.');

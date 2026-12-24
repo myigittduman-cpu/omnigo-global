@@ -124,3 +124,27 @@ dialog.competitor-analysis{
  .competitor-analysis .competitor-filters .btn{flex:none;min-height:44px}
  .competitor-analysis .competitor-scroll :is(th,td){padding:13px 10px}
 }
+.competitor-analysis [data-smart-prices]{margin-inline-start:auto}
+.smart-price-dialog .smart-content,.smart-price-dialog .smart-content form.smart-editor{
+ display:grid;gap:16px;grid-template-columns:minmax(0,1fr);min-width:0;overflow-wrap:anywhere
+}
+.smart-price-dialog .smart-content form.smart-editor{grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));align-items:end}
+.smart-price-dialog .smart-content :is(p,h3,.smart-actions){grid-column:1/-1;margin:0}
+.smart-price-dialog :is(h3,strong,[data-smart-key]){color:var(--analysis-gold)}
+.smart-price-dialog [data-smart-key]{font:inherit;text-align:start;white-space:normal;background:none;padding:6px 0;border:none;cursor:pointer;overflow-wrap:anywhere}
+.smart-price-dialog .smart-actions{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.smart-price-dialog .smart-actions strong{margin-inline-end:auto}
+.smart-price-dialog .smart-counts{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+.smart-price-dialog .smart-counts>div{display:grid;gap:8px;align-content:space-between;padding:16px;border-radius:12px;border:1px solid var(--analysis-line);background:var(--control-surface,#172132)}
+.smart-price-dialog .smart-counts strong{font-size:1.35em}
+.smart-price-dialog .smart-content label{display:grid;gap:8px;min-width:0}
+.smart-price-dialog .smart-content select{width:100%;min-width:0;height:46px;font-size:16px;text-overflow:ellipsis}
+.smart-price-dialog .smart-content .smart-active{display:flex;align-items:center}
+.smart-price-dialog .smart-editor .smart-active input{width:22px;height:22px;padding:0}
+.smart-price-dialog .competitor-scroll td:last-child{min-width:240px;white-space:normal}
+.smart-price-dialog [role=status]:empty,.smart-price-dialog .form-error:empty{display:none}
+@media(max-width:700px){
+ .smart-price-dialog .smart-counts{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .competitor-analysis [data-smart-prices]{width:100%}
+ .smart-price-dialog .smart-actions strong{width:100%}
+}
