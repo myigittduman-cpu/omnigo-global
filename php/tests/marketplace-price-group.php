@@ -148,14 +148,15 @@ $pttGateway=new class implements \Omnigo\MarketplaceAsyncPriceGateway {
         return ['merchantSku'=>$sku,'remoteIds'=>['PTT-32'],'salePriceCents'=>279900,'saleActive'=>true];
     }
 };
-$pttWorker=new MarketplacePriceWorker($db,MarketplaceStockPilot::load(),fn()=>[],fn()=>$pttGateway);
+$db->run("UPDATE companies SET name='VIZYONA' WHERE id=2");
+$pttWorker=new MarketplacePriceWorker($db,MarketplaceStockPilot::load(),fn()=>['enabled'=>true],fn()=>$pttGateway);
 $pttWorker->tick(time()+30);
 if($q->results(2,'ptt-price-mismatch')[0]['state']!=='uncertain')
     throw new RuntimeException('Sonucu beklenen PTT fiyat işlemi kesin hataya dönüşmemeli.');
 if((int)$db->one("SELECT due FROM marketplace_price_jobs WHERE request_id='ptt-price-mismatch'")['due']<time()+86000)
     throw new RuntimeException('Old pending receipts should be checked at most once per day.');
 $pttGateway->tracking='done';
-$db->run("UPDATE marketplace_price_jobs SET due=0 WHERE request_id='ptt-price-mismatch'");
+$db->run("UPDATE marketplace_price_jobs SET message='Yetki veya mağaza bağlantısı değişti.' WHERE request_id='ptt-price-mismatch'");
 $pttWorker->tick(time()+30);
 $pttResult=$q->results(2,'ptt-price-mismatch')[0];
 if($pttResult['state']!=='failed'||$pttResult['message']!==MarketplacePriceWorker::PTT_PRICE_DIFFERENT)

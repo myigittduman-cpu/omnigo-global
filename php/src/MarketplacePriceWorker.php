@@ -18,15 +18,22 @@ final class MarketplacePriceWorker
     {
         if(!IntegrationImportSchema::tableAvailable($this->db,'marketplace_price_jobs','state'))return false;
         $now=time();
-        $j=$this->db->one("SELECT q.* FROM marketplace_price_jobs q WHERE q.due<=?
+        $j=$this->db->one("SELECT q.* FROM marketplace_price_jobs q WHERE (q.due<=? OR
+            (q.provider='pttavm' AND q.state='uncertain' AND q.receipt IS NOT NULL AND q.receipt<>''
+             AND q.created<? AND q.message='Yetki veya mağaza bağlantısı değişti.'))
             AND (q.state IN ('queued','checking') OR
                 (q.state='uncertain' AND (q.created>=? OR (q.provider='pttavm' AND q.receipt IS NOT NULL AND q.receipt<>'' AND q.created>=?))
                 AND NOT EXISTS (SELECT 1 FROM marketplace_price_jobs newer WHERE newer.company_id=q.company_id
                     AND newer.provider=q.provider AND newer.listing_key=q.listing_key
                     AND newer.request_id<>q.request_id AND newer.created>=q.created)))
             ORDER BY CASE WHEN q.state='uncertain' THEN 1 ELSE 0 END,q.due,q.created LIMIT 1",
-            [$now,$now-self::READBACK_RETENTION,$now-self::PTT_RECEIPT_RETENTION]);
+            [$now,$now-self::READBACK_RETENTION,$now-self::READBACK_RETENTION,$now-self::PTT_RECEIPT_RETENTION]);
         if(!$j)return false;
+        if($j['state']==='uncertain' && $j['provider']==='pttavm' && !empty($j['receipt'])
+            && (int)$j['created']<$now-self::READBACK_RETENTION){
+            $this->reconcileArchivedReceipt($j,$deadline);
+            return true;
+        }
         $c=(int)$j['company_id'];$checking=$j['state']!=='queued';$attempt=(int)$j['attempts']+1;
         $state=$j['state'];$msg=null;$receipt=$j['receipt'];$delay=min(180,10*2**min($attempt,4));
         $readStarted=null;$stockKey=null;$stockWarning=null;
@@ -128,10 +135,7 @@ final class MarketplacePriceWorker
             $state=!$checking||($explicitRejections&&$e instanceof \DomainException)?'failed':'uncertain';
             $msg=$e instanceof \DomainException?$e->getMessage():'Fiyat işlemi tamamlanamadı.';
         }
-        if($state==='uncertain'){
-            $oldReceipt=$j['provider']==='pttavm'&&$receipt!==null;
-            $delay=max($delay,$oldReceipt&&$now-(int)$j['created']>self::READBACK_RETENTION?86400:self::READBACK_RETRY);
-        }
+        if($state==='uncertain')$delay=max($delay,self::READBACK_RETRY);
         if($stockWarning!==null)$msg=trim(($msg??'').' '.$stockWarning);
         $clearStock=$stockKey!==null&&($j['state']!=='queued'||$checking)&&in_array($state,['queued','failed','succeeded'],true);
         $save=function()use($j,$state,$delay,$attempt,$receipt,$msg,$c,$clearStock,$stockKey):void {
@@ -146,6 +150,45 @@ final class MarketplacePriceWorker
         }elseif($clearStock)TransactionRetry::run($this->db,$save);
         else $save();
         return true;
+    }
+
+    /** Historical status only. Never enter the price submission or inventory persistence paths. */
+    private function reconcileArchivedReceipt(array $job,int $deadline):void
+    {
+        $company=(int)$job['company_id'];
+        $state='uncertain';
+        $message='Eski PTT AVM işleminin sonucu henüz doğrulanamadı.';
+        try{
+            $version=MarketplaceStockJob::connectionVersion($this->db,$company,'pttavm');
+            if(!$version||$version!==(int)$job['connection_version']
+                ||!MarketplaceStockPolicy::activeOperator($this->db,$company,(int)$job['actor_id'])){
+                throw new \DomainException();
+            }
+            $config=($this->configuration)($company,'pttavm');
+            if(empty($config['enabled']))throw new \DomainException();
+            $gateway=$this->gateways?($this->gateways)('pttavm'):MarketplaceStockJob::gateway('pttavm',$this->db,$company);
+            $price=(int)$job['price'];
+            $status=$gateway->priceStatus($config,$job['receipt'],$price,$deadline);
+            if($status==='done'){
+                $row=MarketplaceStockJob::read($gateway,$config,$job['sku'],$job['remote_id'],$deadline);
+                if(($row['merchantSku']??null)!==$job['sku']||($row['remoteIds']??[])!==[$job['remote_id']]
+                    ||($row['saleActive']??null)!==true||!is_int($row['salePriceCents']??null)||$row['salePriceCents']<=0){
+                    throw new \DomainException();
+                }
+                $state=$row['salePriceCents']===$price?'succeeded':'failed';
+                $message=$state==='failed'?self::PTT_PRICE_DIFFERENT:null;
+            }elseif($status==='failed'){
+                $state='failed';
+                $message='PTT AVM işlemi reddetti.';
+            }
+        }catch(\Throwable){
+            // Missing evidence leaves the original receipt available for the next daily read.
+        }
+        $this->db->run("UPDATE marketplace_price_jobs SET state=?,message=?,due=?,attempts=attempts+1
+            WHERE company_id=? AND provider='pttavm' AND request_id=? AND listing_key=?
+              AND state='uncertain' AND receipt=? AND connection_version=? AND attempts=?",
+            [$state,$message,time()+86400,$company,$job['request_id'],$job['listing_key'],
+                $job['receipt'],$job['connection_version'],$job['attempts']]);
     }
 
     /** Persist the exact live quantity with the claim, before making any external call. */
