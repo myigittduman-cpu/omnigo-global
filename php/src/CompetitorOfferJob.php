@@ -65,7 +65,9 @@ final class CompetitorOfferJob
         $turn = $state['turn'] ?? ($groups['others'] ? 0 : 2);
         $state['turn'] = ($turn + 1) % 3;
         $base = ['connected'=>count($pairs), 'unavailable'=>$unavailable];
-        $order = $turn === 2 ? ['amazon','others'] : ['others','amazon'];
+        // A slightly early cron tick must not cost Amazon another full rotation.
+        $due = count($groups['amazon']) === 1 && isset($state['amazonAt']) && $state['amazonAt'] <= $now - 180;
+        $order = $turn === 2 || $due ? ['amazon','others'] : ['others','amazon'];
         $id = null;
         foreach ($order as $group) {
             $ids = $groups[$group];
@@ -147,7 +149,7 @@ final class CompetitorOfferJob
         $keys = [];
         if ($positions) {
             $marks = implode(',', array_fill(0, count($positions), '?'));
-            $rows = $this->db->all("SELECT listing_key,sku,evidence FROM inventory_listings
+            $rows = $this->db->all("SELECT listing_key,sku,evidence,remote_id FROM inventory_listings
                 WHERE company_id=? AND provider=? AND listing_key IN ($marks)
                 AND remote_id NOT LIKE 'order-sku:%' AND source_quantity>0",
                 [$company, MarketplaceCatalog::LABELS[$provider], ...array_keys($positions)]);
@@ -172,7 +174,7 @@ final class CompetitorOfferJob
         if (($e['identityVerified'] ?? false) !== true || !in_array($e['saleActive'] ?? null, [1,true], true)
             || !empty($e['deleted']) || !empty($e['catalogRemoved'])) return false;
         $id = match ($provider) {
-            'trendyol' => $e['barcode'] ?? null,
+            'trendyol' => CompetitorOfferReader::trendyolBarcode($row, $e),
             'hepsiburada' => $e['sourceCatalogId'] ?? null,
             'amazontr' => $row['sku'],
             default => $e['displayIdentifiers']['catalogId'] ?? $e['invoiceCatalogId'] ?? null,

@@ -63,10 +63,24 @@ final class CompetitorOfferReader
         if (time() >= $deadline) throw new SyncFailure(408);
     }
 
+    /** Trendyol variant barcodes can be seller-defined and need not be GTINs. */
+    public static function trendyolBarcode(array $row, array $evidence): ?string
+    {
+        $barcode = $evidence['barcode'] ?? '';
+        if ($barcode !== '') return is_string($barcode) ? $barcode : null;
+        $id = $row['remote_id'] ?? null;
+        if (!is_string($id) || $id === '' || str_starts_with($id, 'order-sku:')
+            || ($evidence['identityVerified'] ?? false) !== true
+            || !empty($evidence['deleted']) || !empty($evidence['catalogRemoved'])
+            || ($row['listing_key'] ?? null) !== hash('sha256', $id)
+            || ($evidence['sourceBarcode'] ?? $id) !== $id) return null;
+        return $id;
+    }
+
     private function products(string $provider, array $keys): array
     {
         $marks = implode(',', array_fill(0, count($keys), '?'));
-        $rows = $this->db->all("SELECT listing_key,sku,evidence FROM inventory_listings
+        $rows = $this->db->all("SELECT listing_key,sku,evidence,remote_id FROM inventory_listings
             WHERE company_id=? AND provider=? AND listing_key IN ($marks)
             AND remote_id NOT LIKE 'order-sku:%' AND source_quantity>0",
             [$this->company, MarketplaceCatalog::LABELS[$provider], ...$keys]);
@@ -76,7 +90,7 @@ final class CompetitorOfferReader
             $evidence = json_decode($row['evidence'], true, 64, JSON_THROW_ON_ERROR);
             if (!in_array($evidence['saleActive'] ?? null, [1,true], true)) throw new SyncFailure(409);
             $id = match ($provider) {
-                'trendyol' => $evidence['barcode'] ?? null,
+                'trendyol' => self::trendyolBarcode($row, $evidence),
                 'hepsiburada' => $evidence['sourceCatalogId'] ?? null,
                 'amazontr' => $row['sku'],
                 default => $evidence['displayIdentifiers']['catalogId'] ?? $evidence['invoiceCatalogId'] ?? null,

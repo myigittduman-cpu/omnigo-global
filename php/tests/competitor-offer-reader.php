@@ -41,6 +41,17 @@ foreach (['trendyol','hepsiburada','amazontr','koctas','mediamarkt','teknosa'] a
 }
 $db->run('CREATE TABLE companies(id INTEGER, name TEXT)');
 $db->run("INSERT INTO companies VALUES (17,'Örnek Mağaza')");
+$vendorId = 'SKU-007';
+$vendorKey = hash('sha256',$vendorId);
+$verified = ['identityVerified'=>true,'saleActive'=>true,'barcode'=>'','sourceBarcode'=>$vendorId];
+$db->run("INSERT INTO inventory_listings VALUES (17,'Trendyol',?,?,?,?,2)", [
+    $vendorKey,'stock',json_encode($verified,JSON_THROW_ON_ERROR),$vendorId,
+]);
+$identity = ['remote_id'=>$vendorId,'listing_key'=>$vendorKey];
+foreach ([['identityVerified'=>false],['sourceBarcode'=>'wrong'],['deleted'=>true],['catalogRemoved'=>true]] as $invalid) {
+    $check(CompetitorOfferReader::trendyolBarcode($identity,$invalid+$verified)===null,'Reject conflicting variant');
+}
+$check(CompetitorOfferReader::trendyolBarcode(['listing_key'=>$key]+$identity,$verified)===null,'Reject wrong key');
 $db->run('PRAGMA query_only=ON');
 $load = static function (int $company, string $provider): array {
     if ($company !== 17) throw new RuntimeException('Credentials requested for wrong tenant.');
@@ -149,5 +160,8 @@ $queue[] = ['status'=>429, 'retryAfter'=>90];
 $reject(fn()=>$reader->read('koctas',[$key],$deadline),429);
 $queue[] = ['status'=>200, 'body'=>'invalid'];
 $reject(fn()=>$reader->read('koctas',[$key],$deadline),502);
+$queue[] = $mock(['buyboxInfo'=>[['barcode'=>$vendorId,'buyboxOrder'=>2,'buyboxPrice'=>3]]]);
+$rows = $reader->read('trendyol',[$vendorKey],$deadline);
+$check(json_decode(end($calls)[3],true)['barcodes']===[$vendorId] && $rows[$vendorKey]['lowestCompetitorCents']===300,'Verified variant barcode');
 $check(!$queue && count($writes)===count($calls) && !in_array(true,$writes,true), 'No write requests');
 echo "Competitor reader: $checks checks passed.\n";

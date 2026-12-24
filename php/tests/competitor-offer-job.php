@@ -115,6 +115,9 @@ foreach (['saved','idle','idle','saved'] as $expectedState) {
     $check($job->run($state,time()+20)['state']===$expectedState, 'single Amazon seller');
 }
 $amazonOnly = false;
+$state = ['turn'=>0,'amazonAt'=>time()-181];
+$check($job->run($state,time()+20)['provider']==='amazontr','Recover delayed Amazon turn');
+$check($job->run($state,time()+20)['provider']!=='amazontr','Respect Amazon interval');
 $state = ['turn'=>2,'pairs'=>['1:amazontr'=>['retryAt'=>time()+600]]];
 $check($job->run($state,time()+20)['provider']==='trendyol', 'fallback from unavailable Amazon');
 echo "competitor-offer-job OK\n";
