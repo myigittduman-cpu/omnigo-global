@@ -1,3 +1,4 @@
+import {orderStatusOptions} from './order-operations.js';
 import {api} from './api.js';
 import {paintContent} from './content-paint.js';
 import {takeNavigationRead} from './navigation-prefetch.js';
@@ -22,8 +23,8 @@ export function bindManagementOrders(root,state){
  if(root.pageRefresh||state.user?.role!=='admin'||!(Number(state.company)>0))return;
  const token=workspaceToken(state);
  const current=()=>root.isConnected&&sameWorkspace(state,token)&&state.user?.role==='admin'&&state.view===(shopify?'shopify':'orders');
- const model={productMode:shipmentProductMode(token.company),query:'',provider:shopify?'shopify':'all',province:'all',page:0,pageSize:15,data:null};
- const snapshot=pageSnapshot(state,shopify?'shopify-managementOrders':'managementOrders',['query','provider','province','page','pageSize','data']);
+ const model={status:'all',productMode:shipmentProductMode(token.company),query:'',provider:shopify?'shopify':'all',province:'all',page:0,pageSize:15,data:null};
+ const snapshot=pageSnapshot(state,shopify?'shopify-managementOrders':'managementOrders',['query','status','provider','province','page','pageSize','data']);
  snapshot.restore(model);
  const reads=latestPageRead(model,current);
  root.innerHTML=managementOrdersShell(model);
@@ -36,6 +37,7 @@ export function bindManagementOrders(root,state){
   Boolean(document.querySelector('.order-detail-dialog[open]'))||
   Object.entries(filters()).some(([key,value])=>value!==model[key]);
  function paint(data){
+  if(data?.orderStatuses)paintContent(form.elements.namedItem('status'),orderStatusOptions({...model,data}));
   const requestFilter=providerSelect.value;
   if(!shopify&&paintContent(providerSelect,managementOrderProviderOptions(data))){
    providerSelect.value=requestFilter||model.provider;
@@ -50,7 +52,7 @@ export function bindManagementOrders(root,state){
   if(!current()||(background&&(model.loading||isEditing())))return;
   const request=reads.begin();
   if(!background)frame.setAttribute('aria-busy','true');
-  const query=new URLSearchParams({company:token.company,view:'management',query:model.query,provider:model.provider,province:model.province,page,pageSize});
+  const query=new URLSearchParams({company:token.company,view:'management',query:model.query,provider:model.provider,...(model.status&&model.status!=='all'?{status:model.status}:{}),province:model.province,page,pageSize});
   try{
    const url='/admin/orders?'+query;
    const preview=!shopify&&!model.data&&takeNavigationRead(state,'orders',url);

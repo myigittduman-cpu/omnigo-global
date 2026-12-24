@@ -10,6 +10,13 @@ final class SupportRoutes
         if(!str_starts_with($path,'/api/support/'))return;
         if($method!=='GET')ClientSessionOperator::requireName($user);
         $company=$this->security->company($user,$_GET['company']??null);$repo=new SupportRepository($this->db);
+        if(in_array($path,['/api/support/market-cases','/api/support/market-cases/reply'],true)){
+            $cases=new MarketplaceCases($this->db,$company,new DeliveryCipher(dirname(__DIR__).'/storage/backup.key'));
+            $reply=str_ends_with($path,'/reply');
+            if($method==='GET'&&!$reply)Http::json($cases->listing($user));
+            if($method==='POST')Http::json($cases->save($user,Http::body(),$reply));
+            Http::fail(405,'Takip işlemi desteklenmiyor.');
+        }
         if(!$repo->ready())Http::fail(503,'Destek alanı hazırlanıyor. Biraz sonra tekrar deneyin.');
         if($path==='/api/support/tickets'){
             if($method==='GET'){

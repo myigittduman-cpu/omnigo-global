@@ -63,7 +63,7 @@ final class UpcomingPayoutAdapter implements ScheduledReadAdapter
         $this->delay = 60;
         $store = new UpcomingPayoutStore($this->db);
         $pilot = $companyId === $store->pilot();
-        $groupByTuesday = $pilot && $this->provider === 'hepsiburada';
+        $groupByTuesday = $this->provider === 'hepsiburada';
         $connection = $store->connection($companyId,$this->provider);
         $settings = $this->vault->get($companyId,$this->provider);
         if (!$connection || empty($settings['enabled'])) throw new SyncFailure(403);
@@ -78,9 +78,10 @@ final class UpcomingPayoutAdapter implements ScheduledReadAdapter
         $pazarama = $this->provider === 'pazarama';
         $windowDays = $pazarama ? 14 : 30;
         if (($scan['connection'] ?? null) !== $connection || ($scan['today'] ?? '') !== $start
+            || ($groupByTuesday && empty($scan['weekly']))
             || ($pazarama && isset($payload['retryWindow']))
             || time()-(int)($scan['startedAt'] ?? 0) >= self::REFRESH_INTERVAL) {
-            $scan = ['connection'=>$connection, 'today'=>$start, 'window'=>$first->format('Y-m-d'),
+            $scan = ['weekly'=>$groupByTuesday, 'connection'=>$connection, 'today'=>$start, 'window'=>$first->format('Y-m-d'),
                 'cursor'=>0, 'count'=>null, 'seen'=>[], 'days'=>[],'startedAt'=>time()];
             if ($pazarama) {
                 $scan['anchor'] = $scan['window'] = PazaramaDateWindow::financeStart(
@@ -114,7 +115,7 @@ final class UpcomingPayoutAdapter implements ScheduledReadAdapter
             unset($payload['scan']);
             $known=[...($payload['knownDates']??[]),...array_keys($payload['published']['days']??[]),...array_keys($scan['days'])];
             $payload['knownDates']=array_values(array_unique(array_filter($known,static fn(string $day):bool=>$day>=$start)));
-            $payload['published'] = ['connection'=>$connection, 'checkedAt'=>time(),
+            $payload['published'] = ['weekly'=>$groupByTuesday, 'connection'=>$connection, 'checkedAt'=>time(),
                 'days'=>array_filter($scan['days'],static fn(int $amount): bool => $amount > 0)];
             $this->delay = self::REFRESH_INTERVAL;
         } else {
@@ -144,13 +145,13 @@ final class UpcomingPayoutAdapter implements ScheduledReadAdapter
         $settings=$this->vault->get($company,$this->provider);
         if(!$connection||empty($settings['enabled']))throw new SyncFailure(403);
         if(($cursor['connection']??$connection)!==$connection)throw new SyncFailure(409);
-        $groupByTuesday=$company===$store->pilot()&&$this->provider==='hepsiburada';
+        $groupByTuesday=$this->provider==='hepsiburada';
         $today=new \DateTimeImmutable('today',new \DateTimeZone('Europe/Istanbul'));
         $date=$today->format('Y-m-d');
         [$first,$last]=$this->range($today,$groupByTuesday);
         $limit=$last->format('Y-m-d');
-        if(($cursor['today']??null)!==$date){
-            $cursor=['connection'=>$connection,'today'=>$date,'window'=>$first->format('Y-m-d'),
+        if(($cursor['today']??null)!==$date||($groupByTuesday&&empty($cursor['weekly']))){
+            $cursor=['weekly'=>$groupByTuesday,'connection'=>$connection,'today'=>$date,'window'=>$first->format('Y-m-d'),
                 'page'=>0,'count'=>null,'seen'=>[],'days'=>[]];
         }
         $from=$cursor['window'];
@@ -197,7 +198,7 @@ final class UpcomingPayoutAdapter implements ScheduledReadAdapter
 
     private static function hepsiburadaPaymentDay(\DateTimeImmutable $due): \DateTimeImmutable
     {
-        // VİZYONA's forecast groups the signed Wednesday-to-Tuesday movements under Tuesday.
+        // Group the signed Wednesday-to-Tuesday movements under Tuesday.
         $days = (9-(int)$due->format('N'))%7;
         return $due->modify('+'.$days.' days');
     }

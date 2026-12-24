@@ -1,3 +1,4 @@
+import {deadlineView} from './order-operations.js';
 import {tableSizeControl} from './table-size.js';
 import {html,t,currentLocale} from './i18n.js';
 import {esc,icon,platform} from './ui.js';
@@ -117,7 +118,7 @@ export function inboxQuestionList(data,state){
    const title=!row.readOnly&&!row.storeQuestion&&(row.canMarkRead===false||row.canInspect===false)?t(row.title):questionProductTitle(row.title);
    const productName=message!==null&&row.title!=='Ürün adı bekleniyor'?row.title:null;
    const detail=row.canInspect===false?'':html`<button class="btn" type="button" data-inbox-thread="${row.threadId}" ${row.canMarkRead===false?'':`data-inbox-read="${row.id}"`} aria-controls="inbox-question-detail" ${selected===row.threadId?'aria-current="true"':''}>İncele</button>`;
-   const deadline=validDate(row.expiresAt)?html`<div class="inbox-reply-deadline"><span>Son yanıt tarihi</span><time datetime="${esc(row.expiresAt)}">${esc(formatDate(row.expiresAt))}</time></div>`:'';
+   const deadline=validDate(row.expiresAt)?html`<div class="inbox-reply-deadline"><span>Son yanıt tarihi</span><time datetime="${esc(row.expiresAt)}">${esc(formatDate(row.expiresAt))}</time>${row.status==='waiting'&&!row.replyBody?deadlineView(row.expiresAt):''}</div>`:'';
    return html`<tr class="${row.unread?'unread':''}" ${selected!=null&&selected===row.threadId?'data-selected="true"':''}>
    <td><div class="inbox-product">
     <div class="inbox-product-media">${questionProductPhoto(row)}<div class="inbox-product-platform">${platform(row.provider)}</div></div>

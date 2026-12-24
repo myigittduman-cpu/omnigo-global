@@ -89,6 +89,10 @@ final class HepsiburadaOrderMapper
                 'payload'=>[...$contact,'orderedAt'=>$created,'customerName'=>$delivery['buyerName'],'phone'=>$delivery['phone'],'deliveryAddress'=>$delivery['address'],
                     'province'=>$delivery['city'],'district'=>$delivery['district'],'packageStatus'=>$label,'productName'=>$product['title'],'sellerStockCode'=>$sellerStockCode,'quantity'=>$quantity,'invoiceCents'=>$amount,
                     'marketplaceCancellation'=>$cancellation,'marketplaceShipping'=>$state,'marketplaceAmounts'=>ShipmentPaymentAmounts::hepsiburada($line)]]]:[];
+            if($state==='pending'&&isset($line['dueDate'])){
+                try{$delivery['details']['shipBy']=self::date($line['dueDate']);}
+                catch(SyncFailure){/* Ignore malformed optional deadlines without rejecting the order. */}
+            }
             $deliveries[]=DeliveryMapper::finish($delivery);
         }
         $states=array_values(array_unique($shipping));

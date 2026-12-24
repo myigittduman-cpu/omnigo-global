@@ -19,13 +19,14 @@ function fixture(t){
  const results=node(),query=node(),table=node(),detail=node(),close=node();
  const form={elements:{query,filter:{value:'active'}}};
  const picker=node({form,'[data-product-pick-results]':results,'[data-product-pick-pages]':node()});
- const list=node({form,'[data-comparison-table]':table,'.comparison-channels':node(),'.comparison-caption':node(),nav:node()});
+ const pair=node({'[data-origin]':node(),'[data-destination]':node()});
+ const list=node({form,'.listing-pair':pair,'.listing-counts':node(),'[data-listing-excel]':node(),'[data-export-feedback]':node(),'[data-comparison-table]':table,'.comparison-channels':node(),'.comparison-caption':node(),nav:node()});
  list.children=[form,table];
  const historyForm=node({'[data-reload]':node()});
  historyForm.elements={provider:{value:''}};
  const history=node({form:historyForm,'[data-results]':node(),nav:node(),'[role=status]':node()});
  history.hidden=true;
- const dialog=node({'.stock-listing-product-picker':picker,'.close':close,'.dialog-body':node(),h2:node(),'.comparison-switch':node(),
+ const dialog=node({'[data-set-analysis]':node({div:node()}),'.stock-listing-product-picker':picker,'.close':close,'.dialog-body':node(),h2:node(),'.comparison-switch':node(),
   '[data-comparison-list]':list,'[data-comparison-detail]':detail,'[data-history]':history,'[data-changes]':node(),'[data-summary]':node()});
  history.closest=()=>dialog;
  dialog.showModal=()=>{dialog.open=true;};

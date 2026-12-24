@@ -1,3 +1,4 @@
+import {bindSetAnalysis} from './inventory-set-analysis.js';
 import {marketplaceChanges} from './marketplace-changes.js';
 import {api} from './api.js';
 import {contentError,loadingState} from './content-state.js';
@@ -41,6 +42,7 @@ export function openMarketplaceStatus({endpoint,company,current,onCreate,notice}
      <label>Hedef pazaryeri<select data-destination></select></label>
      <small>Satışa kapalı ve stoksuz ilanlar dahildir. Bu ekran 45 saniyede bir son katalog kayıtlarını okur.</small>
     </div>
+    <details data-set-analysis><summary class="btn">Set analizi ve eşleşme kontrolü</summary><div></div></details>
     <div class="comparison-channels" role="group" aria-label="Kaynak pazaryeri"></div>
     <form class="comparison-filters" role="search">
      <label>Ürün ara<input type="search" name="query" maxlength="120" placeholder="Ürün adı, stok kodu veya barkod" autocomplete="off"></label>
@@ -71,6 +73,7 @@ export function openMarketplaceStatus({endpoint,company,current,onCreate,notice}
  const table=list.querySelector('[data-comparison-table]'),pages=list.querySelector('nav');
  const alive=()=>dialog.open&&dialog.isConnected&&current();
  bindIdentifierCopy(dialog,alive);
+ if(!notice)bindSetAnalysis(dialog,{endpoint,company,alive});
  let renderedPager='';
  const model={provider:'',target:'',presence:'',query:'',filter:'all',page:0,pageSize:10},read=latestPageRead(model,alive);
  const pair=list.querySelector('.listing-pair'),counts=list.querySelector('.listing-counts');

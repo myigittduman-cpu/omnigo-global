@@ -1,0 +1,119 @@
+<?php
+declare(strict_types=1);
+namespace Omnigo;
+
+/** Shared case notes are separate from private administrator evidence and marketplace data. */
+final class MarketplaceCases
+{
+    private CustomerPermissions $policy;
+    private const STATES=['open','waiting','closed'];
+
+    public function __construct(private Database $db,private int $company,private DeliveryCipher $cipher)
+    {
+        $this->policy=new CustomerPermissions($db,$company);
+    }
+
+    private function kinds(array $user):array
+    {
+        $this->policy->require($user,'support');
+        $types=['support'];
+        if($this->policy->allows($user,'returns')){
+            $flags=$user['role']==='admin'?CustomerTableVisibility::ALL:CustomerTableVisibility::fromAccess($this->policy->access($user),'returns');
+            if($flags['returns'])$types[]='return';
+            if($flags['cancellations'])$types[]='cancellation';
+        }
+        return $types;
+    }
+
+    private function prefix(string $kind):string
+    {
+        return "mc:{$this->company}:{$kind[0]}:";
+    }
+
+    private function imported(array $user,array $kinds,string $provider):array
+    {
+        if(count($kinds)===1)return [];
+        $items=(new ReturnRequestList($this->db,null,$this->cipher))->listing($user,$this->company,['provider'=>$provider],true,true)['items'];
+        $result=[];
+        foreach($items as $item){
+            $kind=$item['type'];
+            if(!in_array($kind,$kinds,true))continue;
+            $ref=substr(OperationTargets::returnRef($item),0,36);
+            $result[$this->prefix($kind).$ref]=[
+                'kind'=>$kind,'ref'=>$ref,'provider'=>$item['providerKey'],'orderNumber'=>$item['orderNumber'],
+                'ticket'=>(string)($item['claimId']??$item['id']),'subject'=>($item['product']??'')?:($kind==='return'?'İade':'İptal'),
+                'date'=>substr((string)($item['createdAt']??''),0,10),'sourceStatus'=>$item['statusLabel'],'reason'=>$item['reason']??'',
+                'status'=>match($item['group']){'refunded','rejected','cancelled'=>'closed',default=>'open'},'version'=>0,'history'=>[]
+            ];
+        }
+        return $result;
+    }
+
+    public function listing(array $user):array
+    {
+        $kinds=$this->kinds($user);
+        $cases=$this->imported($user,$kinds,'all');
+        foreach($kinds as $kind){
+            $rows=$this->db->run('SELECT preference_key,preference_value FROM application_preferences WHERE preference_key LIKE ?',[$this->prefix($kind).'%']);
+            foreach($rows as $row){
+                $key=$row['preference_key'];
+                $saved=$this->cipher->open($this->company,$key,$row['preference_value']);
+                $cases[$key]=isset($cases[$key])?array_replace($saved,array_intersect_key($cases[$key],array_flip(['sourceStatus','reason','subject']))):$saved;
+            }
+        }
+        $items=array_values($cases);
+        usort($items,static fn($a,$b)=>strcmp($b['updated']??$b['date'],$a['updated']??$a['date']));
+        $providers=ReturnRequestList::PROVIDERS;
+        unset($providers['shopify']);
+        return ['items'=>$items,'providers'=>$providers,'create'=>$this->policy->allows($user,'support','create'),
+            'reply'=>$this->policy->allows($user,'support','reply'),'status'=>$user['role']==='admin'&&$this->policy->allows($user,'support','status')];
+    }
+
+    public function save(array $user,array $data,bool $reply):array
+    {
+        $kind=Validation::choice($data['kind']??null,$this->kinds($user));
+        $this->policy->require($user,'support',$reply?'reply':'create');
+        $version=$data['version']??null;
+        if(!is_int($version)||$version<0||($version>0)!==$reply)Http::fail(400,'Kayıt sürümü geçersiz.');
+        $status=Validation::choice($data['status']??null,self::STATES);
+        $note=Validation::text($data['note']??null,'Not',2400);
+        $fields=[];
+        if($kind!=='support'){
+            foreach(['damage'=>'Hasar','report'=>'Tutanak','claim'=>'Tazmin başvurusu','outcome'=>'Sonuç'] as $name=>$label){
+                $fields[$name]=Validation::text($data[$name]??null,$label,500,true);
+            }
+        }
+        $ref=$data['ref']??'';
+        $base=[];
+        if(!$reply&&$kind==='support'){
+            $provider=Validation::choice($data['provider']??null,array_diff(array_keys(ReturnRequestList::PROVIDERS),['shopify']));
+            $ticket=Validation::text($data['ticket']??null,'Talep numarası',100);
+            $ref=substr(hash('sha256',$provider.':'.$ticket),0,36);
+            $base=compact('kind','ref','provider','ticket')+['orderNumber'=>Validation::text($data['orderNumber']??null,'Sipariş numarası',100,true),
+                'subject'=>Validation::text($data['subject']??null,'Konu',200),'date'=>Validation::date($data['date']??null),'history'=>[]];
+        }
+        if(!is_string($ref)||!preg_match('/^[a-f0-9]{36}$/D',$ref))Http::fail(400,'Talep kodu geçersiz.');
+        $key=$this->prefix($kind).$ref;
+        if(!$reply&&$kind!=='support'){
+            $provider=Validation::choice($data['provider']??null,array_diff(array_keys(ReturnRequestList::PROVIDERS),['shopify']));
+            $base=$this->imported($user,[$kind,'support'],$provider)[$key]??null;
+            if(!$base)Http::fail(404,'Talep bulunamadı. Listeyi yenileyin.');
+        }
+        $canChange=$user['role']==='admin'&&$this->policy->allows($user,'support','status');
+        $event=Validation::choice($data['event']??'note',['note','response']);
+        return TransactionRetry::run($this->db,function()use($user,$version,$key,$base,$status,$fields,$note,$event,$canChange){
+            $this->db->one('SELECT id FROM companies WHERE id=?'.$this->db->lock(),[$this->company]);
+            $row=$this->db->one('SELECT preference_value,version FROM application_preferences WHERE preference_key=?'.$this->db->lock(),[$key]);
+            if((int)($row['version']??0)!==$version)Http::fail(409,'Talep zaten kaydedilmiş veya güncellenmiş. Listeyi yenileyin.');
+            $item=$row?$this->cipher->open($this->company,$key,$row['preference_value']):$base;
+            if(!$canChange&&$status!==($item['status']??'open'))Http::fail(403,'Durum değiştirme yetkiniz yok.');
+            $now=gmdate('c');
+            $item=array_replace($item,$fields,['version'=>$version+1,'updated'=>$now,'status'=>$status]);
+            $item['history'][]=['date'=>$now,'note'=>$note,'event'=>$event,'status'=>$status,'author'=>$user['name']??'Omnigo'];
+            $payload=$this->cipher->seal($this->company,$key,$item);
+            if($row)$this->db->run('UPDATE application_preferences SET preference_value=?,version=?,updated=? WHERE preference_key=?',[$payload,$version+1,time(),$key]);
+            else $this->db->run('INSERT INTO application_preferences(preference_key,preference_value,version,updated) VALUES(?,?,1,?)',[$key,$payload,time()]);
+            return $item;
+        });
+    }
+}

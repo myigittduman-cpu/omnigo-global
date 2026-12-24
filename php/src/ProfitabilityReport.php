@@ -31,7 +31,7 @@ final class ProfitabilityReport
             $scope.=' AND provider=?';
             $args[]=array_search($channel,OrderList::PROVIDERS,true);
         }
-        return $this->db->transaction(function()use($company,$scope,$args,$page,$meta,$pageSize){
+        return $this->db->transaction(function()use($user,$company,$scope,$args,$page,$meta,$pageSize){
             $total=(int)$this->db->one('SELECT COUNT(*) AS n FROM profitability_orders WHERE '.$scope,$args)['n'];
             $page=min($page,max(1,intdiv(max(0,$total-1),$pageSize)+1));
             $orders=$this->db->all('SELECT * FROM profitability_orders WHERE '.$scope.
@@ -42,12 +42,18 @@ final class ProfitabilityReport
             $history=new ProfitabilityCostHistory($this->db);
             $costs=$history->forOrders($company,$orders,$history->available(),includeStockCardCost:true);
             $rows=[];
-            foreach($orders as $order){
+            $admin=$user['role']==='admin';
+            $ledger=new OrderExpenseLedger($this->db,new DeliveryCipher(dirname(__DIR__).'/storage/backup.key'));
+            $expenses=$ledger->report($company,$scope,$args,$orders,$admin);
+            foreach($orders as $i=>$order){
                 $provider=$order['provider'];$id=$order['external_id'];
                 $lines=$costs[$provider][$id]??[];
-                $rows[]=ProfitabilityCalculator::row($order,$sources[$provider][$id]??null,$lines,$rates,$observed[$provider][$id]??null);
+                $row=ProfitabilityCalculator::row($order,$sources[$provider][$id]??null,$lines,$rates,$observed[$provider][$id]??null);
+                $row['expenses']=$expenses['details'][$i]??[];
+                if($admin)$row['expenseTarget']=['provider'=>$provider,'id'=>$id,'version'=>count($row['expenses'])];
+                $rows[]=$row;
             }
-            return [...$meta,...compact('page','total','rows')];
+            return [...$meta,'expenseSummary'=>$expenses['summary'],...compact('page','total','rows')];
         });
     }
 

@@ -1,3 +1,4 @@
+import {recordExpense} from './order-expenses.js';
 import {api} from './api.js';
 import {customerCan} from './customer-access.js';
 import {paintContent} from './content-paint.js';
@@ -153,6 +154,15 @@ export function bindFinanceReport(root,state) {
   root.addEventListener('click',async event=>{
     const button=event.target.closest('button');
     if(!button||button.disabled)return;
+    if(button.hasAttribute('data-expense')&&valid()&&view==='financeProfitability'&&state.user.role==='admin'){
+      const order=model.report?.rows[Number(button.dataset.expense)];
+      if(order?.expenseTarget)recordExpense(document,order,async data=>{
+        if(!valid())throw Error('Mağaza değişti. Raporu tekrar açın.');
+        await api('/api/finance/profitability/expenses','POST',{...data,company:token.company});
+        if(valid())await refresh();
+      });
+      return;
+    }
     if(button.hasAttribute('data-profit-output')&&valid()&&view==='financeProfitability'){
       if(outputBusy||!model.report?.total||!customerCan(state,view,'export'))return;
       const company=workspaceExportCompany(state,token.company);

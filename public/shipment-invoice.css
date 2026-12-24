@@ -77,3 +77,5 @@
  .shipment-product-name>summary svg{transition:none}
 }
 [data-reduced-motion=true] .shipment-product-name>summary svg{transition:none}
+
+.shipment-cargo-actions:has([data-cargo-label]),.shipment-cargo-slip:has([data-cargo-label]){flex-wrap:wrap;gap:5px;max-inline-size:100%}

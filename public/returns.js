@@ -1,3 +1,4 @@
+import {openMarketplaceCases} from './marketplace-cases.js';
 import {takeNavigationRead} from './navigation-prefetch.js';
 import {latestPageRead} from './latest-page-read.js';
 import {paintContent} from './content-paint.js';
@@ -25,6 +26,7 @@ export function bindReturns(app,state){
  if(types.length===2)types.unshift('all');
  const model={provider:shopify?'shopify':'all',type:types[0],types,status:'all',search:'',page:0,pageSize:20,data:null,error:'',loading:false};
  const filterFields=['provider','type','status','search'];
+ model.marketCases=!shopify&&customerCan(state,'support');
  const reads=latestPageRead(model,current);
  const snapshot=pageSnapshot(state,shopify?'shopify-returns':'returns',['data',...filterFields,'page','pageSize']);snapshot.restore(model);
  if(!types.includes(model.type)){model.type=types[0];model.data=null;model.page=0;}
@@ -59,6 +61,7 @@ export function bindReturns(app,state){
  root.addEventListener('click',async event=>{
   const button=event.target.closest('button');
   if(!current()||!button||button.disabled)return;
+  if(model.marketCases&&button.hasAttribute('data-return-case'))return openMarketplaceCases(state,model.data?.items[Number(button.dataset.returnCase)]);
   if(button.hasAttribute('data-return-copy')){
    const feedback=message=>{if(current())root.querySelector('.return-feedback').textContent=i18nT(message);};
    try{await copyTableText(button.dataset.returnCopy);feedback('Hücredeki bilgi kopyalandı.');}

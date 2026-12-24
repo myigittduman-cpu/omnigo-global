@@ -1,6 +1,7 @@
 import {jsPDF,autoTable} from './vendor/report-pdf-070.js';
 import font from './vendor/report-font-070.js';
-import {t} from './i18n.js';
+import {t,html} from './i18n.js';
+import {esc,openDialog} from './ui.js';
 import {companyExportLogo,drawCompanyPdfLogo,exportCompanyName} from './company-export-brand.js';
 import {deliveryMarketplaceLogo,loadDeliveryCarrierLogos} from './delivery-logos.js';
 import {deliveryCarrierLogo,primaryDeliveryCarrierLogo} from './delivery-carrier-logos.js';
@@ -151,3 +152,58 @@ export async function createShipmentCargoSlip(rows,company){
  return {blob:shipmentCargoSlipPdf(rows,company,{company:shop,marketplace,carriers}),filename:'Kargo-fisi'+(number?'-'+number:'')+'.pdf'};
 }
 
+
+export function printableLabels(rows){
+ if(!rows.length||rows.some(row=>!row.shippingLabels?.length||row.draft||row.cancelled||row.customerReadOnly))return [];
+ for(const key of ['provider','orderNumber','recipientName','deliveryAddress','district','province']){
+  if(new Set(rows.map(row=>clean(row[key]))).size!==1)return [];
+ }
+ if(!clean(rows[0].orderNumber)||!clean(rows[0].deliveryAddress)||!clean(rows[0].recipientName))return [];
+ const labels=deliveryPackageLabels({shippingLabels:shipmentPackageLabels(rows)});
+ return labels.every(label=>label.value&&label.carrier&&label.modules*.25<=140)?labels:[];
+}
+
+export function shippingLabelPdf(rows){
+ const labels=printableLabels(rows);
+ if(!labels.length)throw new Error(t('Etiket bilgileri doğrulanamadı.'));
+ const row=rows[0];
+ const doc=new jsPDF({orientation:'landscape',unit:'mm',format:[150,100]});
+ doc.addFileToVFS('NotoSans.ttf',font);
+ doc.addFont('NotoSans.ttf','NotoSans','normal');
+ doc.setFont('NotoSans');
+ labels.forEach((label,index)=>{
+  if(index)doc.addPage([150,100],'landscape');
+  doc.setFontSize(13);
+  const title=doc.splitTextToSize([row.provider,label.carrier].join(' · '),138);
+  if(title.length>1)throw new Error(t('Kargo firması adı etikete sığmıyor.'));
+  doc.text(title,6,10);
+  const width=Math.min(.45,140/label.modules),left=(150-width*label.modules)/2;
+  doc.setFillColor(0);
+  for(const bar of label.bars)doc.rect(left+bar.start*width,15,bar.length*width,20,'F');
+  doc.setFontSize(10);
+  doc.text(label.value,75,41,{align:'center'});
+  const lines=doc.splitTextToSize([row.orderNumber+' · '+label.caption,row.recipientName,row.deliveryAddress,[row.district,row.province].filter(Boolean).join(' / ')].join('\n'),138);
+  if(lines.length>10)throw new Error(t('Adres etikete sığmıyor. Kargo fişini kullanın.'));
+  doc.text(lines,6,50,{lineHeightFactor:1.3});
+ });
+ return doc.output('blob');
+}
+
+export function openShippingLabel(rows,current,print){
+ const labels=printableLabels(rows);
+ const carriers=values(labels.map(label=>label.carrier));
+ const dialog=openDialog(t('Kargo etiketi'),html`
+  <p><strong>${esc(rows[0].provider)} · ${esc(rows[0].orderNumber)}</strong></p>
+  ${labels.length?html`<p>Kargo firması · ${esc(carriers)}</p>`:html`<p role="alert">Paket barkodu, taşıyıcı veya adres doğrulanamadı. Pazaryerindeki etiketi kontrol edin.</p>`}
+  <p>Bu bağlantıda kargo firması değişikliği desteklenmiyor. Değişikliği satıcı panelinden yapıp güncel barkodun aktarılmasını bekleyin.</p>
+  ${labels.length?html`<p>Omnigo etiketi · 150 × 100 mm · ${labels.length} paket</p>
+   <div class="dialog-actions"><button class="btn primary" type="button" data-label-print>Etiketi yazdır</button></div>`:''}`);
+ dialog.querySelector('[data-label-print]')?.addEventListener('click',()=>{
+  if(!current()){
+   dialog.querySelector('.dialog-actions').textContent=t('Liste güncellendi. Etiketi yeniden açın.');
+   return;
+  }
+  dialog.close();
+  print({current,createFile:async()=>({blob:shippingLabelPdf(rows),filename:'Kargo-etiketi.pdf'})});
+ });
+}

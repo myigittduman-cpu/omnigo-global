@@ -12,6 +12,11 @@ function fixture(string $status='Created',string $package='package1',int $offset
  'lines'=>[['lineId'=>100,'quantity'=>2,'productName'=>'Örnek Ürün','stockCode'=>'SKU1','orderLineItemStatusName'=>$status,'cancelledBy'=>'Seller','discountDetails'=>[
  ['lineItemId'=>'unit1','lineItemPrice'=>90,'lineItemSellerDiscount'=>5,'lineItemTyDiscount'=>5],['lineItemId'=>'unit2','lineItemPrice'=>90.25,'lineItemSellerDiscount'=>4.75,'lineItemTyDiscount'=>5]]]]];
 }
+$due=(time()+600)*1000;
+foreach(['Created','Shipped'] as $state){
+ $sample=TrendyolOrderMapper::merge([...fixture($state),'agreedDeliveryDate'=>$due]);
+ check(($sample['delivery']['details']['shipBy']??null)===($state==='Created'?gmdate('c',intdiv($due,1000)):null),'Yalnız sevk öncesi son tarih gösterilir.');
+}
 $a=fixture();$mapped=TrendyolOrderMapper::merge($a);
 check($mapped['order']['grossCents']===18025&&$mapped['order']['orders']===1,'Fatura tutarı kuruşu kuruşuna korunur');
 check(TrendyolOrderMapper::merge($a,$mapped['delivery'])===$mapped,'Tekrarlanan paket çoğalmaz');

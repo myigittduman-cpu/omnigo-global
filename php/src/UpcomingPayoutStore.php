@@ -76,6 +76,7 @@ final class UpcomingPayoutStore
                     $rows[] = ['id'=>$provider.':'.$day, 'channel'=>$channel, 'date'=>$day, 'amountCents'=>$amount,
                         'verification'=>$provider === 'n11' ? 'confirmed' : 'estimated',
                         'source'=>'marketplace', 'observedAt'=>$observed[$day]??$updated,
+                        ...($provider==='hepsiburada'&&!empty($published['weekly'])&&$automatic===$published['checkedAt']&&!isset($observed[$day]) ? ['weekly'=>true] : []),
                         ...(!$pilot ? ['sourceConnection'=>$connection] : [])];
                 }
             }

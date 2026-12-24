@@ -30,7 +30,7 @@ final class OrderDetails
         },$values),fn($item)=>empty($item['superseded'])));
     }
     /** At most one delivery read per provider for each 100-order search batch. */
-    public function summaries(int $company,array $items,bool $includeSku=false,bool $management=false,bool $includeReturnLines=false):array
+    public function summaries(int $company,array $items,bool $includeSku=false,bool $management=false,bool $includeReturnLines=false,bool $includeStatus=false):array
     {
         $groups=[];$decoded=[];$repo=new DeliveryRepository($this->db,$this->cipher);
         foreach($items as $item)if($item['provider']!==WebsiteCommonOrders::LABEL)$groups[$item['provider']][$item['externalId']]=true;
@@ -43,7 +43,7 @@ final class OrderDetails
             $rows=$this->db->all('SELECT * FROM delivery_orders WHERE company_id=? AND provider=? AND ('.implode(' OR ',$clauses).') ORDER BY id',$args);
             foreach($rows as $row){$value=PttavmIdentity::display($repo->decode($row));if(empty($value['details']['superseded']))$decoded[$provider][]=$value;}
         }
-        $projection=$management&&$includeSku?new ManagementOrderProjection($this->db,$this->cipher):null;
+        $projection=$management&&($includeSku||$includeStatus)?new ManagementOrderProjection($this->db,$this->cipher):null;
         if($projection)foreach($decoded as $packages)$projection->prime($company,$packages);
         $matched=[];
         $webOrders=new WebsiteCommonOrders($this->db,$this->cipher);
@@ -58,8 +58,11 @@ final class OrderDetails
             if($includeSku)$matched[$item['id']]=OrderSkuLines::match($item['provider'],$item['products']??[],$packages);
             $values=static fn($field,$fallback='')=>array_values(array_unique(array_filter(array_map(fn($p)=>$p['details'][$field]??$p[$field]??$p[$fallback]??'',$packages))));
             $extra=$management?['destinations'=>ManagementOrderProjection::destinations($packages)]:[];
-            if($includeReturnLines)$extra['returnLines']=array_merge(...array_map(static fn($package)=>$package['details']['products']??[],$packages));
             if($projection)$extra+=$projection->amountAndStatus($item,$packages);
+            if($includeSku&&($dates=$values('shipBy'))&&OrderSearch::matchesStatus($item+$extra,'pending')){
+                $extra['shipBy']=gmdate('c',min(array_map(static fn($date)=>strtotime($date),$dates)));
+            }
+            if($includeReturnLines)$extra['returnLines']=array_merge(...array_map(static fn($package)=>$package['details']['products']??[],$packages));
             return [...$item,...$extra,'statusLabel'=>OrderDisplayStatus::label($item['provider'],$packages),'cancellation'=>OrderCancellation::packageSummary($packages),'operationalCancellation'=>OperationalCancellation::summary($packages),'customerNames'=>$values('customerName','buyerName'),'recipientNames'=>$values('recipientName'),'phones'=>$values('phone'),'cities'=>$values('province','city'),'deliveryAddresses'=>$values('deliveryAddress','address'),'orderNumbers'=>$item['orderNumbers']??$values('orderNumber')];
         },$items);
         return $includeSku?OrderSkuLines::annotate($items,$matched):$items;

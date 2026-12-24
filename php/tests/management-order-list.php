@@ -138,6 +138,12 @@ $amazonOrder=['externalId'=>$amazonNumber,'createdAt'=>'2026-11-01T12:00:00+03:0
     'grossCents'=>199900,'products'=>[$one]];
 $db->run('INSERT INTO recent_orders(company_id,provider,external_id,payload,updated) VALUES(?,?,?,?,?)',
     [1,'amazontr',$amazonNumber,json_encode($amazonOrder,JSON_THROW_ON_ERROR),'2026-11-01T12:10:00+03:00']);
+expect($read(['status'=>'shipped','province'=>'Kayseri','query'=>'BIR'])['total']===1,'Durum filtresi elle doğrulanmış sevk durumunu kullanmalı.');
+expect($read(['status'=>'cancelled','provider'=>'n11'])['total']===1,'İptal filtresi tüm sayfaları kapsamalı.');
+expect($read(['status'=>'pending','provider'=>'amazontr'])['total']===1,'Bekleyen Amazon siparişi listelenmeli.');
+expect($read(['status'=>'delivered','provider'=>'amazontr'])['total']===0,'Bekleyen sipariş teslim edilmiş sayılmamalı.');
+expect(Omnigo\OrderSearch::matchesStatus(['provider'=>'Trendyol','state'=>'İade edildi'],'returned'),'İade yalnız doğrulanmış durumla eşleşmeli.');
+expect(!Omnigo\OrderSearch::matchesStatus(['provider'=>'Trendyol','state'=>'İade edildi'],'cancelled'),'İade iptal sayılmamalı.');
 $amazonResult=$read(['query'=>$amazonNumber,'provider'=>'amazontr']);
 expect($amazonResult['total']===1&&$amazonResult['items'][0]['grossCents']===199900,
     'Telefon bilgisi olmayan Amazon siparişi tireli sipariş numarasından bulunmalı.');

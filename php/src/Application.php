@@ -179,6 +179,7 @@ final class Application
         (new OrderRoutes($this->db,$this->security))->handle($path,$method,$user);
         (new MarketplaceStockRoutes($this->db,$this->security))->handle($path,$method,$user);
         (new ActiveMarketplaceListingRoutes($this->db,$this->security))->handle($path,$method,$user);
+        if ($path === '/api/inventory/set-analysis') (new InventorySetAnalysis($this->db))->handle($this->security,$method,$user);
         (new InventoryRoutes($this->db,$this->security))->handle($path,$method,$user);
         (new StorefrontRoutes($this->db,$this->security))->handle($path,$method,$user);
         (new WebsiteRoutes($this->db,$this->security))->handle($path,$method,$user);

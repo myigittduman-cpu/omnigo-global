@@ -5,7 +5,7 @@ namespace Omnigo;
 /** Order-scoped accounting postings. These are components, never the final remittance. */
 final class HepsiburadaProfitabilityLedger
 {
-    private const TYPES = ['Commission','CampaignDiscount','PaymentServiceCostReflection','ProcessingFeeExpense'];
+    private const TYPES = ['Stoppage','StoppageRefund','ShipmentCostSharingExpense','PaymentServiceCostReflectionRefund','CampaignDiscountRefund','Commission','CampaignDiscount','PaymentServiceCostReflection','ProcessingFeeExpense'];
 
     public function __construct(private ?QuestionReadTransport $transport=null) {}
 

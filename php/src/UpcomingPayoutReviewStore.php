@@ -43,8 +43,23 @@ final class UpcomingPayoutReviewStore
         $today ??= self::today();
         $items = $pendingChanges = [];
         $connections = [];
-        $records = $dueOnly ? $this->db->all('SELECT * FROM upcoming_payout_reviews WHERE company_id=? AND payment_date=? AND settled=0 ORDER BY channel,payout_key',[$company,$today]) : $this->snapshots($company);
+        $records = $dueOnly && (new \DateTimeImmutable($today))->format('N')==='2' ? $this->db->all('SELECT * FROM upcoming_payout_reviews WHERE company_id=? AND payment_date=? AND settled=0 ORDER BY channel,payout_key',[$company,$today]) : $this->snapshots($company);
+        // Retain old daily snapshots for audit but never add them to their replacement week.
+        $weeks=[];
+        foreach($records as $record){
+            if($record['channel']!=='Hepsiburada'||$record['payment_date']<$today)continue;
+            $row=self::rows($record['approved_payload'])[0];
+            if(!empty($row['weekly'])&&$this->matchesConnection($company,$row,$connections))$weeks[$row['date']]=true;
+        }
         foreach ($records as $record) {
+            if($dueOnly&&($record['payment_date']!==$today||(int)$record['settled']===1))continue;
+            if($weeks&&$record['channel']==='Hepsiburada'&&$record['payment_date']>=$today){
+                $day=new \DateTimeImmutable($record['payment_date']);
+                $old=self::rows($record['approved_payload']);
+                if($day->format('N')!=='2'&&isset($weeks[$day->modify('next Tuesday')->format('Y-m-d')])
+                    &&$old[0]['source']==='marketplace'&&empty($old[0]['manualAmountApproval'])
+                    &&!UpcomingPayoutReviewPolicy::hasEdits($this->db,$company,$old))continue;
+            }
             if ((int)$record['settled'] === 1 && $record['payment_date'] > $today) continue;
             foreach (self::rows($record['approved_payload']) as $item) {
                 if ($item['amountCents'] <= 0 || ($item['date'] >= $today && !$this->matchesConnection($company,$item,$connections))) continue;
@@ -208,7 +223,10 @@ final class UpcomingPayoutReviewStore
             }
             $replacesManualEstimate = !self::automatic($before) && $before[0]['verification'] === 'estimated'
                 && $items[0]['source'] === 'marketplace' && isset($items[0]['observedAt']) && self::cents($items)>0;
-            if (self::cents($before) === self::cents($items) || !self::automatic($items) || $replacesManualEstimate) {
+            $firstWeek=!empty($items[0]['weekly'])&&empty($before[0]['weekly'])
+                &&$before[0]['source']==='marketplace'&&$record['applied_revision']===null
+                &&!UpcomingPayoutReviewPolicy::hasEdits($this->db,$company,$before);
+            if ($firstWeek || self::cents($before) === self::cents($items) || !self::automatic($items) || $replacesManualEstimate) {
                 if ($record['approved_payload'] !== $after || $record['pending_revision'] !== null || (int)$record['settled'] === 1) {
                     $applied = self::cents($before) === self::cents($items) ? $record['applied_revision'] : null;
                     $this->db->run('UPDATE upcoming_payout_reviews SET approved_payload=?, pending_payload=NULL,

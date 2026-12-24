@@ -155,16 +155,25 @@ export function bindShipments(app,state){
    finally{saving.delete(id);}
    return;
   }
-  if(button.hasAttribute('data-cargo-slip')){
+  if(button.hasAttribute('data-cargo-slip')||button.hasAttribute('data-cargo-label')){
    const allowed=()=>current()&&shipmentCapabilities(state).canShare;
    if(!allowed()||model.editMode||model.layout!=='invoice')return;
-   const id=Number(button.dataset.cargoSlip);
+   const id=Number(button.dataset.cargoSlip??button.dataset.cargoLabel);
    const ids=model.data?.invoiceGroups?.find(group=>group[0]===id);
    if(!ids)return;
    const byId=new Map(model.data?.items.map(row=>[row.id,row]));
    const rows=ids.map(key=>byId.get(key));
    const company=workspaceExportCompany(state,token.company);
    if(!company||rows.some(row=>!row||row.draft||(row.customerReadOnly&&!model.showCancellations)))return;
+   if(button.hasAttribute('data-cargo-label')){
+    const snapshot=model.data;
+    try{
+     const {openShippingLabel}=await import('./shipment-cargo-slip.js');
+     const ready=()=>allowed()&&model.data===snapshot&&!model.editMode;
+     if(ready())openShippingLabel(rows,ready,openDocumentPrint);
+    }catch{if(allowed())root.querySelector('.shipment-message').textContent=i18nT('Kargo etiketi yüklenemedi.');}
+    return;
+   }
    const exportUrl=endpoint('export');
    openDocumentPrint({current:allowed,createFile:async()=>{
     if(/^f[iİı]esta ankastre$/iu.test(company.name?.trim()??'')){

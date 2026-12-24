@@ -258,6 +258,14 @@ try {
     $vault->save($pilot,$hbConfig,'hepsiburada');
     check(!$upcoming->rows($pilot,['Hepsiburada'],$scanDay),'Eski bağlantının taslağı yeni bağlantıda görünmez.');
 
+    $vault->save($company,$hbConfig,'hepsiburada');
+    $weeklyCursor=[];
+    for($i=0;$i<6;$i++){
+        $read=$hb->readNewDatePage($company,$weeklyCursor,time()+20);
+        $weeklyCursor=$read['cursor'];
+        if($read['complete'])break;
+    }
+    check($read['complete']&&$weeklyCursor['days']===[$payDay=>90000],'Tüm mağazalar için aynı salı döneminde imzalı net tutar.');
     $seller='00000000-0000-0000-0000-000000000011';
     $pzConfig=['sellerId'=>$seller,'apiKey'=>'test','apiSecret'=>'test-secret','enabled'=>true];
     $vault->save($pilot,$pzConfig,'pazarama');

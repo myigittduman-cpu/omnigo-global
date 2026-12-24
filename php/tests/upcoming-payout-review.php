@@ -50,6 +50,15 @@ ensure(UpcomingPayoutReviewStore::available($db),'Hakediş onay şeması bulunam
 $db->run("INSERT INTO companies(id,name) VALUES(1,'VİZYONA'),(2,'Örnek')");
 $db->run("INSERT INTO users(id,email,password,name,role) VALUES(1,'admin@example.test','hash','Yönetici','admin')");
 $store = new UpcomingPayoutReviewStore($db);
+$db->run("INSERT INTO companies(id,name) VALUES(35,'Weekly')");
+$daily=static fn(string $day,int $amount):array=>['id'=>'hepsiburada:'.$day,'date'=>$day,'amountCents'=>$amount,
+    'source'=>'marketplace','channel'=>'Hepsiburada','observedAt'=>10,'verification'=>'estimated'];
+$store->observe(35,sample([$daily('2026-12-28',3655284),$daily('2026-12-29',577385)],'2026-12-24'));
+$week=[...$daily('2026-12-29',5829004),'weekly'=>true,'observedAt'=>11];
+$converted=$store->observe(35,sample([$week],'2026-12-24'));
+ensure(array_column($converted['items'],'amountCents')===[5829004],'Eski günlük satırlar haftaya ikinci kez eklenmemeli.');
+ensure(!$store->report(35,'2026-12-28',true)['items'],'Pazartesi için mükerrer bildirim olmamalı.');
+ensure(count($store->observe(35,sample([[...$week,'amountCents'=>6000000,'observedAt'=>12]],'2026-12-24'))['pendingChanges'])===1,'Sonraki değişiklikler onay beklemeli.');
 $actor = ['id'=>1,'role'=>'admin'];
 $notices = [];
 $notice = function (int $company, array $change) use ($db,&$notices): void {

@@ -34,6 +34,11 @@ final class TrendyolOrderMapper
         if(($raw['currencyCode']??'')!=='TRY'||!is_array($raw['lines']??null)||!$raw['lines'])throw new SyncFailure(422);
         if($old&&($old['orderNumber']??'')!==$number)throw new SyncFailure(422);
         $origins=array_map([self::class,'identity'],$raw['originPackageIds']??[]);$base=self::address($raw,$ordered);
+        $shipBy=null;
+        if(isset($raw['agreedDeliveryDate'])){
+            try{$shipBy=gmdate('c',intdiv(self::timestamp($raw['agreedDeliveryDate']),1000));}
+            catch(SyncFailure){/* The deadline is optional. */}
+        }
         $units=$old['trendyolSourceItems']??[];$total=0;$seen=[];
         foreach($raw['lines'] as $line){
             $details=$line['discountDetails']??null;$quantity=$line['quantity']??null;
@@ -53,7 +58,7 @@ final class TrendyolOrderMapper
                 }else{$proof=['pricingCurrencyMismatch'=>true];}
                 $prior=$units[$id]??null;
                 if(!self::acceptUnit($prior,$package,$origins,$modified))continue;
-                $units[$id]=['package'=>$package,'origins'=>array_values(array_unique([...$origins,...($prior['origins']??[])])),'modified'=>$modified,'base'=>$base,
+                $units[$id]=['package'=>$package,'shipBy'=>$shipping==='pending'?$shipBy:null,'origins'=>array_values(array_unique([...$origins,...($prior['origins']??[])])),'modified'=>$modified,'base'=>$base,
                     'sellerStockCode'=>ShipmentProductCode::normalize($line['stockCode']??null)?:($prior['sellerStockCode']??''),
                     ...ShipmentSourceProduct::read('Trendyol',$line),
                     'product'=>['lineId'=>$id,'title'=>DeliveryMapper::text($line['productName']??'',1000),'sku'=>DeliveryMapper::text($line['stockCode']??$line['barcode']??'',180),
@@ -111,7 +116,8 @@ final class TrendyolOrderMapper
         $delivery['shipmentItems']=$shipments;$delivery['trendyolSourceItems']=$units;
         $addresses=[];foreach($units as $unit)if(in_array($unit['product']['shippingState'],['pending','shipped'],true))$addresses[]=json_encode(array_intersect_key($unit['base'],array_flip(['recipientName','deliveryAddress','province','district','phone'])));
         if(count(array_unique($addresses))>1)$delivery['issues'][]='Aynı siparişin paketleri farklı teslimat adresleri içeriyor; adresler kontrol edilmeli';
-        $delivery['details']=[...$base,'status'=>$label,'trackingNumber'=>$latest['trackingNumber'],'products'=>array_map(fn($p)=>['amountCents'=>$p['grossCents'],...$p,'sellerStockCode'=>$units[$p['lineId']]['sellerStockCode']??'',
+        $deadlines=array_filter(array_column($units,'shipBy'));
+        $delivery['details']=[...$base,...($deadlines?['shipBy'=>min($deadlines)]:[]),'status'=>$label,'trackingNumber'=>$latest['trackingNumber'],'products'=>array_map(fn($p)=>['amountCents'=>$p['grossCents'],...$p,'sellerStockCode'=>$units[$p['lineId']]['sellerStockCode']??'',
             ...array_intersect_key($units[$p['lineId']],['sourceProduct'=>true])],$products)];
         $created=new \DateTimeImmutable($base['orderedAt']);
         return ['delivery'=>$delivery,'order'=>['externalId'=>$number,'createdAt'=>$base['orderedAt'],'month'=>$created->setTimezone(new \DateTimeZone('Europe/Istanbul'))->format('Y-m'),

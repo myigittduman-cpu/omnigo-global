@@ -1,3 +1,4 @@
+import {orderStatusFilter,deadlineView} from './order-operations.js';
 import {tableSizeControl} from './table-size.js';
 import {html,t,text,currentLocale} from './i18n.js';
 import {esc,money,platform} from './ui.js';
@@ -30,7 +31,7 @@ export function managementOrdersShell(model){
   <label class="orders-search">Sipariş ara<input type="search" maxlength="120" name="query" value="${esc(model.query)}" placeholder="Sipariş no, müşteri, telefon veya SKU"></label>
   <label>Pazaryeri<select name="provider">${managementOrderProviderOptions(model.data,model.provider)}</select></label>
   <label>Teslimat ili<select name="province"><option value="all">Tüm iller</option>${[...turkeyCities].sort((a,b)=>a.localeCompare(b,'tr')).map(city=>html`<option ${city===model.province?'selected':''}>${esc(city)}</option>`).join('')}</select></label>
-  <button type="submit" class="btn">Filtrele</button>
+  ${orderStatusFilter(model)}<button type="submit" class="btn">Filtrele</button>
  </form>
  <div class="table-status-bar">${shipmentStatusLegend(true)}
   <p class="orders-feedback" role="status" data-management-orders-status></p>
@@ -71,7 +72,7 @@ export function managementOrderRows(items,productMode='skuQuantity'){
    const recipientView=!recipient&&order.provider==='Amazon Türkiye'?html`<small>${esc(t('Alıcı bilgisi aktarılmadı'))}</small>`:value(recipient);
    return html`<tr class="management-order-row ${tone?'shipment-row-'+tone.value:''}" data-order-id="${esc(order.id)}">
     ${index?'':html`<td rowspan="${span}">${copyField('orderNumber','Sipariş numarası',number,orderLink)}
-     <small>${esc(order.createdAt?orderDate(order.createdAt):'—')}</small>${platform(order.provider)}
+     <small>${esc(order.createdAt?orderDate(order.createdAt):'—')}</small>${platform(order.provider)}${deadlineView(order.shipBy,true)}
      ${(tone||order.provider==='Web sitesi'||order.provider==='Amazon Türkiye')&&status?html`<small>${esc(t(status))}</small>`:''}</td>`}
     <td>${copyField('recipientName','Müşteri adı',recipient,recipientView)}</td><td>${value(place.email||place.phone)}${place.email&&place.phone?html`<small>${esc(place.phone)}</small>`:''}</td>
     ${index?'':html`<td class="shipment-sku-cell" rowspan="${span}">${skuCell(order,productMode)}</td>`}

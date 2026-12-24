@@ -5,6 +5,7 @@ import {profitabilitySaleAmount,orderMargin} from './profitability-sale-amount.j
 import {profitabilityFeeEntries} from './profitability-fees.js';
 import {stockCodeGroups} from './stock-code-groups.js';
 
+import {expenseLines} from './order-expenses.js';
 export const profitabilityHeaders=['Sipariş / Tarih','Pazaryeri','Ürün','Satış tutarı','Komisyon','Pazaryeri Kesintileri','Alış maliyeti','Kâr/zarar (%)','Hesaba geçecek tutar'];
 const amount=value=>Number.isSafeInteger(value)?money(value):'—';
 
@@ -38,7 +39,7 @@ function orderProducts(order){
 }
 
 export function profitabilityRows(rows=[]){
-  return rows.map(order=>{
+  return rows.map((order,index)=>{
     const summary=profitabilityCommissionSummary(order);
     const sale=profitabilitySaleAmount(order);
     const payout=Number.isSafeInteger(order.afterDeductionsCents);
@@ -54,7 +55,7 @@ export function profitabilityRows(rows=[]){
       <td>${platform(order.channel)}</td><td class="profitability-products">${orderProducts(order)}</td>
       ${amountCell(sale.cents??order.salesCents,sale.fromOrder?'Sipariş kaydındaki ürün tutarı':'')}
       <td class="profit-value" data-commission-rate>${Number.isSafeInteger(summary?.rateBasisPoints)?esc(new Intl.NumberFormat(currentLocale(),{style:"percent",maximumFractionDigits:2}).format(summary.rateBasisPoints/10000)):"—"}</td>
-      <td class="profit-value profitability-deductions">${deductions(order)}</td>
+      <td class="profit-value profitability-deductions">${deductions(order)}${expenseLines(order,index)}</td>
       ${amountCell(order.purchaseCents,order.currentPurchaseCost?'Güncel stok kartı maliyeti':'')}
       <td class="profit-value profitability-margin${marginTone}" title="${esc(t("(Hakediş − alış maliyeti) / sipariş satış tutarı"))}">
         ${margin===null?'—':html`<strong>${esc(margin)}</strong>${reported||order.status==='statement_stale'?html`<small>Geçici</small>`:''}`}
@@ -92,7 +93,7 @@ function section(title,fields){
 }
 
 const commissionSources={marketplace:'Pazaryeri komisyon kaydı',marketplace_effective:'Pazaryerinin bildirdiği komisyon tutarı',marketplace_sale:'Satış hareketi komisyonu',marketplace_net:'Pazaryeri sipariş kaydı',marketplace_rate:'Pazaryerinin bildirdiği oranla hesaplandı',marketplace_line_rates:'Ürünlerin pazaryeri oranlarıyla hesaplandı',manual:'Mağazanın girdiği oranla hesaplandı'};
-const movementNames={Commission:'Komisyon',CampaignDiscount:'Kampanya desteği',PaymentServiceCostReflection:'Ödeme hizmet bedeli',ProcessingFeeExpense:'İşlem hizmet bedeli'};
+const movementNames={Stoppage:'Stopaj',StoppageRefund:'Stopaj iadesi',ShipmentCostSharingExpense:'Kargo katkısı',PaymentServiceCostReflectionRefund:'Ödeme hizmet bedeli iadesi',CampaignDiscountRefund:'Kampanya iadesi',Commission:'Komisyon',CampaignDiscount:'Kampanya desteği',PaymentServiceCostReflection:'Ödeme hizmet bedeli',ProcessingFeeExpense:'İşlem hizmet bedeli'};
 
 function movementField(item){
   const due=item.dueDate?orderDateText(item.dueDate):'';

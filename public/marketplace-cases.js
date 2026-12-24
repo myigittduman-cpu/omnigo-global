@@ -1,0 +1,90 @@
+import {api} from './api.js';
+import {html,t} from './i18n.js';
+import {esc,toast} from './ui.js';
+import {workspaceToken} from './workspace-context.js';
+import {notificationDetailShell} from './notification-detail.js';
+
+const states={open:'Açık',waiting:'Yanıt bekliyor',closed:'Kapalı'};
+const kinds={support:'Destek',return:'İade',cancellation:'İptal'};
+const details={damage:'Hasar durumu',report:'Tutanak ve belge no',claim:'Tazmin başvurusu',outcome:'Sonuç'};
+const stamp=value=>value?new Date(value).toLocaleDateString('tr-TR',{timeZone:'Europe/Istanbul'}):'—';
+const option=(labels,selected='')=>Object.entries(labels).map(([key,label])=>html`<option value="${esc(key)}" ${key===selected?'selected':''}>${esc(t(label))}</option>`).join('');
+const lower=value=>value.toLocaleLowerCase('tr-TR');
+const fields=item=>Object.entries(details).map(([name,label])=>html`<label>${t(label)}<input name="${name}" maxlength="500" value="${esc(item[name]||'')}"></label>`).join('');
+
+export function caseDetail(data,item){
+ const fresh=!item,canEdit=item?.version?data.reply:data.create;
+ const history=(item?.history||[]).slice().reverse().map(row=>html`<article class="support-message"><header><strong>${esc(row.author)} · ${row.event==='response'?t('Pazaryeri yanıtı'):t('Not')}</strong><time>${stamp(row.date)} · ${t(states[row.status])}</time></header><p>${esc(row.note)}</p></article>`).join('');
+ const summary=fresh?'':html`<article class="support-message"><strong>${esc(data.providers[item.provider])} · ${esc(item.ticket)} · ${stamp(item.date)}</strong><p>${esc(item.subject)}</p><p>Sipariş no ${esc(item.orderNumber||'—')} · ${t(states[item.status])}</p>${item.sourceStatus?html`<p>Pazaryeri durumu · ${esc(item.sourceStatus)} ${esc(item.reason)}</p>`:''}</article>`;
+ const setup=html`<label>Pazaryeri<select name="provider" required><option value="">Seçin</option>${option(data.providers)}</select></label><label>Talep tarihi<input type="date" name="date" required></label><label>Talep no<input name="ticket" maxlength="100" required></label><label>Sipariş no<input name="orderNumber" maxlength="100"></label><label class="full-width">Konu<input name="subject" required maxlength="200"></label>`;
+ const content=fresh?setup:item.kind==='support'?'':fields(item);
+ const form=canEdit?html`<form class="form-grid">${content}
+ <label>Takip durumu<select name="status" ${data.status?'':'disabled'}>${option(states,item?.status||'open')}</select></label>
+ <label>İşlem<select name="event"><option value="note">Not ekle</option><option value="response">Pazaryeri yanıtını kaydet</option></select></label>
+ <label class="full-width">Açıklama<textarea rows="3" required name="note" maxlength="2400"></textarea></label>
+ <p class="form-help full-width">Yetkili mağaza kullanıcıları ve Omnigo ekibi bu kaydı görebilir. Pazaryerine mesaj gönderilmez.</p>
+ <p class="form-error full-width" role="alert"></p><button class="btn primary" type="submit">Kaydet</button></form>`:
+ Object.entries(details).filter(([key])=>item?.[key]).map(([key,label])=>html`<p>${t(label)} · ${esc(item[key])}</p>`).join('');
+ return html`<div class="support-toolbar"><button type="button" class="btn" data-back-list>← Listeye dön</button></div>${summary}${form}${history}`;
+}
+
+export async function openMarketplaceCases(state,source){
+ const token=workspaceToken(state),title=t('Pazaryeri talepleri ve iade takibi');
+ const shell=notificationDetailShell(state,token,title,'support-detail-dialog');
+ const url=(reply=false)=>`/support/market-cases${reply?'/reply':''}?company=${encodeURIComponent(token.company)}`;
+ let data;
+ try{data=await api(url(),'GET',undefined,{signal:shell.signal});}catch(error){shell.fail(error);return;}
+ if(!shell.active())return;
+ const query={provider:'',status:'',kind:'',text:'',page:0};
+ function showList(){
+  if(!shell.active())return;
+  shell.title(title);
+  shell.show(html`<div class="support-toolbar">${data.create?html`<button class="btn primary" type="button" data-new-case>Pazaryeri talebi kaydet</button>`:''}</div>
+   <p class="form-help">İptal ve iadeler bağlı pazaryerlerinden gelir. Destek taleplerini ve gelen yanıtları buraya kaydedebilirsiniz.</p>
+   <div class="form-grid"><label>Arama<input type="search" name="text" value="${esc(query.text)}" placeholder="Sipariş, talep no veya konu"></label>
+   <label>Pazaryeri<select name="provider"><option value="">Tümü</option>${option(data.providers,query.provider)}</select></label>
+   <label>Tür<select name="kind"><option value="">Tümü</option>${option(kinds,query.kind)}</select></label>
+   <label>Durum<select name="status"><option value="">Tümü</option>${option(states,query.status)}</select></label></div>
+   <div data-results></div>`);
+  const results=shell.body.querySelector('[data-results]');
+  function paint(){
+   const items=data.items.filter(item=>['provider','kind','status'].every(key=>!query[key]||item[key]===query[key])&&lower([item.ticket,item.orderNumber,item.subject].join(' ')).includes(lower(query.text.trim())));
+   const start=query.page*20;
+   const rows=items.slice(start,start+20).map((item,i)=>html`<article class="panel support-card"><div class="support-card-meta"><span>${esc(data.providers[item.provider])} · ${t(kinds[item.kind])} · ${esc(item.ticket)}</span><strong>${t(states[item.status])}</strong></div>
+   <button type="button" class="support-open" data-row="${i}"><strong>${esc(item.subject)}</strong><span>${esc(item.orderNumber||'—')} · ${stamp(item.date)}</span></button>
+   ${item.sourceStatus?html`<span>Pazaryeri · ${esc(item.sourceStatus)}</span>`:''}
+   ${item.history.length?html`<span>${item.history.at(-1).event==='response'?t('Pazaryeri yanıtı'):t('Son not')} · ${esc(item.history.at(-1).note.slice(0,100))}</span>`:''}</article>`).join('');
+   results.innerHTML=html`<div class="support-toolbar"><button class="btn" data-prev ${start?'':'disabled'}>Önceki</button><span>${items.length} kayıt</span><button class="btn" data-next ${start+20>=items.length?'disabled':''}>Sonraki</button></div><div class="support-grid">${rows}</div>`;
+   results.querySelector('[data-prev]').onclick=()=>{query.page--;paint();};
+   results.querySelector('[data-next]').onclick=()=>{query.page++;paint();};
+   for(const button of results.querySelectorAll('[data-row]'))button.onclick=()=>detail(items[start+Number(button.dataset.row)]);
+  }
+  for(const control of shell.body.querySelectorAll('[name]'))control.oninput=()=>{query[control.name]=control.value;query.page=0;paint();};
+  shell.body.querySelector('[data-new-case]')?.addEventListener('click',()=>detail(null));
+  paint();
+ }
+ function detail(item){
+  if(!shell.active())return;
+  shell.title(item?t(kinds[item.kind]):t('Pazaryeri talebi kaydet'));
+  shell.show(caseDetail(data,item));
+  const form=shell.body.querySelector('form');
+  let changed=false,saving=false;
+  shell.body.querySelector('[data-back-list]').onclick=()=>{if(!saving&&(!changed||window.confirm(t('Kaydedilmemiş değişikliklerden vazgeçilsin mi?'))))showList();};
+  if(!form)return;
+  form.oninput=()=>{changed=true;};
+  form.onsubmit=async event=>{
+   event.preventDefault();if(saving||!shell.active())return;
+   const body={kind:item?.kind||'support',status:item?.status||'open',ref:item?.ref||'',provider:item?.provider||'',version:item?.version||0,...Object.fromEntries(new FormData(form))};
+   saving=true;form.querySelector('[type=submit]').disabled=true;
+   try{
+    const saved=await api(url(Boolean(body.version)),'POST',body);
+    if(!shell.active())return;
+    data.items=[saved,...data.items.filter(row=>row!==item)];
+    detail(saved);toast(t('Takip kaydı güncellendi.'));
+   }catch(error){if(shell.active())form.querySelector('.form-error').textContent=error.message;}
+   finally{saving=false;form.querySelector('[type=submit]').disabled=false;}
+  };
+ }
+ const match=source&&data.items.find(item=>item.kind===source.type&&item.provider===source.providerKey&&(source.dossierRef?source.dossierRef.startsWith(item.ref):item.orderNumber===source.orderNumber&&item.ticket===String(source.claimId??source.id)));
+ if(match)detail(match);else showList();
+}

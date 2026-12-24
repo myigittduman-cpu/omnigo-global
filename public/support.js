@@ -1,3 +1,4 @@
+import {openMarketplaceCases} from './marketplace-cases.js';
 import {tableSizeControl} from './table-size.js';
 import {notificationDetailShell} from './notification-detail.js';
 import {customerCan} from './customer-access.js';
@@ -29,7 +30,7 @@ export function supportContent(state){return i18nHtml`<section data-support-cont
 export function updateSupportPage(root,state){const target=root.querySelector('[data-support-content]');if(target&&!target.contains(document.activeElement))target.innerHTML=supportBody(state);}
 function supportBody(state){
  const admin=state.user.role==='admin',data=state.supportData;
- const actions=i18nHtml`<div class="support-toolbar">${!admin&&customerCan(state,'support','create')?i18nHtml('<button type="button" class="btn primary" data-support="new">Yeni talep oluştur</button>'):''}</div>`;
+ const actions=i18nHtml`<div class="support-toolbar">${!admin&&customerCan(state,'support','create')?i18nHtml('<button type="button" class="btn primary" data-support="new">Yeni talep oluştur</button>'):''}<button type="button" class="btn" data-support="market">Pazaryeri talepleri ve iade takibi</button></div>`;
  const cards=data?.items?.map(item=>i18nHtml`<article class="panel support-card" data-support-status="${esc(item.status)}"><div class="support-card-meta"><span>${item.category==='question'?'Soru':i18nT('Destek talebi')} · #${item.id}</span>${statusBadge(item.status)}</div><button type="button" class="support-open" data-support-ticket="${item.id}"><strong>${esc(item.subject)}</strong><span>Konuşmayı aç →</span></button><time>Son işlem: ${esc(stamp(item.updated))}</time></article>`).join('');
  return i18nHtml`${admin?'':liveSupport()}${actions}${state.supportError?i18nHtml`<p class="form-error" role="alert">${esc(state.supportError)}</p>`:''}<div class="support-grid">${!data&&!state.supportError?loadingState('Destek talepleri yükleniyor…'):cards||empty(i18nT('Henüz destek talebi yok'),admin?i18nT('Müşteriniz talep açtığında burada görünecek.'):i18nT('Yeni talep oluşturarak ekibimizle iletişime geçebilirsiniz.'))}</div>${data?.items?.length?i18nHtml`<div class="support-toolbar">${tableSizeControl(state.supportPageSize||20)}<button type="button" class="btn" data-support="prev" ${!state.supportPage?'disabled':''}>Önceki</button><span class="pagination-current" aria-current="page">Sayfa ${(state.supportPage||0)+1}</span><button type="button" class="btn" data-support="next" ${!data.hasMore?'disabled':''}>Sonraki</button></div>`:''}`;
 }
@@ -101,6 +102,7 @@ export async function supportClick(button,state,render){
  try{
   if(button.dataset.supportTicket){await openTicket(Number(button.dataset.supportTicket),state,render);return;}
   const action=button.dataset.support;if(action==='new'){createTicket(state,render);return;}
+  if(action==='market')return openMarketplaceCases(state);
   if(action==='prev')state.supportPage=Math.max(0,(state.supportPage||0)-1);
   if(action==='next'&&state.supportData?.hasMore)state.supportPage=(state.supportPage||0)+1;
   await loadSupport(state);render();

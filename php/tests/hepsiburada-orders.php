@@ -9,6 +9,10 @@ $address=['name'=>'Örnek Alıcı','phoneNumber'=>'05000000000','email'=>'sample
 $line=['id'=>'test-line-1','merchantId'=>$merchant,'orderNumber'=>$number,'name'=>'Örnek ürün','merchantSKU'=>'SKU-1','quantity'=>2,'totalPrice'=>['currency'=>'TRY','amount'=>'300.25'],'status'=>'Packaged','lastStatusUpdateDate'=>$date,'shippingAddress'=>$address,'customerName'=>'Örnek Müşteri','invoice'=>['taxNumber'=>'','address'=>['name'=>'Örnek Fatura','address'=>'Fatura adresi']]];
 $raw=['orderNumber'=>$number,'orderDate'=>$date,'items'=>[$line]];
 $mapped=HepsiburadaOrderMapper::map($raw,$merchant,$number);
+foreach([$date,'invalid'] as $deadline){
+ $sample=HepsiburadaOrderMapper::map([...$raw,'items'=>[[...$line,'dueDate'=>$deadline]]],$merchant,$number);
+ check(($sample['deliveries'][0]['details']['shipBy']??null)===($deadline===$date?$date:null),'Yalnız geçerli kargo tarihi gösterilir.');
+}
 foreach([
  ['fields'=>['merchantSKU'=>'','merchantSku'=>'00120','sku'=>'HB-CODE'],'code'=>'00120'],
  ['fields'=>['merchantSKU'=>'FIRST','merchantSku'=>'SECOND','sku'=>'HB-CODE'],'code'=>''],

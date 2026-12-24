@@ -64,6 +64,11 @@ final class OrderList
         $args=[$company,...$kinds,...$dates];
         $visibility=CustomerSensitiveVisibility::flags($this->db,$user,$company,'orders',$to??null);
         $amount=fn($field)=>'CAST(COALESCE('.$json($field).',0) AS '.($this->db->mysql()?'SIGNED':'INTEGER').')';
+        $status=$input['status']??'all';
+        $statuses=['all','pending','shipped','delivered'];
+        if($visibility['cancellations'])$statuses[]='cancelled';
+        if($visibility['returns'])$statuses[]='returned';
+        if(!in_array($status,$statuses,true)||($daily&&$status!=='all'))Http::fail(400,'Geçersiz sipariş durumu.');
         if(!$visibility['cancellations'])$where.=" AND UPPER(COALESCE(".$json('state').",'')) NOT IN ('CANCELED','CANCELLED','REFUSED') AND (".$amount('grossCents')."<=0 OR ".$amount('cancelCents')."<".$amount('grossCents').")";
         if(!$visibility['returns'])$where.=" AND UPPER(COALESCE(".$json('state').",'')) NOT IN ('RETURNED','REFUNDED') AND (".$amount('grossCents')."<=0 OR ".$amount('returnCents')."<".$amount('grossCents').")";
         if($daily){
@@ -83,13 +88,13 @@ final class OrderList
         $ordering=$timestamp.' DESC,';
         if($includeWebsite)$ordering.="CASE WHEN kind<>'order_website' THEN CAST(id AS ".($this->db->mysql()?'SIGNED':'INTEGER').") END DESC,";
         $ordering.='id DESC';
-        return $this->db->transaction(function()use($user,$company,$page,$size,$where,$args,$ordering,$source,$query,$management,$province,$webProjects,$to,$providers,$history,$timestamp){
+        return $this->db->transaction(function()use($user,$company,$page,$size,$where,$args,$ordering,$source,$query,$management,$province,$webProjects,$to,$providers,$history,$timestamp,$status,$statuses){
             $historyRange=[];
-            if($history&&$query!==''){
+            if($history&&($query!==''||$status!=='all'||$province!=='all')){
                 $oldest=$this->db->one('SELECT MIN('.$timestamp.') AS first_time FROM '.$source.' WHERE '.$where,$args)['first_time']??null;
                 $historyRange=['historyStart'=>$oldest===null?$to:SalesCalendar::day('@'.$oldest)];
             }
-            if($query!==''||$province!=='all'){$result=(new OrderSearch($this->db,$this->details))->page($company,$source,$where,$args,$ordering,$page,$query,$management,$province,$size);$total=$result['total'];$page=$result['page'];$items=$result['items'];}
+            if($query!==''||$province!=='all'||$status!=='all'){$result=(new OrderSearch($this->db,$this->details))->page($company,$source,$where,$args,$ordering,$page,$query,$management,$province,$size,$status);$total=$result['total'];$page=$result['page'];$items=$result['items'];}
             else{
             $aggregate=$this->db->one('SELECT COUNT(*) AS n'.($history?',MIN('.$timestamp.') AS first_time':'').' FROM '.$source.' WHERE '.$where,$args);
             if($history)$historyRange=['historyStart'=>$aggregate['first_time']===null?$to:SalesCalendar::day('@'.$aggregate['first_time'])];
@@ -116,7 +121,7 @@ final class OrderList
                     $directProviders[$key]=$name;
                 }
             }
-            return CustomerSensitiveVisibility::financial($this->db,$user,$company,[...$historyRange,'items'=>$items,'total'=>$total,'page'=>$page,'pageSize'=>$size,'hasMore'=>($page+1)*$size<$total,'sync'=>$sync,'directProviders'=>(object)$directProviders],page:'orders',through:$to);
+            return CustomerSensitiveVisibility::financial($this->db,$user,$company,[...$historyRange,'orderStatuses'=>$statuses,'items'=>$items,'total'=>$total,'page'=>$page,'pageSize'=>$size,'hasMore'=>($page+1)*$size<$total,'sync'=>$sync,'directProviders'=>(object)$directProviders],page:'orders',through:$to);
         });
     }
 }

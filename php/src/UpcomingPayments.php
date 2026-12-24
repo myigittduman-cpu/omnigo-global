@@ -106,6 +106,7 @@ final class UpcomingPayments
             if (is_int($payment['observedAt'] ?? null)) {
                 $reported[$channel][$date][$verification][$source]['observedAt'] = $payment['observedAt'];
             }
+            if (!empty($payment['weekly']) && $channel==='Hepsiburada') $reported[$channel][$date][$verification][$source]['weekly']=true;
             if (is_string($payment['sourceConnection'] ?? null)) {
                 $reported[$channel][$date][$verification][$source]['sourceConnection'] = $payment['sourceConnection'];
             }
