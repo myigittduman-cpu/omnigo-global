@@ -15,7 +15,7 @@ final class HepsiburadaSalesSync implements FixedCadenceReadAdapter
         $row=$this->db->one("SELECT payload FROM records WHERE company_id=? AND kind='sync_hepsiburada'",[$companyId]);
         if(!$row)throw new SyncFailure(503);
         $state=json_decode($row['payload'],true,64,JSON_THROW_ON_ERROR);$before=$state['financial']??[];$finance=$before;
-        if(($finance['nextRequestAt']??0)>time())throw new SyncFailure(429,$finance['nextRequestAt']-time());
+        if ((int)($finance['nextRequestAt'] ?? 0) > time()) throw new ProviderRequestDeferred((int)$finance['nextRequestAt']);
         $zone=new \DateTimeZone('Europe/Istanbul');$from=HepsiburadaClaims::date($config['salesStartDate']??null)->setTimezone($zone);
         if($from->format('d H:i:s')!=='01 00:00:00'||$from>new \DateTimeImmutable('now',$zone))throw new SyncFailure(422);
         $now=new \DateTimeImmutable('now',$zone);$through=$now->setTime((int)$now->format('H'),(int)$now->format('i'));
