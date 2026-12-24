@@ -13,6 +13,12 @@ final class TrendyolPayoutReadClient
         return self::parse($this->request($settings,'payment-order',['page'=>$page,'size'=>10],$deadline),$seller,$page);
     }
 
+    public function deductions(array $settings,array $scan,int $deadline):array
+    {
+        $reply=$this->request($settings,'otherfinancials',TrendyolDeductionInvoices::query($scan),$deadline);
+        return TrendyolDeductionInvoices::collect($scan,$reply,(string)$settings['supplierId']);
+    }
+
     private function request(array $settings,string $resource,array $query,int $deadline): array
     {
         $seller=(string)($settings['supplierId']??'');

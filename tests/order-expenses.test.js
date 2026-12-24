@@ -8,3 +8,13 @@ test('Supplemental invoice totals stay separate from automatic payments',()=>{
  assert.doesNotMatch(expenseLines(order,2),/<script>|data-expense/);
  assert.match(expenseLines({...order,expenseTarget:{}},2),/data-expense="2"/);
 });
+
+import {deductionInvoices} from '../public/order-expenses.js';
+test('Invoices can have a valid charge without an order number',()=>{
+ const rendered=deductionInvoices({checkedAt:1797397323,first:'2026-12-01',last:'2026-12-24',penalties:30000,items:[
+  {date:'2026-12-16',type:'Tedarik Edememe',doc:'<a>',order:'',amount:30000}]});
+ assert.match(rendered,/Sipariş eşleşmedi/);
+ assert.doesNotMatch(rendered,/<a>/);
+ assert.match(rendered,/Tedarik Edememe/);
+ assert.equal(deductionInvoices(undefined),'');
+});

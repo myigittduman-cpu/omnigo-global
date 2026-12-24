@@ -158,7 +158,7 @@ export function bindFinanceReport(root,state) {
       const order=model.report?.rows[Number(button.dataset.expense)];
       if(order?.expenseTarget)recordExpense(document,order,async data=>{
         if(!valid())throw Error('Mağaza değişti. Raporu tekrar açın.');
-        await api('/api/finance/profitability/expenses','POST',{...data,company:token.company});
+        await api('/finance/profitability/expenses','POST',{...data,company:token.company});
         if(valid())await refresh();
       });
       return;

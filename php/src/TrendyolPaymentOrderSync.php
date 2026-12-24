@@ -38,6 +38,22 @@ final class TrendyolPaymentOrderSync implements ScheduledReadAdapter
         $snapshot=$store->state($company,self::STATE);
         $state=json_decode($snapshot['payload']??'{}',true,64,JSON_THROW_ON_ERROR);
         $client=$this->client??new TrendyolPayoutReadClient();
+        $invoice=$state['invoiceScan']??null;
+        unset($state['invoiceScan']);
+        if($invoice!==null&&($state['published']['connection']??null)===$connection
+            &&$invoice['through']>(time()-1800)*1000&&!isset($state['draft'])&&!isset($state['saleScan'])){
+            try{
+                $invoice=$client->deductions($settings,$invoice,$deadline);
+                if($invoice['page']===null){
+                    $state['published']['deductions']=$invoice;
+                    $this->delay=max(60,3600-(time()-intdiv($invoice['through'],1000)));
+                }else $state['invoiceScan']=$invoice;
+            }catch(SyncFailure $error){
+                $this->delay=max(900,$error->retryAfter);
+            }
+            $this->write($company,$connection,$snapshot,$state);
+            return;
+        }
         $scan=$state['saleScan']??null;
         unset($state['saleScan']);
         // Bootstrap missing earnings during a long payment import without losing its cursor.
@@ -57,7 +73,7 @@ final class TrendyolPaymentOrderSync implements ScheduledReadAdapter
                 }else{
                     $state['published']['earnings']=$scan['days'];
                     $state['published']['earningsCheckedAt']=gmdate('c',intdiv($scan['until'],1000));
-                    if(!$inProgress)$this->delay=max(60,3600-(time()-intdiv($scan['until'],1000)));
+                    if(!$inProgress)$state['invoiceScan']=TrendyolDeductionInvoices::start(time());
                 }
             }catch(SyncFailure $failure){
                 // Additional ledger permissions are not required for the existing paid feed.
@@ -88,7 +104,7 @@ final class TrendyolPaymentOrderSync implements ScheduledReadAdapter
             $old=$state['published']??[];
             $state['published']=['connection'=>$connection,'checkedAt'=>gmdate('c'),'items'=>array_values($draft['items'])];
             if(($old['connection']??null)===$connection){
-                $state['published']+=array_intersect_key($old,array_flip(['earnings','earningsCheckedAt']));
+                $state['published']+=array_intersect_key($old,array_flip(['earnings','earningsCheckedAt','deductions']));
             }
             $state['saleScan']=self::newSalesScan();
         }

@@ -176,7 +176,7 @@ final class Application
         (new PushRoutes($this->db))->handle($path,$method,$user);
         (new ShipmentRoutes($this->db,$this->security))->handle($path,$method,$user);
         (new OrderDocumentRoutes($this->db,$this->security))->handle($path,$method,$user);
-        (new OrderRoutes($this->db,$this->security))->handle($path,$method,$user);
+        (new OrderRoutes($this->db,$this->security,allowCargo:empty($this->config['store_review'])))->handle($path,$method,$user);
         (new MarketplaceStockRoutes($this->db,$this->security))->handle($path,$method,$user);
         (new ActiveMarketplaceListingRoutes($this->db,$this->security))->handle($path,$method,$user);
         if ($path === '/api/inventory/set-analysis') (new InventorySetAnalysis($this->db))->handle($this->security,$method,$user);

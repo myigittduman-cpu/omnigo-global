@@ -1,4 +1,5 @@
 import {shipmentProductMode} from './shipment-product-policy.js';
+import {verifyTrendyolPrint} from './trendyol-cargo.js';
 import {pageSnapshot} from './workspace-page-cache.js';
 import {paintContent} from './content-paint.js';
 import {scrollTableStart} from './table-page-scroll.js';
@@ -170,7 +171,7 @@ export function bindShipments(app,state){
     try{
      const {openShippingLabel}=await import('./shipment-cargo-slip.js');
      const ready=()=>allowed()&&model.data===snapshot&&!model.editMode;
-     if(ready())openShippingLabel(rows,ready,openDocumentPrint);
+     if(ready())await openShippingLabel(rows,ready,openDocumentPrint,{state,refresh:()=>refresh({silent:true})});
     }catch{if(allowed())root.querySelector('.shipment-message').textContent=i18nT('Kargo etiketi yüklenemedi.');}
     return;
    }
@@ -178,10 +179,12 @@ export function bindShipments(app,state){
    openDocumentPrint({current:allowed,createFile:async()=>{
     if(/^f[iİı]esta ankastre$/iu.test(company.name?.trim()??'')){
      const data=await api(exportUrl,'POST',{ids,query:model.query,filters:model.filters});
+     await verifyTrendyolPrint(state,data.items,token);
      const {createShipmentPdf,shipmentExportFilename}=await import('./shipment-export.js');
      return {blob:await createShipmentPdf(data),filename:shipmentExportFilename(data,'pdf')};
     }
     const {createShipmentCargoSlip}=await import('./shipment-cargo-slip.js');
+    await verifyTrendyolPrint(state,rows,token);
     return createShipmentCargoSlip(rows,company);
    }});
    return;
@@ -193,6 +196,7 @@ export function bindShipments(app,state){
    const selection={query:model.query,filters:{...model.filters},...(model.canSelect?{ids}:{})},url=endpoint('export');
    openDocumentPrint({current,createFile:async()=>{
     const data=await api(url,'POST',selection);
+    await verifyTrendyolPrint(state,data.items.filter(row=>row.shippingLabels?.some(label=>label.value)&&!row.cancelled),token);
     const {createShipmentPdf,shipmentExportFilename}=await import('./shipment-export.js');
     const file={blob:await createShipmentPdf(data),filename:shipmentExportFilename(data,'pdf')};
     if(current())recordOrders?.(file);

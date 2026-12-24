@@ -24,6 +24,9 @@ final class ProfitabilityReport
         $meta=[...compact('from','to','channel','marketplaces','startedAt'),'pageSize'=>$pageSize,
             'limitedByActivation'=>$active!==null&&$active>$start->getTimestamp(),
             'commissionBasisPoints'=>null,'shippingCents'=>null,'calculationBasis'=>'marketplace_deductions'];
+        if($user['role']==='admin'&&in_array('Trendyol',$marketplaces,true)&&in_array($channel,['all','Trendyol'],true)){
+            $meta['trendyolInvoices']=TrendyolDeductionInvoices::report(TrendyolPaymentOrderSync::latest($this->db,$company)??[],$from,$to);
+        }
         if($effectiveStart===null||$effectiveStart>$end->getTimestamp()||($channel!=='all'&&!in_array($channel,$marketplaces,true)))return [...$meta,'page'=>1,'total'=>0,'rows'=>[]];
         $scope='company_id=? AND ordered_at BETWEEN ? AND ? AND '.MarketplaceVisibility::sql();
         $args=[$company,$effectiveStart,$end->getTimestamp()];

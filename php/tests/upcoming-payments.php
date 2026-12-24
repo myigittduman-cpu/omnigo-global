@@ -266,6 +266,17 @@ try {
         if($read['complete'])break;
     }
     check($read['complete']&&$weeklyCursor['days']===[$payDay=>90000],'Tüm mağazalar için aynı salı döneminde imzalı net tutar.');
+    \Omnigo\UpcomingPayoutReviewStore::install($db);
+    $reviews=new \Omnigo\UpcomingPayoutReviewStore($db);
+    $legacy=static fn($date,$cents)=>['id'=>'hepsiburada:'.$date,'date'=>$date,'channel'=>'Hepsiburada',
+        'verification'=>'estimated','amountCents'=>$cents,'source'=>'marketplace','manualAmountApproval'=>['userId'=>5]];
+    $reviews->observe($company,['today'=>$dueDay,'items'=>[$legacy($dueDay,65000),$legacy($payDay,25000)]]);
+    $financeStore=new FinanceStore($db);
+    $financeStore->writeState($company,'upcoming_hepsiburada',['published'=>['weekly'=>true,
+        'days'=>[$payDay=>90000],'checkedAt'=>time(),'connection'=>$upcoming->connection($company,'hepsiburada')]],null);
+    $shown=$reviews->report($company,$scanDay);
+    check(array_column($shown['items'],'amountCents')===[90000]&&$shown['items'][0]['date']===$payDay,'Günlük onaylar yeni haftaya tekrar eklenmez.');
+    check(count($db->all('SELECT * FROM upcoming_payout_reviews WHERE company_id=?',[$company]))===2,'Onay kaydı saklanmalı.');
     $seller='00000000-0000-0000-0000-000000000011';
     $pzConfig=['sellerId'=>$seller,'apiKey'=>'test','apiSecret'=>'test-secret','enabled'=>true];
     $vault->save($pilot,$pzConfig,'pazarama');

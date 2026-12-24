@@ -189,8 +189,18 @@ export function shippingLabelPdf(rows){
  return doc.output('blob');
 }
 
-export function openShippingLabel(rows,current,print){
+export async function openShippingLabel(rows,current,print,{state,refresh}={}){
  const labels=printableLabels(rows);
+ if(rows.some(row=>row.provider==='Trendyol')){
+  const {openTrendyolCargo,verifyTrendyolPrint}=await import('./trendyol-cargo.js');
+  if(!current()||!state)return;
+  return openTrendyolCargo({state,rows,current,refresh,printable:labels.length>0,
+   print:()=>print({current,createFile:async()=>{
+    await verifyTrendyolPrint(state,rows);
+    if(!current())throw new Error(t('Liste güncellendi. Etiketi yeniden açın.'));
+    return {blob:shippingLabelPdf(rows),filename:'Kargo-etiketi.pdf'};
+   }})});
+ }
  const carriers=values(labels.map(label=>label.carrier));
  const dialog=openDialog(t('Kargo etiketi'),html`
   <p><strong>${esc(rows[0].provider)} · ${esc(rows[0].orderNumber)}</strong></p>

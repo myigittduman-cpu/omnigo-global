@@ -9,7 +9,8 @@ final class InventorySetAnalysis
 
     public function handle(Security $security,string $method,array $user):void
     {
-        if($method!=='GET')Http::fail(405,'Set analizi yalnızca görüntülenebilir.');
+        if(!in_array($method,['GET','POST'],true))Http::fail(405,'Desteklenmeyen analiz işlemi.');
+        if($method==='POST')Security::admin($user);
         $company=$security->company($user,$_GET['company']??null);
         $policy=new CustomerPermissions($this->db,$company);
         $policy->require($user,'inventory');
@@ -17,7 +18,10 @@ final class InventorySetAnalysis
         if($policy->protectsLifecycle($user)||!CustomerPermissions::storeOverview($this->db,$user,$company))Security::admin($user);
         $prices=$policy->allows($user,'inventory','viewSales');
         $costs=$prices&&$policy->allows($user,'inventory','viewPurchasePrice');
-        Http::json($this->read($company,$prices,$costs));
+        if($method==='POST'){
+            Http::json((new InventorySetDefinitions($this->db))->save($company,$user,Http::body(16384,true)));
+        }
+        Http::json($this->read($company,$prices,$costs)+['canSave'=>($user['role']??'')==='admin']);
     }
 
     public function read(int $company,bool $prices,bool $costs=false):array
@@ -113,6 +117,11 @@ final class InventorySetAnalysis
                 }
             }
         }
-        return ['cards'=>array_values($cards),'providers'=>array_column($page['providers'],'name')]+compact('company','prices','costs','issues','sets');
+        $providers=array_column($page['providers'],'name');
+        $saved=(new InventorySetDefinitions($this->db))->listing($company,$costs,$providers);
+        foreach($saved as $definition){
+            if(array_diff_key(array_flip($definition['keys']),$cards))$issues[]=[$definition['sku'],'Set reçetesi','Bileşen bulunamadı'];
+        }
+        return ['cards'=>array_values($cards)]+compact('company','prices','costs','issues','sets','providers','saved');
     }
 }

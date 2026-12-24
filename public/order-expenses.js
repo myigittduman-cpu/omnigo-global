@@ -41,3 +41,14 @@ export function recordExpense(document,order,save){
   };
   dialog.showModal();
 }
+export function deductionInvoices(source){
+  if(source===undefined)return '';
+  if(!source)return '<p class="report-note">Trendyol kesinti faturaları için tam aktarım bekleniyor.</p>';
+  const date=day=>esc(day.split('-').reverse().join('/'));
+  const rows=source.items.map(row=>'<tr><td>'+date(row.date)+'</td><td>'+esc(row.type)+'</td><td>'+esc(row.doc||'—')+'</td><td>'+esc(row.order||'Sipariş eşleşmedi')+'</td><td>'+money(row.amount)+'</td></tr>').join('');
+  const at=new Date(source.checkedAt*1000).toLocaleString('tr-TR',{dateStyle:'short',timeStyle:'short',timeZone:'Europe/Istanbul'});
+  return '<details class="report-note" open><summary><strong>Trendyol · Kesinti faturaları</strong> · '+source.items.length+' belge · Tanımlanan cezalar '+money(source.penalties)+'</summary>'+
+    '<p>İşlem tarihine göre · Kaynak kapsamı '+date(source.first)+' – '+date(source.last)+' · Son kontrol '+esc(at)+'</p>'+
+    (rows?'<div style="overflow:auto;max-height:19rem" tabindex="0"><table><thead><tr><th>Tarih</th><th>İşlem</th><th>Belge</th><th>Sipariş</th><th>Net kesinti</th></tr></thead><tbody>'+rows+'</tbody></table></div>':'Örtüşen tarihlerde belge bulunamadı.')+
+    '<small>Komisyon ve diğer ekstre kalemleri bilgi amaçlıdır. Aynı faturayı ek gider olarak tekrar girmeyin.</small></details>';
+}

@@ -1,7 +1,8 @@
 import {api} from './api.js';
 import {esc,money} from './ui.js';
 import {contentError,loadingState} from './content-state.js';
-import {parseMoneyAmount} from './money-value.js';
+import {confirmAction} from './action-confirmation.js';
+import {displayMoneyAmount,parseMoneyAmount} from './money-value.js';
 import {priceFloor,setProjection} from './inventory-set-projection.js';
 
 function table(columns,rows){
@@ -14,19 +15,43 @@ export function bindSetAnalysis(dialog,{endpoint,company,alive}){
  const section=dialog.querySelector('[data-set-analysis]'),body=section.querySelector('div');
  const chosen=new Set(),drafts=new Map();
  let request=null,timer=null,offset=0,filter='',query='';
+ let activeId='',version=0,recipeName='',dirty=false,saving=false,notice='';
+ const signature=()=>activeId||[...chosen].sort().join(':');
  const cancel=()=>{clearInterval(timer);request?.abort();request=null;};
- function render({cards,providers,issues,prices,costs,sets}){
+ function render({cards,providers,issues,prices,costs,sets,saved=[],canSave=false}){
+  function choose(item){
+   activeId=item?.id||'';version=item?.version||0;recipeName=item?.sku||'';
+   dirty=false;notice='';
+   chosen.clear();item?.keys.forEach(key=>chosen.add(key));
+   if(item?.id&&costs){
+    const values=new Map([['cost',displayMoneyAmount(item.costPoints,{rate:true})],['web',displayMoneyAmount(item.webCents)]]);
+    for(const [name,value] of Object.entries(item.channelPoints))values.set('channel:'+name,displayMoneyAmount(value,{rate:true}));
+    drafts.set(activeId,values);
+   }
+  }
+  const source=saved.find(item=>item.id===activeId);
+  if(source&&!dirty&&source.version!==version){const message=notice;choose(source);notice=message;}
+  if(source&&dirty&&source.version!==version)notice='Bu reçete değişti. Kayıtlı sürümü yeniden yükleyin.';
+  const editable=canSave&&prices&&costs;
   const index=new Map(cards.map(card=>[card.key,card]));
   if(!costs)drafts.clear();
+  if(!editable)dirty=false;
   const label=card=>card.sku+' · '+card.name;
   body.innerHTML='<p>Son doğrulanmış ilanlara göre her bileşenden bir adet kullanılır. En düşük stok set adedini belirler.'+
-   (prices?' Aynı kanaldaki birim fiyatlar toplanır.':'')+' Eksik veya belirsiz veriler çizgiyle gösterilir. Analiz kayıtları değiştirmez.</p>'+
+   (prices?' Aynı kanaldaki birim fiyatlar toplanır.':'')+' Eksik veya belirsiz veriler çizgiyle gösterilir. Stok ve fiyat gönderimi yapılmaz.</p>'+
+   (saved.length?'<label>Kayıtlı reçeteler<select data-saved><option value="">Yeni analiz</option>'+
+    saved.map(item=>'<option value="'+esc(item.id)+'">'+esc(item.sku)+'</option>').join('')+'</select></label>':'')+
    (sets.length?'<label>Web sitesi setleri<select data-sets><option value="">Set seçin</option>'+
    sets.map((set,i)=>'<option value="'+i+'">'+esc(set.sku)+'</option>').join('')+'</select></label>':'')+
    '<div class="form-grid"><label>Stok kodu, barkod veya ürün adı<input type="search" data-search autocomplete="off"></label>'+
    '<label>Bileşen ekle<select data-add></select></label></div>'+
    '<p data-selected></p><div data-output aria-live="polite"></div>'+
    '<div data-policy></div>'+
+   (editable?'<div class="form-grid"><label>Reçete adı<input data-recipe maxlength="80" autocomplete="off"></label>'+
+    '<div class="dialog-actions"><button type="button" class="btn" data-reset>Yeni reçete</button>'+
+    '<button type="button" class="btn" data-reload>Kayıtlı sürüme dön</button>'+
+    '<button type="button" class="btn primary" data-save>Reçeteyi kaydet</button></div></div>'+
+    '<p role="status" data-notice></p>':'')+
    '<h3>Eşleşme ve fark kontrolü</h3><p>Kanal fiyatları kampanya veya komisyon nedeniyle farklı olabilir.</p>'+
    '<label>Stok kodu, kanal veya bulgu ara<input type="search" data-find autocomplete="off"></label>'+
    '<div data-issues></div><nav class="comparison-pages"><button class="btn" data-prev type="button">Önceki</button>'+
@@ -47,9 +72,8 @@ export function bindSetAnalysis(dialog,{endpoint,company,alive}){
    if(!costs||!prices||!chosen.size||!providers.length)return;
    const parts=[...chosen].map(key=>index.get(key));
    if(parts.some(card=>!card))return;
-   const signature=[...chosen].sort().join(':');
-   const draft=drafts.get(signature)??new Map();
-   drafts.set(signature,draft);
+   const draft=drafts.get(signature())??new Map();
+   drafts.set(signature(),draft);
    const amount=parts.every(card=>card.costCents>0)?parts.reduce((sum,card)=>sum+card.costCents,0):null;
    const input=(id,label,defaultValue='')=>'<label>'+esc(label)+'<input type="text" maxlength="20" inputmode="decimal" autocomplete="off" data-margin="'+esc(id)+'" value="'+esc(draft.get(id)??defaultValue)+'"></label>';
    panel.innerHTML='<h3>Zarar önleme · Fiyat simülasyonu</h3><p>KDV dahil alış toplamı <strong>'+
@@ -75,11 +99,22 @@ export function bindSetAnalysis(dialog,{endpoint,company,alive}){
    }
    panel.oninput=event=>{
     const id=event.target.dataset.margin;
-    if(id){draft.set(id,event.target.value);calculate();}
+    if(id){markDirty();draft.set(id,event.target.value);calculate();}
    };
    calculate();
   }
+  function markDirty(){
+   dirty=true;notice='';
+   if(editable)field('notice').textContent='';
+  }
   function draw(){
+   if(saved.length)field('saved').value=activeId;
+   if(editable){
+    field('recipe').value=recipeName;
+    field('reload').hidden=!activeId;
+    field('notice').textContent=notice;
+    field('save').disabled=chosen.size<2||[...chosen].some(key=>!index.has(key));
+   }
    preview();
    options();
    field('selected').innerHTML=[...chosen].map(key=>'<button type="button" class="btn" data-remove="'+esc(key)+'">'+
@@ -100,19 +135,57 @@ export function bindSetAnalysis(dialog,{endpoint,company,alive}){
    field('prev').disabled=offset===0;field('next').disabled=offset+10>=hits.length;
    field('range').textContent=hits.length?(offset+1)+'–'+Math.min(offset+10,hits.length)+' / '+hits.length:'0';
   }
+  async function switchTo(item){
+   if(editable&&dirty&&!await confirmAction('Kaydedilmemiş reçete değişikliklerinden vazgeçmek istiyor musunuz?')){
+    if(saved.length)field('saved').value=activeId;
+    return;
+   }
+   if(!alive()||!body.contains(add))return;
+   choose(item);draw();
+  }
+  if(saved.length)field('saved').onchange=event=>void switchTo(saved.find(item=>item.id===event.target.value));
+  if(editable){
+   field('recipe').oninput=event=>{recipeName=event.target.value;markDirty();};
+   field('reset').onclick=()=>void switchTo(null);
+   field('reload').onclick=()=>void switchTo(saved.find(item=>item.id===activeId));
+   field('save').onclick=async()=>{
+    if(!alive()||saving)return;
+    if(request){request.abort();request=null;}
+    saving=true;
+    try{
+     if(!recipeName.trim())throw new Error('Reçeteye bir ad verin.');
+     const draft=drafts.get(signature())??new Map();
+     const rate=id=>parseMoneyAmount(draft.get(id)??'10',{rate:true});
+     const payload={id:activeId,version,sku:recipeName.trim(),keys:[...chosen],costPoints:rate('cost'),
+      webCents:parseMoneyAmount(draft.get('web'),{optional:true}),channelPoints:Object.fromEntries(providers.map(name=>[name,rate('channel:'+name)]))};
+     if(payload.webCents===0)throw new Error('Web satış fiyatı sıfırdan büyük olmalıdır.');
+     if(!await confirmAction('Set bileşenleri ve simülasyon oranları bu mağazaya kaydedilsin mi? Stok ve fiyatlar değişmez.'))return;
+     if(!alive()||!body.contains(add)||!section.open)return;
+     body.inert=true;
+     const receipt=await api(endpoint('/set-analysis'),'POST',payload,{confirmed:true});
+     if(!alive()||receipt.company!==Number(company))return;
+     activeId=receipt.id;version=0;dirty=false;
+     notice='Reçete kaydedildi.';
+    }catch(error){
+     notice=error.message;
+     if(body.contains(add))field('notice').textContent=notice;
+    }finally{body.inert=false;saving=false;}
+    if(alive()&&section.open)void refresh();
+   };
+  }
   if(sets.length)field('sets').onchange=event=>{
    const set=sets[event.target.value];if(!set)return;
-   chosen.clear();set.keys.forEach(key=>chosen.add(key));event.target.value='';draw();
+   event.target.value='';void switchTo(set);
   };
-  field('selected').onclick=event=>{const key=event.target.closest('[data-remove]')?.dataset.remove;if(key){chosen.delete(key);draw();}};
-  add.onchange=()=>{if(index.has(add.value)&&chosen.size<20){chosen.add(add.value);search.value='';draw();}};
+  field('selected').onclick=event=>{const key=event.target.closest('[data-remove]')?.dataset.remove;if(key){markDirty();chosen.delete(key);draw();}};
+  add.onchange=()=>{if(index.has(add.value)&&chosen.size<20){markDirty();chosen.add(add.value);search.value='';draw();}};
   search.oninput=options;find.oninput=()=>{offset=0;results();};
   field('prev').onclick=()=>{offset-=10;results();};
   field('next').onclick=()=>{offset+=10;results();};
   draw();results();
  }
  async function refresh(){
-  if(request||!section.open||!alive()||document.hidden||!section.getClientRects().length)return;
+  if(saving||request||!section.open||!alive()||document.hidden||!section.getClientRects().length)return;
   const controller=request=new AbortController();
   if(!body.children.length)body.innerHTML=loadingState('İlanlar karşılaştırılıyor…');
   try{
@@ -120,10 +193,10 @@ export function bindSetAnalysis(dialog,{endpoint,company,alive}){
    if(!alive()||request!==controller)return;
    if(data.company!==Number(company))throw new Error('Mağaza doğrulanamadı.');
    const focused=body.contains(document.activeElement)?document.activeElement:null;
-   const saved=focused&&['search','find'].find(name=>focused.hasAttribute('data-'+name));
+   const saved=focused&&['search','find','recipe'].find(name=>focused.hasAttribute('data-'+name));
    const margin=focused?.dataset.margin;
    const cursor=saved||margin?focused.selectionStart:0;
-   const select=focused&&['add','sets'].find(name=>focused.hasAttribute('data-'+name));
+   const select=focused&&['add','sets','saved'].find(name=>focused.hasAttribute('data-'+name));
    render(data);
    if(select)body.querySelector('[data-'+select+']')?.focus({preventScroll:true});
    if(saved||margin){

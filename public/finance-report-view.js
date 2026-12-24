@@ -1,4 +1,4 @@
-import {expenseSummary} from './order-expenses.js';
+import {expenseSummary,deductionInvoices} from './order-expenses.js';
 import {tableSizeControl} from './table-size.js';
 import {contentError,loadingState} from './content-state.js';
 import {documentOutputActions} from './document-output-actions.js';
@@ -176,6 +176,7 @@ export function financeReportResult(view,report,model,companyName='',error='') {
     ${profit?html`
       ${report?.limitedByActivation&&report.startedAt?html`<p class="report-note">Kârlılık verileri ${esc(date(report.startedAt))} tarihinden itibaren kaydediliyor. Önceki dönemler toplama dahil edilmedi.</p>`:''}
       ${profitLeadersPanel(report)}
+      ${deductionInvoices(report?.trendyolInvoices)}
       ${expenseSummary(report?.expenseSummary)}
       ${table('Sipariş bazında satış ve kesintiler',profitabilityHeaders,profitabilityRows(report?.rows),{details:true,placeholder:detailsPlaceholder})}
       ${reportPager(model,report?.total)}

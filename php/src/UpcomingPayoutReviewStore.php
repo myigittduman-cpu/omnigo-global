@@ -46,19 +46,41 @@ final class UpcomingPayoutReviewStore
         $records = $dueOnly && (new \DateTimeImmutable($today))->format('N')==='2' ? $this->db->all('SELECT * FROM upcoming_payout_reviews WHERE company_id=? AND payment_date=? AND settled=0 ORDER BY channel,payout_key',[$company,$today]) : $this->snapshots($company);
         // Retain old daily snapshots for audit but never add them to their replacement week.
         $weeks=[];
+        $weekly=null;
+        if(PazaramaCommissionStore::available($this->db)){
+            $state=(new FinanceStore($this->db))->state($company,'upcoming_hepsiburada');
+            $published=json_decode($state['payload']??'{}',true,64,JSON_THROW_ON_ERROR)['published']??[];
+            if(!empty($published['weekly'])&&!empty($published['connection'])
+                &&$published['connection']===(new UpcomingPayoutStore($this->db))->connection($company,'hepsiburada')){
+                $weekly=$published;
+                $weeks=array_fill_keys(array_keys($weekly['days']),true);
+            }
+        }
         foreach($records as $record){
-            if($record['channel']!=='Hepsiburada'||$record['payment_date']<$today)continue;
+            if($record['channel']!=='Hepsiburada')continue;
             $row=self::rows($record['approved_payload'])[0];
             if(!empty($row['weekly'])&&$this->matchesConnection($company,$row,$connections))$weeks[$row['date']]=true;
         }
         foreach ($records as $record) {
             if($dueOnly&&($record['payment_date']!==$today||(int)$record['settled']===1))continue;
-            if($weeks&&$record['channel']==='Hepsiburada'&&$record['payment_date']>=$today){
+            if($weeks&&$record['channel']==='Hepsiburada'&&!(int)$record['settled']){
                 $day=new \DateTimeImmutable($record['payment_date']);
                 $old=self::rows($record['approved_payload']);
-                if($day->format('N')!=='2'&&isset($weeks[$day->modify('next Tuesday')->format('Y-m-d')])
-                    &&$old[0]['source']==='marketplace'&&empty($old[0]['manualAmountApproval'])
-                    &&!UpcomingPayoutReviewPolicy::hasEdits($this->db,$company,$old))continue;
+                $tuesday=$day->format('N')==='2'?$record['payment_date']:$day->modify('next Tuesday')->format('Y-m-d');
+                // A prior approval concerns a daily component, not the new weekly total.
+                // Keep its original payload and audit history intact.
+                if(isset($weeks[$tuesday])&&$old[0]['source']==='marketplace'&&empty($old[0]['weekly'])
+                    &&$old[0]['verification']==='estimated'&&!UpcomingPayoutReviewPolicy::hasEdits($this->db,$company,$old)){
+                    if($record['payment_date']!==$tuesday)continue;
+                    if(isset($weekly['days'][$tuesday])&&$tuesday>=$today
+                        &&$this->matchesConnection($company,$old[0],$connections)){
+                        $aggregate=$old[0];
+                        unset($aggregate['sourceConnection'],$aggregate['manualAmountApproval']);
+                        $items[]=[...$aggregate,'amountCents'=>$weekly['days'][$tuesday],
+                            'weekly'=>true,'observedAt'=>$weekly['checkedAt']];
+                        continue;
+                    }
+                }
             }
             if ((int)$record['settled'] === 1 && $record['payment_date'] > $today) continue;
             foreach (self::rows($record['approved_payload']) as $item) {
