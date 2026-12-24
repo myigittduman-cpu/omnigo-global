@@ -236,6 +236,15 @@ export function createWorkspaceTabs(app,state,{pageHistory,showHome,allowed,noti
   return select(original);
  }
  function previous(){return select(history.previous(),true);}
+ // Tools share the tab lifecycle, including parked forms and access resets.
+ app.openWorkspaceTool=(name,open)=>{
+  if(busy||!scope||scope!==scopeOf(state))return;
+  if(dialogs.active()?.dialog.dataset.workspaceTool===name)return;
+  for(const [key,entry] of surfaces){
+   if(entry.saved?.page.dialog.dataset.workspaceTool===name)return select(key);
+  }
+  if(parkDialog())open();
+ };
  const offsets=new WeakMap();
  app.addEventListener('scroll',event=>{
   const el=event.target,main=el.closest?.('.main');

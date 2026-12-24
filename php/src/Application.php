@@ -101,6 +101,15 @@ final class Application
         }
         WebsiteAccountScope::enforce($user,$path);
         CustomerPermissionRoutes::enforce($this->db,$this->security,$user,$path,$method);
+        if ($path==='/api/omnigo-ai') {
+            if ($method!=='POST') Http::fail(405,'Yalnız POST kabul edilir.');
+            $body=Http::body(4096);
+            if (!is_string($body['question']??null)||!is_string($body['previousQuestion']??'')
+                ||(!is_int($body['company']??null)&&!is_string($body['company']??null))) Http::fail(400,'Geçersiz soru veya mağaza.');
+            $company=$this->security->company($user,$body['company']);
+            if ($this->db->mysql()) $this->db->run('SET SESSION TRANSACTION READ ONLY');
+            Http::json((new OmnigoAssistant($this->db))->ask($user,$company,$body['question'],$body['previousQuestion']??''));
+        }
         (new GmailWorkspaceRoutes($this->db,$this->security,$this->config))->handle($path,$method,$user);
         (new MarketplaceGateRoutes($this->db,$this->security))->handle($path,$method,$user);
         if(MarketplaceGate::protects($path,$method)){
