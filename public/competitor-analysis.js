@@ -82,6 +82,8 @@ function productRow({row,offer},clock){
  const sku=typeof row.sku==='string'?row.sku.trim():'';
  const code=sku?tableCopyLine(`<bdi translate="no">${esc(sku)}</bdi>`,tableCopyButton({label:t('Stok kodunu kopyala'),data:{'product-code-copy':sku}})):'—';
  const diff=offer?.price&&positive(row.priceCents)?row.priceCents-offer.price:null;
+ const suspicious=diff!==null&&Math.max(row.priceCents,offer.price)>3*Math.min(row.priceCents,offer.price);
+ const warning=suspicious?html`<strong class="competitor-event" data-price-warning>Yüksek fiyat farkı · Ürün ve varyant eşleşmesini kontrol edin</strong>`:'';
  const gap=diff===null?'—':(diff>0?'+':diff<0?'−':'')+money(Math.abs(diff));
  const status=offer?.won==null?'—':esc(t(offer.won?'Sizde':'Sizde değil'));
  const alert=offer?.change?`<strong class="competitor-event" data-buybox-change="${offer.change}">${esc(t(offer.won?'Buybox kazanıldı':'Buybox kaybedildi'))}</strong><time datetime="${esc(row.buyboxChangedAt)}">${clock.format(Date.parse(row.buyboxChangedAt))}</time>`:'';
@@ -89,7 +91,7 @@ function productRow({row,offer},clock){
  const product=/^[a-f0-9]{64}$/.test(row.listingKey)?html`<button type="button" data-open-price="${row.listingKey}" data-sku="${esc(sku)}" data-prices="Satış fiyatı · ${amount(row.priceCents)} / En düşük rakip · ${amount(offer?.price)}" title="Fiyat önerisi ve geçmişi">${label}</button><template>${preview}</template>`:`<strong>${label}</strong>`;
  return html`<tr>
   <td>${product}</td><td>${code}</td>
-  <td>${amount(row.priceCents)}</td><td>${competitorPrice(row,offer,clock)}</td><td>${gap}</td>
+  <td>${amount(row.priceCents)}</td><td>${competitorPrice(row,offer,clock)}</td><td>${gap}${warning}</td>
   <td>${offer?.rank??'—'}</td><td>${status}${alert}</td>
   <td>${offer?`<time datetime="${esc(offer.at)}">${clock.format(Date.parse(offer.at))}</time>`:'—'}</td>
  </tr>`;

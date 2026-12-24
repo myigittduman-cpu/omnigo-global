@@ -3,7 +3,6 @@ import {currentLocale,html,t} from './i18n.js';
 import {esc,now} from './ui.js';
 
 const firstNamedMonth='2026-11';
-const futureMonthCount=12;
 const namedMonth=period=>/^\d{4}-(?:0[1-9]|1[0-2])$/.test(period??'');
 const shiftMonth=(month,offset)=>{
  const [year,index]=month.split('-').map(Number);
@@ -13,13 +12,13 @@ const shiftMonth=(month,offset)=>{
 export function analysisPeriodRange(period,today=now(),historyStart){
  if(period==='history')return {from:historyStart||today.slice(0,7)+'-01',to:today};
  if(period==='current'||period===today.slice(0,7))return monthDateRange(today,{throughToday:true});
- return namedMonth(period)?monthDateRange(period+'-01'):null;
+ return namedMonth(period)&&period<today.slice(0,7)?monthDateRange(period+'-01'):null;
 }
 
 export function analysisMonthKeys(today=now()){
- const current=today.slice(0,7),last=shiftMonth(current,futureMonthCount),months=[];
- for(let month=firstNamedMonth<current?firstNamedMonth:current;month<=last;month=shiftMonth(month,1)){
-  if(month!==current)months.push(month);
+ const current=today.slice(0,7),months=[];
+ for(let month=firstNamedMonth<current?firstNamedMonth:current;month<current;month=shiftMonth(month,1)){
+  months.push(month);
  }
  return months;
 }

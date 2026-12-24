@@ -95,6 +95,25 @@ try {
     }
 }
 $db->run('PRAGMA query_only=OFF');
+foreach ([[$company,'ZERO',true],[$company,'UNKNOWN',false],[$other,'PRIVATE',true]] as [$store,$sku,$verified]) {
+    $productKey=hash('sha256',$sku);
+    $db->run("INSERT INTO inventory_products(company_id,product_key,title,sku,barcode,image_url,updated)
+        VALUES(?,?,'Test',?,'','',?)",[$store,$productKey,$sku,$stamp]);
+    $db->run("INSERT INTO inventory_listings(company_id,provider,listing_key,remote_id,product_key,sku,evidence,source_quantity,observed_at)
+        VALUES(?,'Koçtaş',?,?,?,?,?,0,?)",[$store,$sku,$sku,$productKey,$sku,json_encode(['identityVerified'=>$verified,'saleActive'=>false]),$stamp]);
+}
+$db->run('PRAGMA query_only=ON');
+foreach ([$admin,$client] as $actor) {
+    $answer=$service->answer($actor,$company,'stock','Kritik stoklar');
+    check(str_contains($answer,'ZERO') && !str_contains($answer,'UNKNOWN') && !str_contains($answer,'PRIVATE')
+        && str_contains($answer,'SKU-1 (3 adet, ~3 gün)'), 'Verified zero stock '.$answer);
+}
+check(!array_key_exists('zeroStock',(new Omnigo\ReportStockInsights($db))->report($admin,$company)), 'Original report unchanged');
+$db->run('PRAGMA query_only=OFF');
+$db->run("DELETE FROM records WHERE company_id=? AND kind IN ('order_koctas','sync_koctas')",[$company]);
+$db->run('PRAGMA query_only=ON');
+check(str_contains($service->answer($client,$company,'stock','Kritik stoklar'),'ZERO'), 'No sales history');
+$db->run('PRAGMA query_only=OFF');
 $profile($company,$client,false);
 $db->run('UPDATE inventory_listings SET observed_at=? WHERE company_id=?',[$date(1),$company]);
 $db->run('PRAGMA query_only=ON');

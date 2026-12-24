@@ -24,7 +24,7 @@ final class AssistantInventory
 
             if (in_array($intent, ['summary','stock'], true)) {
                 if (!$policy->allows($user, 'analytics')) return '';
-                $report = (new ReportStockInsights($this->db))->report($user, $company);
+                $report = (new ReportStockInsights($this->db))->report($user, $company, includeZeroStock: true);
                 return self::forecast($report, $intent === 'summary');
             }
             if ($policy->protectsLifecycle($user)) return '';
@@ -47,21 +47,24 @@ final class AssistantInventory
     {
         $risks = [];
         $checked = 0;
+        $zero = $report['zeroStock'];
+        $limit = $summary ? 2 : 5;
+        $prefix = $zero ? 'Stoku tükenen '.count($zero).' ürün · '.implode(', ',array_slice($zero,0,$limit)).(count($zero)>$limit?'…':'.') : '';
         foreach ($report['products'] as $product) {
             $quantity = $product['stock'];
             $sold = $product['recent'];
-            if (!is_int($quantity) || $quantity < 0 || $sold < 1) continue;
+            if (!is_int($quantity) || $quantity <= 0 || $sold < 1) continue;
             ++$checked;
             if ($summary && $quantity > $sold) continue;
             $days = (int)ceil(7 * $quantity / $sold);
-            $risks[] = [$days, $product['sku'].' ('.$quantity.' adet, '.($days ? "~$days gün" : 'tükendi').')'];
+            $risks[] = [$days, $product['sku'].' ('.$quantity.' adet, ~'.$days.' gün)'];
         }
-        if (!$checked) return $summary ? '' : 'Son 7 tam günün satışlarıyla eşleşen doğrulanmış stok bulunamadı.';
+        if (!$checked) return $prefix ?: ($summary ? '' : 'Son 7 tam günün satışlarıyla eşleşen doğrulanmış stok bulunamadı.');
         sort($risks);
         $note = $report['excluded'] ? ' Eksik kanallar hariç tutulduğu için süreler uzun görünebilir.' : '';
-        $items = implode(', ', array_column(array_slice($risks, 0, $summary ? 2 : 5), 1));
+        $items = implode(', ', array_column(array_slice($risks, 0, $limit), 1));
         $intro = $summary ? 'Bir hafta içinde tükenme riski olan '.count($risks).' ürün' : 'En erken tükenebilecek ürünler';
-        return "Son 7 tam günün satış hızına göre incelenen $checked üründe ".($items ? $intro.' — '.$items : 'bir haftalık stok riski görülmedi').'.'.$note;
+        return ($prefix ? $prefix."\n" : '')."Son 7 tam günün satış hızına göre incelenen $checked üründe ".($items ? $intro.' — '.$items : 'bir haftalık stok riski görülmedi').'.'.$note;
     }
 
     private static function money(int $cents): string

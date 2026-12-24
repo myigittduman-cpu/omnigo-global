@@ -44,11 +44,12 @@ test('Satış haritası tüm mağazalarda İstanbul tarihine göre bu ay açıl�
 
 test('Bu Ay İstanbul tarihine göre ilerler ve tamamlanan ay adlandırılmış listeye geçer',()=>{
  assert.deepEqual(analysisPeriodRange('current','2026-11-15'),{from:'2026-11-01',to:'2026-11-15'});
- assert.deepEqual(analysisMonthKeys('2026-11-15').slice(0,3),['2026-12','2027-01','2027-02']);
- assert.deepEqual(analysisMonthKeys('2026-12-01').slice(0,3),['2026-11','2027-01','2027-02']);
+ assert.deepEqual(analysisMonthKeys('2026-11-15'),[]);
+ assert.deepEqual(analysisMonthKeys('2026-12-01'),['2026-11']);
  assert.deepEqual(analysisPeriodRange('2026-12','2026-12-01'),{from:'2026-12-01',to:'2026-12-01'});
  assert.deepEqual(analysisPeriodRange('2026-11','2026-12-01'),{from:'2026-11-01',to:'2026-11-30'});
- assert.deepEqual(analysisPeriodRange('2028-02','2027-12-01'),{from:'2028-02-01',to:'2028-02-29'});
+ assert.deepEqual(analysisPeriodRange('2028-02','2027-12-01'),null);
+ assert.deepEqual(analysisPeriodRange('2028-02','2028-03-01'),{from:'2028-02-01',to:'2028-02-29'});
  const january=analysisPeriodButtons('current','2027-01-09');
  assert.match(january,/^<button[^>]*data-analysis-period="current" aria-pressed="true">01\.01\.2027 - 09\.01\.2027/);
  assert.match(january,/data-analysis-period="history" aria-pressed="false">Tüm geçmiş/);

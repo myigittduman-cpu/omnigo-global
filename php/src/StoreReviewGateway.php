@@ -10,8 +10,14 @@ final class StoreReviewGateway
     public static function selects(array $config, string $path, string $method, ?array $body, array $cookies): bool
     {
         if ($path === '/api/login' && $method === 'POST') {
-            $email = is_string($body['email'] ?? null) ? strtolower(trim($body['email'])) : '';
-            return in_array($email, $config['accounts'], true);
+            // Older review clients use email, while Security::login also accepts identifier.
+            // A review identity in either field must never route to the live database.
+            foreach (['identifier', 'email'] as $field) {
+                $value = $body[$field] ?? null;
+                if (!is_string($value) || trim($value) === '') continue;
+                if (in_array(mb_strtolower(trim($value), 'UTF-8'), $config['accounts'], true)) return true;
+            }
+            return false;
         }
         return ($cookies[self::COOKIE] ?? '') === '1';
     }

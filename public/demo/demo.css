@@ -1,3 +1,21 @@
 .demo-banner{position:relative;z-index:60;display:flex;align-items:center;justify-content:space-between;gap:16px;min-height:64px;padding:12px 24px;background:#d1bd8c;color:#14202f;font-size:13px;border-bottom:1px solid #e6d6b0}
 .demo-banner strong{display:block;letter-spacing:.08em;font-size:12px}.demo-banner a{color:#14202f;font-weight:700;text-decoration:underline;white-space:nowrap}.demo-banner p{margin:0}.demo-page .sidebar{top:64px}.demo-page #logout{display:none}.demo-page .connection-status{color:#d1bd8c}.demo-page [disabled]{cursor:not-allowed}.demo-page .shipment-row-status button:disabled{opacity:1}.demo-page .shipment-edit-actions,.demo-page .shipment-edit-controls{display:none}
 @media(max-width:760px){.demo-banner{min-height:96px;padding:12px 18px;align-items:flex-start;font-size:12px}.demo-banner p{max-width:70%}.demo-page .sidebar{top:96px}}
+#workspace-directory .demo-modules{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;grid-column:1/-1}
+#workspace-directory .demo-modules button,dialog.demo-insights{color:#edf3fc;background:linear-gradient(120deg,#2b374b,#212c3d);border:1px solid #40506a;border-radius:12px}
+#workspace-directory .demo-modules button{display:grid;gap:5px;padding:16px;text-align:left;cursor:pointer;font:inherit;white-space:normal}
+#workspace-directory .demo-modules button:hover{border-color:#d9c08e}
+#workspace-directory .demo-modules strong,dialog.demo-insights h2,dialog.demo-insights th{color:#e6c98d}
+#workspace-directory .demo-modules span{font-size:.86em}
+dialog.demo-insights{margin:auto;width:min(960px,94vw);max-width:94vw;max-height:85dvh;padding:clamp(14px,3vw,28px);overflow:auto}
+dialog.demo-insights::backdrop{background:#080e19bc}
+dialog.demo-insights header,.demo-questions{display:flex;align-items:center;flex-wrap:wrap;gap:10px;justify-content:space-between}
+dialog.demo-insights h2{font-size:1.2rem;margin:0}
+dialog.demo-insights select{width:auto;max-width:100%}
+.demo-insights .demo-scroll{overflow:auto;margin-top:16px}
+.demo-insights table{width:100%;white-space:nowrap;border-collapse:collapse}
+.demo-insights :is(th,td){text-align:right;padding:12px;border-bottom:1px solid #40506a}
+.demo-insights :is(th,td):first-child{text-align:left}
+.demo-insights .demo-questions button{white-space:normal}
+.demo-insights [role=status]{border-left:3px solid #e6c98d;padding:12px;background:#141b27}
+@media(max-width:680px){#workspace-directory .demo-modules{grid-template-columns:1fr}}

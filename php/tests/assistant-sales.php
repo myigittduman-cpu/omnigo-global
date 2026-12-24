@@ -55,6 +55,10 @@ check($service->answer($admin+['company_id'=>$company],$company,'compare','')===
 check(str_contains($service->answer($admin,$company,'compare',''),'Diğer mağaza'),'Administrator comparison');
 check($service->answer($client,$company,'profit','')==='','Protected profit');
 check(str_contains($service->answer($admin,$company,'profit',''),'yeterli'),'No profit estimate without orders');
+foreach (['Kârlılığımız nasıl?'=>[29,0],'Bugün'=>[0,0],'günlük'=>[0,0],'dün'=>[1,1],'son 7 gün'=>[6,0]] as $query=>[$start,$end]) {
+    $expected=$today->modify("-$start days")->format('d/m/Y').' – '.$today->modify("-$end days")->format('d/m/Y');
+    check(str_starts_with($service->answer($admin,$company,'profit',$query),$expected),'Profit period '.$query);
+}
 $due=$today->modify('+6 days');
 foreach([10000,2500] as $amount){
     $save($company,'payments',Validation::record('payments',['channel'=>'Hepsiburada','expectedDate'=>$due->format('Y-m-d'),

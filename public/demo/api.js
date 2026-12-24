@@ -1,4 +1,4 @@
-import {company,user,today,stamp,dashboard,analytics,paymentReport,shipmentRows,tickets,providers} from './data.js';
+import {company,user,today,stamp,dashboard,analytics,paymentReport,shipmentRows,tickets,providers,period} from './data.js';
 import {access,preferences,inventory,orders,orderDetail,returns,deliveries,cityProducts,stockHistory} from './workspace-data.js';
 import {applyWorkspaceDesign} from '../workspace-design-state.js';
 import {demoFinancialView} from './visibility.js';
@@ -8,6 +8,14 @@ export function setCsrf(){}
 export function setOperatorToken(){}
 const denied=()=>{const error=new Error('Demo yalnızca inceleme içindir. Değişiklikler, belge yüklemeleri ve mesajlar gönderilmez.');error.status=403;return error;};
 export async function upload(){throw denied();}
+function homeSummary(monthly){
+ const date=today(),month=date.slice(0,7);
+ const channels=providers.map(channel=>{
+  const row=period(channel,monthly?month+'-01':date,date);
+  return {channel,orders:row.orders-row.cancelOrders,[monthly?'turnoverCents':'grossCents']:row.netCents};
+ });
+ return {showAmounts:true,channels,...(monthly?{month}:{date})};
+}
 export async function api(path,method='GET',data={}){
  const url=new URL(path,'https://demo.invalid'),route=url.pathname,q=url.searchParams;
  if(url.origin!=='https://demo.invalid')throw denied();
@@ -22,11 +30,11 @@ export async function api(path,method='GET',data={}){
  else if(route==='/account/workspace-design')result={workspaceDesign:{mode:'balanced',version:0}};
  else if(route==='/custom-pages')result={items:demoCustomPages,version:1};
  else if(route.startsWith('/account/page-builder'))throw denied();
- else if(route==='/dashboard')result={...dashboard(q.get('month')||today().slice(0,7)),publicDemo:true,workspaceAccess:access,modules:{shipments:true,deliveries:true},workspaceDesign:{mode:'balanced',version:0}};
+ else if(route==='/dashboard')result={...dashboard(q.get('month')||today().slice(0,7)),homeMonth:homeSummary(true),publicDemo:true,workspaceAccess:access,modules:{shipments:true,deliveries:true},workspaceDesign:{mode:'balanced',version:0}};
  else if(route==='/inventory')result=inventory(q);
  else if(route==='/inventory/product')throw denied();
  else if(route==='/inventory/history')result=stockHistory(q);
- else if(route==='/orders')result=orders(q);
+ else if(route==='/orders')result=q.get('view')==='daily'?homeSummary(false):orders(q);
  else if(/^\/orders\/\d+$/.test(route))result=orderDetail(route.split('/').at(-1));
  else if(route==='/returns')result=returns(q);
  else if(route==='/city-products')result=cityProducts(q);

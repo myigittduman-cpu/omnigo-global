@@ -26,6 +26,12 @@ test('Hepsiburada separates seller rank from verified competitor prices',()=>{
  assert.doesNotMatch(competitorTable(state(),provider,data,now,'priced'),/ONLYRANK/);
 });
 const changed=patch=>render({items:[{...row,...patch}]});
+test('Large price gaps flag fresh comparable offers in either direction only',()=>{
+ for(const [priceCents,competitorCents] of [[30001,10000],[10000,30001]])
+  assert.match(changed({priceCents,competitorCents}),/data-price-warning/);
+ for(const patch of [{priceCents:30000,competitorCents:10000},{priceCents:0},{competitorCents:null},{competitorCents:1,competitorAt:stamp(-864000000)}])
+  assert.doesNotMatch(changed(patch),/data-price-warning/);
+});
 
 test('One anonymous Buybox notice on a confirmed page refresh, no replay on filters or late reads',()=>{
  const b={...row,listingKey:'b'.repeat(64),buyboxWon:true};

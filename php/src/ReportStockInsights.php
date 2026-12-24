@@ -7,7 +7,7 @@ final class ReportStockInsights
 {
     public function __construct(private readonly Database $db) {}
 
-    public function report(array $user,int $company):array
+    public function report(array $user,int $company,bool $includeZeroStock=false):array
     {
         $policy=new CustomerPermissions($this->db,$company);
         $policy->require($user,'analytics');
@@ -19,7 +19,7 @@ final class ReportStockInsights
         $clock=new \DateTimeImmutable('now',new \DateTimeZone('Europe/Istanbul'));
         $day=static fn(int $n):string=>$clock->modify("-$n days")->format('Y-m-d');
         $ranges=[[$day(14),$day(8)],[$day(7),$day(1)]];
-        return $this->db->transaction(function()use($company,$user,$clock,$ranges){
+        return $this->db->transaction(function()use($company,$user,$clock,$ranges,$includeZeroStock){
             $analytics=new SalesAnalytics($this->db,archive:new HistoricalSalesArchive($this->db));
             $channels=[];$excluded=[];$products=[];
             foreach(CustomerMarketplaces::pageChannels($this->db,$company,$user,'all') as $market){
@@ -51,9 +51,15 @@ final class ReportStockInsights
                 }
             }
             $alerts=[];
-            $stock=$channels?$this->stock($company,$products,$channels+$excluded,!$excluded,$alerts):[];
+            $stock=$channels||($includeZeroStock&&$excluded)?$this->stock($company,$products,$channels+$excluded,!$excluded,$alerts):[];
             foreach($products as $key=>$row)$products[$key]['stock']=$stock[$key]??null;
-            return ['company'=>$company,'ranges'=>$ranges,'asOf'=>$clock->format(DATE_ATOM),
+            // Verified stock is independent of sales coverage. Never synthesize sales for missing SKUs.
+            $extra=[];
+            if($includeZeroStock){
+                $extra['zeroStock']=[];
+                foreach($stock as $key=>$quantity)if($quantity===0)$extra['zeroStock'][]=substr($key,4);
+            }
+            return $extra+['company'=>$company,'ranges'=>$ranges,'asOf'=>$clock->format(DATE_ATOM),
                 'alerts'=>$alerts,'channels'=>array_values($channels),'excluded'=>array_keys($excluded),'products'=>array_values($products)];
         });
     }

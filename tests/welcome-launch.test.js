@@ -43,3 +43,14 @@ test('Tarayıcı iki rolde hazır işaretini gösterir ve beş saniyede uygulama
 test('Başlatma sinyali gelmezse bekleme katmanı uygulamayı sonsuza kadar kilitlemez',()=>{
  const view=launch({gate:true});view.tick(0);assert.equal(view.app.inert,true);view.fallback();assert.equal(view.app.inert,false);assert.equal(view.removed(),1);
 });
+
+test('Both browser launch screens match the native circular welcome without ambient slogans',async()=>{
+ const read=path=>fs.readFile(new URL('../'+path,import.meta.url),'utf8');
+ const css=await read('public/welcome-screen.css');
+ const native=await read('desktop/shell/welcome.html');
+ for(const token of ['border-radius:50%','#a78e53','radial-gradient(ellipse at 50% 29%','conic-gradient(from 0deg','width:74%','prefers-reduced-motion:reduce']){
+  assert.ok(native.includes(token)&&css.includes(token),token);
+ }
+ assert.match(css,/omnigo-welcome-orbit 2500ms linear 2 both/);
+ assert.doesNotMatch(source,/transition-ambient|addTransitionAmbient/);
+});

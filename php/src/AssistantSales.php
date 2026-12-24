@@ -75,6 +75,8 @@ final class AssistantSales
             $from=$to=$today->modify('-1 day');
         }elseif(preg_match('/hafta/iu',$question)||($intent==='anomaly'&&!preg_match('/bugün/iu',$question))){
             $from=$today->modify('-6 days');
+        }elseif($intent==='profit'&&!preg_match('/bugün|günlük|bugun|gunluk/iu',$question)){
+            $from=$today->modify('-29 days');
         }
         return [$from->format('Y-m-d'),$to->format('Y-m-d')];
     }
