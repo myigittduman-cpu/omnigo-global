@@ -14,7 +14,8 @@ export function expenseLines(order,index){
   const cancelled=['cancelled','returned'].includes(order.status);
   const detail=rows.map(r=>'<small>'+labels[r.kind]+' · '+esc(r.date.split('-').reverse().join('/'))+(r.doc?' · '+esc(r.doc):'')+' · '+money(r.amount)+'</small>').join('');
   const net=cancelled?'<strong>Belgeli net gider '+money(total)+'</strong>':Number.isSafeInteger(order.profitCents)?'<strong>Ek gider sonrası '+money(order.profitCents-total)+'</strong>':'';
-  return (rows.length?'<div>'+detail+net+'</div>':'')+(order.expenseTarget?'<button type="button" class="btn" data-expense="'+index+'">Belge ekle</button>':'');
+  const linked=(order.linkedInvoices||[]).map(row=>'<small>Trendyol · '+esc(row.type)+' · '+money(row.amount)+'</small>').join('');
+  return linked+(rows.length?'<div>'+detail+net+'</div>':'')+(order.expenseTarget?'<button type="button" class="btn" data-expense="'+index+'">Belge ekle</button>':'');
 }
 export function recordExpense(document,order,save){
   const dialog=document.createElement('dialog');

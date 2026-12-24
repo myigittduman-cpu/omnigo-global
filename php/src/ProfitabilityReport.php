@@ -10,7 +10,11 @@ final class ProfitabilityReport
 
     public function read(array $user,int $company,array $filters): array
     {
-        (new CustomerPermissions($this->db,$company))->require($user,'financeProfitability');
+        $policy=new CustomerPermissions($this->db,$company);
+        $policy->require($user,'financeProfitability');
+        $admin=$user['role']==='admin';
+        $flags=$admin?CustomerTableVisibility::ALL:CustomerTableVisibility::fromAccess($policy->access($user),'orders');
+        $documents=$admin||(!$policy->protectsLifecycle($user)&&$flags['cancellations']&&$flags['returns']);
         $from=$filters['from'];$to=$filters['to'];$channel=$filters['channel'];
         [$start,$end]=ReportPeriod::range($from,$to);
         MarketplaceVisibility::requireVisible($channel);
@@ -24,8 +28,8 @@ final class ProfitabilityReport
         $meta=[...compact('from','to','channel','marketplaces','startedAt'),'pageSize'=>$pageSize,
             'limitedByActivation'=>$active!==null&&$active>$start->getTimestamp(),
             'commissionBasisPoints'=>null,'shippingCents'=>null,'calculationBasis'=>'marketplace_deductions'];
-        if($user['role']==='admin'&&in_array('Trendyol',$marketplaces,true)&&in_array($channel,['all','Trendyol'],true)){
-            $meta['trendyolInvoices']=TrendyolDeductionInvoices::report(TrendyolPaymentOrderSync::latest($this->db,$company)??[],$from,$to);
+        if($documents&&in_array('Trendyol',$marketplaces,true)&&in_array($channel,['all','Trendyol'],true)){
+            $meta['trendyolInvoices']=TrendyolDeductionInvoices::report(TrendyolPaymentOrderSync::latest($this->db,$company)??[],$from,$to,$admin);
         }
         if($effectiveStart===null||$effectiveStart>$end->getTimestamp()||($channel!=='all'&&!in_array($channel,$marketplaces,true)))return [...$meta,'page'=>1,'total'=>0,'rows'=>[]];
         $scope='company_id=? AND ordered_at BETWEEN ? AND ? AND '.MarketplaceVisibility::sql();
@@ -34,7 +38,7 @@ final class ProfitabilityReport
             $scope.=' AND provider=?';
             $args[]=array_search($channel,OrderList::PROVIDERS,true);
         }
-        return $this->db->transaction(function()use($user,$company,$scope,$args,$page,$meta,$pageSize){
+        return $this->db->transaction(function()use($documents,$admin,$company,$scope,$args,$page,$meta,$pageSize){
             $total=(int)$this->db->one('SELECT COUNT(*) AS n FROM profitability_orders WHERE '.$scope,$args)['n'];
             $page=min($page,max(1,intdiv(max(0,$total-1),$pageSize)+1));
             $orders=$this->db->all('SELECT * FROM profitability_orders WHERE '.$scope.
@@ -45,14 +49,18 @@ final class ProfitabilityReport
             $history=new ProfitabilityCostHistory($this->db);
             $costs=$history->forOrders($company,$orders,$history->available(),includeStockCardCost:true);
             $rows=[];
-            $admin=$user['role']==='admin';
             $ledger=new OrderExpenseLedger($this->db,new DeliveryCipher(dirname(__DIR__).'/storage/backup.key'));
-            $expenses=$ledger->report($company,$scope,$args,$orders,$admin);
+            $expenses=$documents?$ledger->report($company,$scope,$args,$orders,$admin):['details'=>[],'summary'=>null];
+            $linked=[];
+            foreach($meta['trendyolInvoices']['items']??[] as $invoice){
+                if($invoice['order']!=='')$linked[$invoice['order']][]=$invoice;
+            }
             foreach($orders as $i=>$order){
                 $provider=$order['provider'];$id=$order['external_id'];
                 $lines=$costs[$provider][$id]??[];
                 $row=ProfitabilityCalculator::row($order,$sources[$provider][$id]??null,$lines,$rates,$observed[$provider][$id]??null);
                 $row['expenses']=$expenses['details'][$i]??[];
+                if($provider==='trendyol'&&isset($linked[$row['orderNumber']]))$row['linkedInvoices']=$linked[$row['orderNumber']];
                 if($admin)$row['expenseTarget']=['provider'=>$provider,'id'=>$id,'version'=>count($row['expenses'])];
                 $rows[]=$row;
             }

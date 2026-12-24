@@ -38,18 +38,27 @@ final class TrendyolPaymentOrderSync implements ScheduledReadAdapter
         $snapshot=$store->state($company,self::STATE);
         $state=json_decode($snapshot['payload']??'{}',true,64,JSON_THROW_ON_ERROR);
         $client=$this->client??new TrendyolPayoutReadClient();
+        $inProgress=($state['draft']['connection']??null)===$connection;
+        $published=$state['published']??[];
+        // Bootstrap missing invoices once while a long payment crawl still has time left.
+        if($inProgress&&($published['connection']??null)===$connection&&!isset($published['deductions'])
+            &&empty($state['draft']['invoicesAttempted'])&&!isset($state['saleScan'])&&self::currentEarnings($published)
+            &&time()-(int)$state['draft']['startedAt']<1500){
+            $state['draft']['invoicesAttempted']=true;
+            $state['invoiceScan']=TrendyolDeductionInvoices::start(time());
+        }
         $invoice=$state['invoiceScan']??null;
         unset($state['invoiceScan']);
         if($invoice!==null&&($state['published']['connection']??null)===$connection
-            &&$invoice['through']>(time()-1800)*1000&&!isset($state['draft'])&&!isset($state['saleScan'])){
+            &&$invoice['through']>(time()-1800)*1000&&(!$inProgress||!empty($state['draft']['invoicesAttempted']))&&!isset($state['saleScan'])){
             try{
                 $invoice=$client->deductions($settings,$invoice,$deadline);
                 if($invoice['page']===null){
                     $state['published']['deductions']=$invoice;
-                    $this->delay=max(60,3600-(time()-intdiv($invoice['through'],1000)));
+                    if(!$inProgress)$this->delay=max(60,3600-(time()-intdiv($invoice['through'],1000)));
                 }else $state['invoiceScan']=$invoice;
             }catch(SyncFailure $error){
-                $this->delay=max(900,$error->retryAfter);
+                $this->delay=max($inProgress?60:900,$error->retryAfter);
             }
             $this->write($company,$connection,$snapshot,$state);
             return;
@@ -57,7 +66,6 @@ final class TrendyolPaymentOrderSync implements ScheduledReadAdapter
         $scan=$state['saleScan']??null;
         unset($state['saleScan']);
         // Bootstrap missing earnings during a long payment import without losing its cursor.
-        $inProgress=($state['draft']['connection']??null)===$connection;
         if($scan===null&&$inProgress&&($state['published']['connection']??null)===$connection
             &&!self::currentEarnings($state['published'])&&empty($state['draft']['earningsAttempted'])){
             $state['draft']['earningsAttempted']=true;
@@ -73,7 +81,10 @@ final class TrendyolPaymentOrderSync implements ScheduledReadAdapter
                 }else{
                     $state['published']['earnings']=$scan['days'];
                     $state['published']['earningsCheckedAt']=gmdate('c',intdiv($scan['until'],1000));
-                    if(!$inProgress)$state['invoiceScan']=TrendyolDeductionInvoices::start(time());
+                    if(!$inProgress){
+                        if(($published['deductions']['through']??0)<(time()-1800)*1000)$state['invoiceScan']=TrendyolDeductionInvoices::start(time());
+                        else $this->delay=max(60,3600-(time()-intdiv($scan['until'],1000)));
+                    }
                 }
             }catch(SyncFailure $failure){
                 // Additional ledger permissions are not required for the existing paid feed.

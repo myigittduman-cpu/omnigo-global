@@ -14,4 +14,7 @@ $scan=Ledger::collect($scan,$reply,'12');
 for($i=0;$i<2;$i++)$scan=Ledger::collect($scan,['page'=>0,'size'=>500,'totalElements'=>0,'totalPages'=>0,'content'=>[]],'12');
 $result=Ledger::report(['deductions'=>$scan],'2026-11-01','2026-12-31');
 if($scan['page']!==null||$result['penalties']!==30000||count($result['items'])!==2||$result['items'][0]['order']!=='')throw new RuntimeException('Invoice coverage');
+if(isset($result['items'][0]['doc']))throw new RuntimeException('Document visibility');
+$admin=Ledger::report(['deductions'=>$scan],'2026-11-01','2026-12-31',true);
+if($admin['items'][0]['doc']!=='F1')throw new RuntimeException('Admin document');
 echo 'Trendyol invoices OK'.PHP_EOL;

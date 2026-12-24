@@ -18,3 +18,8 @@ test('Invoices can have a valid charge without an order number',()=>{
  assert.match(rendered,/Tedarik Edememe/);
  assert.equal(deductionInvoices(undefined),'');
 });
+test('Linked invoices are informative and never double-subtracted',()=>{
+ const row={profitCents:8500,linkedInvoices:[{type:'Tedarik Edememe',amount:30000}]};
+ assert.match(expenseLines(row,0),/Tedarik Edememe/);
+ assert.doesNotMatch(expenseLines(row,0),/Ek gider sonrası|data-expense/);
+});

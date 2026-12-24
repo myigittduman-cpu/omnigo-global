@@ -59,6 +59,17 @@ try{
  $parallel->syncReadOnly(1,time()+20);
  $updated=json_decode($store->state(1,'trendyol_paid_orders')['payload'],true,64,JSON_THROW_ON_ERROR);
  check($updated['draft']['page']===8&&$parallel->nextDelay()===60&&$updated['published']['earnings']===$pub['earnings'],'Refresh earnings without resetting or delaying payment pagination');
+ $deductions=new TrendyolPayoutReadClient(new QuestionReadTransport(function(string $url):array{
+    check(str_contains($url,'/otherfinancials?')&&str_contains($url,'transactionType=DeductionInvoices'),'Invoice resource');
+    return ['status'=>200,'body'=>json_encode(['page'=>0,'totalElements'=>0,'totalPages'=>0,'size'=>500,'content'=>[]])];
+ }));
+ for($i=0;$i<3;$i++){
+    $job=new TrendyolPaymentOrderSync($db,$vault,$deductions);
+    $job->syncReadOnly(1,time()+20);
+    check($job->nextDelay()===60,'Invoice scan must not postpone the payment draft');
+ }
+ $snap=json_decode($store->state(1,'trendyol_paid_orders')['payload'],true);
+ check($snap['draft']['page']===8&&isset($snap['published']['deductions'])&&!isset($snap['invoiceScan']),'Invoice bootstrap preserves pagination');
  $scan=['from'=>(time()-2*86400)*1000,'until'=>time()*1000,'page'=>0,'days'=>[],'seen'=>[]];
  foreach([['sellerId'=>99],['commissionAmount'=>1],['id'=>112],['transactionType'=>'Return'],['currency'=>'EUR'],['affiliate'=>'TRENDYOLAZ']] as $bad){
     $sales['content'][0]=[...$sale,...$bad];
