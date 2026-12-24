@@ -38,3 +38,23 @@ test('seller errors are detected before waiting for report markup',async()=>{
  const timeout=Object.assign(Error('hidden data'),{name:'TimeoutError'});
  await assert.rejects(readReport({...page,waitForResponse:async()=>{throw timeout;}},'123'),{message:'seller-timeout'});
 });
+
+test('Interactive seller login shares the verified reader tab and closes only the viewer',async()=>{
+ const {readFile}=await import('node:fs/promises');
+ const source=name=>readFile(new URL(name,import.meta.url),'utf8');
+ const manager=await source('manage-vault.sh');
+ const browser=await source('panel-vault.sh');
+ const worker=await source('cicek-worker.mjs');
+ const viewer=browser.slice(browser.indexOf('if [[ $mode == viewer'),browser.indexOf('export DBUS_SESSION_BUS_ADDRESS'));
+ assert.ok(viewer.includes('[[ $provider == cicek ]]'));
+ assert.ok(viewer.includes('reader-display'));
+ assert.ok(viewer.includes('show_viewer'));
+ assert.doesNotMatch(viewer,/kill |CREDENTIALS_DIRECTORY|gnome-keyring|google-chrome/);
+ assert.ok(manager.includes('JoinsNamespaceOf="$session.service"'));
+ assert.ok(manager.includes('if [[ $provider != cicek ]]; then start_reader; fi'));
+ assert.ok(manager.includes('[[ $confirmed == 1 ]]'));
+ assert.ok(manager.indexOf('systemctl start "$task.service"')<manager.indexOf('committed=1'));
+ assert.ok(manager.includes('if [[ $committed != 1 ]]; then systemctl stop "$session.service"'));
+ const vault=worker.slice(worker.indexOf("if(process.env.OMNIGO_VAULT"),worker.indexOf("const file=HOME"));
+ assert.match(vault,/await page[.]goto[(]report[\s\S]*await readReport[(]page,identity[)]/);
+});

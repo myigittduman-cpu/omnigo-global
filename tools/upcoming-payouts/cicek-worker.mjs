@@ -85,11 +85,14 @@ export async function openCicekSession(chromium,HOME){
  ensure(process.getuid?.()>0&&HOME==='/var/lib/og-rpt-fiesta','runtime');
  if(process.env.OMNIGO_VAULT==='1'){
   const {vaultBrowser}=await import('./vault-browser.mjs');
-  const launch=await vaultBrowser(HOME,{headless:false,chromiumSandbox:true,executablePath:'/usr/bin/google-chrome-stable',
+  const launch=await vaultBrowser(HOME,{headless:false,viewport:null,args:['--window-position=0,0','--window-size=1320,676'],chromiumSandbox:true,executablePath:'/usr/bin/google-chrome-stable',
    locale:'tr-TR',timezoneId:'Europe/Istanbul',acceptDownloads:false});
   const context=await chromium.launchPersistentContext(launch.profile,launch.options);
   try{
    const page=context.pages()[0]??await context.newPage();
+   // Open the official page in the tab used for subsequent verified reads.
+   try{await page.goto(report,{waitUntil:'domcontentloaded',timeout:22000});}
+   catch{if(page.isClosed())throw new ReportError('seller-login');console.error('seller-navigation');}
    let busy=false;
    return {context,close:async()=>context.close(),read:async identity=>{
     ensure(!busy,'busy');

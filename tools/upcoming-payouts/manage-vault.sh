@@ -20,26 +20,7 @@ unit=$session.service.d
 override=/etc/systemd/system/$unit/80-omnigo-vault.conf
 candidate=/run/systemd/system/$unit/80-omnigo-vault.conf
 control=/run/omnigo-panel-renew
-if [[ $mode == finish ]]; then
- # Avoid leaving the timer suspended if the connection is interrupted.
- systemctl stop omnigo-vault-viewer.service 2>/dev/null || true
- restore(){
-  if [[ -f $candidate ]] && cmp -s "$candidate" "$control/config"; then
-   unlink "$candidate"
-   systemctl daemon-reload
-  fi
-  systemctl start "$task.timer"
-  systemctl start "$session.service"
- }
- trap restore EXIT
- if [[ ! -f $control/completed ]]; then exit 0; fi
- # Test the new profile with the provider's normal seller and connection checks.
- systemctl stop "$task.timer"
- for i in {1..120};do
-  [[ $(systemctl show "$task" -p ActiveState --value) != activating ]] && break
-  sleep 1
- done
- [[ $(systemctl show "$task" -p ActiveState --value) =~ ^(inactive|failed)$ ]]
+start_reader(){
  systemctl stop "$session.service"
  cat >"$control/config" <<CONF
 [Service]
@@ -57,11 +38,6 @@ CONF
   install -Dm644 "$control/config" "$candidate"
   systemctl daemon-reload
  fi
- rollback(){
-  systemctl stop "$session.service" || true
-  restore
- }
- trap rollback EXIT
  systemctl start "$session.service"
  home=$(getent passwd "$account"|cut -d: -f6)
  socket="$home/payout-reader.sock"
@@ -72,21 +48,78 @@ CONF
  done
  [[ -S $socket && $socket -nt $control/config ]]
  systemctl is-active --quiet "$session.service"
+}
+if [[ $mode == finish ]]; then
+ # Avoid leaving the timer suspended if the connection is interrupted.
+ systemctl stop omnigo-vault-viewer.service 2>/dev/null || true
+ committed=0
+ restore(){
+  if [[ -f $candidate ]] && cmp -s "$candidate" "$control/config"; then
+   if [[ $committed != 1 ]]; then systemctl stop "$session.service" || true; fi
+   unlink "$candidate"
+   systemctl daemon-reload
+  fi
+  systemctl start "$session.service" || true
+  systemctl start "$task.timer"
+  systemctl is-active --quiet "$session.service"
+ }
+ trap restore EXIT
+ if [[ ! -f $control/completed ]]; then exit 0; fi
+ # Test the new profile with the provider's normal seller and connection checks.
+ systemctl stop "$task.timer"
+ for i in {1..120};do
+  [[ $(systemctl show "$task" -p ActiveState --value) != activating ]] && break
+  sleep 1
+ done
+ [[ $(systemctl show "$task" -p ActiveState --value) =~ ^(inactive|failed)$ ]]
+ if [[ $provider != cicek ]]; then start_reader; fi
+ systemctl is-active --quiet "$session.service"
+ if [[ $provider == cicek ]]; then
+  cursor=$(journalctl -n 0 --show-cursor --no-pager | sed -n 's/^-- cursor: //p')
+  [[ -n $cursor ]]
+ fi
  systemctl start "$task.service"
+ if [[ $provider == cicek ]]; then
+  confirmed=0
+  for attempt in {1..8}; do
+   if journalctl -u "$task.service" --after-cursor="$cursor" -o cat --no-pager | grep -Ex 'received [0-9]+' >/dev/null; then
+    confirmed=1
+    break
+   fi
+   sleep 0.25
+  done
+  [[ $confirmed == 1 ]]
+ fi
  [[ $(systemctl show "$task" -p Result --value) == success ]]
  if [[ ! -e $override ]];then install -Dm644 "$control/config" "$override"; fi
- trap restore EXIT
+ committed=1
  exit 0
 fi
 if [[ $mode == open ]];then
- if [[ -f $override ]]; then
+ if [[ $provider == cicek || -f $override ]]; then
   systemctl stop "$task.timer"
   [[ $(systemctl show "$task" -p ActiveState --value) =~ ^(inactive|failed)$ ]]
-  systemctl stop "$session.service"
+  if [[ $provider != cicek ]]; then systemctl stop "$session.service"; fi
  fi
  openssl rand -base64 6 >"$control/code"
  chgrp "$account" "$control/code"
  chmod 640 "$control/code"
+ if [[ $provider == cicek ]]; then
+  # Keep the seller tab alive when its interactive viewer disconnects.
+  if [[ ! -e $override || ! -s /run/$runtime/reader-display ]]; then
+   start_reader
+  else
+   cp "$override" "$control/config"
+   systemctl is-active --quiet "$session.service"
+  fi
+  systemd-run --unit=omnigo-vault-viewer --wait --quiet --collect \
+   -p User="$account" -p Group="$account" -p RuntimeMaxSec=550 -p UMask=0077 \
+   -p PrivateTmp=yes -p JoinsNamespaceOf="$session.service" -p BindsTo="$session.service" -p After="$session.service" \
+   -p ProtectHome=yes -p ProtectSystem=strict -p NoNewPrivileges=yes -p LimitCORE=0 \
+   -p ReadWritePaths="/run/$runtime" -p Environment="XDG_RUNTIME_DIR=/run/$runtime" "$base/browser" viewer cicek
+  touch "$control/completed"
+  exit 0
+ fi
  systemd-run --unit=omnigo-vault-viewer --wait --quiet --collect \
   -p User="$account" -p Group="$account" -p RuntimeMaxSec=590 -p UMask=0077 \
   -p PrivateTmp=yes -p LimitCORE=0 -p ProtectHome=yes -p ProtectSystem=strict \
@@ -110,7 +143,7 @@ systemd-run --quiet --collect --unit=omnigo-panel-renew \
  -p RuntimeDirectory=omnigo-panel-renew -p RuntimeDirectoryMode=0711 \
  -p RuntimeMaxSec=610 -p TimeoutStopSec=420 -p LimitCORE=0 -p UMask=0077 \
  -p "ExecStopPost=$base/manage $store $provider finish" "$base/manage" "$store" "$provider" open
-for i in {1..40};do
+for i in {1..80};do
  systemctl is-active --quiet omnigo-panel-renew || exit 66
  if curl --max-time 1 -sf http://127.0.0.1:16080/vnc.html >/dev/null && ss -H -ltn 'sport = :15901' |grep -q '127.0.0.1:15901';then
   cat "$control/code"

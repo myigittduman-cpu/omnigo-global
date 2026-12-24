@@ -15,6 +15,27 @@ esac
 [[ $(stat -c '%a:%U' "$XDG_RUNTIME_DIR") == 700:"$account" ]]
 export LD_LIBRARY_PATH=/opt/omnigo/panel-vault/lib
 export PATH=/opt/omnigo/panel-vault/bin:/usr/bin:/bin
+show_viewer(){
+websockify --web=/usr/share/novnc 127.0.0.1:16080 127.0.0.1:15901 >/dev/null 2>&1 &
+ws=$!
+sleep 1
+kill -0 "$ws"
+keyboard=/opt/omnigo/panel-vault/keyboard
+XFILESEARCHPATH="$keyboard/%N" "$keyboard/xvkbd" -secure -no-keypad -no-functionkey -geometry 880x180+220+682 >/dev/null 2>&1 &
+x11vnc -localhost -no6 -rfbport 15901 -passwdfile /run/omnigo-panel-renew/code -afteraccept 'touch "$XDG_RUNTIME_DIR/viewer-connected"' -input KMB -clear_mods -clear_keys -nomodtweak -add_keysyms -once -timeout 120 -noshared -dontdisconnect -nosel -noxdamage -quiet >/dev/null 2>&1
+ [[ -f $XDG_RUNTIME_DIR/viewer-connected ]]
+}
+if [[ $mode == viewer ]]; then
+ [[ $provider == cicek ]]
+ { read -r DISPLAY; read -r XAUTHORITY; } < "$XDG_RUNTIME_DIR/reader-display"
+ [[ $DISPLAY =~ ^:[0-9]+$ && $XAUTHORITY =~ ^/tmp/xvfb-run\.[a-zA-Z0-9]+/Xauthority$ ]]
+ export DISPLAY XAUTHORITY
+ [[ -O $XAUTHORITY && -f $XAUTHORITY && ! -L $XAUTHORITY ]]
+ rm -f "$XDG_RUNTIME_DIR/viewer-connected"
+ setxkbmap -layout tr -variant '' -option ''
+ show_viewer
+ exit 0
+fi
 export DBUS_SESSION_BUS_ADDRESS=unix:path=$XDG_RUNTIME_DIR/bus
 export GNOME_KEYRING_CONTROL=$XDG_RUNTIME_DIR/keyring
 dbus-daemon --session --address="$DBUS_SESSION_BUS_ADDRESS" --fork --nopidfile
@@ -27,11 +48,15 @@ collection(){
 [[ $(collection Locked) == '(<false>,)' ]]
 cd /opt/omnigo/fiesta-ptt
 profile="$HOME/secure-profile"
-if [[ $mode == session ]]; then
+start_worker(){
+ if [[ $provider == cicek ]]; then
+  printf '%s\n' "$DISPLAY" "$XAUTHORITY" >"$XDG_RUNTIME_DIR/reader-display"
+ fi
  export OMNIGO_VAULT=1
  exec /opt/omnigo/node24/bin/node "$worker.mjs"
-fi
-[[ $mode == login || $mode == probe ]]
+}
+if [[ $mode == session && ( $provider != cicek || -d $profile/Default ) ]]; then start_worker; fi
+[[ $mode == login || $mode == probe || $mode == session ]]
 [[ ! -L $profile ]]
 mkdir -p -m700 "$profile"
 [[ $(stat -c '%a:%U' "$profile") == 700:"$account" ]]
@@ -52,17 +77,13 @@ chmod 700 "$profile/Default"
 kill -TERM "$browser"
 wait "$browser" || true
 if [[ $mode == probe ]]; then exit 0; fi
+if [[ $mode == session ]]; then start_worker; fi
 # Keep the keyboard outside the login form. No clipboard or key logging.
 setxkbmap -layout tr -variant '' -option ''
 "${chrome[@]}" --window-size=1320,676 "$url" >/dev/null 2>&1 &
 browser=$!
-websockify --web=/usr/share/novnc 127.0.0.1:16080 127.0.0.1:15901 >/dev/null 2>&1 &
-ws=$!
-sleep 1
-kill -0 "$ws" "$browser"
-keyboard=/opt/omnigo/panel-vault/keyboard
-XFILESEARCHPATH="$keyboard/%N" "$keyboard/xvkbd" -secure -no-keypad -no-functionkey -geometry 880x180+220+682 >/dev/null 2>&1 &
-x11vnc -localhost -no6 -rfbport 15901 -passwdfile /run/omnigo-panel-renew/code -afteraccept 'touch "$XDG_RUNTIME_DIR/viewer-connected"' -input KMB -clear_mods -clear_keys -nomodtweak -add_keysyms -once -timeout 120 -noshared -dontdisconnect -nosel -noxdamage -quiet >/dev/null 2>&1
+kill -0 "$browser"
+show_viewer
 kill -TERM "$browser" 2>/dev/null || true
 wait "$browser" || true
 [[ -f $XDG_RUNTIME_DIR/viewer-connected ]]
