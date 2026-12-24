@@ -17,6 +17,7 @@ final class CompetitorOfferJob
         private readonly \Closure $read,
         private readonly \Closure $save,
         private readonly ?\Closure $recentChecks = null,
+        private readonly ?\Closure $checkTimes = null,
     ) {}
 
     public static function create(Database $db): self
@@ -34,7 +35,7 @@ final class CompetitorOfferJob
                 };
                 return (new CompetitorOfferReader($db, $company, new StockGatewayHttp(gate: $gate)))
                     ->read($provider, $keys, $end, allowPartial: true);
-            }, $cache->save(...), $cache->recentChecks(...));
+            }, $cache->save(...), $cache->recentChecks(...), $cache->checkTimes(...));
     }
 
     public function run(array &$state, int $deadline): array
@@ -67,7 +68,8 @@ final class CompetitorOfferJob
         $state['turn'] = ($turn + 1) % 3;
         $base = ['connected'=>count($pairs), 'unavailable'=>$unavailable];
         // A slightly early cron tick must not cost Amazon another full rotation.
-        $due = count($groups['amazon']) === 1 && isset($state['amazonAt']) && $state['amazonAt'] <= $now - 180;
+        $amazonDue = ($state['amazonAt'] ?? 0) + 180;
+        $due = count($groups['amazon']) === 1 && isset($state['amazonAt']) && $amazonDue <= $now + 3;
         $order = $turn === 2 || $due ? ['amazon','others'] : ['others','amazon'];
         $report = ['state'=>'idle'] + $base;
         $inspected = 0;
@@ -77,10 +79,16 @@ final class CompetitorOfferJob
             if ($last !== false) $ids = [...array_slice($ids,$last+1), ...array_slice($ids,0,$last+1)];
             foreach ($ids as $candidate) {
                 if (($state['pairs'][$candidate]['retryAt'] ?? 0) > $now) continue;
-                if ($group === 'amazon' && count($ids) === 1
-                    && ($state['amazonAt'] ?? 0) > $now - 180) continue;
+                if ($group === 'amazon' && count($ids) === 1) {
+                    $wait = $amazonDue - time();
+                    if ($wait > 0) {
+                        if ($wait > 3 || $deadline - $amazonDue < 10) continue;
+                        sleep($wait);
+                        if (time() < $amazonDue) continue;
+                    }
+                }
                 $report = $this->process($state, $candidate, $group, $pairs[$candidate], $deadline, $base);
-                // Reuse otherwise idle ticks. At most three local pages and one seller API batch.
+                // Reuse otherwise idle ticks. At most three sellers and one seller API batch.
                 if (++$inspected >= 3 || time() >= $deadline - 2 ||
                     !in_array($report['state'], ['no_eligible_in_page','not_connected','not_fresh'], true)) return $report;
             }
@@ -105,7 +113,23 @@ final class CompetitorOfferJob
             if (($page['ready'] ?? false) !== true) return ['state'=>'not_fresh'] + $status;
             $recent = $this->recentChecks && $provider !== 'amazontr'
                 ? ($this->recentChecks)($company,$provider,$revision,time()) : [];
-            $next = $this->batch($company, $provider, $page, $cursor, $recent);
+            if ($provider === 'amazontr' && $this->checkTimes && $page['total'] <= 2 * self::PAGE_SIZE) {
+                // Compare both pages locally, still issuing just one SKU request.
+                $items = $page['items'];
+                if ($page['total'] > self::PAGE_SIZE) {
+                    $other = ($this->products)($company, [
+                        'provider'=>MarketplaceCatalog::LABELS[$provider], 'filter'=>'active',
+                        'pageSize'=>self::PAGE_SIZE, 'page'=>1-(int)$page['page'],
+                    ], false);
+                    if (($other['ready'] ?? false) !== true || $other['total'] !== $page['total']
+                        || $other['page'] === $page['page']) return ['state'=>'not_fresh'] + $status;
+                    $items = $page['page'] ? array_merge($other['items'],$items) : array_merge($items,$other['items']);
+                }
+                $times = ($this->checkTimes)($company,$provider,$revision,time());
+                $next = $this->amazonBatch($company,$items,$cursor,$times);
+            } else {
+                $next = $this->batch($company, $provider, $page, $cursor, $recent);
+            }
             $keys = $next['keys'];
             unset($next['keys']);
             if (!$keys) {
@@ -133,7 +157,13 @@ final class CompetitorOfferJob
             $retryAt = time() + min(3600, max($retry, 60 * (2 ** ($failures - 1))));
             // Never let a single bad listing starve the rest of this seller's catalogue.
             $canSplit = $error instanceof SyncFailure && !$retry && in_array($error->httpStatus,[404,409,422,502],true);
-            if (isset($next) && $canSplit && count($keys)>1) {
+            if (isset($times,$next) && $canSplit && count($keys)===1) {
+                // Retry a failed position later, without marking an observation or blocking the catalogue.
+                $position = $next['page'] * self::PAGE_SIZE + $next['offset'];
+                $next['deferred'][$position === 0 ? count($items)-1 : $position-1] = time() + 3600;
+                $cursor = $next;
+                $failures = 0;
+            } elseif (isset($next) && $canSplit && count($keys)>1) {
                 $cursor['limit'] = intdiv(count($keys),2);
             } elseif (isset($next) && $canSplit && $failures >= 2) {
                 $cursor = $next;
@@ -151,13 +181,45 @@ final class CompetitorOfferJob
         $offset = ($cursor['page'] ?? 0) === $number ? ($cursor['offset'] ?? 0) : 0;
         $items = $page['items'];
         if ($offset >= count($items)) $offset = 0;
+        $limit = $provider === 'amazontr' ? 1 : max(1,min(10,$cursor['limit'] ?? 10));
+        $positions = $this->positions($company,$provider,$items,$offset,$recent);
+        $keys = array_slice(array_keys($positions),0,$limit);
+        if (count($keys) === $limit) {
+            $index = $positions[end($keys)];
+            if ($index + 1 < count($items)) return ['page'=>$number, 'offset'=>$index + 1, 'keys'=>$keys];
+        }
+        $more = ($number + 1) * self::PAGE_SIZE < $page['total'];
+        return ['page'=>$more ? $number + 1 : 0, 'offset'=>0, 'keys'=>$keys];
+    }
+
+    private function amazonBatch(int $company,array $items,array $cursor,array $times): array
+    {
+        $now = time();
+        $deferred = array_filter($cursor['deferred'] ?? [],static fn(int $until):bool=>$until>$now);
+        $start = ($cursor['page'] ?? 0) * self::PAGE_SIZE + ($cursor['offset'] ?? 0);
+        $best = null;
+        foreach ($this->positions($company,'amazontr',$items,0,[]) as $key=>$index) {
+            if (isset($deferred[$index])) continue;
+            $priority = [$times[$key] ?? 0, $index < $start, $index];
+            if ($best === null || $priority < $best) {
+                $best = $priority;
+                $selected = $key;
+            }
+        }
+        if ($best === null) return ['page'=>0,'offset'=>0,'keys'=>[],'deferred'=>$deferred];
+        $next = ($best[2]+1) % count($items);
+        return ['page'=>intdiv($next,self::PAGE_SIZE),'offset'=>$next % self::PAGE_SIZE,
+            'keys'=>[$selected],'deferred'=>$deferred];
+    }
+
+    private function positions(int $company,string $provider,array $items,int $offset,array $recent): array
+    {
         $positions = [];
         foreach ($items as $index => $item) {
             $key = $item['listingKey'] ?? null;
             if ($index >= $offset && ($item['status'] ?? null) === 'active' && ($item['quantity'] ?? 0) > 0
                 && is_string($key) && !isset($recent[$key]) && preg_match('/^[a-f0-9]{64}$/D', $key)) $positions[$key] = $index;
         }
-        $keys = [];
         if ($positions) {
             $marks = implode(',', array_fill(0, count($positions), '?'));
             $rows = $this->db->all("SELECT listing_key,sku,evidence,remote_id FROM inventory_listings
@@ -167,16 +229,10 @@ final class CompetitorOfferJob
             $byKey = array_column($rows, null, 'listing_key');
             foreach ($positions as $key => $index) {
                 $row = $byKey[$key] ?? null;
-                if (!$row || !self::eligible($provider, $row)) continue;
-                $keys[] = $key;
-                if (count($keys) === ($provider === 'amazontr' ? 1 : max(1,min(10,$cursor['limit'] ?? 10)))) {
-                    if ($index + 1 < count($items)) return ['page'=>$number, 'offset'=>$index + 1, 'keys'=>$keys];
-                    break;
-                }
+                if (!$row || !self::eligible($provider, $row)) unset($positions[$key]);
             }
         }
-        $more = ($number + 1) * self::PAGE_SIZE < $page['total'];
-        return ['page'=>$more ? $number + 1 : 0, 'offset'=>0, 'keys'=>$keys];
+        return $positions;
     }
 
     private static function eligible(string $provider, array $row): bool

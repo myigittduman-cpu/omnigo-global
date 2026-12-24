@@ -205,6 +205,9 @@ try {
     $check(isset($cache->recentChecks(7,'amazontr',$current,$at+7199)[$a])
         && !isset($cache->recentChecks(7,'amazontr',$current,$at+7200)[$a]),'Scheduled refresh before six-hour expiry');
     $check(!$cache->recentChecks(7,'amazontr',$direct,$at+1),'Check times cannot cross revisions');
+    $check($cache->checkTimes(7,'amazontr',$current,$at+21599)===[$a=>$at]
+        && !$cache->checkTimes(7,'amazontr',$current,$at+21600)
+        && !$cache->checkTimes(7,'amazontr',$direct,$at+1),'Only current unexpired observations guide scheduling');
     $batch=[];
     for ($i=0;$i<4100;++$i) $batch[hash('sha256','capacity-'.$i)]=$offer;
     $cache->save(7,'amazontr',$current,$batch,$at);

@@ -120,7 +120,7 @@ final class MarketplaceQuestionAdapter implements ScheduledReadAdapter
         foreach($threads as $thread){
             $id=$thread['id'];
             if($counts[$id]!==1||!preg_match('/^product:[1-9][0-9]{0,19}$/D',$id)
-                ||$thread['questionStatus']!==1||$thread['partial']||$thread['archived']
+                ||$thread['questionStatus']!==1||$thread['partial']
                 ||count($thread['messages'])!==2)continue;
             $products[$id]=$thread;
         }
@@ -154,7 +154,8 @@ final class MarketplaceQuestionAdapter implements ScheduledReadAdapter
             $answered=strtotime($answer['created']);
             // An undated answer inherits the question timestamp, which cannot prove delivery order.
             if($answered<strtotime($question['created'])||$answered>time())continue;
-            $state=$answer['dateUnavailable']||$answered<$created?'source_answered':'confirmed_sent';
+            // Archive status is preserved. The matching answer proves only that the source is answered.
+            $state=$thread['archived']||$answer['dateUnavailable']||$answered<$created?'source_answered':'confirmed_sent';
             $payload['messageId']=$answer['id'];
             $updated=$this->db->run("UPDATE inbox_jobs SET state=?,payload=?,error=NULL,lease_token=NULL,lease_until=NULL
                 WHERE id=? AND company_id=? AND thread_id=? AND kind='reply' AND state='unknown'",

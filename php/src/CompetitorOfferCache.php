@@ -47,6 +47,13 @@ final class CompetitorOfferCache
         }
     }
 
+    /** @return array<string,int> Valid observations only, scoped to the seller and connection revision. */
+    public function checkTimes(int $company,string $provider,string $revision,int $now): array
+    {
+        $items = $this->load($this->path($company,$provider),$revision,$provider,$now);
+        return array_map(static fn(array $entry):int=>$entry[1],$items);
+    }
+
     /** Skip recent checks while walking other pages. Never extend the six-hour expiry. */
     public function recentChecks(int $company,string $provider,string $revision,int $now): array
     {

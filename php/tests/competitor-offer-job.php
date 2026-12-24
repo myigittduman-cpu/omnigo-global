@@ -146,4 +146,38 @@ $state=[];
 $job->run($state,time()+20);
 $check(!isset($state['pairs']['1:trendyol']['limit']) && $state['pairs']['1:trendyol']['retryAt']>time(),
     'Rate limits do not cause a listing split');
+$times = array_fill_keys(array_column(array_slice($items,10,90),'listingKey'),time()-10000);
+$times[$items[31]['listingKey']] = time()-21000;
+$amazonReads = [];
+$priorityJob = new CompetitorOfferJob(
+    $db,
+    static fn(int $company):array=>$company===1?['amazontr'=>'Amazon Türkiye']:[],
+    static fn(int $company,array $input):array=>['ready'=>true,'page'=>$input['page'],'total'=>101,
+        'items'=>array_slice($items,$input['page']*100,100)],
+    static fn():string=>'rev',
+    static function(int $company,string $provider,array $keys) use (&$amazonReads,$items):array {
+        $amazonReads[] = [$keys,time()];
+        if ($keys===[$items[9]['listingKey']]) throw new SyncFailure(404);
+        return array_fill_keys($keys,['autoPricingAllowed'=>false]);
+    },
+    static function(int $company,string $provider,string $revision,array $data,int $at) use (&$times):void {
+        $times[array_key_first($data)]=$at;
+    },
+    checkTimes:static function() use (&$times):array {return $times;},
+);
+$state = ['amazonAt'=>time()-179];
+$dueAt = $state['amazonAt']+180;
+$check($priorityJob->run($state,time()+20)['state']==='backoff' && $amazonReads[0][1]>=$dueAt,
+    'Early tick waits for the full Amazon interval before attempting first missing SKU');
+$check($priorityJob->run($state,time()+20)['state']==='idle','Never repeat failed request early');
+foreach ([100,31,32,33] as $expected) {
+    $state['amazonAt']-=180;
+    unset($state['pairs']['1:amazontr']['retryAt']);
+    $check($priorityJob->run($state,time()+20)['state']==='saved'
+        && end($amazonReads)[0]===[$items[$expected]['listingKey']],
+        'Missing second page SKU before oldest observation, skipping failed SKU');
+}
+$check(count($amazonReads)===5 && !isset($times[$items[9]['listingKey']]),'Only successful Amazon reads count');
+$state=['amazonAt'=>time()-177];
+$check($priorityJob->run($state,time()+5)['state']==='idle','Insufficient deadline never shortens Amazon interval');
 echo "competitor-offer-job OK\n";
