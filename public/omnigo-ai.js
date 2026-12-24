@@ -1,8 +1,7 @@
 import {api} from './api.js';
 import {contentError,loadingState} from './content-state.js';
-import {showDesktopDialog} from './desktop-dialog.js';
 import {sameWorkspace,workspaceToken} from './workspace-context.js';
-import {esc} from './ui.js';
+import {esc,money} from './ui.js';
 import {html,t} from './i18n.js';
 
 if(typeof document!=='undefined'){
@@ -13,6 +12,28 @@ if(typeof document!=='undefined'){
 }
 
 const daily='Günlük özet';
+const spark='<svg width="22" height="22" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round"><path d="M10 3Q11.3 11 19.5 12.5Q11.3 14 10 22Q8.7 14 .5 12.5Q8.7 11 10 3ZM19 1v7m-3.5-3.5h7M20 17v4m-2-2h4"/></svg>';
+function renderAnswer(reply,result){
+ reply.innerHTML='<div class="ai-speaker">'+spark+'Omnigo AI</div><div class="ai-text"></div>';
+ reply.lastElementChild.textContent=result.answer;
+ if(!Array.isArray(result.bars))return;
+ const bars=result.bars.filter(b=>typeof b?.label==='string'&&Number.isSafeInteger(b.cents)&&b.cents>0).slice(0,5);
+ if(!bars.length)return;
+ const max=Math.max(...bars.map(b=>b.cents));
+ const chart=document.createElement('div');
+ chart.className='ai-bars';
+ for(const {label,cents} of bars){
+  const line=document.createElement('div');
+  line.className='ai-bar';
+  line.innerHTML='<span></span><i aria-hidden="true"><b></b></i><strong></strong>';
+  line.firstElementChild.textContent=label;
+  line.querySelector('b').style.width=(100*cents/max)+'%';
+  line.lastElementChild.textContent=money(cents);
+  chart.append(line);
+ }
+ reply.append(chart);
+}
+const panels=new WeakMap();
 const accessKey=state=>JSON.stringify([state.user?.role,state.data?.workspaceAccess,state.data?.modules]);
 export function aiSession(state){
  const token=workspaceToken(state),access=accessKey(state);
@@ -36,42 +57,94 @@ export function aiQuestions(suggestions){
 }
 
 export function createAiButton(state,signal){
+ const existing=panels.get(state);
+ if(existing&&!existing.current())existing.dispose();
  const button=document.createElement('button');
  button.type='button';
  button.dataset.omnigoAi='';
  button.title='Omnigo AI';
  button.setAttribute('aria-label','Omnigo AI');
+ button.setAttribute('aria-haspopup','dialog');
+ button.setAttribute('aria-expanded',String(panels.get(state)?.visible()??false));
  button.innerHTML='<svg aria-hidden="true" viewBox="0 0 24 24" fill="currentColor"><path d="M10 3Q11.5 12 20 13Q11.5 14 10 23Q8.5 14 0 13Q8.5 12 10 3M19 0Q20 5 24 5Q20 6 19 10Q18 6 14 5Q18 5 19 0"/></svg><span>Omnigo </span>AI';
  button.addEventListener('click',()=>{
   const app=button.closest('#app');
   if(!app||!state.company||!state.user)return;
-  if(app.openWorkspaceTool)app.openWorkspaceTool('omnigo-ai',()=>openAi(state));
-  else openAi(state);
+  const panel=panels.get(state);
+  if(panel&&!panel.current())panel.dispose();
+  if(panels.has(state))panel.toggle();
+  else openAi(state,app);
  },{signal});
  return button;
 }
 
-function openAi(state){
+function openAi(state,app){
  const session=aiSession(state);
  const company=state.companies.find(item=>Number(item.id)===Number(session.company));
  if(!company)return;
- const dialog=document.createElement('dialog'),controller=new AbortController();
- dialog.className='inventory-dialog omnigo-ai';
- dialog.dataset.workspaceTool='omnigo-ai';
+ const dialog=document.createElement('aside'),controller=new AbortController();
+ const {signal}=controller;
+ dialog.className='omnigo-ai';
+ dialog.setAttribute('role','dialog');
+ dialog.hidden=true;
  dialog.setAttribute('aria-labelledby','ai-title');
- dialog.innerHTML=html`<div class="dialog-head"><h2 id="ai-title">Omnigo AI</h2><button type="button" class="btn close">Geri</button></div>
- <div class="dialog-body" data-page-scope><section class="ai-panel">
-  <header><strong>${esc(company.name)}</strong><small>Yerel Türkçe analiz modeli</small></header>
+ dialog.innerHTML=html`<section class="ai-panel">
+  <header><span class="ai-badge">${spark}</span><div><h2 id="ai-title">Omnigo AI</h2><strong>${esc(company.name)}</strong></div>
+   <button type="button" class="btn" data-ai-minimize aria-label="Omnigo AI’ı küçült">−</button>
+   <button type="button" class="btn" data-ai-close aria-label="Omnigo AI’ı kapat">×</button>
+  </header>
   <div class="ai-log" role="log" aria-live="polite" aria-label="Yanıtlar"></div>
   <div class="ai-options" role="group" aria-label="Önerilen sorular"></div>
   <form autocomplete="off">
-   <input type="text" maxlength="400" required aria-label="Omnigo AI’a sor" placeholder="Mağazanız hakkında bir soru sorun…">
-   <button type="submit" class="btn">Sor →</button>
+   <input type="text" maxlength="400" required aria-label="Omnigo AI’a sor" placeholder="Omnigo AI’a sorun…">
+   <button type="submit" class="btn" aria-label="Gönder"><svg aria-hidden="true" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20V4m-7 7 7-7 7 7"/></svg></button>
   </form>
-  <small>Yanıtlar mevcut yetkilerinize göre hazırlanır. Fiyatlar otomatik değiştirilmez.</small>
- </section></div>`;
+  <small>Yerel Türkçe analiz modeli · Fiyatlar otomatik değiştirilmez.</small>
+ </section>`;
  const log=dialog.querySelector('.ai-log'),options=dialog.querySelector('.ai-options');
  const form=dialog.querySelector('form'),input=form.querySelector('input'),send=form.querySelector('button');
+ const restoreButton=document.createElement('button');
+ restoreButton.className='ai-restore';
+ restoreButton.type='button';
+ restoreButton.hidden=true;
+ restoreButton.innerHTML=spark+'Omnigo AI';
+ restoreButton.onclick=()=>display(true);
+ let pendingScroll=null;
+ function scrollToReply(){
+  if(dialog.hidden||!pendingScroll)return;
+  log.scrollTop=pendingScroll.offsetTop-log.offsetTop;
+  pendingScroll=null;
+ }
+ function dispose(){
+  if(signal.aborted)return;
+  controller.abort();
+  observer.disconnect();
+  panels.delete(state);
+  dialog.remove();
+  restoreButton.remove();
+  app.querySelector('[data-omnigo-ai]')?.setAttribute('aria-expanded','false');
+ }
+ function display(visible,restore=false,minimized=false){
+  if(!session.current())return dispose();
+  if(visible)document.querySelector('.portal-chat[data-open=true] [data-chat-close]')?.click();
+  dialog.hidden=!visible;
+  restoreButton.hidden=!minimized;
+  const button=app.querySelector('[data-omnigo-ai]');
+  button?.setAttribute('aria-expanded',String(visible));
+  if(visible){
+   scrollToReply();
+   if(matchMedia('(pointer:fine)').matches)input.focus({preventScroll:true});
+  }else if(restore)button?.focus({preventScroll:true});
+ }
+ const observer=new MutationObserver(()=>{
+  if(!session.current())return dispose();
+  if((!dialog.hidden||!restoreButton.hidden)&&document.querySelector('.portal-chat[data-open=true]'))display(false);
+ });
+ observer.observe(document.body,{subtree:true,attributes:true,attributeFilter:['data-open']});
+ panels.set(state,{current:session.current,visible:()=>!dialog.hidden,toggle:()=>display(dialog.hidden),dispose});
+ app.addEventListener('omnigo-workspace-reset',dispose,{signal});
+ window.addEventListener('omnigo-session-ended',dispose,{signal});
+ window.addEventListener('pagehide',dispose,{signal});
  function renderQuestions(suggestions){
   options.replaceChildren(...aiQuestions(suggestions).map(question=>{
    const button=document.createElement('button');
@@ -81,42 +154,49 @@ function openAi(state){
   }));
  }
  async function ask(question,typed=false){
-  if(!dialog.open||send.disabled||!session.current()||!question||question.length>400)return;
+  if(!session.current())return dispose();
+  if(dialog.hidden||send.disabled||!question||question.length>400)return;
   send.disabled=true;
   for(const button of options.children)button.disabled=true;
   const entry=document.createElement('article');
-  entry.innerHTML='<strong>'+esc(question)+'</strong><div>'+loadingState('Yanıt hazırlanıyor…',{compact:true})+'</div>';
+  entry.innerHTML='<strong>'+esc(question)+'</strong><div class="ai-reply">'+loadingState('',{compact:true})+'</div>';
   const reply=entry.lastElementChild;
+  const pending=reply.firstElementChild;
+  pending.className='ai-thinking';
+  pending.setAttribute('aria-label',t('Yanıt hazırlanıyor'));
+  pending.innerHTML=spark+'<i></i><i></i><i></i>';
   log.append(entry);
   log.scrollTop=log.scrollHeight;
   if(typed)input.value='';
   try{
    const result=await api('/omnigo-ai','POST',session.payload(question),{confirmed:true,signal:controller.signal});
-   if(!session.current()||!dialog.open)return;
+   if(!session.current()||signal.aborted)return;
    if(typeof result?.answer!=='string'||!result.answer.trim())throw new Error();
-   reply.textContent=result.answer;
+   renderAnswer(reply,result);
    if(!result.status||result.status==='ok')session.answered(question);
    renderQuestions(result.suggestions);
   }catch(error){
-   if(!session.current()||!dialog.open)return;
-   if([401,403].includes(error?.status)){
-    log.replaceChildren(entry);
-    options.replaceChildren();
-    input.disabled=true;
-   }
+   if(!session.current()||signal.aborted)return;
+   if([401,403].includes(error?.status))return dispose();
    reply.innerHTML=contentError(error?.status&&error.status<500?error.message:t('Yanıt alınamadı. Lütfen tekrar deneyin.'));
    if(typed&&!input.value)input.value=question;
    if(!input.disabled)renderQuestions([question]);
   }finally{
-   if(!session.current()){dialog.close();log.replaceChildren();}
-   send.disabled=input.disabled;
-   log.scrollTop=entry.offsetTop-log.offsetTop;
+   if(!session.current())dispose();
+   if(!signal.aborted){
+    send.disabled=false;
+    pendingScroll=entry;
+    scrollToReply();
+   }
   }
  }
  form.onsubmit=event=>{event.preventDefault();void ask(input.value.trim(),true);};
- dialog.querySelector('.close').onclick=()=>dialog.close();
- dialog.addEventListener('close',()=>{controller.abort();dialog.remove();},{once:true});
- document.body.append(dialog);
- showDesktopDialog(dialog);
+ dialog.querySelector('[data-ai-close]').onclick=()=>display(false,true);
+ dialog.querySelector('[data-ai-minimize]').onclick=()=>display(false,true,true);
+ dialog.addEventListener('keydown',event=>{
+  if(event.key==='Escape'){event.preventDefault();event.stopPropagation();display(false,true);}
+ });
+ document.body.append(dialog,restoreButton);
+ display(true);
  void ask(daily);
 }

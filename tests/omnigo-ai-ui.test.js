@@ -26,7 +26,7 @@ test('stale answers are rejected after a store, session, role or permission chan
  }
 });
 
-test('a follow-up carries only the last successful question in this tab',()=>{
+test('a follow-up carries only the last successful question in this panel session',()=>{
  const state={company:8,user:{id:1,role:'admin'}};
  const tab=aiSession(state);
  assert.deepEqual(tab.payload('İlk'),{company:8,question:'İlk'});

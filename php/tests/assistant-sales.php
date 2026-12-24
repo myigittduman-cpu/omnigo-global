@@ -62,11 +62,14 @@ check(str_contains($summary,'200,00 TL')&&!preg_match('/private|250,00|iptal|iad
 $anomaly=$service->answer($admin,$company,'anomaly','bugün');
 check(str_contains($anomaly,'%50,0 düştü'),'Sales decline '.$anomaly);
 check(!str_contains($summary,'Koçtaş'),'No detailed channels in overview');
+$questions=['sales'=>'günlük satışlar','anomaly'=>'bugün ciro düşüşü'];
 foreach(['sales','anomaly'] as $intent){
     foreach([$client,$admin] as $actor){
         $result=$service->answer($actor,$company,$intent,'bugün');
         check(preg_match('/Koçtaş · \d+ sipariş, Toplam Ciro 200,00 TL/u',$result)===1,'Channel projection '.$result);
         check(!preg_match('/private|250,00|iptal|iade|9.999|Trendyol/iu',$result),'Hidden sales details '.$result);
+        $response=$ai->ask($actor,$company,$questions[$intent]);
+        check($response['intent']===$intent&&($response['bars']??null)===[['label'=>'Koçtaş','cents'=>20000]],'Projected bars '.$intent.' '.$response['answer']);
     }
 }
 $policy=['roles'=>[$client['id']=>CustomerAccountRoles::LOGISTICS],'users'=>[$client['id']=>['overview'=>['view'=>true]]]];
@@ -77,10 +80,29 @@ check($service->answer($client,$company,'payouts','')==='','Logistics payouts');
 foreach(['sales','anomaly'] as $intent){
     $result=$service->answer($client,$company,$intent,'bugün');
     check(!preg_match('/TL|ciro|200,00|400,00/iu',$result),'Logistics market visibility '.$result);
+    check(!isset($ai->ask($client,$company,$questions[$intent])['bars']),'No logistics chart data');
 }
 $policy=['pages'=>array_fill_keys(['overview','overviewSales','analytics','payments'],'removed')];
 $db->run('UPDATE company_profiles SET payload=? WHERE company_id=?',[json_encode(['workspacePolicy'=>$policy],JSON_THROW_ON_ERROR),$company]);
 foreach(['summary','sales','anomaly','payouts'] as $intent){
     check($service->answer($client,$company,$intent,'')==='','Hidden page '.$intent);
 }
+foreach($questions as $question){
+    $response=$ai->ask($client,$company,$question);
+    check($response['status']==='denied'&&!isset($response['bars']),'No denied data');
+}
+$ranking=$repo->createCompany('Ranking',['Koçtaş','n11','Pazarama','idefix',...array_keys(Omnigo\DirectOrderSales::PROVIDERS)]);
+foreach(['koctas'=>400,'n11'=>100,'pazarama'=>300,'idefix'=>200] as $provider=>$amount){
+    $save($ranking,'sync_'.$provider,['startDate'=>$today->modify('-2 days')->format(DATE_ATOM),'watermark'=>gmdate('c'),'ordersPublished'=>true]);
+    $save($ranking,'order_'.$provider,['createdAt'=>$date.'T00:00:00+03:00','orders'=>1,'grossCents'=>$amount,'cancelCents'=>0,'returnCents'=>0]);
+}
+foreach(['amazontr'=>600,'mediamarkt'=>500,'teknosa'=>0,'ciceksepeti'=>null] as $provider=>$amount){
+    $key=Omnigo\DirectMarketplaceSyncAdapter::stateKey($ranking,$provider,'orders');
+    $db->run('INSERT INTO application_preferences VALUES(?,?,1,0)',[$key,json_encode(['lastThrough'=>time()],JSON_THROW_ON_ERROR)]);
+    $order=['externalId'=>'item','state'=>'SHIPPED','createdAt'=>$date.'T00:00:00+03:00','orders'=>1,'grossCents'=>$amount];
+    $db->run('INSERT INTO recent_orders(company_id,provider,external_id,payload,updated) VALUES(?,?,?,?,?)',
+        [$ranking,$provider,'item',json_encode($order,JSON_THROW_ON_ERROR),gmdate('c')]);
+}
+$ranked=$ai->ask($admin,$ranking,$questions['sales']);
+check(array_column($ranked['bars']??[],'cents')===[600,500,400,300,200],'Highest five positive channels '.$ranked['answer']);
 echo "Assistant sales checks passed.\n";

@@ -9,11 +9,13 @@ final class AssistantSales
 {
     public function __construct(private readonly Database $db) {}
 
-    public function answer(array $user,int $company,string $intent,string $question): string
+    /** @param-out list<array{label:string,cents:int}> $bars */
+    public function answer(array $user,int $company,string $intent,string $question,array &$bars=[]): string
     {
+        $bars=[];
         if($company<1||(int)($user['id']??0)<1||!empty($user['websiteOnly']))return '';
         try{
-            return $this->read($user,$company,$intent,$question);
+            return $this->read($user,$company,$intent,$question,$bars);
         }catch(HttpError){
             return '';
         }catch(\Throwable){
@@ -21,7 +23,7 @@ final class AssistantSales
         }
     }
 
-    private function read(array $user,int $company,string $intent,string $question): string
+    private function read(array $user,int $company,string $intent,string $question,array &$bars): string
     {
         $admin=($user['role']??null)==='admin';
         if(!$admin&&(($user['role']??null)!=='client'||(int)($user['company_id']??0)!==$company))return '';
@@ -48,7 +50,7 @@ final class AssistantSales
             $page=$allowed('overviewSales')?'overviewSales':'overview';
             if(!$allowed($page))return '';
         }
-        return $this->sales($user,$company,$from,$to,$page,$intent);
+        return $this->sales($user,$company,$from,$to,$page,$intent,$bars);
     }
 
     private static function period(DateTimeImmutable $today,string $question,string $intent): array
@@ -81,7 +83,7 @@ final class AssistantSales
         return number_format($cents/100,2,',','.').' TL';
     }
 
-    private function sales(array $user,int $company,string $from,string $to,string $page,string $intent): string
+    private function sales(array $user,int $company,string $from,string $to,string $page,string $intent,array &$bars=[]): string
     {
         $report=(new ReportingService($this->db,new HistoricalSalesArchive($this->db)))->report($user,$company,$from,$to);
         $period=$from===$to?$from:$from.' – '.$to;
@@ -129,9 +131,14 @@ final class AssistantSales
         $answer=implode(' ',$lines);
         if(!empty($visible['channels'])){
             $answer.="\nSeçilen dönemde pazaryeri performansı";
+            $ranked=[];
             foreach($visible['channels'] as $channel){
                 $answer.="\n".$channel['name'].' · '.$format($channel['totals']);
+                $cents=$channel['totals'][$revenue]??null;
+                if(is_int($cents)&&$cents>0)$ranked[]=['label'=>$channel['name'],'cents'=>$cents];
             }
+            usort($ranked,static fn(array $a,array $b):int=>$b['cents']<=>$a['cents']);
+            $bars=array_slice($ranked,0,5);
         }
         return $answer;
     }

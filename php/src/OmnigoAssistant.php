@@ -44,6 +44,7 @@ final class OmnigoAssistant
         $sales=new AssistantSales($this->db);
         $stock=new AssistantInventory($this->db);
         $status='ok';
+        $bars=[];
         if (in_array($intent,['summary','priorities'],true)) {
             $parts=array_filter([
                 AssistantHealth::answer($user,$company,true),
@@ -57,7 +58,7 @@ final class OmnigoAssistant
         } elseif (in_array($intent,['stock','price','competitors','price_anomaly'],true)) {
             $answer=$stock->answer($user,$company,$intent,$question);
         } elseif (in_array($intent,['sales','anomaly','compare','payouts','profit'],true)) {
-            $answer=$protected&&$intent==='profit'?'':$sales->answer($user,$company,$intent,$question);
+            $answer=$protected&&$intent==='profit'?'':$sales->answer($user,$company,$intent,$question,$bars);
         } else {
             if ($intent!=='help') $status='unknown';
             $answer=($status==='unknown'?'Soruyu bir raporla eşleştiremedim. ':'').'Seçili mağazanın yetkili olduğunuz raporlarını analiz edebilirim. İşlem yapmam veya fiyat değiştirmem. Aşağıdaki sorulardan birini seçebilirsiniz.';
@@ -66,6 +67,10 @@ final class OmnigoAssistant
             $status='denied';
             $answer='Bu rapor mevcut erişim kapsamınızda kullanılamıyor.';
         }
-        return compact('intent','answer','status','suggestions')+['model'=>'Omnigo TR MLP 1'];
+        $response=compact('intent','answer','status','suggestions')+['model'=>'Omnigo TR MLP 1'];
+        if($status==='ok'&&$amounts&&$view('analytics')&&in_array($intent,['sales','anomaly'],true)&&$bars){
+            $response['bars']=$bars;
+        }
+        return $response;
     }
 }
