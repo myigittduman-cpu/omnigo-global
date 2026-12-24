@@ -49,6 +49,16 @@ try{
  check(count($report)===1&&$report[0]['amountCents']===152997&&str_contains($report[0]['status'],'En erken vade'),'Gün sonunda yuvarlama ve vade');
  check(count($pub['items'])===11&&TrendyolPaymentOrderSync::earnings($pub,'2000-01-01','2001-01-01')===[],'Ödeme emirleri ve dönem korunmalı');
  check(!TrendyolPaymentOrderSync::currentEarnings([...$pub,'earningsCheckedAt'=>gmdate('c',time()-7300)]),'Eski kazanç gösterilmemeli');
+ $store=new Omnigo\FinanceStore($db);
+ $before=$store->state(1,'trendyol_paid_orders');
+ $state=json_decode($before['payload'],true,64,JSON_THROW_ON_ERROR);
+ unset($state['published']['earnings'],$state['published']['earningsCheckedAt']);
+ $state['draft']=['page'=>8,'connection'=>$pub['connection'],'startedAt'=>time(),'items'=>[]];
+ $store->writeState(1,'trendyol_paid_orders',$state,$before);
+ $parallel=new TrendyolPaymentOrderSync($db,$vault,$reader);
+ $parallel->syncReadOnly(1,time()+20);
+ $updated=json_decode($store->state(1,'trendyol_paid_orders')['payload'],true,64,JSON_THROW_ON_ERROR);
+ check($updated['draft']['page']===8&&$parallel->nextDelay()===60&&$updated['published']['earnings']===$pub['earnings'],'Refresh earnings without resetting or delaying payment pagination');
  $scan=['from'=>(time()-2*86400)*1000,'until'=>time()*1000,'page'=>0,'days'=>[],'seen'=>[]];
  foreach([['sellerId'=>99],['commissionAmount'=>1],['id'=>112],['transactionType'=>'Return'],['currency'=>'EUR'],['affiliate'=>'TRENDYOLAZ']] as $bad){
     $sales['content'][0]=[...$sale,...$bad];

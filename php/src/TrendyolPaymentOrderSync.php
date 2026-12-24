@@ -40,6 +40,13 @@ final class TrendyolPaymentOrderSync implements ScheduledReadAdapter
         $client=$this->client??new TrendyolPayoutReadClient();
         $scan=$state['saleScan']??null;
         unset($state['saleScan']);
+        // Bootstrap missing earnings during a long payment import without losing its cursor.
+        $inProgress=($state['draft']['connection']??null)===$connection;
+        if($scan===null&&$inProgress&&($state['published']['connection']??null)===$connection
+            &&!self::currentEarnings($state['published'])&&empty($state['draft']['earningsAttempted'])){
+            $state['draft']['earningsAttempted']=true;
+            $scan=self::newSalesScan();
+        }
         if($scan!==null&&($state['published']['connection']??null)===$connection
             &&$scan['until']>=(time()-3000)*1000){
             // A separate turn ensures a slow earnings page cannot block payment orders.
@@ -50,12 +57,12 @@ final class TrendyolPaymentOrderSync implements ScheduledReadAdapter
                 }else{
                     $state['published']['earnings']=$scan['days'];
                     $state['published']['earningsCheckedAt']=gmdate('c',intdiv($scan['until'],1000));
-                    $this->delay=max(60,3600-(time()-intdiv($scan['until'],1000)));
+                    if(!$inProgress)$this->delay=max(60,3600-(time()-intdiv($scan['until'],1000)));
                 }
             }catch(SyncFailure $failure){
                 // Additional ledger permissions are not required for the existing paid feed.
                 unset($state['published']['earningsCheckedAt']);
-                $this->delay=max(900,$failure->retryAfter);
+                $this->delay=max($inProgress?60:900,$failure->retryAfter);
             }
             $this->write($company,$connection,$snapshot,$state);
             return;
@@ -83,11 +90,16 @@ final class TrendyolPaymentOrderSync implements ScheduledReadAdapter
             if(($old['connection']??null)===$connection){
                 $state['published']+=array_intersect_key($old,array_flip(['earnings','earningsCheckedAt']));
             }
-            $today=new \DateTimeImmutable('today',new \DateTimeZone('Europe/Istanbul'));
-            $state['saleScan']=['from'=>$today->modify('-13 days')->getTimestamp()*1000,'until'=>time()*1000,
-                'page'=>0,'seen'=>[],'days'=>[]];
+            $state['saleScan']=self::newSalesScan();
         }
         $this->write($company,$connection,$snapshot,$state);
+    }
+
+    private static function newSalesScan():array
+    {
+        $today=new \DateTimeImmutable('today',new \DateTimeZone('Europe/Istanbul'));
+        return ['from'=>$today->modify('-13 days')->getTimestamp()*1000,'until'=>time()*1000,
+            'page'=>0,'seen'=>[],'days'=>[]];
     }
 
     public static function currentEarnings(array $published): bool
