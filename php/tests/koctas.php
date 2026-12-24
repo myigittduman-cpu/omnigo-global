@@ -53,7 +53,15 @@ try {
  $delivery=new \Omnigo\DeliveryRepository($db,new \Omnigo\DeliveryCipher($keyPath));
  $adapter=new KoctasAdapter($db,$vault,$request,$delivery); $adapter->syncReadOnly($company,time()+30);
  ensure($db->one("SELECT id FROM records WHERE kind='sales'")===null,'Eksik sayfa satış olarak yayımlanmamalı');
- mustFail(fn()=>$adapter->syncReadOnly($company,time()+30),429);
+ \Omnigo\ProviderRequestGate::install($db);
+ $queue=new \Omnigo\SyncQueue($db,['Koçtaş'=>$adapter]);
+ $queue->enqueue($company,'Koçtaş');
+ ensure($queue->runOne(null,['Koçtaş'],time()+30),'Koçtaş yerel bekleme kontrolü çalışmalı');
+ $job=$db->one("SELECT * FROM jobs WHERE provider='Koçtaş' AND company_id=?",[$company]);
+ $gate=$db->one("SELECT retry_until FROM provider_request_gates WHERE company_id=? AND provider='koctas'",[$company]);
+ $due=json_decode($db->one("SELECT payload FROM records WHERE kind='sync_koctas'")['payload'],true)['nextRequestAt'];
+ ensure($job['state']==='pending'&&(int)$job['attempts']===0&&$job['error']===null&&(int)$job['next_run']===$due&&count($calls)===1,'Yerel bekleme hatasız ve istek atmadan ertelenmeli');
+ ensure($gate&&(int)$gate['retry_until']===0,'Yerel sipariş beklemesi diğer Koçtaş aktarım türlerini engellememeli');
  // Advance the simulated retry clock without waiting for the production interval.
  $row=$db->one("SELECT id,payload FROM records WHERE kind='sync_koctas'"); $state=json_decode($row['payload'],true); $state['nextRequestAt']=0;
  $db->run('UPDATE records SET payload=? WHERE id=?',[json_encode($state),$row['id']]);

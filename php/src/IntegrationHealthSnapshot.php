@@ -25,7 +25,9 @@ final class IntegrationHealthSnapshot
             if(!$selected){$reasons[]='Zamanlanmış aktarım görevi bulunamadı.';$item['requiredJobs'][]=$channel['name'];}
             foreach($selected as $job){
                 $sync=$this->sync($company,$provider,$job['provider']);
-                $last=$sync['lastSuccessAt']??$sync['watermark']??(in_array($sync['phase']??'',['verified','review_ready'],true)?($sync['checkedAt']??null):null);
+                // A question page or a verified connection does not prove a complete inbox scan.
+                $last=$sync['lastSuccessAt']??null;
+                if(!str_ends_with($job['provider'],' Sorular'))$last??=$sync['watermark']??(in_array($sync['phase']??'',['verified','review_ready'],true)?($sync['checkedAt']??null):null);
                 if($job['provider']===$channel['name']&&in_array($provider,['n11','pazarama','idefix'],true))$last=SyncFreshness::recentOrderSuccess($sync,$last);
                 $item['jobs'][$job['provider']]=['successAt'=>$last,'complete'=>!$isolated&&empty($sync['financialSnapshotHeld'])&&!isset($sync['scan'])&&!isset($sync['scanEnd'])&&!in_array($sync['phase']??'',['error','retry','syncing','reading'],true)&&empty($sync['failure']),'idle'=>$job['state']==='pending'&&(int)$job['attempts']===0];
                 if($job['provider']===$channel['name'])$item['lastSuccessAt']=$last;
@@ -52,8 +54,15 @@ final class IntegrationHealthSnapshot
     }
     private function sync(int $company,string $provider,string $job): array
     {
-        if($job===HepsiburadaQuestionClient::JOB)$row=(new FinanceStore($this->db))->state($company,HepsiburadaQuestionClient::STATE_KEY);
-        elseif($job===TrendyolQuestionClient::JOB)$row=(new FinanceStore($this->db))->state($company,TrendyolQuestionAdapter::STATE_KEY);
+        $questionKey=match($job){
+            HepsiburadaQuestionClient::JOB=>HepsiburadaQuestionClient::STATE_KEY,
+            TrendyolQuestionClient::JOB=>TrendyolQuestionAdapter::STATE_KEY,
+            PttavmQuestionClient::JOB=>PttavmQuestionClient::STATE_KEY,
+            default=>null,
+        };
+        if($job===KoctasQuestionAdapter::JOB)$row=$this->db->one('SELECT preference_value AS payload FROM application_preferences WHERE preference_key=?',[KoctasQuestionAdapter::stateKey($company)]);
+        elseif($questionKey!==null)$row=PazaramaCommissionStore::available($this->db)
+            ?$this->db->one('SELECT payload FROM finance_sync WHERE company_id=? AND provider=?',[$company,$questionKey]):null;
         elseif(str_ends_with($job,' Hakediş'))$row=$this->db->one('SELECT payload FROM finance_sync WHERE company_id=? AND provider=?',[$company,$provider]);
         else $row=$this->db->one('SELECT payload FROM records WHERE company_id=? AND kind=?',[$company,'sync_'.$provider.(str_ends_with($job,' Sorular')?'_questions':'')]);
         $state=$row?json_decode($row['payload'],true,64,JSON_THROW_ON_ERROR):[];

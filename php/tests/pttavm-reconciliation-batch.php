@@ -28,11 +28,23 @@ try{
  check(count($requests)===3&&isset($s['scan'])&&$monitor->check(1,'pttavm',false)===null,'429 sonrasında başka istek ve sahte başarılı mutabakat yok');
  check((int)$db->one("SELECT next_run FROM jobs WHERE provider='PTT AVM'")['next_run']>=time()+179,'Retry-After korunur');
  $reset();$requests=[];$failAt=null;$queue->runOne(null,null,time()+40);
- check(strtotime($requests[1]['startDate'])===strtotime($cursor)&&!isset($state()['scan']),'Kesintiden sonra kaydedilen tarih aralığından devam');
+ check((new DateTimeImmutable($requests[1]['startDate'],$zone))->getTimestamp()===strtotime($cursor)&&!isset($state()['scan']),'Kesintiden sonra kaydedilen tarih aralığından devam');
  $config['revision']='r2';$config['startDate']=$now->modify('-300 days')->format(DATE_ATOM);$vault->save(1,$config,'pttavm');$reset();$requests=[];$queue->runOne(null,null,time()+40);
  check(count($requests)===9&&isset($state()['scan'])&&$monitor->check(1,'pttavm',false)===null,'Çok uzun geçmiş sekiz pencere sınırında kalır; eksik kontrol sağlıklı sayılmaz');
  $reset();$requests=[];$queue->runOne(null,null,time()+10);
  check(count($requests)===1&&isset($state()['scan']),'Süre daralınca güncel aktarım korunur ve geçmiş sonraki işe kalır');
+ \Omnigo\ProviderRequestGate::install($db);
+ $due=$state()['nextRequestAt'];
+ $db->run("UPDATE jobs SET next_run=0 WHERE company_id=1 AND provider='PTT AVM'");
+ check($queue->runOne(null,['PTT AVM'],time()+40),'Yerel bekleme kontrolü çalışmalı');
+ $job=$db->one("SELECT * FROM jobs WHERE company_id=1 AND provider='PTT AVM'");
+ $gate=$db->one("SELECT retry_until FROM provider_request_gates WHERE company_id=1 AND provider='pttavm'");
+ check($job['state']==='pending'&&(int)$job['attempts']===0&&$job['error']===null&&(int)$job['next_run']===$due&&count($requests)===1,'Yerel bekleme hata ve yeni istek oluşturmamalı');
+ check($gate&&(int)$gate['retry_until']===0,'Yerel sipariş beklemesi diğer PTT aktarım türlerini engellememeli');
+ $reset();$failAt=2;
+ $queue->runOne(null,['PTT AVM'],time()+40);
+ $gate=$db->one("SELECT retry_until FROM provider_request_gates WHERE company_id=1 AND provider='pttavm'");
+ check((int)$gate['retry_until']>=time()+179&&$state()['code']===429,'Gerçek API sınırı sağlayıcının tüm isteklerinde korunmalı');
  check(!$db->all("SELECT * FROM records WHERE company_id=2"),'Diğer müşteriye yazılmaz');
  echo "PTT AVM: çok aylı tamamlanmış mutabakat, önce güncel aktarım, 429/süre/sayfa sınırı, kaldığı yerden devam ve firma izolasyonu geçti.\n";
 }finally{unlink($key);}

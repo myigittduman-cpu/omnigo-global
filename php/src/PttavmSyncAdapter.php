@@ -14,7 +14,7 @@ final class PttavmSyncAdapter implements ScheduledReadAdapter,TransientRetryRead
         $config=$this->vault->get($companyId,'pttavm');if(!$config||empty($config['enabled']))throw new SyncFailure(403);
         $store=new PttavmOrderStore($this->db,$this->vault,$this->deliveries);
         $row=$store->state($companyId);$state=$row?json_decode($row['payload'],true,64,JSON_THROW_ON_ERROR):[];
-        if(($state['nextRequestAt']??0)>time())throw new SyncFailure(429,$state['nextRequestAt']-time());
+        if (($state['nextRequestAt'] ?? 0) > time()) throw new ProviderRequestDeferred((int)$state['nextRequestAt']);
         $zone=new \DateTimeZone('Europe/Istanbul');$now=new \DateTimeImmutable('now',$zone);
         $recentFrom=$now->modify('-7 days');$reader=$this->reader??new MarketplaceReadClient();
         $inventory=new InventoryOrderIdentity($this->db);

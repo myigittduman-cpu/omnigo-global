@@ -12,7 +12,7 @@ final class KoctasAdapter implements FixedCadenceReadAdapter
         if (!$config || !($config['enabled']??false)) throw new SyncFailure(403);
         $stateRow=$this->db->one("SELECT * FROM records WHERE company_id=? AND kind='sync_koctas'",[$companyId]);
         $state=$stateRow?json_decode($stateRow['payload'],true,16,JSON_THROW_ON_ERROR):[];
-        if (time()<(int)($state['nextRequestAt']??0)) throw new SyncFailure(429,(int)$state['nextRequestAt']-time());
+        if ((int)($state['nextRequestAt'] ?? 0) > time()) throw new ProviderRequestDeferred((int)$state['nextRequestAt']);
         if(!empty($config['revision'])&&($state['verifiedRevision']??null)!==$config['revision']){
             $account=$this->request?($this->request)('/api/account',['shop_id'=>$config['shopId']],$deadline):(new KoctasHttpClient($config['apiKey']))->get('/api/account',['shop_id'=>$config['shopId']],$deadline);
             if((int)($account['shop_id']??0)!==(int)$config['shopId'])throw new SyncFailure(403);
