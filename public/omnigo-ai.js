@@ -223,10 +223,13 @@ function openAi(state,app){
  switcher.type='button';
  switcher.className='ai-switch';
  switcher.textContent=t('Firma değiştir');
+ switcher.insertAdjacentHTML('beforeend','<svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>');
  switcher.onclick=()=>chooseCompany();
  if(admin)label.after(switcher);
  function chooseCompany(ambiguous=false){
   if(send.disabled||!admin)return;
+  const previous=log.childElementCount&&state.companies.find(item=>Number(item.id)===session.company);
+  const scrollTop=log.scrollTop;
   picker.hidden=false;
   dialog.classList.add('ai-choosing');
   label.textContent=t('Firma seçimi');
@@ -235,6 +238,23 @@ function openAi(state,app){
   const hint=document.createElement('p');
   hint.textContent=ambiguous?t('Birden fazla firma eşleşti. Devam etmek için birini seçin.'):t('Seçiminiz yalnızca bu sohbet için geçerlidir.');
   picker.replaceChildren(title,hint);
+  if(previous){
+   const back=document.createElement('button');
+   back.type='button';
+   back.className='ai-company-back';
+   back.innerHTML=html`<svg aria-hidden="true" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12H4m7-7-7 7 7 7"/></svg>Geri`;
+   back.onclick=()=>{
+    if(!session.current())return dispose();
+    picker.hidden=true;
+    dialog.classList.remove('ai-choosing');
+    label.textContent=previous.name;
+    log.scrollTop=scrollTop;
+    (ambiguous?input:switcher).focus({preventScroll:true});
+   };
+   picker.prepend(back);
+   picker.scrollTop=0;
+   back.focus({preventScroll:true});
+  }
   for(const item of state.companies){
    const button=document.createElement('button');
    button.type='button';

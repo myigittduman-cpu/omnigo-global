@@ -186,12 +186,20 @@ body button.ai-restore{padding:11px 18px;gap:9px}
 .omnigo-ai .ai-companies{padding:clamp(14px,4vw,32px);flex:1;overflow:auto}
 .omnigo-ai .ai-companies h3{font:650 20px/1.35 "Segoe UI",sans-serif;color:#f0d294;margin:0}
 .omnigo-ai .ai-companies p{color:#bdcadb;margin:8px 0 20px}
-.omnigo-ai .ai-companies button{display:flex;align-items:center;gap:12px;width:100%;min-height:60px;margin:0 0 10px;padding:12px 16px;border-radius:12px;border:1px solid #45566e;background:linear-gradient(115deg,#2b3b52,#202c40);color:#edf3fd;font:600 15px/1.4 "Segoe UI",sans-serif;text-align:left}
-.omnigo-ai .ai-companies button::before{content:"";width:8px;height:8px;border-radius:50%;background:#e7c681;flex:none}
-.omnigo-ai .ai-companies button::after{content:"›";margin-inline-start:auto;color:#efcf90;font-size:22px}
-.omnigo-ai .ai-companies button:hover{border-color:#e7c681}
+.omnigo-ai .ai-companies [data-ai-company]{display:flex;align-items:center;gap:12px;width:100%;min-height:60px;margin:0 0 10px;padding:12px 16px;border-radius:12px;border:1px solid #45566e;background:linear-gradient(115deg,#2b3b52,#202c40);color:#edf3fd;font:600 15px/1.4 "Segoe UI",sans-serif;text-align:left}
+.omnigo-ai .ai-companies [data-ai-company]::before{content:"";width:8px;height:8px;border-radius:50%;background:#e7c681;flex:none}
+.omnigo-ai .ai-companies [data-ai-company]::after{content:"›";margin-inline-start:auto;color:#efcf90;font-size:22px}
+.omnigo-ai .ai-companies [data-ai-company]:hover{border-color:#e7c681}
 .omnigo-ai header .ai-switch{background:none;border:0;color:#f1d696;padding:0;font:600 12px/1.5 "Segoe UI",sans-serif;min-height:0}
-.omnigo-ai header .ai-switch::after{content:" ⌄"}
+.omnigo-ai .ai-panel header .ai-switch{display:inline-flex;align-items:center;gap:5px;white-space:nowrap}
+.omnigo-ai .ai-switch svg{flex:none}
+.omnigo-ai .ai-companies .ai-company-back{
+ display:inline-flex;align-items:center;justify-content:center;gap:7px;min-height:40px;min-width:108px;
+ padding:6px 16px;margin:0 0 18px;color:#141e2e;border:1px solid #eed59a;border-radius:10px;
+ background:linear-gradient(115deg,#d8bd7d,#f5e5b4 46%,#ddc48a);box-shadow:inset 0 1px #fff7,0 3px 10px #10172444;
+ font:650 15px/1.3 "Segoe UI",sans-serif;cursor:pointer
+}
+.omnigo-ai .ai-company-back:is(:hover,:focus-visible){filter:brightness(1.08)}
 .omnigo-ai .ai-speaker{overflow-wrap:anywhere}
 @media(max-width:400px){.omnigo-ai .ai-panel header{gap:6px;padding-inline:10px}.omnigo-ai .ai-panel .ai-badge{display:none}}
 @media(max-height:680px){

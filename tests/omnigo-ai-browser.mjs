@@ -81,6 +81,7 @@ async function run(scope,width,height,store){
   const close=dialog.locator('[data-ai-close]');
   if(role==='admin'){
    await dialog.locator('[data-ai-company="900001"]').waitFor();
+   assert.equal(await dialog.locator('.ai-company-back').count(),0);
    assert.deepEqual(await page.evaluate(()=>window.__reads),[]);
    await dialog.locator('[data-ai-company="900001"]').click();
   }else assert.equal(await dialog.locator('.ai-switch').count(),0);
@@ -103,6 +104,17 @@ async function run(scope,width,height,store){
   assert.equal(seen.size,12);
   assert.equal(await dialog.locator('article img').count(),0);
   const input=dialog.locator('input');
+  if(role==='admin'){
+   const reads=await page.evaluate(()=>window.__reads);
+   const chat=await dialog.locator('.ai-log').textContent();
+   await input.fill('Taslak');
+   await dialog.locator('.ai-switch').click();
+   await dialog.locator('.ai-company-back').click();
+   assert.equal(await input.inputValue(),'Taslak');
+   assert.equal(await dialog.locator('.ai-log').textContent(),chat);
+   assert.deepEqual(await page.evaluate(()=>window.__reads),reads);
+   await input.fill('');
+  }
   assert.equal(await dialog.locator('header strong').textContent(),store);
   assert.equal(await dialog.locator('.ai-bar').count(),2);
   const box=await dialog.boundingBox();
