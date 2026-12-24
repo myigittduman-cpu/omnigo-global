@@ -74,11 +74,17 @@ async function run(scope,width,height,store){
   await page.waitForFunction(()=>/^\d{2}\/\d{2}\/\d{4}$/.test(document.querySelector('.home-account [data-workspace-date]')?.textContent));
   assert.ok(await page.locator('.home-account .workspace-company strong').evaluate(el=>el.clientWidth>=el.scrollWidth),tag+' store clipped');
   assert.ok(ai.x>=clock.x+clock.width&&ai.y===clock.y&&Math.abs(ai.width-clock.width)<1&&ai.height===clock.height&&ai.width>65,JSON.stringify({clock,ai}));
+  if(width===320)await page.emulateMedia({reducedMotion:'reduce'});
   await open.click();
   const dialog=page.locator('aside.omnigo-ai');
   const close=dialog.locator('[data-ai-close]');
   await dialog.locator('article').waitFor();
   await dialog.getByText('Öncelikler',{exact:true}).waitFor();
+  const timings=await dialog.locator('.ai-text').evaluate(el=>el.getAnimations({subtree:true}).map(a=>a.effect.getComputedTiming().endTime));
+  if(width===320){
+   assert.equal(timings.length,0);
+   await page.emulateMedia({reducedMotion:'no-preference'});
+  }else assert.ok(timings.length>0&&Math.max(...timings)<1800);
   assert.equal(await dialog.locator('.ai-metric').count(),3);
   assert.equal(await dialog.locator('.ai-text h3').count(),2);
   const seen=new Set();
@@ -102,6 +108,7 @@ async function run(scope,width,height,store){
   await page.evaluate(()=>document.body.click());
   await dialog.waitFor({state:'hidden'});
   await open.click();
+  assert.equal(await dialog.locator('.ai-text').first().evaluate(el=>el.getAnimations({subtree:true}).length),0);
   assert.equal(await input.inputValue(),'draft');
   await dialog.locator('[data-ai-minimize]').click();
   await page.locator('button.ai-restore').click();

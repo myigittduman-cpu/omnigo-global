@@ -34,7 +34,7 @@ function renderReport(container,result){
   return element;
  };
  if(result.status==='ok'&&Object.hasOwn(titles,result.intent))add(container,'h3',t(titles[result.intent]));
- const lines=result.answer.replace(/\. +(?=\d{2}\/\d{2}\/\d{4} |\d{4}-\d{2}-\d{2} |Kısmi kapsam|Karşılaştırma için|Sipariş sayısı |Ciro )/g,'.\n').split(/\r?\n/);
+ const lines=result.answer.replace(/\. +(?=\d{2}\/\d{2}\/\d{4} |\d{4}-\d{2}-\d{2} |Kesinleşen |Kısmi kapsam|Karşılaştırma için|Sipariş sayısı |Ciro )/g,'.\n').split(/\r?\n/);
  for(const line of lines){
   if(!line.trim())continue;
   if(line==='Seçilen dönemde pazaryeri performansı'||line==='Beklenen ödeme tarihleri'){
@@ -56,6 +56,38 @@ function renderReport(container,result){
    add(row,'b',parts.join(' · '));
   }else add(container,'p',line);
  }
+}
+function revealAnswer(reply){
+ if(document.hidden||reply.closest('[hidden]')||document.documentElement.dataset.reducedMotion==='true'||
+    matchMedia('(prefers-reduced-motion: reduce)').matches||!reply.animate)return;
+ const steps=[],wrapped=[];
+ for(const block of reply.querySelector('.ai-text').children){
+  if(block.matches('p,h3')&&steps.length<110){
+   const words=block.textContent.match(/\s*\S+(?:[ \u00a0]TL\b)?\s*/gu)??[];
+   if(words.length>1&&words.length+steps.length<=130){
+    const spans=words.map(word=>{
+     const span=document.createElement('span');
+     span.textContent=word;
+     return span;
+    });
+    wrapped.push([block,block.textContent]);
+    block.replaceChildren(...spans);
+    steps.push(...spans);
+    continue;
+   }
+  }
+  if(block.matches('.ai-metric'))steps.push(...block.children);
+  else steps.push(block);
+ }
+ const chart=reply.querySelector('.ai-bars');
+ if(chart)steps.push(chart);
+ const interval=Math.min(46,1650/Math.max(steps.length,1));
+ const animations=steps.map((element,index)=>element.animate([{opacity:0},{opacity:1}],{
+  delay:index*interval,duration:95,fill:'backwards',easing:'ease-out'
+ }));
+ Promise.allSettled(animations.map(animation=>animation.finished)).then(()=>{
+  for(const [block,text] of wrapped)block.textContent=text;
+ });
 }
 function renderAnswer(reply,result){
  reply.innerHTML='<div class="ai-speaker">'+spark+'Omnigo AI</div><div class="ai-text"></div>';
@@ -169,6 +201,9 @@ function openAi(state,app){
   app.querySelector('[data-omnigo-ai]')?.setAttribute('aria-expanded','false');
  }
  function display(visible,restore=false,minimized=false){
+  if(!visible)for(const block of log.querySelectorAll('.ai-text,.ai-bars')){
+   for(const effect of block.getAnimations({subtree:true}))if(Number.isFinite(effect.effect?.getComputedTiming().endTime))effect.finish();
+  }
   if(!session.current())return dispose();
   if(visible)document.querySelector('.portal-chat[data-open=true] [data-chat-close]')?.click();
   dialog.hidden=!visible;
@@ -243,6 +278,7 @@ function openAi(state,app){
    if(!session.current()||signal.aborted)return;
    if(typeof result?.answer!=='string'||!result.answer.trim())throw new Error();
    renderAnswer(reply,result);
+   revealAnswer(reply);
    if(!result.status||result.status==='ok')session.answered(question);
    renderQuestions(result.suggestions??[]);
   }catch(error){
