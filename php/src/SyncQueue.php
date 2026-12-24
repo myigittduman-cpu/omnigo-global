@@ -107,6 +107,9 @@ final class SyncQueue
             $backoff = min(3600,30*(2**min(7,$job['attempts']-1))+random_int(0,15));
             if($transient&&$status!==429)$backoff=min(300,$backoff);
             if(!$transient)$backoff=max(1800,$backoff);
+            // Recheck one rejected n11 forecast page before its scan expires.
+            // A second rejection retains the normal validation cooldown.
+            if($job['provider']===UpcomingPayoutAdapter::JOB && $status===422 && $job['attempts']===1)$backoff=60;
             // Operational orders keep probing after an outage; explicit provider Retry-After wins.
             if($transient&&$status!==429&&$adapter instanceof FixedCadenceReadAdapter)$backoff=60;
             if($transient&&$status!==429&&$adapter instanceof TransientRetryReadAdapter)$backoff=max(60,min(300,$adapter->transientRetryDelay()));

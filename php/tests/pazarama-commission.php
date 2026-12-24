@@ -89,6 +89,50 @@ try {
     $httpStatus = 429;
     reject(fn()=>$adapter->syncReadOnly(1,time()+20),429);
     verify($commission->report(1,$from,$to) === $published,'Hata önceki teyitli dönemi silmemeli.');
+
+    // No-content is a failed read. Rotate the lead interval while preserving the last complete snapshot.
+    $finance = new FinanceStore($db);
+    $payoutKey = Omnigo\UpcomingPayoutAdapter::stateKey('pazarama');
+    foreach ([$provider=>[30,3],$payoutKey=>[14,4]] as $keyName=>[$width,$count]) {
+        $starts = [];
+        $mode = 'empty';
+        $transport = new FinanceClient(function ($method,$url,$headers,$body) use (&$mode,&$starts,$transaction): array {
+            $query = json_decode($body,true,32,JSON_THROW_ON_ERROR);
+            $date = substr($query['startDate'] ?? $query['allowanceStartDate'],0,10);
+            $starts[] = $date;
+            if ($mode !== 'ok') return ['status'=>200,'body'=>json_encode([
+                'success'=>false,'messageCode'=>'MER-2','message'=>$mode === 'empty' ? 'Reason: No Content' : 'Other',
+            ])];
+            $row = [...$transaction('-1.25','Satış',$date),'transferredDate'=>$date.'T10:00:00'];
+            return ['status'=>200,'body'=>json_encode(['success'=>true,'data'=>[
+                'transactionList'=>[$row],'totalCommission'=>'-1.25',
+            ]])];
+        });
+        $reader = $keyName === $provider ? new PazaramaCommissionAdapter($db,$vault,$transport,$auth)
+            : new Omnigo\UpcomingPayoutAdapter($db,$vault,provider:'pazarama',finance:$transport,pazaramaAuth:$auth);
+        $snapshot = static fn()=>json_decode($finance->state(1,$keyName)['payload']??'{}',true,64,JSON_THROW_ON_ERROR);
+        $old = $snapshot()['published'] ?? null;
+        $first = $keyName === $provider ? $range->modify('-90 days') : $range;
+        $expected = [];
+        for ($n=0;$n<$count;$n++) {
+            $expected[]=$first->modify('+'.($width*$n).' days')->format('Y-m-d');
+            reject(fn()=>$reader->syncReadOnly(1,time()+20),503);
+            verify(($snapshot()['published']??null)===$old,'Missing windows must not create a zero or erase a published report.');
+        }
+        verify($starts===$expected,'All finance windows must be probed even if every one returns no content.');
+        $mode='generic';
+        reject(fn()=>$reader->syncReadOnly(1,time()+20),503);
+        $mode='empty';
+        reject(fn()=>$reader->syncReadOnly(1,time()+20),503);
+        verify(array_slice($starts,-2)===[$expected[0],$expected[0]],'Other gateway failures must not advance a window.');
+        $mode='ok';
+        for ($n=1;$n<=$count;$n++) {
+            $reader->syncReadOnly(1,time()+20);
+            verify(end($starts)===$expected[$n%$count],'Recovery must wrap around to the missing window.');
+            if ($n<$count) verify(($snapshot()['published']??null)===$old,'A partial recovery must not publish.');
+        }
+        verify(array_keys($snapshot()['published']['days'])===$expected && !isset($snapshot()['retryWindow']),'Full recovery must publish all dates in order.');
+    }
     $db->run("DELETE FROM records WHERE company_id=1 AND kind='integration_pazarama'");
     verify($commission->report(1,$from,$to)['coverage'] === 'unavailable','Bağlantı ayrıldıktan sonra eski kimliğin verisi gösterilmemeli.');
 } finally {

@@ -47,6 +47,14 @@ final class CompetitorOfferCache
         }
     }
 
+    /** Skip recent checks while walking other pages. Never extend the six-hour expiry. */
+    public function recentChecks(int $company,string $provider,string $revision,int $now): array
+    {
+        $items = $this->load($this->path($company,$provider),$revision,$provider,$now);
+        return array_map(static fn(array $entry):bool=>true,
+            array_filter($items,static fn(array $entry):bool=>$entry[1]>$now-7200));
+    }
+
     /** The revision must have been captured before the remote read. */
     public function save(int $company,string $provider,string $revision,array $summaries,int $observedAt): void
     {
@@ -218,7 +226,7 @@ final class CompetitorOfferCache
         return $seller;
     }
 
-    /** @return array{?int,int,?int,?bool,?int,?int,?int,7?:string}|null */
+    /** @return array{?int,int,?int,?bool,?int,?int,?int,7?:string|true}|null */
     private static function observe(string $provider,mixed $summary,int $at,?array $prior): ?array
     {
         if (!is_array($summary) || ($summary['autoPricingAllowed']??null)!==false) return null;
@@ -226,7 +234,12 @@ final class CompetitorOfferCache
         $rank = $summary['ownRank']??null;
         if (!is_int($rank) || $rank<1) $rank = null;
         $won = self::winner($provider,$rank,$summary['ownBuyBoxWinner']??null);
-        if ($rank===null && $price===null && $won===null) return null;
+        if ($rank===null && $price===null && $won===null) {
+            // An explicit product response can contain no identifiable rival. Keep only its check time.
+            if (($summary['listingChecked']??false)!==true || ($summary['lowestCompetitorCents']??null)!==null
+                || !is_array($summary['offers']??null) || !array_is_list($summary['offers'])) return null;
+            return [null,$at,null,null,null,null,null,true];
+        }
 
         // Equal observations preserve the times of real changes, not the time of the last poll.
         $changed = $delta = $deltaAt = null;
@@ -287,7 +300,7 @@ final class CompetitorOfferCache
         return $items;
     }
 
-    /** @return array<string,array{?int,int,?int,?bool,?int,?int,?int,7?:string}> */
+    /** @return array<string,array{?int,int,?int,?bool,?int,?int,?int,7?:string|true}> */
     private function load(string $path,string $revision,string $provider,int $now): array
     {
         if ($this->directory==='' || is_link($this->directory) || is_link($path) || !is_file($path)) return [];
@@ -308,11 +321,12 @@ final class CompetitorOfferCache
             [$price,$at,$rank,$won,$changed,$delta,$deltaAt] = array_pad($entry,7,null);
             if (($price!==null && !self::validPrice($price)) || ($rank!==null && (!is_int($rank) || $rank<1))
                 || $won!==self::winner($provider,$rank,$won)
-                || ($price===null && $rank===null && $won===null)) continue;
+                || ($price===null && $rank===null && $won===null && ($entry[7]??false)!==true)) continue;
             if ($won===null || !self::fresh($changed,$now) || $changed>$at) $changed = null;
             if ($price===null || !is_int($delta) || $delta===0 || !self::validPrice($price-$delta)
                 || !self::fresh($deltaAt,$now) || $deltaAt>$at) $delta = $deltaAt = null;
             $items[$key] = [$price,$at,$rank,$won,$changed,$delta,$deltaAt];
+            if ($price===null && $rank===null && $won===null) $items[$key][] = true;
             $seller = self::seller($entry[7]??null);
             if ($price!==null && $seller!==null) $items[$key][] = $seller;
         }

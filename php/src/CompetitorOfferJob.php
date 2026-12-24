@@ -16,6 +16,7 @@ final class CompetitorOfferJob
         private readonly \Closure $revision,
         private readonly \Closure $read,
         private readonly \Closure $save,
+        private readonly ?\Closure $recentChecks = null,
     ) {}
 
     public static function create(Database $db): self
@@ -32,8 +33,8 @@ final class CompetitorOfferJob
                     return $send();
                 };
                 return (new CompetitorOfferReader($db, $company, new StockGatewayHttp(gate: $gate)))
-                    ->read($provider, $keys, $end);
-            }, $cache->save(...));
+                    ->read($provider, $keys, $end, allowPartial: true);
+            }, $cache->save(...), $cache->recentChecks(...));
     }
 
     public function run(array &$state, int $deadline): array
@@ -68,7 +69,8 @@ final class CompetitorOfferJob
         // A slightly early cron tick must not cost Amazon another full rotation.
         $due = count($groups['amazon']) === 1 && isset($state['amazonAt']) && $state['amazonAt'] <= $now - 180;
         $order = $turn === 2 || $due ? ['amazon','others'] : ['others','amazon'];
-        $id = null;
+        $report = ['state'=>'idle'] + $base;
+        $inspected = 0;
         foreach ($order as $group) {
             $ids = $groups[$group];
             $last = array_search($state['last'][$group] ?? null, $ids, true);
@@ -77,12 +79,13 @@ final class CompetitorOfferJob
                 if (($state['pairs'][$candidate]['retryAt'] ?? 0) > $now) continue;
                 if ($group === 'amazon' && count($ids) === 1
                     && ($state['amazonAt'] ?? 0) > $now - 180) continue;
-                $id = $candidate;
-                break 2;
+                $report = $this->process($state, $candidate, $group, $pairs[$candidate], $deadline, $base);
+                // Reuse otherwise idle ticks. At most three local pages and one seller API batch.
+                if (++$inspected >= 3 || time() >= $deadline - 2 ||
+                    !in_array($report['state'], ['no_eligible_in_page','not_connected','not_fresh'], true)) return $report;
             }
         }
-        if ($id === null) return ['state'=>'idle'] + $base;
-        return $this->process($state, $id, $group, $pairs[$id], $deadline, $base);
+        return $report;
     }
 
     private function process(array &$state, string $id, string $group, array $pair, int $deadline, array $base): array
@@ -100,7 +103,9 @@ final class CompetitorOfferJob
                 'pageSize'=>self::PAGE_SIZE, 'page'=>$cursor['page'] ?? 0,
             ], false);
             if (($page['ready'] ?? false) !== true) return ['state'=>'not_fresh'] + $status;
-            $next = $this->batch($company, $provider, $page, $cursor);
+            $recent = $this->recentChecks && $provider !== 'amazontr'
+                ? ($this->recentChecks)($company,$provider,$revision,time()) : [];
+            $next = $this->batch($company, $provider, $page, $cursor, $recent);
             $keys = $next['keys'];
             unset($next['keys']);
             if (!$keys) {
@@ -110,31 +115,37 @@ final class CompetitorOfferJob
             if (time() >= $deadline - 1) throw new SyncFailure(408);
             if ($provider === 'amazontr') $state['amazonAt'] = time();
             $summaries = ($this->read)($company, $provider, $keys, $deadline - 1);
-            if (count($summaries) !== count($keys)) throw new SyncFailure(502);
-            foreach ($keys as $key) {
-                if (($summaries[$key]['autoPricingAllowed'] ?? null) !== false) throw new SyncFailure(502);
+            if (!$summaries || array_diff_key($summaries,array_flip($keys))) throw new SyncFailure(502);
+            $missing = count($keys) - count($summaries);
+            foreach ($summaries as $summary) {
+                if (($summary['autoPricingAllowed'] ?? null) !== false
+                    || ($missing && ($summary['listingChecked'] ?? false) !== true)) throw new SyncFailure(502);
             }
             if (time() >= $deadline) throw new SyncFailure(408);
             if (($this->revision)($company, $provider) !== $revision) throw new SyncFailure(409);
             ($this->save)($company, $provider, $revision, $summaries, time());
             $state['pairs'][$id] = $next;
+            if ($missing) return ['state'=>'partial','count'=>count($summaries),'missing'=>$missing] + $status;
             return ['state'=>'saved', 'count'=>count($keys)] + $status;
         } catch (\Throwable $error) {
             $failures = min(7, 1 + ($cursor['failures'] ?? 0));
             $retry = $error instanceof SyncFailure ? $error->retryAfter : 0;
             $retryAt = time() + min(3600, max($retry, 60 * (2 ** ($failures - 1))));
             // Never let a single bad listing starve the rest of this seller's catalogue.
-            if (isset($next) && count($keys)>1) {
+            $canSplit = $error instanceof SyncFailure && !$retry && in_array($error->httpStatus,[404,409,422,502],true);
+            if (isset($next) && $canSplit && count($keys)>1) {
                 $cursor['limit'] = intdiv(count($keys),2);
-            } elseif (isset($next) && $failures >= 2) {
+            } elseif (isset($next) && $canSplit && $failures >= 2) {
                 $cursor = $next;
+                // The next batch is independent of the isolated listing.
+                $failures = 0;
             }
             $state['pairs'][$id] = compact('failures','retryAt') + $cursor;
             return ['state'=>'backoff', 'retryAt'=>$retryAt] + $status;
         }
     }
 
-    private function batch(int $company, string $provider, array $page, array $cursor): array
+    private function batch(int $company, string $provider, array $page, array $cursor, array $recent): array
     {
         $number = (int)$page['page'];
         $offset = ($cursor['page'] ?? 0) === $number ? ($cursor['offset'] ?? 0) : 0;
@@ -144,7 +155,7 @@ final class CompetitorOfferJob
         foreach ($items as $index => $item) {
             $key = $item['listingKey'] ?? null;
             if ($index >= $offset && ($item['status'] ?? null) === 'active' && ($item['quantity'] ?? 0) > 0
-                && is_string($key) && preg_match('/^[a-f0-9]{64}$/D', $key)) $positions[$key] = $index;
+                && is_string($key) && !isset($recent[$key]) && preg_match('/^[a-f0-9]{64}$/D', $key)) $positions[$key] = $index;
         }
         $keys = [];
         if ($positions) {

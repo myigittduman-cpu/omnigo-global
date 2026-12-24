@@ -58,28 +58,46 @@ final class PazaramaCommissionAdapter implements ScheduledReadAdapter
         $before = $store->state($companyId, PazaramaCommissionStore::PROVIDER);
         $state = json_decode($before['payload'] ?? '{}', true, 32, JSON_THROW_ON_ERROR);
         $scan = $state['scan'] ?? [];
-        if (($scan['sourceVersion'] ?? null) !== $sourceVersion) {
-            $today = new \DateTimeImmutable('today', new \DateTimeZone('Europe/Istanbul'));
-            $start = $today->modify('-90 days')->format('Y-m-d');
-            $scan = ['sourceVersion'=>$sourceVersion,'from'=>$start,'to'=>$today->modify('-1 day')->format('Y-m-d'),'window'=>$start,'days'=>[],'unreconciled'=>[]];
+        $today = new \DateTimeImmutable('today', new \DateTimeZone('Europe/Istanbul'));
+        $start = $today->modify('-90 days')->format('Y-m-d');
+        $end = $today->modify('-1 day')->format('Y-m-d');
+        if (($scan['sourceVersion'] ?? null) !== $sourceVersion || ($scan['from'] ?? null) !== $start || isset($state['retryWindow'])) {
+            $anchor = PazaramaDateWindow::financeStart($state['retryWindow'] ?? [], $sourceVersion, $start, $end, 30);
+            $scan = ['sourceVersion'=>$sourceVersion,'from'=>$start,'to'=>$end,'window'=>$anchor,'anchor'=>$anchor,'days'=>[],'unreconciled'=>[]];
         }
         $from = $scan['window'];
         $to = min((new \DateTimeImmutable($from))->modify('+29 days')->format('Y-m-d'), $scan['to']);
         $credentials = PazaramaCredentials::fromArray($connection);
         $token = ($this->auth ?? new PazaramaAuthClient())->authenticate($credentials, $deadline)['accessToken'];
         PazaramaSellerIdentity::verify($token, $credentials->sellerId);
-        $window = ($this->finance ?? new FinanceClient())->pazaramaCommission($token, $from, $to, $deadline);
+        $next = PazaramaDateWindow::financeNext($start, $end, $to);
+        try {
+            $window = ($this->finance ?? new FinanceClient())->pazaramaCommission($token, $from, $to, $deadline);
+        } catch (PazaramaFinanceFailure $error) {
+            if ($error->noContent) {
+                $state['retryWindow'] = ['connection'=>$sourceVersion,'first'=>$start,'window'=>$next];
+                $this->save($companyId, $sourceVersion, $before, $state, $store, $identity);
+            }
+            throw $error;
+        }
+        unset($state['retryWindow']);
         $scan['days'] += $window['days'];
         $scan['unreconciled'] ??= [];
         if (!$window['reconciled']) $scan['unreconciled'][] = ['from'=>$from,'to'=>$to];
-        if ($to === $scan['to']) {
-            unset($state['scan'], $scan['window']);
+        if ($next === ($scan['anchor'] ?? $start)) {
+            unset($state['scan'], $scan['window'], $scan['anchor']);
+            ksort($scan['days']);
             $state['published'] = [...$scan, 'updatedAt'=>gmdate('c')];
             $this->delay = 21600;
         } else {
-            $scan['window'] = (new \DateTimeImmutable($to))->modify('+1 day')->format('Y-m-d');
+            $scan['window'] = $next;
             $state['scan'] = $scan;
         }
+        $this->save($companyId, $sourceVersion, $before, $state, $store, $identity);
+    }
+
+    private function save(int $companyId, string $sourceVersion, ?array $before, array $state, FinanceStore $store, PazaramaCommissionStore $identity): void
+    {
         $this->db->transaction(function () use ($companyId, $sourceVersion, $before, $state, $store, $identity): void {
             $this->db->one('SELECT id FROM companies WHERE id=?'.$this->db->lock(), [$companyId]);
             $current = $store->state($companyId, PazaramaCommissionStore::PROVIDER);

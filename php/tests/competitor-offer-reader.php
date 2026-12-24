@@ -156,6 +156,21 @@ $queue[] = $mock(['variants'=>[['sku'=>'H001','buyboxOrders'=>[]]]]);
 $check($reader->read('hepsiburada',[$key],$deadline)[$key]['offers']===[], 'Explicit empty list');
 $queue[] = $mock(['variants'=>[]]);
 $reject(fn()=>$reader->read('hepsiburada',[$key],$deadline),502);
+$onlySecond = $mock(['variants'=>[['sku'=>'H002','buyboxOrders'=>[]]]]);
+$queue[] = $onlySecond;
+$reject(fn()=>$reader->read('hepsiburada',[$key,$second],$deadline),502);
+$queue[] = $onlySecond;
+$found = $reader->read('hepsiburada',[$key,$second],$deadline,true);
+$check(array_keys($found)===[$second] && $found[$second]['listingChecked']===true
+    && $found[$second]['lowestCompetitorCents']===null, 'Only returned SKU receives a check timestamp');
+$queue[] = $mock(['variants'=>[['sku'=>'H001','buyboxOrders'=>null],['sku'=>'H002','buyboxOrders'=>[]]]]);
+$check(array_keys($reader->read('hepsiburada',[$key,$second],$deadline,true))===[$second],
+    'Malformed listing cannot mask a valid sibling or receive a timestamp');
+foreach ([[],[['sku'=>'H002','buyboxOrders'=>[null]]],[['sku'=>'H777','buyboxOrders'=>[]]],
+    [['sku'=>'H002','buyboxOrders'=>[]],['sku'=>'H002','buyboxOrders'=>[]]]] as $bad) {
+    $queue[] = $mock(['variants'=>$bad]);
+    $reject(fn()=>$reader->read('hepsiburada',[$key,$second],$deadline,true),502);
+}
 $queue[] = ['status'=>429, 'retryAfter'=>90];
 $reject(fn()=>$reader->read('koctas',[$key],$deadline),429);
 $queue[] = ['status'=>200, 'body'=>'invalid'];

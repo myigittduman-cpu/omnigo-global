@@ -112,6 +112,66 @@ final class MarketplaceQuestionAdapter implements ScheduledReadAdapter
         return [$state,$data['threads'],false];
     }
 
+    /** Reconcile only fresh product evidence inside the revision-checked read transaction. */
+    private function observeIdefixReplies(int $company,array $threads): void
+    {
+        $products=[];
+        $counts=array_count_values(array_column($threads,'id'));
+        foreach($threads as $thread){
+            $id=$thread['id'];
+            if($counts[$id]!==1||!preg_match('/^product:[1-9][0-9]{0,19}$/D',$id)
+                ||$thread['questionStatus']!==1||$thread['partial']||$thread['archived']
+                ||count($thread['messages'])!==2)continue;
+            $products[$id]=$thread;
+        }
+        if(!$products)return;
+        $slots=implode(',',array_fill(0,count($products),'?'));
+        $jobs=$this->db->all("SELECT j.id,j.thread_id,j.created,j.payload,t.remote_id,t.payload AS snapshot,r.updated AS connected
+            FROM inbox_jobs j JOIN inbox_threads t ON t.id=j.thread_id AND t.company_id=j.company_id
+            JOIN records r ON r.company_id=t.company_id AND r.kind='integration_idefix'
+            WHERE j.company_id=? AND t.provider='idefix' AND t.remote_id IN ($slots)
+              AND j.kind='reply' AND j.state='unknown' AND j.attempts>0
+              AND NOT EXISTS (SELECT 1 FROM inbox_jobs k WHERE k.thread_id=j.thread_id AND k.company_id=j.company_id
+                AND k.kind='reply' AND k.id<>j.id AND (k.created>=j.created OR k.state IN ('pending','running','unknown','verifying')))"
+            .$this->db->lock(),[$company,...array_keys($products)]);
+        foreach($jobs as $job){
+            $id=$job['remote_id'];
+            $thread=$products[$id]??null;
+            if(!$thread||($thread['fingerprint']!==(json_decode($job['snapshot'],true)['fingerprint']??null)))continue;
+            [$question,$answer]=$thread['messages'];
+            $payload=json_decode($job['payload'],true);
+            if($question['sender']!=='CUSTOMER_USER'||$question['id']!==$id.':question'
+                ||$answer['sender']!=='SHOP_USER'||!preg_match('/^'.$id.':answer:[1-9][0-9]*$/D',$answer['id'])
+                ||($payload['body']??null)!==$answer['body']||($payload['recipients']??null)!==[]
+                ||!empty($payload['attachments'])||($payload['messageId']??$answer['id'])!==$answer['id'])continue;
+            // Rebuild the unanswered snapshot rather than trusting an identical answer on another question.
+            $original=MarketplaceQuestionMapper::thread($id,$thread['title'],[$question],0,['archived'=>false]);
+            if(($payload['fingerprint']??null)!==$original['fingerprint'])continue;
+            $created=self::utcTime($job['created']);
+            $connected=self::utcTime($job['connected']);
+            if($created===null||$connected===null||$connected>=$created||$created>time()
+                ||strtotime($question['created'])>$created)continue;
+            $answered=strtotime($answer['created']);
+            // An undated answer inherits the question timestamp, which cannot prove delivery order.
+            if($answered<strtotime($question['created'])||$answered>time())continue;
+            $state=$answer['dateUnavailable']||$answered<$created?'source_answered':'confirmed_sent';
+            $payload['messageId']=$answer['id'];
+            $updated=$this->db->run("UPDATE inbox_jobs SET state=?,payload=?,error=NULL,lease_token=NULL,lease_until=NULL
+                WHERE id=? AND company_id=? AND thread_id=? AND kind='reply' AND state='unknown'",
+                [$state,json_encode($payload,JSON_THROW_ON_ERROR),$job['id'],$company,$job['thread_id']]);
+            if($updated->rowCount()===1)$this->db->run('INSERT INTO audit(company_id,action,record_id,after_value,created) VALUES(?,?,?,?,?)',
+                [$company,'İdefix ürün sorusunda eşleşen yanıt okundu',$job['thread_id'],json_encode(['state'=>$state],JSON_THROW_ON_ERROR),gmdate('c')]);
+        }
+    }
+
+    private static function utcTime(string $value): ?int
+    {
+        if(!preg_match('/^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?(?:Z|[+-]\d{2}:\d{2})?$/D',$value))return null;
+        try{$date=new \DateTimeImmutable($value,new \DateTimeZone('UTC'));}
+        catch(\Exception){return null;}
+        return \DateTimeImmutable::getLastErrors()===false?$date->getTimestamp():null;
+    }
+
     private function commit(int $company,?array $before,string $revision,array $state,array $threads): void
     {
         $this->db->transaction(function()use($company,$before,$revision,$state,$threads){
@@ -125,6 +185,7 @@ final class MarketplaceQuestionAdapter implements ScheduledReadAdapter
                     $repo->save($company,$thread,$this->provider);
                 }
             }
+            if($this->provider==='idefix')$this->observeIdefixReplies($company,$threads);
             if($this->provider===HepsiburadaQuestionClient::PROVIDER){
                 (new FinanceStore($this->db))->writeState($company,HepsiburadaQuestionClient::STATE_KEY,$state,$row);
                 return;

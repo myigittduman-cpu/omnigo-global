@@ -47,6 +47,39 @@ $db->run("INSERT INTO jobs(company_id,provider,state,next_run) VALUES(?,'n11 Hak
  $failure=false;$duplicate=true;$reset();try{$adapter->syncReadOnly($company,time()+20);throw new RuntimeException('Tekillik hatası bekleniyordu');}catch(SyncFailure $e){check($e->httpStatus===409,'Aynı uzlaşma günü iki kez sayılmaz');}
  check($payments===archived($db,$company),'Mükerrer kaynakta son tamamlanmış toplam korunur');
  $before=$store->state($company,'n11');
+ $credentials=Omnigo\N11Credentials::fromArray($vault->get($company,'n11'));
+ foreach([[200,'',502],[200," \n",502],[200,'<Envelope>',502],[204,'',502],[429,'',429],[403,'',403]] as [$status,$body,$expected]){
+     $client=new N11FinanceClient(static fn()=>['status'=>$status,'body'=>$body,'retryAfter'=>93]);
+     try{$client->settlements($credentials,$day,$day,0,time()+20);throw new RuntimeException('Incomplete page accepted');}
+     catch(SyncFailure $e){check($e->httpStatus===$expected&&$e->retryAfter===93,'Retain retry timing without accepting unverified totals');}
+ }
+ $expired=new N11FinanceClient(static fn()=>throw new RuntimeException('Expired request sent'));
+ try{$expired->settlements($credentials,$day,$day,0,time());throw new RuntimeException('Expired request accepted');}
+ catch(SyncFailure $e){check($e->httpStatus===408,'A deadline is not a validation error');}
+ $job=Omnigo\UpcomingPayoutAdapter::JOB;
+ $emptyReader=new N11FinanceClient(static fn()=>['status'=>200,'body'=>'']);
+ $queue=new Omnigo\SyncQueue($db,[$job=>new Omnigo\UpcomingPayoutAdapter($db,$vault,$emptyReader)]);
+ $queue->enqueue($company,$job);
+ $now=time();
+ check($queue->runOne($now,[$job],$now+20),'Upcoming n11 job executed');
+ $queued=$db->one('SELECT state,attempts,next_run FROM jobs WHERE company_id=? AND provider=?',[$company,$job]);
+ check($queued['state']==='pending'&&(int)$queued['attempts']===1&&(int)$queued['next_run']<=$now+60,'Empty transport response must not stall the entire next scan');
+ check(!$store->state($company,'upcoming_n11'),'Unverified response must never publish an empty balance');
+ $verifiedReader=new N11FinanceClient(static fn()=>['status'=>200,'body'=>response([],0)]);
+ $recovery=new Omnigo\SyncQueue($db,[$job=>new Omnigo\UpcomingPayoutAdapter($db,$vault,$verifiedReader)]);
+ check($recovery->runOne((int)$queued['next_run'],[$job],time()+20),'Retry the same window after a temporary outage');
+ $continued=json_decode($store->state($company,'upcoming_n11')['payload'],true,64,JSON_THROW_ON_ERROR);
+ check(isset($continued['scan'])&&!isset($continued['published']),'Verified empty page advances the scan without publishing a partial forecast');
+ check((int)$db->one('SELECT attempts FROM jobs WHERE company_id=? AND provider=?',[$company,$job])['attempts']===0,'A validated retry resets the attempt counter');
+ $invalidReader=new N11FinanceClient(static fn()=>['status'=>200,'body'=>response([],1)]);
+ $invalidQueue=new Omnigo\SyncQueue($db,[$job=>new Omnigo\UpcomingPayoutAdapter($db,$vault,$invalidReader)]);
+ $loadJob=static fn()=>$db->one('SELECT attempts,next_run FROM jobs WHERE company_id=? AND provider=?',[$company,$job]);
+ $due=(int)$loadJob()['next_run'];
+ check($invalidQueue->runOne($due,[$job],$due+20),'Check inconsistent n11 statement');
+ check((int)$loadJob()['next_run']===$due+60&&!$invalidQueue->runOne($due+59,[$job],$due+80),'One validation retry after a full minute');
+ check($invalidQueue->runOne($due+60,[$job],$due+80),'Recheck rejected n11 statement');
+ check((int)$loadJob()['next_run']>=$due+60+1800,'Repeated rejection restores the normal validation cooldown');
+ check(json_decode($store->state($company,'upcoming_n11')['payload'],true,64,JSON_THROW_ON_ERROR)===$continued,'Rejected n11 pages cannot advance a scan or replace a published forecast');
  $revision=hash('sha256',json_encode($vault->get($company,'n11'),JSON_THROW_ON_ERROR));
  foreach([[null,$revision],[$before,'stale']] as [$version,$connection]){
     try{$store->commitScan($company,'n11',$vault,$version,$connection,[],null);throw new RuntimeException('Stale scan committed');}

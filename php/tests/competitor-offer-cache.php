@@ -196,6 +196,15 @@ try {
     $db->run('UPDATE application_preferences SET version=2');
     $check($cache->decorate(7,$amazon)===$amazon,'direct version changed');
     $current=$cache->revision(7,'amazontr');
+    $cache->save(7,'amazontr',$current,[$a=>['listingChecked'=>true]+$unknown],$at);
+    $cache->save(7,'amazontr',$current,[$b=>$unknown],$at+1);
+    $view=$cache->decorate(7,$amazon)['items'];
+    $check($view[0]===$amazon['items'][0]+['competitorAt'=>gmdate('c',$at)],
+        'An explicit observation without a rival has only a timestamp after another write');
+    $check(!isset($view[1]['competitorAt']),'No timestamp on an unconfirmed row');
+    $check(isset($cache->recentChecks(7,'amazontr',$current,$at+7199)[$a])
+        && !isset($cache->recentChecks(7,'amazontr',$current,$at+7200)[$a]),'Scheduled refresh before six-hour expiry');
+    $check(!$cache->recentChecks(7,'amazontr',$direct,$at+1),'Check times cannot cross revisions');
     $batch=[];
     for ($i=0;$i<4100;++$i) $batch[hash('sha256','capacity-'.$i)]=$offer;
     $cache->save(7,'amazontr',$current,$batch,$at);

@@ -120,4 +120,30 @@ $check($job->run($state,time()+20)['provider']==='amazontr','Recover delayed Ama
 $check($job->run($state,time()+20)['provider']!=='amazontr','Respect Amazon interval');
 $state = ['turn'=>2,'pairs'=>['1:amazontr'=>['retryAt'=>time()+600]]];
 $check($job->run($state,time()+20)['provider']==='trendyol', 'fallback from unavailable Amazon');
+$requests = 0;
+$subset = [];
+$fresh = new CompetitorOfferJob(
+    $db,
+    static fn(int $company):array=>$company===1?['trendyol'=>'Trendyol','hepsiburada'=>'Hepsiburada']:[],
+    static fn():array=>['ready'=>true,'page'=>0,'total'=>12,'items'=>array_slice($items,0,12)],
+    static fn():string=>'rev',
+    static function (int $company,string $provider,array $keys) use (&$requests,$items,$check):array {
+        ++$requests;
+        $check($provider==='hepsiburada' && $keys===[$items[10]['listingKey'],$items[11]['listingKey']],
+            'Skip recently checked listings, including a fully fresh seller');
+        return [$keys[1]=>['autoPricingAllowed'=>false,'listingChecked'=>true]];
+    },
+    static function(int $company,string $provider,string $version,array $data) use (&$subset):void { $subset=$data; },
+    static fn(int $company,string $provider):array=>array_fill_keys(
+        array_column(array_slice($items,0,$provider==='trendyol'?12:10),'listingKey'),true),
+);
+$state = [];
+$partial = $fresh->run($state,time()+20);
+$check($requests===1 && $partial['state']==='partial' && $partial['missing']===1
+    && array_keys($subset)===[$items[11]['listingKey']], 'Only confirmed subset written in one API batch');
+$mode='limited';
+$state=[];
+$job->run($state,time()+20);
+$check(!isset($state['pairs']['1:trendyol']['limit']) && $state['pairs']['1:trendyol']['retryAt']>time(),
+    'Rate limits do not cause a listing split');
 echo "competitor-offer-job OK\n";

@@ -75,18 +75,30 @@ final class UpcomingPayoutAdapter implements ScheduledReadAdapter
         $before = $finance->state($companyId,self::stateKey($this->provider));
         $payload = json_decode($before['payload'] ?? '{}',true,64,JSON_THROW_ON_ERROR);
         $scan = $payload['scan'] ?? [];
+        $pazarama = $this->provider === 'pazarama';
+        $windowDays = $pazarama ? 14 : 30;
         if (($scan['connection'] ?? null) !== $connection || ($scan['today'] ?? '') !== $start
+            || ($pazarama && isset($payload['retryWindow']))
             || time()-(int)($scan['startedAt'] ?? 0) >= self::REFRESH_INTERVAL) {
             $scan = ['connection'=>$connection, 'today'=>$start, 'window'=>$first->format('Y-m-d'),
                 'cursor'=>0, 'count'=>null, 'seen'=>[], 'days'=>[],'startedAt'=>time()];
+            if ($pazarama) {
+                $scan['anchor'] = $scan['window'] = PazaramaDateWindow::financeStart(
+                    $payload['retryWindow'] ?? [], $connection, $start, $limit, $windowDays);
+            }
         }
         $from = $scan['window'];
-        $windowDays = $this->provider === 'pazarama' ? 14 : 30;
         $through = min($limit,(new \DateTimeImmutable($from))->modify('+'.($windowDays-1).' days')->format('Y-m-d'));
+        $following = $pazarama ? PazaramaDateWindow::financeNext($start, $limit, $through) : null;
         try {
             $page = $this->page($settings,$from,$through,$scan['cursor'],$deadline);
             $this->collect($scan,$page,$start,$limit,$groupByTuesday);
         } catch (SyncFailure $error) {
+            if ($pazarama && $error instanceof PazaramaFinanceFailure && $error->noContent) {
+                // Retry a different interval first, but never treat an empty gateway error as a completed page.
+                $payload['retryWindow'] = ['connection'=>$connection,'first'=>$start,'window'=>$following];
+                $this->save($store,$finance,$companyId,$before,$connection,$payload);
+            }
             // Changed pagination must restart from the first page, never merge two snapshots.
             if ($error->httpStatus === 409) {
                 unset($payload['scan']);
@@ -95,8 +107,10 @@ final class UpcomingPayoutAdapter implements ScheduledReadAdapter
             throw $error;
         }
         $next = $page['cursor'];
-        $complete = $next === null && $through === $limit;
+        if ($pazarama) unset($payload['retryWindow']);
+        $complete = $next === null && ($pazarama ? $following === ($scan['anchor'] ?? $start) : $through === $limit);
         if ($complete) {
+            if ($pazarama) ksort($scan['days']);
             unset($payload['scan']);
             $known=[...($payload['knownDates']??[]),...array_keys($payload['published']['days']??[]),...array_keys($scan['days'])];
             $payload['knownDates']=array_values(array_unique(array_filter($known,static fn(string $day):bool=>$day>=$start)));
@@ -105,7 +119,7 @@ final class UpcomingPayoutAdapter implements ScheduledReadAdapter
             $this->delay = self::REFRESH_INTERVAL;
         } else {
             if ($next === null) {
-                $scan['window'] = (new \DateTimeImmutable($through))->modify('+1 day')->format('Y-m-d');
+                $scan['window'] = $following ?? (new \DateTimeImmutable($through))->modify('+1 day')->format('Y-m-d');
                 $scan['count'] = null;
             }
             $scan['cursor'] = $next ?? 0;

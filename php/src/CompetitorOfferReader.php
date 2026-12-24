@@ -22,7 +22,7 @@ final class CompetitorOfferReader
      * @return array<string,array> Read-only summaries by inventory listing key.
      * @throws SyncFailure Never treat a failed batch as an empty market.
      */
-    public function read(string $provider, array $listingKeys, int $deadline): array
+    public function read(string $provider, array $listingKeys, int $deadline, bool $allowPartial = false): array
     {
         if (!in_array($provider, self::IMPORTED, true) && !in_array($provider, self::DIRECT, true)) {
             throw new SyncFailure(422);
@@ -38,12 +38,17 @@ final class CompetitorOfferReader
             $ids = $this->products($provider, $listingKeys);
             $config = $this->connection($provider);
             self::checkTime($deadline);
-            [$data, $seller, $account] = $this->fetch($provider, $config, array_values(array_unique($ids)), $deadline);
+            $missing = [];
+            [$data, $seller, $account] = $this->fetch($provider, $config, array_values(array_unique($ids)), $deadline, $missing);
+            if ($missing && !$allowPartial) throw new SyncFailure(502);
             self::checkTime($deadline);
             $name = is_string($config['storeName'] ?? null) ? $config['storeName'] : null;
             $result = [];
             foreach ($ids as $key => $id) {
+                // A missing SKU has no observation. Do not clear or refresh its old entry.
+                if (isset($missing[$id])) continue;
                 $result[$key] = CompetitorOfferSummary::summarize($provider, $data, $id, $seller, $name, $account);
+                if ($allowPartial) $result[$key]['listingChecked'] = true;
             }
             return $result;
         } catch (SyncFailure $e) {
@@ -134,7 +139,7 @@ final class CompetitorOfferReader
     }
 
     /** @return array{array,?string,?string} */
-    private function fetch(string $provider, array $config, array $ids, int $deadline): array
+    private function fetch(string $provider, array $config, array $ids, int $deadline, array &$missing): array
     {
         if ($provider === 'amazontr') {
             // No token cache shared across companies.
@@ -151,6 +156,7 @@ final class CompetitorOfferReader
             $payload = $response['payload'] ?? null;
             if (!is_array($payload) || ($payload['status'] ?? 'Success') !== 'Success'
                 || !is_array($payload['Offers'] ?? null) || !array_is_list($payload['Offers'])
+                || count(array_filter($payload['Offers'],'is_array')) !== count($payload['Offers'])
                 || ($payload['Identifier']['MarketplaceId'] ?? 'A33AVAJ2PDY3EV') !== 'A33AVAJ2PDY3EV'
                 || ($payload['SKU'] ?? $ids[0]) !== $ids[0]
                 || ($payload['Identifier']['SellerSKU'] ?? $ids[0]) !== $ids[0]) throw new SyncFailure(502);
@@ -189,18 +195,24 @@ final class CompetitorOfferReader
 
         if (!is_array($data[$group] ?? null) || !array_is_list($data[$group])) throw new SyncFailure(502);
         $pending = array_fill_keys($ids, true);
+        $seen = $valid = [];
         foreach ($data[$group] as $product) {
             $id = $product[$field] ?? null;
-            if ((!is_int($id) && !is_string($id)) || !isset($pending[$id])) throw new SyncFailure(502);
+            if ((!is_int($id) && !is_string($id)) || !isset($pending[$id]) || isset($seen[$id])) throw new SyncFailure(502);
+            $seen[$id] = true;
             if ($provider === 'trendyol') {
-                if (!array_key_exists('buyboxPrice', $product)) throw new SyncFailure(502);
+                if (!is_numeric($product['buyboxPrice'] ?? null) || $product['buyboxPrice'] <= 0) continue;
             } else {
                 $offers = $product[$provider === 'hepsiburada' ? 'buyboxOrders' : 'offers'] ?? null;
-                if (!is_array($offers) || !array_is_list($offers)) throw new SyncFailure(502);
+                if (!is_array($offers) || !array_is_list($offers)
+                    || count(array_filter($offers,'is_array')) !== count($offers)) continue;
             }
+            $valid[] = $product;
             unset($pending[$id]);
         }
-        if ($pending) throw new SyncFailure(502);
+        if (!$valid) throw new SyncFailure(502);
+        $data[$group] = $valid;
+        $missing = $pending;
         if ($provider === 'hepsiburada' && count($ids) >= 2) {
             // Cross-check the tenant label against distinct SKUs in this authenticated merchant batch.
             $company = $this->db->one('SELECT name FROM companies WHERE id=?', [$this->company]);

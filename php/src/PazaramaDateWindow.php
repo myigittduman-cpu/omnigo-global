@@ -5,6 +5,24 @@ namespace Omnigo;
 /** Pazarama includes both calendar dates, even when endDate contains 00:00. */
 final class PazaramaDateWindow
 {
+    /** Rotate the next full scan after a no-content response, without accepting the missing window. */
+    public static function financeStart(array $retry, string $connection, string $first, string $last, int $days): string
+    {
+        if (!in_array($days, [14, 30], true)) throw new \InvalidArgumentException('Invalid finance window');
+        if (($retry['connection'] ?? null) !== $connection || ($retry['first'] ?? null) !== $first) return $first;
+        $date = new \DateTimeImmutable($first, new \DateTimeZone('Europe/Istanbul'));
+        while ($date->format('Y-m-d') <= $last) {
+            if ($date->format('Y-m-d') === ($retry['window'] ?? null)) return $retry['window'];
+            $date = $date->modify("+$days days");
+        }
+        return $first;
+    }
+
+    public static function financeNext(string $first, string $last, string $through): string
+    {
+        return $through === $last ? $first : (new \DateTimeImmutable($through))->modify('+1 day')->format('Y-m-d');
+    }
+
     public static function scanEnd(\DateTimeImmutable $now): string
     {
         $end=$now->modify('+1 minute');
