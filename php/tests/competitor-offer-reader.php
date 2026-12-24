@@ -69,7 +69,7 @@ $writes = [];
 $queue = [];
 $http = new StockGatewayHttp(
     static function (string $method, string $url, array $headers, ?string $body, int $deadline) use (&$calls, &$queue): array {
-        $calls[] = [$method, $url, $deadline, str_contains($url, 'buybox-information') ? $body : null];
+        $calls[] = [$method, $url, $deadline, str_contains($url, 'buybox-information') || str_ends_with($url,'/listingOffers') ? $body : null];
         return array_shift($queue);
     },
     static function (int $deadline, bool $write, Closure $send) use (&$writes): array {
@@ -119,6 +119,37 @@ $rows = $reader->read('amazontr',[$key],$deadline);
 $check($calls[2][0]==='POST' && $calls[2][1]==='https://api.amazon.com/auth/o2/token', 'Amazon auth');
 $check($calls[3][0]==='GET' && str_contains($calls[3][1],'/A%20%2F%20001/offers?MarketplaceId=A33AVAJ2PDY3EV'), 'Seller SKU');
 $check($rows[$key]['lowestCompetitorCents']===1000, 'Amazon own seller omitted');
+$reject(fn()=>(new CompetitorOfferReader($db,18,$http,$load))->read('amazontr',[$key,$second],$deadline,true),404);
+$reject(fn()=>$reader->read('amazontr',array_fill(0,11,$key),$deadline,true),422);
+$amazonRow = static fn(string $sku,int $amount):array=>['status'=>['statusCode'=>200],'body'=>['payload'=>[
+    'Identifier'=>['MarketplaceId'=>'A33AVAJ2PDY3EV','SellerSKU'=>$sku],'status'=>'Success',
+    'Offers'=>[['SellerId'=>'SHOP17','ListingPrice'=>['Amount'=>1,'CurrencyCode'=>'TRY']],
+        ['SellerId'=>'OTHER','ListingPrice'=>['Amount'=>$amount,'CurrencyCode'=>'TRY']]],
+]]];
+$one=$amazonRow('A / 001',10);
+$two=$amazonRow('A / 002',12);
+$two['body']['payload']['SKU']='A / 002';
+unset($two['body']['payload']['Identifier']['SellerSKU']);
+$batch = static function(array $entries) use (&$queue,$mock,$reader,$key,$second,$deadline):array {
+    $queue[]=$mock(['access_token'=>'fixture']);
+    $queue[]=$mock(['responses'=>$entries]);
+    return $reader->read('amazontr',[$key,$second],$deadline,true);
+};
+$before=count($calls);
+$rows=$batch([$two,$one]);
+$request=json_decode(end($calls)[3],true)['requests'];
+$check(count($calls)===$before+2 && end($calls)[0]==='POST'
+    && end($calls)[1]==='https://sellingpartnerapi-eu.amazon.com/batches/products/pricing/v0/listingOffers'
+    && count($request)===2 && $request[0]===['uri'=>'/products/pricing/v0/listings/A%20%2F%20001/offers',
+        'method'=>'GET','MarketplaceId'=>'A33AVAJ2PDY3EV','ItemCondition'=>'New'],'One read-only Amazon batch with encoded SKUs');
+$check($rows[$key]['lowestCompetitorCents']===1000 && $rows[$second]['lowestCompetitorCents']===1200
+    && $rows[$key]['listingChecked'] && !$rows[$key]['autoPricingAllowed'],'Out-of-order SKU matching excludes own offers');
+foreach ([['status'=>['statusCode'=>429]],['body'=>['payload'=>['Identifier'=>['MarketplaceId'=>'foreign']]]],
+    ['body'=>['payload'=>['SKU'=>'foreign']]],['body'=>['payload'=>['Offers'=>[null]]]]] as $invalid) {
+    $check(array_keys($batch([array_replace_recursive($one,$invalid),$two]))===[$second],'Ignore invalid batch entry');
+}
+$reject(fn()=>$batch([$one,$one]),502);
+$reject(fn()=>$batch([]),502);
 
 foreach (['koctas'=>'koctas','mediamarkt'=>'mediamarkt-example','teknosa'=>'teknosatr-prod'] as $provider=>$host) {
     $queue[] = $mock(['products'=>[['product_sku'=>'P001','offers'=>[

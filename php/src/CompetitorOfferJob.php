@@ -18,6 +18,7 @@ final class CompetitorOfferJob
         private readonly \Closure $save,
         private readonly ?\Closure $recentChecks = null,
         private readonly ?\Closure $checkTimes = null,
+        private readonly bool $amazonBatchEnabled = false,
     ) {}
 
     public static function create(Database $db): self
@@ -35,7 +36,7 @@ final class CompetitorOfferJob
                 };
                 return (new CompetitorOfferReader($db, $company, new StockGatewayHttp(gate: $gate)))
                     ->read($provider, $keys, $end, allowPartial: true);
-            }, $cache->save(...), $cache->recentChecks(...), $cache->checkTimes(...));
+            }, $cache->save(...), $cache->recentChecks(...), $cache->checkTimes(...), amazonBatchEnabled:true);
     }
 
     public function run(array &$state, int $deadline): array
@@ -114,7 +115,7 @@ final class CompetitorOfferJob
             $recent = $this->recentChecks && $provider !== 'amazontr'
                 ? ($this->recentChecks)($company,$provider,$revision,time()) : [];
             if ($provider === 'amazontr' && $this->checkTimes && $page['total'] <= 2 * self::PAGE_SIZE) {
-                // Compare both pages locally, still issuing just one SKU request.
+                // Compare both pages locally and issue one offers request.
                 $items = $page['items'];
                 if ($page['total'] > self::PAGE_SIZE) {
                     $other = ($this->products)($company, [
@@ -148,6 +149,11 @@ final class CompetitorOfferJob
             if (time() >= $deadline) throw new SyncFailure(408);
             if (($this->revision)($company, $provider) !== $revision) throw new SyncFailure(409);
             ($this->save)($company, $provider, $revision, $summaries, time());
+            if ($missing && isset($times)) {
+                // Retry an unconfirmed SKU using the single endpoint, never within this tick.
+                $absent = array_diff($keys,array_keys($summaries));
+                $next['singlePosition'] = array_search(reset($absent),array_column($items,'listingKey'),true);
+            }
             $state['pairs'][$id] = $next;
             if ($missing) return ['state'=>'partial','count'=>count($summaries),'missing'=>$missing] + $status;
             return ['state'=>'saved', 'count'=>count($keys)] + $status;
@@ -157,7 +163,9 @@ final class CompetitorOfferJob
             $retryAt = time() + min(3600, max($retry, 60 * (2 ** ($failures - 1))));
             // Never let a single bad listing starve the rest of this seller's catalogue.
             $canSplit = $error instanceof SyncFailure && !$retry && in_array($error->httpStatus,[404,409,422,502],true);
-            if (isset($times,$next) && $canSplit && count($keys)===1) {
+            if (isset($times,$next) && count($keys)>1) {
+                $cursor['singlePosition'] = array_search($keys[0],array_column($items,'listingKey'),true);
+            } elseif (isset($times,$next) && $canSplit && count($keys)===1) {
                 // Retry a failed position later, without marking an observation or blocking the catalogue.
                 $position = $next['page'] * self::PAGE_SIZE + $next['offset'];
                 $next['deferred'][$position === 0 ? count($items)-1 : $position-1] = time() + 3600;
@@ -197,19 +205,21 @@ final class CompetitorOfferJob
         $now = time();
         $deferred = array_filter($cursor['deferred'] ?? [],static fn(int $until):bool=>$until>$now);
         $start = ($cursor['page'] ?? 0) * self::PAGE_SIZE + ($cursor['offset'] ?? 0);
-        $best = null;
+        $priorities = [];
         foreach ($this->positions($company,'amazontr',$items,0,[]) as $key=>$index) {
             if (isset($deferred[$index])) continue;
-            $priority = [$times[$key] ?? 0, $index < $start, $index];
-            if ($best === null || $priority < $best) {
-                $best = $priority;
-                $selected = $key;
-            }
+            $priorities[$key] = [($cursor['singlePosition'] ?? null)!==$index, $times[$key] ?? 0, $index < $start, $index];
         }
-        if ($best === null) return ['page'=>0,'offset'=>0,'keys'=>[],'deferred'=>$deferred];
-        $next = ($best[2]+1) % count($items);
+        if (!$priorities) return ['page'=>0,'offset'=>0,'keys'=>[],'deferred'=>$deferred];
+        asort($priorities);
+        $keys = [array_key_first($priorities)];
+        if ($this->amazonBatchEnabled && !isset($cursor['singlePosition'])) {
+            $due = array_filter($priorities,static fn(array $row):bool=>$row[1] <= $now-7200);
+            if (count($due)>=5) $keys = array_slice(array_keys($due),0,10);
+        }
+        $next = ($priorities[end($keys)][3]+1) % count($items);
         return ['page'=>intdiv($next,self::PAGE_SIZE),'offset'=>$next % self::PAGE_SIZE,
-            'keys'=>[$selected],'deferred'=>$deferred];
+            'keys'=>$keys,'deferred'=>$deferred];
     }
 
     private function positions(int $company,string $provider,array $items,int $offset,array $recent): array

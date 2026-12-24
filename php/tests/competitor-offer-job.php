@@ -180,4 +180,35 @@ foreach ([100,31,32,33] as $expected) {
 $check(count($amazonReads)===5 && !isset($times[$items[9]['listingKey']]),'Only successful Amazon reads count');
 $state=['amazonAt'=>time()-177];
 $check($priorityJob->run($state,time()+5)['state']==='idle','Insufficient deadline never shortens Amazon interval');
+$autoReads = [];
+$autoJob = new CompetitorOfferJob(
+    $db,
+    static fn(int $company):array=>$company===1?['amazontr'=>'Amazon Türkiye']:[],
+    static fn(int $company,array $input):array=>['ready'=>true,'page'=>$input['page'],'total'=>101,
+        'items'=>array_slice($items,$input['page']*100,100)],
+    static fn():string=>'rev',
+    static function(int $company,string $provider,array $keys) use (&$autoReads):array {
+        $autoReads[]=$keys;
+        if (count($autoReads)===1) array_shift($keys);
+        if (count($autoReads)===3) throw new SyncFailure(502);
+        return array_fill_keys($keys,['autoPricingAllowed'=>false,'listingChecked'=>true]);
+    },
+    static function(int $company,string $provider,string $revision,array $data,int $at) use (&$times):void {
+        foreach ($data as $key=>$row) $times[$key]=$at;
+    },
+    checkTimes:static function() use (&$times):array {return $times;},amazonBatchEnabled:true,
+);
+$state=[];
+$times=array_fill_keys(array_column(array_slice($items,13,87),'listingKey'),time()-100);
+$check($autoJob->run($state,time()+20)['state']==='partial' && count($autoReads[0])===5
+    && end($autoReads[0])===$items[100]['listingKey'],'Only five due SKUs across two pages');
+$check($autoJob->run($state,time()+20)['state']==='idle' && count($autoReads)===1,'No instant retry');
+$times=[];
+$state['amazonAt']-=180;
+$check($autoJob->run($state,time()+20)['state']==='saved' && $autoReads[1]===[$autoReads[0][0]],'Single retry after incomplete batch');
+$state['amazonAt']-=180;
+$check($autoJob->run($state,time()+20)['state']==='backoff' && count($autoReads[2])===10,'Cap each batch at ten products');
+$state['amazonAt']-=180;
+unset($state['pairs']['1:amazontr']['retryAt']);
+$check($autoJob->run($state,time()+20)['state']==='saved' && $autoReads[3]===[$autoReads[2][0]],'Single retry after failed batch');
 echo "competitor-offer-job OK\n";

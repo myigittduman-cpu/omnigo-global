@@ -27,7 +27,7 @@ final class CompetitorOfferReader
         if (!in_array($provider, self::IMPORTED, true) && !in_array($provider, self::DIRECT, true)) {
             throw new SyncFailure(422);
         }
-        $limit = $provider === 'amazontr' ? 1 : 10;
+        $limit = $provider === 'amazontr' && !$allowPartial ? 1 : 10;
         if (!$listingKeys || !array_is_list($listingKeys) || count($listingKeys) > $limit) throw new SyncFailure(422);
         foreach ($listingKeys as $key) {
             if (!is_string($key) || !preg_match('/^[a-f0-9]{64}$/D', $key)) throw new SyncFailure(422);
@@ -38,6 +38,8 @@ final class CompetitorOfferReader
             $ids = $this->products($provider, $listingKeys);
             $config = $this->connection($provider);
             self::checkTime($deadline);
+            $batch = $provider === 'amazontr' && count($ids) > 1;
+            if ($batch && count(array_unique($ids)) !== count($ids)) throw new SyncFailure(409);
             $missing = [];
             [$data, $seller, $account] = $this->fetch($provider, $config, array_values(array_unique($ids)), $deadline, $missing);
             if ($missing && !$allowPartial) throw new SyncFailure(502);
@@ -47,7 +49,8 @@ final class CompetitorOfferReader
             foreach ($ids as $key => $id) {
                 // A missing SKU has no observation. Do not clear or refresh its old entry.
                 if (isset($missing[$id])) continue;
-                $result[$key] = CompetitorOfferSummary::summarize($provider, $data, $id, $seller, $name, $account);
+                $result[$key] = CompetitorOfferSummary::summarize($provider, $batch ? $data[$id] : $data,
+                    $id, $seller, $name, $account);
                 if ($allowPartial) $result[$key]['listingChecked'] = true;
             }
             return $result;
@@ -138,6 +141,39 @@ final class CompetitorOfferReader
         return $value;
     }
 
+    private function amazonBatch(array $ids,array $headers,int $deadline,array &$missing): array
+    {
+        $requests = array_map(static fn(string $sku):array=>[
+            'uri'=>'/products/pricing/v0/listings/'.rawurlencode($sku).'/offers',
+            'method'=>'GET','MarketplaceId'=>'A33AVAJ2PDY3EV','ItemCondition'=>'New',
+        ],$ids);
+        $reply = $this->http->request('POST','https://sellingpartnerapi-eu.amazon.com/batches/products/pricing/v0/listingOffers',
+            $headers,['requests'=>$requests],$deadline,writes:false);
+        $responses = $reply['responses'] ?? null;
+        if (!is_array($responses) || !array_is_list($responses) || count($responses)>count($ids)) throw new SyncFailure(502);
+        $seen = $valid = [];
+        foreach ($responses as $entry) {
+            $payload = $entry['body']['payload'] ?? null;
+            $identifier = $payload['Identifier'] ?? null;
+            $sku = $payload['SKU'] ?? $identifier['SellerSKU'] ?? null;
+            if (!is_string($sku) || !in_array($sku,$ids,true)) continue;
+            if (isset($seen[$sku])) {
+                unset($valid[$sku]);
+                continue;
+            }
+            $seen[$sku] = true;
+            if (($entry['status']['statusCode'] ?? null) !== 200 || !empty($entry['body']['errors'])
+                || ($identifier['MarketplaceId'] ?? null) !== 'A33AVAJ2PDY3EV'
+                || ($identifier['SellerSKU'] ?? $sku) !== $sku || ($payload['status'] ?? 'Success') !== 'Success'
+                || !is_array($payload['Offers'] ?? null) || !array_is_list($payload['Offers'])
+                || count(array_filter($payload['Offers'],'is_array')) !== count($payload['Offers'])) continue;
+            $valid[$sku] = $entry['body'];
+        }
+        if (!$valid) throw new SyncFailure(502);
+        $missing = array_diff_key(array_fill_keys($ids,true),$valid);
+        return $valid;
+    }
+
     /** @return array{array,?string,?string} */
     private function fetch(string $provider, array $config, array $ids, int $deadline, array &$missing): array
     {
@@ -149,10 +185,14 @@ final class CompetitorOfferReader
             ], $deadline);
             self::checkTime($deadline);
             $token = self::credential($auth['access_token'] ?? null);
+            $headers = ['x-amz-access-token: '.$token, 'x-amz-date: '.gmdate('Ymd\THis\Z'),
+                'User-Agent: OmnigoGlobal/1.0 (Language=PHP)'];
+            if (count($ids)>1) {
+                return [$this->amazonBatch($ids,$headers,$deadline,$missing),$config['sellerId'] ?? null,null];
+            }
             $url = 'https://sellingpartnerapi-eu.amazon.com/products/pricing/v0/listings/'.rawurlencode($ids[0])
                 .'/offers?MarketplaceId=A33AVAJ2PDY3EV&ItemCondition=New';
-            $response = $this->http->request('GET', $url, ['x-amz-access-token: '.$token,
-                'x-amz-date: '.gmdate('Ymd\THis\Z'), 'User-Agent: OmnigoGlobal/1.0 (Language=PHP)'], null, $deadline);
+            $response = $this->http->request('GET', $url, $headers, null, $deadline);
             $payload = $response['payload'] ?? null;
             if (!is_array($payload) || ($payload['status'] ?? 'Success') !== 'Success'
                 || !is_array($payload['Offers'] ?? null) || !array_is_list($payload['Offers'])
