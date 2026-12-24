@@ -8,7 +8,7 @@ import {managementHome,bindManagementHome} from './application-management.js';
 import {bindUsernameSettings} from './account-username.js';
 import {t as i18nT,text as i18nText,html as i18nHtml} from './i18n.js';
 import {api} from './api.js';
-import {esc,toast} from './ui.js';
+import {esc,toast,icon} from './ui.js';
 import {applyPreferences,loadPreferences} from './user-preferences.js';
 import {settingsSections,settingsCards,settingsContent} from './settings-view.js';
 import {openSettingsAccountPage} from './settings-account-page.js';
@@ -63,6 +63,37 @@ export function bindHomePreview(panel){
 }
 export function bindSettings(root,state,options={}){
  const button=root.querySelector('[data-open-settings]');if(button)button.onclick=()=>openSettings(state,options);
+}
+function assistantPanel(user,company){
+ const admin=user.role==='admin';
+ const heading=(symbol,title,status,reply=false)=>i18nHtml`<header>
+  <span class="assistant-settings-icon">${icon(symbol)}</span><h3>${i18nT(title)}</h3>
+  <span class="assistant-settings-status" ${reply?'data-reply-status':''}>${i18nT(status)}</span>
+ </header>`;
+ return i18nHtml`<div class="assistant-settings-grid">
+  <section class="assistant-settings-card">
+   ${heading('inbox','Yanıt önerileri','Kapalı',true)}
+   <p>Omnigo, yanıt verme yetkiniz olan pazaryeri soruları için taslak hazırlar. Göndermeden önce metni düzenleyebilirsiniz.</p>
+   <label class="assistant-settings-toggle"><input type="checkbox" data-reply-enabled><span>Bu mağazada yerel yanıt önerilerini kullan</span></label>
+   <small>${esc(company?.name||'')} · Tercihiniz bu cihazda hesabınıza kaydedilir.</small>
+  </section>
+  <section class="assistant-settings-card">
+   ${heading('store','Omnigo AI sohbeti',admin?'Firma seçimi':'Mağazanız')}
+   ${admin?i18nHtml`<p>Sohbeti açınca bir firma seçin. Başka bir firmaya geçmek için sorunuzda adını yazın.</p>
+    <small>Sohbette firma değiştirmeniz portalda seçili mağazayı değiştirmez.</small>`:i18nHtml`<p>Satışlar, stoklar ve beklenen ödemeler hakkında soru sorabilirsiniz.</p>
+    <small>Yanıtlar mağazanızda görme yetkiniz olan verilerle sınırlıdır.</small>`}
+  </section>
+  <section class="assistant-settings-card">
+   ${heading('analytics','Fiyat ve ürün önerileri','İnceleme')}
+   <p>Ürün eşleştirmelerini ve önerilen satış fiyatlarını inceleyebilirsiniz. Öneriler pazaryerlerine otomatik gönderilmez.</p>
+   <small>Otomatik fiyat değişikliği kapalı.</small>
+  </section>
+  <section class="assistant-settings-card">
+   ${heading('connections','Veri aktarımı','Otomasyon')}
+   <p>Bağlı pazaryerlerinden gelen veriler aktarım görevleriyle güncellenir. Yanıt önerilerini kapatmak bu görevleri durdurmaz.</p>
+   <small>${user.role==='admin'?i18nT('Aktarım görevlerini Bakım ve Sistem Sağlığı bölümünden izleyebilirsiniz.'):i18nT('Sonuçlar mağazanızın bağlantılarına ve erişim izinlerinize bağlıdır.')}</small>
+  </section>
+ </div>`;
 }
 export async function openSettings(state,options={}){
  loadSettingsLayout();
@@ -119,11 +150,7 @@ export async function openSettings(state,options={}){
   if(!section){panel.replaceChildren();panel.removeAttribute('aria-label');return;}
   const transfers=section==='transfers'&&user.role==='admin'&&activeCompany;
   const management=section==='management'&&saved.canManageApplication===true&&user.role==='admin';
-  const content=section==='assistant'?i18nHtml`<section class="panel"><h3>Yanıt önerileri</h3>
-   <label><input type="checkbox" data-reply-enabled> Bu cihazda seçili mağaza için yerel yanıt önerilerini kullan</label>
-   <p>Yalnızca yanıt yetkiniz olan sorularda çalışır. Taslaklar otomatik gönderilmez.</p>
-   <h3>Otomasyon</h3><p>Ürün eşleştirmeleri ve fiyat önerileri inceleme amaçlıdır. Otomatik fiyat değişikliği kapalı.</p>
-   ${user.role==='admin'?i18nT('Aktarım görevlerini Bakım ve Sistem Sağlığı bölümünden izleyebilirsiniz.'):''}</section>`:section==='mail'&&gmailVisible(state)?gmailSettingsPanel():section==='health'&&user.role==='admin'?systemHealthPanel():management?managementHome(activeCompany):transfers?tableSyncPanel(activeCompany):settingsContent(section,user,saved.preferences,company,workspaceMenuLabelText(state,'shipments'),saved.canManageApplication===true);
+  const content=section==='assistant'?assistantPanel(user,activeCompany):section==='mail'&&gmailVisible(state)?gmailSettingsPanel():section==='health'&&user.role==='admin'?systemHealthPanel():management?managementHome(activeCompany):transfers?tableSyncPanel(activeCompany):settingsContent(section,user,saved.preferences,company,workspaceMenuLabelText(state,'shipments'),saved.canManageApplication===true);
   panel.setAttribute('aria-label',sectionTitle(section));
   panel.innerHTML=i18nHtml`${content}<p class="form-error" data-settings-error role="alert"></p><p data-settings-status role="status"></p>`;
   if(section==='assistant')bindAssistantSettings(panel,state,()=>active()&&section==='assistant');

@@ -1,4 +1,7 @@
 /* The hub owns the masthead, tab row and home directory in that order. */
+html body #app[data-workspace-tabs] [data-home-hub]>.topbar:has(.portal-chat[data-open=true]){
+ z-index:65;
+}
 @media screen {
  html:root:has(dialog[data-workspace-page=root][open]) #app[data-workspace-tabs] .workspace-navigation-header:has(.workspace-tabbar){
   visibility:visible;pointer-events:auto;max-block-size:none;overflow:visible;

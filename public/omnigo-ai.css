@@ -182,3 +182,36 @@ body button.ai-restore{padding:11px 18px;gap:9px}
  .omnigo-ai .ai-panel>small{display:none}
 }
 @media print{aside.omnigo-ai,body button.ai-restore{display:none!important}}
+.omnigo-ai.ai-choosing .ai-panel :is(.ai-log,.ai-options,form,.ai-switch){display:none}
+.omnigo-ai .ai-companies{padding:clamp(14px,4vw,32px);flex:1;overflow:auto}
+.omnigo-ai .ai-companies h3{font:650 20px/1.35 "Segoe UI",sans-serif;color:#f0d294;margin:0}
+.omnigo-ai .ai-companies p{color:#bdcadb;margin:8px 0 20px}
+.omnigo-ai .ai-companies button{display:flex;align-items:center;gap:12px;width:100%;min-height:60px;margin:0 0 10px;padding:12px 16px;border-radius:12px;border:1px solid #45566e;background:linear-gradient(115deg,#2b3b52,#202c40);color:#edf3fd;font:600 15px/1.4 "Segoe UI",sans-serif;text-align:left}
+.omnigo-ai .ai-companies button::before{content:"";width:8px;height:8px;border-radius:50%;background:#e7c681;flex:none}
+.omnigo-ai .ai-companies button::after{content:"›";margin-inline-start:auto;color:#efcf90;font-size:22px}
+.omnigo-ai .ai-companies button:hover{border-color:#e7c681}
+.omnigo-ai header .ai-switch{background:none;border:0;color:#f1d696;padding:0;font:600 12px/1.5 "Segoe UI",sans-serif;min-height:0}
+.omnigo-ai header .ai-switch::after{content:" ⌄"}
+.omnigo-ai .ai-speaker{overflow-wrap:anywhere}
+@media(max-width:400px){.omnigo-ai .ai-panel header{gap:6px;padding-inline:10px}.omnigo-ai .ai-panel .ai-badge{display:none}}
+@media(max-height:680px){
+ .omnigo-ai .ai-panel>small{display:none}
+ .omnigo-ai .ai-panel header{padding-block:4px}
+ .omnigo-ai .ai-panel form{margin-block:4px 8px}
+}
+body:has(.portal-chat[data-open=true]) button.ai-restore{visibility:hidden}
+@media(prefers-reduced-motion:no-preference){
+ html:not([data-reduced-motion=true]) body aside.omnigo-ai{
+  opacity:1;clip-path:inset(-80px round 21px);
+  transition:clip-path .24s cubic-bezier(.2,.8,.25,1),opacity .18s ease,display .24s allow-discrete;
+ }
+ html:not([data-reduced-motion=true]) body aside.omnigo-ai[hidden]{
+  opacity:0;pointer-events:none;clip-path:inset(calc(100% - 42px) 0 0 calc(100% - 116px) round 20px);
+  transition:clip-path .2s cubic-bezier(.45,0,.85,.45),opacity .17s ease-in,display .2s allow-discrete;
+ }
+ @starting-style{
+  html:not([data-reduced-motion=true]) body aside.omnigo-ai:not([hidden]){
+   opacity:0;clip-path:inset(calc(100% - 42px) 0 0 calc(100% - 116px) round 20px);
+  }
+ }
+}

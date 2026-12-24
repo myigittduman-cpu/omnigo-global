@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {aiQuestions,aiSession} from '../public/omnigo-ai.js';
+import {aiQuestions,aiSession,resolveAiCompany} from '../public/omnigo-ai.js';
 
 test('suggestions stay inside the supplied scope and input limit',()=>{
  assert.deepEqual(aiQuestions(null),['Günlük özet']);
@@ -36,4 +36,17 @@ test('a follow-up carries only the last successful question in this panel sessio
  tab.answered('Takip');
  assert.equal(tab.payload('Yeni').previousQuestion,'Takip');
  assert.equal(aiSession(state).payload('Yeni').previousQuestion,undefined);
+});
+
+test('resolve only visible companies and drop prior context on a switch',()=>{
+ const companies=[{id:1,name:'VİZYONA'},{id:2,name:'FIESTA ANKASTRE'},{id:3,name:'TERZİOĞLU SHOP'}];
+ assert.equal(resolveAiCompany('Peki Fiesta Ankastre için hakedişlerimi sırala',companies).question,'hakedişlerimi sırala');
+ assert.equal(resolveAiCompany('Terzioglu için stok',companies).company.id,3);
+ assert.equal(resolveAiCompany('Fiesta ve Vizyona',companies).ambiguous,true);
+ assert.equal(resolveAiCompany('fiestalar',companies).company,undefined);
+ const tab=aiSession({company:1,user:{id:1,role:'admin'},companies});
+ tab.answered('ilk');tab.select(2);
+ assert.deepEqual(tab.payload('rapor'),{company:2,question:'rapor'});
+ assert.throws(()=>tab.select(4));
+ assert.throws(()=>aiSession({company:1,user:{id:2,role:'client'},companies}).select(2));
 });

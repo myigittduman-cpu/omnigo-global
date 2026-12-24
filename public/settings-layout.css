@@ -292,3 +292,16 @@ html body #dialog .settings-sync-direct .marketplace-mark--wide{width:76px!impor
  dialog#dialog.settings-dialog .settings-sync-list strong{font-size:13px}
  dialog#dialog.settings-dialog .settings-table-sync .btn{justify-self:end;padding-inline:10px}
 }
+.settings-dialog .assistant-settings-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));gap:20px;max-width:1500px;margin-inline:auto}
+.settings-dialog .assistant-settings-card{display:flex;flex-direction:column;gap:18px;padding:clamp(16px,2vw,28px);min-width:0;border:1px solid var(--line,#3f4c60);border-radius:16px;background:linear-gradient(120deg,var(--surface,#2b374b),var(--surface-2,#222d3e))}
+.settings-dialog .assistant-settings-card header{display:flex;align-items:center;flex-wrap:wrap;gap:12px;padding-bottom:16px;border-bottom:1px solid var(--line,#3f4c60)}
+.settings-dialog .assistant-settings-card h3{font:650 18px/1.35 var(--corporate-font,"Segoe UI",sans-serif);margin:0;flex:1 1 160px}
+.settings-dialog .assistant-settings-icon{display:grid;place-items:center;width:44px;height:44px;color:var(--gold,#ebc987);background:#e7c68112;border:1px solid #e7c68144;border-radius:12px}
+.settings-dialog .assistant-settings-icon svg{width:23px;height:23px;fill:none;stroke:currentColor;stroke-width:1.6}
+.settings-dialog .assistant-settings-status{font-size:13px;color:var(--gold,#ebc987);border:1px solid currentColor;border-radius:20px;padding:4px 12px}
+.settings-dialog .assistant-settings-status[data-on=true]{color:var(--success,#85dbb0)}
+.settings-dialog .assistant-settings-card p,.settings-dialog .assistant-settings-card small{margin:0;line-height:1.6;font-size:15px}
+.settings-dialog .assistant-settings-card small{font-size:13px;color:var(--muted,#b7c4d6);margin-top:auto}
+.settings-dialog .assistant-settings-toggle{display:flex;align-items:center;gap:12px;cursor:pointer;font-size:14px;font-weight:600}
+.settings-dialog .assistant-settings-toggle input{width:20px;height:20px;accent-color:var(--gold,#e7c681);flex:none;margin:0}
+@media(min-width:1060px){.settings-dialog .assistant-settings-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}

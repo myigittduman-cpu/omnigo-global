@@ -14,7 +14,7 @@ const browser=await chromium.launch({headless:true,executablePath:process.env.CH
 const failures=[];
 const tested=[];
 function bootstrap(role,store){
- return '(async()=>{await portalStylesReady; const {company,user}=await import("/demo/data.js");state.user={...user,role:"'+role+'",companyId:company.id};company.name='+JSON.stringify(store)+';state.companies=[company];state.portalRole=state.user.role;selectWorkspace(state,company.id);state.view="overview"; await load(true);window.__state=state;document.querySelector("#omnigoWelcome")?.remove();})().catch(error=>console.error(error.stack));';
+ return '(async()=>{await portalStylesReady; const {company,user}=await import("/demo/data.js");state.user={...user,role:"'+role+'",companyId:company.id};if(state.user.role==="admin"){state.user.companyId=null;state.user.company_id=null;}company.name='+JSON.stringify(store)+';state.companies=[company];state.portalRole=state.user.role;selectWorkspace(state,company.id);state.view="overview"; await load(true);window.__state=state;document.querySelector("#omnigoWelcome")?.remove();})().catch(error=>console.error(error.stack));';
 }
 function api(scope){
  return 'const scope='+JSON.stringify(scope)+';\n'+String.raw`
@@ -23,6 +23,7 @@ import {api as demo} from './demo/api.js';
 window.__reads=[];
 export async function api(url,method='GET',...rest){
  const {pathname,searchParams}=new URL(url,'https://tabs.invalid/');
+ if(pathname.startsWith('/chat/'))return {threads:[],contacts:[],unread:0};
  if(pathname==='/omnigo-ai'){
   window.__reads.push([method,rest[0]]);
   if(rest[0].question==='draft')await new Promise(resolve=>{window.__answer=resolve;});
@@ -78,6 +79,11 @@ async function run(scope,width,height,store){
   await open.click();
   const dialog=page.locator('aside.omnigo-ai');
   const close=dialog.locator('[data-ai-close]');
+  if(role==='admin'){
+   await dialog.locator('[data-ai-company="900001"]').waitFor();
+   assert.deepEqual(await page.evaluate(()=>window.__reads),[]);
+   await dialog.locator('[data-ai-company="900001"]').click();
+  }else assert.equal(await dialog.locator('.ai-switch').count(),0);
   await dialog.locator('article').waitFor();
   await dialog.getByText('Öncelikler',{exact:true}).waitFor();
   const timings=await dialog.locator('.ai-text').evaluate(el=>el.getAnimations({subtree:true}).map(a=>a.effect.getComputedTiming().endTime));
@@ -107,11 +113,13 @@ async function run(scope,width,height,store){
   await input.fill('draft');
   await page.evaluate(()=>document.body.click());
   await dialog.waitFor({state:'hidden'});
-  await open.click();
+  await page.locator('button.ai-restore').click();
+  await dialog.waitFor({state:'visible'});
   assert.equal(await dialog.locator('.ai-text').first().evaluate(el=>el.getAnimations({subtree:true}).length),0);
   assert.equal(await input.inputValue(),'draft');
   await dialog.locator('[data-ai-minimize]').click();
   await page.locator('button.ai-restore').click();
+  await dialog.waitFor({state:'visible'});
   assert.equal(await input.inputValue(),'draft');
   const dims=await page.evaluate(()=>Array.from(document.querySelectorAll('.topbar,.ai-panel,.ai-log,.ai-options,.ai-panel header,.ai-panel form,aside.omnigo-ai,.omnigo-ai input')).map(x=>[x.className,x.clientWidth,x.scrollWidth,x.getBoundingClientRect().top,x.getBoundingClientRect().bottom]));
   for(const [name,width,scroll,,bottom] of dims){
@@ -119,7 +127,8 @@ async function run(scope,width,height,store){
    assert.ok(bottom<=height+1,name+' extends beyond viewport');
   }
   await close.click();
-  assert.equal(await dialog.isVisible(),false);
+  await dialog.waitFor({state:'hidden'});
+  assert.equal(await page.locator('button.ai-restore').isVisible(),false);
   await open.click();
   assert.equal(await input.inputValue(),'draft');
   await input.press('Enter');
@@ -140,16 +149,18 @@ async function run(scope,width,height,store){
   assert.equal(await dialog.locator('.ai-payout > span').first().textContent(),'Hepsiburada, 28/12/2026');
   assert.equal(await dialog.locator('.ai-day-total b').textContent(),'248,45 TL');
   assert.ok(await dialog.locator('.ai-payout').evaluateAll(rows=>rows.every(r=>r.scrollWidth<=r.clientWidth)));
-  await page.evaluate(()=>{
-   const chat=document.createElement('div');
-   chat.className='portal-chat';chat.dataset.open='true';
-   chat.innerHTML='<button data-chat-close>Close</button>';
-   chat.firstChild.onclick=()=>chat.dataset.open='false';
-   document.body.append(chat);
-   chat.dataset.open='true';
-  });
+  await page.evaluate(()=>{if(!document.querySelector('[data-chat-toggle]'))window.dispatchEvent(new Event('omnigo-session-ready'));});
+  await page.locator('[data-chat-toggle]').evaluate(button=>button.click());
   await dialog.waitFor({state:'hidden'});
-  await open.click();
+  const chatClose=page.locator('.portal-chat[data-open=true] [data-chat-close]');
+  await chatClose.waitFor();
+  assert.ok(await chatClose.evaluate(el=>{
+   const box=el.getBoundingClientRect();
+   return el.contains(document.elementFromPoint(box.x+box.width/2,box.y+box.height/2));
+  }),'Chat close covered');
+  await chatClose.click();
+  await page.locator('button.ai-restore').click();
+  await dialog.waitFor({state:'visible'});
   assert.equal(await page.locator('.portal-chat[data-open=true]').count(),0);
   assert.equal(await input.inputValue(),'new draft');
   await close.click();
@@ -191,9 +202,44 @@ async function run(scope,width,height,store){
    assert.equal(await tabs.count(),active);
    await page.locator('[data-tab-select="home"]').click();
   }
+  assert.deepEqual(await page.evaluate(()=>window.__reads),[['POST',{company:900001,question:'Günlük özet'}],['POST',{company:900001,question:'draft',previousQuestion:'Günlük özet'}]]);
+  if(role==='admin'&&store==='VİZYONA'){
+   await page.evaluate(()=>window.__state.companies.push({id:900002,name:'FIESTA ANKASTRE'}));
+   await open.click();
+   await input.fill('Peki Fiesta Ankastre için hakedişlerimi sırala');
+   await input.press('Enter');
+   await dialog.locator('article .ai-text').nth(2).waitFor();
+   assert.equal(await dialog.locator('header strong').textContent(),'FIESTA ANKASTRE');
+   assert.deepEqual(await page.evaluate(()=>window.__reads.at(-1)[1]),{company:900002,question:'hakedişlerimi sırala'});
+   await input.fill('Peki yarın?');
+   await input.press('Enter');
+   await dialog.locator('article .ai-text').nth(3).waitFor();
+   assert.equal(await page.evaluate(()=>window.__state.company),900001);
+   assert.equal(await page.evaluate(()=>window.__reads.at(-1)[1].company),900002);
+  }
   await page.evaluate(()=>document.querySelector('#app').dispatchEvent(new Event('omnigo-workspace-reset')));
   assert.equal(await dialog.count(),0);
-  assert.deepEqual(await page.evaluate(()=>window.__reads),[['POST',{company:900001,question:'Günlük özet'}],['POST',{company:900001,question:'draft',previousQuestion:'Günlük özet'}]]);
+  if(store==='FIESTA ANKASTRE'){
+   await open.click();
+   assert.equal(await dialog.locator('.ai-text').count(),2);
+   assert.equal(await input.inputValue(),'new draft');
+   await close.click();
+   await dialog.waitFor({state:'hidden'});
+  }
+  if(store==='FIESTA ANKASTRE'){
+   await page.evaluate(()=>{window.__state.user.preferences={version:1,preferences:{}};});
+   await page.locator('[data-open-settings]').first().click();
+   await page.locator('[data-settings-section="assistant"]').click();
+   const cards=page.locator('.assistant-settings-card');
+   await cards.first().waitFor();
+   assert.equal(await cards.count(),4);
+   assert.ok(await cards.evaluateAll(items=>items.every(card=>card.clientWidth+1>=card.scrollWidth&&card.getBoundingClientRect().right<=innerWidth+1)));
+   const toggle=page.locator('[data-reply-enabled]');
+   const initial=await toggle.isChecked();
+   await toggle.click();
+   assert.equal(await toggle.isChecked(),!initial);
+   await toggle.click();
+  }
   assert.deepEqual(errors,[]);
   tested.push(tag);
  }catch(error){

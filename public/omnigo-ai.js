@@ -110,16 +110,46 @@ function renderAnswer(reply,result){
  reply.append(chart);
 }
 const panels=new WeakMap();
+let histories=new WeakMap();
+if(typeof window!=='undefined')window.addEventListener('omnigo-session-ended',()=>{histories=new WeakMap();});
+const fold=value=>value.toLocaleLowerCase('tr-TR').replaceAll('ı','i').normalize('NFD').replace(/\p{M}/gu,'');
+export function resolveAiCompany(question,companies){
+ const tokens=[...question.matchAll(/[\p{L}\p{N}]+/gu)];
+ const hits=[];
+ for(const company of companies){
+  const words=fold(company.name).match(/[\p{L}\p{N}]+/gu)??[];
+  if(!words.length)continue;
+  for(let index=0;index<tokens.length;index++){
+   if(fold(tokens[index][0])!==words[0])continue;
+   const full=words.every((word,i)=>tokens[index+i]&&fold(tokens[index+i][0])===word);
+   if(!full&&words[0].length<4)continue;
+   const end=tokens[index+(full?words.length:1)-1];
+   hits.push({company,start:tokens[index].index,end:end.index+end[0].length,full});
+  }
+ }
+ const matches=hits.filter(h=>!hits.some(x=>x.full&&x.start<=h.start&&x.end>=h.end&&(!h.full||x.end-x.start>h.end-h.start)));
+ if(!matches.length)return {question};
+ if(new Set(matches.map(h=>h.company.id)).size!==1)return {ambiguous:true,question};
+ const {company,start,end}=matches[0];
+ const text=(question.slice(0,start)+' '+question.slice(end).replace(/^(?:['’](?:da|de|ta|te|nın|nin|nun|nün|ın|in|un|ün))?(?:\s+için)?/iu,'')).trim().replace(/^peki\s+/iu,'').replace(/\s+/g,' ');
+ return {company,question:text||daily};
+}
 const accessKey=state=>JSON.stringify([state.user?.role,state.data?.workspaceAccess,state.data?.modules]);
 export function aiSession(state){
  const token=workspaceToken(state),access=accessKey(state);
- let previousQuestion='';
+ let previousQuestion='',target=token.company;
  const current=()=>sameWorkspace(state,token)&&accessKey(state)===access;
  return {
-  company:token.company,current,
+  get company(){return target;},current,
+  get previous(){return previousQuestion;},
+  select(id){
+   if(!current()||state.user.role!=='admin'||!state.companies.some(item=>Number(item.id)===id))throw new Error(t('Müşteri bulunamadı.'));
+   if(target!==id)previousQuestion='';
+   target=id;
+  },
   payload(question){
    if(!current())throw new Error(t('Çalışma alanı değişti.'));
-   return {company:token.company,question,...(previousQuestion?{previousQuestion}:{})};
+   return {company:target,question,...(previousQuestion?{previousQuestion}:{})};
   },
   answered(question){
    if(current()&&question.length<=400)previousQuestion=question;
@@ -148,7 +178,7 @@ export function createAiButton(state,signal){
   if(!app||!state.company||!state.user)return;
   const panel=panels.get(state);
   if(panel&&!panel.current())panel.dispose();
-  if(panels.has(state))panel.toggle();
+  if(panels.has(state))panels.get(state).toggle();
   else openAi(state,app);
  },{signal});
  return button;
@@ -179,6 +209,52 @@ function openAi(state,app){
  </section>`;
  const log=dialog.querySelector('.ai-log'),options=dialog.querySelector('.ai-options');
  const form=dialog.querySelector('form'),input=form.querySelector('input'),send=form.querySelector('button');
+ const admin=state.user.role==='admin';
+ const owner=state.user;
+ const historyKey=JSON.stringify([owner.id,admin?'admin':session.company,accessKey(state),state.companies.map(c=>Number(c.id)).sort()]);
+ if(!histories.has(owner))histories.set(owner,new Map());
+ const historiesByScope=histories.get(owner);
+ const label=dialog.querySelector('header strong');
+ const picker=document.createElement('section');
+ picker.className='ai-companies';
+ picker.hidden=true;
+ log.before(picker);
+ const switcher=document.createElement('button');
+ switcher.type='button';
+ switcher.className='ai-switch';
+ switcher.textContent=t('Firma değiştir');
+ switcher.onclick=()=>chooseCompany();
+ if(admin)label.after(switcher);
+ function chooseCompany(ambiguous=false){
+  if(send.disabled||!admin)return;
+  picker.hidden=false;
+  dialog.classList.add('ai-choosing');
+  label.textContent=t('Firma seçimi');
+  const title=document.createElement('h3');
+  title.textContent=t('Hangi firma hakkında konuşalım?');
+  const hint=document.createElement('p');
+  hint.textContent=ambiguous?t('Birden fazla firma eşleşti. Devam etmek için birini seçin.'):t('Seçiminiz yalnızca bu sohbet için geçerlidir.');
+  picker.replaceChildren(title,hint);
+  for(const item of state.companies){
+   const button=document.createElement('button');
+   button.type='button';
+   button.textContent=item.name;
+   button.dataset.aiCompany=String(item.id);
+   button.onclick=()=>{
+    if(!session.current())return dispose();
+    const same=session.company===Number(item.id)&&log.childElementCount>0;
+    selectCompany(item);
+    if(!same)void ask(daily);
+   };
+   picker.append(button);
+  }
+ }
+ function selectCompany(item){
+  session.select(Number(item.id));
+  label.textContent=item.name;
+  picker.hidden=true;
+  dialog.classList.remove('ai-choosing');
+ }
  const restoreButton=document.createElement('button');
  restoreButton.className='ai-restore';
  restoreButton.type='button';
@@ -193,6 +269,10 @@ function openAi(state,app){
  }
  function dispose(){
   if(signal.aborted)return;
+  if(log.querySelector('.ai-text')){
+   const entries=Array.from(log.children).filter(entry=>entry.querySelector('.ai-text'));
+   historiesByScope.set(historyKey,{entries,company:session.company,draft:input.value,questions,previous:session.previous});
+  }
   controller.abort();
   observer.disconnect();
   panels.delete(state);
@@ -212,15 +292,16 @@ function openAi(state,app){
   button?.setAttribute('aria-expanded',String(visible));
   if(visible){
    scrollToReply();
-   if(matchMedia('(pointer:fine)').matches)input.focus({preventScroll:true});
+   if(!picker.hidden)picker.querySelector('button')?.focus({preventScroll:true});
+   else if(matchMedia('(pointer:fine)').matches)input.focus({preventScroll:true});
   }else if(restore)button?.focus({preventScroll:true});
  }
  const observer=new MutationObserver(()=>{
   if(!session.current())return dispose();
-  if((!dialog.hidden||!restoreButton.hidden)&&document.querySelector('.portal-chat[data-open=true]'))display(false);
+  if(!dialog.hidden&&document.querySelector('.portal-chat[data-open=true]'))display(false,false,true);
  });
  observer.observe(document.body,{subtree:true,attributes:true,attributeFilter:['data-open']});
- panels.set(state,{current:session.current,visible:()=>!dialog.hidden,toggle:()=>display(dialog.hidden),dispose});
+ panels.set(state,{current:session.current,visible:()=>!dialog.hidden,toggle:()=>display(dialog.hidden,false,!dialog.hidden),dispose});
  app.addEventListener('omnigo-workspace-reset',dispose,{signal});
  window.addEventListener('omnigo-session-ended',dispose,{signal});
  window.addEventListener('pagehide',dispose,{signal});
@@ -261,10 +342,20 @@ function openAi(state,app){
  async function ask(question,typed=false){
   if(!session.current())return dispose();
   if(dialog.hidden||send.disabled||!question||question.length>400)return;
+  const original=question;
+  if(admin&&typed){
+   const match=resolveAiCompany(question,state.companies);
+   if(match.ambiguous&&!/karşılaştır|kıyasla|daha fazla/iu.test(question))return chooseCompany(true);
+   if(match.company){
+    selectCompany(match.company);
+    question=match.question;
+   }
+  }
+  switcher.disabled=true;
   send.disabled=true;
   for(const button of options.querySelectorAll('button'))button.disabled=true;
   const entry=document.createElement('article');
-  entry.innerHTML='<strong>'+esc(question)+'</strong><div class="ai-reply">'+loadingState('',{compact:true})+'</div>';
+  entry.innerHTML='<strong>'+esc(original)+'</strong><div class="ai-reply">'+loadingState('',{compact:true})+'</div>';
   const reply=entry.lastElementChild;
   const pending=reply.firstElementChild;
   pending.className='ai-thinking';
@@ -278,6 +369,7 @@ function openAi(state,app){
    if(!session.current()||signal.aborted)return;
    if(typeof result?.answer!=='string'||!result.answer.trim())throw new Error();
    renderAnswer(reply,result);
+   if(admin)reply.querySelector('.ai-speaker').append(' · '+label.textContent);
    revealAnswer(reply);
    if(!result.status||result.status==='ok')session.answered(question);
    renderQuestions(result.suggestions??[]);
@@ -285,12 +377,13 @@ function openAi(state,app){
    if(!session.current()||signal.aborted)return;
    if([401,403].includes(error?.status))return dispose();
    reply.innerHTML=contentError(error?.status&&error.status<500?error.message:t('Yanıt alınamadı. Lütfen tekrar deneyin.'));
-   if(typed&&!input.value)input.value=question;
+   if(typed&&!input.value)input.value=original;
    if(!input.disabled)renderQuestions([question]);
   }finally{
    if(!session.current())dispose();
    if(!signal.aborted){
     send.disabled=false;
+    switcher.disabled=false;
     for(const button of options.querySelectorAll('button'))button.disabled=false;
     pendingScroll=entry;
     scrollToReply();
@@ -303,12 +396,22 @@ function openAi(state,app){
  document.addEventListener('click',event=>{
   if(dialog.hidden||event.defaultPrevented||!(event.target instanceof Element))return;
   if(event.target.closest('aside.omnigo-ai,.ai-restore,button,a,input,select,textarea,label,summary,[contenteditable],[role="button"],[role="tab"],[data-tab-select],[data-omnigo-ai]'))return;
-  display(false);
+  display(false,false,true);
  },{capture:true,signal});
  dialog.addEventListener('keydown',event=>{
-  if(event.key==='Escape'){event.preventDefault();event.stopPropagation();display(false,true);}
+  if(event.key==='Escape'){event.preventDefault();event.stopPropagation();display(false,true,true);}
  });
  document.body.append(dialog,restoreButton);
+ const saved=historiesByScope.get(historyKey);
+ if(saved){
+  historiesByScope.delete(historyKey);
+  if(admin)selectCompany(state.companies.find(c=>Number(c.id)===saved.company));
+  log.append(...saved.entries);
+  input.value=saved.draft;
+  session.answered(saved.previous);
+  renderQuestions(saved.questions);
+  pendingScroll=log.lastElementChild;
+ }else if(admin)chooseCompany();
  display(true);
- void ask(daily);
+ if(!admin&&!saved)void ask(daily);
 }
