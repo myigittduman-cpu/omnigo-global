@@ -6,7 +6,7 @@ namespace Omnigo;
 final class TrendyolSaleCommission
 {
     /** Trendyol may report eight decimals. Round the order total only after summing its movements. */
-    private static function units(mixed $value): ?int
+    public static function units(mixed $value): ?int
     {
         if (!is_int($value) && !is_float($value) && !is_string($value)) return null;
         if (is_float($value) && is_finite($value) && $value >= 0 && $value < 1000000000) {

@@ -217,3 +217,14 @@ foreach(['idefix','pttavm'] as $provider){
         check(!isset($panelHealth->channel($terzi,$provider,[],[],true,true)['payouts']['coverage']),'No cross-store evidence');
     }
 }
+
+// Verify isolated wake-up after profitability reconciliation.
+Omnigo\ProfitabilitySchema::install($db);
+$db->run("UPDATE jobs SET attempts=0,error=?,next_run=? WHERE company_id=? AND provider=?",[Omnigo\PazaramaFinanceFailure::NO_CONTENT,$now+3600,$fiesta,$job]);
+$insertOrder="INSERT INTO profitability_orders(company_id,provider,external_id,order_number,ordered_at) VALUES(?,?,?,?,?)";
+foreach(['n11','pazarama'] as $market){
+    $db->run($insertOrder,[$fiesta,$market,'test','123',$now]);
+    Omnigo\PazaramaCommissionAdapter::resumeAfterFirstOrder($db);
+    $due=(int)$db->one('SELECT next_run FROM jobs WHERE company_id=? AND provider=?',[$fiesta,$job])['next_run'];
+    check(($due<=time())===($market==='pazarama'),'Only a Pazarama order may wake the finance job');
+}

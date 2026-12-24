@@ -38,12 +38,16 @@ final class PazaramaCommissionAdapter implements ScheduledReadAdapter
     public static function resumeAfterFirstOrder(Database $db): void
     {
         if (!RecentOrderSchema::available($db)) return;
+        // A reconciled order can precede the live order stream.
+        $financialOrders = IntegrationImportSchema::tableAvailable($db,'profitability_orders','ordered_at')
+            ? " OR EXISTS (SELECT 1 FROM profitability_orders f WHERE f.company_id=jobs.company_id AND f.provider='pazarama')"
+            : '';
         $now = time();
         $db->run("UPDATE jobs SET next_run=?,error=?
             WHERE provider IN (?,?) AND state='pending' AND attempts=0 AND error=?
               AND lease_token IS NULL AND lease_until IS NULL AND next_run>?
               AND (EXISTS (SELECT 1 FROM recent_orders o WHERE o.company_id=jobs.company_id AND o.provider='pazarama')
-                OR EXISTS (SELECT 1 FROM records r WHERE r.company_id=jobs.company_id AND r.kind='order_pazarama'))",
+                OR EXISTS (SELECT 1 FROM records r WHERE r.company_id=jobs.company_id AND r.kind='order_pazarama')$financialOrders)",
             [$now,PazaramaFinanceFailure::MESSAGE,self::JOB,UpcomingPayoutAdapter::JOBS['pazarama'],PazaramaFinanceFailure::NO_CONTENT,$now]);
     }
 

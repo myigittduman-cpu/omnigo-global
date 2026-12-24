@@ -37,11 +37,34 @@ final class TrendyolPaymentOrderSync implements ScheduledReadAdapter
         $store=new FinanceStore($this->db);
         $snapshot=$store->state($company,self::STATE);
         $state=json_decode($snapshot['payload']??'{}',true,64,JSON_THROW_ON_ERROR);
+        $client=$this->client??new TrendyolPayoutReadClient();
+        $scan=$state['saleScan']??null;
+        unset($state['saleScan']);
+        if($scan!==null&&($state['published']['connection']??null)===$connection
+            &&$scan['until']>=(time()-3000)*1000){
+            // A separate turn ensures a slow earnings page cannot block payment orders.
+            try {
+                $scan=$client->sales($settings,$scan,$deadline);
+                if($scan['page']!==null){
+                    $state['saleScan']=$scan;
+                }else{
+                    $state['published']['earnings']=$scan['days'];
+                    $state['published']['earningsCheckedAt']=gmdate('c',intdiv($scan['until'],1000));
+                    $this->delay=max(60,3600-(time()-intdiv($scan['until'],1000)));
+                }
+            }catch(SyncFailure $failure){
+                // Additional ledger permissions are not required for the existing paid feed.
+                unset($state['published']['earningsCheckedAt']);
+                $this->delay=max(900,$failure->retryAfter);
+            }
+            $this->write($company,$connection,$snapshot,$state);
+            return;
+        }
         $draft=$state['draft']??[];
         if(($draft['connection']??null)!==$connection||time()-(int)($draft['startedAt']??0)>3600){
             $draft=['connection'=>$connection,'startedAt'=>time(),'page'=>0,'items'=>[]];
         }
-        $page=($this->client??new TrendyolPayoutReadClient())->page($settings,$draft['page'],$deadline);
+        $page=$client->page($settings,$draft['page'],$deadline);
         $items=array_column($page['entries'],null,'key');
         $consistent=($draft['total']??$page['count'])===$page['count']
             && !array_intersect_key($draft['items'],$items);
@@ -55,10 +78,38 @@ final class TrendyolPaymentOrderSync implements ScheduledReadAdapter
             $state['draft']=[...$draft,'page'=>$page['cursor'],'total'=>$page['count']];
         }else{
             unset($state['draft']);
+            $old=$state['published']??[];
             $state['published']=['connection'=>$connection,'checkedAt'=>gmdate('c'),'items'=>array_values($draft['items'])];
-            $this->delay=3600;
+            if(($old['connection']??null)===$connection){
+                $state['published']+=array_intersect_key($old,array_flip(['earnings','earningsCheckedAt']));
+            }
+            $today=new \DateTimeImmutable('today',new \DateTimeZone('Europe/Istanbul'));
+            $state['saleScan']=['from'=>$today->modify('-13 days')->getTimestamp()*1000,'until'=>time()*1000,
+                'page'=>0,'seen'=>[],'days'=>[]];
         }
         $this->write($company,$connection,$snapshot,$state);
+    }
+
+    public static function currentEarnings(array $published): bool
+    {
+        $at=strtotime($published['earningsCheckedAt']??'')?:0;
+        return is_array($published['earnings']??null)&&$at<=time()&&$at>=time()-7200;
+    }
+
+    public static function earnings(array $published,string $from,string $to):array
+    {
+        if(!self::currentEarnings($published))return [];
+        $rows=[];
+        foreach($published['earnings'] as $date=>$amounts){
+            if($date<$from||$date>$to)continue;
+            foreach($amounts as $due=>$units){
+                $label=$due===''?'Vade belirtilmedi':'En erken vade '.implode('.',array_reverse(explode('-',$due)));
+                $rows[]=['channel'=>'Trendyol','date'=>$date,'amountCents'=>intdiv($units+500000,1000000),
+                    'status'=>'Satış satırı kazancı · '.$label.' · Kesin ödeme değildir'];
+            }
+        }
+        usort($rows,static fn(array $a,array $b):int=>strcmp($a['date'],$b['date']));
+        return $rows;
     }
 
     private function write(int $company,string $connection,?array $before,array $state): void

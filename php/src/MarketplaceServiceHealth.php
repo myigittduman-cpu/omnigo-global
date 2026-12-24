@@ -46,8 +46,11 @@ final class MarketplaceServiceHealth
             $published=TrendyolPaymentOrderSync::latest($this->db,$company);
             $status=$this->status($jobs[TrendyolPaymentOrderSync::JOB]??null,$published['checkedAt']??null,true,true,7200,false);
             if($status['status']==='ready')$status=array_replace($status,['status'=>'probe','readVerified'=>true]);
-            $sources['payouts']=[...$status,'coverage'=>'paid_orders_only',
-                'message'=>$status['message']??'Trendyol’un ödendi durumundaki ödeme emirleri okunur.'];
+            $hasEarnings=TrendyolPaymentOrderSync::currentEarnings($published??[]);
+            $sources['payouts']=[...$status,'coverage'=>$hasEarnings?'paid_orders_and_sale_earnings':'paid_orders_only',
+                'message'=>$status['message']??($hasEarnings
+                    ?'Ödenmiş emirler ve son 14 günün satış satırı kazançları okunur. En erken vade kesin ödeme tarihi değildir.'
+                    :'Trendyol’un ödendi durumundaki ödeme emirleri okunur. Satış satırı kazançları henüz doğrulanmadı.')];
         }
         if(isset(ReturnRequestList::PROVIDERS[$provider])){
             $sources['requests']=$this->requests($company,$provider,$sync,$jobs,$configured,$active);

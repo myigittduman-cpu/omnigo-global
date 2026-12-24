@@ -9,6 +9,8 @@ final class MarketplacePriceWorker
     public const PTT_PRICE_DIFFERENT='PTT AVM işlemi tamamladı ancak yayındaki fiyat gönderilen tutarla eşleşmedi.';
     private const READBACK_RETRY=1800;
     private const READBACK_RETENTION=7*86400;
+    // Older PTT receipts may be reconciled by status and catalogue reads only.
+    private const PTT_RECEIPT_RETENTION=30*86400;
     private const TRENDYOL_RECEIPT_WINDOW=4*3600;
 
     public function __construct(private Database $db,private MarketplaceStockPilot $pilot,private \Closure $configuration,private ?\Closure $gateways=null){}
@@ -18,12 +20,12 @@ final class MarketplacePriceWorker
         $now=time();
         $j=$this->db->one("SELECT q.* FROM marketplace_price_jobs q WHERE q.due<=?
             AND (q.state IN ('queued','checking') OR
-                (q.state='uncertain' AND q.created>=?
+                (q.state='uncertain' AND (q.created>=? OR (q.provider='pttavm' AND q.receipt IS NOT NULL AND q.receipt<>'' AND q.created>=?))
                 AND NOT EXISTS (SELECT 1 FROM marketplace_price_jobs newer WHERE newer.company_id=q.company_id
                     AND newer.provider=q.provider AND newer.listing_key=q.listing_key
                     AND newer.request_id<>q.request_id AND newer.created>=q.created)))
             ORDER BY CASE WHEN q.state='uncertain' THEN 1 ELSE 0 END,q.due,q.created LIMIT 1",
-            [$now,$now-self::READBACK_RETENTION]);
+            [$now,$now-self::READBACK_RETENTION,$now-self::PTT_RECEIPT_RETENTION]);
         if(!$j)return false;
         $c=(int)$j['company_id'];$checking=$j['state']!=='queued';$attempt=(int)$j['attempts']+1;
         $state=$j['state'];$msg=null;$receipt=$j['receipt'];$delay=min(180,10*2**min($attempt,4));
@@ -126,7 +128,10 @@ final class MarketplacePriceWorker
             $state=!$checking||($explicitRejections&&$e instanceof \DomainException)?'failed':'uncertain';
             $msg=$e instanceof \DomainException?$e->getMessage():'Fiyat işlemi tamamlanamadı.';
         }
-        if($state==='uncertain')$delay=max($delay,self::READBACK_RETRY);
+        if($state==='uncertain'){
+            $oldReceipt=$j['provider']==='pttavm'&&$receipt!==null;
+            $delay=max($delay,$oldReceipt&&$now-(int)$j['created']>self::READBACK_RETENTION?86400:self::READBACK_RETRY);
+        }
         if($stockWarning!==null)$msg=trim(($msg??'').' '.$stockWarning);
         $clearStock=$stockKey!==null&&($j['state']!=='queued'||$checking)&&in_array($state,['queued','failed','succeeded'],true);
         $save=function()use($j,$state,$delay,$attempt,$receipt,$msg,$c,$clearStock,$stockKey):void {

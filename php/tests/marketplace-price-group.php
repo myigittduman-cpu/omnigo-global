@@ -139,7 +139,7 @@ $db->run("INSERT INTO records(company_id,kind,payload,version,updated) VALUES(2,
 $receipt='ptt-price-receipt';
 $db->run("INSERT INTO marketplace_price_jobs(company_id,request_id,listing_key,product_key,provider,sku,remote_id,price,
     actor_id,connection_version,state,due,created,attempts,receipt) VALUES(2,?,?,?,'pttavm','SKU-PTT-32','PTT-32',280000,10,1,'uncertain',0,?,10,?)",
-    ['ptt-price-mismatch',$ptt['listingKey'],$ptt['productKey'],time()-1900,$receipt]);
+    ['ptt-price-mismatch',$ptt['listingKey'],$ptt['productKey'],time()-17*86400,$receipt]);
 $pttGateway=new class implements \Omnigo\MarketplaceAsyncPriceGateway {
     public string $tracking='pending';
     public function priceStatus(array $configuration,string $receipt,int $price,int $deadline):string{return $this->tracking;}
@@ -152,6 +152,8 @@ $pttWorker=new MarketplacePriceWorker($db,MarketplaceStockPilot::load(),fn()=>[]
 $pttWorker->tick(time()+30);
 if($q->results(2,'ptt-price-mismatch')[0]['state']!=='uncertain')
     throw new RuntimeException('Sonucu beklenen PTT fiyat işlemi kesin hataya dönüşmemeli.');
+if((int)$db->one("SELECT due FROM marketplace_price_jobs WHERE request_id='ptt-price-mismatch'")['due']<time()+86000)
+    throw new RuntimeException('Old pending receipts should be checked at most once per day.');
 $pttGateway->tracking='done';
 $db->run("UPDATE marketplace_price_jobs SET due=0 WHERE request_id='ptt-price-mismatch'");
 $pttWorker->tick(time()+30);

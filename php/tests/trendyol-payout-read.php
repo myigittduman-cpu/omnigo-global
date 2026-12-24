@@ -32,6 +32,28 @@ try{
  $sync->syncReadOnly(1,time()+20);
  check(count(TrendyolPaymentOrderSync::latest($db,1)['items'])===11,'Tam tarama bir kez yayımlanır');
  check(TrendyolPaymentOrderSync::latest($db,2)===null,'Başka mağaza ödeme emirlerini göremez');
+ $sale=['id'=>111,'transactionType'=>'Satış','sellerId'=>123456,'affiliate'=>'TRENDYOLTR',
+    'currency'=>'TRY','credit'=>'449.99','debt'=>0,'commissionAmount'=>'67.4985','sellerRevenue'=>'382.4915',
+    'transactionDate'=>(time()-86400)*1000,'paymentDate'=>(time()+86400)*1000];
+ $sales=['page'=>0,'size'=>500,'totalPages'=>1,'totalElements'=>4,'content'=>[]];
+ for($i=0;$i<4;$i++)$sales['content'][]=[...$sale,'id'=>111+$i];
+ $reader=new TrendyolPayoutReadClient(new QuestionReadTransport(function(string $url)use(&$sales):array{
+    parse_str((string)parse_url($url,PHP_URL_QUERY),$q);
+    check(str_contains($url,'/sellers/123456/settlements?')&&$q['transactionType']==='Sale'
+        &&$q['endDate']-$q['startDate']<15*86400000,'Salt okunur satış hareketi');
+    return ['status'=>200,'body'=>json_encode($sales)];
+ }));
+ (new TrendyolPaymentOrderSync($db,$vault,$reader))->syncReadOnly(1,time()+20);
+ $pub=TrendyolPaymentOrderSync::latest($db,1);
+ $report=TrendyolPaymentOrderSync::earnings($pub,'2000-01-01','2100-01-01');
+ check(count($report)===1&&$report[0]['amountCents']===152997&&str_contains($report[0]['status'],'En erken vade'),'Gün sonunda yuvarlama ve vade');
+ check(count($pub['items'])===11&&TrendyolPaymentOrderSync::earnings($pub,'2000-01-01','2001-01-01')===[],'Ödeme emirleri ve dönem korunmalı');
+ check(!TrendyolPaymentOrderSync::currentEarnings([...$pub,'earningsCheckedAt'=>gmdate('c',time()-7300)]),'Eski kazanç gösterilmemeli');
+ $scan=['from'=>(time()-2*86400)*1000,'until'=>time()*1000,'page'=>0,'days'=>[],'seen'=>[]];
+ foreach([['sellerId'=>99],['commissionAmount'=>1],['id'=>112],['transactionType'=>'Return'],['currency'=>'EUR'],['affiliate'=>'TRENDYOLAZ']] as $bad){
+    $sales['content'][0]=[...$sale,...$bad];
+    try{$reader->sales($config,$scan,time()+10);throw new RuntimeException('Hatalı hareket kabul edildi');}catch(SyncFailure){}
+ }
  check(!$db->one("SELECT id FROM records WHERE kind='payments'"),'Banka tahsilatı veya manuel ödeme kaydı oluşmaz');
  $vault->save(1,[...$config,'apiSecret'=>'changed-secret'],'trendyol');
  check(TrendyolPaymentOrderSync::latest($db,1)===null,'Önceki API bağlantısının sonucu yeni bağlantıya taşınmaz');

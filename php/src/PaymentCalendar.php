@@ -87,14 +87,17 @@ final class PaymentCalendar
         }
         usort($items,fn($a,$b)=>strcmp($a['calendarDate'],$b['calendarDate'])?:($a['id']<=>$b['id']));
         $marketplacePaidOrders=null;
+        $saleEarnings=[];
         if(in_array('Trendyol',$allowed,true)&&in_array($channel,['all','Trendyol'],true)){
             $published=TrendyolPaymentOrderSync::latest($this->db,$company);
             if($published){
                 $orders=array_filter($published['items'],static fn(array $row):bool=>$row['expectedDate']>=$from&&$row['expectedDate']<=$to);
                 $marketplacePaidOrders=['checkedAt'=>$published['checkedAt'],'items'=>array_values($orders)];
+                $saleEarnings=TrendyolPaymentOrderSync::earnings($published,$from,$to);
             }
         }
         $marketplaceFinancials=[
+            ...$saleEarnings,
             ...MarketplaceFinanceRead::report($this->db,$company,$allowed,$channel,$from,$to),
             ...DirectMarketplaceFinance::report($this->db,$company,$allowed,$channel,$from,$to),
         ];
