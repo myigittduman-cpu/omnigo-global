@@ -56,6 +56,7 @@ check(str_contains($service->answer($admin,$company,'compare',''),'Diğer mağaz
 check($service->answer($client,$company,'profit','')==='','Protected profit');
 check(str_contains($service->answer($admin,$company,'profit',''),'yeterli'),'No profit estimate without orders');
 $payouts=$service->answer($admin,$company,'payouts','');
+check(str_contains($payouts,'Beklenen ödeme tarihleri')&&str_contains($payouts,$today->modify('+6 days')->format('d/m/Y').' · 123,45 TL')&&!str_contains($payouts,$date),'Payout dates');
 check(str_contains($payouts,'123,45 TL')&&!str_contains($payouts,'990,00 TL'),'Payout range '.$payouts);
 $summary=$service->answer($client,$company,'summary','');
 check(str_contains($summary,'200,00 TL')&&!preg_match('/private|250,00|iptal|iade|9.999/iu',$summary),'Projected sales '.$summary);

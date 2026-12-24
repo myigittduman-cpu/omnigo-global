@@ -21,11 +21,24 @@ final class AssistantHealth
     {
         $clock = (new \DateTimeImmutable('@'.$now))->setTimezone(new \DateTimeZone('Europe/Istanbul'));
         $latest = self::read($dir.'/latest.json', $company, $now);
+        if ($summary) {
+            if (!$latest || !$latest['outages'] || $now-$latest['at']>900) return '';
+            $bucket=intdiv($latest['at'],300)-1;
+            $prior=self::read($dir.'/slot-'.($bucket%2016).'.json',$company,$now);
+            if (!$prior || intdiv($prior['at'],300)!==$bucket) return '';
+            $confirmed=[];
+            foreach ($latest['outages'] as $key=>[$label,$success]) {
+                if (!isset($prior['outages'][$key]) || $prior['outages'][$key][1]!==$success) continue;
+                if ($success && $success>=$prior['at']) continue;
+                $confirmed[]=$label;
+            }
+            return $confirmed ? 'Aktarım kesintisi · '.implode(', ',$confirmed).' ('.$clock->setTimestamp($latest['at'])->format('d/m/Y H:i').')' : '';
+        }
         $lines = [];
         if (!$latest) {
             $lines[] = 'Seçili mağazanın son aktarım kontrolü bulunamadı veya okunamadı.';
         } else {
-            $stamp = $clock->setTimestamp($latest['at'])->format('d.m.Y H:i');
+            $stamp = $clock->setTimestamp($latest['at'])->format('d/m/Y H:i');
             $text = 'Son aktarım kontrolü '.$stamp.'.';
             if ($now - $latest['at'] > 900) $text .= ' Veri güncel değil.';
             if (!$latest['complete']) $text .= ' Kontrol eksik.';
@@ -33,13 +46,12 @@ final class AssistantHealth
             $lines[] = $text;
             foreach (['error'=>'Hata', 'delay'=>'Gecikme', 'mer2'=>'MER-2'] as $type=>$label) {
                 $items = $latest[$type];
-                if ($items) $lines[] = $label.' ('.count($items).') — '.implode(', ', array_slice($items,0,$summary ? 2 : 8)).'.';
+                if ($items) $lines[] = $label.' ('.count($items).') — '.implode(', ', array_slice($items,0,8)).'.';
             }
             if ($latest['channels'] && !$latest['error'] && !$latest['delay'] && !$latest['mer2']) {
                 $lines[] = 'İncelenen bağlantılarda hata veya gecikme işareti yok.';
             }
         }
-        if ($summary) return implode(' ', $lines);
 
         $start = intdiv($clock->setTime(0,0)->getTimestamp(), 300);
         $end = intdiv($now, 300);
@@ -80,7 +92,7 @@ final class AssistantHealth
             $at = strtotime($stamp);
             if (!$at || $at > $now) return null;
             $complete = ($data['complete'] ?? false) === true;
-            $channels = $error = $delay = $mer2 = [];
+            $channels = $error = $delay = $mer2 = $outages = [];
             foreach ($store['channels'] as $provider=>$channel) {
                 $name = MarketplaceCatalog::LABELS[$provider] ?? null;
                 if (!$name || !is_array($channel)) { $complete = false; continue; }
@@ -89,6 +101,10 @@ final class AssistantHealth
                 foreach (self::SERVICES as $key=>$label) {
                     $status = $key === 'updates' ? ($channel[$key] ?? null) : ($channel[$key]['status'] ?? null);
                     if ($key === 'updates' && $status === null) continue;
+                    if (in_array($status,['error','failed','blocked','missing_queue'],true)) {
+                        $last=$channel[$key]['lastSuccessAt']??null;
+                        $outages[$provider.':'.$key]=["$name $label",$last===null?null:strtotime($last)];
+                    }
                     if (($key === 'catalog' && !empty($channel['catalogFailure']))
                         || in_array($status, ['error','failed','blocked','retry','missing_queue'],true)) {
                         $error[] = "$name $label";
@@ -108,7 +124,7 @@ final class AssistantHealth
                 else $complete = false;
             }
             $mer2 = array_unique($mer2);
-            return compact('at','complete','channels','error','delay','mer2');
+            return compact('at','complete','channels','error','delay','mer2','outages');
         } catch (\Throwable) {
             return null;
         }

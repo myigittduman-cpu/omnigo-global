@@ -34,10 +34,10 @@ function renderReport(container,result){
   return element;
  };
  if(result.status==='ok'&&Object.hasOwn(titles,result.intent))add(container,'h3',t(titles[result.intent]));
- const lines=result.answer.replace(/\. +(?=\d{4}-\d{2}-\d{2} |Kısmi kapsam|Karşılaştırma için|Sipariş sayısı |Ciro )/g,'.\n').split(/\r?\n/);
+ const lines=result.answer.replace(/\. +(?=\d{2}\/\d{2}\/\d{4} |\d{4}-\d{2}-\d{2} |Kısmi kapsam|Karşılaştırma için|Sipariş sayısı |Ciro )/g,'.\n').split(/\r?\n/);
  for(const line of lines){
   if(!line.trim())continue;
-  if(line==='Seçilen dönemde pazaryeri performansı'){
+  if(line==='Seçilen dönemde pazaryeri performansı'||line==='Beklenen ödeme tarihleri'){
    add(container,'h3',line);
    continue;
   }
@@ -46,7 +46,7 @@ function renderReport(container,result){
    const row=add(container,'div','');
    row.className='ai-metric';
    const label=parts.shift();
-   add(row,'span',label).classList.toggle('ai-period',/^\d{4}-\d{2}-\d{2}/.test(label));
+   add(row,'span',label).classList.toggle('ai-period',/^(?:\d{2}\/\d{2}\/\d{4}|\d{4}-\d{2}-\d{2})/.test(label));
    add(row,'b',parts.join(' · '));
   }else add(container,'p',line);
  }

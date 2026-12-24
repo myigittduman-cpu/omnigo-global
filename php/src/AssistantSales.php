@@ -15,7 +15,8 @@ final class AssistantSales
         $bars=[];
         if($company<1||(int)($user['id']??0)<1||!empty($user['websiteOnly']))return '';
         try{
-            return $this->read($user,$company,$intent,$question,$bars);
+            $report=$this->read($user,$company,$intent,$question,$bars);
+            return preg_replace('~\b(\d{4})-(\d{2})-(\d{2})\b~','$3/$2/$1',$report)??$report;
         }catch(HttpError){
             return '';
         }catch(\Throwable){
@@ -161,7 +162,9 @@ final class AssistantSales
         if(!$dates)return "$from – $to için takvimde bekleyen hakediş kaydı görünmüyor.";
         ksort($dates);
         $lines=["$from – $to beklenen hakedişler. Kesinleşen ".self::money($confirmed).', tahmini '.self::money($estimated).'.'];
+        $lines[]='Beklenen ödeme tarihleri';
         foreach($dates as $day=>$amount)$lines[]=$day.' · '.self::money($amount);
+        $lines[]='Günlük toplamlar tahmini ödemeleri de içerebilir. Bankaya yatış günü değişebilir.';
         return implode("\n",$lines);
     }
 
