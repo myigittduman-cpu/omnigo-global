@@ -11,6 +11,15 @@ $expect = static function (mixed $actual, mixed $expected, string $case) use (&$
     ++$checks;
 };
 
+$hbSolo = static fn(array $orders):bool => Summary::summarize('hepsiburada',
+    ['variants'=>[['sku'=>'ABC','buyboxOrders'=>$orders]]],'ABC','seller')['singleSeller']??false;
+$own = ['merchantId'=>'seller','price'=>120,'rank'=>1];
+$expect($hbSolo([$own]),true,'Verified owner');
+$expect($hbSolo([$own,[]]),false,'Incomplete additional offer');
+$expect($hbSolo([]),false,'No observation');
+$expect($hbSolo([['price'=>120,'rank'=>1]]),false,'Unidentified seller');
+$expect(Summary::summarize('trendyol',['buyboxInfo'=>[['barcode'=>'abc','buyboxOrder'=>1,
+    'hasMultipleSeller'=>false,'buyboxPrice'=>100]]],'abc')['singleSeller']??false,true,'Explicit single seller');
 $ty = ['barcode' => '001', 'buyboxPrice' => '5.07', 'secondBuyboxPrice' => 5.07, 'thirdBuyboxPrice' => 6];
 $result = Summary::summarize('trendyol', ['buyboxInfo' => [
     ['barcode' => '1', 'buyboxPrice' => 1], $ty + ['buyboxOrder' => 2],

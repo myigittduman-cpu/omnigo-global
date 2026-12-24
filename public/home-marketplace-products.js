@@ -71,14 +71,15 @@ function competitorNote(row,now){
  if(row.status!=='active'||!positive(row.quantity))return '';
  const {competitorCents:price,competitorDeltaCents:delta,ownOfferRank:rank,buyboxWon:won,buyboxChange:change}=row;
  const quoted=positive(price),ranked=positive(rank),known=typeof won==='boolean';
- if(!quoted&&!ranked&&!known)return '';
+ const solo=row.singleSeller===true&&price==null&&(rank==null||rank===1)&&won!==false;
+ if(!quoted&&!ranked&&!known&&!solo)return '';
  const observed=quoteTime(row.competitorAt,now);
  if(!observed)return '';
  const changed=known&&change===(won?'won':'lost')?quoteTime(row.buyboxChangedAt,now):null;
  const event=changed&&changed.ms<=observed.ms;
  const status=known?esc(t(won?'Buybox sizde':'Buybox sizde değil')):'';
  const position=ranked?html`Sıranız · ${count(rank)}`:'';
- const headline=quoted?money(price):[position,status].filter(Boolean).join('<br>');
+ const headline=quoted?money(price):[esc(t(solo?'Tek satıcı sizsiniz':'Veri alınamadı')),position,status].filter(Boolean).join('<br>');
  const notice=event?`<br><strong>${esc(t(won?'Buybox kazanıldı':'Buybox kaybedildi'))}</strong>`:'';
  const facts=[
   quoted&&positive(row.priceCents)&&priceDifference(row.priceCents-price,true),
@@ -110,7 +111,7 @@ export function productTable(data,hasSearch,prices){
    <td>${code(row.sku,'Stok kodunu kopyala')}</td><td>${code(row.barcode,'Barkodu kopyala')}</td>
    <td class="market-number" data-quantity="${row.quantity}">${count(row.quantity)} adet</td>
    ${prices?`<td class="market-number" data-price-cents="${Number.isSafeInteger(row.priceCents)?row.priceCents:''}">${Number.isSafeInteger(row.priceCents)?money(row.priceCents):esc(t('Doğrulanamadı'))}</td>`:''}
-   ${compare?`<td class="market-number" data-competitor-price>${competitorNote(row,now)||'—'}</td>`:''}
+   ${compare?`<td class="market-number" data-competitor-price>${competitorNote(row,now)||esc(t('Veri alınamadı'))}</td>`:''}
    <td><span class="market-product-status" data-status="${data.filter}">${esc(label)}</span></td></tr>`).join('')}
  </tbody></table>`;
 }

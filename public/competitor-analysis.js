@@ -59,16 +59,18 @@ function quote(row,now){
  const price=positive(row.competitorCents)&&row.competitorCents<=100000000000?row.competitorCents:null;
  const rank=positive(row.ownOfferRank)?row.ownOfferRank:null;
  const won=typeof row.buyboxWon==='boolean'?row.buyboxWon:null;
- if(!price&&!rank&&won===null)return null;
+ const solo=row.singleSeller===true&&row.competitorCents==null&&(rank===1||row.ownOfferRank==null)&&won!==false;
+ if(!price&&!rank&&won===null&&!solo)return null;
  const change=won!==null&&row.buyboxChange===(won?'won':'lost')&&fresh(row.buyboxChangedAt,now)
   &&Date.parse(row.buyboxChangedAt)<=Date.parse(row.competitorAt)?row.buyboxChange:null;
  const seller=price&&typeof row.competitorSellerName==='string'&&row.competitorSellerName.length<=180
   &&/^[\p{L}\p{M}\p{N} .,&’'()_+-]+$/u.test(row.competitorSellerName)?row.competitorSellerName.trim():'';
- return {price,rank,won,at:row.competitorAt,seller,change,history:price?priceHistory(row,now):[]};
+ return {price,rank,won,solo,at:row.competitorAt,seller,change,history:price?priceHistory(row,now):[]};
 }
 
+const missingPrice=offer=>esc(t(offer?.solo?'Tek satıcı sizsiniz':'Veri alınamadı'));
 function competitorPrice(row,offer,clock){
- if(!offer?.price)return offer?html`<small>Rakip fiyatı bildirilmedi</small>`:'—';
+ if(!offer?.price)return html`<small>${missingPrice(offer)}</small>`;
  const name=offer.seller?`<small class="competitor-seller">${esc(offer.seller)}</small>`:'';
  if(!offer.history.length)return amount(offer.price)+name;
  return html`${amount(offer.price)}<template data-observations><div data-price-history>
@@ -88,7 +90,7 @@ function productRow({row,offer},clock){
  const status=offer?.won==null?'—':esc(t(offer.won?'Sizde':'Sizde değil'));
  const alert=offer?.change?`<strong class="competitor-event" data-buybox-change="${offer.change}">${esc(t(offer.won?'Buybox kazanıldı':'Buybox kaybedildi'))}</strong><time datetime="${esc(row.buyboxChangedAt)}">${clock.format(Date.parse(row.buyboxChangedAt))}</time>`:'';
  const preview=previewControl(row,offer),label=esc(row.name||sku||'—');
- const product=/^[a-f0-9]{64}$/.test(row.listingKey)?html`<button type="button" data-open-price="${row.listingKey}" data-sku="${esc(sku)}" data-prices="Satış fiyatı · ${amount(row.priceCents)} / En düşük rakip · ${amount(offer?.price)}" title="Fiyat önerisi ve geçmişi">${label}</button><template>${preview}</template>`:`<strong>${label}</strong>`;
+ const product=/^[a-f0-9]{64}$/.test(row.listingKey)?html`<button type="button" data-open-price="${row.listingKey}" data-sku="${esc(sku)}" data-prices="Satış fiyatı · ${amount(row.priceCents)} / En düşük rakip · ${offer?.price?amount(offer.price):missingPrice(offer)}" title="Fiyat önerisi ve geçmişi">${label}</button><template>${preview}</template>`:`<strong>${label}</strong>`;
  return html`<tr>
   <td>${product}</td><td>${code}</td>
   <td>${amount(row.priceCents)}</td><td>${competitorPrice(row,offer,clock)}</td><td>${gap}${warning}</td>

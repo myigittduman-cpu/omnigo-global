@@ -9,7 +9,7 @@ final class CompetitorOfferSummary
      * Use the requested barcode (Trendyol), HB SKU, seller SKU (Amazon) or Mirakl product SKU.
      * Never combine responses from different shops. Prices exclude shipping.
      * @return array{offers:list<array{priceCents:int,rank:?int,sellerName:?string,identity:string,relationship:string,isBuyBoxWinner:?bool}>,
-     *               lowestCompetitorCents:?int,ownRank:?int,ownBuyBoxWinner:?bool,autoPricingAllowed:false}
+     *               lowestCompetitorCents:?int,singleSeller?:true,ownRank:?int,ownBuyBoxWinner:?bool,autoPricingAllowed:false}
      */
     public static function summarize(
         string $provider,
@@ -27,7 +27,9 @@ final class CompetitorOfferSummary
         $ownWinner = null;
         $offers = [];
         $lowest = null;
-        $rows = self::rows($provider, $response, $productId, $ownRank);
+        $single = false;
+        $rows = self::rows($provider, $response, $productId, $ownRank, $single);
+        $verifiedOwn = false;
         $anchor = self::label($accountName);
         $field = $provider === 'hepsiburada' ? 'merchantName' : 'shop_name';
         $matched = 0;
@@ -65,12 +67,14 @@ final class CompetitorOfferSummary
             if ($matched === 1 && !$comparable && $name !== null && !str_contains($name, '*')
                 && !isset($row['shop_id']) && !isset($row['merchantId'])) {
                 if (strcasecmp($name, $anchor) === 0) {
+                    $verifiedOwn = true;
                     if ($rank !== null) $ownRank = $rank;
                     continue;
                 }
                 if (self::label($row[$field] ?? null) === $name) $mine = false;
             }
             $conflict = $comparable && is_bool($mine) && $sameSeller !== $mine;
+            if (!$conflict && ($sameSeller || $mine === true)) $verifiedOwn = true;
             // Matching names alone may hide an offer, but never establish a competitor.
             if ($mine === true || $sameSeller
                 || (!$comparable && $name !== null && $ownSellerName !== null && strcasecmp($name, $ownSellerName) === 0)) {
@@ -89,11 +93,12 @@ final class CompetitorOfferSummary
                 'isBuyBoxWinner' => $competitor ? $winner : null,
             ];
         }
-        return ['offers' => $offers, 'lowestCompetitorCents' => $lowest,
+        $solo = $single && $verifiedOwn && !$offers && ($ownRank === null || $ownRank === 1) && $ownWinner !== false;
+        return ($solo ? ['singleSeller' => true] : []) + ['offers' => $offers, 'lowestCompetitorCents' => $lowest,
             'ownRank' => $ownRank, 'ownBuyBoxWinner' => $ownWinner, 'autoPricingAllowed' => false];
     }
 
-    private static function rows(string $provider, array $response, string $product, ?int &$ownRank): array
+    private static function rows(string $provider, array $response, string $product, ?int &$ownRank, bool &$single): array
     {
         if ($provider === 'amazontr') {
             // The getListingOffers endpoint is scoped to the requested seller SKU.
@@ -104,6 +109,8 @@ final class CompetitorOfferSummary
                 if ($sku !== null && self::label($sku) !== $product) return [];
             }
             $rows = [];
+            $single = ($payload['Summary']['TotalOfferCount'] ?? null) === 1
+                && is_array($payload['Offers'] ?? null) && count($payload['Offers']) === 1;
             foreach (self::records($payload['Offers'] ?? null) as $offer) {
                 if (($offer['ListingPrice']['CurrencyCode'] ?? null) !== 'TRY') continue;
                 $rows[] = ['price' => $offer['ListingPrice']['Amount'] ?? null] + $offer;
@@ -126,6 +133,8 @@ final class CompetitorOfferSummary
         if ($match === null || !self::available($match)) return [];
         if ($provider === 'trendyol') {
             $ownRank = self::rank($match['buyboxOrder'] ?? null);
+            $single = $ownRank === 1 && ($match['hasMultipleSeller'] ?? null) === false
+                && !isset($match['secondBuyboxPrice']) && !isset($match['thirdBuyboxPrice']);
             $rows = [];
             foreach ([1 => 'buyboxPrice', 2 => 'secondBuyboxPrice', 3 => 'thirdBuyboxPrice'] as $rank => $field) {
                 $rows[] = ['rank' => $rank, 'price' => $match[$field] ?? null,
@@ -133,6 +142,10 @@ final class CompetitorOfferSummary
             }
             return $rows;
         }
+        // Count raw rows before filtering out invalid or anonymous offers.
+        $raw = $match[$provider === 'hepsiburada' ? 'buyboxOrders' : 'offers'] ?? null;
+        $single = is_array($raw) && count($raw) === 1 && ($match['totalCount'] ?? 1) === 1
+            && ($match['hasMultipleSeller'] ?? false) === false && empty($response['next_page_token']);
         if ($provider === 'hepsiburada') return self::records($match['buyboxOrders'] ?? null);
         return array_filter(self::records($match['offers'] ?? null), static fn(array $o): bool =>
             ($o['active'] ?? null) === true && ($o['currency_iso_code'] ?? null) === 'TRY');

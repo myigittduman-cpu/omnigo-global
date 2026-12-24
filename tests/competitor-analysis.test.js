@@ -21,11 +21,20 @@ test('Hepsiburada separates seller rank from verified competitor prices',()=>{
  const data={...page,provider,total:2,items:[ranked,{...row,listingKey:'b'.repeat(64)}]};
  const view=competitorTable(state(),provider,data,now);
  assert.ok(view.indexOf('ABC-02')>=0&&view.indexOf('ABC-02')<view.indexOf('ONLYRANK'));
- assert.match(view,/Rakip fiyatı bildirilmedi/);
+ assert.match(view,/Veri alınamadı/);
  assert.match(competitorTable(state(),provider,data,now,'mine'),/ONLYRANK/);
  assert.doesNotMatch(competitorTable(state(),provider,data,now,'priced'),/ONLYRANK/);
 });
 const changed=patch=>render({items:[{...row,...patch}]});
+test('Only a fresh confirmed sole seller receives the solo label',()=>{
+ const solo={singleSeller:true,competitorCents:null,ownOfferRank:null,buyboxWon:null};
+ assert.match(changed(solo),/En düşük rakip · Tek satıcı sizsiniz/);
+ assert.match(changed(solo),/<small>Tek satıcı sizsiniz<\/small>/);
+ for(const patch of [{singleSeller:undefined},{competitorAt:stamp(-21601000)},{ownOfferRank:2},{buyboxWon:false}]){
+  assert.match(changed({...solo,...patch}),/Veri alınamadı/);
+ }
+ assert.doesNotMatch(changed({singleSeller:true}),/Tek satıcı sizsiniz/);
+});
 test('Large price gaps flag fresh comparable offers in either direction only',()=>{
  for(const [priceCents,competitorCents] of [[30001,10000],[10000,30001]])
   assert.match(changed({priceCents,competitorCents}),/data-price-warning/);
@@ -126,7 +135,7 @@ test('Fresh prices, comparisons, rank, explicit buybox loss and Istanbul time',(
  assert.ok(changed({priceCents:144400}).includes('−'+money(11100)));
  assert.ok(changed({priceCents:155500}).includes(money(0)));
  const rankOnly=changed({competitorCents:null,ownOfferRank:1,buyboxWon:true});
- assert.match(rankOnly,/Rakip fiyatı bildirilmedi<\/small><\/td><td>—<\/td>\s*<td>1<\/td><td>Sizde<\/td>/);
+ assert.match(rankOnly,/Veri alınamadı<\/small><\/td><td>—<\/td>\s*<td>1<\/td><td>Sizde<\/td>/);
  assert.match(changed({competitorAt:stamp(-21600000)}),/<time /);
 });
 

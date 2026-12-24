@@ -13,7 +13,8 @@ final class CompetitorOfferCache
     private const MAX_BYTES = 524288;
     private const HISTORY_BYTES = 4194304;
     private const HISTORY_DAYS = 30;
-    private const FIELDS = ['competitorCents','competitorAt','ownOfferRank','buyboxWon',
+    private const SOLO = 'single-seller';
+    private const FIELDS = ['singleSeller','competitorCents','competitorAt','ownOfferRank','buyboxWon',
         'buyboxChange','buyboxChangedAt','competitorDeltaCents','competitorSellerName','competitorHistory'];
     private readonly string $directory;
 
@@ -151,6 +152,7 @@ final class CompetitorOfferCache
                 if ($entry===null) continue;
                 [$price,$at,$rank,$won,$changed,$delta] = $entry;
                 $page['items'][$i]['competitorAt'] = gmdate('c',$at);
+                if (($entry[7]??null)===self::SOLO && $price===null) $page['items'][$i]['singleSeller'] = true;
                 if ($price!==null) {
                     $page['items'][$i]['competitorCents'] = $price;
                     if (isset($entry[7])) $page['items'][$i]['competitorSellerName'] = $entry[7];
@@ -241,11 +243,14 @@ final class CompetitorOfferCache
         $rank = $summary['ownRank']??null;
         if (!is_int($rank) || $rank<1) $rank = null;
         $won = self::winner($provider,$rank,$summary['ownBuyBoxWinner']??null);
+        $solo = ($summary['singleSeller']??null)===true && ($summary['listingChecked']??null)===true
+            && ($summary['offers']??null)===[] && ($summary['lowestCompetitorCents']??null)===null
+            && ($rank===null || $rank===1) && $won!==false;
         if ($rank===null && $price===null && $won===null) {
             // An explicit product response can contain no identifiable rival. Keep only its check time.
             if (($summary['listingChecked']??false)!==true || ($summary['lowestCompetitorCents']??null)!==null
                 || !is_array($summary['offers']??null) || !array_is_list($summary['offers'])) return null;
-            return [null,$at,null,null,null,null,null,true];
+            return [null,$at,null,null,null,null,null,$solo ? self::SOLO : true];
         }
 
         // Equal observations preserve the times of real changes, not the time of the last poll.
@@ -265,6 +270,7 @@ final class CompetitorOfferCache
         }
         $entry = [$price,$at,$rank,$won,$changed,$delta,$deltaAt];
         $seller = $price===null ? null : self::uniqueSeller($summary['offers'],$price);
+        if ($solo) $entry[] = self::SOLO;
         if ($seller!==null) $entry[] = $seller;
         return $entry;
     }
@@ -326,14 +332,16 @@ final class CompetitorOfferCache
                 || !in_array(count($entry),[2,7,8],true) || !self::fresh($entry[1],$now)) continue;
             // Old snapshots only carried a verified price and its observation time.
             [$price,$at,$rank,$won,$changed,$delta,$deltaAt] = array_pad($entry,7,null);
+            $solo = ($entry[7]??null)===self::SOLO && $price===null && ($rank===null || $rank===1) && $won!==false;
             if (($price!==null && !self::validPrice($price)) || ($rank!==null && (!is_int($rank) || $rank<1))
                 || $won!==self::winner($provider,$rank,$won)
-                || ($price===null && $rank===null && $won===null && ($entry[7]??false)!==true)) continue;
+                || ($price===null && $rank===null && $won===null && !$solo && ($entry[7]??false)!==true)) continue;
             if ($won===null || !self::fresh($changed,$now) || $changed>$at) $changed = null;
             if ($price===null || !is_int($delta) || $delta===0 || !self::validPrice($price-$delta)
                 || !self::fresh($deltaAt,$now) || $deltaAt>$at) $delta = $deltaAt = null;
             $items[$key] = [$price,$at,$rank,$won,$changed,$delta,$deltaAt];
-            if ($price===null && $rank===null && $won===null) $items[$key][] = true;
+            if ($solo) $items[$key][] = self::SOLO;
+            elseif ($price===null && $rank===null && $won===null) $items[$key][] = true;
             $seller = self::seller($entry[7]??null);
             if ($price!==null && $seller!==null) $items[$key][] = $seller;
         }

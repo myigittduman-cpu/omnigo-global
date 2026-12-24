@@ -84,6 +84,9 @@ test('Verified rank and buybox without a competing price do not imply an amount'
  ctx.mock.timers.enable({apis:['Date'],now});
  const solo={competitorCents:null,ownOfferRank:1,buyboxWon:true,buyboxChange:'won',buyboxChangedAt:row.competitorAt,competitorDeltaCents:10};
  const note=renderOffer(solo);
+ assert.match(note,/Veri alınamadı/);
+ assert.match(renderOffer({...solo,singleSeller:true}),/Tek satıcı sizsiniz/);
+ assert.doesNotMatch(renderOffer({...solo,singleSeller:true,competitorAt:undefined}),/Tek satıcı sizsiniz/);
  assert.match(note,/<summary>.*Sıranız · 1.*Buybox sizde.*Buybox kazanıldı.*<\/summary>/);
  assert.doesNotMatch(note,/Kargo hariç|arttı|düştü|Fiyatınız/);
  assert.doesNotMatch(renderOffer({...solo,buyboxWon:undefined}),/Buybox/);

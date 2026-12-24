@@ -208,6 +208,9 @@ try {
     $check($cache->checkTimes(7,'amazontr',$current,$at+21599)===[$a=>$at]
         && !$cache->checkTimes(7,'amazontr',$current,$at+21600)
         && !$cache->checkTimes(7,'amazontr',$direct,$at+1),'Only current unexpired observations guide scheduling');
+    $cache->save(7,'amazontr',$current,[$a=>['listingChecked'=>true,'singleSeller'=>true,'offers'=>[]]+$unknown],$at+1);
+    $check(($cache->decorate(7,$amazon)['items'][0]['singleSeller']??false)===true,'Solo marker survives cache');
+    $check(!isset($cache->decorate(7,['showPrices'=>false]+$amazon)['items'][0]['singleSeller']),'Hide solo marker without permission');
     $batch=[];
     for ($i=0;$i<4100;++$i) $batch[hash('sha256','capacity-'.$i)]=$offer;
     $cache->save(7,'amazontr',$current,$batch,$at);
