@@ -82,7 +82,7 @@ final class MarketplaceSalesSummary
                 if($provider==='hepsiburada')foreach(['seven'=>7,'thirty'=>30] as $key=>$days)$periods[$key]=SalesSummaryPeriods::completed($orders,$days,$clock,$from,$through);
                 if($provider==='n11')foreach(['seven','thirty'] as $key)$periods[$key]=N11SummaryPeriods::window($orders,$key,$clock,$from,$through);
                 $periods['month']=SalesSummaryPeriods::window($orders,$monthStart,$monthEnd,$from,$through);
-                if($direct)$periods=array_map([DirectOrderSales::class,'period'],$periods);
+                if($direct)$periods=array_map(static fn(array $period)=>DirectOrderSales::period($period,$state),$periods);
                 if($gap&&$monthStart<$liveStart&&$monthEnd>=$history['untilExclusive'])$periods['month']['partial']=true;
                 if($unknown)$periods['month']['partial']=true;
                 $chartEnd=$provider==='hepsiburada'?$clock->setTime(0,0)->modify('-1 second'):$clock;
@@ -91,14 +91,15 @@ final class MarketplaceSalesSummary
                 if($range!==null||$month!==$clock->format('Y-m')){$chartStart=$monthStart;$chartEnd=$monthEnd;$chartLabel=$range!==null?'Seçili tarih aralığı':'Seçili ay';}
                 $chart=[];for($day=$chartStart;$day<=$chartEnd;$day=$day->modify('+1 day')){
                     $value=SalesSummaryPeriods::window($orders,$day,min($clock,$day->setTime(23,59,59)),$from,$through);
-                    $known=(!$direct||$value['orders']>0)&&$value['available']&&!$value['partial']&&!isset($unknown[$day->format('Y-m-d')])
+                    $known=(!$direct||$value['orders']>0||DirectOrderSales::verified($state,$value['from'],$value['to']))&&$value['available']&&!$value['partial']&&!isset($unknown[$day->format('Y-m-d')])
                         &&!($gap&&$day>=$history['untilExclusive']&&$day<$liveStart);$entry=['date'=>$day->format('Y-m-d')];
                     foreach([...array_keys(TurnoverAmounts::ZERO),'amountCents','salesCents','panelSalesCents','platformDiscountCents','sellerDiscountCents','grossCents','cancelCents','returnCents','quantity','salesQuantity','orderedQuantity'] as $key)$entry[$key]=$known?$value[$key]:null;
+                    if($direct)$entry['amountCents']=$entry['returnCents']=null;
                     $chart[]=$entry;
                 }
                 $refundsVerified=!$direct&&(!$live||$provider!=='idefix'||($state['refundsVerified']??false)===true)
                     &&(!$history||($history['refundsVerified']??false)===true);
-                $metrics[$channel['name']]=SalesPeriodMetrics::marketplace($orders,$windows,$from,$through,$refundsVerified,$customerView,$direct);
+                $metrics[$channel['name']]=SalesPeriodMetrics::marketplace($orders,$windows,$from,$through,$refundsVerified,$customerView,$direct,$state);
                 if($homeMonth){
                     // Reuse the Istanbul calendar snapshot, independent of the selected reporting period.
                     $current=$metrics[$channel['name']]['month']??null;

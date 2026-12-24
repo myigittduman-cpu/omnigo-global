@@ -68,7 +68,7 @@ function quote(row,now){
 }
 
 function competitorPrice(row,offer,clock){
- if(!offer?.price)return '—';
+ if(!offer?.price)return offer?html`<small>Rakip fiyatı bildirilmedi</small>`:'—';
  const name=offer.seller?`<small class="competitor-seller">${esc(offer.seller)}</small>`:'';
  if(!offer.history.length)return amount(offer.price)+name;
  return html`${amount(offer.price)}<template data-observations><div data-price-history>
@@ -140,11 +140,15 @@ export function competitorTable(state,provider,data,now=Date.now(),filter='all')
  if(!offerSourceReady(data))return data.competitorSource==='waiting'
   ?html`<p role="status">Doğrulanmış veri kaynağı bekleniyor. Otomatik fiyat değişikliği kapalı.</p>`:null;
  if(!data.items.length)return html`<p>Satışa açık ve stoklu ürün bulunamadı.</p>`;
- const rows=data.items.map(row=>({row,offer:quote(row,now)})).filter(({offer})=>
+ const rows=data.items.map(row=>{
+  const offer=quote(row,now);
+  if(provider==='Hepsiburada'&&offer?.rank&&offer.won===null)offer.won=offer.rank===1;
+  return {row,offer};
+ }).filter(({offer})=>
   filter==='all'||filter==='priced'&&offer?.price||filter==='missing'&&!offer?.price||
   filter==='mine'&&offer?.won===true||filter==='other'&&offer?.won===false||offer?.change===filter);
  if(!rows.length)return html`<p>Bu sayfada filtreye uyan ürün yok.</p>`;
- const priority=offer=>offer?.change?2:offer?1:0;
+ const priority=offer=>(offer?.price?4:0)+(offer?.change?2:offer?1:0);
  rows.sort((a,b)=>priority(b.offer)-priority(a.offer));
  const clock=new Intl.DateTimeFormat(currentLocale(),{timeZone:'Europe/Istanbul',dateStyle:'short',timeStyle:'short'});
  return html`<table><thead><tr>
@@ -174,7 +178,7 @@ export function openCompetitorAnalysis(state){
    </div>
    <div class="competitor-info"><strong role="status"></strong>
     <span>Kargo hariç · Fark = satış fiyatı − en düşük rakip. Fiyatlarınız değişmez.</span>
-    <span>Her sayfada son 6 saatte verisi olanlar önce gösterilir. — Veri yok. Saatler Türkiye saatidir.</span>
+    <span>Son 6 saatte rakip fiyatı doğrulananlar sayfada önce gösterilir. Saatler Türkiye saatidir.</span>
    </div>
    <div class="competitor-scroll" data-page-frame tabindex="0" role="region" aria-label="Rakip fiyatları"></div>
    <nav data-page-height="content" aria-label="Ürün sayfaları"></nav>
@@ -203,7 +207,8 @@ export function openCompetitorAnalysis(state){
   const view=competitorTable(state,model.provider,data,Date.now(),filter);
   if(!view)throw new Error(t('Pazaryeri verileri doğrulanamadı.'));
   model.page=data.page;
-  const summary=[model.provider,data.total.toLocaleString(currentLocale())+' '+t('ilan'),!data.complete&&t('Kısmi katalog')].filter(Boolean).join(' · ');
+  const priced=data.items.filter(row=>quote(row,Date.now())?.price).length;
+  const summary=[model.provider,data.total.toLocaleString(currentLocale())+' '+t('ilan'),offerSourceReady(data)&&t('Bu sayfada')+' '+priced+'/'+data.items.length+' '+t('Rakip fiyatı var'),!data.complete&&t('Kısmi katalog')].filter(Boolean).join(' · ');
   const count=offerSourceReady(data)?Math.ceil(data.total/pageSize):0;
   render(view,summary,count>1?paginationButtons({page:data.page,count,attribute:'data-competitor-page'}):'');
  }

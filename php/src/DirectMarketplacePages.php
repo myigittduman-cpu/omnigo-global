@@ -217,7 +217,28 @@ final class DirectMarketplacePages
             },
         };
         $item=self::line($row['orderItemId']??null,$row['stockCode']??$row['code']??'',$row['name']??'',$row['quantity']??null);
+        // GetOrders returns a line total, including all units. The order may span pages.
+        $amount=self::money($row['totalPrice']??null,'TRY');
+        if($amount!==null)$item['flowerTotalCents']=$amount;
         return self::order($row['orderId']??null,$date->format(DATE_ATOM),$state,[$item],null)+['directLineStates'=>[$item['lineId']=>$state]];
+    }
+
+    /** Match the adapter's last observation per order item. Never report partial totals. */
+    public static function flowerTotal(array $lines):?int
+    {
+        if(!$lines)return null;
+        $amounts=[];
+        foreach($lines as $line){
+            $id=$line['lineId']??null;
+            if((!is_string($id)&&!is_int($id))||trim((string)$id)==='')return null;
+            $amounts[trim((string)$id)]=$line['flowerTotalCents']??null;
+        }
+        $total=0;
+        foreach($amounts as $amount){
+            if(!is_int($amount)||$amount<0||$amount>PHP_INT_MAX-$total)return null;
+            $total+=$amount;
+        }
+        return $total;
     }
 
     private static function miraklOrder(array $row): array

@@ -5,7 +5,7 @@ namespace Omnigo;
 /** Compare a complete, creation-dated API scan with the locally published orders. */
 final class DirectOrderReconciliation
 {
-    public const PROFILES=['ciceksepeti','mediamarkt'];
+    public const PROFILES=['ciceksepeti','mediamarkt','amazontr'];
     public const WINDOW=7*86400;
     public const INTERVAL=6*3600;
     private const LIMIT=10000;

@@ -22,7 +22,7 @@ final class DirectMarketplaceTransfers
     public static function serviceJobs(string $provider):array
     {
         return match($provider){
-            'amazontr'=>['requests'=>'Amazon Türkiye İptal Talepleri','amazonReturns'=>'Amazon Türkiye İade Raporu','amazonFbaReturns'=>'Amazon Türkiye Depo İadeleri','amazonPayments'=>'Amazon Türkiye Ödemeleri','finance'=>'Amazon Türkiye Finans Hareketleri'],
+            'amazontr'=>['requests'=>'Amazon Türkiye İptal Talepleri','amazonReturns'=>'Amazon Türkiye İade Raporu','amazonFbaReturns'=>'Amazon Türkiye Depo İadeleri','amazonPayments'=>'Amazon Türkiye Ödemeleri','finance'=>'Amazon Türkiye Finans Hareketleri','reconciliation'=>'Amazon Türkiye Sipariş Mutabakatı'],
             'ciceksepeti'=>['productQuestions'=>'Çiçeksepeti Ürün Soruları','orderQuestions'=>'Çiçeksepeti Sipariş Soruları','requests'=>'Çiçeksepeti İade Talepleri','reconciliation'=>'Çiçeksepeti Sipariş Mutabakatı'],
             'mediamarkt'=>['requests'=>'MediaMarkt Türkiye İade Talepleri','reconciliation'=>'MediaMarkt Türkiye Sipariş Mutabakatı','finance'=>'MediaMarkt Türkiye Finans Dönemleri'],
             'teknosa'=>[
@@ -62,7 +62,7 @@ final class DirectMarketplaceTransfers
     public static function scheduleNewReadJobs(Database $db): void
     {
         $queue=new SyncQueue($db);
-        foreach(['amazontr'=>['requests','amazonReturns','amazonFbaReturns','amazonPayments','finance'],'mediamarkt'=>['finance'],
+        foreach(['amazontr'=>['requests','amazonReturns','amazonFbaReturns','amazonPayments','finance','reconciliation'],'mediamarkt'=>['finance'],
             'teknosa'=>['orderQuestions','requests','finance'],'shopify'=>['requests','finance']] as $provider=>$types){
             foreach($types as $type){
                 $job=self::serviceJobs($provider)[$type];

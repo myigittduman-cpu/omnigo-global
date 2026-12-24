@@ -29,20 +29,49 @@ final class DirectOrderSales
         $date=self::dateSql($db);
         $oldest=$db->one("SELECT MIN($date) AS first_date FROM recent_orders WHERE company_id=? AND provider=?",[$company,$provider]);
         $first=strtotime($oldest['first_date']??'');
+        $verified=[];
+        if(in_array($provider,DirectOrderReconciliation::PROFILES,true)&&isset($state['connectionVersion'])){
+            $check=$db->one('SELECT preference_value FROM application_preferences WHERE preference_key=?',
+                [DirectMarketplaceSyncAdapter::stateKey($company,$provider,'reconciliation')]);
+            $reference=json_decode($check['preference_value']??'{}',true,64,JSON_THROW_ON_ERROR);
+            $comparison=$reference['comparison']??[];
+            $start=strtotime($comparison['from']??'');
+            $end=strtotime($comparison['through']??'');
+            if($start&&$end&&$end>$start&&($comparison['total']??null)===0
+                &&in_array($comparison['state']??null,['healthy','empty'],true)
+                &&($reference['connectionVersion']??null)===$state['connectionVersion']
+                &&($reference['lastThrough']??null)===$end
+                &&(new DirectMarketplaceStore($db))->version($company,$provider)===$state['connectionVersion']){
+                $first=$first===false?$start:min($first,$start);
+                $verified=['verifiedFrom'=>$start,'verifiedThrough'=>min($through,$end)];
+            }
+        }
         if($first===false||$first>$through)return [];
-        return ['startDate'=>gmdate('c',$first),'watermark'=>gmdate('c',$through),'refundsVerified'=>false];
+        return ['startDate'=>gmdate('c',$first),'watermark'=>gmdate('c',$through),'refundsVerified'=>false]+$verified;
     }
 
-    /** No checkout, discount or refund evidence exists for days absent from an update feed. */
-    public static function period(array $period):array
+    /** A successful creation scan establishes coverage up to its cutoff, not a refund amount. */
+    public static function verified(array $state,string $from,string $to):bool
+    {
+        if(!isset($state['verifiedFrom'],$state['verifiedThrough']))return false;
+        $zone=new \DateTimeZone('Europe/Istanbul');
+        $start=new \DateTimeImmutable($from.' 00:00:00',$zone);
+        $end=new \DateTimeImmutable($to.' 23:59:59',$zone);
+        $through=$state['verifiedThrough'];
+        return $state['verifiedFrom']<=$start->getTimestamp()&&$through>=$start->getTimestamp()
+            &&($through>=$end->getTimestamp()||($to===(new \DateTimeImmutable('now',$zone))->format('Y-m-d')
+                &&$through>=time()-DirectOrderReconciliation::INTERVAL-3600));
+    }
+
+    public static function period(array $period,array $state=[]):array
     {
         $period['returnedOrders']=null;
         $period['returnCents']=null;
         $period['amountCents']=null;
-        if(!$period['orders']){
+        if(!$period['orders']&&(!isset($period['from'],$period['to'])||!self::verified($state,$period['from'],$period['to']))){
             foreach([...array_keys(TurnoverAmounts::ZERO),...array_keys(SourceSalesAmounts::ZERO),'grossCents','cancelCents','salesCents'] as $key)$period[$key]=null;
         }
-        if(isset($period['previous']))$period['previous']=self::period($period['previous']);
+        if(isset($period['previous']))$period['previous']=self::period($period['previous'],$state);
         return $period;
     }
 

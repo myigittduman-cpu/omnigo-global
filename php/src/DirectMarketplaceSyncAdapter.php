@@ -146,7 +146,11 @@ final class DirectMarketplaceSyncAdapter implements ScheduledReadAdapter
             DirectOrderReconciliation::append($state['referenceDraft'],$covered);
             if($next===null){
                 $state['referenceRange']=[$state['from'],$state['through']];
-                $this->delay=DirectOrderReconciliation::INTERVAL;
+                // Align the first complete creation scan to the Istanbul day boundary.
+                $clock=new \DateTimeImmutable('now',new \DateTimeZone('Europe/Istanbul'));
+                $nextDay=$clock->setTime(0,16);
+                if($nextDay<=$clock)$nextDay=$nextDay->modify('+1 day');
+                $this->delay=min(DirectOrderReconciliation::INTERVAL,max(60,$nextDay->getTimestamp()-time()));
             }
         }elseif($this->type==='stock'){
             $state['catalogStartedAt']??=time();
@@ -380,9 +384,19 @@ final class DirectMarketplaceSyncAdapter implements ScheduledReadAdapter
                 $order['grossCents']=$previous['grossCents'];
         }
         if($this->provider==='ciceksepeti'){
-            $lines=array_replace(array_column($previous['products']??[],null,'lineId'),array_column($order['products'],null,'lineId'));
+            $lines=array_column($previous['products']??[],null,'lineId');
+            foreach($order['products'] as $line){
+                $id=$line['lineId'];
+                $prior=$lines[$id]??[];
+                if(!isset($line['flowerTotalCents'])&&isset($prior['flowerTotalCents'])
+                    &&$prior['quantity']===$line['quantity']&&$prior['sku']===$line['sku']){
+                    $line['flowerTotalCents']=$prior['flowerTotalCents'];
+                }
+                $lines[$id]=$line;
+            }
             if(count($lines)>1000)throw new SyncFailure(422);
             $order['products']=array_values($lines);
+            $order['grossCents']=DirectMarketplacePages::flowerTotal($order['products']);
             $order['directLineStates']=array_replace($previous['directLineStates']??[],$order['directLineStates']);
             $states=array_unique($order['directLineStates']);
             $order['state']=count($states)===1?reset($states):'MIXED';

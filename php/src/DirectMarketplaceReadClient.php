@@ -22,7 +22,8 @@ final class DirectMarketplaceReadClient
         return match($provider){
             'shopify'=>$this->shopify($config,$deadline)->orders($cursor,$start,$end),
             'amazontr'=>$this->amazon('/orders/2026-01-01/orders',[
-                'marketplaceIds'=>self::AMAZON_TURKEY,'lastUpdatedAfter'=>$start,'lastUpdatedBefore'=>$end,
+                'marketplaceIds'=>self::AMAZON_TURKEY,($byCreation?'createdAfter':'lastUpdatedAfter')=>$start,
+                ($byCreation?'createdBefore':'lastUpdatedBefore')=>$end,
                 'maxResultsPerPage'=>$size,'includedData'=>$amazonDelivery?'FULFILLMENT,PROCEEDS,RECIPIENT,PACKAGES':'FULFILLMENT,PROCEEDS',
                 'paginationToken'=>$cursor,
             ],$config,$deadline),

@@ -161,7 +161,8 @@ final class Repository
         }
         $result['salesToday']=SalesCalendar::today($result['sales'],includeTurnover:$protected);
         foreach($result['marketplaceSales']['channels'] as $item)if(in_array($item['channel'],$snapshotChannels,true)&&$item['available']){
-            $today=$item['periods']['today'];$result['salesToday']['channels'][]=['channel'=>$item['channel'],'available'=>$today['available'],'netCents'=>$today['amountCents'],'orders'=>$today['orders'],'asOf'=>$item['asOf']];
+            $today=$item['periods']['today'];$result['salesToday']['channels'][]=['channel'=>$item['channel'],'available'=>$today['available'],'netCents'=>$today['amountCents'],'orders'=>$today['orders'],'asOf'=>$item['asOf']]
+                +array_intersect_key($today,TurnoverAmounts::ZERO);
         }
         if($range===null&&$projection->enabled($company))$result=UndeliveredSales::dashboard($result,$month);
         if($range!==null){$result['sales']=DashboardDateRange::sales($result['marketplaceSales'],$month);$result['dateRange']=$range;}

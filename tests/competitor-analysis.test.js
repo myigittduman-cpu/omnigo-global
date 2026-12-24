@@ -15,6 +15,16 @@ const row={name:'Product',sku:'ABC-02',listingKey:'a'.repeat(64),quantity:2,stat
  priceCents:166600,competitorCents:155500,ownOfferRank:2,buyboxWon:false,competitorAt:stamp(-30000)};
 const page={provider:'Trendyol',filter:'active',ready:true,showPrices:true,pageSize:100,page:0,total:1,items:[row]};
 const render=(changes,user=state())=>competitorTable(user,'Trendyol',{...page,...changes},now);
+test('Hepsiburada separates seller rank from verified competitor prices',()=>{
+ const provider='Hepsiburada';
+ const ranked={...row,sku:'ONLYRANK',competitorCents:null,ownOfferRank:1,buyboxWon:null};
+ const data={...page,provider,total:2,items:[ranked,{...row,listingKey:'b'.repeat(64)}]};
+ const view=competitorTable(state(),provider,data,now);
+ assert.ok(view.indexOf('ABC-02')>=0&&view.indexOf('ABC-02')<view.indexOf('ONLYRANK'));
+ assert.match(view,/Rakip fiyatı bildirilmedi/);
+ assert.match(competitorTable(state(),provider,data,now,'mine'),/ONLYRANK/);
+ assert.doesNotMatch(competitorTable(state(),provider,data,now,'priced'),/ONLYRANK/);
+});
 const changed=patch=>render({items:[{...row,...patch}]});
 
 test('One anonymous Buybox notice on a confirmed page refresh, no replay on filters or late reads',()=>{
@@ -110,7 +120,7 @@ test('Fresh prices, comparisons, rank, explicit buybox loss and Istanbul time',(
  assert.ok(changed({priceCents:144400}).includes('−'+money(11100)));
  assert.ok(changed({priceCents:155500}).includes(money(0)));
  const rankOnly=changed({competitorCents:null,ownOfferRank:1,buyboxWon:true});
- assert.match(rankOnly,/<td>—<\/td><td>—<\/td>\s*<td>1<\/td><td>Sizde<\/td>/);
+ assert.match(rankOnly,/Rakip fiyatı bildirilmedi<\/small><\/td><td>—<\/td>\s*<td>1<\/td><td>Sizde<\/td>/);
  assert.match(changed({competitorAt:stamp(-21600000)}),/<time /);
 });
 

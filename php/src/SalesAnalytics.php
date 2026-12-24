@@ -109,7 +109,10 @@ final class SalesAnalytics
                 foreach($days as &$value)$value['returnedOrders']=null;
                 unset($value);
             }
-            if($direct)$totals=DirectOrderSales::period($totals);
+            if($direct){
+                $totals=DirectOrderSales::period($totals+compact('from','to'),$state);
+                unset($totals['from'],$totals['to']);
+            }
             $totals['netCents']=$direct?null:$totals['grossCents']-$totals['cancelCents']-$totals['returnCents'];
             return [...$base,'available'=>true,'panelBasis'=>['idefix'=>'before_discounts','pazarama'=>'buyer_payment'][$provider]??'invoice','refundsVerified'=>$refundsVerified,'totals'=>$totals,'products'=>array_slice($products,$page*$limit,$limit),'topProducts'=>$top,'productCount'=>count($products),'pageSize'=>$limit,'hasMore'=>count($products)>($page+1)*$limit,'days'=>$days,
                 'missingProductOrders'=>$missing,'unknownQuantities'=>$unknownQuantities,'partialHistory'=>$coverageStart>$start||$separateCoverage||$unverifiedDays!==[],

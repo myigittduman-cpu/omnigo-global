@@ -16,13 +16,13 @@ final class SalesPeriodMetrics
         ];
     }
 
-    public static function marketplace(array $orders,array $windows,\DateTimeImmutable $from,\DateTimeImmutable $through,bool $refundsVerified,bool $customerView=false,bool $direct=false): array
+    public static function marketplace(array $orders,array $windows,\DateTimeImmutable $from,\DateTimeImmutable $through,bool $refundsVerified,bool $customerView=false,bool $direct=false,array $state=[]): array
     {
         $periods=[];
         foreach($windows as $key=>[$start,$end]){
             $value=SalesSummaryPeriods::window($orders,$start,$end,$from,$through);
             if(!$value['available'])continue;
-            if($direct)$value=DirectOrderSales::period($value);
+            if($direct)$value=DirectOrderSales::period($value,$state);
             $periods[$key]=[
                 'turnoverCents'=>$value[$customerView?'salesTurnoverCents':'turnoverCents'],
                 'returnCents'=>$refundsVerified?$value['returnCents']:null,
