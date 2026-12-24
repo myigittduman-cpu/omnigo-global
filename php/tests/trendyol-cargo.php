@@ -49,6 +49,10 @@ try{
     blocked(404,fn()=>$service->run($admin,1,['packageId'=>'888']+$input));
     blocked(404,fn()=>$service->run($admin,1,$input+['shipmentId'=>'2'],false,true));
     check(!$calls,'Invalid scope reached remote');
+    $package['supplierId']=321;blocked(409,$get);
+    $package['supplierId']=0;
+    check($get()['barcode']==='00123','V2 zero header must require a valid seller on every line');
+    unset($package['lines'][0]['sellerId']);blocked(409,$get);
     $package['lines'][0]['sellerId']=234;blocked(409,$get);$package['lines'][0]['sellerId']=123;
     $package['shipmentPackageStatus']='Shipped';check(!$get()['choices'],'Closed package offered');$package['shipmentPackageStatus']='Created';
     $preview=$get();

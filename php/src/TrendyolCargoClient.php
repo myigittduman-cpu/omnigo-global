@@ -48,7 +48,8 @@ final class TrendyolCargoClient
         $seller=(string)$config['supplierId'];
         try{TrendyolPackageOwner::verify($row,$seller);}
         catch(SyncFailure){Http::fail(409,'Paket satıcısı doğrulanamadı.');}
-        if(array_key_exists('supplierId',$row)&&(string)$row['supplierId']!==$seller)Http::fail(409,'Paket satıcısı uyuşmuyor.');
+        // V2 may return a zero header. PackageOwner already required matching sellers on every line in that case.
+        if(array_key_exists('supplierId',$row)&&!in_array((string)$row['supplierId'],['0',$seller],true))Http::fail(409,'Paket satıcısı uyuşmuyor.');
         $status=$row['shipmentPackageStatus']??'';
         $open=in_array($status,['Created','Picking'],true)&&empty($row['micro'])&&empty($row['commercialExport'])
             &&empty($row['fastDelivery'])&&($row['deliveryType']??'normal')==='normal';
