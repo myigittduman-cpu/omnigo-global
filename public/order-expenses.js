@@ -42,11 +42,38 @@ export function recordExpense(document,order,save){
   };
   dialog.showModal();
 }
+export function linkInvoice(document,row,save){
+  const dialog=document.createElement('dialog');
+  dialog.className='panel';
+  dialog.style.cssText='width:min(440px,92vw);max-height:90dvh;overflow:auto;padding:22px;color:inherit;background:var(--panel,#212c3d);border:1px solid #95825c;border-radius:16px;overflow-wrap:anywhere';
+  dialog.innerHTML='<form style="display:grid;gap:14px"><strong>Trendyol · '+esc(row.type)+' · '+money(row.amount)+'</strong>'+
+    '<span>'+esc(row.doc||'—')+' · '+esc(row.date.split('-').reverse().join('/'))+'</span>'+
+    '<label>Sipariş numarası<input name="order" inputmode="numeric" pattern="[1-9][0-9]{2,39}" value="'+esc(row.order)+'" required></label>'+
+    '<small>Yalnızca belgeden doğruladığınız numarayı girin. Eşleştirme ek gider oluşturmaz.</small>'+
+    '<small role="alert"></small><div><button class="btn" type="button">Vazgeç</button> '+
+    '<button class="btn primary" type="submit">Eşleştir</button> '+
+    (row.manual?'<button class="btn" type="submit" formnovalidate value="remove">Bağı kaldır</button>':'')+'</div></form>';
+  document.body.append(dialog);
+  dialog.addEventListener('close',()=>dialog.remove(),{once:true});
+  dialog.querySelector('button').onclick=()=>dialog.close();
+  const form=dialog.querySelector('form');
+  form.onsubmit=async event=>{
+    event.preventDefault();
+    const order=event.submitter?.value==='remove'?'':form.elements.order.value;
+    if(!window.confirm(order?'Belge '+order+' numaralı siparişle eşleştirilsin mi?':'Sipariş bağlantısı kaldırılsın mı?'))return;
+    const buttons=form.querySelectorAll('[type=submit]');
+    buttons.forEach(b=>b.disabled=true);
+    try{await save({...row.target,order});dialog.close();}
+    catch(error){form.querySelector('[role=alert]').textContent=error.message||'Kaydedilemedi.';buttons.forEach(b=>b.disabled=false);}
+  };
+  dialog.showModal();
+}
+
 export function deductionInvoices(source){
   if(source===undefined)return '';
   if(!source)return '<p class="report-note">Trendyol kesinti faturaları için tam aktarım bekleniyor.</p>';
   const date=day=>esc(day.split('-').reverse().join('/'));
-  const rows=source.items.map(row=>'<tr><td>'+date(row.date)+'</td><td>'+esc(row.type)+'</td><td>'+esc(row.doc||'—')+'</td><td>'+esc(row.order||'Sipariş eşleşmedi')+'</td><td>'+money(row.amount)+'</td></tr>').join('');
+  const rows=source.items.map((row,index)=>'<tr><td>'+date(row.date)+'</td><td>'+esc(row.type)+'</td><td>'+esc(row.doc||'—')+'</td><td>'+esc(row.order||'Sipariş eşleşmedi')+(row.manual?' · Yönetici eşleştirmesi':'')+(row.target?' <button type="button" class="btn" data-link-invoice="'+index+'">'+(row.manual?'Düzenle':'Siparişle eşleştir')+'</button>':'')+'</td><td>'+money(row.amount)+'</td></tr>').join('');
   const at=new Date(source.checkedAt*1000).toLocaleString('tr-TR',{dateStyle:'short',timeStyle:'short',timeZone:'Europe/Istanbul'});
   return '<details class="report-note" open><summary><strong>Trendyol · Kesinti faturaları</strong> · '+source.items.length+' belge · Tanımlanan cezalar '+money(source.penalties)+'</summary>'+
     '<p>İşlem tarihine göre · Kaynak kapsamı '+date(source.first)+' – '+date(source.last)+' · Son kontrol '+esc(at)+'</p>'+

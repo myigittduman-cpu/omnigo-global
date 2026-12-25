@@ -12,6 +12,53 @@ const option=(labels,selected='')=>Object.entries(labels).map(([key,label])=>htm
 const lower=value=>value.toLocaleLowerCase('tr-TR');
 const fields=item=>Object.entries(details).map(([name,label])=>html`<label>${t(label)}<input name="${name}" maxlength="500" value="${esc(item[name]||'')}"></label>`).join('');
 
+const domains={hepsiburada:'hepsiburada.com',n11:'n11.com',idefix:'idefix.com',pazarama:'pazarama.com',koctas:'koctas.com.tr',pttavm:'pttavm.com',trendyol:'trendyol.com',ciceksepeti:'ciceksepeti.com',mediamarkt:'mediamarkt.com.tr',amazontr:'amazon.com.tr',teknosa:'teknosa.com'};
+const searchable=item=>item?.kind==='support'&&Object.hasOwn(domains,item.provider)&&/^[a-z0-9][a-z0-9_-]{3,99}$/i.test(item.ticket);
+export function matchingCaseMail(item,message){
+ if(!searchable(item)||message.labels?.some(label=>['SENT','DRAFT','TRASH','SPAM'].includes(label)))return false;
+ const address=String(message.from||'').trim();
+ const sender=(address.match(/^[^<>]*<([^<>]+)>$/)?.[1]||address).toLowerCase();
+ if(!/^[^@\s<>]+@[a-z0-9.-]+$/.test(sender)||!('.'+sender.split('@')[1]).endsWith('.'+domains[item.provider]))return false;
+ return String(message.subject||'').toLowerCase().split(/[^\p{L}\p{N}_-]+/u).includes(item.ticket.toLowerCase());
+}
+
+// Mail stays private to the administrator. Never persist messages into shared case history.
+async function previewCaseMail(shell,company,item,panel){
+ const active=()=>shell.active()&&shell.body.contains(panel);
+ const get=async(path,params)=>api('/gmail/'+path+'?'+new URLSearchParams({company,...params}),'GET',undefined,{signal:shell.signal});
+ const status=panel.querySelector('p');
+ try{
+  const {accounts}=await get('mailboxes',{});
+  if(!active())return;
+  const boxes=accounts.filter(box=>box.email&&/^customer:[1-9]\d*$/.test(box.id));
+  if(!boxes.length){status.textContent=t('Bu mağazaya bağlı posta kutusu yok.');return;}
+  let partial=false,count=0;
+  for(const {id:mailbox} of boxes){
+   if(!active())return;
+   try{
+    const q='subject:"'+item.ticket+'" from:'+domains[item.provider];
+    const list=await get('list',{mailbox,folder:'all',q});
+    if(list.nextPage)partial=true;
+    for(const thread of list.items){
+     if(!active())return;
+     if(!/^[a-z0-9_-]{1,80}$/i.test(thread.id))continue;
+     const {messages}=await get('thread',{mailbox,id:thread.id});
+     if(!active())return;
+     for(const message of messages.filter(msg=>matchingCaseMail(item,msg))){
+      const entry=document.createElement('details'),header=document.createElement('summary'),body=document.createElement('p');
+      header.textContent=stamp(message.date)+' · '+message.subject;
+      body.textContent=message.body||t('Metin içeriği bulunamadı.');
+      entry.style.overflowWrap='anywhere';
+      body.style.whiteSpace='pre-wrap';
+      entry.append(header,body);panel.append(entry);count++;
+     }
+    }
+   }catch{partial=true;}
+  }
+  if(active())status.textContent=(count?count+' '+t('olası eşleşme.'):t('Eşleşen ileti bulunamadı.'))+' '+(partial?t('Tarama kısmi.'):'');
+ }catch{if(active())status.textContent=t('Posta kutuları kontrol edilemedi.');}
+}
+
 export function caseDetail(data,item){
  const fresh=!item,canEdit=item?.version?data.reply:data.create;
  const history=(item?.history||[]).slice().reverse().map(row=>html`<article class="support-message"><header><strong>${esc(row.author)} · ${row.event==='response'?t('Pazaryeri yanıtı'):t('Not')}</strong><time>${stamp(row.date)} · ${t(states[row.status])}</time></header><p>${esc(row.note)}</p></article>`).join('');
@@ -66,7 +113,9 @@ export async function openMarketplaceCases(state,source){
  function detail(item){
   if(!shell.active())return;
   shell.title(item?t(kinds[item.kind]):t('Pazaryeri talebi kaydet'));
-  shell.show(caseDetail(data,item));
+  const mail=state.user?.role==='admin'&&searchable(item);
+  shell.show(caseDetail(data,item)+(mail?html`<article class="support-message" data-case-mail><strong>Mağaza postası · Yalnızca yönetici</strong><p role="status">Talep numarası aranıyor…</p><small>İletileri paylaşmadan önce göndereni ve mağazayı doğrulayın. Önizlemeler kayda eklenmez.</small></article>`:''));
+  if(mail)void previewCaseMail(shell,token.company,item,shell.body.querySelector('[data-case-mail]'));
   const form=shell.body.querySelector('form');
   let changed=false,saving=false;
   shell.body.querySelector('[data-back-list]').onclick=()=>{if(!saving&&(!changed||window.confirm(t('Kaydedilmemiş değişikliklerden vazgeçilsin mi?'))))showList();};

@@ -191,8 +191,14 @@ final class InventoryMarketplaceStatus
         return $this->read($company,'','all',0,'',$key,$includeTeknosa)['items'][0]??throw new \OutOfBoundsException('Stok kartı bulunamadı.');
     }
 
+    /** Internal projection only. Public listing and exports never expose this evidence. */
+    public function analysisSnapshot(int $company):array
+    {
+        return $this->read($company,'','all',0,'',includeTeknosa:true,presence:'all',export:true,analysis:true);
+    }
+
     private function read(int $company,string $provider,string $filter,int $page,string $query,?string $single=null,bool $includeTeknosa=false,
-        int $pageSize=10,string $presence='',string $target='',bool $export=false):array
+        int $pageSize=10,string $presence='',string $target='',bool $export=false,bool $analysis=false):array
     {
         $now=time();
         $channels=(new InventoryStatusCoverage($this->db,$this->directStore))->channels($company,$now,includeTeknosa:$includeTeknosa);
@@ -254,6 +260,9 @@ final class InventoryMarketplaceStatus
                 [$group,$other]=self::primaryOffer($group,$channel);
                 if($export){
                     $cell=self::market($group,$channel['complete'],isset($uncertain[$key][$name]));
+                    if($analysis&&count($group)===1&&!$other&&!empty($group[0]['attached'])&&isset($group[0]['identifiers'])){
+                        $cell['source']=$group[0]['identifiers'];
+                    }
                     unset($cell['offers']);
                     $cell['offerCount']=count($group);
                     $cell['presence']=self::presence($offers[$key][$name]??[],$channel,isset($uncertain[$key][$name]));
@@ -286,7 +295,7 @@ final class InventoryMarketplaceStatus
             unset($channel['saleProofStart'],$channel['since'],$channel['verifiedStart']);
             $providers[]=$channel;
         }
-        return ['cardCount'=>count($cards),'providers'=>$providers,'items'=>$items,'total'=>$total,'page'=>$page,
+        return ($analysis?['identityCards'=>$cards]:[])+['cardCount'=>count($cards),'providers'=>$providers,'items'=>$items,'total'=>$total,'page'=>$page,
             'pageSize'=>$pageSize,'provider'=>$provider,'filter'=>$filter]+($compare?compact('presence','target','presenceCounts'):[])
             +($export?['company'=>$company,'companyName'=>$this->db->one('SELECT name FROM companies WHERE id=?',[$company])['name']??'']:[]);
     }

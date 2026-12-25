@@ -54,6 +54,11 @@ final class TrendyolDeductionInvoices
         return $scan;
     }
 
+    public static function penalty(string $type):bool
+    {
+        return in_array($type,['Tedarik Edememe','Geç Kargolama','Geç Gönderim','İptal Cezası'],true);
+    }
+
     public static function report(array $published,string $from,string $to,bool $includeDocument=false):?array
     {
         $snapshot=$published['deductions']??null;
@@ -63,9 +68,9 @@ final class TrendyolDeductionInvoices
         $items=[];$penalties=0;
         foreach($snapshot['items'] as $row){
             if($row['date']<$from||$row['date']>$to)continue;
-            $row['penalty']=in_array($row['type'],['Tedarik Edememe','Geç Kargolama','Geç Gönderim','İptal Cezası'],true);
+            $row['penalty']=self::penalty($row['type']);
             if($row['penalty'])$penalties+=$row['amount'];
-            if(!$includeDocument)unset($row['doc']);
+            if(!$includeDocument)unset($row['doc'],$row['target']);
             $items[]=$row;
         }
         usort($items,static fn($a,$b)=>strcmp($b['date'],$a['date']));

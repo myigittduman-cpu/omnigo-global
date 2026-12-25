@@ -76,6 +76,25 @@ try{
     try{$reader->sales($config,$scan,time()+10);throw new RuntimeException('Hatalı hareket kabul edildi');}catch(SyncFailure){}
  }
  check(!$db->one("SELECT id FROM records WHERE kind='payments'"),'Banka tahsilatı veya manuel ödeme kaydı oluşmaz');
+ Omnigo\AccountSettingsSchema::install($db);
+ Omnigo\ProfitabilitySchema::install($db);
+ $db->run("INSERT INTO profitability_orders VALUES(1,'trendyol','a','123',100),(2,'trendyol','b','456',100),(1,'trendyol','c','789',2100000000)");
+ $snap['published']['deductions']['items']=[['date'=>'2026-12-16','doc'=>'F1','type'=>'Tedarik Edememe','amount'=>30000,'order'=>'']];
+ $store->writeState(1,'trendyol_paid_orders',$snap,$store->state(1,'trendyol_paid_orders'));
+ $links=new Omnigo\InvoiceOrderLinks($db,Omnigo\DeliveryCipher::withKey(random_bytes(32)));
+ $admin=['role'=>'admin','id'=>1];
+ $target=$links->resolve(1,$snap['published'],true)['deductions']['items'][0]['target'];
+ foreach([[['role'=>'client'],1,'123',403],[$admin,2,'123',409],[$admin,1,'456',422],[$admin,1,'789',422]] as [$actor,$company,$order,$code]){
+    try{$links->save($actor,$company,$target+['order'=>$order]);throw new RuntimeException('Invalid match');}
+    catch(Omnigo\HttpError $e){check($e->getCode()===$code,'Expected denial');}
+ }
+ $links->save($admin,1,$target+['order'=>'123']);
+ $linked=$links->resolve(1,$snap['published'],false)['deductions']['items'][0];
+ check($linked['order']==='123'&&!isset($linked['target']),'No client write reference');
+ try{$links->save($admin,1,$target+['order'=>'']);throw new RuntimeException('Stale write');}
+ catch(Omnigo\HttpError $e){check($e->getCode()===409,'Version');}
+ $links->save($admin,1,[...$target,'version'=>1,'order'=>'']);
+ check(!$links->resolve(1,$snap['published'],true)['deductions']['items'][0]['manual'],'Unlink');
  $vault->save(1,[...$config,'apiSecret'=>'changed-secret'],'trendyol');
  check(TrendyolPaymentOrderSync::latest($db,1)===null,'Önceki API bağlantısının sonucu yeni bağlantıya taşınmaz');
 }finally{unlink($key);}

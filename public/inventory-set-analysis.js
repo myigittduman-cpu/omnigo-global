@@ -5,20 +5,22 @@ import {confirmAction} from './action-confirmation.js';
 import {displayMoneyAmount,parseMoneyAmount} from './money-value.js';
 import {priceFloor,setProjection} from './inventory-set-projection.js';
 
-function table(columns,rows){
+function table(columns,rows,action=false){
  return '<div class="comparison-scroll" tabindex="0"><table class="comparison-table"><thead><tr>'+
   columns.map(name=>'<th scope="col">'+esc(name)+'</th>').join('')+'</tr></thead><tbody>'+
-  rows.map(row=>'<tr>'+row.map(value=>'<td>'+esc(String(value))+'</td>').join('')+'</tr>').join('')+'</tbody></table></div>';
+  rows.map((row,i)=>'<tr>'+row.map(value=>'<td>'+esc(String(value))+'</td>').join('')+
+   (action?'<td><button class="btn" type="button" data-inspect="'+i+'">İlanları incele</button></td>':'')+'</tr>').join('')+'</tbody></table></div>';
 }
 
-export function bindSetAnalysis(dialog,{endpoint,company,alive}){
+export function bindSetAnalysis(dialog,{endpoint,company,alive,inspect}){
  const section=dialog.querySelector('[data-set-analysis]'),body=section.querySelector('div');
  const chosen=new Set(),drafts=new Map();
  let request=null,timer=null,offset=0,filter='',query='';
+ let showMatches=false;
  let activeId='',version=0,recipeName='',dirty=false,saving=false,notice='';
  const signature=()=>activeId||[...chosen].sort().join(':');
  const cancel=()=>{clearInterval(timer);request?.abort();request=null;};
- function render({cards,providers,issues,prices,costs,sets,saved=[],canSave=false}){
+ function render({cards,providers,issues,prices,costs,sets,matches=[],saved=[],canSave=false}){
   function choose(item){
    activeId=item?.id||'';version=item?.version||0;recipeName=item?.sku||'';
    dirty=false;notice='';
@@ -53,6 +55,9 @@ export function bindSetAnalysis(dialog,{endpoint,company,alive}){
     '<button type="button" class="btn primary" data-save>Reçeteyi kaydet</button></div></div>'+
     '<p role="status" data-notice></p>':'')+
    '<h3>Eşleşme ve fark kontrolü</h3><p>Kanal fiyatları kampanya veya komisyon nedeniyle farklı olabilir.</p>'+
+   '<div class="dialog-actions"><button type="button" class="btn" data-findings>Bulgular ('+issues.length+')</button>'+
+   '<button type="button" class="btn" data-matches>Tekil eşleşmeler ('+matches.length+')</button></div>'+
+   '<p data-guide></p><p data-inspect-status role="status"></p>'+
    '<label>Stok kodu, kanal veya bulgu ara<input type="search" data-find autocomplete="off"></label>'+
    '<div data-issues></div><nav class="comparison-pages"><button class="btn" data-prev type="button">Önceki</button>'+
    '<span data-range></span><button class="btn" data-next type="button">Sonraki</button></nav>';
@@ -126,12 +131,45 @@ export function bindSetAnalysis(dialog,{endpoint,company,alive}){
       return [name,value.quantity??'—',...(prices?[value.priceCents===null?'—':money(value.priceCents)]:[]),value.limiting.join(', ')||'—'];
      }));
   }
+  const verified=matches.filter(item=>index.has(item.key)).map(item=>[
+   item.sku,item.evidence.join(' · '),item.missing.length?'Eksik ilan · '+item.missing.join(', '):'Doğrulanmış eksik yok',item.key
+  ]);
+  for(const name of ['findings','matches'])field(name).onclick=()=>{
+   showMatches=name==='matches';offset=0;results();
+  };
   function results(){
    filter=find.value;
-   const hits=issues.filter(row=>match(row.join(' '),filter));
+   field('findings').setAttribute('aria-pressed',String(!showMatches));
+   field('matches').setAttribute('aria-pressed',String(showMatches));
+   field('inspect-status').textContent='';
+   field('guide').textContent=showMatches?'Aktif ilanın stok kodu veya geçerli barkodu tek bir kartla eşleşti. Eksik ilanlar yalnızca tam kataloglarda belirlenir. Otomatik işlem yapılmaz.':'';
+   const hits=(showMatches?verified:issues).filter(row=>match(row.slice(0,3).join(' '),filter));
    offset=Math.max(0,Math.min(offset,Math.floor((hits.length-1)/10)*10));
-   field('issues').innerHTML=hits.length?table(['Stok kodu','Kanal','Bulgu'],hits.slice(offset,offset+10)):
-    (filter?'Eşleşen bulgu yok.':'Bağlı ilanlarda bulgu yok.');
+   const page=hits.slice(offset,offset+10);
+   const canInspect=showMatches&&prices&&typeof inspect==='function';
+   const columns=showMatches?['Stok kodu','Kaynak ve kanıt','Öneri',...(canInspect?['Detay']:[])]:['Stok kodu','Kanal','Bulgu'];
+   field('issues').innerHTML=hits.length?table(columns,page.map(row=>row.slice(0,3)),canInspect):
+    (showMatches?'Tekil eşleşme bulunamadı.':filter?'Eşleşen bulgu yok.':'Bağlı ilanlarda bulgu yok.');
+   field('issues').onclick=async event=>{
+    const button=event.target.closest('[data-inspect]');
+    if(!button||!alive()||button.disabled||!canInspect)return;
+    const key=page[Number(button.dataset.inspect)]?.[3];
+    if(!index.has(key))return;
+    button.disabled=true;
+    const message=field('inspect-status');
+    message.textContent='İlanlar doğrulanıyor…';
+    try{
+     const data=await api(endpoint('/marketplace-status?'+new URLSearchParams({key})));
+     if(!alive()||!body.contains(button)||!section.open)return;
+     const item=data.items?.[0];
+     if(data.showPrices===false||data.items?.length!==1||item?.key!==key||item.sku!==index.get(key).sku||
+        item.barcode!==index.get(key).barcode||!inspect(item,button)){
+      throw new Error('Kart doğrulanamadı. Tekrar deneyin.');
+     }
+     message.textContent='';
+    }catch(error){if(alive()&&body.contains(button))message.textContent=error.message;}
+    finally{button.disabled=false;}
+   };
    field('prev').disabled=offset===0;field('next').disabled=offset+10>=hits.length;
    field('range').textContent=hits.length?(offset+1)+'–'+Math.min(offset+10,hits.length)+' / '+hits.length:'0';
   }

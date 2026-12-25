@@ -28,8 +28,12 @@ final class ProfitabilityReport
         $meta=[...compact('from','to','channel','marketplaces','startedAt'),'pageSize'=>$pageSize,
             'limitedByActivation'=>$active!==null&&$active>$start->getTimestamp(),
             'commissionBasisPoints'=>null,'shippingCents'=>null,'calculationBasis'=>'marketplace_deductions'];
+        $invoices=[];
         if($documents&&in_array('Trendyol',$marketplaces,true)&&in_array($channel,['all','Trendyol'],true)){
-            $meta['trendyolInvoices']=TrendyolDeductionInvoices::report(TrendyolPaymentOrderSync::latest($this->db,$company)??[],$from,$to,$admin);
+            $links=new InvoiceOrderLinks($this->db,new DeliveryCipher(dirname(__DIR__).'/storage/backup.key'));
+            $snapshot=$links->resolve($company,TrendyolPaymentOrderSync::latest($this->db,$company)??[],$admin);
+            $meta['trendyolInvoices']=TrendyolDeductionInvoices::report($snapshot,$from,$to,$admin);
+            $invoices=TrendyolDeductionInvoices::report($snapshot,'0000-01-01','9999-12-31',$admin)['items']??[];
         }
         if($effectiveStart===null||$effectiveStart>$end->getTimestamp()||($channel!=='all'&&!in_array($channel,$marketplaces,true)))return [...$meta,'page'=>1,'total'=>0,'rows'=>[]];
         $scope='company_id=? AND ordered_at BETWEEN ? AND ? AND '.MarketplaceVisibility::sql();
@@ -38,7 +42,7 @@ final class ProfitabilityReport
             $scope.=' AND provider=?';
             $args[]=array_search($channel,OrderList::PROVIDERS,true);
         }
-        return $this->db->transaction(function()use($documents,$admin,$company,$scope,$args,$page,$meta,$pageSize){
+        return $this->db->transaction(function()use($invoices,$documents,$admin,$company,$scope,$args,$page,$meta,$pageSize){
             $total=(int)$this->db->one('SELECT COUNT(*) AS n FROM profitability_orders WHERE '.$scope,$args)['n'];
             $page=min($page,max(1,intdiv(max(0,$total-1),$pageSize)+1));
             $orders=$this->db->all('SELECT * FROM profitability_orders WHERE '.$scope.
@@ -52,7 +56,8 @@ final class ProfitabilityReport
             $ledger=new OrderExpenseLedger($this->db,new DeliveryCipher(dirname(__DIR__).'/storage/backup.key'));
             $expenses=$documents?$ledger->report($company,$scope,$args,$orders,$admin):['details'=>[],'summary'=>null];
             $linked=[];
-            foreach($meta['trendyolInvoices']['items']??[] as $invoice){
+            foreach($invoices as $invoice){
+                unset($invoice['target']);
                 if($invoice['order']!=='')$linked[$invoice['order']][]=$invoice;
             }
             foreach($orders as $i=>$order){

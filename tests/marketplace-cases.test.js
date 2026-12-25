@@ -21,3 +21,14 @@ test('returns drilldown requires support access',()=>{
  assert.doesNotMatch(returnsView(model),/data-return-case/);
  assert.match(returnsView({...model,marketCases:true}),/data-return-case="0"/);
 });
+
+test('store mailbox preview requires an exact ticket and matching sender domain',async()=>{
+ const {matchingCaseMail}=await import('../public/marketplace-cases.js');
+ const item={kind:'support',ticket:'ABC-1234',provider:'n11'};
+ const mail={from:'n11 <reply@destek.n11.com>',subject:'Re: [ABC-1234]'};
+ assert.ok(matchingCaseMail(item,mail));
+ for(const invalid of [{subject:'ABC-12345'},{from:'reply@badn11.com'},{from:'reply@n11.com.example.org'},{labels:['SENT']},{labels:['SPAM']}])
+  assert.equal(matchingCaseMail(item,{...mail,...invalid}),false);
+ for(const invalid of [{kind:'return'},{ticket:'001" OR is:unread'},{provider:'unknown'}])
+  assert.equal(matchingCaseMail({...item,...invalid},mail),false);
+});

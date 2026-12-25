@@ -24,9 +24,35 @@ final class InventorySetAnalysis
         Http::json($this->read($company,$prices,$costs)+['canSave'=>($user['role']??'')==='admin']);
     }
 
+    private static function identity(string $field,string $value):string
+    {
+        $value=trim($value);
+        return $field==='barcode'?(InventoryProductMatch::barcode($value)?:$value):InventoryLiveSkuIdentity::normalize($value);
+    }
+
+    /** A contradictory identifier vetoes even an exact SKU match. */
+    private static function proof(array $source,array $card,array $byCode):?array
+    {
+        $facts=[];$codes=[];
+        foreach(['sku','gtin','ean','barcode'] as $type){
+            $field=$type==='sku'?'sku':'barcode';
+            $code=self::identity($field,(string)($source[$type]??''));
+            if($code==='')continue;
+            if(isset($codes[$field])&&$codes[$field]!==$code)return null;
+            $codes[$field]=$code;
+            $expected=self::identity($field,(string)$card[$field]);
+            $keys=$byCode[$field][$code]??[];
+            if(($expected!==''&&$expected!==$code)||($keys&&$keys!==[$card['key']]))return null;
+            if($keys&&($field==='sku'||InventoryProductMatch::barcode($code)!=='')){
+                $facts[$field]=($field==='sku'?'SKU ':'Barkod ').$card[$field];
+            }
+        }
+        return array_values($facts);
+    }
+
     public function read(int $company,bool $prices,bool $costs=false):array
     {
-        $page=(new InventoryMarketplaceStatus($this->db))->listing($company,['presence'=>'all','export'=>'xlsx']);
+        $page=(new InventoryMarketplaceStatus($this->db))->analysisSnapshot($company);
         $cards=array_column($page['items'],null,'key');
         $costs=$prices&&$costs;
         if($costs){
@@ -37,34 +63,45 @@ final class InventorySetAnalysis
                 }
             }
         }
-        $byCode=[];$issues=[];$sets=[];
-        foreach($cards as $key=>$card){
+        $byCode=[];$issues=[];$sets=[];$matches=[];
+        foreach($page['identityCards'] as $key=>$card){
             foreach(['sku','barcode'] as $field){
-                $code=trim((string)$card[$field]);
+                $code=self::identity($field,(string)$card[$field]);
                 if($code!=='')$byCode[$field][$code][]=$key;
             }
         }
         foreach($cards as $key=>&$card){
             $ambiguous=false;
             foreach(['sku'=>'Stok kodu','barcode'=>'Barkod'] as $field=>$label){
-                $code=trim((string)$card[$field]);
+                $code=self::identity($field,(string)$card[$field]);
                 if($code==='')$issues[]=[$card['sku'],'Stok Kartları',$label.' eksik'];
                 elseif(count($byCode[$field][$code])>1){
                     $issues[]=[$card['sku'],'Stok Kartları',$label.' birden çok karta bağlı'];
                     $ambiguous=true;
                 }
             }
-            $quantities=[];$amounts=[];$offers=[];
+            $quantities=[];$amounts=[];$offers=[];$proof=[];$missing=[];$conflict=$ambiguous;
             foreach($card['markets'] as $provider=>$market){
                 if($market['presence']==='review'||$market['offerCount']>1||$market['status']==='conflict'){
+                    $conflict=true;
                     $issues[]=[$card['sku'],$provider,'İlan eşleşmesini inceleyin'];
                     continue;
                 }
                 if($market['presence']!=='present'||!in_array($market['status'],['active','out_of_stock'],true)){
+                    if($market['presence']==='missing')$missing[]=$provider;
                     if($market['offerCount']&&$market['status']==='unknown')$issues[]=[$card['sku'],$provider,'Güncel ilan doğrulanamadı'];
                     continue;
                 }
                 if($ambiguous)continue;
+                if(isset($market['source'])){
+                    $facts=self::proof($market['source'],$card,$byCode);
+                    if($facts===null){
+                        $conflict=true;
+                        $issues[]=[$card['sku'],$provider,'İlan kodu veya barkodu stok kartıyla çelişiyor'];
+                        continue;
+                    }
+                    if($facts&&$market['status']==='active')$proof[]=$provider.' · '.implode(' + ',$facts);
+                }
                 $qty=$market['quantity'];
                 $price=$market['priceCents'];
                 if(is_int($qty))$quantities[$qty]=true;
@@ -74,6 +111,7 @@ final class InventorySetAnalysis
                 }
                 $offers[$provider]=['quantity'=>$qty]+($prices?['priceCents'=>$price]:[]);
             }
+            if(!$conflict&&$proof)$matches[]=['key'=>$key,'sku'=>$card['sku'],'evidence'=>$proof,'missing'=>$missing];
             $card['markets']=$offers;
             if(count($quantities)>1)$issues[]=[$card['sku'],'Pazaryerleri','Stok adetleri farklı'];
             if(count($amounts)>1)$issues[]=[$card['sku'],'Pazaryerleri','Kanal fiyatları farklı'];
@@ -95,12 +133,13 @@ final class InventorySetAnalysis
                     }
                     $keys=[];
                     foreach($parts as $part){
-                        $matches=is_string($part)?($byCode['sku'][$part]??[]):[];
-                        if(count($matches)!==1||isset($bundles[$part])||isset($keys[$matches[0]])){
+                        $components=is_string($part)?($byCode['sku'][self::identity('sku',$part)]??[]):[];
+                        if(count($components)!==1||!isset($cards[$components[0]])||trim($cards[$components[0]]['sku'])!==$part
+                            ||isset($bundles[$part])||isset($keys[$components[0]])){
                             $issues[]=[$sku,'Web sitesi','Bağlı ilanlarda tekil kart eşleşmesi doğrulanamadı'];
                             continue 2;
                         }
-                        $keys[$matches[0]]=true;
+                        $keys[$components[0]]=true;
                     }
                     if(count($keys)>1)$sets[]=['sku'=>$sku,'keys'=>array_keys($keys)];
                     if($prices&&($product['priceCents']??0)>0){
@@ -122,6 +161,6 @@ final class InventorySetAnalysis
         foreach($saved as $definition){
             if(array_diff_key(array_flip($definition['keys']),$cards))$issues[]=[$definition['sku'],'Set reçetesi','Bileşen bulunamadı'];
         }
-        return ['cards'=>array_values($cards)]+compact('company','prices','costs','issues','sets','providers','saved');
+        return ['cards'=>array_values($cards)]+compact('company','prices','costs','issues','sets','providers','saved','matches');
     }
 }

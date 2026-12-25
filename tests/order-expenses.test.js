@@ -23,3 +23,11 @@ test('Linked invoices are informative and never double-subtracted',()=>{
  assert.match(expenseLines(row,0),/Tedarik Edememe/);
  assert.doesNotMatch(expenseLines(row,0),/Ek gider sonrası|data-expense/);
 });
+
+test('Only a scoped invoice target offers manual assignment',async()=>{
+ const {deductionInvoices}=await import('../public/order-expenses.js');
+ const row={date:'2026-12-16',type:'Tedarik Edememe',amount:30000,order:''};
+ const render=item=>deductionInvoices({items:[item],first:row.date,last:row.date,penalties:30000,checkedAt:1798144560});
+ assert.doesNotMatch(render(row),/data-link-invoice/);
+ assert.match(render({...row,target:{version:1}}),/data-link-invoice="0"/);
+});

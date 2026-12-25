@@ -73,7 +73,13 @@ export function openMarketplaceStatus({endpoint,company,current,onCreate,notice}
  const table=list.querySelector('[data-comparison-table]'),pages=list.querySelector('nav');
  const alive=()=>dialog.open&&dialog.isConnected&&current();
  bindIdentifierCopy(dialog,alive);
- if(!notice)bindSetAnalysis(dialog,{endpoint,company,alive});
+ if(!notice)bindSetAnalysis(dialog,{endpoint,company,alive,inspect:(item,button)=>{
+  if(!alive()||!data||data.showPrices===false||model.loading||selected||list.hidden)return false;
+  previousScroll=dialog.scrollTop;
+  trigger=button;
+  showDetail(item);
+  return true;
+ }});
  let renderedPager='';
  const model={provider:'',target:'',presence:'',query:'',filter:'all',page:0,pageSize:10},read=latestPageRead(model,alive);
  const pair=list.querySelector('.listing-pair'),counts=list.querySelector('.listing-counts');

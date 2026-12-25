@@ -1,4 +1,4 @@
-import {recordExpense} from './order-expenses.js';
+import {recordExpense,linkInvoice} from './order-expenses.js';
 import {api} from './api.js';
 import {customerCan} from './customer-access.js';
 import {paintContent} from './content-paint.js';
@@ -154,6 +154,15 @@ export function bindFinanceReport(root,state) {
   root.addEventListener('click',async event=>{
     const button=event.target.closest('button');
     if(!button||button.disabled)return;
+    if(button.hasAttribute('data-link-invoice')&&valid()&&view==='financeProfitability'&&state.user.role==='admin'){
+      const invoice=model.report?.trendyolInvoices?.items[Number(button.dataset.linkInvoice)];
+      if(invoice?.target)linkInvoice(document,invoice,async data=>{
+        if(!valid())throw Error('Mağaza değişti. Raporu tekrar açın.');
+        await api('/finance/profitability/invoice-link','POST',{...data,company:token.company});
+        if(valid())await refresh();
+      });
+      return;
+    }
     if(button.hasAttribute('data-expense')&&valid()&&view==='financeProfitability'&&state.user.role==='admin'){
       const order=model.report?.rows[Number(button.dataset.expense)];
       if(order?.expenseTarget)recordExpense(document,order,async data=>{

@@ -9,6 +9,13 @@ final class FinanceOverviewRoutes
 
     public function handle(string $path, string $method, array $user): void
     {
+        if($path==='/api/finance/profitability/invoice-link'){
+            Security::admin($user);
+            if($method!=='POST')Http::fail(405,'İşlem desteklenmiyor.');
+            $data=Http::body(4096);
+            $company=$this->security->company($user,$data['company']??null);
+            Http::json((new InvoiceOrderLinks($this->db,new DeliveryCipher(dirname(__DIR__).'/storage/backup.key')))->save($user,$company,$data));
+        }
         if($path==='/api/finance/profitability/expenses'){
             Security::admin($user);
             if($method!=='POST')Http::fail(405,'İşlem desteklenmiyor.');
