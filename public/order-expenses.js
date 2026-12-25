@@ -19,12 +19,22 @@ export function expenseLines(order,index){
 }
 export function recordExpense(document,order,save){
   const dialog=document.createElement('dialog');
-  dialog.className='panel';
-  dialog.style.cssText='width:min(440px,92vw);max-height:90dvh;overflow:auto;padding:22px;color:inherit;background:var(--panel,#212c3d);border:1px solid #95825c;border-radius:16px';
-  dialog.innerHTML='<form style="display:grid;gap:14px"><strong>Ek gider · '+esc(order.orderNumber)+'</strong><small>Ekstreye dahil olmayan belgeleri girin. Düzeltmeler için alacak belgesini eksi tutarla kaydedin.</small>'+
-    '<label>Kesinti türü<select name="kind">'+Object.entries(labels).map(([k,label])=>'<option value="'+k+'">'+label+'</option>').join('')+'</select></label>'+
-    '<label>Belge tarihi<input type="date" name="date" required></label><label>Fatura veya belge numarası<input name="document" maxlength="64" required></label>'+
-    '<label>Tutar (TL)<input name="amount" inputmode="decimal" required placeholder="0,00"></label><small role="alert"></small><div><button class="btn" type="button">Vazgeç</button> <button class="btn primary" type="submit">Kaydet</button></div></form>';
+  dialog.className='finance-entry';
+  dialog.setAttribute('aria-label','Ek gider');
+  const options=Object.entries(labels).map(([key,label])=>'<option value="'+key+'">'+label+'</option>').join('');
+  dialog.innerHTML=`<form>
+    <header><strong>Ek gider</strong><span>Sipariş #${esc(order.orderNumber)}</span></header>
+    <p>Yalnızca ekstreye dahil olmayan belgeleri girin.</p>
+    <div class="finance-entry-fields">
+      <label>Kesinti türü<select name="kind">${options}</select></label>
+      <label>Belge tarihi<input type="date" name="date" required></label>
+      <label>Fatura veya belge numarası<input name="document" maxlength="64" placeholder="Belge numarası" required></label>
+      <label>Tutar (TL)<input name="amount" inputmode="decimal" required placeholder="0,00"></label>
+    </div>
+    <small>Düzeltme için alacak belgesinin tutarını eksi olarak girin.</small>
+    <small role="alert"></small>
+    <footer><button class="btn" type="button">Vazgeç</button><button class="btn primary" type="submit">Kaydet</button></footer>
+  </form>`;
   document.body.append(dialog);
   dialog.addEventListener('close',()=>dialog.remove(),{once:true});
   dialog.querySelector('button').onclick=()=>dialog.close();
@@ -44,15 +54,15 @@ export function recordExpense(document,order,save){
 }
 export function linkInvoice(document,row,save){
   const dialog=document.createElement('dialog');
-  dialog.className='panel';
-  dialog.style.cssText='width:min(440px,92vw);max-height:90dvh;overflow:auto;padding:22px;color:inherit;background:var(--panel,#212c3d);border:1px solid #95825c;border-radius:16px;overflow-wrap:anywhere';
-  dialog.innerHTML='<form style="display:grid;gap:14px"><strong>Trendyol · '+esc(row.type)+' · '+money(row.amount)+'</strong>'+
-    '<span>'+esc(row.doc||'—')+' · '+esc(row.date.split('-').reverse().join('/'))+'</span>'+
+  dialog.className='finance-entry';
+  dialog.setAttribute('aria-label','Sipariş eşleştirme');
+  dialog.innerHTML='<form><header><strong>Trendyol · '+esc(row.type)+' · '+money(row.amount)+'</strong>'+
+    '<span>'+esc(row.doc||'—')+' · '+esc(row.date.split('-').reverse().join('/'))+'</span></header>'+
     '<label>Sipariş numarası<input name="order" inputmode="numeric" pattern="[1-9][0-9]{2,39}" value="'+esc(row.order)+'" required></label>'+
     '<small>Yalnızca belgeden doğruladığınız numarayı girin. Eşleştirme ek gider oluşturmaz.</small>'+
-    '<small role="alert"></small><div><button class="btn" type="button">Vazgeç</button> '+
+    '<small role="alert"></small><footer><button class="btn" type="button">Vazgeç</button> '+
     '<button class="btn primary" type="submit">Eşleştir</button> '+
-    (row.manual?'<button class="btn" type="submit" formnovalidate value="remove">Bağı kaldır</button>':'')+'</div></form>';
+    (row.manual?'<button class="btn" type="submit" formnovalidate value="remove">Bağı kaldır</button>':'')+'</footer></form>';
   document.body.append(dialog);
   dialog.addEventListener('close',()=>dialog.remove(),{once:true});
   dialog.querySelector('button').onclick=()=>dialog.close();

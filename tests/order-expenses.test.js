@@ -31,3 +31,14 @@ test('Only a scoped invoice target offers manual assignment',async()=>{
  assert.doesNotMatch(render(row),/data-link-invoice/);
  assert.match(render({...row,target:{version:1}}),/data-link-invoice="0"/);
 });
+
+test('Financial forms use the external stylesheet under strict style policies',async()=>{
+ const {recordExpense,linkInvoice}=await import('../public/order-expenses.js');
+ for(const open of [recordExpense,linkInvoice]){
+  const dialog={setAttribute(){},addEventListener(){},showModal(){},querySelector(){return {}}};
+  open({createElement:()=>dialog,body:{append(){}}},{orderNumber:'<a>',order:'123',type:'Fee',date:'2026-12-16',amount:30000},()=>{});
+  assert.equal(dialog.className,'finance-entry');
+  assert.doesNotMatch(dialog.innerHTML,/style=|<a>/);
+  assert.match(dialog.innerHTML,/<header>.*<strong>.*<footer>.*type="submit"/s);
+ }
+});

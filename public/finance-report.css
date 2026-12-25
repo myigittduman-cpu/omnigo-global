@@ -295,3 +295,47 @@ html .workspace .finance-report.reporting .finance-metrics > article > strong {
   min-inline-size:32px;padding-inline:6px
  }
 }
+
+/* Native financial entry dialogs share the report theme, outside the workspace. */
+body dialog.finance-entry[open] {
+ position:fixed;inset:0;margin:auto;box-sizing:border-box;
+ width:min(552px,calc(100vw - 28px));max-width:none;
+ height:fit-content;max-height:calc(100dvh - 28px);
+ overflow:auto;overscroll-behavior:contain;padding:clamp(18px,3vw,26px);
+ border:1px solid var(--control-border,#b99e668c);border-radius:16px;
+ text-align:left;overflow-wrap:anywhere;
+}
+dialog.finance-entry form,dialog.finance-entry label {
+ display:grid;grid-template-columns:minmax(0,1fr);gap:16px;margin:0;min-width:0;
+}
+dialog.finance-entry :is(header,footer) {
+ display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;
+ margin:0;padding:0 0 16px;border-bottom:1px solid var(--control-border,#c7aa7240);
+}
+dialog.finance-entry header strong {font-size:20px;line-height:1.3}
+dialog.finance-entry header span {
+ font-size:13px;font-weight:600;border-radius:8px;background:#c7aa721a;
+ border:1px solid var(--control-border,#c7aa725a);padding:6px 10px;
+}
+dialog.finance-entry :is(small,p) {margin:0;font-size:14px;line-height:1.5}
+dialog.finance-entry small {font-size:13px}
+dialog.finance-entry small:not([role]) {opacity:.85}
+dialog.finance-entry [role=alert]:empty {display:none}
+dialog.finance-entry [role=alert] {font-weight:600}
+dialog.finance-entry .finance-entry-fields {
+ display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:18px 16px;
+}
+dialog.finance-entry label {gap:8px;font-size:14px;font-weight:600;align-content:end}
+dialog.finance-entry label :is(input,select) {
+ box-sizing:border-box;width:100%;min-width:0;max-width:100%;height:44px;
+ font:inherit;font-size:16px;font-weight:400;padding:0 12px;
+ border:1px solid var(--control-border,#8194ae66);border-radius:8px;
+}
+dialog.finance-entry footer {
+ padding:18px 0 0;border:0;border-top:1px solid var(--control-border,#c7aa7240);justify-content:flex-end;
+}
+dialog.finance-entry footer .btn {min-width:100px;min-height:44px}
+@media(max-width:540px){
+ dialog.finance-entry .finance-entry-fields {grid-template-columns:minmax(0,1fr);gap:14px}
+ dialog.finance-entry footer .btn {flex:1 1 94px;min-width:0}
+}
