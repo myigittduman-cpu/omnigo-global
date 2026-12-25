@@ -1,4 +1,5 @@
 import {api} from './api.js';
+import {adminWorkspaceMenuAvailable} from './admin-hidden-menus.js';
 import {contentError,loadingState} from './content-state.js';
 import {sameWorkspace,workspaceToken} from './workspace-context.js';
 import {esc,money} from './ui.js';
@@ -25,7 +26,7 @@ const captions=new Map([
  ['Olağandışı bir durum var mı?','Olağandışı'],
  ['Fiyat sapmaları','Sapmalar']
 ]);
-const titles={sales:'Satış özeti',summary:'Günlük özet',priorities:'Öncelikler',health:'Bağlantılar',stock:'Stok durumu',price:'Fiyat önerisi',competitors:'Rakip analizi',price_anomaly:'Fiyat sapmaları',anomaly:'Satış analizi',compare:'Mağaza karşılaştırması',payouts:'Hakedişler',profit:'Kârlılık'};
+const titles={listing_coverage:'Pazaryeri ilanları',sales:'Satış özeti',summary:'Günlük özet',priorities:'Öncelikler',health:'Bağlantılar',stock:'Stok durumu',price:'Fiyat önerisi',competitors:'Rakip analizi',price_anomaly:'Fiyat sapmaları',anomaly:'Satış analizi',compare:'Mağaza karşılaştırması',payouts:'Hakedişler',profit:'Kârlılık'};
 function renderReport(container,result){
  const add=(parent,tag,value)=>{
   const element=document.createElement(tag);
@@ -157,6 +158,17 @@ export function aiSession(state){
  };
 }
 
+export function aiMarketplaceTarget(state,session,result){
+ if(result?.intent!=='listing_coverage'||result.status!=='ok'||result.openMarketplaceAnalysis!==true)return null;
+ const company=Number(session.company);
+ const current=()=>session.current()&&state.user?.role==='admin'&&Number(session.company)===company&&
+  Number(state.company)===company&&Number(state.data?.company?.id)===company&&
+  state.data.workspaceAccess?.grants?.inventory?.viewMarketplaceStocks!==false&&adminWorkspaceMenuAvailable(state,'stockCards');
+ if(!Number.isSafeInteger(company)||company<1||!current())return null;
+ const endpoint=path=>'/inventory'+path+(path.includes('?')?'&':'?')+new URLSearchParams({company});
+ return {company,current,endpoint};
+}
+
 export function aiQuestions(suggestions){
  const options=Array.isArray(suggestions)?suggestions.filter(item=>typeof item==='string'&&item.trim()&&item.length<=400):[];
  return [...new Set([daily,...options])].slice(0,12);
@@ -282,6 +294,38 @@ function openAi(state,app){
  restoreButton.innerHTML=spark+'Omnigo AI';
  restoreButton.onclick=()=>display(true);
  let pendingScroll=null;
+ let navigationRevision=0,redirectHint=null;
+ function cancelRedirect(){
+  navigationRevision++;
+  redirectHint?.remove();
+  redirectHint=null;
+ }
+ signal.addEventListener('abort',cancelRedirect,{once:true});
+ document.addEventListener('visibilitychange',cancelRedirect,{signal});
+ document.addEventListener('pointerdown',cancelRedirect,{capture:true,signal});
+ document.addEventListener('keydown',cancelRedirect,{capture:true,signal});
+ input.addEventListener('input',cancelRedirect,{signal});
+ async function showAnalysis(target,revision,view){
+  const ready=()=>!signal.aborted&&revision===navigationRevision&&!document.hidden&&!dialog.hidden&&
+   picker.hidden&&state.view===view&&target.current()&&!document.querySelector('dialog[open]');
+  try{
+   if(!ready())return;
+   const {openMarketplaceStatus}=await import('./marketplace-status.js');
+   if(!ready())return;
+   const existing=Array.from(app.querySelectorAll('[data-tab-select^="dialog:"]'))
+    .find(button=>button.textContent===t('Pazaryeri Analizi'));
+   if(existing)existing.click();
+   else openMarketplaceStatus({...target,compareListings:true});
+   display(false,false,true);
+  }catch{
+   if(ready()&&redirectHint){
+    redirectHint.textContent=t('Tablo açılamadı. Stok Yönetimi üzerinden Pazaryeri Analizi’ni açabilirsiniz.');
+    redirectHint=null;
+   }
+  }finally{
+   if(revision===navigationRevision)cancelRedirect();
+  }
+ }
  function scrollToReply(){
   if(dialog.hidden||!pendingScroll)return;
   log.scrollTop=pendingScroll.offsetTop-log.offsetTop-12;
@@ -301,6 +345,7 @@ function openAi(state,app){
   app.querySelector('[data-omnigo-ai]')?.setAttribute('aria-expanded','false');
  }
  function display(visible,restore=false,minimized=false){
+  if(!visible)cancelRedirect();
   if(!visible)for(const block of log.querySelectorAll('.ai-text,.ai-bars')){
    for(const effect of block.getAnimations({subtree:true}))if(Number.isFinite(effect.effect?.getComputedTiming().endTime))effect.finish();
   }
@@ -371,6 +416,8 @@ function openAi(state,app){
     question=match.question;
    }
   }
+  cancelRedirect();
+  const revision=navigationRevision,view=state.view;
   switcher.disabled=true;
   send.disabled=true;
   for(const button of options.querySelectorAll('button'))button.disabled=true;
@@ -389,6 +436,17 @@ function openAi(state,app){
    if(!session.current()||signal.aborted)return;
    if(typeof result?.answer!=='string'||!result.answer.trim())throw new Error();
    renderAnswer(reply,result);
+   const target=aiMarketplaceTarget(state,session,result);
+   if(target&&revision===navigationRevision&&view===state.view&&!dialog.hidden&&!document.hidden&&!document.querySelector('dialog[open]')){
+    redirectHint=document.createElement('small');
+    redirectHint.textContent=t('Ayrıntılar için Pazaryeri Analizi açılıyor…');
+    reply.append(redirectHint);
+    setTimeout(()=>void showAnalysis(target,revision,view),2700);
+   }else if(admin&&result.intent==='listing_coverage'&&result.status==='ok'&&result.openMarketplaceAnalysis===true&&Number(session.company)!==Number(state.company)){
+    const hint=document.createElement('p');
+    hint.textContent=t('Tabloyu görmek için önce portalda da bu mağazayı seçin.');
+    reply.querySelector('.ai-text').append(hint);
+   }
    if(admin)reply.querySelector('.ai-speaker').append(' · '+label.textContent);
    revealAnswer(reply);
    if(!result.status||result.status==='ok')session.answered(question);

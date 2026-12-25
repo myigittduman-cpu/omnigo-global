@@ -1,6 +1,32 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {aiQuestions,aiSession,resolveAiCompany} from '../public/omnigo-ai.js';
+import {aiMarketplaceTarget,aiQuestions,aiSession,resolveAiCompany} from '../public/omnigo-ai.js';
+
+test('listing coverage opens only the active authorized admin store on an explicit success flag',()=>{
+ const state={company:3,user:{role:'admin',id:8},companies:[{id:3},{id:4}],
+  data:{company:{id:3},workspaceAccess:{pages:{inventory:'shown'},grants:{inventory:{view:true,viewMarketplaceStocks:true}}}}};
+ const result={intent:'listing_coverage',status:'ok',openMarketplaceAnalysis:true};
+ const session=aiSession(state);
+ const target=aiMarketplaceTarget(state,session,result);
+ assert.equal(target.company,3);
+ assert.equal(target.endpoint('/marketplace-status?page=1'),'/inventory/marketplace-status?page=1&company=3');
+ for(const change of [{intent:'stock'},{status:'denied'},{openMarketplaceAnalysis:'true'},{openMarketplaceAnalysis:false}]){
+  assert.equal(aiMarketplaceTarget(state,session,{...result,...change}),null);
+ }
+ session.select(4);
+ assert.equal(target.current(),false);
+ assert.equal(aiMarketplaceTarget(state,session,result),null);
+ for(const change of [
+  s=>s.user.role='client',s=>s.data.company.id++,s=>s.data.workspaceAccess.pages.inventory='hidden',
+  s=>s.data.workspaceAccess.grants.inventory.viewMarketplaceStocks=false,s=>s.data.workspaceAccess.grants.inventory.view=false
+ ]){
+  const copy=structuredClone(state);
+  const before=aiMarketplaceTarget(copy,aiSession(copy),result);
+  change(copy);
+  assert.equal(before.current(),false);
+  assert.equal(aiMarketplaceTarget(copy,aiSession(copy),result),null);
+ }
+});
 
 test('suggestions stay inside the supplied scope and input limit',()=>{
  assert.deepEqual(aiQuestions(null),['Günlük özet']);

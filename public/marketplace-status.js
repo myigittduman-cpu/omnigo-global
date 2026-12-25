@@ -20,7 +20,7 @@ export function resolvedComparisonItem(result,requestedKey){
  return item;
 }
 
-export function openMarketplaceStatus({endpoint,company,current,onCreate,notice}){
+export function openMarketplaceStatus({endpoint,company,current,onCreate,notice,compareListings=false}){
  const dialog=document.createElement('dialog');
  dialog.className='inventory-dialog stock-comparison-dialog';
  dialog.setAttribute('aria-labelledby','comparison-title');
@@ -449,6 +449,6 @@ export function openMarketplaceStatus({endpoint,company,current,onCreate,notice}
  }
  showDesktopDialog(dialog);
  if(notice)void openNotice();
- else void load();
+ else void load(compareListings?{presence:'all'}:{});
  return dialog;
 }

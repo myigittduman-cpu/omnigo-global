@@ -45,7 +45,10 @@ final class OmnigoAssistant
         $stock=new AssistantInventory($this->db);
         $status='ok';
         $bars=[];
-        if (in_array($intent,['summary','priorities'],true)) {
+        $open=false;
+        if ($intent==='listing_coverage') {
+            $answer=(new AssistantCoverage($this->db))->answer($user,$company,$question,$open);
+        } elseif (in_array($intent,['summary','priorities'],true)) {
             $parts=array_filter([
                 AssistantHealth::answer($user,$company,true),
                 $inventory?$stock->answer($user,$company,'summary',$question):'',
@@ -71,6 +74,7 @@ final class OmnigoAssistant
         if($status==='ok'&&$amounts&&$view('analytics')&&in_array($intent,['sales','anomaly'],true)&&$bars){
             $response['bars']=$bars;
         }
+        if ($open) $response['openMarketplaceAnalysis']=true;
         return $response;
     }
 }
