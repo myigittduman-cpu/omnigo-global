@@ -19,7 +19,8 @@ final class MarketplaceSalesSummary
         if(!$includePeriodMetrics)$windows=['month'=>$windows['month']];
         $metrics=array_fill_keys(array_column($channels,'name'),[]);
         if($includePeriodMetrics)$oldest=min($oldest,...array_column($windows,0));
-        $read=function()use($company,$channels,$clock,$month,$monthStart,$monthEnd,$oldest,$zone,$range,$windows,$customerView,$homeMonth,&$metrics,&$items){
+        $archiveStart=min($monthStart,...array_column($windows,0));
+        $read=function()use($company,$channels,$clock,$month,$monthStart,$monthEnd,$archiveStart,$oldest,$zone,$range,$windows,$customerView,$homeMonth,&$metrics,&$items){
             foreach($channels as $channel){
                 $provider=self::REPORT_PROVIDERS[$channel['name']]??null;$base=['channel'=>$channel['name'],'available'=>false,'message'=>'Günlük satış aktarımı bekleniyor.'];
                 if(!$provider){$items[]=$base;continue;}
@@ -33,8 +34,8 @@ final class MarketplaceSalesSummary
                 $watermark=$ready?(new \DateTimeImmutable($state['watermark']))->setTimezone($zone):null;
                 $live=$ready&&!isset($state['scanEnd']);
                 $history=null;
-                if(!$live||$monthStart<$liveStart){
-                    $history=($this->archive??=new HistoricalSalesArchive($this->db))->snapshot($company,$provider,$monthStart,$monthEnd);
+                if(!$live||$archiveStart<$liveStart){
+                    $history=($this->archive??=new HistoricalSalesArchive($this->db))->snapshot($company,$provider,$archiveStart,$clock);
                     if($live&&$history&&$history['from']>=$liveStart)$history=null;
                 }
                 if(!$live){
@@ -47,11 +48,22 @@ final class MarketplaceSalesSummary
                 }
                 $from=$history['from']??$liveStart;
                 $through=min($clock,$live?$watermark:$history['untilExclusive']->modify('-1 microsecond'));
-                $gap=$history&&$live&&$history['untilExclusive']<$liveStart;
+                $archiveEnd=$history?($live?min($history['untilExclusive'],$liveStart):$history['untilExclusive']):null;
+                $gap=$history&&$live&&$archiveEnd<$liveStart;
                 $unknown=[];
                 foreach($history['unverifiedOrderTimes']??[] as $at){
-                    if(!$live||new \DateTimeImmutable($at)<$liveStart)$unknown[SalesCalendar::day($at)]=true;
+                    $instant=new \DateTimeImmutable($at);
+                    if($instant>=$from&&$instant<$archiveEnd&&$instant<=$through)$unknown[SalesCalendar::day($at)]=true;
                 }
+                $incomplete=static function(\DateTimeImmutable $start,\DateTimeImmutable $end)use($unknown,$gap,$archiveEnd,$liveStart):bool{
+                    if($gap&&$start<$liveStart&&$end>=$archiveEnd)return true;
+                    $first=$start->format('Y-m-d');$last=$end->format('Y-m-d');
+                    foreach($unknown as $day=>$_)if($day>=$first&&$day<=$last)return true;
+                    return false;
+                };
+                $verified=static fn(\DateTimeImmutable $start,\DateTimeImmutable $end):bool=>!$direct
+                    &&(!$live||$end<$liveStart||$provider!=='idefix'||($state['refundsVerified']??false)===true)
+                    &&(!$history||$start>=$archiveEnd||$end<$from||($history['refundsVerified']??false)===true);
                 $rows=[];
                 if($live){
                     $historyStart=$provider==='n11'?$oldest->modify('-4 days'):$oldest;
@@ -87,8 +99,13 @@ final class MarketplaceSalesSummary
                 if($provider==='n11')foreach(['seven','thirty'] as $key)$periods[$key]=N11SummaryPeriods::window($orders,$key,$clock,$from,$through);
                 $periods['month']=SalesSummaryPeriods::window($orders,$monthStart,$monthEnd,$from,$through);
                 if($direct)$periods=array_map(static fn(array $period)=>DirectOrderSales::period($period,$state),$periods);
-                if($gap&&$monthStart<$liveStart&&$monthEnd>=$history['untilExclusive'])$periods['month']['partial']=true;
-                if($unknown)$periods['month']['partial']=true;
+                if($gap||$unknown){
+                    $affected=static fn(array $p):bool=>$incomplete(new \DateTimeImmutable($p['from'],$zone),new \DateTimeImmutable($p['to'].' 23:59:59',$zone));
+                    foreach($periods as $key=>$period){
+                        if($affected($period))$periods[$key]['partial']=true;
+                        if(isset($period['previous'])&&($periods[$key]['partial']||$affected($period['previous'])))$periods[$key]['previous']=null;
+                    }
+                }
                 $chartEnd=$provider==='hepsiburada'?$clock->setTime(0,0)->modify('-1 second'):$clock;
                 $chartStart=$chartEnd->setTime(0,0)->modify('-29 days');$chartLabel='Son 30 gün';
                 if($provider==='n11'){$chartStart=new \DateTimeImmutable($periods['thirty']['from'].' 00:00:00',$zone);$chartLabel='Son 1 aylık satış';}
@@ -96,21 +113,31 @@ final class MarketplaceSalesSummary
                 $chart=[];for($day=$chartStart;$day<=$chartEnd;$day=$day->modify('+1 day')){
                     $value=SalesSummaryPeriods::window($orders,$day,min($clock,$day->setTime(23,59,59)),$from,$through);
                     $known=(!$direct||$value['orders']>0||DirectOrderSales::verified($state,$value['from'],$value['to']))&&$value['available']&&!$value['partial']&&!isset($unknown[$day->format('Y-m-d')])
-                        &&!($gap&&$day>=$history['untilExclusive']&&$day<$liveStart);$entry=['date'=>$day->format('Y-m-d')];
+                        &&!($gap&&$day->setTime(23,59,59)>=$archiveEnd&&$day<$liveStart);$entry=['date'=>$day->format('Y-m-d')];
                     foreach([...array_keys(TurnoverAmounts::ZERO),'amountCents','salesCents','panelSalesCents','platformDiscountCents','sellerDiscountCents','grossCents','cancelCents','returnCents','quantity','salesQuantity','orderedQuantity'] as $key)$entry[$key]=$known?$value[$key]:null;
                     if($direct)$entry['amountCents']=$entry['returnCents']=null;
                     $chart[]=$entry;
                 }
-                $refundsVerified=!$direct&&(!$live||$provider!=='idefix'||($state['refundsVerified']??false)===true)
-                    &&(!$history||($history['refundsVerified']??false)===true);
-                $metrics[$channel['name']]=SalesPeriodMetrics::marketplace($orders,$windows,$from,$through,$refundsVerified,$customerView,$direct,$state);
+                $refundsVerified=$verified($monthStart,$monthEnd);
+                foreach($windows as $key=>[$start,$end]){
+                    if(isset($metrics[$channel['name']][$key]))continue;
+                    if($gap&&$start>=$archiveEnd&&$end<$liveStart)continue;
+                    $window=SalesPeriodMetrics::marketplace($orders,[$key=>[$start,$end]],$from,$through,$verified($start,$end),$customerView,$direct,$state);
+                    if(!isset($window[$key]))continue;
+                    if($incomplete($start,$end))$window[$key]['partial']=true;
+                    $metrics[$channel['name']][$key]=$window[$key];
+                }
+                // An archive read solely for the comparison must not activate the selected period.
+                if(!$live&&($monthStart>=$archiveEnd||$monthEnd<$from)){
+                    if($ready)$base['message']='Satış aktarımı tamamlanıyor.';
+                    $items[]=$base;
+                    continue;
+                }
                 if($homeMonth){
                     // Reuse the Istanbul calendar snapshot, independent of the selected reporting period.
                     $current=$metrics[$channel['name']]['month']??null;
-                    $incomplete=$gap&&$windows['month'][0]<$liveStart&&$clock>=$history['untilExclusive'];
-                    foreach($unknown as $day=>$_)if(str_starts_with($day,$clock->format('Y-m')))$incomplete=true;
                     $periods['homeMonth']=[
-                        'available'=>$current!==null,'partial'=>$incomplete||!empty($current['partial']),
+                        'available'=>$current!==null,'partial'=>!empty($current['partial']),
                         'salesOrders'=>$current['salesOrders']??null,'salesTurnoverCents'=>$current['salesTurnoverCents']??null,
                     ];
                 }

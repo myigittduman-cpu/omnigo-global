@@ -82,6 +82,36 @@ try{
     check($merged['periods']['month']['orders']===2&&$merged['periods']['month']['grossCents']===7000,'Gece yarısı sınırında yalnız canlı değer sayılır');
     check(array_column($merged['days'],'grossCents')===[3000,4000],'Arşiv ve canlı grafik günleri ayrılır');
     check(!$read($other,'2026-08-01')['available'],'Arşiv diğer mağazaya taşınmaz');
+    $compare=static function(array $input,int $id)use($archivePath,$db):array{
+        if(file_put_contents($archivePath,json_encode($input,JSON_THROW_ON_ERROR))===false)throw new RuntimeException('Archive fixture write failed.');
+        $service=new MarketplaceSalesSummary($db,archive:new \Omnigo\HistoricalSalesArchive($db,$archivePath));
+        return $service->dashboard($id,[['name'=>'Koçtaş']],'2026-08',new DateTimeImmutable('2026-08-11T12:00:00+03:00'),
+            ['from'=>'2026-08-01','to'=>'2026-08-11'],includePeriodMetrics:true,homeMonth:true);
+    };
+    $comparison=$compare($fixture,$company);
+    $totals=$comparison['periodMetrics']['all'];
+    check($totals['previousMonth']['turnoverCents']===3000&&!$totals['previousMonth']['partial']
+        &&$totals['month']['turnoverCents']===4000&&$totals['year']['turnoverCents']===7000,
+        'Current filter must not hide prior-month history or duplicate the cutover order.');
+    check($compare($fixture,$other)['periodMetrics']['all']['previousMonth']['turnoverCents']===null,'Comparison must retain company scope.');
+    $fixture['providers']['koctas']['unverifiedOrderTimes']=['2026-07-15T16:00:00+03:00',$boundary];
+    $comparison=$compare($fixture,$company);
+    $totals=$comparison['periodMetrics']['all'];
+    $periods=$comparison['channels'][0]['periods'];
+    check($totals['previousMonth']['partial']&&!$totals['month']['partial']&&!$periods['month']['partial']
+        &&!$periods['homeMonth']['partial']&&$periods['thirty']['partial']&&!$periods['seven']['partial'],
+        'Unverified archive dates only affect overlapping windows before the live cutoff.');
+    unset($fixture['providers']['koctas']['unverifiedOrderTimes']);
+    $fixture['providers']['koctas']['untilExclusive']='2026-07-31T12:00:00+03:00';
+    $comparison=$compare($fixture,$company);
+    check($comparison['periodMetrics']['all']['previousMonth']['partial']&&!$comparison['periodMetrics']['all']['month']['partial']
+        &&$comparison['channels'][0]['periods']['thirty']['partial']&&!$comparison['channels'][0]['periods']['month']['partial'],
+        'A partial-day gap affects July and the rolling month but not August.');
+    $fixture['providers']['koctas']['refundsVerified']=false;
+    $comparison=$compare($fixture,$company);
+    check($comparison['periodMetrics']['all']['previousMonth']['returnCents']===null
+        &&$comparison['periodMetrics']['all']['month']['returnCents']===0&&$comparison['channels'][0]['refundsVerified'],
+        'Archive refund coverage cannot override verified live refunds.');
 }finally{unlink($archivePath);}
 $today=\Omnigo\SalesCalendar::day('now');
 $first=(new DateTimeImmutable($today))->modify('-400 days')->format('Y-m-d');
