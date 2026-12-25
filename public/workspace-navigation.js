@@ -1,3 +1,4 @@
+import {mountFeatureVisits} from './feature-visits.js';
 import {bindOverviewSalesDistribution} from './balanced-overview.js';
 import {usesVizyonaInventory} from './customer-workspace-standard.js';
 import {homeCard,homeDirectory,homeGroup,mountHomePanel} from './workspace-home.js';
@@ -135,6 +136,7 @@ export function resumeHomeCategory(app,categoryId){
 }
 // Keep the same controls mounted when navigating between full-page sections.
 export function mountWorkspaceNavigation(app,names,state,{reuseStructure=false,navigate}={}){
+ mountFeatureVisits(state);
  const existing=mountedNavigation.get(app);
  if(existing?.holder.isConnected){
   existing.refresh(!reuseStructure,names);

@@ -6,6 +6,12 @@ final class AccountSettingsRoutes
     public function __construct(private Database $db,private array $config){}
     public function handle(string $path,string $method,array $user): void
     {
+        if($path==='/api/feature-visits'){
+            if(!in_array($method,['GET','POST'],true))Http::fail(405,'İşlem desteklenmiyor.');
+            $data=$method==='GET'?$_GET:Http::body(512);
+            $visits=new FeatureVisits($this->db,new Security($this->db,$this->config));
+            Http::json($visits->request($user,$method,$data));
+        }
         if($path==='/api/custom-pages'&&$method==='GET'){
             $company=(new Security($this->db,$this->config))->company($user,$_GET['company']??$user['company_id']??null);
             Http::json((new ApplicationPageStore($this->db))->visible($user,$company));

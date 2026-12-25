@@ -187,3 +187,27 @@
   min-width:min(42vw,180px);max-width:min(42vw,180px);width:min(42vw,180px);
  }
 }
+
+/* Keep the set builder in normal flow, including its optional margin calculator. */
+dialog.stock-comparison-dialog [data-set-analysis] > div:not(:empty),
+dialog.stock-comparison-dialog [data-set-analysis] [data-policy]:not(:empty) {
+ display:grid;
+ grid-template-columns:minmax(0,1fr);
+ gap:14px;
+ align-content:start;
+}
+dialog.stock-comparison-dialog [data-set-analysis] > div:not(:empty) {padding-block:14px}
+dialog.stock-comparison-dialog [data-set-analysis] :is(p,h3) {margin:0;line-height:1.5}
+dialog.stock-comparison-dialog [data-set-analysis] > div > label {
+ display:grid;
+ gap:8px;
+ min-width:0;
+}
+dialog.stock-comparison-dialog [data-set-analysis] :is(input,select) {min-width:0;width:100%;box-sizing:border-box}
+dialog.stock-comparison-dialog [data-set-analysis] [data-selected]:not(:empty) {
+ display:flex;
+ flex-wrap:wrap;
+ gap:8px;
+}
+dialog.stock-comparison-dialog [data-set-analysis] [data-selected] .btn {white-space:normal;overflow-wrap:anywhere;max-width:100%}
+dialog.stock-comparison-dialog [data-set-analysis] :is(p,div):empty {display:none}

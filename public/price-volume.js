@@ -45,6 +45,7 @@ export function mountPriceVolume(root,state,r,current){
  if(!anchor?.after)return;
  const panel=document.createElement('details'),token=workspaceToken(state);
  panel.className='report-panel';
+ panel.dataset.volumeAnalysis='';
  panel.innerHTML=html`<summary><strong>Fiyat ve satış adedi</strong> · Önceki eşit dönemle karşılaştır</summary><div role="status"></div>`;
  anchor.after(panel);
  const host=panel.querySelector('div');
@@ -59,7 +60,8 @@ export function mountPriceVolume(root,state,r,current){
    if(!active()||!permitted(state,prior))return;
    const rows=volumeComparison(r,prior);
    host.innerHTML=rows.length?html`<p class="report-note">${esc(r.previousFrom)} – ${esc(r.previousTo)} ve ${esc(r.from)} – ${esc(r.to)}. İki dönemde de satılan aynı kodlu ürünlerin net tutarı adede bölünür. Değişim tek başına fiyatın satışa neden olduğunu göstermez.</p>
-   <div style="overflow:auto"><table><thead><tr><th>Pazaryeri</th><th>Stok kodu</th><th>Önceki birim</th><th>Son birim</th><th>Önceki adet</th><th>Son adet</th></tr></thead><tbody>${rows.map(p=>`<tr><td>${esc(p.channel)}</td><td>${esc(p.sku)}</td><td>${money(p.old)}</td><td>${money(p.price)}</td><td>${p.previous}</td><td>${p.recent}</td></tr>`).join('')}</tbody></table></div>`:html('<p>İki dönemde de doğrulanan ve ortalama birim fiyatı değişen ürün bulunamadı.</p>');
+   <div class="price-volume-table-scroll"><table><thead><tr><th>Pazaryeri</th><th>Stok kodu</th><th>Önceki birim</th><th>Son birim</th><th>Önceki adet</th><th>Son adet</th></tr></thead><tbody>${rows.map(p=>`<tr><td>${esc(p.channel)}</td><td>${esc(p.sku)}</td><td>${money(p.old)}</td><td>${money(p.price)}</td><td>${p.previous}</td><td>${p.recent}</td></tr>`).join('')}</tbody></table></div>`:html('<p>İki dönemde de doğrulanan ve ortalama birim fiyatı değişen ürün bulunamadı.</p>');
+   host.firstElementChild.dataset.volumeReady='';
    loaded=true;
   }catch{if(active())host.textContent='Önceki dönem doğrulanamadı. Tekrar açarak deneyin.';}
   finally{pending=false;}

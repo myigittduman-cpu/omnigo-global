@@ -46,7 +46,7 @@ export async function api(path,method='GET',data,{confirmed=false,signal,accessR
  if(path==='/login'||path==='/login/mfa/verify'||path==='/logout')void checkPortalMaintenance();
  applyWorkspaceDesign(result?.workspaceDesign);updateReviewNotice(result);
  const notificationStateWrite=method==='POST'&&/^\/notifications\/(?:read-all|dismiss-all|undo|[^/?]+\/\d+\/read)(?:\?|$)/.test(path);
- if(method!=='GET'&&path!=='/omnigo-ai'&&!notificationStateWrite&&!path.startsWith('/shipments/search')&&!path.startsWith('/push/')&&!path.startsWith('/chat/')&&!path.startsWith('/admin/marketplace-access'))clearPageSnapshots(saveOwner===csrf&&operatorOwner===operatorToken?path:'',data);
- if(saveOwner===csrf&&operatorOwner===operatorToken)reportSaveFeedback(path,method,result,data);
+ if(method!=='GET'&&path!=='/feature-visits'&&path!=='/omnigo-ai'&&!notificationStateWrite&&!path.startsWith('/shipments/search')&&!path.startsWith('/push/')&&!path.startsWith('/chat/')&&!path.startsWith('/admin/marketplace-access'))clearPageSnapshots(saveOwner===csrf&&operatorOwner===operatorToken?path:'',data);
+ if(path!=='/feature-visits'&&saveOwner===csrf&&operatorOwner===operatorToken)reportSaveFeedback(path,method,result,data);
  return result;
 }

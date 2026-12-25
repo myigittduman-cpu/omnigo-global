@@ -85,8 +85,8 @@ export function deductionInvoices(source){
   const date=day=>esc(day.split('-').reverse().join('/'));
   const rows=source.items.map((row,index)=>'<tr><td>'+date(row.date)+'</td><td>'+esc(row.type)+'</td><td>'+esc(row.doc||'—')+'</td><td>'+esc(row.order||'Sipariş eşleşmedi')+(row.manual?' · Yönetici eşleştirmesi':'')+(row.target?' <button type="button" class="btn" data-link-invoice="'+index+'">'+(row.manual?'Düzenle':'Siparişle eşleştir')+'</button>':'')+'</td><td>'+money(row.amount)+'</td></tr>').join('');
   const at=new Date(source.checkedAt*1000).toLocaleString('tr-TR',{dateStyle:'short',timeStyle:'short',timeZone:'Europe/Istanbul'});
-  return '<details class="report-note" open><summary><strong>Trendyol · Kesinti faturaları</strong> · '+source.items.length+' belge · Tanımlanan cezalar '+money(source.penalties)+'</summary>'+
+  return '<details class="report-note" data-deduction-list open><summary><strong>Trendyol · Kesinti faturaları</strong> · '+source.items.length+' belge · Tanımlanan cezalar '+money(source.penalties)+'</summary>'+
     '<p>İşlem tarihine göre · Kaynak kapsamı '+date(source.first)+' – '+date(source.last)+' · Son kontrol '+esc(at)+'</p>'+
-    (rows?'<div style="overflow:auto;max-height:19rem" tabindex="0"><table><thead><tr><th>Tarih</th><th>İşlem</th><th>Belge</th><th>Sipariş</th><th>Net kesinti</th></tr></thead><tbody>'+rows+'</tbody></table></div>':'Örtüşen tarihlerde belge bulunamadı.')+
+    (rows?'<div class="deduction-invoices-scroll" tabindex="0"><table><thead><tr><th>Tarih</th><th>İşlem</th><th>Belge</th><th>Sipariş</th><th>Net kesinti</th></tr></thead><tbody>'+rows+'</tbody></table></div>':'Örtüşen tarihlerde belge bulunamadı.')+
     '<small>Komisyon ve diğer ekstre kalemleri bilgi amaçlıdır. Aynı faturayı ek gider olarak tekrar girmeyin.</small></details>';
 }
