@@ -1,5 +1,5 @@
 import {currentLocale,html,t,text} from './i18n.js';
-import {date} from './ui.js';
+import {date,esc} from './ui.js';
 import {manualSalesTotals} from './manual-sales-view.js';
 import {analysisMeasures,formatSalesMeasure,visibleSalesBreakdown} from './analysis-metrics.js';
 
@@ -20,6 +20,19 @@ export function overviewMeasureBar(value,other){
  const maximum=Math.max(value,other);
  const width=maximum?Math.round(value/maximum*1000)/10:0;
  return html`<progress class="overview-measure-track" aria-hidden="true" max="100" value="${width}"></progress>`;
+}
+
+function coverageNote(period,fields){
+ const missing=period.missingChannels||{};
+ const visible=new Set(fields.map(([key])=>key));
+ const lines=[];
+ const add=(label,names)=>{if(names?.length)lines.push(esc(label+' · '+names.join(', ')))};
+ if(visible.has('turnover'))add('Cirosu eksik',missing.turnover);
+ if(visible.has('cancellationAmount'))add('İptal tutarı eksik',missing.cancelledTurnover);
+ if(visible.has('returnAmount'))add('İadesi doğrulanamadı',missing.returns);
+ add('Dönemin bir kısmı aktarıldı',missing.coverage);
+ if(!lines.length)return period.partial?html`<p class="sales-period-coverage">Kısmi aktarım · Mevcut kayıtlar</p>`:'';
+ return html`<div class="sales-period-coverage"><strong>Kısmi aktarım · Yalnız doğrulanmış tutarlar</strong><br>${lines.join('<br>')}</div>`;
 }
 
 export function salesPeriodMetrics(metrics,state){
@@ -47,7 +60,7 @@ export function salesPeriodMetrics(metrics,state){
    <header><h3>${t(label)}</h3><span>${date(period.from)} – ${date(period.to)}</span></header>
    <dl>${fields.map(([field,name,amount])=>html`<div><dt>${t(name)}</dt><dd>${formatSalesMeasure(current[field],amount)}${manual?.open?'':periodChange(current[field],prior[field])}${Boolean(manual?.open)===Boolean(other?.manual?.open)?overviewMeasureBar(current[field],other?.measures[field]):''}</dd></div>`).join('')}</dl>
    ${period.coverageFrom?html`<p class="sales-period-coverage">Aktarım başlangıcı · ${month(period.coverageFrom)}</p>`:''}
-   ${period.partial?html`<p class="sales-period-coverage">Kısmi aktarım · Mevcut kayıtlar</p>`:''}
+   ${manual?.open?'':coverageNote(period,fields)}
   </article>`;
  }).join('')}</section>`;
 }

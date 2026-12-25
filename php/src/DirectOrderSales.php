@@ -17,6 +17,21 @@ final class DirectOrderSales
         return in_array($provider,self::PROVIDERS,true);
     }
 
+    /** Only extend overlapping, complete creation-date checks within the same connection. */
+    public static function continuousStart(array $previous,array $current):?int
+    {
+        $valid=static fn(array $scan):bool=>($scan['total']??null)===0
+            &&in_array($scan['state']??null,['healthy','empty'],true);
+        $start=strtotime($current['from']??'');
+        $end=strtotime($current['through']??'');
+        if(!$valid($current)||!$start||!$end||$start>=$end)return null;
+        $last=strtotime($previous['through']??'');
+        $first=strtotime($previous['from']??'');
+        if(!$valid($previous)||!$first||!$last||$first>=$last||$last<$start||$last>$end||$first>$start)return $start;
+        $since=$previous['verifiedSince']??null;
+        return is_int($since)&&$since>0&&$since<=$first?$since:$first;
+    }
+
     public static function state(Database $db,int $company,string $provider):array
     {
         $key=DirectMarketplaceSyncAdapter::stateKey($company,$provider,'orders');
@@ -42,6 +57,8 @@ final class DirectOrderSales
                 &&($reference['connectionVersion']??null)===$state['connectionVersion']
                 &&($reference['lastThrough']??null)===$end
                 &&(new DirectMarketplaceStore($db))->version($company,$provider)===$state['connectionVersion']){
+                $since=$comparison['verifiedSince']??null;
+                if(is_int($since)&&$since>0&&$since<=$start)$start=$since;
                 $first=$first===false?$start:min($first,$start);
                 $verified=['verifiedFrom'=>$start,'verifiedThrough'=>min($through,$end)];
             }
@@ -86,11 +103,11 @@ final class DirectOrderSales
         $rows=$db->run("SELECT payload FROM recent_orders WHERE company_id=? AND provider=? AND SUBSTR($date,1,10) BETWEEN ? AND ?",[$company,$provider,$start,$end]);
         foreach($rows as $row){
             $order=json_decode($row['payload'],true,64,JSON_THROW_ON_ERROR);
-            yield ['payload'=>json_encode(self::project($order),JSON_THROW_ON_ERROR)];
+            yield ['payload'=>json_encode(self::project($order,$provider),JSON_THROW_ON_ERROR)];
         }
     }
 
-    private static function project(array $order):array
+    private static function project(array $order,string $provider):array
     {
         $cancelled=['REFUSED','CANCELED','CANCELLED'];
         $whole=in_array($order['state'],$cancelled,true);
@@ -120,6 +137,10 @@ final class DirectOrderSales
             'externalId'=>$order['externalId'],'createdAt'=>$order['createdAt'],'state'=>$order['state'],'orders'=>1,
             'grossCents'=>$gross,'cancelCents'=>$whole?$gross:($partial||$order['state']==='MIXED'?null:0),'returnCents'=>null,
         ];
+        // Remaining sales are verified separately from the original checkout amount.
+        if($provider==='amazontr'&&$order['state']==='CANCELED'&&($order['amazonRemainingCents']??null)===0){
+            $sale['amazonRemainingCents']=0;
+        }
         if($products)$sale['products']=$products;
         return $sale;
     }

@@ -342,8 +342,10 @@ final class DirectMarketplaceSyncAdapter implements ScheduledReadAdapter
                 }
             }elseif($this->type==='reconciliation'&&isset($state['referenceRange'])){
                 [$from,$through]=$state['referenceRange'];
+                $previous=$state['comparison']??[];
                 $state['comparison']=DirectOrderReconciliation::compare(
                     $this->db,$company,$this->provider,$state['referenceDraft'],$from,$through);
+                $state['comparison']['verifiedSince']=DirectOrderSales::continuousStart($previous,$state['comparison']);
                 if($state['comparison']['total']>0){
                     $runs=min(3,1+(int)($state['comparisonRetryCount']??0));
                     $state['comparisonRetryCount']=$runs;

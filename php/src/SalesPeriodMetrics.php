@@ -5,6 +5,12 @@ namespace Omnigo;
 /** Istanbul calendar periods calculated from the same sales snapshot as the workspace. */
 final class SalesPeriodMetrics
 {
+    private const FIELDS=[
+        'turnoverCents'=>'turnover','salesTurnoverCents'=>'salesTurnover',
+        'cancelledTurnoverCents'=>'cancelledTurnover','returnCents'=>'returns',
+        'orders'=>'orders','cancelledOrders'=>'cancellations','returnedOrders'=>'returned',
+    ];
+
     public static function windows(\DateTimeImmutable $clock): array
     {
         $month=$clock->modify('first day of this month')->setTime(0,0);
@@ -35,11 +41,22 @@ final class SalesPeriodMetrics
                 'partial'=>$value['partial'],
                 'availableFrom'=>max($start,$from)->format('Y-m-d'),
             ];
+            if($direct&&!$customerView&&$value['orders']>0&&$value['turnoverCents']===null){
+                $verified=0;
+                $lower=max($start,$from);
+                $upper=min($end,$through);
+                foreach($orders as $order){
+                    if($order['at']<$lower||$order['at']>$upper||($order['orders']??0)<=0)continue;
+                    $amount=$order['turnoverCents']??null;
+                    if(is_int($amount)&&$amount>0)$verified+=$amount;
+                }
+                if($verified>0)$periods[$key]['verifiedTurnoverCents']=$verified;
+            }
         }
         return $periods;
     }
 
-    public static function summarize(array $windows,array $channels): array
+    public static function summarize(array $windows,array $channels,bool $allowPartial=true): array
     {
         $groups=['all'=>$channels];
         foreach($channels as $channel=>$periods)$groups[$channel]=[$channel=>$periods];
@@ -48,17 +65,38 @@ final class SalesPeriodMetrics
             foreach($windows as $key=>[$from,$to]){
                 $available=array_column($group,$key);
                 $metrics=[];
-                foreach(['turnoverCents','salesTurnoverCents','cancelledTurnoverCents','returnCents','orders','cancelledOrders','returnedOrders'] as $field){
-                    $values=array_map(static fn(array $period)=>$period[$field]??null,$available);
-                    $metrics[$field]=$values&&!in_array(null,$values,true)?array_sum($values):null;
+                $missing=[];
+                foreach($group as $channel=>$periods){
+                    if(!empty($periods[$key]['partial']))$missing['coverage'][]=(string)$channel;
                 }
-                $metrics['averageCents']=$metrics['orders']>0&&$metrics['turnoverCents']!==null
+                foreach(self::FIELDS as $field=>$label){
+                    $sum=null;
+                    $requireAll=!$allowPartial||in_array($field,['returnCents','returnedOrders'],true);
+                    $unverified=false;
+                    foreach($group as $channel=>$periods){
+                        $value=$periods[$key][$field]??null;
+                        if(!is_int($value)){
+                            $missing[$label][]=(string)$channel;
+                            if(isset($periods[$key]))$unverified=true;
+                            $value=$allowPartial&&$field==='turnoverCents'?($periods[$key]['verifiedTurnoverCents']??null):null;
+                            if(!is_int($value))continue;
+                        }
+                        $sum=($sum??0)+$value;
+                    }
+                    // Never deduct a partial refund amount from a wider turnover total.
+                    $metrics[$field]=$requireAll&&$unverified?null:$sum;
+                }
+                $sameCoverage=($missing['turnover']??[])===($missing['orders']??[]);
+                $metrics['averageCents']=$sameCoverage&&$metrics['orders']>0&&$metrics['turnoverCents']!==null
                     ?(int)round($metrics['turnoverCents']/$metrics['orders']):null;
                 $availableFrom=$available?min(array_column($available,'availableFrom')):null;
                 $summary[$name][$key]=[
                     'from'=>$availableFrom??$from->format('Y-m-d'),'to'=>$to->format('Y-m-d'),...$metrics,
                     'coverageFrom'=>$availableFrom!==null&&$availableFrom>$from->format('Y-m-d')?$availableFrom:null,
-                    'partial'=>$available&&(count($available)<count($group)||in_array(true,array_column($available,'partial'),true)),
+                    'missingChannels'=>$missing,
+                    'partial'=>$available&&(isset($missing['turnover'])||isset($missing['salesTurnover'])
+                        ||isset($missing['cancelledTurnover'])||isset($missing['returns'])
+                        ||in_array(true,array_column($available,'partial'),true)),
                 ];
             }
         }

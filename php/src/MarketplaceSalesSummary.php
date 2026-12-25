@@ -74,6 +74,10 @@ final class MarketplaceSalesSummary
                     $orderedQuantity=SalesUnitTotals::quantity($entry['source'],'quantity');
                     if($customerView)$salesQuantity=SalesUnitTotals::activeOrder($entry['source']);
                     $turnover=TurnoverAmounts::order($provider,$entry['source']);
+                    if($provider==='amazontr'&&($entry['source']['amazonRemainingCents']??null)===0
+                        &&($entry['source']['state']??null)==='CANCELED'&&$turnover['turnoverCents']===null){
+                        $turnover['salesTurnoverCents']=0;
+                    }
                     $orders[]=['at'=>new \DateTimeImmutable($order['createdAt']),'quantity'=>$quantity,'salesQuantity'=>$salesQuantity,
                         'orderedQuantity'=>$orderedQuantity,
                         'salesOrders'=>TurnoverAmounts::activeOrders($entry['source']),'operationalCancelCents'=>$order['operationalCancelCents']??0,...SourceSalesAmounts::order($provider,$entry['source']),...$turnover,...TurnoverAmounts::orderCounts($entry['source']),...array_intersect_key($order,SalesCalendar::ZERO)];
@@ -115,7 +119,7 @@ final class MarketplaceSalesSummary
             }
         };
         $this->db->pdo->inTransaction()?$read():$this->db->transaction($read);
-        $summary=SalesPeriodMetrics::summarize($windows,$metrics);
+        $summary=SalesPeriodMetrics::summarize($windows,$metrics,$includePeriodMetrics);
         return ['date'=>$clock->format('Y-m-d'),'channels'=>$items,...($includePeriodMetrics
             ?['periodMetrics'=>$summary]
             :['currentMonthTurnoverCents'=>$summary['all']['month']['turnoverCents']])];
