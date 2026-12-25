@@ -54,11 +54,14 @@ final class SalesAnalytics
                     if($time>=$start&&$time<=$end&&$time<$archiveLimit)$unverifiedDays[SalesCalendar::day($at)]=true;
                 }
             }
-            $refundsVerified=!$direct&&(!$useLive||$provider!=='idefix'||($state['refundsVerified']??false)===true)
+            $refundsVerified=$direct
+                ? !$separateCoverage&&!$unverifiedDays&&$coverageStart<=$start&&DirectOrderSales::refundsVerified($state,$from,$to)
+                : (!$useLive||$provider!=='idefix'||($state['refundsVerified']??false)===true)
                 &&(!$useArchive||$archive['refundsVerified']===true);
             $totals=[...SalesCalendar::ZERO,...SourceSalesAmounts::ZERO,...TurnoverAmounts::ZERO,...TurnoverAmounts::ORDER_COUNTS,'salesOrders'=>0,'orderedUnits'=>0,'soldUnits'=>0];$products=[];$missing=0;$unknownQuantities=0;$days=[];
             $entries=$this->reportOrders($company,$provider,$useLive?$liveStart:null,$useArchive?$archive['orders']:[],$archiveLimit,$start,$end);
             foreach ($entries as $entry) {
+                if($provider==='amazontr')$entry=DirectOrderSales::refundEntry($state,$entry);
                 $order=$entry['order'];
                 $created=new \DateTimeImmutable($order['createdAt']);
                 if ($created<$start||$created>$end||$created>$coverageEnd||$created<$coverageStart||$order['orders']===0) continue;
@@ -104,16 +107,23 @@ final class SalesAnalytics
             usort($products,fn($a,$b)=>(($b[$units]??-1)<=>($a[$units]??-1))?:($b[$amount]<=>$a[$amount])?:strcmp($a['sku'].$a['title'],$b['sku'].$b['title']));
             $unknownQuantities=count(array_filter($products,fn($row)=>$row[$units]===null));
             $top=$missing?[]:array_slice(array_values(array_filter($products,fn($row)=>($row[$units]??0)>0)),0,10);
+            if($direct){
+                $totals=DirectOrderSales::period($totals+compact('from','to'),$state);
+                unset($totals['from'],$totals['to']);
+                $refundsVerified=$refundsVerified&&isset($totals['returnCents']);
+                if(!$refundsVerified){
+                    $totals['returnCents']=null;
+                    foreach($days as &$value)$value['returnCents']=null;
+                    unset($value);
+                }
+            }
             if(!$refundsVerified){
                 $totals['returnedOrders']=null;
                 foreach($days as &$value)$value['returnedOrders']=null;
                 unset($value);
             }
-            if($direct){
-                $totals=DirectOrderSales::period($totals+compact('from','to'),$state);
-                unset($totals['from'],$totals['to']);
-            }
-            $totals['netCents']=$direct?null:$totals['grossCents']-$totals['cancelCents']-$totals['returnCents'];
+            $totals['netCents']=$direct&&!isset($totals['grossCents'],$totals['cancelCents'],$totals['returnCents'])
+                ?null:$totals['grossCents']-$totals['cancelCents']-$totals['returnCents'];
             return [...$base,'available'=>true,'panelBasis'=>['idefix'=>'before_discounts','pazarama'=>'buyer_payment'][$provider]??'invoice','refundsVerified'=>$refundsVerified,'totals'=>$totals,'products'=>array_slice($products,$page*$limit,$limit),'topProducts'=>$top,'productCount'=>count($products),'pageSize'=>$limit,'hasMore'=>count($products)>($page+1)*$limit,'days'=>$days,
                 'missingProductOrders'=>$missing,'unknownQuantities'=>$unknownQuantities,'partialHistory'=>$coverageStart>$start||$separateCoverage||$unverifiedDays!==[],
                 ...($unverifiedDays?['unverifiedDays'=>array_keys($unverifiedDays)]:[]),

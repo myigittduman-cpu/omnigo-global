@@ -223,6 +223,15 @@ final class DirectMarketplaceSyncAdapter implements ScheduledReadAdapter
                 }
             }
             if($this->type==='finance'){
+                if($this->provider==='amazontr'){
+                    try{
+                        AmazonRefundLedger::capture($state,$raw,$page,$next===null);
+                    }catch(\Throwable $error){
+                        unset($state['refundDraft']);
+                        $state['refundUnverified']=true;
+                        error_log('Amazon refund page could not be verified');
+                    }
+                }
                 $state['financeStartedAt']??=time();
                 $entries=array_column($batch['items'],null,'key');
                 if(array_intersect_key($state['draft']??[],$entries))throw new SyncFailure(422);

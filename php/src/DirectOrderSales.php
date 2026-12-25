@@ -64,6 +64,7 @@ final class DirectOrderSales
             }
         }
         if($first===false||$first>$through)return [];
+        if($provider==='amazontr')$verified['refundLedger']=AmazonRefundLedger::load($db,$company,$state['connectionVersion']??null);
         return ['startDate'=>gmdate('c',$first),'watermark'=>gmdate('c',$through),'refundsVerified'=>false]+$verified;
     }
 
@@ -80,12 +81,30 @@ final class DirectOrderSales
                 &&$through>=time()-DirectOrderReconciliation::INTERVAL-3600));
     }
 
+    public static function refundEntry(array $state,array $entry):array
+    {
+        if(!isset($state['refundLedger']))return $entry;
+        $same=$entry['order']===$entry['source'];
+        $entry['source']=AmazonRefundLedger::apply($state,$entry['source']);
+        $entry['order']=$same?$entry['source']:AmazonRefundLedger::apply($state,$entry['order']);
+        return $entry;
+    }
+
+    public static function refundsVerified(array $state,string $from,string $to):bool
+    {
+        return isset($state['refundLedger'])&&AmazonRefundLedger::verified($state,$from,$to);
+    }
+
     public static function period(array $period,array $state=[]):array
     {
-        $period['returnedOrders']=null;
-        $period['returnCents']=null;
-        $period['amountCents']=null;
-        if(!$period['orders']&&(!isset($period['from'],$period['to'])||!self::verified($state,$period['from'],$period['to']))){
+        $dated=isset($period['from'],$period['to']);
+        $unknownEmpty=!$period['orders']&&(!$dated||!self::verified($state,$period['from'],$period['to']));
+        if(!$dated||$unknownEmpty||!empty($period['partial'])||!self::refundsVerified($state,$period['from'],$period['to'])||!isset($period['returnCents'])){
+            $period['returnedOrders']=null;
+            $period['returnCents']=null;
+            $period['amountCents']=null;
+        }
+        if($unknownEmpty){
             foreach([...array_keys(TurnoverAmounts::ZERO),...array_keys(SourceSalesAmounts::ZERO),'grossCents','cancelCents','salesCents'] as $key)$period[$key]=null;
         }
         if(isset($period['previous']))$period['previous']=self::period($period['previous'],$state);

@@ -61,8 +61,9 @@ final class MarketplaceSalesSummary
                     foreach($unknown as $day=>$_)if($day>=$first&&$day<=$last)return true;
                     return false;
                 };
-                $verified=static fn(\DateTimeImmutable $start,\DateTimeImmutable $end):bool=>!$direct
-                    &&(!$live||$end<$liveStart||$provider!=='idefix'||($state['refundsVerified']??false)===true)
+                $verified=static fn(\DateTimeImmutable $start,\DateTimeImmutable $end):bool=>$direct
+                    ? !$incomplete($start,$end)&&DirectOrderSales::refundsVerified($state,$start->format('Y-m-d'),$end->format('Y-m-d'))
+                    : (!$live||$end<$liveStart||$provider!=='idefix'||($state['refundsVerified']??false)===true)
                     &&(!$history||$start>=$archiveEnd||$end<$from||($history['refundsVerified']??false)===true);
                 $rows=[];
                 if($live){
@@ -75,6 +76,7 @@ final class MarketplaceSalesSummary
                 }
                 $orders=[];
                 foreach($this->entries($company,$provider,$rows,$history,$live?$liveStart:null) as $entry){
+                    if($provider==='amazontr')$entry=DirectOrderSales::refundEntry($state,$entry);
                     $order=$entry['order'];if(($order['orders']??0)<=0)continue;
                     $quantity=isset($order['products'])?0:null;
                     foreach($order['products']??[] as $product)$quantity=$quantity===null||($product['netQuantity']??null)===null?null:$quantity+$product['netQuantity'];
@@ -98,7 +100,6 @@ final class MarketplaceSalesSummary
                 if($provider==='hepsiburada')foreach(['seven'=>7,'thirty'=>30] as $key=>$days)$periods[$key]=SalesSummaryPeriods::completed($orders,$days,$clock,$from,$through);
                 if($provider==='n11')foreach(['seven','thirty'] as $key)$periods[$key]=N11SummaryPeriods::window($orders,$key,$clock,$from,$through);
                 $periods['month']=SalesSummaryPeriods::window($orders,$monthStart,$monthEnd,$from,$through);
-                if($direct)$periods=array_map(static fn(array $period)=>DirectOrderSales::period($period,$state),$periods);
                 if($gap||$unknown){
                     $affected=static fn(array $p):bool=>$incomplete(new \DateTimeImmutable($p['from'],$zone),new \DateTimeImmutable($p['to'].' 23:59:59',$zone));
                     foreach($periods as $key=>$period){
@@ -106,6 +107,7 @@ final class MarketplaceSalesSummary
                         if(isset($period['previous'])&&($periods[$key]['partial']||$affected($period['previous'])))$periods[$key]['previous']=null;
                     }
                 }
+                if($direct)$periods=array_map(static fn(array $period)=>DirectOrderSales::period($period,$state),$periods);
                 $chartEnd=$provider==='hepsiburada'?$clock->setTime(0,0)->modify('-1 second'):$clock;
                 $chartStart=$chartEnd->setTime(0,0)->modify('-29 days');$chartLabel='Son 30 gün';
                 if($provider==='n11'){$chartStart=new \DateTimeImmutable($periods['thirty']['from'].' 00:00:00',$zone);$chartLabel='Son 1 aylık satış';}
@@ -115,10 +117,10 @@ final class MarketplaceSalesSummary
                     $known=(!$direct||$value['orders']>0||DirectOrderSales::verified($state,$value['from'],$value['to']))&&$value['available']&&!$value['partial']&&!isset($unknown[$day->format('Y-m-d')])
                         &&!($gap&&$day->setTime(23,59,59)>=$archiveEnd&&$day<$liveStart);$entry=['date'=>$day->format('Y-m-d')];
                     foreach([...array_keys(TurnoverAmounts::ZERO),'amountCents','salesCents','panelSalesCents','platformDiscountCents','sellerDiscountCents','grossCents','cancelCents','returnCents','quantity','salesQuantity','orderedQuantity'] as $key)$entry[$key]=$known?$value[$key]:null;
-                    if($direct)$entry['amountCents']=$entry['returnCents']=null;
+                    if($direct&&!DirectOrderSales::refundsVerified($state,$value['from'],$value['to']))$entry['amountCents']=$entry['returnCents']=null;
                     $chart[]=$entry;
                 }
-                $refundsVerified=$verified($monthStart,$monthEnd);
+                $refundsVerified=$verified($monthStart,$monthEnd)&&(!$direct||isset($periods['month']['returnCents']));
                 foreach($windows as $key=>[$start,$end]){
                     if(isset($metrics[$channel['name']][$key]))continue;
                     if($gap&&$start>=$archiveEnd&&$end<$liveStart)continue;
