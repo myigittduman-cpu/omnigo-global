@@ -281,6 +281,13 @@ final class MarketplaceStockWorker
         TransactionRetry::run($this->db,function()use($job,$readStarted){
             $this->update($job,['state'=>'succeeded','error'=>null,'next_run'=>0]);
             $provider=MarketplaceStockJob::origin($job['request_id'])??'hepsiburada';
+            if($readStarted!==null&&!$this->automatic($job)&&!IdefixStockGrant::automatic($job['request_id'])
+                &&(int)$job['source_quantity']!==(int)$job['quantity']){
+                (new InventoryChangeEvents($this->db))->movement((int)$job['company_id'],hash('sha256','market-edit:'.$job['request_id']),
+                    $job['product_key'],(int)$job['actor_id'],['movementKind'=>'market_edit','stockMode'=>'marketplace',
+                        'stockProvider'=>MarketplaceStockJob::CHANNELS[$provider],'quantityBefore'=>(int)$job['source_quantity'],
+                        'quantity'=>(int)$job['quantity'],'delta'=>(int)$job['quantity']-(int)$job['source_quantity']]);
+            }
             if($readStarted!==null){
                 // Do not advance catalogue freshness or change the shared stock and its ledger.
                 $this->db->run('UPDATE inventory_listings SET source_quantity=? WHERE company_id=? AND provider=? AND product_key=?

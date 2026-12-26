@@ -170,6 +170,20 @@ final class InventoryCommonStock
             $detail['reference_at']=$pending['reference_at'];
         }
         $this->saveDetail($company,$product,$now,$detail);
+        // Sales are grouped by MarketplaceChangeNotice after the listing confirms the change.
+        if($delta<0)return;
+        $cancel=(int)($line['cancelledDelta']??0);
+        $returned=(int)($line['restockRequired']??0);
+        $kind=match(true){
+            $delta>0&&$cancel>0&&$returned>0=>'online_cancel_return',
+            $delta>0&&$cancel>0=>'online_cancel',
+            $delta>0&&$returned>0=>'online_return',
+            default=>'online_correction',
+        };
+        (new InventoryChangeEvents($this->db))->movement($company,hash('sha256','common-order:'.$data[0]),$product,0,[
+            'movementKind'=>$kind,'stockMode'=>'common','stockProvider'=>$provider,
+            'stockOrderNumber'=>(string)($line['orderNumber']??''),'delta'=>$delta,
+        ]);
     }
 
     private function saveDetail(int $company,string $product,int $now,array $detail): void

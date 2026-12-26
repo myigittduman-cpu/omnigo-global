@@ -37,3 +37,8 @@ $change=['events'=>['marketplace_product_changed'],'marketplaceChange'=>['status
 check(str_contains(\Omnigo\ActivityNotification::message($change),'Pazaryerinde stok değişti'),'Marketplace stock observation');
 $change['marketplaceChange']['fields']=['Stok kodu'];
 check(\Omnigo\ActivityNotification::stockReason($change)===null,'SKU edit is not a stock movement');
+
+$orderNotice=['events'=>['inventory_adjusted'],'stockMode'=>'common','movementKind'=>'online_cancel','stockOrderNumber'=>'TEST-102','stockProvider'=>'n11','delta'=>1];
+check(str_contains(\Omnigo\ActivityNotification::message($orderNotice),'Sipariş iptali · n11 · Sipariş #TEST-102'),'Order cancellation must identify the sale');
+check(!str_contains(\Omnigo\ClientNotice::summary('operation',$orderNotice,2)['message'],'TEST-102'),'Customer summary must not expose order details');
+check(str_contains(\Omnigo\ActivityNotification::message(['events'=>['inventory_adjusted'],'movementKind'=>'set','actorName'=>'Örnek Kullanıcı']),'Elle stok düzeltmesi · Örnek Kullanıcı'),'Manual stock change identifies actor');

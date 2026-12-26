@@ -3,11 +3,14 @@ declare(strict_types=1);
 require dirname(__DIR__).'/bootstrap.php';
 use Omnigo\{Database,InventorySchema,InventoryCatalog,InventoryStock,InventoryProjection,InventoryRead,InventoryTotals,InventoryTotalMonitor,InventoryProgress,InventorySettings};
 $db=new Database(['dsn'=>'sqlite::memory:']);
-$db->run('CREATE TABLE companies(id INTEGER PRIMARY KEY)');
+$db->run('CREATE TABLE companies(id INTEGER PRIMARY KEY,name TEXT)');
+$db->run('CREATE TABLE users(id INTEGER PRIMARY KEY,name TEXT,role TEXT)');
+$db->run("INSERT INTO users VALUES(1,'Örnek Yetkili','admin')");
 $db->run('CREATE TABLE company_profiles(company_id INTEGER PRIMARY KEY,payload TEXT,version INTEGER DEFAULT 1)');
-$db->run('CREATE TABLE records(company_id INTEGER,kind TEXT,payload TEXT,updated TEXT)');
+$db->run('CREATE TABLE records(company_id INTEGER,kind TEXT,payload TEXT,updated TEXT,version INTEGER DEFAULT 1)');
 $db->run('CREATE TABLE audit(id INTEGER PRIMARY KEY,company_id INTEGER,action TEXT,after_value TEXT,created TEXT)');
-foreach([1,2] as $id){$db->run('INSERT INTO companies(id) VALUES(?)',[$id]);$db->run('INSERT INTO company_profiles(company_id,payload) VALUES(?,?)',[$id,json_encode(['workspacePolicy'=>['inventory'=>['mode'=>'both']]])]);}
+foreach([1,2] as $id){$db->run('INSERT INTO companies(id,name) VALUES(?,?)',[$id,'Sample '.$id]);$db->run('INSERT INTO company_profiles(company_id,payload) VALUES(?,?)',[$id,json_encode(['workspacePolicy'=>['inventory'=>['mode'=>'both']]])]);}
+$db->run('CREATE TABLE application_preferences(preference_key TEXT PRIMARY KEY,preference_value TEXT)');
 InventorySchema::install($db);$checks=0;
 function verify(bool $ok,string $message):void{global $checks;if(!$ok)throw new RuntimeException($message);$checks++;}
 function rejects(callable $fn,string $message):void{try{$fn();}catch(InvalidArgumentException|DomainException|OutOfBoundsException){verify(true,$message);return;}verify(false,$message);}
@@ -20,6 +23,8 @@ verify($catalog->matchSku(1,'Hepsiburada','MODEL-1')===$key,'SKU kendi kaynağı
 verify($catalog->matchSku(1,'idefix','MODEL-1')===null,'Kaynaklar arasında yanlış SKU eşleşmez.');
 verify(!InventoryCatalog::validGtin('BD3056WDNN')&&!InventoryCatalog::validGtin('4242006322428'),'Model kodu ve hatalı barkod reddedilir.');
 $first=$stock->change(1,$key,'request-first-count',1,'set',25,1,'İlk sayım');
+$notice=json_decode($db->one('SELECT payload FROM inventory_change_events WHERE company_id=1')['payload'],true,32,JSON_THROW_ON_ERROR);
+verify($notice['actorId']===1&&$notice['actorName']==='Örnek Yetkili'&&$notice['actorRole']==='admin'&&$notice['quantity']===25,'Manual operator snapshot');
 $quantity=fn()=>(int)$db->one('SELECT quantity FROM inventory_products WHERE company_id=1 AND product_key=?',[$key])['quantity'];
 $line=['provider'=>'Hepsiburada','lineKey'=>hash('sha256','O1:L1'),'productKey'=>$key,'orderNumber'=>'O1','placedAt'=>gmdate('c'),'ordered'=>7,'cancelled'=>0,'returned'=>0,'invoiceCents'=>700000];
 $projection->apply(1,$line,1);verify($quantity()===25,'Online satış mağaza havuzunu azaltmaz.');

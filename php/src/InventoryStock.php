@@ -38,6 +38,9 @@ final class InventoryStock
             }
             $next=in_array($mode,['initialize','set'],true)?$amount:($old+(in_array($mode,['add','store_return'],true)?$amount:-$amount));
             $this->write($company,$row,$event,$mode,$next-($old??0),$next,$hash,$actor,$note);
+            if($old!==$next)(new InventoryChangeEvents($this->db))->movement($company,$event,$product,$actor,[
+                'movementKind'=>$mode,'stockMode'=>'store','quantityBefore'=>$old,'quantity'=>$next,'delta'=>$next-($old??0),
+            ]);
             // Absolute counts include all source events checked before the count.
             // Relative receipts/corrections must not move this historical cut-off.
             if($mode==='set')$this->db->run('UPDATE inventory_products SET baseline_at=updated WHERE company_id=? AND product_key=?',[$company,$product]);

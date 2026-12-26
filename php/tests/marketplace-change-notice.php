@@ -91,6 +91,7 @@ $zero=[...$changed,'quantity'=>0,'saleActive'=>false];
 $catalog->observe(2,'Hepsiburada',$zero);
 $first=$latest();
 $notice=$notifications->detail(2,(int)$first['id']);
+check(($notice['saleStock']['orderNumber']??null)==='private','Only admin detail resolves the exact order');
 check(($notice['saleStock']['lineKey']??null)===$line&&$notice['saleStock']['count']===1&&$notice['saleStock']['target']===0
     &&$notice['saleStock']['status']==='pending'&&$notice['saleStock']['channels']===[]
     &&str_contains($notice['message'],'1 → 0 adet')&&str_contains($notice['message'],'Satışa kapandı')

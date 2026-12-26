@@ -24,12 +24,13 @@ test('Ürün değişikliği zilde stok grubunda ürün adı, pazaryeri, kod ve d
  assert.equal(operationNotificationTitle(change),'Pazaryeri ürün bilgileri değişti');
 });
 test('Satış bildirimi yalnız pazaryeri grubunda görünür ve tüm kanallar için erken başarı bildirmez',()=>{
- const sale={...change,saleStock:{count:1,source:'n11',target:0,status:'pending',channels:[]}};
+ const sale={...change,saleStock:{orderNumber:'TEST-314',count:1,source:'n11',target:0,status:'pending',channels:[]}};
  assert.equal(categoryForNotification(sale),'marketplaces');
  const list=notificationList({items:[sale]},'','all','marketplaces',true);
  assert.match(list,/Satış nedeniyle stok 1 adet azaldı\. Diğer pazaryerlerinde aktarım sorunu olursa ayrıca bildirilecek\./);
  assert.doesNotMatch(list,/tüm pazaryerlerinde|Güncellenemeyen|Fiyat, Stok/);
  assert.doesNotMatch(notificationList({items:[sale]},'','all','stocks',true),/operation:78/);
+ assert.match(operationNotificationDetail(sale),/TEST-314/);
  assert.match(operationNotificationDetail(sale),/Satış sonrası stok<\/dt><dd>0<\/dd>/);
  assert.equal(notificationView(sale,'client'),null);
  const state={user:{role:'admin',id:2},company:2};

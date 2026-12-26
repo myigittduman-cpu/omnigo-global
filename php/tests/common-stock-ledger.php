@@ -74,6 +74,16 @@ requireLedger((int)$afterCancel['movement']===-2&&$afterCancel['verified_base']=
     'A partial cancellation restores exactly one unit.');
 $projection->apply(2,$cancel,5);
 $projection->apply(2,$sale,2);
+$notices=$db->all("SELECT actor_id,payload FROM inventory_change_events WHERE company_id=2 AND state='pending'");
+$changes=[];
+foreach($notices as $notice){
+    $info=json_decode($notice['payload'],true,32,JSON_THROW_ON_ERROR);
+    if(!isset($info['stockOrderNumber']))continue;
+    requireLedger((int)$notice['actor_id']===0,'Order movement cannot impersonate a user');
+    $changes[]=[$info['stockOrderNumber'],$info['stockProvider'],$info['movementKind'],$info['delta']];
+}
+sort($changes);
+requireLedger($changes===[['SAMPLE-A','n11','online_cancel',1]],'Exact order movements without duplicate or historical alerts');
 requireLedger($pending()===$afterCancel,'Repeated cancellations and older snapshots must not change the balance.');
 requireLedger($read()===null,'A channel still showing the original debit requires an audit trace.');
 $proof=['listing'=>'source-n11','changes'=>['quantity'=>['before'=>5,'after'=>3]]];

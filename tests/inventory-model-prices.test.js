@@ -49,3 +49,11 @@ test('Stock detail shows the verified reason and keeps missing origins explicit'
  assert.match(inventoryNotificationDetail({...event,stockReasonLabel:'Mağaza satışı'}),/Mağaza satışı/);
  assert.match(inventoryNotificationDetail(event),/kaydedilmemiş/);
 });
+
+test('Stock notices identify the operator or the exact order and escape names',()=>{
+ const event={events:['inventory_adjusted'],quantityBefore:4,quantity:3,delta:-1,createdAt:'2026-12-26T12:00:00Z'};
+ const html=inventoryNotificationDetail({...event,actorName:'A <B>',actorRole:'admin',actorId:77,stockReasonLabel:'Elle stok düşümü'});
+ assert.match(html,/Omnigo yöneticisi/);assert.match(html,/77/);assert.doesNotMatch(html,/<B>/);
+ const sale=inventoryNotificationDetail({...event,stockOrderNumber:'001234',stockProvider:'n11',stockReasonLabel:'Pazaryeri satışı'});
+ assert.match(sale,/001234/);assert.match(sale,/n11/);
+});

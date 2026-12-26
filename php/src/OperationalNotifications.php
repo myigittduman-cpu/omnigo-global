@@ -42,6 +42,13 @@ final class OperationalNotifications
     public function detail(int $company,int $id): array
     {
         $summary=$this->summary($company,$id);
+        // Resolve the exact order on demand, keeping its number out of push and list payloads.
+        $sale=$summary['saleStock']??null;
+        if($sale&&($summary['audience']??null)==='admin'&&in_array(MarketplaceChangeNotice::EVENT,$summary['events']??[],true)){
+            $line=$this->db->one('SELECT order_number FROM inventory_balances WHERE company_id=? AND provider=? AND line_key=? AND product_key=?',
+                [$company,$sale['source'],$sale['lineKey'],$sale['productKey']]);
+            if($line)$summary['saleStock']['orderNumber']=$line['order_number'];
+        }
         if(($summary["events"]??[])===["automation_status"]&&($summary["audience"]??null)==="admin")return $summary;
         if(in_array(InventoryPurchaseImport::EVENT,$summary['events']??[],true))return $summary;
         if(array_intersect([InventoryOrderCatalogueMatch::EVENT,MarketplaceChangeNotice::EVENT],$summary['events']??[]))return $summary;

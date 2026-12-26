@@ -61,6 +61,10 @@ final class InventoryManual
             if($amount!==null&&(new InventorySettings($this->db))->preferences($company)['mode']==='horoz'){
                 $this->db->run('INSERT INTO inventory_shared_stock(company_id,product_key,adjustment,manual_quantity) VALUES(?,?,0,?)',[$company,$key,$amount]);
                 (new InventoryChangeEvents($this->db))->record($company,hash('sha256','manual-create:'.$key),$key,$actor,['events'=>['inventory_adjusted'],'stockMode'=>'horoz','productTitle'=>$fields['title'],'sku'=>$fields['sku'],'quantityBefore'=>null,'quantity'=>$amount,'delta'=>$amount,'movementKind'=>'manual_create']);
+            }elseif($amount!==null){
+                (new InventoryChangeEvents($this->db))->movement($company,hash('sha256','manual-create:'.$key),$key,$actor,[
+                    'movementKind'=>'manual_create','stockMode'=>'store','quantity'=>$amount,'delta'=>$amount,
+                ]);
             }
             (new InventoryImageQueue($this->db))->enqueue($company,$key);
             if($connect)(new InventoryMatching($this->db))->enqueue($company,$key,$providers);

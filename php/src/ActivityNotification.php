@@ -34,12 +34,17 @@ final class ActivityNotification
         }
         if(!in_array($event,['inventory_adjusted','inventory_low','inventory_restocked'],true))return null;
         return match($detail['movementKind']??null){
-            'horoz_sale'=>'Mağaza satışı',
-            'horoz_return'=>'Mağaza satış iadesi',
-            'horoz_add'=>'Elle stok girişi',
-            'horoz_subtract'=>'Elle stok düşümü',
-            'horoz_set'=>'Elle stok düzeltmesi',
-            'horoz_initialize','manual_create'=>'Başlangıç stoğu elle girildi',
+            'online_cancel'=>'Sipariş iptali',
+            'online_return'=>'Sipariş iadesi',
+            'online_cancel_return'=>'Sipariş iptali ve iade',
+            'online_correction'=>'Sipariş miktarı düzeltmesi',
+            'market_edit'=>'Omnigo üzerinden elle stok güncellemesi',
+            'store_sale','horoz_sale'=>'Mağaza satışı',
+            'store_return','horoz_return'=>'Mağaza satış iadesi',
+            'add','horoz_add'=>'Elle stok girişi',
+            'subtract','horoz_subtract'=>'Elle stok düşümü',
+            'set','horoz_set'=>'Elle stok düzeltmesi',
+            'initialize','horoz_initialize','manual_create'=>'Başlangıç stoğu elle girildi',
             default=>'Değişiklik nedeni kaydedilmemiş',
         };
     }
@@ -53,6 +58,14 @@ final class ActivityNotification
         }
         $message=self::description($detail);
         $reason=self::stockReason($detail);
+        if(($detail['events'][0]??null)==='inventory_adjusted'){
+            $provider=self::clean($detail['stockProvider']??'');
+            $order=self::clean($detail['stockOrderNumber']??'');
+            $actor=self::clean($detail['actorName']??'');
+            if($provider!=='')$reason.=' · '.$provider;
+            if($order!=='')$reason.=' · Sipariş #'.$order;
+            if($actor!==''&&$actor!=='Sistem')$reason.=' · '.$actor;
+        }
         return $message!==null&&$reason!==null?rtrim($message,'.').' · '.$reason:$message;
     }
 
@@ -68,6 +81,10 @@ final class ActivityNotification
         if(in_array(InventoryPurchaseImport::EVENT,$events,true))
             return 'Alış fiyatı aktarımı · '.(int)($detail['counts']['applied']??0).' tamamlandı, '.(int)($detail['counts']['review']??0).' onay bekliyor.';
         if(in_array('inventory_adjusted',$events,true)&&isset($detail['stockDifference'])&&$detail['stockDifference']!==0)return self::clean($detail['productTitle']??'Ürün').' · Stok farkı: pazaryeri '.(int)$detail['marketplaceQuantity'].', Omnigo '.(int)$detail['quantity'].' adet.';
+        if(in_array('inventory_adjusted',$events,true)&&($detail['stockMode']??null)==='common')
+            return self::clean($detail['productTitle']??'Ürün').' · Ortak stok hareketi '.sprintf('%+d',(int)$detail['delta']).' adet';
+        if(in_array('inventory_adjusted',$events,true)&&in_array($detail['stockMode']??null,['store','marketplace'],true))
+            return self::clean($detail['productTitle']??'Ürün').' · Stok güncellendi: '.(int)$detail['quantity'].' adet.';
         if(in_array('inventory_adjusted',$events,true))return self::clean($detail['productTitle']??'Ürün').' · Ortak stok güncellendi: '.(int)($detail['quantity']??0).' adet.';
         if(in_array('inventory_low',$events,true))return 'Stok tükendi: '.self::clean($detail['productTitle']??'Ürün').' · '.(($detail['stockMode']??'')==='horoz'?'Ortak stok':'Toplam stok').': '.(int)($detail['quantity']??0).' adet.';
         if(in_array('dispatched',$events,true))return self::clean($detail['city']??'Seçili şehir')." için ".(int)($detail['orderCount']??0).' sipariş, '.(int)($detail['pieceCount']??0).' parça sevk edildi.';

@@ -31,7 +31,7 @@ function saleStockLabel(item){
 function saleStockDetail(event){
  const sale=event.saleStock,failed=sale.status==='failed';
  const summary=`<section class="notification-detail-summary${failed?' is-cancelled':''}"><p>${saleStockLabel(event)}</p>${notificationTime(event.createdAt)}</section>`;
- const fields=[[i18nT('Satışın yapıldığı pazaryeri'),sale.source],[i18nT('Satış sonrası stok'),sale.target]];
+ const fields=[[i18nT('Satışın yapıldığı pazaryeri'),sale.source],[i18nT('Sipariş numarası'),sale.orderNumber],[i18nT('Satış sonrası stok'),sale.target]];
  if(failed){
   const failures=Array.isArray(sale.channels)?sale.channels.filter(channel=>channel?.status==='failed'):[];
   for(const channel of failures){
