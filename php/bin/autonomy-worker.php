@@ -59,13 +59,35 @@ try{
         $key=hash('sha256','autonomy:'.$id.':'.$kind.':'.$hash.':'.($previous['checkedAt']??'start'));
         if(!$db->one('SELECT id FROM order_notifications WHERE company_id=? AND order_key=?',[$id,$key])){
             $db->run("INSERT INTO order_notifications(company_id,provider,order_key,event_type,payload,created) VALUES(?,?,?,'operation',?,?)",
-                [$id,$kind==='health'?'omnigo':'idefix',$key,$payload,gmdate('c',$now)]);
+                [$id,match($kind){'health'=>'omnigo','firstPayout'=>'pazarama',default=>'idefix'},$key,$payload,gmdate('c',$now)]);
         }
         $report['notices'][$id][$kind]=['hash'=>$hash,'open'=>$message!==''];
     };
     foreach($report['stores'] as $id=>$store){
         try{
             if(!$db->one('SELECT id FROM companies WHERE id=?',[$id]))continue;
+            if(in_array($id,[2,4],true)){
+                $prior=$previous['stores'][$id]['firstPayout']??[];
+                try{
+                    $proof=($prior['state']??null)==='verified'?$prior:(new Omnigo\PazaramaFirstPayout($db))->inspect($id,$now);
+                    if(($proof['state']??null)==='scanning'){
+                        $proof['since']=$prior['since']??$now;
+                    }
+                    $report['stores'][$id]['firstPayout']=$proof;
+                    if($proof['state']==='verified'){
+                        $notify($id,'firstPayout','Pazarama · İlk tahmini hakedişin tarih ve tutarı Hakedişlerim takviminde doğrulandı.');
+                    }elseif(in_array($proof['state'],['review','stale','disconnected'],true)
+                        || ($proof['state']==='scanning' && $now-$proof['since']>=3600)){
+                        $notify($id,'firstPayout','Pazarama · İlk hakediş aktarımı doğrulanamadı. Bağlantıyı ve takvimi inceleyin.');
+                    }elseif(isset($previous['notices'][$id]['firstPayout'])){
+                        $report['notices'][$id]['firstPayout']=$previous['notices'][$id]['firstPayout'];
+                    }
+                }catch(Throwable $error){
+                    error_log('Pazarama first payout: '.get_class($error));
+                    $report['stores'][$id]['firstPayout']=$prior+['state'=>'error'];
+                    if(isset($previous['notices'][$id]['firstPayout']))$report['notices'][$id]['firstPayout']=$previous['notices'][$id]['firstPayout'];
+                }
+            }
             $notify($id,'health',implode(' ',array_slice($store['issues'],0,6)));
             if(!in_array($id,IdefixActivation::STORES,true)||!isset($snapshot['stores'][$id]['channels']['idefix'])){
                 if(isset($previous['notices'][$id]['stock']))$report['notices'][$id]['stock']=$previous['notices'][$id]['stock'];

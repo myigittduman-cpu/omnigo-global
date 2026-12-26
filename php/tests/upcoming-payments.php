@@ -305,6 +305,16 @@ try {
         return ['status'=>200,'body'=>json_encode(['success'=>true,'data'=>['transactionList'=>$rows]])];
     });
     $pzAdapter=new UpcomingPayoutAdapter($db,$vault,provider:'pazarama',finance:$pzReader,pazaramaAuth:$pzAuth);
+    $pzCompany=$repo->createCompany("Test Finance", ["Pazarama"]);
+    $vault->save($pzCompany,$pzConfig,"pazarama");
+    $proof = new Omnigo\PazaramaFirstPayout($db);
+    check($proof->inspect($pzCompany,time())['state']==='waiting','Empty finance storage cannot verify a payout');
+    for ($window=0;$window<4;$window++) {
+        $pzAdapter->syncReadOnly($pzCompany,time()+20);
+        if($window===0) check($proof->inspect($pzCompany,time())['state']==='scanning','Partial scan cannot verify a payout');
+    }
+    check($proof->inspect($pzCompany,time())['state']==='verified','Automatic calendar match required');
+    check($proof->inspect($pzCompany,time()+3700)['state']==='stale','Stale evidence rejected');
     for ($window=0;$window<4;$window++) $pzAdapter->syncReadOnly($pilot,time()+20);
     $pzPublished=$upcoming->rows($pilot,['Pazarama'],$scanDay);
     check(count($pzPublished)===1 && $pzPublished[0]['date']===$pzDate && $pzPublished[0]['amountCents']===87500
