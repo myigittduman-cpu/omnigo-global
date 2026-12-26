@@ -81,6 +81,13 @@ function competitorPrice(row,offer,clock){
  </div></template>${name}`;
 }
 
+function priceMovement(row,offer){
+ const delta=row.competitorDeltaCents;
+ if(!offer?.price||!Number.isSafeInteger(delta)||!positive(offer.price-delta))return '';
+ if(!delta)return t('Rakip fiyatı sabit');
+ return t('Rakip fiyatı')+' '+money(Math.abs(delta))+' '+t(delta>0?'arttı':'düştü');
+}
+
 function productRow({row,offer},clock){
  const sku=typeof row.sku==='string'?row.sku.trim():'';
  const code=sku?tableCopyLine(`<bdi translate="no">${esc(sku)}</bdi>`,tableCopyButton({label:t('Stok kodunu kopyala'),data:{'product-code-copy':sku}})):'—';
@@ -90,8 +97,10 @@ function productRow({row,offer},clock){
  const gap=diff===null?'—':(diff>0?'+':diff<0?'−':'')+money(Math.abs(diff));
  const status=offer?.won==null?'—':esc(t(offer.won?'Sizde':'Sizde değil'));
  const alert=offer?.change?`<strong class="competitor-event" data-buybox-change="${offer.change}">${esc(t(offer.won?'Buybox kazanıldı':'Buybox kaybedildi'))}</strong><time datetime="${esc(row.buyboxChangedAt)}">${clock.format(Date.parse(row.buyboxChangedAt))}</time>`:'';
+ const prices=[t('Satış fiyatı')+' · '+amount(row.priceCents),t('En düşük rakip')+' · '+
+  (offer?.price?amount(offer.price):t(offer?.solo?'Tek satıcı sizsiniz':'Veri alınamadı')),priceMovement(row,offer)].filter(Boolean).join(' / ');
  const preview=previewControl(row,offer),label=esc(row.name||sku||'—');
- const product=/^[a-f0-9]{64}$/.test(row.listingKey)?html`<button type="button" data-open-price="${row.listingKey}" data-sku="${esc(sku)}" data-prices="Satış fiyatı · ${amount(row.priceCents)} / En düşük rakip · ${offer?.price?amount(offer.price):missingPrice(offer)}" title="Fiyat önerisi ve geçmişi">${label}</button><template>${preview}</template>`:`<strong>${label}</strong>`;
+ const product=/^[a-f0-9]{64}$/.test(row.listingKey)?html`<button type="button" data-open-price="${row.listingKey}" data-sku="${esc(sku)}" data-prices="${esc(prices)}" title="Fiyat önerisi ve geçmişi">${label}</button><template>${preview}</template>`:`<strong>${label}</strong>`;
  return html`<tr>
   <td>${product}</td><td>${code}</td>
   <td>${comparison(amount(row.priceCents),-diff)}</td><td>${competitorPrice(row,offer,clock)}</td><td>${comparison(gap,diff)}${warning}</td>
@@ -162,9 +171,10 @@ export function competitorTable(state,provider,data,now=Date.now(),filter='all')
  </tr></thead><tbody>${rows.map(row=>productRow(row,clock)).join('')}</tbody></table>`;
 }
 
-export function openCompetitorAnalysis(state){
+export function openCompetitorAnalysis(state,{provider,query=''}={}){
  const options=competitorChannels(state);
- if(!options.length){toast(t('Pazaryeri bağlantısı veya görüntüleme izni bulunamadı.'));return null;}
+ const initial=provider??options[0];
+ if(!options.includes(initial)){toast(t('Pazaryeri bağlantısı veya görüntüleme izni bulunamadı.'));return null;}
  const token=workspaceToken(state),dialog=document.createElement('dialog');
  dialog.className='inventory-dialog competitor-analysis';
  dialog.setAttribute('aria-labelledby','competitor-heading');
@@ -172,7 +182,7 @@ export function openCompetitorAnalysis(state){
    <button type="button" class="btn close">Geri</button></div>
   <div class="dialog-body" data-page-scope>
    <div class="competitor-channels" role="group" aria-label="Pazaryeri">
-    ${options.map((name,index)=>`<button type="button" class="btn" data-competitor-channel="${esc(name)}" aria-pressed="${index===0}">${marketplaceLogo(name,'')}<span>${esc(name)}</span></button>`).join('')}
+    ${options.map(name=>`<button type="button" class="btn" data-competitor-channel="${esc(name)}" aria-pressed="${name===initial}">${marketplaceLogo(name,'')}<span>${esc(name)}</span></button>`).join('')}
    </div>
    <form role="search"><input type="search" name="query" aria-label="Ürün veya stok kodu ara" placeholder="Ürün veya stok kodu ara" maxlength="120">
     <button class="btn" type="submit">Ara</button><button class="btn" type="button" data-competitor-reload>Yenile</button>
@@ -192,7 +202,8 @@ export function openCompetitorAnalysis(state){
  document.body.append(dialog);
  const form=dialog.querySelector('form'),input=form.elements.query,nav=dialog.querySelector('nav');
  const frame=dialog.querySelector('[data-page-frame]'),caption=dialog.querySelector('[role=status]');
- const model={provider:options[0],query:'',page:0};
+ input.value=query;
+ const model={provider:initial,query,page:0};
  const allowed=()=>sameWorkspace(state,token)&&competitorChannels(state).includes(model.provider);
  const visible=()=>dialog.open&&dialog.getRootNode()===document&&!document.hidden;
  const current=()=>visible()&&allowed();

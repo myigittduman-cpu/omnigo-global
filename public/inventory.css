@@ -65,6 +65,11 @@
 .stock-output .table-page-outputs{margin-block:0 14px}
 [data-stock-cards-output] .table-page-outputs[data-output-unavailable]{opacity:.55}
 .stock-menu .stock-cards-shortcuts>:last-child:nth-child(odd){grid-column:1/-1}
+.stock-menu .stock-add-product>summary{list-style:none;cursor:pointer}
+.stock-menu .stock-add-product>summary::-webkit-details-marker{display:none}
+.stock-menu .stock-add-product>summary::after{transform:rotate(135deg)}
+.stock-menu .stock-add-product[open]>summary::after{transform:rotate(-45deg)}
+.stock-menu .stock-add-product>.stock-cards-shortcuts{margin-block-start:12px}
 @media(min-width:1121px) and (max-height:825px){
  [data-inventory] .stock-menu{gap:18px}
  .stock-menu .stock-menu-group{padding:16px}
@@ -74,8 +79,6 @@
 @media(max-width:1120px){[data-inventory] .stock-menu{grid-template-columns:minmax(0,1fr)}}
 @media(max-width:640px){
  .stock-menu .stock-cards-shortcuts{grid-template-columns:minmax(0,1fr)}
- .stock-menu .stock-cards-shortcuts:has(>[data-manual-add="product"]){grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
- .stock-menu .stock-cards-shortcuts:has(>[data-manual-add="product"])>:not([data-manual-add]){grid-column:1/-1}
  #app [data-inventory] .stock-menu .stock-cards-shortcuts .btn[data-manual-add]{padding-inline:10px;column-gap:5px}
  .stock-menu [data-manual-add]>span{font-size:.9rem}
  #app [data-inventory] .stock-menu .stock-cards-shortcuts .btn{min-height:84px!important}

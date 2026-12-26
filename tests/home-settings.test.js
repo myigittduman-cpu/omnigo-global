@@ -52,3 +52,13 @@ test('Rol ve kişi ayarları aynı adları kullanır, sabit ve kişisel yetkiler
  assert.doesNotMatch(matrix,/data-permission="viewSales" checked/);
  assert.deepEqual(configuration,initial);
 });
+
+test('Notification rules have one management entry under user permissions',async()=>{
+ const {customerManagementCards}=await import('../public/customer-page.js');
+ const {readFileSync}=await import('node:fs');
+ const source=file=>readFileSync(new URL('../public/'+file,import.meta.url),'utf8');
+ assert.match(customerManagementCards(),/id="customerPermissions"[^]*bildirim kurallarını/);
+ assert.doesNotMatch(source('settings.js'),/notificationRules|Bildirim Kuralları/);
+ assert.match(source('customer-permission-tabs.js'),/\['notifications','Bildirimler'/);
+ assert.match(source('customer-permission-tabs.js'),/data-notification-settings/);
+});

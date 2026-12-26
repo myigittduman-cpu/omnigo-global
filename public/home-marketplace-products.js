@@ -50,46 +50,9 @@ export const offerChannels=Object.freeze(['Trendyol','Amazon Türkiye','Hepsibur
 export function offerSourceReady(data){
  return offerChannels.includes(data.provider)&&(!sourceChannels.includes(data.provider)||data.competitorSource==='ready');
 }
-const positive=value=>Number.isSafeInteger(value)&&value>0;
-const clocks=new Map();
-function quoteTime(value,now){
- if(typeof value!=='string'||!/^\d{4}-\d\d-\d\dT(?:[01]\d|2[0-3]):\d\d:\d\d(?:\.\d+)?(?:Z|[+-]\d\d:\d\d)$/.test(value))return null;
- const ms=Date.parse(value);
- if(!Number.isFinite(ms)||ms>now||now-ms>6*3600000)return null;
- const day=value.slice(0,10);
- if(new Date(day).toISOString().slice(0,10)!==day)return null;
- const locale=currentLocale();
- if(!clocks.has(locale))clocks.set(locale,new Intl.DateTimeFormat(locale,{timeZone:'Europe/Istanbul',hour:'2-digit',minute:'2-digit'}));
- return {ms,markup:`<time datetime="${esc(value)}">${clocks.get(locale).format(ms)}</time>`};
-}
-function priceDifference(delta,own){
- if(delta===0)return esc(t(own?'Fiyatınız eşit':'Rakip fiyatı sabit'));
- const trend=own?(delta>0?'daha yüksek':'daha düşük'):(delta>0?'arttı':'düştü');
- return html`${own?t('Fiyatınız'):t('Rakip fiyatı')}<br>${money(Math.abs(delta))} ${esc(t(trend))}`;
-}
-function competitorNote(row,now){
- if(row.status!=='active'||!positive(row.quantity))return '';
- const {competitorCents:price,competitorDeltaCents:delta,ownOfferRank:rank,buyboxWon:won,buyboxChange:change}=row;
- const quoted=positive(price),ranked=positive(rank),known=typeof won==='boolean';
- const solo=row.singleSeller===true&&price==null&&(rank==null||rank===1)&&won!==false;
- if(!quoted&&!ranked&&!known&&!solo)return '';
- const observed=quoteTime(row.competitorAt,now);
- if(!observed)return '';
- const changed=known&&change===(won?'won':'lost')?quoteTime(row.buyboxChangedAt,now):null;
- const event=changed&&changed.ms<=observed.ms;
- const status=known?esc(t(won?'Buybox sizde':'Buybox sizde değil')):'';
- const position=ranked?html`Sıranız · ${count(rank)}`:'';
- const headline=quoted?money(price):[esc(t(solo?'Tek satıcı sizsiniz':'Veri alınamadı')),position,status].filter(Boolean).join('<br>');
- const notice=event?`<br><strong>${esc(t(won?'Buybox kazanıldı':'Buybox kaybedildi'))}</strong>`:'';
- const facts=[
-  quoted&&positive(row.priceCents)&&priceDifference(row.priceCents-price,true),
-  quoted&&Number.isSafeInteger(delta)&&positive(price-delta)&&priceDifference(delta,false),
-  quoted&&position,quoted&&status,
-  event&&html`Değişim · ${changed.markup}`,
-  html`Son kontrol · ${observed.markup}`,
-  quoted&&t('Kargo hariç')
- ].filter(Boolean).join('<br>');
- return html`<details><summary><small><strong>Rakip Fiyat Analizi</strong><br>${headline}${notice}</small></summary><small>${facts}</small></details>`;
+export function canOpenMarketAnalysis(state,data){
+ return data.ready===true&&data.filter==='active'&&offerSourceReady(data)&&homeMarketplacePrices(state,data)
+  &&homeMarketplaceChannels(state).includes(data.provider);
 }
 export function productTable(data,hasSearch,prices){
  if(!data.ready)return contentError(t('Güncel katalog henüz doğrulanamadı. Son aktarımdan sonra yenileyin.'));
@@ -101,17 +64,14 @@ export function productTable(data,hasSearch,prices){
   return unknown?html`<p>Doğrulama bekleyen ürün bulunamadı.</p>`:html`<p>Bu pazaryerinde satışa açık ve stoklu ürün bulunamadı.</p>`;
  }
  const label=unknown?t('Doğrulanamadı'):t('Satışa açık');
- const compare=prices===true&&data.showPrices===true&&data.filter==='active'&&offerSourceReady(data);
- const now=Date.now();
  return html`<table><thead><tr><th scope="col">Ürün</th><th scope="col">Marka</th><th scope="col">Stok kodu</th>
   <th scope="col">Barkod</th><th scope="col" class="market-number">Stok</th>
-  ${prices?html`<th scope="col" class="market-number">Satış fiyatı</th>`:''}${compare?html`<th scope="col" class="market-number">En düşük rakip</th>`:''}<th scope="col">İlan durumu</th></tr></thead><tbody>
+  ${prices?html`<th scope="col" class="market-number">Satış fiyatı</th>`:''}<th scope="col">İlan durumu</th></tr></thead><tbody>
   ${data.items.map(row=>html`<tr data-listing-key="${esc(row.listingKey)}">
    <td><strong>${esc(row.name||row.sku||'—')}</strong></td><td>${esc(row.brand||'—')}</td>
    <td>${code(row.sku,'Stok kodunu kopyala')}</td><td>${code(row.barcode,'Barkodu kopyala')}</td>
    <td class="market-number" data-quantity="${row.quantity}">${count(row.quantity)} adet</td>
    ${prices?`<td class="market-number" data-price-cents="${Number.isSafeInteger(row.priceCents)?row.priceCents:''}">${Number.isSafeInteger(row.priceCents)?money(row.priceCents):esc(t('Doğrulanamadı'))}</td>`:''}
-   ${compare?`<td class="market-number" data-competitor-price>${competitorNote(row,now)||esc(t('Veri alınamadı'))}</td>`:''}
    <td><span class="market-product-status" data-status="${data.filter}">${esc(label)}</span></td></tr>`).join('')}
  </tbody></table>`;
 }
@@ -133,6 +93,7 @@ export function openMarketplaceProducts(channel,state){
     <button class="btn" type="button" data-market-reload>Yenile</button>
    </form>
    <div class="market-product-summary"><span role="status" aria-live="polite"></span>
+    <button class="btn" type="button" data-market-analysis hidden>Rakip Fiyat Analizi</button>
     <button class="btn" type="button" data-market-switch hidden></button>
    </div>
    <div class="market-product-scroll" data-page-frame tabindex="0" role="region" aria-label="Pazaryeri ürünleri">${loadingState('Ürünler yükleniyor…')}</div>
@@ -142,6 +103,7 @@ export function openMarketplaceProducts(channel,state){
  const heading=dialog.querySelector('h2'),form=dialog.querySelector('form'),input=form.elements.query;
  const caption=dialog.querySelector('[role="status"]'),switcher=dialog.querySelector('[data-market-switch]');
  const frame=dialog.querySelector('[data-page-frame]'),nav=dialog.querySelector('nav');
+ const analysis=dialog.querySelector('[data-market-analysis]');
  const current=()=>dialog.open&&dialog.isConnected&&sameWorkspace(state,token)&&homeMarketplaceChannels(state).includes(channel);
  const model={query:'',page:0,filter:'active'},reads=latestPageRead(model,current);
  let pending=false,markup='',pageButtons='';
@@ -155,7 +117,7 @@ export function openMarketplaceProducts(channel,state){
   frame.setAttribute('aria-busy','true');
   if(heading.textContent!==title()){
    heading.textContent=title();
-   caption.textContent='';switcher.hidden=true;
+   caption.textContent='';switcher.hidden=true;analysis.hidden=true;
    frame.innerHTML=loadingState('Ürünler yükleniyor…');nav.replaceChildren();markup=pageButtons='';
   }
   try{
@@ -167,6 +129,7 @@ export function openMarketplaceProducts(channel,state){
       data.items.some(item=>item?.status!==filter||!Number.isSafeInteger(item.quantity)||item.quantity<1))
     throw new Error(t('Pazaryeri verileri doğrulanamadı.'));
    model.page=data.page;
+   analysis.hidden=!canOpenMarketAnalysis(state,data);
    switcher.hidden=filter==='active'&&!data.unverifiedCount;
    switcher.textContent=filter==='unknown'?t('Satışa açık ürünleri göster'):t('Satış durumu doğrulanamayanlar')+' ('+count(data.unverifiedCount||0)+')';
    const countText=data.ready&&(data.total||data.complete&&!data.unverifiedCount)?count(data.total)+' '+t('ilan'):'';
@@ -176,11 +139,7 @@ export function openMarketplaceProducts(channel,state){
    const controls=data.total>20?tableSizeControl(data.pageSize)+paginationButtons({page:data.page,count:pages,attribute:'data-market-page'}):'';
    if(view!==markup){
     const restore=preserveTablePosition(frame);
-    const expanded=new Set(Array.from(frame.querySelectorAll('tr[data-listing-key] details[open]'),item=>item.closest('tr').dataset.listingKey));
     frame.innerHTML=markup=view;
-    if(expanded.size)for(const item of frame.querySelectorAll('tr[data-listing-key] details')){
-     if(expanded.has(item.closest('tr').dataset.listingKey))item.open=true;
-    }
     restore();
    }
    if(controls!==pageButtons){
@@ -190,7 +149,7 @@ export function openMarketplaceProducts(channel,state){
    if(move)scrollTableStart(dialog,'[data-page-frame]');
   }catch(error){
    if(!read.active())return;
-   markup=pageButtons='';nav.replaceChildren();caption.textContent='';switcher.hidden=true;
+   markup=pageButtons='';nav.replaceChildren();caption.textContent='';switcher.hidden=true;analysis.hidden=true;
    frame.innerHTML=contentError(error.message);
   }finally{
    if(read.finish()){
@@ -209,6 +168,15 @@ export function openMarketplaceProducts(channel,state){
  dialog.querySelector('.close').onclick=()=>dialog.close();
  form.onsubmit=event=>{event.preventDefault();void load({query:input.value.trim(),page:0});};
  form.querySelector('[data-market-reload]').onclick=()=>void load();
+ analysis.onclick=async()=>{
+  if(!current()||analysis.hidden||analysis.disabled)return;
+  analysis.disabled=true;
+  try{
+   const {openCompetitorAnalysis}=await import('./competitor-analysis.js');
+   if(current()&&!analysis.hidden)openCompetitorAnalysis(state,{provider:channel,query:model.query});
+  }catch{if(current())toast(t('Rakip Fiyat Analizi açılamadı. Yeniden deneyin.'));}
+  finally{analysis.disabled=false;}
+ };
  switcher.onclick=()=>void load({page:0,filter:model.filter==='active'?'unknown':'active'});
  nav.onchange=event=>void load({pageSize:Number(event.target.value),page:0},true);
  nav.onclick=event=>{

@@ -70,3 +70,20 @@ test('İş Ortağım dönem kartlarını yalnız hakediş erişimi olan kullanı
  state.data.workspaceAccess.grants.payments.view=false;
  assert.doesNotMatch(content(state),/overview-payment-periods|74\.486,49/);
 });
+
+test('Overview starts with three products and keeps ten available without duplicating report columns',()=>{
+ const products=Array.from({length:12},(_,i)=>({title:'Model '+i,sku:'SKU-'+i,channel:'n11',netQuantity:12-i,turnoverCents:3000,returnCents:200,cancelledTurnoverCents:100}));
+ const data={products,notes:['Kontrol']};
+ const summary=overviewTopResult(data,true);
+ assert.equal(summary.match(/data-top-extra hidden/g)?.length,7);
+ assert.match(summary,/data-overview-top-more aria-expanded="false"/);
+ assert.match(summary,/Toplam ciro/);
+ assert.match(summary,/Kontrol/);
+ assert.doesNotMatch(summary,/İade tutarı|İptal tutarı|SKU-10/);
+ assert.doesNotMatch(overviewTopResult({products:products.slice(0,3)},true),/data-overview-top-more/);
+ const restricted=overviewTopResult(data,false);
+ assert.match(restricted,/İade tutarı/);
+ assert.doesNotMatch(restricted,/Analiz ve Raporlar/);
+ const limited=overviewTopResult({...data,sensitiveVisibility:{turnover:false,cancellations:false,returns:false}},true);
+ assert.doesNotMatch(limited,/Toplam ciro|İade tutarı|İptal tutarı/);
+});

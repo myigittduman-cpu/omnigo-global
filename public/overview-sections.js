@@ -40,11 +40,14 @@ function topShell(state){
 export function overviewTopContent(state){
  return html`<section class="overview-sections" data-overview-sections>${topShell(state)}</section>`;
 }
-export function overviewTopResult(data){
+export function overviewTopResult(data,canViewReport=false){
  const rows=rankBestsellers(data.products),raw=customerTurnover(data);
- const fields=visibleSalesBreakdown(data,{orders:false});
+ const visible=visibleSalesBreakdown(data,{orders:false});
+ const fields=canViewReport?visible.filter(([key])=>key==='turnover'):visible;
+ const more=rows.length>3?html`<button type="button" class="btn" data-overview-top-more aria-expanded="false">Tümünü göster</button>`:'';
+ const hint=canViewReport?html`<p class="panel-note">Ayrıntılar için Analiz ve Raporlar bölümünde En çok satanlar listesini açın.</p>`:'';
  const values=rows.map(row=>analysisMeasures(row,data.refundsVerified!==false&&row.refundsVerified!==false));
- return (data.notes||[]).map(note=>html`<p class="sales-warning">${esc(note)}</p>`).join('')+(rows.length?html`<div class="table-scroll"><table class="overview-top-table"><thead><tr><th>Sıra</th><th>Ürün / stok kodu</th><th>Pazaryerleri</th><th>${t(raw?'Satış adedi':'Net satış adedi')}</th>${fields.map(([,label])=>html`<th>${t(label)}</th>`).join('')}</tr></thead><tbody>${rows.map((p,index)=>html`<tr><td>${p.rank}</td><td><div class="sales-product-name">${productImage(p)}<div><strong>${esc(p.title)}</strong><small>${esc(p.sku)}</small></div></div></td><td>${esc(p.channels.join(', '))}</td><td>${p.netQuantity}</td>${fields.map(([field,,amount])=>html`<td>${formatSalesMeasure(values[index][field],amount)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`:html`<p class="sales-blank">Seçili aralıkta satış adedi doğrulanmış ürün bulunmuyor.</p>`);
+ return (data.notes||[]).map(note=>html`<p class="sales-warning">${esc(note)}</p>`).join('')+(rows.length?html`<div class="table-scroll"><table class="overview-top-table"><thead><tr><th>Sıra</th><th>Ürün / stok kodu</th><th>Pazaryerleri</th><th>${t(raw?'Satış adedi':'Net satış adedi')}</th>${fields.map(([,label])=>html`<th>${t(label)}</th>`).join('')}</tr></thead><tbody>${rows.map((p,index)=>html`<tr${index>=3?' data-top-extra hidden':''}><td>${p.rank}</td><td><div class="sales-product-name">${productImage(p)}<div><strong>${esc(p.title)}</strong><small>${esc(p.sku)}</small></div></div></td><td>${esc(p.channels.join(', '))}</td><td>${p.netQuantity}</td>${fields.map(([field,,amount])=>html`<td>${formatSalesMeasure(values[index][field],amount)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>${more}${hint}`:html`<p class="sales-blank">Seçili aralıkta satış adedi doğrulanmış ürün bulunmuyor.</p>`);
 }
 export function bindOverviewSections(root,state,options={}){
  bindAttentionCenter(root,state,options);
@@ -64,7 +67,19 @@ export function bindOverviewSections(root,state,options={}){
  const valid=()=>workspace.isConnected&&sameWorkspace(state,token)&&state.view===view;
  async function load(){
   if(!valid()||!result||!filter)return;const sequence=++request,{from,to}=workspaceRange(state),complete=beginContentLoad(result,'En çok satanlar hazırlanıyor…');
-  try{const data=await api('/sales/top-products?'+new URLSearchParams({company:token.company,from,to,channel:filter.value}));if(!valid()||sequence!==request)return;result.innerHTML=overviewTopResult({...data,workspaceAccess:state.data.workspaceAccess});bindProductImages(result);loaded=true;}
+  try{
+   const data=await api('/sales/top-products?'+new URLSearchParams({company:token.company,from,to,channel:filter.value}));
+   if(!valid()||sequence!==request)return;
+   result.innerHTML=overviewTopResult({...data,workspaceAccess:state.data.workspaceAccess},customerPageVisible(state,'analytics'));
+   const more=result.querySelector('[data-overview-top-more]');
+   if(more)more.onclick=()=>{
+    const expand=more.getAttribute('aria-expanded')!=='true';
+    for(const row of result.querySelectorAll('[data-top-extra]'))row.hidden=!expand;
+    more.setAttribute('aria-expanded',String(expand));
+    more.textContent=t(expand?'İlk 3 ürünü göster':'Tümünü göster');
+   };
+   bindProductImages(result);loaded=true;
+  }
   catch(error){if(valid()&&sequence===request)result.innerHTML=contentError(error.message);}
   finally{complete();}
  }

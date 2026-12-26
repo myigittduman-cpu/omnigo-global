@@ -26,11 +26,12 @@ function stockMenu(model){
   `<button type="button" class="btn secondary stock-operation" ${attr}${available?'':' disabled'} aria-label="${esc(label)}"><span>${esc(label)}</span><small>${esc(description)}</small></button>`;
  const group=(symbol,label,actions,report=false)=>actions||report?
   `<section class="panel stock-menu-group"><h2>${icon(symbol)}${label}</h2><div class="stock-cards-shortcuts"${report?' data-stock-reports':''}>${actions}</div></section>`:'';
+ const addProduct=canAdd?'<details class="stock-add-product"><summary class="btn secondary stock-operation"><span>Ürün Ekle</span><small>Hızlı veya detaylı giriş seçin.</small></summary>'+
+  '<div class="stock-cards-shortcuts">'+entry('data-manual-add="card"','Hızlı · Stok Kartı Ekle','Temel ürün bilgileriyle kart oluşturun.',ready)+
+  (detailed?entry('data-manual-add="product"','Detaylı · Yeni Ürün Aç','Ürün bilgilerini ve görselleri ekleyin.',ready):
+   entry('data-manual-add="legacy"','Detaylı · Stok Kartı Ekle','Stok ve ürün ayrıntılarını girin.',ready))+'</div></details>':'';
  const products=entry('data-stock-cards-section="cards"','Stok Kartları','Ürünleri, stokları ve fiyatları inceleyin.')+
-  (model.admin?entry('data-supplier-xml-preview','Tedarikçi XML önizlemesi','Tedarikçi listesindeki ürünleri inceleyin.'):'')+
-  (canAdd?entry('data-manual-add="card"','Stok Kartı Ekle','Temel ürün bilgileriyle kart oluşturun.',ready)+
-   (detailed?entry('data-manual-add="product"','Yeni Ürün Aç','Ürün bilgilerini ve görselleri ekleyin.',ready):
-    entry('data-manual-add="legacy"','Ayrıntılı Stok Kartı Ekle','Stok ve ürün ayrıntılarını girin.',ready)):'');
+  (model.admin?entry('data-supplier-xml-preview','Tedarikçi XML önizlemesi','Tedarikçi listesindeki ürünleri inceleyin.'):'')+addProduct;
  const markets=((model.admin||model.storeOverview)&&grants.viewMarketplaceStocks?
   entry('data-marketplace-status','Pazaryeri Analizi','İlanları, fiyatları ve adetleri karşılaştırın.',!model.busy):'')+
   (detailed?entry('data-stock-listing-create','Yeni Pazaryeri İlanı','Stok kartından ilan hazırlayın.',ready)+

@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import {bindWebsiteOrderLinks} from '../public/website-order-links.js';
+import {ordersView} from '../public/orders-view.js';
 import {workspaceNavigation} from '../public/workspace-navigation.js';
 import {customerPageVisible} from '../public/customer-access.js';
 import {managementOrderRows,managementOrdersShell,managementOrdersPager} from '../public/management-orders-view.js';
@@ -58,4 +60,40 @@ test('Teslimat adresleri doğru alıcılarla eşleşir, siparişin toplamı yaln
  assert.match(managementOrdersShell({query:'',provider:'all',province:'all'}),/name="query"[\s\S]*name="provider"[\s\S]*name="province"/);
  assert.doesNotMatch(rows,/Fatura adresi/);
  assert.match(managementOrdersPager({page:1,pageSize:25,total:26}),/data-orders-page="2" disabled/);
+});
+
+test('Shared website orders use the existing provider filter on both portals and stay out of Shopify',()=>{
+ const data={items:[],total:0,sync:[],directProviders:{website:'Web sitesi'}};
+ for(const render of [managementOrdersShell,ordersView]){
+  const model={query:'',provider:'website',province:'all',status:'all',page:0,data};
+  assert.match(render(model),/<option value="website" selected>Web sitesi<\/option>/);
+  assert.doesNotMatch(render({...model,provider:'shopify'}),/value="website"/);
+  assert.doesNotMatch(render({...model,provider:'all',data:{...data,directProviders:{}}}),/value="website"/);
+ }
+});
+
+test('Website management links preserve the active store without requesting a duplicate order list',async()=>{
+ const oldDocument=globalThis.document,oldFetch=globalThis.fetch;
+ const calls=[],nodes=[],state={user:{id:42,role:'admin'},company:7,view:'orders'};
+ const root={isConnected:true,before:node=>nodes.push(node)};
+ try{
+  globalThis.document={createElement:()=>({})};
+  globalThis.fetch=async url=>{
+   calls.push(url);
+   return {ok:true,json:async()=>({items:[{key:'a'.repeat(32),brand:'Site <1>',sharedStock:true},{key:'b'.repeat(32),brand:'Other',sharedStock:false}]})};
+  };
+  await bindWebsiteOrderLinks(root,state);
+  assert.deepEqual(calls,['/api/websites?company=7']);
+  assert.equal(nodes.length,1);
+  assert.ok(nodes[0].innerHTML.includes('/website-orders.html?company=7&amp;site='+'a'.repeat(32)));
+  assert.match(nodes[0].innerHTML,/Site &lt;1&gt;/);
+  assert.doesNotMatch(nodes[0].innerHTML,/<table|Other/);
+  const pending=bindWebsiteOrderLinks(root,state);
+  state.company=8;
+  await pending;
+  assert.equal(nodes.length,1);
+ }finally{
+  globalThis.fetch=oldFetch;
+  if(oldDocument===undefined)delete globalThis.document;else globalThis.document=oldDocument;
+ }
 });

@@ -41,9 +41,9 @@ function stockAccess(state){
 const actions=[
  {id:'cards',label:'Stok Kartları',icon:'inventory',group:'products'},
  {id:'xml',label:'Tedarikçi XML önizlemesi',icon:'reports',group:'products'},
- {id:'card',label:'Stok Kartı Ekle',icon:'plus',group:'products'},
- {id:'product',label:'Yeni Ürün Aç',icon:'tasks',group:'products'},
- {id:'legacy',label:'Ayrıntılı Stok Kartı Ekle',icon:'tasks',group:'products'},
+ {id:'card',label:'Hızlı · Stok Kartı Ekle',icon:'plus',group:'products'},
+ {id:'product',label:'Detaylı · Yeni Ürün Aç',icon:'tasks',group:'products'},
+ {id:'legacy',label:'Detaylı · Stok Kartı Ekle',icon:'tasks',group:'products'},
  {id:'status',label:'Pazaryeri Analizi',icon:'overview',group:'markets'},
  {id:'listing',label:'Yeni Pazaryeri İlanı',icon:'store',group:'markets'},
  {id:'sale',label:'Pazaryerinde Ürün Aç/Kapat',icon:'channels',group:'markets'},

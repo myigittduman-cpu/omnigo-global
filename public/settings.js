@@ -3,7 +3,6 @@ import {bindAssistantSettings} from './assistant-settings.js';
 import {openManagementScreen} from './management-screen.js';
 import {customerManagementCards} from './customer-page.js';
 import {bindCustomerActions} from './customer-actions.js';
-import {customerPermissions} from './customer-permissions.js';
 import {managementHome,bindManagementHome} from './application-management.js';
 import {bindUsernameSettings} from './account-username.js';
 import {t as i18nT,text as i18nText,html as i18nHtml} from './i18n.js';
@@ -102,7 +101,7 @@ export async function openSettings(state,options={}){
  const activeCompany=(state.companies??[]).find(item=>Number(item.id)===Number(workspace.company));
  const company=customerPageVisible(state,'shipments')?activeCompany:null;
  const storeManagement=user.role==='admin'&&Boolean(activeCompany);
- const sections=user.role==='admin'?{...settingsSections,...(activeCompany?{transfers:['Veri Aktarımı','Seçili mağazanın canlı tabloları'],notificationRules:['Bildirim Kuralları','Omnigo yöneticileri ve mağaza kullanıcılarının bildirim alıcıları']}:{}),...(gmailVisible(state)?{mail:['Mail Hesapları','Posta kutusu ekleme ve Google bağlantıları']}:{}),health:['Bakım ve Sistem Sağlığı','Yedekler, aktarım görevleri ve kapasite']}:settingsSections;
+ const sections=user.role==='admin'?{...settingsSections,...(activeCompany?{transfers:['Veri Aktarımı','Seçili mağazanın canlı tabloları']}:{}),...(gmailVisible(state)?{mail:['Mail Hesapları','Posta kutusu ekleme ve Google bağlantıları']}:{}),health:['Bakım ve Sistem Sağlığı','Yedekler, aktarım görevleri ve kapasite']}:settingsSections;
  const dialog=openManagementScreen({},i18nT('Ayarlar'),i18nHtml`<p role="status">Ayarlar yükleniyor…</p>`,{className:'settings-dialog',draftGuard:drafts,loading:true}),body=dialog.querySelector('.dialog-body');
  const scrollArea=dialogScrollArea(dialog);
  const active=()=>dialog.open&&body.isConnected&&state.user===user&&sameWorkspace(state,workspace);
@@ -222,10 +221,6 @@ export async function openSettings(state,options={}){
    if(!await drafts.canLeave()||!active())return;
    if(tab){
     overviewScroll=scrollArea.scrollTop;returnCard=tab;
-    if(tab.dataset.settingsSection==='notificationRules'&&user.role==='admin'&&activeCompany){
-     closeDialogThen(dialog,()=>sameWorkspace(state,workspace)&&customerPermissions(state,options.customerActions?.onSave,{companyId:activeCompany.id,initialTab:'notifications',screen:{onReturn:()=>openSettings(state,{...options,initialScroll:overviewScroll})}}));
-     return;
-    }
     section=tab.dataset.settingsSection;paint();scrollArea.scrollTop=0;
     title.tabIndex=-1;title.focus({preventScroll:true});return;
    }

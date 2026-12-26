@@ -139,9 +139,16 @@ test('Mağaza kategorisi yolu, durumu, düzenleme ve filtre işlemleri gösteril
  assert.match(html,/<td>Pasif<\/td>/);
 });
 
-test('Yeni Ürün Aç stok kartı ekle düğmesinin sağında tek kez görünür ve yetkiler korunur',()=>{
+test('Ürün Ekle tek giriş altında hızlı ve detaylı seçenekleri sunar ve yetkiler korunur',()=>{
  const model={admin:true,section:'menu',data:{settings:{mode:'both'},items:[],newProductWorkflow:true}};
  const html=stockCardsView(model);
+ assert.equal((html.match(/<summary[^>]*><span>Ürün Ekle<\/span>/g)||[]).length,1);
+ assert.match(html,/<details class="stock-add-product"><summary.*?<\/summary>.*?data-manual-add="card".*?Hızlı · Stok Kartı Ekle.*?data-manual-add="product".*?Detaylı · Yeni Ürün Aç.*?<\/details>/);
+ const legacy=stockCardsView({...model,data:{...model.data,newProductWorkflow:false}});
+ assert.match(legacy,/data-manual-add="legacy".*?Detaylı · Stok Kartı Ekle/);
+ assert.doesNotMatch(legacy,/data-manual-add="product"/);
+ assert.equal((stockCardsView({...model,busy:true}).match(/data-manual-add="[^"]+" disabled/g)||[]).length,2);
+ assert.doesNotMatch(stockCardsView({...model,admin:false}),/stock-add-product|Ürün Ekle/);
  assert.match(html,/Stok Kartları.*?data-manual-add="card"[^>]*>.*?Stok Kartı Ekle/);
  assert.match(html,/data-manual-add="product"[^>]*>.*?Yeni Ürün Aç/);
  assert.match(html,/data-stock-listing-create[^>]*>.*?Yeni Pazaryeri İlanı/);
