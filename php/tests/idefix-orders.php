@@ -18,6 +18,13 @@ check($mapped['order']['products'][0]['pricing']===['originalCents'=>15000,'plat
 foreach(['missing','inconsistent','invalid'] as $case){$optional=shipment();if($case==='missing')unset($optional['items'][0]['platformDiscount']);elseif($case==='inconsistent')$optional['items'][0]['price']='160.00';else $optional['items'][0]['vendorDiscount']='-1';$result=IdefixOrderMapper::map($optional);check(!isset($result['order']['products'][0]['pricing'])&&$result['order']['grossCents']===12345,'Eksik/çelişkili ek bilgi fiyat uydurmaz ve sipariş aktarımını engellemez');}
 $split=shipment(12);$split['status']='shipment_split';$packages=[$mapped['order'],IdefixOrderMapper::map(shipment(11,101))['order'],IdefixOrderMapper::map($split)['order']];
 $combined=IdefixOrderMapper::combine($packages);check(count($combined)===1&&$combined[0]['grossCents']===24690&&count($combined[0]['products'])===2,'Bölünmüş sipariş tek sipariş, kaynak paket çift sayılmaz');
+$emptySplit=array_replace($split,['items'=>[],'discountedTotalPrice'=>0,'totalPrice'=>0]);
+$parent=IdefixOrderMapper::map($emptySplit);
+check($parent['order']['orders']===0&&$parent['delivery']['shipmentItems']===[]&&IdefixOrderMapper::combine([$packages[0],$packages[1],$parent['order']])===$combined,'Empty split parent must not change sales');
+foreach([['status'=>'created'],['discountedTotalPrice'=>1]] as $change){
+    try{IdefixOrderMapper::map(array_replace($emptySplit,$change));throw new RuntimeException('Unverified empty package');}
+    catch(SyncFailure $e){check($e->httpStatus===422,'Invalid package');}
+}
 $cancel=shipment();$cancel['status']='shipment_cancelled';$cancelled=IdefixOrderMapper::map($cancel);check($cancelled['order']['cancelCents']===12345&&$cancelled['delivery']['shipmentItems'][0]['payload']['marketplaceCancellation']['cancelledQuantity']===1,'İptal tutarı ve sevkiyat koruması');
 foreach(['amount','duplicate','unknown'] as $case){$bad=shipment();if($case==='amount')$bad['discountedTotalPrice']='123.46';elseif($case==='duplicate')$bad['items'][]=$bad['items'][0];else $bad['status']='unrecognized';try{IdefixOrderMapper::map($bad);throw new RuntimeException('Geçersiz kaynak kabul edildi');}catch(SyncFailure $e){check($e->httpStatus===422,'Kaynak tutarlılığı');}}
 $db=new Database(['dsn'=>'sqlite::memory:']);$db->pdo->exec(file_get_contents(__DIR__.'/schema.sqlite.sql'));DeliverySchema::install($db);ShipmentSchema::install($db);NotificationSchema::migrate($db);
