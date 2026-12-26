@@ -62,9 +62,39 @@ final class TrendyolReconciliation
     {
         if(isset($state['auditNext'],$state['auditEnd'])||isset($state['recentScan'])||isset($state['historyScan'])||
            ($state['phase']??'')!=='ready'||empty($state['watermark'])||$state['recentThrough']<$state['auditFrom'])return;
-        $orders=[];foreach($state['auditOrders']??[] as $key=>$entry)$orders[$key]=array_diff_key($entry,['units'=>true]);
+        $orders=[];
+        foreach($state['auditOrders']??[] as $key=>$entry){
+            $orders[$key]=array_diff_key($entry,['units'=>true]);
+            $units=$entry['units']??[];
+            if(count($units)!==1)continue;
+            $id=array_key_first($units);
+            if(($units[$id]['state']??null)==='delivered'&&($units[$id]['amount']??null)===($entry['money'][0]??null)){
+                $orders[$key]['deliveredLineId']=(string)$id;
+            }
+        }
         $state['reconciliationReference']=['version'=>1,'from'=>gmdate('c',(int)ceil($state['auditFrom']/1000)),
             'asOf'=>$state['watermark'],'capturedAt'=>gmdate('c'),'orders'=>$orders,'deliveries'=>[],'shipments'=>[]];
+    }
+
+    /** A confirmed full financial refund can coexist with a delivered shipping status. */
+    public static function matchesSettlement(array $expected,array $order):bool
+    {
+        $id=$expected['deliveredLineId']??'';
+        $proof=$order['trendyolSettlementRefund']??null;
+        if($id===''||!is_array($proof)||($proof['version']??null)!==1||($proof['lineId']??null)!==$id
+            ||!is_int($proof['transactionDate']??null)||$proof['transactionDate']<=0
+            ||($order['refundsVerified']??false)!==true||($order['externalId']??null)!==$expected['reference']
+            ||!is_array($order['products']??null)||count($order['products'])!==1)return false;
+        $amount=$proof['amountCents']??null;
+        $original=$proof['originalCents']??null;
+        $coupon=$proof['couponCancelCents']??null;
+        if(!is_int($amount)||$amount<=0||!is_int($original)||!is_int($coupon)||$coupon<0||$original-$coupon!==$amount
+            ||$expected['money']!==[$amount,0,0,1]||ReconciliationReference::money($order)!==[$amount,0,$amount,1])return false;
+        $line=$order['products'][0]??[];
+        return ($line['lineId']??null)===$id&&($line['shippingState']??null)==='delivered'
+            &&($line['quantity']??null)===1&&($line['cancelledQuantity']??null)===0&&($line['refundedQuantity']??null)===1
+            &&($line['grossCents']??null)===$amount&&($line['returnCents']??null)===$amount
+            &&($line['netCents']??null)===0&&($line['netQuantity']??null)===0;
     }
 
     public static function current(array $state,int $now):bool

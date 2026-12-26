@@ -27,7 +27,9 @@ final class ReconciliationCompare
             if(!$rows)$this->add('missing',$context);
             elseif(count($rows)>1)$this->add('duplicate',[...$context,'count'=>count($rows)]);
             foreach($rows as $row){$money=ReconciliationReference::money($row['value']);
-                if($money!==$expected['money'])$this->add('amount',[...$context,'recordId'=>$row['id'],'expected'=>$expected['money'],'actual'=>$money]);
+                if($money!==$expected['money']&& !($provider==='trendyol'&&TrendyolReconciliation::matchesSettlement($expected,$row['value']))){
+                    $this->add('amount',[...$context,'recordId'=>$row['id'],'expected'=>$expected['money'],'actual'=>$money]);
+                }
                 if($row['value']['month']!==$expected['month'])$this->add('period',[...$context,'recordId'=>$row['id']]);
                 if(isset($expected['state'])&&($row['value']['state']??null)!==$expected['state'])$this->add('status',[...$context,'recordId'=>$row['id']]);
             }
