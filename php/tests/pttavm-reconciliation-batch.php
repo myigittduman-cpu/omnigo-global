@@ -24,9 +24,19 @@ try{
  $monitor=new ReconciliationMonitor($db,$cipher);$check=$monitor->check(1,'pttavm',false);
  check($check!==null&&$check['state']==='healthy','Kuyruk tamamlanınca gerçek mutabakat yapılabilir');
  $s['reconciliationCheck']=$check;check(ReconciliationPresentation::summary($s)['state']==='healthy','Tamamlanan kontrol bekliyor olarak gizlenmez');
+ $saveState=static function(array $s)use($db):void{
+     $db->run("UPDATE records SET payload=? WHERE company_id=1 AND kind='sync_pttavm'",[json_encode($s,JSON_THROW_ON_ERROR)]);
+ };
+ $reset();$requests=[];$started=time();$queue->runOne(null,null,time()+40);
+ check(count($requests)===1&&$state()['reconciliationReference']===$s['reconciliationReference']&&$state()['nextRequestAt']>=$started+60,'Taze geçmişte yalnız güncel siparişler okunur, mutabakat saati değişmez');
+ $expired=$state();$expired['reconciliationReference']['capturedAt']=gmdate('c',time()-120);$saveState($expired);
+ $reset();$requests=[];$queue->runOne(null,null,time()+40);
+ check(count($requests)===6&&$state()['reconciliationReference']['capturedAt']!==$expired['reconciliationReference']['capturedAt'],'120 saniye sonra aynı gün içinde yeni tam tarama başlar');
+ $expired=$state();$expired['historyLastSuccessAt']=gmdate('c',time()-120);$saveState($expired);
  $reset();$requests=[];$failAt=3;$queue->runOne(null,null,time()+40);$s=$state();$cursor=$s['scan']['cursor'];$oldRef=$s['reconciliationReference'];
  check(count($requests)===3&&isset($s['scan'])&&$monitor->check(1,'pttavm',false)===null,'429 sonrasında başka istek ve sahte başarılı mutabakat yok');
  check((int)$db->one("SELECT next_run FROM jobs WHERE provider='PTT AVM'")['next_run']>=time()+179,'Retry-After korunur');
+ $s['historyLastSuccessAt']=gmdate('c');$saveState($s);
  $reset();$requests=[];$failAt=null;$queue->runOne(null,null,time()+40);
  check((new DateTimeImmutable($requests[1]['startDate'],$zone))->getTimestamp()===strtotime($cursor)&&!isset($state()['scan']),'Kesintiden sonra kaydedilen tarih aralığından devam');
  $config['revision']='r2';$config['startDate']=$now->modify('-300 days')->format(DATE_ATOM);$vault->save(1,$config,'pttavm');$reset();$requests=[];$queue->runOne(null,null,time()+40);

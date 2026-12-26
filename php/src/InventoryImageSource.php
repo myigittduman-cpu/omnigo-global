@@ -5,6 +5,7 @@ namespace Omnigo;
 /** Exact manufacturer model first; otherwise the exact marketplace listing's image. */
 final class InventoryImageSource
 {
+    private const MAX_CANDIDATES=4;
     private \Closure $fetch;
     private array $catalog;
     public function __construct(?\Closure $fetch=null,?array $catalog=null)
@@ -24,13 +25,34 @@ final class InventoryImageSource
         }
         return null;
     }
+    /** Take one distinct image per listing before trying another image from the same listing. */
+    private static function candidates(array $official,array $galleries):\Generator
+    {
+        $seen=[];
+        foreach($official as $candidate){
+            if(isset($candidate['url']))$seen[$candidate['url']]=true;
+            yield $candidate;
+        }
+        while($galleries){
+            foreach($galleries as $index=>$images){
+                foreach($images as $key=>$url){
+                    unset($galleries[$index][$key]);
+                    if(!InventoryImageCandidates::valid($url)||isset($seen[$url]))continue;
+                    $seen[$url]=true;
+                    yield ['url'=>$url,'source'=>$url];
+                    break;
+                }
+                if(!$galleries[$index])unset($galleries[$index]);
+            }
+        }
+    }
     public function download(array $product,array $listings,int $deadline):array
     {
-        $brand=trim((string)($product['brand']??''));$model=trim((string)($product['model']??''))?:trim($product['sku']);$candidates=[];$last=null;
+        $brand=trim((string)($product['brand']??''));$model=trim((string)($product['model']??''))?:trim($product['sku']);$galleries=[];$last=null;
         foreach($listings as $row){
             $evidence=json_decode($row['evidence'],true,32,JSON_THROW_ON_ERROR);
             if($brand==='')$brand=trim((string)($evidence['brand']??''))?:trim((string)($evidence['imageBrand']??''));
-            foreach($evidence['imageCandidates']??[] as $url)if(InventoryImageCandidates::valid($url))$candidates[]=['url'=>$url,'source'=>$url];
+            if(is_array($evidence['imageCandidates']??null))$galleries[]=$evidence['imageCandidates'];
         }
         if($brand===''&&preg_match('/\b(profilo|regal)\b/iu',$product['title'],$m))$brand=$m[1];
         $brand=mb_strtolower(str_replace(['İ','I'],['i','i'],$brand));$identity=$brand.':'.mb_strtoupper($model);$official=[];
@@ -39,9 +61,11 @@ final class InventoryImageSource
             $page='https://www.profilo.com/tr/tr/product/'.rawurlencode(strtoupper($model));
             $official[]=['page'=>$page,'source'=>$page];
         }
-        $seen=[];
-        foreach(array_slice([...$official,...$candidates],0,4) as $candidate){
-            if(time()+1>=$deadline)break;
+        $seen=[];$attempts=0;
+        foreach(self::candidates($official,$galleries) as $candidate){
+            if($attempts>=self::MAX_CANDIDATES||time()+1>=$deadline)break;
+            if(isset($candidate['url'],$seen[$candidate['url']]))continue;
+            ++$attempts;
             try{
                 $url=$candidate['url']??null;
                 if(isset($candidate['page'])){$html=($this->fetch)($candidate['page'],$deadline,2097152);$url=self::productImage($html,$model);}

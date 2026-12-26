@@ -41,4 +41,10 @@ check($writer->apply(1,[...$barcodeMetadata,'sku'=>'TYB40195325D210911125444'])
     'Ürün bilgisi aynı stok kodu üzerinden tamamlanır');
 $normalized=InventoryCatalogPage::normalize('hepsiburada',['listings'=>[['listingId'=>'L','merchantSku'=>'A','productName'=>'API içindeki ad','availableStock'=>2]],'totalCount'=>1],0);check($normalized['items'][0]['title']==='API içindeki ad','Listing içinde ad varsa doğrudan alınır');
 try{HepsiburadaProductMetadataPage::normalize(['success'=>false,'data'=>[],'last'=>true],0);throw new RuntimeException('Hatalı kaynak kabul edildi');}catch(DomainException){$checks++;}
+$db->run("UPDATE inventory_products SET title='Stok kodu: A1' WHERE company_id=1 AND product_key=?",[$key]);
+$cat->ingest(1,'Hepsiburada',$item);
+check($db->one("SELECT title FROM inventory_products WHERE company_id=1 AND product_key=?",[$key])['title']==='Gerçek ürün adı','Restore the exact listing title after a placeholder refresh');
+$db->run("UPDATE inventory_products SET title='Stok kodu: A1' WHERE company_id=1 AND product_key=?",[$key]);
+$cat->ingest(1,'Hepsiburada',[...$item,'sourceCatalogId'=>'HB3']);
+check($db->one("SELECT title FROM inventory_products WHERE company_id=1 AND product_key=?",[$key])['title']==='Stok kodu: A1','Never reuse metadata from a different catalog ID');
 echo "Ürün bilgisi kontrolleri: $checks başarılı.\n";

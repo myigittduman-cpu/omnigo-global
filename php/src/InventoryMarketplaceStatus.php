@@ -137,6 +137,9 @@ final class InventoryMarketplaceStatus
                 }
             }
             $name=self::displayText($evidence['sourceTitle']??null,$evidence['metadataTitle']??null,$row['title']);
+            if(str_starts_with($name,'Stok kodu:')){
+                $name=self::displayText($evidence['metadataTitle']??null,$row['title'],$name);
+            }
             $brand=self::displayText($evidence['brand']??null,$evidence['imageBrand']??null);
             if($channel['code']==='teknosa'){
                 $offer['identifiers']=InventoryMarketplaceIdentifiers::capture($evidence)+[

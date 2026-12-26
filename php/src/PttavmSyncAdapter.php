@@ -6,6 +6,7 @@ namespace Omnigo;
 final class PttavmSyncAdapter implements ScheduledReadAdapter,TransientRetryReadAdapter
 {
     private const MAX_HISTORY_PAGES=8;
+    private const HISTORY_INTERVAL=120;
     public function __construct(private Database $db,private IntegrationVault $vault,private DeliveryRepository $deliveries,private ?MarketplaceReadClient $reader=null,private ?\Closure $pause=null){}
     public function nextDelay(): int{return 60;}
     public function transientRetryDelay(): int{return 60;}
@@ -33,6 +34,7 @@ final class PttavmSyncAdapter implements ScheduledReadAdapter,TransientRetryRead
                 try{(new PttavmPricingWorker($this->db,$this->vault,$reader))->run($companyId,$config,min(time()+12,$deadline-15));}
                 catch(\Throwable $error){error_log('PTT tutar dökümü: '.get_class($error));}
             }
+            if(self::historyStillCurrent($state,$config,$mapped))return;
             for($page=0;$page<self::MAX_HISTORY_PAGES;$page++){
                 if($deadline-time()<15)return;
                 if($page>0){if($this->pause)($this->pause)(1);else sleep(1);}
@@ -45,6 +47,27 @@ final class PttavmSyncAdapter implements ScheduledReadAdapter,TransientRetryRead
             $state['phase']='error';$state['code']=$error instanceof SyncFailure?$error->httpStatus:0;$state['checkedAt']=gmdate('c');
             $store->commit($companyId,$config,$row,$state,[]);throw $error;
         }
+    }
+    private static function historyStillCurrent(array $state,array $config,array $mapped): bool
+    {
+        if(isset($state['scan'])||isset($state['reconciliationDraft'])||empty($config['revision'])
+            ||($state['importCompletion']['revision']??null)!==$config['revision'])return false;
+        $reference=$state['reconciliationReference']??[];
+        $now=time();
+        foreach([$state['historyLastSuccessAt']??null,$reference['capturedAt']??null] as $timestamp){
+            $at=is_string($timestamp)?strtotime($timestamp):false;
+            if($at===false||$at>$now||$now-$at>=self::HISTORY_INTERVAL)return false;
+        }
+        // A changed order or cancellation needs fresh reconciliation evidence immediately.
+        $recent=[];
+        ReconciliationReference::incremental($recent,array_column($mapped,'order'),array_column($mapped,'delivery'),true,true,true,'','');
+        foreach(['orders','deliveries','shipments'] as $group){
+            if(!is_array($reference[$group]??null))return false;
+            foreach($recent['reconciliationReference'][$group] as $key=>$value){
+                if(($reference[$group][$key]??null)!==$value)return false;
+            }
+        }
+        return true;
     }
     private function historyPage(int $companyId,array $config,\DateTimeImmutable $now,MarketplaceReadClient $reader,PttavmOrderStore $store,int $deadline,callable $catalogCode): bool
     {

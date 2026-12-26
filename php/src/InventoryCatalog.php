@@ -354,6 +354,16 @@ final class InventoryCatalog
                 if($sourceId!==($evidence['sourceCatalogId']??''))unset($evidence['metadataBarcode'],$evidence['metadataTitle'],
                     $evidence['metadataContent'],$evidence['sourceContent'],$evidence['imageCandidates'],$evidence['imageTail'],$evidence['hepsiburadaPublicationFields']);
                 elseif($barcode==='')$barcode=$evidence['metadataBarcode']??'';
+                // Reuse only the verified title of this exact listing after a placeholder-only refresh.
+                $cachedTitle=trim((string)($evidence['metadataTitle']??''));
+                if(!$preserveProduct&&$resolved&&$old&&$old['product_key']===$key&&$old['sku']===$sku&&$sourceId!==''
+                    &&$cachedTitle!==''&&!str_starts_with($cachedTitle,'Stok kodu:')&&$cachedTitle!==$sku
+                    &&str_starts_with($listing['title'],'Stok kodu:')){
+                    $this->db->run("UPDATE inventory_products SET title=?,version=version+1 WHERE company_id=? AND product_key=?
+                        AND sku=? AND (title LIKE 'Stok kodu:%' OR title=sku)
+                        AND NOT EXISTS (SELECT 1 FROM inventory_manual_products WHERE company_id=? AND product_key=?)",
+                        [$cachedTitle,$company,$key,$sku,$company,$key]);
+                }
                 $evidence['sourceCatalogId']=$sourceId;
             }
             $evidence['skuConfirmed']=(int)$resolved;

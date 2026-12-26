@@ -37,5 +37,27 @@ try{
  foreach(['http://cdn.example.com/a.png','https://user:secret@example.com/a.png','https://127.0.0.1/a.png','https://example.com:8443/a.png','file:///tmp/a.png'] as $url)verify(!InventoryImageCandidates::valid($url),'Güvensiz URL reddedilir.');
  foreach(['127.0.0.1','10.0.0.1','192.168.1.1','169.254.169.254','100.64.0.1','198.18.0.1','224.0.0.1','203.0.113.1','::1','::ffff:127.0.0.1'] as $ip)verify(!InventoryImageHttp::publicAddress($ip),'Yerel ağ, özel kullanım ve meta veri adresi reddedilir.');
  verify(InventoryImageCandidates::extract(['description'=>'https://wrong.example.com/image.png','images'=>[['url'=>'https://cdn.example.com/a.png'],['url'=>'javascript:bad']]])===['https://cdn.example.com/a.png'],'Açıklama ve geçersiz adreslerden görsel toplanmaz.');
+ $small=imagecreatetruecolor(320,240);ob_start();imagepng($small);$thumbnail=ob_get_clean();imagedestroy($small);
+ $listing=static fn(array $urls):array=>['evidence'=>json_encode(['imageCandidates'=>$urls],JSON_THROW_ON_ERROR)];
+ $product=['sku'=>'ONLY1','brand'=>'Example','title'=>'Test'];
+ [$a,$b,$c,$d,$good]=array_map(static fn($name)=>"https://cdn.example.com/$name.png",['a','b','c','d','good']);
+ $requests=[];
+ $fetch=static function(string $url)use(&$requests,$good,$raw,$thumbnail):string{
+     $requests[]=$url;
+     return $url===$good?$raw:$thumbnail;
+ };
+ $fallback=new InventoryImageSource($fetch,[]);
+ $chosen=$fallback->download($product,[$listing([$a,$b,$c,$d]),$listing([$a,$good])],time()+20);
+ verify($requests===[$a,$good]&&$chosen['source']===$good,'Başka ilandaki ilk farklı yüksek çözünürlüklü görsel önce denenir.');
+ $requests=[];
+ $fallback->download($product,[$listing([$a,$a,$a,$a,$good])],time()+20);
+ verify($requests===[$a,$good],'Yinelenen adresler deneme sınırını tüketmez.');
+ $requests=[];
+ $official=new InventoryImageSource($fetch,['example:ONLY1'=>['image'=>$a,'page'=>'https://manufacturer.example.com/item']]);
+ try{$official->download($product,[$listing([$a,$b,$c,$good]),$listing([$d])],time()+20);verify(false,'Beşinci aday denenmemeli.');}
+ catch(DomainException){verify($requests===[$a,$b,$d,$c],'Üretici dahil en fazla dört farklı kaynak denenir ve küçük görseller kabul edilmez.');}
+ $requests=[];
+ try{$fallback->download($product,[$listing([$good])],time());verify(false,'Süre dolunca indirme yapılmamalı.');}
+ catch(DomainException){verify($requests===[],'Süre sınırı korunur.');}
  echo "inventory-automatic-images: $checks checks passed\n";
 }finally{foreach(glob($folder.'/*/*.png')?:[] as $file)unlink($file);foreach(glob($folder.'/*',GLOB_ONLYDIR)?:[] as $part)rmdir($part);if(is_dir($folder))rmdir($folder);}
