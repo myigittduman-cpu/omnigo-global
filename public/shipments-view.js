@@ -66,7 +66,7 @@ export function shipmentRow(row,selected=false,canConfirm=false,operationsOpen=f
  const documentAction=!editMode&&invoiceRights?.canDocuments&&invoiceRecord
   ?i18nHtml`<button type="button" class="btn shipment-tax-invoice-action" data-shipment-document="invoice" data-shipment-document-row="${Number(invoiceRecord.id)}">${workspaceIcon('reports')}${hasInvoice?i18nT('Fatura aç'):i18nT('Fatura yükle')}</button>`:'';
  if(layout==='invoice'){
-  const slip=canShare&&!editMode&&!row.draft&&!rowReadOnly?i18nHtml`<div class="shipment-cargo-slip"><button type="button" class="btn" data-cargo-slip="${Number(row.id)}">${workspaceIcon('print')}Yazdır</button>${canPrintLabel?i18nHtml`<button type="button" class="btn" data-cargo-label="${Number(row.id)}">Etiket</button>`:''}</div>`:'';
+  const slip=canShare&&!editMode&&!row.draft&&!rowReadOnly?i18nHtml`<div class="shipment-cargo-slip"><button type="button" class="btn" data-cargo-slip="${Number(row.id)}">${workspaceIcon('print')}Yazdır</button>${canPrintLabel?i18nHtml`<button type="button" class="btn primary" data-cargo-label="${Number(row.id)}">Etiket</button>`:''}</div>`:'';
   const actions=slip?i18nHtml`${invoiceStatus?i18nHtml`<div class="shipment-cargo-invoice-state">${invoiceStatus}</div>`:''}
    <div class="shipment-cargo-actions">${invoiceMark(invoiceButton)}${slip}</div>`:invoiceAction;
   return i18nHtml`<tr data-shipment-row="${Number(row.id)}" class="${classes}">${invoiceShipmentCells(row,editActions,invoiceItems,actions,documentAction,productMode)}</tr>`;

@@ -72,8 +72,8 @@ function packagePanel(state,target,live,index){
 }
 
 /** Present live package choices without changing any saved label on the client. */
-export async function openTrendyolCargo({state,rows,current,print,refresh,printable}){
- const token=workspaceToken(state),shell=notificationDetailShell(state,token,t('Trendyol · Kargo etiketi'));
+export async function openTrendyolCargo({state,rows,current,print,refresh,printable,preview}){
+ const token=workspaceToken(state),shell=notificationDetailShell(state,token,t('Trendyol · Kargo etiketi'),'event-notification-dialog cargo-label-dialog');
  const active=()=>shell.active()&&current();
  try{
   const targets=trendyolPackages(rows),live=[];
@@ -86,14 +86,15 @@ export async function openTrendyolCargo({state,rows,current,print,refresh,printa
   const valid=targets.every((target,i)=>currentBarcode(target,live[i]));
   const pending=live.some(item=>item.pending);
   const canPrint=valid&&printable;
-  shell.show(html`<div class="notification-detail-summary"><p>${pending?t('Trendyol yeni barkodu henüz doğrulamadı. Eski etiketi kullanmayın.'):!valid?mismatch().message:!printable?t('Adres veya etiket bilgileri eksik.'):t('Omnigo etiketi · 150 × 100 mm')}</p></div>
+  shell.show(html`<div class="notification-detail-summary"><p>${pending?t('Trendyol yeni barkodu henüz doğrulamadı. Eski etiketi kullanmayın.'):!valid?mismatch().message:!printable?t('Adres veya etiket bilgileri eksik.'):t('Kargo fişi · A4 yatay')}</p></div>
    ${targets.map((target,index)=>packagePanel(state,target,live[index],index)).join('')}
-   <div class="dialog-actions">${canPrint?html`<button class="btn primary" type="button" data-label-print>Etiketi yazdır</button>`:html`<button class="btn" type="button" data-refresh-cargo>Fişleri yenile</button>`}</div>`);
+   <div class="dialog-actions">${canPrint?html`<button class="btn primary" type="button" data-label-print disabled>Etiketi yazdır</button>`:html`<button class="btn" type="button" data-refresh-cargo>Fişleri yenile</button>`}</div>`);
   shell.body.querySelector('[data-refresh-cargo]')?.addEventListener('click',()=>{if(active()){shell.dialog.close();void refresh();}});
   shell.body.querySelector('[data-label-print]')?.addEventListener('click',()=>{
    if(!active())return;
    shell.dialog.close();print();
   });
+  void preview(shell,canPrint);
   for(const button of shell.body.querySelectorAll('[data-change-carrier]')){
    const index=Number(button.dataset.changeCarrier),target=targets[index],info=live[index];
    const select=shell.body.querySelector(`[data-carrier="${index}"]`);
@@ -119,5 +120,5 @@ export async function openTrendyolCargo({state,rows,current,print,refresh,printa
     }finally{if(current()&&sameWorkspace(state,token))await refresh();}
    };
   }
- }catch(error){shell.fail(error);}
+ }catch(error){shell.fail(error);if(active())void preview(shell,false);}
 }

@@ -1,7 +1,11 @@
 import {jsPDF,autoTable} from './vendor/report-pdf-070.js';
 import font from './vendor/report-font-070.js';
 import {t,html} from './i18n.js';
-import {esc,openDialog} from './ui.js';
+import {esc} from './ui.js';
+import {notificationDetailShell} from './notification-detail.js';
+import {workspaceToken} from './workspace-context.js';
+import {isVizyonaShipmentStore} from './shipment-product-policy.js';
+import {activeShipmentExport} from './shipment-export-rows.js';
 import {companyExportLogo,drawCompanyPdfLogo,exportCompanyName} from './company-export-brand.js';
 import {deliveryMarketplaceLogo,loadDeliveryCarrierLogos} from './delivery-logos.js';
 import {deliveryCarrierLogo,primaryDeliveryCarrierLogo} from './delivery-carrier-logos.js';
@@ -153,67 +157,120 @@ export async function createShipmentCargoSlip(rows,company){
 }
 
 
-export function printableLabels(rows){
- if(!rows.length||rows.some(row=>!row.shippingLabels?.length||row.draft||row.cancelled||row.customerReadOnly))return [];
+function validRecipient(rows){
+ if(!rows.length||rows.some(row=>row.draft||row.cancelled||row.customerReadOnly))return false;
  for(const key of ['provider','orderNumber','recipientName','deliveryAddress','district','province']){
-  if(new Set(rows.map(row=>clean(row[key]))).size!==1)return [];
+  if(new Set(rows.map(row=>clean(row[key]))).size!==1)return false;
  }
- if(!clean(rows[0].orderNumber)||!clean(rows[0].deliveryAddress)||!clean(rows[0].recipientName))return [];
+ return Boolean(clean(rows[0].orderNumber)&&clean(rows[0].deliveryAddress)&&clean(rows[0].recipientName));
+}
+
+export function printableLabels(rows){
+ if(!validRecipient(rows)||rows.some(row=>!row.shippingLabels?.length))return [];
  const labels=deliveryPackageLabels({shippingLabels:shipmentPackageLabels(rows)});
  return labels.every(label=>label.value&&label.carrier&&label.modules*.25<=140)?labels:[];
 }
 
-export function shippingLabelPdf(rows){
- const labels=printableLabels(rows);
- if(!labels.length)throw new Error(t('Etiket bilgileri doğrulanamadı.'));
- const row=rows[0];
- const doc=new jsPDF({orientation:'landscape',unit:'mm',format:[150,100]});
- doc.addFileToVFS('NotoSans.ttf',font);
- doc.addFont('NotoSans.ttf','NotoSans','normal');
- doc.setFont('NotoSans');
- labels.forEach((label,index)=>{
-  if(index)doc.addPage([150,100],'landscape');
-  doc.setFontSize(13);
-  const title=doc.splitTextToSize([row.provider,label.carrier].join(' · '),138);
-  if(title.length>1)throw new Error(t('Kargo firması adı etikete sığmıyor.'));
-  doc.text(title,6,10);
-  const width=Math.min(.45,140/label.modules),left=(150-width*label.modules)/2;
-  doc.setFillColor(0);
-  for(const bar of label.bars)doc.rect(left+bar.start*width,15,bar.length*width,20,'F');
-  doc.setFontSize(10);
-  doc.text(label.value,75,41,{align:'center'});
-  const lines=doc.splitTextToSize([row.orderNumber+' · '+label.caption,row.recipientName,row.deliveryAddress,[row.district,row.province].filter(Boolean).join(' / ')].join('\n'),138);
-  if(lines.length>10)throw new Error(t('Adres etikete sığmıyor. Kargo fişini kullanın.'));
-  doc.text(lines,6,50,{lineHeightFactor:1.3});
- });
- return doc.output('blob');
+export function checkedLabelReceipt(rows,data,companyId,printable=true){
+ const changed=()=>new Error(t('Sipariş veya paket bilgileri değişti. Listeyi yenileyin.'));
+ if(!data?.cargoReceipt||Number(data.companyId)!==Number(companyId)||Number(data.company?.id)!==Number(companyId)
+  ||!Array.isArray(data.items)||data.items.length!==rows.length||!rows.length||!Number.isSafeInteger(Number(companyId))||Number(companyId)<1||activeShipmentExport(data).items.length!==rows.length
+  ||(printable&&[rows,data.items].some(items=>isVizyonaShipmentStore(companyId)?!validRecipient(items):!printableLabels(items).length)))throw changed();
+ const byId=new Map(data.items.map(row=>[row.id,row]));
+ const packages=row=>JSON.stringify((row.shippingLabels??[]).map(({packageId,value,carrier,format})=>JSON.stringify([packageId,value,carrier,format])).sort());
+ const fields=['provider','orderNumber','recipientName','deliveryAddress','district','province'];
+ for(const row of rows){
+  const fresh=byId.get(row.id);
+  if(!fresh||fields.some(key=>clean(row[key])!==clean(fresh[key]))||(printable&&packages(row)!==packages(fresh)))throw changed();
+  byId.delete(row.id);
+ }
+ return data;
 }
 
-export async function openShippingLabel(rows,current,print,{state,refresh}={}){
- const labels=printableLabels(rows);
- if(rows.some(row=>row.provider==='Trendyol')){
-  const {openTrendyolCargo,verifyTrendyolPrint}=await import('./trendyol-cargo.js');
-  if(!current()||!state)return;
-  return openTrendyolCargo({state,rows,current,refresh,printable:labels.length>0,
-   print:()=>print({current,createFile:async()=>{
-    await verifyTrendyolPrint(state,rows);
-    if(!current())throw new Error(t('Liste güncellendi. Etiketi yeniden açın.'));
-    return {blob:shippingLabelPdf(rows),filename:'Kargo-etiketi.pdf'};
-   }})});
- }
- const carriers=values(labels.map(label=>label.carrier));
- const dialog=openDialog(t('Kargo etiketi'),html`
-  <p><strong>${esc(rows[0].provider)} · ${esc(rows[0].orderNumber)}</strong></p>
-  ${labels.length?html`<p>Kargo firması · ${esc(carriers)}</p>`:html`<p role="alert">Paket barkodu, taşıyıcı veya adres doğrulanamadı. Pazaryerindeki etiketi kontrol edin.</p>`}
-  <p>Bu bağlantıda kargo firması değişikliği desteklenmiyor. Değişikliği satıcı panelinden yapıp güncel barkodun aktarılmasını bekleyin.</p>
-  ${labels.length?html`<p>Omnigo etiketi · 150 × 100 mm · ${labels.length} paket</p>
-   <div class="dialog-actions"><button class="btn primary" type="button" data-label-print>Etiketi yazdır</button></div>`:''}`);
- dialog.querySelector('[data-label-print]')?.addEventListener('click',()=>{
-  if(!current()){
-   dialog.querySelector('.dialog-actions').textContent=t('Liste güncellendi. Etiketi yeniden açın.');
-   return;
+
+// Use the delivery document renderer without creating a delivery or changing dispatch status.
+export function deliveryLabelSnapshot(data){
+ const {items,companyId,sender}=data,first=items[0];
+ const codes=[...new Set(items.map(row=>row.deliveryCode).filter(Boolean))];
+ const order={provider:first.provider,orderNumber:first.orderNumber,details:first,
+  deliveryCode:codes.length===1?codes[0]:'',
+  shippingLabels:shipmentPackageLabels(items).map(({packageId,value,format})=>({packageId,value,format})),
+  products:items.map(row=>({sku:row.productCode,title:row.productName,quantity:row.quantity}))};
+ return {companyId,sender,city:first.province,provider:first.provider,orders:[order]};
+}
+
+// Tint only the preview canvas. Preserve the original logo areas and printed PDF.
+function paintReceipt(context,hasLogo){
+ const {width,height}=context.canvas;
+ const image=context.getImageData(0,0,width,height),pixels=image.data;
+ for(let y=0;y<height;y++){
+  for(let x=0;x<width;x++){
+   if(y<height*0.13&&((hasLogo&&x<width*.195)||x>width*.705))continue;
+   const i=(y*width+x)*4;
+   if(Math.max(pixels[i],pixels[i+1],pixels[i+2])-Math.min(pixels[i],pixels[i+1],pixels[i+2])>40)continue;
+   const a=1-pixels[i]/255;
+   pixels[i]=32+214*a;pixels[i+1]=44+204*a;pixels[i+2]=62+192*a;
   }
-  dialog.close();
-  print({current,createFile:async()=>({blob:shippingLabelPdf(rows),filename:'Kargo-etiketi.pdf'})});
+ }
+ context.putImageData(image,0,0);
+}
+
+export async function openShippingLabel(rows,current,print,{state,refresh,companyId,loadReceipt}={}){
+ const ownDelivery=isVizyonaShipmentStore(companyId);
+ const labels=printableLabels(rows);
+ const changed=()=>new Error(t('Liste güncellendi. Etiketi yeniden açın.'));
+ let file,signature;
+ const preview=async(shell,canPrint)=>{
+  const box=document.createElement('div');
+  box.className='shipment-document-preview';
+  box.textContent=t('Kargo fişi hazırlanıyor…');
+  shell.body.prepend(box);
+  const active=()=>shell.active()&&box.isConnected&&current();
+  try{
+   const [raw,{createShipmentPdf},{renderShipmentDocument}]=await Promise.all([
+    loadReceipt(),import('./shipment-export.js'),import('./shipment-document-preview.js')
+   ]);
+   if(!active())throw changed();
+   const data=checkedLabelReceipt(rows,raw,companyId,canPrint);
+   const snapshot=canPrint?data:{...data,items:data.items.map(row=>({...row,shippingLabels:[]}))};
+   const blob=ownDelivery
+    ?(await (await import('./delivery-export.js')).createDeliveryFile(deliveryLabelSnapshot(snapshot),'pdf',{company:data.company})).blob
+    :await createShipmentPdf(snapshot);
+   if(!active())throw changed();
+   await renderShipmentDocument(box,blob,{current:active,signal:shell.signal,paintPage:ctx=>paintReceipt(ctx,data.company.hasLogo)});
+   if(canPrint&&active()&&box.querySelector('canvas')?.width){
+    file={blob,filename:'Kargo-etiketi.pdf'};
+    signature=JSON.stringify([data.company,data.sender,data.items]);
+    const button=shell.body.querySelector('[data-label-print]');
+    if(button)button.disabled=false;
+   }
+  }catch(error){if(shell.active()&&box.isConnected)box.textContent=error.message;}
+ };
+ const printReceipt=()=>print({current,createFile:async()=>{
+  if(!file||!current())throw changed();
+  const data=checkedLabelReceipt(rows,await loadReceipt(),companyId);
+  if(!current()||JSON.stringify([data.company,data.sender,data.items])!==signature)throw changed();
+  if(!ownDelivery&&rows[0].provider==='Trendyol'){
+   const {verifyTrendyolPrint}=await import('./trendyol-cargo.js');
+   await verifyTrendyolPrint(state,data.items);
+  }
+  if(!current())throw changed();
+  return file;
+ }});
+ if(!ownDelivery&&rows.some(row=>row.provider==='Trendyol')){
+  const {openTrendyolCargo}=await import('./trendyol-cargo.js');
+  if(!current()||!state)return;
+  return openTrendyolCargo({state,rows,current,refresh,printable:labels.length>0,print:printReceipt,preview});
+ }
+ const canPrint=ownDelivery?validRecipient(rows):labels.length>0;
+ const shell=notificationDetailShell(state,workspaceToken(state),ownDelivery?t('Teslimat evrakı'):t('Kargo etiketi'),'cargo-label-dialog');
+ shell.show(canPrint?html`<div class="dialog-actions"><span>${ownDelivery?t("Teslimat evrakı · A4 yatay"):html`${esc(values(labels.map(label=>label.carrier)))} · A4 yatay · ${labels.length} paket`}</span>
+  <button class="btn primary" type="button" data-label-print disabled>Etiketi yazdır</button></div>`:
+  ownDelivery?html`<p role="alert">Sipariş, alıcı veya adres doğrulanamadı.</p>`:html`<p role="alert">Paket barkodu, taşıyıcı veya adres doğrulanamadı. Yazdırmak için pazaryerindeki etiketi kontrol edin.</p>`);
+ shell.body.querySelector('[data-label-print]')?.addEventListener('click',()=>{
+  if(!current()){shell.body.querySelector('.dialog-actions').textContent=changed().message;return;}
+  shell.dialog.close();
+  printReceipt();
  });
+ await preview(shell,canPrint);
 }

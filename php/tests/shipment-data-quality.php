@@ -28,7 +28,12 @@ foreach([new ShipmentRepository($db,$cipher),new ShipmentRepository($db,$cipher,
   check(count($listing)===1&&$listing[0]['province']==='Ankara'&&$listing[0]['district']==='Yenimahalle',
     'Yönetici ve müşteri listeleri aynı mağazanın teslimat ilçesini göstermeli.');
  }
- $export=$portal->export(1,['all','n11',$month])['items'];
+ $ordinary=$portal->export(1,['all','n11',$month]);
+ check(!isset($ordinary['cargoReceipt']),'Normal shipment export stays unchanged');
+ $export=$ordinary['items'];
+ $label=$portal->export(1,['all','n11',$month],ids:[$id],shippingLabel:true);
+ check($label['cargoReceipt']&&$label['companyId']===1&&$label['sender']['name']==='Örnek'&&array_column($label['items'],'id')===[$id],'Selected label uses the correct store and row');
+ try{$portal->export(1,['all','n11',$month],shippingLabel:true);throw new RuntimeException('Unscoped label');}catch(HttpError $e){}
  check(count($export)===1&&$export[0]['province']==='Ankara'&&$export[0]['district']==='Yenimahalle',
     'Çıktıda fatura veya başka mağaza adresinin ilçesi kullanılmamalı.');
 }

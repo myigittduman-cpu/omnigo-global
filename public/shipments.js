@@ -172,7 +172,9 @@ export function bindShipments(app,state){
     try{
      const {openShippingLabel}=await import('./shipment-cargo-slip.js');
      const ready=()=>allowed()&&model.data===snapshot&&!model.editMode;
-     if(ready())await openShippingLabel(rows,ready,openDocumentPrint,{state,refresh:()=>refresh({silent:true})});
+     const url=endpoint('export');
+     const loadReceipt=()=>api(url,'POST',{ids,shippingLabel:true});
+     if(ready())await openShippingLabel(rows,ready,openDocumentPrint,{state,loadReceipt,companyId:token.company,refresh:()=>refresh({silent:true})});
     }catch{if(allowed())root.querySelector('.shipment-message').textContent=i18nT('Kargo etiketi yüklenemedi.');}
     return;
    }

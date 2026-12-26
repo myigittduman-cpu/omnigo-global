@@ -1,5 +1,4 @@
 import {customerCan} from './customer-access.js';
-import {isVizyonaShipmentStore} from './shipment-product-policy.js';
 import {shipmentDocumentPages} from './shipment-document-pages.js';
 
 export function shipmentDocumentCapabilities(state,page){
@@ -9,7 +8,7 @@ export function shipmentDocumentCapabilities(state,page){
  return {canDocuments,canUpload,canReplaceDocuments:canUpload&&(!Object.hasOwn(grants||{},'replaceDocuments')||can('replaceDocuments')),
   canDeleteDocuments:canDocuments&&can('deleteDocuments')};
 }
-export const canPrintShipmentLabel=state=>!isVizyonaShipmentStore(state.company)&&customerCan(state,'shipments','export');
+export const canPrintShipmentLabel=state=>customerCan(state,'shipments','export');
 
 export function shipmentCapabilities(state){
  const grants=state.data?.workspaceAccess?.grants?.shipments;

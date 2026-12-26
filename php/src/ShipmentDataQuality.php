@@ -30,8 +30,7 @@ final class ShipmentDataQuality
         }
         $productLines=[];$priceLinks=[];$pendingInvoices=[];$exportLines=[];
         $vizyona=$company===self::VIZYONA_COMPANY_ID;
-        $includeCarrier=$includeShippingLabels&&DeliveryShippingLabels::usesCarrierLabels($this->db,$company);
-        $items=array_map(function($item)use($payloads,$sources,$linked,$codes,$includeInvoiceIdentity,$includeProductIdentity,$includePaymentDetails,$forExport,$includeShippingLabels,$includeCarrier,$vizyona,&$exportLines,&$productLines,&$priceLinks,&$pendingInvoices){
+        $items=array_map(function($item)use($payloads,$sources,$linked,$codes,$includeInvoiceIdentity,$includeProductIdentity,$includePaymentDetails,$forExport,$includeShippingLabels,$vizyona,&$exportLines,&$productLines,&$priceLinks,&$pendingInvoices){
             $p=$payloads[$item['id']]??[];$numbers=[];$recipients=[];$productCodes=[];$taxOffices=[];$invoiceOrders=[];
             $billingEdited=in_array('invoiceAddress',$p['source']['locked']??[],true);
             $sourceKey=$linked[$item['id']]??null;
@@ -63,9 +62,8 @@ final class ShipmentDataQuality
                     if(DeliveryFulfillment::key($source,$line)!==$sourceKey)continue;
                     if($forExport)$exportLines[$item['id']][]=$line;
                     if($includeShippingLabels){
-                        $label=DeliveryShippingLabels::forProduct($source,$line,$includeCarrier);
-                        $shippingLabels[]=$includeCarrier?$label:$label+['carrier'=>trim((string)($source['details']['cargoCompany']??''))];
-                        if($includeCarrier&&$forExport){
+                        $shippingLabels[]=DeliveryShippingLabels::forProduct($source,$line,true);
+                        if($forExport){
                             $postal=trim((string)($source['details']['postalCode']??''));
                             $neighborhood=trim((string)($source['details']['neighborhood']??''));
                             $deliveryCode=(string)($source['deliveryCode']??'');

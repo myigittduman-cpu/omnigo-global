@@ -126,8 +126,9 @@ final class ShipmentRepository
         foreach($ids as $id)if(isset($items[$id]))$ordered[]=$items[$id];
         return $ordered;
     }
-    public function export(int $company,array $selection,mixed $query='',mixed $filterValues=[],mixed $ids=null): array
+    public function export(int $company,array $selection,mixed $query='',mixed $filterValues=[],mixed $ids=null,bool $shippingLabel=false): array
     {
+        if($shippingLabel&&$ids===null)Http::fail(400,'Etiket için sipariş seçin.');
         $query=ShipmentSearch::query($query);$filters=$this->filters($filterValues);
         [$sql,$params]=ShipmentFilters::predicate($filters,false,false);$matcher=new ShipmentSearch($query);
         [$scope,$scopeParams]=CustomerCities::scope($this->db,$company,self::scope($company,$selection));
@@ -139,8 +140,8 @@ final class ShipmentRepository
             $scope.=' AND id IN ('.implode(',',array_fill(0,count($ids),'?')).')';
             array_push($scopeParams,...$ids);
         }
-        return $this->db->transaction(function()use($company,$selection,$query,$filters,$sql,$params,$matcher,$scope,$scopeParams){
-            $cargoReceipt=DeliveryShippingLabels::usesCarrierLabels($this->db,$company);
+        return $this->db->transaction(function()use($company,$selection,$query,$filters,$sql,$params,$matcher,$scope,$scopeParams,$shippingLabel){
+            $cargoReceipt=$shippingLabel||DeliveryShippingLabels::usesCarrierLabels($this->db,$company);
             $items=[];$cursor=null;$quality=new ShipmentDataQuality($this->db,$this->cipher);
             do{
                 $values=[...$scopeParams,...$params];$after='';

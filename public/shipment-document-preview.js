@@ -9,7 +9,7 @@ export class LocalPdfResources{
  }
 }
 /** Render one page at a time; documents never leave this application. */
-export async function renderShipmentDocument(container,data,{current=()=>true,signal,fit=false}={}){
+export async function renderShipmentDocument(container,data,{current=()=>true,signal,fit=false,paintPage}={}){
  let disposed=false,task,renderTask,pdf,bitmap,observer,page=1,zoom=1,rendering=false,widthUsed,heightUsed;
  const active=()=>!disposed&&!signal?.aborted&&current()&&container.isConnected;
  const dispose=()=>{
@@ -76,6 +76,7 @@ export async function renderShipmentDocument(container,data,{current=()=>true,si
     renderTask=pdfPage.render({canvasContext:context,viewport:pdfPage.getViewport({scale}),transform:ratio===1?null:[ratio,0,0,ratio,0,0]});
     await renderTask.promise;
     pdfPage.cleanup();
+    if(active())paintPage?.(context);
    }
    else{context.fillStyle='#fff';context.fillRect(0,0,canvas.width,canvas.height);context.drawImage(bitmap,0,0,canvas.width,canvas.height);}
    if(active()){
