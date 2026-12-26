@@ -10,6 +10,19 @@ const descriptions={
 };
 export function bindDeliveryTracking(root=document,request=globalThis.fetch.bind(globalThis)){
  const form=root.querySelector('#tracking-form');if(!form)return;
+ const slug=root.location?.pathname.split('/')[1];
+ const stores=new Map([['vizyona','Vizyona'],['fiestaankastre','Fiesta Ankastre'],['terzioglushop','Terzioğlu Shop']]);
+ const store=stores.get(slug);
+ if(store){
+  const link=root.querySelector('.tracking-logo'),img=link.querySelector('img');
+  link.href='/'+slug;
+  link.setAttribute('aria-label',store+' teslimat takibi');
+  img.alt=store;
+  img.onerror=()=>{link.textContent=store;};
+  img.src='/assets/store-logo/'+slug;
+  root.title='Teslimat Takibi · '+store;
+  root.querySelector('.tracking-home').firstChild.textContent='Omnigo Global ';
+ }
  const input=form.elements.code,button=form.querySelector('button[type="submit"]');
  const feedback=root.querySelector('#tracking-feedback'),result=root.querySelector('#tracking-result');
  const steps=[...result.querySelectorAll('li')];
@@ -31,7 +44,7 @@ export function bindDeliveryTracking(root=document,request=globalThis.fetch.bind
   busy=true;button.disabled=true;form.setAttribute('aria-busy','true');input.readOnly=true;
   feedback.textContent='Teslimat bilgisi sorgulanıyor…';
   try{
-   const response=await request('/api/delivery-tracking',{method:'POST',credentials:'omit',cache:'no-store',headers:{'Content-Type':'application/json'},body:JSON.stringify({code})});
+   const response=await request('/api/delivery-tracking'+(store?'/'+slug:''),{method:'POST',credentials:'omit',cache:'no-store',headers:{'Content-Type':'application/json'},body:JSON.stringify({code})});
    const data=await response.json();
    if(!response.ok)throw new Error(data.error||'Teslimat bilgisi alınamadı. Lütfen tekrar deneyin.');
    if(data.code!==code||typeof data.statusLabel!=='string')throw new Error('Teslimat bilgisi doğrulanamadı.');

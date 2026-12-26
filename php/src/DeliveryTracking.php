@@ -7,12 +7,12 @@ final class DeliveryTracking
 {
     public function __construct(private Database $db,private DeliveryCipher $cipher) {}
 
-    public function lookup(mixed $code): array
+    public function lookup(mixed $code,?int $storeId=null): array
     {
         if(!is_string($code)||!preg_match('/^[0-9]{8}$/D',$code))Http::fail(404,'Teslimat kodu bulunamadı. Kodu kontrol edin.');
-        $read=function()use($code){
+        $read=function()use($code,$storeId){
             $record=$this->db->one('SELECT * FROM '.DeliveryTrackingSchema::TABLE.' WHERE code=?',[$code]);
-            if(!$record)Http::fail(404,'Teslimat kodu bulunamadı. Kodu kontrol edin.');
+            if(!$record||($storeId!==null&&(int)$record['company_id']!==$storeId))Http::fail(404,'Teslimat kodu bulunamadı. Kodu kontrol edin.');
             $company=(int)$record['company_id'];
             $ids=json_decode($record['order_ids'],true,16,JSON_THROW_ON_ERROR);
             if(!$ids||count($ids)>250)Http::fail(404,'Teslimat bilgisi bulunamadı.');

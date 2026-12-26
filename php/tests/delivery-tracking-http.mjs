@@ -49,3 +49,12 @@ test('Takip HTTP: kod tahminini sınırlayan IP bütçesi iki portalda ortak kal
   assert.match((await response.json()).error,/Çok fazla sorgulama/);
  }finally{await f.close();}
 });
+
+test('Store tracking rejects foreign codes and unknown stores',async()=>{
+ const f=await startDeliveryTrackingFixture({trackingOnly:true});
+ try{
+  const lookup=slug=>f.request('/delivery-tracking/'+slug,{method:'POST',body:{code:'00123456',company_id:1}});
+  assert.equal((await lookup('vizyona')).status,200);
+  for(const slug of ['fiestaankastre','terzioglushop','unknown'])assert.equal((await lookup(slug)).status,404);
+ }finally{await f.close();}
+});

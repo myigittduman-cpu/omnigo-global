@@ -9,9 +9,26 @@ try{
     $config['origin']=$config['tracking_origin']??'https://takip.omnigoglobal.com';
     \Omnigo\Http::protect($config);
     $path=parse_url($_SERVER['REQUEST_URI'],PHP_URL_PATH);
-    if($path!=='/api/delivery-tracking')\Omnigo\Http::fail(404,'Sayfa bulunamadı.');
+    $stores=['vizyona'=>1,'fiestaankastre'=>4,'terzioglushop'=>2];
+    $storeId=null;
+    $endpoint='/api/delivery-tracking';
+    if($path!==$endpoint){
+        if(!preg_match('~^/(api/delivery-tracking|assets/store-logo)/([a-z]+)$~D',$path,$match)||!isset($stores[$match[2]])){
+            \Omnigo\Http::fail(404,'Sayfa bulunamadı.');
+        }
+        $storeId=$stores[$match[2]];
+    }
     $db=new \Omnigo\Database($config['database']);
-    (new \Omnigo\DeliveryTrackingRoutes($db,new \Omnigo\Security($db,$config)))->publicHandle($path,$_SERVER['REQUEST_METHOD']);
+    if($storeId!==null && $match[1]==='assets/store-logo'){
+        if($_SERVER['REQUEST_METHOD']!=='GET')\Omnigo\Http::fail(405,'Geçersiz istek.');
+        $row=$db->one('SELECT logo FROM company_profiles WHERE company_id=?',[$storeId]);
+        $png=base64_decode($row['logo']??'',true);
+        if(!$png||!str_starts_with($png,"\x89PNG\r\n\x1a\n"))\Omnigo\Http::fail(404,'Logo bulunamadı.');
+        header('Content-Type: image/png');
+        echo $png;
+        exit;
+    }
+    (new \Omnigo\DeliveryTrackingRoutes($db,new \Omnigo\Security($db,$config)))->publicHandle($endpoint,$_SERVER['REQUEST_METHOD'],$storeId);
     \Omnigo\Http::fail(404,'Sayfa bulunamadı.');
 }catch(\Omnigo\HttpError $error){
     \Omnigo\Http::json(['error'=>$error->getMessage()],$error->getCode());

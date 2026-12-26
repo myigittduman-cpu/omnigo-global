@@ -48,6 +48,9 @@ $archived=$archives->create($first,$user,[...$input,'requestId'=>str_repeat('a',
 check($archives->get($first,$archived['id'])['orders'][0]['deliveryCode']===$firstCode,'Arşiv ve doğrudan çıktı aynı kodu kullanır.');
 
 $lookup=new DeliveryTracking($db,$cipher);
+check($lookup->lookup($firstCode,$first)['code']===$firstCode,'Store code mismatch');
+rejects(fn()=>$lookup->lookup($firstCode,$second),404);
+rejects(fn()=>$lookup->lookup($secondCode,$first),404);
 $result=$lookup->lookup($firstCode);
 check($result['status']==='pending','Gerçek sevkiyat durumu okunur.');
 check(array_keys($result)===['code','status','statusLabel','checkedAt'],'Genel yanıt yalnız izinli alanları içerir.');
