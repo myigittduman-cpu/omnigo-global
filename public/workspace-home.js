@@ -3,7 +3,7 @@ import {t} from './i18n.js';
 import {bindWorkspaceEmblem} from './workspace-emblem.js';
 import {workspaceCompany} from './workspace-company.js';
 import {gmailVisible,openGmail} from './gmail-workspace.js';
-import {marketplaceLogo} from './marketplace-branding.js';
+import {marketplaceLogo,isVizyonaStore,vizyonaWeb} from './marketplace-branding.js';
 import {homeMarketplaceChannels,openMarketplaceProducts} from './home-marketplace-products.js';
 import {canLeaveDialogDrafts} from './dialog-drafts.js';
 import {openHomeStockAction} from './home-stock-actions.js';
@@ -38,6 +38,10 @@ function canEstimateProfit(state){
 export function homeDirectory(state,groups,shortcuts,panels,showDaily=false,priority=null,showSummary=false){
  const channels=homeMarketplaceChannels(state);
  const markets=channels.map(name=>'<button type="button" data-home-market="'+esc(name)+'" aria-label="'+esc(name+' · '+t('Satışa açık ürünler'))+'">'+(marketplaceLogo(name,'')||esc(name))+'</button>');
+ if(channels.length&&isVizyonaStore(state.data.company)){
+  const label=esc(t('Vizyona Web · API erişimi bekleniyor'));
+  markets.push('<button type="button" data-home-market="Vizyona Web" aria-label="'+label+'" title="'+label+'">'+marketplaceLogo(vizyonaWeb,'')+'</button>');
+ }
  const menus=shortcuts;
  const mailbox=menus.mailboxes&&gmailVisible(state)?'<button type="button" class="workspace-shortcut-link home-mail" data-open-gmail>'+icon('inbox')+esc(t('E-posta'))+'</button>':'';
  const sellerLink=menus.marketplaces?.links.length?'<button type="button" class="home-sellers" data-workspace-shortcut-toggle aria-expanded="false" aria-controls="workspace-shortcuts-marketplaces">'+icon('store')+esc(t('Satıcı panelleri'))+'</button>':'';
@@ -117,6 +121,9 @@ export function mountHomePanel(header,topbar,state,signal,navigate){
    }
    else if(['cards','categories'].includes(button.dataset.inventoryEntry))await navigate('inventory',{position:{section:button.dataset.inventoryEntry}});
    else if(button.hasAttribute('data-open-gmail'))await openGmail(state);
+   else if(button.dataset.homeMarket===vizyonaWeb){
+    if(current()&&sameWorkspace(state,token)&&isVizyonaStore(state.data.company))toast(t('Vizyona Web · API erişimi bekleniyor'));
+   }
    else if(button.dataset.homeMarket)await openMarketplaceProducts(button.dataset.homeMarket,state);
   }catch(error){if(current())toast(error.message||t('İşlem tamamlanamadı.'));}
   finally{button.removeAttribute('aria-busy');}

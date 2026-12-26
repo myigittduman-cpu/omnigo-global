@@ -1,3 +1,4 @@
+import {isVizyonaStore,vizyonaWeb} from './marketplace-branding.js';
 import {catalogNoticeButton} from './catalog-notices.js';
 import {loadingState} from './content-state.js';
 import {labelMap as localizedLabels} from './i18n.js';
@@ -432,13 +433,23 @@ export function selectHealthSection(root,section){
 }
 
 export function healthShell(){return i18nHtml`<section class="reporting" data-reporting="connections"><div class="health-result" aria-live="polite">${loadingState('Bağlantılar kontrol ediliyor…')}</div></section>`;}
+function pendingWebCard(report,q,shopify){
+ if(shopify||!isVizyonaStore(report.company)||report.items.some(i=>Number(i.companyId)===1&&i.channel===vizyonaWeb)||
+    !'vizyona web vizyonagrup.com entegra'.includes(q))return '';
+ return i18nHtml`<article class="health-card"><div class="health-card-body">
+  <div class="health-card-head"><h3 class="health-marketplace-heading">${platform(vizyonaWeb)}</h3></div>
+  <span class="health-badge inactive">API erişimi bekleniyor</span>
+  <dl><div><dt>Mağaza</dt><dd>www.vizyonagrup.com</dd></div>
+  <div><dt>Bağlantı</dt><dd>Entegra · Vizyona Web</dd></div></dl>
+  <p>Sipariş, iptal ve iade aktarımı henüz başlamadı.</p></div></article>`;
+}
 export function healthResult(report,search='',options={}){
  const {admin=Boolean(report.commerce),section='marketplaces',shopify=false}=options;
  if(!report.company?.id)return i18nHtml('<p class="report-empty">Bağlantıları görmek için müşteri seçin.</p>');
- const q=search.toLocaleLowerCase('tr-TR'),items=report.items.filter(i=>(String(i.channel).toLowerCase()==='shopify')===shopify&&Number(i.companyId)===Number(report.company.id)&&(i.channel+' '+i.storeName).toLocaleLowerCase('tr-TR').includes(q))
+ const q=search.toLocaleLowerCase('tr-TR'),web=pendingWebCard(report,q,shopify),items=report.items.filter(i=>(String(i.channel).toLowerCase()==='shopify')===shopify&&Number(i.companyId)===Number(report.company.id)&&(i.channel+' '+i.storeName).toLocaleLowerCase('tr-TR').includes(q))
   .map(item=>connectionPresentation(report.readOnly?{...item,readOnly:true,message:labels[item.status]??''}:item,report.checkedAt));
  const showStockUpdates=!/^v[iİı]zyona$/iu.test(report.company.name?.trim()??'');
- const summary=items.length?healthChart(items,report.checkedAt,showStockUpdates,admin):i18nHtml('<p class="report-empty">Bu sayfada eşleşen bağlantı bulunmuyor.</p>');
+ const summary=items.length?healthChart(items,report.checkedAt,showStockUpdates,admin):web?'':i18nHtml('<p class="report-empty">Bu sayfada eşleşen bağlantı bulunmuyor.</p>');
  const cards=items.map(i=>i18nHtml`<article class="health-card"><div class="health-card-body">
    <div class="health-card-head">
     <h3 class="health-marketplace-heading">${platform(i.channel)}${marketplaceNotifications(i)}</h3>
@@ -452,7 +463,7 @@ export function healthResult(report,search='',options={}){
    ${admin&&!report.readOnly?panelControl(i,report.checkedAt):''}
    ${serviceList(i.services)}${reconciliationStatus(i.reconciliation)}
    <div class="health-catalog-notices">${catalogNoticeButton(i.catalogChanges,i.channel)}</div></div>${admin&&!report.readOnly?healthActionButtons(i):''}
-  </article>`).join('');
+  </article>`).join('')+web;
  const note=i18nHtml`<p class="report-note">${esc(report.company.name)} · Son kontrol ${timestamp(report.checkedAt)}</p>`;
  if(!admin||shopify)return `${note}${summary}<div class="health-grid health-marketplace-grid">${cards}</div>`;
  const sections=Object.entries(healthSections);

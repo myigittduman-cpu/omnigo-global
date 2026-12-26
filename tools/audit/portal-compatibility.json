@@ -1,42 +1,42 @@
 {
   "connection-health.js": {
-    "source": "52605fc81e0b662412f0f0280142c53042af33719f17b29fda68ba6a3a58300a",
-    "expected": "7f14f77f47d8e57fed40ab01f46ef0932973c3f31110c9f39073f11721b9f277",
+    "source": "4e481e0841b52fa6ba2d9dd126bdb9613557773896703a9c50795a2aec8d7e7d",
+    "expected": "30beab54c4a6c443554b2a84bdfdc9a290bdc068042a9b6f6254f06177811209",
     "changes": [
       {
-        "line": 9,
+        "line": 10,
         "remove": 1,
         "insert": [
           "import {commerceHealthCard} from './commerce-health-card.js';"
         ]
       },
       {
-        "line": 426,
+        "line": 427,
         "remove": 8,
         "insert": []
       },
       {
-        "line": 436,
+        "line": 447,
         "remove": 1,
         "insert": [
           " const {admin=Boolean(report.commerce),shopify=false}=options;"
         ]
       },
       {
-        "line": 440,
+        "line": 451,
         "remove": 3,
         "insert": [
           " return i18nHtml`<p class=\"report-note\">${esc(report.company.name)} · Son kontrol ${timestamp(report.checkedAt)}</p>",
           "  ${items.length&&report.commerce&&!shopify?systemHealth(items,report.company,!/^v[iİı]zyona$/iu.test(report.company.name?.trim()??'')):''}",
-          "  ${items.length?healthChart(items,report.checkedAt,!/^v[iİı]zyona$/iu.test(report.company.name?.trim()??''),Boolean(report.commerce)):i18nHtml('<p class=\"report-empty\">Bu sayfada eşleşen bağlantı bulunmuyor.</p>')}",
+          "  ${items.length?healthChart(items,report.checkedAt,!/^v[iİı]zyona$/iu.test(report.company.name?.trim()??''),Boolean(report.commerce)):web?'':i18nHtml('<p class=\"report-empty\">Bu sayfada eşleşen bağlantı bulunmuyor.</p>')}",
           "  <div class=\"health-grid health-marketplace-grid\">${items.map(i=>i18nHtml`<article class=\"health-card\"><div class=\"health-card-body\">"
         ]
       },
       {
-        "line": 455,
+        "line": 466,
         "remove": 10,
         "insert": [
-          "  </article>`).join('')}</div><div class=\"health-grid\">${shopify?'':commerceHealthCard(report.commerce)}</div>",
+          "  </article>`).join('')+web}</div><div class=\"health-grid\">${shopify?'':commerceHealthCard(report.commerce)}</div>",
           "  `;"
         ]
       }

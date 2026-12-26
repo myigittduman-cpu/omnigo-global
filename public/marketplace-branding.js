@@ -7,6 +7,7 @@ const brands={
  'PTT AVM':{file:'pttavm-official-09118.svg',shape:'wide'},
  'Pazarama':{file:'pazarama-wordmark-20261031.jpg',shape:'wide'},
  'Koçtaş':{file:'koctas-classic-20261031.svg',shape:'wide'},
+ 'Vizyona Web':{file:'vizyona-web.webp',shape:'wide'},
  'Shopify':{file:'shopify-primary.svg',shape:'wide'},
  'Teknosa':{file:'teknosa-080.jpg',shape:'wide'},
  'Trendyol':{file:'trendyol-provided-09144.webp',shape:'square',framing:'trendyol-app'},
@@ -14,6 +15,8 @@ const brands={
  'Çiçeksepeti':{file:'ciceksepeti-mark.png',shape:'wide'},
  'MediaMarkt Türkiye':{file:'mediamarkt-tr-mark.svg',shape:'wide'},
 };
+export const vizyonaWeb='Vizyona Web';
+export const isVizyonaStore=company=>Number(company?.id)===1&&/^v[iİı]zyona$/iu.test(company.name?.trim()??'');
 export const marketplaceBrand=name=>Object.hasOwn(brands,name)?brands[name]:null;
 export function marketplaceLogo(name,label=name){
  const brand=marketplaceBrand(name);
