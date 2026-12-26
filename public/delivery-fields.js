@@ -8,7 +8,10 @@ export function deliveryOrderDate(value){
  const raw=text(value),date=new Date(/^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?$/.test(raw)?raw.replace(' ','T')+'+03:00':raw);
  return Number.isNaN(date.getTime())?'':date.toLocaleString(currentLocale(),{timeZone:'Europe/Istanbul',day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit'}).replace(',', '');
 }
-export function deliveryFields(order,sender={}){
+const trackingStores=new Map([[1,'vizyona'],[2,'terzioglushop'],[4,'fiestaankastre']]);
+export function deliveryFields(order,sender={},companyId){
+ const store=trackingStores.get(Number(companyId));
+ const trackingUrl=store?'https://takip.omnigoglobal.com/'+store:null;
  const details=order.details||{};
  return [
   [i18nT('Gönderici Adı'),text(sender.name)],[i18nT('Gönderici Telefon'),order.receiptFields?text(sender.phone):deliverySenderPhone],
@@ -18,7 +21,10 @@ export function deliveryFields(order,sender={}){
   ['Ev/Cep Telefonu',text(details.phone||order.phone)],
   [i18nT('Sipariş Tarihi'),deliveryOrderDate(details.orderedAt||order.createdAt)],
   [i18nT('Sipariş Numarası'),text(order.orderNumber)],
-  ...(/^[0-9]{8}$/.test(order.deliveryCode||'')?[[i18nT('Takip Numarası'),order.deliveryCode]]:[]),
+  ...(/^[0-9]{8}$/.test(order.deliveryCode||'')?[
+   [i18nT('Takip Numarası'),order.deliveryCode],
+   ...(trackingUrl?[[i18nT('Takip bağlantısı'),trackingUrl,trackingUrl]]:[])
+  ]:[]),
   ...(order.receiptFields??[]).map(([label,value])=>[label,text(value)])
  ];
 }

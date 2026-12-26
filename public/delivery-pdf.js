@@ -19,7 +19,7 @@ export function createDeliveryPdf(snapshot,logos){
   const first=doc.getNumberOfPages();
   const carrierLogo=primaryDeliveryCarrierLogo(logos.carriers,order.shippingLabels);
   printPackageBarcodes(doc,table,deliveryPackageLabels(order),35,carrierLogo?null:logos.carriers,logos[order.provider]);
-  details(doc.lastAutoTable.finalY+2,deliveryFields(order,snapshot.sender),[2,6]);
+  details(doc.lastAutoTable.finalY+2,deliveryFields(order,snapshot.sender,snapshot.companyId),[2,6]);
   const productHeaders=[i18nT('Ürün Kodu'),i18nT('Ürün Adı'),i18nT('Adet')];
   if(cargo)productHeaders.push(i18nT('Fatura tutarı (TL)'));
   const productRows=deliveryProducts(order).map(product=>[product.sku,product.title,String(product.quantity),

@@ -49,9 +49,9 @@ export async function createDeliveryWorkbook(snapshot,logos){
      }
     }
    }
-   for(const [label,value] of deliveryFields(order,snapshot.sender)){
+   for(const [label,value,link] of deliveryFields(order,snapshot.sender,snapshot.companyId)){
     const row=sheet.getRow(++start);sheet.mergeCells(start,1,start,2);sheet.mergeCells(start,3,start,6);
-    row.getCell(1).value=label;row.getCell(3).value=value||'—';row.getCell(3).numFmt='@';
+    row.getCell(1).value=label;row.getCell(3).value=link?{text:value,hyperlink:link}:value||'—';row.getCell(3).numFmt='@';
     const lines=Math.max(1,...String(value||'').split(/\r?\n/).map(line=>Math.ceil(line.length/86)));
     row.height=Math.max(27,lines*16+10);
     for(const column of [1,3]){

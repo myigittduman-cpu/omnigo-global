@@ -25,7 +25,7 @@ try{
         $png=base64_decode($row['logo']??'',true);
         if(!$png||!str_starts_with($png,"\x89PNG\r\n\x1a\n"))\Omnigo\Http::fail(404,'Logo bulunamadı.');
         header('Content-Type: image/png');
-        echo $png;
+        echo \Omnigo\CompanyLogoPresentation::paymentFrame($png);
         exit;
     }
     (new \Omnigo\DeliveryTrackingRoutes($db,new \Omnigo\Security($db,$config)))->publicHandle($endpoint,$_SERVER['REQUEST_METHOD'],$storeId);

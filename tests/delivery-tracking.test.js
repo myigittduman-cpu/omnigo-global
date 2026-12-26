@@ -82,3 +82,24 @@ test('New search clears the previous code and hides the result dialog',async()=>
  assert.equal(f.form.elements.code.value,'');
  assert.equal(f.elements['result-code'].textContent,'');
 });
+
+test('Store links directly follow the tracking code in PDF and Excel without exposing the code in the URL',async()=>{
+ const {createDeliveryPdf}=await import('../public/delivery-pdf.js');
+ const order={provider:'n11',orderNumber:'A',deliveryCode:'00123456',products:[{sku:'SKU',title:'Test',quantity:1}]};
+ for(const [companyId,slug] of [[1,'vizyona'],[2,'terzioglushop'],[4,'fiestaankastre']]){
+  const url='https://takip.omnigoglobal.com/'+slug;
+  const snapshot={companyId,company:{name:'Test'},city:'Ankara',orders:[order]};
+  const fields=deliveryFields(order,{},companyId);
+  assert.equal(fields[8][1],order.deliveryCode);
+  assert.equal(fields[9][1],url);
+  const xlsx=await createDeliveryWorkbook(snapshot,{});
+  const book=new Workbook();await book.xlsx.load(await xlsx.arrayBuffer());
+  const sheet=book.worksheets[0];let linkRow=0;
+  sheet.eachRow(row=>{if(row.getCell(3).hyperlink===url)linkRow=row.number;});
+  assert.ok(linkRow>1);assert.equal(sheet.getRow(linkRow-1).getCell(3).value,order.deliveryCode);
+  const pdf=createDeliveryPdf(snapshot,{n11:{}});
+  assert.ok(Buffer.from(await pdf.arrayBuffer()).includes(Buffer.from('/URI ('+url+')')));
+ }
+ assert.equal(deliveryFields(order,{},999).length,9);
+ assert.equal(deliveryFields({...order,deliveryCode:null},{},1).length,8);
+});
