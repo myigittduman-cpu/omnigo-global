@@ -18,6 +18,8 @@ $otherPayment=$repo->save($admin,$other,'payments',$paid,null);
 $before=(new PaymentCalendar($db))->report($admin,$company,'2026-11-01','2026-11-30')['summary'];
 $notifications=(int)$db->one('SELECT COUNT(*) n FROM order_notifications')['n'];
 denied(fn()=>$approval->approve($client,$company,$saved['id'],['version'=>1]),403);
+denied(fn()=>$repo->save($client,$company,'payments',$paid,null),403);
+denied(fn()=>$repo->save($client,$company,'payments',[...$paid,'version'=>1],$pending['id']),403);
 denied(fn()=>$approval->approve($admin,$other,$saved['id'],['version'=>1]),404);
 denied(fn()=>$approval->approve($admin,$company,$saved['id'],['version'=>2]),409);
 denied(fn()=>$approval->approve($admin,$company,$saved['id'],['version'=>'1']),400);
@@ -99,4 +101,27 @@ check(in_array('n11:'.$planned,$upcomingIds,true)&&!in_array($sameEstimate,$upco
     'Yalnız aynı kanaldaki aynı gün ve tutarın eski manuel tahmini ikinci kez gösterilmez.');
 check(in_array($sameEstimate,array_column($repo->records($periodCompany,'payments',$admin),'id'),true),
     'Canlı tahminle aynı tutar gösterimden düşse de manuel kayıt korunur.');
-echo "Ödeme onayı: yetki, müşteri, sürüm, tek kayıt, korunan tutar ve ayrışmış toplamlar ve düzenleme ve silme sürüm koruması geçti.\n";
+$today=new DateTimeImmutable('today',new DateTimeZone('Europe/Istanbul'));
+$due=$today->modify('-1 day')->format('Y-m-d');
+$current=$today->format('Y-m-d');
+$tomorrow=$today->modify('+1 day')->format('Y-m-d');
+$queueCompany=$repo->createCompany('Teyit sırası',['Hepsiburada','n11']);
+foreach([$current,$tomorrow] as $date)$repo->save($admin,$queueCompany,'payments',[...$base,'expectedDate'=>$date],null);
+$unconfirmed=$repo->save($admin,$queueCompany,'payments',[...$paid,'expectedDate'=>$due,'paidDate'=>$due],null);
+$reviews->observe($queueCompany,['today'=>$due,'items'=>[
+    ['id'=>'n11:'.$due,'date'=>$due,'channel'=>'n11','amountCents'=>10000,'source'=>'marketplace','verification'=>'confirmed'],
+    ['id'=>'hepsiburada:'.$due,'date'=>$due,'channel'=>'Hepsiburada','amountCents'=>100000,'source'=>'marketplace','verification'=>'estimated'],
+]]);
+$queue=fn(array $actor,string $channel='all',?string $period=null):array=>
+    $calendar->report($actor,$queueCompany,$current,$tomorrow,$channel,true,periodStart:$period)['awaitingConfirmation'];
+$waiting=$queue($admin);
+check(array_column($waiting,'amountCents')===[90000,10000]&&$waiting[0]['id']===$unconfirmed['id']
+    &&$waiting[0]['version']===1,'Vadesi geçen ödeme takvim dışında da görünmeli, gerçek tutar tahminle çift sayılmamalı.');
+check($queue($admin,'n11','')===[$waiting[1]],'Dönem görünümü kanal filtresini korumalı.');
+$viewer=[...$client,'company_id'=>$queueCompany];
+$visible=$queue($viewer);
+check(array_column($visible,'amountCents')===[90000,10000]&&!isset($visible[0]['notes']),'Müşteri sadece kendi mağazasının teyit listesini görmeli.');
+denied(fn()=>$approval->approve($viewer,$queueCompany,$unconfirmed['id'],['version'=>1]),403);
+$approval->approve($admin,$queueCompany,$unconfirmed['id'],['version'=>1]);
+check($queue($admin)===[$waiting[1]]&&$queue($viewer,'Hepsiburada')===[],'Yönetici teyidi iki görünümde de bekleyen kaydı kaldırmalı.');
+echo "Ödeme onayı: yetki, müşteri, sürüm, tek kayıt, korunan tutar, teyit sırası, düzenleme ve silme sürüm koruması geçti.\n";

@@ -5,11 +5,22 @@ import {esc,money,platform} from './ui.js';
 import {paymentRecords} from './payment-records.js';
 import {paymentCalendarEvents} from './payment-calendar-events.js';
 import {paymentSummaryCards} from './payment-summary-cards.js';
+import {awaitingPayments} from './received-payments-data.js';
 import {paymentMarketplaceFilter} from './payment-marketplace-filter.js';
 import {upcomingPayments} from './upcoming-payments.js';
 import {currentPaymentForecast} from './upcoming-payment-model.js';
 import {payoutSourceWarning} from './payout-source-warning.js';
 export {paymentLabel} from './payment-records.js';
+function confirmationNotice(report){
+ const rows=awaitingPayments(report);
+ if(!rows.length)return '';
+ return i18nHtml`<section class="report-panel" data-confirmation-notice>
+  <div class="report-section-title"><h2>Teyit bekliyor</h2>
+   <button class="btn" type="button" data-awaiting-payments>Detaylar (${rows.length})</button></div>
+  <p class="report-note">Ödeme tarihi geçen ve Omnigo yöneticisinin banka teyidini bekleyen hakedişler. Önceki dönemler dahildir.</p>
+  <strong>${money(rows.reduce((sum,item)=>sum+item.amountCents,0))}</strong>
+ </section>`;
+}
 function marketplacePaidOrders(data){
  if(!data?.items?.length)return '';
  const days=new Map();
@@ -41,6 +52,7 @@ export function paymentCalendar(report,selected='',admin=false,company=null,upco
  const forecast=currentPaymentForecast(report,upcomingPeriod,exportSelection?.selectedMonths);
  return i18nHtml`${forecast?upcomingPayments(report.upcoming,report.channel,report.marketplaces,company,upcomingPeriod,{...exportSelection,canManage:admin,model:forecast}):''}
  ${paymentSummaryCards(report.summary,forecast)}
+ ${confirmationNotice(report)}
  ${marketplacePaidOrders(report.marketplacePaidOrders)}
  ${marketplaceFinancials(report.marketplaceFinancials)}
  <section class="report-panel payment-calendar-panel">

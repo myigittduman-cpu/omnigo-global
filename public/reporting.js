@@ -356,6 +356,9 @@ export function bindReporting(app,state,{navigate}={}){
   const healthSection=event.target.closest('[data-health-section-button]');
   if(healthSection&&valid()){selectHealthSection(root,healthSection.dataset.healthSectionButton);return;}
   if(changingPaymentChannel||changingPaymentPeriod)return;
+  if(event.target.closest('[data-awaiting-payments]')&&view==='payments'&&report&&!busy&&valid()){
+   received.openNotice('awaiting');return;
+  }
   if(event.target.closest('[data-paid-payments],[data-pending-payments]')&&view==='payments'&&report&&!busy){
    received.openNotice(event.target.closest('[data-pending-payments]')?'reported':'received');return;
   }

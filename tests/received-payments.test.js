@@ -173,3 +173,45 @@ test('Ödeme listesinde sayfa boyutu değişirken dönem ve toplam kayıt sayıs
   assert.ok(screen.includes('value="'+size+'" selected'));
  }
 });
+
+test('Teyit bekliyor yalnız vadesi geçen kayıtları dönemden bağımsız ve kanal bazında gösterir',()=>{
+ const item={id:76,version:2,date:'2026-11-20',expectedDate:'2026-11-20',expectedCents:1700,
+  amountCents:1500,status:'paid',actualCents:1500,paidDate:'2026-11-21',channel:'n11'};
+ const data={from:'2026-12-01',to:'2026-12-10',summary:{receivedCents:0,sentCents:0},channel:'n11',
+  items:[],upcoming:{today:'2026-12-03',items:[],periodItems:[]},awaitingConfirmation:[
+   {...item,id:1,date:'2026-12-03'},{...item,id:2,date:'2026-12-04'},{...item,id:3,date:''},
+   {...item,id:4,channel:'idefix'},{...item,id:5,paymentApproval:{at:'2026-12-01'}},{...item,id:6,archivedAt:'x'}]};
+ assert.doesNotMatch(paymentCalendar(data),/data-awaiting-payments/);
+ data.awaitingConfirmation.push(item);
+ assert.deepEqual(paymentListItems(data,'awaiting'),[item]);
+ for(const admin of [true,false]){
+  assert.match(paymentCalendar(data,'',admin),/Teyit bekliyor[\s\S]*data-awaiting-payments[\s\S]*₺15,00/);
+  const view=receivedPaymentsView(data,1,admin,'awaiting',null,{notice:true});
+  assert.match(view,/20 Kasım 2026/);assert.match(view,/₺15,00/);
+  assert.equal(view.includes('data-received-approve="76"'),admin);
+  assert.doesNotMatch(view,/data-payment-select=|1 Aralık 2026/);
+ }
+ assert.ok(applyPaymentApproval(data,{...item,version:3,paymentApproval:{at:'2026-12-03'}}));
+ assert.doesNotMatch(paymentCalendar(data),/data-awaiting-payments/);
+ assert.deepEqual(data.summary,{receivedCents:0,sentCents:0});
+});
+test('Teyit bekleyen tahminler ve müşteri özetleri için banka teyidi düğmesi gösterilmez',()=>{
+ const forecast={channel:'n11',date:'2026-11-13',amountCents:4200};
+ const data={awaitingConfirmation:[forecast],upcoming:{today:'2026-11-14'}};
+ for(const admin of [true,false]){
+  if(!admin)data.awaitingConfirmation.push({...forecast,id:8,status:'paid'});
+  const view=receivedPaymentsView(data,1,admin,'awaiting',null,{notice:true});
+  assert.match(view,/₺42,00/);
+  assert.doesNotMatch(view,/data-received-(?:approve|receipt|edit|detail|remove)=|NaN|undefined/);
+ }
+});
+test('Yalnız yönetici tekil ve geçerli revizyonu olan gecikmiş tahmini teyit edebilir',()=>{
+ const row={channel:'n11',date:'2026-11-13',amountCents:4200};
+ const source={...row,id:'n11-1',adjustmentRevision:'a',receiptRevision:'r'};
+ const data={awaitingConfirmation:[row],upcoming:{today:'2026-11-14',periodItems:[source]}};
+ const view=admin=>receivedPaymentsView(data,1,admin,'awaiting',null,{notice:true});
+ assert.match(view(true),/data-awaiting-forecast="n11-1"/);
+ assert.doesNotMatch(view(false),/data-awaiting-forecast/);
+ data.upcoming.periodItems.push({...source,id:'n11-2'});
+ assert.doesNotMatch(view(true),/data-awaiting-forecast/);
+});

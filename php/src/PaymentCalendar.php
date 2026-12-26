@@ -24,29 +24,32 @@ final class PaymentCalendar
         $payments=array_values(array_filter($payments,static fn(array $p):bool=>empty($p['integration'])
             &&empty($p['paymentStateUnknown'])&&empty($p['excludedFromTotals'])&&in_array($p['channel'],$allowed,true)));
         $periodView=$periodStart!==null&&$forecast!==null;
-        if($periodView){
+        if($forecast!==null){
             $dates=$settled=$pendingIds=[];
             foreach($payments as $payment){
                 $day=$payment['status']==='paid'?$payment['paidDate']:$payment['expectedDate'];
                 $amount=$payment['status']==='paid'?($payment['actualCents']??0):($payment['expectedCents']??0);
-                if($day!==''&&$amount>0)$dates[]=$day;
+                if($periodView&&$day!==''&&$amount>0)$dates[]=$day;
                 if(in_array($payment['status'],['paid','sent'],true)){
                     $settled[$payment['channel']][$payment['expectedDate']]=true;
                 }elseif($payment['status']==='pending'){
                     $pendingIds[$payment['id']]=true;
                 }
             }
-            $datedForecast=array_filter($forecast['periodItems'],static fn(array $item):bool=>($item['amountCents']??0)>0);
-            [$period,$forecast['periods']]=PaymentPeriods::schedule(array_column($datedForecast,'date'),$dates,
-                $from,$to,$forecast['today'],$periodStart);
-            $from=$period['start'];$to=$period['end'];
-            foreach(['periodItems','items','pendingChanges'] as $field){
-                if(isset($forecast[$field]))$forecast[$field]=array_values(array_filter($forecast[$field],
-                    static fn(array $item):bool=>PaymentApproval::isApproved($item)||(($item['source']??null)==='manual'
-                        ? isset($pendingIds[$item['id']]) : !isset($settled[$item['channel']][$item['date']]))));
+            if($periodView){
+                $datedForecast=array_filter($forecast['periodItems'],static fn(array $item):bool=>($item['amountCents']??0)>0);
+                [$period,$forecast['periods']]=PaymentPeriods::schedule(array_column($datedForecast,'date'),$dates,
+                    $from,$to,$forecast['today'],$periodStart);
+                $from=$period['start'];$to=$period['end'];
+            }
+            $outstanding=static fn(array $item):bool=>PaymentApproval::isApproved($item)||(($item['source']??null)==='manual'
+                ? isset($pendingIds[$item['id']]) : !isset($settled[$item['channel']][$item['date']]));
+            $periodItems=array_values(array_filter($forecast['periodItems'],$outstanding));
+            if($periodView)foreach(['items','pendingChanges'] as $field){
+                if(isset($forecast[$field]))$forecast[$field]=array_values(array_filter($forecast[$field],$outstanding));
             }
             $published=[];$officialAmounts=[];
-            foreach($forecast['periodItems'] as $item){
+            foreach($periodItems as $item){
                 if(($item['source']??null)==='manual')$published[(string)$item['id']]=true;
                 if(($item['source']??null)==='marketplace'&&$item['verification']==='confirmed'&&empty($item['adjusted']))
                     $officialAmounts[$item['channel']][$item['date']][$item['amountCents']]=true;
@@ -57,8 +60,10 @@ final class PaymentCalendar
                 ||($p['verification']??null)==='confirmed'
                 ||!isset($officialAmounts[$p['channel']][$p['expectedDate']][$p['expectedCents']]));
             $historicalItems=UpcomingPayments::snapshot($historic,$allowed,'0001-01-01')['items'];
-            array_push($forecast['periodItems'],...$historicalItems);
-            if($admin&&$historicalItems){
+            array_push($periodItems,...$historicalItems);
+            $awaitingConfirmation=self::awaitingConfirmation($payments,$periodItems,$forecast['today'],$channel,$admin);
+            if($periodView)$forecast['periodItems']=$periodItems;
+            if($periodView&&$admin&&$historicalItems){
                 $includedIds=array_flip(array_column($historicalItems,'id'));
                 foreach($historic as $payment){
                     if(isset($includedIds[$payment['id']]))$forecast['manualRecords'][]=$payment;
@@ -104,9 +109,36 @@ final class PaymentCalendar
         ];
         // Keep empty compatibility fields for older clients; imported records stay in storage.
         return [...compact('from','to','channel','summary','items','undatedItems','undatedCents','legacyItems','earningsItems','missingPaymentChannels'),
-            ...($forecast===null?[]:['upcoming'=>$forecast]), ...($periodView?['periodView'=>true]:[]),
+            ...($forecast===null?[]:['upcoming'=>$forecast,'awaitingConfirmation'=>$awaitingConfirmation]), ...($periodView?['periodView'=>true]:[]),
             'marketplaces'=>$shopify?array_values(array_unique($allowed)):($forecast['recordChannels']??ShopifyPageScope::names(UpcomingManualPayout::channels($this->db,$company,$channels),false)),
             'archivedItems'=>[],'archivedCount'=>0,'marketplacePaidOrders'=>$marketplacePaidOrders,
             'marketplaceFinancials'=>$marketplaceFinancials];
+    }
+
+    /** Reuse the reconciled ledger across all periods without adding to the calendar totals. */
+    private static function awaitingConfirmation(array $payments,array $periodItems,string $today,string $channel,bool $admin):array
+    {
+        $rows=[];
+        $manual=[];
+        foreach($periodItems as $item){
+            if(($channel!=='all'&&$item['channel']!==$channel)||empty($item['date'])||$item['date']>=$today
+                ||$item['amountCents']<=0||PaymentApproval::isApproved($item)||!empty($item['sourceUnavailable']))continue;
+            if($item['source']==='manual'){
+                $manual[$item['id']]=true;
+            }else{
+                $rows[]=['channel'=>$item['channel'],'date'=>$item['date'],'amountCents'=>$item['amountCents']];
+            }
+        }
+        foreach($payments as $payment){
+            if(($channel!=='all'&&$payment['channel']!==$channel)||empty($payment['expectedDate'])
+                ||$payment['expectedDate']>=$today||PaymentApproval::isApproved($payment))continue;
+            if(!isset($manual[$payment['id']])&&!in_array($payment['status'],['paid','sent'],true))continue;
+            $amount=$payment['status']==='paid'?$payment['actualCents']:$payment['expectedCents'];
+            if(!is_int($amount)||$amount<=0)continue;
+            $rows[]=[...($admin?$payment:['id'=>$payment['id'],'channel'=>$payment['channel'],'status'=>$payment['status']]),
+                'date'=>$payment['expectedDate'],'amountCents'=>$amount];
+        }
+        usort($rows,static fn(array $a,array $b):int=>[$a['date'],$a['channel']]<=>[$b['date'],$b['channel']]);
+        return $rows;
     }
 }

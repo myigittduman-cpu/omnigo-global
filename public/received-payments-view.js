@@ -1,7 +1,7 @@
 import {tableSizeControl} from './table-size.js';
 import {html,t} from './i18n.js';
 import {esc,money,date} from './ui.js';
-import {receivedPaymentPage,paymentListItems,receivedPaymentsPerPage} from './received-payments-data.js';
+import {awaitingForecast,receivedPaymentPage,paymentListItems,receivedPaymentsPerPage} from './received-payments-data.js';
 import {editablePayment,paymentSelectionToolbar,paymentSelectionInput} from './payment-selection.js';
 import {paymentMarketplaceFilter} from './payment-marketplace-filter.js';
 import {paymentDifferenceNote} from './payment-difference-note.js';
@@ -36,6 +36,16 @@ function paymentActions(item,canManage){
  </div>`;
 }
 
+function confirmationRow(item,canManage,report){
+ const forecast=canManage&&awaitingForecast(report,item);
+ const action=!canManage?t('Teyit bekliyor'):editablePayment(item)?paymentActions(item,true):
+  forecast?html`<button class="btn primary" type="button" data-awaiting-forecast="${esc(forecast.id)}">Manuel onayla</button>`:
+  t('Tahmin kaydı. Ödeme bilgilerini ilgili dönemde kontrol edin.');
+ return html`<tr><td>${date(item.date)}</td><td>${esc(item.channel)}</td>
+  <td><strong>${money(item.amountCents)}</strong><small>${t(item.status==='paid'?'Bildirilen tutar':'Beklenen tutar')}</small></td>
+  <td>${action}</td></tr>`;
+}
+
 function paymentRow(item,canManage,received,selection){
  const reported=item.status==='paid';
  const source=reported?'':item.verificationSource;
@@ -50,26 +60,29 @@ function paymentRow(item,canManage,received,selection){
 
 export function receivedPaymentsView(report,requestedPage=1,canManage=false,tab='received',selection=null,{notice=false,back=false,pageSize=receivedPaymentsPerPage}={}){
  const received=tab==='received',data=receivedPaymentPage(report,requestedPage,tab,pageSize),pages=receivedPaymentNumbers(data.page,data.totalPages);
- const toolbar=canManage?paymentSelectionToolbar(paymentListItems(report,tab),selection):'';
+ const awaiting=tab==='awaiting';
+ const toolbar=canManage&&!awaiting?paymentSelectionToolbar(paymentListItems(report,tab),selection):'';
  const filter=paymentMarketplaceFilter(report);
  const tabs=paymentListTabs(canManage,notice,report.periodView);
- const empty=received?'Seçili dönemde onaylanmış ödeme bulunmuyor.':tab==='calendar'?'Seçili takvimde hakediş bulunmuyor.':
+ const empty=awaiting?'Teyit bekleyen hakediş bulunmuyor.':received?'Seçili dönemde onaylanmış ödeme bulunmuyor.':tab==='calendar'?'Seçili takvimde hakediş bulunmuyor.':
   tab==='reported'?'Seçili dönemde onay bekleyen ödeme bildirimi bulunmuyor.':'Seçili dönemde beklenen ödeme bulunmuyor.';
- return html`<section class="received-payments" aria-label="${esc(t(notice?'Ödendi Bildirimi':'Ödeme detayları'))}">
+ return html`<section class="received-payments" aria-label="${esc(t(awaiting?'Teyit bekliyor':notice?'Ödendi Bildirimi':'Ödeme detayları'))}">
   ${back?html`<div><button class="btn" type="button" data-received-back>← ${t('Günün hakedişlerine dön')}</button></div>`:''}
-  <nav class="payment-list-tabs" aria-label="Ödeme listeleri">${tabs.map(([key,label])=>html`<button class="btn" type="button" data-payment-list-tab="${key}" aria-pressed="${tab===key}">${t(label)}<span>${paymentListItems(report,key).length}</span></button>`).join('')}</nav>
+  ${awaiting?'':html`<nav class="payment-list-tabs" aria-label="Ödeme listeleri">${tabs.map(([key,label])=>html`<button class="btn" type="button" data-payment-list-tab="${key}" aria-pressed="${tab===key}">${t(label)}<span>${paymentListItems(report,key).length}</span></button>`).join('')}</nav>`}
   <div class="received-payments-caption">
-   <p>${esc(date(report.from))} – ${esc(date(report.to))}</p>
-   ${notice&&report.periodView?html`<strong>${money(received?report.summary.receivedCents:report.summary.sentCents)}</strong>`:''}
+   ${awaiting?html`<p>Ödeme tarihi geçen tüm dönemler</p>`:html`<p>${esc(date(report.from))} – ${esc(date(report.to))}</p>`}
+   ${!awaiting&&notice&&report.periodView?html`<strong>${money(received?report.summary.receivedCents:report.summary.sentCents)}</strong>`:''}
    ${toolbar||filter?html`<div class="received-payments-tools">${toolbar}${filter}</div>`:''}
   </div>
   ${tab==='pending'&&!report.periodView?html('<p class="payment-list-note">Aktarımı bildirilen ödemeler, Omnigo onaylayana kadar bu listede kalır.</p>'):''}
   <div class="received-payments-scroll" tabindex="0" aria-label="Ödeme tablosu"><table class="corporate-table" data-copyable-table><thead><tr>
+   ${awaiting?html`<th scope="col">Ödeme tarihi</th><th scope="col">Pazaryeri</th>
+    <th scope="col">Tutar</th><th scope="col">Teyit</th>`:html`
    ${selection?.mode?html('<th scope="col" class="payment-select-cell">Seç</th>'):''}
    <th scope="col">${received?'Hesaba geçiş':'Planlanan ödeme'}</th><th scope="col">Pazaryeri</th>
    <th scope="col">Net hakediş</th><th scope="col">${received?'Hesaba geçen':'Bildirilen tutar'}</th>
-   <th scope="col">Durum</th><th scope="col">İşlemler</th></tr></thead>
-   <tbody>${data.items.map(item=>paymentRow(item,canManage,received,selection)).join('')||html`<tr><td colspan="${selection?.mode?7:6}" class="received-payments-empty">${empty}</td></tr>`}</tbody>
+   <th scope="col">Durum</th><th scope="col">İşlemler</th>`}</tr></thead>
+   <tbody>${data.items.map(item=>awaiting?confirmationRow(item,canManage,report):paymentRow(item,canManage,received,selection)).join('')||html`<tr><td colspan="${awaiting?4:selection?.mode?7:6}" class="received-payments-empty">${empty}</td></tr>`}</tbody>
   </table></div>
   <footer class="received-payments-footer"><span aria-live="polite">${data.from}–${data.to} / ${data.total} kayıt</span>${tableSizeControl(pageSize,10)}<nav class="received-payments-pages" aria-label="Ödemelerin sayfaları">${pages.map((number,index)=>html`${index&&number-pages[index-1]>1?'<span aria-hidden="true">…</span>':''}<button class="btn" type="button" data-received-page="${number}" aria-label="${number}. sayfa" ${number===data.page?'aria-current="page"':''}>${number}</button>`).join('')}</nav></footer>
  </section>`;

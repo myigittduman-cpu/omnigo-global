@@ -10,7 +10,8 @@ import {paintContent} from './content-paint.js';
 import {openPaymentDetail} from './payment-details.js';
 import {manualPaymentForm} from './payment-form.js';
 import {paymentReceiptForm} from './payment-receipt-form.js';
-import {applyPaymentApproval,paymentListItems,receivedPaymentPage,receivedPaymentsPerPage} from './received-payments-data.js';
+import {applyPaymentApproval,awaitingForecast,paymentListItems,receivedPaymentPage,receivedPaymentsPerPage} from './received-payments-data.js';
+import {openUpcomingPaymentReceipt} from './upcoming-payment-receipt.js';
 import {paymentListTabs,receivedPaymentsView} from './received-payments-view.js';
 import {createPaymentSelection,editablePayment} from './payment-selection.js';
 import {openCalendarPaymentRemoval} from './upcoming-payment-adjustment.js';
@@ -18,11 +19,11 @@ import {openCalendarPaymentRemoval} from './upcoming-payment-adjustment.js';
 export function receivedPaymentsDialog({getReport,state,onSave,onReportChanged,onMarketplaceChange,current=()=>true}){
  let tab='received',panel=null,dialog=null,approving=false,filtering=false,reportScope='';
  let notice=false,back=null,pageSize=receivedPaymentsPerPage;
- const pages={pending:1,reported:1,received:1,calendar:1};
+ const pages={pending:1,reported:1,received:1,calendar:1,awaiting:1};
  const token=workspaceToken(state);
  const canManage=state.user.role==='admin';
  const valid=()=>sameWorkspace(state,token)&&current()&&getReport();
- const allowed=key=>paymentListTabs(canManage,notice).some(([id])=>id===key);
+ const allowed=key=>notice&&key==='awaiting'||paymentListTabs(canManage,notice).some(([id])=>id===key);
  const rows=()=>valid()?paymentListItems(getReport(),tab):[];
  const selection=canManage?createPaymentSelection({
   state,rows,current:()=>!filtering&&valid()&&dialog?.open&&dialog.classList.contains('received-payments-dialog'),
@@ -57,7 +58,7 @@ export function receivedPaymentsDialog({getReport,state,onSave,onReportChanged,o
   if(!valid())return;
   syncScope();
   pages[tab]=receivedPaymentPage(getReport(),pages[tab],tab,pageSize).page;
-  dialog=openDialog(t(notice?'Ödendi Bildirimi':'Ödeme detayları'),render(),{className:'received-payments-dialog'});
+  dialog=openDialog(t(tab==='awaiting'?'Teyit bekliyor':notice?'Ödendi Bildirimi':'Ödeme detayları'),render(),{className:'received-payments-dialog'});
   panel=dialog.querySelector('.dialog-body');
   if(back)bindManagementBack(dialog,()=>panel.querySelector('[data-received-back]')?.click());
   selection?.bind(panel);
@@ -86,6 +87,15 @@ export function receivedPaymentsDialog({getReport,state,onSave,onReportChanged,o
    if(button.hasAttribute('data-received-page')){
     pages[tab]=receivedPaymentPage(getReport(),button.dataset.receivedPage,tab,pageSize).page;refresh();
     panel.querySelector('[aria-current="page"]')?.focus({preventScroll:true});scrollTableStart(panel,'table');return;
+   }
+   if(canManage&&tab==='awaiting'&&button.hasAttribute('data-awaiting-forecast')){
+    const report=getReport(),forecast=report.upcoming?.periodItems?.find(item=>String(item.id)===button.dataset.awaitingForecast);
+    const row=forecast&&rows().find(item=>item.id==null&&item.channel===forecast.channel&&item.date===forecast.date
+     &&item.amountCents===forecast.amountCents);
+    if(row&&awaitingForecast(report,row)===forecast){
+     await closeDialogThen(dialog,()=>openUpcomingPaymentReceipt(forecast,{state,current:valid,onSave:afterSave}));
+    }
+    return;
    }
    if(canManage&&button.hasAttribute('data-received-remove')){
     const row=rows().find(item=>String(item.id)===button.dataset.receivedRemove);

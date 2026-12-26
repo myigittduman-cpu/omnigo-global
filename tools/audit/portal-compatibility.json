@@ -43,8 +43,8 @@
     ]
   },
   "reporting.js": {
-    "source": "548c250a759b474c547b7e164336834edab2f428c79729b4380366cae296eb49",
-    "expected": "9a58fa8ea94334cc37cfdc1f5fa8714afbaad749b6f6271f8a9ad6454cd1b307",
+    "source": "cb8b552988c283207e1ddf780fea704c7234514447360969f5d91f73b07dff38",
+    "expected": "76628c1901f14292297220bbb86e7420fe628a3e4bd34075f57d29218abe76e0",
     "changes": [
       {
         "line": 31,

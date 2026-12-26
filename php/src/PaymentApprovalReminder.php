@@ -19,14 +19,13 @@ final class PaymentApprovalReminder
             'koçtaş' => $channel.'’tan',
             default => $channel !== '' ? $channel.' için' : 'Pazaryerinden',
         };
-        return $source.' beklediğiniz ödeme hâlâ yatmadı mı?';
+        return $source.' beklenen ödeme için yönetici teyidi bekleniyor.';
     }
 
     public function run(?\DateTimeImmutable $now = null): int
     {
         $local = ($now ?? new \DateTimeImmutable())->setTimezone(new \DateTimeZone('Europe/Istanbul'));
-        if ((int)$local->format('G') < 16) return 0;
-        $day = $local->format('Y-m-d');
+        $day = $local->modify('-1 day')->format('Y-m-d');
         $created = $local->setTimezone(new \DateTimeZone('UTC'))->format(DATE_ATOM);
         $expectedDate = $this->db->mysql() ? "JSON_UNQUOTE(JSON_EXTRACT(payload,'$.expectedDate'))" : "JSON_EXTRACT(payload,'$.expectedDate')";
         $reviewAvailable = UpcomingPayoutReviewStore::available($this->db);
