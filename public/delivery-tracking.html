@@ -6,8 +6,8 @@
  <meta name="robots" content="noindex, nofollow">
  <meta name="referrer" content="no-referrer">
  <title>Teslimat Takibi · Omnigo Global</title>
- <link rel="stylesheet" href="/delivery-tracking.css">
- <script type="module" src="/delivery-tracking.js"></script>
+ <link rel="stylesheet" href="/delivery-tracking.css?v=journey1">
+ <script type="module" src="/delivery-tracking.js?v=journey1"></script>
 </head>
 <body>
  <div class="tracking-shell">
@@ -46,15 +46,49 @@
     <button type="submit">Teslimatı sorgula <span aria-hidden="true">→</span></button>
    </form>
    <p id="tracking-feedback" role="status" aria-live="polite"></p>
-   <section id="tracking-result" class="tracking-result" aria-label="Teslimat durumu" hidden>
-    <p class="tracking-result-label">TESLİMAT KODU <strong id="result-code"></strong></p>
-    <h3 id="result-status"></h3>
-    <p class="tracking-help">Sisteme ulaşan son teslimat kayıtlarına göre gösterilir.</p>
-   </section>
    <details class="tracking-code-help"><summary>Kodumu nereden bulabilirim?</summary><p>PDF veya Excel teslimat evrağınızın “Teslimat Kodu” satırında bulabilirsiniz.</p></details>
    </section>
   </main>
   <footer><strong>OMNIGO GLOBAL</strong><span>E-Ticaret Operasyon ve Danışmanlık</span><span>Teslimat Takip Merkezi</span></footer>
  </div>
+  <dialog id="tracking-result" aria-labelledby="result-status" aria-describedby="result-detail">
+   <div class="result-header">
+    <p>TESLİMAT KODU <strong id="result-code"></strong></p>
+    <button id="close-result" type="button" aria-label="Kapat" autofocus>×</button>
+   </div>
+   <div class="journey" aria-hidden="true">
+    <svg viewBox="0 0 540 150" fill="none" stroke="currentColor" stroke-linejoin="round" stroke-linecap="round">
+     <defs>
+      <linearGradient id="gold" x2="0.9" y2="1"><stop stop-color="#fff0bd"/><stop offset="1" stop-color="#c89c51"/></linearGradient>
+      <g id="wheel"><circle r="12" fill="#101f31" stroke-width="3"/><circle r="5" fill="#dbbb7e"/></g>
+     </defs>
+     <circle cx="370" cy="54" r="34" fill="#edc780" opacity=".13" stroke="none"/>
+     <path opacity=".25" d="M0 114L91 57l71 53 72-44 70 46 76-49 33 27 39-34 88 60"/>
+     <path opacity=".38" d="M20 121V89h24v32m7 0V68h32v53m4 0V85h21v36m286 0V95h23v26m5 0V77h29v44m5 0V58h28v63m6 0V80h21v41M61 80h11m-11 10h11m393-19h9m-9 10h9"/>
+     <path d="M4 122H536" opacity=".46"/>
+     <path class="road" d="M60 136H480" stroke-dasharray="18 22" opacity=".65" stroke-width="2"/>
+     <g class="van" stroke-width="2">
+      <rect x="191" y="39" width="100" height="66" rx="7" fill="url(#gold)"/>
+      <path d="M297 59h28q5 0 9 6l18 26v16h-55Z" fill="#263c51"/>
+      <path d="M305 67h18l14 21h-32Z" fill="#86b2c9" stroke="#9abcd0"/>
+      <path d="M188 105h169v6H188zM344 97h8" fill="#c9a56b"/>
+      <path stroke="#574428" d="M225 64l16-9 16 9-16 9zM225 64v18l16 9 16-9V64m-16 9v18m-8-31 16 9"/>
+      <use href="#wheel" x="214" y="110"/><use href="#wheel" x="326" y="110"/>
+      <path class="breeze" d="M152 64h25m-46 15h46m-16 15h16" opacity=".7"/>
+     </g>
+     <g class="seal" stroke-width="3"><circle cx="270" cy="73" r="45" fill="#14283b"/>
+      <path class="done" d="M248 73l14 14 30-30"/>
+      <path class="parcel" d="M248 61l22-12 22 12-22 12zM248 61v25l22 12 22-12V61m-22 12v25m-11-43 22 12"/>
+      <path class="check" d="M270 50v24l16 10"/>
+     </g>
+    </svg>
+   </div>
+   <h2 id="result-status"></h2>
+   <p id="result-detail"></p>
+   <ol class="milestones" aria-label="Teslimat aşamaları">
+    <li>Hazırlık</li><li>Yolda</li><li>Teslim edildi</li>
+   </ol>
+   <button type="button" id="new-query">Yeni sorgu <span aria-hidden="true">↻</span></button>
+  </dialog>
 </body>
 </html>

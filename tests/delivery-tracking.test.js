@@ -37,7 +37,12 @@ function fixture(){
  const form={elements:{code:{value:'00123456'}},reportValidity:()=>true,
   querySelector:()=>elements.button,addEventListener:(name,fn)=>{handlers[name]=fn;},
   setAttribute(){},removeAttribute(){}};
- for(const id of ['tracking-feedback','tracking-result','result-code','result-status'])elements[id]={textContent:'',hidden:true,dataset:{}};
+ for(const id of ['tracking-feedback','tracking-result','result-code','result-status','result-detail','close-result','new-query'])elements[id]={textContent:'',hidden:true,dataset:{}};
+ const dialog=elements['tracking-result'],progress={};
+ Object.assign(form.elements.code,{focus(){},select(){}});
+ Object.assign(dialog,{open:false,querySelectorAll:()=>[],querySelector:()=>progress,
+  showModal(){this.open=true;},addEventListener(name,fn){this[name+'Handler']=fn;},
+  close(value){this.returnValue=value;this.open=false;this.closeHandler();}});
  elements.button={disabled:false};
  return {elements,handlers,form,root:{querySelector:selector=>selector==='#tracking-form'?form:elements[selector.slice(1)]}};
 }
@@ -52,7 +57,7 @@ test('Web takibi yalnız Enter/Ara gönderiminde çalışır, kodu URL veya otur
  assert.equal(calls,0);assert.deepEqual(Object.keys(f.handlers),['submit']);
  await f.handlers.submit({preventDefault(){}});
  assert.equal(calls,1);assert.equal(f.elements['result-code'].textContent,'00123456');
- assert.equal(f.elements['result-status'].textContent,'Teslim edildi');assert.equal(f.elements['tracking-result'].hidden,false);
+ assert.equal(f.elements['result-status'].textContent,'Teslim edildi');assert.equal(f.elements['tracking-result'].open,true);
  assert.equal(f.elements.button.disabled,false);
 });
 
@@ -61,6 +66,19 @@ test('Hatalı kod ve başarısız sorgu eski teslimat sonucunu göstermez',async
  bindDeliveryTracking(f.root,async()=>{calls++;return {ok:false,json:async()=>({error:'Teslimat kodu bulunamadı.'})};});
  f.form.elements.code.value='123';await f.handlers.submit({preventDefault(){}});assert.equal(calls,0);
  f.form.elements.code.value='00123456';await f.handlers.submit({preventDefault(){}});
- assert.equal(f.elements['tracking-result'].hidden,true);assert.equal(f.elements['tracking-feedback'].textContent,'Teslimat kodu bulunamadı.');
+ assert.equal(f.elements['tracking-result'].open,false);assert.equal(f.elements['tracking-feedback'].textContent,'Teslimat kodu bulunamadı.');
  assert.equal(f.elements.button.disabled,false);
+});
+
+test('New search clears the previous code and hides the result dialog',async()=>{
+ const f=fixture();
+ bindDeliveryTracking(f.root,async()=>({ok:true,json:async()=>({code:'00123456',status:'review',statusLabel:'Kontrol ediliyor'})}));
+ await f.handlers.submit({preventDefault(){}});
+ const dialog=f.elements['tracking-result'];
+ assert.equal(dialog.open,true);
+ assert.equal(dialog.querySelector('ol').hidden,true);
+ f.elements['new-query'].onclick();
+ assert.equal(dialog.open,false);
+ assert.equal(f.form.elements.code.value,'');
+ assert.equal(f.elements['result-code'].textContent,'');
 });
