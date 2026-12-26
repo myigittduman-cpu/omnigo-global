@@ -2,10 +2,40 @@
 declare(strict_types=1);
 namespace Omnigo;
 
-/** Genel yanıt alıcı, sipariş, adres veya belge bilgisi içermez. */
+/** Return only allowlisted, masked fields on the Vizyona tracking page. */
 final class DeliveryTracking
 {
     public function __construct(private Database $db,private DeliveryCipher $cipher) {}
+
+    private static function summary(array $orders): array
+    {
+        $order=$orders[0];
+        $details=$order['details']??[];
+        $name=trim($details['recipientName']??'')?:trim($order['recipientName']??'');
+        $address=trim($details['deliveryAddress']??'')?:trim($order['address']??'');
+        $phone=trim($details['phone']??'')?:trim($order['phone']??'');
+        $initials=[];
+        foreach(preg_split('/\s+/u',$name,-1,PREG_SPLIT_NO_EMPTY) as $word){
+            $initials[]=preg_match('/^([\p{L}])./u',$word,$m)?$m[1].'***':'***';
+        }
+        $recipient=['name'=>implode(' ',$initials)];
+        if($address!=='')$recipient['address']=(preg_match('/^(\p{L}{1,3})\p{L}/u',$address,$m)?$m[1]:'').'********';
+        if($phone!=='')$recipient['phone']=preg_match('/([0-9]{2})$/D',$phone,$m)?'*********'.$m[1]:'***********';
+        $identity=trim((string)($details['identityNumber']??$details['tcKimlikNo']??$details['taxNumber']??''));
+        if(($details['customerType']??'')!=='Kurumsal'&&preg_match('/^[1-9][0-9]{10}$/D',$identity)){
+            $recipient['identity']='*********'.substr($identity,-2);
+        }
+        $products=[];
+        foreach($orders as $part){
+            foreach($part['details']['products']??$part['products']??[] as $item){
+                $quantity=(int)($item['quantity']??0);
+                if($quantity<1)continue;
+                $title=trim($item['title']??'')?:'Ürün';
+                $products[]=['title'=>$title,'quantity'=>$quantity];
+            }
+        }
+        return ['recipient'=>$recipient,'products'=>$products];
+    }
 
     public function lookup(mixed $code,?int $storeId=null): array
     {
@@ -25,7 +55,9 @@ final class DeliveryTracking
                     Http::fail(404,'Teslimat bilgisi bulunamadı.');
                 }
             }
-            return ['code'=>$code,...DeliveryTrackingStatus::describe($orders),'checkedAt'=>gmdate('c')];
+            $result=['code'=>$code,...DeliveryTrackingStatus::describe($orders),'checkedAt'=>gmdate('c')];
+            if($storeId===1)$result['summary']=self::summary($orders);
+            return $result;
         };
         return $this->db->pdo->inTransaction()?$read():$this->db->transaction($read);
     }

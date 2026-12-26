@@ -54,7 +54,11 @@ test('Store tracking rejects foreign codes and unknown stores',async()=>{
  const f=await startDeliveryTrackingFixture({trackingOnly:true});
  try{
   const lookup=slug=>f.request('/delivery-tracking/'+slug,{method:'POST',body:{code:'00123456',company_id:1}});
-  assert.equal((await lookup('vizyona')).status,200);
+  const response=await lookup('vizyona');
+  assert.equal(response.status,200);
+  const result=await response.json();
+  assert.deepEqual(result.summary,{recipient:{name:'G*** A***',phone:'*********00',address:'Giz********',identity:'*********01'},products:[{title:'Test ürünü',quantity:1}]});
+  assert.doesNotMatch(JSON.stringify(result),/PRIVATE|Gizli|Alıcı|05000000000|12345678901/);
   for(const slug of ['fiestaankastre','terzioglushop','unknown'])assert.equal((await lookup(slug)).status,404);
  }finally{await f.close();}
 });

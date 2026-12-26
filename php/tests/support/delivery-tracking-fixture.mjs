@@ -37,7 +37,7 @@ export async function startDeliveryTrackingFixture({trackingOnly=false}={}){
    $value=['provider'=>'n11','externalId'=>'order:101','orderNumber'=>'PRIVATE-ORDER','city'=>'Ankara','district'=>'Çankaya',
     'buyerName'=>'Gizli İsim','recipientName'=>'Gizli Alıcı','phone'=>'05000000000','address'=>'Gizli Adres','active'=>true,
     'createdAt'=>'2026-12-02T00:00:00Z','status'=>'Sevkiyat bekliyor','products'=>[['sku'=>'PRIVATE-SKU','title'=>'Test ürünü','quantity'=>1]],
-    'details'=>['recipientName'=>'Gizli Alıcı','products'=>[['sku'=>'PRIVATE-SKU','title'=>'Test ürünü','quantity'=>1,'lineId'=>'line1','status'=>'Picking']]]];
+    'details'=>['recipientName'=>'Gizli Alıcı','identityNumber'=>'12345678901','products'=>[['sku'=>'PRIVATE-SKU','title'=>'Test ürünü','quantity'=>1,'lineId'=>'line1','status'=>'Picking']]]];
    $payload=$cipher->seal(1,'order:n11:order:101',$value);
    $db->run('INSERT INTO delivery_orders(company_id,provider,external_id,city,active,payload,source_hash,version,updated) VALUES(?,?,?,?,?,?,?,?,?)',[1,'n11','order:101','Ankara',1,$payload,str_repeat('a',64),1,gmdate('c')]);
    $value['id']=$db->insertId();

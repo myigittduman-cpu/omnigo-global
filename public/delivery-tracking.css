@@ -69,3 +69,13 @@ html:has(#tracking-result[open]){overflow:hidden}
 @keyframes passing{50%{opacity:.15;transform:translateX(-12px)}}
 @keyframes confirm-delivery{from{stroke-dashoffset:70}}
 @keyframes connect-stage{from{transform:scaleX(0)}}
+
+#tracking-result:has(#tracking-summary:not([hidden])) .journey{max-width:300px;margin:4px auto 8px}
+#tracking-summary{margin-top:24px;padding:16px 18px;text-align:left;background:#0b192966;border:1px solid #c8aa7040;border-radius:14px;font-size:14px;line-height:1.5;overflow-wrap:anywhere}
+#tracking-summary h3{margin:0 0 10px;color:var(--gold-light);font-size:16px}
+#tracking-summary dl{display:grid;grid-template-columns:auto minmax(0,1fr);gap:6px 18px;margin:0 0 16px;padding-bottom:14px;border-bottom:1px solid #ffffff24}
+#tracking-summary dt{color:#b9c8da}
+#tracking-summary dd,#tracking-summary ul{margin:0;padding:0}
+#tracking-summary li{display:flex;align-items:baseline;justify-content:space-between;gap:12px}
+#tracking-summary li+li{border-top:1px solid #ffffff18;margin-top:8px;padding-top:8px}
+#tracking-summary strong{white-space:nowrap;color:var(--gold-light)}
