@@ -71,3 +71,10 @@
  #dialog .case-files .btn:not([hidden]){font-size:14px}
  #dialog .case-save .btn{width:100%}
 }
+
+.support-open .case-attachment-count{
+ display:inline-flex;align-items:center;gap:4px;margin-inline-start:8px;padding:2px 7px;
+ vertical-align:middle;white-space:nowrap;line-height:1.25;font-weight:600;font-variant-numeric:tabular-nums;
+ color:var(--gold,#ead5a5);background:#d7b87312;border:1px solid #d7b87350;border-radius:999px
+}
+.support-open .case-attachment-count svg{width:14px;height:14px;flex:none}

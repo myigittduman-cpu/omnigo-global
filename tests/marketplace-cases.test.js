@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {caseDetail} from '../public/marketplace-cases.js';
+import {caseDetail,caseAttachmentBadge} from '../public/marketplace-cases.js';
 import {returnsView} from '../public/returns-view.js';
 const data={providers:{n11:'n11'},status:false,create:true,reply:false};
 const row={version:1,provider:'n11',ticket:'003',orderNumber:'123',kind:'return',status:'waiting',subject:'<script>',history:[{author:'<img>',note:'<iframe>',status:'open',event:'response'}],damage:'<svg>'};
@@ -59,4 +59,14 @@ test('Attachments use scoped links for readers and upload controls for editors',
  assert.equal(caseDetail({...data,reply:true},item,4).match(/data-delete-file=/g).length,2);
  assert.match(caseDetail({...data,reply:true},item,4),/data-picker/);
  assert.match(caseDetail(data,null,4),/data-choose/);
+});
+
+test('Case list counts current attachments only, not deleted files in history',()=>{
+ assert.equal(caseAttachmentBadge(row),'');
+ assert.equal(caseAttachmentBadge({attachments:[],history:[{attachmentIds:['old']}]}),'');
+ for(const n of [1,2,30]){
+  const badge=caseAttachmentBadge({attachments:Array(n).fill({})});
+  assert.ok(badge.includes('aria-label="'+n+' ekli dosya"'));
+  assert.ok(badge.includes('</svg>'+n+'</span>'));
+ }
 });
