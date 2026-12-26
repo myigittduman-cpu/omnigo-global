@@ -31,6 +31,7 @@ test('Satış bildirimi yalnız pazaryeri grubunda görünür ve tüm kanallar i
  assert.doesNotMatch(list,/tüm pazaryerlerinde|Güncellenemeyen|Fiyat, Stok/);
  assert.doesNotMatch(notificationList({items:[sale]},'','all','stocks',true),/operation:78/);
  assert.match(operationNotificationDetail(sale),/TEST-314/);
+ assert.match(operationNotificationDetail({...sale,stockOrderId:14}),/data-stock-order>TEST-314<\/button>/);
  assert.match(operationNotificationDetail(sale),/Satış sonrası stok<\/dt><dd>0<\/dd>/);
  assert.equal(notificationView(sale,'client'),null);
  const state={user:{role:'admin',id:2},company:2};

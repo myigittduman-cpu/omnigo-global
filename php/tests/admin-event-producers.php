@@ -72,3 +72,24 @@ check(array_column($paymentEvents,'operation')===['created','created','updated',
 check(array_count_values(array_column($paymentEvents,'audience'))===['client'=>3,'admin'=>3],'Her hakediş işlemi her alıcı kapsamına tam bir zarf verir');
 check($rows($other)===[],'Aynı sistemde diğer mağazaya hiçbir işlem yazılmaz');
 echo "Stok geçişleri, yeniden listeleme, destek açma/kapatma ve hakediş ekle/düzelt/sil ana işlem yollarında doğrulandı.\n";
+
+$queue=new Omnigo\InventoryChangeEvents($db);
+$queue->movement($company,hash('sha256','cancel-test'),$key,0,['stockMode'=>'common','movementKind'=>'online_cancel','stockOrderNumber'=>'0012','stockProvider'=>'n11','delta'=>1]);
+$queue->publish($company,$cipher);
+$id=(int)$db->one("SELECT MAX(id) id FROM order_notifications WHERE company_id=?",[$company])['id'];
+$reader=new Omnigo\OperationalNotifications($db,$cipher);
+$detail=fn()=>$reader->detail($company,$id);
+$insert=function(int $tenant,string $kind)use($db){
+    $db->run('INSERT INTO records(company_id,kind,payload,updated) VALUES(?,?,?,?)',[$tenant,$kind,json_encode(['externalId'=>'0012']),gmdate('c')]);
+    return (int)$db->insertId();
+};
+$insert($other,'order_n11');
+$insert($company,'order_hepsiburada');
+check($detail()['stockOrderId']===null&&$detail()['stockProvider']==='n11'&&$detail()['stockOrderNumber']==='0012','No cross-store or cross-marketplace order');
+Omnigo\RecentOrderSchema::install($db);
+$db->run('INSERT INTO recent_orders(company_id,provider,external_id,payload,updated) VALUES(?,?,?,?,?)',[$company,'n11','0012',json_encode(['externalId'=>'0012']),gmdate('c')]);
+check($detail()['stockOrderId']===-(int)$db->insertId(),'Recent order link');
+$snapshot=$insert($company,'order_n11');
+check($detail()['stockOrderId']===$snapshot,'Completed snapshot takes priority');
+$insert($company,'order_n11');
+check($detail()['stockOrderId']===null,'No ambiguous link');

@@ -16,7 +16,7 @@ export function inventoryNotificationDetail(event){
  const fields=[['Ürün',event.productTitle],['Stok kodu',event.sku],['İşlemi yapan',event.actorName]];
  if(price)fields.push(['Önceki alış fiyatı',event.previousPriceCents==null?'Henüz girilmedi':inventoryPriceLabel(event.previousPriceCents)],['Güncel alış fiyatı',inventoryPriceLabel(event.purchasePriceCents)]);
  else fields.push(['Hesap türü',event.actorRole==='admin'?'Omnigo yöneticisi':event.actorRole==='client'?'Müşteri kullanıcısı':null],
-  ['Kullanıcı no',event.actorId],['Pazaryeri',event.stockProvider],['Sipariş numarası',event.stockOrderNumber],
+  ['Kullanıcı no',event.actorId],['Pazaryeri',event.stockProvider],['Sipariş numarası',event.stockOrderNumber,false,event.stockOrderId],
   ['Değişiklik nedeni',event.stockReasonLabel||'Değişiklik nedeni kaydedilmemiş'],['Pazaryeri stoğu',event.marketplaceQuantity],['Stok farkı',event.stockDifference],['Stok modeli',['horoz','common'].includes(event.stockMode)?'Ortak stok':null],['Önceki stok',event.quantityBefore],['Adet değişimi',event.delta],['Güncel stok',event.quantity]);
  return `<section class="notification-detail-summary"><p>${esc(inventoryNotificationTitle(event))}</p>${notificationTime(event.movementAt||event.createdAt)}</section>${notificationFields(fields)}`;
 }

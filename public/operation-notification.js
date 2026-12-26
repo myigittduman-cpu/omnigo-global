@@ -1,3 +1,4 @@
+import {openOrderDetail} from './order-detail.js';
 import {labelMap as localizedLabels} from './i18n.js';
 import {currentLocale} from './i18n.js';
 import {t as i18nT,text as i18nText,html as i18nHtml} from './i18n.js';
@@ -31,7 +32,7 @@ function saleStockLabel(item){
 function saleStockDetail(event){
  const sale=event.saleStock,failed=sale.status==='failed';
  const summary=`<section class="notification-detail-summary${failed?' is-cancelled':''}"><p>${saleStockLabel(event)}</p>${notificationTime(event.createdAt)}</section>`;
- const fields=[[i18nT('Satışın yapıldığı pazaryeri'),sale.source],[i18nT('Sipariş numarası'),sale.orderNumber],[i18nT('Satış sonrası stok'),sale.target]];
+ const fields=[[i18nT('Satışın yapıldığı pazaryeri'),sale.source],[i18nT('Sipariş numarası'),sale.orderNumber,false,event.stockOrderId],[i18nT('Satış sonrası stok'),sale.target]];
  if(failed){
   const failures=Array.isArray(sale.channels)?sale.channels.filter(channel=>channel?.status==='failed'):[];
   for(const channel of failures){
@@ -87,7 +88,16 @@ export async function openOperationNotification(item,state,token){
  };
  const title=item.events?operationNotificationTitle(item):i18nT('Bildirim ayrıntıları');
  const dialog=await loadNotificationDetail(state,token,{title,className:'event-notification-dialog'+(marketplaceImportTitle(item)?' marketplace-import-dialog':'')+(orderEvent?' order-operation-dialog':''),request,redirect,titleFor:operationNotificationTitle,render:event=>{
+  if(state.user?.role!=='admin'&&event.stockOrderId)event={...event,stockOrderId:null};
   detail=event;body=document.querySelector('#dialog .dialog-body');
+  if(state.user?.role==='admin'&&Number.isSafeInteger(event.stockOrderId)&&event.stockOrderId!==0){
+   const owner=body;
+   owner.addEventListener('click',click=>{
+    if(click.target.closest('[data-stock-order]')&&owner.closest('dialog[open]')&&state.user?.role==='admin'&&sameWorkspace(state,token)){
+     void openOrderDetail(state,event.stockOrderId);
+    }
+   });
+  }
   return operationNotificationDetail(event);
  },read:()=>api(`/notifications/operation/${item.id}/read?company=${token.company}`,'POST',{})});
  const current=()=>body&&dialog.open&&dialog.querySelector('.dialog-body')===body&&sameWorkspace(state,token);

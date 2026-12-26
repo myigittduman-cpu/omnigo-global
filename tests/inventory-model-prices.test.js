@@ -57,3 +57,9 @@ test('Stock notices identify the operator or the exact order and escape names',(
  const sale=inventoryNotificationDetail({...event,stockOrderNumber:'001234',stockProvider:'n11',stockReasonLabel:'Pazaryeri satışı'});
  assert.match(sale,/001234/);assert.match(sale,/n11/);
 });
+
+test('Cancellation links only the resolved order and preserves leading zeroes',()=>{
+ const event={events:['inventory_adjusted'],stockOrderNumber:'0012',stockProvider:'n11',stockReasonLabel:'Sipariş iptali',createdAt:'2026-12-26T12:00:00Z'};
+ assert.doesNotMatch(inventoryNotificationDetail(event),/data-stock-order/);
+ assert.match(inventoryNotificationDetail({...event,stockOrderId:-17}),/data-stock-order>0012<\/button>/);
+});
