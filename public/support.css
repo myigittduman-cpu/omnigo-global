@@ -64,6 +64,7 @@
 @container (max-width:480px){
  #dialog .case-file-info,#dialog .case-file-actions{flex-basis:100%}
  #dialog .case-file-actions .btn{flex:1 1 0;padding-inline:6px}
+ #dialog .case-file-actions:has([data-delete-file]) .btn{flex-basis:auto}
 }
 @media(max-width:700px){
  #dialog.support-detail-dialog form.case-editor{grid-template-columns:minmax(0,1fr);gap:12px}

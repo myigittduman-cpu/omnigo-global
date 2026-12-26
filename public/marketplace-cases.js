@@ -1,3 +1,4 @@
+import {confirmAction} from './action-confirmation.js';
 import {api} from './api.js';
 import {html,t} from './i18n.js';
 import {esc,toast} from './ui.js';
@@ -69,7 +70,8 @@ function caseFiles(item,canEdit,company){
   const view=file.type==='application/pdf'
    ?html`<a class="btn" href="${esc(url)}" target="_blank" rel="noopener noreferrer" title="PDF dosyasını yeni sekmede aç">Görüntüle</a>`
    :html`<button class="btn" type="button" data-preview="${index}" data-url="${esc(url)}">Görüntüle</button>`;
-  return html`<div class="case-file">${fileInfo(file)}<div class="case-file-actions">${view}<a class="btn" href="${esc(url)}&amp;download=1" download>İndir</a></div></div>`;
+  const remove=canEdit?html`<button type="button" class="btn danger" data-delete-file="${esc(file.id)}">Sil</button>`:'';
+  return html`<div class="case-file">${fileInfo(file)}<div class="case-file-actions">${view}<a class="btn" href="${esc(url)}&amp;download=1" download>İndir</a>${remove}</div></div>`;
  }).join('');
  return html`<section class="case-files full-width" aria-label="Talep ekleri">
   <div class="case-files-heading"><strong>Talep ekleri</strong>${canEdit?html`<input hidden type="file" multiple accept=".pdf,.png,.jpg,.jpeg,.webp" data-picker><button class="btn" data-choose type="button">PDF veya görsel ekle</button>`:''}</div>
@@ -83,10 +85,13 @@ function caseFiles(item,canEdit,company){
 function bindCaseFiles(root,item,pending,onChange){
  const section=root.querySelector('.case-files');
  if(!section)return;
+ const files=item?.attachments||[];
  const preview=section.querySelector('.case-preview'),image=preview.querySelector('img'),title=preview.querySelector('strong');
  section.querySelector('[data-hide]').onclick=()=>{preview.hidden=true;image.removeAttribute('src');};
  for(const button of section.querySelectorAll('[data-preview]'))button.onclick=()=>{
-  title.textContent=image.alt=item.attachments[button.dataset.preview].name;
+  const file=files[button.dataset.preview];
+  preview.dataset.file=file.id;
+  title.textContent=image.alt=file.name;
   image.onerror=()=>{title.textContent=t('Görsel yüklenemedi. Lütfen tekrar deneyin.');};
   image.src=button.dataset.url;
   preview.hidden=false;
@@ -123,9 +128,11 @@ async function encodeCaseFile(file){
 }
 
 
+const historyEntry=row=>html`<article class="support-message"><header><strong>${esc(row.author)} · ${row.event==='response'?t('Pazaryeri yanıtı'):t('Not')}</strong><time>${stamp(row.date)} · ${t(states[row.status])}</time></header><p>${esc(row.note)}</p></article>`;
+
 export function caseDetail(data,item,company){
  const fresh=!item,canEdit=item?.version?data.reply:data.create;
- const history=(item?.history||[]).slice().reverse().map(row=>html`<article class="support-message"><header><strong>${esc(row.author)} · ${row.event==='response'?t('Pazaryeri yanıtı'):t('Not')}</strong><time>${stamp(row.date)} · ${t(states[row.status])}</time></header><p>${esc(row.note)}</p></article>`).join('');
+ const history=(item?.history||[]).slice().reverse().map(historyEntry).join('');
  const summary=fresh?'':html`<article class="support-message"><strong>${esc(data.providers[item.provider])} · ${esc(item.ticket)} · ${stamp(item.date)}</strong><p>${esc(item.subject)}</p><p>Sipariş no ${esc(item.orderNumber||'—')} · ${t(states[item.status])}</p>${item.sourceStatus?html`<p>Pazaryeri durumu · ${esc(item.sourceStatus)} ${esc(item.reason)}</p>`:''}</article>`;
  const setup=html`<label>Pazaryeri<select name="provider" required><option value="">Seçin</option>${option(data.providers)}</select></label><label>Talep tarihi<input type="date" name="date" required></label><label>Talep no<input name="ticket" maxlength="100" required></label><label>Sipariş no<input name="orderNumber" maxlength="100"></label><label class="full-width">Konu<input name="subject" required maxlength="200"></label>`;
  const content=fresh?setup:item.kind==='support'?'':fields(item);
@@ -201,6 +208,30 @@ export async function openMarketplaceCases(state,source){
    changed=true;
    note.required=!statusOnly()&&!(pending.length&&operation.value==='note');
    note.placeholder=note.required?'':t('Açıklama isteğe bağlıdır.');
+  };
+  for(const button of form.querySelectorAll('[data-delete-file]'))button.onclick=async()=>{
+   if(saving||!shell.active())return;
+   const file=item.attachments.find(entry=>entry.id===button.dataset.deleteFile);
+   if(!file)return;
+   saving=true;
+   const error=form.querySelector('.form-error');
+   try{
+    const approved=await confirmAction(t('Bu dosya kalıcı olarak silinecek. Devam etmek istiyor musunuz?'),{
+     heading:t('Talep ekini sil'),scope:file.name,approveLabel:t('Evet, sil')
+    });
+    if(!approved||!shell.active()||!form.isConnected)return;
+    form.inert=true;
+    error.textContent='';
+    const {kind,ref,version}=item;
+    const saved=await api(url(true),'POST',{kind,ref,version,deleteAttachment:file.id},{confirmed:true});
+    if(!shell.active()||!form.isConnected)return;
+    Object.assign(item,{attachments:saved.attachments,history:saved.history,version:saved.version,updated:saved.updated});
+    if(form.querySelector('.case-preview').dataset.file===file.id)form.querySelector('[data-hide]').click();
+    button.closest('.case-file').remove();
+    form.insertAdjacentHTML('afterend',historyEntry(saved.history.at(-1)));
+    toast(t('Dosya silindi.'));
+   }catch(err){if(shell.active())error.textContent=err.message;}
+   finally{saving=false;form.inert=false;}
   };
   form.onsubmit=async event=>{
    event.preventDefault();if(saving||!shell.active())return;

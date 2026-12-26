@@ -88,12 +88,45 @@ final class MarketplaceCases
             &&$this->policy->allows($user,'support','reply');
     }
 
+    private function removeFile(array $user,string $kind,int $version,array $data):array
+    {
+        $ref=$data['ref']??null;
+        $id=$data['deleteAttachment'];
+        if($version<1||array_diff(array_keys($data),['kind','ref','version','deleteAttachment'])
+            ||!is_string($ref)||!preg_match('/^[a-f0-9]{36}$/D',$ref)
+            ||!is_string($id)||!preg_match('/^[a-f0-9]{32}$/D',$id))Http::fail(400,'Dosya seçimini kontrol edin.');
+        $key=$this->prefix($kind).$ref;
+        return TransactionRetry::run($this->db,function()use($user,$key,$id,$version){
+            $this->db->one('SELECT id FROM companies WHERE id=?'.$this->db->lock(),[$this->company]);
+            $row=$this->db->one('SELECT preference_value,version FROM application_preferences WHERE preference_key=?'.$this->db->lock(),[$key]);
+            if(!$row)Http::fail(404,'Talep bulunamadı.');
+            if((int)$row['version']!==$version)Http::fail(409,'Talep güncellenmiş. Listeyi yenileyin.');
+            $item=$this->cipher->open($this->company,$key,$row['preference_value']);
+            $index=array_search($id,array_column($item['attachments']??[],'id'),true);
+            if($index===false)Http::fail(404,'Dosya bulunamadı.');
+            $name=$item['attachments'][$index]['name'];
+            array_splice($item['attachments'],$index,1);
+            $removed=$this->db->run('DELETE FROM application_preferences WHERE preference_key=?',["mcf:{$this->company}:$id"]);
+            if($removed->rowCount()!==1)Http::fail(404,'Dosya bulunamadı.');
+            $item['updated']=gmdate('c');
+            $item['version']=$version+1;
+            $item['history'][]=['attachmentIds'=>[],'date'=>$item['updated'],'note'=>'Dosya silindi · '.$name,
+                'event'=>'note','status'=>$item['status'],'author'=>$user['name']??'Omnigo'];
+            $payload=$this->cipher->seal($this->company,$key,$item);
+            $updated=$this->db->run('UPDATE application_preferences SET preference_value=?,version=?,updated=? WHERE preference_key=? AND version=?',
+                [$payload,$item['version'],time(),$key,$version]);
+            if($updated->rowCount()!==1)Http::fail(409,'Talep güncellenmiş. Listeyi yenileyin.');
+            return $item;
+        });
+    }
+
     public function save(array $user,array $data,bool $reply):array
     {
         $kind=Validation::choice($data['kind']??null,$this->kinds($user));
         $this->policy->require($user,'support',$reply?'reply':'create');
         $version=$data['version']??null;
         if(!is_int($version)||$version<0||($version>0)!==$reply)Http::fail(400,'Kayıt sürümü geçersiz.');
+        if(array_key_exists('deleteAttachment',$data))return $this->removeFile($user,$kind,$version,$data);
         $status=Validation::choice($data['status']??null,self::STATES);
         $note=Validation::text($data['note']??null,'Not',2400);
         $fields=[];

@@ -55,7 +55,8 @@ test('Attachments use scoped links for readers and upload controls for editors',
  assert.match(reader,/target="_blank" rel="noopener noreferrer"/);
  assert.match(reader,/data-preview="1"/);
  assert.equal(reader.match(/download=1/g).length,2);
- assert.doesNotMatch(reader,/data-picker|<script>/);
+ assert.doesNotMatch(reader,/data-picker|data-delete-file|<script>/);
+ assert.equal(caseDetail({...data,reply:true},item,4).match(/data-delete-file=/g).length,2);
  assert.match(caseDetail({...data,reply:true},item,4),/data-picker/);
  assert.match(caseDetail(data,null,4),/data-choose/);
 });
