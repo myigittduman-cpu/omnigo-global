@@ -29,7 +29,7 @@ final class ActivityNotification
                 'movement'=>'Sipariş hareketleriyle eşleşti · Ortak stok kontrolü bekliyor',
                 default=>'Pazaryerinde stok değişti, işlem nedeni bildirilmedi',
             };
-            $label=MarketplaceChangeNotice::saleLabel($change);
+            $label=MarketplaceChangeNotice::saleDescription($change);
             $sale=$label&&isset($detail['saleStock'])?' · '.$label:'';
             return "$before → $after adet$sale · $reason";
         }

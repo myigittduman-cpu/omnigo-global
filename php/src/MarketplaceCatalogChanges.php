@@ -126,6 +126,16 @@ final class MarketplaceCatalogChanges
         $entry = ['provider'=>$provider,'listing'=>$item['id'],'sku'=>$item['sku'],'title'=>$item['title'],
             'status'=>$reason ? 'review' : ($pending ? 'resolved' : ($old ? 'changed' : 'added')),
             'reason'=>$reason,'changes'=>$changes];
+        if(isset($changes['saleActive'])||isset($changes['saleState'])){
+            $restriction=match($provider){
+                'idefix'=>match($item['idefixPoolStatus']??null){
+                    'platform_declined'=>'rejected','vendor_declined'=>'vendor_rejected',default=>null,
+                },
+                'Hepsiburada',DirectMarketplaceTransfers::LABELS['ciceksepeti']=>$item['saleRestriction']??null,
+                default=>null,
+            };
+            if($restriction!==null)$entry['saleRestriction']=$restriction;
+        }
         $payload = json_encode($entry,JSON_THROW_ON_ERROR|JSON_UNESCAPED_UNICODE);
         if ($pending && json_decode($pending['payload'],true,64,JSON_THROW_ON_ERROR) == $entry) return;
         $now = gmdate('c');
@@ -138,7 +148,7 @@ final class MarketplaceCatalogChanges
         (new MarketplaceChangeNotice($this->db))->publish($company,$this->db->insertId(),$entry,$old['listing_key']??null,$old['observed_at']??null);
     }
 
-    private function readback(int $company,string $provider,array $row,array $evidence,array $changes,string $status='changed'): void
+    private function readback(int $company,string $provider,array $row,array $evidence,array $changes,string $status='changed',bool $operatorSent=false): void
     {
         $listing=$row['remote_id'];
         if(!$changes||$listing===''||str_starts_with($listing,'order-sku:')
@@ -146,6 +156,7 @@ final class MarketplaceCatalogChanges
         $entry=['provider'=>$provider,'listing'=>$listing,'sku'=>$row['sku'],
             'title'=>$evidence['metadataTitle']??$evidence['sourceTitle']??$row['sku'],
             'status'=>$status,'reason'=>null,'changes'=>$changes];
+        if($operatorSent)$entry['operatorSent']=true;
         $this->db->run('INSERT INTO audit(company_id,action,after_value,created) VALUES(?,?,?,?)',
             [$company,'catalog_readback:'.$provider,json_encode($entry,JSON_THROW_ON_ERROR|JSON_UNESCAPED_UNICODE),gmdate('c')]);
         (new MarketplaceChangeNotice($this->db))->publish($company,$this->db->insertId(),$entry,$row['listing_key']??null);
@@ -167,12 +178,12 @@ final class MarketplaceCatalogChanges
         }
     }
 
-    public function sale(int $company,array $row,array $evidence,bool $active): void
+    public function sale(int $company,array $row,array $evidence,bool $active,bool $operatorSent=false): void
     {
         $before=isset($evidence['saleActive'])?(bool)$evidence['saleActive']:null;
         if($before===$active)return;
         try{
-            $this->readback($company,$row['provider'],$row,$evidence,['saleActive'=>['before'=>$before,'after'=>$active]]);
+            $this->readback($company,$row['provider'],$row,$evidence,['saleActive'=>['before'=>$before,'after'=>$active]],operatorSent:$operatorSent);
         }catch(\Throwable){
             error_log('Could not record verified sale state.');
         }

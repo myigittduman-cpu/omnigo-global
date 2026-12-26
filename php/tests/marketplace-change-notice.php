@@ -63,16 +63,21 @@ $catalog->observe(2,'Hepsiburada',[...$changed,'imageCandidates'=>['https://exam
 check($count()===1,'No approval or initial metadata noise');
 $catalog->observe(2,'Hepsiburada',[...$item,'id'=>'id-2','sku'=>'ST-2']);
 check($count()===2&&$notifications->detail(2,(int)$latest()['id'])['marketplaceChange']['status']==='added','New offer after initial pass');
+$db->pdo->beginTransaction();
+$catalog->observe(2,'Hepsiburada',[...$changed,'saleActive'=>false,'saleRestriction'=>'locked']);
+check(str_contains($notifications->detail(2,(int)$latest()['id'])['message'],'ilan kilitlendi'),'Observed restriction reaches the notification');
+$db->pdo->rollBack();
 $row=$offer();
 $proof=json_decode($row['evidence'],true);
 $changes->metadata(2,$row,$proof,[...$proof,'metadataContent'=>['description'=>'new description']]);
 check($count()===3&&$notifications->detail(2,(int)$latest()['id'])['marketplaceChange']['fields']===['Açıklama'],'Readback describes a genuine metadata update');
-$changes->sale(2,$row,$proof,false);
+$changes->sale(2,$row,$proof,false,true);
 $changes->sale(2,$row,$proof,true);
 $detail=$notifications->detail(2,(int)$latest()['id']);
 check(str_contains($detail['message'],'Ürün satışa kapandı')&&!str_contains($detail['message'],'Satış durumu'),'Explicit readback label');
 $legacy=$detail;
-unset($legacy['marketplaceChange']['saleTransition']);
+check(str_contains($detail['message'],'elle değiştirildi'),'Verified manual submission');
+unset($legacy['marketplaceChange']['saleTransition'],$legacy['marketplaceChange']['saleReason']);
 $notices=new MarketplaceChangeNotice($db);
 check($notices->restoreTransition(2,$legacy)['marketplaceChange']['saleTransition']===false,'Historical transition from audit');
 check($notices->restoreTransition(3,$legacy)===$legacy,'Historical transition never crosses stores');
@@ -88,6 +93,21 @@ foreach([2,3,999] as $company)foreach(InventoryCatalogPage::LABELS as $provider)
         check(str_contains($admin,'Satış fiyatı')&&str_contains($admin,'2 → 1 adet'),'Other changes preserved');
         if($expected)check(substr_count($admin,$expected)===1&&substr_count($client,$expected)===1,'Both audiences see one label');
     }
+}
+foreach([
+    [false,['saleRestriction'=>'rejected'],'Pazaryeri ilanı reddetti'],
+    [false,['saleRestriction'=>'locked'],'ilan kilitlendi'],
+    [false,['changes'=>['saleState'=>['after'=>'depleted']]],'Stok tükendi'],
+    [true,['changes'=>['saleState'=>['before'=>'depleted']]],'yeniden açıldı'],
+    [true,['operatorSent'=>true],'elle değiştirildi'],
+    [false,['changes'=>['quantity'=>['before'=>2,'after'=>0]]],'kapanma nedeni doğrulanamadı'],
+    [true,['changes'=>['quantity'=>['before'=>0,'after'=>2]]],'açılma nedeni doğrulanamadı'],
+    [false,[],'Değişiklik nedeni doğrulanamadı'],
+] as [$active,$entry,$reason]){
+    $change=MarketplaceChangeNotice::withTransition([...$base,'fields'=>['Satış durumu']],
+        [...$base,'changes'=>[['field'=>'Satış durumu','before'=>$active?'Kapalı':'Açık','after'=>$active?'Açık':'Kapalı']]],$entry);
+    $data=['events'=>[MarketplaceChangeNotice::EVENT],'marketplaceChange'=>$change];
+    check(str_contains(ActivityNotification::message($data),$reason)&&str_contains(\Omnigo\ClientNotice::summary('operation',$data,2)['message'],$reason),'Sale reason '.$reason);
 }
 check($count()===4&&$detail['marketplaceChange']['fields']===['Satış durumu']
     &&$db->one('SELECT action FROM audit WHERE id=?',[$detail['auditId']])['action']==='catalog_readback:Hepsiburada','Only verified transitions notify, including autocommit readback');

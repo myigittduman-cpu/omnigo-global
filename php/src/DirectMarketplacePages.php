@@ -140,6 +140,7 @@ final class DirectMarketplacePages
             'id'=>$row['productCode']??null,'title'=>$row['productName']??null,'sku'=>$row['stockCode']??$row['StockCode']??'',
             'quantity'=>($row['isUseStockQuantity']??true)===true?($row['StockQuantity']??$row['stockQuantity']??$row['stock']??null):null,
             'barcode'=>$row['barcode']??'','saleActive'=>$state===null?null:$state==='active','saleState'=>$state,
+            ...($status==='RET EDİLMİŞ'?['saleRestriction'=>'rejected']:[]),
             'offerPriceCents'=>InventoryCatalogOfferPrice::extract('ciceksepeti',$row),
             'imageCandidates'=>InventoryImageCandidates::extract($row),
         ];

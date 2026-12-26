@@ -9,7 +9,7 @@ final class MarketplaceChangeNotice
 
     public function __construct(private Database $db){}
 
-    public static function withTransition(array $change,array $item):array
+    public static function withTransition(array $change,array $item,array $entry=[]):array
     {
         if(($change['status']??null)!=='changed'||!in_array('Satış durumu',$change['fields']??[],true)
             ||($item['status']??null)!=='changed'||$item['sku']!==$change['sku'])return $change;
@@ -17,10 +17,25 @@ final class MarketplaceChangeNotice
             if($pair['field']!=='Satış durumu')continue;
             $transition=match([$pair['before'],$pair['after']]){
                 ['Kapalı','Açık'],['Stok yok','Açık']=>true,
-                ['Açık','Kapalı']=>false,
+                ['Açık','Kapalı'],['Açık','Stok yok']=>false,
                 default=>null,
             };
-            if($transition!==null)$change['saleTransition']=$transition;
+            if($transition===null)continue;
+            $change['saleTransition']=$transition;
+            $quantity=$entry['changes']['quantity']??[];
+            $before=$quantity['before']??null;
+            $after=$quantity['after']??null;
+            $state=$entry['changes']['saleState']??[];
+            $restriction=$entry['saleRestriction']??null;
+            $change['saleReason']=match(true){
+                ($entry['operatorSent']??false)===true=>'manual',
+                !$transition&&in_array($restriction,['locked','frozen','suspended','rejected','vendor_rejected'],true)=>$restriction,
+                !$transition&&($state['after']??null)==='depleted'=>'depleted',
+                $transition&&($state['before']??null)==='depleted'=>'resumed',
+                !$transition&&is_int($before)&&$before>0&&$after===0=>'zero',
+                $transition&&$before===0&&is_int($after)&&$after>0=>'positive',
+                default=>'unknown',
+            };
         }
         return $change;
     }
@@ -35,19 +50,39 @@ final class MarketplaceChangeNotice
         };
     }
 
+    public static function saleDescription(array $change):?string
+    {
+        $label=self::saleLabel($change);
+        if(!$label)return null;
+        $reason=match($change['saleReason']??null){
+            'manual'=>'Omnigo üzerinden elle değiştirildi',
+            'locked'=>'Pazaryerinde ilan kilitlendi',
+            'frozen'=>'Pazaryerinde ilan donduruldu',
+            'suspended'=>'Pazaryerinde ilan askıya alındı',
+            'rejected'=>'Pazaryeri ilanı reddetti',
+            'vendor_rejected'=>'Satıcı ilanı reddetti',
+            'depleted'=>'Stok tükendi',
+            'resumed'=>'Stok tükenmesi nedeniyle kapalı olan ilan yeniden açıldı',
+            'zero'=>'Aynı güncellemede stok sıfırlandı, kapanma nedeni doğrulanamadı',
+            'positive'=>'Aynı güncellemede stok geldi, açılma nedeni doğrulanamadı',
+            default=>'Değişiklik nedeni doğrulanamadı',
+        };
+        return $label.' · '.$reason;
+    }
+
     // Older notifications stored the field names but not the direction.
     public function restoreTransition(int $company,array $detail):array
     {
         $change=$detail['marketplaceChange']??[];
         if(($change['companyId']??null)!==$company||($change['status']??null)!=='changed'
-            ||isset($change['saleTransition'])||!in_array('Satış durumu',$change['fields']??[],true)
+            ||isset($change['saleReason'])||!in_array('Satış durumu',$change['fields']??[],true)
             ||empty($change['auditId'])||empty($change['provider']))return $detail;
         try{
             $provider=$change['provider'];
             $row=$this->db->one('SELECT after_value,created FROM audit WHERE id=? AND company_id=? AND action IN (?,?)',
                 [$change['auditId'],$company,'catalog_observed:'.$provider,'catalog_readback:'.$provider]);
             if($row&&($item=InventoryMarketplaceChangeView::item($row,$provider,false))){
-                $detail['marketplaceChange']=self::withTransition($change,$item);
+                $detail['marketplaceChange']=self::withTransition($change,$item,json_decode($row['after_value'],true,64,JSON_THROW_ON_ERROR));
             }
         }catch(\Throwable $error){
             error_log('Listing transition unavailable: '.get_class($error));
@@ -66,7 +101,7 @@ final class MarketplaceChangeNotice
             'resolved'=>'Eşleşme doğrulandı',
             default=>'Güncellendi',
         };
-        if($label=self::saleLabel($change)){
+        if($label=self::saleDescription($change)){
             $summary=$label;
             $fields=array_diff($fields,['Satış durumu']);
         }
@@ -99,7 +134,7 @@ final class MarketplaceChangeNotice
             if($key===null)return;
             $change=['companyId'=>$company,'auditId'=>$auditId,'provider'=>$provider,'productKey'=>$key,
                 'sku'=>$item['sku'],'title'=>$item['title'],'status'=>$status,'fields'=>array_column($item['changes'],'field')];
-            $change=self::withTransition($change,$item);
+            $change=self::withTransition($change,$item,$entry);
             $sale=null;
             $evidence=null;
             $quantity=$entry['changes']['quantity']??null;

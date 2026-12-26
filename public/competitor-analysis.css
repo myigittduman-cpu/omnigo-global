@@ -105,6 +105,8 @@ dialog.competitor-analysis{
 .competitor-analysis .competitor-scroll th{
  background:var(--control-surface,#182233);color:var(--analysis-gold);font-size:13px;font-weight:600;
 }
+.competitor-analysis .competitor-scroll .comparison-positive{color:var(--success,#90deba)}
+.competitor-analysis .competitor-scroll .comparison-negative{color:var(--danger,#f89988)}
 .competitor-analysis .competitor-scroll td{border-top:1px solid var(--analysis-line)}
 .competitor-analysis .competitor-scroll tr:nth-child(even) td{background:color-mix(in srgb,currentColor 3%,transparent)}
 .competitor-analysis .competitor-scroll tr>:first-child{min-width:245px;width:30%;white-space:normal;overflow-wrap:anywhere}

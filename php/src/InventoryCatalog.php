@@ -62,7 +62,8 @@ final class InventoryCatalog
         }
         $this->db->run('RELEASE SAVEPOINT catalog_observation');
         if ($reason===null) {
-            $listing=['id'=>$listing['id'],...MarketplaceCatalogChanges::previous($this->db->one($query,$args))];
+            $listing=['id'=>$listing['id'],...MarketplaceCatalogChanges::previous($this->db->one($query,$args)),
+                'saleRestriction'=>$listing['saleRestriction']??null];
         }
         (new MarketplaceCatalogChanges($this->db))->record($company,$provider,$listing,$old,$reason);
     }

@@ -29,6 +29,14 @@ final class InventoryCatalogPage
             };
             $item['saleActive']=$provider==='pazarama'&&$pazaramaApproved
                 ?InventorySaleStatus::pazaramaApproved($r):InventorySaleStatus::fromSource($provider,$r);
+            if($provider==='hepsiburada'&&$item['saleActive']===false){
+                foreach(['isLocked'=>'locked','isFrozen'=>'frozen','isSuspended'=>'suspended'] as $flag=>$code){
+                    if(in_array($r[$flag]??null,[true,1,'1','true'],true)){
+                        $item['saleRestriction']=$code;
+                        break;
+                    }
+                }
+            }
             $item['offerPriceCents']=InventoryCatalogOfferPrice::extract($provider,$r);
             if($provider==='idefix'){
                 // Only the separate seller index can prove availability. Pool approval alone cannot.

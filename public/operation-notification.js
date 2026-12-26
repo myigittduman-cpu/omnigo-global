@@ -23,7 +23,7 @@ function saleStockLabel(item){
  const {saleStock:sale,marketplaceChange:change}=item;
  const name=change.title||item.productTitle||change.sku;
  const source=[sale.source,change.sku!==name&&change.sku].filter(Boolean).join(' · ');
- const state=change.saleTransition===true?i18nT('Ürün satışa açıldı'):change.saleTransition===false?i18nT('Ürün satışa kapandı'):'';
+ const state=item.saleDescription||(change.saleTransition===true?i18nT('Ürün satışa açıldı'):change.saleTransition===false?i18nT('Ürün satışa kapandı'):'');
  const heading=`<strong>${esc(name)}</strong> · ${esc(source)}<br>`+(state?esc(state)+' · ':'');
  if(sale.status==='failed')return heading+'<span class="marketplace-history-state is-error">'+esc(i18nT('Güncellenemeyen pazaryeri var'))+'</span>';
  const count=Number.isSafeInteger(sale.count)&&sale.count>0?sale.count:null;

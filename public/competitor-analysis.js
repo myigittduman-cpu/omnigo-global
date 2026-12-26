@@ -25,6 +25,7 @@ if(typeof document!=='undefined'){
 const pageSize=100;
 const positive=n=>Number.isSafeInteger(n)&&n>0;
 const amount=n=>positive(n)?money(n):'—';
+const comparison=(text,sign)=>sign?`<span class="comparison-${sign>0?'positive':'negative'}">${text}</span>`:text;
 
 export function competitorChannels(state){
  if(state.demo||state.user?.role==='client'&&state.data?.workspaceAccess?.vizyonaClient===true)return [];
@@ -93,8 +94,8 @@ function productRow({row,offer},clock){
  const product=/^[a-f0-9]{64}$/.test(row.listingKey)?html`<button type="button" data-open-price="${row.listingKey}" data-sku="${esc(sku)}" data-prices="Satış fiyatı · ${amount(row.priceCents)} / En düşük rakip · ${offer?.price?amount(offer.price):missingPrice(offer)}" title="Fiyat önerisi ve geçmişi">${label}</button><template>${preview}</template>`:`<strong>${label}</strong>`;
  return html`<tr>
   <td>${product}</td><td>${code}</td>
-  <td>${amount(row.priceCents)}</td><td>${competitorPrice(row,offer,clock)}</td><td>${gap}${warning}</td>
-  <td>${offer?.rank??'—'}</td><td>${status}${alert}</td>
+  <td>${comparison(amount(row.priceCents),-diff)}</td><td>${competitorPrice(row,offer,clock)}</td><td>${comparison(gap,diff)}${warning}</td>
+  <td>${offer?.rank??'—'}</td><td>${comparison(status,offer?.won==null?0:offer.won?1:-1)}${alert}</td>
   <td>${offer?`<time datetime="${esc(offer.at)}">${clock.format(Date.parse(offer.at))}</time>`:'—'}</td>
  </tr>`;
 }

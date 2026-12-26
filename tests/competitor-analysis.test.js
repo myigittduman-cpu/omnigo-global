@@ -135,7 +135,7 @@ test('Fresh prices, comparisons, rank, explicit buybox loss and Istanbul time',(
  assert.ok(changed({priceCents:144400}).includes('−'+money(11100)));
  assert.ok(changed({priceCents:155500}).includes(money(0)));
  const rankOnly=changed({competitorCents:null,ownOfferRank:1,buyboxWon:true});
- assert.match(rankOnly,/Veri alınamadı<\/small><\/td><td>—<\/td>\s*<td>1<\/td><td>Sizde<\/td>/);
+ assert.match(rankOnly,/Veri alınamadı<\/small><\/td><td>—<\/td>\s*<td>1<\/td><td><span class="comparison-positive">Sizde<\/span><\/td>/);
  assert.match(changed({competitorAt:stamp(-21600000)}),/<time /);
 });
 
@@ -197,5 +197,15 @@ test('Page filters separate current Buybox status, verified changes and absent d
  for(const item of [won,row,{...lost,buyboxWon:true},{...lost,buyboxChangedAt:stamp(-1000)},
    {...lost,buyboxChangedAt:stamp(-21601000)},{...lost,buyboxChangedAt:stamp(5000)}]){
   assert.doesNotMatch(filter(item,'lost'),/<table>/);
+ }
+});
+
+test('Own price, signed gap and buybox use independent comparison colors',()=>{
+ for(const role of ['admin','client']){
+  const tones=changes=>Array.from(render({items:[{...row,...changes}]},state(role)).matchAll(/class="comparison-(positive|negative)"/g),m=>m[1]);
+  assert.deepEqual(tones({}),['negative','positive','negative']);
+  assert.deepEqual(tones({priceCents:140000,buyboxWon:true,ownOfferRank:1}),['positive','negative','positive']);
+  assert.deepEqual(tones({priceCents:row.competitorCents}),['negative']);
+  assert.deepEqual(tones({competitorCents:null,buyboxWon:null,ownOfferRank:null}),[]);
  }
 });
