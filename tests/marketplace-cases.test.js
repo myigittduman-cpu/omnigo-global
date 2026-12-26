@@ -44,3 +44,18 @@ test('Tracking editors can close or reopen their store cases and preserve earlie
  }
  assert.match(caseDetail({...editor,allowWaiting:true},{...row,status:'open'}),/value="waiting"/);
 });
+
+test('Attachments use scoped links for readers and upload controls for editors',()=>{
+ const item={...row,ref:'a'.repeat(36),attachments:[
+  {id:'b'.repeat(32),type:'application/pdf',name:'<script>.pdf',size:1024},
+  {id:'c'.repeat(32),type:'image/png',name:'photo.png',size:50}
+ ]};
+ const reader=caseDetail(data,item,4);
+ assert.match(reader,/market-cases\/file\?company=4&amp;kind=return&amp;ref=a{36}&amp;id=b{32}/);
+ assert.match(reader,/target="_blank" rel="noopener noreferrer"/);
+ assert.match(reader,/data-preview="1"/);
+ assert.equal(reader.match(/download=1/g).length,2);
+ assert.doesNotMatch(reader,/data-picker|<script>/);
+ assert.match(caseDetail({...data,reply:true},item,4),/data-picker/);
+ assert.match(caseDetail(data,null,4),/data-choose/);
+});

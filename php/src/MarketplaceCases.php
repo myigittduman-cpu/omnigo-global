@@ -62,11 +62,23 @@ final class MarketplaceCases
             }
         }
         $items=array_values($cases);
+        foreach($items as &$case)$case['attachments']??=[];
+        unset($case);
         usort($items,static fn($a,$b)=>strcmp($b['updated']??$b['date'],$a['updated']??$a['date']));
         $providers=ReturnRequestList::PROVIDERS;
         unset($providers['shopify']);
         return ['items'=>$items,'providers'=>$providers,'create'=>$this->policy->allows($user,'support','create'),
             'reply'=>$this->policy->allows($user,'support','reply'),'status'=>$this->canSetTracking($user),'allowWaiting'=>$user['role']==='admin'];
+    }
+
+    public function file(array $user,array $query):array
+    {
+        $kind=Validation::choice($query['kind']??null,$this->kinds($user));
+        $ref=$query['ref']??null;
+        $id=$query['id']??null;
+        if(!is_string($ref)||!preg_match('/^[a-f0-9]{36}$/D',$ref)
+            ||!is_string($id)||!preg_match('/^[a-f0-9]{32}$/D',$id))Http::fail(404,'Dosya bulunamadı.');
+        return (new MarketplaceCaseFiles($this->db,$this->company,$this->cipher))->read($this->prefix($kind).$ref,$id);
     }
 
     private function canSetTracking(array $user):bool
@@ -108,7 +120,8 @@ final class MarketplaceCases
         }
         $canChange=$this->canSetTracking($user);
         $event=Validation::choice($data['event']??'note',['note','response']);
-        return TransactionRetry::run($this->db,function()use($user,$version,$key,$base,$status,$fields,$note,$event,$canChange){
+        $files=MarketplaceCaseFiles::prepare(array_key_exists('attachments',$data)?$data['attachments']:[]);
+        return TransactionRetry::run($this->db,function()use($user,$version,$key,$base,$status,$fields,$note,$event,$canChange,$files){
             $this->db->one('SELECT id FROM companies WHERE id=?'.$this->db->lock(),[$this->company]);
             $row=$this->db->one('SELECT preference_value,version FROM application_preferences WHERE preference_key=?'.$this->db->lock(),[$key]);
             if((int)($row['version']??0)!==$version)Http::fail(409,'Talep zaten kaydedilmiş veya güncellenmiş. Listeyi yenileyin.');
@@ -116,7 +129,10 @@ final class MarketplaceCases
             if($status!==($item['status']??'open')&&(!$canChange||($status==='waiting'&&$user['role']!=='admin')))Http::fail(403,'Durum değiştirme yetkiniz yok.');
             $now=gmdate('c');
             $item=array_replace($item,$fields,['version'=>$version+1,'updated'=>$now,'status'=>$status]);
-            $item['history'][]=['date'=>$now,'note'=>$note,'event'=>$event,'status'=>$status,'author'=>$user['name']??'Omnigo'];
+            $storage=new MarketplaceCaseFiles($this->db,$this->company,$this->cipher);
+            $item['attachments']=$storage->append($key,$item['attachments']??[],$files);
+            $ids=array_column(array_column($files,'meta'),'id');
+            $item['history'][]=['attachmentIds'=>$ids,'date'=>$now,'note'=>$note,'event'=>$event,'status'=>$status,'author'=>$user['name']??'Omnigo'];
             $payload=$this->cipher->seal($this->company,$key,$item);
             if($row)$this->db->run('UPDATE application_preferences SET preference_value=?,version=?,updated=? WHERE preference_key=?',[$payload,$version+1,time(),$key]);
             else $this->db->run('INSERT INTO application_preferences(preference_key,preference_value,version,updated) VALUES(?,?,1,?)',[$key,$payload,time()]);

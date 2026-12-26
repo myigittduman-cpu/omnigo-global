@@ -59,21 +59,86 @@ async function previewCaseMail(shell,company,item,panel){
  }catch{if(active())status.textContent=t('Posta kutuları kontrol edilemedi.');}
 }
 
-export function caseDetail(data,item){
+const fileSize=bytes=>bytes>=1048576?(bytes/1048576).toLocaleString('tr-TR',{maximumFractionDigits:2})+' MB':Math.ceil(bytes/1024)+' KB';
+const fileInfo=file=>html`<span class="case-file-info"><strong>${esc(file.name)}</strong><small>${fileSize(file.size)}</small></span>`;
+function caseFiles(item,canEdit,company){
+ const files=item?.attachments||[];
+ if(!canEdit&&!files.length)return '';
+ const saved=files.map((file,index)=>{
+  const url='/api/support/market-cases/file?'+new URLSearchParams({company,kind:item.kind,ref:item.ref,id:file.id});
+  const view=file.type==='application/pdf'
+   ?html`<a class="btn" href="${esc(url)}" target="_blank" rel="noopener noreferrer" title="PDF dosyasını yeni sekmede aç">Görüntüle</a>`
+   :html`<button class="btn" type="button" data-preview="${index}" data-url="${esc(url)}">Görüntüle</button>`;
+  return html`<div class="case-file">${fileInfo(file)}<div class="case-file-actions">${view}<a class="btn" href="${esc(url)}&amp;download=1" download>İndir</a></div></div>`;
+ }).join('');
+ return html`<section class="case-files full-width" aria-label="Talep ekleri">
+  <div class="case-files-heading"><strong>Talep ekleri</strong>${canEdit?html`<input hidden type="file" multiple accept=".pdf,.png,.jpg,.jpeg,.webp" data-picker><button class="btn" data-choose type="button">PDF veya görsel ekle</button>`:''}</div>
+  ${canEdit?html`<p class="form-help">PDF, JPG, PNG veya WebP · Her kayıtta en fazla 5 dosya ve toplam 4 MB. Dosyalar Kaydet ile yüklenir.</p>`:''}
+  <div class="case-file-list" data-saved>${saved}</div>
+  <div class="case-file-list" data-pending aria-live="polite"></div>
+  <div class="case-preview" hidden><div class="case-files-heading"><strong></strong><button type="button" class="btn" data-hide>Kapat</button></div><img alt=""></div>
+ </section>`;
+}
+
+function bindCaseFiles(root,item,pending,onChange){
+ const section=root.querySelector('.case-files');
+ if(!section)return;
+ const preview=section.querySelector('.case-preview'),image=preview.querySelector('img'),title=preview.querySelector('strong');
+ section.querySelector('[data-hide]').onclick=()=>{preview.hidden=true;image.removeAttribute('src');};
+ for(const button of section.querySelectorAll('[data-preview]'))button.onclick=()=>{
+  title.textContent=image.alt=item.attachments[button.dataset.preview].name;
+  image.onerror=()=>{title.textContent=t('Görsel yüklenemedi. Lütfen tekrar deneyin.');};
+  image.src=button.dataset.url;
+  preview.hidden=false;
+  preview.scrollIntoView({block:'nearest'});
+ };
+ const picker=section.querySelector('[data-picker]');
+ if(!picker)return;
+ const error=root.querySelector('.form-error'),list=section.querySelector('[data-pending]');
+ function paint(){
+  error.textContent='';
+  list.innerHTML=pending.map((file,i)=>html`<div class="case-file">${fileInfo(file)}<div class="case-file-actions"><button type="button" class="btn" data-remove="${i}">Kaldır</button></div></div>`).join('');
+  for(const button of list.querySelectorAll('[data-remove]'))button.onclick=()=>{pending.splice(Number(button.dataset.remove),1);paint();};
+  onChange();
+ }
+ section.querySelector('[data-choose]').onclick=()=>picker.click();
+ picker.onchange=()=>{
+  const added=Array.from(picker.files);picker.value='';
+  const all=[...pending,...added];
+  if(all.some(f=>!f.size||!/[.](pdf|jpe?g|png|webp)$/i.test(f.name)))error.textContent=t('Dolu bir PDF, JPG, PNG veya WebP dosyası seçin.');
+  else if(all.length>5||all.reduce((n,f)=>n+f.size,0)>4194304)error.textContent=t('Bir defada en fazla 5 dosya ve toplam 4 MB ekleyebilirsiniz.');
+  else if(all.length+(item?.attachments?.length||0)>30)error.textContent=t('Bir talebe en fazla 30 dosya eklenebilir.');
+  else{pending.push(...added);paint();}
+ };
+}
+
+async function encodeCaseFile(file){
+ const data=await new Promise((resolve,reject)=>{
+  const reader=new FileReader();
+  reader.onload=()=>resolve(reader.result.split(',')[1]);
+  reader.onerror=reader.onabort=()=>reject(new Error(t('Dosya okunamadı. Lütfen yeniden seçin.')));
+  reader.readAsDataURL(file);
+ });
+ return {name:file.name,data};
+}
+
+
+export function caseDetail(data,item,company){
  const fresh=!item,canEdit=item?.version?data.reply:data.create;
  const history=(item?.history||[]).slice().reverse().map(row=>html`<article class="support-message"><header><strong>${esc(row.author)} · ${row.event==='response'?t('Pazaryeri yanıtı'):t('Not')}</strong><time>${stamp(row.date)} · ${t(states[row.status])}</time></header><p>${esc(row.note)}</p></article>`).join('');
  const summary=fresh?'':html`<article class="support-message"><strong>${esc(data.providers[item.provider])} · ${esc(item.ticket)} · ${stamp(item.date)}</strong><p>${esc(item.subject)}</p><p>Sipariş no ${esc(item.orderNumber||'—')} · ${t(states[item.status])}</p>${item.sourceStatus?html`<p>Pazaryeri durumu · ${esc(item.sourceStatus)} ${esc(item.reason)}</p>`:''}</article>`;
  const setup=html`<label>Pazaryeri<select name="provider" required><option value="">Seçin</option>${option(data.providers)}</select></label><label>Talep tarihi<input type="date" name="date" required></label><label>Talep no<input name="ticket" maxlength="100" required></label><label>Sipariş no<input name="orderNumber" maxlength="100"></label><label class="full-width">Konu<input name="subject" required maxlength="200"></label>`;
  const content=fresh?setup:item.kind==='support'?'':fields(item);
  const choices=data.allowWaiting===false&&item?.status!=='waiting'?{open:states.open,closed:states.closed}:states;
- const form=canEdit?html`<form class="form-grid">${content}
+ const form=canEdit?html`<form class="form-grid case-editor">${content}
  <label>Takip durumu<select name="status" ${data.status?'':'disabled'}>${option(choices,item?.status||'open')}</select></label>
  <label>İşlem<select name="event"><option value="note">Not ekle</option><option value="response">Pazaryeri yanıtını kaydet</option></select></label>
  <label class="full-width">Açıklama<textarea rows="3" required name="note" maxlength="2400"></textarea></label>
+ ${caseFiles(item,true,company)}
  <p class="form-help full-width">Yetkili mağaza kullanıcıları ve Omnigo ekibi bu kaydı görebilir. Pazaryerine mesaj gönderilmez.</p>
- <p class="form-error full-width" role="alert"></p><button class="btn primary" type="submit">Kaydet</button></form>`:
+ <p class="form-error full-width" role="alert"></p><div class="case-save full-width"><button class="btn primary" type="submit">Kaydet</button></div></form>`:
  Object.entries(details).filter(([key])=>item?.[key]).map(([key,label])=>html`<p>${t(label)} · ${esc(item[key])}</p>`).join('');
- return html`<div class="support-toolbar"><button type="button" class="btn" data-back-list>← Listeye dön</button></div>${summary}${form}${history}`;
+ return html`<div class="support-toolbar"><button type="button" class="btn" data-back-list>← Listeye dön</button></div>${summary}${form}${canEdit?'':caseFiles(item,false,company)}${history}`;
 }
 
 export async function openMarketplaceCases(state,source){
@@ -121,32 +186,38 @@ export async function openMarketplaceCases(state,source){
   if(!shell.active())return;
   shell.title(item?t(kinds[item.kind]):t('Pazaryeri talebi kaydet'));
   const mail=state.user?.role==='admin'&&searchable(item);
-  shell.show(caseDetail(data,item)+(mail?html`<article class="support-message" data-case-mail><strong>Mağaza postası · Yalnızca yönetici</strong><p role="status">Talep numarası aranıyor…</p><small>İletileri paylaşmadan önce göndereni ve mağazayı doğrulayın. Önizlemeler kayda eklenmez.</small></article>`:''));
+  shell.show(caseDetail(data,item,token.company)+(mail?html`<article class="support-message" data-case-mail><strong>Mağaza postası · Yalnızca yönetici</strong><p role="status">Talep numarası aranıyor…</p><small>İletileri paylaşmadan önce göndereni ve mağazayı doğrulayın. Önizlemeler kayda eklenmez.</small></article>`:''));
   if(mail)void previewCaseMail(shell,token.company,item,shell.body.querySelector('[data-case-mail]'));
   const form=shell.body.querySelector('form');
   let changed=false,saving=false;
   shell.body.querySelector('[data-back-list]').onclick=()=>{if(!saving&&(!changed||window.confirm(t('Kaydedilmemiş değişikliklerden vazgeçilsin mi?'))))showList();};
+  const pending=[];
+  bindCaseFiles(shell.body,item,pending,()=>form.onchange());
   if(!form)return;
   const {status:tracking,event:operation,note}=form.elements;
   const statusOnly=()=>item&&data.status&&tracking.value!==item.status&&operation.value==='note';
   form.oninput=()=>{changed=true;};
   form.onchange=()=>{
    changed=true;
-   note.required=!statusOnly();
-   note.placeholder=note.required?'':t('Durum değişikliği için açıklama isteğe bağlıdır.');
+   note.required=!statusOnly()&&!(pending.length&&operation.value==='note');
+   note.placeholder=note.required?'':t('Açıklama isteğe bağlıdır.');
   };
   form.onsubmit=async event=>{
    event.preventDefault();if(saving||!shell.active())return;
    const body={kind:item?.kind||'support',status:item?.status||'open',ref:item?.ref||'',provider:item?.provider||'',version:item?.version||0,...Object.fromEntries(new FormData(form))};
    if(statusOnly()&&!body.note.trim())body.note=t('Takip durumu')+' · '+t(states[item.status])+' → '+t(states[body.status]);
-   saving=true;form.querySelector('[type=submit]').disabled=true;
+   if(pending.length&&!body.note.trim())body.note=t('Dosya eklendi')+' · '+pending.length;
+   const submit=form.querySelector('[type=submit]');
+   saving=true;form.inert=true;submit.disabled=true;submit.textContent=t('Kaydediliyor…');
    try{
+    if(pending.length)body.attachments=await Promise.all(pending.map(encodeCaseFile));
+    if(!shell.active())return;
     const saved=await api(url(Boolean(body.version)),'POST',body);
     if(!shell.active())return;
     data.items=[saved,...data.items.filter(row=>row!==item)];
     detail(saved);toast(t('Takip kaydı güncellendi.'));
    }catch(error){if(shell.active())form.querySelector('.form-error').textContent=error.message;}
-   finally{saving=false;form.querySelector('[type=submit]').disabled=false;}
+   finally{saving=false;form.inert=false;submit.disabled=false;submit.textContent=t('Kaydet');}
   };
  }
  const match=source&&data.items.find(item=>item.kind===source.type&&item.provider===source.providerKey&&(source.dossierRef?source.dossierRef.startsWith(item.ref):item.orderNumber===source.orderNumber&&item.ticket===String(source.claimId??source.id)));

@@ -25,3 +25,48 @@
 .support-reply{grid-template-columns:1fr;margin:0;min-width:0;padding:18px;border:1px solid #344153;border-radius:10px}
 .support-reply label{font-size:13px}.support-reply textarea{width:100%;min-height:150px}
 @media(max-width:800px){.support-grid{grid-template-columns:1fr}.support-reply-layout{grid-template-columns:1fr;gap:16px}.support-toolbar .btn{flex:1}.support-card{padding:16px}}
+
+/* Marketplace case editor and attachments */
+#dialog.support-detail-dialog form.case-editor{
+ display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:start;gap:14px 16px;min-width:0
+}
+#dialog .case-editor>label{display:grid;min-width:0;gap:6px;line-height:1.4;margin:0}
+#dialog .case-editor>label>:is(input,select,textarea){box-sizing:border-box;width:100%;min-width:0;min-height:44px;margin:0}
+#dialog .case-editor>label>textarea{min-height:100px;resize:vertical}
+#dialog .case-editor>.full-width{grid-column:1/-1;min-width:0;grid-row:auto;margin-block:0}
+#dialog .case-save{display:flex;justify-content:flex-end}
+#dialog .case-files{
+ container-type:inline-size;display:grid;grid-template-columns:minmax(0,1fr);min-width:0;gap:10px;
+ border:1px solid var(--line,#344153);border-radius:10px;padding:clamp(10px,1.4vw,16px);background:#93bbed08
+}
+#dialog .case-files :is(.case-files-heading,.case-file){
+ display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;min-width:0
+}
+#dialog .case-files-heading>strong{flex:1 1 112px;min-width:0;overflow-wrap:anywhere;color:var(--gold,#dfc990)}
+#dialog .case-files .form-help{margin:0;line-height:1.5}
+#dialog .case-file-list:not(:empty,[hidden]){display:grid;grid-template-columns:minmax(0,1fr);gap:8px}
+#dialog .case-file-list:is(:empty,[hidden]){display:none}
+#dialog .case-files .case-file{border-top:1px solid var(--line,#344153);padding-top:10px}
+#dialog .case-file-info{display:grid;flex:1 1 180px;gap:3px;min-width:0;overflow-wrap:anywhere}
+#dialog .case-file-info small{font-size:12px;color:#b6c3d4}
+#dialog .case-file-actions{display:flex;flex-wrap:wrap;gap:8px;margin-inline-start:auto;max-width:100%}
+#dialog :is(.case-files,.case-save) .btn{min-height:44px;min-width:0;max-width:100%;margin:0;white-space:normal;overflow-wrap:anywhere}
+#dialog .case-files .btn:not([hidden]){
+ display:inline-flex;box-sizing:border-box;align-items:center;justify-content:center;
+ font-size:13px;line-height:1.35;text-align:center;text-decoration:none
+}
+#dialog .case-files input[type=file][hidden]{display:none!important}
+#dialog .case-preview:not([hidden]){display:grid;grid-template-columns:minmax(0,1fr);gap:12px;border-top:1px solid var(--line,#344153);padding-top:12px}
+#dialog .case-preview[hidden]{display:none}
+#dialog .case-preview>:is(img,iframe){display:block;max-width:100%;margin-inline:auto;border:0;border-radius:6px}
+#dialog .case-preview>img{height:auto;max-height:55dvh;object-fit:contain}
+#dialog .case-preview>iframe{width:100%;height:clamp(240px,55dvh,650px)}
+@container (max-width:480px){
+ #dialog .case-file-info,#dialog .case-file-actions{flex-basis:100%}
+ #dialog .case-file-actions .btn{flex:1 1 0;padding-inline:6px}
+}
+@media(max-width:700px){
+ #dialog.support-detail-dialog form.case-editor{grid-template-columns:minmax(0,1fr);gap:12px}
+ #dialog .case-files .btn:not([hidden]){font-size:14px}
+ #dialog .case-save .btn{width:100%}
+}

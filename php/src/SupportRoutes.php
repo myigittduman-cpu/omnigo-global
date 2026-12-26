@@ -10,11 +10,15 @@ final class SupportRoutes
         if(!str_starts_with($path,'/api/support/'))return;
         if($method!=='GET')ClientSessionOperator::requireName($user);
         $company=$this->security->company($user,$_GET['company']??null);$repo=new SupportRepository($this->db);
-        if(in_array($path,['/api/support/market-cases','/api/support/market-cases/reply'],true)){
+        if(in_array($path,['/api/support/market-cases','/api/support/market-cases/reply','/api/support/market-cases/file'],true)){
             $cases=new MarketplaceCases($this->db,$company,new DeliveryCipher(dirname(__DIR__).'/storage/backup.key'));
+            if(str_ends_with($path,'/file')){
+                if($method!=='GET')Http::fail(405,'Dosya yalnızca görüntülenebilir.');
+                MarketplaceCaseFiles::send($cases->file($user,$_GET),($_GET['download']??'')==='1');
+            }
             $reply=str_ends_with($path,'/reply');
             if($method==='GET'&&!$reply)Http::json($cases->listing($user));
-            if($method==='POST')Http::json($cases->save($user,Http::body(),$reply));
+            if($method==='POST')Http::json($cases->save($user,Http::body(5700000,true),$reply));
             Http::fail(405,'Takip işlemi desteklenmiyor.');
         }
         if(!$repo->ready())Http::fail(503,'Destek alanı hazırlanıyor. Biraz sonra tekrar deneyin.');

@@ -55,4 +55,43 @@ $tracked=array_values(array_filter($rows,fn($row)=>$row['kind']==='return'))[0];
 $first->save($admin,[...$tracked,'status'=>'closed','note'=>'Done'],true);
 $after=array_values(array_filter($first->listing($admin)['items'],fn($row)=>$row['kind']==='return'))[0];
 checkCase($after['status']==='closed'&&$after['damage']==='Broken'&&$after['sourceStatus']===$tracked['sourceStatus'],'Imported status and damage');
+$image=imagecreatetruecolor(8,8);
+$files=[];
+foreach(['png','jpeg','webp'] as $format){
+    $encode='image'.$format;
+    if(!function_exists($encode))continue;
+    ob_start();
+    $encode($image);
+    $files[]=['name'=>'Görsel.'.$format,'data'=>base64_encode(ob_get_clean())];
+}
+if(class_exists(finfo::class)){
+    $pdf="%PDF-1.4\n1 0 obj\n<< /Type /Catalog >>\nendobj\n";
+    $xref=strlen($pdf);
+    $pdf.="xref\n0 2\n0000000000 65535 f \n0000000009 00000 n \ntrailer\n<< /Root 1 0 R /Size 2 >>\nstartxref\n$xref\n%%EOF\n";
+    $files[]=['name'=>'Talep.pdf','data'=>base64_encode($pdf)];
+    caseError(fn()=>$first->save($admin,[...$record,'attachments'=>[['name'=>'bad.pdf','data'=>base64_encode('%PDF-bad')]]],false),415);
+}
+$upload=[...$record,'ticket'=>'file-case','attachments'=>$files];
+$withFiles=$first->save($admin,$upload,false);
+checkCase(count($withFiles['attachments'])===count($files),'Attachment count');
+foreach($withFiles['attachments'] as $i=>$meta){
+    checkCase(array_keys($meta)===['id','name','type','size'],'Metadata only');
+    $query=['kind'=>'support','ref'=>$withFiles['ref'],'id'=>$meta['id']];
+    $file=$first->file($client,$query);
+    checkCase(base64_encode($file['bytes'])===$files[$i]['data']&&strlen($file['bytes'])===$meta['size'],'File integrity');
+    caseError(fn()=>$first->file($admin,[...$query,'ref'=>$saved['ref']]),404);
+    caseError(fn()=>$second->file($admin,$query),404);
+    caseError(fn()=>$second->file($client,$query),403);
+    caseError(fn()=>$first->file($client,[...$query,'kind'=>'return']),400);
+}
+$append=[...$withFiles,'note'=>'File reply','attachments'=>[$files[0]]];
+$more=$first->save($client,$append,true);
+checkCase(count($more['attachments'])===count($files)+1&&count($more['history'][1]['attachmentIds'])===1,'Reply appends');
+caseError(fn()=>$first->save($client,$append,true),409);
+caseError(fn()=>$first->save($admin,[...$upload,'attachments'=>array_fill(0,6,$files[0])],false),413);
+caseError(fn()=>$first->save($admin,[...$upload,'attachments'=>[['name'=>'a.png','data'=>base64_encode('not an image')]]],false),415);
+caseError(fn()=>$first->save($admin,[...$upload,'attachments'=>[['name'=>'../X.png','data'=>$files[0]['data']]]],false),400);
+checkCase(!str_contains(json_encode($first->listing($admin),JSON_UNESCAPED_SLASHES),$files[0]['data']),'No bytes listed');
+$payloads=$db->all("SELECT preference_value FROM application_preferences WHERE preference_key LIKE 'mcf:%'");
+checkCase(count($payloads)===count($files)+1&&!str_contains(json_encode($payloads,JSON_UNESCAPED_SLASHES),$files[0]['data']),'Encrypted, no orphans');
 echo "Marketplace cases OK\n";
