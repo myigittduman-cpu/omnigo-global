@@ -10,6 +10,11 @@ final class IdefixStockGateway implements MarketplaceStockGateway,MarketplaceAsy
     public function read(array $configuration,string $sku,int $deadline,?string $remoteId=null):array
     {
         [$row,$vendor,$barcode,$sku]=$this->inventoryRow($configuration,$sku,$deadline,$remoteId);
+        if(isset($row['vendorId'])&&(string)$row['vendorId']!==$vendor)throw new \DomainException('İdefix satıcı kimliği uyuşmuyor.');
+        if(!empty($configuration['_requireOpenListing'])){
+            $flags=array_intersect_key($row,array_flip(['active','onSale','isOnSale','isActive','isSaleActive']));
+            if(!$flags||array_filter($flags,static fn($value)=>$value!==true))throw new \DomainException('İdefix ilanının satışa açık olduğu doğrulanamadı.');
+        }
         $price=MarketplacePrice::cents($row['price']??null);
         if(!$price)throw new \DomainException('İdefix satış fiyatı doğrulanamadı.');
         return ['merchantSku'=>$sku,'remoteIds'=>[$barcode],'sellerId'=>$vendor,'quantity'=>StockGatewayReceipt::quantity($row['inventoryQuantity']??null),

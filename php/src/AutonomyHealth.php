@@ -1,0 +1,93 @@
+<?php
+declare(strict_types=1);
+namespace Omnigo;
+
+/** Reduce two or more audit samples without exposing provider messages or customer data. */
+final class AutonomyHealth
+{
+    private const LABELS = [
+        'orders'=>'sipariş', 'catalog'=>'katalog', 'questions'=>'soru',
+        'requests'=>'iptal ve iade', 'payouts'=>'hakediş', 'updates'=>'stok ve fiyat',
+    ];
+    private const OFF = ['disabled','inactive','not_configured','not_supported','unsupported','manual','external'];
+    private const ERRORS = ['missing_queue','retry','error','stale','blocked','failed','uncertain','unavailable','delayed'];
+    private const LOGIN = ['login_required','reauth_required','reauth','session_expired','seller_login_required'];
+    private const AGE = 1200;
+
+    /** Pass the previous return value as $previous, never a different tenant's history. */
+    public static function inspect(array $snapshot, array $previous, int $now): array
+    {
+        $date = $snapshot['capturedAt'] ?? null;
+        $at = is_int($date) ? $date : (is_string($date) && preg_match('/^\d{4}-\d{2}-\d{2}T/', $date) ? strtotime($date) : 0);
+        if (!$at || $at < 0 || $at > $now + 60) $at = 0;
+        $prior = (int)($previous['capturedAt'] ?? 0);
+        $old = is_array($previous['stores'] ?? null) ? $previous['stores'] : [];
+        $current = is_array($snapshot['stores'] ?? null) ? $snapshot['stores'] : [];
+        $result = ['capturedAt'=>$at, 'stores'=>[]];
+        $incomplete = !$at || ($snapshot['complete'] ?? false) !== true || !$current;
+        foreach ($current + ($incomplete ? $old : []) as $id=>$_) {
+            if (!is_int($id) || $id <= 0) continue;
+            $before = $old[$id]['pending'] ?? [];
+            $store = $current[$id] ?? null;
+            $channels = is_array($store['channels'] ?? null) ? $store['channels'] : [];
+            $issues = $pending = [];
+            $missing = !$at || !is_array($store['channels'] ?? null);
+            $stale = $at && $now - $at >= self::AGE;
+            if ($missing || $stale || $incomplete) {
+                $start = $missing ? ($prior > 0 && $prior <= $now ? $prior : $now) : $at;
+                $since = $pending['snapshot'] = min($start, (int)($before['snapshot'] ?? $start));
+                if ($now - $since >= self::AGE) {
+                    $issues[] = $missing || $stale ? 'Aktarım kontrolü 20 dakikadır güncellenmedi.' : 'Aktarım kontrolü 20 dakikadır eksik.';
+                }
+            }
+            if (!$missing && !$stale) {
+                foreach (self::errors($channels, $store['queueErrors'] ?? [],$at) as $key=>$message) {
+                    $start = $before[$key] ?? null;
+                    $since = is_int($start) && $start > 0 && $start <= $prior && $prior <= $at ? $start : $at;
+                    $pending[$key] = $since;
+                    // Re-reading the same snapshot cannot turn a transient failure into an alert.
+                    if ($at - $since > 300) $issues[] = $message;
+                }
+            }
+            $result['stores'][$id] = ['issues'=>array_values(array_unique($issues)), 'pending'=>$pending,
+                'channels'=>$missing ? (int)($old[$id]['channels'] ?? 0) : count($channels)];
+        }
+        return $result;
+    }
+
+    private static function errors(array $channels, mixed $queue,int $at): array
+    {
+        $errors = $active = [];
+        foreach ($channels as $slug=>$channel) {
+            $label = MarketplaceCatalog::LABELS[$slug] ?? null;
+            if (!$label || !is_array($channel) || ($channel['enabled'] ?? true) === false) continue;
+            foreach (self::LABELS as $service=>$name) {
+                $item = $channel[$service] ?? null;
+                $status = is_string($item) ? $item : ($item['status'] ?? null);
+                if (!$status || in_array($status, self::OFF, true) || ($item['enabled'] ?? true) === false) continue;
+                $active[$slug][$service] = true;
+                $key = "$slug.$service";
+                if (in_array($status, self::LOGIN, true) || ($item['loginRequired'] ?? false) === true) {
+                    $errors[$key.'.login'] = "$label $name aktarımı için satıcı oturumunu yenileyin.";
+                } elseif ($service==='payouts' && $status==='probe' && in_array($slug,['idefix','pttavm','ciceksepeti'],true)
+                    && ($last=strtotime($item['lastSuccessAt']??'')) && $at-$last>=2700) {
+                    $errors[$key]="$label hakediş kaynağı 45 dakikadır güncellenmedi. Satıcı oturumunu kontrol edin.";
+                } elseif ($service === 'payouts' && !empty($channel['mer2'])) {
+                    $errors[$key] = "$label hakediş aktarımı başarısız (MER-2).";
+                } elseif (in_array($status, self::ERRORS, true) || ($service === 'catalog' && !empty($channel['catalogFailure']))) {
+                    $errors[$key] = "$label $name aktarımı tamamlanamadı.";
+                }
+            }
+        }
+        foreach (is_array($queue) ? $queue : [] as $job) {
+            $slug = $job['provider'] ?? null;
+            $scope = $job['service'] ?? null;
+            if (!is_string($slug) || empty($active[$slug]) || ($job['enabled'] ?? true) === false
+                || ($scope !== null && (!is_string($scope) || empty($active[$slug][$scope])))
+                || !in_array($job['state'] ?? null, ['blocked','failed','pending','running'], true)) continue;
+            if (!empty($job['mer2']) || isset($errors["$slug.$scope"], $active[$slug][$scope])) continue;
+            $errors[$slug.'.queue.'.($scope ?? '')] = MarketplaceCatalog::LABELS[$slug].' aktarım kuyruğunda sorun var.';
+        }
+        return $errors;
+    }
+}

@@ -91,6 +91,7 @@ final class MarketplaceStockWorker
             if(!is_array($configuration)||empty($configuration['enabled']))throw new \DomainException('Pazaryeri bağlantısı kapalı; stok gönderilmedi.');
             $gateway=$origin===null?$this->gateway:($this->pilotGateway?($this->pilotGateway)($provider):MarketplaceStockJob::gateway($provider,$this->db,$company));
             if($state==='queued'){
+                if(IdefixStockGrant::automatic($job['request_id']))$configuration['_requireOpenListing']=true;
                 $commonPazarama=$provider==='pazarama'&&preg_match('/^pilot:pazarama:(?:sync|edit)-/D',$job['request_id']);
                 $automatic=$this->automatic($job);
                 // Only an internal, still-current sync revision can be renewed on live evidence.
@@ -104,6 +105,10 @@ final class MarketplaceStockWorker
                 // Commit sending before I/O. A crash after this point resumes with readback only.
                 $this->validate($job,$origin);
                 $this->requireCurrentCommonStock($company,$job);
+                if(IdefixStockGrant::automatic($job['request_id'])&&empty($configuration['_idefixWriteApproved'])){
+                    if(!IdefixStockGrant::approved($this->db,$company))throw new \DomainException('İdefix stok gönderim yetkisi doğrulanamadı.');
+                    $configuration['_idefixWriteApproved']=true;
+                }
                 $this->update($job,['state'=>'sending','submitted_at'=>time(),'error'=>null]);$state='sending';
                 $posting=true;$receipt=$gateway->submit($configuration,$listing,(int)$job['quantity'],$deadline);$posting=false;
                 $this->update($job,['state'=>'accepted','receipt_id'=>$receipt,'next_run'=>time()+(match($provider){'ciceksepeti'=>600,'mediamarkt'=>60,default=>5}),'attempts'=>0,'error'=>null]);return true;
@@ -183,6 +188,11 @@ final class MarketplaceStockWorker
 
     private function requireCurrentCommonStock(int $company,array $job): void
     {
+        if(str_starts_with($job['request_id'],'pilot:idefix:init-')){
+            if(!IdefixStockGrant::automatic($job['request_id'])||!IdefixStockReconcile::currentWrite($this->db,$company,$job))
+                throw new \DomainException('İdefix başlangıç stoğu değişti. Gönderim durduruldu.');
+            return;
+        }
         $common=new InventoryCommonStock($this->db);
         $automatic=$this->automatic($job);
         $enabled=$common->enabled($company);
@@ -216,7 +226,7 @@ final class MarketplaceStockWorker
         $destination=$listing&&$origin==='hepsiburada'?HepsiburadaStockIdentity::catalogSku($listing):($listing['remote_id']??null);
         if($destination!==$job['remote_id']||$listing['sku']!==$job['sku']||$this->db->one('SELECT product_key FROM inventory_removed_products WHERE company_id=? AND product_key=?',[$company,$job['product_key']]))throw new \DomainException('Ürün eşleşmesi değişti. Stok gönderilmedi.');
         if($origin!==null&&$job['state']==='queued'){
-            $target=(new ActiveMarketplaceListings($this->db))->writableTarget($company,$job['product_key'],$job['listing_key'],MarketplaceStockJob::CHANNELS[$provider]);
+            $target=(new ActiveMarketplaceListings($this->db,IdefixStockGrant::automatic($job['request_id'])))->writableTarget($company,$job['product_key'],$job['listing_key'],MarketplaceStockJob::CHANNELS[$provider]);
             if($target===null&&$this->automatic($job)){
                 $this->requireCurrentCommonStock($company,$job);
                 throw new MarketplaceStockFailure(retryable:true,retryAfter:90);

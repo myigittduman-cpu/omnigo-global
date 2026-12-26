@@ -8,7 +8,7 @@ final class ActiveMarketplaceListingTargets
     private const PROVIDERS=['Hepsiburada'=>'hepsiburada','n11'=>'n11','Trendyol'=>'trendyol','Pazarama'=>'pazarama','PTT AVM'=>'pttavm','Koçtaş'=>'koctas','idefix'=>'idefix','Çiçeksepeti'=>'ciceksepeti','MediaMarkt Türkiye'=>'mediamarkt','Amazon Türkiye'=>'amazontr','Teknosa'=>'teknosa','Shopify'=>'shopify'];
     public function __construct(private Database $db) {}
 
-    public function forRows(int $company,array $rows,array $cutoffs=[],bool $channelScoped=false): array
+    public function forRows(int $company,array $rows,array $cutoffs=[],bool $channelScoped=false,bool $automaticStock=false): array
     {
         $eligible=array_filter($rows,fn($r)=>isset(self::PROVIDERS[$r['provider']],$r['local_product'])&&trim($r['sku'])!==''&&trim($r['remote_id'])!==''&&ActiveMarketplaceListings::quantity($r)!==null);
         if(!$eligible||!IntegrationImportSchema::tableAvailable($this->db,'marketplace_stock_requests','company_id'))return [];
@@ -34,10 +34,14 @@ final class ActiveMarketplaceListingTargets
             $provider=str_starts_with($id,'pilot:')?(explode(':',$id,3)[1]??''):'hepsiburada';
             $pending[$provider][$request['listing_key']]=$id;
         }
-        $targets=[];
+        $targets=[];$idefix=null;
         foreach($eligible as $index=>$row){
             $key=$row['listing_key'];$product=$row['product_key'];$provider=$row['provider'];$remote=$row['remote_id'];$sku=$row['sku'];
-            if($provider==='idefix'&&!MarketplaceProviderWrites::idefixApproved($this->db,$company))continue;
+            if($provider==='idefix'){
+                $idefix??=MarketplaceProviderWrites::idefixApproved($this->db,$company)||
+                    ($automaticStock&&IdefixStockGrant::approved($this->db,$company));
+                if(!$idefix)continue;
+            }
             if($provider==='PTT AVM'&&MarketplaceProviderWrites::pttBarcode($this->db,$company,$sku,$remote)===null)continue;
             $evidence=json_decode($row['evidence']??'{}',true)?:[];
             if($provider==='idefix'&&isset($evidence['observedSellerSku']))continue;

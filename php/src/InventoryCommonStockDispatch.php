@@ -56,7 +56,7 @@ final class InventoryCommonStockDispatch
             }
             $changes=[];
             $base=$wanted-(int)$stock['movement'];
-            foreach($transfers->editor($company,$key)['lines'] as $line){
+            foreach($transfers->editor($company,$key,automaticStock:true)['lines'] as $line){
                 $provider=$line['provider'];
                 if($line['closed']||$provider==='Shopify'||isset($excluded[$provider]))continue;
                 if($line['state']!=='waiting'){

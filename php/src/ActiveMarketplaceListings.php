@@ -6,7 +6,7 @@ namespace Omnigo;
 final class ActiveMarketplaceListings
 {
     private const SALE_PROVIDERS=['hepsiburada','n11','koctas','pttavm','trendyol'];
-    public function __construct(private Database $db) {}
+    public function __construct(private Database $db,private bool $automaticStock=false) {}
 
     public function page(int $company,string $query,string $provider,int $page,int $pageSize=15): array
     {
@@ -112,7 +112,7 @@ final class ActiveMarketplaceListings
         if(!$scope)return [];
         [$from,$params]=$scope;
         $rows=$this->db->all($this->columns().$from.' AND '.$keyColumn.'=? ORDER BY l.provider,l.listing_key',[...$params,$productKey]);
-        return array_values((new ActiveMarketplaceListingTargets($this->db))->forRows($company,$rows,$scope[2],$channelScoped));
+        return array_values((new ActiveMarketplaceListingTargets($this->db))->forRows($company,$rows,$scope[2],$channelScoped,$this->automaticStock));
     }
 
     public static function quantity(array $row): ?int
@@ -143,7 +143,8 @@ final class ActiveMarketplaceListings
         $now=time();
         $summary=new IntegrationImportCatalogSummary($this->db);
         $providers=self::SALE_PROVIDERS;
-        if(MarketplaceProviderWrites::idefixApproved($this->db,$company))$providers[]='idefix';
+        if(MarketplaceProviderWrites::idefixApproved($this->db,$company)||
+            ($this->automaticStock&&IdefixStockGrant::approved($this->db,$company)))$providers[]='idefix';
         if(MarketplaceStockJob::pazaramaEnabled($this->db,MarketplaceStockPilot::load(),$company))$providers[]='pazarama';
         $sources=$summary->sources($company,$providers,$now);
         foreach(array_keys(MarketplaceStockJob::DIRECT_WRITES) as $provider)

@@ -284,12 +284,12 @@ final class MarketplaceListingTransfers
         }
     }
 
-    public function editor(int $company,string $card,bool $manual=false): array
+    public function editor(int $company,string $card,bool $manual=false,bool $automaticStock=false): array
     {
         if(!preg_match('/^[a-f0-9]{64}$/D',$card))throw new \InvalidArgumentException('Stok kartı geçersiz.');
         (new InventoryVisibility($this->db))->requireVisible($company,$card);
         $product=(new InventoryStock($this->db))->product($company,$card);
-        $plan=$this->plan($company,$card);
+        $plan=$this->plan($company,$card,$automaticStock);
         $snapshots=(new InventorySourceStock($this->db))->forKeys($company,[$card],true,includeCataloguePresence:true)[$card]??[];
         $mode=(new InventorySettings($this->db))->preferences($company)['mode'];
         $shared=$mode==='horoz'?(new InventorySharedStock($this->db))->forKeys($company,[$card])[$card]??[]:[];
@@ -429,7 +429,7 @@ final class MarketplaceListingTransfers
             if($pending&&($changes===null||$sharedStock!==null||$openingKey!==null)){
                 throw new \DomainException('Bu stok kartının önceki aktarımı devam ediyor. Sonucu düzenleme penceresinden izleyebilirsiniz.');
             }
-            $plan=$this->plan($company,$card);
+            $plan=$this->plan($company,$card,$commonRevision!==null);
             if($openingKey!==null){
                 (new InventoryListingOpening($this->db))->verify($company,$card,$openingKey,$id,$changes??[],$plan,$stock);
             }
@@ -499,9 +499,9 @@ final class MarketplaceListingTransfers
         return [...$row,'payload'=>json_encode($plan,JSON_THROW_ON_ERROR),'done'=>1,'due'=>0];
     }
 
-    private function plan(int $company,string $card): array
+    private function plan(int $company,string $card,bool $automaticStock=false): array
     {
-        $listings=new ActiveMarketplaceListings($this->db);
+        $listings=new ActiveMarketplaceListings($this->db,$automaticStock);
         $providers=$listings->cardProviders($company,$card);
         $targets=[];
         foreach($listings->writableCardTargets($company,$card) as $target){

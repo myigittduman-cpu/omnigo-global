@@ -42,6 +42,7 @@ final class OperationalNotifications
     public function detail(int $company,int $id): array
     {
         $summary=$this->summary($company,$id);
+        if(($summary["events"]??[])===["automation_status"]&&($summary["audience"]??null)==="admin")return $summary;
         if(in_array(InventoryPurchaseImport::EVENT,$summary['events']??[],true))return $summary;
         if(array_intersect([InventoryOrderCatalogueMatch::EVENT,MarketplaceChangeNotice::EVENT],$summary['events']??[]))return $summary;
         if(StoreSetupRun::isNotice($summary))return $summary;

@@ -175,7 +175,8 @@ final class MarketplaceListingTransferWorker
             default=>null,
         };
         $current=[];
-        foreach((new ActiveMarketplaceListings($this->db))->writableCardTargets($company,$row['card_key']) as $candidate){
+        $automaticStock=$row['price']===null&&str_starts_with($row['stockToken']??'','sync-');
+        foreach((new ActiveMarketplaceListings($this->db,$automaticStock))->writableCardTargets($company,$row['card_key']) as $candidate){
             $current[$candidate['provider']][$candidate['key']]=$candidate;
         }
         $previous=[];
