@@ -83,7 +83,8 @@ export async function openMarketplaceCases(state,source){
  let data;
  try{data=await api(url(),'GET',undefined,{signal:shell.signal});}catch(error){shell.fail(error);return;}
  if(!shell.active())return;
- const query={provider:'',status:'open',kind:'',text:'',page:0};
+ const filters={active:'Açık ve yanıt bekleyenler',...states};
+ const query={provider:'',status:'active',kind:'',text:'',page:0};
  function showList(){
   if(!shell.active())return;
   shell.title(title);
@@ -92,11 +93,15 @@ export async function openMarketplaceCases(state,source){
    <div class="form-grid"><label>Arama<input type="search" name="text" value="${esc(query.text)}" placeholder="Sipariş, talep no veya konu"></label>
    <label>Pazaryeri<select name="provider"><option value="">Tümü</option>${option(data.providers,query.provider)}</select></label>
    <label>Tür<select name="kind"><option value="">Tümü</option>${option(kinds,query.kind)}</select></label>
-   <label>Durum<select name="status"><option value="">Tümü</option>${option(states,query.status)}</select></label></div>
+   <label>Durum<select name="status">${option(filters,query.status)}</select></label></div>
    <div data-results></div>`);
   const results=shell.body.querySelector('[data-results]');
   function paint(){
-   const items=data.items.filter(item=>['provider','kind','status'].every(key=>!query[key]||item[key]===query[key])&&lower([item.ticket,item.orderNumber,item.subject].join(' ')).includes(lower(query.text.trim())));
+   const search=lower(query.text.trim());
+   const items=data.items.filter(item=>
+    (query.status==='active'?['open','waiting'].includes(item.status):item.status===query.status)&&
+    (!query.provider||item.provider===query.provider)&&(!query.kind||item.kind===query.kind)&&
+    lower([item.ticket,item.orderNumber,item.subject].join(' ')).includes(search));
    query.page=Math.min(query.page,Math.max(0,Math.ceil(items.length/20)-1));
    const start=query.page*20;
    const rows=items.slice(start,start+20).map((item,i)=>html`<article class="panel support-card"><div class="support-card-meta"><span>${esc(data.providers[item.provider])} · ${t(kinds[item.kind])} · ${esc(item.ticket)}</span><strong>${t(states[item.status])}</strong></div>
