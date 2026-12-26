@@ -156,3 +156,23 @@ async function run(){
 if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
  run().catch(()=>{console.error('Payout session unavailable');process.exitCode=1;});
 }
+
+// Retry only the read-only configuration lookup. A lost receipt must never replay a report.
+export async function requestPortal(request,url,payload,options,sleep=delay){
+ const config=payload.mode==='config'&&Object.keys(payload).length===1;
+ const body=JSON.stringify(payload);
+ for(let attempt=0;;attempt++){
+  let response;
+  try{
+   response=await request(url,{...options,body,signal:AbortSignal.timeout(20000)});
+  }catch(error){
+   const transient=error?.name==='TimeoutError'||['ECONNRESET','EAI_AGAIN','ETIMEDOUT','UND_ERR_CONNECT_TIMEOUT','UND_ERR_SOCKET'].includes(error?.cause?.code);
+   if(!config||attempt||!transient)throw error;
+  }
+  if(response){
+   if(!config||attempt||![502,503,504].includes(response.status)||response.headers?.has('retry-after'))return response;
+   await response.body?.cancel();
+  }
+  await sleep(1800);
+ }
+}

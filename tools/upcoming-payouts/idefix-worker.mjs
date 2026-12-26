@@ -1,7 +1,7 @@
 import {lstat,readFile} from 'node:fs/promises';
 import {isAbsolute,join} from 'node:path';
 import {pathToFileURL} from 'node:url';
-import {requestReport,ReportError,checkStatus,loginVisible,panelFailure} from './payout-session.mjs';
+import {requestPortal,requestReport,ReportError,checkStatus,loginVisible,panelFailure} from './payout-session.mjs';
 
 const endpoint='https://yonetim.omnigoglobal.com/api/idefix-panel-worker';
 const panel='https://satici.idefix.com/finance/future-estimated-payments';
@@ -13,8 +13,8 @@ export function workerApi(token,request=fetch){
  requireValue(typeof token==='string'&&/^[a-f0-9]{64}$/.test(token),'credential');
  return async payload=>{
   try{
-   const response=await request(endpoint,{method:'POST',redirect:'error',signal:AbortSignal.timeout(20000),
-    headers:{'Content-Type':'application/json','Accept':'application/json','X-Omnigo-Idefix':token},body:JSON.stringify(payload)});
+   const response=await requestPortal(request,endpoint,payload,{method:'POST',redirect:'error',
+    headers:{'Content-Type':'application/json','Accept':'application/json','X-Omnigo-Idefix':token}});
    if(!response.ok)throw new Error();
    return await response.json();
   }catch{throw new WorkerError('portal');}

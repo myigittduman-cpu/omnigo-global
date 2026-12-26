@@ -88,3 +88,31 @@ test('second transient failure does not trigger more reads, hanging read is boun
  assert.equal(calls,2);
  await assert.rejects(readWithRetry(()=>new Promise(()=>{}),10),{message:'seller-timeout'});
 });
+
+test('Portal retry is bounded, renews the abort signal and never repeats a submission',async()=>{
+ const {requestPortal}=await import('./payout-session.mjs');
+ for(const [failure,retry] of [[502,true],[503,true],[504,true],[401,false],[403,false],[429,false],[400,false],
+  [new DOMException('','TimeoutError'),true],[new Error('socket',{cause:{code:'ECONNRESET'}}),true],[new Error('unknown'),false]]){
+  for(const payload of [{mode:'config'},{rows:[]},{mode:'config',rows:[]}]){
+   const signals=[];
+   let pauses=0;
+   const send=async(_,options)=>{
+    signals.push(options.signal);
+    assert.deepEqual(JSON.parse(options.body),payload);
+    if(failure instanceof Error)throw failure;
+    return new Response('',{status:failure});
+   };
+   const result=requestPortal(send,'test',payload,{},async()=>{pauses++;});
+   if(failure instanceof Error)await assert.rejects(result,failure);
+   else assert.equal((await result).status,failure);
+   const expected=retry&&!payload.rows?2:1;
+   assert.equal(signals.length,expected);
+   assert.equal(new Set(signals).size,expected);
+   assert.equal(pauses,expected-1);
+  }
+ }
+ const guarded=new Response('',{status:503,headers:{'Retry-After':'60'}});
+ assert.equal(await requestPortal(async()=>guarded,'test',{mode:'config'},{},()=>assert.fail()),guarded);
+ let calls=0;
+ assert.equal((await requestPortal(async()=>new Response('',{status:++calls===1?502:200}),'test',{mode:'config'},{},async()=>{})).status,200);
+});

@@ -2,7 +2,7 @@ import {readFile,lstat,writeFile,rename,unlink} from 'node:fs/promises';
 import {randomUUID} from 'node:crypto';
 import {pathToFileURL} from 'node:url';
 import {parseReport} from './cicek-report.mjs';
-import {requestReport,ReportError,checkStatus,loginVisible,panelFailure} from './payout-session.mjs';
+import {requestPortal,requestReport,ReportError,checkStatus,loginVisible,panelFailure} from './payout-session.mjs';
 
 const origin='https://seller.ciceksepeti.com';
 const report=origin+'/finansal-bilgiler/hakedis-raporlari';
@@ -64,7 +64,7 @@ async function main(){
  const key=(await readFile(CREDENTIALS_DIRECTORY+'/cicek-token','utf8')).trim();
  ensure(/^[a-f0-9]{64}$/.test(key),'config');
  const send=async payload=>{
-  const response=await fetch('https://yonetim.omnigoglobal.com/api/cicek-panel-worker',{method:'POST',redirect:'error',headers:{'Content-Type':'application/json','X-Omnigo-Cicek':key},body:JSON.stringify(payload),signal:AbortSignal.timeout(20000)});
+  const response=await requestPortal(fetch,'https://yonetim.omnigoglobal.com/api/cicek-panel-worker',payload,{method:'POST',redirect:'error',headers:{'Content-Type':'application/json','X-Omnigo-Cicek':key}});
   ensure(response.ok,'portal');
   return response.json();
  };
