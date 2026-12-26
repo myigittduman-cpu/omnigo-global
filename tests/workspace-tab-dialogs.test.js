@@ -29,7 +29,7 @@ function setup(context){
  function open(title,selector='.settings-dialog',shared=true){
   const dialog=Object.assign(new EventTarget(),{
    ownerDocument:doc,dataset:{},id:shared?'dialog':'',scrollTop:42,contains:()=>false,
-   matches:s=>s.split(',').includes(selector),
+   matches:s=>s.split(',').some(item=>selector.split(' ').includes(item)),
    querySelector:s=>s.includes('#dialogTitle')?{textContent:title}:null,
    style:{setProperty(){},removeProperty(){}},before(spare){doc.shared=spare;},
    replaceWith(other){doc.shared=other;},
@@ -98,6 +98,16 @@ test('Home suspends the entire editor stack and restores child drafts before ret
  assert.equal(activeDesktopDialog(),parent);
  parent.close();
  assert.equal(main.inert,false);
+});
+
+test('Cargo labels stay modal even when sharing a wide notification class',context=>{
+ const {open,main,tabs}=setup(context);
+ const {dialog,mounted}=open('Kargo etiketi','.event-notification-dialog .cargo-label-dialog',false);
+ assert.equal(mounted,false);
+ assert.equal(showWorkspacePage(dialog,{resuming:true}),false);
+ assert.equal(tabs.active(),null);
+ assert.equal(main.inert,false);
+ assert.equal(open('Bildirim','.event-notification-dialog',false).mounted,true);
 });
 
 test('Compact dialogs remain independent and a scope reset drops marketplace tabs',context=>{

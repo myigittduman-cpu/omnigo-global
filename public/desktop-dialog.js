@@ -50,7 +50,7 @@ export function showWorkspacePage(dialog,{resuming=false}={}){
  mounted?.cleanup();
  const doc=dialog.ownerDocument,win=doc.defaultView,app=doc.getElementById('app');
  const workspace=app?.querySelector('.workspace');
- if(!workspace||dialog.classList.contains('cargo-label-dialog')||(!resuming&&dialog.open)||(!resuming&&!dialog.matches(widePageSelector)))return false;
+ if(!workspace||dialog.matches('.cargo-label-dialog')||(!resuming&&(dialog.open||!dialog.matches(widePageSelector))))return false;
 
  const previous=activeDesktopDialog();
  const active=doc.activeElement;
