@@ -87,6 +87,38 @@ check($calendar->report($admin,$existing,$from,$to,'all',true)['upcoming']['manu
 $db->run("INSERT INTO jobs(company_id,provider,state,next_run) VALUES(?,?,'failed',?)",[$existing,'Yaklaşan: Koçtaş',time()]);
 check($calendar->report($admin,$existing,$from,$to,'all',true)['upcoming']['manualForecastChannels']===['PTT AVM','idefix','Koçtaş'],
     'Eski Koçtaş işi manuel panel kaynağını otomatik kaynağa dönüştürmez.');
+$store = new UpcomingPayoutStore($db);
+foreach (['VİZYONA','FIESTA ANKASTRE','TERZİOĞLU SHOP'] as $shop) {
+    $shopId = $repo->createCompany($shop,['Trendyol','idefix','PTT AVM','Koçtaş']);
+    foreach (['trendyol','idefix','pttavm','koctas'] as $provider) connection($db,$shopId,$provider);
+    $forecastForShop = static fn() => $calendar->report($admin,$shopId,$from,$to,'all',true)['upcoming'];
+    $finance->writeState($shopId,'trendyol_paid_orders',['published'=>['connection'=>$store->connection($shopId,'trendyol'),
+        'checkedAt'=>gmdate('c'),'items'=>[['state'=>'sent','expectedDate'=>$from,'netCents'=>13000]]]],null);
+    foreach (['koctas','idefix'] as $provider) {
+        $finance->writeState($shopId,$provider,['publishedConnection'=>$store->connection($shopId,$provider),
+            'lastSuccessAt'=>gmdate('c'),'publishedFrom'=>$from,'publishedThrough'=>$to],null);
+    }
+    $beforePanel=$forecastForShop();
+    check($beforePanel['manualForecastChannels']===['PTT AVM','idefix','Trendyol'],
+        'Kazanç ve ödeme emri, otomatik tahmin sayılmamalı. Koçtaş otomatik kapsamı korunmalı.');
+    $pttConnection=$store->connection($shopId,'pttavm');
+    $pttState=['connection'=>$pttConnection,'days'=>[],'carryForward'=>[],'checkedAt'=>time()];
+    $finance->writeState($shopId,'upcoming_pttavm',['published'=>$pttState],null);
+    $policy=['stores'=>[match($shop){'VİZYONA'=>'vizyona','FIESTA ANKASTRE'=>'fiesta',default=>'terzioglu'}=>[
+        'companyId'=>$shopId,'connection'=>$pttConnection,'address'=>'192.0.2.1','digest'=>str_repeat('a',64)]]];
+    check((new MarketplaceServiceHealth($db,$policy))->hasPublishedPanelForecast($shopId,'pttavm'),
+        'Planlı okuyucunun doğruladığı boş takvim otomatik kaynaktır.');
+    $pttState['carryForward']=[$date=>-12500];
+    $finance->writeState($shopId,'upcoming_pttavm',['published'=>$pttState],$finance->state($shopId,'upcoming_pttavm'));
+    $finance->writeState($shopId,'upcoming_idefix',['published'=>['connection'=>$store->connection($shopId,'idefix'),
+        'days'=>[$date=>12500],'checkedAt'=>time()-5400]],null);
+    $automatic=$forecastForShop();
+    check($automatic['manualForecastChannels']===['Trendyol'] && $automatic['manualChannels']===$beforePanel['manualChannels'],
+        'Geciken idefix okuması ve PTT devri manuel etiketini geri getirmemeli, giriş izni korunmalı.');
+    check($automatic['remainingCents']===0,'Süresi geçen tahmin ve devreden borç toplama girmemeli.');
+    $db->run("UPDATE records SET version=version+1 WHERE company_id=? AND kind='integration_idefix'",[$shopId]);
+    check($forecastForShop()['manualForecastChannels']===['idefix','Trendyol'],'Eski bağlantı etiketi değiştirmemeli.');
+}
 $saved = $repo->save($admin,$connected,'payments',$payout,null);
 check($repo->save($admin,$connected,'payments',$payout,null)['id'] === $saved['id'], 'Tekrarlanan istek ikinci tahmini oluşturmamalı.');
 $amount = 139900;

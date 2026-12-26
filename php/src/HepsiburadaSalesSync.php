@@ -30,7 +30,7 @@ final class HepsiburadaSalesSync implements FixedCadenceReadAdapter
                     if(new \DateTimeImmutable($claim['orderedAt'])<$from)continue;
                     $scan['orders'][$claim['orderNumber']]=true;
                     if(($scan['requestVersion']??0)===1){
-                        if(count($scan['requests'])<20000)$scan['requests'][]=ReturnRequestMapper::hepsiburada($claim);
+                        if(count($scan['requests'])<20000)$scan['requests'][]=self::displayClaim($claim,$raw['claimDate']??null);
                         else $scan['requestsInvalid']=true;
                     }
                     if($status==='Refunded'){
@@ -47,6 +47,23 @@ final class HepsiburadaSalesSync implements FixedCadenceReadAdapter
         }catch(\Throwable $error){
             $this->failure($companyId,$config,$error);throw $error;
         }
+    }
+    /** A claim timestamp dates the request only. Financial refunds still require refundDate. */
+    private static function displayClaim(array $claim,mixed $claimDate):array
+    {
+        $item=ReturnRequestMapper::hepsiburada($claim);
+        if($claimDate===null)return $item;
+        try{
+            $created=HepsiburadaClaims::date($claimDate);
+            $timestamp=$created->getTimestamp();
+            if($timestamp>=strtotime($claim['orderedAt'])&&$timestamp<=time()
+                &&($claim['refundedAt']===null||$timestamp<=strtotime($claim['refundedAt']))){
+                $item['createdAt']=$created->format(DATE_ATOM);
+            }
+        }catch(SyncFailure){
+            // Missing or invalid display metadata must not interrupt the independent sales scan.
+        }
+        return $item;
     }
     private function commit(int $company,array $config,array $before,array $finance):void
     {

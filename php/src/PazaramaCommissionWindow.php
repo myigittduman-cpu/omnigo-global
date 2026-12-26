@@ -10,7 +10,7 @@ final class PazaramaCommissionWindow
     public static function read(array $agreement, string $from, string $to, bool $includeComponents = false): array
     {
         $total = self::cents($agreement['totalCommission'] ?? null);
-        $days = $seen = $components = [];
+        $days = $seen = $components = $checks = $refundEvents = [];
         $sum = 0;
         $rows = $agreement['transactionList'];
         // A full limit can represent a truncated response; preserve the last checked snapshot.
@@ -40,9 +40,34 @@ final class PazaramaCommissionWindow
                 $value = self::optionalCents($raw[$field] ?? null);
                 $components[$date][$field] = $value === null ? null : $components[$date][$field] + $value;
             }
+            $checks[$date] ??= ['balanced'=>0,'unconfirmed'=>0,'adjustments'=>0];
+            $values = array_map(static fn(string $field)=>self::optionalCents($raw[$field]??null), self::OPTIONAL_FIELDS);
+            $gross = $values[4];
+            $refund = $raw['status']==='İade' && $gross!==null && $gross<0 && $signed>=0 && $movement['netCents']<=0;
+            $sale = $raw['status']==='Satış' && $gross>0 && $signed<=0 && $movement['netCents']>=0;
+            $number = (string)($raw['orderId']??'');
+            if (!$sale && !$refund && $gross===0 && $signed===0 && ($number==='0'||$number==='')) {
+                $checks[$date]['adjustments']++;
+            } elseif (($sale||$refund) && preg_match('/^[1-9][0-9]{0,15}$/D',$number)
+                && !in_array(null,$values,true) && array_sum($values)+$signed===$movement['netCents']
+                && in_array($raw['currencyCode']??'TRY',['TL','TRY',949,'949'],true)
+                && in_array($raw['currency']??'TRY',['TL','TRY',949,'949'],true)) {
+                $checks[$date]['balanced']++;
+                if ($refund) $refundEvents[hash('sha256',$number)][] = ['date'=>$date,'amountCents'=>-$gross];
+            } else {
+                $checks[$date]['unconfirmed']++;
+            }
         }
         $result = ['days'=>$days, 'reconciled'=>$sum === $total];
-        if ($includeComponents) $result['components'] = $components;
+        if ($includeComponents) {
+            $totals = [];
+            foreach (['totalAmount'=>'amount','totalCommission'=>'commissionAmount','totalAllowance'=>'allowanceAmount'] as $key=>$field) {
+                $reported = self::optionalCents($agreement[$key]??null);
+                $amounts = array_column($components,$field);
+                $totals[$field] = $reported!==null && !in_array(null,$amounts,true) && $reported===array_sum($amounts);
+            }
+            $result += compact('components','checks','refundEvents','totals');
+        }
         return $result;
     }
 

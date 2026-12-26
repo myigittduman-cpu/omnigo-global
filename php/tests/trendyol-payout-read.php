@@ -50,6 +50,33 @@ try{
  check(count($pub['items'])===11&&TrendyolPaymentOrderSync::earnings($pub,'2000-01-01','2001-01-01')===[],'Ödeme emirleri ve dönem korunmalı');
  check(!TrendyolPaymentOrderSync::currentEarnings([...$pub,'earningsCheckedAt'=>gmdate('c',time()-7300)]),'Eski kazanç gösterilmemeli');
  $store=new Omnigo\FinanceStore($db);
+ $baseline=json_decode($store->state(1,'trendyol_paid_orders')['payload'],true,64,JSON_THROW_ON_ERROR);
+ $historyState=$baseline;
+ unset($historyState['invoiceScan']);
+ $historyState['published']['earnings']=[];
+ $historyState['historyScan']['seen']=[];
+ $store->writeState(1,'trendyol_paid_orders',$historyState,$store->state(1,'trendyol_paid_orders'));
+ $historyCalls=0;
+ $historyReader=new TrendyolPayoutReadClient(new QuestionReadTransport(function(string $url)use(&$historyCalls,$sale,$pub):array{
+     parse_str((string)parse_url($url,PHP_URL_QUERY),$query);
+     $through=$pub['earningsFrom']-$historyCalls*14*86400000-1;
+     $from=$through+1-14*86400000;
+     check((int)$query['startDate']===$from&&(int)$query['endDate']===$through,'History window boundary');
+     $content=$historyCalls++===0?[]:[[...$sale,'id'=>779,'transactionDate'=>$from,'paymentDate'=>null]];
+     return ['status'=>200,'body'=>json_encode(['page'=>0,'totalElements'=>count($content),'totalPages'=>count($content),'size'=>500,'content'=>$content])];
+ }));
+ $historyJob=new TrendyolPaymentOrderSync($db,$vault,$historyReader);
+ $historyJob->syncReadOnly(1,time()+20);
+ check(!TrendyolPaymentOrderSync::currentHistory(TrendyolPaymentOrderSync::latest($db,1)),'Incomplete history must remain private');
+ $historyJob->syncReadOnly(1,time()+20);
+ $historyPub=TrendyolPaymentOrderSync::latest($db,1);
+ $historyReport=TrendyolPaymentOrderSync::earnings($historyPub,'2000-01-01','2100-01-01');
+ check(TrendyolPaymentOrderSync::currentHistory($historyPub)&&count($historyReport)===1
+     &&$historyReport[0]['amountCents']===38249&&$historyPub['items']===$pub['items'],'Recover old earnings without changing payment orders');
+ check(!TrendyolPaymentOrderSync::currentHistory([...$historyPub,'earningsFrom'=>$pub['earningsFrom']+86400000]),'Do not show shifted history');
+ $historyPub['earningsHistory']['checkedAt']=time()-7300;
+ check(!TrendyolPaymentOrderSync::currentHistory($historyPub),'Do not show stale history');
+ $store->writeState(1,'trendyol_paid_orders',$baseline,$store->state(1,'trendyol_paid_orders'));
  $before=$store->state(1,'trendyol_paid_orders');
  $state=json_decode($before['payload'],true,64,JSON_THROW_ON_ERROR);
  unset($state['published']['earnings'],$state['published']['earningsCheckedAt']);

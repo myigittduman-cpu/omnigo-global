@@ -17,7 +17,7 @@ const feeLabels = {commission:'Komisyon',service:'Hizmet ve kargo',tax:'Vergi ve
 const feeVerification = {confirmed:'Manuel · teyitli',estimated:'Manuel · tahmini / teyitsiz'};
 const taxLabels = {included:'KDV dâhil',excluded:'KDV hariç',mixed:'KDV karışık',unspecified:'KDV belirtilmedi'};
 const feeDateKinds = {statement:'Ekstre tarihi',expected:'Planlanan ödeme',paid:'Hesaba geçiş',transaction:'İşlem tarihi'};
-const refundDateKinds = {payment:'Ödeme tarihi',claim:'Talep tarihi',status:'Durum tarihi',order:'Sipariş tarihi'};
+const refundDateKinds = {payment:'Ödeme tarihi',claim:'Talep tarihi',status:'Durum tarihi',order:'Sipariş tarihi',movement:'İade işlem tarihi'};
 const refundStates = {completed:'Geri ödeme doğrulandı',approved:'İade onaylandı',unknown:'Geri ödeme doğrulanamadı'};
 const refundCoverage = {available:'Veri var',partial:'Kısmi veri',unavailable:'Veri yok'};
 const officialCoverage = {complete:'Dönem kapsamı tam',partial:'Dönem kapsamı kısmi',unavailable:'Resmî veri yok'};
@@ -86,15 +86,17 @@ function feeCoverageTable(channels=[],placeholder) {
 
 function movementBreakdown(entries=[]) {
   if(!entries.length)return '';
+  const checks=entries.find(row=>row.movementChecks)?.movementChecks;
   const rows=entries.map(row=>html`<tr>
     <th scope="row">${label(row.channel)}</th>
     <td>${label(row.label)}</td>
     <td class="finance-number">${amount(row.amountCents)}</td>
-    <td>${label(row.status)}${!row.verified?html`<small>Kaynak toplamı teyit bekliyor</small>`:''}</td>
+    <td>${label(row.status)}${row.detailOnly?html`<small>Yalnız satır bilgisi</small>`:!row.verified?html`<small>Kaynak toplamı teyit bekliyor</small>`:''}</td>
     <td>${label(row.basis)}<small>${displayDate(row.from)} – ${displayDate(row.to)}</small></td>
   </tr>`);
   return html`<details class="report-panel finance-report-panel" data-finance-breakdown>
     <summary>Pazaryeri hesap hareketleri · ${count(rows.length)} kalem</summary>
+    ${checks?html`<p class="report-note">Pazarama · ${count(checks.balanced)} satış ve iade satırında kesintiler sonrası tutar hakedişle eşleşti. ${count(checks.unconfirmed)} satır teyit bekliyor. ${count(checks.adjustments)} ayrı hesap hareketi var.</p>`:''}
     <p class="report-note">Tutarlar pazaryerinin bildirdiği işaretle gösterilir. Alt kalemler ve toplamlar ayrı satırlardadır. Manuel kesintilere eklenmez. Banka ödemesini doğrulamaz.</p>
     ${table('API hareketleri',['Pazaryeri','Kalem','Tutar','Durum','Kapsam'],rows)}
   </details>`;
@@ -149,7 +151,7 @@ function refundItemTable(items=[],placeholder) {
     <td><span class="payment-state ${item.state==='completed'?'confirmed':''}">${lookup(refundStates,item.state,'Geri ödeme doğrulanamadı')}</span>
       ${item.statusLabel?html`<small>${label(item.statusLabel)}</small>`:''}
     </td>
-    <td>${label(item.source)}</td>
+    <td>${label(item.source)}${Number.isSafeInteger(item.movementCents)?html`<small>İade hareketi ${amount(item.movementCents)}</small>`:''}</td>
   </tr>`);
   return table('İade kayıtları',refundItemHeaders,rows,{details:true,placeholder});
 }

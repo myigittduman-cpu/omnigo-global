@@ -33,9 +33,24 @@ try{
  $reader=new HepsiburadaReadClient(function($url)use(&$rate,&$invalid,&$missing,&$calls,$raw){
   $calls[]=$url;if($rate&&str_contains($url,'/Refunded?'))return ['status'=>429,'retryAfter'=>180];
   $items=[];if(str_contains($url,'/Refunded?')&&str_contains($url,'offset=0'))$items=array_fill(0,10,[...$raw,'refundAmount'=>$invalid?400:$raw['refundAmount'],'orderNumber'=>$missing?'9912345679':$raw['orderNumber']]);
+  if(str_contains($url,'/Accepted?'))$items=[
+   [...$raw,'status'=>'Accepted','number'=>'2001','claimDate'=>$raw['orderDate']],
+   [...$raw,'status'=>'Accepted','number'=>'2002','claimDate'=>'bad date'],
+   [...$raw,'status'=>'Accepted','number'=>'2003','claimDate'=>'2000-01-01T00:00:00Z'],
+   [...$raw,'status'=>'Accepted','number'=>'2004'],
+  ];
   return ['status'=>200,'body'=>json_encode($items)];
  });
  $sync=new HepsiburadaSalesSync($db,$vault,$reader);$sync->syncReadOnly($company,time()+40);
+ $financial=json_decode($db->one("SELECT payload FROM records WHERE company_id=? AND kind='sync_hepsiburada'",[$company])['payload'],true)['financial'];
+ $requests=array_column($financial['returnRequests']['items'],null,'id');
+ check($requests[2001]['createdAt']===$date&&$requests[2001]['amountCents']===null,'Talep tarihi ödeme anlamına gelmez');
+ foreach([2002,2003,2004] as $id)check($requests[$id]['createdAt']===null,'Hatalı tarihte sipariş tarihine dönülmez');
+ check(count($financial['refunds'])===1&&isset($financial['refunds'][12345]),'İade talepleri ödenmiş iade olarak kaydedilmez');
+ $report=(new \Omnigo\FinanceRefundsReport($db))->read($company,['channel'=>'Hepsiburada','from'=>$month.'-01','to'=>(new DateTimeImmutable('today',$zone))->format('Y-m-d')]);
+ $shown=array_column($report['rows'],null,'claimId');
+ check($shown[2001]['dateKind']==='claim'&&$shown[2001]['state']==='approved'&&$shown[2001]['amountCents']===null,'Talep günü ve onay durumu korunur');
+ check($report['totals']['completedCents']===10005&&$report['totals']['completedCount']===1&&$shown[12345]['dateKind']==='payment','Yalnız teyitli ödeme finansal toplama girer');
  $sale=$db->one("SELECT id,payload FROM records WHERE company_id=? AND kind='sales'",[$company]);$value=json_decode($sale['payload'],true);
  check($value['grossCents']===30025&&$value['returnCents']===10005&&$value['refundsVerified'],'Tam sayfalama sonrası doğru aylık özet');
  check(count(array_filter($calls,fn($u)=>str_contains($u,'offset=10')))===1,'Tam dolu son sayfadan sonra boş sayfa okunur');

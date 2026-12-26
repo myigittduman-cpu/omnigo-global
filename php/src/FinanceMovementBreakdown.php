@@ -51,8 +51,29 @@ final class FinanceMovementBreakdown
                     if($window['from']<=$to&&$window['to']>=$from)$verified=false;
                 }
                 if(!array_filter(array_column($groups,'amountCents'),'is_int'))continue;
+                $evidence=[];
+                if($provider==='pazarama'){
+                    $stats=['balanced'=>0,'unconfirmed'=>0,'adjustments'=>0];
+                    foreach($snapshot['checks'] as $day=>$check){
+                        if($day<$from||$day>$to)continue;
+                        foreach($stats as $name=>$count)$stats[$name]+=$check[$name];
+                    }
+                    if(array_sum($stats))$evidence=['movementChecks'=>$stats];
+                }
                 foreach($groups as $group){
-                    $output[]=[...compact('channel','basis','from','to','verified'),...$group];
+                    $row=[...compact('channel','basis','from','to','verified'),...$group];
+                    if($provider==='pazarama'){
+                        $field=array_search($group['label'],self::PAZ,true);
+                        $row['verified']=false;
+                        foreach($snapshot['totals'] as $period){
+                            if($period['from']>$to||$period['to']<$from)continue;
+                            if(empty($period['matched'][$field])){$row['verified']=false;break;}
+                            $row['verified']=true;
+                        }
+                        if(!in_array($field,['amount','commissionAmount','allowanceAmount'],true))$row['detailOnly']=true;
+                    }
+                    $output[]=$row+$evidence;
+                    $evidence=[];
                 }
             }catch(\Throwable $error){
                 error_log('Finance component read failed: '.$provider.' '.get_class($error));
@@ -88,7 +109,8 @@ final class FinanceMovementBreakdown
         $p=$state['published']??[];
         if($provider==='pazarama'){
             if(($p['sourceVersion']??null)!==$connection||empty($p['components']))return null;
-            return ['days'=>$p['components'],'from'=>$p['from'],'to'=>$p['to'],'unreconciled'=>$p['unreconciled']??[]];
+            return ['days'=>$p['components'],'from'=>$p['from'],'to'=>$p['to'],'unreconciled'=>$p['unreconciled']??[],
+                'checks'=>$p['checks']??[],'totals'=>$p['totals']??[]];
         }
         if(($p['connection']??null)!==$connection)return null;
         $data=$p[$provider==='n11'?'settlementTotals':'transactionTotals']??null;

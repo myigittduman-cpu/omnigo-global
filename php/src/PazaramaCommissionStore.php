@@ -22,6 +22,16 @@ final class PazaramaCommissionStore
         return $row ? $row['id'].':'.$row['version'] : null;
     }
 
+    public function refundEvents(int $company): array
+    {
+        if (!self::available($this->db)) return [];
+        $row = (new FinanceStore($this->db))->state($company,self::PROVIDER);
+        $snapshot = json_decode($row['payload']??'{}', true)['published']??[];
+        $connection = $this->sourceVersion($company);
+        if (!$connection || ($snapshot['sourceVersion']??null)!==$connection) return [];
+        return is_array($snapshot['refundEvents']??null) ? $snapshot['refundEvents'] : [];
+    }
+
     public function report(int $company, string $from, string $to): array
     {
         $empty = ['coverage'=>'unavailable','items'=>[],'coverageFrom'=>null,'coverageTo'=>null,'updatedAt'=>null];

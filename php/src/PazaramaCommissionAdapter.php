@@ -67,9 +67,11 @@ final class PazaramaCommissionAdapter implements ScheduledReadAdapter
         $end = $today->modify('-1 day')->format('Y-m-d');
         // Restart older partial scans so that every published day has component evidence.
         if (($scan['sourceVersion'] ?? null) !== $sourceVersion || ($scan['from'] ?? null) !== $start || isset($state['retryWindow'])
+            || !isset($scan['checks'],$scan['refundEvents'],$scan['totals'])
             || !is_array($scan['components'] ?? null) || array_keys($scan['components']) !== array_keys($scan['days'] ?? [])) {
             $anchor = PazaramaDateWindow::financeStart($state['retryWindow'] ?? [], $sourceVersion, $start, $end, 30);
-            $scan = ['sourceVersion'=>$sourceVersion,'from'=>$start,'to'=>$end,'window'=>$anchor,'anchor'=>$anchor,'days'=>[],'components'=>[],'unreconciled'=>[]];
+            $scan = ['sourceVersion'=>$sourceVersion,'from'=>$start,'to'=>$end,'window'=>$anchor,'anchor'=>$anchor,
+                'days'=>[],'components'=>[],'checks'=>[],'refundEvents'=>[],'totals'=>[],'unreconciled'=>[]];
         }
         $from = $scan['window'];
         $to = min((new \DateTimeImmutable($from))->modify('+29 days')->format('Y-m-d'), $scan['to']);
@@ -89,6 +91,11 @@ final class PazaramaCommissionAdapter implements ScheduledReadAdapter
         unset($state['retryWindow']);
         $scan['days'] += $window['days'];
         $scan['components'] += $window['components'];
+        $scan['checks'] += $window['checks'];
+        $scan['totals'][] = ['from'=>$from,'to'=>$to,'matched'=>$window['totals']];
+        foreach ($window['refundEvents'] as $key=>$events) {
+            $scan['refundEvents'][$key] = array_merge($scan['refundEvents'][$key]??[], $events);
+        }
         $scan['unreconciled'] ??= [];
         if (!$window['reconciled']) $scan['unreconciled'][] = ['from'=>$from,'to'=>$to];
         if ($next === ($scan['anchor'] ?? $start)) {

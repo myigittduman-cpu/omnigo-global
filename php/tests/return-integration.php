@@ -8,5 +8,9 @@ $companyId=$provider==='idefix'?1:$company;
 $value=json_decode($db->one('SELECT payload FROM records WHERE company_id=? AND kind=?',[$companyId,'sync_'.$provider])['payload'],true);
 if($provider==='hepsiburada')$value=$value['financial'];
 if(!isset($value['returnRequests'])||!is_array($value['returnRequests']['items']))throw new RuntimeException('Tam tarama iade listesini yayımlamadı.');
-if($provider!=='n11'&&count($value['returnRequests']['items'])!==1)throw new RuntimeException('İade satırı tekilleştirilmedi.');
+if($provider!=='n11'){
+    $ids=array_column($value['returnRequests']['items'],'id');
+    $expected=$provider==='hepsiburada'?5:1;
+    if(count($ids)!==$expected||count(array_unique($ids))!==$expected)throw new RuntimeException('İade satırı tekilleştirilmedi.');
+}
 echo $provider." kuyruğu iade görüntüleme kaydını ayrı ve tekrarsız yayımladı.\n";

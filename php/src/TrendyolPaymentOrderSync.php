@@ -55,7 +55,7 @@ final class TrendyolPaymentOrderSync implements ScheduledReadAdapter
                 $invoice=$client->deductions($settings,$invoice,$deadline);
                 if($invoice['page']===null){
                     $state['published']['deductions']=$invoice;
-                    if(!$inProgress)$this->delay=max(60,3600-(time()-intdiv($invoice['through'],1000)));
+                    if(!$inProgress&&!isset($state['historyScan']))$this->delay=max(60,3600-(time()-intdiv($invoice['through'],1000)));
                 }else $state['invoiceScan']=$invoice;
             }catch(SyncFailure $error){
                 $this->delay=max($inProgress?60:900,$error->retryAfter);
@@ -81,15 +81,47 @@ final class TrendyolPaymentOrderSync implements ScheduledReadAdapter
                 }else{
                     $state['published']['earnings']=$scan['days'];
                     $state['published']['earningsCheckedAt']=gmdate('c',intdiv($scan['until'],1000));
+                    $state['published']['earningsFrom']=$scan['from'];
                     if(!$inProgress){
+                        // Backfill the two preceding windows after the current sales and invoice feeds.
+                        $state['historyScan']=['anchor'=>$scan['from'],'startedAt'=>intdiv($scan['until'],1000),
+                            'days'=>[],'seen'=>$scan['seen'],'window'=>self::previousWindow($scan['from'])];
                         if(($published['deductions']['through']??0)<(time()-1800)*1000)$state['invoiceScan']=TrendyolDeductionInvoices::start(time());
-                        else $this->delay=max(60,3600-(time()-intdiv($scan['until'],1000)));
                     }
                 }
             }catch(SyncFailure $failure){
                 // Additional ledger permissions are not required for the existing paid feed.
                 unset($state['published']['earningsCheckedAt']);
                 $this->delay=max($inProgress?60:900,$failure->retryAfter);
+            }
+            $this->write($company,$connection,$snapshot,$state);
+            return;
+        }
+        $history=$state['historyScan']??null;
+        unset($state['historyScan']);
+        if(!$inProgress&&$history!==null&&($published['connection']??null)===$connection
+            &&$history['anchor']===($published['earningsFrom']??null)&&$history['startedAt']>time()-1800){
+            try{
+                $window=$client->sales($settings,$history['window'],$deadline);
+                if($window['page']===null){
+                    if(array_intersect_key($history['seen'],$window['seen']))throw new SyncFailure(409);
+                    $history['days']+=$window['days'];
+                    if($window['from']===$history['anchor']-28*86400000){
+                        $state['published']['earningsHistory']=['anchor'=>$history['anchor'],'checkedAt'=>$history['startedAt'],
+                            'days'=>$history['days']];
+                        $this->delay=max(60,3600-(time()-$history['startedAt']));
+                    }else{
+                        $history['seen']+=$window['seen'];
+                        $history['window']=self::previousWindow($window['from']);
+                        $state['historyScan']=$history;
+                    }
+                }else{
+                    $history['window']=$window;
+                    $state['historyScan']=$history;
+                }
+            }catch(SyncFailure $failure){
+                // A missing history page never replaces a complete snapshot or delays the paid feed.
+                $this->delay=max(60,3600-(time()-$history['startedAt']),$failure->retryAfter);
             }
             $this->write($company,$connection,$snapshot,$state);
             return;
@@ -115,7 +147,7 @@ final class TrendyolPaymentOrderSync implements ScheduledReadAdapter
             $old=$state['published']??[];
             $state['published']=['connection'=>$connection,'checkedAt'=>gmdate('c'),'items'=>array_values($draft['items'])];
             if(($old['connection']??null)===$connection){
-                $state['published']+=array_intersect_key($old,array_flip(['earnings','earningsCheckedAt','deductions']));
+                $state['published']+=array_intersect_key($old,array_flip(['earnings','earningsCheckedAt','earningsFrom','earningsHistory','deductions']));
             }
             $state['saleScan']=self::newSalesScan();
         }
@@ -129,6 +161,20 @@ final class TrendyolPaymentOrderSync implements ScheduledReadAdapter
             'page'=>0,'seen'=>[],'days'=>[]];
     }
 
+    private static function previousWindow(int $before):array
+    {
+        return ['from'=>$before-14*86400000,'until'=>$before-1,'page'=>0,'seen'=>[],'days'=>[]];
+    }
+
+    public static function currentHistory(array $published):bool
+    {
+        $history=$published['earningsHistory']??[];
+        $at=$history['checkedAt']??0;
+        return self::currentEarnings($published)&&isset($published['earningsFrom'])
+            &&($history['anchor']??null)===$published['earningsFrom']&&is_array($history['days']??null)
+            &&$at<=time()&&$at>=time()-7200;
+    }
+
     public static function currentEarnings(array $published): bool
     {
         $at=strtotime($published['earningsCheckedAt']??'')?:0;
@@ -139,7 +185,9 @@ final class TrendyolPaymentOrderSync implements ScheduledReadAdapter
     {
         if(!self::currentEarnings($published))return [];
         $rows=[];
-        foreach($published['earnings'] as $date=>$amounts){
+        $days=$published['earnings'];
+        if(self::currentHistory($published))$days+=$published['earningsHistory']['days'];
+        foreach($days as $date=>$amounts){
             if($date<$from||$date>$to)continue;
             foreach($amounts as $due=>$units){
                 $label=$due===''?'Vade belirtilmedi':'En erken vade '.implode('.',array_reverse(explode('-',$due)));

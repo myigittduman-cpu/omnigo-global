@@ -34,7 +34,7 @@ final class UpcomingPaymentForecast
         $forecast = UpcomingPayments::projection(['items'=>$periodItems,'paidThisMonthCents'=>$snapshot['paidThisMonthCents']],$scope,$today);
         $forecast['periodItems'] = $periodItems;
         $forecast['manualEntryChannels'] = array_values(array_intersect(array_column(UpcomingPayoutSource::PANEL_CHANNELS,'channel'),$connected));
-        $forecast['manualForecastChannels'] = $this->manualForecastChannels($company,$connected);
+        $forecast['manualForecastChannels'] = $this->manualForecastChannels($company,$connected,$official);
         if ($manage) {
             foreach($forecast['periodItems'] as &$item)if(isset($item['adjustmentRevision']))$item['receiptRevision']=hash('sha256',$company."\0".$item['adjustmentRevision']);
             unset($item);
@@ -49,14 +49,18 @@ final class UpcomingPaymentForecast
         return $forecast;
     }
 
-    private function manualForecastChannels(int $company,array $active): array
+    private function manualForecastChannels(int $company,array $active,array $official): array
     {
         if (!CustomerSetupSelection::hasManual($this->db,$company,'payoutEstimates')) return [];
         $store = new UpcomingPayoutStore($this->db);
+        // Only current, connection-scoped forecasts count. Paid orders and historical earnings do not.
+        $automatic = array_fill_keys(array_column($official,'channel'),true);
+        $health = new MarketplaceServiceHealth($this->db);
         $channels = [];
         $sources = UpcomingPayoutSource::PANEL_CHANNELS+['trendyol'=>['channel'=>'Trendyol']];
         foreach ($sources as $provider=>['channel'=>$channel]) {
-            if (!in_array($channel,$active,true) || !$store->connection($company,$provider)) continue;
+            if (!in_array($channel,$active,true) || isset($automatic[$channel]) || !$store->connection($company,$provider)) continue;
+            if ($health->hasPublishedPanelForecast($company,$provider)) continue;
             if($provider==='koctas'&&MarketplaceFinanceRead::latest($this->db,$company,$provider))continue;
             $job = UpcomingPayoutAdapter::JOBS[$provider]??null;
             // A panel-assisted source remains manual until its automatic job is scheduled.

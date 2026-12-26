@@ -43,7 +43,7 @@ final class FinanceRefundsReport
             $orderStatuses = in_array($provider, ['pttavm', 'trendyol'], true);
             $items = $orderStatuses
                 ? $this->orderStatusItems($company, $provider)
-                : $this->claimItems($provider, $snapshot, $state);
+                : $this->claimItems($company, $provider, $snapshot, $state);
             $undatedCount = 0;
             $hasSettlement = false;
             foreach ($items as $item) {
@@ -126,12 +126,12 @@ final class FinanceRefundsReport
         ));
     }
 
-    private function claimItems(string $provider, array $snapshot, array $state): iterable
+    private function claimItems(int $company, string $provider, array $snapshot, array $state): iterable
     {
         $items = [];
         foreach ($snapshot['items'] ?? [] as $item) {
             if (is_array($item) && (string)($item['id'] ?? '') !== '') {
-                unset($item['refundedAt']);
+                unset($item['refundedAt'], $item['statementMovement']);
                 $items[(string)$item['id']] = $item;
             }
         }
@@ -149,7 +149,33 @@ final class FinanceRefundsReport
                 $items[$id] = [...($items[$id] ?? []), ...$refund];
             }
         }
+        if ($provider === 'pazarama' && is_array($state['returnEvidence'] ?? null) && $state['returnEvidence'] && empty($state['returnRequestError'])) {
+            $this->attachPazaramaMovements($company, $items, $state['returnEvidence']);
+        }
         return $items;
+    }
+
+    /** Match one refund posting to one whole return. It is not a buyer repayment receipt. */
+    private function attachPazaramaMovements(int $company, array &$items, array $evidence): void
+    {
+        $events = (new PazaramaCommissionStore($this->db))->refundEvents($company);
+        if (!$events) return;
+        $counts = array_count_values(array_column($evidence, 'key'));
+        $today = (new \DateTimeImmutable('today', new \DateTimeZone('Europe/Istanbul')))->format('Y-m-d');
+        foreach ($evidence as $id => $proof) {
+            $item = $items[$id] ?? null;
+            $key = $proof['key'] ?? null;
+            if (!is_string($key) || ($counts[$key] ?? 0) !== 1 || !is_array($events[$key] ?? null) || count($events[$key]) !== 1
+                || !in_array($item['status'] ?? null, ['8','10'], true)
+                || $id !== ($item['orderNumber'] ?? '').':'.($item['lineId'] ?? '')) continue;
+            $event = $events[$key][0] ?? [];
+            $day = self::date($event['date'] ?? null);
+            $ordered = self::date($proof['orderedDay'] ?? null);
+            $amount = $event['amountCents'] ?? null;
+            if (!$day || !$ordered || $day < $ordered || $day > $today || !is_int($amount)
+                || $amount <= 0 || $amount > 1000000000000 || $amount !== ($proof['grossCents'] ?? null)) continue;
+            $items[$id]['statementMovement'] = ['date'=>$day,'amountCents'=>$amount];
+        }
     }
 
     private function orderStatusItems(int $company, string $provider): iterable
@@ -231,6 +257,12 @@ final class FinanceRefundsReport
         $claimDate = self::date($item['createdAt'] ?? null);
         $statusDate = self::date($item['updatedAt'] ?? null);
         $state = $group === 'approved' && !in_array($provider, ['pttavm', 'trendyol'], true) ? 'approved' : 'unknown';
+        if ($provider === 'pazarama' && isset($item['statementMovement'])) {
+            $event = $item['statementMovement'];
+            return [...compact('claimId', 'orderNumber', 'channel', 'statusLabel', 'state'),
+                'source'=>'Pazarama iade hareketi', 'eventDate'=>$event['date'], 'dateKind'=>'movement',
+                'movementCents'=>$event['amountCents'], 'amountCents'=>null];
+        }
         // No price, requested amount or order timestamp is used as proof of a repayment.
         return [...compact('claimId', 'orderNumber', 'channel', 'source', 'statusLabel', 'state'),
             'eventDate' => $statusDate ?? $claimDate, 'dateKind' => $statusDate !== null ? 'status' : ($claimDate !== null ? 'claim' : null), 'amountCents' => null];

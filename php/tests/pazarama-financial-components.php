@@ -20,6 +20,18 @@ $agreement = ['totalCommission'=>'-10.01','transactionList'=>[$sale,$refund]];
 $expected = ['commissionAmount'=>-1001,'allowanceAmount'=>5651,'couponDiscount'=>0,'integrationAmount'=>-192,
     'merchantCargoDebt'=>-500,'stoppageAmount'=>-101,'amount'=>7365];
 $window = PazaramaCommissionWindow::read($agreement,$day,$day,true);
+$balancedSale = [...$sale,'orderId'=>123,'allowanceAmount'=>'77.55'];
+$balancedRefund = [...$refund,'orderId'=>123,'allowanceAmount'=>'-21.84'];
+$check = PazaramaCommissionWindow::read(['totalCommission'=>0,'totalAmount'=>73.65,'totalAllowance'=>0,
+    'transactionList'=>[$balancedSale,$balancedRefund]],$day,$day,true);
+checkComponent($check['checks'][$day]===['balanced'=>2,'unconfirmed'=>0,'adjustments'=>0], 'Line checks');
+checkComponent(!$check['reconciled'] && $check['totals']===['amount'=>true,'commissionAmount'=>false,'allowanceAmount'=>false],
+    'Matching lines cannot replace independent statement totals');
+checkComponent($check['refundEvents']===[hash('sha256','123')=>[['date'=>$day,'amountCents'=>2636]]], 'Single signed refund');
+foreach ([['allowanceAmount'=>-21.83],['currencyCode'=>'EUR'],['orderId'=>0],['couponDiscount'=>null]] as $bad) {
+    $badCheck=PazaramaCommissionWindow::read(['totalCommission'=>5.32,'transactionList'=>[[...$balancedRefund,...$bad]]],$day,$day,true);
+    checkComponent(!$badCheck['refundEvents'] && $badCheck['checks'][$day]['unconfirmed']===1,'Invalid proof');
+}
 checkComponent($window['days'] === [$day=>1001] && $window['reconciled'], 'Preserve expense signs and commission checks');
 checkComponent($window['components'] === [$day=>$expected], 'Signed daily components must include refunds and explicit zero');
 checkComponent(PazaramaCommissionWindow::read(['transactionList'=>[],'totalCommission'=>0],$day,$day,true)['components'] === [],
@@ -80,6 +92,10 @@ try {
         'Publish all component windows together');
     checkComponent($state['published']['days'] === array_fill_keys($starts,1001), 'Keep legacy report totals');
     checkComponent($store->state(2,$provider) === null,'Maintain tenant isolation');
+    $report=(new \Omnigo\FinanceMovementBreakdown($db))->read(1,['Pazarama'],$starts[0],$starts[2]);
+    $byName=array_column($report,null,'label');
+    checkComponent($byName['Komisyon']['verified']&&!$byName['Hakediş']['verified']&&$byName['Stopaj']['detailOnly'],
+        'Only matching totals are verified');
 } finally {
     unlink($key);
 }

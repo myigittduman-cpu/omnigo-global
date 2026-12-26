@@ -47,9 +47,10 @@ final class MarketplaceServiceHealth
             $status=$this->status($jobs[TrendyolPaymentOrderSync::JOB]??null,$published['checkedAt']??null,true,true,7200,false);
             if($status['status']==='ready')$status=array_replace($status,['status'=>'probe','readVerified'=>true]);
             $hasEarnings=TrendyolPaymentOrderSync::currentEarnings($published??[]);
+            $historyDays=TrendyolPaymentOrderSync::currentHistory($published??[])?42:14;
             $sources['payouts']=[...$status,'coverage'=>$hasEarnings?'paid_orders_and_sale_earnings':'paid_orders_only',
                 'message'=>$status['message']??($hasEarnings
-                    ?'Ödenmiş emirler ve son 14 günün satış satırı kazançları okunur. En erken vade kesin ödeme tarihi değildir.'
+                    ?"Ödenmiş emirler ve son $historyDays günün satış satırı kazançları okunur. En erken vade kesin ödeme tarihi değildir."
                     :'Trendyol’un ödendi durumundaki ödeme emirleri okunur. Satış satırı kazançları henüz doğrulanmadı.')];
         }
         if(isset(ReturnRequestList::PROVIDERS[$provider])){
@@ -60,6 +61,12 @@ final class MarketplaceServiceHealth
                 WHERE j.company_id=? AND t.provider='hepsiburada' AND j.kind='reply' AND j.state IN ('unknown','verifying')",[$company])['n'];
         }
         return $sources;
+    }
+
+    /** Source type survives a missed refresh. Freshness is reported separately by panelPayout. */
+    public function hasPublishedPanelForecast(int $company,string $provider): bool
+    {
+        return isset($this->panelPayout($company,$provider,true,true)['lastSuccessAt']);
     }
 
     private function panelPayout(int $company,string $provider,bool $configured,bool $active): ?array
