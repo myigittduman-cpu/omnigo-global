@@ -199,7 +199,7 @@ final class InventoryCommonStock
             default=>'online_correction',
         };
         (new InventoryChangeEvents($this->db))->movement($company,hash('sha256','common-order:'.$data[0]),$product,0,[
-            'movementKind'=>$kind,'stockMode'=>'common','stockProvider'=>$provider,
+            'movementKind'=>$kind,'stockMode'=>'common','restockExpected'=>$restore,'stockProvider'=>$provider,
             'stockOrderNumber'=>(string)($line['orderNumber']??''),'delta'=>$delta,
         ]);
     }

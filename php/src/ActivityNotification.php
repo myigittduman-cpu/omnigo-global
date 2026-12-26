@@ -32,7 +32,7 @@ final class ActivityNotification
             $sale=match($change['saleActive']??null){true=>' · Satışa açıldı',false=>' · Satışa kapandı',default=>''};
             return "$before → $after adet$sale · $reason";
         }
-        if(!in_array($event,['inventory_adjusted','inventory_low','inventory_restocked'],true))return null;
+        if(!in_array($event,['inventory_adjusted','inventory_low','inventory_restocked','inventory_restock_delayed'],true))return null;
         return match($detail['movementKind']??null){
             'online_cancel'=>'Sipariş iptali',
             'online_return'=>'Sipariş iadesi',
@@ -72,6 +72,10 @@ final class ActivityNotification
     private static function description(array $detail): ?string
     {
         $events=$detail['events']??[];$actor=self::clean($detail['actorName']??'Kullanıcı');
+        if(in_array('inventory_restock_delayed',$events,true)){
+            return self::clean($detail['stockProvider']??'').' · '.self::clean($detail['productTitle']??'Ürün')
+                .' · '.(int)$detail['expectedQuantity'].' adet ürünün stoğa dönüşü doğrulanamadı.';
+        }
         if(in_array('inventory_review',$events,true))return self::clean($detail['productTitle']??'Ürün').' · '.(!empty($detail['negative'])?'Hesaplanan stok eksiye düştü.':'Stok hareketleri doğrulanamadı.').' Ortak stoğu kontrol edin.';
         if(in_array(MarketplaceChangeNotice::EVENT,$events,true))return MarketplaceChangeNotice::message($detail);
         if(in_array(InventoryOrderCatalogueMatch::EVENT,$events,true))
@@ -109,7 +113,7 @@ final class ActivityNotification
     public static function key(array $detail): string
     {
         $events=$detail['events']??[];
-        if(array_intersect(['inventory_low','inventory_restocked','inventory_adjusted','inventory_review','purchase_price_updated',InventoryOrderCatalogueMatch::EVENT,InventoryPurchaseImport::EVENT,MarketplaceChangeNotice::EVENT],$events))return 'stock';
+        if(array_intersect(['inventory_low','inventory_restocked','inventory_restock_delayed','inventory_adjusted','inventory_review','purchase_price_updated',InventoryOrderCatalogueMatch::EVENT,InventoryPurchaseImport::EVENT,MarketplaceChangeNotice::EVENT],$events))return 'stock';
         if(array_intersect(['cancelled','cancellation_requested'],$events))return 'cancellation';
         if(in_array('return_updated',$events,true))return 'returns';
         if(in_array('dispatched',$events,true))return 'shipment';

@@ -93,5 +93,22 @@ $db->run('INSERT INTO recent_orders(company_id,provider,external_id,payload,upda
 check($detail()['stockOrderId']===-(int)$db->insertId(),'Recent order link');
 $snapshot=$insert($company,'order_n11');
 check($detail()['stockOrderId']===$snapshot,'Completed snapshot takes priority');
+foreach(['online_cancel','online_return','online_cancel_return'] as $kind){
+    $eventKey=hash('sha256','delayed-'.$kind);
+    $queue->movement($company,$eventKey,$key,0,['stockMode'=>'common','movementKind'=>$kind,'restockExpected'=>true,
+        'stockOrderNumber'=>'0012','stockProvider'=>'n11','delta'=>2]);
+    check($queue->publish($company,$cipher)===0,'Do not warn while the channel can still respond.');
+    $db->run("UPDATE inventory_change_events SET created=? WHERE company_id=? AND event_key=?",[gmdate('c',time()-1801),$company,$eventKey]);
+    check($queue->publish($other,$cipher)===0,'Other companies cannot publish our alert.');
+    check($queue->publish($company,$cipher)===1&&$queue->publish($company,$cipher)===0,'One overdue notice.');
+    $row=$db->one("SELECT id,payload FROM order_notifications WHERE company_id=? ORDER BY id DESC LIMIT 1",[$company]);
+    $warning=$reader->detail($company,(int)$row['id']);
+    check($warning['events']===['inventory_restock_delayed']&&$warning['expectedQuantity']===2&&!isset($warning['delta'])
+        &&$warning['stockOrderId']===$snapshot&&$warning['stockOrderNumber']==='0012'&&$warning['stockProvider']==='n11','The exact order is linked without claiming a stock increase.');
+    check(!str_contains($row['payload'],'stockOrderNumber')&&$warning['audience']==='admin','Private order details.');
+    check(Omnigo\NotificationCategory::forEvent('operation',$warning)==='stocks'&&str_contains(Omnigo\ActivityNotification::message($warning),'doğrulanamadı'),'Stock warning text and category.');
+    $db->transaction(fn()=>$queue->confirmRestock(['companyId'=>$company,'productKey'=>$key,'provider'=>'n11','beforeQuantity'=>3,'afterQuantity'=>5],$kind,time()-2000));
+    check($queue->publish($company,$cipher)===1&&$queue->publish($company,$cipher)===0,'The original increase can still be delivered once.');
+}
 $insert($company,'order_n11');
 check($detail()['stockOrderId']===null,'No ambiguous link');

@@ -9,7 +9,7 @@ final class DesktopNoticeFormat
         'document_deleted','inventory_low','inventory_adjusted','purchase_price_updated',
     ];
     private const NEW_ADMIN = [
-        'inventory_restocked','marketplace_import_started','marketplace_import_completed','marketplace_import_failed','upcoming_payout_amount_changed',
+        'inventory_restocked','inventory_restock_delayed','marketplace_import_started','marketplace_import_completed','marketplace_import_failed','upcoming_payout_amount_changed',
     ];
 
     public static function supports(array $item,string $role,bool $current): bool

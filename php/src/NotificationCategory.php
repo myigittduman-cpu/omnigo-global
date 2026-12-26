@@ -18,7 +18,7 @@ final class NotificationCategory
     public const CLIENT_MARKETPLACE_CATEGORIES=['customer-orders','setup'];
     private const PAYMENT_EVENTS=['payment_updated',UpcomingPayoutNotice::EVENT];
     private const OPERATION_CATEGORIES=['stocks','payments',...self::CLIENT_MARKETPLACE_CATEGORIES];
-    private const STOCK_EVENTS=['inventory_low','inventory_restocked','inventory_adjusted','inventory_review','purchase_price_updated',InventoryOrderCatalogueMatch::EVENT,InventoryPurchaseImport::EVENT,MarketplaceChangeNotice::EVENT];
+    private const STOCK_EVENTS=['inventory_low','inventory_restocked','inventory_restock_delayed','inventory_adjusted','inventory_review','purchase_price_updated',InventoryOrderCatalogueMatch::EVENT,InventoryPurchaseImport::EVENT,MarketplaceChangeNotice::EVENT];
     public static function validate(mixed $value): string{return Validation::choice($value,['all',...array_keys(self::TYPES)]);}
     public static function forType(string $type): string
     {

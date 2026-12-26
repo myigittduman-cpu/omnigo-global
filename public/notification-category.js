@@ -40,7 +40,7 @@ export function categoryForNotification(item){
  if(item.type==='operation'){
   if(isMarketplaceChangeNotice(item))return item.saleStock?'marketplaces':'stocks';
   if(item.events?.includes('store_setup_completed'))return 'marketplaces';
-  if(item.events?.some(key=>['inventory_low','inventory_order_card_matched','inventory_restocked','inventory_adjusted','purchase_price_updated','purchase_price_import_completed'].includes(key)))return 'stocks';
+  if(item.events?.some(key=>['inventory_low','inventory_order_card_matched','inventory_restocked','inventory_restock_delayed','inventory_adjusted','purchase_price_updated','purchase_price_import_completed'].includes(key)))return 'stocks';
   if(customerOrderEvent(item))return 'customer-orders';
   if(item.events?.some(event=>['payment_updated','upcoming_payout_amount_changed'].includes(event)))return 'payments';
  }

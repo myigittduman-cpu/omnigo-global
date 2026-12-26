@@ -150,12 +150,13 @@ foreach(['online_cancel','online_return','online_cancel_return'] as $kind){
     $pool->order(2,['productKey'=>$card,'provider'=>'Hepsiburada','orderNumber'=>'HB-123','placedAt'=>gmdate('c',$now-180),
         'cancelledDelta'=>$kind==='online_return'?0:($kind==='online_cancel'?2:1),
         'restockRequired'=>$kind==='online_cancel'?0:($kind==='online_return'?2:1)],['consumed'=>2],0);
-    $state=fn()=>$db->one("SELECT state FROM inventory_change_events WHERE company_id=2 AND product_key=? AND state IN ('awaiting_stock','stock_confirmed')",[$card])['state']??null;
-    check($state()==='awaiting_stock','Order alone must not notify: '.$kind);
+    $state=fn()=>$db->one("SELECT state FROM inventory_change_events WHERE company_id=2 AND product_key=? AND state IN ('awaiting_stock','restock_due','stock_confirmed')",[$card])['state']??null;
+    $waiting=$kind==='online_cancel'?'restock_due':'awaiting_stock';
+    check($state()===$waiting,'Order alone must not notify: '.$kind);
     foreach([[1,true],[2,true],[3,false],[3,true]] as [$quantity,$active]){
         $db->run('SAVEPOINT compare_stock');
         $catalog->observe(2,'Hepsiburada',[...$changed,'quantity'=>$quantity,'saleActive'=>$active]);
-        check($state()===($quantity===3&&$active?'stock_confirmed':'awaiting_stock'),"Proof for $kind quantity $quantity active ".(int)$active);
+        check($state()===($quantity===3&&$active?'stock_confirmed':$waiting),"Proof for $kind quantity $quantity active ".(int)$active);
         $db->run('ROLLBACK TO compare_stock');
     }
     $catalog->observe(2,'Hepsiburada',$changed);

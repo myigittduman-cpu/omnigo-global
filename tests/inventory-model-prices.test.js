@@ -63,3 +63,12 @@ test('Cancellation links only the resolved order and preserves leading zeroes',(
  assert.doesNotMatch(inventoryNotificationDetail(event),/data-stock-order/);
  assert.match(inventoryNotificationDetail({...event,stockOrderId:-17}),/data-stock-order>0012<\/button>/);
 });
+
+test('Delayed restock is a warning with an order link, not a completed movement',()=>{
+ const event={events:['inventory_restock_delayed'],stockOrderNumber:'0012',stockProvider:'n11',stockOrderId:7,expectedQuantity:2,stockReasonLabel:'Sipariş iadesi',createdAt:'2026-12-26T12:00:00Z'};
+ const html=inventoryNotificationDetail(event);
+ assert.match(html,/Stoğa dönüş doğrulanamadı/);
+ assert.match(html,/Beklenen stok artışı/);
+ assert.match(html,/data-stock-order>0012<\/button>/);
+ assert.doesNotMatch(html,/Adet değişimi|Güncel stok/);
+});

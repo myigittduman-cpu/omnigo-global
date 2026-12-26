@@ -25,7 +25,7 @@ final class MobilePushMessage
             }
         }
         if($type==='resolved')$url=SupportResolutionNotifications::destination($event);
-        if($type==='operation'&&array_intersect(['inventory_low','inventory_restocked','inventory_adjusted','purchase_price_updated',InventoryPurchaseImport::EVENT],$detail['events']??[]))$url='/?view=inventory&orderCompany='.(int)$event['company_id'].'&noticeType=operation&noticeId='.(int)$event['id'];
+        if($type==='operation'&&array_intersect(['inventory_low','inventory_restocked','inventory_restock_delayed','inventory_adjusted','purchase_price_updated',InventoryPurchaseImport::EVENT],$detail['events']??[]))$url='/?view=inventory&orderCompany='.(int)$event['company_id'].'&noticeType=operation&noticeId='.(int)$event['id'];
         if($type==='operation'&&IntegrationImportPresentation::isEvent($detail))$url='/?view=inventory&orderCompany='.(int)$event['company_id'].'&noticeType=operation&noticeId='.(int)$event['id'];
         if($type==='operation'&&UpcomingPayoutNotice::isEvent($detail))$url='/?view=payments&orderCompany='.(int)$event['company_id'].'&noticeType=operation&noticeId='.(int)$event['id'];
         if($type==='operation'&&StoreSetupRun::isNotice($detail))$url='/?view=overview&orderCompany='.(int)$event['company_id'].'&noticeType=operation&noticeId='.(int)$event['id'];

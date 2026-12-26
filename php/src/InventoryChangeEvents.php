@@ -6,6 +6,7 @@ namespace Omnigo;
 final class InventoryChangeEvents
 {
     public function __construct(private Database $db){}
+    private const WARNING_AFTER_SECONDS=1800;
     private const RESTOCK_KINDS=['online_cancel','online_return','online_cancel_return'];
 
     private static function needsProof(array $detail):bool
@@ -22,7 +23,7 @@ final class InventoryChangeEvents
         }
         $wait=self::needsProof($detail);
         $this->db->run('INSERT INTO inventory_change_events(company_id,event_key,product_key,actor_id,payload,state,created) VALUES(?,?,?,?,?,?,?)',
-            [$company,$key,$product,$actor,json_encode($detail,JSON_THROW_ON_ERROR),$wait?'awaiting_stock':'pending',gmdate('c')]);
+            [$company,$key,$product,$actor,json_encode($detail,JSON_THROW_ON_ERROR),$wait?(!empty($detail['restockExpected'])?'restock_due':'awaiting_stock'):'pending',gmdate('c')]);
         if($wait)return;
         $this->db->run('UPDATE inventory_jobs SET next_run=0 WHERE company_id=?',[$company]);
     }
@@ -49,7 +50,7 @@ final class InventoryChangeEvents
         $filter=$delayedRevision===null?'created>=?':'event_key=?';
         $value=$delayedRevision===null?gmdate('c',$since):hash('sha256','common-order:'.$delayedRevision);
         $rows=$this->db->all("SELECT event_key,payload FROM inventory_change_events
-            WHERE company_id=? AND product_key=? AND state='awaiting_stock' AND $filter".$this->db->lock(),
+            WHERE company_id=? AND product_key=? AND state IN ('awaiting_stock','restock_due','restock_warned') AND $filter".$this->db->lock(),
             [$company,$product,$value]);
         $keys=[];
         $total=0;
@@ -63,7 +64,7 @@ final class InventoryChangeEvents
         if($total!==$increase)return;
         $marks=implode(',',array_fill(0,count($keys),'?'));
         $this->db->run("UPDATE inventory_change_events SET state='stock_confirmed',created=?
-            WHERE company_id=? AND product_key=? AND state='awaiting_stock' AND event_key IN ($marks)",
+            WHERE company_id=? AND product_key=? AND state IN ('awaiting_stock','restock_due','restock_warned') AND event_key IN ($marks)",
             [gmdate('c'),$company,$product,...$keys]);
         $this->db->run('UPDATE inventory_jobs SET next_run=0 WHERE company_id=?',[$company]);
     }
@@ -75,7 +76,7 @@ final class InventoryChangeEvents
         $rows=$this->db->all("SELECT e.event_key,e.payload,r.request_id,r.quantity,r.source_quantity
             FROM inventory_change_events e JOIN marketplace_stock_requests r
               ON r.company_id=e.company_id AND r.product_key=e.product_key AND r.created>=e.created
-            WHERE e.company_id=? AND e.state='awaiting_stock' AND r.state='succeeded'
+            WHERE e.company_id=? AND e.state IN ('awaiting_stock','restock_due','restock_warned') AND r.state='succeeded'
               AND r.quantity>r.source_quantity AND r.request_id LIKE 'pilot:%:sync-%' AND r.updated>=?",
             [$company,gmdate('c',time()-86400)]);
         foreach($rows as $row){
@@ -85,7 +86,7 @@ final class InventoryChangeEvents
             if(!isset(MarketplaceStockJob::CHANNELS[$match[1]])||MarketplaceStockJob::CHANNELS[$match[1]]!==($detail['stockProvider']??null)
                 ||(int)$row['quantity']-(int)$row['source_quantity']!==($detail['delta']??null))continue;
             $this->db->run("UPDATE inventory_change_events SET state='stock_confirmed',created=?
-                WHERE company_id=? AND event_key=? AND state='awaiting_stock'",[gmdate('c'),$company,$row['event_key']]);
+                WHERE company_id=? AND event_key=? AND state IN ('awaiting_stock','restock_due','restock_warned')",[gmdate('c'),$company,$row['event_key']]);
         }
     }
 
@@ -94,7 +95,11 @@ final class InventoryChangeEvents
         return TransactionRetry::run($this->db,function()use($company,$cipher){
             $this->confirmedTransfers($company);
             $count=0;
-            foreach($this->db->all("SELECT * FROM inventory_change_events WHERE company_id=? AND state IN ('pending','stock_confirmed') ORDER BY created,event_key LIMIT 30".$this->db->lock(),[$company]) as $event){
+            $cutoff=gmdate('c',time()-self::WARNING_AFTER_SECONDS);
+            $events=$this->db->all("SELECT * FROM inventory_change_events WHERE company_id=?
+                AND (state IN ('pending','stock_confirmed') OR (state='restock_due' AND created<=?))
+                ORDER BY created,event_key LIMIT 30".$this->db->lock(),[$company,$cutoff]);
+            foreach($events as $event){
                 $actorId=(int)$event['actor_id'];
                 $actor=$actorId>0?$this->db->one('SELECT name FROM users WHERE id=?',[$actorId]):null;
                 $payload=json_decode($event['payload'],true,32,JSON_THROW_ON_ERROR);
@@ -103,13 +108,20 @@ final class InventoryChangeEvents
                     $this->db->run("UPDATE inventory_change_events SET state='awaiting_stock' WHERE company_id=? AND event_key=?",[$company,$event['event_key']]);
                     continue;
                 }
+                // The warning is a separate notice. Leave the original movement eligible for a late confirmation.
+                $delayed=$event['state']==='restock_due';
+                if($delayed){
+                    $payload['events']=['inventory_restock_delayed'];
+                    $payload['expectedQuantity']=$payload['delta'];
+                    unset($payload['delta']);
+                }
                 $detail=[...$payload,'section'=>'inventory','audience'=>'admin','actorName'=>$payload['actorName']??$actor['name']??($actorId?'Kullanıcı kaydı bulunamadı':'Sistem'),'movementAt'=>$event['created'],'productKey'=>$event['product_key']];
-                $this->db->run('INSERT INTO audit(user_id,company_id,action,record_id,after_value,created) VALUES(?,?,?,?,?,?)',[$actor?$actorId:null,$company,'inventory.alert',0,'null',$event['created']]);
+                $this->db->run('INSERT INTO audit(user_id,company_id,action,record_id,after_value,created) VALUES(?,?,?,?,?,?)',[$actor?$actorId:null,$company,'inventory.alert',0,'null',$delayed?gmdate('c'):$event['created']]);
                 $audit=$this->db->insertId();
                 $this->db->run('UPDATE audit SET after_value=? WHERE id=?',[$cipher->seal($company,'operation-mail:'.$audit,$detail),$audit]);
                 unset($detail['stockOrderNumber'],$detail['actorId'],$detail['actorRole']);
                 (new OperationalNotifications($this->db,$cipher))->publish($company,'operation',$audit,'portal',$detail);
-                $this->db->run("UPDATE inventory_change_events SET state='sent' WHERE company_id=? AND event_key=?",[$company,$event['event_key']]);$count++;
+                $this->db->run("UPDATE inventory_change_events SET state=? WHERE company_id=? AND event_key=?",[$delayed?'restock_warned':'sent',$company,$event['event_key']]);$count++;
             }
             return $count;
         });
