@@ -17,8 +17,7 @@ final class DirectMarketplaceFinance
         $items=[];
         foreach($rows as $row){
             if(!is_array($row))throw new SyncFailure(422);
-            if($provider!=='amazontr'&&isset($row['shop_id'])&&(string)$row['shop_id']!==(string)$config['shopId'])throw new SyncFailure(403);
-            $item=$provider==='amazontr'?FinanceMapper::amazonTransaction($row):FinanceMapper::koctas($row);
+            $item=$provider==='amazontr'?FinanceMapper::amazonTransaction($row):FinanceMapper::koctas($row,$config['shopId']??'');
             if(isset($items[$item['key']]))throw new SyncFailure(422);
             $items[$item['key']]=$item;
         }
@@ -121,6 +120,12 @@ final class DirectMarketplaceFinance
                 'sourceConnection'=>'direct:'.$state['connectionVersion']];
         }
         return $items;
+    }
+
+    public static function billingItems(Database $db,int $company,string $provider):array
+    {
+        if(!in_array($provider,['teknosa','mediamarkt'],true))return [];
+        return self::snapshot($db,$company,$provider)['finance']['items']??[];
     }
 
     private static function snapshot(Database $db,int $company,string $provider,string $type='finance'):array

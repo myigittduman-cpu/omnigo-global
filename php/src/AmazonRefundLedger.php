@@ -16,7 +16,14 @@ final class AmazonRefundLedger
                 if($type===''||str_contains($type,'refund')||str_contains($type,'chargeback'))$draft['invalid']=true;
                 continue;
             }
-            $ids=array_column($tx['relatedIdentifiers']??[],'relatedIdentifierValue','relatedIdentifierName');
+            $ids=[];
+            foreach($tx['relatedIdentifiers']??[] as $identifier){
+                $name=$identifier['relatedIdentifierName']??null;
+                if(!in_array($name,['ORDER_ID','REFUND_ID'],true))continue;
+                $value=$identifier['relatedIdentifierValue']??null;
+                if(isset($ids[$name])&&$ids[$name]!==$value)$draft['invalid']=true;
+                $ids[$name]=$value;
+            }
             $sales=array_values(array_filter($tx['breakdowns']??[],static fn($b)=>($b['breakdownType']??null)==='Refunded Sales'));
             $money=$sales[0]['breakdownAmount']??[];
             $amount=$money['currencyAmount']??null;
@@ -30,6 +37,7 @@ final class AmazonRefundLedger
             $key=hash('sha256',$ids['REFUND_ID']);
             $entry=[$ids['ORDER_ID'],(int)round(-100*$amount)];
             if(isset($draft['events'][$key])&&$draft['events'][$key]!==$entry)$draft['invalid']=true;
+            if(isset($draft['linked'][$key])&&$draft['linked'][$key]!==$entry)$draft['invalid']=true;
             // Only posted refunds count. The linked deferred row is a duplicate.
             if($tx['transactionStatus']==='RELEASED')$draft['events'][$key]=$entry;
             elseif($tx['transactionStatus']==='DEFERRED_RELEASED')$draft['linked'][$key]=$entry;

@@ -45,6 +45,7 @@ final class FinanceRefundsReport
                 ? $this->orderStatusItems($company, $provider)
                 : $this->claimItems($provider, $snapshot, $state);
             $undatedCount = 0;
+            $hasSettlement = false;
             foreach ($items as $item) {
                 $row = $this->row($provider, $label, $item);
                 if ($row === null) continue;
@@ -56,13 +57,21 @@ final class FinanceRefundsReport
                     continue;
                 }
                 if ($date < $from || $date > $to) continue;
+                if ($provider === 'trendyol' && $row['state'] === 'completed') $hasSettlement = true;
                 $matches[] = $row;
                 $totals[$row['state'].'Count']++;
                 if ($row['state'] === 'completed') {
                     $totals['completedCents'] = ($totals['completedCents'] ?? 0) + $row['amountCents'];
                 }
             }
-            $coverage[] = $this->coverage($provider, $label, $snapshot, $state, $sync, $undatedCount, $from, $to);
+            $detail = $this->coverage($provider, $label, $snapshot, $state, $sync, $undatedCount, $from, $to);
+            // A dated movement proves this refund, not complete coverage of the selected period.
+            if ($hasSettlement) {
+                $detail['source'] = 'Trendyol sipariş durumu ve finans hareketleri';
+                $detail['paymentEvidence'] = true;
+                $detail['state'] = 'partial';
+            }
+            $coverage[] = $detail;
         }
 
         usort($matches, static fn(array $a, array $b): int =>
@@ -147,20 +156,53 @@ final class FinanceRefundsReport
     {
         $projection = $provider === 'pttavm' ? PttavmReturnProjection::class : TrendyolReturnProjection::class;
         // Prefilter stored status tokens so ordinary order payloads stay out of the read model.
-        $tokens = $provider === 'pttavm' ? ['%"iade"%', '%"gondericisine_teslim_edildi"%'] : ['%"returned"%'];
+        $tokens = $provider === 'pttavm' ? ['%"iade"%', '%"gondericisine_teslim_edildi"%'] : ['%"returned"%', '%"trendyolSettlementRefund"%'];
         $statusFilter = implode(' OR ', array_fill(0, count($tokens), 'payload LIKE ?'));
         if (RecentOrderSchema::available($this->db)) {
-            $records = $this->db->run("SELECT payload FROM recent_orders WHERE company_id=? AND provider=? AND ($statusFilter)", [$company, $provider, ...$tokens]);
+            $records = $this->db->run("SELECT external_id,payload FROM recent_orders WHERE company_id=? AND provider=? AND ($statusFilter)", [$company, $provider, ...$tokens]);
         } elseif ($provider === 'pttavm') {
             $records = $this->db->run("SELECT payload FROM records WHERE company_id=? AND kind='order_pttavm' AND ($statusFilter)", [$company, ...$tokens]);
         } else {
             return;
         }
-        // These sources only report undated order status. The same scan provides coverage counts and exact-order lookup.
         foreach ($records as $record) {
             $order = json_decode($record['payload'], true, 64, JSON_THROW_ON_ERROR);
+            if ($provider === 'trendyol' && isset($order['trendyolSettlementRefund'])) {
+                $settlement = self::trendyolSettlement($record['external_id'], $order);
+                if ($settlement !== null) {
+                    yield $settlement;
+                    continue;
+                }
+            }
             yield from $projection::orders([$order]);
         }
+    }
+
+    /** Only a verified single-unit full refund can supersede the undated shipping status. */
+    private static function trendyolSettlement(string $number, array $order): ?array
+    {
+        $proof = $order['trendyolSettlementRefund'];
+        $line = $order['products'][0] ?? null;
+        if (!is_array($proof) || ($proof['version'] ?? null) !== 1 || ($order['refundsVerified'] ?? null) !== true
+            || ($order['externalId'] ?? null) !== $number || !is_array($line) || count($order['products']) !== 1
+            || !is_string($line['lineId'] ?? null) || trim($line['lineId']) === '' || $line['lineId'] !== ($proof['lineId'] ?? null)
+            || !in_array($line['shippingState'] ?? null, ['delivered', 'returned'], true)) return null;
+        $amount = $proof['amountCents'] ?? null;
+        $original = $proof['originalCents'] ?? null;
+        $coupon = $proof['couponCancelCents'] ?? null;
+        $date = $proof['transactionDate'] ?? null;
+        if (!is_int($amount) || $amount <= 0 || $amount > 1000000000000 || !is_int($original) || !is_int($coupon)
+            || $coupon < 0 || $original - $coupon !== $amount || !is_int($date) || $date < 946684800000 || $date > (time()+1)*1000
+            || ($order['orders'] ?? null) !== 1 || ($order['grossCents'] ?? null) !== $amount
+            || ($order['returnCents'] ?? null) !== $amount || ($order['cancelCents'] ?? null) !== 0
+            || ($line['quantity'] ?? null) !== 1 || ($line['cancelledQuantity'] ?? null) !== 0
+            || ($line['refundedQuantity'] ?? null) !== 1 || ($line['grossCents'] ?? null) !== $amount
+            || ($line['returnCents'] ?? null) !== $amount || ($line['netCents'] ?? null) !== 0
+            || ($line['netQuantity'] ?? null) !== 0) return null;
+        $created = ReturnRequestMapper::date($order['createdAt'] ?? null);
+        if ($created === null || strtotime($created) > intdiv($date, 1000)) return null;
+        return ['id' => 'order:'.$number.':'.$line['lineId'], 'orderNumber' => $number,
+            'status' => 'Returned', 'amountCents' => $amount, 'settledAt' => gmdate('c', intdiv($date, 1000))];
     }
 
     private function row(string $provider, string $channel, array $item): ?array
@@ -175,6 +217,11 @@ final class FinanceRefundsReport
         $source = self::SOURCES[$provider];
 
         $paymentDate = $provider === 'hepsiburada' && $status === 'Refunded' ? self::date($item['refundedAt'] ?? null) : null;
+        if ($provider === 'trendyol' && isset($item['settledAt'])) {
+            $paymentDate = self::date($item['settledAt']);
+            $source = 'Finans hareketi';
+            $statusLabel = 'Trendyol iade işlemi';
+        }
         $amount = $item['amountCents'] ?? null;
         if ($paymentDate !== null && is_int($amount) && $amount >= 0 && $amount <= 1000000000000) {
             return [...compact('claimId', 'orderNumber', 'channel', 'source', 'statusLabel'),

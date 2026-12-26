@@ -22,4 +22,24 @@ $state['refundLedger']['through']=time()-20000;
 checkRefund(!isset(Ledger::apply($state,$o)['returnCents']));
 Ledger::capture($s,$raw([...$tx,'breakdowns'=>[]]),0,true);
 checkRefund(!empty($s['refundUnverified']));
+$linked=[...$tx,'transactionStatus'=>'DEFERRED_RELEASED'];
+$conflict=$linked;
+$conflict['breakdowns'][1]['breakdownAmount']['currencyAmount']=-99.99;
+$prior=$s['refundLedger'];
+Ledger::capture($s,$raw($conflict),0,false);
+Ledger::capture($s,$raw($linked),1,false);
+Ledger::capture($s,$raw($tx),2,true);
+checkRefund(!empty($s['refundUnverified'])&&$s['refundLedger']===$prior);
+foreach($tx['relatedIdentifiers'] as $id){
+    $ambiguous=$tx;
+    array_unshift($ambiguous['relatedIdentifiers'],[...$id,'relatedIdentifierValue'=>'different']);
+    Ledger::capture($s,$raw($ambiguous),0,true);
+    checkRefund(!empty($s['refundUnverified'])&&$s['refundLedger']===$prior);
+    $same=$tx;
+    $same['relatedIdentifiers'][]=$id;
+    Ledger::capture($s,$raw($same),0,true);
+    checkRefund(empty($s['refundUnverified'])&&$s['refundLedger']===$prior);
+}
+Ledger::capture($s,['payload'=>['transactions'=>[$linked,$linked,$tx]]],0,true);
+checkRefund(empty($s['refundUnverified'])&&$s['refundLedger']===$prior);
 echo "Amazon refund verification OK\n";

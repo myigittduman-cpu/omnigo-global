@@ -65,9 +65,11 @@ final class PazaramaCommissionAdapter implements ScheduledReadAdapter
         $today = new \DateTimeImmutable('today', new \DateTimeZone('Europe/Istanbul'));
         $start = $today->modify('-90 days')->format('Y-m-d');
         $end = $today->modify('-1 day')->format('Y-m-d');
-        if (($scan['sourceVersion'] ?? null) !== $sourceVersion || ($scan['from'] ?? null) !== $start || isset($state['retryWindow'])) {
+        // Restart older partial scans so that every published day has component evidence.
+        if (($scan['sourceVersion'] ?? null) !== $sourceVersion || ($scan['from'] ?? null) !== $start || isset($state['retryWindow'])
+            || !is_array($scan['components'] ?? null) || array_keys($scan['components']) !== array_keys($scan['days'] ?? [])) {
             $anchor = PazaramaDateWindow::financeStart($state['retryWindow'] ?? [], $sourceVersion, $start, $end, 30);
-            $scan = ['sourceVersion'=>$sourceVersion,'from'=>$start,'to'=>$end,'window'=>$anchor,'anchor'=>$anchor,'days'=>[],'unreconciled'=>[]];
+            $scan = ['sourceVersion'=>$sourceVersion,'from'=>$start,'to'=>$end,'window'=>$anchor,'anchor'=>$anchor,'days'=>[],'components'=>[],'unreconciled'=>[]];
         }
         $from = $scan['window'];
         $to = min((new \DateTimeImmutable($from))->modify('+29 days')->format('Y-m-d'), $scan['to']);
@@ -86,11 +88,13 @@ final class PazaramaCommissionAdapter implements ScheduledReadAdapter
         }
         unset($state['retryWindow']);
         $scan['days'] += $window['days'];
+        $scan['components'] += $window['components'];
         $scan['unreconciled'] ??= [];
         if (!$window['reconciled']) $scan['unreconciled'][] = ['from'=>$from,'to'=>$to];
         if ($next === ($scan['anchor'] ?? $start)) {
             unset($state['scan'], $scan['window'], $scan['anchor']);
             ksort($scan['days']);
+            ksort($scan['components']);
             $state['published'] = [...$scan, 'updatedAt'=>gmdate('c')];
             $this->delay = 21600;
         } else {

@@ -61,6 +61,7 @@ final class FinanceAdapter implements ScheduledReadAdapter
             $this->db->one('SELECT id FROM companies WHERE id=?'.$this->db->lock(),[$company]);$store=new FinanceStore($this->db);$current=$store->state($company,$this->provider);
             if(($current['version']??0)!==($before['version']??0)||hash('sha256',json_encode($this->vault->get($company,$this->provider),JSON_THROW_ON_ERROR))!==$revision)throw new SyncFailure(409);
             if($scan){
+                if($this->provider==='koctas')$state['billingSummary']=MiraklFinanceSummary::daily($scan['entries']);
                 $store->publish($company,$this->provider,array_values($scan['entries']),$scan['from'],$scan['to']);
                 $state['publishedConnection']=(new UpcomingPayoutStore($this->db))->connection($company,$this->provider);
                 $state['publishedFrom']=$scan['from'];

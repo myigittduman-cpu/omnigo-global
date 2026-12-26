@@ -84,6 +84,22 @@ function feeCoverageTable(channels=[],placeholder) {
   return table('Pazaryeri bazında kesintiler',feeCoverageHeaders,rows,{placeholder});
 }
 
+function movementBreakdown(entries=[]) {
+  if(!entries.length)return '';
+  const rows=entries.map(row=>html`<tr>
+    <th scope="row">${label(row.channel)}</th>
+    <td>${label(row.label)}</td>
+    <td class="finance-number">${amount(row.amountCents)}</td>
+    <td>${label(row.status)}${!row.verified?html`<small>Kaynak toplamı teyit bekliyor</small>`:''}</td>
+    <td>${label(row.basis)}<small>${displayDate(row.from)} – ${displayDate(row.to)}</small></td>
+  </tr>`);
+  return html`<details class="report-panel finance-report-panel" data-finance-breakdown>
+    <summary>Pazaryeri hesap hareketleri · ${count(rows.length)} kalem</summary>
+    <p class="report-note">Tutarlar pazaryerinin bildirdiği işaretle gösterilir. Alt kalemler ve toplamlar ayrı satırlardadır. Manuel kesintilere eklenmez. Banka ödemesini doğrulamaz.</p>
+    ${table('API hareketleri',['Pazaryeri','Kalem','Tutar','Durum','Kapsam'],rows)}
+  </details>`;
+}
+
 function feeItemTable(items=[],placeholder) {
   const rows=items.map(item=>{
     const official=item.source==='marketplace_api';
@@ -182,6 +198,7 @@ export function financeReportResult(view,report,model,companyName='',error='') {
       ${reportPager(model,report?.total)}
     `:html`
     ${refund?refundMetrics(report??undefined):feeMetrics(report??undefined)}
+    ${refund?'':movementBreakdown(report?.apiBreakdown)}
     ${refund?refundCoverageTable(report?.coverage,coveragePlaceholder):feeCoverageTable(report?.channels,coveragePlaceholder)}
     ${refund?refundItemTable(report?.rows,detailsPlaceholder):feeItemTable(report?.items,detailsPlaceholder)}
     ${reportPager(model,refund?report?.total:report?.totalItems)}`}`;

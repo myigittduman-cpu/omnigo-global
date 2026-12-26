@@ -74,7 +74,7 @@ final class DirectOrderReconciliation
             AND $field BETWEEN ? AND ? LIMIT ".(self::LIMIT+1),[$company,$provider,gmdate('c',$from),gmdate('c',$through)]);
         if(count($rows)>self::LIMIT)throw new SyncFailure(422);
         $counts=array_fill_keys(['missing','unexpected','period','status','lines','amount'],0);
-        $actual=[];$matched=0;$amountChecked=0;
+        $actual=[];$matched=0;$amountChecked=0;$remainingChecked=0;
         foreach($rows as $row){
             $order=json_decode($row['payload'],true,64,JSON_THROW_ON_ERROR);
             $actual[ReconciliationReference::key($row['external_id'])]=self::project($order);
@@ -90,6 +90,12 @@ final class DirectOrderReconciliation
             if($order['amount']!==null)$amountChecked++;
             $amount=($order['amount']!==null&&$order['amount']!==$local['amount'])
                 ||($order['financial']??null)!==($local['financial']??null);
+            // A zero balance after cancellation does not establish the original checkout total.
+            if($provider==='amazontr'&&($order['amazonRemainingCents']??null)===0
+                &&isset($local['amazonRemainingCents'])){
+                $remainingChecked++;
+                $amount=$amount||$local['amazonRemainingCents']!==0;
+            }
             if($period)$counts['period']++;
             if($status)$counts['status']++;
             if($lines)$counts['lines']++;
@@ -100,7 +106,8 @@ final class DirectOrderReconciliation
         $total=array_sum($counts);
         return ['state'=>$total?'issue':($expected?'healthy':'empty'),'checkedAt'=>gmdate('c'),
             'from'=>gmdate('c',$from),'through'=>gmdate('c',$through),'orderCount'=>count($expected),
-            'matchedCount'=>$matched,'amountChecked'=>$amountChecked,'counts'=>$counts,'total'=>$total];
+            'matchedCount'=>$matched,'amountChecked'=>$amountChecked,'counts'=>$counts,'total'=>$total,
+            ...($provider==='amazontr'?['remainingChecked'=>$remainingChecked]:[])];
     }
 
     private static function project(array $order): array
@@ -112,6 +119,9 @@ final class DirectOrderReconciliation
         ksort($lines);
         $result=['createdAt'=>gmdate('c',strtotime($order['createdAt'])),
             'state'=>$lineStates?null:$order['state'],'amount'=>$order['grossCents']??null,'lines'=>$lines];
+        if($result['state']==='CANCELED'&&is_int($order['amazonRemainingCents']??null)){
+            $result['amazonRemainingCents']=$order['amazonRemainingCents'];
+        }
         $sale=$order['miraklSale']??$order['shopifySale']??null;
         if($sale!==null||array_key_exists('shopifyTest',$order)){
             // Compare settlement details even when the current order price has not changed.

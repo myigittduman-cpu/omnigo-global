@@ -56,16 +56,28 @@ final class FinanceMapper
         $status=$raw['status']??null;
         if(!in_array($status,['Success','Wait_Remittance','Confirmed','NotConfirmed','Failed'],true)||($status==='Success'&&$date===''))throw new SyncFailure(422);
         $net=self::cents($raw['settlementAmount']??null);
-        if(self::cents($raw['paymentAmount']??null)-self::cents($raw['deductionAmount']??null)!==$net)throw new SyncFailure(422);
+        $payment=self::cents($raw['paymentAmount']??null);
+        $deduction=self::cents($raw['deductionAmount']??null);
+        if($payment-$deduction!==$net)throw new SyncFailure(422);
         // The service identifies the daily settlement by its settlement date. Keep this
         // stable when the remittance date/status changes; duplicate dates fail the scan.
-        return ['key'=>hash('sha256','n11:'.$day),'transactionDate'=>$day,'expectedDate'=>$date,'netCents'=>$net,'state'=>$status==='Success'?'sent':(in_array($status,['Confirmed','Wait_Remittance'],true)?'pending':'estimated')];
+        return ['key'=>hash('sha256','n11:'.$day),'transactionDate'=>$day,'expectedDate'=>$date,
+            'paymentCents'=>$payment,'deductionCents'=>$deduction,'netCents'=>$net,
+            'state'=>$status==='Success'?'sent':(in_array($status,['Confirmed','Wait_Remittance'],true)?'pending':'estimated')];
     }
-    public static function koctas(array $raw): array
+    public static function koctas(array $raw, int|string|null $shopId=null): array
     {
         if(($raw['currency_iso_code']??null)!=='TRY'||!is_string($raw['id']??null)||strlen($raw['id'])>180||$raw['id']==='')throw new SyncFailure(422);
         $payout=$raw['pay_out']??null;if(!is_array($payout)||!is_string($payout['state']??null))throw new SyncFailure(422);
-        return ['key'=>hash('sha256',$raw['id']),'transactionDate'=>self::date($raw['date_created']??null),'expectedDate'=>self::date($payout['transaction_date']??null,true),'netCents'=>self::cents($raw['amount_transferred_to_seller']??null),'state'=>$payout['state']==='PAID'?'sent':'pending'];
+        $item=['key'=>hash('sha256',$raw['id']),'transactionDate'=>self::date($raw['date_created']??null),'expectedDate'=>self::date($payout['transaction_date']??null,true),'netCents'=>self::cents($raw['amount_transferred_to_seller']??null),'state'=>$payout['state']==='PAID'?'sent':'pending'];
+        if($shopId!==null && MiraklFinanceSummary::matchesShop($raw,$shopId) && is_array($raw['summary']??null)){
+            foreach(MiraklFinanceSummary::labels() as $field=>$_){
+                $amount=$raw['summary'][$field]??null;
+                try{$item['billingSummary'][$field]=$amount===null?null:self::cents($amount);}
+                catch(SyncFailure){$item['billingSummary'][$field]=null;}
+            }
+        }
+        return $item;
     }
 
     public static function amazonTransaction(array $raw): array

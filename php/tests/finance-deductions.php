@@ -153,8 +153,26 @@ $financeStore = new FinanceStore($db);
 $financeState = $financeStore->state($first, PazaramaCommissionStore::PROVIDER);
 $financePayload = json_decode($financeState['payload'], true, 32, JSON_THROW_ON_ERROR);
 $financePayload['published']['unreconciled'] = [['from'=>'2026-10-01','to'=>'2026-10-15']];
+$financePayload['published']['components'] = [
+    '2026-10-05'=>['commissionAmount'=>-1000,'stoppageAmount'=>-200],
+    '2026-10-06'=>['commissionAmount'=>200],
+];
 $financeStore->writeState($first, PazaramaCommissionStore::PROVIDER, $financePayload, $financeState);
 $unreconciled = $fees->read($admin, $first, [...$filters, 'channel'=>'Pazarama']);
+$details = array_column($unreconciled['apiBreakdown'], null, 'label');
+verify($details['Komisyon']['amountCents'] === -800 && !$details['Komisyon']['verified']
+    && $details['Stopaj']['amountCents'] === null, 'Uyuşmayan komisyon veya eksik tutar onaylanamaz.');
+verify($fees->read($admin,$second,$filters)['apiBreakdown'] === [], 'Mağaza kapsamı hatalı.');
+verify($fees->read($admin,$first,[...$filters,'from'=>'2026-10-07'])['apiBreakdown'] === [], 'Dönem kapsamı hatalı.');
+$db->run("INSERT INTO records(company_id,kind,payload,updated) VALUES(?,'integration_n11','{}',?)",[$first,gmdate('c')]);
+$financeStore->writeState($first,'upcoming_n11',['published'=>[
+    'connection'=>(new \Omnigo\UpcomingPayoutStore($db))->connection($first),
+    'settlementTotals'=>['version'=>1,'days'=>['2026-10-05'=>['sent'=>['paymentCents'=>1000,'deductionCents'=>100,'netCents'=>900]]]],
+]],null);
+$n11 = $fees->read($admin,$first,[...$filters,'channel'=>'n11']);
+verify(array_column($n11['apiBreakdown'],'amountCents') === [1000,100,900], 'n11 ödeme ayrıntısı eksik.');
+$db->run("UPDATE records SET version=version+1 WHERE company_id=? AND kind='integration_n11'",[$first]);
+verify(!$fees->read($admin,$first,[...$filters,'channel'=>'n11'])['apiBreakdown'], 'Eski bağlantıdan veri geldi.');
 verify($unreconciled['officialSummary']['commissionCents'] === null && $unreconciled['officialSummary']['reconciled'] === false
     && $unreconciled['officialSummary']['recordCount'] === 2
     && in_array('source_total_unconfirmed', array_column($unreconciled['items'],'verification'), true),

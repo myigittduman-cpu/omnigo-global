@@ -13,6 +13,11 @@ final class UpcomingPayoutAdapter implements ScheduledReadAdapter
         'pazarama' => 'Yaklaşan: Pazarama',
     ];
     public const REFRESH_INTERVAL = 1800;
+    private const HB_MOVEMENT_TYPES = [
+        'Payment','Refund','TotalPayment','Stoppage','StoppageRefund','ShipmentCostSharingExpense',
+        'PaymentServiceCostReflectionRefund','CampaignDiscountRefund','Commission','CampaignDiscount',
+        'PaymentServiceCostReflection','ProcessingFeeExpense',
+    ];
     private int $delay = 60;
 
     public function __construct(
@@ -83,6 +88,9 @@ final class UpcomingPayoutAdapter implements ScheduledReadAdapter
             || time()-(int)($scan['startedAt'] ?? 0) >= self::REFRESH_INTERVAL) {
             $scan = ['weekly'=>$groupByTuesday, 'connection'=>$connection, 'today'=>$start, 'window'=>$first->format('Y-m-d'),
                 'cursor'=>0, 'count'=>null, 'seen'=>[], 'days'=>[],'startedAt'=>time()];
+            // Only scans started with component amounts can publish a complete breakdown.
+            if ($this->provider === 'n11') $scan['settlements'] = [];
+            if ($this->provider === 'hepsiburada') $scan['transactions'] = ['seen'=>[],'days'=>[],'skipped'=>0];
             if ($pazarama) {
                 $scan['anchor'] = $scan['window'] = PazaramaDateWindow::financeStart(
                     $payload['retryWindow'] ?? [], $connection, $start, $limit, $windowDays);
@@ -94,6 +102,10 @@ final class UpcomingPayoutAdapter implements ScheduledReadAdapter
         try {
             $page = $this->page($settings,$from,$through,$scan['cursor'],$deadline);
             $this->collect($scan,$page,$start,$limit,$groupByTuesday);
+            if ($this->provider === 'hepsiburada' && isset($scan['transactions'])) {
+                if (isset($page['movements'])) self::collectMovements($scan['transactions'],$page['movements'],$from,$through);
+                else unset($scan['transactions']);
+            }
         } catch (SyncFailure $error) {
             if ($pazarama && $error instanceof PazaramaFinanceFailure && $error->noContent) {
                 // Retry a different interval first, but never treat an empty gateway error as a completed page.
@@ -117,6 +129,16 @@ final class UpcomingPayoutAdapter implements ScheduledReadAdapter
             $payload['knownDates']=array_values(array_unique(array_filter($known,static fn(string $day):bool=>$day>=$start)));
             $payload['published'] = ['weekly'=>$groupByTuesday, 'connection'=>$connection, 'checkedAt'=>time(),
                 'days'=>array_filter($scan['days'],static fn(int $amount): bool => $amount > 0)];
+            if ($this->provider === 'n11' && isset($scan['settlements'])) {
+                ksort($scan['settlements']);
+                $payload['published']['settlementTotals'] = ['version'=>1,'from'=>$first->format('Y-m-d'),
+                    'to'=>$limit,'days'=>$scan['settlements']];
+            }
+            if ($this->provider === 'hepsiburada' && isset($scan['transactions'])) {
+                ksort($scan['transactions']['days']);
+                $payload['published']['transactionTotals'] = ['version'=>1,'from'=>$first->format('Y-m-d'),
+                    'to'=>$limit,'days'=>$scan['transactions']['days'],'skipped'=>$scan['transactions']['skipped']];
+            }
             $this->delay = self::REFRESH_INTERVAL;
         } else {
             if ($next === null) {
@@ -212,6 +234,13 @@ final class UpcomingPayoutAdapter implements ScheduledReadAdapter
             $key = $entry['key'];
             if (isset($scan['seen'][$key])) throw new SyncFailure(409);
             $scan['seen'][$key] = true;
+            if ($this->provider === 'n11' && isset($scan['settlements'])) {
+                // Settlement dates and remittance dates describe different events.
+                $day = $entry['transactionDate'];
+                $state = $entry['state'];
+                $scan['settlements'][$day][$state] = N11SettlementPage::totals(
+                    $scan['settlements'][$day][$state] ?? [], $entry);
+            }
             if ($entry['state'] !== 'pending') continue;
             $day = $entry['expectedDate'];
             if ($day !== '' && $groupByTuesday) {
@@ -223,6 +252,33 @@ final class UpcomingPayoutAdapter implements ScheduledReadAdapter
             $scan['days'][$day] = $sum;
         }
         if (count($scan['seen']) > 10000) throw new SyncFailure(422);
+    }
+
+    /** Keep signed statement components distinct from transfers and from the Tuesday forecast. */
+    private static function collectMovements(array &$scan,array $movements,string $from,string $through):void
+    {
+        foreach ($movements as $movement) {
+            $key = $movement['key'];
+            $day = $movement['day'];
+            $status = $movement['status'];
+            $amount = $movement['amountCents'];
+            $type = $movement['type'];
+            if (isset($scan['seen'][$key]) || $day < $from || $day > $through || !is_int($amount)
+                || ($movement['income'] ? $amount < 0 : $amount > 0) || !is_string($type) || trim($type) === '') {
+                $scan['skipped']++;
+                continue;
+            }
+            $scan['seen'][$key] = true;
+            if (in_array($type,self::HB_MOVEMENT_TYPES,true)) {
+                $bucket = &$scan['days'][$day][$status][$type];
+            } else {
+                // Unknown labels can contain arbitrary source text. Only retain the direction.
+                $direction = $movement['income'] ? 'income' : 'expense';
+                $bucket = &$scan['days'][$day][$status]['unknown'][$direction];
+            }
+            $bucket = ['amountCents'=>($bucket['amountCents']??0)+$amount,'count'=>($bucket['count']??0)+1];
+            unset($bucket);
+        }
     }
 
     private function save(UpcomingPayoutStore $store, FinanceStore $finance, int $company,

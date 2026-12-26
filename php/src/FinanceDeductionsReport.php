@@ -96,7 +96,8 @@ final class FinanceDeductionsReport
         $page = min($page, max(1, (int)ceil($totalItems / $pageSize)));
         $items = array_slice($items, ($page - 1) * $pageSize, $pageSize);
         $source = $officialCoverage === 'unavailable' ? $summary['source'] : ($manualItems ? 'mixed' : 'marketplace_api');
-        return compact('from', 'to', 'channel', 'marketplaces', 'summary', 'channels', 'items',
+        $apiBreakdown = (new FinanceMovementBreakdown($this->db))->read($company, $selected, $from, $to);
+        return compact('from', 'to', 'channel', 'marketplaces', 'summary', 'channels', 'items', 'apiBreakdown',
             'page', 'pageSize', 'totalItems', 'source', 'officialCoverage', 'officialSummary');
     }
 

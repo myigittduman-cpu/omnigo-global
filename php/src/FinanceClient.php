@@ -13,14 +13,26 @@ final class FinanceClient
         $data=$this->request('GET','https://mpfinance-external.hepsiburada.com/transactions/merchantid/'.rawurlencode($credentials->merchantId).'?'.http_build_query($query),['Authorization: Basic '.base64_encode($credentials->username.':'.$credentials->serviceKey),'User-Agent: '.$credentials->userAgent],null,$deadline);
         $rows=$data['items']??null;$count=$data['count']??null;
         if(!is_int($count)||$count<0||$count>10000||!is_array($rows)||!array_is_list($rows)||count($rows)>100||$offset+count($rows)>$count||(!$rows&&$offset<$count))throw new SyncFailure(422);
-        $entries=[];foreach($rows as $raw){
+        $entries=[];$movements=[];
+        foreach($rows as $raw){
             if(strtolower($raw['merchantId']??'')!==$credentials->merchantId)throw new SyncFailure(403);
             $entry=FinanceMapper::hepsiburada($raw);
-            if($entry===null)continue;
-            if($entry['transactionDate']<$from||$entry['transactionDate']>$to)throw new SyncFailure(422);
-            $entries[]=$entry;
+            if($entry!==null){
+                if($entry['transactionDate']<$from||$entry['transactionDate']>$to)throw new SyncFailure(422);
+                $entries[]=$entry;
+            }
+            // Paid components are excluded from payout projections but still belong to the statement.
+            // Keep the original sign of TotalPayment, which the payout mapper reverses.
+            $amount=match($entry['state']??null){
+                'sent'=>-$entry['netCents'],
+                'pending'=>$entry['netCents'],
+                default=>ProfitabilityFinancialEvidence::cents($raw['amount']['value']),
+            };
+            $movements[]=['key'=>hash('sha256',$raw['id']),'day'=>$entry['transactionDate']??FinanceMapper::date($raw['dueDate']),
+                'status'=>$raw['status'],'type'=>$raw['transactionType']??null,'income'=>$raw['isIncome'],'amountCents'=>$amount];
         }
-        return ['entries'=>$entries,'count'=>$count,'cursor'=>$offset+count($rows)<$count?$offset+count($rows):null];
+        return ['entries'=>$entries,'count'=>$count,'cursor'=>$offset+count($rows)<$count?$offset+count($rows):null,
+            'movements'=>$movements];
     }
     public function pazarama(string $token,string $from,string $to,int $deadline): array
     {
@@ -29,7 +41,7 @@ final class FinanceClient
     }
     public function pazaramaCommission(string $token,string $from,string $to,int $deadline): array
     {
-        return PazaramaCommissionWindow::read($this->pazaramaAgreement($token,$from,$to,$deadline),$from,$to);
+        return PazaramaCommissionWindow::read($this->pazaramaAgreement($token,$from,$to,$deadline),$from,$to,includeComponents:true);
     }
     public function pazaramaUpcoming(string $token,string $from,string $to,int $deadline): array
     {
@@ -73,7 +85,12 @@ final class FinanceClient
         $data=$this->request('GET','https://koctas.mirakl.net/api/seller-billing-cycles?'.http_build_query($query,'','&',PHP_QUERY_RFC3986),['Authorization: '.$config['apiKey']],null,$deadline);
         $rows=$data['data']??null;$next=$data['next_page_token']??null;
         if(!is_array($rows)||!array_is_list($rows)||count($rows)>100||($next!==null&&(!is_string($next)||strlen($next)>2000)))throw new SyncFailure(422);
-        return ['entries'=>array_map([FinanceMapper::class,'koctas'],$rows),'cursor'=>$next?:null];
+        $entries=[];
+        foreach($rows as $row){
+            if(!is_array($row))throw new SyncFailure(422);
+            $entries[]=FinanceMapper::koctas($row,$config['shopId']);
+        }
+        return ['entries'=>$entries,'cursor'=>$next?:null];
     }
     private function request(string $method,string $url,array $headers,?array $body,int $deadline): array
     {

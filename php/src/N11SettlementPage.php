@@ -5,6 +5,20 @@ namespace Omnigo;
 /** A settlement day can contain several installments in the official SOAP response. */
 final class N11SettlementPage
 {
+    /** Combine installments without mixing settlement status or counting a deduction twice. */
+    public static function totals(array $prior,array $entry):array
+    {
+        $totals=[];
+        foreach(['paymentCents','deductionCents','netCents'] as $field){
+            if(!is_int($entry[$field]??null)||!is_int($prior[$field]??0))throw new SyncFailure(422);
+            $sum=($prior[$field]??0)+$entry[$field];
+            if(!is_int($sum))throw new SyncFailure(422);
+            $totals[$field]=$sum;
+        }
+        if($totals['paymentCents']-$totals['deductionCents']!==$totals['netCents'])throw new SyncFailure(422);
+        return $totals;
+    }
+
     public static function normalize(array $rows,int $expected): array
     {
         if(count($rows)>10000)throw new SyncFailure(422);
@@ -20,9 +34,7 @@ final class N11SettlementPage
             if(isset($seen[$fingerprint]))throw new SyncFailure(409);$seen[$fingerprint]=true;
             $group=hash('sha256',json_encode([$day,$entry['expectedDate'],$entry['state']],JSON_THROW_ON_ERROR));
             if(isset($groups[$group])){
-                $sum=$groups[$group]['netCents']+$entry['netCents'];
-                if(!is_int($sum))throw new SyncFailure(422);
-                $groups[$group]['netCents']=$sum;
+                $groups[$group]=array_replace($groups[$group],self::totals($groups[$group],$entry));
             }else{$groups[$group]=$entry;$dayGroups[$day][$group]=true;}
         }
         // n11 may report settlement-day count rather than installment-row count.
