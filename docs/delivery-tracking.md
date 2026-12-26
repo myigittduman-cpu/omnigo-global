@@ -1,5 +1,7 @@
 # Teslimat kodu ve web takibi
 
+Fiesta Ankastre ve Terzioğlu Shop çıktılarında Omnigo takip numarası ve bağlantısı gösterilmez. Taşıyıcı barkodu korunur. Vizyona evrakında takip numarası ve bağlantı bulunur.
+
 Her teslimat evrağı için sekiz rakamdan oluşan, baştaki sıfırları koruyan bir kod ayrılır. Kod veritabanının tamamında birincil anahtardır; mağaza veya kullanıcı bazında yeniden başlamaz. Rastgele üretimde çakışma olursa yeniden denenir. Aynı teslimatın PDF, Excel, yazdırma ve WhatsApp çıktıları aynı kodu kullanır. Kodlar silinip başka teslimata atanmaz. Sekiz rakamlık alan sonludur (100 milyon kombinasyon); alan dolduğunda veya tekrar denemeler tükendiğinde başka kayıtla aynı kod üretilmez, işlem açık hata verir.
 
 Mevcut paket birleştirme kuralı korunur: aynı pazaryeri siparişinin aynı alıcı/adres için birleştirilen paketleri tek evrak ve kod kullanır. Farklı mağaza, sipariş veya teslimat adresi ayrı kod alır. Teslimatın alıcı/adres kimliği değişirse yeni evrak farklı kod alır; eski kod yeniden kullanılmaz ve yeni kişiye ait bilgi göstermez. İndirme tarihi değişikliği veya yeniden baskı kodu değiştirmez.

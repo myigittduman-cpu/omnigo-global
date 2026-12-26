@@ -1,6 +1,6 @@
 import {t as i18nT,text as i18nText} from './i18n.js';
 import {deliverySummary,summaryText} from './export-summary.js';
-import {deliveryFields,deliveryProducts} from './delivery-fields.js';
+import {deliveryFields,deliveryProducts,deliveryTrackingCode} from './delivery-fields.js';
 import {deliveryPackageLabels,printPackageBarcodes} from './delivery-package-barcodes.js';
 import {exportCompanyName} from './company-export-brand.js';
 import {primaryDeliveryCarrierLogo} from './delivery-carrier-logos.js';
@@ -30,10 +30,11 @@ export function createDeliveryPdf(snapshot,logos){
   for(let page=first;page<=doc.getNumberOfPages();page++)headers.set(page,order);
  });
  for(const [page,order] of headers){
+  const code=deliveryTrackingCode(order,snapshot.companyId);
   const marketplaceLogo=logos[order.provider];
   if(!marketplaceLogo)throw new Error('Pazaryeri logosu eksik.');
   heading(page,{logo:logos.sender,marketplaceLogo,carrierLogo:primaryDeliveryCarrierLogo(logos.carriers,order.shippingLabels),subtitle:label+' · '+(snapshot.city||order.provider),
-   summary,footer:(i18nText`Sipariş: ${order.orderNumber}`)+(/^[0-9]{8}$/.test(order.deliveryCode||'')?' · '+i18nT('Takip Numarası')+': '+order.deliveryCode:'')});
+   summary,footer:(i18nText`Sipariş: ${order.orderNumber}`)+(code?' · '+i18nT('Takip Numarası')+': '+code:'')});
  }
  return doc.output('blob');
 }

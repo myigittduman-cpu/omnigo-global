@@ -83,22 +83,25 @@ test('New search clears the previous code and hides the result dialog',async()=>
  assert.equal(f.elements['result-code'].textContent,'');
 });
 
-test('Store links directly follow the tracking code in PDF and Excel without exposing the code in the URL',async()=>{
+test('Only Vizyona shows the tracking link; carrier stores omit the code and link from PDF and Excel',async()=>{
  const {createDeliveryPdf}=await import('../public/delivery-pdf.js');
  const order={provider:'n11',orderNumber:'A',deliveryCode:'00123456',products:[{sku:'SKU',title:'Test',quantity:1}]};
  for(const [companyId,slug] of [[1,'vizyona'],[2,'terzioglushop'],[4,'fiestaankastre']]){
   const url='https://takip.omnigoglobal.com/'+slug;
   const snapshot={companyId,company:{name:'Test'},city:'Ankara',orders:[order]};
   const fields=deliveryFields(order,{},companyId);
-  assert.equal(fields[8][1],order.deliveryCode);
-  assert.equal(fields[9][1],url);
+  if(companyId===1)assert.deepEqual(fields.slice(8).map(row=>row[1]),[order.deliveryCode,url]);
+  else assert.equal(fields.length,8);
   const xlsx=await createDeliveryWorkbook(snapshot,{});
   const book=new Workbook();await book.xlsx.load(await xlsx.arrayBuffer());
   const sheet=book.worksheets[0];let linkRow=0;
   sheet.eachRow(row=>{if(row.getCell(3).hyperlink===url)linkRow=row.number;});
-  assert.ok(linkRow>1);assert.equal(sheet.getRow(linkRow-1).getCell(3).value,order.deliveryCode);
+  if(companyId===1){assert.ok(linkRow>1);assert.equal(sheet.getRow(linkRow-1).getCell(3).value,order.deliveryCode);}
+  else assert.doesNotMatch(JSON.stringify(sheet.getSheetValues()),/00123456|takip\.omnigoglobal|Takip Numarası/);
   const pdf=createDeliveryPdf(snapshot,{n11:{}});
-  assert.ok(Buffer.from(await pdf.arrayBuffer()).includes(Buffer.from('/URI ('+url+')')));
+  const bytes=Buffer.from(await pdf.arrayBuffer());
+  assert.equal(bytes.includes(Buffer.from('/URI ('+url+')')),companyId===1);
+  if(companyId!==1)assert.equal(deliveryFields(order,{},String(companyId)).length,8);
  }
  assert.equal(deliveryFields(order,{},999).length,9);
  assert.equal(deliveryFields({...order,deliveryCode:null},{},1).length,8);
