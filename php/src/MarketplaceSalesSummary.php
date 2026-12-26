@@ -46,6 +46,7 @@ final class MarketplaceSalesSummary
                         continue;
                     }
                 }
+                if($direct)$state=DirectOrderSales::includeVerifiedHistory($state,$history);
                 $from=$history['from']??$liveStart;
                 $through=min($clock,$live?$watermark:$history['untilExclusive']->modify('-1 microsecond'));
                 $archiveEnd=$history?($live?min($history['untilExclusive'],$liveStart):$history['untilExclusive']):null;

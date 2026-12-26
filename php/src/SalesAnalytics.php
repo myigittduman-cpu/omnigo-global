@@ -42,6 +42,7 @@ final class SalesAnalytics
                 if (!$hasLive) return [...$base,'message'=>'İlk satış aktarımı bekleniyor.'];
                 return [...$base,'message'=>'Seçilen tarihler için aktarılmış sipariş verisi bulunmuyor.','coverageFrom'=>SalesCalendar::day($state['startDate']),'asOf'=>$state['watermark']];
             }
+            if($direct&&$useArchive)$state=DirectOrderSales::includeVerifiedHistory($state,$archive);
             $coverageStart=$useArchive?$archive['from']:$liveStart;
             $archiveEnd=$useArchive?$archive['untilExclusive']->modify('-1 microsecond'):null;
             $coverageEnd=$useLive?$liveEnd:$archiveEnd;

@@ -64,6 +64,9 @@ final class DirectOrderSales
             }
         }
         if($first===false||$first>$through)return [];
+        if(in_array($provider,['teknosa','mediamarkt','ciceksepeti'],true)&&isset($verified['verifiedThrough'])){
+            $verified['lineRefunds']=($provider!=='ciceksepeti');
+        }
         if($provider==='amazontr')$verified['refundLedger']=AmazonRefundLedger::load($db,$company,$state['connectionVersion']??null);
         return ['startDate'=>gmdate('c',$first),'watermark'=>gmdate('c',$through),'refundsVerified'=>false]+$verified;
     }
@@ -90,8 +93,22 @@ final class DirectOrderSales
         return $entry;
     }
 
+    public static function includeVerifiedHistory(array $state,?array $history):array
+    {
+        if(!empty($state['lineRefunds'])&&($history['refundsVerified']??false)===true
+            &&empty($history['unverifiedOrderTimes'])&&$history['untilExclusive']->getTimestamp()>=$state['verifiedFrom']){
+            $state['verifiedFrom']=min($state['verifiedFrom'],$history['from']->getTimestamp());
+        }
+        return $state;
+    }
+
     public static function refundsVerified(array $state,string $from,string $to):bool
     {
+        if(isset($state['lineRefunds'])){
+            if($state['verifiedThrough']<time()-DirectOrderReconciliation::INTERVAL-3600)return false;
+            // Nonempty periods also require non-null values on every order in period().
+            return self::verified($state,$from,$to);
+        }
         return isset($state['refundLedger'])&&AmazonRefundLedger::verified($state,$from,$to);
     }
 
@@ -128,6 +145,7 @@ final class DirectOrderSales
 
     private static function project(array $order,string $provider):array
     {
+        if(in_array($provider,['teknosa','mediamarkt'],true)&&isset($order['miraklSale']))return $order['miraklSale'];
         $cancelled=['REFUSED','CANCELED','CANCELLED'];
         $whole=in_array($order['state'],$cancelled,true);
         $gross=$order['grossCents']??null;

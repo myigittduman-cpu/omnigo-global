@@ -250,8 +250,28 @@ final class DirectMarketplacePages
             if(is_string($item['order_line_state']??null))$states[$line['lineId']]=strtoupper($item['order_line_state']);
         }
         $state=strtoupper((string)($row['order_state']??'MIXED'));
-        return self::order($row['order_id']??null,$row['created_date']??null,$state,$items,self::money($row['total_price']??null,$row['currency_iso_code']??null))
+        $order=self::order($row['order_id']??null,$row['created_date']??null,$state,$items,self::money($row['total_price']??null,$row['currency_iso_code']??null))
             +['directLineStates'=>$states];
+        // Keep operational quantities intact. Mirakl stores fully cancelled prices separately.
+        try{
+            foreach($row['order_lines'] as $line){
+                if(!is_array($line['cancelations']??null)||!is_array($line['refunds']??null))return $order;
+            }
+            $sale=KoctasOrderMapper::map($row);
+            if($sale['orders']!==1||$sale['grossCents']<=0||!isset($order['grossCents'])
+                ||$sale['grossCents']-$sale['cancelCents']!==$order['grossCents'])return $order;
+            foreach($sale['products'] as $i=>&$product){
+                if($states[$items[$i]['lineId']]==='REFUNDED'&&!$product['returnCents'])return $order;
+                $product['lineId']=$items[$i]['lineId'];
+                unset($product['orderPricing'],$product['imageUrl']);
+            }
+            unset($product);
+            $sale['createdAt']=$order['createdAt'];
+            $order['miraklSale']=$sale;
+        }catch(\Throwable $error){
+            error_log('Mirakl financial lines unavailable');
+        }
+        return $order;
     }
 
     private static function line(mixed $id,mixed $sku,mixed $title,mixed $quantity): array

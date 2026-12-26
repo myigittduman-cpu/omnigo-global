@@ -91,7 +91,8 @@ final class DirectMarketplaceSyncAdapter implements ScheduledReadAdapter
             $from=$through-self::WEEK;
             if(isset($state['lastThrough'])){
                 $last=(int)$state['lastThrough']-300;
-                $from=$this->provider==='ciceksepeti'?min($from,$last):$last;
+                // Replay late updates within the reconciliation window without skipping a backlog.
+                $from=in_array($this->provider,['ciceksepeti','teknosa','mediamarkt'],true)?min($from,$last):$last;
             }
             $start=(int)($state['from']??$from);$end=(int)($state['through']??min($through,$start+self::WEEK));
             $amazonDelivery=$this->provider==='amazontr'&&AmazonOrderDelivery::enabled($this->db,$companyId);

@@ -56,7 +56,7 @@ $summary=TurnoverAmounts::ZERO;
 TurnoverAmounts::add($summary,$totals['Koçtaş']);
 foreach($direct as $name=>$provider){
     $verified=$read($name);
-    checkEmptySales($verified['orders']===0&&$verified['salesTurnoverCents']===0&&$verified['returnCents']===null,'Confirmed empty feed '.$name);
+    checkEmptySales($verified['orders']===0&&$verified['salesTurnoverCents']===0&&$verified['returnCents']===($provider==='mediamarkt'?0:null),'Confirmed empty feed '.$name);
     TurnoverAmounts::add($summary,$verified);
 }
 checkEmptySales($summary['salesTurnoverCents']===12500,'Known daily turnover must survive verified empty channels');
