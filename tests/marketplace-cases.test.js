@@ -67,6 +67,7 @@ test('Case list counts current attachments only, not deleted files in history',(
  for(const n of [1,2,30]){
   const badge=caseAttachmentBadge({attachments:Array(n).fill({})});
   assert.ok(badge.includes('aria-label="'+n+' ekli dosya"'));
-  assert.ok(badge.includes('</svg>'+n+'</span>'));
+  assert.match(badge,/type="button" data-files-row="0".*aria-haspopup="dialog"/);
+  assert.ok(badge.includes('</svg>'+n+'</button>'));
  }
 });

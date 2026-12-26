@@ -148,11 +148,36 @@ export function caseDetail(data,item,company){
  return html`<div class="support-toolbar"><button type="button" class="btn" data-back-list>← Listeye dön</button></div>${summary}${form}${canEdit?'':caseFiles(item,false,company)}${history}`;
 }
 
-export function caseAttachmentBadge(item){
+export function caseAttachmentBadge(item,index=0){
  const count=item.attachments?.length;
  if(!count)return '';
  const label=count+' '+t('ekli dosya');
- return html`<span class="case-attachment-count" role="img" aria-label="${esc(label)}" title="${esc(label)}"><svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M21 11 12 20a6 6 0 0 1-8.5-8.5L13 2a4 4 0 0 1 5.7 5.7L9.2 17.2a2 2 0 0 1-2.8-2.8L15 5.8"/></svg>${count}</span>`;
+ return html`<button type="button" data-files-row="${index}" class="case-attachment-count" aria-haspopup="dialog" aria-label="${esc(label)}" title="${esc(label)}"><svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M21 11 12 20a6 6 0 0 1-8.5-8.5L13 2a4 4 0 0 1 5.7 5.7L9.2 17.2a2 2 0 0 1-2.8-2.8L15 5.8"/></svg>${count}</button>`;
+}
+
+function openCaseAttachments(shell,item,company){
+ if(!shell.active()||!item?.attachments?.length)return;
+ const dialog=document.createElement('dialog');
+ dialog.className='case-files-popup';
+ dialog.setAttribute('aria-label',t('Talep ekleri'));
+ dialog.innerHTML=caseFiles(item,false,company);
+ const heading=dialog.querySelector('.case-files-heading');
+ heading.querySelector('strong').textContent=t('Talep ekleri')+' · '+item.ticket;
+ const close=document.createElement('button');
+ close.type='button';
+ close.className='btn';
+ close.textContent=t('Kapat');
+ close.onclick=()=>dialog.close();
+ heading.append(close);
+ bindCaseFiles(dialog,item);
+ const dismiss=()=>dialog.close();
+ shell.signal?.addEventListener('abort',dismiss,{once:true});
+ dialog.addEventListener('close',()=>{
+  shell.signal?.removeEventListener('abort',dismiss);
+  dialog.remove();
+ },{once:true});
+ document.body.append(dialog);
+ dialog.showModal();
 }
 
 export async function openMarketplaceCases(state,source){
@@ -184,12 +209,13 @@ export async function openMarketplaceCases(state,source){
    query.page=Math.min(query.page,Math.max(0,Math.ceil(items.length/20)-1));
    const start=query.page*20;
    const rows=items.slice(start,start+20).map((item,i)=>html`<article class="panel support-card"><div class="support-card-meta"><span>${esc(data.providers[item.provider])} · ${t(kinds[item.kind])} · ${esc(item.ticket)}</span><strong>${t(states[item.status])}</strong></div>
-   <button type="button" class="support-open" data-row="${i}"><strong>${esc(item.subject)}${caseAttachmentBadge(item)}</strong><span>${esc(item.orderNumber||'—')} · ${stamp(item.date)}</span></button>
+   <div class="case-list-entry"><button type="button" class="support-open" data-row="${i}"><strong>${esc(item.subject)}</strong><span>${esc(item.orderNumber||'—')} · ${stamp(item.date)}</span></button>${caseAttachmentBadge(item,i)}</div>
    ${item.sourceStatus?html`<span>Pazaryeri · ${esc(item.sourceStatus)}</span>`:''}
    ${item.history.length?html`<span>${item.history.at(-1).event==='response'?t('Pazaryeri yanıtı'):t('Son not')} · ${esc(item.history.at(-1).note.slice(0,100))}</span>`:''}</article>`).join('');
    results.innerHTML=html`<div class="support-toolbar"><button class="btn" data-prev ${start?'':'disabled'}>Önceki</button><span>${items.length} kayıt</span><button class="btn" data-next ${start+20>=items.length?'disabled':''}>Sonraki</button></div><div class="support-grid">${rows}</div>`;
    results.querySelector('[data-prev]').onclick=()=>{query.page--;paint();};
    results.querySelector('[data-next]').onclick=()=>{query.page++;paint();};
+   for(const button of results.querySelectorAll('[data-files-row]'))button.onclick=()=>openCaseAttachments(shell,items[start+Number(button.dataset.filesRow)],token.company);
    for(const button of results.querySelectorAll('[data-row]'))button.onclick=()=>detail(items[start+Number(button.dataset.row)]);
   }
   for(const control of shell.body.querySelectorAll('[name]'))control.oninput=()=>{query[control.name]=control.value;query.page=0;paint();};
