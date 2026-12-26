@@ -1,0 +1,17 @@
+[Unit]
+Description=Omnigo Idefix Stage reachability
+After=network-online.target
+
+[Service]
+Type=oneshot
+DynamicUser=yes
+StateDirectory=omnigo-idefix-access
+StateDirectoryMode=0700
+WorkingDirectory=/var/lib/omnigo-idefix-access
+ExecStart=/opt/omnigo/node24/bin/node --dns-result-order=ipv4first /opt/omnigo/idefix-access.mjs
+TimeoutStartSec=40
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+UMask=0077
