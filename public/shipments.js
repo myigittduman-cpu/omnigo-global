@@ -31,7 +31,7 @@ import {bindShipmentBulk,selectedShipmentRows} from './shipment-bulk.js';
 import {api} from './api.js';
 import {workspaceToken,sameWorkspace} from './workspace-context.js';
 import {workspaceExportCompany} from './workspace-export-company.js';
-import {shipmentTable,shipmentRow,shipmentsView,shipmentSelection,shipmentProviders} from './shipments-view.js';
+import {shipmentLabelGroups,labelToolbar,shipmentTable,shipmentRow,shipmentsView,shipmentSelection,shipmentProviders} from './shipments-view.js';
 import {emptyShipmentFilters,shipmentFilterCount,bindShipmentFilters} from './shipment-filters.js';
 import {bindShipmentSidebar} from './shipment-sidebar.js';
 const selectedMonths=new Map();
@@ -42,7 +42,7 @@ export function bindShipments(app,state){
  const monthKey=JSON.stringify([token.user,token.company,state.user.role]);
  const defaultProvider=shipmentProviders[0][0];
  const selectedLayout=()=>shipmentLayoutFor(state.user?.preferences?.preferences,token.company);
- const model={...shipmentCapabilities(state),layout:selectedLayout(),productMode:shipmentProductMode(token.company),availableCities:[...workspaceCities(state)],revision:null,city:'all',provider:defaultProvider,month:defaultShipmentMonth(),draftProvider:defaultProvider,picker:null,page:0,pageSize:10,query:'',searchDraft:'',filters:emptyShipmentFilters(),filterDraft:emptyShipmentFilters(),data:null,busy:false,exporting:false,message:'',error:false};
+ const model={labelSelection:new Set(),...shipmentCapabilities(state),layout:selectedLayout(),productMode:shipmentProductMode(token.company),availableCities:[...workspaceCities(state)],revision:null,city:'all',provider:defaultProvider,month:defaultShipmentMonth(),draftProvider:defaultProvider,picker:null,page:0,pageSize:10,query:'',searchDraft:'',filters:emptyShipmentFilters(),filterDraft:emptyShipmentFilters(),data:null,busy:false,exporting:false,message:'',error:false};
  model.showCancellations=customerSensitiveVisibility(state,{},'shipments').cancellations;
  model.canSetCancellation=state.user.role==='admin';
  model.screen='details';
@@ -74,7 +74,7 @@ export function bindShipments(app,state){
  root.shipmentLayoutChanged=()=>{
   const layout=selectedLayout();
   if(!current()||layout===model.layout)return;
-  operations.close();model.layout=layout;model.page=0;model.selectedIds.clear();
+  operations.close();model.layout=layout;model.labelSelection.clear();model.page=0;model.selectedIds.clear();
   const scroll=root.querySelector('.shipment-scroll');if(scroll)scroll.scrollLeft=0;
   void refresh({silent:true});
  };
@@ -99,8 +99,11 @@ export function bindShipments(app,state){
  }
  async function refresh({silent=false,background=false}={}){
   const blocked=()=>background&&hasTableTextSelection(root);
-  if(!current()||blocked()||model.screen!=='details'||!model.month||saving.size||model.editor||model.writing||model.draftChanges.length)return false;const request=invalidateRead();readController=new AbortController();const signal=readController.signal;model.loading=true;model.error=false;if(!silent)paintTable();
-  try{const data=model.query||shipmentFilterCount(model.filters)?await api(endpoint('search'),'POST',{query:model.query,filters:model.filters},{signal}):await api(endpoint(),'GET',undefined,{signal});if(!current()||request!==generation||blocked())return;model.data=data;model.page=data.page;model.pageSize=data.pageSize;markPageUpdated();model.revision=data.revision;snapshot.save(model);}
+  if(!current()||blocked()||model.screen!=='details'||!model.month||saving.size||model.editor||model.writing||model.draftChanges.length)return false;const request=invalidateRead();if(!background)model.labelSelection.clear();readController=new AbortController();const signal=readController.signal;model.loading=true;model.error=false;if(!silent)paintTable();
+  try{const data=model.query||shipmentFilterCount(model.filters)?await api(endpoint('search'),'POST',{query:model.query,filters:model.filters},{signal}):await api(endpoint(),'GET',undefined,{signal});if(!current()||request!==generation||blocked())return;model.data=data;
+   const visible=shipmentLabelGroups(model);
+   if([...model.labelSelection].some(key=>!visible.has(key)))model.labelSelection.clear();
+   model.page=data.page;model.pageSize=data.pageSize;markPageUpdated();model.revision=data.revision;snapshot.save(model);}
   catch(error){if(current()&&request===generation&&error.name!=='AbortError'){
    if([401,403,404].includes(error.status)){model.data=null;model.selectedIds.clear();snapshot.save(model);}
    model.message=error.message;model.error=true;
@@ -119,6 +122,28 @@ export function bindShipments(app,state){
   if(filters.dateFrom&&filters.dateTo&&filters.dateFrom>filters.dateTo){const menu=root.querySelector('[data-shipment-filters]');menu.open=true;const input=root.querySelector('[data-shipment-filter="dateTo"]');input.setCustomValidity(i18nT('Bitiş tarihi başlangıç tarihinden önce olamaz.'));input.reportValidity();return;}
   await applySearch(event.target.querySelector('[data-shipment-query]').value,filters);
  });
+ const labelAccess=()=>{
+  const rights=shipmentCapabilities(state);
+  return current()&&rights.canPrintLabel&&rights.canSelect&&rights.canShare&&model.layout==='invoice'&&!model.editMode&&!model.editor&&!model.presenceBlocked;
+ };
+ const syncLabelSelection=groups=>{
+  const toolbar=root.querySelector('.shipment-label-toolbar');
+  if(toolbar)toolbar.outerHTML=labelToolbar(groups,model.labelSelection);
+  for(const box of root.querySelectorAll('[data-label-choice]')){
+   box.checked=model.labelSelection.has(box.dataset.labelChoice);
+   box.closest('tr')?.classList.toggle('shipment-selected',box.checked);
+  }
+ };
+ root.addEventListener('change',event=>{
+  const input=event.target;
+  if(!input.matches('[data-label-choice]'))return;
+  const groups=shipmentLabelGroups(model),key=input.dataset.labelChoice;
+  if(labelAccess()&&groups.has(key)){
+   if(input.checked)model.labelSelection.add(key);
+   else model.labelSelection.delete(key);
+  }
+  syncLabelSelection(groups);
+ });
  root.addEventListener('click',async event=>{
   const button=event.target.closest('button');if(!button||!current()||model.presenceBlocked)return;
   if(button.dataset.shipmentCopy){
@@ -128,6 +153,27 @@ export function bindShipments(app,state){
    return;
   }
   if(saving.size||model.exporting||model.writing)return;
+  if(button.matches('[data-label-all],[data-label-batch]')){
+   if(!labelAccess()||model.busy||model.loading)return;
+   const groups=shipmentLabelGroups(model);
+   if(button.hasAttribute('data-label-all')){
+    model.labelSelection=model.labelSelection.size===groups.size?new Set():new Set(groups.keys());
+    syncLabelSelection(groups);
+    return;
+   }
+   const selected=[...groups].filter(([key])=>model.labelSelection.has(key)).map(([,rows])=>rows);
+   const ids=selected.flat().map(row=>row.id);
+   if(!ids.length||selected.length!==model.labelSelection.size||new Set(ids).size!==ids.length)return;
+   if(ids.length>500){model.message=i18nT('Tek baskıda en fazla 500 ürün satırı seçin.');paintTable();return;}
+   const snapshot=model.data,url=endpoint('export');
+   const ready=()=>labelAccess()&&model.data===snapshot;
+   const loadReceipt=()=>api(url,'POST',{ids,shippingLabel:true});
+   try{
+    const {openBatchLabels}=await import('./shipment-cargo-slip.js');
+    if(ready())await openBatchLabels(selected,ready,openDocumentPrint,{state,companyId:token.company,loadReceipt});
+   }catch(error){if(ready()){model.message=error.message;paintTable();}}
+   return;
+  }
   if(!model.readOnly&&await session.click(button))return;
   if(!model.readOnly&&await editor.click(button))return;
   if(model.editor)return;
@@ -156,40 +202,24 @@ export function bindShipments(app,state){
    finally{saving.delete(id);}
    return;
   }
-  if(button.hasAttribute('data-cargo-slip')||button.hasAttribute('data-cargo-label')){
-   const action=button.hasAttribute('data-cargo-label')?'canPrintLabel':'canShare';
-   const allowed=()=>current()&&shipmentCapabilities(state)[action];
+  if(button.hasAttribute('data-cargo-label')){
+   const allowed=()=>current()&&shipmentCapabilities(state).canPrintLabel;
    if(!allowed()||model.editMode||model.layout!=='invoice')return;
-   const id=Number(button.dataset.cargoSlip??button.dataset.cargoLabel);
+   const id=Number(button.dataset.cargoLabel);
    const ids=model.data?.invoiceGroups?.find(group=>group[0]===id);
    if(!ids)return;
    const byId=new Map(model.data?.items.map(row=>[row.id,row]));
    const rows=ids.map(key=>byId.get(key));
    const company=workspaceExportCompany(state,token.company);
    if(!company||rows.some(row=>!row||row.draft||(row.customerReadOnly&&!model.showCancellations)))return;
-   if(button.hasAttribute('data-cargo-label')){
-    const snapshot=model.data;
-    try{
-     const {openShippingLabel}=await import('./shipment-cargo-slip.js');
-     const ready=()=>allowed()&&model.data===snapshot&&!model.editMode;
-     const url=endpoint('export');
-     const loadReceipt=()=>api(url,'POST',{ids,shippingLabel:true});
-     if(ready())await openShippingLabel(rows,ready,openDocumentPrint,{state,loadReceipt,companyId:token.company,refresh:()=>refresh({silent:true})});
-    }catch{if(allowed())root.querySelector('.shipment-message').textContent=i18nT('Kargo etiketi yüklenemedi.');}
-    return;
-   }
-   const exportUrl=endpoint('export');
-   openDocumentPrint({current:allowed,createFile:async()=>{
-    if(/^f[iİı]esta ankastre$/iu.test(company.name?.trim()??'')){
-     const data=await api(exportUrl,'POST',{ids,query:model.query,filters:model.filters});
-     await verifyTrendyolPrint(state,data.items,token);
-     const {createShipmentPdf,shipmentExportFilename}=await import('./shipment-export.js');
-     return {blob:await createShipmentPdf(data),filename:shipmentExportFilename(data,'pdf')};
-    }
-    const {createShipmentCargoSlip}=await import('./shipment-cargo-slip.js');
-    await verifyTrendyolPrint(state,rows,token);
-    return createShipmentCargoSlip(rows,company);
-   }});
+   const snapshot=model.data;
+   try{
+    const {openShippingLabel}=await import('./shipment-cargo-slip.js');
+    const ready=()=>allowed()&&model.data===snapshot&&!model.editMode;
+    const url=endpoint('export');
+    const loadReceipt=()=>api(url,'POST',{ids,shippingLabel:true});
+    if(ready())await openShippingLabel(rows,ready,openDocumentPrint,{state,loadReceipt,companyId:token.company,refresh:()=>refresh({silent:true})});
+   }catch{if(allowed())root.querySelector('.shipment-message').textContent=i18nT('Kargo etiketi yüklenemedi.');}
    return;
   }
   if(button.hasAttribute('data-shipment-print')){

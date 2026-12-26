@@ -10,15 +10,15 @@ const model={layout:'invoice',canShare:true,month:'2026-11',provider:'all',city:
 
 test('Kargo fişi seçili mağazanın yetkili fatura düzeninde sipariş başına bir düğme gösterir',()=>{
  const html=shipmentTable(model);
- assert.equal([...html.matchAll(/data-cargo-slip=/g)].length,1);
- assert.match(html,/<td class="shipment-cell-billingAmount">[\s\S]*?data-cargo-slip="1"[^>]*>[\s\S]*?Yazdır<\/button>/);
+ assert.equal([...html.matchAll(/data-cargo-label=/g)].length,1);
+ assert.match(html,/<td class="shipment-cell-billingAmount">[\s\S]*?data-cargo-label="1"[^>]*>[\s\S]*?Etiketi yazdır<\/button>/);
  const amount=html.match(/<td class="shipment-cell-billingAmount">([\s\S]*?)<\/td>/)?.[1]??'';
  assert.match(amount,/2\.500,00/);
  assert.doesNotMatch(amount,/table-copy-button|data-shipment-copy=/);
  const approved=shipmentTable({...model,canInvoice:true});
- assert.match(approved,/class="shipment-cargo-actions">[\s\S]*?data-shipment-invoice="1"[\s\S]*?data-cargo-slip="1"/);
- assert.doesNotMatch(shipmentTable({...model,canShare:false}),/data-cargo-slip|data-shipment-copy="invoiceCents"/);
- assert.doesNotMatch(shipmentTable({...model,layout:'grouped'}),/data-cargo-slip|data-shipment-copy="invoiceCents"/);
+ assert.match(approved,/class="shipment-cargo-actions">[\s\S]*?data-shipment-invoice="1"[\s\S]*?data-cargo-label="1"/);
+ assert.doesNotMatch(shipmentTable({...model,canShare:false}),/data-cargo-label|data-shipment-copy="invoiceCents"/);
+ assert.doesNotMatch(shipmentTable({...model,layout:'grouped'}),/data-cargo-label|data-shipment-copy="invoiceCents"/);
 });
 
 test('Kargo fişi Türkçe içerikle barkodlu ve barkodsuz PDF üretir',async()=>{

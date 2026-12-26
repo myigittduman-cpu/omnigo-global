@@ -38,6 +38,7 @@ async function createCargoReceipt(data,type){
   import('./shipment-cargo-slip.js'),import('./delivery-logos.js')
  ]);
  const groups=new Map();
+ const selectedGroups=data.labelGroups&&new Map(data.labelGroups.flatMap((rows,index)=>rows.map(row=>[row.id,index])));
  for(const [index,row] of data.items.entries()){
   const billing=shipmentInvoiceFields(row);
   const receiptFields=[
@@ -49,7 +50,7 @@ async function createCargoReceipt(data,type){
    [i18nT('Vergi dairesi'),billing.taxOffice],
   ];
   const order=String(row.orderNumber??'').trim();
-  const key=order?JSON.stringify([row.provider,order,row.recipientName,row.deliveryAddress,receiptFields]):index;
+  const key=selectedGroups?selectedGroups.get(row.id):order?JSON.stringify([row.provider,order,row.recipientName,row.deliveryAddress,receiptFields]):index;
   if(!groups.has(key))groups.set(key,{rows:[],receiptFields});
   groups.get(key).rows.push(row);
  }

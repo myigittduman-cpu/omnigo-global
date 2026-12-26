@@ -21,7 +21,8 @@ test('Authorized stores including Vizyona show the shipping label in both portal
    assert.equal(html.includes('data-cargo-label="3"'),show);
    assert.equal(advertised(state),show);
    assert.match(html,/class="btn primary" data-cargo-label/);
-   assert.match(html,/data-cargo-slip="3"[^>]*>.*Yazdır/);
+   assert.doesNotMatch(html,/data-cargo-slip/);
+   assert.match(html,/data-cargo-label="3".*M3 6h11v11H3z.*Etiketi yazdır/);
    assert.match(html,/data-shipment-document="invoice"/);
   }
   if(role==='client'){

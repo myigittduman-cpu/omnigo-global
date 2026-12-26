@@ -190,6 +190,10 @@ export function checkedLabelReceipt(rows,data,companyId,printable=true){
 
 // Use the delivery document renderer without creating a delivery or changing dispatch status.
 export function deliveryLabelSnapshot(data){
+ if(data.labelGroups){
+  const orders=data.labelGroups.map(items=>deliveryLabelSnapshot({...data,items,labelGroups:null}).orders[0]);
+  return {companyId:data.companyId,sender:data.sender,city:data.city==='all'?t('Tüm şehirler'):data.city,provider:data.provider,orders};
+ }
  const {items,companyId,sender}=data,first=items[0];
  const codes=[...new Set(items.map(row=>row.deliveryCode).filter(Boolean))];
  const order={provider:first.provider,orderNumber:first.orderNumber,details:first,
@@ -199,7 +203,28 @@ export function deliveryLabelSnapshot(data){
  return {companyId,sender,city:first.province,provider:first.provider,orders:[order]};
 }
 
-// Tint only the preview canvas. Preserve the original logo areas and printed PDF.
+// Remove paper connected to the page edge, keeping enclosed white logo lettering.
+function tintLogoPaper(pixels,width,height){
+ const size=width*Math.ceil(height*.13);
+ const queue=new Uint32Array(size);
+ let head=0,tail=0;
+ function visit(index){
+  const i=index*4;
+  if(pixels[i]<220||pixels[i+1]<220||pixels[i+2]<220)return;
+  pixels[i]=32;pixels[i+1]=44;pixels[i+2]=62;
+  queue[tail++]=index;
+ }
+ for(let x=0;x<width;x++)visit(x);
+ while(head<tail){
+  const index=queue[head++];
+  if(index%width)visit(index-1);
+  if(index%width!==width-1)visit(index+1);
+  if(index>=width)visit(index-width);
+  if(index+width<size)visit(index+width);
+ }
+}
+
+// Tint only the preview canvas. The PDF keeps the original white paper.
 function paintReceipt(context,hasLogo){
  const {width,height}=context.canvas;
  const image=context.getImageData(0,0,width,height),pixels=image.data;
@@ -212,12 +237,43 @@ function paintReceipt(context,hasLogo){
    pixels[i]=32+214*a;pixels[i+1]=44+204*a;pixels[i+2]=62+192*a;
   }
  }
+ tintLogoPaper(pixels,width,height);
  context.putImageData(image,0,0);
 }
 
-export async function openShippingLabel(rows,current,print,{state,refresh,companyId,loadReceipt}={}){
+export function checkedBatchReceipt(groups,data,companyId){
+ const changed=()=>new Error(t('Seçilen siparişler değişti. Listeyi yenileyip tekrar seçin.'));
+ if(!groups.length||!Array.isArray(data?.items)||data.items.length!==groups.flat().length)throw changed();
+ const byId=new Map(data.items.map(row=>[row.id,row]));
+ const items=[],labelGroups=[];
+ for(const group of groups){
+  if(!group.length)throw changed();
+  const fresh=group.map(row=>{
+   const item=byId.get(row.id);
+   if(!item)throw changed();
+   byId.delete(row.id);
+   return item;
+  });
+  try{checkedLabelReceipt(group,{...data,items:fresh},companyId);}
+  catch{
+   const reason=isVizyonaShipmentStore(companyId)?t('Sipariş, alıcı veya adres doğrulanamadı.'):t('Sipariş, adres veya paket barkodu doğrulanamadı.');
+   throw new Error([group[0].provider,group[0].orderNumber,reason,t('Bu siparişi kontrol edin veya seçimden çıkarın.')].join(' · '));
+  }
+  labelGroups.push(fresh);
+  items.push(...fresh);
+ }
+ return {...data,items,labelGroups};
+}
+
+export function openBatchLabels(groups,current,print,options){
+ if(!groups.length||groups.some(group=>!group.length))throw new Error(t('Etiket için sipariş seçin.'));
+ return openShippingLabel(groups.flat(),current,print,{...options,groups});
+}
+
+export async function openShippingLabel(rows,current,print,{state,refresh,companyId,loadReceipt,groups}={}){
+ const receipt=(data,canPrint)=>groups?checkedBatchReceipt(groups,data,companyId):checkedLabelReceipt(rows,data,companyId,canPrint);
  const ownDelivery=isVizyonaShipmentStore(companyId);
- const labels=printableLabels(rows);
+ const labels=groups?[]:printableLabels(rows);
  const changed=()=>new Error(t('Liste güncellendi. Etiketi yeniden açın.'));
  let file,signature;
  const preview=async(shell,canPrint)=>{
@@ -231,7 +287,7 @@ export async function openShippingLabel(rows,current,print,{state,refresh,compan
     loadReceipt(),import('./shipment-export.js'),import('./shipment-document-preview.js')
    ]);
    if(!active())throw changed();
-   const data=checkedLabelReceipt(rows,raw,companyId,canPrint);
+   const data=receipt(raw,canPrint);
    const snapshot=canPrint?data:{...data,items:data.items.map(row=>({...row,shippingLabels:[]}))};
    const blob=ownDelivery
     ?(await (await import('./delivery-export.js')).createDeliveryFile(deliveryLabelSnapshot(snapshot),'pdf',{company:data.company})).blob
@@ -248,23 +304,23 @@ export async function openShippingLabel(rows,current,print,{state,refresh,compan
  };
  const printReceipt=()=>print({current,createFile:async()=>{
   if(!file||!current())throw changed();
-  const data=checkedLabelReceipt(rows,await loadReceipt(),companyId);
+  const data=receipt(await loadReceipt(),true);
   if(!current()||JSON.stringify([data.company,data.sender,data.items])!==signature)throw changed();
-  if(!ownDelivery&&rows[0].provider==='Trendyol'){
+  if(!ownDelivery&&rows.some(row=>row.provider==='Trendyol')){
    const {verifyTrendyolPrint}=await import('./trendyol-cargo.js');
    await verifyTrendyolPrint(state,data.items);
   }
   if(!current())throw changed();
   return file;
  }});
- if(!ownDelivery&&rows.some(row=>row.provider==='Trendyol')){
+ if(!groups&&!ownDelivery&&rows.some(row=>row.provider==='Trendyol')){
   const {openTrendyolCargo}=await import('./trendyol-cargo.js');
   if(!current()||!state)return;
   return openTrendyolCargo({state,rows,current,refresh,printable:labels.length>0,print:printReceipt,preview});
  }
- const canPrint=ownDelivery?validRecipient(rows):labels.length>0;
+ const canPrint=groups?true:ownDelivery?validRecipient(rows):labels.length>0;
  const shell=notificationDetailShell(state,workspaceToken(state),ownDelivery?t('Teslimat evrakı'):t('Kargo etiketi'),'cargo-label-dialog');
- shell.show(canPrint?html`<div class="dialog-actions"><span>${ownDelivery?t("Teslimat evrakı · A4 yatay"):html`${esc(values(labels.map(label=>label.carrier)))} · A4 yatay · ${labels.length} paket`}</span>
+ shell.show(groups?html`<div class="dialog-actions"><span>${groups.length} sipariş · A4 yatay</span><button class="btn primary" type="button" data-label-print disabled>Etiketleri yazdır</button></div>`:canPrint?html`<div class="dialog-actions"><span>${ownDelivery?t("Teslimat evrakı · A4 yatay"):html`${esc(values(labels.map(label=>label.carrier)))} · A4 yatay · ${labels.length} paket`}</span>
   <button class="btn primary" type="button" data-label-print disabled>Etiketi yazdır</button></div>`:
   ownDelivery?html`<p role="alert">Sipariş, alıcı veya adres doğrulanamadı.</p>`:html`<p role="alert">Paket barkodu, taşıyıcı veya adres doğrulanamadı. Yazdırmak için pazaryerindeki etiketi kontrol edin.</p>`);
  shell.body.querySelector('[data-label-print]')?.addEventListener('click',()=>{
