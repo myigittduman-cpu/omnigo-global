@@ -16,7 +16,21 @@ final class ActivityNotification
         if($event===MarketplaceChangeNotice::EVENT){
             $change=$detail['marketplaceChange']??[];
             if(($change['status']??'')!=='changed'||!in_array('Stok adedi',$change['fields']??[],true))return null;
-            return 'Pazaryerinde stok değişti, işlem nedeni bildirilmedi';
+            $before=$change['beforeQuantity']??null;
+            $after=$change['afterQuantity']??null;
+            if(!is_int($before)||!is_int($after))return 'Pazaryerinde stok değişti, işlem nedeni bildirilmedi';
+            $reason=match($change['stockEvidence']??null){
+                'sale'=>'Siparişle eşleşti',
+                'sync'=>'Ortak stok eşitlemesi doğrulandı',
+                'write'=>'Omnigo stok gönderimi doğrulandı',
+                'order'=>'Siparişle eşleşti · Ortak stok kontrolü bekliyor',
+                'cancel'=>'İptalle eşleşti · Ortak stok kontrolü bekliyor',
+                'return'=>'İadeyle eşleşti · Ortak stok kontrolü bekliyor',
+                'movement'=>'Sipariş hareketleriyle eşleşti · Ortak stok kontrolü bekliyor',
+                default=>'Pazaryerinde stok değişti, işlem nedeni bildirilmedi',
+            };
+            $sale=match($change['saleActive']??null){true=>' · Satışa açıldı',false=>' · Satışa kapandı',default=>''};
+            return "$before → $after adet$sale · $reason";
         }
         if(!in_array($event,['inventory_adjusted','inventory_low','inventory_restocked'],true))return null;
         return match($detail['movementKind']??null){
@@ -32,6 +46,11 @@ final class ActivityNotification
 
     public static function message(array $detail): ?string
     {
+        if(isset($detail['saleStock'])){
+            $sale=$detail['saleStock'];
+            return ($sale['status']??null)==='failed'?'Güncellenemeyen pazaryeri var.':
+                'Satış nedeniyle stok '.(int)$sale['count'].' adet azaldı. '.self::stockReason($detail).'. Diğer pazaryerlerinde aktarım sorunu olursa ayrıca bildirilecek.';
+        }
         $message=self::description($detail);
         $reason=self::stockReason($detail);
         return $message!==null&&$reason!==null?rtrim($message,'.').' · '.$reason:$message;

@@ -24,7 +24,7 @@ final class MarketplaceChangeNotice
         return ActivityNotification::clean($change['provider']??'').' · '.ActivityNotification::clean($change['sku']??'').' · '.$summary;
     }
 
-    public function publish(int $company,int $auditId,array $entry,?string $listingKey=null):void
+    public function publish(int $company,int $auditId,array $entry,?string $listingKey=null,?string $previousAt=null):void
     {
         try{
             $provider=$entry['provider'];
@@ -48,14 +48,130 @@ final class MarketplaceChangeNotice
             if($key===null)return;
             $change=['companyId'=>$company,'auditId'=>$auditId,'provider'=>$provider,'productKey'=>$key,
                 'sku'=>$item['sku'],'title'=>$item['title'],'status'=>$status,'fields'=>array_column($item['changes'],'field')];
+            $sale=null;
+            $quantity=$entry['changes']['quantity']??null;
+            if($status==='changed'&&is_int($quantity['before']??null)&&is_int($quantity['after']??null)
+                &&min($quantity['before'],$quantity['after'])>=0&&$quantity['before']!==$quantity['after']){
+                $change['beforeQuantity']=$quantity['before'];
+                $change['afterQuantity']=$quantity['after'];
+                $active=$entry['changes']['saleActive']['after']??null;
+                if(is_bool($active))$change['saleActive']=$active;
+                try{
+                    $evidence=$this->stockEvidence($change,$entry['listing'],$listingKey,$previousAt);
+                    $change['stockEvidence']=$evidence['reason']??null;
+                    if($quantity['after']<$quantity['before']&&!array_diff(array_keys($entry['changes']),['quantity','saleActive'])
+                        &&(!isset($active)||($active===false&&$quantity['after']===0))){
+                        $sale=$this->sale($change,$previousAt,$evidence);
+                    }
+                }catch(\Throwable $error){
+                    error_log('Stock notice evidence unavailable: '.get_class($error));
+                }
+            }
             $summary=['events'=>[self::EVENT],'section'=>'inventory','audience'=>'admin','productTitle'=>$item['title'],'marketplaceChange'=>$change];
-            $publish=fn()=>(new OperationalNotifications($this->db))->publish($company,'operation',$auditId,$code,$summary);
+            $publish=function()use($sale,$company,$auditId,$code,$summary){
+                if($sale&&$this->group($company,$summary,$sale))return;
+                (new OperationalNotifications($this->db))->publish($company,'operation',$auditId,$code,$summary);
+            };
             if($this->db->pdo->inTransaction())$publish();
             else $this->db->transaction($publish);
         }catch(\Throwable){
             // The seller's confirmed update must survive an unavailable notification subsystem.
             error_log('Could not record marketplace product notification for audit '.$auditId.'.');
         }
+    }
+
+    /** Only correlate events in the interval between two readings of this offer. */
+    private function stockEvidence(array $change,string $remote,?string $listingKey,?string $previousAt): ?array
+    {
+        $since=strtotime($previousAt??'');
+        $now=time();
+        if(!$listingKey||!$since||$since<$now-7200||$since>=$now)return null;
+        $company=$change['companyId'];
+        $card=$change['productKey'];
+        $provider=$change['provider'];
+        $channel=array_search($provider,MarketplaceStockJob::CHANNELS,true);
+        if($channel!==false&&IntegrationImportSchema::tableAvailable($this->db,'marketplace_stock_requests','request_id')){
+            $write=$this->db->one("SELECT request_id FROM marketplace_stock_requests
+                WHERE company_id=? AND listing_key=? AND state='succeeded' AND product_key=? AND remote_id=?
+                AND source_quantity=? AND quantity=? AND submitted_at>? AND submitted_at<=?
+                AND request_id LIKE ? ORDER BY submitted_at DESC LIMIT 1",
+                [$company,$listingKey,$card,$remote,$change['beforeQuantity'],$change['afterQuantity'],$since,$now,'pilot:'.$channel.':%']);
+            if($write){
+                if(preg_match('/^pilot:[a-z0-9]+:sync-([a-f0-9]{24})-[a-f0-9]{16}$/D',$write['request_id'],$match))
+                    return ['reason'=>'sync','revision'=>$match[1]];
+                return ['reason'=>'write'];
+            }
+        }
+        if(!IntegrationImportSchema::tableAvailable($this->db,InventoryCommonStock::TABLE,'revision'))return null;
+        $common=new InventoryCommonStock($this->db);
+        $pending=$common->pending($company,$card);
+        if(!$pending||(int)$pending['next_run']===PHP_INT_MAX||!empty($pending['transfer_id'])
+            ||(int)$pending['observed_after']<=$since||!$common->enabled($company))return null;
+        $move=$common->movements($pending)[$provider]??null;
+        if(!$move||$move['delta']!==$change['afterQuantity']-$change['beforeQuantity'])return null;
+        if($move['delta']<0&&empty($move['increases']))return ['reason'=>'order','revision'=>$pending['revision']];
+        if($move['delta']>0&&($move['increases']??0)===$move['delta']){
+            if(($move['cancelledDelta']??0)===$move['delta'])return ['reason'=>'cancel'];
+            if(($move['restockRequired']??0)===$move['delta'])return ['reason'=>'return'];
+        }
+        return ['reason'=>'movement'];
+    }
+
+    /** Never fold an ambiguous movement or a manual stock edit into a sale. */
+    private function sale(array $change,?string $previousAt,?array $evidence): ?array
+    {
+        $since=strtotime($previousAt??'');
+        $now=time();
+        if(!$since||$since<$now-7200||$since>=$now||!in_array($evidence['reason']??null,[null,'order','sync'],true))return null;
+        $company=$change['companyId'];
+        $card=$change['productKey'];
+        $count=$change['beforeQuantity']-$change['afterQuantity'];
+        $lines=$this->db->all('SELECT provider,line_key,ordered,consumed,cancelled,returned,placed_at
+            FROM inventory_balances WHERE company_id=? AND product_key=? AND updated>=? LIMIT 3',
+            [$company,$card,gmdate('Y-m-d\TH:i:s',$since)]);
+        if(count($lines)!==1)return null;
+        $line=$lines[0];
+        $soldAt=strtotime($line['placed_at']);
+        if($soldAt<=$since||$soldAt>$now||(int)$line['consumed']!==$count||(int)$line['ordered']!==$count
+            ||(int)$line['cancelled']||(int)$line['returned']||!preg_match('/^[a-f0-9]{64}$/D',$line['line_key']))return null;
+        $source=array_search($line['provider'],InventoryCatalogPage::LABELS,true);
+        if($source===false||!MarketplaceVisibility::visible($source))return null;
+        if($line['provider']!==$change['provider']&&($evidence['reason']??null)!=='sync'){
+            $store=$this->db->one('SELECT name FROM companies WHERE id=?',[$company]);
+            if(!$store||!CustomerPermissions::usesEntegra($this->db,$company,$store['name']))return null;
+        }
+        return ['productKey'=>$card,'lineKey'=>$line['line_key'],'count'=>$count,'soldAt'=>$soldAt,
+            'target'=>$change['afterQuantity'],'source'=>$line['provider'],'revision'=>$evidence['revision']??null];
+    }
+
+    private function group(int $company,array $summary,array $sale): bool
+    {
+        $provider=array_search($sale['source'],InventoryCatalogPage::LABELS,true);
+        $key=hash('sha256','sale-stock:'.$company.':'.$sale['productKey'].':'.$sale['lineKey']);
+        $row=$this->db->one("SELECT id,payload FROM order_notifications WHERE company_id=? AND provider=? AND order_key=? AND event_type='operation'".$this->db->lock(),[$company,$provider,$key]);
+        $change=$summary['marketplaceChange'];
+        $channel=$change['provider'];
+        $audit=$change['auditId'];
+        if(!$row){
+            if($channel!==$sale['source'])return false;
+            $summary['marketplaceChange']['stockEvidence']='sale';
+            $summary['auditId']=$audit;
+            $summary['saleStock']=$sale+['status'=>'pending','channels'=>[],'providers'=>[$channel],'audits'=>[$audit]];
+            $this->db->run("INSERT INTO order_notifications(company_id,provider,order_key,event_type,payload,created) VALUES(?,?,?,'operation',?,?)",
+                [$company,$provider,$key,json_encode($summary,JSON_THROW_ON_ERROR),gmdate('c')]);
+            return true;
+        }
+        $payload=json_decode($row['payload'],true,16,JSON_THROW_ON_ERROR);
+        $prior=$payload['saleStock']??[];
+        if(in_array($audit,$prior['audits']??[],true))return true;
+        if(($prior['target']??null)!==$sale['target']||($prior['count']??null)!==$sale['count']
+            ||($prior['soldAt']??null)!==$sale['soldAt']||in_array($channel,$prior['providers']??[],true)
+            ||$prior['revision']!==$sale['revision'])return false;
+        $payload['saleStock']['providers'][]=$channel;
+        $payload['saleStock']['audits'][]=$audit;
+        $this->db->run('UPDATE order_notifications SET payload=? WHERE company_id=? AND id=?',
+            [json_encode($payload,JSON_THROW_ON_ERROR),$company,$row['id']]);
+        return true;
     }
 
     /** A newly seen listing is new only relative to a previous scan of the same seller connection. */

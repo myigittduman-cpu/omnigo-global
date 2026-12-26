@@ -42,6 +42,7 @@ check($count()===1,'One real change and one replay');
 $event=$latest();
 $detail=$notifications->detail(2,(int)$event['id']);
 $change=$detail['marketplaceChange'];
+check(str_contains($detail['message'],'3 → 1 adet')&&!isset($detail['saleStock']),'Price changes remain independent');
 check($detail['events']===[MarketplaceChangeNotice::EVENT]&&$detail['audience']==='admin'&&$detail['view']==='inventory','Admin-only operation envelope');
 check($event['provider']==='hepsiburada'&&$change['provider']==='Hepsiburada'&&$change['companyId']===2&&$change['sku']==='ST-1'
     &&$change['productKey']===$offer()['product_key'],'Exact listing, stock card and tenant');
@@ -76,6 +77,68 @@ $catalog->observe(2,'Hepsiburada',[...$changed,'quantity'=>8]);
 check($count()===5,'Change is inside the catalogue transaction');
 $db->pdo->rollBack();
 check($count()===4&&(int)$offer()['source_quantity']===1,'Rollback includes the notification and its audit');
+// A single order reflected on two channels is one notice. Preserve independent changes.
+$db->pdo->beginTransaction();
+$db->run("UPDATE companies SET name='VİZYONA' WHERE id=2");
+$catalog->observe(2,'Pazarama',$changed);
+$db->run("UPDATE inventory_listings SET observed_at=? WHERE company_id=2 AND remote_id='id-1'",[gmdate('c',$now-120)]);
+$card=$offer()['product_key'];
+$line=str_repeat('a',64);
+$db->run("INSERT INTO inventory_balances(company_id,provider,line_key,product_key,order_number,sequence_no,source_hash,ordered,cancelled,returned,consumed,placed_at,updated)
+    VALUES(2,'Hepsiburada',?,?,'private',1,'x',1,0,0,1,?,?)",[$line,$card,gmdate('c',$now-45),gmdate('c',$now-20)]);
+$before=$count();
+$zero=[...$changed,'quantity'=>0,'saleActive'=>false];
+$catalog->observe(2,'Hepsiburada',$zero);
+$first=$latest();
+$notice=$notifications->detail(2,(int)$first['id']);
+check(($notice['saleStock']['lineKey']??null)===$line&&$notice['saleStock']['count']===1&&$notice['saleStock']['target']===0
+    &&$notice['saleStock']['status']==='pending'&&$notice['saleStock']['channels']===[]
+    &&str_contains($notice['message'],'1 → 0 adet')&&str_contains($notice['message'],'Satışa kapandı')
+    &&!str_contains($first['payload'],'private'),'Sale proof, quantity and no order number');
+$catalog->observe(2,'Pazarama',$zero);
+check($count()===$before+1&&$notifications->detail(2,(int)$first['id'])['saleStock']['providers']===['Hepsiburada','Pazarama'],'One sale, two observed channels');
+$catalog->observe(2,'Pazarama',$changed);
+check($count()===$before+2&&!isset($notifications->detail(2,(int)$latest()['id'])['saleStock']),'Restock is independent');
+$db->pdo->rollBack();
+
+$db->pdo->beginTransaction();
+$db->run("UPDATE companies SET name='FIESTA ANKASTRE' WHERE id=2");
+$catalog->observe(2,'Pazarama',$changed);
+$db->run("UPDATE inventory_listings SET observed_at=? WHERE company_id=2 AND remote_id='id-1'",[gmdate('c',$now-120)]);
+$db->run("INSERT INTO inventory_balances(company_id,provider,line_key,product_key,order_number,sequence_no,source_hash,ordered,cancelled,returned,consumed,placed_at,updated)
+    VALUES(2,'Hepsiburada',?,?,'private',1,'x',1,0,0,1,?,?)",[$line,$card,gmdate('c',$now-45),gmdate('c',$now-20)]);
+$revision=str_repeat('d',24);
+Omnigo\MarketplaceStockSchema::install($db);
+$db->run("INSERT INTO inventory_marketplace_stock_sync(company_id,product_key,revision,provider,movement,event_from,observed_after,next_run)
+    VALUES(2,?,?,'Hepsiburada',-1,?,?,0)",[$card,$revision,$now-45,$now-20]);
+$before=$count();
+$catalog->observe(2,'Hepsiburada',$zero);
+$first=$latest();
+check($notifications->detail(2,(int)$first['id'])['saleStock']['revision']===$revision,'Sale linked to its own stock revision');
+$db->run("INSERT INTO marketplace_stock_requests(company_id,request_id,product_key,listing_key,sku,remote_id,quantity,source_quantity,connection_version,request_hash,state,submitted_at,actor_id,created,updated)
+    VALUES(2,?,?,?,'ST-1','id-1',0,1,1,'x','succeeded',?,1,?,?)",
+    ['pilot:pazarama:sync-'.$revision.'-'.str_repeat('f',16),$card,hash('sha256','id-1'),$now-10,gmdate('c',$now-10),gmdate('c')]);
+$db->run('SAVEPOINT check_failure');
+$db->run('CREATE TABLE IF NOT EXISTS inventory_catalog_jobs(company_id INTEGER,provider TEXT,last_success TEXT,error TEXT)');
+$db->run("INSERT INTO inventory_catalog_jobs(company_id,provider,last_success) VALUES(2,'pazarama',?)",[gmdate('c')]);
+$watch=new Omnigo\SaleStockFailure($db);
+$current=(new Omnigo\InventoryCommonStock($db))->pending(2,$card);
+$db->run("UPDATE marketplace_stock_requests SET state='uncertain',updated=? WHERE company_id=2",[gmdate('c',$now-60)]);
+$watch->inspect(2,$current,0);
+check($count()===$before+1,'Uncertain is not failed');
+$db->run("UPDATE marketplace_stock_requests SET state='failed' WHERE company_id=2");
+$watch->inspect(2,$current,0);
+check($count()===$before+1,'Old reading cannot prove failure');
+$db->run("UPDATE inventory_listings SET observed_at=? WHERE company_id=2 AND provider='Pazarama'",[gmdate('c')]);
+$watch->inspect(2,$current,0);
+$watch->inspect(2,$current,0);
+$failure=$notifications->detail(2,(int)$latest()['id']);
+check($count()===$before+2&&$failure['saleStock']['status']==='failed'&&$failure['saleStock']['channels'][0]['provider']==='Pazarama','One verified failure follow-up');
+check(NotificationCategory::forEvent('operation',$failure)==='marketplaces','Sale warning belongs in marketplace notices');
+$db->run('ROLLBACK TO check_failure');
+$catalog->observe(2,'Pazarama',$zero);
+check($count()===$before+1&&$notifications->detail(2,(int)$first['id'])['saleStock']['providers']===['Hepsiburada','Pazarama'],'Confirmed sync must not generate another sale');
+$db->pdo->rollBack();
 $db->run("UPDATE inventory_listings SET observed_at=? WHERE company_id=2 AND provider='Hepsiburada' AND remote_id='id-1'",[gmdate('c',$now-80)]);
 InventoryProgress::recordVerifiedPass($db,2,'hepsiburada',$now-20,$now);
 check($count()===5&&$notifications->detail(2,(int)$latest()['id'])['marketplaceChange']['status']==='removed','Verified disappearance is linked to the former offer');

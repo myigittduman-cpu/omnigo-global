@@ -243,9 +243,11 @@ final class InventoryCommonStock
                 ['{}',time(),$this->detailKey($company,$key),$pending['detail_version']]);
             return null;
         }
-        $snapshots=(new InventorySourceStock($this->db))->forKeys($company,[$key],includeCataloguePresence:true);
+        $snapshots=(new InventorySourceStock($this->db))->forKeys($company,[$key],includeCataloguePresence:true,preserveListingKeys:true);
         $sources=[];
-        foreach($snapshots[$key]??[] as $offer){
+        foreach($snapshots[$key]??[] as $id=>$offer){
+            // Match the exact current listing again when reading its movement evidence.
+            $offer['listingKey']=substr($id,strlen($offer['provider'])+1);
             if(isset($movements[$offer['provider']])&&($offer['catalogPresent']??true))$sources[$offer['provider']][]=$offer;
         }
         $base=isset($pending['verified_base'])?(int)$pending['verified_base']:null;
@@ -288,7 +290,7 @@ final class InventoryCommonStock
     {
         $sellerRows=InventorySourceStock::excludeCatalogOnlySql($this->db);
         $listing=$this->db->all("SELECT l.remote_id,l.evidence FROM inventory_listings l WHERE l.company_id=? AND l.product_key=? AND l.provider=?
-            AND l.sku=? AND l.remote_id NOT LIKE 'order-sku:%' AND $sellerRows LIMIT 2",[$company,$key,$source['provider'],$source['sku']]);
+            AND l.sku=? AND l.listing_key=? AND l.remote_id NOT LIKE 'order-sku:%' AND $sellerRows LIMIT 2",[$company,$key,$source['provider'],$source['sku'],$source['listingKey']]);
         if(count($listing)!==1)return false;
         if(!empty($move['restockRequired'])){
             $evidence=json_decode($listing[0]['evidence'],true);

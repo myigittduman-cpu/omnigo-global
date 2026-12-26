@@ -94,6 +94,17 @@ try{
         $evidence=['listing'=>'source-n11','changes'=>['quantity'=>['before'=>$before,'after'=>$after]]];
         $db->run('INSERT INTO audit(company_id,action,after_value,created) VALUES(?,?,?,?)',[2,'catalog_observed:n11',json_encode($evidence,JSON_THROW_ON_ERROR),$now]);
     };
+    $db->pdo->beginTransaction();
+    $observe(1,0);
+    $db->run("INSERT INTO inventory_listings SELECT company_id,provider,?, ?,product_key,sku,evidence,1,observed_at FROM inventory_listings WHERE company_id=2 AND provider='n11'",[str_repeat('9',64),'retired']);
+    check($common->sourceQuantity(2,$common->pending(2,$card))===null,'Two current offers must block automatic updates');
+    $db->run("INSERT OR REPLACE INTO inventory_catalog_verified_passes VALUES(2,'n11',?,?)",[time()-45,time()]);
+    $db->run("UPDATE inventory_listings SET observed_at=? WHERE remote_id='retired'",[gmdate('c',time()-86400)]);
+    $db->run("UPDATE audit SET after_value=replace(after_value,'source-n11','retired') WHERE action='catalog_observed:n11'");
+    check($common->sourceQuantity(2,$common->pending(2,$card))===null,'Archived audit cannot authorize a stock movement');
+    $db->run("UPDATE audit SET after_value=replace(after_value,'retired','source-n11') WHERE action='catalog_observed:n11'");
+    check($common->sourceQuantity(2,$common->pending(2,$card))===0,'Last sale on the current offer must survive an archived SKU duplicate');
+    $db->pdo->rollBack();
     $observe(5,4);
     $db->run("UPDATE inventory_listings SET source_quantity=8 WHERE provider='Trendyol'");
     check($dispatch->tick(),'The verified sale is ready for the compatible peer.');

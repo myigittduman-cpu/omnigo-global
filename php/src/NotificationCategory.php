@@ -32,7 +32,7 @@ final class NotificationCategory
     public static function forEvent(string $type,array $payload=[]):string
     {
         if($type==='operation'){
-            if(StoreSetupRun::isNotice($payload))return 'marketplaces';
+            if(isset($payload['saleStock'])||StoreSetupRun::isNotice($payload))return 'marketplaces';
             if(array_intersect(self::STOCK_EVENTS,$payload['events']??[]))return 'stocks';
             if(CustomerOrderNotifications::event($payload)!==null)return 'customer-orders';
             if(array_intersect(self::PAYMENT_EVENTS,$payload['events']??[]))return 'payments';
@@ -43,7 +43,7 @@ final class NotificationCategory
     {
         if($category==='setup')return self::setupCondition($type,$payload);
         $condition=match($category){
-            'stocks'=>self::eventCondition($payload,self::STOCK_EVENTS),
+            'stocks'=>"(".self::eventCondition($payload,self::STOCK_EVENTS)." AND COALESCE($payload,'{}') NOT LIKE '%\"saleStock\":%')",
             'payments'=>self::eventCondition($payload,self::PAYMENT_EVENTS),
             'customer-orders'=>'('.implode(' OR ',array_map(
                 fn(string $key)=>'('.CustomerOrderNotifications::condition($payload,$key).')',

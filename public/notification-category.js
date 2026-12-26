@@ -38,7 +38,7 @@ export const notificationFeedCategory=(state,category)=>state.user?.role==='clie
  ?(clientMarketplaceAlerts(state)?'client-marketplaces':'setup'):category;
 export function categoryForNotification(item){
  if(item.type==='operation'){
-  if(isMarketplaceChangeNotice(item))return 'stocks';
+  if(isMarketplaceChangeNotice(item))return item.saleStock?'marketplaces':'stocks';
   if(item.events?.includes('store_setup_completed'))return 'marketplaces';
   if(item.events?.some(key=>['inventory_low','inventory_order_card_matched','inventory_restocked','inventory_adjusted','purchase_price_updated','purchase_price_import_completed'].includes(key)))return 'stocks';
   if(customerOrderEvent(item))return 'customer-orders';

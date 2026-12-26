@@ -135,7 +135,7 @@ final class MarketplaceCatalogChanges
             $this->db->run("INSERT INTO inventory_change_events(company_id,event_key,product_key,actor_id,payload,state,created) VALUES(?,?,?,0,?,'catalog_review',?)",[$company,$key,$product,$payload,$now]);
         }
         $this->db->run('INSERT INTO audit(company_id,action,after_value,created) VALUES(?,?,?,?)',[$company,'catalog_observed:'.$provider,$payload,$now]);
-        (new MarketplaceChangeNotice($this->db))->publish($company,$this->db->insertId(),$entry,$old['listing_key']??null);
+        (new MarketplaceChangeNotice($this->db))->publish($company,$this->db->insertId(),$entry,$old['listing_key']??null,$old['observed_at']??null);
     }
 
     private function readback(int $company,string $provider,array $row,array $evidence,array $changes,string $status='changed'): void

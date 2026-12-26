@@ -42,6 +42,8 @@ final class InventoryCommonStockDispatch
             $this->review($company,$stock);
             return true;
         }
+        try{(new SaleStockFailure($this->db))->inspect($company,$stock,$wanted);}
+        catch(\Throwable $error){error_log('Sale stock check: '.get_class($error));}
         $actor=$this->actor();
         if(!$actor)return true;
 

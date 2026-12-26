@@ -6,7 +6,7 @@ import {notificationView,hasNotificationDetail,marketplaceChangeDestination} fro
 import {workspaceToken} from '../public/workspace-context.js';
 import {categoryForNotification} from '../public/notification-category.js';
 import {notificationList} from '../public/notification-view.js';
-import {operationNotificationTitle} from '../public/operation-notification.js';
+import {operationNotificationTitle,operationNotificationDetail} from '../public/operation-notification.js';
 
 const change={
  type:'operation',id:78,companyId:1,events:['marketplace_product_changed'],
@@ -22,6 +22,34 @@ test('Ürün değişikliği zilde stok grubunda ürün adı, pazaryeri, kod ve d
  assert.doesNotMatch(list,/Sipariş|<ürün>/);
  assert.doesNotMatch(notificationList({items:[change]},'','all','marketplaces',true),/operation:78/);
  assert.equal(operationNotificationTitle(change),'Pazaryeri ürün bilgileri değişti');
+});
+test('Satış bildirimi yalnız pazaryeri grubunda görünür ve tüm kanallar için erken başarı bildirmez',()=>{
+ const sale={...change,saleStock:{count:1,source:'n11',target:0,status:'pending',channels:[]}};
+ assert.equal(categoryForNotification(sale),'marketplaces');
+ const list=notificationList({items:[sale]},'','all','marketplaces',true);
+ assert.match(list,/Satış nedeniyle stok 1 adet azaldı\. Diğer pazaryerlerinde aktarım sorunu olursa ayrıca bildirilecek\./);
+ assert.doesNotMatch(list,/tüm pazaryerlerinde|Güncellenemeyen|Fiyat, Stok/);
+ assert.doesNotMatch(notificationList({items:[sale]},'','all','stocks',true),/operation:78/);
+ assert.match(operationNotificationDetail(sale),/Satış sonrası stok<\/dt><dd>0<\/dd>/);
+ assert.equal(notificationView(sale,'client'),null);
+ const state={user:{role:'admin',id:2},company:2};
+ assert.equal(marketplaceChangeDestination(sale,state,workspaceToken(state)),null);
+});
+test('Aktarım uyarısı başarısız kanalları nedenleriyle güvenli biçimde gösterir',()=>{
+ const failure={...change,saleStock:{count:1,source:'n11',target:0,status:'failed',channels:[
+  {provider:'<kanal>',status:'failed',quantity:1,reason:'<img onerror=alert(1)>'},
+  {provider:'Teknosa',status:'failed',quantity:null,reason:'Doğrulama bekleniyor'},
+  {provider:'Amazon',status:'verified',quantity:0},{provider:'PTT AVM',status:'pending',quantity:3}
+ ]}};
+ const list=notificationList({items:[failure]},'','all','marketplaces',true);
+ const detail=operationNotificationDetail(failure);
+ for(const html of [list,detail]){
+  assert.match(html,/is-error">Güncellenemeyen pazaryeri var/);
+  assert.doesNotMatch(html,/Amazon|PTT AVM|<img onerror|<kanal>|<ürün>|null adet/);
+ }
+ assert.match(detail,/&lt;kanal&gt;.*&lt;img onerror=alert\(1\)&gt;/);
+ assert.match(detail,/Son okunan stok 1 adet/);
+ assert.match(detail,/Teknosa.*Doğrulama bekleniyor/);
 });
 test('Değişiklik hedefi doğrulanmış stok kartı, işlem ve şirket bilgilerini korur',()=>{
  const state={user:{role:'admin',id:2},company:1},token=workspaceToken(state);
