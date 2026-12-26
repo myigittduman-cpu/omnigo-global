@@ -20,6 +20,7 @@ final class PaymentCalendar
             && (new CustomerPermissions($this->db,$company))->allows($user,'payments')))
             ? (new UpcomingPaymentForecast($this->db))->read($company,$payments,$channels,$allowed,$channel,$admin,$captureForecast) : null;
         if(isset($forecast['manualChannels']))$forecast['manualChannels']=ShopifyPageScope::names($forecast['manualChannels'],$shopify);
+        if(isset($forecast['recordChannels']))$forecast['recordChannels']=ShopifyPageScope::names($forecast['recordChannels'],$shopify);
         $payments=array_values(array_filter($payments,static fn(array $p):bool=>empty($p['integration'])
             &&empty($p['paymentStateUnknown'])&&empty($p['excludedFromTotals'])&&in_array($p['channel'],$allowed,true)));
         $periodView=$periodStart!==null&&$forecast!==null;

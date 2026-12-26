@@ -10,7 +10,7 @@ import {paymentIsApproved} from './payment-approval.js';
 import {payoutSourceWarning} from './payout-source-warning.js';
 export {paymentDueDefault,paymentRowsHtml} from './payment-form-view.js';
 export function collectPaymentLines(form,{includeEmpty=false}={}){return [...form.querySelectorAll('[data-payment-line]')].map(line=>({section:line.dataset.paymentLine,label:line.querySelector('[data-line-label]').value.trim(),amountCents:paymentAmount(line.querySelector('[data-line-amount]').value,{optional:true,negative:true}),rateBasisPoints:paymentAmount(line.querySelector('[data-line-rate]').value,{optional:true,rate:true})})).filter(row=>includeEmpty||row.amountCents!==null||row.rateBasisPoints!==null);}
-export function manualPaymentForm(record,state,onSave,{expectedDate,preferredChannel,warnings,availableChannels}={}){
+export function manualPaymentForm(record,state,onSave,{expectedDate,preferredChannel,warnings,availableChannels,forecastChannels=state.data.forecastChannels}={}){
  if(state.user.role!=='admin'){toast(i18nT('Hakedişleri yalnız yönetici düzenleyebilir.'));return;}
  if(record?.integration||record?.archivedAt)return;
  const company=state.company;
@@ -20,13 +20,30 @@ export function manualPaymentForm(record,state,onSave,{expectedDate,preferredCha
  const dialog=openDialog(record?i18nT('Hakedişi düzelt'):i18nT('Hakediş ekle'),payoutSourceWarning(warnings)+paymentFormHtml(r,channels,channel),{className:'payment-form-dialog'});
  const form=dialog.querySelector('form'),drafts=new Map();let selected=channel,busy=false;form.noValidate=true;
  bindMoneyInputs(form);
+ const status=form.elements.status;
+ const pending=status.querySelector('option[value="pending"]');
+ const placeholder=new Option(i18nT('Ödeme durumu seçin'),'');
+ placeholder.disabled=true;
+ status.required=true;
+ function syncForecast(){
+  const allowed=!forecastChannels||forecastChannels.includes(selected)||(r.status==='pending'&&r.channel===selected);
+  pending.disabled=pending.hidden=!allowed;
+  if(!allowed&&status.value==='pending'){
+   status.prepend(placeholder);
+   status.value='';
+  }else if(allowed&&!status.value){
+   status.value='pending';
+   placeholder.remove();
+  }
+ }
+ syncForecast();
  function updateCounts(){for(const group of form.querySelectorAll('[data-payment-group]')){const count=[...group.querySelectorAll('[data-payment-line]')].filter(line=>line.querySelector('[data-line-amount]').value.trim()||line.querySelector('[data-line-rate]').value.trim()).length;group.querySelector('[data-payment-count]').textContent=count?i18nText`${count} kalem girildi`:i18nT('Kalem girilmedi');}}
  form.addEventListener('input',updateCounts);
  form.addEventListener('invalid',event=>revealPaymentField(event.target),true);
  function showLines(rows){form.querySelector('[data-payment-lines]').innerHTML=paymentRowsHtml(rows);form.querySelector('[data-template-note]').textContent=paymentTemplateNote(selected);updateCounts();}
  showLines(r.details?.length?r.details:paymentTemplate(channel));
  form.elements.channel.onchange=()=>{
-  try{drafts.set(selected,collectPaymentLines(form,{includeEmpty:true}));selected=form.elements.channel.value;showLines(drafts.get(selected)||paymentTemplate(selected));form.querySelector('.form-error').textContent='';}
+  try{drafts.set(selected,collectPaymentLines(form,{includeEmpty:true}));selected=form.elements.channel.value;syncForecast();showLines(drafts.get(selected)||paymentTemplate(selected));form.querySelector('.form-error').textContent='';}
   catch(error){form.elements.channel.value=selected;form.querySelector('.form-error').textContent=error.message;toast(error.message);}
  };
  const toggle=()=>{const paid=form.elements.status.value==='paid',verified=form.elements.verification.value==='confirmed';form.querySelector('[data-paid-fields]').hidden=!paid;for(const key of ['actualCents','paidDate']){form.elements[key].disabled=!paid;form.elements[key].required=paid;}form.elements.verificationSource.closest('label').hidden=!verified;form.elements.verificationSource.disabled=!verified;form.elements.verificationSource.required=verified;};toggle();form.elements.status.onchange=toggle;form.elements.verification.onchange=toggle;

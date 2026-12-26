@@ -75,7 +75,9 @@ $finance->writeState($connected, UpcomingPayoutAdapter::stateKey('hepsiburada'),
 $calendar = new PaymentCalendar($db);
 $before = $calendar->report($admin,$connected,$from,$to,'all',true,true)['upcoming'];
 check($before['estimatedCents'] === 242500 && in_array('Trendyol',$before['manualChannels'],true), 'Trendyol girişinden önce mevcut otomatik kaynak aynı olmalı.');
-check(in_array('Hepsiburada',$calendar->report($admin,$connected,$from,$to,'Hepsiburada',true)['upcoming']['manualChannels'],true), 'Otomatik pazaryeri filtresinde elle giriş açık olmalı.');
+check(in_array('Hepsiburada',$before['recordChannels'],true)&&!in_array('Hepsiburada',$before['manualChannels'],true),'Otomatik kanalda yalnız gerçekleşen ödemeler girilebilir.');
+deny(fn()=>$repo->save($admin,$connected,'payments',[...$payout,'channel'=>'Hepsiburada'],null),409);
+deny(fn()=>$repo->save($admin,$connected,'payments',[...$payout,'channel'=>'Hepsiburada','source'=>'Omnigo girişi'],null),409);
 check($before['manualForecastChannels']===['Trendyol'], 'Etiket yalnız bağlı ve manuel çalışan pazaryerine aittir.');
 foreach([$pending,$unselected,$disabled,$readyButInactive] as $company){
     check($calendar->report($admin,$company,$from,$to,'all',true)['upcoming']['manualForecastChannels']===[],
@@ -113,8 +115,9 @@ foreach (['VİZYONA','FIESTA ANKASTRE','TERZİOĞLU SHOP'] as $shop) {
     $finance->writeState($shopId,'upcoming_idefix',['published'=>['connection'=>$store->connection($shopId,'idefix'),
         'days'=>[$date=>12500],'checkedAt'=>time()-5400]],null);
     $automatic=$forecastForShop();
-    check($automatic['manualForecastChannels']===['Trendyol'] && $automatic['manualChannels']===$beforePanel['manualChannels'],
-        'Geciken idefix okuması ve PTT devri manuel etiketini geri getirmemeli, giriş izni korunmalı.');
+    check($automatic['manualForecastChannels']===['Trendyol'] && $automatic['recordChannels']===$beforePanel['recordChannels']
+        && !array_intersect(['PTT AVM','idefix','Koçtaş'],$automatic['manualChannels'])&&in_array('Trendyol',$automatic['manualChannels'],true),
+        'Otomatik tahminler elle girilmez, ödeme ve Trendyol tahmini korunur.');
     check($automatic['remainingCents']===0,'Süresi geçen tahmin ve devreden borç toplama girmemeli.');
     $db->run("UPDATE records SET version=version+1 WHERE company_id=? AND kind='integration_idefix'",[$shopId]);
     check($forecastForShop()['manualForecastChannels']===['idefix','Trendyol'],'Eski bağlantı etiketi değiştirmemeli.');
@@ -177,7 +180,11 @@ $review->approve($admin,$connected,$removalProposal['key'],$removalProposal['rev
 check(!in_array($accepted['id'],array_column($calendar->report($admin,$connected,$from,$to,'all',true,true)['upcoming']['periodItems'],'id'),true),
     'Kaldırılan satır kaynak yenilendiğinde ve yeni tutar onaylandığında geri gelmemeli.');
 check((new UpcomingPayoutStore($db))->rows($connected,['Hepsiburada'],$from)[0]['amountCents']===280000,'Otomatik aktarım kaynağı güncellenmeye devam etmeli.');
-$replacement=$repo->save($admin,$connected,'payments',[...$payout,'channel'=>'Hepsiburada','expectedCents'=>275000],null);
+// Simulate a record created before the first successful publication.
+$finance->writeState($connected,$sourceKey,[],$finance->state($connected,$sourceKey));
+$replacement=$repo->save($admin,$connected,'payments',[...$payout,'channel'=>'Hepsiburada','expectedCents'=>274000],null);
+$refreshSource(280000);
+$replacement=$repo->save($admin,$connected,'payments',[...$payout,'channel'=>'Hepsiburada','expectedCents'=>275000,'version'=>$replacement['version']],$replacement['id']);
 $manualReport=$calendar->report($admin,$connected,$from,$to,'all',true,true);
 $hepsiburadaRows=array_column(array_filter($manualReport['upcoming']['periodItems'],fn($row)=>$row['channel']==='Hepsiburada'),null,'date');
 check(($hepsiburadaRows[$date]['id']??null)===$replacement['id']&&$hepsiburadaRows[$date]['amountCents']===275000

@@ -65,7 +65,9 @@ export function openPaymentDay({day,report,getReport=()=>report,state,onSave,onP
    }
    if(canManage&&button.hasAttribute('data-day-payment-add')){
     const latest=getReport();
-    showChild(()=>manualPaymentForm(null,state,afterSave,{expectedDate:day,preferredChannel:latest?.channel,warnings:latest?.upcoming?.sourceWarnings,availableChannels:latest?.upcoming?.manualChannels}));return;
+    const upcoming=latest?.upcoming;
+    showChild(()=>manualPaymentForm(null,state,afterSave,{expectedDate:day,preferredChannel:latest?.channel,warnings:upcoming?.sourceWarnings,
+     availableChannels:upcoming?.recordChannels??upcoming?.manualChannels,forecastChannels:upcoming?.manualChannels}));return;
    }
    if(canManage&&onPaymentNotice&&button.hasAttribute('data-payment-notice')){
     void closeDialogThen(dialog,()=>{if(current())onPaymentNotice(open);});return;

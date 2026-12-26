@@ -8,11 +8,59 @@ final class UpcomingManualPayout
 
     public static function channels(Database $db, int $company, array $active): array
     {
-        // Manual forecasts are useful even for connected markets: a seller may
-        // enter a correction or a payout that the marketplace API does not expose.
-        // Keep this list aligned with the reporting channels, not connection state.
+        // Receipts and corrections remain available independently of the forecast source.
         $names=[...Repository::CHANNELS,...array_column(CustomerMarketplaces::directPayoutChannels($db,$company),'name')];
         return array_values(array_filter($names,static fn(string $name):bool=>MarketplaceVisibility::visible($name)));
+    }
+
+    /** Only a verified forecast feed on the current connection replaces new manual estimates. */
+    public static function forecastChannels(Database $db,int $company,array $channels):array
+    {
+        $requested=array_intersect(MarketplaceCatalog::LABELS,$channels);
+        unset($requested['trendyol'],$requested['amazontr'],$requested['shopify']);
+        if(!$requested||!PazaramaCommissionStore::available($db))return array_values($channels);
+        $automatic=[];
+        $health=new MarketplaceServiceHealth($db);
+        foreach(['pttavm','idefix'] as $provider){
+            if(isset($requested[$provider])&&$health->hasPublishedPanelForecast($company,$provider)){
+                $automatic[]=$requested[$provider];
+            }
+        }
+        if(isset($requested['koctas'])&&MarketplaceFinanceRead::latest($db,$company,'koctas')){
+            $automatic[]=$requested['koctas'];
+        }
+        // A scheduled job alone (including a MER-2 response) is not a completed publication.
+        $feeds=array_intersect_key(UpcomingPayoutAdapter::JOBS,$requested);
+        if(isset($requested['koctas'])&&!in_array($requested['koctas'],$automatic,true)
+            &&isset(UpcomingPayoutSource::panels($db,$company)['koctas']))$feeds['koctas']=true;
+        if($feeds){
+            $keys=[];
+            foreach(array_keys($feeds) as $provider)$keys[UpcomingPayoutAdapter::stateKey($provider)]=$provider;
+            $slots=implode(',',array_fill(0,count($keys),'?'));
+            $rows=$db->all("SELECT provider,payload FROM finance_sync WHERE company_id=? AND provider IN ($slots)",[$company,...array_keys($keys)]);
+            $store=new UpcomingPayoutStore($db);
+            foreach($rows as $row){
+                $provider=$keys[$row['provider']];
+                $published=json_decode($row['payload'],true,64,JSON_THROW_ON_ERROR)['published']??[];
+                $at=$published['checkedAt']??null;
+                if(!is_int($at)||$at<=0||$at>time()||!is_array($published['days']??null))continue;
+                $connection=$store->connection($company,$provider);
+                if($connection!==null&&($published['connection']??null)===$connection)$automatic[]=$requested[$provider];
+            }
+        }
+        if(isset($requested['ciceksepeti'])&&isset(CicekPayoutPanel::health($db,$company)['lastSuccessAt'])){
+            $automatic[]=$requested['ciceksepeti'];
+        }
+        foreach(['mediamarkt','teknosa'] as $provider){
+            if(!isset($requested[$provider]))continue;
+            foreach(DirectMarketplaceFinance::billingItems($db,$company,$provider) as $item){
+                if(($item['state']??null)==='pending'&&!empty($item['expectedDate'])){
+                    $automatic[]=$requested[$provider];
+                    break;
+                }
+            }
+        }
+        return array_values(array_diff($channels,$automatic));
     }
 
     /** Called under the company write lock used by all payment records. */

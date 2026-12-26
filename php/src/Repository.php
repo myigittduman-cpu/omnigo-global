@@ -50,6 +50,10 @@ final class Repository
             // Serialise writes per company, including duplicate period checks.
             if ($manualForecast && !$this->db->mysql()) $this->db->run('UPDATE records SET version=version WHERE 1=0');
             $this->db->one('SELECT id FROM companies WHERE id=?'.$this->db->lock(),[$company]);
+            if ($kind==='payments' && $id===null && $value['status']==='pending'
+                && !UpcomingManualPayout::forecastChannels($this->db,$company,[$value['channel']])) {
+                Http::fail(409,'Bu pazaryerinin beklenen hakedişi otomatik alınıyor.');
+            }
             if ($manualForecast && ($record=UpcomingManualPayout::existing($this->db,$this,$user,$company,$value))) {
                 if ($record['source'] === $value['source'] && $record['expectedCents'] === $value['expectedCents']) return $record;
                 $id = $record['id'];
@@ -66,6 +70,10 @@ final class Repository
             if ($existing && ($data['version']??null) !== (int)$existing['version']) Http::fail(409,'Bu kayıt başka bir işlemde değişti. Sayfayı yenileyin.');
             if($existing&&$kind==='payments'){
                 $previous=json_decode($existing['payload'],true,32,JSON_THROW_ON_ERROR);
+                if ($value['status']==='pending' && ($previous['status']!=='pending' || $previous['channel']!==$value['channel'])
+                    && !UpcomingManualPayout::forecastChannels($this->db,$company,[$value['channel']])) {
+                    Http::fail(409,'Bu pazaryerinin beklenen hakedişi otomatik alınıyor.');
+                }
                 if(!empty($previous['integration'])||!empty($previous['archivedAt']))Http::fail(409,'Bu hakediş arşivdedir. Yeni bir manuel hakediş ekleyin.');
                 $value=PaymentApproval::afterCorrection($previous,$value,($data['correctApproved']??false)===true);
                 if(isset($previous['upcomingReceiptSource']))$value['upcomingReceiptSource']=$previous['upcomingReceiptSource'];
@@ -193,6 +201,7 @@ final class Repository
             $reportChannels=CustomerMarketplaces::payoutChannels([...$reportChannels,...$direct],$allPayments);
             $paymentChannels=array_column($reportChannels,'name');
             if($user['role']==='admin')$result['paymentChannels']=ShopifyPageScope::names(UpcomingManualPayout::channels($this->db,$company,$paymentChannels),$shopify);
+            if(isset($result['paymentChannels']))$result['forecastChannels']=UpcomingManualPayout::forecastChannels($this->db,$company,$result['paymentChannels']);
             $result['upcoming']=(new UpcomingPaymentForecast($this->db))->read($company,$allPayments,$reportChannels,$paymentChannels);
             $access=$result['workspaceAccess'];
             if($user['role']==='admin'||(!empty($access['grants']['overview']['view'])&&!isset($access['overviewSections']))){
