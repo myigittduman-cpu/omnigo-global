@@ -45,13 +45,16 @@ final class ShopifyRead
             'writeAccess'=>!array_diff(['write_products','write_inventory'],$scopes)];
     }
 
-    public function orders(?string $cursor,string $start,string $end):array
+    public function orders(?string $cursor,string $start,string $end,bool $byCreation=false):array
     {
+        $date=$byCreation?'created_at':'updated_at';
+        $sort=$byCreation?'CREATED_AT':'UPDATED_AT';
         $fields='pageInfo{hasNextPage endCursor} nodes{id sku title quantity}';
-        $data=($this->graphql)('query($after:String,$filter:String!){orders(first:10,after:$after,query:$filter,sortKey:UPDATED_AT){
+        $data=($this->graphql)('query($after:String,$filter:String!){orders(first:10,after:$after,query:$filter,sortKey:'.$sort.'){
             pageInfo{hasNextPage endCursor} nodes{id name test totalReceivedSet{shopMoney{amount currencyCode}} totalRefundedSet{shopMoney{amount currencyCode}} createdAt cancelledAt displayFulfillmentStatus currentTotalPriceSet{shopMoney{amount currencyCode}}
-            lineItems(first:50){'.$fields.'}}}}',['after'=>$cursor,'filter'=>"updated_at:>='$start' AND updated_at:<='$end'"]);
+            lineItems(first:50){'.$fields.'}}}}',['after'=>$cursor,'filter'=>"{$date}:>='$start' AND {$date}:<='$end'"]);
         $orders=$data['orders'];
+        if(!is_array($orders['nodes']??null)||!array_is_list($orders['nodes']))throw new SyncFailure(502);
         foreach($orders['nodes'] as &$row){
             $lines=$row['lineItems'];
             $seen=[];

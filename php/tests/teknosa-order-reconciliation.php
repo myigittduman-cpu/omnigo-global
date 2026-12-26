@@ -30,11 +30,17 @@ try{
     checkTeknosa(isset(DirectMarketplaceTransfers::adapters($db,$store)[$job]),'Worker registration');
     checkTeknosa($transfer->status(1,'teknosa')['reconciliation']['state']==='pending','New connection');
     $db->run('DELETE FROM jobs WHERE provider=?',[$job]);
-    $db->run("INSERT INTO jobs(company_id,provider,next_run) VALUES(2,'Teknosa',0)");
+    foreach(DirectOrderReconciliation::PROFILES as $provider){
+        $db->run("INSERT INTO jobs(company_id,provider,next_run) VALUES(2,?,0)",[DirectMarketplaceTransfers::jobs($provider)['orders']]);
+    }
     DirectMarketplaceTransfers::scheduleNewReadJobs($db);
     DirectMarketplaceTransfers::scheduleNewReadJobs($db);
     $rows=$db->all('SELECT company_id FROM jobs WHERE provider=?',[$job]);
-    checkTeknosa(count($rows)===1&&(int)$rows[0]['company_id']===1,'Only Fiesta scheduled once');
+    checkTeknosa(count($rows)===2,'Existing connections in both companies scheduled once');
+    foreach(DirectOrderReconciliation::PROFILES as $provider){
+        $name=DirectMarketplaceTransfers::serviceJobs($provider)['reconciliation'];
+        checkTeknosa(count($db->all('SELECT id FROM jobs WHERE company_id=2 AND provider=?',[$name]))===1,'Missing reconciliation for '.$provider);
+    }
     $created=gmdate('c',time()-3600);
     $item=['order_id'=>'test','created_date'=>$created,'order_state'=>'SHIPPED','total_price'=>'100.09',
         'currency_iso_code'=>'TRY','order_lines'=>[['order_line_id'=>'line','offer_sku'=>'SKU','quantity'=>1]]];
@@ -63,5 +69,30 @@ try{
     checkTeknosa($result['state']==='issue'&&$result['counts']['amount']===1,'Amount discrepancy');
     $saved=json_decode($db->one("SELECT payload FROM recent_orders WHERE company_id=1 AND provider='teknosa'")['payload'],true,64,JSON_THROW_ON_ERROR);
     checkTeknosa($saved['grossCents']===10009,'Reconciliation does not overwrite sales');
+    $item['total_price']='100.09';
+    $item['order_lines'][0]=['order_line_id'=>'line','offer_sku'=>'SKU','quantity'=>2,'price'=>'100.09',
+        'order_line_state'=>'RECEIVED','cancelations'=>[],'refunds'=>[]];
+    $item['order_state']='RECEIVED';
+    $creation=false;
+    (new DirectMarketplaceSyncAdapter($db,$store,'teknosa','orders',$client))->syncReadOnly(1,time()+10);
+    $creation=true;
+    $item['order_lines'][0]['refunds'][]=['amount'=>'40.02','quantity'=>1,'refund_state'=>'REFUNDED'];
+    $reader->syncReadOnly(1,time()+10);
+    $result=$transfer->status(1,'teknosa')['reconciliation']['comparison'];
+    checkTeknosa($result['counts']['amount']===1&&$result['matchedCount']===0,'Changed refund with unchanged order status and price');
 }finally{unlink($key);}
 echo "Teknosa order reconciliation passed.\n";
+
+$failed=['state'=>'issue','total'=>1,'from'=>'2026-01-01T00:00:00+00:00','through'=>'2026-01-08T00:00:00+00:00'];
+$newer=['state'=>'healthy','total'=>0,'from'=>'2026-01-12T00:00:00+00:00','through'=>'2026-01-19T00:00:00+00:00'];
+$state=[];
+DirectOrderReconciliation::record($state,$failed);
+checkTeknosa($state['retryRange'],'Failed comparison must be revisited');
+$state['rechecking']=true;
+DirectOrderReconciliation::record($state,$failed);
+checkTeknosa(!$state['retryRange'],'Keep the current comparison running');
+DirectOrderReconciliation::record($state,$newer);
+checkTeknosa($state['comparison']['total']===1,'A clean new week cannot clear a previous issue');
+$state['rechecking']=true;
+DirectOrderReconciliation::record($state,array_replace($failed,['state'=>'healthy','total'=>0]));
+checkTeknosa(!isset($state['openRanges'])&&$state['comparison']['through']===$newer['through']&&$state['comparison']['total']===0,'Recheck preserves live watermark');

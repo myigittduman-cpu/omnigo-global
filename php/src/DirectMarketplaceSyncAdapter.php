@@ -36,7 +36,7 @@ final class DirectMarketplaceSyncAdapter implements ScheduledReadAdapter
         if(($state['connectionVersion']??null)!==$record['version'])$state=['connectionVersion'=>$record['version']];
         if($this->type==='reconciliation'&&isset($state['referenceStartedAt'])
             &&time()-$state['referenceStartedAt']>DirectOrderReconciliation::INTERVAL){
-            unset($state['referenceStartedAt'],$state['referenceDraft'],$state['from'],$state['through'],
+            unset($state['rechecking'],$state['referenceStartedAt'],$state['referenceDraft'],$state['from'],$state['through'],
                 $state['page'],$state['cursor'],$state['fingerprint']);
         }
         if($this->type==='finance'&&isset($state['financeStartedAt'])&&time()-$state['financeStartedAt']>21600){
@@ -92,7 +92,7 @@ final class DirectMarketplaceSyncAdapter implements ScheduledReadAdapter
             if(isset($state['lastThrough'])){
                 $last=(int)$state['lastThrough']-300;
                 // Replay late updates within the reconciliation window without skipping a backlog.
-                $from=in_array($this->provider,['ciceksepeti','teknosa','mediamarkt'],true)?min($from,$last):$last;
+                $from=in_array($this->provider,['ciceksepeti','teknosa','mediamarkt','shopify'],true)?min($from,$last):$last;
             }
             $start=(int)($state['from']??$from);$end=(int)($state['through']??min($through,$start+self::WEEK));
             $amazonDelivery=$this->provider==='amazontr'&&AmazonOrderDelivery::enabled($this->db,$companyId);
@@ -133,6 +133,13 @@ final class DirectMarketplaceSyncAdapter implements ScheduledReadAdapter
             $next=$batch['next'];
             $state['from']=$start;$state['through']=$end;
         }elseif($this->type==='reconciliation'){
+            // Alternate outstanding ranges with the current window so neither blocks the other.
+            if(!isset($state['referenceStartedAt'])&&!empty($state['retryRange'])&&!empty($state['openRanges'])){
+                $issue=reset($state['openRanges']);
+                $state['from']=strtotime($issue['from']);
+                $state['through']=strtotime($issue['through']);
+                $state['rechecking']=true;
+            }
             $state['referenceStartedAt']??=time();
             $state['through']??=time()-900;
             $state['from']??=$state['through']-DirectOrderReconciliation::WINDOW;
@@ -352,10 +359,9 @@ final class DirectMarketplaceSyncAdapter implements ScheduledReadAdapter
                 }
             }elseif($this->type==='reconciliation'&&isset($state['referenceRange'])){
                 [$from,$through]=$state['referenceRange'];
-                $previous=$state['comparison']??[];
-                $state['comparison']=DirectOrderReconciliation::compare(
+                $check=DirectOrderReconciliation::compare(
                     $this->db,$company,$this->provider,$state['referenceDraft'],$from,$through);
-                $state['comparison']['verifiedSince']=DirectOrderSales::continuousStart($previous,$state['comparison']);
+                DirectOrderReconciliation::record($state,$check);
                 if($state['comparison']['total']>0){
                     $runs=min(3,1+(int)($state['comparisonRetryCount']??0));
                     $state['comparisonRetryCount']=$runs;

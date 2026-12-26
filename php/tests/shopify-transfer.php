@@ -42,6 +42,9 @@ try{
     $transport=static function($url,$headers,$deadline,$body)use($end){
         if(str_ends_with($url,'/access_token'))return ['access_token'=>'fixture-token'];
         $request=json_decode($body,true,flags:JSON_THROW_ON_ERROR);
+        if(str_contains($request['query'],'orders(first:10')){
+            check(str_contains($request['query'],'sortKey:UPDATED_AT')&&str_contains($request['variables']['filter'],'updated_at:'),'Normal reads still use modification dates');
+        }
         check(!str_contains($request['query'],'productVariants'),'No request for the shared product catalogue');
         $line=['id'=>'line-1','title'=>'Fixture','sku'=>'AAA','quantity'=>2];
         if(str_contains($request['query'],'order(id:'))return ['data'=>['order'=>['lineItems'=>['pageInfo'=>$end,'nodes'=>[[...$line,'id'=>'line-2']]]]]];
@@ -58,8 +61,11 @@ try{
     $sample=['id'=>'sale','createdAt'=>gmdate('c',time()-3600),'cancelledAt'=>null,'displayFulfillmentStatus'=>'FULFILLED','lineItems'=>['nodes'=>[]],
         'totalReceivedSet'=>['shopMoney'=>['amount'=>'1750.00','currencyCode'=>'TRY']],
         'totalRefundedSet'=>['shopMoney'=>['amount'=>'100.00','currencyCode'=>'TRY']]];
+    $source=[];
     foreach(['paid'=>false,'sandbox'=>true,'unknown'=>null,'cancelled'=>false] as $id=>$test){
         $input=array_replace($sample,['id'=>$id,'test'=>$test,'cancelledAt'=>$id==='cancelled'?gmdate('c'):null]);
+        $input['lineItems']['pageInfo']=$end;
+        $source[]=$input;
         $mapped=\Omnigo\DirectMarketplacePages::orders('shopify',['nodes'=>[$input],'pageInfo'=>$end],0)['items'][0];
         $db->run("INSERT INTO recent_orders(company_id,provider,external_id,payload,updated) VALUES(4,'shopify',?,?,?)",[$id,json_encode($mapped,JSON_THROW_ON_ERROR),gmdate('c')]);
     }
@@ -67,6 +73,22 @@ try{
     $sales=array_column(array_map(fn($row)=>json_decode($row['payload'],true),$sales),null,'externalId');
     check(count($sales)===2 && $sales['paid']['grossCents']===175000 && $sales['paid']['returnCents']===10000,'Real receipts and refunds');
     check($sales['cancelled']['cancelCents']===175000 && $sales['cancelled']['returnCents']===0,'Cancelled receipt deducted once');
+    $auditClient=new DirectMarketplaceReadClient(static function($url,$headers,$deadline,$body)use(&$source,$end){
+        if(str_ends_with($url,'/access_token'))return ['access_token'=>'fixture-token'];
+        $request=json_decode($body,true,flags:JSON_THROW_ON_ERROR);
+        check(str_contains($request['query'],'sortKey:CREATED_AT')&&substr_count($request['variables']['filter'],'created_at:')===2,'Creation range for independent comparison');
+        return ['data'=>['orders'=>['pageInfo'=>$end,'nodes'=>$source]]];
+    });
+    $reader=new DirectMarketplaceSyncAdapter($db,$store,'shopify','reconciliation',$auditClient);
+    $transfer=new \Omnigo\DirectMarketplaceTransfers($db,$store);
+    check($transfer->status(4,'shopify')['reconciliation']['state']==='pending','Shopify comparison scheduled');
+    $reader->syncReadOnly(4,time()+30);
+    $result=$transfer->status(4,'shopify')['reconciliation']['comparison'];
+    check($result['matchedCount']===4&&$result['total']===0,'Matching Shopify records');
+    $source[0]['totalRefundedSet']['shopMoney']['amount']='100.01';
+    $reader->syncReadOnly(4,time()+30);
+    $result=$transfer->status(4,'shopify')['reconciliation']['comparison'];
+    check($result['counts']['amount']===1&&$result['matchedCount']===3,'One-cent refund difference detected');
     $dashboard=(new \Omnigo\MarketplaceSalesSummary($db))->dashboard(4,[['name'=>'Shopify']],gmdate('Y-m'),new DateTimeImmutable('+1 hour'));
     $month=$dashboard['channels'][0]['periods']['month'];
     check($month['orders']===2 && $month['salesTurnoverCents']===175000 && $month['amountCents']===165000,'Paid sale counted once; test and cancelled receipts excluded from sales');

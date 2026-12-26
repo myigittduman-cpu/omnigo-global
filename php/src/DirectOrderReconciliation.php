@@ -5,7 +5,7 @@ namespace Omnigo;
 /** Compare a complete, creation-dated API scan with the locally published orders. */
 final class DirectOrderReconciliation
 {
-    public const PROFILES=['ciceksepeti','mediamarkt','amazontr','teknosa'];
+    public const PROFILES=['ciceksepeti','mediamarkt','amazontr','teknosa','shopify'];
     public const WINDOW=7*86400;
     public const INTERVAL=6*3600;
     private const LIMIT=10000;
@@ -17,7 +17,8 @@ final class DirectOrderReconciliation
             $current=self::project($order);
             if(isset($orders[$key])){
                 $previous=$orders[$key];
-                if($previous['createdAt']!==$current['createdAt']||$previous['amount']!==$current['amount'])throw new SyncFailure(409);
+                if($previous['createdAt']!==$current['createdAt']||$previous['amount']!==$current['amount']
+                    ||($previous['financial']??null)!==($current['financial']??null))throw new SyncFailure(409);
                 if(isset($order['directLineStates'])){
                     foreach(array_intersect_key($current['lines'],$previous['lines']) as $id=>$line)
                         if($line!==$previous['lines'][$id])throw new SyncFailure(409);
@@ -28,6 +29,35 @@ final class DirectOrderReconciliation
             $orders[$key]=$current;
         }
         if(count($orders)>self::LIMIT)throw new SyncFailure(422);
+    }
+
+    /** Keep an unresolved window visible until a full comparison covers it. */
+    public static function record(array &$state,array $check):void
+    {
+        $prior=$state['comparison']??[];
+        $open=$state['openRanges']??[];
+        if(!$open&&($prior['total']??0)>0)$open[$prior['from']]=$prior;
+        $retry=!empty($state['rechecking']);
+        $last=$state['lastCurrent']??$prior;
+        $check['verifiedSince']=DirectOrderSales::continuousStart($state['lastCurrent']??$prior,$check);
+        if(!$retry||$check['through']===$last['through'])$last=$check;
+        foreach($open as $key=>$issue){
+            if($check['from']<=$issue['from']&&$check['through']>=$issue['through'])unset($open[$key]);
+        }
+        if($check['total']>0){
+            // One pending range per day, retaining its earliest unresolved boundary.
+            $day=substr($check['from'],0,10);
+            if(!array_filter($open,static fn($item)=>substr($item['from'],0,10)===$day))$open[$check['from']]=$check;
+        }
+        unset($state['rechecking'],$state['lastCurrent'],$state['retryRange'],$state['openRanges']);
+        $state['lastThrough']=strtotime($last['through']);
+        $state['comparison']=$last;
+        if($open){
+            $state['lastCurrent']=$last;
+            $state['openRanges']=$open;
+            $state['retryRange']=!$retry;
+            $state['comparison']=reset($open);
+        }
     }
 
     public static function compare(Database $db,int $company,string $provider,array $expected,int $from,int $through): array
@@ -51,7 +81,8 @@ final class DirectOrderReconciliation
                 !==array_map(static fn($line)=>[$line[0],$line[1]],$local['lines']);
             $status=$status||(!$lines&&array_column($order['lines'],2)!==array_column($local['lines'],2));
             if($order['amount']!==null)$amountChecked++;
-            $amount=$order['amount']!==null&&$order['amount']!==$local['amount'];
+            $amount=($order['amount']!==null&&$order['amount']!==$local['amount'])
+                ||($order['financial']??null)!==($local['financial']??null);
             if($period)$counts['period']++;
             if($status)$counts['status']++;
             if($lines)$counts['lines']++;
@@ -72,7 +103,22 @@ final class DirectOrderReconciliation
             ReconciliationReference::key(trim((string)$line['sku'])),(int)$line['quantity'],$lineStates[$line['lineId']]??null,
         ];
         ksort($lines);
-        return ['createdAt'=>gmdate('c',strtotime($order['createdAt'])),
+        $result=['createdAt'=>gmdate('c',strtotime($order['createdAt'])),
             'state'=>$lineStates?null:$order['state'],'amount'=>$order['grossCents']??null,'lines'=>$lines];
+        $sale=$order['miraklSale']??$order['shopifySale']??null;
+        if($sale!==null||array_key_exists('shopifyTest',$order)){
+            // Compare settlement details even when the current order price has not changed.
+            // Store only a fixed-size fingerprint in the multi-page checkpoint.
+            $items=[];
+            foreach($sale['products']??[] as $line){
+                $items[$line['lineId']]=[$line['grossCents'],$line['cancelCents'],$line['returnCents'],
+                    $line['quantity'],$line['cancelledQuantity'],$line['netQuantity']];
+            }
+            ksort($items);
+            $result['financial']=ReconciliationReference::key(json_encode([
+                $order['shopifyTest']??null,$sale['grossCents']??null,$sale['cancelCents']??null,$sale['returnCents']??null,$items
+            ],JSON_THROW_ON_ERROR));
+        }
+        return $result;
     }
 }

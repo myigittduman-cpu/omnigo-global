@@ -31,7 +31,7 @@ final class DirectMarketplaceTransfers
                 'finance'=>'Teknosa Finans Dönemleri',
                 'reconciliation'=>'Teknosa Sipariş Mutabakatı',
             ],
-            'shopify'=>['requests'=>'Shopify İptal ve İade Durumları','finance'=>'Shopify Finans Hareketleri'],
+            'shopify'=>['requests'=>'Shopify İptal ve İade Durumları','finance'=>'Shopify Finans Hareketleri','reconciliation'=>'Shopify Sipariş Mutabakatı'],
             default=>[],
         };
     }
@@ -96,14 +96,15 @@ final class DirectMarketplaceTransfers
     public static function scheduleNewReadJobs(Database $db): void
     {
         $queue=new SyncQueue($db);
-        foreach(['amazontr'=>['requests','amazonReturns','amazonFbaReturns','amazonPayments','finance','reconciliation'],'mediamarkt'=>['finance'],
-            'teknosa'=>['orderQuestions','requests','finance','reconciliation'],'shopify'=>['requests','finance']] as $provider=>$types){
+        $services=['amazontr'=>['requests','amazonReturns','amazonFbaReturns','amazonPayments','finance'],'mediamarkt'=>['finance'],
+            'teknosa'=>['orderQuestions','requests','finance'],'shopify'=>['requests','finance']];
+        foreach(DirectOrderReconciliation::PROFILES as $provider)$services[$provider][]='reconciliation';
+        foreach($services as $provider=>$types){
             foreach($types as $type){
                 $job=self::serviceJobs($provider)[$type];
                 foreach($db->all('SELECT j.company_id FROM jobs j LEFT JOIN jobs a ON a.company_id=j.company_id AND a.provider=? WHERE j.provider=? AND a.id IS NULL',
                     [$job,self::jobs($provider)['orders']]) as $row){
                     $company=(int)$row['company_id'];
-                    if($provider==='teknosa'&&$type==='reconciliation'&&(new UpcomingPayoutStore($db))->fiesta()!==$company)continue;
                     if(CustomerSetupSelection::jobEnabled($db,$company,$job))$queue->enqueue($company,$job);
                 }
             }

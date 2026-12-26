@@ -20,7 +20,7 @@ final class DirectMarketplaceReadClient
         $end=gmdate('Y-m-d\TH:i:s\Z',$to);
         $size=self::PAGE_SIZE;
         return match($provider){
-            'shopify'=>$this->shopify($config,$deadline)->orders($cursor,$start,$end),
+            'shopify'=>$this->shopify($config,$deadline)->orders($cursor,$start,$end,$byCreation),
             'amazontr'=>$this->amazon('/orders/2026-01-01/orders',[
                 'marketplaceIds'=>self::AMAZON_TURKEY,($byCreation?'createdAfter':'lastUpdatedAfter')=>$start,
                 ($byCreation?'createdBefore':'lastUpdatedBefore')=>$end,

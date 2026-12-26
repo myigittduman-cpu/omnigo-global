@@ -13,7 +13,7 @@ final class TrendyolOrderMapper
             'Delivered'=>['delivered','Teslim edildi'],
             'Cancelled','UnSupplied'=>['cancelled','İptal edildi'],
             'UnDelivered'=>['undelivered','Teslim edilemedi'],
-            'Returned'=>['returned','İade edildi'],
+            'Returned','UnDeliveredAndReturned'=>['returned','İade edildi'],
             'Awaiting','Verified'=>['unknown','Onay bekleniyor'],
             'UnPacked'=>['unknown','Paket yeniden düzenleniyor'],
             default=>throw new SyncFailure(422),
