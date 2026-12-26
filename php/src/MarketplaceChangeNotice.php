@@ -44,11 +44,13 @@ final class MarketplaceChangeNotice
             }
             $item=InventoryMarketplaceChangeView::item(['after_value'=>json_encode($entry,JSON_THROW_ON_ERROR),'created'=>gmdate('c')],$provider,true);
             if(!$item||$item['sku']===''||!IntegrationImportSchema::tableAvailable($this->db,'order_notifications','id'))return;
-            $key=$this->linkedCard($company,$provider,$listingKey??hash('sha256',$entry['listing']),$entry['listing']);
+            $saleable=false;
+            $key=$this->linkedCard($company,$provider,$listingKey??hash('sha256',$entry['listing']),$entry['listing'],$saleable);
             if($key===null)return;
             $change=['companyId'=>$company,'auditId'=>$auditId,'provider'=>$provider,'productKey'=>$key,
                 'sku'=>$item['sku'],'title'=>$item['title'],'status'=>$status,'fields'=>array_column($item['changes'],'field')];
             $sale=null;
+            $evidence=null;
             $quantity=$entry['changes']['quantity']??null;
             if($status==='changed'&&is_int($quantity['before']??null)&&is_int($quantity['after']??null)
                 &&min($quantity['before'],$quantity['after'])>=0&&$quantity['before']!==$quantity['after']){
@@ -58,6 +60,7 @@ final class MarketplaceChangeNotice
                 if(is_bool($active))$change['saleActive']=$active;
                 try{
                     $evidence=$this->stockEvidence($change,$entry['listing'],$listingKey,$previousAt);
+                    if(!$saleable&&isset($evidence['restockKind']))$evidence=null;
                     $change['stockEvidence']=$evidence['reason']??null;
                     if($quantity['after']<$quantity['before']&&!array_diff(array_keys($entry['changes']),['quantity','saleActive'])
                         &&(!isset($active)||($active===false&&$quantity['after']===0))){
@@ -68,7 +71,10 @@ final class MarketplaceChangeNotice
                 }
             }
             $summary=['events'=>[self::EVENT],'section'=>'inventory','audience'=>'admin','productTitle'=>$item['title'],'marketplaceChange'=>$change];
-            $publish=function()use($sale,$company,$auditId,$code,$summary){
+            $publish=function()use($sale,$company,$auditId,$code,$summary,$saleable,$evidence,$previousAt,$change){
+                if($saleable&&isset($evidence['restockKind'])){
+                    (new InventoryChangeEvents($this->db))->confirmRestock($change,$evidence['restockKind'],strtotime($previousAt),$evidence['delayedRevision']??null);
+                }
                 if($sale&&$this->group($company,$summary,$sale))return;
                 (new OperationalNotifications($this->db))->publish($company,'operation',$auditId,$code,$summary);
             };
@@ -85,7 +91,7 @@ final class MarketplaceChangeNotice
     {
         $since=strtotime($previousAt??'');
         $now=time();
-        if(!$listingKey||!$since||$since<$now-7200||$since>=$now)return null;
+        if(!$listingKey||!$since||$since<$now-7200||$since>$now||($since===$now&&$change['afterQuantity']<$change['beforeQuantity']))return null;
         $company=$change['companyId'];
         $card=$change['productKey'];
         $provider=$change['provider'];
@@ -106,13 +112,18 @@ final class MarketplaceChangeNotice
         $common=new InventoryCommonStock($this->db);
         $pending=$common->pending($company,$card);
         if(!$pending||(int)$pending['next_run']===PHP_INT_MAX||!empty($pending['transfer_id'])
-            ||(int)$pending['observed_after']<=$since||!$common->enabled($company))return null;
+            ||!$common->enabled($company))return null;
+        // Unchanged intermediate reads do not invalidate an order. Require the exact outstanding revision in that case.
+        $delayed=(int)$pending['observed_after']<=$since;
+        if($delayed&&($change['afterQuantity']<$change['beforeQuantity']||(int)$pending['observed_after']<$now-7200))return null;
         $move=$common->movements($pending)[$provider]??null;
         if(!$move||$move['delta']!==$change['afterQuantity']-$change['beforeQuantity'])return null;
         if($move['delta']<0&&empty($move['increases']))return ['reason'=>'order','revision'=>$pending['revision']];
         if($move['delta']>0&&($move['increases']??0)===$move['delta']){
-            if(($move['cancelledDelta']??0)===$move['delta'])return ['reason'=>'cancel'];
-            if(($move['restockRequired']??0)===$move['delta'])return ['reason'=>'return'];
+            $proof=$delayed?['delayedRevision'=>$pending['revision']]:[];
+            if(($move['cancelledDelta']??0)===$move['delta'])return [...$proof,'reason'=>'cancel','restockKind'=>'online_cancel'];
+            if(($move['restockRequired']??0)===$move['delta'])return [...$proof,'reason'=>'return','restockKind'=>'online_return'];
+            if(($move['restockRequired']??0)+($move['cancelledDelta']??0)===$move['delta'])return [...$proof,'reason'=>'movement','restockKind'=>'online_cancel_return'];
         }
         return ['reason'=>'movement'];
     }
@@ -188,7 +199,7 @@ final class MarketplaceChangeNotice
             &&(int)$row['completed_at']<=time();
     }
 
-    private function linkedCard(int $company,string $provider,string $listingKey,string $remote):?string
+    private function linkedCard(int $company,string $provider,string $listingKey,string $remote,bool &$saleable):?string
     {
         $primary='COALESCE('.InventoryStockCard::productKeySql($this->db,'b').','.InventoryStockCard::productKeySql($this->db,'l').')';
         $row=$this->db->one("SELECT p.product_key,l.evidence FROM inventory_listings l
@@ -200,6 +211,7 @@ final class MarketplaceChangeNotice
             [$company,$provider,$listingKey,$remote]);
         if(!$row||!preg_match('/^[a-f0-9]{64}$/D',$row['product_key']))return null;
         $evidence=json_decode($row['evidence'],true,64);
+        $saleable=in_array($evidence['saleActive']??null,[true,1],true);
         return ($evidence['identityVerified']??null)===true&&empty($evidence['catalogRemoved'])&&empty($evidence['deleted'])?$row['product_key']:null;
     }
 }

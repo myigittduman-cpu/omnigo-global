@@ -75,7 +75,9 @@ echo "Stok geçişleri, yeniden listeleme, destek açma/kapatma ve hakediş ekle
 
 $queue=new Omnigo\InventoryChangeEvents($db);
 $queue->movement($company,hash('sha256','cancel-test'),$key,0,['stockMode'=>'common','movementKind'=>'online_cancel','stockOrderNumber'=>'0012','stockProvider'=>'n11','delta'=>1]);
-$queue->publish($company,$cipher);
+check($queue->publish($company,$cipher)===0,'No cancellation notification until inventory increases.');
+$db->transaction(fn()=>$queue->confirmRestock(['companyId'=>$company,'productKey'=>$key,'provider'=>'n11','beforeQuantity'=>3,'afterQuantity'=>4],'online_cancel',time()-30));
+check($queue->publish($company,$cipher)===1,'Confirmed increase releases only one notification.');
 $id=(int)$db->one("SELECT MAX(id) id FROM order_notifications WHERE company_id=?",[$company])['id'];
 $reader=new Omnigo\OperationalNotifications($db,$cipher);
 $detail=fn()=>$reader->detail($company,$id);

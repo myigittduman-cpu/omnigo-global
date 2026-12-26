@@ -74,7 +74,7 @@ requireLedger((int)$afterCancel['movement']===-2&&$afterCancel['verified_base']=
     'A partial cancellation restores exactly one unit.');
 $projection->apply(2,$cancel,5);
 $projection->apply(2,$sale,2);
-$notices=$db->all("SELECT actor_id,payload FROM inventory_change_events WHERE company_id=2 AND state='pending'");
+$notices=$db->all("SELECT actor_id,payload FROM inventory_change_events WHERE company_id=2 AND state='awaiting_stock'");
 $changes=[];
 foreach($notices as $notice){
     $info=json_decode($notice['payload'],true,32,JSON_THROW_ON_ERROR);

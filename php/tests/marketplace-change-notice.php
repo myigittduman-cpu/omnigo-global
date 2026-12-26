@@ -140,6 +140,29 @@ $db->run('ROLLBACK TO check_failure');
 $catalog->observe(2,'Pazarama',$zero);
 check($count()===$before+1&&$notifications->detail(2,(int)$first['id'])['saleStock']['providers']===['Hepsiburada','Pazarama'],'Confirmed sync must not generate another sale');
 $db->pdo->rollBack();
+// Only exact, active catalogue increases release order-level stock notifications.
+foreach(['online_cancel','online_return','online_cancel_return'] as $kind){
+    $db->pdo->beginTransaction();
+    $db->run("UPDATE companies SET name='FIESTA ANKASTRE' WHERE id=2");
+    Omnigo\MarketplaceStockSchema::install($db);
+    $db->run("UPDATE inventory_listings SET observed_at=? WHERE company_id=2 AND remote_id='id-1'",[gmdate('c',$now-120)]);
+    $pool=new Omnigo\InventoryCommonStock($db);
+    $pool->order(2,['productKey'=>$card,'provider'=>'Hepsiburada','orderNumber'=>'HB-123','placedAt'=>gmdate('c',$now-180),
+        'cancelledDelta'=>$kind==='online_return'?0:($kind==='online_cancel'?2:1),
+        'restockRequired'=>$kind==='online_cancel'?0:($kind==='online_return'?2:1)],['consumed'=>2],0);
+    $state=fn()=>$db->one("SELECT state FROM inventory_change_events WHERE company_id=2 AND product_key=? AND state IN ('awaiting_stock','stock_confirmed')",[$card])['state']??null;
+    check($state()==='awaiting_stock','Order alone must not notify: '.$kind);
+    foreach([[1,true],[2,true],[3,false],[3,true]] as [$quantity,$active]){
+        $db->run('SAVEPOINT compare_stock');
+        $catalog->observe(2,'Hepsiburada',[...$changed,'quantity'=>$quantity,'saleActive'=>$active]);
+        check($state()===($quantity===3&&$active?'stock_confirmed':'awaiting_stock'),"Proof for $kind quantity $quantity active ".(int)$active);
+        $db->run('ROLLBACK TO compare_stock');
+    }
+    $catalog->observe(2,'Hepsiburada',$changed);
+    $catalog->observe(2,'Hepsiburada',[...$changed,'quantity'=>3]);
+    check($state()==='stock_confirmed','Unchanged scan before exact increase: '.$kind);
+    $db->pdo->rollBack();
+}
 $db->run("UPDATE inventory_listings SET observed_at=? WHERE company_id=2 AND provider='Hepsiburada' AND remote_id='id-1'",[gmdate('c',$now-80)]);
 InventoryProgress::recordVerifiedPass($db,2,'hepsiburada',$now-20,$now);
 check($count()===5&&$notifications->detail(2,(int)$latest()['id'])['marketplaceChange']['status']==='removed','Verified disappearance is linked to the former offer');
