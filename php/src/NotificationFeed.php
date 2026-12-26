@@ -90,7 +90,9 @@ final class NotificationFeed
         if($ids)foreach($this->db->all('SELECT id,payload FROM order_notifications WHERE company_id=? AND id IN ('.implode(',',array_fill(0,count($ids),'?')).')',[$company,...$ids]) as $event)$statuses[$event['id']]=json_decode($event['payload'],true)['status']??'error';
         return array_map(function($row)use($actor,$company,$orderFields,$users,$operations,$shipments,$statuses){
             if(($actor['role']??'')==='client'){
-                $summary=ClientNotice::summary($row['kind'],json_decode($row['payload']??'{}',true,32,JSON_THROW_ON_ERROR),$company);
+                $detail=json_decode($row['payload']??'{}',true,32,JSON_THROW_ON_ERROR);
+                if(isset($detail['marketplaceChange']))$detail=(new MarketplaceChangeNotice($this->db))->restoreTransition($company,$detail);
+                $summary=ClientNotice::summary($row['kind'],$detail,$company);
                 if($summary)return [...$summary,'type'=>$row['kind'],'id'=>(int)$row['id'],'provider'=>$row['provider'],'company'=>$row['company'],'read'=>(bool)$row['is_read'],'createdAt'=>$row['created']];
             }
             return [

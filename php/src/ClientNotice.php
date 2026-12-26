@@ -43,6 +43,7 @@ final class ClientNotice
         $code=self::code($type,$detail);
         if(!$code)return null;
         [, $view,$message]=self::RULES[$code];
+        if($code===MarketplaceChangeNotice::EVENT&&!isset($detail['saleStock']))$message=MarketplaceChangeNotice::saleLabel($detail['marketplaceChange']??[])??$message;
         if($type==='operation'&&($reason=ActivityNotification::stockReason($detail))!==null){
             $message=rtrim($message,'.').' · '.$reason;
         }

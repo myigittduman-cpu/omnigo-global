@@ -29,7 +29,8 @@ final class ActivityNotification
                 'movement'=>'Sipariş hareketleriyle eşleşti · Ortak stok kontrolü bekliyor',
                 default=>'Pazaryerinde stok değişti, işlem nedeni bildirilmedi',
             };
-            $sale=match($change['saleActive']??null){true=>' · Satışa açıldı',false=>' · Satışa kapandı',default=>''};
+            $label=MarketplaceChangeNotice::saleLabel($change);
+            $sale=$label&&isset($detail['saleStock'])?' · '.$label:'';
             return "$before → $after adet$sale · $reason";
         }
         if(!in_array($event,['inventory_adjusted','inventory_low','inventory_restocked','inventory_restock_delayed'],true))return null;

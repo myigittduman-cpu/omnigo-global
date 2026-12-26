@@ -22,6 +22,7 @@ final class OperationalNotifications
         $row=$this->db->one("SELECT payload,created,provider FROM order_notifications WHERE id=? AND company_id=? AND event_type='operation'",[$id,$company]);
         if(!$row)Http::fail(404,'İşlem bildirimi bulunamadı.');
         $summary=json_decode($row['payload'],true,16,JSON_THROW_ON_ERROR);
+        if(isset($summary['marketplaceChange']))$summary=(new MarketplaceChangeNotice($this->db))->restoreTransition($company,$summary);
         if(array_intersect([InventoryOrderCatalogueMatch::EVENT,MarketplaceChangeNotice::EVENT],$summary['events']??[]))
             return [...$summary,'message'=>ActivityNotification::message($summary),'view'=>'inventory','createdAt'=>$row['created']];
         if(StoreSetupRun::isNotice($summary))return [...$summary,'message'=>StoreSetupRun::presentation()['title'],'createdAt'=>$row['created']];

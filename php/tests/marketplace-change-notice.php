@@ -70,6 +70,25 @@ check($count()===3&&$notifications->detail(2,(int)$latest()['id'])['marketplaceC
 $changes->sale(2,$row,$proof,false);
 $changes->sale(2,$row,$proof,true);
 $detail=$notifications->detail(2,(int)$latest()['id']);
+check(str_contains($detail['message'],'Ürün satışa kapandı')&&!str_contains($detail['message'],'Satış durumu'),'Explicit readback label');
+$legacy=$detail;
+unset($legacy['marketplaceChange']['saleTransition']);
+$notices=new MarketplaceChangeNotice($db);
+check($notices->restoreTransition(2,$legacy)['marketplaceChange']['saleTransition']===false,'Historical transition from audit');
+check($notices->restoreTransition(3,$legacy)===$legacy,'Historical transition never crosses stores');
+foreach([2,3,999] as $company)foreach(InventoryCatalogPage::LABELS as $provider){
+    foreach([['Kapalı','Açık','Ürün satışa açıldı'],['Açık','Kapalı','Ürün satışa kapandı'],['—','Kapalı',null],['Açık','Açık',null]] as [$from,$to,$expected]){
+        $base=['status'=>'changed','sku'=>'TEST-SKU','provider'=>$provider];
+        $change=MarketplaceChangeNotice::withTransition([...$base,'companyId'=>$company,'fields'=>['Satış durumu','Stok adedi','Satış fiyatı'],
+            'beforeQuantity'=>2,'afterQuantity'=>1],[...$base,'changes'=>[['field'=>'Satış durumu','before'=>$from,'after'=>$to]]]);
+        $data=['events'=>[MarketplaceChangeNotice::EVENT],'marketplaceChange'=>$change];
+        $admin=ActivityNotification::message($data);
+        $client=\Omnigo\ClientNotice::summary('operation',$data,$company)['message'];
+        check(MarketplaceChangeNotice::saleLabel($change)===$expected&&!str_contains($client,'TEST-SKU'),'Safe transition');
+        check(str_contains($admin,'Satış fiyatı')&&str_contains($admin,'2 → 1 adet'),'Other changes preserved');
+        if($expected)check(substr_count($admin,$expected)===1&&substr_count($client,$expected)===1,'Both audiences see one label');
+    }
+}
 check($count()===4&&$detail['marketplaceChange']['fields']===['Satış durumu']
     &&$db->one('SELECT action FROM audit WHERE id=?',[$detail['auditId']])['action']==='catalog_readback:Hepsiburada','Only verified transitions notify, including autocommit readback');
 $db->pdo->beginTransaction();
@@ -94,7 +113,7 @@ $notice=$notifications->detail(2,(int)$first['id']);
 check(($notice['saleStock']['orderNumber']??null)==='private','Only admin detail resolves the exact order');
 check(($notice['saleStock']['lineKey']??null)===$line&&$notice['saleStock']['count']===1&&$notice['saleStock']['target']===0
     &&$notice['saleStock']['status']==='pending'&&$notice['saleStock']['channels']===[]
-    &&str_contains($notice['message'],'1 → 0 adet')&&str_contains($notice['message'],'Satışa kapandı')
+    &&str_contains($notice['message'],'1 → 0 adet')&&str_contains($notice['message'],'Ürün satışa kapandı')
     &&!str_contains($first['payload'],'private'),'Sale proof, quantity and no order number');
 $catalog->observe(2,'Pazarama',$zero);
 check($count()===$before+1&&$notifications->detail(2,(int)$first['id'])['saleStock']['providers']===['Hepsiburada','Pazarama'],'One sale, two observed channels');
