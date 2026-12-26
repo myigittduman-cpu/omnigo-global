@@ -13,7 +13,7 @@ final class CustomerNotificationPolicy
         'stock'=>[
             'stockDepleted'=>['inventory_low'],
             'stockRestocked'=>['inventory_restocked'],
-            'stockAdjusted'=>['inventory_adjusted',MarketplaceChangeNotice::EVENT],
+            'stockAdjusted'=>['inventory_adjusted','inventory_review',MarketplaceChangeNotice::EVENT],
             'stockPurchasePrice'=>['purchase_price_updated',InventoryPurchaseImport::EVENT],
         ],
         'cancellation'=>['orderCancellationRequests'=>['cancellation_requested'],'orderCancelled'=>['cancelled']],

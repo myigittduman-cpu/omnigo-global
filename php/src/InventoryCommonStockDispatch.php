@@ -38,7 +38,10 @@ final class InventoryCommonStockDispatch
         if($this->db->one("SELECT 1 FROM marketplace_stock_requests WHERE company_id=? AND product_key=?
             AND state IN ('queued','sending','accepted')",[$company,$key]))return true;
         $wanted=$common->sourceQuantity($company,$stock);
-        if($wanted===null)return true;
+        if($wanted===null){
+            $this->review($company,$stock);
+            return true;
+        }
         $actor=$this->actor();
         if(!$actor)return true;
 
@@ -53,7 +56,6 @@ final class InventoryCommonStockDispatch
             }
             $changes=[];
             $base=$wanted-(int)$stock['movement'];
-            $movements=$common->movements($stock);
             foreach($transfers->editor($company,$key)['lines'] as $line){
                 $provider=$line['provider'];
                 if($line['closed']||$provider==='Shopify'||isset($excluded[$provider]))continue;
@@ -62,14 +64,22 @@ final class InventoryCommonStockDispatch
                     continue;
                 }
                 // A discrepancy in one listing must not stop the other verified peers.
-                $observed=$base+($movements[$provider]['delta']??0);
                 if($line['quantity']===$wanted)continue;
-                if($line['quantity']!==$observed){$deferred=true;continue;}
+                if(!$common->matchesSource($stock,$provider,$line['quantity'],$base)){
+                    if(isset($stock['reference_at'])){
+                        $this->review($company,$stock);
+                        return true;
+                    }
+                    $deferred=true;
+                    continue;
+                }
                 $changes[]=['provider'=>$provider,'quantity'=>$wanted];
             }
             if($changes)$transfers->submit($company,['cardKey'=>$key,'requestId'=>bin2hex(random_bytes(16)),
                 'confirmed'=>true,'changes'=>$changes],$actor,commonRevision:$revision);
-            elseif($aged&&!$deferred){
+            elseif($deferred)$this->review($company,$stock);
+            elseif($common->confirmReference($company,$key,$wanted,$revision))return true;
+            elseif($aged&&!isset($stock['reference_at'])){
                 // Do not keep evaluating settled historical revisions or include future listings in them.
                 $this->db->run('UPDATE '.InventoryCommonStock::TABLE.' SET next_run=? WHERE company_id=? AND product_key=? AND revision=? AND next_run=?',
                     [PHP_INT_MAX,$company,$key,$revision,$now+$retryDelay]);
@@ -79,6 +89,24 @@ final class InventoryCommonStockDispatch
             error_log('Omnigo common stock deferred revision='.$revision.' reason='.get_class($error));
         }
         return true;
+    }
+
+    private function review(int $company,array $stock): void
+    {
+        $negative=isset($stock['verified_base'])&&$stock['verified_base']+(int)$stock['movement']<0;
+        if(!$negative&&time()-(int)$stock['observed_after']<1800)return;
+        if(!IntegrationImportSchema::tableAvailable($this->db,'inventory_change_events','event_key'))return;
+        $key=$stock['product_key'];
+        $event=hash('sha256','common-review:'.$company.':'.$key.':'.$stock['revision']);
+        $this->db->transaction(function()use($company,$stock,$negative,$event,$key){
+            $pending=(new InventoryCommonStock($this->db))->pending($company,$key,true);
+            if(!$pending||$pending['revision']!==$stock['revision']||(int)$pending['next_run']===PHP_INT_MAX)return;
+            if($this->db->one('SELECT 1 FROM inventory_change_events WHERE company_id=? AND event_key=?',[$company,$event]))return;
+            $product=$this->db->one('SELECT sku,title FROM inventory_products WHERE company_id=? AND product_key=?',[$company,$key]);
+            if(!$product)return;
+            (new InventoryChangeEvents($this->db))->record($company,$event,$key,0,[
+                'events'=>['inventory_review'],'negative'=>$negative,'productTitle'=>$product['sku'].' · '.$product['title']]);
+        });
     }
 
     private function actor(): ?array

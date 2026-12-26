@@ -36,7 +36,26 @@ final class MarketplaceListingTransferWorker
         if($done&&$this->needsReadback($plan))$due=time();
         $this->db->run('UPDATE marketplace_listing_transfers SET payload=?,done=?,due=? WHERE company_id=? AND request_id=? AND done=0',
             [json_encode($plan,JSON_THROW_ON_ERROR),(int)$done,$due,$row['company_id'],$row['request_id']]);
+        if($done)$this->confirmStock($row,$plan);
         return true;
+    }
+
+    private function confirmStock(array $row,array $plan):void
+    {
+        if(!preg_match('/^(?:edit|sync)-([a-f0-9]{24})$/D',$plan['stockToken']??'',$token)
+            ||isset($plan['sale'])||empty($plan['changes']))return;
+        $states=array_column($plan['lines'],'state');
+        if(!in_array('succeeded',$states,true)||array_diff($states,['succeeded','skipped']))return;
+        $counts=array_values(array_unique(array_column($plan['changes'],'quantity')));
+        if(count($counts)!==1||!is_int($counts[0]))return;
+        $company=(int)$row['company_id'];
+        $card=$row['card_key'];
+        $this->db->transaction(function()use($company,$card,$counts,$token,$row){
+            $common=new InventoryCommonStock($this->db);
+            $common->pending($company,$card,true);
+            $latest=$this->db->one('SELECT request_id FROM marketplace_listing_transfers WHERE company_id=? AND card_key=? ORDER BY created DESC, request_id DESC LIMIT 1',[$company,$card]);
+            if(($latest['request_id']??null)===$row['request_id'])$common->confirmReference($company,$card,$counts[0],$token[1]);
+        });
     }
 
     private function needsReadback(array $plan): bool
@@ -107,8 +126,10 @@ final class MarketplaceListingTransferWorker
         // A concurrent manual verification may already have reopened this parent.
         $payload=json_encode($plan,JSON_THROW_ON_ERROR);
         if($payload===$row['payload']&&$due===(int)$row['due'])return false;
-        return $this->db->run('UPDATE marketplace_listing_transfers SET payload=?,due=? WHERE company_id=? AND request_id=? AND done=1 AND due=? AND payload=?',
+        $changed=$this->db->run('UPDATE marketplace_listing_transfers SET payload=?,due=? WHERE company_id=? AND request_id=? AND done=1 AND due=? AND payload=?',
             [$payload,$due,$row['company_id'],$row['request_id'],$row['due'],$row['payload']])->rowCount()===1;
+        if($changed)$this->confirmStock($row,$plan);
+        return $changed;
     }
 
     private function receipt(array $row,array $plan,array $target,string $channel,string $kind): ?array

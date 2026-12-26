@@ -2,7 +2,7 @@
 declare(strict_types=1);
 namespace Omnigo;
 
-/** Tracks marketplace movements awaiting a catalogue read, without holding a stock balance. */
+/** Reconcile marketplace movements against a verified common count, never a sum of listings. */
 final class InventoryCommonStock
 {
     public const TABLE = 'inventory_marketplace_stock_sync';
@@ -63,11 +63,54 @@ final class InventoryCommonStock
             if(($payload['revision']??null)===$row['revision']){
                 $row['movements']=$payload['movements'];
                 $row['verified_base']=$payload['base']??null;
+                if(isset($payload['reference_at']))$row['reference_at']=$payload['reference_at'];
                 $row['detail_version']=(int)$detail['version'];
             }
         }
         unset($row);
         return $rows;
+    }
+
+    /** A pending edit must not inherit the previous count while its readback is unresolved. */
+    public function forgetReference(int $company,string $productKey): void
+    {
+        // Keep the version monotonic so an old read cannot overwrite a newer reference.
+        $this->db->run('UPDATE application_preferences SET preference_value=?,version=version+1,updated=? WHERE preference_key=?',
+            ['{}',time(),$this->detailKey($company,$productKey)]);
+    }
+
+    /** Only a fresh, unanimous catalogue read can close a revision and establish the next baseline. */
+    public function confirmReference(int $company,string $productKey,int $quantity,string $revision): bool
+    {
+        if($quantity<0||$quantity>100000000||!$this->enabled($company))return false;
+        if(!$this->db->pdo->inTransaction()){
+            return $this->db->transaction(fn():bool=>$this->confirmReference($company,$productKey,$quantity,$revision));
+        }
+        $pending=$this->pending($company,$productKey,true);
+        if($this->revision($pending)!==$revision)return false;
+        $snapshots=(new InventorySourceStock($this->db))->forKeys($company,[$productKey],includeCataloguePresence:true);
+        $eligible=false;
+        foreach($snapshots[$productKey]??[] as $offer){
+            if(!($offer['catalogPresent']??true)||($offer['saleActive']===false&&($offer['saleState']??null)!=='depleted'))continue;
+            if($offer['health']!=='current'||$offer['quantity']!==$quantity)return false;
+            $eligible=true;
+        }
+        if(!$eligible)return false;
+        $now=time();
+        // A delayed automatic acknowledgement confirms the count at the movement cutoff.
+        // Orders placed while the transfer was in flight must still be reconciled on first sighting.
+        $cutoff=$pending&&(int)$pending['next_run']!==PHP_INT_MAX&&$this->movements($pending)
+            ?min($now,(int)$pending['observed_after']):$now;
+        $token=bin2hex(random_bytes(12));
+        if($pending){
+            $this->db->run('UPDATE '.self::TABLE.' SET revision=?,provider=?,movement=0,event_from=?,observed_after=?,next_run=?
+                WHERE company_id=? AND product_key=? AND revision=?',[$token,'',$now,$now,PHP_INT_MAX,$company,$productKey,$revision]);
+        }else{
+            $this->db->run('INSERT INTO '.self::TABLE.' (revision,provider,movement,event_from,observed_after,company_id,product_key,next_run)
+                VALUES(?,?,0,?,?,?,?,?)',[$token,'',$now,$now,$company,$productKey,PHP_INT_MAX]);
+        }
+        $this->saveDetail($company,$productKey,$now,['revision'=>$token,'movements'=>[],'base'=>$quantity,'reference_at'=>$cutoff]);
+        return true;
     }
 
     public function order(int $company,array $line,?array $previous,int $net): void
@@ -82,8 +125,10 @@ final class InventoryCommonStock
         $provider=$line['provider'];
         // A seller timestamp ahead of the local clock must not hide subsequent catalogue evidence.
         $from=$previous?$now-600:min($placed,$now);
-        $open=$pending&&(int)$pending['next_run']!==PHP_INT_MAX&&!$this->completed($company,$pending)
-            &&!$this->superseded($company,$pending);
+        $anchored=isset($pending['reference_at'],$pending['verified_base']);
+        if($anchored&&!$previous&&$placed<$pending['reference_at'])return;
+        $open=$pending&&(int)$pending['next_run']!==PHP_INT_MAX
+            &&($anchored||(!$this->completed($company,$pending)&&!$this->superseded($company,$pending)));
         if(!$previous&&$placed<$now-self::RECENT_ORDER_WINDOW){
             // A delayed first sighting is eligible only inside the store's live tracking period.
             // Never turn an initial historical import or a superseded sale into a new stock edit.
@@ -103,6 +148,13 @@ final class InventoryCommonStock
         }
         $prior=$movements[$provider]??['delta'=>0,'from'=>$from];
         $movements[$provider]=['delta'=>$prior['delta']+$delta,'from'=>min($from,$prior['from'])];
+        foreach(['restockRequired','cancelledDelta'] as $field){
+            $count=($prior[$field]??0)+min(max(0,$delta),max(0,(int)($line[$field]??0)));
+            if($count>0)$movements[$provider][$field]=$count;
+        }
+        // A sale and a received return may cancel out in the net balance. Keep both directions.
+        $increases=($prior['increases']??max(0,$prior['delta']))+max(0,$delta);
+        if($increases>0)$movements[$provider]['increases']=$increases;
         $data=[bin2hex(random_bytes(12)),count($movements)===1?$provider:'',array_sum(array_column($movements,'delta')),
             min(array_column($movements,'from')),$now];
         if($pending){
@@ -112,9 +164,19 @@ final class InventoryCommonStock
             $this->db->run('INSERT INTO '.self::TABLE.' (revision,provider,movement,event_from,observed_after,company_id,product_key,next_run)
                 VALUES(?,?,?,?,?,?,?,0)',[...$data,$company,$product]);
         }
+        $detail=['revision'=>$data[0],'movements'=>$movements];
+        if($anchored){
+            $detail['base']=$pending['verified_base'];
+            $detail['reference_at']=$pending['reference_at'];
+        }
+        $this->saveDetail($company,$product,$now,$detail);
+    }
+
+    private function saveDetail(int $company,string $product,int $now,array $detail): void
+    {
         $upsert=$this->db->mysql()?'ON DUPLICATE KEY UPDATE preference_value=VALUES(preference_value),version=version+1,updated=VALUES(updated)'
             :'ON CONFLICT(preference_key) DO UPDATE SET preference_value=excluded.preference_value,version=version+1,updated=excluded.updated';
-        $value=json_encode(['revision'=>$data[0],'movements'=>$movements],JSON_THROW_ON_ERROR);
+        $value=json_encode($detail,JSON_THROW_ON_ERROR);
         $this->db->run('INSERT INTO application_preferences(preference_key,preference_value,version,updated) VALUES(?,?,1,?) '.$upsert,
             [$this->detailKey($company,$product),$value,$now]);
     }
@@ -134,12 +196,17 @@ final class InventoryCommonStock
     {
         if((int)$pending['observed_after']>=$this->oldestMovement()
             ||!IntegrationImportSchema::tableAvailable($this->db,'marketplace_stock_requests','request_id'))return false;
+        if(isset($pending['reference_at'])){
+            return (bool)$this->db->one("SELECT 1 FROM marketplace_stock_requests WHERE company_id=? AND product_key=?
+                AND state='succeeded' AND created>? AND request_id NOT LIKE 'pilot:%:sync-%' LIMIT 1",
+                [$company,$pending['product_key'],gmdate('c',max((int)$pending['observed_after'],$pending['reference_at']))]);
+        }
         return (bool)$this->db->one("SELECT 1 FROM marketplace_stock_requests WHERE company_id=? AND product_key=?
             AND state='succeeded' AND created>=? AND request_id NOT LIKE ? LIMIT 1",
             [$company,$pending['product_key'],gmdate('c',(int)$pending['observed_after']),'pilot:%:sync-'.$pending['revision'].'-%']);
     }
 
-    /** @return array<string, array{delta: int, from: int}> */
+    /** @return array<string, array{delta:int,from:int,increases?:int,cancelledDelta?:int,restockRequired?:int}> */
     public function movements(array $pending): array
     {
         $moves=$pending['movements']??($pending['provider']===''?[]:[$pending['provider']=>['delta'=>(int)$pending['movement'],'from'=>(int)$pending['event_from']]]);
@@ -148,6 +215,17 @@ final class InventoryCommonStock
             $moves[$provider]['from']=min((int)$move['from'],(int)$pending['observed_after']);
         }
         return $moves;
+    }
+
+    /** An explicit cancellation can leave the seller's last pre-cancellation count unchanged. */
+    public function matchesSource(array $pending,string $provider,?int $quantity,int $base): bool
+    {
+        $move=$this->movements($pending)[$provider]??['delta'=>0];
+        $expected=$base+$move['delta'];
+        if($quantity===$expected)return true;
+        return isset($pending['reference_at'],$pending['verified_base'])&&$pending['verified_base']===$base
+            &&!empty($move['cancelledDelta'])&&empty($move['restockRequired'])
+            &&$quantity===$expected-$move['cancelledDelta'];
     }
 
     public function sourceQuantity(int $company,array $pending): ?int
@@ -160,6 +238,9 @@ final class InventoryCommonStock
         if($recheck&&$this->superseded($company,$pending)){
             $this->db->run('UPDATE '.self::TABLE.' SET next_run=? WHERE company_id=? AND product_key=? AND revision=?',
                 [PHP_INT_MAX,$company,$key,$pending['revision']]);
+            if(isset($pending['reference_at'],$pending['detail_version']))$this->db->run(
+                'UPDATE application_preferences SET preference_value=?,version=version+1,updated=? WHERE preference_key=? AND version=?',
+                ['{}',time(),$this->detailKey($company,$key),$pending['detail_version']]);
             return null;
         }
         $snapshots=(new InventorySourceStock($this->db))->forKeys($company,[$key],includeCataloguePresence:true);
@@ -175,28 +256,45 @@ final class InventoryCommonStock
                 ||strtotime($offers[0]['observedAt'])<=(int)$pending['observed_after'])return null;
             $source=$offers[0];
             $quantity=$source['quantity'];
+            if(!is_int($quantity)||$quantity<0)return null;
+            $return=(int)($move['restockRequired']??0);
             $candidate=$quantity-$move['delta'];
             if($verified&&$candidate!==$base){
+                if($this->matchesSource($pending,$provider,$quantity,$base)){
+                    // A previously deducted sale can be restored only with a matching source trace.
+                    $difference=$quantity-$base;
+                    if($difference!==0&&!$this->confirmedChange($company,$key,$source,[...$move,'delta'=>$difference]))return null;
+                    continue;
+                }
                 if($quantity!==$base+(int)$pending['movement']||!$this->hasVerifiedSend($company,$pending,$provider,$quantity))return null;
                 continue;
             }
             if($candidate<0||($base!==null&&$candidate!==$base))return null;
-            if((!$verified||$recheck)&&$move['delta']!==0){
-                $sellerRows=InventorySourceStock::excludeCatalogOnlySql($this->db);
-                $listing=$this->db->all("SELECT l.remote_id FROM inventory_listings l WHERE l.company_id=? AND l.product_key=? AND l.provider=?
-                    AND l.sku=? AND l.remote_id NOT LIKE 'order-sku:%' AND $sellerRows LIMIT 2",[$company,$key,$provider,$source['sku']]);
-                if(count($listing)!==1||!$this->observedMovement($company,$provider,$move,$listing[0]['remote_id'],$quantity))return null;
-            }
+            if(($return>0||((!$verified||$recheck)&&$move['delta']!==0))
+                &&!$this->confirmedChange($company,$key,$source,$move))return null;
             $base=$candidate;
         }
         $wanted=$base+(int)$pending['movement'];
-        if($wanted<0)return null;
+        if($wanted<0||$wanted>100000000)return null;
         if(!$verified&&isset($pending['detail_version'])){
             $value=json_encode(['revision'=>$pending['revision'],'movements'=>$movements,'base'=>$base],JSON_THROW_ON_ERROR);
             $this->db->run('UPDATE application_preferences SET preference_value=?,version=version+1,updated=?
                 WHERE preference_key=? AND version=?',[$value,time(),$this->detailKey($company,$key),$pending['detail_version']]);
         }
         return $wanted;
+    }
+
+    private function confirmedChange(int $company,string $key,array $source,array $move): bool
+    {
+        $sellerRows=InventorySourceStock::excludeCatalogOnlySql($this->db);
+        $listing=$this->db->all("SELECT l.remote_id,l.evidence FROM inventory_listings l WHERE l.company_id=? AND l.product_key=? AND l.provider=?
+            AND l.sku=? AND l.remote_id NOT LIKE 'order-sku:%' AND $sellerRows LIMIT 2",[$company,$key,$source['provider'],$source['sku']]);
+        if(count($listing)!==1)return false;
+        if(!empty($move['restockRequired'])){
+            $evidence=json_decode($listing[0]['evidence'],true);
+            if(!in_array($evidence['saleActive']??null,[1,true],true))return false;
+        }
+        return $this->observedMovement($company,$source['provider'],$move,$listing[0]['remote_id'],$source['quantity']);
     }
 
     private function hasVerifiedSend(int $company,array $pending,string $provider,int $quantity): bool
@@ -218,13 +316,27 @@ final class InventoryCommonStock
         $wanted=$quantity-$move['delta'];
         $direction=$move['delta']<=>0;
         if($wanted<0)return false;
+        $restock=(int)($move['restockRequired']??0);
+        $up=$move['increases']??max(0,$move['delta']);
+        $down=$up-$move['delta'];
+        if($up<$restock||$down<0)return false;
         foreach($rows as $row){
             $event=json_decode($row['after_value'],true,64,JSON_THROW_ON_ERROR);
             if(($event['status']??null)==='review')continue;
             $change=$event['changes']['quantity']??null;
             if(!$change)continue;
             $before=$change['before'];
-            if(!is_int($before)||$change['after']!==$quantity||($quantity<=>$before)!==$direction)return false;
+            if(!is_int($before)||$before<0||$change['after']!==$quantity)return false;
+            if($restock>0){
+                // Require a continuous trace of the exact increases and reductions, not just a matching final count.
+                $up-=max(0,$quantity-$before);
+                $down-=max(0,$before-$quantity);
+                if($up<0||$down<0)return false;
+                if($up===0&&$down===0)return $before===$wanted;
+                $quantity=$before;
+                continue;
+            }
+            if(($quantity<=>$before)!==$direction)return false;
             if($before===$wanted)return true;
             if(($before<=>$wanted)!==$direction)return false;
             $quantity=$before;

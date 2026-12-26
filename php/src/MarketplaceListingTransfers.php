@@ -433,6 +433,7 @@ final class MarketplaceListingTransfers
             if($openingKey!==null){
                 (new InventoryListingOpening($this->db))->verify($company,$card,$openingKey,$id,$changes??[],$plan,$stock);
             }
+            if($commonEdit&&$openingKey===null)$common->forgetReference($company,$card);
             if($commonEdit)$plan['stockToken']='edit-'.$common->revision($stock);
             elseif($commonRevision!==null)$plan['stockToken']='sync-'.$commonRevision;
             if($changes!==null){

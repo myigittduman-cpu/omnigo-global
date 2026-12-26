@@ -44,7 +44,12 @@ final class InventoryProjection
                 $this->db->run('UPDATE inventory_balances SET sequence_no=? WHERE company_id=? AND provider=? AND line_key=?',[$sequence,$company,$line['provider'],$line['lineKey']]);return false;
             }
             $now=gmdate('Y-m-d\TH:i:s\Z');
-            if(!$remapped)(new InventoryCommonStock($this->db))->order($company,$line,$old,$net);
+            if(!$remapped){
+                // A financial refund cannot release saleable stock without catalogue evidence.
+                $line['cancelledDelta']=max(0,$line['cancelled']-(int)($old['cancelled']??0));
+                $line['restockRequired']=max(0,$line['returned']-(int)($old['returned']??0));
+                (new InventoryCommonStock($this->db))->order($company,$line,$old,$net);
+            }
             $params=[$line['productKey'],$line['orderNumber'],$sequence,$hash,$line['ordered'],$line['cancelled'],$line['returned'],$consumed,$line['invoiceCents']??null,$line['placedAt'],$now];
             if($old)$this->db->run('UPDATE inventory_balances SET product_key=?,order_number=?,sequence_no=?,source_hash=?,ordered=?,cancelled=?,returned=?,consumed=?,invoice_cents=?,placed_at=?,updated=? WHERE company_id=? AND provider=? AND line_key=?',[...$params,$company,$line['provider'],$line['lineKey']]);
             else $this->db->run('INSERT INTO inventory_balances(product_key,order_number,sequence_no,source_hash,ordered,cancelled,returned,consumed,invoice_cents,placed_at,updated,company_id,provider,line_key) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)',[...$params,$company,$line['provider'],$line['lineKey']]);

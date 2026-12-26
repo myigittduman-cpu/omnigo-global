@@ -23,7 +23,10 @@ final class ProductStockTransfer
             return $previous;
         }
         $editor=$transfers->editor($company,$input['productKey'],manual:true);$changes=[];
-        foreach($editor['lines'] as $line)if($line['state']==='waiting'&&empty($line['manualBlocks']['quantity']))
+        $activeOnly=$common&&($input['activeOnly']??false)===true;
+        foreach($editor['lines'] as $line)if(
+            (!$activeOnly||(!$line['closed']&&$line['quantity']!==$input['amount']))
+            &&$line['state']==='waiting'&&empty($line['manualBlocks']['quantity']))
             $changes[]=['provider'=>$line['provider'],'quantity'=>$input['amount']];
         if(!$changes)throw new \DomainException($common?'Gönderime uygun güncel pazaryeri ilanı bulunamadı.':'Ortak stok kaydedildi; gönderime uygun güncel pazaryeri ilanı bulunamadı.');
         $sharedStock=!$common&&(new InventorySettings($this->db))->preferences($company)['mode']==='horoz'?$input:null;

@@ -23,8 +23,10 @@ final class DirectMarketplaceOrderStock
             $id=$line['lineId'];
             $sku=InventoryLiveSkuIdentity::normalize($line['sku']);
             $status=$order['directLineStates'][$id]??$orderState;
-            $cancelled=in_array($orderState,['CANCELLED','CANCELED','REFUSED','RETURNED'],true)
-                ||in_array($status,['CANCELLED','CANCELED','REFUSED','RETURNED'],true);
+            // An order-level return is not an item-level cancellation or a verified restock.
+            if($orderState==='RETURNED'||$status==='RETURNED')continue;
+            $cancelled=in_array($orderState,['CANCELLED','CANCELED','REFUSED'],true)
+                ||in_array($status,['CANCELLED','CANCELED','REFUSED'],true);
             if($sku===''||(!$cancelled&&!in_array($status,['STAGING','WAITING_ACCEPTANCE','WAITING_DEBIT','WAITING_DEBIT_PAYMENT',
                 'SHIPPING','SHIPPED','TO_COLLECT','RECEIVED','CLOSED'],true)))continue;
             $prior=$reservations[$id]??null;
@@ -36,6 +38,7 @@ final class DirectMarketplaceOrderStock
             (new InventoryStock($this->db))->product($company,$product);
             $net=$cancelled?0:max(0,$line['quantity']-($returned[$id]??0));
             $pool->order($company,['provider'=>$label,'orderNumber'=>$order['externalId'],'placedAt'=>$order['createdAt'],
+                'cancelledDelta'=>$cancelled?(int)($prior['quantity']??0):0,'restockRequired'=>0,
                 'lineKey'=>hash('sha256',$order['externalId']."\0".$id),'productKey'=>$product],
                 $prior===null?null:['consumed'=>$prior['quantity']],$net);
             $reservations[$id]=['sku'=>$sku,'product'=>$product,'quantity'=>$net];
@@ -45,7 +48,7 @@ final class DirectMarketplaceOrderStock
         return $order;
     }
 
-    /** Only item-level evidence of a return received by this seller can replenish a pool. */
+    /** Item-level receipt starts a pending return. Saleability is verified against the source catalogue. */
     public function received(int $company,string $provider,array $claims): void
     {
         $label=MarketplaceStockJob::DIRECT_WRITES[$provider]??null;
@@ -65,7 +68,7 @@ final class DirectMarketplaceOrderStock
             $groups[$claim['orderNumber']][]=$claim;
         }
         foreach($groups as $external=>$items){
-            $row=$this->db->one('SELECT id,payload FROM recent_orders WHERE company_id=? AND provider=? AND external_id=?',
+            $row=$this->db->one('SELECT id,payload FROM recent_orders WHERE company_id=? AND provider=? AND external_id=?'.$this->db->lock(),
                 [$company,$provider,(string)$external]);
             if(!$row)continue;
             $order=json_decode($row['payload'],true,64,JSON_THROW_ON_ERROR);
@@ -77,6 +80,7 @@ final class DirectMarketplaceOrderStock
                 (new InventoryStock($this->db))->product($company,$line['product']);
                 $net=$line['quantity']-$claim['quantity'];
                 $pool->order($company,['provider'=>$label,'orderNumber'=>(string)$external,'placedAt'=>$order['createdAt'],
+                    'cancelledDelta'=>0,'restockRequired'=>$claim['quantity'],
                     'lineKey'=>hash('sha256',$external."\0".$id),'productKey'=>$line['product']],
                     ['consumed'=>$line['quantity']],$net);
                 $order['stockReservations'][$id]['quantity']=$net;
