@@ -38,10 +38,10 @@ test('Teslimat ekranı: elle seçimden sonra veri yenilenir; iptal seçimi çık
   state.company=2;await root.deliveryRefresh();assert.equal(calls,2);
  }finally{restore();}
 });
-test('Müşterinin Siparişler ekranı: kapatılan detay düğmesinin odağı yenilemeyi durdurmaz; tarih taslağı ve açık detay korunur',async()=>{
+test('Müşterinin Siparişler ekranı: detay düğmesinin odağı yenilemeyi durdurmaz, filtre taslakları ve açık detay korunur',async()=>{
  let calls=0,websiteChecks=0,dialog=false;const day=now();
  const range=monthDateRange(day);
- const form={elements:{provider:{value:'all'},query:{value:''},from:{value:range.from},to:{value:range.to}}};
+ const form={elements:{provider:{value:'all'},status:{value:'all'},query:{value:''},from:{value:range.from},to:{value:range.to}}};
  const root={isConnected:true,innerHTML:'',addEventListener(){},querySelector:selector=>selector==='form'?form:null,contains:el=>Boolean(el)};
  const restore=environment(async url=>{
   if(url.startsWith('/api/websites?')){websiteChecks++;return {ok:true,json:async()=>({items:[]})};}
@@ -57,8 +57,15 @@ test('Müşterinin Siparişler ekranı: kapatılan detay düğmesinin odağı ye
   assert.equal(websiteChecks,1);
   document.activeElement={matches:()=>false};await root.ordersRefresh();assert.equal(calls,2);
   document.activeElement={matches:()=>true};await root.ordersRefresh();assert.equal(calls,2);
-  document.activeElement=null;form.elements.provider.value='n11';await root.ordersRefresh();assert.equal(calls,2);
-  form.elements.provider.value='all';dialog=true;await root.ordersRefresh();assert.equal(calls,2);
+  document.activeElement=null;
+  for(const [name,value] of Object.entries({provider:'n11',status:'shipped',query:'TEST-1',from:'',to:''})){
+   const field=form.elements[name],original=field.value;
+   field.value=value;await root.ordersRefresh();
+   assert.equal(calls,2,`${name} taslağı varken istek gönderilmemeli`);
+   assert.equal(field.value,value);
+   field.value=original;
+  }
+  dialog=true;await root.ordersRefresh();assert.equal(calls,2);
   dialog=false;await root.ordersRefresh();assert.equal(calls,3);
  }finally{restore();}
 });

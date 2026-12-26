@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {shopifyContent,shopifySales,shopifySections,shopifyNoticeSection} from '../public/shopify-workspace.js';
 import {productsTable} from '../public/shopify-products.js';
 import {ordersView} from '../public/orders-view.js';
-import {managementOrderProviderOptions} from '../public/management-orders-view.js';
+import {managementOrdersShell} from '../public/management-orders-view.js';
 import {analysisShell} from '../public/report-view.js';
 import {healthResult} from '../public/connection-health.js';
 import {bindTablePageActions} from '../public/table-page-actions.js';
@@ -81,13 +81,26 @@ test('Shopify bildirimleri yalnızca doğru mağazanın yetkili sekmesine gider'
 
 test('Sipariş ve rapor seçimleri kanal kapsamının dışına çıkmaz',()=>{
  const data={directProviders:{shopify:'Shopify',amazontr:'Amazon Türkiye'},items:[],total:0,page:0};
- for(const render of [provider=>managementOrderProviderOptions(data,provider),provider=>ordersView({data,provider,page:0,from:'2026-12-01',to:'2026-12-12'})]){
-  assert.doesNotMatch(render('all'),/shopify/i);
-  assert.match(render('shopify'),/value="shopify"/);
-  assert.doesNotMatch(render('shopify'),/value="all"|Amazon Türkiye/);
+ // The status and province selectors can each offer "all" independently of the provider.
+ const choices=(html,name)=>{
+  const matches=[...html.matchAll(/<select\b[^>]*\bname="([^"]+)"[^>]*>([\s\S]*?)<\/select>/g)].filter(match=>match[1]===name);
+  assert.equal(matches.length,1,name);
+  return [...matches[0][2].matchAll(/<option\b[^>]*\bvalue="([^"]*)"[^>]*>([^<]*)<\/option>/g)].map(([,value,label])=>[value,label]);
+ };
+ for(const render of [managementOrdersShell,ordersView]){
+  const model={data,status:'all',province:'all',query:'',page:0,from:'2026-12-01',to:'2026-12-12'};
+  const regular=render({...model,provider:'all'}),dedicated=render({...model,provider:'shopify'});
+  assert.doesNotMatch(regular,/shopify/i);
+  const channels=choices(regular,'provider');
+  assert.ok(channels.some(([id])=>id==='all'));
+  assert.ok(channels.some(([id])=>id==='amazontr'));
+  assert.deepEqual(choices(dedicated,'provider'),[['shopify','Shopify']]);
+  assert.ok(choices(dedicated,'status').some(([id])=>id==='all'));
+  assert.deepEqual(choices(dedicated,'status'),choices(regular,'status'));
  }
  const state=workspace(),report=analysisShell(state);
  assert.equal(state.reportFilters.channel,'Shopify');
+ assert.deepEqual(choices(report,'channel'),[['Shopify','Shopify']]);
  assert.doesNotMatch(report,/Tüm pazaryerleri/);
 });
 

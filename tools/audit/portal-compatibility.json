@@ -1,7 +1,7 @@
 {
   "connection-health.js": {
-    "source": "d2125c28eaa0cfb8b7452fa38d0e891b2f732af28fb09ffc8686db01d1870f61",
-    "expected": "396ecd3a4456a7ea23fe6ddaa6bdfc9bbc1133f6d22545c037c25ea7ce1a3aba",
+    "source": "52605fc81e0b662412f0f0280142c53042af33719f17b29fda68ba6a3a58300a",
+    "expected": "7f14f77f47d8e57fed40ab01f46ef0932973c3f31110c9f39073f11721b9f277",
     "changes": [
       {
         "line": 9,
@@ -11,19 +11,19 @@
         ]
       },
       {
-        "line": 383,
+        "line": 426,
         "remove": 8,
         "insert": []
       },
       {
-        "line": 393,
+        "line": 436,
         "remove": 1,
         "insert": [
           " const {admin=Boolean(report.commerce),shopify=false}=options;"
         ]
       },
       {
-        "line": 397,
+        "line": 440,
         "remove": 3,
         "insert": [
           " return i18nHtml`<p class=\"report-note\">${esc(report.company.name)} · Son kontrol ${timestamp(report.checkedAt)}</p>",
@@ -33,7 +33,7 @@
         ]
       },
       {
-        "line": 411,
+        "line": 455,
         "remove": 10,
         "insert": [
           "  </article>`).join('')}</div><div class=\"health-grid\">${shopify?'':commerceHealthCard(report.commerce)}</div>",
@@ -43,25 +43,25 @@
     ]
   },
   "reporting.js": {
-    "source": "6133188ca343b927534e5db707098df9983942e63c02b193a79a196b8d1b27d7",
-    "expected": "591ed6ea1d206f1410f266421a6b977a7384e18ab77811cbe82f33b8a77d556d",
+    "source": "548c250a759b474c547b7e164336834edab2f428c79729b4380366cae296eb49",
+    "expected": "9a58fa8ea94334cc37cfdc1f5fa8714afbaad749b6f6271f8a9ad6454cd1b307",
     "changes": [
       {
-        "line": 28,
+        "line": 31,
         "remove": 1,
         "insert": [
           "import {healthShell,healthResult,selectHealthMatrixCell} from './connection-health.js';"
         ]
       },
       {
-        "line": 144,
+        "line": 198,
         "remove": 1,
         "insert": [
           "   if(paintContent(target,healthResult(report,'',{shopify}))){"
         ]
       },
       {
-        "line": 301,
+        "line": 356,
         "remove": 2,
         "insert": []
       }

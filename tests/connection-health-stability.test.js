@@ -104,11 +104,11 @@ test('Fiesta API erişim uyarısı yalnızca seçili kanallardaki hata hücreler
  assert.doesNotMatch(row('Pazarama'),/API Bekleniyor/);
 });
 
-test('siparişsiz dönem tabloda yalnız tikle görünür, durum açıklaması erişilebilir kalır',()=>{
+test('siparişsiz dönemde tik ve zaman alanı görünür, durum açıklaması erişilebilir kalır',()=>{
  const cell=orderCell({reconciliation:{directCheck:true,state:'empty'}});
  assert.match(cell,/title="[^"]*Taranan dönemde sipariş yok"/);
  assert.match(cell,/aria-label="[^"]*Taranan dönemde sipariş yok"/);
- assert.match(cell,/data-health-matrix-cell="n11:orders"[^>]+>[\s\S]*?class="health-result is-healthy">✓<\/span><\/button>/);
+ assert.match(cell,/data-health-matrix-cell="n11:orders"[^>]+>[\s\S]*?class="health-result is-healthy">✓<\/span>\s*<small title="[^"]+">—<\/small><\/button>/);
  assert.match(cell,/<template>[\s\S]*?Sonraki deneme/);
 });
 
@@ -226,4 +226,21 @@ test('servis hatası açıklaması logodaki bildirim düğmesinden açılır ve 
  assert.match(detail,/class="health-badge retry"/);
  assert.doesNotMatch(detail,/MER-2/);
  assert.doesNotMatch(detail,/class="health-badge ready"/);
+});
+
+test('Bağlantı kontrolü her sütunun kendi saatini gösterir, rapor saatini kullanmaz',()=>{
+ const stamp=n=>'2026-05-01T21:0'+n+':00Z';
+ const item={companyId:4,channel:'n11',active:true,status:'ready',lastSuccessAt:stamp(1),
+  catalogRead:{last_success:stamp(2)},marketplaceReadAt:stamp(3),
+  services:Object.fromEntries(['questions','requests','payouts'].map((key,i)=>[key,{status:'ready',lastSuccessAt:stamp(i+4)}]))};
+ for(const admin of [false,true]){
+  const html=healthResult({company:{id:4,name:'Fiesta Ankastre'},checkedAt:stamp(8),items:[item]},'',{admin});
+  const cells=[...html.matchAll(/data-health-matrix-cell="n11:([^"]+)"[^>]*>[^]*?<small title="([^"]+)">([^<]+)<\/small>/g)];
+  assert.deepEqual(cells.map(c=>c[1]),['orders','catalog','updates','questions','requests','payouts']);
+  cells.forEach(([,key,title,time],i)=>{
+   assert.equal(time.replace(',',''),'02.05.2026 00:0'+(i+1));
+   assert.ok(title.startsWith(key==='updates'?'Son pazaryeri okuması':'Son başarılı kontrol'));
+  });
+ }
+ assert.match(orderCell({lastSuccessAt:'invalid'}),/<small title="[^"]+">—<\/small>/);
 });

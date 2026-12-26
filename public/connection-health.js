@@ -8,7 +8,8 @@ import {esc,platform} from './ui.js';
 import {healthActionButtons} from './connection-health-actions.js';
 import {commerceHealthCards} from './commerce-health-card.js';
 const labels=localizedLabels({no_records:'Hakediş kaydı yok',not_configured:'Bağlantı bekliyor',error:'Kontrol gerekli',missing_queue:'Kuyruk eksik',idle:'Aktarım başlatılmadı',unverified:'API kapsamı doğrulanmadı',seller_panel:'Satıcı panelinde',waiting:'İlk aktarım bekleniyor',running:'Aktarılıyor',retry:'Yeniden deneme bekliyor',stale:'Güncel değil',probe:'Kısmi kapsam',ready:'Aktarım sağlıklı',manual:'Manuel',on_demand:'İstek üzerine',inbox_open:'Sekme açıldığında',scan_queued:'Sırada',inactive:'Pasif'});
-const timestamp=value=>value?new Date(value).toLocaleString(currentLocale(),{timeZone:'Europe/Istanbul'}):'—';
+const controlTime=last=>last&&Number.isFinite(Date.parse(last))?new Date(last).toLocaleString(currentLocale(),{timeZone:'Europe/Istanbul',day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit'}):'';
+const timestamp=value=>value&&Number.isFinite(new Date(value).getTime())?new Date(value).toLocaleString(currentLocale(),{timeZone:'Europe/Istanbul'}):'—';
 const serviceLabels={catalog:'Ürün ve stok okuması',questions:'Pazaryeri soruları',payouts:'Yaklaşan hakedişler',requests:'İptal ve iade talepleri'};
 const warningStates=new Set(['error','missing_queue','retry','stale']);
 const healthyWindow=15*60*1000;
@@ -21,7 +22,7 @@ function payoutInfo(service){
  const verified=estimated&&Boolean(last)&&service.status==='probe'&&service.readVerified===true;
  const note=service.status==='no_records'?i18nT('Taranan dönemde hakediş kaydı bulunmuyor.'):
   verified||(estimated&&last&&service.status==='ready')?i18nT('Tahmini hakedişler doğrulandı.'):'';
- const time=last?new Date(last).toLocaleString(currentLocale(),{timeZone:'Europe/Istanbul',day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit'}):'';
+ const time=controlTime(last);
  return {last,verified,note,time,description:time?i18nT('Son başarılı kontrol')+' · '+time:''};
 }
 function readStatus(status,lastSuccess,checkedAt,{lastProgressAt,failedScans}={}){
@@ -232,16 +233,19 @@ function healthChart(items,checkedAt,showStockUpdates,admin){
     failed=true;
    }
    const last=key==='orders'?item.lastSuccessAt:key==='catalog'?(item.catalogRead?.last_success??service?.lastSuccessAt):key==='updates'?item.marketplaceReadAt:payout?payout.last:service?.lastSuccessAt;
+   const time=controlTime(last);
+   const label=i18nT(key==='updates'?'Son pazaryeri okuması':'Son başarılı kontrol');
+   const description=label+' · '+(time||i18nT('Henüz doğrulanmış okuma yok.'));
    const next=key==='orders'?item.nextRunAt:service?.nextRunAt;
    const state=holding?i18nT('Yeniden kontrol ediliyor'):symbol==='✓'?i18nT('Doğrulandı'):symbol==='✕'?i18nT('Kontrol gerekli'):symbol;
    const headline=i18nText`${item.channel} · ${title}`;
    const amazonAction=!item.readOnly&&item.channel==='Amazon Türkiye'&&['questions','requests'].includes(key)
     ?i18nHtml`<p class="report-note">${i18nT(key==='questions'?'Seller Central → Alıcı-satıcı mesajları':'Seller Central → Siparişler → İadeleri yönet')} <a href="https://sellercentral.amazon.com.tr/" target="_blank" rel="noopener noreferrer">Seller Central’ı aç</a></p>`:'';
    return i18nHtml`<td><small class="health-mobile-label">${i18nT(title)}</small>
-    <button type="button" class="health-matrix-cell" data-health-matrix-cell="${esc(item.channel+':'+key)}" aria-pressed="false" aria-controls="health-matrix-detail" aria-label="${esc([headline,state,payout?.description].filter(Boolean).join(' · '))}"><span title="${esc(hint)}" aria-label="${esc(hint)}" class="${symbol==='✓'?'health-result is-healthy':failed?'health-result needs-check':'health-neutral'}">${esc(symbol)}</span>${payout?.time?i18nHtml` <small title="${esc(payout.description)}">${esc(payout.time)}</small>`:''}</button>
+    <button type="button" class="health-matrix-cell" data-health-matrix-cell="${esc(item.channel+':'+key)}" aria-pressed="false" aria-controls="health-matrix-detail" aria-label="${esc([headline,state,description].filter(Boolean).join(' · '))}"><span title="${esc(hint)}" aria-label="${esc(hint)}" class="${symbol==='✓'?'health-result is-healthy':failed?'health-result needs-check':'health-neutral'}">${esc(symbol)}</span> <small title="${esc(description)}">${esc(time||'—')}</small></button>
     <template><header class="health-matrix-detail-head"><h3>${esc(headline)}</h3><span class="health-badge ${symbol==='✓'?'ready':failed?'error':'waiting'}">${esc(state)}</span></header>
      ${recoveryAction(item,key,admin)}
-     <dl><div><dt>Son başarılı kontrol</dt><dd>${timestamp(last)}</dd></div><div><dt>Kaynak durumu</dt><dd>${esc(hint)}</dd></div><div><dt>Sonraki deneme</dt><dd>${timestamp(next)}</dd></div>
+     <dl><div><dt>${esc(label)}</dt><dd>${timestamp(last)}</dd></div><div><dt>Kaynak durumu</dt><dd>${esc(hint)}</dd></div><div><dt>Sonraki deneme</dt><dd>${timestamp(next)}</dd></div>
      ${holding?i18nHtml`<div><dt>Yeniden kontrol süresi</dt><dd>${timestamp(grace.until*1000)}</dd></div>`:''}</dl>${amazonAction}</template></td>`;
   }).join('');
   return i18nHtml`<tr><th scope="row">${platform(item.channel)}</th>${cells}</tr>`;
