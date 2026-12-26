@@ -211,7 +211,7 @@ final class ConnectionHealth
             // Encrypted integration payloads, API keys and lease tokens are never selected.
             foreach($this->db->all("SELECT kind FROM records WHERE company_id=? AND kind IN ('integration_koctas','integration_pazarama','integration_n11','integration_hepsiburada','integration_pttavm','integration_idefix','integration_trendyol')",[$id]) as $r)$configured[$r['kind']]=true;
             foreach($this->db->all("SELECT kind,payload FROM records WHERE company_id=? AND kind IN ('sync_koctas','sync_pazarama','sync_n11','sync_hepsiburada','sync_pttavm','sync_idefix','sync_trendyol')",[$id]) as $r)$state[$r['kind']]=json_decode($r['payload'],true,32,JSON_THROW_ON_ERROR);
-            $jobs=[];foreach($this->db->all('SELECT provider,state,next_run,attempts,error FROM jobs WHERE company_id=?',[$id]) as $r)$jobs[$r['provider']]=$r;
+            $jobs=[];foreach($this->db->all('SELECT provider,state,next_run,attempts,error,lease_until FROM jobs WHERE company_id=?',[$id]) as $r)$jobs[$r['provider']]=$r;
             $markets=(new Repository($this->db))->records($id,'channels',$user);
             $catalogJobs=IntegrationImportSchema::tableAvailable($this->db,'inventory_catalog_jobs','company_id')
                 ?array_column($this->db->all('SELECT provider,last_success,error,attempts FROM inventory_catalog_jobs WHERE company_id=?',[$id]),null,'provider'):[];
@@ -289,7 +289,13 @@ final class ConnectionHealth
                     // and the overall incident keep their separate evidence and notification rules.
                     $orderJob=$market['name'];
                     $orderSuccess=$last;
-                    if($status==='running'&&$last&&$salesPublished&&(int)($j['attempts']??0)===0&&SyncFreshness::age($last,time())<=(SyncFreshness::fast($key)?SyncFreshness::TARGET_SECONDS:3600)){
+                    // Claiming a lease increments attempts before the first request is sent.
+                    $firstPoll = $key==='pazarama' && ($j['state']??null)==='running'
+                        && (int)$j['attempts']===1 && empty($j['error']) && (int)$j['lease_until']>time()
+                        && !empty($s['salesPublished']) && empty($s['failure']) && empty($s['financialSnapshotHeld'])
+                        && strtotime($last??'')<=time()+30;
+                    if($status==='running'&&$last&&$salesPublished&&((int)($j['attempts']??0)===0||$firstPoll)
+                        &&(SyncFreshness::age($last,time())??PHP_INT_MAX)<=(SyncFreshness::fast($key)?SyncFreshness::TARGET_SECONDS:3600)){
                         $status='ready';
                         $message='Son sipariş aktarımı başarılı.';
                     }

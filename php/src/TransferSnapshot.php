@@ -73,16 +73,23 @@ final class TransferSnapshot
         } while ($batch['hasMore'] && $page < self::LIMIT / 20);
         if ($batch['hasMore']) $complete = false;
 
-        $query = "SELECT company_id,provider,state,attempts,error FROM jobs
+        $query = "SELECT company_id,provider,state,attempts,error,next_run FROM jobs
             WHERE state IN ('failed','blocked') OR (state='pending' AND (next_run<? OR attempts>0 OR COALESCE(error,'')<>''))
             OR (state='running' AND (lease_until IS NULL OR lease_until<?)) OR provider LIKE '% Hakediş'
             ORDER BY company_id,id LIMIT ".(self::JOB_LIMIT + 1);
         $rows = $db->all($query, [$now - 120, $now]);
+        $finance = new MarketplaceServiceHealth($db);
+        $emptyPeriods = [];
         foreach ($rows as $index=>$row) {
             $id = (int)$row['company_id'];
             if ($index === self::JOB_LIMIT || !isset($stores[$id])) { $complete = false; break; }
             $name = (string)$row['provider'];
             if (PaymentPolicy::automaticJob($name)) { ++$stores[$id]['skippedLegacy']; continue; }
+            // A scheduled empty-period probe is not a failed transfer. Recheck current sales evidence.
+            if (in_array($name, [PazaramaCommissionAdapter::JOB, UpcomingPayoutAdapter::JOBS['pazarama']], true)
+                && $row['state'] === 'pending' && (int)$row['attempts'] === 0
+                && $row['error'] === PazaramaFinanceFailure::NO_CONTENT && (int)$row['next_run'] >= $now - 120
+                && ($emptyPeriods[$id] ??= $finance->emptyPazaramaPeriod($id))) continue;
             $key = self::jobProvider($name);
             $mer2 = $key === 'pazarama' && self::mer2($row['error']);
             if ($mer2 && isset($stores[$id]['channels'][$key])) $stores[$id]['channels'][$key]['mer2'] = true;
@@ -96,6 +103,7 @@ final class TransferSnapshot
 
     private static function jobProvider(string $name): string
     {
+        if ($name === PazaramaCommissionAdapter::JOB) return 'pazarama';
         foreach (MarketplaceCatalog::LABELS as $slug=>$label) {
             if ($name === $label || str_starts_with($name, $label.' ') || $name === 'Yaklaşan: '.$label) return $slug;
         }

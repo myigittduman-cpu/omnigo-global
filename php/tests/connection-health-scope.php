@@ -99,7 +99,13 @@ check($payout['status']==='retry'&&$payout['failedScans']===3&&$payout['message'
 check($item['status']==='ready'&&$item['services']['questions']['status']==='error','Sipariş yeniden başarılı olsa da açık soru arızası kendi durumunda görünür');
 $db->run("UPDATE jobs SET state='running' WHERE company_id=? AND provider='Pazarama'",[$one]);
 check($readPazarama()['status']==='ready','Bir sonraki arka plan çalışması, son sağlıklı sipariş durumunu değiştirmez');
-$db->run("UPDATE jobs SET state='pending' WHERE company_id=? AND provider='Pazarama'",[$one]);
+$db->run("UPDATE jobs SET attempts=1,lease_until=? WHERE company_id=? AND provider='Pazarama'",[time()+90,$one]);
+check($readPazarama()['status']==='ready','A fresh order success survives an active first poll');
+$db->run("UPDATE jobs SET attempts=2 WHERE company_id=? AND provider='Pazarama'",[$one]);
+check($readPazarama()['status']==='error','An open incident survives an active retry');
+$db->run("UPDATE jobs SET attempts=1,lease_until=? WHERE company_id=? AND provider='Pazarama'",[time()-1,$one]);
+check($readPazarama()['status']==='error','An expired lease cannot confirm recovery');
+$db->run("UPDATE jobs SET state='pending',attempts=0,lease_until=NULL WHERE company_id=? AND provider='Pazarama'",[$one]);
 $db->run("UPDATE records SET payload=? WHERE company_id=? AND kind='sync_pazarama'",[json_encode(['salesPublished'=>true,'watermark'=>gmdate('c',$observed-60)],JSON_THROW_ON_ERROR),$one]);
 check($readPazarama()['status']==='error','Arızadan önceki başarılı kontrol arızayı kapatmaz');
 $db->run("UPDATE jobs SET state='pending',attempts=0 WHERE company_id=? AND provider='Pazarama Sorular'",[$one]);
@@ -180,10 +186,17 @@ foreach([$job, Omnigo\PazaramaCommissionAdapter::JOB] as $name){
     check($waiting['state']==='pending'&&(int)$waiting['attempts']===0&&$waiting['next_run']>=$now+3600
         &&$waiting['error']===Omnigo\PazaramaFinanceFailure::NO_CONTENT,'Empty period must retain diagnostic and retry');
 }
+$financeAlerts = static fn(): array => array_filter(Omnigo\TransferSnapshot::collect($db)['stores'][$terzi]['queueErrors'],
+    static fn(array $item): bool => in_array($item['provider'], ['unknown','pazarama'], true));
+check(!$financeAlerts(), 'Scheduled empty finance probes must not generate alerts');
+$db->run('UPDATE jobs SET next_run=? WHERE company_id=? AND provider=?',[$now-180,$terzi,$job]);
+check(count($financeAlerts())===1, 'An overdue finance probe must remain visible');
+$db->run('UPDATE jobs SET next_run=? WHERE company_id=? AND provider=?',[$now+3600,$terzi,$job]);
 $payout=$service->payout($terzi,'pazarama',[$job=>$waiting],true,true);
 check($payout['status']==='no_records'&&$payout['count']===null&&$payout['lastSuccessAt']===null,'No false payout confirmation');
 $db->run("INSERT INTO recent_orders(company_id,provider,external_id,payload,updated) VALUES(?,'pazarama','first','{}',?)",[$terzi,$stamp]);
 check($service->payout($terzi,'pazarama',[$job=>$waiting],true,true)['status']==='retry','First order must surface outstanding finance errors immediately');
+check(array_column($financeAlerts(),'provider')===['pazarama','pazarama'], 'First order must expose both probes under Pazarama');
 Omnigo\PazaramaCommissionAdapter::resumeAfterFirstOrder($db);
 foreach([$job, Omnigo\PazaramaCommissionAdapter::JOB] as $type){
     $resumed=$db->one('SELECT * FROM jobs WHERE company_id=? AND provider=?',[$terzi,$type]);
