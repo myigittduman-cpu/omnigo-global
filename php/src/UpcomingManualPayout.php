@@ -6,11 +6,18 @@ final class UpcomingManualPayout
 {
     public const SOURCE = 'Manuel hakediş tahmini';
 
-    public static function channels(Database $db, int $company, array $active): array
+    public static function channels(Database $db, int $company, ?array $rows=null): array
     {
-        // Receipts and corrections remain available independently of the forecast source.
-        $names=[...Repository::CHANNELS,...array_column(CustomerMarketplaces::directPayoutChannels($db,$company),'name')];
-        return array_values(array_filter($names,static fn(string $name):bool=>MarketplaceVisibility::visible($name)));
+        $rows??=(new Repository($db))->records($company,'channels',['role'=>'admin']);
+        $names=[];
+        foreach($rows as $row){
+            if(in_array($row['name'],CustomerMarketplaces::PROVIDERS,true)
+                &&$row['status']==='active'&&empty($row['historical'])&&CustomerMarketplaces::shown($row)
+                &&($row['selected']??true))$names[]=$row['name'];
+        }
+        // Direct stores have their own selection, independent of legacy channel placeholders.
+        $names=[...$names,...array_column(CustomerMarketplaces::directPayoutChannels($db,$company),'name')];
+        return array_values(array_filter(array_unique($names),static fn(string $name):bool=>MarketplaceVisibility::visible($name)));
     }
 
     /** Only a verified forecast feed on the current connection replaces new manual estimates. */
@@ -66,7 +73,7 @@ final class UpcomingManualPayout
     /** Called under the company write lock used by all payment records. */
     public static function existing(Database $db, Repository $repo, array $actor, int $company, array $entry): ?array
     {
-        if (!in_array($entry['channel'],self::channels($db,$company,[]),true)) {
+        if (!in_array($entry['channel'],self::channels($db,$company),true)) {
             Http::fail(403,'Bu mağaza ve pazaryeri için manuel hakediş girişi kullanılamıyor.');
         }
         if ($entry['status'] !== 'pending' || $entry['verification'] !== 'estimated' || $entry['expectedCents'] <= 0) {

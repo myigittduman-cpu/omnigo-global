@@ -50,11 +50,11 @@ $db->run('INSERT INTO company_profiles(company_id,payload,version) VALUES(?,?,1)
 $inactiveRow = $repo->records($readyButInactive, 'channels', $admin)[0];
 $db->run('UPDATE records SET payload=? WHERE company_id=? AND id=?', [json_encode([...$inactiveRow,'status'=>'inactive'], JSON_THROW_ON_ERROR),$readyButInactive,$inactiveRow['id']]);
 
-check(UpcomingManualPayout::channels($db,$connected,['Trendyol','Hepsiburada']) === array_values(array_filter(Repository::CHANNELS,fn($name)=>$name!=='Teknosa')), 'Tüm görünür pazaryerlerinde elle giriş bulunmalı.');
-check(UpcomingManualPayout::channels($db,$pending,['Trendyol']) === UpcomingManualPayout::channels($db,$connected,['Trendyol']), 'API kurulmamış pazaryerlerinde elle giriş açık olmalı.');
-check(UpcomingManualPayout::channels($db,$unselected,['Trendyol']) === UpcomingManualPayout::channels($db,$connected,['Trendyol']), 'Bağlantı kaydı olmayan pazaryerlerinde elle giriş açık olmalı.');
-check(UpcomingManualPayout::channels($db,$disabled,['Trendyol']) === UpcomingManualPayout::channels($db,$connected,['Trendyol']), 'Otomatik kaynak ayarı manuel girişleri kapatmamalı.');
-check(in_array('Pazarama',UpcomingManualPayout::channels($db,$existing,['PTT AVM','idefix','Koçtaş','Pazarama']),true), 'Otomatik ve eksik kaynakların hepsi manuel listede bulunmalı.');
+check(UpcomingManualPayout::channels($db,$connected)===['Hepsiburada','Trendyol'],'Only selected channels in store order.');
+check(UpcomingManualPayout::channels($db,$pending)===['Trendyol'],'Selected channel remains available before API setup.');
+check(!in_array('Trendyol',UpcomingManualPayout::channels($db,$unselected),true),'Legacy placeholder must remain hidden.');
+check(UpcomingManualPayout::channels($db,$readyButInactive)===[],'Inactive channel must remain hidden.');
+check(UpcomingManualPayout::channels($db,$disabled)===['Trendyol'],'Selection is independent of estimate settings.');
 check(!isset(UpcomingPayoutSource::PANEL_CHANNELS['trendyol']) && !isset(UpcomingPayoutAdapter::JOBS['trendyol']), 'Trendyol otomatik kaynak olarak açılmamalı.');
 
 $today = new DateTimeImmutable('today', new DateTimeZone('Europe/Istanbul'));
@@ -62,7 +62,10 @@ $from = $today->format('Y-m-d');
 $to = $today->modify('+14 days')->format('Y-m-d');
 $date = $today->modify('+2 days')->format('Y-m-d');
 $payout = ['channel'=>'Trendyol','expectedDate'=>$date,'expectedCents'=>129900,'status'=>'pending','source'=>UpcomingManualPayout::SOURCE,'verification'=>'estimated'];
-foreach ([$pending,$unselected,$disabled,$readyButInactive] as $company) $repo->save($admin,$company,'payments',$payout,null);
+foreach ([$unselected,$readyButInactive] as $company){
+    foreach([UpcomingManualPayout::SOURCE,'Omnigo girişi'] as $source)deny(fn()=>$repo->save($admin,$company,'payments',[...$payout,'source'=>$source],null),403);
+}
+foreach ([$pending,$disabled] as $company) $repo->save($admin,$company,'payments',$payout,null);
 deny(fn()=>$repo->save($admin,$connected,'payments',[...$payout,'expectedCents'=>0],null),400);
 deny(fn()=>$repo->save($admin,$connected,'payments',[...$payout,'expectedDate'=>'2026-02-30'],null),400);
 $client = ['id'=>7,'role'=>'client','company_id'=>$connected];
@@ -73,6 +76,10 @@ $finance->writeState($connected, UpcomingPayoutAdapter::stateKey('hepsiburada'),
     'checkedAt'=>time(), 'connection'=>(new UpcomingPayoutStore($db))->connection($connected,'hepsiburada'), 'days'=>[$date=>242500],
 ]],null);
 $calendar = new PaymentCalendar($db);
+foreach([$admin,$client] as $actor){
+    $view=$calendar->report($actor,$connected,$from,$to,'all',false);
+    check($view['marketplaces']===['Hepsiburada','Trendyol'],'Calendar filters must follow the store.');
+}
 $before = $calendar->report($admin,$connected,$from,$to,'all',true,true)['upcoming'];
 check($before['estimatedCents'] === 242500 && in_array('Trendyol',$before['manualChannels'],true), 'Trendyol girişinden önce mevcut otomatik kaynak aynı olmalı.');
 check(in_array('Hepsiburada',$before['recordChannels'],true)&&!in_array('Hepsiburada',$before['manualChannels'],true),'Otomatik kanalda yalnız gerçekleşen ödemeler girilebilir.');
@@ -212,7 +219,7 @@ check($health->channel($disabled,'trendyol',[],[],true,true)['payouts']['status'
 $marketplaces = new CustomerMarketplaces($db);
 $marketRow = array_column($marketplaces->listing($connected),null,'provider')['trendyol'];
 $marketplaces->change($admin,$connected,'trendyol',['action'=>'disconnect','version'=>$marketRow['version']]);
-check(in_array('Trendyol',UpcomingManualPayout::channels($db,$connected,['Trendyol']),true), 'Bağlantı kaldırılınca manuel giriş açık kalmalı.');
+check(in_array('Trendyol',UpcomingManualPayout::channels($db,$connected),true), 'Bağlantı kaldırılınca manuel giriş açık kalmalı.');
 check(count($repo->records($connected,'payments',$admin)) === 1, 'Bağlantı kaldırma eski belge ve ödeme kayıtlarını silmemeli.');
 foreach ([$today->modify('-7 months'),$today->modify('+7 months')] as $otherPeriod) {
     $enteredDate = $otherPeriod->format('Y-m-d');

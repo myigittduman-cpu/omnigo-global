@@ -38,7 +38,7 @@ final class UpcomingPaymentForecast
         if ($manage) {
             foreach($forecast['periodItems'] as &$item)if(isset($item['adjustmentRevision']))$item['receiptRevision']=hash('sha256',$company."\0".$item['adjustmentRevision']);
             unset($item);
-            $forecast['recordChannels'] = UpcomingManualPayout::channels($this->db,$company,$connected);
+            $forecast['recordChannels'] = UpcomingManualPayout::channels($this->db,$company,$channels);
             $forecast['manualChannels'] = UpcomingManualPayout::forecastChannels($this->db,$company,$forecast['recordChannels']);
             $manualIds=array_column(array_filter($periodItems,static fn(array $item): bool=>$item['source']==='manual'),'id');
             $receiptIds=array_column(array_filter($periodItems,static fn(array $item):bool=>isset($item['recordId'])),'recordId');

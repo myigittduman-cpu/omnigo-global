@@ -105,7 +105,8 @@ final class PaymentCalendar
         // Keep empty compatibility fields for older clients; imported records stay in storage.
         return [...compact('from','to','channel','summary','items','undatedItems','undatedCents','legacyItems','earningsItems','missingPaymentChannels'),
             ...($forecast===null?[]:['upcoming'=>$forecast]), ...($periodView?['periodView'=>true]:[]),
-            'marketplaces'=>array_values(array_unique($allowed)),'archivedItems'=>[],'archivedCount'=>0,'marketplacePaidOrders'=>$marketplacePaidOrders,
+            'marketplaces'=>$shopify?array_values(array_unique($allowed)):($forecast['recordChannels']??ShopifyPageScope::names(UpcomingManualPayout::channels($this->db,$company,$channels),false)),
+            'archivedItems'=>[],'archivedCount'=>0,'marketplacePaidOrders'=>$marketplacePaidOrders,
             'marketplaceFinancials'=>$marketplaceFinancials];
     }
 }

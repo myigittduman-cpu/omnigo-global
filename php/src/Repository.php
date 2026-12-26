@@ -85,11 +85,13 @@ final class Repository
                 foreach ($channels as $channel) if ($channel['name'] === $value['name'] && $channel['id'] !== $id) Http::fail(409,'Bu pazaryeri zaten tanımlı.');
                 if ($existing && json_decode($existing['payload'],true)['name'] !== $value['name']) Http::fail(400,'Pazaryeri adı değiştirilemez.');
             }
-            if($kind==='payments'&&in_array($value['channel'],DirectMarketplaceTransfers::LABELS,true)){
-                $channels=[...$channels,...CustomerMarketplaces::directPayoutChannels($this->db,$company)];
-                if($existing&&($previous['channel']??null)===$value['channel'])$channels[]=['name'=>$value['channel']];
+            if($kind==='payments'){
+                if(!$manualForecast&&($previous['channel']??null)!==$value['channel']
+                    &&!in_array($value['channel'],UpcomingManualPayout::channels($this->db,$company,$channels),true)){
+                    Http::fail(403,'Bu pazaryeri mağazada etkin değil.');
+                }
             }
-            if (in_array($kind,['sales','payments','tasks'],true) && !($kind==='tasks' && $value['channel']==='Tüm kanallar') && !in_array($value['channel'],array_column($channels,'name'),true)) Http::fail(400,'Firma için tanımlanmış bir pazaryeri seçin.');
+            if (in_array($kind,['sales','tasks'],true) && !($kind==='tasks' && $value['channel']==='Tüm kanallar') && !in_array($value['channel'],array_column($channels,'name'),true)) Http::fail(400,'Firma için tanımlanmış bir pazaryeri seçin.');
             if ($kind === 'sales') foreach ($this->records($company,$kind,['role'=>'admin']) as $sale) {
                 if ($sale['channel']===$value['channel'] && $sale['month']===$value['month'] && $sale['id']!==$id) Http::fail(409,'Bu kanal ve ay için satış özeti zaten var.');
             }
@@ -200,7 +202,7 @@ final class Repository
             $direct=$shopify?[]:ShopifyPageScope::rows(CustomerMarketplaces::directPayoutChannels($this->db,$company),'name',false);
             $reportChannels=CustomerMarketplaces::payoutChannels([...$reportChannels,...$direct],$allPayments);
             $paymentChannels=array_column($reportChannels,'name');
-            if($user['role']==='admin')$result['paymentChannels']=ShopifyPageScope::names(UpcomingManualPayout::channels($this->db,$company,$paymentChannels),$shopify);
+            if($user['role']==='admin')$result['paymentChannels']=ShopifyPageScope::names(UpcomingManualPayout::channels($this->db,$company,$reportChannels),$shopify);
             if(isset($result['paymentChannels']))$result['forecastChannels']=UpcomingManualPayout::forecastChannels($this->db,$company,$result['paymentChannels']);
             $result['upcoming']=(new UpcomingPaymentForecast($this->db))->read($company,$allPayments,$reportChannels,$paymentChannels);
             $access=$result['workspaceAccess'];
